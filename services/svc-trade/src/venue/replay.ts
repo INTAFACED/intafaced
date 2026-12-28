@@ -161,6 +161,7 @@ const scenarioOf = (s: ReplayScenarioPublic) => ({
     size: formatAmount(o.size),
     reduceOnly: o.reduceOnly,
   })),
+  ...(s.ordersWhole === undefined ? {} : { ordersWhole: s.ordersWhole }),
   gaps: [...s.gaps],
 });
 

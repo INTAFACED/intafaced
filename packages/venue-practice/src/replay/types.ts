@@ -78,6 +78,7 @@ export interface ReplayScenarioInternal {
   readonly initialCash: Amount;
   readonly initialPositions: readonly ReplayInitialPosition[];
   readonly initialOrders: readonly ReplayInitialOrder[];
+  readonly ordersWhole?: boolean;
   readonly volume14d: Amount;
   /** Selection result stays private until the run ends. */
   readonly selectionNote?: string;

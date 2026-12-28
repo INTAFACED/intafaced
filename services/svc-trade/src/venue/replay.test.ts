@@ -27,7 +27,7 @@ function makeCaller(
 
 type Venue = Awaited<ReturnType<ReplayDoor['venue']>>;
 
-function makeDoor(venue: PracticeVenue): ReplayDoor {
+function makeDoor(venue: PracticeVenue, instead: Partial<Venue> = {}): ReplayDoor {
   const connected = partial<Venue>({
     venue: venue.venue,
     replayScenarios: () => venue.replayScenarios(),
@@ -36,6 +36,7 @@ function makeDoor(venue: PracticeVenue): ReplayDoor {
     replayLookup: (scope, req) => venue.replayLookup(scope, req),
     replayOwnAccount: (scope, account, req) => venue.replayOwnAccount(scope, account, req),
     replayRun: (scope, req) => venue.replayRun(scope, req),
+    ...instead,
   });
   return partial<ReplayDoor>({
     venue: async () => connected,
@@ -83,6 +84,16 @@ describe('svc-trade replayRouter', () => {
       expect(loaded.scenario.id).toBe(first.id);
       expect(loaded.scenario.leadCandles.length).toBeGreaterThan(0);
       expect('revealedCandles' in loaded.scenario).toBe(false);
+
+      // Whether every order that stood then is told gets to the app too: without it, a missing stop would read as none.
+      const partly = makeDoor(venue, {
+        replayScenario: async (scope, id) => {
+          const answer = await venue.replayScenario(scope, id);
+          return { ...answer, value: answer.value && { ...answer.value, ordersWhole: false } };
+        },
+      });
+      const { scenario: told } = await makeCaller(partly).scenario({ visitor: VISITOR_A, scenarioId: first.id });
+      expect(told.ordersWhole).toBe(false);
 
       // Identical decisions always yield identical $0.00 receipts across tRPC
       const same = await caller.run({ visitor: VISITOR_A, scenarioId: first.id, decisionB: null, decisionA: null });
