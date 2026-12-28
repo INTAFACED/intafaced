@@ -80,10 +80,10 @@ export const PAGES: readonly Page[] = [
       { title: 'Pick a layout', line: 'Eight are ready, for every way to trade.', from: 0, to: 6.2 },
       { title: 'Add a widget', line: 'Charts, order book, trades and more.', from: 6.2, to: 11.6 },
       { title: 'Move and resize', line: 'Drag it. Everything else makes room.', from: 11.6, to: 17.4 },
-      { title: 'Save it', line: 'Your own desk, back with one key.', from: 17.4, to: 21.2 },
+      { title: 'Save it', line: 'Your own desk, back with one key.', from: 17.4, to: 23.6 },
     ],
     shows:
-      'A trading desk. A layout is picked from a list and four charts take their places. A second chart and an order book are added, moved and made larger, and the desk is saved under the name Morning.',
+      'A trading desk. A layout is picked from a list and four charts take their places. A second chart and an order book are added, moved and made larger, and the desk is saved under the name Morning. One key opens another desk, and one key brings Morning back.',
     film: of(deskAv1, deskH264, deskFirst, deskLast),
   },
   {
