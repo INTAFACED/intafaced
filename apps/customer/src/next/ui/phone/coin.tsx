@@ -300,7 +300,7 @@ export function CloseHalf({ market, symbol, go }: { market: string; symbol: stri
       type="button"
       aria-label="Close half"
       aria-description={
-        ready ? half.amount : half.not === 'small' ? 'This trade is too small to close half of it' : 'How much that is isn’t known yet'
+        ready ? half.amount : half.not === 'small' ? 'This trade is too small to close half of it' : 'Reading how much that is'
       }
       aria-disabled={!ready || undefined}
       className="half-size"
@@ -309,7 +309,7 @@ export function CloseHalf({ market, symbol, go }: { market: string; symbol: stri
       }}
     >
       Close half
-      <small>{ready ? half.amount : half.not === 'small' ? 'too small' : 'not yet'}</small>
+      <small>{ready ? half.amount : half.not === 'small' ? 'too small' : 'reading…'}</small>
     </button>
   );
 }

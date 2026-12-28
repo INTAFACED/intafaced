@@ -107,7 +107,7 @@ it('keeps the place of "Close half" while its size is not known, and opens nothi
     act(() => button.click());
     return `${button.textContent}|${button.getAttribute('aria-disabled')}`;
   };
-  expect(press(null)).toBe('Close halfnot yet|true');
+  expect(press(null)).toBe('Close halfreading…|true');
   expect(press('0')).toBe('Close halftoo small|true');
   expect(go).not.toHaveBeenCalled();
   expect(press('0.5')).toBe('Close half0.5 BTC|null');
