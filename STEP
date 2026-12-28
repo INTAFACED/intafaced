@@ -1,5 +1,20 @@
 const { spawnSync } = await import('node:child_process');
-print(spawnSync('bash',['-c','mkdir -p ~/r; for n in main now; do rm -rf ~/r/$n; cp -r /tmp/r-$n ~/r/$n; done; ls ~/r; pwd'],{encoding:'utf8'}).stdout);
-const r = spawnSync('bash', ['-c','node tooling/scripts/local-test-stack.mjs customer-dist ~/r/now'], { encoding: 'utf8' }); print(r.stdout + r.stderr);
-await page.goto('https://app.local-test.invalid/trade/futures'); await new Promise((g) => setTimeout(g, 4000)); print((await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '))).slice(0, 1500));
-print(await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\/(start-|announced)[^/]*js/.test(n)).join(' ')));
+const serve = (n) => { const r = spawnSync('node', ['tooling/scripts/local-test-stack.mjs', 'customer-dist', '/home/runner/r/' + n], { encoding: 'utf8' }); if (r.status) print('SERVE ' + r.stdout + r.stderr); };
+const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+const where = 'https://app.local-test.invalid/trade/futures';
+const cdp = await page.context().newCDPSession(page); await cdp.send('Network.enable');
+await page.addInitScript(() => { window.__stood = {}; const t = () => { const w = document.body?.textContent ?? ''; const now = Math.round(performance.now()); if (!window.__stood.total && /Withdrawable\s*\$[\d,]+/.test(w) && /Margin used\s*[\d.]+%/.test(w) && /BTC\s*\d\d,\d{3}/.test(w)) window.__stood.total = now; if (now < 9000) requestAnimationFrame(t); }; requestAnimationFrame(t); });
+const med = (a) => a.toSorted((x, y) => x - y)[a.length >> 1];
+for (const [line, slow, turns] of [[10, 1, 4], [10, 4, 4]]) {
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: line * 1e6 / 8, uploadThroughput: 1e7 / 8 });
+  const got = { main: [], now: [] }; const files = {};
+  for (let i = 0; i < turns; i += 1) for (const how of i % 2 ? ['now', 'main'] : ['main', 'now']) { serve(how); await wait(300);
+   for (let k = 0; k < 2; k += 1) {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); await cdp.send('Network.clearBrowserCache');
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
+    await page.goto(where, { waitUntil: 'commit' }); await wait(slow > 1 ? 7500 : 4000); const s = await page.evaluate(() => [window.__stood.total, performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/start-[^/]*js/.test(n))]); got[how].push(s[0] ?? 9999); files[how] = s[1]?.split('/').pop();
+  } }
+  print(line + ' Mbit/s, ' + slow + ' times slower: main ' + med(got.main) + ' [' + got.main.join(' ') + '] now ' + med(got.now) + ' [' + got.now.join(' ') + '] ' + JSON.stringify(files));
+}
+await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
