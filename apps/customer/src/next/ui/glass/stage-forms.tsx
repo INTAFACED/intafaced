@@ -288,7 +288,9 @@ export function TradeForm({
     trouble = worst(v?.problems),
     asks = useStepOf(trouble),
     ready = !!draft && trouble?.weight !== 'stops',
-    hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
+    // What is open in this market already can go with it: a new order adds to that.
+    besides = positions?.filter((p) => p.market !== market),
+    hasContext = !!besides?.length || hasBills || hasSafeTarget || safeOrBillsUnread,
     sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
     impactNotice =
       !less && !blocked && !unread && trouble?.weight !== 'stops'
@@ -566,7 +568,7 @@ export function TradeForm({
       <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={asks}>
         {draft || unread || blocked ? <Fresh market={market}>Review</Fresh> : 'Type how much'}
       </Press>
-      {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} least={mostLost(account, market)} /> : null}
+      {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} least={mostLost(account, market, besides)} /> : null}
       <TradeCard market={market} a={a} quiet />
       {a ? <Usual a={a} /> : null}
     </Form>
@@ -1082,7 +1084,7 @@ function One({
     none = useNoneInTrading(a?.symbol ?? id),
     it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
     dangers = useKnown(plug.dangers),
-    held = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
+    positions = useKnown(plug.positions),
     usual = useKnown(plug.daily?.board)?.rows[id]?.usual,
     days = share && usual && Number(usual) ? Number(share) / Number(usual) : null;
   useShown({
@@ -1212,7 +1214,7 @@ function One({
       <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={stepOf(trouble)}>
         <Fresh market={market}>{action}</Fresh>
       </Press>
-      {a && p.value ? <Could a={a} worth={p.value} short={!up} least={p.coin ? null : mostLost(account, market, held)} /> : null}
+      {a && p.value ? <Could a={a} worth={p.value} short={!up} least={p.coin ? null : mostLost(account, market, positions)} /> : null}
       {p.coin ? null : <TradeCard market={market} a={a} quiet />}
       {a ? <Usual a={a} /> : null}
     </>
