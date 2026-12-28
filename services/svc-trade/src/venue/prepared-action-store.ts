@@ -952,10 +952,12 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       WHERE user_id = ${userId} AND business_key = ${businessKey} AND held_until IS NOT NULL`;
   }
 
+  /** What has a time of signing has a signature (`user_venue_actions_signed_ck`). It is asked for only so that Postgres sees it may use the index. */
   private async signedAfter(sql: Sql | TransactionSql, userId: string, since: Date) {
     const rows = await sql<Row[]>`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
-      WHERE user_id = ${userId} AND signed_at >= ${since} AND kind IN ('place_order', 'place_orders')`;
+      WHERE user_id = ${userId} AND signed_at >= ${since} AND kind IN ('place_order', 'place_orders')
+        AND signature IS NOT NULL`;
     return rows.map(fromRow);
   }
 
