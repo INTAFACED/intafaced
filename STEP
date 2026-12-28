@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/Confirm cancel order/}).click(); await page.waitForTimeout(3000);
+print(await t.close('BTC').catch(e=>e.message));
+print(await t.long('BTC', 150000, { leverage: 20, stop: false }).catch(e=>e.message));
 await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(8000);
-await t.snap('home-bare');
+await t.snap('home-risk');
 print(await page.evaluate(()=>[...document.querySelectorAll('[aria-label]')].filter(e=>e.offsetHeight>60).map(e=>{let y=0,o=e;while(o){y+=o.offsetTop;o=o.offsetParent}return e.getAttribute('aria-label')+' '+y+' h'+e.offsetHeight}).join(' | ')));
