@@ -1,8 +1,7 @@
 const flat = (s) => s.replace(/\s+/g, ' ');
 await page.goto(kit.PUBLIC + '/money'); await kit.settlePage(page); await kit.wait(1500);
 const keep = page.getByRole('button', { name: 'Keep separate' }).first();
-const inp = page.locator('form,section,div').filter({ has: keep }).last().locator('input').first();
-await inp.fill('8000'); await keep.click(); await kit.wait(2500);
+await page.getByRole('textbox', { name: /keep separate/ }).first().fill('8000'); await keep.click(); await kit.wait(2500);
 let txt = flat(await page.locator('body').innerText()); let i = txt.indexOf('Safe money'); print('MONEY', txt.slice(i, i + 420)); print(await t.snap('money-safe'));
 const ask = async (one, name) => { const p = one.page; const box = p.getByRole('combobox').or(p.getByPlaceholder(/safe|trade needs|Search|Ask/i)).filter({ visible: true }).first();
   if (await box.count()) await box.click(); else await p.keyboard.press('Control+k'); await kit.wait(500); await p.keyboard.type('Am I safe?', { delay: 20 }); await kit.wait(3500);
