@@ -1,7 +1,4 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-await page.goto(kit.PUBLIC + '/home'); await t.settle();
-await page.getByRole('button', { name: /^BitcoinBTC/ }).last().getByText('Buy', { exact: true }).click().catch(async()=>{ await page.getByRole('button', { name: 'Buy', exact: true }).last().click(); });
-await page.waitForTimeout(6000);
-await t.snap('buy-btc');
-const d = page.getByRole('dialog').last();
-if (await d.count()) { print((await d.innerText()).slice(0,500).replace(/\s+/g,' ')); }
+await page.getByRole('textbox', { name: /You pay|dollars|BTC/i }).filter({visible:true}).first().fill('1000').catch(async()=>{ await page.getByRole('button',{name:'$1,000'}).last().click(); });
+await page.waitForTimeout(4000);
+const body = await page.locator('body').innerText(); const i = body.indexOf('You pay'); print(body.slice(i, i+450).replace(/\s+/g,' '));
+await t.snap('buy-1000');
