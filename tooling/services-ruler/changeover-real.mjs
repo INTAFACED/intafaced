@@ -222,7 +222,9 @@ for (const p of people) {
     const [balances, positions, orders] = await Promise.all([v.venue.balances(p.account), v.venue.positions(p.account), v.venue.openOrders(p.account)]);
     return JSON.stringify([balances.value.map((b) => [b.asset, plain(b.total)]), positions.value.map((x) => [x.symbol, x.side, plain(x.size), plain(x.entryPrice)]), orders.value.map((o) => [o.symbol, o.side, plain(o.amount), o.trigger ? plain(o.trigger.price) : null]).sort()]);
   }));
-  ends.push({ symbol: p.symbol, rounds: p.no, states });
+  // What each hour that struck meanwhile was charged at, on the position of that moment.
+  const paid = await Promise.all(venues.map(async (v) => (await v.venue.fundingPayments(p.account, new Date(began - 60_000))).value.map(({ paymentId: _id, ...x }) => JSON.stringify(x, (_, one) => (typeof one === 'bigint' ? plain(one) : one))).sort()));
+  ends.push({ symbol: p.symbol, rounds: p.no, states, paid });
 }
 
 const handed = venues.map((v) => v.lines.filter((l) => l.handedOver !== null));
@@ -308,7 +310,7 @@ if (mode !== 'full') {
     entriesDiffer: rounds.filter((r) => new Set(r.fills.map((f) => shown(f[0] ?? {}))).size > 1).length,
     twoExits: rounds.filter((r) => r.fills.some((f) => f.length > 2)).length,
   };
-  report.ends = { people: ends.length, 'turns = stays': ends.filter((e) => e.states[0] === e.states[1]).length, 'other = stays': ends.filter((e) => e.states[2] === e.states[1]).length, some: ends.filter((e) => e.states[0] !== e.states[1]).slice(0, 4) };
+  report.ends = { people: ends.length, 'turns = stays': ends.filter((e) => e.states[0] === e.states[1]).length, 'other = stays': ends.filter((e) => e.states[2] === e.states[1]).length, charges: { turns: ends.reduce((n, e) => n + e.paid[0].length, 0), stays: ends.reduce((n, e) => n + e.paid[1].length, 0), other: ends.reduce((n, e) => n + e.paid[2].length, 0), 'turns = stays': ends.filter((e) => e.paid[1].length && e.paid[0].join() === e.paid[1].join()).length, 'other = stays': ends.filter((e) => e.paid[1].length && e.paid[2].join() === e.paid[1].join()).length, differ: ends.filter((e) => new Set(e.paid.map((x) => x.join())).size > 1).slice(0, 8).map((e) => e.paid) }, some: ends.filter((e) => e.states[0] !== e.states[1]).slice(0, 4) };
 }
 fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 1));
 fs.writeFileSync(path.join(out, 'rounds.json'), JSON.stringify(rounds));
