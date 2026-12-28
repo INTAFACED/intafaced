@@ -128,6 +128,14 @@ export function dealNamed(plug: Plug, text: string): { asset: Asset; way: Way; l
       }
     : null;
 }
+const HOW_THEY_WENT =
+  /^(?:how|what)\b.*\bmy\b.*\btrades\b|^(?:how much|what) (?:did|have) (?:i|my)\b.*\b(?:make|made|lose|lost|earn(?:ed)?|gain(?:ed)?)\b/i;
+/** "How did my SOL trades go", "What did I lose on SOL": the one coin whose trades are asked for all together. Null: that isn't the question. */
+export function tradesNamed(plug: Plug, text: string): Asset | null {
+  if (!HOW_THEY_WENT.test(text.trim())) return null;
+  const [one, second] = namedIn(plug, text);
+  return second ? null : (one ?? null);
+}
 /** What the beginning of a name can mean, what trades most first: "pen" is Pudgy Penguins or Pendle. */
 function begins(plug: Plug, said: string): readonly Asset[] {
   const k = bare(said).replaceAll(' ', ''),
