@@ -1,20 +1,3 @@
-for (const size of ['laptop','phone']) {
-  const who = kit.freshTester();
-  const f = await kit.openTester({ size, shotName: (x) => `new-${size}-${x}.webp` });
-  await kit.signUp(f, who);
-  await kit.getFunded(f);
-  const t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(1);
-  await f.page.goto('https://app.local-test.invalid/money');
-  let last = '', shot = 0;
-  while (Date.now() - t0 < 50000) {
-    const body = (await f.page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
-    const found = body.match(/(Reading your months…|Your first month has only just begun\.|Your first month begins when money comes in\.|Month by month.{0,90})/g);
-    const now = JSON.stringify(found);
-    if (now !== last) { print(size, at(), now); last = now; if (shot < 5) { await f.snap(`s${shot++}`).catch(kit.why); } }
-    await kit.wait(700);
-  }
-  const body = (await f.page.locator('body').innerText()).replace(/\s+/g, ' ');
-  print(size, 'end', body.slice(0, 900));
-  await f.snap('end');
-  await f.ctx.close();
-}
+await t.go('/money'); await page.goto('https://app.local-test.invalid/trade/futures'); await kit.wait(5000);
+print(await page.evaluate(() => [...document.querySelectorAll('[role=tablist]')].filter(l => l.offsetParent !== null || l.getClientRects().length).map((l, i) => ({ i, label: l.getAttribute('aria-label'), tabs: [...l.querySelectorAll('[role=tab]')].map(x => x.id + '|' + x.textContent + (x.getAttribute('aria-selected') === 'true' ? '*' : '')) }))));
+await t.snap('desk');
