@@ -1,0 +1,18 @@
+const look = () => page.evaluate(() => Object.fromEntries(['Moving most', 'Comes next', 'Open trades', 'Since you left'].map((n) => { const e = document.querySelector(`[aria-label="${n}"]`); if (!e) return [n, null]; const r = e.getBoundingClientRect(); return [n, { top: Math.round(r.top), h: Math.round(r.height) }]; })));
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.goto(new URL('/home', page.url()).href);
+await page.locator('[aria-label="Moving most"]').waitFor({ timeout: 25000 });
+await page.waitForTimeout(3000);
+print('settled', await look());
+await page.goto('about:blank').catch(() => {});
+await page.goBack().catch(() => {});
+const h = await t.holdBack('positions');
+await page.reload();
+await page.locator('[aria-label="Comes next"]').waitFor({ timeout: 25000 });
+await page.waitForTimeout(2500);
+print('held', await look());
+await t.snap('held');
+await h.letGo();
+await page.waitForTimeout(3500);
+print('read', await look());
+await t.snap('read');
