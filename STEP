@@ -1,3 +1,7 @@
-const q = page; const flat = (s) => s.replace(/\s+/g, ' ');
-const ask = async (w) => { await q.goto(kit.PUBLIC + '/home'); await kit.settlePage(q); await kit.wait(1500); await q.keyboard.press('Control+k'); await kit.wait(500); await q.keyboard.type(w); await kit.wait(2500); const x = flat(await q.locator('body').innerText()); print(w, '=>', x.match(/Esc (.{0,230})/)?.[1] ?? 'NO ANSWER ' + x.slice(0, 200)); };
-for (const w of ['am I safe', 'bin ich sicher', 'how much safe money', 'can I leave it alone', 'can I go to sleep', 'what can I withdraw', 'what did my stop save me', 'last trade']) await ask(w);
+const phone = await home('phone');
+await t.long('SOL', 1000); await t.close('SOL');
+for (const [n, one] of [['laptop', t], ['phone', phone]]) for (const q of ['hide', 'withdraw 5', 'my last SOL trade', 'past trades', 'add money', 'log out', 'qqqxyz']) {
+  await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(2500);
+  print(n, q, '=>', String(await one.ask(q).catch((e) => 'NOTHING ' + String(e).slice(0, 60))).slice(0, 230));
+  if (q === 'qqqxyz' || q === 'hide' || q === 'withdraw 5') { await one.snap(q.replace(/\W/g, '-')); const was = one.page.url(); await one.page.keyboard.press('Enter'); await kit.wait(1500); print(n, q, 'after Enter:', was, '->', one.page.url(), (await one.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 160)); await one.snap(q.replace(/\W/g, '-') + '-enter'); }
+}
