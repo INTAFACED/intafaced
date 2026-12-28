@@ -1,8 +1,10 @@
-const lt = await open('laptop'); const pg = lt.page;
-await pg.waitForTimeout(15000);
-const dlg = async()=>(await pg.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,900);
-print('NEW ETH: '+await dlg()); await lt.snap('laptop-trades-new');
 const ph = await home('phone'); const p = ph.page;
-await p.unrouteAll({behavior:'ignoreErrors'});
-print((await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(0,30).join(' / '));
-await ph.snap('phone-home-trades');
+await p.waitForTimeout(3000);
+await p.getByRole('button',{name:/^SOL1× Long/}).first().click().catch(async()=>await p.getByRole('button').filter({hasText:'SOL'}).filter({hasText:'Long'}).first().click()); await p.waitForTimeout(5000);
+const txt = async()=>(await p.getByRole('dialog').last().innerText().catch(async()=>await p.locator('body').innerText())).replace(/\n+/g,' | ');
+print((await txt()).slice(0,900));
+const h = await ph.holdBack('orders/open', { fail: 503 });
+await p.waitForTimeout(45000);
+await ph.snap('phone-sol-old');
+print('OLD: '+(await txt()).slice(0,900));
+print((await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' / ').slice(0,900));
