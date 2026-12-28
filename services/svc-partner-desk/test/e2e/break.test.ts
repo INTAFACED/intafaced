@@ -184,6 +184,54 @@ describe('7. a changed split needs the member’s yes', () => {
   });
 });
 
+describe('the address that receives the fee has changed', () => {
+  /** A member who signed for the old address, in a desk whose newest terms name another one. */
+  async function moved() {
+    world = await World.open();
+    const { leader, desk, member } = await world.desk();
+    const [old, next] = [world.builder, addressOf(newWallet())];
+    await world.give(next, '1000');
+    world.settings.PARTNER_DESK_BUILDER_ADDRESS = next;
+    await world.restart();
+    await leader.newSplit(desk.id, [{ address: leader.address, share: 50_000 }]);
+    const held = async () =>
+      Promise.all(
+        [old, next].map((builder) =>
+          call<number>(world.venueUrl, 'POST', '/info', { type: 'maxBuilderFee', user: member.address, builder }),
+        ),
+      );
+    const end = async () => {
+      const { approval } = await member.leave(desk.id);
+      expect((await member.approve(desk.id, approval!)).state).toBe('confirmed');
+      return approval!.builder;
+    };
+    return { desk, member, old, next, held, end };
+  }
+
+  it('whoever leaves without a yes to it ends the permission they gave, not one they never gave', async () => {
+    const { held, end, old } = await moved();
+    expect(await held()).toEqual([50, 0]);
+    expect(await end()).toBe(old);
+    expect(await held()).toEqual([0, 0]);
+  });
+
+  it('the same after a yes that they never signed', async () => {
+    const { desk, member, held, end, old } = await moved();
+    expect((await member.acceptSplit(desk.id, 2)).approval).not.toBeNull();
+    expect(await end()).toBe(old);
+    expect(await held()).toEqual([0, 0]);
+  });
+
+  it('after a signed yes both hold one: the newer ends first, and asking again ends the older', async () => {
+    const { desk, member, held, end, old, next } = await moved();
+    const { approval } = await member.acceptSplit(desk.id, 2);
+    expect((await member.approve(desk.id, approval!)).state).toBe('confirmed');
+    expect(await held()).toEqual([50, 50]);
+    expect([await end(), await end()]).toEqual([next, old]);
+    expect(await held()).toEqual([0, 0]);
+  });
+});
+
 describe('8. nobody holds up anybody else', () => {
   it('a desk whose total cannot be read does not stop another desk from closing', async () => {
     world = await World.open();
