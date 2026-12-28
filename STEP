@@ -1,0 +1,20 @@
+await page.goto(`${kit.PUBLIC}/markets`);
+await page.locator('.m-row').nth(8).waitFor({ timeout: 60000 });
+await kit.settlePage(page);
+const rows = () => page.locator('.m-row').evaluateAll((l) => l.slice(0, 12).map((r) => ({ name: r.querySelector('.m-name')?.textContent, star: r.querySelector('.m-star')?.getAttribute('aria-pressed') === 'true', times: r.querySelector('.m-times')?.textContent, volume: r.querySelector('.m-volume')?.textContent })));
+for (const i of [1, 4, 7]) {
+  const star = page.locator('.m-row').nth(i).locator('.m-star');
+  if ((await star.getAttribute('aria-pressed')) !== 'true') { await page.locator('.m-row').nth(i).hover(); await star.click(); await kit.wait(1500); }
+}
+print('before a choice', JSON.stringify(await rows()));
+await t.snap('unchosen');
+await page.getByRole('button', { name: '× usual', exact: true }).click();
+await kit.wait(1500);
+print('sorted by × usual', JSON.stringify(await rows()));
+print('headline', await page.locator('.w-head h1').innerText());
+await t.snap('by-usual');
+await page.getByRole('tab', { name: 'Yours', exact: true }).click();
+await kit.wait(1500);
+print('yours', JSON.stringify(await rows()));
+await t.snap('yours');
+await t.both('/markets');
