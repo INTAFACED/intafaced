@@ -1,5 +1,5 @@
-t = await home('phone'); page = t.page;
-const r = await t.long('BTC', 1000);
-print(r);
-await t.snap('p-receipt-before');
-print((await page.locator('body').innerText()).slice(0, 2500));
+t = await home('laptop'); page = t.page;
+await t.go('/money');
+await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0, 3000));
+await t.snap('l-money');
