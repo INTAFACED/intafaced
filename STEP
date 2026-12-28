@@ -1,6 +1,5 @@
 const q = page.context().browser().contexts().flatMap((c) => c.pages()).find((x) => x !== page && /home/.test(x.url()));
-const l = page;
-const wipe = (p) => p.evaluate(() => { const k = Object.keys(localStorage).filter((x) => /seen|said|line/i.test(x)); k.forEach((x) => localStorage.removeItem(x)); return k.join(' '); });
-print('wiped', await wipe(q)); await wipe(l); await Promise.all([q.reload(), l.reload()]);
-const see = async (p) => (await p.locator('body').innerText()).replace(/\s+/g, ' ').match(/(Before you leave|leave it alone|What needs you|needs you).{0,230}/)?.[0] ?? 'none';
-const t0 = Date.now(); let a, b; for (let i = 0; i < 50; i++) { const [x, y] = await Promise.all([see(l), see(q)]).catch(() => ['?', '?']); if (x !== a) print(Date.now() - t0, 'LAPTOP', a = x); if (y !== b) { print(Date.now() - t0, 'PHONE', b = y); await q.screenshot({ path: kit.here.out + '/pcard.png' }); } await kit.wait(500); }
+print('same store', q.context() === page.context());
+await page.goto('about:blank'); await kit.wait(500);
+await q.evaluate(() => Object.keys(localStorage).filter((x) => /seen/i.test(x)).forEach((x) => localStorage.removeItem(x))); await q.reload();
+let b; const t0 = Date.now(); for (let i = 0; i < 40; i++) { const y = (await q.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').match(/(Before you leave|leave it alone|What needs you|needs you).{0,200}/)?.[0]?.replace(/In the last.*/, '') ?? 'none'; if (y !== b) { print(Date.now() - t0, 'PHONE', b = y); await q.screenshot({ path: kit.here.out + '/pcard.png' }); } await kit.wait(400); }
