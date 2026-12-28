@@ -1,9 +1,13 @@
 /**
  * Questions that are said in other words than the ones the answers listen to. "What would a 10% drop cost me" asks what they would lose and not what
  * things cost, "what changed since yesterday" is the last 24 hours, and "what would a $1,000 trade cost me" is what a trade costs. Each goes on as the
- * question that has its answer already, so nothing is worked out here. Only where the whole line says that and nothing else: one word more and it stays
- * as it is.
+ * question that has its answer already, a trade's cost with the size that was typed, so nothing is worked out here. Only where the whole line says that
+ * and nothing else: one word more and it stays as it is.
  */
+import type { Dec } from '../../plug.ts';
+import { cmp, isDec, mul, places } from '../dec.ts';
+import { plainly } from './numbers.ts';
+
 const N = String.raw`(\d+(?:[.,]\d{1,2})?)\s*-?(?:%|percent|per cent|prozent(?:ige[rnms]?)?)`,
   DOWN = 'drop|fall|dip|crash|decline|decrease|slide|slump|plunge|correction|sell-?off',
   UP = 'rise|gain|increase|jump|rally|climb|pump',
@@ -75,21 +79,44 @@ const TRADE: readonly RegExp[] = [
   line(`(?:was|wie ?viel) kostet (?:mich )?${EIN_TRADE}(?: hier)?`),
   line(`(?:was|wie ?viel) würde (?:mich )?${EIN_TRADE} (?:mich )?kosten`),
 ];
-/** Asks what a trade costs, in whichever of these words. */
-export const asksTradeCost = (typed: string): boolean => inOurWords(typed) === TRADE_COST;
-
-/** The question as the answers know it, or the line as it was typed. */
-export function inOurWords(typed: string): string {
-  const text = typed
+const lowered = (typed: string): string =>
+  typed
     .normalize('NFC')
     .trim()
     .toLowerCase()
     .replace(/[’‘`]/g, "'")
     .replace(/\s+/g, ' ')
     .replace(/[\s?!.]+$/, '');
+/**
+ * The one size in it, in dollars. Null: there is none, or it is no clear amount in dollars and cents. A dollar sum has no three decimals, so "5.000 USD"
+ * is five thousand.
+ */
+function sizeIn(text: string): Dec | null {
+  const [one, second] = [...text.matchAll(/(\d[\d.,]*)(k?)/g)];
+  if (!one || second) return null;
+  const [, typed = '', k] = one,
+    n = !k && /^[1-9]\d{0,2}\.\d{3}$/.test(typed) ? typed.replace('.', '') : plainly(typed);
+  if (!isDec(n)) return null;
+  const size = k ? mul(n, '1000', 'half-up') : n;
+  return cmp(size, '0') > 0 && places(size) <= 2 ? size : null;
+}
+/** Asks what a trade costs, in whichever of these words. */
+export const asksTradeCost = (typed: string): boolean => {
+  const text = lowered(typed);
+  return TRADE.some((one) => one.test(text));
+};
+/** The size in dollars whose cost is asked for. Null: none was typed that can be read. */
+export const tradeCostSize = (typed: string): Dec | null => (asksTradeCost(typed) ? sizeIn(lowered(typed)) : null);
+
+/** The question as the answers know it, or the line as it was typed. */
+export function inOurWords(typed: string): string {
+  const text = lowered(typed);
   // Home's own answer to what became of everything in 24 hours, whichever way it went. It says itself which time that is.
   if (SINCE.test(text)) return 'why am i up today';
-  if (TRADE.some((one) => one.test(text))) return TRADE_COST;
+  if (asksTradeCost(text)) {
+    const size = sizeIn(text);
+    return size ? `what does a $${size} trade cost` : TRADE_COST;
+  }
   for (const [said, n, down, , names] of SAID) {
     const m = said.exec(text);
     if (!m) continue;
