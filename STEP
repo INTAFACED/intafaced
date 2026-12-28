@@ -22,14 +22,19 @@ const timed = async (p, press, screen, atExchange, most = 20000) => {
   return { ...w.at, exchange: has ? has - w.down : null };
 };
 const keep = (k, r) => { for (const [a, v] of Object.entries(r)) note(`${k} · ${a}`, v); };
-const m = await home('phone'), p = m.page; const F = 1600;
-for (const [s, v] of [['ETH', 3000], ['BTC', 60000], ['SOL', 150]]) await fetch(kit.here.exchange + '/test/set-mark', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: s + '-PERP', price: String(v) }) }); await kit.wait(2500);
-if (!pos(await book(), 'ETH')) await t.long('ETH', 2000, { stop: 2850, leverage: 5 }); if (!(await book()).orders.some((o) => /BTC/.test(o.symbol))) await t.long('BTC', 1000, { limit: 55000, stop: 52000 });
-const vb = (n) => p.getByRole('button', { name: n, exact: true }).filter({ visible: true }).last();
-await p.goto(kit.PUBLIC + '/coin/SOL'); await m.settle(); await vb('Buy').tap(); await p.getByRole('textbox', { name: 'You pay' }).fill('700'); await kit.wait(400); for (let z = 0; z < 60; z++) { const a = p.getByRole('dialog').last().getByRole('button', { name: /^(Allow|Agree)/ }).first(); if (await a.isVisible().catch(() => false)) await a.tap({ timeout: 1500 }).catch(() => {}); if (await p.locator('button.go:not([aria-disabled=true])', { hasText: 'Review' }).count()) break; await kit.wait(300); } await p.getByRole('button', { name: /^Review/ }).last().tap(); const h = p.getByRole('button', { name: /^Hold to/ }).last(); for (let z = 0; z < 60 && !(await h.isVisible().catch(() => false)); z++) { const a = p.getByRole('dialog').last().getByRole('button', { name: /^(Allow|Agree)/ }).first(); if (await a.isVisible().catch(() => false)) await a.tap().catch(() => {}); await kit.wait(250); } await kit.wait(500); await h.click({ delay: 1200 }); await kit.wait(2500);
-print('SUM', await ex('/account-summary')); print('BAL', await ex('/balances')); print('POS', (await book()).positions.map((x) => [x.symbol, x.size, x.margin ?? x.marginUsed, x.unrealisedPnl]));
-await page.goto(kit.PUBLIC + '/money'); await t.settle(); await t.snap('m-money'); print('L MONEY', one(await page.locator('body').innerText(), 1100));
-await p.goto(kit.PUBLIC + '/money'); await m.settle(); await m.snap('m-money'); print('P MONEY', one(await p.locator('body').innerText(), 1300));
-await page.goto(kit.PUBLIC + '/home'); await t.settle(); await t.snap('m-home'); print('L HOME', one(await page.locator('body').innerText(), 1100));
-await t.go('/trade/futures'); await t.settle(); await t.snap('m-desk'); print('L DESK', one((await page.locator('body').innerText()).replace(/Watchlist[\s\S]*?Order book/, ' … '), 500));
-await p.goto(kit.PUBLIC + '/home'); await m.settle(); await m.snap('m-home');
+const m = await home('phone'), p = m.page; const S = one; const px = (await ex('/best-prices', { symbol: 'ETH-PERP' }));
+const watch = () => { const w = (window.__s = []); let last = ''; setInterval(() => { const s = (document.body?.innerText ?? '').replace(/\s+/g, ' '); const live = /\bLive\b/.test(s) ? 'Live' : (s.match(/As of [^A-Z]{0,3}[\w ,:]{0,14}|Connecting…|Reading[^.]{0,20}/) || ['?'])[0]; const k = [live, (s.match(/Everything you have \$[\d,.]+/) || [''])[0].slice(20), 'trades: ' + ((s.match(/Open trades .{0,60}/) || ['none'])[0])].join(' | '); if (k !== last) w.push([Math.round(performance.now()), last = k]); }, 25); };
+await m.ctx.addInitScript(watch); await t.ctx.addInitScript(watch);
+const all = async () => { await page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await t.settle(); for (const x of (await book()).positions) await t.close(x.symbol.split('-')[0]); };
+const own = Number((await page.evaluate(() => document.title)) ? 0 : 0);
+for (const slow of [false, true, true]) {
+  // They look at Home with a trade open, put the phone away, and close it on the laptop.
+  await all(); await t.long('ETH', 1000, { stop: false }); await p.goto(kit.PUBLIC + '/home'); await m.settle(); await kit.wait(2500); await p.goto('about:blank'); await kit.wait(500);
+  await t.close('ETH'); await t.long('SOL', 500, { stop: false }); await kit.wait(3000);
+  const c = await m.ctx.newCDPSession(p); await c.send('Network.enable'); await c.send('Network.emulateNetworkConditions', { offline: false, latency: slow ? 90 : 0, downloadThroughput: slow ? 1.25e6 : -1, uploadThroughput: slow ? 1e6 : -1 }); await c.send('Emulation.setCPUThrottlingRate', { rate: slow ? 3 : 1 }); m.draws(30);
+  const g = p.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' }); await g; await kit.wait(1100); await m.snap('stale' + (slow ? '-slow' : '')).catch(() => {}); await kit.wait(9000);
+  print(slow ? 'SLOW' : 'FAST', 'truth', kit.bookLine(await kit.venueBook(user)), 'worth', (await ex('/account-summary'))?.equity); for (const l of await p.evaluate(() => window.__s)) print('  ', l[0], l[1]);
+  await c.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); await c.send('Emulation.setCPUThrottlingRate', { rate: 1 }); m.draws(0);
+}
+// The same without throttling and without anything drawn for the camera: how long until it is right, as the first sight of the evening.
+await all();
