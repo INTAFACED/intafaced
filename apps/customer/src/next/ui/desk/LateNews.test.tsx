@@ -161,6 +161,24 @@ test('an answer from before the desk was opened is still said, each one until it
   expect(said()).toEqual([btc.words]);
 });
 
+// Catches: news read on Home in another tab that stays on the desk, and what that tab had kept wiped by the next thing read here.
+test('what was read in another tab is read here, and neither tab forgets what the other one kept', async () => {
+  await open();
+  await pass(100);
+  const [eth, btc] = [told(), told({ market: 'BTC-PERP', words: 'TEST BTC never arrived.' })];
+  await comes([eth, btc]);
+  const other = { [`told:${eth.market}:${eth.at}`]: Date.now() + 86_400_000 };
+  localStorage.setItem('glass:left', JSON.stringify(other));
+  await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: 'glass:left' })));
+  expect(said()).toEqual([btc.words]);
+  localStorage.setItem('glass:left', JSON.stringify({ ...other, 'told:SOL-PERP:1': Date.now() + 86_400_000 }));
+  await press('.notice button');
+  expect(said()).toEqual([]);
+  expect(Object.keys(JSON.parse(localStorage.getItem('glass:left')!))).toEqual(
+    expect.arrayContaining(['told:SOL-PERP:1', `told:${btc.market}:${btc.at}`]),
+  );
+});
+
 // Catches: an order that needs nobody standing over the desk until it is closed by hand.
 test('an order that arrived whole is said in passing', async () => {
   await open();
