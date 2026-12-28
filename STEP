@@ -1,8 +1,8 @@
-await t.long('SOL', 1000, { stop: 57, target: 61.5 });
-print('---');
-await t.long('ETH', 1000, { stop: 1544.6 });
-await t.short('BTC', 1000, { stop: 48625 });
+await t.long('SOL', 500, { limit: 57.5 });
 await t.go('/');
-await page.waitForTimeout(5000);
-await t.snap('home1');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,2000));
+await page.getByText('Which trade needs attention?').first().click().catch(()=>page.keyboard.press('Control+k'));
+await page.waitForTimeout(800);
+await page.keyboard.type('sol alert 58.5');
+await page.waitForTimeout(2000);
+await t.snap('alert0');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
