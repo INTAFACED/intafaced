@@ -39,6 +39,7 @@ import {
   rough,
 } from '../columns/kit.tsx';
 import { inWallet, isUnread, sells } from '../columns/can.ts';
+import { LateHere } from '../columns/late-here.tsx';
 import { leave, mayLeave, useLeft } from '../columns/left.ts';
 import { useNearest } from '../columns/nearest.ts';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
@@ -106,6 +107,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
         </button>
       </nav>
       <div className="own">
+        <LateHere markets={a.markets} />
         <Risk a={a} primary={p?.market} />
         {!mine.length && !p && !stranger ? (
           <Why

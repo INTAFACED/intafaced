@@ -9,7 +9,7 @@ import type { Row, Seen } from '../base/command/rows.ts';
 import { answer } from '../base/command/typed.ts';
 import { cell } from '../live/cell.ts';
 import { movedOf } from '../live/markets/moved.ts';
-import type { Account, Market, Plug, Preview, Quote, Said } from '../plug.ts';
+import type { Account, Hold, Market, Plug, Preview, Quote, Said, Told } from '../plug.ts';
 import type { Asset, Figures, Found, MarketsPart } from '../plug/markets.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { RowView } from './desk/CommandRow.tsx';
@@ -239,5 +239,30 @@ describe('a day’s change', () => {
     await part(w, room);
     expect(box.querySelectorAll(`[aria-label="${SINCE}"]`).length).toBeGreaterThanOrEqual(8);
     expect(w.asks).not.toHaveBeenCalled();
+  });
+});
+
+describe('a coin’s own page', () => {
+  // Catches: "Long" there to press again beside an order in the same coin that nobody has an answer to, or that was lost, and not a word of it.
+  it.each([ROOMS[4]!, ROOMS[6]!])('says in %s what became of an order in this coin, until somebody has read it', async (...room) => {
+    const w = world([NVDA, OTHERS[0]!]),
+      [holds, became] = [cell<readonly Hold[]>({ is: 'known', value: [], at: 1 }), cell<readonly Told[]>({ is: 'known', value: [], at: 1 })],
+      lost = (market: string, words: string, at = Date.now()): Told => ({ market, at, words, reached: false }),
+      says = () => [...box.querySelectorAll('.risk')].map((one) => one.textContent);
+    Object.assign(w.plug, { holds, became });
+    await part(w, room);
+    expect(says()).toEqual([]);
+    const sent = (ago: number) => [{ market: 'NVDA-PERP', since: Date.now() - ago, words: 'TEST no answer yet' }];
+    await act(async () => holds.set({ is: 'known', value: sent(1_000), at: 2 }));
+    expect(says()).toEqual([]);
+    await act(async () => holds.set({ is: 'known', value: sent(6_000), at: 3 }));
+    expect(says()).toEqual(['TEST no answer yet']);
+    await act(async () => {
+      holds.set({ is: 'known', value: [], at: 4 });
+      became.set({ is: 'known', value: [lost('BTC-PERP', 'TEST another coin'), lost('NVDA-PERP', 'TEST never arrived', Date.now() + (room[0] === ROOMS[4]![0] ? 1 : 2))], at: 4 });
+    });
+    expect(says()).toEqual(['TEST never arrivedGot it']);
+    await act(async () => box.querySelector<HTMLButtonElement>('.risk button')!.click());
+    expect(says()).toEqual([]);
   });
 });
