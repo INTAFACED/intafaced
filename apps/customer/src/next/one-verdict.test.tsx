@@ -9,7 +9,7 @@ import { Exchange, random, type Held, type Stop } from './night/storm.testkit';
 import type { Account, Exit, Live, Plug, Position } from './plug';
 import type { WorstDayMove } from './plug/lines';
 import type { Leaving, Walk } from './plug/waits';
-import { aloneBut, aloneTitle } from './ui/columns/alone';
+import { aloneBut, aloneTitle, staysWords } from './ui/columns/alone';
 import { Engine, Shell } from './ui/desk/core';
 import { LeavingLine } from './ui/desk/waits';
 import { asked } from './ui/glass/asked';
@@ -168,6 +168,19 @@ describe('can I walk away', () => {
       expect(yes, `${place}: ${words}`).toBe(false);
       expect(words, place).toMatch(says);
     }
+  });
+
+  // Catches: one trade told twice in a row, "BTC has no auto-sell you can count on. Your BTC trade has no auto-sell; …" (seen on a walk).
+  it('leaves a trade that the verdict names out of what stays at the exchange, and keeps one that it doesn’t name', () => {
+    const words =
+      '1 auto-sell stays at the exchange. BTC and ETH have no auto-sell or auto-close you can count on. The auto-sell on SOL covers only 1 of 2.';
+    const leaving = (bare: string[]): Leaving => ({ words, stays: { stops: 1, targets: 0, orders: 0 }, ends: 0, bare, fix: null });
+    const walk: Walk = { is: 'not yet', words: 'Not yet', line: 'TEST', fix: null, bare: ['BTC-PERP', 'ETH-PERP'] };
+    expect(staysWords(leaving(['BTC-PERP', 'ETH-PERP']), walk)).toBe(
+      '1 auto-sell stays at the exchange. The auto-sell on SOL covers only 1 of 2.',
+    );
+    expect(staysWords(leaving(['BTC-PERP', 'ETH-PERP', 'SOL-PERP']), walk)).toBe(words);
+    expect(staysWords(leaving(['BTC-PERP']), null)).toBe(words);
   });
 
   it('says that the cost isn’t known where no past is read, and still no', () => {

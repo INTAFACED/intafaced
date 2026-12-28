@@ -7,6 +7,7 @@ import { draftExitSide, stopAction, stopNoun, type ExitSide } from '../../../bas
 import { still } from '../../../base/still';
 import { whileAway } from '../../../base/waits.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { staysWords } from '../../columns/alone.ts';
 import type { Danger, Draft, Live, Preview, Step } from '../../../plug';
 import type { Leaving, Wait, WaitLook, When } from '../../../plug/waits';
 import { countdown } from '../../../base/format';
@@ -369,9 +370,7 @@ export function LeavingLine() {
           <b className={w.is === 'go' ? 'pos' : 'warn'}>{w.words}.</b> {w.line}
         </p>
       )}
-      {(!w || l.words !== '') && (
-        <p className={w && 'muted'}>{w ? l.words.replace(/ ?[^.]* (?:has|have) no (?:stop|auto-(?:sell|close))\.$/, '') : l.words}</p>
-      )}
+      {(!w || l.words !== '') && <p className={w && 'muted'}>{staysWords(l, w)}</p>}
       {d && !there && canOfferFix(open, d) && !watching && (
         <button className="minor" onClick={() => review(d)}>
           {'market' in d && d.market
