@@ -1,20 +1,9 @@
-await page.getByRole('button',{name:'24h',exact:true}).click(); await page.waitForTimeout(1500);
+await page.getByRole('tab',{name:'All'}).click(); await page.waitForTimeout(1500);
+const val=t=>{const m=t.match(/([+−]?)(\d+\.\d+)%/); return m? (m[1]==='−'?-1:1)*Number(m[2]) : null;};
+let bad=[], n=0;
 const sc = await page.locator('[role=option]').first().evaluateHandle(e=>{let p=e.parentElement; while(p && !(p.scrollHeight>p.clientHeight+20 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p=p.parentElement; return p;});
-const seen=new Map(); 
-for (let i=0;i<80;i++){
-  const got = await page.locator('[role=option]').evaluateAll(a=>a.map(o=>{const t=o.innerText.replace(/\s+/g,' '); const star=[...(o.parentElement.querySelectorAll('button'))]; return [t, !!(o.querySelector('[aria-label^="Stop following"]')||o.parentElement.querySelector(':scope > [aria-label^="Stop following"]'))];}));
-  const fol = await page.getByRole('button',{name:/^Stop following/}).evaluateAll(a=>a.map(b=>b.getAttribute('aria-label').replace('Stop following ','')));
-  for (const [t] of got){ const id=t.split(' ').find((w,i,a)=>/^−|^\+|^–$/.test(a[i+2]||'')||false); if(!seen.has(t.replace(/ [\d,.]+ .*$/,''))) seen.set(t.replace(/ [\d,.]+ .*$/,''), t); }
-  for (const f of fol) seen.set('★'+f, seen.get('★'+f) ?? f);
-  const end = await sc.evaluate(p=>{const b=p.scrollTop; p.scrollTop+=300; return p.scrollTop===b;}); await page.waitForTimeout(120);
-  if (end) break;
-}
-const list=[...seen.entries()].filter(([k])=>!k.startsWith('★')).map(([,t])=>t);
-const val=t=>{const m=t.match(/([+−])(\d+\.\d+)%/); return m? (m[1]==='−'?-1:1)*Number(m[2]) : null;};
-let bad=[]; for(let i=1;i<list.length;i++){const a=val(list[i-1]),b=val(list[i]); if(b!==null && (a===null || b>a+0.15)) bad.push([list[i-1],list[i]]);}
-print('rows',list.length,'out of order',bad.slice(0,6),'followed at', list.map((t,i)=>/BTC|ETH|SOL |XYZ100|ZEC/.test(t)?i+':'+t:null).filter(Boolean), 'stars',[...seen.keys()].filter(k=>k.startsWith('★')));
-print('tail', list.slice(-5));
-await sc.evaluate(p=>p.scrollTop=0);
-await page.getByRole('tab',{name:'Yours'}).click(); await page.waitForTimeout(1500);
-print('yours',(await page.locator('[role=option]').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')));
-await t.snap('yours');
+for (let top=0; top<7000; top+=350){ const end=await sc.evaluate((p,y)=>{p.scrollTop=y; return y>p.scrollHeight;},top); await page.waitForTimeout(200);
+  const r=(await page.locator('[role=option]').allInnerTexts()).map(x=>x.replace(/\s+/g,' '));
+  for(let i=1;i<r.length;i++){const a=val(r[i-1]),b=val(r[i]); n++; if(b!==null&&(a===null||b>a+0.15)) bad.push([r[i-1],r[i]]);} if(end) break; }
+print('pairs',n,'bad',bad.slice(0,5));
+await sc.evaluate(p=>p.scrollTop=0); await page.waitForTimeout(500); await t.snap('sort24-desc');
