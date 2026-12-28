@@ -67,11 +67,12 @@ export function everyday(t, user) {
       .catch(async () => fail(`"Review" for ${what} can't be pressed: ${await squash(sheet)}`));
   /** Opens a coin's own page and presses one of the buttons at its foot. The sheet that opens lies on top. */
   async function atCoin(coin, name) {
-    if (new URL(page.url()).pathname !== `/coin/${coin}` || (await page.getByRole('dialog').count()) > 1) {
+    const one = button(page, name);
+    // A receipt or another sheet may still lie on top of it.
+    if (new URL(page.url()).pathname !== `/coin/${coin}` || (await page.getByRole('dialog').count()) > 1 || !(await vis(one))) {
       await page.goto(`${PUBLIC}/coin/${coin}`);
       await settlePage(page);
     }
-    const one = button(page, name);
     const more = button(page, 'More');
     await there(one.or(more).first(), `"${name}" on the page of ${coin}`);
     // With a trade open its own buttons stand there, and the others behind "More".
@@ -112,13 +113,20 @@ export function everyday(t, user) {
     await atCoin(coin, side === 'long' ? 'Long' : 'Short');
     const sheet = page.getByRole('dialog', { name: /^(Long|Short) / }).last();
     const box = (name) => sheet.getByRole('textbox', { name });
-    await there(box('Worth'), `"Worth" in the ${side} sheet of ${coin}`);
+    // A new person's sheet begins with what they can lose. Against an open trade there is no such choice, and the app closes instead.
+    await there(button(sheet, 'Worth').or(box('Worth')).first(), `"Worth" in the ${side} sheet of ${coin}`);
+    if (!(await vis(button(sheet, 'Worth'))))
+      fail(
+        `a ${side} of ${coin} would only close the open trade the other way, for that there is t.close('${coin}'): ${await squash(sheet)}`,
+      );
+    await press(button(sheet, 'Worth'));
     await box('Worth').fill(String(worth));
+    // "None" first: for an order that waits the sheet asks for the permission for stops, and "None" stands there no more.
+    if (stop === false || stop === null) await press(button(sheet, 'None'));
     await press(button(sheet, limit === undefined ? 'Now' : 'At a price'));
     if (limit !== undefined) await box(/^At or (below|above), a price$/).fill(String(limit));
     if (leverage) await press(button(sheet, `${leverage}×`));
-    if (stop === false || stop === null) await press(button(sheet, 'None'));
-    else if (stop) await box(/^Auto-(sell|close), a price$/).fill(String(stop));
+    if (stop) await box(/^Auto-(sell|close), a price$/).fill(String(stop));
     if (target) await box('Target, a price').fill(String(target));
     await reviewed(sheet, button(sheet, 'Review'), `${side} ${worth} of ${coin}`);
     return held(/^Hold to (long|short)/i, `${side} ${worth} of ${coin}`, otherBook, send);
@@ -238,6 +246,36 @@ export function everyday(t, user) {
         files.push(await other.snap(name));
       }
       return files.join(' ');
+    },
+    /** Types into the search, says what it answers, and leaves it open for a picture. */
+    async ask(words) {
+      const box = page.getByRole('combobox').filter({ visible: true }).last();
+      if (phone) await there(box, 'the search');
+      else await page.keyboard.press('Control+k');
+      await box.fill('');
+      await box.pressSequentially(words);
+      const found = page.locator('.found, .inkbody').filter({ visible: true }).last();
+      // An answer that still reads the account changes once more.
+      for (let last = '', same = 0, end = performance.now() + 15_000; performance.now() < end; await wait(250)) {
+        const now = await squash(found);
+        same = now && now === last && !/^(Opening|Searching|Reading)/.test(now) ? same + 1 : 0;
+        if (same === 3) return now;
+        last = now;
+      }
+      return (await squash(found)) || fail(`the search says nothing to "${words}"`);
+    },
+    /** How much money stays apart from trading, as a person sets it in Money. */
+    async safe(amount) {
+      await go(page, '/money');
+      const pane = page.getByRole('region', { name: 'Safe money', exact: true });
+      const box = pane.getByRole('textbox');
+      const change = button(pane, 'Change');
+      await there(box.or(change).first(), '"Safe money" in Money');
+      if (!(await vis(box))) await press(change);
+      await box.fill(String(amount));
+      await press(button(pane, 'Keep separate'));
+      await there(change, '"Change", which says that the safe money is set,');
+      return squash(pane);
     },
     /** What the exchange holds for them, in one line. */
     book,

@@ -24,10 +24,11 @@ const sh = (cmd, args, opts = {}) => {
 /** The beta's own settings, read from the version being walked, with a name that leads nowhere and wallets at the TEST provider. */
 async function settings() {
   const { stackEnv } = await app('tooling/beta/beta-host.mjs');
+  const { ownPrices } = JSON.parse(readFileSync('.walk/START', 'utf8'));
   const env = {
     ...stackEnv({ state: process.env.LOCAL_STACK_STATE }, {}, false, null),
     LOCAL_STACK_PUBLIC_ORIGIN: kit.PUBLIC,
-    LOCAL_STACK_USER_VENUE: 'practice',
+    LOCAL_STACK_USER_VENUE: ownPrices ? 'practice-test' : 'practice',
     LOCAL_STACK_PG_DURABLE: '0',
     BETA_PUSH_GATEWAY: 'off',
   };
@@ -214,6 +215,9 @@ async function stand() {
   const home = async (size = 'laptop') => kit.home(await open(size), who);
   let user = null;
   const screens = async (print) => {
+    // Every seventh step failed over a name that isn't there, and the next one then only asked for the names.
+    const page = kit.usedLast();
+    if (page) print(`to press there: ${await kit.within(5000, kit.pressable(page), 'it does not answer').catch(kit.why)}`);
     for (const [size, t] of Object.entries(opened))
       print(`the ${size} screen then: ${await kit.within(30_000, t.snap(`error-${Date.now()}`), 'no picture in 30 s').catch(kit.why)}`);
   };
@@ -261,7 +265,7 @@ async function stand() {
     try {
       await kit.within(20_000, kit.wake(), 'the browser did not wake up');
       const t = await open();
-      const run = new Step('t', 'page', 'user', 'open', 'home', 'kit', 'print', code);
+      const run = new Step('t', 'page', 'user', 'open', 'home', 'kit', 'print', `{ ${code}\n}`);
       const said = await Promise.race([run(t, t.page, user, open, home, kit, print), late]);
       if (said !== undefined) print(said);
       return true;
