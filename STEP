@@ -1,0 +1,7 @@
+await t.go('/');
+print(await t.long('SOL', 500, { stop: 140, leverage: 5 }));
+await page.keyboard.press('Escape'); await t.go('/');
+await kit.price('SOL', 139.5); await page.waitForTimeout(8000);
+await kit.price('SOL', 132); await page.waitForTimeout(12000);
+t = await home('phone'); page = t.page; await t.go('/'); await page.waitForTimeout(10000);
+const b = await page.locator('body').innerText(); print(b.slice(0,800)); await t.snap('sold-390');
