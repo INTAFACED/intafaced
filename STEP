@@ -1,0 +1,9 @@
+const flat = (s) => s.replace(/\s+/g, ' ');
+const desk = async (c) => { await page.goto(kit.PUBLIC + '/trade/futures?symbol=' + c + '-PERP'); await kit.settlePage(page); await kit.wait(1500); };
+const card = async (one) => flat(await one.page.locator('.needs').first().innerText({ timeout: 1500 }).catch(() => 'no card')).slice(0, 170);
+const open = async () => { await desk('SOL'); print('SOL', String(await t.long('SOL', 120000, { leverage: 20, stop: false }).catch((e) => 'ERR ' + flat(e.message).slice(0, 200))).slice(0, 70)); await page.goto(kit.PUBLIC + '/home'); await kit.settlePage(page); await kit.wait(6000); };
+await open();
+for (let i = 1; i <= 4; i++) { print('visit', i, await card(t)); const l = page.getByRole('button', { name: 'Later' }).first(); if (await l.count()) await l.click(); await kit.wait(2500); await page.goto(kit.PUBLIC + '/home'); await kit.settlePage(page); await kit.wait(5000); }
+print(await t.snap('C-quiet')); await desk('SOL'); print(String(await t.close('SOL').catch((e) => 'ERR ' + flat(e.message).slice(0, 200))).slice(0, 60));
+await open(); print('NEXT TRADE', await card(t)); print(await t.snap('C-next'));
+const ph = await home('phone'); await ph.page.goto(kit.PUBLIC + '/home'); await kit.settlePage(ph.page); await kit.wait(5000); print('PHONE', await card(ph)); print(await ph.snap('C-next'));
