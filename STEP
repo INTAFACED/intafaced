@@ -1,4 +1,4 @@
-const read = async (code, tag) => { await page.locator('[role="option"]').filter({hasText:code}).first().click(); await kit.wait(5000); await t.draws(30);
-  const lines = await page.evaluate(() => [...document.querySelectorAll('.past > *, .fact')].map(x => x.textContent + (x.title||x.querySelector('[title]')?.title ? ' [title: '+(x.title||x.querySelector('[title]').title)+']':'') + (x.offsetParent===null?' (hidden)':'')));
-  print('=== '+tag); print(lines); print(await t.snap(tag)); };
-await read('SP500','sp500'); await read('HYPE','hype');
+await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await kit.wait(3000); await t.draws(30);
+print(await t.snap('buy-ticket'));
+print((await page.locator('body').innerText()).slice(-900));
+print(await page.evaluate(()=>[...document.querySelectorAll('input')].filter(x=>x.offsetParent).map(x=>[x.getAttribute('aria-label'),x.value,x.placeholder])));
