@@ -50,6 +50,10 @@
   background: url('./behind.webp') center / cover no-repeat;
   transform: scale(1.03);
 }
+/* Where the entrance left their desk soft, it stays. */
+.en-ground ~ .ar-behind {
+  display: none;
+}
 .ar-shade {
   position: absolute;
   inset: 0;
@@ -126,13 +130,6 @@
     inset 0 0.5px 0 rgba(255, 255, 255, 0.34),
     inset 0 0 0 0.5px rgba(255, 255, 255, 0.14),
     0 1px 3px rgba(0, 0, 0, 0.4) !important;
-  transition: filter 0.12s;
-  &:hover {
-    filter: brightness(1.22);
-  }
-  &:active {
-    filter: brightness(0.92);
-  }
   &:focus-visible {
     outline: 1.5px solid #c8e8d6 !important;
     outline-offset: 2px;

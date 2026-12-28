@@ -5,12 +5,15 @@
  */
 import type { Pressed } from '../../base/around';
 import sheet from './first.css?inline';
+import moves from './entrance.css?inline';
+import picture from './desk.webp?inline';
+import { answers, enters, type Way } from './entrance';
 
 // Written once more, so that this file brings no other along (`first.test.ts` holds them together).
 const AHEAD = 'around-ahead',
   HERE = 'intafaced.next.around.at';
 
-export const HELLO = `<img src="/brand/mark-small.svg" alt="" draggable="false"><h1>Welcome to INTAFACED</h1><p>One trading desk for crypto, US stocks, gold and oil.</p><button type="button" class="ar-button">Get started</button><button type="button" class="ar-quiet">Skip</button>`;
+const HELLO = `<img src="/brand/mark-small.svg" alt="" draggable="false"><h1>Welcome to INTAFACED</h1><p>One trading desk for crypto, US stocks, gold and oil.</p><button type="button" class="ar-button"><span>Get started</span></button><button type="button" class="ar-quiet">Skip</button>`;
 
 /** The window's own size, as `index.tsx` has it. */
 export const largest = (): number =>
@@ -20,9 +23,15 @@ export const largest = (): number =>
     Math.max((innerHeight * 0.802) / 722, Math.min(1, (innerHeight - 28) / 722)),
   );
 
+/** The picture before the app, with what the window has to know of it. */
+export interface Ahead extends HTMLElement {
+  /** It is still on its way in. */
+  way?: Way;
+}
+
 export default function first(): void {
   if (document.getElementById(AHEAD) || document.querySelector('#root .ar')) return;
-  const host = document.createElement('div'),
+  const host: Ahead = document.createElement('div'),
     // Whoever loads the page again in the middle of it finds the page they were on, a moment later.
     again = ((): string | null => {
       try {
@@ -33,8 +42,8 @@ export default function first(): void {
     })();
   host.id = AHEAD;
   // The app takes this one out itself, or it goes with the app's own word that something is missing.
-  host.innerHTML = `<style>${sheet}
-#${AHEAD}{position:fixed;inset:0;z-index:1;animation:ar-comes .24s ease-out backwards}@keyframes ar-comes{from{opacity:0}}</style><div class="ar"><div class="ar-behind"></div><div class="ar-shade"></div>${
+  host.innerHTML = `<style>${sheet}${moves}
+#${AHEAD}{position:fixed;inset:0;z-index:1;}</style><div class="ar"><div class="ar-behind"></div><div class="ar-shade"></div>${
     Number(again)
       ? ''
       : `<div class="ar-window small"><i class="pane"></i><i class="edge"></i><i class="edge wide"></i><i class="rim"></i><div class="ar-inside"><section class="ar-hello on">${HELLO}</section></div></div>`
@@ -42,10 +51,12 @@ export default function first(): void {
   // The page may be drawn at the desk's own size by now, or at any moment. The window never is.
   const pane = host.querySelector<HTMLElement>('.ar-window'),
     size = (): void => {
-      host.style.zoom = String(1 / (Number(document.documentElement.style.zoom) || 1));
-      if (pane) pane.style.zoom = String(largest());
+      const page = String(1 / (Number(document.documentElement.style.zoom) || 1)),
+        own = String(largest());
+      // Only what is new: it hears of every change of a style, its own as well.
+      if (host.style.zoom !== page) host.style.zoom = page;
+      if (pane && pane.style.zoom !== own) pane.style.zoom = own;
     };
-  size();
   const watch = new MutationObserver(() => {
     // Nobody answers who this is, or a file is missing: then the page says so, and nothing may lie over that.
     if (document.querySelector('#stopped, #root .waiting')) host.remove();
@@ -54,6 +65,7 @@ export default function first(): void {
   });
   const press = (is: Pressed): void => {
     host.dataset.pressed ??= is;
+    host.way?.finish();
     host.querySelector('.ar-hello')?.classList.add('pressed');
   };
   host.addEventListener('click', (e) => {
@@ -67,8 +79,31 @@ export default function first(): void {
     else if (e.key === 'Enter' && !(document.activeElement instanceof HTMLButtonElement)) press('on');
     else if (e.key === 'ArrowRight') press('on');
   };
-  addEventListener('keydown', keys, true);
-  addEventListener('resize', size);
-  document.body.append(host);
-  watch.observe(document.documentElement, { attributeFilter: ['style'], childList: true, subtree: true });
+  const stands = (desk?: HTMLImageElement): void => {
+    // The app was sooner, or it has said that something is missing.
+    if (document.querySelector('#root .ar, #stopped, #root .waiting')) return;
+    size();
+    addEventListener('keydown', keys, true);
+    addEventListener('resize', size);
+    document.body.append(host);
+    watch.observe(document.documentElement, { attributeFilter: ['style'], childList: true, subtree: true });
+    if (!pane) return;
+    const root = host.querySelector<HTMLElement>('.ar')!,
+      words = host.querySelector<HTMLElement>('.ar-hello')!;
+    answers(words.querySelector<HTMLElement>('.ar-button')!, pane);
+    if (!desk) return;
+    try {
+      // Nothing stood there before: their desk comes out of the dark and goes soft, and the window comes into focus in front of it.
+      host.way = enters({ root, desk, glass: pane, words, shade: root.querySelector<HTMLElement>('.ar-shade'), dark: true });
+    } catch {
+      // Without the movement it simply stands there.
+    }
+  };
+  if (!pane) return stands();
+  const desk = new Image();
+  desk.src = picture;
+  desk.decode().then(
+    () => stands(desk),
+    () => stands(),
+  );
 }

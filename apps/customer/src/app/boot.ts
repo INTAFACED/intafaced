@@ -87,7 +87,7 @@ export const bootScript = (
   sheets: readonly string[] = [],
   rest?: string,
   last?: string,
-  around?: string,
+  around: readonly string[] = [],
 ) => `(function () {
   try {${askEarly}
   } catch (e) {}
@@ -196,8 +196,16 @@ export const bootScript = (
     var first = document.createElement('script');
     first.type = 'module';
     first.crossOrigin = '';
-    first.src = ${JSON.stringify(around)};
+    first.src = ${JSON.stringify(around[0])};
     first.setAttribute('fetchpriority', 'high');
+    // What it brings along is asked for with it.
+    ${JSON.stringify(around.slice(1))}.forEach(function (href) {
+      var beside = document.createElement('link');
+      beside.rel = 'modulepreload';
+      beside.setAttribute('fetchpriority', 'high');
+      beside.setAttribute('href', href);
+      document.head.append(beside);
+    });
     document.head.append(first);
     // Its words wait for the desk's own letters, so they never change their shape.
     if (letters) try { document.fonts.add(new FontFace('Inter', 'url(' + letters + ')', { weight: '400 900' })); } catch (e) {}
@@ -442,11 +450,21 @@ export function pageBoot(small: (script: string) => string = (script) => script,
       const lasts = filesOf(bundle, LAST).scripts;
       if (lasts.length > 1) return this.error(`page-boot: the last picture needs ${lasts.join(', ')}, so it would come a step later`);
       const firsts = filesOf(bundle, AROUND).scripts;
-      if (firsts.length > 1) return this.error(`page-boot: the welcome needs ${firsts.join(', ')}, so it would come a step later`);
+      if (firsts.length > 2)
+        return this.error(
+          `page-boot: the welcome needs ${firsts.join(', ')}. It stands before the app, so nothing of the app may come with it`,
+        );
       // In the order in which the desk loads them: those of every page first.
       const sheets = [...start, ...pages.desk].filter((name) => name.endsWith('.css'));
       const source = small(
-        bootScript(pages, await frame(), sheets, rest && base + rest, lasts[0] && base + lasts[0], firsts[0] && base + firsts[0]),
+        bootScript(
+          pages,
+          await frame(),
+          sheets,
+          rest && base + rest,
+          lasts[0] && base + lasts[0],
+          firsts.map((name) => base + name),
+        ),
       );
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });

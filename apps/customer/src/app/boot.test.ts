@@ -49,7 +49,7 @@ it.each([
     vi.stubGlobal('location', { pathname, search, hash: '' });
     vi.stubGlobal('screen', { width: 1440, height: 900 });
     vi.stubGlobal('innerWidth', width);
-    new Function(bootScript(FILES, FRAME, [], undefined, undefined, '/welcome.js'))();
+    new Function(bootScript(FILES, FRAME, [], undefined, undefined, ['/welcome.js']))();
     expect([...document.head.querySelectorAll('script')].map((one) => one.getAttribute('src'))).toEqual(welcomed ? ['/welcome.js'] : []);
     expect(draw).toHaveBeenCalledTimes(welcomed ? 0 : 1);
     const asked = [...document.head.querySelectorAll('link')].map((one) => one.getAttribute('href'));

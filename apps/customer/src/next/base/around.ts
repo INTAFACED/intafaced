@@ -110,9 +110,11 @@ export const around = {
     inTab.set(null);
     if (is) set('leaves');
   },
+  /** The picture before it, as long as it stands there. */
+  ahead: (): HTMLElement | null => document.getElementById(AHEAD),
   /** The window stands: the picture before it goes, and what was pressed on it counts. Undefined: there was none. */
   takesOver(): Pressed | null | undefined {
-    const ahead = document.getElementById(AHEAD);
+    const ahead = around.ahead();
     ahead?.remove();
     return ahead ? ((ahead.dataset.pressed as Pressed | undefined) ?? null) : undefined;
   },
