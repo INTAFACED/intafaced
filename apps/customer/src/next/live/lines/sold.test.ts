@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill } from '../../../features/trade/plain';
-import type { Market, Quote } from '../../plug.ts';
+import { Command } from '../../base/command/command.ts';
+import { cover } from '../../base/veil.ts';
+import type { Known, Live, Market, Plug, Position, Quote } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
 import { cell } from '../cell.ts';
 import { ago, fill } from '../money/month.testkit.ts';
-import { chooseLine, createSoldLine, isUrgentNotice, URGENCY_ORDER } from './index.ts';
+import { chooseLine, createSoldLine, createStopSold, isUrgentNotice, URGENCY_ORDER } from './index.ts';
 
 const HOUR = 1 / 24;
 const NOW = ago(0);
@@ -124,5 +126,173 @@ describe('what a stop sold', () => {
     }
     expect(chooseLine([line, null], NOW)).toBe(line);
     expect(isUrgentNotice(line)).toBe(false);
+  });
+});
+
+/** What the search answers for these fills at this price. A trade that is open has its stop, so an answer about that one would say so. */
+function search(
+  question: string,
+  fills: readonly VenueFill[] | 'loading' | 'unread',
+  mark: string | null,
+  how: Partial<{ is: 'old'; late: true; spoken: readonly string[] }> = {},
+) {
+  const live = <T>(value: T): Live<T> => cell<T>({ is: 'known', value, at: NOW });
+  const asked: string[] = [];
+  const quote = cell<Quote>(mark === null ? { is: 'unknown', why: 'TEST' } : { is: how.is ?? 'known', value: quoteAt(mark), at: NOW });
+  const from = {
+    fills: () =>
+      fills === 'loading'
+        ? ({ missing: 'loading' } as const)
+        : fills === 'unread'
+          ? ({ missing: 'unread', why: 'TEST' } as const)
+          : { value: fills, at: NOW, ...(how.late && { late: true }) },
+    quote: (one: string) => {
+      asked.push(one);
+      return quote;
+    },
+    markets: live<readonly Market[]>(MARKETS),
+    now: () => NOW,
+  };
+  const home = createSoldLine(from).read() as Extract<Known<Line | null>, { is: 'known' }>;
+  asked.length = 0;
+  const open = partial<Position>({
+    market: 'BTC-PERP',
+    side: 'long',
+    size: '1',
+    mark: '50000',
+    entry: '50000',
+    value: '50000',
+    guardsRead: 'known',
+    stop: partial<NonNullable<Position['stop']>>({ orderId: 's', trigger: '49000' }),
+  });
+  const visits: unknown[] = [];
+  const plug = partial<Plug>({
+    mode: 'test',
+    who: live({ as: 'person', name: null, blocked: null }) as never,
+    markets: live(MARKETS),
+    positions: live([open]),
+    orders: live([]),
+    holdings: live([]),
+    dangers: live([]),
+    quotes: live({}),
+    account: live({}) as never,
+    watchlist: { ...live([]), set: () => undefined } as never,
+    // Home's own line was put away with OK.
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    stopSold: createStopSold(from),
+  });
+  const box = new Command(plug, { here: () => 'BTC-PERP', visit: (to: unknown) => visits.push(to) } as never, { now: () => NOW });
+  const before = asked.length;
+  box.open(question);
+  if (how.spoken) box.say(question, how.spoken);
+  const row = box.read().rows[0];
+  const says = row?.title ?? null;
+  const acts = (row?.acts ?? []).map((one) => one.title);
+  if (row && acts.length) box.run(row);
+  box.close();
+  return { says, acts, visits, home: home.value?.words ?? null, before, asked };
+}
+
+describe('“What did my stop save me?”', () => {
+  const lower = [part('a', '1.5', '49000')];
+  const none = 'No auto-sell sold in the last 12 hours.';
+  const cant = 'I can’t say that right now.';
+
+  // Catches: the answer about the trades that are open, one that differs from Home's sentence, and one that goes away with Home's OK (#19792).
+  it.each([
+    'What did my stop save me?',
+    'did my stop help',
+    'what did my auto-sell save me',
+    'was my stop right',
+    'has my stop loss helped me?',
+  ])('answers “%s” in the words of Home, with nothing to press', (question) => {
+    const { says, acts, home, before } = search(question, lower, '48840');
+    expect(says).toBe('Your auto-sell sold at $49,000. The price is now $240.00 lower for your 1.5 BTC.');
+    expect(says).toBe(home);
+    expect(says).not.toMatch(/saved/i);
+    expect(acts).toEqual([]);
+    expect(before).toBe(0);
+    expect(search(question, lower, '48840', { spoken: ['what did my stop safe me'] }).says).toBe(home);
+  });
+
+  it.each(['was hat mir mein Stop gespart', 'hat mein Stop geholfen', 'Was hat mir mein Auto-Verkauf gespart?'])(
+    'answers “%s” in German',
+    (question) => {
+      expect(search(question, lower, '48840').says).toBe(
+        'Dein Auto-Verkauf hat bei 49.000 USD verkauft. Der Kurs ist jetzt für deine 1,5 BTC um 240,00 USD niedriger.',
+      );
+      expect(search(question, lower, '49000').says).toBe(
+        'Dein Auto-Verkauf hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt nicht niedriger.',
+      );
+      expect(search(question, [], '49000').says).toBe('In den letzten 12 Stunden hat kein Auto-Verkauf verkauft.');
+      expect(search(question, 'unread', '49000').says).toBe('Das kann ich gerade nicht sagen.');
+    },
+  );
+
+  // Catches: the questions about the stops that stand now losing their answer.
+  it.each(['Do my trades have a stop?', 'is my stop right?'])('leaves “%s” as it was', (question) => {
+    expect(search(question, lower, '48840').says).toBe('Every open trade has a stop for the full size.');
+  });
+
+  const ask = 'What did my stop save me?';
+  const parts = [part('a', '1', '49000', { positionBefore: '1.5' }), part('b', '0.5', '48970')];
+  const [en, de] = [ask, 'hat mein Stop geholfen'];
+  // Catches: silence, or an amount, where the price isn't lower, "isn't lower" for one that is, by less than a cent, and an answer that
+  // leaves out which coin was sold (#19799).
+  it.each([
+    [en, lower, '49000', 'Your auto-sell sold 1.5 BTC at $49,000. The price isn’t lower now.'],
+    [en, lower, '52000', 'Your auto-sell sold 1.5 BTC at $49,000. The price isn’t lower now.'],
+    [en, parts, '50000', 'Your auto-sell sold 1.5 BTC at $48,990 on average. The price isn’t lower now.'],
+    [en, lower, '48999.999', 'Your auto-sell sold 1.5 BTC at $49,000. The price is now less than a cent lower for that size.'],
+    [de, lower, '49000', 'Dein Auto-Verkauf hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt nicht niedriger.'],
+    [de, parts, '50000', 'Dein Auto-Verkauf hat 1,5 BTC im Schnitt bei 48.990 USD verkauft. Der Kurs ist jetzt nicht niedriger.'],
+    [
+      de,
+      lower,
+      '48999.999',
+      'Dein Auto-Verkauf hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt für diese Menge um weniger als einen Cent niedriger.',
+    ],
+  ])('says what it sold and at what price: “%s”, %#', (question, fills, mark, words) => {
+    expect(search(question, fills, mark).says).toBe(words);
+  });
+
+  // Catches: "none" although a short was closed, a part was sold, or nobody can tell what an order was.
+  it('says that none sold only where that is known, and leads to Activity', () => {
+    const old = part('a', '1', '52000', {}, 12);
+    for (const fills of [[], [old], [part('a', '1', '52000', { origin: 'user' })], [part('a', '1', '52000', { positionBefore: '0' })]]) {
+      const { says, acts, visits, asked } = search(ask, fills, '48500');
+      expect([says, acts, visits, asked]).toEqual([none, ['Open Activity'], [{ room: 'activity' }], []]);
+    }
+    const short = part('b', '1', '48000', { side: 'buy', positionBefore: '-1' });
+    expect(search(ask, [short], '48500').says).toBe(
+      'An auto-close of a short trade went off in the last 12 hours. That isn’t compared with the price now.',
+    );
+    expect(search(ask, [part('a', '1', '52000', { positionBefore: '3' })], '48500').says).toBe(
+      'An auto-sell sold part of a trade in the last 12 hours. That isn’t compared with the price now.',
+    );
+    expect(search(ask, [part('a', '1', '52000', { origin: undefined })], '48500').says).toBe(cant);
+    expect(search(ask, [part('a', '1', '52000', { positionBefore: undefined })], '48500').says).toBe(cant);
+  });
+
+  // Catches: an answer from a price or a list that is out of date.
+  it('says so when it can’t be read or the price isn’t fresh', () => {
+    expect(search(ask, 'unread', '48840').says).toBe(cant);
+    expect(search(ask, lower, null).says).toBe(cant);
+    expect(search(ask, lower, '48840', { is: 'old' }).says).toBe(cant);
+    expect(search(ask, [], '48840', { late: true }).says).toBe(cant);
+    expect(search(ask, 'loading', '48840').says).toBe('Reading your account…');
+  });
+
+  // Catches: an amount that stays readable although amounts are hidden.
+  it('is covered like every other answer when amounts are hidden', () => {
+    for (const question of [ask, 'was hat mir mein Stop gespart']) {
+      const covered = cover(search(question, [part('a', '1200.5', '49000')], '46000').says!);
+      expect(covered).toMatch(/••••.*••••.*••••/);
+      expect(covered).not.toMatch(/\d/);
+      // Here the size stands in the first sentence.
+      const higher = cover(search(question, [part('a', '1200.5', '49000')], '49000').says!);
+      expect(higher).toMatch(/••••.*••••/);
+      expect(higher).not.toMatch(/\d/);
+    }
   });
 });
