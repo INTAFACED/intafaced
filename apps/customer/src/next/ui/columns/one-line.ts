@@ -3,7 +3,7 @@
  * `one-line` switch, translates its button press into the existing Home/Phone navigation and confirmation pages,
  * and manages the one-time device alert offer right after clicking "Later" on an unprotected trade.
  */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useReducer, useRef, useState } from 'react';
 import { isDraft, isMoneyMove, isOpen, urgencyOf } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -38,19 +38,24 @@ const NEVER_HERE: Live<boolean> = still<boolean>({ is: 'loading' });
  * free, as high as the sentence, until there is one. `room`: keep it now. Somebody for whom there was nothing to say at the last visit has no room there,
  * and once it is kept it stays for as long as they look, though nothing comes: then the next visit has none. `quiet`: there was nothing to say last time,
  * and nobody knows yet what there is now. Safe money that is short, or that can't be read, has the card also where nothing was said last time.
- * `card`: something stands in this place while it is read, so that a first visit keeps it, too.
+ * `card`: something stands in this place while it is read, so that a first visit keeps it, too. `letGo`: nobody looks at it now, so it may go when nothing came.
  */
 export function useLineRoom(
   plug: Plug,
   line: Line | null,
   { on, card = false }: { on: boolean; card?: boolean },
-): { readonly room: boolean; readonly quiet: boolean } {
+): { readonly room: boolean; readonly quiet: boolean; letGo(): void } {
   const follows = useLive(plug.lines?.soon ?? NOTHING_FOLLOWS),
     soon = 'value' in follows ? follows.value : 'maybe',
     said = useLive(plug.seen?.said ?? NEVER_HERE),
     safe = useSafeNote(plug),
     last = useRef<boolean | null>(null),
-    kept = useRef(false);
+    kept = useRef(false),
+    [, again] = useReducer((n: number) => n + 1, 0),
+    letGo = useCallback(() => {
+      kept.current = false;
+      again();
+    }, []);
   // `old` is the last visit's. What this one finds out is for the next.
   if (said.is === 'old') last.current ??= said.value;
   if (!on || line) kept.current = false;
@@ -59,18 +64,18 @@ export function useLineRoom(
     (last.current !== false && (soon === 'comes' || (soon === 'maybe' && (last.current ?? card))))
   )
     kept.current = true;
-  return { room: kept.current, quiet: last.current === false && soon === 'maybe' };
+  return { room: kept.current, quiet: last.current === false && soon === 'maybe', letGo };
 }
 
 /**
  * What the card in that place says as long as there is no sentence: first that it is being read, and where none comes, for the rest of this visit, that
  * nothing needs them. `calm`: that is so. A trade without its whole protection is never called an all-clear, there it only says what stays at the exchange.
- * Nor is an account whose safe money is short, or not read yet.
+ * Nor is an account whose safe money is short, or not read yet. `speaks`: something is said there that they have to read, so a title alone isn't enough.
  */
 export function useRoomCard(
   plug: Plug,
   { trades, calm }: { trades: boolean; calm: boolean },
-): { readonly title: string; readonly words: string; readonly read: boolean } {
+): { readonly title: string; readonly words: string; readonly read: boolean; readonly speaks: boolean } {
   const follows = useLive(plug.lines?.soon ?? NOTHING_FOLLOWS),
     why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
     leaving = useKnown(plug.leaving),
@@ -79,11 +84,12 @@ export function useRoomCard(
     safe = useSafeNote(plug),
     words =
       (leaving && staysWords(leaving, walk)) ?? (!calm ? null : plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.');
-  if (why || comes || !words) return { title: 'What needs you', words: why ?? 'Reading your account…', read: false };
+  if (why || comes || !words) return { title: 'What needs you', words: why ?? 'Reading your account…', read: false, speaks: false };
   return {
     title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk, safe) : 'What needs you',
     words: safe.words + words + aloneBut(walk),
     read: true,
+    speaks: (!safe.clear && !safe.reading) || !!aloneBut(walk),
   };
 }
 

@@ -1,5 +1,6 @@
 /** What one line of a trade says at its right: the same figure on the Mac and on the phone, with every fee inside. */
 import { cmp, isZero, neg } from '../../base/dec.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import type { Dec, Event, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
 
@@ -39,3 +40,12 @@ export const onlyFee = (l: Line, trade: Trade | undefined, part: boolean): boole
 /** All it did to what somebody has is what it cost, so the fee says it once. */
 export const onlyPaid = (l: Pick<Line, 'effect' | 'fee'>): boolean =>
   !!l.effect && !!l.fee && !isZero(l.fee) && cmp(l.effect, neg(l.fee)) === 0;
+/**
+ * "ETH hit its auto-sell": of the line that ended a trade, where the exchange says that its own stop did it. Null: something else ended it, it ended
+ * nothing, or nobody can say, and then the line keeps its own words. `b`: what the coin is called.
+ */
+export function byItsStop(l: Pick<Line, 'id' | 'what'> & Partial<Pick<Line, 'parts'>>, trades: readonly Trade[] | null, b: string): string | null {
+  if (l.what !== 'trade') return null;
+  const t = trades?.find((x) => x.closingFillId !== undefined && (x.closingFillId === l.id || !!l.parts?.includes(x.closingFillId)));
+  return t?.ended === 'stop' ? `${b} hit its ${stopNoun(t.side)}` : null;
+}
