@@ -1,5 +1,9 @@
-const flat = (s) => s.replace(/\s+/g, ' '); const phone = await home('phone');
-const card = async (one) => flat(await one.page.locator('.needs').first().innerText().catch(() => 'no card')).slice(0, 200);
-print(await t.book()); await kit.price('ETH', 3000);
-print(await t.short('ETH', 3000, { stop: 3050, target: 2900 }));
-for (const one of [t, phone]) for (let go = 0; go < 2; go++) { await one.page.goto(kit.PUBLIC + '/home'); const b = Date.now(); let was = null; while (Date.now() - b < 30000) { const now = await card(one); if (now !== was) print(one.size, go, Date.now() - b, now); was = now; await kit.wait(200); } print(await one.snap('needs-' + go)); }
+const flat = (s) => s.replace(/\s+/g, ' ');
+const card = async () => { await t.page.goto(kit.PUBLIC + '/home'); let was = 'no card'; for (let i = 0; i < 20; i++) { was = flat(await t.page.locator('.needs').first().innerText().catch(() => 'no card')).slice(0, 170); await kit.wait(250); } return was; };
+const say = async (n) => print(n, '| CARD', await card(), '| SAFE?', (await t.ask('am I safe')).slice(0, 110));
+await say('BTC bare, ETH with both, safe short');
+await t.close('ETH'); await say('BTC bare, safe short');
+await t.long('SOL', 3000, { stop: 140 }); await say('BTC bare, SOL with stop, safe short');
+await t.close('BTC'); await say('SOL with stop, safe short');
+await t.short('ETH', 3000, { stop: 3050 }); await say('SOL and ETH with stops, safe short');
+await t.close('ETH'); await t.close('SOL'); await t.long('BTC', 9000, { stop: false, leverage: 5 }); await say('BTC bare 9000, safe short');
