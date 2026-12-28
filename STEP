@@ -1,3 +1,2 @@
-await page.getByRole('button', { name: 'Later' }).first().click(); await page.waitForTimeout(6000);
-const b = await page.locator('body').innerText(); print(b.slice(150,700)); await t.snap('sold-390-later');
-print(await page.evaluate(() => [...document.querySelectorAll('.ph .one-line-pane')].map(e=>e.className+' :: '+e.innerText.replace(/\n/g,' / '))));
+print(await t.close('SOL').catch(e=>e.message.slice(0,300)));
+await page.waitForTimeout(5000); const b = await page.locator('body').innerText(); print(b.includes('Open trades') ? b.slice(b.indexOf('Open trades'), b.indexOf('Open trades')+200) : 'no open trades');
