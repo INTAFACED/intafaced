@@ -84,8 +84,8 @@ const account: Scene = {
       say(said, QUESTION.slice(0, letters));
       line.classList.toggle('typed', letters > 0);
       line.classList.toggle('full', letters === QUESTION.length);
-      // Every price falls together, and each trade stops where its own auto-sell stands.
-      const fall = Math.round(FALL * 10_000 * soft(span(t, 1.95, 3.35))) / 10_000;
+      // Every price falls together, by a tenth of a percent at a time so that what is written is what was reckoned, and each trade stops at its own auto-sell.
+      const fall = Math.round(FALL * 1_000 * soft(span(t, 1.95, 3.35))) / 1_000;
       at.style.setProperty('--stay', String(1 - 0.45 * soft(span(t, 3.35, 3.8)) + 0.45 * soft(span(t, 5.7, 6.2))));
       if (fall === was) return;
       was = fall;
@@ -143,7 +143,7 @@ const candles = CLOSES.slice(1)
       x = (i + 0.5) * 5,
       [a, b] = [yOf(Math.max(open, close)), yOf(Math.min(open, close))],
       traded = 2 + Math.abs(open - close) * 0.32 + WICKS[(i + 3) % 48]! * 0.25;
-    return `<g class="${up ? 'up' : 'down'}"><path d="M${x} ${(a - WICKS[i]! / 1.3).toFixed(2)}V${(b + WICKS[(i + 12) % 48]! / 2.6).toFixed(2)}"/><rect x="${x - 1.65}" y="${a.toFixed(2)}" width="3.300" height="${Math.max(0.6, b - a).toFixed(2)}" rx=".4"/><rect class="traded" x="${x - 1.65}" y="${(108 - traded).toFixed(2)}" width="3.300" height="${traded.toFixed(2)}"/></g>`;
+    return `<g style="--of:var(--${up ? 'up' : 'dn'})"><path d="M${x} ${(a - WICKS[i]! / 1.3).toFixed(2)}V${(b + WICKS[(i + 12) % 48]! / 2.6).toFixed(2)}"/><rect x="${x - 1.65}" y="${a.toFixed(2)}" width="3.300" height="${Math.max(0.6, b - a).toFixed(2)}" rx=".4"/><rect class="traded" x="${x - 1.65}" y="${(108 - traded).toFixed(2)}" width="3.300" height="${traded.toFixed(2)}"/></g>`;
   })
   .join('');
 const level = (is: string, name: string, at: number): string =>

@@ -16,7 +16,7 @@ const HOST = 'phone-around',
   SEEN = 'intafaced.next.around',
   HERE = 'intafaced.next.around.at';
 /** A picture that comes later than this is no smooth movement any more. The phone was busy, and the film waits for it instead of leaping. */
-const LATE_MS = 50;
+const LATE_MS = 100;
 /** So long the letters may take before the words stand in others. */
 const LETTERS_MS = 700;
 /** The app says itself what it waits for, and by then whoever leaves sees that. */
@@ -178,8 +178,8 @@ export default function guide(): void {
           translate: 'none',
         });
       glass.animate?.([frame(from), frame(b)], { duration: 480, easing: EASE });
-      parts[Math.min(1, to)]!.animate?.([{ opacity: 0 }, { opacity: 0, offset: 0.2 }, { opacity: 1 }], {
-        duration: 420,
+      parts[Math.min(1, to)]!.animate?.([{ opacity: 0 }, { opacity: 1 }], {
+        duration: 300,
         easing: 'ease-out',
       });
     }
@@ -321,6 +321,17 @@ export default function guide(): void {
     },
     hears,
   );
+  // The phone's own way back (Android) goes one page back, and from the welcome it is Skip. A phone without that signal keeps its usual one.
+  const Watcher = (globalThis as { CloseWatcher?: new (o: { signal: AbortSignal }) => { onclose: (() => void) | null } }).CloseWatcher;
+  const minds = (): void => {
+    if (!Watcher || shut) return;
+    new Watcher({ signal: off.signal }).onclose = () => {
+      if (host.dataset['leaves'] !== undefined) return;
+      if (at > 0) back();
+      else leaves();
+      minds();
+    };
+  };
   // The prices of this moment, as soon as the app has read them.
   addEventListener(
     `${HOST}:prices`,
@@ -329,11 +340,14 @@ export default function guide(): void {
         const at = parts[0].querySelector(`.pa-row[data-id="${id}"]`);
         if (!at) continue;
         const [mid, end] = [at.children[2]!, at.children[3]!];
-        at.classList.add('live');
         if (way && !mid.firstChild) mid.innerHTML = line(way, up);
-        end.innerHTML = `<b></b><small class="${up ? 'up' : 'down'}"></small>`;
-        end.children[0]!.textContent = price;
-        end.children[1]!.textContent = move;
+        // It appears once, and from then on only the figures change.
+        if (!at.classList.contains('live')) end.innerHTML = '<b></b><small></small>';
+        at.classList.add('live');
+        const [is, by] = [end.children[0]!, end.children[1]!];
+        is.textContent = price;
+        by.textContent = move;
+        by.className = up ? 'up' : 'down';
       }
     },
     hears,
@@ -350,6 +364,7 @@ export default function guide(): void {
     seen.observe(document.body, { childList: true, subtree: true });
     // It opens where they were, after a page that loaded again.
     turnTo(kept());
+    minds();
     glass.focus({ preventScroll: true });
     if (!calm()) host.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
   };
