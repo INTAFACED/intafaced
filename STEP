@@ -1,0 +1,9 @@
+const flat = (s) => s.replace(/\s+/g, ' '); const q = page;
+const ask = async (w) => { await q.goto(kit.PUBLIC + '/home'); await kit.settlePage(q); await kit.wait(1500); await q.keyboard.press('Control+k'); await kit.wait(500); await q.keyboard.type(w); await kit.wait(2800); const x = flat(await q.locator('body').innerText()); print(w, '=>', x.match(/Esc (.{0,190})/)?.[1] ?? 'NO ANSWER ' + x.slice(0, 160)); };
+await ask('what did my stop save me'); await ask('last trade'); print(await t.snap('none-yet'));
+await q.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP'); await kit.settlePage(q); await kit.wait(1500);
+const h = flat(await q.locator('body').innerText()); const s = Number(h.match(/ SOL ([0-9.,]+) [−+-]?[0-9.]+%/)[1]); print('price', s);
+print(String(await t.long('SOL', 3000, { stop: Number((s * 0.9998).toPrecision(5)) }).catch((e) => 'ERR ' + flat(e.message).slice(0, 200))).slice(0, 120)); await q.keyboard.press('Escape');
+let gone = false; for (let i = 0; i < 16 && !gone; i++) { await kit.wait(5000); gone = !/Open position|Long 20×/.test(flat(await q.locator('body').innerText())); } print('gone', gone);
+await q.goto(kit.PUBLIC + '/home'); await kit.settlePage(q); await kit.wait(2500); print('HOME', flat(await q.locator('.needs').first().innerText().catch(() => 'no card')).slice(0, 200));
+await ask('what did my stop save me'); print(await t.snap('G-ask')); await ask('was hat mir mein Stop gespart'); await ask('last trade'); print(await t.snap('H-last')); await ask('trade');
