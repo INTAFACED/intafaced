@@ -1,5 +1,2 @@
-await page.getByRole('tab',{name:'Home'}).first().click(); await page.waitForTimeout(1500);
-print(await t.close('SOL', {half:true}));
-await page.waitForTimeout(3000);
-await t.snap('after-half');
-print(await page.getByRole('button',{name:'Your account'}).evaluate(e=>e.outerHTML.replace(/<svg.*?<\/svg>/g,'').slice(0,600)));
+await page.getByRole('button',{name:'Account',exact:true}).click(); await page.waitForTimeout(1500);
+await t.snap('desk-account');
