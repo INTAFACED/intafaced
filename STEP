@@ -1,0 +1,6 @@
+const phone = await home('phone');
+await t.short('ETH', 3000, { stop: 3050, target: 2900 });
+for (const one of [t, phone]) { await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); print(await one.ask('what comes next')); await one.snap('comes-next'); }
+await t.page.keyboard.press('Enter'); await t.settle(); await t.snap('comes-next-page');
+await t.page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await t.settle(); print(await t.ask('what comes next')); await t.snap('comes-next-desk');
+await t.page.getByRole('button', { name: 'What comes next', exact: true }).click(); await t.settle(); print(t.page.url()); await t.snap('comes-next-desk-page');
