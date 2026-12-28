@@ -1,8 +1,11 @@
-await page.reload(); await page.waitForTimeout(6000);
-const watch = () => page.evaluate(() => new Promise(done => { let s=''; let n=0; const id=setInterval(()=>{ s+= document.querySelector('.priceStudy')?'#':'.'; if(++n===60){clearInterval(id); done(s);} }, 500); }));
-const row = page.locator('.depth [data-price]').filter({ visible: true }).nth(4);
-await page.mouse.move(700, 880); await row.hover();
-print('after reload, held 30s :', await watch());
+const watch = (n=60) => page.evaluate((n) => new Promise(done => { let s=''; let k=0; const id=setInterval(()=>{ s+= document.querySelector('.priceStudy')?'#':'.'; if(++k===n){clearInterval(id); done(s);} }, 500); }), n);
 const rows = page.locator('.depth [data-price]').filter({ visible: true });
-let s=''; for (let k=0;k<24;k++) { await rows.nth([4,9,14,22,28,33][k%6]).hover(); await page.waitForTimeout(900); s += (await page.evaluate(()=>!!document.querySelector('.priceStudy')))?'#':'.'; }
-print('moving between rows 4,9,14,22,28,33:', s);
+await page.mouse.move(700, 880); await rows.nth(1).focus(); await page.keyboard.press('Escape');
+const opened = t.ctx.waitForEvent('page', { timeout: 8000 }).catch(()=>null);
+await page.keyboard.press('Alt+O');
+const w = await opened; if (!w) return 'no window';
+await page.waitForTimeout(3000); await w.close(); await page.waitForTimeout(3000);
+await page.mouse.move(700, 880); await rows.nth(4).hover(); print('after pop out + close, held 40s:', await watch(80));
+await page.mouse.move(700, 880); await rows.nth(9).hover(); print('another row 10s:', await watch(20));
+const lv = page.locator('.ladderStudy [data-price]').filter({ visible: true });
+await page.mouse.move(700, 880); await lv.first().hover(); print('levels row 10s:', await watch(20));
