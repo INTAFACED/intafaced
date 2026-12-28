@@ -1,1 +1,45 @@
-print(await page.evaluate(async () => { const o = []; for (const u of ['/api/v1/venue/candles?symbol=ETH-PERP&interval=1h&limit=240', '/api/v1/venue/candles?symbol=AVAX-PERP&interval=1h&limit=240', '/api/v1/venue/orderbook?symbol=AVAX-PERP', '/api/v1/venue/book?symbol=AVAX-PERP']) { const r = await fetch(u); o.push(u, r.status, (await r.text()).slice(0, 180)); } return o; }));
+const os = process.getBuiltinModule('node:os'), cp = process.getBuiltinModule('node:child_process'), fs = process.getBuiltinModule('node:fs');
+const one = (s, n = 900) => String(s).replace(/\s+/g, ' ').trim().slice(0, n);
+const T = {}; const note = (k, v) => { (T[k] ??= []).push(v == null ? null : Math.round(v)); };
+const venueId = (await (await fetch(kit.here.exchange + '/venue')).json()).venue.id;
+const ex = async (route, more = {}) => { const r = await fetch(kit.here.exchange + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId, owner: user, subAccount: null }, ...more }) }); return r.ok ? (await r.json()).value : null; };
+const book = async () => { const [positions, orders] = await Promise.all([ex('/positions'), ex('/open-orders')]); return { positions, orders }; };
+const pos = (b, c) => b.positions?.find((x) => x.symbol === `${c}-PERP`);
+/** Presses and tells, in ms from the finger going down: when each thing stood on the screen, and when the exchange had it. */
+const timed = async (p, press, screen, atExchange, most = 20000) => {
+  await p.evaluate(([list]) => {
+    clearInterval(window.__iv); const w = (window.__w = { down: 0, at: {} });
+    const tests = Object.entries(list).map(([k, src]) => [k, new Function('return (' + src + ')')()]);
+    const d = () => { if (!w.down) w.down = Date.now(); };
+    for (const e of ['pointerdown', 'keydown']) addEventListener(e, d, { capture: true, once: true });
+    window.__iv = setInterval(() => { if (!w.down) return; for (const [k, f] of tests) if (!(k in w.at)) { try { if (f()) w.at[k] = Date.now() - w.down; } catch {} } }, 10);
+  }, [Object.fromEntries(Object.entries(screen).map(([k, f]) => [k, String(f)]))]);
+  let has = null, stop = false; const poll = (async () => { while (!stop && !has) { if (atExchange && (await atExchange().catch(() => false))) has = Date.now(); else await kit.wait(15); } })();
+  await press();
+  const end = Date.now() + most; let w;
+  while (Date.now() < end) { w = await p.evaluate(() => window.__w); if (Object.keys(screen).every((k) => k in w.at) && (!atExchange || has)) break; await kit.wait(60); }
+  stop = true; await poll; await p.evaluate(() => clearInterval(window.__iv));
+  return { ...w.at, exchange: has ? has - w.down : null };
+};
+const keep = (k, r) => { for (const [a, v] of Object.entries(r)) note(`${k} · ${a}`, v); };
+const S = process.env.LOCAL_STACK_STATE; const rec = () => JSON.parse(fs.readFileSync(`${S}/run/processes.json`, 'utf8'))['test-venue'];
+const m = await home('phone'), p = m.page;
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await t.settle();
+if (!pos(await book(), 'ETH')) { const mk = Number(((await page.locator('body').innerText()).match(/Mark\s*([\d,.]+)/) || [])[1].replace(/,/g, '')); print('trade', one(await t.long('ETH', 1000, { stop: Math.round(mk * 0.95) }), 120)); }
+const stops = async () => JSON.stringify((await book()).orders?.map((o) => [o.symbol, o.trigger?.price, o.remaining])); const before = await stops(); const sizeB = pos(await book(), 'ETH').size;
+/** A market nobody had open: from asking for it until its chart and its book stand. */
+const fresh = async (coin, since) => { const q = await t.ctx.newPage(); const s = since ?? Date.now(); try { await q.goto(`${kit.PUBLIC}/trade/futures?symbol=${coin}-PERP`, { waitUntil: 'commit' }); await q.evaluate((coin) => { const w = (window.__n = {}); window.__ni = setInterval(() => { const s = document.body?.innerText.replace(/\s+/g, ' ') ?? ''; if (!new RegExp(coin + '-PERP').test(s)) return; if (!w.book && /Price Size Total [\d,.]+ [\d,.]+ [\d,.]+/.test(s)) w.book = Date.now(); if (!w.chart && new RegExp(coin + ' .{0,60}O [\\d,.]+ H [\\d,.]+').test(s)) w.chart = Date.now(); }, 30); }, coin); let w; for (const end = Date.now() + 40000; Date.now() < end; await kit.wait(60)) { w = await q.evaluate(() => window.__n); if (w.book && w.chart) break; } return { book: w.book ? w.book - s : null, chart: w.chart ? w.chart - s : null }; } finally { await q.close(); } };
+for (const c of ['LINK', 'DOGE', 'UNI']) keep('new market opened', await fresh(c));
+await p.goto(kit.PUBLIC + '/home'); await m.settle();
+const eye = () => { const w = (window.__k = { ticks: [], live: null, cut: null }); let lp = null; window.__ki = setInterval(() => { const s = document.body.innerText.replace(/\s+/g, ' '); const live = /\bLive\b/.test(s); if (!live && !w.cut) w.cut = Date.now(); if (live && w.cut && !w.live) w.live = Date.now(); const pr = (s.match(/(Price Size Total.{0,120}|Bitcoin.{0,8}[\d,.]+)/) || [''])[0]; if (lp !== null && pr !== lp) w.ticks.push(Date.now()); lp = pr; }, 50); };
+for (const [i, coin] of ['AVAX', 'LTC', 'AAVE'].entries()) {
+  await page.bringToFront(); await kit.wait(6000); for (const q of [page, p]) await q.evaluate(eye); t.draws(8); m.draws(8); await kit.wait(1000);
+  const t0 = Date.now(); process.kill(rec().pid, 'SIGKILL'); const at = {};
+  const child = cp.spawn('node', ['tooling/scripts/local-test-stack.mjs', 'revive', 'test-venue'], { env: process.env, stdio: 'ignore' });
+  const until = async (k, f) => { while (Date.now() - t0 < 60000) { try { if (await f()) { at[k] = Date.now() - t0; return; } } catch {} await kit.wait(40); } at[k] = null; };
+  await Promise.all([until('stop back at the exchange', async () => (await stops()) === before), until('trade back at the exchange', async () => pos(await book(), 'ETH')?.size === sizeB), (async () => { await kit.wait(300); const f = await fresh(coin, t0); at['other market · book'] = f.book; at['other market · chart'] = f.chart; })()]);
+  while (Date.now() - t0 < 15000) await kit.wait(200);
+  for (const [n, q] of [['desk', page], ['phone', p]]) { const w = await q.evaluate(() => (clearInterval(window.__ki), window.__k)); at[`${n} says Live`] = w.live ? w.live - t0 : null; at[`${n} price moves`] = (w.ticks.find((x) => x - t0 > 500) ?? NaN) - t0; }
+  keep('cut', at); print(i, 'stop the same', (await stops()) === before);
+}
+t.draws(0); m.draws(0); print('CPU', os.cpus()[0].model); for (const [k, v] of Object.entries(T)) print(k, v);
