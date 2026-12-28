@@ -1,17 +1,9 @@
-const watch = (n) => page.evaluate((n) => new Promise(done => { let s=''; let k=0; const id=setInterval(()=>{ s+= document.querySelector('.priceStudy')?'#':'.'; if(++k===n){clearInterval(id); done(s);} }, 500); }), n);
+const has = async () => { await page.waitForTimeout(900); return page.evaluate(()=>!!document.querySelector('.priceStudy')); };
 const rows = page.locator('.depth [data-price]').filter({ visible: true });
-for (let round = 1; round <= 2; round++) {
-  await page.mouse.move(700, 880); await rows.nth(1).focus(); await page.keyboard.press('Escape');
-  const opened = t.ctx.waitForEvent('page', { timeout: 8000 }).catch(()=>null);
-  await page.keyboard.press('Alt+O');
-  const w = await opened; if (!w) return 'no window';
-  await w.setViewportSize({ width: 360, height: 700 }); await page.waitForTimeout(3000);
-  const r = w.locator('[data-price]');
-  await r.nth(3).hover(); await page.waitForTimeout(800);
-  const a = await w.evaluate(()=>!!document.querySelector('.priceStudy'));
-  await r.nth(12).hover(); await page.waitForTimeout(800);
-  const b = await w.evaluate(()=>!!document.querySelector('.priceStudy'));
-  await w.close(); await page.waitForTimeout(3000);
-  await page.mouse.move(700, 880); await rows.nth(4).hover(); print('round', round, 'in window', a, b, '| back on desk 30s:', await watch(60));
-}
-await page.waitForTimeout(20000); await page.mouse.move(700, 880); await rows.nth(4).hover(); print('later:', await watch(40));
+const lv = page.locator('.ladderStudy [data-price]').filter({ visible: true });
+await page.mouse.move(700, 880); await rows.nth(4).hover(); const a = await has();
+await page.mouse.move(700, 880); await lv.first().hover(); const b = await has();
+print('now: book', a, 'levels', b);
+await t.snap('gone');
+const feeds = await page.evaluate(() => { const el = document.querySelector('.depth'); const k = Object.keys(el).find(k => k.startsWith('__reactFiber')); let f = el[k], out = []; while (f) { let h = f.memoizedState, p = f.memoizedProps; if (p?.value && typeof p.value === 'object' && p.value.positions && p.value.account) { const read = (x) => { try { const v = x.get ? x.get() : x.read ? x.read() : x.peek ? x.peek() : null; return v ? { is: v.is, rows: v.value?.map?.(r => [r.market, r.guardsRead]) } : Object.keys(x); } catch (e) { return e.message; } }; return { positions: read(p.value.positions), account: read(p.value.account) }; } f = f.return; } return 'no plug found'; });
+print(feeds);
