@@ -1,18 +1,29 @@
-// installs the cut on the current page: mode 'never' loses the order before it leaves, 'answer' loses only the answer; hold keeps the lookups waiting
-const cdp = page.__cdp || (page.__cdp = await page.context().newCDPSession(page));
-await cdp.send('Fetch.disable').catch(()=>{});
-cdp.removeAllListeners('Fetch.requestPaused');
-page.__cut = { n: 0, mode: 'never', on: false, hold: false, held: [] };
-await cdp.send('Fetch.enable', { patterns: [ { urlPattern: '*/api/v1/venue/submit*', requestStage: 'Response' }, { urlPattern: '*/api/v1/venue/submit*', requestStage: 'Request' }, { urlPattern: '*/api/v1/venue/orders/by-client-id*', requestStage: 'Request' } ] });
-cdp.on('Fetch.requestPaused', async (e) => {
-  const c = page.__cut, id = e.requestId;
-  const order = (e.request.postData||'').includes('"actionKey":"order:'), resp = e.responseStatusCode !== undefined || e.responseErrorReason !== undefined;
-  try {
-    if (c.on && order && ((c.mode === 'never' && !resp) || (c.mode === 'answer' && resp))) { c.n++; c.on = false; return await cdp.send('Fetch.failRequest', { requestId: id, errorReason: 'ConnectionReset' }); }
-    if (c.hold && e.request.url.includes('by-client-id')) { c.held.push(id); return; }
-    await cdp.send('Fetch.continueRequest', { requestId: id });
-  } catch {}
-});
-page.__free = async () => { page.__cut.hold = false; for (const id of page.__cut.held.splice(0)) await cdp.send('Fetch.continueRequest', { requestId: id }).catch(()=>{}); };
-page.__said = async () => [...new Set((await page.locator('.notice:visible, [role=alert]:visible, [role=status]:visible, [role=dialog]:visible, .risk:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim()).filter(x=>/answer|reach|sent|stop|protection/i.test(x)).map(x=>x.replace(/Buy [\d.]+ .*?market, at no.*?(Sent at|$)/,'… $1').slice(0,260)))];
-print('cut ready');
+if (await page.getByRole('button',{name:'Done'}).count()) await page.getByRole('button',{name:'Done'}).click();
+page.__cut.on = false; await t.close('BTC').then(print).catch(e=>print('close', e.message.slice(0,200)));
+if (await page.getByRole('button',{name:'Done'}).count()) await page.getByRole('button',{name:'Done'}).click();
+await page.getByRole('button',{name:'Desk',exact:true}).or(page.getByRole('link',{name:'Desk',exact:true})).first().click({timeout:5000}).catch(()=>{});
+print(page.url());
+await page.__size('500');
+Object.assign(page.__cut, { on: true, mode: 'never', hold: true, n: 0 });
+await page.getByRole('button',{name:/^Review · long/}).click();
+await page.getByRole('button',{name:/^Confirm buy BTC/}).click();
+await page.waitForTimeout(2500);
+print('cut', page.__cut.n, await page.__said());
+print((await page.getByRole('dialog').getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')));
+await page.getByRole('button',{name:/Back to desk/}).click();
+await page.getByRole('button',{name:/^ETH 1,/}).first().click();
+await page.waitForTimeout(1500);
+await page.__size('500');
+await page.getByRole('button',{name:/^Review · long/}).click();
+await page.getByRole('button',{name:/^Confirm buy ETH/}).waitFor();
+print('held lookups', page.__cut.held.length);
+await page.__free();
+await page.waitForTimeout(14000);
+print('behind the ETH review:', await page.__said());
+await t.snap('a-review-open');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(700);
+print('closed:', await page.__said());
+await t.snap('a-closed');
+await page.waitForTimeout(9000);
+print('9 s later:', await page.__said());
