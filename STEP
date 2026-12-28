@@ -1,0 +1,7 @@
+const phone = await home('phone');
+await t.out(3000); await kit.wait(25000);
+for (const one of [t, phone]) { await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(4000); await one.snap('home'); print(await one.ask('how much do I have')); await one.snap('how-much'); }
+await t.page.goto(kit.PUBLIC + '/trade/futures'); await t.settle(); await kit.wait(4000);
+print(await t.ask('how much do I have')); await t.snap('how-much-desk');
+print(await t.ask("what's my balance"));
+print(await t.ask('how much is in trading'));
