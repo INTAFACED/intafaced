@@ -1,9 +1,8 @@
 page=t.page;
-await page.waitForTimeout(60000);
-for (const path of ['/','/coin/BTC']) {
-  if (path==='/') await t.go('/'); else await page.goto(new URL(path, page.url()).href);
-  await page.waitForTimeout(15000);
-  const x = await page.locator('body').innerText();
-  print(path, (x.match(/[^\n]*(never reached|did reach|no answer|Unconfirmed|was received|need you|needs you)[^\n]*(\n[^\n]*){0,3}/gi)||[]).join(' || ').slice(0,1500));
-}
-await t.snap('lost-coin');
+await t.go('/'); await page.waitForTimeout(20000);
+const x = await page.locator('body').innerText();
+print((x.match(/[^\n]*(never reached|did reach|no answer|Unconfirmed|was received|asking the exchange)[^\n]*(\n[^\n]*){0,3}/gi)||[]).join(' || ').slice(0,1500));
+print('keys', await page.evaluate(()=>Object.keys(localStorage).filter(k=>/glass|told|hold/i.test(k)).join()));
+print('left', await page.evaluate(()=>localStorage.getItem('glass:left')));
+await page.goto(new URL('/coin/SOL', page.url()).href); await page.waitForTimeout(12000);
+print((await page.locator('[role="status"].risk').allInnerTexts()).join(' || '));
