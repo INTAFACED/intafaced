@@ -66,12 +66,13 @@
   transform-origin: 0 0;
   opacity: 0.001;
   will-change: opacity;
-  /* The one that goes stays whole until the one that comes has covered it. */
-  transition: opacity 0s 0.8s;
-  &.on {
+  /* The one that goes stays whole until the one that comes says that it has covered it. */
+  &:is(.on, .under) {
     z-index: 1;
     opacity: 1;
-    transition: opacity 0.26s ease-out;
+  }
+  &.on {
+    z-index: 2;
   }
   & :is(img, video) {
     position: absolute;
@@ -83,6 +84,33 @@
   }
   & .shown {
     opacity: 1;
+  }
+  &:not(.on) :is(img, video) {
+    transition: none;
+  }
+}
+/* A key pressed in the film, by its name on this keyboard: over the film's own cap, drawn as that one is. */
+.ar-cap {
+  position: absolute;
+  z-index: 1;
+  width: 94px;
+  height: 44px;
+  /* The two caps of the film are pressed as one, about their middle. */
+  transform-origin: 0 0;
+  opacity: 0;
+  pointer-events: none;
+  & i {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid rgba(214, 236, 226, 0.34);
+    border-radius: 10px;
+    background: linear-gradient(#2b322f, #1c2220);
+    font:
+      600 19px/1 Inter,
+      sans-serif;
+    color: #eef4f1;
   }
 }
 .ar-bar {
@@ -245,6 +273,8 @@
 .ar-hands .ar-button > span {
   display: block;
   text-align: center;
+  /* Another word on it comes as the picture does. */
+  animation: ar-comes 0.26s ease-out;
   /* As wide as its longest words on every page, so nothing beside it ever moves. */
   &::after {
     content: 'Open my desk';
@@ -275,6 +305,11 @@
 }
 .ar:is(.leaves, [data-theirs]) .ar-whose {
   opacity: 0;
+}
+/* What was said of the example is gone before their own desk comes. */
+.ar[data-ends] :is(.ar-whose, .ar-words.on) {
+  opacity: 0;
+  transition: opacity 0.12s ease-in;
 }
 /* Beside it, at the window's edge: where a film waits to be asked for. */
 .ar-again {

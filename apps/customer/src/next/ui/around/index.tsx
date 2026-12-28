@@ -18,6 +18,7 @@ import {
 } from 'react';
 import { around } from '../../base/around.ts';
 import { isSearchKey } from '../../base/desk-entry.ts';
+import { cap, isApple } from '../../base/keys.ts';
 import { pageSize } from '../../base/size.ts';
 import { away } from '../../base/windows.ts';
 import { calm, deskComes, grows, stands } from './grow.ts';
@@ -39,6 +40,8 @@ const [W, H] = [1060, 722],
     plain: 1.35,
   },
   ROUND = 12;
+/** What was said of the example is gone after so long, and their desk comes. */
+const ENDS_MS = 130;
 /** So long nobody is kept waiting for a film: then its finished picture stands there, with all of its words. */
 const PATIENCE_MS = 3_500;
 
@@ -72,6 +75,15 @@ const brings = (one: Page['film']): Promise<string> => {
 /** The page is drawn at a size of its own; the window is measured in points of the screen. */
 const pageIs = (): number => Number(document.documentElement.style.zoom) || 1;
 
+/** A key that is pressed in the film, as it is called on the keyboard in front of them: over the film's own cap, and moved by the film's clock as that one is. */
+function presses(el: HTMLElement | null, caps: Page['caps'], t: number | null): void {
+  if (!el || !caps) return;
+  const at = t === null ? undefined : caps.times.find((one) => t > one - 0.2 && t < one + 1),
+    since = (t ?? 0) - (at ?? 0),
+    down = span(since, 0, 0.06) * (1 - span(since, 0.16, 0.3));
+  el.style.opacity = at === undefined ? '0' : String(soft(span(since, -0.16, 0)) * (1 - soft(span(since, 0.62, 0.86))));
+  el.style.transform = `scale(${caps.size}) translateY(${2 * down}px) scale(${1 - 0.04 * down})`;
+}
 /** What the film's clock says to the steps under it. `t` null: no film runs, so all of them are there to read. */
 function tells(root: HTMLElement | null, page: Page, t: number | null): void {
   const all = root?.querySelectorAll<HTMLElement>('.ar-steps > button');
@@ -97,14 +109,31 @@ interface Hand {
   /** Stops and goes on. */ turn(): void;
   /** Its finished picture stands there. */ rests(): boolean;
 }
+/** Fulfilled once the film's picture from `at` on is really drawn, not only asked for. */
+const drawnFrom = (v: HTMLVideoElement, at: number): Promise<void> =>
+  new Promise((ok) => {
+    if (!v.requestVideoFrameCallback) return ok();
+    // A browser that never says so must not hold the film back.
+    const late = setTimeout(ok, 1_000),
+      look: VideoFrameRequestCallback = (_, { mediaTime }) => {
+        // What was still on its way from the place it stood at before.
+        if (mediaTime < at - 0.1 || mediaTime > at + 1.5) return void v.requestVideoFrameCallback(look);
+        clearTimeout(late);
+        ok();
+      };
+    v.requestVideoFrameCallback(look);
+  });
 /** One page's film. `still`: its finished picture stands in for it, because none has come, or none is wanted here. */
 function Film({
   page,
   reel,
+  wanted: called,
   on,
-  over,
+  under,
+  holds,
   opens,
   drawn,
+  covers,
   hand,
   words,
   asks,
@@ -115,117 +144,131 @@ function Film({
 }: {
   page: Page;
   reel: Reel;
-  on: boolean;
-  /** Its pictures lie over the others. */ over: boolean;
-  /** Where in the page before it began, or null for a quiet change. Asked once, when its pictures come. */ opens: () => Try['at'] | null;
-  drawn: () => void;
+  /** They go to this page: it says so (`drawn`) once its picture can be drawn. */ wanted: boolean;
+  /** Its picture is the one that is seen, over all others. */ on: boolean;
+  /** Its picture stays whole under the one that comes, until that one has covered it. */ under: boolean;
+  /** It isn't seen whole yet, or they go on from here: it stands still on the picture it shows. */ holds: boolean;
+  /** Where in the page before it began, null for a quiet change, `at once` where nobody would see one. Asked once, when it comes. */
+  opens: () => Try['at'] | 'at once' | null;
+  drawn: (page: string) => void;
+  /** It has covered the one before it. */ covers: () => void;
   hand: { current: Hand | null };
   /** Its own words under it. */ words: (page: string) => HTMLElement | null;
   /** Which page has a film that could play and doesn't. */ waits: Dispatch<SetStateAction<string | null>>;
-  /** Its finished picture stands there, or no longer. */ rested: (page: string | null) => void;
+  /** The page whose finished picture stands there. */ rested: Dispatch<SetStateAction<string | null>>;
   /** They press an answer in its finished picture. */ asks: (words: string) => void;
   /** They press the answer that the next page gives. */ goesOn: () => void;
   own: boolean;
 }): JSX.Element {
   const video = useRef<HTMLVideoElement>(null),
+    caps = useRef<HTMLDivElement>(null),
     [stands, is] = useState<Stands>(comes() ? 'waits' : 'still'),
     [shown, show] = useState(false),
-    wanted = useRef<number | null>(comes() ? 0 : null),
-    paused = useRef(false);
-  const tell = useCallback((t: number | null) => tells(words(page.id), page, t), [page, words]);
-  // The page before it stands until this one's first picture can be drawn, so nothing flashes between two of them.
+    /** From where it is to play, until that picture is drawn. */ wanted = useRef<number | null>(null),
+    paused = useRef(false),
+    /** It may not run now, whatever was asked for a moment ago. */ halts = useRef(false);
+  const tell = useCallback(
+    (t: number | null) => {
+      tells(words(page.id), page, t);
+      presses(caps.current, page.caps, t);
+    },
+    [page, words],
+  );
   const pictures = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!on) return;
+    if (!called || on) return;
     let off = false;
     const all = [...pictures.current!.querySelectorAll('img')].slice(...(comes() ? [0, 1] : [1, 2])),
-      there = (): void => void (off || drawn());
+      there = (): void => void (off || drawn(page.id));
     Promise.race([Promise.all(all.map((one) => one.decode())), new Promise((late) => setTimeout(late, 1_200))]).then(there, there);
     return () => {
       off = true;
     };
-  }, [on, drawn]);
+  }, [called, on, drawn, page]);
 
-  // It goes on from a place in the page before it: that place becomes the whole picture.
-  const from = useEffectEvent(opens);
-  useLayoutEffect(() => {
-    const at = over ? from() : null;
-    if (!at) return;
-    const [x, y, w] = at,
-      run = pictures.current!.animate(
-        [
-          {
-            transform: `translate(${x}px, ${y}px) scale(${w / 1040})`,
-            opacity: 0,
-            borderRadius: '24px',
-            boxShadow: '0 0 0 2px rgba(200, 232, 214, 0.5), 0 40px 120px rgba(0, 0, 0, 0.7)',
-          },
-          { opacity: 1, offset: 0.24 },
-          { transform: 'none', opacity: 1, borderRadius: '12px', boxShadow: '0 0 0 0 rgba(200, 232, 214, 0), 0 0 0 rgba(0, 0, 0, 0)' },
-        ],
-        { duration: 600, easing: 'cubic-bezier(0.32, 0.72, 0.18, 1)' },
-      );
-    return () => run.cancel();
-  }, [over]);
+  // It comes over the one before it: quietly, or out of the place in it that it goes on from. Only then may that one change.
+  const comesOver = useEffectEvent((): (() => void) => {
+    const from = opens();
+    if (from === 'at once' || calm()) {
+      covers();
+      return () => undefined;
+    }
+    const run = from
+      ? pictures.current!.animate(
+          [
+            {
+              transform: `translate(${from[0]}px, ${from[1]}px) scale(${from[2] / 1040})`,
+              opacity: 0,
+              borderRadius: '24px',
+              boxShadow: '0 0 0 2px rgba(200, 232, 214, 0.5), 0 40px 120px rgba(0, 0, 0, 0.7)',
+            },
+            { opacity: 1, offset: 0.24 },
+            { transform: 'none', opacity: 1, borderRadius: '12px', boxShadow: '0 0 0 0 rgba(200, 232, 214, 0), 0 0 0 rgba(0, 0, 0, 0)' },
+          ],
+          { duration: 600, easing: 'cubic-bezier(0.32, 0.72, 0.18, 1)' },
+        )
+      : pictures.current!.animate({ opacity: [0, 1] }, { duration: 260, easing: 'ease-out' });
+    let off = false;
+    void run.finished.then(
+      () => void (off || covers()),
+      () => undefined,
+    );
+    return () => {
+      off = true;
+      run.cancel();
+    };
+  });
+  useLayoutEffect(() => (on ? comesOver() : undefined), [on]);
 
   const plays = useEffectEvent(async (at: number) => {
     const v = video.current;
     if (!v) return;
     wanted.current = at;
     paused.current = false;
+    const mine = (): boolean => video.current === v && wanted.current === at;
     try {
       const src = await brings(reel);
-      if (video.current !== v || wanted.current !== at) return;
+      if (!mine()) return;
       if (!v.src) v.src = src;
       if (Math.abs(v.currentTime - at) > 0.02) v.currentTime = at;
-      if (!on || away()) return;
+      if (halts.current || away()) return;
+      const there = drawnFrom(v, at);
       await v.play();
-      if (video.current !== v) return;
+      await there;
+      if (!mine() || halts.current) return;
       wanted.current = null;
       show(true);
       is('runs');
     } catch {
-      // It didn't come, or this browser plays nothing by itself just now.
-      if (video.current !== v || wanted.current !== at) return;
+      // Held on its way, it goes on from there. Else it didn't come, or this browser plays nothing by itself just now.
+      if (!mine() || halts.current || away()) return;
       wanted.current = null;
       show(false);
       is('still');
       tell(null);
     }
   });
-  const done = on && (stands === 'still' || (stands === 'rests' && !paused.current));
-  useEffect(() => {
-    if (done) rested(page.id);
-    return () => rested(null);
-  }, [done, page, rested]);
+  const done = stands === 'still' || (stands === 'rests' && !paused.current);
+  // What is said of the finished picture is said until another page has the word.
+  useLayoutEffect(() => {
+    if (on) rested((was) => (done ? page.id : was === page.id ? null : was));
+  }, [on, done, page, rested]);
   const stops = useEffectEvent(() => {
     paused.current = true;
     video.current?.pause();
     is('rests');
   });
 
-  // When it isn't its turn any more and another page has covered it, it rests, and is ready to be seen from the start again. Not a moment sooner.
-  useEffect(() => {
-    if (on || over) return;
-    const soon = setTimeout(() => {
-      const v = video.current;
-      if (!v?.src) return;
-      v.pause();
-      v.currentTime = 0;
-    }, 1_000);
-    return () => clearTimeout(soon);
-  }, [on, over]);
-  // Its turn: it plays from the start.
-  useEffect(() => {
+  // Its turn: it plays from the start. When its turn is over it stands still, and nothing about it changes while it can be seen.
+  useLayoutEffect(() => {
     if (!on) return;
+    const v = video.current;
     if (!comes()) {
-      show(false);
       is('still');
       tell(null);
       return;
     }
     tell(0);
-    is('waits');
     void plays(0);
     const late = setTimeout(() => {
       if (wanted.current === null || video.current?.src) return;
@@ -237,34 +280,58 @@ function Film({
       clearTimeout(late);
       // They went on: it isn't waited for any more.
       wanted.current = null;
+      v?.pause();
     };
   }, [on, tell]);
+  // Out of sight its first picture lies over it. The film itself is taken back only when it plays again, unseen until its first picture is drawn.
+  useLayoutEffect(() => {
+    if (on || under) return;
+    show(false);
+    is(comes() ? 'waits' : 'still');
+  }, [on, under]);
+  const goes = useEffectEvent(() => {
+    const v = video.current;
+    if (wanted.current !== null) void plays(wanted.current);
+    else if (v?.src && !paused.current && !v.ended && stands === 'runs') void v.play().catch(() => undefined);
+  });
+  useLayoutEffect(() => {
+    if (!on || !holds) return;
+    halts.current = true;
+    video.current?.pause();
+    return () => {
+      halts.current = false;
+    };
+  }, [on, holds]);
+  // They stay after all.
+  const held = useRef(false);
+  useEffect(() => {
+    if (on && held.current && !holds) goes();
+    held.current = holds;
+  }, [on, holds]);
 
   // Nobody looks: it waits for them.
   useEffect(() => {
     if (!on) return;
     const look = (): void => {
-      const v = video.current;
-      if (!v) return;
-      if (away()) v.pause();
-      else if (wanted.current !== null) void plays(wanted.current);
-      else if (v.src && !paused.current && !v.ended && stands === 'runs') void v.play().catch(() => undefined);
+      if (away()) video.current?.pause();
+      else if (!halts.current) goes();
     };
     document.addEventListener('visibilitychange', look);
     return () => document.removeEventListener('visibilitychange', look);
-  }, [on, stands]);
+  }, [on]);
 
-  // The words go by the film's own clock, picture by picture.
+  // The words go by the picture that is drawn, never by one that was only asked for.
   useEffect(() => {
-    if (!on || stands !== 'runs') return;
+    if (!on || holds || stands !== 'runs') return;
     let next = 0;
     const draw = (): void => {
-      if (video.current) tell(video.current.currentTime);
+      const v = video.current;
+      if (v && !v.seeking) tell(v.currentTime);
       next = requestAnimationFrame(draw);
     };
     draw();
     return () => cancelAnimationFrame(next);
-  }, [on, stands, tell]);
+  }, [on, holds, stands, tell]);
 
   useLayoutEffect(() => {
     if (!on) return;
@@ -296,7 +363,7 @@ function Film({
     waits((was) => (offers ? page.id : was === page.id ? null : was));
   }, [offers, page, waits]);
   return (
-    <div ref={pictures} className={over ? 'ar-film on' : 'ar-film'} inert={!on}>
+    <div ref={pictures} className={on ? 'ar-film on' : under ? 'ar-film under' : 'ar-film'} inert={!on || holds}>
       {/* Drawn in the same moment as the page around it, never a moment after. */}
       <img className="shown" src={reel.first} alt="" draggable={false} decoding="sync" />
       <img className={stands === 'still' ? 'shown' : ''} src={reel.last} alt="" draggable={false} decoding="sync" />
@@ -325,7 +392,12 @@ function Film({
           tell(null);
         }}
       />
-      {on && ((stands === 'rests' && !paused.current) || stands === 'still')
+      {page.caps && !isApple() ? (
+        <div ref={caps} className="ar-cap" style={{ left: page.caps.at[0], top: page.caps.at[1] }} aria-hidden>
+          <i>{cap('alt')}</i>
+        </div>
+      ) : null}
+      {on && done
         ? page.tries?.map(({ words: one, at, own: theirs, ...rest }) => {
             // Without trades of their own there is no answer to give: the next page shows it.
             const there = theirs && !own;
@@ -371,9 +443,18 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
     /** The page whose finished picture stands there. */
     [rested, rest] = useState<string | null>(null),
     [waiting, offer] = useState<string | null>(null),
-    /** The page whose pictures are seen: the one they are on, as soon as it has any. */
-    [seen, see] = useState(at),
-    drawn = useCallback(() => see(at), [at]);
+    /**
+     * `seen`: the page whose picture stands there. It becomes the one they go to (`at`) once that one can be drawn, and the words, the steps, the dots and the
+     * button change with it, in the same moment. `under`: the one before it, whole and still until it is covered. One change is over before another begins.
+     */
+    [{ seen, under }, see] = useState<{ seen: number; under: number | null }>({ seen: at, under: null }),
+    [ready, drawn] = useState<string | null>(null),
+    covers = useCallback(() => see((was) => (was.under === null ? was : { ...was, under: null })), []),
+    /** They have pressed, and the picture isn't there yet. */
+    goesTo = at !== seen,
+    /** The page that the window speaks of. */
+    told = PAGES[(seen || at) - 1];
+  if (at && goesTo && under === null && ready === PAGES[at - 1]!.id) see({ seen: at, under: seen });
 
   useEffect(() => around.at(at), [at]);
   useEffect(() => forget, []);
@@ -397,8 +478,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
   }, [at]);
 
   // Their own desk stands in the window where no film does, and from the first thing they say themselves.
-  const living = useRef<ReturnType<typeof stands> | null>(null),
-    told = PAGES[at - 1];
+  const living = useRef<ReturnType<typeof stands> | null>(null);
   const lives = useCallback(async (): Promise<HTMLElement | null> => {
     const desk = await deskComes(),
       slot = films.current;
@@ -422,19 +502,22 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
     },
     [at, told, lives, prices],
   );
-  const here = useRef(at);
-  useLayoutEffect(() => {
-    here.current = at;
-  }, [at]);
-  // It goes once another picture stands under it.
+  /** The place that the next page grows from, for whoever goes on from the finished picture. */
+  const grown = useRef<Try['at'] | 'at once' | null>(null);
+  // It goes once another picture stands under it, whole.
   useLayoutEffect(
     () => () => {
+      if (living.current) grown.current = 'at once';
       living.current?.(true);
       living.current = null;
       delete root.current?.dataset['theirs'];
     },
     [seen, small],
   );
+  const here = useRef(at);
+  useLayoutEffect(() => {
+    here.current = at;
+  }, [at]);
   /** The desk takes its place, from wherever they are. */
   const goes = useCallback(async () => {
     if (around.read() !== 'open' || opens) return;
@@ -443,6 +526,12 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
       from = (films.current?.closest('[inert]') ? null : films.current) ?? glass.current;
     if (!desk || !from) return around.over();
     const there = living.current !== null;
+    // What was said of the example goes before their own desk comes.
+    if (at && !calm() && root.current) {
+      root.current.dataset['ends'] = '';
+      await new Promise((ok) => setTimeout(ok, ENDS_MS));
+      if (around.read() !== 'open') return;
+    }
     around.leaves();
     living.current?.();
     living.current = null;
@@ -452,20 +541,20 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
       lost = !now || now === document.body || !!root.current?.contains(now);
     around.over();
     if (lost) desk.querySelector<HTMLElement>('.topbar .search')?.focus({ preventScroll: true });
-  }, [opens]);
-  /** The place that the next page grows from, for whoever goes on from the finished picture. */
-  const grown = useRef<Try['at'] | null>(null),
-    opensFrom = useCallback(() => {
-      const from = grown.current;
-      grown.current = null;
-      return from;
-    }, []);
+  }, [opens, at]);
+  const opensFrom = (): Try['at'] | 'at once' | null => {
+    const from = grown.current;
+    grown.current = null;
+    // No page stood there before it.
+    return under ? from : 'at once';
+  };
   const on = useCallback(() => {
-      if (at >= PAGES.length) return void goes();
-      const rests = !calm() && !living.current && hand.current?.rests();
+      // A second press on “Continue” is not yet one on “Open my desk”.
+      if (at >= PAGES.length) return void (goesTo || under !== null || goes());
+      const rests = !goesTo && !living.current && hand.current?.rests();
       grown.current = (rests && PAGES[at - 1]?.opens) || null;
       turnTo(at + 1);
-    }, [at, goes]),
+    }, [at, goesTo, under, goes]),
     back = useCallback(() => {
       grown.current = null;
       turnTo(Math.max(0, at - 1));
@@ -488,6 +577,8 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
       soft: blurs.current,
       back: small,
     }));
+    // Back at the welcome no page is seen any more, and the first one begins anew.
+    if (small) void run.rests.then(() => void (here.current || see({ seen: 0, under: null })));
     return () => run.off();
   }, [small]);
   // They are on the second page before the first one stood.
@@ -505,14 +596,15 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
   const came = useRef(false);
   const keys = useEffectEvent((e: KeyboardEvent) => {
     if (!came.current || around.read() !== 'open' || e.isComposing || document.querySelector('dialog[open]')) return;
-    if (told?.tries && isSearchKey(e)) {
+    const tried = !goesTo && !small && told?.tries;
+    if (tried && isSearchKey(e)) {
       e.preventDefault();
       e.stopImmediatePropagation();
       return void tries('');
     }
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
     // Their first letter already belongs to the line.
-    if (told?.tries && plain && e.key.length === 1 && /\S/.test(e.key)) {
+    if (tried && plain && e.key.length === 1 && /\S/.test(e.key)) {
       e.preventDefault();
       e.stopImmediatePropagation();
       return void tries(e.key);
@@ -531,11 +623,11 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
     if (!plain) return;
     if (e.key === 'Escape') void goes();
     else if (way === 1) {
-      if (small || !hand.current?.step(1)) on();
+      if (small || goesTo || !hand.current?.step(1)) on();
     } else if (way === -1) {
-      if (!small && !hand.current?.step(-1)) back();
-    } else if (e.key === ' ' && !small && !(document.activeElement instanceof HTMLButtonElement)) hand.current?.turn();
-    else if (e.key === 'Enter' && !(document.activeElement instanceof HTMLButtonElement)) on();
+      if (!small && (goesTo || !hand.current?.step(-1))) back();
+    } else if (e.key === ' ' && !small && !goesTo && !(document.activeElement instanceof HTMLButtonElement)) hand.current?.turn();
+    else if (e.key === 'Enter' && !(document.activeElement instanceof HTMLButtonElement)) void (e.repeat || on());
     else return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -645,7 +737,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
   }, []);
 
   const wordsOf = useCallback((page: string) => bar.current?.querySelector<HTMLElement>(`[data-page="${page}"]`) ?? null, []);
-  const last = at === PAGES.length;
+  const last = seen === PAGES.length;
   return (
     <div
       ref={root}
@@ -682,15 +774,19 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
           <section ref={pages} className={small ? 'ar-page' : 'ar-page on'} inert={small}>
             <div ref={films} className="ar-films">
               {PAGES.map((one, i) =>
-                Math.abs(i + 1 - at) <= 1 || i + 1 === seen ? (
+                Math.abs(i + 1 - at) <= 1 || i + 1 === seen || i + 1 === under ? (
                   <Film
                     key={one.id}
                     page={one}
                     reel={one.film}
-                    on={i + 1 === at}
-                    over={i + 1 === seen}
+                    wanted={i + 1 === Math.max(at, 1)}
+                    on={i + 1 === seen}
+                    under={i + 1 === under}
+                    // It begins once it is seen whole: on a slow computer nobody misses its first seconds.
+                    holds={goesTo || opens || under !== null}
                     opens={opensFrom}
                     drawn={drawn}
+                    covers={covers}
                     hand={hand}
                     words={wordsOf}
                     asks={tries}
@@ -703,22 +799,22 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
               )}
             </div>
             <div ref={bar} className="ar-bar">
-              {PAGES.map((one, i) => (
+              {PAGES.map((one) => (
                 <div
                   key={one.id}
                   data-page={one.id}
                   className={[
                     'ar-words',
-                    i + 1 === at && 'on',
+                    one === told && 'on',
                     one.steps.length > 3 ? one.steps.some((step) => step.line.length > 40) && 'told' : one.steps.length ? 'few' : 'alone',
                   ]
                     .filter(Boolean)
                     .join(' ')}
-                  inert={i + 1 !== at}
+                  inert={one !== told || goesTo}
                 >
                   <div className="says">
                     <h1>{one.headline}</h1>
-                    <p>{(rested === one.id && one.after) || one.line}</p>
+                    <p>{(rested === one.id && ((own && one.afterOwn) || one.after)) || one.line}</p>
                   </div>
                   <div className="ar-steps" hidden={!one.steps.length}>
                     {one.steps.map((step) => (
@@ -738,17 +834,17 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
                     Back
                   </button>
                   <button type="button" className="ar-button" onClick={on}>
-                    <span>{last ? 'Open my desk' : 'Continue'}</span>
+                    <span key={String(last)}>{last ? 'Open my desk' : 'Continue'}</span>
                   </button>
                 </div>
                 <div className="foot">
                   <button type="button" className="ar-quiet" onClick={() => void goes()}>
                     Skip
                   </button>
-                  <div className="ar-dots" role="img" aria-label={`Page ${at + 1} of ${PAGES.length + 1}`}>
+                  <div className="ar-dots" role="img" aria-label={`Page ${(seen || at) + 1} of ${PAGES.length + 1}`}>
                     <u />
-                    {PAGES.map((one, i) => (
-                      <u key={one.id} className={i + 1 === at ? 'on' : undefined} />
+                    {PAGES.map((one) => (
+                      <u key={one.id} className={one === told ? 'on' : undefined} />
                     ))}
                   </div>
                 </div>

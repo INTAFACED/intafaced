@@ -38,8 +38,12 @@ export interface Page {
   readonly film: Film;
   /** Its line once the finished picture stands there: what they can do with it now. */
   readonly after?: string;
+  /** The same for somebody who is signed in, and could go on to an order from there. */
+  readonly afterOwn?: string;
   /** What they may say themselves, in the desk's real search line. Each works for whoever has no account. */
   readonly tries?: readonly Try[];
+  /** The keys pressed in the film, which was made on a Mac: the first cap's place, how large it is drawn, and when each press is, in seconds. */
+  readonly caps?: { readonly at: readonly [number, number]; readonly size: number; readonly times: readonly number[] };
   /** Where in its finished picture the next page begins: that place grows into the next one's first picture. */
   readonly opens?: Try['at'];
 }
@@ -88,6 +92,7 @@ export const PAGES: readonly Page[] = [
     shows:
       'A trading desk. A layout is picked from a list and four charts take their places. A second chart and an order book are added, moved and made larger, and the desk is saved under the name Morning. One key opens another desk, and one key brings Morning back.',
     film: of(deskAv1, deskH264, deskFirst, deskLast),
+    caps: { at: [361.6, 402.2], size: 0.7647, times: [21.4, 22.8] },
   },
   {
     id: 'search',
@@ -95,14 +100,15 @@ export const PAGES: readonly Page[] = [
     line: `Press ${keys('mod+K')} anywhere. Type a few words or paste a trade idea.`,
     steps: [
       { title: 'Build a desk', line: 'Ten live charts from one short line.', from: 0, to: 4.6 },
-      { title: 'Paste an idea', line: 'Straight from a chat. You check, then confirm.', from: 4.6, to: 8.9 },
+      { title: 'Paste an idea', line: 'A pasted message becomes a draft.', from: 4.6, to: 8.9 },
       { title: 'Move the stop', line: 'Size changes. Estimated loss stays at $100.', from: 8.9, to: 13.3 },
       { title: 'Ask anything', line: 'Prices, desks, what-ifs. One line.', from: 13.3, to: 19.6 },
     ],
     shows:
       'The search line over the desk. A few words bring ten live charts. A trade idea is pasted from a chat and stands there to be checked, with nothing sent. Its stop is pulled down on the chart: the size halves and the estimated loss stays at $100. Then gold, Bitcoin at three times beside its order book, and what a fall would cost. At the end all six answers stand together.',
     film: of(searchAv1, searchH264, searchFirst, searchLast),
-    after: 'Your turn. Press an answer to ask it for real, or just type.',
+    after: 'Try an example or type your own. Nothing is sent.',
+    afterOwn: 'Try one or type your own. Nothing is sent until you confirm.',
     opens: WHAT_IF,
     tries: [
       { words: '', at: [12, 12, 1016, 46] },
@@ -117,7 +123,7 @@ export const PAGES: readonly Page[] = [
   {
     id: 'home',
     headline: 'Everything you have, in one place',
-    line: 'Slide one line. Your total, every trade and every coin answer at once.',
+    line: 'Slide one line and see what you’d gain or lose.',
     steps: [
       { title: 'If everything falls', line: 'Gold stops first, then Bitcoin.', from: 1.5, to: 6.8 },
       { title: 'If everything rises', line: 'Three reach their target. Oil stops.', from: 6.8, to: 9.9 },
@@ -142,9 +148,9 @@ export const PAGES: readonly Page[] = [
   {
     id: 'trades',
     headline: 'It knows your trades',
-    line: 'All it takes is a public Hyperliquid address. Example, view only.',
+    line: 'Paste a public Hyperliquid address. No key needed. Example, view only.',
     steps: [
-      { title: 'Paste your address', line: 'The public one. We never need a key.', from: 0, to: 6.05 },
+      { title: 'Paste your address', line: 'Your trades appear on the charts.', from: 0, to: 6.05 },
       { title: 'What can hurt me?', line: 'SOL has no stop. A 10% rise would cost $531.', from: 6.05, to: 10 },
     ],
     shows:
