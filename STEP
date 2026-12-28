@@ -1,7 +1,5 @@
-print('home laptop'); await t.go('/'); await kit.wait(3500);
-const aside = async (p) => (await p.locator('.aside, .home').first().innerText()).replace(/\s+/g, ' ').slice(0, 500);
-print(await aside(page));
-print(await t.snap('home-news'));
-const ph = await home('phone'); await kit.wait(4500);
-print('phone', new URL(ph.page.url()).pathname, await aside(ph.page));
-print(await ph.snap('home-news'));
+await t.close('ETH');
+for (let i = 0; i < 2; i++) { await t.long('ETH', 150000, { leverage: 20, stop: false }); await t.close('ETH'); }
+await t.go('/'); await kit.wait(6000);
+const say = async (p) => (await p.locator('.home').first().innerText()).replace(/\s+/g, ' ').slice(0, 900);
+print('LAPTOP', await say(page)); print(await t.snap('home-both'));
