@@ -41,10 +41,13 @@ function desk(w: number, h: number, book: number, order: number, foot: number, m
     boxes,
   };
 }
+/** The ready desks in their own order (`READY`). Theirs comes after them, so it is the ninth, and its number key brings it back as they have just seen it. */
+const BEFORE = ['trading', 'open', 'focus', 'scalp', 'frames', 'majors', 'manage', 'flow'].map((made) => ({ id: made, made, at: {} }));
 export const FIRST_DESK = {
   v: 2,
   on: 'first',
   all: [
+    ...BEFORE,
     {
       id: 'first',
       name: 'Morning',

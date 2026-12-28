@@ -104,6 +104,18 @@ for (const how of ['gives', 'hangs'] as const)
     },
   );
 
+// Catches: somebody without an account who asks whose money that is.
+it('says on every page with a film that the account is an example, and never on the welcome', async () => {
+  const says = () => [...document.querySelectorAll('.ar .on')].some((one) => one.textContent === 'Example account');
+  await opens();
+  expect(says()).toBe(false);
+  await press('Get started');
+  for (const page of PAGES) {
+    expect(says(), page.id).toBe(true);
+    if (page !== PAGES.at(-1)) await press('Continue');
+  }
+});
+
 it('leads through every page and back again, and ends at the desk', async () => {
   await opens();
   expect(headline()).toEqual(['Welcome to INTAFACED']);
@@ -196,7 +208,7 @@ it.each(['refuses', 'hangs', 'breaks', 'reduced motion'] as const)(
 );
 
 // Catches: a desk that stays over everything, or drawn smaller, after it stood in the window.
-it.each(['Escape', 'Open desk'])('leaves nothing on the desk that stood in the window when it ends with %s', async (how) => {
+it.each(['Escape', 'Open my desk'])('leaves nothing on the desk that stood in the window when it ends with %s', async (how) => {
   const page = PAGES.findIndex((one) => one.tries) + 1;
   await opens(page);
   // Their first letter is the search line's own, and the living desk stands where the film was.

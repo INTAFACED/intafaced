@@ -61,10 +61,12 @@
   position: absolute;
   inset: 0;
   /* Not quite nothing: a browser draws it beforehand then, so on a slow computer too it is there the moment it is shown. */
+  overflow: hidden;
+  transform-origin: 0 0;
   opacity: 0.001;
   will-change: opacity;
   /* The one that goes stays whole until the one that comes has covered it. */
-  transition: opacity 0s 0.6s;
+  transition: opacity 0s 0.8s;
   &.on {
     z-index: 1;
     opacity: 1;
@@ -155,7 +157,7 @@
       width: 296px;
     }
     & .ar-steps {
-      width: 510px;
+      width: 498px;
     }
   }
   /* No steps: the headline and its line have the whole width, up to the buttons. */
@@ -170,7 +172,7 @@
   }
   display: flex;
   gap: 14px;
-  width: 570px;
+  width: 558px;
   margin-inline-start: 6px;
   & > button {
     position: relative;
@@ -231,7 +233,7 @@
     margin-top: 4px;
   }
   & .row .ar-quiet {
-    margin-right: 10px;
+    margin-right: 6px;
     padding: 6px;
   }
   & .foot {
@@ -244,6 +246,43 @@
     padding: 3px 6px;
     font-size: 12.5px;
   }
+}
+.ar-hands .ar-button {
+  padding: 0 12px !important;
+}
+.ar-hands .ar-button > span {
+  display: block;
+  text-align: center;
+  /* As wide as its longest words on every page, so nothing beside it ever moves. */
+  &::after {
+    content: 'Open my desk';
+    display: block;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+}
+/* Above the window, like the title over a picture: nothing of the film is covered by it. */
+.ar-whose {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 16px;
+  color: #c3cbc7;
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.7);
+  opacity: 0;
+  transition: opacity 0.12s;
+  pointer-events: none;
+  &.on {
+    opacity: 1;
+    transition: opacity 0.3s 0.4s ease-out;
+  }
+}
+.ar.leaves .ar-whose {
+  opacity: 0;
 }
 .ar-dots {
   display: flex;
