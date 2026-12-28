@@ -48,6 +48,7 @@ jobs:
       - name: Many random runs
         if: matrix.what != 'planted'
         run: |
+          set -o pipefail
           cd line
           python3 - "${{ matrix.what }}" <<'P'
           import sys
