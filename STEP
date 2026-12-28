@@ -1,6 +1,8 @@
-const flat = (s) => s.replace(/\s+/g, ' ');
-const head = async (one, n) => { const x = flat(await one.page.locator('body').innerText()); print(one.size, n, x.match(/Everything you have.{0,60}/)?.[0], '| 24h:', x.match(/In the last 24 hours.{0,110}/)?.[0]); };
-print(await t.long('SOL', 5000, { stop: 145 })); await t.go('/home'); await head(t, 'open');
-await kit.price('SOL', 144.5); print(await t.book()); const began = Date.now();
-for (let i = 0; i < 14; i++) { await head(t, `${Math.round((Date.now() - began) / 1000)} s`); await kit.wait(5000); }
-await t.page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(2000); await head(t, 'loaded anew'); print(await t.snap('loss'));
+const flat = (s) => s.replace(/\s+/g, ' '); const phone = await home('phone');
+await phone.safe(3000); await t.go('/home'); const card = async (one) => flat(await one.page.locator('.needs').first().innerText().catch(() => 'no card')).slice(0, 130);
+await t.page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(1500); print('laptop', await card(t)); print(await phone.safe(4000)); const b = Date.now();
+let s = ''; for (let i = 0; i < 24 && !/4,000/.test(s); i++) { s = await card(t); await kit.wait(5000); } print('laptop says it after', Math.round((Date.now() - b) / 1000), s);
+for (const w of ['what needs me', 'am I safe', 'how much did I lose today', 'what did my stop save me', 'how much safe money', 'what is my biggest risk', 'was brauche ich', 'wie viel habe ich heute verloren', 'when does my stop go off']) print(w, '=>', (await t.ask(w)).slice(0, 220));
+await t.short('ETH', 3000, { stop: 3050, target: 2900 }); await t.long('BTC', 2000, { stop: false });
+for (const one of [t, phone]) { await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(2500); print(one.size, flat(await one.page.locator('body').innerText()).slice(0, 900)); print(await one.snap('mixed')); for (const w of ['am I safe', 'what needs me', 'what comes next']) print(one.size, w, '=>', (await one.ask(w)).slice(0, 260)); }
+await kit.price('ETH', 2899); await kit.wait(3000); for (const one of [t, phone]) { await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(2500); print(one.size, 'TARGET', await card(one)); print(await one.snap('target')); }
