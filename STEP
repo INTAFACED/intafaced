@@ -1,18 +1,9 @@
-const s = globalThis.second;
-const a = await open('laptop');
-await a.page.goto('https://app.local-test.invalid/markets'); await kit.settlePage(a.page);
-await s.page.goto('https://app.local-test.invalid/money'); await kit.settlePage(s.page); await kit.wait(3000);
-await s.page.getByRole('button',{name:/^Send to 0x/}).filter({visible:true}).first().click(); await kit.wait(1500);
-const r = s.page.getByRole('region',{name:'Move, send, add'});
-await r.getByRole('textbox',{name:/Amount/}).fill('100');
-await r.getByRole('button',{name:'Your wallet',exact:true}).click(); await kit.wait(2500);
-const rv = r.getByRole('button',{name:/^Review/}); await rv.click(); await kit.wait(2500);
-const four = r.getByRole('textbox',{name:/last four characters/}); if (await kit.vis(four)) await four.fill(globalThis.addr.slice(-4));
-await r.getByRole('checkbox',{name:/I am not located/}).check({force:true}).catch(()=>{}); await kit.wait(1500);
-await s.page.getByRole('button',{name:/^Hold to send/i}).filter({visible:true}).last().click({delay:1300});
-const t0 = Date.now(); print('sent (held)');
-await kit.wait(9000);
-await a.page.goto('https://app.local-test.invalid/money');
-const read = async () => (await a.page.locator('body').innerText()).replace(/\n+/g,' | ');
-const pick = (x) => [x.match(/Your wallet( \| Only you have the key)? \| \$[\d,]+\.\d\d/)?.[0], x.match(/What moved lately.{0,200}/)?.[0]].filter(Boolean).join(' ~ ');
-let last=''; while (Date.now()-t0 < 45000) { const v = pick(await read()); if (v!==last) { last=v; print(`${((Date.now()-t0)/1000).toFixed(1)}s: ${v}`); } await kit.wait(300); }
+const a = await open('laptop'), p = a.page;
+const read = async () => (await p.locator('body').innerText()).replace(/\n+/g,' | ');
+const pick = (x) => [x.match(/Your wallet( \| Only you have the key)? \| \$[\d,]+\.\d\d/)?.[0], x.match(/What moved lately.{0,220}/)?.[0], x.match(/It began with.{0,160}/)?.[0]].filter(Boolean).join(' ~ ').replace(/\$[\d,]+\.\d\d \| Your trades/,'$& ');
+const watch = async (label, ms) => { let last=''; const t0=Date.now(); while (Date.now()-t0<ms) { const v = pick(await read()); if (v!==last) { last=v; print(`${label} ${((Date.now()-t0)/1000).toFixed(1)}s: ${v}`); } await kit.wait(500); } };
+print(await a.out(200).catch(e=>'out: '+e.message));
+await watch('after out', 25000);
+print(await a.back(100).catch(e=>'back: '+e.message));
+await watch('after back', 35000);
+await a.snap('laptop-money-after-moves');
