@@ -1,10 +1,10 @@
 page=t.page;
-await page.context().unroute('**/exchange');
-const seen=[];
-const onReq = r => { if (r.method()!=='GET') { const u=new URL(r.url()); const b=(r.postData()||''); if(!/"type":"(l2Book|clearinghouseState|allMids|metaAndAssetCtxs|candleSnapshot)"/.test(b)) seen.push(u.pathname+' '+(b.match(/"(type|method)":"[A-Za-z]+"/g)||[]).join(',')); } };
-page.context().on('request', onReq);
-page.on('websocket', ws=>ws.on('framesent', f=>{ const s=String(f.payload); if(/order/i.test(s)) seen.push('ws '+(s.match(/"(type|method|channel)":"[A-Za-z]+"/g)||[]).join(',')); }));
-try { print(await t.close('BTC')); } catch(e) { print(e.message.slice(0,500)); }
-await page.waitForTimeout(2000);
-page.context().off('request', onReq);
-print([...new Set(seen)].join('\n'));
+globalThis.lost=0;
+await page.context().route('**/api/v1/venue/submit', route => { globalThis.lost++; return route.abort('connectionreset'); });
+for (const c of ['BTC','SOL']) { try { print(await t.long(c, 100)); } catch(e) { print(c, e.message.slice(0,400)); }
+  await page.waitForTimeout(3000); await page.keyboard.press('Escape'); await page.waitForTimeout(500); await t.go('/'); }
+print('dropped', globalThis.lost);
+await page.context().unroute('**/api/v1/venue/submit');
+await page.waitForTimeout(90000);
+print((await page.locator('[aria-label="What needs you"], [aria-label="Needs you"], [aria-label^="Last"], [aria-label^="Orders"]').allInnerTexts()).join('\n==\n'));
+await t.snap('lost-home');
