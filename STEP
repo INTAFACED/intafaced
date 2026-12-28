@@ -1,0 +1,5 @@
+const line = async () => (await page.locator('.orderForm .smallerLine').allInnerTexts()).join('|').replace(/\s+/g,' ') || '(no line)';
+const size = async () => page.getByRole('form',{name:/^Order for/}).getByRole('textbox',{name:'Size'}).inputValue().catch(()=>'(no field)');
+for (const n of [500, 520, 510]) print(await t.long('BTC', n, { stop: false }));
+await page.evaluate(() => { window.__same = 1; });
+print('desk before', await line(), await size());
