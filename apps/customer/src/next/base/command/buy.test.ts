@@ -507,6 +507,9 @@ it('answers every sentence that the empty search suggests to a visitor, and says
     { id: 'said', title: 'BTC 1m 15m 4h', off: null },
     { id: 'line', off: null },
   ]);
+  // The way around offers these two with distances while the market's price isn't known.
+  for (const line of ['LONG $BTC SL 1.5% TP 3.2% risk $100', 'long btc risk $100 stop 3% target 3.2%'])
+    expect(search(line)[0], line).toMatchObject({ id: 'line', off: null });
   expect(search('if btc closes the hour below 47500, buy $500 stop 2%')[0]).toMatchObject({
     id: 'do:in',
     note: 'This needs your account.',

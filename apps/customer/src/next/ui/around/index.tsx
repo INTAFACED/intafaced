@@ -10,6 +10,7 @@ import { isSearchKey } from '../../base/desk-entry.ts';
 import { pageSize } from '../../base/size.ts';
 import { away } from '../../base/windows.ts';
 import { calm, deskComes, grows, stands } from './grow.ts';
+import { fresh, type Prices } from './fresh.ts';
 import { says } from './says.ts';
 import { comes, fails, film, forget, plays as canPlay } from './film.ts';
 import { ahead, answers, carries, enters, grows as opensWide, type Ahead as Soft, type Way } from './entrance.ts';
@@ -94,7 +95,7 @@ function Film({
   /** Its pictures lie over the others. */ over: boolean;
   drawn: () => void;
   hand: { current: Hand | null };
-  words: () => HTMLElement | null;
+  /** Its own words under it. */ words: (page: string) => HTMLElement | null;
   /** They press an answer in its finished picture. */ asks: (words: string) => void;
   own: boolean;
 }): JSX.Element {
@@ -103,7 +104,7 @@ function Film({
     [shown, show] = useState(false),
     wanted = useRef<number | null>(comes() ? 0 : null),
     paused = useRef(false);
-  const tell = useCallback((t: number | null) => tells(words(), page, t), [page, words]);
+  const tell = useCallback((t: number | null) => tells(words(page.id), page, t), [page, words]);
   // The page before it stands until this one's first picture can be drawn, so nothing flashes between two of them.
   const pictures = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -259,13 +260,13 @@ function Film({
         }}
       />
       {on && ((stands === 'rests' && !paused.current) || stands === 'still')
-        ? page.tries?.map(({ words: one, at, own: theirs }) =>
+        ? page.tries?.map(({ words: one, at, own: theirs, ...rest }) =>
             own || !theirs ? (
               <button
                 key={one}
                 type="button"
                 className="ar-answer"
-                aria-label={one || 'Search'}
+                aria-label={one ? fresh({ words: one, at, ...rest }) : 'Search'}
                 style={{ left: at[0], top: at[1], width: at[2], height: at[3] }}
                 onClick={() => asks(one)}
               />
@@ -296,8 +297,8 @@ function Film({
   );
 }
 
-/** `own`: somebody is signed in, so what asks about their own trades has an answer. */
-export default function Around({ own = false }: { own?: boolean }): JSX.Element {
+/** `own`: somebody is signed in, so what asks about their own trades has an answer. `prices`: what the examples to press are worked out from. */
+export default function Around({ own = false, prices }: { own?: boolean; prices?: Prices }): JSX.Element {
   const is = useSyncExternalStore(around.watch, around.read),
     big = useSyncExternalStore(watchSize, large),
     page = useSyncExternalStore(watchSize, pageIs),
@@ -352,11 +353,11 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
     async (words: string) => {
       const now = at;
       if ((await lives()) && here.current === now) {
-        const pasted = told?.tries?.find((one) => one.words === words)?.pasted;
-        says(words, () => glass.current?.focus({ preventScroll: true }), pasted);
+        const example = told?.tries?.find((one) => one.words === words);
+        says(example ? fresh(example, prices) : words, () => glass.current?.focus({ preventScroll: true }), example?.pasted);
       }
     },
-    [at, told, lives],
+    [at, told, lives, prices],
   );
   const here = useRef(at);
   useLayoutEffect(() => {
@@ -564,7 +565,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
     return () => removeEventListener('popstate', left);
   }, []);
 
-  const wordsOf = useCallback(() => bar.current?.querySelector<HTMLElement>('.ar-words.on') ?? null, []);
+  const wordsOf = useCallback((page: string) => bar.current?.querySelector<HTMLElement>(`[data-page="${page}"]`) ?? null, []);
   const last = at === PAGES.length;
   return (
     <div
@@ -618,6 +619,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
               {PAGES.map((one, i) => (
                 <div
                   key={one.id}
+                  data-page={one.id}
                   className={['ar-words', i + 1 === at && 'on', one.steps.length < 4 && (one.steps.length ? 'few' : 'alone')]
                     .filter(Boolean)
                     .join(' ')}

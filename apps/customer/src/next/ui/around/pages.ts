@@ -13,6 +13,9 @@ import marketsAv1 from './films/markets.av1.bin?url';
 import marketsH264 from './films/markets.h264.bin?url';
 import marketsFirst from './films/markets.first.webp?url';
 import marketsLast from './films/markets.last.webp?url';
+import tradesAv1 from './films/trades.av1.bin?url';
+import tradesH264 from './films/trades.h264.bin?url';
+import tradesFirst from './films/trades.first.webp?url';
 import tradesLast from './films/trades.last.webp?url';
 
 export interface Step {
@@ -34,7 +37,10 @@ export interface Page {
   readonly tries?: readonly Try[];
 }
 export interface Try {
+  /** `{-1.5}`: a price of its market this many percent away, as it is when they press. */
   readonly words: string;
+  /** The market of those prices. */
+  readonly of?: string;
   /** Where its answer stands in the film's finished picture, in points from its corner: x, y, width, height. Pressed there, it is asked for real. */
   readonly at: readonly [number, number, number, number];
   /** It comes in one piece, as from a chat. */
@@ -87,8 +93,8 @@ export const PAGES: readonly Page[] = [
     tries: [
       { words: '', at: [12, 12, 1016, 46] },
       { words: '10 charts majors 15m', at: [0, 58, 1040, 128] },
-      { words: '🚀 LONG $ETH SL 1,509 TP 1,580 risk $100', at: [0, 186, 310, 252], pasted: true },
-      { words: 'long eth risk $100 stop 1492 target 1580', at: [310, 186, 730, 252] },
+      { words: '🚀 LONG $ETH SL {-1.5} TP {3.2} risk $100', of: 'ETH', at: [0, 186, 310, 252], pasted: true },
+      { words: 'long eth risk $100 stop {-3} target {3.2}', of: 'ETH', at: [310, 186, 730, 252] },
       { words: 'gold', at: [0, 438, 239, 174] },
       { words: 'btc 1m 15m 4h with book', at: [239, 438, 510, 174] },
       { words: 'what if btc -10% eth +5%', at: [749, 438, 291, 174], own: true },
@@ -122,10 +128,10 @@ export const PAGES: readonly Page[] = [
   {
     id: 'trades',
     headline: 'It knows your trades',
-    line: 'See your open trades with just a public Hyperliquid address. Example account shown.',
+    line: 'See open trades with just a public Hyperliquid address. Example account shown.',
     steps: [],
     shows:
-      'A public address is pasted, and all of its open trades stand on the desk with their entries, stops and targets. Asked what can hurt it, the app points at the one trade that has no stop.',
-    film: still(tradesLast),
+      'A public address is pasted into the search line, and its five open trades stand there. The desk opens around them. Where a hand points on the Bitcoin chart, the whole account answers, down to the price where the stop closes the trade. Asked what can hurt it, the app points at the one trade that has no stop.',
+    film: of(tradesAv1, tradesH264, tradesFirst, tradesLast),
   },
 ];

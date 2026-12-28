@@ -123,6 +123,23 @@ it('leads through every page and back again, and ends at the desk', async () => 
   expect(around.read()).toBeNull();
 });
 
+// Catches: the page going blank when a film fails after its page was left for one with more steps.
+it('leaves the words of the next page alone when a film left behind fails', async () => {
+  const page = PAGES.findIndex((one, i) => one.steps.length && one.steps.length < (PAGES[i + 1]?.steps.length ?? 0));
+  const fails: (() => void)[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => new Promise((_, reject) => fails.push(() => reject(new Error('gone'))))),
+  );
+  await opens(page + 1);
+  await press('Continue');
+  const words = live('.ar-steps')[0]!.innerHTML;
+  await act(async () => fails.forEach((fail) => fail()));
+  expect(headline()).toEqual([PAGES[page + 1]!.headline]);
+  expect(live('.ar-steps')[0]!.children.length).toBe(PAGES[page + 1]!.steps.length);
+  expect(words).not.toBe('');
+});
+
 it('plays the step that is pressed, and the arrows go from step to step and then to the next page', async () => {
   await opens(1);
   const [first, second] = PAGES[0]!.steps;

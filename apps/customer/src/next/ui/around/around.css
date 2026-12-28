@@ -60,7 +60,9 @@
 .ar-film {
   position: absolute;
   inset: 0;
-  opacity: 0;
+  /* Not quite nothing: a browser draws it beforehand then, so on a slow computer too it is there the moment it is shown. */
+  opacity: 0.001;
+  will-change: opacity;
   /* The one that goes stays whole until the one that comes has covered it. */
   transition: opacity 0s 0.6s;
   &.on {
