@@ -1,4 +1,5 @@
-print(await t.long('BTC', 1000, { stop: 5 }));
+await page.getByRole('button', { name: 'Go back' }).click().catch(()=>{});
+print(await t.long('BTC', 1000, { stop: 40000 }));
 await t.go('/trade/futures');
 await page.waitForTimeout(4000);
 print(page.url());
