@@ -22,10 +22,14 @@ const timed = async (p, press, screen, atExchange, most = 20000) => {
   return { ...w.at, exchange: has ? has - w.down : null };
 };
 const keep = (k, r) => { for (const [a, v] of Object.entries(r)) note(`${k} · ${a}`, v); };
-const m = await home('phone'), p = m.page; const mark = (c, v) => fetch(kit.here.exchange + '/test/set-mark', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: c + '-PERP', price: String(v) }) });
-const see = async (q) => { const s = one(await q.locator('body').innerText(), 6000); return [(s.match(/Everything you have \$([\d,.]+)/) || [])[1], (s.match(/In the last 24 hours (\S+)/) || [])[1], (s.match(/Your trades and other fees (\S+)/) || [])[1], (s.match(/(Nothing needs you now|You can leave it alone|Where to begin|Needs you|[^.]{0,60}auto-sell sold[^.]{0,60}|Last auto-sell[^.]{0,60})/) || [])[0]].join(' | '); };
-for (const [i, sym] of ['ETH', 'SOL', 'BTC'].entries()) {
-  const px = { ETH: 3000, SOL: 150, BTC: 60000 }[sym]; await t.long(sym, 1500, { stop: px * 0.95 }); await page.goto(kit.PUBLIC + '/home'); await t.settle(); await p.goto(kit.PUBLIC + '/home'); await m.settle(); await kit.wait(i ? 60000 : 3000); print('BEFORE', await see(page));
-  const t0 = Date.now(); await mark(sym, px * 0.945); let a = '', b = ''; const eq = async () => { const s = await ex('/account-summary'); return s?.equity; };
-  while (Date.now() - t0 < 75000) { const x = await see(page), y = await see(p); if (x !== a) print(((Date.now() - t0) / 1000).toFixed(1), 'laptop', a = x); if (y !== b) print(((Date.now() - t0) / 1000).toFixed(1), 'phone', b = y); if (Date.now() - t0 > 9000 && Date.now() - t0 < 9400 && !i) { await t.snap('st-9s'); await m.snap('st-9s'); } await kit.wait(200); }
-  print('truth: worth', await eq(), 'change', (Number(await eq()) - 10000).toFixed(2)); await mark(sym, px); }
+const m = await home('phone'), p = m.page; const F = 1600;
+for (const [s, v] of [['ETH', 3000], ['BTC', 60000], ['SOL', 150]]) await fetch(kit.here.exchange + '/test/set-mark', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: s + '-PERP', price: String(v) }) }); await kit.wait(2500);
+if (!pos(await book(), 'ETH')) await t.long('ETH', 2000, { stop: 2850, leverage: 5 }); await t.long('BTC', 1000, { limit: 55000, stop: 52000 });
+const vb = (n) => p.getByRole('button', { name: n, exact: true }).filter({ visible: true }).last();
+await p.goto(kit.PUBLIC + '/coin/SOL'); await m.settle(); await vb('Buy').tap(); await p.getByRole('textbox', { name: 'You pay' }).fill('700'); await kit.wait(400); await p.getByRole('button', { name: /^Review/ }).last().tap(); const h = p.getByRole('button', { name: /^Hold to/ }).last(); for (let z = 0; z < 60 && !(await h.isVisible().catch(() => false)); z++) { const a = p.getByRole('dialog').last().getByRole('button', { name: /^(Allow|Agree)/ }).first(); if (await a.isVisible().catch(() => false)) await a.tap().catch(() => {}); await kit.wait(250); } await kit.wait(500); await h.click({ delay: 1200 }); await kit.wait(2500);
+print('SUM', await ex('/account-summary')); print('BAL', await ex('/balances')); print('POS', (await book()).positions.map((x) => [x.symbol, x.size, x.margin ?? x.marginUsed, x.unrealisedPnl]));
+await page.goto(kit.PUBLIC + '/money'); await t.settle(); await t.snap('m-money'); print('L MONEY', one(await page.locator('body').innerText(), 1100));
+await p.goto(kit.PUBLIC + '/money'); await m.settle(); await m.snap('m-money'); print('P MONEY', one(await p.locator('body').innerText(), 1300));
+await page.goto(kit.PUBLIC + '/home'); await t.settle(); await t.snap('m-home'); print('L HOME', one(await page.locator('body').innerText(), 1100));
+await t.go('/trade/futures'); await t.settle(); await t.snap('m-desk'); print('L DESK', one((await page.locator('body').innerText()).replace(/Watchlist[\s\S]*?Order book/, ' … '), 500));
+await p.goto(kit.PUBLIC + '/home'); await m.settle(); await m.snap('m-home');
