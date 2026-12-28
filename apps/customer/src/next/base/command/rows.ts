@@ -44,6 +44,7 @@ import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, named
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
 import { inOurWords } from './our-words.ts';
+import { asksMissed, asksNext } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
 import { several } from './several.ts';
@@ -744,6 +745,11 @@ const seeAccount = (s: Seen, address: string): Do => {
 const seeHere = (s: Seen, copy: NonNullable<Plug['copy']>, address: string): Do =>
   readFor(copy, address, room(s, s.host.owns ? 'home' : 'desk'));
 const USE = 'step:use ';
+/** Every trade that is over, the newest first. `plug.trades` lacks one that was open for more than a week, so the last one is never told from it while the whole list is still on its way. */
+const endedOnes = (plug: Plug, last = false): readonly Trade[] => {
+  const all = plug.money?.trades;
+  return (all && val(all.read())) ?? (all && last ? NONE : list(plug.trades));
+};
 /** The trades of a typed address as play money. Without an account there is nothing to copy them into, so they are only read. */
 function useRow(s: Seen, copy: NonNullable<Plug['copy']>, address: string): Row {
   if (val(s.plug.who.read())?.as === 'visitor')
@@ -1111,8 +1117,9 @@ export function find(s: Seen, words: string): readonly Group[] {
     if (f !== null) hit('yours', orderRow(s, o, names.by), f, -1);
   }
   // The best few of the past, newest first, and only those become rows.
-  const past = list(s.plug.trades),
-    newest = LAST.test(typed) && past.length > 0,
+  const asksLast = LAST.test(typed),
+    past = endedOnes(s.plug, asksLast),
+    newest = asksLast && past.length > 0,
     asWhole = PAST.test(typed);
   past
     .slice(0, newest ? 1 : 400)
@@ -1136,7 +1143,7 @@ export function find(s: Seen, words: string): readonly Group[] {
   for (const p of s.places()) {
     const f = fits(q, namedOnce(p.title, `${p.also ?? ''} ${PLACES[p.kind]}`, p.called));
     // The page of all of them stands under them, and in their place while there are none.
-    const all = p.id === 'activity' && (asWhole || LAST.test(typed));
+    const all = p.id === 'activity' && (asWhole || asksLast);
     if (f !== null || all || wanted(`place:${p.id}`)) hit('go', placeRow(s, p), all ? BEGUN : f);
   }
   // Pasting an address needs one: for the same words, a public account that is ready to look at comes first.
@@ -1254,8 +1261,9 @@ export function find(s: Seen, words: string): readonly Group[] {
 }
 const POLITE =
   /^(?:please|can you|could you|i want to|i want|how do i|how can i|where is|where are|where can i|open|go to|goto|take me to|switch to|show me|show|see|find|give me|get me|look at|watch|follow|what are|what is|what's|whats|how much is|how much are|how high are|my|the|a)\s+(?=\S)/i;
-/** The text without the words that only say "do this". Null: there are none. */
+/** The text without the words that only say "do this". Null: there are none. In "what's next" and "what's new" they are the question: what is left of it is nearly "New trade". */
 function shorter(text: string): string | null {
+  if (asksNext(text) || asksMissed(text)) return null;
   let t = text.trim();
   for (let i = 0; i < 4; i++) {
     const next = t.replace(POLITE, '');
@@ -1571,7 +1579,7 @@ export function byId(s: Seen, names: Shelf, id: string): Row | null {
       return o ? orderRow(s, o, names.by) : null;
     }
     case 'trade': {
-      const t = list(s.plug.trades).find((x) => x.id === rest);
+      const t = endedOnes(s.plug).find((x) => x.id === rest);
       return t ? tradeRow(s, t, names.by) : null;
     }
     case 'danger': {
