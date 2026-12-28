@@ -1,0 +1,4 @@
+for (const [q, name] of [['what does a trade cost', 'fees'], ['what are the fees', 'thefees']]) {
+  await t.page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(6000);
+  print(q); await t.ask(q).then(print, () => print('it opened on the page')); await kit.wait(2000); await t.snap(name);
+}
