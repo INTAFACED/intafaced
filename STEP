@@ -1,0 +1,5 @@
+await t.go('/money'); await t.draws(20); await t.snap('money-empty');
+print((await page.locator('body').innerText()).slice(0,1800));
+await t.go('/'); await t.draws(10); await t.snap('home-empty');
+print('---HOME');
+print((await page.locator('body').innerText()).slice(0,1500));
