@@ -1050,15 +1050,25 @@ export function find(s: Seen, words: string): readonly Group[] {
   // Where the letters fit a name, a name that only nearly fits is noise.
   if ([...at.values()].some((f) => f <= WORDS)) for (const [id, f] of at) if (f > INSIDE) at.delete(id);
   // What the app itself calls a thing, and what it is: "nvidia", "the ai chip company".
-  const order = new Map<MarketId, number>();
+  const order = new Map<MarketId, number>(),
+    /** The markets of what was named in full. */ meant = new Set<MarketId>();
   if (!typedNow && !line && typed.length > 2) {
-    const other = at.size > 0;
+    const other = at.size > 0,
+      name = plain(typed),
+      held = new Set(list(s.plug.positions).map((p) => p.market)),
+      coins = new Set(list(s.plug.holdings).map((h) => h.asset));
     (s.plug.daily?.find(text, 6) ?? []).forEach((f, i) => {
-      const id = f.asset.main,
-        own = plain(f.asset.name ?? f.asset.symbol).startsWith(plain(typed));
-      if (names.by.has(id) && (own || !other)) {
-        at.set(id, own ? BEGUN : WORDS);
-        order.set(id, 9 - i);
+      const { main, markets, own: coin } = f.asset,
+        called = plain(f.asset.name ?? f.asset.symbol),
+        own = called.startsWith(name);
+      if (!own && other) return;
+      // A name brings every market of the thing, each at least as near as it stood already. Then what they hold of it comes first, then the most traded.
+      for (const id of own ? new Set([main, ...markets]) : [main]) {
+        if (!names.by.has(id)) continue;
+        at.set(id, own ? (Math.min(at.get(id) ?? BEGUN, called === name ? EXACT : BEGUN) as Tier) : WORDS);
+        if (called === name) meant.add(id);
+        const theirs = own && (held.has(id) || (id === coin && coins.has(f.asset.symbol)));
+        order.set(id, Math.max(order.get(id) ?? 0, (9 - i) * 1e12 + (theirs ? 5e11 : 0) + (id === main ? 1 : 0)));
       }
     });
   }
@@ -1071,7 +1081,7 @@ export function find(s: Seen, words: string): readonly Group[] {
       'markets',
       { ...EMPTY, id: `market:${id}`, word: s.mine.wordFor(`market:${id}`), thing: { is: 'market', market: m } },
       f,
-      (s.volume.get(id) ?? 0) + (watch.has(id) ? 1e13 : 0) + (id === s.here ? 1e14 : 0) + (order.get(id) ?? 0) * 1e11,
+      (s.volume.get(id) ?? 0) + (watch.has(id) ? 1e13 : 0) + (id === s.here && !meant.size ? 1e14 : 0) + (order.get(id) ?? 0),
     );
   }
   const known = new Map<string, Tier | null>();
