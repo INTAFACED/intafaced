@@ -97,7 +97,7 @@ export default async function first(): Promise<void> {
   };
   const stands = (desk?: HTMLImageElement): void => {
     // The app was sooner, or it has said that something is missing.
-    if (document.querySelector('#root .ar, #stopped, #root .waiting')) return;
+    if (window.__ifcAroundTaken || document.querySelector('#root .ar, #stopped, #root .waiting')) return;
     size();
     addEventListener('keydown', keys, true);
     addEventListener('resize', size);
