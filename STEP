@@ -1,0 +1,11 @@
+const flat = (s) => s.replace(/\s+/g, ' ');
+const go = async () => { await page.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP'); await kit.settlePage(page); await kit.wait(1500); };
+await go(); const mark = async (c) => { const h = flat(await page.locator('body').innerText()); return Number((h.match(new RegExp(` ${c} ([0-9.,]+) [−+-]?[0-9.]+%`)) ?? [])[1]?.replace(/,/g, '')); };
+const r = (x, p) => Number(x.toPrecision(p)); const s = await mark('SOL'), b = await mark('BTC');
+print(String(await t.long('SOL', 3000, { stop: r(s * 0.9998, 5) }).catch((e) => 'ERR ' + flat(e.message).slice(0, 200))).slice(0, 90)); await page.keyboard.press('Escape');
+print(String(await t.long('BTC', 3000, { stop: Math.round(b * 0.9998) }).catch((e) => 'ERR ' + flat(e.message).slice(0, 200))).slice(0, 90)); await page.keyboard.press('Escape');
+await page.goto(kit.PUBLIC + '/home'); await kit.settlePage(page); let ok = false;
+for (let i = 0; i < 90 && !ok; i++) { await kit.wait(2000); ok = (await page.locator('[aria-label="Last auto-sell"]').count()) > 0; }
+print('LAPTOP', flat(await page.locator('.aside').innerText()).slice(0, 170)); print(await t.snap('last-auto-sell'));
+const ph = await home('phone'); await ph.page.goto(kit.PUBLIC + '/home'); await kit.settlePage(ph.page); await kit.wait(4000);
+print('PHONE', flat(await ph.page.locator('[aria-label="Last auto-sell"]').innerText().catch(() => 'not there now'))); print(await ph.snap('last-auto-sell'));
