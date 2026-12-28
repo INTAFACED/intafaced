@@ -22,7 +22,10 @@ const PAIRS = [
   ['.groups', '.groups'],
   ['.by-times .pa-row', '.list .ln-row'],
 ] as const;
-const MS = 520,
+/** First the picture gives way to the page in one place, each part over its own likeness, and only then they move: so no two texts are ever seen crossing. */
+const GIVES_MS = 150,
+  MOVES_MS = 420,
+  MS = GIVES_MS - 30 + MOVES_MS,
   EASE = 'cubic-bezier(.22,.84,.24,1)';
 
 export function shows(
@@ -55,19 +58,21 @@ export function shows(
       });
     });
   }
-  for (const { el, frames } of goes) el.animate(frames, { duration: MS, easing: EASE });
+  const moves = { duration: MOVES_MS, delay: MS - MOVES_MS, easing: EASE, fill: 'backwards' } as const,
+    comes = [{ opacity: 0 }, { opacity: 1 }];
+  for (const { el, frames } of goes) el.animate(frames, moves);
+  // What the picture had no room for comes while they make way for it.
+  const moved = new Set(goes.map(({ el }) => el));
+  for (const el of page.querySelectorAll<HTMLElement>('.list .ln-row'))
+    if (!moved.has(el) && el.getBoundingClientRect().top < innerHeight) el.animate(comes, moves);
   dock?.animate(
     [
       { opacity: 0, translate: '0 28px' },
-      { opacity: 0, translate: '0 28px', offset: 0.15 },
       { opacity: 1, translate: '0 0' },
     ],
-    {
-      duration: MS,
-      easing: EASE,
-    },
+    moves,
   );
   host.classList.add('goes');
-  host.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-in-out', fill: 'forwards' });
+  host.animate([{ opacity: 1 }, { opacity: 0 }], { duration: GIVES_MS, easing: 'ease-out', fill: 'forwards' });
   setTimeout(over, MS);
 }
