@@ -1,17 +1,13 @@
 t = await open('phone'); page = t.page;
-const buy = async (coin, name, sym, usd) => {
-  await page.goto('https://app.local-test.invalid/coin/'+coin); await kit.settlePage(page);
-  await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().tap();
-  const form = page.getByRole('dialog', { name: 'Buy '+name, exact: true });
-  const amount = form.getByRole('textbox', { name: /^You pay/ });
-  await amount.fill(String(usd)); await amount.blur(); await kit.wait(1500);
-  await form.getByRole('button',{name:'Review',exact:true}).tap(); await kit.wait(2500);
-  const hold = page.getByRole('dialog').last().getByRole('button',{name:/^Hold to buy/i});
-  await hold.click({delay:1300}); await kit.wait(6000);
-  print((await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,300));
-};
-await buy('DOGE','Dogecoin','DOGE',1503);
-await buy('BTC','Bitcoin','BTC',27);
+await page.goto('https://app.local-test.invalid/coin/BTC'); await kit.settlePage(page);
+await page.getByRole('button',{name:'More',exact:true}).filter({visible:true}).last().tap(); await kit.wait(800);
+await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().tap();
+const form = page.getByRole('dialog', { name: 'Buy Bitcoin', exact: true });
+const amount = form.getByRole('textbox', { name: /^You pay/ });
+await amount.fill('27'); await amount.blur(); await kit.wait(1500);
+await form.getByRole('button',{name:'Review',exact:true}).tap(); await kit.wait(2500);
+await page.getByRole('dialog').last().getByRole('button',{name:/^Hold to buy/i}).click({delay:1300}); await kit.wait(6000);
+print((await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,300));
 await page.goto('https://app.local-test.invalid/home'); await kit.settlePage(page); await kit.wait(3000);
 print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2500));
 await t.snap('phone-home-owned');
