@@ -1,9 +1,7 @@
-const body = async () => (await page.locator('body').innerText());
-await page.getByPlaceholder('Rent on the 1st').fill('Rent');
-await page.getByPlaceholder('2500', {exact:true}).fill('9000.20');
-await page.getByRole('button', { name: 'Save bill' }).click();
-await t.draws(60); await page.waitForTimeout(5000);
-let s = await body(); print(s.slice(s.indexOf('Safe money'), s.indexOf('Safe money')+700));
-await t.snap('bill-saved');
+await t.go('/'); await t.draws(30); await t.snap('home-bills');
+let b = await page.locator('body').innerText(); print('LAPTOP: '+b.slice(b.indexOf('Needs you'), b.indexOf('Needs you')+200));
+t = await home('phone'); page = t.page;
+await t.go('/'); await t.draws(30); await t.snap('home');
+b = await page.locator('body').innerText(); print('PHONE: '+b.slice(0,600));
 const ask = async (q) => { print('=== '+q); print(await t.ask(q)); await t.snap('a-'+q.replace(/\W+/g,'-')); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); };
-for (const q of ['can i pay my bills', 'am i safe', 'what needs me', 'kann ich meine miete zahlen', 'bin ich sicher', 'was braucht mich']) await ask(q);
+for (const q of ['am i safe', 'can i pay my bills', 'bin ich sicher']) await ask(q);
