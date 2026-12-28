@@ -62,10 +62,12 @@ export function saysTrue(is: Read, a: Asset): string {
     since = fromNewYork(is, a) ? ' since New York closed' : '';
   return `${who} is ${down ? 'down' : 'up'} ${move.replace(/^[-−+]/, '')}${since}. That’s ${Number(is.board!.rows[a.id]!.times).toFixed(1)} times its usual day.`;
 }
-function shown(is: Read, a: Asset, by: 'busy' | 'odd'): Shown {
+/** `tile`: there is no room for two decimals and the word that it counts from New York's close. */
+function shown(is: Read, a: Asset, by: 'busy' | 'odd', tile = false): Shown {
   const q = is.quotes[a.main],
     move = dayMove(is.quotes, a) ?? null,
     place = is.place(a),
+    ny = fromNewYork(is, a),
     vs = (is.ways[a.id] ?? []).map((p) => p.v),
     [lo, hi] = [Math.min(...vs), Math.max(...vs)],
     every = Math.max(1, Math.floor(vs.length / 34));
@@ -74,9 +76,9 @@ function shown(is: Read, a: Asset, by: 'busy' | 'odd'): Shown {
     name: a.name ?? a.symbol,
     sub: [`${a.symbol}${place ? ` ${place}` : ''}`, saysOf(is.board?.rows[a.id], by === 'busy', a.symbol.length + place.length)],
     price: priced(is.markets.find((one) => one.id === a.main) ?? null, q?.mark),
-    move: pct(move),
+    move: pct(move, tile && ny ? 1 : 2),
     up: !move?.startsWith('-'),
-    ny: fromNewYork(is, a),
+    ny,
     way:
       vs.length > 8 && hi > lo
         ? vs.filter((_, i) => i % every === 0 || i === vs.length - 1).map((v) => Math.round((1.5 + ((hi - v) / (hi - lo)) * 13) * 10) / 10)
@@ -104,7 +106,7 @@ export function todayOf(is: Read, { odd, tiles, star }: Order): Today | null {
     rose: is.moved.rose,
     fell: is.moved.fell,
     under: [...(is.moved.traded ? [`$${short(is.moved.traded)} traded`] : []), ...(many ? [`${many} move twice as far as usual`] : [])],
-    tiles: tiles.map((a) => shown(is, a, 'odd')),
+    tiles: tiles.map((a) => shown(is, a, 'odd', true)),
     busy: is.assets.slice(0, LINES).map((a) => shown(is, a, 'busy')),
     odd: odd.slice(0, LINES).map((a) => shown(is, a, 'odd')),
     star: star.id,
