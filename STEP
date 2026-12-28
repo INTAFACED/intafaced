@@ -1,3 +1,6 @@
-const urls = await page.evaluate(() => performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/coins[-.]/.test(n) && n.endsWith('.js')));
-for (const u of urls) { const names = await page.evaluate(async (u) => { const m = await import(u); const C = Object.values(m).find(v => v && typeof v === 'object' && v.BTC); const out = {}; for (const k of ['AMZN','SNDK','SKHX','SKHY','EWY','KORU','SOXL','DRAM','ANT','ANDURIL','TAO','DYM','CHIP','PONS']) { out[k] = C?.[k] ? await new Promise(r => { const i = new Image(); i.onload = () => r(i.naturalWidth > 0 ? 'draws' : 'empty'); i.onerror = () => r('broken'); i.src = C[k]; }) : 'missing'; } return out; }, u); print(u.split('/').pop(), JSON.stringify(names)); }
-if (!urls.length) print('no coins file seen');
+t = await home('phone'); page = t.page; await page.waitForTimeout(8000);
+await page.getByRole('tab', {name: 'Markets'}).or(page.getByRole('button', {name: 'Markets', exact: true})).first().click(); await page.waitForTimeout(8000);
+await t.snap('phone-markets');
+await page.getByRole('tab', {name: /^Shares/}).or(page.getByRole('button', {name: /^Shares/})).first().click(); await page.waitForTimeout(6000);
+await t.snap('phone-shares');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
