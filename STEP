@@ -1,19 +1,21 @@
+t = await open('phone'); page = t.page;
 const cdp = await page.context().newCDPSession(page); await cdp.send('Emulation.setCPUThrottlingRate', {rate: 4});
 const f = page.locator('input[aria-label="Search or say what to do"]');
-await f.click(); await page.waitForTimeout(2500);
-// first letter: time until the field shows it (next picture) and until answer lines stand
-const first = await page.evaluate(() => new Promise((done) => {
+await f.click(); await page.waitForTimeout(3000);
+const rows = () => page.evaluate(() => [...document.querySelectorAll('[id^="found-lines"]')].length);
+const timeLetter = (ch) => page.evaluate((ch) => new Promise((done) => {
   const i = document.querySelector('input[aria-label="Search or say what to do"]');
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
   const t0 = performance.now(); const out = {};
-  set.call(i, 'b'); i.dispatchEvent(new Event('input', {bubbles: true}));
-  requestAnimationFrame(() => setTimeout(() => { out.picture = Math.round(performance.now()-t0); out.linesAtFirstPicture = document.querySelectorAll('[id^="found-lines"] [role=option]').length; }, 0));
-  const look = () => { const n = document.querySelectorAll('[role=option]').length; if (n) { out.answers = Math.round(performance.now()-t0); out.n = n; done(out); } else requestAnimationFrame(look); };
+  const before = document.querySelector('.found-lines, #found-lines')?.textContent;
+  set.call(i, ch); i.dispatchEvent(new Event('input', {bubbles: true}));
+  requestAnimationFrame(() => setTimeout(() => { out.picture = Math.round(performance.now()-t0); out.field = i.value; out.optionsInFirstPicture = document.querySelectorAll('[id^="found-lines-"]').length; }, 0));
+  const look = () => { const n = document.querySelectorAll('[id^="found-lines-"]').length; if (n && out.picture !== undefined) { out.answers = Math.round(performance.now()-t0); out.n = n; done(out); } else if (performance.now()-t0 > 8000) done(out); else requestAnimationFrame(look); };
   setTimeout(look, 0);
-}));
-print(first); print(await t.snap('s-b'));
-await f.fill(''); 
-// cleared letter does not come back
+}), ch);
+print('first letter', await timeLetter('b'));
+print(await t.snap('s-b'));
+await f.fill(''); await page.waitForTimeout(1000);
 await f.pressSequentially('a'); await f.fill(''); await page.waitForTimeout(1500);
-print('cleared', await f.inputValue(), await page.locator('[role=option]').count());
+print('cleared', JSON.stringify(await f.inputValue()), await rows()); print(await t.snap('s-cleared'));
 await cdp.send('Emulation.setCPUThrottlingRate', {rate: 1});
