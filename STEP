@@ -1,1 +1,31 @@
-return process.getBuiltinModule('node:os').cpus()[0].model
+const os = process.getBuiltinModule('node:os'), cp = process.getBuiltinModule('node:child_process'), fs = process.getBuiltinModule('node:fs');
+const one = (s, n = 900) => String(s).replace(/\s+/g, ' ').trim().slice(0, n);
+const T = {}; const note = (k, v) => { (T[k] ??= []).push(v == null ? null : Math.round(v)); };
+const venueId = (await (await fetch(kit.here.exchange + '/venue')).json()).venue.id;
+const ex = async (route, more = {}) => { const r = await fetch(kit.here.exchange + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId, owner: user, subAccount: null }, ...more }) }); return r.ok ? (await r.json()).value : null; };
+const book = async () => { const [positions, orders] = await Promise.all([ex('/positions'), ex('/open-orders')]); return { positions, orders }; };
+const pos = (b, c) => b.positions?.find((x) => x.symbol === `${c}-PERP`);
+/** Presses and tells, in ms from the finger going down: when each thing stood on the screen, and when the exchange had it. */
+const timed = async (p, press, screen, atExchange, most = 20000) => {
+  await p.evaluate(([list]) => {
+    clearInterval(window.__iv); const w = (window.__w = { down: 0, at: {} });
+    const tests = Object.entries(list).map(([k, src]) => [k, new Function('return (' + src + ')')()]);
+    const d = () => { if (!w.down) w.down = Date.now(); };
+    for (const e of ['pointerdown', 'keydown']) addEventListener(e, d, { capture: true, once: true });
+    window.__iv = setInterval(() => { if (!w.down) return; for (const [k, f] of tests) if (!(k in w.at)) { try { if (f()) w.at[k] = Date.now() - w.down; } catch {} } }, 10);
+  }, [Object.fromEntries(Object.entries(screen).map(([k, f]) => [k, String(f)]))]);
+  let has = null, stop = false; const poll = (async () => { while (!stop && !has) { if (atExchange && (await atExchange().catch(() => false))) has = Date.now(); else await kit.wait(15); } })();
+  await press();
+  const end = Date.now() + most; let w;
+  while (Date.now() < end) { w = await p.evaluate(() => window.__w); if (Object.keys(screen).every((k) => k in w.at) && (!atExchange || has)) break; await kit.wait(60); }
+  stop = true; await poll; await p.evaluate(() => clearInterval(window.__iv));
+  return { ...w.at, exchange: has ? has - w.down : null };
+};
+const keep = (k, r) => { for (const [a, v] of Object.entries(r)) note(`${k} · ${a}`, v); };
+const m = await home('phone'), p = m.page; const mark = (c, v) => fetch(kit.here.exchange + '/test/set-mark', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: c + '-PERP', price: String(v) }) });
+const see = async (q) => { const s = one(await q.locator('body').innerText(), 6000); return [(s.match(/Everything you have \$([\d,.]+)/) || [])[1], (s.match(/In the last 24 hours (\S+)/) || [])[1], (s.match(/Your trades and other fees (\S+)/) || [])[1], (s.match(/(Nothing needs you now|You can leave it alone|Where to begin|Needs you|[^.]{0,60}auto-sell sold[^.]{0,60}|Last auto-sell[^.]{0,60})/) || [])[0]].join(' | '); };
+for (const [i, sym] of ['ETH', 'SOL', 'BTC'].entries()) {
+  const px = { ETH: 3000, SOL: 150, BTC: 60000 }[sym]; await t.long(sym, 1500, { stop: px * 0.95 }); await page.goto(kit.PUBLIC + '/home'); await t.settle(); await p.goto(kit.PUBLIC + '/home'); await m.settle(); await kit.wait(i ? 60000 : 3000); print('BEFORE', await see(page));
+  const t0 = Date.now(); await mark(sym, px * 0.945); let a = '', b = ''; const eq = async () => { const s = await ex('/account-summary'); return s?.equity; };
+  while (Date.now() - t0 < 75000) { const x = await see(page), y = await see(p); if (x !== a) print(((Date.now() - t0) / 1000).toFixed(1), 'laptop', a = x); if (y !== b) print(((Date.now() - t0) / 1000).toFixed(1), 'phone', b = y); if (Date.now() - t0 > 9000 && Date.now() - t0 < 9400 && !i) { await t.snap('st-9s'); await m.snap('st-9s'); } await kit.wait(200); }
+  print('truth: worth', await eq(), 'change', (Number(await eq()) - 10000).toFixed(2)); await mark(sym, px); }
