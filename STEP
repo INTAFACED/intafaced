@@ -23,4 +23,6 @@ const run = async (label, pick) => {
   await t.snap('laptop-after-' + label);
   print(label, p.name, '| app at press:', before.appThere, '| just after press:', early, '| then:', seen, '| dialogs', await page.locator('dialog[open], [role=dialog]:visible').count());
 };
-await run('markets', (a) => a.find((p) => p.name?.startsWith('markets ')));
+await run('search', (a) => a.find((p) => p.name?.startsWith('search')));
+await run('coin', (a) => a.find((p) => p.name?.startsWith('coin ')));
+await run('add-money', (a) => a.find((p) => !p.name && p.y > 70 && p.y < 120));
