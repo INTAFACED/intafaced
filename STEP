@@ -1,5 +1,4 @@
-await page.waitForTimeout(4000);
-print('markall', await page.getByText(/^Mark all \d+ read$/).count());
-await page.getByRole('tab',{name:'Home'}).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(1500);
-await t.snap('inbox-again');
+await page.getByRole('tab',{name:'Home'}).first().click(); await page.waitForTimeout(4000);
+await t.snap('home-later');
+await page.getByRole('tab',{name:'Markets'}).click(); await page.waitForTimeout(6000);
+await t.snap('markets-later');
