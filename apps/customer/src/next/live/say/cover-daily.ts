@@ -19,6 +19,16 @@ const FIG = '\\$?\\d[\\d.,]*\\d|\\$?\\d',
   each = (x: string, put: (one: string) => string): string =>
     [...x.matchAll(new RegExp(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'giu'))].map((m) => put(m[0])).join(' and ');
 
+const BARE: Readonly<Record<string, string>> = {
+  sold: 'sell',
+  closed: 'close',
+  bought: 'buy',
+  opened: 'open',
+  halved: 'halve',
+  moved: 'move',
+  doubled: 'double',
+};
+
 /** What was said first and taken back: that figure may go. */
 export const CORRECTED: readonly Way[] = [
   // "I don't want any shorts open overnight, so get rid of both of them": what they are stands in the reason.
@@ -86,6 +96,27 @@ export const CORRECTED: readonly Way[] = [
 ];
 
 export const DAILY: readonly Way[] = [
+  // "Mach die Hälfte vom Nvidia-Gewinn fest": half of the trade, sold.
+  way(
+    `^(?:bitte )?(?:mach|sichere?|nimm|realisiere?|streich)(?:e)? (?:mir )?(?:die |den )?(?<p>hälfte|halben|drittel|viertel) (?:(?:vom|von|des|der|meine[ms]) )?${MY}${X}(?:s)?[- ]?(?:trades?[- ]?)?gewinn(?:s|e|en)?(?: (?:fest|mit|ein|raus))?${END}`,
+    (g) => `close ${/drittel/iu.test(g['p']!) ? 'a third' : /viertel/iu.test(g['p']!) ? 'a quarter' : 'half'} of my ${g['x']!} trade`,
+  ),
+  way(
+    `^(?:bitte )?(?:behalt(?:e)?|lass) (?:bitte )?nur (?:meine |die )?gewinner(?: (?:offen|laufen|stehen))?${END}`,
+    () => 'keep only my winners',
+  ),
+  way(
+    `(?<=${NAMES} (?:verkauf|sell|close|schließ)(?:e|en)?(?: ich)?),? (?:alle miteinander|alle zusammen|allesamt|the lot|all of them)${END}`,
+    () => ' alle',
+  ),
+  way(
+    '^i(?: would|[’\\x27]?d) be (?:much |very |most |really |so )?(?:obliged|grateful|thankful) if you (?:would |could )?(?<v>sold|closed|bought|opened|halved|moved|doubled|sell|close|buy|open|halve|move|double)(?!\\p{L})',
+    (g) => BARE[g['v']!.toLowerCase()] ?? g['v']!,
+  ),
+  way(
+    `^(?:please |bitte )?(?:halve|cut in half|halbiere?) (?:my |meine |die )?(?<l>${LISTED})(?: (?:coins|holdings|münzen|bestände))${END}`,
+    (g) => each(g['l']!, (x) => `sell half of my ${x} coins`),
+  ),
   way(
     `^${MY}${X}${T} (?:darf|kann|soll|may|can|should) (?:ruhig |gern |gerne |bitte |noch )*(?:um |by )?(?<n>${MONEY}) (?:wachsen|größer werden|größer sein|zulegen|grow|bigger|be bigger)${END}|^${MY}(?<x2>${NAMES})${T} (?:may|can|should) (?:grow|get bigger|go up) by (?<n2>${MONEY})${END}`,
     (g) => `put ${money((g['n'] ?? g['n2'])!)} more into my ${(g['x'] ?? g['x2'])!} trade`,

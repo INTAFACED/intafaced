@@ -46,8 +46,13 @@ const ONE_OF_THEM = `${NAMES}(?:[- ](?:trades?|positions?|longs?|shorts?))?`,
     `(?<!\\p{L})(?<!(?:not|nicht|don[’\\x27]?t) )(?:lass(?:e|en|t)?|behalte?n?|leave|keep|except(?: for)?|apart from|besides|außer|ausser|bis auf) (?:(?:just|only|nur|bloß|both|beide[n]?|bitte|please|mir) )*${THEIRS}(?<x>${ONE_OF_THEM}(?:(?:, and |, | and | und | & )${THEIRS}${ONE_OF_THEM})*)(?! (?:raus|zu|gehen|go|weg|los|fallen|verkaufen|schließen|schliessen|close|coins?|münzen|spot|trade|long|short))(?!\\p{L})`,
     'giu',
   ),
+  ALL_N =
+    /(?<!\p{L})(?:all|alle)(?: of)?(?: my| the| meine[rn]?| der)? (?<n>[2-9]|two|three|four|five|six|seven|eight|nine|zwei|drei|vier|fünf|sechs|sieben|acht|neun)(?: open| offenen?)? (?:trades|positions|positionen)(?!\p{L})/iu,
+  COUNTS = ['2|two|zwei', '3|three|drei', '4|four|vier', '5|five|fünf', '6|six|sechs', '7|seven|sieben', '8|eight|acht', '9|nine|neun'].map(
+    (c) => new RegExp(`^(?:${c})$`, 'iu'),
+  ),
   SAFER = w(
-    'margin\\p{L}*|marge|collateral|sicherheit\\p{L}*|safety|safer|sicherer|polster\\p{L}*|puffer|cushion\\p{L}*|buffer|behind|dahinter|hinter|back(?:ing|up)?|unterfütter\\p{L}*|breathing|luft|liquidat\\p{L}*|liq|room|spielraum|reserve|strengthen|stärk\\p{L}*|stütz\\p{L}*|support',
+    'margin\\p{L}*|marge|collateral|sicherheit\\p{L}*|safety|safer|sicherer|polster\\p{L}*|puffer|cushion\\p{L}*|buffer|behind|dahinter|hinter|back(?:ing|up)?|unterfütter\\p{L}*|breathing|luft|liquidat\\p{L}*|liq|room|spielraum|reserve|cover|deckung|strengthen|stärk\\p{L}*|stütz\\p{L}*|support',
   ),
   OWN_IT = w(
     'spot|to own|just own|own (?:a|some|it|them)|outright|real|actual|echte[nrsm]?|coins? itself|zum (?:behalten|halten)|(?:in|im) (?:meinen )?bestand',
@@ -97,6 +102,12 @@ export function doubt(
           .slice(0, 4)
           .map((p) => `close ${p.market}`),
       };
+  }
+  // "Close all five trades", and six are open: which one was forgotten?
+  const counted = ALL_N.exec(sentence)?.groups;
+  if (counted && shuts.length === lines.length && lines.some((l) => l.startsWith('close everything')) && s.pos.length) {
+    const n = COUNTS.findIndex((c) => c.test(counted['n']!)) + 2;
+    if (n > 1 && n !== s.pos.length) return { words: `You have ${String(s.pos.length)} open trades, not ${String(n)}. Close all of them?` };
   }
   // "The trade with the biggest stake": the most of their own money, or the biggest on the whole.
   const most =
