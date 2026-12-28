@@ -15,7 +15,6 @@ import { visitAt } from '../places';
 import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { oneLineOn } from '../base/one-line';
-import { worstDayFromPastPrices, worstDayFromVenueCandles, type WorstDayMove } from '../base/worst-day';
 import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
@@ -61,11 +60,11 @@ import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
+import { worstDaysOf } from './risk/worst-days';
 import { createComing } from './say/coming';
 import { seenNow, type SayDeps } from './say/seen-now';
 import {
   beginAsVisitor,
-  answered,
   api,
   firstStep,
   madeWallet,
@@ -316,35 +315,7 @@ const typed: SayDeps = {
   preview: orders.preview,
   reads: orders.reads,
 };
-const worstDayCache = new WeakMap<object, { readonly at: number; readonly move: WorstDayMove }>();
-const liveWorstDay: Live<Readonly<Record<MarketId, WorstDayMove>>> = derive((get) => {
-  const posRead = get(account.positions);
-  if (!('value' in posRead) || posRead.value.length === 0) {
-    return { is: 'known', value: {}, at: 'at' in posRead ? posRead.at : 0 };
-  }
-  const byMarket: Record<MarketId, WorstDayMove> = {};
-  let at = posRead.at;
-  for (const pos of posRead.value) {
-    const past = answered(get(market.pastPrices(`${pos.market} 1d`)));
-    if (!has(past)) {
-      // Read and not there is an answer too: whoever waits for the worst day of every trade stops waiting.
-      if (past.missing === 'unread') byMarket[pos.market] = { down: null, up: null };
-      continue;
-    }
-    const raw = past.value;
-    const cached = worstDayCache.get(raw);
-    const move =
-      cached && cached.at === past.at
-        ? cached.move
-        : 'from' in raw
-          ? worstDayFromPastPrices(raw, past.at)
-          : worstDayFromVenueCandles(raw, past.at);
-    if (!cached || cached.at !== past.at) worstDayCache.set(raw, { at: past.at, move });
-    byMarket[pos.market] = move;
-    if (past.at > at) at = past.at;
-  }
-  return { is: 'known', value: byMarket, at };
-});
+const liveWorstDay = worstDaysOf(account.positions);
 const risk = createRisk({
   holds: orders.holds,
   preview: orders.preview,

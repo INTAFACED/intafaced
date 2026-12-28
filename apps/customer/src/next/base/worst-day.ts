@@ -259,7 +259,7 @@ export function maxRealLossForPosition(
  * Format an exact positive dollar cost for plain sentences without ever rounding UP past `cap`.
  * Amounts >= $100 display as whole dollars ("$2,050") unless exact capping requires cents ("$4,189.41").
  */
-function formatCappedUsd(raw: Dec, cap: Dec | null): { readonly shown: string; readonly cost: Dec } {
+export function cappedUsd(raw: Dec, cap: Dec | null): { readonly shown: string; readonly cost: Dec } {
   const capped = cap !== null && cmp(raw, cap) > 0;
   if (capped) {
     // Strictly never exceed what the person can really lose.
@@ -347,7 +347,7 @@ export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineRes
         ? bareValue
         : null;
 
-  const { cost, shown } = formatCappedUsd(raw, cap);
+  const { cost, shown } = cappedUsd(raw, cap);
   if (kind === 'no-stop' && input.wouldClose) {
     const words =
       source === 'worst-day'

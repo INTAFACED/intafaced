@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Live, Plug } from '../../plug.ts';
-import type { Walk } from '../../plug/waits.ts';
+import type { Leaving, Walk } from '../../plug/waits.ts';
 import { known } from './trail.ts';
 
 const AGAIN_MS = 5 * 60_000;
@@ -51,5 +51,10 @@ export function useAlone(plug: Plug, asks: boolean): Walk | null {
 /** What the card is called. `trades`: something is open. */
 export const aloneTitle = (trades: boolean, walk: Walk | null): string =>
   !trades || !walk ? 'Nothing needs you now' : walk.is === 'go' ? 'You can leave it alone' : 'Before you leave';
+/** What stays at the exchange. The trades without a stop are left out of it where the verdict beside it names them all, with what they could cost. */
+export const staysWords = (leaving: Leaving, walk: Walk | null | undefined): string =>
+  walk?.bare && leaving.bare.every((id) => walk.bare!.includes(id))
+    ? leaving.words.replace(/ ?[^.]* (?:has|have) no (?:auto-sell or auto-close|auto-sell|auto-close) you can count on\./, '')
+    : leaving.words;
 /** The one thing that speaks against leaving, beside what stays at the exchange. */
 export const aloneBut = (walk: Walk | null): string => (walk && walk.is !== 'go' ? ` ${walk.line}` : '');

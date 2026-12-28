@@ -38,8 +38,9 @@ import { still as stillLive } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Live, MarketId, Plug, Position } from '../../plug.ts';
 import type { Back } from '../../plug/markets.ts';
+import type { Walk } from '../../plug/waits.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
-import { aloneBut, aloneTitle, useAlone } from '../columns/alone.ts';
+import { aloneBut, aloneTitle, staysWords, useAlone } from '../columns/alone.ts';
 import { leads, sells, sendable } from '../columns/can.ts';
 import {
   Away,
@@ -701,10 +702,15 @@ function LineRoom({ beside, ...of }: { trades: boolean; calm: boolean; beside: b
     </Pane>
   );
 }
-function CalmLeaving({ but }: { but: string }): JSX.Element {
+function CalmLeaving({ walk }: { walk: Walk | null }): JSX.Element {
   const plug = usePlug(),
     leaving = useKnown(plug.leaving);
-  return <p className="words">{(leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) + but}</p>;
+  return (
+    <p className="words">
+      {((leaving && staysWords(leaving, walk)) ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) +
+        aloneBut(walk)}
+    </p>
+  );
 }
 function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: OneLine) => void }): JSX.Element {
   const plug = usePlug();
@@ -897,7 +903,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
     return (
       <Pane className="needs calm" label="What needs you">
         <Title to={{ k: 'next' }}>{aloneTitle(trades, walk)}</Title>
-        <CalmLeaving but={aloneBut(walk)} />
+        <CalmLeaving walk={walk} />
         {signIn}
       </Pane>
     );

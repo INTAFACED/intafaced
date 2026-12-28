@@ -379,7 +379,9 @@ export function leave(facts: Facts): Line | null {
 
   // All open positions either have whole stops or were intentionally kept quiet by `no_stop_prod_wd_liq`.
   // Check the night's walk-away judge (`live/risk/walk.ts`), without re-emitting a silenced bare-stop trade.
-  const walk = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
+  const judged = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
+  // A trade that is kept quiet here never hides what else is missing.
+  const walk = judged?.bare?.some((id) => quietBareMarkets.has(id)) ? (judged.other ?? null) : judged;
   if (!walk) return null;
 
   if (walk.is === 'not yet') {

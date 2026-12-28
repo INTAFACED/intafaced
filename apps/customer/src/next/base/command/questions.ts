@@ -7,6 +7,7 @@ import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Walk } from '../../plug/waits.ts';
 import type { Question } from './question-words.ts';
 import { atStake } from '../at-stake.ts';
+import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
 import { coverOf, shareCovered } from '../cover.ts';
 import { abs, cmp, isDec, mul, plain, round, sign } from '../dec.ts';
@@ -189,7 +190,26 @@ function shortSafe(f: QuestionFacts, no: string, de: boolean): Reply | null {
   return { ...reply(no, 'no', move && !free ? `${said}. ${cost}` : said, todo), safe: true };
 }
 
-function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Reply {
+/**
+ * Several trades without a stop are all named, in the sentence of "Can I walk away?" itself: one alone would read as if the others were fine. The
+ * stop that goes with the answer is for the first of them. In German each answer still names one, and so does Raycast (`night`), which compares the
+ * trades one by one while their past comes in and says how far it is.
+ */
+function namingAll(r: Reply, f: QuestionFacts, de: boolean): Reply {
+  if (de || f.night || r.is !== 'no' || r.market === null || !f.positions) return r;
+  const bare = bareTradesOf(f.positions, f);
+  const about = f.positions.find((p) => sameMarket(p.market, r.market));
+  if (bare.length < 2 || !about || about.guardsRead !== 'known' || coverOf(about).is !== 'none') return r;
+  const large = /It is too large for one order.*$/.exec(r.why)?.[0];
+  const all = trimEnd(bareTradesLine(bare)!.words);
+  const name = coin(about.market);
+  if (large) return { ...r, why: `${all}. ${large.replace(/^It/, name)}` };
+  // Beside several names the button says whose stop it sets.
+  return { ...r, why: all, todo: r.todo === askNoStopButton(about.side, false) ? `${r.todo} for ${name}` : r.todo };
+}
+
+const safety = (q: Question, f: QuestionFacts, unknown: Reply): Reply => namingAll(safetyOf(q, f, unknown), f, q.de);
+function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Reply {
   const no = direct ? (de ? 'Nein' : 'No') : de ? 'Handlungsbedarf' : 'Needs attention';
   const { line, walk, night } = f;
   // The invitation to choose a safe amount says nothing about the current risk. A known shortfall does.
@@ -240,8 +260,8 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
       return { ...reply(no, 'no', `${bare}. ${many}`, de ? `${name} zeigen` : `Show ${name}`, market), large: true };
     }
     // No stop can be named for it now, for example because its market takes too little at once. What it can cost is known all the same.
-    const nameless = !fix && /^(\S+) has no (?:stop|auto-(?:sell|close))/i.exec(walk.line)?.[1];
-    const bare = nameless ? f.positions?.find((p) => coin(p.market) === nameless)?.market : undefined;
+    const nameless = !fix && (walk.bare?.[0] ?? /^(\S+) has no (?:stop|auto-(?:sell|close))/i.exec(walk.line)?.[1]);
+    const bare = nameless ? f.positions?.find((p) => p.market === nameless || coin(p.market) === nameless)?.market : undefined;
     if (bare) {
       const words = first((!de && unprotectedReason(bare, f)) || askNoStopReason(coin(bare), sideOf(bare, f), de));
       return { ...reply(no, 'no', words, de ? `${coin(bare)} zeigen` : `Show ${coin(bare)}`, bare), large: true };
@@ -262,8 +282,8 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
     const other =
       market !== null &&
       (de
-        ? market !== named || /has no (?:stop|auto-(?:sell|close))/i.test(walk.line)
-        : /has no (?:stop|auto-(?:sell|close))/i.test(walk.line))
+        ? market !== named || /ha(?:s|ve) no (?:stop|auto-(?:sell|close))/i.test(walk.line)
+        : /ha(?:s|ve) no (?:stop|auto-(?:sell|close))/i.test(walk.line))
         ? askNoStopReason(coin(market), side, de)
         : null;
     // Where the most it can cost is known, that stays beside the reason.
