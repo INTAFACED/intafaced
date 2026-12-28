@@ -1,0 +1,5 @@
+const phone = await home('phone');
+await t.long('SOL', 900, { stop: 146 });
+for (const one of [t, phone]) for (const q of ['how much do I have', 'my last SOL trade', 'what would a $1,000 trade cost me']) {
+  await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); print(q, await one.ask(q)); await one.snap(q.replace(/\W+/g, '-'));
+}
