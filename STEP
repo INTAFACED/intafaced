@@ -1,14 +1,3 @@
-const origin = new URL(page.url()).origin;
 const ph = await home('phone'); const p = ph.page;
-const say = async () => (await p.locator('[aria-label="Needs you"], [aria-label="What needs you"]').allInnerTexts()).join(' / ').replace(/\n+/g,' ');
-const boxes = () => p.evaluate(() => [...document.querySelectorAll('[aria-label]')].filter((e) => e.offsetHeight > 40 && /needs you|Since you left|What you own/i.test(e.getAttribute('aria-label'))).map((e) => { let y = 0, o = e; while (o) { y += o.offsetTop; o = o.offsetParent; } return e.getAttribute('aria-label') + ' y' + y + ' h' + e.offsetHeight; }).join(' | '));
-await p.goto(origin+'/home'); await p.waitForTimeout(8000);
-await p.getByRole('button',{name:'Got it',exact:true}).click(); await p.goto('about:blank');
-await p.goto(origin+'/home'); await p.waitForTimeout(600);
-print('next early: ', await say(), await boxes());
-await p.waitForTimeout(12000);
-print('next settled: ', await say(), await boxes());
-await ph.snap('calm-1');
-await p.goto(origin+'/home'); await p.waitForTimeout(12000);
-print('visit after: ', await say(), await boxes());
-await ph.snap('calm-2');
+print('phone at ', p.url().replace(/^https?:\/\/[^/]+/,''), ' laptop at ', page.url().replace(/^https?:\/\/[^/]+/,''));
+const origin = 'https://app.local-test.invalid';
