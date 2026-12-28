@@ -3,7 +3,8 @@ const a = await open('laptop'), p = await open('phone');
 await a.page.goto('https://app.local-test.invalid/money'); await p.page.goto('https://app.local-test.invalid/money');
 await kit.settlePage(a.page); await kit.settlePage(p.page); await kit.wait(20000);
 const r = s.page.getByRole('region',{name:'Move, send, add'});
-await r.getByRole('button',{name:/^Review/}).click(); await kit.wait(2500);
+const rv = r.getByRole('button',{name:/^Review/}); if (await kit.vis(rv)) { await rv.click(); await kit.wait(2500); }
+for (const c of await s.page.getByRole('checkbox').all()) if (await kit.vis(c)) await c.check();
 const hold = s.page.getByRole('button',{name:/^Hold to send/i}).filter({visible:true}).last();
 print('hold button: ' + await hold.innerText().catch(e=>e.message));
 const read = async (pg) => (await pg.locator('body').innerText()).replace(/\n+/g,' | ');
