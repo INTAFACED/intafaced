@@ -3,6 +3,7 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { alertStateLabel, isOpen } from '../../base/alerts.ts';
+import { wholeOf } from '../../base/aside.ts';
 import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
 import { coverAll, openPart, several } from '../../base/cover.ts';
 import { safeAgainst } from '../../base/safe-short.ts';
@@ -405,8 +406,9 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (/\bhow much\b.*\b(spend|use|trade with|buy with|invest)\b/.test(t) && !/\bdid\b/.test(t)) {
     const no = notSure('balances', plug.account) ?? (plug.money?.places && notSure('balances', plug.money.places));
     if (no) return no;
+    const { free } = wholeOf(account);
     return say(
-      account.free === null ? 'What you can use in trading isn’t known right now' : `You can use ${usd(account.free, false)} in trading`,
+      free === null ? 'What you can use in trading isn’t known right now' : `You can use ${usd(free, false)} in trading`,
       places.map((p) => {
         const may = leavesOf(p, known(plug.money?.gaps.read()) ?? []);
         return says(

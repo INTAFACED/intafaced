@@ -32,7 +32,7 @@ it('says what a trade can lose, as Home does, and never its size', () => {
 
 it('knows what stands behind a trade: the account, or its own margin', () => {
   const account = { equity: '2630.5' } as Account;
-  expect(mostLost(account, { margin: '700', marginMode: 'cross' })).toBe('-2630.5');
-  expect(mostLost(account, { margin: '700', marginMode: 'isolated' })).toBe('-700');
-  expect(mostLost({ ...account, unread: ['equity'] })).toBeNull();
+  expect(mostLost(account, 'BTC-PERP', { margin: '700', marginMode: 'cross' })).toBe('-2630.5');
+  expect(mostLost(account, 'BTC-PERP', { margin: '700', marginMode: 'isolated' })).toBe('-700');
+  expect(mostLost({ ...account, equity: null }, 'BTC-PERP')).toBeNull();
 });

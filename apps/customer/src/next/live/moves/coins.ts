@@ -122,7 +122,7 @@ export interface CoinsDeps {
   readonly offer: (what: Offered) => NonNullable<Problem['next']>;
   /** Why it didn't come when it was last asked for. */
   readonly turnedDown: (what: Offered) => string | null;
-  readonly standing: () => Short;
+  readonly standing: (market: string) => Short;
   readonly box?: Box;
   readonly locks?: Pick<LockManager, 'request'>;
   /** Something of ours may have changed the account. */
@@ -305,7 +305,7 @@ export function createCoins(deps: CoinsDeps) {
   }
 
   const asPreview = (f: Figures, have: Have, pair: ConvertPair, problems: readonly Problem[] = []): Preview => {
-    const now = standing();
+    const now = standing(pair.symbol);
     const before = have.dollars;
     const after = add(before, f.side === 'buy' ? -f.gives : f.gets);
     return {

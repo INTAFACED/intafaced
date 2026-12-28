@@ -4038,8 +4038,8 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
       dexEquity: {
         known: true,
         value: [
-          { dex: 'one', asset: 'USDC', equity: '3.1' },
-          { dex: 'two', asset: 'PURR', equity: '-0.000000000000000001' },
+          { dex: 'one', asset: 'USDC', equity: '3.1', usedMargin: '2' },
+          { dex: 'two', asset: 'PURR', equity: '-0.000000000000000001', usedMargin: '2' },
         ],
       },
       freeOn: [

@@ -139,7 +139,8 @@ export interface Who {
 export interface Account {
   /** Whether the person ever placed an order here, excluding orders inherited with a copy. */
   hasPlacedOrder?: boolean;
-  equity: Dec;
+  /** Null: the exchange doesn't say what the account is worth. What it says of a part of it never stands here. */
+  equity: Dec | null;
   /** What a new trade may use. Null: the exchange says too little to know it. For one market, ask `freeIn` (`base/free-in.ts`). */
   free: Dec | null;
   /** The same for a trade with margin of its own, where the exchange lets it use less. */
@@ -161,13 +162,19 @@ export interface Account {
   /** From outside and not yet here, or gone to somebody and not yet there: counted in no other figure here. Between own places it is in `everything`. */
   moving?: { in: Dec; out: Dec };
   /** The exchange didn't say it; the field then holds no answer. */
-  unread?: readonly ('withdrawable' | 'equity')[];
+  unread?: readonly 'withdrawable'[];
   /** All that lies in the trading account, its coins too: the same figure as `money.places` has for trading. Null until it is known; not there where nobody counts it. */
   inTrading?: Dec | null;
   /** Only where the exchange keeps the dollars that buy coins apart from those behind futures, which `equity` and `free` count: how many there are, and how many can buy. */
   forCoins?: { all: Dec; free: Dec };
   /** Signed dollars backing futures elsewhere. Included in inTrading, never in the main account's available money. */
   separateDollars?: Dec;
+  /**
+   * Only where each list of markets has money of its own: `equity`, `free` and `marginUsed` of all of them together, in dollars, for what is said of the
+   * whole account (`wholeOf` in `base/aside.ts`). Those three themselves are of the exchange's own list alone. Null: one of them isn't known. `lists`: each
+   * for itself, by its name, the exchange's own as ''.
+   */
+  together?: Short & { lists: readonly (Short & { list: string })[] };
   /**
    * The margin of each trade in the cents Money writes for it, by market. Not there for a trade whose margin the account no longer covers:
    * `Position.margin` is the exact figure, and what a form works with.
@@ -752,6 +759,8 @@ export interface Short {
   free: Dec | null;
   /** All that is set aside: the margin behind open trades, and what orders that wait keep. */
   marginUsed: Dec | null;
+  /** The market has money of its own behind it, and these three count that alone: the rest of the account can't be used there. */
+  apart?: true;
 }
 /** What the draft would do, from what is known this moment. Cheap: ask on every key press and every move of the pointer. */
 export interface Preview {

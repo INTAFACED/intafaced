@@ -24,6 +24,7 @@ const hit = (coin: string, cost: string): Danger => partial<Danger>({ kind: 'sto
 const facts = (more: Partial<QuestionFacts>): QuestionFacts => ({
   now: 1,
   equity: '1237848.34',
+  backingEquity: { 'BTC-PERP': '1237848.34', 'ETH-PERP': '1237848.34', 'SOL-PERP': '1237848.34' },
   worstDay: { 'BTC-PERP': { down: '0.2106', up: '0.1' }, 'ETH-PERP': { down: '0.1866', up: '0.2' } },
   ...more,
 });

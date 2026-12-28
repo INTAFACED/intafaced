@@ -2,8 +2,24 @@
  * What is missing when more has to be set aside than there is. The exchange asks for the margin of every open trade at the price of now, so after a move against
  * them that can be more than the account is worth: then nothing is free, and two figures that can't both be true stand under each other until somebody says so.
  */
-import type { Dec, Short } from '../plug.ts';
-import { cmp, round, sub } from './dec.ts';
+import type { Account, Dec, MarketId, Position, Short } from '../plug.ts';
+import { add, cmp, round, sub } from './dec.ts';
+
+/** Worth, free and set aside of the whole account. Where each list of markets has money of its own, of all of them together. */
+export const wholeOf = (a: Account): Short => a.together ?? a;
+/** What the money is worth that shares the margin of a cross trade in this market. Null: that isn't known. */
+export function worthBehind(a: Account, market?: MarketId): Dec | null {
+  const list = /^([^:]+):/.exec(market ?? '')?.[1] ?? '';
+  return a.together ? (a.together.lists.find((one) => one.list === list)?.equity ?? null) : a.equity;
+}
+
+/** The same for each of these trades. */
+export const behindEach = (a: Account | null, open: readonly Pick<Position, 'market'>[]): Record<MarketId, Dec | null> =>
+  Object.fromEntries(open.map(({ market }) => [market, a && worthBehind(a, market)]));
+
+/** What a review calls the first of the three. Where the market has money of its own, it is that alone, and never the whole account. */
+export const worthName = ({ before, after }: { before: Short; after: Short }, whole: string): string =>
+  before.apart || after.apart ? 'Money behind it' : whole;
 
 const cents = (x: Dec): Dec => round(x, 2, 'half-up');
 /** Counted in the cents that stand on the screen, so that the three figures add up. Null: nothing is missing, or nobody knows. */
@@ -16,8 +32,18 @@ export function missing({ equity, marginUsed }: Pick<Short, 'equity' | 'marginUs
 export function missingSays({ before, after }: { before: Short; after: Short }, say: (x: Dec) => string): string | null {
   const one = after.equity === null || after.marginUsed === null ? before : after,
     short = missing(one);
-  return (
-    short &&
-    `Your trades need ${say(one.marginUsed!)} set aside, ${say(short)} more than you have.${one.free === '0' ? ' Nothing new can be opened.' : ''}`
-  );
+  if (short === null) return null;
+  const needs = `need ${say(one.marginUsed!)} set aside, ${say(short)} more than`;
+  return one.apart
+    ? `Your trades here ${needs} lies behind them.${one.free === '0' ? ' Nothing new can be opened here.' : ''}`
+    : `Your trades ${needs} you have.${one.free === '0' ? NOTHING_NEW : ''}`;
+}
+const NOTHING_NEW = ' Nothing new can be opened.';
+/** The same about the whole account. What one list of markets has to spare helps no trade in another, so each that lacks something is counted by itself. */
+export function wholeMissingSays(a: Account, say: (x: Dec) => string): string | null {
+  if (!a.together) return missingSays({ before: a, after: a }, say);
+  const lacking = a.together.lists.filter((one) => missing(one) !== null);
+  if (lacking.length === 0) return null;
+  const [needs, lacks] = [lacking.map((one) => cents(one.marginUsed!)), lacking.map((one) => missing(one)!)];
+  return `Some of your trades need ${say(add('0', ...needs))} set aside, ${say(add('0', ...lacks))} more than lies behind them.${a.together.free === '0' ? NOTHING_NEW : ''}`;
 }

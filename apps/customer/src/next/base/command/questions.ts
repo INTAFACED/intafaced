@@ -44,7 +44,7 @@ export interface QuestionFacts {
   spare?: () => SafeMoneyStatus['moveOffer'];
   /** Optional coin worst-day history for standalone unprotected-trade answers (same helper as Home, desk, and Raycast). */
   worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null;
-  /** Optional per-market cross-margin backing equity (for multi-list accounts where main equity does not back second lists). */
+  /** What the money is worth that a cross trade in each market shares (`behindEach` in `../aside.ts`). Null, or not there: not known, and no loss is said. */
   backingEquity?: Readonly<Record<MarketId, Dec | null>> | null;
 }
 
@@ -112,9 +112,7 @@ export function unprotected(market: MarketId | null, f: QuestionFacts): Unprotec
       ? danger.cost
       : null;
   const bareSize = cover.is === 'part' ? cover.bare : pos.size;
-  const hasMarketBacking = f.backingEquity !== undefined && f.backingEquity !== null && Object.hasOwn(f.backingEquity, pos.market);
-  const marketEquity = hasMarketBacking ? (f.backingEquity![pos.market] ?? null) : (f.equity ?? null);
-  const maxLoss = maxRealLossForPosition(pos, bareSize, marketEquity, liqCap, hasMarketBacking ? true : !pos.market.includes(':'));
+  const maxLoss = maxRealLossForPosition(pos, bareSize, f.backingEquity?.[pos.market] ?? null, liqCap);
   const kind = cover.is === 'late' ? 'late-stop' : cover.is === 'part' ? 'part-stop' : 'no-stop';
   return unprotectedLine({
     coin: targetCoin,

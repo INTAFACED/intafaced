@@ -1,4 +1,5 @@
 /** What stands to be lost without a stop, for the form that sets one. */
+import { worthBehind } from '../../base/aside.ts';
 import { max, neg } from '../../base/dec.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import type { Account, Danger, Dec, MarketId, Position, Side } from '../../plug.ts';
@@ -35,6 +36,13 @@ export const withoutOne = (dangers: readonly Danger[] | null | undefined, { mark
   return lost ? `you can lose ${lost}` : 'what it can cost isn’t known now';
 };
 
-/** The least a trade can bring: what stands behind it is all that can go. A cross trade has the whole account behind it. */
-export const mostLost = (account: Account | null | undefined, p?: Pick<Position, 'margin' | 'marginMode'> | null): Dec | null =>
-  p?.marginMode === 'isolated' ? neg(p.margin) : account && !account.unread?.includes('equity') ? neg(max(account.equity, '0')) : null;
+/** The least a trade can bring: what stands behind it is all that can go. A cross trade has all the money behind it that its market can use. */
+export function mostLost(
+  account: Account | null | undefined,
+  market: MarketId,
+  p?: Pick<Position, 'margin' | 'marginMode'> | null,
+): Dec | null {
+  if (p?.marginMode === 'isolated') return neg(p.margin);
+  const behind = account ? worthBehind(account, market) : null;
+  return behind === null ? null : neg(max(behind, '0'));
+}

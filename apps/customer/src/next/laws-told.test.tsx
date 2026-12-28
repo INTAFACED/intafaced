@@ -6405,7 +6405,6 @@ const TRUE_PART = `
 # ended, # won @ phone coin → −$51.48 | +$471.04 | −$42.42 | +$17.62
 # of everything you have @ glass coin → 6.25 | 0.0321
 # of everything you have @ glass markets → 6.25
-# smaller size → $3,662,
 #d @ desk history → $6.27
 , # of equity from now if it fills at the auto-sell. From its entry it → 4.4% $280.59
 , or press on the chart → 40
@@ -6492,6 +6491,7 @@ Long @ glass if → 5 | +$263.50 | +15.9% | 45,225 | 1
 Long @ glass own → 45,225
 Long @ phone coin → −$107.20 | +$137.80 | +$59.30
 Long @ phone own → 45,225
+Margin used @ desk account → $1,650.56
 Monday ~, #, checking… → $0.00
 Not known → $13,003.34 | $717
 Nov @ glass activity → 1
@@ -6526,6 +6526,7 @@ Sunday ~, #, checking… → $0.00 | −$2.29
 Target @ phone trade → −4.5% | −6.4% | +1% | +2% | +3% | +5%
 Target price: # → 48,000
 That is # away. → 21.7%
+The auto-sell on SOL covers # of #. # lower · Liquidation: about −⁠# b → 12 30 21.7% $677.40 $828.78
 The exchange closes it by force at → 118.40
 The week → 30
 Thursday ~, #, checking… → $0.00
@@ -6558,7 +6559,6 @@ Your long #, after your buy at # → −$7,712.84
 Your other coins have no auto-sell, worth → $257.34
 Your trades @ asked what → −$1,774.07 | −$1,265.65 | −$10,780.24 | −$3,031.99
 Your trades @ glass if → −$506 | +$644 | −$1,162
-Your usual → $3,728
 Your wallet @ asked how → $717.17
 Your wallet @ glass add → $717.17
 Your wallet @ glass money → $1.20 | $717.17
@@ -6571,7 +6571,6 @@ at least @ desk whole → 2.0%
 best → +$138
 checking… → $0.00 | 14 | −$64.53 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 1 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | −$2.29 | 15 | +$80.05 | 16 | −$334.08
 in #h @ glass money → $1.20
-is now → $3,662
 of what you trade with → −$137.93
 on the SOL you sold, fees inside → −$42.42
 only you hold it → $717.17
@@ -6797,7 +6796,7 @@ desk ticket SOL-PERP → 1 1 2 2 6 6 0 1 0 1 0 1 1 1 0 1 0 0 0
 desk holding BTC-PERP → 0 0 0 0 1 1 1 0 0 1 0 0 0 0 0 0 1 0 0
 desk holding SOL-PERP → 0 0 0 4 1 1 1 0 0 5 0 0 0 0 6 4 0 0 0
 desk market BTC-PERP → 0 0 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
-desk market ETH-PERP → 0 0 2 2 1 1 1 1 1 1 1 1 1 1 1 2 1 1 1
+desk market ETH-PERP → 0 0 2 2 1 1 1 1 1 1 1 1 1 1 1 3 1 1 1
 desk risks → 2 2 2 1 2 2 1 1 2 1 2 2 2 1 2 3 2 2 2
 desk a ticket and its stops → 1 1 2 3 4 3 3 1 0 1 1 1 1 2 0 1 0 0 0
 desk shared ETH-PERP → 1 1 1 1 0 0 1 0 1 0 1 1 1 1 0 0 0 1 1
