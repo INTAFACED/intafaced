@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { inOurWords } from './our-words.ts';
+import { asksTradeCost, inOurWords } from './our-words.ts';
 
 // Catches: "what would a 10% drop cost me" answered with a list of fees, because "cost" was heard and the drop wasn't (#19829).
 it.each([
@@ -27,17 +27,41 @@ it.each(['what changed since yesterday', 'What’s changed today?', 'was hat sic
   (typed) => expect(inOurWords(typed)).toBe('why am i up today'),
 );
 
-// Catches: a question about fees, or something to do, that is taken for a look at a move.
+// Catches: "what would a $1,000 trade cost me" understood by nobody, and with "BTC" in it answered with Bitcoin's price (#19836).
 it.each([
   'what does a trade cost',
-  'what did I pay in fees',
   'what would a $1,000 trade cost me',
+  'What does a $1,000 BTC trade cost?',
+  'how much would a 5k trade cost',
+  'what does a trade of $5,000 in bitcoin cost me',
+  'what do trades cost here',
+  'what is the cost of a $1,000 trade',
+  'what are the fees for a trade',
+  'was kostet mich ein Trade über 1.000 $',
+  'Was kostet ein Trade?',
+  'was kostet mich ein Trade von 1000',
+  'was kostet ein BTC-Trade',
+  'wie viel würde mich ein Trade über 1.000 $ kosten',
+])('hears in "%s" what a trade costs', (typed) => {
+  expect(inOurWords(typed)).toBe('what does a trade cost');
+  expect(asksTradeCost(typed)).toBe(true);
+});
+
+// Catches: a question about fees, or something to do, that is taken for a look at a move.
+it.each([
+  'what did I pay in fees',
   'what do things cost here',
   'what would a 10% drop cost me in fees',
   'what would a 10% rise in fees cost me',
   'what would a 10% stop cost me',
-  'was kostet ein Trade',
-  'was kostet mich ein Trade von 1000',
+  'buy $1,000 of BTC',
+  'trade $1,000 of BTC',
+  'what does BTC cost',
+  'what does a $1,000 NVDA trade cost',
+  'what did a trade cost me',
+  'what did my last trade cost',
+  'what would a $1,000 trade cost me if btc drops 10%',
+  'was kostet Bitcoin',
   'sell btc if everything drops 10%',
   'buy btc after a 10% drop',
   'what changed since yesterday in btc',

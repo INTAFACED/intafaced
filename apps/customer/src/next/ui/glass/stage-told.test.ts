@@ -115,7 +115,7 @@ it('prices withdrawals in the asset charged and keeps an unread quote distinct f
   const early = {
     ...one,
     daily: { ...one.daily!, swap: () => partial<ReturnType<MarketsPart['swap']>>({ fee: null }) },
-    preview: () => partial<ReturnType<Plug['preview']>>({ fee: null }),
+    preview: () => partial<ReturnType<Plug['preview']>>({ fee: null, problems: [] }),
     money: partial<Money>({
       people: live([]),
       ways: live([partial<Way>({ from: 'trading', to: 'wallet', asset: 'USDC', fee: '1', legs: 1 })]),
@@ -991,4 +991,101 @@ it('accounts for every trade and person when an answer has room for six rows', (
   expect(lines?.[0]).toMatchObject({ words: expect.stringContaining('$10.99'), text: '7×' });
   expect(lines?.at(-1)).toMatchObject({ words: '2 more trades', text: '$21.98' });
   expect(asked(plug, 'who did i pay', false)?.lines.at(-1)?.words).toBe('2 more people');
+});
+
+describe('the last trade in one coin', () => {
+  const HOUR = 3_600_000,
+    now = Date.now(),
+    of = (base: string, name: string) => ({
+      market: partial<Market>({ ...BTC, id: `${base}-PERP`, base, name }),
+      asset: partial<Asset>({ ...asset, id: base, symbol: base, name, main: `${base}-PERP`, markets: [`${base}-PERP`] }),
+    }),
+    all = [of('BTC', 'Bitcoin'), of('SOL', 'Solana'), of('ETH', 'Ethereum'), of('NEAR', 'Near')],
+    ended = (id: string, base: string, hours: number, result: string) =>
+      partial<Trade>({
+        id,
+        market: `${base}-PERP`,
+        side: 'long',
+        result,
+        openedAt: now - (hours + 2) * HOUR,
+        closedAt: now - hours * HOUR,
+      }),
+    // As they never come: the newest in a coin isn't the first of the list.
+    trades = [ended('b', 'BTC', 1, '-3.21'), ended('s1', 'SOL', 9, '99'), ended('s2', 'SOL', 5, '12.34'), ended('n', 'NEAR', 7, '7.77')],
+    solOpen = partial<Position>({ market: 'SOL-PERP', side: 'short', size: '1', value: '150', profit: '4.5', leverage: '2' });
+  const plugOf = (money: Partial<Money>, more: Partial<Plug> = {}): Plug => ({
+    ...plugWith('1', {}),
+    markets: live(all.map((x) => x.market)),
+    holdings: live([]),
+    daily: partial<MarketsPart>({
+      find: () => [],
+      asset: (id: string) => live(all.find((x) => x.asset.id === id || x.market.id === id)?.asset ?? null) as never,
+      assets: live(all.map((x) => x.asset)),
+    }),
+    money: partial<Money>({ people: live([]), ways: live([]), trades: live(trades), untold: live([]), cut: live(false), ...money }),
+    ...more,
+  });
+  const texts = (p: Plug, text: string): string => {
+    const x = asked(p, text, false);
+    return [x?.title, ...(x?.lines ?? []).map((l) => `${l.words}: ${l.text}`), x?.page?.[0], x?.foot].join(' | ');
+  };
+
+  // Catches: "my last SOL trade" answered with the price of Solana, or with the sum of all trades in it (#19840).
+  it.each([
+    'my last SOL trade',
+    'my last sol trade?',
+    'how did my SOL trade go',
+    'how did my last SOL trade go',
+    'what was my last closed solana trade',
+    'last trade in Solana',
+    'mein letzter SOL-Trade',
+    'Wie lief mein letzter SOL-Trade?',
+    'mein letzter Trade in Solana',
+  ])('“%s” is the newest closed one in that coin', (text) => {
+    const said = texts(plugOf({}), text);
+    expect(said).toContain('Your last trade: SOL long, +$12.34 | Closed: ');
+    expect(said).toContain('Held: 2 h | It made: +$12.34 | Open Activity | Fees and funding inside.');
+    expect(said).not.toContain('99');
+  });
+  it('takes the coin that was named, also one that is called like a word', () => {
+    expect(title(plugOf({}), 'last trade in bitcoin')).toBe('Your last trade: BTC long, −$3.21');
+    expect(title(plugOf({}), 'my last NEAR trade')).toBe('Your last trade: NEAR long, +$7.77');
+  });
+  it('leaves every other sentence as it was', () => {
+    for (const text of ['how did my last trade go', 'my last trade'])
+      expect(title(plugOf({}), text)).toBe('Your last trade: BTC long, −$3.21');
+    for (const text of ['SOL', 'my last losing trade', 'last trade on monday', 'how did my SOL trades go', 'close my last SOL trade'])
+      expect(title(plugOf({}), text), text).not.toContain('Your last trade');
+  });
+  // Catches: "no closed trade" from a list that isn't there, is old or was cut off.
+  it('says that there is none only from the whole list', () => {
+    const none = 'You have no closed ETH trade',
+      ask = 'my last ETH trade';
+    expect(title(plugOf({}), ask)).toBe(none);
+    expect(title(plugOf({ trades: { ...live([]), read: () => ({ is: 'loading' }) } }), ask)).toBe('Your ended trades are still being read');
+    expect(title(plugOf({ trades: { ...live([]), read: () => ({ is: 'unknown', why: 'x' }) } as never }), ask)).toBe(
+      'Your ended trades can’t be read right now',
+    );
+    expect(title(plugOf({ trades: staleRows(trades) }), ask)).toBe('Your ended trades are being checked');
+    expect(title(plugOf({ cut: live(true) }), ask)).toBe('No closed ETH trade of yours is listed now');
+    expect(title(plugOf({ untold: live([{ market: 'ETH-PERP', at: now }]) }), ask)).toBe('How your last ETH trade went isn’t known');
+    expect(title(plugOf({ untold: live([{ market: 'BTC-PERP', at: now }]) }), ask)).toBe(none);
+    const { money: _, ...listed } = plugOf({}, { trades: live(trades) });
+    expect(title(listed, ask)).toBe('No ETH trade from the last 7 days is closed');
+  });
+  // Catches: an older trade called the last one, while the exchange doesn't list the newer one in full.
+  it('calls no older trade the last one', () => {
+    const said = texts(plugOf({ untold: live([{ market: 'SOL-PERP', at: now - HOUR }]) }), 'my last SOL trade');
+    expect(said).toContain('How your last SOL trade went isn’t known | The one before, closed ');
+    expect(title(plugOf({ untold: live([{ market: 'SOL-PERP', at: now - 8 * HOUR }]) }), 'my last SOL trade')).toContain('+$12.34');
+  });
+  it('names an open one as open', () => {
+    const open = { positions: live([solOpen]) };
+    expect(texts(plugOf({}, open), 'my last SOL trade')).toContain('It made: +$12.34 | Your short, still open: +$4.50');
+    expect(texts(plugOf({ trades: live([]) }, open), 'my last SOL trade')).toContain(
+      'You have no closed SOL trade | Your short, still open: +$4.50',
+    );
+    const dark = { positions: { ...live([]), read: () => ({ is: 'loading' }) } } as Partial<Plug>;
+    expect(texts(plugOf({}, dark), 'my last ETH trade')).toContain('Whether one is open: not known now');
+  });
 });
