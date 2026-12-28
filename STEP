@@ -1,0 +1,5 @@
+await t.go('/money').catch(e=>print(e.message));
+await page.waitForTimeout(2000);
+print((await page.locator('body').innerText()).slice(0,1500));
+t = await home('laptop'); page = t.page;
+print((await page.locator('body').innerText()).slice(0,2500));
