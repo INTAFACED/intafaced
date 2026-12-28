@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Home',exact:true}).first().click(); await page.waitForTimeout(2000);
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000);
 print(await t.long('GOLD', 500, {leverage: 5}));
 await t.go('/money'); await page.waitForTimeout(4000);
 await t.snap('money-3');
