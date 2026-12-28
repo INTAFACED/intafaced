@@ -7,6 +7,7 @@ import { useSuggestion } from '../../base/command/use-suggestion.ts';
 import { Accounts, AccountGlance } from './parts/Glance';
 import { TicketOptions } from './parts/Preferences';
 import { ActivityNotice } from './parts/ActivityNotice';
+import { LateNews } from './LateNews';
 import { toldOf } from './told';
 import { Switch } from './look';
 import { heldOf, TicketLink, useLink } from './Link';
@@ -648,8 +649,9 @@ function WorkspaceApp({
     show({ edit: match, ...(stop ? { stop } : {}) });
     here?.({ room: 'desk', market: match.market });
   }, [stopLink, positions, modal, p.mode, p.lines, here]);
-  // An order without an answer that is answered later, also after a reload. Its own window says it there, so here it is said to whoever closed that.
-  const told = val(useFeed(toldOf(p)))?.[0],
+  // An order whose answer came late and that arrived whole needs nobody, so it is said in passing. Its own window says it there, so here it is said to
+  // whoever closed that. After every other answer somebody may have to act: `LateNews` keeps those until they were read.
+  const told = val(useFeed(toldOf(p)))?.find((one) => one.whole),
     heard = useRef(Date.now()),
     reviewing = !!modal && typeof modal === 'object' && 'draft' in modal;
   useEffect(() => {
@@ -900,12 +902,16 @@ function WorkspaceApp({
             <div className="workArea" inert={!!modal || under} aria-hidden={modal || under ? true : undefined}>
               {WORK}
             </div>
-            {notice.words && (
-              <div role={notice.good ? 'status' : 'alert'} className={'notice' + (notice.good ? ' good' : '')}>
-                <span>{dollars(notice.words)}</span>
-                <Tool name="close" label="Dismiss notification" click={() => tell('')} />
-              </div>
-            )}
+            {/* One below the other: what was just pressed never takes the place of an answer nobody has read yet. */}
+            <div className="notices">
+              {notice.words && (
+                <div role={notice.good ? 'status' : 'alert'} className={'notice' + (notice.good ? ' good' : '')}>
+                  <span>{dollars(notice.words)}</span>
+                  <Tool name="close" label="Dismiss notification" click={() => tell('')} />
+                </div>
+              )}
+              <LateNews quiet={reviewing} />
+            </div>
             {modal === 'signIn' && (
               <Card title="Sign in">
                 <p>Sign in from the app. You can keep looking around here.</p>
