@@ -1,2 +1,2 @@
-for (let i=0;i<4;i++){ await page.waitForTimeout(20000); const y=await page.locator('body').innerText(); const a=y.indexOf('Everything you have'); const b=y.indexOf('In the last 24 hours'); print('t+'+(i+1)*20+'s', y.slice(a,a+220).replace(/\n/g,' | ')); print(y.slice(b,b+160).replace(/\n/g,' | ')); print('lost today?', (y.match(/You.ve lost[^\n]*/)||['none'])[0], (y.match(/limit from tomorrow[^\n]*/)||[''])[0]); }
-await t.snap('home-badday-2');
+await page.getByRole('button',{name:'Set $425 limit from tomorrow'}).click(); await t.draws(60); await t.snap('limit-review');
+let y=await page.locator('body').innerText(); const i=y.indexOf('Counts from'); print(y.slice(Math.max(0,i-300), i+500));
