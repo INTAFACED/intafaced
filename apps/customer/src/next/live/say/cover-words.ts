@@ -654,6 +654,13 @@ export function wordsOf(sentence: string, all: readonly Market[]): Sentence {
       // "Close gold, people are mad today": an ordinary word, beside a name that is one for sure.
       if (
         PLAIN.test(name.said) &&
+        // "Link and Near": in a list of names it is one.
+        !(
+          /^(?:and|und|,)$/.test(given[i - 2] ?? '') &&
+          /^M\d+$/.test(given[i - 3] ?? '') &&
+          (!given[i] || /^(?:for|fuer|with|mit|je|each|coins?|at|bei|[.,]|please|bitte|kaufen|long|short|and|und)$/.test(given[i]!))
+        ) &&
+        !(/^M\d+$/.test(given[i - 2] ?? '') && /^(?:and|und|,)$/.test(given[i] ?? '') && /^M\d+$/.test(given[i + 1] ?? '')) &&
         coins.some((k) => !PLAIN.test(k.said)) &&
         !(sentence !== sentence.toUpperCase() && new RegExp(`(?<!\\p{L})${name.said.toUpperCase()}(?!\\p{L})`, 'u').test(sentence))
       ) {

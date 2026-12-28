@@ -5,7 +5,7 @@
  */
 import type { Market } from '../../plug';
 import { asPlain, mayBePlain } from '../../base/command/shared-words';
-import { abs, div, mul, num, ONE, parse, ZERO, type Amount, type Look, type Mine, type PastTrade, type Pos } from './seen';
+import { abs, div, mul, num, parse, ZERO, type Amount, type Look, type Mine, type PastTrade, type Pos } from './seen';
 import { take, type Coin } from './talk-words';
 
 export interface Fact {
@@ -22,7 +22,7 @@ const LEADS =
   'and|so|also|und|aber|denn|wait|warte|hey|hi|ok(?:ay)?|na|ja|yeah|hm+|ab|auf|bei|in|mit|von|for|at|with|on|um|sag(?:e)?|sagt|schau\\w*|guck|mal|schnell|gschwind|just|quick(?: one)?|please|bitte|eigentlich|jetzt|genau|real|now|tell me|remind me|remember|mir|me|doch|kurz|sorry|sir';
 /** The words a question begins with: the first of the sentence or of a part of it. */
 const OPENS = new RegExp(
-  `(?:^|[,.:;?!–—-]\\s*)(?:(?:${LEADS}) )*(?:how|what|what'?s|where|where'?s|which|who|when|wie|wieviel|was|wat|wo|wann|welche[rsnm]?|is|are|am i|do (?:i|we|my|any|you)|does (?:my|any|the)|did (?:i|we|my|any|\\p{L}+ (?:cost|make|lose|earn))|have (?:i|we)|has (?:my|the|any)|got any|any|ist|sind|bin ich|hab(?:e)? ich|hat (?:mein|der|die|das)|steht|liegt|gibt es|gibt's|kostet|state|remind me|list|walk me through|net)(?![\\p{L}])`,
+  `(?:^|[,.:;?!–—-]\\s*)(?:(?:${LEADS}) )*(?:how|what|what'?s|where|where'?s|which|who|when|wie|wieviel|was|wat|wo|wann|welche[rsnm]?|is|are|am i|do (?:i|we|my|any|you)|does (?:my|any|the)|did (?:i|we|my|any|\\p{L}+ (?:cost|make|lose|earn))|have (?:i|we)|has (?:my|the|any)|got any|any|ist|sind|bin ich|hab(?:e)? ich|hat (?:mein|der|die|das)|steht|liegt|gibt es|gibt's|kostet|state|remind me|list|walk me through|run me through|take me through|talk me through|net|reicht|reichen|genügt|bringt|bringen|macht (?:der|die|das|mein\\w*)|lohnt)(?![\\p{L}])`,
   'u',
 );
 /** "Could you close it" is asked and yet wanted; "could you tell me" isn't. */
@@ -312,6 +312,8 @@ const count = (re: RegExp, t: string): number => t.split(/\s+/).filter((one) => 
 /** The answer, or null where these words ask for something else. */
 export function factOf(s: Mine, look: Look, all: readonly Market[], sentence: string): Fact | null {
   if (!mayBePlain(sentence)) return null;
+  // "Is there any way to get the long down to 2x" wants it done.
+  if (/(?<!\p{L})(?:any|a) (?:way|chance) (?:of|to|you|i|we)(?!\p{L})/iu.test(sentence)) return null;
   const t = asPlain(sentence);
   const x: Seen = { s, look, all, de: count(GERMAN, t) > count(ENGLISH, t), now: s.now ?? Date.now() },
     // "Where is Strategy": beside a price the word is the company.
@@ -349,7 +351,7 @@ export function factOf(s: Mine, look: Look, all: readonly Market[], sentence: st
   // How much is free, and how many of something it buys.
   if (
     has(
-      'free|frei(?:e[snmr]?)?|spare|verfügbar\\w*|available|spend|ausgeben|left (?:for|to)|money (?:do i have )?left|geld (?:noch )?übrig|leisten|afford',
+      '(?:can|could) i (?:still |even )?(?:buy|get)|kann ich (?:\\S+ ){0,4}kaufen|free|frei(?:e[snmr]?)?|spare|verfügbar\\w*|available|spend|ausgeben|left (?:for|to)|money (?:do i have )?left|geld (?:noch )?übrig|leisten|afford',
     ) &&
     has('money|cash|funds?|geld\\w*|guthaben|dollars?|konto|account|balance|spend|ausgeben|how much|wie ?viel\\w*|leisten|afford|was') &&
     !has('trade?s? (?:\\S+ )?free|risikofrei')
@@ -374,7 +376,9 @@ export function factOf(s: Mine, look: Look, all: readonly Market[], sentence: st
         : `${says}.`,
     );
   }
-  const stop = has('stop(?:p|s|ps)?|stop[- ]?loss(?:es)?|sl|absicherung|safety net|sicherheitsnetz|fliegt (?:\\S+ ){0,6}raus|stopped'),
+  const stop = has(
+      'stop(?:p|s|ps)?|stop[- ]?loss(?:es)?|sl|absicherung|protection|protective|schutz|safety net|sicherheitsnetz|fliegt (?:\\S+ ){0,6}raus|stopped',
+    ),
     target = has('targets?|ziele?|take[- ]?profits?|tp|kursziel'),
     order = has(
       'orders?|auftr[aä]ge?|aufträge|kauf(?:order|auftrag)\\w*|verkaufs?(?:order|auftrag)\\w*|limit[- ]orders?|limits?|waiting|pending|wartet|warten|anything (?:in|resting)|auslösen',
@@ -445,7 +449,7 @@ export function factOf(s: Mine, look: Look, all: readonly Market[], sentence: st
     win = has('winn(?:er|ers|ing)|up|green|plus|gewinn\\w*|grün|in profit|vorne'),
     over =
       has(
-        'yesterday|gestern|week|wochen?|neulich|recently|lately|closed|geschlossen\\w*|abgeschlossen\\w*|beendet\\w*|ended|in the end|(?:did|have) (?:i|we) (?:make|lose|lost|made|earn)|(?:cost|costed|earned?) me|earn me|(?:hab|habe) ich (?:\\S+ ){0,6}(?:gemacht|verloren|gelassen|gesetzt|verdient|gewonnen)|mich (?:\\S+ ){0,4}gekostet|mir (?:\\S+ ){0,4}gekostet|gekostet|i lost|i made|venture|did (?:\\S+ ){1,3}cost me',
+        'yesterday|gestern|week|wochen?|neulich|recently|lately|closed|geschlossen\\w*|abgeschlossen\\w*|beendet\\w*|ended|in the end|(?:did|have) (?:i|we) (?:make|lose|lost|made|earn)|(?:cost|costed|earned?) me|earn me|(?:hab|habe) ich (?:\\S+ ){0,6}(?:gemacht|verloren|gelassen|gesetzt|verdient|gewonnen)|mich (?:\\S+ ){0,4}gekostet|mir (?:\\S+ ){0,4}gekostet|gekostet|i lost|i made|venture|what (?:became|happened)|became of|happened (?:to|with)|was wurde aus|geworden aus|wurde (?:\\S+ )?aus|passiert mit|did (?:\\S+ ){1,3}cost me',
       ) ||
       (has('when|wann') && (lose || win));
   if (
@@ -480,6 +484,7 @@ export function factOf(s: Mine, look: Look, all: readonly Market[], sentence: st
         : has('newest|latest|neu(?:e)?ste[rsn]?|most recent|youngest|jüngste[rsn]?|last') ? topOf(s.pos, (p) => p.since, true)
         : has('best(?:e[rsn]?)?|am besten|hardest') || (big && win) ? topOf(s.pos, (p) => p.profit, true)
         : has('worst|schlechteste[rsn]?|am schlechtesten|schlimmste[rsn]?') || (big && lose) ? topOf(s.pos, (p) => p.profit, false)
+        : big && has('own money|my money|eigene[sn]? gelde?s?|von mir|margin|collateral|einsatz') ? topOf(s.pos, (p) => p.iso ?? ((v) => v && p.lev > ZERO ? div(v, p.lev) : null)(worth(p)), true)
         : big ? topOf(s.pos, worth, true)
         : has('smallest|kleinste[rsn]?') ? topOf(s.pos, worth, false)
         : undefined; // prettier-ignore
@@ -488,8 +493,34 @@ export function factOf(s: Mine, look: Look, all: readonly Market[], sentence: st
     if (has('leverage|hebel'))
       return own(`${x.de ? 'Deine Hebel' : 'Your leverage'}: ${s.pos.map((p) => `${trade(x, p)} ${figure(x, p.lev)}×`).join(', ')}.`);
   }
+  // "Which of my trades are short?"
+  const [longs, shorts] = [has('longs?'), has('shorts?')];
+  if (
+    !named.length &&
+    longs !== shorts &&
+    has('which|welche[rnms]?|any|gibt es') &&
+    has('trades|positions|positionen|mine|meine[rn]?|are|sind|shorts|longs') &&
+    !stop &&
+    !target
+  ) {
+    const list = s.pos.filter((p) => p.dir === (longs ? 1 : -1));
+    return own(
+      list.length
+        ? list.length === 1
+          ? statusOf(x, list[0]!)
+          : list.some((p) => p.profit === undefined)
+            ? `${listed(
+                x,
+                list.map((p) => trade(x, p)),
+              )}.`
+            : `${x.de ? `${list.length} deiner Trades sind` : `${list.length} of your trades are`} ${longs ? 'long' : 'short'}: ${list.map((p) => `${trade(x, p)} ${signed(x, p.profit!)}`).join(', ')}.`
+        : x.de
+          ? `Keiner deiner offenen Trades ist ${longs ? 'long' : 'short'}.`
+          : `None of your open trades is ${longs ? 'long' : 'short'}.`,
+    );
+  }
   const amount = has(
-      'profit|pnl|p&l|gewinn|verlust|result|ergebnis|plus|minus|up|down|unrealis\\w*|unrealiz\\w*|doing|stand|steh\\w*|steht|losing|winning|winners?|losers?|green|red|gebracht|made|gewinner\\w*|verlierer\\w*',
+      'profit|pnl|p&l|gain|loss|gewinn|verlust|result|ergebnis|plus|minus|up|down|unrealis\\w*|unrealiz\\w*|doing|stand|steh\\w*|steht|losing|winning|winners?|losers?|green|red|gebracht|made|gewinner\\w*|verlierer\\w*',
     ),
     openOnes = has('open|offen\\w*|unrealis\\w*|unrealiz\\w*|trades|positions|positionen|stuff');
   if (!named.length && !coin && amount && s.pos.length && (openOnes || has('bin ich|steh ich|steh(?:e)? ich'))) {
@@ -522,10 +553,11 @@ export function factOf(s: Mine, look: Look, all: readonly Market[], sentence: st
     return null;
   }
   // One trade: how it stands, how large it is, with which leverage.
-  const about = has(
-    "trade|trades|position|long|short|bet|wette|deal|leverage|hebel|margin|doing|does|macht|made|made anything|läuft|laufen|up|down|plus|minus|profit|pnl|gewinn|verlust|gebracht|hinten|vorne|how (?:is|are|'s|s)|how's|hows|shares|aktien|groß|big|size|handel|thing|holding|halte|halten|ugly",
-  );
-  if (held.every(Boolean) && about && !(asksPrice && !yours)) return own(held.map((p) => statusOf(x, p!)).join(' '));
+  const its = has('trade|trades|position|positionen|long|short|handel|wette|bet'),
+    about = has(
+      "trade|trades|position|long|short|bet|wette|deal|leverage|hebel|margin|doing|does|macht|made|made anything|läuft|laufen|up|down|plus|minus|profit|pnl|gewinn|verlust|gebracht|hinten|vorne|how (?:is|are|'s|s)|how's|hows|shares|aktien|groß|big|size|handel|thing|holding|halte|halten|ugly|under ?water|bringt|einbringt|gain|loss",
+    );
+  if (held.every(Boolean) && about && (its || !asksPrice || yours)) return own(held.map((p) => statusOf(x, p!)).join(' '));
   if (yours && !held.some(Boolean)) {
     const has1 = s.coins.some((c) => named.some((m) => m.base === baseOf(c.market)));
     if (has1) return own(owned(x, named));

@@ -56,7 +56,7 @@ const NOT_PLAIN = word(
   ),
   /** An order by its name, not one that is given. */
   NAMES_ORDER =
-    /(?<![\p{L}])(?:in place|stop (?:loss )?set|have set|(?:has|have) (?:\S+ ){0,3}set|(?:my |the |mein(?:e[mnrs]?)? |waiting |pending |open )*(?:buy|sell|limit)[- ]?(?:orders?|limits?)|zum (?:ver)?kauf(?: drin)?|(?:kauf|verkaufs?)[- ]?(?:orders?|auftr[aä]ge?|aufträge)|(?:could|can) i (?:buy|get|afford)|(?:kann|könnte) ich (?:mir )?|closed|geschlossene?n?r?)(?![\p{L}])/gu,
+    /(?<![\p{L}])(?:in place|(?:did i|habe? ich) (?:\S+ ){0,6}(?:set|gesetzt)|(?:did i|i) set|stop (?:loss )?set|have set|(?:has|have) (?:\S+ ){0,3}set|(?:my |the |mein(?:e[mnrs]?)? |waiting |pending |open )*(?:buy|sell|limit)[- ]?(?:orders?|limits?)|zum (?:ver)?kauf(?: drin)?|(?:kauf|verkaufs?)[- ]?(?:orders?|auftr[aä]ge?|aufträge)|(?:could|can) i (?:buy|get|afford)|(?:kann|könnte) ich (?:mir )?|closed|geschlossene?n?r?)(?![\p{L}])/gu,
   GIVEN = word(
     "buy|sell|close|cancel|exit|dump|trim|reduce|cut|take|set|put|move|add|place|flip|reverse|get me|give me \\d+|double|halve|stick|throw|chuck|grab|kauf(?:e|en|t)?|verkauf(?:e|en|t)?|schlie(?:ß|ss)\\w*|mach\\w* (?:\\S+ ){0,5}(?:zu|dicht|weg)|zumachen|storn\\w*|lösch\\w*|setze?n?|stell\\w*|leg(?:e|en)?|nimm|nehm\\w*|schieb\\w*|zieh\\w*|verdoppel\\w*|halbier\\w*|dreh\\w*|einsteigen|aussteigen|raus aus|rein in|steck\\w* (?!in )|please open|bitte öffne\\w*|i want|i(?:'d| would) like (?!to (?:know|see|hear))|ich (?:will|möchte|würde) (?!(?:gern\\w* )?(?:wissen|sehen))",
   ),
@@ -76,7 +76,11 @@ export const asPlain = (text: string): string =>
     .trim()} `;
 /** Whether a plain look at the account or at a price could answer it. Words that ask for an order, a plan or a reason are for somebody else. */
 export function mayBePlain(text: string): boolean {
-  const t = asPlain(text);
+  // "What do I get for my coins if I sell them now": what they are worth now.
+  const t = asPlain(text).replace(
+    / (?:wenn ich (?:die|sie|das|es|alles)? ?(?:jetzt |heute? |gleich )*(?:hergeb\w*|verkauf\w*|abgeb\w*|loswerde)|if i (?:sold|sell) (?:them|it|those|that|all of it)?(?: now| today| right now)*) /u,
+    ' ',
+  );
   if (t.length > 170 || t.length < 8 || NOT_PLAIN.test(t.replace('würde interessieren', ' '))) return false;
   // Twice, because one name can stand right behind another.
   if (GIVEN.test(t.replace(NAMES_ORDER, ' ').replace(NAMES_ORDER, ' '))) return false;

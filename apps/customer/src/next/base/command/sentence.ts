@@ -19,6 +19,11 @@ export const HEARD = {
   more: 'Go on with',
 } as const;
 
+/** "Risk 5%" comes to dollars, and what it is five percent of stands beside them. */
+const basis = (line: string): string => {
+  const share = / risk (\d+(?:\.\d+)?)%/.exec(line)?.[1];
+  return share ? `${share}% of your trading account` : '';
+};
 const NOTHING_OF: Said = { draft: null, parts: [], problems: [], next: [] };
 /** The first keeps the id that every screen knows a line by. */
 const nth = (id: string, i: number): string => (i ? `${id}:${i + 1}` : id);
@@ -99,7 +104,7 @@ function rowOf(s: Seen, names: Shelf, want: Want, i: number, text: string, sever
   return {
     id: nth('line', i),
     title: words?.title ?? (want.open && names.by.has(want.open.market) ? saidOf(want.open, names) : text.trim()),
-    note: words?.note ?? '',
+    note: [basis(want.line), words?.note].filter(Boolean).join(' · '),
     word: null,
     thing,
     off: draft && !open ? null : (open ?? 'Go on typing.'),

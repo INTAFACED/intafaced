@@ -5,6 +5,7 @@
  *   long btc risk 200 stop 44200 target 2r · btc half off, stop to entry · flip eth · close everything except sol
  */
 import { CHANGED, covered } from './cover';
+import { lost, missing } from './cover-missing';
 import { CAREFUL } from './cover-careful';
 import { proven } from './cover-proof';
 import type { Hows } from './talk';
@@ -603,9 +604,14 @@ function talkedOver(s: Mine, look: Look, all: readonly Market[], line: string, h
     }
     const order = every.wants[0],
       plain = every.wants.length === 1 && order?.is === 'order' && order.said.draft ? sayCore(s, look, all, line, here, how) : null;
-    // A typed line that comes to the same is shown as one, with its own words marked.
+    // A typed line that comes to the same is shown as one, with its own words marked. A percentage said in a sentence needs its "of what" beside it.
     if (
       plain &&
+      !(
+        /\d ?(?:%|percent|prozent)/i.test(line) &&
+        / risk [\d.]+%/.test(order?.is === 'order' ? order.line : '') &&
+        /(?<!\p{L})(?:on|an?|my|the|auf|eine[nr]?)(?!\p{L})/iu.test(line)
+      ) &&
       isLine(plain, line) &&
       JSON.stringify(draftSignature(plain.draft!)) ===
         JSON.stringify(draftSignature(order?.is === 'order' ? order.said.draft! : plain.draft!))
@@ -627,7 +633,9 @@ function talkedOver(s: Mine, look: Look, all: readonly Market[], line: string, h
   if (loose?.every)
     return { draft: loose.wants[0]?.is === 'order' ? loose.wants[0].said.draft : null, parts: [], problems: [], next: [], heard: loose };
   const guess = hear(s, look, all, line, { owns, here, strict }),
-    heard = guess && agreed(s, look, all, line, guess, { owns, here, strict }),
+    read = guess && agreed(s, look, all, line, guess, { owns, here, strict }),
+    // Nothing made of it, or only that it wasn't understood: then the one thing that is missing is asked.
+    heard = lost(read, line) ? (missing(s, all, line) ?? read) : read,
     first = heard?.wants[0];
   return { draft: first?.is === 'order' ? first.said.draft : null, parts: [], problems: [], next: [], ...(heard ? { heard } : {}) };
 }

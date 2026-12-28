@@ -32,6 +32,478 @@ export const MORE_SAYINGS: readonly (readonly [RegExp, To])[] = [
     ),
     '1 ',
   ],
+  // What stands beside a wish and asks for nothing.
+  [
+    re(
+      "(?:und |and )?(?:und |and )?(?:ab damit|ab dafür|fertig|gut is(?:t|s)?|off (?:it goes|we go)|away we go|let it rip|los geht[’']?s)(?=[.,!]|$)",
+    ),
+    '',
+  ],
+  [
+    re(
+      ',? ?(?:is that (?:ok|okay|possible|doable)|can that be done|can we do that|can you do that|passt das|klappt das|machst du das)(?= ?\\?| ?$)',
+    ),
+    '',
+  ],
+  [re('for my (?:own )?(?:account|portfolio|depot)|für mein(?:e|en)? (?:depot|konto|portfolio)|in mein(?:em|en)? (?:depot|portfolio)'), ''],
+  [
+    re(
+      ",? ?(?:ich |i[’']?(?: a)?m )(?:warte|wart|waiting)(?: doch| jetzt| now)? (?:nicht|not|nimmer|no longer)(?: mehr| länger| any ?more)?(?: darauf| drauf| for it| on it| for that)?(?=[.,!]|$)",
+    ),
+    '',
+  ],
+  [
+    re(
+      ",? ?(?:and )?(?:i(?:['’]?d| would) (?:rather|prefer to) (?:hang on to|hold on to|keep|hold) (?:all(?: of)? (?:them|it|\\p{L}+|\\d+)|them|it|my coins|the coins))(?=[.,!]|$)",
+    ),
+    '',
+  ],
+  [
+    re(
+      '(?<=(?:schließen|schliessen|beenden|verkaufen|zumachen|raus|weg|zu|auflösen)[^.]{0,3}),? ?(?:ich )?(?:will|möchte|mag)(?: ich)? (?:da |dort |in dem |darin )?(?:nichts|nix|kein geld)(?: mehr)?(?: drin| drinnen)?(?: haben)?(?=[.,!]|$)',
+    ),
+    '',
+  ],
+  [
+    re(
+      ",? ?(?:i want|i[’']?d like|ich will|ich möchte) (?:it |that |das |es )?(?:all |alles )?(?:as|in|back in|als|in) (?:cash|bargeld|bar)(?: haben)?(?=[.,!]|$)",
+    ),
+    '',
+  ],
+  [
+    re("(?:dann|da) (?:wäre|waere|ist|hätten wir|gibt es) (?:da )?(?:noch|auch noch)|(?:then|and) there(?:[’']?s| is) (?:still |also )?"),
+    '',
+  ],
+  [
+    re(
+      "(?:wäre|waere|wär) (?:super|toll|klasse|nett|schön|prima|gut|cool|lieb),? wenn (?:du|sie|ihr|wir)|(?:would be|it[’']?d be|it would be) (?:great|nice|good|lovely|cool) if (?:you|we)(?: could| can)?",
+    ),
+    'bitte',
+  ],
+  [
+    re('(?:is there )?(?:any|a) (?:chance|way) (?:of |to get |to have |you could |i could get |i can get )(?=\\p{L}|\\d|\\$)'),
+    'please put ',
+  ],
+  [
+    re(
+      '(?:can|could) you (?:sort it|make it|see to it|arrange it|set it up) so (?:that )?|(?:make sure|see to it|sorg dafür|sieh zu|schau|schau zu|guck),? (?:that |dass )(?=\\p{L})',
+    ),
+    '',
+  ],
+  [re('altogether|vollends|flat out|once and for all|ein für alle ?mal|ersatzlos|restlos|sang- und klanglos'), ''],
+  [re('(?<=\\d )(?:even|flat|dead|on the dot|on the nose|on the button|glatt|rund|genau|exakt)(?! (?:more|less|if|though))'), ''],
+  [re('(?:a|one) single|ein(?:e|en)? einzige[rsn]?'), 'one'],
+  [
+    re(
+      '(?:has|have|hat|haben) (?:had |run |seine[nr]? |ihre[nr]? )(?:its|their|chance|course|day|run)(?: (?:chance|course|day|time|run|gehabt))?',
+    ),
+    '',
+  ],
+  [re('say,? (?=(?:about |around )?(?:\\$ ?\\d|\\d[\\d.,]* ?(?:dollars?|bucks)|(?:\\p{L}+ ){1,6}?(?:dollars?|bucks)(?!\\p{L})))'), ''],
+  [re('three times over|dreimal so viel hebel'), '3x'],
+  [re('two times over'), '2x'],
+  [
+    re(
+      "(?:i[’']?m |im )?(?:up for|after|in the market for|on the lookout for|looking for|keen on (?:getting |having |buying )?|interested in(?: buying| getting)?)(?= (?:some|a bit|a little|a few|\\$ ?\\d|\\d[\\d.,]*(?![\\d.,]* ?(?:r|x|%|percent|times)(?!\\p{L}))(?![\\d.,])))",
+    ),
+    'buy',
+  ],
+  [re("i(?:[’']?d| would)? (?:fancy|fancied) (?:some |a bit of |a little )?(?:exposure|a position|a trade) (?:to|in|on)"), 'put'],
+  [re('on balance|all in all|on the whole|by and large|unterm strich|im großen und ganzen|alles in allem'), ''],
+  [
+    re(
+      "(?:hebel|leverage) (?<x>(?:beim|bei|auf|vom|on|of|for) (?:dem |the |my |meinem )?\\p{L}+(?: (?:trade|long|short))?)[:,]? (?:ich (?:möchte|will|hätte|mag)(?: gern)?|i(?:[’']?d like| want)|make|mach|setz)? ?(?:ihn |it |that |den )?(?:auf|bei|at|to) (?<n>\\d+(?:[.,]\\d+)?|\\p{L}+)(?: haben)?(?=[.,!]|$)",
+    ),
+    'change the leverage $<x> to $<n> times',
+  ],
+  [
+    re(
+      '(?:sollte|falls|should) (?<x>(?:der |die |das |the )?[^,.;:]{2,24}?) (?:auf|bis auf|to|down to|back to) (?<n>[\\d.,]*\\d) (?:nachgeben|zurückkommen|zurückfallen|abrutschen|absacken|sinken|fallen|kommen|runterkommen|come back|slip|drop back|ease)',
+    ),
+    'wenn $<x> auf $<n> fällt',
+  ],
+  [
+    re(
+      "(?:bin ich|i[’']?m|geh ich|gehe ich|steig ich|steige ich) (?:dann )?(?<n>mit [^,.;:]{2,30}?) (?<d>long|short) (?:dabei|drin|mit dabei|unterwegs)",
+    ),
+    '$<d> $<n>',
+  ],
+  [
+    re(
+      "(?:ich (?:hätte gerne?|möchte gerne?|möchte|will|nehme|brauche)|i(?:[’']?d like| want| need)) (?:ein paar |some )?(?:anteile|anteilscheine|aktien|shares|stock) (?:an|von|der|am|in|of) (?=\\p{L})",
+    ),
+    'kaufe ',
+  ],
+  [
+    re(
+      '(?:beim|bei|auf|on) (?<x>(?:the |my |dem |meinem )?\\p{L}+(?: (?:trade|short|long))?) nicht mehr als (?<n>\\d[\\d.,]* ?(?:dollar|usd|\\$)|\\p{L}+ dollar) (?:verlust|minus|miese)(?: machen| haben)?',
+    ),
+    'stopp bei $<x> wenn ich $<n> verliere',
+  ],
+  [
+    re(
+      `(?<n>${MONEY}) (?:margin|sicherheit|einsatz) (?:beim|bei|auf|für|zum) (?<x>(?:dem |den |meinem )?\\p{L}+(?: (?:trade|short|long))?) (?:hinterlegen|nachlegen|einzahlen|zufügen|hinzufügen|dazugeben|nachschießen|drauflegen)`,
+    ),
+    'add $<n> margin to $<x>',
+  ],
+  [re('(?<=coins? )(?:for|in|on|as) spot'), ''],
+  [re('(?<!\\d )(?:anteile|anteilscheine) (?:an|am) (?=\\p{L})'), ''],
+  [
+    re(
+      '(?<!turn (?:it|that|this|them) )(?:around|roughly|somewhere around|so um die|um die|circa|ungefähr|etwa) (?=(?:\\$ ?\\d|\\d[\\d.,]* ?(?:dollars?|bucks|\\$)|(?:\\p{L}+ ){0,5}(?:dollars?|bucks)(?!\\p{L})))',
+    ),
+    '',
+  ],
+  [re('(?<=auf \\d[\\d.,]* )(?:geändert|angepasst|verschoben|gesetzt|gelegt|abgeändert) werden'), ''],
+  [re('order (?:that )?i (?:had|have|put in|placed|left|made)(?: in| there)? (?:for|to) (?<d>sell|buy)(?:ing)?'), '$<d> order for'],
+  [
+    re(
+      '(?:höchstens |maximal |at most |no more than )?(?<n>(?:\\$ ?)?\\d[\\d.,]* ?(?:dollar|usd|\\$)?) (?:auf|on) (?:einen|nen|a|an) (?<d>short|long) (?:bei|auf|in|on) (?<x>\\p{L}+) (?:riskieren|zu riskieren|risk)',
+    ),
+    '$<d> $<x> mit risiko $<n>',
+  ],
+  [
+    re(
+      '(?<a>\\d[\\d.,]*|one|two|three|four|five|six|seven|eight|nine|ten|ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn) (?:von|of) (?:meinen|my|the|den) (?:\\d[\\d.,]*|\\p{L}+(?:zehn|zig|teen|ty|elf|zwölf)|ten|eleven|twelve) (?=\\p{L}+ (?:coins?|münzen)|spot|\\p{L}+[- ]coins?)',
+    ),
+    '$<a> ',
+  ],
+  [re('dreh(?:e|en)?(?: sie)?(?: bitte| mir| mal)* (?=(?:die|den|meine|meinen|the|my) (?:leverage|hebel))'), 'ändere '],
+  [
+    re(
+      '(?<w>stopp?|stop loss|sl|ziel|target|take profit) (?<p>bei|at|auf) (?<n>\\d[\\d.,]*) (?:auf|on|für|for|beim|bei) (?<x>(?:the |my |den |dem |meinem? |meinen )?\\p{L}+)(?= ?[–—,;-])',
+    ),
+    '$<w> bei $<x> $<p> $<n>',
+  ],
+  [
+    re(
+      "(?:whatever|everything|anything|alles,? was)(?:[’']s| is| are)? (?=(?:currently |right now |gerade )?(?:showing|sitting|making|running|winning|losing|in profit|in the green|in the red|green|red))",
+    ),
+    'all trades ',
+  ],
+  [
+    re(
+      '(?<=(?:verlust|minus) )(?:zusammenkommen|zusammenkommt|rauskommen|rauskommt|zustande kommen|zustande kommt|anfallen|anfällt|auflaufen|aufläuft|entstehen|entsteht|dabei rauskommt)',
+    ),
+    '',
+  ],
+  [
+    re(
+      'margin (?:on|for|bei|beim|auf|für) (?<x>(?:the |my |den |dem |meinem? )?\\p{L}+(?: (?:trade|short|long))?)[,:] (?=(?:\\$ ?)?\\d|\\p{L}+ (?:dollars?|bucks))',
+    ),
+    'add margin to $<x> ',
+  ],
+  [/^für (?=[^.?!]*(?:coins?|münzen|dollars?|aktien?)[^.?!]*,? (?:geht (?:das|des)|würde das gehen) ?\??$)/iu, 'kauf für '],
+  [re(',? ?(?:geht das|geht des|würde das gehen)(?= ?\\?| ?$)'), ''],
+  [
+    re(
+      '(?<=(?:nein|no|nee?|sorry|wait|warte|actually|quatsch|lieber),? (?:doch |lieber |rather |make it )*)(?:das doppelte|doppelt so viel|twice (?:that|as much)|double(?: that)?)(?! ?(?:hebel|leverage|x))',
+    ),
+    'double',
+  ],
+  [re('verkaufs?[- ]?order auf '), 'verkaufsorder auf '],
+  [
+    re(
+      `(?:bring|take|get|cut|shrink|trim) (?<x>(?:the|my) (?:\\p{L}+ ){1,2}(?:short|long|trade|position|bet)) (?:down |back ){1,2}to (?=(?:\\$ ?)?\\d[\\d.,]* (?:coins?|shares?|units?|barrels?|ounces?|dollars?)|\\p{L}+(?: \\p{L}+)? (?:coins?|shares?|units?|barrels?|ounces?|dollars?))`,
+    ),
+    'reduce $<x> to ',
+  ],
+  [
+    re(
+      '(?:den|die|das|meinen?) (?<d>short|long|trade)(?: position)? (?:auf|bei|in) (?<x>\\p{L}+) (?=(?:(?:bitte|jetzt|heute|noch|gleich|komplett|ganz) )*(?:schließen|schliessen|beenden|zumachen|auflösen|glattstellen|dichtmachen))',
+    ),
+    'den $<x> $<d> ',
+  ],
+  [
+    re(
+      '(?:cancel|scrap|forget|drop|kill|vergiss|storniere?) (?:that|this|die|das) (?=(?:\\p{L}+ ){0,2}(?:order|orders|offer|bid|auftrag)(?!\\p{L}))',
+    ),
+    'cancel the ',
+  ],
+  [re('ich bräuchte'), 'ich brauche'],
+  [re(',? ?(?:größenordnung|in der größenordnung von|so in der größenordnung|to the tune of|in the region of)'), ' für'],
+  [
+    re(
+      '(?:runde|glatte|a round|a nice round|a cool) (?=\\$|\\d|(?:ein)?hundert|zwei|drei|vier|fünf|sechs|sieben|acht|neun|tausend|(?:one |two |three |four |five )?hundred|a hundred|\\p{L}+zig|\\p{L}+ty)',
+    ),
+    '',
+  ],
+  [
+    re(
+      '(?:es (?:wird|ist) (?:langsam |höchste )?zeit,? )?(?<x>(?:bei|beim|mit) (?:dem |der |meinem )?\\p{L}+(?: (?:trade|short|long))?) (?:feierabend|schluss|ende) (?:zu machen|machen)',
+    ),
+    'schließ $<x>',
+  ],
+  [re('(?:und zwar )?mit (?:der|dem) (?:ganzen|gesamten|kompletten) (?:position|trade|bestand)(?=[.,!]|$)'), 'komplett'],
+  [
+    re(
+      '(?:können|kann|dürfen|darf|sollen|soll) (?:komplett |alle |ganz |wieder |jetzt )*(?:zurück )?(?:in|zu) (?:dollar|cash|bargeld)(?= ?[.,!]| ?$)',
+    ),
+    'verkaufen',
+  ],
+  [re('nachträglich|im nachhinein|noch nachträglich'), ''],
+  [
+    re(
+      `${START}(?<x>${list(44)}) (?:kann|können|darf|dürfen|sollen|soll) (?:now|jetzt|today|heute|please|bitte|dann) (?:closed|geschlossen|zugemacht) werden`,
+    ),
+    'schliess $<x>',
+  ],
+  [
+    re(
+      '(?:while|solange|as long as) (?:the price is where it is|it is where it is|der (?:preis|kurs) (?:so|da|dort) (?:ist|steht)(?: wo er (?:ist|steht))?)',
+    ),
+    '',
+  ],
+  [re("i(?:[’']?m| am) (?:ready|happy|glad) to be (?:done|finished|through) with"), 'close'],
+  [
+    re(
+      '(?:fix|set|arrange) (?<x>(?:the|my) \\p{L}+(?: (?:trade|long|short))?) so (?:that )?it (?:gets out|closes|sells|exits)(?: itself)? at',
+    ),
+    'get me out of $<x> at',
+  ],
+  [re('(?:if|when) it turns(?: around| against me| on me)?|wenn (?:es|er|sie) dreht|falls (?:es|er|sie) dreht'), ''],
+  [
+    re(
+      '(?:klingel|klingle|läut|ruf|ping)(?:e)?(?: mich| mir)?(?: bitte| mal| kurz)* (?:durch|an)(?=,? wenn)|(?:ping|buzz|ring|text) me (?=when|if|once)',
+    ),
+    'sag bescheid ',
+  ],
+  [
+    re(
+      '(?<=(?:raus|zu|weg|schließen|out|off|close[^.]*),? )(?:und |and )?(?:secure|lock in|bank|sichere?|mitnehmen) (?:the|my|den|die|das) (?:profits?|gains?|gewinne?)(?=[.,!]|$)',
+    ),
+    '',
+  ],
+  [re('(?:darf|kann|can|may) (?:weiter ?)?(?:laufen|run),? (?:aber|but) (?=(?:mit|with) (?:einem|a) )'), ''],
+  [re('(?:using|with|mit) (?<n>\\$ ?\\d[\\d.,]*) (?:of|from) my own (?:funds|money|cash|pocket)'), 'with $<n> margin'],
+  [
+    re(
+      `mach(?:e|en)?(?: sie)?(?: bitte| mir| mal)* (?<x>(?:den|die|das|meinen?|mein|alle) ${list(44)}) zu(?: please| bitte| now| jetzt| danke| thanks)*(?=[.,!]|$)`,
+    ),
+    'schließ $<x>',
+  ],
+  [re('(?<=(?:buy|sell) order(?: for| on)? \\p{L}{2,20} )(?:cheaper|cheap|lower|low|higher|billiger|günstiger)'), ''],
+  [
+    re('(?:ein|einen|a|my|mein) (?:kleine[rsn]?|small|little|tiny|cheeky) (?:einsatz|wette|bet|punt|wager|stake|flutter) (?=(?:auf|on) )'),
+    'setz ',
+  ],
+  [
+    re(
+      '(?:could|can|may|might) i (?:please |just )?(?:pick up|get|grab|buy|have) (?=(?:\\$ ?)?\\d|(?:\\p{L}+ ){1,5}(?:dollars?|bucks|shares?|coins?))',
+    ),
+    'buy ',
+  ],
+  [
+    re(
+      "(?:ich (?:will|möchte|mag) (?:dabei |da )?(?:höchstens|maximal|nicht mehr als|nur)|i (?:only )?(?:want|am willing|[’']?m willing) to (?:lose|risk)(?: at most| no more than| max| only)?|i don[’']?t want to lose more than) (?<n>\\$? ?\\d[\\d.,]* ?(?:dollars?|bucks|\\$|usd)?)(?: (?:verlieren|riskieren|dabei verlieren))?(?=[,.:;])",
+    ),
+    'risk $<n>',
+  ],
+  [re('(?:einsatz|stake|wager) (?=(?:\\$ ?)?\\d)'), 'für '],
+  [re('back(?:ing)? (?:a |an )?(?:rise|rally|gain|climb) in'), 'long'],
+  [re('back(?:ing)? (?:a |an )?(?:fall|drop|decline) in'), 'short'],
+  ...Object.entries({
+    zweier: 2,
+    dreier: 3,
+    vierer: 4,
+    fünfer: 5,
+    sechser: 6,
+    siebener: 7,
+    achter: 8,
+    neuner: 9,
+    zehner: 10,
+    zwanziger: 20,
+    fünfundzwanziger: 25,
+    fünfziger: 50,
+  }).map(([w, n]): [RegExp, string] => [re(`${w}[- ]?hebel`), `${n}x hebel`]),
+  [re('(?:the )?profits? taken at'), 'target'],
+  [re('(?:looking for|aiming for|going for|i want|ziel sind|ziel ist) (?:an? )?(?=\\d[\\d.,]* ?r(?!\\p{L}))'), 'target '],
+  [re('(?<w>raus|out|exit) (?<p>bei|at) (?<a>[\\d.,]*\\d) (?:oder|or) (?:bei |at )?(?<b>[\\d.,]*\\d)'), '$<w> $<p> $<a>, $<p> $<b> too'],
+  [re('yolo (?=\\$|\\d)'), 'put '],
+  [re('(?:nen |einen |a |an )?(?:fuffi|fuffziger|fünfziger)'), '50 dollar'],
+  [
+    re(
+      "(?<=[.,;!] ?)(?:um|at) \\d{1,2}(?::\\d\\d)?(?: uhr| am| pm)? (?:schau|guck|check|melde|sehe|i[’']?ll (?:check|look|be back)|bin)[^.;,]{0,40}(?=[.!]|$)",
+    ),
+    '',
+  ],
+  [re('^bei (?<n>\\d[\\d.,]*) (?<x>\\p{L}+) (?<d>shorten|longen|kaufen|short|long)'), '$<x> bei $<n> $<d>'],
+  // "…, no just the Dogecoin."
+  [re('(?<=(?:no|nah|nope|nein|nee|actually|wait|sorry),? )just (?:the |do |get )*(?=\\p{L}+(?: one| coins?| trade)?[.!]?$)'), 'only '],
+  // More deeds.
+  [re('(?:heading|going|pointing|moving) (?:south|downhill|lower)|im sinkflug'), 'going down'],
+  [re('(?:heading|going|pointing|moving) (?:north|uphill|higher)'), 'going up'],
+  [re('auf (?:einen )?kurs(?:gewinne?|anstieg|steigerung)'), 'long'],
+  [re('auf (?:einen )?kurs(?:verluste?|rückgang|rutsch|sturz)'), 'short'],
+  [
+    re(
+      `(?:not |nicht |no longer )(?:so )?(?:keen|happy|comfortable|sure|scharf) (?:on|about|with|darauf,?) (?:being|holding|having|staying|sitting) (?<x>(?:long|short) (?:on |in )?\\p{L}+(?: \\p{L}+)?)(?: position)? any ?more`,
+    ),
+    'close my $<x>',
+  ],
+  [
+    re(`(?:i )?(?:don[’\']?t|do not) want to (?:be|stay|remain) (?<x>(?:long|short) (?:on |in )?\\p{L}+(?: \\p{L}+)?) any ?more`),
+    'close my $<x>',
+  ],
+  [
+    re(
+      `(?:happy|glad|ready|fine|content|okay|ok) (?:for|with) (?<x>(?:the|my|that) ${list(40)}) (?:to go|to be (?:closed|sold|shut)|going)(?: now| today)?`,
+    ),
+    'close $<x>',
+  ],
+  [re(`(?:i want to |i[’\']?d like to |let[’\']?s )?(?:be|get) out of (?=(?:the|my|that) \\p{L})`), 'close '],
+  [
+    re(
+      `(?:lose|drop|bin|scrap|kill|bag) (?=(?:the|my) (?:\\p{L}+[ ,]+(?:and |und )?){1,5}(?:shorts?|longs?|trades?|positions?)(?!\\p{L}))`,
+    ),
+    'close ',
+  ],
+  [
+    re(`(?:finish|wrap up|end|conclude|terminate) (?=(?:the|my|that|this) (?:\\p{L}+ ){0,3}(?:short|long|trade|position|bet)(?!\\p{L}))`),
+    'close ',
+  ],
+  [re(`(?:take|pull|get) (?:all )?(?:my|the|all my) (?:money|cash|funds|stake) (?:back )?out of`), 'close'],
+  [
+    re(
+      'take profits? (?:on|bei|beim|in) (?<x>(?:the |my |meinem |dem )?\\p{L}+(?: (?:long|short|trade))?),? (?:alles|all of it|everything|komplett|the lot|the whole lot|the whole thing|ganz)',
+    ),
+    'close $<x>',
+  ],
+  [re('ausbuchen|abschließen|abschliessen|zum abschluss bringen|zu ende bringen'), 'schließen'],
+  [re(`(?<x>(?:den|die|das|meinen?|mein) ${some(34)}) (?:tüten|packen|sacken) wir(?: jetzt| mal| dann)? ein`), 'schließ $<x>'],
+  [re('kann(?:st du)? (?=[^.,;:]{2,40} (?:runter|weg|raus|zu|dicht)(?:[.,!]|$))'), ''],
+  [
+    re('(?:is|are) to be (?:halved|cut in half)|(?:should|can|could|may) be (?:halved|cut in half)|sind zu halbieren|ist zu halbieren'),
+    'halbieren',
+  ],
+  [
+    re(`(?:can|could|may|should) (?<x>(?:the|my|that) ${some(34)}) (?:be given|get|have) (?<y>an? (?:stop(?: loss)?|target|take profit))`),
+    'put $<y> on $<x>',
+  ],
+  [
+    re('let (?<x>(?:the |my )?\\p{L}+(?: (?:long|short|trade))?) (?:run|ride|go on),? (?:but|and|just) (?=(?:put|set|stick|add|give))'),
+    'for $<x> ',
+  ],
+  [
+    re(
+      `(?:(?:i(?:[’\']?ve| have)? changed my|having changed my|i[’\']?ve had a change of) (?:view|mind|opinion|tune|heart) (?:on|about) )(?<x>(?:the |my )?[^,.;:]{2,24}),? (?:so )?(?:put|make|get|turn) (?:me|it) (?<d>long|short)(?: instead| now| please)*`,
+    ),
+    'flip $<x> to $<d>',
+  ],
+  [re(`(?:switch|swap|turn|change|flip) (?<x>(?:the|my) ${some(24)}) over (?:to|into) (?:a |an )?(?<d>long|short)`), 'flip $<x> to $<d>'],
+  [re(`(?:turn|convert|change|make) (?<n>${MONEY}) (?:into|to) (?:some )?(?=\\p{L})`), 'buy $<n> of '],
+  [
+    re(
+      `(?:ich hab(?:e)?|i(?:[’\']?ve)?(?: got| have)?|there(?:[’\']?s| is|[’\']?re)|da sind) (?:noch |still |another )?(?<n>${MONEY}) (?:übrig|left(?: over)?|spare|to spare|rumliegen|rumliegend|lying around|sitting around|frei|free),? ?(?:und |and |so )?(?:pack|steck|put|stick|tu|leg|hau|schieb|drop|move)(?:e|en)? (?:die|das|es|it|them|that|those)(?: bitte| please| mal| all)? (?=in |into |on |auf )`,
+    ),
+    'steck $<n> ',
+  ],
+  [
+    re(
+      `(?:und |and )?(?:von|aus|mit) (?:der kohle|der knete|dem geld|dem erlös|dem gegenwert|dem ertrag)(?: dann| danach| gleich| direkt)* (?<x>[^,.;:\\d$]{2,40}?)(?: (?:kaufen|holen|nehmen|anschaffen|rein|besorgen|erwerben))?(?=[,.;!?]|$)`,
+    ),
+    'und das geld in $<x> stecken',
+  ],
+  [
+    re(
+      '(?:und |and )?vo[nm] (?:gegenwert|erlös|geld|ertrag) (?<x>[^,.;:\\d$]{2,40}?) (?:kaufen|holen|nehmen|anschaffen|besorgen|erwerben)(?=[,.;!?]|$)',
+    ),
+    'und das geld in $<x> stecken',
+  ],
+  [
+    re('(?:and |und )?(?:then |dann )?buy (?<x>[^,.;:\\d$]{2,40}?) (?:davon|damit|from that|with it|with that|out of that)(?=[,.;!?]|$)'),
+    'and put the proceeds into $<x>',
+  ],
+  [re('beides (?:bitte )?(?=[^.]*(?:trade|position)[^.]*(?:münzen|coins))'), ''],
+  [re(`cash(?:es)? out (?:if|when|once) it (?:gets to|hits|reaches|goes to|touches)`), 'close at'],
+  [re('(?:the |my )?(?<x>\\p{L}+(?: one)?) close at(?= (?:\\d|\\p{L}))'), 'close $<x> at'],
+  // Orders that wait.
+  [
+    re(
+      '(?:the|my|that|this|meine?|der|die|das|den) (?:(?:standing|resting|waiting|open|pending|existing|current|bestehende[nrs]?|offene[nrs]?|wartende[nrs]?) )?(?:offer|instruction|order|bid|request|auftrag|order|angebot|gebot) to (?<d>sell|buy) (?:my |the |some |more )?(?<x>\\p{L}+)(?: coins?)? (?:should|is to|needs to|has to|can|must|ought to) (?:come|go|move|drop|be moved|be raised|be lowered|be brought|be set)(?: down| up| back)? to',
+    ),
+    'move my $<x> $<d> order to',
+  ],
+  [
+    re(
+      '(?:cancel|withdraw|scrap|pull|take back|revoke|retract|remove|drop|delete) (?:the|my|that) (?:standing |open |waiting )?(?:offer|instruction|order|bid|request) (?:to|for) (?<d>sell|buy)(?:ing)? (?:my |the |some |more )?(?<x>\\p{L}+)(?: coins?)?',
+    ),
+    'cancel the $<x> $<d> order',
+  ],
+  [
+    re(
+      '(?:the |my )(?<x>\\p{L}+)(?: coin| coins)? (?<d>sale|purchase) (?:can|should|is to|may) (?:come off|go away|be cancel?led|be pulled|be scrapped|disappear)',
+    ),
+    'cancel the $<x> $<d> order',
+  ],
+  [
+    re(
+      '(?:die |der |den |meine |meinen )?(?<x>(?:\\p{L}+[- ])?(?:limit|kauf|verkauf|sell|buy|limit[- ]kauf|limit[- ]verkauf)s?[- ]?(?:order|auftrag)(?: (?:für|bei|auf|in|über) \\p{L}+)?) (?:kann|darf|soll|sollte) (?:entfallen|wegfallen|verschwinden|verfallen|gestrichen werden|storniert werden|gelöscht werden|weg)',
+    ),
+    'storniere $<x>',
+  ],
+  [
+    re(
+      '(?:der|die|den) (?:auftrag|order),? (?<x>\\p{L}+)[- ](?:münzen|coins?) (?:bei|zu|für) (?:\\d[\\d.,]*|\\p{L}+) (?:abzugeben|zu verkaufen|abzustoßen),? (?:soll|muss|kann|ist) (?=auf )',
+    ),
+    'ändere die $<x> verkauf order ',
+  ],
+  [
+    re(
+      '(?:der|die|den) (?:auftrag|order),? (?<x>\\p{L}+)[- ](?:münzen|coins?) (?:bei|zu|für) (?:\\d[\\d.,]*|\\p{L}+) zu kaufen,? (?:soll|muss|kann|ist) (?=auf )',
+    ),
+    'ändere die $<x> kauf order ',
+  ],
+  [
+    re(
+      '(?:für|fuer|bei|beim|for) (?:den |die |der |dem |the |my |meinen? )?(?<x>\\p{L}+)[- ](?<d>nach ?kauf|kauf|verkauf)(?:order|auftrag)? (?:wäre|waere|wären) (?:mir )?(?<n>[\\d.,]*\\d) (?:lieber|besser|angenehmer|recht)(?: als (?:die )?(?:[\\d.,]*\\d))?',
+    ),
+    'ändere die $<x> kauf order auf $<n>',
+  ],
+  [re('(?<=order )be (?:scaled|resized|changed|cut|raised|reduced|increased)(?: up| down)? to'), 'change to'],
+  // How much.
+  [
+    re(
+      '(?:höchstens|hoechstens|maximal|at most|no more than) (?=\\$?\\d[\\d.,]* ?(?:dollar|usd|\\$)? (?:auf|on|bei|beim) [^,.;:]{3,40} (?:riskieren|risk))',
+    ),
+    '',
+  ],
+  [
+    re(
+      `(?:up |down |hoch |runter |nach oben |nach unten )?(?:by |um )(?:\\$ ?)?\\d[\\d.,]*(?: ?(?:dollars?|points?|punkte?|bucks|cents?|\\$))? ?(?:up |down |hoch |runter )?,? ?(?:so (?:that )?it (?:sits|is|lands|ends up|stands)|so ?dass (?:er|es) (?:dann )?) ?(?:at |bei |auf )?(?=\\d)`,
+    ),
+    'to ',
+  ],
+  [
+    re(
+      '\\d[\\d.,]* (?:dollar|punkte?|cent|dollars|points) (?:enger|höher|tiefer|hoch|runter|weiter|tighter|closer|higher|lower) (?=(?:auf|to) \\d)',
+    ),
+    '',
+  ],
+  [re('(?:von|from) \\d+(?:[.,]\\d+)? ?(?:x|fach) (?:up |down |hoch |runter |rauf )?(?=(?:auf|to) \\d+(?:[.,]\\d+)? ?(?:x|fach))'), ''],
+  [
+    re(
+      '(?:place |put in |set |stell |setz )?(?:two|2|zwei) (?<n>\\$ ?\\d[\\d.,]*) limit[- ]?(?:buys?|buy orders?|orders?|käufe) (?:for|of|in|on|für) (?<x>[^,.;:]{2,20}?)[:,]? (?:one |eine? )?(?:at|bei) (?<a>\\d[\\d.,]*\\d) (?:and|und) (?:(?:one|another|the other|eine?) )?(?:at |bei )?(?<b>\\d[\\d.,]*\\d)',
+    ),
+    'buy $<n> $<x> at $<a> and buy $<n> $<x> at $<b>',
+  ],
+  [
+    re(
+      '(?:place |put in |set )?(?:two|three|four|2|3|4) (?:equal |even |same size |identical )?limit[- ]?(?:buys?|buy orders?) (?:for|of|worth|totall?ing) (?<n>\\$ ?\\d[\\d.,]*) (?:of |in )(?<x>[^,.;:]{2,20}?)[:,]? at (?=\\d)',
+    ),
+    'buy $<n> $<x> in equal parts at ',
+  ],
+  // A figure put right.
+  [
+    re(`(?<=(?:nein|ne|nee|no|sorry|wait|nah|ach ne|na warte),? )(?:lieber|doch|rather|make that|better) (?=(?:bei|auf|at|to|\\d|\\$))`),
+    '',
+  ],
+  [
+    re(
+      `(?<=,? ?(?:sorry|no|nein),? )(?<n>\\d[\\d.,]*|\\p{L}+(?: \\p{L}+)?) (?:is what i meant|i meant|meinte ich|war gemeint|is what i mean)`,
+    ),
+    '$<n>',
+  ],
   // When it suits, and how it is meant: no part of the order.
   [
     re(
@@ -121,7 +593,7 @@ export const MORE_SAYINGS: readonly (readonly [RegExp, To])[] = [
   ],
   [
     re(
-      `(?<=${MONEY}) (?:is|are|sind|ist) (?:plenty|enough|genug)|(?<=${MONEY}) (?:reicht|reichen|genügt|genügen|will do|should do|does it)(?: mir| völlig| locker| erstmal| dafür| for (?:now|me))*`,
+      `(?<=${MONEY} )(?:is|are|sind|ist) (?:plenty|enough|genug)|(?<=${MONEY} )(?:reicht|reichen|genügt|genügen|will do|should do|does it)(?: mir| völlig| locker| erstmal| dafür| for (?:now|me))*`,
     ),
     '',
   ],
@@ -409,7 +881,7 @@ export const MORE_SAYINGS: readonly (readonly [RegExp, To])[] = [
       '(?<a>\\p{L}+fach|\\d+(?:[.,]\\d+)? ?x|\\p{L}+ times) (?:ist|is|sind) (?:mir )?(?:(?:bei|beim|auf|on|for) (?<x>[^,.;:]{2,26}?) )?(?:mir |a bit |etwas )?(?:zu|too) (?:viel|hoch|riskant|heiß|much|high|risky|hot|spicy)(?: (?:on|for|bei|beim) (?<y>[^,.;:]{2,26}?))?,? (?:und |and |i think |mach )?(?<b>\\p{L}+fach|\\d+(?:[.,]\\d+)? ?x|\\p{L}+ times) (?:genügt|genuegt|reicht|langt|is enough|is plenty|will do|does it|tut es|wäre besser|is fine|passt)(?: auch| mir| locker)?',
     ),
     (all, ...rest) => {
-      const g = rest.at(-1) as unknown as Record<string, string | undefined>,
+      const g = Object(rest.at(-1)) as Record<string, string | undefined>,
         on = g['x'] ?? g['y'];
       return on ? `change the leverage on ${on} to ${g['b']!}` : all;
     },
@@ -436,8 +908,13 @@ export const MORE_SAYINGS: readonly (readonly [RegExp, To])[] = [
     '$<d> ',
   ],
 ];
-export const said = (sentence: string): string =>
-  MORE_SAYINGS.reduce(
-    (s, [from, to]) => (typeof to === 'string' ? s.replace(from, to) : s.replace(from, to as (all: string) => string)),
-    sentence,
-  );
+const once = (sentence: string): string =>
+  MORE_SAYINGS.reduce((s, [from, to]) => {
+    const now = typeof to === 'string' ? s.replace(from, to) : s.replace(from, to as (all: string) => string);
+    return now === s ? s : now.replace(/ {2,}/g, ' ').trim();
+  }, sentence);
+/** One saying may stand inside another, so what changed is read a second time. */
+export const said = (sentence: string): string => {
+  const now = once(sentence);
+  return now === sentence ? now : once(now);
+};
