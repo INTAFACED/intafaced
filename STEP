@@ -1,1 +1,0 @@
-t = await open(); print(await t.long('BTC', 500)); print(await t.close('BTC', { hold: true })); await t.both('/'); await t.close('DOGE');
