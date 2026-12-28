@@ -3,12 +3,17 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { around } from '../../base/around.ts';
-import first, { HELLO, largest } from './first.ts';
+import first, { largest } from './first.ts';
 import Around, { large } from './index.tsx';
 
 const partial = <T,>(one: Partial<T>): T => one as T;
 let root: Root | null = null;
 const ahead = () => document.getElementById('around-ahead');
+/** It is there as soon as its picture is unpacked. */
+const comes = async () => {
+  first();
+  await vi.waitFor(() => expect(ahead()).not.toBeNull());
+};
 const stands = async () => {
   const at = document.body.appendChild(document.createElement('div'));
   around.show();
@@ -34,15 +39,15 @@ afterEach(async () => {
 
 // Catches: a first picture that isn't the one the window begins with, so that the welcome jumps as soon as the app is here.
 it('is the very picture that the window begins with', async () => {
-  first();
+  await comes();
   const drawn = ahead()!.querySelector('.ar-window')!;
   expect([...drawn.children].map((one) => one.className)).toEqual(['pane', 'edge', 'edge wide', 'rim', 'ar-inside']);
-  await stands();
-  expect(ahead()).toBeNull();
-  const hello = document.querySelector('.ar-hello')!;
   const told = (from: Element) =>
     [...from.children].map((one) => [one.tagName, one.textContent, Object.fromEntries([...one.attributes].map((a) => [a.name, a.value]))]);
-  expect(told(hello)).toEqual(told(Object.assign(document.createElement('div'), { innerHTML: HELLO })));
+  const before = told(ahead()!.querySelector('.ar-hello')!);
+  await stands();
+  expect(ahead()).toBeNull();
+  expect(told(document.querySelector('.ar-hello')!)).toEqual(before);
   expect(document.querySelector('.ar')!.classList).not.toContain('comes');
 });
 
@@ -63,7 +68,7 @@ it.each([
   ['Get started', 'Your desk, your way'],
   ['', 'Welcome to INTAFACED'],
 ])('“%s” pressed before the app is here counts once it is', async (press, then) => {
-  first();
+  await comes();
   for (const one of ahead()!.querySelectorAll('button')) if (one.textContent === press) one.click();
   await stands();
   const now = [...document.querySelectorAll('.ar h1')].filter((one) => !one.closest('[inert]'));
@@ -71,7 +76,7 @@ it.each([
 });
 
 it('goes out of the way of the page’s own word that something is missing', async () => {
-  first();
+  await comes();
   document.body.append(Object.assign(document.createElement('div'), { id: 'stopped' }));
   await vi.waitFor(() => expect(ahead()).toBeNull());
 });

@@ -25,13 +25,17 @@ afterEach(() => {
   document.head.querySelectorAll('link, script').forEach((one) => one.remove());
 });
 
-// Catches: somebody who has been here, comes for one certain market, or holds a phone, met by the welcome for new people; somebody new who gets another page's
-// files, or an empty desk before it; and a reload in the middle of it that throws them out.
+// Catches: somebody who has been here, or comes for one certain market, met by the welcome for new people; somebody new who gets another page's
+// files, the computer's welcome on a phone, or an empty desk before it; and a reload in the middle of it that throws them out.
 it.each([
   ['somebody new', '/', '', 1440, {}, true, 'desk'],
   ['somebody new', '/home', '', 1440, {}, true, 'desk'],
   ['somebody new', '/trade/futures', '?utm_source=x', 1440, {}, true, 'desk'],
-  ['somebody new on a phone', '/', '', 393, {}, false, 'phone'],
+  ['somebody new on a phone', '/', '', 393, {}, true, 'phone'],
+  ['somebody new on a phone, from the film', '/', '?from=film', 393, {}, false, 'phone'],
+  ['somebody new on a phone with a link to a market', '/trade', '?symbol=ETH-PERP', 393, {}, false, 'phone'],
+  ['somebody who has seen it on a phone', '/', '', 393, { kept: 'intafaced.next.around' }, false, 'phone'],
+  ['somebody in the middle of it on a phone', '/trade', '', 393, { kept: 'intafaced.next.around', at: '2' }, true, 'phone'],
   ['somebody new with a link to a market', '/trade/futures', '?symbol=ETH-PERP', 1440, {}, false, 'desk'],
   ['somebody new at a coin', '/coin/BTC', '', 1440, {}, false, 'home'],
   ['somebody who was here', '/', '', 1440, { kept: BEEN_HERE }, false, 'home'],
@@ -49,9 +53,11 @@ it.each([
     vi.stubGlobal('location', { pathname, search, hash: '' });
     vi.stubGlobal('screen', { width: 1440, height: 900 });
     vi.stubGlobal('innerWidth', width);
-    new Function(bootScript(FILES, FRAME, [], undefined, undefined, '/welcome.js'))();
-    expect([...document.head.querySelectorAll('script')].map((one) => one.getAttribute('src'))).toEqual(welcomed ? ['/welcome.js'] : []);
-    expect(draw).toHaveBeenCalledTimes(welcomed ? 0 : 1);
+    new Function(bootScript(FILES, FRAME, [], undefined, undefined, ['/welcome.js'], '/welcome-phone.js'))();
+    const comes = [...document.head.querySelectorAll('script')].map((one) => one.getAttribute('src'));
+    expect(comes).toEqual(welcomed ? [own === 'phone' ? '/welcome-phone.js' : '/welcome.js'] : []);
+    // The film's link has its own first picture.
+    expect(draw).toHaveBeenCalledTimes(welcomed || search.includes('from=film') ? 0 : 1);
     const asked = [...document.head.querySelectorAll('link')].map((one) => one.getAttribute('href'));
     expect(asked).toEqual(expect.arrayContaining(both(own).slice(0, 2)));
   },

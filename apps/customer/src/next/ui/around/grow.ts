@@ -12,7 +12,7 @@ export interface Place {
 const FIRM = 9.6;
 const spring = (u: number): number => 1 - (1 + FIRM * u) * Math.exp(-FIRM * u);
 /** Something heavy that is let go: it sets out without a jerk and lands without a bounce. */
-export const EASE = `linear(${Array.from({ length: 41 }, (_, i) => (spring(i / 40) / spring(1)).toFixed(4)).join(',')})`;
+const EASE = `linear(${Array.from({ length: 41 }, (_, i) => (spring(i / 40) / spring(1)).toFixed(4)).join(',')})`;
 export const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** How the desk has to be drawn to fill `at`, in the desk's own pixels: they are `size` of the window's. */

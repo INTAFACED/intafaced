@@ -9,11 +9,15 @@ import { around } from '../../base/around.ts';
 import { isSearchKey } from '../../base/desk-entry.ts';
 import { pageSize } from '../../base/size.ts';
 import { away } from '../../base/windows.ts';
-import { calm, deskComes, EASE, grows, stands } from './grow.ts';
+import { calm, deskComes, grows, stands } from './grow.ts';
 import { says } from './says.ts';
 import { comes, fails, film, forget, plays as canPlay } from './film.ts';
+import { ahead, answers, carries, enters, grows as opensWide, type Ahead as Soft, type Way } from './entrance.ts';
+import desk from './desk.webp?url';
+import type { Ahead } from './first.ts';
 import { PAGES, type Film as Reel, type Page } from './pages.ts';
 import './first.css';
+import './entrance.css';
 import './around.css';
 
 const [W, H] = [1060, 722],
@@ -298,12 +302,15 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
     page = useSyncExternalStore(watchSize, pageIs),
     [at, turnTo] = useState(() => Math.min(around.begins(), PAGES.length)),
     [opens, open] = useState(false),
-    // Where its first picture stood already, nothing comes in.
-    [comes_] = useState(() => !document.getElementById('around-ahead')),
     root = useRef<HTMLDivElement>(null),
     glass = useRef<HTMLDivElement>(null),
     films = useRef<HTMLDivElement>(null),
     bar = useRef<HTMLDivElement>(null),
+    hello = useRef<HTMLElement>(null),
+    pages = useRef<HTMLElement>(null),
+    /** The way in, and page 1's first picture out of focus: the window opens on it. */
+    way = useRef<Way | null>(null),
+    blurs = useRef<Soft | null>(null),
     hand = useRef<Hand | null>(null),
     small = at === 0,
     /** The page whose pictures are seen: the one they are on, as soon as it has any. */
@@ -399,26 +406,39 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
     back = useCallback(() => turnTo(Math.max(0, at - 1)), [at]);
 
   // The small window opens into the large one, and closes into it again.
-  const was = useRef(small);
+  const was = useRef(small),
+    widens = useRef<Way | null>(null);
   useLayoutEffect(() => {
     if (was.current === small || !glass.current) return;
     was.current = small;
-    if (calm()) return;
-    const [a, b] = small ? [[W, H] as const, [432, 292] as const] : [[432, 292] as const, [W, H] as const];
-    const run = glass.current.animate(
-      { width: [`${a[0]}px`, `${b[0]}px`], height: [`${a[1]}px`, `${b[1]}px`] },
-      { duration: 640, easing: EASE },
-    );
-    return () => run.cancel();
+    way.current?.finish();
+    const run = (widens.current = opensWide({
+      glass: glass.current,
+      from: small ? [W, H] : [432, 292],
+      hello: hello.current!,
+      page: pages.current!,
+      screen: films.current!,
+      bar: bar.current!,
+      soft: blurs.current,
+      back: small,
+    }));
+    return () => run.off();
   }, [small]);
+  // They are on the second page before the first one stood.
+  useLayoutEffect(() => void (at > 1 && widens.current?.finish()), [at]);
+  useEffect(() => {
+    const off = [...root.current!.querySelectorAll<HTMLElement>('.ar-button')].map((one) => answers(one, glass.current));
+    return () => off.forEach((one) => one());
+  }, []);
 
   // It has the keyboard for as long as it stands there. The window itself, so no button wears a ring before somebody uses a key.
   useLayoutEffect(() => {
     if (!glass.current?.contains(document.activeElement) || document.activeElement?.closest('[inert]'))
       glass.current?.focus({ preventScroll: true });
   }, [at]);
+  const came = useRef(false);
   const keys = useEffectEvent((e: KeyboardEvent) => {
-    if (around.read() !== 'open' || e.isComposing || document.querySelector('dialog[open]')) return;
+    if (!came.current || around.read() !== 'open' || e.isComposing || document.querySelector('dialog[open]')) return;
     if (told?.tries && isSearchKey(e)) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -459,12 +479,98 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
     addEventListener('keydown', hear, true);
     return () => removeEventListener('keydown', hear, true);
   }, []);
+  /** The window is theirs from here on, and what they pressed on the picture before it counts. */
   const begins = useEffectEvent(() => {
+    came.current = true;
+    root.current!.style.visibility = '';
     const pressed = around.takesOver();
+    glass.current?.focus({ preventScroll: true });
     if (pressed === 'on') on();
     else if (pressed === 'skip') void goes();
   });
-  useLayoutEffect(() => begins(), []);
+  // Where the picture before the app is still on its way in, the window takes its place once that rests. Opened from their own desk, it comes in the same way.
+  const comesIn = useEffectEvent((): (() => void) => {
+    const all = root.current!,
+      before: Ahead | null = around.ahead();
+    let off = false;
+    const softens = (): void => {
+      const src = PAGES[0]?.film?.first;
+      if (off || calm() || !src) return;
+      const first = new Image();
+      first.src = src;
+      first.decode().then(
+        () => {
+          // Made while nothing moves. Without it the page only becomes brighter.
+          if (off || !small) return;
+          try {
+            blurs.current = ahead(first, 1040, 612);
+          } catch {
+            blurs.current = null;
+          }
+        },
+        () => undefined,
+      );
+    };
+    const stands = (): void => {
+      if (off) return;
+      begins();
+      softens();
+    };
+    const comes = (from?: HTMLImageElement): void => {
+      if (off || came.current) return;
+      begins();
+      try {
+        if (!from) throw new Error('No picture');
+        // Their own desk stands behind it for as long as the picture comes over it.
+        all.style.background = 'none';
+        way.current = enters({
+          root: all,
+          desk: from,
+          glass: glass.current!,
+          words: hello.current!,
+          shade: all.querySelector<HTMLElement>('.ar-shade'),
+          dark: true,
+        });
+        void way.current.rests.then(() => {
+          all.style.background = '';
+          softens();
+        });
+      } catch {
+        all.style.background = '';
+        all.classList.add('comes');
+      }
+    };
+    if (before) {
+      if (before.way) {
+        way.current = before.way;
+        all.style.visibility = 'hidden';
+        void before.way.rests.then(() => {
+          if (!off) carries(before, all);
+          stands();
+        });
+      } else stands();
+    } else if (at) begins();
+    else {
+      all.style.visibility = 'hidden';
+      const from = new Image();
+      from.src = desk;
+      const late = setTimeout(comes, 2_000);
+      from.decode().then(
+        () => comes(from),
+        () => comes(),
+      );
+      return () => {
+        off = true;
+        clearTimeout(late);
+        way.current?.off();
+      };
+    }
+    return () => {
+      off = true;
+      way.current?.off();
+    };
+  });
+  useLayoutEffect(() => comesIn(), []);
   // The browser's own Back leads away from it.
   useEffect(() => {
     const left = (): void => around.over();
@@ -477,7 +583,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
   return (
     <div
       ref={root}
-      className={['ar', comes_ && 'comes', is === 'leaves' && 'leaves'].filter(Boolean).join(' ')}
+      className={is === 'leaves' ? 'ar leaves' : 'ar'}
       style={page === 1 ? undefined : { zoom: 1 / page }}
       role="dialog"
       aria-modal="true"
@@ -492,18 +598,18 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
         <i className="edge wide" />
         <i className="rim" />
         <div className="ar-inside">
-          <section className={small ? 'ar-hello on' : 'ar-hello'} inert={!small}>
+          <section ref={hello} className={small ? 'ar-hello on' : 'ar-hello'} inert={!small}>
             <img src="/brand/mark-small.svg" alt="" draggable={false} />
             <h1>Welcome to INTAFACED</h1>
             <p>One trading desk for crypto, US stocks, gold and oil.</p>
             <button type="button" className="ar-button" onClick={on}>
-              Get started
+              <span>Get started</span>
             </button>
             <button type="button" className="ar-quiet" onClick={() => void goes()}>
               Skip
             </button>
           </section>
-          <section className={small ? 'ar-page' : 'ar-page on'} inert={small}>
+          <section ref={pages} className={small ? 'ar-page' : 'ar-page on'} inert={small}>
             <div ref={films} className="ar-films">
               {PAGES.map((one, i) =>
                 one.film && (Math.abs(i + 1 - at) <= 1 || i + 1 === seen) ? (
@@ -564,7 +670,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
                     Back
                   </button>
                   <button type="button" className="ar-button" onClick={on}>
-                    {last ? 'Open desk' : 'Continue'}
+                    <span>{last ? 'Open desk' : 'Continue'}</span>
                   </button>
                 </div>
                 <div className="foot">

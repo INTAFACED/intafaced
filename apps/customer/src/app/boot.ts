@@ -87,7 +87,7 @@ export const bootScript = (
   sheets: readonly string[] = [],
   rest?: string,
   last?: string,
-  around?: string,
+  around: readonly string[] = [],
   aroundPhone?: string,
 ) => `(function () {
   try {${askEarly}
@@ -98,7 +98,7 @@ export const bootScript = (
   var page = ${JSON.stringify(PAGES)}[path] || 'home';
   // Somebody new is shown around first, over the desk that this ends at. What this visit keeps from now on says nothing about that any more.
   // A phone gets its own (\`next/ui/phone-around/\`), and the film's link leads it elsewhere.
-  var isNew = false, shows = narrow ? ${JSON.stringify(aroundPhone ?? '')} : ${JSON.stringify(around ?? '')};
+  var isNew = false, shows = narrow ? ${JSON.stringify(aroundPhone ?? '')} : ${JSON.stringify(around[0] ?? '')};
   if (shows && !(narrow && /[?&]from=film(&|$)/.test(location.search))) try {
     isNew = window.__ifcAround = (${comesNew})(location, Object.keys(localStorage));
     isNew = isNew || ((narrow ? /^[/](home|trade([/]futures)?)?$/ : /^[/](home|trade[/]futures)?$/).test(path) && sessionStorage.getItem('intafaced.next.around.at') !== null);
@@ -200,6 +200,14 @@ export const bootScript = (
     first.crossOrigin = '';
     first.src = shows;
     first.setAttribute('fetchpriority', 'high');
+    // What it brings along is asked for with it.
+    (narrow ? [] : ${JSON.stringify(around.slice(1))}).forEach(function (href) {
+      var beside = document.createElement('link');
+      beside.rel = 'modulepreload';
+      beside.setAttribute('fetchpriority', 'high');
+      beside.setAttribute('href', href);
+      document.head.append(beside);
+    });
     document.head.append(first);
     // Its words wait for the desk's own letters, so they never change their shape.
     if (letters) try { document.fonts.add(new FontFace(narrow ? 'Glass' : 'Inter', 'url(' + letters + ')', narrow ? { weight: '200 900', stretch: '100% 104%', display: 'swap' } : { weight: '400 900' })); } catch (e) {}
@@ -445,7 +453,10 @@ export function pageBoot(small: (script: string) => string = (script) => script,
       const lasts = filesOf(bundle, LAST).scripts;
       if (lasts.length > 1) return this.error(`page-boot: the last picture needs ${lasts.join(', ')}, so it would come a step later`);
       const firsts = filesOf(bundle, AROUND).scripts;
-      if (firsts.length > 1) return this.error(`page-boot: the welcome needs ${firsts.join(', ')}, so it would come a step later`);
+      if (firsts.length > 2)
+        return this.error(
+          `page-boot: the welcome needs ${firsts.join(', ')}. It stands before the app, so nothing of the app may come with it`,
+        );
       const phones = filesOf(bundle, AROUND_PHONE).scripts;
       if (phones.length > 1)
         return this.error(`page-boot: the way around on a phone needs ${phones.join(', ')}, so it would come a step later`);
@@ -458,7 +469,7 @@ export function pageBoot(small: (script: string) => string = (script) => script,
           sheets,
           rest && base + rest,
           lasts[0] && base + lasts[0],
-          firsts[0] && base + firsts[0],
+          firsts.map((name) => base + name),
           phones[0] && base + phones[0],
         ),
       );

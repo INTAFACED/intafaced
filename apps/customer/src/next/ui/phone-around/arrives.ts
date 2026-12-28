@@ -33,7 +33,8 @@ export function shows(
   if (!host.animate) return over();
   if (calm || !stage) {
     glass.animate([{ opacity: 1 }, { opacity: 0 }], { duration: calm ? 120 : 180, easing: 'ease-out', fill: 'forwards' });
-    host.animate([{ opacity: 1 }, { opacity: 0 }], { duration: calm ? 160 : 340, easing: 'ease-out', fill: 'forwards' }).onfinish = over;
+    host.animate([{ opacity: 1 }, { opacity: 0 }], { duration: calm ? 160 : 340, easing: 'ease-out', fill: 'forwards' });
+    setTimeout(over, calm ? 160 : 340);
     return;
   }
   // Every place is read before the first part moves.
