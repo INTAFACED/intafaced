@@ -1,0 +1,36 @@
+// Past days made up for this look: this machine keeps none.
+const DAYMS = 86400000, first = Math.floor(Date.now() / DAYMS) * DAYMS - 90 * DAYMS;
+const past = (base, k) => { const close = Array.from({ length: 90 }, (_, i) => (base * (1 + 0.03 * Math.sin(i / 3) + 0.004 * k * Math.sin(i * k))).toFixed(2));
+  const at = new Date(first).toISOString(); return { firstDay: at, close, since: at, top: { at, price: (base * 1.2).toFixed(2) }, weekAgo: null }; };
+const markets = Object.fromEntries([['SP500', 7400], ['XYZ100', 27700], ['JP225', 50000], ['TSM', 300], ['NVDA', 180], ['KR200', 600], ['MU', 250], ['GOLD', 3600]].map(([s, b], i) => [`xyz:${s}-PERP`, past(b, i + 1)]));
+await page.context().addInitScript((data) => {
+  const real = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const href = String(input?.url ?? input), res = await real(input, init);
+    if (!href.includes('marketDays')) return res;
+    const url = new URL(href, location.href);
+    if (!url.pathname.endsWith('/together')) return new Response(JSON.stringify({ result: { data } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    const json = await res.json(), i = url.searchParams.getAll('ask').findIndex((x) => x.includes('marketDays'));
+    window.wasDays = JSON.stringify(json.answers?.[i] ?? json).slice(0, 200);
+    json.answers[i] = { status: 200, body: { result: { data } } };
+    return new Response(JSON.stringify(json), { status: res.status, headers: { 'content-type': 'application/json' } });
+  };
+}, { kept: true, markets });
+const measure = () => page.evaluate(() => [...document.querySelectorAll('.coin-main')].filter((m) => m.clientWidth).map((m) => {
+  const p = m.querySelector('.c-name p'), row = m.querySelector('.c-alike'), end = row?.getBoundingClientRect().bottom;
+  const seen = row ? [...row.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().bottom <= end + 1).map((b) => b.querySelector('b').textContent + (b.querySelector('b').scrollWidth > b.querySelector('b').clientWidth ? ' CUT' : '')) : null;
+  return JSON.stringify({ panel: m.clientWidth, name: p.textContent, has: p.clientWidth, needs: p.scrollWidth, inRow: row?.querySelectorAll('button').length, seen });
+}).join());
+await page.reload(); await page.waitForTimeout(4000);
+await page.getByRole('tab', { name: 'Markets', exact: true }).click({ timeout: 8000 });
+const pick = async (group, name) => {
+  await page.getByText(group, { exact: true }).filter({ visible: true }).first().click({ timeout: 5000 });
+  await page.waitForTimeout(500);
+  await page.getByText(name, { exact: true }).filter({ visible: true }).last().click({ timeout: 5000 });
+  await page.waitForTimeout(2500);
+};
+await pick('Indexes', 'S&P 500');
+print(page.url(), await measure(), await t.snap('SP500'));
+for (const w of [1280, 1366, 1480, 1536, 1600, 1710]) { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(700); print(w, await measure()); if (w === 1536) print(await t.snap('SP500-1536')); }
+await page.setViewportSize({ width: 1440, height: 900 });
+print(await page.evaluate(() => window.wasDays));
