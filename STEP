@@ -1,13 +1,10 @@
-print(await t.long('ETH', 40000, { leverage: 20, stop: false }));
-globalThis.lose = async (page) => {
-  let release = false; const seen = [];
-  const cut = (what) => async (route) => { if (release) return route.fallback(); seen.push(what); return route.abort('connectionreset').catch(() => {}); };
-  await page.route('**/api/v1/venue/submit', cut('submit'));
-  await page.route('**/api/v1/venue/orders/by-client-id**', cut('lookup'));
-  await page.route('**/venueAction.settle**', cut('settle'));
-  return { seen, go: () => { release = true; } };
-};
-globalThis.lost = await lose(page);
-try { print(await t.long('BTC', 1000, { stop: false })); } catch (e) { print('as wanted: ' + String(e.message).slice(0, 300)); }
-print([...new Set(lost.seen)].join());
-print(await t.snap('desk-1-no-answer'));
+const notices = () => page.locator('.notice').allTextContents();
+await page.getByRole('button', { name: 'Back to desk' }).click();
+await kit.wait(6000);
+print('foot', (await page.locator('.foot .warn').allTextContents()).join(' | '));
+print('notices', await notices());
+print(await t.snap('desk-2-waiting'));
+// another order is being reviewed when the answer comes
+await page.evaluate(() => 0);
+const row = page.getByRole('button', { name: /^(Close|Close all|Half)\b/ }).filter({ visible: true });
+print('buttons', await row.allTextContents());
