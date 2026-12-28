@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:'Set $425 limit from tomorrow'}).click(); await t.draws(60); await t.snap('limit-review');
-let y=await page.locator('body').innerText(); const i=y.indexOf('Counts from'); print(y.slice(Math.max(0,i-300), i+500));
+await page.keyboard.press('Enter'); await t.draws(60); await t.snap('limit-review2');
+let y=await page.locator('body').innerText(); const i=y.indexOf('Counts from'); print(y.slice(Math.max(0,i-400), i+500));
