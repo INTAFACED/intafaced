@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FocusEvent, type PointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import type { Dec, Market, Side } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';
 import { abs, cmp, div, sub } from '../../../base/dec';
@@ -45,12 +46,13 @@ export function StopHistory({ m, anchor, stop, side }: { m: Market; anchor: Dec;
   );
 }
 
-type Point = { x: number; y: number; price: Dec };
+type Point = { x: number; y: number; price: Dec; root: Element };
 export function usePricePoint() {
   const [point, set] = useState<Point | null>(null);
   function show(e: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>) {
     const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-price]') : null;
-    if (!el?.dataset.price) {
+    const root = el?.closest('.summit');
+    if (!el?.dataset.price || !root) {
       set(null);
       return;
     }
@@ -59,7 +61,7 @@ export function usePricePoint() {
     const x = rect.left > 250 ? rect.left - 240 : Math.min(rect.right + 10, room.w - 240);
     const y = Math.min(room.h - 175, Math.max(8, rect.top - 55));
     const price = el.dataset.price;
-    set((last) => (last?.price === price && last.x === x && last.y === y ? last : { price, x, y }));
+    set((last) => (last?.price === price && last.x === x && last.y === y && last.root === root ? last : { price, x, y, root }));
   }
   const clear = () => set(null);
   useEffect(() => {
@@ -76,8 +78,8 @@ export function usePricePoint() {
   }, [point]);
   return { point, show, clear };
 }
-/** Every box is a layer of its own, and a fixed place in it counts from the box's corner. In the browser's top layer it counts from the window's. */
-const onTop = (card: HTMLElement | null) => card?.showPopover?.();
+/** Drawn on the desk itself, as `MarketPeek` is: every box is a layer of its own, and a fixed place in it counts from the box's corner.
+ * Not a popover: an open one means that something lies over the desk, and then its keys are off. */
 export function PriceStudy({ point, m }: { point: Point; m: Market }) {
   const p = usePlug(),
     account = useFeed(p.account),
@@ -90,16 +92,8 @@ export function PriceStudy({ point, m }: { point: Point; m: Market }) {
     return null;
   const result = p.whatIf({ [m.id]: point.price }),
     r = result.positions.find((x) => x.market === m.id);
-  return (
-    <div
-      // A new card for each row: one that moved to another window with its box has left the top layer, and would stay hidden.
-      key={`${point.price} ${point.x} ${point.y}`}
-      role="tooltip"
-      popover="manual"
-      ref={onTop}
-      className="priceStudy"
-      style={{ left: point.x, top: point.y }}
-    >
+  return createPortal(
+    <div role="tooltip" className="priceStudy" style={{ left: point.x, top: point.y }}>
       <Pair
         name={
           <b>
@@ -120,6 +114,7 @@ export function PriceStudy({ point, m }: { point: Point; m: Market }) {
       <Pair name="Open P&L">
         <span className={tone(result.openProfit)}>{cash(result.openProfit, true)}</span>
       </Pair>
-    </div>
+    </div>,
+    point.root,
   );
 }

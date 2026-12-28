@@ -2530,11 +2530,6 @@
 .summit {
   & .priceStudy {
     position: fixed;
-    /* The browser's own look of a popover is taken back: its place in the middle, its ink and its scrollbar. */
-    inset: auto;
-    margin: 0;
-    color: inherit;
-    overflow: visible;
     z-index: 9;
     pointer-events: none;
     background: var(--glass);
