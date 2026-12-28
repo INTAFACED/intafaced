@@ -1,5 +1,6 @@
 /** What the search says where no row fits the words: a question about the person's own account gets its answer, everything else "No matches". */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { inOurWords } from '../../base/command/our-words.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
 import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { Change, Live, Plug } from '../../plug';
@@ -7,10 +8,10 @@ import type { Away } from '../../plug/markets';
 import type { Told } from '../../plug/rest';
 import { dollars } from '../../base/dollars.ts';
 import { notPaid, paidThen } from '../../base/paid-then.ts';
-import { asksMissed, asksSafe, namedIn } from '../glass/stage-ask.ts';
+import { asksMissed, asksNext, asksSafe, namedIn } from '../glass/stage-ask.ts';
 import type { toldOf } from '../glass/stage-told.ts';
 import { useMissed } from './after/Line';
-import { cash, Pair, tone, useFeed, usePlug, val } from './core';
+import { cash, Pair, tone, useFeed, usePlug, useShell, val } from './core';
 
 const LOADING = { is: 'loading' } as const;
 const NEVER: Live<never> = { read: () => LOADING, watch: () => () => undefined };
@@ -71,6 +72,37 @@ function Safe({ asked, clear }: { asked: string; clear: () => void }) {
   return told ? <Said told={told} /> : <NoMatches asked={asked} clear={clear} />;
 }
 
+/** "What comes next?": Home's own list. The page with all of it is Home's too, so it leads there. */
+function Next({ asked, clear }: { asked: string; clear: () => void }) {
+  const p = usePlug(),
+    { go, connected } = useShell(),
+    home = useHome();
+  for (const feed of [
+    p.positions,
+    p.orders,
+    p.dangers,
+    p.quotes,
+    p.markets,
+    p.owned ?? NEVER,
+    p.daily?.alerts ?? NEVER,
+    p.money?.moves ?? NEVER,
+    p.money?.gaps ?? NEVER,
+  ])
+    useFeed<unknown>(feed);
+  if (!home) return <div className="pending">Searching…</div>;
+  const told = home === 'missing' ? null : home.toldOf(p, asked);
+  if (!told) return <NoMatches asked={asked} clear={clear} />;
+  return (
+    <Said told={told}>
+      {connected && told.page && (
+        <button type="button" className="minor" onClick={() => go('activity', undefined, 'next')}>
+          {told.page[0]}
+        </button>
+      )}
+    </Said>
+  );
+}
+
 const DAY = 86_400_000;
 /** "What happened while I was away?": Home's sum in Home's words, and under it what the desk's own line tells: what closed, filled or was refused. */
 function Missed({ asked, clear }: { asked: string; clear: () => void }) {
@@ -128,7 +160,7 @@ function NoMatches({ asked, clear }: { asked: string; clear: () => void }) {
 
 export function Answer({ text, clear }: { text: string; clear: () => void }) {
   const p = usePlug(),
-    asked = text.trim();
+    asked = inOurWords(text).trim();
   // what was paid is read from these, and only while somebody watches them
   useFeed<unknown>(p.rest?.paid ?? NEVER);
   useFeed(p.events);
@@ -157,6 +189,7 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
         ))}
       </div>
     );
+  if (asksNext(asked)) return <Next asked={asked} clear={clear} />;
   if (asksSafe(asked)) return <Safe asked={asked} clear={clear} />;
   // Of an account somebody only looks at, nobody knows when they left it.
   return asksMissed(asked) && val(p.who.read())?.as === 'person' && p.mode !== 'watching' ? (

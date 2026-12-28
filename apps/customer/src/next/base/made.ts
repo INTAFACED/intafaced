@@ -20,7 +20,7 @@ export const gainOf = (worth: Dec | null, made: Dec | null | undefined): Dec | n
   worth == null || made == null ? null : rate(made, sub(worth, made));
 /**
  * A gain beside the sum it ends at. While it can't be counted again its last answer stays, and the sum beside it goes on: then it waits, because it would
- * say something else than every other room says of the same sum.
+ * say something else than every other room says of the same sum. One that begins only after a trade of theirs waits too: it would say that nothing changed.
  */
 export const madeUntil = (k: Known<Change>, sum: Dec | null | undefined): Change | null =>
-  k.is === 'known' || (k.is === 'old' && sum && cmp(abs(sub(k.value.to, sum)), '0.01') < 0) ? k.value : null;
+  (k.is === 'known' || (k.is === 'old' && sum && cmp(abs(sub(k.value.to, sum)), '0.01') < 0)) && !k.value.misses ? k.value : null;

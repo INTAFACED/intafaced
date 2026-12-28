@@ -223,6 +223,8 @@ export const nowherePage = (x: Nowhere): Page => ({ k: 'told', good: true, ...x 
 export function pageAt(at: Visit | undefined): Page | null {
   const none = at?.room === 'home' ? nowhereOf(at.part) : null;
   if (none) return nowherePage(none);
+  // The desk has no such page of its own, and leads here.
+  if (at?.room === 'activity' && at.part === 'next') return { k: 'next' };
   if (at?.room === 'account') return { k: 'account', ...(at.part && ACTS[at.part] ? { act: ACTS[at.part]! } : {}) };
   if (at?.room === 'help') return { k: 'account', act: ACTS['support']! };
   if (at?.room === 'coin' && at.part) return { k: 'coin', id: at.part };

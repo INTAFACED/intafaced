@@ -18,6 +18,19 @@ import { shrinkButton, tightenButton } from './shared-words.ts';
 
 export { questionOf, type Question, type Intent } from './question-words.ts';
 
+/** Everything they have, in the figures that stand on Home. */
+export interface WholeMoney {
+  total: Dec;
+  /** It is the last whole one, of this time, because a place doesn't answer. Null: it is of now. */
+  had: { at: string } | { on: string } | null;
+  /** What nobody could read, a sentence each. `total` is then without it, or of before. */
+  unread: readonly string[];
+  /** The list "What you own". A null value has no price now, and `total` is without it. */
+  lines: readonly { of: { dollars: 'trading' | 'wallet' | 'spending' | 'on its way' } | { coin: string }; value: Dec | null }[];
+  /** A copied account stands in trading, and the total is that account alone. */
+  copied: boolean;
+}
+
 export interface QuestionFacts {
   now: number;
   /** The app supplies its winning sentence and the walk verdict. Public readers can supply the night's judge directly. */
@@ -33,6 +46,8 @@ export interface QuestionFacts {
   orders?: readonly Order[] | null;
   moves?: readonly Move[] | null;
   equity?: Dec | null;
+  /** Null: nobody can say it now. Not there: this reader knows the trading account alone, and says so. */
+  whole?: WholeMoney | null;
   /** What a stop did in the last twelve hours. Null: it can't be read, or no fresh price is there. */
   sold?: StopSoldNow | null;
   withdrawable?: Dec | null;
@@ -159,6 +174,73 @@ function dearest(named: MarketId | null, f: QuestionFacts): MarketId | null {
     if (cost !== null && before !== null && cmp(cost, before) > 0) most = i;
   });
   return bare[most]!.market;
+}
+
+/** An amount exactly as Home writes it. */
+const onHome = (x: Dec, de: boolean): string => {
+  const [text, minus] = [money(abs(x)), money(x).startsWith('−') ? '−' : ''];
+  return minus + (de ? text.replace(/[,.]/g, (c) => (c === '.' ? ',' : '.')) + ' USD' : '$' + text);
+};
+/** More coins than this are counted: the sentence has to be read at a glance. */
+const COINS = 3;
+const DOLLARS = {
+  trading: ['in dollars in trading', 'als Dollar im Handel'],
+  wallet: ['in dollars in your wallet', 'als Dollar in deiner Wallet'],
+  spending: ['in dollars to spend', 'als Dollar zum Ausgeben'],
+  'on its way': ['in dollars on its way', 'als Dollar unterwegs'],
+} as const;
+/** Where it lies, in one sentence. Empty: there is nothing to tell apart. */
+function whereItLies(lines: WholeMoney['lines'], de: boolean): string {
+  const some = lines.flatMap(({ of, value }) => (value === null || money(value) === money('0') ? [] : [{ of, value }]));
+  const coins = some.flatMap(({ of, value }) => ('coin' in of ? [{ name: of.coin, value }] : [])).sort((a, b) => cmp(b.value, a.value));
+  const named = coins.slice(0, coins.length > COINS + 1 ? COINS : coins.length);
+  const rest = coins.length - named.length;
+  const parts = [
+    ...some.flatMap(({ of, value }) => ('dollars' in of ? [`${onHome(value, de)} ${DOLLARS[of.dollars][de ? 1 : 0]}`] : [])),
+    ...named.map((c) => `${onHome(c.value, de)} in ${c.name}`),
+    // Without an amount: this sum stands nowhere on Home.
+    ...(rest ? [de ? `der Rest in ${rest} weiteren Coins` : `the rest in ${rest} other coins`] : []),
+  ];
+  if (!parts.length) return '';
+  const listed = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ${de ? 'und' : 'and'} ${parts.at(-1)!}` : parts[0]!;
+  return de ? `Das sind ${listed}` : `That is ${listed}`;
+}
+/** "How much do I have": Home's own total and where it lies. A part never stands as the whole. */
+function everything(w: WholeMoney | null, trading: Dec | null | undefined, de: boolean): Reply | null {
+  if (!w || !valid(w.total)) {
+    if (!valid(trading)) return null;
+    const v = onHome(trading, de);
+    return reply(de ? `Du hast ${v} im Handel. Der Rest ist gerade nicht bekannt` : `You have ${v} in trading. The rest isn’t known now`);
+  }
+  const v = onHome(w.total, de);
+  const dark = w.lines.flatMap(({ of, value }) => (value === null && 'coin' in of ? [of.coin] : []));
+  const missing = [
+    w.unread.length === 0
+      ? ''
+      : de
+        ? 'Ein Teil konnte nicht gelesen werden'
+        : w.unread.length > 1
+          ? `${w.unread.length} places couldn’t be read`
+          : trimEnd(w.unread[0]!),
+    dark.length === 0
+      ? ''
+      : dark.length > 1
+        ? de
+          ? `${dark.length} Coins haben gerade keinen Preis und sind nicht mitgezählt`
+          : `${dark.length} coins have no price now and aren’t counted`
+        : de
+          ? `${dark[0]!} hat gerade keinen Preis und ist nicht mitgezählt`
+          : `${dark[0]!} has no price now and isn’t counted`,
+  ];
+  // What is listed is of now, and never the parts of a total of before.
+  const why = [w.had ? '' : whereItLies(w.lines, de), ...missing].filter(Boolean).join('. ');
+  if (w.had) {
+    const [en, german] = 'at' in w.had ? [`at ${w.had.at}`, `um ${w.had.at}`] : [`on ${w.had.on}`, `am ${w.had.on}`];
+    return reply(de ? `Was du ${german} hattest: ${v}` : `What you had ${en}: ${v}`, 'answer', why);
+  }
+  if (w.unread.length) return reply(de ? `Was gelesen werden konnte: ${v}` : `What could be read: ${v}`, 'answer', why);
+  if (w.copied) return reply(de ? `Deine Kopie ist ${v} wert` : `Your copy is worth ${v}`, 'answer', why);
+  return reply(de ? `Du hast ${v}` : `You have ${v}`, 'answer', why);
 }
 
 /** Safe money that Money calls short, and how much of it Money offers to move. */
@@ -495,6 +577,7 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     }
     case 'balance':
     case 'withdrawable': {
+      if (intent === 'balance' && !q.trading && f.whole !== undefined) return everything(f.whole, f.equity, de) ?? unknown;
       const value = intent === 'balance' ? f.equity : f.withdrawable;
       if (!valid(value)) return unknown;
       // The worth as Home writes it. What can leave is never said higher than it is.

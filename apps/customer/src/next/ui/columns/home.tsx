@@ -128,6 +128,17 @@ export function useSoon(): Soon[] {
   useOtherLines(plug);
   return soon(plug);
 }
+const guardOf = (positions: readonly Position[] | null): string =>
+  positions?.some((p) => p.side === 'short') ? 'auto-close' : 'auto-sell';
+/** An exit that nobody could read may stand there all the same. Null: all of them were read. */
+export function guardsUnread(plug: Plug): string | null {
+  const positions = known(plug.positions.read());
+  return (plug.owned && known(plug.money?.gaps?.read())?.some((g) => !g.aside && g.id === 'trading')) ||
+    positions?.some((p) => p.guardsRead !== 'known') ||
+    known(plug.owned?.read())?.some((c) => c.stopsRead !== 'known')
+    ? `Some ${guardOf(positions)}s and targets aren’t known right now.`
+    : null;
+}
 /** Every source that can put a row here must have answered before the list can say none. */
 export function waitingFor(plug: Plug, timed = false) {
   const of: Live<unknown>[] = [plug.positions, plug.orders];
@@ -138,23 +149,18 @@ export function waitingFor(plug: Plug, timed = false) {
   const positions = known(plug.positions.read()),
     fired = positions?.find((p) => p.fired),
     blind = known(plug.daily?.alerts.read())?.list.find((a) => !a.on && a.state === 'blind'),
-    unread =
-      (plug.owned && known(plug.money?.gaps?.read())?.some((g) => !g.aside && g.id === 'trading')) ||
-      positions?.some((p) => p.guardsRead !== 'known') ||
-      known(plug.owned?.read())?.some((c) => c.stopsRead !== 'known');
-  const hasShort = Boolean(positions?.some((p) => p.side === 'short'));
-  const guard = hasShort ? 'auto-close' : 'auto-sell';
+    unread = guardsUnread(plug);
   const none = fired?.fired
     ? stillGoes({ side: fired.side, fired: fired.fired }, baseOf(plug, fired.market), many)
     : blind
       ? `${baseOf(plug, blind.market)} alert, ${alertStateLabel(blind)}`
       : unread
-        ? `Some ${guard}s and targets aren’t known right now.`
+        ? unread
         : timed
           ? known(plug.money?.moves.read())?.some((m) => m.unread)
             ? 'Reading what waits…'
             : 'Nothing waits for a time or a price.'
-          : `No ${guard}, target, order or alert waits for a price.`;
+          : `No ${guardOf(positions)}, target, order or alert waits for a price.`;
   return { what: 'What waits', of, none };
 }
 
@@ -276,9 +282,10 @@ export function Brings({ x, className = '' }: { x: Soon; className?: string }): 
       return own ? coinAhead(own) : null;
     }),
     v = exit || x.id === 'funding' ? ((trade.is === 'known' ? trade.value : null) ?? (coin.is === 'known' ? coin.value : null)) : x.brings;
-  const amount = v && x.asset && x.asset !== 'USDC' ? `${many(v, 32)} ${x.asset}` : v ? cash(v, true) : '';
-  return <span className={`${className} ${v ? tone(v) : ''}`}>{amount}</span>;
+  return <span className={`${className} ${v ? tone(v) : ''}`}>{broughtWords(v, x.asset)}</span>;
 }
+export const broughtWords = (v: Dec | null, asset?: string): string =>
+  v && asset && asset !== 'USDC' ? `${many(v, 32)} ${asset}` : v ? cash(v, true) : '';
 export function SoonRow({ x }: { x: Soon }): JSX.Element {
   return (
     <Row

@@ -486,7 +486,7 @@ export class Engine {
     }
     // Both halves say what they are, right where they begin.
     const c = held(this.plug.change(rangeOf(this.line.span), 'everything').read()),
-      by = c ? toPixel(exactGain(c)) : null;
+      by = c && !c.misses ? toPixel(exactGain(c)) : null;
     if (drawn && seen.length > 2 && by !== null) {
       const s = `${spanOf(this.line.span).says}  `,
         w = g.measureText(s).width,

@@ -7,6 +7,7 @@ import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
 import { badNumberIn, numbersIn, priceWord } from '../../base/command/numbers.ts';
+import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
@@ -31,6 +32,11 @@ export const asksSafe = (text: string): boolean =>
 /** "What happened while I was away?", "What did I miss?": what became of everything since they left. */
 export const asksMissed = (text: string): boolean =>
   /\b(while|since|when) i (was|left|am|'?m)\b|\bdid i miss\b|^what(?: is|['’]?s) new\W*$/i.test(text.trim());
+/** "What comes next?", "Was kommt als Nächstes?": what will happen by itself, as Home lists it. Never what a price or a coin will do. */
+export const asksNext = (text: string): boolean =>
+  /^(?:what(?: (?:comes|happens|is(?: coming| happening)?)|['’`]?s(?: coming| happening)?)(?: up)? next|was (?:kommt|passiert|geschieht|ist)(?: jetzt)? als (?:n(?:ä|a\u0308|ae|a)chstes))[\s?!.]*$/i.test(
+    text.trim(),
+  );
 const exactWords = (x: Dec): string => (isDec(x) ? cash(x, false, places(x)).replace('$', '') : x);
 /** The dollars that were typed, to the last digit of them: "$0.001" is no "$0". */
 const inSum = (much: Dec): string => (/\.\d\d\d*[1-9]/.test(much) ? `$${exactWords(much)}` : cash(much).replace(/\.00$/, ''));
@@ -207,7 +213,7 @@ const BESIDE =
  * carry at different prices, isn't guessed: each of them stands there, and he picks.
  */
 export function formsOf(plug: Plug, words: string): readonly Opens[] {
-  const typed = ownMoney(words);
+  const typed = inOurWords(ownMoney(words));
   // The line reads a sentence first, so that "buy 500, no wait, 300 of eth" is 300 here as well. What was taken back, or can mean two things, opens nothing.
   const line = plug.say?.(typed, null, { owns: true }),
     meant = line?.meant;

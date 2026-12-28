@@ -25,6 +25,8 @@ export interface Question {
   direct?: boolean;
   currency?: boolean;
   limits?: boolean;
+  /** Only what lies in the trading account was asked for, and not everything they have. */
+  trading?: true;
   move?: 'deposit' | 'withdraw';
   when: 'today' | 'yesterday' | 'week' | 'this week' | 'last week';
 }
@@ -114,9 +116,12 @@ const RULES: readonly [Intent, RegExp][] = [
   ],
   [
     'balance',
-    /\b(balance|equity|trading (?:account|wallet)|how much (?:money |cash )?(?:do i have|have i got|is (?:in|on|left)|am i worth)|account.*worth|account value|portfolio.*worth|gesamtwert|\w*konto|kontostand|guthaben|kapital|konto\w*|wie ?viel.*(?:geld|habe?|wert|drauf))\b/,
+    /\b(balance|equity|trading (?:account|wallet)|how much (?:money |cash )?(?:do i have|have i got|is (?:in|on|left)|am i worth)|what am i worth|account.*worth|account value|portfolio.*worth|gesamtwert|\w*konto|kontostand|guthaben|kapital|konto\w*|wie ?viel.*(?:geld|habe?|wert|drauf))\b/,
   ],
 ];
+
+/** The trading account by name. Every other question about what there is means all of it. */
+const TRADING = /\b(trad(?:e|es|ing)|futures|perps?|equity|handel\w*)\b/;
 
 export function questionOf(text: string): Question | null {
   if (!text.trim() || text.length > 512) return null;
@@ -148,6 +153,7 @@ export function questionOf(text: string): Question | null {
       ? { direct: true }
       : {}),
     ...(intent === 'orders' && /\blimits?\b/.test(t) ? { limits: true } : {}),
+    ...(intent === 'balance' && TRADING.test(t) ? { trading: true as const } : {}),
     ...(intent === 'transfers' && deposit !== withdrawal ? { move: deposit ? 'deposit' : ('withdraw' as const) } : {}),
     when: /\b(yesterday|gestern)\b/.test(t)
       ? 'yesterday'
