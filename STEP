@@ -1,10 +1,7 @@
 const measure = async () => page.evaluate(() => [...document.querySelectorAll('.ph .one-line-pane')].map((card) => {
   const c = card.getBoundingClientRect();
-  const of = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(el); const t = range.getBoundingClientRect(); return { left: Math.round((r.left - c.left)*10)/10, textLeft: Math.round((t.left - c.left)*10)/10, right: Math.round((c.right - r.right)*10)/10, bottom: Math.round((c.bottom - r.bottom)*10)/10, w: Math.round(r.width), h: Math.round(r.height) }; };
-  return { cls: card.className, w: Math.round(c.width), h: Math.round(c.height), title: of(card.querySelector('h1,h2,h3,header,.title,[class*=title]') ?? card.firstElementChild), words: of(card.querySelector('.one-line-copy')), button: of(card.querySelector('.one-line-cta')) };
+  const of = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(el); const t = range.getBoundingClientRect(); return { left: Math.round((r.left - c.left)*10)/10, textLeft: Math.round((t.left - c.left)*10)/10, w: Math.round(r.width), h: Math.round(r.height) }; };
+  return { cls: card.className, w: Math.round(c.width), h: Math.round(c.height), title: of(card.firstElementChild), words: of(card.querySelector('.one-line-copy')), button: of(card.querySelector('.one-line-cta')) };
 }));
-print('390', await measure()); await t.snap('sold-390-again');
-await page.setViewportSize({ width: 360, height: 780 }); await page.waitForTimeout(3000);
-await page.getByText(/auto-sell sold at/).first().scrollIntoViewIfNeeded();
-print('360', await measure()); await t.snap('sold-360');
-await page.setViewportSize({ width: 390, height: 844 });
+await page.getByText(/auto-sell sold at/).first().scrollIntoViewIfNeeded(); await page.waitForTimeout(3000);
+print(page.viewportSize(), await measure()); await t.snap('sold-390-again');
