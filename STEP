@@ -1,5 +1,7 @@
-await page.getByText('BTC',{exact:true}).first().click();
-await page.waitForTimeout(3500);
-print(page.url());
-print(await page.locator('button:visible').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return r.top>600&&r.top<844?`${e.innerText.replace(/\n/g,' / ')}@${Math.round(r.left)},${Math.round(r.top)} w${Math.round(r.width)} ${e.disabled?'off':''} [${e.parentElement.className}]`:null}).filter(Boolean)));
-await t.snap('g-phone-coin-btc');
+print(await page.evaluate(()=>[innerWidth, innerHeight, location.pathname]));
+await t.snap('g-phone-after-btc');
+await page.goto('https://app.local-test.invalid/coin/BTC');
+await page.waitForTimeout(6000);
+print(await page.evaluate(()=>[innerWidth, location.pathname]));
+print(await page.locator('button:visible').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return r.top>550&&r.top<844?`${e.innerText.replace(/\n/g,' / ')}@${Math.round(r.left)},${Math.round(r.top)} w${Math.round(r.width)} ${e.disabled?'off':''}`:null}).filter(Boolean)));
+await t.snap('g-phone-coin-btc2');
