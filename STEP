@@ -1,17 +1,28 @@
-await page.reload(); await page.waitForTimeout(6000);
-let n = 0;
-const handler = async (route) => {
-  const u = decodeURIComponent(route.request().url());
-  if (!/builder-fee-approval|fee-tier/.test(u) || /venue\/fills/.test(u)) return route.fallback();
-  n++; await route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"unavailable"}' });
-};
-await page.route('**/api/v1/**', handler);
-await page.reload();
-for (const s of [4, 9, 12]) {
-  await page.waitForTimeout(s * 1000);
-  const c = page.locator('.ft-risk');
-  if (!(await c.count())) { print('no card', n); continue; }
-  print('after +' + s, n, JSON.stringify({ figs: await c.locator('.ft-figures b').allInnerTexts(), busy: await c.locator('.ft-figures').getAttribute('aria-busy'), said: await c.locator('.ft-result small[role=status]').innerText() }));
+const size = 'laptop';
+const p = await open(size);
+const text = async () => (await p.page.locator('body').innerText()).replace(/\s+/g, ' ');
+const around = (s) => { const i = s.search(/Checking…/); return i < 0 ? '' : s.slice(Math.max(0, i - 60), i + 30); };
+const day = (s) => (s.match(/([+−-]?\$[\d,]+(?:\.\d+)?)[^$]{0,40}(?:24h|24 hours|today|since)/i) || [])[0] || '';
+let at = 3000;
+for (let i = 0; i < 3; i++) {
+  await kit.price('ETH', 3000);
+  await p.long('ETH', 1000, { stop: 2900 });
+  await kit.go(p.page, '/home');
+  await kit.wait(20000);
+  const before = await kit.venueMoney(user);
+  print(`${size} ${i + 1} before: ${day(await text())}`);
+  const t0 = Date.now();
+  const moved = kit.price('ETH', 2890);
+  let fired = null, last = null, firstChecking = null, steps = [];
+  while (Date.now() - t0 < 75000) {
+    if (!fired) { const b = await kit.venueBook(user); if (!b.positions.length) fired = Date.now(); }
+    const s = await text(), c = around(s), now = `${c ? 'CHECKING' : 'figure'} | ${day(s)}`;
+    if (now !== last) { steps.push(`${((Date.now() - (fired ?? t0)) / 1000).toFixed(1)}s ${now}`); last = now; }
+    await kit.wait(200);
+  }
+  await moved;
+  print(`${size} ${i + 1}: ${steps.join('  //  ')}`);
+  print(`free before ${before} after ${await kit.venueMoney(user)}`);
+  if (i === 0) print(await p.snap(`after-stop-${i}`));
 }
-print(await t.snap('fees-failed'));
-await page.unroute('**/api/v1/**', handler);
+print('body: ' + (await text()).slice(0, 900));
