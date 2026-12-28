@@ -1,5 +1,0 @@
-const { spawnSync } = await import('node:child_process');
-const sh=(c)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',maxBuffer:1<<28,timeout:560000}); return (r.stdout+r.stderr).trim();};
-const med = {}; const go = (n, x) => { const l = sh(`node apps/customer/speed/time.mjs --dist /tmp/d-mnow --only "phone home" --runs 3 --unlit --slow 4 --line 10,40 ${x} | tail -1`).replace('phone home', '').trim().split(/\s+/).map(Number); (med[n] ??= []).push(l); };
-for (let i = 0; i < 4; i++) { go('nothing kept', ''); go('second visit', '--again'); go('after an update, whole files', '--again --before /tmp/d-beta'); go('after an update, differences', '--again --before /tmp/d-beta --difference'); }
-for (const [n, a] of Object.entries(med)) print(n.padEnd(32) + a[0].map((_, i) => { const x = a.map((r) => r[i]).sort((p, q) => p - q); return Math.round((x[1] + x[2]) / 2); }).join(' ') + '   stands each: ' + a.map((r) => r[0]).join(' '));
