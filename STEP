@@ -1,0 +1,51 @@
+// Issue 19941: what the two bars hold after a balances read that failed, and after the next one that answers.
+const watchBar = (sel) => {
+  const log = (window.__bar = []);
+  let last = '';
+  const look = () => {
+    const bar = [...document.querySelectorAll(sel)].at(-1);
+    if (!bar) return;
+    const now = [...bar.children].map((e) => {
+      const r = e.getBoundingClientRect();
+      return `${e.getAttribute('aria-label') ?? e.textContent} ${Math.round(r.left)}+${Math.round(r.width)}@${Math.round(r.top)}`;
+    }).join(' | ');
+    if (now !== last) log.push(`${Math.round(performance.now())} ms: ${(last = now)}`);
+  };
+  new MutationObserver(look).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+};
+const l = await open('laptop');
+const p = await open('phone');
+await l.page.addInitScript(`(${watchBar})('.s-do')`);
+await p.page.addInitScript(`(${watchBar})('.c-bar')`);
+const both = [p, l];
+const seen = async (what, one) => print(`${one.size}, ${what}\n  ${(await one.page.evaluate(() => window.__bar)).join('\n  ')}`);
+const failed = async (what) => {
+  await Promise.all(both.map(async (one) => {
+    const h = await one.holdBack('balances', { fail: 503 });
+    await one.page.goto(`${kit.PUBLIC}/coin/SOL`);
+    await kit.wait(6000);
+    await seen(`${what}, balances fail`, one);
+    await one.snap(`${what}-failed`);
+    print(await h.letGo());
+    await kit.wait(9000);
+    await seen(`${what}, then read`, one);
+    await one.snap(`${what}-read`);
+  }));
+};
+await failed('none');
+await p.page.goto(`${kit.PUBLIC}/coin/SOL`);
+await p.page.getByRole('button', { name: 'Buy', exact: true }).last().tap();
+const form = p.page.getByRole('dialog').last();
+const box = form.getByRole('textbox', { name: /^You pay/ });
+await box.fill('200');
+await box.blur();
+const { openReview, allow } = await import(`${process.cwd()}/apps/customer/tests/real-app/next-phone.mjs`);
+await openReview(form, form.getByRole('button', { name: 'Review', exact: true }), new Set());
+const sheet = p.page.getByRole('dialog').last();
+const hold = sheet.getByRole('button', { name: /^Hold to buy/i });
+await allow(sheet, hold, new Set());
+await hold.click({ delay: 1200 });
+await kit.wait(6000);
+await failed('owned');
+await p.page.getByRole('button', { name: 'More', exact: true }).last().tap();
+await p.snap('owned-more');
