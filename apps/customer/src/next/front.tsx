@@ -15,12 +15,14 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentType,
   type ReactNode,
 } from 'react';
 import { flushSync } from 'react-dom';
 import { NARROW, type NextPage } from '../app/next-paths';
 import { stopped } from '../app/stopped';
 import { changedHands, pageSession, signOut } from '../features/session/page-session';
+import { around } from './base/around';
 import type { Visit } from './base/house';
 import { useBorrowed } from './base/borrowed';
 import { DeskEntry, DeskSeat, DeskSize, listenForSearch, listenForSide, searchLine, type Entry, type Seat } from './base/desk-entry';
@@ -117,8 +119,11 @@ let seat: Seat | null = null;
 const hearFilm = (): FromFilm | null => (film ??= takeFromFilm(location, (to) => history.replaceState(null, '', to), small()));
 /** The files of the page this address opens. Whoever draws them waits for the same ones, and tells a failure there. */
 export function comeAlong(): void {
+  // Asked first: the film's link leaves the address, and the app begins to keep things here.
+  const isNew = !small() && around.asks(location);
   hearFilm();
-  const at = visitAt(location),
+  if (isNew) void bringAround();
+  const at: Visit = isNew ? { room: 'desk' } : visitAt(location),
     is = productOf(at);
   void (at.room === 'door' ? behindDoor(is) : bring(is)).catch(() => undefined);
 }
@@ -207,6 +212,7 @@ const leaveAccount = (plug: Plug): void =>
 const NOTHING_READ: NonNullable<Plug['copy']>['now'] = still({ is: 'known', value: { at: 'none' as const }, at: 0 });
 export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const size = useSyncExternalStore(pageSize.watch, pageSize.read);
+  const shown = useSyncExternalStore(around.watch, around.read);
   const [now, stand] = useState(() => ({ ...next(visitAt(location), null), ...(early ? { entry: early } : {}) })),
     atDoor = now.at.room === 'door',
     doorIs = useRef(atDoor);
@@ -297,7 +303,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   // Whoever isn't signed in may press "Sign in" next, and anybody may go Home: those files come once the desk stands, and never before it. Then Home is
   // built, hidden and at rest, in the moments the desk leaves free: the first way there doesn't stand still to build it.
   const visits = usePart(plug.who, (who) => who.as === 'visitor'),
-    readies = now.is === 'desk' && !missing && !atDoor && visits.is === 'known',
+    // While they are shown around the desk's moments belong to the films.
+    readies = now.is === 'desk' && !missing && !atDoor && !shown && visits.is === 'known',
     visitor = visits.is === 'known' && visits.value;
   useEffect(() => {
     if (!readies) return;
@@ -477,6 +484,14 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     },
     [go, closed],
   );
+  // They ask to be shown around from wherever they are. It lies over the desk, so that is where it leads.
+  const [, aroundCame] = useState(0);
+  useEffect(() => {
+    if (shown !== 'open') return;
+    if (now.is === 'phone') return around.over();
+    if (!Around) void bringAround().then(() => aroundCame((n) => n + 1));
+    if (now.is !== 'desk') leave({ room: 'desk' });
+  }, [shown, now.is, leave]);
   // The whole door is one step of the browser's back, whatever page of it stands: the room behind it counts on that one.
   const turn = useCallback((part?: DoorPart, going?: string) => {
     nav.current += 1;
@@ -560,7 +575,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
                         at={lastDeskAt.current}
                         here={moved}
                         ahead={ahead}
-                        under={now.is === 'desk' && atDoor}
+                        under={now.is === 'desk' && (atDoor || shown === 'open')}
                       />
                     </DeskSize.Provider>
                   </DeskSeat.Provider>
@@ -584,8 +599,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             ) : null}
           </>
         )}
-        {atDoor ? null : <Picking plug={plug} />}
+        {atDoor || shown ? null : <Picking plug={plug} />}
       </Suspense>
+      {shown && Around && now.is === 'desk' && !atDoor ? <Around /> : null}
       <Leaves on={atDoor && !missing} size={now.is === 'desk' && size ? 1 / size : 1}>
         <Suspense fallback={null}>
           <AtTheDoor
@@ -605,6 +621,14 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   );
 }
 
+/** The way around that a new person gets, a file of its own. Without it their desk simply stands there. */
+let Around: ComponentType | null = null;
+const bringAround = (): Promise<void> =>
+  import('./ui/around').then(
+    ({ default: it }) => void (Around = it),
+    () => around.over(),
+  );
+
 /** What the page needs first is asked for before anything is drawn. */
 export function begin(): void {
   onceSomebodyElse(pageSession, pictureGone);
@@ -613,6 +637,8 @@ export function begin(): void {
   seat = came?.seat ?? seatAgain();
   // Whoever is signed in goes to their own account where a visitor stands at the door.
   if (signedIn && came?.signedIn) history.replaceState(null, '', came.signedIn);
+  // It ends at the desk, so the desk is what stands behind it.
+  if (around.begin(signedIn) && visitAt(location).room !== 'desk') history.replaceState(null, '', hrefOf({ room: 'desk' }));
   const door = doorBefore(location, signedIn);
   if (door) history.replaceState(null, '', door);
   const at = visitAt(location),
