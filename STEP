@@ -1,0 +1,5 @@
+await t.go('/money'); await t.snap('money-new');
+const coins = ['BTC','ETH','SOL','HYPE'];
+print(await page.locator('body').innerText().then(s=>s.slice(0,1500)));
+await t.go('/trade/futures'); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,2500));
