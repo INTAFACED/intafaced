@@ -1,0 +1,5 @@
+const seenReq = [];
+page.on('request', r => { const u = r.url(); if (!/\/assets\//.test(u)) seenReq.push(r.method()+' '+u.slice(0,160)+' '+(r.postData()||'').slice(0,160)); });
+await page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(8000);
+print(seenReq.filter(s=>/histor|info|exchange/i.test(s)).slice(0,30).join('\n'));
+print((await page.locator('body').innerText()).slice(0,900));
