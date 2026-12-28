@@ -1,12 +1,3 @@
-const seen = [];
-await page.route('**/*', async (route) => {
-  const q = route.request(), u = q.url(), b = q.postData() || '';
-  if (!/account-history/.test(decodeURIComponent(u)) && !/portfolio/.test(b)) return route.fallback();
-  const one = { m: q.method(), u: decodeURIComponent(u).slice(0, 700), inm: q.headers()['if-none-match'] ?? null, b: b.slice(0, 200) };
-  seen.push(one);
-  try { const r = await route.fetch(); const x = await r.text(); one.status = r.status(); one.type = r.headers()['content-type']; one.body = x.slice(0, 900); await route.fulfill({ response: r, body: x }); }
-  catch (e) { one.err = e.message.slice(0, 400); await route.abort().catch(() => {}); }
-});
-await page.goto(kit.PUBLIC + '/home'); await kit.wait(8000);
-print(JSON.stringify(seen.slice(0, 5), null, 1));
-await page.unroute('**/*');
+await page.addInitScript(() => { const real = window.fetch; window.fetch = async (...a) => { const r = await real(...a); const u = decodeURIComponent(typeof a[0] === 'string' ? a[0] : (a[0].url ?? String(a[0]))); if (u.includes('account-history')) { const x = await r.clone().text(); (window.sees ??= []).push([r.status, r.headers.get('content-type'), x.slice(0, 200), x.includes('accountValue'), (x.match(/"accountValue".{0,300}/) || [''])[0]]); } return r; }; });
+await page.goto(kit.PUBLIC + '/home'); await kit.wait(6000);
+print(JSON.stringify(await page.evaluate(() => window.sees), null, 1)?.slice(0, 2500));
