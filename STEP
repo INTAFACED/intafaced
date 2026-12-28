@@ -1,8 +1,4 @@
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(5000);
-const px = Number((await page.locator('.depth [data-price]').filter({visible:true}).last().getAttribute('data-price')));
-print('eth near', px);
-print(await t.long('ETH', 100, { stop: (Math.floor(px*0.9998*10)/10) }).catch(e=>e.message));
-for (let i=0;i<16;i++) { await page.waitForTimeout(5000); const s = (await page.locator('body').innerText()); if (!/ETH[^\n]*\n?[^\n]*Long/.test(s)) break; }
-await page.goto('https://app.local-test.invalid/money/activity'); await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
-await t.snap('activity');
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); 
+for (let i=0;i<30;i++) { await page.waitForTimeout(8000); const n = await page.evaluate(() => (document.body.innerText.match(/Positions\s*\n?(\d+)/)||[])[1]); if (n === '1') break; }
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Positions.{0,400}/)?.[0]);
+await t.snap('eth-after');
