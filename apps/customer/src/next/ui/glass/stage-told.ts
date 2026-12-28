@@ -11,7 +11,8 @@ import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { dayIn, dayOf, spanWords, type DayMove } from '../../base/day.ts';
 import { dateWords } from '../columns/locale.ts';
-import { abs, add, cmp, div, isDec, mul, neg, round, sub } from '../../base/dec.ts';
+import { abs, add, cmp, div, isDec, mul, neg, places, round, sub } from '../../base/dec.ts';
+import { money as grouped } from '../../base/format.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
 import { madeBy, madeSince, sinceWords } from '../../base/made.ts';
@@ -20,6 +21,7 @@ import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Holding, Live, Plug, Position, Time, Trade } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
+import type { Line as ActivityLine } from '../../plug/money.ts';
 import type { Asked } from './asked.tsx';
 import { asksTradeCost } from '../../base/command/our-words.ts';
 import { booked, costs as estimatedCost, sumDigits } from '../columns/cents.ts';
@@ -29,6 +31,7 @@ import {
   costOf,
   day,
   everyTrade,
+  hour,
   leftWords,
   long,
   many,
@@ -53,7 +56,7 @@ import { became, countedSince, isChecked, spanFrom, told as partsOf } from './si
 import { splitCents } from '../first/parts.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
 import { notCounted, onTheWay, ownAt } from './sums.tsx';
-import { LAST_TRADE, asksMissed, asksNext, asksSafe, formsOf, lastNamed, namedIn, type Deed } from './stage-ask.ts';
+import { LAST_TRADE, asksMissed, asksNext, asksSafe, dealNamed, formsOf, lastNamed, namedIn, type Deed } from './stage-ask.ts';
 
 const DAY = 86_400_000,
   NOTHING = { go: null, topic: null, about: { kind: 'something else', id: null } } as const;
@@ -627,6 +630,58 @@ function lastIn(plug: Plug, text: string): Asked | null {
   return known(cut?.read())
     ? say(`No closed ${a.symbol} trade of yours is listed now`, open, ACTIVITY, 'The exchange no longer lists your oldest trades.')
     : say(`You have no closed ${a.symbol} trade`, open, ACTIVITY, '');
+}
+/** "When did I buy SOL": the newest line of Activity that says so, in its words. That there is none is only said from the whole list. */
+function dealIn(plug: Plug, text: string): Asked | null {
+  const d = dealNamed(plug, text);
+  if (!d?.lists.length) return null;
+  for (const list of d.lists) {
+    const no = notRead('trades', list);
+    if (no) return no;
+  }
+  const all = d.lists.flatMap((list) => known(list.read()) ?? []),
+    old = d.lists.some(isOld),
+    part = all.some((x) => x.sums === null || x.coming?.length),
+    last = all
+      .flatMap((x) => x.lines.filter((l) => l.words.endsWith(` ${d.way}`)))
+      .reduce<ActivityLine | null>((x, y) => (x && x.at >= y.at ? x : y), null);
+  if (last) {
+    const [, size, price] = /^([\d.]+) at ([\d.]+)$/.exec(last.more ?? '') ?? [],
+      each = price && round(price, 6, 'half-up'),
+      now = new Date(),
+      at = new Date(last.at),
+      date = dateWords(last.at, { day: 'numeric', month: 'short', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+    return say(
+      [
+        `${plain(last.words)}${size && each ? ` ${many(size)} at ${grouped(each, { places: places(each) })}` : ''}`,
+        ...(at.toDateString() === now.toDateString() ? [] : [date]),
+        hour(last.at),
+      ].join(', '),
+      [],
+      ACTIVITY,
+      old || part ? 'Not all of your trades could be read just now, so a newer one may be missing.' : '',
+    );
+  }
+  const cut = plug.money?.cut;
+  for (const list of [...d.lists, ...(cut ? [cut] : [])]) {
+    const unsure = notRead('trades', list) ?? notSure('trades', list);
+    if (unsure) return unsure;
+  }
+  if (part)
+    return say(
+      `Whether you ${d.way} ${d.asset.symbol} here isn’t known now`,
+      [],
+      ACTIVITY,
+      'Not all of your trades could be read. Try again in a moment.',
+    );
+  return known(cut?.read())
+    ? say(
+        `No ${d.way === 'bought' ? 'purchase' : 'sale'} of ${d.asset.symbol} is listed now`,
+        [],
+        ACTIVITY,
+        'The exchange no longer lists your oldest trades.',
+      )
+    : say(`You haven’t ${d.way} ${d.asset.symbol} here`, [], ACTIVITY, '');
 }
 /** His open trades, orders and alerts, and the trades that are over. */
 function lists(plug: Plug, t: string): Asked | null {
@@ -1901,6 +1956,8 @@ export function toldOf(plug: Plug, text: string): Asked | null {
     return null;
   if (/^(where|how)\b.*\b(see|find|look|view)\b.*\b(history|past|trades|activity|fees|payments?)\b/.test(t))
     return read('Your history', ['Activity holds every trade, fee and payment, day by day.'], ACTIVITY);
+  const deal = dealIn(plug, text);
+  if (deal) return deal;
   const next = whatNext(plug, t);
   if (next) return next;
   const how = howTo(plug, t);

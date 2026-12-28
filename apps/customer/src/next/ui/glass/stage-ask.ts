@@ -3,6 +3,7 @@
  * typed, with everything that was said already in it. What it didn't say stays empty; nothing is guessed and nothing is sent.
  */
 import { add, cmp, isDec, mul, places, toPixel } from '../../base/dec.ts';
+import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
@@ -17,8 +18,9 @@ import { several, shareCovered } from '../../base/cover.ts';
 import { withoutForeign } from '../../base/foreign-money.ts';
 import { isOld } from '../../base/old.ts';
 import { madeInCents } from '../../base/total.ts';
-import type { Dec, Market, Plug, Position } from '../../plug.ts';
+import type { Dec, Live, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
+import type { Activity } from '../../plug/money.ts';
 import { inWallet, isUnread, payFrom, placesOf, sells as canSell, sendable, staysHome, unreadHere } from '../columns/can.ts';
 import { nameAt } from '../columns/called.tsx';
 import { cash, many, marketsBy, whole } from '../columns/kit.tsx';
@@ -117,6 +119,20 @@ export function lastNamed(plug: Plug, text: string): Asset | null {
   if (said.includes(' ')) return nameAlone(plug, said);
   // A coin that is called like a word is meant where it alone stands in capitals.
   return namedIn(plug, `the ${t === t.toUpperCase() ? said.toLowerCase() : said}`)[0] ?? null;
+}
+/** "When did I buy SOL": the coin, which way, and Activity's own lists of just that, one for each of its markets. Null: that isn't the question. */
+export function dealNamed(plug: Plug, text: string): { asset: Asset; way: Way; lists: readonly Live<Activity>[]; key: string } | null {
+  const said = dealAsked(marketsOf(plug), text),
+    asset = said && thingOf(plug, said.markets, said.word),
+    money = plug.money;
+  return asset && money?.activity
+    ? {
+        asset,
+        way: said.way,
+        lists: asset.markets.map((market) => money.activity({ what: 'trades', market, text: said.way })),
+        key: `${said.way} ${asset.markets.join()}`,
+      }
+    : null;
 }
 /** What the beginning of a name can mean, what trades most first: "pen" is Pudgy Penguins or Pendle. */
 function begins(plug: Plug, said: string): readonly Asset[] {
