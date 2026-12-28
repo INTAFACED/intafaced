@@ -1,4 +1,2 @@
-await page.getByRole('tab',{name:'Home'}).first().click(); await page.waitForTimeout(4000);
-await t.snap('home-later');
-await page.getByRole('tab',{name:'Markets'}).click(); await page.waitForTimeout(6000);
-await t.snap('markets-later');
+await page.getByRole('tab',{name:'Home'}).first().click(); await page.waitForTimeout(1500);
+print(await t.close('BTC')); 
