@@ -1,5 +1,6 @@
-print(await t.book());
-await t.snap('wait1');
-const b = page.getByRole('button', { name: /done it differently/i });
-print('buttons', await b.count());
-for (const one of await page.locator('[aria-label="Last trade"], [aria-label^="While"]').all()) print((await one.innerText()).replace(/\n/g,' | '));
+await t.go('/home'); await page.waitForTimeout(5000);
+await t.snap('home-sold');
+const x = await page.locator('body').innerText();
+print(x.slice(0,900));
+const i = x.search(/auto-sell/i); print('---', i>=0 ? x.slice(Math.max(0,i-200), i+300) : 'no auto-sell text');
+print((x.match(/SolanaSOL\n[\d.,]+/)||[])[0]);
