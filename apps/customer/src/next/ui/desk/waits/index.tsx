@@ -352,12 +352,14 @@ export function LeavingLine() {
       </div>
     ) : null;
   const w = l.walk,
+    // Of an account that is only looked at, no trade open is all there is to say.
+    watching = p.mode === 'watching',
     d = w ? w.fix : l.fix,
     there = w && d && 'market' in d && val(all)?.some((x) => x.fix?.do === d.do && 'market' in x.fix && x.fix.market === d.market);
   return (
     <div className="leaving">
       <h4>Can I walk away?</h4>
-      {!w && (
+      {!w && !watching && (
         <p role="status" className="muted">
           Not answered yet, your account is still being read.
         </p>
@@ -367,8 +369,10 @@ export function LeavingLine() {
           <b className={w.is === 'go' ? 'pos' : 'warn'}>{w.words}.</b> {w.line}
         </p>
       )}
-      <p className={w && 'muted'}>{w ? l.words.replace(/ ?[^.]* (?:has|have) no (?:stop|auto-(?:sell|close))\.$/, '') : l.words}</p>
-      {d && !there && canOfferFix(open, d) && p.mode !== 'watching' && (
+      {(!w || l.words !== '') && (
+        <p className={w && 'muted'}>{w ? l.words.replace(/ ?[^.]* (?:has|have) no (?:stop|auto-(?:sell|close))\.$/, '') : l.words}</p>
+      )}
+      {d && !there && canOfferFix(open, d) && !watching && (
         <button className="minor" onClick={() => review(d)}>
           {'market' in d && d.market
             ? coversRest(currentPosition(open, d.market), d)

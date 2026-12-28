@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Danger, Market, Position } from '../../plug.ts';
 import type { Facts } from '../../plug/lines.ts';
+import type { Walk } from '../../plug/waits.ts';
 import { isValidLine } from '../../base/one-line.ts';
 import { leave, leaveComes } from './leave.ts';
 
@@ -344,6 +345,26 @@ describe('leave ("Before you go")', () => {
       }),
     );
     expect(quiet).toBeNull();
+
+    // Catches: a waiting order that nobody hears of any more, because the trade beside it is named first and kept quiet here.
+    const cancel = { do: 'cancel', market: 'ETH-PERP', orders: ['7'] } as const;
+    const other = {
+      is: 'not yet',
+      words: 'Not yet',
+      line: 'An order for ETH waits and can open something while you’re away.',
+      fix: cancel,
+    } as const;
+    const bare = { is: 'not yet', words: 'Not yet', line: 'Your BTC trade has no auto-sell.', fix: null, bare: ['BTC-PERP'] } as const;
+    const beside = (walk: Walk) =>
+      leave(
+        baseFacts({
+          positions: { is: 'known', at: MORNING, value: [safeBare] },
+          walk: { is: 'known', at: MORNING, value: walk },
+          worstDay: { 'BTC-PERP': { down: '0.2107', up: '0.18' } },
+        }),
+      );
+    expect(beside(bare)).toBeNull();
+    expect(beside({ ...bare, other })).toMatchObject({ words: other.line, press: cancel });
 
     // Also stays silent when walk has no fix (e.g. closed market) for that silenced bare trade.
     expect(
