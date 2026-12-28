@@ -23,16 +23,15 @@ const timed = async (p, press, screen, atExchange, most = 20000) => {
 };
 const keep = (k, r) => { for (const [a, v] of Object.entries(r)) note(`${k} · ${a}`, v); };
 const m = await home('phone'), p = m.page;
-print('book', kit.bookLine(await kit.venueBook(user)));
-await page.goto(kit.PUBLIC + '/home'); await t.settle(); t.draws(30);
-const homeText = async (q) => one(await q.locator('body').innerText(), 3000);
-print('BEFORE', one(await page.locator('main').first().innerText().catch(() => homeText(page)), 700));
-const st = (await book()).orders.find((o) => /ETH/.test(o.symbol)); const trig = Number(st.trigger?.price ?? st.trigger?.triggerPrice); print('stop at', trig);
-const t0 = Date.now(); const setp = fetch(kit.here.exchange + '/test/set-mark', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: 'ETH-PERP', price: String(Math.floor(trig * 0.995)) }) });
-let gone = null, seen = null, log = []; let last = '';
-while (Date.now() - t0 < 25000) { if (!gone && !pos(await book(), 'ETH')) gone = Date.now() - t0; const s = await homeText(page); const k = (s.match(/(Auto-sell|auto-sell|Last|sold|Sold|Needs you|Nothing needs|Your ETH|What now)[^$]{0,90}\$?[\d,.]*/g) || []).slice(0, 6).join(' ¦ '); if (k !== last) log.push([Date.now() - t0, last = k]); await kit.wait(100); if (Date.now() - t0 > 12000) break; }
-print('closed at the exchange after', gone); for (const l of log) print(l[0], one(l[1], 420));
-await t.snap('s-home'); print('AFTER', one(await homeText(page), 1500)); t.draws(0);
-await p.goto(kit.PUBLIC + '/home'); await m.settle(); await kit.wait(1500); await m.snap('s-phone'); print('PHONE', one(await homeText(p), 900));
-const fills = await ex('/fills', { since: '1970-01-01T00:00:00.000Z' }); print('FILLS', fills.length, fills.slice(0, 1).concat(fills.slice(-1)));
-print('BAL', await ex('/balances')); print('SUM', await ex('/account-summary'));
+await fetch(kit.here.exchange + '/test/set-mark', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: 'ETH-PERP', price: '3000' }) }); await kit.wait(2500);
+print('trade', await t.long('ETH', 2000, { stop: 2900 })); 
+await page.goto(kit.PUBLIC + '/home'); await t.settle(); await p.goto(kit.PUBLIC + '/home'); await m.settle(); await kit.wait(3000);
+const day = async (q) => { const s = one(await q.locator('body').innerText(), 6000); return [(s.match(/Everything you have \$[\d,.]+/) || [''])[0].slice(20), (s.match(/In the last 24 hours (\S+)/) || [])[1], (s.match(/Your trades and other fees (\S+)/) || [])[1], (s.match(/(Nothing needs you now|You can leave it alone|Where to begin|Needs you)/) || [])[0]].join(' '); };
+print('before | laptop', await day(page), '| phone', await day(p));
+const t0 = Date.now(); await fetch(kit.here.exchange + '/test/set-mark', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: 'ETH-PERP', price: '2890' }) });
+let a = '', b = ''; while (Date.now() - t0 < 100000) { const x = await day(page), y = await day(p); if (x !== a) print(((Date.now() - t0) / 1000).toFixed(1), 'laptop', a = x); if (y !== b) print(((Date.now() - t0) / 1000).toFixed(1), 'phone', b = y); await kit.wait(200); }
+await t.snap('s2-home'); await m.snap('s2-phone');
+const F = await ex('/fills', { since: '1970-01-01T00:00:00.000Z' }); let real = 0, fee = 0; for (const f of F) if (/PERP/.test(f.symbol)) { real += Number(f.realisedPnl ?? 0); fee += Number(f.venueFee) + Number(f.builderFee ?? 0); }
+print('perp realised', real.toFixed(4), 'fees', fee.toFixed(4), 'net', (real - fee).toFixed(4), 'other fills', F.filter((f) => !/PERP/.test(f.symbol)).map((f) => [f.symbol, f.side, f.price, f.amount, f.venueFee, f.builderFee, f.feeAsset])); print('free', (await ex('/balances'))[0].free);
+await t.go('/money'); await t.settle(); await t.snap('s2-money'); print('MONEY', one(await page.locator('body').innerText(), 1500));
+await t.go('/money/activity'); await t.settle(); await t.snap('s2-act'); print('ACT', one(await page.locator('body').innerText(), 1500));
