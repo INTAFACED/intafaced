@@ -13,9 +13,9 @@ const px = async (c) => (await ask('/best-prices', { symbol: `${c}-PERP` })).val
 const btc = await px('BTC');
 print('version', cp.execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim(), '| BTC', JSON.stringify(btc));
 const bid = Number(btc.bid?.price ?? btc.bid);
-print('1 long with stop:', await t.long('BTC', 1000, { stop: (bid * 0.9).toFixed(0) }));
+if (!(await kit.venueBook(user)).positions.length) print('1 long with stop:', await t.long('BTC', 1000, { stop: (bid * 0.9).toFixed(0) }));
 const before = await shape();
-const file = `${process.env.LOCAL_STACK_STATE}/procs.json`;
+const file = `${process.env.LOCAL_STACK_STATE}/run/processes.json`;
 const procs = JSON.parse(fs.readFileSync(file, 'utf8'));
 const pid = procs['test-venue']?.pid;
 print('2 exchange runs as', JSON.stringify({ pid, hosted: procs['test-venue']?.hosted, host: procs.host?.pid }));
