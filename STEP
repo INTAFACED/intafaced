@@ -1,0 +1,17 @@
+const one = async (size) => {
+  const v = await kit.openTester({ size });
+  const p = v.page;
+  await p.goto(kit.PUBLIC + '/');
+  await kit.settlePage(p);
+  if (size === 'laptop') await p.keyboard.press('Control+k');
+  else await p.getByRole('combobox').first().tap();
+  await kit.wait(1000);
+  for (const [i, line] of ['tell me when eth hits 1600', 'what is liquidation'].entries()) {
+    await p.locator('input:focus').fill(line);
+    await kit.wait(1200);
+    print(size, line, '=>', (await kit.squash(p.locator('[role=listbox], [role=option], .a-none').filter({ visible: true }))).slice(0, 400));
+    await v.snap('more' + i);
+  }
+};
+await one('laptop');
+await one('phone');
