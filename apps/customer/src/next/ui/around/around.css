@@ -160,6 +160,18 @@
       width: 498px;
     }
   }
+  /* Its steps have more to say than its headline: they get the room. */
+  &.told {
+    & .says {
+      width: 212px;
+    }
+    & p {
+      width: 204px;
+    }
+    & .ar-steps {
+      width: 622px;
+    }
+  }
   /* No steps: the headline and its line have the whole width, up to the buttons. */
   &.alone :is(.says, p) {
     width: 780px;

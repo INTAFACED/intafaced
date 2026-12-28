@@ -669,7 +669,11 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
                 <div
                   key={one.id}
                   data-page={one.id}
-                  className={['ar-words', i + 1 === at && 'on', one.steps.length < 4 && (one.steps.length ? 'few' : 'alone')]
+                  className={[
+                    'ar-words',
+                    i + 1 === at && 'on',
+                    one.steps.length > 3 ? one.steps.some((step) => step.line.length > 40) && 'told' : one.steps.length ? 'few' : 'alone',
+                  ]
                     .filter(Boolean)
                     .join(' ')}
                   inert={i + 1 !== at}

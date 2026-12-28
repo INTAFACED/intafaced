@@ -90,7 +90,12 @@ export const PAGES: readonly Page[] = [
     id: 'search',
     headline: `${keys('mod+K')} does it for you`,
     line: `Press ${keys('mod+K')} anywhere. Type a few words or paste a trade idea.`,
-    steps: [],
+    steps: [
+      { title: 'Build a desk', line: 'Ten live charts from one short line.', from: 0, to: 4.6 },
+      { title: 'Paste an idea', line: 'Straight from a chat. You check, then confirm.', from: 4.6, to: 8.9 },
+      { title: 'Move the stop', line: 'Size changes. Estimated loss stays at $100.', from: 8.9, to: 13.3 },
+      { title: 'Ask anything', line: 'Prices, desks, what-ifs. One line.', from: 13.3, to: 19.6 },
+    ],
     shows:
       'The search line, and under it what each sentence brought: ten charts, a trade idea pasted from a chat with its risk worked out, the same trade after its stop was moved, gold, Bitcoin at three times beside its order book, and what a fall would cost.',
     film: still(searchLast),
