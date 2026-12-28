@@ -1,5 +1,7 @@
 const { spawnSync } = await import('node:child_process');
-const sh = (cmd) => { const r = spawnSync('bash', ['-c', cmd], { encoding: 'utf8', maxBuffer: 1 << 26 }); return (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, '').slice(-4500); };
-const F = 'src/next/ui/columns/left.ts src/next/ui/columns/trail.ts src/next/ui/desk/LateNews.tsx src/next/ui/desk/LateNews.test.tsx src/next/ui/desk/Review.tsx src/next/ui/desk/index.tsx src/next/ui/desk/late.test.tsx src/next/ui/desk/desk.css';
-print('PRETTIER', sh(`cd apps/customer && ../../node_modules/.bin/prettier --check ${F}`));
-print('MINE', sh('cd apps/customer && node_modules/.bin/vitest run src/next/ui/desk/LateNews.test.tsx src/next/ui/desk/late.test.tsx src/next/ui/desk/market-address.test.tsx src/next/ui/columns src/next/ui/glass/stage-sure.test.tsx 2>&1 | grep -vE "^ ✓" | tail -45'));
+const sh = (cmd) => { const r = spawnSync('bash', ['-c', cmd], { encoding: 'utf8', maxBuffer: 1 << 26 }); return (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, '').slice(-5000); };
+const C = 'src/next/ui/columns/left.ts src/next/ui/columns/trail.ts src/next/ui/desk/Review.tsx src/next/ui/desk/index.tsx';
+print(sh(`git fetch -q --depth 1 origin main; cd apps/customer && git checkout FETCH_HEAD -- ${C} && git log --oneline -1 FETCH_HEAD`));
+print('AGAINST MAIN', sh('cd apps/customer && node_modules/.bin/vitest run src/next/ui/desk/LateNews.test.tsx src/next/ui/desk/late.test.tsx 2>&1 | grep -E "✓|×|FAIL|AssertionError|Tests|Test Files|Expected|Received|^ +[-+] " | head -60'));
+print(sh(`git checkout HEAD -- $(for f in ${C}; do echo apps/customer/$f; done); git status --short`));
+print(sh('cd apps/customer && ../../node_modules/.bin/prettier --write src/next/ui/desk/LateNews.test.tsx && git diff'));
