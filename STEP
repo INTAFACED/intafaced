@@ -1,5 +1,10 @@
-await t.close('ETH');
-for (let i = 0; i < 2; i++) { await t.long('ETH', 150000, { leverage: 20, stop: false }); await t.close('ETH'); }
-await t.go('/'); await kit.wait(6000);
-const say = async (p) => (await p.locator('.home').first().innerText()).replace(/\s+/g, ' ').slice(0, 900);
-print('LAPTOP', await say(page)); print(await t.snap('home-both'));
+const { spawnSync } = await import('node:child_process');
+const sh = (cmd) => { const r = spawnSync('bash', ['-c', cmd], { encoding: 'utf8', maxBuffer: 1 << 26 }); return (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, '').slice(-3000); };
+print(sh('grep -n "lint" package.json; node_modules/.bin/oxlint apps/customer/src/next/ui/desk apps/customer/src/next/ui/columns 2>&1 | tail -30'));
+const ph = await home('phone'); await kit.wait(4000);
+const say = async (p) => (await p.locator('.home').first().innerText()).replace(/\s+/g, ' ').slice(0, 700);
+print('PHONE', await say(ph.page)); print(await ph.snap('home-both'));
+// the phone loses one of its own
+globalThis.lostP = await lose(ph.page);
+try { print(await ph.long('SOL', 500, { stop: false })); } catch (e) { print('as wanted: ' + String(e.message).slice(0, 300)); }
+print(new URL(ph.page.url()).pathname, await ph.snap('own-1'));
