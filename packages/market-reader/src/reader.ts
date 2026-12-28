@@ -54,6 +54,12 @@ const SILENT_MS = 10_000;
 const STILL_MS = 15_000;
 /** External: a list's prices come every 20 seconds. One that stands still is asked for anew no more often than this. */
 const PRICES_STALE_MS = 50_000;
+/** External: a list and its names differed for two minutes (28 Dec 2026), on every connection. One that still does after this ends the connection. */
+const UNFIT_MOST_MS = 3 * PRICES_STALE_MS;
+/** External: the quick prices come every second. */
+const QUICK_PRICES_MS = 5_000;
+/** One part in so many. External: a list's mark was never further than 0.55 % from the quick one (11,988 of them, 28 Dec 2026). */
+const OTHER_MARKET = 100n;
 const LATE_TICK_MS = 5_000;
 const HEALTHY_MS = 60_000;
 const RETRY_MS = 1_000;
@@ -120,6 +126,8 @@ interface Coin {
   place: number | null;
   book: L2Book | null;
   prices: RealPrices | null;
+  /** Its newest mark that came with its name, over this connection. */
+  quickMark: string | null;
   /** When its own prices last came, beside its list's. */
   ownPricesMs: number;
   /** When all its figures last came, from its list or its own prices. The quick ones bring only the mark. */
@@ -145,7 +153,7 @@ interface Coin {
 
 interface Listing {
   readonly atMs: number;
-  readonly lists: ReadonlyMap<string, MarketList>;
+  readonly lists: ReadonlyMap<string, MarketList & { readonly askedMs: number }>;
 }
 
 interface Message {
@@ -174,6 +182,12 @@ interface Link {
   readonly pricesMs: Map<string, number>;
   /** When one that stood still was last asked for anew. */
   readonly renewedMs: Map<string, number>;
+  /**
+   * The lists that didn't fit their names, since when. Their prices name no market, so none counts until names asked for after `atMs` fit: after the
+   * last one that didn't fit, and once more after the first that does (`fits`), because the names may have changed places in between.
+   */
+  readonly unfit: Map<string, { readonly sinceMs: number; readonly atMs: number; readonly fits: boolean; readonly renewed: boolean }>;
+  quickMs: number;
 }
 
 const NEVER = Number.POSITIVE_INFINITY;
@@ -283,6 +297,7 @@ export class MarketReader {
         place: null,
         book: null,
         prices: null,
+        quickMark: null,
         ownPricesMs: Number.NEGATIVE_INFINITY,
         figuresMs: Number.NEGATIVE_INFINITY,
         toldPricesMs: Number.NEGATIVE_INFINITY,
@@ -478,6 +493,7 @@ export class MarketReader {
       .then((listing) => {
         this.listing = listing;
         this.listingStale = false;
+        if (this.link?.open === true) this.safely('list', () => this.place());
         return listing;
       })
       .finally(() => {
@@ -489,12 +505,12 @@ export class MarketReader {
   private async askListing(): Promise<Listing> {
     this.listingTriedMs = this.clock();
     const warn = (message: string) => this.warnOnce(message, message);
-    const lists = new Map<string, MarketList>();
+    const lists = new Map<string, MarketList & { readonly askedMs: number }>();
     const read = async (dex: RealMarket['dex']) => {
-      const name = dex?.name ?? '';
+      const [name, askedMs] = [dex?.name ?? '', this.clock()];
       const answer = await this.info.ask({ type: 'metaAndAssetCtxs', dex: name }, 'first').answer;
       try {
-        return listOf(answer, dex, warn);
+        return { ...listOf(answer, dex, warn), askedMs };
       } catch (error) {
         throw new MarketReaderError('down', `the list of markets can't be read: ${messageOf(error)}`);
       }
@@ -524,9 +540,8 @@ export class MarketReader {
   /** Reads the list again beside the open stream. */
   private refreshListing(): void {
     if (this.listingInFlight !== null || this.clock() - this.listingTriedMs < LISTING_AGAIN_MS) return;
-    this.readListing().then(
-      () => this.safely('list', () => this.place()),
-      (error: unknown) => this.warnOnce('list', `market reader: the list of markets is kept as last read: ${messageOf(error)}`),
+    this.readListing().catch((error: unknown) =>
+      this.warnOnce('list', `market reader: the list of markets is kept as last read: ${messageOf(error)}`),
     );
   }
 
@@ -563,6 +578,8 @@ export class MarketReader {
       fastPricesBroken: false,
       pricesMs: new Map(),
       renewedMs: new Map(),
+      unfit: new Map(),
+      quickMs: Number.NEGATIVE_INFINITY,
     };
     this.link = link;
     const ours = (what: string, run: () => void) => () => {
@@ -612,6 +629,7 @@ export class MarketReader {
     this.queues.first.length = this.queues.rest.length = 0;
     for (const wanted of this.asked.values()) if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
     this.asked.clear();
+    for (const coin of this.coins.values()) coin.quickMark = null;
     if (link === null) return;
     link.socket.onopen = link.socket.onmessage = link.socket.onclose = null;
     link.socket.onerror = () => {};
@@ -765,17 +783,19 @@ export class MarketReader {
     }
     if (link?.open !== true) return;
     if (![...this.asked.values()].some(({ type }) => type === 'l2')) link.movedMs = this.clock();
+    // The first quick prices name every market. They come before the lists, which name none.
+    if (followed.length > 0 && !link.fastPricesBroken) this.ask({ type: 'fastAssetCtxs' });
+    else this.unask({ type: 'fastAssetCtxs' });
     for (const dex of ['', ...this.dexs]) {
       if (followed.some((coin) => coin.dex === dex)) {
         if (!link.pricesMs.has(dex)) link.pricesMs.set(dex, this.clock());
         this.ask({ type: 'assetCtxs', dex });
       } else {
         link.pricesMs.delete(dex);
+        link.unfit.delete(dex);
         this.unask({ type: 'assetCtxs', dex });
       }
     }
-    if (followed.length > 0 && !link.fastPricesBroken) this.ask({ type: 'fastAssetCtxs' });
-    else this.unask({ type: 'fastAssetCtxs' });
     for (const coin of followed)
       if (this.hasBook(coin)) this.openBook(coin);
       else this.closeBook(coin);
@@ -862,6 +882,16 @@ export class MarketReader {
     const still = [...link.pricesMs].filter(([, atMs]) => now - atMs >= PRICES_STALE_MS).map(([dex]) => dex);
     if (still.length > 0 && still.length === link.pricesMs.size) return this.fail(`all prices stood still for ${PRICES_STALE_MS / 1000} s`);
     for (const dex of still) this.renewList(link, dex, now);
+    for (const [dex, unfit] of link.unfit) {
+      if (this.namesAskedMs(dex) < unfit.atMs) this.listingStale = true;
+      if (now - unfit.sinceMs >= UNFIT_MOST_MS) {
+        this.listingStale = true;
+        return this.fail(`the ${dex === '' ? 'main' : dex} prices did not fit their names for ${UNFIT_MOST_MS / 1000} s`);
+      }
+      if (unfit.renewed || now - unfit.sinceMs < PRICES_STALE_MS) continue;
+      link.unfit.set(dex, { ...unfit, renewed: true });
+      this.renewList(link, dex, now);
+    }
     this.loseOld(now);
     if (now - link.startedMs >= HEALTHY_MS) this.attempts = 0;
     if (this.listingStale || (this.listing !== null && now - this.listing.atMs >= LISTING_MS)) this.refreshListing();
@@ -888,7 +918,7 @@ export class MarketReader {
   private renewList(link: Link, dex: string, now: number): void {
     if (now - (link.renewedMs.get(dex) ?? Number.NEGATIVE_INFINITY) < PRICES_STALE_MS) return;
     link.renewedMs.set(dex, now);
-    this.warnOnce(`list ${dex}`, `market reader: the ${dex === '' ? 'main' : dex} prices stood still; only they are asked for anew`);
+    this.warnOnce(`list ${dex}`, `market reader: the ${dex === '' ? 'main' : dex} prices stood still or did not fit; only they are asked for anew`);
     this.enqueue('unsubscribe', { type: 'assetCtxs', dex });
     this.enqueue('subscribe', { type: 'assetCtxs', dex });
   }
@@ -1026,16 +1056,25 @@ export class MarketReader {
     }
     if (!link.pricesMs.has(dex)) return;
     link.pricesMs.set(dex, now);
-    if (ctxs.length !== this.listing?.lists.get(dex)?.places.length) {
+    const fits = ctxs.length === this.listing?.lists.get(dex)?.places.length;
+    const unfit = link.unfit.get(dex);
+    if (!fits || (unfit && (!unfit.fits || this.namesAskedMs(dex) < unfit.atMs))) {
+      link.unfit.set(dex, { sinceMs: now, renewed: false, ...unfit, atMs: unfit?.fits && fits ? unfit.atMs : now, fits });
       this.listingStale = true;
       this.refreshListing();
       return;
     }
+    link.unfit.delete(dex);
+    const quick = now - link.quickMs < QUICK_PRICES_MS;
     for (const coin of this.coins.values()) {
       if (coin.dex !== dex || coin.place === null || now - coin.ownPricesMs < OWN_PRICES_MS) continue;
-      this.takePrices(coin, ctxs[coin.place], now);
+      this.takePrices(coin, ctxs[coin.place], now, quick ? coin.quickMark : null);
       if (this.link !== link) return;
     }
+  }
+
+  private namesAskedMs(dex: string): number {
+    return this.listing?.lists.get(dex)?.askedMs ?? Number.NEGATIVE_INFINITY;
   }
 
   private onOwnPrices(payload: Json, now: number): void {
@@ -1063,19 +1102,21 @@ export class MarketReader {
       this.flush();
       return;
     }
+    link.quickMs = now;
     for (const [name, raw] of Object.entries(pushed)) {
       const coin = this.coins.get(name);
-      if (!coin || coin.place === null || coin.prices === null || now - coin.ownPricesMs < OWN_PRICES_MS) continue;
+      if (!coin) continue;
       if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) continue;
       const markPx = raw.markPx;
       if (typeof markPx !== 'string') continue;
       let mark: string;
       try {
         if (amt(markPx, 'mark price') <= ZERO) continue;
-        mark = markPx;
+        mark = coin.quickMark = markPx;
       } catch {
         continue;
       }
+      if (coin.place === null || coin.prices === null || now - coin.ownPricesMs < OWN_PRICES_MS) continue;
       let oracle = coin.prices.oracle;
       if (typeof raw.oraclePx === 'string') {
         try {
@@ -1087,7 +1128,8 @@ export class MarketReader {
     }
   }
 
-  private takePrices(coin: Coin, raw: Json | undefined, now: number): void {
+  /** `quickMark` came with the market's name, and these prices by their place in a list. */
+  private takePrices(coin: Coin, raw: Json | undefined, now: number, quickMark: string | null = null): void {
     let prices: RealPrices;
     try {
       prices = pricesOf(coin.name, raw);
@@ -1095,6 +1137,16 @@ export class MarketReader {
       const known = coin.prices === null && coin.toldAway;
       if (!known) this.loseOne(coin, messageOf(error));
       return;
+    }
+    if (quickMark !== null) {
+      // The names can change places while their number stays: then these are the prices of another market.
+      const [listed, quick] = [amt(prices.mark, 'mark price'), amt(quickMark, 'mark price')];
+      if ((listed > quick ? listed - quick : quick - listed) * OTHER_MARKET > quick) {
+        this.listingStale = true;
+        this.refreshListing();
+        return;
+      }
+      prices = { ...prices, mark: quickMark };
     }
     coin.figuresMs = now;
     this.emitPrices(coin, prices, now);
