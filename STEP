@@ -1,6 +1,6 @@
 const ph = await open('phone'); const p = ph.page;
 await p.getByRole('button',{name:'Close this page'}).first().click().catch(()=>{}); await p.waitForTimeout(1500);
-await p.getByRole('button',{name:'Home',exact:true}).last().click(); await p.waitForTimeout(1500);
+await ph.go('/'); await p.waitForTimeout(1500);
 await ph.ask('close everything when it drops'); await p.waitForTimeout(1200);
 print(JSON.stringify(await p.getByRole('button').evaluateAll(b=>b.map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' ')).filter(x=>/trades/i.test(x)))));
 const b = p.getByRole('button',{name:/open your trades/i});
