@@ -1,4 +1,4 @@
-const l = await browser();
+const l = await open();
 await l.page.getByRole('button',{name:/^Review/}).first().click(); await l.page.waitForTimeout(3000);
 await l.snap('auto-sell-review');
 await l.page.keyboard.press('Enter'); await l.page.waitForTimeout(6000);
