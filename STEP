@@ -1,0 +1,3 @@
+print(await t.long('BTC', 1000));
+await t.go('/home'); await kit.wait(14000);
+print('note:', await page.evaluate(() => Object.keys(localStorage).filter((k) => /picture/.test(k)).length));
