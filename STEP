@@ -1,5 +1,5 @@
 // search words; read the lines the search offers
-const lines = async () => (await page.getByRole('dialog').first().innerText()).replace(/\n+/g,' | ').slice(0,420);
+const lines = async () => (await page.getByRole('option').allInnerTexts()).map(x=>x.replace(/\n+/g,' ')).slice(0,6).join(' | ');
 for (const w of ['last trade','my last trade','letzter Trade','latest trade','newest trade','my trades','trade','trading','stop','back','end','lost','remove','my account','close','start','free','permission','take permission back','revoke','end all API keys','freeze my account','close my account']) {
   await t.ask(w); await page.waitForTimeout(300);
   print(`[${w}] ` + await lines());
