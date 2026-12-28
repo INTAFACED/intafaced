@@ -1,6 +1,7 @@
-const pg = t.page.viewportSize().width<500 ? t.page : (await home('phone')).page;
-const p = await open('phone');
-const read = async (rx, tag) => { await pg.getByRole('button',{name:rx}).first().click(); await kit.wait(5000); await p.draws?.(30);
-  const b = await pg.locator('body').innerText(); const ix = b.indexOf('Long $1,000'); print('=== '+tag+': '+(ix<0?'no funding line on the first screen':b.slice(ix, ix+40).replace(/\n/g,' | ')));
-  print(await p.snap(tag)); const own = b.indexOf('You own'); if(own>=0) print('own: '+b.slice(own-60, own+200).replace(/\n/g,' | ')); };
-await read(/^S&P 500 SP500/, 'sp500');
+const p = await open('phone'), pg = p.page;
+await pg.getByRole('button',{name:'Markets',exact:true}).last().click(); await kit.wait(4000);
+const go = async (rx, tag) => { await pg.getByRole('button',{name:rx}).first().click(); await kit.wait(5000);
+  const b = await pg.locator('body').innerText(); const ix = b.indexOf('Long $1,000'); print('=== '+tag+': '+(ix<0?'no funding line in the text':b.slice(ix, ix+40).replace(/\n/g,' | ')));
+  print(await p.snap(tag)); const own = b.indexOf('You own'); if(own>=0) print('own: '+b.slice(own-60, own+250).replace(/\n/g,' | ')); };
+await go(/^S&P 500 SP500, /, 'sp500');
+print((await pg.getByRole('button').allInnerTexts()).filter(Boolean).map(x=>x.replace(/\s+/g,' ')).slice(0,20));
