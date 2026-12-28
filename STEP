@@ -1,7 +1,7 @@
 const want = ['AMZN','SNDK','SKHX','SKHY','EWY','KORU','SOXL','DRAM','ANT','ANDURIL','TAO','DYM','CHIP','PONS'];
 const seen = new Map();
-const collect = () => page.evaluate(() => [...document.querySelectorAll('img.coin, span.coin.letters')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.top > 0 && r.bottom < innerHeight; }).map(e => { const row = e.closest('[role=row], tr, li, button, a') || e.parentElement.parentElement; const hidden = e.tagName === 'IMG' && getComputedStyle(e).opacity === '0'; return { row: (row?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40), kind: e.tagName === 'IMG' ? (e.complete && e.naturalWidth > 0 && !hidden ? 'logo' : 'loading') : e.textContent, src: e.tagName === 'IMG' ? e.getAttribute('src').split('/').pop() : null }; }));
-const box = await t.page.getByText('Bitcoin', {exact: true}).first().boundingBox();
+const collect = () => page.evaluate(() => [...document.querySelectorAll('img.coin, span.coin.letters')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.top > 0 && r.bottom < innerHeight; }).map(e => { const row = e.closest('[role=option], [role=row], tr, li, button, a') || e.parentElement.parentElement; const hidden = e.tagName === 'IMG' && getComputedStyle(e).opacity === '0'; return { row: (row?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40), kind: e.tagName === 'IMG' ? (e.complete && e.naturalWidth > 0 && !hidden ? 'logo' : 'loading') : e.textContent, src: e.tagName === 'IMG' ? e.getAttribute('src').split('/').pop() : null }; }));
+const box = await page.getByRole('option').first().boundingBox();
 await page.mouse.move(box.x + 100, box.y + 100);
 let stale = 0;
 for (let i = 0; i < 90 && stale < 4; i++) {
