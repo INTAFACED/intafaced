@@ -1,3 +1,4 @@
-const q = P.page; print(q.url()); const i = q.getByRole('combobox').filter({ visible: true }).last(); await i.focus({ timeout: 4000 }); await kit.wait(300);
-for (const l of ['long btc $500 stop 3%', 'can i walk away', 'what if btc +10']) { const j = q.getByRole('combobox').filter({ visible: true }).last(); await j.fill(l, { timeout: 4000 }); await kit.wait(500); print(l, '=>', (await q.locator('body').innerText({ timeout: 4000 })).replace(/\s+/g, ' ').slice(0, 330)); }
+const q = P.page; await q.goto(kit.PUBLIC + '/home'); await kit.settlePage(q, 4000);
+await q.getByRole('combobox').filter({ visible: true }).last().tap({ timeout: 5000 }); await kit.wait(500);
+for (const l of ['long btc $500 stop 3%', 'can i walk away', 'what if btc +10']) { const j = q.getByRole('combobox').filter({ visible: true }).last(); await j.fill(l, { timeout: 4000 }); await kit.wait(500); print(l, '=>', (await q.locator('body').innerText({ timeout: 4000 })).replace(/\s+/g, ' ').slice(0, 300)); }
 await P.snap('typed');
