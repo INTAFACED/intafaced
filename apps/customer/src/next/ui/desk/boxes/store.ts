@@ -166,6 +166,8 @@ export class Store {
       this.on.delete(f);
     };
   };
+  /** How often the desk changed without a hand on it. */
+  brought = 0;
   /** Another tab, or the account that has only now answered. */
   listen(): () => void {
     return (
@@ -180,6 +182,7 @@ export class Store {
         this.unsaid = false;
         this.left = sits && stays && raw !== null && desks.on !== this.now.desks.on ? desks.on : null;
         if (!sits || !stays) this.came = null;
+        this.brought += 1;
         this.set({
           desks: stays ? { ...desks, on: this.now.desks.on } : desks,
           said: hurt ? { words: hurt, n: ++this.n, back: false } : this.now.said,

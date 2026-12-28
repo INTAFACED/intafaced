@@ -42,6 +42,8 @@ const [W, H] = [1060, 722],
   ROUND = 12;
 /** What was said of the example is gone after so long, and their desk comes. */
 const ENDS_MS = 130;
+/** So long nobody wonders where their desk is. Then the window says it. */
+const SAYS_MS = 400;
 /** So long nobody is kept waiting for a film: then all of its words are there to read. It still begins the moment it is here. */
 const PATIENCE_MS = 3_500,
   /** After so long its finished picture stands there too. */ GIVES_UP_MS = 20_000,
@@ -187,6 +189,8 @@ function Film({
     pictures = useRef<HTMLDivElement>(null),
     [stands, is] = useState<Stands>(comes() ? 'waits' : 'still'),
     [shown, show] = useState(false),
+    /** The picture on which a film broke off, until another one goes on from there. */ broke = useRef<HTMLCanvasElement>(null),
+    [halfway, isHalfway] = useState(false),
     /** From where it is to play, until that picture is drawn. */ wanted = useRef<number | null>(null),
     paused = useRef(false),
     /** It may not run now, whatever was asked for a moment ago. */ halts = useRef(false);
@@ -251,6 +255,7 @@ function Film({
       waitsNoMore();
       wanted.current = null;
       show(false);
+      isHalfway(false);
       is('still');
       tell(null, at || undefined);
     },
@@ -296,10 +301,17 @@ function Film({
       rest(at);
     }
   });
-  /** It broke, or never begins: the other file of it, else its finished picture. */
+  /** It broke, or never begins: the other file of it from the same second on, else its finished picture. */
   const breaks = useEffectEvent((at: number) => {
-    const v = video.current!;
+    const v = video.current!,
+      last = broke.current!;
     wanted.current = null;
+    if (shown && v.videoWidth) {
+      last.width = v.videoWidth;
+      last.height = v.videoHeight;
+      last.getContext('2d')?.drawImage(v, 0, 0);
+      isHalfway(true);
+    }
     v.removeAttribute('src');
     show(false);
     if (on && fails(reel)) return void plays(at);
@@ -338,6 +350,7 @@ function Film({
   useLayoutEffect(() => {
     if (on || under) return;
     show(false);
+    isHalfway(false);
     is(comes() ? 'waits' : 'still');
   }, [on, under]);
   const goes = useEffectEvent(() => {
@@ -433,6 +446,7 @@ function Film({
       {/* Drawn in the same moment as the page around it, never a moment after. */}
       <img className="shown" src={reel.first} alt="" draggable={false} decoding="sync" />
       <img className={stands === 'still' ? 'shown' : ''} src={reel.last} alt="" draggable={false} decoding="sync" />
+      <canvas ref={broke} className={halfway ? 'shown' : ''} width={1} height={1} />
       <video
         ref={video}
         className={shown && stands !== 'still' ? 'shown' : ''}
@@ -493,6 +507,8 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
     page = useSyncExternalStore(watchSize, pageIs),
     [at, turnTo] = useState(() => Math.min(around.begins(), PAGES.length)),
     [opens, open] = useState(false),
+    /** It takes a moment longer, and the window says so. */
+    [long, isLong] = useState(false),
     root = useRef<HTMLDivElement>(null),
     glass = useRef<HTMLDivElement>(null),
     films = useRef<HTMLDivElement>(null),
@@ -597,6 +613,11 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
   useLayoutEffect(() => {
     here.current = at;
   }, [at]);
+  useEffect(() => {
+    if (!opens) return;
+    const late = setTimeout(isLong, SAYS_MS, true);
+    return () => clearTimeout(late);
+  }, [opens]);
   /** The desk takes its place, from wherever they are. */
   const goes = useCallback(async () => {
     if (around.read() !== 'open' || opens) return;
@@ -747,38 +768,46 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
   const begins = useEffectEvent(() => {
     came.current = true;
     root.current!.style.visibility = '';
-    const pressed = around.takesOver();
+    const ahead = around.ahead(),
+      pressed = around.takesOver();
     glass.current?.focus({ preventScroll: true });
     if (pressed === 'on') on();
-    else if (pressed === 'skip') void goes();
+    else if (pressed === 'skip') {
+      // The picture before it has said so for a while.
+      if (ahead?.dataset['says']) isLong(true);
+      void goes();
+    }
   });
   // Where the picture before the app is still on its way in, the window takes its place once that rests. Opened from their own desk, it comes in the same way.
   const comesIn = useEffectEvent((): (() => void) => {
     const all = root.current!,
       before: Ahead | null = around.ahead();
     let off = false;
-    const softens = (): void => {
-      const src = PAGES[0]?.film.first;
+    // Made while nothing moves, a little at a time, and laid where it will be seen. Without it the page only becomes brighter.
+    const softens = async (): Promise<void> => {
+      const src = PAGES[0]?.film.first,
+        stays = (): boolean => !off && here.current === 0;
       if (off || calm() || !src) return;
-      const first = new Image();
-      first.src = src;
-      first.decode().then(
-        () => {
-          // Made while nothing moves. Without it the page only becomes brighter.
-          if (off || !small) return;
-          try {
-            blurs.current = ahead(first, 1040, 612);
-          } catch {
-            blurs.current = null;
-          }
-        },
-        () => undefined,
-      );
+      try {
+        const first = new Image();
+        first.src = src;
+        await first.decode();
+        if (!stays()) return;
+        // An `<img>` would be unpacked once more where it is drawn from, and the page would stand still for as long.
+        const beside = await createImageBitmap(await (await fetch(src)).blob()),
+          made = await ahead(beside, 1040, 612, stays);
+        beside.close();
+        if (!made || !stays()) return;
+        blurs.current = made;
+        films.current?.append(made.veil);
+      } catch {
+        // It opens without it.
+      }
     };
     const stands = (): void => {
       if (off) return;
       begins();
-      softens();
+      void softens();
     };
     const comes = (from?: HTMLImageElement): void => {
       if (off || came.current) return;
@@ -797,7 +826,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
         });
         void way.current.rests.then(() => {
           all.style.background = '';
-          softens();
+          void softens();
         });
       } catch {
         all.style.background = '';
@@ -819,7 +848,9 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
       const from = new Image();
       from.src = desk;
       const late = setTimeout(comes, 2_000);
-      from.decode().then(
+      // Its sign too, but nobody waits for that alone.
+      const sign = hello.current?.querySelector('img')?.decode();
+      Promise.all([from.decode(), sign?.catch(() => undefined)]).then(
         () => comes(from),
         () => comes(),
       );
@@ -843,7 +874,14 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
   }, []);
 
   const wordsOf = useCallback((page: string) => bar.current?.querySelector<HTMLElement>(`[data-page="${page}"]`) ?? null, []);
-  const last = seen === PAGES.length;
+  const last = seen === PAGES.length,
+    // In the place of the line that stood there, so nothing else moves. Whoever hears the page is told by `.ar-aside`.
+    opening =
+      opens && long ? (
+        <p className="ar-opens" aria-hidden>
+          Opening your desk…
+        </p>
+      ) : null;
   return (
     <div
       ref={root}
@@ -869,7 +907,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
           <section ref={hello} className={small ? 'ar-hello on' : 'ar-hello'} inert={!small}>
             <img src="/brand/mark-small.svg" alt="" draggable={false} />
             <h1>Welcome to INTAFACED</h1>
-            <p>One trading desk for crypto, US stocks, gold and oil.</p>
+            {opening ?? <p>One trading desk for crypto, US stocks, gold and oil.</p>}
             <button type="button" className="ar-button" onClick={on}>
               <span>Get started</span>
             </button>
@@ -920,7 +958,9 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
                 >
                   <div className="says">
                     <h1>{one.headline}</h1>
-                    {theirs && one === told ? (
+                    {opening && one === told ? (
+                      opening
+                    ) : theirs && one === told ? (
                       <>
                         <p>Your real desk. It stays for you.</p>
                         <div className="ar-own">

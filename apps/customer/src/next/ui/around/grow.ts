@@ -31,17 +31,20 @@ export function fitted(at: Place, W: number, H: number, size: number, round: num
   };
 }
 const HALF = '.box:not([hidden]) > .boxHost > .pending';
+const deskAsItIs = (): HTMLElement | null =>
+  [...document.querySelectorAll<HTMLElement>('.summit')].find((one) => one.getClientRects().length) ?? null;
 export const deskHere = (): HTMLElement | null => {
-  const all = [...document.querySelectorAll<HTMLElement>('.summit')].find((one) => one.getClientRects().length);
+  const all = deskAsItIs();
   return all && all.querySelector('.box') && !all.querySelector(HALF) ? all : null;
 };
-/** The desk as soon as it is whole, or null after so long: then whatever stands there is seen as it is. */
-export function deskComes(within = 6_000): Promise<HTMLElement | null> {
+/** The desk as soon as it is whole, or after so long as it is, with whatever is still on its way to it. Null: there is none at all. */
+export function deskComes(within = 1_850): Promise<HTMLElement | null> {
   const end = performance.now() + within;
   return new Promise((go) => {
     const look = (): void => {
       const desk = deskHere();
-      if (desk || performance.now() > end) go(desk);
+      if (desk) go(desk);
+      else if (performance.now() >= end) go(deskAsItIs());
       else setTimeout(look, 50);
     };
     look();

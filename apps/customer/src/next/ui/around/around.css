@@ -74,7 +74,7 @@
   &.on {
     z-index: 2;
   }
-  & :is(img, video) {
+  & :is(img, canvas, video) {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -85,7 +85,7 @@
   & .shown {
     opacity: 1;
   }
-  &:not(.on) :is(img, video) {
+  &:not(.on) :is(img, canvas, video) {
     transition: none;
   }
 }
@@ -434,7 +434,8 @@
 /* One turns into the other while the window grows. */
 .ar-hello,
 .ar-page {
-  opacity: 0;
+  /* Not quite nothing, as with the films: it is drawn before it is needed. */
+  opacity: 0.001;
   transition: opacity 0.13s ease-in;
   &.on {
     opacity: 1;

@@ -9,8 +9,10 @@ import { says } from './says.ts';
 
 const REEL = PAGES[0]!.film;
 const partial = <T,>(one: Partial<T>): T => one as T;
+/** Stands for the bytes of the film at this address: here the address itself. */
+const BYTES = new Map(PAGES.flatMap((page) => page.film.files.map((file) => [file.src, file.sha256])));
 let root: Root | null = null,
-  /** What the server does with a film. */ line: 'gives' | 'refuses' | 'hangs' = 'gives',
+  /** What the server does with a film. `swaps`: other bytes lie there. */ line: 'gives' | 'refuses' | 'hangs' | 'swaps' = 'gives',
   calm = false;
 const played: string[] = [];
 
@@ -26,9 +28,14 @@ beforeEach(() => {
     vi.fn((src: string) =>
       line === 'hangs'
         ? new Promise(() => undefined)
-        : Promise.resolve(new Response(line === 'gives' ? src : null, { status: line === 'gives' ? 200 : 404 })),
+        : Promise.resolve(line === 'refuses' ? new Response(null, { status: 404 }) : new Response(line === 'swaps' ? 'another film' : src)),
     ),
   );
+  // `film.test.ts` holds the real sum. Here the bytes above have the one their name promises, and all others another.
+  vi.spyOn(crypto.subtle, 'digest').mockImplementation((_, bytes) => {
+    const sum = BYTES.get(new TextDecoder().decode(bytes as ArrayBuffer)) ?? '00';
+    return Promise.resolve(Uint8Array.from(sum.match(/../g)!, (pair) => Number.parseInt(pair, 16)).buffer);
+  });
   URL.createObjectURL = () => 'blob:film';
   URL.revokeObjectURL = () => undefined;
   HTMLImageElement.prototype.decode = () => Promise.resolve();
@@ -44,6 +51,7 @@ beforeEach(() => {
     const one = partial<Animation>({
       pause: () => undefined,
       cancel: () => undefined,
+      play: () => undefined,
       finish: () => undefined,
       finished: Promise.resolve(partial<Animation>({})),
     });
@@ -62,6 +70,7 @@ afterEach(async () => {
   sessionStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 /** The clock of the test goes on by so much. Nothing here waits. */
@@ -319,7 +328,7 @@ it('opens by one clock: everything on the pane is at the same moment as the pane
 });
 
 // Catches: an empty window, or steps nobody can read, where a film is refused, never comes or can't be played.
-it.each(['refuses', 'hangs', 'breaks', 'never begins', 'reduced motion'] as const)(
+it.each(['refuses', 'swaps', 'hangs', 'breaks', 'never begins', 'reduced motion'] as const)(
   'shows the finished picture and every word where the film %s',
   async (how) => {
     if (how === 'reduced motion') calm = true;
@@ -344,6 +353,24 @@ it.each(['refuses', 'hangs', 'breaks', 'never begins', 'reduced motion'] as cons
     for (const step of live('.ar-steps span')) expect(step.style.opacity).toBe('1');
     expect(live('.ar-steps b').map((one) => one.textContent)).toEqual(PAGES[0]!.steps.map((one) => one.title));
     if (how === 'reduced motion') expect(fetch).not.toHaveBeenCalled();
+  },
+);
+
+// Catches: six seconds of nothing after they pressed, where the desk still waits for its prices.
+it.each(['Skip', 'Escape', 'Skip on a page', 'Open my desk'])(
+  'says that the desk is on its way after “%s”, and opens it as it is after two seconds',
+  async (how) => {
+    await opens(how === 'Skip on a page' ? 2 : how === 'Open my desk' ? PAGES.length : 0);
+    document.querySelector('.summit .box')!.innerHTML = '<div class="boxHost"><div class="pending"></div></div>';
+    const said = () => live('.ar-opens').length;
+    if (how === 'Escape') await key('Escape');
+    else await press(how.startsWith('Skip') ? 'Skip' : how);
+    await passes(200);
+    expect([said(), !!document.querySelector('.ar')]).toEqual([0, true]);
+    await passes(200);
+    expect(said()).toBe(1);
+    await passes(1_700);
+    expect(around.read()).toBeNull();
   },
 );
 
@@ -409,7 +436,7 @@ it.each([8_000, 25_000])('plays a film from its beginning when it comes only aft
   let comes = (): void => undefined;
   vi.stubGlobal(
     'fetch',
-    vi.fn(() => new Promise((ok) => (comes = () => ok(new Response('film'))))),
+    vi.fn((src: string) => new Promise((ok) => (comes = () => ok(new Response(src))))),
   );
   await opens(1);
   await passes(ms);
@@ -417,6 +444,21 @@ it.each([8_000, 25_000])('plays a film from its beginning when it comes only aft
   await act(async () => comes());
   await passes(100);
   expect([played.length, seen(), film().currentTime]).toEqual([1, 'film', 0]);
+});
+
+// Catches: a film that breaks off in the middle and begins anew, or gives up although there is another file of it.
+it('goes on from the same second with the other file of a film that breaks off', async () => {
+  await opens(1);
+  const one = film();
+  one.currentTime = 7.5;
+  await act(async () => void one.dispatchEvent(new Event('error')));
+  await passes(100);
+  expect([seen(), film().currentTime]).toEqual(['film', 7.5]);
+  const asked = vi.mocked(fetch).mock.calls.map(([src]) => src);
+  for (const { src } of REEL.files) expect(asked.filter((it) => it === src)).toHaveLength(1);
+  await act(async () => void one.dispatchEvent(new Event('error')));
+  await passes(100);
+  expect(seen()).toBe('finished');
 });
 
 // Catches: steps and “Play” that do nothing after a film broke for good.

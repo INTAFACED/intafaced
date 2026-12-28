@@ -17,6 +17,26 @@
   & .box[hidden] {
     display: none;
   }
+  /* What has just left the desk, for a moment, under all the others (`glide.ts`). */
+  & .went {
+    position: absolute;
+    z-index: -1;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    contain: layout style;
+  }
+  /* A chart whose width changes hangs on its right side, where the prices are. Not in the animation: that would lay out every picture anew. */
+  & .box:is([data-way='wider'], [data-way='narrower']) .plot > canvas {
+    left: auto;
+    right: 0;
+  }
+  /* What gets narrower stands outside of its box until the box is as wide as it is seen. */
+  & .box[data-way='narrower'] :is(.chart, .plot) {
+    overflow: visible;
+  }
+  & :is(.went, .box[data-way]) [role='tooltip'] {
+    display: none;
+  }
   & .box.fills {
     z-index: 4;
   }
@@ -25,7 +45,7 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     min-height: 0;
   }
-  & .box > .boxHost > .panel {
+  & :is(.box, .went) > .boxHost > .panel {
     min-height: 0;
   }
   /* The way in to a box: there when a hand is near, never in the picture. */
@@ -616,7 +636,12 @@
   }
 }
 /* A smaller chart beside the main one shows its name and its timeframe; its tools come with the pointer or the keyboard. */
-.summit .boxes > .box:not([data-box='chart1']) .chart .tools > :is(button, span, div):not(.boxMark, .boxTabs, .intervals, .boxMore) {
+.summit
+  .boxes
+  > :is(.box:not([data-box='chart1']), .went)
+  .chart
+  .tools
+  > :is(button, span, div):not(.boxMark, .boxTabs, .intervals, .boxMore) {
   opacity: 0;
   transition: opacity 0.12s;
 }

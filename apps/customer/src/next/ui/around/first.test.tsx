@@ -19,6 +19,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   // happy-dom's own `cancel` leaves an error behind; a browser's doesn't.
   Element.prototype.animate = () => partial<Animation>({ pause: () => undefined, cancel: () => undefined });
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('No line here')));
   // No film plays here.
   HTMLMediaElement.prototype.canPlayType = () => '';
 });
