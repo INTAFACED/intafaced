@@ -1,6 +1,12 @@
-await t.go('/home'); await page.waitForTimeout(5000);
-await t.snap('home-sold');
+const got=[]; const h=async r=>{ if(!/\/api\//.test(r.url())) return; try{const j=await r.text(); if(/positionBefore/.test(j)) got.push(j); if(/"mark"/.test(j)&&/SOL-PERP/.test(j)) got.push('Q'+j.slice(0,200))}catch{} };
+page.on('response',h);
+await page.reload(); await page.waitForTimeout(8000);
 const x = await page.locator('body').innerText();
-print(x.slice(0,900));
-const i = x.search(/auto-sell/i); print('---', i>=0 ? x.slice(Math.max(0,i-200), i+300) : 'no auto-sell text');
-print((x.match(/SolanaSOL\n[\d.,]+/)||[])[0]);
+print((x.match(/Your auto-sell[^\n]*/)||[])[0], (x.match(/SolanaSOL\n[\d.,]+/)||[])[0]);
+page.off('response',h);
+const all = JSON.parse(JSON.stringify(got.filter(g=>!g.startsWith('Q')).slice(-1)));
+const seen=new Set(); const walk=o=>{ if(Array.isArray(o)) o.forEach(walk); else if(o&&typeof o==='object'){ if('positionBefore' in o && o.symbol==='SOL-PERP'){ const k=JSON.stringify([o.side,o.amount,o.price,o.origin,o.positionBefore]); if(!seen.has(o.fillId)){seen.add(o.fillId);print(k)} } else Object.values(o).forEach(walk);} };
+for (const s of all) walk(JSON.parse(s));
+print(got.filter(g=>g.startsWith('Q')).slice(-1));
+const p = await home('phone'); await p.page.waitForTimeout(6000); await p.snap('home-sold-phone');
+const y = await p.page.locator('body').innerText(); const i=y.search(/Last auto-sell/i); print('PHONE', i>=0?y.slice(i-150,i+250):y.slice(0,600));
