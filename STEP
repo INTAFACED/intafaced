@@ -1,4 +1,0 @@
-const wait = (ms) => new Promise((go) => setTimeout(go, ms)); const words = (p = page) => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
-const errs = []; page.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
-for (const to of ['/markets/BTC', '/market/BTC', '/markets/BTC-PERP']) { await t.go(to); await wait(2500); const w = await words(); const i = w.search(/worst day/i); print(to + ' ' + page.url().replace(/^https?:\/\/[^/]+/, '') + ' | ' + (i < 0 ? 'no worst day: ' + w.slice(0, 200) : w.slice(Math.max(0, i - 120), i + 200))); if (i >= 0) break; }
-print(await t.snap('coin')); await t.go('/home'); await wait(2500); const h = await words(); print('HOME ' + h.slice(0, 500)); print(await t.snap('home')); print('ERRORS ' + JSON.stringify(errs));
