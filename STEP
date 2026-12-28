@@ -1,2 +1,6 @@
-await page.getByRole('button',{name:/^Review/}).or(page.getByRole('option',{name:/Day limit/})).last().click(); await t.draws(60); await t.snap('limit-review3');
-let y=await page.locator('body').innerText(); const i=y.indexOf('Counts from'); print(i<0?y.slice(0,900):y.slice(Math.max(0,i-300), i+600));
+await page.getByRole('button',{name:/^Set it/}).click(); await t.draws(90); await t.snap('limit-set');
+let y=await page.locator('body').innerText(); print(y.slice(0,900));
+// today still open for a new order
+try { print(await t.long('ETH', 100, {stop:false, leverage:2})); } catch(e) { print('order:', String(e.message).slice(0,300)); }
+await t.draws(30); y=await page.locator('body').innerText(); print((y.match(/Day limit[^\n]*/g)||[]).join(' || '));
+await t.snap('desk-limit');
