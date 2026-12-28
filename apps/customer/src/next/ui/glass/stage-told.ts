@@ -21,6 +21,7 @@ import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Holding, Live, Plug, Position, Time, Trade } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
+import { asksTradeCost } from '../../base/command/our-words.ts';
 import { booked, costs as estimatedCost, sumDigits } from '../columns/cents.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import {
@@ -1824,7 +1825,7 @@ function costs(plug: Plug, t: string): Asked | null {
     return null;
   const btc = known(plug.daily?.asset('BTC').read()),
     buy = plug.daily?.swap({ from: 'USDC', to: 'BTC', give: '1000' })?.fee,
-    trade = btc
+    ahead = btc
       ? plug.preview({
           do: 'open',
           market: btc.main,
@@ -1833,19 +1834,27 @@ function costs(plug: Plug, t: string): Asked | null {
           kind: 'market',
           stop: 'none',
           target: 'none',
-        }).fee
+        })
       : null,
+    trade = ahead?.fee ?? null,
+    asksTrade = asksTradeCost(t),
     ways = plug.money?.ways?.read(),
     out = ways?.is === 'known' ? ways.value.find((w) => w.from === 'trading' && w.to === 'wallet') : undefined,
     month = known(plug.change('1M', 'everything').read()),
     paid = month?.misses ? undefined : month?.fees;
+  // what was asked for is on its way: said so, and never answered without it or as something nobody knows
+  if (!trade && (asksTrade || !buy) && (plug.daily?.asset('BTC').read().is === 'loading' || ahead?.problems.some((x) => x.reading)))
+    return read('Reading what things cost…', [], ACTIVITY);
   // the fee of a withdrawal alone would stand in front of the page that names them all
   if (!buy && !trade) return null;
+  const each = [
+    ...(buy ? [says('Buying a coin for $1,000', estimatedCost(buy))] : []),
+    ...(trade ? [says('A trade of $1,000, each way', estimatedCost(trade))] : []),
+  ];
   return say(
     'What things cost here',
     [
-      ...(buy ? [says('Buying a coin for $1,000', estimatedCost(buy))] : []),
-      ...(trade ? [says('A trade of $1,000, each way', estimatedCost(trade))] : []),
+      ...(asksTrade ? each.reverse() : each),
       ...(out ? [says('Withdrawing to your wallet', feeAhead({ way: out, fee: out.fee }))] : []),
       ...(paid ? [made('You paid in 30 days', paid, 2)] : []),
     ],
