@@ -1,10 +1,8 @@
-const ph = await home('phone');
-lostP.go();
-await kit.wait(1500);
-print(String(await ph.long('SOL', 500, { stop: false })).slice(0, 200));
-globalThis.lostP2 = await lose(ph.page);
-try { print(await ph.long('BTC', 500, { stop: false })); } catch (e) { print('as wanted: ' + String(e.message).slice(0, 200)); }
-await kit.wait(1500);
-print(new URL(ph.page.url()).pathname, [...new Set(lostP2.seen)].join());
-print((await ph.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 500));
-print(await ph.snap('own-2'));
+const ph = await home('phone'); const p = ph.page;
+await p.getByRole('dialog').last().getByRole('button', { name: /Look at BTC/ }).tap().catch((e) => print(String(e.message).slice(0, 200)));
+await kit.wait(2500);
+const all = async () => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+const hit = (s) => (s.match(/.{0,60}(no answer|didn’t go through|never reached|Don.t send).{0,80}/gi) ?? []).join(' || ') || 'NOTHING about the order';
+print(new URL(p.url()).pathname, 'waiting:', hit(await all())); print(await ph.snap('coin-waiting'));
+lostP2.go(); await kit.wait(9000);
+print(new URL(p.url()).pathname, 'answered:', hit(await all())); print(await ph.snap('coin-answered'));
