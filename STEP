@@ -1,0 +1,14 @@
+let release; const held = new Promise(ok => release = ok); let hits = 0;
+await page.route('**/whole-*.js', async (r) => { hits++; await held; await r.continue(); });
+const says = async () => (await page.locator('[role=dialog], .inkbody, .found').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,300);
+await page.goto(kit.PUBLIC + '/trade/futures', { waitUntil: 'commit' });
+await page.getByRole('button', { name: 'Trading account' }).waitFor(); await page.waitForTimeout(2000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('fees this week'); await page.waitForTimeout(2500);
+print('hits', hits, 'DESK HELD:', await says()); await t.snap('desk-held');
+release(); await page.waitForTimeout(5000); print('DESK RELEASED:', await says()); await t.snap('desk-released');
+await page.unroute('**/whole-*.js'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+for (const q of ['what does a trade cost','what would a $5,000 trade cost me']) {
+  await page.goto(kit.PUBLIC + '/trade/futures'); await t.settle(); await page.waitForTimeout(2000);
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type(q); await page.waitForTimeout(6000);
+  print(q, '=>', await says()); await t.snap('desk-' + (q.includes('5') ? 'five' : 'usual'));
+}
