@@ -46,6 +46,13 @@ const ONE_OF_THEM = `${NAMES}(?:[- ](?:trades?|positions?|longs?|shorts?))?`,
     `(?<!\\p{L})(?<!(?:not|nicht|don[’\\x27]?t) )(?:lass(?:e|en|t)?|behalte?n?|leave|keep|except(?: for)?|apart from|besides|außer|ausser|bis auf) (?:(?:just|only|nur|bloß|both|beide[n]?|bitte|please|mir) )*${THEIRS}(?<x>${ONE_OF_THEM}(?:(?:, and |, | and | und | & )${THEIRS}${ONE_OF_THEM})*)(?! (?:raus|zu|gehen|go|weg|los|fallen|verkaufen|schließen|schliessen|close|coins?|münzen|spot|trade|long|short))(?!\\p{L})`,
     'giu',
   ),
+  AS_TARGET = new RegExp(
+    `(?<!\\p{L})(?:target|(?:kurs)?ziel|take profit|tp)(?: (?:bei|at|auf|of|is|plus|to|von))* ?[$+]? ?(?<n>${FIG})(?!\\d)`,
+    'iu',
+  ),
+  AS_STOP = new RegExp(`(?<!\\p{L})(?:stopp?(?: loss)?|sl)(?: (?:bei|at|auf|of|is|minus|to|von))* ?[$–−-]? ?(?<n>${FIG})(?!\\d)`, 'iu'),
+  ASKS_WHEN =
+    /(?<!\p{L})(?:wann|when|wo|where|ob|whether) (?:[^,;.]* )?(?:liquidiert|liquidated|geschlossen|closed|zugemacht|stopped out|ausgestoppt)(?!\p{L})/iu,
   ALL_N =
     /(?<!\p{L})(?:all|alle)(?: of)?(?: my| the| meine[rn]?| der)? (?<n>[2-9]|two|three|four|five|six|seven|eight|nine|zwei|drei|vier|fünf|sechs|sieben|acht|neun)(?: open| offenen?)? (?:trades|positions|positionen)(?!\p{L})/iu,
   COUNTS = ['2|two|zwei', '3|three|drei', '4|four|vier', '5|five|fünf', '6|six|sechs', '7|seven|sieben', '8|eight|acht', '9|nine|neun'].map(
@@ -103,6 +110,17 @@ export function doubt(
           .map((p) => `close ${p.market}`),
       };
   }
+  // The figure behind "target" stands as the stop, and the one behind "stop" as the target.
+  for (const l of lines) {
+    const has = /^(?<f>.* )?stop (?<s>[\d.]+%?)(?<m> (?:.* )?)target (?<t>[\d.]+%?)(?<e>.*)$/.exec(l)?.groups,
+      [up, down] = [AS_TARGET, AS_STOP].map((r) => plain(r.exec(sentence)?.groups?.['n'] ?? ''));
+    if (has && up && down && up !== down && up === has['s']!.replace('%', '') && down === has['t']!.replace('%', '')) {
+      const right = `${has['f'] ?? ''}stop ${has['t']!}${has['m']!}target ${has['s']!}${has['e']!}`;
+      return { words: `The stop at ${has['t']!} and the target at ${has['s']!}?`, next: lines.length === 1 ? [right] : [] };
+    }
+  }
+  // "Wann werde ich bei Tesla liquidiert": asked, and nobody wants it closed for that.
+  if (shuts.length && ASKS_WHEN.test(sentence)) return { words: 'Should it be closed, or do you only want to know when that happens?' };
   // "Close all five trades", and six are open: which one was forgotten?
   const counted = ALL_N.exec(sentence)?.groups;
   if (counted && shuts.length === lines.length && lines.some((l) => l.startsWith('close everything')) && s.pos.length) {

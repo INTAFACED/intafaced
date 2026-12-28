@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Market, MarketId } from '../../plug';
 import { factOf } from './facts';
 import { wideFact } from './facts-more';
+import { theirFact } from './facts-theirs';
 import { mul, ONE, parse, type Look, type Mine } from './seen';
 
 const P: Record<MarketId, [price: string, places: number, base: string, name: string]> = {
@@ -130,6 +131,22 @@ describe('answers from the account as it is', () => {
     ['Wo steht Bitcoin gerade?', 'BTC steht bei 50.000 USD.'],
   ])('%s', (sentence, answer) => expect(told(sentence)).toBe(answer)); // prettier-ignore
 
+  it('says where a trade is liquidated, and when that is not known', () => {
+    const near: Mine = { ...mine, pos: mine.pos.map((p) => (p.market.includes('TSLA') ? { ...p, liquidation: parse('310') } : p)) };
+    expect(theirFact(near, look, listed, 'Wann werde ich bei Tesla liquidiert?')?.words).toBe(
+      'Dein TSLA Long wird bei rund 310 USD liquidiert. TSLA steht bei 400 USD: 90 USD entfernt.',
+    );
+    expect(theirFact(mine, look, listed, 'when do I get liquidated on tesla')?.words).toBe(
+      'Where your TSLA long is liquidated isn’t known right now.',
+    );
+    expect(theirFact(near, look, listed, 'liquidate my tesla')).toBeNull();
+  });
+  it('counts what a trade ends with at its stop, and invents no stop', () => {
+    expect(theirFact(mine, look, listed, 'what do I lose if my bitcoin stop hits')?.words).toMatch(
+      /^At the stop of \$47,000 your BTC long ends about \$20\.00 down/,
+    );
+    expect(theirFact(mine, look, listed, 'was verliere ich, wenn der Stopp bei Solana greift')?.words).toMatch(/kein Stopp\.$/);
+  });
   it('says what is not there, and never a zero for it', () => {
     const none: Mine = { ...mine, pos: [], coins: [], orders: [], trades: [] };
     expect(told('do I have any waiting orders?', none)).toBe('No order is waiting.');

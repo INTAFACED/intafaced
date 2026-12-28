@@ -20,6 +20,8 @@ export interface Pos {
   readonly iso: Amount | null;
   readonly stop: { readonly price: Amount } | null;
   readonly target: { readonly price: Amount } | null;
+  /** Where it is liquidated. Null: no price does that, all else staying as it is. Absent: not known. */
+  readonly liquidation?: Amount | null;
   /** When it was opened, for "my oldest trade". Absent: not known. */
   readonly since?: number;
 }

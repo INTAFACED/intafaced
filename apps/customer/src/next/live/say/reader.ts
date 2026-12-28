@@ -21,6 +21,8 @@ import { takenForMoney } from './cover-limits';
 import { deedless, asSaid, sure } from './cover-sure';
 import { lost, missing } from './cover-missing';
 import { CAREFUL, COUNTS } from './cover-careful';
+import { sized } from './cover-sized';
+import { grounds, undecided } from './cover-grounds';
 import { clash, itself, proven, trusted, unplaced, vouched } from './cover-proof';
 import type { Hows } from './talk';
 import type { Heard } from '../../plug/heard';
@@ -582,14 +584,35 @@ const changes = (d: Draft | null, id: MarketId): boolean =>
 /** A close in its short form, whichever words it was typed in. */
 const shutLine = (d: Draft): string | null =>
   d.do === 'close' && !d.price && !d.stopTo && !d.targetTo
-    ? `close ${d.share === '1' ? '' : `${text(parse(d.share) * 100n)}% `}${d.market}`
+    ? `close ${(d.share ?? '1') === '1' ? '' : `${text(parse(d.share) * 100n)}% `}${d.market}`
     : null;
+/** "Close all of it" is everything that is open, however it was put. */
+const lineOf = (d: Draft | null, line: string): string =>
+  d?.do === 'close all' && !d.only && !d.except?.length
+    ? `close ${(d.share ?? '1') === '1' ? '' : `${text(parse(d.share!) * 100n)}% of `}everything`
+    : line;
+/** What was understood, held once more against the words that were really typed. */
 function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, here: MarketId | null, owns: boolean): Said {
+  const now = talkedOnce(s, look, all, asTyped, here, owns);
+  if (now.heard?.fact || now.heard?.wants.some((x) => x.is === 'ask')) return now;
+  const lines = now.heard
+    ? now.heard.wants.flatMap((x) => (x.is === 'ask' ? [] : [x.is === 'order' ? lineOf(x.said.draft, x.line) : x.line]))
+    : now.draft
+      ? [lineOf(now.draft, asTyped.trim())]
+      : [];
+  if (!lines.length) return now;
+  if (undecided(asTyped)) return standing({ wants: [], sure: 0 });
+  const speaks = grounds(s, all, asTyped, lines);
+  return speaks ? standing({ wants: [{ is: 'ask', words: speaks.words, next: speaks.next ?? [] }], sure: 2 }) : now;
+}
+function talkedOnce(s: Mine, look: Look, all: readonly Market[], asTyped: string, here: MarketId | null, owns: boolean): Said {
   const line = namesOnly(asTyped);
   // "Would you mind closing …?": the order in it, where one comes of it. Otherwise it is the question it was.
   const typed = withoutReason(ways(CORRECTED, spelled(line))),
     // "Whichever of my two losers is older": which one that is, and then every word of it has had its place.
-    picks = aside((one: string): string => chosen(s, look, all, many(s, all, byName(s, all, theOnly(s, ways(CORRECTED, one)))))),
+    picks = aside((one: string): string =>
+      chosen(s, look, all, many(s, all, byName(s, all, sized(s, look, all, theOnly(s, ways(CORRECTED, one)))))),
+    ),
     // "Could you close my stock trade and my index trade together?": which ones they are is worked out in what the question asks for.
     first = picks(typed),
     order = first === typed ? asWanted(typed) : typed,
@@ -636,7 +659,12 @@ function talkedAs(s: Mine, look: Look, all: readonly Market[], line: string, her
   if (one === other || (free.draft && JSON.stringify(free.draft) === JSON.stringify(now.draft))) return now;
   const d = drafts.length === 1 ? drafts[0]! : null,
     name = (id: MarketId): string => (all.find((m) => m.id === id)?.base ?? id).toLowerCase(),
-    part = d?.do === 'close' && !d.price && !d.stopTo && !d.targetTo ? (d.share === '1' ? '' : `${text(parse(d.share) * 100n)}% `) : null,
+    part =
+      d?.do === 'close' && !d.price && !d.stopTo && !d.targetTo
+        ? (d.share ?? '1') === '1'
+          ? ''
+          : `${text(parse(d.share) * 100n)}% `
+        : null,
     ids = [here, ...s.pos.map((p) => p.market).filter((id) => id !== here)].slice(0, 4);
   return {
     draft: null,
@@ -675,7 +703,7 @@ function secondly(s: Mine, look: Look, all: readonly Market[], line: string, her
     const d = got.draft,
       both =
         d?.do === 'close' && !d.price && !d.stopTo && !d.targetTo
-          ? whichOfBoth(s, all, line, `close ${d.share === '1' ? '' : `${text(parse(d.share) * 100n)}% `}${d.market}`)
+          ? whichOfBoth(s, all, line, `close ${(d.share ?? '1') === '1' ? '' : `${text(parse(d.share) * 100n)}% `}${d.market}`)
           : null;
     if (both) return standing({ wants: [both], sure: 2 });
     // "Tesla stop: gone" in the short form of a line: it gets the last look as well, and only a question comes of it.

@@ -498,3 +498,20 @@ describe('the word that decides is never lost', () => {
     expect(stands(sentence).map((l) => (lines[0] === '?' ? l.slice(0, 1) : l))).toEqual(lines);
   });
 });
+
+// Catches: a part of an order nobody said a word about, only one of a group touched, and the figure a trade is to be brought to taken for what has to go.
+describe('each part of an order has its word in the sentence', () => {
+  it.each<[sentence: string, ...lines: string[]]>([
+    ['soll ich tesla verkaufen'],
+    ['wann werde ich bei tesla liquidiert'],
+    ['take the profit on whatever is up', '? Close everything, or only the ones that are up (BTC, ETH)?'],
+    ['flip my ether to long with double the size', '? A flip turns the whole trade round, as big as it is. Flip it first, then change the size?'],
+    ['gold to 4000, 100 bucks'],
+    ['close all five trades', '? You have 4 open trades, not 5. Close all of them?'],
+    ['apple long for 500 dollars, 5x, ziel plus 4 prozent, stop minus 2', 'long xyz:AAPL-PERP $500 5x stop 333.2 target 353.6'],
+    ['minus 30 percent on the tesla size', 'close 30% xyz:TSLA-PERP'],
+    ['bring my tesla trade down to 500 dollars', 'close $300 xyz:TSLA-PERP'],
+    ['make tesla a 1000 dollar position', 'long xyz:TSLA-PERP $200'],
+    ['dump the coins, keep the trades', 'close BTC-USDC', 'close LINK-USDC'],
+  ])('%s', (sentence, ...lines) => expect(stands(sentence)).toEqual(lines)); // prettier-ignore
+});

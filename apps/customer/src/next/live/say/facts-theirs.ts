@@ -4,7 +4,23 @@
  */
 import type { Market } from '../../plug';
 import { asPlain } from '../../base/command/shared-words';
-import { baseOf, cash, count, ENGLISH, GERMAN, marketFor, owned, past, statusOf, trade, w, waiting, type Fact, type Seen } from './facts';
+import {
+  baseOf,
+  cash,
+  count,
+  ENGLISH,
+  GERMAN,
+  marketFor,
+  owned,
+  past,
+  price,
+  statusOf,
+  trade,
+  w,
+  waiting,
+  type Fact,
+  type Seen,
+} from './facts';
 import { mul, parse, ZERO, type Look, type Mine } from './seen';
 import { take } from './talk-words';
 
@@ -30,6 +46,15 @@ const DAY = 86_400_000,
   IF_FILLED = w(
     '(?:order|auftrag|bid|limit) (?:gets? |is |)?(?:fills?|filled|goes through|executes?|triggers|ausgeführt\\w*|durchgeht|greift)',
   ),
+  LIQUIDATED = w('liquidation\\w*|liquidiert|liquidated|liq(?: price)?|margin call'),
+  ASKED = w(
+    'wann|when|where|wo|what|was|welche\\w*|which|how|wie|will i|am i|werde ich|bin ich|is my|liquidationspreis\\w*|liq(?:uidation)? price\\w*',
+  ),
+  RESULT = w(
+    '(?:how much|what|wie ?viel|was) (?:\\S+ ){0,4}?(?:lose|loose|loss|make|earn|gain|win|profit|verlier\\w*|verlust\\w*|verdien\\w*|gewinn\\w*)',
+  ),
+  AT_STOP = w('(?:if|when|wenn|falls|at|beim|bei) (?:\\S+ ){0,5}?stopp?(?:s|loss)?'),
+  AT_TARGET = w('(?:if|when|wenn|falls|at|beim|bei) (?:\\S+ ){0,5}?(?:target|ziel|take profit)s?'),
   HOW_MUCH = w('how much|what|wie ?viel|was');
 
 export function theirFact(s: Mine, look: Look, all: readonly Market[], sentence: string): Fact | null {
@@ -48,6 +73,33 @@ export function theirFact(s: Mine, look: Look, all: readonly Market[], sentence:
       const said = words.filter((y): y is string => !!y);
       return said.length ? { words: said.join(' '), own: true } : null;
     };
+  // "Wann werde ich bei Tesla liquidiert?"
+  if (LIQUIDATED.test(t) && ASKED.test(t) && !/\d/.test(t) && (held || !one)) {
+    const list = held ? [held] : s.pos;
+    if (list.length > 1 && list.every((p) => p.liquidation === undefined))
+      return own(
+        de ? 'Wo deine Trades liquidiert werden, ist gerade nicht bekannt.' : 'Where your trades are liquidated isn’t known right now.',
+      );
+    return own(
+      ...list.map((p) => {
+        const mark = look.mark(p.market),
+          mine = trade(x, p),
+          at = p.liquidation;
+        if (at === undefined)
+          return de
+            ? `Wo dein ${mine} liquidiert wird, ist gerade nicht bekannt.`
+            : `Where your ${mine} is liquidated isn’t known right now.`;
+        if (at === null)
+          return de
+            ? `Deinen ${mine} liquidiert kein Preis, solange sonst alles so bleibt.`
+            : `No price liquidates your ${mine}, as long as nothing else changes.`;
+        const far = mark && (at > mark ? at - mark : mark - at);
+        return de
+          ? `Dein ${mine} wird bei rund ${price(x, at)} liquidiert.${mark && far ? ` ${baseOf(p.market)} steht bei ${price(x, mark)}: ${price(x, far)} entfernt.` : ''}`
+          : `Your ${mine} is liquidated at about ${price(x, at)}.${mark && far ? ` ${baseOf(p.market)} is at ${price(x, mark)}: ${price(x, far)} away.` : ''}`;
+      }),
+    );
+  }
   // "What do I pay if my Bitcoin order fills?"
   if (IF_FILLED.test(t) && HOW_MUCH.test(t) && !s.ordersUnread) {
     const mine = s.orders.filter((o) => o.price && o.size && (!one || baseOf(o.market) === one.base));
@@ -60,6 +112,20 @@ export function theirFact(s: Mine, look: Look, all: readonly Market[], sentence:
           : `That comes to ${cash(x, worth)}, before fees and without leverage.`,
       );
     }
+  }
+  // "How much do I lose if my Bitcoin stop gets hit?"
+  const goal = held && RESULT.test(t) ? (AT_STOP.test(t) ? held.stop : AT_TARGET.test(t) ? held.target : undefined) : undefined;
+  if (held && goal !== undefined && !/\d/.test(t)) {
+    if (!goal) return own(statusOf(x, held));
+    const reached = mul(held.size, goal.price),
+      made = held.dir === 1 ? reached - held.cost : held.cost - reached,
+      sum = cash(x, made < ZERO ? -made : made);
+    return own(
+      de
+        ? `${AT_STOP.test(t) ? 'Beim Stopp' : 'Beim Ziel'} von ${price(x, goal.price)} endet dein ${trade(x, held)} mit rund ${sum} ${made < ZERO ? 'Verlust' : 'Gewinn'}, vom Einstieg gerechnet und vor Gebühren.`
+        : `At the ${AT_STOP.test(t) ? 'stop' : 'target'} of ${price(x, goal.price)} your ${trade(x, held)} ends about ${sum} ${made < ZERO ? 'down' : 'up'}, counted from where you got in and before fees.`,
+      statusOf(x, held),
+    );
   }
   if (one && NOT_THE_TRADE.test(t) && !s.coinsUnread) return own(owned(x, named));
   if (one && BOTH.test(t) && !s.coinsUnread && (held || s.coins.some((c) => baseOf(c.market) === one.base)))

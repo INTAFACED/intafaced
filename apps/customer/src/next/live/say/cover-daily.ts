@@ -31,6 +31,14 @@ const BARE: Readonly<Record<string, string>> = {
 
 /** What was said first and taken back: that figure may go. */
 export const CORRECTED: readonly Way[] = [
+  // "Dump the trades, keep the coins", and the other way round.
+  way(
+    `^(?:please |bitte )?(?:dump|sell|close|shut|kill|exit|verkauf|schließ|schmeiß)(?:e|en)? (?:all )?(?:of )?(?:my |the |die |meine |alle )(?<a>coins|münzen|trades|positions|positionen),? (?:(?:and|but|und|aber) )?(?:keep|leave|hold|behalt|lass)(?:e|en)? (?:all )?(?:my |the |die |meine )(?<b>coins|münzen|trades|positions|positionen)(?: (?:open|alone|laufen|offen|stehen|in ruhe))?${END}`,
+    (g, all) => {
+      const [a, b] = [g['a']!, g['b']!].map((x) => /^(?:coins|münzen)$/iu.test(x));
+      return a === b ? all : a ? 'sell all my coins' : 'close all my trades';
+    },
+  ),
   // "I don't want any shorts open overnight, so get rid of both of them": what they are stands in the reason.
   way(
     `^(?:i (?:do not|don[’\\x27]?t|dont) want (?:any|my) (?<a>shorts|longs) (?:sitting |left |to be |staying )?(?:open|running)(?: \\p{L}+){0,3},? (?:so )?(?:please )?(?:get rid of|close|kill|shut) (?:both|all|them)(?: (?:of them|three|now|right now))*|i[’\\x27]?d (?:sleep|feel|be) (?:\\p{L}+ ){1,3}if (?:all |both )?(?:my |of my )?(?:two |three |four )?(?<b>shorts|longs) (?:were|was) (?:closed|gone|shut)(?: (?:before|by|tonight|today|now)[^,;\\d]{0,30})?)${END}`,
@@ -96,6 +104,20 @@ export const CORRECTED: readonly Way[] = [
 ];
 
 export const DAILY: readonly Way[] = [
+  way(
+    `^(?:please |bitte )?(?:only keep|keep only|behalt(?:e)? nur|nur) ${MY}${X}${T}(?: (?:open|offen|behalten))?${END}`,
+    (g) => `close everything except ${g['x']!}`,
+  ),
+  // "Minus 30 percent on the Nvidia size".
+  way(
+    `^(?:minus|less|weniger) (?<n>\\d+(?:[.,]\\d+)?) ?(?:%|percent|prozent) (?:on|off|of|from|bei|beim|vom|von|auf) ${MY}${X}(?:s)?[- ]?(?:size|größe|trade|position)${END}`,
+    (g) => `close ${g['n']!}% of my ${g['x']!} trade`,
+  ),
+  // "Ziel plus 4 Prozent, Stop minus 2": both are percent.
+  way(
+    `(?<a>(?:target|(?:kurs)?ziel|take profit|tp)(?: bei| at| auf)? ?(?:plus |\\+ ?)?\\d+(?:[.,]\\d+)?)(?<u> ?%| percent| prozent)(?<m>,? (?:and |und )?)(?<s>stopp?(?: loss)?|sl)(?: bei| at| auf)? (?:minus |[-–−] ?)(?<n>\\d+(?:[.,]\\d+)?)(?! ?(?:%|percent|prozent|\\$|dollar)|[\\d.,]*\\d)`,
+    (g) => `${g['a']!}${g['u']!}${g['m']!}${g['s']!} ${g['n']!}%`,
+  ),
   // "Mach die Hälfte vom Nvidia-Gewinn fest": half of the trade, sold.
   way(
     `^(?:bitte )?(?:mach|sichere?|nimm|realisiere?|streich)(?:e)? (?:mir )?(?:die |den )?(?<p>hälfte|halben|drittel|viertel) (?:(?:vom|von|des|der|meine[ms]) )?${MY}${X}(?:s)?[- ]?(?:trades?[- ]?)?gewinn(?:s|e|en)?(?: (?:fest|mit|ein|raus))?${END}`,
