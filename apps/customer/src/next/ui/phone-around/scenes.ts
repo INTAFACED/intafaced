@@ -149,18 +149,21 @@ const candles = CLOSES.slice(1)
   .join('');
 const level = (is: string, name: string, at: number): string =>
   `<div class="level ${is}" style="top:${((yOf(at / 10) / 108) * 100).toFixed(2)}%"><i></i><span>${name}</span><b>${is === 'stop' ? sign('drag', 12) : ''}<u>${price(at, 1)}</u></b></div>`;
+/** The size as one says it: 4.05. */
+const roughly = (stop: number): string => orderAt(stop).size.replace(/(\.\d\d).*/, '$1');
 const order: Scene = {
-  title: 'Size follows the stop',
-  words: 'Your auto-sell is the stop. Pull it, and the size changes, so the estimated loss stays at $100.',
+  title: 'Size follows your auto-sell',
+  words: `Pull it down, and ${roughly(STOP_FIRST)} ETH becomes ${roughly(STOP_THEN)}. The estimated loss stays at $100.`,
   go: 'Continue',
   long: 8,
-  drawn: `<div class="pa-order"><header class="pa-bar">${face('ETH')}<b>Long Ethereum</b><span>Example, nothing is sent</span></header><div class="asks"><div><span>Loss at the auto-sell</span><b>${dollars(10_000)}</b></div><div><span>Size</span><b class="size"></b></div></div><div class="pa-chart"><svg class="candles" viewBox="0 0 240 108" preserveAspectRatio="none" aria-hidden="true"><g id="pa-candles">${candles}</g></svg>${level('target', 'Target', TARGET)}${level('last', '', LAST)}${level('stop', 'Auto-sell', STOP_THEN)}<div class="loupe"><div class="seen"><svg preserveAspectRatio="none" aria-hidden="true"><use href="#pa-candles"/></svg><i></i></div><b></b><span></span></div><div class="pa-finger"></div></div><div class="hours" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span></div><dl><div><dt>If the auto-sell fires</dt><dd class="down loss"></dd></div><div><dt>At the target</dt><dd class="up gain"></dd></div></dl></div>`,
+  drawn: `<div class="pa-order"><header class="pa-bar">${face('ETH')}<b>Long Ethereum</b><span>Example, nothing is sent</span></header><div class="asks"><div><span>Loss at the auto-sell</span><b>${dollars(10_000)}</b></div><div><span>Size</span><b class="size"></b></div></div><div class="pa-chart"><svg class="candles" viewBox="0 0 240 108" preserveAspectRatio="none" aria-hidden="true"><g id="pa-candles">${candles}</g></svg>${level('target', 'Target', TARGET)}${level('last', '', LAST)}<div class="level was" style="top:${((yOf(STOP_FIRST / 10) / 108) * 100).toFixed(2)}%"><i></i><u>${price(STOP_FIRST, 1)}</u></div>${level('stop', 'Auto-sell', STOP_THEN)}<div class="loupe"><div class="seen"><svg preserveAspectRatio="none" aria-hidden="true"><use href="#pa-candles"/></svg><i></i></div><b></b><span></span></div><div class="pa-finger"></div></div><div class="hours" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span></div><dl><div><dt>If the auto-sell fires</dt><dd class="down loss"></dd></div><div><dt>At the target</dt><dd class="up gain"></dd></div></dl></div>`,
   begins(at) {
     const stop = one(at, '.level.stop'),
       tag = one(stop, 'u'),
       loupe = one(at, '.loupe'),
       [seen, theirs, size] = [one<SVGSVGElement>(loupe, '.seen svg'), one(loupe, 'b'), one(loupe, 'span')],
       finger = one(at, '.pa-finger'),
+      stood = one(at, '.was'),
       field = one(at, '.asks .size'),
       [loss, gain] = [one(at, '.loss'), one(at, '.gain')];
     let was = 0;
@@ -171,6 +174,8 @@ const order: Scene = {
         pulled = Math.round(STOP_FIRST + (STOP_THEN - STOP_FIRST) * soft(span(t, 2.1, 3.5)));
       finger.style.opacity = String(comes * (1 - gone));
       finger.style.scale = String(1.35 - 0.35 * takes + 0.35 * gone);
+      // Where it was stays readable once it has left there.
+      stood.style.opacity = String(soft(span(t, 2.7, 3.3)));
       loupe.style.opacity = String(takes * (1 - gone));
       loupe.style.scale = String(0.92 + 0.08 * takes);
       stop.classList.toggle('held', takes > 0.5 && gone < 0.5);

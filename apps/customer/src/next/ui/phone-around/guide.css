@@ -142,7 +142,8 @@
   position: absolute;
   inset: -2px;
   background:
-    linear-gradient(rgb(9 13 13 / 0.18), rgb(9 13 13 / 0.5) 62%, rgb(9 12 12 / 0.82)),
+    linear-gradient(158deg, rgb(104 136 124 / 0.15), rgb(70 94 86 / 0.13) 55%, rgb(58 80 72 / 0.15)),
+    linear-gradient(rgb(9 13 13 / 0.1), rgb(9 13 13 / 0.42) 62%, rgb(9 12 12 / 0.66)),
     url('./behind.webp') center top / 100% 100% no-repeat,
     linear-gradient(155deg, #1a2220 10%, #0b100f 66%, #0c1211);
 }
@@ -966,6 +967,17 @@
   }
   & .target {
     color: var(--up);
+  }
+  & .was {
+    color: rgb(255 158 176 / 0.62);
+    & i {
+      opacity: 0.45;
+    }
+    & u {
+      padding-inline: 6px;
+      text-decoration: none;
+      font-weight: 480;
+    }
   }
   & .last {
     color: #e8f2ef;
