@@ -382,7 +382,7 @@ function movingNow(get: Get): Account['moving'] | null {
 }
 
 /** What lies in the trading account, by the same count as its place in `have`, but without waiting for the wallet and Spending. */
-function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins' | 'separateDollars' | 'behind'> {
+function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins' | 'buysCoins' | 'separateDollars' | 'behind'> {
   const [own, rows, now, held] = [trading(get), account.balances(get), account.summary(get), account.heldPositions(get)];
   if (!has(own) || !has(rows) || !has(now)) return { inTrading: null };
   const prices = asAnswer(get(quotes));
@@ -403,6 +403,7 @@ function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins' | 'separate
   return {
     inTrading: whole ? (value ?? null) : null,
     ...(other ? { forCoins: other } : {}),
+    buysCoins: rows.value.find((one) => one.asset === coinName(now.value.asset))?.free ?? '0',
     ...(separate?.length ? { separateDollars: str(sumOf(separate.map((one) => dec(one.amount)!))) } : {}),
     ...(Object.keys(behind).length > 0 ? { behind } : {}),
   };

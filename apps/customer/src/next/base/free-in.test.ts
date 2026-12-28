@@ -10,6 +10,8 @@ it('each market says what the exchange lets a new trade use there', () => {
   expect(freeIn(account, 'BTC-PERP', 'isolated')).toBe('5329.92');
   for (const mode of ['cross', 'isolated', null] as const) expect(freeIn(account, 'xyz:SP500-PERP', mode)).toBe('5329.92');
   expect(buysWith(account)).toBe('5329.92');
+  // What a purchase is judged by wins over every other figure.
+  expect(buysWith({ free: '1857.24', withdrawable: '1857.24', buysCoins: '0' })).toBe('0');
   // Money of its own for coins, and an exchange with one figure for everything.
   expect(buysWith({ ...account, forCoins: { all: '12', free: '10' } })).toBe('10');
   const one = { free: '100', withdrawable: '80' };
