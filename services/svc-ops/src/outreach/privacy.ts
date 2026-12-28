@@ -32,7 +32,7 @@ const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(va
 export async function privacyReadLock(tx: Queryable): Promise<void> {
   await tx`SELECT pg_advisory_xact_lock_shared(hashtext('ops.crm.privacy'))`;
 }
-export async function withPrivacySnapshot<T>(sql: Sql, read: (tx: Sql) => Promise<T>): Promise<T> {
+export async function withPrivacySnapshot<T>(sql: Sql, read: (tx: Queryable) => Promise<T>): Promise<T> {
   const connection = await sql.reserve();
   let locked = false;
   let transactionOpen = false;
@@ -120,20 +120,20 @@ export class OutreachPrivacy {
     const contactIds = contacts.map((r) => String(r.id));
     const submissions =
       await tx`SELECT id,revision,md5(record::text || original_contact::text || attribution::text) AS digest FROM ops.crm_submissions
-      WHERE contact_id=ANY(${tx.array(contactIds)}::uuid[]) ORDER BY id`;
+      WHERE contact_id=ANY(${contactIds}::uuid[]) ORDER BY id`;
     if (submissions.length > 200) throw new OutreachError('ops.crm.erasure_too_large');
     const submissionIds = submissions.map((r) => String(r.id));
     const opportunities =
-      await tx`SELECT id,revision,md5(record::text) AS digest FROM ops.crm_opportunities WHERE submission_id=ANY(${tx.array(submissionIds)}::uuid[]) ORDER BY id`;
+      await tx`SELECT id,revision,md5(record::text) AS digest FROM ops.crm_opportunities WHERE submission_id=ANY(${submissionIds}::uuid[]) ORDER BY id`;
     const opportunityIds = opportunities.map((r) => String(r.id));
     const tasks =
-      await tx`SELECT id,revision,md5(record::text) AS digest FROM ops.crm_tasks WHERE opportunity_id=ANY(${tx.array(opportunityIds)}::uuid[]) ORDER BY id`;
+      await tx`SELECT id,revision,md5(record::text) AS digest FROM ops.crm_tasks WHERE opportunity_id=ANY(${opportunityIds}::uuid[]) ORDER BY id`;
     const history =
-      await tx`SELECT id,md5(record::text) AS digest FROM ops.crm_activities WHERE opportunity_id=ANY(${tx.array(opportunityIds)}::uuid[]) ORDER BY id`;
+      await tx`SELECT id,md5(record::text) AS digest FROM ops.crm_activities WHERE opportunity_id=ANY(${opportunityIds}::uuid[]) ORDER BY id`;
     const messages =
-      await tx`SELECT id,status,attempts,lease_token,md5(COALESCE(dispatch_payload::text,'')) AS digest FROM ops.crm_outbox WHERE submission_id=ANY(${tx.array(submissionIds)}::uuid[]) ORDER BY id`;
+      await tx`SELECT id,status,attempts,lease_token,md5(COALESCE(dispatch_payload::text,'')) AS digest FROM ops.crm_outbox WHERE submission_id=ANY(${submissionIds}::uuid[]) ORDER BY id`;
     const reviews = await tx`SELECT DISTINCT ON (canonical_contact_id) id,canonical_revision,revision,md5(record::text) AS digest
-      FROM ops.crm_retention_reviews WHERE canonical_contact_id=ANY(${tx.array(contactIds)}::uuid[])
+      FROM ops.crm_retention_reviews WHERE canonical_contact_id=ANY(${contactIds}::uuid[])
       ORDER BY canonical_contact_id,revision DESC`;
     const snapshot = digest([contacts, submissions, opportunities, tasks, history, messages, reviews]);
     const preview = crmErasurePreviewSchema.parse({
@@ -269,7 +269,7 @@ export class OutreachPrivacy {
       )
         throw new OutreachError('ops.crm.revision_conflict');
       if (input.state === 'active') {
-        const open = await tx`SELECT 1 FROM ops.crm_opportunities WHERE id=ANY(${tx.array(selection.opportunityIds)}::uuid[])
+        const open = await tx`SELECT 1 FROM ops.crm_opportunities WHERE id=ANY(${selection.opportunityIds}::uuid[])
           AND stage<>'closed' LIMIT 1`;
         if (!open.length) throw new OutreachError('ops.crm.retention_active_closed');
       }
@@ -294,19 +294,19 @@ export class OutreachPrivacy {
   }
   private async retentionAge(tx: Queryable, selection: ClusterSelection) {
     const [clock] = await tx`SELECT max(contact_at) AS meaningful_at FROM (
-      SELECT (record->>'capturedAt')::timestamptz AS contact_at FROM ops.crm_submissions WHERE id=ANY(${tx.array(selection.submissionIds)}::uuid[])
-      UNION ALL SELECT created_at FROM ops.crm_opportunities WHERE id=ANY(${tx.array(selection.opportunityIds)}::uuid[])
+      SELECT (record->>'capturedAt')::timestamptz AS contact_at FROM ops.crm_submissions WHERE id=ANY(${selection.submissionIds}::uuid[])
+      UNION ALL SELECT created_at FROM ops.crm_opportunities WHERE id=ANY(${selection.opportunityIds}::uuid[])
       UNION ALL SELECT (record->>'occurredAt')::timestamptz FROM ops.crm_activities
-        WHERE opportunity_id=ANY(${tx.array(selection.opportunityIds)}::uuid[])
+        WHERE opportunity_id=ANY(${selection.opportunityIds}::uuid[])
           AND record->>'kind'='questionnaire_submitted' AND record#>>'{actor,kind}'='prospect'
-      UNION ALL SELECT occurred_at FROM ops.crm_interactions WHERE opportunity_id=ANY(${tx.array(selection.opportunityIds)}::uuid[])
+      UNION ALL SELECT occurred_at FROM ops.crm_interactions WHERE opportunity_id=ANY(${selection.opportunityIds}::uuid[])
         AND kind IN ('call_invited','call_booked','follow_up')
       ) contact_events`;
     const meaningfulAt = clock?.meaningful_at ? new Date(clock.meaningful_at) : new Date(NaN);
     const eligibleAt = outreachInactivityDeadline(meaningfulAt);
     if (meaningfulAt.getTime() > this.now().getTime()) throw new OutreachError('ops.crm.retention_clock_invalid');
     const latest = await this.latestReview(tx, selection.preview.canonicalContactId);
-    const open = await tx`SELECT 1 FROM ops.crm_opportunities WHERE id=ANY(${tx.array(selection.opportunityIds)}::uuid[])
+    const open = await tx`SELECT 1 FROM ops.crm_opportunities WHERE id=ANY(${selection.opportunityIds}::uuid[])
       AND stage<>'closed' LIMIT 1`;
     const active = Boolean(
       open.length &&
@@ -322,7 +322,7 @@ export class OutreachPrivacy {
     const actorKind = actor === null ? 'system' : 'founder';
     await tx`INSERT INTO ops.crm_erasure_intents(id,canonical_contact_id,actor_user_id,actor_kind,request_id,reason,requested_at,contact_ids,submission_ids,opportunity_ids,snapshot)
       VALUES (${intentId},${selection.preview.canonicalContactId},${actor},${actorKind},${requestId},${reason},${this.now()},
-      ${tx.array(selection.contactIds)}::uuid[],${tx.array(selection.submissionIds)}::uuid[],${tx.array(selection.opportunityIds)}::uuid[],${selection.preview.snapshot})`;
+      ${selection.contactIds}::uuid[],${selection.submissionIds}::uuid[],${selection.opportunityIds}::uuid[],${selection.preview.snapshot})`;
     for (const submissionId of selection.submissionIds)
       await tx`INSERT INTO ops.crm_erasure_notifications(intent_id,submission_id,request_id) VALUES (${intentId},${submissionId},${randomUUID()})`;
     return this.readStatus(tx, intentId);

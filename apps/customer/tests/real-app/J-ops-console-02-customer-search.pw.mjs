@@ -22,7 +22,7 @@ const PEOPLE = PAGE + 1;
 /** One query on svc-identity's own database role on the stack (loopback, the marker's postgres port, the stack's secret). */
 async function identityDb(read) {
   const ctx = await makeContext({ log: () => undefined });
-  const postgres = createRequire(path.join(REPO, 'services', 'svc-identity', 'package.json'))('postgres');
+  const { default: postgres } = createRequire(path.join(REPO, 'services', 'svc-identity', 'package.json'))('postgres');
   const port = ctx.marker.ports.postgres ?? STACK_PORTS.postgres;
   const sql = postgres(`postgres://svc_identity:${encodeURIComponent(ctx.secrets.pgService)}@127.0.0.1:${port}/intafaced_local_test`, {
     max: 1,

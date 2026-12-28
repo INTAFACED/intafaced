@@ -86,7 +86,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
       code: 'ops.crm.revision_conflict',
     });
     expect((await db.sql`SELECT count(*)::int AS count FROM ops.crm_contacts`)[0]?.count).toBe(1);
-    const restarted = postgres(db.url, { max: 1 });
+    const restarted = postgres(db.url, { infer: true, max: 1 });
     try {
       const recovered = new OutreachCrm(restarted, config, undefined, notify.port);
       await expect(

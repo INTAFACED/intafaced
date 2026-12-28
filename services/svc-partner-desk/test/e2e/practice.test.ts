@@ -50,7 +50,7 @@ const kill = async () => {
 
 beforeAll(async () => {
   const name = `partner_desk_${process.pid}_practice_test`;
-  const admin = postgres(inject('postgresUrl'), { max: 1 });
+  const admin = postgres(inject('postgresUrl'), { infer: true, max: 1 });
   // Staging refuses the password that the databases of tests have.
   const password = randomBytes(24).toString('hex');
   await admin.unsafe(`CREATE ROLE ${name} LOGIN PASSWORD '${password}'`);
