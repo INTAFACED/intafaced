@@ -1,13 +1,10 @@
 page=t.page;
-await page.getByRole('button',{name:'OK',exact:true}).first().click().catch(()=>{});
-globalThis.lost = [];
-await page.context().route('**/exchange', async route => {
-  const b = route.request().postData() || '';
-  if (/"type":"order"/.test(b)) { globalThis.lost.push('dropped'); return route.abort('connectionreset'); }
-  return route.continue();
-});
-for (const c of ['ETH','BTC']) { try { print(await t.long(c, 200)); } catch(e) { print(c, e.message.slice(0,500)); }
-  await page.waitForTimeout(2000); await page.keyboard.press('Escape'); await t.go('/'); }
-print('dropped', globalThis.lost.length);
-await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).slice(0,1200));
+await page.context().unroute('**/exchange');
+const seen=[];
+const onReq = r => { if (r.method()!=='GET') { const u=new URL(r.url()); const b=(r.postData()||''); if(!/"type":"(l2Book|clearinghouseState|allMids|metaAndAssetCtxs|candleSnapshot)"/.test(b)) seen.push(u.pathname+' '+(b.match(/"(type|method)":"[A-Za-z]+"/g)||[]).join(',')); } };
+page.context().on('request', onReq);
+page.on('websocket', ws=>ws.on('framesent', f=>{ const s=String(f.payload); if(/order/i.test(s)) seen.push('ws '+(s.match(/"(type|method|channel)":"[A-Za-z]+"/g)||[]).join(',')); }));
+try { print(await t.close('BTC')); } catch(e) { print(e.message.slice(0,500)); }
+await page.waitForTimeout(2000);
+page.context().off('request', onReq);
+print([...new Set(seen)].join('\n'));
