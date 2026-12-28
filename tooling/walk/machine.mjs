@@ -24,10 +24,11 @@ const sh = (cmd, args, opts = {}) => {
 /** The beta's own settings, read from the version being walked, with a name that leads nowhere and wallets at the TEST provider. */
 async function settings() {
   const { stackEnv } = await app('tooling/beta/beta-host.mjs');
+  const { ownPrices } = JSON.parse(readFileSync('.walk/START', 'utf8'));
   const env = {
     ...stackEnv({ state: process.env.LOCAL_STACK_STATE }, {}, false, null),
     LOCAL_STACK_PUBLIC_ORIGIN: kit.PUBLIC,
-    LOCAL_STACK_USER_VENUE: 'practice',
+    LOCAL_STACK_USER_VENUE: ownPrices ? 'practice-test' : 'practice',
     LOCAL_STACK_PG_DURABLE: '0',
     BETA_PUSH_GATEWAY: 'off',
   };

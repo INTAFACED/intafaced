@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Says where a first visit's time goes, on the build in `dist` with the recorded answers: how long until the screen stands, and what the page did or waited
- * for meanwhile. A report and never a check: times differ from machine to machine, so only two builds measured in turns on one machine say anything.
+ * for meanwhile. "All there" is the moment from which nothing on it says that it still loads, such as a chart. A report and never a check: times differ from
+ * machine to machine, so only two builds measured in turns on one machine say anything.
  *
  *   node apps/customer/speed/time.mjs --only 'laptop desk' --runs 5
  *     --dist <folder>    another build        --line <Mbit/s>,<ms>   the way to the server (default 50,20)
@@ -16,7 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { livePrices, openBrowser, readRecording, replay } from './replay.mjs';
+import { believes, livePrices, openBrowser, readRecording, replay } from './replay.mjs';
 import { press, SCREENS, SIZES } from './screens.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -50,11 +51,13 @@ function watch(words) {
   window.__seen = [];
   const look = () => {
     const text = changed ? (document.body?.innerText ?? '') : '';
-    changed = false;
-    if (all.every((one) => one.test(text))) {
+    if (changed && !window.__stands && all.every((one) => one.test(text))) {
       performance.mark('ruler-stands');
       window.__stands = performance.now();
-    } else requestAnimationFrame(look);
+    }
+    if (changed && window.__stands && !/Loading|Opening/.test(text)) window.__there = performance.now();
+    else requestAnimationFrame(look);
+    changed = false;
   };
   requestAnimationFrame(look);
   new PerformanceObserver((list) =>
@@ -123,7 +126,7 @@ function unlit() {
 
 async function visit({ chromium, dist, recording, size, screen, line, wait, slow, query, profile, pressing, dark, again, updated }) {
   const server = await replay({ dist, recording, now: Date.now, wait });
-  const browser = await openBrowser(chromium);
+  const browser = await openBrowser(chromium, { args: believes() });
   try {
     const context = await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
     const page = await context.newPage();
@@ -174,8 +177,10 @@ async function visit({ chromium, dist, recording, size, screen, line, wait, slow
     }
     await page.goto(screen.path + (query ? `?${query}` : ''), { waitUntil: 'commit' });
     await page.waitForFunction(() => window.__stands, undefined, { timeout: 60_000 });
-    const [stands, first, largest] = await page.evaluate(() => [
+    if (!pressing && !profile) await page.waitForFunction(() => window.__there, undefined, { timeout: 10_000 }).catch(() => {});
+    const [stands, there, first, largest] = await page.evaluate(() => [
       window.__stands,
+      window.__there ?? Infinity,
       performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0,
       window.__largest ?? 0,
     ]);
@@ -188,7 +193,7 @@ async function visit({ chromium, dist, recording, size, screen, line, wait, slow
     await cdp.send('Tracing.end');
     await over;
     if (pressing) return { presses: await presses(page, prices, screen, size) };
-    return { stands, first, largest, ...split(events, [...asked.values()], stands) };
+    return { stands, there, first, largest, ...split(events, [...asked.values()], stands) };
   } finally {
     await browser.close();
     await server.close();
@@ -282,7 +287,7 @@ const NAMES = [
 if (how.pressing) console.log(`${''.padEnd(34)}${'answers'.padStart(9)}${'stands'.padStart(9)}   each run`);
 else
   console.log(
-    ['', 'stands', 'first paint', 'largest', ...NAMES]
+    ['', 'stands', 'all there', 'first paint', 'largest', ...NAMES]
       .map((one, i) => (i ? one.padStart(Math.max(9, one.length + 2)) : one.padEnd(18)))
       .join(''),
   );
@@ -306,11 +311,12 @@ for (const [size, screens] of Object.entries(SCREENS))
     }
     const cells = [
       middle(all.map((one) => one.stands)),
+      middle(all.map((one) => one.there)),
       middle(all.map((one) => one.first)),
       middle(all.map((one) => one.largest)),
       ...NAMES.map((name) => middle(all.map((one) => one.took[name] ?? 0))),
     ];
-    const names = ['stands', 'first paint', 'largest', ...NAMES];
+    const names = ['stands', 'all there', 'first paint', 'largest', ...NAMES];
     console.log(
       `${`${size} ${screen.name}`.padEnd(18)}${cells.map((n, i) => `${Math.round(n)}`.padStart(Math.max(9, names[i].length + 2))).join('')}`,
     );
