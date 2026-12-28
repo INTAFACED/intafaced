@@ -1,5 +1,0 @@
-const phone = await home('phone');
-await t.long('SOL', 900, { stop: 146 }); await t.close('SOL', { half: true }); await t.long('ETH', 500, { limit: 2900 });
-const look = async (n, one, r, name) => { await one.page.goto(kit.PUBLIC + r); await one.settle(); await kit.wait(3000); print(n, r, (await one.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1100)); await one.snap(name); };
-for (const [n, one] of [['laptop', t], ['phone', phone]]) { await look(n, one, '/money/activity', 'activity'); await look(n, one, '/trade/futures?symbol=SOL-PERP', 'sol'); await look(n, one, '/coin/ETH', 'coin'); }
-for (const [n, one] of [['laptop', t], ['phone', phone]]) for (const q of ['show only shorts', 'hide small balances', 'my fees this month', 'export my trades', 'my open orders', 'cancel my ETH order']) { await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(1500); print(n, q, '=>', String(await one.ask(q).catch(String)).slice(0, 260)); }
