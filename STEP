@@ -1,0 +1,4 @@
+await t.go('/money');
+await t.draws(5);
+print(await page.locator('body').innerText());
+await t.snap('money-start');
