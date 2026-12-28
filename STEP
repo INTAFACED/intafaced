@@ -1,3 +1,6 @@
-const l = await open('laptop');
-await l.page.getByRole('button',{name:'Your account'}).first().click(); await kit.wait(5000); await l.draws(30);
-print(await l.snap('account'));
+const l = await open('laptop'); const pg = await l.ctx.newPage();
+for (const u of ['https://desks.local-test.invalid','https://payouts.local-test.invalid/desk','https://record.local-test.invalid']) {
+  const r = await pg.goto(u, { waitUntil:'domcontentloaded', timeout: 90000 }).catch(e=>({ status:()=>e.message.slice(0,80) })); await kit.wait(5000);
+  print(u, r?.status?.(), (await pg.locator('body').innerText()).replace(/0x[0-9a-fA-F…]{4,}/g,'0x[x]').replace(/\s+/g,' ').slice(0,200));
+}
+await pg.close();
