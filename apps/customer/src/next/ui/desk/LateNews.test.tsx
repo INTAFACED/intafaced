@@ -145,7 +145,10 @@ test('a passing word of the desk stands beside the news and goes without it', as
 
 // Catches: a desk that opens without a word about the order that was lost before it did.
 test('an answer from before the desk was opened is still said, each one until it is closed, and then on no page any more', async () => {
-  const [eth, btc] = [told({ at: Date.now() - 600_000 }), told({ market: 'BTC-PERP', at: Date.now() - 900_000, words: 'TEST BTC never arrived.' })];
+  const [eth, btc] = [
+    told({ at: Date.now() - 600_000 }),
+    told({ market: 'BTC-PERP', at: Date.now() - 900_000, words: 'TEST BTC never arrived.' }),
+  ];
   became.set(known([eth, btc, told({ at: Date.now() - 2 * 86_400_000, words: 'TEST two days old' })]));
   await open();
   await pass(100);
