@@ -1,5 +1,5 @@
 const lines = async () => page.locator('body').innerText().then(s=>s.split('\n').filter(x=>/auto-|At |covers|Whole position|Reduce only|Review/i.test(x)).join(' | '));
-await page.getByRole('button',{name:'Max'}).click(); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:'Max',exact:true}).click(); await page.waitForTimeout(1000);
 print('SHORT MAX: ', await lines());
 await page.getByText('Home',{exact:true}).first().click(); await page.waitForTimeout(1500);
 print(await t.close('BTC').catch(e=>e.message));
