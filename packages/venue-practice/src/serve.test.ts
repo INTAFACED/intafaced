@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { MarketReaderOptions } from '@intafaced/market-reader';
-import { decodeVenueWire, encodeVenueWire, type VenueIntent, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
+import { decodeVenueWire, encodeVenueWire, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import { a, market, person } from './practice.testkit.js';
 import { freshFiles } from './fresh-file.testkit.js';
 import { PRACTICE_VENUE_ID, startPracticeServer } from './serve.js';
@@ -123,7 +123,7 @@ const submit = async ({ url }: Server, order: Awaited<ReturnType<typeof buy>>): 
   const answer = await fetch(`${url}/submit`, { method: 'POST', body: JSON.stringify(encodeVenueWire(order)) });
   return decodeVenueWire(await answer.json());
 };
-const buy = async ({ venue }: Server, intent: VenueIntent = market('buy', { amount: '1', price: '410', symbol: TSLA })) => {
+const buy = async ({ venue }: Server, intent = market('buy', { amount: '1', price: '410', symbol: TSLA })) => {
   const prepared = await venue.prepare(ann.account, ann.signer, intent);
   const signature = await ann.wallet.signTypedData(practiceTypedData(PRACTICE_VENUE_ID, CHAIN_ID, prepared));
   return { prepared, signature: { digest: prepared.digest, signature, signedBy: ann.wallet.address } };
