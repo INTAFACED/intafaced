@@ -1,4 +1,10 @@
-await t.go('/'); await page.waitForTimeout(6000);
-await t.snap('laptop-home');
-print((await page.getByRole('slider').evaluateAll(e=>e.map(x=>{const r=x.getBoundingClientRect();return [x.getAttribute('aria-label'),r.x,r.y,r.width,r.height]}))));
-print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(Boolean).join(' / ').slice(0,900));
+const out=[];
+for (const mv of [-0.19,-0.1,-0.02,0.1,0.19]) {
+  await page.mouse.move(400,600);
+  await page.mouse.move(731+((mv+0.2)/0.4)*220, 235, {steps:4}); await page.waitForTimeout(700);
+  const hero = await page.getByRole('slider').locator('xpath=ancestor::*[2]').innerText();
+  out.push(mv+': '+hero.split('\n').slice(0,6).join(' | '));
+  if (mv===-0.1) await t.snap('laptop-point');
+}
+print(out.join('\n'));
+await page.mouse.move(400,600);
