@@ -1,4 +1,5 @@
-const cp = process.getBuiltinModule('node:child_process');
+const cp = process.getBuiltinModule('node:child_process'), fs = process.getBuiltinModule('node:fs');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ask = async (route, body) => {
   const r = await fetch(kit.here.exchange + route, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
   return r.ok ? r.json() : { http: r.status, body: (await r.text()).slice(0, 200) };
@@ -7,22 +8,27 @@ const venueId = (await ask('/venue')).venue.id;
 const acc = (owner) => ({ venueId, owner: String(owner).toLowerCase(), subAccount: null });
 const fills = async (o) => (await ask('/fills', { account: acc(o), since: '1970-01-01T00:00:00.000Z' })).value;
 const line = async (o) => kit.bookLine(await kit.venueBook(o));
-print('version', cp.execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim());
-const px = async (c) => Number((await ask('/best-prices', { symbol: `${c}-PERP` })).value?.bid ?? 0);
-const p = await px('ETH');
-print('ETH bid', p);
-print('1 long with stop:', await t.long('ETH', 1000, { stop: (p * 0.95).toFixed(1) }));
-await t.snap('1-long');
-const two = await kit.another();
-print('2 second person: book', await line(two.user), '| fills', (await fills(two.user)).length, '| free', String(await kit.venueMoney(two.user)));
-await two.go('/trade/futures'); await two.snap('2-second');
-const before = JSON.stringify(await kit.venueBook(user));
+const shape = async () => JSON.stringify((await kit.venueBook(user)).orders.map((o) => [o.symbol, o.side, o.remaining, o.trigger, o.venueOrderId]));
+const px = async (c) => (await ask('/best-prices', { symbol: `${c}-PERP` })).value;
+const btc = await px('BTC');
+print('version', cp.execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim(), '| BTC', JSON.stringify(btc));
+const bid = Number(btc.bid?.price ?? btc.bid);
+print('1 long with stop:', await t.long('BTC', 1000, { stop: (bid * 0.9).toFixed(0) }));
+const before = await shape();
+const file = `${process.env.LOCAL_STACK_STATE}/procs.json`;
+const procs = JSON.parse(fs.readFileSync(file, 'utf8'));
+const pid = procs['test-venue']?.pid;
+print('2 exchange runs as', JSON.stringify({ pid, hosted: procs['test-venue']?.hosted, host: procs.host?.pid }));
 const t0 = Date.now();
-const out = cp.spawnSync('node', ['tooling/scripts/local-test-stack.mjs', 'restart', 'trade', 'test-venue'], { encoding: 'utf8', timeout: 240000 });
-print('3 restart', out.status, Math.round((Date.now() - t0) / 1000) + ' s', (out.stdout + out.stderr).trim().split('\n').slice(-3).join(' / '));
-for (let i = 0; i < 60; i++) { try { await ask('/venue'); break; } catch { await new Promise((r) => setTimeout(r, 1000)); } }
-const after = JSON.stringify(await kit.venueBook(user));
-print('   after the restart:', await line(user), '| orders the same:', JSON.stringify(JSON.parse(before).orders.map((o) => [o.symbol, o.remaining, o.trigger, o.venueOrderId])) === JSON.stringify(JSON.parse(after).orders.map((o) => [o.symbol, o.remaining, o.trigger, o.venueOrderId])));
-print('4 close:', await t.close('ETH'));
-await t.snap('4-closed');
-print('fill example', JSON.stringify((await fills(user))[0]));
+process.kill(pid, 'SIGTERM');
+let gone = false;
+for (let i = 0; i < 40 && !gone; i++) { try { process.kill(pid, 0); await sleep(250); } catch { gone = true; } }
+const run = (...a) => { const r = cp.spawnSync('node', ['tooling/scripts/local-test-stack.mjs', ...a], { encoding: 'utf8', timeout: 200000 }); return `${a.join(' ')}: ${r.status} ${(r.stdout + r.stderr).trim().split('\n').slice(-2).join(' / ').slice(0, 300)}`; };
+print('  ended', gone, '|', run('revive', 'test-venue'));
+for (let i = 0; i < 90; i++) { try { if ((await ask('/venue')).venue) break; } catch {} await sleep(1000); }
+print('  answers again after', ((Date.now() - t0) / 1000).toFixed(1), 's');
+print('  ', run('restart', 'trade'));
+print('3 after the restart:', await line(user), '| orders the same:', (await shape()) === before);
+let live = null; const t1 = Date.now();
+for (let i = 0; i < 120 && !live; i++) { const q = await px('BTC').catch(() => null); if (q?.bid) live = q; else await sleep(500); }
+print('  live price again after', ((Date.now() - t1) / 1000).toFixed(1), 's', JSON.stringify(live));
