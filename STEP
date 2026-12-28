@@ -1,4 +1,3 @@
-const txt = async () => page.locator('body').innerText();
-let b;
-for (let i=0;i<32;i++) { b = await txt(); if (/auto-sell sold/i.test(b)) break; await page.waitForTimeout(15000); }
-const i = b.indexOf('auto-sell sold'); print(i<0 ? 'none yet; '+b.slice(b.indexOf('Open trades'), b.indexOf('Open trades')+300) : b.slice(Math.max(0,i-200), i+200));
+t = await home('phone'); page = t.page; await t.go('/'); await page.waitForTimeout(10000);
+const b = await page.locator('body').innerText(); print(b.slice(0,900)); await t.snap('sold-390');
+print(page.viewportSize());
