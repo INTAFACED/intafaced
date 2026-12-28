@@ -1,7 +1,6 @@
-await page.getByRole('button',{name:/Confirm/}).last().click();
-await page.waitForTimeout(8000);
-await page.keyboard.press('Escape');
-t = await home('laptop'); page = t.page;
+await page.getByText('Ethereum',{exact:true}).first().click();
 await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,1500));
-await t.snap('g-home-iso');
+const d = page.getByRole('dialog').last();
+print(page.url());
+print((await d.innerText()).slice(0,900));
+print(await d.getByRole('button').allInnerTexts());
