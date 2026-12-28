@@ -1,7 +1,5 @@
-const seen = [];
-page.on('request', r => { if (r.method() !== 'GET') seen.push(r.method() + ' ' + r.url().replace(/\?.*/,'') + ' ' + (r.postData()||'').slice(0,60).replace(/0x[0-9a-fA-F]+/g,'0x…')); });
-await t.go('/money');
+await t.close('BTC').then(print).catch(e=>print(e.message));
+await t.go('/');
 print(page.url());
-const r = await t.long('BTC', 100);
-print(r);
-print(seen.filter(s=>!/trpc\/.*(refresh)/.test(s)).join('\n'));
+print((await page.locator('header, nav').allInnerTexts()).join(' | ').slice(0,500));
+await t.snap('home');
