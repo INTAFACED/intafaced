@@ -1,4 +1,4 @@
-await page.getByText('SOL long', {exact:true}).filter({visible:true}).first().click();
+await page.getByRole('button', { name: /^ETH sold1\.2895/ }).filter({visible:true}).first().click();
 await page.waitForTimeout(3000);
 print('url', new URL(page.url()).pathname, await page.getByRole('button', { name: /done it differently/i }).filter({visible:true}).count(), await page.getByText(/done it differently/i).filter({visible:true}).count());
-await t.snap('activity-worst');
+await t.snap('activity-row');
