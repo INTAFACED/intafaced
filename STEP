@@ -1,7 +1,4 @@
-await t.go('/'); await t.draws(30); await t.snap('home-bills');
-let b = await page.locator('body').innerText(); print('LAPTOP: '+b.slice(b.indexOf('Needs you'), b.indexOf('Needs you')+200));
-t = await home('phone'); page = t.page;
-await t.go('/'); await t.draws(30); await t.snap('home');
-b = await page.locator('body').innerText(); print('PHONE: '+b.slice(0,600));
-const ask = async (q) => { print('=== '+q); print(await t.ask(q)); await t.snap('a-'+q.replace(/\W+/g,'-')); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); };
-for (const q of ['am i safe', 'can i pay my bills', 'bin ich sicher']) await ask(q);
+t = await home(); page = t.page;
+await t.go('/money'); await t.draws(30);
+const x = page.getByRole('button', { name: /^(×|Remove.*)$/ });
+print(await page.locator('button').evaluateAll((a)=>a.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')).join(' | ')));
