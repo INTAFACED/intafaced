@@ -1,6 +1,5 @@
 const l = await home('laptop');
-await l.page.getByRole('tab', { name: 'Activity', exact: true }).click(); await l.settle(); await kit.wait(3000);
-print('SOLD ROW', (await l.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/SOL sold.{0,80}/)?.[0]);
-await l.page.getByRole('tab', { name: 'Home', exact: true }).click(); await l.settle(); await kit.wait(2000);
-await l.page.getByRole('button', { name: /^Buy 10 SOL/ }).click(); await kit.wait(3000);
-print('buttons', JSON.stringify(await l.page.getByRole('button').evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || x.innerText).replace(/\n+/g,' ')).filter((s) => /cancel/i.test(s)))));
+await l.page.getByRole('button', { name: /^Buy 10 SOL/ }).click(); await kit.wait(2500);
+await l.page.getByRole('button', { name: 'Cancel this order' }).click(); await kit.wait(3000);
+const more = l.page.getByRole('button', { name: /^(Cancel|Yes|Confirm)/ }); if (await more.count()) await more.first().click(); await kit.wait(5000);
+print((await l.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/(cancelled|canceled|Comes next).{0,150}/i)?.[0]);
