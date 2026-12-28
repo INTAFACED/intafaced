@@ -1,14 +1,7 @@
-// the same failed load once more, another trade
-const block = r => r.abort();
-await page.route(/page-desk-VHXh1zwn\.js/, block);
-await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: /^ETH sold1\.9336|^SOL sold/ }).filter({visible:true}).first().click();
-await page.waitForTimeout(2000);
-const w = await page.getByRole('button', { name: /done it differently/i }).filter({visible:true}).count(); print('again', w);
-await page.getByRole('button', { name: /done it differently/i }).filter({visible:true}).first().click();
-await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).slice(-120));
-await page.unroute(/page-desk-VHXh1zwn\.js/, block);
-await page.getByRole('button', { name: 'Open it again' }).filter({visible:true}).first().click();
-await page.waitForTimeout(8000);
-print(new URL(page.url()).pathname, (await page.locator('body').innerText()).slice(60,220));
+await page.addInitScript(() => { window.__w = []; new MutationObserver(() => { for (const e of document.querySelectorAll('.rp-state-msg')) if (e.getClientRects().length && !window.__w.includes(e.textContent)) window.__w.push(e.textContent); }).observe(document, { subtree: true, childList: true, characterData: true }); });
+await page.goto(new URL('/replay', page.url()).href); await page.waitForTimeout(8000);
+print('link', await page.evaluate(() => window.__w), (await page.locator('body').innerText()).slice(60,200));
+await page.goto(new URL('/trade/futures', page.url()).href); await page.waitForTimeout(7000);
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+for (const s of await page.getByText(/Your auto-sell sold/).filter({visible:true}).all()) print('DESK', await s.locator('xpath=ancestor::*[@aria-label][1]').getAttribute('aria-label'), await s.innerText());
+await t.snap('desk-sold-line');
