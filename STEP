@@ -1,6 +1,3 @@
-print(await t.long('BTC', 5000, {stop:false, leverage:10}));
-print(new Date().toISOString());
-await page.goBack().catch(()=>{}); await t.draws(30);
-await page.getByRole('button',{name:'Home'}).or(page.getByRole('tab',{name:'Home'})).first().click(); await t.draws(60);
-await page.getByRole('tab',{name:'Money'}).click(); await t.draws(60); await t.snap('money-iso');
-let y=await page.locator('body').innerText(); print(y.slice(0,800));
+await page.getByRole('button',{name:/^Your account/}).click(); await t.draws(90); await t.snap('account');
+let y=await page.locator('body').innerText(); print((y.match(/[^\n]*(auto-sell|bad move|costing|up to \$|liquidat)[^\n]*/gi)||['nothing']).join('\n').slice(0,1500));
+print((await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).slice(0,1500));
