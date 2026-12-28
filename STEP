@@ -1,5 +1,18 @@
 const { spawnSync } = await import('node:child_process');
-print(spawnSync('bash',['-c','mkdir -p ~/r; for n in main now; do rm -rf ~/r/$n; cp -r /tmp/r-$n ~/r/$n; done; ls ~/r; pwd'],{encoding:'utf8'}).stdout);
-const r = spawnSync('bash', ['-c','node tooling/scripts/local-test-stack.mjs customer-dist ~/r/now'], { encoding: 'utf8' }); print(r.stdout + r.stderr);
-await page.goto('https://app.local-test.invalid/trade/futures'); await new Promise((g) => setTimeout(g, 4000)); print((await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '))).slice(0, 1500));
-print(await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\/(start-|announced)[^/]*js/.test(n)).join(' ')));
+const serve = (n) => { const r = spawnSync('node', ['tooling/scripts/local-test-stack.mjs', 'customer-dist', '/home/runner/r/' + n], { encoding: 'utf8' }); if (r.status) print('SERVE ' + r.stdout + r.stderr); };
+const wait = (ms) => new Promise((go) => setTimeout(go, ms)); const where = 'https://app.local-test.invalid/trade/futures';
+const context = page.context(); serve('now');
+await page.goto(where); await wait(5000);
+print('BEFORE ' + (await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '))).match(/Trading account.{0,120}/)?.[0]);
+const two = await context.newPage(); let go; const held = new Promise((g) => (go = g)); const asked = [];
+two.on('request', (r) => { const u = decodeURIComponent(r.url()); if (/\/api\//.test(u)) asked.push(u.replace(/^https?:\/\/[^/]+/, '').slice(0, 260)); });
+await two.route(/\/assets\/start-[^/]*\.js/, async (r) => { await held; await r.continue(); });
+await two.addInitScript(() => { window.__saw = []; const t = () => { const w = (document.body?.textContent ?? '').replace(/\s+/g, ' '); const m = w.match(/Withdrawable\s*(\$[\d,.]+\d)|Trading account\s*(.{0,12})/g); const s = JSON.stringify(m); if (window.__saw.at(-1)?.[1] !== s) window.__saw.push([Math.round(performance.now()), s]); requestAnimationFrame(t); }; requestAnimationFrame(t); });
+await two.goto(where, { waitUntil: 'commit' }); await wait(1500);
+print('ASKED BEFORE THE CODE IS THERE\n   ' + asked.join('\n   '));
+const kept = await two.evaluate(async () => { const all = window.__ifcAhead?.of ?? {}; const out = {}; for (const [k, v] of Object.entries(all)) out[k] = JSON.stringify(await v)?.slice(0, 80); return out; }); print('KEPT ' + JSON.stringify(kept, null, 1));
+// tab one signs out
+const me = page.getByRole('button', { name: /^(Me|Trading account|Account)/ }).first(); print('ME ' + await me.count());
+globalThis.__two = { two, go, asked };
+print((await page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.innerText).filter(Boolean).slice(0, 25))).join(' | '));
+go(); await wait(4000); print('AFTER, still signed in ' + JSON.stringify(await two.evaluate(() => window.__saw)));
