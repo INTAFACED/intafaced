@@ -1,3 +1,4 @@
 t = await open('phone'); page = t.page;
-await page.getByText('Its prices', { exact: true }).last().scrollIntoViewIfNeeded();
-await t.snap('phone-prices');
+await page.getByText('Everything that happened to it').last().scrollIntoViewIfNeeded();
+await page.mouse.move(200,500); await page.mouse.wheel(0,250); await kit.wait(800);
+await t.snap('phone-prices2');
