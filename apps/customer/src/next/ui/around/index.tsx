@@ -10,12 +10,13 @@ import { isSearchKey } from '../../base/desk-entry.ts';
 import { pageSize } from '../../base/size.ts';
 import { away } from '../../base/windows.ts';
 import { calm, deskComes, grows, stands } from './grow.ts';
+import { fresh, type Prices } from './fresh.ts';
 import { says } from './says.ts';
 import { comes, fails, film, forget, plays as canPlay } from './film.ts';
 import { ahead, answers, carries, enters, grows as opensWide, type Ahead as Soft, type Way } from './entrance.ts';
 import desk from './desk.webp?url';
 import type { Ahead } from './first.ts';
-import { PAGES, type Film as Reel, type Page } from './pages.ts';
+import { PAGES, type Film as Reel, type Page, type Try } from './pages.ts';
 import './first.css';
 import './entrance.css';
 import './around.css';
@@ -35,7 +36,7 @@ const cut = (v: number): number => Math.min(1, Math.max(0, v)),
   soft = (k: number): number => k * k * (3 - 2 * k);
 export const large = (): number => {
   const most = devicePixelRatio < 1.5 ? MOST.plain : MOST.sharp;
-  return Math.min(most, (innerWidth - 32) / W, Math.max((innerHeight * TALL) / H, Math.min(1, (innerHeight - 28) / H)));
+  return Math.min(most, (innerWidth - 32) / W, Math.max((innerHeight * TALL) / H, Math.min(1, (innerHeight - 52) / H)));
 };
 const placeOf = (el: Element): { x: number; y: number; w: number; h: number } => {
   const { x, y, width: w, height: h } = el.getBoundingClientRect();
@@ -75,6 +76,7 @@ interface Hand {
   /** Plays from here on. */ from(at: number): void;
   /** The next step, or the one before. False: there is none. */ step(by: 1 | -1): boolean;
   /** Stops and goes on. */ turn(): void;
+  /** Its finished picture stands there. */ rests(): boolean;
 }
 /** One page's film. `still`: its finished picture stands in for it, because none has come, or none is wanted here. */
 function Film({
@@ -82,6 +84,7 @@ function Film({
   reel,
   on,
   over,
+  opens,
   drawn,
   hand,
   words,
@@ -92,9 +95,10 @@ function Film({
   reel: Reel;
   on: boolean;
   /** Its pictures lie over the others. */ over: boolean;
+  /** Where in the page before it began, or null for a quiet change. Asked once, when its pictures come. */ opens: () => Try['at'] | null;
   drawn: () => void;
   hand: { current: Hand | null };
-  words: () => HTMLElement | null;
+  /** Its own words under it. */ words: (page: string) => HTMLElement | null;
   /** They press an answer in its finished picture. */ asks: (words: string) => void;
   own: boolean;
 }): JSX.Element {
@@ -103,7 +107,7 @@ function Film({
     [shown, show] = useState(false),
     wanted = useRef<number | null>(comes() ? 0 : null),
     paused = useRef(false);
-  const tell = useCallback((t: number | null) => tells(words(), page, t), [page, words]);
+  const tell = useCallback((t: number | null) => tells(words(page.id), page, t), [page, words]);
   // The page before it stands until this one's first picture can be drawn, so nothing flashes between two of them.
   const pictures = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -116,6 +120,28 @@ function Film({
       off = true;
     };
   }, [on, drawn]);
+
+  // It goes on from a place in the page before it: that place becomes the whole picture.
+  const from = useEffectEvent(opens);
+  useLayoutEffect(() => {
+    const at = over ? from() : null;
+    if (!at) return;
+    const [x, y, w] = at,
+      run = pictures.current!.animate(
+        [
+          {
+            transform: `translate(${x}px, ${y}px) scale(${w / 1040})`,
+            opacity: 0,
+            borderRadius: '24px',
+            boxShadow: '0 0 0 2px rgba(200, 232, 214, 0.5), 0 40px 120px rgba(0, 0, 0, 0.7)',
+          },
+          { opacity: 1, offset: 0.24 },
+          { transform: 'none', opacity: 1, borderRadius: '12px', boxShadow: '0 0 0 0 rgba(200, 232, 214, 0), 0 0 0 rgba(0, 0, 0, 0)' },
+        ],
+        { duration: 600, easing: 'cubic-bezier(0.32, 0.72, 0.18, 1)' },
+      );
+    return () => run.cancel();
+  }, [over]);
 
   const plays = useEffectEvent(async (at: number) => {
     const v = video.current;
@@ -156,7 +182,7 @@ function Film({
       const soon = setTimeout(() => {
         v.pause();
         v.currentTime = 0;
-      }, 700);
+      }, 2_000);
       return () => clearTimeout(soon);
     }
     if (!comes()) {
@@ -218,6 +244,7 @@ function Film({
         void plays(step.from);
         return true;
       },
+      rests: () => stands === 'still' || (stands === 'rests' && !paused.current),
       turn() {
         const v = video.current;
         if (stands === 'runs' && v && !v.ended) stops();
@@ -259,13 +286,13 @@ function Film({
         }}
       />
       {on && ((stands === 'rests' && !paused.current) || stands === 'still')
-        ? page.tries?.map(({ words: one, at, own: theirs }) =>
+        ? page.tries?.map(({ words: one, at, own: theirs, ...rest }) =>
             own || !theirs ? (
               <button
                 key={one}
                 type="button"
                 className="ar-answer"
-                aria-label={one || 'Search'}
+                aria-label={one ? fresh({ words: one, at, ...rest }) : 'Search'}
                 style={{ left: at[0], top: at[1], width: at[2], height: at[3] }}
                 onClick={() => asks(one)}
               />
@@ -296,8 +323,8 @@ function Film({
   );
 }
 
-/** `own`: somebody is signed in, so what asks about their own trades has an answer. */
-export default function Around({ own = false }: { own?: boolean }): JSX.Element {
+/** `own`: somebody is signed in, so what asks about their own trades has an answer. `prices`: what the examples to press are worked out from. */
+export default function Around({ own = false, prices }: { own?: boolean; prices?: Prices }): JSX.Element {
   const is = useSyncExternalStore(around.watch, around.read),
     big = useSyncExternalStore(watchSize, large),
     page = useSyncExternalStore(watchSize, pageIs),
@@ -346,17 +373,19 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
       () => placeOf(slot),
       () => ROUND * large(),
     );
+    // That one is theirs and no example.
+    root.current!.dataset['theirs'] = '';
     return desk;
   }, []);
   const tries = useCallback(
     async (words: string) => {
       const now = at;
       if ((await lives()) && here.current === now) {
-        const pasted = told?.tries?.find((one) => one.words === words)?.pasted;
-        says(words, () => glass.current?.focus({ preventScroll: true }), pasted);
+        const example = told?.tries?.find((one) => one.words === words);
+        says(example ? fresh(example, prices) : words, () => glass.current?.focus({ preventScroll: true }), example?.pasted);
       }
     },
-    [at, told, lives],
+    [at, told, lives, prices],
   );
   const here = useRef(at);
   useLayoutEffect(() => {
@@ -367,6 +396,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
     () => () => {
       living.current?.(true);
       living.current = null;
+      delete root.current?.dataset['theirs'];
     },
     [seen, small],
   );
@@ -388,8 +418,23 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
     around.over();
     if (lost) desk.querySelector<HTMLElement>('.topbar .search')?.focus({ preventScroll: true });
   }, [opens]);
-  const on = useCallback(() => (at < PAGES.length ? turnTo(at + 1) : void goes()), [at, goes]),
-    back = useCallback(() => turnTo(Math.max(0, at - 1)), [at]);
+  /** The place that the next page grows from, for whoever goes on from the finished picture. */
+  const grown = useRef<Try['at'] | null>(null),
+    opensFrom = useCallback(() => {
+      const from = grown.current;
+      grown.current = null;
+      return from;
+    }, []);
+  const on = useCallback(() => {
+      if (at >= PAGES.length) return void goes();
+      const rests = !calm() && !living.current && hand.current?.rests();
+      grown.current = (rests && PAGES[at - 1]?.opens) || null;
+      turnTo(at + 1);
+    }, [at, goes]),
+    back = useCallback(() => {
+      grown.current = null;
+      turnTo(Math.max(0, at - 1));
+    }, [at]);
 
   // The small window opens into the large one, and closes into it again.
   const was = useRef(small),
@@ -564,7 +609,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
     return () => removeEventListener('popstate', left);
   }, []);
 
-  const wordsOf = useCallback(() => bar.current?.querySelector<HTMLElement>('.ar-words.on') ?? null, []);
+  const wordsOf = useCallback((page: string) => bar.current?.querySelector<HTMLElement>(`[data-page="${page}"]`) ?? null, []);
   const last = at === PAGES.length;
   return (
     <div
@@ -583,6 +628,10 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
         <i className="edge" />
         <i className="edge wide" />
         <i className="rim" />
+        {/* What the films show belongs to nobody: said in one place, for as long as any of them stands there. */}
+        <p className={small ? 'ar-whose' : 'ar-whose on'} aria-hidden={small}>
+          Example account
+        </p>
         <div className="ar-inside">
           <section ref={hello} className={small ? 'ar-hello on' : 'ar-hello'} inert={!small}>
             <img src="/brand/mark-small.svg" alt="" draggable={false} />
@@ -605,6 +654,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
                     reel={one.film}
                     on={i + 1 === at}
                     over={i + 1 === seen}
+                    opens={opensFrom}
                     drawn={drawn}
                     hand={hand}
                     words={wordsOf}
@@ -618,6 +668,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
               {PAGES.map((one, i) => (
                 <div
                   key={one.id}
+                  data-page={one.id}
                   className={['ar-words', i + 1 === at && 'on', one.steps.length < 4 && (one.steps.length ? 'few' : 'alone')]
                     .filter(Boolean)
                     .join(' ')}
@@ -644,7 +695,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
                     Back
                   </button>
                   <button type="button" className="ar-button" onClick={on}>
-                    <span>{last ? 'Open desk' : 'Continue'}</span>
+                    <span>{last ? 'Open my desk' : 'Continue'}</span>
                   </button>
                 </div>
                 <div className="foot">

@@ -849,6 +849,15 @@ export function grows({ glass, from, hello, page, screen, bar, soft, back }: Gro
     steps = (el: HTMLElement, what: PropertyIndexedKeyframes): void =>
       void runs.push(el.animate({ ...what, easing: 'step-end' }, { duration: GROWS_MS, fill: 'both' }));
   steps(glass, { width: sizes.map(([x]) => `${x.toFixed(3)}px`), height: sizes.map(([, y]) => `${y.toFixed(3)}px`) });
+  // What lies on it is placed at half of the pane, and half of an odd size is rounded when it is drawn. So it gets one place for the whole way, which is whole
+  // on every screen, and is moved from there by exactly what is missing.
+  const places = [W, H].map((x) => (4 * Math.floor((x * size) / 8)) / size) as [number, number];
+  for (const one of [hello, page])
+    steps(one, {
+      left: [`${places[0]}px`, `${places[0]}px`],
+      top: [`${places[1]}px`, `${places[1]}px`],
+      translate: sizes.map(([x, y]) => `${(x / 2 - places[0]).toFixed(3)}px ${(y / 2 - places[1]).toFixed(3)}px`),
+    });
   // The words go out of focus where they stand.
   const gone = (s: number): number => (back ? 1 - smooth(span(s, 0.22, 0.52)) : smooth(span(s, 0, 0.17)));
   run(hello, {

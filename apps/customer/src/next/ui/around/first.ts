@@ -20,7 +20,7 @@ export const largest = (): number =>
   Math.min(
     devicePixelRatio < 1.5 ? 1.35 : 1,
     (innerWidth - 32) / 1060,
-    Math.max((innerHeight * 0.802) / 722, Math.min(1, (innerHeight - 28) / 722)),
+    Math.max((innerHeight * 0.802) / 722, Math.min(1, (innerHeight - 52) / 722)),
   );
 
 /** The picture before the app, with what the window has to know of it. */

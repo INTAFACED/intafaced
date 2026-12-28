@@ -104,6 +104,18 @@ for (const how of ['gives', 'hangs'] as const)
     },
   );
 
+// Catches: somebody without an account who asks whose money that is.
+it('says on every page with a film that the account is an example, and never on the welcome', async () => {
+  const says = () => [...document.querySelectorAll('.ar .on')].some((one) => one.textContent === 'Example account');
+  await opens();
+  expect(says()).toBe(false);
+  await press('Get started');
+  for (const page of PAGES) {
+    expect(says(), page.id).toBe(true);
+    if (page !== PAGES.at(-1)) await press('Continue');
+  }
+});
+
 it('leads through every page and back again, and ends at the desk', async () => {
   await opens();
   expect(headline()).toEqual(['Welcome to INTAFACED']);
@@ -121,6 +133,23 @@ it('leads through every page and back again, and ends at the desk', async () => 
   for (let i = 0; i <= PAGES.length; i++) await key('Enter');
   await passes(50);
   expect(around.read()).toBeNull();
+});
+
+// Catches: the page going blank when a film fails after its page was left for one with more steps.
+it('leaves the words of the next page alone when a film left behind fails', async () => {
+  const page = PAGES.findIndex((one, i) => one.steps.length && one.steps.length < (PAGES[i + 1]?.steps.length ?? 0));
+  const fails: (() => void)[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => new Promise((_, reject) => fails.push(() => reject(new Error('gone'))))),
+  );
+  await opens(page + 1);
+  await press('Continue');
+  const words = live('.ar-steps')[0]!.innerHTML;
+  await act(async () => fails.forEach((fail) => fail()));
+  expect(headline()).toEqual([PAGES[page + 1]!.headline]);
+  expect(live('.ar-steps')[0]!.children.length).toBe(PAGES[page + 1]!.steps.length);
+  expect(words).not.toBe('');
 });
 
 it('plays the step that is pressed, and the arrows go from step to step and then to the next page', async () => {
@@ -179,12 +208,14 @@ it.each(['refuses', 'hangs', 'breaks', 'reduced motion'] as const)(
 );
 
 // Catches: a desk that stays over everything, or drawn smaller, after it stood in the window.
-it.each(['Escape', 'Open desk'])('leaves nothing on the desk that stood in the window when it ends with %s', async (how) => {
+it.each(['Escape', 'Open my desk'])('leaves nothing on the desk that stood in the window when it ends with %s', async (how) => {
   const page = PAGES.findIndex((one) => one.tries) + 1;
   await opens(page);
   // Their first letter is the search line's own, and the living desk stands where the film was.
   await key('g');
   await passes(600);
+  // Theirs stands there now, so the word for the example is gone.
+  expect(document.querySelector<HTMLElement>('.ar')!.dataset['theirs']).toBe('');
   const desk = document.querySelector<HTMLElement>('.summit')!;
   expect(desk.style.transform).toContain('scale');
   if (how === 'Escape') await key(how);
