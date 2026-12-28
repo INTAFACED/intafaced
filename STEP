@@ -1,3 +1,4 @@
+globalThis.__size='phone';
 // next visit on Home: the account is held back, then can't be read, then is there
 const size = globalThis.__size ?? 'laptop';
 if (size === 'phone') { t = await home('phone'); page = t.page; }
