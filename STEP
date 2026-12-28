@@ -1,12 +1,10 @@
-const p=await browser('phone'), pg=p.page;
-const d=pg.getByRole('dialog').last();
+const p=await open('phone'), pg=p.page;
 await pg.getByRole('button',{name:'Tell me at a price'}).click(); await pg.waitForTimeout(1500);
 const txt=async()=>(await pg.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(-450);
 print(await txt()); await p.snap('phone-form');
 let rel; const g=new Promise(r=>rel=r);
 await pg.route(/notify\.createAlert/, async route=>{ await g; await route.continue(); });
-const set=pg.getByRole('button',{name:/Set it/}).last();
-await set.click(); await pg.waitForTimeout(1200);
+await pg.getByRole('button',{name:/Set it/}).last().click(); await pg.waitForTimeout(1200);
 print('saving:', await txt()); await p.snap('phone-saving');
 rel(); await pg.waitForTimeout(4000);
 print('set:', await txt()); await p.snap('phone-set');
