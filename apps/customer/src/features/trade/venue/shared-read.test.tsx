@@ -1124,6 +1124,61 @@ describe('a read that keeps its last answer', () => {
   });
 });
 
+describe('the exchange’s record after a new fill', () => {
+  // each test its own person: how long ago the record was asked for is remembered for everybody
+  const setUp = async (
+    owner: string,
+    record = vi.fn(async () => ({ ok: true as const, data: { value: 'record', asOf: String(Date.now()) } })),
+    whose = owner,
+  ) => {
+    let ids = ['1'];
+    const fills = async () => ({ ok: true as const, data: { value: ids.map((fillId) => ({ fillId })), asOf: String(Date.now()) } });
+    const stops = [
+      venueRead(`f:${owner}:origins`, fills, VENUE_POLL_MS).subscribe(() => undefined),
+      venueRead(`perps-account-history:${whose}:all`, record, 60_000).subscribe(() => undefined),
+    ];
+    await flush();
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    return { record, pass, fill: (id: string) => void (ids = [id, ...ids]), stop: () => stops.forEach((one) => one()) };
+  };
+
+  // Catches: Home saying "Checking…" for up to 59 s after a stop, because the record was only read once a minute (#19868).
+  it('is asked for within seconds, also while the trade still reads as open', async () => {
+    const t = await setUp('0xone');
+    await t.pass(15_000);
+    expect(t.record).toHaveBeenCalledTimes(1);
+    t.fill('2');
+    await t.pass(VENUE_POLL_MS + 1_000);
+    expect(t.record).toHaveBeenCalledTimes(2);
+    t.stop();
+  });
+
+  it('is asked for twice at most by ten fills in a row, the last time after the last of them', async () => {
+    const t = await setUp('0xten');
+    await t.pass(15_000);
+    for (let i = 0; i < 10; i++) {
+      t.fill(`row-${i}`);
+      await t.pass(900);
+    }
+    const lastFill = Date.now();
+    await t.pass(15_000);
+    expect(t.record).toHaveBeenCalledTimes(3);
+    expect(Number((await t.record.mock.results.at(-1)!.value).data.asOf)).toBeGreaterThan(lastFill);
+    t.stop();
+  });
+
+  it('is left alone by the same fills read again and by somebody else’s', async () => {
+    const t = await setUp('0xmine');
+    const other = await setUp('0xother', t.record, '0xmine');
+    const asked = t.record.mock.calls.length;
+    other.fill('9');
+    await t.pass(20_000);
+    expect(t.record).toHaveBeenCalledTimes(asked);
+    t.stop();
+    other.stop();
+  });
+});
+
 describe('visibility pause and account reads', () => {
   const setHidden = (hidden: boolean) => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: hidden ? 'hidden' : 'visible' });
