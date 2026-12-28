@@ -1,4 +1,5 @@
-await page.goto(new URL('/', page.url()).href); await kit.wait(2500);
-globalThis.T1 = Date.now(); await kit.wait(1500);
-print(await t.long('SOL', 500)); print(await t.close('SOL')); await kit.wait(2000); print(await t.close('ETH'));
-print('window start ' + new Date(globalThis.T1).toISOString());
+const shift = 7 * 86400000 - (Date.now() - globalThis.T1);
+await page.addInitScript((d) => { const D = Date; const now = () => D.now() + d; class F extends D { constructor(...a) { a.length ? super(...a) : super(now()); } static now() { return now(); } } globalThis.Date = F; }, shift);
+page.on('request', (r) => { const m = /since=([^&]+)/.exec(r.url()); if (m && /fills/.test(r.url())) (globalThis.S ??= new Set()).add(decodeURIComponent(m[1])); });
+for (const q of ['last trade', 'letzter Trade', 'my last trade']) { await page.goto(new URL('/', page.url()).href); await kit.wait(6000); print(q + ' => ' + (await t.ask(q)).slice(0, 300)); if (q === 'last trade') { await t.snap('home-last-trade'); await page.keyboard.press('Enter'); await kit.wait(3000); print('Enter: ' + new URL(page.url()).pathname + ' ' + (await kit.squash(page.locator('body'))).slice(0, 300)); await t.snap('home-last-trade-opened'); } }
+print([...(globalThis.S ?? [])].join(' '));
