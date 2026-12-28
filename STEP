@@ -1,5 +1,15 @@
-t = await home('phone'); page = t.page;
-await page.waitForTimeout(6000);
-const s = await page.locator('body').innerText();
-print(s.slice(s.indexOf('Withdraw'), s.indexOf('What you own')));
-await t.snap('g-home-fired-phone');
+t = await home('laptop'); page = t.page;
+let s = await page.locator('body').innerText();
+if (!/hit its auto-close/.test(s)) {
+  for (const [c, re] of [['SOL', /Solana\n?SOL\n+([0-9.]+)/], ['ETH', /Ethereum\n?ETH\n+([0-9,.]+)/]]) {
+    s = await page.locator('body').innerText();
+    const p = Number(s.match(re)?.[1]?.replace(/,/g,''));
+    const stop = (p * 1.0004).toFixed(c === 'SOL' ? 3 : 1);
+    try { print(c, p, stop, String(await t.short(c, 100, {stop})).slice(0, 200)); } catch (e) { print(c, stop, e.message.slice(0, 200)); }
+    t = await home('laptop'); page = t.page;
+  }
+  for (let i = 0; i < 18; i++) { await page.waitForTimeout(20000); if (/hit its auto-close/.test(await page.locator('body').innerText())) break; }
+}
+s = await page.locator('body').innerText();
+print(s.slice(s.indexOf('In the last 24'), s.indexOf('In the last 24')+400));
+await t.snap('g-home-shortfired');
