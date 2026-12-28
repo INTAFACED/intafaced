@@ -20,7 +20,7 @@ const migrations = readdirSync(drizzle)
   .map((file) => readFileSync(join(drizzle, file), 'utf8'));
 const db: TestDatabase = await createTestDatabase({ service: 'identity', migrations });
 // One connection only: a save that waits for a second one never answers, and the test runs out of time.
-const one = postgres(db.url, { max: 1, connection: { search_path: 'identity,public' }, onnotice: () => undefined });
+const one = postgres(db.url, { infer: true, max: 1, connection: { search_path: 'identity,public' }, onnotice: () => undefined });
 afterAll(async () => {
   await one.end({ timeout: 0 });
   await db.drop();

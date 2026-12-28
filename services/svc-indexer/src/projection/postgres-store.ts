@@ -88,7 +88,7 @@ export class PostgresProjectionStore implements ProjectionStore {
         FROM explorer_transfers tr
         LEFT JOIN explorer_tokens tok ON tok.chain_id = tr.chain_id AND tok.address = tr.token
         WHERE tr.chain_id = ${this.chainId}
-          AND tr.tx_hash = ANY(${this.sql.array(hashes)}::text[])
+          AND tr.tx_hash = ANY(${hashes}::text[])
           AND (tr.from_address = ${address} OR tr.to_address = ${address})
         ORDER BY tr.tx_hash, tr.log_index ASC
       `,
@@ -148,7 +148,7 @@ export class PostgresProjectionStore implements ProjectionStore {
       SELECT tx_hash, path, kind, from_address, to_address, value_wei::text AS value_wei
       FROM explorer_internal_txs
       WHERE chain_id = ${this.chainId}
-        AND tx_hash = ANY(${this.sql.array([...hashes])}::text[])
+        AND tx_hash = ANY(${[...hashes]}::text[])
         AND (from_address = ${address} OR to_address = ${address})
       ORDER BY tx_hash, string_to_array(path, '.')::int[] ASC
     `;
@@ -622,7 +622,7 @@ async function writeExplorerTxs(sql: TransactionSql, chainId: number, block: Cha
     WHERE chain_id = ${chainId}
       AND (
         block_hash = ${block.hash}
-        ${hashes.length > 0 ? sql`OR hash = ANY(${sql.array(hashes)}::text[])` : sql``}
+        ${hashes.length > 0 ? sql`OR hash = ANY(${hashes}::text[])` : sql``}
       )
   `;
   for (const row of block.transactions) {
