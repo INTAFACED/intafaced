@@ -1,7 +1,7 @@
-await page.getByRole('tab',{name:'Markets'}).or(page.getByRole('button',{name:'Markets'})).first().click(); await t.draws(30);
+t = await open('phone'); page = t.page;
+await page.getByRole('tab',{name:'Markets'}).click(); await t.draws(30);
+print((await page.locator('body').innerText()).slice(0,400));
 await page.getByRole('tab',{name:'Shares'}).click(); await t.draws(20);
-await page.getByRole('option',{name:/TSLA|Tesla/}).or(page.getByRole('button',{name:/Tesla/})).first().click(); await t.draws(40);
-await page.getByRole('button',{name:'Long',exact:true}).first().click(); await t.draws(40);
-await page.getByRole('button',{name:'$500',exact:true}).click(); await t.draws(40);
-await page.getByRole('button',{name:/^Review/}).click(); await t.draws(60); await t.snap('tsla-review');
-let y=await page.locator('body').innerText(); const i=y.indexOf('Fee'); print(y.slice(Math.max(0,y.indexOf('Long TSLA')), y.indexOf('Long TSLA')+900));
+await page.getByRole('option',{name:/TSLA|Tesla/}).or(page.getByRole('button',{name:/Tesla/})).first().click(); await t.draws(40); await t.snap('tsla-page');
+await page.getByRole('button',{name:'Long',exact:true}).first().click(); await t.draws(40); await t.snap('tsla-ticket');
+let y=await page.locator('body').innerText(); print(y.slice(-900));
