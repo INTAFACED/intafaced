@@ -1,6 +1,12 @@
-const tr = page.locator('[data-price]').filter({ visible: true });
-const vis = await tr.evaluateAll(els => els.map((e,i)=>{ const r=e.getBoundingClientRect(); const top=document.elementFromPoint(r.left+5,r.top+r.height/2); return [i, Math.round(r.y), !!e.contains(top), !!e.closest('.ladderStudy')]; }).filter(a=>a[2]&&!a[3]));
-print('visible trade rows', vis.length, vis.at(-1));
-const at = async (i) => { await tr.nth(i).hover(); await page.waitForTimeout(700); print(i, await page.evaluate(() => { const c=document.querySelector('.priceStudy'); if(!c) return null; const r=c.getBoundingClientRect(); return {l:Math.round(r.left),t:Math.round(r.top),b:Math.round(r.bottom),r:Math.round(r.right)}; })); };
-for (const k of [0, 10, vis.length-1]) { await page.mouse.move(700, 880); await at(vis[k][0]); }
-await at(vis.at(-1)[0]);
+await page.keyboard.press('Escape'); await page.mouse.move(700, 880);
+await page.getByRole('tab', { name: 'Order book' }).or(page.getByRole('button', { name: 'Order book', exact: true })).first().click();
+await page.waitForTimeout(800);
+const names = await page.evaluate(() => [...document.querySelectorAll('[aria-label*="window" i],[title*="window" i]')].map(e => e.getAttribute('aria-label')||e.title).slice(0,10));
+print(names);
+await page.locator('.depth [data-price]').first().click({ position: { x: 5, y: 5 } }).catch(()=>{});
+await page.keyboard.press('Escape');
+const opened = t.ctx.waitForEvent('page', { timeout: 8000 }).catch(()=>null);
+await page.keyboard.press('Alt+O');
+const w = await opened;
+print('window', !!w, t.ctx.pages().length);
+await t.snap('popped');
