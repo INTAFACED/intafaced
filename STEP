@@ -1,3 +1,2 @@
-await page.getByRole('button',{name:/^Your account/}).click(); await t.draws(90); await t.snap('account');
-let y=await page.locator('body').innerText(); print((y.match(/[^\n]*(auto-sell|bad move|costing|up to \$|liquidat)[^\n]*/gi)||['nothing']).join('\n').slice(0,1500));
-print((await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).slice(0,1500));
+await t.draws(60); await page.waitForTimeout(15000); await t.draws(30); await t.snap('inbox2');
+let y=await page.locator('body').innerText(); const i=y.indexOf('What happened'); print(y.slice(i,i+1500));
