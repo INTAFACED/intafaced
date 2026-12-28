@@ -1,10 +1,8 @@
 const p=await open('phone'), pg=p.page;
-const txt=async()=>(await pg.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(-400);
-const del=/notify\.(delete|remove|cancel)\w*/;
-let rel; const g=new Promise(r=>rel=r);
-await pg.route(del, async route=>{ await g; await route.fulfill({status:400,contentType:'application/json',body:JSON.stringify([{error:{message:'no',code:-32600,data:{code:'BAD_REQUEST',httpStatus:400}}}])}); });
-await pg.getByRole('button',{name:'Take it away'}).last().click(); await pg.waitForTimeout(1200);
-print('leaving:', await txt()); await p.snap('phone-leaving');
-rel(); await pg.waitForTimeout(3000);
-print('refused:', await txt()); await p.snap('phone-leave-refused');
-await pg.unrouteAll({behavior:'wait'});
+const txt=async()=>(await pg.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(-300);
+for (const price of ['50,904','50,915','49,694']) {
+  await pg.getByRole('dialog').last().getByRole('button',{name:new RegExp(price)}).first().click(); await pg.waitForTimeout(3000);
+  print(price,'->', await txt());
+}
+await p.snap('phone-removed');
+print(await page.evaluate(()=>0));
