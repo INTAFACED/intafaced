@@ -2005,6 +2005,10 @@
   & .l-sums {
     justify-content: end;
   }
+  & > :has(> .dim > .fits) {
+    flex: 1;
+    text-align: end;
+  }
 }
 /* Each sum whole, or not at all. */
 .money .l-sums {

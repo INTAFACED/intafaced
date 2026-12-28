@@ -8,6 +8,7 @@ import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, 
 import { booked, listed } from '../columns/cents.ts';
 import { everywhere, numberWords } from '../columns/locale.ts';
 import { paysNetwork, sumIn } from '../columns/outcome.ts';
+import { stillComes } from '../columns/rest.tsx';
 import { Why, useNoMoves } from '../columns/state.tsx';
 import { bareName, whoseRates } from './cost-rows.ts';
 import { secs } from './money-form.tsx';
@@ -93,6 +94,11 @@ export function Lately(): JSX.Element {
           a?.sums ? (
             <span className="dim l-sums">
               <Whole of={sumsOf(a.sums)} />
+            </span>
+          ) : lines.length && a?.coming?.length ? (
+            // Where the total stood it says why it is gone (#19916). Without a line the list itself says so.
+            <span className="dim">
+              <Fits of={stillComes(a.coming)} short="Still being read" />
             </span>
           ) : null
         }
