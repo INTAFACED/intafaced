@@ -1,0 +1,2 @@
+await t.page.goto(kit.PUBLIC + '/trade/futures'); await t.settle(); await kit.wait(2500);
+for (const [q, name] of [['what would a $1,000 trade cost me', 'desk-thousand'], ['what does a $1,000 BTC trade cost', 'desk-coin'], ['was kostet mich ein Trade über 1.000 $', 'desk-german'], ['buy $1,000 of BTC', 'desk-order'], ['what would a 10% drop cost me', 'desk-drop']]) { print('desk', q, await t.ask(q)); await t.snap(name); }
