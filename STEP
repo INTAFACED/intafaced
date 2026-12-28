@@ -1,12 +1,9 @@
-const l = await home('laptop'), ph = await home('phone');
-const one = async (x, q, name) => { await x.page.goto(kit.PUBLIC + '/home'); await x.settle(); await kit.wait(3500); const a = String(await x.ask(q)).replace(/\n+/g,' | ').slice(0,260); print(x === l ? 'laptop' : 'phone', q, '=>', a); if (name) await x.snap(name); };
-// SOL has only a waiting buy order so far
-await one(l, 'when did I buy SOL', 'ask-none-laptop');
-print(await l.long('SOL', 900, { stop: false }));
+const l = await home('laptop');
+print(await l.close('SOL'));
 await kit.wait(6000);
-for (const q of ['when did I buy SOL', 'when did I sell ETH', 'at what price did I buy SOL', 'wann habe ich SOL gekauft', 'when did I buy a house', 'my last SOL trade', 'buy SOL']) await one(l, q, q === 'when did I buy SOL' ? 'ask-bought-laptop' : q === 'buy SOL' ? 'ask-order-laptop' : null);
-for (const q of ['when did I buy SOL', 'when did I sell ETH', 'wann habe ich SOL gekauft']) await one(ph, q, 'ask-' + (q.includes('ETH') ? 'none' : q.startsWith('wann') ? 'wann' : 'bought') + '-phone');
-await l.page.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP'); await l.settle(); await kit.wait(4000);
-print('desk =>', String(await l.ask('when did I buy SOL')).replace(/\n+/g,' | ').slice(0,260)); await l.snap('ask-desk');
-await l.page.goto(kit.PUBLIC + '/activity'); await l.settle(); await kit.wait(4000);
-print('ACTIVITY', (await l.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/SOL.{0,200}/)?.[0]);
+await l.page.goto(kit.PUBLIC + '/home'); await l.settle(); await kit.wait(3500); print('sell SOL =>', String(await l.ask('when did I sell SOL')).replace(/\n+/g,' | ').slice(0,200));
+await l.page.goto(kit.PUBLIC + '/home'); await l.settle(); await kit.wait(2000); await l.page.getByRole('button', { name: 'Hide my amounts' }).click(); await kit.wait(1000); print('hidden =>', String(await l.ask('when did I sell SOL')).replace(/\n+/g,' | ').slice(0,200)); await l.snap('ask-hidden');
+await l.page.keyboard.press('Escape'); await l.page.goto(kit.PUBLIC + '/home'); await l.settle(); await l.page.getByRole('button', { name: /Show my amounts/ }).click().catch((e) => print(e.message.slice(0,100)));
+print(await l.close('BTC'));
+await l.page.goto(kit.PUBLIC + '/money'); await l.settle(); await kit.wait(4000);
+print((await l.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/All your money.{0,300}/)?.[0]);
