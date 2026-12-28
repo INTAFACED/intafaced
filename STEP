@@ -1,10 +1,8 @@
-t = await open('laptop'); page = t.page;
-await page.getByRole('button', { name: /(show|hide) my amounts/i }).filter({visible:true}).first().click(); await kit.wait(800);
-const p = await open('phone'); await p.page.goto('https://app.local-test.invalid/home'); await kit.settlePage(p.page); await kit.wait(2000);
-await p.page.getByRole('button', { name: /hide my amounts/i }).filter({visible:true}).first().tap(); await kit.wait(1500);
-const txt = (await p.page.locator('body').innerText()).replace(/\n+/g,' | ');
-print(txt.slice(txt.indexOf('What you own'), txt.indexOf('What you own')+500));
-print('any coin figure left: ' + /31,834|0\.00054962|0\.149895/.test(txt));
-await p.page.getByRole('button', { name: /show my amounts|hide my amounts/i }).filter({visible:true}).first().tap(); await kit.wait(500);
-const ev = await import(process.cwd()+'/tooling/walk/steps.mjs').then(m=>Object.keys(m)).catch(e=>e.message);
-print(ev, typeof kit.another, Object.keys(kit).join(','));
+const s = await kit.another('laptop', 'second'); globalThis.second = s;
+const { everyday } = await import(process.cwd()+'/tooling/walk/steps.mjs');
+Object.assign(s, everyday(s, () => s.user));
+await s.out(400);
+await s.page.goto('https://app.local-test.invalid/money'); await kit.settlePage(s.page); await kit.wait(12000);
+await s.page.getByRole('button', { name: /^Send$/ }).or(s.page.getByRole('tab', { name: /^Send$/ })).filter({visible:true}).first().click(); await kit.wait(1500);
+print((await s.page.getByRole('region',{name:'Move, send, add'}).innerText()).replace(/\n+/g,' | '));
+print(await s.page.getByRole('region',{name:'Move, send, add'}).locator('button,input').evaluateAll(a=>a.map(x=>x.tagName+':'+(x.getAttribute('aria-label')||x.placeholder||x.innerText)).join(' ; ')));
