@@ -1,7 +1,7 @@
-const d = page.getByRole('dialog').last();
-await d.getByRole('button',{name:/^Auto-sell 1,529/}).click();
-await page.waitForTimeout(3500);
-const f = page.getByRole('dialog').last();
-const s = await f.innerText(); const i = s.indexOf('could do'); print(s.slice(i-60, i+250));
-await t.snap('g-exit-eth');
-const money = (await f.innerText()).match(/If it fires[^\n]*\n[^\n]*/); print(money);
+await page.keyboard.press('Escape'); await page.waitForTimeout(800); await page.keyboard.press('Escape');
+print(await t.close('ETH'));
+await page.waitForTimeout(3000);
+t = await home('phone'); page = t.page;
+await page.waitForTimeout(5000);
+print((await page.locator('body').innerText()).slice(0,900));
+await t.snap('g-phone-home');
