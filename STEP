@@ -1,6 +1,15 @@
-const box = page.getByRole('textbox', { name: /Choose how much money to keep separate/ });
-await box.fill('8000.50');
-await page.getByRole('button', { name: 'Keep separate' }).click();
-await page.waitForTimeout(4000);
-print((await page.locator('body').innerText()).slice(-1500));
-await t.snap('l-safe-set');
+const ask = async (q, name) => {
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await page.keyboard.press('Control+k');
+  const box = page.getByRole('combobox', { name: /Search or say/ }).first();
+  await box.fill(q); await page.waitForTimeout(3500);
+  const said = await page.evaluate(() => { const i = document.activeElement; let e = i; for (let k = 0; k < 7 && e.parentElement; k++) { e = e.parentElement; if (e.innerText.length > 60) break; } return e.innerText.slice(0, 1200); });
+  print(`--- ${q}\n${said}`);
+  if (name) await t.snap(name);
+};
+await t.go('/');
+await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0, 900));
+await t.snap('l-home-short');
+await ask('Am I safe?', 'l-amisafe');
+await ask('What needs me?', 'l-needs');
