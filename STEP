@@ -1,5 +1,8 @@
 page=t.page;
-const got=[];
-page.on('response', async r=>{ try { const u=new URL(r.url()); if(!/json/.test(r.headers()['content-type']||'')) return; const s=await r.text(); if(/funding/i.test(s)) got.push({path:u.pathname, body:r.request().postData(), s}); } catch{} });
-await page.goto(new URL('/markets', page.url()).href); await page.waitForTimeout(12000);
-for (const g of got.slice(0,8)) print(g.path, (g.body||'').slice(0,80), g.s.length, (g.s.match(/[^{}]{0,80}funding[^{}]{0,80}/i)||[''])[0]);
+const res = page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/venue/markets', {timeout:60000});
+await page.goto(new URL('/markets', page.url()).href);
+const j = await (await res).json();
+const all=[]; const walk=o=>{ if(Array.isArray(o)) o.forEach(walk); else if(o&&typeof o==='object'){ if('funding' in o) all.push(o); Object.values(o).forEach(walk);} }; walk(j);
+print(JSON.stringify(all[0]).slice(0,500));
+const rate=m=>Number(m.funding?.rate ?? m.funding ?? 0)*24/(m.funding?.everyHours??1);
+print(all.sort((a,b)=>Math.abs(rate(b))-Math.abs(rate(a))).slice(0,6).map(m=>[m.symbol||m.id, m.group||m.kind, rate(m), m.isDelisted, m.open]));
