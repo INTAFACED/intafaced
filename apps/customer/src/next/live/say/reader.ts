@@ -4,6 +4,11 @@
  *
  *   long btc risk 200 stop 44200 target 2r · btc half off, stop to entry · flip eth · close everything except sol
  */
+import { covered } from './cover';
+import { CAREFUL } from './cover-careful';
+import { proven } from './cover-proof';
+import type { Hows } from './talk';
+import type { Heard } from '../../plug/heard';
 import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../plug';
 import { AT_ONCE, laterIn } from '../../base/command/lines';
 import { shelf } from '../../base/command/markets';
@@ -578,15 +583,92 @@ function talked(s: Mine, look: Look, all: readonly Market[], line: string, here:
 /** What somebody typed: a line as it stands, and anything else as the sentence it is. */
 function talkedOver(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
   const how: SayOptions = owns ? { owns } : {},
-    typed = sayCore(s, look, all, line, here, how);
+    strict = (one: string): Said => sayCore(s, look, all, one, null, how),
+    // First the reader that accounts for every word. Where one is left over it says nothing, and the others may try.
+    every = covered(s, look, all, line, { owns, here, strict });
+  if (every) {
+    // On the desk "buy $100 btc", in the short form of its own line, goes on asking: the future or the coin?
+    if (!owns && every.wants.length === 1) {
+      const short = sayCore(s, look, all, line, here, how);
+      if (
+        short.parts.length &&
+        short.parts.every((p) => p.means !== null) &&
+        short.problems.some((p) => p.weight === 'stops' && p.words.endsWith(' the coin?'))
+      )
+        return short;
+    }
+    const order = every.wants[0],
+      plain = every.wants.length === 1 && order?.is === 'order' && order.said.draft ? sayCore(s, look, all, line, here, how) : null;
+    // A typed line that comes to the same is shown as one, with its own words marked.
+    if (
+      plain &&
+      isLine(plain, line) &&
+      JSON.stringify(draftSignature(plain.draft!)) ===
+        JSON.stringify(draftSignature(order?.is === 'order' ? order.said.draft! : plain.draft!))
+    )
+      return plain;
+    return { draft: order?.is === 'order' ? order.said.draft : null, parts: [], problems: [], next: [], heard: every };
+  }
+  const typed = sayCore(s, look, all, line, here, how);
   // The strict reader alone would take "trim btc to a quarter" for a quarter less: what is asked of every line holds for this one too.
   if (isLine(typed, line)) {
     const whole = saySingle(s, look, all, line, here, how);
-    if (whole.draft && JSON.stringify(draftSignature(whole.draft)) === JSON.stringify(draftSignature(typed.draft!))) return typed;
+    if (whole.draft && JSON.stringify(draftSignature(whole.draft)) === JSON.stringify(draftSignature(typed.draft!))) {
+      const net = proven(s, look, all, line, { wants: [{ is: 'order', line, said: typed }], sure: 2 }, strict);
+      return net.wants[0]?.is === 'order' ? typed : { draft: null, parts: [], problems: [], next: [], heard: net };
+    }
   }
-  const heard = hear(s, look, all, line, { owns, here, strict: (one) => sayCore(s, look, all, one, null, how) }),
+  // A word that nobody knows and that can't matter: "for the tractor". `covered` says so itself.
+  const loose = covered(s, look, all, line, { owns, here, strict }, undefined, []);
+  if (loose?.every)
+    return { draft: loose.wants[0]?.is === 'order' ? loose.wants[0].said.draft : null, parts: [], problems: [], next: [], heard: loose };
+  const guess = hear(s, look, all, line, { owns, here, strict }),
+    heard = guess && agreed(s, look, all, line, guess, { owns, here, strict }),
     first = heard?.wants[0];
   return { draft: first?.is === 'order' ? first.said.draft : null, parts: [], problems: [], next: [], ...(heard ? { heard } : {}) };
+}
+/** Words that say it isn't for now, or isn't meant. No order stands ready beside one of them. */
+const ELSEWHEN =
+  /^(?:tomorrow|morgen|later|spaeter|yesterday|gestern|vorgestern|soon|bald|next|naechste\w*|monday|tuesday|wednesday|thursday|friday|saturday|sunday|montag\w*|dienstag\w*|mittwoch\w*|donnerstag\w*|freitag\w*|samstag\w*|sonntag\w*|week\w*|woche\w*|monat\w*|month\w*|year\w*|jahr\w*|joking|kidding|joke|spass|scherz|witz|maybe|vielleicht|perhaps|might|if|ob|why|warum|says|said|sagt|sagte|told|he|she|friend|freund\w*|should|shouldnt|wish|had|hatte|haette|was|were|war|waere|almost|fast|beinahe|think|thinking|ueberleg\w*|wallet|send|deposit|withdraw|trail\w*|between|zwischen|half|every|taeglich|daily|or|oder)$/;
+/**
+ * A word nobody knows is in it. Two readers that know nothing of each other and make the same order of all the rest: then it stands. Otherwise the order is
+ * asked about, one press away, and never stands ready by itself.
+ */
+/** An order only the older readers made: a word in the sentence isn't accounted for, so it is shown as a question and never stands ready by itself. */
+function confirm(net: Heard): Heard {
+  const lines = net.wants.flatMap((w) => (w.is === 'order' || w.is === 'wait' ? [w.line] : []));
+  if (!lines.length || net.wants.some((w) => w.is === 'ask'))
+    return net.wants.some((w) => w.is === 'ask') ? { ...net, wants: net.wants.filter((w) => w.is === 'ask') } : net;
+  return {
+    wants: [{ is: 'ask', words: `Is this what you mean: ${lines.join(', and ')}?`, next: lines.length === 1 ? lines : [] }],
+    sure: 2,
+  };
+}
+function agreed(s: Mine, look: Look, all: readonly Market[], line: string, guess: Heard, how: Hows): Heard {
+  const odd: string[] = [],
+    loose = covered(s, look, all, line, how, undefined, odd),
+    net = proven(s, look, all, line, guess, how.strict);
+  if (!loose || !guess.wants.length || !odd.length) return confirm(net);
+  const key = (h: Heard): string | null =>
+    h.wants.some((w) => w.is === 'ask')
+      ? null
+      : JSON.stringify(
+          h.wants.map((w) => (w.is === 'order' ? (w.said.draft ? draftSignature(w.said.draft) : w.open) : w.is === 'ask' ? '' : w.line)),
+        );
+  const [mine, theirs] = [key(loose), key(guess)];
+  if (mine === null) return odd.length < 4 ? loose : confirm(net);
+  if (mine === theirs && !odd.some((w) => ELSEWHEN.test(w) || CAREFUL.has(w))) return loose;
+  const lines = loose.wants.flatMap((w) => (w.is === 'ask' ? [] : [w.line]));
+  return {
+    wants: [
+      {
+        is: 'ask',
+        words: `I don’t know “${odd[0]!}” here. Is this what you mean: ${lines.join(', and ')}?`,
+        next: lines.length === 1 ? lines : [],
+      },
+    ],
+    sure: 2,
+  };
 }
 
 export function say(s: Mine, look: Look, all: readonly Market[], line: string, here0: MarketId | null, how0: SayOptions = {}): Said {

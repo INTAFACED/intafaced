@@ -9,6 +9,7 @@ import { ONE, type Look, type Mine } from './seen';
 
 type Held = Pick<Position, 'market' | 'side' | 'size' | 'entry' | 'leverage' | 'marginMode' | 'margin'> & {
   readonly profit?: Position['profit'];
+  readonly openedAt?: Position['openedAt'];
 } & { readonly [role in 'stop' | 'target']: Pick<Exit, 'trigger'> | null };
 type Closed = Pick<Trade, 'market' | 'side' | 'size' | 'entry' | 'openedAt' | 'closedAt' | 'said'>;
 /** What a line is read against: the contract's own answers, and of each only what the reader needs. */
@@ -103,6 +104,7 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
         iso: one.marginMode === 'isolated' ? dec(one.margin) : null,
         stop: guard(one.stop),
         target: guard(one.target),
+        ...(one.openedAt ? { since: one.openedAt } : {}),
       };
     }),
     unread: positions === null || holdings === null,
@@ -121,7 +123,7 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
     orders: (read(deps.orders) ?? []).map((one) => ({
       market: one.market,
       ...(one.id && one.price && one.kind === 'limit' && !one.closesOnly && !one.trigger
-        ? { id: one.id, side: one.side, price: one.price }
+        ? { id: one.id, side: one.side, price: one.price, ...(one.size ? { size: one.size } : {}) }
         : {}),
     })),
     watch: read(deps.watchlist) ?? [],

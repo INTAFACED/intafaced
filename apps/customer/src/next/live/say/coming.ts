@@ -141,7 +141,7 @@ export function createComing(load: () => Promise<Whole>) {
         read ??= whole?.createSay(deps) ?? null;
         if (read) {
           const said = read(text, here, how);
-          if (!said.heard?.wants.length || whole!.knows()) return said;
+          if (!said.heard?.wants.length || said.heard.every || whole!.knows()) return said;
           early = true;
           if (model === 'not asked') learn();
           const words = model === 'failed' ? FAILED : COMES;

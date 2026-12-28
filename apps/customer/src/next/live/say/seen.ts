@@ -20,6 +20,8 @@ export interface Pos {
   readonly iso: Amount | null;
   readonly stop: { readonly price: Amount } | null;
   readonly target: { readonly price: Amount } | null;
+  /** When it was opened, for "my oldest trade". Absent: not known. */
+  readonly since?: number;
 }
 /** A closed trade from history, newest first, for "same as yesterday" and "repeat my last BTC trade". */
 export interface PastTrade {
@@ -44,7 +46,13 @@ export interface Mine {
   readonly ordersUnread?: boolean;
   readonly coins: readonly { readonly where: 'trading'; readonly market: MarketId; readonly amount: Amount }[];
   /** `price`: where a waiting buy or sell stands. Missing for a stop or a target, and where nobody needs it. */
-  readonly orders: readonly { readonly market: MarketId; readonly id?: string; readonly side?: 'buy' | 'sell'; readonly price?: Dec }[];
+  readonly orders: readonly {
+    readonly market: MarketId;
+    readonly id?: string;
+    readonly side?: 'buy' | 'sell';
+    readonly price?: Dec;
+    readonly size?: Dec;
+  }[];
   readonly watch: readonly MarketId[];
   /** The leverage and margin a new trade there would use. Null: not read yet. */
   setting(id: MarketId): { readonly lev: Amount; readonly mode: 'cross' | 'isolated' } | null;

@@ -253,10 +253,14 @@ it('reads a typed line without the model, and a sentence only with it', async ()
   const { coming, tries, lessons, box } = page(true, false);
   stop = coming.start();
   const late = box(),
-    said = 'put 200 bucks on eth going up and get me out if it drops 3 percent';
+    // Two words in it are new to the reader that accounts for each one, so the model has to help.
+    said = 'put 200 bucks on eth going up with a stop at 1455 for tomorrows grandma';
   late.type('long btc 20 stop 3%');
   tries[0]!.arrive();
   await settle();
+  expect([drafts(late)[0]?.do, lessons.length]).toEqual(['open', 0]);
+  // Every word of this one is known, so it is read at once and nothing is fetched for it.
+  late.type('put 200 bucks on eth going up with a stop at 1455');
   expect([drafts(late)[0]?.do, lessons.length]).toEqual(['open', 0]);
   late.type(said);
   expect([heads(late), lessons.length]).toEqual([[['line', said, COMES, false]], 1]);

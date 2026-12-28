@@ -1,0 +1,161 @@
+/**
+ * The reader that accounts for every word (`cover.ts`), and the rule behind it: an order stands ready only when each word that means something is in it.
+ *
+ * The account below is made up. Each group catches one way in which a sentence turned into another order than the one that was said.
+ */
+import { describe, expect, it } from 'vitest';
+import type { Market, MarketId } from '../../plug';
+import { say } from './reader';
+import { mul, ONE, parse, type Look, type Mine } from './seen';
+
+const P: Record<MarketId, [price: string, places: number, size: number, lev: number | null, base: string, name: string | null]> = {
+  'BTC-PERP': ['50000', 0, 5, 40, 'BTC', 'Bitcoin'],
+  'BTC-USDC': ['50000', 0, 5, null, 'BTC', 'Bitcoin'],
+  'ETH-PERP': ['1500', 1, 4, 25, 'ETH', 'Ethereum'],
+  'ETH-USDC': ['1500', 1, 4, null, 'ETH', 'Ethereum'],
+  'SOL-PERP': ['60', 3, 2, 20, 'SOL', 'Solana'],
+  'SOL-USDC': ['60', 3, 2, null, 'SOL', 'Solana'],
+  'LINK-PERP': ['8', 4, 1, 10, 'LINK', 'Chainlink'],
+  'LINK-USDC': ['8', 4, 1, null, 'LINK', 'Chainlink'],
+  'xyz:TSLA-PERP': ['400', 2, 3, 10, 'TSLA', 'Tesla'],
+  'xyz:AAPL-PERP': ['340', 2, 3, 10, 'AAPL', 'Apple'],
+  'xyz:GOLD-PERP': ['3600', 1, 4, 25, 'GOLD', 'Gold'],
+};
+const step = (places: number): string => (places ? `0.${'0'.repeat(places - 1)}1` : '1');
+const listed: Market[] = Object.entries(P).map(([id, [, places, size, lev, base, name]]) => ({
+  id,
+  base,
+  quote: 'USDC',
+  name,
+  kind: lev === null ? 'spot' : 'perp',
+  group: id.includes(':') ? 'stock' : 'crypto',
+  open: true,
+  closed: null,
+  maxLeverage: lev,
+  sizeStep: step(size),
+  priceStep: () => step(places),
+  minValue: '10',
+}));
+const held: readonly (readonly [MarketId, 1 | -1, size: string, pnl: string, lev: bigint])[] = [
+  ['BTC-PERP', 1, '0.02', '40', 10n],
+  ['ETH-PERP', -1, '0.5', '25', 5n],
+  ['SOL-PERP', -1, '10', '-30', 5n],
+  ['xyz:TSLA-PERP', 1, '2', '-15', 4n],
+];
+const mine: Mine = {
+  pos: held.map(([market, dir, size, pnl, lev]) => ({
+    market,
+    dir,
+    size: parse(size),
+    cost: mul(parse(size), parse(P[market]![0])),
+    profit: parse(pnl),
+    lev: lev * ONE,
+    iso: null,
+    stop: null,
+    target: null,
+  })),
+  coins: [
+    { where: 'trading', market: 'BTC-USDC', amount: parse('0.01') },
+    { where: 'trading', market: 'LINK-USDC', amount: parse('50') },
+  ],
+  orders: [],
+  watch: ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'],
+  setting: () => ({ lev: 5n * ONE, mode: 'cross' }),
+  lastRisk: null,
+  money: { equity: parse('12000'), free: () => parse('6000') },
+  trades: [],
+  now: Date.parse('2026-12-25T12:00:00Z'),
+  dayOffsetMin: 0,
+};
+const look: Look = {
+  market: (id) => listed.find((one) => one.id === id) ?? null,
+  mark: (id) => (P[id] ? parse(P[id][0]) : null),
+  best: (id) => ({ bid: P[id] ? parse(P[id][0]) : null, ask: P[id] ? parse(P[id][0]) : null }),
+};
+/** What stands there after a sentence: each order as the line it is, each question with a "?" before it. */
+function stands(sentence: string, owns = true): string[] {
+  const said = say(mine, look, listed, sentence, null, { talk: true, owns });
+  if (!said.heard) return said.draft ? [JSON.stringify(said.draft)] : ['nothing'];
+  return said.heard.wants.map((w) => (w.is === 'ask' ? `? ${w.words}` : w.line));
+}
+const orders = (sentence: string): string[] => stands(sentence).filter((l) => !l.startsWith('? ') && l !== 'nothing');
+
+const CASES: readonly (readonly [sentence: string, ...lines: string[]])[] = [
+  ['put eighty dollars on apple going up', 'long xyz:AAPL-PERP $80'],
+  ['wette 80 dollar auf fallende apple kurse', 'short xyz:AAPL-PERP $80'],
+  ['sell my bitcoin coins', 'close BTC-USDC'],
+  ['verkauf meine bitcoin coins', 'close BTC-USDC'],
+  ['close the bitcoin trade', 'close BTC-PERP'],
+  ['sell half of my link coins', 'close 50% LINK-USDC'],
+  ['close the short that is in profit', 'close ETH-PERP'],
+  ['close all my shorts', 'close ETH-PERP', 'close SOL-PERP'],
+  ['close everything except tesla', 'close BTC-PERP', 'close ETH-PERP', 'close SOL-PERP'],
+  ['sell the link and put the money into eth', 'close LINK-USDC', 'buy ETH-USDC $399.6'],
+  ['buy 100 dollars of sol and sell 20 link', 'buy SOL-USDC $100', 'close exactly 20 LINK-USDC'],
+  ['kauf für 150 dollar ether bei 1400', 'buy ETH-USDC $150 at 1400'],
+  ['buy 25 sol at 55', '? 25 SOL, or $25 of it?'],
+  ['if bitcoin falls to 48000 buy eth for 100', 'if btc-perp falls to 48000, buy ETH-USDC $100'],
+  ['short apple with 50 dollars of margin at 4x', 'short xyz:AAPL-PERP $200 4x'],
+  ['put my tesla stop at 380', 'xyz:TSLA-PERP stop 380'],
+  ['zieh den stopp bei tesla auf 385 nach', 'xyz:TSLA-PERP stop 385'],
+  ['get me out of tesla if I lose 40 dollars', '? Is this what you mean: xyz:TSLA-PERP stop 380?'],
+  ['long link 200 stop 20% of my margin 5x', 'long LINK-PERP $200 5x stop 7.68'],
+  ['cancel that, close sol instead', 'close SOL-PERP'],
+  ['buy eth for 200, no wait, for 300', 'buy ETH-USDC $300'],
+  ['buy a hundred of link, actually make it sol', 'buy SOL-USDC $100'],
+  ['long gold for 200, never mind'],
+
+  ['sell my link coins at 9 and half of the bitcoin coins at 55000', 'close LINK-USDC at 9', 'close 50% BTC-USDC at 55000'],
+  ['sell 80 link', '? You have 50 LINK, and that is more. All of it, or how much?'],
+  ['buy 20 link', '? 20 LINK, or $20 of it?'],
+  ['kauf für 100 euro bitcoin', '? How much is that in dollars?'],
+  ['long gold 100, short apple 100, both with a 5 percent stop', 'long xyz:GOLD-PERP $100 stop 3420', 'short xyz:AAPL-PERP $100 stop 357'],
+  ['turn my eth short around', 'flip ETH-PERP'],
+  ['long tsla 100 at 10x', '? Your TSLA trade runs at 4×, and all of it has one leverage. Set all of it to 10× first, or add at 4×?'],
+  ['sell short 2 apple, cut the loss at 350', 'short exactly 2 xyz:AAPL-PERP stop 350'],
+  ['at 1400 for 200, no, for 300 dollars buy ether', 'buy ETH-USDC $300 at 1400'],
+];
+
+// Catches: a side turned round, the coin taken for the trade, a filter dropped, the wrong money in the second order, a percentage of the margin taken for one of the price.
+describe('a sentence, and the orders it says', () => {
+  it.each(CASES.map(([sentence, ...lines]) => ({ sentence, lines })))('$sentence', ({ sentence, lines }) => {
+    expect(stands(sentence)).toEqual(lines);
+  });
+});
+
+// Catches: an order that stands ready although a word in the sentence puts it off, takes it back, asks something, or means a thing nobody knows.
+describe('a word that isn’t accounted for', () => {
+  it.each([
+    'buy 100 of link tomorrow',
+    'don’t buy link for 100',
+    'should I buy link for 100?',
+    'buy link for 100 unless sol drops',
+    'buy zorkcoin for 100',
+    'buy link for 100 and give the blorf 40',
+    'I almost bought link for 100',
+    'I bought link for 100',
+    'yesterday I sold my link',
+    'buy link for 100 every week',
+    'my brother wants to short tesla for 200',
+    'kauf vielleicht link für 100',
+    'kauf nächste woche link für 100',
+    'wenn ich gestern link für 100 gekauft hätte',
+    'long tesla 100 at 4x and grobble the rest',
+    'close my tesla if the grobble comes',
+  ])('%s', (sentence) => {
+    expect(orders(sentence)).toEqual([]);
+  });
+});
+
+// Catches: a bare "buy" on the desk that picks the future or the coin by itself.
+it('asks on the desk which of the two a bare "buy" means, and takes it where it was said', () => {
+  expect(stands('kauf mir für 150 dollar ether', false)).toEqual(['? ETH futures or ETH the coin?']);
+  expect(stands('kauf mir für 150 dollar ether coins', false)).toEqual(['buy ETH-USDC $150']);
+  expect(stands('go long ether with 150 dollars', false)).toEqual(['long ETH-PERP $150']);
+});
+
+// Catches: a word nobody needs ("for my grandma") that keeps an order from standing ready.
+it('passes over a word that can’t change the order', () => {
+  expect(stands('grab me 100 dollars of link for my grandma')).toEqual(['buy LINK-USDC $100']);
+  expect(stands('die sonne scheint übrigens herrlich, kauf link für 100 dollar')).toEqual(['buy LINK-USDC $100']);
+});

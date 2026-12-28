@@ -32,4 +32,6 @@ export interface Heard {
   readonly wants: readonly Want[];
   /** How sure the words are that this is about an order: "2" says so itself, "1" is an amount beside a market, "0" nothing of the kind. */
   readonly sure: 0 | 1 | 2;
+  /** Each word of it was accounted for by the reader that needs no model. */
+  readonly every?: true;
 }
