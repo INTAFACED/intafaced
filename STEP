@@ -1,7 +1,4 @@
 t = await home('phone'); page = t.page;
-await page.getByRole('button', { name: /^SOL5× Long/ }).click(); await page.waitForTimeout(5000);
-print(page.url().replace(/.*invalid/, ''));
-await page.mouse.click(180, 300); await page.waitForTimeout(3000);
-const b = await page.locator('body').innerText();
-const i = b.indexOf('\nAt '); print(b.slice(Math.max(0,i-300), i+500));
-await t.snap('p-there-sol');
+const asked = new Set(); page.on('request', r => { const u = new URL(r.url()); if (/\/api|trpc|rpc/.test(u.href)) asked.add(u.host.slice(0,30) + u.pathname.slice(0,90)); });
+await page.reload(); await page.waitForTimeout(12000);
+print([...asked].slice(0,60).join('\n'));
