@@ -91,7 +91,15 @@ export function PriceStudy({ point, m }: { point: Point; m: Market }) {
   const result = p.whatIf({ [m.id]: point.price }),
     r = result.positions.find((x) => x.market === m.id);
   return (
-    <div role="tooltip" popover="manual" ref={onTop} className="priceStudy" style={{ left: point.x, top: point.y }}>
+    <div
+      // A new card for each row: one that moved to another window with its box has left the top layer, and would stay hidden.
+      key={`${point.price} ${point.x} ${point.y}`}
+      role="tooltip"
+      popover="manual"
+      ref={onTop}
+      className="priceStudy"
+      style={{ left: point.x, top: point.y }}
+    >
       <Pair
         name={
           <b>
