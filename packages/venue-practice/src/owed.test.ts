@@ -222,8 +222,15 @@ describe('an owed hour counts as owed from the hour on', () => {
     open.push(w);
     const says = (oracle: string, listed: boolean) =>
       w.venue.onPrices({
-        ...{ coin: 'BTC', mark: '400', oracle, funding: listed ? '0.5' : '0.0001', listed },
-        ...{ dayOpen: null, openInterest: null, dayBaseVolume: null, dayVolume: null },
+        coin: 'BTC',
+        mark: '400',
+        oracle,
+        funding: listed ? '0.5' : '0.0001',
+        listed,
+        dayOpen: null,
+        openInterest: null,
+        dayBaseVolume: null,
+        dayVolume: null,
       });
     w.now = HOUR - 40;
     w.book('BTC', { bid: '400', ask: '400' });
@@ -263,8 +270,15 @@ describe('an owed hour counts as owed from the hour on', () => {
     w.book('BTC', { bid: '400', ask: '400' });
     const says = (oracle: string, listed: boolean) =>
       w.venue.onPrices({
-        ...{ coin: 'BTC', mark: '400', oracle, funding: '0.0001', listed },
-        ...{ dayOpen: null, openInterest: null, dayBaseVolume: null, dayVolume: null },
+        coin: 'BTC',
+        mark: '400',
+        oracle,
+        funding: '0.0001',
+        listed,
+        dayOpen: null,
+        openInterest: null,
+        dayBaseVolume: null,
+        dayVolume: null,
       });
     says('398', true);
     expect(await send(w, ann, market('buy', { amount: '1', price: '404' }))).toMatchObject({ accepted: true });
