@@ -1,0 +1,36 @@
+for (const size of ['phone', 'laptop']) {
+  t = await home(size);
+  page = t.page;
+  const press = (l) => (size === 'phone' ? l.tap() : l.click());
+  if (size === 'laptop') { await t.go('/markets').catch((e) => print(String(e))); await t.snap('laptop'); break; }
+  const sheet = () => page.getByRole('dialog').last();
+  const b = (name) => sheet().getByRole('button', { name, exact: true });
+  await page.goto('https://app.local-test.invalid/coin/BTC');
+  const bell = page.getByRole('button', { name: 'Tell me at a price', exact: true }).last();
+  for (const chip of ['+10%', '+5%']) {
+    await press(bell);
+    await press(b(chip));
+    await press(b('Set it'));
+    await sheet().getByText('Your alert is set').waitFor({ timeout: 15000 });
+    await press(b('Done'));
+    await page.waitForTimeout(1500);
+  }
+  await press(bell);
+  const cross = sheet().getByRole('button', { name: 'Take this alert away' });
+  await cross.nth(1).waitFor({ timeout: 15000 });
+  const no = (r) => r.fulfill({ status: 503, json: { code: 'unavailable', message: 'TEST: the walk lets this fail' } });
+  const is = /deleteAlert/;
+  let refused = 0;
+  await page.route(is, (r) => (refused++, no(r)));
+  const look = async (when) => print(when, '| refused', refused, '| alerts', await cross.count(), '| Set it off:', await b('Set it').getAttribute('aria-disabled'), '|', (await sheet().locator('.f-say').allInnerTexts()).join(' / ') || 'no words');
+  await look('before');
+  await press(cross.first());
+  await page.waitForTimeout(3000);
+  await look('refused');
+  await t.snap('1-refused');
+  await page.unroute(is);
+  await press(cross.first());
+  await page.waitForTimeout(3000);
+  await look('gone');
+  await t.snap('2-gone');
+}
