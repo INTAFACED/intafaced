@@ -587,7 +587,7 @@ const shutLine = (d: Draft): string | null =>
 function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, here: MarketId | null, owns: boolean): Said {
   const line = namesOnly(asTyped);
   // "Would you mind closing …?": the order in it, where one comes of it. Otherwise it is the question it was.
-  const typed = withoutReason(spelled(line)),
+  const typed = withoutReason(ways(CORRECTED, spelled(line))),
     // "Whichever of my two losers is older": which one that is, and then every word of it has had its place.
     picks = aside((one: string): string => chosen(s, look, all, many(s, all, byName(s, all, theOnly(s, ways(CORRECTED, one)))))),
     // "Could you close my stock trade and my index trade together?": which ones they are is worked out in what the question asks for.
@@ -781,7 +781,7 @@ function theirOne(s: Mine, look: Look, all: readonly Market[], line: string, her
 }
 /** A question that stays, whoever is sure of what: it is about their money, or about what only they can say. */
 const STAYS_OPEN =
-  /(?: the coin\?|coins too\?$|in dollars\?|is free|wrong side|at most|can come out|already|Taken back|isn’t possible|^\d[\d.,]* [A-Z0-9]+, or (?:\$?\d))/;
+  /(?: the coin\?|coins too\?$|in dollars\?|is free|wrong side|at most|can come out|already|Taken back|isn’t possible|^\d[\d.,]* [A-Z0-9]+, or \d)/;
 /** The learned reader alone, where it is as good as sure and the few words that decide an order say the same. */
 function learntAlone(
   s: Mine,

@@ -21,14 +21,29 @@ const FIG = '\\$?\\d[\\d.,]*\\d|\\$?\\d',
 
 /** What was said first and taken back: that figure may go. */
 export const CORRECTED: readonly Way[] = [
+  // "I don't want any shorts open overnight, so get rid of both of them": what they are stands in the reason.
+  way(
+    `^(?:i (?:do not|don[’\\x27]?t|dont) want (?:any|my) (?<a>shorts|longs) (?:sitting |left |to be |staying )?(?:open|running)(?: \\p{L}+){0,3},? (?:so )?(?:please )?(?:get rid of|close|kill|shut) (?:both|all|them)(?: (?:of them|three|now|right now))*|i[’\\x27]?d (?:sleep|feel|be) (?:\\p{L}+ ){1,3}if (?:all |both )?(?:my |of my )?(?:two |three |four )?(?<b>shorts|longs) (?:were|was) (?:closed|gone|shut)(?: (?:before|by|tonight|today|now)[^,;\\d]{0,30})?)${END}`,
+    (g) => `close all my ${(g['a'] ?? g['b'])!}`,
+  ),
+  // "Since my Tesla trade made $64 this week, I'd like to …": what was, and no part of the order.
+  way(
+    `^(?:since|because|weil|da) (?:my|the|mein(?:e|er)?|der|die) [^,;.?]{3,50}(?<!\\p{L})(?:made|lost|earned|won|brought|gemacht|verloren|gebracht|verdient|gewonnen)(?!\\p{L})[^,;?]{0,40}, (?=(?:i[’\\x27]?d like|i want|i would like|please|open|buy|close|sell|long|short|kauf|ich (?:will|möchte|würde)|möchte ich|will ich|bitte|mach|setz|put|let[’\\x27]?s)(?!\\p{L}))`,
+    () => '',
+  ),
+  // "Can my S&P target be lifted from 7,600 up to 7,720?"
+  way(
+    `^(?:can|could|kann|könnte) ${MY}${X}${T} (?<w>target|stopp?|ziel) (?:be |bitte )?(?:lifted |moved |raised |lowered |pushed |shifted |brought )?(?:(?:up |down )?(?:from|von) (?:${FIG}) )?(?:up |down )?(?:to|auf) (?<n>${FIG})(?: (?:verschoben|gesetzt|angehoben|gezogen|gesenkt) werden)?[\\s.!?]*$`,
+    (g) => `move the ${/^s/iu.test(g['w']!) ? 'stop' : 'target'} of my ${g['x']!} trade to ${g['n']!}`,
+  ),
   // "Out of my six open positions, …": which ones they are comes behind it.
   way(
     `^(?:out )?(?:of|von) (?:all )?(?:my|meinen) (?:(?:\\d|${NUMBER}) )?(?:open |offenen )?(?:positions|trades|positionen),? (?=(?:leave|keep|close|lass|schließ|behalt)(?:e|en)? (?:only|just|all|the|nur|alle|die) )`,
     () => '',
   ),
   way(
-    `^(?<f>[^;?]*?)(?<![\\d.,])(?<a>\\d[\\d.,]*)(?<m>(?: [\\p{L}$%-]+){0,6}),? (?:(?:sorry|ich|i|äh|oops|ups|nein|no|quatsch),? )*(?:meinte|mein(?:e)? natürlich|meant|meant to say) (?<b>\\d[\\d.,]*)(?: (?:sorry|natürlich|of course))?${END}`,
-    (g, all) => (/\d/.test(g['f']!) ? all : `${g['f']!}${g['b']!}${g['m']!}`),
+    `^(?<f>[^;?]*?)(?<![\\d.,])(?<a>\\d[\\d.,]*)(?<m>(?: [\\p{L}$%-]+){0,6}),? (?:(?:sorry|ich|i|äh|oops|ups|nein|no|quatsch),? )*(?:meinte|mein(?:e)? natürlich|meant|meant to say) (?<b>\\d[\\d.,]*)(?: (?:sorry|natürlich|of course))?(?<e>,? (?:aus|vom|von|from|off|out of) (?:dem |the |my |meinem )?(?:trade|long|short|position|coins))?${END}`,
+    (g, all) => (/\d/.test(g['f']!) ? all : `${g['f']!}${g['b']!}${g['m']!}${(g['e'] ?? '').replace(/^,/, '')}`),
   ),
   way(
     `^(?<f>(?:please |bitte )?(?:raise|lift|lower|move|shift|bring|change|push|set) ${MY}(?:waiting )?${X} (?:buy|sell|bid|order)) from (?:${FIG}) to (?=${FIG})`,
@@ -45,9 +60,11 @@ export const CORRECTED: readonly Way[] = [
   ),
   // "Flip my Bitcoin long, actually nah, leave it long, just put a target at 53,000".
   way(
-    `^(?:(?:wait|ok|okay|so|please|bitte)[, ]+)*(?:flip|turn|close|reverse|dreh|schließ|mach)(?:e|en)? ${MY}${X}(?:[- ]${KIND})?[^.;!?\\d]{0,40}?(?:,| ?[–—]| -|\\.)? ?(?:(?:actually|halt|nee|nein|no|nah|stopp?|wait|warte|doch|lieber)[, ]+)+(?:(?:leave|keep|lass)(?:e)? (?:it|ihn|sie|es|den)(?: (?:long|short|open|offen))?|don[’\\x27]?t (?:close|flip|turn) it)(?:,? (?:and|und))?,? (?:(?:just|nur|only) )?(?:put|set|setz|stell|move|gib)(?:e)?(?: (?:nur|ihm|just))* (?:a |an |the |nen |einen |ein |den |das )?(?<w>stopp?|target|ziel) (?:at|bei|auf|to) (?<n>${FIG})(?: rein| hin)?${END}`,
+    `^(?:(?:wait|ok|okay|so|please|bitte)[, ]+)*(?:flip|turn|close|reverse|dreh|schließ|mach)(?:e|en)? ${MY}${X}(?:[- ]${KIND})?[^.;!?\\d]{0,40}?(?:,| ?[–—]| -|\\.)? ?(?:(?:actually|halt|nee|nein|no|nah|stopp?|wait|warte|doch|lieber)[, ]+)+(?:(?:leave|keep|lass)(?:e)? (?:it|ihn|sie|es|den)(?: (?:long|short|open|offen))?|don[’\\x27]?t (?:close|flip|turn) it)(?:,? (?:and|und))?,? (?:(?:just|nur|only) )?(?:(?:put|set|setz|stell|move|gib)(?:e)?(?: (?:nur|ihm|just))* (?:a |an |the |nen |einen |ein |den |das )?(?<w>stopp?|target|ziel) (?:at|bei|auf|to) (?<n>${FIG})(?: rein| hin)?|(?:dial|bring|take|turn|set|put|lower|cut|senk|setz|dreh)(?:e)? (?:its |the |the trade[’\\x27]?s |den |seinen )?(?:leverage|lev|hebel) (?:down |up |runter )?(?:to|auf) (?<l>\\d+)(?: ?x|[- ]?fach)?)${END}`,
     (g) =>
-      `set the ${/^s/iu.test(g['w']!) ? 'stop' : 'target'} of my ${g['x']!} trade to ${/^\d{1,3}(?:\.\d{3})+$/.test(g['n']!) ? g['n']!.replace(/\./g, '') : g['n']!}`,
+      g['l']
+        ? `set the leverage on my ${g['x']!} trade to ${g['l']}`
+        : `set the ${/^s/iu.test(g['w']!) ? 'stop' : 'target'} of my ${g['x']!} trade to ${/^\d{1,3}(?:\.\d{3})+$/.test(g['n']!) ? g['n']!.replace(/\./g, '') : g['n']!}`,
   ),
   // "… — no, hold on, add 90 dollars of margin to the Solana short": a whole order in place of the first.
   way(
@@ -69,6 +86,82 @@ export const CORRECTED: readonly Way[] = [
 ];
 
 export const DAILY: readonly Way[] = [
+  way(
+    '(?<!\\p{L})(?:verschlanken|eindampfen|zurückfahren|zusammenstreichen|stutzen|abspecken|runterfahren)(?!\\p{L})',
+    () => 'verkleinern',
+  ),
+  way('(?<!\\p{L})(?:ebenfalls|gleichfalls) ', () => ''),
+  way('(?<!\\p{L})(?:at|with|bei|mit) (?:an? |einem )?limit (?:of|von) (?=\\$?\\d)', () => 'at '),
+  way(',? (?:allerdings |aber |but )?(?:geduld|mit geduld|warten|patience|be patient) (?:bis|until|till) (?=\\$?\\d)', () => ' limit '),
+  // "Bei 47 freu ich mich, bei 40 geb ich auf".
+  way(
+    '(?:bei|at) (?<n>\\$?\\d[\\d.,]*) (?:freu ich mich|bin ich (?:froh|glücklich|happy)|i[’\\x27]?m happy|i am happy|i[’\\x27]?ll be happy)',
+    (g) => `target at ${g['n']!}`,
+  ),
+  way(
+    '(?:bei|at|unter|under|below) (?<n>\\$?\\d[\\d.,]*) (?:geb(?:e)? ich auf|aufgeben|schmeiß ich hin|i give up|i[’\\x27]?ll give up|giving up)',
+    (g) => `stop at ${g['n']!}`,
+  ),
+  way('(?:give up|aufgeben) (?:at|below|under|bei|unter) (?=\\$?\\d)', () => 'stop at '),
+  way(
+    `(?<=\\p{L}.*),? (?:aber |but |und |and )?(?:nie|niemals|never|nicht|höchstens|not) (?:mehr als |more than |to lose more than |lose more than )(?<n>${MONEY})(?: dabei| davon)? (?:verlieren|riskieren|to lose|loss)${END}`,
+    (g) => `, stop at a loss of ${money(g['n']!)}`,
+  ),
+  // "Why is my Bitcoin long unprotected? Stick a stop on it at 48,150."
+  way(
+    `^(?:why|warum|wieso) (?:is|has|hat|ist|does) ${MY}${X}${T} [^\\d;]{3,60}?(?:—|–|-|[,.?!]) ?(?:please |bitte |just )*(?:stick|put|set|slap|setz|leg|pack)(?:e|en)? (?:a |an |einen |nen )?stopp? (?:on it |da |ihm |drauf |under it |rein )?(?:at|bei|auf) (?<n>${FIG})(?: drauf| rein)?${END}`,
+    (g) => `set the stop on my ${g['x']!} trade to ${g['n']!}`,
+  ),
+  way(
+    `^(?:the |my |der |mein )?${X}${T} (?:has no|has not got a|hat keinen|hat noch keinen) stopp?(?:,? (?:and |und )?(?:that|das|it|this) (?:worries|bothers|scares|nervt|stört|macht)[^,;\\d]{0,24})?,? (?<n>\\d+(?:[.,]\\d+)?) ?(?:%|percent|prozent) (?:under|below|unter) (?:the |dem |its )?(?:price|preis|kurs)(?: now| jetzt)? (?:would do|will do|is fine|passt|wäre gut|reicht)${END}`,
+    (g) => `set the stop on my ${g['x']!} trade ${g['n']!}% below the price`,
+  ),
+  // "Das Älteste, was ich offen habe, soll geschlossen werden", "was ich als Allererstes aufgemacht habe …".
+  way(
+    `^(?:das älteste,? was ich offen habe?,?|was ich (?:als )?(?:aller)?erstes? (?:aufgemacht|eröffnet) habe?,?|(?:whatever|what|the one) i opened first,?) (?:soll |kann |should |can )?(?:jetzt |bitte |now |please )*(?:geschlossen werden|schließen|zu|weg|zumachen|be closed|go|close)${END}`,
+    () => 'close my oldest trade',
+  ),
+  way(
+    `^(?:das neueste,? was ich offen habe?,?|was ich (?:als )?(?:letztes|zuletzt) (?:aufgemacht|eröffnet) habe?,?|(?:whatever|what|the one) i opened last,?) (?:soll |kann |should |can )?(?:jetzt |bitte |now |please )*(?:geschlossen werden|schließen|zu|weg|zumachen|be closed|go|close)${END}`,
+    () => 'close my newest trade',
+  ),
+  way(
+    `^(?:ich will(?:,? dass)?|i want|i[’\\x27]?d like) (?:nichts mehr|nothing|keine orders? mehr) (?:auf (?:die )?ausführung wartet|wartet|(?:to be )?(?:waiting|pending|left waiting)(?: any ?more)?)${END}`,
+    () => 'cancel all my orders',
+  ),
+  way(
+    `^(?:i own (?:some )?|ich (?:habe|besitze) (?:noch )?(?:ein paar )?(?:echte )?)${X}(?: coins?| münzen)? (?:outright|for real|in echt),? (?:none of (?:it|them) should stay|(?:it|they|that) (?:can|should) (?:all )?go|sell (?:it|them)(?: all)?|(?:die|das) (?:kann|soll|können|sollen) (?:alle? )?(?:weg|raus))${END}`,
+    (g) => `sell all my ${g['x']!} coins`,
+  ),
+  way(
+    `^(?<v>sell|dump|verkauf(?:e)?) (?<n>[^,;.!?]{2,24}? )(?:of |von )?(?:the |meinen |den |dem )?${X} (?:that|which|die|der|das) (?:actually |really |wirklich |tatsächlich )?(?:belongs? to me|i (?:actually |really )?own|mir (?:wirklich |tatsächlich )?gehör(?:t|en))${END}`,
+    (g) => `${g['v']!} ${g['n']!.trim()} of my ${g['x']!} coins`,
+  ),
+  way(
+    `^(?:vom|von (?:meinem|dem)) ${X}[- ](?<k>${KIND}) (?:möchte|will) ich (?:die hälfte|die halbe position) (?:nicht mehr(?: haben)?|loswerden|abstoßen)${END}`,
+    (g) => `close half of my ${g['x']!} ${g['k']!}`,
+  ),
+  way(
+    `^(?:my |mein(?:e)? )(?:largest|biggest|größte[nrs]?) (?:position|trade|wette|bet)(?: by size| nach größe)? (?:should|can|soll|kann|muss) (?:be )?(?:cut in (?:two|half)|halved|halbiert(?: werden)?)${END}`,
+    () => 'halve my biggest trade',
+  ),
+  way(
+    `^(?:my )?${X}(?: (?:trade|long|short|position))? (?:is|are) (?:running |sitting |geared )?at ${TIMES},? (?:but |and )?(?:i[’\\x27]?d|i would) (?:be |feel |sleep )?(?:calmer|better|happier|more comfortable|safer) (?:at|with) (?<n>${TIMES})${END}`,
+    (g) => `set the leverage on my ${g['x']!} trade to ${bare(g['n']!)}`,
+  ),
+  way(
+    `^(?:spend|put|use|throw) (?:the whole of |all of |all |everything )?(?:what|that)(?:[’\\x27]?s| is|ever is)? ?(?:not|isn[’\\x27]?t|isnt) tied up (?:on|in|into) ${X}${END}`,
+    (g) => `buy ${g['x']!} with all my free money`,
+  ),
+  way(
+    '(?<=(?:raus|verkauf\\p{L}*|weg|zu|sell|close|dump).{0,40}),? (?:und |and )?das geld (?:soll|kann|darf) (?:dann )?(?:zu|in|nach) (?<y>[\\p{L}&]+) (?:wandern|fließen|gehen|rüber|umziehen)',
+    (g) => ` und vom Erlös ${g['y']!} kaufen`,
+  ),
+  // "Alle Positionen bis auf meinen S&P-500-Long und meinen Hype-Long bitte schließen".
+  way(
+    `^(?:bitte |please )?(?<v>close |shut |schließ(?:e)? |mach(?:e)? )?(?:alle|all|everything|alles)(?: (?:meine|my|offenen|open|positionen|positions|trades?|i have|open|was offen ist))* (?:bis auf|außer|ausser|except(?: for)?|but|apart from) (?<l>(?:my |the |meinen? |den |die |der )?(?:${NAMES})(?:[- ]${KIND})?(?:(?:, | and | und | & )(?:my |the |meinen? |den |die |der )?(?:${NAMES})(?:[- ]${KIND})?)+)(?<w> (?:bitte |sofort |jetzt )*(?:schließen|zumachen|zu|beenden|raus))?(?: bitte| please)?${END}`,
+    (g, all) => (g['v'] || g['w'] ? `close all my trades except ${each(g['l']!, (x) => x)}` : all),
+  ),
   way('(?<!\\p{L})sp (?=(?:trade|long|short|position|wette|bet)(?!\\p{L}))', () => 'S&P '),
   // "Leave just Tesla and Hype open, exit the other three".
   way(

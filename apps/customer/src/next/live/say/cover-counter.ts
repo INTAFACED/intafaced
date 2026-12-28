@@ -127,6 +127,8 @@ export function counter(
     const loose = /^(?:buy|long|short) exactly ([\d.]+) (\S+)/.exec(l);
     if (
       loose &&
+      // Nobody orders for less than that: "0.2 of S&P" is a count.
+      parse(loose[1]!) >= parse('5') &&
       !/(?<!\S)(?:shares?|aktien?|units?|stück|pieces?|barrels?|ounces?|unzen?)(?!\S)/iu.test(sentence) &&
       new RegExp(`(?<![\\d.,$])${loose[1]!.replace('.', '[.,]')} (?:of|von) (?!the|my|those|them|these|it|mein|den)\\p{L}`, 'iu').test(
         figured,
