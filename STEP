@@ -1,12 +1,15 @@
 const p = pp;
-await p.getByRole('button', {name: 'Allow trading'}).tap(); await p.waitForTimeout(6000);
-const btns = () => p.getByRole('button').evaluateAll(bs=>bs.filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\s+/g,' ').trim()).filter(x=>/Hold|Allow/i.test(x)));
-print(await btns());
-const b = p.getByRole('button', {name: /^Hold to buy/});
+await p.goto('https://app.local-test.invalid/home', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(6000);
+const line = p.getByLabel('Search or say what to do').first();
+const tail = async (n=800) => (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(-n);
+await line.tap(); await p.keyboard.type('sell all my btc', {delay: 40}); await p.waitForTimeout(2000);
+print('answer:', await tail(350));
+await p.keyboard.press('Enter'); await p.waitForTimeout(2000);
+print('review:', await tail(600));
+if (await p.getByRole('button', {name: 'Allow trading'}).count()) { await p.getByRole('button', {name: 'Allow trading'}).tap(); await p.waitForTimeout(5000); }
+const b = p.getByRole('button', {name: /^Hold to sell/});
 const box = await b.boundingBox();
-const x = box.x+box.width/2, y=box.y+box.height/2;
-await p.mouse.move(x,y); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up();
-await p.waitForTimeout(200); await p.mouse.down(); await p.waitForTimeout(1500); await p.mouse.up();
+await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up();
 await p.waitForTimeout(6000);
-print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
-await t.snap('f-bought');
+print('after:', (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,600));
+await t.snap('g-sold');
