@@ -1,0 +1,11 @@
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+await wait(4000);
+for (const [n, q] of [['five', 'what would a $5,000 trade cost me'], ['german', 'was kostet mich ein Trade über 5.000 USD'], ['none', 'what does a trade cost']]) {
+  await page.keyboard.press('Control+k');
+  await wait(500);
+  const box = page.getByRole('combobox').filter({ visible: true }).last();
+  await box.fill(q);
+  await wait(5000);
+  print(q + ' → ' + (await page.locator('.inkAnswer, .pending').filter({ visible: true }).allInnerTexts()).join(' | ').replace(/\s+/g, ' '));
+  print(await t.snap('desk-' + n));
+}
