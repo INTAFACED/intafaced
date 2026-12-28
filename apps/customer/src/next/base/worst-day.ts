@@ -10,7 +10,7 @@
 import { NO_STOP_FALLBACK_MOVE, wouldWorstDayForceClose } from '@intafaced/contracts/no-stop-gate';
 import type { Dec, Position, Time } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
-import { add, cmp, div, inUnits, isDec, min, mul, round, sign, sub, toStep } from './dec.ts';
+import { add, cmp, div, inUnits, isDec, max, min, mul, round, sign, sub, toStep } from './dec.ts';
 import { money } from './format.ts';
 import { stopNoun } from './stop-words.ts';
 
@@ -225,12 +225,22 @@ function ownBehind({ margin, profit }: Pick<Position, 'margin' | 'profit'>): Dec
   const now = isDec(profit) ? add(margin, profit) : margin;
   return sign(now) > 0 ? now : margin;
 }
+/**
+ * What the cross trades among `open` share: the worth of the account without what lies behind its isolated trades. That is in the worth too, and only its own
+ * trade can lose it. Null: nobody knows.
+ */
+export function sharedOf(worth: Dec | null, open: readonly Pick<Position, 'marginMode' | 'margin' | 'profit'>[]): Dec | null {
+  if (worth === null || !isDec(worth)) return null;
+  const own = open.filter((one) => one.marginMode === 'isolated').map(ownBehind);
+  return own.includes(null) ? null : max('0', sub(worth, add('0', ...(own as Dec[]))));
+}
 
 /**
  * Maximum dollar amount the person can really lose from right now on `bareSize` of `pos`: what stands behind it, and for a long never more than
  * `bareSize` is worth, because no price falls below 0. Null: nobody knows what stands behind it. The size of the trade is no answer then, because it can
  * be many times what there is. The notice while the app is closed counts by the same rule (`maxRealLoss` in svc-trade's `urgent-notice-math.ts`).
- * - `behind`: what the money is worth that a cross trade in this market shares (`worthBehind` in `aside.ts`). An isolated trade has its own.
+ * - `behind`: what the money is worth that a cross trade in this market shares with the others (`sharedOf`). An isolated trade has its own.
+ *   '0' or less: the figures don't fit together, and nobody knows either.
  * - `liqCap`: what the exchange can keep at the liquidation price, where that could be worked out. It comes from the exchange's own price, which counts
  *   the money behind the trade already, so it is an answer by itself too.
  */

@@ -5,7 +5,7 @@
  * Reuses the app's existing risk calculations (`dangers`, `leaving`, `walk`, `coverOf`, `stopAway`, `usualStop`).
  * Pure function `(facts: Facts) => Line | null`: exact decimals, zero floats, honest "can't be read" instead of a guess.
  */
-import { worthBehind } from '../../base/aside.ts';
+import { behindEach, worthBehind } from '../../base/aside.ts';
 import { shrinkButton, tightenButton } from '../../base/command/shared-words.ts';
 import { coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
 import { abs, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
@@ -131,6 +131,7 @@ function positionCandidate(
   dangers: readonly Danger[] | null,
   markets: readonly Market[] | null,
   behind: Dec | null,
+  shared: Dec | null,
   usual: Dec | null,
   quietBareMarkets: Set<MarketId>,
   stillRead: Set<MarketId>,
@@ -254,7 +255,7 @@ function positionCandidate(
     danger && danger.when?.startsWith('at worst') && danger.cost !== null && isDec(danger.cost) && sign(danger.cost) > 0
       ? danger.cost
       : null;
-  const maxLoss = maxRealLossForPosition(pos, bareSize, behind, liqCap);
+  const maxLoss = maxRealLossForPosition(pos, bareSize, shared, liqCap);
   const estimate = unprotectedLine({
     coin,
     side: pos.side,
@@ -340,6 +341,7 @@ export function leave(facts: Facts): Line | null {
   const markets = val(facts.markets);
   const account = val(facts.account);
   const usual = val(facts.usualStop);
+  const shared = behindEach(account, positions ?? []);
 
   // If positions failed to load while the person is explicitly leaving, say so honestly instead of staying falsely quiet.
   if (positions === null) {
@@ -365,7 +367,17 @@ export function leave(facts: Facts): Line | null {
   const stillRead = new Set<MarketId>();
   for (const pos of positions) {
     const behind = account && worthBehind(account, pos.market);
-    const candidate = positionCandidate(pos, facts, dangers, markets, behind, usual, quietBareMarkets, stillRead);
+    const candidate = positionCandidate(
+      pos,
+      facts,
+      dangers,
+      markets,
+      behind,
+      shared[pos.market] ?? null,
+      usual,
+      quietBareMarkets,
+      stillRead,
+    );
     if (candidate) candidates.push(candidate);
   }
 

@@ -721,7 +721,10 @@ function CalmLeaving({ walk, safe }: { walk: Walk | null; safe: SafeNote }): JSX
 function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: OneLine) => void }): JSX.Element {
   const plug = usePlug();
   const open = useOpens();
-  const [limit, setLimit] = useState<{ most: Dec; hard: true; from?: 'tomorrow' } | null>(null);
+  const [chosen, setLimit] = useState<{ most: Dec; hard: true; from?: 'tomorrow' } | null>(null);
+  // What was chosen stands only for as long as the line still offers it: with another worth of the account it offers another one.
+  const offered = isOpen(line.press) && line.press.open === 'day-limit' ? line.press : null;
+  const limit = chosen && offered?.most === chosen.most && offered.from === chosen.from ? chosen : null;
   const confirmMost = limit?.most ?? null;
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
