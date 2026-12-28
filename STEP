@@ -1,0 +1,66 @@
+// Issue 19870: every change of the two bars while the pages are read, with the place of each button.
+const watchBar = (sel) => {
+  const log = (window.__bar = []);
+  let last = '';
+  const look = () => {
+    const bar = [...document.querySelectorAll(sel)].at(-1);
+    if (!bar) return;
+    const now = [...bar.children]
+      .map((e) => {
+        const r = e.getBoundingClientRect();
+        return `${e.getAttribute('aria-label') ?? e.textContent}${e.tagName !== 'BUTTON' || e.ariaDisabled === 'true' ? '(off)' : ''} ${Math.round(r.left)}+${Math.round(r.width)}@${Math.round(r.top)}`;
+      })
+      .join(' | ');
+    if (now !== last) log.push(`${Math.round(performance.now())} ms: ${(last = now)}`);
+  };
+  new MutationObserver(look).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+};
+const p = await open('phone');
+await p.page.addInitScript(`(${watchBar})('.c-bar')`);
+const seen = async (what, one = p, ms = 5000) => {
+  await kit.wait(ms);
+  print(`${what}\n  ${(await one.page.evaluate(() => window.__bar)).join('\n  ')}`);
+};
+const all = async (what) => {
+  for (const width of [360, 390, 430]) {
+    await p.page.setViewportSize({ width, height: 844 });
+    await p.page.goto(`${kit.PUBLIC}/coin/SOL`);
+    await seen(`${what}, ${width}`);
+  }
+  await p.page.setViewportSize({ width: 390, height: 844 });
+};
+await all('nothing owned');
+await p.page.getByRole('button', { name: 'Buy', exact: true }).last().tap();
+const form = p.page.getByRole('dialog').last();
+const box = form.getByRole('textbox', { name: /^You pay/ });
+await box.fill('200');
+await box.blur();
+const { openReview, allow } = await import(`${process.cwd()}/apps/customer/tests/real-app/next-phone.mjs`);
+await openReview(form, form.getByRole('button', { name: 'Review', exact: true }), new Set());
+const sheet = p.page.getByRole('dialog').last();
+const hold = sheet.getByRole('button', { name: /^Hold to buy/i });
+await allow(sheet, hold, new Set());
+await hold.click({ delay: 1200 });
+await kit.wait(6000);
+await all('a bought coin');
+await p.snap('owned-390');
+const h = await p.holdBack('balances');
+await p.page.goto(`${kit.PUBLIC}/coin/SOL`);
+await kit.wait(3000);
+await p.snap('reading-390');
+await p.page.getByRole('button', { name: 'More', exact: true }).last().tap();
+await p.snap('reading-more-390');
+print(await h.letGo());
+await seen('the balances held back');
+await p.snap('after-more-390');
+print(await p.long('SOL', 300, { stop: false }));
+await all('a trade');
+await p.snap('trade-390');
+const l = await open('laptop');
+await l.page.addInitScript(`(${watchBar})('.t-card .g-lead nav')`);
+await l.page.goto(`${kit.PUBLIC}/coin/SOL`);
+await seen('laptop, trade card', l);
+await l.snap('trade');
+await l.page.addInitScript(`(${watchBar})('.s-do')`);
+await l.page.goto(`${kit.PUBLIC}/coin/SOL`);
+await seen('laptop, the row above it', l);
