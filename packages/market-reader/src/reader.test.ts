@@ -44,6 +44,7 @@ async function following(coins: readonly string[], dexs: readonly string[] = [],
       onBook: (b) =>
         said.push(`book ${b.coin} ${b.bids.map((l) => `${l.px}x${l.sz}`).join(' ')} | ${b.asks.map((l) => `${l.px}x${l.sz}`).join(' ')}`),
       onTrades: (coin, trades) => said.push(`trades ${coin} ${trades.map((t) => `${t.id}:${t.takerSide}`).join(' ')}`),
+      onMissedTrades: (coin, trades) => said.push(`missed ${[coin, ...trades.map((t) => t.id)].join(' ')}`),
       onPrices: (p) => said.push(`prices ${p.coin} ${p.mark}`),
       onAway: (names) => said.push(`away ${names.join(' ')}`),
     },
@@ -52,8 +53,10 @@ async function following(coins: readonly string[], dexs: readonly string[] = [],
   await vi.advanceTimersByTimeAsync(0);
   const last = () => sockets.at(-1)!;
   last().open();
-  const heard = () => said.splice(0);
-  return { reader, sockets, last, heard, warned, calls };
+  /** With the trades that were missed while a coin was away. */
+  const heardAll = () => said.splice(0);
+  const heard = () => heardAll().filter((one) => !one.startsWith('missed'));
+  return { reader, sockets, last, heard, heardAll, warned, calls };
 }
 
 const real = (socket: FakeSocket) => {
@@ -310,7 +313,10 @@ describe('the books somebody needs', () => {
     reader.followBooks(['M0', 'M59']);
     last().confirms(1);
     expect(sent().slice(before)).toEqual(['subscribe l2:M59']);
-    expect(sent().filter((said) => said.startsWith('subscribe trades'))).toEqual([]);
+    // Then the trades of the first one, which were waiting behind all prices.
+    expect(sent().filter((said) => said.startsWith('subscribe trades'))).toEqual(['subscribe trades:M0']);
+    last().confirms(1);
+    expect(sent().at(-1)).toBe('subscribe trades:M59');
 
     for (let s = 0; s < 14; s += 1) {
       await vi.advanceTimersByTimeAsync(1_000);
@@ -329,6 +335,82 @@ describe('the books somebody needs', () => {
       if (quarter % 3 === 0) last().confirms(1);
     }
     expect(sent()).toEqual(expect.arrayContaining(eight.map((name) => `subscribe l2:${name}`)));
+  });
+});
+
+describe('the trades after a cut', () => {
+  const cut = async () => {
+    const all = await following(['BTC', 'ETH']);
+    const { last, reader, heardAll } = all;
+    reader.followBooks(['BTC']);
+    real(last());
+    await vi.advanceTimersByTimeAsync(5_000);
+    last().say('trades', [trade('BTC', 2, START + 4_000), trade('BTC', 1, START + 3_000)]);
+    // Whoever looks hears of each market once that its trades come, also of one in which nobody trades.
+    expect(heardAll()).toEqual([...REAL, 'missed BTC', 'prices ETH 10.0', 'missed ETH', 'trades BTC 1:buy 2:buy']);
+    last().onclose?.();
+    await vi.advanceTimersByTimeAsync(1_000);
+    last().open();
+    expect(heardAll()).toEqual(['away BTC ETH']);
+    return all;
+  };
+  /** The last ones the exchange has: from before the reader listened, one it missed then, those it passed on, two of the cut and a new one. */
+  const lastOnes = () => [
+    trade('BTC', 5, Date.now() + 5, 'A'),
+    trade('BTC', 4, START + 5_600),
+    trade('BTC', 3, START + 5_300),
+    trade('BTC', 2, START + 4_000),
+    trade('BTC', 1, START + 3_000),
+    trade('BTC', 8, START + 3_500),
+    trade('BTC', 9, START - 1),
+  ];
+
+  // Catches: a hole in the last trades of a market after each cut, and one in which nobody trades called late until somebody does.
+  it('begin with those that were missed, each once and marked as such, and then come as ever', async () => {
+    const { last, heardAll } = await cut();
+    real(last());
+    expect(heardAll()).toEqual([...REAL, 'missed BTC', 'prices ETH 10.0', 'missed ETH']);
+    last().say('trades', lastOnes());
+    expect(heardAll()).toEqual(['missed BTC 3 4', 'trades BTC 5:sell']);
+    last().say('trades', lastOnes());
+    last().say('trades', [trade('BTC', 6, Date.now() + 6)]);
+    expect(heardAll()).toEqual(['trades BTC 6:buy']);
+  });
+
+  // Catches: an order filled on a trade from before the price was back, and a last price shown while the market is still away.
+  it('wait for the price and the book, and what came until then is only shown', async () => {
+    const { last, heardAll } = await cut();
+    last().say('trades', lastOnes());
+    last().say('assetCtxs', { dex: '', ctxs: OWN_CTXS });
+    expect(heardAll()).toEqual(['prices BTC 100.0', 'prices ETH 10.0']);
+    last().say('trades', [trade('BTC', 6, Date.now() + 6)]);
+    expect(heardAll()).toEqual([]);
+    real(last());
+    expect(heardAll()).toEqual(['missed ETH', REAL[0], 'missed BTC 3 4 5 6']);
+  });
+
+  // Catches: trades told as live over a book that is older than one the market has already had.
+  it('wait for a book that is not older than the last one', async () => {
+    const { last, heardAll } = await cut();
+    last().confirms();
+    last().say('assetCtxs', { dex: '', ctxs: OWN_CTXS });
+    last().say('l2', book('BTC', [['99.0', '1.0']], [['101.0', '1.0']], START - 2));
+    last().say('trades', lastOnes());
+    expect(heardAll()).toEqual(['prices BTC 100.0', 'prices ETH 10.0', 'missed ETH']);
+    last().say('l2', { u: change('BTC', [[], []], [[], []]) });
+    expect(heardAll()).toEqual(['book BTC 99.0x1.0 | 101.0x1.0', 'missed BTC 3 4 5']);
+  });
+
+  // Catches: the trades that a market made while its book was read again lost for everybody who looks at them.
+  it('and those made while one market alone was away are told too', async () => {
+    const { last, heardAll } = await cut();
+    real(last());
+    heardAll();
+    last().say('l2', { u: change('BTC', [[7], []], [[], []]) });
+    last().say('trades', [trade('BTC', 7, Date.now() + 7)]);
+    expect(heardAll()).toEqual(['away BTC']);
+    real(last());
+    expect(heardAll()).toEqual([...REAL, 'missed BTC 7']);
   });
 });
 

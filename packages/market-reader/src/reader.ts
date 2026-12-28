@@ -31,7 +31,7 @@ import { FUNDINGS_PER_READ, InfoLine, type LineReport } from './info.js';
 import { listOf, pricesOf, type MarketList } from './listing.js';
 import { MinuteBudget } from './pace.js';
 import { SeriesCache } from './series.js';
-import { NewTrades, tradeOf } from './trades.js';
+import { byTime, KEPT_TRADES, NewTrades, tradeOf } from './trades.js';
 import {
   MarketReaderError,
   type BookFigures,
@@ -43,6 +43,7 @@ import {
   type RealFunding,
   type RealMarket,
   type RealPrices,
+  type RealTrade,
 } from './types.js';
 
 const TICK_MS = 1_000;
@@ -127,6 +128,10 @@ interface Coin {
   /** The consumer knows that this coin has no real price. */
   toldAway: boolean;
   readonly trades: NewTrades;
+  /** Its trades come over this connection. */
+  hearsTrades: boolean;
+  /** Its trades that came or were missed while it was away. The consumer gets them once it is back, also when there are none; null after that. */
+  owed: readonly RealTrade[] | null;
   /** When to ask for the whole book again. */
   renewAtMs: number;
   /** The whole book was asked for and has not come yet. */
@@ -282,6 +287,8 @@ export class MarketReader {
         toldPricesMs: Number.NEGATIVE_INFINITY,
         toldAway: false,
         trades: new NewTrades(),
+        hearsTrades: false,
+        owed: [],
         renewAtMs: NEVER,
         awaitsWhole: false,
         askedMs: Number.NEGATIVE_INFINITY,
@@ -605,6 +612,7 @@ export class MarketReader {
     this.queues.first.length = this.queues.rest.length = 0;
     for (const wanted of this.asked.values()) if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
     this.asked.clear();
+    for (const coin of this.coins.values()) coin.hearsTrades = false;
     if (link === null) return;
     link.socket.onopen = link.socket.onmessage = link.socket.onclose = null;
     link.socket.onerror = () => {};
@@ -649,6 +657,7 @@ export class MarketReader {
       coin.ownPricesMs = Number.NEGATIVE_INFINITY;
       coin.renewAtMs = NEVER;
       coin.opens = false;
+      coin.owed ??= [];
       const news = !coin.toldAway;
       coin.toldAway = true;
       return news;
@@ -791,7 +800,7 @@ export class MarketReader {
     const now = this.clock();
     let unanswered = link.sent.filter(({ atMs }) => now - atMs < ANSWERS_MS).length;
     while (unanswered < MOST_UNANSWERED && this.sends.waitMs(1, SENDS_PER_MINUTE) === 0) {
-      const next = this.queues.first.shift() ?? this.queues.rest.shift();
+      const next = this.queues.first.shift() ?? this.nextOfTheRest();
       if (next === undefined) return;
       const { method, wanted } = next;
       if (!this.send(streamMessage(method, wanted))) return;
@@ -810,6 +819,13 @@ export class MarketReader {
     }
   }
 
+  /** The trades of a market somebody needs come back right behind the books, and not after the rest of all other markets. */
+  private nextOfTheRest(): Message | undefined {
+    const { rest } = this.queues;
+    const needed = rest.findIndex(({ wanted }) => wanted.type === 'trades' && this.booked?.has(wanted.coin));
+    return needed < 0 ? rest.shift() : rest.splice(needed, 1)[0];
+  }
+
   /**
    * The exchange has taken in one of our messages. It answers them in turn, so an answer that isn't for the oldest one about the same thing came
    * twice. What it refuses it doesn't name: that one just ends by itself.
@@ -822,6 +838,11 @@ export class MarketReader {
     link.sent.splice(at, 1);
     const { method, wanted, no } = message;
     if (method === 'subscribe' && wanted.type === 'l2' && no > (link.ending.get(wanted.coin) ?? no)) link.ending.delete(wanted.coin);
+    if (method === 'subscribe' && wanted.type === 'trades') {
+      const coin = this.coins.get(wanted.coin);
+      if (coin) coin.hearsTrades = true;
+      if (coin) this.handOver(coin);
+    }
     this.flush();
   }
 
@@ -943,17 +964,18 @@ export class MarketReader {
     if (moved) link.movedMs = now;
     if (before === null) coin.wholeAtMs = now;
     coin.book = book;
-    coin.opens = false;
     // After a cut the line can lead to a server that is a moment behind. Its book waits for the change that makes it the newest.
     const behind = book.timeMs < coin.newestMs;
     if ('whole' in message && !old) coin.awaitsWhole = false;
     if (!coin.awaitsWhole) coin.renewAtMs = now + (behind ? RETRY_MS : QUIET_BOOK_MS);
     if (behind) return;
+    coin.opens = false;
     coin.newestMs = Math.min(book.timeMs, now + CLOCKS_APART_MS);
     if (!moved) return;
     coin.toldAway = false;
     const side = (at: 0 | 1) => book.sides[at].map(({ px, sz }) => ({ px, sz }));
     this.tell('onBook', () => this.events.onBook({ coin: coin.name, timeMs: book.timeMs, bids: side(0), asks: side(1) }));
+    this.handOver(coin);
   }
 
   private onTrades(payload: Json): void {
@@ -970,20 +992,36 @@ export class MarketReader {
       if (coin) byCoin.set(coin, [...(byCoin.get(coin) ?? []), row]);
     }
     for (const [coin, raw] of byCoin) {
-      let trades;
+      let heard;
       try {
-        trades = coin.trades.of(raw.map(tradeOf));
+        heard = coin.trades.of(raw.map(tradeOf));
       } catch (error) {
         this.charts.hears(coin.name, this.clock());
         this.loseOne(coin, messageOf(error));
         continue;
       }
-      if (trades.length === 0) continue;
-      this.charts.grow(coin.name, trades);
-      // A trade made while the coin has no real price is not passed on.
-      if (coin.prices === null || (coin.book === null && this.hasBook(coin) && !coin.opens)) continue;
-      this.tell('onTrades', () => this.events.onTrades(coin.name, trades));
+      const { missed, fresh } = heard;
+      coin.hearsTrades = true;
+      if (fresh.length > 0) this.charts.grow(coin.name, fresh);
+      // A trade made while the coin has no real price is only shown, once the coin is back.
+      const late = this.isHere(coin) ? missed : [...missed, ...fresh];
+      if (late.length > 0) coin.owed = [...(coin.owed ?? []), ...late].slice(-KEPT_TRADES);
+      this.handOver(coin);
+      if (fresh.length > 0 && this.isHere(coin)) this.tell('onTrades', () => this.events.onTrades(coin.name, fresh));
     }
+  }
+
+  /** The consumer has its price and, if it is read, its book. */
+  private isHere({ prices, book, opens, newestMs, name }: Coin): boolean {
+    const needsBook = this.booked === null || this.booked.has(name);
+    return prices !== null && (!needsBook || opens || (book !== null && book.timeMs >= newestMs));
+  }
+
+  private handOver(coin: Coin): void {
+    const { owed } = coin;
+    if (owed === null || !coin.hearsTrades || !this.isHere(coin)) return;
+    coin.owed = null;
+    this.tell('onMissedTrades', () => this.events.onMissedTrades?.(coin.name, [...owed].sort(byTime)));
   }
 
   private onPrices(link: Link, payload: Json, now: number): void {
@@ -1079,6 +1117,7 @@ export class MarketReader {
     coin.toldPricesMs = now;
     coin.toldAway = false;
     this.tell('onPrices', () => this.events.onPrices(prices));
+    this.handOver(coin);
   }
 }
 

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { MarketReaderOptions } from '@intafaced/market-reader';
-import { decodeVenueWire, encodeVenueWire, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
+import { decodeVenueWire, encodeVenueWire, type VenueIntent, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import { a, market, person } from './practice.testkit.js';
 import { freshFiles } from './fresh-file.testkit.js';
 import { PRACTICE_VENUE_ID, startPracticeServer } from './serve.js';
@@ -10,7 +10,7 @@ type Connect = NonNullable<MarketReaderOptions['connect']>;
 type Socket = ReturnType<Connect>;
 interface Asked {
   readonly method: string;
-  readonly subscription?: { readonly type: string; readonly c?: string; readonly dex?: string };
+  readonly subscription?: { readonly type: string; readonly c?: string; readonly coin?: string; readonly dex?: string };
 }
 
 const freshFile = freshFiles();
@@ -33,6 +33,8 @@ class Exchange {
   holds = false;
   readonly asked: string[] = [];
   private readonly held: (() => void)[] = [];
+  /** The last trades of TSLA it knows, each with its id. A subscription begins with them. */
+  readonly trades: object[] = [];
   private socket: Socket | null = null;
 
   connect: Connect = () => {
@@ -45,10 +47,11 @@ class Exchange {
       send: (data) => {
         const { method, subscription }: Asked = JSON.parse(data);
         if (!subscription) return this.say('pong', null);
-        const { type, c, dex } = subscription;
+        const { type, c, coin, dex } = subscription;
         if (type === 'l2') this.asked.push(`${method} ${c}`);
         const answer = () => {
           this.say('subscriptionResponse', { method, subscription });
+          if (method === 'subscribe' && type === 'trades' && coin === TESLA) this.say('trades', this.trades);
           if (method === 'subscribe' && type === 'l2' && c) this.book(c);
           if (method === 'subscribe' && type === 'assetCtxs' && dex !== undefined) this.prices(dex);
         };
@@ -69,6 +72,12 @@ class Exchange {
         : [{ universe: names.map(coinOf), marginTables: [] }, names.map(ctxOf)];
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
   };
+  traded(tid: number, px: string): void {
+    this.trades.push({ coin: TESLA, side: 'A', px, sz: '1.0', time: Date.now(), tid, users: ['0xa', '0xb'] });
+  }
+  cut(): void {
+    this.socket?.onclose?.();
+  }
   letGo(): void {
     this.holds = false;
     for (const answer of this.held.splice(0)) answer();
@@ -114,8 +123,8 @@ const submit = async ({ url }: Server, order: Awaited<ReturnType<typeof buy>>): 
   const answer = await fetch(`${url}/submit`, { method: 'POST', body: JSON.stringify(encodeVenueWire(order)) });
   return decodeVenueWire(await answer.json());
 };
-const buy = async ({ venue }: Server) => {
-  const prepared = await venue.prepare(ann.account, ann.signer, market('buy', { amount: '1', price: '410', symbol: TSLA }));
+const buy = async ({ venue }: Server, intent: VenueIntent = market('buy', { amount: '1', price: '410', symbol: TSLA })) => {
+  const prepared = await venue.prepare(ann.account, ann.signer, intent);
   const signature = await ann.wallet.signTypedData(practiceTypedData(PRACTICE_VENUE_ID, CHAIN_ID, prepared));
   return { prepared, signature: { digest: prepared.digest, signature, signedBy: ann.wallet.address } };
 };
@@ -150,6 +159,27 @@ it('tells the owner of a waiting order that it was refused before it closes, and
   expect(await submit(third, unheard)).toMatchObject({ definite: true, accepted: true });
   expect(await submit(third, unheard)).toEqual({ definite: false, reason: 'already_submitted' });
   expect(await fills(third)).toEqual([a('400.1')]);
+});
+
+// Catches: the last trades of a market with a hole after each cut of the line, and an order filled at one of those that were missed.
+it('shows after a cut the trades that were missed meanwhile, and fills nothing on them', async () => {
+  const exchange = new Exchange();
+  const server = await start(exchange, freshFile());
+  const waits = await buy(server, market('buy', { amount: '1', price: '390', symbol: TSLA, type: 'limit', timeInForce: 'GTC' }));
+  expect(await submit(server, waits)).toMatchObject({ definite: true, accepted: true });
+  const heard: string[] = [];
+  server.venue.watchTrades(TSLA, {
+    onTrades: (prints) => heard.push(prints.map(({ tradeId }) => tradeId).join(' ')),
+    onRefusal: ({ code }) => heard.push(code),
+  });
+  exchange.cut();
+  exchange.traded(1, '389.0');
+  exchange.traded(2, '400.0');
+  await vi.waitFor(() => expect(heard).toContain('1 2'), 5_000);
+  // The last thing anybody hears is that they come again.
+  expect(heard).toEqual(['feed_stale', '', '1 2']);
+  expect((await server.venue.trades(TSLA, 10)).value.map(({ tradeId }) => tradeId)).toEqual(['2', '1']);
+  expect(await fills(server)).toEqual([]);
 });
 
 // Catches: an order in a market that was let go, filled at the book from before that because it was still on its way.

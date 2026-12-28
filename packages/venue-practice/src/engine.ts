@@ -785,6 +785,24 @@ export class PracticeEngine {
   onTrades(coin: string, trades: readonly RealTrade[]): void {
     const m = this.traded.get(symbolOf(coin));
     if (!m) return;
+    const prints = this.keepTrades(m, trades);
+    if (prints.length === 0) return;
+    for (const tell of m.tradeListeners) tell(prints, null);
+    if (m.away || !m.book) return;
+    this.eachOn(m.symbol, 'filling', (state) => this.meetTrades(m, state, prints));
+  }
+
+  /** Those of the time in which the market was away: they are shown and fill nothing. Whoever looks hears that its trades come again, also without one. */
+  onMissedTrades(coin: string, trades: readonly RealTrade[]): void {
+    const m = this.traded.get(symbolOf(coin));
+    if (!m) return;
+    const prints = this.keepTrades(m, trades);
+    if (m.away) return;
+    for (const tell of m.tradeListeners) tell(prints, null);
+  }
+
+  /** Puts them among the last trades of a market, and returns those that weren't there yet. */
+  protected keepTrades(m: Market, trades: readonly RealTrade[]): readonly VenuePrint[] {
     const sorted = [...trades].sort((a, b) => a.timeMs - b.timeMs);
     const prints: VenuePrint[] = [];
     for (const t of sorted) {
@@ -800,16 +818,13 @@ export class PracticeEngine {
         tradedAt: new Date(t.timeMs),
       });
     }
-    if (prints.length === 0) return;
     for (const id of m.seen) {
       if (m.seen.size <= SEEN_KEPT) break;
       m.seen.delete(id);
     }
     m.prints.push(...prints);
     if (m.prints.length > PRINTS_KEPT) m.prints.splice(0, m.prints.length - PRINTS_KEPT);
-    for (const tell of m.tradeListeners) tell(prints, null);
-    if (m.away || !m.book) return;
-    this.eachOn(m.symbol, 'filling', (state) => this.meetTrades(m, state, prints));
+    return prints;
   }
 
   onAway(coins: readonly string[], why: string): void {

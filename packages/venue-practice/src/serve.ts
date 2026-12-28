@@ -66,6 +66,7 @@ export async function startPracticeServer(
     events: {
       onBook: (book) => venue.onBook(book),
       onTrades: (coin, trades) => venue.onTrades(coin, trades),
+      onMissedTrades: (coin, trades) => venue.onMissedTrades(coin, trades),
       onPrices: (prices) => venue.onPrices(prices),
       onAway: (coins, why) => {
         venue.onAway(coins, why);
