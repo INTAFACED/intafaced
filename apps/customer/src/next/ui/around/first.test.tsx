@@ -9,11 +9,6 @@ import Around, { large } from './index.tsx';
 const partial = <T,>(one: Partial<T>): T => one as T;
 let root: Root | null = null;
 const ahead = () => document.getElementById('around-ahead');
-/** It is there as soon as its picture is unpacked. */
-const comes = async () => {
-  first();
-  await vi.waitFor(() => expect(ahead()).not.toBeNull());
-};
 const stands = async () => {
   const at = document.body.appendChild(document.createElement('div'));
   around.show();
@@ -39,7 +34,7 @@ afterEach(async () => {
 
 // Catches: a first picture that isn't the one the window begins with, so that the welcome jumps as soon as the app is here.
 it('is the very picture that the window begins with', async () => {
-  await comes();
+  await first();
   const drawn = ahead()!.querySelector('.ar-window')!;
   expect([...drawn.children].map((one) => one.className)).toEqual(['pane', 'edge', 'edge wide', 'rim', 'ar-inside']);
   const told = (from: Element) =>
@@ -68,15 +63,27 @@ it.each([
   ['Get started', 'Your desk, your way'],
   ['', 'Welcome to INTAFACED'],
 ])('“%s” pressed before the app is here counts once it is', async (press, then) => {
-  await comes();
+  await first();
   for (const one of ahead()!.querySelectorAll('button')) if (one.textContent === press) one.click();
   await stands();
   const now = [...document.querySelectorAll('.ar h1')].filter((one) => !one.closest('[inert]'));
   expect(now.map((one) => one.textContent)).toEqual([then]);
 });
 
+// Catches: the welcome for new people that shows itself for a moment to somebody who signed in elsewhere before.
+it.each([
+  ['somebody signed in', '', 200, false],
+  ['nobody anybody knows', '', 401, true],
+  ['somebody signed in whose link asks for it', '?around', 200, true],
+])('comes, or doesn’t, to %s', async (_who, search, status, comes_) => {
+  vi.stubGlobal('__ifcAsked', { answer: Promise.resolve(new Response(null, { status })) });
+  vi.stubGlobal('location', { search });
+  await first();
+  expect(!!ahead()).toBe(comes_);
+});
+
 it('goes out of the way of the page’s own word that something is missing', async () => {
-  await comes();
+  await first();
   document.body.append(Object.assign(document.createElement('div'), { id: 'stopped' }));
   await vi.waitFor(() => expect(ahead()).toBeNull());
 });

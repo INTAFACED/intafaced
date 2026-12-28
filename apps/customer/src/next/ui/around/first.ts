@@ -29,7 +29,23 @@ export interface Ahead extends HTMLElement {
   way?: Way;
 }
 
-export default function first(): void {
+/** So long the welcome waits to hear whether somebody is signed in. The head script asked long before this file came. */
+const WHO_MS = 700;
+/** Somebody signed in has been here before, in another browser: they get their desk. Whoever nobody knows, or a link that asks for it, gets the welcome. */
+const known = async (): Promise<boolean> => {
+  const { __ifcAsked: asked } = window as { __ifcAsked?: { answer?: Promise<Response> } };
+  if (!asked?.answer || new URLSearchParams(location.search).has('around')) return false;
+  return Promise.race([
+    asked.answer.then(
+      (one) => one.ok,
+      () => false,
+    ),
+    new Promise<boolean>((late) => setTimeout(late, WHO_MS, false)),
+  ]);
+};
+
+/** Fulfilled once it stands, or it is clear that nobody needs it. */
+export default async function first(): Promise<void> {
   if (document.getElementById(AHEAD) || document.querySelector('#root .ar')) return;
   const host: Ahead = document.createElement('div'),
     // Whoever loads the page again in the middle of it finds the page they were on, a moment later.
@@ -102,8 +118,9 @@ export default function first(): void {
   if (!pane) return stands();
   const desk = new Image();
   desk.src = picture;
-  desk.decode().then(
-    () => stands(desk),
-    () => stands(),
+  const one = desk.decode().then(
+    () => desk,
+    () => undefined,
   );
+  if (!(await known())) stands(await one);
 }
