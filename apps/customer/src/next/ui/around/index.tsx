@@ -333,7 +333,7 @@ function Film({
       wanted.current = null;
       v?.pause();
     };
-  }, [on, tell]);
+  }, [on, tell, waitsNoMore]);
   // Out of sight its first picture lies over it. The film itself is taken back only when it plays again, unseen until its first picture is drawn.
   useLayoutEffect(() => {
     if (on || under) return;
