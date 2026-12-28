@@ -1,14 +1,19 @@
-await page.unrouteAll({behavior:'ignoreErrors'});
-t = await home('phone'); const p = t.page; globalThis.pp = p;
-const held = []; globalThis.pheld = held;
-await p.route('**/*.js', async (route) => {
-  const name = route.request().url().split('/').pop();
-  if (/^(found|whole|finds)-/.test(name)) { held.push(route); return; }
-  await route.fallback();
-});
-await p.goto('https://app.local-test.invalid/home', { waitUntil: 'domcontentloaded' });
-await p.waitForTimeout(8000);
-print('held', held.map(h=>h.request().url().split('/').pop()));
-await t.snap('a-home-held');
-const inputs = await p.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(i=>[i.getAttribute('aria-label'),i.placeholder,i.getBoundingClientRect().top]));
-print(inputs);
+const p = pp, held = pheld;
+const line = p.getByLabel('Search or say what to do').first();
+const dock = async () => (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(-600);
+await line.tap(); await p.keyboard.type('buy 50 of btc', {delay: 40}); await p.waitForTimeout(1000);
+await line.evaluate(e=>e.setSelectionRange(3,3)); await p.keyboard.type('X'); await p.keyboard.press('Backspace');
+print('value', await line.inputValue(), 'caret', await line.evaluate(e=>[e.selectionStart, document.activeElement===e]));
+await p.keyboard.press('Enter'); await p.waitForTimeout(800);
+print('after early Enter:', await line.inputValue(), 'dialogs', await p.getByRole('dialog').count(), '|', await dock());
+await t.snap('b-early');
+for (const h of held.filter(h=>/\/(finds|found)-/.test(h.request().url()))) await h.fallback();
+await p.waitForTimeout(3000);
+print('finds came, reader held:', await line.inputValue(), await line.evaluate(e=>[e.selectionStart, document.activeElement===e]), '|', await dock());
+await t.snap('c-reader-held');
+await p.keyboard.press('Enter'); await p.waitForTimeout(800);
+print('Enter with reader held:', await dock());
+for (const h of held.filter(h=>/\/whole-/.test(h.request().url()))) await h.fallback();
+await p.waitForTimeout(3000);
+print('reader came:', await line.inputValue(), '|', await dock());
+await t.snap('d-reader-came');
