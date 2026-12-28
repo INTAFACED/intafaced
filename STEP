@@ -1,7 +1,4 @@
-const ask = async (q) => { await page.getByText('Which trade needs attention?').first().click().catch(()=>page.keyboard.press('Control+k')); await page.waitForTimeout(500); await page.keyboard.type(q); await page.waitForTimeout(2000); const r = (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,200); await t.snap('ask-'+q.slice(0,3)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(400); return r; };
-print(await ask('what did my stop save me?'));
-print(await ask('hat mein Stop geholfen'));
-await page.getByText('Comes next').first().click();
+await page.getByRole('button',{name:/Comes next/}).or(page.getByRole('link',{name:/Comes next/})).first().click({timeout:15000});
 await page.waitForTimeout(3000);
 await t.snap('next-laptop');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1200));
+print(page.url().replace(/^https?:\/\/[^/]+/,''), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,800));
