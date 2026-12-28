@@ -39,18 +39,29 @@ export function useHeard(all: readonly Pick<Told, 'market' | 'at'>[]): void {
 }
 function keep(names: readonly string[]): void {
   const until = Date.now() + DAYS;
+  // Another tab may have kept something since, which must not be lost here.
   kept = {
-    ...Object.fromEntries(Object.entries(kept).filter(([, t]) => t > Date.now())),
+    ...Object.fromEntries(Object.entries({ ...kept, ...read() }).filter(([, t]) => t > Date.now())),
     ...Object.fromEntries(names.map((x) => [x, until])),
   };
-  turn++;
   try {
     localStorage.setItem(KEY, JSON.stringify(kept));
   } catch {
     /* private window */
   }
+  tell();
+}
+function tell(): void {
+  turn++;
   for (const f of heard) f();
 }
+// What was read or left in another tab is read here too: Home and the desk often stand side by side.
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY) return;
+    kept = { ...kept, ...read() };
+    tell();
+  });
 /** The page draws again when something was left. */
 export const useLeft = (): number =>
   useSyncExternalStore(
