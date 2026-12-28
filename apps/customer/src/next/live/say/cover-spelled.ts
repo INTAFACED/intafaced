@@ -32,6 +32,9 @@ const SPECIAL: Readonly<Record<string, string>> = { seel: 'sell', sreitch: 'stre
 const NO_NOUGHT = /(?<=^|[\s$(])\.(?=\d)/g,
   /** "4 at 66 4 at 72": the next step begins there, and "66 4" is no figure. */
   NEXT_STEP = /((?<!\p{L})(?:at|bei|zu) \d+(?:[.,]\d+)?) (?=(?:\d+(?:[.,]\d+)?|one|two|three|four|five|six|ten) (?:more )?(?:at|bei|zu) \d)/giu,
+  /** "Stornieren Sie", "bitte schließen Sie": the deed itself. */
+  FORMAL =
+    /(?<=^\W*|(?:bitte|und|dann|jetzt),? )(stornier|schließ|schliess|verkauf|kauf|setz|stell|leg|zieh|lösch|streich|halbier|dreh|senk|erhöh|verschieb|investier|mach|pack|steck|eröffn|öffn|platzier|entfern|beend|reduzier|verdoppel|heb)en Sie(?: bitte| mal| mir)*(?!\p{L})/giu,
   /** "Eine Viertelunze", "a quarter ounce", "half a barrel": so much of one. */
   PART_OF_ONE =
     /(?<!\p{L})(?:(?:an?|one|eine?r?) )?(?:(?<q>viertel[- ]?|quarter(?: of an?)?[- ])|(?<h>half an? |halbe[nrs]? ))(?<u>unze|ounce|oz|barrel|fass|aktie|share)(?!\p{L})/giu,
@@ -40,6 +43,7 @@ export const spelled = (sentence: string): string =>
   sentence
     .replace(NO_NOUGHT, '0.')
     .replace(NEXT_STEP, '$1, ')
+    .replace(FORMAL, '$1e')
     .replace(PART_OF_ONE, (...m) => {
       const g = m.at(-1) as Record<string, string | undefined>;
       return `${g['q'] ? '0.25' : '0.5'} ${UNITS[g['u']!.toLowerCase()]!}`;

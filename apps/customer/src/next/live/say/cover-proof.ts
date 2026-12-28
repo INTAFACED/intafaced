@@ -720,10 +720,17 @@ export function unplaced(
     whole = facts.flatMap((f) => f.usd ?? []).reduce((a, b) => a + b, ZERO),
     opens = facts.some((f) => f.does === 'open'),
     shuts = facts.some((f) => f.does === 'close' || f.does === 'close all');
+  // An order that waits, or coins they have, explain a figure only where they are spoken of.
+  const market = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
+    inIt = new Set([
+      ...facts.flatMap((f) => f.markets.map(market)),
+      ...words.flatMap((w) => (w.sort === 'market' && w.coin ? w.coin.ms.map((m) => market(m.id)) : [])),
+    ]),
+    spokenOf = (id: string): boolean => !inIt.size || inIt.has(market(id));
   const placed = (g: Figure): boolean => {
     const plain = g.is === 'N' || g.is === 'D';
     if (plain && close(g.v, whole, 2n)) return true;
-    if (plain && s.orders.some((o) => [o.size, o.price].some((k) => !!k && parse(k) === g.v))) return true;
+    if (plain && s.orders.some((o) => spokenOf(o.market) && [o.size, o.price].some((k) => !!k && parse(k) === g.v))) return true;
     // "All three in profit except Bitcoin": one of the three stays.
     if (g.is === 'N' && counts.some((n) => g.v === BigInt(n) * ONE || g.v === BigInt(n + 1) * ONE)) return true;
     // "Leave the 3x trade alone" names one of theirs.
@@ -743,7 +750,7 @@ export function unplaced(
       return true;
     if (plain && earned(s, sentence, g.v)) return true;
     // "Leave my 12 coins alone": how many of them there are.
-    if (g.is === 'N' && s.coins.some((c) => c.amount === g.v)) return true;
+    if (g.is === 'N' && s.coins.some((c) => c.amount === g.v && spokenOf(c.market))) return true;
     // "Sell 0.012 of them, keep 0.008": what stays is what is left, to the last bit.
     if (
       plain &&

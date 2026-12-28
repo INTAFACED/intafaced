@@ -171,6 +171,41 @@ export function wideFact(s: Mine, look: Look, all: readonly Market[], sentence: 
       s.pos.length ? together(x, s.pos, 'all') : null,
       s.coins.length ? owned(x, []) : null,
     );
+  // How much of their own money is in the trades.
+  if (
+    !one &&
+    s.pos.length > 0 &&
+    has('margin|marge|collateral|sicherheit') &&
+    has('used?|using|in use|tied|locked|gebunden\\w*|benutzt|genutzt|drin|total|insgesamt|altogether|verwendet|belegt|steckt|stecken') &&
+    !has('free|frei\\w*|left|übrig|available|verfügbar\\w*')
+  ) {
+    const each = s.pos.map((p) => {
+      const now = look.mark(p.market);
+      return p.iso ?? (now === null || p.lev <= ZERO ? null : div(mul(p.size, now), p.lev));
+    });
+    if (each.every((v): v is bigint => v !== null)) {
+      const all1 = each.reduce((a, b) => a + b, ZERO);
+      return own(
+        de
+          ? `In ${s.pos.length === 1 ? 'deinem offenen Trade' : `deinen ${s.pos.length} offenen Trades`} stecken ${cash(x, all1)} Margin.`
+          : `Your ${s.pos.length === 1 ? 'open trade uses' : `${s.pos.length} open trades use`} ${cash(x, all1)} of margin.`,
+        freeSays,
+      );
+    }
+  }
+  // "How much is my whole account worth, and how much of it is free?"
+  if (
+    !one &&
+    s.money &&
+    has('(?:whole|entire|full|total) (?:account|balance|portfolio)|(?:ganzes|gesamtes) konto|account|konto') &&
+    has('worth|wert|total|insgesamt|in all|altogether') &&
+    has('free|frei\\w*|spend|ausgeben|available|verfügbar\\w*') &&
+    !has('trades?|positions?|positionen')
+  )
+    return own(
+      `${freeSays ?? ''} ${de ? 'Dein Konto für Trades steht insgesamt bei' : 'Your trading account stands at'} ${cash(x, s.money.equity)}${de ? '' : ' in all'}.`.trim(),
+      s.coins.length ? owned(x, []) : null,
+    );
   // What is waiting, and whether it still is.
   const mine = s.orders.filter((o) => o.price && (!one || baseOf(o.market) === one.base));
   if (

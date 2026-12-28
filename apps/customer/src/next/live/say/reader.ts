@@ -7,9 +7,10 @@
 import { literal } from './cover-idioms';
 import { turned } from './cover-turns';
 import { CHANGED, covered } from './cover';
-import { chosen } from './cover-chosen';
+import { chosen, theOnly } from './cover-chosen';
 import { advice, asWanted } from './cover-polite';
 import { many } from './cover-many';
+import { namesOnly, sameQuestion } from './cover-same';
 import { spelled } from './cover-spelled';
 import { leaves, settled, whichOfBoth } from './cover-last';
 import { takenForMoney } from './cover-limits';
@@ -578,11 +579,12 @@ const shutLine = (d: Draft): string | null =>
   d.do === 'close' && !d.price && !d.stopTo && !d.targetTo
     ? `close ${d.share === '1' ? '' : `${text(parse(d.share) * 100n)}% `}${d.market}`
     : null;
-function talked(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
+function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, here: MarketId | null, owns: boolean): Said {
+  const line = namesOnly(asTyped);
   // "Would you mind closing …?": the order in it, where one comes of it. Otherwise it is the question it was.
   const typed = spelled(line),
     // "Whichever of my two losers is older": which one that is, and then every word of it has had its place.
-    picked = chosen(s, look, all, many(s, all, typed)),
+    picked = chosen(s, look, all, many(s, all, theOnly(s, typed))),
     said = picked,
     wanted = asWanted(picked);
   if (wanted !== line.trim()) {
@@ -607,8 +609,9 @@ function talked(s: Mine, look: Look, all: readonly Market[], line: string, here:
 }
 function talkedAs(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
   // A plain question has its answer, and is never looked through for an order.
-  const plainly = factOf(s, look, all, line),
-    told = plainly ?? wideFact(s, look, all, line),
+  const asked = sameQuestion(line),
+    plainly = factOf(s, look, all, asked),
+    told = plainly ?? wideFact(s, look, all, asked),
     // "Can I have a little Coinbase, ninety dollars' worth, going long?" is put as a question and is an order all the same: every word of it says so.
     fact = told && !ordered(s, look, all, line, owns, plainly !== null) ? told : null;
   if (fact) return { draft: null, parts: [], problems: [], next: [], heard: { wants: [], sure: 0, fact } };

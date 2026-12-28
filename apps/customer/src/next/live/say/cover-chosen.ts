@@ -76,6 +76,13 @@ const OTHER = new RegExp(
   `^(?:keep|leave|lass(?:e|t)?) (?:my |the |mein\\p{L}* |den |die )?(?<x>${NAMES})(?:[- ](?:trade|long|short))? (?:open|running|alone|offen|laufen|stehen)[,;]? (?:but |and |aber |und )?(?<then>[^.;!?]*(?<!\\p{L})(?:the other|andere[nr]?)(?!\\p{L})[^.;!?]*)[.!]*$`,
   'iu',
 );
+/** "My only open trade", by somebody with one: that one, by its name. */
+const THE_ONLY =
+  /(?<!\p{L})(?:my (?:one and )?only|my single|my one|meinen? einzige[nrms]?)(?: (?:open|offenen?|running|laufenden?))? (?:trade|position|bet|wette)(?!\p{L})/iu;
+export const theOnly = (s: Mine, sentence: string): string =>
+  s.pos.length === 1 && !new RegExp(`(?<!\\p{L})${NAMES}(?!\\p{L})`, 'iu').test(sentence)
+    ? sentence.replace(THE_ONLY, `my ${s.pos[0]!.market.replace(/^[a-z0-9]+:|-[A-Z]+$/gi, '')} ${s.pos[0]!.dir === 1 ? 'long' : 'short'}`)
+    : sentence;
 export function chosen(s: Mine, look: Look, all: readonly Market[], sentence: string): string {
   if (s.pos.length < 2 || sentence.length > 260 || /\?\s*$/.test(sentence)) return sentence;
   let said = sentence

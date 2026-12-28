@@ -66,6 +66,18 @@ const STAYING = w(
   TURNED = w(
     '(?:kehr|dreh|wend)\\p{L}* [^.,;]{0,40} um|(?:auf|to|into|zu) (?:a |an |einem? )?(?:long|short) (?:um|round|around)|(?:flip|reverse|umdreh|umkehr)\\p{L}*|turn [^.,;]{0,30}(?:around|round|(?:in)?to (?:a )?(?:long|short))',
   ),
+  AWAY = w(
+    'remove|cancel|delete|drop|kill|scrap|scratch|lose|no|without|off|clear|ohne|weg|raus|streich\\p{L}*|lösch\\p{L}*|entfern\\p{L}*|kein\\p{L}*|nimm|take|instead|statt',
+  ),
+  OF_THE_TRADE = new RegExp(
+    `(?<!\\p{L})(?:of|from|off|von|aus|vom) (?:my |the |meine[mnr] |dem )?${NAMES}[- ](?:long|short|trade|position)(?!\\p{L})`,
+    'iu',
+  ),
+  NEW_ONE = w(
+    '(?:an?|einen?|ne|nen|another|new|neue[nrs]?|eine neue) (?:\\p{L}+ )?(?:(?:buy|sell|limit)[- ]?(?:limit|order|buy|sell)?(?: order)?|kauflimit|verkaufslimit|kauf(?:order|auftrag)|verkaufs?(?:order|auftrag)|order|auftrag)',
+  ),
+  BUYS = w('kauflimit|kauforder|kaufauftrag|buy limit|limit buy|buy order'),
+  SELLS = w('verkaufslimit|verkaufs?order|verkaufs?auftrag|sell limit|limit sell|sell order'),
   NEVER_SAID = /^(?:buy|long|short) (?:exactly [\d.]+ )?(\S+)|^(\S+) [\d.]+x$/;
 
 export function held(
@@ -79,6 +91,18 @@ export function held(
   const ask = (words: string, next: readonly string[] = []): Heard => ({ wants: [{ is: 'ask', words, next }], sure: 2 }),
     order = (line: string): Want => ({ is: 'order', line, said: strict(line) }),
     lines = wants.flatMap((k) => (k.is === 'ask' ? [] : [k.line]));
+  // "Move my waiting order up", and none is.
+  if (
+    !s.orders.length &&
+    !s.ordersUnread &&
+    wants.length === 1 &&
+    wants[0]!.is === 'ask' &&
+    /^Which (?:market|one)\?$/.test(wants[0]!.words) &&
+    w(
+      '(?:my|the|mein\\p{L}*|die|den|der) (?:waiting|open|pending|resting|wartende[nrs]?|offene[nrs]?) (?:\\p{L}+ )?(?:orders?|auftrag|aufträge)',
+    ).test(sentence)
+  )
+    return ask('No order is waiting.');
   // "Both buys off, the sell may stay": beside a question too, not all of them go.
   if (lines.includes('cancel all') && lines.length < wants.length && s.orders.length > 1 && STAYING.test(sentence))
     return ask(
@@ -249,8 +273,39 @@ export function held(
         far = (from: bigint): boolean => abs(abs(parse(m[2]!) - from) * 100n - mul(from, n)) * 200n < from;
       if (far(now) || far(p.cost)) return ask(`${text(n)}% of the price, or of your margin?`);
     }
+  // "Ziel bei plus 70": a stop or a target that was named with its figure isn't taken away.
+  for (const l of lines) {
+    const off = /(?<!\S)no (stop|target)(?!\S)/.exec(l)?.[1];
+    if (
+      off &&
+      new RegExp(
+        `(?<!\\p{L})${off === 'stop' ? 'stopp?' : '(?:target|ziel|take profit)'}[^.,;!?\\d]{0,20} (?:at|to|bei|auf|of) (?:\\p{L}+ )?[$+-]?\\d`,
+        'iu',
+      ).test(figured) &&
+      !AWAY.test(sentence)
+    )
+      return ask(`Where should the ${off} go?`);
+  }
+  // "0.002 of my Bitcoin long" are no coins.
+  const coinGone = lines.map((l) => /^close (?:exactly |\$)?(?:[\d.]+%? )?(\S+)-USDC(?= |$)/.exec(l)?.[1]).find(Boolean);
+  if (
+    coinGone &&
+    s.pos.some((p) => baseOf(p.market) === coinGone) &&
+    OF_THE_TRADE.test(sentence) &&
+    spoken.size === 1 &&
+    !w('spot|real|actual|physical|echte\\p{L}*').test(sentence) &&
+    !lines.some((l) => new RegExp(`^(?:close|flip) (?:.* )?(?:\\S+:)?${coinGone}-PERP`).test(l))
+  )
+    return ask(`Your ${coinGone} coins or the ${coinGone} trade?`);
   // An order that waits is changed only where one is spoken of. "Sell SOL at 66" is a new one.
   const waits = lines.map((l) => /^(?:move|size) (\S+) order to ([\d.]+)(?: for \$([\d.]+))?$/.exec(l)).find(Boolean);
+  // "Mach mir ein Kauflimit …" is a new one, and one that sells is no purchase.
+  const theirs = waits && s.orders.find((x) => baseOf(x.market).toLowerCase() === baseOf(waits[1]!).toLowerCase());
+  if (
+    waits &&
+    (NEW_ONE.test(sentence) || (theirs?.side === 'sell' && BUYS.test(sentence)) || (theirs?.side === 'buy' && SELLS.test(sentence)))
+  )
+    return ask('Change the order that waits, or place a new one?');
   if (
     waits &&
     !ORDER.test(sentence) &&

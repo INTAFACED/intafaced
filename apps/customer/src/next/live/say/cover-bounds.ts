@@ -6,6 +6,7 @@
 import { inOneBreath } from './cover-breath';
 import { NAMES } from './cover-lists';
 import { NUMBER } from './cover-number';
+import { sameThing } from './cover-same';
 import { wishes } from './cover-wishes';
 
 const re = (body: string, flags = 'iu'): RegExp => new RegExp(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, flags),
@@ -18,14 +19,18 @@ const MUCH = `(?:[-–−+] ?)?(?:\\$ ?(?<d>${NUMBER})|(?<n>${NUMBER}) ?(?:\\$|d
   IT =
     "(?:it|that|this|i|we|the (?:trade|position|long|short)|er|ich|es|das|wir|der (?:trade|long|short)|die position)(?:[’']?(?:s|m|ve))?",
   AT = '(?:(?<=(?:or|oder|and|und|[,:]) )|(?:at|bei|on|with|mit|auf|ab|after|nach) (?:an? |einem |etwa |about )?)',
+  WINS = '(?:(?:hits?|reach(?:es)?|erreicht) |(?<=(?:profits?|gains?|gewinne?)(?: (?:on|from|of|bei|von) [^,;.]{3,30})? )(?:at|bei|on) )',
   LOSS: readonly RegExp[] = [
     re(`${IF} ${IT} (?:(?:is|am|has|have|ever|ist|bin|hat) )?(?:loses?|lost|losing|down|minus)(?: by)? ${MUCH}`, 'giu'),
     re(`${IF} (?:i|we|the (?:trade|position)) (?:drops?|falls?|swings? down)(?: by)?(?: (?:another|a further))? ${MUCH}`, 'giu'),
     re(`${IF} (?:down|under)(?: by)? ${MUCH}`, 'giu'),
+    re(`${IF} ${MUCH} gets? (?:eaten|burned|burnt|lost|used up|wiped)(?: (?:up|away|out))?`, 'giu'),
+    // "If it drops $12 or hits +$28": beside what it wins, what it loses.
+    re(`${IF} it (?:drops?|falls?|slips?) ${MUCH}(?= (?:or|oder) (?:it )?(?:hits|makes|reaches|is up|gains) )`, 'giu'),
     re(`${AT}(?:minus |loss of |verlust von |[-–−] ?)${MUCH}`, 'giu'),
     re(`${AT}${MUCH} (?:of )?(?:loss|verlust\\p{L}*|minus|miesen?)`, 'giu'),
     re(
-      `${IF} ${MUCH} (?:(?:is|are|has been|have been|sind|ist) )?(?:lost|gone|weg|verloren|futsch|burned|burnt|aufgebraucht)(?: (?:sind|ist))?`,
+      `${IF} ${MUCH} (?:(?:is|are|has been|have been|sind|ist) )?(?:lost|gone|weg|verloren|futsch|burned|burnt|aufgebraucht|loss|verlust|minus)(?: (?:sind|ist))?`,
       'giu',
     ),
     re(
@@ -39,6 +44,8 @@ const MUCH = `(?:[-–−+] ?)?(?:\\$ ?(?<d>${NUMBER})|(?<n>${NUMBER}) ?(?:\\$|d
       'giu',
     ),
     re(`${IF} (?:up|ahead)(?: by)? ${MUCH}`, 'giu'),
+    re(`${WINS}\\+ ?${MUCH}`, 'giu'),
+    re(`${WINS}(?=[^,;.]{1,24}(?:margin|marge|stake|einsatz))${MUCH}`, 'giu'),
     re(`${IF} ${MUCH} (?:drin|gemacht|verdient|gewonnen|in the bag|made|gained)(?: (?:sind|ist|are|is))?`, 'giu'),
     re(`${AT}(?:plus |(?:profit|gain|gewinn) (?:of|von) |\\+ ?)${MUCH}(?: (?:of |in )?(?:profit|gains?|gewinn|plus))?`, 'giu'),
     re(`${AT}${MUCH} (?:of |in )?(?:profit|gains?|gewinn(?:ziel|grenze)?|plus|up)`, 'giu'),
@@ -48,12 +55,12 @@ const MUCH = `(?:[-–−+] ?)?(?:\\$ ?(?<d>${NUMBER})|(?<n>${NUMBER}) ?(?:\\$|d
     ),
   ],
   PRICED = new RegExp(
-    `(?<!\\p{L})(?<k>stopp?(?:ing|ed)?(?:[- ]?loss)?|sl|target|ziel|tp|tak(?:e|ing) profits?|cash(?:ing)? out)(?: (?:it|me|out))* (?:at|bei|auf|@) \\$?(?<v>\\d[\\d.,]*\\d|\\d)(?! ?(?:%|percent|prozent|\\$|dollars?|bucks|usd|x(?!\\p{L})|[\\d]))`,
+    `(?<!\\p{L})(?<k>stopp?(?:ing|ed)?(?:[- ]?loss)?|sl|target|ziel|tp|tak(?:e|ing) profits?|cash(?:ing)? out|bail(?:ing)?(?: out)?)(?: (?:it|me|out))* (?:at|bei|auf|@) \\$?(?<v>\\d[\\d.,]*\\d|\\d)(?! ?(?:%|percent|prozent|\\$|dollars?|bucks|usd|x(?!\\p{L})|[\\d]))`,
     'giu',
   );
 /** What may be left of a sentence that only says where the trade ends. */
 const ENDS =
-    /^(?:of|from|out|get|gets|me|close|exit|bail|shut|sell|take|taking|taken|profits?|lock|locking|book|secure|in|if|or|and|und|oder|bei|beim|meine[mnr]?|mein|raus|automatisch|automatically|auto|schließen|schließe?|schliess\p{L}*|zu|mach|mache|dicht|on|my|the|once|when|sobald|wenn|stopp?|put|set|setz|setze|leg|an?|with|mit|it|please|bitte|either|entweder|gewinne?|mitnehmen|sichern|nimm|einen?|de[nmr]|die|das|at|for|to|target|ziel|cut|loss|losses|automatic|exits?|geh|hol|mich|soll|should|bot[eh]|für|auf|cash|end|then|dann|stell\p{L}*|macht|hat|habe|verliert|verkauf\p{L}*|he|er|es|sie|ich|i|im|m|am|bin|done|fertig|its|out|get|trigger|of|own)$/iu,
+    /^(?:of|from|out|get|gets|me|close|exit|bail|shut|sell|take|taking|taken|profits?|lock|locking|book|secure|in|if|or|and|und|oder|bei|beim|meine[mnr]?|mein|raus|automatisch|automatically|auto|schließen|schließe?|schliess\p{L}*|zu|mach|mache|dicht|on|my|the|once|when|sobald|wenn|stopp?|put|set|setz|setze|leg|an?|with|mit|it|please|bitte|either|entweder|gewinne?|mitnehmen|sichern|nimm|einen?|de[nmr]|die|das|at|for|to|target|ziel|cut|loss|losses|automatic|exits?|geh|hol|mich|soll|should|bot[eh]|für|auf|cash|end|then|dann|stell\p{L}*|macht|hat|habe|verliert|verkauf\p{L}*|he|er|es|sie|ich|i|im|m|am|bin|done|fertig|beenden?|sicher[en]?|absichern|ab|protect|guard|schütz\p{L}*|lock|its|out|get|trigger|of|own)$/iu,
   LEAD =
     /(?:[,;:]|\s|(?<!\p{L})(?:and|or|und|oder|but|aber|with|mit|stopp?(?:ing|ed)?(?:[- ]?loss)?(?: (?:it|me|out))*|sl|tp|exit|raus|(?:get|bail|cash|cashing)(?: me)? out|cash(?:ing)? in|out|close(?: it)?(?: (?:for|in|with|at) (?:a )?profit)?|(?:take|taking|lock in|locking in|book|booking|secure|securing) (?:the |my )?(?:profits?|gains?)|gewinne? (?:sichern|mitnehmen)|(?:nimm|sicher) (?:den )?gewinne?(?: mit)?|an?|einen?|ein|target|ziel))+$/iu,
   /** "… at 60 dollars plus take it": the deed, said after the price. */
@@ -91,7 +98,7 @@ export function ends(sentence: string): readonly End[] {
       }
   if (!found.length) return [];
   for (const m of sentence.matchAll(PRICED)) {
-    const is = /^(?:stop|sl)/iu.test(m.groups!['k']!) ? 'stop' : 'target';
+    const is = /^(?:stop|sl|bail)/iu.test(m.groups!['k']!) ? 'stop' : 'target';
     if (!found.some((x) => x.from < m.index + m[0].length && m.index < x.to))
       found.push({ from: m.index, to: m.index + m[0].length, is, how: `${is} at ${m.groups!['v']!}`, priced: true });
   }
@@ -259,7 +266,7 @@ const named = (sentence: string): string =>
     .replace(/(?<!\p{L})(?:Gewinnmitnahme|Kasse machen|Gewinne? sichern)(?= (?:bei|auf|at) \$?\d)/giu, 'Ziel');
 
 export const inPlainWords = (sentence: string): string =>
-  [inOneBreath, named, first, proceeds, besideIt, wishes, itIs, bounds].reduce(
+  [sameThing, inOneBreath, named, first, proceeds, besideIt, wishes, itIs, bounds].reduce(
     (s, step) => step(s),
     sentence.replace(FREED, 'steck den Erlös in'),
   );

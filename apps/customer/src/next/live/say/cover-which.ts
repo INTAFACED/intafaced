@@ -187,7 +187,13 @@ function described(s: Mine, phrase: string, minus: readonly Pos[]): Set_ | null 
   return { of, bare: is.size === 0 && !rest && !(every && minus.length > 0), many: many || n !== null || rest, apart: is.size > 0 };
 }
 
-export function which(s: Mine, all: readonly Market[], sentence: string): string {
+/** Said beside it, and changes nothing: they are the ones that are open now. */
+const ADDED = g('currently|derzeit|momentan|aktuell|zurzeit|at the moment|right now|(?:that )?(?:i have|i hold|i[’\']ve got|ich habe|ich halte)(?= (?:that|which|die|der|without|with|ohne|mit)(?!\\p{L}))'); // prettier-ignore
+export function which(s: Mine, all: readonly Market[], whole: string): string {
+  const now = picksOf(s, all, whole.replace(ADDED, ' ').replace(/ {2,}/g, ' '));
+  return now === whole.replace(ADDED, ' ').replace(/ {2,}/g, ' ') ? whole : now;
+}
+function picksOf(s: Mine, all: readonly Market[], sentence: string): string {
   if (s.unread || s.pos.length < 2 || sentence.length > 180 || /\?\s*$|\d/.test(sentence)) return sentence;
   if (
     g('coins?|münzen|spot|orders?|aufträge?|auftrag|margin|sicherheit|if|wenn|when|sobald|falls|proceeds|erlös|buy|kauf\\p{L}*').test(
@@ -203,6 +209,7 @@ export function which(s: Mine, all: readonly Market[], sentence: string): string
     return found.some((p) => p === null) ? null : (found as Pos[]);
   };
   let main = sentence,
+    byKind = false,
     kept: Pos[] = [],
     only = false;
   for (const [said, alone] of KEPT) {
@@ -217,6 +224,7 @@ export function which(s: Mine, all: readonly Market[], sentence: string): string
     if (!as) return sentence;
     if (named.length ? named.some((p) => !as.of.includes(p)) : as.bare) return sentence;
     kept = [...kept, ...(named.length ? named : as.of)];
+    byKind = !named.length;
     only ||= alone;
     main = `${main.slice(0, m.index)} , ${main.slice(m.index + m[0].length)}`;
     break;
@@ -262,7 +270,8 @@ export function which(s: Mine, all: readonly Market[], sentence: string): string
   )
     return sentence;
   // All of them but these has its own words.
-  if (deed === 'close' && !one.apart && kept.length + one.of.length === s.pos.length) return sentence;
+  if (deed === 'close' && !one.apart && kept.length + one.of.length === s.pos.length)
+    return byKind ? `close everything except ${kept.map((p) => baseOf(p.market)).join(' and ')}` : sentence;
   const says = { close: 'close my', half: 'close half of my', flip: 'flip my' }[deed];
   return one.of
     .map((p) => `${says} ${baseOf(p.market)} ${p.dir === 1 ? 'long' : 'short'}`)

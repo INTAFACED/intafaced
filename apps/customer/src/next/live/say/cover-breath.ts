@@ -28,9 +28,9 @@ const FIG = '\\d[\\d.,]*\\d|\\d',
   SELLS =
     /(?<!\p{L})(?:sells?|selling|sale|scale|unload|offload|split|dump|gib|gebe|aufteilen|abladen|abstoßen|abstossen|stoß|verk(?:auf|äuf)\p{L}*|raus|los)(?!\p{L})/iu,
   COIN = /(?<!\p{L})(?:coins?|münzen|spot|tokens?|real|actual|echte\p{L}*|physical)(?!\p{L})/iu,
-  COUNTS: Readonly<Record<string, number>> = { two: 2, zwei: 2, beide: 2, both: 2, three: 3, drei: 3, four: 4, vier: 4, five: 5, fünf: 5, '2': 2, '3': 3, '4': 4, '5': 5 }, // prettier-ignore
+  COUNTS: Readonly<Record<string, number>> = { two: 2, zwei: 2, zweimal: 2, twice: 2, dreimal: 3, beide: 2, both: 2, three: 3, drei: 3, four: 4, vier: 4, five: 5, fünf: 5, '2': 2, '3': 3, '4': 4, '5': 5 }, // prettier-ignore
   STEP_WORDS =
-    /^(?:my|the|a|an|of|in|into|out|off|up|away|to|on|for|and|und|then|dann|with|mit|von|auf|ab|rein|die|der|den|das|de[mr]|mein(?:e[nmrs]?)?|bitte|please|mal|me|mir|i|ich|want|will|möchte|limit|limits?|orders?|sells?|selling|sell|sale|scale|unload|offload|split|dump|gib|gebe|aufteilen|abladen|abstoßen|abstossen|stoß|verkauf\p{L}*|verkäufe\p{L}*|raus|los|coins?|münzen|spot|tokens?|real|actual|echte\p{L}*|physical|step|steps|stufen?|schritten?|tranchen?|tranches|parts?|teilen?|portion(?:s|en)?|bites?|clips?|chunks?|slices?|lots?|pieces?|halves|hälften|equal|gleich\p{L}*|stagger(?:ed)?|limit|gestaffelt\p{L}*|laddered?|ladder|leiter|each|jeweils|je|exit|exits|entry|entries|einstiege?n?|buys?|longs?|shorts?|open|set|setz\p{L}*|stell\p{L}*|leg\p{L}*|place|put|mach|go|geh|all|alle|now|jetzt|at|bei|so|it|them|sie|davon|worth|total|insgesamt|own|eigenen?)$/iu;
+    /^(?:my|the|a|an|of|in|into|out|off|up|away|to|on|for|and|und|then|dann|with|mit|von|auf|ab|rein|die|der|den|das|de[mr]|mein(?:e[nmrs]?)?|bitte|please|mal|me|mir|i|ich|want|will|möchte|limit|limits?|orders?|sells?|selling|sell|sale|scale|unload|offload|split|dump|gib|gebe|aufteilen|abladen|abstoßen|abstossen|stoß|verkauf\p{L}*|verkäufe\p{L}*|raus|los|coins?|münzen|spot|tokens?|real|actual|echte\p{L}*|physical|step|steps|stufen?|schritten?|tranchen?|tranches|parts?|teilen?|portion(?:s|en)?|bites?|clips?|chunks?|slices?|lots?|pieces?|halves|hälften|equal|gleich\p{L}*|stagger(?:ed)?|limit|gestaffelt\p{L}*|laddered?|ladder|leiter|each|jeweils|je|exit|exits|entry|entries|einstiege?n?|zweimal|dreimal|twice|gehen|times|mal|buys?|longs?|shorts?|open|set|setz\p{L}*|stell\p{L}*|leg\p{L}*|place|put|mach|go|geh|all|alle|now|jetzt|at|bei|so|it|them|sie|davon|worth|total|insgesamt|own|eigenen?)$/iu;
 
 /** "0,01 bei 53.000" as it is written in German. */
 const figure = (x: string, german: boolean): string =>
@@ -55,7 +55,9 @@ function ladder(sentence: string): string {
     rest = lev ? front.replace(lev[0], ' ') : front,
     figures = [...rest.matchAll(/(?<![\d.,])(?:\d[\d.,]*\d|\d)/g)].map((m) => fig(m[0])).filter((x) => x !== String(pairs.length)),
     words = (rest.match(/\p{L}+/gu) ?? []).filter((x) => COUNTS[x.toLowerCase()] === undefined && x !== 'Strategy'),
-    counts = [...rest.matchAll(re('two|zwei|both|beide|three|drei|four|vier|five|fünf', 'giu'))].map((m) => COUNTS[m[0].toLowerCase()]!);
+    counts = [...rest.matchAll(re('two|zwei|zweimal|twice|dreimal|both|beide|three|drei|four|vier|five|fünf', 'giu'))].map(
+      (m) => COUNTS[m[0].toLowerCase()]!,
+    );
   if (!words.every((x) => STEP_WORDS.test(x)) || !counts.every((n) => n === pairs.length)) return sentence;
   const dollars = pairs.filter((p) => p['d'] || p['u']).length,
     side = [/(?<!\p{L})longs?(?!\p{L})/iu.test(rest), /(?<!\p{L})shorts?(?!\p{L})/iu.test(rest)];
@@ -107,7 +109,15 @@ const STAYS = new RegExp(
   `(?:,|;| [–—-])? ?(?:(?:and|und|but|aber) )?(?:(?:leave|keep|let|lass(?:e|t)?) (?:my |the |den |meinen |mein |das )?(?<x>${NAMES})[- ](?:long|short|trade)(?: (?:alone|open|running|run|laufen|offen|in ruhe|untouched|stehen|weiterlaufen|as it is))+|(?:my |the |den |meinen |mein |der |das )(?<y>${NAMES})[- ](?:long|short|trade) (?:(?:lass(?:e)?|bleibt|stays|soll|kann|keeps)(?: (?:laufen|offen|open|weiter|weiterlaufen|stehen|running|bleiben|as it is))*))[\\s.!]*$`,
   'iu',
 );
-function kept(sentence: string): string {
+/** "Close only the Bitcoin long, my 0.003 real BTC coins stay". */
+const COINS_STAY = new RegExp(
+  `(?:,|;|:) ?(?:(?:and|und|but|aber) )?(?:(?:leave|keep|lass(?:e|t)?|behalte?) )?(?:my|the|meine|die) (?:(?:${NUMBER}|real|actual|spot|physical|own|echten?|eigenen) )*(?:${NAMES}[- ])?(?:coins?|münzen)(?: (?:stay|stays|alone|untouched|put|where they are|bleiben|liegen|in ruhe|behalte ich|behalten|as they are|sollen|unberührt|unangetastet|da|dort|remain))+[\\s.!]*$`,
+  'iu',
+);
+function kept(whole: string): string {
+  const coins = COINS_STAY.exec(whole),
+    before = coins ? whole.slice(0, coins.index).trim() : '',
+    sentence = coins && names(before).length > 0 && !COIN.test(before) && re('trade|long|short|position').test(before) ? before : whole;
   const m = STAYS.exec(sentence),
     x = m && (m.groups!['x'] ?? m.groups!['y'])!.toLowerCase(),
     front = m ? sentence.slice(0, m.index).trim() : '';
@@ -119,7 +129,7 @@ function kept(sentence: string): string {
 
 /** "Put $300 of margin behind a 5x ZEC short stopping out at 860 and targeting 710". */
 const BEHIND = new RegExp(
-  `^(?:please |bitte )?(?:(?:put|steck|leg|pack|stick|throw|use|nimm|setz)(?:e)? )?(?:\\$ ?)?(?<n>${NUMBER}) ?(?:\\$|dollars?|bucks)? ?(?:of )?(?:my |own |meiner |eigene[nr]? |eigenes )*(?:margin|money|geld|einsatz|sicherheit|collateral) (?:behind|for|on|into|in|für|auf|hinter) (?:(?:a|an|einen|einem|nen|ein) )?(?<l>\\d+(?:[.,]\\d+)?(?:x|[- ]?fach\\p{L}*)|(?:double|triple|(?:zwei|drei|vier|fünf|sechs|acht|zehn)fach\\p{L}*)) (?:(?<x>${NAMES})[- ](?<s>long|short)|(?<t>long|short) (?:on|auf|in|bei) (?<y>${NAMES}))(?<rest>(?:,| ).*)?$`,
+  `^(?:please |bitte )?(?:(?:put|steck|leg|pack|stick|throw|use|nimm|setz)(?:e)? )?(?:\\$ ?)?(?<n>${NUMBER}) ?(?:\\$|dollars?|bucks)? ?(?:of )?(?:my |own |meiner |eigene[nr]? |eigenes )*(?:margin|money|geld|einsatz|sicherheit|collateral) (?:behind|for|on|into|in|für|auf|hinter) (?:(?:a|an|einen|einem|nen|ein) )?(?<l>\\d+(?:[.,]\\d+)?(?:x|[- ]?fach\\p{L}*)|(?:double|triple|(?:zwei|drei|vier|fünf|sechs|acht|zehn)fach\\p{L}*))[- ](?:(?<x>${NAMES})[- ](?<s>long|short)|(?<t>long|short) (?:on|auf|in|im|bei|für) (?:the |den )?(?<y>${NAMES}))(?<rest>(?:,| ).*)?$`,
     'iu',
   ),
   TIMES: Readonly<Record<string, string>> = { double: '2', triple: '3', zwei: '2', drei: '3', vier: '4', fünf: '5', sechs: '6', acht: '8', zehn: '10' }; // prettier-ignore
@@ -131,7 +141,7 @@ function opening(sentence: string): string {
       .replace(/(?<!\p{L})stopping(?: (?:it |me )?out)? at /giu, 'stop at ')
       .replace(/(?<!\p{L})targeting /giu, 'target at ')
       .replace(/[\s.!]+$/u, '');
-  if (!l || !/^(?:,? (?:(?:and|und|with|mit|a|einem) )*(?:stopp?|target|ziel)(?: loss)? (?:at |bei |auf )\$?\d[\d.,]*\d?)*$/iu.test(rest))
+  if (!l || !/^(?:,? (?:(?:and|und|with|mit|a|einem) )*(?:stopp?|target|ziel)(?: loss)? (?:at |bei |auf )?\$?\d[\d.,]*\d?)*$/iu.test(rest))
     return sentence;
   return `${(g['s'] ?? g['t'])!.toLowerCase()} ${g['x'] ?? g['y']!} with ${g['n']!.trim()} dollars of margin at ${l}x${rest ? `, ${rest.replace(/^,? (?:(?:and|und|with|mit|a|einem) )*/iu, '')}` : ''}`;
 }
