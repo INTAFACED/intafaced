@@ -47,7 +47,7 @@ export interface Row extends Leg {
   place: Place;
   /** The nearer of the forced close worked out for the end of the night and the one the exchange shows now. */
   forced: Amount | null;
-  /** Null: nothing is missing. Its stops cover all of it, or it needs none (`letGo`). */
+  /** Null: nothing is missing, its stops cover all of it. */
   what: Missing | null;
   /** How much of the position its stops in time cover. */
   share: Amount;
@@ -144,9 +144,7 @@ export interface Pot {
 export const takesNow = (r: Row): Amount => stands(r, r.mark);
 /** A stop in time takes out all of it. */
 export const isCovered = ({ what, share }: Row): boolean => what === null && share === ONE;
-/** Nothing closes all of it, and it needs nothing: it takes all it is worth now, because no price is lower than zero. */
-const takesAtZero = (r: Row): Amount => valueAt(r.pos, r.mark);
-export const takesAtWorst = (r: Row): Amount => (isCovered(r) ? takes(r) : r.what === null ? takesAtZero(r) : takesNow(r));
+export const takesAtWorst = (r: Row): Amount => (isCovered(r) ? takes(r) : takesNow(r));
 export const total = (rows: readonly Row[], of: (r: Row) => Amount): Amount => sum(rows.map(of));
 
 /** `was` is the same place before the night's funding: there the exchange shows its own forced closes. */
@@ -182,33 +180,13 @@ function fitted(pot: Pot, fits: Facts['fits']): Pot {
   let { money } = pot;
   const rows = pot.rows.map((r) => {
     const size = fits.get(r.open.market);
-    if (size === undefined || (r.what === null && !isCovered(r))) return r;
+    if (size === undefined) return r;
     // The fee counts at the worst price it's sold at. For a short that is a higher one.
     const cost = mul(mul(r.pos.size - size, r.mark), THIN + mul(feeOf(r.market), ONE + THIN));
     money = (r.pos.iso === null ? money : (money * size) / r.pos.size) - cost;
     return { ...r, pos: { ...r.pos, size } };
   });
   return { ...pot, rows, money };
-}
-
-/**
- * Takes a long without a stop off the list where the exchange can't close it by force: all that hang on the same money still hold when
- * each of these falls to zero, while the others go to the worst their stops allow. A short is never one of these, because a price can
- * rise without an end. Where shorts still miss their stop, it counts as if they had the ones that `repairsOf` gives them. `all`: every
- * position on this money is in the pot, and its margin is understood. `aside`: dollars the exchange's forced closes don't confirm.
- */
-export function letGo(pot: Pot, fits: Facts['fits'], { all, aside }: { all: boolean; aside: Amount }): void {
-  const bare = pot.rows.flatMap((r) => (r.what !== null && r.pos.dir === 1 && r.open.forced === null ? [{ r, what: r.what }] : []));
-  if (!all || bare.length === 0) return;
-  for (const { r } of bare) r.what = null;
-  const then = { ...pot, money: pot.money + aside };
-  const holds = pot.rows.every(({ what }) => what === null)
-    ? total(pot.rows, takesAtWorst) <= then.money
-    : pot.rows.every(({ what, open }) => what === null || fits.get(open.market) !== 0n) && repairsOf(then, fits).short === 0n;
-  if (holds) pot.money = then.money;
-  for (const { r, what } of bare)
-    if (holds) r.forced = null;
-    else r.what = what;
 }
 
 /** What the position makes from now when each stop in time fires at its own price: below zero is a loss. */
@@ -253,7 +231,7 @@ export interface Repairs {
   /** True when the stops came from shrinking readable `worstDay` wide targets (`short === 0n`). */
   wide?: boolean;
 }
-const worstDayOf = (map: Readonly<Record<MarketId, WorstDay>> | null | undefined, market: MarketId): WorstDay | null =>
+export const worstDayOf = (map: Readonly<Record<MarketId, WorstDay>> | null | undefined, market: MarketId): WorstDay | null =>
   map?.[market] ?? map?.[`${market}-PERP`] ?? null;
 
 /**

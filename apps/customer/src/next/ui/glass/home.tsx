@@ -21,6 +21,7 @@ import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { countedIn, inCents, madeInCents } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
+import type { Walk } from '../../plug/waits.ts';
 import { Beside } from '../columns/beside.tsx';
 import { Brings, shareText, useShares, soon, swapped, useSoonLines, waitingFor, type Soon } from '../columns/home.tsx';
 import {
@@ -51,7 +52,7 @@ import {
   whole,
 } from '../columns/kit.tsx';
 import { AllEnds } from '../columns/all-ends.tsx';
-import { aloneBut, aloneTitle, useAlone } from '../columns/alone.ts';
+import { aloneBut, aloneTitle, staysWords, useAlone } from '../columns/alone.ts';
 import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useLeftOut, useListedThen, useWhy } from '../columns/state.tsx';
@@ -555,11 +556,15 @@ function LineRoom(of: { trades: boolean; calm: boolean }): JSX.Element {
   );
 }
 /** Only subscribe to the summary when the calm card actually needs its sentence. */
-function CalmLeaving({ why, but }: { why: string | null; but: string }): JSX.Element {
+function CalmLeaving({ why, walk }: { why: string | null; walk: Walk | null }): JSX.Element {
   const plug = usePlug(),
     leaving = useKnown(why ? undefined : plug.leaving);
   return (
-    <p className="words">{why ?? (leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) + but}</p>
+    <p className="words">
+      {why ??
+        ((leaving && staysWords(leaving, walk)) ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) +
+          aloneBut(walk)}
+    </p>
   );
 }
 function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => void }): JSX.Element {
@@ -692,7 +697,7 @@ function Needs({ all, place = false }: { all: readonly Need[]; place?: boolean }
       <Title>{why && !starts ? 'What needs you' : trades || !todo.length ? aloneTitle(trades, walk) : 'Where to begin'}</Title>
       <div className="list">
         {!starts ? (
-          <CalmLeaving why={why} but={aloneBut(walk)} />
+          <CalmLeaving why={why} walk={walk} />
         ) : (
           todo.map((t, i) => (
             <Item

@@ -687,7 +687,7 @@ it('keeps the answer, its button and its Enter while the walk is still on its wa
   const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop }, { now: () => at });
   box.open('Am I safe?');
   const before = box.read().rows[0]!;
-  expect(before.title).toContain('No. Your ETH trade has no auto-sell');
+  expect(before.title).toContain('No. ETH and BTC have no auto-sell; ');
   at = 5000;
   walk = live({ walk: { is: 'not yet', line: 'BTC has no stop.', fix: fix('BTC-PERP', '47530') } }).read() as typeof walk;
   expect(box.turned(before)).toBe(false);
@@ -938,13 +938,15 @@ it('answers for the account on screen while somebody only looks at it, says whos
   expect(says('Am I safe?', [antShort])).toEqual(both('This account: no. ANT has no auto-close.'));
   expect(says('Bin ich sicher?', [antShort])).toEqual(both('Dieses Konto: nein. ANT hat keinen Auto-Ausstieg.'));
   expect(says('Am I safe?', [ant, trade('A-PERP', '3'), trade('B-PERP', '2'), trade('C-PERP', '1')])).toEqual(
-    both('This account: no. 4 trades have no auto-sell.'),
+    both('This account: no. ANT, A, B and C have no auto-sell.'),
   );
   // Asked the other way round, a "no" would say the opposite of the truth.
   for (const asked of ['Am I in trouble?', 'Am I at risk?', 'Should I worry?', 'Are any trades without a stop?'])
     expect(says(asked, [ant]), asked).toEqual(both('This account: ANT has no auto-sell.'));
   expect(says('Bin ich in Gefahr?', [ant])).toEqual(both('Dieses Konto: ANT hat keinen Auto-Verkauf.'));
-  expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(both('This account: every trade has an auto-sell for all of it.'));
+  expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(
+    both('This account: every trade has an auto-sell for all of it. More can’t be checked from here.'),
+  );
   expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its auto-sells couldn’t be read.'));
   expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
 });
@@ -1392,8 +1394,9 @@ it('names the trade without a stop that would cost most, whatever the exchange l
     worstDay: { 'BTC-PERP': { down: '0.2106', up: null }, 'ETH-PERP': { down: '0.1865', up: null } },
   };
   const first = answerQuestion(questionOf('Am I safe?')!, facts);
-  expect(sentence(first)).toBe('No. Your ETH trade has no auto-sell; this year’s worst drop would cost $727,350. Want one?');
-  expect(first.market).toBe('ETH-PERP');
+  // 0.1865 × 3,900,000 + 0.2106 × 2,450,000
+  expect(sentence(first)).toBe('No. ETH and BTC have no auto-sell; each one’s worst day this year would cost $1,243,320 together.');
+  expect([first.market, first.todo]).toEqual(['ETH-PERP', 'Set auto-sell for ETH']);
   expect(sentence(answerQuestion(questionOf('Bin ich sicher?')!, facts))).toContain(
     'Dein ETH-Kauf hat keinen Auto-Verkauf bei Kursfall. Möchtest du einen?',
   );
