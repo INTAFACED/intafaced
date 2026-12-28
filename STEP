@@ -1,5 +1,4 @@
-for (const w of ['delete account','leave my account','delete my account','close account','stop this device from trading','lost phone','end all keys','keys','take a break','stop trading','start over','promise','freeze']) {
-  await t.ask(w); await page.waitForTimeout(300);
-  print(`[${w}] ` + (await page.getByRole('option').allInnerTexts()).map(x=>x.replace(/\n+/g,' ')).slice(0,5).join(' | '));
-  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
-}
+const ph = await home('phone'); const pg = ph.page;
+await ph.snap('phone-home');
+print((await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600));
+print(await pg.getByRole('button').evaluateAll(b=>b.map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' ').slice(0,40)).slice(0,25)));
