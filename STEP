@@ -1,11 +1,4 @@
-const risk = async () => (await page.locator('.risk:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim().slice(0,200));
-await page.__free(); await page.waitForTimeout(12000);
-print('ended:', await risk()); await t.snap('i-ended');
-await page.waitForTimeout(6000);
-print('6 s on:', await risk());
-await page.getByRole('button',{name:'Got it'}).click(); await page.waitForTimeout(800);
-print('after Got it:', await risk());
-await page.getByRole('button',{name:'Close',exact:true}).click().catch(()=>{}); await page.waitForTimeout(3000);
-print(page.url(), 'home:', await page.__said()); await t.snap('i-home');
-await page.getByRole('button',{name:/^(Desk|Open the desk)$/}).first().click(); await page.waitForTimeout(3000);
-print('desk:', await page.locator('.notice:visible').allInnerTexts());
+const p = await home('phone');
+await p.go('/coin/BTC').catch(e=>print(e.message.slice(0,200))); await p.page.waitForTimeout(4000);
+print(p.page.url()); await p.snap('coin');
+print((await p.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).slice(0,30).join(' | '));
