@@ -1,5 +1,30 @@
-print('BTC', await t.long('BTC', 3000, { stop: false, leverage: 5 }).catch((e) => 'FAIL ' + e.message.slice(0, 200)));
-print('SOL', await t.long('SOL', 800, { stop: '57' }).catch((e) => 'FAIL ' + e.message.slice(0, 200)));
-const p = page; for (let i = 0; i < 4 && await p.getByRole('dialog').count(); i++) { await p.keyboard.press('Escape'); await kit.wait(250); }
-await kit.wait(2500); await p.getByText('What can hurt me?').filter({ visible: true }).last().click(); await kit.wait(800); print('window', (await p.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 420));
-for (let i = 0; i < 3 && await p.getByRole('dialog').count(); i++) { await p.keyboard.press('Escape'); await kit.wait(250); } await p.keyboard.press('Control+k'); await kit.wait(300); await p.keyboard.type('can i walk away'); await kit.wait(700); print('command line', (await p.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 260));
+const ask = async (page, line, sel) => page.evaluate(async ({ line, sel }) => {
+  const input = [...document.querySelectorAll('input,textarea')].filter((e) => e.checkVisibility() && /Search, trade|Search, buy|do anything|Ask|Search/i.test((e.ariaLabel ?? '') + (e.placeholder ?? ''))).at(-1);
+  if (!input) return { line, gone: true };
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  set.call(input, ''); input.dispatchEvent(new Event('input', { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 120));
+  const rows = () => {
+    const root = input.closest('[role=dialog]') ?? document.body;
+    return [...root.querySelectorAll('[role=option]')].filter((e) => e.checkVisibility()).slice(0, 3).map((e) => e.innerText.replace(/\s+/g, ' ').trim().slice(0, 260));
+  };
+  const said = () => (rows()[0] ?? '').replace(/[\d.,]+/g, '#');
+  const t0 = performance.now();
+  set.call(input, line); input.dispatchEvent(new Event('input', { bubbles: true }));
+  let last = null, at = 0;
+  while (performance.now() - t0 < 2500) {
+    const now = said();
+    if (now !== last) { last = now; at = performance.now() - t0; }
+    if (performance.now() - t0 - at > 700) break;
+    await new Promise((r) => setTimeout(r, 8));
+  }
+  return { line, ms: Math.round(at), rows: rows() };
+}, { line, sel });
+const LINES = ['long btc 500 stop 3%', 'long btc $500 stop 3%', 'btc long 500', 'short eth 1k 10x', 'buy 0.01 btc limit 45000', 'long sol 20x 200 tp 5% sl 2%', 'short hype 250 stop 72', 'lng btc 500', 'long bitcoin half my account', 'long btc 500 stop 60000', 'long dogecoinn 100', 'long btc', 'buy the dip', 'close half btc', 'close everything', 'flatten', 'btc stop to entry', 'cancel all', 'reverse btc', 'what can hurt me', 'can i walk away', 'am i safe', 'what if sol +10', 'what if btc -10', 'what if everything falls 10%', 'how much did i make today', 'funding eth', 'btc 44200 to liq', 'alert btc 45000', 'if btc closes the hour below 48200, buy $500 stop 2%', '500 usd in btc', 'btc 1m 15m 4h with book', 'four charts majors 5m', 'just the chart', 'what is my liquidation price', 'ladder btc 1000 48000 to 46000', '120*3', 'asdf qwer'];
+const spot = async (p) => p.evaluate(() => { for (const el of [...document.querySelectorAll('canvas')].filter((e) => e.checkVisibility())) { const r = el.getBoundingClientRect(); if (r.width < 250 || r.height < 200) continue; const x = r.left + r.width / 3; for (let y = Math.floor(r.bottom) - 16; y > r.top; y -= 3) { el.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse', bubbles: true })); if (getComputedStyle(el.parentElement).cursor === 'ns-resize') return { x, y: y - 2 }; } } return null; });
+const drag = async (p, at, by, snap) => { await p.mouse.move(at.x, at.y); await p.mouse.down(); const card = () => p.evaluate(() => [...document.querySelectorAll('[role=status]')].filter((e) => e.checkVisibility() && /Let go|\$/.test(e.innerText)).map((e) => e.innerText.replace(/\s+/g, ' ').slice(0, 260)).at(-1) ?? null); for (let d = 1; d <= 6; d++) { const a = Date.now(); await p.mouse.move(at.x, at.y + (by / 6) * d); const s = await card(); print(`${Date.now() - a}ms`, s); } await snap(); await p.mouse.up(); };
+const v = await kit.openTester({ size: 'laptop', shotName: (x) => `held-${x}.webp` }); const p = v.page;
+await p.goto(kit.PUBLIC + '/trade/futures'); await kit.settlePage(p); await p.keyboard.press('Control+k'); await kit.wait(500);
+for (const l of ['long btc 500 stop 3%', 'long btc $500 stop 3%', 'what can hurt me', 'can i walk away', 'btc 1m 15m 4h with book']) { const r = await ask(p, l); print(`${r.ms}ms | ${l} => ${(r.rows?.[0] ?? 'none').slice(0, 160)}`); }
+await p.goto(kit.PUBLIC + '/home'); await kit.settlePage(p); let a = Date.now(); await p.getByText('Borrow a public account').first().click(); await p.getByText(/Account value/).first().waitFor({ timeout: 20000 }); print('borrow ms', Date.now() - a); const r = p.getByText(/What would you have done|No costly/).first(); await r.waitFor({ timeout: 12000 }).catch(() => {}); print('ten minutes', Date.now() - a, await r.innerText().catch(() => 'none'));
+await v.snap('borrowed'); if (/What would/.test(await r.innerText().catch(() => ''))) { a = Date.now(); await r.click(); await p.waitForURL(/replay/); await kit.settlePage(p); print('replay ms', Date.now() - a); const l = await spot(p); print('line', JSON.stringify(l)); if (l) { await drag(p, l, -45, async () => {}); await kit.wait(500); print((await p.getByRole('dialog').last().innerText().catch(() => 'none')).replace(/\s+/g, ' ').slice(0, 200)); } }
