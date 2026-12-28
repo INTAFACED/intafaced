@@ -21,7 +21,7 @@ const BOB = '22222222-2222-4222-8222-222222222222';
 const SUBJECT = 'intafaced.bank.margin_call.created';
 
 const available = await postgresAvailable(URL);
-const sql = available ? postgres(URL, { max: 2, onnotice: () => undefined }) : null;
+const sql = available ? postgres(URL, { infer: true, max: 2, onnotice: () => undefined }) : null;
 
 if (available && sql) {
   await assertTestDatabase(sql, 'svc-notify store.pg.test');
@@ -259,7 +259,7 @@ describe.skipIf(!available)('PostgresTargetStore — verified and unverified are
 });
 
 describe.skipIf(!available)('telegram store on the shared test database', () => {
-  const client = available ? postgres(URL, { max: 6, onnotice: () => undefined }) : null;
+  const client = available ? postgres(URL, { infer: true, max: 6, onnotice: () => undefined }) : null;
   const digest = (code: string) => createHash('sha256').update(code).digest('hex');
   afterAll(async () => {
     await client?.end({ timeout: 1 }).catch(() => undefined);

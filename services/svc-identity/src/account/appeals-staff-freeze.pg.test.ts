@@ -58,7 +58,7 @@ if (!available) {
 } else {
   const db: TestDatabase = await createTestDatabase({ service: 'identity', url, migrations });
   // Every connection the service has: a decision that asked for a second one would hang sign-in too.
-  const only = postgres(db.url, { max: 1, connection: { search_path: 'identity,public' }, onnotice: () => undefined });
+  const only = postgres(db.url, { infer: true, max: 1, connection: { search_path: 'identity,public' }, onnotice: () => undefined });
   let first: Context;
   let second: Context;
   let operator: Context;
