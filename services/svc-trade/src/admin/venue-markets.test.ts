@@ -328,6 +328,38 @@ describe('venue markets desk (J-cex-spot-16)', () => {
     expect(await cancel('ETH-USDC', resting.clientOrderKey)).toMatchObject({ outcome: { accepted: true, order: { status: 'canceled' } } });
   });
 
+  // Catches: our stop, a new limit or a planned maintenance not shown while the venue's own row stays the same object; the test venue makes new rows each time.
+  it('what we say about a market shows at once, also while nothing moved at the venue', async () => {
+    await list();
+    const still = await sim.markets(null);
+    const venue = Object.assign(Object.create(sim) as TestVenueSimulator, { markets: async () => still });
+    let windows: { id: string; title: string; markets: string[]; startsAt: string | null; endsAt: string | null }[] = [];
+    const shown = new UserVenueDoor({
+      connect: async () => venue,
+      appEnv: 'test',
+      store: new InMemoryPreparedActionStore(),
+      stepUp: { require: async () => ({ stepUpEventId: 'x', consumedAt: null, replayed: false }) },
+      builder: BUILDER,
+      slippageCapBps: null,
+      now: () => now,
+      listings: new StoreVenueRoutingGate(store),
+      maintenanceBoard: async () => ({ windows }),
+    });
+    const both = async () => [(await shown.markets()).value[0], (await shown.marketStates()).value.markets[0]];
+    const none = { listing: { routing: 'show', delisted: false }, upcomingMaintenance: { status: 'none' } };
+    expect(await both()).toMatchObject([none, none]);
+    await route('stop', '1');
+    expect(await both()).toMatchObject([{ listing: { routing: 'stop' } }, { listing: { routing: 'stop' } }]);
+    await limit('5.50', '15000');
+    expect((await shown.markets()).value[0]!.listing).toMatchObject({ maxOrderQty: a('5.5'), maxOrderNotional: a('15000') });
+    windows = [{ id: 'w1', title: 'TEST', markets: ['market-eth-usdc'], startsAt: '2026-11-09T12:00:01.000Z', endsAt: null }];
+    const planned = { upcomingMaintenance: { status: 'scheduled', noticeId: 'w1' } };
+    expect(await both()).toMatchObject([planned, planned]);
+    now = new Date('2026-11-09T12:00:01.000Z');
+    const running = { upcomingMaintenance: { status: 'in_progress' } };
+    expect(await both()).toMatchObject([running, running]);
+  });
+
   it('#2 close-only routes reduce-only orders only', async () => {
     await list('BTC-PERP');
     await route('close_only', '1', 'BTC-PERP');
