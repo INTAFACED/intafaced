@@ -1,13 +1,12 @@
-const row = page.locator('table.openPositions tr[data-market="BTC-PERP"]:visible').first();
-const txt = async () => (await row.innerText()).replace(/\s+/g,' ');
-const orders = async () => { await page.getByRole('tab', { name: /^Open orders/ }).or(page.getByRole('button', { name: /^Open orders/ })).first().click(); await t.draws(30); const r = await page.locator('table:visible').filter({ hasText: /Type|Trigger|Price/ }).first().innerText(); await page.getByRole('tab', { name: /^Positions/ }).or(page.getByRole('button', { name: /^Positions/ })).first().click(); await t.draws(30); return r.replace(/\s+/g,' '); };
-print('orders before:', await orders());
-await row.getByRole('cell').nth(2).click();
-await page.keyboard.press('s'); await t.draws(10);
-await page.keyboard.press('ArrowDown'); await t.draws(10);
-await page.keyboard.press('Shift+ArrowDown'); await t.draws(20);
-print('moved:', await txt());
-await t.snap('g-nudged');
-await page.keyboard.press('Enter'); await t.draws(60);
-await t.snap('g-review');
-print('review:', (await page.locator('dialog[open]:visible, [role=dialog]:visible').first().innerText().catch(e=>'none')).replace(/\s+/g,' '));
+const d = page.locator('dialog[open]:visible, [role=dialog]:visible').first();
+if (!(await d.count())) { print('review closed; reopening'); const row = page.locator('table.openPositions tr[data-market="BTC-PERP"]:visible').first(); await row.getByRole('cell').nth(2).click(); await page.keyboard.press('s'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Shift+ArrowDown'); await t.draws(20); await page.keyboard.press('Enter'); await t.draws(60); }
+const accept = d.getByRole('checkbox', { name: /Accept wider stop/ });
+if (await accept.count()) await accept.check(); else await d.getByText('Accept wider stop').click();
+await t.draws(10);
+await d.getByRole('button', { name: /^Set BTC stop/ }).click();
+await t.draws(150);
+await t.snap('g-sent');
+print('after:', (await page.locator('table.openPositions tr[data-market="BTC-PERP"]:visible').first().innerText()).replace(/\s+/g,' '));
+await page.getByRole('tab', { name: /^Open orders/ }).or(page.getByRole('button', { name: /^Open orders/ })).first().click(); await t.draws(60);
+print('orders after:', (await page.locator('table:visible').filter({ hasText: /Type|Trigger|Price/ }).first().innerText()).replace(/\s+/g,' '));
+await t.snap('g-orders');
