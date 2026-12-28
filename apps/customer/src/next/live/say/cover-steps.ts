@@ -4,7 +4,6 @@
  * steps has to have its place, or the sentence stays as it was: a step that is left out would be an order of another size.
  */
 import { NAMES } from './cover-lists';
-import { NUMBER } from './cover-number';
 import { parse, ZERO } from './seen';
 import { compileSpokenNumbers } from './numbers-spoken';
 

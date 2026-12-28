@@ -610,7 +610,7 @@ function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, he
       // The marks of a typed line belong to other words than the ones that stand in the box.
       return now.heard ? now : standing(heard!);
     // "Gib mir meine Trades aus" has its answer, and is no order.
-    if (now.heard?.fact && /^Zeig mir /u.test(wanted)) return now;
+    if (now.heard?.fact && wanted.startsWith('Zeig mir ')) return now;
     const then = talkedAs(s, look, all, line, here, owns);
     return now.heard?.wants.length && (then.heard?.fact || !then.heard?.wants.length) && !/\?\s*$/.test(wanted) ? now : then;
   }

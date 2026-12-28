@@ -13,10 +13,6 @@ const re = (body: string, flags = 'iu'): RegExp => new RegExp(`(?<![\\p{L}\\d])(
     [...sentence.replace(new RegExp(`(?<![\\p{L}\\d])(?!coins)(${NAMES})s(?!\\p{L})`, 'giu'), '$1').matchAll(re(NAMES, 'giu'))].map(
       (m) => m[0],
     ),
-  one = (sentence: string): string | null => {
-    const all = new Set(names(sentence).map((x) => x.toLowerCase()));
-    return all.size === 1 ? names(sentence)[0]! : null;
-  },
   COIN = /(?<!\p{L})(?:coins?|münzen|spot|tokens?|real|actual|echte\p{L}*|physical)(?!\p{L})/iu;
 
 /** "One share, not one, two": the second one counts. */

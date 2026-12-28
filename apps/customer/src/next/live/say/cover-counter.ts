@@ -169,7 +169,7 @@ export function counter(
   )
     return { words: 'Take money out, or put more in?' };
   // "Pull 75 dollars of margin from the Solana short": it comes out, and nothing new is opened with it.
-  if (lines.some((l) => /^(?:long|short|buy) /.test(l)) && MARGIN_OUT.test(sentence) && !lines.some((l) => /^remove /.test(l)))
+  if (lines.some((l) => /^(?:long|short|buy) /.test(l)) && MARGIN_OUT.test(sentence) && !lines.some((l) => l.startsWith('remove ')))
     return { words: 'Take margin out, or open something new?' };
   // "List my waiting orders": to be seen, and not to be cancelled.
   if (lines.some((l) => l.startsWith('cancel ')) && SHOWS.test(sentence) && !TAKES_AWAY.test(sentence))
