@@ -66,6 +66,7 @@ const names = (): string[] => {
 let asked: boolean | null = null,
   /** Their link asks for it. */ wanted = false,
   /** It lies over the app, and the app rests under it. */ lies = false,
+  /** It can still be seen, also once its last picture rests and the app no longer does. */ stands = false,
   /** Its last picture was seen: Markets stand in that order. */ unusual = false;
 const all = new Set<() => void>(),
   tell = (): void => {
@@ -78,8 +79,11 @@ const hear = (e: Event): void => {
     if (said.page === LAST) unusual = true;
   } else if (said.is === 'leaves') {
     if (said.unusual) unusual = true;
+    lies = stands = false;
+  } else {
     lies = false;
-  } else lies = false;
+    if (said.is === 'over') stands = false;
+  }
   if (said.is === 'over') removeEventListener(HOST, hear);
   tell();
 };
@@ -100,16 +104,18 @@ export const phoneAround = {
     // They may have gone on, or be on their way out, before the app came.
     const host = document.getElementById(HOST),
       page = Number(host?.dataset['page'] ?? 0);
-    lies = host?.dataset['leaves'] === undefined;
+    lies = stands = host?.dataset['leaves'] === undefined;
     unusual = page === LAST;
     addEventListener(HOST, hear);
     setTimeout(() => {
-      if (lies && !document.getElementById(HOST)) phoneAround.over();
+      if (stands && !document.getElementById(HOST)) phoneAround.over();
     }, COMES_MS);
     return true;
   },
   /** Something lies over the app. */
   lies: (): boolean => lies,
+  /** Its prices are those of this moment as long as somebody can read them. */
+  stands: (): boolean => stands,
   unusual: (): boolean => unusual,
   watch(f: () => void): () => void {
     all.add(f);
@@ -127,7 +133,7 @@ export const phoneAround = {
       root.inert = false;
       root.style.visibility = '';
     }
-    lies = false;
+    lies = stands = false;
     removeEventListener(HOST, hear);
     try {
       sessionStorage.removeItem(HERE);

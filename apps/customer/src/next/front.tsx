@@ -500,8 +500,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     else leave({ room: 'desk' });
   }, [shown, now.is, leave]);
   // On a phone it stands there before the app does, and shows today's prices as soon as they are read.
-  const lies = useSyncExternalStore(phoneAround.watch, phoneAround.lies),
-    wants = lies && now.is === 'phone';
+  const guided = useSyncExternalStore(phoneAround.watch, phoneAround.stands),
+    wants = guided && now.is === 'phone';
   useEffect(() => {
     if (!wants) return;
     let gone = false,
@@ -519,8 +519,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   }, [wants, plug]);
   useEffect(() => {
     // The window became a wide one, or they went to the door.
-    if (lies && (now.is !== 'phone' || atDoor)) phoneAround.over();
-  }, [lies, now.is, atDoor]);
+    if (guided && (now.is !== 'phone' || atDoor)) phoneAround.over();
+  }, [guided, now.is, atDoor]);
   // The whole door is one step of the browser's back, whatever page of it stands: the room behind it counts on that one.
   const turn = useCallback((part?: DoorPart, going?: string) => {
     nav.current += 1;
@@ -628,7 +628,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             ) : null}
           </>
         )}
-        {atDoor || shown || lies ? null : <Picking plug={plug} />}
+        {atDoor || shown || guided ? null : <Picking plug={plug} />}
       </Suspense>
       {shown && Around && now.is === 'desk' && !atDoor ? <Around own={userId !== null} prices={plug} /> : null}
       <Leaves on={atDoor && !missing} size={now.is === 'desk' && size ? 1 / size : 1}>

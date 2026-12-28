@@ -50,6 +50,7 @@ const one = (id: string, name = id): Shown => ({
   price: '12.5',
   move: '−1.39%',
   up: false,
+  ny: false,
   way: null,
   face: [null, id.slice(0, 2)],
 });
@@ -273,6 +274,21 @@ it('tells of one that people know, and says what the other ones are', async () =
   );
   // One that stands still, or does what it always does, is nothing to tell of.
   expect(starOf(is({ GOLD: ['0', '3'], BIG: ['0.01', '0.9'] }), by('GOLD', 'BIG'))).toBeNull();
+});
+
+// Catches: the last picture standing there with prices of a minute ago, while the Markets it opens have gone on.
+it('hears of prices until they leave, also when its last picture rests', async () => {
+  vi.resetModules();
+  const { phoneAround } = await import('../../base/phone-around');
+  const says = (detail: object) => dispatchEvent(new CustomEvent('phone-around', { detail }));
+  expect(phoneAround.asks({ pathname: '/', search: '?around', hash: '' })).toBe(true);
+  phoneAround.begin(false);
+  says({ is: 'page', page: 3 });
+  says({ is: 'ready' });
+  expect([phoneAround.lies(), phoneAround.stands()]).toEqual([false, true]);
+  says({ is: 'leaves', unusual: true });
+  expect(phoneAround.stands()).toBe(false);
+  phoneAround.over();
 });
 
 // Catches: a figure that doesn't add up with the one beside it, at any moment of the pictures.
