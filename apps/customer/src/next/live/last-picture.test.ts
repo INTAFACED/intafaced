@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
+import type { Frame } from '../frame/frame';
 import { TOO_OLD_MS as shownFor } from '../frame/last';
 import type { Known, Plug } from '../plug';
 import {
@@ -557,7 +558,7 @@ it('is gone with the first answer that says otherwise at the next visit, and sta
   const away = vi.fn();
   (await taken('last', { positions: 1, orders: 1 })).trades.set({ positions: 1, orders: 1 });
   for (const stop of stops.splice(0)) stop();
-  window.__ifcFrame = { away, who: 'ann' } as unknown as NonNullable<typeof window.__ifcFrame>;
+  window.__ifcFrame = { away, who: 'ann' } as Partial<Frame> as Frame;
   try {
     const ann = visit('ann');
     ann.trades.set({ orders: 1 });
