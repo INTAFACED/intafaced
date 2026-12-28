@@ -121,8 +121,16 @@ describe('5. closing a day', () => {
     const [before, after] = [await leader.statementAsLeader(desk.id, `${query}&version=1`), await leader.statementAsLeader(desk.id, query)];
     expect([before.earned, before.words.includes('rounded sums'), after.earned]).toEqual(['0.25', true, '0.5']);
     expect(after.words).toMatch(/^Version 2: something turned up at Hyperliquid after this had closed/);
-    for (const name of [hidden.id, hidden.cloid, other.address.slice(2, 12), right.fills[1]!.tradeId, right.fills[1]!.at.slice(11, 19)])
+    for (const name of [hidden.id, hidden.cloid, other.address.slice(2, 12), right.fills[1]!.tradeId])
       expect(JSON.stringify([before, after])).not.toContain(name);
+    // The day's two ends and `closedAt` are full hours by right, and so can be the trade's own second. They are checked by themselves, and that second is looked for in all the rest.
+    const [from, to] = [midnight, midnight + DAY].map((ms) => new Date(ms).toISOString());
+    for (const { versions, ...said } of [before, after]) {
+      expect(said).toMatchObject({ from, to, period: `${from}/${to}` });
+      for (const { closedAt } of versions) expect(closedAt).toMatch(/T\d\d:00:00\.000Z$/);
+      const rest = { ...said, from: '', to: '', period: '', versions: versions.map((v) => ({ ...v, closedAt: '' })) };
+      expect(JSON.stringify(rest)).not.toContain(right.fills[1]!.at.slice(11, 19));
+    }
     expect((await leader.desk(desk.id)).earned).toMatchObject({ total: '0.5', closedDays: 1 });
   });
 });
