@@ -1,9 +1,8 @@
 t = await home('phone'); page = t.page;
-await t.holdBack('spaces.list', { fail: 503 });
-await page.reload(); await page.waitForTimeout(15000);
-await t.go('/'); await page.waitForTimeout(2000);
-const body = await page.locator('body').innerText();
-print(body.slice(0, 380));
-const btc = Number(((await page.getByRole('button', { name: /^Bitcoin/ }).first().innerText().catch(()=>'')).match(/([\d,]{4,}\.?\d*)/)||[])[1]?.replace(/,/g,'')) ;
-const m = (await (await fetch('https://api.hyperliquid-testnet.xyz/info',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'allMids'})})).json());
-print('mids', m.BTC, m.SOL, m.ETH);
+const m = async () => (await (await fetch('https://api.hyperliquid-testnet.xyz/info',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'allMids'})})).json());
+const tail = async () => { const b = await page.locator('body').innerText(); const i = b.indexOf('From here'); print(b.slice(Math.max(0,i-300), i+250)); print('leave-alone sentence:', /Nothing else needs you/.test(b)); };
+let p = await m();
+print(await t.long('SOL', 100, { stop: Math.floor(p.SOL*0.9993*1000)/1000 }));
+await page.waitForTimeout(5000); await tail(); await t.snap('p-receipt-unread');
+p = await m();
+print(await t.long('BTC', 100, { stop: Math.floor(p.BTC*0.9993) }));
