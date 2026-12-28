@@ -1,12 +1,8 @@
+for (const words of ["what's next", 'what comes next']) { for (let i = 0; i < 2; i++) { await t.page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await t.settle(); await kit.wait(2000); print('DESK', JSON.stringify(words), i, '->', await t.ask(words)); await t.snap('19825-desk-' + words.replace(/\W/g,'') + i); } }
 const phone = await home('phone'); t = await open(); page = t.page;
 for (const one of [t, phone]) {
-  await one.page.addInitScript(() => { window.__y = []; const f = () => { const h = [...document.querySelectorAll('body *')].find((e) => e.childElementCount === 0 && e.textContent.trim() === 'In the last 24 hours' && e.getBoundingClientRect().height); if (h) { const y = Math.round(h.getBoundingClientRect().top + window.scrollY); const s = document.body.innerText.includes('safe money is') ? 'card' : document.body.innerText.includes('What needs you') ? 'head' : 'none'; const last = window.__y.at(-1); if (!last || last[1] !== y || last[2] !== s) window.__y.push([Math.round(performance.now()), y, s]); } requestAnimationFrame(f); }; document.addEventListener('DOMContentLoaded', f); });
-  await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(8000); print('MOVES', JSON.stringify(await one.page.evaluate(() => window.__y)));
+  await one.page.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' });
+  const seen = []; const start = Date.now();
+  while (Date.now() - start < 12000) { const r = await one.page.evaluate(() => { const all = [...document.querySelectorAll('body *')].filter((e) => e.getClientRects().length && /^In the last 24 hours/.test(e.innerText || '')); const h = all.at(-1); const txt = document.body?.innerText || ''; return [h ? Math.round(h.getBoundingClientRect().top + scrollY) : null, txt.includes('safe money is') ? 'card-words' : txt.includes('What needs you') ? 'card-head' : 'no-card']; }).catch(() => null); if (r && JSON.stringify(seen.at(-1)?.slice(1)) !== JSON.stringify(r)) seen.push([Date.now() - start, ...r]); await kit.wait(60); }
+  print('MOVES', JSON.stringify(seen));
 }
-for (const one of [t, phone]) {
-  await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(5000);
-  const body = await kit.squash(one.page.locator('body')); print('CARD', body.slice(body.indexOf('Comes next'), body.indexOf('Comes next') + 200));
-  let i = 0; for (const words of ['what comes next', "what's next", 'what happens next', 'was kommt als Nächstes']) { print(JSON.stringify(words), '->', await one.ask(words)); if (!i++) await one.snap('19825-ask'); await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); }
-}
-await t.page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await t.settle();
-for (const words of ['what comes next', "what's next", 'what happens next', 'was kommt als Nächstes']) { print('DESK', JSON.stringify(words), '->', await t.ask(words)); await t.snap('19825-desk'); await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape'); }
