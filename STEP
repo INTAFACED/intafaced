@@ -1,12 +1,13 @@
-const wait = (ms) => new Promise((go) => setTimeout(go, ms)); const words = (p = page) => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
-const errs = []; page.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
-const KEY = 'intafaced.customer.view.v1'; const kept = () => page.evaluate((k) => localStorage.getItem(k), KEY);
-await t.go('/home'); await wait(2500); print('KEPT ' + await kept()); print('HOME ' + (await words()).slice(0, 160));
-const hide = page.getByRole('button', { name: 'Hide my amounts', exact: true }).first(); await hide.click(); await wait(600);
-print('HIDDEN ' + (await words()).slice(0, 160)); print('KEPT ' + (await kept())?.slice(0, 700));
-await page.reload(); await wait(3000); print('AFTER RELOAD ' + (await words()).slice(0, 160)); print(await t.snap('hidden'));
-await page.getByRole('button', { name: /Show my amounts/ }).first().click(); await wait(500); print('SHOWN ' + (await words()).slice(0, 120));
-await page.evaluate((k) => localStorage.setItem(k, '{"theme":"light","hideBalances":true,"oldField":1}'), KEY); await page.reload(); await wait(3000);
-print('OLD VERSION KEPT ' + (await words()).slice(0, 120) + ' | light: ' + await page.evaluate(() => document.documentElement.outerHTML.slice(0, 200)));
-await page.evaluate((k) => localStorage.setItem(k, '{broken'), KEY); await page.reload(); await wait(3000); print('BROKEN ' + (await words()).slice(0, 120));
-await page.evaluate((k) => localStorage.removeItem(k), KEY); print('ERRORS ' + JSON.stringify(errs));
+const phone = await home('phone');
+await t.safe(3000);
+await t.long('BTC', 4000, { stop: 58000, target: 63000 });
+await t.short('SOL', 2000, { stop: 156, target: 140 });
+await t.long('ETH', 1500, { limit: 2800, stop: 2700 });
+const ask = ['what comes next', 'when do my stops go off', 'how much would I lose if all stops hit', 'what is my biggest risk', 'can I go to sleep', 'what changed since yesterday', 'do I have a limit order', 'how much safe money do I have', 'what would a 10% drop cost me', 'what did my target make me'];
+for (const q of ask) print(q, '=>', await t.ask(q));
+await phone.page.goto(kit.PUBLIC + '/home'); await phone.settle();
+for (const q of ask.slice(1, 8)) print('phone', q, '=>', await phone.ask(q));
+await kit.price('SOL', 139.5); await kit.wait(6000);
+print('after the target:', await t.ask('what did my target make me'));
+print('after the target:', await t.ask('what did my stop save me'));
+for (const one of [t, phone]) { await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(5000); await one.snap('after-target'); }
