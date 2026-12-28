@@ -1,0 +1,67 @@
+# Tests and a look at the real exchange for a change of the market reader. It lives on this branch alone and is no check of any pull request.
+name: Services ruler (temporary)
+on:
+  push:
+    branches: ['bench/services-ruler*']
+    paths: [RULER.json]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      runs: ${{ steps.read.outputs.runs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .node-version
+      - id: read
+        run: echo "runs=$(jq -c .runs RULER.json)" >> "$GITHUB_OUTPUT"
+  run:
+    name: ${{ matrix.run.name }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.runs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tools
+          persist-credentials: false
+          sparse-checkout: |
+            tooling/services-ruler
+            .node-version
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.run.ref != ''
+        with:
+          path: line/repo
+          ref: ${{ matrix.run.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: tools/.node-version
+      - name: The test tools
+        if: matrix.run.ref != ''
+        run: |
+          cp -r tools/tooling/services-ruler/. line/
+          cd line && npm ci --no-audit --no-fund --silent
+          rm -rf repo/node_modules && ln -s ../node_modules repo/node_modules
+          sed -i "s#/private/tmp/x10-line/repo#$PWD/repo#" vitest.config.mjs
+      - run: |
+          set -o pipefail
+          [ -d line ] && cd line || cd tools/tooling/services-ruler
+          case "$DO" in
+            probe) node probe.mjs 12 ;;
+            planted) python3 planted.py ;;
+            *) TESTS="$TESTS" bash tests.sh ;;
+          esac
+        env:
+          DO: ${{ matrix.run.do }}
+          TESTS: ${{ matrix.run.tests }}
