@@ -1,0 +1,47 @@
+const phone = await home('phone');
+await t.short('ETH', 3000, { stop: 3050 });
+await kit.price('ETH', 3056); await kit.wait(5000);
+const ended = Date.now(), from = ended + 60000;
+// the exchange's record of this account begins one minute after the trade; until then it has only this very moment
+const late = (from) => {
+  const rows = (all, at) => { const l = all.filter((r) => at(r) >= from); return l.length ? l : all.slice(-1); };
+  const cut = (x) => {
+    if (Array.isArray(x)) return x.map(cut);
+    if (!x || typeof x !== 'object') return x;
+    const y = Object.fromEntries(Object.entries(x).map(([k, v]) => [k, cut(v)]));
+    if (y.accountValue?.known && y.pnl?.known && Array.isArray(y.accountValue.value)) {
+      window.cutTimes = (window.cutTimes ?? 0) + 1;
+      window.cutLast = y.accountValue.value.length;
+      for (const k of ['accountValue', 'pnl']) {
+        const left = rows(y[k].value, (r) => Date.parse(r.at)), end = left.at(-1);
+        // its first point: what the account had one minute after the trade, which is what it has now
+        y[k] = { ...y[k], value: Date.parse(end.at) > from + 1000 ? [{ at: new Date(from).toISOString(), value: end.value }, ...left] : left };
+      }
+      window.cutLeft = y.accountValue.value;
+    }
+    return y;
+  };
+  const real = window.fetch;
+  window.fetch = async (...a) => {
+    const r = await real(...a), u = decodeURIComponent(typeof a[0] === 'string' ? a[0] : (a[0].url ?? String(a[0])));
+    if (!u.includes('account-history') || !r.ok) return r;
+    const x = await r.clone().json().catch(() => null);
+    return x ? new Response(JSON.stringify(cut(x)), { status: r.status, headers: r.headers }) : r;
+  };
+};
+for (const one of [t, phone]) await one.page.addInitScript(late, from);
+const look = async (name) => {
+  for (const [who, one] of [['laptop', t], ['phone', phone]]) {
+    await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(4000); await one.snap(name);
+    print('  record: ' + JSON.stringify(await one.page.evaluate(() => [window.cutTimes, window.cutLast, window.cutLeft])).slice(0, 300));
+    print(who + ' ' + name + ' ' + Math.round((Date.now() - ended) / 1000) + 's: ' + (await one.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 420));
+  }
+};
+await look('at-once');
+await kit.wait(Math.max(0, ended + 150000 - Date.now()));
+await look('after-two-and-a-half-minutes');
+for (const [who, one] of [['laptop', t], ['phone', phone]])
+  for (const [k, q] of [['why', 'why am I down today'], ['make', 'what did I make today'], ['away', 'what happened while I was away']]) {
+    try { print(who + ' ' + q + ': ' + JSON.stringify(await one.ask(q)).slice(0, 600)); await one.snap('answer-' + k); } catch (e) { print(who + ' ' + q + ' ERR ' + e.message); }
+    await one.page.goto(kit.PUBLIC + '/home'); await one.settle();
+  }
