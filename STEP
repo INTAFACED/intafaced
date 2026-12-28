@@ -1,1 +1,21 @@
-await page.reload(); for (let i = 0; i < 8; i++) { await kit.wait(5000); const n = await page.evaluate(() => Object.keys(localStorage).filter((k) => /picture/.test(k)).length); print('after', (i + 1) * 5, 's: notes', n, 'dialogs', await page.locator('dialog[open], [role=dialog]:visible').count()); if (n) break; }
+const HOLD = 5000;
+const holds = async (pg) => { await pg.route('**/assets/page-*.js', async (r) => { await new Promise((ok) => setTimeout(ok, HOLD)); await r.fallback(); }); };
+const bare = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
+const noteOf = () => page.evaluate(() => { const k = Object.keys(localStorage).find((k) => /home-picture$/.test(k)); return k ? JSON.parse(localStorage.getItem(k)) : null; });
+/** Where the picture's presses lie, as points on the window. */
+const points = async () => { const n = await noteOf(); if (!n) return null; const v = await page.evaluate(() => [innerWidth, innerHeight]); return (n.presses ?? []).map(([x, y, w, h, name]) => ({ name: name ?? null, x: (x + w / 2) * v[0], y: (y + h / 2) * v[1] })).filter((p) => p.y < v[1]); };
+/** Loads Home with the app's code held back and waits until the picture lies there, before the app. */
+const onPicture = async () => {
+  await page.goto(new URL('/home', page.url()).href, { waitUntil: 'commit' });
+  await page.waitForFunction(() => performance.getEntriesByName('desk-frame-last').length > 0, null, { timeout: 20000 });
+  const appThere = await page.evaluate(() => document.querySelectorAll('#root [data-goes]').length);
+  return { appThere };
+};
+const after = async () => { await kit.wait(HOLD + 4000); return { path: new URL(page.url()).pathname + new URL(page.url()).search.replace(/[0-9a-f-]{20,}/g, '…'), dialogs: await page.locator('dialog[open], [role=dialog]:visible, [role=alertdialog]:visible').count(), over: await page.evaluate(() => performance.getEntriesByName('desk-frame-last-over').length) }; };
+await holds(page);
+await page.goto(new URL('/home', page.url()).href); await page.waitForFunction(() => Object.keys(localStorage).some((k) => /home-picture$/.test(k)), null, { timeout: 90000 }); await kit.wait(1000);
+const pts = await points(); const p = pts.find((p) => p.name?.startsWith('markets ')); print('press', p.name);
+await onPicture(); await page.mouse.click(p.x, p.y);
+const seen = [];
+for (let i = 0; i < 25; i++) { seen.push(await page.evaluate(() => `${location.pathname} goes=${document.querySelectorAll('#root [data-goes]').length} over=${performance.getEntriesByName('desk-frame-last-over').length}`).catch((e) => 'x')); await kit.wait(400); }
+print([...new Set(seen)]); await t.snap('laptop-after-markets-press');
