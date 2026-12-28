@@ -8,7 +8,7 @@ import { openVeil } from '../../base/veil';
 import type { Account, Draft, Holding, Known, Live, Market, Order, Plug, Position, Preview, Quote, Trade, Who } from '../../plug';
 import type { AccountPicture } from '../../base/command/account-picture';
 import type { Alert, Asset, MarketsPart } from '../../plug/markets';
-import type { Money, MoneyPreview, Move } from '../../plug/money';
+import type { Activity, Line, Money, MoneyPreview, Move, Sums } from '../../plug/money';
 import type { Rest, Rules, Told } from '../../plug/rest';
 import type { WaitLook, Waits } from '../../plug/waits';
 import { Commands, useDeskReader } from './Commands';
@@ -324,6 +324,28 @@ test('the last trade in one coin shows no amount of theirs while amounts are hid
     for (const x of ['Your last trade: SOL long', 'still open']) expect(seen()).toContain(x);
   } finally {
     own.daily = daily!;
+  }
+});
+
+// Catches: how much of a coin was bought, read beside a person who hid their amounts (#19850).
+test('when a coin was bought shows no amount of theirs while amounts are hidden', async () => {
+  await import('../glass/stage-told');
+  const own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    { daily, money } = plug,
+    sol = partial<Asset>({ id: 'SOL', symbol: 'SOL', name: 'Solana', group: 'crypto', main: 'SOL-PERP', markets: ['SOL-PERP'] }),
+    line = partial<Line>({ id: 'l', at: Date.now(), what: 'trade', words: 'SOL-PERP bought', more: '16.83 at 78.9', market: 'SOL-PERP' }),
+    read = live(partial<Activity>({ lines: [line], sums: partial<Sums>({}), gaps: [], more: false }));
+  own.daily = { ...daily!, assets: live([sol]), asset: () => live(sol) };
+  own.money = { ...money!, activity: () => ({ ...read, older: () => Promise.resolve(false) }) };
+  try {
+    await type('when did i buy sol');
+    await vi.waitFor(() => expect(seen()).toContain('SOL bought 16.83 at 78.9'), { interval: 1 });
+    await hide(true);
+    expect(seen()).not.toContain('16.83');
+    expect(seen()).toContain('SOL bought');
+  } finally {
+    own.daily = daily!;
+    own.money = money!;
   }
 });
 
