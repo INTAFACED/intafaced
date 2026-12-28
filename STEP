@@ -1,1 +1,15 @@
-print(await page.evaluate(async () => { const u=performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/\.js$/.test(n)); const out=[]; for (const n of [...new Set(u)]) { const s=await (await fetch(n)).text(); const hit=['Chart focus','Opening the desk','What if I’d','rp-desk-host','This page stopped'].filter(w=>s.includes(w)); if(hit.length) out.push([n.split('/').pop(),hit,s.length]); } return out; }));
+const block = r => r.abort();
+await page.route(/page-desk-VHXh1zwn\.js/, block);
+let tried = 0; page.on('requestfailed', r => { if (/VHXh1zwn/.test(r.url())) tried++; });
+await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /^ETH sold1\.2895/ }).filter({visible:true}).first().click();
+await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /done it differently/i }).filter({visible:true}).first().click();
+await page.waitForTimeout(6000);
+await t.snap('desk-blocked');
+const x = await page.locator('body').innerText(); print('blocked attempts', tried, x.slice(-300));
+await page.unroute(/page-desk-VHXh1zwn\.js/, block);
+await page.getByRole('button', { name: 'Open it again' }).filter({visible:true}).first().click();
+await page.waitForTimeout(8000);
+await t.snap('desk-reopened');
+const y = await page.locator('body').innerText(); print(new URL(page.url()).pathname, y.slice(0,700));
