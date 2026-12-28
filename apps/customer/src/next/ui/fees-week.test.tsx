@@ -666,7 +666,6 @@ test.each(['Home', 'desk', 'phone'])(
       'what would a $1,000 trade cost me',
       'what does a $1,000 BTC trade cost',
       'what does a trade cost',
-      'what would a $5,000 trade cost me',
       'was kostet mich ein Trade über 1.000 $',
     ]) {
       // the first one has been standing there since before
@@ -679,3 +678,33 @@ test.each(['Home', 'desk', 'phone'])(
     expect(says()).not.toContain('What things cost here');
   },
 );
+
+// Catches: "what would a $5,000 trade cost me" answered with what $1,000 costs, or one size named beside another one's fee (#19855).
+test.each(['Home', 'desk', 'phone'])('on the %s a trade costs what the preview says for the size that was typed', async (screen) => {
+  withTrade();
+  const fees: Record<string, string> = { '1000': '0.45', '5000': '2.31', '250.5': '0.12' },
+    buys: Record<string, string> = { '1000': '0.7', '5000': '3.61', '250.5': '0.18' },
+    of = (all: Record<string, string>, amount: string): string | null => all[String(Number(amount))] ?? null;
+  plug = {
+    ...plug,
+    preview: (draft) => partial<Preview>({ fee: draft.do === 'open' ? of(fees, draft.size.amount) : null, problems: [] }),
+    daily: { ...plug.daily!, swap: (ask) => partial<ReturnType<MarketsPart['swap']>>({ fee: 'give' in ask ? of(buys, ask.give) : null }) },
+  };
+  const type = on(screen);
+  for (const [text, sum, fee, buy] of [
+    ['what would a $5,000 trade cost me', '$5,000', '$2.31', '$3.61'],
+    ['what would a $5k trade cost me', '$5,000', '$2.31', '$3.61'],
+    ['was kostet mich ein Trade über 5.000 USD', '$5,000', '$2.31', '$3.61'],
+    ['what would a $250.50 trade cost me', '$250.50', '$0.12', '$0.18'],
+    ['what does a trade cost', '$1,000', '$0.45', '$0.70'],
+    // the preview has no fee for this one, and the next can't be read
+    ['what would a $3 trade cost me', '$1,000', '$0.45', '$0.70'],
+    ['what would a $1.2.3 trade cost me', '$1,000', '$0.45', '$0.70'],
+  ] as const) {
+    type('');
+    type(text);
+    await homeAnswers();
+    expect(says(), text).toContain(`A trade of ${sum}, each way${fee}`);
+    expect(says(), text).toContain(`Buying a coin for ${sum}${buy}`);
+  }
+});

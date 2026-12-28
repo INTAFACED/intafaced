@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { asksTradeCost, inOurWords } from './our-words.ts';
+import { asksTradeCost, inOurWords, tradeCostSize } from './our-words.ts';
 
 // Catches: "what would a 10% drop cost me" answered with a list of fees, because "cost" was heard and the drop wasn't (#19829).
 it.each([
@@ -27,24 +27,39 @@ it.each(['what changed since yesterday', 'What’s changed today?', 'was hat sic
   (typed) => expect(inOurWords(typed)).toBe('why am i up today'),
 );
 
-// Catches: "what would a $1,000 trade cost me" understood by nobody, and with "BTC" in it answered with Bitcoin's price (#19836).
+// Catches: "what would a $1,000 trade cost me" understood by nobody, and with "BTC" in it answered with Bitcoin's price (#19836), and a $5,000 trade
+// answered with what $1,000 costs (#19855).
 it.each([
-  'what does a trade cost',
-  'what would a $1,000 trade cost me',
-  'What does a $1,000 BTC trade cost?',
-  'how much would a 5k trade cost',
-  'what does a trade of $5,000 in bitcoin cost me',
-  'what do trades cost here',
-  'what is the cost of a $1,000 trade',
-  'what are the fees for a trade',
-  'was kostet mich ein Trade über 1.000 $',
-  'Was kostet ein Trade?',
-  'was kostet mich ein Trade von 1000',
-  'was kostet ein BTC-Trade',
-  'wie viel würde mich ein Trade über 1.000 $ kosten',
-])('hears in "%s" what a trade costs', (typed) => {
-  expect(inOurWords(typed)).toBe('what does a trade cost');
-  expect(asksTradeCost(typed)).toBe(true);
+  ['what does a trade cost', null],
+  ['what would a $1,000 trade cost me', '1000'],
+  ['What does a $1,000 BTC trade cost?', '1000'],
+  ['how much would a 5k trade cost', '5000'],
+  ['what would a $5k trade cost me', '5000'],
+  ['what would a $1.5k trade cost me', '1500'],
+  ['what does a trade of $5,000 in bitcoin cost me', '5000'],
+  ['what does a trade of 5.000 USD cost', '5000'],
+  ['what does a $250.50 trade cost', '250.50'],
+  ['what do trades cost here', null],
+  ['what is the cost of a $1,000 trade', '1000'],
+  ['what are the fees for a trade', null],
+  ['was kostet mich ein Trade über 1.000 $', '1000'],
+  ['was kostet mich ein Trade über 5.000 USD', '5000'],
+  ['was kostet mich ein Trade über 1.234,50 $', '1234.50'],
+  ['Was kostet ein Trade?', null],
+  ['was kostet mich ein Trade von 1000', '1000'],
+  ['was kostet ein BTC-Trade', null],
+  ['wie viel würde mich ein Trade über 1.000 $ kosten', '1000'],
+  // no clear amount, or two of them
+  ['what would a $1.2.3 trade cost me', null],
+  ['what would a $0 trade cost me', null],
+  ['what would a $5,000 trade of $200 cost me', null],
+])('hears in "%s" what a trade costs, and its size', (typed, size) => {
+  const heard = inOurWords(typed);
+  expect(heard).toBe(size ? `what does a $${size} trade cost` : 'what does a trade cost');
+  expect(tradeCostSize(typed)).toBe(size);
+  // the answers read the line once more
+  expect(inOurWords(heard)).toBe(heard);
+  expect(asksTradeCost(heard)).toBe(true);
 });
 
 // Catches: a question about fees, or something to do, that is taken for a look at a move.
