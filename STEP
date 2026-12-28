@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await kit.wait(3000); await t.draws(30);
-print(await t.snap('buy-ticket'));
-print((await page.locator('body').innerText()).slice(-900));
-print(await page.evaluate(()=>[...document.querySelectorAll('input')].filter(x=>x.offsetParent).map(x=>[x.getAttribute('aria-label'),x.value,x.placeholder])));
+const input = page.locator('input:visible').nth(1);
+await input.fill('21'); await kit.wait(1500);
+print((await page.locator('body').innerText()).split('Buy HYPE').pop().slice(0,500));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/buy|confirm/i.test(x)));
