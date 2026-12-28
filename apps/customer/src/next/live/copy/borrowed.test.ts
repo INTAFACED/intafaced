@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { behindEach } from '../../base/aside';
+import { bareTradesLine, bareTradesOf } from '../../base/bare-trades';
 import { cmp, sub } from '../../base/dec';
 import { byLoss, moveOf, percentAsked } from '../../base/trade-risk';
 import type { Draft, Known, Plug, Quote } from '../../plug';
@@ -196,6 +198,35 @@ it('moves only what follows the price, and to the last digit', () => {
     ['HYPE', '210'],
     ['USDC', '9985.82'],
   ]);
+});
+
+// Catches: the open result of a trade with money of its own taken off twice, or not at all, before the others are said to share the rest.
+it.each([
+  // 300 was put in and it made 300: 600 of the 1,000 is its own, and 400 is shared
+  ['300', '300'],
+  // all of what was put in was taken out again, and more: -300 and 900 are 600 as well
+  ['-300', '900'],
+])('says a read trade without a stop can cost what the others share: %s put in, %s made', (margin, result) => {
+  const { plug, go } = person();
+  const alone = { ...own, margin, result };
+  const shares = trade({ market: 'ETH-PERP', side: 'long', size: '10', value: '20000', result: '0', leverage: '50', margin: '400' });
+  const guard = { ...stop, market: 'SOL-PERP', trigger: '55', size: '10' };
+  const { positions, account } = readBook(plug, {
+    ...found,
+    dollars: sub('1000', result),
+    trades: [shares, alone],
+    orders: [guard],
+    coins: [],
+  });
+  const said = () => {
+    const [open, money] = [value(positions.read()), value(account.read())];
+    const behind = behindEach(money, open);
+    return [money.equity, behind['ETH-PERP'], bareTradesLine(bareTradesOf(open, { backingEquity: behind }))?.cost];
+  };
+  expect(said()).toEqual(['1000', '400', '400']);
+  // what it makes from here on is its own too, and the others share no more for it
+  go({ 'SOL-PERP': quote('61') });
+  expect(said()).toEqual(['1005.55', '400', '400']);
 });
 
 // Catches: "Prices live" over a price of before the reading, and a price that nobody has as if it were one of now.

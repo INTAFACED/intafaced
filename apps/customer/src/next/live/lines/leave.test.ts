@@ -129,6 +129,24 @@ describe('leave ("Before you go")', () => {
     expect(said(holds({ unread: ['equity'] }))).toMatchObject({ words: unread, stake: '0', unread: true });
   });
 
+  // Catches: "costing up to $3,402" beside a trade that has $402 of them set aside for itself.
+  it('ends the loss of a trade on shared money at what the isolated ones leave: 3,402 − 402 = 3,000', () => {
+    const pos = makePosition({ value: '29857.96', size: '0.3317551' });
+    const alone = makePosition({ market: 'ETH-PERP', marginMode: 'isolated', margin: '402', liquidation: null, room: null });
+    const line = leave(
+      baseFacts({
+        account: {
+          is: 'known',
+          at: MORNING,
+          value: { equity: '3402', free: '0', withdrawable: '0', marginUsed: '402', openProfit: '0' },
+        },
+        positions: { is: 'known', at: MORNING, value: [pos, alone] },
+        worstDay: { 'BTC-PERP': { down: '0.2443', up: '0.2' } },
+      }),
+    );
+    expect(line).toMatchObject({ words: 'BTC’s worst day this year would close your trade, costing up to $3,000.', stake: '3000' });
+  });
+
   it('speaks at any hour (morning, noon, night) using the coin worst day this year, capped at max real loss', () => {
     const danger: Danger = {
       kind: 'no stop',

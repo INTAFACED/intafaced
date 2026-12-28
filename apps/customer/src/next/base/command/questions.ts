@@ -63,6 +63,8 @@ export interface QuestionFacts {
   worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null;
   /** Optional per-market cross-margin backing equity (for multi-list accounts where main equity does not back second lists). */
   backingEquity?: Readonly<Record<MarketId, Dec | null>> | null;
+  /** Each list of markets has money of its own (`Account.apart`), so what the trades of one can lose ends there. */
+  apart?: boolean;
 }
 
 export interface Reply {

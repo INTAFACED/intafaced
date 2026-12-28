@@ -8,6 +8,7 @@ import { urgencyOf } from '../one-line.ts';
 import { safeUnread } from '../safe-short.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
+import { behindEach } from '../aside.ts';
 import { offeredStop, standsAlone } from '../worst-day.ts';
 import { askNoStopButton, stopAction } from '../stop-words.ts';
 import type { Shelf } from './markets.ts';
@@ -190,6 +191,8 @@ function read(s: Seen, q: Question): Row {
     facts.orders = current(p.orders);
     facts.dangers = current(p.dangers);
     facts.equity = a?.inTrading === undefined ? accountAmount(a, 'equity') : a.inTrading;
+    facts.backingEquity = behindEach(a, facts.positions ?? []);
+    facts.apart = a?.apart === true;
     facts.withdrawable = p.money ? current(p.money.mayLeave) : accountAmount(a, 'withdrawable');
     if (q.intent === 'bills' || q.intent === 'runway') {
       from = p.safeMoney?.status;

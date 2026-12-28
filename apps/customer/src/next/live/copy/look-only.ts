@@ -4,6 +4,7 @@
  * It is written out field by field and takes nothing over by itself: what isn't here, the desk doesn't have. So nothing of the person's own account can
  * stand beside the borrowed one, and no order, stop, close or cancel can leave. The desk hides those buttons. This refuses them, whatever a screen does.
  */
+import { behindEach } from '../../base/aside.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { lookedWalk } from '../../base/bare-trades.ts';
 import { leaveReading, lookedAt, lookOnlyWords } from '../../base/borrowed.ts';
@@ -11,7 +12,6 @@ import { stopNoun } from '../../base/stop-words.ts';
 import type { Danger, Draft, Fill, Known, Live, Plug, Preview, Range, Refused } from '../../plug.ts';
 import type { Before, Found } from '../../plug/copy.ts';
 import type { Leaving } from '../../plug/waits.ts';
-import { accountAmount } from '../../base/total.ts';
 import { cell, type Cell } from '../cell.ts';
 import { coinOf } from '../orders/words.ts';
 import { worstDaysOf } from '../risk/worst-days.ts';
@@ -79,7 +79,8 @@ function walkAwayOf({ positions, account }: Pick<Plug, 'positions' | 'account'>)
     const [money, days] = [get(account), get(worst)];
     const worstDay = 'value' in days ? days.value : {};
     const coming = now.value.some(({ market }) => !Object.hasOwn(worstDay, market));
-    const walk = lookedWalk(now.value, { equity: 'value' in money ? accountAmount(money.value, 'equity') : null, worstDay }, coming);
+    const theirs = 'value' in money ? money.value : null;
+    const walk = lookedWalk(now.value, { backingEquity: behindEach(theirs, now.value), apart: theirs?.apart === true, worstDay }, coming);
     const value = {
       words: walk ? '' : 'No trade is open there.',
       stays: { stops: 0, targets: 0, orders: 0 },
