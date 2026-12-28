@@ -1,0 +1,9 @@
+print(await t.long('BTC', 100000, { leverage: 20, stop: false }).catch(e=>e.message));
+const ph = await home('phone'); const p = ph.page;
+const say = async () => (await p.locator('[aria-label="Needs you"], [aria-label="What needs you"]').allInnerTexts()).join(' / ').replace(/\n+/g,' ');
+await p.goto('/home'); await p.waitForTimeout(10000);
+print('phone with trade: ', await say());
+await p.goto('about:blank');
+const l = await home(); await l.page.goto('/home'); await l.page.waitForTimeout(8000);
+await l.page.getByRole('button',{name:'Set auto-sell'}).first().click(); await l.page.waitForTimeout(3000);
+await l.snap('set-auto-sell');
