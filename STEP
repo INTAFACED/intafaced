@@ -1,23 +1,14 @@
-const line = page.getByLabel('Search or say what to do').first();
-const panel = async () => (await page.locator('.palette').first().innerText()).replace(/\s+/g,' ').slice(0,600);
-let block = { whole: true, found: true }; const tries = [];
-await page.route('**/*.js', async (route) => {
+await page.unrouteAll({behavior:'ignoreErrors'});
+t = await home('phone'); const p = t.page; globalThis.pp = p;
+const held = []; globalThis.pheld = held;
+await p.route('**/*.js', async (route) => {
   const name = route.request().url().split('/').pop();
-  const k = /^(found|whole)-/.exec(name)?.[1];
-  if (k) tries.push(name + (block[k] ? ' refused' : ' let'));
-  if (k && block[k]) return route.abort('failed');
+  if (/^(found|whole|finds)-/.test(name)) { held.push(route); return; }
   await route.fallback();
 });
-await page.goto('https://app.local-test.invalid/home', { waitUntil: 'domcontentloaded' });
-await page.waitForTimeout(6000);
-await line.click(); await page.keyboard.type('buy 50 of btc', {delay: 30}); await page.waitForTimeout(2500);
-print('both refused:', await line.inputValue(), '|', await panel(), '|', tries);
-await t.snap('l-search-didnt-load');
-block.found = false;
-await page.getByRole('button', {name: 'Try again'}).click(); await page.waitForTimeout(2500);
-print('after Try again (reader still refused):', await line.inputValue(), '|', await panel(), '|', tries);
-await t.snap('m-reader-didnt-load');
-block.whole = false;
-await line.click(); await page.keyboard.press('End'); await page.keyboard.type('!'); await page.keyboard.press('Backspace'); await page.waitForTimeout(3000);
-print('after next letter:', await line.inputValue(), '|', await panel(), '|', tries);
-await t.snap('n-after-next-letter');
+await p.goto('https://app.local-test.invalid/home', { waitUntil: 'domcontentloaded' });
+await p.waitForTimeout(8000);
+print('held', held.map(h=>h.request().url().split('/').pop()));
+await t.snap('a-home-held');
+const inputs = await p.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(i=>[i.getAttribute('aria-label'),i.placeholder,i.getBoundingClientRect().top]));
+print(inputs);
