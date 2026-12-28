@@ -1,5 +1,3 @@
-const flat = (s) => s.replace(/\s+/g, ' ');
-const got = []; const on = async (r) => { const u = r.url(); if (/line|kept|setting|prefer|worst|candle|dismiss/i.test(u) && r.request().method() !== 'OPTIONS') { const b = await r.text().catch(() => ''); if (/ignored|one-line/.test(b + u + (r.request().postData() ?? ''))) got.push([r.request().method(), u.replace(kit.PUBLIC, '').slice(0, 90), (r.request().postData() ?? '').slice(0, 200), b.slice(0, 500)]); } };
-page.on('response', on); await page.goto(kit.PUBLIC + '/home'); await kit.settlePage(page); await kit.wait(8000); page.off('response', on);
-print(got.map((x) => JSON.stringify(x)).join('\n').replace(/0x[0-9a-f]{8,}/gi, '0x'));
-print(await page.evaluate(async () => { const out = []; for (const [k, v] of Object.entries(localStorage)) if (/ignored|leave:/.test(v)) out.push([k, v.slice(0, 300)]); for (const [k, v] of Object.entries(sessionStorage)) if (/ignored|leave:/.test(v)) out.push(['s', k, v.slice(0, 300)]); return out; }));
+const cp = await import('node:child_process'); const sh = (c) => cp.spawnSync('bash', ['-c', c], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout;
+print(sh('grep -rnE "clearSilence|SILENCE_AFTER|\\.ignored|isSilenced|recordIgnore|recordDismiss" apps packages services --include=*.ts --include=*.tsx --include=*.mjs | grep -v node_modules | cut -c1-210'));
+print(sh('cd apps/customer/src/next && sed -n "/clearSilence/,/^}/p" base/one-line.ts && sed -n "20,58p" base/one-line.ts && grep -n "Escape" -r ui/desk/after ui/desk/one-line.tsx ui/desk/index.tsx | cut -c1-220 && sed -n 1,84p ui/desk/after/Line.tsx'));
