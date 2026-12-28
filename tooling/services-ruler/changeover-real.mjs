@@ -238,7 +238,7 @@ const report = { mode, minutes, venues: venues.map((v, i) => ({
 
 const hears = (a, b) => {
   // What `a` was told, and how much later or never `b`.
-  const rows = { books: 0, booksMissing: 0, booksMissingNear: 0, late: [], lateNear: [], trades: 0, tradesMissing: 0, tradesMissingNear: 0, stretches: [], markSteps: 0, markStepsMissing: 0, markBack: 0, markLater: [], markApart: [], markApartNear: [] };
+  const rows = { books: 0, booksMissing: 0, booksMissingNear: 0, late: [], lateNear: [], trades: 0, tradesMissing: 0, tradesMissingNear: 0, stretches: [], markSteps: 0, markStepsMissing: 0, markStepsMissingAt: [], tradesMissingAt: [], markBack: 0, markLater: [], markApart: [], markApartNear: [] };
   for (const s of watched) {
     const [from, to] = [began, until - 5_000];
     // The five best steps of each side with their sizes are hardly ever the same twice, so they name the book.
@@ -253,7 +253,7 @@ const hears = (a, b) => {
       else (near(e.at) ? rows.lateNear : rows.late).push(Math.max(0, when - e.at));
     }
     const ids = new Set(b.trades.get(s).map((t) => t.id));
-    for (const t of a.trades.get(s)) if (!t.refused && t.at >= from && t.at <= to) { rows.trades += 1; if (!ids.has(t.id)) { rows.tradesMissing += 1; if (near(t.at)) rows.tradesMissingNear += 1; } }
+    for (const t of a.trades.get(s)) if (!t.refused && t.at >= from && t.at <= to) { rows.trades += 1; if (!ids.has(t.id)) { rows.tradesMissing += 1; if (rows.tradesMissingAt.length < 200) rows.tradesMissingAt.push([s, t.at]); if (near(t.at)) rows.tradesMissingNear += 1; } }
     // Each step of the mark: how much earlier or later `b` said it, or that it never did, and whether one of them ever went back to the step before.
     const steps = (v) => v.marks.get(s).filter((e) => !e.refused).filter((e, i, l) => i === 0 || e.said !== l[i - 1].said);
     const [p, q] = [steps(a), steps(b)];
@@ -261,7 +261,7 @@ const hears = (a, b) => {
       if (e.at < from || e.at > to) continue;
       rows.markSteps += 1;
       const when = q.filter((o) => o.said === e.said && Math.abs(o.at - e.at) < 6_000).reduce((best, o) => (best === null || Math.abs(o.at - e.at) < Math.abs(best - e.at) ? o.at : best), null);
-      if (when === null) rows.markStepsMissing += 1; else rows.markLater.push(when - e.at);
+      if (when === null) { rows.markStepsMissing += 1; if (rows.markStepsMissingAt.length < 200) rows.markStepsMissingAt.push([s, e.at, near(e.at)]); } else rows.markLater.push(when - e.at);
     }
     rows.markBack += p.filter((e, i) => i > 1 && e.said === p[i - 2].said && e.at - p[i - 1].at < 1_000).length;
     // How long the two marks say something different at a stretch.
