@@ -1,5 +1,5 @@
 import { madeInCents } from '../../base/total.ts';
-import { groupReasons, halfOf } from '../columns/half.ts';
+import { groupReasons, halfNow, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
 import { several, shareCovered } from '../../base/cover.ts';
 import { currentStop, positionsWithExits } from '../../base/held.ts';
@@ -124,7 +124,6 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ] as [string, Page, string?][])
       : []),
   ];
-  const half = market && halfOf(plug, market, a.symbol);
   const acts: [string, Any, string?][] = market
     ? [
         [
@@ -133,8 +132,8 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           /* bright only when it is certain that there is none */ stop || guards !== 'known' ? '' : 'main',
         ],
         // how much is said already: straight to the review, as from a row on Home and from what is typed
-        ...(half ? [['Close half', sure(half.draft), 'half-size'] as [string, Page, string]] : []),
-        ['Close', sure({ do: 'close', market, share: '1', kind: 'market' })],
+        ['Close half', sure({ do: 'close', market, share: '0.5', kind: 'market' }), 'half-size'],
+        ['Close', sure({ do: 'close', market, share: '1', kind: 'market' }), 'close-all'],
       ]
     : own.slice(0, 3);
   // A coin they own can have a stop and a target too. Beside a trade in it they stand with what else there is.
@@ -263,19 +262,15 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             market={future}
             at={at}
             spot={spot}
-            or={acts.map(([w, page, k]) => (
-              <button
-                key={w}
-                type="button"
-                aria-label={w}
-                aria-description={k === 'half-size' && half ? half.amount : undefined}
-                className={k ?? ''}
-                onClick={() => go(page)}
-              >
-                {w}
-                {k === 'half-size' && half ? <small>{half.amount}</small> : null}
-              </button>
-            ))}
+            or={acts.map(([w, page, k]) =>
+              market && k === 'half-size' ? (
+                <CloseHalf key={w} market={market} symbol={a.symbol} go={go} />
+              ) : (
+                <button key={w} type="button" aria-label={w} className={k ?? ''} onClick={() => go(page)}>
+                  {w}
+                </button>
+              ),
+            )}
           />
           <button type="button" className={`dots${more ? ' on' : ''}`} aria-label="More" aria-expanded={more} onClick={() => turn(!more)}>
             {more ? (
@@ -291,6 +286,32 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         </div>
       </div>
     </>
+  );
+}
+/** Has its place from the first picture of the trade, so that "Close" beside it never moves. Until its size is known it says so and opens nothing. */
+export function CloseHalf({ market, symbol, go }: { market: string; symbol: string; go: (page: Page) => void }): JSX.Element {
+  const plug = usePlug();
+  useLive(plug.positions);
+  const half = halfNow(plug, market, symbol),
+    ready = 'draft' in half;
+  // Only until the size is read: after that it changes with the position alone.
+  useKnown(ready ? undefined : plug.previewChanges);
+  return (
+    <button
+      type="button"
+      aria-label="Close half"
+      aria-description={
+        ready ? half.amount : half.not === 'small' ? 'This trade is too small to close half of it' : 'Reading how much that is'
+      }
+      aria-disabled={!ready || undefined}
+      className="half-size"
+      onClick={() => {
+        if (ready) go({ k: 'sure', draft: half.draft });
+      }}
+    >
+      Close half
+      <small>{ready ? half.amount : half.not === 'small' ? 'too small' : 'reading…'}</small>
+    </button>
   );
 }
 /** The chart with what is his on it, and the price he points at. Only this is drawn again while the finger moves. */
