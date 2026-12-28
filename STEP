@@ -1,12 +1,5 @@
-await page.locator('.marginFace').first().click();
-await page.waitForTimeout(800);
-await page.getByRole('button',{name:'Isolated',exact:true}).click();
-const pop = page.locator('.marginChoices');
-print(await pop.innerText());
-await pop.getByRole('button',{name:'2×'}).click().catch(e=>print(e.message));
-await page.keyboard.press('Escape');
-await page.waitForTimeout(800);
-print(await page.locator('.marginFace').allInnerTexts());
+const inp = page.getByLabel('How much can you lose?');
+await inp.fill('200');
+await page.waitForTimeout(2500);
 const tk = page.locator('.marginFace').locator('xpath=ancestor::*[.//input][1]');
 print(await tk.innerText());
-print(await tk.locator('input').evaluateAll(e=>e.map(x=>({l:x.getAttribute('aria-label')||x.labels?.[0]?.innerText,p:x.placeholder,v:x.value}))));
