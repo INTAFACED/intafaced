@@ -7,8 +7,7 @@ import { bareTradesLine, bareTradesOf } from './bare-trades.ts';
 const three = (equity: string | null): Short => ({ equity, marginUsed: '0', free: equity });
 const account = (equity: string | null, together?: Account['together']): Account => ({
   ...three(equity),
-  withdrawable: equity,
-  everything: equity,
+  withdrawable: '0',
   openProfit: '0',
   ...(together ? { together } : {}),
 });
