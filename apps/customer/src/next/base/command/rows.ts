@@ -39,7 +39,7 @@ import { price, size } from '../format.ts';
 import { lastPress } from '../last-press.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
-import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, typedOf } from './match.ts';
+import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
 import { ownMoney } from './own-money.ts';
@@ -1091,15 +1091,18 @@ export function find(s: Seen, words: string): readonly Group[] {
     if (f !== null) hit('yours', orderRow(s, o, names.by), f, -1);
   }
   // The best few of the past, newest first, and only those become rows.
-  list(s.plug.trades)
-    .slice(0, 400)
+  const past = list(s.plug.trades),
+    newest = LAST.test(typed) && past.length > 0,
+    asWhole = PAST.test(typed);
+  past
+    .slice(0, newest ? 1 : 400)
     .flatMap((t, i) => {
-      const f = extra(t.market, `trade trades history past closed ${t.side} ${t.ended}`);
+      const f = newest || asWhole ? EXACT : extra(t.market, `trade trades history past closed ${t.side} ${t.ended}`);
       return f === null ? [] : [{ t, i, f }];
     })
     .sort((a, b) => a.f - b.f || a.i - b.i)
     .slice(0, MOST.past)
-    .forEach((x) => hit('past', tradeRow(s, x.t, names.by), PAST.test(typed) ? EXACT : x.f, -x.i));
+    .forEach((x) => hit('past', tradeRow(s, x.t, names.by), x.f, -x.i));
   list(s.plug.dangers).forEach((d, i) => {
     hit('now', dangerRow(s, d, names.by), fits(q, namedOnce('what can hurt me', `danger risk hurts how much could i lose ${d.words}`)), -i);
   });
@@ -1112,11 +1115,14 @@ export function find(s: Seen, words: string): readonly Group[] {
     }
   for (const p of s.places()) {
     const f = fits(q, namedOnce(p.title, `${p.also ?? ''} ${PLACES[p.kind]}`, p.called));
-    if (f !== null || wanted(`place:${p.id}`)) hit('go', placeRow(s, p), f);
+    // The page of all of them stands under them, and in their place while there are none.
+    const all = p.id === 'activity' && (asWhole || LAST.test(typed));
+    if (f !== null || all || wanted(`place:${p.id}`)) hit('go', placeRow(s, p), all ? BEGUN : f);
   }
   // Pasting an address needs one: for the same words, a public account that is ready to look at comes first.
   for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)), x.row.id === 'step:look' ? -1 : 0);
-  for (const x of offers) hit(PART[x.row.id.slice(0, x.row.id.indexOf(':'))] ?? 'do', x.row, fits(q, x.names));
+  for (const x of offers)
+    hit(PART[x.row.id.slice(0, x.row.id.indexOf(':'))] ?? 'do', x.row, x.about && !speaksOf(q, x.about) ? null : fits(q, x.names));
   for (const r of topics(s, text)) if (!typedNow && !line) hits.push({ part: 'help', row: r, tier: GAPPED, weight: 0 });
   // A line that only waits for a reading is understood: nothing else takes its place, or Enter would write other words than were typed.
   const waits = (line?.thing as Line | undefined)?.said.problems.some((x) => x.reading);
@@ -1138,6 +1144,7 @@ export function find(s: Seen, words: string): readonly Group[] {
     lost = !NEGATED.test(typed) && (risk || (line?.off && !(line!.thing as Line).word && !about && !/\d/.test(typed)));
   const other = (h: Hit): boolean =>
     (risk && h.part === 'now') ||
+    (h.part === 'past' && (asWhole || newest)) ||
     ((h.part === 'do' || h.part === 'go') && !h.row.off && (h.tier === -1 || h.tier === -2 || (h.tier <= WORDS && typed.includes(' '))));
   const elsewhere = !!lost && hits.some(other);
   // And what the line already does doesn't stand there a second time.
@@ -1306,6 +1313,9 @@ function menuOf(s: Seen, names: Shelf, id: MarketId): { from: Row; act: Act }[] 
 }
 /** Asked for as a whole. */
 const PAST = /^(my |past |closed |last )*(trades|history|past|journal)$/;
+/** The one that ended last, in English and in German. */
+const LAST =
+  /^(?:(?:show|see|open|find|zeige?)(?: me| mir)? )?(?:(?:my|the|mein|meinen|der|den) )?(?:last|latest|newest|most recent|letzte[rn]?|neueste[rn]?) (?:closed |geschlossene[rn]? )?trade$/;
 const SMALL = new Set('to my the on of in for from a it at is and with please'.split(' '));
 /** "add btc to watchlist", "star eth", "isolated sol": anything in the menu of a market, said with its name. */
 function actRows(s: Seen, names: Shelf, typed: string): Row[] {
