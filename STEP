@@ -1,8 +1,4 @@
-await page.getByRole('button', { name: /^Esc$/ }).filter({visible:true}).first().click().catch(e=>print('esc', e.message.slice(0,80)));
-await page.waitForTimeout(1500);
-await t.snap('desk-after-esc');
-for (const s of await page.getByText(/Your auto-sell sold/).filter({visible:true}).all()) print('DESK', await s.innerText());
-await page.getByRole('tab',{name:'Closed trades'}).or(page.getByRole('button',{name:'Closed trades'})).filter({visible:true}).first().click();
-await page.waitForTimeout(2000);
-await t.snap('desk-closed');
-print((await page.locator('body').innerText()).split('Closed trades')[1]?.slice(0,900));
+await page.getByRole('button', { name: /Closed 1\.2895 ETH/ }).filter({visible:true}).first().click();
+await page.waitForTimeout(3000);
+await t.snap('receipt');
+print('again', await page.getByRole('button', { name: /done it differently/i }).filter({visible:true}).count());
