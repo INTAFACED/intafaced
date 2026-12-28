@@ -34,7 +34,7 @@ export function CloseHalf({ market, symbol, go }: { market: string; symbol: stri
 export const Reads = ({ places, says = 'reading…' }: { places: number; says?: string }): JSX.Element => (
   <>
     {Array.from({ length: places }, (_, i) => (
-      <span key={i} className="reads" aria-hidden={i > 0 || undefined}>
+      <span key={i} className="reads" aria-hidden={i > 0 || !says || undefined}>
         {says}
       </span>
     ))}
