@@ -1,11 +1,17 @@
-const watch = (n=60) => page.evaluate((n) => new Promise(done => { let s=''; let k=0; const id=setInterval(()=>{ s+= document.querySelector('.priceStudy')?'#':'.'; if(++k===n){clearInterval(id); done(s);} }, 500); }), n);
+const watch = (n) => page.evaluate((n) => new Promise(done => { let s=''; let k=0; const id=setInterval(()=>{ s+= document.querySelector('.priceStudy')?'#':'.'; if(++k===n){clearInterval(id); done(s);} }, 500); }), n);
 const rows = page.locator('.depth [data-price]').filter({ visible: true });
-await page.mouse.move(700, 880); await rows.nth(1).focus(); await page.keyboard.press('Escape');
-const opened = t.ctx.waitForEvent('page', { timeout: 8000 }).catch(()=>null);
-await page.keyboard.press('Alt+O');
-const w = await opened; if (!w) return 'no window';
-await page.waitForTimeout(3000); await w.close(); await page.waitForTimeout(3000);
-await page.mouse.move(700, 880); await rows.nth(4).hover(); print('after pop out + close, held 40s:', await watch(80));
-await page.mouse.move(700, 880); await rows.nth(9).hover(); print('another row 10s:', await watch(20));
-const lv = page.locator('.ladderStudy [data-price]').filter({ visible: true });
-await page.mouse.move(700, 880); await lv.first().hover(); print('levels row 10s:', await watch(20));
+for (let round = 1; round <= 2; round++) {
+  await page.mouse.move(700, 880); await rows.nth(1).focus(); await page.keyboard.press('Escape');
+  const opened = t.ctx.waitForEvent('page', { timeout: 8000 }).catch(()=>null);
+  await page.keyboard.press('Alt+O');
+  const w = await opened; if (!w) return 'no window';
+  await w.setViewportSize({ width: 360, height: 700 }); await page.waitForTimeout(3000);
+  const r = w.locator('[data-price]');
+  await r.nth(3).hover(); await page.waitForTimeout(800);
+  const a = await w.evaluate(()=>!!document.querySelector('.priceStudy'));
+  await r.nth(12).hover(); await page.waitForTimeout(800);
+  const b = await w.evaluate(()=>!!document.querySelector('.priceStudy'));
+  await w.close(); await page.waitForTimeout(3000);
+  await page.mouse.move(700, 880); await rows.nth(4).hover(); print('round', round, 'in window', a, b, '| back on desk 30s:', await watch(60));
+}
+await page.waitForTimeout(20000); await page.mouse.move(700, 880); await rows.nth(4).hover(); print('later:', await watch(40));
