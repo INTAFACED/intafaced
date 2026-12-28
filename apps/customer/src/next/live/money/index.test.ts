@@ -2281,6 +2281,75 @@ describe('whose money it is', () => {
       expect(said).toEqual([0, ['known', '5', '0'], ...then, told, ['known', '5', '-5']]);
     },
   );
+  // Catches: a last day that nobody knows any more, until the page is opened again (an outside reader, 28 Dec 2026).
+  it.each([
+    ['the list lost a payment that came after the page was opened', 5, [], ['1148.5', '1156.5']],
+    ['a coin came that no list ever tells of', 0, [{ symbol: 'ETH', token: null, amount: '0.005' }], ['1158.5', '1166.5']],
+  ])('knows the last day a day after %s', async (_, after, gift, day) => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: Date.parse('2026-12-28T00:00:00Z') });
+    onTestFinished(() => void vi.useRealTimers());
+    const began = Date.now();
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    beside('0xann');
+    w.answers.set('next-deposits:0xann', ok([]));
+    const { value } = (w.answers.get('passage') as { data: { value: { rows: Record<string, unknown>[] } } }).data;
+    const paid = [5, 8].map((amount, i) => {
+      const [hash, block] = [`0x${amount}`, 10 + i * 1_100];
+      return { ...value.rows[1], id: hash, hash, block, at: began + (i * 2 + 0.5) * 3_600_000, amount: String(amount) };
+    });
+    const { change } = await import('./then');
+    const [today, week] = [change('1D', 'everything'), change('1W', 'everything')];
+    /** The wallet and its list are read once more, `hours` after the page was opened. `from`: when the list begins. */
+    const reads = (hours: number, block: number, dollars: string, coins: object[] = [], from = 0) => {
+      vi.setSystemTime(began + hours * 3_600_000);
+      vi.advanceTimersByTime(0);
+      const line = (...of: [number, string][]) => ({
+        known: true,
+        value: of.map(([days, value]) => ({ at: new Date(Date.now() - days * 86_400_000).toISOString(), value })),
+      });
+      const record = { pnl: line([5, '0'], [1.01, '20.5'], [0, '20.5']), accountValue: line([5, '0'], [1.01, '1020.5'], [0, '1020.5']) };
+      alwaysAt('ETH-USDC', '2000');
+      const rows = paid.filter((one) => one.block <= block && one.at >= from);
+      const now = {
+        wallet: { block: String(block), rows: [{ symbol: 'USDC', token: '0xdollar', amount: dollars }, ...coins], unread: [] },
+      };
+      for (const [key, one] of Object.entries({ ...now, passage: { ...value, from, to: block, rows } }))
+        w.answers.set(key, { ...ok(one), at: Date.now() });
+      for (const range of ['day', 'week', 'week', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, ok(record));
+      for (const [key, one] of w.answers)
+        for (const [name, reading] of w.readings) if (name.replace(/^next-|:.*/g, '') === key || name === key) reading.set(one);
+      return [today.read(), week.read()].map((now) =>
+        'value' in now ? [now.is, now.value.from, now.value.to] : 'why' in now ? now.why : now.is,
+      );
+    };
+    reads(0, 5, '123');
+    onTestFinished(today.watch(() => undefined));
+    onTestFinished(week.watch(() => undefined));
+    for (const one of w.polls)
+      one.set({ value: { value: { 'ETH-USDC': { mark: '2000', last: '2000', changePct: '0' }, markets: [] } }, at: 2 });
+    expect(reads(0.6, 20, '128')).toEqual([
+      ['known', '1143.5', '1148.5'],
+      ['known', '1123', '1148.5'],
+    ]);
+    // after a minute nobody knows it, and from then on only what lies before it isn't known
+    for (const hours of [1, 1.017, 1.02]) reads(hours, hours * 1_000, '128', gift);
+    if (gift.length > 0)
+      expect(week.read()).toEqual({ is: 'unknown', why: 'What moved in your wallet on Base Sepolia before then isn’t listed.' });
+    reads(2.6, 1_120, '136', gift);
+    const its = { is: 'known', value: { from: day[0], to: day[1] } };
+    const from = after && paid[0]!.at + 1_000;
+    // what was said before stands for a minute, so it is asked again after that
+    for (const [hours, block] of [
+      [25.6, 9_000],
+      [25.63, 9_050],
+    ] as const)
+      reads(hours, block, '136', gift, from);
+    expect(today.read()).toMatchObject(its);
+    // and the next payment has a minute of its own
+    reads(25.64, 9_100, '131', gift, from);
+    expect(today.read()).toMatchObject(its);
+  });
   // Catches: a week that is old for a minute, and then not known, because the price of a coin came later than the coin.
   it('waits for nothing when a coin in the wallet gets its price', async () => {
     account('0xann', 'ann', '1020.5');

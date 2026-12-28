@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { dec } from '../../../data/decimal';
 import { createBehind, createByBlock } from './behind';
 
@@ -70,6 +70,71 @@ describe('a wallet whose balance and list say their block', () => {
       ),
     ).toBe(false);
   });
+  // Catches: a past that nobody knows any more until the page is opened again, because the list has dropped a payment that came since then: it was still
+  // held against the balance of that moment (an outside reader, 28 Dec 2026).
+  it('compares with the last balance that agreed, so a list may drop what it told since the first one', () => {
+    const behind = wallet();
+    const [five, eight] = [
+      { ...paid('5', 110), at: 1 },
+      { ...paid('8', 130), at: 2 },
+    ];
+    const since = (block: number, from: number) => at(block, block).map((one) => ({ ...one, from }));
+    expect(behind('ann', lies('123'), came, since(100, 0))).toBe(false);
+    expect(behind('ann', lies('128'), [...came, five], since(120, 0))).toBe(false);
+    expect(behind('ann', lies('136'), [...came, five, eight], since(140, 0))).toBe(false);
+    expect(behind('ann', lies('136'), [eight], since(150, 2))).toBe(false);
+    // it began later, and lacks what it would have to tell
+    expect(behind('ann', lies('136'), [], since(160, 2))).toBe('came');
+    expect(behind('ann', lies('131'), [eight], since(170, 2))).toBe('went');
+    expect(behind('ann', lies('131'), [eight, { ...paid('-5', 165), at: 3 }], since(180, 2))).toBe(false);
+  });
+  // Catches: the same after a coin that a contract paid out and that no list ever tells of.
+  it('goes on after a minute from what no list tells, and says since when, until one tells it after all', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+    onTestFinished(() => void vi.useRealTimers());
+    const behind = wallet();
+    const later = (seconds: number) => void vi.setSystemTime(1_000_000 + seconds * 1_000);
+    expect(behind('ann', lies('123'), came, at(100, 100))).toBe(false);
+    expect(behind('ann', lies('133'), came, at(110, 112))).toBe('came');
+    later(60);
+    expect(behind('ann', lies('133'), came, at(140, 140))).toBe('came');
+    // the list doesn't reach this balance yet
+    later(75);
+    expect(behind('ann', lies('133'), came, at(147, 140))).toBe('came');
+    later(80);
+    expect(behind('ann', lies('133'), came, at(147, 150))).toBe(1_000_000);
+    // the next payment is noticed as before
+    expect(behind('ann', lies('128'), came, at(155, 150))).toBe('went');
+    const sent = [...came, paid('-5', 152)];
+    expect(behind('ann', lies('128'), sent, at(155, 160))).toBe(1_000_000);
+    expect(behind('ann', lies('128'), [...sent, paid('10', 105)], at(165, 170))).toBe(false);
+  });
+  it('compares with no balance that the list hasn’t reached, also not after a minute', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+    onTestFinished(() => void vi.useRealTimers());
+    const behind = wallet();
+    expect(behind('ann', lies('123'), came, at(100, 100))).toBe(false);
+    expect(behind('ann', lies('133'), came, at(110, 112))).toBe('came');
+    vi.setSystemTime(1_075_000);
+    expect(behind('ann', lies('133'), came, at(147, 140))).toBe('came');
+    // as much went out again, and the list tells only that
+    expect(behind('ann', lies('123'), came, at(149, 140))).toBe(false);
+    expect(behind('ann', lies('123'), [...came, paid('-10', 148)], at(150, 152))).toBe('came');
+  });
+  it('gives up nothing that only the wallet doesn’t show yet, however long that takes', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+    onTestFinished(() => void vi.useRealTimers());
+    const behind = wallet();
+    const sent = [...came, paid('-5', 105)];
+    expect(behind('ann', lies('123'), came, at(100, 100))).toBe(false);
+    expect(behind('ann', lies('118'), came, at(106, 100))).toBe('went');
+    expect(behind('ann', lies('123'), sent, at(104, 110))).toBe('coins');
+    vi.setSystemTime(1_200_000);
+    expect(behind('ann', lies('123'), sent, at(104, 200))).toBe('coins');
+    // and the next one that no list tells of has a minute of its own
+    expect(behind('ann', lies('128'), sent, at(205, 210))).toBe('came');
+    expect(behind('ann', lies('118'), sent, at(210, 215))).toBe(false);
+  });
   it('goes on from a balance of an earlier block, as after a test network began anew', () => {
     const behind = wallet();
     expect(behind('ann', lies('123'), came, at(100, 100))).toBe(false);
@@ -101,7 +166,7 @@ describe('a wallet whose balance and list say their block', () => {
     expect(behind('ann', lies('123'), came, reads(100))).toBe(false);
     expect(behind('ann', [...lies('123'), dai, hat], came, reads(110))).toBe(false);
     expect(behind('ben', lies('123'), came, at(100, 100))).toBe(false);
-    expect(behind('ben', [...lies('123'), hat], came, at(110, 110))).toBe(false);
+    expect(behind('ben', [...lies('123'), hat], came, at(105, 110))).toBe(false);
     expect(behind('ben', [...lies('123'), hat, dai], came, at(110, 110))).toBe('came');
     // its price is there now, and by then its list told of it too
     const told = [...came, { ...paid('5000', 105), asset: 'HAT' }, { ...paid('50', 106), asset: 'DAI' }];

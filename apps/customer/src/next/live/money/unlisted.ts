@@ -159,7 +159,7 @@ function inWalletNow(get: Get, isBehind: ReturnType<typeof createByBlock>): Behi
   });
   const moves = inWallet(lists.value.moved).flatMap(({ id, at, on, block, where, legs }) => {
     const flies = isFlying(id, flying) || (where === 'spending' && at > Date.now() - SENT_MS);
-    return legs.flatMap((leg) => (leg.where === 'wallet' ? [{ ...leg, id, on, block, flies }] : []));
+    return legs.flatMap((leg) => (leg.where === 'wallet' ? [{ ...leg, id, at, on, block, flies }] : []));
   });
   const reads = lists.value.passages.flatMap(({ network: on, to, coins, from }) =>
     to === null ? [] : [{ on, to, coins, from, block: blocks?.[on] }],
@@ -169,11 +169,11 @@ function inWalletNow(get: Get, isBehind: ReturnType<typeof createByBlock>): Behi
 }
 // each has its own memory: a past is only worked out once the exchange's record is there, and its first look is of that moment
 const [forPast, forSums, waited] = [createByBlock(ONE), createByBlock(ONE), createWait()];
-/** `wrong`: what was told of the past until now isn't right either. */
-export const walletBehind = derive((get): Wait | 'wrong' => {
+/** `wrong`: what was told of the past until now isn't right either. A time: nobody waits, but what lay there before it isn't known. */
+export const walletBehind = derive((get): Wait | 'wrong' | Time => {
   const behind = inWalletNow(get, forPast);
-  const wait = waited(get, whichOne(get), behind !== false);
-  return behind === 'wrong' && wait !== 'over' ? behind : wait;
+  const wait = waited(get, whichOne(get), typeof behind === 'string');
+  return typeof behind === 'number' || (behind === 'wrong' && wait !== 'over') ? behind : wait;
 });
 let asked = false;
 /** Money came into the wallet that its list doesn't tell of yet: "$0 came in" beside $249 that did (a walk, 28 Dec 2026). Asks for that list at once. */

@@ -523,6 +523,11 @@ function groundNow(key: string, firstOnly: boolean) {
   });
 }
 const older = (where: string) => `What moved ${where} was read before your balance changed, so what changed it isn’t known.`;
+/** Something moved in the wallet then that no list tells of, so they tell its past only from there on. */
+const listedFrom = (lists: Listed, at: Time): Listed => ({
+  ...lists,
+  passages: lists.passages.map((one) => (one.from === null ? one : { ...one, from: Math.max(one.from, at) })),
+});
 function groundFor(key: string, firstOnly = false) {
   const [now, of] = [groundNow(key, firstOnly), key.split(' ')[1] as Of];
   if (of === 'trading') return now;
@@ -535,14 +540,15 @@ function groundFor(key: string, firstOnly = false) {
       return is;
     }
     // the wallet only once there is a past, also while the coins wait: before that nobody was told anything that has to stand
-    const waits = [coins, !atExchange(of) && get(walletBehind)];
+    const wallet = !atExchange(of) && get(walletBehind);
+    const waits = [coins, typeof wallet === 'string' && wallet];
     const over = waits.indexOf('over');
     if (over >= 0) return { missing: 'unread', why: older(['at the exchange', 'in your wallet'][over]!), over: true };
     // what was known before something moved is still true of every moment before it
     if (waits.includes('wrong')) last = null;
     if (waits.some(Boolean)) return last?.whose !== whose ? LOADING : waits.includes('late') ? { ...last.is, late: true } : last.is;
-    last = { whose, is };
-    return is;
+    last = { whose, is: typeof wallet === 'number' ? { ...is, value: { ...is.value, lists: listedFrom(is.value.lists, wallet) } } : is };
+    return last.is;
   });
 }
 const ground = perKey(groundFor);
