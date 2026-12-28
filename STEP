@@ -1,16 +1,10 @@
 t = await open('phone'); page = t.page;
-await page.addInitScript(() => {
-  window.__c = {raf: 0, draw: 0};
-  const gp = WebGL2RenderingContext.prototype.getParameter;
-  WebGL2RenderingContext.prototype.getParameter = function (p) { return p === 0x9246 || p === 0x1F01 ? 'Apple GPU' : gp.call(this, p); };
-  const clr = WebGL2RenderingContext.prototype.drawArraysInstanced;
-  WebGL2RenderingContext.prototype.drawArraysInstanced = function (...a) { window.__c.draw++; return clr.apply(this, a); };
-  const r = window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = (f) => r((n) => { window.__c.raf++; f(n); });
-});
-await page.reload(); await page.locator('input[aria-label="Search or say what to do"]').waitFor({timeout: 90000}); await page.waitForTimeout(5000);
-const count = () => page.evaluate(() => new Promise((ok) => { const a = {...window.__c}; setTimeout(() => ok({rafPerS: (window.__c.raf - a.raf) / 3, paneDrawsPerS: (window.__c.draw - a.draw) / 3}), 3000); }));
-print('flowing, at rest', await count());
-print(await t.snap('g-home'));
-await page.mouse.move(195, 500); await page.mouse.wheel(0, 500); await page.waitForTimeout(350); print(await t.snap('g-scrolling'));
-await page.waitForTimeout(2000); print('after scroll', await count()); print(await t.snap('g-scrolled'));
+const panes = () => page.evaluate(() => document.querySelectorAll('canvas').length);
+await t.go('/money'); await page.waitForTimeout(3000); print(await t.snap('g-money'));
+await page.getByRole('button', {name: /^Add|Add money|^Deposit/}).first().click({timeout: 8000}).catch(e => print('noadd', String(e).slice(0,100)));
+await page.waitForTimeout(250); print(await t.snap('g-sheet-rising'));
+await page.waitForTimeout(3000); print(await t.snap('g-sheet'));
+await page.keyboard.press('Escape'); await page.waitForTimeout(2500); print(await t.snap('g-sheet-gone'));
+await page.setViewportSize({width: 844, height: 390}); await page.waitForTimeout(2500); print(await t.snap('g-turned'));
+await page.setViewportSize({width: 390, height: 844}); await page.waitForTimeout(2500); print(await t.snap('g-back'));
+await t.go('/markets').catch(e=>print(String(e).slice(0,200))); await page.waitForTimeout(3000); print(await t.snap('g-markets'));
