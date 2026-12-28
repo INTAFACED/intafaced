@@ -1,0 +1,18 @@
+const laptop = await open('laptop');
+await laptop.go('/trade');
+const lp = laptop.page;
+for (const name of ['Indexes', 'Currencies']) {
+  await lp.getByRole('tab', { name, exact: true }).click();
+  await lp.waitForTimeout(1500);
+  print('laptop', name, await lp.locator('.w-head').innerText());
+  print((await lp.locator('.m-row').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')));
+  print(await laptop.snap('laptop-' + name));
+}
+const phone = await open('phone');
+await phone.go('/trade');
+for (const name of ['Week', 'Month']) {
+  await phone.page.getByRole('tab', { name, exact: true }).tap();
+  await phone.page.waitForTimeout(1500);
+  print('phone', name, (await phone.page.locator('.markets').innerText()).slice(0, 300));
+  print(await phone.snap('phone-' + name));
+}
