@@ -1,0 +1,6 @@
+print('BTC', (await t.long('BTC', 3000, { stop: false, leverage: 5 }).catch((e) => 'FAIL ' + e.message.slice(0, 200))).slice(0, 80));
+print('SOL', (await t.long('SOL', 800, { stop: '57' }).catch((e) => 'FAIL ' + e.message.slice(0, 200))).slice(0, 80));
+for (let i = 0; i < 5 && await page.getByRole('dialog').count(); i++) { await page.keyboard.press('Escape'); await kit.wait(250); }
+await page.getByText('What can hurt me?').filter({ visible: true }).last().click(); await kit.wait(3500); print('laptop window', (await page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 260)); await t.snap('own-window');
+const ph = await home('phone'); const q = ph.page; await kit.wait(5000);
+const b = (await q.locator('body').innerText()).replace(/\s+/g, ' '); print('phone Home', b.slice(Math.max(0, b.search(/Before you leave|leave it alone|Nothing needs/) - 20)).slice(0, 260)); await q.screenshot({ path: kit.here.out + '/own-phone-home.png' });
