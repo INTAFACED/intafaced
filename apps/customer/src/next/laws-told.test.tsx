@@ -7241,8 +7241,6 @@ const KNOWN: readonly (readonly [view: RegExp, line: RegExp, only: RegExp])[] = 
   [/ trades$/, /^no (auto-sell|target)$/, /"orders|positions/],
   [/ share BTC-PERP$/, /^none$/, /"orders|positions|"old"/],
   [/^phone exit BTC/, /^Set a target$/, /"orders|positions/],
-  // #19366
-  [/ worth$/, /^(Every trade has its auto-(close|sell)|No trade is open)\.$/, /"orders/],
   // True: a day on which no trade ended.
   [/^glass activity$/, /^\$0\.00$/, /\{\}/],
   // The costs of a trade of which only some fills are there.

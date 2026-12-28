@@ -5,7 +5,7 @@ import { coinIn, entry, guarding, movesOf, resting, withWaits, type Coin, type C
 import { countedIn, inCents, totalOf } from '../../base/total.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Place } from '../../plug/money.ts';
-import type { Dec, Holding, Market, MarketId, Order, Plug, Position, Quote, WhatIf } from '../../plug.ts';
+import type { Dec, Holding, Known, Market, MarketId, Order, Plug, Position, Quote, WhatIf } from '../../plug.ts';
 import { useKept, useOn } from '../columns/kept.ts';
 import { held } from './figures.ts';
 
@@ -43,6 +43,8 @@ function ownOf(all: readonly Holding[]): Map<string, Own> {
 export interface Now {
   quotes: Readonly<Record<MarketId, Quote>>;
   positions: ReadonlyMap<MarketId, Position>;
+  /** How sure that is: without an answer the list above is empty too, and nobody may call that "no trade". */
+  positionsRead: Known<unknown>['is'];
   /** One for each thing in each place, with what is on its way there in it. */
   holdings: ReadonlyMap<string, Holding>;
   /** The same as they were read: what is on its way to a place stands beside what lies there. */
@@ -81,10 +83,12 @@ export function readNow(plug: Plug): Now {
     a = held(account.read()),
     quotes = held(plug.quotes.read()) ?? {},
     orders = held(plug.orders.read()) ?? [],
-    markets = new Map((held(plug.markets.read()) ?? []).map((m) => [m.id, m]));
+    markets = new Map((held(plug.markets.read()) ?? []).map((m) => [m.id, m])),
+    positions = plug.positions.read();
   return {
     quotes,
-    positions: new Map((held(plug.positions.read()) ?? []).map((p) => [p.market, p])),
+    positions: new Map((held(positions) ?? []).map((p) => [p.market, p])),
+    positionsRead: positions.is,
     holdings: inPlaces(holdings),
     each: holdings,
     coins: ownOf(holdings),
