@@ -1,0 +1,2 @@
+await page.getByRole('button',{name:/Borrow a public account/}).first().click(); await t.draws(120); await page.waitForTimeout(10000); await t.draws(60); await t.snap('borrowed');
+let y=await page.locator('body').innerText(); print(y.slice(0,900).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').replace(/\n/g,' | '));
