@@ -1,3 +1,8 @@
-await page.mouse.move(700, 880);
-await t.snap('after-popout');
-print(await page.evaluate(() => ({ cards: document.querySelectorAll('.priceStudy').length, books: document.querySelectorAll('.depth').length, ladders: document.querySelectorAll('.ladder').length, cls: document.querySelector('.ladder')?.className, mid: document.querySelector('.ladder .mid')?.textContent, focus: document.hasFocus(), vis: document.visibilityState })));
+await page.reload(); await page.waitForTimeout(6000);
+const watch = () => page.evaluate(() => new Promise(done => { let s=''; let n=0; const id=setInterval(()=>{ s+= document.querySelector('.priceStudy')?'#':'.'; if(++n===60){clearInterval(id); done(s);} }, 500); }));
+const row = page.locator('.depth [data-price]').filter({ visible: true }).nth(4);
+await page.mouse.move(700, 880); await row.hover();
+print('after reload, held 30s :', await watch());
+const rows = page.locator('.depth [data-price]').filter({ visible: true });
+let s=''; for (let k=0;k<24;k++) { await rows.nth([4,9,14,22,28,33][k%6]).hover(); await page.waitForTimeout(900); s += (await page.evaluate(()=>!!document.querySelector('.priceStudy')))?'#':'.'; }
+print('moving between rows 4,9,14,22,28,33:', s);
