@@ -1,12 +1,5 @@
 const phone = await home('phone');
-const box = () => phone.page.getByRole('combobox').first();
-await box().click(); await kit.wait(1500);
-print('phone empty', (await phone.page.getByRole('option').allInnerTexts()).slice(0,8).map(x=>x.replace(/\s+/g,' ')));
-await phone.snap('visitor-phone-empty');
-await phone.page.keyboard.type('if btc closes the hour below 47600, buy $500 stop 2%'); await kit.wait(2000);
-print('phone order', (await phone.page.getByRole('option').allInnerTexts()).slice(0,3).map(x=>x.replace(/\s+/g,' '))); await phone.snap('visitor-phone-order');
-await t.page.goto(new URL('/home', t.page.url()).href); await kit.wait(5000);
-await t.page.keyboard.press('Control+k'); await kit.wait(1500);
-print('home empty', (await t.page.getByRole('option').allInnerTexts()).slice(0,8).map(x=>x.replace(/\s+/g,' '))); await t.snap('visitor-home-empty');
-await t.page.keyboard.type('if btc closes the hour below 47600, buy $500 stop 2%'); await kit.wait(2000);
-print('home order', (await t.page.getByRole('option').allInnerTexts()).slice(0,3).map(x=>x.replace(/\s+/g,' '))); await t.snap('visitor-home-order');
+await phone.page.goto(new URL('/home', phone.page.url()).href); await kit.wait(5000);
+await phone.page.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(2500);
+print((await phone.page.locator('body').innerText()).replace(/\s+/g,' ').slice(-600));
+await phone.snap('phone-account');
