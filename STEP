@@ -1,9 +1,5 @@
-t = await home('laptop'); page = t.page;
-for (let i = 0; i < 24; i++) {
-  await page.waitForTimeout(20000);
-  const s = await page.locator('body').innerText();
-  if (/hit its auto-(sell|close)/.test(s)) break;
-}
+t = await home('phone'); page = t.page;
+await page.waitForTimeout(6000);
 const s = await page.locator('body').innerText();
-print(s.slice(s.indexOf('In the last 24'), s.indexOf('In the last 24')+400));
-await t.snap('g-home-fired-laptop');
+print(s.slice(s.indexOf('Withdraw'), s.indexOf('What you own')));
+await t.snap('g-home-fired-phone');
