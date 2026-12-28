@@ -1,6 +1,5 @@
 const flat = (s) => s.replace(/\s+/g, ' ');
-const rows = async () => { await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page); await kit.wait(2500); return flat(await page.locator('body').innerText()).match(/Positions \d.{0,520}/)?.[0]; };
-const ph = await home('phone'), p = ph.page; const says = async (w) => { await p.goto(kit.PUBLIC + '/home'); await kit.settlePage(p); await kit.wait(7000); print(w, flat(await p.locator('body').innerText()).match(/(Needs you|What needs you|Before you leave|Last trade).{0,150}/)?.[0] ?? 'NOTHING'); };
-print('3', await rows()); await says('three:');
-print(String(await t.close('HYPE').catch((e) => 'ERR ' + flat(e.message).slice(0, 200))).slice(0, 80)); print('2', await rows()); await says('SOL and ETH:');
-print(String(await t.close('ETH').catch((e) => 'ERR ' + flat(e.message).slice(0, 200))).slice(0, 80)); print('1', await rows()); await says('SOL alone:');
+const got = []; const on = async (r) => { const u = r.url(); if (/line|kept|setting|prefer|worst|candle|dismiss/i.test(u) && r.request().method() !== 'OPTIONS') { const b = await r.text().catch(() => ''); if (/ignored|one-line/.test(b + u + (r.request().postData() ?? ''))) got.push([r.request().method(), u.replace(kit.PUBLIC, '').slice(0, 90), (r.request().postData() ?? '').slice(0, 200), b.slice(0, 500)]); } };
+page.on('response', on); await page.goto(kit.PUBLIC + '/home'); await kit.settlePage(page); await kit.wait(8000); page.off('response', on);
+print(got.map((x) => JSON.stringify(x)).join('\n').replace(/0x[0-9a-f]{8,}/gi, '0x'));
+print(await page.evaluate(async () => { const out = []; for (const [k, v] of Object.entries(localStorage)) if (/ignored|leave:/.test(v)) out.push([k, v.slice(0, 300)]); for (const [k, v] of Object.entries(sessionStorage)) if (/ignored|leave:/.test(v)) out.push(['s', k, v.slice(0, 300)]); return out; }));
