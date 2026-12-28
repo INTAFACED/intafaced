@@ -1,14 +1,9 @@
 const origin = new URL(page.url()).origin;
-const laptop = await home(); 
-print(await laptop.long('BTC', 100000, { leverage: 20, stop: false }).catch(e=>e.message));
-await laptop.page.goto('about:blank');
 const ph = await home('phone'); const p = ph.page;
 const say = async () => (await p.locator('[aria-label="Needs you"], [aria-label="What needs you"]').allInnerTexts()).join(' / ').replace(/\n+/g,' ');
-const boxes = () => p.evaluate(() => [...document.querySelectorAll('[aria-label]')].filter((e) => e.offsetHeight > 40 && /needs you|Since you left|Open trades|What you own/i.test(e.getAttribute('aria-label'))).map((e) => { let y = 0, o = e; while (o) { y += o.offsetTop; o = o.offsetParent; } return e.getAttribute('aria-label') + ' y' + y + ' h' + e.offsetHeight; }).join(' | '));
-await p.goto(origin+'/home'); await p.waitForTimeout(10000);
-print('with trade: ', await say(), await boxes());
-await p.goto('about:blank');
-const l2 = await home(); print(await l2.close('BTC').catch(e=>e.message)); await l2.page.goto('about:blank');
+const boxes = () => p.evaluate(() => [...document.querySelectorAll('[aria-label]')].filter((e) => e.offsetHeight > 40 && /needs you|Since you left|What you own/i.test(e.getAttribute('aria-label'))).map((e) => { let y = 0, o = e; while (o) { y += o.offsetTop; o = o.offsetParent; } return e.getAttribute('aria-label') + ' y' + y + ' h' + e.offsetHeight; }).join(' | '));
+await p.goto(origin+'/home'); await p.waitForTimeout(8000);
+await p.getByRole('button',{name:'Got it',exact:true}).click(); await p.goto('about:blank');
 await p.goto(origin+'/home'); await p.waitForTimeout(600);
 print('next early: ', await say(), await boxes());
 await p.waitForTimeout(12000);
