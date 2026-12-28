@@ -1,3 +1,15 @@
-await page.goto('https://app.local-test.invalid/trade'); await page.waitForTimeout(5000);
-const names = await page.evaluate(() => document.body.innerText.split('\n').map(s=>s.trim()).filter(s=>/^[A-Z0-9]{2,8}$/.test(s)));
-print(names.length, names.slice(-25));
+await t.go('/trade/futures'); await page.waitForTimeout(5000);
+const open = async (name) => {
+  await page.keyboard.press('Control+K'); await page.waitForTimeout(800);
+  await page.keyboard.type(name, { delay: 40 }); await page.waitForTimeout(1200);
+  const t0 = Date.now(); await page.keyboard.press('Enter');
+  let ms = null, head = '';
+  while (Date.now() - t0 < 20000) {
+    const s = await page.evaluate(() => ({ url: location.search, rows: document.querySelectorAll('.depth [data-price]').length, first: document.querySelector('.depth [data-price]')?.getAttribute('data-price') }));
+    if (s.url.includes(name) && s.rows > 4) { ms = Date.now() - t0; head = s.first; break; }
+    await page.waitForTimeout(100);
+  }
+  print(name, 'book rows after', ms, 'ms', head, page.url().split('?')[1]);
+};
+for (const n of ['UNITREE', 'CXMT', 'NATGAS', 'SOXS']) await open(n);
+await t.snap('unopened-market');
