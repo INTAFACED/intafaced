@@ -431,7 +431,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
             <p>
               {whole ? (
                 <>
-                  <b className="up">{rose}</b> rose and <b className="down">{fell}</b> fell. Median move{' '}
+                  <b className="up">{rose}</b> rose and <b className="down">{fell}</b> fell in 24 hours. Median move{' '}
                   <b>{pct(String(middle ?? 0), 1)}</b>
                 </>
               ) : (
