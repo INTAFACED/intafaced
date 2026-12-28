@@ -1,4 +1,2 @@
-const fs = process.getBuiltinModule('node:fs'), cp = process.getBuiltinModule('node:child_process');
-const S = process.env.LOCAL_STACK_STATE; const ls = cp.spawnSync('bash', ['-c', `ls -la ${S}/logs ${S}/run 2>/dev/null | head -60; uptime; date -u`], { encoding: 'utf8' }); print(ls.stdout);
-const p = JSON.parse(fs.readFileSync(`${S}/run/processes.json`, 'utf8'))['test-venue']; print(JSON.stringify(p).slice(0, 600));
-const f = p.log ?? `${S}/logs/test-venue.log`; if (fs.existsSync(f)) print(cp.spawnSync('bash', ['-c', `wc -l ${f}; tail -n 40 ${f} | cut -c1-400`], { encoding: 'utf8' }).stdout);
+const cp = process.getBuiltinModule('node:child_process'), S = process.env.LOCAL_STACK_STATE;
+print(cp.spawnSync('bash', ['-c', `grep practice.minute ${S}/logs/test-venue.log | tail -n 6 | cut -c150-1500; grep -v practice.minute ${S}/logs/test-venue.log | tail -n 12 | cut -c1-300`], { encoding: 'utf8' }).stdout);
