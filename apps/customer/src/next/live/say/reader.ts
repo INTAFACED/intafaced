@@ -4,10 +4,12 @@
  *
  *   long btc risk 200 stop 44200 target 2r · btc half off, stop to entry · flip eth · close everything except sol
  */
+import { literal } from './cover-idioms';
+import { turned } from './cover-turns';
 import { CHANGED, covered } from './cover';
 import { lost, missing } from './cover-missing';
-import { CAREFUL } from './cover-careful';
-import { proven } from './cover-proof';
+import { CAREFUL, COUNTS } from './cover-careful';
+import { proven, vouched } from './cover-proof';
 import type { Hows } from './talk';
 import type { Heard } from '../../plug/heard';
 import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../plug';
@@ -41,6 +43,7 @@ import { resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
 import { ordinaryIn } from '../../base/command/everyday';
 import { wished } from '../../base/command/wished';
 import { factOf } from './facts';
+import { wideFact } from './facts-more';
 import { corrects, eitherIn } from './restate';
 import { normalizeSpoken, type SpokenOutcome } from './spoken';
 import { hear } from './talk-both';
@@ -565,12 +568,15 @@ const changes = (d: Draft | null, id: MarketId): boolean =>
  */
 function talked(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
   // A plain question has its answer, and is never looked through for an order.
-  const fact = factOf(s, look, all, line);
+  const plainly = factOf(s, look, all, line),
+    told = plainly ?? wideFact(s, look, all, line),
+    // "Can I have a little Coinbase, ninety dollars' worth, going long?" is put as a question and is an order all the same: every word of it says so.
+    fact = told && !ordered(s, look, all, line, owns, plainly !== null) ? told : null;
   if (fact) return { draft: null, parts: [], problems: [], next: [], heard: { wants: [], sure: 0, fact } };
-  const now = talkedOver(s, look, all, line, here, owns),
+  const now = turnedOver(s, look, all, line, here, owns),
     drafts = now.heard ? now.heard.wants.flatMap((w) => (w.is === 'order' && w.said.draft ? [w.said.draft] : [])) : [now.draft];
   if (!here || s.pos.length < 2 || !drafts.some((d) => changes(d, here)) || take(line, all).coins.length) return now;
-  const free = talkedOver(s, look, all, line, null, owns),
+  const free = turnedOver(s, look, all, line, null, owns),
     [one, other] = [now, free].map((x) => JSON.stringify(x.heard?.wants.map((w) => (w.is === 'ask' ? w.words : w.line)) ?? x.draft));
   if (one === other || (free.draft && JSON.stringify(free.draft) === JSON.stringify(now.draft))) return now;
   const d = drafts.length === 1 ? drafts[0]! : null,
@@ -585,12 +591,53 @@ function talked(s: Mine, look: Look, all: readonly Market[], line: string, here:
     heard: { wants: [{ is: 'ask', words: 'Which one?', next: part === null ? [] : ids.map((id) => `close ${part}${name(id)}`) }], sure: 2 },
   };
 }
+/** A question that says the reader is at a loss, and not that something is open: "Your SOL coins or the trade?" stays the question. */
+const atALoss = (words: string): boolean =>
+  /^(?:Up or down|Is this what you mean|I don’t know “|I’m not sure|I can’t place|Which market\?)/.test(words);
+const standing = (heard: Heard): Said => {
+  const first = heard.wants[0];
+  return { draft: first?.is === 'order' ? first.said.draft : null, parts: [], problems: [], next: [], heard };
+};
+/** All of the sentence is accounted for as something to do, or, unless `whole`, as something to ask back about it. */
+function ordered(s: Mine, look: Look, all: readonly Market[], line: string, owns: boolean, whole: boolean): boolean {
+  const strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {}),
+    read = covered(s, look, all, turned(literal(line)), { owns, here: null, strict });
+  return !!read?.wants.length && !read.wants.some((w) => w.is === 'ask' && (whole || atALoss(w.words)));
+}
+/**
+ * The sentence with its turns of phrase in plain words ("the Tesla short can come off": close it). Where that comes to nothing, the sentence as it was said.
+ */
+function turnedOver(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
+  const other = turned(literal(line));
+  if (other === line.trim()) return talkedOver(s, look, all, line, here, owns);
+  const now = talkedOver(s, look, all, other, here, owns);
+  // A line of its own marks its words where they stand, and these stand elsewhere.
+  if (!now.heard && now.draft) return standing({ wants: [{ is: 'order', line: other, said: now }], sure: 2 });
+  if (now.heard?.wants.length && !now.heard.wants.every((w) => w.is === 'ask' && atALoss(w.words))) return now;
+  const then = talkedOver(s, look, all, line, here, owns);
+  return then.draft || then.heard?.wants.length ? then : now;
+}
 /** What somebody typed: a line as it stands, and anything else as the sentence it is. */
 function talkedOver(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
   const how: SayOptions = owns ? { owns } : {},
     strict = (one: string): Said => sayCore(s, look, all, one, null, how),
     // First the reader that accounts for every word. Where one is left over it says nothing, and the others may try.
     every = covered(s, look, all, line, { owns, here, strict });
+  // A question that only says it is at a loss: then the reader that has learned how people talk is heard, where all of its order can be proven.
+  const learnt = (): Heard | null =>
+    vouched(
+      s,
+      look,
+      all,
+      line,
+      hear(s, look, all, line, { owns, here, strict }),
+      strict,
+      (w) => ELSEWHEN.test(w) || CAREFUL.has(w) || COUNTS.test(w),
+    );
+  if (every?.wants.length && every.wants.every((w) => w.is === 'ask' && atALoss(w.words))) {
+    const other = learnt();
+    if (other) return standing(other);
+  }
   if (every) {
     // On the desk "buy $100 btc", in the short form of its own line, goes on asking: the future or the coin?
     if (!owns && every.wants.length === 1) {
@@ -635,7 +682,10 @@ function talkedOver(s: Mine, look: Look, all: readonly Market[], line: string, h
   const guess = hear(s, look, all, line, { owns, here, strict }),
     read = guess && agreed(s, look, all, line, guess, { owns, here, strict }),
     // Nothing made of it, or only that it wasn't understood: then the one thing that is missing is asked.
-    heard = lost(read, line) ? (missing(s, all, line) ?? read) : read,
+    heard =
+      read && !read.wants.every((w) => w.is === 'ask' && atALoss(w.words))
+        ? read
+        : (learnt() ?? (lost(read, line) ? (missing(s, all, line) ?? read) : read)),
     first = heard?.wants[0];
   return { draft: first?.is === 'order' ? first.said.draft : null, parts: [], problems: [], next: [], ...(heard ? { heard } : {}) };
 }

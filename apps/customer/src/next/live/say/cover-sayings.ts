@@ -299,7 +299,31 @@ export const MORE_SAYINGS: readonly (readonly [RegExp, To])[] = [
     ),
     'risk $<n>',
   ],
+  // "Einsatz 90, Hebel 5": what goes in of their own, in dollars.
+  [
+    re(
+      '(?:einsatz|stake|wager):? \\$? ?(?<n>\\d[\\d.,]*)(?: ?(?:dollars?|bucks|\\$))?(?=,? (?:und |and |bei |mit |at |with )*(?:hebel|leverage) )',
+    ),
+    '$<n> dollars margin',
+  ],
   [re('(?:einsatz|stake|wager) (?=(?:\\$ ?)?\\d)'), 'für '],
+  // "Six dollars are enough for me."
+  [
+    re(
+      `,? ?(?:die |the )?${MONEY} (?:gewinn |plus |profit )?(?:reicht|reichen|genügt|genügen|is enough|are enough|is plenty|will do)(?: mir| for me)?(?=[.!]|$)`,
+    ),
+    '',
+  ],
+  [re('(?:ein|eine|einen) ganze[rsn]? (?=\\p{L})'), '1 '],
+  [re('(?<=\\p{L}, )(?:ein|eine|einen) (?:ganze[rsn]?|volle[rsn]?)(?=\\s*(?:[,.]|$))'), '1 coin'],
+  [re('(?:down |up )?a notch,? (?:to )?(?=(?:\\$ ?)?\\p{L}|\\d)'), 'to '],
+  [
+    re('order (?<x>[^,.;:!?]{0,25}?) ?(?:nimmst|nimm|nehmen|nehme) (?:du |sie |ich )?(?:mir |bitte )*(?:wieder )?raus'),
+    'order $<x> stornieren',
+  ],
+  [re('halve (?<a>[^,.;]{2,30}?) auf (?=mein|dem|den|der)'), 'halve $<a> bei '],
+  [re('(?<x>coins) and (?:the |my )?(?:leveraged )?(?<y>long|short|trade) alike'), 'the trade and the coins'],
+  [re('ich mach(?:e)? (?:jetzt )?(?:erst ?mal |dann )*feierabend'), ''],
   [re('back(?:ing)? (?:a |an )?(?:rise|rally|gain|climb) in'), 'long'],
   [re('back(?:ing)? (?:a |an )?(?:fall|drop|decline) in'), 'short'],
   ...Object.entries({
@@ -342,7 +366,7 @@ export const MORE_SAYINGS: readonly (readonly [RegExp, To])[] = [
     'close my $<x>',
   ],
   [
-    re(`(?:i )?(?:don[’\']?t|do not) want to (?:be|stay|remain) (?<x>(?:long|short) (?:on |in )?\\p{L}+(?: \\p{L}+)?) any ?more`),
+    re(`(?:i )?(?:don['’]?t|do not) want to (?:be|stay|remain) (?<x>(?:long|short) (?:on |in )?\\p{L}+(?: \\p{L}+)?) any ?more`),
     'close my $<x>',
   ],
   [
@@ -351,7 +375,7 @@ export const MORE_SAYINGS: readonly (readonly [RegExp, To])[] = [
     ),
     'close $<x>',
   ],
-  [re(`(?:i want to |i[’\']?d like to |let[’\']?s )?(?:be|get) out of (?=(?:the|my|that) \\p{L})`), 'close '],
+  [re(`(?:i want to |i['’]?d like to |let['’]?s )?(?:be|get) out of (?=(?:the|my|that) \\p{L})`), 'close '],
   [
     re(
       `(?:lose|drop|bin|scrap|kill|bag) (?=(?:the|my) (?:\\p{L}+[ ,]+(?:and |und )?){1,5}(?:shorts?|longs?|trades?|positions?)(?!\\p{L}))`,
@@ -386,7 +410,7 @@ export const MORE_SAYINGS: readonly (readonly [RegExp, To])[] = [
   ],
   [
     re(
-      `(?:(?:i(?:[’\']?ve| have)? changed my|having changed my|i[’\']?ve had a change of) (?:view|mind|opinion|tune|heart) (?:on|about) )(?<x>(?:the |my )?[^,.;:]{2,24}),? (?:so )?(?:put|make|get|turn) (?:me|it) (?<d>long|short)(?: instead| now| please)*`,
+      `(?:(?:i(?:['’]?ve| have)? changed my|having changed my|i['’]?ve had a change of) (?:view|mind|opinion|tune|heart) (?:on|about) )(?<x>(?:the |my )?[^,.;:]{2,24}),? (?:so )?(?:put|make|get|turn) (?:me|it) (?<d>long|short)(?: instead| now| please)*`,
     ),
     'flip $<x> to $<d>',
   ],
@@ -394,7 +418,7 @@ export const MORE_SAYINGS: readonly (readonly [RegExp, To])[] = [
   [re(`(?:turn|convert|change|make) (?<n>${MONEY}) (?:into|to) (?:some )?(?=\\p{L})`), 'buy $<n> of '],
   [
     re(
-      `(?:ich hab(?:e)?|i(?:[’\']?ve)?(?: got| have)?|there(?:[’\']?s| is|[’\']?re)|da sind) (?:noch |still |another )?(?<n>${MONEY}) (?:übrig|left(?: over)?|spare|to spare|rumliegen|rumliegend|lying around|sitting around|frei|free),? ?(?:und |and |so )?(?:pack|steck|put|stick|tu|leg|hau|schieb|drop|move)(?:e|en)? (?:die|das|es|it|them|that|those)(?: bitte| please| mal| all)? (?=in |into |on |auf )`,
+      `(?:ich hab(?:e)?|i(?:['’]?ve)?(?: got| have)?|there(?:['’]?s| is|['’]?re)|da sind) (?:noch |still |another )?(?<n>${MONEY}) (?:übrig|left(?: over)?|spare|to spare|rumliegen|rumliegend|lying around|sitting around|frei|free),? ?(?:und |and |so )?(?:pack|steck|put|stick|tu|leg|hau|schieb|drop|move)(?:e|en)? (?:die|das|es|it|them|that|those)(?: bitte| please| mal| all)? (?=in |into |on |auf )`,
     ),
     'steck $<n> ',
   ],

@@ -99,7 +99,7 @@ const CASES: readonly (readonly [sentence: string, ...lines: string[]])[] = [
   ['short apple with 50 dollars of margin at 4x', 'short xyz:AAPL-PERP $200 4x'],
   ['put my tesla stop at 380', 'xyz:TSLA-PERP stop 380'],
   ['zieh den stopp bei tesla auf 385 nach', 'xyz:TSLA-PERP stop 385'],
-  ['get me out of tesla if I lose 40 dollars', '? Is this what you mean: xyz:TSLA-PERP stop 380?'],
+  ['get me out of tesla if I lose 40 dollars', 'xyz:TSLA-PERP stop 380'],
   ['long link 200 stop 20% of my margin 5x', 'long LINK-PERP $200 5x stop 7.68'],
   ['cancel that, close sol instead', 'close SOL-PERP'],
   ['buy eth for 200, no wait, for 300', 'buy ETH-USDC $300'],

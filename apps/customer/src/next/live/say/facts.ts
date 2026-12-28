@@ -13,9 +13,9 @@ export interface Fact {
   /** It is about their own account, so somebody without one gets another answer. */
   readonly own: boolean;
 }
-const w = (body: string): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`, 'u');
+export const w = (body: string): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`, 'u');
 const DAY = 86_400_000;
-const baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, '');
+export const baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, '');
 
 /** Words that only lead up to a question. */
 const LEADS =
@@ -46,7 +46,7 @@ function askedIn(sentence: string, t: string, names: readonly string[]): boolean
   return /\?\s*$/.test(sentence) || (names.length === 1 && w('price|preis|kurs').test(t) && t.trim().split(' ').length < 5);
 }
 
-interface Seen {
+export interface Seen {
   readonly s: Mine;
   readonly look: Look;
   readonly all: readonly Market[];
@@ -55,19 +55,19 @@ interface Seen {
 }
 const swap = (x: string): string => x.replace(/[.,]/g, (c) => (c === '.' ? ',' : '.'));
 /** "$1,896.00", and "1.896,00 USD" in German. */
-function cash({ de }: Seen, a: Amount): string {
+export function cash({ de }: Seen, a: Amount): string {
   const [whole = '0', part = ''] = num(abs(a), 2).split('.'),
     said = `${whole}.${part.padEnd(2, '0')}`;
   return de ? `${swap(said)} USD` : `$${said}`;
 }
 /** A price or an amount with the digits it has. */
-const figure = ({ de }: Seen, a: Amount, places = 8): string => (de ? swap(num(a, places)) : num(a, places));
-const price = (x: Seen, a: Amount): string => (x.de ? `${figure(x, a)} USD` : `$${figure(x, a)}`);
-const listed = ({ de }: Seen, all: readonly string[]): string =>
+export const figure = ({ de }: Seen, a: Amount, places = 8): string => (de ? swap(num(a, places)) : num(a, places));
+export const price = (x: Seen, a: Amount): string => (x.de ? `${figure(x, a)} USD` : `$${figure(x, a)}`);
+export const listed = ({ de }: Seen, all: readonly string[]): string =>
   all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} ${de ? 'und' : 'and'} ${all.at(-1)!}`;
 const nameOf = (p: Pick<Pos, 'market' | 'dir'>): string => `${baseOf(p.market)} ${p.dir === 1 ? 'long' : 'short'}`;
 const capital = (name: string): string => name.replace(/ (long|short)$/, (_, side: string) => ` ${side[0]!.toUpperCase()}${side.slice(1)}`);
-const trade = (x: Seen, p: Pick<Pos, 'market' | 'dir'>): string => (x.de ? capital(nameOf(p)) : nameOf(p));
+export const trade = (x: Seen, p: Pick<Pos, 'market' | 'dir'>): string => (x.de ? capital(nameOf(p)) : nameOf(p));
 /** "up $27.00", "27,00 USD im Plus". */
 const stands = (x: Seen, a: Amount): string =>
   a === ZERO
@@ -78,7 +78,7 @@ const stands = (x: Seen, a: Amount): string =>
       ? `${cash(x, a)} im ${a > ZERO ? 'Plus' : 'Minus'}`
       : `${a > ZERO ? 'up' : 'down'} ${cash(x, a)}`;
 const signed = (x: Seen, a: Amount): string => `${a > ZERO ? '+' : a < ZERO ? '−' : ''}${cash(x, a)}`;
-const sum = (all: readonly Amount[]): Amount => all.reduce((a, b) => a + b, ZERO);
+export const sum = (all: readonly Amount[]): Amount => all.reduce((a, b) => a + b, ZERO);
 
 /** "Gold is at $3,644, the stop at $3,720: $76 away, 2.1%." */
 function levelOf(x: Seen, p: Pos, what: 'stop' | 'target'): string {
@@ -97,7 +97,7 @@ function levelOf(x: Seen, p: Pos, what: 'stop' | 'target'): string {
     : `The ${word} on your ${trade(x, p)} is at ${price(x, at)}.${mark ? ` ${baseOf(p.market)} is at ${price(x, mark)}: ${far}.` : ''}`;
 }
 /** All that one of their trades is, in two sentences. */
-function statusOf(x: Seen, p: Pos): string {
+export function statusOf(x: Seen, p: Pos): string {
   const mark = x.look.mark(p.market),
     worth = mark && mul(p.size, mark),
     entry = p.size > ZERO ? div(p.cost, p.size) : null,
@@ -134,7 +134,7 @@ function roundTo(x: Seen, p: Pos, entry: Amount): Amount {
   return step > ZERO ? ((entry + step / 2n) / step) * step : entry;
 }
 /** "NVDA long +$27.00, ETH long −$58.00", and what it comes to. */
-function together(x: Seen, list: readonly Pos[], which: 'all' | 'win' | 'lose'): string | null {
+export function together(x: Seen, list: readonly Pos[], which: 'all' | 'win' | 'lose'): string | null {
   if (list.some((p) => p.profit === undefined)) return null;
   const all = [...list].sort((a, b) => (a.profit! > b.profit! ? -1 : 1)),
     total = sum(all.map((p) => p.profit!)),
@@ -155,7 +155,7 @@ function orderOf(x: Seen, o: Mine['orders'][number]): string {
     side = o.side === 'buy' ? (x.de ? 'Kauf' : 'buy') : coin ? (x.de ? 'Verkauf' : 'sell') : x.de ? 'Verkauf (short)' : 'sell (short)';
   return `${side} ${o.size ? `${figure(x, parse(o.size))} ` : ''}${baseOf(o.market)}${coin ? (x.de ? ' Coins' : ' coins') : ''} ${x.de ? 'bei' : 'at'} ${price(x, parse(o.price!))}`;
 }
-function waiting(x: Seen, of: readonly Market[], far: boolean): string {
+export function waiting(x: Seen, of: readonly Market[], far: boolean): string {
   const ids = new Set(of.map((m) => m.base)),
     list = x.s.orders.filter((o) => !of.length || ids.has(baseOf(o.market))),
     known = list.filter((o) => o.price && o.side),
@@ -181,7 +181,7 @@ function waiting(x: Seen, of: readonly Market[], far: boolean): string {
     ? `${known.length === 1 ? 'Ein Auftrag wartet' : `${known.length} Aufträge warten`}: ${says.join('; ')}.${tail}`
     : `${known.length === 1 ? 'One order is waiting' : `${known.length} orders are waiting`}: ${says.join('; ')}.${tail}`;
 }
-function owned(x: Seen, of: readonly Market[]): string | null {
+export function owned(x: Seen, of: readonly Market[]): string | null {
   const bases = of.map((m) => m.base),
     list = x.s.coins.filter((c) => !of.length || bases.includes(baseOf(c.market))),
     each = list.map((c) => ({ c, mark: x.look.mark(c.market) }));
@@ -210,7 +210,7 @@ function owned(x: Seen, of: readonly Market[]): string | null {
     : `Your coins are worth ${total} together: ${says.join('; ')}.`;
 }
 /** Their trades that ended, in the days that were asked for. */
-function past(x: Seen, of: readonly Market[], t: string): string | null {
+export function past(x: Seen, of: readonly Market[], t: string): string | null {
   if (!x.s.trades) {
     if (x.s.tradesWhy) return null;
     x.look.readTrades?.();
@@ -276,7 +276,7 @@ function past(x: Seen, of: readonly Market[], t: string): string | null {
 }
 
 /** The market that a name means for its price: the one they trade, and else the one that everybody means by it. */
-function marketFor(x: Seen, c: Coin): Market | null {
+export function marketFor(x: Seen, c: Coin): Market | null {
   const perps = c.ms.filter((m) => m.kind === 'perp'),
     list = perps.length ? perps : c.ms,
     bases = [...new Set(list.map((m) => m.base))];
@@ -293,7 +293,7 @@ function marketFor(x: Seen, c: Coin): Market | null {
 }
 
 /** The one of theirs that has the most or the least of something. Null: two are the same there, or it isn't read. */
-function topOf(list: readonly Pos[], of: (p: Pos) => Amount | number | null | undefined, most: boolean): Pos | null {
+export function topOf(list: readonly Pos[], of: (p: Pos) => Amount | number | null | undefined, most: boolean): Pos | null {
   const got = list.map((p) => ({ p, v: of(p) }));
   if (!got.length || got.some((g) => g.v === null || g.v === undefined)) return null;
   got.sort((a, b) => (a.v! < b.v! ? -1 : a.v! > b.v! ? 1 : 0));
@@ -301,13 +301,13 @@ function topOf(list: readonly Pos[], of: (p: Pos) => Amount | number | null | un
   return got[1] && got[1].v === got[0]!.v ? null : got[0]!.p;
 }
 
-const GERMAN = w(
+export const GERMAN = w(
   'ich|mein(?:e[mnrs]?)?|mir|mich|wie|wieviel|was|wo|wann|welche[rsnm]?|hab|habe|ist|sind|bin|steht|liegt|läuft|gerade|grad|gibt|kostet|der|dem|den|das|beim|noch|keinen?|und|auf|ohne|im|bei|sag|dein|heute|gestern|viel|preis|kurs',
 );
-const ENGLISH = w(
+export const ENGLISH = w(
   "how|what|what's|whats|where|which|is|are|am|do|does|did|my|the|i|me|have|has|on|of|price|and|with|for|much|many|a|to|now",
 );
-const count = (re: RegExp, t: string): number => t.split(/\s+/).filter((one) => re.test(one)).length;
+export const count = (re: RegExp, t: string): number => t.split(/\s+/).filter((one) => re.test(one)).length;
 
 /** The answer, or null where these words ask for something else. */
 export function factOf(s: Mine, look: Look, all: readonly Market[], sentence: string): Fact | null {

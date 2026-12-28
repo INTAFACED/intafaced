@@ -240,6 +240,8 @@ export function proven(
   sentence: string,
   heard: Heard,
   strict: (line: string) => { readonly draft: Draft | null },
+  /** Given, the words nobody knows are put in here instead of being asked about: then whoever calls decides about them. */
+  strangers?: string[],
 ): Heard {
   const offers = heard.wants.filter((w) => w.is !== 'ask');
   if (!offers.length) return heard;
@@ -337,6 +339,21 @@ export function proven(
   }
   if (is('oldest', 'newest', 'biggest', 'smallest', 'best', 'worst', 'toplever', 'lowlever') && !called.size && touched.length)
     return ask('Which one?', s.pos.length <= 4 ? [] : []);
+  // "Stop at 15 percent of the stake": of the price it would be another stop.
+  const ofMargin = words.some((w, i) => {
+    let k = i + 1;
+    while (words[k] && ['of', 'fill', 'it'].includes(words[k]!.sort)) k++;
+    return w.fig?.is === 'C' && k > i + 1 && words[k]?.sort === 'margin';
+  });
+  if (ofMargin && facts.some((f) => / (?:stop|target) [\d.]+%/.test(f.line))) return ask(`${UNSURE} At which price?`);
+  // "Once I'm 50 dollars up": that isn't where a loss ends.
+  if (
+    is('up', 'gain') &&
+    is('when') &&
+    !is('stop', 'down', 'loss', 'lose') &&
+    opens.some((f) => / stop /.test(f.line) && !/ target /.test(f.line))
+  )
+    return ask(`${UNSURE} Where should the target go?`);
   // Figures, both ways.
   const figs = (l: readonly Word[]): Figure[] => l.flatMap((w) => (w.fig ? [w.fig] : []));
   for (const g of figs(late)) {
@@ -420,6 +437,57 @@ export function proven(
         ),
     )
     .map((w) => w.said);
-  if (odd.length) return ask(`I don’t know “${odd[0]!}” here. Is this what you mean?`, lines.length === 1 ? lines : []);
+  if (strangers) strangers.push(...words.filter((w) => w.sort === 'unknown').map((w) => w.said));
+  else if (odd.length) return ask(`I don’t know “${odd[0]!}” here. Is this what you mean?`, lines.length === 1 ? lines : []);
   return heard;
+}
+
+/** What is in the sentence besides the order: something they ask, or something that isn't to happen. */
+const ASIDE =
+  /\?(?=.*\p{L})|(?<!\p{L})(?:hab(?:e)? ich (?:überhaupt|ueberhaupt|noch|genug|denn)|do i (?:even |still )?(?:have|own|need)|have i got|figure for|tell me|sag mir|zeig|show)(?!\p{L})/iu;
+/**
+ * The order of the reader that has learned how people talk, where the one that knows every word is at a loss. It stands only with a proof behind all of it:
+ * each fact has its word, each figure and each name its place, and a word nobody knows is none that could turn, count or compare.
+ */
+export function vouched(
+  s: Mine,
+  look: Look,
+  all: readonly Market[],
+  sentence: string,
+  guess: Heard | null,
+  strict: (line: string) => { readonly draft: Draft | null },
+  careful: (word: string) => boolean,
+): Heard | null {
+  if (!guess?.wants.length || guess.wants.some((w) => w.is === 'ask') || guess.fact || ASIDE.test(sentence)) return null;
+  const strange: string[] = [];
+  if (proven(s, look, all, sentence, guess, strict, strange) !== guess) return null;
+  const words = wordsIn(sentence, all);
+  if (!Array.isArray(words) || strange.length > 3 || strange.some(careful)) return null;
+  if (words.some((w) => w.sort === 'not' || w.sort === 'keep' || w.sort === 'except')) return null;
+  const facts = guess.wants.flatMap((w) => factsOf(w, s, strict, all) ?? []);
+  const holds = facts.every((f) => {
+    const pos = s.pos.find((p) => p.market === f.markets[0]);
+    switch (f.does) {
+      case 'open':
+        // "Nibble at my wallet's bitcoin": beside a word nobody knows, more of a coin they have has to be bought in so many words.
+        if (strange.length && s.coins.some((k) => f.markets.includes(k.market)) && !words.some((w) => w.sort === 'buy' || w.sort === 'add'))
+          return false;
+        return f.usd !== undefined || f.units !== undefined || f.share !== undefined || f.risk !== undefined || f.riskShare !== undefined;
+      case 'close all':
+      case 'flip':
+        return !strange.length;
+      // What is so already was hardly the wish.
+      case 'leverage':
+        return pos?.lev !== f.lever;
+      case 'protect':
+        return !f.levels.length || !f.levels.every((v) => v === pos?.stop?.price || v === pos?.target?.price);
+      case 'change':
+        return f.at === undefined || !s.orders.some((o) => f.markets.includes(o.market) && !!o.price && parse(o.price) === f.at);
+      case 'other':
+        return false;
+      default:
+        return true;
+    }
+  });
+  return holds ? guess : null;
 }
