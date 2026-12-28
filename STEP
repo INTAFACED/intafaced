@@ -1,2 +1,3 @@
-await page.getByRole('button',{name:'What if I’d done it differently?'}).first().click(); await t.draws(400); await page.waitForTimeout(5000); await t.draws(60); await t.snap('replay-tsla');
-let y=await page.locator('body').innerText(); print(y.slice(0,2500));
+await page.getByRole('button',{name:'What is estimated'}).or(page.getByText('What is estimated')).first().click(); await t.draws(60); await t.snap('replay-estimated');
+let y=await page.locator('body').innerText(); const i=y.indexOf('What is estimated'); print(y.slice(i,i+900));
+print((y.match(/[^\n]*(stood|stop or|stops|auto-sell or)[^\n]*/g)||[]).join('\n'));
