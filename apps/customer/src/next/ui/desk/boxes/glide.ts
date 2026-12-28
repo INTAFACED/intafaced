@@ -12,16 +12,17 @@ import { boxOf } from '../../../base/size.ts';
 import { place } from './place.ts';
 import type { Id, Rect } from './layout.ts';
 
-export const GLIDE = 200;
+/** So that no picture takes more than a fifth of the way, and the eye has nearly arrived after 150 ms. */
+export const GLIDE = 220;
 /** Nobody answers a new picture faster than this: a press that comes earlier was meant for the desk before. */
 export const MEANT = 250;
 /** What goes is gone sooner than the others are there. */
-const GOES = 100;
+const GOES = 110;
 /** A page nobody sees never says that a picture has faded. Figures from before go by the clock then. */
 const LATEST = 400;
 /** `.box[data-lifted]`. */
 const LIFTED = 0.42;
-const EASE = 'cubic-bezier(.3,.7,0,1)';
+const EASE = 'cubic-bezier(.33,.3,.2,1)';
 /** Where a press can lead to an order: what has just moved there takes none. */
 const ACTS = new Set(['ticket', 'book', 'trades', 'positions', 'orders']);
 
@@ -39,7 +40,7 @@ interface One {
 /** How a box that is new there comes: from below the others, as a tab in the place of another one, out of a hand, or because a hand lies on it. */
 type Comes = 'new' | 'tab' | 'dropped' | 'touched';
 const LOOKS: Record<Comes, readonly [from: number, zIndex: number, how: KeyframeAnimationOptions]> = {
-  new: [0, 0, { duration: 150, delay: 50, fill: 'backwards' }],
+  new: [0, 0, { duration: 160, delay: 60, fill: 'backwards' }],
   tab: [0, 0, { duration: 160 }],
   // Solid and over the others from the first picture on, as long as those are on their way.
   dropped: [1, 3, { duration: GLIDE }],
@@ -293,7 +294,10 @@ export class Glide {
       for (const one of this.boxes.values())
         for (const run of one.way?.runs ?? [])
           if (run.playState === 'running') {
+            // Said twice, because a browser lets one more picture pass before it pauses.
+            const { currentTime } = run;
             run.pause();
+            run.currentTime = currentTime;
             this.held = true;
           }
     };
