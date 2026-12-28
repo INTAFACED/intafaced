@@ -1,20 +1,15 @@
-const done = page.getByRole('button', { name: /^Done/ }).first();
-if (await done.isVisible().catch(()=>false)) await done.click();
-await page.goto(new URL('/home', page.url()).href);
-await t.draws(30);
-await page.getByRole('tab', { name: 'Markets', exact: true }).click();
-await t.draws(30);
-await t.snap('g-home-markets');
-await page.getByRole('button', { name: 'Open the desk', exact: true }).click();
-await t.draws(60);
-await t.snap('g-desk');
-const rows = page.locator('table.openPositions tr[data-market="BTC-PERP"]:visible');
-print('url', new URL(page.url()).pathname, 'rows', await rows.count());
-print('row:', await rows.first().innerText());
-print('lists', await page.evaluate(() => [...document.querySelectorAll('dialog[open],[role=menu],[role=listbox]')].map(e => [e.tagName, e.getAttribute('role'), e.getAttribute('aria-label'), e.checkVisibility()])));
-await rows.first().getByRole('cell').nth(2).click();
-print('focused', await rows.first().evaluate(e => e === document.activeElement));
-await page.keyboard.press('s');
-await t.draws(30);
-print('after S:', await rows.first().innerText());
-await t.snap('g-after-s');
+const row = page.locator('table.openPositions tr[data-market="BTC-PERP"]:visible').first();
+const stop = async () => (await row.innerText()).replace(/\s+/g,' ');
+// nudge, then leave without sending
+await page.keyboard.press('ArrowDown'); await t.draws(30); print('down:', await stop());
+await t.snap('g-moving');
+await page.keyboard.press('Escape'); await t.draws(30); print('esc:', await stop());
+// E after S
+await page.keyboard.press('s'); await t.draws(20); await page.keyboard.press('e'); await t.draws(30); print('s,e:', await stop());
+await page.keyboard.press('Escape'); await t.draws(30); print('esc:', await stop());
+// an open window still holds the key back
+await page.keyboard.press('?'); await t.draws(30);
+print('dialogs', await page.evaluate(() => [...document.querySelectorAll('dialog[open],:popover-open,[role=menu],[role=listbox]')].filter(e=>e.checkVisibility()).length));
+await t.snap('g-shortcuts');
+await page.keyboard.press('s'); await t.draws(30); print('with window open, s:', await stop());
+await page.keyboard.press('Escape'); await t.draws(30); print('closed:', await stop());
