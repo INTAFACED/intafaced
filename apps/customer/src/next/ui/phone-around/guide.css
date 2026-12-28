@@ -953,7 +953,7 @@
     }
   }
 }
-/* What it may lose stands still under a fine line, and all that doesn't answer for it steps back. */
+/* What it may lose stands still under a fine line, and all that doesn't answer for it steps back. That it is an example always stays readable. */
 .pa-order {
   & .stays b {
     position: relative;
@@ -970,7 +970,7 @@
       transform-origin: 0 50%;
     }
   }
-  & :is(.candles, .target, .last, .hours, .pa-bar, dl div:last-child) {
+  & :is(.candles, .target, .last, .hours, dl div:last-child) {
     opacity: var(--back, 1);
   }
 }
@@ -1220,9 +1220,12 @@
       flex: 1 auto;
       padding: 5px 2px;
     }
+    & > span {
+      position: relative;
+    }
     & .pa-finger {
       top: 50%;
-      left: 32.5%;
+      left: 50%;
     }
   }
   & .groups {

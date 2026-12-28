@@ -238,7 +238,7 @@ const unusual: Scene = {
   words: '',
   go: 'Open Markets',
   long: 6,
-  drawn: `<div class="pa-markets"><header class="lead-in"><p>Markets in 24 hours</p><div class="lens"><span class="on">Day</span><span>Week</span><span>Month</span></div><strong><span class="rose"></span><i class="fell"></i></strong><p class="under"></p></header><div class="breadth"><i class="up"></i><i class="down"></i></div><div class="tiles"></div><div class="filter lens">${SORTS.map((s) => `<span>${s}</span>`).join('')}<div class="pa-finger"></div></div><div class="groups">${KINDS.map((k, i) => `<span${i ? '' : ' class="on"'}>${k}</span>`).join('')}</div><div class="list"><div class="by-busy"></div><div class="by-odd"></div></div></div>`,
+  drawn: `<div class="pa-markets"><header class="lead-in"><p>Markets in 24 hours</p><div class="lens"><span class="on">Day</span><span>Week</span><span>Month</span></div><strong><span class="rose"></span><i class="fell"></i></strong><p class="under"></p></header><div class="breadth"><i class="up"></i><i class="down"></i></div><div class="tiles"></div><div class="filter lens">${SORTS.map((s, i) => `<span>${s}${i === 1 ? '<i class="pa-finger"></i>' : ''}</span>`).join('')}</div><div class="groups">${KINDS.map((k, i) => `<span${i ? '' : ' class="on"'}>${k}</span>`).join('')}</div><div class="list"><div class="by-busy"></div><div class="by-odd"></div></div></div>`,
   begins(at) {
     const sorts = [...at.querySelectorAll<HTMLElement>('.filter > span')],
       finger = one(at, '.pa-finger'),
