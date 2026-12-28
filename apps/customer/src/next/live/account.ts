@@ -332,6 +332,12 @@ const comesSoon = (market: string): boolean => performance.now() - (sentAfter.ge
 
 const BPS = dec('10000')!;
 
+/** Only where a trade counts in another coin than USDC. The practice exchange names none, because everything there lies in the one balance. */
+function dollarOf(symbol: string, market: VenueMarket | undefined): Pick<Position, 'dollar'> {
+  if (!market) return symbol.includes(':') ? { dollar: null } : {};
+  const coin = market.marginAccount?.known ? market.marginAccount.value.collateralAsset : 'USDC';
+  return coin === 'USDC' ? {} : { dollar: coin };
+}
 export function positionOf(
   one: VenuePosition,
   open: Answer<VenueOrder[]>,
@@ -372,6 +378,7 @@ export function positionOf(
     profit: one.unrealisedPnl,
     share,
     margin: one.margin,
+    ...dollarOf(one.symbol, market),
     leverage: str(lev),
     marginMode: one.marginMode,
     liquidation,

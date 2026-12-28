@@ -11,13 +11,15 @@ const listOf = (market: MarketId): string => /^([^:]+):/.exec(market)?.[1] ?? ''
 /** What the money is worth that a cross trade in each of these markets shares with the others. Null: that isn't known. */
 export const behindEach = (
   a: Account | null,
-  open: readonly Pick<Position, 'market' | 'marginMode' | 'margin' | 'profit'>[],
+  open: readonly Pick<Position, 'market' | 'marginMode' | 'margin' | 'profit' | 'dollar'>[],
 ): Record<MarketId, Dec | null> =>
   Object.fromEntries(
     open.map(({ market }) => {
       const list = listOf(market);
       if (a?.apart && list !== '') return [market, null];
-      return [market, sharedOf(accountAmount(a, 'equity'), a?.apart ? open.filter((one) => listOf(one.market) === '') : open)];
+      // One balance is USDC. What counts in another coin took nothing from it, and at what rate it would isn't known here.
+      const from = open.filter((one) => (a?.apart ? listOf(one.market) === '' : one.dollar === undefined));
+      return [market, sharedOf(accountAmount(a, 'equity'), from)];
     }),
   );
 
