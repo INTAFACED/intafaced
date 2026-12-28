@@ -1,9 +1,11 @@
-const { spawnSync } = await import('node:child_process');
-const sh = (cmd) => { const r = spawnSync('bash', ['-c', cmd], { encoding: 'utf8', maxBuffer: 1 << 26 }); return (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, '').slice(-3000); };
-const T = 'grep -E "×|FAIL|AssertionError|Tests|Test Files|^ +[-+] |Error:" | grep -v "^::" | head -30';
-print(sh('git stash -q 2>/dev/null; git fetch -q --depth 2 origin fix/your-last-auto-sell && git checkout -q FETCH_HEAD && git log --oneline -1'));
-print('PRETTIER', sh('cd apps/customer && ../../node_modules/.bin/prettier --check $(git diff --name-only --relative HEAD~1)'));
-print('WITH IT', sh(`cd apps/customer && node_modules/.bin/vitest run src/next/live/lines src/next/ui/columns src/next/ui/glass src/next/ui/phone 2>&1 | ${T}`));
-print(sh('git checkout HEAD~1 -- apps/customer/src/next/ui/glass/home.tsx apps/customer/src/next/ui/phone/home.tsx'));
-print('WITHOUT IT', sh(`cd apps/customer && node_modules/.bin/vitest run src/next/ui/columns/sold-line.test.tsx 2>&1 | ${T}`));
-print(sh('git checkout -q HEAD -- .'));
+const flat = (s) => s.replace(/\s+/g, ' ');
+// two trades without a stop, then a transfer that waits, seen on Home
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page); await kit.wait(1500);
+for (const c of ['SOL', 'ETH']) await t.close(c).catch(() => {});
+await page.keyboard.press('Escape');
+for (const [c, usd, lev] of [['SOL', 45000, 20], ['ETH', 40000, 20]]) { print(c, String(await t.long(c, usd, { leverage: lev, stop: false }).catch((e) => 'ERR ' + flat(e.message).slice(0, 200))).slice(0, 100)); await page.keyboard.press('Escape'); }
+await page.goto(kit.PUBLIC + '/home'); await kit.settlePage(page); await kit.wait(5000);
+print('HOME', flat(await page.locator('.aside').innerText()).slice(0, 500)); print(await t.snap('two-bare'));
+print('TRADES', flat(await page.locator('body').innerText()).match(/Open trades.{0,400}/)?.[0]);
+const later = page.getByRole('button', { name: 'Later' }).first(); if (await later.count()) { await later.click(); await kit.wait(2500); print('LATER', flat(await page.locator('.aside').innerText()).slice(0, 400)); print(await t.snap('two-bare-later')); }
+const ph = await home('phone'), p = ph.page; await p.goto(kit.PUBLIC + '/home'); await kit.settlePage(p); const seen = []; for (let i = 0; i < 25; i++) { const s = flat(await p.locator('body').innerText()).match(/(Needs you|What needs you|Before you leave).{0,170}/)?.[0]; if (s && s !== seen.at(-1)) seen.push(s); await kit.wait(400); } print('PHONE', seen); print(await ph.snap('two-bare'));
