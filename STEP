@@ -1,6 +1,6 @@
 const risk = async () => (await page.locator('.risk:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim());
-await page.getByRole('button',{name:'$500',exact:true}).click(); await page.waitForTimeout(1500);
-const cta = page.getByRole('button',{name:/(Long|Buy).*(BTC|Bitcoin|\$500)|^Open long/i}).last();
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000); await t.snap('g-review');
+const cta = page.getByRole('button',{name:/^(Confirm|Long |Buy |Open )/}).last();
 print('send button:', (await cta.innerText()).replace(/\s+/g,' '));
 Object.assign(page.__cut, { on: true, mode: 'never', hold: true, n: 0 });
 const t0 = Date.now(); await cta.click();
