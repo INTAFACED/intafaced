@@ -718,7 +718,12 @@ export class Stage implements Drawn {
     const dpr = sharpOf(this.host.ownerDocument.defaultView ?? window);
     if (this.needMeasure || dpr !== this.dpr) {
       // Measured until its box stands: a glide ends without a word from the ResizeObserver.
-      const glides = !!this.host.closest('.box')?.getAnimations?.().length;
+      // The same where the whole desk is shown smaller, or grows out of that (`ui/around/grow.ts`).
+      const desk = this.host.closest('.summit'),
+        glides =
+          !!this.host.closest('.box')?.getAnimations?.().length ||
+          !!desk?.classList.contains('in-around') ||
+          !!desk?.getAnimations?.().length;
       this.needMeasure = glides;
       this.measure(glides);
     } else {
