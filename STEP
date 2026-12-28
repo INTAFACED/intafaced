@@ -1,2 +1,4 @@
-await page.getByRole('button',{name:/^Loss/}).or(page.getByText('Loss',{exact:true})).last().click(); await t.draws(30); await t.snap('sizemode');
-print((await page.locator('body').ariaSnapshot()).match(/menu[\s\S]{0,600}|listbox[\s\S]{0,600}/g)?.slice(-1)[0] || 'no menu');
+await page.getByRole('option',{name:'USDC'}).click(); await t.draws(30);
+await page.getByRole('textbox',{name:/^Size/}).first().fill('9300').catch(async e=>{ print(await page.locator('body').ariaSnapshot().then(s=>(s.match(/textbox[^\n]*/g)||[]).join('; '))); });
+await t.draws(40); await page.getByRole('button',{name:/Review · long/}).click(); await t.draws(60); await t.snap('iso-review');
+print((await page.getByRole('dialog').last().innerText()).slice(0,1200));
