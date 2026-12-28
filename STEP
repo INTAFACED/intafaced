@@ -1,8 +1,9 @@
 const os = process.getBuiltinModule('node:os');
-print('cpu', os.cpus()[0].model, os.cpus().length, 'load', os.loadavg()[0].toFixed(1));
-const txt = async (p) => (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500);
-await t.go('/home'); await t.settle(); print('HOME', await txt(page)); await t.snap('home0');
-const v = await kit.openTester({ size: 'laptop', shotName: (x) => `visitor-${x}.webp` });
-await v.page.goto(kit.PUBLIC + '/'); await v.settle(); print('VISITOR', v.page.url(), await txt(v.page)); print('PRESS', await kit.pressable(v.page)); await v.snap('front');
-await v.ctx.close();
-await t.go('/trade/futures'); await t.settle(); print('DESK', await txt(page)); print('PRESS', await kit.pressable(page)); await t.snap('desk0');
+const asked = []; page.on('response', async (r) => { const u = decodeURIComponent(r.url()); if (/candle|histor|daily|bars|days/i.test(u)) asked.push([r.status(), u.replace(kit.PUBLIC, '').slice(0, 170), Math.round(r.request().timing().responseEnd)]); });
+const stats = async () => { const b = (await page.locator('body').innerText()).replace(/\s+/g, ' '); return [b.match(/Week [–−+\d.%]+ Month [–−+\d.%]+ 3 months [–−+\d.%]+/)?.[0], b.match(/Usual day [–±\d.%]+ From its top [–−\d.%]+/)?.[0], b.match(/How it moves.{0,80}/)?.[0], 'S&P ' + /S&P 500 .{0,8} Waiting for history/.test(b)].join(' | '); };
+for (const coin of ['BTC', 'ETH', 'SOL']) {
+  const t0 = Date.now(); await page.goto(kit.PUBLIC + '/coin/' + coin); let last = '';
+  while (Date.now() - t0 < 20000) { const s = await stats().catch(() => ''); if (s !== last) print(coin, Date.now() - t0, 'ms', s); last = s; await kit.wait(250); if (/Usual day ±/.test(s) && Date.now() - t0 > 6000) break; }
+}
+await page.goto(kit.PUBLIC + '/home'); for (let i = 0; i < 4; i++) { await kit.wait(2500); const b = (await page.locator('body').innerText()).replace(/\s+/g, ' '); print('home', (i + 1) * 2.5, (b.match(/Moving most.{0,110}/) || [])[0], '| waiting:', (b.match(/Waiting for history/g) || []).length); }
+print('ASKED', asked.length); for (const a of asked.slice(0, 40)) print(a.join(' '));
