@@ -69,4 +69,6 @@ export function film(one: Film): Promise<string> {
 export function forget(): void {
   for (const one of here.values()) one.then(URL.revokeObjectURL, () => undefined);
   here.clear();
+  // Whoever opens it again has a new try at what wouldn't play.
+  broken.clear();
 }

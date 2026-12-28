@@ -71,7 +71,7 @@ export const PAGES: readonly Page[] = [
   },
   {
     id: 'search',
-    headline: 'One line for the whole desk',
+    headline: '⌘K does it for you',
     line: 'Press ⌘K anywhere. Type a few words or paste a trade idea.',
     steps: [],
     shows:
@@ -90,7 +90,7 @@ export const PAGES: readonly Page[] = [
   {
     id: 'home',
     headline: 'Everything you have, in one place',
-    line: 'Move along the line to see what you’d gain or lose, and which trades would close.',
+    line: 'One move shows how every trade and coin would change. Example account shown.',
     steps: [],
     shows: 'Home. A hand moves along one line, and what everything is worth, every open trade and every coin answer at once.',
     film: still(homeLast),
@@ -107,9 +107,10 @@ export const PAGES: readonly Page[] = [
   {
     id: 'trades',
     headline: 'It knows your trades',
-    line: 'Paste your Hyperliquid address. Look only. Shown: an example.',
+    line: 'See your open trades with just a public Hyperliquid address. Example account shown.',
     steps: [],
-    shows: 'A public address is pasted, and all of its open trades stand on the desk, each with its entry, its stop and its target.',
+    shows:
+      'A public address is pasted, and all of its open trades stand on the desk with their entries, stops and targets. Asked what can hurt it, the app points at the one trade that has no stop.',
     film: still(tradesLast),
   },
 ];

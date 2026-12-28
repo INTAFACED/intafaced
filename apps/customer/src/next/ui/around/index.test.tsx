@@ -189,3 +189,44 @@ it.each(['Escape', 'Open desk'])('leaves nothing on the desk that stood in the w
   expect(desk.style.cssText).toBe('');
   expect(desk.className).toBe('summit');
 });
+
+// Catches: a film that runs on where nobody looks, or stands still after they come back.
+it('waits while its tab is behind others, and goes on after', async () => {
+  const paused = vi.fn();
+  HTMLMediaElement.prototype.pause = paused;
+  await opens(1);
+  const turns = async (hidden: boolean) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: hidden ? 'hidden' : 'visible' });
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  };
+  paused.mockClear();
+  const before = played.length;
+  await turns(true);
+  expect(paused).toHaveBeenCalled();
+  expect(played.length).toBe(before);
+  await turns(false);
+  expect(played.length).toBe(before + 1);
+});
+
+// Catches: Continue that needs a second press because the search line lay over the page.
+it('hears Continue at the first press while the search line is open', async () => {
+  const page = PAGES.findIndex((one) => one.tries) + 1;
+  await opens(page);
+  const line = document.createElement('dialog');
+  line.innerHTML = '<input role="combobox">';
+  line.addEventListener('click', () => line.close());
+  const search = document.querySelector<HTMLElement>('.summit .search')!;
+  search.dataset.goes = 'search';
+  search.addEventListener('click', () => {
+    document.body.append(line);
+    line.setAttribute('open', '');
+  });
+  await key('g');
+  await passes(300);
+  expect(line.querySelector('input')!.value).toBe('g');
+  document.elementFromPoint = () => live('.ar-button')[0]!;
+  await act(async () => line.click());
+  await passes(200);
+  expect(headline()).toEqual([PAGES[page]!.headline]);
+});

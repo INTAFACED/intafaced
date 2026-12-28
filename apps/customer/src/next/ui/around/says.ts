@@ -13,7 +13,15 @@ export function says(words: string, closes: () => void, pasted = false): void {
   const begin = (): void => {
     const at = field();
     if (!at) return void (performance.now() < end && setTimeout(begin, 30));
-    at.closest('dialog')?.addEventListener('close', () => setTimeout(closes), { once: true });
+    const line = at.closest('dialog');
+    line?.addEventListener('close', () => setTimeout(closes), { once: true });
+    // While the line is open the page behind it hears nothing. Continue pressed then closes the line, and is still meant.
+    line?.addEventListener('click', ({ target, clientX: x, clientY: y }) => {
+      if (target !== line) return;
+      setTimeout(() => {
+        if (!line.isConnected || !line.open) document.elementFromPoint(x, y)?.closest<HTMLElement>('.ar button')?.click();
+      }, 60);
+    });
     if (pasted) pastes(at, words);
     else writes(at, words);
   };
