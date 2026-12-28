@@ -1,6 +1,9 @@
-await page.reload(); await page.waitForTimeout(15000);
-print(page.url().replace(/^https?:\/\/[^/]+/,''));
-await t.snap('desk4-reload');
-print(await page.locator('.smallerLine').allInnerTexts());
-print(await page.locator('input:visible').evaluateAll(a => a.map(i => [i.value])));
-print(await page.evaluate(() => Object.entries(localStorage).filter(([k,v]) => /usual/i.test(k) && /usual|larger/.test(v)).map(([k,v]) => v)));
+const line = page.locator('.smallerLine'), btn = line.locator('button'), size = page.locator('input:visible').first();
+const st = async (w) => print(w, await size.inputValue(), 'pressed=' + await btn.getAttribute('aria-pressed'), (await line.innerText()).replace(/\n/g,' '));
+await st('start');
+await size.fill('800'); await page.waitForTimeout(800); await st('typed800');
+await btn.click(); await page.waitForTimeout(800); await st('after-press');
+await t.snap('desk-line');
+const r = page.getByRole('button', { name: /^Review/ }); print(await r.innerText()); await r.click(); await page.waitForTimeout(5000);
+await t.snap('desk-review');
+print(await page.locator('[role=dialog]:visible').allInnerTexts());
