@@ -20,6 +20,7 @@ import {
   Moved,
   Price,
   Sign,
+  WaitsAt,
   biggest,
   cash,
   day,
@@ -390,13 +391,12 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
 
 /** One thing that will happen by itself: at which price, what it brings, how far away it is. */
 function Then({ x }: { x: Soon }): JSX.Element {
-  const go = useGo(),
-    m = useMarket(x.market);
+  const go = useGo();
   return (
     <button type="button" className="l-then" onClick={() => go(x.page)}>
       {x.face}
       <span className="name">{x.name}</span>
-      <em>{x.at ? priced(m, x.at) : ''}</em>
+      <em>{x.at && x.market ? <WaitsAt market={x.market} at={x.at} unread="–" /> : ''}</em>
       <b>
         <Brings x={x} />
       </b>

@@ -51,6 +51,7 @@ import {
   MovedIn,
   Price,
   Sign,
+  WaitsAt,
   biggest,
   cash,
   costOf,
@@ -587,7 +588,11 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
               name={
                 <>
                   {x.name}
-                  {x.at && x.market ? <em>{numberWords(Number(x.at), { maximumFractionDigits: 6 })}</em> : null}
+                  {x.at && x.market ? (
+                    <em>
+                      <WaitsAt market={x.market} at={x.at} unread={numberWords(Number(x.at), { maximumFractionDigits: 6 })} />
+                    </em>
+                  ) : null}
                 </>
               }
               mid={<Brings x={x} className="lm" />}

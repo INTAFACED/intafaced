@@ -40,7 +40,7 @@ export { suggestDayLimit } from '../../base/day-limit.ts';
 export { day } from './day.ts';
 export { leave } from './leave.ts';
 export { createLines, type KeptValue, type LinesDeps } from './live.ts';
-export { createSoldLine } from './sold.ts';
+export { createSoldLine, createStopSold } from './sold.ts';
 export { SPEAKERS, lineId, pick } from './speakers.ts';
 export {
   EMPTY_NOTICE_MEMORY,
