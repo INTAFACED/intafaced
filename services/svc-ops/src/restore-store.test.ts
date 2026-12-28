@@ -19,7 +19,7 @@ const stamp = (watermark: string): WatermarkStamp => ({
 describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('durable restore stamps on real PostgreSQL', { concurrent: true }, () => {
   const open = async () => {
     const database = await opsDatabase();
-    const sql = postgres(database.url, { max: 4, onnotice: () => undefined });
+    const sql = postgres(database.url, { infer: true, max: 4, onnotice: () => undefined });
     return {
       sql,
       database,
@@ -37,7 +37,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('durable restore stamps o
       const fingerprint = stampFingerprint({ watermark: 'seq-9' });
       const written = await opened.store.append('restore-key-9', fingerprint, stamp('seq-9'));
       await opened.sql.end();
-      const restarted = postgres(opened.database.url, { max: 2, onnotice: () => undefined });
+      const restarted = postgres(opened.database.url, { infer: true, max: 2, onnotice: () => undefined });
       try {
         await migrateOutreach(restarted);
         const store = createPgRestoreStore(restarted);

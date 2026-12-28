@@ -211,7 +211,7 @@ export async function applyErasureArchive(
         }
         await tx`INSERT INTO ops.crm_erasure_intents(id,canonical_contact_id,actor_user_id,actor_kind,request_id,reason,revision,status,requested_at,completed_at,error_code,contact_ids,submission_ids,opportunity_ids,snapshot)
     VALUES (${e.id},${e.canonicalContactId},${e.actorUserId},${e.actorKind},${e.requestId},${e.reason},${e.revision},${e.status},${e.requestedAt},${e.completedAt},${e.errorCode},
-      ${tx.array(e.contactIds)}::uuid[],${tx.array(e.submissionIds)}::uuid[],${tx.array(e.opportunityIds)}::uuid[],${e.snapshot})
+      ${e.contactIds}::uuid[],${e.submissionIds}::uuid[],${e.opportunityIds}::uuid[],${e.snapshot})
     ON CONFLICT(id) DO UPDATE SET revision=EXCLUDED.revision,status=EXCLUDED.status,completed_at=EXCLUDED.completed_at,error_code=EXCLUDED.error_code`;
         for (const n of e.notifications) {
           const previous =
@@ -266,7 +266,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     !['export', 'apply', 'apply-current'].includes(operation ?? '')
   )
     throw new Error('ops.crm.restore_configuration_required');
-  const sql = postgres(process.env.DATABASE_URL, { max: 1, onnotice: () => undefined });
+  const sql = postgres(process.env.DATABASE_URL, { infer: true, max: 1, onnotice: () => undefined });
   try {
     if (operation === 'export') await writeFile(path!, JSON.stringify(await exportErasureArchive(sql)), { mode: 0o600, flag: 'wx' });
     else {

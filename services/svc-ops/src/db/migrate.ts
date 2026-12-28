@@ -13,7 +13,7 @@ export async function migrateOutreach(sql: Sql): Promise<void> {
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!process.env.DATABASE_URL) throw new Error('ops.crm.storage_unconfigured');
-  const sql = postgres(process.env.DATABASE_URL, { max: 1, onnotice: () => undefined });
+  const sql = postgres(process.env.DATABASE_URL, { infer: true, max: 1, onnotice: () => undefined });
   try {
     await migrateOutreach(sql);
   } finally {

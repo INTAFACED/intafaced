@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 
-const open = (url: string): postgres.Sql => postgres(url, { max: 1, onnotice: () => undefined });
+const open = (url: string): postgres.Sql => postgres(url, { infer: true, max: 1, onnotice: () => undefined });
 
 /**
  * For a Postgres of a test run, which is thrown away with it: it does not wait for the disk after each transaction. That only matters when the

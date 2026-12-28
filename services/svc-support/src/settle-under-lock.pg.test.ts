@@ -142,7 +142,7 @@ describe('L1245 setStatus rechecks settlement under the ticket lock', () => {
 
   it('refuses resolve when a money_request case file commits while setStatus waits on the ticket', async () => {
     const ticketId = await openTicket('account');
-    const holder = postgres(db!.url, { max: 1, onnotice: () => undefined });
+    const holder = postgres(db!.url, { infer: true, max: 1, onnotice: () => undefined });
     let allow = (): void => undefined;
     const release = new Promise<void>((resolve) => {
       allow = resolve;

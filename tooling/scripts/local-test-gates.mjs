@@ -1498,7 +1498,7 @@ function localDbUrl(ctx) {
 
 async function seedFuturesListing(ctx) {
   const { createRequire } = await import('node:module');
-  const postgres = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
+  const { default: postgres } = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
   const { evaluateSeedRequest, insertFuturesTestListing } = await import('./seed-futures-test-listing.mjs');
   const fixturePath = path.join(REPO, TEST_FUTURES_FIXTURE);
   const env = { TRADE_DATABASE_URL: localDbUrl(ctx) };
@@ -1516,7 +1516,7 @@ async function seedFuturesListing(ctx) {
 
 async function seedSpotTestListings(ctx) {
   const { createRequire } = await import('node:module');
-  const postgres = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
+  const { default: postgres } = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
   const { TEST_SPOT_LISTINGS, localTestDatabaseUrl, insertSpotTestListing } = await import('./seed-spot-test-listing.mjs');
   const databaseUrl = localTestDatabaseUrl(localDbUrl(ctx));
   assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
