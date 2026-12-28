@@ -1,12 +1,9 @@
-const phone = await home('phone');
-const go = async (p) => { await p.page.goto(new URL('/home', p.page.url()).href); await kit.wait(2500); };
-for (const [tag, p] of [['home', t], ['phone', phone]]) for (const q of ['gold','nvidia','tesla','apple','bitcoin']) {
-  await go(p);
-  if (tag === 'home') { await p.page.keyboard.press('Control+k'); } else { await p.page.getByRole('combobox').or(p.page.getByRole('button', { name: /Search|Which trade|attention|do\b/ })).first().click(); }
-  await kit.wait(800); await p.page.keyboard.type(q); await kit.wait(1300);
-  const o = (await p.page.getByRole('option').allInnerTexts()).slice(0,3).map(x=>x.replace(/\s+/g,' '));
-  if (q === 'gold' || q === 'bitcoin') await p.snap(tag+'-search-'+q);
-  await p.page.keyboard.press('Enter'); await kit.wait(2500);
-  print(tag, q, JSON.stringify(o), '| Enter ->', p.page.url().replace(/^https?:\/\/[^/]+/,''));
-}
-await phone.snap('phone-after-bitcoin');
+await t.page.goto(new URL('/home', t.page.url()).href); await kit.wait(2500);
+await t.page.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500);
+await t.page.getByRole('button', { name: /Sign out/i }).or(t.page.getByRole('menuitem', { name: /Sign out/i })).first().click(); await kit.wait(4000);
+print((await t.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,300));
+await t.page.goto(new URL('/trade/futures?symbol=BTC-PERP', t.page.url()).href); await kit.wait(5000);
+await t.page.keyboard.press('Control+k'); await kit.wait(2000);
+await t.snap('out-desk-empty');
+const d = t.page.locator('[role=dialog]');
+print('EMPTY', (await t.page.getByRole('option').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')), await t.page.getByRole('combobox').first().getAttribute('placeholder'));
