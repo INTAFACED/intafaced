@@ -1,5 +1,6 @@
 /** What the search says where no row fits the words: a question about the person's own account gets its answer, everything else "No matches". */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { inOurWords } from '../../base/command/our-words.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
 import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { Change, Live, Plug } from '../../plug';
@@ -159,7 +160,7 @@ function NoMatches({ asked, clear }: { asked: string; clear: () => void }) {
 
 export function Answer({ text, clear }: { text: string; clear: () => void }) {
   const p = usePlug(),
-    asked = text.trim();
+    asked = inOurWords(text).trim();
   // what was paid is read from these, and only while somebody watches them
   useFeed<unknown>(p.rest?.paid ?? NEVER);
   useFeed(p.events);

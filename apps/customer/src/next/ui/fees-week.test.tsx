@@ -12,7 +12,7 @@ import { movedOf } from '../live/money/moved.ts';
 import type { Paid } from '../plug/rest.ts';
 import { feesIn } from '../live/rest/fees.ts';
 import type { ToldReads } from '../live/rest/told.ts';
-import type { Account, Change, Event, Known, Market, Plug, Preview, Quote, Who } from '../plug.ts';
+import type { Account, Change, Event, Known, Market, Plug, Position, Preview, Quote, Who } from '../plug.ts';
 import type { Asset, MarketsPart } from '../plug/markets.ts';
 import type { Money, Results } from '../plug/money.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
@@ -186,10 +186,10 @@ const SCREENS: Readonly<Record<string, () => JSX.Element>> = {
     </Engine.Provider>
   ),
 };
-function on(screen: string): (text: string) => void {
+function on(screen: string, line = new Line()): (text: string) => void {
   act(() =>
     root.render(
-      <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({ line: new Line() }) })}>
+      <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({ line }) })}>
         {SCREENS[screen]!()}
       </HouseIs.Provider>,
     ),
@@ -485,4 +485,105 @@ test.each(['Home', 'desk', 'phone'])('on %s the safe-money answer opens only the
     expect(opened).toHaveBeenCalledExactlyOnceWith({ k: 'suremoney', draft }, ...(screen === 'phone' ? [99] : []));
   }
   expect(send).not.toHaveBeenCalled();
+});
+
+/** A long in Bitcoin of $4,000 that loses $400 when its price falls 10%, and a day that made $12.50. */
+function withTrade(): void {
+  const btc = partial<Market>({
+      id: 'BTC-PERP',
+      base: 'BTC',
+      quote: 'USDC',
+      name: 'Bitcoin',
+      kind: 'perp',
+      group: 'crypto',
+      open: true,
+      sizeStep: '0.00001',
+      priceStep: () => '1',
+    }),
+    long = partial<Position>({
+      market: 'BTC-PERP',
+      side: 'long',
+      size: '0.1',
+      value: '4000',
+      entry: '40000',
+      mark: '40000',
+      profit: '0',
+      leverage: '1',
+      marginMode: 'cross',
+      liquidation: null,
+      room: null,
+      noLiquidation: true,
+      stop: null,
+      target: null,
+      guardsRead: 'known',
+    }),
+    day = { from: '9987.5', to: '10000', deposits: '0', withdrawals: '0', trading: '12.5', coins: '0', funding: '0', fees: '0', by: [] },
+    change = () => cell(known(partial<Change>(day))),
+    positions = cell(known([long])),
+    account = cell(known(partial<Account>({ equity: '10000', everything: '10000', free: '6000', withdrawable: '6000' })));
+  plug = {
+    ...plug,
+    markets: cell(known([btc])),
+    positions,
+    account,
+    money: { ...plug.money!, places: plug.holdings as never },
+    quotes: cell(known({ 'BTC-PERP': partial<Quote>({ mark: '40000', change24h: null }) })),
+    quote: () => cell(known(partial<Quote>({ mark: '40000', change24h: null }))),
+    change,
+    rest: answersFrom(
+      partial<ToldReads>({
+        who: plug.who,
+        positions,
+        account,
+        day: change(),
+        moves: plug.orders as never,
+        past: plug.orders as never,
+        paid,
+        events,
+        reach: NOW - 7 * DAY,
+        now: () => NOW,
+      }),
+    ),
+    whatIf: (prices) => {
+      const to = Number(prices['BTC-PERP'] ?? 40000),
+        profit = String((to - 40000) / 10);
+      return {
+        equity: String(10000 + Number(profit)),
+        change: profit,
+        openProfit: profit,
+        free: null,
+        positions: [{ market: 'BTC-PERP', profit, ends: null, price: String(to) }],
+      } as ReturnType<Plug['whatIf']>;
+    },
+  };
+}
+// Catches: "what would a 10% drop cost me" answered with "What things cost here", and "what changed since yesterday" by nobody, on any of the three (#19829).
+test.each(['Home', 'desk', 'phone'])('on the %s a move and the last day are answered however they are asked', (screen) => {
+  withTrade();
+  const line = new Line(),
+    type = on(screen, line),
+    answer = (text: string): string => {
+      type('');
+      type(text);
+      // Home and the phone show a move in the big line itself, and the search says nothing beside it
+      const { moment } = line;
+      return says() + (moment.is === 'if' ? ` ${moment.only?.id ?? 'everything'} ${moment.move}` : '');
+    };
+  act(arrives);
+  const all = answer('what if everything falls 10%'),
+    btc = answer('what if btc falls 10%'),
+    up = answer('what if everything rises 10%');
+  expect(all).toContain(screen === 'desk' ? '400' : 'everything -0.1');
+  expect(new Set([all, btc, up]).size).toBe(3);
+  for (const text of ['what would a 10% drop cost me', 'what do I lose if everything drops 10%', 'was kostet mich ein Fall um 10 %'])
+    expect([text, answer(text)]).toEqual([text, all]);
+  expect(answer('what would a 10% drop in BTC cost me')).toBe(btc);
+  expect(answer('what does a 10% rise cost me')).toBe(up);
+  for (const text of ['what changed today', 'what changed since yesterday', 'was hat sich seit gestern geändert']) {
+    expect(answer(text), text).toContain('$12.50');
+    expect(says(), text).toContain('in 24 hours');
+  }
+  // what is asked about fees keeps its answer
+  expect(answer('what does a trade cost')).toContain(screen === 'desk' ? 'No matches' : 'What things cost here');
+  expect(answer('what did I pay in fees')).toContain('in fees');
 });
