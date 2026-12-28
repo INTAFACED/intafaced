@@ -1,6 +1,5 @@
-page = t.page;
-await t.go('/markets');
-await page.getByRole('button', { name: /^Bitcoin|BTC/ }).filter({ visible: true }).first().tap(); await kit.settlePage(page);
+t = await open('phone'); page = t.page;
+const close = page.getByRole('button', { name: /^Close/ }).filter({visible:true}).last(); if (await kit.vis(close)) await close.tap();
 print(page.url());
 print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,4000));
 await t.snap('coin-page-1');
