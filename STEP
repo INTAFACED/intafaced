@@ -1,5 +1,5 @@
-await page.keyboard.press('Escape');
-await t.go('/trade/SOL-PERP').catch(e=>print(e.message.slice(0,200)));
+await t.snap('desk-now');
+await page.getByRole('button',{name:/^SOL 59|^SOL\s*5/}).first().click().catch(e=>print(e.message.slice(0,200)));
 await page.waitForTimeout(1500);
 await t.snap('desk-sol');
-print(page.url().replace(/.*\.com/,''), await page.getByText(/(Cross|Isolated) ·/).allInnerTexts());
+print(await page.getByText(/(Cross|Isolated) ·/).allInnerTexts());
