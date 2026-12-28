@@ -89,6 +89,7 @@ export class Line {
   private sent: readonly Sent[] = [];
   /** What the exchange refused, and since when. A book has its own way of being asked for again. */
   private readonly refused: Sent[] = [];
+  private asksAgain = false;
 
   constructor(private readonly options: LineOptions) {
     this.startedMs = this.openedMs = this.heardMs = this.marksMs = this.pingedMs = options.nowMs;
@@ -139,11 +140,9 @@ export class Line {
     }
   }
 
-  /** The exchange has refused something, without a name: all that it has not answered is asked for again. */
+  /** The exchange has refused something, without a name: all that it hasn't answered by the next tick, when what was stopped has made room. */
   askUnansweredAgain(): void {
-    const again = this.sent.filter(this.isOpen);
-    this.sent = this.sent.filter((one) => !again.includes(one));
-    for (const { message } of again) this.enqueue('subscribe', message.wanted);
+    this.asksAgain = true;
   }
 
   /** It is still wanted, and there is no answer to it. */
@@ -177,6 +176,12 @@ export class Line {
     if (now - this.pingedMs >= PING_MS) {
       this.pingedMs = now;
       this.send(PING);
+    }
+    if (this.asksAgain) {
+      const again = this.sent.filter(this.isOpen);
+      this.sent = this.sent.filter((one) => !again.includes(one));
+      for (const { message } of again) this.enqueue('subscribe', message.wanted);
+      this.asksAgain = false;
     }
     const old = this.sent.filter(({ atMs }) => now - atMs >= FORGOTTEN_MS);
     this.sent = this.sent.filter(({ atMs }) => now - atMs < FORGOTTEN_MS);

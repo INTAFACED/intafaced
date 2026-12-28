@@ -948,7 +948,7 @@ export class MarketReader {
     line.unask(move.wanted);
   }
 
-  /** The exchange has no room for more at this address. What is held twice gives way, and what somebody needs is asked for again at once. */
+  /** The exchange has no room for more at this address. What is held twice gives way, and then what somebody needs is asked for again. */
   private refused(line: Line): void {
     if (line === this.next) return this.putOff('the exchange has no room for it');
     if (line !== this.current || (this.next === null && this.moves.size === 0)) return;
@@ -981,8 +981,8 @@ export class MarketReader {
   }
 
   /**
-   * A book goes to the new line once that one is not behind and nothing from before its first state can still come over the old one. What it said
-   * after the last state that counts here is told in its order.
+   * A book goes to the new line once that one has said the state that counts here or a later one, and nothing from before its first state can still come
+   * over the old one. What it said after that is told in its order. Two states of one time only show which is the later one when both have been said.
    */
   private moveBook(coin: Coin | undefined, now: number): void {
     const { current: line } = this;
@@ -990,12 +990,13 @@ export class MarketReader {
     const [first, last] = [move?.books[0], move?.books.at(-1)];
     if (!coin || !line || !move || !first || !last) return;
     const { book: held } = coin;
-    if (held !== null && (last.timeMs < held.timeMs || (held.timeMs < first.timeMs && now - move.bookMs < SEEN_BY_BOTH_MS))) return;
+    const told = held === null ? -1 : move.books.findLastIndex((book) => book.timeMs === held.timeMs && sameLevels(book, held));
+    if (held !== null && told < 0 && last.timeMs <= held.timeMs) return;
+    if (held !== null && held.timeMs < first.timeMs && now - move.bookMs < SEEN_BY_BOTH_MS) return;
     this.cameOver(move.wanted);
     coin.awaitsWhole = false;
     coin.renewAtMs = now + QUIET_BOOK_MS;
-    const told = move.books.findLastIndex((book) => held !== null && book.timeMs === held.timeMs && sameLevels(book, held));
-    for (const book of move.books.slice(told + 1)) this.takeBook(coin, book);
+    for (const book of move.books.slice(told + 1)) if (told >= 0 || held === null || book.timeMs > held.timeMs) this.takeBook(coin, book);
   }
 
   /** The old line ends. A book it still carried is away until the new one has it, the rest is asked for anew, and a chart reads again what was traded. */

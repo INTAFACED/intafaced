@@ -476,17 +476,36 @@ describe('what only one of the two connections has said yet', () => {
   });
 
   // Catches: a book that is told again, or goes back a step, because it changed twice at one time.
-  it('no state of a book comes twice', async () => {
-    const { reader, first, other, whole, list, quick, pass, heard } = await pair();
+  it.each<[string, readonly (readonly [number, string])[]]>([
+    [
+      'says the same',
+      [
+        [8_000, '6.0'],
+        [9_000, '7.0'],
+        [9_000, '8.0'],
+        [9_100, '9.0'],
+      ],
+    ],
+    [
+      'leaves one out',
+      [
+        [8_000, '6.0'],
+        [9_000, '7.0'],
+        [9_100, '9.0'],
+      ],
+    ],
+  ])('no state of a book comes twice when the other one %s', async (_what, states) => {
+    const { reader, first, other, told, whole, list, quick, pass, heard } = await pair();
     quick(other, '400.0');
     list(other, '398.0');
     await pass(6);
     expect(reader.status().changes).toBe(1);
     await vi.advanceTimersByTimeAsync(1_000);
     other.confirms();
+    told.length = 0;
     for (const sz of ['7.0', '8.0']) whole(first, 9_000, sz);
-    for (const sz of ['6.0', '7.0', '8.0', '9.0']) whole(other, sz === '6.0' ? 8_000 : 9_000, sz);
-    expect(heard('book').slice(-3)).toEqual(['book 9000 7.0', 'book 9000 8.0', 'book 9000 9.0']);
+    for (const [time, sz] of states) whole(other, time, sz);
+    expect(heard('book')).toEqual(['book 9000 7.0', 'book 9000 8.0', 'book 9100 9.0']);
     expect(first.subscribed()).toContain('unsubscribe l2:BTC');
   });
 
@@ -602,7 +621,12 @@ describe('one address holds no more than it may', () => {
     expect(at.count).toBe(copies * (2 + markets + 2 * books));
     const later = at.count + copies * 16;
     const more = () => following.forEach((reader) => reader.followBooks(names.slice(0, books + 8)));
-    const missing = () => following.flatMap((reader) => reader.status().away);
+    /** What no connection holds although somebody needs it. */
+    const missing = () => {
+      const held = [...at.held.values()].flatMap((keys) => [...keys]);
+      const needed = names.flatMap((name, no) => [`trades:${name}`, ...(no < books + 8 ? [`l2:${name}`, `activeAssetCtx:${name}`] : [])]);
+      return [...following.flatMap((reader) => reader.status().away), ...needed.filter((key) => !held.includes(key))];
+    };
     const changed = () => following.every((reader) => reader.status().changes > 0);
     const settled = () => changed() && at.held.size === copies && at.count === later;
     return { at, away, later, more, missing, changed, settled, until };
@@ -645,7 +669,7 @@ describe('one address holds no more than it may', () => {
     at.limit = later + free;
     await until(700, () => at.held.size === 2 && changed() === over());
     more();
-    await until(3);
+    await until(4);
     expect(at.refused).toBeGreaterThan(0);
     expect(missing()).toEqual([]);
     at.limit += 4;
@@ -727,6 +751,19 @@ describe('while two connections are open', () => {
     expect(reader.status()).toMatchObject({ changes: 1, restarts: 0, away: [], subscriptions: steady });
     expect(exchange.subscriptions).toBe(steady);
     expect(exchange.most).toBeLessThanOrEqual(both);
+  });
+
+  // Catches: a book somebody leaves in just that second, which one of the two goes on reading.
+  it('what nobody needs any more ends on both', async () => {
+    const { exchange, reader, pass, steady } = await follow(11);
+    const onBoth = () => exchange.open.length === 2 && exchange.open.every(({ held }) => held.has('l2:M0'));
+    exchange.spoil = (one) => ((one.silent = 'l2:M1'), setTimeout(() => (one.lagMs = 1_400), 9_000));
+    await pass(3 * CHANGE_MS, onBoth);
+    expect(onBoth()).toBe(true);
+    reader.followBooks(['M1', 'M2']);
+    await pass(5_000);
+    expect(exchange.open.map(({ held }) => ['l2:M0', 'activeAssetCtx:M0'].filter((key) => held.has(key)))).toEqual([[], []]);
+    expect(exchange.subscriptions).toBeLessThanOrEqual(steady + 2);
   });
 
   // Catches: one book that does not come over and keeps back all the others, because there is room for only one at a time.
