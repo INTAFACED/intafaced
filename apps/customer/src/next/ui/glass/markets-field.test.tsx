@@ -14,9 +14,17 @@ vi.mock('../columns/kit.tsx', async (real) => ({
   Face: () => null,
 }));
 
+const partial = <T,>(some: Partial<T>): T => some as T;
 const dot = (id: string, day: number, times: number, volume = 1e6): Dot => ({
-  a: { id, symbol: id, name: id, group: 'crypto', main: `${id}-PERP`, markets: [`${id}-PERP`] } as unknown as Asset,
-  ...{ day, day24: day, times, volume, closed: null, usual: null, mine: false, in: true },
+  a: partial<Asset>({ id, symbol: id, name: id, group: 'crypto', main: `${id}-PERP`, markets: [`${id}-PERP`] }),
+  day,
+  day24: day,
+  times,
+  volume,
+  closed: null,
+  usual: null,
+  mine: false,
+  in: true,
 });
 
 /** What is drawn: the middle of every drop, and each line with the times it stands for. */
