@@ -1400,6 +1400,8 @@ export interface VenuePerpetualPrice {
   readonly openPrice?: Amount;
   readonly baseVolume?: Amount;
   readonly volume?: Amount;
+  /** Its live prices are away, and these are the last ones: when they came. Left out while they come in. */
+  readonly pricesOf?: Date;
 }
 
 export interface VenueSpotDay {
