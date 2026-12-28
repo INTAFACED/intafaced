@@ -1,0 +1,2 @@
+t = await home('phone'); page = t.page;
+print(await t.long('BTC', 1000, { stop: 58000, target: undefined, leverage: 20, send: false }));
