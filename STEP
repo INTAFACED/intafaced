@@ -1,13 +1,11 @@
+t = await home('phone'); page = t.page;
 const sq = (s) => (s||'').replace(/\s+/g,' ').trim();
 let i = 0;
-for (const q of ['what would a 10% drop cost me','what if everything falls 10%','what does a 10% rise cost me','what would a 10% drop in btc cost me','what changed since yesterday','what changed today','why am i up today','what does a trade cost','what did I pay in fees','what did my stop save me']) {
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-  await page.keyboard.press('Control+k');
+for (const q of ['what would a 10% drop cost me','what changed since yesterday','what changed today']) {
+  await t.go('/'); await page.reload(); await page.waitForTimeout(4000);
   const box = page.getByRole('combobox').filter({ visible: true }).last();
-  await box.fill(''); await box.pressSequentially(q); await page.waitForTimeout(3000);
-  const found = page.locator('.found, .inkbody').filter({ visible: true }).last();
-  const f = await found.count() ? sq(await found.innerText()) : '(no list)';
-  print('## ' + q); print('LIST: ' + f.slice(0,500));
-  print('PAGE: ' + sq(await page.locator('body').innerText()).slice(0,420));
-  await t.snap('q' + (++i));
+  if (!(await box.count())) { print('no combobox; buttons: ' + sq((await page.getByRole('button').allInnerTexts()).join(' | ')).slice(0,400)); await t.snap('phone-nobox'); break; }
+  await box.tap(); await box.fill(''); await box.pressSequentially(q); await page.waitForTimeout(3500);
+  print('## ' + q); print('PAGE: ' + sq(await page.locator('body').innerText()).slice(0,500));
+  await t.snap('pq' + (++i));
 }
