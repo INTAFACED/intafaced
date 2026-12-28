@@ -4,6 +4,6 @@ const D = 'apps/customer/speed/';
 fs.writeFileSync(D + 'replay-b.mjs', fs.readFileSync(D + 'replay.mjs', 'utf8').replace("else setTimeout(go, wait);", "else { const need = !process.env.HOLD || parts.some((one) => !new RegExp(process.env.HOLD).test(one)); if (!need) globalThis.HELD = (globalThis.HELD ?? 0) + 1; setTimeout(go, need ? wait : 9000); }"));
 const all = 'notify|support/|support\\.|preferences|journal|arrivals|departures|own-moves|ownMoves|protection|accountCopy|explorer|payYourself|spaces|accountClosure|selfFreeze|compromised|fee-tier|history|funding|vault|deposits|withdrawals|dailyLoss|coolDown|entryExits|copy|withdrawal-terms|pools|amm|test-wallet-provider|pastPrices|fills|risk-mode|kyc|trpc/me';
 const got = {}; const one = (name, HOLD, runs = 2) => { const l = sh(`node ${D}time-b.mjs --dist /tmp/d-mnow --only "phone home" --runs ${runs} --unlit --slow 4 --line 10,40`, HOLD ? { HOLD } : {}).split('\n').at(-1); const s = Number(/home\s+(\d+)/.exec(l)?.[1]); (got[name] ??= []).push(s); return s; };
-one('as it is', ''); const parts = all.split('|'); const free = []; for (const p of parts) { const s = one('without ' + p, p, 1); if (s < 6000) free.push(p); else print('needed: ' + p + ' ' + s); }
-for (let i = 0; i < 3; i++) { one('as it is', '', 3); one('without all that nothing waits for', free.join('|'), 3); }
-print('free: ' + free.join('|')); for (const k of ['as it is', 'without all that nothing waits for']) print(k + ' ' + got[k].join(' '));
+const a = 'notify|support/|support\\.|preferences|accountCopy|explorer|accountClosure|selfFreeze|compromised|history|dailyLoss|coolDown|withdrawal-terms|pastPrices', b = 'journal|departures|own-moves|ownMoves|fee-tier|funding|entryExits|risk-mode|kyc|trpc/me|copy';
+for (let i = 0; i < 4; i++) { one('as it is', '', 3); one('A', a, 3); one('A and B', a + '|' + b, 3); }
+for (const [k, v] of Object.entries(got)) print(k + ' ' + v.join(' '));
