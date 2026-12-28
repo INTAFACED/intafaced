@@ -1,11 +1,7 @@
-await page.getByRole('button',{name:/Confirm/}).last().click();
-await page.waitForTimeout(6000);
-t = await home('laptop'); page = t.page;
-await page.waitForTimeout(3000);
-const body = await page.locator('body').innerText();
-print(body.slice(body.indexOf('Open trades')-50, body.indexOf('Open trades')+250));
-await page.getByText(/Long 25×/).first().click();
-await page.waitForTimeout(3000);
 const d = page.getByRole('dialog').last();
-print(page.url(), (await d.innerText()).slice(0,2200));
-print((await d.getByRole('button').allInnerTexts()).join(' | '));
+await d.getByRole('button',{name:/^Auto-sell 1,529/}).click();
+await page.waitForTimeout(3500);
+const f = page.getByRole('dialog').last();
+const s = await f.innerText(); const i = s.indexOf('could do'); print(s.slice(i-60, i+250));
+await t.snap('g-exit-eth');
+const money = (await f.innerText()).match(/If it fires[^\n]*\n[^\n]*/); print(money);
