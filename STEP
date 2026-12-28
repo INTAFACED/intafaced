@@ -1,9 +1,8 @@
-await page.unrouteAll({behavior:'wait'});
+await page.getByRole('button',{name:/Tells you: BTC 55,000/}).first().click(); await page.waitForTimeout(1500); await t.draws(20);
 const dlg=page.getByRole('dialog',{name:'Alert'});
-const body=async()=>(await dlg.innerText()).replace(/\n+/g,' | ').slice(-500);
+const body=async()=>(await dlg.innerText()).replace(/\n+/g,' | ').slice(-400);
 print(await body(), page.__log);
 const del=/notify\.(delete|remove|cancel)\w*/;
-// refused removal
 let rel; const g=new Promise(r=>rel=r);
 await page.route(del, async route=>{ await g; await route.fulfill({status:400,contentType:'application/json',body:JSON.stringify([{error:{message:'no',code:-32600,data:{code:'BAD_REQUEST',httpStatus:400}}}])}); });
 await dlg.getByRole('button',{name:/55,000/}).first().click(); await page.waitForTimeout(1500);
