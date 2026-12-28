@@ -1,14 +1,9 @@
-const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs'); const { createRequire } = await import('node:module');
-const req = createRequire('/home/runner/work/intafaced/intafaced/node_modules/.pnpm/node_modules/'); const { TraceMap, originalPositionFor } = req('@jridgewell/trace-mapping');
+const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs');
 const sh=(c)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',maxBuffer:1<<28,timeout:560000,env:{...process.env,CI:'1',NO_COLOR:'1'}}); return (r.stdout+r.stderr).trim();};
-const F = 'apps/customer/src/features/trade/venue/shared-read.ts'; const was = fs.readFileSync(F, 'utf8');
-fs.writeFileSync(F, was.replace("function start(entry: Entry, firstInMs = 0, parkNow = false) {", "function start(entry: Entry, firstInMs = 0, parkNow = false) {\n  Error.stackTraceLimit = 60;\n  ((window as any).__st ??= []).push([Math.round(performance.now()), entry.key, firstInMs, new Error().stack]);")
- .replace("function publish(entry: Entry, data: unknown, failure: Failure) {", "function publish(entry: Entry, data: unknown, failure: Failure) {\n  ((window as any).__pb ??= []).push([Math.round(performance.now()), entry.key, failure ? 'failed' : 'ok']);"));
-print(sh('cd apps/customer && npx vite build --sourcemap hidden --outDir /tmp/d-st --emptyOutDir 2>&1 | grep -E "built|rror"')); fs.writeFileSync(F, was);
-let s = fs.readFileSync('apps/customer/speed/time.mjs', 'utf8').replace("    const over = new Promise((done) => cdp.once('Tracing.tracingComplete', done));", "    fs.writeFileSync('/tmp/st.json', JSON.stringify(await page.evaluate(() => ({ st: window.__st, pb: window.__pb, stands: window.__stands }))));\n    const over = new Promise((done) => cdp.once('Tracing.tracingComplete', done));"); fs.writeFileSync('apps/customer/speed/time-s.mjs', s);
-print(sh("node apps/customer/speed/time-s.mjs --dist /tmp/d-st --only 'phone home' --runs 1 --unlit --slow 4 --line 10,40 | cut -c1-60"));
-const maps = {}; const src = (u, l, c) => { const n = u.split('/').pop(); const f = '/tmp/d-st/assets/' + n + '.map'; if (!fs.existsSync(f)) return n; maps[n] ??= new TraceMap(JSON.parse(fs.readFileSync(f))); const q = originalPositionFor(maps[n], { line: +l, column: c - 1 }); return (q.name ?? '') + '@' + (q.source ?? n).replace(/.*node_modules\//, 'nm:').replace(/.*src\//, '') + ':' + q.line; };
-const { st, pb, stands } = JSON.parse(fs.readFileSync('/tmp/st.json')); print('stands ' + stands);
-const hide = (k) => k.replace(/0x[0-9a-f]{40}/g, 'W');
-for (const [t, k, first, stack] of st) { if (t > stands) break; const fr = [...stack.matchAll(/\((?:https?:\/\/[^/]+)?(\/assets\/[^:]+):(\d+):(\d+)\)|at (?:https?:\/\/[^/]+)(\/assets\/[^:]+):(\d+):(\d+)/g)].map((m) => src(m[1] ?? m[4], m[2] ?? m[5], m[3] ?? m[6])).filter((x) => !/react-dom|scheduler|store.ts|shared-read|venue-reads/.test(x)); print(t + ' starts ' + hide(k) + (first ? ' in ' + first : '') + '  <- ' + (/perps-account-summary|^b:|^p:|^o:/.test(k) ? fr.slice(0, 14) : fr.slice(0, 3)).join(' < ')); }
-print(pb.filter((x) => x[0] <= stands + 5).map((x) => x[0] + ' ' + hide(x[1]) + ' ' + x[2]).join('\n'));
+const B = 'apps/customer/src/app/boot.ts', A = 'apps/customer/src/app/ask-ahead.ts'; const b0 = fs.readFileSync(B, 'utf8'), a0 = fs.readFileSync(A, 'utf8');
+const cond = "if (asked && page === 'desk' && !narrow) asked.begins"; if (!b0.includes(cond)) print('NO COND');
+const build = (n) => print(n + ' ' + sh(`cd apps/customer && npx vite build --outDir /tmp/d-${n} --emptyOutDir 2>&1 | grep -E "built|rror"`));
+fs.writeFileSync(B, b0.replace(cond, "if (asked && page !== 'door') asked.begins")); build('aall');
+fs.writeFileSync(A, a0.replace(/      var markets = read\([\s\S]*?\n      \}\);\n    \}`;/, "    }`;")); build('astat'); print(sh('git diff --stat; git diff ' + A + ' | head -40'));
+fs.writeFileSync(A, a0); fs.writeFileSync(B, b0);
+for (const x of ['', '--again']) for (const s of ['phone home']) for (const d of ['mnow', 'aall', 'astat', 'mnow', 'aall', 'astat']) print(d.padEnd(6) + x + sh(`node apps/customer/speed/time.mjs --dist /tmp/d-${d} --only "${s}" --runs 5 --unlit --slow 4 --line 10,40 ${x} | tail -1`));
