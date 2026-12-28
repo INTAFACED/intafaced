@@ -1,7 +1,6 @@
 const q = page.context().browser().contexts().flatMap((c) => c.pages()).find((x) => x !== page && /home/.test(x.url()));
-for (let i = 0; i < 4 && await page.getByRole('dialog').count(); i++) { await page.keyboard.press('Escape'); await kit.wait(200); }
-await Promise.all([page.goto(kit.PUBLIC + '/home'), q.goto(kit.PUBLIC + '/home')]);
-const t0 = Date.now(); let a = '', b = '';
-const see = (p) => p.evaluate(() => [...document.querySelectorAll('.needs,[aria-label="What needs you"],.line-need,.leaving')].filter((e) => e.checkVisibility()).map((e) => e.innerText.replace(/\s+/g, ' ')).join(' || ').slice(0, 260));
-for (let i = 0; i < 40; i++) { const [x, y] = await Promise.all([see(page).catch(() => '?'), see(q).catch(() => '?')]); if (x !== a) print(Date.now() - t0, 'LAPTOP', a = x); if (y !== b) print(Date.now() - t0, 'PHONE', b = y); await kit.wait(500); }
-await page.screenshot({ path: kit.here.out + '/homes-laptop.png' }); await q.screenshot({ path: kit.here.out + '/homes-phone.png', fullPage: true }); print('phone all', (await q.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500));
+const l = page;
+const wipe = (p) => p.evaluate(() => { const k = Object.keys(localStorage).filter((x) => /seen|said|line/i.test(x)); k.forEach((x) => localStorage.removeItem(x)); return k.join(' '); });
+print('wiped', await wipe(q)); await wipe(l); await Promise.all([q.reload(), l.reload()]);
+const see = async (p) => (await p.locator('body').innerText()).replace(/\s+/g, ' ').match(/(Before you leave|leave it alone|What needs you|needs you).{0,230}/)?.[0] ?? 'none';
+const t0 = Date.now(); let a, b; for (let i = 0; i < 50; i++) { const [x, y] = await Promise.all([see(l), see(q)]).catch(() => ['?', '?']); if (x !== a) print(Date.now() - t0, 'LAPTOP', a = x); if (y !== b) { print(Date.now() - t0, 'PHONE', b = y); await q.screenshot({ path: kit.here.out + '/pcard.png' }); } await kit.wait(500); }
