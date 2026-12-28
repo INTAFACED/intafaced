@@ -13,6 +13,8 @@
  *   await t.out(500)   await t.back()      from trading to their wallet, and all of it or an amount back
  *   const h = await t.holdBack('positions')   or 'orders/open', 'balances', …, { fail: 503 } to let it fail; then await h.letGo()
  *   await t.both('/money')                 the room as a picture on the laptop and on the phone
+ *   await t.ask('what needs me')           types it into the search and leaves the answer open; also t.safe(8000) in Money
+ *   await kit.price('SOL', 144)            only with --own-prices: moves a price, so that a stop goes off, an alert rings, a gain grows
  *
  *   walk.mjs run <file.js> [more ...] [--branch <branch>] [--into <folder>]   each file on a machine of its own, all at once
  *
@@ -21,7 +23,8 @@
  * The pages beside the app (partner desks, payouts, the trader's record) run there as on the beta, on their practice networks. A step opens
  * them under the beta's own addresses, which become names of that machine on the way.
  *
- * The person has allowed trading already, as somebody who used the app before. With --untouched they have only signed up.
+ * The person has allowed trading already, as somebody who used the app before. With --untouched they have only signed up. Prices are the real
+ * market's; with --own-prices they are made up (BTC 60000, ETH 3000, SOL 150) and stand still until a step moves one.
  *
  * A tester's steps are commits on its own branch walks/<this computer>-<n>, and its answers are artifacts of that run
  * (.github/workflows/walk.yml). Both are public, so a step names nobody and holds nothing private.
@@ -222,7 +225,7 @@ async function answer(run, name, out, until = Infinity) {
   }
 }
 
-async function start({ out, branch, commit: wanted, untouched, first = null, say = console.log }) {
+async function start({ out, branch, commit: wanted, untouched, ownPrices, first = null, say = console.log }) {
   await ready();
   const tool = process.env.WALK_TOOL || 'main';
   await fetchRefs(['walks/root', tool, branch ?? 'main']);
@@ -235,7 +238,7 @@ async function start({ out, branch, commit: wanted, untouched, first = null, say
     const mine = `walks/${fs.readFileSync(path.join(HOME, 'name'), 'utf8')}-${n.slice(1)}`;
     const parent = (await has(remote(mine))) ?? (await git(['rev-parse', remote('walks/root')]));
     const files = {
-      START: `${JSON.stringify({ app, first: first !== null, untouched, at: new Date().toISOString() })}\n`,
+      START: `${JSON.stringify({ app, first: first !== null, untouched, ownPrices, at: new Date().toISOString() })}\n`,
       STEP: first ?? '',
     };
     const sha = await commit(files, remote(tool), parent, app);
@@ -318,14 +321,14 @@ export function stopOwn(n) {
   if (fs.existsSync(at(n, 'held')) && fs.readFileSync(at(n, 'held'), 'utf8') === `${process.pid}`) stop(n);
 }
 
-async function runFiles(files, { branch, commit: wanted, untouched, into }) {
+async function runFiles(files, { branch, commit: wanted, untouched, ownPrices, into }) {
   const codes = files.map((f) => toSend(fs.readFileSync(f, 'utf8')));
   await ready();
   const all = await Promise.all(
     files.map(async (file, i) => {
       const out = path.join(into, path.basename(file).replace(/\.\w+$/, ''));
       try {
-        const tester = await start({ out, branch, commit: wanted, untouched, first: codes[i], say: () => {} });
+        const tester = await start({ out, branch, commit: wanted, untouched, ownPrices, first: codes[i], say: () => {} });
         const got = await answer(tester.run, tester.tip.slice(0, 12), out).finally(() => stopOwn(tester.n));
         return { file, ...got, link: tester.link, out };
       } catch (e) {
@@ -346,19 +349,20 @@ async function main(argv) {
     return i < 0 ? null : argv.splice(i, 2)[1];
   };
   const [branch, commit, into] = [take('--branch'), take('--at'), take('--into')];
-  const untouched = argv.includes('--untouched') && argv.splice(argv.indexOf('--untouched'), 1).length > 0;
+  const flag = (name) => argv.includes(name) && argv.splice(argv.indexOf(name), 1).length > 0;
+  const [untouched, ownPrices] = [flag('--untouched'), flag('--own-prices')];
   const [cmd, ...rest] = argv;
   const stamp = () => path.join(HOME, 'pictures', new Date().toISOString().replace(/\W/g, ''));
-  if (cmd === 'start') return void (await start({ out: path.resolve(rest[0] ?? stamp()), branch, commit, untouched }));
+  if (cmd === 'start') return void (await start({ out: path.resolve(rest[0] ?? stamp()), branch, commit, untouched, ownPrices }));
   if (cmd === 'do' && rest[0]) {
     const got = await step(rest[0], fs.readFileSync(0, 'utf8'));
     return void process.stdout.write(got.said);
   }
   if (cmd === 'stop' && rest[0]) return void (stop(rest[0]), console.log(`tester ${rest[0]} is closed`));
   if (cmd === 'run' && rest.length)
-    return void ((await runFiles(rest, { branch, commit, untouched, into: path.resolve(into ?? stamp()) })) || (process.exitCode = 1));
+    return void ((await runFiles(rest, { branch, commit, untouched, ownPrices, into: path.resolve(into ?? stamp()) })) || (process.exitCode = 1));
   throw new Error(
-    "walk.mjs: start [folder] [--branch b | --at commit] | do g<n> <<'JS' … JS | stop g<n> | run <file.js> … [--branch b] [--into folder]",
+    "walk.mjs: start [folder] [--branch b | --at commit] | do g<n> <<'JS' … JS | stop g<n> | run <file.js> … [--branch b] [--into folder] [--own-prices]",
   );
 }
 
