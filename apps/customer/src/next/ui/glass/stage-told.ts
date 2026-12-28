@@ -474,7 +474,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ),
       ...(did
         ? [gain('Your trading account, in 24 hours', madeBy(did))]
-        : day.is === 'old'
+        : day.is === 'old' || day.is === 'known'
           ? [says('Your trading account, in 24 hours', '–')]
           : []),
     ],
@@ -1794,7 +1794,8 @@ function costs(plug: Plug, t: string): Asked | null {
       : null,
     ways = plug.money?.ways?.read(),
     out = ways?.is === 'known' ? ways.value.find((w) => w.from === 'trading' && w.to === 'wallet') : undefined,
-    paid = known(plug.change('1M', 'everything').read())?.fees;
+    month = known(plug.change('1M', 'everything').read()),
+    paid = month?.misses ? undefined : month?.fees;
   // the fee of a withdrawal alone would stand in front of the page that names them all
   if (!buy && !trade) return null;
   return say(

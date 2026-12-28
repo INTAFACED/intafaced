@@ -34,8 +34,8 @@ export function useMadeInADay(of: Counted | null, sum: Dec | null | undefined): 
 }
 /** What the span on the line brought. "Today" is the calendar day, as in Activity, so the last 24 hours never carry that name. Money that was added or taken out is no gain and no loss, so it is never in it; the share counts it as money that was there. */
 const SAYS: Record<Span, string> = { day: 'in 24h', week: 'in a week', month: 'in a month', quarter: 'in 3 months', year: 'in a year' };
-/** `why`: it can't be known now, and this is the reason, in words. */
-export function useGain(span: Span): { did: Dec | null; share: Dec | null; word: string; why: string | null } {
+/** `why`: it can't be known now, and this is the reason, in words. `checking`: a trade of theirs isn't in it yet. */
+export function useGain(span: Span): { did: Dec | null; share: Dec | null; word: string; why: string | null; checking: boolean } {
   const plug = usePlug(),
     k = useLive(plug.change(rangeOf(span), 'everything')),
     total = useKnown(seenOf(plug).account)?.everything,
@@ -50,5 +50,6 @@ export function useGain(span: Span): { did: Dec | null; share: Dec | null; word:
     // what they had before a gap isn't known, so that isn't their beginning
     word: !young ? SAYS[span] : first?.gap ? `since ${dayWord(first.t)}` : 'since you began',
     why: k.is === 'unknown' ? k.why : null,
+    checking: 'value' in k && k.value.misses === true,
   };
 }

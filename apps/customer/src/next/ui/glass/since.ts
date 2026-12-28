@@ -47,16 +47,20 @@ const cents = (v: Dec): Dec => round(v, 2, 'half-up'),
   sum = (all: readonly Dec[]): Dec => all.reduce((a, b) => add(a, b), '0'),
   zero = (v: Dec): boolean => !Number(v);
 
-/** What changed ends at another sum than the one that stands now: a trade ended since, say. Then none of its figures is of now, as beside the total. */
+/**
+ * What changed ends at another sum than the one that stands now, because a trade ended since, say, or it begins only after a trade. Then none of its
+ * figures is of now, as beside the total.
+ */
 export const isBefore = (change: Known<Change> | undefined, total: Dec | null | undefined): boolean =>
-  change?.is === 'old' && madeUntil(change, total) === null;
+  (change?.is === 'old' || change?.is === 'known') && madeUntil(change, total) === null;
 /** `from`: since that moment, or null for the whole span. */
 export const changeOver = (plug: Plug, span: Range, from: number | null): Live<Change> | undefined =>
   from === null ? plug.change(span, 'everything') : plug.changeSince?.(from);
 /** Whether that is being checked now, for an answer in words. */
 export function isChecked(plug: Plug, span: Range, from: number | null): boolean {
   const now = changeOver(plug, span, from)?.read();
-  return now?.is === 'old' && isBefore(now, known(seenOf(plug).account.read())?.everything);
+  // only an old one is held against the sum of now
+  return isBefore(now, now?.is === 'old' ? known(seenOf(plug).account.read())?.everything : null);
 }
 /** Null: not known, or of another moment than the sum of now. */
 export const became = (plug: Plug, span: Range, from: number | null): Became | null =>
