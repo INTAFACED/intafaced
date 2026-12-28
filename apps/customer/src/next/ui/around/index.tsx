@@ -21,7 +21,7 @@ import { isSearchKey } from '../../base/desk-entry.ts';
 import { cap, isApple } from '../../base/keys.ts';
 import { pageSize } from '../../base/size.ts';
 import { away } from '../../base/windows.ts';
-import { calm, deskComes, grows, stands } from './grow.ts';
+import { calm, deskComes, deskHere, grows, stands } from './grow.ts';
 import { fresh, type Prices } from './fresh.ts';
 import { says } from './says.ts';
 import { again, comes, fails, film, forget, offered, only } from './film.ts';
@@ -636,6 +636,19 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
       turnTo(Math.max(0, at - 1));
     }, [at]);
 
+  // Nothing in that desk hears a press while the window is open, so the desk hears it for all of them, and opens. Not the second one of a double press on an
+  // example, which was meant for that.
+  const pressed = useEffectEvent(
+    () => void (performance.now() - stoodAt.current > 700 && !document.querySelector('dialog[open]') && goes()),
+  );
+  useEffect(() => {
+    const desk = theirs ? deskHere() : null;
+    if (!desk) return;
+    const hear = (e: MouseEvent): void => void (e.target === desk && pressed());
+    desk.addEventListener('click', hear);
+    return () => desk.removeEventListener('click', hear);
+  }, [theirs]);
+
   /** The page where the line can be tried, and whether they pressed its keys on another one. */
   const asksThere = useRef(false),
     toLine = (): void => {
@@ -862,8 +875,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
             </button>
           </section>
           <section ref={pages} className={small ? 'ar-page' : 'ar-page on'} inert={small}>
-            {/* Their own desk lies over it and hears nothing itself, so a press on that arrives here: it opens. Not the second one of a double press on an example. */}
-            <div ref={films} className="ar-films" onClick={() => void (theirs && performance.now() - stoodAt.current > 700 && goes())}>
+            <div ref={films} className="ar-films">
               {PAGES.map((one, i) =>
                 Math.abs(i + 1 - at) <= 1 || i + 1 === seen || i + 1 === under ? (
                   <Film

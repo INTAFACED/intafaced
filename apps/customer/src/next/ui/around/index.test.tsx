@@ -461,13 +461,13 @@ it('says that their real desk stands there, leads back to the examples, and open
   expect(live('.ar-answer').length).toBe(PAGES[page - 1]!.tries!.length);
   await key('g');
   await passes(300);
-  const films = live('.ar-films')[0]!;
+  const desk = document.querySelector<HTMLElement>('.summit')!;
   // The second press of a double press on an example opens nothing.
-  await act(async () => films.click());
+  await act(async () => desk.click());
   await passes(200);
   expect(around.read()).toBe('open');
   await passes(800);
-  await act(async () => films.click());
+  await act(async () => desk.click());
   await passes(300);
   expect(around.read()).toBeNull();
 });

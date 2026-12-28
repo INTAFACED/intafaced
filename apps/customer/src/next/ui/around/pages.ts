@@ -174,7 +174,7 @@ export const PAGES: readonly Page[] = [
     headline: 'What’s moving more than usual?',
     line: 'Coins, US stocks, gold and oil, measured against their usual day.',
     steps: [
-      { title: 'What moves', line: 'Natural Gas: 5.6 times its usual day.', from: 0, to: 3.5 },
+      { title: 'What moves', line: 'Natural Gas: 5.8 times its usual day.', from: 0, to: 3.5 },
       { title: 'Open it', line: 'Its chart, and how it usually moves.', from: 3.5, to: 6.2 },
       { title: 'Tell me when', line: 'Pull the line to your price.', from: 6.2, to: 10.4 },
     ],

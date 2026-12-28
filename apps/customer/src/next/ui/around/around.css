@@ -230,10 +230,10 @@
     font-size: 12.5px;
   }
   & .ar-quiet:last-child {
-    color: #f1f4f2;
+    color: #f1f4f2 !important;
   }
 }
-.ar[data-theirs] .ar-films {
+.summit.in-around {
   cursor: pointer;
 }
 .ar-words.eases .ar-steps :is(b, span, u) {
