@@ -66,6 +66,8 @@ export interface PracticeReplaySnapshot {
   readonly volume14d: Amount;
   readonly points: readonly PracticeReplayPoint[];
   readonly bookedBefore: (beforeMs: number) => Amount;
+  /** What a position on its own margin held right before that moment, with the size it had. Null: it wasn't written down then. */
+  readonly ownMarginBefore: (symbol: string, beforeMs: number) => { readonly size: Amount; readonly margin: Amount } | null;
 }
 
 const LEAD_MINUTES = 60;
@@ -977,6 +979,7 @@ export async function buildScenarioFromPractice(args: {
     }
 
     let anyEntryEstimated = false;
+    let anyMarginEstimated = false;
     const initialPositions: ReplayInitialPosition[] = [];
     let totalUnrealisedAtT0 = ZERO;
     let missingCoinEntry: string | null = null;
@@ -1004,10 +1007,14 @@ export async function buildScenarioFromPractice(args: {
       const unrealised = sub(valueAtT0, recon.cost);
       let isoMargin = ZERO;
       if (setting.mode === 'isolated') {
-        if (!recon.hasAfterFills && currentPos && currentPos.size === recon.size && currentPos.margin >= ZERO) {
+        const written = snapshot.ownMarginBefore(pm.symbol, startMs);
+        if (written && written.size === recon.size && written.margin >= ZERO) {
+          isoMargin = downToStep(written.margin, MILLIONTH);
+        } else if (!recon.hasAfterFills && currentPos && currentPos.size === recon.size && currentPos.margin >= ZERO) {
           isoMargin = downToStep(currentPos.margin, MILLIONTH);
         } else {
           isoMargin = downToStep(div(abs(recon.cost), parseAmount(String(setting.x)), 'ceil'), MILLIONTH);
+          anyMarginEstimated = true;
         }
       }
 
@@ -1092,6 +1099,11 @@ export async function buildScenarioFromPractice(args: {
     }
     if (anyEntryEstimated) {
       gaps.push('Some inherited entries are estimated from realised profit and fill prices.');
+    }
+    if (anyMarginEstimated) {
+      gaps.push(
+        'What an isolated trade had set aside at that minute wasn’t recorded yet, so it is estimated from its entry and leverage. “Available” can be off by about its opening fee.',
+      );
     }
 
     const actualEvents: ReplayEvent[] = realFills
