@@ -32,6 +32,8 @@ const FOOT = 22,
   HEAD = 12,
   SIDE = 18,
   NEAR = 0.012;
+/** The words of a level stand on its line, in this much room at its start. */
+const WORDS = { from: 14, to: 104, over: 17, under: 1 } as const;
 const name = (a: Asset): string => (a.name && a.name.length < 12 ? a.name : a.symbol);
 
 /** Where each drop lies: at its true place, moved aside only as far as its neighbours need. Independent of `on` so selecting a coin never re-runs physics. */
@@ -45,17 +47,22 @@ function pack(dots: readonly Dot[], w: number, h: number) {
     big = Math.min(1.25, Math.max(0.86, Math.sqrt(w * h) / 560));
   const X = (v: number): number => cx + Math.sign(v) * half * (Math.log1p(Math.abs(v) / NEAR) / Math.log1p(far / NEAR)),
     Y = (t: number): number => base - (base - HEAD - 14) * (Math.log1p(t * 1.5) / Math.log1p(top * 1.5));
+  const marks = [1, 2, 4, 8].filter((t) => t < top * 0.94).map((t) => ({ t, y: Y(t) }));
+  /** The lines a drop lies between. Its middle never crosses either, whatever pushes it. */
+  const between = (times: number) => ({
+    over: marks.find((m) => m.t > times)?.y ?? -Infinity,
+    under: marks.findLast((m) => m.t <= times)?.y ?? Infinity,
+  });
   const all = [...dots]
     .sort((a, b) => b.volume - a.volume || (a.a.id < b.a.id ? -1 : 1))
     .map((d) => {
       const r = (4 + 17 * (d.volume / most) ** 0.38) * big;
-      return { d, r, tx: X(d.day), ty: Math.min(base - r - 1, Y(d.times)), x: 0, y: 0 };
+      return { d, r, tx: X(d.day), ty: Math.min(base - r - 1, Y(d.times)), x: 0, y: 0, ...between(d.times) };
     });
   for (const p of all) {
     p.x = p.tx;
     p.y = p.ty;
   }
-  const marks = [1, 2, 4, 8].filter((t) => t < top * 0.94).map(Y);
   for (let n = 0; n < 130; n++) {
     let hadOverlap = false;
     for (let i = 0; i < all.length; i++)
@@ -84,13 +91,22 @@ function pack(dots: readonly Dot[], w: number, h: number) {
       p.x += (p.tx - p.x) * pull;
       p.y = Math.max(HEAD + p.r, Math.min(base - p.r - 1, p.y + (p.ty - p.y) * pull));
       p.x = Math.max(SIDE + p.r, Math.min(w - SIDE - p.r, p.x));
-      const l = p.x < 108 + p.r ? marks.find((v) => p.y + p.r > v - 17 && p.y - p.r < v + 1) : undefined;
-      if (l !== undefined) p.y = l + 2 + p.r;
+      const high = p.over + WORDS.under + 1 + p.r,
+        low = p.under - WORDS.over - 1 - p.r;
+      // Beside the words it keeps clear of them, where the room between its two lines is enough for that.
+      if (p.x - p.r < WORDS.to + 4 && high <= low) p.y = Math.max(high, Math.min(low, p.y));
+      p.y = Math.max(p.over + 1, Math.min(p.under - 1, p.y));
       if (p.x !== ox || p.y !== oy) clamped = true;
     }
     if (pull === 0 && !hadOverlap && !clamped) break;
   }
-  const levels = [1, 2, 4, 8].filter((t) => t < top * 0.94).map((t) => ({ t, y: Y(t) })),
+  const covered = (y: number, from: number, to: number): boolean =>
+    all.some((p) => p.x + p.r > from && p.x - p.r < to && p.y + p.r > y - WORDS.over && p.y - p.r < y + WORDS.under);
+  /** Where a drop still lies on the words, they stand at the other end of their line if that is free. */
+  const levels = marks.map((m) => ({
+      ...m,
+      end: covered(m.y, WORDS.from, WORDS.to) && !covered(m.y, w - WORDS.to, w - WORDS.from),
+    })),
     ticks = [0.01, 0.03, 0.1, 0.3].filter((v) => v < far * 0.97),
     sides = ticks.flatMap((v) => [
       { v: -v, x: X(-v) },
@@ -102,7 +118,12 @@ function pack(dots: readonly Dot[], w: number, h: number) {
 /** Places labels for the most unusual and selected drops without re-running circle packing. */
 function label(packed: ReturnType<typeof pack>, w: number, on: string | null) {
   const { all, base, cx, levels, sides } = packed,
-    boxes: [number, number, number, number][] = levels.map((l) => [14, l.y - 17, 104, l.y + 1]),
+    boxes: [number, number, number, number][] = levels.map((l) => [
+      l.end ? w - WORDS.to : WORDS.from,
+      l.y - WORDS.over,
+      l.end ? w - WORDS.from : WORDS.to,
+      l.y + WORDS.under,
+    ]),
     out: Laid[] = all.map((p) => ({ d: p.d, x: p.x, y: p.y, r: p.r, say: null }));
   const free = (b: [number, number, number, number], own: Laid): boolean =>
     b[0] > 4 &&
@@ -173,7 +194,7 @@ export const Field = memo(function Field({
         <>
           <div className="f-lines" aria-hidden>
             {all.levels.map((l) => (
-              <span key={l.t} className={l.t === 1 ? 'one' : ''} style={{ top: l.y }}>
+              <span key={l.t} className={`${l.t === 1 ? 'one' : ''}${l.end ? ' end' : ''}`} style={{ top: l.y }}>
                 <b>{l.t === 1 ? 'a usual day' : `${l.t} times as far`}</b>
               </span>
             ))}
