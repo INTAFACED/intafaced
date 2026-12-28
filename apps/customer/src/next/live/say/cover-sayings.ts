@@ -556,7 +556,7 @@ export const MORE_SAYINGS: readonly (readonly [RegExp, To])[] = [
   ],
   [
     re(
-      '(?:,? ?before (?:it|they|this|that) (?:hands?|gives?|turns?|goes|go|loses?|drops?|falls?|bites?|runs?|slips?|changes?|comes? back)(?:(?!stop|limit)[^.,;:\\d]){0,40}|,? ?bevor (?:er|es|sie|der|die|das)(?:(?!stopp?|limit)[^.,;:\\d]){2,40})(?=[.!]|$)',
+      '(?:,? ?before (?:it|they|this|that) (?:hands?|gives?|turns?|goes|go|loses?|drops?|falls?|bites?|runs?|slips?|changes?|comes? back)(?:(?!stop|limit|dollar|bucks|percent|prozent|loss|verlust|more than|mehr als|\\p{L}*zig |\\p{L}*zehn |\\p{L}+ty )[^.,;:\\d]){0,40}|,? ?bevor (?:er|es|sie|der|die|das)(?:(?!stopp?|limit|dollar|bucks|percent|prozent|loss|verlust|more than|mehr als|\\p{L}*zig |\\p{L}*zehn )[^.,;:\\d]){2,40})(?=[.!]|$)',
     ),
     '',
   ],

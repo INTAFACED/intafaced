@@ -190,11 +190,7 @@ describe('what looks like one order and could be another', () => {
     ['put in a sell order for 30 link at 9', mine, 'sell 30 link at 9'],
     ['leg mir eine verkaufsorder für 30 link bei 9 dollar rein', mine, 'close exactly 30 LINK-USDC at 9'],
     ['sell the coins at 56k', single, 'close BTC-USDC at 56000'],
-    [
-      'sell the coins, then add all of it to the long',
-      single,
-      '? That is the first part of it. What should be bought after it, and for how much?',
-    ],
+    ['sell the coins, then add all of it to the long', single, 'close BTC-USDC', 'long BTC-PERP $499.5'],
     ['change my link order to 40 coins at 6.5', waits, 'move link order to 6.5, 40 LINK'],
     ['raise the link order to 40 coins', waits, 'size link order to 40'],
     ['i no longer want to buy link at 6.80', waits, 'cancel LINK-USDC'],
@@ -217,6 +213,42 @@ describe('what looks like one order and could be another', () => {
     ['put a 20 percent of margin stop on my tesla long', mine, 'xyz:TSLA-PERP stop 380'],
   ])('%s', (sentence, whose, ...lines) => {
     expect(stands(sentence, true, whose)).toEqual(lines);
+  });
+});
+
+// Catches: an order put as a polite question that is answered instead of made, the half of it that gets lost on the way, a remark taken for the order, and
+// somebody who says goodbye and is offered to close.
+describe('an order in polite words, or after a remark', () => {
+  it.each<[sentence: string, whose: Mine, ...lines: string[]]>([
+    ['would you mind adding 20 dollars of margin to my tesla trade?', mine, 'add $20 margin to xyz:TSLA-PERP'],
+    ['wäre es möglich, 30 meiner link-coins zu verkaufen?', mine, 'close exactly 30 LINK-USDC'],
+    ['darf mein tesla-long bitte komplett raus?', mine, 'close xyz:TSLA-PERP'],
+    ['why am I still in tesla? go ahead and close the trade', mine, 'close xyz:TSLA-PERP'],
+    ['wäre es nicht besser, den stop bei tesla auf 385 zu setzen? ja, mach das', mine, 'xyz:TSLA-PERP stop 385'],
+    ['gold looks tired, short 90 dollars of it at 2x', mine, 'short xyz:GOLD-PERP $90 2x'],
+    ['tesla at 4x is too much for my nerves; bring it down to 2x and take the target off', mine, 'xyz:TSLA-PERP 2x', '? There is no target on TSLA.'], // prettier-ignore
+    ['sell 20 of my 50 link coins without touching my tesla trade', mine, 'close exactly 20 LINK-USDC'],
+    ['flip my tesla to a short — actually scratch that, just put a stop at 385 on it', mine, 'xyz:TSLA-PERP stop 385'],
+    ['putting my phone away for tonight, have a nice evening', mine],
+    ['die app bleibt für heute zu', mine],
+    ['samsung shares for 50 dollars', mine],
+    ['make my tesla trade smaller', mine, '? How much of TSLA?'],
+    ['tesla long: 1 share off, stop at 385', mine, 'close exactly 1 xyz:TSLA-PERP', 'xyz:TSLA-PERP stop 385'],
+    ['tesla stop: gone', mine, '? There is no stop on TSLA.'],
+    ['sell the coins and close the trade', single, 'close BTC-USDC', 'close BTC-PERP'],
+    ['turn the bitcoin i own back into dollars', single, 'close BTC-USDC'],
+    ['strengthen my tesla long with 65 dollars', mine, '? More margin behind it, or more of that trade?'],
+    ['$90 of chainlink.', mine, 'buy LINK-USDC $90'],
+  ])('%s', (sentence, whose, ...lines) => {
+    expect(stands(sentence, true, whose)).toEqual(lines);
+  });
+  it('still answers a question, and never makes an order of one that asks for advice', () => {
+    for (const s of [
+      'should I sell my link coins?',
+      'could you tell me how my tesla trade is doing?',
+      'would it make sense to close tesla?',
+    ])
+      expect([s, orders(s)]).toEqual([s, []]);
   });
 });
 

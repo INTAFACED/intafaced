@@ -381,6 +381,28 @@ export function proven(
     return w.fig?.is === 'C' && k > i + 1 && words[k]?.sort === 'margin';
   });
   if (ofMargin && facts.some((f) => / (?:stop|target) [\d.]+%/.test(f.line))) return ask(`${UNSURE} At which price?`);
+  // The same worked out: 25 percent off the price is no 25 percent of the margin.
+  if (
+    ofMargin &&
+    facts.some(
+      (f) =>
+        f.does === 'protect' &&
+        f.levels.some((v) =>
+          s.pos.some(
+            (p) =>
+              f.markets.includes(p.market) &&
+              [look.mark(p.market), div(p.cost, p.size)].some(
+                (from) =>
+                  from !== null &&
+                  from > ZERO &&
+                  words.some((w) => w.fig?.is === 'C' && close(abs(div(v, from) - ONE) * 100n, w.fig.v, 30n)),
+              ),
+          ),
+        ),
+    ) &&
+    s.pos.some((p) => p.lev !== ONE && facts.some((f) => f.markets.includes(p.market)))
+  )
+    return ask(`${UNSURE} At which price?`);
   // "Once I'm 50 dollars up": that isn't where a loss ends.
   if (
     is('up', 'gain') &&
@@ -395,6 +417,7 @@ export function proven(
     const count = g.is === 'N' && g.v === BigInt(Math.max(touched.length, facts.length)) * ONE;
     if (
       !count &&
+      !earned(s, sentence, g.v) &&
       !known(g, facts, s) &&
       !facts.some(
         (f) =>
@@ -579,6 +602,13 @@ export function clash(
     return false;
   if (a.every && la!.length === 1 && /^(?:move|size) \S+ order to /.test(la![0]!) && lb!.length === 1 && !/order/.test(lb![0]!))
     return false;
+  // "Put 130 of margin behind the short and set a stop": the word margin was said, so it is no bigger trade.
+  if (
+    /(?<!\p{L})(?:margin|sicherheit|collateral)(?!\p{L})/iu.test(sentence) &&
+    la!.some((l) => / margin (?:to|from) /.test(l)) &&
+    lb!.some((l) => /^(?:long|short) /.test(l))
+  )
+    return false;
   const said = (h: Heard): Fact[] => h.wants.flatMap((w) => factsOf(w, s, strict, all) ?? []),
     x = said(a),
     y = said(b),
@@ -607,7 +637,7 @@ export function clash(
   if (dx !== dy) return true;
   // The same trade, and another price for its stop or its target: "a stop down at 134" is no loss of 134. Where a loss or a distance was said it has to be worked out, which only the first reader does.
   if (
-    !/(?<!\p{L})(?:loss|lose|verlust|verlier\p{L}*|room|luft|platz|closer|tighter|enger|higher|lower|höher|tiefer|further|weiter|points|punkte|by|um)(?!\p{L})/iu.test(
+    !/(?<!\p{L})(?:loss|lose|verlust|verlier\p{L}*|room|luft|platz|closer|tighter|enger|higher|lower|höher|tiefer|further|weiter|points|punkte|by|um|margin|sicherheit|collateral|einsatz\p{L}*|stake|profit|gewinn|up|plus)(?!\p{L})/iu.test(
       sentence,
     ) &&
     y.some((f) => {
@@ -658,6 +688,11 @@ export function trusted(
   return guess;
 }
 
+/** "It gave me six bucks, so take half off": what a trade has made or lost is no amount. */
+const earned = (s: Mine, sentence: string, v: Amount): boolean =>
+  /(?<!\p{L})(?:up|down|profit|gain\p{L}*|made|gave|earned|win|winner|mitnehmen|loss|lost|gewinn|verlust|plus|minus)(?!\p{L})/iu.test(
+    sentence,
+  ) && s.pos.some((p) => p.profit !== undefined && close(abs(p.profit), v, 50n));
 /** A figure that was said and stands nowhere in the order. It looks only at the figures, so it holds for the reader that knows every word as well. */
 export function unplaced(
   s: Mine,
@@ -692,7 +727,36 @@ export function unplaced(
     // "All three in profit except Bitcoin": one of the three stays.
     if (g.is === 'N' && counts.some((n) => g.v === BigInt(n) * ONE || g.v === BigInt(n + 1) * ONE)) return true;
     // "Leave the 3x trade alone" names one of theirs.
-    if (g.is === 'X' && (s.pos.some((p) => p.lev === g.v) || lines.some((l) => l.includes(` ${text(g.v)}x`)))) return true;
+    // The leverage of the trade that is spoken of, and of no other one.
+    if (
+      g.is === 'X' &&
+      (s.pos.some(
+        (p) =>
+          p.lev === g.v &&
+          (!facts.length ||
+            facts.some((f) => f.markets.includes(p.market)) ||
+            words.some((w) => w.sort === 'market' && w.coin?.ms.some((m) => m.id === p.market)) ||
+            !words.some((w) => w.sort === 'market')),
+      ) ||
+        lines.some((l) => l.includes(` ${text(g.v)}x`)))
+    )
+      return true;
+    if (plain && earned(s, sentence, g.v)) return true;
+    // "Leave my 12 coins alone": how many of them there are.
+    if (g.is === 'N' && s.coins.some((c) => c.amount === g.v)) return true;
+    // "Sell 0.012 of them, keep 0.008": what stays is what is left, to the last bit.
+    if (
+      plain &&
+      facts.some(
+        (f) =>
+          f.units !== undefined &&
+          f.does === 'close' &&
+          [...s.pos.map((p) => [p.market, p.size] as const), ...s.coins.map((c) => [c.market, c.amount] as const)].some(
+            ([id, size]) => f.markets.includes(id) && size - f.units! === g.v,
+          ),
+      )
+    )
+      return true;
     if (g.is === 'R') return lines.some((l) => / target /.test(l));
     // Half of what a sale brings in is worked out in dollars.
     if ((g.is === 'S' || g.is === 'C') && (g.v === HUNDRED || (opens && shuts))) return true;

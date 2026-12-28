@@ -2703,6 +2703,12 @@ function does(x: Ctx, c: Clause, before: Clause | null, sold: Amount | null): { 
         ? line(x, `${p.market} ${text(to)}x`)
         : ask(`Which leverage for ${baseOf(p.market)}? It is ${text(p.lev)}× now.`);
     });
+    // "… to 5x and take the target off": the second half of it isn't lost.
+    for (const k of ['stop', 'target'] as const)
+      if (has(k) && !c[k]) {
+        if (!has('out', 'none', 'cancel')) give(k);
+        wants.push(...got.map((p) => (p[k] ? line(x, `${p.market} no ${k}`) : ask(`There is no ${k} on ${baseOf(p.market)}.`))));
+      }
     if (c.stop || c.target) wants.push(...guards(x, { ...c, lever: null }));
     return of(...wants);
   }
@@ -3426,8 +3432,9 @@ export function covered(
     if (/(?<!\p{L})(?:isolated|isoliert|cross)(?!\p{L})/iu.test(sentence) && !words.some((w) => w.fig)) return null;
     // "I want 0.5 BTC in dollars": what that comes to.
     if (/ in (?:usd|dollars?|euros?)\W*$/i.test(sentence) && !words.some((w) => VERBS.has(w.sort) || w.fig?.is === 'D')) return null;
-    // "500 dollars of BTC": how much that is, and nothing to do.
+    // "500 dollars of BTC": how much that is, and nothing to do. Said as a sentence of its own, "$320 of Litecoin.", it is what somebody wants.
     if (
+      !/[.!]\s*$/.test(sentence) &&
       !/(?<!\p{L})(?:want|like|need|give|get|take|will|m(?:ö|oe)chte?|brauch\p{L}*|gib|nehm\p{L}*|bitte|please)(?!\p{L})/iu.test(
         sentence,
       ) &&

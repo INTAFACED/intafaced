@@ -1,4 +1,5 @@
 /** How people talk about it without naming the deed: "ciao Solana long", "nothing short survives the day", "of the Dogecoin short I'd keep just a third". Each in plain words, before `cover-turns.ts`. */
+import { SAID } from './cover-idioms-said';
 import { FIRST, COUNTED } from './cover-idioms-first';
 import { listed } from './cover-lists';
 import { named, re, shut, type To } from './cover-turns';
@@ -23,6 +24,7 @@ const lessen = (x: string, q: string): string => {
 
 export const IDIOMS: readonly (readonly [RegExp, To])[] = [
   ...FIRST,
+  ...SAID,
   [
     re(
       '(?:,? ?(?:thanks|thank you|cheers|ta|danke)(?: a (?:mil|million|bunch|lot|ton)| mate| so much| love| dir| schön)?)(?=\\s*[.!]*\\s*$)',
@@ -577,7 +579,7 @@ export const IDIOMS: readonly (readonly [RegExp, To])[] = [
   ],
   [
     re(
-      `(?<=(?:spot|coins?|münzen)(?!\\p{L}).{0,40}?)(?:,|;| –| —)? (?:and |but |und |aber )?(?:finger weg vo[mn]|hands off|don[’']?t touch|nicht anfassen|(?:der|the|den)) (?:(?:the|my|dem|den|meinem) )?(?:\\p{L}{3,8} )?(?:trade|long|short|position)(?: (?:bleibt|stays|läuft|soll)(?: (?:offen|open|an|weiter|laufen|bleiben|on))*)?(?=\\s*[,.;:!?]|$)`,
+      `(?<=(?:spot|coins?|münzen)(?!\\p{L}).{0,40}?)(?:,|;| –| —)? (?:and |but |und |aber )?(?:finger weg vo[mn]|hands off|don[’']?t touch|nicht anfassen|(?:der|the|den)(?= [^,.;:!?]{3,20} (?:bleibt|stays|läuft|soll))) (?:(?:the|my|dem|den|meinem) )?(?:\\p{L}{3,8} )?(?:trade|long|short|position)(?: (?:bleibt|stays|läuft|soll)(?: (?:offen|open|an|weiter|laufen|bleiben|on))*)?(?=\\s*[,.;:!?]|$)`,
     ),
     '',
   ],

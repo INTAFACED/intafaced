@@ -27,10 +27,20 @@ const LEAVES =
     /^(?:(?:ok(?:ay)?|cool|alles klar|so|na|gut|chalo|well|right|alright|jo|thanks|thx|danke|super|nice|perfekt|perfect|passt)[,.!\s]+)*(?:(?:ich )?bin (?:dann |mal |kurz |jetzt |erstmal )*(?:weg|off|afk)|bye(?:[ -]?bye)?|tschüss?i?|tschau|ciao|see (?:you|ya)|bis (?:dann|später|morgen|bald)|good ?night|gute nacht|servus)(?: (?:erstmal|leute|folks|all|then|dann|now))?[\s.!]*$/iu,
   NONE_NOW =
     /(?<!\p{L})(?:keine?n?|no|kein bock auf|zero) (?:trades?|trading|orders?) (?:für mich |for me )?(?:jetzt|now|today|heute|right now|atm|gerade|grad|tonight|this week|diese woche|for a while|erstmal)(?!\p{L})/iu;
-export const leaves = (sentence: string): boolean => LEAVES.test(sentence.trim()) || NONE_NOW.test(sentence);
+/** "Putting my phone away", "die App bleibt jetzt zu", "Feierabend für heute": it is the day that ends, and no trade. */
+const DAY_IS_OVER =
+    /(?<!\p{L})(?:putting (?:my |the )?(?:phone|app|laptop) (?:away|down)|(?:die |the |my |diese )?(?:app|handy|phone|laptop|rechner) (?:bleibt|stays|kommt|geht|ist|is|goes) (?:\p{L}+ ){0,3}(?:zu|weg|aus|closed|off|away|shut)|(?:leg|pack|mach)\p{L}* (?:das |mein |den |meinen |die )?(?:handy|app|rechner|laptop) (?:\p{L}+ )?(?:weg|zu|aus)|(?:schönes|schönen) (?:wochenende|feierabend|abend|tag)(?: (?:allen|zusammen|euch|noch))?|have a (?:nice|good|great|lovely) (?:weekend|day|evening|one)|feierabend für heute|(?:lunch|coffee) break is over|(?:mittagspause|pause) ist (?:vorbei|um|rum))(?!\p{L})/iu,
+  /** Something of theirs, or an order in so many words. */
+  THEIRS =
+    /\d|(?<!\p{L})(?:trades?(?! mehr)|positions?|position\p{L}*|longs?|shorts?|coins?|münzen|sell|buy|close|cancel|stop|kauf\p{L}*|verkauf\p{L}*|schließ\p{L}*|streich\p{L}*|setz\p{L}*|orders?|btc|bitcoin|eth|ether|sol|gold|everything|alles)(?!\p{L})/iu;
+export const leaves = (sentence: string): boolean =>
+  (DAY_IS_OVER.test(sentence) && !THEIRS.test(sentence)) || LEAVES.test(sentence.trim()) || NONE_NOW.test(sentence);
+/** Words before "shares" that are no company. */
+const COMMON =
+  /^(?:the|my|some|more|few|any|all|those|these|of|new|real|meine\p{L}*|die|der|den|paar|mehr|echte\p{L}*|weitere\p{L}*|alle|von|\p{L}*(?:one|two|three|four|five|six|seven|eight|nine|ten|teen|ty|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|zig))$/iu;
 /** What says which of the two is meant: the coins somebody owns, or the trade. */
 const WHICH_OF_BOTH = w(
-    'trades?|tradingposition\\p{L}*|positions?|position\\p{L}*|posi|long|short|shorts|longs|one|ones|thing|handel|profits?|gewinne?|leverage|bet|wager|punt|wette|leveraged?|hebel\\p{L}*|gehebelt\\p{L}*|futures?|perps?|deal|play|coins?|münzen?|spot|tokens?|bags?|stash|holdings?|bestand|wallet|physical|actual|echte\\p{L}*|real|owned|hodl|stack|orders?|auftr\\p{L}*',
+    '\\p{L}*trades?|\\p{L}*positions?|\\p{L}*position\\p{L}*|posi|long|short|shorts|longs|one|ones|thing|handel|profits?|gewinne?|leverage|bet|wager|punt|wette|leveraged?|hebel\\p{L}*|gehebelt\\p{L}*|futures?|perps?|deal|play|coins?|münzen?|spot|tokens?|bags?|stash|holdings?|bestand|wallet|physical|actual|echte\\p{L}*|real|own|outright|owned|hodl|stack|orders?|auftr\\p{L}*',
   ),
   SHORT_FORM =
     /^[\p{L}\d]+ (?:out|close|raus|zu)$|^(?:close|exit|flat|schließe?|schliesse?) (?:\d+% (?:of )?|half (?:of )?)?[\p{L}\d]+[.!]?$/iu;
@@ -75,6 +85,7 @@ export function settled(
 ): Heard {
   const ask = (words: string, next: readonly string[] = []): Heard => ({ wants: [{ is: 'ask', words, next }], sure: 2 }),
     order = (line: string): Want => ({ is: 'order', line, said: strict(line) });
+  const named = wordsIn(sentence, all);
   // The same thing said twice is wanted once.
   let wants: readonly Want[] = heard.wants.filter(
       (k, i, of) => k.is === 'ask' || of.findIndex((y) => y.is !== 'ask' && y.line === k.line) === i,
@@ -108,6 +119,90 @@ export function settled(
       ),
     );
   if (after && !/everything|all/.test(after)) return ask(`Close ${baseOf(after)}, or keep it and change it?`, lines().slice(0, 3));
+  // "Lunch break is over, putting my phone away": nothing of theirs was spoken of, so nothing is closed.
+  if (
+    sentence.trim().split(/\s+/).length > 5 &&
+    lines().length > 0 &&
+    lines().every((l) => /^close (?:everything|\S+)$/.test(l)) &&
+    !(Array.isArray(named) && named.some((k) => k.sort === 'market')) &&
+    !w(
+      'trades?|positions?|position\\p{L}*|posi|longs?|shorts?|coins?|münzen|bets?|wetten?|deals?|everything|all|alles|alle[nrsm]?|both|beide\\p{L}*|it|them|that|this|these|those|one|ones|ihn|sie|davon|damit|das|dings?|dinger|winners?|losers?|gewinner|verlierer|profits?|gewinne?|half|hälfte|account|konto|portfolio|depot|out|exit|raus|flat|liquidate|sell|verkauf\\p{L}*|schließ\\p{L}*|close',
+    ).test(sentence)
+  )
+    return { wants: [], sure: 0 };
+  // "Nvidia long: two shares off": less of it, and never more.
+  if (
+    lines().some((l) => {
+      const m = /^(long|short) (?:exactly [\d.]+ )?(\S+)/.exec(l);
+      return m && s.pos.some((p) => p.market === m[2] && (p.dir === 1) === (m[1] === 'long'));
+    }) &&
+    w(
+      '(?:shares?|coins?|aktien?|dollars?|barrels?|ounces?|unzen?|stück|half|hälfte|\\d) (?:off|out|raus|weg)|reduc\\p{L}*|reduzier\\p{L}*|trim|verkleiner\\p{L}*|abbauen',
+    ).test(sentence) &&
+    !w(
+      'add|more|another|buy|kauf\\p{L}*|open|öffne\\p{L}*|new|neue\\p{L}*|increase|grow|erhöh\\p{L}*|aufstock\\p{L}*|nachleg\\p{L}*|dazu|onto|re-?open|proceeds|erlös',
+    ).test(sentence)
+  )
+    return ask('Close part of it, or add to it?');
+  // "Siemens shares for 50 dollars": a company nobody trades here is no order for something else.
+  const strange = /(?<!\p{L})(\p{L}{3,})(?:[- ](?:aktien?|anteile?|shares?|stocks?))(?!\p{L})/iu.exec(sentence)?.[1];
+  if (
+    strange &&
+    lines().some((l) => /^(?:buy|long|short) /.test(l)) &&
+    !COMMON.test(strange) &&
+    !(Array.isArray(named) && named.some((k) => k.sort === 'market'))
+  )
+    return ask('Which market?');
+  // Turned round only where that was said.
+  if (
+    lines().some((l) => l.startsWith('flip ')) &&
+    !/flip|revers|turn|dreh|kehr|switch|other (?:way|side)|round|opposite|ander(?:e|sr)|invert|swap|chang|wechs|statt|instead|make|mach|one[- ]?eighty|180|long|short|wend|gegenteil/iu.test(sentence) // prettier-ignore
+  )
+    return ask('Close it, or turn it round?');
+  // "ETH short stop: gone": the stop, or the trade?
+  const all1 = lines().length === 1 ? /^close (\S+)$/.exec(lines()[0]!)?.[1] : undefined;
+  if (
+    all1 &&
+    w('(?:stopp?|stop[- ]?loss|target|ziel|limit)(?::| is| ist)? (?:gone|off|weg|raus)').test(sentence) &&
+    !w('close|schließ\\p{L}*|sell|verkauf\\p{L}*|exit').test(sentence)
+  )
+    return ask(`Take the stop or the target off, or close ${baseOf(all1)}?`);
+  // "0.002 of my spot BTC": the coins, whoever read it. Not the trade.
+  const perp = lines().flatMap((l) => /^close .*?([A-Z0-9]+)-PERP$/.exec(l)?.[1] ?? []).find((b) => s.coins.some((c) => c.market === `${b}-USDC`)); // prettier-ignore
+  if (
+    perp &&
+    !lines().some((l) => l.includes(`${perp}-USDC`)) &&
+    w('(?:my|the|mein\\p{L}*) (?:[\\p{L}\\d.,]+ ){0,2}(?:spot|coins|münzen)|spot').test(sentence) &&
+    !w('trades?|positions?|position\\p{L}*|longs?|shorts?|leveraged?|hebel|perps?|bet|wette').test(sentence)
+  )
+    return ask(`Your ${perp} coins or the ${perp} trade?`, [`close ${perp}-USDC`, `close ${perp}-PERP`]);
+  // "Back the short with 65 dollars": behind it, or more of it.
+  if (
+    lines().some((l) => /^(?:long|short|add) /.test(l)) &&
+    w('stärk(?:e|en)? (?:den|die|das|mein\\p{L}*)|strengthen|unterstütz\\p{L}*|shore up|prop up|beef up|fortify').test(sentence) &&
+    !w('margin|sicherheit|collateral|bigger|größer|size').test(sentence)
+  )
+    return ask('More margin behind it, or more of that trade?');
+  // "The long trade: make it 0.002 coins off": so many of it, and nothing says that the coins they own are meant.
+  const own = lines().length === 1 ? /^close (?:exactly )?[\d.]+ (\S+)-USDC$/.exec(lines()[0]!)?.[1] : undefined;
+  if (
+    own &&
+    s.pos.some((p) => p.market === `${own}-PERP`) &&
+    /(?<!\p{L})(?:my|the|mein\p{L}*|den|dem|der) (?:\p{L}+[- ]){0,2}(?:long|short|trade|position)(?!\p{L})/iu.test(sentence) &&
+    !/(?<!\p{L})(?:not|nicht|without|ohne|spot|real|echte\p{L}*)(?!\p{L})/iu.test(sentence) &&
+    !/(?<!\p{L})(?:my|mein\p{L}*|the|die|der|own\p{L}*) (?:[\p{L}\d.,]+[- ]){0,2}(?:coins?|münzen)(?!\p{L})/iu.test(sentence)
+  )
+    return ask(
+      `Your ${own} coins or the ${own} trade?`,
+      ['USDC', 'PERP'].map((q) => lines()[0]!.replace(/USDC$/, q)),
+    );
+  // An order that waits for something nobody has an order in: which one is meant is asked.
+  const none = lines().flatMap((l) => /^cancel (\S+)$/.exec(l)?.[1] ?? []).filter((id) => /-/.test(id) && !s.ordersUnread && !s.orders.some((o) => baseOf(o.market) === baseOf(id))); // prettier-ignore
+  if (none.length && s.orders.length)
+    return ask(
+      'Which order?',
+      s.orders.slice(0, 4).map((o) => `cancel ${o.market}`),
+    );
   // An order to sell never buys, whoever read it, and an order to buy never sells.
   const sells = w('(?:sell(?:ing)?|sale)[- ](?:limit[- ])?orders?|sell[- ]limit|verkaufs?[- ]?(?:order|auftrag|limit)\\p{L}*').test(
       sentence,
@@ -122,7 +217,7 @@ export function settled(
   // "Sell the coins, then add it all to the long": the second half of it isn't lost without a word.
   if (
     lines().length === 1 &&
-    /^close /.test(lines()[0]!) &&
+    lines()[0]!.startsWith('close ') &&
     w('(?:then|dann|danach|afterwards|anschließend)').test(sentence) &&
     new RegExp(
       '(?<!\\p{L})(?:then|dann|danach|afterwards|anschließend)(?!\\p{L})[^.;!?]*(?<!\\p{L})(?:add|buy|kauf\\p{L}*|open|put|invest\\p{L}*|steck\\p{L}*|hol\\p{L}*|go (?:long|short)|nachleg\\p{L}*|aufstock\\p{L}*)(?!\\p{L})',
@@ -198,8 +293,13 @@ export function settled(
     if (!m) continue;
     const id = m[3]!,
       v = parse(m[2]!),
-      off = OUT.test(sentence) || LESS.test(sentence),
-      on = IN.test(sentence),
+      // Only the part of the sentence that is about the margin: "… and put a stop in" puts nothing behind the trade.
+      about = sentence
+        .split(/[;!?]|[.,](?!\d)|(?<!\p{L})(?:and|und|then|dann)(?!\p{L})/iu)
+        .filter((part) => /(?<!\p{L})(?:margin|sicherheit|collateral|einsatz)/iu.test(part)),
+      told = about.length === 1 && (OUT.test(about[0]!) || IN.test(about[0]!)) ? about[0]! : sentence,
+      off = OUT.test(told) || LESS.test(told),
+      on = IN.test(told),
       both = [`add $${m[2]!} margin to ${id}`, `remove $${m[2]!} margin from ${id}`];
     if (off && on && !heard.every) return ask('Put it in, or take it out?', both);
     const way = off === on ? m[1]! : off ? 'remove' : 'add',

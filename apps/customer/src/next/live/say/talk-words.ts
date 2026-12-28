@@ -1029,6 +1029,14 @@ export function take(raw: string, all: readonly Market[]): Taken {
       /\d/.test(words[end + 1]?.raw ?? '')
     )
       return true;
+    // "Bei 54.200 soll der Gewinn gesichert werden": what is to be, and no Solana.
+    if (
+      k === 'soll' &&
+      /^(?:der|die|das|den|dem|mein\p{L}*|ein|eine|einen|erst|noch|es|er|ich|sie|man|alles|bitte|gleich|sofort|ganz|komplett)$/u.test(
+        behind,
+      )
+    )
+      return false;
     // "Die Order soll …", "the stop soll".
     if (
       k === 'soll' &&

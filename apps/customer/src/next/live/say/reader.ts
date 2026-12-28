@@ -7,6 +7,7 @@
 import { literal } from './cover-idioms';
 import { turned } from './cover-turns';
 import { CHANGED, covered } from './cover';
+import { advice, asWanted } from './cover-polite';
 import { leaves, settled, whichOfBoth } from './cover-last';
 import { lost, missing } from './cover-missing';
 import { CAREFUL, COUNTS } from './cover-careful';
@@ -568,12 +569,34 @@ const changes = (d: Draft | null, id: MarketId): boolean =>
  * the one on the screen first. "Close my short" says it itself where there is one short.
  */
 function talked(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
+  // "Would you mind closing …?": the order in it, where one comes of it. Otherwise it is the question it was.
+  const wanted = asWanted(line);
+  if (wanted !== line.trim()) {
+    const now = talkedAs(s, look, all, wanted, here, owns);
+    const heard = now.heard ?? (now.draft ? { wants: [{ is: 'order' as const, line: wanted, said: now }], sure: 2 as const } : null),
+      stands = !!heard?.wants.length && heard.wants.every((w) => w.is !== 'ask'),
+      strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {});
+    // A figure in what was taken off has to be one of theirs ("Bitcoin at 10×", "up 41 dollars"), or it belongs in the order.
+    if (
+      stands
+        ? !unplaced(s, look, all, line, heard, strict)
+        : heard?.wants.length && !heard.wants.every((w) => w.is === 'ask' && atALoss(w.words))
+    )
+      // The marks of a typed line belong to other words than the ones that stand in the box.
+      return now.heard ? now : standing(heard!);
+    const then = talkedAs(s, look, all, line, here, owns);
+    return now.heard?.wants.length && (then.heard?.fact || !then.heard?.wants.length) && !/\?\s*$/.test(wanted) ? now : then;
+  }
+  return talkedAs(s, look, all, line, here, owns);
+}
+function talkedAs(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
   // A plain question has its answer, and is never looked through for an order.
   const plainly = factOf(s, look, all, line),
     told = plainly ?? wideFact(s, look, all, line),
     // "Can I have a little Coinbase, ninety dollars' worth, going long?" is put as a question and is an order all the same: every word of it says so.
     fact = told && !ordered(s, look, all, line, owns, plainly !== null) ? told : null;
   if (fact) return { draft: null, parts: [], problems: [], next: [], heard: { wants: [], sure: 0, fact } };
+  if (advice(line)) return standing({ wants: [], sure: 0 });
   const now = secondly(s, look, all, line, here, owns),
     drafts = now.heard ? now.heard.wants.flatMap((w) => (w.is === 'order' && w.said.draft ? [w.said.draft] : [])) : [now.draft];
   if (!here || s.pos.length < 2 || !drafts.some((d) => changes(d, here)) || take(line, all).coins.length) return now;
@@ -623,7 +646,15 @@ function secondly(s: Mine, look: Look, all: readonly Market[], line: string, her
         d?.do === 'close' && !d.price && !d.stopTo && !d.targetTo
           ? whichOfBoth(s, all, line, `close ${d.share === '1' ? '' : `${text(parse(d.share) * 100n)}% `}${d.market}`)
           : null;
-    return both ? standing({ wants: [both], sure: 2 }) : got;
+    if (both) return standing({ wants: [both], sure: 2 });
+    // "Tesla stop: gone" in the short form of a line: it gets the last look as well, and only a question comes of it.
+    if (d?.do === 'close' && !d.price && !d.stopTo && !d.targetTo && d.share === '1') {
+      const once = settled(s, look, all, line, { wants: [{ is: 'order', line: `close ${d.market}`, said: got }], sure: 2 }, (one) =>
+        sayCore(s, look, all, one, null, owns ? { owns } : {}),
+      );
+      if (once.wants[0]?.is === 'ask') return standing(once);
+    }
+    return got;
   }
   const strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {}),
     last = settled(s, look, all, line, got.heard, strict);
@@ -666,7 +697,13 @@ function theirOne(s: Mine, look: Look, all: readonly Market[], line: string, her
     p = s.pos.length === 1 ? s.pos[0]! : null;
   if (!p || !/^(?:To which trade|On which trade|Which trade|Which market\?$|Which one\?$)/.test(asked) || !OF_A_TRADE.test(line))
     return now;
-  if (/(?<!\p{L})(?:coins?|münzen|spot)(?!\p{L})/iu.test(line) || take(line, all).coins.length || take(line, all).unlisted.length)
+  // "Sell the coins, then add all of it to the long": both are said, and which is which.
+  const into = /(?<!\p{L})(?:to|into|onto|in|zum|auf) (?:the|my|den|meinen|die|meine) (?:long|short|trade|position)(?!\p{L})/iu.test(line);
+  if (
+    (!into && /(?<!\p{L})(?:coins?|münzen|spot)(?!\p{L})/iu.test(line)) ||
+    take(line, all).coins.length ||
+    take(line, all).unlisted.length
+  )
     return now;
   const base = p.market.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
     way = p.dir === 1 ? 'long' : 'short',
@@ -680,6 +717,14 @@ function theirOne(s: Mine, look: Look, all: readonly Market[], line: string, her
     // Every word of it, with none that nobody knows: "the trade's safety pot" stays a question.
     whole = [said, turned(literal(said))].some((one) => covered(s, look, all, one, { owns, here, strict })?.every),
     lines = whole && then.heard?.every ? then.heard.wants.map((w) => (w.is === 'ask' ? '' : w.line)) : [];
+  if (
+    into &&
+    lines.length === 2 &&
+    lines[0]!.startsWith('close ') &&
+    lines[0]!.endsWith('-USDC') &&
+    lines[1]!.startsWith(`${way} ${p.market} $`)
+  )
+    return then;
   return lines.length === 1 && lines[0]!.includes(p.market) && !lines[0]!.startsWith(way === 'long' ? 'short' : 'long ') ? then : now;
 }
 function secondReading(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
@@ -712,6 +757,13 @@ function secondReading(s: Mine, look: Look, all: readonly Market[], line: string
   if (!stands) return standing(heard);
   // What it has a question about itself is no other order to choose.
   if (heard.wants.some((w) => w.is === 'ask') || !clash(s, all, now.heard!, heard, strict, line)) return now;
+  // Asked again in the plain words the first reader read it in, it says the same: then it only didn't know the turn of phrase.
+  const inPlain = turned(literal(line));
+  if (inPlain !== line.trim()) {
+    const again = surest(s, look, all, inPlain, { owns, here, strict });
+    if (again?.is === 'order' && again.heard && again.p >= AS_GOOD_AS_SURE && !clash(s, all, now.heard!, again.heard, strict, line))
+      return now;
+  }
   const [a, b] = [now.heard!, heard].map((h) => h.wants.flatMap((w) => (w.is === 'ask' ? [] : [w.line])));
   return standing({
     wants: [

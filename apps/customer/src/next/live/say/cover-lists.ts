@@ -2,7 +2,7 @@
  * Several of theirs, called by their names: "mach alle drei gewinner halb zu nvda btc sol", "bin my two open shorts Tesla and Ether". What kind they are and
  * how many is said beside the names, and the names are what counts. Put in the plain words the reader knows, one trade after the other.
  */
-const NAMES =
+export const NAMES =
     '(?:btc|bitcoin|eth|ether|ethereum|sol|solana|hype|xrp|ripple|doge|dogecoin|link|chainlink|gold|silver|silber|nvda|nvidia|tsla|tesla|spx|sp500|s&p(?: ?500)?|s and p|nasdaq|ndx|aapl|apple|google|googl|coinbase|coin|pltr|palantir|mstr|avax|ada|cardano|ltc|litecoin|bnb|zec|zcash|sui|near|oil|öl|brent|natgas|natural gas|gas)',
   LIST = new RegExp(`(?<![\\p{L}\\d])${NAMES}(?:(?:, (?:and |und )?| and | und | & | )${NAMES}){1,5}(?![\\p{L}\\d])`, 'iu'),
   ONE = new RegExp(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'giu'),

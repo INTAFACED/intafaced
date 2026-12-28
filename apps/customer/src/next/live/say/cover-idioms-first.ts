@@ -19,6 +19,121 @@ const others = (...found: string[]): string => {
 };
 
 export const FIRST: readonly (readonly [RegExp, To])[] = [
+  // "At nine and a quarter": 9.25, and no quarter of anything.
+  [
+    re(
+      '(?<=(?:at|for|to|say|below|above|under|over|around|near) )(?<n>one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\d{1,3}) and (?:a |three )(?<q>quarters?|half)(?! (?:of|percent|per cent))',
+    ),
+    (...found) => {
+      const { n, q } = named(found) as { n: string; q: string },
+        v = whole(n);
+      return v === null ? found[0]! : `${v}.${/^half$/i.test(q) ? '5' : /three/i.test(found[0]!) ? '75' : '25'}`;
+    },
+  ],
+  [
+    re(
+      '(?<=^)i (?:don[’\\x27]?t|do not|no longer) (?:really )?(?:want|need|like|fancy) (?:any |the |to have |having )?(?:more )?(?:exposure to |anything to do with )?(?:my )?(?<x>\\p{L}+(?: coins)?)(?: any ?more| any longer)?, (?=(?:so )?(?:sell|close|dump|cut|get rid))',
+    ),
+    '$<x>: ',
+  ],
+  // "From 46,400 the long should close by itself."
+  [
+    re(
+      '(?:ab|at|from) (?<p>\\$?\\d[\\d.,]*\\d) (?:soll|should|muss|darf) (?<x>(?:der |mein |my |the )(?:\\p{L}+[- ])?(?:trade|long|short|position)) (?:automatisch |automatically |bitte |von selbst )?(?:zugehen|zumachen|schließen|rausgehen|raus|zu|weg|close|be closed|geschlossen werden|go)(?: automatically| by itself| on its own)?',
+    ),
+    'schließe $<x> bei $<p>',
+  ],
+  // "250 dollars at 450, 250 at 435 and 250 at 420": dollars each time.
+  [
+    re(
+      '(?<n>\\d[\\d.,]*) ?(?<u>dollars?|bucks) (?:at|bei|zu|um) \\$?\\d[\\d.,]*\\d(?:(?:,| and| und|, and|, und|;) \\k<n> (?:down |lower |more |tiefer )?(?:at|bei|zu|um) \\$?\\d[\\d.,]*\\d)+',
+    ),
+    (...found) => {
+      const { n, u } = named(found) as { n: string; u: string };
+      return found[0]!.replace(/(?<=(?:,| and| und|;) )(\d[\d.,]*)(?= (?:down |lower |more |tiefer )?(?:at|bei|zu|um) )/giu, (v) =>
+        v === n ? `${v} ${u}` : v,
+      );
+    },
+  ],
+  // "Turn the bitcoin I own back into dollars": sold, and nothing is turned round.
+  [
+    re(
+      '(?:turn|convert|change|swap|exchange|make|mach\\p{L}*|verwandle|wandle?) (?<x>(?:(?! i (?:own|hold|have) )[^,.;:!?–—\\d]){2,40}?)(?<own> (?:that )?i (?:own|hold|have)(?: outright| myself)?)? (?:back )?(?:into|in|to|zu) (?:cash|dollars?|money|bargeld|geld|usd|usdc)(?: um)?(?=\\s*(?:[.,;:!?–—]|$))',
+    ),
+    (...found) => {
+      const { x, own } = named(found) as { x: string; own?: string };
+      return /(?<!\p{L})(?:trade|long|short|position|coins?|münzen)(?!\p{L})/iu.test(x) || !own ? `sell ${x}` : `sell ${x} coins`;
+    },
+  ],
+  // What it runs at now is no wish: "my Bitcoin long is at 10x; lower it to 5x".
+  [
+    re(
+      '(?<=(?:my|the|mein\\p{L}*|de[rnm]) (?:\\p{L}+[- ]){0,3}(?:long|short|trade|position)) (?:is|runs|sits|is running|is sitting|läuft|ist|steht|hängt)(?: (?:already|currently|now|still|gerade|schon|noch))? (?:at|on|with|mit|auf|bei) \\d+(?:[.,]\\d+)?(?: ?x|-?fach\\p{L}*)(?=\\s*[,.;:–—])',
+    ),
+    '',
+  ],
+  [
+    re(
+      '(?:is |has |carries |is carrying |runs )?(?:way |far |much )?too (?:much|high a|high) leverage(?: (?:at|on|with) \\d+(?:[.,]\\d+)? ?x)?(?=\\s*[,.;:–—])',
+    ),
+    '',
+  ],
+  [re('(?:cut|chop|halve) it (?:in half )?(?:down )?to (?<n>\\d+(?:[.,]\\d+)?) ?x'), 'lower the leverage to $<n>x'],
+  [re('halbier(?:e|en sie)? (?:bitte )?(?:den|seinen) hebel (?:bitte )?auf'), 'senke den hebel auf'],
+  [
+    re(
+      '(?<=^)ich fühle? mich (?:bei|beim|mit) (?:dem |meinem |der )?(?<x>\\p{L}+[- ](?:long|short|trade|position))(?: (?:mit|bei|auf) \\d+(?:[.,]\\d+)? ?x)? (?:gar |so |echt |überhaupt )*nicht (?:mehr )?(?:so )?(?:wohl|gut|sicher),? ',
+    ),
+    '$<x>: ',
+  ],
+  [
+    re(
+      '(?:bei|beim|für|für den|für die) (?<x>[^,.;:!?–—]{2,30}?) (?:reicht|genügt|langt)(?: mir| uns)? (?:ein |auch ein )?(?<n>\\d+)(?:er|x|fach\\p{L}*|-fach\\p{L}*) hebel(?: völlig| auch| doch| locker| schon)*(?:, (?:dreh|nimm|stell|mach)\\p{L}* (?:die |den |das )?(?:\\d+x )?(?:bitte |mal |entsprechend )*(?:runter|zurück|kleiner))?(?=\\s*(?:[.,;:!?–—]|$))',
+    ),
+    'hebel von $<x> auf $<n>x',
+  ],
+  [re('um (?<n>[^,.;:!?–—]{2,30}?) ausbauen'), 'um $<n> aufstocken'],
+  // What it is bought for, before what: "für 130 Dollar Zcash mitnehmen", "Litecoin in den Korb".
+  [
+    re(
+      `(?<=^|(?:und|and|bitte|noch|gern|gerne|dann) )(?:für |for )?(?<n>${USD}|(?:\\p{L}+ )?\\p{L}+ dollar) (?:an |in |von )?(?<x>\\p{L}+)(?: coins?)? (?:mitnehmen|einpacken|in den (?:korb|warenkorb|einkaufswagen)|in (?:the|my) (?:basket|cart|bag))(?=\\s*(?:[.,;:!?–—]|$))`,
+    ),
+    'kaufe für $<n> $<x>',
+  ],
+  [re(',? at whatever (?:it|that|the price)(?: costs?| is| goes for)(?: now| right now| today| at)*'), ' at market'],
+  [re('(?<=^|(?:and|then|please) )offer (?=(?:my|all my|the) [^,.;:!?–—]{2,30} (?:at|for) )'), 'sell '],
+  [re('at (?:the price|what) i (?:paid|got in at|bought (?:it )?(?:at|for)|entered at)(?: for (?:it|them))?'), 'at entry'],
+  [
+    re(
+      '(?:i want |let )(?<x>(?:the|my) \\p{L}+(?: (?:long|trade|position))?) (?:to )?(?:sell|close) itself (?:if|when|once) (?:it|the price) (?:falls|drops|gets|goes|sinks|slides)(?: down| back)? to (?<p>\\$?\\d[\\d.,]*|\\p{L}+(?:[- ]\\p{L}+)?)',
+    ),
+    'if $<x> falls to $<p>, close $<x>',
+  ],
+  [
+    re(
+      '(?:roll|move|moving|shift|plough|pour|put|reinvest) (?<h>(?:half |a third |a quarter )?)(?:of )?(?:what (?:comes|i get) (?:back|out|in|for (?:it|them))|the (?:proceeds|cash|money)) (?:back )?(?:in ?to|on|in)',
+    ),
+    'put $<h>the proceeds into',
+  ],
+  [
+    re(
+      '(?:back|backing) (?<x>\\p{L}+) to (?:keep |go on |continue )?(?<v>climb\\p{L}*|ris(?:e|ing)|go(?:ing)? (?:up|higher)|gain\\p{L}*|run(?:ning)?(?: higher| up)?|fall\\p{L}*|drop\\p{L}*|go(?:ing)? (?:down|lower)|sink\\p{L}*|slid\\p{L}*)',
+    ),
+    (...found) => {
+      const { x, v } = named(found) as { x: string; v: string };
+      return `${/^(?:fall|drop|sink|slid)|down|lower/i.test(v) ? 'short' : 'long'} ${x}`;
+    },
+  ],
+  [re('(?:mir schwebt vor|ich habe vor|ich stelle mir vor|ich hätte gern(?:e)?|ich würde gern(?:e)?),? '), ''],
+  [
+    re(
+      '(?:gestaffelt |in stufen |in tranchen |schrittweise )(?:in |bei )?(?<x>(?:echte |richtige )?\\p{L}+(?:[- ]coins?)?)(?:[- ])?(?:einzusteigen|einsteigen|zu kaufen|kaufen|reingehen)(?=\\s*[:,–—])',
+    ),
+    'kaufe gestaffelt $<x>',
+  ],
+  [re('auch (?<v>canceln|streichen|löschen|stornieren|cancellen|zurücknehmen|zurückziehen)'), '$<v>'],
+  [re('kauf[- ]?limit(?= (?:auch )?(?:canceln|streichen|löschen|stornieren|weg|raus))'), 'kauforder'],
+  [re('verkaufs[- ]?limit(?= (?:auch )?(?:canceln|streichen|löschen|stornieren|weg|raus))'), 'verkaufsorder'],
   [
     re(
       'sell (?:all (?:of )?)?(?:the |my )?(?<x>\\p{L}+)(?: coins)? and go (?<s>long|short) (?:on )?(?<y>\\p{L}+) with (?:it|that|the money|the proceeds|the cash)',
