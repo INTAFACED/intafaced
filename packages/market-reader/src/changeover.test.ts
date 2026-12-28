@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ctx, fakeFetch, FakeSocket } from './fake-exchange.testkit.js';
 import type { ReaderSocket } from './door.js';
 import { MarketReader, type MarketReaderOptions } from './index.js';
+import { stillToTell } from './line.js';
 
 const START = 1_797_960_000_000;
 const COINS = Array.from({ length: 18 }, (_, i) => `M${i}`);
@@ -34,8 +35,9 @@ class Connection implements ReaderSocket {
   onerror: (() => void) | null = null;
   readonly held = new Set<string>();
   ended = false;
-  /** What never comes over it. */
+  /** What never comes over it, and what the exchange says instead. */
   silent: string | null = null;
+  instead: (() => void) | null = null;
   private lastMs = 0;
 
   constructor(
@@ -76,7 +78,8 @@ class Exchange {
   readonly books = new Map<string, State[]>(COINS.map((coin) => [coin, [{ time: START - 1_000, no: 2 }]]));
   readonly trades = new Map(COINS.map((coin) => [coin, [{ id: 0, time: START - 60_000 }]]));
   mark = 100;
-  private quickMark = 100;
+  /** Every mark the quick prices have said. */
+  readonly marks = [100];
   /** The most subscriptions there ever were at once. */
   most = 0;
   limit = Number.POSITIVE_INFINITY;
@@ -112,7 +115,7 @@ class Exchange {
     if (!subscription) return connection.say('pong', null);
     const { type, c, coin = c ?? '', dex } = subscription;
     const key = `${type}:${coin}`;
-    if (key === connection.silent) return;
+    if (key === connection.silent) return method === 'subscribe' ? connection.instead?.() : undefined;
     if (method === 'unsubscribe') connection.held.delete(key);
     else if (this.subscriptions >= this.limit) {
       this.refused += 1;
@@ -147,10 +150,11 @@ class Exchange {
         this.tell(`trades:${coin}`, 'trades', [this.tradeOf(coin)(trade)]);
       }
     }
-    if (no % 8 === this.markAt) this.mark += 1;
+    // Often it goes there and back, and then a price looks as if nothing had happened.
+    if (no % 4 === this.markAt % 4 && this.roll() < 0.7) this.mark += this.roll() < 0.5 ? 1 : -1;
     // They name only what has changed.
-    if (no % 4 === 1 && this.mark !== this.quickMark) {
-      this.quickMark = this.mark;
+    if (no % 4 === 1 && this.mark !== this.marks.at(-1)) {
+      this.marks.push(this.mark);
       this.tell('fastAssetCtxs:', 'fastAssetCtxs', this.quick(COINS));
     }
     if (no % 4 === 3) for (const coin of COINS) this.tell(`activeAssetCtx:${coin}`, 'activeAssetCtx', { coin, ctx: this.ctx() });
@@ -244,12 +248,14 @@ async function follow(seed: number, options: Partial<MarketReaderOptions> = {}) 
   await pass(SETTLED_MS);
   expect(told.warned).toEqual([]);
   const steady = exchange.subscriptions;
-  /** While they change, the list, the quick prices and the books stand on both connections, and eight more of the rest. */
-  const both = steady + 2 + BOOKS.length + 8;
+  /** While they change, only this many stand on both connections. */
+  const both = steady + 4;
   /** The newest bars of a market as an open chart shows them, and how often they had to be read. */
   const chart = async () => {
     const endMs = Date.now();
     const rows = await reader.candles({ coin: DRAWN, interval: '1m', startMs: START, endMs });
+    // What is traded next is later than what the answer held.
+    await vi.advanceTimersByTimeAsync(10);
     // The last trades may still be on their way.
     const [least, most] = [endMs - 1_000, endMs].map((toMs) => exchange.bars(DRAWN, START, toMs));
     const drawn = new Map(rows.map(({ openMs, volume }) => [openMs, Number(volume)]));
@@ -279,8 +285,14 @@ function whole({ exchange, told }: All, books: readonly string[] = BOOKS): void 
     expect(said.length - from - heard.length).toBeLessThan(5);
     // Each mark in turn. It may be told again, because the rest of a list is new.
     const marks = told.marks.get(coin)!.filter((mark, at, all) => mark !== all[at - 1]);
-    expect(marks).toEqual(marks.map((_, at) => marks[0]! + at));
-    expect(exchange.mark - marks.at(-1)!).toBeLessThan(2);
+    const late = [0, 1, 2, 3].find(
+      (gone) =>
+        exchange.marks
+          .slice(0, exchange.marks.length - gone)
+          .slice(-marks.length)
+          .join() === marks.join(),
+    );
+    expect({ coin, late }).toEqual({ coin, late: expect.any(Number) });
   }
 }
 
@@ -300,6 +312,7 @@ describe('before the exchange ends a connection, another one takes over', () => 
     const { exchange, reader, told, pass, steady, both } = all;
     exchange.limit = both;
     await pass(4 * CHANGE_MS);
+    await pass(20_000, () => exchange.open.length === 1 && exchange.subscriptions === steady);
     whole(all);
     expect(told).toMatchObject({ away: [], warned: [] });
     expect(reader.status()).toMatchObject({ restarts: 0, away: [], subscriptions: steady });
@@ -352,7 +365,8 @@ describe('before the exchange ends a connection, another one takes over', () => 
   // Catches: a book or a list of the first connection that is still on its way when the markets change, and comes after a newer one.
   it('what the first one still says of books and prices afterwards counts for nothing', async () => {
     const { exchange, reader, told, pass } = await follow(9);
-    await pass(3 * CHANGE_MS, () => reader.status().changes === 1);
+    await pass(3 * CHANGE_MS, () => reader.status().changes === 1 && !exchange.connections[0]!.held.has('l2:M0'));
+    expect(exchange.open).toHaveLength(2);
     const heard = () => [...told.books.values(), ...told.marks.values()].reduce((sum, { length }) => sum + length, 0);
     const [before, late] = [heard(), exchange.connections[0]!];
     const old = { coin: 'M0', time: Date.now() + 1, levels: [[{ px: '1.0', sz: '1.0', n: 1 }], [{ px: '2.0', sz: '1.0', n: 1 }]] };
@@ -360,33 +374,294 @@ describe('before the exchange ends a connection, another one takes over', () => 
     late.onmessage?.({ data: JSON.stringify({ channel: 'assetCtxs', data: { dex: '', ctxs: COINS.map(() => ctx('1.0')) } }) });
     expect(heard()).toBe(before);
   });
+});
 
-  // Catches: a second connection that brings the address above its thousand subscriptions, so that the exchange refuses part of both, and prices of
-  // their own that take the place it needs while every book is read.
-  it.each([
-    [320, 2, []],
-    [400, 1, [expect.stringContaining('there is no room for both')]],
-  ])('but only where the two together hold no more than one address may (%i markets)', async (markets, connections, warnings) => {
-    const universe = Array.from({ length: markets }, (_, i) => ({ name: `N${i}`, szDecimals: 1, maxLeverage: 20, marginTableId: 20 }));
-    const { fetch } = fakeFetch(() => [{ universe, marginTables: [] }, universe.map(() => ctx('100.0'))]);
-    const [sockets, warned]: [FakeSocket[], string[]] = [[], []];
-    const reader = new MarketReader({
-      fetch,
-      connect: (url) => sockets[sockets.push(new FakeSocket(url)) - 1]!,
-      changeAfterMs: 7_000,
-      warn: (message) => warned.push(message),
-      events: { onBook: () => undefined, onTrades: () => undefined, onPrices: () => undefined, onAway: () => undefined },
-    });
-    readers.push(reader);
-    reader.watch(universe.map(({ name }) => name));
-    await vi.advanceTimersByTimeAsync(0);
-    sockets[0]!.open();
-    for (let second = 0; second < 8; second += 1) {
-      for (let more = 0; more < 40; more += 1) sockets[0]!.confirms();
+/** One market over two connections, and what each of them says is said here. */
+async function pair() {
+  const [sockets, told]: [FakeSocket[], string[]] = [[], []];
+  const universe = [{ name: 'BTC', szDecimals: 5, maxLeverage: 40, marginTableId: 40 }];
+  const { fetch } = fakeFetch(() => [{ universe, marginTables: [] }, [ctx('400.0')]]);
+  const reader = new MarketReader({
+    fetch,
+    connect: (url) => sockets[sockets.push(new FakeSocket(url)) - 1]!,
+    changeAfterMs: 1_000,
+    warn: () => undefined,
+    events: {
+      onBook: ({ timeMs, bids }) => told.push(`book ${timeMs - START} ${bids[0]!.sz}`),
+      onTrades: () => undefined,
+      onPrices: ({ mark, oracle }) => told.push(`${mark} ${oracle}`),
+      onAway: () => told.push('away'),
+    },
+  });
+  readers.push(reader);
+  reader.watch(['BTC']);
+  await vi.advanceTimersByTimeAsync(0);
+  const level = (px: string, sz: string) => [{ px, sz, n: 1 }];
+  const whole = (one: FakeSocket, time: number, sz: string) =>
+    one.say('l2', { s: { coin: 'BTC', time: START + time, levels: [level('399.0', sz), level('401.0', '1.0')] } });
+  const list = (one: FakeSocket, oraclePx: string) => one.say('assetCtxs', { dex: '', ctxs: [ctx('400.0', { oraclePx })] });
+  const quick = (one: FakeSocket, ...marks: readonly string[]) => {
+    for (const markPx of marks)
+      one.say('fastAssetCtxs', deflateRawSync(JSON.stringify({ BTC: { markPx, midPx: markPx } })).toString('base64'));
+  };
+  const first = sockets[0]!;
+  first.open();
+  first.confirms();
+  list(first, '398.0');
+  whole(first, 0, '1.0');
+  quick(first, '400.0');
+  while (sockets.length < 2) await vi.advanceTimersByTimeAsync(1_000);
+  const other = sockets[1]!;
+  other.open();
+  other.confirms();
+  /** For a second each, during which the first one says a newer book. */
+  const pass = async (seconds: number) => {
+    for (let left = seconds; left > 0; left -= 1) {
+      whole(first, Date.now() - START, `${left}.0`);
       await vi.advanceTimersByTimeAsync(1_000);
     }
-    expect(sockets).toHaveLength(connections);
-    expect(warned).toEqual(warnings);
+  };
+  /** What was told since the last time, each price only when it is another one. */
+  const heard = (what: 'book' | 'mark' | 'oracle') =>
+    told
+      .filter((one) => one.startsWith('book') === (what === 'book'))
+      .map((one) => (what === 'book' ? one : one.split(' ')[what === 'mark' ? 0 : 1]!))
+      .filter((one, at, all) => one !== all[at - 1]);
+  return { reader, first, other, told, whole, list, quick, pass, heard };
+}
+
+describe('what only one of the two connections has said yet', () => {
+  // Catches: a stop that does not fire, because the mark went there and back while the two were compared, and only the faster one had said so.
+  it('is told once and in its turn, also a mark that is back where it was', async () => {
+    const { reader, first, other, list, quick, pass, heard } = await pair();
+    quick(other, '400.0');
+    await pass(6);
+    quick(other, '399.8', '400.0');
+    list(other, '398.0');
+    expect(reader.status().changes).toBe(1);
+    quick(first, '399.8', '400.0');
+    quick(other, '400.2');
+    expect(heard('mark')).toEqual(['400.0', '399.8', '400.0', '400.2']);
+  });
+
+  // Catches: the same with a mark that stands in the first message of the other one, which names every market and so doesn't say what is new in it.
+  it('also when the other one began with it', async () => {
+    const { reader, first, other, list, quick, pass, heard } = await pair();
+    list(other, '398.0');
+    quick(other, '399.8', '400.0');
+    expect(reader.status().changes).toBe(0);
+    await pass(1);
+    quick(first, '399.8', '400.0');
+    await pass(6);
+    quick(other, '400.2');
+    expect(reader.status().changes).toBe(1);
+    expect(heard('mark')).toEqual(['400.0', '399.8', '400.0', '400.2']);
+  });
+
+  // Catches: figures up to twenty seconds old that take the place of newer ones, or stay although newer ones are there.
+  it.each([
+    ['the other one', ['first', 'other'], '402.0'],
+    ['the first one', ['other', 'first'], '401.0'],
+  ])('and the newest list counts, whichever brought it (%s)', async (_who, order, newest) => {
+    const { reader, first, other, list, quick, pass, heard } = await pair();
+    quick(other, '400.0');
+    for (const who of order) {
+      if (who === 'first') list(first, '401.0');
+      else list(other, '402.0');
+      await pass(1);
+    }
+    await pass(6);
+    expect(reader.status().changes).toBe(1);
+    expect(heard('oracle').at(-1)).toBe(newest);
+  });
+
+  // Catches: a book that is told again, or goes back a step, because it changed twice at one time.
+  it('no state of a book comes twice', async () => {
+    const { reader, first, other, whole, list, quick, pass, heard } = await pair();
+    quick(other, '400.0');
+    list(other, '398.0');
+    await pass(6);
+    expect(reader.status().changes).toBe(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    other.confirms();
+    for (const sz of ['7.0', '8.0']) whole(first, 9_000, sz);
+    for (const sz of ['6.0', '7.0', '8.0', '9.0']) whole(other, sz === '6.0' ? 8_000 : 9_000, sz);
+    expect(heard('book').slice(-3)).toEqual(['book 9000 7.0', 'book 9000 8.0', 'book 9000 9.0']);
+    expect(first.subscribed()).toContain('unsubscribe l2:BTC');
+  });
+
+  const say = (atMs: number, text: string) => ({ atMs, marks: [], text });
+  // Catches: a change at a moment when nobody can tell what one of them has not said, and one that never comes though everything is told.
+  it.each<[string, number, readonly ReturnType<typeof say>[], readonly ReturnType<typeof say>[], readonly string[] | null]>([
+    ['nothing new since', 6_000, [], [], []],
+    ['the same', 7_000, [say(6_100, 'a')], [say(6_000, 'a')], []],
+    ['the other one says more', 7_000, [say(6_100, 'a')], [say(6_000, 'a'), say(6_900, 'b')], ['b']],
+    ['the other one is behind', 7_000, [say(6_100, 'a'), say(6_900, 'b')], [say(6_200, 'a')], null],
+    ['the first one said it before the other one began', 7_000, [say(-3_000, 'a')], [], []],
+    ['nobody can tell yet whether the other one began with it', 4_900, [say(200, 'a')], [], null],
+    ['nobody can tell whether the other one is behind', 7_000, [say(2_500, 'a')], [], null],
+    ['two ways to lay them beside each other', 7_000, [say(5_000, 'a'), say(6_000, 'a')], [say(6_000, 'a')], null],
+    ['the other one has left something out', 9_000, [say(6_000, 'a')], [say(7_000, 'b')], null],
+  ])('and they are laid beside each other: %s', (_what, now, said, will, more) => {
+    const [line, next] = [
+      { quick: said, firstMarksMs: -60_000, quickPricesBroken: false },
+      { quick: will, firstMarksMs: 0, quickPricesBroken: false },
+    ];
+    expect(stillToTell(line, next, now)?.map(({ text }) => text) ?? null).toEqual(more);
+  });
+});
+
+/** One address at the exchange, whoever reads there. It counts what all connections hold and refuses what is too much, without a name. */
+class Address {
+  readonly held = new Map<FakeSocket, Set<string>>();
+  most = 0;
+  limit = 1_000;
+  refused = 0;
+  private seconds = 0;
+
+  constructor(private readonly names: readonly string[]) {}
+
+  connect = (url: string): ReaderSocket => {
+    const socket = new FakeSocket(url);
+    this.held.set(socket, new Set());
+    const hears = (data: string) => socket.closed || this.hears(socket, JSON.parse(data));
+    socket.send = (data) => setTimeout(() => hears(data), 60);
+    const close = socket.close.bind(socket);
+    socket.close = () => (this.held.delete(socket), close());
+    setTimeout(() => socket.open(), 60);
+    return socket;
+  };
+  get count(): number {
+    return [...this.held.values()].reduce((sum, { size }) => sum + size, 0);
+  }
+  private hears(socket: FakeSocket, { method, subscription }: Asked): void {
+    if (!subscription) return socket.say('pong', null);
+    const { type, c, coin = c ?? '', dex } = subscription;
+    const [held, key] = [this.held.get(socket)!, `${type}:${coin}`];
+    if (method === 'unsubscribe' ? !held.delete(key) : held.has(key) || this.count >= this.limit) {
+      this.refused += method === 'subscribe' ? 1 : 0;
+      return socket.say('error', 'refused');
+    }
+    if (method === 'subscribe') held.add(key);
+    this.most = Math.max(this.most, this.count);
+    socket.say('subscriptionResponse', { method, subscription });
+    if (method === 'subscribe' && type !== 'trades') this.says(socket, type, { coin, dex, marks: this.names });
+  }
+  private says(
+    socket: FakeSocket,
+    type: string,
+    { coin, dex, marks = [] }: { readonly coin?: string; readonly dex?: string; readonly marks?: readonly string[] },
+  ): void {
+    if (type === 'fastAssetCtxs') {
+      const rows = Object.fromEntries(marks.map((name) => [name, { markPx: `${100 + this.seconds}.0`, midPx: '1.0' }]));
+      socket.say(type, deflateRawSync(JSON.stringify(rows)).toString('base64'));
+    } else if (type === 'assetCtxs') socket.say(type, { dex: dex ?? '', ctxs: this.names.map(() => ctx('100.0')) });
+    else if (type === 'activeAssetCtx') socket.say(type, { coin, ctx: ctx('100.0') });
+    else {
+      const level = (px: string) => [{ px, sz: `${1 + this.seconds}.0`, n: 1 }];
+      socket.say('l2', { s: { coin, time: Date.now(), levels: [level('99.0'), level('101.0')] } });
+    }
+  }
+  async second(): Promise<void> {
+    this.seconds += 1;
+    const coin = this.names[this.seconds % 20]!;
+    for (const [socket, held] of this.held) {
+      if (held.has(`l2:${coin}`)) this.says(socket, 'l2', { coin });
+      if (held.has('fastAssetCtxs:')) this.says(socket, 'fastAssetCtxs', { marks: ['N0'] });
+      if (this.seconds % 20 === 0 && held.has('assetCtxs:')) this.says(socket, 'assetCtxs', {});
+    }
+    await vi.advanceTimersByTimeAsync(1_000);
+  }
+}
+
+// External: the exchange refuses whatever one address holds beyond 1,000 subscriptions, over all its connections.
+describe('one address holds no more than it may', () => {
+  /** Some copies with the same markets. Each person opens a book more in all of them; `later` is what they hold then. */
+  async function copiesOf(copies: number, markets: number, books: number) {
+    const names = Array.from({ length: markets }, (_, i) => `N${i}`);
+    const universe = names.map((name) => ({ name, szDecimals: 1, maxLeverage: 20, marginTableId: 20 }));
+    const { fetch } = fakeFetch(() => [{ universe, marginTables: [] }, names.map(() => ctx('100.0'))]);
+    const [at, away]: [Address, string[]] = [new Address(names), []];
+    const following = Array.from({ length: copies }, () => {
+      const reader = new MarketReader({
+        fetch,
+        connect: at.connect,
+        changeAfterMs: 600_000,
+        warn: () => undefined,
+        events: { onBook: () => undefined, onTrades: () => undefined, onPrices: () => undefined, onAway: (coins) => away.push(...coins) },
+      });
+      readers.push(reader);
+      reader.followBooks(names.slice(0, books));
+      reader.watch(names);
+      return reader;
+    });
+    const until = async (seconds: number, is: () => boolean = () => false) => {
+      for (let left = seconds; left > 0 && !is(); left -= 1) await at.second();
+    };
+    await until(25);
+    expect(at.count).toBe(copies * (2 + markets + 2 * books));
+    const later = at.count + copies * 16;
+    const more = () => following.forEach((reader) => reader.followBooks(names.slice(0, books + 8)));
+    const missing = () => following.flatMap((reader) => reader.status().away);
+    const changed = () => following.every((reader) => reader.status().changes > 0);
+    const settled = () => changed() && at.held.size === copies && at.count === later;
+    return { at, away, later, more, missing, changed, settled, until };
+  }
+
+  // Catches: a connection that takes over with everything at once, so that the exchange refuses a book somebody needs, here or in another copy beside
+  // this one; and one that gives up what it needs when the address is full.
+  it.each([
+    ['two copies with 250 markets', { copies: 2, markets: 250, books: 96, free: null }],
+    ['one copy with 400 markets', { copies: 1, markets: 400, books: 96, free: null }],
+    ['two copies, and room for only two more', { copies: 2, markets: 60, books: 20, free: 2 }],
+    ['two copies, and room for no more', { copies: 2, markets: 60, books: 20, free: 0 }],
+  ])('while the connections change and more books are opened (%s)', async (_what, { copies, markets, books, free }) => {
+    const { at, away, later, more, missing, changed, settled, until } = await copiesOf(copies, markets, books);
+    if (free !== null) at.limit = later + free;
+    await until(700, changed);
+    await until(5);
+    more();
+    await until(8);
+    expect(missing()).toEqual([]);
+    if (free === 0) {
+      await until(200);
+      expect(at.count).toBe(later);
+      at.limit += 2;
+    }
+    await until(600, settled);
+    expect(at.most).toBeLessThanOrEqual(later + 4 * copies);
+    expect(settled()).toBe(true);
+    for (const held of at.held.values()) expect(held.size).toBe(later / copies);
+    expect(away).toEqual([]);
+    if (free === null) expect(at.refused).toBe(0);
+  });
+
+  // Catches: a book somebody opens just then and waits ten seconds for, because the change holds the last places at the address.
+  it.each([
+    ['are compared', () => false, 0],
+    ['change', () => true, 1],
+  ])('and what somebody needs goes first while they %s', async (_when, over, free) => {
+    const { at, away, later, more, missing, changed, settled, until } = await copiesOf(1, 60, 20);
+    at.limit = later + free;
+    await until(700, () => at.held.size === 2 && changed() === over());
+    more();
+    await until(3);
+    expect(at.refused).toBeGreaterThan(0);
+    expect(missing()).toEqual([]);
+    at.limit += 4;
+    await until(900, settled);
+    expect(settled()).toBe(true);
+    expect(away).toEqual([]);
+  });
+
+  // Catches: a second connection that is of no use, and holds a place somebody beside us may need.
+  it('and a second one goes at once when there is no room for all it needs', async () => {
+    const { at, changed, until } = await copiesOf(1, 60, 20);
+    at.limit = at.count + 1;
+    await until(700, () => at.held.size === 2);
+    await until(2);
+    expect(at.held.size).toBe(1);
+    expect(changed()).toBe(false);
   });
 });
 
@@ -407,21 +682,8 @@ describe('while two connections are open', () => {
     ],
     ['is ended at once', (one) => setTimeout(() => one.drop(), 150)],
     ['says nothing', (one) => (one.send = () => undefined)],
-    ['never brings one of the books', (one) => (one.silent = 'l2:M1')],
     ['never brings the prices', (one) => (one.silent = 'assetCtxs:')],
     ['never brings the quick prices', (one) => (one.silent = 'fastAssetCtxs:')],
-    [
-      'has a book that can’t be right',
-      (one) => {
-        one.silent = 'l2:M1';
-        setTimeout(() => one.say('l2', book(START, '90.0', '91.0')), 1_500);
-        setTimeout(() => one.say('l2', book(Date.now() + 5_000, '102.0', '101.0')), 1_500);
-      },
-    ],
-    [
-      'is behind with one of the books',
-      (one) => ((one.silent = 'l2:M1'), setTimeout(() => one.say('l2', book(START, '90.0', '91.0')), 1_500)),
-    ],
     ['sends what can’t be read', (one) => setTimeout(() => one.onmessage?.({ data: '{"chan' }), 120)],
   ])('the first one stays when the other %s, and another try succeeds', async (_what, spoil) => {
     const all = await follow(11);
@@ -440,21 +702,77 @@ describe('while two connections are open', () => {
     expect(exchange.open).toHaveLength(1);
   });
 
-  // Catches: trades and prices that stay with a connection that is gone, and a chart that shows the minute without what was traded meanwhile.
-  it('only what still came over the first one is asked for anew when the exchange ends it', async () => {
+  // Catches: a market that goes away, or a wrong or old book of it that counts, because one book does not come over to the other connection; and one that
+  // stays behind for good.
+  it.each<[string, (connection: Connection) => void]>([
+    ['doesn’t come', () => undefined],
+    ['is older than the last one', (one) => one.say('l2', book(START, '90.0', '91.0'))],
+    ['can’t be right', (one) => one.say('l2', book(Date.now() + 20_000, '102.0', '101.0'))],
+  ])('a book that %s over the other one stays with the first until it does', async (_what, instead) => {
+    const all = await follow(11);
+    const { exchange, reader, told, pass, steady, both } = all;
+    exchange.spoil = (one) => ((one.silent = 'l2:M1'), (one.instead = () => instead(one)));
+    await pass(3 * CHANGE_MS, () => reader.status().changes === 1);
+    await pass(20_000);
+    const [first, other] = exchange.connections;
+    expect([...first!.held]).toEqual(['l2:M1']);
+    whole(all);
+    expect(told.away).toEqual([]);
+    other!.silent = null;
+    await pass(30_000, () => exchange.open.length === 1);
+    await pass(1_000);
+    expect(other!.ended).toBe(false);
+    whole(all);
+    expect(told).toMatchObject({ away: [], warned: [] });
+    expect(reader.status()).toMatchObject({ changes: 1, restarts: 0, away: [], subscriptions: steady });
+    expect(exchange.subscriptions).toBe(steady);
+    expect(exchange.most).toBeLessThanOrEqual(both);
+  });
+
+  // Catches: one book that does not come over and keeps back all the others, because there is room for only one at a time.
+  it('and keeps none of the others back when there is room for only one', async () => {
+    const { exchange, reader, told, pass, steady } = await follow(11);
+    exchange.limit = steady + 2;
+    exchange.spoil = (one) => (one.silent = 'l2:M1');
+    await pass(3 * CHANGE_MS, () => reader.status().changes === 1);
+    await pass(90_000);
+    expect(exchange.refused).toBeGreaterThan(0);
+    expect([...exchange.connections[0]!.held]).toEqual(['l2:M1']);
+    expect(told.away).toEqual([]);
+  });
+
+  // Catches: trades and prices that stay with a connection that is gone, a chart that shows the minute without what was traded meanwhile, and a book
+  // nobody hears of any more, though it looks as if it were there.
+  it.each<[string, number, readonly string[], ((connection: Connection) => void) | null]>([
+    ['some seconds later', 1_000, [], null],
+    ['at once', 0, ['3: the stream closed'], null],
+    [
+      'while one book on the other one is behind',
+      4_000,
+      ['1: the stream closed'],
+      (one) => ((one.silent = 'l2:M1'), (one.instead = () => ((one.silent = null), one.say('l2', book(START, '90.0', '91.0'))))),
+    ],
+  ])('only what still came over the first one is asked for anew when the exchange ends it %s', async (_when, afterMs, away, spoil) => {
     const all = await follow(12);
     const { exchange, reader, told, pass, steady, both, chart } = all;
     const read = await chart();
+    exchange.spoil = spoil;
     await pass(3 * CHANGE_MS, () => reader.status().changes === 1);
-    await pass(1_000);
+    await pass(afterMs);
     exchange.connections[0]!.drop();
+    expect(told.away).toEqual(away);
     await pass(12_000);
     expect(reader.status()).toMatchObject({ changes: 1, restarts: 0, away: [] });
-    expect(told).toMatchObject({ away: [], warned: [] });
+    expect(told).toMatchObject({ away, warned: [] });
     expect(exchange.subscriptions).toBe(steady);
     expect(exchange.most).toBeLessThanOrEqual(both);
     expect(await chart()).toBeGreaterThan(read);
     for (const coin of COINS) expect(told.trades.get(coin)).toEqual([...new Set(told.trades.get(coin))].sort((a, b) => a - b));
+    for (const coin of BOOKS) {
+      const times = told.books.get(coin)!.map(({ time }) => time);
+      expect(times).toEqual([...times].sort((a, b) => a - b));
+      expect(Date.now() - times.at(-1)!).toBeLessThan(4_000);
+    }
   });
 
   // Catches: a chart that is read again, or counts a trade twice, each time the connection changes.
@@ -513,6 +831,8 @@ describe('while two connections are open', () => {
     await pass(1_000);
     expect(reader.status().changes).toBeGreaterThan(changes);
     expect(reader.status().away).toEqual([]);
+    // The list, the quick prices, all trades, and a book and prices of its own for each one somebody needs.
+    expect(exchange.subscriptions).toBe(2 + COINS.length + 2 * new Set(needed).size);
     for (const coin of COINS) {
       const said = new Map(exchange.books.get(coin)!.map((state) => [state.time, bidsOf(state)]));
       const heard = told.books.get(coin)!;

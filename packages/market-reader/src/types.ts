@@ -36,6 +36,8 @@ export interface RealPrices {
   readonly openInterest: string | null;
   readonly dayBaseVolume: string | null;
   readonly dayVolume: string | null;
+  /** All but the mark is from a list, so up to 20 seconds old: good enough to show, never to work out money from. */
+  readonly listed?: boolean;
 }
 
 export interface RealCandle {

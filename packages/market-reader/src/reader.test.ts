@@ -1,7 +1,7 @@
 import { deflateRawSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeSocket, OWN_CTXS, fakeFetch, listings, type Answers } from './fake-exchange.testkit.js';
-import { MarketReader, type KeptCandles, type KeptChart, type RealCandle } from './index.js';
+import { ctx, FakeSocket, OWN_CTXS, fakeFetch, listings, type Answers } from './fake-exchange.testkit.js';
+import { MarketReader, type KeptCandles, type KeptChart, type RealCandle, type RealPrices } from './index.js';
 
 const START = 1_797_960_000_000;
 
@@ -25,7 +25,13 @@ const trade = (coin: string, tid: number, time: number, side = 'B') => ({
   users: ['0xa', '0xb'],
 });
 
-async function following(coins: readonly string[], dexs: readonly string[] = [], answers?: Answers, kept?: KeptCandles) {
+async function following(
+  coins: readonly string[],
+  dexs: readonly string[] = [],
+  answers?: Answers,
+  kept?: KeptCandles,
+  onPrices: (prices: RealPrices) => void = () => undefined,
+) {
   const said: string[] = [];
   const warned: string[] = [];
   const sockets: FakeSocket[] = [];
@@ -44,7 +50,10 @@ async function following(coins: readonly string[], dexs: readonly string[] = [],
       onBook: (b) =>
         said.push(`book ${b.coin} ${b.bids.map((l) => `${l.px}x${l.sz}`).join(' ')} | ${b.asks.map((l) => `${l.px}x${l.sz}`).join(' ')}`),
       onTrades: (coin, trades) => said.push(`trades ${coin} ${trades.map((t) => `${t.id}:${t.takerSide}`).join(' ')}`),
-      onPrices: (p) => said.push(`prices ${p.coin} ${p.mark}`),
+      onPrices: (p) => {
+        said.push(`prices ${p.coin} ${p.mark}`);
+        onPrices(p);
+      },
       onAway: (names) => said.push(`away ${names.join(' ')}`),
     },
   });
@@ -490,6 +499,7 @@ it('an open chart is read once, and one read puts every timeframe right after a 
       await vi.advanceTimersByTimeAsync(second === 0 ? 1_400 : 1_000);
       const socket = now.last();
       if (!socket.closed && socket.sent.length === 0) socket.open();
+      socket.confirms();
       socket.say('l2', book('BTC', [['99.0', String(1 + (second % 2))]], [['101.0', '1.0']]));
       socket.say('assetCtxs', { dex: '', ctxs: OWN_CTXS });
       if (second % 7 === 0) socket.say('trades', [bars.trade(Date.now())]);
@@ -554,6 +564,40 @@ it('the mark comes from the quick prices alone, and all other figures from the r
   last().say('assetCtxs', { dex: '', ctxs: OWN_CTXS.map((one) => ({ ...one, openInterest: '11.0' })) });
   expect(heard()).toEqual(['prices BTC 101.5', 'prices ETH 10.0']);
   expect(warned).toEqual([]);
+});
+
+// Catches: money worked out from the oracle price or the rate of a list, which are up to 20 seconds old, because nothing says where they come from; also
+// after a market that somebody needed is let go, and in one of many that are needed at once.
+it('says of each price whether all of it is of now', async () => {
+  const names = Array.from({ length: 200 }, (_, i) => `N${i}`);
+  const universe = names.map((name) => ({ name, szDecimals: 1, maxLeverage: 20, marginTableId: 20 }));
+  const lists: Answers = ({ type }) =>
+    type === 'metaAndAssetCtxs' ? [{ universe, marginTables: [] }, names.map(() => ctx('1.0'))] : undefined;
+  const prices: RealPrices[] = [];
+  const { last, reader } = await following(names, [], lists, undefined, (one) => prices.push(one));
+  const list = () => last().say('assetCtxs', { dex: '', ctxs: names.map(() => ctx('1.0', { oraclePx: '398.0' })) });
+  const own = (coin: string) => last().say('activeAssetCtx', { coin, ctx: ctx('1.0', { oraclePx: '400.0' }) });
+  const newest = (coin: string) => {
+    const { oracle, listed } = prices.findLast((one) => one.coin === coin)!;
+    return [oracle, listed];
+  };
+  for (let more = 0; more < 40; more += 1) last().confirms();
+  list();
+  expect(names.map(newest)).toEqual(names.map(() => ['398.0', true]));
+  for (const name of names) own(name);
+  expect(names.map(newest)).toEqual(names.map(() => ['400.0', false]));
+  last().say('fastAssetCtxs', pack({ N7: { markPx: '1.5' }, N8: { markPx: '1.5' } }));
+  reader.followBooks(names.filter((name) => name !== 'N8'));
+  expect([newest('N7'), newest('N8')]).toEqual([
+    ['400.0', false],
+    ['400.0', true],
+  ]);
+  own('N8');
+  list();
+  expect([newest('N7'), newest('N8')]).toEqual([
+    ['400.0', false],
+    ['398.0', true],
+  ]);
 });
 
 // Catches: every mark standing still, and no stop firing, because the quick prices can't be read or don't come any more while all the rest goes on.
