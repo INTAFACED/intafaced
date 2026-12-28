@@ -28,6 +28,8 @@ const QUICK_KEPT_MS = 40_000;
 /** One message of the quick prices. */
 export interface QuickPrices {
   readonly atMs: number;
+  /** Which message of its connection it was. */
+  readonly place: number;
   readonly marks: readonly (readonly [coin: string, mark: string])[];
   /** The same marks in one text, whatever order they came in. */
   readonly text: string;
@@ -78,8 +80,11 @@ export class Line {
   marksMs: number;
   /** When its first quick prices came, which name every market. Null: not yet. */
   firstMarksMs: number | null = null;
-  /** The quick prices after the first ones, the oldest first. */
+  /** The quick prices after the first ones, the oldest first, and how many of them there ever were. */
   quick: readonly QuickPrices[] = [];
+  quickCount = 0;
+  /** How many messages have come over it. */
+  heard = 0;
   /** The newest list of each kind that came before it carried the markets. */
   readonly lists = new Map<string, { readonly ctxs: readonly Json[]; readonly atMs: number }>();
   private pingedMs: number;
@@ -206,7 +211,9 @@ export class Line {
     if (this.firstMarksMs === null) this.firstMarksMs = now;
     else {
       const text = marks.map(([coin, mark]) => `${coin} ${mark}`).sort();
-      this.quick = [...this.quick.filter(({ atMs }) => now - atMs < QUICK_KEPT_MS), { atMs: now, marks, text: text.join() }];
+      const kept = this.quick.filter(({ atMs }) => now - atMs < QUICK_KEPT_MS);
+      this.quick = [...kept, { atMs: now, place: this.heard, marks, text: text.join() }];
+      this.quickCount += 1;
     }
     return marks;
   }
@@ -226,7 +233,7 @@ export class Line {
   }
 }
 
-type Said = Pick<Line, 'quick' | 'firstMarksMs' | 'quickPricesBroken'>;
+type Said = Pick<Line, 'quick' | 'quickCount' | 'firstMarksMs' | 'quickPricesBroken'>;
 
 /**
  * What `next` has said of the marks and `line` has not yet, so that nothing is left out and nothing told twice when `next` takes over now. Null: it is
@@ -251,6 +258,18 @@ export function stillToTell(line: Said, next: Said, now: number): readonly Quick
   const [from, other] = Array.from({ length: said.length + 1 }, (_, at) => at).filter(fits);
   if (from === undefined || other !== undefined || said.length - from > will.length) return null;
   return will.slice(said.length - from);
+}
+
+/**
+ * The same any time later. `apart`: how many more messages `next` has counted when both have said the same. Without quick prices, or should one ever have
+ * said something else than the other, there is nothing to go by: then the next prices of any kind bring the mark.
+ */
+export function saidSince(line: Said, next: Said, apart: number): readonly QuickPrices[] | null {
+  if (line.quickPricesBroken || next.quickPricesBroken) return [];
+  const more = next.quickCount - line.quickCount - apart;
+  if (more < 0) return null;
+  const both = next.quick.length - more;
+  return line.quick.at(-1)?.text === next.quick[both - 1]?.text ? next.quick.slice(both) : [];
 }
 
 /** Which of our messages the exchange answers. */

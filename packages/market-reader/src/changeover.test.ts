@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ctx, fakeFetch, FakeSocket } from './fake-exchange.testkit.js';
 import type { ReaderSocket } from './door.js';
 import { MarketReader, type MarketReaderOptions } from './index.js';
-import { stillToTell } from './line.js';
+import { saidSince, stillToTell } from './line.js';
 
 const START = 1_797_960_000_000;
 const COINS = Array.from({ length: 18 }, (_, i) => `M${i}`);
@@ -82,6 +82,8 @@ class Exchange {
   private readonly changes = new Map<string, unknown>();
   /** Every mark the quick prices have said. */
   readonly marks = [100];
+  /** Each book and each mark of a market, in the one order in which every connection says them. */
+  readonly said = new Map<string, string[]>(COINS.map((coin) => [coin, []]));
   private rests = 0;
   /** The most subscriptions there ever were at once. */
   most = 0;
@@ -147,6 +149,7 @@ class Exchange {
         const last = states.at(-1)!;
         const next = { time: now, no: last.no + 1 };
         states.push(next);
+        this.said.get(coin)!.push(`book ${next.no}`);
         const gone = bidsOf(last).findIndex(({ px }) => px === bidOf(last.no - 1).px);
         const { px: p, sz: s } = bidOf(next.no);
         const change = { u: { c: coin, t: now, r: [[gone], []], l: [[{ p, s }], []] } };
@@ -164,6 +167,7 @@ class Exchange {
     // They name only what has changed.
     if (no % 4 === 1 && this.mark !== this.marks.at(-1)) {
       this.marks.push(this.mark);
+      for (const said of this.said.values()) said.push(`mark ${this.mark}`);
       this.tell('fastAssetCtxs:', 'fastAssetCtxs', this.quick(COINS));
     }
     if (no % 4 === 3) for (const coin of COINS) this.tell(`activeAssetCtx:${coin}`, 'activeAssetCtx', { coin, ctx: this.ctx() });
@@ -226,6 +230,7 @@ async function follow(seed: number, options: Partial<MarketReaderOptions> = {}) 
     books: new Map(COINS.map((coin) => [coin, [] as { time: number; bids: readonly { px: string; sz: string }[] }[]])),
     marks: new Map(COINS.map((coin) => [coin, [] as number[]])),
     trades: new Map(COINS.map((coin) => [coin, [] as number[]])),
+    all: new Map(COINS.map((coin) => [coin, [] as string[]])),
     away: [] as string[],
     warned: [] as string[],
   };
@@ -236,9 +241,15 @@ async function follow(seed: number, options: Partial<MarketReaderOptions> = {}) 
     changeAfterMs: CHANGE_MS,
     warn: (message) => told.warned.push(message),
     events: {
-      onBook: ({ coin, timeMs: time, bids }) => told.books.get(coin)!.push({ time, bids }),
+      onBook: ({ coin, timeMs: time, bids }) => {
+        told.books.get(coin)!.push({ time, bids });
+        told.all.get(coin)!.push(`book ${Math.max(...bids.map(({ sz }) => Number(sz)))}`);
+      },
       onTrades: (coin, trades) => told.trades.get(coin)!.push(...trades.map(({ id }) => Number(id))),
-      onPrices: ({ coin, mark }) => told.marks.get(coin)!.push(Number(mark)),
+      onPrices: ({ coin, mark }) => {
+        if (Number(mark) !== told.marks.get(coin)!.at(-1)) told.all.get(coin)!.push(`mark ${Number(mark)}`);
+        told.marks.get(coin)!.push(Number(mark));
+      },
       onAway: (coins, why) => told.away.push(`${coins.length}: ${why}`),
     },
     ...options,
@@ -277,14 +288,22 @@ async function follow(seed: number, options: Partial<MarketReaderOptions> = {}) 
 }
 type All = Awaited<ReturnType<typeof follow>>;
 
-/** All that the exchange said was told, once, in its order, and never something older after something newer. */
-function whole({ exchange, told }: All, books: readonly string[] = BOOKS): void {
-  for (const coin of books) {
+/**
+ * All that the exchange said was told, once, in its order, and never something older after something newer. `stayed`: its book came over the first
+ * connection long after all marks came over the other one.
+ */
+function whole({ exchange, told }: All, stayed: string | null = null): void {
+  for (const coin of BOOKS) {
     const heard = told.books.get(coin)!;
     const said = exchange.books.get(coin)!.map((state) => ({ time: state.time, bids: bidsOf(state) }));
     const from = said.findIndex(({ time }) => time === heard[0]!.time);
     expect(heard).toEqual(said.slice(from, from + heard.length));
     expect(said.length - from - heard.length).toBeLessThan(5);
+    // A stop is judged at the mark and at the book that count together, so they never come in another order than over one connection.
+    if (coin === stayed) continue;
+    const [turns, all] = [exchange.said.get(coin)!, told.all.get(coin)!.slice(5)];
+    const start = turns.findIndex((_, at) => all.every((one, no) => one === turns[at + no]));
+    expect({ coin, inTurn: start >= 0 }).toEqual({ coin, inTurn: true });
   }
   for (const coin of COINS) {
     const heard = told.trades.get(coin)!;
@@ -320,7 +339,7 @@ describe('before the exchange ends a connection, another one takes over', () => 
     const all = await follow(seed);
     const { exchange, reader, told, pass, steady, both } = all;
     exchange.limit = both;
-    await pass(4 * CHANGE_MS);
+    await pass(190_000);
     await pass(60_000, () => exchange.open.length === 1 && exchange.subscriptions === steady);
     whole(all);
     expect(told).toMatchObject({ away: [], warned: [] });
@@ -363,7 +382,7 @@ describe('before the exchange ends a connection, another one takes over', () => 
     before(exchange);
     await pass(3 * CHANGE_MS, () => reader.status().changes === 1);
     after(exchange);
-    await pass(15_000);
+    await pass(35_000);
     whole(all);
     expect(told.away).toEqual([]);
     expect(reader.status()).toMatchObject({ changes: 1, away: [], subscriptions: steady });
@@ -387,6 +406,8 @@ describe('before the exchange ends a connection, another one takes over', () => 
 
 /** One market over two connections, and what each of them says is said here. */
 async function pair() {
+  // The second one opens in the last seconds of a minute.
+  vi.setSystemTime(START - 7_000);
   const [sockets, told]: [FakeSocket[], string[]] = [[], []];
   const universe = [{ name: 'BTC', szDecimals: 5, maxLeverage: 40, marginTableId: 40 }];
   const { fetch } = fakeFetch(() => [{ universe, marginTables: [] }, [ctx('400.0')]]);
@@ -417,7 +438,7 @@ async function pair() {
   first.open();
   first.confirms();
   list(first, '398.0');
-  whole(first, 0, '1.0');
+  whole(first, -7_000, '1.0');
   quick(first, '400.0');
   while (sockets.length < 2) await vi.advanceTimersByTimeAsync(1_000);
   const other = sockets[1]!;
@@ -441,16 +462,62 @@ async function pair() {
 
 describe('what only one of the two connections has said yet', () => {
   // Catches: a stop that does not fire, because the mark went there and back while the two were compared, and only the faster one had said so.
-  it('is told once and in its turn, also a mark that is back where it was', async () => {
+  it.each([
+    ['the first one still brings the book', []],
+    ['nobody reads the book', ['no book']],
+  ])('is told once and in its turn, also a mark that is back where it was, when %s', async (_what, noBook) => {
     const { reader, first, other, list, quick, pass, heard } = await pair();
+    if (noBook.length > 0) reader.followBooks([]);
     quick(other, '400.0');
     await pass(6);
     quick(other, '399.8', '400.0');
     list(other, '398.0');
     expect(reader.status().changes).toBe(1);
     quick(first, '399.8', '400.0');
-    quick(other, '400.2');
+    for (const one of [other, first]) quick(one, '400.2');
     expect(heard('mark')).toEqual(['400.0', '399.8', '400.0', '400.2']);
+  });
+
+  // Catches: a stop that does not fire, or fills at a book that no longer counts, because the mark comes over one connection and the book over the other.
+  it('and a book goes over with its marks, each in its turn', async () => {
+    const { first, other, told, whole, list, quick, pass } = await pair();
+    quick(other, '400.0');
+    list(other, '398.0');
+    await pass(6);
+    await vi.advanceTimersByTimeAsync(1_000);
+    other.confirms();
+    whole(first, 8_000, '7.0');
+    told.length = 0;
+    // The other one is ahead with a mark, and behind with the book.
+    quick(other, '399.8');
+    whole(other, 7_000, '6.0');
+    expect(told).toEqual([]);
+    whole(other, 8_000, '7.0');
+    expect(told.splice(0)).toEqual(['399.8 398.0']);
+    expect(first.subscribed()).toContain('unsubscribe l2:BTC');
+    quick(first, '399.8', '1.0');
+    whole(other, 9_000, '8.0');
+    quick(other, '400.0');
+    expect(told).toEqual(['book 9000 8.0', '400.0 398.0']);
+  });
+
+  // Catches: the same while the other one is behind with a mark the first one has said already, or ahead with both.
+  it('also when it has more than one of each to tell', async () => {
+    const { first, other, told, whole, list, quick, pass } = await pair();
+    quick(other, '400.0');
+    list(other, '398.0');
+    await pass(6);
+    await vi.advanceTimersByTimeAsync(1_000);
+    other.confirms();
+    told.length = 0;
+    quick(first, '399.9');
+    whole(first, 8_000, '7.0');
+    whole(other, 8_000, '7.0');
+    whole(other, 8_100, '8.0');
+    expect(told.splice(0)).toEqual(['399.9 398.0', 'book 8000 7.0']);
+    quick(other, '399.9', '399.8');
+    whole(other, 8_200, '9.0');
+    expect(told).toEqual(['book 8100 8.0', '399.8 398.0', 'book 8200 9.0']);
   });
 
   // Catches: the same with a mark that stands in the first message of the other one, which names every market and so doesn't say what is new in it.
@@ -462,9 +529,69 @@ describe('what only one of the two connections has said yet', () => {
     await pass(1);
     quick(first, '399.8', '400.0');
     await pass(6);
-    quick(other, '400.2');
+    for (const one of [other, first]) quick(one, '400.2');
     expect(reader.status().changes).toBe(1);
     expect(heard('mark')).toEqual(['400.0', '399.8', '400.0', '400.2']);
+  });
+
+  /** The other one has taken over, and the first one still brings the book and its marks. */
+  async function withTheBook() {
+    const all = await pair();
+    all.quick(all.other, '400.0');
+    all.list(all.other, '398.0');
+    await all.pass(6);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(all.reader.status().changes).toBe(1);
+    const ended = () => all.first.subscribed().filter((one) => one.startsWith('unsubscribe') && !one.includes('assetCtxs'));
+    expect(ended()).toEqual([]);
+    all.told.length = 0;
+    return { ...all, ended };
+  }
+
+  // Catches: the same when the marks go over alone, because there is no room at the address to say them twice; and a place that is kept all the same.
+  it('also when the marks go over before the book', async () => {
+    const { first, other, told, quick, ended } = await withTheBook();
+    quick(other, '399.8', '400.0');
+    expect(told).toEqual([]);
+    other.say('error', 'Cannot track more than 1000 total subscriptions.');
+    expect(told).toEqual(['399.8 398.0', '400.0 398.0']);
+    expect(ended()).toEqual(['unsubscribe fastAssetCtxs:']);
+    quick(first, '399.8', '400.0');
+    quick(other, '400.2');
+    expect(told.slice(2)).toEqual(['400.2 398.0']);
+  });
+
+  // Catches: a mark that is told a second time after a newer one, because the marks went over to a connection that had not said it yet.
+  it('but not to one that is still behind', async () => {
+    const { first, other, told, quick, ended } = await withTheBook();
+    quick(first, '399.8', '400.0');
+    quick(other, '399.8');
+    other.say('error', 'Cannot track more than 1000 total subscriptions.');
+    expect(ended()).toEqual([]);
+    quick(other, '400.0');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(ended()).toEqual(['unsubscribe fastAssetCtxs:']);
+    quick(other, '400.2');
+    expect(told).toEqual(['399.8 398.0', '400.0 398.0', '400.2 398.0']);
+  });
+
+  // Catches: a market whose mark stands still, because the connection that brings its book says no marks any more, or because the other one was asked
+  // anew for what it has.
+  it.each<[string, (first: FakeSocket) => void]>([
+    ['can no longer be read', (first) => first.say('fastAssetCtxs', '%')],
+    ['end with the first one', (first) => first.onclose?.()],
+  ])('and the marks go on when those of the first one %s', async (_what, breaks) => {
+    const { reader, first, other, told, whole, list, quick, ended } = await withTheBook();
+    breaks(first);
+    if (first.closed) {
+      other.confirms();
+      whole(other, 8_000, '7.0');
+      list(other, '398.0');
+    } else expect(ended()).toEqual(['unsubscribe fastAssetCtxs:']);
+    quick(other, '399.8');
+    expect(told.at(-1)).toBe('399.8 398.0');
+    expect(other.subscribed().filter((one) => one.includes('fastAssetCtxs'))).toEqual(['subscribe fastAssetCtxs:']);
+    expect(reader.status().away).toEqual([]);
   });
 
   // Catches: figures up to twenty seconds old that take the place of newer ones, or stay although newer ones are there.
@@ -541,7 +668,7 @@ describe('what only one of the two connections has said yet', () => {
     expect(reader.status().away).toEqual([]);
   });
 
-  const say = (atMs: number, text: string) => ({ atMs, marks: [], text });
+  const say = (atMs: number, text: string) => ({ atMs, place: 0, marks: [], text });
   // Catches: a change at a moment when nobody can tell what one of them has not said, and one that never comes though everything is told.
   it.each<[string, number, readonly ReturnType<typeof say>[], readonly ReturnType<typeof say>[], readonly string[] | null]>([
     ['nothing new since', 6_000, [], [], []],
@@ -555,10 +682,31 @@ describe('what only one of the two connections has said yet', () => {
     ['the other one has left something out', 9_000, [say(6_000, 'a')], [say(7_000, 'b')], null],
   ])('and they are laid beside each other: %s', (_what, now, said, will, more) => {
     const [line, next] = [
-      { quick: said, firstMarksMs: -60_000, quickPricesBroken: false },
-      { quick: will, firstMarksMs: 0, quickPricesBroken: false },
+      { quick: said, quickCount: 0, firstMarksMs: -60_000, quickPricesBroken: false },
+      { quick: will, quickCount: 0, firstMarksMs: 0, quickPricesBroken: false },
     ];
     expect(stillToTell(line, next, now)?.map(({ text }) => text) ?? null).toEqual(more);
+  });
+});
+
+describe('what one of the two has said since', () => {
+  const say = (text: string) => ({ atMs: 0, place: 0, marks: [], text });
+  const line = (count: number, texts: string, quickPricesBroken = false) => ({
+    quick: [...texts].map(say),
+    quickCount: count,
+    firstMarksMs: 0,
+    quickPricesBroken,
+  });
+  // Catches: a mark told twice, or not at all, long after the first ones both have said are forgotten; and one connection that waits for ever for another.
+  it.each([
+    ['the same', line(9, 'abc'), line(7, 'bc'), []],
+    ['more', line(9, 'abc'), line(9, 'bcde'), ['d', 'e']],
+    ['less', line(9, 'abc'), line(6, 'b'), null],
+    ['something else, and nobody can tell what is missing', line(9, 'abc'), line(8, 'bd'), []],
+    ['anything, and the first one says none any more', line(9, 'abc', true), line(6, 'b'), []],
+    ['none any more', line(9, 'abc'), line(6, 'b', true), []],
+  ])('%s', (_what, first, other, more) => {
+    expect(saidSince(first, other, -2)?.map(({ text }) => text) ?? null).toEqual(more);
   });
 });
 
@@ -788,13 +936,13 @@ describe('while two connections are open', () => {
     await pass(60_000, () => first!.held.size === 1);
     await pass(15_000);
     expect([...first!.held]).toEqual(['l2:M1']);
-    whole(all);
+    whole(all, 'M1');
     expect(told.away).toEqual([]);
     other!.silent = null;
     await pass(60_000, () => exchange.open.length === 1);
     await pass(1_000);
     expect(other!.ended).toBe(false);
-    whole(all);
+    whole(all, 'M1');
     expect(told).toMatchObject({ away: [], warned: [] });
     expect(reader.status()).toMatchObject({ changes: 1, restarts: 0, away: [], subscriptions: steady });
     expect(exchange.subscriptions).toBe(steady);
@@ -829,7 +977,7 @@ describe('while two connections are open', () => {
   // Catches: trades and prices that stay with a connection that is gone, a chart that shows the minute without what was traded meanwhile, and a book
   // nobody hears of any more, though it looks as if it were there.
   it.each<[string, number, readonly string[], ((connection: Connection) => void) | null]>([
-    ['some seconds later', 1_000, [], null],
+    ['some seconds later', 5_000, [], null],
     ['at once', 0, ['3: the stream closed'], null],
     [
       'while one book on the other one is behind',
@@ -865,7 +1013,7 @@ describe('while two connections are open', () => {
     const reads = async (options: Partial<MarketReaderOptions>) => {
       const { reader, pass, chart } = await follow(17, options);
       await pass(5_000);
-      for (let look = 0; look < 12; look += 1, await pass(6_000)) await chart();
+      for (let look = 0; look < 22; look += 1, await pass(6_000)) await chart();
       return { reads: await chart(), changes: reader.status().changes };
     };
     const one = await reads({ changeAfterMs: undefined });
