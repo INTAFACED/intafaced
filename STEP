@@ -1,0 +1,46 @@
+print(await t.long('BTC', 1000, { stop: false }));
+if (new URL(page.url()).pathname !== '/trade/futures') await t.go('/trade/futures');
+await kit.settlePage(page);
+const measure = async (p, name, rows, i) => {
+  await p.mouse.move(5, 5);
+  await rows.nth(i).hover({ timeout: 8000 });
+  const card = p.locator('.priceStudy').filter({ visible: true });
+  await card.waitFor({ timeout: 8000 });
+  const row = await rows.nth(i).boundingBox(), box = await card.boundingBox();
+  const win = await p.evaluate(() => [innerWidth, innerHeight]);
+  await p.screenshot({ path: kit.here.out + '/' + name + '.webp', type: 'jpeg', quality: 80 }).catch(() => p.screenshot({ path: kit.here.out + '/' + name + '.png' }));
+  print(name + ': ' + JSON.stringify({ row, box, win }));
+};
+const attempt = (name, f) => f().catch((e) => print(name + ' FAILED: ' + kit.why(e)));
+const seen = (p, sel) => p.locator(sel).filter({ visible: true });
+await attempt('book', async () => measure(page, 'card-book', seen(page, '.ladder .depth .level'), 4));
+await attempt('book-low', async () => measure(page, 'card-book-low', seen(page, '.ladder .depth .level'), 35));
+await attempt('levels', async () => measure(page, 'card-levels', seen(page, '.ladderStudy [data-price]'), 3));
+await attempt('keys', async () => {
+  await measure(page, 'card-keys', seen(page, '.ladder .depth .level'), 4);
+  const before = await page.getByRole('dialog').filter({ visible: true }).count();
+  await page.keyboard.press('Shift+H');
+  await page.waitForTimeout(1200);
+  const d = page.getByRole('dialog').filter({ visible: true });
+  print('Shift+H with the card open: dialogs ' + before + ' -> ' + (await d.count()) + ' ' + (await kit.squash(d.last())).slice(0, 160));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(500);
+});
+await attempt('window', async () => {
+  const handle = page.getByRole('button', { name: 'Order book box' });
+  await handle.hover();
+  await handle.click();
+  print('menu: ' + (await kit.squash(page.locator('.deskPop:popover-open'))));
+  const [own] = await Promise.all([page.waitForEvent('popup', { timeout: 8000 }), page.locator('.deskPop:popover-open').getByRole('button', { name: /window/i }).first().click()]);
+  await own.waitForTimeout(1500);
+  await measure(own, 'card-own-window', seen(own, '.ladder .depth .level'), 3);
+  await own.close();
+  await page.waitForTimeout(800);
+});
+await attempt('book-home-again', async () => measure(page, 'card-home-again', seen(page, '.ladder .depth .level'), 6));
+await attempt('trades', async () => {
+  await page.getByRole('tab', { name: 'Trades', exact: true }).filter({ visible: true }).first().click({ timeout: 8000 });
+  await measure(page, 'card-trades', seen(page, '.printsList .level'), 3);
+});
+
+await t.both('/trade/futures').catch((e) => print('both: ' + kit.why(e)));
