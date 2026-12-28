@@ -1,4 +1,2 @@
-await page.getByRole('button',{name:/Confirm change leverage/}).click(); await t.draws(90); await t.snap('isolated-set');
-const f = await page.locator('body').innerText(); print((f.match(/(Isolated|Cross) · \d+×/g)||[]).join());
-print(await page.getByRole('textbox').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.id)+'='+e.value)));
-print(await page.locator('select').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.name)+':'+[...e.options].map(o=>o.value).join('|'))));
+await page.getByRole('button',{name:/^Loss/}).or(page.getByText('Loss',{exact:true})).last().click(); await t.draws(30); await t.snap('sizemode');
+print((await page.locator('body').ariaSnapshot()).match(/menu[\s\S]{0,600}|listbox[\s\S]{0,600}/g)?.slice(-1)[0] || 'no menu');
