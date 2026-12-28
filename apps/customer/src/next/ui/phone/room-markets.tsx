@@ -241,7 +241,7 @@ export function MarketsList({
           at={at}
           path={paths?.[a.id]}
           back={back}
-          says={buy ? '' : saysOf(board, a, sort, a.symbol.length + apart(plug, a).length)}
+          says={buy ? '' : saysOf(board, a, sort, back, a.symbol.length + apart(plug, a).length)}
           far={back === '1D' ? null : (board?.rows[a.id]?.[OF[back]] ?? '')}
         />
       ))}
@@ -325,6 +325,7 @@ const saysOf = (
   board: Board | null,
   a: Asset,
   sort: Sort,
+  back: Back,
   /** How many letters stand before it: after a long name fewer words fit. */ wide: number,
 ): string => {
   const f = board?.rows[a.id];
@@ -334,9 +335,12 @@ const saysOf = (
       ? !isZero(f.volume ?? '0')
         ? `$${short(f.volume!)}${wide > ROOMY ? '' : ' traded'}`
         : ''
-      : wide > ROOMY
-        ? timesOf(f).replace(' a usual day', ' usual')
-        : timesOf(f);
+      : back !== '1D' && f.times
+        ? // beside what it did in a week or a month
+          `${Number(f.times).toFixed(1)}× ${wide > ROOMY ? 'today' : 'usual today'}`
+        : wide > ROOMY
+          ? timesOf(f).replace(' a usual day', ' usual')
+          : timesOf(f);
 };
 const MarketRow = memo(function MarketRow({
   a,

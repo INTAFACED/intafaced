@@ -1,5 +1,6 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
 import { makes } from './cents.ts';
+import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import { coverOf, several, shareCovered } from '../../base/cover.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
@@ -487,7 +488,11 @@ export function Moves({
           {one('Past 90 days', r?.quarter)}
           {r?.usual ? (
             <Fact
-              name={r.times && Number(r.times) >= 1.5 ? `A usual day. The last 24h: ${Number(r.times).toFixed(1)}×` : 'A usual day'}
+              name={
+                r.times && Number(r.times) >= 1.5
+                  ? `A usual day. ${dayIn(r).closed === null ? 'The last 24h' : NY_CLOSE.replace('s', 'S')}: ${Number(r.times).toFixed(1)}×`
+                  : 'A usual day'
+              }
               b=""
               c={`±${pct(r.usual, 1, false)}`}
             />
