@@ -46,6 +46,7 @@ export type Asked = Told & {
   /** What stands small under it, when it isn't the usual words. */ foot?: string;
   /** Its lines come by themselves while the account is being read. */ reads?: true;
   /** The account behind the sentence, drawn. */ picture?: AccountPicture;
+  /** Its title is written to the last digit already. */ exact?: true;
 };
 /** What answers it isn't here yet: that it is being read, or that it didn't come and is asked for again. */
 function comes(plug: Plug): Asked | null {
@@ -345,7 +346,15 @@ function whichMoved(plug: Plug, t: string): Asked | null {
 const BRINGS = /^(?:use|copy|import|bring)\b.*\b(?:trades?|positions?|account|0x[0-9a-f]*)\b/i;
 export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Asked | null {
   if (row?.id === 'question')
-    return { ...NOTHING, title: row.title, lines: [], go: null, foot: '', ...(row.picture && { picture: row.picture }) };
+    return {
+      ...NOTHING,
+      title: row.title,
+      ...(row.exact && { exact: row.exact }),
+      lines: [],
+      go: null,
+      foot: '',
+      ...(row.picture && { picture: row.picture }),
+    };
   // "Nvidia and gold" is the list of the two, and not which of them did better.
   if (row?.named) return null;
   const t = inOurWords(text).trim();
@@ -536,7 +545,7 @@ function Lines({ x }: { x: Asked }): JSX.Element {
     </div>
   );
 }
-export const titleOf = (x: Told): string => easy(x.title);
+export const titleOf = (x: Asked): string => (x.exact ? x.title : easy(x.title));
 export const footOf = (x: Asked): string =>
   x.foot ??
   (x.common ? 'Of everything that trades enough here.' : x.lines.length || x.days?.length ? OWN : x.coin ? '' : 'The same for everybody.');

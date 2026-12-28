@@ -431,6 +431,7 @@ function read(s: Seen, q: Question): Row {
   return {
     id: 'question',
     title,
+    ...(q.intent === 'sold' && { exact: true as const }),
     note: '',
     means: asks ? `${means}|fall` : means,
     ...(offers && { offers }),

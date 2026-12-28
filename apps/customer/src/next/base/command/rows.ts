@@ -133,6 +133,8 @@ export interface Row {
   /** The same thing always has the same id: "market:BTC-PERP", "position:BTC-PERP". */
   id: string;
   title: string;
+  /** The title is written to the last digit already, as Home writes it: "$1,543.1" is a price by its market's step, and no screen adds a cent. */
+  exact?: true;
   note: string;
   /** The person's own word for it. */
   word: string | null;
