@@ -1,4 +1,2 @@
-await page.getByRole('dialog').last().getByRole('button',{name:'Close'}).click().catch(e=>print(String(e).slice(0,100))); await t.draws(10);
-print(await t.long('TSLA', 1000, {stop:false}));
-await t.snap('tsla-placed');
-print((await page.getByRole('dialog').last().innerText().catch(()=>page.locator('body').innerText())).slice(0,1500));
+await page.getByRole('button',{name:/^TSLA /}).click(); await t.draws(60); await t.snap('desk-tsla');
+print((await page.locator('body').innerText()).slice(-2200));
