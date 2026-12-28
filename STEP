@@ -1,4 +1,15 @@
+// the phone's own reading goes to a laptop, unseen: the same account on both
 const q = page.context().browser().contexts().flatMap((c) => c.pages()).find((x) => x !== page && /home/.test(x.url()));
-for (let i = 0; i < 6; i++) { const b = (await q.locator('body').innerText()).replace(/\s+/g, ' '); const at = b.search(/This account: /); print(i, b.slice(at, at + 230)); if (/cost/.test(b.slice(at, at + 230))) break; const f = q.locator('input,textarea').filter({ visible: true }).last(); await f.fill(''); await kit.wait(1500); await f.fill('can i walk away'); await kit.wait(3000); }
-print('storage keys', await q.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].join(' ')));
-await q.screenshot({ path: kit.here.out + '/plook-line2.png' });
+const kept = await q.evaluate(() => Object.entries(sessionStorage).filter(([k]) => /copy/.test(k)));
+const v = await kit.openTester({ size: 'laptop', shotName: (x) => `same-${x}.webp` }); const l = v.page;
+await l.goto(kit.PUBLIC + '/home'); await kit.settlePage(l); await l.evaluate((all) => all.forEach(([k, x]) => sessionStorage.setItem(k, x)), kept); await l.reload(); await kit.settlePage(l);
+await l.getByText(/Account value/i).first().waitFor({ timeout: 15000 }).catch(() => print('no account value')); await kit.wait(4000);
+const cut = async (p, re, n = 230) => (await p.locator('body').innerText()).replace(/\s+/g, ' ').match(new RegExp(`(${re}).{0,${n}}`))?.[0] ?? 'nothing';
+const line = async (p) => { const f = p.locator('input,textarea').filter({ visible: true }).last(); await f.fill(''); await kit.wait(400); await f.fill('can i walk away'); await kit.wait(2500); return cut(p, 'This account: ', 180); };
+await l.keyboard.press('Control+k'); await kit.wait(500);
+const [a, b] = await Promise.all([line(q), line(l)]); print('PHONE line ', a); print('LAPTOP line', b);
+await q.screenshot({ path: kit.here.out + '/same-phone-line.png' }); await l.screenshot({ path: kit.here.out + '/same-laptop-line.png' });
+for (let i = 0; i < 4; i++) { await l.keyboard.press('Escape'); await kit.wait(200); }
+await l.getByRole('button', { name: /Open desk|^Desk$|Open the desk/ }).filter({ visible: true }).first().click(); await kit.wait(4000);
+await l.getByText('What can hurt me?').filter({ visible: true }).last().click(); await kit.wait(3000); print('LAPTOP window', (await l.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 260)); await l.screenshot({ path: kit.here.out + '/same-laptop-window.png' });
+const c = q.getByRole('button', { name: /^(Clear|Close)/ }).filter({ visible: true }).last(); if (await c.count()) await c.tap(); await kit.wait(700); print('PHONE Home', await cut(q, 'Before you leave|no auto-sell or auto-close|Can I walk away|What can hurt', 200)); print('phone buttons', await q.evaluate(() => [...document.querySelectorAll('a,button')].filter((e) => e.checkVisibility()).map((e) => (e.innerText || e.ariaLabel || '').replace(/\s+/g, ' ').trim().slice(0, 40)).join(' | ')));
