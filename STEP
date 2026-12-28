@@ -1,5 +1,5 @@
 const ph = await open('phone'); const p = ph.page;
-await p.getByRole('dialog').last().getByRole('button',{name:/close/i}).first().click().catch(()=>{}); await p.waitForTimeout(1500);
-const btns = async()=>await p.getByRole('dialog').last().getByRole('button').evaluateAll(b=>b.map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' ')));
-print(JSON.stringify(await btns()));
-await ph.snap('phone-sol-bar');
+await p.getByRole('dialog').last().getByRole('button',{name:'More',exact:true}).click(); await p.waitForTimeout(1200);
+await p.getByRole('button',{name:'Share',exact:true}).last().click(); await p.waitForTimeout(3000);
+await ph.snap('phone-share');
+print('SHARE: '+(await p.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,600));
