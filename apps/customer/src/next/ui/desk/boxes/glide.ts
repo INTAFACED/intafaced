@@ -62,6 +62,11 @@ export function crosses(a: readonly [Rect, Rect], b: readonly [Rect, Rect]): boo
     after = apart(a[1], b[1]);
   return !before.some((x, i) => x && after[i]);
 }
+/**
+ * The newest candle goes along with the right side of its chart. Not in a chart that loses much of its width: its candles would run far through the ones
+ * from before. That one stands still at its new place, and what it gives away fades beside it.
+ */
+const slides = (was: Rect, now: Rect): boolean => was.w !== now.w && now.w > was.w * 0.75;
 const standing = (el: HTMLElement): Rect => {
   const v = (s: string): number => parseFloat(s) || 0,
     { left, top, width, height } = el.style;
@@ -285,7 +290,7 @@ export class Glide {
         ),
       ];
     if (b.kind === 'chart') this.sheets(b.el, was, now, runs, how);
-    this.on(b, was, runs, was.w === now.w ? '' : was.w > now.w ? 'narrower' : 'wider');
+    this.on(b, was, runs, !slides(was, now) ? '' : was.w > now.w ? 'narrower' : 'wider');
   }
   /** The newest candle and the prices hang on the right side of a chart, and stay there. */
   private sheets(box: HTMLElement, was: Rect, now: Rect, runs: Animation[], how: KeyframeAnimationOptions): void {
@@ -298,7 +303,7 @@ export class Glide {
       last.style.cssText = `position:absolute;left:${plot.offsetLeft}px;top:${plot.offsetTop}px;width:${all[0]!.style.width};height:${all[0]!.style.height}`;
       this.fade(box.parentElement!, was, [last]);
     }
-    if (was.w === now.w) return;
+    if (!slides(was, now)) return;
     // They hang on their right side meanwhile (`boxes.css`), because in the first picture they are still as wide as before.
     for (const sheet of all)
       runs.push(sheet.animate([{ transform: `translateX(${was.w - now.w}px)` }, { transform: 'translateX(0)' }], how));
