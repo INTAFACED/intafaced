@@ -1,6 +1,5 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('tab',{name:'Markets'}).click(); await t.draws(30);
-print((await page.locator('body').innerText()).slice(0,400));
+await page.getByRole('button',{name:'Markets',exact:true}).click(); await t.draws(30);
 await page.getByRole('tab',{name:'Shares'}).click(); await t.draws(20);
 await page.getByRole('option',{name:/TSLA|Tesla/}).or(page.getByRole('button',{name:/Tesla/})).first().click(); await t.draws(40); await t.snap('tsla-page');
 await page.getByRole('button',{name:'Long',exact:true}).first().click(); await t.draws(40); await t.snap('tsla-ticket');
