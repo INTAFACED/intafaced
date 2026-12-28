@@ -1,0 +1,54 @@
+// Issue 19870: every change of the two bars while the pages are read, with the place of each button.
+const watchBar = (sel) => {
+  const log = (window.__bar = []);
+  let last = '';
+  const look = () => {
+    const bar = [...document.querySelectorAll(sel)].at(-1);
+    if (!bar) return;
+    const now = [...bar.children]
+      .map((e) => {
+        const r = e.getBoundingClientRect();
+        return `${e.getAttribute('aria-label') ?? e.textContent}${e.tagName !== 'BUTTON' || e.ariaDisabled === 'true' ? '(off)' : ''} ${Math.round(r.left)}+${Math.round(r.width)}@${Math.round(r.top)}`;
+      })
+      .join(' | ');
+    if (now !== last) log.push(`${Math.round(performance.now())} ms: ${(last = now)}`);
+  };
+  new MutationObserver(look).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+};
+const p = await open('phone');
+await p.page.addInitScript(`(${watchBar})('.c-bar')`);
+const seen = async (what, one = p, ms = 5000) => {
+  await kit.wait(ms);
+  print(`${what}\n  ${(await one.page.evaluate(() => window.__bar)).join('\n  ')}`);
+};
+const l = await open('laptop');
+await l.page.addInitScript(`(${watchBar})('.s-do')`);
+await l.page.goto(`${kit.PUBLIC}/coin/SOL`);
+await seen('laptop row, nothing owned', l, 4000);
+await p.page.goto(`${kit.PUBLIC}/coin/SOL`);
+await p.page.getByRole('button', { name: 'Buy', exact: true }).last().tap();
+const form = p.page.getByRole('dialog').last();
+const box = form.getByRole('textbox', { name: /^You pay/ });
+await box.fill('200');
+await box.blur();
+const { openReview, allow } = await import(`${process.cwd()}/apps/customer/tests/real-app/next-phone.mjs`);
+await openReview(form, form.getByRole('button', { name: 'Review', exact: true }), new Set());
+const sheet = p.page.getByRole('dialog').last();
+const hold = sheet.getByRole('button', { name: /^Hold to buy/i });
+await allow(sheet, hold, new Set());
+await hold.click({ delay: 1200 });
+await kit.wait(6000);
+await l.page.goto(`${kit.PUBLIC}/coin/SOL`);
+await seen('laptop row, a bought coin', l, 4000);
+await l.snap('row-owned');
+const h = await l.holdBack('balances');
+await l.page.goto(`${kit.PUBLIC}/coin/SOL`);
+await kit.wait(2500);
+await l.snap('row-reading');
+print(await h.letGo());
+await seen('laptop row, the balances held back', l, 4000);
+print(await p.long('SOL', 300, { stop: false }));
+await l.page.addInitScript(`(${watchBar})('.t-card .g-lead nav')`);
+await l.page.goto(`${kit.PUBLIC}/coin/SOL`);
+await seen('laptop, trade card', l, 4000);
+await l.snap('trade');
