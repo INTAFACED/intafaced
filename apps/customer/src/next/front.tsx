@@ -24,6 +24,7 @@ import { stopped } from '../app/stopped';
 import { changedHands, pageSession, signOut } from '../features/session/page-session';
 import { layDesk } from './base/around-desk';
 import { around } from './base/around';
+import { phoneAround } from './base/phone-around';
 import type { Visit } from './base/house';
 import { useBorrowed } from './base/borrowed';
 import { DeskEntry, DeskSeat, DeskSize, listenForSearch, listenForSide, searchLine, type Entry, type Seat } from './base/desk-entry';
@@ -121,10 +122,11 @@ const hearFilm = (): FromFilm | null => (film ??= takeFromFilm(location, (to) =>
 /** The files of the page this address opens. Whoever draws them waits for the same ones, and tells a failure there. */
 export function comeAlong(): void {
   // Asked first: the film's link leaves the address, and the app begins to keep things here.
-  const isNew = !small() && around.asks(location);
+  const isNew = !small() && around.asks(location),
+    onPhone = small() && phoneAround.asks(location);
   hearFilm();
   if (isNew) void bringAround();
-  const at: Visit = isNew ? { room: 'desk' } : visitAt(location),
+  const at: Visit = isNew ? { room: 'desk' } : onPhone ? { room: 'markets' } : visitAt(location),
     is = productOf(at);
   void (at.room === 'door' ? behindDoor(is) : bring(is)).catch(() => undefined);
 }
@@ -497,6 +499,28 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     if (now.is === 'desk') overDesk.current = true;
     else leave({ room: 'desk' });
   }, [shown, now.is, leave]);
+  // On a phone it stands there before the app does, and shows today's prices as soon as they are read.
+  const lies = useSyncExternalStore(phoneAround.watch, phoneAround.lies),
+    welcomes = useSyncExternalStore(phoneAround.watch, phoneAround.welcomes) && now.is === 'phone';
+  useEffect(() => {
+    if (!welcomes) return;
+    let gone = false,
+      off: (() => void) | undefined;
+    void import('./ui/phone-around/live').then(
+      ({ tellPrices }) => {
+        if (!gone) off = tellPrices(plug);
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, [welcomes, plug]);
+  useEffect(() => {
+    // The window became a wide one, or they went to the door.
+    if (lies && (now.is !== 'phone' || atDoor)) phoneAround.over();
+  }, [lies, now.is, atDoor]);
   // The whole door is one step of the browser's back, whatever page of it stands: the room behind it counts on that one.
   const turn = useCallback((part?: DoorPart, going?: string) => {
     nav.current += 1;
@@ -604,7 +628,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             ) : null}
           </>
         )}
-        {atDoor || shown ? null : <Picking plug={plug} />}
+        {atDoor || shown || lies ? null : <Picking plug={plug} />}
       </Suspense>
       {shown && Around && now.is === 'desk' && !atDoor ? <Around own={userId !== null} /> : null}
       <Leaves on={atDoor && !missing} size={now.is === 'desk' && size ? 1 / size : 1}>
@@ -648,6 +672,8 @@ export function begin(): void {
     // Whoever chose a desk in the film sits down at that one.
     if (!seat?.desk) layDesk();
   }
+  // On a phone it ends at Markets.
+  if (phoneAround.begin(signedIn)) history.replaceState(null, '', hrefOf({ room: 'markets' }));
   const door = doorBefore(location, signedIn);
   if (door) history.replaceState(null, '', door);
   const at = visitAt(location),

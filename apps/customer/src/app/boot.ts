@@ -88,6 +88,7 @@ export const bootScript = (
   rest?: string,
   last?: string,
   around?: string,
+  aroundPhone?: string,
 ) => `(function () {
   try {${askEarly}
   } catch (e) {}
@@ -96,12 +97,13 @@ export const bootScript = (
   var path = location.pathname.replace(/(.)\\/+$/, '$1');
   var page = ${JSON.stringify(PAGES)}[path] || 'home';
   // Somebody new is shown around first, over the desk that this ends at. What this visit keeps from now on says nothing about that any more.
-  var isNew = false;
-  if (!narrow) try {
+  // A phone gets its own (\`next/ui/phone-around/\`), and the film's link leads it elsewhere.
+  var isNew = false, shows = narrow ? ${JSON.stringify(aroundPhone ?? '')} : ${JSON.stringify(around ?? '')};
+  if (shows && !(narrow && /[?&]from=film(&|$)/.test(location.search))) try {
     isNew = window.__ifcAround = (${comesNew})(location, Object.keys(localStorage));
-    isNew = isNew || (/^[/](home|trade[/]futures)?$/.test(path) && sessionStorage.getItem('intafaced.next.around.at') !== null);
+    isNew = isNew || ((narrow ? /^[/](home|trade([/]futures)?)?$/ : /^[/](home|trade[/]futures)?$/).test(path) && sessionStorage.getItem('intafaced.next.around.at') !== null);
   } catch (e) {}
-  if (isNew) page = 'desk';
+  if (isNew && !narrow) page = 'desk';
   if (asked && page === 'desk' && !narrow) asked.begins = ${askAhead};
   if ((path === '/' || page === 'desk') && /[?&]from=film(&|$)/.test(location.search)) {
     // Read now: the app takes the film's words out of the address as soon as it starts.
@@ -196,11 +198,11 @@ export const bootScript = (
     var first = document.createElement('script');
     first.type = 'module';
     first.crossOrigin = '';
-    first.src = ${JSON.stringify(around)};
+    first.src = shows;
     first.setAttribute('fetchpriority', 'high');
     document.head.append(first);
     // Its words wait for the desk's own letters, so they never change their shape.
-    if (letters) try { document.fonts.add(new FontFace('Inter', 'url(' + letters + ')', { weight: '400 900' })); } catch (e) {}
+    if (letters) try { document.fonts.add(new FontFace(narrow ? 'Glass' : 'Inter', 'url(' + letters + ')', narrow ? { weight: '200 900', stretch: '100% 104%', display: 'swap' } : { weight: '400 900' })); } catch (e) {}
   }
   if (is !== 'door' && !held && !isNew) try {
     ${frame}
@@ -249,6 +251,7 @@ const REST = /\/src\/next\/frame\/run\.ts$/;
 const LAST = /\/src\/next\/frame\/last-run\.ts$/;
 /** The welcome to somebody new. Nobody else ever loads it. */
 const AROUND = /\/src\/next\/ui\/around\/first-run\.ts$/;
+const AROUND_PHONE = /\/src\/next\/ui\/phone-around\/run\.ts$/;
 
 /** The letters each page writes with. Until they are there it shows no figure, and by itself a browser asks for them only once the first word is laid out. */
 const LETTERS: Readonly<Record<NextPage, readonly string[]>> = {
@@ -443,10 +446,21 @@ export function pageBoot(small: (script: string) => string = (script) => script,
       if (lasts.length > 1) return this.error(`page-boot: the last picture needs ${lasts.join(', ')}, so it would come a step later`);
       const firsts = filesOf(bundle, AROUND).scripts;
       if (firsts.length > 1) return this.error(`page-boot: the welcome needs ${firsts.join(', ')}, so it would come a step later`);
+      const phones = filesOf(bundle, AROUND_PHONE).scripts;
+      if (phones.length > 1)
+        return this.error(`page-boot: the way around on a phone needs ${phones.join(', ')}, so it would come a step later`);
       // In the order in which the desk loads them: those of every page first.
       const sheets = [...start, ...pages.desk].filter((name) => name.endsWith('.css'));
       const source = small(
-        bootScript(pages, await frame(), sheets, rest && base + rest, lasts[0] && base + lasts[0], firsts[0] && base + firsts[0]),
+        bootScript(
+          pages,
+          await frame(),
+          sheets,
+          rest && base + rest,
+          lasts[0] && base + lasts[0],
+          firsts[0] && base + firsts[0],
+          phones[0] && base + phones[0],
+        ),
       );
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });

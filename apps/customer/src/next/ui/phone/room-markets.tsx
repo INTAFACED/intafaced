@@ -2,6 +2,7 @@
 import { dayOf } from '../../base/day.ts';
 import { memo, startTransition, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { cmp, isZero, toPixel } from '../../base/dec.ts';
+import { phoneAround } from '../../base/phone-around.ts';
 import { short } from '../../base/format.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Market } from '../../plug.ts';
@@ -161,7 +162,7 @@ export function MarketsList({
   /** The time its lines and its changes are about. */ back?: Back;
 }): JSX.Element {
   const plug = usePlug(),
-    [sort, set] = useState<Sort>('busy'),
+    [sort, set] = useState<Sort>(!buy && phoneAround.unusual() ? 'far' : 'busy'),
     [group, show] = useState<Market['group'] | 'all'>('all'),
     all = useKnown(plug.daily?.assets) ?? [],
     board = useKnown(plug.daily?.board),
@@ -184,6 +185,13 @@ export function MarketsList({
       return x == null ? (y == null ? 0 : 1) : y == null ? -1 : sort === 'up' ? cmp(y, x) : cmp(x, y);
     });
   });
+  // Whoever saw in the way around what moves unusually finds their own Markets in that order.
+  useEffect(() => {
+    if (buy || phoneAround.unusual()) return;
+    return phoneAround.watch(() => {
+      if (phoneAround.unusual()) set('far');
+    });
+  }, [buy]);
   // A price tick only changes membership when a change arrives, goes away or crosses zero.
   const today = known(
     usePart(plug.quotes, (quotes) =>

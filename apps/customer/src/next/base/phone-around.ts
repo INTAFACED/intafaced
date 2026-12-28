@@ -1,0 +1,117 @@
+/**
+ * The way around on a phone (`ui/phone-around/`): who gets it, and what it and the app tell each other. It is a file of its own that plays before the app is
+ * here, so the two only speak through events on the window. Who is new is the same question as on a computer, and seen on either it isn't shown again.
+ */
+import { comesNew } from '../../app/comes-new.ts';
+
+const HOST = 'phone-around',
+  /** The page they are on, in this tab, as on a computer (`around.ts`). */ HERE = 'intafaced.next.around.at';
+/** `ready`: the last picture rests, so the app may be busy. `leaves`: their Markets are wanted now, `unusual` with that order chosen. `over`: it is gone. */
+export type Tells =
+  | { readonly is: 'page'; readonly page: number }
+  | { readonly is: 'ready' }
+  | { readonly is: 'leaves'; readonly unusual: boolean }
+  | { readonly is: 'over' };
+/** What the welcome shows of each market: written out, and its way as heights from 0 to 16. */
+export type Told = readonly {
+  readonly id: string;
+  readonly price: string;
+  readonly move: string;
+  readonly up: boolean;
+  readonly way: readonly number[] | null;
+}[];
+/** The picture of what moves unusually. */
+const LAST = 3;
+/** A guide that isn't here by then doesn't come any more. */
+const COMES_MS = 4_000;
+
+/** The page loaded again while they were in it. Its own address by then is that of Markets. */
+const middle = (path: string): boolean => {
+  try {
+    return /^\/(?:home|trade(?:\/futures)?)?\/?$/.test(path) && sessionStorage.getItem(HERE) !== null;
+  } catch {
+    return false;
+  }
+};
+const names = (): string[] => {
+  try {
+    return Object.keys(localStorage);
+  } catch {
+    return ['intafaced'];
+  }
+};
+let asked: boolean | null = null,
+  /** It lies over the app, and the app rests under it. */ lies = false,
+  /** Its last picture was seen: Markets stand in that order. */ unusual = false,
+  welcome = true;
+const all = new Set<() => void>(),
+  tell = (): void => {
+    for (const one of all) one();
+  };
+const hear = (e: Event): void => {
+  const said = (e as CustomEvent<Tells>).detail;
+  if (said.is === 'page') {
+    welcome = said.page === 0;
+    // Read behind the picture, so that the list stands there when they come.
+    if (said.page === LAST) unusual = true;
+  } else if (said.is === 'leaves') {
+    welcome = false;
+    if (said.unusual) unusual = true;
+    lies = false;
+  } else lies = false;
+  if (said.is === 'over') removeEventListener(HOST, hear);
+  tell();
+};
+export const phoneAround = {
+  /** Asked before the app keeps anything here. The first answer holds. */
+  asks(at: { pathname: string; search: string; hash: string }): boolean {
+    // The film has its own way in on a phone, and what it says leads there.
+    return (asked ??= middle(at.pathname) || ((window.__ifcAround ?? comesNew(at, names())) && !/[?&]from=film(&|$)/.test(at.search)));
+  },
+  /** Whoever is signed in has been here before, in another browser. True: Markets stand behind it. */
+  begin(signedIn: boolean): boolean {
+    if (!asked) return false;
+    if (signedIn && !middle(location.pathname)) {
+      phoneAround.over();
+      return false;
+    }
+    // They may have gone on, or be on their way out, before the app came.
+    const host = document.getElementById(HOST),
+      page = Number(host?.dataset['page'] ?? 0);
+    lies = host?.dataset['leaves'] === undefined;
+    welcome = page === 0;
+    unusual = page === LAST;
+    addEventListener(HOST, hear);
+    setTimeout(() => {
+      if (lies && !document.getElementById(HOST)) phoneAround.over();
+    }, COMES_MS);
+    return true;
+  },
+  /** Something lies over the app. */
+  lies: (): boolean => lies,
+  /** The welcome stands there, and has room for prices. */
+  welcomes: (): boolean => lies && welcome,
+  unusual: (): boolean => unusual,
+  watch(f: () => void): () => void {
+    all.add(f);
+    return () => {
+      all.delete(f);
+    };
+  },
+  prices(told: Told): void {
+    dispatchEvent(new CustomEvent(`${HOST}:prices`, { detail: told }));
+  },
+  over(): void {
+    document.getElementById(HOST)?.remove();
+    const root = document.getElementById('root');
+    if (root) root.inert = false;
+    lies = false;
+    removeEventListener(HOST, hear);
+    try {
+      sessionStorage.removeItem(HERE);
+    } catch {
+      // It is gone from this page.
+    }
+    tell();
+  },
+};

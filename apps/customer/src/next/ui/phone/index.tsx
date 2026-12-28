@@ -16,6 +16,7 @@ import {
 } from 'react';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { askMoney } from '../../base/ask-ahead.ts';
+import { phoneAround } from '../../base/phone-around.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
 import { recordedAt, recordedOnPhone } from '../../base/recorded.ts';
 import { isOwn } from '../../places.ts';
@@ -489,7 +490,8 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     return plug.lastPicture?.('home', () => import('../columns/last-home').then((one) => one.take(() => times.line.moment.is === 'now')));
   }, [plug, room, under, times]);
 
-  const covered = live.length > 0 || under;
+  const covered = live.length > 0 || under,
+    /** The way around lies over all of it, so the liquid rests. */ around = useSyncExternalStore(phoneAround.watch, phoneAround.lies);
 
   return (
     <HouseIs.Provider value={house}>
@@ -497,7 +499,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         <WouldIs.Provider value={would}>
           <div className={`ph${asks ? ' asks' : ''}`} ref={box} inert={under}>
             <div className={`scene${(SheetIs && live.length) || under ? ' back' : ''}`} ref={scene} inert={covered}>
-              <Pool held={covered} name={room} over={over}>
+              <Pool held={covered || around} name={room} over={over}>
                 {mounted.map((r) => (
                   <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>
                     <Guard>
