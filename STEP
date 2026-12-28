@@ -1,0 +1,5 @@
+await t.long('SOL', 1000); await t.close('SOL'); await t.long('BTC', 1000); await t.close('BTC');
+for (const q of ['mein letzter SOL-Trade', 'how did my SOL trade go', 'last trade in bitcoin', 'how did my last trade go', 'SOL']) {
+  await t.page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(1500); print(q, await t.ask(q));
+}
+await t.long('SOL', 500); await t.page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(2500); print('open', await t.ask('my last SOL trade')); await t.snap('open');
