@@ -355,6 +355,26 @@ it.each(['Escape', 'Open my desk'])('leaves nothing on the desk that stood in th
   expect(desk.className).toBe('summit');
 });
 
+// Catches: a film that runs on unseen under their own desk, and a step that does nothing to be seen while that desk stands there.
+it('lets the film wait while their own desk stands over it, and a step brings the film back', async () => {
+  const page = PAGES.findIndex((one) => one.tries) + 1;
+  await opens(page);
+  const paused = vi.fn(),
+    all = document.querySelector<HTMLElement>('.ar')!;
+  film().pause = paused;
+  await key('g');
+  await passes(600);
+  expect(all.dataset['theirs']).toBe('');
+  expect(paused).toHaveBeenCalled();
+  const before = played.length,
+    step = PAGES[page - 1]!.steps[1]!;
+  await press(step.title);
+  await passes(400);
+  expect(all.dataset['theirs']).toBeUndefined();
+  expect(document.querySelector<HTMLElement>('.summit')!.style.cssText).toBe('');
+  expect([played.length, film().currentTime]).toEqual([before + 1, step.from]);
+});
+
 // Catches: a film that runs on where nobody looks, or stands still after they come back.
 it('waits while its tab is behind others, and goes on after', async () => {
   const paused = vi.fn();

@@ -478,7 +478,8 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
   }, [at]);
 
   // Their own desk stands in the window where no film does, and from the first thing they say themselves.
-  const living = useRef<ReturnType<typeof stands> | null>(null);
+  const living = useRef<ReturnType<typeof stands> | null>(null),
+    [theirs, standsThere] = useState(false);
   const lives = useCallback(async (): Promise<HTMLElement | null> => {
     const desk = await deskComes(),
       slot = films.current;
@@ -490,6 +491,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
     );
     // That one is theirs and no example.
     root.current!.dataset['theirs'] = '';
+    standsThere(true);
     return desk;
   }, []);
   const tries = useCallback(
@@ -504,15 +506,26 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
   );
   /** The place that the next page grows from, for whoever goes on from the finished picture. */
   const grown = useRef<Try['at'] | 'at once' | null>(null);
+  /** Their own desk makes room for the film again. */
+  const filmComes = useCallback(() => {
+    living.current?.(true);
+    living.current = null;
+    delete root.current?.dataset['theirs'];
+    standsThere(false);
+  }, []);
+  /** The film goes on from another step. False: there is none. */
+  const steps = (by: 1 | -1): boolean => {
+    const goesOn = hand.current?.step(by) ?? false;
+    if (goesOn) filmComes();
+    return goesOn;
+  };
   // It goes once another picture stands under it, whole.
   useLayoutEffect(
     () => () => {
       if (living.current) grown.current = 'at once';
-      living.current?.(true);
-      living.current = null;
-      delete root.current?.dataset['theirs'];
+      filmComes();
     },
-    [seen, small],
+    [seen, small, filmComes],
   );
   const here = useRef(at);
   useLayoutEffect(() => {
@@ -623,9 +636,9 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
     if (!plain) return;
     if (e.key === 'Escape') void goes();
     else if (way === 1) {
-      if (small || goesTo || !hand.current?.step(1)) on();
+      if (small || goesTo || !steps(1)) on();
     } else if (way === -1) {
-      if (!small && (goesTo || !hand.current?.step(-1))) back();
+      if (!small && (goesTo || !steps(-1))) back();
     } else if (e.key === ' ' && !small && !goesTo && !(document.activeElement instanceof HTMLButtonElement)) hand.current?.turn();
     else if (e.key === 'Enter' && !(document.activeElement instanceof HTMLButtonElement)) void (e.repeat || on());
     else return;
@@ -782,8 +795,8 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
                     wanted={i + 1 === Math.max(at, 1)}
                     on={i + 1 === seen}
                     under={i + 1 === under}
-                    // It begins once it is seen whole: on a slow computer nobody misses its first seconds.
-                    holds={goesTo || opens || under !== null}
+                    // It begins once it is seen whole, so on a slow computer nobody misses its first seconds, and waits while their own desk stands over it.
+                    holds={goesTo || opens || theirs || under !== null}
                     opens={opensFrom}
                     drawn={drawn}
                     covers={covers}
@@ -818,7 +831,14 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
                   </div>
                   <div className="ar-steps" hidden={!one.steps.length}>
                     {one.steps.map((step) => (
-                      <button key={step.title} type="button" onClick={() => hand.current?.from(step.from)}>
+                      <button
+                        key={step.title}
+                        type="button"
+                        onClick={() => {
+                          hand.current?.from(step.from);
+                          filmComes();
+                        }}
+                      >
                         <u />
                         <b>{step.title}</b>
                         <Plays />

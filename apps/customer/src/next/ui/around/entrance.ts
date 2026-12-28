@@ -887,8 +887,8 @@ export function grows({ glass, from, hello, page, screen, bar, soft, back }: Gro
     veil.className = 'en-veil';
     veil.append(...soft.layers.map(({ it }) => it));
     screen.append(veil);
-    // It comes into focus as the pane did: quickly, and then ever more softly.
-    const sigma = (s: number): number => 20 * (back ? smooth(span(s, 0, 0.3)) : way(s - 0.02, 12.5, whole - 0.02));
+    // It comes into focus with the pane, and stays soft for as long as the pane still cuts anything off: nobody reads half of a number.
+    const sigma = (s: number): number => 20 * (back ? smooth(span(s, 0, 0.3)) : Math.sqrt(1 - k(s)));
     const opaque = seens(soft.layers, GROWS_MS, sigma);
     // The sharp one is drawn already. The page's own picture still has to be unpacked, which would stop the first moment of the way.
     soft.layers.forEach(({ it }, i) => run(it, { opacity: i || !back ? opaque[i]! : [0, 0] }));

@@ -126,7 +126,7 @@ export const PAGES: readonly Page[] = [
     line: 'Slide one line and see what you’d gain or lose.',
     steps: [
       { title: 'If everything falls', line: 'Gold stops first, then Bitcoin.', from: 1.5, to: 6.8 },
-      { title: 'If everything rises', line: 'Three reach their target. Oil stops.', from: 6.8, to: 9.9 },
+      { title: 'If everything rises', line: 'Three reach their target. Oil (CL) stops.', from: 6.8, to: 9.9 },
     ],
     shows:
       'Home, with an example account. A hand slides along one line from now to four percent lower and then to ten percent higher. What everything is worth, every open trade and every coin move with it, and each trade says when it would be stopped or reach its target.',
