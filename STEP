@@ -1,0 +1,12 @@
+const seen=[];
+const h=(r)=>{const u=new URL(r.url()); if(/api/.test(u.pathname)) seen.push((r.serviceWorker?.()?'SW ':'')+u.pathname+' '+u.searchParams.getAll('ask').join(','));};
+page.on('request',h);
+page.context().on('request',h);
+let n=0, err=[];
+await page.route('**/api/**', async (route)=>{ n++; try{ await route.fallback(); }catch(e){err.push(String(e))} });
+await page.reload(); await kit.wait(5000);
+print('routed',n,err.slice(0,3)); print(seen.filter(x=>/ticker|marketDays/.test(x)).slice(0,10)); print(seen.length);
+const d=await page.evaluate(()=>fetch('/api/trade/trpc/facts.marketDays?input=%7B%22compact%22%3Atrue%7D').then(r=>r.text()));
+print(d.slice(0,300));
+const c=await page.evaluate(async()=>({sw:(await navigator.serviceWorker?.getRegistrations?.())?.length, keys:Object.keys(localStorage)}));
+print(c);
