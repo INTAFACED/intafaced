@@ -3,8 +3,8 @@ const bar = (pg) => pg.evaluate(() => {
   return all.map(e => { const r = e.getBoundingClientRect(); return `${e.innerText.replace(/\n/g,' ')}@${Math.round(r.left)}+${Math.round(r.width)},y${Math.round(r.top)}`; }).join(' | ');
 });
 const watchBar = async (pg, ms) => { const seen = []; for (const end = Date.now() + ms; Date.now() < end; await pg.waitForTimeout(60)) { const s = await bar(pg).catch(() => ''); if (s && seen.at(-1) !== s) seen.push(s); } return seen; };
-const h = await t.holdBack('balances');
-await page.goto(page.url().replace(/\/coin\/.*|\/trade.*/, '') + '/coin/SOL');
-print('held:', await watchBar(page, 6000)); await t.snap('sol-held');
-print('let go', await h.letGo().catch(e=>e.message));
-print('after:', await watchBar(page, 6000)); await t.snap('sol-read');
+const base = 'https://app.local-test.invalid';
+page.goto(base + '/coin/BTC').catch(()=>{}); print('BTC load:', await watchBar(page, 9000)); await t.snap('btc-read');
+const h = await t.holdBack('positions');
+await page.goto(base + '/coin/BTC'); print('positions held:', await watchBar(page, 5000)); await t.snap('btc-held');
+print(await h.letGo().catch(e=>e.message)); print('after:', await watchBar(page, 6000));
