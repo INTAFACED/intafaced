@@ -32,8 +32,7 @@ describe.skipIf(!live)('a connection that ends during a transaction', () => {
   /** Others use the pool meanwhile, so that the ended connection is open again before the work goes on. */
   const othersAsk = async () => {
     for (let round = 0; round < 20; round += 1) {
-      await Promise.allSettled([pool.sql`SELECT 1`, pool.sql`SELECT 1`]);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await Promise.allSettled([pool.sql`SELECT pg_sleep(0.01)`, pool.sql`SELECT pg_sleep(0.01)`]);
     }
   };
   const answers = async () => Promise.all(Array.from({ length: 4 }, async () => (await pool.sql<{ n: number }[]>`SELECT 1 AS n`)[0]?.n));
@@ -72,7 +71,7 @@ describe.skipIf(!live)('a connection that ends during a transaction', () => {
           const seen = async () => (await tx<{ id: string }[]>`SELECT pg_current_xact_id()::text AS id`)[0]?.id;
           const before = await seen();
           if (i === 0) line.release();
-          await new Promise((resolve) => setTimeout(resolve, 20));
+          await db.sql`SELECT pg_sleep(0.02)`;
           return before === (await seen());
         }),
       );
@@ -87,6 +86,7 @@ describe.skipIf(!live)('a connection that ends during a transaction', () => {
     const quiet = createDb({ url: db.url, schema: 'cut', max: 2, idleTimeoutSeconds: 1 }, {});
     try {
       await quiet.sql`SELECT 1`;
+      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the driver closes a real idle connection by its own clock, and says so nowhere
       await new Promise((resolve) => setTimeout(resolve, 2_500));
       const line = await quiet.sql.reserve();
       expect(await line`SELECT 1 AS n`).toEqual([{ n: 1 }]);
