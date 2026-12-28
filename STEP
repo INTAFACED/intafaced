@@ -1,0 +1,5 @@
+t = await home('phone'); page = t.page;
+const r = await t.long('BTC', 1000);
+print(r);
+await t.snap('p-receipt-before');
+print((await page.locator('body').innerText()).slice(0, 2500));
