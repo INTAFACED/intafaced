@@ -1,7 +1,4 @@
-await kit.wait(20000);
-const txt = (await page.locator('.summit').innerText()).replace(/\s+/g, ' ');
-print(new Date().toISOString(), txt.match(/.{0,80}differently.{0,60}/)?.[0] ?? 'no offer on the desk', '|', txt.match(/Closed −.{0,60}/)?.[0] ?? 'no line');
-await t.go('/activity').catch(() => page.goto(kit.PUBLIC + '/activity')); await kit.wait(3500);
-const act = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
-print('ACTIVITY', act.match(/.{0,120}differently.{0,60}/g) ?? 'no offer', act.slice(300, 900));
-print(await t.snap('small-4-activity'));
+const ph = await home('phone');
+for (const one of [t, ph]) { await one.page.goto(kit.PUBLIC + '/deal/SOL-PERP'); await kit.settlePage(one.page); await kit.wait(4500);
+const s = (await one.page.locator('body').innerText()).replace(/\s+/g, ' ');
+print(one.size, new URL(one.page.url()).pathname, s.match(/.{0,160}differently.{0,40}/)?.[0] ?? 'no offer: ' + s.slice(-500)); print(await one.snap('small-5-deal')); }
