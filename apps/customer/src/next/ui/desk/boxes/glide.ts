@@ -115,7 +115,9 @@ export class Glide {
     place(was, at);
     root.prepend(was);
     this.went.add(was);
-    was.animate([{ opacity: 1 }, { opacity: 0 }], { duration: GOES, fill: 'forwards' }).onfinish = () => this.gone(was);
+    was.animate([{ opacity: 1 }, { opacity: 0 }], { duration: GOES, fill: 'forwards' });
+    // By the clock and not when the browser says that it has faded: figures from before never stay, also in a page nobody sees.
+    root.ownerDocument.defaultView?.setTimeout(() => this.gone(was), GOES + 20);
   }
   private gone(was: Element): void {
     was.remove();

@@ -13,7 +13,7 @@ let now = T0,
   calm = false,
   page: HTMLElement,
   glide: Glide,
-  runs: { el: Element; state: string; from: number; at: number; long: number; frames: Keyframe[] }[] = [];
+  runs: { el: Element; state: AnimationPlayState; from: number; at: number; long: number; frames: Keyframe[] }[] = [];
 const box = (id: string): HTMLElement => page.querySelector<HTMLElement>(`[data-box="${id}"]`)!;
 const seen = (id: string): Rect => {
   const { left, top, width, height } = box(id).style;
@@ -98,6 +98,7 @@ afterEach(() => {
   off();
   page.remove();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 const LEFT = { x: 0, y: 0, w: 500, h: 400 },
   RIGHT = { x: 504, y: 0, w: 300, h: 400 },
@@ -217,6 +218,7 @@ it('never lets one box slide over another: who would cross stands at its new pla
 });
 
 it('shows what left for a moment, takes a press on it, and leaves nothing behind', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
   first();
   const el = box('ticket1'),
     host = document.createElement('div');
@@ -227,7 +229,9 @@ it('shows what left for a moment, takes a press on it, and leaves nothing behind
   const went = page.querySelector<HTMLElement>('.went')!;
   expect(went.textContent).toBe('Close');
   expect(went.querySelector<HTMLElement>('.boxHost')!.inert).toBe(true);
-  glide.finish();
+  // By the clock: the browser of a page nobody sees never says that it has faded, and the figures on it are from before.
+  vi.advanceTimersByTime(200);
   expect(page.querySelector('.went')).toBeNull();
+  glide.finish();
   expect(runs.filter((r) => r.state === 'running' && r.el.isConnected)).toEqual([]);
 });
