@@ -1,0 +1,33 @@
+// Signed out: what the empty search suggests, typed.
+const look = async (size, where, name) => {
+  const v = await kit.openTester({ size });
+  const p = v.page;
+  await p.goto(kit.PUBLIC + where);
+  await kit.settlePage(p);
+  if (where.startsWith('/trade')) await p.keyboard.press('Control+k');
+  else if (size === 'laptop') await p.keyboard.press('Control+k');
+  else await p.getByRole('combobox').first().tap().catch(() => p.getByRole('button', { name: /search/i }).first().tap());
+  await kit.wait(2500);
+  const field = p.locator('input:focus');
+  print(name, 'placeholder:', await field.getAttribute('placeholder').catch(kit.why));
+  const words = async () => (await kit.squash(p.locator('.inkbody, [role=listbox], .a-none').filter({ visible: true }))).slice(0, 700);
+  print(name, 'empty:', await words());
+  await v.snap(name + '-empty');
+  for (const [i, line] of ['btc 1m 15m 4h with book', 'if btc closes the hour below 47500, buy $500 stop 2%', 'Find a market'].entries()) {
+    await field.fill(line);
+    await kit.wait(1200);
+    print(name, line, '=>', await words());
+    await v.snap(name + '-typed' + i);
+  }
+  return [v, p, field];
+};
+const [v, p, field] = await look('laptop', '/trade/futures?symbol=BTC-PERP', 'desk');
+await field.fill('');
+await kit.wait(800);
+await p.getByText('btc 1m 15m 4h with book', { exact: true }).last().click();
+await kit.wait(1200);
+await p.keyboard.press('Enter');
+await kit.wait(4000);
+await v.snap('desk-built');
+await look('laptop', '/', 'home').catch((e) => print('home', kit.why(e)));
+await look('phone', '/', 'phone').catch((e) => print('phone', kit.why(e)));
