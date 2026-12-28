@@ -1,15 +1,10 @@
 const fs = await import('node:fs'); const zlib = await import('node:zlib'); const { createRequire } = await import('node:module');
-const req = createRequire('/home/runner/work/intafaced/intafaced/node_modules/.pnpm/node_modules/'); const { TraceMap, originalPositionFor } = req('@jridgewell/trace-mapping');
-const br = (t) => zlib.brotliCompressSync(t, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }).length;
-const { used, first } = JSON.parse(fs.readFileSync('/tmp/used.json')); const MONEY = /live\/(orders|moves|risk)\/|you\/orders|live\/act\.ts|trade\/venue\/send-action/;
-const sets = { desk: first.desk, home: first.home, phone: first.phone ?? [] }; const res = {};
-for (const [n, list] of Object.entries(used)) { const f = '/tmp/d-mnow/assets/' + n; if (!fs.existsSync(f)) continue; const code = fs.readFileSync(f, 'utf8'); const lines = [0]; for (let i = 0; i < code.length; i++) if (code[i] === '\n') lines.push(i + 1); const map = fs.existsSync(f + '.map') ? new TraceMap(JSON.parse(fs.readFileSync(f + '.map'))) : null;
-  const srcOf = (o) => { if (!map) return ''; let l = lines.findLastIndex((x) => x <= o); return originalPositionFor(map, { line: l + 1, column: o - lines[l] }).source ?? ''; };
-  const fns = list.map(([k, c]) => [...k.split(':').map(Number), c]).filter((x) => !(x[0] === 0 && x[1] >= code.length - 200)).sort((a, b) => a[0] - b[0] || b[1] - a[1]);
-  // depth: number of run functions around it
-  const cold = []; const stack = []; let skip = -1; for (const [s, e, c] of fns) { while (stack.length && stack.at(-1)[1] <= s) stack.pop(); if (s < skip) continue; if (c === 0) { if (e - s >= 120) cold.push([s, e, stack.length]); skip = e; } else stack.push([s, e]); }
-  const cut = (is) => { let hot = '', c = '', at = 0, k = 0; for (const [s, e, d] of cold) { if (!is(s, d)) continue; hot += code.slice(at, s) + `(...e)=>K(${k++},e)`; c += code.slice(s, e) + ','; at = e; } hot += code.slice(at); return [br(hot), c ? br(c) : 0, hot.length, k]; };
-  const src = new Map(cold.map(([s]) => [s, srcOf(s)]));
-  res[n] = { now: br(code), raw: code.length, top: cut((s, d) => d === 0), all: cut(() => true), nomoney: cut((s) => !MONEY.test(src.get(s))), topnomoney: cut((s, d) => d === 0 && !MONEY.test(src.get(s))) }; }
-for (const [p, names] of Object.entries(sets)) { const t = { now: 0, top: 0, all: 0, nomoney: 0, topnomoney: 0, coldall: 0, raw: 0, rawall: 0 }; for (const n of new Set(names)) { const r = res[n]; if (!r) continue; t.now += r.now; t.raw += r.raw; t.top += r.top[0]; t.all += r.all[0]; t.nomoney += r.nomoney[0]; t.topnomoney += r.topnomoney[0]; t.coldall += r.all[1]; t.rawall += r.all[2]; } print(p + ' ' + JSON.stringify(t)); }
-print(Object.entries(res).sort((a, b) => b[1].now - a[1].now).slice(0, 24).map(([n, r]) => n.slice(0, 60) + ' now ' + r.now + ' | top-level only ' + r.top[0] + ' (' + r.top[3] + ') | all ' + r.all[0] + ' cold ' + r.all[1] + ' (' + r.all[3] + ') | without money ' + r.nomoney[0]).join('\n'));
+const req = createRequire('/home/runner/work/intafaced/intafaced/node_modules/.pnpm/node_modules/'); const { TraceMap, decodedMappings } = req('@jridgewell/trace-mapping');
+const br = (t) => zlib.brotliCompressSync(t, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }).length;
+const f = '/tmp/d-mnow/assets/start-3M_EEObE.js'; const code = fs.readFileSync(f, 'utf8'); const map = new TraceMap(JSON.parse(fs.readFileSync(f + '.map')));
+print('chars ' + code.length + ' bytes ' + fs.statSync(f).size + ' lines ' + code.split('\n').length);
+const lines = code.split('\n'); let off = 0; const by = {}; decodedMappings(map).forEach((segs, li) => { for (let i = 0; i < segs.length; i++) { const a = segs[i], b = segs[i + 1]?.[0] ?? lines[li].length; const src = a.length > 1 ? map.sources[a[1]] : '?'; (by[src] ??= []).push([off + a[0], off + b]); } off += lines[li].length + 1; });
+const text = Object.entries(by).map(([k, r]) => [k.replace(/^(\.\.\/)+/, '').replace(/.*node_modules\//, 'nm:').replace(/.*intafaced\/intafaced\//, ''), r.map(([a, b]) => code.slice(a, b)).join('')]);
+const rows = text.map(([k, t]) => [br(t), t.length, k]).sort((a, b) => b[0] - a[0]); print(rows.slice(0, 45).map((r) => r.join(' ')).join('\n')); print('sum alone ' + rows.reduce((a, r) => a + r[0], 0));
+// blocks that hardly shrink
+const bad = []; for (let i = 0; i < code.length; i += 8192) { const t = code.slice(i, i + 8192); const r = br(t) / t.length; bad.push([r, i, t.slice(100, 180)]); } bad.sort((a, b) => b[0] - a[0]); print(bad.slice(0, 12).map((x) => x[0].toFixed(2) + ' ' + x[1] + ' ' + x[2]).join('\n'));
