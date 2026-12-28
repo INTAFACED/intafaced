@@ -1,4 +1,4 @@
-print(await t.long('ETH', 1000, { target: undefined }));
-await page.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href);
-await kit.wait(4000);
-for (const q of ["what's next", 'whats next', "what's new", 'last trade']) { print(q + ' => ' + (await t.ask(q))); if (q === "what's next") await t.snap('desk-whats-next'); await page.keyboard.press('Escape'); await kit.wait(400); }
+const ask = async (q) => { await page.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href); await kit.wait(4000); const r = await t.ask(q); print(q + ' => ' + r.slice(0, 400)); };
+await ask('whats next');
+await ask('last trade');
+await t.snap('desk-last-trade-none');
