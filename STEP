@@ -1,12 +1,12 @@
-const log = [];
-const t0 = Date.now();
-page.on('request', r => { if (r.url().includes('/api/') && !r.url().includes('tickers')) log.push((Date.now()-t0)+' '+r.method()+' '+r.url().replace(/^https:\/\/[^/]+/,'').replace(/0x[0-9a-fA-F]+/g,'0x').slice(0,120)); });
-await page.route('**/api/v1/venue/submit', async route => {
-  const d = route.request().postData() || '';
-  if (!d.includes('"actionKey":"order:')) return route.continue();
-  await route.fetch(); log.push((Date.now()-t0)+' CUT'); await route.abort('connectionreset');
-});
-await page.getByRole('button',{name:/^Review · long/}).click();
-await page.waitForTimeout(3000);
-const dlg = page.getByRole('dialog');
-print((await dlg.allInnerTexts()).join(' / ').replace(/\s+/g,' ').slice(0,700));
+if (await page.getByRole('dialog').count() === 0) await page.getByRole('button',{name:/^Review · long/}).click();
+const log = []; const t0 = Date.now();
+page.on('request', r => { if (r.url().includes('/api/') && !/tickers|candles|orderbook|trades/.test(r.url())) log.push((Date.now()-t0)+' '+r.method()+' '+r.url().replace(/^https:\/\/[^/]+/,'').replace(/0x[0-9a-fA-F]+/g,'0x').slice(0,110)); });
+await page.getByRole('button',{name:/^Confirm buy BTC/}).click();
+await page.waitForTimeout(1500);
+print('t1.5 ', (await page.getByRole('dialog').allInnerTexts()).join(' / ').replace(/\s+/g,' ').slice(0,400));
+await t.snap('sent-1');
+await page.waitForTimeout(8000);
+print('t9.5 ', (await page.getByRole('dialog').allInnerTexts()).join(' / ').replace(/\s+/g,' ').slice(0,400));
+print('alerts', (await page.locator('.notice:visible, [role=alert]:visible, [role=status]:visible').allInnerTexts()).join(' / ').replace(/\s+/g,' ').slice(0,600));
+print(log.join('\n').slice(0,3000));
+await t.snap('sent-2');
