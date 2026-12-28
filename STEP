@@ -1,9 +1,14 @@
-const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs');
-const sh=(c)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',maxBuffer:1<<28,timeout:560000,env:{...process.env,CI:'1',NO_COLOR:'1'}}); return (r.stdout+r.stderr).trim();};
-const B = 'apps/customer/src/app/boot.ts', A = 'apps/customer/src/app/ask-ahead.ts'; const b0 = fs.readFileSync(B, 'utf8'), a0 = fs.readFileSync(A, 'utf8');
-const cond = "if (asked && page === 'desk' && !narrow) asked.begins"; if (!b0.includes(cond)) print('NO COND');
-const build = (n) => print(n + ' ' + sh(`cd apps/customer && npx vite build --outDir /tmp/d-${n} --emptyOutDir 2>&1 | grep -E "built|rror"`));
-fs.writeFileSync(B, b0.replace(cond, "if (asked && page !== 'door') asked.begins")); build('aall');
-fs.writeFileSync(A, a0.replace(/      var markets = read\([\s\S]*?\n      \}\);\n    \}`;/, "    }`;")); build('astat'); print(sh('git diff --stat; git diff ' + A + ' | head -40'));
-fs.writeFileSync(A, a0); fs.writeFileSync(B, b0);
-for (const x of ['', '--again']) for (const s of ['phone home']) for (const d of ['mnow', 'aall', 'astat', 'mnow', 'aall', 'astat']) print(d.padEnd(6) + x + sh(`node apps/customer/speed/time.mjs --dist /tmp/d-${d} --only "${s}" --runs 5 --unlit --slow 4 --line 10,40 ${x} | tail -1`));
+const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs'); const { createRequire } = await import('node:module');
+const req = createRequire('/home/runner/work/intafaced/intafaced/node_modules/.pnpm/node_modules/'); const { TraceMap, originalPositionFor } = req('@jridgewell/trace-mapping');
+const sh=(c)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',maxBuffer:1<<28,timeout:560000}); return (r.stdout+r.stderr).trim();};
+const maps = {}; const src = (u, l, c) => { const n = u.split('/').pop(); const f = '/tmp/d-maps/assets/' + n + '.map'; if (!fs.existsSync(f)) return { s: n, n: '' }; maps[n] ??= new TraceMap(JSON.parse(fs.readFileSync(f))); const q = originalPositionFor(maps[n], { line: l + 1, column: Math.max(0, c) }); return { s: (q.source ?? n).replace(/^(\.\.\/)+/, '').replace(/.*node_modules\//, 'nm:').replace(/.*src\//, '') + ':' + q.line, n: q.name ?? '' }; };
+const RUNS = 5; const comp = {}, first = {}, phase = {}, react = {}; const add = (o, k, m) => (o[k] = (o[k] ?? 0) + m / RUNS);
+for (let r = 0; r < RUNS; r++) { sh('rm -rf /tmp/prof; node apps/customer/speed/time.mjs --dist /tmp/d-maps --only "phone home" --unlit --line 10,40 --slow 4 --profile /tmp/prof'); const p = JSON.parse(fs.readFileSync('/tmp/prof/phone-home.cpuprofile'));
+ const by = new Map(p.nodes.map((n) => [n.id, n])); for (const n of p.nodes) for (const c of n.children ?? []) by.get(c).parent = n; for (const n of p.nodes) { const f = n.callFrame; const m = f.url.includes('/assets/') ? src(f.url, f.lineNumber, f.columnNumber) : { s: f.url ? 'other' : 'native', n: '' }; n.src = m.s; n.label = (m.n || f.functionName || '(anon)') + ' ' + m.s; }
+ p.samples.forEach((id, i) => { const ms = (p.timeDeltas[i] ?? 0) / 1000; const n = by.get(id); if (/^\((idle|program|root)\)$/.test(n.callFrame.functionName)) return; const chain = []; let a = n; while (a.parent) { chain.push(a); a = a.parent; } chain.reverse();
+  const isR = (x) => /react-dom/.test(x.src); const lastR = chain.findLastIndex(isR); const evals = chain.some((x) => x.callFrame.functionName === '' && /\.js:null|\.js$/.test(x.src)); 
+  if (evals && lastR < 0) { add(phase, 'reading the files (top level)', ms); return; }
+  if (lastR >= 0) { const c = chain[lastR + 1]; const fn = chain[lastR].callFrame.functionName; if (!c) { add(phase, 'React itself', ms); add(react, chain[lastR].label, ms); } else { add(phase, 'our functions called by React', ms); add(comp, c.label, ms); } return; }
+  add(phase, 'answers and the rest', ms); const k = chain.find((x) => !/store\.ts|services\.ts|shared-read|native|other|cell\.ts|venue-reads|together|api\.ts/.test(x.src)); add(first, k ? k.label : 'none: ' + chain.filter((x) => x.src !== 'native').slice(-1).map((x) => x.label)[0], ms); }); }
+const show = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => v.toFixed(1).padStart(7) + ' ' + k).join('\n');
+print(show(phase, 9) + '\n--- called by React\n' + show(comp, 50) + '\n--- React itself\n' + show(react, 14) + '\n--- answers and the rest, first of ours\n' + show(first, 50));
