@@ -1,4 +1,3 @@
 t = await home('phone'); page = t.page;
-const asked = new Set(); page.on('request', r => { const u = new URL(r.url()); if (/\/api|rpc|info/.test(u.pathname)) { for (const a of u.searchParams.getAll('ask')) asked.add('together:' + a.slice(0,80)); asked.add(u.host.slice(0,30)+u.pathname.slice(0,80) + (r.method()==='POST' && /rpc|info/.test(u.pathname) ? ' ' + (r.postData()||'').replace(/0x[0-9a-fA-F]+/g,'0x..').slice(0,120) : '')); } });
-await page.goto(page.url().replace(/\/coin\/SOL.*/, '/home')); await page.waitForTimeout(15000);
-print([...asked].join('\n'));
+await page.unrouteAll({ behavior: 'ignoreErrors' }); await page.context().unrouteAll?.({behavior:'ignoreErrors'}).catch(()=>{});
+return 'unrouted';
