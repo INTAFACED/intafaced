@@ -963,7 +963,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           act('end', 'End it now', person(s, { do: 'end key', id: k.id }, `End ${k.name}`, true), { danger: true }),
         ]);
     if (keys?.list.some((k) => !k.over))
-      o('end keys', 'End all API keys', 'program bot stop emergency', { do: 'end all keys' }, '', true, {
+      o('end keys', 'End all API keys', 'program bot bots stop emergency', { do: 'end all keys' }, '', true, {
         about: ['api', 'key', 'program', 'bot', 'emergency'],
       });
     if (p.traders)
