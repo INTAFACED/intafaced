@@ -51,7 +51,8 @@ vi.mock('./services', async (importOriginal) => {
 });
 
 import { waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
-import { eventsOf, mode, openOrders, orderSent, positionOf, risked } from './account';
+import { untilBeat } from '../../shared/together';
+import { eventsOf, mode, MOVES_MS, openOrders, orderSent, positionOf, risked } from './account';
 import { totalOf } from './moves/owned';
 import { derive, has } from './store';
 
@@ -76,6 +77,35 @@ const withdrawal = (over: Partial<VenueListedWithdrawal> = {}): VenueListedWithd
   networkFee: { known: false },
   askedAt: '2026-12-25T01:00:00.000Z',
   ...over,
+});
+
+describe('what came, went and moved at the exchange', () => {
+  // Catches: a past that is wrong for longer than half a minute after a reward, because a list was handed the same kept answer twice. On a line that
+  // takes over a second, asking every fifteen seconds did that.
+  it('is never told from longer than thirty seconds ago, however slow the line is and whenever the lists begin', () => {
+    /** How long an answer of the exchange is kept for whoever asks again (`READ_FRESH_MS.heavy`). */
+    const KEPT_MS = 15_000;
+    /** Three lists come out of the one answer. The longest that one of them stood on what the exchange had said, in five minutes. */
+    const longest = (everyMs: number, takes: number, begins: readonly number[]): number => {
+      let kept = { asked: -Infinity, at: -Infinity };
+      let worst = 0;
+      const lists = begins.map((next) => ({ next, says: Infinity }));
+      for (;;) {
+        const one = lists.reduce((a, b) => (b.next < a.next ? b : a));
+        if (one.next > 300_000) return worst;
+        if (one.next - kept.at >= KEPT_MS) kept = { asked: one.next, at: one.next + takes };
+        const answered = Math.max(one.next, kept.at);
+        worst = Math.max(worst, answered - one.says);
+        [one.says, one.next] = [kept.asked, answered + untilBeat(everyMs, answered)];
+      }
+    };
+    const worstOf = (everyMs: number) =>
+      Math.max(
+        ...[80, 400, 1_200, 1_900].flatMap((takes) => [0, 700, 5_300, 9_100].map((late) => longest(everyMs, takes, [0, late, late * 1.4]))),
+      );
+    expect(worstOf(MOVES_MS)).toBeLessThanOrEqual(30_000);
+    expect(worstOf(15_000)).toBeGreaterThan(30_000);
+  });
 });
 
 describe('eventsOf', () => {
