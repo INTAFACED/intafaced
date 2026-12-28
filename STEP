@@ -1,2 +1,2 @@
-await page.getByRole('tab',{name:'Home'}).first().click(); await page.waitForTimeout(1500);
-print(await t.close('BTC')); 
+await page.getByText('Home',{exact:true}).first().click().catch(()=>{}); await page.waitForTimeout(2000);
+print(await t.close('SOL'));
