@@ -1,4 +1,12 @@
-await page.getByRole('button',{name:/Comes next/}).or(page.getByRole('link',{name:/Comes next/})).first().click({timeout:15000});
-await page.waitForTimeout(3000);
-await t.snap('next-laptop');
-print(page.url().replace(/^https?:\/\/[^/]+/,''), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,800));
+await page.getByRole('button',{name:'Close',exact:true}).first().click();
+t = await home('phone'); page = t.page;
+await page.waitForTimeout(4000);
+await t.snap('home');
+const txt=(await page.locator('body').innerText()).replace(/\s+/g,' ');
+print(txt.match(/Open trades.{0,250}/)?.[0]); print(txt.match(/Comes next.{0,250}/)?.[0]);
+await page.getByText('Comes next').first().scrollIntoViewIfNeeded();
+await t.snap('home-next');
+await page.getByRole('button',{name:/Comes next/}).first().click();
+await page.waitForTimeout(2500);
+await t.snap('next-page');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/What comes next.{0,300}/)?.[0]);
