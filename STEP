@@ -1,0 +1,13 @@
+const phone = await home('phone');
+await t.long('SOL', 5000, { stop: 145 });
+await phone.go('/home');
+await t.go('/home');
+await kit.price('SOL', 144.5);
+const open = (p) => p.page.getByRole('button', { name: /In the last 24 hours/ }).first().click().catch(() => p.page.getByText('In the last 24 hours').first().click());
+await Promise.all([open(t), open(phone)]);
+const say = async (p) => print(p.page.url() + ' ' + (await p.page.locator('.activity').first().innerText().catch((e) => String(e))).replace(/\s+/g, ' ').slice(0, 500));
+await say(t); await say(phone);
+await t.snap('activity-just-sold'); await phone.snap('activity-just-sold');
+await kit.wait(60000);
+await say(t); await say(phone);
+await t.snap('activity-later'); await phone.snap('activity-later');
