@@ -1,8 +1,9 @@
+await page.unrouteAll();
 const blocked = [];
 await page.route(/assets\/page-desk-[\w-]{8}\.js$/, (r) => { blocked.push(new URL(r.request().url()).pathname); return r.abort(); });
 await page.goto('https://app.local-test.invalid/money/activity');
-await page.getByRole('button', { name: /^ETH −/ }).first().waitFor({ timeout: 15000 });
-await page.getByRole('button', { name: /^ETH −/ }).first().click();
+await page.getByRole('button', { name: /^ETH sold/ }).first().waitFor({ timeout: 15000 });
+await page.getByRole('button', { name: /^ETH sold/ }).first().click();
 const ask = page.getByRole('button', { name: /What if I.d done it differently/ }).filter({ visible: true }).last();
 await ask.waitFor({ timeout: 10000 });
 await ask.click();
