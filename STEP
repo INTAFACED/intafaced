@@ -1,5 +1,5 @@
 // a public vault's address, pasted on a laptop and a phone at once
-const A = '0xdfc24b077bc1425ad1dea75bcb6f8158e10df303';
+const A = '0x010461c14e146ac35fe42271bdc1134ee31c703a';
 const one = async (size) => { const v = await kit.openTester({ size }); const p = v.page; await p.goto(kit.PUBLIC + '/home'); await kit.settlePage(p);
   const f = p.locator('input:not([type=hidden])').filter({ visible: true }); const n = await f.count(); let i = 0; for (; i < n; i++) if (/address|paste|0x/i.test((await f.nth(i).getAttribute('placeholder') ?? '') + (await f.nth(i).getAttribute('aria-label') ?? ''))) break;
   if (i === n) { print(size, 'no field for an address', (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 300)); return; }
