@@ -24,7 +24,8 @@ ARG VITE_WALLET_RELAY_PROJECT_ID
 ENV VITE_MONEY=$VITE_MONEY VITE_SUPPORT_EMAIL=$VITE_SUPPORT_EMAIL VITE_WALLET_RELAY_PROJECT_ID=$VITE_WALLET_RELAY_PROJECT_ID
 RUN node apps/customer/deployment/validate-env.mjs \
     && pnpm --filter '@intafaced/customer^...' build \
-    && pnpm --filter @intafaced/customer build:image
+    && pnpm --filter @intafaced/customer build:image \
+    && node apps/customer/deployment/pack-files.mjs apps/customer/dist
 
 FROM emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1 AS voice-wasm
 WORKDIR /src
