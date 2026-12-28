@@ -57,7 +57,7 @@ import {
   type Risk,
 } from './account.js';
 import { AccountChange, orderKey } from './change.js';
-import { bookCoin, coinOf, COIN_UNIT, heldOf, tradedAs } from './coins.js';
+import { bookCoin, coinOf, COIN_UNIT, heldOf, isOwnable, tradedAs } from './coins.js';
 import { dayOf, feeOn, tierAt, VOLUME_DAYS, volumeOf } from './fees.js';
 import { practiceMarket, PRICE_SIGNIFICANT_FIGURES, symbolOf, type ListedCoin, type PracticeMarket } from './market.js';
 import { settleOwed, withOwed, type HourTerms } from './owed.js';
@@ -68,6 +68,10 @@ import type { PointRow, PracticeStore } from './store.js';
 const FAR_FIGURES = [4, 3] as const;
 /** A large order waits no longer than this for what rests behind the nearest steps. */
 const FAR_BOOK_MS = 1_500;
+/** Whoever is the first to need a market waits no longer than this for its live book. */
+const BOOK_COMES_MS = 3_000;
+/** The live book of a market nobody needs any more is read on for so long, so that switching to and fro starts nothing anew. */
+const BOOK_KEPT_MS = 10 * 60_000;
 
 export interface RealLevel {
   readonly px: string;
@@ -149,9 +153,17 @@ export interface PracticeOptions {
   /** Addresses of our own that never get it. */
   readonly noStart?: readonly string[];
   readonly warn?: (message: string) => void;
+  /** Told each time which markets need their live book from now on, by their real names. Without it the books of all of them are expected. */
+  readonly followBooks?: (coins: readonly string[]) => void;
 }
 
 export interface Market extends PracticeMarket {
+  /** Its live book is read since then. Null: nobody needs it, so it has none, and that alone doesn't take the market away. */
+  followedSince: number | null;
+  /** When somebody last asked for its book or stopped looking at it, or its last position or order here ended. */
+  neededAt: number;
+  /** Those who wait for its first live book. */
+  readonly awaited: Set<() => void>;
   book: {
     readonly bids: readonly Level[];
     readonly asks: readonly Level[];
@@ -173,6 +185,11 @@ export interface Market extends PracticeMarket {
   away: { readonly since: Date; readonly why: string } | null;
   fresh: { book: boolean; prices: boolean };
   sequence: number;
+  /**
+   * The exchange's own time of the newest book, also over a cut. After one the line can lead to a server that is a moment behind: a book from before
+   * is thrown away, and the same one again gives back nothing that was used up of it.
+   */
+  newestBook: number;
   readonly prints: VenuePrint[];
   readonly seen: Set<string>;
   readonly samples: { readonly mark: VenuePriceSample[]; readonly index: VenuePriceSample[] };
@@ -185,6 +202,8 @@ const SEEN_KEPT = 4_000;
 const SAMPLES_KEPT = 240;
 const SAMPLE_GAP_MS = 60_000;
 const PRICES_SILENT_MS = 60_000;
+/** No book is remembered as newer than this from now, so that a single wrong time never closes a market for good. */
+const CLOCKS_APART_MS = 60_000;
 const ORACLE_AT_HOUR_MS = 60_000;
 const POINT_EVERY_MS = 300_000;
 const FUNDING_EVERY_MS = 20_000;
@@ -234,6 +253,10 @@ export function isolatedMarginLimits(p: PositionRisk): { minimumMargin: Amount; 
   const excess = sub(add(margin, p.unrealised), minimumMargin);
   return { minimumMargin, removable: toMoney(atLeastZero(min(margin, excess))) };
 }
+
+/** The markets an account holds a position or has an order in, one that waits for its price included. */
+export const marketsIn = ({ positions, orders }: AccountState): ReadonlySet<string> =>
+  new Set([...positions.keys(), ...[...orders.values()].map((o) => tradedAs(o.order.symbol))]);
 
 const levelsOf = (side: readonly RealLevel[]): Level[] => side.map((l) => ({ price: parseAmount(l.px), size: parseAmount(l.sz) }));
 const topPrice = (parsed: readonly Level[] | undefined, raw: readonly RealLevel[]): Amount | null => {
@@ -285,6 +308,8 @@ export class PracticeEngine {
   private fundingAskedAt = 0;
   private readonly atOnce = { rates: new Map<string, Map<number, Amount>>(), hours: new Set<number>() };
   private pointsAt = 0;
+  private followingChanged = false;
+  private closing = false;
   /** The midnight (UTC) with which this day began. */
   private day: number;
   protected readonly store: PracticeStore;
@@ -298,6 +323,7 @@ export class PracticeEngine {
     this.noStart = new Set((options.noStart ?? []).map((a) => a.toLowerCase()));
     this.list(options.markets);
     for (const state of this.store.load()) this.keep(state);
+    this.tellFollowing();
   }
 
   list(coins: readonly ListedCoin[]): void {
@@ -312,9 +338,13 @@ export class PracticeEngine {
         ...practiceMarket(listed),
         book: null,
         prices: null,
+        followedSince: null,
+        neededAt: Number.NEGATIVE_INFINITY,
+        awaited: new Set(),
         away: { since, why: 'the real market has not answered yet' },
         fresh: { book: false, prices: false },
         sequence: 0,
+        newestBook: Number.NEGATIVE_INFINITY,
         prints: [],
         seen: new Set(),
         samples: { mark: [], index: [] },
@@ -322,8 +352,90 @@ export class PracticeEngine {
         tradeListeners: new Set(),
       };
       this.traded.set(market.symbol, market);
+      if (this.isNeeded(market)) this.follow(market);
     }
     this.listingChanged();
+  }
+
+  // Which live books are read
+
+  /**
+   * Whether the live book of this market has to be read: somebody holds a position or has an order, a stop or a target in it, looked at it lately
+   * or looks at it now, or it is a coin's, whose best prices stand in the lists.
+   */
+  private isNeeded(m: Market): boolean {
+    return (
+      this.options.followBooks === undefined ||
+      isOwnable(m.coin) ||
+      (this.bySymbol.get(m.symbol)?.size ?? 0) > 0 ||
+      m.bookListeners.size > 0 ||
+      m.tradeListeners.size > 0 ||
+      this.clock().getTime() - m.neededAt < BOOK_KEPT_MS
+    );
+  }
+
+  private follow(m: Market): void {
+    if (m.followedSince !== null) return;
+    m.followedSince = this.clock().getTime();
+    this.tellFollowing();
+  }
+
+  private letGo(m: Market): void {
+    m.followedSince = null;
+    m.book = null;
+    m.fresh.book = false;
+    this.back(m);
+    this.tellFollowing();
+  }
+
+  /** Several markets that change in one go are told once. */
+  private tellFollowing(): void {
+    const tell = this.options.followBooks;
+    if (!tell || this.followingChanged) return;
+    this.followingChanged = true;
+    queueMicrotask(() => {
+      this.followingChanged = false;
+      tell([...this.traded.values()].filter((m) => m.followedSince !== null).map((m) => m.coin));
+    });
+  }
+
+  /** Somebody needs its live book from now on. */
+  protected need(m: Market): void {
+    m.neededAt = this.clock().getTime();
+    this.follow(m);
+  }
+
+  /**
+   * Waits until the live book of each of these markets is here. One that is away says so at once, and one whose book doesn't come in time is read by
+   * the caller as it is then: without a book, which is refused like any price that is away.
+   */
+  protected async withBooks(symbols: Iterable<string>): Promise<void> {
+    const coming: Promise<void>[] = [];
+    for (const symbol of new Set([...symbols].map(tradedAs))) {
+      const m = this.traded.get(symbol);
+      if (!m) continue;
+      this.need(m);
+      if (!m.book && !m.away && !this.closing) coming.push(this.bookOnTheWay(m));
+    }
+    if (coming.length > 0) await Promise.all(coming);
+  }
+
+  /** The exchange closes: whoever waits for a book gets an answer now, and nobody waits from here on. */
+  stopWaiting(): void {
+    this.closing = true;
+    for (const m of this.traded.values()) for (const come of m.awaited) come();
+  }
+
+  private bookOnTheWay(m: Market): Promise<void> {
+    return new Promise((done) => {
+      const come = () => {
+        clearTimeout(late);
+        m.awaited.delete(come);
+        done();
+      };
+      const late = setTimeout(come, BOOK_COMES_MS);
+      m.awaited.add(come);
+    });
   }
 
   coins(): string[] {
@@ -402,11 +514,18 @@ export class PracticeEngine {
 
   private keep(state: AccountState): void {
     const before = this.accounts.get(state.no);
-    const symbols = (s: AccountState | undefined) =>
-      new Set(s ? [...s.positions.keys(), ...[...s.orders.values()].map((o) => tradedAs(o.order.symbol))] : []);
-    const now = symbols(state);
-    for (const symbol of symbols(before)) if (!now.has(symbol)) this.bySymbol.get(symbol)?.delete(state.no);
-    for (const symbol of now) this.bySymbol.set(symbol, (this.bySymbol.get(symbol) ?? new Set()).add(state.no));
+    const now = marketsIn(state);
+    for (const symbol of before ? marketsIn(before) : []) {
+      if (now.has(symbol)) continue;
+      this.bySymbol.get(symbol)?.delete(state.no);
+      const m = this.traded.get(symbol);
+      if (m) this.need(m);
+    }
+    for (const symbol of now) {
+      this.bySymbol.set(symbol, (this.bySymbol.get(symbol) ?? new Set()).add(state.no));
+      const m = this.traded.get(symbol);
+      if (m) this.follow(m);
+    }
     this.accounts.set(state.no, state);
     this.byOwner.set(state.owner, state.no);
   }
@@ -541,7 +660,10 @@ export class PracticeEngine {
   }
 
   private takesPlace(no: number, state: AccountState): void {
-    for (const accounts of this.bySymbol.values()) accounts.delete(no);
+    for (const [symbol, accounts] of this.bySymbol) {
+      const m = accounts.delete(no) ? this.traded.get(symbol) : undefined;
+      if (m) this.need(m);
+    }
     this.accounts.delete(no);
     this.keep(state);
   }
@@ -557,6 +679,12 @@ export class PracticeEngine {
     const mine = perAccount.get(no) ?? new Map<string, Amount>();
     perAccount.set(no, mine);
     return mine;
+  }
+
+  /** The same moment told again: what was used up of a step that is still there stays used up. */
+  private keepTaken(symbol: string, { bids, asks }: NonNullable<Market['book']>): void {
+    const there = new Set([...bids.map((l) => takenKey('sell', l.price)), ...asks.map((l) => takenKey('buy', l.price))]);
+    for (const mine of this.taken.get(symbol)?.values() ?? []) for (const step of mine.keys()) if (!there.has(step)) mine.delete(step);
   }
 
   private takenIn(tx: AccountChange, symbol: string): Map<string, Amount> {
@@ -583,16 +711,31 @@ export class PracticeEngine {
 
   onBook(book: RealBook): void {
     const m = this.traded.get(symbolOf(book.coin));
-    if (!m) return;
+    if (!m || m.followedSince === null || book.timeMs < m.newestBook) return;
     m.sequence = Math.max(m.sequence + 1, book.timeMs * 1_000);
+    // Without a book no price was judged, so the last one still is.
+    const none = m.book === null;
     m.book = bookOf(book, m.sequence);
+    if (book.timeMs > m.newestBook) this.taken.delete(m.symbol);
+    else this.keepTaken(m.symbol, m.book);
+    m.newestBook = Math.min(book.timeMs, this.clock().getTime() + CLOCKS_APART_MS);
     m.fresh.book = true;
-    this.taken.delete(m.symbol);
     this.back(m);
     if (m.away) return;
+    for (const come of m.awaited) come();
+    this.meetAll(m);
+    if (none) this.markAll(m);
+  }
+
+  private meetAll(m: Market): void {
     for (const tell of m.bookListeners) tell(null);
     this.queue(m);
     this.eachOn(m.symbol, 'filling', (state) => this.meetBook(m, state));
+  }
+
+  private markAll(m: Market): void {
+    this.eachOn(m.symbol, 'a stop', (state) => this.fireStops(m, state));
+    this.eachOn(m.symbol, 'the margin check', (state) => this.checkMargin(state));
   }
 
   onPrices(p: RealPrices): void {
@@ -600,6 +743,7 @@ export class PracticeEngine {
     if (!m) return;
     this.turnDay();
     const at = this.clock();
+    const first = m.prices === null;
     m.prices = {
       mark: parseAmount(p.mark),
       oracle: parseAmount(p.oracle),
@@ -619,10 +763,23 @@ export class PracticeEngine {
     sample(m.samples.mark, m.prices.mark);
     sample(m.samples.index, m.prices.oracle);
     m.fresh.prices = true;
-    this.back(m);
-    if (m.away) return;
-    this.eachOn(m.symbol, 'a stop', (state) => this.fireStops(m, state));
-    this.eachOn(m.symbol, 'the margin check', (state) => this.checkMargin(state));
+    const wasAway = this.back(m);
+    if (first) this.eachOn(m.symbol, 'what waited for its price', (state) => this.meetOthers(m, state));
+    if (m.away || !m.book) return;
+    if (wasAway) this.meetAll(m);
+    this.markAll(m);
+  }
+
+  /** An entry waits until every position of its account has had a price since the start, and this may have been the last one to get it. */
+  private meetOthers(m: Market, { no, orders }: AccountState): void {
+    for (const symbol of new Set([...orders.values()].map((o) => tradedAs(o.order.symbol)))) {
+      const other = this.traded.get(symbol);
+      if (!other?.book || other === m || other.away) continue;
+      for (const meet of [this.meetBook, this.fireStops]) {
+        const state = this.accounts.get(no);
+        if (state) meet.call(this, other, state);
+      }
+    }
   }
 
   onTrades(coin: string, trades: readonly RealTrade[]): void {
@@ -651,7 +808,7 @@ export class PracticeEngine {
     m.prints.push(...prints);
     if (m.prints.length > PRINTS_KEPT) m.prints.splice(0, m.prints.length - PRINTS_KEPT);
     for (const tell of m.tradeListeners) tell(prints, null);
-    if (m.away) return;
+    if (m.away || !m.book) return;
     this.eachOn(m.symbol, 'filling', (state) => this.meetTrades(m, state, prints));
   }
 
@@ -662,9 +819,10 @@ export class PracticeEngine {
     }
   }
 
-  private goAway(m: Market, why: string): void {
-    m.fresh = { book: false, prices: false };
+  private goAway(m: Market, why: string, prices: 'old' | 'live' = 'old'): void {
+    m.fresh = { book: false, prices: prices === 'live' };
     m.book = null;
+    for (const come of m.awaited) come();
     if (m.away) return;
     m.away = { since: m.prices?.at ?? this.clock(), why };
     this.listingChanged();
@@ -673,11 +831,16 @@ export class PracticeEngine {
     for (const tell of m.tradeListeners) tell([], refusal);
   }
 
-  /** A market is back only when both its book and its prices are new. */
-  private back(m: Market): void {
-    if (!m.away || !m.fresh.book || !m.fresh.prices) return;
+  /**
+   * A market is back only when both its book and its prices are new, and one whose book nobody needs with its prices. True: it came back just
+   * now, so whichever of the two came first is still to be judged. The next one may already have recovered, and a stop or an order it reached
+   * would never know.
+   */
+  private back(m: Market): boolean {
+    if (!m.away || !m.fresh.prices || (!m.fresh.book && m.followedSince !== null)) return false;
     m.away = null;
     this.listingChanged();
+    return true;
   }
 
   /** A market came, went away or is back. */
@@ -1479,7 +1642,10 @@ export class PracticeEngine {
   private checkMargin(state: AccountState): void {
     if (state.positions.size === 0) return;
     // Nothing is closed on an old price: a cross account waits until every price it stands on is live.
-    const live = (symbol: string) => this.traded.get(symbol)?.away === null;
+    const live = (symbol: string) => {
+      const m = this.traded.get(symbol);
+      return m !== undefined && m.away === null && m.book !== null;
+    };
     const now = this.riskIn(state);
     if (now === null) return;
     const cross = now.positions.filter((p) => p.mode === 'cross');
@@ -1851,6 +2017,9 @@ export class PracticeEngine {
     for (const m of this.traded.values())
       if ((!m.away || m.fresh.prices) && m.prices && now - m.prices.at.getTime() > PRICES_SILENT_MS)
         this.goAway(m, 'no new price for a minute');
+      else if (m.followedSince !== null && !this.isNeeded(m)) this.letGo(m);
+      else if (m.followedSince !== null && !m.away && !m.book && now - m.followedSince > BOOK_COMES_MS)
+        this.goAway(m, 'its live book has not come', 'live');
     const hour = hourOf(now);
     const points = now - this.pointsAt >= POINT_EVERY_MS;
     if (points) this.pointsAt = now;

@@ -18,6 +18,8 @@ const LISTING_AGAIN_MS = 5_000;
 const LISTING_EVERY_MS = 600_000;
 const REPORT_EVERY_MS = 60_000;
 const COPY_EVERY_MS = 3_600_000;
+/** Longer than any order takes that waits for nothing more. */
+const LAST_ANSWERS_MS = 2_000;
 
 export interface PracticeServerOptions {
   readonly host: string;
@@ -94,6 +96,7 @@ export async function startPracticeServer(
     noStart: options.noStart ?? [],
     addresses,
     warn,
+    followBooks: (coins) => reader.followBooks(coins),
     took: (what, line) => log({ msg: `practice.${what}`, ...line }),
   });
 
@@ -114,13 +117,27 @@ export async function startPracticeServer(
     if (!closed) again = setTimeout(() => void listMarkets(), next);
   };
 
-  const server = http.createServer(
-    userVenueHandler(venue, {
-      chainId: options.chainId,
-      deposit: options.chain?.route ?? null,
-      source: { kind: 'practice', recording: null, trader: null, misses: () => [] },
-    }),
-  );
+  const answer = userVenueHandler(venue, {
+    chainId: options.chainId,
+    deposit: options.chain?.route ?? null,
+    source: { kind: 'practice', recording: null, trader: null, misses: () => [] },
+  });
+  const asked = new Set<http.ServerResponse>();
+  const server = http.createServer((req, res) => {
+    asked.add(res);
+    res.once('close', () => asked.delete(res));
+    answer(req, res);
+  });
+  /** Until everybody who asked something has the answer. A stream has begun its own and never ends, so nobody waits for that. */
+  const answered = async (): Promise<void> => {
+    let late: NodeJS.Timeout | undefined;
+    const open = [...asked].filter((res) => !res.headersSent || res.writableEnded);
+    await Promise.race([
+      Promise.all(open.map((res) => new Promise<void>((done) => res.once('close', done)))),
+      new Promise<void>((done) => (late = setTimeout(done, LAST_ANSWERS_MS))),
+    ]);
+    clearTimeout(late);
+  };
   const stopChain = options.chain
     ? await startChainDeposits({ sim: venue, ...options.chain, paid: store.payments, makesDollars: true, log })
     : null;
@@ -154,11 +171,15 @@ export async function startPracticeServer(
     clearInterval(reporter);
     clearInterval(copier);
     if (again) clearTimeout(again);
+    const gone = new Promise<void>((resolve) => server.close(() => resolve()));
+    // An order may wait for its live book: it is refused, and its owner hears that before the connection goes.
+    venue.stopWaiting();
+    await answered();
     addresses?.close();
     reader.close();
     candles?.close();
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await gone;
     await venue.settleFunding();
     await copying;
     store.close();

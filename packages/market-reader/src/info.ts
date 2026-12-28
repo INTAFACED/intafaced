@@ -36,7 +36,10 @@ const PEOPLE_LEFT_MS = 120_000;
  */
 const LATER_BESIDE_ACCOUNT = 120;
 const ACCOUNT_LEFT_MS = 60_000;
-/** Above this live weight (or TOTAL_PACE_WEIGHT across all turns), charts go out one by one so late arrivals still get the next one. */
+/**
+ * Above this weight of what somebody waits for (or TOTAL_PACE_WEIGHT across all turns), charts go out one by one so late arrivals still get the next
+ * one. What nobody waits for doesn't count here: after every start it took two thirds of this, and three or four of the first ten charts didn't come.
+ */
 const AT_ONCE_WEIGHT = 600;
 const TOTAL_PACE_WEIGHT = 800;
 /**
@@ -164,6 +167,11 @@ export class InfoLine {
     this.beside.spend(weight);
     if (turn === 'person') this.accountMs = this.personMs = this.clock();
     await this.queue({ request: null, weight, askedMs, signal }, turn === 'person' ? 'first' : turn).answer;
+  }
+
+  /** Whoever was here before a restart opens the same charts again in the next moment: what nobody waits for leaves them room as if they were here. */
+  expectPeople(): void {
+    this.personMs = this.clock();
   }
 
   /** The exchange turned it away for asking too often. That holds for everybody here. */
@@ -325,7 +333,7 @@ export class InfoLine {
     }
     if (one.turn === 'replay') this.replayBudget.spend(one.weight);
     else if (one.turn === 'owed') this.owedBudget.spend(one.weight);
-    else this.liveBudget.spend(one.weight);
+    else if (one.turn !== 'later') this.liveBudget.spend(one.weight);
     this.budget.spend(one.weight);
     const went = this.went[one.turn];
     went.asked += 1;

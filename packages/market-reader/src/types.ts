@@ -58,7 +58,10 @@ export interface MarketReaderEvents {
   /** New trades only, oldest first. */
   onTrades(coin: string, trades: readonly RealTrade[]): void;
   onPrices(prices: RealPrices): void;
-  /** From this moment these coins have no real price. Each is back when its next onBook and its next onPrices have both arrived. */
+  /**
+   * From this moment these coins have no real price. Each is back when its next onBook and its next onPrices have both arrived, and one whose
+   * book is not read (`followBooks`) with its next onPrices.
+   */
   onAway(coins: readonly string[], why: string): void;
 }
 

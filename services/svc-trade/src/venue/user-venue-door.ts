@@ -255,6 +255,7 @@ function perpetualTicker(p: VenuePerpetualPrice): VenueTickerRow {
     spread: null,
     mark: formatAmount(p.markPrice),
     index: fmt(p.indexPrice),
+    ...(p.pricesOf ? { pricesOf: p.pricesOf.toISOString() } : {}),
     ...dayMove(p.markPrice, p.openPrice),
   };
 }
