@@ -7,6 +7,7 @@ import type { Heard, Want } from '../../plug/heard';
 import { wordsIn } from './cover';
 import { held } from './cover-held';
 import { goesAlong, within } from './cover-limits';
+import { said as basesIn } from './cover-pick';
 import { div, mul, ONE, parse, text, ZERO, type Amount, type Look, type Mine } from './seen';
 import { take } from './talk-words';
 
@@ -19,7 +20,7 @@ const OUT = w(
   ),
   LESS = /(?:margin|einsatz|sicherheit|collateral)\p{L}* ?:? ?[-–−] ?\$?\d/iu,
   IN = w(
-    'add|onto|into|drauf\\p{L}*|nachleg\\p{L}*|nachschie(?:ß|ss)\\p{L}*|schie(?:ß|ss)|nach|erhöh\\p{L}*|increase|raise|more|mehr|zusätzlich\\p{L}*|extra|another|top|toss|throw|stick|chuck|put|pack\\p{L}*|leg\\p{L}*|hinterleg\\p{L}*|einzahl\\p{L}*|behind|under|unter|hinter|dazu\\p{L}*|rein|give|gib|slam|shove|bolster|buffer|cushion|stütz\\p{L}*|needs?|braucht',
+    'add|onto|into|drauf\\p{L}*|nachleg\\p{L}*|nachschie(?:ß|ss)\\p{L}*|schie(?:ß|ss)|nach|erhöh\\p{L}*|increase|raise|more|mehr|zusätzlich\\p{L}*|extra|another|top|toss|throw|stick|chuck|put|pack\\p{L}*|leg\\p{L}*|hinterleg\\p{L}*|einzahl\\p{L}*|behind|under|unter|hinter|dazu\\p{L}*|rein|onto|over to|rüber|schieb\\p{L}*|give|gib|slam|shove|bolster|buffer|cushion|stütz\\p{L}*|needs?|braucht',
   ),
   ONE_OF_THEM = w(
     '(?:mein(?:en|em)?|my|the|den|dem|der|that|diesen) (?:\\p{L}+ )?(?:rot|grün|losing|winning|red|green|verlust|gewinn|bleeding|schlecht)\\p{L}* ?(?:short|long|trade|position|bet|one)',
@@ -298,6 +299,19 @@ export function settled(
       const m = /^close ([\d.]+)% (\S+)$/.exec(l);
       return m ? [{ share: parse(m[1]!), id: m[2]! }] : [];
     });
+    // "Sell 400 of my 900 now and the rest at 0.95": five hundred of them, and not all of them once more.
+    const some = lines().flatMap((l) => {
+      const m = /^close exactly ([\d.]+) (\S+)$/.exec(l),
+        there = m && (s.coins.find((c) => c.market === m[2])?.amount ?? s.pos.find((p) => p.market === m[2])?.size);
+      return m && there && there > parse(m[1]!) ? [{ left: there - parse(m[1]!), id: m[2]! }] : [];
+    });
+    if (!part.length && some.length === 1)
+      wants = wants.map((k) => {
+        const at = k.is === 'order' ? /^close (\S+)( at [\d.]+)$/.exec(k.line) : null;
+        if (!at || at[1] !== some[0]!.id) return k;
+        changed = true;
+        return order(`close exactly ${text(some[0]!.left)} ${at[1]}${at[2]!}`);
+      });
     if (part.length === 1)
       wants = wants.map((k) => {
         const at = k.is === 'order' ? /^close (\S+)( at [\d.]+)$/.exec(k.line) : null;
@@ -350,9 +364,13 @@ export function settled(
     const id = m[3]!,
       v = parse(m[2]!),
       // Only the part of the sentence that is about the margin: "… and put a stop in" puts nothing behind the trade.
-      about = sentence
-        .split(/[;!?]|[.,](?!\d)|(?<!\p{L})(?:and|und|then|dann)(?!\p{L})/iu)
-        .filter((part) => /(?<!\p{L})(?:margin|sicherheit|collateral|einsatz)/iu.test(part)),
+      parts = sentence.split(/[;!?]|[.,](?!\d)|(?<!\p{L})(?:and|und|then|dann)(?!\p{L})/iu),
+      // "Pull 200 margin out of SOL and shift 100 of it onto ETH": each by the part that names it.
+      named1 = parts.filter((part) => basesIn(part, all).has(baseOf(id))),
+      about =
+        named1.length === 1 && lines().filter((l) => / margin (?:to|from) /.test(l)).length > 1
+          ? named1
+          : parts.filter((part) => /(?<!\p{L})(?:margin|sicherheit|collateral|einsatz)/iu.test(part)),
       told = about.length === 1 && (OUT.test(about[0]!) || IN.test(about[0]!)) ? about[0]! : sentence,
       off = OUT.test(told) || LESS.test(told),
       on = IN.test(told),

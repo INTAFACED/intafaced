@@ -537,7 +537,7 @@ const roundabout = (sentence: string): string =>
       'real $1 $2',
     )
     .replace(MADE_OTHER, (...found) => {
-      const [all, a, b] = found as unknown as string[],
+      const [all, a, b] = found.map(String),
         x = [...new Set([...sentence.matchAll(new RegExp(ALL_NAMES.source, 'giu'))].map((m) => m[0].toLowerCase()))];
       return a!.toLowerCase() !== b!.toLowerCase() && x.length === 1 ? `flip my ${x[0]!} ${a!}` : all!;
     })

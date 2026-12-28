@@ -350,6 +350,15 @@ export function factOf(s: Mine, look: Look, all: readonly Market[], asked: strin
       "price\\w*|pric(?:y|ier)|preis\\w*|goldpreis|kurs|kostet|kosten|cost|trading|trades? at|teu(?:er|rer)|expensive|cheap\\w*|billig\\w*|above|below|over|under|über|unter|wo (?:\\S+ ){0,2}steht|where(?:'s| is)?(?: \\S+){1,3} (?:at|now|today|sitting|trading)|what(?:'s| is|s)(?: \\S+){1,4} at|an ounce|a barrel|unze|fass|wert|worth",
     );
 
+  // "What's my whole account worth, open positions included": all of it, which `facts-more.ts` adds up.
+  if (!named.length && has('(?:whole|entire|total|ganzes?|gesamtes?) (?:account|konto|portfolio|depot)') && has('worth|wert')) return null;
+  // "Which of my open trades is making the most money": the one that is furthest up, and never the largest.
+  if (!named.length && open && s.pos.length > 1 && has('which|welche[rnms]?|what') && has('most|meiste[nrs]?')) {
+    const up = has('making|makes|earning|earns|winning|bringing|brings|bringt|bringen|verdient|gewinn\\w*|gewinnt|plus|profit\\w*|up'),
+      down = has('losing|loses|lost|costing|costs|verliert|kostet|verlust\\w*|minus|down|red'),
+      p = up !== down ? topOf(s.pos, (k) => k.profit, up) : null;
+    if (p?.profit !== undefined && p.profit > ZERO === up) return own(statusOf(x, p));
+  }
   // How much is free, and how many of something it buys.
   if (
     has(

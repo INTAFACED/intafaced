@@ -123,7 +123,7 @@ export function asSaid(s: Mine, all: readonly Market[], sentence: string, heard:
     wants = heard.wants.map((k): Want => {
       const m = k.is === 'order' ? CLOSES.exec(k.line) : null;
       if (!m) return k;
-      const [, head, base, quote, at] = m as unknown as string[],
+      const [, head, base, quote, at] = [...m],
         other = quote === 'USDC' ? 'PERP' : 'USDC',
         both = s.coins.some((c) => c.market === `${base!}-USDC`) && s.pos.some((p) => p.market === `${base!}-PERP`);
       if (!both || lines.some((l) => l.startsWith('close ') && l.includes(`${base!}-${other}`))) return k;
@@ -327,8 +327,8 @@ export function sure(
   if (called.length && called.length !== group.length) return null;
   // Up or down, by a word for it.
   for (const l of lines) {
-    if (/^long /.test(l) && DOWN.test(text) && !UP.test(text)) return null;
-    if (/^short /.test(l) && (!DOWN.test(text) || /against my/i.test(text))) return null;
+    if (l.startsWith('long ') && DOWN.test(text) && !UP.test(text)) return null;
+    if (l.startsWith('short ') && (!DOWN.test(text) || /against my/i.test(text))) return null;
     if (/^close all (?:longs|shorts)/.test(l) && /longs/i.test(text) && /shorts/i.test(text)) return null;
   }
   // "Dogecoin for 9": nine dollars, or nine of them? "A target at plus 80 dollars" is what it makes, and no price.

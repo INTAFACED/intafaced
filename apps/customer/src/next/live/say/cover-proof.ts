@@ -771,6 +771,14 @@ export function unplaced(
     // "Six hundred, half now and half at 0.115": two halves of the same.
     if (g.is === 'S' && g.v * 2n === ONE && facts.length === 2 && facts[0]!.usd !== undefined && facts[0]!.usd === facts[1]!.usd)
       return true;
+    // "In two halves: 0.01 at 53,000 and 0.01 at 57,000": as many equal parts as there are orders.
+    if (
+      g.is === 'S' &&
+      facts.length > 1 &&
+      g.v * BigInt(facts.length) === ONE &&
+      facts.every((f) => f.units !== undefined && f.units === facts[0]!.units && f.does === facts[0]!.does)
+    )
+      return true;
     if (lines.some((l) => l.includes(`$${text(g.v)}`)) || known(g, facts, s)) return true;
     // "Four point two cents", "thirty percent off, no, let's say forty".
     return facts.some((f) => slots(f).some(([slot, v]) => backs(g, f, slot, v, x) || (g.is === 'N' && v * 100n === g.v)));

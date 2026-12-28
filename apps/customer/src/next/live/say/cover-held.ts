@@ -7,10 +7,12 @@ import type { Market, Said } from '../../plug';
 import type { Heard, Want } from '../../plug/heard';
 import { NAMES } from './cover-lists';
 import { said as basesIn } from './cover-pick';
+import { compileSpokenNumbers } from './numbers-spoken';
 import { abs, mul, parse, text, ZERO, type Look, type Mine } from './seen';
 
 const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
-  baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, '');
+  baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
+  plain = (figure: string): string => figure.replace(/,(?=\d{3})/g, '').replace(',', '.');
 const STAYING = w(
     'keep\\p{L}*|leave|leaving|except|besides|apart from|other than|but not|retain\\p{L}*|stays?|remain\\p{L}*|außer|ausser|bis auf|bleib\\p{L}*|lass\\p{L}*|behalt\\p{L}*|nicht',
   ),
@@ -58,6 +60,9 @@ const STAYING = w(
     /(?<!\p{L})(?:all|everything|anything|alles|alle|every(?: trade| position)?)(?: (?:trades|positions|positionen))?,? (?:that(?:[’']?s)?|which|was|die|thats) (?:is |are |ist |sind |gerade |currently )*(?<k>[\p{L}]+)/iu,
   /** How much of the margin: a figure that is no share of the price. */
   OF_MARGIN = /(?<n>\d+(?:[.,]\d+)?) ?(?:%|percent|prozent)[^.,;!?\d]{0,24}(?:margin|marge|sicherheit|collateral|einsatz|stake)(?!\p{L})/iu,
+  DOLLARS_SAID = /\$ ?(?<a>\d[\d.,]*\d|\d)|(?<b>\d[\d.,]*\d|\d) ?(?:\$|dollars?|bucks)(?!\p{L})/iu,
+  MADE_OR_LOST =
+    /(?:\$ ?(?<a>\d[\d.,]*\d|\d)|(?<b>\d[\d.,]*\d|\d) ?(?:\$|dollars?|bucks)) (?:im |in |of )?(?:plus|minus|gewinn|profit|gains?|loss|verlust|up|down)(?!\p{L})/giu,
   TURNED = w(
     '(?:kehr|dreh|wend)\\p{L}* [^.,;]{0,40} um|(?:auf|to|into|zu) (?:a |an |einem? )?(?:long|short) (?:um|round|around)|(?:flip|reverse|umdreh|umkehr)\\p{L}*|turn [^.,;]{0,30}(?:around|round|(?:in)?to (?:a )?(?:long|short))',
   ),
@@ -143,7 +148,7 @@ export function held(
   // "Against my better judgement" says nothing of up or down.
   if (
     one &&
-    /^short /.test(one) &&
+    one.startsWith('short ') &&
     /against (?:my|all|the) (?:better|odds|advice)/iu.test(sentence) &&
     !w('short\\p{L}*|falls?|drops?|down|sinks?|lower').test(sentence)
   )
@@ -220,8 +225,20 @@ export function held(
         if (has.length && has.length < wants.length) return { wants: has, sure: 2 };
       }
   }
+  const figured = compileSpokenNumbers(sentence);
+  // "Out of the stake in my Ether trade I want 100 dollars back": margin, and no part of the trade.
+  const cut = one && /^close (?:exactly |\$)?[\d.]+%? (\S+-PERP)$/.exec(one),
+    back = cut && DOLLARS_SAID.exec(figured)?.groups;
+  if (back && w('margin|marge|einsatz(?:es)?|sicherheit|collateral|stake').test(sentence) && w('back|zurück|out|raus|frei').test(sentence))
+    return { wants: [order(`remove $${plain((back['a'] ?? back['b'])!)} margin from ${cut[1]!}`)], sure: 2 };
+  // "Take it at 60 dollars plus": what it makes, and no price.
+  for (const m of figured.matchAll(MADE_OR_LOST)) {
+    const n = plain((m.groups!['a'] ?? m.groups!['b'])!);
+    if (lines.some((l) => new RegExp(`(?: stop| target| at) ${n.replace('.', '\\.')}(?: |$)`).test(l)))
+      return ask(`${n}: is that the price, or what it makes or loses?`);
+  }
   // "Thirty percent on my margin" is not thirty percent of the price.
-  const much = OF_MARGIN.exec(sentence)?.groups!['n'];
+  const much = OF_MARGIN.exec(figured)?.groups!['n'];
   if (much)
     for (const l of lines) {
       const m = /^(\S+-PERP) (?:stop|target) ([\d.]+)$/.exec(l),

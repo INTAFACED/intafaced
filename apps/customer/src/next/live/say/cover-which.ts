@@ -56,6 +56,9 @@ const SAID: readonly (readonly [RegExp, string])[] = [
   [g(WON), 'win'],
   [g('(?:crypto|krypto)s?'), 'crypto'],
   [g('stocks?|shares?|aktien?'), 'stock'],
+  [g('index|indices|indizes|indexes'), 'index'],
+  [g('metals?|metalle?'), 'metal'],
+  [g('only|sole|einzige[nrms]?'), 'only'],
   [g('longs?'), 'long'],
   [g('shorts?'), 'short'],
 ];
@@ -141,6 +144,8 @@ function described(s: Mine, phrase: string, minus: readonly Pos[]): Set_ | null 
       (!is.has('lose') || (p.profit ?? ZERO) < ZERO) &&
       (!is.has('crypto') || !p.market.includes(':')) &&
       (!is.has('stock') || isStock(p.market)) &&
+      (!is.has('index') || /SP500|XYZ100|JP225|KR200/.test(p.market)) &&
+      (!is.has('metal') || /GOLD|SILVER|COPPER|PLAT|PALL/.test(p.market)) &&
       (!is.has('stop') || p.stop !== null) &&
       (!is.has('nostop') || p.stop === null) &&
       (!is.has('aim') || p.target !== null) &&
@@ -178,7 +183,7 @@ function described(s: Mine, phrase: string, minus: readonly Pos[]): Set_ | null 
     of = sorted.slice(0, count).map((x) => x.p);
     return { of, bare: false, many: count > 1, apart: true };
   }
-  if (n !== null && n !== of.length) return null;
+  if ((n !== null && n !== of.length) || (is.has('only') && of.length !== 1)) return null;
   return { of, bare: is.size === 0 && !rest && !(every && minus.length > 0), many: many || n !== null || rest, apart: is.size > 0 };
 }
 
@@ -228,6 +233,15 @@ export function which(s: Mine, all: readonly Market[], sentence: string): string
   }
   if (!deed && only && kept.length) deed = 'close';
   if (!deed) return sentence;
+  // "My only stock trade and my only index trade", "the share and the metal trade": one of each.
+  if (!kept.length) {
+    const two = left.replace(/(?<!\p{L})(?:together|beide|both|zusammen)(?!\p{L})/giu, ' ').split(/(?<!\p{L})(?:and|und)(?!\p{L})/iu),
+      each = two.length === 2 ? two.flatMap((x) => described(s, x, []) ?? []) : [];
+    if (each.length === 2 && each.every((x) => x.apart && x.of.length === 1) && each[0]!.of[0] !== each[1]!.of[0])
+      return each
+        .map(({ of: [p] }) => `${deed === 'half' ? 'close half of' : deed} my ${baseOf(p!.market)} ${p!.dir === 1 ? 'long' : 'short'}`)
+        .join(' and ');
+  }
   // "Of the three longs only Nvidia survives, close the other two": how many of them there were, and how many go.
   const parts = left.split(/[,;.:!]/).filter((x) => x.trim()),
     sets = parts.map((x) => described(s, x.replace(COUNT, ' '), []));

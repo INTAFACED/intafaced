@@ -367,7 +367,8 @@ describe('several of theirs by what they have in common', () => {
     ['close every short bar the ether one', 'close SOL-PERP'],
     ['halve everything that is losing money', 'close 50% SOL-PERP', 'close 50% xyz:TSLA-PERP'],
     ['my tesla trade, twice the leverage', 'xyz:TSLA-PERP 8x'],
-    ['link will ich nur noch 10 stück statt 20', '? Change the order that waits, or place a new one?'],
+    // One order waits in it, and it is for 20: that is the one.
+    ['link will ich nur noch 10 stück statt 20', 'size link order to 10'],
     ['close the second trade', '? Which one?'],
     ['close one of my shorts', '? Which one?'],
     ['scale out of my 50 link coins: 20 at 9, 20 at 10 and 10 at 11', 'close exactly 20 LINK-USDC at 9', 'close exactly 20 LINK-USDC at 10', 'close exactly 10 LINK-USDC at 11'], // prettier-ignore
@@ -383,5 +384,24 @@ describe('several of theirs by what they have in common', () => {
       'ich lasse den trade heute einfach laufen',
     ])
       expect([s, stands(s, true, one)]).toEqual([s, []]);
+  });
+});
+
+// Catches: an order in steps, a loss on the margin, or a word taken back, that comes in without a comma and is read as something smaller or something else.
+describe('what is said in one breath', () => {
+  const gold: Mine = { ...mine, pos: [...mine.pos, { ...mine.pos[0]!, market: 'xyz:GOLD-PERP', size: parse('0.05'), cost: parse('180') }] };
+  it.each<[sentence: string, whose: Mine, ...lines: string[]]>([
+    ['sell my 50 link coins in two halves 25 at 9 25 at 10', mine, 'close exactly 25 LINK-USDC at 9', 'close exactly 25 LINK-USDC at 10'],
+    ['short apple in two steps at 3x: $200 at 350 and $200 at 355, both stopped at 365', mine, 'short xyz:AAPL-PERP $200 3x stop 365 at 350', 'short xyz:AAPL-PERP $200 3x stop 365 at 355'], // prettier-ignore
+    ['put $100 of margin behind a 5x link short stopping out at 9', mine, 'short LINK-PERP $500 5x stop 9'],
+    ['if my bitcoin trade loses 20% of its margin get me out', mine, 'BTC-PERP stop 49000'],
+    ['take $20 of my stake back out of my ether trade', mine, 'remove $20 margin from ETH-PERP'],
+    ['sell 20 of my 50 link coins at market and park the rest to sell at 9', mine, 'close exactly 20 LINK-USDC', 'close exactly 30 LINK-USDC at 9'], // prettier-ignore
+    ['buy me one share of apple, not one, two', mine, 'long exactly 2 xyz:AAPL-PERP'],
+    ['kauf link coins für 100 dollar, nee stopp mach nur sechzig dollar draus', mine, 'buy LINK-USDC $60'],
+    ['the share and the metal trade, both closed please', gold, 'close xyz:TSLA-PERP', 'close xyz:GOLD-PERP'],
+    ['close my only stock trade and my only metal trade together', gold, 'close xyz:TSLA-PERP', 'close xyz:GOLD-PERP'],
+  ])('%s', (sentence, whose, ...lines) => {
+    expect(stands(sentence, true, whose)).toEqual(lines);
   });
 });

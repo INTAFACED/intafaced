@@ -12,7 +12,7 @@ import { take } from './talk-words';
 
 /** It has the shape of a question, or asks to be told. */
 const ASKS =
-    /^\W*(?:(?:hey|hi|so|and|und|ok|okay|also|sag mal|say|just|btw|mal ehrlich|remind me|kindly|bitte|please|quick question|kurze frage)[,: ]+)*(?:how(?:'s|'re|s)?|what(?:'s|'ve|'re|ve|s)?|give me the (?:list|figure|total|number)|(?:kannst du|können sie|könntest du) mir (?:bitte |mal |kurz )*(?:mein|sagen|zeigen)|wat|bis wohin|which|whichever|where(?:'s|s)?|who|when|did|do|does|am|is|are|have|has|was|were|can i|could i|would|wie\p{L}*|was|wo|welche\p{L}*|wann|hab(?:e)? ich|hat|bin ich|ist|sind|steht|stehen|liegt|liegen|laufen|kann ich|könnte ich|kann man|reicht|reichen|langt|darf ich|gibt es|gibt's|läuft|laufen|kostet|any|anything|sum up|give me (?:a|the) (?:summary|rundown|overview)|current|tell me|show me|count(?: up)?|zähl\p{L}*|list|state|net|remind|sag mir|nenn\p{L}*|zeig\p{L}*|verrat\p{L}*|über den stand|mein(?:e|en)? (?:stand|kontostand|guthaben))(?!\p{L})/iu,
+    /^\W*(?:(?:hey|hi|so|and|und|ok|okay|also|sag mal|say|just|btw|mal ehrlich|remind me|kindly|bitte|please|quick question|kurze frage)[,: ]+)*(?:how(?:'s|'re|s)?|what(?:'s|'ve|'re|ve|s)?|give me the (?:list|figure|total|number)|(?:kannst du|können sie|könntest du) mir (?:bitte |mal |kurz )*(?:mein|sagen|zeigen)|wat|bis wohin|which|whichever|where(?:'s|s)?|who|when|did|do|does|am|is|are|have|has|was|were|can i|could i|would|wie\p{L}*|was|wo|welche\p{L}*|wann|hab(?:e)? ich|hat|bin ich|ist|sind|steht|stehen|liegt|liegen|laufen|kann ich|könnte ich|kann man|reicht|reichen|langt|darf ich|gibt es|gibt's|läuft|laufen|kostet|any|anything|sum up|give me (?:a|the) (?:summary|rundown|overview)|current|tell me|show (?:me|mir)|count(?: up)?|zähl\p{L}*|list|state|net|remind|sag mir|nenn\p{L}*|zeig\p{L}*|verrat\p{L}*|über den stand|mein(?:e|en)? (?:stand|kontostand|guthaben))(?!\p{L})/iu,
   /** Said first, what it is about, and then the question. */
   LATER =
     /(?:[,.;:–—-]|(?<!\p{L})(?:mir|me)) (?:doch )?(?:bitte )?(?:how much|how many|how is|how are|what is|what's|wie viel\p{L}*|wieviel|wie hoch|wie steht|was ist|was sind|was ist|the value of|the price of|den preis|den stand|den wert|welche\p{L}*)(?!\p{L})/iu,
@@ -161,9 +161,10 @@ export function wideFact(s: Mine, look: Look, all: readonly Market[], sentence: 
     !named.length &&
     s.money &&
     has(
-      'whole account|entire account|ganze?s? konto|gesamte?s? (?:konto|guthaben|geld|vermögen)|overall balance|total balance|account (?:altogether|in total|overall)|in the account|auf dem konto|in my account|everything i have|alles zusammen|alles in allem|all in all|(?:ganzes|whole|entire|my) (?:konto|account)(?: \\S+){0,2} (?:zusammen\\w*|summar\\w*)|money wise|net worth|kontostand|(?:how much|what) (?:\\S+ ){0,5}(?:money|account|balance)|wie viel geld|balance|guthaben',
+      'whole account|entire account|ganze?s? konto|gesamte?s? (?:konto|guthaben|geld|vermögen)|overall balance|total balance|account worth|konto wert|(?:whole|entire) portfolio|account (?:altogether|in total|overall)|in the account|auf dem konto|in my account|everything i have|alles zusammen|alles in allem|all in all|(?:ganzes|whole|entire|my) (?:konto|account)(?: \\S+){0,2} (?:zusammen\\w*|summar\\w*)|money wise|net worth|kontostand|(?:how much|what) (?:\\S+ ){0,5}(?:money|account|balance)|wie viel geld|balance|guthaben',
     ) &&
-    !has('trades?|positions?|positionen|left|übrig|spare|spend|ausgeben|frei\\w*|free|available|verfügbar\\w*|zur verfügung|noch|still')
+    (has('including|includes?|inklusive|incl|samt|mitsamt') || !has('trades?|positions?|positionen')) &&
+    !has('left|übrig|spare|spend|ausgeben|frei\\w*|free|available|verfügbar\\w*|zur verfügung|noch|still')
   )
     return own(
       `${de ? 'Dein Konto für Trades steht insgesamt bei' : 'Your trading account stands at'} ${cash(x, s.money.equity)}${de ? '' : ' in all'}. ${freeSays!}`,
@@ -277,7 +278,7 @@ export function wideFact(s: Mine, look: Look, all: readonly Market[], sentence: 
     those = kind ? s.pos.filter((p) => /^(?:SP500|XYZ100|SPX|NDX|JP225|KR200|DXY)$/.test(baseOf(p.market))) : [];
   if (kind) return those.length === 1 ? own(statusOf(x, those[0]!)) : null;
   const about = has(
-      'doing|looking|look|läuft|laufen|laufend\\w*|stehen|steht|stand|steh\\w*|aussehen|sieht|making|make|making me|made|result|ergebnis|unrealis\\w*|unrealiz\\w*|pnl|p&l|profit\\w*|gewinn\\w*|verlust\\w*|total|together|zusammen|insgesamt|overall|open|offen\\w*|running|going|got going|got on|on the go|vorne|ahead|behind|zurück|up|down|plus|minus|walk away with|on top|trades?|positions?|positionen|posten|shorts?|longs?|short|long|holding|have i got|hab ich|habe ich',
+      'win|lose|gewinne|verliere|doing|looking|look|läuft|laufen|laufend\\w*|stehen|steht|stand|steh\\w*|aussehen|sieht|making|make|making me|made|result|ergebnis|unrealis\\w*|unrealiz\\w*|pnl|p&l|profit\\w*|gewinn\\w*|verlust\\w*|total|together|zusammen|insgesamt|overall|open|offen\\w*|running|going|got going|got on|on the go|vorne|ahead|behind|zurück|up|down|plus|minus|walk away with|on top|trades?|positions?|positionen|posten|shorts?|longs?|short|long|holding|have i got|hab ich|habe ich',
     ),
     single = has('which|whichever|welche[rsnm]?|worst|best|biggest|größte\\w*|am weitesten|most|furthest|top'),
     unsafe = has('unprotected|ungeschützt\\w*|without a stop|no stop|ohne stopp?|naked|ungesichert\\w*');

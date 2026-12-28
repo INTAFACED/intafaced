@@ -290,9 +290,28 @@ const alone = (s: Mine, sentence: string): string =>
     ? `${sentence.replace(/[\s.!]+$/u, '')} on my ${baseOf(s.pos[0]!.market)} ${s.pos[0]!.dir === 1 ? 'long' : 'short'}`
     : sentence;
 
+/** "The LINK order: 50 now, not 30", "beim Solana-Verkauf lieber 70 als 75": the one of the two that stands there today is the size or the price of an order. */
+const RATHER =
+  /(?<![\d.,$])(?<a>\d[\d.,]*\d|\d)(?: ?(?:\$|dollars?|stück|coins?|shares?|units?|aktien?))?,? (?:instead of|statt|anstatt|anstelle von|not|nicht|rather than|als|than) (?:the )?(?:\$ ?)?(?<b>\d[\d.,]*\d|\d)(?![\d.,]*\d|x|%)/iu;
+function rather(s: Mine, all: readonly Market[], sentence: string): string {
+  const g = RATHER.exec(sentence)?.groups;
+  if (!g || s.ordersUnread || w('new|neue\\p{L}*|another|stopp?|target|ziel|leverage|\\p{L}*hebel|trade|long|short|margin').test(sentence)) return sentence; // prettier-ignore
+  const [a, b] = [g['a']!, g['b']!].map((x) => x.replace(/,(?=\d{3})/g, '').replace(',', '.')) as [string, string],
+    is = bases(sentence, all),
+    mine = s.orders.filter((o) => is.has(baseOf(o.market)));
+  if (is.size !== 1 || mine.length !== 1 || [a, b].some((x) => !/^\d+(?:\.\d+)?$/.test(x)) || a === b) return sentence;
+  if ([...sentence.matchAll(/\d[\d.,]*/g)].length !== 2) return sentence;
+  const { size, price, market } = mine[0]!,
+    byPrice = !!price && parse(price) === parse(b),
+    bySize = !!size && parse(size) === parse(b);
+  if (byPrice === bySize) return sentence;
+  return byPrice ? `move my ${baseOf(market)} order to ${a}` : `change my ${baseOf(market)} order to ${a} coins`;
+}
+
 export function many(s: Mine, all: readonly Market[], sentence: string): string {
   if (sentence.length > 260) return sentence;
   for (const now of [
+    rather(s, all, sentence),
     bothOf(s, all, sentence),
     which(s, all, sentence),
     coins(s, all, sentence),

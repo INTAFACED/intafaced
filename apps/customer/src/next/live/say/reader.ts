@@ -583,7 +583,7 @@ function talked(s: Mine, look: Look, all: readonly Market[], line: string, here:
   const typed = spelled(line),
     // "Whichever of my two losers is older": which one that is, and then every word of it has had its place.
     picked = chosen(s, look, all, many(s, all, typed)),
-    said = picked === typed ? line : picked,
+    said = picked,
     wanted = asWanted(picked);
   if (wanted !== line.trim()) {
     const now = talkedAs(s, look, all, wanted, here, owns);

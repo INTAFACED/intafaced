@@ -30,6 +30,8 @@ function slipped(typed: string, meant: string): boolean {
 const SPECIAL: Readonly<Record<string, string>> = { seel: 'sell', sreitch: 'streich', sreich: 'streich', shcließ: 'schließ', sel: 'sell', buey: 'buy', bui: 'buy', bukcs: 'bucks', dollers: 'dollars', doller: 'dollar', shrots: 'shorts', cancle: 'cancel', blebit: 'bleibt', belibt: 'bleibt', kuaf: 'kauf', kaufoder: 'kauforder', kauforer: 'kauforder', kaufodrer: 'kauforder', kauforders: 'kauforders', pleas: 'please', leverge: 'leverage', levrage: 'leverage', kompeltt: 'komplett', odrers: 'orders', leveage: 'leverage', xpr: 'xrp', bct: 'btc', eht: 'eth' }; // prettier-ignore
 /** ".003 out". */
 const NO_NOUGHT = /(?<=^|[\s$(])\.(?=\d)/g,
+  /** "4 at 66 4 at 72": the next step begins there, and "66 4" is no figure. */
+  NEXT_STEP = /((?<!\p{L})(?:at|bei|zu) \d+(?:[.,]\d+)?) (?=(?:\d+(?:[.,]\d+)?|one|two|three|four|five|six|ten) (?:more )?(?:at|bei|zu) \d)/giu,
   /** "Eine Viertelunze", "a quarter ounce", "half a barrel": so much of one. */
   PART_OF_ONE =
     /(?<!\p{L})(?:(?:an?|one|eine?r?) )?(?:(?<q>viertel[- ]?|quarter(?: of an?)?[- ])|(?<h>half an? |halbe[nrs]? ))(?<u>unze|ounce|oz|barrel|fass|aktie|share)(?!\p{L})/giu,
@@ -37,6 +39,7 @@ const NO_NOUGHT = /(?<=^|[\s$(])\.(?=\d)/g,
 export const spelled = (sentence: string): string =>
   sentence
     .replace(NO_NOUGHT, '0.')
+    .replace(NEXT_STEP, '$1, ')
     .replace(PART_OF_ONE, (...m) => {
       const g = m.at(-1) as Record<string, string | undefined>;
       return `${g['q'] ? '0.25' : '0.5'} ${UNITS[g['u']!.toLowerCase()]!}`;
