@@ -1,27 +1,9 @@
-let mode = 'hold', hits = 0, release;
-const gate = () => new Promise(ok => release = ok);
-let held = gate();
-await page.route('**/*.js', async (r) => {
-  const res = await r.fetch(); const body = await res.text();
-  if (body.includes('Behind positions and orders')) { hits++; if (mode === 'fail') return r.abort(); if (mode === 'hold') await held; }
-  await r.fulfill({ response: res, body });
+await page.unroute('**/*.js').catch(()=>{});
+await page.goto(kit.PUBLIC + '/home'); await t.settle(); await page.waitForTimeout(3000);
+const urls = await page.evaluate(async () => {
+  const all = [...new Set(performance.getEntriesByType('resource').map(e => e.name).filter(n => n.endsWith('.js')))];
+  const out = [];
+  for (const u of all) { const s = await (await fetch(u)).text(); const m = ['Behind positions and orders','Fee when your order waits','Estimated loss on $100 of Bitcoin','Your last transfer was not credited'].filter(x => s.includes(x)); if (m.length) out.push([u.split('/').pop(), m.length, s.length]); }
+  return { n: all.length, out };
 });
-const panel = () => page.locator('header').first().innerText().then(s=>s.replace(/\s+/g,' ').slice(0,300));
-await page.goto(kit.PUBLIC + '/home', { waitUntil: 'domcontentloaded' });
-const box = () => page.getByRole('combobox', { name: 'Search or say what to do' });
-await box().click(); await box().fill('how much do I have');
-await page.waitForTimeout(2500);
-print('hits', hits, 'WHILE HELD:', await panel()); await t.snap('held');
-release(); await page.waitForTimeout(3000);
-print('RELEASED:', await panel());
-await page.keyboard.press('Escape');
-mode = 'fail'; hits = 0;
-await page.goto(kit.PUBLIC + '/home', { waitUntil: 'domcontentloaded' });
-await box().click(); await box().fill('how much do I hav');
-await page.waitForTimeout(4000);
-print('hits', hits, 'FAILED:', await panel()); await t.snap('failed');
-mode = 'ok';
-await box().press('End'); await box().type('e');
-await page.waitForTimeout(4000);
-print('hits', hits, 'NEXT LETTER:', await panel()); await t.snap('after-fail');
-await page.unroute('**/*.js');
+print(urls);
