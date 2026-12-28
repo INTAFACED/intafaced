@@ -1,3 +1,4 @@
+await page.unrouteAll();
 page.on('response', async (r) => { const u = decodeURIComponent(r.url()); if (/marketDays/.test(u)) print(`${r.status()} ${u.slice(0, 200)} => ${(await r.text().catch((e) => String(e))).slice(0, 500)}`); });
 page.on('console', (m) => /rror|warn/.test(m.type()) && print(m.text().slice(0, 300)));
 // A walk's machine has no past days, so what a usual day is gets TEST values here: the prices and the moves of today are the real ones.
@@ -34,7 +35,7 @@ await page.route('**/api/**', async (route) => {
   print('asked ' + asked.map((a) => a.slice(0, 60)).join(' '));
   const response = await route.fetch();
   const json = await response.json();
-  if (asked[0] !== url.pathname) asked.forEach((one, i) => isDays(one) && (json.answers[i] = null));
+  if (asked[0] !== url.pathname) asked.forEach((one, i) => isDays(one) && (json.answers[i] = { status: 200, etag: 'W/"test"', body: { result: { data: { kept: true, markets } } } }));
   else if (json.result.data.json) json.result.data.json = { kept: true, markets };
   else json.result.data = { kept: true, markets };
   return route.fulfill({ response, json });
