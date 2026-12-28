@@ -1,0 +1,25 @@
+print('money', JSON.stringify(await kit.venueMoney(user), (k, v) => (typeof v === "bigint" ? String(v) : v)));
+print(await t.long('BTC', 110000, { leverage: 40, stop: false }));
+print('money', JSON.stringify(await kit.venueMoney(user), (k, v) => (typeof v === "bigint" ? String(v) : v)));
+const look = async (t, size, amount) => {
+  const { page } = t;
+  const name = `buy-${size}`;
+  await page.goto(`${kit.PUBLIC}/coin/BTC`);
+  await kit.settlePage(page);
+  const one = (n) => page.getByRole('button', { name: n, exact: true }).filter({ visible: true }).last();
+  const press = (b) => (size === 'phone' ? b.tap() : b.click());
+  if (size === 'phone' && (await kit.vis(one('More')))) await press(one('More'));
+  await press(one('Buy'));
+  await kit.wait(1500);
+  if (await kit.vis(one('$1,000'))) await press(one('$1,000'));
+  else await page.getByRole('textbox').filter({ visible: true }).last().fill(amount);
+  await kit.wait(2500);
+  const text = await kit.squash(page.locator('body'));
+  const i = text.search(/You can use|What you can use/);
+  print(name, i < 0 ? text.slice(-900) : text.slice(Math.max(0, i - 400), i + 500));
+  print(await kit.pressable(page));
+  await t.snap(name);
+};
+await look(t, 'laptop', '1000');
+print(await t.ask('what does a trade cost'));
+await t.snap('cost');
