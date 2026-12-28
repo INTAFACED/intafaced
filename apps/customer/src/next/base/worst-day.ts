@@ -220,7 +220,7 @@ export const worstDayFromVenueCandles = (candles: readonly VenueDailyCandle[], n
   worstDayFromBars(dailyBars(candles), now);
 
 /** What an isolated trade has behind it: its margin and what it made since, or its margin where that isn't read. */
-function ownBehind({ margin, profit }: Pick<Position, 'margin' | 'profit'>): Dec | null {
+export function ownBehind({ margin, profit }: Pick<Position, 'margin' | 'profit'>): Dec | null {
   if (!isDec(margin)) return null;
   const now = isDec(profit) ? add(margin, profit) : margin;
   return sign(now) > 0 ? now : margin;
