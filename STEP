@@ -1,4 +1,19 @@
-t = await home('phone'); page = t.page;
-await page.waitForTimeout(2000);
-print(await page.evaluate(() => ({w: innerWidth, h: innerHeight, inputs: [...document.querySelectorAll('input')].map(i => [i.placeholder, i.getAttribute('aria-label'), i.type])})));
-print(await t.snap('p-home'));
+const cdp = await page.context().newCDPSession(page); await cdp.send('Emulation.setCPUThrottlingRate', {rate: 4});
+const f = page.locator('input[aria-label="Search or say what to do"]');
+await f.click(); await page.waitForTimeout(2500);
+// first letter: time until the field shows it (next picture) and until answer lines stand
+const first = await page.evaluate(() => new Promise((done) => {
+  const i = document.querySelector('input[aria-label="Search or say what to do"]');
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  const t0 = performance.now(); const out = {};
+  set.call(i, 'b'); i.dispatchEvent(new Event('input', {bubbles: true}));
+  requestAnimationFrame(() => setTimeout(() => { out.picture = Math.round(performance.now()-t0); out.linesAtFirstPicture = document.querySelectorAll('[id^="found-lines"] [role=option]').length; }, 0));
+  const look = () => { const n = document.querySelectorAll('[role=option]').length; if (n) { out.answers = Math.round(performance.now()-t0); out.n = n; done(out); } else requestAnimationFrame(look); };
+  setTimeout(look, 0);
+}));
+print(first); print(await t.snap('s-b'));
+await f.fill(''); 
+// cleared letter does not come back
+await f.pressSequentially('a'); await f.fill(''); await page.waitForTimeout(1500);
+print('cleared', await f.inputValue(), await page.locator('[role=option]').count());
+await cdp.send('Emulation.setCPUThrottlingRate', {rate: 1});
