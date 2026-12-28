@@ -198,7 +198,7 @@ export default function last(frame: Frame): void {
         up = now.image;
         up.draggable = false;
         // From here on a press on an old figure goes to the picture.
-        up.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:auto';
+        up.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:auto;will-change:transform';
         host.removeAttribute('inert');
         shade.append(up);
         seen = frame.shown = true;
