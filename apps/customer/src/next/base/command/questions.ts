@@ -2,7 +2,7 @@
 import type { Answer } from '../../night/answer.ts';
 import type { Danger, Dec, MarketId, Order, Position } from '../../plug.ts';
 import type { Move, Sums } from '../../plug/money.ts';
-import type { Line, WorstDayMove } from '../../plug/lines.ts';
+import type { Line, StopSoldNow, WorstDayMove } from '../../plug/lines.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Walk } from '../../plug/waits.ts';
 import type { Question } from './question-words.ts';
@@ -33,6 +33,8 @@ export interface QuestionFacts {
   orders?: readonly Order[] | null;
   moves?: readonly Move[] | null;
   equity?: Dec | null;
+  /** What a stop did in the last twelve hours. Null: it can't be read, or no fresh price is there. */
+  sold?: StopSoldNow | null;
   withdrawable?: Dec | null;
   /** Activity for the requested period, only when every source answered. Negative means paid. */
   sums?: Pick<Sums, 'fees' | 'funding' | 'earned' | 'blind'> | null;
@@ -339,6 +341,45 @@ const periods = {
   'this week': ['this week', 'diese Woche'],
   'last week': ['last week', 'letzte Woche'],
 };
+/** It never says that the stop saved anything: what would have happened without it nobody knows. */
+function soldReply({ sold, now }: QuestionFacts, de: boolean): Reply {
+  const say = (en: string, german: string) => (de ? german : en);
+  if (!sold) return reply(say('I can’t say that right now', 'Das kann ich gerade nicht sagen'), 'cant tell');
+  const activity = say('Open Activity', 'Aktivität öffnen');
+  if (sold.is === 'none' || sold.until <= now)
+    return reply(
+      say('No auto-sell sold in the last 12 hours', 'In den letzten 12 Stunden hat kein Auto-Verkauf verkauft'),
+      'answer',
+      '',
+      activity,
+    );
+  if (sold.is !== 'sold')
+    return reply(
+      sold.is === 'part'
+        ? say(
+            'An auto-sell sold part of a trade in the last 12 hours. That isn’t compared with the price now',
+            'In den letzten 12 Stunden hat ein Auto-Verkauf einen Teil eines Trades verkauft. Das wird nicht mit dem Kurs jetzt verglichen',
+          )
+        : say(
+            'An auto-close of a short trade went off in the last 12 hours. That isn’t compared with the price now',
+            'In den letzten 12 Stunden wurde der Auto-Ausstieg eines Short-Trades ausgelöst. Das wird nicht mit dem Kurs jetzt verglichen',
+          ),
+      'answer',
+      '',
+      activity,
+    );
+  if (!de) return reply(sold.words);
+  const german = (text: string) => text.replace(/[,.]/g, (c) => (c === '.' ? ',' : '.'));
+  const size = sold.size.replace(/^\S+/, german);
+  const then =
+    sold.than === 'lower' && sold.less !== null
+      ? `Der Kurs ist jetzt für deine ${size} um ${cost(sold.less, true)} niedriger`
+      : sold.than === 'not lower'
+        ? 'Der Kurs ist jetzt nicht niedriger'
+        : `Der Kurs ist jetzt für deine ${size} um weniger als einen Cent niedriger`;
+  return reply(`Dein Auto-Verkauf hat ${sold.average ? 'im Schnitt ' : ''}bei ${german(sold.price)} USD verkauft. ${then}`);
+}
+
 export function answerQuestion(q: Question, f: QuestionFacts): Reply {
   const { de, intent } = q;
   const say = (en: string, german: string) => (de ? german : en);
@@ -392,6 +433,8 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
         missing.market,
       );
     }
+    case 'sold':
+      return soldReply(f, de);
     case 'liquidation': {
       if (!ps) return unknown;
       if (!ps.length) return none;
