@@ -7,6 +7,7 @@ import { PAGES } from './pages.ts';
 import Around from './index.tsx';
 
 const REEL = PAGES[0]!.film!;
+const partial = <T,>(one: Partial<T>): T => one as T;
 let root: Root | null = null,
   /** What the server does with a film. */ line: 'gives' | 'refuses' | 'hangs' = 'gives',
   calm = false;
@@ -38,8 +39,8 @@ beforeEach(() => {
   media.pause = () => undefined;
   // The page behind it: a desk that stands. What moves is over at once.
   Element.prototype.animate = () =>
-    ({ cancel: () => undefined, finish: () => undefined, finished: Promise.resolve() }) as unknown as Animation;
-  Element.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
+    partial<Animation>({ cancel: () => undefined, finish: () => undefined, finished: Promise.resolve(partial<Animation>({})) });
+  Element.prototype.getClientRects = () => partial<DOMRectList>({ length: 1 });
   document.body.innerHTML = '<div class="summit"><div class="topbar"><button class="search"></button></div><div class="box"></div></div>';
 });
 afterEach(async () => {

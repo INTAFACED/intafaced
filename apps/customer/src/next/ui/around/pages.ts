@@ -5,6 +5,7 @@ import deskFirst from './films/desk.first.webp?url';
 import deskLast from './films/desk.last.webp?url';
 import searchLast from './films/search.last.webp?url';
 import homeLast from './films/home.last.webp?url';
+import marketsLast from './films/markets.last.webp?url';
 import tradesLast from './films/trades.last.webp?url';
 
 export interface Step {
@@ -93,6 +94,15 @@ export const PAGES: readonly Page[] = [
     steps: [],
     shows: 'Home. A hand moves along one line, and what everything is worth, every open trade and every coin answer at once.',
     film: still(homeLast),
+  },
+  {
+    id: 'markets',
+    headline: 'What’s moving more than usual?',
+    line: 'Compare coins, stocks, gold and oil. Open a market and set a price alert.',
+    steps: [],
+    shows:
+      'Markets. Coins, stocks, gold and oil stand beside each other by how far they moved today, gold is opened, and an alert is set at a price.',
+    film: still(marketsLast),
   },
   {
     id: 'trades',

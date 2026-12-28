@@ -6,6 +6,7 @@ import { around } from '../../base/around.ts';
 import first, { HELLO, largest } from './first.ts';
 import Around, { large } from './index.tsx';
 
+const partial = <T,>(one: Partial<T>): T => one as T;
 let root: Root | null = null;
 const ahead = () => document.getElementById('around-ahead');
 const stands = async () => {
@@ -17,7 +18,7 @@ const stands = async () => {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   // happy-dom's own `cancel` leaves an error behind; a browser's doesn't.
-  Element.prototype.animate = () => ({ cancel: () => undefined, finished: Promise.resolve() }) as unknown as Animation;
+  Element.prototype.animate = () => partial<Animation>({ cancel: () => undefined });
   // No film plays here.
   HTMLMediaElement.prototype.canPlayType = () => '';
 });
