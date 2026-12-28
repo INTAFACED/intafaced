@@ -1,8 +1,8 @@
-await page.keyboard.press('Escape'); await t.draws(10);
-await page.getByRole('button',{name:'Home'}).or(page.getByRole('tab',{name:'Home'})).first().click(); await t.draws(30);
-await page.getByRole('tab',{name:'Markets'}).click(); await t.draws(30);
-await page.getByRole('button',{name:/^(Tesla|TSLA)/}).first().click(); await t.draws(40); await t.snap('tsla-page');
+await page.getByRole('tab',{name:'Shares'}).click(); await t.draws(20);
+await page.getByRole('option',{name:/TSLA/}).click(); await t.draws(60); await t.snap('tsla-page');
 await page.getByRole('button',{name:'Long',exact:true}).last().click(); await t.draws(20);
 const d = page.getByRole('dialog').last(); await d.getByRole('button',{name:'$1,000'}).click(); await d.getByRole('button',{name:'None'}).first().click(); await t.draws(40);
+await t.snap('tsla-ticket');
+const y=await d.innerText(); print(y.slice(y.indexOf('You earn'), y.indexOf('How it moves')));
 await page.getByRole('button',{name:'Review'}).click(); await t.draws(90); await t.snap('tsla-review');
-const x=(await page.getByRole('dialog').last().innerText()); print(x.slice(x.indexOf('Long TSLA')>=0?x.indexOf('Long TSLA'):0).slice(0,1200));
+const x=(await page.getByRole('dialog').last().innerText()); print(x.slice(x.indexOf('Long TSLA')).slice(0,1200));
