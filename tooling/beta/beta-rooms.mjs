@@ -8,6 +8,7 @@
  *
  *   beta-rooms.mjs            runs them until it is stopped
  *   beta-rooms.mjs status     what each one says about itself
+ *   beta-rooms.mjs step       one step of a start, told on its input (`apart`)
  */
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -15,6 +16,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { text } from 'node:stream/consumers';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fastEmitProjects } from '../scripts/fast-emit-ts.mjs';
 import { slotPorts } from '../scripts/local-test-facts.mjs';
@@ -175,9 +177,26 @@ export function practiceUrl(room, { epoch, url }) {
   return Object.assign(new URL(url), { pathname: `/practice_${room.schema}_${epoch}` }).href;
 }
 
+/**
+ * One step of a room's start, in a program of its own. Node keeps where it once found a library for as long as a program runs, and this one runs
+ * on while the beta takes another version of that library: a new program finds the one that is there now.
+ */
+function apart(step, told) {
+  return new Promise((resolve, reject) => {
+    const runs = spawn(process.execPath, ['--no-warnings', SELF, 'step'], { stdio: ['pipe', 'inherit', 'pipe'] });
+    let why = '';
+    runs.stderr.setEncoding('utf8').on('data', (more) => (why = (why + more).slice(-4_000)));
+    // One that ended before it read this says why itself.
+    runs.stdin.on('error', () => undefined);
+    runs.stdin.end(JSON.stringify({ step, ...told }));
+    runs.once('error', reject);
+    runs.once('close', (code, signal) => (code === 0 ? resolve() : reject(new Error(why.trim() || `${step} ended (${signal ?? code})`))));
+  });
+}
+
 /** Its role and its tables. The steps are the service's own `drizzle`, run as every service of the stack runs them. */
-async function migrate(room, { paths, dbPort, env, repo }) {
-  const admin = readJson(paths.stackSecrets)?.pgAdmin;
+async function migrate({ room, stackSecrets, dbPort, roomUrl, repo }) {
+  const admin = readJson(stackSecrets)?.pgAdmin;
   if (!admin) throw new Error('the beta has no database yet');
   const db = path.join(repo, 'packages', 'db');
   const { applyMigrations } = await import(pathToFileURL(path.join(db, 'dist', 'index.js')).href);
@@ -190,7 +209,7 @@ async function migrate(room, { paths, dbPort, env, repo }) {
       await sql.end({ timeout: 5 });
     }
   };
-  const { password, pathname } = new URL(env.DATABASE_URL);
+  const { password, pathname } = new URL(roomUrl);
   const adminOf = (database) => `postgres://local_test_admin:${admin}@${LOOPBACK}:${dbPort}/${database}`;
   const own = pathname.slice(1);
   if (own !== DATABASE)
@@ -199,7 +218,7 @@ async function migrate(room, { paths, dbPort, env, repo }) {
     });
   await as(adminOf(own), (sql) => sql.unsafe(roleSql(room, password)));
   const dir = path.join(repo, 'services', room.service, 'drizzle');
-  await as(env.DATABASE_URL, (sql) => applyMigrations(sql, { schema: room.schema, dir, log: () => undefined }));
+  await as(roomUrl, (sql) => applyMigrations(sql, { schema: room.schema, dir, log: () => undefined }));
 }
 
 const newest = (dir) =>
@@ -254,11 +273,15 @@ function makePage(words, cwd) {
   });
 }
 
+async function emit({ dirs, repo }) {
+  if (!(await fastEmitProjects(repo, dirs))) throw new Error('nothing here can build it');
+}
+
 let lastBuild = Promise.resolve();
 /** One after the other: two rooms share a package, and nobody may read it while it is written. */
 function build(room, repo) {
   const mine = lastBuild.then(async () => {
-    if (!(await fastEmitProjects(repo, toBuild(room.service, { repo })))) throw new Error('nothing here can build it');
+    await apart('emit', { dirs: toBuild(room.service, { repo }), repo });
     const page = pageOf(room.service, repo);
     if (page !== null) await makePage(page, path.join(repo, 'services', room.service));
   });
@@ -368,7 +391,9 @@ export function keep(
     prepare = async (env, practice) => {
       await build(room, repo);
       await practice?.();
-      await migrate(room, { paths, dbPort, env, repo });
+      const { schema, service, connections } = room;
+      const { stackSecrets } = paths;
+      await apart('migrate', { room: { schema, service, connections }, stackSecrets, dbPort, roomUrl: env.DATABASE_URL, repo });
     },
     start = (env) => startOf(room, { paths, repo, env }),
     version = () => versionOf(room, repo),
@@ -523,8 +548,22 @@ async function status() {
   }
 }
 
+/** What `apart` starts. It ends its step when the rooms are told to stop, as they do: they wait for it. */
+async function step() {
+  for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => undefined);
+  try {
+    const { step: name, ...told } = JSON.parse(await text(process.stdin));
+    await { emit, migrate }[name](told);
+    process.exit(0);
+  } catch (err) {
+    fs.writeSync(2, String(err?.message ?? err));
+    process.exit(1);
+  }
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
   if (process.argv[2] === 'status') await status();
+  else if (process.argv[2] === 'step') await step();
   else if (process.argv[2] === undefined) serve();
   else {
     console.error('usage: beta-rooms.mjs [status]');
