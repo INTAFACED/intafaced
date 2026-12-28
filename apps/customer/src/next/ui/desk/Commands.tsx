@@ -1,6 +1,7 @@
 import { dayOf } from '../../base/day';
 import { DaySpan } from '../../base/day-words';
 import { runDeskLinePress } from './one-line.tsx';
+import { inOurWords } from '../../base/command/our-words.ts';
 import { suggestionFor } from '../../base/command/suggestion.ts';
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
@@ -231,7 +232,9 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
     waits = s.rows.find((r) => r.wait)?.wait,
     /** An answer has the panel to itself. Whatever else the words could mean comes with the next key or the arrow down. */
     alone =
-      first && s.at === 0 && (first.id === 'question' || first.picture || (first.id === 'answer' && /^\s*(what )?if\b/i.test(s.text)))
+      first &&
+      s.at === 0 &&
+      (first.id === 'question' || first.picture || (first.id === 'answer' && /^\s*(what )?if\b/i.test(inOurWords(s.text))))
         ? first
         : null,
     ink = useInk(),
