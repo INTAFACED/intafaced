@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Isolated',exact:true}).or(page.getByRole('tab',{name:'Isolated'})).or(page.getByRole('radio',{name:'Isolated'})).first().click(); await t.draws(30);
-await page.getByRole('button',{name:'Apply now'}).click().catch(e=>print('apply', String(e).slice(0,150))); await t.draws(60); await t.snap('isolated');
-let y=await page.locator('body').innerText(); const i=y.indexOf('Order\n'); print(y.slice(i,i+600));
-print(await page.getByRole('combobox',{name:'Size in'}).locator('option').allInnerTexts());
+await page.getByRole('button',{name:/Confirm change leverage/}).click(); await t.draws(90); await t.snap('isolated-set');
+const f = await page.locator('body').innerText(); print((f.match(/(Isolated|Cross) · \d+×/g)||[]).join());
+print(await page.getByRole('textbox').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.id)+'='+e.value)));
+print(await page.locator('select').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.name)+':'+[...e.options].map(o=>o.value).join('|'))));
