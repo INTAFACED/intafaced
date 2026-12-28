@@ -1,7 +1,0 @@
-const phone = await home('phone');
-await t.long('SOL', 1000); await t.close('SOL');
-for (const [n, one] of [['laptop', t], ['phone', phone]]) for (const q of ['hide', 'withdraw 5', 'my last SOL trade', 'past trades', 'add money', 'log out', 'qqqxyz']) {
-  await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(2500);
-  print(n, q, '=>', String(await one.ask(q).catch((e) => 'NOTHING ' + String(e).slice(0, 60))).slice(0, 230));
-  if (q === 'qqqxyz' || q === 'hide' || q === 'withdraw 5') { await one.snap(q.replace(/\W/g, '-')); const was = one.page.url(); await one.page.keyboard.press('Enter'); await kit.wait(1500); print(n, q, 'after Enter:', was, '->', one.page.url(), (await one.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 160)); await one.snap(q.replace(/\W/g, '-') + '-enter'); }
-}
