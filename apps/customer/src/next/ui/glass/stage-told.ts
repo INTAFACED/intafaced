@@ -24,7 +24,7 @@ import type { Dec, Holding, Live, Plug, Position, Time, Trade } from '../../plug
 import type { Asset } from '../../plug/markets.ts';
 import type { Line as ActivityLine } from '../../plug/money.ts';
 import type { Asked } from './asked.tsx';
-import { asksTradeCost } from '../../base/command/our-words.ts';
+import { asksTradeCost, tradeCostSize } from '../../base/command/our-words.ts';
 import { booked, costs as estimatedCost, sumDigits } from '../columns/cents.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import {
@@ -1884,7 +1884,9 @@ function market(plug: Plug, t: string): Asked | null {
     common: true,
   };
 }
-/** What a trade costs in general. What he paid so far is another question. */
+/** The size it is told for where none was typed. */
+const USUAL: Dec = '1000';
+/** What a trade costs, in general or at the size that was typed. What he paid so far is another question. */
 function costs(plug: Plug, t: string): Asked | null {
   if (
     !/\b(fees?|commissions?|costs?|charge)\b/.test(t) ||
@@ -1892,18 +1894,26 @@ function costs(plug: Plug, t: string): Asked | null {
   )
     return null;
   const btc = known(plug.daily?.asset('BTC').read()),
-    buy = plug.daily?.swap({ from: 'USDC', to: 'BTC', give: '1000' })?.fee,
-    ahead = btc
-      ? plug.preview({
-          do: 'open',
-          market: btc.main,
-          side: 'long',
-          size: { in: 'quote', amount: '1000' },
-          kind: 'market',
-          stop: 'none',
-          target: 'none',
-        })
-      : null,
+    aheadOf = (amount: Dec) =>
+      btc
+        ? plug.preview({
+            do: 'open',
+            market: btc.main,
+            side: 'long',
+            size: { in: 'quote', amount },
+            kind: 'market',
+            stop: 'none',
+            target: 'none',
+          })
+        : null,
+    typed = tradeCostSize(t) ?? USUAL,
+    first = aheadOf(typed),
+    // a size the preview has no fee for gets the usual list, which names its own size
+    other = typed !== USUAL && !!first && !first.fee && !first.problems.some((x) => x.reading),
+    amount = other ? USUAL : typed,
+    ahead = other ? aheadOf(USUAL) : first,
+    sum = `$${grouped(amount, { places: places(amount) ? 2 : 0 })}`,
+    buy = plug.daily?.swap({ from: 'USDC', to: 'BTC', give: amount })?.fee,
     trade = ahead?.fee ?? null,
     asksTrade = asksTradeCost(t),
     ways = plug.money?.ways?.read(),
@@ -1916,8 +1926,8 @@ function costs(plug: Plug, t: string): Asked | null {
   // the fee of a withdrawal alone would stand in front of the page that names them all
   if (!buy && !trade) return null;
   const each = [
-    ...(buy ? [says('Buying a coin for $1,000', estimatedCost(buy))] : []),
-    ...(trade ? [says('A trade of $1,000, each way', estimatedCost(trade))] : []),
+    ...(buy ? [says(`Buying a coin for ${sum}`, estimatedCost(buy))] : []),
+    ...(trade ? [says(`A trade of ${sum}, each way`, estimatedCost(trade))] : []),
   ];
   return say(
     'What things cost here',
