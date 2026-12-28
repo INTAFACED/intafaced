@@ -1470,6 +1470,7 @@
     padding: 0 12px 0 18px;
   }
   .pa[data-page='0'] .pa-glass {
+    inset: 8px 18px max(8px, env(safe-area-inset-bottom, 0px));
     max-width: 420px;
     height: auto;
   }
