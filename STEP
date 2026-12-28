@@ -1,5 +1,4 @@
-const p = await open('phone'), pg = p.page;
-await pg.getByRole('button',{name:'Close'}).first().click(); await kit.wait(1500);
-await pg.getByRole('button',{name:/^Hyperliquid HYPE, /}).first().click(); await kit.wait(6000);
-const b = await pg.locator('body').innerText(); const ix = b.indexOf('Long $1,000'); print(b.slice(ix, ix+260).replace(/\n/g,' | '));
-print(await p.snap('phone-hype'));
+const l = await home('laptop');
+const r = await l.long('BTC', 100, { stop: 47000 }); print(r);
+await kit.wait(4000);
+print(await l.snap('long'));
