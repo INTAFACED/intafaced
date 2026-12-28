@@ -167,15 +167,17 @@ export default function guide(): void {
     shown(to);
     if (from) {
       const b = glass.getBoundingClientRect(),
-        box = (r: DOMRect): Keyframe => ({
+        frame = (r: DOMRect): Keyframe => ({
           top: `${r.top}px`,
           left: `${r.left}px`,
           width: `${r.width}px`,
           height: `${r.height}px`,
-          inset: 'auto',
-        }),
-        frame = ({ inset: _, ...r }: Keyframe): Keyframe => ({ ...r, right: 'auto', bottom: 'auto', margin: '0', translate: 'none' });
-      glass.animate?.([frame(box(from)), frame(box(b))], { duration: 480, easing: EASE });
+          right: 'auto',
+          bottom: 'auto',
+          margin: '0',
+          translate: 'none',
+        });
+      glass.animate?.([frame(from), frame(b)], { duration: 480, easing: EASE });
       parts[Math.min(1, to)]!.animate?.([{ opacity: 0 }, { opacity: 0, offset: 0.2 }, { opacity: 1 }], {
         duration: 420,
         easing: 'ease-out',
