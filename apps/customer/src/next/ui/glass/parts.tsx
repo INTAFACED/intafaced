@@ -84,6 +84,7 @@ export function Lens<T extends string>({
   label,
   tall,
   heavy,
+  rooms,
 }: {
   of: readonly (readonly [T, ReactNode])[];
   on: T | null;
@@ -92,6 +93,7 @@ export function Lens<T extends string>({
   near?(v: T): void;
   label: string;
   tall?: boolean;
+  /** Each of them is a room (`base/opens.ts`). */ rooms?: boolean;
 }): JSX.Element {
   const box = useRef<HTMLDivElement>(null),
     [at, put] = useState<{ x: number; y: number; w: number; h: number } | null>(null),
@@ -140,6 +142,7 @@ export function Lens<T extends string>({
           type="button"
           role="tab"
           aria-selected={k === on}
+          data-goes={rooms && k !== on ? k : undefined}
           onPointerEnter={near ? () => near(k) : undefined}
           onFocus={near ? () => near(k) : undefined}
           onMouseDown={(e) => {
@@ -289,15 +292,17 @@ export const Title = ({
   children,
   more,
   press,
+  opens,
 }: {
   children: ReactNode;
   more?: ReactNode;
   press?: (() => void) | undefined;
+  /** `base/opens.ts` */ opens?: string;
 }): JSX.Element => (
   <header className="title">
     {press ? (
       <h2>
-        <button type="button" onClick={press}>
+        <button type="button" data-goes={opens} onClick={press}>
           {children}
           <svg viewBox="0 0 16 16" aria-hidden>
             <path d="M6 3.5 10.5 8 6 12.500" />

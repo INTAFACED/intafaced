@@ -5,7 +5,7 @@
 import { photo } from '../../base/photo';
 import type { Shown } from '../../frame/last';
 import { size } from '../../frame/sign';
-import { asOf, blanked, OPEN, placeOf, share, wordsOf } from '../desk/last-picture';
+import { asOf, blanked, OPEN, placeOf, pressesOf, share, wordsOf } from '../desk/last-picture';
 
 const FLAT = `
 .glass { background: rgb(var(--g0)); }
@@ -91,7 +91,7 @@ export async function take(now: () => boolean): Promise<(Omit<Shown, 'in'> & { r
   if (phone && room.querySelector('.room')?.scrollTop) return null;
   const at = Date.now(),
     sign = (): string => `${phone ? 'phone' : 'home'} ${size()}`,
-    is = { at, sign: sign(), boxes: parts(room), foot: says(room) },
+    is = { at, sign: sign(), boxes: parts(room), foot: says(room), presses: pressesOf(room) },
     picture = await photo(room, (copy) => asOld(copy, at), FLAT);
   return is.sign === sign() ? { ...is, picture } : null;
 }

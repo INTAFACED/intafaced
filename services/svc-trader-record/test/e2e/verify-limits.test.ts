@@ -4,6 +4,8 @@ import { World } from '../support/world.js';
 
 /** What one caller, or a few together, can cost the server by sending files to be checked. */
 const MB = 1024 * 1024;
+/** About what each of the page's examples takes to send. */
+const EXAMPLE = 60_000;
 let w: World;
 beforeAll(async () => {
   w = await World.create(inject('postgres'));
@@ -25,7 +27,7 @@ function upload(announced: number, localAddress = '127.0.0.1') {
   return at;
 }
 /** A whole file that takes so many bytes to send, and the status of the answer. */
-const check = async (localAddress: string, bytes = 100): Promise<number> => {
+const check = async (localAddress: string, bytes = EXAMPLE): Promise<number> => {
   const body = `{"fileBase64":"${'A'.repeat(Math.floor(bytes / 4) * 4)}"}`;
   return new Promise((resolve, reject) => {
     const headers = { 'content-type': 'application/json', 'content-length': body.length };
@@ -58,6 +60,22 @@ it('one large file for each caller and three in all, small ones beside them, and
   await vi.waitFor(async () => expect(await check('127.0.0.4', 30 * MB)).toBe(200), { timeout: 20_000 });
   expect(await check('127.0.0.2', 30 * MB)).toBe(503);
   for (const each of others) each.hangUp();
+  await w.service.kill();
+});
+
+it('small files have room of their own, which has an end as well', async () => {
+  await w.start();
+  // Each just small enough. 16 MB for one caller, 48 MB for all.
+  const many = (address: string, count: number) => Array.from({ length: count }, () => upload(MB, address));
+  const open = many('127.0.0.1', 16);
+  await vi.waitFor(async () => expect(await check('127.0.0.1')).toBe(503), { timeout: 20_000 });
+  expect([await check('127.0.0.2'), await check('127.0.0.1', 30 * MB)]).toEqual([200, 200]);
+  open.push(...many('127.0.0.2', 16), ...many('127.0.0.3', 16));
+  await vi.waitFor(async () => expect(await check('127.0.0.4')).toBe(503), { timeout: 20_000 });
+  expect(await check('127.0.0.4', 30 * MB)).toBe(200);
+  open[0]!.hangUp();
+  await vi.waitFor(async () => expect(await check('127.0.0.4')).toBe(200), { timeout: 20_000 });
+  for (const each of open) each.hangUp();
   await w.service.kill();
 });
 

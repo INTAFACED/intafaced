@@ -3,6 +3,7 @@ import { isPart } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
+import { opens } from '../../base/opens.ts';
 import { stopAction, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
@@ -83,9 +84,10 @@ import { Track } from '../glass/parts.tsx';
 import { Small, useSinceTone } from '../glass/small.tsx';
 import { useFreshLeverage, useWould, type TradeThen } from '../glass/would.ts';
 import { useOpens, type Any } from './opens.ts';
-import { Pane } from './pool.tsx';
+import { BehindSheet, Pane } from './pool.tsx';
 import { Scrub } from './scrub.tsx';
 import { useKept } from '../columns/kept.ts';
+import { byItsStop } from '../columns/trade-line.ts';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Again, Offer, useTen } from './ten/offer.tsx';
 
@@ -142,7 +144,7 @@ export function Line({
     </>
   );
   return to || press ? (
-    <button type="button" className={cls} aria-pressed={chosen} onClick={() => (to ? open(to, -1) : press?.())}>
+    <button type="button" className={cls} aria-pressed={chosen} data-goes={opens(to)} onClick={() => (to ? open(to, -1) : press?.())}>
       {inside}
     </button>
   ) : (
@@ -165,7 +167,7 @@ export const Title = ({ children, more, to }: { children: ReactNode; more?: Reac
       </>
     );
   return to ? (
-    <button type="button" className="ttl" onClick={() => open(to, -1)}>
+    <button type="button" className="ttl" data-goes={opens(to)} onClick={() => open(to, -1)}>
       {inside}
     </button>
   ) : (
@@ -398,9 +400,11 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   const pushOffer = usePushOffer(plug);
   // What a stop sold asks for nothing, so it never stands in the place of what does.
   const phoneOneLine = oneLine && laterId !== oneLine.id && !(oneLine.moment === 'sold' && need.length > 0) ? oneLine : null;
-  const { room } = useLineRoom(plug, phoneOneLine, { on: oneLineMode && laterId === null && !pushOffer.open });
+  const { room, letGo } = useLineRoom(plug, phoneOneLine, { on: oneLineMode && laterId === null && !pushOffer.open });
   const more = need.filter((n) => !isStanding(n)),
-    others = more.length > 0;
+    others = more.length > 0,
+    /** Nothing needs a card of its own, so one line stands under the trades. Beside a trade that isn't protected it gives no all-clear, and it stays, so that nothing moves. Who holds nothing yet has their first coin there. */
+    quiet = !need.length && !first.visible && !reading && (trades.length > 0 || coins.length > 0 || expected);
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
     visits || (holdings && positions && !coins.length && !trades.length)
@@ -486,7 +490,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         others ? (
           <Needs all={more} trades={trades.length > 0} />
         ) : (
-          <LineRoom trades={trades.length > 0} calm={calm} beside={standing.length > 0} />
+          <LineRoom trades={trades.length > 0} calm={calm} beside={standing.length > 0} letGo={letGo} />
         )
       ) : null}
       {trades.length || fresh || (expected && !visits) ? (
@@ -515,7 +519,11 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {oneLineMode ? (
             !phoneOneLine && !pushOffer.open && !room && others ? (
               <Needs all={more} trades={trades.length > 0} />
+            ) : quiet && !phoneOneLine && !pushOffer.open && !room ? (
+              <Quiet trades={trades.length > 0} calm={calm} />
             ) : null
+          ) : quiet && trades.length && !who?.next?.wallet ? (
+            <Quiet trades calm={calm} />
           ) : need.length || (!first.visible && calm) ? (
             <Needs all={need} trades={trades.length > 0} />
           ) : null}
@@ -697,14 +705,58 @@ function Received(): JSX.Element | null {
   ) : null;
 }
 /** The place of the one sentence, as high as it, until it is there. `beside`: an unanswered order or a transfer that waits stands over it, and then nothing calm may be said under that. */
-function LineRoom({ beside, ...of }: { trades: boolean; calm: boolean; beside: boolean }): JSX.Element | null {
-  const { title, words, read } = useRoomCard(usePlug(), of);
+function LineRoom({ beside, letGo, ...of }: { trades: boolean; calm: boolean; beside: boolean; letGo(): void }): JSX.Element | null {
+  const { title, words, read, speaks } = useRoomCard(usePlug(), of);
+  useLookedAway(read && of.calm && !speaks, letGo);
   if (read && beside) return null;
   return (
     <Pane className="needs calm one-line-pane" label="What needs you">
       <Title to={read ? { k: 'next' } : undefined}>{title}</Title>
       <p className="words">{words}</p>
     </Pane>
+  );
+}
+/**
+ * Nothing came into the kept place, and under a finger it may not go. So it goes as soon as nobody looks: a sheet lies over Home, they are in another room or
+ * in another app. `may`: nothing in it has to be read.
+ */
+function useLookedAway(may: boolean, go: () => void): void {
+  const covered = useContext(BehindSheet),
+    now = useRef(may);
+  useLayoutEffect(() => {
+    now.current = may;
+    if (may && (covered || document.hidden)) go();
+  }, [may, covered, go]);
+  useLayoutEffect(() => {
+    const away = (): void => {
+      if (now.current && document.hidden) go();
+    };
+    document.addEventListener('visibilitychange', away);
+    return () => {
+      document.removeEventListener('visibilitychange', away);
+      // Another room: Home stays, out of sight.
+      if (now.current) go();
+    };
+  }, [go]);
+}
+/** One quiet line where nothing needs them, as high while that is still being read, so that nothing under it moves. What they have to read keeps its card. */
+function Quiet(of: { trades: boolean; calm: boolean }): JSX.Element {
+  const { title, words, read, speaks } = useRoomCard(usePlug(), of),
+    open = useOpens();
+  if (speaks)
+    return (
+      <Pane className="needs calm" label="What needs you">
+        <Title to={read ? { k: 'next' } : undefined}>{title}</Title>
+        <p className="words">{words}</p>
+      </Pane>
+    );
+  return (
+    <button type="button" className="quiet-line" onClick={() => open({ k: 'next' }, -1)}>
+      {read ? title : words}
+      <svg viewBox="0 0 16 16" aria-hidden>
+        <path d="M6 3.500 10.500 8 6 12.500" />
+      </svg>
+    </button>
   );
 }
 function CalmLeaving({ walk, safe }: { walk: Walk | null; safe: SafeNote }): JSX.Element {
@@ -872,7 +924,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
     why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
-    walk = useAlone(plug, trades && !all.length && !why),
+    walk = useAlone(plug, trades && !all.length && !why && !!who?.next?.wallet),
     safe = useSafeNote(plug);
   if (all.length)
     return (
@@ -906,6 +958,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
         {signIn}
       </Pane>
     );
+  if ((trades || !todo.length) && !signIn) return <Quiet trades={trades} calm />;
   if (trades || !todo.length)
     return (
       <Pane className="needs calm" label="What needs you">
@@ -1483,6 +1536,7 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
   const plug = usePlug(),
     { from, away, came, is, checking, blank, without, last, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
+    ended = useKnown(plug.trades),
     t = is ? told(is, 3) : null;
   const did = (lines ?? known(plug.events.read()) ?? [])
     .filter(
@@ -1553,7 +1607,7 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               className="thin"
               to={{ k: 'line', id: e.id }}
               face={<Face of={baseOf(plug, e.market!)} share={isShare(plug, e.market!)} />}
-              name={swapped(plug, e) ?? plain(e.words)}
+              name={swapped(plug, e) ?? byItsStop(e, ended, baseOf(plug, e.market!)) ?? plain(e.words)}
               mid={<span className="lm" />}
               b={<span className="dim">{when(e.at)}</span>}
             />
