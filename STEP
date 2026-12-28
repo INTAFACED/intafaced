@@ -1,10 +1,9 @@
 t = await home('phone'); page = t.page;
-await page.unrouteAll({ behavior: 'ignoreErrors' }); await page.context().unrouteAll({behavior:'ignoreErrors'});
-await page.reload(); await page.waitForTimeout(10000);
-await t.go('/'); await page.waitForTimeout(3000);
-print(await t.close('XRP'));
-await page.waitForTimeout(6000);
-const b = await page.locator('body').innerText();
-const i = b.indexOf('From here'); print(b.slice(Math.max(0,i-500), i+500));
-print('leave-alone sentence:', /Nothing else needs you/.test(b));
-await t.snap('p-receipt-close-short');
+await t.holdBack('spaces.list', { fail: 503 });
+await page.reload(); await page.waitForTimeout(15000);
+await t.go('/'); await page.waitForTimeout(2000);
+const body = await page.locator('body').innerText();
+print(body.slice(0, 380));
+const btc = Number(((await page.getByRole('button', { name: /^Bitcoin/ }).first().innerText().catch(()=>'')).match(/([\d,]{4,}\.?\d*)/)||[])[1]?.replace(/,/g,'')) ;
+const m = (await (await fetch('https://api.hyperliquid-testnet.xyz/info',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'allMids'})})).json());
+print('mids', m.BTC, m.SOL, m.ETH);
