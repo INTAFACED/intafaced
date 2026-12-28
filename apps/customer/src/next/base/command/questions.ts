@@ -376,8 +376,10 @@ function soldReply({ sold, now }: QuestionFacts, de: boolean): Reply {
       ? `Der Kurs ist jetzt für deine ${size} um ${cost(sold.less, true)} niedriger`
       : sold.than === 'not lower'
         ? 'Der Kurs ist jetzt nicht niedriger'
-        : `Der Kurs ist jetzt für deine ${size} um weniger als einen Cent niedriger`;
-  return reply(`Dein Auto-Verkauf hat ${sold.average ? 'im Schnitt ' : ''}bei ${german(sold.price)} USD verkauft. ${then}`);
+        : 'Der Kurs ist jetzt für diese Menge um weniger als einen Cent niedriger';
+  // The size stands once: here, or in the sentence after it.
+  const what = sold.than === 'lower' ? '' : `${size} `;
+  return reply(`Dein Auto-Verkauf hat ${what}${sold.average ? 'im Schnitt ' : ''}bei ${german(sold.price)} USD verkauft. ${then}`);
 }
 
 export function answerQuestion(q: Question, f: QuestionFacts): Reply {

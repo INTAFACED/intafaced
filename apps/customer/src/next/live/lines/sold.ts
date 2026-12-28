@@ -89,8 +89,9 @@ const written = (sold: StopSold, market: Pick<Market, 'base' | 'priceStep'>) => 
   size: `${money(sold.size, { places: fractionDigits(sold.size) ?? 0 })} ${market.base}`,
 });
 
-/** Only a long or a coin is sold, so the word for it is always the same. */
-const soldAt = (at: string, average: boolean): string => `Your ${stopNoun('long')} sold at $${at}${average ? ' on average' : ''}.`;
+/** Only a long or a coin is sold, so the word for it is always the same. `size`: only where the next sentence doesn't name it. */
+const soldAt = (at: string, average: boolean, size?: string): string =>
+  `Your ${stopNoun('long')} sold${size ? ` ${size}` : ''} at $${at}${average ? ' on average' : ''}.`;
 
 export function soldLine(sold: StopSold, mark: Dec | null, market: Pick<Market, 'base' | 'priceStep'> | null): Line | null {
   const less = lowerNow(sold, mark);
@@ -181,7 +182,7 @@ export function createStopSold({ fills, quote, markets, now = Date.now }: SoldDe
     const than = line ? 'lower' : exact > ZERO ? 'under a cent' : 'not lower';
     const words =
       line?.words ??
-      `${soldAt(at, sold.average)} ${than === 'not lower' ? 'The price isn’t lower now.' : `The price is now less than a cent lower for your ${size}.`}`;
+      `${soldAt(at, sold.average, size)} ${than === 'not lower' ? 'The price isn’t lower now.' : 'The price is now less than a cent lower for that size.'}`;
     return {
       is: 'known',
       value: { is: 'sold', words, price: at, average: sold.average, size, than, less: line?.stake ?? null, until: sold.at + TOLD_FOR_MS },
