@@ -1,5 +1,6 @@
-const row = page.getByRole('button',{name:/^BTC Long/}).first();
-await row.hover(); await page.waitForTimeout(800); await row.click(); await page.waitForTimeout(2000);
-await t.snap('laptop-row');
-print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(x=>/Close|Half|Hold|auto|target|Back/i.test(x)).join(' / '));
-print(page.url().replace(/^https?:\/\/[^/]+/,''));
+await t.go('/'); await page.waitForTimeout(6000);
+await t.snap('laptop-before-remote');
+const p = await home('phone');
+print(await p.long('ETH', 500, { stop: false }));
+await page.bringToFront(); await page.waitForTimeout(12000);
+await t.snap('laptop-after-remote');
