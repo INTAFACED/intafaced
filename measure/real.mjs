@@ -19,7 +19,9 @@ const door = http.createServer((q, r) => {
     console.log('REAL', turn, JSON.stringify(said)); tells(said);
   });
 }).listen(DOOR);
+const chunks = fs.readdirSync(path.join(dists, 'new/assets')).filter((f) => /^last-(home|picture)-.*\.js$/.test(f));
 const probe = `(() => {
+  const CHUNKS = ${JSON.stringify(chunks)};
   const tell = (said) => fetch('http://localhost:${DOOR}/', { method: 'POST', body: JSON.stringify(said) }).catch(() => {});
   const errors = []; addEventListener('error', (e) => errors.push(String(e.error && e.error.stack || e.message).slice(0, 300))); addEventListener('unhandledrejection', (e) => errors.push('PROMISE ' + String(e.reason && e.reason.stack || e.reason).slice(0, 300)));
   const back = !!localStorage.getItem('__back'), t = {}, read = (blob) => new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); });
@@ -38,8 +40,13 @@ const probe = `(() => {
     await tell(is); await wait(2500);
     const key = () => Object.keys(localStorage).find((k) => /\\.(last|home)-picture$/.test(k)), from = performance.now();
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange'));
-    while (!key() && performance.now() - from < 15000) await wait(50);
-    const kept = { is: 'kept', key: (key() || 'NONE').slice(-14), after: Math.round(performance.now() - from), errors };
+    while (!key() && performance.now() - from < 90000) await wait(50);
+    const why = { secure: isSecureContext, caches: typeof caches };
+    try { const c = await caches.open('__try'); await c.put('/kept/x', new Response(new Blob(['x']))); why.put = !!(await caches.match('/kept/x', { cacheName: '__try' })); await caches.delete('__try'); } catch (e) { why.put = String(e); }
+    const one = document.createElement('i'); one.textContent = 'a'; one.style.cssText = 'position:absolute;visibility:hidden;zoom:2;font-size:10px'; document.body.append(one); why.wide = ['1em', '10px', '0px'].map((v) => { one.style.letterSpacing = v; return one.getBoundingClientRect().width; }); one.remove();
+    if (!${JSON.stringify(process.env.STRESS ?? '')}) {} else for (const chunk of CHUNKS) try { const m = await import('/assets/' + chunk); if (m.take) { const from = performance.now(), got = await m.take(() => true); why[chunk.slice(0, 14)] = got ? [got.picture ? got.picture.type + ' ' + got.picture.size : Object.keys(got).join(), Math.round(performance.now() - from)] : 'null'; if (got && got.picture) await tell({ is: 'taken', type: got.picture.type, data: await read(got.picture) }); } } catch (e) { why[chunk.slice(0, 14)] = String(e && e.stack || e).slice(0, 300); }
+    why.stands = [...document.querySelectorAll('.home, .who > .live, .feed.live, [inert], .ft-reading')].map((e) => e.className).slice(0, 8);
+    const kept = { is: 'kept', why, key: (key() || 'NONE').slice(-14), after: Math.round(performance.now() - from), errors };
     if (key()) { const note = JSON.parse(localStorage[key()]), blob = await (await caches.match(note.in[1], { cacheName: note.in[0] })).blob(); Object.assign(kept, { type: blob.type, size: blob.size, data: await read(blob) }); }
     await tell(kept); localStorage.setItem('__back', '1'); location.reload();
   });
@@ -60,19 +67,22 @@ async function go(name, address, open, shot) {
     const first = heard('first', 120_000); open(`http://localhost:${port}${address}`);
     if (!(await first)) console.log('REAL', name, 'never told of its first visit');
     await wait(300); shot(path.join(out, `real-${name}-live.png`));
-    const back = await heard('back', 60_000); if (!back) console.log('REAL', name, 'never came back');
+    let shots = 0, on = true; const film = (async () => { const kept = await heard('kept', 110_000); for (; on && kept && shots < 14; shots++) shot(path.join(out, `real-${name}-back-${String(shots).padStart(2, '0')}.png`)); })();
+    await film; const back = await heard('back', 60_000); on = false; if (!back) console.log('REAL', name, 'never came back');
     shot(path.join(out, `real-${name}-back.png`));
   } catch (e) { console.log('REAL', name, 'failed', String(e).slice(0, 400)); }
   sockets.close(); server.close();
 }
 const run = (...all) => { const r = spawnSync(all[0], all.slice(1), { encoding: 'utf8', timeout: 240_000 }); if (r.status) console.log('RUN', all.slice(0, 4).join(' '), r.status, (r.stderr || '').slice(0, 300)); return r.stdout ?? ''; };
 fs.mkdirSync(out, { recursive: true });
-for (const [name, address] of [['mac-home', '/home'], ['mac-desk', '/trade/futures']]) { await go(name, address, (at) => run('open', '-a', 'Safari', at), (to) => run('screencapture', '-x', to)); run('pkill', '-x', 'Safari'); await wait(1500); }
+for (const [name, address] of process.env.MAC ? [['mac-home', '/home'], ['mac-desk', '/trade/futures']] : []) { await go(name, address, (at) => run('open', '-a', 'Safari', at), (to) => run('screencapture', '-x', to)); run('pkill', '-x', 'Safari'); await wait(1500); }
 const phones = JSON.parse(run('xcrun', 'simctl', 'list', 'devices', 'available', '-j') || '{"devices":{}}').devices;
 const all = Object.entries(phones).flatMap(([os, some]) => some.map((one) => ({ os: os.split('.').pop(), ...one }))).filter((one) => /^iPhone/.test(one.name)); console.log('REAL phones', all.map((one) => `${one.os} ${one.name}`).join(', ').slice(0, 900));
 const phone = all.filter((one) => /^iPhone \d+( Pro)?$/.test(one.name)).at(-1) ?? all.at(-1);
 if (phone) {
   console.log('REAL phone', phone.os, phone.name); run('xcrun', 'simctl', 'boot', phone.udid); run('xcrun', 'simctl', 'bootstatus', phone.udid, '-b');
+  // A phone that was just made has a lot of its own to do.
+  await wait(60_000); const early = await serve(path.join(dists, 'new'), { visitor: false }); run('xcrun', 'simctl', 'openurl', phone.udid, early.origin + '/home'); await wait(50_000); early.close();
   await go('iphone', '/home', (at) => run('xcrun', 'simctl', 'openurl', phone.udid, at), (to) => run('xcrun', 'simctl', 'io', phone.udid, 'screenshot', to));
 }
 process.exit(0);
