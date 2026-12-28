@@ -1,18 +1,14 @@
-let mode, release, held, hits;
-const route = async (r) => { hits++; if (mode === 'fail') return r.abort(); if (mode === 'hold') await held; await r.continue(); };
+let mode = 'fail', hits = 0;
+const route = async (r) => { hits++; if (mode === 'fail') return r.abort(); await r.continue(); };
 const run = async (tt, name) => {
   const pg = tt.page; await pg.route('**/whole-*.js', route);
   const box = () => pg.getByRole('combobox', { name: 'Search or say what to do' }).or(pg.locator('.inksearch input')).filter({visible:true}).last();
-  const says = async () => (await pg.locator('.inkbody, .found').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,220);
-  const load = async () => { await pg.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' }); await box().waitFor(); await pg.waitForTimeout(1500); await box().click(); };
-  held = new Promise(ok => release = ok); mode='hold'; hits=0;
-  await load(); await box().fill('fees this week'); await pg.waitForTimeout(2500);
-  print(name, 'hits', hits, 'HELD:', await says()); await tt.snap('fees-held');
-  release(); await pg.waitForTimeout(4000); print(name, 'RELEASED:', await says()); await tt.snap('fees-released');
+  const says = async () => (await pg.locator('.inkbody, .found').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,260);
   mode = 'fail'; hits = 0;
-  await load(); await box().fill('fees this wee'); await pg.waitForTimeout(4000);
-  print(name, 'hits', hits, 'FAILED:', await says()); await tt.snap('fees-failed');
-  mode = 'ok'; await box().fill('fees this week'); await pg.waitForTimeout(5000);
+  await pg.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' }); await box().waitFor(); await pg.waitForTimeout(1500); await box().click();
+  await box().fill('fees this week'); await pg.waitForTimeout(5000);
+  print(name, 'hits', hits, 'FAILED:', await says()); await tt.snap('fees-failed2');
+  mode = 'ok'; await box().press('End'); await box().pressSequentially('?'); await pg.waitForTimeout(5000);
   print(name, 'hits', hits, 'NEXT LETTER:', await says());
   await pg.unroute('**/whole-*.js');
 };
