@@ -1,9 +1,10 @@
-const l = await open();
+const l = await open(); await l.page.bringToFront();
 const b = l.page.getByRole('button',{name:'Hold to set the stop'});
 const box = await b.boundingBox();
-await l.page.mouse.move(box.x+box.width/2, box.y+box.height/2); await l.page.mouse.down(); await l.page.waitForTimeout(2500); await l.page.mouse.up();
+await l.page.mouse.move(box.x+box.width/2, box.y+box.height/2); await l.page.mouse.down(); await l.page.waitForTimeout(5000); await l.page.mouse.up();
 await l.page.waitForTimeout(6000);
-await l.snap('auto-sell-done');
+await l.snap('auto-sell-done'); print((await l.page.locator('[role=dialog]').allInnerTexts()).join(' ').replace(/\n+/g,' ').slice(0,300));
+if (await l.page.getByRole('button',{name:'Hold to set the stop'}).count()) { await l.page.getByRole('button',{name:'Hold to set the stop'}).focus(); await l.page.keyboard.down('Enter'); await l.page.waitForTimeout(3000); await l.page.keyboard.up('Enter'); await l.page.waitForTimeout(6000); await l.snap('auto-sell-done2'); print('after keys: ', (await l.page.locator('[role=dialog]').allInnerTexts()).join(' ').replace(/\n+/g,' ').slice(0,300)); }
 await l.page.goto('about:blank');
 const ph = await home('phone'); const p = ph.page;
 const say = async () => (await p.locator('[aria-label="Needs you"], [aria-label="What needs you"]').allInnerTexts()).join(' / ').replace(/\n+/g,' ');
