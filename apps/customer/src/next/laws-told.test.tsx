@@ -2539,8 +2539,8 @@ BTCC · Price → 46,500
 BTCC · Side → −$189.18
 BTCC · Size → 0.085
 Bar: the middle # of past moves → 80%
-Behind trades → $2,222.22
-Behind your open positions → $2,222.22
+Behind trades → $2,173.92
+Behind your open positions → $2,173.92
 Best and worst @ phone coin → +$83.94 | −$66.22
 Best and worst @ phone home → −$66.22
 Best day, to its high → +3.0%
@@ -3027,7 +3027,7 @@ It made → +$83.94
 It was @ column wide → $10,855.56 | $10,745.63
 It was @ column worth → $10,803.71 | $10,855.56 | $10,745.63
 It was @ phone worth → $10,803.71
-Kept back → $3,580.24 | 25.2%
+Kept back → $3,628.54 | 25.6%
 Kept by Hyperliquid, → +$71.52
 Kept by: Hyperliquid → $13,290.67 | +$71.52
 Kept by: Only you → $817.56
@@ -3259,7 +3259,7 @@ SOL has no auto-close. # higher · Liquidation: about # by its price, a → 10.9
 SOL is nearest, # away → 10.9%
 SOL is nearest: its price has to rise # → 10.9%
 SOL moved up at least # from the daily open on # of the last # complet → 2.01% 0 89 2.01% 0 89 | 2.02% 0 89 2.02% 0 89
-SOL short → −$48.30 | $513.72
+SOL short → −$48.30 | $465.42
 SOL short # @ asked my → 7× | −$48.30
 SOL short # @ asked open → 7× | −$48.30
 SOL short # @ asked which → 7× | −$48.30
@@ -3430,7 +3430,7 @@ Tells you: ETH → 3,400.0 | 8.7%
 That is # away. → 10.9%
 That is worth less than the smallest order, #. Close all of it at the  → $10
 The exchange closes it by force at → 167.86
-The exchange keeps it back → $3,580.24
+The exchange keeps it back → $3,628.54
 The exchange then closes it by force at → 169.98 | 167.43 | 167.15
 The exchange wants kept @ glass margin → $497.13
 The exchange wants kept @ phone margin → $497.13 | $16.59
@@ -3481,8 +3481,8 @@ Traded in #h @ glass swap → $87M | $455M
 Traded in #h @ glass taken → $455M
 Traded in #h @ glass trade → $455M | $913M | $87M
 Traded in ~ → $48,000.00
-Trades @ glass home → $2,222.22 | 15.7%
-Trades @ glass money → $2,222.22 | 15.7%
+Trades @ glass home → $2,173.92 | 15.3%
+Trades @ glass money → $2,173.92 | 15.3%
 Trades closed @ glass activity → +$26.32
 Trades closed @ glass home → +$26.32
 Trades in steps of # BTC. Size rounds down. → 0.00001
@@ -3755,20 +3755,20 @@ at the end → $14,168.73 | $10,802.64
 at worst, if it rises # @ glass done → 10.9% | $465.42
 at worst, if it rises # @ phone done → 10.9% | −$465.42
 auto-sell → 61.5%
-behind your trades → $3,580.24
+behind your trades → $3,628.54
 bought at → 140.00 | +$69.40
 by its price, at worst → −$465.42
 can leave now → $6,543
-close it → $1,708.50 | $513.72
-coins in trading → $2,222.22
+close it → $1,708.50 | $465.42
+coins in trading → $2,173.92
 cross → 5
 ending not known @ glass activity → +$83.94 | −$66.22
 ending not known @ glass home → +$83.94 | −$66.22
 estimated, at # → 3,010.0 | 2,800.0
 estimated, at # for this order → 47,100
 fell → 1.46B
-fell. Median move @ glass home → +1.8% | $1.46B
-fell. Median move @ glass markets → +1.8% | $1.46B | +2.0%
+fell in ~. Median move @ glass home → +1.8% | $1.46B
+fell in ~. Median move @ glass markets → +1.8% | $1.46B | +2.0%
 for a loss of about → $39.56 | $61.72 | $61.01 | $60.93 | $59.23 | $59.32 | $1.18 | $1.16
 from now, at # @ glass sure → 47,100 | 55,500 | 158.00 | 140.00
 from now, at # @ glass trade → 47,100 | 55,500
@@ -4126,7 +4126,7 @@ Your coins @ glass worth → +$69.10
 Your trades @ column worth → +$491.66
 Your trades @ glass worth → +$445.66
 buy at # → 2,911.6 | −$80.46
-fell. Median move @ glass markets → +1.8% | $1.46B
+fell in ~. Median move @ glass markets → +1.8% | $1.46B
 for a loss of about → $39.56
 held ~ → +$83.94
 in #h @ glass home → +$498.77 | +3.65%
@@ -4372,7 +4372,7 @@ Your coins @ column worth → +$74.95
 Your coins @ glass worth → +$69.10
 Your trades @ column worth → +$491.66
 Your trades @ glass worth → +$445.66
-fell. Median move @ glass markets → +1.8% | $1.46B
+fell in ~. Median move @ glass markets → +1.8% | $1.46B
 for a loss of about → $39.56
 held ~ → +$83.94
 in #h @ glass home → +$498.77 | +3.65%
@@ -4617,8 +4617,8 @@ BTC · Size @ desk last → 0.05
 BTC · Size @ desk orders → 0.05
 BTC · Size @ desk whole → 0.0099
 BTC · Value @ desk whole → $497.48
-Behind trades → $1,650.56
-Behind your open positions → $1,650.56
+Behind trades → $1,982.06
+Behind your open positions → $1,982.06
 Best and worst @ phone coin → −$51.48 | +$137.80 | −$116
 Best and worst @ phone home → +$137.80 | −$116
 Bid @ desk whole → 50,249 | −1% | 49,748 | −$8.02
@@ -4911,7 +4911,7 @@ It cost so far @ glass markets → −$1.89
 It cost so far @ glass trade → −$2.82 | −$1.89
 It made → −$51.48
 It was under the smallest amount and doesn’t come back → +$3.20
-Kept back → $3,149.89 | 22.7%
+Kept back → $2,818.39 | 20.3%
 Kept by Hyperliquid → $1.20 | $13,003.34 | $250.00
 Kept by: Hyperliquid → $13,003.34
 LINK @ glass place → $51.17
@@ -5028,7 +5028,7 @@ SOL auto-sell only covers #. Its worst day this year would cost you #  → 40% $
 SOL auto-sell, # of it → 40% | 144.20 | 4.7%
 SOL bought → −$49.87
 SOL bought # at #, ~ → 30 140.25
-SOL long → +$331.50 | $907.80
+SOL long → +$331.50 | $1,239.30
 SOL long # @ asked my → 5× | +$331.50
 SOL long # @ asked open → 5× | +$331.50
 SOL long # @ asked which → 5× | +$331.50
@@ -5115,7 +5115,7 @@ Take profit → +$587.97
 Target @ phone trade → 3% | 5% | 8% | 12% | −6.4% | +1% | +2% | +3% | +5%
 The auto-sell on SOL covers # of #. # lower · Liquidation: → 12 30 21.7% | −$677.40
 The auto-sell on SOL covers # of #. # lower · Liquidation: about −⁠# b → 12 30 21.7% $677.40 $828.78 7%
-The exchange keeps it back → $3,149.89
+The exchange keeps it back → $2,818.39
 The exchange then closes it by force at → 167.15
 The exchange wants kept @ phone margin → $497.13
 The exchange would then close this trade near #, before your stop at # @ glass margin → 167.15 144.2
@@ -5145,8 +5145,8 @@ Traded @ phone home → $455M
 Traded in #h @ glass coin → $87M | $455M
 Traded in #h @ glass done → $913M
 Traded in #h @ glass home → $87M
-Trades @ glass home → $1,650.56 | 11.9%
-Trades @ glass money → $1,650.56 | 11.9%
+Trades @ glass home → $1,982.06 | 14.3%
+Trades @ glass money → $1,982.06 | 14.3%
 Trades closed @ glass activity → −$293.98 | +$549.50
 Trades closed @ glass home → −$293.98
 Trading @ asked how → $13,003.34
@@ -5293,15 +5293,15 @@ at @ desk holding → 144.20 | 140.25
 at @ desk market → 3,010.0
 at worst, if it falls # @ glass done → 21.7% | $828.78 | 10.8% | $746.06
 at worst, if it falls # @ phone done → 21.7% | −$828.78 | 10.8% | −$746.06
-behind your trades → $3,149.89
+behind your trades → $2,818.39
 best → +$138
 by its price, at worst → −$828.78 | −$746.06
 close # → 25%
-close it → $907.80 | $742.76
-coins in trading → $1,650.56
+close it → $1,239.30 | $742.76
+coins in trading → $1,982.06
 ending not known @ glass activity → +$83.94 | −$279.64 | −$66.22 | −$51.48 | +$137.80 | +$127.30 | +$116.80 | +$106.30 | +$95.80 | +$85.30 | +$74.80 | +$59.30 | +$54.80 | +$50.30 | +$45.80 | +$41.30 | +$36.80 | +$32.30 | −$107.20 | −$98.20 | −$89.20 | −$80.20 | −$71.20 | −$62.20 | −$53.20
 ending not known @ glass home → +$83.94 | −$279.64
-fell. Median move @ glass markets → +1.8% | $1.46B
+fell in ~. Median move @ glass markets → +1.8% | $1.46B
 held ~ → +$83.94 | −$51.48
 in #h @ glass home → 6.25
 in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2
@@ -6031,7 +6031,7 @@ coins, open trades, fees → +$4.17
 cross → 1
 ending not known @ glass activity → +$17.62 | −$42.42
 ending not known @ glass home → +$17.62 | −$42.42
-fell. Median move @ glass markets → +2.0% | $1.46B
+fell in ~. Median move @ glass markets → +2.0% | $1.46B
 if it falls # @ glass done → 10% | $100.50
 if it falls # @ phone done → 10% | −$100.50
 in #h @ glass coin → 0.9
@@ -6369,7 +6369,7 @@ Your wallet, can leave now → $0.00
 Your wallet: # → $0.00
 at the end → $0.00
 can leave now → $0
-fell. Median move @ glass markets → +2.0% | $1.46B
+fell in ~. Median move @ glass markets → +2.0% | $1.46B
 from → $10
 in #h @ glass home → $0.00
 in #h @ glass if → $0.00
@@ -6572,7 +6572,7 @@ a day @ glass markets → −$0.41
 at least @ desk whole → 2.0%
 best → +$138
 checking… → $0.00 | 14 | −$64.53 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 1 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | −$2.29 | 15 | +$80.05 | 16 | −$334.08
-fell. Median move @ glass markets → +2.0%
+fell in ~. Median move @ glass markets → +2.0%
 in #h @ glass money → $1.20
 of what you trade with → −$137.93
 on the SOL you sold, fees inside → −$42.42

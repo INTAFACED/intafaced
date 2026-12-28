@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { percent } from '../../base/format';
+import { dayGainOf, gainOf } from '../../base/made';
 
 /** The services as two people see them. Each answer is under the key it was asked with, as in the real one. */
 const w = vi.hoisted(() => {
@@ -359,6 +361,43 @@ describe('whose money it is', () => {
       ['The exchange keeps it back', '120'],
     ]);
     expect(trading!.stuck[0]!.parts).toMatchObject([{ words: 'Buy 10 SOL at 90', amount: '180' }]);
+  });
+
+  // Catches: $98.87 behind gold where $99.27 lay (the beta, 28 Dec 2026): the rows left out what an isolated trade made, so a loss came off the smallest
+  // row and a gain was told as money the exchange keeps back. By hand: 117.852226 + 0.046 = 117.898226 and 99.083622 − 0.4 = 98.683622, so
+  // 500 − 117.898226 − 98.683622 = 283.418152 may leave. Where SOL shares the account, its 0.046 may leave too: 283.464152.
+  it.each([
+    ['isolated', '283.418152', ['216.58', '117.9', '98.68'], undefined],
+    ['cross', '283.464152', ['216.54', '117.85', '98.69'], { 'SOL-PERP': '117.85' }],
+  ])('says what lies behind each trade, SOL being %s: of an isolated one what it made since too', async (mode, leaves, says, margins) => {
+    account('0xann', 'ann', '500');
+    const trade = (symbol: string, margin: string, unrealisedPnl: string, marginMode: string) => ({
+      symbol,
+      side: 'long',
+      size: '1',
+      entryPrice: '100',
+      markPrice: '100',
+      unrealisedPnl,
+      margin,
+      marginMode,
+      leverageBps: 10_000,
+      liquidationPrice: { known: false },
+    });
+    w.answers.set(
+      'perps-account-summary:0xann',
+      ok({ asset: 'USDC', equity: '500', free: leaves, usedMargin: '216.935848', withdrawable: leaves }),
+    );
+    w.answers.set('p:0xann:true', ok([trade('SOL-PERP', '117.852226', '0.046', mode), trade('xyz:GOLD', '99.083622', '-0.4', 'isolated')]));
+    const money = await import('./index');
+    const held = () => {
+      const places = money.places.read();
+      const stuck = 'value' in places ? places.value.find((one) => one.where === 'trading')!.stuck : [];
+      return stuck.map(({ words, amount, parts }) => [words, amount, ...(parts ?? []).map((one) => one.amount)]);
+    };
+    expect(held()).toEqual([['Behind your open positions', ...says]]);
+    // the desk's column says margin: there what each made since isn't in it
+    const now = money.ownAccount.read();
+    expect('value' in now ? now.value.behind : now).toEqual(margins);
   });
 
   // Catches: one screen that counts only the side for futures beside another that counts both, under one word; and money that lies on the side for
@@ -854,6 +893,31 @@ describe('whose money it is', () => {
       ['USDC', '0', undefined],
       ['BTC', '5.96', undefined],
     ]);
+  });
+  // Catches: "−2.04% in 24h" beside 48 cents of a coin that fell 1.21%: a cent that was rounded, divided by those few cents (#19893).
+  it.each([
+    ['-0.0121', '-0.01', '-1.21%'],
+    ['-0.0065', '0', '-0.65%'],
+  ])('gives a holding of 48 cents the move of its coin, %s, though its day in cents is %s', async (changePct, cents, share) => {
+    account('0xann', 'ann', '9999.5');
+    history('0xann');
+    const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const record = ok({
+      pnl: { known: true, value: [5.1, 1.01, 0.5, 0].map((days) => ({ at: at(days), value: '0' })) },
+      accountValue: { known: false },
+    });
+    for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
+    w.answers.set('next-arrivals:0xann', ok([{ arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '10000', arrivedAt: at(5) }]));
+    const rest = { venueClientOrderId: null, symbol: 'HYPE-USDC', role: 'taker', builderFee: '0', feeAsset: 'USDC', realisedPnl: null };
+    const bought = { ...rest, fillId: 'a', side: 'buy', price: '71.6743', amount: '0.006976', venueFee: '0', filledAt: at(3) };
+    w.answers.set('next-fills-all:0xann', ok([bought]));
+    const lies = (asset: string, total: string) => ({ asset, free: total, locked: '0', total });
+    w.answers.set('b:0xann', ok([lies('USDC', '9999.5'), lies('HYPE', '0.006976')]));
+    w.tickers = { 'HYPE-USDC': { mark: '68.9', last: '68.9', changePct } };
+    const own = (await import('./then')).holdings.read();
+    const hype = ('value' in own && own.value.find((one) => one.asset === 'HYPE')) || expect.fail('no HYPE');
+    expect(Number(hype.day)).toBe(Number(cents));
+    expect(percent(gainOf(hype.value, dayGainOf(hype))!).replace('−', '-')).toBe(share);
   });
   /** A new account that lost $59.23 with its first trade, and how far back each list of the exchange reaches, in seconds. */
   function firstLoss() {
