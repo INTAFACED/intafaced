@@ -12,7 +12,7 @@ import type { Row } from '../../base/command/index.ts';
 import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
-import { useLive, usePart } from '../../base/use-live.ts';
+import { useAll, useLive, usePart } from '../../base/use-live.ts';
 import type { Account, Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
 import type { Told } from '../../plug/rest.ts';
@@ -24,7 +24,7 @@ import { Picture } from '../safe/picture.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
 import { became, countedSince, isBefore, told } from './since.ts';
-import { asksNext, asksSafe, formsOf, lastNamed, namedIn } from './stage-ask.ts';
+import { asksNext, asksSafe, dealNamed, formsOf, lastNamed, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
@@ -129,6 +129,9 @@ export function useAskedTime(plug: Plug, text: string): object {
     comes = asksNext(t),
     risk = asksRisk(t) || comes,
     last = lastNamed(plug, t) !== null,
+    deal = dealNamed(plug, t),
+    deals = useAll(deal?.lists ?? [], deal?.key ?? ''),
+    cut = useLive<unknown>((deal && plug.money?.cut) || NEVER),
     trade = useLive<unknown>(risk || last ? plug.positions : NEVER),
     stops = useLive<unknown>(risk ? (plug.owned ?? NEVER) : NEVER),
     holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
@@ -164,9 +167,9 @@ export function useAskedTime(plug: Plug, text: string): object {
     by = past ? /\b(?:best|worst|biggest|greatest)\b.*\b(week|month)\b/i.exec(t)?.[1]?.toLowerCase() : undefined,
     booked = useLive<unknown>((past && plug.money?.days?.('ALL')) || NEVER),
     whole = useLive<unknown>((by && plug.money?.days?.('ALL', by as 'week' | 'month')) || NEVER);
-  const all = [time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before];
+  const all = [time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before, deals, cut];
   return useKept([...all, orders, quotes, alerts, moves, rates, traded, ways], () =>
-    costs || risk || last || needsMe || mine || pays || past ? {} : time,
+    costs || risk || last || deal || needsMe || mine || pays || past ? {} : time,
   );
 }
 /** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */
