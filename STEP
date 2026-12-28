@@ -1,4 +1,4 @@
-await page.goto(home); 
+await page.reload();
 const borrow = page.getByRole('button', { name: /Borrow a public account/ }).first();
 await borrow.waitFor({ timeout: 40000 });
 print(await borrow.innerText());
