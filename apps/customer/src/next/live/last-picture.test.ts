@@ -48,8 +48,8 @@ const visit = (user: string | null, account: string | null = user && `${user}:on
       trades: here<Stands>({}),
       lies: here<Stands>({}),
     },
-    { keep, start, sends, moved } = createLastPicture(whose);
-  stops.push(start());
+    { keep, start, follow, sends, moved } = createLastPicture(whose);
+  stops.push(start(), follow());
   return {
     ...whose,
     sends,
@@ -263,7 +263,7 @@ it('is left only by a tab that stands on the account they chose last', async () 
   // The first tab has heard nothing of it. It may lose its wallet for a moment and have it back.
   first.account.set(null);
   first.account.set('ann:one');
-  stops.splice(1).forEach((stop) => stop());
+  stops.splice(2).forEach((stop) => stop());
   await leaves();
   expect(kept()).toEqual([]);
   expect(files()).toEqual([]);
@@ -577,7 +577,7 @@ it('is gone with the first answer that says otherwise at the next visit, and sta
 });
 it('goes when the page is closed after a payment that nothing watched', async () => {
   const ann = await taken('home', {}, { holdings: 1 });
-  for (const stop of stops.splice(1)) stop();
+  for (const stop of stops.splice(2)) stop();
   see('visible');
   ann.lies.set({ holdings: 2 });
   dispatchEvent(new Event('pagehide'));

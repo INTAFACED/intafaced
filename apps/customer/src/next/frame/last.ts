@@ -51,7 +51,7 @@ export const waits = (box: Element): boolean =>
   [...box.querySelectorAll('.muted')].some((one) => one.textContent?.trimEnd().endsWith('…'));
 /** What only opens something, and in which part of the page it stands: a coin can be in several. This stands in `ui/desk/last-picture.ts` too. */
 export const nameOf = (one: HTMLElement): string =>
-  `${one.dataset['opens']} ${one.closest('[aria-label]:not([data-opens])')?.getAttribute('aria-label') ?? ''}`;
+  `${one.dataset['goes']} ${one.closest('[aria-label]:not([data-goes])')?.getAttribute('aria-label') ?? ''}`;
 /** A finger that went further than this pushed the page. */
 const STILL_PX = 10;
 const HEARS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'resize', 'storage'] as const;
@@ -162,7 +162,7 @@ export default function last(frame: Frame): void {
     if (!aim) return;
     const { name, who } = aim,
       now = performance.now(),
-      it = [...document.querySelectorAll<HTMLElement>('#root [data-opens]')].find(
+      it = [...document.querySelectorAll<HTMLElement>('#root [data-goes]')].find(
         (el) => el.offsetWidth && nameOf(el) === name && !el.closest('[inert],[hidden],:disabled'),
       );
     if (who !== frame.who || now > until) return drop();

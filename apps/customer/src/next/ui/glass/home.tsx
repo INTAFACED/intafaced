@@ -120,7 +120,7 @@ export const Item = ({
       className={`item ${className}`}
       title={title}
       aria-pressed={chosen}
-      data-opens={opens(to)}
+      data-goes={opens(to)}
       {...(to ? leadsAtOnce(() => open('', to)) : { onClick: press })}
     >
       {children}
@@ -487,7 +487,7 @@ const Vial = memo(function Vial({ hideDollars = false }: { hideDollars?: boolean
           <button
             key={x.id}
             type="button"
-            data-opens={x.id === 'USDC' ? 'worth' : `coin ${x.id}`}
+            data-goes={x.id === 'USDC' ? 'worth' : `coin ${x.id}`}
             {...leadsAtOnce(() => open('', x.id === 'USDC' ? { k: 'worth' } : { k: 'coin', id: x.id }))}
           >
             <i style={{ background: shadeOf(x.id, all) }} />

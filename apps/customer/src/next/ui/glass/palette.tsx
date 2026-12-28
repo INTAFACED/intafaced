@@ -255,7 +255,7 @@ export function Palette({
       ) : null}
       <div className={`palette${s.open ? ' open' : ''}`} ref={line} onPointerEnter={() => Found.near()}>
         <Pane as="div" className="say" r={8} edge={15}>
-          <label data-opens="search">
+          <label data-goes="search">
             <Sign of="find" />
             <span className="typed">
               <input

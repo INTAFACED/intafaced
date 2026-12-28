@@ -107,7 +107,7 @@ const PositionRow = memo(function PositionRow({
         className={market === r.market ? 'selected' : ''}
       >
         <td>
-          <button className="marketLink" data-opens={`coin ${r.market}`} onClick={() => go('desk', r.market)}>
+          <button className="marketLink" data-goes={`coin ${r.market}`} onClick={() => go('desk', r.market)}>
             <b>{base(r.market)}</b>
             <small className={r.side === 'long' ? 'pos' : 'neg'}>
               {r.side === 'long' ? '▲ Long' : '▼ Short'} {r.leverage}×
@@ -233,7 +233,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
             onChange={() => toggle(r.id)}
           />
         )}
-        <button data-opens={`coin ${r.market}`} onClick={() => go('desk', r.market)}>
+        <button data-goes={`coin ${r.market}`} onClick={() => go('desk', r.market)}>
           <b>{base(r.market)}</b>
         </button>
       </td>

@@ -82,10 +82,10 @@ const PRESSES: Shown['presses'] = [
   [0.4, 0.5, 0.1, 0.1],
   [0.3, 0.8, 0.1, 0.05, 'search '],
 ];
-const CONTROLS = `<section aria-label="News"><button data-opens="coin SOL">SOL</button></section>
-  <section aria-label="Prices"><button data-opens="coin SOL">SOL</button></section>
-  <section aria-label="Your trades"><button data-opens="line one">BTC</button><button>Close</button></section>
-  <label data-opens="search"><input></label>`;
+const CONTROLS = `<section aria-label="News"><button data-goes="coin SOL">SOL</button></section>
+  <section aria-label="Prices"><button data-goes="coin SOL">SOL</button></section>
+  <section aria-label="Your trades"><button data-goes="line one">BTC</button><button>Close</button></section>
+  <label data-goes="search"><input></label>`;
 const FREE = { desk: '[data-box=orders1]', home: '.own', phone: '.dock' };
 const stand = async (inside: string) => {
   document.getElementById('root')!.innerHTML = inside;
@@ -107,7 +107,9 @@ const visit = () => {
     trades: here<Stands>({}),
     lies: here<Stands>({}),
   };
-  return { ...who, stop: createLastPicture(who).start() };
+  const { start, follow } = createLastPicture(who),
+    stops = [start(), follow()];
+  return { ...who, stop: () => stops.forEach((stop) => stop()) };
 };
 let says: (who: string | null) => Promise<void>;
 /** Opens the page and goes on until that moment. */
@@ -498,7 +500,7 @@ describe.each(PAGES)('a press on it, on the %s', (page) => {
   it('does nothing when that isn’t there any more, and leaves nothing behind', async () => {
     await open(page, 'just shown');
     press(0.35, 0.25);
-    await comes('<section aria-label="News"><button data-opens="coin SOL">SOL</button></section>');
+    await comes('<section aria-label="News"><button data-goes="coin SOL">SOL</button></section>');
     await passes(3_000);
     expect([did, lit(), host()]).toEqual([[], false, null]);
   });

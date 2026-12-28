@@ -143,7 +143,7 @@ export function Line({
     </>
   );
   return to || press ? (
-    <button type="button" className={cls} aria-pressed={chosen} data-opens={opens(to)} onClick={() => (to ? open(to, -1) : press?.())}>
+    <button type="button" className={cls} aria-pressed={chosen} data-goes={opens(to)} onClick={() => (to ? open(to, -1) : press?.())}>
       {inside}
     </button>
   ) : (
@@ -166,7 +166,7 @@ export const Title = ({ children, more, to }: { children: ReactNode; more?: Reac
       </>
     );
   return to ? (
-    <button type="button" className="ttl" data-opens={opens(to)} onClick={() => open(to, -1)}>
+    <button type="button" className="ttl" data-goes={opens(to)} onClick={() => open(to, -1)}>
       {inside}
     </button>
   ) : (

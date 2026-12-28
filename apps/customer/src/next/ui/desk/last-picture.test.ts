@@ -87,11 +87,11 @@ it('counts what is written where somebody sees it', () => {
 // Catches: a button that sends, noted as one that only opens the row it stands in, and a press on a row that somebody had pushed out of sight.
 it('notes what only opens something by its name, and every other button without one', () => {
   const room = document.createElement('div');
-  room.innerHTML = `<section aria-label="Prices" data-y="0"><button data-opens="coin SOL" data-y="10">SOL</button></section>
+  room.innerHTML = `<section aria-label="Prices" data-y="0"><button data-goes="coin SOL" data-y="10">SOL</button></section>
     <section aria-label="Your trades" data-y="100"><div style="overflow:auto" data-y="100">
-      <button data-opens="line one" data-y="60">pushed out</button>
-      <div role="button" data-opens="line two" data-y="110"><button data-y="112">Close</button></div></div></section>
-    <section class="needs warm" data-y="200"><button data-opens="next" data-y="210">Look</button></section>
+      <button data-goes="line one" data-y="60">pushed out</button>
+      <div role="button" data-goes="line two" data-y="110"><button data-y="112">Close</button></div></div></section>
+    <section class="needs warm" data-y="200"><button data-goes="next" data-y="210">Look</button></section>
     <button data-y="5000">Buy</button>`;
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     return new DOMRect(0, Number(this.getAttribute('data-y')), innerWidth, this.matches('button') ? 20 : 60);

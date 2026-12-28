@@ -924,6 +924,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
     sending.start(),
     oneLine.start(),
     startPushOwnerGuard(),
+    lastPicture.follow(),
   ];
   return {
     plug,

@@ -85,9 +85,9 @@ export function placeOf(one: Element): Shown['foot'] {
 }
 /** What only opens something, and in which part of the page it stands. `frame/last.ts` finds the live one by it, and the test holds them alike. */
 export const nameOf = (one: HTMLElement): string =>
-  `${one.dataset['opens']} ${one.closest('[aria-label]:not([data-opens])')?.getAttribute('aria-label') ?? ''}`;
+  `${one.dataset['goes']} ${one.closest('[aria-label]:not([data-goes])')?.getAttribute('aria-label') ?? ''}`;
 /** Everything that takes a press, and what lies over the page with room beside its buttons. */
-const PRESSED = '[data-opens],button,a,input,select,textarea,[role=slider],.dock';
+const PRESSED = '[data-goes],button,a,input,select,textarea,[role=slider],.dock';
 /** Where a press leads that only opens something, and where one begins that does more: that one is never carried over to the live page. */
 export function pressesOf(room: HTMLElement): NonNullable<Shown['presses']> {
   return [...room.querySelectorAll<HTMLElement>(PRESSED)].flatMap((one) => {
@@ -110,7 +110,7 @@ export function pressesOf(room: HTMLElement): NonNullable<Shown['presses']> {
       number,
     ];
     // What asks something of them isn't in the picture.
-    return [one.dataset['opens'] && !one.closest('.needs.warm') ? [x, y, w, h, nameOf(one)] : [x, y, w, h]];
+    return [one.dataset['goes'] && !one.closest('.needs.warm') ? [x, y, w, h, nameOf(one)] : [x, y, w, h]];
   });
 }
 export const asOf = (at: number): string => `As of ${dayDate(at)}, ${clockTime(at)}`;

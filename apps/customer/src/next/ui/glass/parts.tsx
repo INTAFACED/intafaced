@@ -142,7 +142,7 @@ export function Lens<T extends string>({
           type="button"
           role="tab"
           aria-selected={k === on}
-          data-opens={rooms && k !== on ? k : undefined}
+          data-goes={rooms && k !== on ? k : undefined}
           onPointerEnter={near ? () => near(k) : undefined}
           onFocus={near ? () => near(k) : undefined}
           onMouseDown={(e) => {
@@ -302,7 +302,7 @@ export const Title = ({
   <header className="title">
     {press ? (
       <h2>
-        <button type="button" data-opens={opens} onClick={press}>
+        <button type="button" data-goes={opens} onClick={press}>
           {children}
           <svg viewBox="0 0 16 16" aria-hidden>
             <path d="M6 3.5 10.5 8 6 12.500" />

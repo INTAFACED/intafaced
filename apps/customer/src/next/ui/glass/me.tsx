@@ -55,7 +55,7 @@ export function Me({
         <Eye />
         <button
           type="button"
-          data-opens="account"
+          data-goes="account"
           onPointerEnter={near}
           onFocus={near}
           onPointerLeave={() => {

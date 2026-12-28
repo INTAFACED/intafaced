@@ -391,7 +391,7 @@ function Top() {
       <button
         className={says ? 'brand named' : 'brand tip'}
         aria-label="Home"
-        data-opens="home"
+        data-goes="home"
         {...presses}
         onPointerLeave={drop}
         onPointerCancel={drop}
@@ -405,14 +405,14 @@ function Top() {
         ) : (
           <>
             <DeskBar />
-            <button data-opens="markets" onClick={() => go('markets')}>
+            <button data-goes="markets" onClick={() => go('markets')}>
               <Icon name="markets" size={13} />
               Markets
             </button>
           </>
         )}
       </nav>
-      <button className="search" aria-label="Search" data-opens="search" onClick={() => popup('search')}>
+      <button className="search" aria-label="Search" data-goes="search" onClick={() => popup('search')}>
         <Icon name="search" size={13} />
         <span>{asks ?? 'Search'}</span>
         <kbd>{cap('mod')}</kbd>
@@ -423,7 +423,7 @@ function Top() {
         {/* The words beside it say whose account this is. */}
         <button
           aria-label={p.borrowed ? 'Account details' : 'Trading account'}
-          data-opens="trading account"
+          data-goes="trading account"
           onClick={() => popup('account')}
         >
           <Icon name="money" size={13} />
@@ -438,7 +438,7 @@ function Top() {
             className="avatar tip"
             aria-label={own}
             aria-describedby="desk-new"
-            data-opens="account"
+            data-goes="account"
             onClick={() => go(p.person ? 'account' : 'home')}
           >
             {chosenName(who?.name)?.slice(0, 2).toUpperCase() ?? 'Me'}
@@ -519,17 +519,17 @@ function Footer() {
         ))
       )}
       <i className="grow" />
-      <button data-opens="watch" onClick={() => popup('watch')}>
+      <button data-goes="watch" onClick={() => popup('watch')}>
         ↑ ↓ Markets
       </button>
-      <button data-opens="search" onClick={() => popup('search')}>
+      <button data-goes="search" onClick={() => popup('search')}>
         {keys('mod K')} Search
       </button>
       <DeskKeys />
       <button aria-label="Desk keys" onClick={() => popup('keyGuide')}>
         ?
       </button>
-      <button data-opens="risk" onClick={() => popup('risk')}>
+      <button data-goes="risk" onClick={() => popup('risk')}>
         What can hurt me?
       </button>
     </footer>

@@ -134,18 +134,20 @@ export function createLastPicture({ userId, visits, account, hidden, fresh, trad
   let drawn = true,
     changes = 0,
     /** So many orders and payments are on their way. */
-    sending = 0;
-  const changed = (ms = DRAWN_MS): void => {
+    sending = 0,
+    /** By then what the last trade or payment changed is read. */
+    settled = 0;
+  const changed = (): void => {
     const mine = ++changes,
       done = (): void => {
         if (mine === changes) drawn = true;
       };
     drawn = false;
-    requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), ms));
+    requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), DRAWN_MS));
   };
   /** Whose screen this is. Null: nobody can say it yet, or it may not be kept. */
   const whose = (): string | null => {
-    if (hidden.read() || !drawn || sending > 0) return null;
+    if (hidden.read() || !drawn || sending > 0 || Date.now() < settled) return null;
     const user = userId.read(),
       now = account.read();
     if (user === null) return visits.read() ? 'visitor' : null;
@@ -174,15 +176,18 @@ export function createLastPicture({ userId, visits, account, hidden, fresh, trad
     began.clear();
     forget();
   };
+  /** `follow` has begun. */
+  let follows = false;
   /** What they hold as this tab knew it last. */
   let stood: Stands = {};
   /** Their account isn't any more what the picture shows, so it goes at once: the page may be closed in the next moment. */
   const moved = (): void => {
     forget(true);
-    changed(SETTLED_MS);
+    settled = Date.now() + SETTLED_MS;
+    changed();
   };
   const moves = (): void => {
-    if (userId.read() === null || account.read() === null) return;
+    if (!follows || userId.read() === null || account.read() === null) return;
     const now = { ...trades.read(), ...lies.read() },
       was = namesOf(userId.read()).flatMap((name): Stands[] => {
         try {
@@ -273,20 +278,23 @@ export function createLastPicture({ userId, visits, account, hidden, fresh, trad
     // Before anybody has said who this is.
     if (notes().some((name) => old(keptHere.get(name)))) forget();
     look();
-    const stops = [
-      userId.watch(look),
-      visits.watch(look),
-      account.watch(look),
-      hidden.watch(look),
-      trades.watch(moves),
-      onForgetDeviceSessionKeys(signedOut),
-    ];
-    // In a room that isn't Home a payment may have come in meanwhile.
-    addEventListener('pagehide', moves);
+    const stops = [userId.watch(look), visits.watch(look), account.watch(look), hidden.watch(look), onForgetDeviceSessionKeys(signedOut)];
     return () => {
-      removeEventListener('pagehide', moves);
       for (const stop of stops) stop();
     };
   }
-  return { keep, start, sends, moved };
+  /** Goes with every trade, order and payment. It begins after whatever reads the account by itself, so nothing is asked for sooner because of it. */
+  function follow(): () => void {
+    follows = true;
+    const stop = trades.watch(moves);
+    moves();
+    // In a room that isn't Home a payment may have come in meanwhile.
+    addEventListener('pagehide', moves);
+    return () => {
+      follows = false;
+      removeEventListener('pagehide', moves);
+      stop();
+    };
+  }
+  return { keep, start, follow, sends, moved };
 }

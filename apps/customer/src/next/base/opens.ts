@@ -1,5 +1,5 @@
 /**
- * What a control only opens, as a name that is the same at the next visit (`data-opens`). A press on somebody's last picture is carried over to the real
+ * What a control only opens, as a name that is the same at the next visit (`data-goes`). A press on somebody's last picture is carried over to the real
  * control of that name (`frame/last.ts`). Whatever sends or changes something, or leads to a form or a review for that, has none, so such a press never is.
  */
 const LOOKS: ReadonlySet<string> = new Set(
