@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:/^Gold /}).click(); await t.draws(60); await t.snap('gold');
-print(page.url()); print((await page.locator('body').innerText()).slice(0,2200));
+await page.getByRole('button',{name:'Long',exact:true}).last().click(); await t.draws(30); await t.snap('gold-long');
+print(await page.locator('body').ariaSnapshot().then(s=>{const i=s.indexOf('heading "Gold'); return s.slice(Math.max(0,i-200)).slice(0,3500)}));
