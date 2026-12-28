@@ -1,12 +1,14 @@
-await page.getByRole('button',{name:'Later',exact:true}).click();
-await page.waitForTimeout(10000);
 const card = async (p)=> (await p.locator('[aria-label="What needs you"], [aria-label="Needs you"], [aria-label^="Last"]').allInnerTexts()).join('\n==\n');
-print('LAPTOP CARD:', await card(page));
-await t.snap('home-later');
-await page.keyboard.press('Control+k');
-await page.waitForTimeout(1000);
-await page.keyboard.type('Am I safe?');
-await page.waitForTimeout(5000);
-print('SEARCH:', (await page.locator('body').innerText()).match(/(No\.|Yes)[^\n]*(\n[^\n]*){0,6}/)?.[0]);
-await t.snap('am-i-safe');
-await page.keyboard.press('Escape');
+const ph = await home('phone');
+await ph.page.waitForTimeout(12000);
+print('PHONE body top:', (await ph.page.locator('body').innerText()).slice(0,900));
+await ph.snap('phone-home-safe');
+const bb = await ph.page.getByText('safe money is').first().boundingBox().catch(()=>null); print('box', bb);
+// hide amounts
+await t.go('/'); 
+const hide = page.getByRole('button',{name:/hide my amounts/i});
+print('hide buttons', await hide.count());
+await page.keyboard.press('Control+k'); await page.waitForTimeout(800); await page.keyboard.type('Hide my amounts'); await page.waitForTimeout(2500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.keyboard.press('Escape'); await page.waitForTimeout(3000);
+print('HIDDEN CARD:', await card(page));
+await t.snap('home-hidden');
