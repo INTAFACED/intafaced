@@ -1,10 +1,12 @@
 const flat = (s) => s.replace(/\s+/g, ' ');
-const find = async (y0, y1) => page.evaluate(([a, b]) => { const el = document.elementFromPoint(400, 300); for (let y = b; y > a; y -= 1) { el.dispatchEvent(new PointerEvent('pointermove', { clientX: 400, clientY: y, pointerType: 'mouse', bubbles: true })); if (getComputedStyle(el.parentElement).cursor === 'ns-resize' || getComputedStyle(el).cursor === 'ns-resize') return y - 2; } return null; }, [y0, y1]);
-const arm = () => page.evaluate(() => { window.addEventListener('pointerup', () => { const t0 = performance.now(), at = {}, s = (window.__s = { at }); let pressed = false; const tick = () => { const now = Math.round(performance.now() - t0), d = document.querySelector('dialog.review'), see = (k, v) => { if (v && at[k] === undefined) at[k] = now; };
-  see('review', d); const b = d && d.querySelector('button.primary, .confirmFoot button:last-child'); if (b && !s.label) s.label = b.textContent; see('button', b); if (b && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && !pressed) { pressed = true; at.pressed = now; b.click(); } if (pressed && d) { const x = d.innerText; see('receipt', /^\s*Receipt/.test(x)); see('done', /accepted|Active|rests|moved/.test(x) && /^\s*Receipt/.test(x)); }
-  if (now < 5000 && at.done === undefined) requestAnimationFrame(tick); else s.end = d?.innerText.replace(/\s+/g, ' ').slice(0, 160); }; requestAnimationFrame(tick); }, { once: true, capture: true }); });
-const drag = async (kind, lo, hi, dy) => { const y = await find(lo, hi); if (y === null) return print(kind, 'no line'); await page.mouse.move(400, y); await page.mouse.down(); await page.mouse.move(400, y + dy, { steps: 5 }); await arm(); await page.mouse.up(); await kit.wait(5200); print(kind, JSON.stringify(await page.evaluate(() => window.__s))); await page.keyboard.press('Escape'); await kit.wait(700); };
-const all = []; for (let y1 = 640; y1 > 300; ) { const y = await find(300, y1); if (y === null) break; all.push(y); y1 = y - 8; } print(all);
-const [stopY, limitY] = all;
-for (let i = 0; i < 5; i++) await drag('stop ' + i, stopY - 14, stopY + 22, i % 2 ? -8 : 8);
-for (let i = 0; i < 5; i++) await drag('limit ' + i, limitY - 14, limitY + 22, i % 2 ? -8 : 8);
+await page.keyboard.press('Escape'); await kit.wait(300);
+const clock = (re) => page.evaluate((src) => { const re = new RegExp(src), t0 = performance.now(), at = (window.__w = {}); const tick = () => { const d = [...document.querySelectorAll('dialog[open], .popup, [role=menu], .floating')].map((e) => e.innerText).join(' ').replace(/\s+/g, ' '); const now = Math.round(performance.now() - t0); if (d && at.any === undefined && d.trim()) at.any = now; const m = re.exec(d); if (m) { at.seen = now; at.what = d.slice(Math.max(0, m.index - 50), m.index + 90); return; } if (now < 6000) requestAnimationFrame(tick); else at.end = d.slice(0, 300); }; requestAnimationFrame(tick); }, re);
+for (let i = 0; i < 3; i++) {
+  await clock('\\$[0-9][0-9,.]+[^$]{0,30}(can (leave|be withdrawn)|withdraw)|(can leave|Available|withdrawable|Up to)[^$]{0,20}\\$[0-9]');
+  await page.getByRole('button', { name: /Trading account/ }).first().click(); await kit.wait(700);
+  if (!i) { print('MENU', await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => /Withdraw|Send|Add money/.test(b.textContent) && b.offsetParent).map((b) => b.textContent))); print(await t.snap('menu')); }
+  print('menu', await page.evaluate(() => window.__w));
+  const w = page.getByRole('button', { name: /^Withdraw/ }).or(page.getByRole('menuitem', { name: /^Withdraw/ })).filter({ visible: true }).first();
+  if (await w.count()) { await clock('can leave|Available|Most|withdraw'); await w.click(); await kit.wait(2500); print('withdraw', page.url().replace(kit.PUBLIC, ''), await page.evaluate(() => window.__w)); if (!i) { print(await t.snap('withdraw')); print(flat(await page.locator('body').innerText()).slice(0, 100)); } }
+  if (!page.url().includes('/trade')) { await page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await kit.settlePage(page); await kit.wait(1500); } else { await page.keyboard.press('Escape'); await kit.wait(300); await page.keyboard.press('Escape'); await kit.wait(300); }
+}
