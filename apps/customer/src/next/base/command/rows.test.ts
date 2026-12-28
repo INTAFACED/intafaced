@@ -5,6 +5,7 @@ import type { CopyNow, Found } from '../../plug/copy.ts';
 import type { Rules } from '../../plug/rest.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
+import { cents } from '../safe-short.ts';
 import { answerQuestion, questionOf, sentence, type QuestionFacts } from './questions.ts';
 import { actsOf, missing, type Seen, type Row } from './rows.ts';
 import { Command, UNSEEN } from './command.ts';
@@ -1614,6 +1615,27 @@ it('says a balance in cents, and never more than can leave', () => {
   expect(says('how much do I have')).toBe('Your trading account is worth $9,237.46.');
   expect(says('how much do I have', { equity: '-3.456' })).toBe('Your trading account is worth −$3.46.');
   expect(says('how much can I withdraw')).toBe('You can withdraw $9,236.21 now.');
+});
+
+// Catches: "$2,500.5" for $2,500.50, because the text is read as a number again after its last digit was filled up (#19786).
+it.each([
+  ['2500.5', '$2,500.50', '$2,500.50', '2.500,50 USD', '2.500,50 USD'],
+  ['2500.05', '$2,500.05', '$2,500.05', '2.500,05 USD', '2.500,05 USD'],
+  ['2500.501', '$2,500.51', '$2,500.50', '2.500,51 USD', '2.500,50 USD'],
+  ['0.1', '$0.10', '$0.10', '0,10 USD', '0,10 USD'],
+  ['1234567.9', '$1,234,567.90', '$1,234,567.90', '1.234.567,90 USD', '1.234.567,90 USD'],
+  ['8000', '$8,000', '$8,000', '8.000 USD', '8.000 USD'],
+  ['-12.3', '−$12.30', '−$12.30', '-12,30 USD', '-12,30 USD'],
+])('writes %s with both digits of its cents, or with none', (x, ...said) => {
+  expect([cents(x, false, 'ceil'), cents(x, false, 'floor'), cents(x, true, 'ceil'), cents(x, true, 'floor')]).toEqual(said);
+});
+it('says whole sentences with both digits of the cents', () => {
+  const facts = { now: 0, withdrawable: '8694.5', safe: { shortfall: '2500.5', inTransitToSafe: '0', moveOffer: null } };
+  const says = (line: string) => sentence(answerQuestion(questionOf(line)!, facts));
+  expect(says('Am I safe?')).toBe('No. Your safe money is $2,500.50 short.');
+  expect(says('Bin ich sicher?')).toBe('Nein. Deinem sicheren Geld fehlen 2.500,50 USD.');
+  expect(says('what can I withdraw?')).toBe('You can withdraw $8,694.50 now.');
+  expect(says('wie viel kann ich abheben')).toBe('Du kannst jetzt 8.694,50 USD abheben.');
 });
 
 // Catches: a "No" about a stop that may fill too late, without what it can cost.

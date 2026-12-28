@@ -1,20 +1,20 @@
 /** Safe money that is short, in one sentence. "Am I safe?" and the card on Home both say it with this, so they never name two amounts. */
 import type { Dec } from '../plug.ts';
 import type { SafeMoneyStatus } from '../plug/safe-money.ts';
-import { abs, cmp, isDec, plain, round, sign } from './dec.ts';
+import { cmp, isDec, plain, round, sign } from './dec.ts';
 
-/** Thousands apart, and every digit there is: a price keeps its own. */
-export const grouped = (x: Dec, by: string, point: string): string => {
-  const [whole = '0', rest] = plain(x).split('.');
+/** Thousands apart, and every digit of the text as it stands. */
+const apart = (text: string, by: string, point: string): string => {
+  const [whole = '0', rest] = text.split('.');
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, by) + (rest ? point + rest : '');
 };
-export const amount = (x: Dec, de: boolean) =>
-  de ? `${grouped(x, '.', ',')} USD` : `${sign(x) < 0 ? '−' : ''}$${grouped(abs(x), ',', '.')}`;
-/** As Money writes it: no cents where there are none. What is missing is rounded up, what moves is rounded down. */
-export const cents = (x: Dec, de: boolean, way: 'ceil' | 'floor') => {
-  const [whole, part] = plain(round(x, 2, way)).split('.');
-  return amount(part ? `${whole}.${part.padEnd(2, '0')}` : whole!, de);
-};
+const written = (text: string, de: boolean): string =>
+  de ? `${apart(text, '.', ',')} USD` : `${text.startsWith('-') ? '−' : ''}$${apart(text.replace('-', ''), ',', '.')}`;
+/** Thousands apart, and every digit there is: a price keeps its own. */
+export const grouped = (x: Dec, by: string, point: string): string => apart(plain(x), by, point);
+export const amount = (x: Dec, de: boolean) => written(plain(x), de);
+/** As Money writes it: no cents where there are none, else always two digits. What is missing is rounded up, what moves is rounded down. */
+export const cents = (x: Dec, de: boolean, way: 'ceil' | 'floor') => written(round(x, 2, way).replace(/\.\d$/, '$&0'), de);
 export const valid = (x: Dec | null | undefined): x is Dec => x != null && isDec(x);
 
 /** What is missing, and what is on its way already, without the full stop. Null: nothing is known to be missing. */
