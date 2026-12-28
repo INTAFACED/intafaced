@@ -1,2 +1,2 @@
 const { spawnSync } = await import('node:child_process');
-for (const b of ['main','laneC']) { const r=spawnSync('bash',['-c',`node apps/customer/speed/time.mjs --dist /tmp/d-${b} --only "laptop desk" --runs 1 --unlit --line 10,40 --files 2>&1 | grep -vE "assets/|\\.(js|css|woff2|svg|png|webp)" | cut -c1-420`],{encoding:'utf8',maxBuffer:1<<27}); print(b+'\n'+r.stdout.slice(0,9000)); }
+for (const b of ['main']) { const r=spawnSync('bash',['-c',`node apps/customer/speed/time.mjs --dist /tmp/d-${b} --only "laptop desk" --runs 1 --unlit --line 10,40 --files 2>&1 | grep -E "\\.(js|css|woff2)" | cut -c1-160`],{encoding:'utf8',maxBuffer:1<<27}); print(b+'\n'+r.stdout.slice(0,9000)); }
