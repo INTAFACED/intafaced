@@ -1070,9 +1070,8 @@ describe('the last trade in one coin', () => {
     expect(title(plugOf({ cut: live(true) }), ask)).toBe('No closed ETH trade of yours is listed now');
     expect(title(plugOf({ untold: live([{ market: 'ETH-PERP', at: now }]) }), ask)).toBe('How your last ETH trade went isn’t known');
     expect(title(plugOf({ untold: live([{ market: 'BTC-PERP', at: now }]) }), ask)).toBe(none);
-    expect(title({ ...plugOf({}), money: undefined, trades: live(trades) } as unknown as Plug, ask)).toBe(
-      'No ETH trade from the last 7 days is closed',
-    );
+    const { money: _, ...listed } = plugOf({}, { trades: live(trades) });
+    expect(title(listed, ask)).toBe('No ETH trade from the last 7 days is closed');
   });
   // Catches: an older trade called the last one, while the exchange doesn't list the newer one in full.
   it('calls no older trade the last one', () => {
