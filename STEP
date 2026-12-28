@@ -12,31 +12,47 @@ const shape = async () => JSON.stringify((await kit.venueBook(user)).orders.map(
 const px = async (c) => (await ask('/best-prices', { symbol: `${c}-PERP` })).value;
 
 print('version', cp.execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim());
-const eth = Number((await px('ETH')).bid);
-print('1 long with stop:', await t.long('ETH', 1000, { stop: (eth * 0.95).toFixed(1) }));
-await t.snap('1-long');
-const two = await kit.another();
-globalThis.two = two;
-print('2 second person: book', await line(two.user), '| fills', (await fills(two.user)).length, '| free', String(await kit.venueMoney(two.user)));
-await two.go('/trade/futures'); await sleep(3000); await two.snap('2-second');
-const before = await shape();
-const file = `${process.env.LOCAL_STACK_STATE}/run/processes.json`;
-const procs = JSON.parse(fs.readFileSync(file, 'utf8'));
-const pid = procs['test-venue']?.pid;
-print('2 exchange runs as', JSON.stringify({ pid, hosted: procs['test-venue']?.hosted, host: procs.host?.pid }));
+const two = globalThis.two;
+const [eth, sol] = [await px('ETH'), await px('SOL')];
+const sig5 = (x) => String(Number(x.toPrecision(5)));
+print('5 stops close to the price:', await t.long('ETH', 1500, { stop: sig5(Number(eth.bid) * 0.9996) }));
+print('  ', await t.short('SOL', 1500, { stop: sig5(Number(sol.ask) * 1.0004) }));
 const t0 = Date.now();
-process.kill(pid, 'SIGTERM');
-let gone = false;
-for (let i = 0; i < 40 && !gone; i++) { try { process.kill(pid, 0); await sleep(250); } catch { gone = true; } }
-const run = (...a) => { const r = cp.spawnSync('node', ['tooling/scripts/local-test-stack.mjs', ...a], { encoding: 'utf8', timeout: 200000 }); return `${a.join(' ')}: ${r.status} ${(r.stdout + r.stderr).trim().split('\n').slice(-2).join(' / ').slice(0, 300)}`; };
-print('  ended', gone, '|', run('revive', 'test-venue'));
-for (let i = 0; i < 90; i++) { try { if ((await ask('/venue')).venue) break; } catch {} await sleep(1000); }
-print('  answers again after', ((Date.now() - t0) / 1000).toFixed(1), 's');
-print('  ', run('restart', 'trade'));
-print('3 after the restart:', await line(user), '| orders the same:', (await shape()) === before);
-let live = null; const t1 = Date.now();
-for (let i = 0; i < 120 && !live; i++) { const q = await px('BTC').catch(() => null); if (q?.bid) live = q; else await sleep(500); }
-print('  live price again after', ((Date.now() - t1) / 1000).toFixed(1), 's', JSON.stringify(live));
-
-print('4 close:', await t.close('ETH'));
-await t.snap('4-closed');
+let hit = null;
+while (Date.now() - t0 < 270000) {
+  const b = await kit.venueBook(user);
+  if (b.positions.length < 2 && !hit) { hit = ((Date.now() - t0) / 1000).toFixed(0); print('   the first stop went off after', hit, 's:', kit.bookLine(b)); await t.snap('5-stopped'); }
+  if (!b.positions.length) break;
+  await sleep(1000);
+}
+let b = await kit.venueBook(user);
+print('6 after', ((Date.now() - t0) / 1000).toFixed(0), 's:', kit.bookLine(b));
+for (const p of b.positions) print('   closed by hand:', await t.close(p.symbol.replace('-PERP', '')));
+await sleep(1500);
+const all = (await fills(user)).slice().sort((x, y) => (x.filledAt < y.filledAt ? -1 : 1));
+for (const f of all) print('  ', f.filledAt.slice(11, 19), f.side, f.amount, f.symbol, 'at', f.price, 'fee', f.venueFee, '+', f.builderFee, 'made', f.realisedPnl, 'was', f.positionBefore);
+const U = (x) => { const s = String(x ?? '0'), m = s.startsWith('-'), [a, d = ''] = s.replace('-', '').split('.'); const v = BigInt(a) * 10n ** 18n + BigInt(d.padEnd(18, '0')); return m ? -v : v; };
+const D = (v) => { const m = v < 0n, a = m ? -v : v; return (m ? '-' : '') + a / 10n ** 18n + '.' + String(a % 10n ** 18n).padStart(18, '0').replace(/0+$/, ''); };
+const fund = (await ask('/funding-payments', { account: acc(user), since: '1970-01-01T00:00:00.000Z', past: false })).value;
+const F = Array.isArray(fund) ? fund : (fund?.payments ?? []);
+if (F.length) print('   funding', JSON.stringify(F).slice(0, 500));
+const sum = all.reduce((s, f) => s + U(f.realisedPnl) - U(f.venueFee) - U(f.builderFee), 0n);
+// Exact from the fills themselves: what was sold minus what was bought, minus fees.
+const cash = all.reduce((s, f) => { const v = (U(f.price) * U(f.amount)) / 10n ** 18n; return s + (f.side === 'sell' ? v : -v) - U(f.venueFee) - U(f.builderFee); }, 0n);
+const ids = all.map((f) => f.fillId);
+const orders = {}; for (const f of all) orders[f.venueClientOrderId] = (orders[f.venueClientOrderId] ?? 0) + 1;
+const free = await kit.venueMoney(user);
+print('7 free', D(free), '| 10000 + sales - purchases - fees', D(10000n * 10n ** 18n + cash), '| by the exchange\'s own results', D(10000n * 10n ** 18n + sum), '| exact', D(free - 10000n * 10n ** 18n - cash));
+print('   fills', all.length, 'ids once', new Set(ids).size === ids.length, '| fills per order', JSON.stringify(Object.values(orders)));
+await t.go('/trade/futures');
+await page.getByRole('tab', { name: /^History/ }).first().click(); await sleep(2500);
+const history = async (pg) => (await kit.squash(pg.locator('body'))).match(/Funding(?: \d+)? .*$/)?.[0]?.slice(0, 900) ?? 'not found';
+print('8 history on the desk:', await history(page));
+await t.snap('8-history');
+if (two) {
+  print('9 second person: book', await line(two.user), '| fills', (await fills(two.user)).length, '| free', D(await kit.venueMoney(two.user)));
+  await two.go('/trade/futures');
+  await two.page.getByRole('tab', { name: /^History/ }).first().click(); await sleep(2500);
+  print('   their history:', (await history(two.page)).slice(0, 300));
+  await two.snap('9-second-history');
+}
