@@ -310,13 +310,14 @@ describe('the books somebody needs', () => {
     const { last, reader, sent } = await many(['M0']);
     const before = sent().length;
     expect(before).toBeLessThan(40);
+    // On its own price the stops of a market are judged: it comes before its trades.
+    const [own, trades] = ['activeAssetCtx', 'trades'].map((type) => sent().indexOf(`subscribe ${type}:M0`));
+    expect([own, trades]).toEqual([sent().indexOf('subscribe l2:M0') + 1, own! + 1]);
     reader.followBooks(['M0', 'M59']);
     last().confirms(1);
     expect(sent().slice(before)).toEqual(['subscribe l2:M59']);
-    // Then the trades of the first one, which were waiting behind all prices.
-    expect(sent().filter((said) => said.startsWith('subscribe trades'))).toEqual(['subscribe trades:M0']);
-    last().confirms(1);
-    expect(sent().at(-1)).toBe('subscribe trades:M59');
+    last().confirms(2);
+    expect(sent().slice(before + 1)).toEqual(['subscribe activeAssetCtx:M59', 'subscribe trades:M59']);
 
     for (let s = 0; s < 14; s += 1) {
       await vi.advanceTimersByTimeAsync(1_000);
@@ -368,10 +369,12 @@ describe('the trades after a cut', () => {
   // Catches: a hole in the last trades of a market after each cut, and one in which nobody trades called late until somebody does.
   it('begin with those that were missed, each once and marked as such, and then come as ever', async () => {
     const { last, heardAll } = await cut();
-    real(last());
-    expect(heardAll()).toEqual([...REAL, 'missed BTC', 'prices ETH 10.0', 'missed ETH']);
+    last().say('l2', book('BTC', [['99.0', '1.0']], [['101.0', '1.0']]));
+    last().say('assetCtxs', { dex: '', ctxs: OWN_CTXS });
+    expect(heardAll()).toEqual(['book BTC 99.0x1.0 | 101.0x1.0', 'prices BTC 100.0', 'prices ETH 10.0']);
+    // The fifth was made after the line opened again, and yet before the book was back.
     last().say('trades', lastOnes());
-    expect(heardAll()).toEqual(['missed BTC 3 4', 'trades BTC 5:sell']);
+    expect(heardAll()).toEqual(['missed BTC 3 4 5']);
     last().say('trades', lastOnes());
     last().say('trades', [trade('BTC', 6, Date.now() + 6)]);
     expect(heardAll()).toEqual(['trades BTC 6:buy']);

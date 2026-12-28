@@ -819,11 +819,14 @@ export class MarketReader {
     }
   }
 
-  /** The trades of a market somebody needs come back right behind the books, and not after the rest of all other markets. */
+  /** Right behind the books come the own prices of the markets somebody needs, on which their stops are judged, then their trades, then the rest. */
   private nextOfTheRest(): Message | undefined {
     const { rest } = this.queues;
-    const needed = rest.findIndex(({ wanted }) => wanted.type === 'trades' && this.booked?.has(wanted.coin));
-    return needed < 0 ? rest.shift() : rest.splice(needed, 1)[0];
+    for (const type of ['activeAssetCtx', 'trades']) {
+      const needed = rest.findIndex(({ wanted }) => wanted.type === type && 'coin' in wanted && this.booked?.has(wanted.coin));
+      if (needed >= 0) return rest.splice(needed, 1)[0];
+    }
+    return rest.shift();
   }
 
   /**
@@ -1000,14 +1003,15 @@ export class MarketReader {
         this.loseOne(coin, messageOf(error));
         continue;
       }
-      const { missed, fresh } = heard;
+      const { first, missed, fresh } = heard;
       coin.hearsTrades = true;
       if (fresh.length > 0) this.charts.grow(coin.name, fresh);
       // A trade made while the coin has no real price is only shown, once the coin is back.
-      const late = this.isHere(coin) ? missed : [...missed, ...fresh];
+      const live = !first && this.isHere(coin);
+      const late = live ? missed : [...missed, ...fresh];
       if (late.length > 0) coin.owed = [...(coin.owed ?? []), ...late].slice(-KEPT_TRADES);
       this.handOver(coin);
-      if (fresh.length > 0 && this.isHere(coin)) this.tell('onTrades', () => this.events.onTrades(coin.name, fresh));
+      if (fresh.length > 0 && live) this.tell('onTrades', () => this.events.onTrades(coin.name, fresh));
     }
   }
 

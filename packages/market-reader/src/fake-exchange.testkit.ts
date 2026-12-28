@@ -41,7 +41,12 @@ export class FakeSocket implements ReaderSocket {
   confirms(most = Number.POSITIVE_INFINITY): void {
     const next = this.sent.filter(({ method }) => method !== 'ping').slice(this.confirmed, this.confirmed + most);
     this.confirmed += next.length;
-    for (const { method, subscription } of next) this.say('subscriptionResponse', { method, subscription });
+    for (const { method, subscription } of next) {
+      this.say('subscriptionResponse', { method, subscription });
+      // External: trades begin with the last ones, which may be long ago.
+      const { type, coin } = subscription ?? {};
+      if (method === 'subscribe' && type === 'trades') this.say('trades', [{ coin, side: 'B', px: '1.0', sz: '1.0', time: 1, tid: 0 }]);
+    }
   }
   subscribed(): string[] {
     return this.sent

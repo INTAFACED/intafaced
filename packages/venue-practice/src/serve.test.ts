@@ -72,8 +72,8 @@ class Exchange {
         : [{ universe: names.map(coinOf), marginTables: [] }, names.map(ctxOf)];
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
   };
-  traded(tid: number, px: string): void {
-    this.trades.push({ coin: TESLA, side: 'A', px, sz: '1.0', time: Date.now(), tid, users: ['0xa', '0xb'] });
+  traded(tid: number, px: string, time = Date.now()): void {
+    this.trades.push({ coin: TESLA, side: 'A', px, sz: '1.0', time, tid, users: ['0xa', '0xb'] });
   }
   cut(): void {
     this.socket?.onclose?.();
@@ -175,10 +175,12 @@ it('shows after a cut the trades that were missed meanwhile, and fills nothing o
   exchange.cut();
   exchange.traded(1, '389.0');
   exchange.traded(2, '400.0');
-  await vi.waitFor(() => expect(heard).toContain('1 2'), 5_000);
+  // Made after the line opens again and before the book is back.
+  exchange.traded(3, '389.0', Date.now() + 60_000);
+  await vi.waitFor(() => expect(heard).toContain('1 2 3'), 5_000);
   // The last thing anybody hears is that they come again.
-  expect(heard).toEqual(['feed_stale', '', '1 2']);
-  expect((await server.venue.trades(TSLA, 10)).value.map(({ tradeId }) => tradeId)).toEqual(['2', '1']);
+  expect(heard).toEqual(['feed_stale', '', '1 2 3']);
+  expect((await server.venue.trades(TSLA, 10)).value.map(({ tradeId }) => tradeId)).toEqual(['3', '2', '1']);
   expect(await fills(server)).toEqual([]);
 });
 

@@ -27,13 +27,18 @@ export class NewTrades {
   private sinceMs = Number.POSITIVE_INFINITY;
   /** Up to here everything was heard: the start of the first subscription, or the newest trade after that. */
   private heardToMs = Number.POSITIVE_INFINITY;
+  private first = true;
 
   startsAt(ms: number): void {
     this.sinceMs = ms;
+    this.first = true;
     this.heardToMs = Math.min(this.heardToMs, ms);
   }
 
-  of(trades: readonly RealTrade[]): { readonly missed: RealTrade[]; readonly fresh: RealTrade[] } {
+  /** `first`: they are what a subscription begins with. Whatever their time, they may be from before the price was back. */
+  of(trades: readonly RealTrade[]): { readonly first: boolean; readonly missed: RealTrade[]; readonly fresh: RealTrade[] } {
+    const { first } = this;
+    this.first = false;
     const [missed, fresh]: [RealTrade[], RealTrade[]] = [[], []];
     for (const trade of trades) {
       if (this.ids.has(trade.id)) continue;
@@ -43,6 +48,6 @@ export class NewTrades {
     }
     if (this.ids.size > 2 * KEPT_TRADES) this.ids = new Set([...this.ids].slice(-KEPT_TRADES));
     for (const { timeMs } of [...missed, ...fresh]) this.heardToMs = Math.max(this.heardToMs, timeMs);
-    return { missed: missed.sort(byTime), fresh: fresh.sort(byTime) };
+    return { first, missed: missed.sort(byTime), fresh: fresh.sort(byTime) };
   }
 }
