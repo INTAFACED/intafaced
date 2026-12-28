@@ -1,9 +1,6 @@
-await t.page.goto(new URL('/home', t.page.url()).href); await kit.wait(2500);
-await t.page.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500);
-await t.page.getByRole('button', { name: /Sign out/i }).or(t.page.getByRole('menuitem', { name: /Sign out/i })).first().click(); await kit.wait(4000);
-print((await t.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,300));
-await t.page.goto(new URL('/trade/futures?symbol=BTC-PERP', t.page.url()).href); await kit.wait(5000);
-await t.page.keyboard.press('Control+k'); await kit.wait(2000);
-await t.snap('out-desk-empty');
-const d = t.page.locator('[role=dialog]');
-print('EMPTY', (await t.page.getByRole('option').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')), await t.page.getByRole('combobox').first().getAttribute('placeholder'));
+await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape');
+await t.page.keyboard.press('Control+k'); await kit.wait(700); await t.page.keyboard.type('sign out'); await kit.wait(1200);
+print((await t.page.getByRole('option').allInnerTexts()).slice(0,3).map(x=>x.replace(/\s+/g,' ')));
+await t.page.keyboard.press('Enter'); await kit.wait(6000);
+print(t.page.url().replace(/^https?:\/\/[^/]+/,''), (await t.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,250));
+await t.snap('after-signout');
