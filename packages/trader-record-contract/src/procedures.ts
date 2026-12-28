@@ -186,7 +186,12 @@ export const VERIFY_FILE = defineProcedure({
   method: 'POST',
   path: '/v1/verify',
   access,
-  refusals: { ...INVALID, 'trader_record.busy': 'SERVICE_UNAVAILABLE' },
+  refusals: {
+    ...INVALID,
+    'trader_record.file_too_large': 'PAYLOAD_TOO_LARGE',
+    'trader_record.too_many_requests': 'TOO_MANY_REQUESTS',
+    'trader_record.busy': 'SERVICE_UNAVAILABLE',
+  },
   input: z.object(
     {
       fileBase64: z.base64({ error: 'The file did not arrive whole. Choose it again.' }).min(1, { error: 'This file is empty.' }),

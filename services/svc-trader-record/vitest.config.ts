@@ -21,7 +21,7 @@ export default defineConfig({
         // With a real server and a real Postgres. The longer ones run with `test:long`.
         test: {
           name: 'server',
-          include: ['test/e2e/{flow,own-link,settings,service,delete}.test.ts'],
+          include: ['test/e2e/{flow,own-link,settings,service,delete,two-copies,verify-limits}.test.ts'],
           globalSetup: ['test/support/global-setup.ts'],
           // After the others, and each file starts servers of its own, one after the other.
           sequence: { groupOrder: 1 },
