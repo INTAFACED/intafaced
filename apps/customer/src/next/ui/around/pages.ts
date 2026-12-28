@@ -4,6 +4,9 @@ import deskAv1 from './films/desk.av1.bin?url';
 import deskH264 from './films/desk.h264.bin?url';
 import deskFirst from './films/desk.first.webp?url';
 import deskLast from './films/desk.last.webp?url';
+import searchAv1 from './films/search.av1.bin?url';
+import searchH264 from './films/search.h264.bin?url';
+import searchFirst from './films/search.first.webp?url';
 import searchLast from './films/search.last.webp?url';
 import homeAv1 from './films/home.av1.bin?url';
 import homeH264 from './films/home.h264.bin?url';
@@ -60,8 +63,6 @@ export interface Film {
 }
 /** What a fall would cost, in the last picture of the search page. Home goes on from there. */
 const WHAT_IF: Try['at'] = [749, 438, 291, 174];
-/** No film yet: its finished picture alone. */
-const still = (last: string): Film => ({ files: [], first: last, last });
 const of = (av1: string, h264: string, first: string, last: string): Film => ({
   files: [
     { type: 'video/mp4; codecs="av01.0.13M.08"', src: av1 },
@@ -97,8 +98,8 @@ export const PAGES: readonly Page[] = [
       { title: 'Ask anything', line: 'Prices, desks, what-ifs. One line.', from: 13.3, to: 19.6 },
     ],
     shows:
-      'The search line, and under it what each sentence brought: ten charts, a trade idea pasted from a chat with its risk worked out, the same trade after its stop was moved, gold, Bitcoin at three times beside its order book, and what a fall would cost.',
-    film: still(searchLast),
+      'The search line over the desk. A few words bring ten live charts. A trade idea is pasted from a chat and stands there to be checked, with nothing sent. Its stop is pulled down on the chart: the size halves and the estimated loss stays at $100. Then gold, Bitcoin at three times beside its order book, and what a fall would cost. At the end all six answers stand together.',
+    film: of(searchAv1, searchH264, searchFirst, searchLast),
     opens: WHAT_IF,
     tries: [
       { words: '', at: [12, 12, 1016, 46] },
