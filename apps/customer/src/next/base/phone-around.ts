@@ -41,6 +41,7 @@ const names = (): string[] => {
   }
 };
 let asked: boolean | null = null,
+  /** Their link asks for it. */ wanted = false,
   /** It lies over the app, and the app rests under it. */ lies = false,
   /** Its last picture was seen: Markets stand in that order. */ unusual = false,
   welcome = true;
@@ -66,12 +67,13 @@ export const phoneAround = {
   /** Asked before the app keeps anything here. The first answer holds. */
   asks(at: { pathname: string; search: string; hash: string }): boolean {
     // The film has its own way in on a phone, and what it says leads there.
+    wanted = new URLSearchParams(at.search).has('around');
     return (asked ??= middle(at.pathname) || ((window.__ifcAround ?? comesNew(at, names())) && !/[?&]from=film(&|$)/.test(at.search)));
   },
-  /** Whoever is signed in has been here before, in another browser. True: Markets stand behind it. */
+  /** Whoever is signed in has been here before, in another browser, unless their link asks for it. True: Markets stand behind it. */
   begin(signedIn: boolean): boolean {
     if (!asked) return false;
-    if (signedIn && !middle(location.pathname)) {
+    if (signedIn && !wanted && !middle(location.pathname)) {
       phoneAround.over();
       return false;
     }

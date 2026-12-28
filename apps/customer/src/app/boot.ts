@@ -101,6 +101,8 @@ export const bootScript = (
   var isNew = false, shows = narrow ? ${JSON.stringify(aroundPhone ?? '')} : ${JSON.stringify(around[0] ?? '')};
   if (shows && !(narrow && /[?&]from=film(&|$)/.test(location.search))) try {
     isNew = window.__ifcAround = (${comesNew})(location, Object.keys(localStorage));
+    // It begins at the beginning, also where this tab was in the middle of it.
+    if (isNew) sessionStorage.removeItem('intafaced.next.around.at');
     isNew = isNew || ((narrow ? /^[/](home|trade([/]futures)?)?$/ : /^[/](home|trade[/]futures)?$/).test(path) && sessionStorage.getItem('intafaced.next.around.at') !== null);
   } catch (e) {}
   if (isNew && !narrow) page = 'desk';

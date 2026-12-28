@@ -6,7 +6,7 @@ import { around, SEEN } from '../../base/around.ts';
 import { PAGES } from './pages.ts';
 import Around from './index.tsx';
 
-const REEL = PAGES[0]!.film!;
+const REEL = PAGES[0]!.film;
 const partial = <T,>(one: Partial<T>): T => one as T;
 let root: Root | null = null,
   /** What the server does with a film. */ line: 'gives' | 'refuses' | 'hangs' = 'gives',
@@ -38,8 +38,11 @@ beforeEach(() => {
   };
   media.pause = () => undefined;
   // The page behind it: a desk that stands. What moves is over at once.
-  Element.prototype.animate = () =>
-    partial<Animation>({ cancel: () => undefined, finish: () => undefined, finished: Promise.resolve(partial<Animation>({})) });
+  Element.prototype.animate = () => {
+    const one = partial<Animation>({ cancel: () => undefined, finish: () => undefined, finished: Promise.resolve(partial<Animation>({})) });
+    queueMicrotask(() => one.onfinish?.(partial<AnimationPlaybackEvent>({})));
+    return one;
+  };
   Element.prototype.getClientRects = () => partial<DOMRectList>({ length: 1 });
   document.body.innerHTML = '<div class="summit"><div class="topbar"><button class="search"></button></div><div class="box"></div></div>';
 });
@@ -107,7 +110,7 @@ it('leads through every page and back again, and ends at the desk', async () => 
   await press('Get started');
   for (const [i, page] of PAGES.entries()) {
     expect(headline()).toEqual([page.headline]);
-    if (page.film?.files.length) expect(played.at(-1)).toBe(page.shows);
+    if (page.film.files.length) expect(played.at(-1)).toBe(page.shows);
     await press(i === PAGES.length - 1 ? 'Back' : 'Continue');
   }
   for (const page of PAGES.slice(0, -1).reverse()) {
@@ -179,9 +182,11 @@ it.each(['refuses', 'hangs', 'breaks', 'reduced motion'] as const)(
 it.each(['Escape', 'Open desk'])('leaves nothing on the desk that stood in the window when it ends with %s', async (how) => {
   const page = PAGES.findIndex((one) => one.tries) + 1;
   await opens(page);
+  // Their first letter is the search line's own, and the living desk stands where the film was.
+  await key('g');
   await passes(600);
   const desk = document.querySelector<HTMLElement>('.summit')!;
-  if (!PAGES[page - 1]!.film) expect(desk.style.transform).toContain('scale');
+  expect(desk.style.transform).toContain('scale');
   if (how === 'Escape') await key(how);
   else for (let i = page; i <= PAGES.length; i++) await press(i === PAGES.length ? how : 'Continue');
   await passes(400);

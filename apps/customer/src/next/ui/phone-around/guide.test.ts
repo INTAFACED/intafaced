@@ -105,6 +105,21 @@ it('is shown once, and goes on where it was after a reload', async () => {
   expect((await import('../../base/phone-around')).phoneAround.asks({ ...at, pathname: '/trade' })).toBe(false);
 });
 
+it('opens for whoever is signed in only when their link asks for it', async () => {
+  const at = (search: string) => ({ pathname: '/', search, hash: '' });
+  for (const [search, opens_] of [
+    ['', false],
+    ['?around', true],
+  ] as const) {
+    localStorage.clear();
+    vi.resetModules();
+    const { phoneAround } = await import('../../base/phone-around');
+    expect(phoneAround.asks(at(search))).toBe(true);
+    expect(phoneAround.begin(true)).toBe(opens_);
+    phoneAround.over();
+  }
+});
+
 // Catches: a picture of an order that sends one. The guide knows no way to: it brings nothing of the app along, asks nobody for anything, and has no form.
 it('can neither order nor sign', async () => {
   const files = readdirSync(here).filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts') && name !== 'live.ts');
@@ -112,7 +127,7 @@ it('can neither order nor sign', async () => {
   for (const name of files) {
     const source = readFileSync(join(here, name), 'utf8');
     for (const [, from] of source.matchAll(/^import (?!type )[^;]*?from '([^']+)'/gms))
-      expect(`${name}: ${from}`).toMatch(/: (\.\/[a-z.-]+(\?inline)?|[./]+\/packages\/ui\/brand\/[a-z-]+\.svg\?raw)$/);
+      expect(`${name}: ${from}`).toMatch(/: \.\/[a-z.-]+(\?inline)?$/);
     expect(source).not.toMatch(/\bfetch\b|XMLHttpRequest|WebSocket|sendBeacon|ethereum\b|import\(/);
   }
   const asks = vi.fn();
