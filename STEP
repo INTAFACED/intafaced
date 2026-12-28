@@ -1,8 +1,20 @@
 page=t.page;
-const home_ = new URL('/', page.url()).href;
-globalThis.b = await page.context().newPage();
-await b.goto(home_);
-const card = async (p)=> (await p.locator('[aria-label="What needs you"], [aria-label="Needs you"], [aria-label^="Last"], [aria-label^="Orders"], [aria-label*="order" i]').allInnerTexts()).join('\n==\n').replace(/\n+/g,' | ');
-await t.go('/');
-for (let i=0;i<14;i++) { const a=await card(page), c=await card(b); print(i*15,'s A:',a.slice(0,500)); print('   B:',c.slice(0,500)); if (/never reached|reach/.test(a) && /never reached|reach/.test(c)) break; await page.waitForTimeout(15000); }
+const b=globalThis.b;
+const card = async (p)=> (await p.locator('[aria-label="What needs you"], [aria-label="Needs you"], [aria-label^="Last"]').allInnerTexts()).join('\n==\n').replace(/\n+/g,' | ');
+await t.snap('two-news');
+await page.bringToFront();
+await page.getByText('SOL: it didn’t go through').first().click();
+await page.waitForTimeout(6000);
+print('A sheet:', (await page.locator('body').innerText()).match(/What was sent[^\n]*/g));
 print('left', await page.evaluate(()=>localStorage.getItem('glass:left')));
+await b.waitForTimeout(3000);
+print('B after A read SOL (no reload):', await card(b));
+await b.bringToFront();
+await b.getByText('BTC: it didn’t go through').first().click();
+await b.waitForTimeout(6000);
+await page.bringToFront(); await page.keyboard.press('Escape'); await page.waitForTimeout(4000);
+print('A after B read BTC (no reload):', await card(page));
+print('left', await page.evaluate(()=>localStorage.getItem('glass:left')));
+await page.reload(); await b.reload(); await page.waitForTimeout(15000);
+print('A after reload:', await card(page));
+print('B after reload:', await card(b));
