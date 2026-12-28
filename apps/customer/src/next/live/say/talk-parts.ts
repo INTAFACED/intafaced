@@ -10,8 +10,9 @@ import type { Coin, Figure } from './talk-words';
 const IS = /^(M|[NDSCXR])(\d+)$/,
   /** What only holds a step together. */
   FILLS =
-    /^(?:if|when|once|wenn|sobald|falls|as|soon|it|its|he|er|es|sie|the|my|den|die|das|dem|der|mein\w*|of|von|vom|on|at|to|bei|auf|zu|for|fuer|i|ich|me|mir|please|bitte|just|mal|dann|then|goes|go|gets|get|gets|hits|reaches|drops|falls|rises|climbs|is|ist|geht|faellt|steigt|erreicht|kommt|down|up|runter|hoch|rauf|back|over|under|above|below|ueber|unter|price|kurs|coins?|stueck|last|letzten?|trade|position|long|short|can|you|let|lass)$/,
-  OUT = /^(?:close|sell|take|exit|dump|cash|out|off|raus|zu|weg|verkauf\w*|schliess\w*|nimm|mach|profit|gewinn|mitnehmen|dicht|cover)$/,
+    /^(?:if|when|once|wenn|sobald|falls|as|soon|it|its|he|er|es|sie|the|my|den|die|das|dem|der|mein\w*|of|von|vom|on|at|to|bei|auf|zu|for|fuer|i|ich|me|mir|please|bitte|just|mal|dann|then|goes|go|gets|get|gets|hits|reaches|drops|falls|rises|climbs|is|ist|geht|mit|with|faellt|steigt|erreicht|kommt|down|up|runter|hoch|rauf|back|over|under|above|below|ueber|unter|price|kurs|coins?|stueck|last|letzten?|trade|position|long|short|can|you|let|lass)$/,
+  OUT =
+    /^(?:close|sell|take|exit|dump|cash|out|off|raus|zu|weg|verkauf\w*|schliess\w*|nimm|mach|profit|gewinn|mitnehmen|dicht|cover|tp|bank|book)$/,
   REST = /^(?:rest|remainder|remaining|others?|uebrige\w*|all|alles|everything|lot|whole|ganze\w*)$/;
 
 /** "If btc goes to 52 sell half, if it goes to 47 sell all": each price with its part. */

@@ -9,7 +9,7 @@ import { kindOf, read, wayOf, type Act, type Aim, type Group, type Mark, type Wh
 import { amiss } from './talk-check';
 import { CHATTER } from './talk-chatter';
 import { bareOf, otherwise } from './talk-phrases';
-import { without } from './talk-asides';
+import { saidIn, without } from './talk-asides';
 import { minded } from './talk-mine';
 import { take, UNLISTED, type Figure, type Taken } from './talk-words';
 import { div, mul, ONE, parse, posOf, text, toStep, ZERO, type Amount, type Look, type Mine, type Pos } from './seen';
@@ -1504,7 +1504,7 @@ export const talk = (s: Mine, look: Look, all: readonly Market[], sentence: stri
   ruled(s, look, all, sentence, how).heard;
 export function ruled(s: Mine, look: Look, all: readonly Market[], sentence: string, how: Hows): Ruled {
   if (sentence.length > 1200) return { heard: null, behind: null };
-  const taken = minded(s, all, trimmed(take(sentence, all)), look.mark),
+  const taken = minded(s, all, saidIn(sentence, trimmed(take(sentence, all))), look.mark),
     whole = ruling(s, look, all, sentence, taken, how),
     asks = (h: Heard | null): boolean => !h?.wants.length || h.wants.some((w) => w.is === 'ask'),
     rest = asks(whole.heard) && asks(whole.behind) ? without(taken.text) : null;

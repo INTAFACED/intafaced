@@ -53,10 +53,10 @@ const EN = table(
   ),
   /** One word for a whole amount of dollars. */
   SLANG = table(
-    'heiermann:5 zwanzger:20 fuchzger:50 fuffzger:50 fuenfzger:50 hundater:100 hunner:100 hunderterl:100 hunni:100 hunderter:100 hundo:100 fuffi:50 fuffziger:50 fuenfziger:50 zwanni:20 zwanziger:20 zehner:10 tausender:1000',
+    'heiermann:5 zwanzger:20 fuchzger:50 fuffzger:50 fuenfzger:50 hundater:100 hunner:100 hunderterl:100 hunderter:100 fuffi:50 fuffziger:50 fuenfziger:50 zwanni:20 zwanziger:20 zehner:10 tausender:1000',
   ),
   MANY = table(
-    'hundred:100 hundreds:100 hunnid:100 hunned:100 hunnit:100 hundert:100 hunner:100 hunners:100 hunnis:100 hunnies:100 hundos:100 hunderter:100 tausender:1000 tausenders:1000 hunda:100 thoosand:1000 thou:1000 thousand:1000 grand:1000 k:1000 tausend:1000 mille:1000 riesen:1000 rack:1000 racks:1000 band:1000 bands:1000 thousands:1000 million:1000000 millions:1000000 millionen:1000000 mio:1000000 mil:1000000',
+    'hundred:100 hundo:100 hunni:100 hundreds:100 hunnid:100 hunned:100 hunnit:100 hundert:100 hunner:100 hunners:100 hunnis:100 hunnies:100 hundos:100 hunderter:100 tausender:1000 tausenders:1000 hunda:100 thoosand:1000 thou:1000 thousand:1000 grand:1000 k:1000 tausend:1000 mille:1000 riesen:1000 rack:1000 racks:1000 band:1000 bands:1000 thousands:1000 million:1000000 millions:1000000 millionen:1000000 mio:1000000 mil:1000000',
   );
 const NINE = 'ein|zwei|drei|vier|fuenf|sechs|sieben|acht|neun';
 /** "Zwoahundert", "fuchzg", "siebenavierzg": the same numbers as people say them in the south. */
@@ -162,9 +162,12 @@ const PARTS: Readonly<Record<string, readonly [bigint, bigint]>> = {
 };
 
 const DOLLARS =
-    /^(?:\$|usd|usdc|usdt|kroeten|maeuse|tacken|flocken|piepen|moneten|oecken|oekken|ocken|smackers|smackeroos|clams|bones|simoleons|dollars?|doll?ers?|dolla|dollah?s|dollarn|bucks?|bux|greenbacks|dollarz)$/,
+    /^(?:\$|usd|usdc|usdt|kroeten|moneten|smackers|smackeroos|clams|bones|simoleons|dollars?|doll?ers?|dolla|dollah?s|dollarn|bucks?|bux|greenbacks|dollarz)$/,
   PERCENT = /^(?:%|percent|percents|prozent|prozente|pct|procent|prozentig\w*|perzent)$/,
-  FOREIGN = new RegExp(`^(?:[€£¥₹₩₿]|${FOREIGN_WORDS}|stutz|fraenkli|euronen|teuro|quids|chf|pfuende?|cad|aud)$`, 'i'),
+  FOREIGN = new RegExp(
+    `^(?:[€£¥₹₩₿]|(?:${FOREIGN_WORDS})s?|maeuse|muecken|tacken|flocken|piepen|oecken|oekken|ocken|stutz|fraenkli|euronen|teuro|quids|chf|pfuende?|cad|aud)$`,
+    'i',
+  ),
   TIMEWORD =
     /^(?:minutes?|mins?|minuten?|hours?|hrs?|stunden?|std|days?|tage?n?|weeks?|wochen?|months?|monate?n?|years?|jahre?n?|yrs?|pm|uhr|oclock|seconds?|secs?|sekunden?)$/,
   CENTS = /^(?:cents?|ct|cts|penn(?:y|ies))$/;
@@ -208,7 +211,7 @@ const ALSO: Readonly<Record<string, string>> = Object.fromEntries(
   `BTC beat c,beat koin,bittkeun,bitkeun,bittcoin,bid koin,bitte koyn,bitte coin,bid coin,bitte koin,bitte coins,bee tea sea,~koenigscoin,b t see,bitcoin,bitcoins,bitkoin,bitkoins,bitcoyn,bitcorn,bidcoin,bitcon,bitcion,bticoin,bit coin,bit coins,bit corn,bitt coin,bit con,big coin,beat coin,bitcoing,btcs,b t c,bee tee cee,~bitty,xbt,btcusd,btcusdt,bitcoinposition,bitcointrade
 ETH ~heath,~ethan,etheer,eter,aeter,aether,eterr,etha,ee tee aitch,e tee h,a theory um,e theory um,etherreum,ethereum,etherium,etherum,ethirium,etherem,ethereums,etheriums,eterium,ethereon,aetherium,aether,ether,ethers,eths,eath,eath,~eat,e t h,ethusd,ethusdt,~either,ethereumposition,ethertrade,etherposition,~ethel,ethernet,etherion
 SOL ~sauna,~salon a,so lanna,sollana,sollanna,soolana,solaner,~sohle,~sohlen,es oh el,s oh l,ass oh el,solana,solanas,solano,salana,solona,solanna,selana,zolana,sols,~sole,~soul,~soll,~souls,~saul,~solar,~sohl,s o l,solanaposition,~seoul,~so lana
-HYPE ~heip,~heipe,~haipp,~heib,~hybrid,hyperliquid,hype,hyper liquid,hyperliquide,hypes,hiper liquid,~hipe,~hyp,~hyper,hyper liquids,~hybe,~haip,~haipe
+HYPE ~highp,~high p,~hyip,~heip,~heipe,~haipp,~heib,~hybrid,hyperliquid,hype,hyper liquid,hyperliquide,hypes,hiper liquid,~hipe,~hyp,~hyper,hyper liquids,~hybe,~haip,~haipe
 XRP x are pee,x are p,ex are p,ex r p,x ar p,ex arr pee,x r pee,ex ar pee,x arpee,ripple,ripples,x r p,xrps,~rippel,ex are pee,x rp,xr p
 DOGE dogg coin,dogg coins,dogcoin,dog coin,dog coins,doje,~doch coin,~doch coins,coin mit dem hund,coin with the dog,~dosch,~dotsch,~dodsch,doge,hunde coin,hundecoin,hundemuenze,dogecoin,doge coin,dosch coin,doschcoin,dodsch coin,dotsch coin,dosh coin,dojo coin,docs coin,dutch coin,doj coin,dough coin,dog e coin,dogs coin,dogge coin,dodge e coin,dogecoins,doge coins,~dodge,dodge coin,dodgecoin,dog coin,dogcoin,doggy coin,doggecoin,~dogge,~doggie,dogie coin,~dogs,~doug,dotch coin,doges
 LINK ~linc,~linck,~lynk,~lynck,chainlink,chain link,chainlinks,chain links,~links,~link,link coin,link coins,~lync,~linked,~ling,change link,chain linked,linkcoins
@@ -356,6 +359,15 @@ function wordsOf(raw: string): Word[] {
       // "BTC-USDC", "btc/usd": which coin, and never dollars.
       .replace(/(?<![\p{L}\d])(\p{L}[\p{L}\d]{1,9})[-/](?:usdt?|usd-perp)(?![\p{L}\d])/giu, '$1')
       .replace(/(?<![\p{L}\d:])(\p{L}[\p{L}\d]{1,9})[-/](usdc|perp)(?![\p{L}\d])/giu, '$1$2')
+      // "Sechzehn, sechzehn Dollar", "thirteen, one three": the same number once more, to be understood.
+      .replace(
+        /(?<!\p{L})((?:thir|four|fif|six|seven|eigh|nine)teen|(?:drei|vier|fünf|fuenf|sech|sieb|acht|neun)zehn)[, ]+\1(?!\p{L})/giu,
+        '$1',
+      )
+      .replace(
+        /(?<!\p{L})(thir|four|fif|six|seven|eigh|nine)teen[, ]+one[, ]+(three|four|five|six|seven|eight|nine)(?!\p{L})/giu,
+        (hit: string, a: string, b: string) => (b.slice(0, 2).toLowerCase() === a.slice(0, 2).toLowerCase() ? `${a}teen` : hit),
+      )
       // "5½ cents", "sl8%", "half a per cent", "a hundredth of a bitcoin", "anderthalbtausend", "eineinviertel".
       .replace(/(\d)½/g, '$1.5')
       .replace(/(\d)¼/g, '$1.25')
@@ -503,8 +515,16 @@ function wordsOf(raw: string): Word[] {
         (_x, a?: string, b?: string, _w?: string, n?: string, c?: string, e?: string, k?: string) =>
           `${(a ?? c)!} ${(n ?? k)!} ${(b ?? e)!} `,
       )
+      // "Sol s 100 x5", "btc l 200", "s sol 100".
+      .replace(/(?<=^\s*[$#]?\p{L}{2,9}) (s|l)(?= [$]?\d)/iu, (_x, w: string) => (w.toLowerCase() === 's' ? ' short' : ' long'))
+      .replace(/^\s*(s|l) (?=[$#]?\p{L}{2,9} [$]?\d)/iu, (_x, w: string) => (w.toLowerCase() === 's' ? 'short ' : 'long '))
+      .replace(/(?<=^\s*[$#]?\p{L}{2,9} [$]?\d+) (s|l)(?=\s|$)/iu, (_x, w: string) => (w.toLowerCase() === 's' ? ' short' : ' long'))
       // "I want to go shor… long": a word that was broken off.
       .replace(/(?<=^|\s)(?:sh?|sho|shor|lo?|lon)(?:…|\.{2,}|-|–)\s+(?=(?:long|short)(?!\p{L}))/giu, '')
+      // "Die btc order auf 47k moven".
+      .replace(/(?<![\p{L}])(?:ge)?mov(?:en|e?t)(?!\p{L})/giu, 'verschieben')
+      // "Dreh den Hype um".
+      .replace(/(?<=(?:^|\s)dreh(?:e|en)? (?:(?:mal|bitte|mir) )*(?:den|die|das|mein\w*) )hype(?!\p{L})/giu, 'hyperliquid')
       // "Long eighth 200": the way eth is heard.
       .replace(/(?<=\b(?:long|short|buy|sell|close|on|into|my|flip) )eighth\b(?! (?:of|a|the|my)\b)/giu, 'eth')
       // "Short the euro with 100": against the dollar, and no hundred euros.

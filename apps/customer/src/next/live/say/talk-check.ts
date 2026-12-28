@@ -3,7 +3,7 @@
  * offered a long, and "forget it" at the end leaves nothing to confirm. Each check names a word that no line answers to.
  */
 import type { Want } from '../../plug/heard';
-import { parse, text, ZERO, type Amount, type Mine } from './seen';
+import { ONE, parse, text, ZERO, type Amount, type Mine } from './seen';
 import { swapped } from './talk-asides';
 
 const has = (text: string, words: string): boolean => new RegExp(` (?:${words})(?= )`).test(text);
@@ -442,6 +442,222 @@ export function never(s: Mine, said: string, wants: readonly Want[], named: (mar
     lines.every((l) => /^(?:long|short|buy) .*\$/.test(l))
   )
     return true;
+  // "Short the weakest" closes nothing.
+  if (
+    /^ (?:(?:please|bitte|ok|okay|just|lets|so|and|und|i want to|ich will) )*(?:short|long|buy|shorte|longe|kauf|kaufe) /.test(t) &&
+    lines.length === 1 &&
+    lines[0]!.startsWith('close ') &&
+    !CLOSERS.test(t) &&
+    !/ (?:take|nimm|half|haelfte|back|zurueck|cut|trim|reduc\w*|reduzier\w*|S\d+|C\d+|profit\w*|gewinn\w*|bank|book) /.test(t)
+  )
+    return true;
+  // "Cancel the order at 45k and let me know if btc hits 46k": what is to be told is no new price of the order.
+  if (
+    lines.some((l) => /^move \S+ order to /.test(l)) &&
+    !lines.some((l) => l.startsWith('tell me ')) &&
+    / (?:let me know|tell me|alert|notify|ping|bescheid|alarm|warn\w*|melde?|heads up|give me a shout) /.test(t)
+  )
+    return true;
+  // "I don't think sol will drop, get me in" is no short, and "btc is dumping, get me in" closes nothing.
+  if (/ (?:get me in|put me in|hol mich rein|bring mich rein|lass mich rein|let me in) /.test(t)) {
+    if (
+      lines.some((l) => /^(?:… )?close /.test(l)) &&
+      !/ (?:close|sell|out|schliess\w*|verkauf\w*|raus|zu|exit|dicht|flip|switch|instead|statt) /.test(t)
+    )
+      return true;
+    if (
+      lines.some((l) => /^(?:… )?short /.test(l)) &&
+      !/ (?:short\w*|sell) /.test(t) &&
+      / (?:dont|do not|doubt|bezweifle|nicht|never|nie|wont|kein\w*) /.test(t)
+    )
+      return true;
+  }
+  // "Nvidia is going to crash, get me in": who expects a fall and names no side buys nothing.
+  if (
+    lines.some((l) => /^(?:… )?(?:buy|long) /.test(l)) &&
+    / (?:get me in|put me in|hol mich rein|bring mich rein|im in|bin dabei|lass mich rein|let me in) /.test(t) &&
+    / (?:tank\w*|crash\w*|dump\w*|drop\w*|fall\w*|faellt|sink\w*|abstuerz\w*|stuerzt|einbrechen|plunge|collapse|abschmieren) /.test(t) &&
+    !/ (?:buy|long|dip|kauf\w*|if|when|wenn|falls|sobald|once|after it|has|have|hat|just|gerade|bounce\w*|back|wieder) /.test(t)
+  )
+    return true;
+  // "Eth fällt wahrscheinlich auf 1500, short": what they expect is no condition.
+  if (
+    lines.some((l) => /^(?:… )?if /.test(l)) &&
+    / (?:wahrscheinlich|probably|likely|vermutlich|bestimmt|sicher|i think|i bet|ich glaube?|ich denke|gonna|going to) /.test(t) &&
+    !/ (?:if|when|once|wenn|falls|sobald|as soon as|should|sollte|in case|the moment|after|nachdem|until|bis|wait\w*|warte\w*|only|nur|erst|at|bei|ab) /.test(
+      t,
+    )
+  )
+    return true;
+  // "Turn it round and take twice as much", "half of the profit on btc": the amount would be lost, or another one be sold.
+  if (
+    lines.some((l) => /^(?:… )?flip \S+$/.test(l)) &&
+    / (?:(?:doppelt|zweimal|halb) so (?:viel|gross)|twice (?:as much|as big|the size)|double the size|half the size|das doppelte|(?:und|and) (?:double|verdoppel\w*)(?: it)?) /.test(
+      t,
+    )
+  )
+    return true;
+  if (
+    lines.some((l) => /^(?:… )?close \S*% /.test(l)) &&
+    / S\d+ (?:of |vom |von |des |der |my |the |meinem |dem )+(?:profits?|gewinns?|gewinne|gains?|winnings) /.test(t) &&
+    !/ (?:close|closing|schliess\w*|position|trade) /.test(t)
+  )
+    return true;
+  // "Long with 1 percent of my account, stop 47500": so much goes in. Nobody said that it may be lost.
+  if (
+    lines.some((l) => / risk /.test(l)) &&
+    / (?:with|mit|for|fuer|using|use) C\d+ (?:of|von|vom|meines|des)(?: (?:my|the|mein\w*|whats|was|dem|total|whole|ganzen|gesamten))* (?:account|money|balance|cash|portfolio|konto\w*|geld\w*|guthaben\w*|kapital\w*|depot\w*|funds|free|frei\w*|available|verfuegbar\w*) /.test(
+      t,
+    ) &&
+    !/ (?:risk\w*|risik\w*|los\w*|verlier\w*|verlust\w*|riskier\w*|down) /.test(t)
+  )
+    return true;
+  // "Make btc smaller by a third" buys no third of a coin.
+  if (
+    lines.some((l) => /^(?:… )?(?:buy|long) /.test(l)) &&
+    !lines.some((l) => /close |flip /.test(l)) &&
+    / (?:smaller|shrink|verkleiner\w*|mach\w* .* kleiner) /.test(t)
+  )
+    return true;
+  // "Sell at 65, and if it isn't there by tonight close it anyway": an end nobody here can keep.
+  if (
+    lines.length === 1 &&
+    / (?:if|when|wenn|falls) (?:it|its|es|er|he|sie|das|that)(?: (?:doesnt|does not|isnt|hasnt|didnt|nicht|not|bis|by|until|dahin|get|there|reached|hit|geklappt|passiert|erreicht|happened|heute|abend|morgen|tonight|tomorrow|friday|freitag|then))+ .*(?:close|sell|cancel|schliess\w*|verkauf\w*|zu|raus|storn\w*) /.test(
+      t,
+    ) &&
+    / (?:tonight|tomorrow|today|heute|morgen|abend|friday|freitag|monday|montag|weekend|wochenende|midnight|mitternacht|noon|mittag) /.test(
+      t,
+    )
+  )
+    return true;
+  // "Long 300, take half off at plus 10 percent": a target would close all of it.
+  if (
+    lines.length === 1 &&
+    /^(?:… )?(?:long|short|buy) (?!exactly ).* target /.test(lines[0]!) &&
+    / (?:sell|take|close|get|exit|dump|cash|nimm|verkauf\w*|schliess\w*|mach|raus) (?:(?:a|an|the|die|ein\w*|den|of|it|about) )*[SC]\d+ (?!(?:of |von |vom )?(?:my |the |mein\w* |dem |what |whats |was |all |i |ich |have |got |ive |thats )*(?:is |ist )?(?:free|frei\w*|money|cash|geld\w*|account|konto\w*|balance|guthaben\w*|equity|kapital\w*|unused|available|spare) )/.test(
+      t,
+    )
+  )
+    return true;
+  // "Noch kein Ziel": there is none that could go.
+  if (
+    lines.some((l) => {
+      const [, m, what] = /^(\S+) no (stop|target)$/.exec(l) ?? [];
+      return !!m && s.pos.some((p) => p.market.toLowerCase() === m && !(what === 'stop' ? p.stop : p.target));
+    }) &&
+    / (?:noch|yet|erstmal|for now) /.test(t)
+  )
+    return true;
+  // "Close both longs", and there are three.
+  const both = / (?:both|beide\w*|zwei|two)(?: (?:of|my|the|mein\w*|der|die))* (long|short)(?:s|\w*positionen)? /.exec(t)?.[1];
+  if (
+    both &&
+    lines.some((l) => l.startsWith('close ')) &&
+    s.pos.filter((p) => p.dir === (both === 'long' ? 1 : -1)).length > 2 &&
+    names.size === 0
+  )
+    return true;
+  // "I think it bounced off 58": a price somebody saw is no stop and no target.
+  if (
+    lines.some((l) => /^(?:… )?(?:long|short|buy) .* (?:stop|target) \d/.test(l)) &&
+    / (?:bounced?|rebound\w*|touched|was at|used to be|came from|started at|war (?:bei|auf)|stand (?:bei|auf)|abgeprallt)(?: [a-z]+){0,2} [ND]\d+ /.test(
+      t,
+    ) &&
+    !/ (?:stop\w*|sl|target|tp|ziel|out|raus|exit|if|wenn|falls|sell|verkauf\w*|close|schliess\w*|loss|verlust|risk\w*|risik\w*) /.test(t)
+  )
+    return true;
+  // "Selbst bei 2x krieg ich Bauchschmerzen": no wish for it.
+  if (
+    lines.some((l) => /^\S+ \d+x$/.test(l)) &&
+    / (?:selbst|sogar|schon|even|just) (?:bei|mit|at|with|on) (?:a |nem |einem )?X\d+ /.test(t)
+  )
+    return true;
+  // "Ich könnte mir vorstellen, …": not yet.
+  if (
+    lines.length &&
+    / (?:(?:koennte|kann) mir (?:gut |schon |auch |vielleicht )*vorstellen|(?:could|can) (?:see myself|imagine)) /.test(t)
+  )
+    return true;
+  // "C$300" are no dollars of the kind there is here.
+  if (/ (?:c|ca|cad|au|aud|hk|hkd|nz|nzd|sgd) D\d+ /.test(t)) return true;
+  // "Stay in with 25 percent of each": what stays is no all that goes.
+  if (
+    lines.some((l) => /^close (?:everything|all)/.test(l)) &&
+    / (?:(?:bleib\w*|stay|keep|leave|lass|behalt\w*)(?: [a-z]+){0,4} [SC]\d+|[SC]\d+(?: [a-z]+){0,3} (?:weiterlaufen|laufen|behalten|drin|stehen|running|open|in|ride|run)) /.test(
+      t,
+    )
+  )
+    return true;
+  // "I'm up twelve on bitcoin right": how it stands, and no wish.
+  if (
+    lines.some((l) => /^(?:… )?(?:long|short|buy) /.test(l)) &&
+    / (?:im|i am|ich bin|bin|bin ich|am i|were|we are) (?:up|down|im plus|im minus|vorne|hinten) /.test(t) &&
+    !/ (?:buy|long|short|kauf\w*|put|get|grab|add|take|nimm|hol\w*|rein\w*|in|into|geh\w*|go|setz\w*|steck\w*|pack\w*|more|another|noch|nochmal|nach\w*|give|gib|gimme|out|raus) /.test(
+      t,
+    )
+  )
+    return true;
+  // "Turn my long into a short" turns no short.
+  const turned = / (?:my|mein\w*|den|the) (long|short)(?: [a-z]+)? (?:into|to|in|zu|zum|around|um|umdrehen|einen|nen)? ?/.exec(t)?.[1];
+  if (
+    turned &&
+    names.size === 0 &&
+    lines.some((l) => {
+      const m = /^(?:… )?flip (\S+)/.exec(l)?.[1];
+      return !!m && s.pos.some((p) => p.market.toLowerCase() === m && p.dir !== (turned === 'long' ? 1 : -1));
+    })
+  )
+    return true;
+  // "The trade that's in the red", and two of them are.
+  const oneOf =
+    / (?:the|my|den|der|die|mein\w*) (?:(losing|red|winning|green|profitable) (?:one|trade|position)|(loser|winner|(?<= den )verlierer|(?<= den )gewinner)(?= (?:zu|weg|raus|now|please|bitte|jetzt|$|and|und|$))|(?:one|trade|position|einen?)(?: (?:thats|that is|which is|der|die|den|with|mit))?(?: (?:currently|gerade|grad|im|in the|in|am|a|einen|meisten))* (losing|red|minus|loss|verlust|green|plus|profit|gewinn|up|down|winning))(?= )/.exec(
+      t,
+    );
+  if (
+    oneOf &&
+    !/ (?:most|biggest|worst|best|meisten|groesst\w*|kleinst\w*|schlechtest\w*|best\w*|each|every|jede\w*|all|alle\w*) /.test(t) &&
+    lines.some((l) => /^close (?:everything|all)/.test(l))
+  ) {
+    const won = /^(?:win|gewinn|green|plus|profit|up)/.test(oneOf[1] ?? oneOf[2] ?? oneOf[3]!);
+    if (s.pos.filter((p) => p.profit !== undefined && (won ? p.profit > ZERO : p.profit < ZERO)).length > 1) return true;
+  }
+  // "Take 5 off my hype": five of them, or five dollars?
+  if (
+    lines.some((l) => /^close exactly [5-9]\d* /.test(l) || /^close exactly \d\d/.test(l)) &&
+    / (?:take|nimm|knock|get|pull) N\d+ (?:off|out of|from|aus|von|vom)(?: (?:my|the|mein\w*|der|dem|den))* M\d+ (?!(?:coins?|stueck|short|long|trade|position) )/.test(
+      t,
+    )
+  )
+    return true;
+  // "Cancel my bitcoin": the order that waits, or the trade?
+  if (
+    lines.some((l) => l.startsWith('cancel ')) &&
+    /^ (?:(?:please|bitte|can you|kannst du|just|mal|ok) )*(?:cancel|storniere?|stornier) (?:my |mein\w* |the |den |die |das )*M\d+ (?:(?:please|bitte|now|jetzt|mal|for me) )*$/.test(
+      t,
+    ) &&
+    s.pos.some((p) => named(p.market.toLowerCase()).some((n) => names.has(n)))
+  )
+    return true;
+  // "Long or short on gold, what do you think?"
+  if (
+    / (?:long|short|buy|sell|kaufen|verkaufen) (?:or|oder) (?:long|short|buy|sell|kaufen|verkaufen) /.test(t) &&
+    lines.some((l) => /^(?:… )?(?:long|short|buy) /.test(l))
+  )
+    return true;
+  // No leverage is smaller than one.
+  if (lines.some((l) => / 0(?:\.\d+)?x(?: |$)/.test(l))) return true;
+  // "Switch btc to cross" turns nothing round.
+  if (lines.some((l) => l.startsWith('flip ')) && / (?:cross|isolated|isoliert\w*|isolate) /.test(t)) return true;
+  // "Turn my btc order into a market order", "fill it now": it is wanted, and not gone.
+  if (
+    lines.length === 1 &&
+    lines[0]!.startsWith('cancel ') &&
+    / (?:market order|at market|fill|execute|ausfuehr\w*|marktorder|zum markt\w*) /.test(t) &&
+    !/ (?:cancel\w*|stornier\w*|\w*loesch\w*|delete|kill|scrap|streich\w*|pull|ditch|drop|bin|blas\w*|raus|weg|off|away|rid|remove|nimm|take|forget|vergiss|dump|lose|void|abort|chuck) /.test(
+      t,
+    )
+  )
+    return true;
   // "Let my winners run", "lass die Gewinner laufen": none of those is closed.
   const runs =
     / (?:let|lets|lass\w*|keep|leave|hold|behalt\w*)(?: (?:all|my|the|of|any|mal|bitte|alle|meine|die))* (winn\w*|green|gewinn\w*|profitable|los\w*|red|verlier\w*|verlust\w*)(?: (?:trades?|positions?|ones|positionen))?(?: (?:just|einfach|mal|bitte|weiter|keep))* (?:run\w*|laufen|ride|open|alone|go on|going|offen|weiterlaufen|stehen|drin)(?= )/.exec(
@@ -652,7 +868,12 @@ export function ruledOut(
     )
       return true;
     // "Target 1700 or 1750": which of them isn't said.
-    if ((stop || target) && (/ [NC]\d+ (?:or|oder) $/.test(before) || /^ ?(?:or|oder) [NC]\d+ /.test(after))) return true;
+    if (
+      (stop || target) &&
+      !(used.some((x) => x.what.startsWith('stop')) && used.some((x) => x.what.startsWith('target'))) &&
+      (/ [NC]\d+ (?:or|oder) $/.test(before) || /^ ?(?:or|oder) [NC]\d+ /.test(after))
+    )
+      return true;
     if (!behind && ((stop && WORDS_BEFORE.target.test(before)) || (target && WORDS_BEFORE.stop.test(before)))) return true;
     // "Tell me when it dumps another five percent" is never a rise.
     if (/^(?:up|uppc)$/.test(what) && WORDS_BEFORE.falls.test(before)) return true;
@@ -694,11 +915,68 @@ export function passed(
   figureAt: (n: number) => Amount | null,
   wants: readonly Want[],
   markOf: (line: string) => Amount | null,
+  orders: readonly Amount[] = [],
+  trades: readonly Amount[] = [],
 ): boolean {
   const t = ` ${said
     .replace(/[,.!?;]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()} `;
+  // "Move the order to 46 and make it 150": the price and how much, and one of them alone isn't it.
+  const only = wants.length === 1 && wants[0]!.is !== 'ask' ? wants[0]!.line.toLowerCase() : '',
+    [, does, to] = /^(move|size) \S+ order to (\d+(?:\.\d+)?)/.exec(only) ?? [],
+    figs = [...t.matchAll(/ [ND](\d+)(?= )/g)].map((m) => figureAt(Number(m[1])) ?? ZERO);
+  if (
+    does &&
+    figs.length === 2 &&
+    !/ (?:no|not|nee|nein|sorry|wait|warte|instead|statt|anstatt|from|von|actually|quatsch) /.test(t) &&
+    figs.some((v) => {
+      const said = [v, v * 1000n],
+        near = (p: Amount): boolean => said.some((x) => x * 3n > p * 2n && x * 2n < p * 3n);
+      // "Up a grand to 46k": how far it goes, and where to.
+      return does === 'move'
+        ? v >= 10n * ONE && !near(parse(to!)) && !orders.some((p) => said.includes(parse(to!) > p ? parse(to!) - p : p - parse(to!)))
+        : said.some((x) => orders.some((p) => p !== x && x * 3n > p * 2n && x * 2n < p * 3n));
+    })
+  )
+    return true;
+  // "Take profit at 53" with bitcoin at 49 thousand and solana at 60: nobody said which.
+  if (
+    figs.length === 1 &&
+    /^(?:\S+ (?:stop|target) \d\S*|close \S+ at \d\S*)$/.test(only) &&
+    !/ M\d+ /.test(t) &&
+    !/ (?:longs?|shorts?|win\w*|los\w*|gewinne?r\w*|verlier\w*|big\w*|small\w*|groesst\w*|kleinst\w*|last|letzte\w*|oldest|newest|first|only|einzige\w*|meisten|most|fallende\w*|steigende\w*|falling|rising|im plus|im minus) /.test(
+      t,
+    ) &&
+    figs[0]! % ONE === ZERO &&
+    trades.filter((p) => [figs[0]!, figs[0]! * 1000n].some((x) => x * 3n > p * 2n && x * 2n < p * 3n)).length > 1
+  )
+    return true;
+  // "Stop 11 target 15" on something that costs 8: a price that can't be is no percent.
+  for (const m of t.matchAll(
+    / (stop|stopp|sl|target|ziel|tp) (?:(?:at|bei|auf|to|on|is) )?N(\d+)(?! (?:percent|prozent|points?|punkte?|below|above|under|over|unter|ueber|away|dollars?|cents?)) /g,
+  )) {
+    const v = figureAt(Number(m[2]));
+    if (
+      v &&
+      wants.length === 1 &&
+      !/ C\d+ /.test(t) &&
+      wants.some((w) => {
+        if (w.is === 'ask') return false;
+        const line = w.line.toLowerCase(),
+          now = markOf(line),
+          at = new RegExp(` ${/^(?:t|z)/.test(m[1]!) ? 'target' : 'stop'} (\\d+(?:\\.\\d+)?)(%?)(?= |,|$)`).exec(line);
+        return (
+          !!now &&
+          !!at &&
+          v < now * 3n &&
+          v * 3n > now &&
+          (at[2] === '%' ? parse(at[1]!) === v : !figs.some((x) => x === parse(at[1]!) || x * 1000n === parse(at[1]!)))
+        );
+      })
+    )
+      return true;
+  }
   if (!/ (?:if|when|whenever|once|as soon as|the moment|wenn|falls|sobald|tell|alert|alarm|sag|bescheid|notify|ping|warn|should) /.test(t))
     return false;
   return [...t.matchAll(TOWARDS), ...t.matchAll(TOWARDS_DE)].some((m) => {

@@ -281,7 +281,7 @@ function either(
   if (a === undefined || b === undefined || a > now === b > now) return text;
   const [high, low] = a > b ? [a, b] : [b, a],
     fig = (v: Amount): string => `N${figures.push({ is: 'N', v: toStep(m, v), or: [] }) - 1}`;
-  return ` set the stop of ${named(p.market)} to ${fig(p.dir === 1 ? low : high)} and set the target of ${named(p.market)} to ${fig(p.dir === 1 ? high : low)} `;
+  return ` set the stop of ${named(p.market)} to ${fig(p.dir === 1 ? low : high)} and the target to ${fig(p.dir === 1 ? high : low)} `;
 }
 /** "Bet 50 that btc hits 52k": up or down follows from the price now, and there it is won. */
 function betOn(text: string, figures: Figure[], coins: readonly Coin[], mark: (id: MarketId) => Amount | null): string {
@@ -431,6 +431,16 @@ export function worthOf(
   }
   // ---- from where they got in
   // Another amount beside them is the size of a new trade, and its entry is still to come.
+  // "Sol stop 5 percent from entry": on the side where a stop of that trade has to stand.
+  if (s.pos.length)
+    text = text.replace(
+      / (stop|stopp|sl|target|ziel|tp)((?: [^ ]+){0,6}?) ([CDN]\d+)(?: (?:dollars?|bucks|usd))? (?:away from|from|off|von|vom)(?= (?:(?:my|the|mein\w*|dem|den|der) )*(?:entry|einstieg|einstand|kaufpreis|where i (?:got in|bought|opened)) )/,
+      (hit, what: string, between: string, fig: string) => {
+        const names = [...new Set((text.match(/ M\d+(?= )/g) ?? []).map((x) => x.trim()))],
+          those = names.length ? s.pos.filter((p) => names.some((m) => idsOf(m).includes(p.market))) : s.pos;
+        return those.length === 1 ? ` ${what}${between} ${fig} ${(those[0]!.dir === 1) === what.startsWith('s') ? 'below' : 'above'}` : hit;
+      },
+    );
   const rest = text
     .replace(FROM_ENTRY, ' ')
     .replace(/ (?:stop|stopp|sl|target|tp|ziel)(?: (?:at|to|auf|bei|zu|loss|is|of))* [NDCR]\d+(?= )/g, ' ');
@@ -469,7 +479,11 @@ export function worthOf(
     x = [...text.matchAll(/ (X\d+)(?= )/g)];
   if (all && x.length === 1 && / (?:leverage|hebel|lever) /.test(text) && !/ [NDCSM]\d+ /.test(text) && s.pos.length > 1)
     text = ` ${s.pos.map((p) => `set the leverage of ${named(p.market)} to ${x[0]![1]}`).join(' and ')} `;
-  return text;
+  // "Swap my eth for sol", where eth is a trade and not a coin that has a worth of its own.
+  return text.replace(
+    /^((?: (?:please|bitte|ok|so|can you|kannst du))*) (?:swap|exchange|trade|switch|tausch\w*)(?: (?:my|mein\w*|all my|the|bitte|mal))+ (M\d+)(?: (?:position|long|coins?))? (?:for|into|to|gegen|in)(?: (?:a|an|some))* (M\d+)(?: (?:um|ein))?(?= (?:[,.!] )*$)/,
+    (hit, a: string, m: string, n: string) => (m === n ? hit : `${a} close my ${m} and buy ${n}`),
+  );
 }
 /** "Add 100 to my sol trade", which is a short: it gets larger the way it goes. */
 export function addedTo(s: Mine, given: string, figures: Figure[], coins: readonly Coin[]): string {
@@ -482,14 +496,19 @@ export function addedTo(s: Mine, given: string, figures: Figure[], coins: readon
       if (!p) return hit;
       const way = p.dir === 1 ? 'long' : 'short';
       // "Add 50 percent to my eth": half as much again.
-      return fig[0] === 'C'
-        ? ` ${way} N${figures.push({ is: 'N', v: mul(p.size, f.v) / 100n, or: [] }) - 1} coins ${m}`
+      return fig[0] === 'C' || fig[0] === 'S'
+        ? ` ${way} N${figures.push({ is: 'N', v: mul(p.size, f.v) / (fig[0] === 'C' ? 100n : 1n), or: [] }) - 1} coins ${m}`
         : ` ${way} ${m} with ${fig}`;
     },
     text = given
       .replace(
-        / (?:increase|grow|raise|up|bump up|boost|vergroesser\w*|erhoeh\w*|stock\w*)(?: (?:my|the|mein\w*|den|die|das|der|size|of))* (M\d+)(?: (?:trade|position|posi|long|short|size))* (?:by|um) ([CND]\d+)(?: (?:dollars?|bucks|auf))*(?= (?:[,.!]|and|und|please|bitte|$))/,
+        / (?:increase|grow|raise|up|bump up|boost|vergroesser\w*|erhoeh\w*|stock\w*)(?: (?:my|the|mein\w*|den|die|das|der|size|of))* (M\d+)(?: (?:trade|position|posi|long|short|size))* (?:by|um)(?: (?:a|die|ein))? ([CNDS]\d+)(?: (?:dollars?|bucks|auf))*(?= (?:[,.!]|and|und|please|bitte|$))/,
         (hit, m: string, fig: string) => by(hit, fig, m),
+      )
+      // "Make my eth 20 percent bigger", "make my eth bigger by half".
+      .replace(
+        / (?:make|mach\w*)(?: (?:my|the|mein\w*|den|die|das|mal|bitte))* (M\d+)(?: (?:trade|position|posi|long|short|size))* (?:(?:um |by )?(?:a |die |ein )?([CDS]\d+) (?:bigger|larger|groesser)|(?:bigger|larger|groesser) (?:by|um) (?:a |die |ein )?([CDS]\d+))(?= (?:[,.!]|and|und|please|bitte|$))/,
+        (hit, m: string, a: string | undefined, b: string | undefined) => by(hit, a ?? b!, m),
       )
       .replace(
         / (?:(?:my|the|mein\w*|den|die|das|der) )*(M\d+)(?: (?:trade|position|posi|long|short))* (?:nochmal |noch |bitte )*(?:um|by) ([CND]\d+)(?: (?:dollars?|bucks))? (?:aufstock\w*|vergroesser\w*|erhoeh\w*|bigger|larger|groesser(?: machen)?)(?= )/,

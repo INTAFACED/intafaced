@@ -5,8 +5,9 @@
  */
 import type { Market, MarketId } from '../../plug';
 import type { Heard, Want } from '../../plug/heard';
-import { ONE, type Look, type Mine } from './seen';
+import { ONE, parse, type Look, type Mine } from './seen';
 import { ruled, strictly, type Hows, type Ruled } from './talk';
+import { saidIn } from './talk-asides';
 import { amiss, never, passed, ruledOut } from './talk-check';
 import { repeats, timed, trails } from './talk-later';
 import { minded } from './talk-mine';
@@ -51,7 +52,7 @@ export interface Looked {
   readonly seen: readonly Seen[];
 }
 export function looked(s: Mine, look: Look, all: readonly Market[], sentence: string, here: MarketId | null): Looked {
-  const taken = widened(minded(s, all, take(sentence, all), look.mark), all);
+  const taken = widened(minded(s, all, saidIn(sentence, take(sentence, all)), look.mark), all);
   return { taken, seen: sightOf(s, look, all, taken, here) };
 }
 /** Where the name of a market stands among the words. */
@@ -125,6 +126,8 @@ export function readingOf(s: Mine, look: Look, all: readonly Market[], { taken, 
           all.find((x) => x.kind === 'perp' && line.startsWith(`tell me when ${x.base.toLowerCase()} `));
         return m ? look.mark(m.id) : null;
       },
+      s.orders.flatMap((o) => (o.price ? [parse(o.price)] : [])),
+      s.pos.flatMap((p) => look.mark(p.market) ?? []),
     )
   )
     return { is: 'unread', heard: null, p, asks: false, odd: [], unused, double };
@@ -294,6 +297,21 @@ const cannot = (w: Want): boolean =>
   w.is === 'ask' && /not at the close of a candle|isn’t possible here|wait for a price here, not for a time/.test(w.words);
 /** "0.5 btc in usd": a sum, and the box works it out. */
 const SUM = / N\d+ M\d+ (?:in|to|into|nach|as) (?:usd|usdt|usdc|dollars?|eur|euros?|chf|gbp|pounds?|D\d+|F\d+) $/;
+/** "If btc falls below 47, close my eth", "verkaufe eth wenn es 5 Prozent steigt": the whole sentence, and each word of it is known. */
+const ONE_WISH = [
+    '(?:long|short|buy) M\\d+ for D\\d+(?:(?: with)? X\\d+| (?:stop|target) (?:at )?[CRN]\\d+)*',
+    'close (?:[SCD]\\d+ of )?(?:my )?M\\d+(?: at N\\d+)?',
+    'set the (?:stop|target) of M\\d+ to (?:[NC]\\d+|entry)',
+    'set the stop of M\\d+ to N\\d+ and the target to N\\d+',
+    'remove the (?:stop|target) of M\\d+',
+    'set the leverage of M\\d+ to X\\d+',
+  ].join('|'),
+  WHOLE = [
+    new RegExp(`^ (?:${ONE_WISH})(?:(?: (?:and|,|then))+ (?:${ONE_WISH}))+ (?:\\. )?$`),
+    /^ set the stop of M\d+ to N\d+ and the target to N\d+ (?:\. )?$/,
+    /^ (?:if|when|once|as soon as|wenn|sobald|falls) M\d+ (?:(?:hits|reaches|gets|goes|falls|drops|rises|climbs|to|at|below|under|above|over|auf|unter|ueber|down|up) )+[NDC]\d+ (?:(?:faellt|steigt|ist|geht) )?, close my M\d+ (?:\. )?$/,
+    /^ (?:sell|close|verkauf|verkaufe|schliess|schliesse) (?:my |mein\w* )?M\d+ (?:when|if|once|wenn|sobald|falls) (?:it|es|er|sie|der kurs|the price) (?:um |by )?(?:(?:rises|falls|drops|climbs) (?:by )?C\d+|C\d+ (?:steigt|faellt)) (?:\. )?$/,
+  ];
 /** Neither of them is sure. */
 const AGAIN: Heard = { wants: [{ is: 'ask', words: 'I’m not sure I got that right. Say it once more, shorter.', next: [] }], sure: 2 };
 
@@ -338,13 +356,56 @@ export function rulesOf(s: Mine, { heard, behind }: Ruled, { taken }: Looked): R
   const bad = (h: Heard | null): boolean => !!h && never(s, asSaid(taken), h.wants, namedIn(taken));
   return bad(heard) ? { heard: AGAIN, behind: null } : { heard, behind: bad(behind) ? null : behind };
 }
-/** Null: nothing in it is about an order, and it isn't a sentence either. */
+/** Words a wish begins with. */
+const BIDS =
+    /^(?:(?:please|pls|bitte|ok|okay|so|hey|just|can you|could you|kannst du|also|and|und|then|dann)[, ]+)*(?:buy|get|grab|sell|close|cancel|cut|take|move|set|put|add|raise|lower|make|long|short|flip|turn|open|stop|tell me|let me know|alert|ping|cover|exit|trim|reduce|remove|kauf|kaufe|hol|hole|verkauf|verkaufe|schlie(?:ß|ss)e?|mach|mache|nimm|setz|setze|zieh|ziehe|leg|lege|geh|pack|stell|stelle|storniere?|l(?:ö|oe)sche?|dreh|drehe|sag|melde|erh(?:ö|oe)he|reduziere?|gib|steck|stecke)(?= )/i,
+  /** Where somebody begins to say why. */
+  WHY =
+    /^(?:ich|i|i'm|im|i've|ive|i'll|weil|because|cause|cos|since|denn|it|its|it's|that|that's|thats|he|she|my|der|die|das|er|sie|es|ist|wir|we|before|bevor)$/i,
+  /** What may say something about the wish itself, so that it can't be left out. */
+  WEIGHS =
+    /(?<!\p{L})(?:not|no|n't|\p{L}+n['’]?t|nicht|kein\p{L}*|nie|never|nee|nein|but|aber|only|nur|if|wenn|falls|when|sobald|or|oder|else|sonst|unless|until|bis|except|au(?:ß|ss)er|maybe|vielleicht|eventuell|should|soll\p{L}*|would|w(?:ü|ue)rde\p{L}*|k(?:ö|oe)nnte\p{L}*|might|instead|statt\p{L}*|lieber|rather|actually|eigentlich|mean|meant|mein\p{L}{0,2} ich|meinte|sorry|wait|warte|forget|vergiss|mind|said|says|told|sagt\p{L}*|meint\p{L}*|thought|dachte|did|hatte|habe? .* (?:ge\p{L}+|ver\p{L}+)|yesterday|gestern|last|letzte\p{L}*|ago|tomorrow|morgen|later|sp(?:ä|ae)ter|tonight|heute abend|stop\p{L}*|target|ziel|limit|leverage|hebel|margin|long|longs|short|shorts|buy|sell|close|half|h(?:ä|ae)lfte|third|quarter|all|alle\p{L}*|both|beide\p{L}*|rest|double|doppelt|triple|percent|prozent|euros?|pounds?|francs?|franken|yen|wrong|falsch|too|zu|leave|keep|lass\p{L}*|behalt\p{L}*|already|schon|bereits|pending|correct|right|hinfällig|nichts|nothing)(?!\p{L})/iu;
+/** What somebody wants, and behind it why: "move my stop to break even ich will nicht mehr …". The wish alone, where the reason has no figure, no market and no word that could change it. */
 export function hear(s: Mine, look: Look, all: readonly Market[], sentence: string, how: Hows): Heard | null {
+  const whole = heardIn(s, look, all, sentence, how);
+  if (
+    !whole?.wants.length ||
+    whole.wants.some((w) => w.is !== 'ask' || !w.words.startsWith('I’m not sure')) ||
+    !BIDS.test(sentence.trim()) ||
+    sentence.length > 300
+  )
+    return whole;
+  const words = sentence.trim().split(/\s+/),
+    cuts = words.flatMap((w, i) => (i >= 3 && words.length - i >= 3 && WHY.test(w.replace(/[^\p{L}'’]/gu, '')) ? [i] : [])).slice(0, 4);
+  for (const i of cuts) {
+    const why = words.slice(i).join(' ');
+    if (/\d/.test(why) || WEIGHS.test(why)) continue;
+    const { figures, coins } = take(why, all);
+    if (figures.length || coins.length) continue;
+    const wish = heardIn(
+      s,
+      look,
+      all,
+      words
+        .slice(0, i)
+        .join(' ')
+        .replace(/[\s,;–-]+$/, ''),
+      how,
+    );
+    if (wish?.wants.length && wish.wants.every((w) => w.is !== 'ask')) return wish;
+  }
+  return whole;
+}
+/** Null: nothing in it is about an order, and it isn't a sentence either. */
+function heardIn(s: Mine, look: Look, all: readonly Market[], sentence: string, how: Hows): Heard | null {
   const first = ruled(s, look, all, sentence, how);
   // A name to look for, a room, a payment: no sentence about a trade, and nothing for the model. And what can't be read yet can't be judged yet.
   if (!first.heard || first.heard.wants.some(early)) return first.heard;
   const sight = looked(s, look, all, sentence, how.here ?? null),
     rules = rulesOf(s, first, sight);
+  // Said in so few words that nothing is left to weigh.
+  if (WHOLE.some((x) => x.test(sight.taken.text)) && rules.heard?.wants.length && !questions(rules.heard))
+    return able(rules.heard, asSaid(sight.taken));
   const model = net;
   if (!model || sentence.length > 700) return able(rules.heard, asSaid(sight.taken));
   if (sight.seen.length > 160 || SUM.test(sight.taken.text)) return able(rules.heard, asSaid(sight.taken));

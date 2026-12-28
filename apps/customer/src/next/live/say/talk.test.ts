@@ -161,6 +161,28 @@ it.each<[string, ...string[]]>([
   ['make my eth position 1 eth', '… long exactly 0.5 ETH-PERP'],
   ['notify me if my eth trade is down 50 dollars', 'tell me when eth falls to 1480'],
   ['btc 100 at 48k 100 at 47k and 100 at 46k', 'buy BTC-USDC $100 at 48000', 'buy BTC-USDC $100 at 47000', 'buy BTC-USDC $100 at 46000'],
+  // Written out before anybody reads it: money of their own, steps, and the way a trade stands.
+  ['100 bucks of btc and 200 of sol', 'buy BTC-USDC $100', '… long SOL-PERP $200'],
+  ['eth tp 50% 1700, rest 1800', 'close 50% ETH-PERP at 1700', 'close ETH-PERP at 1800'],
+  ['short sol with 200 of my own money at 5x', '… short SOL-PERP $1000 5x'],
+  ['triple my sol short', '… short exactly 20 SOL-PERP'],
+  ['set the stop on my eth 1 percent tighter', 'ETH-PERP stop 1515'],
+  ['stop on all my longs at entry', 'BTC-PERP stop entry', 'ETH-PERP stop entry'],
+  ['make my eth leverage half', '?'],
+  ['forget the btc thing, buy 100 of eth', 'buy ETH-USDC $100'],
+  ["don't buy ether yet, wait till it's back down to fifteen hundred then buy one", 'buy exactly 1 ETH-USDC at 1500'],
+  ['cancel my btc order and put it at 44k instead', 'move btc order to 44000'],
+  // Told, not moved. And who expects a fall buys nothing.
+  ['cancel the order at 45k and let me know if btc hits 46k instead', 'cancel BTC-PERP', 'tell me when btc falls to 46000'],
+  ['gold is about to crash, get me in with 300', '… short xyz:GOLD-PERP $300'],
+  ['i dont think sol will drop, get me in for 200', '?'],
+  // Passed already, more than there is, a market nobody named, one of two prices, other money.
+  ['buy btc if it falls to 60000', '?'],
+  ['sell 2 eth', '?'],
+  ['short the weakest one', '?'],
+  ['btc stop 47k oder 48k', '?'],
+  ['let my winners run', '?'],
+  ['kauf für 300 mäuse btc', '?'],
   // What nothing here can do, and what hangs on something that got lost: never something else instead, and never at once.
   ['close my trades at 5pm', '?'],
   ['buy 50 of btc every day', '?'],

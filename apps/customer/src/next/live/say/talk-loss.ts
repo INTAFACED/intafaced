@@ -21,6 +21,8 @@ const IF = '(?:if|once|when|as soon as|the moment|wenn|sobald|falls)',
     '(?:solls (?:zu|weg|dicht)(?: sein)?|take it|take the money|take the profit|take profit|cash (?:me )?out|cash it in|nimms mit|nimm (?:ihn |es |den gewinn |die )?mit|i want out|i want to be out|i need out|get me out|take me out|im (?:out|gone|done|off)|close it|close|sell it|sell|dump it|kill it|cut it|shut it(?: down)?|bail|ill (?:sell|close|bail)|(?:will|moechte|moecht|wuerd) ich (?:da )?(?:raus|draussen(?: sein)?|weg|aussteigen)|ich will (?:da )?(?:raus|draussen sein|weg|aussteigen)|bin ich (?:raus|draussen|weg)|steig ich aus|geh ich raus|hol mich raus|(?:ist|dann ist) (?:schluss|ende|feierabend|sense|aus)|soll (?:er|sie|es|der|die|das|der trade) (?:zugehen|zu|raus|weg|dicht)|mach(?:e|st du)? (?:(?:ihn|es|sie|das|den|die|den trade|alles|mein\\w*|M\\d+|short|long|trade) )+(?:zu|dicht|weg)|verkauf\\w*|schliess\\w*|zumachen|dichtmachen|rausgehen|aussteigen|raus damit|weg damit|raus|zu)',
   OF =
     '(?: (?:of|from|with|aus|beim|bei|mit|von|vom|it|this|that|the|my|dem|der|den|die|das|mein\\w*|trade|position|long|short|coin|one|then|dann|bitte|please|damit|da|there|M\\d+))*';
+/** "Ab jetzt nicht mehr als 50": what is lost already doesn't count. */
+const HERE = / (?:from here|from now|from this point|from today|ab jetzt|ab hier|ab heute|von hier|von jetzt|vom jetzigen \w+) /;
 const COND = `${IF}((?: (?:${WHO}|${MORE}|${ALL}|${BAD}|${GOOD})){0,9}) ${SUM}((?: (?:${MORE}|${ALL}|${BAD}|${GOOD}|dollars?|bucks|usd|on|mit|bei|beim|in|the|my|dem|der|den|auf|auf dem|ist|is|bin|hat|hab|habe|macht|mache|bringt|im|trade|position|long|short|it|him|M\\d+))*)`,
   AFTER = new RegExp(
     ` ${COND}(?: ,)?(?: (?:then|dann|please|bitte|just|einfach|so))* ${OUT}${OF}(?= (?:[,.!?]|$|and|und|weil|because|cause|denn))`,
@@ -144,17 +146,17 @@ export function dollarsLost(
   // "Cap my loss on hype at thirty bucks", "don't let hype cost me more than 45 all told": nothing else is said in it.
   const only = [...text.matchAll(/ ([A-Z])(\d+)(?= )/g)].filter((m) => m[1] !== 'M');
   if (only.length === 1 && /[DN]/.test(only[0]![1]!) && CAPPED.test(text) && LOSS.test(text) && !ELSE.test(text)) {
-    const at = stop(whose(text), `${only[0]![1]!}${only[0]![2]!}`, 'loss');
+    const at = stop(whose(text), `${only[0]![1]!}${only[0]![2]!}`, `loss${HERE.test(text) ? ' from here' : ''}`);
     if (at) return `${at} `;
   }
   // "Stop bei eth so, dass ich höchstens 40 Dollar verliere", "put the stop on hype where I lose 40 at most".
   const so = SO_THAT.exec(text);
   if (so) {
-    const at = stop(whose(so[0]), (so[1] ?? so[2])!, `loss ${so[0]}`);
+    const at = stop(whose(so[0]), (so[1] ?? so[2])!, `loss ${so[0]}${HERE.test(text) ? ' from here' : ''}`);
     if (at) return text.replace(so[0], at);
   }
   const c = MOST.exec(text);
-  return c ? text.replace(MOST, (hit) => stop(whose(hit), (c[1] ?? c[2])!, 'loss') ?? hit) : text;
+  return c ? text.replace(MOST, (hit) => stop(whose(hit), (c[1] ?? c[2])!, `loss${HERE.test(text) ? ' from here' : ''}`) ?? hit) : text;
 }
 
 /** Somebody who wants to be told, and about what they have. */

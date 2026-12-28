@@ -3,7 +3,7 @@
  * it means, before any rule reads the sentence. Where more than one of theirs fits, the words stay as they were said.
  */
 import type { Market, MarketId } from '../../plug';
-import { mul, ONE, parse, ZERO, type Amount, type Mine } from './seen';
+import { mul, ONE, parse, toStep, ZERO, type Amount, type Mine } from './seen';
 import { plainer } from './talk-asides';
 import { inSteps } from './talk-parts';
 import { settled } from './talk-several';
@@ -123,7 +123,7 @@ export function minded(s: Mine, all: readonly Market[], taken: Taken, mark: (id:
           : 1
         : new RegExp(` (?:${DOWNS})(?= )`).test(from)
           ? -1
-          : what === 'stop' && / (?:tighter|enger|closer|naeher|nachziehen|nachzieh) /.test(from)
+          : what === 'stop' && / (?:tighter|tighten|enger|closer|naeher|nachziehen|nachzieh) /.test(from)
             ? dir
             : what === 'stop' && / (?:wider|weiter weg|lockerer|looser) /.test(from)
               ? -dir
@@ -135,6 +135,17 @@ export function minded(s: Mine, all: readonly Market[], taken: Taken, mark: (id:
         return [f.v, f.v * 1000n, ...f.or].includes(at);
       }),
       figs = figs0.length === 2 && stands.length === 1 ? figs0.filter((m) => m !== stands[0]) : figs0;
+    // "Raise my eth stop by 1 percent", "btc ziel um 2 prozent höher": from where it stands, and not from the price.
+    const part =
+      / (?:by|um|up|down|higher|lower|another|noch|nochmal|weitere) C(\d+)(?= )/.exec(from) ??
+      / C(\d+) (?:higher|hoeher|lower|tiefer|niedriger|tighter|enger|wider)(?= )/.exec(from);
+    if (way && part && what !== 'order' && !figs0.length && (from.match(/ [CXRSF]\d+(?= )/g) ?? []).length === 1 && !NO_STEP.test(from)) {
+      const p = s.pos.find((x) => ours(x.market) && (what === 'stop' ? x.stop : x.target))!,
+        k = coins.flatMap((c) => c.ms).find((x) => x.id === p.market) ?? all.find((x) => x.id === p.market),
+        exact = at + (BigInt(way) * at * figures[Number(part[1])]!.v) / (100n * ONE);
+      if (exact > ZERO)
+        return ` set the ${what} of ${named(p.market)} to N${figures.push({ is: 'N', v: k ? toStep(k, exact) : exact, or: [] }) - 1} `;
+    }
     if (
       !way ||
       figs.length !== 1 ||
@@ -145,6 +156,12 @@ export function minded(s: Mine, all: readonly Market[], taken: Taken, mark: (id:
       return from;
     const v = figures[Number(figs[0]![2])]!.v;
     // A price is near the one that stands there, and a step is far below it.
+    // "Too high, take 52" is where it goes: 52,000.
+    if (
+      (v < 1000n * ONE && v * 1000n * 4n > at * 3n && v * 1000n * 3n < at * 4n) ||
+      / (?:zu|too|bit) (?:hoch|tief|niedrig|high|low|far|close|tight|eng|knapp|weit|nah) /.test(from)
+    )
+      return from;
     if (v <= ZERO || v * 8n > at || new RegExp(` (?:to|auf|at|bei|zu|nach) ${figs[0]![1]!}${figs[0]![2]!} `).test(from)) return from;
     const to = `N${figures.push({ is: 'N', v: at + BigInt(way) * v, or: [] }) - 1}`;
     if (figs !== figs0 && names.length < 2) {
@@ -361,6 +378,52 @@ export function minded(s: Mine, all: readonly Market[], taken: Taken, mark: (id:
       return ` ${p && p.dir < 0 ? 'short' : p ? 'long' : 'buy'} N${figures.push({ is: 'N', v: had, or: [] }) - 1} coins of ${m}`;
     },
   );
+  // "Lower the leverage on eth by 1", "double the leverage on btc": from what it is.
+  if (
+    / (?:leverage|hebel) /.test(text) &&
+    !/ (?:actually|sod|leave|lass\w*|forget|vergiss|never ?mind|nvm|no|nee|nein|wait|warte|doch|not|nicht|to double|auf doppelt|auf das doppelte|long|short|buy|kauf\w*|if|when|wenn|and|und) /.test(
+      text,
+    )
+  ) {
+    const ms = [...new Set(text.match(/ M\d+(?= )/g))].map((m) => m.trim()),
+      p =
+        ms.length === 1
+          ? s.pos.find((x) => coins[Number(ms[0]!.slice(1))]?.ms.some((k) => k.id === x.market))
+          : ms.length
+            ? undefined
+            : s.pos.length === 1
+              ? s.pos[0]
+              : undefined,
+      figs = [...text.matchAll(/ ([NDCSXRF])(\d+)(?= )/g)],
+      by = / (?:by|um) [NX](\d+)(?= )/.exec(text),
+      up = / (?:raise|increase|up|higher|hoch|rauf|erhoeh\w*|bump|crank|hoeher|more|add) /.test(text),
+      down = / (?:lower|reduce|decrease|cut|drop|down|runter|senk\w*|reduzier\w*|verringer\w*|tiefer|less|niedriger) /.test(text),
+      to = !p
+        ? null
+        : by && figs.length === 1 && up !== down
+          ? p.lev + (up ? 1n : -1n) * figures[Number(by[1])]!.v
+          : !figs.length && / (?:double|verdopp\w*) /.test(text)
+            ? p.lev * 2n
+            : (figs.length === 1 &&
+                  figs[0]![1] === 'S' &&
+                  figures[Number(figs[0]![2])]!.v * 2n === ONE &&
+                  / S\d+ (?:of |von |vom )?(?:(?:the|my|den|mein\w*) )*(?:leverage|hebel) | (?:leverage|hebel)(?: (?:to|on|auf|by|um|in))* S\d+ /.test(
+                    text,
+                  )) ||
+                (!figs.length && / (?:halve|halbier\w*) /.test(text))
+              ? p.lev / 2n
+              : null;
+    if (p && to !== null)
+      return {
+        ...given,
+        text:
+          to >= ONE && to % ONE === ZERO
+            ? ` set the leverage of ${named(p.market)} to X${figures.push({ is: 'X', v: to, or: [] }) - 1} `
+            : ' change the leverage ',
+        figures,
+        coins,
+      };
+  }
   // "Triple my btc": twice as much again.
   text = text.replace(
     / (?:triple|treble|verdreifach\w*)(?: (?:up|down|on|the|my|mein\w*|den|die|das|bitte|mal|size|of))* (M\d+)(?: (?:short|long|position|trade|bag|stack))*(?= )(?! (?:leverage|hebel|margin|stop|target))/,
@@ -522,7 +585,7 @@ export function minded(s: Mine, all: readonly Market[], taken: Taken, mark: (id:
     !/ (?:[NDXFSM]\d+|close|sell|verkauf\w*|schliess\w*|dump|without|ohne|except|ausser|but) /.test(text)
   )
     text = text.replace(
-      / (?:all|alle|every|each|both|beide|meine|my)(?: (?:of|my|the|mein\w*|die|den|open|offenen?))* (longs?|shorts?)(?: (?:trades?|positions?|positionen))?(?= )/,
+      / (?:all|alle|every|each|both|beide|meine|my)(?: (?:of|my|the|mein\w*|die|den|open|offenen?))* (longs|shorts)(?: (?:trades?|positions?|positionen))?(?= )/,
       (hit, which: string) => {
         const those = s.pos.filter((p) => (p.dir === 1) === which.startsWith('l'));
         return those.length > 1 ? ` ${list(those)}` : hit;
@@ -670,6 +733,10 @@ export function minded(s: Mine, all: readonly Market[], taken: Taken, mark: (id:
       extra.length ||
       span.some(other) ||
       ELSE.test(` ${said} `) ||
+      // "… and let me know if it hits 46k": what is to be told is no new price.
+      / (?:let me know|tell me|alert|notify|ping me|bescheid|alarm|warn mich|melde? dich|heads up|give me a shout)(?= )/.test(
+        ` ${said} `,
+      ) ||
       !WAITING.test(` ${said} `) ||
       !(MOVES.test(` ${said} `) || / (?:to|auf|nach) [ND]\d+$/.test(` ${span.join(' ')}`))
     )

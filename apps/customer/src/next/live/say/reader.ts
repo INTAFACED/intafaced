@@ -538,12 +538,16 @@ function sayMeant(
 
 /** A close that no word asked for: "half my eth" names it, and says nothing about what to do with it. */
 const NAMED_ONLY = /^\s*(?:the |my |die |meine[nr]? )?(?:half|a third|a quarter|hälfte|\d+ ?%)\s+(?:of\s+)?(?:my\s+|the\s+)?[\w:&.-]+\s*$/i;
+/** "Cancel my bitcoin", "take 5 off my hype": the order or the trade, five of them or five dollars? The strict reader takes one of the two. */
+const TWO_WAYS =
+  /^\s*(?:(?:cancel|storniere?)\s+(?:my|mein\w*)\s+[\w:&.-]+|(?:take|knock|nimm)\s+\d+\s+(?:off|von|vom)\s+(?:my\s+|the\s+|mein\w*\s+)?[\w:&.-]+)\s*$/i;
 /** Typed as a line, and nothing in it is open: each word is one the strict reader knows. */
 export const isLine = (said: Said, line: string): boolean =>
   said.draft !== null &&
   said.parts.every((p) => p.means !== null) &&
   !said.problems.some((p) => p.weight === 'stops') &&
-  !(said.draft.do === 'close' && NAMED_ONLY.test(line));
+  !(said.draft.do === 'close' && NAMED_ONLY.test(line)) &&
+  !TWO_WAYS.test(line);
 
 /** The trade that is open, changed: closed, turned, or with another stop. */
 const changes = (d: Draft | null, id: MarketId): boolean =>
