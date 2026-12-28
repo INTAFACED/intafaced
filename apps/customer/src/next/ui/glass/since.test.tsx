@@ -6,6 +6,7 @@ import { expect, test } from 'vitest';
 import type { Account, Change, Event, Holding, Known, Live, Market, Plug, Position, Who } from '../../plug.ts';
 import type { Rest } from '../../plug/rest.ts';
 import { answersFrom } from '../../live/rest/index.ts';
+import * as whole from '../../live/say/whole.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { While as OnPhone } from '../phone/home.tsx';
 import { asked } from './asked.tsx';
@@ -134,6 +135,7 @@ test('after a sale no sum from before it stands on the card, its page or in an a
     markets = fixed<readonly Market[]>([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', group: 'crypto' })]);
   const rest = answersFrom(
     partial<Parameters<typeof answersFrom>[0]>({ who, account, day: change, positions, markets, reach: 0, now: Date.now }),
+    () => whole,
   );
   const plug = partial<Plug>({
     who,
