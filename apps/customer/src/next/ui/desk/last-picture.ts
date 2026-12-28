@@ -83,6 +83,36 @@ export function placeOf(one: Element): Shown['foot'] {
   const { x, y, width, height } = one.getBoundingClientRect();
   return share(x, y, width, height);
 }
+/** What only opens something, and in which part of the page it stands. `frame/last.ts` finds the live one by it, and the test holds them alike. */
+export const nameOf = (one: HTMLElement): string =>
+  `${one.dataset['opens']} ${one.closest('[aria-label]:not([data-opens])')?.getAttribute('aria-label') ?? ''}`;
+/** Everything that takes a press, and what lies over the page with room beside its buttons. */
+const PRESSED = '[data-opens],button,a,input,select,textarea,[role=slider],.dock';
+/** Where a press leads that only opens something, and where one begins that does more: that one is never carried over to the live page. */
+export function pressesOf(room: HTMLElement): NonNullable<Shown['presses']> {
+  return [...room.querySelectorAll<HTMLElement>(PRESSED)].flatMap((one) => {
+    let { left, top, right, bottom } = one.getBoundingClientRect();
+    const within = (by: { left: number; top: number; right: number; bottom: number }): void => {
+      left = Math.max(left, by.left);
+      top = Math.max(top, by.top);
+      right = Math.min(right, by.right);
+      bottom = Math.min(bottom, by.bottom);
+    };
+    within({ left: 0, top: 0, right: innerWidth, bottom: innerHeight });
+    // A row of a list that is pushed up lies under its edge.
+    for (let up = one.parentElement; up && up !== room && right > left && bottom > top; up = up.parentElement)
+      if (!/^(visible)?$/.test(getComputedStyle(up).overflow)) within(up.getBoundingClientRect());
+    if (right - left < 1 || bottom - top < 1) return [];
+    const [x, y, w, h] = share(left, top, right - left, bottom - top).map((n) => Math.round(n * 1e4) / 1e4) as [
+      number,
+      number,
+      number,
+      number,
+    ];
+    // What asks something of them isn't in the picture.
+    return [one.dataset['opens'] && !one.closest('.needs.warm') ? [x, y, w, h, nameOf(one)] : [x, y, w, h]];
+  });
+}
 export const asOf = (at: number): string => `As of ${dayDate(at)}, ${clockTime(at)}`;
 export async function take(user: string | null, market: string): Promise<(Omit<Shown, 'in'> & { readonly picture: Blob }) | null> {
   const desk = document.querySelector<HTMLElement>('#root .summit');
@@ -96,8 +126,9 @@ export async function take(user: string | null, market: string): Promise<(Omit<S
         words: wordsOf(one),
       })),
     foot = placeOf(desk.querySelector('.foot')!),
+    presses = pressesOf(desk),
     is = sign(user);
   const picture = await photo(desk, (copy) => asOld(copy, at));
   // The desk went on being arranged meanwhile.
-  return is === sign(user) ? { at, sign: is, market, boxes, foot, picture } : null;
+  return is === sign(user) ? { at, sign: is, market, boxes, foot, presses, picture } : null;
 }

@@ -8,6 +8,7 @@ import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
 import { memo, useContext, useEffect, useMemo, useState, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { heldOnly } from '../../base/if-moved.ts';
+import { opens } from '../../base/opens.ts';
 import { leadsAtOnce } from '../../base/press.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { coverOf } from '../../base/cover.ts';
@@ -119,6 +120,7 @@ export const Item = ({
       className={`item ${className}`}
       title={title}
       aria-pressed={chosen}
+      data-opens={opens(to)}
       {...(to ? leadsAtOnce(() => open('', to)) : { onClick: press })}
     >
       {children}
@@ -423,6 +425,7 @@ function GlassBody({
                 </span>
               }
               press={reading?.snapshot ? undefined : () => open('', { k: 'worth' })}
+              opens="worth"
             >
               {holdingsTitle}
             </Title>
@@ -481,7 +484,12 @@ const Vial = memo(function Vial({ hideDollars = false }: { hideDollars?: boolean
       </div>
       <div className="keys">
         {big.map((x) => (
-          <button key={x.id} type="button" {...leadsAtOnce(() => open('', x.id === 'USDC' ? { k: 'worth' } : { k: 'coin', id: x.id }))}>
+          <button
+            key={x.id}
+            type="button"
+            data-opens={x.id === 'USDC' ? 'worth' : `coin ${x.id}`}
+            {...leadsAtOnce(() => open('', x.id === 'USDC' ? { k: 'worth' } : { k: 'coin', id: x.id }))}
+          >
             <i style={{ background: shadeOf(x.id, all) }} />
             {x.name}
             <b>
@@ -770,6 +778,7 @@ function Coming({
       style={{ '--rows': all.length } as CSSProperties}
     >
       <Title
+        opens="next"
         press={() => open('', { k: 'next' })}
         more={<span className="dim">{from ?? (h && all.length > fit ? `the next ${fit} of ${all.length}` : 'by itself, from now')}</span>}
       >
@@ -819,6 +828,7 @@ export function While(): JSX.Element {
   return (
     <Pane className="while" label="Since you left">
       <Title
+        opens={away ? 'away' : 'activity'}
         press={() => open('', away ? { k: 'away' } : { k: 'activity' })}
         more={
           is ? (
@@ -1217,6 +1227,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
   return (
     <Pane className="movers" label={busy ? 'Traded most' : 'Moving most'}>
       <Title
+        opens="markets"
         press={() => open('', { k: 'markets' })}
         more={<span className="dim">{busy ? 'in 24 hours' : '24 hours against a usual day'}</span>}
       >

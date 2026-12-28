@@ -33,6 +33,8 @@ const CHOSEN = /^intafaced\.next\..+\.last-account$/;
 const AFTER_MS = 4_000;
 /** So long somebody has seen it, and its small charts are drawn one after the other. */
 export const DRAWN_MS = 1_000;
+/** By then everything on the page is of after a trade, a stop or a payment: each is asked for again at once, and at the latest every two seconds. */
+export const SETTLED_MS = 6_000;
 /** After this long it isn't shown any more (`frame/last.ts`, which comes alone and so says it for itself), and nobody has to come back for it to go. */
 export const TOO_OLD_MS = 7 * 24 * 3_600_000;
 const old = (note: string | null): boolean => {
@@ -75,6 +77,37 @@ export function ofNow(get: Get, { account, holdings, positions, ...others }: Non
   );
 }
 
+/** What an account holds, each part as a short sign that another trade, order or payment changes and a price doesn't. A part nobody has read is left out. */
+export type Stands = Readonly<Record<string, number>>;
+const short = (all: readonly (readonly unknown[])[]): number => {
+  let n = 0;
+  for (const c of JSON.stringify(all)) n = (n * 31 + c.charCodeAt(0)) | 0;
+  return n;
+};
+/** The last trade says it too: somebody can be in and out again between two looks. */
+export function tradesOf(get: Get, { positions, orders, fills }: Pick<Plug, 'positions' | 'orders' | 'fills'>): Stands {
+  const [held, waits, made] = [get(positions), get(orders), get(fills)];
+  return {
+    ...(held.is === 'known' ? { positions: short(held.value.map((p) => [p.market, p.side, p.size, p.entry])) } : {}),
+    ...(waits.is === 'known' ? { orders: short(waits.value.map((o) => [o.id, o.size, o.filled, o.price, o.trigger]).sort()) } : {}),
+    ...(made.is === 'known' ? { fills: short([[made.value[0]?.id]]) } : {}),
+  };
+}
+/** The dollars in trading change with every price, so of those only the trades and the moves tell. */
+export function liesOf(get: Get, holdings: Plug['holdings']): Stands {
+  const all = get(holdings);
+  return all.is === 'known'
+    ? {
+        holdings: short(
+          all.value
+            .flatMap((h) => (h.asset === 'USDC' && h.where === 'trading' ? [] : [[h.asset, h.where, h.amount, h.onItsWay ? 1 : 0]]))
+            .sort(),
+        ),
+      }
+    : {};
+}
+const differs = (a: Stands, b: Stands): boolean => Object.keys(a).some((part) => b[part] !== undefined && a[part] !== b[part]);
+
 export interface Whose {
   /** Null for a visitor, and as long as nobody knows. */
   readonly userId: Store<string | null>;
@@ -85,37 +118,43 @@ export interface Whose {
   readonly hidden: Store<boolean>;
   /** What stands on Home is of now (`ofNow`), or it is a visitor's. */
   readonly fresh: Store<boolean>;
+  /** What is open, waits and was traded. */
+  readonly trades: Store<Stands>;
+  /** What lies where. Home reads it anyway, and nothing else should have to for this. */
+  readonly lies: Store<Stands>;
 }
 /** Gives the picture and what belongs on its note, or null when there is nothing worth keeping. It is asked only while the room stands. */
 export type Draw = (user: string | null) => Promise<{ readonly picture: Blob } | null>;
 
-export function createLastPicture({ userId, visits, account, hidden, fresh }: Whose) {
+export function createLastPicture({ userId, visits, account, hidden, fresh, trades, lies }: Whose) {
   /**
    * The page shows whoever is here now. When that changes, its charts stand as they were until they are drawn again, and a tab that nobody looks at draws
    * nothing. So there is no picture of it until it has been seen since.
    */
   let drawn = true,
-    changes = 0;
-  const changed = (): void => {
+    changes = 0,
+    /** So many orders and payments are on their way. */
+    sending = 0;
+  const changed = (ms = DRAWN_MS): void => {
     const mine = ++changes,
       done = (): void => {
         if (mine === changes) drawn = true;
       };
     drawn = false;
-    requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), DRAWN_MS));
+    requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), ms));
   };
   /** Whose screen this is. Null: nobody can say it yet, or it may not be kept. */
   const whose = (): string | null => {
-    if (hidden.read() || !drawn) return null;
+    if (hidden.read() || !drawn || sending > 0) return null;
     const user = userId.read(),
       now = account.read();
     if (user === null) return visits.read() ? 'visitor' : null;
     return now !== null && keptHere.get(chosenOf(user)) === now ? now : null;
   };
   /** The notes, the files and the picture that may stand on this page right now, each by itself. */
-  const forget = (): void => {
+  const forget = (moved?: true): void => {
     for (const name of notes()) keptHere.drop(name);
-    window.__ifcFrame?.away?.();
+    window.__ifcFrame?.away?.(moved);
     sweep().catch(() => undefined);
   };
   /** Whoever isn't here any more leaves nothing. */
@@ -135,6 +174,38 @@ export function createLastPicture({ userId, visits, account, hidden, fresh }: Wh
     began.clear();
     forget();
   };
+  /** What they hold as this tab knew it last. */
+  let stood: Stands = {};
+  /** Their account isn't any more what the picture shows, so it goes at once: the page may be closed in the next moment. */
+  const moved = (): void => {
+    forget(true);
+    changed(SETTLED_MS);
+  };
+  const moves = (): void => {
+    if (userId.read() === null || account.read() === null) return;
+    const now = { ...trades.read(), ...lies.read() },
+      was = namesOf(userId.read()).flatMap((name): Stands[] => {
+        try {
+          return [(JSON.parse(keptHere.get(name)!) as { stands?: Stands }).stands ?? {}];
+        } catch {
+          return [];
+        }
+      }),
+      another = differs(stood, now);
+    stood = { ...stood, ...now };
+    if (another || was.some((one) => differs(one, now))) moved();
+  };
+  /** An order or a payment leaves. Until its answer is there, and what it changed is read, nothing is kept. */
+  async function sends<T>(send: () => Promise<T>): Promise<T> {
+    sending += 1;
+    moved();
+    try {
+      return await send();
+    } finally {
+      sending -= 1;
+      moved();
+    }
+  }
   const look = (): void => {
     const user = userId.read(),
       now = account.read(),
@@ -148,10 +219,14 @@ export function createLastPicture({ userId, visits, account, hidden, fresh }: Wh
       if (who !== undefined) only(who);
       was = who;
       had = null;
+      stood = {};
     }
     if (user !== null && now !== null) {
       const chosen = chosenOf(user);
-      if (had !== null && now !== had) changed();
+      if (had !== null && now !== had) {
+        changed();
+        stood = {};
+      }
       if (now !== had && (had !== null || keptHere.get(chosen) === (began.get(chosen) ?? null))) keptHere.set(chosen, now);
       had = now;
       // What a note begins with says whose it is.
@@ -159,16 +234,28 @@ export function createLastPicture({ userId, visits, account, hidden, fresh }: Wh
       if (keptHere.get(chosen) === now && namesOf(user).some((name) => keptHere.get(name)?.startsWith(its) === false)) forget();
     }
     if (hidden.read()) forget();
+    moves();
   };
 
   function keep(of: Of, draw: Draw): () => void {
     let stop: (() => void) | null = null,
       over = false;
+    const still = of === 'home' ? lies.watch(moves) : null;
     const timer = setTimeout(
       () =>
         void import('./last-picture-take').then(
           ({ takes }) => {
-            if (!over) stop = takes(() => ({ user: userId.read(), whose: of === 'last' || fresh.read() ? whose() : null }), of, draw);
+            if (!over)
+              stop = takes(
+                () => ({
+                  user: userId.read(),
+                  whose: of === 'last' || fresh.read() ? whose() : null,
+                  changes,
+                  stands: { ...trades.read(), ...lies.read() },
+                }),
+                of,
+                draw,
+              );
           },
           () => undefined,
         ),
@@ -178,6 +265,7 @@ export function createLastPicture({ userId, visits, account, hidden, fresh }: Wh
       over = true;
       clearTimeout(timer);
       stop?.();
+      still?.();
     };
   }
   function start(): () => void {
@@ -185,10 +273,20 @@ export function createLastPicture({ userId, visits, account, hidden, fresh }: Wh
     // Before anybody has said who this is.
     if (notes().some((name) => old(keptHere.get(name)))) forget();
     look();
-    const stops = [userId.watch(look), visits.watch(look), account.watch(look), hidden.watch(look), onForgetDeviceSessionKeys(signedOut)];
+    const stops = [
+      userId.watch(look),
+      visits.watch(look),
+      account.watch(look),
+      hidden.watch(look),
+      trades.watch(moves),
+      onForgetDeviceSessionKeys(signedOut),
+    ];
+    // In a room that isn't Home a payment may have come in meanwhile.
+    addEventListener('pagehide', moves);
     return () => {
+      removeEventListener('pagehide', moves);
       for (const stop of stops) stop();
     };
   }
-  return { keep, start };
+  return { keep, start, sends, moved };
 }

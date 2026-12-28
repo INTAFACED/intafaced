@@ -3,6 +3,7 @@ import { isPart } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
+import { opens } from '../../base/opens.ts';
 import { stopAction, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
@@ -142,7 +143,7 @@ export function Line({
     </>
   );
   return to || press ? (
-    <button type="button" className={cls} aria-pressed={chosen} onClick={() => (to ? open(to, -1) : press?.())}>
+    <button type="button" className={cls} aria-pressed={chosen} data-opens={opens(to)} onClick={() => (to ? open(to, -1) : press?.())}>
       {inside}
     </button>
   ) : (
@@ -165,7 +166,7 @@ export const Title = ({ children, more, to }: { children: ReactNode; more?: Reac
       </>
     );
   return to ? (
-    <button type="button" className="ttl" onClick={() => open(to, -1)}>
+    <button type="button" className="ttl" data-opens={opens(to)} onClick={() => open(to, -1)}>
       {inside}
     </button>
   ) : (
