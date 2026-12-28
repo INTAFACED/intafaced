@@ -1,2 +1,2 @@
-await page.keyboard.press('Enter'); await t.draws(60); await t.snap('limit-review2');
-let y=await page.locator('body').innerText(); const i=y.indexOf('Counts from'); print(y.slice(Math.max(0,i-400), i+500));
+await page.getByRole('button',{name:/^Review/}).or(page.getByRole('option',{name:/Day limit/})).last().click(); await t.draws(60); await t.snap('limit-review3');
+let y=await page.locator('body').innerText(); const i=y.indexOf('Counts from'); print(i<0?y.slice(0,900):y.slice(Math.max(0,i-300), i+600));
