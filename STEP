@@ -1,0 +1,17 @@
+const phone = await open('phone');
+const pause = (tab, ms) => tab.page.waitForTimeout(ms);
+const said = async (tab) => tab.page.evaluate(() => {
+  const r = (s) => { const e = [...document.querySelectorAll(s)].find((x) => x.offsetWidth); return e && { top: Math.round(e.getBoundingClientRect().top), high: Math.round(e.getBoundingClientRect().height), says: e.innerText.replace(/\s+/g, ' ').slice(0, 160) }; };
+  return JSON.stringify({ needs: r('.home .needs'), trades: r('.home .trades'), idle: r('.home .needs-idle'), wh: r('.home .while') });
+});
+print(await phone.long('ETH', 1500, { stop: false }));
+await phone.go('/');
+await pause(phone, 2500);
+print('bare', await said(phone), await phone.snap('phone-needs'));
+print(await phone.close('ETH'));
+print(await phone.long('ETH', 1500, { stop: 2900 }));
+for (const n of [1, 2, 3]) {
+  await phone.go('/');
+  await pause(phone, 1500);
+  print('calm', n, await said(phone), await phone.snap('phone-calm-' + n));
+}
