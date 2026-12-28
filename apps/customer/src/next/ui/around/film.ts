@@ -12,11 +12,18 @@ function thin(): boolean {
 /** Whether films come by themselves here. */
 export const comes = (): boolean => !thin() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** Those that came and wouldn't play, whatever this browser had said of them. */
+const broken = new Set<string>();
+const can = ({ files }: Film): Film['files'] => {
+  const video = document.createElement('video');
+  return files.filter((file) => !broken.has(file.src) && video.canPlayType(file.type));
+};
+/** Whether this browser plays it at all. */
+export const plays = (one: Film): boolean => can(one).length > 0;
 /** The first file that this machine plays without effort, else the last one it plays at all. */
-async function fits({ files }: Film): Promise<Film['files'][number]> {
-  const video = document.createElement('video'),
-    can = files.filter(({ type }) => video.canPlayType(type));
-  for (const file of can) {
+async function fits(one: Film): Promise<Film['files'][number]> {
+  const files = can(one);
+  for (const file of files) {
     try {
       const told = await navigator.mediaCapabilities.decodingInfo({
         type: 'file',
@@ -28,12 +35,20 @@ async function fits({ files }: Film): Promise<Film['files'][number]> {
       break;
     }
   }
-  const last = can.at(-1);
+  const last = files.at(-1);
   if (!last) throw new Error('No film plays here');
   return last;
 }
 
 const here = new Map<Film, Promise<string>>();
+const taken = new Map<Film, string>();
+/** It wouldn't play. True: there is another file of the same film. */
+export function fails(one: Film): boolean {
+  const src = taken.get(one);
+  if (src) broken.add(src);
+  here.delete(one);
+  return !!src && plays(one);
+}
 /** The address of the film in this page's memory. A film that didn't come is asked for anew the next time. */
 export function film(one: Film): Promise<string> {
   let comes = here.get(one);
@@ -41,6 +56,7 @@ export function film(one: Film): Promise<string> {
     comes = (async () => {
       const { src, type } = await fits(one),
         answer = await fetch(src);
+      taken.set(one, src);
       if (!answer.ok) throw new Error(`The film answered ${answer.status}`);
       return URL.createObjectURL(new Blob([await answer.arrayBuffer()], { type: type.split(';')[0]! }));
     })();

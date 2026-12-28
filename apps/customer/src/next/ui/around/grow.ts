@@ -19,14 +19,15 @@ export const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)'
 export function fitted(at: Place, W: number, H: number, size: number, round: number): { transform: string; clipPath: string } {
   const by = Math.max(at.w / W, at.h / H),
     x = at.x + at.w / 2 - (by * W) / 2,
-    y = at.y + at.h / 2 - (by * H) / 2,
+    // Its bar at the top is always seen, as in the films.
+    y = at.y,
     // what of it lies outside of that place, before it is drawn smaller
     side = Math.max(0, (W - at.w / by) / 2),
-    top = Math.max(0, (H - at.h / by) / 2),
+    under = Math.max(0, H - at.h / by),
     n = (v: number): string => (v / size).toFixed(3) + 'px';
   return {
     transform: `translate(${n(x)},${n(y)}) scale(${by.toFixed(6)})`,
-    clipPath: `inset(${n(top)} ${n(side)} round ${n(round / by)})`,
+    clipPath: `inset(0px ${n(side)} ${n(under)} ${n(side)} round ${n(round / by)})`,
   };
 }
 const HALF = '.box:not([hidden]) > .boxHost > .pending';
@@ -47,8 +48,38 @@ export function deskComes(within = 6_000): Promise<HTMLElement | null> {
   });
 }
 
-/** `at`: the place it comes out of, in points of the window. Fulfilled once the desk stands and nothing of this is left on it. */
-export async function grows(desk: HTMLElement, at: Place, round: number): Promise<void> {
+/** One that is still fading is gone before it stands again. */
+let fades: Animation | null = null;
+/**
+ * The living desk in the window, where a film was. It is only shown there: whatever is done to it, its own search line does. What this returns takes it away,
+ * slowly where another picture stands under it by then.
+ */
+export function stands(desk: HTMLElement, at: () => Place, round: () => number): (slowly?: boolean) => void {
+  fades?.finish();
+  const style = desk.style,
+    lie = (): void => {
+      const { transform, clipPath } = fitted(at(), innerWidth, innerHeight, Number(document.documentElement.style.zoom) || 1, round());
+      Object.assign(style, { zIndex: '95', transformOrigin: '0 0', transform, clipPath });
+    };
+  lie();
+  if (!calm()) desk.animate({ opacity: [0, 1] }, { duration: 260, easing: 'ease-out' });
+  addEventListener('resize', lie);
+  const goes = (): void => {
+    removeEventListener('resize', lie);
+    for (const one of ['z-index', 'transform-origin', 'transform', 'clip-path']) style.removeProperty(one);
+  };
+  return (slowly = false) => {
+    if (!slowly || calm()) return goes();
+    const fade = (fades = desk.animate({ opacity: [1, 0] }, { duration: 260, easing: 'ease-out' }));
+    fade.onfinish = () => {
+      fades = null;
+      goes();
+    };
+  };
+}
+
+/** `at`: the place it comes out of, in points of the window. Fulfilled once the desk stands and nothing of this is left on it. `there`: it stands there already. */
+export async function grows(desk: HTMLElement, at: Place, round: number, there = false): Promise<void> {
   const size = Number(document.documentElement.style.zoom) || 1,
     small = fitted(at, innerWidth, innerHeight, size, round),
     way = Math.max(at.x, at.y, innerWidth - at.x - at.w, innerHeight - at.y - at.h),
@@ -58,9 +89,9 @@ export async function grows(desk: HTMLElement, at: Place, round: number): Promis
   const all = calm()
     ? [desk.animate({ opacity: [0, 1] }, { duration: 200, easing: 'ease-out' })]
     : [
-        desk.animate({ opacity: [0, 1] }, { duration: 170, easing: 'ease-out' }),
+        ...(there ? [] : [desk.animate({ opacity: [0, 1] }, { duration: 170, easing: 'ease-out' })]),
         desk.animate(
-          { transform: [small.transform, 'translate(0px,0px) scale(1)'], clipPath: [small.clipPath, 'inset(0px 0px round 0px)'] },
+          { transform: [small.transform, 'translate(0px,0px) scale(1)'], clipPath: [small.clipPath, 'inset(0px 0px 0px 0px round 0px)'] },
           // It is seen for a moment before it goes, so the eye knows what grows.
           { duration: Math.min(820, 660 + way * 0.1), delay: 90, easing: EASE, fill: 'backwards' },
         ),

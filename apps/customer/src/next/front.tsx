@@ -22,6 +22,7 @@ import { flushSync } from 'react-dom';
 import { NARROW, type NextPage } from '../app/next-paths';
 import { stopped } from '../app/stopped';
 import { changedHands, pageSession, signOut } from '../features/session/page-session';
+import { layDesk } from './base/around-desk';
 import { around } from './base/around';
 import type { Visit } from './base/house';
 import { useBorrowed } from './base/borrowed';
@@ -486,11 +487,15 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   );
   // They ask to be shown around from wherever they are. It lies over the desk, so that is where it leads.
   const [, aroundCame] = useState(0);
+  useEffect(() => around.fits(now.is !== 'phone'), [now.is]);
+  const overDesk = useRef(false);
   useEffect(() => {
-    if (shown !== 'open') return;
-    if (now.is === 'phone') return around.over();
+    if (shown !== 'open') return void (overDesk.current = false);
+    // From the search line in it they went to another room: that is where they want to be.
+    if (now.is === 'phone' || (overDesk.current && now.is !== 'desk')) return around.over();
     if (!Around) void bringAround().then(() => aroundCame((n) => n + 1));
-    if (now.is !== 'desk') leave({ room: 'desk' });
+    if (now.is === 'desk') overDesk.current = true;
+    else leave({ room: 'desk' });
   }, [shown, now.is, leave]);
   // The whole door is one step of the browser's back, whatever page of it stands: the room behind it counts on that one.
   const turn = useCallback((part?: DoorPart, going?: string) => {
@@ -638,7 +643,11 @@ export function begin(): void {
   // Whoever is signed in goes to their own account where a visitor stands at the door.
   if (signedIn && came?.signedIn) history.replaceState(null, '', came.signedIn);
   // It ends at the desk, so the desk is what stands behind it.
-  if (around.begin(signedIn) && visitAt(location).room !== 'desk') history.replaceState(null, '', hrefOf({ room: 'desk' }));
+  if (around.begin(signedIn)) {
+    if (visitAt(location).room !== 'desk') history.replaceState(null, '', hrefOf({ room: 'desk' }));
+    // Whoever chose a desk in the film sits down at that one.
+    if (!seat?.desk) layDesk();
+  }
   const door = doorBefore(location, signedIn);
   if (door) history.replaceState(null, '', door);
   const at = visitAt(location),

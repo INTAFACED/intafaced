@@ -50,6 +50,7 @@ import { several } from './several.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
 import { amountOf, describe, meaning } from './words.ts';
+import { around } from '../around.ts';
 import { keys } from '../keys.ts';
 
 // ---------------------------------------------------------------- what the product gives
@@ -247,7 +248,18 @@ export const val = <T>(k: Known<T> | undefined): T | null => (k && 'value' in k 
 const watched = lastPress();
 const list = <T>(l: Live<readonly T[]> | undefined): readonly T[] => (l ? val(l.read()) : null) ?? NONE;
 export const marketsOf = (plug: Plug): Shelf => shelf(list(plug.markets));
-export const placesOf = (h: Host): readonly Place[] => (typeof h.places === 'function' ? h.places() : h.places) ?? NONE;
+/** From every room, so no room has to name it. */
+const AROUND: Place = {
+  id: 'around',
+  title: 'Show me around',
+  kind: 'help',
+  also: 'tour intro onboarding welcome start guide how does this work learn tutorial first steps new here',
+  go: () => around.show(),
+};
+export const placesOf = (h: Host): readonly Place[] => {
+  const own = (typeof h.places === 'function' ? h.places() : h.places) ?? NONE;
+  return around.offers() ? [...own, AROUND] : own;
+};
 
 /** What the box can't tell right now. An empty list must never look like "you have nothing". */
 export function missing(plug: Plug): string[] {

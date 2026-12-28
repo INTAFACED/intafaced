@@ -2,6 +2,7 @@
 import { useContext, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { CopyPart } from '../../plug/copy.ts';
 import type { Device, Devices, Gain, Key, Reach, Telling as Told, Trader, WayIn } from '../../plug/person.ts';
+import { around } from '../../base/around.ts';
 import { age } from '../../base/format.ts';
 import { firstLook, pageNow } from '../../base/first-look.ts';
 import { useNow } from '../../base/use-live.ts';
@@ -687,6 +688,9 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
         <Row face="what" name="The money here" more="it came from us, to trade with at real prices. It isn’t real money" />
       )}
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
+      {around.offers() ? (
+        <Row face="eye" name="Show me around" more="what is here, in five short films" press={() => around.show()} />
+      ) : null}
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
       {p?.can('close account') ? <Leaving go={go} /> : null}
     </div>

@@ -1,0 +1,35 @@
+/**
+ * What they press is typed into the desk's own search line, letter by letter and with everything it answers on the way. Nothing here runs it: Enter is theirs,
+ * and so is every letter from the first one they type themselves.
+ */
+import { calm } from './grow.ts';
+
+const field = (): HTMLInputElement | null => document.querySelector<HTMLInputElement>('dialog[open] input[role="combobox"]');
+const LETTER_MS = 42;
+
+export function says(words: string, closes: () => void): void {
+  document.querySelector<HTMLElement>('.summit .topbar [data-goes="search"]')?.click();
+  const end = performance.now() + 4_000;
+  const begin = (): void => {
+    const at = field();
+    if (!at) return void (performance.now() < end && setTimeout(begin, 30));
+    at.closest('dialog')?.addEventListener('close', () => setTimeout(closes), { once: true });
+    writes(at, words);
+  };
+  begin();
+}
+function writes(at: HTMLInputElement, words: string): void {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!,
+    theirs = new AbortController(),
+    write = (n: number): void => {
+      if (!at.isConnected || theirs.signal.aborted) return;
+      set.call(at, words.slice(0, n));
+      at.dispatchEvent(new Event('input', { bubbles: true }));
+      if (n < words.length) setTimeout(write, LETTER_MS, n + 1);
+      else theirs.abort();
+    };
+  if (!words) return;
+  at.addEventListener('keydown', () => theirs.abort(), { signal: theirs.signal });
+  if (calm()) write(words.length);
+  else setTimeout(write, 160, 1);
+}

@@ -1,0 +1,174 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { around, SEEN } from '../../base/around.ts';
+import { PAGES } from './pages.ts';
+import Around from './index.tsx';
+
+const REEL = PAGES[0]!.film!;
+let root: Root | null = null,
+  /** What the server does with a film. */ line: 'gives' | 'refuses' | 'hangs' = 'gives',
+  calm = false;
+const played: string[] = [];
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  line = 'gives';
+  calm = false;
+  played.length = 0;
+  vi.stubGlobal('matchMedia', () => ({ matches: calm }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((src: string) =>
+      line === 'hangs'
+        ? new Promise(() => undefined)
+        : Promise.resolve(new Response(line === 'gives' ? src : null, { status: line === 'gives' ? 200 : 404 })),
+    ),
+  );
+  URL.createObjectURL = () => 'blob:film';
+  URL.revokeObjectURL = () => undefined;
+  const media = HTMLMediaElement.prototype;
+  media.canPlayType = () => 'probably';
+  media.play = function () {
+    played.push(this.getAttribute('aria-label') ?? '');
+    return Promise.resolve();
+  };
+  media.pause = () => undefined;
+  // The page behind it: a desk that stands. What moves is over at once.
+  Element.prototype.animate = () =>
+    ({ cancel: () => undefined, finish: () => undefined, finished: Promise.resolve() }) as unknown as Animation;
+  Element.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
+  document.body.innerHTML = '<div class="summit"><div class="topbar"><button class="search"></button></div><div class="box"></div></div>';
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  around.over();
+  document.body.replaceChildren();
+  localStorage.clear();
+  sessionStorage.clear();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+async function opens(page = 0) {
+  const at = document.body.appendChild(document.createElement('div'));
+  around.show();
+  root = createRoot(at);
+  await act(async () => root!.render(<Around />));
+  await wait(100);
+  for (let i = 0; i < page; i++) await press(i ? 'Continue' : 'Get started');
+}
+const live = (what: string) => [...document.querySelectorAll<HTMLElement>(`.ar ${what}`)].filter((one) => !one.closest('[inert]'));
+async function press(name: string) {
+  const button = live('button').find((one) => one.textContent === name || one.querySelector('b')?.textContent === name);
+  expect(button, `a button “${name}”`).toBeDefined();
+  await act(async () => button!.click());
+  await wait(100);
+}
+async function key(name: string) {
+  await act(async () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })));
+  await wait(100);
+}
+const headline = () => live('h1').map((one) => one.textContent);
+const film = () => live('.ar-film video')[0] as HTMLVideoElement;
+/** Which picture stands there: the film itself, its first one or its finished one. */
+const seen = () => {
+  const all = live('.ar-film > .shown');
+  return all.at(-1)!.tagName === 'VIDEO' ? 'film' : all.at(-1)!.getAttribute('src') === REEL.last ? 'finished' : 'first';
+};
+const everywhere = [0, ...PAGES.map((_, i) => i + 1)];
+
+// Catches: somebody trapped in the window, on whatever page of it, with or without a film.
+for (const how of ['gives', 'hangs'] as const)
+  it.each(everywhere.flatMap((page) => ['Skip', 'Escape'].map((out) => [out, page] as const)))(
+    `%s on page %i leads to their desk while the line ${how} films, and it doesn't come back`,
+    async (out, page) => {
+      line = how;
+      await opens(page);
+      if (out === 'Skip') await press(out);
+      else await key(out);
+      await wait(50);
+      expect(around.read()).toBeNull();
+      expect(document.activeElement?.className).toBe('search');
+      expect(localStorage.getItem(SEEN)).toBe('seen');
+      expect(sessionStorage.length).toBe(0);
+    },
+  );
+
+it('leads through every page and back again, and ends at the desk', async () => {
+  await opens();
+  expect(headline()).toEqual(['Welcome to INTAFACED']);
+  await press('Get started');
+  for (const [i, page] of PAGES.entries()) {
+    expect(headline()).toEqual([page.headline]);
+    if (page.film) expect(played.at(-1)).toBe(page.shows);
+    await press(i === PAGES.length - 1 ? 'Back' : 'Continue');
+  }
+  for (const page of PAGES.slice(0, -1).reverse()) {
+    expect(headline()).toEqual([page.headline]);
+    await press('Back');
+  }
+  expect(headline()).toEqual(['Welcome to INTAFACED']);
+  for (let i = 0; i <= PAGES.length; i++) await key('Enter');
+  await wait(50);
+  expect(around.read()).toBeNull();
+});
+
+it('plays the step that is pressed, and the arrows go from step to step and then to the next page', async () => {
+  await opens(1);
+  const [first, second] = PAGES[0]!.steps;
+  expect(seen()).toBe('film');
+  await press(second!.title);
+  expect(film().currentTime).toBe(second!.from);
+  await key('ArrowLeft');
+  expect(film().currentTime).toBe(first!.from);
+  for (const step of PAGES[0]!.steps.slice(1)) {
+    await key('ArrowRight');
+    expect(film().currentTime).toBe(step.from);
+  }
+  await key('ArrowLeft');
+  await key('ArrowLeft');
+  await key('ArrowLeft');
+  expect(film().currentTime).toBe(first!.from);
+  await key('ArrowLeft');
+  expect(headline()).toEqual(['Welcome to INTAFACED']);
+});
+
+it('rests on its finished picture with Replay', async () => {
+  await opens(1);
+  expect(live('.ar-again:not([hidden])')).toEqual([]);
+  await act(async () => void film().dispatchEvent(new Event('ended')));
+  expect(live('.ar-again:not([hidden])').map((one) => one.textContent)).toEqual(['Replay']);
+  expect(seen()).toBe('film');
+  const before = played.length;
+  await press('Replay');
+  expect(played.length).toBe(before + 1);
+});
+
+// Catches: an empty window, or steps nobody can read, where a film is refused, never comes or can't be played.
+it.each(['refuses', 'hangs', 'breaks', 'reduced motion'] as const)(
+  'shows the finished picture and every word where the film %s',
+  async (how) => {
+    if (how === 'reduced motion') calm = true;
+    else if (how !== 'breaks') line = how;
+    await opens(1);
+    if (how === 'hangs') {
+      expect(seen()).toBe('first');
+      await wait(3_600);
+    }
+    // Both of its files, one after the other.
+    if (how === 'breaks')
+      for (const _ of REEL.files) {
+        await act(async () => void film().dispatchEvent(new Event('error')));
+        await wait(100);
+      }
+    expect(seen()).toBe('finished');
+    for (const step of live('.ar-steps span')) expect(step.style.opacity).toBe('1');
+    expect(live('.ar-steps b').map((one) => one.textContent)).toEqual(PAGES[0]!.steps.map((one) => one.title));
+    if (how === 'reduced motion') expect(fetch).not.toHaveBeenCalled();
+  },
+);

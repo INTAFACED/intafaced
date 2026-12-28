@@ -13,7 +13,10 @@ export interface Page {
   readonly steps: readonly Step[];
   /** What the film shows, for whoever can't see it. */
   readonly shows: string;
-  readonly film: Film;
+  /** Without one their own living desk stands in its place. */
+  readonly film?: Film;
+  /** What they may say themselves, in the desk's real search line. Each works for whoever has no account. */
+  readonly tries?: readonly string[];
 }
 export interface Film {
   /** Smallest first. The first one that this machine plays without effort is taken. */
@@ -49,5 +52,13 @@ export const PAGES: readonly Page[] = [
     shows:
       'A trading desk. A layout is picked from a list and four charts take their places. A second chart and an order book are added, moved and made larger, and the desk is saved under the name Morning.',
     film: of(deskAv1, deskH264, deskFirst, deskLast),
+  },
+  {
+    id: 'search',
+    headline: 'Just type it',
+    line: 'One line finds, builds and\nanswers. Try one.',
+    steps: [],
+    shows: 'Your own desk, with live prices.',
+    tries: ['gold', '10 charts majors 15m', 'btc 1m 15m 4h with book'],
   },
 ];

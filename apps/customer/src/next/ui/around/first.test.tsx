@@ -1,0 +1,76 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { around } from '../../base/around.ts';
+import first, { HELLO, largest } from './first.ts';
+import Around, { large } from './index.tsx';
+
+let root: Root | null = null;
+const ahead = () => document.getElementById('around-ahead');
+const stands = async () => {
+  const at = document.body.appendChild(document.createElement('div'));
+  around.show();
+  root = createRoot(at);
+  await act(async () => root!.render(<Around />));
+};
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  // happy-dom's own `cancel` leaves an error behind; a browser's doesn't.
+  Element.prototype.animate = () => ({ cancel: () => undefined, finished: Promise.resolve() }) as unknown as Animation;
+  // No film plays here.
+  HTMLMediaElement.prototype.canPlayType = () => '';
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  around.over();
+  document.body.replaceChildren();
+  localStorage.clear();
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+// Catches: a first picture that isn't the one the window begins with, so that the welcome jumps as soon as the app is here.
+it('is the very picture that the window begins with', async () => {
+  first();
+  const drawn = ahead()!.querySelector('.ar-window')!;
+  expect([...drawn.children].map((one) => one.className)).toEqual(['pane', 'edge', 'edge wide', 'rim', 'ar-inside']);
+  await stands();
+  expect(ahead()).toBeNull();
+  const hello = document.querySelector('.ar-hello')!;
+  const told = (from: Element) =>
+    [...from.children].map((one) => [one.tagName, one.textContent, Object.fromEntries([...one.attributes].map((a) => [a.name, a.value]))]);
+  expect(told(hello)).toEqual(told(Object.assign(document.createElement('div'), { innerHTML: HELLO })));
+  expect(document.querySelector('.ar')!.classList).not.toContain('comes');
+});
+
+it.each([
+  [1440, 900, 2],
+  [1710, 980, 2],
+  [1280, 720, 1],
+  [5120, 1440, 1],
+])('has the window’s size at %i × %i, %i dots a point', (w, h, dots) => {
+  vi.stubGlobal('innerWidth', w);
+  vi.stubGlobal('innerHeight', h);
+  vi.stubGlobal('devicePixelRatio', dots);
+  expect(largest()).toBeCloseTo(large(), 9);
+});
+
+// Catches: a press on the welcome before the app is here that goes lost.
+it.each([
+  ['Get started', 'Your desk, your way'],
+  ['', 'Welcome to INTAFACED'],
+])('“%s” pressed before the app is here counts once it is', async (press, then) => {
+  first();
+  for (const one of ahead()!.querySelectorAll('button')) if (one.textContent === press) one.click();
+  await stands();
+  const now = [...document.querySelectorAll('.ar h1')].filter((one) => !one.closest('[inert]'));
+  expect(now.map((one) => one.textContent)).toEqual([then]);
+});
+
+it('goes out of the way of the page’s own word that something is missing', async () => {
+  first();
+  document.body.append(Object.assign(document.createElement('div'), { id: 'stopped' }));
+  await vi.waitFor(() => expect(ahead()).toBeNull());
+});

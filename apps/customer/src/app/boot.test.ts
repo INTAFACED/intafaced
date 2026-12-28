@@ -2,19 +2,60 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Rolldown } from 'vite';
 import { appChunks, bootScript } from './boot';
+
+/** Something this browser keeps from an earlier visit. Without it whoever opens `/` is new here, and is shown around over the desk. */
+const BEEN_HERE = 'intafaced.next.candles';
+beforeEach(() => localStorage.setItem(BEEN_HERE, '{}'));
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** What each page of the app starts with. */
 const both = (name: string) => [`/${name}.js`, `/${name}.css`, `/${name}.woff2`];
 const FILES = { desk: both('desk'), home: both('home'), phone: both('phone'), door: both('door') };
 
+const FRAME = 'var deskFrame = function (is) { return drawFrame(is); };';
+
 afterEach(() => {
   vi.unstubAllGlobals();
-  document.head.querySelectorAll('link').forEach((one) => one.remove());
+  localStorage.clear();
+  sessionStorage.clear();
+  Reflect.deleteProperty(globalThis, '__ifcAround');
+  document.head.querySelectorAll('link, script').forEach((one) => one.remove());
 });
+
+// Catches: somebody who has been here, comes for one certain market, or holds a phone, met by the welcome for new people; somebody new who gets another page's
+// files, or an empty desk before it; and a reload in the middle of it that throws them out.
+it.each([
+  ['somebody new', '/', '', 1440, {}, true, 'desk'],
+  ['somebody new', '/home', '', 1440, {}, true, 'desk'],
+  ['somebody new', '/trade/futures', '?utm_source=x', 1440, {}, true, 'desk'],
+  ['somebody new on a phone', '/', '', 393, {}, false, 'phone'],
+  ['somebody new with a link to a market', '/trade/futures', '?symbol=ETH-PERP', 1440, {}, false, 'desk'],
+  ['somebody new at a coin', '/coin/BTC', '', 1440, {}, false, 'home'],
+  ['somebody who was here', '/', '', 1440, { kept: BEEN_HERE }, false, 'home'],
+  ['somebody who has seen it', '/', '', 1440, { kept: 'intafaced.next.around' }, false, 'home'],
+  ['somebody in the middle of it', '/trade/futures', '', 1440, { kept: 'intafaced.next.around', at: '2' }, true, 'desk'],
+] as [string, string, string, number, { kept?: string; at?: string }, boolean, keyof typeof FILES][])(
+  'the welcome, before any file is here: %s at %s%s in a window of %i',
+  (_who, pathname, search, width, is, welcomed, own) => {
+    localStorage.clear();
+    if (is.kept) localStorage.setItem(is.kept, 'seen');
+    if (is.at) sessionStorage.setItem('intafaced.next.around.at', is.at);
+    const draw = vi.fn(() => true);
+    vi.stubGlobal('drawFrame', draw);
+    vi.stubGlobal('navigator', {});
+    vi.stubGlobal('location', { pathname, search, hash: '' });
+    vi.stubGlobal('screen', { width: 1440, height: 900 });
+    vi.stubGlobal('innerWidth', width);
+    new Function(bootScript(FILES, FRAME, [], undefined, undefined, '/welcome.js'))();
+    expect([...document.head.querySelectorAll('script')].map((one) => one.getAttribute('src'))).toEqual(welcomed ? ['/welcome.js'] : []);
+    expect(draw).toHaveBeenCalledTimes(welcomed ? 0 : 1);
+    const asked = [...document.head.querySelectorAll('link')].map((one) => one.getAttribute('href'));
+    expect(asked).toEqual(expect.arrayContaining(both(own).slice(0, 2)));
+  },
+);
 
 it('keeps the no-eval setting ahead of the app module', () => {
   expect(readFileSync(join(here, '../../index.html'), 'utf8')).toMatch(
@@ -52,7 +93,6 @@ it.each([
 
 // Catches: the desk's frame over another page, any frame over the door or over the film's last picture; a page without letters, or with letters that wait behind the
 // app's scripts; and a frame that breaks and takes the page's files with it.
-const FRAME = 'var deskFrame = function (is) { return drawFrame(is); };';
 it.each([
   ['/trade/futures', '', 1440, 'desk', true],
   ['/trade/futures', '', 1440, 'desk', 'as somebody who has its files'],
