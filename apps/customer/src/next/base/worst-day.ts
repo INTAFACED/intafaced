@@ -10,7 +10,7 @@
 import { NO_STOP_FALLBACK_MOVE, wouldWorstDayForceClose } from '@intafaced/contracts/no-stop-gate';
 import type { Dec, Position, Time } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
-import { add, cmp, div, inUnits, isDec, min, mul, round, sign, sub, toStep } from './dec.ts';
+import { add, cmp, div, inUnits, isDec, max, min, mul, round, sign, sub, toStep } from './dec.ts';
 import { money } from './format.ts';
 import { stopNoun } from './stop-words.ts';
 
@@ -219,10 +219,26 @@ export const worstDayFromPastPrices = (past: PastDailyPrices, now: Time): WorstD
 export const worstDayFromVenueCandles = (candles: readonly VenueDailyCandle[], now: Time): WorstDayMove =>
   worstDayFromBars(dailyBars(candles), now);
 
+/** What an isolated trade has behind it: its margin and what it made since, or its margin where that isn't read. */
+function ownBehind({ margin, profit }: Pick<Position, 'margin' | 'profit'>): Dec | null {
+  if (!isDec(margin)) return null;
+  const now = isDec(profit) ? add(margin, profit) : margin;
+  return sign(now) > 0 ? now : margin;
+}
+/**
+ * What the cross trades among `open` share: the worth of the account without what lies behind its isolated trades. That is in the worth too, and only its own
+ * trade can lose it. Null: nobody knows.
+ */
+export function sharedOf(worth: Dec | null, open: readonly Pick<Position, 'marginMode' | 'margin' | 'profit'>[]): Dec | null {
+  if (worth === null || !isDec(worth)) return null;
+  const own = open.filter((one) => one.marginMode === 'isolated').map(ownBehind);
+  return own.includes(null) ? null : max('0', sub(worth, add('0', ...(own as Dec[]))));
+}
+
 /**
  * Maximum dollar amount the person can really lose from right now on `bareSize` of `pos`.
  * - Isolated margin: at most current isolated backing (`margin + profit`, or `margin` if profit unread).
- * - Cross margin: at most current trading account `equity`.
+ * - Cross margin: at most what all cross trades share (`sharedOf`). '0' where that is nothing: the figures don't fit together, and no sum is said.
  * - Longs: price cannot drop below 0, so also never above `bareSize * mark`.
  * - Liquidation cap: when the exchange risk model already computed a tighter liquidation ceiling (`liqCap`), respect it.
  */
@@ -242,12 +258,9 @@ export function maxRealLossForPosition(
   };
 
   if (pos.marginMode === 'isolated') {
-    if (isDec(pos.margin)) {
-      const isoBacking = isDec(pos.profit) ? add(pos.margin, pos.profit) : pos.margin;
-      if (sign(isoBacking) > 0) tighten(isoBacking);
-      else if (sign(pos.margin) > 0) tighten(pos.margin);
-    }
+    tighten(ownBehind(pos));
   } else if (equityCoversMarket) {
+    if (equity !== null && isDec(equity) && sign(equity) <= 0) return '0';
     tighten(equity);
   }
 

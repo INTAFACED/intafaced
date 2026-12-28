@@ -92,32 +92,26 @@ const coin = (id: MarketId): string =>
 const listOf = (id: MarketId): string => (id.includes(':') ? id.slice(0, id.indexOf(':')) : '');
 
 export interface Behind {
-  readonly equity?: Dec | null;
-  /** What stands behind the shared trades of each list, where the exchange keeps them apart. */
+  /** What the money is worth that a cross trade in each market shares (`behindEach` in `aside.ts`). */
   readonly backingEquity?: Readonly<Record<MarketId, Dec | null>> | null;
+  /** Each list of markets has money of its own. Otherwise every cross trade shares the same, whatever list its market is on. */
+  readonly apart?: boolean;
   readonly worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null;
 }
 /** The trades without a stop among these. One whose stops couldn't be read is none of them: nobody may say that it has none. */
-export function bareTradesOf(positions: readonly Position[], { equity = null, backingEquity, worstDay }: Behind): BareTrade[] {
+export function bareTradesOf(positions: readonly Position[], { backingEquity, apart = false, worstDay }: Behind): BareTrade[] {
   return positions.flatMap((p) => {
     if (p.guardsRead !== 'known' || coverOf(p).is !== 'none') return [];
-    const apart = !!backingEquity && Object.hasOwn(backingEquity, p.market);
-    const money = apart ? (backingEquity[p.market] ?? null) : equity;
+    const money = backingEquity?.[p.market] ?? null;
     return [
       {
         coin: coin(p.market),
         side: p.side,
         bareSize: p.size,
         mark: p.mark,
-        maxLoss: maxRealLossForPosition(p, p.size, money, null, apart || !p.market.includes(':')),
+        maxLoss: maxRealLossForPosition(p, p.size, money, null, true),
         worstDay: worstDay?.[p.market] ?? null,
-        pool:
-          p.marginMode === 'isolated'
-            ? null
-            : {
-                id: apart ? listOf(p.market) : p.market.includes(':') ? p.market : '',
-                money: apart || !p.market.includes(':') ? money : null,
-              },
+        pool: p.marginMode === 'isolated' ? null : { id: apart ? listOf(p.market) : '', money },
       },
     ];
   });

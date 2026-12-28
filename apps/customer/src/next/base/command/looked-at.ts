@@ -1,5 +1,6 @@
 /** The same questions about an account that somebody only looks at: a public one, borrowed or pasted. It says whose answer it is, and offers no order. */
 import type { Live, MarketId, Plug, Position } from '../../plug.ts';
+import { behindEach } from '../aside.ts';
 import { lookedWalk } from '../bare-trades.ts';
 import { borrowedNow } from '../borrowed.ts';
 import { coverOf } from '../cover.ts';
@@ -75,7 +76,7 @@ export function lookedAtAnswer(p: Plug, q: Question, now: number): Row | null {
   const worth = current(desk.account),
     // Nobody can set a stop there, so no trade leads anywhere.
     picture = stopsPicture(
-      { now, positions: open, equity: worth?.inTrading ?? accountAmount(worth, 'equity') },
+      { now, positions: open, equity: worth?.inTrading ?? accountAmount(worth, 'equity'), backingEquity: behindEach(worth, open) },
       { market: null, stake: null, leads: false },
       'said',
       true,
@@ -90,7 +91,7 @@ export function lookedAtAnswer(p: Plug, q: Question, now: number): Row | null {
   // Only a yes-or-no question about being safe gets a "no". "Am I in trouble?" would hear the opposite of the truth, so it gets the fact alone.
   if (!de) {
     // The window and the desk say the same: it is the verdict of that desk itself.
-    const walk = current(desk.walkAway)?.walk ?? lookedWalk(open, { equity: accountAmount(worth, 'equity') }, true)!;
+    const walk = current(desk.walkAway)?.walk ?? lookedWalk(open, {}, true)!;
     if (walk.is === 'not yet' && q.direct) return drawn(`${whose}no. ${walk.line}`);
     return drawn(whose + walk.line.replace(/^(?:The|Its|Every) /, (word) => word.toLowerCase()));
   }
