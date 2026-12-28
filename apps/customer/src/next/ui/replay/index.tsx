@@ -17,6 +17,7 @@ import {
   standOn,
   type Outcome,
 } from '../../base/recorded';
+import { endReplay } from '../../base/replay-of';
 import { useLive } from '../../base/use-live';
 import type { Live, Plug } from '../../plug';
 import type { CopyNow } from '../../plug/copy';
@@ -888,6 +889,8 @@ export function ReplayRoom({
                   className="press"
                   onClick={() => {
                     setClearedTradeKey(propTradeKey);
+                    // Also when this room breaks and opens again.
+                    endReplay();
                   }}
                 >
                   Open your costliest ten minutes
