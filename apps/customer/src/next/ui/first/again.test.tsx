@@ -10,6 +10,7 @@ import type { Page } from '../columns/trail.ts';
 import { Opens, useOpens } from '../phone/opens.ts';
 import { Around, CostliestTenMinutes, FirstHome, ReadLine } from './book.tsx';
 import type { First } from './entry.ts';
+import { askedSource, endReplay } from '../../base/replay-of.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -200,6 +201,64 @@ it('an account that is only read still leads to its costliest ten minutes, and s
   expect(line?.textContent).toMatch(/^This account had ten costly minutes: .+, \d\d:\d\d\. What would you have done\?/);
   act(() => line!.click());
   expect(went).toEqual(['replay']);
+  act(() => root.unmount());
+});
+
+// Catches: "This account had ten costly minutes" on a copy before anybody had looked, and its press asking for the copy's own minutes instead (#19944).
+it.each([
+  ['a borrowed account', { address: null, book: 'public-1' }, { book: 'public-1' }],
+  [
+    'a pasted account',
+    { address: '0x2222222222222222222222222222222222222222', book: null },
+    { address: '0x2222222222222222222222222222222222222222' },
+  ],
+])('the copy of %s offers the ten minutes of the account it came from, and only once there are some', (_which, whose, from) => {
+  const went: string[] = [],
+    asked: unknown[] = [],
+    began = cell<number | null>({ is: 'loading' }),
+    plug = partial<Plug>({
+      replay: partial<NonNullable<Plug['replay']>>({ ahead: (one) => (asked.push(one), began) }),
+      quotes: cell(known({})),
+      markets: cell(known([])),
+      who: cell({ is: 'loading' }),
+      positions: cell(known([])),
+      holdings: cell(known([])),
+      orders: cell(known([])),
+      account: cell(known(worth('5200'))),
+    }),
+    made = partial<Copied>({ address: whose.address, at: READ, copied: READ, past: null }),
+    of = (found: Found | null) =>
+      partial<First>({ active: true, copied: true, waits: false, now: { at: 'copied', made, found, asks: null, refused: null } }),
+    box = document.createElement('div'),
+    root = createRoot(box),
+    draw = (first: First) =>
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug, leave: (to) => void went.push(to.room) })}>
+            <FirstHome first={first}>
+              <CostliestTenMinutes />
+            </FirstHome>
+          </HouseIs.Provider>,
+        ),
+      ),
+    line = () => box.querySelector('button');
+  draw(of(partial<Found>({ ...whose, at: READ, history: null })));
+  expect(asked).toEqual([from]);
+  expect(line()?.textContent).toContain('Looking for the ten minutes');
+  act(() => began.set(known<number | null>(null)));
+  expect(line()).toBeNull();
+  act(() => began.set({ is: 'unknown', why: '' }));
+  expect(line()).toBeNull();
+  act(() => began.set(known<number | null>(READ)));
+  expect(line()?.textContent).toMatch(/had ten costly minutes: .+, \d\d:\d\d\. What would you/);
+  act(() => line()!.click());
+  expect(went).toEqual(['replay']);
+  expect(askedSource()).toEqual({ from, copied: READ });
+  endReplay();
+
+  // The reading has ended. A pasted address stays with the copy; whose a borrowed one was nobody knows any more, so nothing is offered.
+  draw(of(null));
+  expect(line() !== null).toBe(whose.address !== null);
   act(() => root.unmount());
 });
 

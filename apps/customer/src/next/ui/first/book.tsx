@@ -19,6 +19,7 @@ import { countedIn, madeInCents } from '../../base/total.ts';
 import { accountWord } from '../../base/borrowed.ts';
 import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import { still } from '../../base/known.ts';
+import { askSource } from '../../base/replay-of.ts';
 import type { Known, Live, Plug, Time } from '../../plug.ts';
 import type { Asked } from '../../plug/copy.ts';
 import { Before } from './before.tsx';
@@ -980,12 +981,20 @@ export function Finding({ phone = false }: { phone?: boolean }) {
 /** An amount never leaves its sign on the line before: a word joiner stands between them. */
 const together = (amount: string): string => amount.replace(/^[+−-]/, '$&\u2060');
 
+/** Which public account stands here, also once it is their copy. Neither: nobody knows any more, as with a borrowed one whose reading has ended. */
+function useSource(): { readonly address: string | null; readonly book: string | null } {
+  const { state } = useReading()!;
+  const found = state?.at === 'read' || state?.at === 'copied' ? state.found : null,
+    made = state?.at === 'copied' ? state.made : null;
+  return { address: made?.address ?? found?.address ?? null, book: found?.book ?? null };
+}
+
 const NOBODY_LOOKED: Live<Time | null> = still<Time | null>({ is: 'unknown', why: '' });
 /** The ten minutes of an account that was only read are looked for as soon as it stands here: whoever asks for them has them at once. */
 function useAhead(): Known<Time | null> {
-  const { original, state } = useReading()!;
-  const found = state?.at === 'read' ? state.found : null,
-    [address, book, replay] = [found?.address ?? null, found?.book ?? null, original.replay];
+  const { original } = useReading()!;
+  const { address, book } = useSource(),
+    replay = original.replay;
   const [looking, look] = useState<Live<Time | null>>(NOBODY_LOOKED);
   useEffect(() => {
     const from = address ? { address } : book ? { book } : null;
@@ -994,14 +1003,21 @@ function useAhead(): Known<Time | null> {
   return useLive(looking);
 }
 
-/** Under a read or copied account whose trades are already known: enter Both futures for that exact account. `past`: nothing is open there any more, so this stands here only once such minutes were found. */
+/** Under a read or copied account whose trades are already known: enter Both futures for that exact account. `past`: nothing is open there any more, so this stands here only once such minutes were found. Over a copy the same: its own ten minutes are the person's, not these. */
 export function CostliestTenMinutes({ past = false }: { past?: boolean }) {
-  const { info, borrowed, replay } = useReading()!;
+  const { info, borrowed, replay, state } = useReading()!;
+  const { address, book } = useSource();
+  const copied = state?.at === 'copied' ? state.made.copied : null;
   const seen = useSyncExternalStore(watchRecentReplay, () => recentReplay(info?.address));
   const ahead = useAhead();
   const began = ahead.is === 'known' ? ahead.value : null,
     none = ahead.is === 'known' && ahead.value === null;
-  if (!replay || (past && !began && !seen)) return null;
+  if (!replay || (past && !began && !seen) || (copied !== null && !began && !seen && ahead.is !== 'loading')) return null;
+  const enter = () => {
+    const from = address ? { address } : book ? { book } : null;
+    if (copied !== null && from) askSource({ from, copied });
+    replay();
+  };
   const when = began ? `: ${dateTime(began)}` : '';
   // It says what somebody gets, not what we call it: most people meet this line before they know the room behind it.
   const line = seen
@@ -1014,7 +1030,7 @@ export function CostliestTenMinutes({ past = false }: { past?: boolean }) {
           ? `This account had ten costly minutes${when}. What would you have done?`
           : `You had ten costly minutes${when}. What would you do differently?`;
   return (
-    <button type="button" className="ft-query" onClick={replay}>
+    <button type="button" className="ft-query" onClick={enter}>
       <span>{line}</span>
       <b>↗</b>
     </button>
