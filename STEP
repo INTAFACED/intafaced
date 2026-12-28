@@ -1,5 +1,4 @@
-await page.getByRole('button', { name: 'Desk' }).or(page.getByRole('link', { name: 'Desk' })).first().click(); await page.waitForTimeout(3000);
-await page.getByRole('tab', { name: /^History/ }).or(page.getByRole('button', { name: /^History/ })).first().click(); await page.waitForTimeout(3000);
-await t.snap('g-history');
-for (const tb of await page.locator('table:visible').all()) { const s = (await tb.innerText()); if (/HYPE/.test(s)) print(s); }
-print(await page.getByRole('tab').allInnerTexts());
+const t2 = await home('phone'); const p = t2.page;
+await p.getByRole('button', { name: 'Activity' }).or(p.getByRole('link', { name: 'Activity' })).first().click(); await p.waitForTimeout(4000);
+await t2.snap('g-activity');
+print(new URL(p.url()).pathname, (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1200));
