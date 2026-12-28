@@ -1,2 +1,2 @@
-const wait = (ms) => new Promise((go) => setTimeout(go, ms)); const words = (p = page) => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
-const w = await words(); print('MARK ' + w.match(/Mark ([\d,]+) Index/)?.[1] + ' | ' + (w.match(/Positions.{0,260}/)?.[0]) + ' | SAID ' + w.match(/Your auto-sell sold.{0,120}/)?.[0]);
+const { spawnSync } = await import('node:child_process');
+const r=spawnSync('bash',['-c',`node apps/customer/speed/time.mjs --dist /home/runner/r/now --only "laptop desk" --runs 1 --unlit --line 10,40 --files 2>&1 | cut -c1-150`],{encoding:'utf8',maxBuffer:1<<27}); print(r.stdout.slice(0,14000));
