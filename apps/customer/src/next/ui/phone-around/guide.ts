@@ -88,6 +88,10 @@ export default function guide(): void {
     last = 0,
     next = 0;
   const scene = () => SCENES[at - 1];
+  /** The app stands behind it unpainted: it is covered, and painting its glass for nobody would take the film its smooth movement. */
+  const paints = (yes: boolean): void => {
+    if (root) root.style.visibility = yes ? '' : 'hidden';
+  };
   const draw = (): void => {
     if (!scene()) return;
     draws[at - 1]!(t);
@@ -114,12 +118,17 @@ export default function guide(): void {
     runs = false;
     cancelAnimationFrame(next);
     turned();
-    if (at === SCENES.length) tells({ is: 'ready' });
+    if (at === SCENES.length) {
+      // Its first picture is painted while nothing moves, so the way in is ready.
+      paints(true);
+      tells({ is: 'ready' });
+    }
   };
   const plays = (from: number): void => {
     cancelAnimationFrame(next);
     t = from;
     waits = false;
+    if (at < SCENES.length) paints(false);
     // Whoever asked for less movement gets each picture as it ends.
     if (calm()) t = scene()!.long;
     draw();
@@ -200,6 +209,7 @@ export default function guide(): void {
     shut = true;
     cancelAnimationFrame(next);
     keep(null);
+    paints(true);
     if (root) root.inert = false;
     off.abort();
     seen.disconnect();
@@ -214,6 +224,7 @@ export default function guide(): void {
     // Seen, however the way out goes on from here.
     keep(null);
     host.dataset['leaves'] = '';
+    paints(true);
     if (unusual) draws[at - 1]!(scene()!.long);
     tells({ is: 'leaves', unusual });
     const until = performance.now() + PATIENCE_MS,
@@ -361,6 +372,7 @@ export default function guide(): void {
     if (shut) return;
     document.body.append(host);
     if (root) root.inert = true;
+    paints(false);
     seen.observe(document.body, { childList: true, subtree: true });
     // It opens where they were, after a page that loaded again.
     turnTo(kept());

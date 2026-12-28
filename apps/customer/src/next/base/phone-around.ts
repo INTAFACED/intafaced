@@ -106,7 +106,10 @@ export const phoneAround = {
   over(): void {
     document.getElementById(HOST)?.remove();
     const root = document.getElementById('root');
-    if (root) root.inert = false;
+    if (root) {
+      root.inert = false;
+      root.style.visibility = '';
+    }
     lies = false;
     removeEventListener(HOST, hear);
     try {

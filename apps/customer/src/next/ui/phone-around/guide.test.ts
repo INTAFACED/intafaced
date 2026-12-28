@@ -57,11 +57,13 @@ it.each([
   await opens();
   goes(page);
   expect(root().inert).toBe(true);
+  expect(root().style.visibility).toBe(page < 3 ? 'hidden' : '');
   root().innerHTML = MARKETS;
   press(out);
   await vi.advanceTimersByTimeAsync(2_000);
   expect(host()).toBeNull();
   expect(root().inert).toBe(false);
+  expect(root().style.visibility).toBe('');
   expect(told).toContainEqual({ is: 'leaves', unusual });
   expect(told.at(-1)).toEqual({ is: 'over' });
 });
@@ -79,6 +81,7 @@ it('lets go of an app whose Markets never come, and of one that says itself what
   root().innerHTML = '<p class="waiting"></p>';
   await vi.advanceTimersByTimeAsync(0);
   expect(host()).toBeNull();
+  expect(root().style.visibility).toBe('');
   expect(root().inert).toBe(false);
 });
 
