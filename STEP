@@ -1,0 +1,33 @@
+if ('desk' === 'phone') t = await home('phone');
+const p = t.page, desk = 'desk' === 'desk', kind = desk ? '.last-picture' : '.home-picture';
+const room = desk ? '/trade/futures?symbol=BTC-PERP' : '/home';
+const note = () => p.evaluate((k) => { const n = Object.keys(localStorage).find((x) => x.endsWith(k)); return n ? JSON.parse(localStorage[n]) : null; }, kind);
+const until = async (ask, ms, what) => { for (const end = Date.now() + ms; Date.now() < end; await kit.wait(200)) { const r = await ask(); if (r) return r; } print('NOT: ' + what); return null; };
+const taken = async () => { const r = await until(note, 70000, 'a picture is taken'); await kit.wait(1500); return r; };
+// The app's own code comes four seconds late, as on a slow line.
+let late = 0;
+await p.route('**/assets/start-*.js', async (r) => { await kit.wait(late); await r.continue().catch(() => {}); });
+const back = async (ms) => { late = ms; await p.goto(kit.PUBLIC + room, { waitUntil: 'commit' }); return until(() => p.evaluate(() => performance.getEntriesByType('mark').some((m) => /-last$/.test(m.name))), 8000, 'the picture stands'); };
+const press = async (is, wanted) => {
+  const { width: W, height: H } = p.viewportSize();
+  const spots = is.presses.map(([x, y, w, h, name]) => ({ x: (x + w / 2) * W, y: (y + h / 2) * H, name }));
+  const on = (x, y) => is.presses.findLast(([l, t, w, h]) => x >= l * W && x < (l + w) * W && y >= t * H && y < (t + h) * H)?.[4];
+  const one = spots.find((s) => on(s.x, s.y) === s.name && wanted.test(s.name ?? ''));
+  if (!one) { print('NOT: a place for ' + wanted); return false; }
+  if (t.size === 'phone') await p.touchscreen.tap(one.x, one.y); else await p.mouse.click(one.x, one.y);
+  print('pressed "' + one.name + '"');
+  return true;
+};
+const says = () => p.evaluate(() => [location.pathname + location.search, ...[...document.querySelectorAll('[role=dialog], dialog[open], .stage')].filter((e) => e.checkVisibility()).map((e) => (e.getAttribute('aria-label') ?? '') + ' ' + e.innerText.slice(0, 90).replace(/\s+/g, ' '))].join(' | ') + ' focus: ' + (document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.placeholder ?? document.activeElement?.tagName));
+const shot = async (name) => { await p.screenshot({ type: 'webp', quality: 75, path: kit.here.out + '/' + t.size + '-desk-' + name + '.webp' }).catch(async () => t.snap('desk-' + name)); };
+print(await t.long('BTC', 1000));
+await p.goto(kit.PUBLIC + room); await t.settle();
+for (const n of [1, 2]) {
+  let is = await taken();
+  const b64 = await p.evaluate(async (file) => { const all = await caches.open(file[0]); const r = await all.match(file[1]); const b = new Uint8Array(await r.arrayBuffer()); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); }, is.in);
+  print('file', b64.length);
+  await p.evaluate((b) => { const i = new Image(); i.id = 'kept'; i.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:99999;background:#a00'; i.src = 'data:image/webp;base64,' + b; document.body.append(i); return i.decode(); }, b64);
+  await shot('kept-' + n);
+  await p.evaluate(() => { document.getElementById('kept').remove(); for (const n of Object.keys(localStorage)) if (n.endsWith('.last-picture')) localStorage.removeItem(n); });
+  await p.goto(kit.PUBLIC + room); await t.settle();
+}
