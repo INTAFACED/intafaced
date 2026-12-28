@@ -1,5 +1,11 @@
-import { add, compare, formatAmount, parseAmount, ZERO } from '@intafaced/ledger-client/money';
-import type { RealCandle, RealTrade } from './types.js';
+import {
+  add,
+  compare,
+  formatAmount,
+  parseAmount,
+  ZERO,
+} from "@intafaced/ledger-client/money";
+import type { RealCandle, RealTrade } from "./types.js";
 
 export const DAY_MS = 86_400_000;
 
@@ -23,7 +29,14 @@ function open(rows: RealCandle[], bar: RealCandle, barMs: number): void {
   const last = rows.at(-1);
   if (last)
     for (let openMs = last.openMs + barMs; openMs < bar.openMs; openMs += barMs)
-      rows.push({ openMs, open: last.close, high: last.close, low: last.close, close: last.close, volume: '0.0' });
+      rows.push({
+        openMs,
+        open: last.close,
+        high: last.close,
+        low: last.close,
+        close: last.close,
+        volume: "0.0",
+      });
   rows.push(bar);
 }
 
@@ -31,7 +44,11 @@ function open(rows: RealCandle[], bar: RealCandle, barMs: number): void {
  * External: the exchange's longer bars are exactly its shorter ones joined, leaving out those in which nobody traded: 82 of 82
  * bars in its recorded answers, compared on 24 Dec 2026.
  */
-export function joinBars(parts: readonly RealCandle[], barMs: number, openOf: OpenOf): RealCandle[] {
+export function joinBars(
+  parts: readonly RealCandle[],
+  barMs: number,
+  openOf: OpenOf,
+): RealCandle[] {
   const rows: RealCandle[] = [];
   for (const part of parts) {
     const openMs = openOf(part.openMs);
@@ -43,10 +60,18 @@ export function joinBars(parts: readonly RealCandle[], barMs: number, openOf: Op
       rows[rows.length - 1] = {
         openMs,
         open: last.open,
-        high: compare(parseAmount(part.high), parseAmount(last.high)) > 0 ? part.high : last.high,
-        low: compare(parseAmount(part.low), parseAmount(last.low)) < 0 ? part.low : last.low,
+        high:
+          compare(parseAmount(part.high), parseAmount(last.high)) > 0
+            ? part.high
+            : last.high,
+        low:
+          compare(parseAmount(part.low), parseAmount(last.low)) < 0
+            ? part.low
+            : last.low,
         close: part.close,
-        volume: formatAmount(add(parseAmount(last.volume), parseAmount(part.volume))),
+        volume: formatAmount(
+          add(parseAmount(last.volume), parseAmount(part.volume)),
+        ),
       };
   }
   return rows;
@@ -56,7 +81,15 @@ export function joinBars(parts: readonly RealCandle[], barMs: number, openOf: Op
 export function growBars(
   rows: RealCandle[],
   { timeMs, px, sz }: RealTrade,
-  { barMs, openOf, counts }: { readonly barMs: number; readonly openOf: OpenOf; readonly counts: boolean },
+  {
+    barMs,
+    openOf,
+    counts,
+  }: {
+    readonly barMs: number;
+    readonly openOf: OpenOf;
+    readonly counts: boolean;
+  },
 ): void {
   const last = rows.at(-1);
   const openMs = openOf(timeMs);
@@ -64,7 +97,11 @@ export function growBars(
   if (last?.openMs !== openMs || isEmpty(last)) {
     // The first trade opens a bar, also one that was listed as empty at the price before.
     if (last?.openMs === openMs) rows.pop();
-    open(rows, { openMs, open: px, high: px, low: px, close: px, volume: sz }, barMs);
+    open(
+      rows,
+      { openMs, open: px, high: px, low: px, close: px, volume: sz },
+      barMs,
+    );
     return;
   }
   const price = parseAmount(px);
@@ -73,6 +110,8 @@ export function growBars(
     high: compare(price, parseAmount(last.high)) > 0 ? px : last.high,
     low: compare(price, parseAmount(last.low)) < 0 ? px : last.low,
     close: px,
-    volume: counts ? formatAmount(add(parseAmount(last.volume), parseAmount(sz))) : last.volume,
+    volume: counts
+      ? formatAmount(add(parseAmount(last.volume), parseAmount(sz)))
+      : last.volume,
   };
 }

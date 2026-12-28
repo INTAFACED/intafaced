@@ -2,7 +2,8 @@ const MINUTE_MS = 60_000;
 
 /** What was spent in the last minute, so that the reader stays below the exchange's limits for one address. */
 export class MinuteBudget {
-  private readonly spent: { readonly atMs: number; readonly cost: number }[] = [];
+  private readonly spent: { readonly atMs: number; readonly cost: number }[] =
+    [];
   private total = 0;
 
   constructor(private readonly clock: () => number) {}
@@ -10,7 +11,11 @@ export class MinuteBudget {
   /** How long until this cost fits below the limit; 0 when it fits now. */
   waitMs(cost: number, limit: number): number {
     const now = this.clock();
-    for (let first = this.spent[0]; first !== undefined && first.atMs <= now - MINUTE_MS; first = this.spent[0]) {
+    for (
+      let first = this.spent[0];
+      first !== undefined && first.atMs <= now - MINUTE_MS;
+      first = this.spent[0]
+    ) {
       this.total -= first.cost;
       this.spent.shift();
     }

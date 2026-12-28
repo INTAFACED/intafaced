@@ -6,7 +6,10 @@ export interface RealMarket {
   readonly szDecimals: number;
   readonly maxLeverage: number;
   readonly onlyIsolated: boolean;
-  readonly marginTiers: readonly { readonly from: string; readonly maxLeverage: number }[];
+  readonly marginTiers: readonly {
+    readonly from: string;
+    readonly maxLeverage: number;
+  }[];
 }
 
 export interface RealBook {
@@ -23,7 +26,7 @@ export interface RealTrade {
   readonly id: string;
   readonly px: string;
   readonly sz: string;
-  readonly takerSide: 'buy' | 'sell';
+  readonly takerSide: "buy" | "sell";
   readonly timeMs: number;
 }
 
@@ -71,7 +74,8 @@ export interface MarketReaderEvents {
  * read, so it takes a small share of each minute and nobody waits behind it, `replay` is a ten-minute public lookup on its own budget behind everything live,
  * and `later` is what nobody waits for.
  */
-export type ReadTurn = 'first' | 'person' | 'past' | 'owed' | 'replay' | 'later';
+export type ReadTurn =
+  "first" | "person" | "past" | "owed" | "replay" | "later";
 
 export interface KeptChart {
   readonly coin: string;
@@ -90,7 +94,8 @@ export interface KeptCandles {
   save(charts: readonly KeptChart[]): void;
 }
 
-export type MarketReaderErrorCode = 'refused' | 'busy' | 'down' | 'closed' | 'aborted';
+export type MarketReaderErrorCode =
+  "refused" | "busy" | "down" | "closed" | "aborted";
 
 export class MarketReaderError extends Error {
   constructor(
@@ -100,6 +105,6 @@ export class MarketReaderError extends Error {
     readonly retryAfterMs?: number,
   ) {
     super(message);
-    this.name = 'MarketReaderError';
+    this.name = "MarketReaderError";
   }
 }

@@ -1,7 +1,13 @@
-import { messageOf, type Json } from '@intafaced/venue-hyperliquid/public-wire';
-import { askInfo, intervalMsOf, type InfoAnswer, type InfoRequest, type ReaderFetch } from './door.js';
-import { MinuteBudget } from './pace.js';
-import { MarketReaderError, type ReadTurn } from './types.js';
+import { messageOf, type Json } from "@intafaced/venue-hyperliquid/public-wire";
+import {
+  askInfo,
+  intervalMsOf,
+  type InfoAnswer,
+  type InfoRequest,
+  type ReaderFetch,
+} from "./door.js";
+import { MinuteBudget } from "./pace.js";
+import { MarketReaderError, type ReadTurn } from "./types.js";
 
 /**
  * External: one address may spend a weight of 1,200 a minute on reads. What money and the list of markets need always fits; a
@@ -55,7 +61,14 @@ const BESIDE_WEIGHT = 560;
 const BESIDE_PAST_WEIGHT = 120;
 /** A chart that nobody asked for again in this time has been passed by: it is not read any more. */
 const WANTED_MS = 15_000;
-const TURNS: readonly ReadTurn[] = ['first', 'person', 'past', 'owed', 'replay', 'later'];
+const TURNS: readonly ReadTurn[] = [
+  "first",
+  "person",
+  "past",
+  "owed",
+  "replay",
+  "later",
+];
 
 /** External: the exchange answers at most this many rows to one read. */
 export const CANDLES_PER_READ = 5_000;
@@ -64,11 +77,22 @@ const HOUR_MS = 3_600_000;
 
 /** External: a book weighs 2, most reads 20; candles add 1 for each 60 rows and funding rates, one an hour, 1 for each 20. */
 function weightOf(request: InfoRequest): number {
-  const rows = (most: number, everyMs: number, { startMs, endMs }: { startMs: number; endMs: number }) =>
-    Math.min(most, Math.ceil((endMs - startMs + 1) / everyMs));
-  if (request.type === 'candleSnapshot') return 20 + Math.ceil(rows(CANDLES_PER_READ, intervalMsOf(request.interval), request) / 60);
-  if (request.type === 'l2Book') return 2;
-  return request.type === 'fundingHistory' ? 20 + Math.ceil((rows(FUNDINGS_PER_READ - 1, HOUR_MS, request) + 1) / 20) : 20;
+  const rows = (
+    most: number,
+    everyMs: number,
+    { startMs, endMs }: { startMs: number; endMs: number },
+  ) => Math.min(most, Math.ceil((endMs - startMs + 1) / everyMs));
+  if (request.type === "candleSnapshot")
+    return (
+      20 +
+      Math.ceil(
+        rows(CANDLES_PER_READ, intervalMsOf(request.interval), request) / 60,
+      )
+    );
+  if (request.type === "l2Book") return 2;
+  return request.type === "fundingHistory"
+    ? 20 + Math.ceil((rows(FUNDINGS_PER_READ - 1, HOUR_MS, request) + 1) / 20)
+    : 20;
 }
 
 interface Waiting {
@@ -95,7 +119,16 @@ export interface Asked {
 }
 
 /** What went out in each turn since the last report, and how long the one that waited longest did: it says where a slow minute came from. */
-export type LineReport = Readonly<Record<ReadTurn, { readonly asked: number; readonly weight: number; readonly waitedMs: number }>> & {
+export type LineReport = Readonly<
+  Record<
+    ReadTurn,
+    {
+      readonly asked: number;
+      readonly weight: number;
+      readonly waitedMs: number;
+    }
+  >
+> & {
   readonly waiting: number;
 };
 type Went = { asked: number; weight: number; waitedMs: number };
@@ -146,33 +179,50 @@ export class InfoLine {
    * all of them (`first`): it counts, and never waits for the past of somebody else's. Replay lookups (`replay`) stay strictly behind live traffic
    * on their own small budget and never jump ahead or borrow from `beside`.
    */
-  async room(weight: number, turn: ReadTurn, signal?: AbortSignal): Promise<void> {
-    if (signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
+  async room(
+    weight: number,
+    turn: ReadTurn,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    if (signal?.aborted)
+      throw new MarketReaderError("aborted", "the read was cancelled");
     const askedMs = this.clock();
-    if (turn === 'replay' || turn === 'person') this.accountMs = askedMs;
-    if (turn === 'replay') {
-      await this.queue({ request: null, weight, askedMs, signal }, 'replay').answer;
+    if (turn === "replay" || turn === "person") this.accountMs = askedMs;
+    if (turn === "replay") {
+      await this.queue({ request: null, weight, askedMs, signal }, "replay")
+        .answer;
       return;
     }
-    const most = turn === 'past' ? BESIDE_PAST_WEIGHT : BESIDE_WEIGHT;
-    const full = () => (this.unpaced || turn === 'first' ? 0 : this.beside.waitMs(weight, most));
+    const most = turn === "past" ? BESIDE_PAST_WEIGHT : BESIDE_WEIGHT;
+    const full = () =>
+      this.unpaced || turn === "first" ? 0 : this.beside.waitMs(weight, most);
     for (let waitMs = full(); waitMs > 0; waitMs = full()) {
       await waitWithSignal(waitMs, signal);
       if (this.closed) break;
     }
-    if (signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
+    if (signal?.aborted)
+      throw new MarketReaderError("aborted", "the read was cancelled");
     this.beside.spend(weight);
-    if (turn === 'person') this.accountMs = this.personMs = this.clock();
-    await this.queue({ request: null, weight, askedMs, signal }, turn === 'person' ? 'first' : turn).answer;
+    if (turn === "person") this.accountMs = this.personMs = this.clock();
+    await this.queue(
+      { request: null, weight, askedMs, signal },
+      turn === "person" ? "first" : turn,
+    ).answer;
   }
 
   /** The exchange turned it away for asking too often. That holds for everybody here. */
   held(ms: number): void {
-    this.heldUntilMs = Math.max(this.heldUntilMs, this.clock() + Math.min(ms, HOLD_MAX_MS));
+    this.heldUntilMs = Math.max(
+      this.heldUntilMs,
+      this.clock() + Math.min(ms, HOLD_MAX_MS),
+    );
   }
 
   ask(request: InfoRequest, turn: ReadTurn, signal?: AbortSignal): Asked {
-    return this.queue({ request, weight: weightOf(request), askedMs: this.clock(), signal }, turn);
+    return this.queue(
+      { request, weight: weightOf(request), askedMs: this.clock(), signal },
+      turn,
+    );
   }
 
   report(): LineReport {
@@ -181,34 +231,52 @@ export class InfoLine {
     return { ...went, waiting: this.waiting.size };
   }
 
-  private queue({ request, weight, askedMs, signal }: Pick<Waiting, 'request' | 'weight' | 'askedMs' | 'signal'>, turn: ReadTurn): Asked {
+  private queue(
+    {
+      request,
+      weight,
+      askedMs,
+      signal,
+    }: Pick<Waiting, "request" | "weight" | "askedMs" | "signal">,
+    turn: ReadTurn,
+  ): Asked {
     let one: Waiting;
     const answer = new Promise<Json>((take, refuse) => {
-      one = { request, weight, askedMs, turn, wantedMs: this.clock(), sentMs: null, signal, take, refuse };
+      one = {
+        request,
+        weight,
+        askedMs,
+        turn,
+        wantedMs: this.clock(),
+        sentMs: null,
+        signal,
+        take,
+        refuse,
+      };
       if (this.closed) {
-        refuse(new MarketReaderError('closed', 'the reader is closed'));
+        refuse(new MarketReaderError("closed", "the reader is closed"));
         return;
       }
       if (signal?.aborted) {
-        refuse(new MarketReaderError('aborted', 'the read was cancelled'));
+        refuse(new MarketReaderError("aborted", "the read was cancelled"));
         return;
       }
       if (signal) {
         const onAbort = () => {
           if (!this.waiting.delete(one)) return;
           one.detach = undefined;
-          refuse(new MarketReaderError('aborted', 'the read was cancelled'));
+          refuse(new MarketReaderError("aborted", "the read was cancelled"));
           this.send();
         };
-        signal.addEventListener('abort', onAbort, { once: true });
-        one.detach = () => signal.removeEventListener('abort', onAbort);
+        signal.addEventListener("abort", onAbort, { once: true });
+        one.detach = () => signal.removeEventListener("abort", onAbort);
       }
       this.waiting.add(one);
     });
     const want = (again: ReadTurn) => {
       if (!this.waiting.has(one)) return;
       // what nobody waits for keeps its place in the line, however often our own services come back for it
-      if (again !== 'later') one.wantedMs = this.clock();
+      if (again !== "later") one.wantedMs = this.clock();
       if (TURNS.indexOf(again) < TURNS.indexOf(one.turn)) one.turn = again;
       this.send();
     };
@@ -218,7 +286,7 @@ export class InfoLine {
 
   /** How long until a chart would be read. */
   waitMs(): number {
-    return Math.max(this.waitFor('person', 21), 1_000);
+    return Math.max(this.waitFor("person", 21), 1_000);
   }
 
   close(): void {
@@ -226,39 +294,64 @@ export class InfoLine {
     if (this.timer !== null) clearTimeout(this.timer);
     for (const one of this.waiting) {
       one.detach?.();
-      one.refuse(new MarketReaderError('closed', 'the reader is closed'));
+      one.refuse(new MarketReaderError("closed", "the reader is closed"));
     }
     this.waiting.clear();
   }
 
   private shouldPacePerson(weight: number): boolean {
-    return this.liveBudget.waitMs(weight, AT_ONCE_WEIGHT) > 0 || this.budget.waitMs(weight, TOTAL_PACE_WEIGHT) > 0;
+    return (
+      this.liveBudget.waitMs(weight, AT_ONCE_WEIGHT) > 0 ||
+      this.budget.waitMs(weight, TOTAL_PACE_WEIGHT) > 0
+    );
   }
 
   private waitFor(turn: ReadTurn, weight: number): number {
     const now = this.clock();
     const held = Math.max(0, this.heldUntilMs - now);
     if (this.unpaced) return held;
-    const lineWait = Math.max(held, this.budget.waitMs(weight, turn === 'later' ? this.mostLater(now) : MOST_WEIGHT[turn]));
-    if (turn === 'owed') return Math.max(lineWait, this.owedBudget.waitMs(weight, OWED_WEIGHT));
-    if (turn === 'replay') return Math.max(lineWait, this.replayBudget.waitMs(weight, REPLAY_WEIGHT));
-    return turn === 'person' && this.shouldPacePerson(weight) ? Math.max(lineWait, this.nextPacedMs - now) : lineWait;
+    const lineWait = Math.max(
+      held,
+      this.budget.waitMs(
+        weight,
+        turn === "later" ? this.mostLater(now) : MOST_WEIGHT[turn],
+      ),
+    );
+    if (turn === "owed")
+      return Math.max(lineWait, this.owedBudget.waitMs(weight, OWED_WEIGHT));
+    if (turn === "replay")
+      return Math.max(
+        lineWait,
+        this.replayBudget.waitMs(weight, REPLAY_WEIGHT),
+      );
+    return turn === "person" && this.shouldPacePerson(weight)
+      ? Math.max(lineWait, this.nextPacedMs - now)
+      : lineWait;
   }
 
   private mostLater(now: number): number {
     if (now - this.accountMs < ACCOUNT_LEFT_MS) return LATER_BESIDE_ACCOUNT;
-    return now - this.personMs < PEOPLE_LEFT_MS ? LATER_BESIDE_PEOPLE : MOST_WEIGHT.later;
+    return now - this.personMs < PEOPLE_LEFT_MS
+      ? LATER_BESIDE_PEOPLE
+      : MOST_WEIGHT.later;
   }
 
   private bookGoes({ request, weight }: Waiting): boolean {
-    if (request?.type !== 'l2Book' || this.clock() < this.heldUntilMs) return false;
-    return this.bookBudget.waitMs(weight, BOOK_WEIGHT) === 0 && this.budget.waitMs(weight, MOST_WEIGHT.first + BOOK_WEIGHT) === 0;
+    if (request?.type !== "l2Book" || this.clock() < this.heldUntilMs)
+      return false;
+    return (
+      this.bookBudget.waitMs(weight, BOOK_WEIGHT) === 0 &&
+      this.budget.waitMs(weight, MOST_WEIGHT.first + BOOK_WEIGHT) === 0
+    );
   }
 
   /** The best of each turn, the first turn first. */
   private next(): Waiting[] {
     const before = (a: Waiting, b: Waiting): boolean =>
-      a.turn === 'later' || a.turn === 'past' || a.turn === 'owed' || a.turn === 'replay'
+      a.turn === "later" ||
+      a.turn === "past" ||
+      a.turn === "owed" ||
+      a.turn === "replay"
         ? a.wantedMs < b.wantedMs
         : a.wantedMs > b.wantedMs;
     const best = new Map<ReadTurn, Waiting>();
@@ -274,7 +367,8 @@ export class InfoLine {
    * turn: every later one has a lower ceiling, or like `owed` a small share of its own, so it takes nothing that the one before it waits for. A chart that waits a moment for its pace
    * used to hold up all of them, and on a busy beta a search somebody was looking at never began, with half of the minute unused.
    */
-  private pick(): { readonly one: Waiting } | { readonly waitMs: number } | null {
+  private pick():
+    { readonly one: Waiting } | { readonly waitMs: number } | null {
     let least: number | null = null;
     for (const one of this.next()) {
       const waitMs = this.waitFor(one.turn, one.weight);
@@ -289,28 +383,45 @@ export class InfoLine {
     this.timer = null;
     const now = this.clock();
     for (const one of this.waiting) {
-      if (one.request === null || one.turn !== 'person' || now - one.wantedMs < WANTED_MS) continue;
+      if (
+        one.request === null ||
+        one.turn !== "person" ||
+        now - one.wantedMs < WANTED_MS
+      )
+        continue;
       this.waiting.delete(one);
       one.detach?.();
-      one.refuse(new MarketReaderError('busy', `nobody asked for ${one.request.type} again`));
+      one.refuse(
+        new MarketReaderError(
+          "busy",
+          `nobody asked for ${one.request.type} again`,
+        ),
+      );
     }
     for (const one of this.waiting) {
       if (!this.bookGoes(one)) continue;
       this.bookBudget.spend(one.weight);
-      if (one.turn === 'person') this.personMs = now;
+      if (one.turn === "person") this.personMs = now;
       this.go(one, now);
     }
     for (let picked = this.pick(); picked; picked = this.pick()) {
-      if ('waitMs' in picked) {
-        this.timer = setTimeout(() => this.send(), Math.min(picked.waitMs, WANTED_MS));
+      if ("waitMs" in picked) {
+        this.timer = setTimeout(
+          () => this.send(),
+          Math.min(picked.waitMs, WANTED_MS),
+        );
         this.timer.unref?.();
         return;
       }
       const { one } = picked;
-      if (one.turn === 'person' && !one.signal?.aborted) {
+      if (one.turn === "person" && !one.signal?.aborted) {
         this.personMs = now;
         if (this.shouldPacePerson(one.weight))
-          this.nextPacedMs = now + Math.ceil((one.weight / (MOST_WEIGHT.person - AT_ONCE_WEIGHT)) * 60_000);
+          this.nextPacedMs =
+            now +
+            Math.ceil(
+              (one.weight / (MOST_WEIGHT.person - AT_ONCE_WEIGHT)) * 60_000,
+            );
       }
       this.go(one, now);
     }
@@ -320,11 +431,11 @@ export class InfoLine {
     this.waiting.delete(one);
     one.detach?.();
     if (one.signal?.aborted) {
-      one.refuse(new MarketReaderError('aborted', 'the read was cancelled'));
+      one.refuse(new MarketReaderError("aborted", "the read was cancelled"));
       return;
     }
-    if (one.turn === 'replay') this.replayBudget.spend(one.weight);
-    else if (one.turn === 'owed') this.owedBudget.spend(one.weight);
+    if (one.turn === "replay") this.replayBudget.spend(one.weight);
+    else if (one.turn === "owed") this.owedBudget.spend(one.weight);
     else this.liveBudget.spend(one.weight);
     this.budget.spend(one.weight);
     const went = this.went[one.turn];
@@ -337,7 +448,9 @@ export class InfoLine {
     else
       void this.read(
         one,
-        request.type === 'candleSnapshot' && request.toNow ? { ...request, endMs: Math.max(request.endMs, now) } : request,
+        request.type === "candleSnapshot" && request.toNow
+          ? { ...request, endMs: Math.max(request.endMs, now) }
+          : request,
       );
   }
 
@@ -347,43 +460,61 @@ export class InfoLine {
       got = await askInfo(this.fetchImpl, request, one.signal);
     } catch (error) {
       one.refuse(
-        error instanceof MarketReaderError ? error : new MarketReaderError('down', `${request.type} got no answer: ${messageOf(error)}`),
+        error instanceof MarketReaderError
+          ? error
+          : new MarketReaderError(
+              "down",
+              `${request.type} got no answer: ${messageOf(error)}`,
+            ),
       );
       return;
     }
     if (got.status === 429 && !this.closed && !one.signal?.aborted) {
-      this.heldUntilMs = this.clock() + Math.min(Math.max(got.retryAfterMs ?? HOLD_MS, HOLD_MS), HOLD_MAX_MS);
+      this.heldUntilMs =
+        this.clock() +
+        Math.min(Math.max(got.retryAfterMs ?? HOLD_MS, HOLD_MS), HOLD_MAX_MS);
       if (one.signal) {
         const onAbort = () => {
           if (!this.waiting.delete(one)) return;
           one.detach = undefined;
-          one.refuse(new MarketReaderError('aborted', 'the read was cancelled'));
+          one.refuse(
+            new MarketReaderError("aborted", "the read was cancelled"),
+          );
           this.send();
         };
-        one.signal.addEventListener('abort', onAbort, { once: true });
-        one.detach = () => one.signal?.removeEventListener('abort', onAbort);
+        one.signal.addEventListener("abort", onAbort, { once: true });
+        one.detach = () => one.signal?.removeEventListener("abort", onAbort);
       }
       this.waiting.add(one);
       this.send();
     } else if (got.status === 429 && one.signal?.aborted) {
-      one.refuse(new MarketReaderError('aborted', 'the read was cancelled'));
-    } else if (got.answer === undefined) one.refuse(new MarketReaderError('down', `${request.type} answered HTTP ${got.status}`));
+      one.refuse(new MarketReaderError("aborted", "the read was cancelled"));
+    } else if (got.answer === undefined)
+      one.refuse(
+        new MarketReaderError(
+          "down",
+          `${request.type} answered HTTP ${got.status}`,
+        ),
+      );
     else one.take(got.answer);
   }
 }
 
 function waitWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) return Promise.reject(new MarketReaderError('aborted', 'the read was cancelled'));
+  if (signal?.aborted)
+    return Promise.reject(
+      new MarketReaderError("aborted", "the read was cancelled"),
+    );
   return new Promise((ready, refuse) => {
     const onAbort = () => {
       clearTimeout(timer);
-      refuse(new MarketReaderError('aborted', 'the read was cancelled'));
+      refuse(new MarketReaderError("aborted", "the read was cancelled"));
     };
     const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
+      signal?.removeEventListener("abort", onAbort);
       ready();
     }, ms);
     timer.unref?.();
-    signal?.addEventListener('abort', onAbort, { once: true });
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }

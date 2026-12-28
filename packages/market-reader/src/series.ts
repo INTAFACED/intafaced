@@ -41,20 +41,28 @@ export class SeriesCache<Row> {
   ) {}
 
   async rows(ask: SeriesAsk<Row>): Promise<readonly Row[]> {
-    const held = this.held.get(ask.key) ?? { span: null, usedMs: 0, busy: Promise.resolve(), failed: null };
+    const held = this.held.get(ask.key) ?? {
+      span: null,
+      usedMs: 0,
+      busy: Promise.resolve(),
+      failed: null,
+    };
     held.usedMs = this.clock();
     this.held.set(ask.key, held);
     const turn = held.busy.then(() => this.fill(held, ask));
     held.busy = turn.catch(() => {});
     await turn;
-    const found = (held.span?.rows ?? []).filter((row) => this.timeOf(row) >= ask.startMs && this.timeOf(row) <= ask.endMs);
+    const found = (held.span?.rows ?? []).filter(
+      (row) => this.timeOf(row) >= ask.startMs && this.timeOf(row) <= ask.endMs,
+    );
     this.makeRoom(ask.key);
     return found;
   }
 
   private async fill(held: Held<Row>, ask: SeriesAsk<Row>): Promise<void> {
     const now = this.clock();
-    if (held.failed !== null && now - held.failed.atMs < FAILED_MS) throw held.failed.error;
+    if (held.failed !== null && now - held.failed.atMs < FAILED_MS)
+      throw held.failed.error;
     held.failed = null;
     const endMs = Math.min(ask.endMs, now);
     if (endMs < ask.startMs) return;
@@ -72,13 +80,19 @@ export class SeriesCache<Row> {
         return;
       }
       if (ask.startMs < span.fromMs) {
-        this.put(span, { fromMs: ask.startMs, toMs: span.fromMs, rows: await ask.read(ask.startMs, span.fromMs) });
+        this.put(span, {
+          fromMs: ask.startMs,
+          toMs: span.fromMs,
+          rows: await ask.read(ask.startMs, span.fromMs),
+        });
         span.fromMs = ask.startMs;
       }
       if (endMs <= span.settledMs || now - span.readAtMs < FRESH_MS) return;
       const last = span.rows.at(-1);
       if (last !== undefined && endMs < this.timeOf(last) + ask.everyMs) return;
-      const known = span.rows.findLast((row) => this.timeOf(row) <= span.settledMs);
+      const known = span.rows.findLast(
+        (row) => this.timeOf(row) <= span.settledMs,
+      );
       const fromMs = known === undefined ? span.fromMs : this.timeOf(known);
       const toMs = Math.max(endMs, span.toMs);
       this.put(span, { fromMs, toMs, rows: await ask.read(fromMs, toMs) });
@@ -91,11 +105,25 @@ export class SeriesCache<Row> {
     }
   }
 
-  private put(span: Span<Row>, part: { readonly fromMs: number; readonly toMs: number; readonly rows: readonly Row[] }): void {
+  private put(
+    span: Span<Row>,
+    part: {
+      readonly fromMs: number;
+      readonly toMs: number;
+      readonly rows: readonly Row[];
+    },
+  ): void {
     const times = new Set(part.rows.map(this.timeOf));
     const keeps = (row: Row) => !times.has(this.timeOf(row));
-    const older = span.rows.filter((row) => this.timeOf(row) <= part.fromMs && keeps(row));
-    const newer = span.rows.filter((row) => this.timeOf(row) >= part.toMs && this.timeOf(row) > part.fromMs && keeps(row));
+    const older = span.rows.filter(
+      (row) => this.timeOf(row) <= part.fromMs && keeps(row),
+    );
+    const newer = span.rows.filter(
+      (row) =>
+        this.timeOf(row) >= part.toMs &&
+        this.timeOf(row) > part.fromMs &&
+        keeps(row),
+    );
     span.rows = [...older, ...part.rows, ...newer];
   }
 
@@ -103,7 +131,9 @@ export class SeriesCache<Row> {
     let rows = 0;
     for (const { span } of this.held.values()) rows += span?.rows.length ?? 0;
     if (this.held.size <= MOST_SERIES && rows <= MOST_ROWS) return;
-    for (const [key, { span }] of [...this.held].sort(([, a], [, b]) => a.usedMs - b.usedMs)) {
+    for (const [key, { span }] of [...this.held].sort(
+      ([, a], [, b]) => a.usedMs - b.usedMs,
+    )) {
       if (key === keep) continue;
       this.held.delete(key);
       rows -= span?.rows.length ?? 0;
