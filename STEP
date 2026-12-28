@@ -1,6 +1,6 @@
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000);
-await page.getByText('ETH sold').filter({visible:true}).first().click();
+await page.getByRole('button', { name: 'Activity', exact:true }).or(page.getByRole('link',{name:'Activity', exact:true})).filter({visible:true}).first().click();
 await page.waitForTimeout(3000);
-print('url', new URL(page.url()).pathname, await page.getByRole('button', { name: /done it differently/i }).filter({visible:true}).count());
-await t.snap('from-home-row');
-print((await page.locator('body').innerText()).slice(0,900));
+print('url', new URL(page.url()).pathname);
+await t.snap('activity-room');
+const x = await page.locator('body').innerText(); print(x.slice(0,1500));
+print('again', await page.getByRole('button', { name: /done it differently/i }).filter({visible:true}).count());
