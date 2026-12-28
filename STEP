@@ -1,9 +1,7 @@
-const os = process.getBuiltinModule('node:os');
-const asked = []; page.on('response', async (r) => { const u = decodeURIComponent(r.url()); if (/candle|histor|daily|bars|days/i.test(u)) asked.push([r.status(), u.replace(kit.PUBLIC, '').slice(0, 170), Math.round(r.request().timing().responseEnd)]); });
-const stats = async () => { const b = (await page.locator('body').innerText()).replace(/\s+/g, ' '); return [b.match(/Week [–−+\d.%]+ Month [–−+\d.%]+ 3 months [–−+\d.%]+/)?.[0], b.match(/Usual day [–±\d.%]+ From its top [–−\d.%]+/)?.[0], b.match(/How it moves.{0,80}/)?.[0], 'S&P ' + /S&P 500 .{0,8} Waiting for history/.test(b)].join(' | '); };
-for (const coin of ['BTC', 'ETH', 'SOL']) {
-  const t0 = Date.now(); await page.goto(kit.PUBLIC + '/coin/' + coin); let last = '';
-  while (Date.now() - t0 < 20000) { const s = await stats().catch(() => ''); if (s !== last) print(coin, Date.now() - t0, 'ms', s); last = s; await kit.wait(250); if (/Usual day ±/.test(s) && Date.now() - t0 > 6000) break; }
-}
-await page.goto(kit.PUBLIC + '/home'); for (let i = 0; i < 4; i++) { await kit.wait(2500); const b = (await page.locator('body').innerText()).replace(/\s+/g, ' '); print('home', (i + 1) * 2.5, (b.match(/Moving most.{0,110}/) || [])[0], '| waiting:', (b.match(/Waiting for history/g) || []).length); }
-print('ASKED', asked.length); for (const a of asked.slice(0, 40)) print(a.join(' '));
+const txt = async (l) => (await l.innerText()).replace(/\s+/g, ' ').slice(0, 1100);
+await page.goto(kit.PUBLIC + '/home'); await t.settle();
+await page.getByRole('button', { name: /^Solana/ }).first().click(); await t.settle();
+const d = page.getByRole('dialog').last();
+await d.getByRole('textbox', { name: 'You pay $' }).fill('1000'); await kit.wait(800); print('BUY', await kit.pressable(page)); await t.snap('buy2');
+const b = d.getByRole('button', { name: /^(Review|Buy|Hold)/ }).last(); print('button', await b.innerText()); 
+if (/Hold/.test(await b.innerText())) {} else { await b.click(); await kit.wait(1200); print('REVIEW', await kit.pressable(page), await txt(d)); await t.snap('buy3'); }
