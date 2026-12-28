@@ -1,0 +1,5 @@
+print(await t.long('BTC', 1000, { stop: 5 }));
+await t.go('/trade/futures');
+await page.waitForTimeout(4000);
+print(page.url());
+await t.snap('desk');
