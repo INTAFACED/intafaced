@@ -1,0 +1,21 @@
+const flat = (s) => s.replace(/\s+/g, ' ');
+const lose = async (page) => { let release = false; const cut = async (route) => release ? route.fallback() : route.abort('connectionreset').catch(() => {});
+  await page.route('**/api/v1/venue/submit', cut); await page.route('**/api/v1/venue/orders/by-client-id**', cut); await page.route('**/venueAction.settle**', cut);
+  return () => { release = true; }; };
+const news = (p) => p.locator('.notice').allTextContents();
+for (let i = 0; i < 2; i++) { await t.long('ETH', 150000, { leverage: 20, stop: false }); await t.close('ETH'); }
+const two = await page.context().newPage(); await two.goto(kit.PUBLIC + '/home'); await kit.wait(5000);
+await page.bringToFront();
+const go = await lose(page), go2 = await lose(two);
+try { await t.long('BTC', 1000, { stop: false }); print('was not lost'); } catch (e) { print('lost:', flat(String(e.message)).slice(0, 160)); }
+await page.getByRole('button', { name: 'Back to desk' }).click(); go(); go2();
+for (let i = 0; i < 40 && !(await news(page)).length; i++) await kit.wait(500);
+print('desk:', await news(page)); print(await t.snap('main-desk'));
+await two.bringToFront(); await kit.wait(1500);
+print('Home, second tab:', flat(await two.locator('.aside').innerText()).slice(0, 230));
+await two.getByRole('button', { name: 'Look at it' }).first().click(); await kit.wait(1500);
+print('its page:', flat(await two.locator('body').innerText()).match(/.{0,30}never reached.{0,80}/)?.[0]);
+print('desk, first tab, after reading it there:', await news(page));
+await two.close(); await page.bringToFront();
+const ph = await home('phone'), gone = await lose(ph.page);
+await ph.page.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(ph.page);
