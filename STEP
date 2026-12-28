@@ -1,0 +1,9 @@
+for (const size of ['phone']) {
+  const w = await home(size);
+  for (const line of ['close account', 'close my acorn', 'close my account']) print(size, '|', line, '=>', await w.ask(line));
+  print(await w.snap('search-' + size));
+  await w.page.keyboard.press('Enter');
+  await w.page.waitForTimeout(2500);
+  print(size, 'after Enter:', w.page.url(), (await w.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+  print(await w.snap('page-' + size));
+}
