@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'Half'}).filter({visible:true}).first().click({timeout:10000, force:false}).catch(async e=>{ print('n', await page.getByRole('button',{name:'Half'}).count()); await page.getByRole('button',{name:/^Half$/}).filter({visible:true}).first().tap(); });
+await page.getByRole('button',{name:/^ETH Long 1×/}).first().click();
 await page.waitForTimeout(2500);
-await t.snap('p-half-form');
+await t.snap('p-eth');
 print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-700));
+print(await page.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')).filter(x=>/half|close|exit|sell|stop/i.test(x)).slice(0,20)));
