@@ -1,4 +1,6 @@
-const l = await home('laptop');
-const r = await l.long('BTC', 100, { stop: 47000 }); print(r);
-await kit.wait(4000);
-print(await l.snap('long'));
+const l = await open('laptop');
+const r = await l.close('BTC'); print(r); await kit.wait(5000);
+await l.page.getByRole('button',{name:'Done'}).first().click().catch(()=>{});
+await l.page.getByRole('tab',{name:'Activity'}).click(); await kit.wait(5000); await l.draws(30);
+print(await l.snap('activity'));
+print((await l.page.locator('button:visible').allInnerTexts()).filter(Boolean).map(x=>x.replace(/\s+/g,' ')).slice(0,40));
