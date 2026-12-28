@@ -1,13 +1,8 @@
-const l = await home('laptop'), ph = await home('phone');
-await l.page.goto(kit.PUBLIC + '/money'); await ph.page.goto(kit.PUBLIC + '/money'); await l.settle(); await ph.settle(); await kit.wait(5000);
-const rd = async (x) => (await x.page.locator('body').innerText()).replace(/\n+/g,' | ');
-for (let i = 0; i < 8; i++) {
-  const [a, b] = await Promise.all([rd(l), rd(ph)]);
-  const pick = (s, re) => s.match(re)?.[1];
-  print('laptop', pick(a,/All your money \| (\$[\d,.]+)/), 'leave', pick(a,/(\$[\d,.]+) of it can leave/), 'trades', pick(a,/Behind your trades \| (\$[\d,.]+)/), 'orders', pick(a,/Behind your orders \| (\$[\d,.]+)/),
-    ' || phone leave', pick(b,/Can leave now \| (\$[\d,.]+)/), 'trading', pick(b,/(\$[\d,.]+) in trading/), 'wallet', pick(b,/(\$[\d,.]+) in wallet/), 'trades', pick(b,/(\$[\d,.]+) behind your trades/), 'orders', pick(b,/(\$[\d,.]+) behind your orders/));
-  await kit.wait(2500);
+const l = await home('laptop');
+for (const path of ['/money', '/home']) {
+  await l.page.goto(kit.PUBLIC + path); await l.settle(); await kit.wait(5000);
+  const b = (await l.page.locator('body').innerText()).replace(/\n+/g,' | ');
+  print(path, 'shares:', JSON.stringify(b.match(/.{0,60}(?:0\.1%|What it is made of|Dollars \| \d+\.\d%|Ethereum \| <?\d+\.\d%).{0,80}/g)));
+  print(path, 'eth aria:', JSON.stringify(await l.page.evaluate(() => [...document.querySelectorAll('[aria-label],[title]')].map(e => e.getAttribute('aria-label') || e.getAttribute('title')).filter(s => /%|Ethereum|made of/i.test(s)).slice(0, 12))));
 }
-await ph.snap('money-phone'); await l.snap('money-laptop');
-await l.page.goto(kit.PUBLIC + '/home'); await l.settle(); await kit.wait(5000);
-print('LAPTOP HOME', (await rd(l)).match(/If every price moves.{0,300}/)?.[0]); await l.snap('home-laptop');
+await l.page.goto(kit.PUBLIC + '/money'); await l.settle(); await kit.wait(4000); await l.snap('money-full', { fullPage: true });
