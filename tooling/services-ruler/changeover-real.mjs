@@ -80,6 +80,8 @@ let mostOpen = 0;
 const holding = [];
 const refusals = [];
 const wire = [];
+/** Each market's own prices around a full hour, as each connection brought them. */
+const atHour = [];
 const connectFor = (v) => (url) => {
   const ws = new WebSocket(url);
   const line = { no: v.lines.length + 1, made: Date.now(), opened: null, handedOver: null, ended: null, by: null, messages: 0 };
@@ -96,6 +98,7 @@ const connectFor = (v) => (url) => {
   ws.onopen = () => { line.opened = Date.now(); socket.onopen?.(); };
   ws.onmessage = ({ data }) => {
     line.messages += 1;
+    if (data.startsWith('{"channel":"activeAssetCtx"') && (Date.now() + 4_000) % 3_600_000 < 8_000) { const { coin, ctx } = JSON.parse(data).data; atHour.push([Date.now(), v.name, line.no, `${coin}-PERP`, ctx.oraclePx, ctx.funding]); }
     if (data.startsWith('{"channel":"l2"') && data.includes('"s":')) wire.push([Date.now(), v.name, line.no, 'whole', data.slice(0, 90)]);
     if (data.startsWith('{"channel":"subscriptionResponse"')) {
       if (data.includes('"l2"')) wire.push([Date.now(), v.name, line.no, 'confirms', data.replace(/[{}"]/g, '').slice(29, 130)]);
@@ -315,6 +318,7 @@ if (mode !== 'full') {
 fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 1));
 fs.writeFileSync(path.join(out, 'rounds.json'), JSON.stringify(rounds));
 fs.writeFileSync(path.join(out, 'wire.json'), JSON.stringify(wire));
+fs.writeFileSync(path.join(out, 'hour.json'), JSON.stringify({ atHour, paid: ends.map(({ symbol, paid }) => ({ symbol, paid })) }));
 const { venues: said, ...rest } = report;
 console.log(JSON.stringify({ venues: said.map(({ lines, ...v }) => ({ ...v, away: v.away.length, warned: v.warned.slice(0, 5), endedBy: [...new Set(lines.map((l) => l.by))] })), ...rest }, null, 1));
 process.exit(0);
