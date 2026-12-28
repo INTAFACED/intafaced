@@ -181,17 +181,21 @@ function Film({
     is('rests');
   });
 
-  // Its turn: it plays from the start. When it isn't any more it rests, and is ready to be seen from the start again.
+  // When it isn't its turn any more and another page has covered it, it rests, and is ready to be seen from the start again. Not a moment sooner.
+  useEffect(() => {
+    if (on || over) return;
+    const soon = setTimeout(() => {
+      const v = video.current;
+      if (!v?.src) return;
+      v.pause();
+      v.currentTime = 0;
+    }, 1_000);
+    return () => clearTimeout(soon);
+  }, [on, over]);
+  // Its turn: it plays from the start.
   useEffect(() => {
     const v = video.current;
-    if (!on) {
-      if (!v?.src) return;
-      const soon = setTimeout(() => {
-        v.pause();
-        v.currentTime = 0;
-      }, 2_000);
-      return () => clearTimeout(soon);
-    }
+    if (!on) return;
     if (!comes()) {
       show(false);
       is('still');

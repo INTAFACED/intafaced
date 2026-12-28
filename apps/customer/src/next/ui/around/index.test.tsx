@@ -30,6 +30,7 @@ beforeEach(() => {
   );
   URL.createObjectURL = () => 'blob:film';
   URL.revokeObjectURL = () => undefined;
+  HTMLImageElement.prototype.decode = () => Promise.resolve();
   const media = HTMLMediaElement.prototype;
   media.canPlayType = () => 'probably';
   media.play = function () {
@@ -170,6 +171,19 @@ it('plays the step that is pressed, and the arrows go from step to step and then
   expect(film().currentTime).toBe(first!.from);
   await key('ArrowLeft');
   expect(headline()).toEqual(['Welcome to INTAFACED']);
+});
+
+// Catches: the page they leave jumping back to its first picture while it can still be seen, where the next one takes long to be drawn.
+it('keeps the picture of the page they leave until the next one has covered it', async () => {
+  await opens(1);
+  const left = film();
+  left.currentTime = 4;
+  HTMLImageElement.prototype.decode = () => new Promise(() => undefined);
+  await press('Continue');
+  await passes(2_000);
+  expect(left.currentTime).toBe(4);
+  await passes(1_000);
+  expect(left.currentTime).toBe(0);
 });
 
 it('rests on its finished picture with Replay', async () => {
