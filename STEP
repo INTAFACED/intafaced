@@ -1,5 +1,4 @@
-await t.page.goto(new URL('/home', t.page.url()).href); await kit.wait(3000);
-await t.page.getByRole('button', { name: 'Desk', exact: true }).or(t.page.getByRole('link', { name: 'Desk', exact: true })).first().click(); await kit.wait(5000);
+await t.page.getByRole('button', { name: 'Open the desk' }).first().click(); await kit.wait(6000);
 print('url', t.page.url().replace(/^https?:\/\/[^/]+/,''));
 await t.snap('desk-room');
 for (const q of ['gold','nvidia','tesla','apple','bitcoin']) {
