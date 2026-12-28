@@ -1,0 +1,8 @@
+const phone = await home('phone');
+await t.long('SOL', 5000, { stop: 145 });
+await t.go('/home'); await phone.go('/home');
+await kit.wait(8000);
+const card = async (p) => { const s = (await p.locator('body').innerText()).replace(/\s+/g,' '); const i = s.indexOf('In the last 24 hours'); return { card: s.slice(i, i+220), top: s.slice(0, 260) }; };
+print('before laptop', await card(t.page));
+print('before phone', await card(phone.page));
+await t.snap('before'); await phone.snap('before');
