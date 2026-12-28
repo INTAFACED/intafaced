@@ -181,7 +181,7 @@ const PLACES: Readonly<Record<string, string>> = {
   io: 'EntropyIO',
   abcd: 'ABCDEx',
 };
-const placeOf = (m: MarketId): string => {
+export const placeOf = (m: MarketId): string => {
   const at = m.split(':');
   return at.length > 1 ? (PLACES[at[0]!] ?? at[0]!) : 'Hyperliquid';
 };

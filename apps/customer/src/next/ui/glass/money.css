@@ -2158,6 +2158,29 @@
     color: var(--w3);
   }
 }
+/* One of several rates with one name: a press names its markets under it. */
+.money .co-whose {
+  width: 100%;
+  text-align: start;
+  & small {
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+}
+.money .costs .list:has(.co-all) {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.money .co-all {
+  flex: none;
+  margin: 0;
+  padding: 2px 0 10px;
+  color: var(--w2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
 
 /* A wide and tall screen: the lines get their charts, and what lies under them gets the height it needs. */
 .money .years {
@@ -2957,7 +2980,7 @@
   }
 }
 @media (max-width: 820px) {
-  .money .costs .co-line small {
+  .money .costs .co-line:not(.co-whose) small {
     display: none;
   }
   .money .costs .title .n,
