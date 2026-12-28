@@ -1,4 +1,6 @@
-const a=Date.now(); await page.getByRole('button',{name:/^Confirm/}).last().click();
-await page.getByRole('tab',{name:/Positions\s*1/}).or(page.getByRole('button',{name:/Positions\s*1/})).first().waitFor({timeout:30000}).catch(e=>print('no positions 1'));
-print('position on the page after ms', Date.now()-a); await t.draws(40); await t.snap('iso-open');
-let y=await page.locator('body').innerText(); const i=y.indexOf('Positions'); print(y.slice(i,i+700)); print(y.slice(0,400).replace(/\n/g,' '));
+print(await t.long('BTC', 5000, {stop:false, leverage:10}));
+print(new Date().toISOString());
+await page.goBack().catch(()=>{}); await t.draws(30);
+await page.getByRole('button',{name:'Home'}).or(page.getByRole('tab',{name:'Home'})).first().click(); await t.draws(60);
+await page.getByRole('tab',{name:'Money'}).click(); await t.draws(60); await t.snap('money-iso');
+let y=await page.locator('body').innerText(); print(y.slice(0,800));
