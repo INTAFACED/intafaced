@@ -1,12 +1,18 @@
 const line = page.getByLabel('Search or say what to do').first();
-for (const h of held.filter(h=>h.request().url().includes('/found-'))) await h.fallback();
-await page.waitForTimeout(2500);
-print('value:', await line.inputValue());
-print((await page.locator('.palette').first().innerText()).replace(/\s+/g,' ').slice(0,500));
-await t.snap('c-results-reader-held');
-await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
-print('after Enter:', await line.inputValue(), (await page.locator('.palette').first().innerText()).replace(/\s+/g,' ').slice(0,300));
-for (const h of held.filter(h=>h.request().url().includes('/whole-'))) await h.fallback();
-await page.waitForTimeout(2500);
-print('WHEN READER CAME, no new key:', await line.inputValue(), '|', (await page.locator('.palette').first().innerText()).replace(/\s+/g,' ').slice(0,500));
-await t.snap('d-reader-came');
+const panel = async () => (await page.locator('.palette').first().innerText()).replace(/\s+/g,' ').slice(0,500);
+const run = async (pressEnter) => {
+  held.length = 0;
+  await page.goto('https://app.local-test.invalid/home', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(6000);
+  for (const h of held.filter(h=>h.request().url().includes('/found-'))) await h.fallback();
+  await line.click(); await page.keyboard.type('buy 50 of btc', {delay: 30}); await page.waitForTimeout(2000);
+  print('held whole', held.some(h=>h.request().url().includes('/whole-')), '| before:', await panel());
+  if (pressEnter) { await page.keyboard.press('Enter'); await page.waitForTimeout(800); print('dialogs', await page.getByRole('dialog').count(), '|', await panel()); }
+  for (const h of held.filter(h=>h.request().url().includes('/whole-'))) await h.fallback();
+  await page.waitForTimeout(4000);
+  print('reader came, enterWasPressed='+pressEnter+':', await panel());
+};
+await run(false);
+await t.snap('e-no-enter');
+await run(true);
+await t.snap('f-with-enter');
