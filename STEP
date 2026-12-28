@@ -1,10 +1,4 @@
-await pg_close();
-async function pg_close(){}
 const lt = await open('laptop'); const pg = lt.page;
-await lt.go('/money'); await pg.waitForTimeout(3000);
-await lt.snap('laptop-money');
-const info = async()=>print(await pg.evaluate(()=>[...document.querySelectorAll('.stretch')].map(e=>({w:e.offsetWidth,h:e.offsetHeight,t:e.innerText.replace(/\n/g,' '),cls:e.closest('[class*=glass],[class*=columns],.ph')?.className}))));
-await info();
-await lt.go('/'); await pg.waitForTimeout(2000);
-await pg.getByText('Your money',{exact:true}).first().click(); await pg.waitForTimeout(4000);
-await lt.snap('laptop-worth'); await info();
+await pg.getByText('Dollars in trading').first().click(); await pg.waitForTimeout(4000);
+await lt.snap('laptop-worth2');
+print(await pg.evaluate(()=>[...document.querySelectorAll('.stretch')].map(e=>({w:e.offsetWidth,h:e.offsetHeight,t:e.innerText.replace(/\n/g,' '),cls:e.closest('.columns')?.className}))));
