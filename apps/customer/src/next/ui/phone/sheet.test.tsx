@@ -285,6 +285,63 @@ it('stays open for a tap beside it on its way up, and shuts for one once it stan
   }
 });
 
+// Catches: the second of two quick taps on Buy picking a coin or "25%" that the rising sheet carried past the finger (#19917).
+it('presses nothing for a tap inside it on its way up, and everything once it stands', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const flights: Animation[] = [];
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(() => {
+    const one = partial<Animation>({ currentTime: 0, onfinish: null, cancel() {} });
+    flights.push(one);
+    return one;
+  });
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    close = vi.fn(),
+    land = () => act(() => flights.splice(0).forEach((x) => x.onfinish?.(partial<AnimationPlaybackEvent>({}))));
+  try {
+    act(() =>
+      root.render(
+        <SheetIs
+          sheet={{ id: 1, page: { k: 'add' }, line: null, out: false }}
+          {...{ at: 0, z: 0, top: true, next: null, from: null, close, stay: () => true, gone: () => undefined, under: () => null }}
+        />,
+      ),
+    );
+    const button = box.querySelector<HTMLElement>('.sh-x')!,
+      finger = fingerOn(button),
+      began = vi.fn(),
+      tells = (type: string) => act(() => void button.dispatchEvent(new PointerEvent(type, { bubbles: true })));
+    // A share and a hold already begin as the finger comes down.
+    button.addEventListener('pointerdown', began);
+
+    // The browser sends no click, and gives no field the focus, after a touch that was taken.
+    tells('pointerdown');
+    finger('touchstart', 100);
+    tells('pointerup');
+    expect(finger('touchend', 100)).toBe(true);
+    // A mouse always sends its click. This one came down on the way up and leaves once the sheet stands.
+    tells('pointerdown');
+    land();
+    tells('pointerup');
+    act(() => button.click());
+    expect(began).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+
+    tells('pointerdown');
+    finger('touchstart', 100);
+    tells('pointerup');
+    expect(finger('touchend', 100)).toBe(false);
+    act(() => button.click());
+    expect(began).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
 // Catches: a late sale erasing the review that took its place (#18360). Pure stack tests supply the opener id themselves.
 it.each(['open', 'dismissed'])('keeps the right pages under a sale receipt when the original review is %s', async (state) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
