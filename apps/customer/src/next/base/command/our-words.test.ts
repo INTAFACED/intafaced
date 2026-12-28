@@ -1,0 +1,45 @@
+import { expect, it } from 'vitest';
+import { inOurWords } from './our-words.ts';
+
+// Catches: "what would a 10% drop cost me" answered with a list of fees, because "cost" was heard and the drop wasn't (#19829).
+it.each([
+  ['what would a 10% drop cost me', 'what if everything falls 10%'],
+  ['What would a 10% drop cost me?', 'what if everything falls 10%'],
+  ['how much would a 20% fall cost me', 'what if everything falls 20%'],
+  ['how much would a drop of 7.5 percent cost me', 'what if everything falls 7.5%'],
+  ['what would a 10% market crash cost me now', 'what if everything falls 10%'],
+  ['what do I lose if everything drops 10%', 'what if everything falls 10%'],
+  ['what would I lose in a 10% drop', 'what if everything falls 10%'],
+  ['what does a 10% rise cost me', 'what if everything rises 10%'],
+  ['what would a 10% drop in everything cost me', 'what if everything falls 10%'],
+  ['was kostet mich ein Fall um 10 %', 'what if everything falls 10%'],
+  ['Was kostet mich ein Anstieg von 2,5 %?', 'what if everything rises 2.5%'],
+  ['was verliere ich, wenn alles um 10 % fällt', 'what if everything falls 10%'],
+  ['what would a 10% drop in BTC cost me', 'what if btc falls 10%'],
+  ['what would a 10% btc drop cost me', 'what if btc falls 10%'],
+  ['what would a drop in my eth of 5% cost me', 'what if eth falls 5%'],
+  ['what would btc falling 10% cost me', 'what if btc falls 10%'],
+  ['was kostet mich ein Fall von BTC um 10 %', 'what if btc falls 10%'],
+])('hears the move in "%s"', (typed, as) => expect(inOurWords(typed)).toBe(as));
+
+it.each(['what changed since yesterday', 'What’s changed today?', 'was hat sich seit gestern geändert', 'was hat sich heute verändert'])(
+  'hears the last 24 hours in "%s"',
+  (typed) => expect(inOurWords(typed)).toBe('why am i up today'),
+);
+
+// Catches: a question about fees, or something to do, that is taken for a look at a move.
+it.each([
+  'what does a trade cost',
+  'what did I pay in fees',
+  'what would a $1,000 trade cost me',
+  'what do things cost here',
+  'what would a 10% drop cost me in fees',
+  'what would a 10% rise in fees cost me',
+  'what would a 10% stop cost me',
+  'was kostet ein Trade',
+  'was kostet mich ein Trade von 1000',
+  'sell btc if everything drops 10%',
+  'buy btc after a 10% drop',
+  'what changed since yesterday in btc',
+  'what if everything falls 10%',
+])('leaves "%s" as it was typed', (typed) => expect(inOurWords(typed)).toBe(typed));
