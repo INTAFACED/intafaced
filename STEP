@@ -1,5 +1,6 @@
-await t.go('/desk').catch(e=>print(e.message));
-await page.waitForTimeout(4000);
+const nav = page.getByRole('link',{name:'Desk',exact:true}); const nb = page.getByRole('button',{name:'Desk',exact:true});
+if (await nav.count()) await nav.first().click(); else await nb.first().click();
+await page.waitForTimeout(6000);
 print(page.url(), (await page.locator('body').innerText()).slice(0,1500));
 await t.snap('g-desk');
 print(await page.locator('.marginFace').allInnerTexts());
