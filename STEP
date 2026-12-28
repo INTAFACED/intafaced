@@ -4,9 +4,9 @@ await t.page.getByRole('tab', { name: 'Markets', exact: true }).click(); await t
 await t.page.evaluate((files) => {
   const list = document.querySelector('[role=listbox][aria-label=Markets]');
   const row = list.querySelector('.m-row') ?? list;
-  const d = document.createElement('div'); d.id = 'sheet'; d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0b0d0c;display:grid;grid-template-columns:repeat(11,1fr);gap:6px;padding:12px;align-content:start;color:#ccc;font:11px sans-serif';
-  for (const f of files) { const c = document.createElement('div'); c.style.textAlign='center'; const s = row.cloneNode(false); s.className='m-row'; s.style.cssText='display:flex;justify-content:center;position:static;height:auto;zoom:3;padding:2px'; const im = document.createElement('img'); im.className='coin'; im.src='/coins/' + f; s.append(im); c.append(s, f.replace(/^share-/,'').replace(/\.\w+$/,'')); d.append(c); }
-  list.append(d);
+  const d = document.createElement('div'); d.id = 'sheet'; d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0b0d0c;display:grid;grid-template-columns:repeat(14,1fr);gap:6px;padding:12px;align-content:start;color:#ccc;font:11px sans-serif';
+  for (const f of files) { const c = document.createElement('div'); c.style.textAlign='center'; const s = row.cloneNode(false); s.className='m-row'; s.style.cssText='display:flex;justify-content:center;position:static;height:auto;zoom:2.4;padding:2px'; const im = document.createElement('img'); im.className='coin'; im.src='/coins/' + f; s.append(im); c.append(s, f.replace(/^share-/,'').replace(/\.\w+$/,'')); d.append(c); }
+  (document.querySelector('.m-list')?.closest('[class*=ink], [class*=glass]') ?? document.body).append(d); document.body.append(d);
 }, files);
 await kit.wait(3000);
-await t.snap('sheet');
+await t.snap('sheet2');
