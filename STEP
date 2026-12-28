@@ -1,10 +1,3 @@
 const lt = await open('laptop'); const pg = lt.page;
-await pg.keyboard.press('Escape'); await lt.go('/'); await pg.waitForTimeout(1000);
-print(JSON.stringify(await lt.long('SOL', 500, { stop: false })));
-const rd = async () => (await pg.locator('body').innerText()).replace(/\n+/g,' | ').match(/Your money.{0,260}/)?.[0];
-await pg.keyboard.press('Escape'); await lt.go('/'); await pg.waitForTimeout(1500);
-print('AFTER1 '+new Date().toISOString().slice(11,19)+' '+await rd());
-await lt.snap('laptop-first-trade');
-print(JSON.stringify(await lt.long('BTC', 500, { stop: 46000, target: 52000 })));
-await pg.keyboard.press('Escape'); await lt.go('/'); await pg.waitForTimeout(1500);
-print('AFTER2 '+new Date().toISOString().slice(11,19)+' '+await rd());
+await lt.snap('laptop-home-trades');
+print((await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
