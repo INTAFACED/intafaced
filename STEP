@@ -1,8 +1,13 @@
-for (const p of [page]) await p.evaluate(() => localStorage.removeItem('cut'));
-const ph = await home('phone'); await ph.page.evaluate(() => localStorage.removeItem('cut'));
-const l = await home('laptop');
-print(await l.long('BTC', 700, { stop: false }));
-print(await l.out(1234.56));
-print(await l.long('SOL', 300, { limit: 30, stop: false }));
-await kit.wait(15000);
-for (const one of [l, ph]) { await one.page.goto(kit.PUBLIC + '/money'); await one.settle(); await kit.wait(4000); await one.snap('money'); print(one === l ? 'LAPTOP' : 'PHONE', (await one.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500)); }
+const l = await home('laptop'), ph = await home('phone');
+await l.page.goto(kit.PUBLIC + '/money'); await ph.page.goto(kit.PUBLIC + '/money'); await l.settle(); await ph.settle(); await kit.wait(5000);
+const rd = async (x) => (await x.page.locator('body').innerText()).replace(/\n+/g,' | ');
+for (let i = 0; i < 8; i++) {
+  const [a, b] = await Promise.all([rd(l), rd(ph)]);
+  const pick = (s, re) => s.match(re)?.[1];
+  print('laptop', pick(a,/All your money \| (\$[\d,.]+)/), 'leave', pick(a,/(\$[\d,.]+) of it can leave/), 'trades', pick(a,/Behind your trades \| (\$[\d,.]+)/), 'orders', pick(a,/Behind your orders \| (\$[\d,.]+)/),
+    ' || phone leave', pick(b,/Can leave now \| (\$[\d,.]+)/), 'trading', pick(b,/(\$[\d,.]+) in trading/), 'wallet', pick(b,/(\$[\d,.]+) in wallet/), 'trades', pick(b,/(\$[\d,.]+) behind your trades/), 'orders', pick(b,/(\$[\d,.]+) behind your orders/));
+  await kit.wait(2500);
+}
+await ph.snap('money-phone'); await l.snap('money-laptop');
+await l.page.goto(kit.PUBLIC + '/home'); await l.settle(); await kit.wait(5000);
+print('LAPTOP HOME', (await rd(l)).match(/If every price moves.{0,300}/)?.[0]); await l.snap('home-laptop');
