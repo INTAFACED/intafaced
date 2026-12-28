@@ -1,5 +1,3 @@
-await t.ask('Corning');
-await page.waitForSelector('img[src*="share-glw"]', { timeout: 15000 });
-await page.waitForTimeout(1500);
-await page.screenshot({ path: 'x.png' }).catch(() => {});
-await t.snap('corning-c');
+const p = await t.open('phone');
+await p.ask('Corning');
+await p.snap('corning-c');
