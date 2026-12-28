@@ -1,6 +1,6 @@
 page=t.page;
-let js=null;
-const h = async r=>{ try{ if(new URL(r.url()).pathname!=='/api/v1/together') return; const s=await r.text(); if(s.length>500000) js=s; }catch{} };
+let all=new Map();
+const h = async r=>{ try{ if(!/\/api\/v1\/(together|venue\/markets)/.test(new URL(r.url()).pathname)) return; const j=await r.json(); const walk=o=>{ if(Array.isArray(o)) o.forEach(walk); else if(o&&typeof o==='object'){ if(o.funding?.value?.rate && (o.symbol||o.market)) all.set(o.symbol||o.market, Number(o.funding.value.rate)*86400/o.funding.value.intervalSeconds); Object.values(o).forEach(walk);} }; walk(j); }catch{} };
 page.on('response', h);
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(15000); page.off('response', h);
-if (!js) print('none'); else { const i=js.indexOf('"funding"'); print(js.slice(Math.max(0,i-300), i+400)); }
+await page.goto(new URL('/markets', page.url()).href); await page.waitForTimeout(20000); page.off('response', h);
+print(all.size, [...all].sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,6));
