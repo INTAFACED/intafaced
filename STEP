@@ -1,0 +1,9 @@
+const one = await open('laptop');
+for (const name of ['gold', 'nvidia', 'tesla', 'apple', 'bitcoin', 'paxg', 'btc coin', 'nvda']) {
+  await one.go('/trade/futures?symbol=ETH-PERP');
+  print(name, '|', String(await one.ask(name)).slice(0, 260));
+  print(await one.snap(`desk-${name.replace(' ', '-')}`));
+  await one.page.keyboard.press('Enter');
+  await new Promise((r) => setTimeout(r, 4000));
+  print('   Enter:', one.page.url());
+}
