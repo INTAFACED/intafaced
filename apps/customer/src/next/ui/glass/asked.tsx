@@ -24,7 +24,7 @@ import { Picture } from '../safe/picture.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
 import { became, isBefore, told } from './since.ts';
-import { asksNext, asksSafe, formsOf, namedIn } from './stage-ask.ts';
+import { asksNext, asksSafe, formsOf, lastNamed, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
@@ -128,7 +128,8 @@ export function useAskedTime(plug: Plug, text: string): object {
   const time = useLive<unknown>(source ?? NEVER),
     comes = asksNext(t),
     risk = asksRisk(t) || comes,
-    trade = useLive<unknown>(risk ? plug.positions : NEVER),
+    last = lastNamed(plug, t) !== null,
+    trade = useLive<unknown>(risk || last ? plug.positions : NEVER),
     stops = useLive<unknown>(risk ? (plug.owned ?? NEVER) : NEVER),
     holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
     risks = useLive<unknown>(risk ? (plug.dangers ?? NEVER) : NEVER),
@@ -159,7 +160,7 @@ export function useAskedTime(plug: Plug, text: string): object {
     booked = useLive<unknown>((past && plug.money?.days?.('ALL')) || NEVER),
     whole = useLive<unknown>((by && plug.money?.days?.('ALL', by as 'week' | 'month')) || NEVER);
   const all = [time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before];
-  return useKept([...all, orders, quotes, alerts, moves], () => (risk || needsMe || mine || pays || past ? {} : time));
+  return useKept([...all, orders, quotes, alerts, moves], () => (risk || last || needsMe || mine || pays || past ? {} : time));
 }
 /** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */
 function shortly(plug: Plug, t: string): Asked | null {
