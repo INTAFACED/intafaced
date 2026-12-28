@@ -309,6 +309,35 @@ describe('UrgentNoticeWatch', () => {
     ]);
   });
 
+  // Catches: "up to $300" for a trade that can take 120, because the 180 behind an isolated one were counted behind it as well.
+  it('leaves out what lies behind the isolated trades, each taken from the money that it lies in', async () => {
+    const said = async (equity: string, isolated: Partial<UserVenuePosition>, more: Partial<Parameters<typeof makeHarness>[0]> = {}) => {
+      // 200 put in and 20 of that lost: 180
+      const apart = { symbol: 'ETH-PERP', marginMode: 'isolated', margin: parseAmount('200'), unrealisedPnl: parseAmount('-20') } as const;
+      const stop = { symbol: isolated.symbol ?? apart.symbol };
+      const h = makeHarness({
+        positions: { [WALLET_A]: [makePosition(), makePosition({ ...apart, ...isolated })] },
+        orders: { [WALLET_A]: [makeStop(stop)] },
+        equity: { [WALLET_A]: equity },
+        ...more,
+      });
+      await h.watch.tick();
+      return h.published.map(({ symbol, cost, costIsMost }) => [symbol, cost, costIsMost]);
+    };
+    // one balance: 300 − 180, and 1,000 − 180 = 820 is more than the 687 of the worst day
+    expect(await said('300', {})).toEqual([['BTC-PERP', '120', true]]);
+    expect(await said('1000', {})).toEqual([['BTC-PERP', '687', false]]);
+    // a stock on the same balance, and one in a coin that never lay in it
+    const stock = { symbol: 'xyz:BTC-PERP' };
+    expect(await said('300', stock)).toEqual([['BTC-PERP', '120', true]]);
+    expect(await said('300', stock, { coin: 'USDH' })).toEqual([['BTC-PERP', '300', true]]);
+    // where each list has money of its own, only the isolated trades of the same one
+    expect(await said('300', stock, { lists: { xyz: '900' } })).toEqual([['BTC-PERP', '300', true]]);
+    expect(await said('300', {}, { lists: { xyz: '900' } })).toEqual([['BTC-PERP', '120', true]]);
+    // the figures don't fit together: no sum
+    expect(await said('100', {})).toEqual([['BTC-PERP', null, false]]);
+  });
+
   // Catches: 120 PURR behind a trade told as $120, and what a move costs in PURR told in dollars. At $4 a PURR both are four times that.
   it('says no sum for a trade in a list whose money isn’t dollars, or where nobody says what it is', async () => {
     const shared = { equity: { [WALLET_A]: '10000' }, lists: { xyz: '120' } };
