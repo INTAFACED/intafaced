@@ -1,12 +1,10 @@
 const files = ["0g.webp", "2z.webp", "avnt.svg", "aztec.svg", "baby.webp", "flag-br.svg", "flag-in.svg", "flag-tw.svg", "hmstr.webp", "hyper.webp", "met.svg", "nil.webp", "nxpc.webp", "prove.svg", "resolv.svg", "saga.svg", "share-aaoi.webp", "share-advantest.webp", "share-amat.svg", "share-amec.webp", "share-app.svg", "share-asml.svg", "share-be.svg", "share-bird.webp", "share-bmnr.webp", "share-bot.webp", "share-bx.svg", "share-cambricon.webp", "share-cohr.svg", "share-cost.webp", "share-crwd.svg", "share-cvx.svg", "share-cxmt.svg", "share-dkng.webp", "share-gev.svg", "share-gigadev.webp", "share-glw.svg", "share-gme.webp", "share-hims.webp", "share-ibiden.webp", "share-ice.webp", "share-iren.svg", "share-kalshi.webp", "share-kioxia.svg", "share-kstr.svg", "share-lite.svg", "share-lly.svg", "share-lrcx.webp", "share-lyte.svg", "share-mags.svg", "share-mrna.svg", "share-mrvl.svg", "share-muu.svg", "share-ncld.svg", "share-now.svg", "share-poly.svg", "share-purrdat.svg", "share-qnt.webp", "share-ramp.webp", "share-rivn.svg", "share-rklb.webp", "share-shaz.webp", "share-shein.webp", "share-snxx.webp", "share-softbank.svg", "share-tlt.svg", "share-tqqq.webp", "share-unitree.svg", "share-urnm.svg", "share-usar.webp", "share-wdc.svg", "share-wulf.svg", "share-xle.svg", "skr.webp", "soph.svg", "stbl.webp", "xten.svg"];
-await t.page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(1500);
-await t.page.getByRole('tab', { name: 'Markets', exact: true }).click(); await t.settle(); await kit.wait(2500);
-await t.page.evaluate((files) => {
-  const list = document.querySelector('[role=listbox][aria-label=Markets]');
-  const row = list.querySelector('.m-row') ?? list;
-  const d = document.createElement('div'); d.id = 'sheet'; d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0b0d0c;display:grid;grid-template-columns:repeat(14,1fr);gap:6px;padding:12px;align-content:start;color:#ccc;font:11px sans-serif';
-  for (const f of files) { const c = document.createElement('div'); c.style.textAlign='center'; const s = row.cloneNode(false); s.className='m-row'; s.style.cssText='display:flex;justify-content:center;position:static;height:auto;zoom:2.4;padding:2px'; const im = document.createElement('img'); im.className='coin'; im.src='/coins/' + f; s.append(im); c.append(s, f.replace(/^share-/,'').replace(/\.\w+$/,'')); d.append(c); }
-  (document.querySelector('.m-list')?.closest('[class*=ink], [class*=glass]') ?? document.body).append(d); document.body.append(d);
+const phone = await home('phone');
+await phone.page.goto(kit.PUBLIC + '/home'); await phone.settle();
+await phone.page.evaluate((files) => {
+  const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#0b0d0c;display:grid;grid-template-columns:repeat(8,1fr);gap:2px;padding:6px;align-content:start;color:#ccc;font:8px sans-serif';
+  for (const f of files) { const c = document.createElement('div'); c.style.textAlign='center'; const im = new Image(); im.src='/coins/' + f; im.style.cssText='width:40px;height:40px;border-radius:50%;object-fit:cover;display:block;margin:auto'; c.append(im, f.replace(/^share-/,'').replace(/\.\w+$/,'')); d.append(c); }
+  document.body.append(d);
 }, files);
-await kit.wait(3000);
-await t.snap('sheet2');
+await kit.wait(4000);
+await phone.snap('sheet3');
