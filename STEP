@@ -1,14 +1,9 @@
-const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs'); const { createRequire } = await import('node:module');
-const req = createRequire('/home/runner/work/intafaced/intafaced/node_modules/.pnpm/node_modules/'); const { TraceMap, originalPositionFor } = req('@jridgewell/trace-mapping');
-const sh=(c)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',maxBuffer:1<<28,timeout:560000}); return (r.stdout+r.stderr).trim();};
-const maps = {}; const src = (u, l, c) => { const n = u.split('/').pop(); const f = '/tmp/d-maps/assets/' + n + '.map'; if (!fs.existsSync(f)) return { s: n, n: '' }; maps[n] ??= new TraceMap(JSON.parse(fs.readFileSync(f))); const q = originalPositionFor(maps[n], { line: l + 1, column: Math.max(0, c) }); return { s: (q.source ?? n).replace(/^(\.\.\/)+/, '').replace(/.*node_modules\//, 'nm:').replace(/.*src\//, '') + ':' + q.line, n: q.name ?? '' }; };
-const RUNS = 5; const comp = {}, first = {}, phase = {}, react = {}; const add = (o, k, m) => (o[k] = (o[k] ?? 0) + m / RUNS);
-for (let r = 0; r < RUNS; r++) { sh('rm -rf /tmp/prof; node apps/customer/speed/time.mjs --dist /tmp/d-maps --only "phone home" --unlit --line 10,40 --slow 4 --profile /tmp/prof'); const p = JSON.parse(fs.readFileSync('/tmp/prof/phone-home.cpuprofile'));
- const by = new Map(p.nodes.map((n) => [n.id, n])); for (const n of p.nodes) for (const c of n.children ?? []) by.get(c).parent = n; for (const n of p.nodes) { const f = n.callFrame; const m = f.url.includes('/assets/') ? src(f.url, f.lineNumber, f.columnNumber) : { s: f.url ? 'other' : 'native', n: '' }; n.src = m.s; n.label = (m.n || f.functionName || '(anon)') + ' ' + m.s; }
- p.samples.forEach((id, i) => { const ms = (p.timeDeltas[i] ?? 0) / 1000; const n = by.get(id); if (/^\((idle|program|root)\)$/.test(n.callFrame.functionName)) return; const chain = []; let a = n; while (a.parent) { chain.push(a); a = a.parent; } chain.reverse();
-  const isR = (x) => /react-dom/.test(x.src); const lastR = chain.findLastIndex(isR); const evals = chain.some((x) => x.callFrame.functionName === '' && /\.js:null|\.js$/.test(x.src)); 
-  if (evals && lastR < 0) { add(phase, 'reading the files (top level)', ms); return; }
-  if (lastR >= 0) { const c = chain[lastR + 1]; const fn = chain[lastR].callFrame.functionName; if (!c) { add(phase, 'React itself', ms); add(react, chain[lastR].label, ms); } else { add(phase, 'our functions called by React', ms); add(comp, c.label, ms); } return; }
-  add(phase, 'answers and the rest', ms); const k = chain.find((x) => !/store\.ts|services\.ts|shared-read|native|other|cell\.ts|venue-reads|together|api\.ts/.test(x.src)); add(first, k ? k.label : 'none: ' + chain.filter((x) => x.src !== 'native').slice(-1).map((x) => x.label)[0], ms); }); }
-const show = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => v.toFixed(1).padStart(7) + ' ' + k).join('\n');
-print(show(phase, 9) + '\n--- called by React\n' + show(comp, 50) + '\n--- React itself\n' + show(react, 14) + '\n--- answers and the rest, first of ours\n' + show(first, 50));
+const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs');
+const sh=(c,env={})=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',maxBuffer:1<<28,timeout:560000,env:{...process.env,...env}}); return (r.stdout+r.stderr).trim();};
+const D = 'apps/customer/speed/';
+fs.writeFileSync(D + 'replay-b.mjs', fs.readFileSync(D + 'replay.mjs', 'utf8').replace("else setTimeout(go, wait);", "else { const need = !process.env.HOLD || new RegExp(process.env.HOLD).test(parts.join(' ') + ' ' + req.url); setTimeout(go, need ? wait : 8000); }"));
+fs.writeFileSync(D + 'time-b.mjs', fs.readFileSync(D + 'time.mjs', 'utf8').replace("'./replay.mjs'", "'./replay-b.mjs'"));
+const need = 'auth\\.refresh|embeddedWallet|venue/status|tickers|market-states|venue/markets|account-summary|venue/positions|venue/balances|orders/open|venue/session|trpc/me';
+const got = {}; const one = (name, env, extra = '') => { const l = sh(`node ${D}time-b.mjs --dist /tmp/d-${env.DD ?? 'mnow'} --only "phone home" --runs 3 --unlit --slow 4 --line 10,40 ${extra}`, env).split('\n').at(-1); (got[name] ??= []).push(l.replace('phone home', '').trim().replace(/\s+/g, ' ')); };
+for (let i = 0; i < 3; i++) { one('as it is', {}); one('only what Home needs is answered', { HOLD: need }); one('and asked early', { HOLD: need, DD: 'aall' }); }
+for (const [k, v] of Object.entries(got)) print(k + '\n   ' + v.join('\n   '));
