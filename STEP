@@ -1,0 +1,19 @@
+// Buys $11 of SOL as a coin at TEST prices, lets it fall, and reads "You own" on the laptop and the phone.
+const path = await import('node:path');
+const coins = await import(path.join(process.cwd(), 'apps/customer/tests/real-app/next-coins.mjs'));
+
+await page.goto(page.url().replace(/^(https:\/\/[^/]+).*/, "$1/coin/SOL"));
+await page.waitForTimeout(3000);
+await t.snap('before');
+const { hold } = await coins.reviewCoin(page, { coin: 'SOL', buy: true, typed: '11', granted: new Set() });
+await hold.click({ delay: 1300 });
+await page.getByRole('heading', { name: /^Bought\b/ }).waitFor({ timeout: 30000 });
+await kit.price('SOL', 148.2);
+await page.waitForTimeout(8000);
+await page.goto(page.url().replace(/^(https:\/\/[^/]+).*/, '$1/coin/SOL'));
+const lead = page.locator('.has .g-lead');
+await lead.waitFor({ timeout: 30000 });
+await page.waitForTimeout(12000);
+print('own:', (await page.locator('.has').innerText()).replace(/\s+/g, ' '));
+await t.snap('own');
+print(await t.both('/coin/SOL', 'coin-sol'));
