@@ -9,15 +9,14 @@ const lose = async (coin) => {
   print('cut', page.__cut.n, 'held', page.__cut.held.length);
   await page.getByRole('button',{name:/Back to desk/}).click();
 };
-await t.go('/money').catch(()=>{}); 
-await page.getByRole('button',{name:'Desk',exact:true}).or(page.getByRole('link',{name:'Desk',exact:true})).first().click();
+await page.getByRole('button',{name:/^(Desk|Open the desk)$/}).first().click(); await page.waitForTimeout(3000);
 await page.waitForTimeout(3000);
 await lose('BTC');
 // leave before the answer comes
 await t.go('/money'); print(page.url());
 await page.__free(); await page.waitForTimeout(12000);
 print('in Money:', await page.__said());
-await page.getByRole('button',{name:'Desk',exact:true}).or(page.getByRole('link',{name:'Desk',exact:true})).first().click();
+await page.getByRole('button',{name:/^(Desk|Open the desk)$/}).or(page.getByRole('link',{name:/^(Desk|Open the desk)$/})).first().click();
 await page.waitForTimeout(3000);
 print(page.url(), 'desk opened after the answer:', await all());
 await page.locator('body').click({position:{x:700,y:16}}).catch(()=>{});
@@ -30,6 +29,6 @@ print('8 s on:', await all());
 await t.go('/'); await page.waitForTimeout(4000);
 print('home:', await page.__said());
 await t.snap('c-home');
-await page.getByRole('button',{name:'Desk',exact:true}).or(page.getByRole('link',{name:'Desk',exact:true})).first().click();
+await page.getByRole('button',{name:/^(Desk|Open the desk)$/}).or(page.getByRole('link',{name:/^(Desk|Open the desk)$/})).first().click();
 await page.waitForTimeout(3000);
 print('desk after Home read it:', await all());
