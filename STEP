@@ -1,5 +1,15 @@
 const L = await open('laptop'); const P = await open('phone'); page = P.page;
-await page.goto(new URL('/coin/BTC', page.url()).href); await kit.wait(4000);
-await page.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).last().click(); await kit.wait(1500);
-print('buttons:', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\n/g, ' ')).filter((x) => /close|confirm|hold|sell/i.test(x)));
-await t.snap('x'); await P.snap('phone-close-review');
+const notes = (pg) => pg.evaluate(() => Object.keys(localStorage).filter((k) => /-picture$/.test(k)).map((k) => k.split('.').pop()));
+if (!(await page.getByRole('button', { name: /Hold to close BTC/ }).count())) { await page.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).last().click(); await kit.wait(1200); }
+print('kept before the close: phone', await notes(page), 'laptop', await notes(L.page));
+const sent = page.waitForEvent('request', { predicate: (r) => r.method() === 'POST' && /submit/.test(r.url()), timeout: 30000 });
+const hold = page.getByRole('button', { name: /Hold to close BTC/ }); const b = await hold.boundingBox();
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
+const req = await sent.catch(() => null);
+print('sent:', req ? 'the close' : 'not seen', '| phone pictures the moment it left:', await notes(page));
+await page.goto(new URL('/home', page.url()).href, { waitUntil: 'commit' }); await kit.wait(1500);
+print('phone 1.5 s after loading again: picture shown', await page.evaluate(() => performance.getEntriesByName('desk-frame-last').length), 'kept', await notes(page)); await P.snap('phone-after-close-reload');
+await kit.wait(10000); const body = (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
+print('phone Home then:', body.match(/Open trades.{0,100}/)?.[0] ?? 'no open trades box'); await P.snap('phone-home-closed');
+print('laptop, open all along, keeps:', await notes(L.page), '|', (await L.page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/Open trades.{0,80}/)?.[0] ?? 'no open trades box');
