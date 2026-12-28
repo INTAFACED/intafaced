@@ -1,5 +1,3 @@
-await page.getByText('Go back',{exact:true}).click().catch(()=>page.keyboard.press('Escape')); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Edit exits'}).first().click().catch(async e=>{print(e.message.slice(0,200))});
-await page.waitForTimeout(1500);
-await t.snap('edit-exits');
-print((await page.locator('button:visible').allInnerTexts()).filter(x=>/remove|cancel|delete|clear|stop|auto|off|save|review/i.test(x)).join(' | '));
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+await page.mouse.click(1165,724); await page.waitForTimeout(2500);
+await t.snap('after-x');
