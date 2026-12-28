@@ -67,6 +67,7 @@ function urgentNoticeTitleKey(payload: PayloadOf<'venueUrgentNotice'>): string {
 function urgentNoticeBodyKey(payload: PayloadOf<'venueUrgentNotice'>): string {
   const most = payload.costIsMost === true ? '_most' : '';
   if (payload.danger === 'forced_close') {
+    if (payload.distancePct === '0') return `notify.trade.urgent.forced_close.body_at${payload.cost === null ? '' : '_most'}`;
     return payload.cost !== null && payload.basis === 'liquidation'
       ? `notify.trade.urgent.forced_close.body_liquidation${most}`
       : 'notify.trade.urgent.forced_close.body_unread';
