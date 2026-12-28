@@ -298,7 +298,7 @@
 .ph .c-bar button.close-all {
   flex: 0 0 19%;
 }
-.ph .c-bar .half-size[aria-disabled] {
+:is(.glass .g-lead, .ph .c-bar) .half-size[aria-disabled] {
   background: none;
   color: var(--w3);
   & small {

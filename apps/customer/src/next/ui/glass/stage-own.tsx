@@ -1,3 +1,4 @@
+import { CloseHalf } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
 import { alertStateLabel, hasPlace, isOpen } from '../../base/alerts.ts';
@@ -346,7 +347,6 @@ export function TradeCard({
     p = positionsWithExits(useLive(plug.positions))?.find((x) => x.market === market),
     m = useMarket(market);
   if (!p || !a) return null;
-  const half = quiet ? null : halfOf(plug, market, a.symbol);
   const h = heldIn(market, { positions: [p], owned: null })!;
   const cell = (n: string, v: ReactNode, t = ''): JSX.Element => (
     <div>
@@ -371,17 +371,7 @@ export function TradeCard({
         </span>
         {quiet ? null : (
           <nav>
-            {half ? (
-              <button
-                type="button"
-                className="half-size"
-                aria-label="Close half"
-                aria-description={half.amount}
-                onClick={() => go({ k: 'sure', draft: half.draft })}
-              >
-                Close half <small>{half.amount}</small>
-              </button>
-            ) : null}
+            <CloseHalf market={market} symbol={a.symbol} go={go} />
             <button type="button" onClick={() => go({ k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } })}>
               Close
             </button>
