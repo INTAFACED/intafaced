@@ -17,6 +17,13 @@
   & .box[hidden] {
     display: none;
   }
+  /* What has just left the desk, for a moment, under all the others (`glide.ts`). */
+  & .went {
+    position: absolute;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    contain: layout style;
+  }
   & .box.fills {
     z-index: 4;
   }
@@ -25,7 +32,7 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     min-height: 0;
   }
-  & .box > .boxHost > .panel {
+  & :is(.box, .went) > .boxHost > .panel {
     min-height: 0;
   }
   /* The way in to a box: there when a hand is near, never in the picture. */
@@ -616,7 +623,12 @@
   }
 }
 /* A smaller chart beside the main one shows its name and its timeframe; its tools come with the pointer or the keyboard. */
-.summit .boxes > .box:not([data-box='chart1']) .chart .tools > :is(button, span, div):not(.boxMark, .boxTabs, .intervals, .boxMore) {
+.summit
+  .boxes
+  > :is(.box:not([data-box='chart1']), .went)
+  .chart
+  .tools
+  > :is(button, span, div):not(.boxMark, .boxTabs, .intervals, .boxMore) {
   opacity: 0;
   transition: opacity 0.12s;
 }

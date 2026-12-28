@@ -1,0 +1,233 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { crosses, Glide, GLIDE, MEANT } from './glide.ts';
+import type { Rect } from './layout.ts';
+
+/**
+ * What a glide can do to somebody's money: a press that lands on what has just moved under the finger. The browser's own animations are played here by
+ * hand: `pass` lets time run.
+ */
+const partial = <T>(some: Partial<T>): T => some as T;
+const T0 = 10_000;
+let now = T0,
+  calm = false,
+  page: HTMLElement,
+  glide: Glide,
+  runs: { el: Element; state: string; from: number; at: number; long: number; frames: Keyframe[] }[] = [];
+const box = (id: string): HTMLElement => page.querySelector<HTMLElement>(`[data-box="${id}"]`)!;
+const seen = (id: string): Rect => {
+  const { left, top, width, height } = box(id).style;
+  return { x: parseFloat(left), y: parseFloat(top), w: parseFloat(width), h: parseFloat(height) };
+};
+/** The way of a box that is on it now: the first picture's place, or none. */
+const wayOf = (id: string): string | undefined =>
+  runs.find((r) => r.el === box(id) && r.state !== 'idle' && r.at < r.long && r.frames[0]?.transform)?.frames[0]!.transform as
+    string | undefined;
+const pass = (ms: number): void => {
+  now += ms;
+  for (const r of runs) if (r.state === 'running') r.at = Math.min(r.long, r.at + ms);
+  for (const r of runs) if (r.state === 'running' && r.at >= r.long) r.state = 'finished';
+};
+function stand(all: Record<string, Rect | null>, glides = true, turned = false): void {
+  for (const [id, rect] of Object.entries(all)) {
+    let el = box(id);
+    if (!el) {
+      el = document.createElement('div');
+      el.dataset['box'] = id;
+      el.className = 'box';
+      el.innerHTML = '<button>Close</button>';
+      page.append(el);
+    }
+    glide.put(id, el, id.replace(/\d+$/, ''), rect);
+  }
+  glide.go(page, glides, turned);
+}
+/** A finger on the button of a box, down and up. What the button heard. */
+function press(id: string, more: { early?: number; key?: boolean } = {}): string[] {
+  const button = box(id).querySelector('button')!,
+    heard: string[] = [],
+    hear = (e: Event): void => void heard.push(e.type),
+    types = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'];
+  for (const t of types) button.addEventListener(t, hear);
+  for (const t of more.key ? ['click'] : types) {
+    const e = t.startsWith('pointer')
+      ? new PointerEvent(t, { bubbles: true, cancelable: true })
+      : new MouseEvent(t, { bubbles: true, cancelable: true, detail: more.key ? 0 : 1 });
+    Object.defineProperty(e, 'timeStamp', { value: now - (more.early ?? 0) });
+    button.dispatchEvent(e);
+  }
+  for (const t of types) button.removeEventListener(t, hear);
+  return heard;
+}
+const ALL = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'];
+let off: () => void;
+beforeEach(() => {
+  now = T0;
+  calm = false;
+  runs = [];
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  vi.spyOn(window, 'matchMedia').mockImplementation(() => partial<MediaQueryList>({ matches: calm }));
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((f) => (f(now), 0));
+  Element.prototype.animate = function (frames, how) {
+    const o = how as KeyframeAnimationOptions,
+      run = {
+        el: this as Element,
+        state: 'running',
+        from: now,
+        at: 0,
+        long: Number(o.duration) + Number(o.delay ?? 0),
+        frames: frames as Keyframe[],
+      };
+    runs.push(run);
+    return partial<Animation>({
+      get playState() {
+        return run.state;
+      },
+      pause: () => void (run.state = 'paused'),
+      play: () => void (run.state = 'running'),
+      cancel: () => void (run.state = 'idle'),
+      effect: partial<AnimationEffect>({ getComputedTiming: () => ({ progress: run.at < run.long ? run.at / run.long : null }) }),
+    });
+  };
+  page = document.createElement('main');
+  document.body.append(page);
+  glide = new Glide();
+  off = glide.listen(window);
+});
+afterEach(() => {
+  off();
+  page.remove();
+  vi.restoreAllMocks();
+});
+const LEFT = { x: 0, y: 0, w: 500, h: 400 },
+  RIGHT = { x: 504, y: 0, w: 300, h: 400 },
+  WIDE = { x: 0, y: 0, w: 600, h: 400 },
+  SMALL = { x: 604, y: 0, w: 200, h: 400 };
+const first = (): void => {
+  stand({ chart1: LEFT, ticket1: RIGHT }, true, true);
+  pass(5000);
+};
+
+it('takes no press in the order box while it is on its way, nor one that was meant for what stood there before', () => {
+  first();
+  expect(press('ticket1')).toEqual(ALL);
+  stand({ chart1: WIDE, ticket1: SMALL });
+  expect(wayOf('ticket1')).toBe('translate(-100px, 0px)');
+  pass(GLIDE / 2);
+  expect(press('ticket1')).toEqual(['pointerup']);
+  pass(GLIDE / 2);
+  // It stands, and the finger was already on its way when it began to move.
+  expect(press('ticket1')).toEqual(['pointerup']);
+  pass(MEANT - GLIDE + 1);
+  expect(press('ticket1')).toEqual(ALL);
+  // The page was busy and hears late of a press from before.
+  pass(100);
+  expect(press('ticket1', { early: 200 })).toEqual(['pointerup']);
+});
+
+it('goes on taking presses in an order box that did not move', () => {
+  first();
+  stand({ chart1: { ...LEFT, h: 300 }, watchlist1: { x: 0, y: 304, w: 500, h: 96 } });
+  pass(20);
+  expect(press('ticket1')).toEqual(ALL);
+});
+
+it('hears a key on the order all the same: no finger was there', () => {
+  first();
+  stand({ chart1: WIDE, ticket1: SMALL });
+  pass(50);
+  press('ticket1');
+  expect(press('ticket1', { key: true })).toEqual(['click']);
+});
+
+it('puts an order box under the pointer to its place at once, and it still takes no press meant for before', () => {
+  first();
+  const matches = vi.spyOn(box('ticket1'), 'matches').mockReturnValue(true);
+  stand({ chart1: WIDE, ticket1: SMALL });
+  expect(wayOf('ticket1')).toBeUndefined();
+  expect(wayOf('chart1')).toBeDefined();
+  pass(100);
+  expect(press('ticket1')).toEqual(['pointerup']);
+  matches.mockRestore();
+});
+
+it('stands still under a finger on a chart until it lifts, and that press counts', () => {
+  first();
+  stand({ chart1: WIDE, ticket1: SMALL });
+  pass(50);
+  const button = box('chart1').querySelector('button')!;
+  let heard = 0;
+  button.addEventListener('click', () => (heard += 1));
+  button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  const held = runs.filter((r) => r.state === 'paused').map((r) => r.at);
+  expect(held.length).toBeGreaterThan(1);
+  pass(3000);
+  expect(runs.filter((r) => r.state === 'paused').map((r) => r.at)).toEqual(held);
+  // Nor does an order go out from a desk that stands half way.
+  expect(press('ticket1')).toEqual(['pointerup']);
+  button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+  button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+  expect(heard).toBe(1);
+  pass(GLIDE);
+  expect(wayOf('chart1')).toBeUndefined();
+});
+
+it('goes on from where it is seen when the desk changes again on the way', () => {
+  first();
+  stand({ chart1: WIDE, ticket1: SMALL });
+  pass(GLIDE / 2);
+  stand({ chart1: LEFT, ticket1: RIGHT });
+  expect(seen('ticket1')).toEqual(RIGHT);
+  expect(wayOf('ticket1')).toBe('translate(50px, 0px)');
+  pass(GLIDE);
+  expect(wayOf('ticket1')).toBeUndefined();
+});
+
+it('does not go back to begin again when a hand has already pulled the edge there', () => {
+  first();
+  for (const [id, r] of [
+    ['chart1', WIDE],
+    ['ticket1', SMALL],
+  ] as const)
+    Object.assign(box(id).style, { left: `${r.x}px`, width: `${r.w}px` });
+  stand({ chart1: WIDE, ticket1: SMALL });
+  expect(runs.filter((r) => r.state === 'running')).toEqual([]);
+  expect(press('ticket1')).toEqual(ALL);
+});
+
+it('moves nothing for whoever asked for less motion, on the first desk, or when the window turns', () => {
+  first();
+  expect(runs).toEqual([]);
+  stand({ chart1: WIDE, ticket1: SMALL }, true, true);
+  expect(runs).toEqual([]);
+  expect(press('ticket1')).toEqual(ALL);
+  calm = true;
+  stand({ chart1: LEFT, ticket1: RIGHT });
+  expect(runs).toEqual([]);
+  expect(seen('ticket1')).toEqual(RIGHT);
+  expect(press('ticket1')).toEqual(['pointerup']);
+});
+
+it('never lets one box slide over another: who would cross stands at its new place at once', () => {
+  first();
+  stand({ chart1: { x: 304, y: 0, w: 500, h: 400 }, ticket1: { x: 0, y: 0, w: 300, h: 400 } });
+  expect(wayOf('chart1')).toBeDefined();
+  expect(wayOf('ticket1')).toBeUndefined();
+  expect(crosses([LEFT, WIDE], [RIGHT, SMALL])).toBe(false);
+});
+
+it('shows what left for a moment, takes a press on it, and leaves nothing behind', () => {
+  first();
+  const el = box('ticket1'),
+    host = document.createElement('div');
+  host.append(...el.childNodes);
+  glide.drop('ticket1', el, host);
+  el.remove();
+  stand({ chart1: { x: 0, y: 0, w: 804, h: 400 } });
+  const went = page.querySelector<HTMLElement>('.went')!;
+  expect(went.textContent).toBe('Close');
+  expect(went.querySelector<HTMLElement>('.boxHost')!.inert).toBe(true);
+  glide.finish();
+  expect(page.querySelector('.went')).toBeNull();
+  expect(runs.filter((r) => r.state === 'running' && r.el.isConnected)).toEqual([]);
+});

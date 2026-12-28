@@ -1,0 +1,297 @@
+/**
+ * The way of the boxes from one desk to the next. The desk already stands: every box has its new place and its new size from the first picture on and is
+ * laid out and drawn once. What moves is its edge, which uncovers it, and nothing is ever stretched. All four sides of all boxes run on one clock,
+ * so boxes that lie beside each other before and after never cover each other on the way. A box that would cross another one doesn't travel: it
+ * stands at its new place at once, as one that is new.
+ *
+ * A press on the way reaches what the person sees: everything stands still under the finger until it lifts. In a box that acts on money no press counts
+ * while the box is on its way, nor so shortly after it changed that it was meant for what stood there before. One that lies under the pointer stands at
+ * its new place at once.
+ */
+import { boxOf } from '../../../base/size.ts';
+import { place } from './place.ts';
+import type { Id, Rect } from './layout.ts';
+
+export const GLIDE = 200;
+/** Nobody answers a new picture faster than this: a press that comes earlier was meant for the desk before. */
+export const MEANT = 250;
+/** What goes is gone sooner than the others are there. */
+const GOES = 100,
+  COMES = { duration: 150, delay: 50, fill: 'backwards' } as const;
+const EASE = 'cubic-bezier(.3,.7,0,1)';
+/** Where a press can lead to an order: what has just moved there takes none. */
+const ACTS = new Set(['ticket', 'book', 'trades', 'positions', 'orders']);
+
+interface One {
+  el: HTMLElement;
+  kind: string;
+  /** Where it stands since the last desk, and null while it isn't shown. */
+  at: Rect | null;
+  /** Where it was seen when its place changed. Undefined: nothing changed. */
+  was?: Rect | null;
+  /** On its way: from where, and what moves it. The first one tells how far it is. */
+  way: { from: Rect; runs: Animation[] } | null;
+  since: number;
+}
+const same = (a: Rect, b: Rect): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+const between = (a: Rect, b: Rect, k: number): Rect => {
+  const at = (p: number, q: number): number => p + (q - p) * k;
+  return { x: at(a.x, b.x), y: at(a.y, b.y), w: at(a.w, b.w), h: at(a.h, b.h) };
+};
+/** Left of, right of, above, below. */
+const apart = (a: Rect, b: Rect): boolean[] => [a.x + a.w <= b.x + 1, b.x + b.w <= a.x + 1, a.y + a.h <= b.y + 1, b.y + b.h <= a.y + 1];
+/** Two boxes with one side between them, before and after, keep it all the way. */
+export function crosses(a: readonly [Rect, Rect], b: readonly [Rect, Rect]): boolean {
+  const before = apart(a[0], b[0]),
+    after = apart(a[1], b[1]);
+  return !before.some((x, i) => x && after[i]);
+}
+const standing = (el: HTMLElement): Rect => {
+  const v = (s: string): number => parseFloat(s) || 0,
+    { left, top, width, height } = el.style;
+  return { x: v(left), y: v(top), w: v(width), h: v(height) };
+};
+
+/** One sheet with all that stands on these, which lie on each other. */
+function drawn(all: readonly HTMLCanvasElement[]): HTMLCanvasElement {
+  const one = all[0]!.cloneNode() as HTMLCanvasElement,
+    ink = one.getContext('2d');
+  for (const sheet of all) if (sheet.width && sheet.height) ink?.drawImage(sheet, 0, 0);
+  return one;
+}
+/** What a box shows at this moment, to look at. The box itself goes on somewhere else. */
+function picture(box: HTMLElement): Element[] {
+  const all = [...(box.firstElementChild?.children ?? [])],
+    here = (of: readonly Element[], what: string): Element[] => of.flatMap((x) => [...x.querySelectorAll(what)]),
+    copy = all.map((x) => x.cloneNode(true) as Element),
+    fields = here(copy, 'input'),
+    sheets = here(copy, 'canvas');
+  here(all, 'input').forEach((x, i) => ((fields[i] as HTMLInputElement).value = (x as HTMLInputElement).value));
+  here(all, 'canvas').forEach((x, i) => sheets[i]!.replaceWith(drawn([x as HTMLCanvasElement])));
+  return copy;
+}
+
+export class Glide {
+  private readonly boxes = new Map<Id, One>();
+  /** What a hand has just let go of already lies where it landed. */
+  dropped: readonly Id[] = [];
+  /** What stood in a box that has just left the page. */
+  private left: { at: Rect; all: Element[]; rolled: (readonly [Element, number])[] }[] = [];
+  private readonly went = new Set<Element>();
+  private held = false;
+  private eats = false;
+
+  /** A box has its place, or none. Called for every box whose place changed, before `go`. */
+  put(id: Id, el: HTMLElement, kind: string, rect: Rect | null): void {
+    const old = this.boxes.get(id),
+      one: One = old?.el === el ? old : { el, kind, at: null, way: null, since: -Infinity };
+    one.kind = kind;
+    if (one.was === undefined) one.was = one.at && this.seen(one);
+    if (rect) place(el, rect);
+    one.at = rect && standing(el);
+    this.boxes.set(id, one);
+  }
+  /** The box is about to leave the page, and `host` holds what stands in it: that stays in sight for a moment. */
+  drop(id: Id, el: HTMLElement, host: HTMLElement): void {
+    const one = this.boxes.get(id);
+    if (one?.el !== el) return;
+    this.boxes.delete(id);
+    if (one.at)
+      this.left.push({
+        at: this.seen(one),
+        all: [...host.children],
+        rolled: [...host.querySelectorAll('.scroll')].flatMap((x) => (x.scrollTop ? [[x, x.scrollTop] as const] : [])),
+      });
+  }
+  /** What goes lies under all the others and fades. It is a picture: a press on it ends there and doesn't fall through to what comes. */
+  private fade(root: Element, at: Rect, all: readonly Element[]): void {
+    const was = root.ownerDocument.createElement('div'),
+      inner = root.ownerDocument.createElement('div');
+    was.className = 'went';
+    inner.className = 'boxHost';
+    inner.inert = true;
+    inner.append(...all);
+    was.append(inner);
+    place(was, at);
+    root.prepend(was);
+    this.went.add(was);
+    was.animate([{ opacity: 1 }, { opacity: 0 }], { duration: GOES, fill: 'forwards' }).onfinish = () => this.gone(was);
+  }
+  private gone(was: Element): void {
+    was.remove();
+    this.went.delete(was);
+  }
+  /** Where the eye has it at this moment. A hand that pulls an edge writes the place itself. */
+  private seen(one: One): Rect {
+    const at = standing(one.el),
+      k = one.way?.runs[0]?.effect?.getComputedTiming().progress;
+    return one.way && k !== null && k !== undefined ? between(one.way.from, at, k) : at;
+  }
+  /** Every box has its place: off they go. `turned`: the window changed and not the desk, so nobody's press was meant for anything else. */
+  go(root: Element, glides: boolean, turned = false): void {
+    if (!this.left.length && ![...this.boxes.values()].some((b) => b.was !== undefined)) return;
+    const dropped = this.dropped,
+      at = performance.now(),
+      stay: [Rect, Rect][] = [],
+      go: [Id, One, Rect][] = [],
+      comes: [One, boolean][] = [];
+    this.dropped = [];
+    for (const [id, b] of this.boxes) {
+      // One that is on its way to a place that still holds goes on from where it is, on the same clock as the others.
+      const was = b.was === undefined ? b.at && this.seen(b) : b.was,
+        now = b.at;
+      delete b.was;
+      if (was && now && same(was, now)) {
+        stay.push([now, now]);
+        continue;
+      }
+      this.end(b);
+      if (!now) continue;
+      if (!turned) b.since = at;
+      if (was) go.push([id, b, was]);
+      else comes.push([b, false]);
+    }
+    const calm = root.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion:reduce)').matches;
+    if (!glides || turned || calm) {
+      this.finish();
+      return;
+    }
+    for (const { at, all, rolled } of this.left) {
+      this.fade(root, at, all);
+      for (const [x, top] of rolled) x.scrollTop = top;
+    }
+    this.left = [];
+    const page = boxOf(root.closest('.summit') ?? root),
+      ground = { y: boxOf(root).y - page.y, h: page.height };
+    // The largest finds its way first, so that a chart glides and what is small gives way.
+    go.sort(([, a], [, b]) => b.at!.w * b.at!.h - a.at!.w * a.at!.h);
+    for (const [id, b, was] of go) {
+      const way = [was, b.at!] as const,
+        // What the hand put there, and what it may be about to press, lies over the others.
+        hand = dropped.includes(id) || (ACTS.has(b.kind) && b.el.matches(':hover'));
+      if (hand || stay.some((s) => crosses(s, way))) {
+        if (!hand) this.fade(root, was, picture(b.el));
+        comes.push([b, hand]);
+      } else {
+        stay.push([was, b.at!]);
+        this.glide(b, was, b.at!, ground);
+      }
+    }
+    for (const [b, over] of comes) {
+      const zIndex = over ? 3 : 0;
+      b.way = {
+        from: b.at!,
+        runs: [
+          b.el.animate(
+            [
+              { opacity: 0, zIndex },
+              { opacity: 1, zIndex },
+            ],
+            COMES,
+          ),
+        ],
+      };
+    }
+  }
+  private glide(b: One, was: Rect, now: Rect, ground: { y: number; h: number }): void {
+    const how = { duration: GLIDE, easing: EASE },
+      // Less than nothing cut away: the box is smaller than what is seen of it, and stands in it whole.
+      cut = `inset(0 ${now.w - was.w}px ${now.h - was.h}px 0 round var(--corner))`,
+      // A box lets a little of what is behind it through. On its way that is the ground of the page at this place, and no other box.
+      background = `var(--scene) 0 ${-ground.y - now.y}px / 100% ${ground.h}px`,
+      runs = [
+        b.el.animate(
+          [
+            { transform: `translate(${was.x - now.x}px, ${was.y - now.y}px)`, clipPath: cut, background, zIndex: 1 },
+            { transform: 'translate(0, 0)', clipPath: 'inset(0 0 0 0 round var(--corner))', background, zIndex: 1 },
+          ],
+          how,
+        ),
+      ];
+    if (b.kind === 'chart') this.sheets(b.el, was, now, runs, how);
+    b.way = { from: was, runs };
+  }
+  /** The newest candle and the prices hang on the right side of a chart, and stay there. */
+  private sheets(box: HTMLElement, was: Rect, now: Rect, runs: Animation[], how: KeyframeAnimationOptions): void {
+    const all = [...box.querySelectorAll<HTMLCanvasElement>('.plot > canvas')],
+      plot = all[0]?.parentElement;
+    if (!plot) return;
+    // What a chart gives away doesn't go black: its last picture fades there, as a box does that leaves.
+    if (was.w * was.h > now.w * now.h * 1.1 && all[0]!.width) {
+      const last = drawn(all);
+      last.style.cssText = `position:absolute;left:${plot.offsetLeft}px;top:${plot.offsetTop}px;width:${all[0]!.style.width};height:${all[0]!.style.height}`;
+      this.fade(box.parentElement!, was, [last]);
+    }
+    if (was.w === now.w) return;
+    for (const sheet of all) runs.push(sheet.animate([{ transform: `translateX(${was.w - now.w}px)` }, { transform: 'none' }], how));
+    // In a chart that gets narrower they stand outside of it until it is as wide as it is seen.
+    if (was.w > now.w)
+      for (const edge of [plot, plot.closest('.chart')])
+        if (edge) runs.push(edge.animate([{ overflow: 'visible' }, { overflow: 'visible' }], how));
+  }
+  private end(b: One): void {
+    for (const run of b.way?.runs ?? []) run.cancel();
+    b.way = null;
+  }
+  /** Everything stands where it belongs, at once: a hand takes over. */
+  finish(): void {
+    for (const b of this.boxes.values()) this.end(b);
+    for (const was of this.went) this.gone(was);
+    this.left = [];
+    this.held = false;
+  }
+  private moves(b: One): boolean {
+    return !!b.way?.runs.some((r) => r.playState === 'running' || r.playState === 'paused');
+  }
+  /** Listens for presses before anybody else does. Gives back what stops it. */
+  listen(win: Window): () => void {
+    const stop = (e: Event): void => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    const down = (e: PointerEvent): void => {
+      this.eats = false;
+      const id = (e.target as Element | null)?.closest?.<HTMLElement>('[data-box]')?.dataset['box'],
+        b = id === undefined ? undefined : this.boxes.get(id);
+      if (!b || !b.el.contains(e.target as Node)) return;
+      if (ACTS.has(b.kind) && (this.moves(b) || e.timeStamp < b.since + MEANT)) {
+        this.eats = true;
+        stop(e);
+        return;
+      }
+      for (const one of this.boxes.values())
+        for (const run of one.way?.runs ?? [])
+          if (run.playState === 'running') {
+            run.pause();
+            this.held = true;
+          }
+    };
+    const up = (): void => {
+      if (!this.held) return;
+      this.held = false;
+      // The click of this press comes first.
+      win.requestAnimationFrame(() => {
+        for (const b of this.boxes.values()) for (const run of b.way?.runs ?? []) if (run.playState === 'paused') run.play();
+      });
+    };
+    // A key presses too, and says that no finger did.
+    const rest = (e: MouseEvent): void => {
+      if (!this.eats || !e.detail) return;
+      stop(e);
+      // With it that press is over. Another finger may still be down.
+      if (e.type === 'click') this.eats = false;
+    };
+    const after = ['mousedown', 'mouseup', 'click', 'dblclick'] as const;
+    win.addEventListener('pointerdown', down, true);
+    win.addEventListener('pointerup', up, true);
+    win.addEventListener('pointercancel', up, true);
+    for (const type of after) win.addEventListener(type, rest, true);
+    return () => {
+      win.removeEventListener('pointerdown', down, true);
+      win.removeEventListener('pointerup', up, true);
+      win.removeEventListener('pointercancel', up, true);
+      for (const type of after) win.removeEventListener(type, rest, true);
+      this.finish();
+    };
+  }
+}
