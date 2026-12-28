@@ -3,6 +3,7 @@ import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
 import { several, shareCovered } from '../../base/cover.ts';
+import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
 import { useEffect, useMemo, useState, type JSX } from 'react';
@@ -74,7 +75,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   usePart(plug.daily?.board ?? NO_BOARD, (b) => {
     const r = b.rows[rowId];
     return r
-      ? `${r.day}|${r.week}|${r.month}|${r.quarter}|${r.times}|${r.volume}|${r.usual}|${r.counts}|${r.range?.low}|${r.range?.high}`
+      ? `${r.day}|${r.week}|${r.month}|${r.quarter}|${r.times}|${dayIn(r).closed}|${r.volume}|${r.usual}|${r.counts}|${r.range?.low}|${r.range?.high}`
       : '';
   });
   const row = known(plug.daily?.board?.read())?.rows[rowId];
@@ -180,7 +181,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     ['Month', pct(row?.month, 1), tone(row?.month, 3)],
     ['3 months', pct(row?.quarter, 1), tone(row?.quarter, 3)],
     ['Usual day', row?.usual ? `±${pct(row.usual, 1, false)}` : '–', ''],
-    ['Last 24h', row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–', ''],
+    [dayIn(row).closed === null ? 'Last 24h' : NY_CLOSE.replace('s', 'S'), row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–', ''],
     ['Traded', row?.volume ? `$${short(row.volume)}` : '–', ''],
     ['From its top', row?.top ? pct(row.top.below, 0) : '–', ''],
     ['Long $1,000', row?.carry ? `${cash(neg(row.carry), true)} a day` : '–', row?.carry ? tone(neg(row.carry)) : ''],

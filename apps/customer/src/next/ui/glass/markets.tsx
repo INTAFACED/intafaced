@@ -88,7 +88,13 @@ const COLUMNS: readonly Column[] = [
   { k: 'line', w: 60, word: 'Its day', tells: 'The last 24 hours', of: null },
   { k: 'price', w: 74, word: 'Price', tells: 'The price of now', of: null },
   { k: 'day', w: 58, word: '24h', tells: 'How far it moved in 24 hours. NY: since New York closed', of: (f) => num(dayIn(f).move) },
-  { k: 'times', w: 58, word: '× usual', tells: 'How many times as far as on a usual day', of: (f) => num(f.times) },
+  {
+    k: 'times',
+    w: 58,
+    word: '× usual',
+    tells: 'How many times as far as on a usual day. NY: since New York closed',
+    of: (f) => num(f.times),
+  },
   { k: 'week', w: 56, word: 'Week', tells: 'How far it moved in 7 days', of: (f) => num(f.week) },
   { k: 'month', w: 56, word: 'Month', tells: 'How far it moved in 30 days', of: (f) => num(f.month) },
   { k: 'quarter', w: 60, word: '3 months', tells: 'How far it moved in 90 days', of: (f) => num(f.quarter) },
@@ -293,13 +299,16 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
   );
   const dots = useKept<readonly Dot[]>([real, mine, inside], () =>
     real.flatMap((a) => {
-      const f = board!.rows[a.id]!;
+      const f = board!.rows[a.id]!,
+        { move, closed } = dayIn(f);
       return f.times === null
         ? []
         : [
             {
               a,
-              day: Number(f.day),
+              day: Number(move),
+              closed,
+              day24: Number(f.day),
               times: Number(f.times),
               volume: toPixel(f.volume ?? '0'),
               usual: f.usual,
@@ -389,10 +398,10 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
     );
   const counted = dots.filter((d) => d.in),
     far = counted.filter((d) => d.times >= 2).length,
-    rose = counted.filter((d) => d.day > 0).length,
-    fell = counted.filter((d) => d.day < 0).length,
+    rose = counted.filter((d) => d.day24 > 0).length,
+    fell = counted.filter((d) => d.day24 < 0).length,
     middle = useKept([dots], () => {
-      const s = counted.map((d) => d.day).sort((a, b) => a - b);
+      const s = counted.map((d) => d.day24).sort((a, b) => a - b);
       return s.length ? s[s.length >> 1]! : null;
     }),
     traded = group === 'all' && moved?.traded ? moved.traded : String(counted.reduce((n, d) => n + d.volume, 0));

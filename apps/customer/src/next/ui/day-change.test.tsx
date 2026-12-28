@@ -10,14 +10,14 @@ import { answer } from '../base/command/typed.ts';
 import { cell } from '../live/cell.ts';
 import { movedOf } from '../live/markets/moved.ts';
 import type { Account, Hold, Market, Plug, Preview, Quote, Said, Told } from '../plug.ts';
-import type { Asset, Figures, Found, MarketsPart } from '../plug/markets.ts';
+import type { Asset, Facts, Figures, Found, MarketsPart } from '../plug/markets.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { RowView } from './desk/CommandRow.tsx';
 import { Engine, Shell } from './desk/core.tsx';
 import { Strip, Watch } from './desk/parts/Markets.tsx';
 import { asked } from './glass/asked.tsx';
 import { MarketsRoom } from './glass/markets.tsx';
-import { Own } from './glass/stage-own.tsx';
+import { Own, Usual } from './glass/stage-own.tsx';
 import { CoinIs } from './glass/stage.tsx';
 import { PhoneCoin } from './phone/coin.tsx';
 import { Opens } from './phone/opens.ts';
@@ -207,6 +207,23 @@ describe('a day’s change', () => {
       if (/page|top line/.test(room[0])) expect(it_.textContent).toContain('24h');
     },
   );
+
+  // Catches: "Last 24h" over a × that was measured since the close, or the other way round (#19892).
+  it.each([
+    [NVDA, 'Since NY close1.0× usual', 'since NY close like any day', '+1.2%'],
+    [DARK, 'Last 24h1.0× usual', 'the last 24h like any day', '−0.7%'],
+  ])('of %s stands under the name of its time where it is compared with a usual day', async (kind, onPhone, beside, day) => {
+    const w = world([kind]),
+      asset = w.plug.daily!.asset(kind[0]).read();
+    w.plug.daily!.facts = () =>
+      known(partial<Facts>({ usual: [{ days: 1, count: 90, low: '-0.02', high: '0.02' }], alike: [], against: [] }));
+    await act(async () => root.render(outside(w, <PhoneCoin id={kind[0]} at={0} />)));
+    expect([...box.querySelectorAll('.cells div')].map((x) => x.textContent)).toContain(onPhone);
+    if (asset.is !== 'known') throw new Error('not known');
+    await act(async () => root.render(outside(w, <Usual a={asset.value} />)));
+    expect(box.textContent).toContain(beside);
+    expect(box.textContent).toContain(day);
+  });
 
   // Catches: the sentence in the search and the answer in "Ask" saying another figure than the lists.
   it('is the same in words', () => {
