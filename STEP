@@ -1,11 +1,8 @@
-const askStop = async (q, name) => {
-  await page.keyboard.press('Escape'); await page.keyboard.press('Control+k');
-  const c = page.getByRole('combobox', { name: /Search or say/ }).first();
-  await c.fill(q); await page.waitForTimeout(4500);
-  const b = await page.locator('body').innerText(); const i = b.lastIndexOf('\nEsc'); print('--- '+q+'\n'+b.slice(i, i+400));
-  if (name) await t.snap(name);
-  await page.keyboard.press('Escape');
-};
-t = await home('laptop'); page = t.page; await t.go('/'); await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).slice(0, 900));
-await askStop('what did my stop save me', 'l-stop-part');
+t = await home('laptop'); page = t.page;
+await t.go('/'); 
+const marks = async () => { const d = await (await fetch('https://api.hyperliquid-testnet.xyz/info',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'metaAndAssetCtxs'})})).json(); return Object.fromEntries(d[0].universe.map((u,i)=>[u.name, d[1][i].markPx]).filter(([n])=>['BTC','SOL','ETH','XRP','DOGE','HYPE','BNB'].includes(n))); };
+print(JSON.stringify(await marks()));
+let b = '';
+for (let i = 0; i < 90; i++) { b = await page.locator('body').innerText(); if (/auto-sell sold|Last auto-sell/i.test(b)) break; await page.waitForTimeout(5000); }
+print(new Date().toISOString(), JSON.stringify(await marks()));
+const i = b.indexOf('Needs you'); print(b.slice(0, 1200));
