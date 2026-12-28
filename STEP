@@ -1,16 +1,24 @@
 const risk = async () => (await page.locator('.risk:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim());
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000); await t.snap('g-review');
-const cta = page.getByRole('button',{name:/^(Confirm|Long |Buy |Open )/}).last();
-print('send button:', (await cta.innerText()).replace(/\s+/g,' '));
+if (!(await page.getByRole('button',{name:/^Hold to long/}).count())) {
+  if (!page.url().includes('/coin/BTC')) { await t.go('/coin/BTC'); await page.waitForTimeout(3000); }
+  await page.getByRole('button',{name:'Long',exact:true}).click().catch(()=>{});
+  await page.getByRole('button',{name:'$500',exact:true}).click(); await page.waitForTimeout(1000);
+  await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(2000);
+}
+const hold = page.getByRole('button',{name:/^Hold to long/});
 Object.assign(page.__cut, { on: true, mode: 'never', hold: true, n: 0 });
-const t0 = Date.now(); await cta.click();
+await hold.hover(); await page.mouse.down(); await page.waitForTimeout(1800); await page.mouse.up();
+const t0 = Date.now();
+await page.waitForTimeout(400);
+print('cut', page.__cut.n); await t.snap('h-sent');
+const panel = async () => (await page.getByText(/no answer|answer/i).allInnerTexts()).map(x=>x.replace(/\s+/g,' ').slice(0,200));
+print('order window:', await panel());
+// back to the coin's own page while nobody knows
+await page.getByRole('button',{name:'Bitcoin',exact:true}).click({timeout:4000}).catch(async e=>{ print('no back', (await page.locator('button:visible').allInnerTexts()).slice(0,30).join('|')); });
 const seen = [];
-for (let i=0;i<24;i++) {
+for (let i=0;i<20;i++) {
   const r = await risk(), k = JSON.stringify(r);
-  if (seen.at(-1)?.k !== k) { seen.push({ at: Date.now()-t0, k }); }
-  if (i === 4) await t.snap('g-sending');
+  if (seen.at(-1)?.k !== k) seen.push({ at: Date.now()-t0, k });
   await page.waitForTimeout(500);
 }
-print('cut', page.__cut.n, seen);
-await t.snap('g-unknown');
-print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).filter(x=>/long|short|buy|close|back|done|got|bitcoin/i.test(x)).slice(0,20).join(' | '));
+print(seen); await t.snap('h-unknown');
