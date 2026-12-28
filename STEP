@@ -22,24 +22,39 @@ const timed = async (p, press, screen, atExchange, most = 20000) => {
   return { ...w.at, exchange: has ? has - w.down : null };
 };
 const keep = (k, r) => { for (const [a, v] of Object.entries(r)) note(`${k} · ${a}`, v); };
-const S = process.env.LOCAL_STACK_STATE; const rec = () => JSON.parse(fs.readFileSync(`${S}/run/processes.json`, 'utf8'))['test-venue'];
-const m = await home('phone'), p = m.page;
-await page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await t.settle();
-if (!pos(await book(), 'ETH')) { const mk = Number(((await page.locator('body').innerText()).match(/Mark\s*([\d,.]+)/) || [])[1].replace(/,/g, '')); print('trade', one(await t.long('ETH', 1000, { stop: Math.round(mk * 0.95) }), 120)); }
-const stops = async () => JSON.stringify((await book()).orders?.map((o) => [o.symbol, o.trigger?.price, o.remaining])); const before = await stops(); const sizeB = pos(await book(), 'ETH').size;
-/** A market nobody had open: from asking for it until its chart and its book stand. */
-const fresh = async (coin, since) => { const q = await t.ctx.newPage(); const s = since ?? Date.now(); try { await q.goto(`${kit.PUBLIC}/trade/futures?symbol=${coin}-PERP`, { waitUntil: 'commit' }); await q.evaluate((coin) => { const w = (window.__n = {}); window.__ni = setInterval(() => { const s = document.body?.innerText.replace(/\s+/g, ' ') ?? ''; if (!new RegExp(coin + '-PERP').test(s)) return; if (!w.book && /Price Size Total [\d,.]+ [\d,.]+ [\d,.]+/.test(s)) w.book = Date.now(); if (!w.chart && new RegExp(coin + ' .{0,60}O [\\d,.]+ H [\\d,.]+').test(s)) w.chart = Date.now(); }, 30); }, coin); let w; for (const end = Date.now() + 40000; Date.now() < end; await kit.wait(60)) { w = await q.evaluate(() => window.__n); if (w.book && w.chart) break; } return { book: w.book ? w.book - s : null, chart: w.chart ? w.chart - s : null }; } finally { await q.close(); } };
-for (const c of ['LINK', 'DOGE', 'UNI']) keep('new market opened', await fresh(c));
-await p.goto(kit.PUBLIC + '/home'); await m.settle();
-const eye = () => { const w = (window.__k = { ticks: [], live: null, cut: null }); let lp = null; window.__ki = setInterval(() => { const s = document.body.innerText.replace(/\s+/g, ' '); const live = /\bLive\b/.test(s); if (!live && !w.cut) w.cut = Date.now(); if (live && w.cut && !w.live) w.live = Date.now(); const pr = (s.match(/(Price Size Total.{0,120}|Bitcoin.{0,8}[\d,.]+)/) || [''])[0]; if (lp !== null && pr !== lp) w.ticks.push(Date.now()); lp = pr; }, 50); };
-for (const [i, coin] of ['AVAX', 'LTC', 'AAVE'].entries()) {
-  await page.bringToFront(); await kit.wait(6000); for (const q of [page, p]) await q.evaluate(eye); t.draws(8); m.draws(8); await kit.wait(1000);
-  const t0 = Date.now(); process.kill(rec().pid, 'SIGKILL'); const at = {};
-  const child = cp.spawn('node', ['tooling/scripts/local-test-stack.mjs', 'revive', 'test-venue'], { env: process.env, stdio: 'ignore' });
-  const until = async (k, f) => { while (Date.now() - t0 < 60000) { try { if (await f()) { at[k] = Date.now() - t0; return; } } catch {} await kit.wait(40); } at[k] = null; };
-  await Promise.all([until('stop back at the exchange', async () => (await stops()) === before), until('trade back at the exchange', async () => pos(await book(), 'ETH')?.size === sizeB), (async () => { await kit.wait(300); const f = await fresh(coin, t0); at['other market · book'] = f.book; at['other market · chart'] = f.chart; })()]);
-  while (Date.now() - t0 < 15000) await kit.wait(200);
-  for (const [n, q] of [['desk', page], ['phone', p]]) { const w = await q.evaluate(() => (clearInterval(window.__ki), window.__k)); at[`${n} says Live`] = w.live ? w.live - t0 : null; at[`${n} price moves`] = (w.ticks.find((x) => x - t0 > 500) ?? NaN) - t0; }
-  keep('cut', at); print(i, 'stop the same', (await stops()) === before);
+const front = await import('file://' + process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+const yes = page.locator('dialog.review .confirmFoot button.primary');
+const R = (c, x = 'true') => `() => [...document.querySelectorAll('table.openPositions tbody tr')].some((r) => r.querySelector('.marketLink b')?.textContent === '${c}' && (${x}))`;
+const noRow = (c) => `() => ![...document.querySelectorAll('table.openPositions tbody tr')].some((r) => r.querySelector('.marketLink b')?.textContent === '${c}')`;
+const receipt = `() => !!document.querySelector('dialog[aria-label="Receipt"]')`;
+const go = async (k, act, screen, has) => { const t0 = Date.now(); const { sends, words } = await front.review(act); if (!sends) { print(k, 'REFUSED', one(words)); return front.windowsAway(page); } note(`${k} · review stands`, Date.now() - t0);
+  const r = await timed(page, () => yes.click(), { receipt, ...screen }, has, 12000); keep(k, r); await front.windowsAway(page); };
+const m = await home('phone'), p = m.page; const vb = (n) => p.getByRole('button', { name: n, exact: true }).filter({ visible: true }).last();
+// One single press, at the moment the button is first seen on a page opened again. Does it do anything?
+for (const [n, x, name] of [['laptop', t, 'Markets'], ['phone', m, 'Markets']]) { const c = await x.ctx.newCDPSession(x.page); await c.send('Network.enable'); await c.send('Network.emulateNetworkConditions', { offline: false, latency: n === 'phone' ? 90 : 40, downloadThroughput: n === 'phone' ? 1.25e6 : 5e6, uploadThroughput: 1e6 }); await c.send('Emulation.setCPUThrottlingRate', { rate: n === 'phone' ? 3 : 1 }); x.draws(30);
+  for (const at of [0, 300, 700, 1200]) { await x.page.goto(kit.PUBLIC + '/home'); await x.settle(); await x.page.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' }); const b = x.page.getByRole('tab', { name, exact: true }).or(x.page.getByRole('button', { name, exact: true })).filter({ visible: true }).first(); await b.waitFor(); await kit.wait(at); const box = await b.boundingBox(); await x.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); const t0 = Date.now(); let ok = null; while (Date.now() - t0 < 5000) { if (/^\/trade/.test(new URL(x.page.url()).pathname)) { ok = Date.now() - t0; break; } await kit.wait(25); } note(`${n} one press ${at} ms after it shows · answered after`, ok); }
+  await c.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); await c.send('Emulation.setCPUThrottlingRate', { rate: 1 }); x.draws(0); }
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await t.settle(); if (pos(await book(), 'ETH')) await t.close('ETH');
+t.draws(30); const stopAt = (c, px) => async () => (await book()).orders.some((o) => o.symbol === c + '-PERP' && Number(o.trigger?.price) === px);
+for (let i = 0; i < 3; i++) {
+  await t.long('ETH', 1000, { stop: 1458, send: false }); await front.windowsAway(page); await go('desk long with stop', front.theTrade(page), { row: R('ETH') }, async () => pos(await book(), 'ETH'));
+  await t.short('BTC', 1000, { stop: 50700, send: false }); await front.windowsAway(page); await go('desk short with stop', front.theTrade(page), { row: R('BTC') }, async () => pos(await book(), 'BTC'));
+  await go('desk move stop', await front.anotherStop(page, 'ETH-PERP', '1470'), { row: R('ETH', "r.textContent.includes('1,470')") }, stopAt('ETH', 1470));
+  const h = pos(await book(), 'ETH').size; const cell = await page.locator('table.openPositions tbody tr').filter({ hasText: 'ETH' }).first().innerText(); const half = R('ETH', `!r.textContent.includes('${h} ETH')`);
+  await go('desk close half', front.closeHalf(page, 'ETH-PERP'), { row: half }, async () => pos(await book(), 'ETH')?.size !== h);
+  await go('desk close all', front.closeAll(page, 'ETH-PERP'), { gone: noRow('ETH') }, async () => { const b = await book(); return b.positions && !pos(b, 'ETH'); });
+  await go('desk close all', front.closeAll(page, 'BTC-PERP'), { gone: noRow('BTC') }, async () => { const b = await book(); return b.positions && !pos(b, 'BTC'); });
 }
-t.draws(0); m.draws(0); print('CPU', os.cpus()[0].model); for (const [k, v] of Object.entries(T)) print(k, v);
+t.draws(0); m.draws(30);
+const ans = `() => /You asked for|Your (stop|auto-sell|auto-close) stands \\d|is smaller now|is closed \\d/.test([...document.querySelectorAll('[role=dialog]')].at(-1)?.innerText ?? '')`, out = `() => !!document.querySelector('.hold-it.out')`;
+const hold = async (k, has) => { const h = p.getByRole('button', { name: /^Hold to/ }).last(); await h.waitFor(); await kit.wait(700); const r = await timed(p, () => h.click({ delay: 1200 }), { out, answer: ans }, has, 12000); note(`${k} · answer after letting go`, r.answer - r.out); note(`${k} · exchange after letting go`, r.exchange - r.out); };
+const open = async (c) => { await p.goto(kit.PUBLIC + '/coin/' + c); await m.settle(); };
+for (let i = 0; i < 3; i++) {
+  await open('ETH'); await vb('Long').tap(); const s = p.getByRole('dialog', { name: /^Long / }).last(); await s.getByRole('button', { name: 'Worth', exact: true }).tap(); await s.getByRole('textbox', { name: 'Worth' }).fill('1000'); await s.getByRole('textbox', { name: /^Auto-sell, a price$/ }).fill('1458'); await kit.wait(300); await s.getByRole('button', { name: 'Review', exact: true }).tap();
+  await hold('phone long with stop', async () => pos(await book(), 'ETH'));
+  await open('ETH'); await vb('Move auto-sell').tap(); await p.getByRole('textbox', { name: /^Sell if/ }).fill('1470'); await kit.wait(300); await p.getByRole('button', { name: /^Review/ }).last().tap(); await hold('phone move stop', stopAt('ETH', 1470));
+  await open('ETH'); await vb('Close half').tap(); const h = pos(await book(), 'ETH').size; await hold('phone close half', async () => pos(await book(), 'ETH')?.size !== h);
+  await open('ETH'); await vb('Close').tap(); await hold('phone close all', async () => { const b = await book(); return b.positions && !pos(b, 'ETH'); });
+  await open('SOL'); await vb('Buy').tap(); await p.getByRole('textbox', { name: 'You pay' }).fill('100'); await kit.wait(300); await p.getByRole('button', { name: /^Review/ }).last().tap(); const sol = async () => (await ex('/balances')).find((b) => b.asset === 'SOL')?.total ?? '0'; const s0 = await sol(); await hold('phone buy coin', async () => (await sol()) !== s0);
+}
+m.draws(0); print('CPU', os.cpus()[0].model, kit.bookLine(await kit.venueBook(user))); for (const [k, v] of Object.entries(T)) print(k, v);
