@@ -1,11 +1,13 @@
-const fs = process.getBuiltinModule('node:fs'), cp = process.getBuiltinModule('node:child_process'), zlib = process.getBuiltinModule('node:zlib');
-if (!fs.existsSync('/tmp/dist-size/index.html')) { print('no build'); } else {
-const src = fs.readFileSync('apps/customer/deployment/first-files.mjs', 'utf8');
-const next = src.replace(/zlib\.brotliCompressSync\(bytes, \{ params: \{ \[zlib\.constants\.BROTLI_PARAM_QUALITY\]: 9 \} \}\)/, "zlib.brotliCompressSync(bytes, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 10, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length } })");
-if (next === src) print('ruler not changed');
-fs.writeFileSync('/tmp/ruler10.mjs', next.replace(/if \(process\.argv[\s\S]*$/, ''));
-const run = (f) => cp.spawnSync('node', ['--input-type=module', '-e', `import { firstFiles } from '${f}'; const t = Date.now(); console.log(JSON.stringify(firstFiles('/tmp/dist-size')), Date.now() - t);`], { encoding: 'utf8' });
-for (const f of [process.cwd() + '/apps/customer/deployment/first-files.mjs', '/tmp/ruler10.mjs']) { const r = run(f); print(f.includes('10') ? 'q10' : 'q9', r.stdout.trim(), r.stderr.slice(0, 300)); }
-const d = '/tmp/dist-size/assets/', big = fs.readdirSync(d).filter((x) => /^start-.*js$/.test(x)).sort((a, b) => fs.statSync(d + b).size - fs.statSync(d + a).size)[0], b = fs.readFileSync(d + big);
-print('noise10', JSON.stringify([0, 1, 7, 60, 300, 590, 1200, 5000].map((n) => zlib.brotliCompressSync(n ? Buffer.concat([Buffer.from('/*' + 'a'.repeat(n) + '*/'), b]) : b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 10, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: b.length } }).length)));
+const crypto = process.getBuiltinModule('node:crypto');
+const ask = async (route, body) => (await fetch(kit.here.exchange + route, { signal: AbortSignal.timeout(8000), method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch((e) => ({ json: () => ({ late: String(e.name) }) }))).json();
+const digest = (x) => crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 10);
+const end = Date.parse('2026-12-28T00:00:00Z'), out = [];
+for (const [c, i, days, limit] of [['BTC', '1h', 5, 120], ['ETH', '15m', 2, 192], ['xyz:TSLA', '1d', 90, 90], ['HYPE', '5m', 0.5, 144], ['SOL', '4h', 30, 180], ['xyz:GOLD', '1h', 3, 72]]) {
+  let r; for (let n = 0; n < 25; n++) { r = await ask('/candles', { symbol: `${c}-PERP`, interval: i, query: { startAt: new Date(end - days * 864e5).toISOString(), endAt: new Date(end - 1).toISOString(), limit: limit + 60 } }); if (r.value) break; await new Promise((q) => setTimeout(q, 1000)); }
+  const rows = (Array.isArray(r.value) ? r.value : r.value?.candles ?? []).filter((x) => x.openAt < '2026-12-28T00:00' && x.openAt >= new Date(end - days * 864e5).toISOString()).map(({ asOf, ...x }) => x);
+  out.push(`${c} ${i} ${rows.length} ${digest(rows)}${rows.length ? '' : JSON.stringify(r).slice(0, 200)}`);
 }
+const p = await ask('/past-prices', { symbols: ['BTC-PERP', 'ETH-PERP', 'xyz:TSLA-PERP'], interval: '1d', limit: 30 });
+out.push('past ' + JSON.stringify(p).slice(0, 120));
+const e = await ask('/candles', { symbol: 'BTC-PERP', interval: '1h', query: { startAt: new Date(end - 36e5).toISOString(), endAt: new Date(end - 1).toISOString(), limit: 2 } }); out.push(JSON.stringify(e).slice(0, 600));
+print(out.join(' | '));
