@@ -17,15 +17,15 @@ export function arrives(root: HTMLElement | null, unusual: boolean): Way | null 
 const PAIRS = [
   ['.lead-in', '.lead-in'],
   ['.breadth', '.breadth'],
-  ['.tile', '.tile'],
   ['.filter', '.filter .lens'],
   ['.groups', '.groups'],
   ['.by-times .pa-row', '.list .ln-row'],
 ] as const;
-/** First the picture gives way to the page in one place, each part over its own likeness, and only then they move: so no two texts are ever seen crossing. */
-const GIVES_MS = 150,
+/** First the words of the picture go, then its glass, and what stands behind it sets out from the same places: so no two texts are ever seen crossing. */
+const WORDS_MS = 90,
+  GLASS_MS = 190,
   MOVES_MS = 420,
-  MS = GIVES_MS - 30 + MOVES_MS,
+  MS = WORDS_MS + 30 + MOVES_MS,
   EASE = 'cubic-bezier(.22,.84,.24,1)';
 
 export function shows(
@@ -61,9 +61,9 @@ export function shows(
   const moves = { duration: MOVES_MS, delay: MS - MOVES_MS, easing: EASE, fill: 'backwards' } as const,
     comes = [{ opacity: 0 }, { opacity: 1 }];
   for (const { el, frames } of goes) el.animate(frames, moves);
-  // What the picture had no room for comes while they make way for it.
+  // What the picture had no room for, or drew in its own way, comes where it belongs while they make way for it.
   const moved = new Set(goes.map(({ el }) => el));
-  for (const el of page.querySelectorAll<HTMLElement>('.list .ln-row'))
+  for (const el of page.querySelectorAll<HTMLElement>('.tile, .list .ln-row'))
     if (!moved.has(el) && el.getBoundingClientRect().top < innerHeight) el.animate(comes, moves);
   dock?.animate(
     [
@@ -73,6 +73,9 @@ export function shows(
     moves,
   );
   host.classList.add('goes');
-  host.animate([{ opacity: 1 }, { opacity: 0 }], { duration: GIVES_MS, easing: 'ease-out', fill: 'forwards' });
+  const goesOut = [{ opacity: 1 }, { opacity: 0 }];
+  for (const el of host.querySelectorAll<HTMLElement>('.pa-top, .pa-tour'))
+    el.animate(goesOut, { duration: WORDS_MS, easing: 'ease-out', fill: 'forwards' });
+  host.animate(goesOut, { duration: GLASS_MS - WORDS_MS + 30, delay: WORDS_MS - 30, easing: 'ease-in-out', fill: 'forwards' });
   setTimeout(over, MS);
 }
