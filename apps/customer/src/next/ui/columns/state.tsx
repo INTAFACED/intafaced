@@ -6,7 +6,7 @@ import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
 import type { CopyNow } from '../../plug/copy.ts';
 import type { Gap, Move } from '../../plug/money.ts';
-import { unreadHere } from './can.ts';
+import { isUnread, unreadHere } from './can.ts';
 import { listed } from './cents.ts';
 import { day, hour, seenOf, tone, useKnown, usePlug } from './kit.tsx';
 import { countedOf, type Counted } from '../sheet/rows.ts';
@@ -201,6 +201,23 @@ export function useCoinUnread(asset: string | undefined): string | null {
   usePart<readonly Gap[], string>(plug.money?.gaps ?? NOT_YET, (all) => all.map((g) => g.id).join());
   const out = asset === undefined ? [] : unreadHere(plug, asset);
   return out.length ? leftOut(out) : null;
+}
+/** Whether nobody could look where this coin would be sold from, so that "Sell" can still come for it. */
+export function useSellUnread(asset: string | undefined): boolean {
+  const plug = usePlug(),
+    lies = usePart(plug.holdings, () => true);
+  usePart<readonly Gap[], string>(plug.money?.gaps ?? NOT_YET, (all) => all.map((g) => g.id).join());
+  // A place that couldn't be read is a gap beside the list, and the list itself is there without its coins.
+  return (
+    asset !== undefined &&
+    (lies.is === 'unknown' || isUnread(plug, 'trading', asset) || (!!plug.money?.sale && isUnread(plug, 'wallet', asset)))
+  );
+}
+/** Whether this was so at any time since the page of this thing opened. */
+export function useOnce(now: boolean, of: string): boolean {
+  const [was, set] = useState<string | null>(null);
+  if (now && was !== of) set(of);
+  return now || was === of;
 }
 /** The same where nothing of it is listed. */
 export const notKnownOf = (unread: string): string => `How much you have of it isn’t known now. ${unread}`;

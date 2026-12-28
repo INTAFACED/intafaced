@@ -7,6 +7,7 @@ import { still } from '../../base/known.ts';
 import { cell } from '../../live/cell.ts';
 import type { Account, Holding, Market, Plug, Position, Preview, Quote, Who } from '../../plug.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
+import type { Gap, Money } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Own, TradeCard } from '../glass/stage-own.tsx';
 import { PhoneCoin } from './coin.tsx';
@@ -48,6 +49,7 @@ function page(size: string | null = '1', somebody = person) {
     holdings = cell<readonly Holding[]>({ is: 'loading' }),
     quote = still(known(partial<Quote>({ mark: '60', change24h: '0.01' }))),
     coin = still(known(sol)),
+    gaps = cell<readonly Gap[]>(known([])),
     changes = cell<number>({ is: 'known', value: 0, at: 1 }),
     who = cell<Who>(known(somebody)),
     now = { size };
@@ -58,6 +60,7 @@ function page(size: string | null = '1', somebody = person) {
     quote: () => quote,
     positions,
     holdings,
+    money: partial<Money>({ gaps }),
     account: still(known(partial<Account>({ equity: '1000', free: '1000' }))),
     orders: still(known([])),
     dangers: still(known([])),
@@ -84,7 +87,7 @@ function page(size: string | null = '1', somebody = person) {
     await act(async () => root.unmount());
     box.remove();
   };
-  return { who, positions, holdings, changes, now, box, open, draw, words, end };
+  return { who, positions, holdings, gaps, changes, now, box, open, draw, words, end };
 }
 const BAR = '.c-bar > :not(.dots)';
 
@@ -146,6 +149,54 @@ it('shows what can be done once an answer failed', async () => {
   });
   expect(p.words(BAR)).toEqual(['Buy', 'Long', 'Short']);
   await p.end();
+});
+
+// Catches: "Sell" taking the place of "Long" when the holdings are read after a read that failed (#19941). A failed read says either nothing at all, or a list
+// without trading's coins and a gap beside it.
+it('gives no button the place of another one when the holdings are read after a read that failed', async () => {
+  const gap = partial<Gap>({ id: 'trading', where: 'trading', words: 'TEST couldn’t be read', asset: null, amount: null, since: 1 });
+  const mine = [partial<Holding>({ asset: 'SOL', where: 'trading', amount: '3', value: '180' })];
+  for (const listed of [true, false])
+    for (const owns of [true, false]) {
+      const fail = async (p: ReturnType<typeof page>) =>
+        act(async () => {
+          p.positions.set(known([]));
+          p.gaps.set(listed ? known([gap]) : { is: 'unknown', why: 'TEST' });
+          p.holdings.set(listed ? known([]) : { is: 'unknown', why: 'TEST' });
+        });
+      const read = async (p: ReturnType<typeof page>) =>
+        act(async () => {
+          p.gaps.set(known([]));
+          p.holdings.set(known(owns ? mine : []));
+        });
+
+      const phone = page();
+      await phone.draw('phone');
+      await fail(phone);
+      expect(phone.words(BAR)).toEqual(['Buy', 'Long', 'Short']);
+      const dots = async () => act(async () => phone.box.querySelector<HTMLButtonElement>('.dots')!.click());
+      await dots();
+      expect(phone.words('.c-more button')).toEqual(['Alert']);
+      // Asked again: neither the wait nor the answer moves anything.
+      if (!listed) await act(async () => phone.holdings.set({ is: 'loading' }));
+      expect(phone.words(BAR)).toEqual(['Buy', 'Long', 'Short']);
+      await read(phone);
+      expect(phone.words(BAR)).toEqual(['Buy', 'Long', 'Short']);
+      expect(phone.words('.c-more button')).toEqual(['Alert']);
+      // Opened again, the list has it: who owns the coin can sell it.
+      await dots();
+      await dots();
+      expect(phone.words('.c-more button')).toEqual(owns ? ['Sell', 'Alert'] : ['Alert']);
+      await phone.end();
+
+      const row = page();
+      await row.draw('row');
+      await fail(row);
+      expect(row.words('.s-do > :not(.bell)')).toEqual(['Buy', 'not read', 'Long', 'Short']);
+      await read(row);
+      expect(row.words('.s-do > :not(.bell)')).toEqual(['Buy', owns ? 'Sell' : '', 'Long', 'Short']);
+      await row.end();
+    }
 });
 
 // Catches: "reading…" for good, and no "Long", for somebody whose own wallet isn't open in this tab: nothing of theirs is read before they open it,
