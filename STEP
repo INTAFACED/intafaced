@@ -1,24 +1,4 @@
-t = await home("phone"); page = t.page; await page.waitForTimeout(3000);
-// point at the line at several moves and read the figure
-const el = page.getByRole('slider', { name: 'The time, or a move of every price' });
-await el.scrollIntoViewIfNeeded();
-const b = await el.boundingBox();
-const cdp = await page.context().newCDPSession(page);
-const W = b.width, then = Math.round(Math.min(W*0.58, W-36-16-118)), ahead = W-then-36-16;
-const out = [];
-for (const mv of [-0.2,-0.1,-0.02,0.1,0.2]) {
-  const x = b.x + then + 36 + ((mv+0.2)/0.4)*ahead, y = b.y + b.height/2;
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x-1,y}]});
-  await page.waitForTimeout(400);
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y}]});
-  await page.waitForTimeout(500);
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-  await page.waitForTimeout(300);
-  const txt = (await page.locator('.total').innerText()).split('\n').slice(0,6).join(' | ');
-  const em = await page.locator('.scrub em').allInnerTexts();
-  out.push(mv+': '+txt+'  :: '+em.join(' '));
-}
-print(out.join('\n'));
-const back = page.getByRole('button',{name:'Back to now'}); if (await back.count()) await back.click();
-await page.waitForTimeout(500);
-await cdp.detach();
+t = await home('phone'); page = t.page; await page.waitForTimeout(2000);
+print(await t.close('ETH'));
+await t.go('/'); await page.waitForTimeout(5000);
+await t.snap('after-close-eth');
