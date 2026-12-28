@@ -143,7 +143,8 @@ const candles = CLOSES.slice(1)
       x = (i + 0.5) * 5,
       [a, b] = [yOf(Math.max(open, close)), yOf(Math.min(open, close))],
       traded = 2 + Math.abs(open - close) * 0.32 + WICKS[(i + 3) % 48]! * 0.25;
-    return `<g style="--of:var(--${up ? 'up' : 'dn'})"><path d="M${x} ${(a - WICKS[i]! / 1.3).toFixed(2)}V${(b + WICKS[(i + 12) % 48]! / 2.6).toFixed(2)}"/><rect x="${x - 1.65}" y="${a.toFixed(2)}" width="3.300" height="${Math.max(0.6, b - a).toFixed(2)}" rx=".4"/><rect class="traded" x="${x - 1.65}" y="${(108 - traded).toFixed(2)}" width="3.300" height="${traded.toFixed(2)}"/></g>`;
+    // Its look stands on itself, because the magnifier shows the same drawing once more, and no sheet reaches in there.
+    return `<g style="stroke:var(--of);fill:var(--of);--of:var(--${up ? 'up' : 'dn'})"><path vector-effect="non-scaling-stroke" d="M${x} ${(a - WICKS[i]! / 1.3).toFixed(2)}V${(b + WICKS[(i + 12) % 48]! / 2.6).toFixed(2)}"/><rect stroke="none" x="${x - 1.65}" y="${a.toFixed(2)}" width="3.300" height="${Math.max(0.6, b - a).toFixed(2)}" rx=".4"/><rect stroke="none" opacity=".26" x="${x - 1.65}" y="${(108 - traded).toFixed(2)}" width="3.300" height="${traded.toFixed(2)}"/></g>`;
   })
   .join('');
 const level = (is: string, name: string, at: number): string =>
@@ -179,7 +180,7 @@ const order: Scene = {
         now = orderAt(pulled);
       stop.style.top = finger.style.top = `${y}%`;
       loupe.style.setProperty('--y', `${y}%`);
-      seen.setAttribute('viewBox', `136 ${((y * 108) / 100 - 5.5).toFixed(2)} 62 11`);
+      seen.setAttribute('viewBox', `136 ${((y * 108) / 100 - 11).toFixed(2)} 62 22`);
       say(tag, price(pulled, 1));
       say(theirs, price(pulled, 1));
       say(size, now.size);

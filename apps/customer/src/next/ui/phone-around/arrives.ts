@@ -59,7 +59,7 @@ export function shows(
     });
   }
   const moves = { duration: MOVES_MS, delay: MS - MOVES_MS, easing: EASE, fill: 'backwards' } as const,
-    comes = [{ opacity: 0 }, { opacity: 1 }];
+    comes = [{ opacity: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1 }];
   for (const { el, frames } of goes) el.animate(frames, moves);
   // What the picture had no room for, or drew in its own way, comes where it belongs while they make way for it.
   const moved = new Set(goes.map(({ el }) => el));

@@ -1038,23 +1038,6 @@
     }
   }
 }
-.pa #pa-candles {
-  & g {
-    stroke: var(--of);
-    fill: var(--of);
-  }
-  & path {
-    stroke-width: 1;
-    vector-effect: non-scaling-stroke;
-  }
-  & rect {
-    stroke: none;
-  }
-  & .traded {
-    opacity: 0.26;
-  }
-}
-
 /* What moves unusually. The parts of the real page, in their order. */
 .pa-markets {
   height: 100%;
@@ -1380,7 +1363,12 @@
 /* Turned on its side the words stand beside the picture. */
 @media (orientation: landscape) and (max-height: 500px) {
   .pa-top {
-    display: none;
+    z-index: 1;
+    top: 12px;
+    inset-inline: auto max(calc(50% - 384px), calc(env(safe-area-inset-right, 0px) + 14px));
+    & img {
+      display: none;
+    }
   }
   .pa-glass {
     inset: 8px max(10px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px))
