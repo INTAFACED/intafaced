@@ -1,7 +1,8 @@
 /**
  * Questions that are said in other words than the ones the answers listen to. "What would a 10% drop cost me" asks what they would lose and not what
- * things cost, "what changed since yesterday" is the last 24 hours, and "what would a $1,000 trade cost me" is what a trade costs. Each goes on as the question that has its answer already, so nothing is worked out
- * here. Only where the whole line says that and nothing else, and never about fees: one word more and it stays as it is.
+ * things cost, "what changed since yesterday" is the last 24 hours, and "what would a $1,000 trade cost me" is what a trade costs. Each goes on as the
+ * question that has its answer already, so nothing is worked out here. Only where the whole line says that and nothing else: one word more and it stays
+ * as it is.
  */
 const N = String.raw`(\d+(?:[.,]\d{1,2})?)\s*-?(?:%|percent|per cent|prozent(?:ige[rnms]?)?)`,
   DOWN = 'drop|fall|dip|crash|decline|decrease|slide|slump|plunge|correction|sell-?off',
