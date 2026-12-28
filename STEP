@@ -1,3 +1,16 @@
-await page.getByRole('button',{name:'Long',exact:true}).click(); await page.waitForTimeout(3000);
-print(page.url()); await t.snap('coin-long');
-print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).slice(0,20).join(' | '));
+const risk = async () => (await page.locator('.risk:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim());
+await page.getByRole('button',{name:'$500',exact:true}).click(); await page.waitForTimeout(1500);
+const cta = page.getByRole('button',{name:/(Long|Buy).*(BTC|Bitcoin|\$500)|^Open long/i}).last();
+print('send button:', (await cta.innerText()).replace(/\s+/g,' '));
+Object.assign(page.__cut, { on: true, mode: 'never', hold: true, n: 0 });
+const t0 = Date.now(); await cta.click();
+const seen = [];
+for (let i=0;i<24;i++) {
+  const r = await risk(), k = JSON.stringify(r);
+  if (seen.at(-1)?.k !== k) { seen.push({ at: Date.now()-t0, k }); }
+  if (i === 4) await t.snap('g-sending');
+  await page.waitForTimeout(500);
+}
+print('cut', page.__cut.n, seen);
+await t.snap('g-unknown');
+print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).filter(x=>/long|short|buy|close|back|done|got|bitcoin/i.test(x)).slice(0,20).join(' | '));
