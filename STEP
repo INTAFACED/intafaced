@@ -1,3 +1,5 @@
 const flat = (s) => s.replace(/\s+/g, ' '); const phone = await home('phone');
-const card = async (one) => flat(await one.page.locator('.needs').first().innerText().catch(() => 'no card')).slice(0, 170);
-for (const one of [t, phone]) for (let go = 0; go < 3; go++) { await one.page.goto(kit.PUBLIC + '/home'); const b = Date.now(); let was = null; while (Date.now() - b < 14000) { const now = await card(one); if (now !== was) print(one.size, go, Date.now() - b, now); was = now; await kit.wait(200); } }
+const card = async (one) => flat(await one.page.locator('.needs').first().innerText().catch(() => 'no card')).slice(0, 200);
+print(await t.book()); await kit.price('ETH', 3000);
+print(await t.short('ETH', 3000, { stop: 3050, target: 2900 }));
+for (const one of [t, phone]) for (let go = 0; go < 2; go++) { await one.page.goto(kit.PUBLIC + '/home'); const b = Date.now(); let was = null; while (Date.now() - b < 30000) { const now = await card(one); if (now !== was) print(one.size, go, Date.now() - b, now); was = now; await kit.wait(200); } print(await one.snap('needs-' + go)); }
