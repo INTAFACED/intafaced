@@ -1,3 +1,10 @@
+const flat = (s) => s.replace(/\s+/g, ' ');
 const cp = await import('node:child_process'); const sh = (c) => cp.spawnSync('bash', ['-c', c], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout;
-print(sh('grep -rnE "clearSilence|SILENCE_AFTER|\\.ignored|isSilenced|recordIgnore|recordDismiss" apps packages services --include=*.ts --include=*.tsx --include=*.mjs | grep -v node_modules | cut -c1-210'));
-print(sh('cd apps/customer/src/next && sed -n "/clearSilence/,/^}/p" base/one-line.ts && sed -n "20,58p" base/one-line.ts && grep -n "Escape" -r ui/desk/after ui/desk/one-line.tsx ui/desk/index.tsx | cut -c1-220 && sed -n 1,84p ui/desk/after/Line.tsx'));
+print(sh('cd apps/customer/src/next && grep -rn "isStanding" --include=*.ts --include=*.tsx . | grep -v test | cut -c1-200; sed -n "/isStanding/,/^};\\|^$/p" ui/columns/trail.ts | head -20; grep -n "k: .move." ui/columns/trail.ts | head'));
+print(String(await t.close('SOL').catch((e) => 'ERR ' + flat(e.message).slice(0, 160))).slice(0, 80));
+// the wallet never answers: the transfer stands there and waits for its signature
+await page.route('**/*', (route) => (/relayer|sign|authoriz/i.test(route.request().url()) && route.request().method() === 'POST' ? new Promise(() => {}) : route.fallback()));
+const out = t.out(500).then((x) => print('OUT', String(x).slice(0, 200)), (e) => print('OUT ERR', flat(e.message).slice(0, 300)));
+await Promise.race([out, kit.wait(25000)]);
+print(flat(await page.locator('[role=dialog], dialog, .stage').first().innerText().catch(() => '')).slice(0, 300)); print(await t.snap('out'));
+const two = await page.context().newPage(); await two.goto(kit.PUBLIC + '/home'); await kit.wait(7000); print('HOME, second tab', flat(await two.locator('.aside').innerText()).slice(0, 260)); await two.close(); await page.unrouteAll({ behavior: 'ignoreErrors' });
