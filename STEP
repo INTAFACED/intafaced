@@ -1,4 +1,2 @@
-await page.getByRole('button',{name:'Home'}).or(page.getByRole('tab',{name:'Home'})).first().click(); await t.draws(30);
-await page.getByRole('tab',{name:'Activity'}).click(); await t.draws(60);
-await page.getByText('SOL long').first().click(); await t.draws(60); await t.snap('sol-trade');
+await page.getByRole('button',{name:'SOL long its stop −$40.89'}).click(); await t.draws(60); await t.snap('sol-trade');
 let y=await page.locator('body').innerText(); print((y.match(/What if[^\n]*/g)||['no what-if']).join('|')); const d=page.getByRole('dialog').last(); print((await d.innerText().catch(()=>y)).slice(0,1500));
