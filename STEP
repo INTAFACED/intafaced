@@ -1,3 +1,0 @@
-t = await home('phone'); print(await t.long('ETH', 300)); print(await t.short('BTC', 400, { limit: 60000, stop: false })); print(await t.close('ETH'));
-print(await t.short('SOL', 200, { stop: null })); const was = await t.book(); print(await t.long('SOL', 100).then((said) => 'WRONG ' + said, (e) => 'right: ' + e.message.slice(0, 160))); print(was === (await t.book()) ? 'nothing was sent' : 'WRONG, something was sent');
-print(await t.long('BNB', 200, { limit: 400, stop: 380, target: 600, leverage: 2 })); print(await t.close('SOL', { half: true }));
