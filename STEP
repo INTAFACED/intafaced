@@ -1,4 +1,4 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-await page.getByRole('button',{name:/Tells you: BTC 55,000/}).first().click(); await page.waitForTimeout(1500); await t.draws(20);
+await page.getByRole('dialog').getByRole('button',{name:'Close'}).click(); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:/Tells you: BTC 55,000/}).first().click(); await page.waitForTimeout(2000); await t.draws(20);
 print(await page.getByRole('dialog').evaluateAll(x=>x.map(e=>e.getAttribute('aria-label')+' :: '+e.innerText.replace(/\n+/g,' | ').slice(-600))));
 await t.snap('form-open');
