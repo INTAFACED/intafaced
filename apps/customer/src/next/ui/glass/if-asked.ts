@@ -3,6 +3,7 @@
  * other question of that kind ("to 60,000", by half, beyond what the line reaches) keeps its answer in words.
  */
 import { useLayoutEffect, useRef } from 'react';
+import { inOurWords } from '../../base/command/our-words.ts';
 import type { Plug } from '../../plug.ts';
 import { REACH, type Ask } from '../sheet/moment.ts';
 import { readNow, touches } from '../sheet/rows.ts';
@@ -19,7 +20,7 @@ const ONE = new RegExp(
 export function askedMove(plug: Plug, text: string): Ask | null {
   const every = whatIf(text);
   if (every !== null) return { move: every };
-  const m = ONE.exec(text.replace(/−/g, '-'));
+  const m = ONE.exec(inOurWords(text).replace(/−/g, '-'));
   if (!m) return null;
   const move = moveOf(!!m[2], !!m[3], m[4] ?? m[5]!),
     only = nameAlone(plug, m[1]!);
