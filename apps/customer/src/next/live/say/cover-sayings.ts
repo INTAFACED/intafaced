@@ -333,6 +333,16 @@ export const MORE_SAYINGS: readonly (readonly [RegExp, To])[] = [
   ],
   // How much of a sale goes on, and where.
   [
+    re('(?:with |mit |for |für )?(?:the|dem|das|den) (?:same|selben|gleichen|exact same) (?:money|cash|geld|betrag)(?= |[,.;!?]|$)'),
+    'with the proceeds',
+  ],
+  [
+    re(
+      '(?<n>one|ein|eine|einen|\\d+|two|zwei|drei|three) (?<x>\\p{L}+) coins?,? (?:aber |but |nur )?(?:als (?:trade|wette|position)|as a (?:trade|bet|position))',
+    ),
+    '$<n> $<x> trade',
+  ],
+  [
     re(
       `(?:once|as soon as|sobald) (?<x>${some(26)}) (?:is|are|ist|sind) (?:${DONE_EN}|sold|${DONE_DE}|verkauft|zu),? (?:i want|i['’]?d like|put|move|stick|geht|gehen|kommt|will ich|möchte ich|steck)(?: dann)?(?: bitte)? (?:that|the|all that|all the|das|dieses|den) (?:money|cash|geld|proceeds|erlös|summe)(?: to go)? (?:in|into|to)`,
     ),

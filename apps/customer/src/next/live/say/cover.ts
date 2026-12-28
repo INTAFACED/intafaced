@@ -299,6 +299,9 @@ export function shaped(words: readonly Word[]): Word[] {
     const x = w[i]!;
     // "Mach alles zu": the end of the sentence says what is done.
     if (x.said === 'zu' && ends(i + 1)) w[i] = word('close', 'zu');
+    // "The Link holding": the coins, and of what can't be owned here the trade.
+    if (/^holdings?$/.test(x.said) && w[i - 1]?.coin)
+      w[i] = word(w[i - 1]!.coin!.ms.some((m) => m.kind === 'spot') ? 'coin' : 'trade', x.said);
     // "Mach den Short zu, der im Minus ist", with or without the comma.
     if (
       x.said === 'zu' &&
@@ -1197,7 +1200,17 @@ function clauseOf(words: readonly Word[]): Clause {
           (f.v >= 10n * ONE || !can(near(m, 1), 'coin'))
         )
           size({ is: 'usd', v: f.v });
-        else if (is(m, 'market')) size({ is: can(m + 1, 'coin') || is(near(m, 1), 'unit') ? 'units' : 'either', v: f.v });
+        else if (is(m, 'market'))
+          size({
+            is:
+              can(m + 1, 'coin') || is(near(m, 1), 'unit') || / coins$/i.test(w[m]!.coin?.said ?? '')
+                ? 'units'
+                : // "Kauf für 50 AVAX": so much money.
+                  /^(?:fuer|for)$/.test(w[i - 1]?.said ?? '') && m === i + 1 && c.has.has('buy') && f.v >= 10n * ONE
+                  ? 'usd'
+                  : 'either',
+            v: f.v,
+          });
         else if (/^(?:davon|of it)$/.test(w[i + 1]?.said ?? '') || (is(i + 1, 'of') && is(i + 2, 'it'))) size({ is: 'units', v: f.v });
         else c.loose.push(f);
       }
@@ -1743,13 +1756,19 @@ function opens(x: Ctx, c0: Clause, before: Clause | null, sold: Amount | null): 
             coins = mul(size.v, from),
             many = s.money ? s.money.free(m, null, go) : null;
           // "Buy 50 SOL": so many of it, or dollars? Nobody who hears it knows. "Buy 0.5 ETH" and "short 2 Tesla" can only be the one.
-          if (whole && size.v >= 20n * ONE && size.v % (5n * ONE) === ZERO)
+          if (whole && size.v >= 20n * ONE && size.v % (5n * ONE) === ZERO) {
+            // "300 of ETH" from somebody with 12,000 dollars: so many can't be meant.
+            if (s.money && s.money.equity > ZERO && coins > s.money.equity * 10n) {
+              usd = cents(size.v / split);
+              break;
+            }
             return [
               ask(`${text(size.v)} ${m.base}, or $${text(size.v)} of it?`, [
                 `${go === 'long' && m.kind === 'spot' ? 'buy' : go} exactly ${text(size.v)} ${m.id}`,
                 `${go === 'long' && m.kind === 'spot' ? 'buy' : go} ${m.id} $${text(size.v)}`,
               ]),
             ];
+          }
           if (many !== null && m.kind === 'spot' && coins > many)
             return [
               ask(`${text(size.v)} ${m.base} is about $${text(cents(coins))}, more than the $${text(cents(many))} that is free. How much?`),
@@ -1880,6 +1899,8 @@ function shareOf(c: Clause, held: Amount, mark: Amount, name: string): string | 
     const units = size.v <= held,
       usd = size.v <= mul(held, mark) && size.v >= 10n * ONE;
     if (!units) return over('All of it, or how much?');
+    // All that is held, to the last bit of it: that is what was counted.
+    if (size.v === held) return '';
     if (units && usd && c.loose.length) return { ask: `${text(size.v)} ${name}, or $${text(size.v)} of it?` };
     return size.v === held ? '' : `exactly ${text(size.v)} `;
   }
@@ -2437,7 +2458,7 @@ function does(x: Ctx, c: Clause, before: Clause | null, sold: Amount | null): { 
           /(?:^| )(?:lower|reduce|decrease|senk\w*|verringer\w*|back|zurueck|remove|withdraw|from|aus|vom|von)(?: |$)/.test(c.said)),
       on =
         has('add', 'up') ||
-        /(?:^| )(?:put|into|to|in|auf|zu|behind|under|unter|hinter|erhoeh\w*|raise|increase|nach|pack\w*|leg\w*|schieb\w*|slam|shove)(?: |$)/.test(
+        /(?:^| )(?:put|into|to|in|auf|zu|behind|under|unter|hinter|erhoeh\w*|raise|increase|nach|pack\w*|leg\w*|schieb\w*|slam|shove|toss|throw|chuck|stick|slap|on)(?: |$)/.test(
           c.said,
         ),
       both = [`add $${text(c.size.v)} margin to ${got[0]!.market}`, `remove $${text(c.size.v)} margin from ${got[0]!.market}`];
@@ -2455,7 +2476,12 @@ function does(x: Ctx, c: Clause, before: Clause | null, sold: Amount | null): { 
     !/(?:^| )(?:go|geh|gehe|gehen|going|open|new|neuen?) (?:a |an |nen |einen )?(?:short|long)(?: |$)/.test(c.said) &&
     (has('halve', 'double') ||
       c.part !== null ||
-      (c.lever !== null && (has('move', 'to', 'down', 'up', 'out') || lone || (has('do') && !c.sides.some((d) => !d.own))))) &&
+      (c.lever !== null &&
+        (has('move', 'to', 'down', 'up', 'out') ||
+          lone ||
+          // "ETH trade, leverage 6": the trade that is there.
+          (has('trade') && !!pos && !c.sides.some((d) => !d.own)) ||
+          (has('do') && !c.sides.some((d) => !d.own))))) &&
     !c.prices.length &&
     (pos || lone || c.groups.size || (!c.markets.length && c.sides.some((d) => d.own)))
   ) {

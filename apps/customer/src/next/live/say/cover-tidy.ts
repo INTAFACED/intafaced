@@ -92,7 +92,10 @@ const SAYINGS: readonly (readonly [RegExp, string])[] = [
     ),
     'das geld in $<x> stecken',
   ],
-  [re('mit dem geld gehen wir in'), 'das geld in'],
+  [
+    re('mit dem geld (?:gehen wir|gehe ich|geh ich|gehts|geht es) (?:dann )?in (?<x>[^,.;:]{2,34}?)(?: rein)?(?=[,.!]|$)'),
+    'das geld in $<x> stecken',
+  ],
   [re('is to be (?:closed|liquidated|wound up|shut)'), 'close'],
   [re('(?:are|is) to be cancel?led'), 'cancel'],
   [re('(?:ist|sind) (?:bitte |unverzüglich |umgehend |sofort )*(?:aufzuheben|zu stornieren|zu löschen|zu streichen)'), 'stornieren'],
@@ -116,7 +119,9 @@ const SAYINGS: readonly (readonly [RegExp, string])[] = [
   ],
   [re(`(?:lighten|thin out|slim down) (?<x>${some(30)}) by`), 'reduce $<x> by'],
   [
-    re('(?:soll|sollte|darf)? ?(?<n>[^,.]{1,24}?) (?:näher|naeher|dichter) (?:ranrücken|ranruecken|ran|heran|dran|heranrücken|kommen)'),
+    re(
+      '(?:soll|sollte|darf)? ?(?<n>(?:\\d[\\d.,]*|\\p{L}+) (?:dollar|punkte?|cent|prozent|%)) (?:näher|naeher|dichter) (?:ranrücken|ranruecken|ran|heran|dran|heranrücken|kommen)',
+    ),
     'um $<n> enger ziehen',
   ],
   [re('rip to the upside|run to the upside|move to the upside'), 'long'],
