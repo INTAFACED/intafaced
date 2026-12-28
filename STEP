@@ -1,8 +1,5 @@
-await page.goto(new URL('/coin/SOL', page.url()).href); await page.waitForTimeout(10000);
+t = await open('phone'); page = t.page;
+print(page.url().replace(/^https?:\/\/[^/]+/,''), page.viewportSize());
+if (!/coin\/SOL/.test(page.url())) { await page.goto(new URL('/coin/SOL', page.url()).href); await page.waitForTimeout(9000); }
 await t.snap('sol');
-print(await page.getByRole('button').evaluateAll(a => a.filter(b=>b.getBoundingClientRect().top > innerHeight-200 && b.offsetParent!==undefined).map(b => b.innerText.replace(/\n/g,' ').slice(0,30)).join(' | ')));
-await page.getByRole('button', { name: /^Long/ }).last().click();
-const early = async () => print(await page.evaluate(() => { const l = document.querySelector('.smallerLine'); const c = [...document.querySelectorAll('.f-chips')].pop(); return JSON.stringify({ line: l && [Math.round(l.getBoundingClientRect().top), Math.round(l.getBoundingClientRect().height), l.innerText.replace(/\n/g,' ')], after: l?.nextElementSibling && Math.round(l.nextElementSibling.getBoundingClientRect().top) }); }));
-for (const ms of [250, 500, 1500, 3000]) { await page.waitForTimeout(ms); await early(); }
-await t.snap('form');
-print(await page.locator('input:visible').evaluateAll(a => a.map(i => i.value)));
+print(await page.getByRole('button').evaluateAll(a => a.map(b => (b.innerText||b.getAttribute('aria-label')||'').replace(/\n/g,' ').slice(0,30)).filter(Boolean).slice(-8).join(' | ')));
