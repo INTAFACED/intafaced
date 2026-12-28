@@ -1,7 +1,12 @@
 const p = pp;
-await p.unrouteAll({behavior:'ignoreErrors'});
-await t.snap('d2-reader-came');
-await p.getByRole('button', {name: 'Review'}).first().tap(); await p.waitForTimeout(2000);
-print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(-900));
-print(await p.getByRole('button').evaluateAll(bs=>bs.filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\s+/g,' ').trim()).filter(x=>/Hold|Allow|Buy|Sell/i.test(x))));
-await t.snap('e-review');
+await p.getByRole('button', {name: 'Allow trading'}).tap(); await p.waitForTimeout(6000);
+const btns = () => p.getByRole('button').evaluateAll(bs=>bs.filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\s+/g,' ').trim()).filter(x=>/Hold|Allow/i.test(x)));
+print(await btns());
+const b = p.getByRole('button', {name: /^Hold to buy/});
+const box = await b.boundingBox();
+const x = box.x+box.width/2, y=box.y+box.height/2;
+await p.mouse.move(x,y); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up();
+await p.waitForTimeout(200); await p.mouse.down(); await p.waitForTimeout(1500); await p.mouse.up();
+await p.waitForTimeout(6000);
+print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
+await t.snap('f-bought');
