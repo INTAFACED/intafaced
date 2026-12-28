@@ -1,21 +1,25 @@
 const set=/preferences\.set/;
-const star=page.locator('.m-star').nth(1);
+const fail={status:500,contentType:'application/json',body:JSON.stringify([{error:{message:'x',code:-32603,data:{code:'INTERNAL_SERVER_ERROR',httpStatus:500}}}])};
+const bad={status:400,contentType:'application/json',body:JSON.stringify([{error:{message:'x',code:-32600,data:{code:'BAD_REQUEST',httpStatus:400}}}])};
+const star=page.locator('.m-star[aria-label$=" ETH"]').first();
 const state=async()=>[await star.getAttribute('aria-label'), await page.locator('p.unseen').innerText()];
-let rel; let g=new Promise(r=>rel=r);
-await page.route(set, async route=>{ await g; await route.fulfill({status:500,contentType:'application/json',body:JSON.stringify([{error:{message:'x',code:-32603,data:{code:'INTERNAL_SERVER_ERROR',httpStatus:500}}}])}); });
-const t0=Date.now(); await star.click(); const ms=Date.now()-t0;
-await page.waitForTimeout(1200);
-print('refused, held:', await state(), ms);
-rel(); await page.waitForTimeout(3000);
-print('refused, answered:', await state()); await t.snap('star-refused');
-await page.unrouteAll({behavior:'wait'});
-// two quick presses, first answers late
-let first=true, rel1; const g1=new Promise(r=>rel1=r); const before=page.__pl.length;
-await page.route(set, async route=>{ if(first){first=false; await g1; await route.fulfill({status:500,contentType:'application/json',body:JSON.stringify([{error:{message:'x',code:-32603,data:{code:'INTERNAL_SERVER_ERROR',httpStatus:500}}}])}); } else await route.continue(); });
+await page.waitForSelector('.m-star[aria-label$=" ETH"]');
+print('start:', await state());
+for (const [name,answer] of [['refused',bad],['no answer',fail]]) {
+  let rel; const g=new Promise(r=>rel=r);
+  await page.route(set, async route=>{ await g; await route.fulfill(answer); });
+  await star.click(); await page.waitForTimeout(1200);
+  print(name,'held:', await state());
+  rel(); await page.waitForTimeout(3000);
+  print(name,'answered:', await state());
+  await page.unrouteAll({behavior:'wait'});
+}
+let first=true, rel1; const g1=new Promise(r=>rel1=r); let sent=0;
+await page.route(set, async route=>{ sent++; if(first){first=false; await g1; await route.fulfill(bad);} else await route.continue(); });
 await star.click(); await page.waitForTimeout(300); await star.click(); await page.waitForTimeout(1500);
 print('two presses, first held:', await state());
 rel1(); await page.waitForTimeout(4000);
-print('two presses, done:', await state(), page.__pl.slice(before).length);
+print('two presses, done:', await state(), 'sent', sent);
 await page.unrouteAll({behavior:'wait'});
-await page.reload(); await page.waitForTimeout(5000);
-print('after reload:', await page.locator('.m-star').evaluateAll(x=>x.slice(0,3).map(e=>e.getAttribute('aria-label'))));
+await page.reload(); await page.waitForSelector('.m-star[aria-label$=" ETH"]'); await page.waitForTimeout(3000);
+print('after reload:', await state());
