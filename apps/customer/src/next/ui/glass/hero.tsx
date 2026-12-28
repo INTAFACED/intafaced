@@ -154,7 +154,9 @@ function Gain({ span }: { span: Span }): JSX.Element {
   ) : checking ? (
     span === 'day' ? (
       <span>Checking… –</span>
-    ) : null
+    ) : (
+      <> </>
+    )
   ) : why ? (
     // the reason is a whole sentence: it stands in "In the last 24 hours" beside this, and in the line's own place where there is none
     <span>{`What it made ${word} isn’t known`}</span>
