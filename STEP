@@ -1,8 +1,4 @@
-t = await home('laptop'); page = t.page;
-await t.go('/'); 
-const marks = async () => { const d = await (await fetch('https://api.hyperliquid-testnet.xyz/info',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'metaAndAssetCtxs'})})).json(); return Object.fromEntries(d[0].universe.map((u,i)=>[u.name, d[1][i].markPx]).filter(([n])=>['BTC','SOL','ETH','XRP','DOGE','HYPE','BNB'].includes(n))); };
-print(JSON.stringify(await marks()));
-let b = '';
-for (let i = 0; i < 90; i++) { b = await page.locator('body').innerText(); if (/auto-sell sold|Last auto-sell/i.test(b)) break; await page.waitForTimeout(5000); }
-print(new Date().toISOString(), JSON.stringify(await marks()));
-const i = b.indexOf('Needs you'); print(b.slice(0, 1200));
+t = await home('laptop'); page = t.page; await t.go('/'); await page.waitForTimeout(3000);
+const all = page.getByRole('button', { name: /^Close all/ }).first();
+if (await all.count()) { await all.click(); await page.waitForTimeout(2000); print((await page.locator('body').innerText()).slice(0,300)); }
+for (const m of ['BTC','SOL','ETH']) await t.close(m).then(print).catch(e => print(m, e.message.slice(0,150)));
