@@ -1,14 +1,13 @@
 page=t.page;
-const card = async (p)=> (await p.locator('[aria-label="What needs you"], [aria-label="Needs you"], [aria-label^="Last"]').allInnerTexts()).join('\n==\n');
-await t.snap('sold-laptop');
-try { print(await t.short('ETH', 500)); } catch(e) { print(e.message.slice(0,400)); }
+await page.getByRole('button',{name:'OK',exact:true}).first().click().catch(()=>{});
+globalThis.lost = [];
+await page.context().route('**/exchange', async route => {
+  const b = route.request().postData() || '';
+  if (/"type":"order"/.test(b)) { globalThis.lost.push('dropped'); return route.abort('connectionreset'); }
+  return route.continue();
+});
+for (const c of ['ETH','BTC']) { try { print(await t.long(c, 200)); } catch(e) { print(c, e.message.slice(0,500)); }
+  await page.waitForTimeout(2000); await page.keyboard.press('Escape'); await t.go('/'); }
+print('dropped', globalThis.lost.length);
 await page.waitForTimeout(5000);
-try { print(await t.close('ETH')); } catch(e) { print(e.message.slice(0,400)); }
-await page.waitForTimeout(8000);
-await t.go('/'); await page.waitForTimeout(12000);
-print('LAPTOP CARD after ETH closed:', await card(page));
-await t.snap('sold-laptop-after');
-const ph = await home('phone'); await ph.page.waitForTimeout(12000);
-print('PHONE CARD:', await card(ph.page));
-print((await ph.page.locator('body').innerText()).slice(0,900));
-await ph.snap('sold-phone-after');
+print((await page.locator('body').innerText()).slice(0,1200));
