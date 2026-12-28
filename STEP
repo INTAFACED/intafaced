@@ -1,0 +1,27 @@
+const errors = []; page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
+page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
+await t.long('BTC', 1000, { stop: false });
+await kit.settlePage(page);
+const rows = () => page.locator('.ladder .depth .level').filter({ visible: true });
+const card = (p) => p.locator('.priceStudy').filter({ visible: true });
+for (let go = 1; go <= 4; go++) {
+  await rows().nth(4).hover();
+  await card(page).first().waitFor({ timeout: 5000 }).catch(() => print(go + ' no card before'));
+  const h = page.getByRole('button', { name: 'Order book box' });
+  await h.hover(); await h.click();
+  const [own] = await Promise.all([page.waitForEvent('popup'), page.locator('.deskPop:popover-open').getByRole('button', { name: /window/i }).first().click()]);
+  await own.waitForTimeout(1200);
+  await own.locator('.ladder .depth .level').nth(3).hover();
+  const there = await card(own).first().waitFor({ timeout: 5000 }).then(() => 'card', () => 'NO card');
+  await own.close();
+  await page.waitForTimeout(800);
+  const tries = [];
+  for (const i of [6, 8, 20]) {
+    await page.mouse.move(5, 5);
+    await rows().nth(i).hover({ timeout: 8000 });
+    await page.waitForTimeout(700);
+    tries.push(await page.evaluate(() => ({ cards: [...document.querySelectorAll('.priceStudy')].length, mid: document.querySelector('.ladder .mid')?.textContent, hover: document.querySelector('.ladder .level:hover')?.dataset.price ?? null, over: [...document.querySelectorAll(':popover-open,dialog[open]')].map((x) => x.className) })));
+  }
+  print(go + ' own window: ' + there + '; home: ' + JSON.stringify(tries));
+}
+print('errors: ' + JSON.stringify(errors));
