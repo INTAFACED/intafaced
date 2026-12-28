@@ -1,6 +1,7 @@
-const ph = await home('phone'); const p = ph.page;
-await p.goto(kit.PUBLIC + '/coin/SOL'); await kit.settlePage(p); await kit.wait(3000);
-print('SHEET', (await p.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 700));
-await page.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP'); await kit.settlePage(page); await kit.wait(1500);
-print('strip', (await page.locator('.workArea').innerText()).replace(/\s+/g, ' ').match(/.{0,30}SOL long.{0,160}/)?.[0], new Date().toISOString());
-print(await t.snap('small-3-desk'));
+await kit.wait(20000);
+const txt = (await page.locator('.summit').innerText()).replace(/\s+/g, ' ');
+print(new Date().toISOString(), txt.match(/.{0,80}differently.{0,60}/)?.[0] ?? 'no offer on the desk', '|', txt.match(/Closed −.{0,60}/)?.[0] ?? 'no line');
+await t.go('/activity').catch(() => page.goto(kit.PUBLIC + '/activity')); await kit.wait(3500);
+const act = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+print('ACTIVITY', act.match(/.{0,120}differently.{0,60}/g) ?? 'no offer', act.slice(300, 900));
+print(await t.snap('small-4-activity'));
