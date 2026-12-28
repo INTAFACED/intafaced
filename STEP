@@ -1,5 +1,2 @@
-await page.getByRole('button',{name:'$1,000',exact:true}).click(); await page.getByRole('button',{name:'None',exact:true}).first().click(); await t.draws(60);
-await t.snap('tsla-ticket');
-let y=await page.locator('body').innerText(); print(y.slice(y.indexOf('You earn'), y.indexOf('How it moves')));
-await page.getByRole('button',{name:'Review',exact:true}).click(); await t.draws(90); await t.snap('tsla-review');
-y=await page.locator('body').innerText(); print(y.slice(y.indexOf('Long TSLA'), y.indexOf('Long TSLA')+900));
+await page.getByRole('button',{name:/^Review/}).click(); await t.draws(90); await t.snap('tsla-review');
+let y=await page.locator('body').innerText(); print(y.slice(y.indexOf('Long TSLA'), y.indexOf('Long TSLA')+800));
