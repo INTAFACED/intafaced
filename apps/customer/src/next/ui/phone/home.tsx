@@ -521,10 +521,10 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             ) : quiet && !phoneOneLine && !pushOffer.open && !room ? (
               <Quiet trades={trades.length > 0} calm={calm} />
             ) : null
-          ) : need.length || (!first.visible && calm) ? (
-            <Needs all={need} trades={trades.length > 0} />
           ) : quiet && trades.length && !who?.next?.wallet ? (
             <Quiet trades calm={calm} />
+          ) : need.length || (!first.visible && calm) ? (
+            <Needs all={need} trades={trades.length > 0} />
           ) : null}
           <Received />
         </>
@@ -704,16 +704,7 @@ function Received(): JSX.Element | null {
   ) : null;
 }
 /** The place of the one sentence, as high as it, until it is there. `beside`: an unanswered order or a transfer that waits stands over it, and then nothing calm may be said under that. */
-function LineRoom({
-  beside,
-  letGo,
-  ...of
-}: {
-  trades: boolean;
-  calm: boolean;
-  beside: boolean;
-  letGo(): void;
-}): JSX.Element | null {
+function LineRoom({ beside, letGo, ...of }: { trades: boolean; calm: boolean; beside: boolean; letGo(): void }): JSX.Element | null {
   const { title, words, read, speaks } = useRoomCard(usePlug(), of);
   useLookedAway(read && of.calm && !speaks, letGo);
   if (read && beside) return null;
@@ -751,10 +742,10 @@ function useLookedAway(may: boolean, go: () => void): void {
 function Quiet(of: { trades: boolean; calm: boolean }): JSX.Element {
   const { title, words, read, speaks } = useRoomCard(usePlug(), of),
     open = useOpens();
-  if (read && speaks)
+  if (speaks)
     return (
       <Pane className="needs calm" label="What needs you">
-        <Title to={{ k: 'next' }}>{title}</Title>
+        <Title to={read ? { k: 'next' } : undefined}>{title}</Title>
         <p className="words">{words}</p>
       </Pane>
     );

@@ -84,7 +84,13 @@ export function useRoomCard(
     safe = useSafeNote(plug),
     words =
       (leaving && staysWords(leaving, walk)) ?? (!calm ? null : plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.');
-  if (why || comes || !words) return { title: 'What needs you', words: why ?? 'Reading your account…', read: false, speaks: false };
+  if (why || comes || !words)
+    return {
+      title: 'What needs you',
+      words: why ?? 'Reading your account…',
+      read: false,
+      speaks: !!why && !/^(Still r|R)eading /.test(why),
+    };
   return {
     title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk, safe) : 'What needs you',
     words: safe.words + words + aloneBut(walk),

@@ -44,7 +44,11 @@ export const onlyPaid = (l: Pick<Line, 'effect' | 'fee'>): boolean =>
  * "ETH hit its auto-sell": of the line that ended a trade, where the exchange says that its own stop did it. Null: something else ended it, it ended
  * nothing, or nobody can say, and then the line keeps its own words. `b`: what the coin is called.
  */
-export function byItsStop(l: Pick<Line, 'id' | 'what'> & Partial<Pick<Line, 'parts'>>, trades: readonly Trade[] | null, b: string): string | null {
+export function byItsStop(
+  l: Pick<Line, 'id' | 'what'> & Partial<Pick<Line, 'parts'>>,
+  trades: readonly Trade[] | null,
+  b: string,
+): string | null {
   if (l.what !== 'trade') return null;
   const t = trades?.find((x) => x.closingFillId !== undefined && (x.closingFillId === l.id || !!l.parts?.includes(x.closingFillId)));
   return t?.ended === 'stop' ? `${b} hit its ${stopNoun(t.side)}` : null;
