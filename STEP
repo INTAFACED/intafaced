@@ -1,0 +1,14 @@
+const flat = (s) => s.replace(/\s+/g, ' ');
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page); await kit.wait(1500);
+const head = flat(await page.locator('body').innerText());
+const row = (c) => Number((head.match(new RegExp(` ${c} ([0-9.,]+) [−+-]?[0-9.]+%`)) ?? [])[1]?.replace(/,/g, ''));
+const m = { BTC: row('BTC'), ETH: row('ETH'), SOL: row('SOL') }; print(m);
+const r = (x, p) => Number(x.toPrecision(p));
+for (const [f, a] of [
+  ['long', ['BTC', 2000, { stop: Math.round(m.BTC * 0.9995) }]],
+  ['short', ['ETH', 2000, { stop: r(m.ETH * 1.0006, 5) }]],
+  ['long', ['SOL', 2000, { stop: r(m.SOL * 0.9993, 5) }]],
+]) { try { print(f, a[0], String(await t[f](...a)).slice(0, 220)); } catch (e) { print('ERR', f, a[0], flat(String(e.message)).slice(0, 300)); } }
+print(await t.snap('desk-1'));
+await page.goto(kit.PUBLIC + '/money'); await kit.settlePage(page); await kit.wait(1500);
+print('MONEY', flat(await page.locator('body').innerText()).slice(0, 1500)); print(await t.snap('money-1'));
