@@ -7,6 +7,7 @@
  * - Closing always works: never speaks against a closing, protective, or cancelling draft.
  * - Completely silent for calm accounts.
  */
+import { wholeOf } from '../../base/aside.ts';
 import { suggestDayLimit } from '../../base/day-limit.ts';
 import { abs, add, cmp, div, isDec, round, sign } from '../../base/dec.ts';
 import { clock, money } from '../../base/format.ts';
@@ -163,13 +164,15 @@ export function day(facts: Facts): Line | null {
   if (rules.dayLoss.coming !== null) return null;
 
   const account = val(facts.account);
-  if (!account || account.equity === null || !isDec(account.equity)) return null;
+  // Of all that is there. Where each list of markets has money of its own and one of them can't be read, nobody knows it, and nothing is offered.
+  const worth = account && wholeOf(account).equity;
+  if (worth === null || !isDec(worth)) return null;
 
   // Only the sum that the limit itself goes by. What is open in all, or the last 24 hours, are other sums, and neither is what today cost.
   const lostToday = rules.today.lost;
   if (lostToday === null || !isDec(lostToday)) return null;
   // The worst day of all leaves nothing: then a limit is measured by what there was before it.
-  const had = sign(account.equity) > 0 ? account.equity : add(account.equity, lostToday);
+  const had = sign(worth) > 0 ? worth : add(worth, lostToday);
   if (sign(had) <= 0 || !isBadDay(lostToday, had)) return null;
 
   const safeReserved = safeMoneyOf(facts);
