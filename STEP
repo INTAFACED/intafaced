@@ -1,5 +1,5 @@
 const s = globalThis.second;
-const d = s.page.getByRole('dialog').filter({visible:true}).last();
-print((await d.innerText()).replace(/\n+/g,' | ').slice(0,2000));
-print(await d.locator('input,textarea').evaluateAll(a=>a.map(x=>x.type+' '+(x.labels?.[0]?.innerText||x.getAttribute('aria-label'))+' checked='+x.checked+' valuelen='+x.value.length).join(' ; ')));
 await s.snap('second-send');
+const r = s.page.getByRole('region',{name:'Move, send, add'});
+print((await r.innerText()).replace(/\n+/g,' | ').slice(0,2000));
+print(await r.locator('input,textarea').evaluateAll(a=>a.map(x=>x.type+' '+(x.labels?.[0]?.innerText||x.getAttribute('aria-label'))+' len='+x.value.length).join(' ; ')));
