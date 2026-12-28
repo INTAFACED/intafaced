@@ -1,14 +1,2 @@
-await t.go('/markets'); await page.waitForTimeout(2500);
-const rows = async()=> (await page.locator('[role=option]').allInnerTexts()).map(x=>x.replace(/\s+/g,' '));
-const stars = async()=> await page.getByRole('button',{name:/^Stop following/}).evaluateAll(a=>a.map(b=>b.getAttribute('aria-label').replace('Stop following ','')));
-for (const m of ['XYZ100','ZEC']) await page.getByRole('button',{name:'Follow '+m,exact:true}).click().catch(e=>print(e.message.slice(0,100)));
-await page.waitForTimeout(1500);
-print('open', (await rows()).slice(0,8), await stars());
-for (const col of ['24h','24h','Price','Traded','Here since']) {
-  const b = page.getByRole('button',{name:col,exact:true});
-  if (!await b.count()) { print('no column',col); continue; }
-  await b.click(); await page.waitForTimeout(1500);
-  const r = await rows();
-  print(col, r.slice(0,9), 'hr', await page.locator('hr:visible').count(), 'stars', await stars());
-  await t.snap('sort-'+col.replace(/\W/g,'')+'-'+Date.now()%1000);
-}
+await t.snap('markets-now');
+print(page.url(), await page.locator('button:visible').evaluateAll(a=>a.map(b=>(b.getAttribute('aria-label')||b.innerText).replace(/\s+/g,' ')).slice(0,40)));
