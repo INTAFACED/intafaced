@@ -1,5 +1,32 @@
-print(await t.close('BTC').catch(e=>e.message));
-print(await t.long('BTC', 150000, { leverage: 20, stop: false }).catch(e=>e.message));
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(8000);
-await t.snap('home-risk');
-print(await page.evaluate(()=>[...document.querySelectorAll('[aria-label]')].filter(e=>e.offsetHeight>60).map(e=>{let y=0,o=e;while(o){y+=o.offsetTop;o=o.offsetParent}return e.getAttribute('aria-label')+' '+y+' h'+e.offsetHeight}).join(' | ')));
+// next visit on Home: the account is held back, then can't be read, then is there
+const size = globalThis.__size ?? 'laptop';
+if (size === 'phone') { t = await home('phone'); page = t.page; }
+const origin = new URL(page.url()).origin;
+const cards = () => page.evaluate(() => [...document.querySelectorAll('[aria-label]')].filter((e) => e.offsetHeight > 40 && /needs you|Since you left|Comes next|Moving most|Open trades|What you own|Coins you can own/i.test(e.getAttribute('aria-label'))).map((e) => { let y = 0, o = e; while (o) { y += o.offsetTop; o = o.offsetParent; } return e.getAttribute('aria-label') + ' y' + y + ' h' + e.offsetHeight; }).join(' | '));
+await page.goto(origin + '/home'); await page.waitForTimeout(9000);
+print('FIRST ', await cards());
+await t.snap('home-settled');
+await page.goto('about:blank');
+let answers = 'held'; const held = [];
+const no = { status: 503, contentType: 'application/json', body: '{"code":"VenueUnavailable","message":"TEST"}' };
+const match = (url) => /\/venue\/(positions|account-summary)/.test(decodeURIComponent(url.href));
+await page.route(match, (route) => (answers === 'held' ? void held.push(route) : answers === 'fail' ? route.fulfill(no) : route.continue()));
+await page.addInitScript(() => {
+  if (window.__watch) return; window.__watch = 1;
+  const names = ['Open trades', 'Since you left', 'Comes next', 'What you own', 'Coins you can own'], first = new Map(); window.__moved = {};
+  const look = () => { for (const c of document.querySelectorAll('[aria-label]')) { const n = c.getAttribute('aria-label'); if (!names.includes(n) || !c.offsetHeight) continue; let y = 0, o = c; while (o) { y += o.offsetTop; o = o.offsetParent; } if (!first.has(n)) first.set(n, y); window.__moved[n] = Math.max(window.__moved[n] ?? 0, Math.abs(y - first.get(n))); } requestAnimationFrame(look); };
+  requestAnimationFrame(look);
+});
+await page.goto(origin + '/home'); await page.waitForTimeout(3500);
+print('HELD  ', await cards(), ' held requests:', held.length);
+print('ROOM  ', (await page.getByRole('region', { name: 'What needs you', exact: true }).allInnerTexts()).join(' / '));
+await t.snap('home-held');
+answers = 'fail'; for (const r of held.splice(0)) await r.fulfill(no); await page.waitForTimeout(5000);
+print('FAILED', await cards());
+await t.snap('home-failed');
+answers = 'there'; for (const r of held.splice(0)) await r.continue(); await page.waitForTimeout(15000);
+print('BACK  ', await cards());
+print('NEEDS ', (await page.getByRole('region', { name: 'Needs you', exact: true }).allInnerTexts()).join(' / '));
+await t.snap('home-back');
+print('MOVED px', await page.evaluate(() => window.__moved));
+await page.unroute(match);
