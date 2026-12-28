@@ -287,9 +287,23 @@
     white-space: normal;
   }
 }
-.ph .c-bar .half-size {
-  flex: 1.35;
+/* Each of the two that close has its own share of the bar, whatever the words beside it are, so neither moves while a trade is read. */
+.ph .c-bar:has(.close-all) button:not(.dots) {
   min-width: 0;
+  white-space: normal;
+}
+.ph .c-bar button.half-size {
+  flex: 0 0 30%;
+}
+.ph .c-bar button.close-all {
+  flex: 0 0 19%;
+}
+.ph .c-bar .half-size[aria-disabled] {
+  background: none;
+  color: var(--w3);
+  & small {
+    color: inherit;
+  }
 }
 
 /* A read has no order form. Give its width to the candles and keep the
