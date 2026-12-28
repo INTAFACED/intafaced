@@ -1,6 +1,9 @@
 t = await open('phone'); page = t.page;
-await page.goto('https://app.local-test.invalid/coin/BTC'); await kit.settlePage(page); await kit.wait(2000);
-const c = page.getByText(/^Closed trades/).filter({visible:true}).last();
-if (await kit.vis(c)) await c.scrollIntoViewIfNeeded();
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').split('Your tradelong')[1]?.slice(0,2000) ?? 'no trade box');
+print(await t.close('BTC'));
+await kit.wait(5000);
+await page.goto('https://app.local-test.invalid/coin/BTC'); await kit.settlePage(page); await kit.wait(4000);
+const c = page.getByText('Closed trades',{exact:true}).filter({visible:true}).last();
+if (await kit.vis(c)) await c.scrollIntoViewIfNeeded(); else print('no Closed trades heading');
+await page.mouse.move(200,500); await page.mouse.wheel(0,300); await kit.wait(1000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').split('Bitcoin | BTC perpetual')[1]?.slice(0,2000));
 await t.snap('phone-btc-closed');
