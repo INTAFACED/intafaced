@@ -21,9 +21,25 @@ export interface L2Book {
 
 export type L2Message = { readonly whole: L2Book } | { readonly coin: string; readonly change: { [key: string]: Json } };
 
-function levelOf(px: Json | undefined, sz: Json | undefined): L2Level {
-  if (amt(sz, 'l2 size') <= ZERO) throw new Error('an l2 level has no size');
-  return { px: str(px, 'l2 price'), sz: str(sz, 'l2 size'), price: amt(px, 'l2 price') };
+/** True for a plain size above zero that `amt` reads without a change. Whatever it says no to goes to `amt`, which knows the words. */
+function plainlyAboveZero(size: Json | undefined): boolean {
+  if (typeof size !== 'string' || size.length > 20) return false;
+  let dot = -1;
+  let more = false;
+  for (let at = 0; at < size.length; at += 1) {
+    const code = size.charCodeAt(at);
+    if (code === 46 && dot < 0 && at > 0) dot = at;
+    else if (code < 48 || code > 57) return false;
+    else if (code !== 48) more = true;
+  }
+  return more && dot !== size.length - 1 && size.length - dot <= 19;
+}
+
+/** `known` is a level the book holds at the same price, which is then not worked out again. */
+function levelOf(px: Json | undefined, sz: Json | undefined, known?: L2Level): L2Level {
+  if (!plainlyAboveZero(sz) && amt(sz, 'l2 size') <= ZERO) throw new Error('an l2 level has no size');
+  if (known !== undefined && known.sz === sz) return known;
+  return { px: str(px, 'l2 price'), sz: str(sz, 'l2 size'), price: known === undefined ? amt(px, 'l2 price') : known.price };
 }
 
 function inStep(book: L2Book): L2Book {
@@ -34,8 +50,53 @@ function inStep(book: L2Book): L2Book {
   return book;
 }
 
-const sideOf = (levels: readonly L2Level[], side: 0 | 1): L2Level[] =>
-  [...levels].sort((a, b) => (a.price === b.price ? 0 : a.price < b.price === (side === 1) ? -1 : 1));
+/** Whether `a` stands nearer to the top of its side than `b`: the highest bid and the lowest ask come first. */
+const above = (a: L2Level, b: L2Level, side: 0 | 1): boolean => (side === 0 ? a.price > b.price : a.price < b.price);
+
+/** The exchange sends a side in order, so it is sorted only when it is not. */
+const sideOf = (levels: L2Level[], side: 0 | 1): L2Level[] =>
+  levels.every((level, at) => {
+    const higher = levels[at - 1];
+    return higher === undefined || !above(level, higher, side);
+  })
+    ? levels
+    : levels.sort((a, b) => (above(a, b, side) ? -1 : above(b, a, side) ? 1 : 0));
+
+/** Of levels with one price the last one counts. */
+const eachOnce = (levels: L2Level[]): L2Level[] =>
+  levels.some((level, at) => level.price === levels[at + 1]?.price)
+    ? levels.filter((level, at) => level.price !== levels[at + 1]?.price)
+    : levels;
+
+/** One walk down the side: what is held less what is gone, and `put` in its place or over the level with its price. Both are in order. */
+function walked(
+  held: readonly L2Level[],
+  side: 0 | 1,
+  change: { readonly gone: readonly Json[]; readonly put: readonly L2Level[] },
+): L2Level[] {
+  const { gone, put } = change;
+  const levels = [...held];
+  let size = 0;
+  let next = 0;
+  held.forEach((level, at) => {
+    if (gone.includes(at)) return;
+    let one = put[next];
+    while (one !== undefined && above(one, level, side)) {
+      levels[size++] = one;
+      one = put[++next];
+    }
+    if (one?.price === level.price) return;
+    // A whole book can name a price twice: the last one counts.
+    if (size > 0 && levels[size - 1]?.price === level.price) size -= 1;
+    levels[size++] = level;
+  });
+  for (; next < put.length; next += 1) {
+    const one = put[next];
+    if (one !== undefined) levels[size++] = one;
+  }
+  levels.length = size;
+  return levels;
+}
 
 function unpacked(change: string, unpack: ((base64: string) => string) | null): Json {
   if (unpack === null) throw new Error('an l2 change came packed, and nothing here unpacks it');
@@ -65,7 +126,10 @@ export function l2Message(data: Json, unpack: ((base64: string) => string) | nul
   return { coin: str(change.c, 'l2 change coin'), change };
 }
 
-/** External: `r` names levels by their place in the book before the change; `l` then adds or replaces levels by price. */
+/**
+ * External: `r` names levels by their place in the book before the change; `l` then adds or replaces levels by price.
+ * A level that stays is the same object as before, and so is a side the change leaves alone.
+ */
 export function l2Changed(before: L2Book, change: { [key: string]: Json }): L2Book {
   const timeMs = int(change.t, 'l2 change time');
   // External: asked for a book again, `l2` can send the whole book and then the change that made it, under the same time.
@@ -73,17 +137,23 @@ export function l2Changed(before: L2Book, change: { [key: string]: Json }): L2Bo
   if (timeMs < before.timeMs) throw new Error(`an l2 change is older than its book (${timeMs} < ${before.timeMs})`);
   const removed = arr(change.r, 'l2 removals');
   const put = arr(change.l, 'l2 levels');
-  const side = (i: 0 | 1): L2Level[] => {
+  const side = (i: 0 | 1): readonly L2Level[] => {
     const held = before.sides[i];
-    const gone = new Set(arr(removed[i], 'l2 side removals').map((at) => int(at, 'l2 removal')));
-    for (const at of gone) if (held[at] === undefined) throw new Error('an l2 change removes a level the book does not hold');
-    const levels = new Map(held.filter((_, at) => !gone.has(at)).map((level) => [level.price, level]));
-    for (const raw of arr(put[i], 'l2 side levels')) {
+    const gone = arr(removed[i], 'l2 side removals');
+    for (const at of gone) int(at, 'l2 removal');
+    for (const at of gone) if (held[Number(at)] === undefined) throw new Error('an l2 change removes a level the book does not hold');
+    const rows = arr(put[i], 'l2 side levels');
+    if (gone.length === 0 && rows.length === 0 && !before.asSent) return held;
+    // The exchange names them in order, so the search for a held price goes on where the last one was found.
+    let from = 0;
+    const levels = rows.map((raw) => {
       const row = obj(raw, 'l2 level');
-      const level = levelOf(row.p, row.s);
-      levels.set(level.price, level);
-    }
-    return sideOf([...levels.values()], i);
+      let at = from;
+      while (at < held.length && held[at]?.px !== row.p) at += 1;
+      if (at < held.length) from = at;
+      return levelOf(row.p, row.s, held[at]);
+    });
+    return walked(held, i, { gone, put: eachOnce(sideOf(levels, i)) });
   };
   return inStep({ coin: before.coin, timeMs, asSent: false, sides: [side(0), side(1)] });
 }
