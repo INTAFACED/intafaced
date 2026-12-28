@@ -1,7 +1,6 @@
-// search words; read the lines the search offers
-const lines = async () => (await page.getByRole('option').allInnerTexts()).map(x=>x.replace(/\n+/g,' ')).slice(0,6).join(' | ');
-for (const w of ['last trade','my last trade','letzter Trade','latest trade','newest trade','my trades','trade','trading','stop','back','end','lost','remove','my account','close','start','free','permission','take permission back','revoke','end all API keys','freeze my account','close my account']) {
-  await t.ask(w); await page.waitForTimeout(300);
-  print(`[${w}] ` + await lines());
+for (const [i,w] of ['my last trade','my trades','end all API keys','close my account','remove my account','lost'].entries()) {
+  await t.ask(w); await page.waitForTimeout(500);
+  await t.snap('w2-'+i);
+  print(`[${w}] ` + await page.evaluate(()=>{ const c=document.querySelector('[role="combobox"],input[role="combobox"]'); let e=c; for(let k=0;k<8&&e;k++){ e=e.parentElement; if(e.innerText.trim().length>8) return e.innerText.replace(/\n+/g,' | ').slice(0,300);} return ''; }));
   await page.keyboard.press('Escape'); await page.waitForTimeout(150);
 }
