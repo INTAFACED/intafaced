@@ -1,7 +1,4 @@
 const st = async (w) => { const l = page.locator('.smallerLine'); print(w, page.url().replace(/^https?:\/\/[^/]+/,''), 'fields', await page.locator('input:visible').evaluateAll(a => a.map(i => i.value)), await l.count() ? (await l.innerText()).replace(/\n/g,' ') : 'NO LINE'); };
-await page.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href); await page.waitForTimeout(14000);
-await st('desk fresh, after it ended'); await t.snap('b-desk-ended');
-try { print(await t.out(400)); } catch (e) { print('out ERR ' + e.message.slice(0,400)); }
-print(page.url().replace(/^https?:\/\/[^/]+/,''));
-print(await page.getByRole('tab').evaluateAll(a => a.map(b => b.innerText.replace(/\n/g,' ')).join(' | ')), await page.getByRole('button', { name: 'Open the desk' }).count());
-print(await page.evaluate(() => Object.entries(localStorage).filter(([k,v]) => /usual/i.test(k) && /larger/.test(v)).map(([k,v]) => v)[0]));
+await page.getByRole('tab', { name: 'Markets' }).click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Open the desk' }).click(); await page.waitForTimeout(12000);
+await st('back on desk'); await t.snap('b-desk-back');
