@@ -81,6 +81,8 @@ const all = Object.entries(phones).flatMap(([os, some]) => some.map((one) => ({ 
 const phone = all.filter((one) => /^iPhone \d+( Pro)?$/.test(one.name)).at(-1) ?? all.at(-1);
 if (phone) {
   console.log('REAL phone', phone.os, phone.name); run('xcrun', 'simctl', 'boot', phone.udid); run('xcrun', 'simctl', 'bootstatus', phone.udid, '-b');
+  // A phone that was just made has a lot of its own to do.
+  await wait(60_000); const early = await serve(path.join(dists, 'new'), { visitor: false }); run('xcrun', 'simctl', 'openurl', phone.udid, early.origin + '/home'); await wait(50_000); early.close();
   await go('iphone', '/home', (at) => run('xcrun', 'simctl', 'openurl', phone.udid, at), (to) => run('xcrun', 'simctl', 'io', phone.udid, 'screenshot', to));
 }
 process.exit(0);
