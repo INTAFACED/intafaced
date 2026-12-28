@@ -250,6 +250,32 @@ describe('day ("On a bad day")', () => {
     ).toBeNull();
   });
 
+  // Catches: "Set $50 limit from tomorrow" on an account of $10,000, because only the $1,000 in the exchange's own list were counted.
+  it('goes by the worth of the whole account, offers nothing while a part of it is unknown, and works the offer out anew with each worth', () => {
+    const offer = (stocks: string | null, whole: string | null) => {
+      const list = (name: string, equity: string | null) => ({ list: name, equity, free: equity, marginUsed: '0' });
+      const together = { equity: whole, free: whole, marginUsed: '0', lists: [list('', '1000'), list('xyz', stocks)] };
+      const value = { equity: '1000', free: '1000', withdrawable: '1000', marginUsed: '0', openProfit: '0', together };
+      return (
+        day(
+          baseFacts({
+            account: { is: 'known', at: NOW, value },
+            rules: { is: 'known', at: NOW, value: makeRules({ today: { lost: '150', trades: null, until: TOMORROW } }) },
+          }),
+        )?.button ?? null
+      );
+    };
+    expect(offer(null, null)).toBeNull();
+    // $150 of $10,000 is no bad day.
+    expect(offer('9000', '10000')).toBeNull();
+    // 5% of $2,000 is passed already, 5% of $4,000 isn't.
+    expect([offer('1000', '2000'), offer('3000', '4000'), offer(null, null)]).toEqual([
+      'Set $100 limit from tomorrow',
+      'Set $200 limit',
+      null,
+    ]);
+  });
+
   it('skips the daily limit offer instead of treating unread bills as $0', () => {
     const losing = {
       rules: { is: 'known' as const, at: NOW, value: makeRules({ today: { lost: '240', trades: null, until: TOMORROW } }) },

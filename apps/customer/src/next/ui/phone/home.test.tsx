@@ -228,6 +228,12 @@ test('a limit from tomorrow is shown and set as one from tomorrow', async () => 
   act(() => button('Set $500 limit from tomorrow')!.click());
   expect(box.textContent).toContain('Counts from tomorrow 08:00. Nothing changes today.');
   expect(set).not.toHaveBeenCalled();
+  // The account turns out to be worth less: the limit of before can't be confirmed any more.
+  act(() =>
+    lineNow.set(known({ ...line, button: 'Set $400 limit from tomorrow', press: { ...line.press!, most: '400' } as Line['press'] })),
+  );
+  expect(button('Confirm $500')).toBeUndefined();
+  act(() => lineNow.set(known(line)));
   await act(async () => button('Confirm $500 daily limit from tomorrow')!.click());
   const order = { do: 'rule', dayLoss: { most: '500', hard: true, from: 'tomorrow' } };
   expect(before).toHaveBeenCalledWith(order);
