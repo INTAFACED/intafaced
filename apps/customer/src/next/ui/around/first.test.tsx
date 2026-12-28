@@ -18,7 +18,7 @@ const stands = async () => {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   // happy-dom's own `cancel` leaves an error behind; a browser's doesn't.
-  Element.prototype.animate = () => partial<Animation>({ cancel: () => undefined });
+  Element.prototype.animate = () => partial<Animation>({ pause: () => undefined, cancel: () => undefined });
   // No film plays here.
   HTMLMediaElement.prototype.canPlayType = () => '';
 });

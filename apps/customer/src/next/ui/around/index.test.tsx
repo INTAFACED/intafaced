@@ -40,7 +40,12 @@ beforeEach(() => {
   media.pause = () => undefined;
   // The page behind it: a desk that stands. What moves is over at once.
   Element.prototype.animate = () => {
-    const one = partial<Animation>({ cancel: () => undefined, finish: () => undefined, finished: Promise.resolve(partial<Animation>({})) });
+    const one = partial<Animation>({
+      pause: () => undefined,
+      cancel: () => undefined,
+      finish: () => undefined,
+      finished: Promise.resolve(partial<Animation>({})),
+    });
     queueMicrotask(() => one.onfinish?.(partial<AnimationPlaybackEvent>({})));
     return one;
   };
@@ -186,15 +191,55 @@ it('keeps the picture of the page they leave until the next one has covered it',
   expect(left.currentTime).toBe(0);
 });
 
-it('rests on its finished picture with Replay', async () => {
+// Catches: a button lying on the finished picture, over what it shows; or no way to see the film again.
+it('rests on its finished picture with nothing on it, and each step plays again', async () => {
   await opens(1);
-  expect(live('.ar-again:not([hidden])')).toEqual([]);
   await act(async () => void film().dispatchEvent(new Event('ended')));
-  expect(live('.ar-again:not([hidden])').map((one) => one.textContent)).toEqual(['Replay']);
+  expect(live('.ar-again:not([hidden])')).toEqual([]);
+  expect(live('.ar-film button')).toEqual([]);
   expect(seen()).toBe('film');
   const before = played.length;
-  await press('Replay');
+  await press(PAGES[0]!.steps[0]!.title);
   expect(played.length).toBe(before + 1);
+  expect(film().currentTime).toBe(PAGES[0]!.steps[0]!.from);
+});
+it('offers to play where a film waits, beside the window and never on its picture', async () => {
+  calm = true;
+  await opens(1);
+  expect(live('.ar-again:not([hidden])').map((one) => one.textContent)).toEqual(['Play']);
+  expect(live('.ar-films .ar-again')).toEqual([]);
+  await press('Play');
+  expect(live('.ar-again:not([hidden])')).toEqual([]);
+  expect(seen()).toBe('film');
+});
+
+// Catches: the words and the desk running ahead of the pane they lie on, where the computer is busy as the window opens.
+it('opens by one clock: everything on the pane is at the same moment as the pane', async () => {
+  const all: Animation[] = [];
+  const draws: FrameRequestCallback[] = [];
+  Element.prototype.animate = () => {
+    const one = partial<Animation>({
+      pause: vi.fn(),
+      cancel: vi.fn(),
+      finish: vi.fn(),
+      currentTime: null,
+      finished: new Promise(() => undefined),
+    });
+    all.push(one);
+    return one;
+  };
+  await opens();
+  all.length = 0;
+  vi.stubGlobal('requestAnimationFrame', (next: FrameRequestCallback) => draws.push(next));
+  vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  await press('Get started');
+  const start = performance.now(),
+    moves = all.filter((one) => vi.mocked(one.pause).mock.calls.length);
+  expect(moves.length).toBeGreaterThan(5);
+  // The page is held up for a whole second: the way goes on where it was.
+  for (const late of [1_000, 1_016]) draws.splice(0).forEach((draw) => draw(start + late));
+  const times = new Set(moves.map((one) => Math.round(Number(one.currentTime))));
+  expect(times).toEqual(new Set([66]));
 });
 
 // Catches: an empty window, or steps nobody can read, where a film is refused, never comes or can't be played.
@@ -267,7 +312,7 @@ it('says what can be done with the finished picture once it stands there, and no
   expect(line()).toBe(PAGES[page - 1]!.line);
   await act(async () => void film().dispatchEvent(new Event('ended')));
   expect(line()).toBe(PAGES[page - 1]!.after);
-  await press('Replay');
+  await press(PAGES[page - 1]!.steps[0]!.title);
   expect(line()).toBe(PAGES[page - 1]!.line);
 });
 

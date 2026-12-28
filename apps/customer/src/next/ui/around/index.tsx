@@ -4,7 +4,18 @@
  * steps, how far they are and the buttons follow the film's own clock. Continue, Back, Skip, each step, the arrow keys, Space and Escape work at any moment,
  * also while a film is still coming or never comes.
  */
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Dispatch,
+  type JSX,
+  type SetStateAction,
+} from 'react';
 import { around } from '../../base/around.ts';
 import { isSearchKey } from '../../base/desk-entry.ts';
 import { pageSize } from '../../base/size.ts';
@@ -98,6 +109,7 @@ function Film({
   words,
   asks,
   goesOn,
+  waits,
   rested,
   own,
 }: {
@@ -109,6 +121,7 @@ function Film({
   drawn: () => void;
   hand: { current: Hand | null };
   /** Its own words under it. */ words: (page: string) => HTMLElement | null;
+  /** Which page has a film that could play and doesn't. */ waits: Dispatch<SetStateAction<string | null>>;
   /** Its finished picture stands there, or no longer. */ rested: (page: string | null) => void;
   /** They press an answer in its finished picture. */ asks: (words: string) => void;
   /** They press the answer that the next page gives. */ goesOn: () => void;
@@ -277,8 +290,11 @@ function Film({
     };
   }, [on, hand, page, stands]);
 
-  // Where no film of ours ever plays, nothing offers one.
-  const offers = (stands === 'rests' || stands === 'still') && canPlay(reel);
+  // A film that waits is offered, except where none of ours ever plays. One that was seen to its end is played again by its steps.
+  const offers = on && (stands === 'still' || (stands === 'rests' && paused.current)) && canPlay(reel);
+  useEffect(() => {
+    waits((was) => (offers ? page.id : was === page.id ? null : was));
+  }, [offers, page, waits]);
   return (
     <div ref={pictures} className={over ? 'ar-film on' : 'ar-film'} inert={!on}>
       {/* Drawn in the same moment as the page around it, never a moment after. */}
@@ -325,30 +341,15 @@ function Film({
             );
           })
         : null}
-      <button type="button" className="ar-again" hidden={!offers} tabIndex={offers ? 0 : -1} onClick={() => hand.current?.turn()}>
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 12 12"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-        >
-          {stands === 'rests' && !paused.current ? (
-            <path d="M2.2 4.2A4.3 4.3 0 1 1 1.7 6.600M2 1.700v2.700h2.700" />
-          ) : (
-            <path d="M3.500 2v8l6-4z" fill="currentColor" />
-          )}
-        </svg>
-        {stands === 'rests' && !paused.current ? 'Replay' : 'Play'}
-      </button>
     </div>
   );
 }
 
+const Plays = (): JSX.Element => (
+  <svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden>
+    <path d="M3.5 2v8l6-4z" />
+  </svg>
+);
 /** `own`: somebody is signed in, so what asks about their own trades has an answer. `prices`: what the examples to press are worked out from. */
 export default function Around({ own = false, prices }: { own?: boolean; prices?: Prices }): JSX.Element {
   const is = useSyncExternalStore(around.watch, around.read),
@@ -369,6 +370,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
     small = at === 0,
     /** The page whose finished picture stands there. */
     [rested, rest] = useState<string | null>(null),
+    [waiting, offer] = useState<string | null>(null),
     /** The page whose pictures are seen: the one they are on, as soon as it has any. */
     [seen, see] = useState(at),
     drawn = useCallback(() => see(at), [at]);
@@ -693,6 +695,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
                     words={wordsOf}
                     asks={tries}
                     goesOn={on}
+                    waits={offer}
                     rested={rest}
                     own={own}
                   />
@@ -722,6 +725,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
                       <button key={step.title} type="button" onClick={() => hand.current?.from(step.from)}>
                         <u />
                         <b>{step.title}</b>
+                        <Plays />
                         <span>{step.line}</span>
                       </button>
                     ))}
@@ -752,6 +756,16 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
             </div>
           </section>
         </div>
+        <button
+          type="button"
+          className="ar-again"
+          hidden={waiting !== told?.id}
+          tabIndex={waiting === told?.id ? 0 : -1}
+          onClick={() => hand.current?.turn()}
+        >
+          <Plays />
+          Play
+        </button>
       </div>
       <p className="ar-aside" role="status">
         {opens && is === 'open' ? 'Opening your desk…' : ''}

@@ -816,6 +816,8 @@ export const ahead = (first: Picture, w: number, h: number): Ahead => ({
   layers: softens(first, w, h, 20, { lift: 1.12, colour: 0.8 }, 0.3).layers,
 });
 
+/** More than this never passes between two pictures of the way. */
+const LATE_MS = 50;
 export function grows({ glass, from, hello, page, screen, bar, soft, back }: Grows): Way {
   const runs: Animation[] = [],
     [w, h] = [glass.offsetWidth, glass.offsetHeight],
@@ -896,10 +898,26 @@ export function grows({ glass, from, hello, page, screen, bar, soft, back }: Gro
     filter: frames(GROWS_MS, (s) => blurred(8 * (back ? smooth(span(s, 0, 0.12)) : 1 - smooth(span(s, 0.26, 0.6))))),
     translate: frames(GROWS_MS, (s) => `0 ${(-44 * (1 - k(s))).toFixed(2)}px`),
   });
-  let over = false;
+  let over = false,
+    draws = 0,
+    now = 0,
+    last: number | null = null;
+  // All of it goes by one clock, picture by picture. Left to themselves the browser moves what lies on the pane by one and the pane's own size by another: on a
+  // busy computer the words and the desk ran ahead then, half out of a pane that hadn't begun. A picture that comes late makes the way longer, never jerky.
+  for (const one of runs) one.pause();
+  const draw = (at: number): void => {
+    if (over) return;
+    now += last === null ? 0 : cut(at - last, 0, LATE_MS);
+    last = at;
+    if (now >= GROWS_MS) return runs.forEach((one) => one.finish());
+    for (const one of runs) one.currentTime = now;
+    draws = requestAnimationFrame(draw);
+  };
+  draw(performance.now());
   const rest = (): void => {
     if (over) return;
     over = true;
+    cancelAnimationFrame(draws);
     veil.remove();
     for (const one of runs) one.cancel();
   };
