@@ -1,0 +1,20 @@
+await page.goto(home); 
+const borrow = page.getByRole('button', { name: /Borrow a public account/ }).first();
+await borrow.waitFor({ timeout: 40000 });
+print(await borrow.innerText());
+await borrow.click();
+const line = page.locator('button.ft-query', { hasText: /ten (costly )?minutes|costly ten/ }).first();
+for (let i = 0; i < 12; i++) {
+  await page.waitForTimeout(2500);
+  const src = await page.locator('.ft-source').allInnerTexts();
+  const say = (await line.count()) ? await line.innerText() : '(no line)';
+  print(`${i}: ${src.join(' ').replace(/\s+/g, ' ')} || ${say}`);
+  if (/Your copy/.test(src.join(' ')) && !/Looking/.test(say) && i > 5) break;
+}
+await t.snap('home');
+if (await line.count()) {
+  await line.click();
+  await page.waitForTimeout(9000);
+  print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+  await t.snap('replay');
+}
