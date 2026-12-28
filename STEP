@@ -1,7 +1,7 @@
+t = await home('laptop'); page = t.page;
+print(await t.long('ETH', 100, {stop:false}));
 t = await home('phone'); page = t.page;
-await page.addInitScript("(() => { if (window.__homeOn) return; window.__homeOn = 1; window.__home = []; let last = '';\nconst tick = () => { const rows = []; for (const e of document.querySelectorAll('.quiet-line, .needs, .pane, section')) { if (!e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.width < 200) continue; rows.push((e.matches('.quiet-line') ? 'QUIET ' : e.matches('.needs') ? 'CARD ' : '') + e.innerText.split('\\n')[0].slice(0, 30) + ' y' + Math.round(r.top + scrollY) + ' h' + Math.round(r.height)); if (rows.length > 3) break; }\nconst s = rows.join(' | '); if (s !== last) { last = s; window.__home.push(Math.round(performance.now()) + ' ' + s); } requestAnimationFrame(tick); }; requestAnimationFrame(tick); })();\n");
-await page.setViewportSize({width:390, height:844});
-await page.goto('https://app.local-test.invalid/home');
-await page.waitForTimeout(7000);
+await page.waitForTimeout(6000);
+print((await page.locator('body').innerText()).split('In the last 24')[0].slice(-500));
 print(await page.evaluate(()=>window.__home));
-await t.snap('g-phone-home2');
+await t.snap('g-phone-home-nostop');
