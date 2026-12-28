@@ -1,9 +1,9 @@
-await page.getByRole('tab',{name:'All'}).click(); await page.waitForTimeout(1500);
-const val=t=>{const m=t.match(/([+−]?)(\d+\.\d+)%/); return m? (m[1]==='−'?-1:1)*Number(m[2]) : null;};
-let bad=[], n=0;
-const sc = await page.locator('[role=option]').first().evaluateHandle(e=>{let p=e.parentElement; while(p && !(p.scrollHeight>p.clientHeight+20 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p=p.parentElement; return p;});
-for (let top=0; top<7000; top+=350){ const end=await sc.evaluate((p,y)=>{p.scrollTop=y; return y>p.scrollHeight;},top); await page.waitForTimeout(200);
-  const r=(await page.locator('[role=option]').allInnerTexts()).map(x=>x.replace(/\s+/g,' '));
-  for(let i=1;i<r.length;i++){const a=val(r[i-1]),b=val(r[i]); n++; if(b!==null&&(a===null||b>a+0.15)) bad.push([r[i-1],r[i]]);} if(end) break; }
-print('pairs',n,'bad',bad.slice(0,5));
-await sc.evaluate(p=>p.scrollTop=0); await page.waitForTimeout(500); await t.snap('sort24-desc');
+await t.snap('sort24-check');
+let s=Date.now();
+await page.getByRole('option',{name:/BIGTIME|Zhipu/}).first().click().catch(async e=>{print(e.message.slice(0,200))});
+await page.waitForTimeout(1500);
+await t.snap('chart-unopened');
+print('ms',Date.now()-s);
+await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(1500);
+await t.snap('account');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/notif|inbox|unread|New|Messages|Notices/i.test(x)).join(' | ').replace(/\n/g,' '));
