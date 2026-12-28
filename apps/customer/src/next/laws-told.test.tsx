@@ -3767,7 +3767,8 @@ ending not known @ glass home → +$83.94 | −$66.22
 estimated, at # → 3,010.0 | 2,800.0
 estimated, at # for this order → 47,100
 fell → 1.46B
-fell. Median move → +2.0% | $1.46B
+fell. Median move @ glass home → +1.8% | $1.46B
+fell. Median move @ glass markets → +1.8% | $1.46B | +2.0%
 for a loss of about → $39.56 | $61.72 | $61.01 | $60.93 | $59.23 | $59.32 | $1.18 | $1.16
 from now, at # @ glass sure → 47,100 | 55,500 | 158.00 | 140.00
 from now, at # @ glass trade → 47,100 | 55,500
@@ -4125,6 +4126,7 @@ Your coins @ glass worth → +$69.10
 Your trades @ column worth → +$491.66
 Your trades @ glass worth → +$445.66
 buy at # → 2,911.6 | −$80.46
+fell. Median move @ glass markets → +1.8% | $1.46B
 for a loss of about → $39.56
 held ~ → +$83.94
 in #h @ glass home → +$498.77 | +3.65%
@@ -4370,6 +4372,7 @@ Your coins @ column worth → +$74.95
 Your coins @ glass worth → +$69.10
 Your trades @ column worth → +$491.66
 Your trades @ glass worth → +$445.66
+fell. Median move @ glass markets → +1.8% | $1.46B
 for a loss of about → $39.56
 held ~ → +$83.94
 in #h @ glass home → +$498.77 | +3.65%
@@ -5298,6 +5301,7 @@ close it → $907.80 | $742.76
 coins in trading → $1,650.56
 ending not known @ glass activity → +$83.94 | −$279.64 | −$66.22 | −$51.48 | +$137.80 | +$127.30 | +$116.80 | +$106.30 | +$95.80 | +$85.30 | +$74.80 | +$59.30 | +$54.80 | +$50.30 | +$45.80 | +$41.30 | +$36.80 | +$32.30 | −$107.20 | −$98.20 | −$89.20 | −$80.20 | −$71.20 | −$62.20 | −$53.20
 ending not known @ glass home → +$83.94 | −$279.64
+fell. Median move @ glass markets → +1.8% | $1.46B
 held ~ → +$83.94 | −$51.48
 in #h @ glass home → 6.25
 in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2
@@ -6027,6 +6031,7 @@ coins, open trades, fees → +$4.17
 cross → 1
 ending not known @ glass activity → +$17.62 | −$42.42
 ending not known @ glass home → +$17.62 | −$42.42
+fell. Median move @ glass markets → +2.0% | $1.46B
 if it falls # @ glass done → 10% | $100.50
 if it falls # @ phone done → 10% | −$100.50
 in #h @ glass coin → 0.9
@@ -6364,6 +6369,7 @@ Your wallet, can leave now → $0.00
 Your wallet: # → $0.00
 at the end → $0.00
 can leave now → $0
+fell. Median move @ glass markets → +2.0% | $1.46B
 from → $10
 in #h @ glass home → $0.00
 in #h @ glass if → $0.00
@@ -6566,6 +6572,7 @@ a day @ glass markets → −$0.41
 at least @ desk whole → 2.0%
 best → +$138
 checking… → $0.00 | 14 | −$64.53 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 1 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | −$2.29 | 15 | +$80.05 | 16 | −$334.08
+fell. Median move @ glass markets → +2.0%
 in #h @ glass money → $1.20
 of what you trade with → −$137.93
 on the SOL you sold, fees inside → −$42.42

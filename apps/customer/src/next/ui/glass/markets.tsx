@@ -1,6 +1,6 @@
 /** Markets: what is moving, and is it unusual? One picture answers that, the list under it holds every figure, and the one you picked stands beside them. */
 import { dayIn } from '../../base/day.ts';
-import { neg, toPixel } from '../../base/dec.ts';
+import { median, neg, toPixel } from '../../base/dec.ts';
 import { lastPress } from '../../base/last-press.ts';
 import { leadsAtOnce } from '../../base/press.ts';
 import {
@@ -391,10 +391,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
     far = counted.filter((d) => d.times >= 2).length,
     rose = counted.filter((d) => d.day > 0).length,
     fell = counted.filter((d) => d.day < 0).length,
-    middle = useKept([dots], () => {
-      const s = counted.map((d) => d.day).sort((a, b) => a - b);
-      return s.length ? s[s.length >> 1]! : null;
-    }),
+    middle = useKept([dots], () => median(counted.flatMap((d) => board!.rows[d.a.id]!.day ?? []))),
     traded = group === 'all' && moved?.traded ? moved.traded : String(counted.reduce((n, d) => n + d.volume, 0));
   // While most markets have no usual day yet, a few of them say nothing about the whole market.
   const many = real.filter(inside).length,
@@ -422,8 +419,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
             <p>
               {whole ? (
                 <>
-                  <b className="up">{rose}</b> rose and <b className="down">{fell}</b> fell. Median move{' '}
-                  <b>{pct(String(middle ?? 0), 1)}</b>
+                  <b className="up">{rose}</b> rose and <b className="down">{fell}</b> fell. Median move <b>{pct(middle, 1)}</b>
                 </>
               ) : (
                 (why ??
