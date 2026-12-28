@@ -27,13 +27,29 @@ const queued = async (name, btn, gaps) => {
     for (let i=0;i<3 && (await state()).length>before;i++) { await page.locator('.sh.on button[aria-label="Close this page"]').last().tap(); await page.waitForTimeout(1500); }
   }
 };
-await page.getByText('Solana',{exact:true}).first().tap(); await page.waitForTimeout(3000);
+await queued('Home trade row', () => page.locator('.ph .home button:visible', {hasText:/BTC[\s\S]*Long/}).first(), [90,160,220,300]);
+const probe = () => page.evaluate(()=>{ window.__p=[]; const t0={v:0};
+  const lit=()=>document.querySelector('[data-down]')?(document.querySelector('[data-down]').innerText||'').replace(/\n/g,' ').slice(0,20):null;
+  const n=()=>document.querySelectorAll('.sh.on').length;
+  const base=n();
+  addEventListener('click',e=>{ t0.v=e.timeStamp; let f=0; const tick=()=>{ window.__p.push({f:++f, ms:Math.round(performance.now()-t0.v), lit:lit(), sheets:n()-base}); if(f<6) requestAnimationFrame(tick); }; requestAnimationFrame(tick); },{capture:true,once:true}); });
+const press = async (name, btn, how) => {
+  await btn().scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
+  await probe();
+  const b = await btn().boundingBox(), x=b.x+b.width/2, y=b.y+b.height/2;
+  if (how==='mouse') await page.mouse.click(x,y); else await touch(x,y);
+  await page.waitForTimeout(3000);
+  print(name+' '+how+': '+(await page.evaluate(()=>window.__p)).map(q=>'#'+q.f+' '+q.ms+'ms lit='+q.lit+' sheets+'+q.sheets).join(' ; '));
+  for (let i=0;i<3 && (await state()).length;i++) { await page.locator('.sh.on button[aria-label="Close this page"]').last().tap(); await page.waitForTimeout(1500); }
+};
+await cdp.send('Emulation.setCPUThrottlingRate',{rate:4});
+await page.waitForTimeout(2000);
+const hb = () => page.locator('.ph .presses button:visible', {hasText:/^Buy$/}).first();
+await press('Home Buy', hb, 'finger');
+await press('Home Buy', hb, 'mouse');
+await page.getByText('Solana',{exact:true}).first().tap(); await page.waitForTimeout(5000);
 const inCoin = (n) => () => page.locator('.sh.on[data-page=coin] button:visible', {hasText: new RegExp('^'+n+'$')}).last();
-await queued('coin SOL Buy', inCoin('Buy'), [90,160,220,300]);
-await queued('coin SOL Long', inCoin('Long'), [90,160,220,300]);
-await queued('coin SOL Short', inCoin('Short'), [160,220]);
-await t.go('/'); await page.waitForTimeout(2000);
-await page.getByText('Set auto-sell',{exact:true}).count();
-await page.getByText('No auto-sell',{exact:true}).first().tap(); await page.waitForTimeout(2500);
-print(short(await state()));
-await queued('coin ETH Close', inCoin('Close'), [90,160,220,300]);
+const pc = async (name, btn) => { await btn().waitFor(); await probe(); const b=await btn().boundingBox(); await touch(b.x+b.width/2,b.y+b.height/2); await page.waitForTimeout(3000);
+  print(name+': '+(await page.evaluate(()=>window.__p)).map(q=>'#'+q.f+' '+q.ms+'ms lit='+q.lit+' sheets+'+q.sheets).join(' ; ')); await page.locator('.sh.on button[aria-label="Close this page"]').last().tap(); await page.waitForTimeout(2500); };
+await pc('coin Buy', inCoin('Buy')); await pc('coin Long', inCoin('Long'));
+await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
