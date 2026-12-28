@@ -1,3 +1,14 @@
-print('here');
-await page.goto(kit.PUBLIC + '/home'); await kit.settlePage(page); await kit.wait(1500);
-await page.keyboard.press('Control+k'); await kit.wait(500); await typed(t, 'long eth 60000 10x no stop', 'typed-home-laptop');
+const flat = (s) => s.replace(/\s+/g, ' ');
+globalThis.typed2 = async (one, words, name, room) => {
+  const p = one.page;
+  await p.goto(kit.PUBLIC + room); await kit.settlePage(p); await kit.wait(1500);
+  if (one.size !== 'phone') { await p.keyboard.press('Control+k'); await kit.wait(500); }
+  const box = p.getByRole('combobox').last();
+  await box.click(); await box.fill(words); await kit.wait(1800);
+  await box.press('Enter'); await kit.wait(3500);
+  const all = flat(await p.locator('body').innerText());
+  return `${name} ${JSON.stringify(words)} => ${all.match(/.{0,100}too little for.{0,140}/)?.[0] ?? 'NO WORD: ' + (all.match(/(Hold to|Look once|Confirm|Review ·).{0,300}/)?.[0] ?? all.slice(-250))} [${await one.snap(name)}]`;
+};
+const ph = await home('phone');
+for (const [one, name, room] of [[t, 'typed-home-laptop', '/home'], [t, 'typed-desk', '/trade/futures?symbol=BTC-PERP'], [ph, 'typed-phone', '/home']])
+  print(await typed2(one, 'long eth 60000 10x no stop', name, room));
