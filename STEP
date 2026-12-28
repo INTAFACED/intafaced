@@ -1,4 +1,3 @@
-const hold = async (name) => { const b = page.getByRole('button', { name }).or(page.getByText(name)).first(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.clock?.runFor?.(0).catch(()=>{}); await t.draws(90); await page.mouse.up(); await t.draws(120); };
-await hold(/Hold to buy HYPE/);
-await t.snap('g-bought');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-700));
+const b = page.getByRole('button', { name: /Hold to buy HYPE|Keep holding/ }).or(page.getByText(/Hold to buy HYPE|Keep holding until/)).first(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(4000); await page.mouse.up(); await page.waitForTimeout(4000);
+await t.snap('g-bought2');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-600));
