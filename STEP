@@ -1,0 +1,6 @@
+await t.go('/markets');
+await t.draws(30);
+print(await t.snap('markets'));
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+print((await page.locator('body').innerText()).slice(0,2500));
+print(await page.getByRole('button').allInnerTexts());
