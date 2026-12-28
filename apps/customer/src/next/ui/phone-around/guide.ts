@@ -16,7 +16,7 @@ const HOST = 'phone-around',
   SEEN = 'intafaced.next.around',
   HERE = 'intafaced.next.around.at';
 /** A picture that comes later than this is no smooth movement any more. The phone was busy, and the film waits for it instead of leaping. */
-const LATE_MS = 100;
+const LATE_MS = 160;
 /** So long the letters may take before the words stand in others. */
 const LETTERS_MS = 700;
 /** The app says itself what it waits for, and by then whoever leaves sees that. */
