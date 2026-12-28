@@ -1,7 +1,5 @@
 page=t.page;
-await globalThis.b.close(); 
-await t.go('/');
-try { print((await t.long('SP500', 100)).slice(0,300)); } catch(e) { print(e.message.slice(0,400)); }
-await page.keyboard.press('Escape');
-await page.goto(new URL('/coin/SP500', page.url()).href); await page.waitForTimeout(12000);
-print('RISKS:', (await page.locator('.risk').allInnerTexts()).join(' || '));
+const got=[];
+page.on('response', async r=>{ try { const u=new URL(r.url()); if(!/json/.test(r.headers()['content-type']||'')) return; const s=await r.text(); if(/funding/i.test(s)) got.push({path:u.pathname, body:r.request().postData(), s}); } catch{} });
+await page.goto(new URL('/markets', page.url()).href); await page.waitForTimeout(12000);
+for (const g of got.slice(0,8)) print(g.path, (g.body||'').slice(0,80), g.s.length, (g.s.match(/[^{}]{0,80}funding[^{}]{0,80}/i)||[''])[0]);
