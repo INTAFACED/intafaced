@@ -28,6 +28,7 @@ import { Times } from '../columns/times.tsx';
 import { idOf, known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
 import { useArrives } from '../columns/taken.ts';
 import { useOnLayout } from '../columns/kept.ts';
+import { EndsReplay } from '../replay/ends.ts';
 import { useStageKeys } from '../glass/stage-keys.ts';
 import { useTuner } from '../glass/tuner-state.ts';
 import { dealOfPage, pressedIn } from '../columns/landed.ts';
@@ -500,6 +501,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
               <Pool held={covered} name={room} over={over}>
                 {mounted.map((r) => (
                   <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>
+                    {r === 'replay' ? <EndsReplay /> : null}
                     <Guard>
                       {r === 'home' ? (
                         <PhoneHome under={under} />
