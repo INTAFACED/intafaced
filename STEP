@@ -1,5 +1,0 @@
-const phone = await home('phone');
-await t.long('SOL', 900, { stop: 146 });
-const qs = ['alert me when SOL hits 160', 'move my SOL stop to 147', 'close everything', 'what did I pay in funding', 'dark mode', 'my address', 'how much did I make this week', 'what is my best trade', 'when did I buy SOL', 'show small coins'];
-for (const [n, one, r] of [['laptop', t, '/home'], ['phone', phone, '/home'], ['desk', t, '/trade/futures?symbol=SOL-PERP']]) for (const q of qs) {
-  await one.page.goto(kit.PUBLIC + r); await one.settle(); await kit.wait(1200); print(n, q, '=>', String(await one.ask(q).catch((e) => 'NOTHING ' + String(e).slice(0, 80))).slice(0, 260)); }
