@@ -1,8 +1,10 @@
-await t.go('/');
 const txt = async () => page.locator('body').innerText();
-let b = await txt(); const m = b.match(/Solana\s*SOL\s*([\d.]+)/); print('price ' + (m && m[1]));
-const p = Number(m[1]);
-print(await t.long('SOL', 500, { stop: (p * 0.9995).toFixed(3), leverage: 5 }).catch(e=>e.message.slice(0,600)));
-await page.keyboard.press('Escape'); await t.go('/');
-for (let i=0;i<20;i++) { await page.waitForTimeout(15000); b = await txt(); if (/auto-sell sold/i.test(b)) break; if (!/Open trades/.test(b)) { print('no open trade at try '+i); await page.waitForTimeout(15000); b = await txt(); break; } }
-const i = b.indexOf('auto-sell sold'); print(i<0 ? b.slice(0,900) : b.slice(Math.max(0,i-200), i+200));
+for (const [c,name,k] of [['BTC','Bitcoin',0.9998],['ETH','Ethereum',0.9998]]) {
+  let b = await txt(); const m = b.match(new RegExp(name+'\\s*'+c+'\\s*([\\d,.]+)')); if (!m) { print('no price '+c); continue; }
+  const p = Number(m[1].replace(/,/g,''));
+  print(await t.long(c, 500, { stop: (p*k).toFixed(c==='BTC'?0:1), leverage: 5 }).catch(e=>e.message.slice(0,400)));
+  await page.keyboard.press('Escape'); await t.go('/');
+}
+let b;
+for (let i=0;i<24;i++) { b = await txt(); if (/auto-sell sold/i.test(b)) break; await page.waitForTimeout(15000); }
+const i = b.indexOf('auto-sell sold'); print(i<0 ? 'none yet; '+b.slice(b.indexOf('Comes next'), b.indexOf('Comes next')+300) : b.slice(Math.max(0,i-200), i+200));
