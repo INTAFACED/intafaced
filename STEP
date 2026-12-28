@@ -1,6 +1,7 @@
 const flat = (s) => s.replace(/\s+/g, ' ');
+print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog],dialog')].map((e) => [e.tagName, e.className, e.getAttribute('aria-label'), e.getAttribute('aria-labelledby'), e.innerText.replace(/\s+/g, ' ').slice(0, 200)])));
 const find = async (y0, y1) => page.evaluate(([a, b]) => { const el = document.elementFromPoint(400, 300); for (let y = b; y > a; y -= 1) { el.dispatchEvent(new PointerEvent('pointermove', { clientX: 400, clientY: y, pointerType: 'mouse', bubbles: true })); if (getComputedStyle(el.parentElement).cursor === 'ns-resize' || getComputedStyle(el).cursor === 'ns-resize') return y - 2; } return null; }, [y0, y1]);
-const drag = async (kind, lo, hi, dy) => { const y = await find(lo, hi); if (y === null) return print(kind, 'no line'); await page.mouse.move(400, y); await kit.wait(120); await page.mouse.down(); await page.mouse.move(400, y + dy, { steps: 5 });
-  await page.evaluate(() => window.addEventListener('pointerup', () => window.__clock('drag'), { once: true, capture: true })); await page.mouse.up(); await kit.wait(4500); const s = await page.evaluate(() => ({ at: window.__s.at, label: window.__s.label, end: window.__s.end })); print(kind, JSON.stringify(s)); print(flat(await page.locator('[role=dialog]').first().innerText().catch(() => 'no dialog')).slice(0, 160)); await page.keyboard.press('Escape'); await kit.wait(500); };
-await drag('limit', 480, 560, 14); await drag('limit', 480, 600, -14);
-print(await t.snap('drag-2'));
+const y = await find(460, 620); await page.mouse.move(400, y); await page.mouse.down(); await page.mouse.move(400, y + 14, { steps: 5 }); await page.mouse.up(); await kit.wait(1500);
+print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog],dialog')].map((e) => [e.tagName, e.className, e.getAttribute('aria-label'), e.innerText.replace(/\s+/g, ' ').slice(0, 400), [...e.querySelectorAll('button')].map((b) => b.textContent + (b.disabled ? ' (off)' : ''))])));
+print(await t.snap('drag-review')); await page.keyboard.press('Enter'); await kit.wait(1200);
+print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog],dialog')].map((e) => [e.innerText.replace(/\s+/g, ' ').slice(0, 300)]))); print(await t.snap('drag-done'));
