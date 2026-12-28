@@ -1,2 +1,6 @@
-await page.getByRole('button',{name:'Dollars in trading'}).first().click(); await kit.wait(5000); await t.draws(30);
-print(await t.snap('home-place'));
+await page.getByRole('button',{name:'Close'}).first().click(); await kit.wait(1000);
+const p = await home('phone'); const pg = p.page;
+print(await p.snap('home'));
+await pg.getByRole('tab',{name:'Markets'}).click().catch(async()=>{await pg.getByRole('button',{name:'Markets'}).first().click()}); await kit.wait(5000);
+print(await p.snap('markets'));
+print(await pg.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).map(x=>x.replace(/\s+/g,' ')).slice(0,40)));
