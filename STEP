@@ -1,14 +1,6 @@
-const chart=page.getByRole('application',{name:/^BTC chart/});
-const b=await chart.boundingBox(), x=b.x+b.width*0.45;
-const marks=()=>page.locator('.markKeys button').evaluateAll(x=>x.map(e=>e.getAttribute('aria-label')));
-const stat=async()=>(await page.getByRole('status').allInnerTexts()).filter(s=>s.trim() && !/^Live|^Enter|^Mon|^Sun/.test(s));
-const drag=async(from,to)=>{ await page.mouse.move(x,from); await page.mouse.down(); await page.mouse.move(x,(from+to)/2,{steps:4}); await page.mouse.move(x,to,{steps:4}); await page.mouse.up(); };
-const lineY=async()=>b.y+b.height*0.28;
-const up=/\/api\/notify\/trpc\/notify\.updateAlert/, list=/\/api\/notify\/trpc\/notify\.alerts\b/;
-await page.route(up, route=>route.abort('failed'));
-await page.route(list, route=>route.abort('failed'));
-await drag(await lineY(), b.y+b.height*0.15); await page.waitForTimeout(2500); await t.draws(5);
-print('unsure', await marks(), await stat()); await t.snap('unsure2');
-await page.unrouteAll({behavior:'wait'});
-for(let i=0;i<12;i++){ await page.waitForTimeout(5000); const m=await marks(); if(!m.join().includes('not')){print('settled after ~',(i+1)*5,'s'); break;} }
-print('later', await marks(), await stat());
+await page.getByRole('button',{name:'Home',exact:true}).click(); await t.draws(30);
+await page.getByRole('combobox',{name:'Search or say what to do'}).click();
+await page.keyboard.type('alert bitcoin',{delay:20}); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await t.draws(20);
+print((await page.locator('body').ariaSnapshot()).slice(0,2500));
+await t.snap('form');
