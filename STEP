@@ -1,8 +1,6 @@
-await page.getByRole('button',{name:'Home'}).or(page.getByRole('tab',{name:'Home'})).first().click(); await t.draws(30);
-await page.getByRole('tab',{name:'Markets'}).click(); await t.draws(30);
-await page.getByRole('tab',{name:'Metals'}).click(); await t.draws(20);
-print((await page.getByRole('option').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,400));
-await page.getByRole('option',{name:/GOLD/}).click(); await t.draws(30);
+await page.getByRole('tab',{name:'Shares'}).click(); await t.draws(20);
+await page.getByRole('option',{name:/TSLA/}).click(); await t.draws(30);
 await page.getByRole('button',{name:'$1,000',exact:true}).click(); await t.draws(40);
 await page.getByRole('button',{name:/^Review/}).click(); await t.draws(60);
-let y=await page.locator('body').innerText(); print(y.slice(y.indexOf('Long GOLD'), y.indexOf('Long GOLD')+700));
+let y=await page.locator('body').innerText(); print(y.slice(y.indexOf('Long TSLA'), y.indexOf('Long TSLA')+700));
+await t.snap('tsla-review-own');
