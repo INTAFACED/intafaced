@@ -18,7 +18,11 @@ export const LIMITS = path.join(HERE, 'first-files.json');
 /** Packers and small repairs move a page by a few hundred bytes. More than this is something new that everybody downloads first. */
 export const ROOM = 0.01;
 
-const packed = (bytes) => zlib.brotliCompressSync(bytes, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }).length;
+/** Up to quality 9 the packer jumps: 60 letters more in the start file weigh 4,000 bytes one time and none the next. At 10 the same letters weigh the same. */
+const packed = (bytes) => {
+  const { BROTLI_PARAM_QUALITY, BROTLI_PARAM_SIZE_HINT } = zlib.constants;
+  return zlib.brotliCompressSync(bytes, { params: { [BROTLI_PARAM_QUALITY]: 10, [BROTLI_PARAM_SIZE_HINT]: bytes.length } }).length;
+};
 const own = (html, what) =>
   [...html.matchAll(what)].map((found) => found[1]).filter((name) => name.startsWith('/') || name.startsWith('./'));
 
