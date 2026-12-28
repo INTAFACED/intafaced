@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:/This account had ten costly minutes/}).or(page.getByText('This account had ten costly minutes')).first().click(); await t.draws(400); await page.waitForTimeout(20000); await t.draws(60); await t.snap('their-replay');
-let y=await page.locator('body').innerText(); print(y.slice(0,700).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').replace(/\n/g,' | '));
-const w=page.getByText('What is estimated').first(); if (await w.count()) { await w.click(); await t.draws(60); await t.snap('their-estimated'); print((await page.getByRole('dialog').last().innerText()).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').replace(/\n/g,' | ').slice(0,1500)); }
+await page.getByRole('button',{name:'← Home'}).or(page.getByRole('button',{name:'Back to Home'})).first().click(); await t.draws(60); await page.waitForTimeout(8000); await t.draws(30);
+const b=page.getByRole('button',{name:/costly minutes|cost this account|cost you|costliest/i}); print(await b.allInnerTexts()); 
+let y=await page.locator('body').innerText(); print(y.slice(0,200).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').replace(/\n/g,' | '));
+if (await b.count()) { await b.first().click(); await t.draws(300); await page.waitForTimeout(15000); await t.draws(60); await t.snap('their-replay2'); print((await page.locator('body').innerText()).slice(0,500).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').replace(/\n/g,' | ')); }
