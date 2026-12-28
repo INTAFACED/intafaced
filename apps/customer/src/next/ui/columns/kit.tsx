@@ -14,7 +14,7 @@ import {
   type JSX,
   type ReactNode,
 } from 'react';
-import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
+import { abs, cmp, isDec, places, round, sign, toPixel } from '../../base/dec.ts';
 import { useBoxAhead, type Box } from '../../base/boxes-ahead.tsx';
 import { farTold, waitingSize } from '../../base/distance.ts';
 import { freeAt, freeIn, modeIn } from '../../base/free-in.ts';
@@ -233,6 +233,18 @@ export const priced = (m: Market | null, of: Dec | null | undefined): string => 
   const p = seen(of);
   return p === null || !m ? '–' : f.price(p, m.priceStep(p));
 };
+/** The same writing for a price that something waits at. One with more digits than the market's step keeps them all, so it is never another price. */
+const waitsAt = (m: Market, of: Dec): string => {
+  const p = seen(of);
+  if (p === null) return '–';
+  const step = m.priceStep(p);
+  return f.price(p, places(p) > places(step) ? p : step);
+};
+/** `unread`: what stands there until the market is read. */
+export function WaitsAt({ market, at, unread = at }: { market: MarketId; at: Dec; unread?: string }): JSX.Element {
+  const m = useMarket(market);
+  return <>{m ? waitsAt(m, at) : unread}</>;
+}
 const two = (n: number): string => String(n).padStart(2, '0');
 export const hour = (at: number): string => {
   const d = new Date(at);

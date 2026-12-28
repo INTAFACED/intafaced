@@ -6,7 +6,6 @@ import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt
 import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
-import { numberWords } from '../columns/locale.ts';
 import { memo, useContext, useEffect, useMemo, useState, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { heldOnly } from '../../base/if-moved.ts';
 import { leadsAtOnce } from '../../base/press.ts';
@@ -33,6 +32,7 @@ import {
   Moved,
   Price,
   Sign,
+  WaitsAt,
   biggest,
   cash,
   long,
@@ -782,7 +782,7 @@ function Coming({
               <span>{x.name}</span>
               {x.at && x.market ? (
                 <small>
-                  <Level m={x.market} at={x.at} />
+                  <WaitsAt market={x.market} at={x.at} />
                 </small>
               ) : null}
             </span>
@@ -797,10 +797,6 @@ function Coming({
     </Pane>
   );
 }
-export const Level = ({ m, at }: { m: MarketId; at: Dec }): JSX.Element => {
-  const k = useMarket(m);
-  return <>{k ? numberWords(Number(at), { maximumFractionDigits: 6 }) : at}</>;
-};
 
 /** One sum for the time they weren't here, and what it is made of: coins, trades, then what went off by itself. The lines add up to the sum. */
 function While(): JSX.Element {
