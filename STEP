@@ -1,9 +1,53 @@
-const os = process.getBuiltinModule('node:os');
-const asked = []; page.on('response', async (r) => { const u = decodeURIComponent(r.url()); if (/candle|histor|daily|bars|days/i.test(u)) asked.push([r.status(), u.replace(kit.PUBLIC, '').slice(0, 170), Math.round(r.request().timing().responseEnd)]); });
-const stats = async () => { const b = (await page.locator('body').innerText()).replace(/\s+/g, ' '); return [b.match(/Week [–−+\d.%]+ Month [–−+\d.%]+ 3 months [–−+\d.%]+/)?.[0], b.match(/Usual day [–±\d.%]+ From its top [–−\d.%]+/)?.[0], b.match(/How it moves.{0,80}/)?.[0], 'S&P ' + /S&P 500 .{0,8} Waiting for history/.test(b)].join(' | '); };
-for (const coin of ['BTC', 'ETH', 'SOL']) {
-  const t0 = Date.now(); await page.goto(kit.PUBLIC + '/coin/' + coin); let last = '';
-  while (Date.now() - t0 < 20000) { const s = await stats().catch(() => ''); if (s !== last) print(coin, Date.now() - t0, 'ms', s); last = s; await kit.wait(250); if (/Usual day ±/.test(s) && Date.now() - t0 > 6000) break; }
+const os = process.getBuiltinModule('node:os'), cp = process.getBuiltinModule('node:child_process'), fs = process.getBuiltinModule('node:fs');
+const one = (s, n = 900) => String(s).replace(/\s+/g, ' ').trim().slice(0, n);
+const T = {}; const note = (k, v) => { (T[k] ??= []).push(v == null ? null : Math.round(v)); };
+const venueId = (await (await fetch(kit.here.exchange + '/venue')).json()).venue.id;
+const ex = async (route, more = {}) => { const r = await fetch(kit.here.exchange + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId, owner: user, subAccount: null }, ...more }) }); return r.ok ? (await r.json()).value : null; };
+const book = async () => { const [positions, orders] = await Promise.all([ex('/positions'), ex('/open-orders')]); return { positions, orders }; };
+const pos = (b, c) => b.positions?.find((x) => x.symbol === `${c}-PERP`);
+/** Presses and tells, in ms from the finger going down: when each thing stood on the screen, and when the exchange had it. */
+const timed = async (p, press, screen, atExchange, most = 20000) => {
+  await p.evaluate(([list]) => {
+    clearInterval(window.__iv); const w = (window.__w = { down: 0, at: {} });
+    const tests = Object.entries(list).map(([k, src]) => [k, new Function('return (' + src + ')')()]);
+    const d = () => { if (!w.down) w.down = Date.now(); };
+    for (const e of ['pointerdown', 'keydown']) addEventListener(e, d, { capture: true, once: true });
+    window.__iv = setInterval(() => { if (!w.down) return; for (const [k, f] of tests) if (!(k in w.at)) { try { if (f()) w.at[k] = Date.now() - w.down; } catch {} } }, 10);
+  }, [Object.fromEntries(Object.entries(screen).map(([k, f]) => [k, String(f)]))]);
+  let has = null, stop = false; const poll = (async () => { while (!stop && !has) { if (atExchange && (await atExchange().catch(() => false))) has = Date.now(); else await kit.wait(15); } })();
+  await press();
+  const end = Date.now() + most; let w;
+  while (Date.now() < end) { w = await p.evaluate(() => window.__w); if (Object.keys(screen).every((k) => k in w.at) && (!atExchange || has)) break; await kit.wait(60); }
+  stop = true; await poll; await p.evaluate(() => clearInterval(window.__iv));
+  return { ...w.at, exchange: has ? has - w.down : null };
+};
+const keep = (k, r) => { for (const [a, v] of Object.entries(r)) note(`${k} · ${a}`, v); };
+const NET = { laptop: { latency: 40, downloadThroughput: 5e6, uploadThroughput: 2e6, cpu: 1 }, phone: { latency: 90, downloadThroughput: 1.25e6, uploadThroughput: 5e5, cpu: 3 } };
+const RE = { home: /(Everything you have|Your money) ?\$[\d,]{4,}/, visitor: /BTC ?[\d,]{5,}|Bitcoin.{0,8}[\d,]{5,}/, desk: /Available ?\$[\d,]{4,}/ };
+const recorder = () => { const w = (window.__r = {}); const iv = setInterval(() => { const b = document.body; if (!b) return; const s = (b.innerText || '').replace(/\s+/g, ' '); const now = Math.round(performance.now()); const mark = (k, ok) => { if (ok && !(k in w)) w[k] = now; };
+  mark('words', s.length > 60); mark('own', /(Everything you have|Your money|All your money) ?\$[\d,]{4,}/.test(s)); mark('prices', /(BTC|Bitcoin|Ethereum|ETH)[^\d]{0,12}[\d,]{4,}/.test(s)); mark('live', /\bLive\b/.test(s)); mark('avail', /Available ?\$[\d,]{4,}/.test(s)); mark('book', document.querySelectorAll('[class*=book] [class*=row], .bookRow, .book tr, .book button').length > 10 || /Price Size Total [\d,.]+ [\d.]+ [\d.]+/.test(s)); mark('chart', /O [\d,.]+ H [\d,.]+ L [\d,.]+/.test(s));
+  const f = performance.getEntriesByName('first-contentful-paint')[0]; if (f) w.paint = Math.round(f.startTime); if (now > 25000) clearInterval(iv); }, 25); };
+const slow = async (x, size) => { const c = await x.ctx.newCDPSession(x.page); const n = NET[size]; await c.send('Network.enable'); await c.send('Network.emulateNetworkConditions', { offline: false, ...n, cpu: undefined }); await c.send('Emulation.setCPUThrottlingRate', { rate: n.cpu }); return c; };
+/** Opens an address and presses `name` as soon as it is seen, again every 60 ms until the address changes. */
+const visit = async (x, k, url, name, want, seen) => {
+  const p = x.page; const bytes = { n: 0 }; const onr = async (r) => { bytes.n += (await r.request().sizes().catch(() => ({ responseBodySize: 0 }))).responseBodySize; }; p.on('response', onr);
+  const g = p.goto(kit.PUBLIC + url, { waitUntil: 'commit' }); await g; let pressed = null, first = null; const b = p.getByRole('button', { name, exact: true }).or(p.getByRole('tab', { name, exact: true })).filter({ visible: true }).first();
+  if (name) for (const end = Date.now() + 25000; Date.now() < end; ) { const box = await b.boundingBox({ timeout: 20 }).catch(() => null); if (box) { first ??= await p.evaluate(() => performance.now()).catch(() => null); await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2).catch(() => {}); } if (want.test(new URL(p.url()).pathname)) { pressed = await p.evaluate(() => performance.now()).catch(() => null); break; } await kit.wait(40); }
+  for (const end = Date.now() + 20000; Date.now() < end; await kit.wait(80)) { const w = await p.evaluate(() => window.__r).catch(() => null); if (w && (name || seen.every((s) => s in w))) break; }
+  await x.settle(); const w = await p.evaluate(() => window.__r); p.off('response', onr); if (name) { note(`${k} · press works`, pressed); } else for (const s of ['paint', 'words', ...seen]) note(`${k} · ${s}`, w[s]); note(`${k} · kB`, bytes.n / 1000); return w; };
+const sizes = globalThis.SIZE ?? ['laptop', 'phone'];
+for (let i = 0; i < 3; i++) for (const size of sizes) {
+  const v = await kit.openTester({ size }); await v.ctx.addInitScript(recorder); v.draws(30); await slow(v, size);
+  await visit(v, `${size} visitor 1st`, '/', null, null, ['prices']); await visit(v, `${size} visitor 2nd`, '/', null, null, ['prices']); await v.ctx.close();
+  const z = await kit.openTester({ size }); await z.ctx.addInitScript(recorder); z.draws(30); await slow(z, size);
+  await visit(z, `${size} visitor 1st`, '/', 'Markets', /^\/trade/); await visit(z, `${size} visitor 2nd`, '/', 'Markets', /^\/trade/); await z.ctx.close();
 }
-await page.goto(kit.PUBLIC + '/home'); for (let i = 0; i < 4; i++) { await kit.wait(2500); const b = (await page.locator('body').innerText()).replace(/\s+/g, ' '); print('home', (i + 1) * 2.5, (b.match(/Moving most.{0,110}/) || [])[0], '| waiting:', (b.match(/Waiting for history/g) || []).length); }
-print('ASKED', asked.length); for (const a of asked.slice(0, 40)) print(a.join(' '));
+const me = { laptop: t, phone: await home('phone') };
+for (const size of sizes) { const x = me[size]; await x.ctx.addInitScript(recorder); x.draws(30); const c = await slow(x, size);
+  for (let i = 0; i < 3; i++) {
+    await c.send('Network.clearBrowserCache'); await visit(x, `${size} own Home, nothing kept`, '/home', null, null, ['own', 'prices']); await visit(x, `${size} own Home again`, '/home', null, null, ['own', 'prices']); await visit(x, `${size} own Home again`, '/home', 'Markets', /^\/trade/);
+    if (size === 'laptop') { await c.send('Network.clearBrowserCache'); await visit(x, 'desk, nothing kept', '/trade/futures', null, null, ['avail', 'chart', 'book']); await visit(x, 'desk again', '/trade/futures', null, null, ['avail', 'chart', 'book']); }
+    else { await visit(x, 'phone coin page', '/coin/ETH', null, null, ['prices']); }
+  }
+  await c.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); await c.send('Emulation.setCPUThrottlingRate', { rate: 1 }); x.draws(0); }
+print('CPU', os.cpus()[0].model); for (const [k, v] of Object.entries(T)) print(k, v);
