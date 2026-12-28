@@ -1,14 +1,7 @@
 const body = async () => (await page.locator('body').innerText());
-await t.go('/money');
-print(await t.out(1000.7));
-for (const q of ['am i safe', 'what can i withdraw', 'what needs me']) {
-  print('=== right after: '+q); print(await t.ask(q)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-}
-await t.draws(60);
-await page.waitForTimeout(20000);
-for (const q of ['am i safe', 'what can i withdraw', 'what needs me']) {
-  print('=== later: '+q); print(await t.ask(q)); await t.snap('ask2-'+q.replace(/\W+/g,'-')); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-}
 await t.go('/money'); await t.draws(5);
-let s = await body(); print(s.slice(0, 700)); print(s.slice(s.indexOf('Safe money'), s.indexOf('Safe money')+600));
-await t.snap('money-after-out');
+await page.getByRole('button', { name: /Add bill/ }).first().click();
+await t.draws(30);
+let s = await body(); print(s.slice(s.indexOf('Upcoming bills'), s.indexOf('Upcoming bills')+700));
+print(await page.locator('input').evaluateAll((a)=>a.filter(e=>e.offsetParent).map(e=>({p:e.placeholder,n:e.name,a:e.getAttribute('aria-label'),t:e.type}))));
+await t.snap('bill-form');
