@@ -1,18 +1,13 @@
-await page.getByRole('button',{name:'Done'}).click();
-await t.close('BTC').then(print).catch(e=>print('close', e.message.slice(0,300)));
-const cdp = await page.context().newCDPSession(page);
-page.__cdp = cdp; page.__cut = { n: 0, on: true, hold: false, held: [], after: [], t0: 0 };
-await cdp.send('Fetch.enable', { patterns: [ { urlPattern: '*/api/v1/venue/submit*', requestStage: 'Response' }, { urlPattern: '*/api/*', requestStage: 'Request' } ] });
-cdp.on('Fetch.requestPaused', async (e) => {
-  const c = page.__cut, id = e.requestId, u = e.request.url;
-  try {
-    if (e.responseStatusCode !== undefined || e.responseErrorReason) {
-      if (c.on && (e.request.postData||'').includes('"actionKey":"order:')) { c.n++; c.t0 = Date.now(); return await cdp.send('Fetch.failRequest', { requestId: id, errorReason: 'ConnectionReset' }); }
-      return await cdp.send('Fetch.continueRequest', { requestId: id });
-    }
-    if (c.n && c.t0) c.after.push((Date.now()-c.t0)+' '+e.request.method+' '+u.replace(/^https:\/\/[^/]+/,'').replace(/0x[0-9a-fA-F]+/g,'0x').replace(/best-prices|tickers/g,'px').slice(0,220));
-    await cdp.send('Fetch.continueRequest', { requestId: id });
-  } catch {}
-});
-await t.go('/trade/futures').catch(()=>{});
-print(page.url());
+page.__cut.n = 0; page.__cut.after = []; page.__cut.t0 = 0;
+if (await page.getByRole('dialog').count()) await page.keyboard.press('Escape');
+await page.getByRole('button',{name:/^Review · long/}).click();
+await page.getByRole('button',{name:/^Confirm buy BTC/}).click();
+const seen = [];
+for (let i=0;i<20;i++) {
+  await page.waitForTimeout(1500);
+  const s = (await page.locator('.notice:visible, [role=alert]:visible, [role=status]:visible, [role=dialog]').allInnerTexts()).join(' / ').replace(/\s+/g,' ');
+  const k = (s.match(/(no answer yet|did reach the exchange|never reached|Trade filled|Open position)[^/]{0,160}/g)||[]).join(' || ');
+  if (seen.at(-1)?.k !== k) seen.push({ at: Date.now()-page.__cut.t0, k });
+}
+print(page.__cut.n, seen);
+print(page.__cut.after.filter(x=>!/trpc\/explorer|alerts|spaces/.test(x)).slice(0,25).join('\n'));
