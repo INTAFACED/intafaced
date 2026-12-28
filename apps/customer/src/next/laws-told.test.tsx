@@ -802,6 +802,12 @@ for (const m of LISTED) {
   }
 }
 
+/** A card that is drawn on the desk itself, here on a desk of its own, so that its words are read with its box. */
+function Within({ children }: { children: (root: Element) => ReactNode }): JSX.Element {
+  const [root, set] = useState<Element | null>(null);
+  return <div ref={set}>{root && children(root)}</div>;
+}
+
 /** The same person one bad hour later: BTC fell to its auto-sell, SOL was turned round; now a long without auto-sell loses, and one that wins is covered for a part. The day's limit is passed. */
 function badHour(): void {
   const of = (list: string) => `${list}:${ME}`;
@@ -1302,7 +1308,9 @@ async function screens(plug: Plug) {
             <snapshot.LastWeek m={m} />
             <DepthCost m={m} />
             <strip.Strip m={m} />
-            <price.PriceStudy m={m} point={{ x: 0, y: 0, price: id === 'BTC-PERP' ? '47900' : '3010' }} />
+            <Within>
+              {(root) => <price.PriceStudy m={m} point={{ x: 0, y: 0, price: id === 'BTC-PERP' ? '47900' : '3010', root }} />}
+            </Within>
             <price.StopHistory m={m} anchor="3127" stop="3030" side="long" />
           </>
         ) : null;
