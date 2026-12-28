@@ -1,4 +1,0 @@
-const v = await kit.openTester({ size: 'laptop', shotName: (x) => `copy-${x}.webp` }); globalThis.C = v; const p = v.page;
-await p.goto(kit.PUBLIC + '/home'); await kit.settlePage(p, 4000); await p.getByText('Borrow a public account').first().click(); await p.getByText(/Account value/).first().waitFor({ timeout: 15000 });
-const who = kit.freshTester(); let a = Date.now(); await kit.signUp(v, who); print('signed up ms', Date.now() - a, p.url());
-let s = ''; for (let i = 0; i < 40; i++) { s = (await p.locator('body').innerText()).replace(/\s+/g, ' '); if (/copy|copied/i.test(s) && /Short|Long/.test(s)) break; await kit.wait(500); } print('after', Date.now() - a, s.slice(0, 1100)); await v.snap('home');
