@@ -1,4 +1,13 @@
-await t.go('/money');
+await t.safe(2500.5);
 await t.draws(5);
-print(await page.locator('body').innerText());
-await t.snap('money-start');
+const body = async () => (await page.locator('body').innerText());
+let s = await body(); print(s.slice(s.indexOf('Safe money'), s.indexOf('Safe money')+600));
+await t.snap('money-safe-set');
+for (const q of ['am i safe', 'what can i withdraw', 'what needs me']) {
+  print('=== '+q); print(await t.ask(q)); await t.snap('ask-'+q.replace(/\W+/g,'-'));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
+await t.go('/');
+await t.draws(5);
+print('=== HOME'); print(await body());
+await t.snap('home-short');
