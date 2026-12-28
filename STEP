@@ -1,2 +1,2 @@
 const q = page.context().browser().contexts().flatMap((c) => c.pages()).find((x) => /replay/.test(x.url()));
-await q.getByRole('button', { name: /Skip to receipt/ }).first().tap(); await kit.wait(1500); await q.screenshot({ path: kit.here.out + '/phone-result.png' }); print((await q.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 500));
+await kit.wait(800); await t.snap('laptop-now'); const png = await q.screenshot({ type: 'jpeg', quality: 90, path: kit.here.out + '/phone-result.jpg' }); print((await q.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 500));
