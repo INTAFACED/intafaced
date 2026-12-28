@@ -205,6 +205,10 @@ export async function seedTestListings(
   return written;
 }
 
+/** The first waits after a try that failed: 250 ms, then twice as long each time. After the last of them the sweep of every minute goes on. */
+const SEED_AGAIN_MS = 250;
+const SEED_AGAIN_UP_TO_MS = 16_000;
+
 export class TestListingSeed {
   private done = false;
   private running: Promise<void> | null = null;
@@ -222,7 +226,16 @@ export class TestListingSeed {
 
   connected(venue: UserVenue): void {
     this.venue = venue;
-    void this.retry();
+    void this.untilListed();
+  }
+
+  /** A venue answers up to a second before it has read its own markets. Until they are listed here the app shows none, so this doesn't wait for the sweep. */
+  private async untilListed(): Promise<void> {
+    await this.retry();
+    for (let wait = SEED_AGAIN_MS; !this.done && this.deps.symbols.length > 0 && wait <= SEED_AGAIN_UP_TO_MS; wait *= 2) {
+      await new Promise<void>((resolve) => setTimeout(resolve, wait).unref());
+      await this.retry();
+    }
   }
 
   retry(): Promise<void> {
