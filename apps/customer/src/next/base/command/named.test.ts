@@ -56,7 +56,10 @@ function typing(text: string, more: Partial<Plug> = {}, here: string | null = nu
       say: () => ({ draft: null, parts: [], problems: [], next: [] }),
       daily: partial<Daily>({
         find: (t, most = 8) => find(assets, t, most),
-        alerts: partial<Daily['alerts']>({ ...live({ list: [], watched: 'always' as const }), ways: live([]) as never }),
+        alerts: partial<Daily['alerts']>({
+          ...(live({ list: [], watched: 'always' }) as never as Daily['alerts']),
+          ways: live([]) as never,
+        }),
         lists: partial<Daily['lists']>(live([])),
         inbox: partial<Daily['inbox']>(live({ list: [], unread: 0 })),
       }),
