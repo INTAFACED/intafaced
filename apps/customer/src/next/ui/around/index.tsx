@@ -24,7 +24,7 @@ import { away } from '../../base/windows.ts';
 import { calm, deskComes, grows, stands } from './grow.ts';
 import { fresh, type Prices } from './fresh.ts';
 import { says } from './says.ts';
-import { comes, fails, film, forget, only, plays as canPlay } from './film.ts';
+import { again, comes, fails, film, forget, offered, only } from './film.ts';
 import { ahead, answers, carries, enters, grows as opensWide, type Ahead as Soft, type Way } from './entrance.ts';
 import desk from './desk.webp?url';
 import type { Ahead } from './first.ts';
@@ -42,10 +42,13 @@ const [W, H] = [1060, 722],
   ROUND = 12;
 /** What was said of the example is gone after so long, and their desk comes. */
 const ENDS_MS = 130;
-/** So long nobody is kept waiting for a film: then its finished picture stands there, with all of its words. */
+/** So long nobody is kept waiting for a film: then all of its words are there to read. It still begins the moment it is here. */
 const PATIENCE_MS = 3_500,
-  /** And so long for one that is here and that this computer doesn't get to play. */ STUCK_MS = 9_000;
+  /** After so long its finished picture stands there too. */ GIVES_UP_MS = 20_000,
+  /** So long a film that is here may take to begin. Then its other file is tried. */ STUCK_MS = 9_000;
 
+/** The page where the search line can be tried. */
+const TRIED = PAGES.findIndex((one) => one.tries) + 1;
 const cut = (v: number): number => Math.min(1, Math.max(0, v)),
   span = (t: number, a: number, b: number): number => cut((t - a) / (b - a)),
   soft = (k: number): number => k * k * (3 - 2 * k);
@@ -76,6 +79,11 @@ const brings = (one: Page['film']): Promise<string> => {
 /** The page is drawn at a size of its own; the window is measured in points of the screen. */
 const pageIs = (): number => Number(document.documentElement.style.zoom) || 1;
 
+/** The words turn softly from “all to read” to “this one now”. */
+function eases(root: HTMLElement | null): void {
+  root?.classList.add('eases');
+  setTimeout(() => root?.classList.remove('eases'), 500);
+}
 /** How each kind of key comes and goes, in seconds: as those in the films do. */
 const COMES = { over: [0.16, 0.24], pressed: [0.12, 0.2], field: [0.12, 0.12] } as const;
 /** The keys over the film, moved by its clock. `t` null: its finished picture stands there. */
@@ -93,20 +101,25 @@ function presses(root: HTMLElement | null, keys: Page['keys'], t: number | null)
     else if (as === 'pressed') el.style.transform = `translateY(${from === Infinity ? 0 : 5 * (1 - much)}px)`;
   });
 }
-/** What the film's clock says to the steps under it. `t` null: no film runs, so all of them are there to read. */
-function tells(root: HTMLElement | null, page: Page, t: number | null): void {
+/** What the film's clock says to the steps under it. `t` null: no film runs, so all of them are there to read, and `asked` is the one they pressed. */
+function tells(root: HTMLElement | null, page: Page, t: number | null, asked: number | null = null): void {
   const all = root?.querySelectorAll<HTMLElement>('.ar-steps > button');
   all?.forEach((one, i) => {
     const { from, to } = page.steps[i]!,
       [line, title, words] = [one.querySelector('u')!, one.querySelector('b')!, one.querySelector('span')!],
       last = i === all.length - 1,
-      on = t === null ? 1 : soft(span(t, i ? from - 0.12 : -1, i ? from + 0.2 : 0)) * (last ? 1 : 1 - soft(span(t, to - 0.12, to + 0.2)));
-    line.style.transform = `scaleX(${t === null ? 0 : span(t, from, to)})`;
+      on =
+        t === null
+          ? asked === null || asked === from
+            ? 1
+            : 0.6
+          : soft(span(t, i ? from - 0.12 : -1, i ? from + 0.2 : 0)) * (last ? 1 : 1 - soft(span(t, to - 0.12, to + 0.2)));
+    line.style.transform = `scaleX(${t === null ? Number(asked === from) : span(t, from, to)})`;
     line.style.opacity = t !== null && t >= to && !last ? '0.45' : '1';
     title.style.opacity = String(0.55 + 0.45 * on);
     words.style.opacity = String(on);
     words.style.transform = `translateY(${(1 - on) * 3}px)`;
-    const now = t !== null && t >= from && (t < to || last);
+    const now = t === null ? asked === from : t >= from && (t < to || last);
     if (now !== (one.ariaCurrent === 'step')) one.ariaCurrent = now ? 'step' : null;
   });
 }
@@ -117,6 +130,7 @@ interface Hand {
   /** The next step, or the one before. False: there is none. */ step(by: 1 | -1): boolean;
   /** Stops and goes on. */ turn(): void;
   /** Its finished picture stands there. */ rests(): boolean;
+  /** Shows that one now. */ ends(): void;
 }
 /** Fulfilled once the film's picture from `at` on is really drawn, not only asked for. */
 const drawnFrom = (v: HTMLVideoElement, at: number): Promise<void> =>
@@ -177,8 +191,8 @@ function Film({
     paused = useRef(false),
     /** It may not run now, whatever was asked for a moment ago. */ halts = useRef(false);
   const tell = useCallback(
-    (t: number | null) => {
-      tells(words(page.id), page, t);
+    (t: number | null, asked?: number) => {
+      tells(words(page.id), page, t, asked);
       presses(pictures.current, page.keys, t);
     },
     [page, words],
@@ -228,33 +242,65 @@ function Film({
   });
   useLayoutEffect(() => (on ? comesOver() : undefined), [on]);
 
+  const turns = useRef(0),
+    waited = useRef<ReturnType<typeof setTimeout>[]>([]),
+    waitsNoMore = (): void => waited.current.splice(0).forEach(clearTimeout);
+  /** No film: its finished picture, and all of its words. */
+  const rest = (at: number): void => {
+    waitsNoMore();
+    wanted.current = null;
+    show(false);
+    is('still');
+    tell(null, at || undefined);
+  };
   const plays = useEffectEvent(async (at: number) => {
     const v = video.current;
     if (!v) return;
+    waitsNoMore();
     wanted.current = at;
     paused.current = false;
-    const mine = (): boolean => video.current === v && wanted.current === at;
+    const turn = ++turns.current,
+      mine = (): boolean => video.current === v && turns.current === turn && wanted.current === at,
+      late = (ms: number, then: () => void): void =>
+        void waited.current.push(setTimeout(() => void (mine() && !halts.current && !away() && then()), ms));
+    // It is still on its way: they read, and it begins by itself the moment it is here.
+    if (!v.src) {
+      is('waits');
+      tell(at);
+      late(PATIENCE_MS, () => tell(null, at || undefined));
+      late(GIVES_UP_MS, () => is('still'));
+    }
     try {
       const src = await brings(reel);
       if (!mine()) return;
+      waitsNoMore();
       if (!v.src) v.src = src;
       if (Math.abs(v.currentTime - at) > 0.02) v.currentTime = at;
       if (halts.current || away()) return;
+      late(STUCK_MS, () => breaks(at));
       const there = drawnFrom(v, at);
       await v.play();
       await there;
       if (!mine() || halts.current) return;
+      waitsNoMore();
       wanted.current = null;
+      eases(words(page.id));
       show(true);
       is('runs');
     } catch {
-      // Held on its way, it goes on from there. Else it didn't come, or this browser plays nothing by itself just now.
-      if (!mine() || halts.current || away()) return;
-      wanted.current = null;
-      show(false);
-      is('still');
-      tell(null);
+      // Held on its way, it goes on from there. A film that broke says so itself (`onError`). Else it didn't come, or this browser plays nothing unasked.
+      if (!mine() || halts.current || away() || v.error) return;
+      rest(at);
     }
+  });
+  /** It broke, or never begins: the other file of it, else its finished picture. */
+  const breaks = useEffectEvent((at: number) => {
+    const v = video.current!;
+    wanted.current = null;
+    v.removeAttribute('src');
+    show(false);
+    if (on && fails(reel)) return void plays(at);
+    rest(at);
   });
   const done = stands === 'still' || (stands === 'rests' && !paused.current);
   // What is said of the finished picture is said until another page has the word.
@@ -278,17 +324,9 @@ function Film({
     }
     tell(0);
     void plays(0);
-    const gives = (stuck: boolean) => (): void => {
-        if (wanted.current === null || halts.current || away() || (video.current?.src && !stuck)) return;
-        wanted.current = null;
-        video.current?.pause();
-        is('still');
-        tell(null);
-      },
-      late = [setTimeout(gives(false), PATIENCE_MS), setTimeout(gives(true), STUCK_MS)];
     return () => {
-      late.forEach(clearTimeout);
       // They went on: it isn't waited for any more.
+      waitsNoMore();
       wanted.current = null;
       v?.pause();
     };
@@ -346,7 +384,10 @@ function Film({
   useLayoutEffect(() => {
     if (!on) return;
     hand.current = {
-      from: (at) => void plays(at),
+      from(at) {
+        if (again(reel)) void plays(at);
+        else rest(at);
+      },
       step(by) {
         const v = video.current,
           t = v?.src ? v.currentTime : 0,
@@ -362,13 +403,25 @@ function Film({
       turn() {
         const v = video.current;
         if (stands === 'runs' && v && !v.ended) stops();
-        else void plays(v?.src && !v.ended && paused.current ? v.currentTime : 0);
+        else this.from(v?.src && !v.ended && paused.current ? v.currentTime : 0);
+      },
+      ends() {
+        const v = video.current;
+        if (stands === 'still' || (stands === 'rests' && !paused.current)) return;
+        if (!v?.src || !shown || !(v.duration > 0)) return rest(0);
+        waitsNoMore();
+        wanted.current = null;
+        paused.current = false;
+        v.pause();
+        v.currentTime = v.duration;
+        is('rests');
+        tell(Infinity);
       },
     };
   }, [on, hand, page, stands]);
 
   // A film that waits is offered, except where none of ours ever plays. One that was seen to its end is played again by its steps.
-  const offers = on && (stands === 'still' || (stands === 'rests' && paused.current)) && canPlay(reel);
+  const offers = on && (stands === 'still' || (stands === 'rests' && paused.current)) && offered(reel);
   useEffect(() => {
     waits((was) => (offers ? page.id : was === page.id ? null : was));
   }, [offers, page, waits]);
@@ -395,11 +448,7 @@ function Film({
         onError={() => {
           const v = video.current;
           if (!v?.src) return;
-          const at = v.currentTime;
-          v.removeAttribute('src');
-          if (on && fails(reel)) return void plays(at);
-          is('still');
-          tell(null);
+          breaks(wanted.current ?? v.currentTime);
         }}
       />
       {page.keys?.map(({ names, as, at: [left, top] }, i) => (
@@ -491,7 +540,8 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
 
   // Their own desk stands in the window where no film does, and from the first thing they say themselves.
   const living = useRef<ReturnType<typeof stands> | null>(null),
-    [theirs, standsThere] = useState(false);
+    [theirs, standsThere] = useState(false),
+    stoodAt = useRef(0);
   const lives = useCallback(async (): Promise<HTMLElement | null> => {
     const desk = await deskComes(),
       slot = films.current;
@@ -503,6 +553,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
     );
     // That one is theirs and no example.
     root.current!.dataset['theirs'] = '';
+    stoodAt.current = performance.now();
     standsThere(true);
     return desk;
   }, []);
@@ -585,6 +636,19 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
       turnTo(Math.max(0, at - 1));
     }, [at]);
 
+  /** The page where the line can be tried, and whether they pressed its keys on another one. */
+  const asksThere = useRef(false),
+    toLine = (): void => {
+      asksThere.current = true;
+      grown.current = null;
+      turnTo(TRIED);
+    };
+  useEffect(() => {
+    if (goesTo || !asksThere.current) return;
+    asksThere.current = false;
+    if (at === TRIED) void tries('');
+  }, [at, goesTo, tries]);
+
   // The small window opens into the large one, and closes into it again.
   const was = useRef(small),
     widens = useRef<Way | null>(null);
@@ -622,10 +686,11 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
   const keys = useEffectEvent((e: KeyboardEvent) => {
     if (!came.current || around.read() !== 'open' || e.isComposing || document.querySelector('dialog[open]')) return;
     const tried = !goesTo && !small && told?.tries;
-    if (tried && isSearchKey(e)) {
+    // “Press it anywhere” holds on every page.
+    if (!small && isSearchKey(e)) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      return void tries('');
+      return tried ? void tries('') : toLine();
     }
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
     // Their first letter already belongs to the line.
@@ -797,7 +862,8 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
             </button>
           </section>
           <section ref={pages} className={small ? 'ar-page' : 'ar-page on'} inert={small}>
-            <div ref={films} className="ar-films">
+            {/* Their own desk lies over it and hears nothing itself, so a press on that arrives here: it opens. Not the second one of a double press on an example. */}
+            <div ref={films} className="ar-films" onClick={() => void (theirs && performance.now() - stoodAt.current > 700 && goes())}>
               {PAGES.map((one, i) =>
                 Math.abs(i + 1 - at) <= 1 || i + 1 === seen || i + 1 === under ? (
                   <Film
@@ -839,7 +905,29 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
                 >
                   <div className="says">
                     <h1>{one.headline}</h1>
-                    <p>{(rested === one.id && ((own && one.afterOwn) || one.after)) || one.line}</p>
+                    {theirs && one === told ? (
+                      <>
+                        <p>Your real desk. It stays for you.</p>
+                        <div className="ar-own">
+                          <button
+                            type="button"
+                            className="ar-quiet"
+                            onClick={() => {
+                              hand.current?.ends();
+                              filmComes();
+                              glass.current?.focus({ preventScroll: true });
+                            }}
+                          >
+                            Try another
+                          </button>
+                          <button type="button" className="ar-quiet" onClick={() => void goes()}>
+                            Open it now
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <p>{(rested === one.id && ((own && one.afterOwn) || one.after)) || one.line}</p>
+                    )}
                   </div>
                   <div className="ar-steps" hidden={!one.steps.length}>
                     {one.steps.map((step) => (

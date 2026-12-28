@@ -18,8 +18,19 @@ const can = ({ files }: Film): Film['files'] => {
   const video = document.createElement('video');
   return files.filter((file) => !broken.has(file.src) && video.canPlayType(file.type));
 };
-/** Whether this browser plays it at all. */
+/** Whether this browser plays it, as far as anybody knows. */
 export const plays = (one: Film): boolean => can(one).length > 0;
+/** They ask for it once more: what broke before may play now. False: this browser knows none of its files. */
+export function again(one: Film): boolean {
+  if (plays(one)) return true;
+  for (const { src } of one.files) broken.delete(src);
+  return plays(one);
+}
+/** Whether it can be offered, also after it broke. */
+export const offered = ({ files }: Film): boolean => {
+  const video = document.createElement('video');
+  return files.some(({ type }) => video.canPlayType(type));
+};
 /** The first file that this machine plays without effort, else the last one it plays at all. */
 async function fits(one: Film): Promise<Film['files'][number]> {
   const files = can(one);

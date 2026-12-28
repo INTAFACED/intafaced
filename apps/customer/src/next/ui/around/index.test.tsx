@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { around, SEEN } from '../../base/around.ts';
 import { PAGES } from './pages.ts';
 import Around from './index.tsx';
+import { says } from './says.ts';
 
 const REEL = PAGES[0]!.film;
 const partial = <T,>(one: Partial<T>): T => one as T;
@@ -91,6 +92,11 @@ const seen = () => {
   const all = live('.ar-film > .shown');
   return all.at(-1)!.tagName === 'VIDEO' ? 'film' : all.at(-1)!.getAttribute('src') === REEL.last ? 'finished' : 'first';
 };
+/** The step that is marked as the one now. */
+const marked = () =>
+  live('.ar-steps > button')
+    .find((one) => one.ariaCurrent === 'step')
+    ?.querySelector('b')?.textContent;
 const everywhere = [0, ...PAGES.map((_, i) => i + 1)];
 
 // Catches: somebody trapped in the window, on whatever page of it, with or without a film.
@@ -322,9 +328,12 @@ it.each(['refuses', 'hangs', 'breaks', 'never begins', 'reduced motion'] as cons
     await opens(1);
     if (how === 'hangs') {
       expect(seen()).toBe('first');
+      // All of it can be read before anybody gets impatient.
       await passes(3_600);
+      for (const step of live('.ar-steps span')) expect(step.style.opacity).toBe('1');
+      await passes(20_000);
     }
-    if (how === 'never begins') await passes(9_100);
+    if (how === 'never begins') for (const _ of REEL.files) await passes(9_100);
     // Both of its files, one after the other.
     if (how === 'breaks')
       for (const _ of REEL.files) {
@@ -394,6 +403,109 @@ it('shows the keys of the keyboard in front of them, and moves them by the clock
   await act(async () => void film().dispatchEvent(new Event('ended')));
   expect(Number(field.style.opacity)).toBe(1);
 });
+
+// Catches: a page that stays a still picture on a slow line, although its film is here by now.
+it.each([8_000, 25_000])('plays a film from its beginning when it comes only after %i ms, and nobody pressed anything', async (ms) => {
+  let comes = (): void => undefined;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => new Promise((ok) => (comes = () => ok(new Response('film'))))),
+  );
+  await opens(1);
+  await passes(ms);
+  expect(played).toEqual([]);
+  await act(async () => comes());
+  await passes(100);
+  expect([played.length, seen(), film().currentTime]).toEqual([1, 'film', 0]);
+});
+
+// Catches: steps and “Play” that do nothing after a film broke for good.
+it('tries a broken film again when a step or Play is pressed', async () => {
+  await opens(1);
+  const breaks = async () => {
+    for (const _ of REEL.files) {
+      await act(async () => void film().dispatchEvent(new Event('error')));
+      await passes(100);
+    }
+  };
+  await breaks();
+  expect(seen()).toBe('finished');
+  const step = PAGES[0]!.steps[2]!;
+  await press(step.title);
+  expect([seen(), film().currentTime]).toEqual(['film', step.from]);
+  await breaks();
+  expect(marked()).toBe(step.title);
+  await press('Play');
+  expect(seen()).toBe('film');
+});
+it('marks the step that is pressed where this browser plays no film at all', async () => {
+  HTMLMediaElement.prototype.canPlayType = () => '';
+  await opens(1);
+  const step = PAGES[0]!.steps[1]!;
+  await press(step.title);
+  expect(seen()).toBe('finished');
+  expect(marked()).toBe(step.title);
+});
+
+// Catches: a real desk in the window that hears no press, under words that still speak of the examples.
+it('says that their real desk stands there, leads back to the examples, and opens the desk where that is pressed', async () => {
+  const page = PAGES.findIndex((one) => one.tries) + 1,
+    line = () => live('.ar-words .says')[0]!.textContent;
+  await opens(page);
+  await key('g');
+  await passes(300);
+  expect(line()).toContain('Your real desk');
+  await press('Try another');
+  await passes(400);
+  expect(line()).toContain(PAGES[page - 1]!.after);
+  expect(live('.ar-answer').length).toBe(PAGES[page - 1]!.tries!.length);
+  await key('g');
+  await passes(300);
+  const films = live('.ar-films')[0]!;
+  // The second press of a double press on an example opens nothing.
+  await act(async () => films.click());
+  await passes(200);
+  expect(around.read()).toBe('open');
+  await passes(800);
+  await act(async () => films.click());
+  await passes(300);
+  expect(around.read()).toBeNull();
+});
+
+// Catches: “press it anywhere” that does nothing on the pages after it.
+it.each([1, 3, 5])('leads from page %i to the search line, ready to type, when its keys are pressed', async (page) => {
+  await opens(page);
+  const search = document.querySelector<HTMLElement>('.summit .search')!,
+    asked = vi.fn();
+  search.dataset['goes'] = 'search';
+  search.addEventListener('click', asked);
+  await act(
+    async () =>
+      void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true })),
+  );
+  await passes(400);
+  expect(headline()).toEqual([PAGES.find((one) => one.tries)!.headline]);
+  expect(asked).toHaveBeenCalledOnce();
+});
+
+// Catches: Enter pressed while an example is still being typed, which asked for half of it.
+it.each(['ten charts of the majors', 'pasted'])(
+  'reads the whole sentence when Enter comes while it is still being written: %s',
+  async (what) => {
+    document.body.innerHTML = '<dialog open><input role="combobox"></dialog>';
+    const at = document.querySelector('input')!,
+      read = vi.fn();
+    at.addEventListener('paste', (e) => (at.value = e.clipboardData?.getData('text/plain') ?? ''));
+    at.parentElement!.addEventListener('keydown', () => read(at.value));
+    says(what, () => undefined, what === 'pasted');
+    await passes(what === 'pasted' ? 50 : 300);
+    expect(at.value).not.toBe(what);
+    at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(read).toHaveBeenCalledWith(what);
+    await passes(3_000);
+    expect(at.value).toBe(what);
+  },
+);
 
 // Catches: a film that runs on where nobody looks, or stands still after they come back.
 it('waits while its tab is behind others, and goes on after', async () => {

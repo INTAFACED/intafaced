@@ -220,6 +220,25 @@
     white-space: normal;
   }
 }
+/* While their real desk stands there: the way back to the examples, and the way on to it. */
+.ar-own {
+  display: flex;
+  gap: 16px;
+  margin-top: 4px;
+  & .ar-quiet {
+    padding: 2px 0;
+    font-size: 12.5px;
+  }
+  & .ar-quiet:last-child {
+    color: #f1f4f2;
+  }
+}
+.ar[data-theirs] .ar-films {
+  cursor: pointer;
+}
+.ar-words.eases .ar-steps :is(b, span, u) {
+  transition: opacity 0.4s ease-out;
+}
 .ar-steps {
   &[hidden] {
     display: none;
