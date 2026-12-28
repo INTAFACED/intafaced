@@ -1,7 +1,8 @@
 const lt = await open('laptop'); const pg = lt.page;
-const h = await lt.holdBack('orders/open');
-await pg.reload(); await pg.waitForTimeout(6000);
-await lt.ask('close everything when it drops'); await pg.waitForTimeout(900);
-await pg.getByRole('button',{name:/open your trades/i}).first().click(); await pg.waitForTimeout(3000);
-await lt.snap('laptop-trades-held');
-print((await pg.getByRole('dialog').last().innerText().catch(async()=>await pg.locator('body').innerText())).replace(/\n+/g,' | ').slice(0,900));
+await pg.unrouteAll({behavior:'ignoreErrors'});
+await pg.reload(); await pg.waitForTimeout(5000);
+const h = await lt.holdBack('orders/open', { fail: 503 });
+await pg.reload(); await pg.waitForTimeout(9000);
+await lt.snap('laptop-home-failed');
+print((await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,500));
+print(await h.letGo().catch(e=>String(e)));
