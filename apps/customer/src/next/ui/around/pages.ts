@@ -133,10 +133,13 @@ export const PAGES: readonly Page[] = [
   {
     id: 'trades',
     headline: 'It knows your trades',
-    line: 'See open trades with just a public Hyperliquid address.',
-    steps: [],
+    line: 'All it takes is a public Hyperliquid address. Example, view only.',
+    steps: [
+      { title: 'Paste your address', line: 'The public one. We never need a key.', from: 0, to: 6.05 },
+      { title: 'What can hurt me?', line: 'SOL has no stop. A 10% rise would cost $532.', from: 6.05, to: 10 },
+    ],
     shows:
-      'A public address is pasted into the search line, and its five open trades stand there. The desk opens around them. Where a hand points on the Bitcoin chart, the whole account answers, down to the price where the stop closes the trade. Asked what can hurt it, the app points at the one trade that has no stop.',
+      'A desk without an account. A public address is pasted into the search line, and the desk fills: five open trades in the table, their entries, stops and targets on the charts. Asked what can hurt it, the app points at the one trade that has no stop.',
     film: of(tradesAv1, tradesH264, tradesFirst, tradesLast),
   },
 ];

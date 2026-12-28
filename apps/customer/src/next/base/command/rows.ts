@@ -262,11 +262,13 @@ export const placesOf = (h: Host): readonly Place[] => {
 };
 
 /** What the box can't tell right now. An empty list must never look like "you have nothing". */
-export function missing(plug: Plug): string[] {
+export function missing(plug: Plug, typed = ''): string[] {
   const out: string[] = [];
   // Somebody who isn't signed in has nothing here that failed: there is one step to take, and it is the first row.
   // Over an account that somebody only looks at, its trades stand right there: a sign-in shows no more of them.
   const looks = plug.mode === 'watching' ? plug.borrowed : undefined;
+  // The account of a typed address opens without one.
+  if (ADDRESS.test(typed.trim()) && plug.markets.read().is !== 'unknown' && val(plug.who.read())?.as === 'visitor') return [];
   if (looks || val(plug.who.read())?.as === 'visitor')
     return plug.markets.read().is === 'unknown'
       ? ['The markets can’t be read right now.']

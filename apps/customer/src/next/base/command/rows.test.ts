@@ -1050,8 +1050,10 @@ it('answers a move for the account that somebody looks at, says whose it is, and
 
 // Catches: "Sign in to see your positions and orders." under an answer about seven positions that stand right there (seen on the beta).
 it('says of an account that somebody only looks at that it is one, and asks nobody to sign in for it', () => {
-  const seen = (more: Partial<Plug>) => missing(basePlug({ who: live(partial<import('../../plug.ts').Who>({ as: 'visitor' })), ...more }));
+  const seen = (more: Partial<Plug>, typed?: string) =>
+    missing(basePlug({ who: live(partial<import('../../plug.ts').Who>({ as: 'visitor' })), ...more }), typed);
   expect(seen({})).toEqual(['Sign in to see your positions and orders.']);
+  expect(seen({}, ` 0x${'4f'.repeat(20)}`)).toEqual([]);
   expect(seen({ mode: 'watching', borrowed: partial<NonNullable<Plug['borrowed']>>({ address: null }) })).toEqual([
     'This is a borrowed account. You can look at it, not trade it.',
   ]);
