@@ -1,8 +1,3 @@
-await page.getByRole('button',{name:'Home'}).or(page.getByRole('tab',{name:'Home'})).first().click(); await t.draws(30);
-const a=Date.now(); try { print(await t.long('ETH', 100, {limit:1400, stop:false, leverage:1})); } catch(e) { print(String(e.message).slice(0,300)); }
-print('ms', Date.now()-a);
-let y=await page.locator('body').innerText(); const i=y.indexOf('Positions'); print(y.slice(i,i+120).replace(/\n/g,' ')); await t.snap('limit-rests');
-await page.getByRole('button',{name:'Home',exact:true}).first().click(); await t.draws(60);
 await page.getByRole('tab',{name:'Markets'}).click(); await t.draws(60);
 const read=async()=>(await page.getByRole('option').allInnerTexts()).slice(0,12).map(x=>x.replace(/\n/g,' '));
-const p=await read(); await page.waitForTimeout(30000); await t.draws(30); const q=await read(); print(p.join(' / ')); print('30 s later'); print(q.join(' / ')); print('changed rows', p.filter((x,i)=>x!==q[i]).length);
+const p=await read(); print(p.length, p.slice(0,4).join(' / ')); await page.waitForTimeout(25000); await t.draws(30); const q=await read(); print(q.slice(0,4).join(' / ')); print('changed rows', q.filter((x,i)=>x!==p[i]).length, 'of', q.length);
