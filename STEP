@@ -1,10 +1,21 @@
-await t.page.keyboard.press('Escape');
-let i = 0;
-for (const q of ['what does a trade cost','what would a $1,000 trade cost me','was kostet mich ein Trade über 1.000 $','what does a $1,000 BTC trade cost','what would a 10% drop cost me']) {
-  await t.page.keyboard.press('Control+k'); await kit.wait(800);
-  await t.page.keyboard.press('Control+a'); await t.page.keyboard.type(q); await kit.wait(3500);
-  const said = await t.page.locator('.inkAnswer').allInnerTexts();
-  print(q, '→', said.join(' | ').replace(/\s+/g,' ').slice(0,300));
-  await t.snap('desk-cost-' + (i++));
-  await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape'); await kit.wait(500);
+const phone = await home('phone');
+for (const [size, one] of [['laptop', t], ['phone', phone]]) {
+  await one.page.goto(kit.PUBLIC + '/markets'); await one.settle(); await kit.wait(2500);
+  await one.snap('markets-top-' + size);
+  const letters = new Map(), pics = new Set(), broken = new Set(); let still = 0, last = -1, n = 0;
+  const vp = one.page.viewportSize();
+  for (let i = 0; i < 400 && still < 4; i++) {
+    const r = await one.page.evaluate(() => {
+      const out = { letters: [], pics: [], broken: [], y: 0 };
+      for (const s of document.querySelectorAll('span.coin.letters')) { const sib = s.parentElement.querySelector('img.coin'); if (!sib) out.letters.push([s.textContent, (s.closest('button,a,li,tr,[role=row]')?.innerText || '').replace(/\s+/g, ' ').slice(0, 60)]); }
+      for (const im of document.querySelectorAll('img.coin')) { out.pics.push(im.getAttribute('src')); if (im.complete && !im.naturalWidth) out.broken.push(im.getAttribute('src')); }
+      const boxes = [document.scrollingElement, ...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 100 && (e === document.scrollingElement || /auto|scroll/.test(getComputedStyle(e).overflowY)));
+      for (const b of boxes) b.scrollBy(0, Math.round(innerHeight * 0.6));
+      out.y = boxes.reduce((a, b) => a + b.scrollTop, 0); return out;
+    });
+    r.letters.forEach(([l, row]) => letters.set(row || l, l)); r.pics.forEach(p => pics.add(p)); r.broken.forEach(p => broken.add(p));
+    still = r.y === last ? still + 1 : 0; last = r.y; n = i; await kit.wait(350);
+  }
+  print(size, 'steps', n, 'pictures', pics.size, 'broken', [...broken], 'letter rows', [...letters]);
+  await one.snap('markets-end-' + size);
 }
