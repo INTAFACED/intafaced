@@ -13,6 +13,7 @@ export class FakeSocket implements ReaderSocket {
   readonly sent: Sent[] = [];
   closed = false;
   answersPings = true;
+  private confirmed = 0;
 
   constructor(readonly url: string) {}
 
@@ -32,6 +33,15 @@ export class FakeSocket implements ReaderSocket {
   }
   raw(data: string): void {
     this.onmessage?.({ data });
+  }
+  /**
+   * External: the exchange confirms each message in turn, and what a subscription brings comes only after that (1,219 books left and asked for again
+   * at once, 27 Dec 2026). `most` leaves the later ones unconfirmed.
+   */
+  confirms(most = Number.POSITIVE_INFINITY): void {
+    const next = this.sent.filter(({ method }) => method !== 'ping').slice(this.confirmed, this.confirmed + most);
+    this.confirmed += next.length;
+    for (const { method, subscription } of next) this.say('subscriptionResponse', { method, subscription });
   }
   subscribed(): string[] {
     return this.sent

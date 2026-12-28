@@ -62,6 +62,8 @@ export interface World {
   readonly silent: Set<string>;
   /** Until when the candles held of a coin are whole; without one, up to now. */
   readonly heldToMs: Map<string, number>;
+  /** With `onlyNeeded`: the coins whose book the venue asked for last, and whether a book asked for comes at once. */
+  readonly books: { followed: readonly string[]; come: boolean };
   /** `between` gets the file while no venue has it. */
   restart(between?: () => void): void;
   close(): void;
@@ -85,19 +87,32 @@ export function world(
     readonly now?: string;
     readonly addresses?: PublicReads;
     readonly history?: Partial<RealHistory>;
+    /** The venue hears only the books it asks for, each from the newest one on, as the real reader hands them over. */
+    readonly onlyNeeded?: boolean;
   } = {},
 ): World {
   const path = over.path || join(ownDir('practice-'), 'accounts.sqlite');
   let store = new PracticeStore(path);
   let trades = 0;
   const time = { now: Date.parse(over.now ?? '2026-12-22T10:10:00Z') };
-  const kept: Pick<World, 'warnings' | 'rates' | 'opens' | 'wide' | 'silent' | 'heldToMs'> = {
+  const newest = new Map<string, RealBook>();
+  const kept: Pick<World, 'warnings' | 'rates' | 'opens' | 'wide' | 'silent' | 'heldToMs' | 'books'> = {
     warnings: [],
     rates: [],
     opens: [],
     wide: new Map(),
     silent: new Set(),
     heldToMs: new Map(),
+    books: { followed: [], come: true },
+  };
+  const hand = (coin: string) => {
+    const book = newest.get(coin);
+    if (book && kept.books.come && kept.books.followed.includes(coin)) w.venue.onBook(book);
+  };
+  const followBooks = (coins: readonly string[]) => {
+    const before = kept.books.followed;
+    kept.books.followed = coins;
+    for (const coin of coins) if (!before.includes(coin)) hand(coin);
   };
   const open = () =>
     new PracticeVenue({
@@ -112,6 +127,7 @@ export function world(
       start: a(over.start ?? '10000'),
       addresses: over.addresses ?? null,
       warn: (message) => kept.warnings.push(message),
+      ...(over.onlyNeeded ? { followBooks } : {}),
       history: {
         candles: async ({ coin }) => (kept.silent.has(coin) ? new Promise(() => undefined) : kept.opens),
         candlesSoFar: async ({ coin, endMs }) =>
@@ -141,6 +157,7 @@ export function world(
       store.close();
       between?.();
       store = new PracticeStore(path);
+      kept.books.followed = [];
       w.venue = open();
     },
     async copy() {
@@ -149,7 +166,10 @@ export function world(
     },
     book(coin, { bid, ask, size = '100' }) {
       w.now += 1;
-      w.venue.onBook({ coin, timeMs: w.now, bids: [{ px: bid, sz: size }], asks: [{ px: ask, sz: size }] });
+      const book = { coin, timeMs: w.now, bids: [{ px: bid, sz: size }], asks: [{ px: ask, sz: size }] };
+      newest.set(coin, book);
+      if (over.onlyNeeded) hand(coin);
+      else w.venue.onBook(book);
     },
     prices(coin, mark, oracle = mark) {
       w.venue.onPrices({ coin, mark, oracle, dayOpen: null, funding: null, openInterest: null, dayBaseVolume: null, dayVolume: null });
