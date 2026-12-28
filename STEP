@@ -1,6 +1,1 @@
-t = await home('phone'); page = t.page; await page.waitForTimeout(8000);
-await page.getByRole('tab', {name: 'Markets'}).or(page.getByRole('button', {name: 'Markets', exact: true})).first().click(); await page.waitForTimeout(8000);
-await t.snap('phone-markets');
-await page.getByRole('tab', {name: /^Shares/}).or(page.getByRole('button', {name: /^Shares/})).first().click(); await page.waitForTimeout(6000);
-await t.snap('phone-shares');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+print(await page.evaluate(() => [...document.querySelectorAll('[title*="since New York closed"]')].length), (await page.locator('body').innerText()).match(/NVDA[^\n]*\n[^\n]*\n[^\n]*/)?.[0]?.replace(/\n/g,' | '), await page.evaluate(()=>fetch('/api/v1/venue/tickers').then(r=>r.status)));
