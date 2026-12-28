@@ -103,6 +103,8 @@ export interface RealPrices {
   readonly openInterest: string | null;
   readonly dayBaseVolume: string | null;
   readonly dayVolume: string | null;
+  /** All but the mark is from a list, so up to 20 seconds old: it is shown, and no money is worked out from it. */
+  readonly listed?: boolean;
 }
 
 interface CandleWant {
@@ -181,6 +183,7 @@ export interface Market extends PracticeMarket {
     readonly openInterest: Amount | null;
     readonly dayBaseVolume: Amount | null;
     readonly dayVolume: Amount | null;
+    readonly listed: boolean;
     readonly at: Date;
   } | null;
   away: { readonly since: Date; readonly why: string } | null;
@@ -206,6 +209,8 @@ const PRICES_SILENT_MS = 60_000;
 /** No book is remembered as newer than this from now, so that a single wrong time never closes a market for good. */
 const CLOCKS_APART_MS = 60_000;
 const ORACLE_AT_HOUR_MS = 60_000;
+/** A market that was only just asked for has its own prices a moment after its book. An hour that struck meanwhile waits no longer than this for them. */
+const OWN_PRICES_COME_MS = 5_000;
 const POINT_EVERY_MS = 300_000;
 const FUNDING_EVERY_MS = 20_000;
 /** So long after an hour the one read of nearly all rates is waited for. Then each market is read by itself. */
@@ -255,9 +260,9 @@ export function isolatedMarginLimits(p: PositionRisk): { minimumMargin: Amount; 
   return { minimumMargin, removable: toMoney(atLeastZero(min(margin, excess))) };
 }
 
-/** The markets an account holds a position or has an order in, one that waits for its price included. */
-export const marketsIn = ({ positions, orders }: AccountState): ReadonlySet<string> =>
-  new Set([...positions.keys(), ...[...orders.values()].map((o) => tradedAs(o.order.symbol))]);
+/** The markets an account holds a position or has an order in, one that waits for its price included, or still owes an hour in. */
+export const marketsIn = ({ positions, orders, owed }: AccountState): ReadonlySet<string> =>
+  new Set([...positions.keys(), ...[...orders.values()].map((o) => tradedAs(o.order.symbol)), ...owed.map(({ symbol }) => symbol)]);
 
 const levelsOf = (side: readonly RealLevel[]): Level[] => side.map((l) => ({ price: parseAmount(l.px), size: parseAmount(l.sz) }));
 const topPrice = (parsed: readonly Level[] | undefined, raw: readonly RealLevel[]): Amount | null => {
@@ -307,6 +312,8 @@ export class PracticeEngine {
   private readonly startedAt: number;
   private settling: Promise<void> | null = null;
   private fundingAskedAt = 0;
+  /** The markets that were here as this hour struck but had no price of their own yet. */
+  private readonly hourWaits = new Map<string, number>();
   private readonly atOnce = { rates: new Map<string, Map<number, Amount>>(), hours: new Set<number>() };
   private pointsAt = 0;
   private followingChanged = false;
@@ -471,10 +478,20 @@ export class PracticeEngine {
    * saw strike.
    */
   private readonly expected = ({ symbol, expected, price }: OwedFunding): HourTerms | null => {
-    const now = this.traded.get(symbol)?.prices;
+    const now = this.ownPrices(this.traded.get(symbol));
     const terms = { rate: expected ?? now?.funding ?? null, price: price ?? now?.oracle ?? null };
     return terms.rate === null || terms.price === null ? null : { rate: terms.rate, price: terms.price };
   };
+
+  /** The prices money may be worked out from. The oracle price and the rate in a list are of up to 20 seconds ago. */
+  private ownPrices(m: Market | undefined): Market['prices'] {
+    return m?.prices?.listed === false ? m.prices : null;
+  }
+
+  /** Its price is on the way. Until then it isn't counted, nothing leaves the account, and no other price stands in for it. */
+  private waitsForPrice({ symbol, hour, price }: OwedFunding): boolean {
+    return price === null && this.hourWaits.get(symbol) === hour && this.clock().getTime() - hour < OWN_PRICES_COME_MS;
+  }
 
   /** The account as every decision and every figure sees it: with the hours it owes counted in. */
   protected counted(state: AccountState): AccountState {
@@ -759,6 +776,7 @@ export class PracticeEngine {
       openInterest: maybe(p.openInterest),
       dayBaseVolume: maybe(p.dayBaseVolume),
       dayVolume: maybe(p.dayVolume),
+      listed: p.listed === true,
       at,
     };
     const sample = (list: VenuePriceSample[], price: Amount) => {
@@ -770,6 +788,7 @@ export class PracticeEngine {
     sample(m.samples.mark, m.prices.mark);
     sample(m.samples.index, m.prices.oracle);
     m.fresh.prices = true;
+    this.priceHour(m);
     const wasAway = this.back(m);
     if (first) this.eachOn(m.symbol, 'what waited for its price', (state) => this.meetOthers(m, state));
     if (m.away || !m.book) return;
@@ -1122,8 +1141,11 @@ export class PracticeEngine {
   protected riskNow(s: AccountState): Risk {
     for (const symbol of s.positions.keys()) this.openFor(this.market(symbol));
     // Nor before the first price of a market in which only an hour is still owed. Not for longer: one that never gets a price again locks nobody out.
-    if (this.clock().getTime() - this.startedAt < PRICES_SILENT_MS)
-      for (const { symbol } of s.owed) if (this.traded.get(symbol)?.prices === null) this.openFor(this.market(symbol));
+    const starts = this.clock().getTime() - this.startedAt < PRICES_SILENT_MS;
+    for (const owed of s.owed) {
+      const m = this.traded.get(owed.symbol);
+      if (m && ((starts && !this.ownPrices(m)) || this.waitsForPrice(owed))) this.refuse('feed_stale', this.awayWords(m));
+    }
     return this.risk(s);
   }
 
@@ -1842,13 +1864,15 @@ export class PracticeEngine {
       const m = this.traded.get(symbol);
       const alone = tx.state.settings.get(symbol)?.mode === 'isolated';
       for (let h = p.fundedThrough + HOUR_MS; h <= hour; h += HOUR_MS) {
-        const seen = h === hour && now - h < ORACLE_AT_HOUR_MS && m && !m.away ? m.prices : null;
+        const here = h === hour && now - h < ORACLE_AT_HOUR_MS && m && !m.away ? m : undefined;
+        const [seen, own] = [here?.prices, this.ownPrices(here)];
+        if (seen && !own) this.hourWaits.set(symbol, h);
         tx.state.owed.push({
           symbol,
           hour: h,
           size: p.size,
-          price: seen?.oracle ?? null,
-          expected: seen?.funding ?? null,
+          price: own?.oracle ?? null,
+          expected: own?.funding ?? null,
           own: alone ? { size: p.size, margin: p.margin, cost: p.cost, mark: seen?.mark ?? null } : null,
           after: tx.state.sinceOwed.length,
         });
@@ -1856,6 +1880,22 @@ export class PracticeEngine {
       p.fundedThrough = hour;
       tx.dirty = true;
     }
+  }
+
+  /** The first price of its own, a moment after the hour: whoever owes that hour owes it at this one. */
+  private priceHour(m: Market): void {
+    const own = this.ownPrices(m);
+    if (!own || !this.hourWaits.has(m.symbol)) return;
+    this.eachOn(m.symbol, 'the price of its hour', (state) => {
+      if (!state.owed.some((owed) => owed.symbol === m.symbol && this.waitsForPrice(owed))) return;
+      this.change(state.no, (tx) => {
+        tx.state.owed = tx.state.owed.map((owed) =>
+          owed.symbol === m.symbol && this.waitsForPrice(owed) ? { ...owed, price: own.oracle, expected: own.funding } : owed,
+        );
+        tx.dirty = true;
+      });
+    });
+    this.hourWaits.delete(m.symbol);
   }
 
   /** Pays every owed hour at the rate the real exchange published for it. An hour with no rate yet stays owed. */
@@ -1963,7 +2003,7 @@ export class PracticeEngine {
     symbol?: string,
   ): Promise<void> {
     const terms = (owed: OwedFunding): HourTerms | null => {
-      if (symbol !== undefined && owed.symbol !== symbol) return null;
+      if ((symbol !== undefined && owed.symbol !== symbol) || this.waitsForPrice(owed)) return null;
       const { rate, price } = read(owed);
       return rate === undefined || price === null ? null : { rate, price };
     };

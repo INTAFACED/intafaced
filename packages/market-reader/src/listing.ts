@@ -91,3 +91,12 @@ export function pricesOf(coin: string, raw: Json | undefined): RealPrices {
     dayVolume: maybe(ctx.dayNtlVlm),
   };
 }
+
+/** The mark in one coin's quick price, null when there is none that can be read. */
+export function quickMarkOf(raw: Json): string | null {
+  try {
+    return price(obj(raw, 'quick price').markPx, 'mark price');
+  } catch {
+    return null;
+  }
+}
