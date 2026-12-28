@@ -1,6 +1,5 @@
-await kit.price('SOL', 144); await t.draws(120); await t.snap('sol-stopped');
-let y=await page.locator('body').innerText(); print(y.slice(0,500)); const i=y.indexOf('Positions'); print(y.slice(i,i+400));
-await page.getByRole('button',{name:'Home'}).or(page.getByRole('tab',{name:'Home'})).first().click(); await t.draws(60); await t.snap('home-stopped');
-y=await page.locator('body').innerText(); print('---HOME', y.slice(y.indexOf('In the last'), y.indexOf('Moving most')));
-await page.getByRole('tab',{name:'Activity'}).click(); await t.draws(90); await t.snap('activity-stopped');
-y=await page.locator('body').innerText(); print('---ACT', y.slice(0,1800));
+await page.getByRole('tab',{name:'Home'}).click().catch(()=>{}); await t.draws(20);
+print(await t.long('BTC', 20000, {stop:false, leverage:10}));
+await kit.price('BTC', 57000); await t.draws(90);
+await page.getByRole('button',{name:'Home'}).or(page.getByRole('tab',{name:'Home'})).first().click(); await t.draws(120); await t.snap('home-badday');
+print((await page.locator('body').innerText()).slice(0,1500));
