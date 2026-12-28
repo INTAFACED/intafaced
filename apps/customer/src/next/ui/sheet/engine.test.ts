@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { NOT_YET, still } from '../../base/known.ts';
 import { cell } from '../../live/cell.ts';
-import type { Account, Exit, Known, Plug, Position } from '../../plug.ts';
+import type { Account, Exit, Known, Market, Plug, Position } from '../../plug.ts';
 import type { Leaving } from '../../plug/waits.ts';
 import { Engine, type HeadParts } from './engine.ts';
 import { Line } from './moment.ts';
@@ -73,11 +73,12 @@ it('watches worth only while a header is on the sheet, including when headers ov
   expect(active.size).toBe(0);
 });
 
+const partial = <T>(some: Partial<T>): T => some as T;
 const known = <T>(value: T): Known<T> => ({ is: 'known', value, at: 0 }),
   UNREAD = { is: 'unknown', why: 'TEST' } as const;
 const trade = (market: string, stop: Partial<Exit> | null, guardsRead: Position['guardsRead'] = 'known') =>
   ({ market, side: 'long', size: '30', entry: '10', mark: '10', value: '300', profit: '0', stop, guardsRead }) as Position;
-const stays = (words: string, ...bare: string[]) => ({ words, bare }) as unknown as Leaving;
+const stays = (words: string, ...bare: string[]) => partial<Leaving>({ words, bare });
 
 /** The words under the line, for an account with $1,000 (TEST), after each thing that is read. */
 function wordsUnder(positions: Known<readonly Position[]>, leaving: Known<Leaving>) {
@@ -98,7 +99,7 @@ function wordsUnder(positions: Known<readonly Position[]>, leaving: Known<Leavin
     orders: none,
     events: none,
     quotes: still(known({})),
-    markets: still(known(['ETH', 'SOL'].map((base) => ({ id: `${base}-PERP`, base })))) as unknown as Plug['markets'],
+    markets: still(known(['ETH', 'SOL'].map((base) => partial<Market>({ id: `${base}-PERP`, base })))),
     worth: () => NOT_YET,
     change: () => NOT_YET,
     whatIf: () => ({ equity: null, change: '0', openProfit: '0', free: null, positions: [] }),
