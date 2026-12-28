@@ -1,4 +1,2 @@
 const { spawnSync } = await import('node:child_process');
-for (const s of ['laptop first visit','phone first visit','laptop sign-in']) print(spawnSync('bash',['-c',`node apps/customer/speed/time.mjs --dist /tmp/d-mnow --only "${s}" --runs 1 --unlit --line 10,40 --files 2>&1 | grep -E "^(laptop|phone)|api/|together" | cut -c1-260`],{encoding:'utf8'}).stdout);
-const fs=await import('node:fs'); const {readRecording}=await import(process.cwd()+'/apps/customer/speed/replay.mjs').catch(e=>({}));
-const r=readRecording(); print(Object.keys(r).join()); const t=JSON.stringify(r); for (const m of new Set([...t.matchAll(/\/venue\/(?:chart-candles|candles|public-book|public-trades)\?[^"\\ ]{0,120}/g)].map(x=>x[0]))) print(m);
+print(spawnSync('bash',['-c',`cat /tmp/walk* 2>/dev/null | head -1; date; pgrep -fa walk.mjs | head -3`],{encoding:'utf8'}).stdout);
