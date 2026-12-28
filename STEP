@@ -1,7 +1,7 @@
 const lt = await open('laptop'); const pg = lt.page;
-for (const w of ['close my trades tomorrow','close everything when it drops','close half of everything','my open trades','your trades']) {
-  await lt.ask(w); await pg.waitForTimeout(900);
-  const d = await pg.locator('body').innerText();
-  print(`[${w}] opts=` + (await pg.getByRole('option').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(0,4).join(' | ') + ' btn=' + (await pg.getByRole('button',{name:/your trades/i}).allInnerTexts()).join(';'));
-  await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
-}
+const h = await lt.holdBack('orders/open');
+await pg.reload(); await pg.waitForTimeout(6000);
+await lt.ask('close everything when it drops'); await pg.waitForTimeout(900);
+await pg.getByRole('button',{name:/open your trades/i}).first().click(); await pg.waitForTimeout(3000);
+await lt.snap('laptop-trades-held');
+print((await pg.getByRole('dialog').last().innerText().catch(async()=>await pg.locator('body').innerText())).replace(/\n+/g,' | ').slice(0,900));
