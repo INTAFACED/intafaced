@@ -1,9 +1,0 @@
-const { spawnSync } = await import('node:child_process');
-const sh = (cmd) => { const r = spawnSync('bash', ['-c', cmd], { encoding: 'utf8', maxBuffer: 1 << 26 }); return (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, '').slice(-3000); };
-const T = 'grep -E "×|FAIL|AssertionError|Tests|Test Files|^ +[-+] |Error:" | grep -v "^::" | head -30';
-print(sh('git fetch -q --depth 2 origin fix/read-in-every-tab && git checkout -q FETCH_HEAD && git log --oneline -1'));
-print('PRETTIER', sh('cd apps/customer && ../../node_modules/.bin/prettier --check src/next/ui/columns/left.ts src/next/ui/desk/LateNews.test.tsx'));
-print('WITH IT', sh(`cd apps/customer && node_modules/.bin/vitest run src/next/ui/columns src/next/ui/desk src/next/ui/glass/stage-sure.test.tsx src/next/ui/day-change.test.tsx 2>&1 | ${T}`));
-print(sh('git checkout FETCH_HEAD~1 -- apps/customer/src/next/ui/columns/left.ts'));
-print('WITHOUT IT', sh(`cd apps/customer && node_modules/.bin/vitest run src/next/ui/desk/LateNews.test.tsx 2>&1 | ${T}`));
-print(sh('git checkout -q HEAD -- .'));
