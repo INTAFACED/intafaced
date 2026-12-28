@@ -1,2 +1,3 @@
-await page.getByRole('button',{name:/^TSLA /}).click(); await t.draws(60); await t.snap('desk-tsla');
-print((await page.locator('body').innerText()).slice(-2200));
+try { print(await t.long('TSLA', 1000, {stop:false})); } catch(e) { print(String(e.message).slice(0,200)); }
+await t.draws(60); await t.snap('desk-after-tsla');
+const x=(await page.locator('body').innerText()); const i=x.indexOf('Positions'); print(x.slice(i,i+900));
