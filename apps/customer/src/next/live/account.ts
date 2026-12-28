@@ -257,6 +257,7 @@ export const account: Live<Account> = live(whose, (get) =>
       withdrawable: leaves ?? '0',
       marginUsed: now.usedMargin,
       openProfit: str(sumOf(positions.map((one) => dec(one.unrealisedPnl) ?? ZERO))),
+      ...(now.asset === 'USDC-PERP' && now.whole === undefined && now.dexEquity ? { apart: true as const } : {}),
       ...(unread.length > 0 ? { unread } : {}),
     };
   }),

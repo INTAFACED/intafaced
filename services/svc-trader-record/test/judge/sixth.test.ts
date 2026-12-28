@@ -1,5 +1,5 @@
 /* oxlint-disable typescript/no-explicit-any -- the exchange answers in open JSON, and a wrong answer is what these tests hand in */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DOLLARS, PERPS_AND_COINS, ROUNDING, tablesOf } from '../../src/domain/tables.js';
 import { pdfOf } from '../../src/files/pdf.js';
 import { signedBy } from '../../src/files/signed-by.js';
@@ -14,6 +14,8 @@ import { checkPrinted, compare } from '../support/truth.js';
 
 /** What page one says, and what one answer alone may decide. What needs a server is in `test/e2e/gaps.test.ts`. */
 const BY = signedBy({ label: 'INTAFACED', test: true, keyId: 'TEST-0123456789abcdef' }, 'http://127.0.0.1');
+// One fixed moment, far from a full hour. In the first moments of an hour its funding is due and not yet listed, and then no record fits.
+vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-28T12:30:00Z') });
 const today = Math.floor(Date.now() / DAY) * DAY;
 const at = (daysAgo: number, minutes = 0): number => today - daysAgo * DAY + minutes * 60_000;
 const open = (r: Assessed): string[] => r.verdict.checks.filter((c) => c.outcome !== 'passed').map((c) => c.name);
