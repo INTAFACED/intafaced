@@ -327,7 +327,10 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
       rest = (real.length ? real : (all ?? [])).filter((a) => inside(a) && !follow.includes(a));
     const most = order(rest).slice(0, 220),
       stars: ReadonlySet<string> = new Set(follow.map((a) => a.id));
-    return sort === UNCHOSEN ? { stars, follow: order(follow), rest: most } : { stars, follow: [], rest: order([...follow, ...most]) };
+    if (sort === UNCHOSEN) return { stars, follow: order(follow), rest: most };
+    // Taken from `all`, so that a star lifts nothing among the ones without a figure either.
+    const shown = new Set([...follow, ...most]);
+    return { stars, follow: [], rest: order((all ?? []).filter((a) => shown.has(a))) };
   });
   const walkable = useMemo(() => [...lines.follow, ...lines.rest], [lines]),
     now = useRef({ walkable, on, pick });

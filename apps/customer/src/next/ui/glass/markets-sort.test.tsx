@@ -15,12 +15,14 @@ vi.mock('./pool.tsx', () => ({ Pane: ({ children }: { children: React.ReactNode 
 
 const partial = <T,>(some: Partial<T>): T => some as T;
 const known = <T,>(value: T) => cell<T>({ is: 'known', value, at: 1 });
-/** Its name, how unusual its day is, what was traded. */
+/** Its name, how unusual its day is (not known yet: null), what was traded. */
 const FIGURES = [
   ['BTC', '1.1', '4000'],
   ['ETH', '3.2', '3000'],
   ['SOL', '1.9', '2000'],
   ['XRP', '2.5', '1000'],
+  ['ADA', null, '900'],
+  ['DOT', null, '800'],
 ] as const;
 
 let root: Root;
@@ -37,7 +39,7 @@ it('holds a chosen sort for the whole list, and the followed ones keep their sta
     quote: () => cell({ is: 'loading' }) as never,
     holdings: known([]),
     positions: known([]),
-    watchlist: { ...known<readonly MarketId[]>(['SOL-PERP', 'BTC-PERP']), set: () => undefined },
+    watchlist: { ...known<readonly MarketId[]>(['SOL-PERP', 'BTC-PERP', 'DOT-PERP']), set: () => undefined },
     daily: partial<MarketsPart>({
       assets: known(
         FIGURES.map(([s]) => partial<Asset>({ id: s, symbol: s, name: s, group: 'crypto', main: `${s}-PERP`, markets: [`${s}-PERP`] })),
@@ -67,10 +69,10 @@ it('holds a chosen sort for the whole list, and the followed ones keep their sta
     act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent!.trim() === words)!.click());
 
   // nobody has chosen yet
-  expect(rows()).toEqual(['BTC*', 'SOL*', 'ETH', 'XRP']);
+  expect(rows()).toEqual(['BTC*', 'SOL*', 'DOT*', 'ETH', 'XRP', 'ADA']);
   await press('Sort by unusual');
-  expect(rows()).toEqual(['ETH', 'XRP', 'SOL*', 'BTC*']);
+  expect(rows()).toEqual(['ETH', 'XRP', 'SOL*', 'BTC*', 'ADA', 'DOT*']);
   // the one it began with holds for all of them too, once it is chosen
   await press('Sort by traded');
-  expect(rows()).toEqual(['BTC*', 'ETH', 'SOL*', 'XRP']);
+  expect(rows()).toEqual(['BTC*', 'ETH', 'SOL*', 'XRP', 'ADA', 'DOT*']);
 });
