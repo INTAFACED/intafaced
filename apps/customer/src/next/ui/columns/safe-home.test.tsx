@@ -242,3 +242,33 @@ describe.each(PLACES)('%s', (...place) => {
     }
   });
 });
+
+// Catches: a new trade without a stop that Home hides, because "Later" was pressed on the last one in that coin and Home is still open.
+it.each<[string, JSX.Element]>([
+  ['laptop', <GlassHome key="home" under={false} dock={null} />],
+  ['phone', <PhoneHome key="home" under={false} />],
+])('%s: says the sentence of the next trade after Later on the last one, though another stood there meanwhile', async (_, page) => {
+  const bare = partial<Sentence>({ id: 'leave:ETH-PERP:no-stop', moment: 'leave', words: 'ETH has no stop.', press: { open: 'walk' } }),
+    other = partial<Sentence>({ id: 'day:reached', moment: 'day', words: 'Your limit is reached.', press: null }),
+    now = cell<Sentence | null>(is<Sentence | null>(bare)),
+    base = plugOf(undefined, [TRADE], true),
+    plug: Plug = { ...base, lines: { ...base.lines!, now, ignore: () => now.set(is<Sentence | null>(other)) } },
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box);
+  try {
+    const house = partial<House>({
+      plug,
+      open: () => undefined,
+      times: partial<NonNullable<House['times']>>({ line: new Line(), word: () => '' }),
+    });
+    await act(async () => root.render(<HouseIs.Provider value={house}>{page}</HouseIs.Provider>));
+    expect(box.textContent).toContain(bare.words);
+    await act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Later')!.click());
+    expect(box.textContent).not.toContain(bare.words);
+    await act(async () => now.set(is<Sentence | null>(bare)));
+    expect(box.textContent).toContain(bare.words);
+  } finally {
+    await act(async () => root.unmount());
+    box.remove();
+  }
+});

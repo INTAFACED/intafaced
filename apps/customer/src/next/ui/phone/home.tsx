@@ -392,7 +392,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   );
   const [laterId, setLaterId] = useState<string | null>(null);
   useEffect(() => {
-    if (!oneLine && laterId !== null) setLaterId(null);
+    if (laterId !== null && oneLine?.id !== laterId) setLaterId(null);
   }, [oneLine, laterId]);
   const pushOffer = usePushOffer(plug);
   // What a stop sold asks for nothing, so it never stands in the place of what does.
