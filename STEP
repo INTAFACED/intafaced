@@ -1,6 +1,5 @@
-for (const [i,w] of ['my last trade','my trades','end all API keys','close my account','remove my account','lost'].entries()) {
-  await t.ask(w); await page.waitForTimeout(500);
-  await t.snap('w2-'+i);
-  print(`[${w}] ` + await page.evaluate(()=>{ const c=document.querySelector('[role="combobox"],input[role="combobox"]'); let e=c; for(let k=0;k<8&&e;k++){ e=e.parentElement; if(e.innerText.trim().length>8) return e.innerText.replace(/\n+/g,' | ').slice(0,300);} return ''; }));
+for (const w of ['delete account','leave my account','delete my account','close account','stop this device from trading','lost phone','end all keys','keys','take a break','stop trading','start over','promise','freeze']) {
+  await t.ask(w); await page.waitForTimeout(300);
+  print(`[${w}] ` + (await page.getByRole('option').allInnerTexts()).map(x=>x.replace(/\n+/g,' ')).slice(0,5).join(' | '));
   await page.keyboard.press('Escape'); await page.waitForTimeout(150);
 }
