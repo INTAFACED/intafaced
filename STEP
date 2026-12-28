@@ -15,7 +15,7 @@ const walkArrows = async (first) => {
 };
 await page.getByRole('button', { name: 'Positions box', exact: true }).first().click(); await kit.wait(600);
 print((await page.locator('[role=menu], [role=dialog]').allInnerTexts()).join(' | ').replace(/\s+/g, ' '));
-const full = page.getByRole('menuitem', { name: /full|fill|whole|enlarge|bigger|maximi/i }).first();
+const full = page.getByText('Fill the desk').first();
 if (await full.isVisible().catch(() => false)) {
   await full.click(); await kit.wait(1000);
   await t.snap('full');
