@@ -1,9 +1,0 @@
-const p = await home('phone'); const q = p.page;
-await q.goto(new URL('/money/activity', q.url()).href); await q.waitForTimeout(7000);
-const reqs=[]; q.on('request', r => { if (/page-desk-VHXh1zwn/.test(r.url())) reqs.push(1) });
-await q.getByRole('button', { name: /^ETH sold1\.2895/ }).filter({visible:true}).first().click();
-await q.waitForTimeout(2000);
-const b = q.getByRole('button', { name: /done it differently/i }).filter({visible:true}); print('again', await b.count());
-await b.first().click(); await q.waitForTimeout(8000);
-await p.snap('replay-phone');
-print(new URL(q.url()).pathname, 'desk file asked', reqs.length, (await q.locator('body').innerText()).slice(0,500));
