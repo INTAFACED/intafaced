@@ -1,0 +1,30 @@
+const t0 = Date.now(); let last = '';
+page.on('response', async (r) => {
+  if (!/replay/i.test(r.url())) return;
+  const b = await r.text().catch(() => '');
+  const l = /"lookup":(null|\{"id":"[^"]*","state":"[^"]*","ahead":\d+,"phase":"[^"]*")/.exec(b)?.[1];
+  const words = /"words":"([^"]*)"/.exec(b)?.[1];
+  const now = `${r.status()} ${l ?? b.slice(0, 120)} ${words ?? ''}`;
+  if (now !== last) print(`${((Date.now() - t0) / 1000).toFixed(1)}s ${now}`);
+  last = now;
+});
+const borrow = page.getByRole('button', { name: /Borrow a public account/ }).first();
+await borrow.waitFor({ timeout: 40000 });
+await borrow.click();
+const line = page.locator('button.ft-query', { hasText: /ten (costly )?minutes/ }).first();
+await line.waitFor({ timeout: 20000 });
+let said = '', n = 0;
+for (; Date.now() - t0 < 240000; n++) {
+  const s = (await line.count()) ? (await line.innerText()).replace(/\s+/g, ' ') : '(no line)';
+  if (s !== said) print(`${((Date.now() - t0) / 1000).toFixed(1)}s LINE ${s}`);
+  said = s;
+  if (!/Looking/.test(s)) break;
+  await page.waitForTimeout(500);
+}
+await t.snap('home');
+if (await line.count()) {
+  await line.click();
+  await page.waitForTimeout(8000);
+  print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 600));
+  await t.snap('replay');
+}
