@@ -1,4 +1,7 @@
-t = await home(); page = t.page;
-await t.go('/money'); await t.draws(30);
-const x = page.getByRole('button', { name: /^(×|Remove.*)$/ });
-print(await page.locator('button').evaluateAll((a)=>a.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')).join(' | ')));
+await page.getByRole('button', { name: 'Remove Rent' }).click(); await t.draws(30);
+await t.safe(0).catch(e=>print(e.message.slice(0,200))); await t.draws(30);
+print(await t.long('SOL', 6000, { leverage: 20, stop: false }));
+await page.keyboard.press('Escape');
+await t.go('/'); await page.waitForTimeout(15000);
+let b = await page.locator('body').innerText(); const i=b.indexOf('Needs you'); print(b.slice(Math.max(0,i-200), i+500));
+await t.snap('A-home');
