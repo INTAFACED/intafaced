@@ -1,0 +1,38 @@
+// Past days made up for this look: this machine keeps none.
+const DAYMS = 86400000, first = Math.floor(Date.now() / DAYMS) * DAYMS - 90 * DAYMS;
+const past = (base, k) => { const close = Array.from({ length: 90 }, (_, i) => (base * (1 + 0.03 * Math.sin(i / 3) + 0.004 * k * Math.sin(i * k))).toFixed(2));
+  const at = new Date(first).toISOString(); return { firstDay: at, close, since: at, top: { at, price: (base * 1.2).toFixed(2) }, weekAgo: null }; };
+const markets = Object.fromEntries([['SP500', 7400], ['XYZ100', 27700], ['JP225', 50000], ['TSM', 300], ['NVDA', 180], ['KR200', 600], ['MU', 250], ['GOLD', 3600]].map(([s, b], i) => [`xyz:${s}-PERP`, past(b, i + 1)]));
+let hits = 0;
+await page.route('**/api/**', async (route) => {
+  const url = new URL(route.request().url());
+  if (!decodeURIComponent(url.href).includes('marketDays')) return route.fallback();
+  try {
+    const response = await route.fetch(), data = { kept: true, markets };
+    if (!url.pathname.endsWith('/together')) { hits++; return await route.fulfill({ status: 200, json: { result: { data } } }); }
+    const json = await response.json(), i = url.searchParams.getAll('ask').findIndex((x) => x.includes('marketDays'));
+    if (!hits++) print('was ' + JSON.stringify(json.answers[i]).slice(0, 200));
+    json.answers[i] = { status: 200, body: { result: { data } } };
+    await route.fulfill({ response, json });
+  } catch { await route.fallback().catch(() => {}); }
+});
+const measure = () => page.evaluate(() => [...document.querySelectorAll('.coin-main')].filter((m) => m.clientWidth).map((m) => {
+  const p = m.querySelector('.c-name p'), row = m.querySelector('.c-alike'), end = row?.getBoundingClientRect().bottom;
+  const seen = row ? [...row.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().bottom <= end + 1).map((b) => b.querySelector('b').textContent + (b.querySelector('b').scrollWidth > b.querySelector('b').clientWidth ? ' CUT' : '')) : null;
+  return JSON.stringify({ panel: m.clientWidth, name: p.textContent, has: p.clientWidth, needs: p.scrollWidth, inRow: row?.querySelectorAll('button').length, seen });
+}).join());
+for (const [w, h] of [[1440, 900], [1280, 800], [1710, 980], [1536, 864]]) {
+  await page.setViewportSize({ width: w, height: h });
+  for (const id of ['SP500', 'BTC', 'NATGAS']) {
+    await page.goto(`https://app.local-test.invalid/coin/${id}`);
+    await page.locator('.coin-main').filter({ visible: true }).first().waitFor({ timeout: 15000 });
+    await page.waitForTimeout(id === 'SP500' ? 4000 : 1500);
+    print(w, id, await measure());
+    if (w === 1440) print(await t.snap(id));
+  }
+}
+await page.setViewportSize({ width: 1440, height: 900 });
+print('hits', hits);
+t = await home('phone');
+await t.page.goto('https://app.local-test.invalid/coin/SP500'); await t.page.waitForTimeout(4000);
+print(await t.snap('SP500'));
