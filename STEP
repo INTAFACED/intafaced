@@ -1,10 +1,8 @@
-const lines = async () => page.locator('body').innerText().then(s=>s.split('\n').filter(x=>/^auto-|At auto|covers|Whole position|Reduce only|Review ·|Position$|Long|Short/i.test(x)).slice(0,30).join(' | '));
+await page.getByText('Home',{exact:true}).first().click(); await page.waitForTimeout(1500);
+print(await t.close('BTC').catch(e=>e.message));
+print(await t.long('BTC', 4000, { leverage: 20 }).catch(e=>e.message));
 print(page.url().replace(/^https?:\/\/[^/]+/,''));
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-await page.keyboard.press('Shift+S'); await page.waitForTimeout(1500);
-const ro = page.getByLabel(/reduce only/i).first();
-print(await ro.count(), await ro.isVisible().catch(()=>false));
-if (!(await ro.isChecked())) await ro.check();
-await page.waitForTimeout(1500);
-print('LONG: ', await lines());
-await t.snap('desk-reduce-long');
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(6000);
+await t.snap('home-sentence');
+print(await page.evaluate(()=>[...document.querySelectorAll('[aria-label]')].filter(e=>e.offsetHeight>60).map(e=>{let y=0,o=e;while(o){y+=o.offsetTop;o=o.offsetParent}return e.getAttribute('aria-label')+' '+y+' h'+e.offsetHeight}).join(' | ')));
+print(await page.evaluate(()=>Object.keys(localStorage).filter(k=>/height|said/i.test(k)).join(' , ')));
