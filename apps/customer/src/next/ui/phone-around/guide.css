@@ -369,7 +369,7 @@
 .pa-row {
   position: relative;
   display: grid;
-  grid-template-columns: 25px minmax(0, 1fr) 22% 22%;
+  grid-template-columns: 25px minmax(0, 1fr) 22% minmax(22%, max-content);
   align-items: center;
   gap: 10px;
   height: 44px;
@@ -1104,6 +1104,15 @@
     }
   }
 }
+/* A name of any length ends in three dots, and never runs into a figure. */
+.pa-row > div:not(.end),
+.pa-markets .tile p:first-child {
+  min-width: 0;
+  & :is(b, small) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
 /* What moves unusually. The parts of the real page, in their order. */
 .pa-markets {
   height: 100%;
@@ -1380,7 +1389,7 @@
 }
 @media (max-width: 380px) {
   .pa-markets .pa-row {
-    grid-template-columns: 25px minmax(0, 1fr) 18% 20%;
+    grid-template-columns: 25px minmax(0, 1fr) 18% minmax(20%, max-content);
   }
 }
 @media (max-width: 374px) {
