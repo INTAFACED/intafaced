@@ -127,6 +127,27 @@ test('no price for a stop while the kind of margin is unknown', () => {
   expect(judge(facts).answer.why[0]).toMatchObject({ price: null });
 });
 
+// Catches: "You can go" on sums about money that nobody could read, to somebody who did set every stop.
+test.each([
+  ['portfolio margin', 'portfolio', /portfolio margin\. I can’t judge that/],
+  ['a kind of margin we don’t know', 'unknown', /don’t know this kind of margin/],
+  ['a kind of margin that couldn’t be read', null, /couldn’t read how this account counts its margin/],
+] as const)('%s is no yes, also where every trade has a stop for all of it', (_, marginMode, words) => {
+  const x = new Exchange('person');
+  x.held = [btc(), coin('ETH', 20, 2_500)];
+  x.stops = [stop(48_000, 0, { id: 'BTC', whole: true, worst: 43_200 }), stop(2_400, 0, { id: 'ETH', whole: true, worst: 2_160 })];
+  x.cash = { '': 60_000 };
+  const { account, ...rest } = x.reading();
+  const ask = (terms: Partial<typeof account.terms>) =>
+    judge(factsOf({ ...rest, account: { ...account, terms: { ...account.terms, ...terms } }, until: NOW + 8 * HOUR, known: new Set() }))
+      .answer;
+  // The same account is a yes as soon as its margin can be read, so nothing else holds it back.
+  expect(ask({})).toMatchObject({ is: 'go', why: [], doubts: [], covered: 2 });
+  const { is, why, doubts, rows } = ask({ marginMode });
+  expect({ is, why, stops: rows.map(({ missing, covers }) => [missing, covers]) }).toEqual({ is: 'cant tell', why: [], stops: [[null, '1'], [null, '1']] }); // prettier-ignore
+  expect(doubts.map((one) => one.words)).toEqual([expect.stringMatching(words)]);
+});
+
 test('the funding of an hour that has just ended is still taken off, because the money was read before', () => {
   const x = new Exchange('person');
   x.held = [btc({ funding: 0.005 })];
