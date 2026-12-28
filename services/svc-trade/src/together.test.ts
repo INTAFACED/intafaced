@@ -224,5 +224,15 @@ describe('many reads in one question', () => {
     const esc2 = await ask(['/api/v1/venue/escaped'], as(ANA), [`0:${esc1.body.answers[0].etag}`]);
     expect(esc2.body.answers[0].status).toBe(200);
     expect(esc2.body.answers[0].etag).not.toBe(esc1.body.answers[0].etag);
+
+    // Letters of several bytes, and signs of JSON inside a text, move neither time: a new time alone is 304, a new price is not.
+    const odd = (price: string, at: string) => `{"names":["é漢😀 \\"}],{ \\\\"],"price":"${price}","asOf":"é漢😀${at}"}`;
+    state.escapedRaw = odd('1', 'A');
+    const odd1 = (await ask(['/api/v1/venue/escaped'])).body.answers[0];
+    state.escapedRaw = odd('1', 'B');
+    const odd2 = await ask(['/api/v1/venue/escaped'], as(ANA), [`0:${odd1.etag}`]);
+    expect(odd2.body.answers[0]).toEqual({ status: 304, etag: odd1.etag, asOf: 'é漢😀B' });
+    state.escapedRaw = odd('2', 'B');
+    expect((await ask(['/api/v1/venue/escaped'], as(ANA), [`0:${odd1.etag}`])).body.answers[0].status).toBe(200);
   });
 });

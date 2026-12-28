@@ -88,7 +88,13 @@ const COLUMNS: readonly Column[] = [
   { k: 'line', w: 60, word: 'Its day', tells: 'The last 24 hours', of: null },
   { k: 'price', w: 74, word: 'Price', tells: 'The price of now', of: null },
   { k: 'day', w: 58, word: '24h', tells: 'How far it moved in 24 hours. NY: since New York closed', of: (f) => num(dayIn(f).move) },
-  { k: 'times', w: 58, word: '× usual', tells: 'How many times as far as on a usual day', of: (f) => num(f.times) },
+  {
+    k: 'times',
+    w: 58,
+    word: '× usual',
+    tells: 'How many times as far as on a usual day. NY: since New York closed',
+    of: (f) => num(f.times),
+  },
   { k: 'week', w: 56, word: 'Week', tells: 'How far it moved in 7 days', of: (f) => num(f.week) },
   { k: 'month', w: 56, word: 'Month', tells: 'How far it moved in 30 days', of: (f) => num(f.month) },
   { k: 'quarter', w: 60, word: '3 months', tells: 'How far it moved in 90 days', of: (f) => num(f.quarter) },
@@ -125,6 +131,12 @@ const COLUMNS: readonly Column[] = [
   { k: 'volume', w: 62, word: 'Traded', tells: 'What was traded in 24 hours', of: (f) => num(f.volume) },
   { k: 'listed', w: 62, word: 'Here since', tells: 'Since when it trades here', of: (f) => f.listed },
 ];
+interface Sort {
+  k: Key;
+  up: boolean;
+}
+/** Until a person chooses a sort, the markets they follow stand above the others. A chosen one, this one too, holds for the whole list. */
+const UNCHOSEN: Sort = { k: 'volume', up: false };
 /** What goes first when the list is narrow. */
 const ORDER: readonly Key[] = [
   'price',
@@ -255,7 +267,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
   const why = useWhy('The market', plug.daily?.assets, plug.daily?.board),
     whyList = useWhy('Your list', plug.watchlist),
     [group, show] = useState<Group>('all'),
-    [sort, by] = useState<{ k: Key; up: boolean }>({ k: 'volume', up: false }),
+    [sort, by] = useState(UNCHOSEN),
     [hoverBus] = useState(makeHoverBus),
     /** "Yours" is shown, and what they follow isn't known: whatever stands there is not all of it. */
     listUnread = group === 'mine' && !list;
@@ -287,13 +299,16 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
   );
   const dots = useKept<readonly Dot[]>([real, mine, inside], () =>
     real.flatMap((a) => {
-      const f = board!.rows[a.id]!;
+      const f = board!.rows[a.id]!,
+        { move, closed } = dayIn(f);
       return f.times === null
         ? []
         : [
             {
               a,
-              day: Number(f.day),
+              day: Number(move),
+              closed,
+              day24: Number(f.day),
               times: Number(f.times),
               volume: toPixel(f.volume ?? '0'),
               usual: f.usual,
@@ -319,7 +334,12 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
         .flatMap((m) => (all ?? []).find((a) => a.markets.includes(m)) ?? [])
         .filter((a, i, l) => l.indexOf(a) === i && inside(a)),
       rest = (real.length ? real : (all ?? [])).filter((a) => inside(a) && !follow.includes(a));
-    return { follow: order(follow), rest: order(rest).slice(0, 220) };
+    const most = order(rest).slice(0, 220),
+      stars: ReadonlySet<string> = new Set(follow.map((a) => a.id));
+    if (sort === UNCHOSEN) return { stars, follow: order(follow), rest: most };
+    // Taken from `all`, so that a star lifts nothing among the ones without a figure either.
+    const shown = new Set([...follow, ...most]);
+    return { stars, follow: [], rest: order((all ?? []).filter((a) => shown.has(a))) };
   });
   const walkable = useMemo(() => [...lines.follow, ...lines.rest], [lines]),
     now = useRef({ walkable, on, pick });
@@ -378,10 +398,10 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
     );
   const counted = dots.filter((d) => d.in),
     far = counted.filter((d) => d.times >= 2).length,
-    rose = counted.filter((d) => d.day > 0).length,
-    fell = counted.filter((d) => d.day < 0).length,
+    rose = counted.filter((d) => d.day24 > 0).length,
+    fell = counted.filter((d) => d.day24 < 0).length,
     middle = useKept([dots], () => {
-      const s = counted.map((d) => d.day).sort((a, b) => a - b);
+      const s = counted.map((d) => d.day24).sort((a, b) => a - b);
       return s.length ? s[s.length >> 1]! : null;
     }),
     traded = group === 'all' && moved?.traded ? moved.traded : String(counted.reduce((n, d) => n + d.volume, 0));
@@ -411,7 +431,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
             <p>
               {whole ? (
                 <>
-                  <b className="up">{rose}</b> rose and <b className="down">{fell}</b> fell. Median move{' '}
+                  <b className="up">{rose}</b> rose and <b className="down">{fell}</b> fell in 24 hours. Median move{' '}
                   <b>{pct(String(middle ?? 0), 1)}</b>
                 </>
               ) : (
@@ -491,9 +511,10 @@ function List({
   followed,
 }: {
   group: Group;
-  lines: { follow: readonly Asset[]; rest: readonly Asset[] };
-  sort: { k: Key; up: boolean };
-  by(s: { k: Key; up: boolean }): void;
+  /** `follow` stands above `rest`. `stars`: every one they follow, wherever it stands. */
+  lines: { stars: ReadonlySet<string>; follow: readonly Asset[]; rest: readonly Asset[] };
+  sort: Sort;
+  by(s: Sort): void;
   board: Readonly<Record<string, Figures>> | null;
   paths: Paths | null;
   on: string | null;
@@ -550,7 +571,7 @@ function List({
       (group === 'mine' && followed === null ? ROW : 0) -
       12,
     beside = paths && room >= LEAST && few.some((a) => (paths[a.id]?.length ?? 0) > 1) ? paths : null;
-  const row = (a: Asset, follows: boolean): JSX.Element => (
+  const row = (a: Asset): JSX.Element => (
     <Row
       key={a.id}
       a={a}
@@ -560,7 +581,7 @@ function List({
       cols={cols}
       on={a.id === on}
       hoverBus={hoverBus}
-      follows={follows}
+      follows={lines.stars.has(a.id)}
       mine={mine.has(a.id)}
       pick={pick}
       star={star}
@@ -614,10 +635,10 @@ function List({
           if (next !== topRow) setTopRow(next);
         }}
       >
-        {lines.follow.map((a) => row(a, true))}
+        {lines.follow.map(row)}
         {lines.follow.length && lines.rest.length ? <hr /> : null}
         {restStart > 0 ? <div style={{ height: restStart * ROW }} aria-hidden /> : null}
-        {lines.rest.slice(restStart, restEnd).map((a) => row(a, false))}
+        {lines.rest.slice(restStart, restEnd).map(row)}
         {restEnd < lines.rest.length ? <div style={{ height: (lines.rest.length - restEnd) * ROW }} aria-hidden /> : null}
         {group === 'mine' && (empty || followed === null) ? (
           <Why

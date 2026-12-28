@@ -88,7 +88,7 @@ import './desk.css';
 import './commands.css';
 import './after/after.css';
 import './look/finish.css';
-import { missingSays } from '../../base/aside';
+import { wholeMissingSays, wholeOf } from '../../base/aside';
 import { accountWord, lookOnlyWords } from '../../base/borrowed';
 import { dollars } from '../../base/dollars';
 import type { ProductProps, Room } from '../../base/house';
@@ -253,11 +253,11 @@ function AccountBox() {
                   <Cash of={of} says={cents} />
                 </Pair>
               ))}
-              <Pair name="Available">{cash(a.free)}</Pair>
-              <Pair name="Margin used">{cash(a.marginUsed)}</Pair>
+              <Pair name="Available">{cash(wholeOf(a).free)}</Pair>
+              <Pair name="Margin used">{cash(wholeOf(a).marginUsed)}</Pair>
               <Pair name="Open P&L">{cash(a.openProfit, true)}</Pair>
               {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{cash(a.withdrawable)}</Pair>}
-              {missingSays({ before: a, after: a }, cash) && <p className="warn">{missingSays({ before: a, after: a }, cash)}</p>}
+              {wholeMissingSays(a, cash) && <p className="warn">{wholeMissingSays(a, cash)}</p>}
             </>
           )}
         </Buffered>

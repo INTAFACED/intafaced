@@ -298,7 +298,20 @@
 .ph .c-bar button.close-all {
   flex: 0 0 19%;
 }
-.ph .c-bar .half-size[aria-disabled] {
+/* The places of buttons that come once it is read which. */
+:is(.glass .s-do, .ph .c-bar) .reads {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--bh);
+  /* As much as a button has at its sides, so that each place is as wide as the button that comes. */
+  padding: 0 var(--bp);
+  border: var(--hl) solid rgba(var(--t3), 0.12);
+  border-radius: var(--r);
+  font-size: 11px;
+  color: var(--w3);
+}
+:is(.glass .g-lead, .ph .c-bar) .half-size[aria-disabled] {
   background: none;
   color: var(--w3);
   & small {

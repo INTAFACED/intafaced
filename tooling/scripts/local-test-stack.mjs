@@ -120,6 +120,7 @@ import {
   venueSimStrictOn,
   walletProviderNodes,
 } from './local-test-venue.mjs';
+import { builtFileOf, makeOneFiles, oneFileKey, oneFileOf } from './one-file.mjs';
 import { shortWayIn } from './short-way-in.mjs';
 import { serveTestWalletProvider, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
@@ -181,6 +182,7 @@ import {
   processRecordMatches,
   readKernelStart,
   readProcessIdentity,
+  readProcessParent,
   postgresProcessMatches,
   postgresMarkFor,
   readPostgresMark,
@@ -280,6 +282,8 @@ function writePrivate(file, text) {
   fs.chmodSync(file, 0o600);
 }
 const sha256File = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+/** The same, on a thread of its own: a start does other things meanwhile. */
+const sha256Beside = async (file) => Buffer.from(await crypto.subtle.digest('SHA-256', await fs.promises.readFile(file))).toString('hex');
 
 function baseEnv() {
   return {
@@ -1090,7 +1094,7 @@ GRANT USAGE ON SCHEMA public TO svc_${s};`,
   writePrivate(P.pgRolesStamp, `${rolesHash}\n`);
 }
 
-function ensureNatsBinary() {
+async function ensureNatsBinary() {
   if (process.env.LOCAL_STACK_NATS_BIN) {
     if (!fs.existsSync(P.nats) || sha256File(P.nats) !== sha256File(process.env.LOCAL_STACK_NATS_BIN)) {
       fs.copyFileSync(process.env.LOCAL_STACK_NATS_BIN, P.nats);
@@ -1104,7 +1108,7 @@ function ensureNatsBinary() {
   }
   if (fs.existsSync(P.nats) && fs.existsSync(P.natsVerified)) {
     const rec = readJson(P.natsVerified);
-    if (sha256File(P.nats) !== rec.binarySHA256) fail(`NATS binary changed since it was verified: ${P.nats}`);
+    if ((await sha256Beside(P.nats)) !== rec.binarySHA256) fail(`NATS binary changed since it was verified: ${P.nats}`);
     return;
   }
   const src = path.join(NATS_PRIOR, 'bin', 'nats-server');
@@ -1370,6 +1374,33 @@ async function stopForNewBuild(name, rec, build, port, settings) {
 }
 
 const distOf = (pkg) => path.join(REPO, 'services', pkg, 'dist', 'index.js');
+
+const startsPractice = (kind) => venuePackages(kind).includes('packages/venue-practice');
+/** Each server in one file (one-file.mjs). `LOCAL_STACK_ONE_FILE=off` starts them from their built files. */
+const oneFiles = { on: process.env.LOCAL_STACK_ONE_FILE !== 'off', plan: undefined, made: Promise.resolve() };
+function oneFilePlan() {
+  if (!oneFiles.on) return { key: '', built: [] };
+  return (oneFiles.plan ??= (() => {
+    const dirs = activeBackendPkgs().map((pkg) => `services/${pkg}`);
+    if (startsPractice(startedVenueKind(process.env.LOCAL_STACK_USER_VENUE))) dirs.push('packages/venue-practice');
+    const built = dirs.map((dir) => path.join(REPO, dir, 'dist', 'index.js')).filter((file) => fs.existsSync(file));
+    return { key: oneFileKey(REPO, [(marks ??= buildMarks(REPO)).built(dirs)]), built };
+  })());
+}
+/** What a process starts from: the one file made of `built`, or `built` itself. */
+const startsFrom = (built) => oneFileOf(REPO, oneFilePlan().key, built);
+/**
+ * Puts them together beside whatever else a start does; a server that starts waits for it. Where only some of a running stack starts
+ * again after an edit, that would take longer than it saves, so there they start from their built files.
+ */
+function makeOneFilesReady() {
+  const running = Object.values(readProcs()).filter((rec) => rec.from && ownedAlive(rec));
+  if (!oneFiles.on || (running.length && !pgDurable())) return;
+  const { key, built } = oneFilePlan();
+  oneFiles.made = makeOneFiles({ repo: REPO, key, built, inUse: running.map((rec) => rec.from) }).catch((err) =>
+    say(`  one file per server: not made, they start from their built files (${String(err?.message ?? err).split('\n')[0]})`),
+  );
+}
 
 function adoptEnvCustomerDist() {
   const c = customerDistChoice();
@@ -1773,6 +1804,7 @@ async function ensureBuilt(rebuild, { admin = true, parallelInvitation = false }
   if (frontTasks.length) await Promise.all(frontTasks);
 
   marks = undefined;
+  oneFiles.plan = undefined;
   cachedHostMark = undefined;
   const after = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : stamp;
   writePrivate(
@@ -2576,10 +2608,10 @@ async function startNodeService(def, { stop = stopForNewBuild, standalone = fals
     portTaken(port, def.name, seen);
   }
   if (def.name === 'identity') writeFounderPinStamp(STATE, env);
+  await oneFiles.made;
   const { argv, cwd, extra } = servicePart(def, env);
   if (!def.rust && !standalone && runsInHost(def.name)) {
-    const entry = path.join(REPO, 'services', `svc-${def.name}`, 'dist', def.entry ?? 'index.js');
-    const rec = await startHostedUnit({ name: def.name, kind: 'service', entry, env, extra });
+    const rec = await startHostedUnit({ name: def.name, kind: 'service', entry: argv[1], env, extra });
     await waitHealthy(def.name, url, rec.pid);
     return;
   }
@@ -2590,16 +2622,18 @@ async function startNodeService(def, { stop = stopForNewBuild, standalone = fals
 /** How a service of ours runs: the same for a start and for a switch. */
 function servicePart(def, env = def.env()) {
   const own = path.join(REPO, 'services', `svc-${def.name}`);
+  const from = def.rust ? null : startsFrom(path.join(own, 'dist', def.entry ?? 'index.js'));
   return {
     name: def.name,
     rust: Boolean(def.rust),
-    argv: def.rust ? [rustBin(def.name)] : [process.execPath, path.join(own, 'dist', def.entry ?? 'index.js')],
+    argv: def.rust ? [rustBin(def.name)] : [process.execPath, from],
     env,
     cwd: def.rust ? rustCrate(def.name) : own,
     url: `http://${HOST}:${env.HTTP_PORT}/health`,
     extra: {
       build: markOf(def),
       settings: settingsMark(env),
+      ...(from && { from }),
       ...(def.name === 'ops' ? { outreachConfig: env.OPS_OUTREACH_CONFIG ?? null } : {}),
     },
   };
@@ -2948,14 +2982,17 @@ function testVenuePart(name = 'test-venue') {
   } catch (err) {
     fail(`LOCAL_STACK_${err.message}`, 2);
   }
-  const env = testVenueEnv({ kind, hl, venueId, chain, strict });
+  const from = startsPractice(kind) ? startsFrom(VENUE_PRACTICE_DIST) : undefined;
+  const env = { ...testVenueEnv({ kind, hl, venueId, chain, strict }), ...(from && { LOCAL_STACK_ONE_FILE_KEY: oneFilePlan().key }) };
   const part = scriptPart(name, env, `${urlOf(name)}/health`, venuePackages(kind));
+  if (from) part.extra.from = from;
   // The practice exchange is loaded only when it starts, two seconds on a full machine: a switch loads it before the door shuts.
-  const loads = kind === 'practice' ? pathToFileURL(VENUE_PRACTICE_DIST).href : undefined;
+  const loads = from && pathToFileURL(from).href;
   return { ...part, loads, answers: (health) => name !== 'test-venue' || venueAnswersFor(health.text, kind, hl, strict) };
 }
 
 export async function startTestVenue(name = 'test-venue', { stop = stopForNewBuild } = {}) {
+  await oneFiles.made;
   const { argv, env, cwd, url, extra, answers } = testVenuePart(name);
   await stop(name, readProcs()[name], extra.build, PORTS[name]);
   const procs = readProcs();
@@ -3422,6 +3459,8 @@ async function cmdSwitch(flags) {
   const on = (name) => !profileOff(name);
   const chain = testChain();
   const defs = serviceDefs(secrets).filter((d) => on(d.name) && !absentWhy(d.name, chain));
+  makeOneFilesReady();
+  await oneFiles.made;
   const services = defs.map((d) => ({ ...servicePart(d), after: startDependencies(defs, d).map((b) => b.name) }));
   const sides = [
     ...(on('rail-statements') ? [railStatementsPart()] : []),
@@ -3434,7 +3473,8 @@ async function cmdSwitch(flags) {
   const isHostedPart = (p) => runsInHost(p.name) && !p.rust;
   const wantArgv = (p) => (isHostedPart(p) ? hostArgv(STATE) : p.argv);
   // The stack's tools know a service by its exact command, so one that runs under another is as good as down.
-  const runsAs = (rec, part) => ownedAlive(rec) && rec.argv.join(' ') === wantArgv(part).join(' ');
+  const asBuilt = (argv) => argv.map((arg) => builtFileOf(REPO, arg)).join(' ');
+  const runsAs = (rec, part) => ownedAlive(rec) && asBuilt(rec.argv) === asBuilt(wantArgv(part));
   const moved = all.filter((p) => !runsAs(procs[p.name], p) || restartReason(procs[p.name], p.extra.build, p.extra.settings));
   // A service this version no longer has may not go on writing beside it.
   // Helper units hosted outside `all` (`chain`, `apex`) stay up across switches.
@@ -3625,6 +3665,7 @@ function agentOwner(parents = processParents, names = processNames, identity = r
   return null;
 }
 function processNames() {
+  if (readProcessParent(process.pid)) return { get: (pid) => readProcessParent(pid)?.name };
   const r = spawnSync('ps', ['-axo', 'pid=,comm='], { encoding: 'utf8' });
   if (r.status !== 0) return null;
   const out = new Map();
@@ -3645,6 +3686,7 @@ function processCwds() {
   return out;
 }
 function processParents() {
+  if (readProcessParent(process.pid)) return { get: (pid) => readProcessParent(pid)?.parent };
   const r = spawnSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' });
   if (r.status !== 0) return null;
   const out = new Map();
@@ -3809,7 +3851,8 @@ async function cmdStart(flags) {
     );
   }
   adoptEnvCustomerDist();
-  ensureNatsBinary();
+  const natsBinary = ensureNatsBinary();
+  natsBinary.catch(() => {});
   try {
     ensureFounderVaultDraft({ stateDir: STATE, marker: readJson(P.marker), edgeUrl: urlOf('edge'), log: say });
   } catch (err) {
@@ -3821,6 +3864,7 @@ async function cmdStart(flags) {
     admin,
     parallelInvitation: on('invitation') && (!only || only.includes('invitation')),
   });
+  makeOneFilesReady();
   const again = await settleHost(secrets);
   const wanted = serviceDefs(secrets).filter((d) => (!only || only.includes(d.name)) && on(d.name));
   const staleWanted = wanted.filter((d) => ownedAlive(readProcs()[d.name]) && !onCurrentBuild(readProcs()[d.name], markOf(d)));
@@ -3924,6 +3968,7 @@ async function cmdStart(flags) {
       fs.existsSync(P.hostReceipt) &&
       Object.keys(localTestHosts()).length > 0
     ) {
+      await natsBinary;
       writePrivate(P.s2sMode, `${s2sMode}\n`);
       say('');
       const [allOk] = await Promise.all([
@@ -3959,22 +4004,21 @@ async function cmdStart(flags) {
     return { toStart: started };
   })();
   const natsPromise = (async () => {
+    await natsBinary;
     await startNats();
     await ensureStreams();
   })();
-  const chainAndAdaptersPromise = (async () => {
-    const chainOut =
-      on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets, { afterPostgres: pgReady }) : [];
-    const chainAdapters = [];
-    if (userVenueOn() && (has('trade') || has('test-venue'))) {
-      chainAdapters.push(startTestVenue());
-      if (userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2) chainAdapters.push(startTestVenue('test-venue-b'));
-    }
-    if (on('test-wallet-provider') && (has('test-wallet-provider') || has('protocol'))) chainAdapters.push(startTestWalletProvider());
-    if (chainAdapters.length) await Promise.all(chainAdapters);
-    return chainOut;
-  })();
-  chainAndAdaptersPromise.catch(() => {});
+  const chainUp = (async () =>
+    on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets, { afterPostgres: pgReady }) : [])();
+  const venuesUp = chainUp.then(() => {
+    if (!userVenueOn() || !(has('trade') || has('test-venue'))) return;
+    const two = userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2;
+    return Promise.all([startTestVenue(), ...(two ? [startTestVenue('test-venue-b')] : [])]);
+  });
+  const walletProviderUp = chainUp.then(() =>
+    on('test-wallet-provider') && (has('test-wallet-provider') || has('protocol')) ? startTestWalletProvider() : undefined,
+  );
+  for (const up of [chainUp, venuesUp, walletProviderUp]) up.catch(() => {});
 
   // Services that never depend on the TEST chain or TEST venue can start the moment Postgres + NATS are ready,
   // overlapping completely with Anvil seeding/loading and venue adapter boot.
@@ -4009,14 +4053,20 @@ async function cmdStart(flags) {
   );
   earlyServicesPromise.catch(() => {});
 
-  const chainRenewed = await chainAndAdaptersPromise;
+  const chainRenewed = await chainUp;
   const renewed = [...chainRenewed, ...again.filter((name) => !wanted.some((d) => d.name === name))];
   await migrateRenewed({ renewed, toStart, secrets });
 
   const allWanted = withRenewed(wanted, serviceDefs(secrets), renewed).filter((d) => on(d.name) && !(deferOps && d.name === 'ops'));
   const lateNonEdge = allWanted.filter((d) => !earlyNames.has(d.name) && d.name !== 'edge');
   const edgeDef = allWanted.find((d) => d.name === 'edge');
-  await Promise.all([earlySitesPromise, earlyServicesPromise, startServices(lateNonEdge)]);
+  // Each waits for the helper it asks for at its own start, and for no other.
+  const helperOf = { trade: venuesUp, bank: venuesUp, protocol: walletProviderUp };
+  const start = async (def) => {
+    await helperOf[def.name];
+    await startNodeService(def);
+  };
+  await Promise.all([earlySitesPromise, earlyServicesPromise, venuesUp, walletProviderUp, startServices(lateNonEdge, { start })]);
   const [custStarted, invStarted, apexStarted] = await earlySitesPromise;
   if (edgeDef) await startServices([edgeDef]);
   try {

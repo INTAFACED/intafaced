@@ -88,7 +88,7 @@ it('says that a figure is missing instead of counting it as nothing', () => {
   expect(title(dark, 'is btc up today')).toBe('How Bitcoin moved in 24 hours isn’t known now');
   expect(title(dark, 'how much money do i have')).toBe('You have $100.00 in trading. The rest isn’t known now');
   // Catches: a partial account carrying a fallback equity that looks like an ordinary read of the trading balance.
-  const missing = live(partial<Account>({ equity: '100', unread: ['equity'] }));
+  const missing = live(partial<Account>({ equity: null }));
   expect(title({ ...dark, account: missing }, 'how much money do i have')).toBe('What lies in trading isn’t known now');
 });
 // Catches: a withdrawal that costs a fraction of a cent or another coin called $0.00 by the command answer.

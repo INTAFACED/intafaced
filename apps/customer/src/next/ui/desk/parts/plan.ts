@@ -226,7 +226,7 @@ export function usePlan(m: Market) {
     if (raw.endsWith('%') && valid(raw.slice(0, -1))) {
       // As a risk it is a part of the equity, as the buttons under the field count it. Never silently another unit.
       if ((unit === 'risk' || byLoss) && !reduce) {
-        if (a) sizeTo(round(mul(a.equity, div(raw.slice(0, -1), '100', 'floor'), 'floor'), 2, 'floor'));
+        if (a && a.equity !== null) sizeTo(round(mul(a.equity, div(raw.slice(0, -1), '100', 'floor'), 'floor'), 2, 'floor'));
         return;
       }
       if (!reduce) unitTo('percent');

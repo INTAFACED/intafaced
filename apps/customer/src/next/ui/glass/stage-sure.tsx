@@ -1,7 +1,7 @@
 /** The review, in the place of the form, and the receipt. What stands here is fixed by the engine; it is held until it fills, and it goes out once. */
 import { timeWords } from '../columns/locale.ts';
 import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
-import { missingSays } from '../../base/aside.ts';
+import { missingSays, worthName } from '../../base/aside.ts';
 import { cmp } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { did } from '../../base/command/did.ts';
@@ -413,7 +413,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
               </div>
               {(
                 [
-                  ['All of it', v.before.equity, sums.equityAfter],
+                  [worthName(v, 'All of it'), v.before.equity, sums.equityAfter],
                   ['Free to use', v.before.free, sums.freeAfter],
                   ['Set aside', v.before.marginUsed, sums.marginUsedAfter],
                 ] as const

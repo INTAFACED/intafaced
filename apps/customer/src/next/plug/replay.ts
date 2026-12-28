@@ -37,6 +37,9 @@ export interface ReplayMarketInfo {
   readonly markPrice: Dec;
   readonly bid: Dec;
   readonly ask: Dec;
+  /** What this market charges the account at that minute. Without them it is the account's own rate. */
+  readonly makerFeeBps?: Dec;
+  readonly takerFeeBps?: Dec;
 }
 
 export interface ReplayPosition {
@@ -99,6 +102,8 @@ export interface ReplayScenarioPublic {
   readonly takerFeeBps: Dec;
   readonly positions: readonly ReplayPosition[];
   readonly orders: readonly ReplayOrder[];
+  /** Whether `orders` holds every one that stood then. Absent: the service doesn't say. */
+  readonly ordersWhole?: boolean;
   readonly gaps: readonly string[];
 }
 

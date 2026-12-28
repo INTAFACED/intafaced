@@ -21,6 +21,7 @@ import {
   exhaustiveActiveSpan,
   formatReadyUtc,
   formatUtcMoment,
+  nameOf,
   parseValidCandles,
   rankLosingFills,
   rankPortfolioDrops,
@@ -99,11 +100,7 @@ export type PracticeEligibility =
  * When `trade` is supplied, validates strictly against that trade's [openedAt, closedAt] window (never falling back silently).
  * When there is too little history, answers in one plain sentence saying from when it works (zero upstream calls).
  */
-export function checkPracticeEligibility(
-  snapshot: PracticeReplaySnapshot,
-  nowMs: number,
-  trade?: ReplayTradeScope,
-): PracticeEligibility {
+export function checkPracticeEligibility(snapshot: PracticeReplaySnapshot, nowMs: number, trade?: ReplayTradeScope): PracticeEligibility {
   const perpFills = snapshot.fills.filter((f) => coinOf(f.symbol) === null);
   const openPerpSymbols = [...snapshot.positions.keys()].filter((sym) => coinOf(sym) === null);
   if (perpFills.length === 0 && openPerpSymbols.length === 0) {
@@ -140,7 +137,7 @@ export function checkPracticeEligibility(
         outcome: {
           ok: false,
           failure: 'no_window',
-          words: `No ${bounds.tradeCoin} trade was found in your play account history for that time.`,
+          words: `No ${nameOf(bounds.tradeCoin)} trade was found in your play account history for that time.`,
         },
       };
     }
@@ -684,7 +681,7 @@ export async function buildScenarioFromPractice(args: {
     return {
       ok: false,
       failure: 'no_window',
-      words: `One-minute prices for ${tradeBounds.tradeCoin} are not available on this exchange.`,
+      words: `One-minute prices for ${nameOf(tradeBounds.tradeCoin)} are not available on this exchange.`,
     };
   }
   const currentByCoin = new Map<string, PracticeReplayPosition>();
@@ -765,13 +762,18 @@ export async function buildScenarioFromPractice(args: {
     }
   }
 
-  const candleCache = new Map<string, { readonly bars: Map<number, ReplayCandle>; readonly spans: { readonly fromMs: number; readonly toMs: number }[] }>();
+  const candleCache = new Map<
+    string,
+    { readonly bars: Map<number, ReplayCandle>; readonly spans: { readonly fromMs: number; readonly toMs: number }[] }
+  >();
 
   const loadMinuteCandles = async (
     names: readonly string[],
     wantStartMs: number,
     wantEndMs: number,
-  ): Promise<{ readonly ok: true; readonly pricedUntil: number } | { readonly ok: false; readonly cancelled?: true; readonly reason: string }> => {
+  ): Promise<
+    { readonly ok: true; readonly pricedUntil: number } | { readonly ok: false; readonly cancelled?: true; readonly reason: string }
+  > => {
     let pricedUntil = wantEndMs;
     const total = names.length;
     let done = 0;
@@ -819,7 +821,7 @@ export async function buildScenarioFromPractice(args: {
       for (const [idx, item] of batch.entries()) {
         if (item.status === 'rejected') {
           if (isCancelledError(item.reason, signal)) return { ok: false, cancelled: true, reason: 'cancelled' };
-          return { ok: false, reason: `1-minute prices for ${need[i + idx] ?? 'a market'} did not arrive` };
+          return { ok: false, reason: `1-minute prices for ${nameOf(need[i + idx] ?? 'a market')} did not arrive` };
         }
       }
     }
@@ -856,7 +858,7 @@ export async function buildScenarioFromPractice(args: {
 
     const unsupported = [...activeCoins].filter((c) => !listedSet.has(c)).sort();
     if (unsupported.length > 0) {
-      skippedNotes.push(`${formatUtcMoment(effectiveFrom)} held unpriced market ${unsupported.join(', ')}`);
+      skippedNotes.push(`${formatUtcMoment(effectiveFrom)} held unpriced market ${unsupported.map(nameOf).join(', ')}`);
       continue;
     }
     if (activeCoins.size > MAX_MARKETS) {
@@ -1021,7 +1023,7 @@ export async function buildScenarioFromPractice(args: {
     }
 
     if (missingCoinEntry !== null) {
-      skippedNotes.push(`${missingCoinEntry} entry price at ${formatUtcMoment(startMs)} could not be verified`);
+      skippedNotes.push(`${nameOf(missingCoinEntry)} entry price at ${formatUtcMoment(startMs)} could not be verified`);
       continue;
     }
     if (initialPositions.length === 0) continue;
@@ -1146,7 +1148,7 @@ export async function buildScenarioFromPractice(args: {
     return {
       ok: false,
       failure: 'no_window',
-      words: `No complete ten minutes were found while your ${tradeBounds.tradeCoin} trade was open.`,
+      words: `No complete ten minutes were found while your ${nameOf(tradeBounds.tradeCoin)} trade was open.`,
     };
   }
   if (totalCompared === 0) {

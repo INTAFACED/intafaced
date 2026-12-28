@@ -5,11 +5,11 @@ import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { still } from '../../base/still.ts';
-import type { Account, Event, Exit, Known, Live, Plug, Position, Trade } from '../../plug.ts';
+import type { Account, Event, Exit, Known, Live, Order, Plug, Position, Trade } from '../../plug.ts';
 import type { Line as Sentence, Soon } from '../../plug/lines.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
 import { cell } from '../../live/cell.ts';
-import { While as WhileOnMac } from '../glass/home.tsx';
+import { GlassHome, While as WhileOnMac } from '../glass/home.tsx';
 import { PhoneHome, While as WhileOnPhone } from '../phone/home.tsx';
 import { BehindSheet } from '../phone/pool.tsx';
 import { Line } from '../sheet/moment.ts';
@@ -232,5 +232,46 @@ describe.each<[string, () => JSX.Element]>([
       expect(said).toContain('ETH sold');
       expect(said).not.toContain('hit its');
     }
+  });
+});
+
+describe('the right side of the computer’s Home on the next visit, before the account is read', () => {
+  const visit = (kept: Partial<NonNullable<Plug['seen']>>) => {
+    const positions = cell<readonly Position[]>({ is: 'loading' }),
+      orders = cell<readonly Order[]>({ is: 'loading' }),
+      seen = partial<NonNullable<Plug['seen']>>({ holdings: none, account: nothing, positions, orders, ...kept });
+    return { positions, orders, plug: plugOf({ positions, orders, seen }) };
+  };
+  const old = <T,>(value: T): Live<T> => still<T>({ is: 'old', value, at: 0 }),
+    home = () => <GlassHome under={false} dock={null} />,
+    card = (box: HTMLElement, name: string) => box.querySelector(`[aria-label="${name}"]`);
+
+  // Catches: "Comes next" stretched down the whole column until the account was read, for who had no open trade (#19886).
+  it('has "Moving most" from the first moment where no trade was open last time, also while the account can’t be read', async () => {
+    const { plug, positions, orders } = visit({ positions: old([]), orders: old([]) });
+    await on(plug, home, async (box) => {
+      const movers = card(box, 'Moving most');
+      expect(movers).not.toBeNull();
+      expect(card(box, 'Comes next')!.className).toContain('short');
+      expect(card(box, 'Open trades')).toBeNull();
+      await act(async () => positions.set({ is: 'unknown', why: 'It could not be read.' }));
+      expect(card(box, 'Moving most')).toBe(movers);
+      await act(async () => {
+        positions.set(is([]));
+        orders.set(is([]));
+      });
+      expect(card(box, 'Moving most')).toBe(movers);
+    });
+  });
+  it('has the orders of last time in "Comes next" and says that the newest are being read', async () => {
+    const waits = partial<Order>({ id: 'o', market: 'ETH-PERP', side: 'buy', price: '2500', size: '1', filled: '0' });
+    const { plug } = visit({ positions: old([]), orders: old([waits]) });
+    await on(plug, home, async (box) => {
+      expect(card(box, 'Comes next')!.querySelectorAll('.soon')).toHaveLength(1);
+      expect(card(box, 'Comes next')!.textContent).toMatch(/As of|Reading the newest/);
+    });
+  });
+  it('waits with it where nothing is known of a last visit', async () => {
+    await on(visit({}).plug, home, async (box) => expect(card(box, 'Moving most')).toBeNull());
   });
 });

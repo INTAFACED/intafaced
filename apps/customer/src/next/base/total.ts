@@ -2,9 +2,9 @@ import { add, apportion, cmp, isZero, mul, round, sign, sub } from './dec.ts';
 import type { Gap, Place, Where } from '../plug/money.ts';
 import type { Account, Dec, Holding, Known, Position } from '../plug.ts';
 
-/** A partial account can carry a placeholder even when the rest of the account is current. */
+/** What may leave carries a placeholder where nobody knows it, even when the rest of the account is current. */
 export const accountAmount = (a: Account | null, field: 'equity' | 'withdrawable'): Dec | null =>
-  !a || a.unread?.includes(field) ? null : (a[field] ?? null);
+  !a || (field === 'withdrawable' && a.unread?.includes(field)) ? null : (a[field] ?? null);
 
 /** What an account shows as its total. Null: the exchange gave no such figure, and what it gave is a part of it, so nobody may read it as the whole. */
 export const totalOf = (a: Account): Dec | null => a.everything ?? (a.forCoins && a.inTrading === null ? null : accountAmount(a, 'equity'));

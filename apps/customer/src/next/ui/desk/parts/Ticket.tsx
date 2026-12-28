@@ -745,7 +745,9 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                 disabled={!t.a}
                 onClick={() => {
                   t.unitTo(t.unit);
-                  t.sizeTo(byLoss ? (riskOf(t.a!, share) ?? '') : round(mul(t.a!.equity, share, 'floor'), 2, 'floor'));
+                  const { equity } = t.a!;
+                  const of = byLoss ? riskOf(t.a!, share) : equity && round(mul(equity, share, 'floor'), 2, 'floor');
+                  t.sizeTo(of ?? '');
                 }}
               >
                 {word}

@@ -1,8 +1,7 @@
 /** What stands to be lost without a stop, for the form that sets one. */
-import { behindEach } from '../../base/aside.ts';
+import { behindEach, worthBehind } from '../../base/aside.ts';
 import { max, neg, sign } from '../../base/dec.ts';
 import { stopNoun } from '../../base/stop-words.ts';
-import { accountAmount } from '../../base/total.ts';
 import { ownBehind } from '../../base/worst-day.ts';
 import type { Account, Danger, Dec, MarketId, Position, Side } from '../../plug.ts';
 import { cash } from './kit.tsx';
@@ -40,7 +39,7 @@ export const withoutOne = (dangers: readonly Danger[] | null | undefined, { mark
 
 /**
  * The least a trade in this market can bring from now on: what stands behind it is all that can go. That is the one in `open`, or a new one where `open`
- * names none there. An isolated trade has its own money, every other one what the isolated trades leave of the account. Null: that isn't known.
+ * names none there. An isolated trade has its own money, every other one what the isolated trades leave of the money that its market can use. Null: that isn't known.
  */
 export function mostLost(account: Account | null | undefined, market: MarketId, open: readonly Position[] | null | undefined): Dec | null {
   const held = open?.find((one) => one.market === market);
@@ -51,5 +50,5 @@ export function mostLost(account: Account | null | undefined, market: MarketId, 
   const all = [...(open ?? []), { market, marginMode: 'cross', margin: '0', profit: '0' } as const];
   const shared = account ? (behindEach(account, all)[market] ?? null) : null;
   // Nothing left for the others means that the figures don't fit together. What is certain then: no more can go than there is.
-  return shared && neg(sign(shared) > 0 ? shared : max(accountAmount(account!, 'equity') ?? '0', '0'));
+  return shared && neg(sign(shared) > 0 ? shared : max(worthBehind(account!, market) ?? '0', '0'));
 }

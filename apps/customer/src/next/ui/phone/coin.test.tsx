@@ -7,7 +7,8 @@ import { still } from '../../base/known.ts';
 import type { Market, Plug, Position, Preview, Quote } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
-import { CloseHalf, Mine } from './coin.tsx';
+import { CloseHalf } from '../columns/close-half.tsx';
+import { Mine } from './coin.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

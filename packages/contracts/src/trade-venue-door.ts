@@ -632,7 +632,15 @@ export const venueAccountSummarySchema = z.object({
   whole: maybeKnown(signedDecimalSchema).optional(),
   dexEquity: maybeKnown(
     z
-      .array(z.object({ dex: z.string().min(1), asset: z.string().min(1), equity: signedDecimalSchema }))
+      .array(
+        z.object({
+          dex: z.string().min(1),
+          asset: z.string().min(1),
+          equity: signedDecimalSchema,
+          /** Not there: a service from before this field answered, so it isn't known. */
+          usedMargin: decimalSchema.optional(),
+        }),
+      )
       .refine((rows) => new Set(rows.map((row) => row.dex)).size === rows.length),
   ).optional(),
   cross: z
@@ -953,6 +961,8 @@ export const venueTickerRowSchema = z.object({
   spread: decimalSchema.nullable(),
   mark: decimalSchema.nullable().optional(),
   index: decimalSchema.nullable().optional(),
+  /** Its live prices are away: when `mark` came, the last one. Left out while they come in. */
+  pricesOf: isoTime.optional(),
   open: decimalSchema.nullable().optional(),
   change: signedDecimalSchema.nullable().optional(),
   changePct: signedDecimalSchema.nullable().optional(),

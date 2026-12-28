@@ -231,33 +231,25 @@ describe('worst-day unprotected risk math', () => {
     expect(shortFallback.words).not.toContain('auto-sell');
   });
 
-  it('never caps a second-list (HIP-3) cross position with main-list equity', () => {
-    const secondListPos: Pick<Position, 'market' | 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'> = {
-      market: 'xyz:NVDA-PERP',
-      side: 'long',
-      mark: '180',
-      marginMode: 'cross',
-      margin: '1800',
-      profit: '0',
-    };
-    // Main list only has $100 equity, while this xyz: position is backed by xyz's own margin account ($5,000).
-    // Default equityCoversMarket is false for colon-prefixed markets, so main-list $100 never understates the $1,800 10% fall.
-    const withoutListEquity = maxRealLossForPosition(secondListPos, '100', '100');
-    expect(withoutListEquity).toBe('18000');
-    const result = unprotectedLine({
-      coin: 'NVDA',
-      side: 'long',
-      bareSize: '100',
-      mark: '180',
-      kind: 'no-stop',
-      maxLoss: withoutListEquity,
-      worstDay: null,
-    });
-    expect(result.words).toBe('Your NVDA trade has no auto-sell; a 10% drop would cost $1,800. Want one?');
+  // Catches: $1,800 for a trade that may have only $100 behind it, because nobody had said what lies behind it.
+  it('names no loss while nobody knows what stands behind a trade, and the size of the trade never stands in for it', () => {
+    const pos = { side: 'long', mark: '180', marginMode: 'cross', margin: '1800', profit: '0' } as const;
+    const said = (maxLoss: string | null) =>
+      unprotectedLine({ coin: 'NVDA', side: 'long', bareSize: '100', mark: '180', kind: 'no-stop', maxLoss, worstDay: null });
+    expect(maxRealLossForPosition(pos, '100', null)).toBeNull();
+    expect(maxRealLossForPosition({ ...pos, side: 'short' }, '100', null)).toBeNull();
+    expect(maxRealLossForPosition({ ...pos, marginMode: 'isolated', margin: '' }, '100', '5000')).toBeNull();
+    expect(said(null)).toMatchObject({ cost: null, words: expect.stringContaining('can’t be read right now') });
 
-    // When the caller explicitly provides xyz's own backing equity ($1,200), it caps honestly at $1,200.
-    const withOwnListEquity = maxRealLossForPosition(secondListPos, '100', '1200', null, true);
-    expect(withOwnListEquity).toBe('1200');
+    expect(maxRealLossForPosition(pos, '100', '5000')).toBe('5000');
+    expect(said('5000').words).toBe('Your NVDA trade has no auto-sell; a 10% drop would cost $1,800. Want one?');
+    expect(maxRealLossForPosition(pos, '100', '1200')).toBe('1200');
+    expect(said('1200').words).toBe('Your NVDA trade has no auto-sell; a 10% drop would cost up to $1,200. Want one?');
+    // The exchange's own liquidation price counts what is behind the trade, so what can go there is an answer without it.
+    expect(maxRealLossForPosition(pos, '100', null, '950')).toBe('950');
+    // No price falls below 0.
+    expect(maxRealLossForPosition(pos, '100', '50000')).toBe('18000');
+    expect(maxRealLossForPosition({ ...pos, side: 'short' }, '100', '50000')).toBe('50000');
   });
 
   it('produces the exact same sentence across Home/Desk (leave) and Search line (answerQuestion)', () => {

@@ -715,3 +715,85 @@ describe('incremental KeptLists append on commit', () => {
     }
   });
 });
+
+describe('the list of markets, of which only those that moved are made again', () => {
+  // Catches: an old price, a closed home market shown as open, a passed funding hour or an old fee kept in a row that was thought still.
+  it('says after every step what an exchange that never made a list before says, and keeps the row of a market that stayed as it was', async () => {
+    type World = ReturnType<typeof world>;
+    const priced = (w: World, coin: string, over: { mark?: string; funding?: string | null; openInterest?: string | null }) =>
+      w.venue.onPrices({
+        coin,
+        mark: '100000',
+        oracle: '100001',
+        dayOpen: null,
+        funding: '0.0000125',
+        openInterest: '10',
+        dayBaseVolume: null,
+        dayVolume: null,
+        ...over,
+      });
+    const steps: readonly ((w: World) => unknown)[] = [
+      (w) => w.live('BTC', { bid: '100000', ask: '100010' }),
+      (w) => w.live('HYPE', { bid: '40.1', ask: '40.2' }),
+      (w) => w.live('xyz:TSLA', { bid: '250', ask: '251' }),
+      (w) => priced(w, 'BTC', {}),
+      (w) => priced(w, 'BTC', { funding: '0.00002' }),
+      (w) => priced(w, 'BTC', { funding: null, openInterest: '11' }),
+      (w) => priced(w, 'BTC', { openInterest: null, mark: '100002' }),
+      (w) => w.venue.onAway(['HYPE'], 'the line dropped'),
+      (w) => w.live('HYPE', { bid: '40.1', ask: '40.2' }),
+      (w) => send(w, ann, market('buy', { amount: '60', price: '101000' })),
+      (w) => (w.now = Date.parse('2026-12-22T11:00:00Z')),
+      (w) => (w.now = Date.parse('2026-12-24T17:59:58Z')),
+      (w) => (w.now = Date.parse('2026-12-24T18:00:00Z')),
+      (w) => (w.now = Date.parse('2026-12-25T15:00:00Z')),
+      (w) => (w.now = Date.parse('2026-12-28T15:00:00Z')),
+      (w) => w.venue.list([{ coin: 'HYPE', dex: null, szDecimals: 1, maxLeverage: 5, onlyIsolated: true, marginTiers: [] }]),
+      (w) => w.venue.list([{ coin: 'NEW', dex: null, szDecimals: 0, maxLeverage: 3, onlyIsolated: false, marginTiers: [] }]),
+      (w) => (w.now -= 3_600_000),
+    ];
+    const read = async (w: World) => ({
+      all: (await w.venue.markets(null)).value,
+      anns: (await w.venue.markets(ann.account)).value,
+    });
+    const open = () => world({ start: '10000000' });
+    const w = open();
+    const sessions = new Set<unknown>();
+    const fees = new Set<unknown>();
+    try {
+      for (const [i, step] of steps.entries()) {
+        w.now += 2_000;
+        await step(w);
+        const said = await read(w);
+        const fresh = open();
+        try {
+          for (const again of steps.slice(0, i + 1)) {
+            fresh.now += 2_000;
+            await again(fresh);
+          }
+          const expected = await read(fresh);
+          expect(said).toStrictEqual(expected);
+          expect(said.all.map((m) => Object.keys(m))).toEqual(expected.all.map((m) => Object.keys(m)));
+        } finally {
+          fresh.close();
+        }
+        for (const m of said.all) if (m.session.known) sessions.add(m.session.value.state);
+        for (const m of said.anns) if (m.symbol === BTC && m.takerFeeBps.known) fees.add(f(m.takerFeeBps.value));
+      }
+      expect(sessions).toEqual(new Set(['open', 'off_hours']));
+      expect(fees).toEqual(new Set(['4.5', '4']));
+
+      const before = (await read(w)).all;
+      w.now += 2_000;
+      expect((await read(w)).all).toBe(before);
+      w.prices('BTC', '100500');
+      w.now += 2_000;
+      const after = (await read(w)).all;
+      const moved = after.filter((m, i) => m !== before[i]).map((m) => m.symbol);
+      expect(moved).toEqual([BTC, 'BTC-USDC']);
+      expect(after.every((m) => Object.isFrozen(m))).toBe(true);
+    } finally {
+      w.close();
+    }
+  });
+});
