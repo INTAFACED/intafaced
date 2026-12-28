@@ -259,7 +259,7 @@ function Film({
       />
       {on && ((stands === 'rests' && !paused.current) || stands === 'still')
         ? page.tries?.map(({ words: one, at, own: theirs }) =>
-            at && (own || !theirs) ? (
+            own || !theirs ? (
               <button
                 key={one}
                 type="button"
@@ -322,7 +322,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
   // The film of the page that comes next is fetched while this one plays, and that of the first page during the welcome.
   useEffect(() => {
     if (!comes()) return;
-    const next = PAGES.slice(at).find((one) => one.film)?.film,
+    const next = PAGES[at]?.film,
       now = PAGES[at - 1]?.film;
     if (!next) return;
     const soon = setTimeout(() => {
@@ -335,8 +335,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
 
   // Their own desk stands in the window where no film does, and from the first thing they say themselves.
   const living = useRef<ReturnType<typeof stands> | null>(null),
-    told = PAGES[at - 1],
-    [says_, said] = useState('');
+    told = PAGES[at - 1];
   const lives = useCallback(async (): Promise<HTMLElement | null> => {
     const desk = await deskComes(),
       slot = films.current;
@@ -358,24 +357,10 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
     },
     [at, told, lives],
   );
-  const asks = useCallback(
-    (words: string) => {
-      said(words);
-      void tries(words);
-    },
-    [tries],
-  );
   const here = useRef(at);
   useLayoutEffect(() => {
     here.current = at;
-    said('');
-    if (!told || told.film) return;
-    hand.current = null;
-    see(at);
-    // The window is as large as it gets by then.
-    const soon = setTimeout(() => void lives(), calm() ? 0 : 420);
-    return () => clearTimeout(soon);
-  }, [at, told, lives]);
+  }, [at]);
   // It goes once another picture stands under it.
   useLayoutEffect(
     () => () => {
@@ -494,7 +479,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
       before: Ahead | null = around.ahead();
     let off = false;
     const softens = (): void => {
-      const src = PAGES[0]?.film?.first;
+      const src = PAGES[0]?.film.first;
       if (off || calm() || !src) return;
       const first = new Image();
       first.src = src;
@@ -612,7 +597,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
           <section ref={pages} className={small ? 'ar-page' : 'ar-page on'} inert={small}>
             <div ref={films} className="ar-films">
               {PAGES.map((one, i) =>
-                one.film && (Math.abs(i + 1 - at) <= 1 || i + 1 === seen) ? (
+                Math.abs(i + 1 - at) <= 1 || i + 1 === seen ? (
                   <Film
                     key={one.id}
                     page={one}
@@ -622,7 +607,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
                     drawn={drawn}
                     hand={hand}
                     words={wordsOf}
-                    asks={asks}
+                    asks={tries}
                     own={own}
                   />
                 ) : null,
@@ -632,7 +617,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
               {PAGES.map((one, i) => (
                 <div
                   key={one.id}
-                  className={['ar-words', i + 1 === at && 'on', !one.steps.length && !one.tries && 'alone'].filter(Boolean).join(' ')}
+                  className={['ar-words', i + 1 === at && 'on', !one.steps.length && 'alone'].filter(Boolean).join(' ')}
                   inert={i + 1 !== at}
                 >
                   <div className="says">
@@ -648,20 +633,6 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
                       </button>
                     ))}
                   </div>
-                  {one.tries?.some((it) => !it.at) ? (
-                    <div className="ar-tries">
-                      {one.tries.map(({ words }) => (
-                        <button key={words} type="button" className={words === says_ ? 'said' : undefined} onClick={() => asks(words)}>
-                          {words}
-                        </button>
-                      ))}
-                      <button type="button" className="own" onClick={() => void tries('')}>
-                        <kbd>⌘</kbd>
-                        <kbd>K</kbd>
-                        <span>or your own words</span>
-                      </button>
-                    </div>
-                  ) : null}
                 </div>
               ))}
               <div className="ar-hands">

@@ -1,10 +1,17 @@
 /** What the window shows, page by page: its words, and the film each of them goes with. The films are the real app with an example account. */
+import { keys } from '../../base/keys.ts';
 import deskAv1 from './films/desk.av1.bin?url';
 import deskH264 from './films/desk.h264.bin?url';
 import deskFirst from './films/desk.first.webp?url';
 import deskLast from './films/desk.last.webp?url';
 import searchLast from './films/search.last.webp?url';
+import homeAv1 from './films/home.av1.bin?url';
+import homeH264 from './films/home.h264.bin?url';
+import homeFirst from './films/home.first.webp?url';
 import homeLast from './films/home.last.webp?url';
+import marketsAv1 from './films/markets.av1.bin?url';
+import marketsH264 from './films/markets.h264.bin?url';
+import marketsFirst from './films/markets.first.webp?url';
 import marketsLast from './films/markets.last.webp?url';
 import tradesLast from './films/trades.last.webp?url';
 
@@ -22,20 +29,20 @@ export interface Page {
   readonly steps: readonly Step[];
   /** What the film shows, for whoever can't see it. */
   readonly shows: string;
-  /** Without one their own living desk stands in its place. */
-  readonly film?: Film;
+  readonly film: Film;
   /** What they may say themselves, in the desk's real search line. Each works for whoever has no account. */
   readonly tries?: readonly Try[];
 }
 export interface Try {
   readonly words: string;
   /** Where its answer stands in the film's finished picture, in points from its corner: x, y, width, height. Pressed there, it is asked for real. */
-  readonly at?: readonly [number, number, number, number];
+  readonly at: readonly [number, number, number, number];
   /** It comes in one piece, as from a chat. */
   readonly pasted?: true;
   /** It asks about their own trades, so whoever has none here can't press it. */
   readonly own?: true;
 }
+/** Beside each film lies `*.frames.webp`: the film as still pictures, for whoever reads a change to it. The app never loads that one. */
 export interface Film {
   /** Smallest first. The first one that this machine plays without effort is taken. */
   readonly files: readonly { readonly type: string; readonly src: string }[];
@@ -71,8 +78,8 @@ export const PAGES: readonly Page[] = [
   },
   {
     id: 'search',
-    headline: '⌘K does it for you',
-    line: 'Press ⌘K anywhere. Type a few words or paste a trade idea.',
+    headline: `${keys('mod+K')} does it for you`,
+    line: `Press ${keys('mod+K')} anywhere. Type a few words or paste a trade idea.`,
     steps: [],
     shows:
       'The search line, and under it what each sentence brought: ten charts, a trade idea pasted from a chat with its risk worked out, the same trade after its stop was moved, gold, Bitcoin at three times beside its order book, and what a fall would cost.',
@@ -90,19 +97,27 @@ export const PAGES: readonly Page[] = [
   {
     id: 'home',
     headline: 'Everything you have, in one place',
-    line: 'One move shows how every trade and coin would change. Example account shown.',
-    steps: [],
-    shows: 'Home. A hand moves along one line, and what everything is worth, every open trade and every coin answer at once.',
-    film: still(homeLast),
+    line: 'Slide one line. Your total, every trade and every coin answer at once.',
+    steps: [
+      { title: 'If everything falls', line: 'Gold stops first, then Bitcoin.', from: 1.5, to: 6.5 },
+      { title: 'If everything rises', line: 'Three reach their target. Oil stops.', from: 6.5, to: 9.6 },
+    ],
+    shows:
+      'Home, with an example account. A hand slides along one line from now to four percent lower and then to ten percent higher. What everything is worth, every open trade and every coin move with it, and each trade says when it would be stopped or reach its target.',
+    film: of(homeAv1, homeH264, homeFirst, homeLast),
   },
   {
     id: 'markets',
     headline: 'What’s moving more than usual?',
-    line: 'Compare coins, stocks, gold and oil. Open a market and set a price alert.',
-    steps: [],
+    line: 'Coins, US stocks, gold and oil, measured against their usual day.',
+    steps: [
+      { title: 'What moves', line: 'Ethereum: over three times its usual day.', from: 0, to: 3.5 },
+      { title: 'Open it', line: 'Its chart, and how it usually moves.', from: 3.5, to: 6.2 },
+      { title: 'Tell me when', line: 'Pull the line to your price.', from: 6.2, to: 9.8 },
+    ],
     shows:
-      'Markets. Coins, stocks, gold and oil stand beside each other by how far they moved today, gold is opened, and an alert is set at a price.',
-    film: still(marketsLast),
+      'Markets. Coins, stocks, gold and oil are sorted by how far they move today against their usual day. Ethereum leads and is opened, with its chart and how it usually moves, and an alert is pulled to a price on the chart.',
+    film: of(marketsAv1, marketsH264, marketsFirst, marketsLast),
   },
   {
     id: 'trades',
