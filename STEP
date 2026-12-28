@@ -1,3 +1,4 @@
-const pick = async (name) => { await page.getByText(name,{exact:true}).first().click(); await kit.wait(3000); await t.draws(30);
-  const b = await page.locator('body').innerText(); const i = b.lastIndexOf('perpetual'); print('=== '+name); print(b.slice(i-60, i+1500)); print(await t.snap('coin-'+name.replace(/\W/g,''))); };
-await pick('S&P 500'); await pick('Hyperliquid');
+const read = async (rx, tag) => { await page.getByRole('option',{name:rx}).first().click(); await kit.wait(4000); await t.draws(30);
+  const lines = await page.evaluate(() => [...document.querySelectorAll('.past > *, .fact')].map(x => [x.className, x.textContent, x.getAttribute('title')||'', x.offsetParent!==null]));
+  print('=== '+tag); print(lines); print(await t.snap(tag)); };
+await read(/^S&P 500 SP500/, 'sp500'); await read(/^Hyperliquid HYPE/, 'hype');
