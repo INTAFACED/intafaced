@@ -784,6 +784,8 @@ function formatChoice(s: Seen, names: Shelf, raw: string, typed: Row | null): { 
 /** "What if everything falls 10%", asked by somebody who is signed in nowhere and looks at no account: there is nothing to read, so nothing waits for it. */
 function nothingYet(s: Seen, text: string): Row | null {
   if (!WHAT_IF.test(text.trim()) || val(s.plug.who.read())?.as !== 'visitor' || borrowedNow(s.plug)) return null;
+  // With something to do then it is no question but an order that waits, and that needs an account.
+  if (s.plug.waits?.look(text, s.here)?.act) return null;
   return {
     id: 'question',
     title: 'You have no trades here yet. Borrow a public account on Home, or sign in.',
@@ -981,9 +983,12 @@ export function find(s: Seen, words: string): readonly Group[] {
   }
   const offers = deeds(s, names);
   // Somebody who isn't signed in has no trades that could be read in a moment, no day whose loss a limit could count,
-  // and nothing an alert could be kept with: there is one step to take.
+  // and nothing an alert or a waiting order could be kept with: there is one step to take.
   const signIn =
-    (typedNow?.id === 'limit' || typedNow?.id === 'alert' || (line?.off && /can’t be read right now/.test(line.off))) &&
+    (typedNow?.id === 'limit' ||
+      typedNow?.id === 'alert' ||
+      typedNow?.id === 'wait' ||
+      (line?.off && /can’t be read right now/.test(line.off))) &&
     val(s.plug.who.read())?.as === 'visitor'
       ? offers.find((x) => x.row.id === 'do:in')?.row
       : undefined;
@@ -1479,16 +1484,22 @@ function start(s: Seen, names: Shelf): readonly Group[] {
   const line = (text: string | undefined, note: string): Row | null =>
     text ? row(s, `more:${text}`, text, note, { is: 'more', line: text }) : null;
   const waits = plug.waits && val(plug.waits.read()),
-    base = here?.kind === 'perp' && here.open ? here.base.toLowerCase() : 'btc';
+    base = here?.kind === 'perp' && here.open ? here.base.toLowerCase() : 'btc',
+    // Without an account no order can wait or go out, but a desk can be built.
+    visitor = val(plug.who.read())?.as === 'visitor',
+    desk = `${base} 1m 15m 4h with book`;
   if (plug.mode !== 'watching')
     out.push(
       ...[
-        [
-          waits && !waits.length ? line(plug.waits!.look('if ', s.here)?.next[0], 'Waits until it happens') : null,
-          s.mine.kept.words.some((w) => 'line' in w)
-            ? null
-            : line(`long ${base} $500 stop 1% target 2%`, `Your own word with ${keys('mod+S')}`),
-        ].filter((r): r is Row => !!r),
+        (visitor
+          ? [saidRow(s, desk) ? line(desk, 'Builds this desk') : null]
+          : [
+              waits && !waits.length ? line(plug.waits!.look('if ', s.here)?.next[0], 'Waits until it happens') : null,
+              s.mine.kept.words.some((w) => 'line' in w)
+                ? null
+                : line(`long ${base} $500 stop 1% target 2%`, `Your own word with ${keys('mod+S')}`),
+            ]
+        ).filter((r): r is Row => !!r),
       ]
         .filter((rows) => rows.length)
         .map((rows) => ({ title: 'Type it', rows })),
