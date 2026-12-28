@@ -1,9 +1,10 @@
-await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape');
-await t.page.keyboard.press('Control+k'); await kit.wait(700); await t.page.keyboard.type('sign out'); await kit.wait(1200);
-await t.page.keyboard.press('Enter'); await kit.wait(1500);
-await t.page.keyboard.press('Control+Enter'); await kit.wait(7000);
-await t.page.goto(new URL('/trade/futures?symbol=BTC-PERP', t.page.url()).href); await kit.wait(6000);
-print((await t.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,300));
-await t.page.keyboard.press('Control+k'); await kit.wait(2000);
-await t.snap('visitor-desk-empty');
-print('EMPTY', (await t.page.getByRole('option').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')));
+await t.page.getByRole('option').filter({ hasText: 'btc 1m 15m 4h with book' }).first().click(); await kit.wait(2000);
+const dlg = async () => { const d = t.page.locator('[role=dialog]'); return (await d.count()) ? (await d.first().innerText()).replace(/\s+/g,' ').slice(0,300) : 'no dialog'; };
+print('after pick', await dlg()); await t.snap('visitor-picked');
+await t.page.keyboard.press('Enter'); await kit.wait(5000);
+print('built', t.page.url().replace(/^https?:\/\/[^/]+/,''), (await t.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,250)); await t.snap('visitor-built');
+for (const q of ['if btc closes the hour below 47600, buy $500 stop 2%', 'if btc goes to 47500', 'long btc $500 stop 1% target 2%']) {
+  await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Control+k'); await kit.wait(800); await t.page.keyboard.type(q); await kit.wait(2000);
+  print(q, '=>', (await t.page.getByRole('option').allInnerTexts()).slice(0,3).map(x=>x.replace(/\s+/g,' ')), await dlg()); await t.snap('visitor-' + q.slice(0,12).replace(/\W+/g,'-'));
+  await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape');
+}
