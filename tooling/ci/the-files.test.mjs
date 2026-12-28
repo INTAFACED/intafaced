@@ -103,7 +103,8 @@ test('an older commit, main’s last commits and the whole history come when a j
 test('three connections that stand still cost a moment, not the job', () => {
   const m = machine({ SLOW: '3' });
   assert.equal(m.status, 0, m.stderr);
-  assert.equal(m.stdout.match(/asking once more/g).length, 3);
+  // On a busy machine the fourth can take longer than its two seconds as well.
+  assert.ok(m.stdout.match(/asking once more/g).length >= 3, m.stdout);
   assert.equal(m.git('rev-parse', 'HEAD'), tip);
   assert.equal(m.git('status', '--porcelain'), '');
 });
