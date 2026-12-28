@@ -554,7 +554,7 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
       all.style.visibility = 'hidden';
       const from = new Image();
       from.src = desk;
-      const late = setTimeout(comes, 900);
+      const late = setTimeout(comes, 2_000);
       from.decode().then(
         () => comes(from),
         () => comes(),

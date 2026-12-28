@@ -23,7 +23,7 @@ const FAR = 30,
 const SOFT = 22,
   CLOSER = 0.06,
   LIFT = 1.25,
-  COLOUR = 0.72;
+  COLOUR = 1.2;
 /** What is left of red in the end. Melted into the green beside it, it would turn into a yellow that stands nowhere on the desk. */
 const WARM = 0.16,
   /** So bright, 0 to 255, only half of a light is left in the end: no price tag may shine through as a blot. */ LOUD = 105;
@@ -49,6 +49,9 @@ const GLASS = {
   ],
   turn: 168,
 } as const;
+
+/** As light, from 0 to 1: whiter than this nothing stays that is larger than a word. */
+const PATCH = 0.07;
 
 type Picture = HTMLImageElement | HTMLCanvasElement | HTMLVideoElement | ImageBitmap;
 const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -229,6 +232,16 @@ function softens(p: Picture, w: number, h: number, soft: number, end: Omit<Tone,
     }
     const k = sigma / soft,
       of = field.of;
+    // What is still white by now is no word but a patch, such as a price tag. It would stay behind as a pale blot.
+    if (layers.length > 2)
+      for (let i = 0; i < of.length; i += 3) {
+        const white = Math.min(of[i]!, of[i + 1]!, of[i + 2]!);
+        if (white <= PATCH) continue;
+        const less = (PATCH + (white - PATCH) * 0.1) / white;
+        of[i]! *= less;
+        of[i + 1]! *= less;
+        of[i + 2]! *= less;
+      }
     // Red goes before it has run into anything.
     const less = Math.max(warm, 1 - k * 3) / red;
     red *= less;
@@ -489,6 +502,7 @@ export interface Way {
 export function enters({ root, desk, glass, words, shade, dark }: Enters): Way {
   const at = root.getBoundingClientRect(),
     is = glass.getBoundingClientRect(),
+    // The window has a size of its own, the page may have another: what is drawn on the pane is in the window's px.
     [w, h] = [glass.offsetWidth, glass.offsetHeight],
     ground = document.createElement('div'),
     holds = document.createElement('div'),
