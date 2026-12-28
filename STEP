@@ -1,10 +1,4 @@
-t = await home('laptop'); page = t.page;
-await t.holdBack('spaces.list', { fail: 503 });
-await page.reload(); await page.waitForTimeout(15000);
-await page.keyboard.press('Escape'); await page.keyboard.press('Control+k');
-const c = page.getByRole('combobox', { name: /Search or say/ }).first();
-const ask = async (q, name) => { await c.fill(q); await page.waitForTimeout(3500); const b = await page.locator('body').innerText(); const i = b.lastIndexOf('Esc'); print('--- '+q+'\n'+b.slice(i, i+600)); if (name) await t.snap(name); };
-await ask('What needs me?', 'l-needs-unread');
-await ask('Am I safe?');
-await ask('what did my stop save me', 'l-stop-q2');
-await page.unrouteAll({ behavior: 'ignoreErrors' }); await page.context().unrouteAll({behavior:'ignoreErrors'});
+const m = async () => (await (await fetch('https://api.hyperliquid-testnet.xyz/info',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'allMids'})})).json());
+let p;
+for (let i = 0; i < 80; i++) { p = await m(); if (+p.BTC <= 48490 || +p.SOL <= 58.75 || +p.ETH <= 1538.6) break; await new Promise(r => setTimeout(r, 5000)); }
+print(new Date().toISOString(), 'BTC', p.BTC, 'SOL', p.SOL, 'ETH', p.ETH);
