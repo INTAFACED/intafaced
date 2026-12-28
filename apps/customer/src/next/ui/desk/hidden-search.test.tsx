@@ -198,7 +198,7 @@ const plug = partial<Plug>({
     lists: live([]) as never,
     inbox: live([]) as never,
   }),
-  waits: { ...live([]), look: (text: string) => (text.startsWith('if sol') ? look : null) } as unknown as Waits,
+  waits: partial<Waits>({ ...live([]), look: (text: string) => (text.startsWith('if sol') ? look : null) }),
   whatIf: (move: Readonly<Record<string, string>>) =>
     ({
       equity: '9877.77',
@@ -309,12 +309,14 @@ test.each(KINDS)('%s: "%s" shows no amount of theirs while amounts are hidden', 
 
 // The drawn answer to "Am I safe?" stands in the search too, and writes its figures with the desk's own ink.
 test('the drawn answer about the whole account shows no amount of theirs while amounts are hidden', async () => {
-  const of = {
+  const of: AccountPicture = {
     of: 'move',
     now: '10011.22',
     after: '9877.77',
     change: '-133.45',
     says: 'Then',
+    unsaid: 'Not known',
+    reading: false,
     parts: [{ key: 'SOL-PERP', name: 'SOL', makes: '-133.45', at: null }],
     rows: [
       {
@@ -334,9 +336,10 @@ test('the drawn answer about the whole account shows no amount of theirs while a
         room: null,
         liquidation: null,
         never: true,
+        leads: false,
       },
     ],
-  } as unknown as AccountPicture;
+  };
   await act(async () => root.render(<Picture of={of} ink={{ cash, price: (_, x) => x, far: () => '1.3%' }} />));
   for (const x of ['$10,011.22', '$9,877.77', '−$133.45', '79.32']) expect(seen()).toContain(x);
   await hide(true);
