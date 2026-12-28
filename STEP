@@ -1,3 +1,3 @@
-await page.getByRole('button',{name:/^BitcoinBTC/}).click({position:{x:40,y:12}}); await page.waitForTimeout(4000);
+await t.go('/deal/BTC-PERP').catch(e=>print(e.message.slice(0,200))); await page.waitForTimeout(4000);
 print(page.url()); await t.snap('coin');
 print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,900));
