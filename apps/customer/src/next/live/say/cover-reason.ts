@@ -54,6 +54,19 @@ const REMARK = /^(?<head>[^,.!;?$%–—]{6,70})(?:,|[.!;]| ?[–—]| - ) ?(?=\
 const DOING =
     /(?<!\p{L})(?!clos|sell|exit|cash|bail|mov|tak|pull|cut|gett|stop|dump)\p{L}{3,}ing (?:out|up|down|off|back|in)(?: (?:from|of|for|to))?(?!\p{L})/giu,
   idle = (x: string): boolean => !OF_THE_ORDER.test(x.replace(DOING, ' ')) && !names(x).length && !/\d/.test(x);
+const SINKS = w(
+    '(?:go(?:es|ing)?|head(?:s|ing|ed)?|com(?:es|ing)|turn(?:s|ing)?|slid(?:es|ing)|mov(?:es|ing)) (?:down|south|lower)|fall(?:s|ing)?|drop(?:s|ping)?|sink(?:s|ing)?|crash(?:es|ing)?|tank(?:s|ing)?|(?:geht|rutscht|stürzt)(?: \\p{L}+){0,2} (?:runter|ab|nach unten|bergab)|fällt|sinkt|fallen|sinken',
+  ),
+  CLIMBS = w(
+    '(?:go(?:es|ing)?|head(?:s|ing|ed)?|turn(?:s|ing)?|mov(?:es|ing)) (?:up|north|higher)|ris(?:es?|ing)|climb(?:s|ing)?|rall(?:y|ies|ying)|soar(?:s|ing)?|geht(?: \\p{L}+){0,2} (?:rauf|hoch|nach oben|bergauf)|steigt|steigen',
+  ),
+  SIDED = w(
+    'long|short\\p{L}*|sell\\p{L}*|verkauf\\p{L}*|close|exit|schließ\\p{L}*|out|raus|zu|stopp?|target|alert|cancel|coins?|münzen|half|hälfte',
+  ),
+  NOT_SO = w("not|nicht|won[’']?t|never|nie|kein\\p{L}*|no|stopp?ed|if|wenn|or|oder|but|aber"),
+  /** "Put 300 on that". */
+  ON_THAT =
+    /^(?:(?:just|i[’']?ll|i|let[’']?s|please|bitte|go ahead and|can you|could you) )*(?:put|stick|bet|throw|chuck|drop|place|setz|steck|wett|pack)(?:e|en)? (?:me |mir |bitte |mal )*(?<n>(?:\$ ?)?\d[\d.,]*(?: ?(?:\$|dollars?|bucks))?) (?:on|in|into|auf|behind|dafür|darauf|drauf)(?: (?:that|it|this|das|den|die))?(?<then>,? (?:at|with|mit|bei) .{2,60})?[\s.!]*$/iu;
 export function withoutReason(typed: string): string {
   if (typed.length > 320) return typed;
   let sentence = typed.replace(PREFIX, '').replace(WHAT_FOR, '').replace(WHILE, '').replace(ON_SCREEN, '');
@@ -78,7 +91,13 @@ export function withoutReason(typed: string): string {
   if (m && !ORDERS.test(m['why']!)) {
     const why = names(m['why']!),
       then = m['then']!;
-    if (names(then).length || !why.length) said = then;
+    // "I think oil is going down, so put 300 on that": which way it goes stands in the reason, and is no mere reason.
+    const [down, up] = [SINKS, CLIMBS].map((x) => x.test(m['why']!)),
+      on = ON_THAT.exec(then)?.groups;
+    if ((down || up) && !SIDED.test(then)) {
+      if (on && down !== up && new Set(why.map((x) => x.toLowerCase())).size === 1 && !NOT_SO.test(m['why']!))
+        said = `${down ? 'short' : 'long'} ${why[0]!} with ${on['n']!}${on['then'] ?? ''}`;
+    } else if (names(then).length || !why.length) said = then;
     else if (new Set(why.map((x) => x.toLowerCase())).size === 1 && IT.test(then)) said = then.replace(IT, `my ${why[0]!} trade`);
     // "My brother says short oil, so 60 dollars short": what of, stands before it.
     else if (

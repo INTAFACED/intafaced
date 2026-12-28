@@ -101,6 +101,8 @@ function mentions(sentence: string, called: (word: string) => string | null, bas
     return [{ kind, stays }];
   });
 }
+const PIECE =
+  /(?<!\p{L})(?:stück(?:chen)?|teil|rest|bisschen|hälfte|piece|part|bit|some|half|slice|portion)(?: (?:von|vom|of|meines|des|my|the))+(?!\p{L})/iu;
 /**
  * The coins or the trade: what is to go, by the words beside it. Null: both, or nothing says it. "Four of my twelve spot coins out, the trade stays" are
  * the coins, and so is "sell it, but leave the trade alone".
@@ -116,6 +118,8 @@ export function kindSaid(all: readonly Market[], sentence: string, base: string)
     stay = new Set(found.filter((m) => m.stays).map((m) => m.kind));
   if (go.size === 1) return [...go][0]!;
   if (go.size > 1 || stay.size !== 1) return null;
+  // "Keep a small piece of my Bitcoin long, so shut only half": it is that one all the same.
+  if (PIECE.test(sentence)) return [...stay][0]!;
   return stay.has('coin') ? 'trade' : 'coin';
 }
 
@@ -235,10 +239,13 @@ function paid(wants: readonly Want[], sentence: string, read: (line: string) => 
 }
 /** "A performance review of eth please": something is closed, and no word of the sentence ends, sells or lessens anything. */
 const LISTED = /(?<!\p{L})(?:gib|geb|druck|spuck|liste?|zähl)(?:e|en)? .* (?:aus|auf)(?!\p{L})/iu;
+/** "That's it, Schluss für heute": the day is over, and no trade is. */
+const DAY_OVER =
+  /(?<!\p{L})(?:schluss|feierabend|fertig|genug|done|finished|over|out|off|end|ende)(?: (?:für|for|mit)?)? ?(?:heute|today|tonight|the day|the night|now)(?!\p{L})/giu;
 export const deedless = (sentence: string, heard: Heard): boolean =>
   heard.wants.some((k) => k.is !== 'ask' && k.line.startsWith('close ')) &&
   // "Gib mir meine Trades aus": listed, and none of them is closed.
-  !SHUTS.test(sentence.replace(LISTED, ' ')) &&
+  !SHUTS.test(sentence.replace(LISTED, ' ').replace(DAY_OVER, ' ')) &&
   !/\d|%|prozent|percent/iu.test(sentence) &&
   !HALF.test(sentence) &&
   !PART.test(sentence);

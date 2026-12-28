@@ -32,6 +32,58 @@ export const TELEGRAM: readonly Way[] = [
     '(?<=\\p{L}{2,}),? (?:my )?(?:dear|love|darling|sweetie|honey|mate|buddy|pal|bro|dude|boss|chief|coach|schatz|liebes|alter|digga|kumpel)[\\s.!]*$',
     () => '',
   ),
+  // "Beende doch bitte meinen Bitcoin-Trade": small words behind the verb.
+  way(
+    '(?<=(?:^|[,.:;] ?)(?:(?:bitte|ok|ja|und|dann|jetzt) )*(?:beend|schließ|schliess|verkauf|kauf|mach|hol|nimm|setz|leg|stell|zieh|streich|lösch|stornier|reduzier|halbier|dreh|zeig)(?:e|en)? )(?:(?:doch|bitte|mal|eben|kurz|einfach|schnell) )+(?=(?:mir |uns )?(?:mein|die |den |das |alle |für |ein|\\d|\\$))',
+    () => '',
+  ),
+  way('(?<=(?:position|trade|bet) )(?:of|on) (?=(?:crude|oil)(?!\\p{L}))', () => 'in '),
+  way('(?<=(?:like|want|need) to )hold (?=(?:an? )?(?:long|short) (?:position|trade))', () => 'open '),
+  way(`(?<!\\p{L})both (?:of )?(?:my |the )?(?<x>${NAMES})s(?=[\\s.!]*$)`, (g) => `both my ${g['x']!} things`),
+  way('(?<!\\p{L})(?:best|top|strongest) performer(?<s>s)?(?!\\p{L})', (g) => `biggest winner${g['s'] ?? ''}`),
+  way('(?<!\\p{L})(?:worst|weakest) performer(?<s>s)?(?!\\p{L})', (g) => `biggest loser${g['s'] ?? ''}`),
+  // "Den Rest, das freie Geld, komplett in Gold".
+  way(
+    '^(?:den |the )?rest, (?:das|mein|the|my) (?:freie[s]?|free) (?:geld|cash|money),? (?:komplett |ganz |all |alles )?',
+    () => 'mein ganzes freies Geld ',
+  ),
+  // "A last lift, close …": the last of something else.
+  way(
+    '^(?:just )?(?:a|one|ein(?:e|en)?|noch ein(?:e|en)?) (?:last|final|letzte[rnms]?) (?!trades?|positions?|orders?|longs?|shorts?|bets?|one)\\p{L}+[,:] (?=\\p{L})',
+    () => '',
+  ),
+  // "Close whatever is profitable": all of those, and never only one of them.
+  way(
+    '(?<!\\p{L})(?:whatever|everything|anything|whichever ones?|all|any)(?: (?:trades?|one|ones|positions?))?(?: (?:that|which))?(?:[’\\x27]?s| is| are)(?: (?:currently|still|now|actually))? (?:(?<w>profitable|in (?:the )?(?:profit|green|plus|black)|green|winning|making money)|(?<l>unprofitable|in (?:the )?(?:loss|red|minus)|red|losing(?: money)?|under ?water))(?!\\p{L})',
+    (g) => `all my ${g['w'] ? 'winning' : 'losing'} trades`,
+  ),
+  way(
+    `^(?:(?:please|bitte|just)[, ]+)*(?:close|exit|shut|dump) (?:my |the )?(?<k>longs|shorts) only${END}`,
+    (g) => `close all my ${g['k']!}`,
+  ),
+  // "Nur Gold und Nvidia sollen offen bleiben, Rest zu".
+  way(
+    `^(?:nur|only|just) (?<a>${NAMES}(?:(?:, | und | and | & )${NAMES}){0,3}) (?:sollen?|dürfen|darf|should|can|may) (?:offen )?(?:bleiben|stay|remain)(?: open)?,? (?:und |and )?(?:(?:der |the )?rest|(?:alles|everything) (?:andere|else))(?: (?:kommt|can|soll|should))? (?:zu|weg|raus|close|closed|out|go|gets closed)${END}`,
+    (g) => `close all my trades except ${g['a']!}`,
+  ),
+  // "Vom Ripple verkauf ich 400": of what they have.
+  way(
+    `^(?:vom|von (?:den|meinen|meinem)) (?<x>${NAMES})(?:[- ](?:coins?|münzen|bestand))? (?:verkauf(?:e)?|geb(?:e)?) ich (?<n>\\d[\\d.,]*\\d|\\d)(?: (?:stück|ab|her))*(?:, (?:mach das|bitte|danke))?${END}`,
+    (g) => `verkaufe ${g['n']!} von meinen ${g['x']!} coins`,
+  ),
+  // "Hiermit widerrufe ich den Kaufauftrag über Bitcoin", "no more XRP short order", "den 30er LINK-Kauf canceln wir".
+  way(
+    `^(?:hiermit )?(?:widerrufe|storniere|streiche|kündige) ich (?:hiermit )?(?:den|meinen) (?:kauf|verkaufs?)?-?(?:auftrag|order) (?:über|für|auf|von|zu) (?<x>${NAMES})${END}`,
+    (g) => `cancel my ${g['x']!} order`,
+  ),
+  way(
+    `^(?:in other words,? |so,? |ok,? )*(?:no more|i don[’\\x27]?t want (?:the|that|my)|kein(?:en)?) (?<x>${NAMES})(?:[- ](?:long|short|buy|sell|kauf|verkauf))?[- ](?:order|auftrag)(?: (?:anymore|any more|mehr))?${END}`,
+    (g) => `cancel my ${g['x']!} order`,
+  ),
+  way(
+    `^(?:den|the|my|meinen) (?<p>\\d[\\d.,]*)(?:er)? (?<x>${NAMES})[- ](?:kauf|verkauf|buy|sell|bid|order|auftrag) (?:canceln|stornieren|streichen|löschen) wir${END}`,
+    (g) => `cancel my ${g['x']!} order at ${g['p']!}`,
+  ),
   // "Raise the leverage of my Bitcoin long": to how much is asked.
   way(
     `^(?:(?:please|bitte)[, ]+)*(?:raise|increase|lower|reduce|change|up|bump|cut|erhöh|senk|änder)(?:e|en)? (?:the |my |den |meinen )?(?:leverage|lev|hebel) (?:of|on|for|von|bei|beim|vom) (?:my |the |mein\\p{L}* |dem )?${X}(?:[- ](?<k>${KIND}))?${END}`,

@@ -21,7 +21,7 @@ const START = '(?<=^|[.!?;:,–—-]\\s{0,2}|(?:^|\\s)(?:and|und|so|also|aber|bu
     'giu',
   ),
   DE_ASKS = new RegExp(
-    `${START}(?:(?:k(?:ö|oe)nnten|k(?:ö|oe)nntest|k(?:ö|oe)nnte|k(?:ö|oe)nnt|k(?:ö|oe)nnen|kannst|kann|w(?:ü|ue)rden|w(?:ü|ue)rdest|w(?:ü|ue)rde|d(?:ü|ue)rften|d(?:ü|ue)rfte|darf|d(?:ü|ue)rfen|magst|m(?:ö|oe)chtest|wollen|wollten) (?:sie|du|wir|ich|man) )${SOFT}(?=[\\p{L}\\d$])`,
+    `${START}(?:(?:k(?:ö|oe)nnten|k(?:ö|oe)nntest|k(?:ö|oe)nnte|k(?:ö|oe)nnt|k(?:ö|oe)nnen|kannst|kann|w(?:ü|ue)rden|w(?:ü|ue)rdest|w(?:ü|ue)rde|d(?:ü|ue)rften|d(?:ü|ue)rfte|darf|d(?:ü|ue)rfen|magst|m(?:ö|oe)chtest|wollen|wollten) (?:sie|du|wir|ich|man) |(?:kannst|k(?:ö|oe)nntest) (?=(?:bitte|mal|einfach|kurz) ))${SOFT}(?=[\\p{L}\\d$])`,
     'giu',
   ),
   DE_ZU = new RegExp(

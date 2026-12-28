@@ -3,6 +3,7 @@
  * Bitcoin", "scrap my buy orders", "turn everything that is short". And the one of two that a figure tells apart: "the 0.6 Ether" of somebody with 0.6 of the
  * coins and 1.2 in the trade. Each is put by its name into plain words; where a word has no place in them, the sentence stays as it was.
  */
+import { kinds2 } from './cover-kinds';
 import { NAMES } from './cover-lists';
 import { ends } from './cover-bounds';
 import { pickedCoins, pickedKind, pickedOrders } from './cover-pick';
@@ -176,12 +177,12 @@ function bothOf(s: Mine, all: readonly Market[], sentence: string): string {
   const left = sentence
     .replace(NAME, ' ')
     .replace(
-      /(?<!\p{L})(?:close|sell|dump|exit|get (?:me )?out|get rid|schlie(?:ß|ss)\p{L}*|verkauf\p{L}*|raus|weg|zu|mach|dicht|out|cash|end|beenden|auflösen|dump|flatten)(?!\p{L})/giu,
+      /(?<!\p{L})(?:close|sell|dump|exit|get (?:me )?out|get rid|schlie(?:ß|ss)\p{L}*|verkauf\p{L}*|raus|weg|zu|zumachen|dichtmachen|mach|dicht|out|cash|end|beenden|auflösen|dump|flatten)(?!\p{L})/giu,
       ' ',
     );
   if (left.replace(/\s+/g, '') === sentence.replace(NAME, ' ').replace(/\s+/g, '')) return sentence;
   return words(left).every((x) =>
-    /^(?:my|the|mein\p{L}*|die|den|das|both|beides?|coins?|münzen|too|as|well|auch|and|und|trade|long|short|things?|stuff|sachen|positions?|of|in|with|mit|alles|everything|all|it|them|komplett|completely|ganz|now|jetzt|please|bitte|ones?|kram|also|exposure|story|whole|ganze[nrs]?|posten|bestand|wette|bet|plus|samt|spot|leveraged|bei|entire|b)$/iu.test(
+    /^(?:my|the|mein\p{L}*|die|den|das|both|beides?|coins?|münzen|too|as|well|auch|and|und|trade|long|short|things?|stuff|sachen|positions?|of|in|with|mit|alles|everything|all|it|them|komplett|completely|ganz|now|jetzt|please|bitte|ones?|kram|also|exposure|story|whole|ganze[nrs]?|posten|bestand|wette|bet|plus|samt|spot|leveraged|bei|entire|b|s)$/iu.test(
       x,
     ),
   )
@@ -298,9 +299,16 @@ function grouped(s: Mine, all: readonly Market[], sentence: string): string {
 }
 
 /** "Cash in when up 25 dollars": with one trade open there is one it can be. */
+const THEIR_ONE = /(?<!\p{L})(?:my|the|mein(?:e[nmrs]?)?|de[nmr]|die) (?:open |offene[nr]? )?(?:long|short|trade|position)(?!\p{L})/iu,
+  WAY_OF_IT = /long|short/iu,
+  theOne = (s: Mine): string => `my ${baseOf(s.pos[0]!.market)} ${s.pos[0]!.dir === 1 ? 'long' : 'short'}`;
 const alone = (s: Mine, sentence: string): string =>
   s.pos.length === 1 && !s.unread && !/\?\s*$/.test(sentence) && ![...sentence.matchAll(NAME)].length && ends(sentence).length
-    ? `${sentence.replace(/[\s.!]+$/u, '')} on my ${baseOf(s.pos[0]!.market)} ${s.pos[0]!.dir === 1 ? 'long' : 'short'}`
+    ? THEIR_ONE.test(sentence)
+      ? sentence.replace(THEIR_ONE, (x) =>
+          WAY_OF_IT.exec(x)?.[0].toLowerCase() === (s.pos[0]!.dir === 1 ? 'short' : 'long') ? x : theOne(s),
+        )
+      : `${sentence.replace(/[\s.!]+$/u, '')} on ${theOne(s)}`
     : sentence;
 
 /** "The LINK order: 50 now, not 30", "beim Solana-Verkauf lieber 70 als 75": the one of the two that stands there today is the size or the price of an order. */
@@ -329,6 +337,7 @@ export function many(s: Mine, all: readonly Market[], sentence: string): string 
     together(s, all, sentence),
     rather(s, all, sentence),
     bothOf(s, all, sentence),
+    kinds2(s, all, sentence),
     which(s, all, sentence),
     coins(s, all, sentence),
     pickedCoins(s, all, sentence),

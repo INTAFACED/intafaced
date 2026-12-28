@@ -256,7 +256,7 @@ INTC intel
 NFLX netflix
 GOLD ~glod,~golf,~gould,gold,golds,~goal,~golden,xau
 SILVER silver,silber,~sliver,~silva,xag
-CL us oil,usoil,crude,crude oil,wti,west texas,american oil,us oel,us crude,rohoel,amerikanisches oel,oel aus amerika,texas oil,light crude
+CL oil,oel,us oil,usoil,crude,crude oil,wti,west texas,american oil,us oel,us crude,rohoel,amerikanisches oel,oel aus amerika,texas oil,light crude
 BRENTOIL brennt oel,brennt,brent,brent oil,brent crude,brentoil,brent oel,~brand oil,brent crude oil,~brend,north sea oil,nordsee oel,~brand oel,brentoel
 SP500 es und pe,es n pe,es und p,s&p,s & p,s&p 500,s & p 500,s and p,s and p 500,s und p,s und p 500,s p 500,snp,snp 500,sp500,spy,s&p500,standard and poors,standard and poor,standard and poors 500,es futures,s n p,s n p 500,s and p five hundred,s&p five hundred,sundp,us 500,s and p500,sandp,sandp 500
 XYZ100 nas duck,nasduck,nastech,nas tech,nastek,nas tack,nas dag,nasdaq,nasdaq 100,nas100,nas 100,ndx,qqq,nas daq,nasdack,nasdac,nazdaq,nas dack,nasdaq100,nasdaq one hundred,~nq,us tech,tech index,nas deck,nasdeck,nestec
@@ -280,9 +280,7 @@ SPX ~spx,spx6900,spx 6900,s p x`
 /** How many words the longest of those names has. */
 const LONGEST = 5;
 const TWICE: Readonly<Record<string, readonly string[]>> = {
-  // Two oils, and two things people call SPX. A price beside it tells which, or it is asked.
-  oil: ['CL', 'BRENTOIL'],
-  oel: ['CL', 'BRENTOIL'],
+  // Two things people call SPX. A price beside it tells which, or it is asked.
   spx: ['SP500', 'SPX'],
 };
 
@@ -909,7 +907,7 @@ const LEADS =
     /^(?:long|short|position|trade|coin|coins|stop|stopp|sl|tp|target|perp|perps|longs|shorts|order|token|tokens|stock|aktie|kaufen|verkaufen|shorten|longen|zu|dicht|halb|zumachen|schliessen|leverage|hebel|thing|ding|raus|weg|limit)$/;
 /** Never a market by a slip of one letter: "apply" is no Apple. */
 const NO_SLIP =
-  /^(?:strips?|apply|ample|geld|silben|selber|lieber|solange|solang|either|neither|other|others|either|esther|weather|teslas?|links|linke|coins?|better|butter|meter|metal|trumpf|golden|hyped?|hyper|people|solar|solid|total|totals|limits?|stops?|there|these|those|think|thinks|thing|things|white|while|which|where|wieder|weiter|leider|deshalb|below|above|about|again|amazing|apples|chain|binary|litter|little|lists?|space|optic|optics|super|storm|store|stock|stocks|story|start|stand|state|steak|stark|staerker|teste[nrst]?|test|tests|based|boden|binden|balance|balanced|coined|gains?|games?|graph|grand|great|green|grass|minus|minute|ampel|money|month|mount|monat|morgen)$/;
+  /^(?:strips?|striped?|stripes|apply|ample|amplify|plain|plains|einen|eigen(?:e[nmrs]?)?|later|layers?|lager|beende|stacks?|stacked|lighten|lighter|autos|lined|proved|proven|canyon|cannon|silber(?:ne)?s|geld|silben|selber|lieber|solange|solang|either|neither|other|others|either|esther|weather|teslas?|links|linke|coins?|better|butter|meter|metal|trumpf|golden|hyped?|hyper|people|solar|solid|total|totals|limits?|stops?|there|these|those|think|thinks|thing|things|white|while|which|where|wieder|weiter|leider|deshalb|below|above|about|again|amazing|apples|chain|binary|litter|little|lists?|space|optic|optics|super|storm|store|stock|stocks|story|start|stand|state|steak|stark|staerker|teste[nrst]?|test|tests|based|boden|binden|balance|balanced|coined|gains?|games?|graph|grand|great|green|grass|minus|minute|ampel|money|month|mount|monat|morgen)$/;
 
 /** Something for somebody. */
 const GIVES = /^(?:get|grab|give|buy|pick|fetch|bring|put|let|sell|make|tell|of|for|with)$/;
@@ -985,8 +983,14 @@ export function take(raw: string, all: readonly Market[]): Taken {
         /^(?:is|train|around|about|real|um|machine|cycle|beast)$/.test(behind) &&
         !/^(?:close|sell|trade)$/.test(words[i - 2]?.t ?? '')
       );
-    // One of a list: "avax, near and sui".
-    if (also && i > 0 && (!behind || /^(?:[,.!?]|and|und|&|or|oder)$/.test(behind)) && /^(?:[,.]|and|und|&|or|oder)$/.test(before))
+    // One of a list: "avax, near and sui". "…, sweet" is only said.
+    if (
+      also &&
+      !/^(?:sweet|sweety|suite)$/.test(k) &&
+      i > 0 &&
+      (!behind || /^(?:[,.!?]|and|und|&|or|oder)$/.test(behind)) &&
+      /^(?:[,.]|and|und|&|or|oder)$/.test(before)
+    )
       return true;
     if (k === 'near' && /^(?:no|nee|nein|wait|mean|sorry)$/.test(before)) return true;
     // "Buy eth 200, sol 100, link 50": the next of a list.

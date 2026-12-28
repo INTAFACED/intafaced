@@ -4,6 +4,7 @@
  */
 import type { Market } from '../../plug';
 import type { Against } from './cover-against';
+import { doubt } from './cover-doubt';
 import { NAMES } from './cover-lists';
 import { said as basesIn } from './cover-pick';
 import { kindSaid } from './cover-sure';
@@ -14,7 +15,7 @@ const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})
   plain = (x: string): string => x.replace(/,(?=\d{3})/g, '').replace(',', '.'),
   FIG = '\\d[\\d.,]*\\d|\\d',
   abs = (a: Amount): Amount => (a < ZERO ? -a : a);
-const TURNS = w('flip\\p{L}*|revers\\p{L}*|turn\\p{L}*|\\p{L}*dreh\\p{L}*|\\p{L}*kehr\\p{L}*|richtung|switch\\p{L}*|around|round|opposite|invert\\p{L}*|other (?:way|side|direction)|ander(?:e|en|s) (?:seite|richtung|herum|rum)|andersr?um|gegenteil|gegenseite|instead|stattdessen|statt|wend\\p{L}*|wechs\\p{L}*|chang\\p{L}*|swap\\p{L}*|one[- ]?eighty|180|long|short'), // prettier-ignore
+const TURNS = w('gegenrichtung|flip\\p{L}*|revers\\p{L}*|turn\\p{L}*|\\p{L}*dreh\\p{L}*|\\p{L}*kehr\\p{L}*|richtung|switch\\p{L}*|around|round|opposite|invert\\p{L}*|other (?:way|side|direction)|ander(?:e|en|s) (?:seite|richtung|herum|rum)|andersr?um|gegenteil|gegenseite|instead|stattdessen|statt|wend\\p{L}*|wechs\\p{L}*|chang\\p{L}*|swap\\p{L}*|one[- ]?eighty|180|long|short'), // prettier-ignore
   EITHER_OF = new RegExp(
     `(?<![\\p{L}\\d])(?<a>${NAMES}) (?:or|oder|or maybe|oder vielleicht|oder doch) (?<b>${NAMES})(?![\\p{L}\\d])`,
     'iu',
@@ -59,6 +60,16 @@ const TURNS = w('flip\\p{L}*|revers\\p{L}*|turn\\p{L}*|\\p{L}*dreh\\p{L}*|\\p{L}
   A_SORT = w(
     '(?:all|every|each|alle|jede[nrs]?)(?: (?:of )?(?:my|the|meine[nr]?|die|den))? (?:positive|negative|profitable|unprofitable|losing|winning|red|green|bad|good|small|big|large|tiny|risky|old|new|recent|open-ended|positive[nr]?|negative[nr]?|kleine[nr]?|große[nr]?|alte[nr]?|neue[nr]?|schlechte[nr]?|gute[nr]?|riskante[nr]?|rote[nr]?|grüne[nr]?)(?: \\p{L}+)? (?:trades?|positions?|positionen|bets?|wetten|ones|longs?|shorts?)',
   ),
+  DAY_OVER = w(
+    '(?:schluss|feierabend|fertig|genug|done|finished|over|end|ende|reichts?|enough|call it)(?: (?:für|for|mit|of|a))? ?(?:the )?(?:heute|today|tonight|day|night)',
+  ),
+  ALL_OF_IT = w(
+    'all|alles?|allen|everything|every|flat|flatten|trades?|positions?|positionen|bets?|wetten|clos\\p{L}*|shut|sell|out|raus|zu|dicht|schließ\\p{L}*|liquidat\\p{L}*|exit',
+  ),
+  MANY_OF_THEM = w(
+    '(?:all|alle|every|whatever|everything|alles)(?:,? (?:my|the|of|is|was|that|which|meine|die|im|in|trades?|ist|currently|gerade))* (?:winning|winners?|gewinner|profitable|profit|plus|green|grüne?n?|losing|losers?|verlierer|loss|red|rote?n?|minus|verlust)',
+  ),
+  NAMED = new RegExp(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'iu'),
   BACK =
     /(?<!\p{L})(?:wiederhaben|wieder haben|zurückhaben|zurück haben|(?:want|get|have|take|give me|hol|gib)(?!\p{L})[^.,;!?]{3,40} (?:back|zurück)(?=[\s.!]*$))/iu,
   MARGIN_OUT = /(?<!\p{L})(?:margin|marge|collateral|sicherheit) (?:back )?(?:out of|from|off|aus|vom|raus aus|raus|out|zurück)(?!\p{L})/iu,
@@ -146,7 +157,7 @@ export function counter(
       }
       for (const m of figured.matchAll(MADE)) {
         const x = parse(plain((m.groups!['a'] ?? m.groups!['b'])!)),
-          e = ends.find((k) => k.at === x);
+          e = ends.find((k) => k.at === x || k.at === x * 1000n);
         // "Bitcoin is up to 54,000": there it is a price.
         if (e && (!from.some((f) => abs(e.at - f) * 5n < f) || /\$|dollar|bucks|verdient|earned|made/iu.test(m[0])))
           return { words: `${text(x)}: is that the price, or what it should make or lose?` };
@@ -160,6 +171,17 @@ export function counter(
     A_SORT.test(sentence)
   )
     return { words: 'Which ones?', next: s.pos.slice(0, 4).map((p) => `close ${p.market}`) };
+  const doubted = doubt(s, look, all, sentence, figured, lines);
+  if (doubted) return doubted;
+  // "That's it, Schluss für heute": the day is over, and nobody said the trades are.
+  if (lines.includes('close everything') && DAY_OVER.test(sentence) && !ALL_OF_IT.test(sentence))
+    return { words: 'Close all of your trades, or only done for today?', next: ['close everything'] };
+  // "Close whatever is profitable" is every one of those, however many words stand around it.
+  if (lines.length === 1 && /^close \S+$/.test(lines[0]!) && MANY_OF_THEM.test(sentence)) {
+    const won = /winn|gewinn|profit|plus|green|grün/iu.test(MANY_OF_THEM.exec(sentence)![0]),
+      those = s.pos.filter((p) => (p.profit ?? ZERO) !== ZERO && (p.profit ?? ZERO) > ZERO === won);
+    if (!s.unread && those.length > 1 && !NAMED.test(sentence)) return { words: 'All of them, or that one only?', next: [...those.slice(0, 3).map((p) => `close ${p.market}`)] }; // prettier-ignore
+  }
   // "Of what is in the Solana trade I want a hundred dollars back": it comes out, and none goes in.
   if (
     lines.some((l) => /^(?:if [^,]*, )?(?:buy|long|short) /.test(l)) &&
@@ -180,7 +202,7 @@ export function counter(
   // "Exit my Ether short, flip Tesla, tell me when …": one that was told to go and stands nowhere.
   if (
     (lines.length > 1 || sentence.length > 40) &&
-    !w('wait|warte|sorry|(?:i |ich )?mean(?:t|te)?|meine|nee|nein|nope|no|nah|actually|doch|halt|oops|ups').test(sentence)
+    !w('wait|warte|sorry|(?:i |ich )?mean(?:t|te)?|meine|nee|nein|nope|no|nah|actually|doch|halt|oops|ups|rather|besser').test(sentence)
   ) {
     const there = new Set(
       lines.flatMap((l) =>

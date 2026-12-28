@@ -67,6 +67,8 @@ interface Item {
   readonly base: string;
   readonly side?: 'buy' | 'sell' | undefined;
 }
+const FIRST =
+  /^\s*(?:(?:and|but|please|bitte|just|only|nur|aber|und) )*(?:keep|leave|spare|let|lass|behalte?|cancel|kill|remove|delete|scrap|lösch|streich|stornier)(?:e|t)?(?!\p{L})/iu;
 /** The ones that go, or null where a word of it has no place here. */
 function picked(items: readonly Item[], all: readonly Market[], sentence: string, go: RegExp, kind: RegExp): readonly Item[] | null {
   const marked = sentence
@@ -79,6 +81,11 @@ function picked(items: readonly Item[], all: readonly Market[], sentence: string
   let held = '';
   for (const x of raw) {
     if (has(x, go) || has(x, STAY) || x.includes('¬')) {
+      // "…, my LINK buy, keep the Tesla one": the verb stands first, and what came before it belongs to the last one.
+      if (held && parts.length && FIRST.test(x)) {
+        parts[parts.length - 1] += held;
+        held = '';
+      }
       parts.push(`${held} ${x}`);
       held = '';
     } else held += ` ${x}`;

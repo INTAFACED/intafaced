@@ -115,8 +115,9 @@ const CASES: readonly (readonly [sentence: string, ...lines: string[]])[] = [
   ['long tsla 100 at 10x', '? Your TSLA trade runs at 4×, and all of it has one leverage. Set all of it to 10× first, or add at 4×?'],
   ['sell short 2 apple, cut the loss at 350', 'short exactly 2 xyz:AAPL-PERP stop 350'],
   ['at 1400 for 200, no, for 300 dollars buy ether', 'buy ETH-USDC $300 at 1400'],
-  ['long 100 of link, and get me out if it drops three percent', 'long LINK-PERP $100 stop 7.76'],
-  ['short 100 of link, and get me out if it rises by 5 percent', 'short LINK-PERP $100 stop 8.4'],
+  ['long $100 of link, and get me out if it drops three percent', 'long LINK-PERP $100 stop 7.76'],
+  ['short $100 of link, and get me out if it rises by 5 percent', 'short LINK-PERP $100 stop 8.4'],
+  ['long 100 of link, and get me out if it drops three percent', '? 100 LINK, or $100 of it?'],
   ['raus aus tesla wenn er 5 prozent fällt', 'xyz:TSLA-PERP stop 380'],
 ];
 
@@ -476,5 +477,24 @@ describe('no order where another word speaks against it', () => {
   ])('%s', (sentence, first) => {
     const [line] = stands(sentence, true, busy);
     expect(line?.slice(0, 1) ?? '').toBe(first);
+  });
+});
+
+// Catches: the coins sold where the trade was to go, a rise for what is said to fall, the margin taken for the whole size, and small talk bought as a market.
+describe('the word that decides is never lost', () => {
+  it.each<[sentence: string, ...lines: string[]]>([
+    ['den bitcoin trade zumachen, die münzen nicht anfassen', 'close BTC-PERP'],
+    ['i want to keep my bitcoin coins but the leveraged bitcoin position has to go', 'close BTC-PERP'],
+    ['close the bitcoin trade, i mean the coins, not the trade', 'close BTC-USDC'],
+    ['beides von bitcoin weg, hebel und münzen', 'close BTC-PERP', 'close BTC-USDC'],
+    ['i watched gold all week and i think it is going down so put 70 on that', 'short xyz:GOLD-PERP $70'],
+    ['short link with a margin of 40 at 5x', 'short LINK-PERP $200 5x'],
+    ['go long on apple with 200 bucks and keep the leverage at three', 'long xyz:AAPL-PERP $200 3x'],
+    ['200 into ether coins, plain', 'buy ETH-USDC $200'],
+    ['buy 95 dollars of gold, sweet', 'long xyz:GOLD-PERP $95'],
+    ['a last lift, close whatever is losing', 'close SOL-PERP', 'close xyz:TSLA-PERP'],
+    ["that's it, schluss für heute", '?'],
+  ])('%s', (sentence, ...lines) => {
+    expect(stands(sentence).map((l) => (lines[0] === '?' ? l.slice(0, 1) : l))).toEqual(lines);
   });
 });

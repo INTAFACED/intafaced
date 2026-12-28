@@ -3,6 +3,8 @@
  * the Tesla one", "cut it at 4% down". Each is put in the words the reader that goes word by word knows. A word that means something is never dropped here:
  * what isn't put in other words stays, and has to find its place in the order like any other.
  */
+import { DAILY } from './cover-daily';
+import { EVERYDAY } from './cover-everyday';
 import { NAMES } from './cover-lists';
 import { NUMBER } from './cover-number';
 import { COIN, END, KIND, MARGIN, MONEY, REAL, START, TELEGRAM, way, ways, X, type Way } from './cover-telegram';
@@ -119,7 +121,7 @@ const DU =
 export function sameThing(sentence: string): string {
   const du = DU.exec(sentence)?.groups,
     nimm = NIMMST.exec(sentence)?.groups;
-  return ways([...TELEGRAM, ...WAYS], du ? `${du['v']!} ${du['x']!}` : nimm ? `nimm ${nimm['x']!}` : sentence);
+  return ways([...DAILY, ...EVERYDAY, ...TELEGRAM, ...WAYS], du ? `${du['v']!} ${du['x']!}` : nimm ? `nimm ${nimm['x']!}` : sentence);
 }
 
 /** The names of two markets have a figure in them, and "S&P-500-Long" is no 500 dollars. The same length, so every mark stays in its place. */
@@ -128,7 +130,89 @@ export const namesOnly = (line: string): string =>
     .replace(/(?<=Nasdaq)-(100)(-?)/giu, (_, n: string, dash: string) => ` ${n}${dash && ' '}`); // prettier-ignore
 
 /** The same for plain questions: "how deep are my pockets", "was liegt an Münzen rum", "which one has been running the longest". */
+const FRONT =
+    '^(?:[^,:;.?!\\d]{2,40}[,:;.] )?(?:(?:and|so|und|also|ok|hey|please|bitte|now|just|quick|kurz|na|sag mir|tell me|show me|zeig mir|schau|remind me|say)[,:]? )*',
+  /** What may stand behind it: "today", "gerade", "bitte". */
+  BACK =
+    '(?:,? (?:today|now|right now|again|please|quickly|heute|jetzt|gerade|bitte|kurz|mal|so|eigentlich|insgesamt|denn|noch|yet|btw|overall|altogether))*[\\s.!?]*$',
+  german = (x: string): boolean =>
+    /(?<!\p{L})(?:ich|mein\p{L}*|wie|wieviel|ist|der|die|das|hat|im|beim?|aller|alle|zeig|steckt|übersicht|bestand|checken|ausgeben|durchzählen)(?!\p{L})/iu.test(
+      x,
+    );
 const QUESTIONS: readonly Way[] = [
+  // "Can you check how much …", "kannst du mal nachsehen, wie viel …".
+  way(
+    '^(?:hey |hi |bitte |please )?(?:(?:can|could|would) you (?:please |quickly |just )?(?:check|look up|see|tell me|have a look at|look at)|(?:kannst|könntest|würdest) du (?:(?:mir|bitte|mal|kurz|schnell|eben) )*(?:checken|nachsehen|nachschauen|schauen|gucken|gucke|prüfen|sagen|herausfinden|rausfinden)),? (?=(?:how|what|which|when|where|whether|if|wie|was|welche|wann|wo|ob)(?!\\p{L}))',
+    () => '',
+  ),
+  way(
+    '^(?:is there |do i have |have i )?(?:enough )?(?:money|cash) left (?:for|to make) an? (?<n>[^?.!]{2,24}?) (?:buy|order|purchase|trade)[\\s.!?]*$',
+    (g) => `can i afford ${g['n']!}?`,
+  ),
+  way(`${FRONT}(?:was (?:ist|steht) auf |zeig(?:e)? )?(?:meine[rn]? |der |die )?warteliste${BACK}`, () => 'Welche Aufträge warten?'),
+  way(`${FRONT}(?:kurse?|preise?|prices?|quotes?) (?:für|von|for|of) ${X}${BACK}`, (g) => `${g['x']!} price`),
+  way(
+    `${FRONT}(?:what[’\\x27]?s |what is |was ist )?(?:my total worth|my whole worth|all of (?:it|this|that) worth(?: together)?(?:, .*)?|everything worth(?: together)?|alles zusammen wert)${BACK}`,
+    (_, all) => (german(all) ? 'Wie viel Geld habe ich insgesamt?' : 'How much money do I have in total?'),
+  ),
+  way(
+    `${FRONT}(?:at |for )?(?:what|which) (?:price|level) did i (?:get|go|come|buy) (?:in(?:to)?)(?: (?:my|the))? ${X}(?: at)?${BACK}`,
+    (g) => `what is my entry in ${g['x']!}?`,
+  ),
+  // "What's the account worth", "how rich am I", "Kassensturz: was ist insgesamt da?": all of it.
+  way(
+    `${FRONT}(?:what(?:[’\\x27]?s| is) (?:the|my) (?:whole |total |entire )?(?:account|portfolio|balance)(?: (?:worth|at|total|value))?|how (?:rich|wealthy) am i|(?:my |the )?(?:total|whole|entire) (?:account|balance|portfolio)|how(?:[’\\x27]?s| is) (?:my |the )?(?:account|portfolio)(?:[’\\x27]?s (?:health|balance))?(?: (?:doing|looking))?|wie(?:[’\\x27]?s| (?:steht(?:[’\\x27]?s)?|ist|geht(?:[’\\x27]?s)?)) (?:um )?(?:the |das |mein(?:em)? |dem |es (?:um )?(?:mein |das )?)?(?:portfolio|konto|depot)|wie reich bin ich|was ist (?:mein |das )?(?:ganze[s]? )?(?:konto|depot|portfolio) wert|was ist insgesamt da|kassen?(?:sturz|bestand)(?: (?:melden|machen|bitte))?)${BACK}`,
+    (_, all) => (german(all) || /kasse/iu.test(all) ? 'Wie viel Geld habe ich insgesamt?' : 'How much money do I have in total?'),
+  ),
+  // "Free funds", "just tell me free cash".
+  way(
+    `${FRONT}(?:my |the |mein )?(?:free|spare|available|freies|verfügbares) (?:funds|cash|money|balance|margin|geld|guthaben|kapital)${BACK}`,
+    (_, all) => (/geld|guthaben|kapital/iu.test(all) ? 'Wie viel Geld habe ich frei' : 'How much cash do I have free'),
+  ),
+  way(`${FRONT}verfügbare liquidität${BACK}`, () => 'Wie viel Geld habe ich frei'),
+  // "Status aller Orders ausgeben", "an overview of my orders".
+  way(
+    `${FRONT}(?:(?:eine |die |den |an? |the )?(?:status|übersicht|liste|stand|overview|list|summary) (?:aller|der|meiner|über (?:alle|meine)|of (?:all )?(?:my )?|for (?:all )?(?:my )?) ?)(?:(?:wartenden|offenen|waiting|open|pending) )?(?<w>orders?|aufträge|trades?|positionen|positions|geschäfte|coins?|münzen)(?: (?:ausgeben|zeigen|anzeigen|bitte|bitte schön|please|geben))*${BACK}`,
+    (g, all) =>
+      /^(?:order|auftr)/iu.test(g['w']!)
+        ? german(all)
+          ? 'Welche Orders habe ich offen?'
+          : 'Which orders do I have open?'
+        : /^(?:coin|münz)/iu.test(g['w']!)
+          ? german(all)
+            ? 'Welche Münzen habe ich?'
+            : 'What coins do I have?'
+          : german(all)
+            ? 'Wie laufen meine Trades?'
+            : 'How are my trades doing?',
+  ),
+  way(
+    `${FRONT}(?:meine |die |my |the )?(?:trades?|positionen|positions?)(?: (?:durchzählen|checken|check|durchgehen|status|overview))+${BACK}`,
+    (_, all) => (german(all) ? 'Wie laufen meine Trades?' : 'How are my trades doing?'),
+  ),
+  way(
+    `${FRONT}(?:(?:meine |die |my |the )?(?:coins?|münzen|münzbestand|coinbestand)(?: (?:check|checken|zählen|status|overview))+|inventar(?: checken)?|inventory(?: check)?)${BACK}`,
+    (_, all) => (german(all) || /inventar(?!y)/iu.test(all) ? 'Welche Münzen habe ich?' : 'What coins do I have?'),
+  ),
+  // "Is the trade profitable", "how big is the long", "is there anything on Solana".
+  way(
+    `${FRONT}(?:is (?:the|my) (?:${X} )?(?<k>trade|long|short|position) (?:profitable|in profit|in the green|making money|winning|up|down|ok|okay|alright)|how (?:big|large) is (?:the|my) (?:${X.replace('?<x>', '?<y>')} )?(?<l>trade|long|short|position)|is there anything (?:open )?(?:on|in) (?<z>${NAMES}))${BACK}`,
+    (g) => `How is my ${(g['x'] ?? g['y'] ?? g['z']) ? `${(g['x'] ?? g['y'] ?? g['z'])!} ` : ''}${g['k'] ?? g['l'] ?? 'trade'} doing?`,
+  ),
+  // "Wie viel Geld klebt im Gold drin?"
+  way(
+    `${FRONT}(?:wie ?viel|how much)(?: (?:geld|margin|money|cash|einsatz|von mir))* (?:klebt|steckt|hängt|liegt|sitzt|ist|is|sits|have i got|do i have) (?:(?:tied up|stuck|sitting) )?(?:im|in|in meinem|in my|in the|beim|bei) ${X}(?:[- ](?<k>trade|long|short|wette))?(?: (?:drin|fest|drinnen))?${BACK}`,
+    (g, all) => (german(all) ? `Wie steht mein ${g['x']!}-${g['k'] ?? 'Trade'}?` : `How is my ${g['x']!} ${g['k'] ?? 'trade'} doing?`),
+  ),
+  // "Ist beim Ether irgendwo eine Sicherung drin?", "is my stop on Bitcoin still there?"
+  way(
+    `^(?:(?:kannst du|könntest du|können sie|könnten sie) (?:mal |bitte )*(?:nachsehen|schauen|gucken|prüfen|nachschauen),? |(?:könnte|kann) ich (?:erfahren|wissen),? |(?:sag|schau|check|guck) (?:mir |mal |bitte )*,? ?)?(?:ob |if |whether )?(?:ist |is |there |gibt es |hat )?(?:beim?|bei meinem|für|on|for)(?: my| mein\\p{L}*| den)? ${X}(?:[- ](?:trade|long|short))? (?:irgendwo |irgendein |irgendeine |denn |eigentlich |noch )*(?:ein |eine |einen |a |any )?(?:schutz|sicherung|absicherung|protection|safety net|stopp?|netz)(?: (?:drin|eingestellt|gesetzt|da|drauf|aktiv|vorhanden|set|in place))?(?: ist)?${BACK}`,
+    (g, all) => (german(all) ? `Hat mein ${g['x']!}-Trade einen Stopp?` : `Does my ${g['x']!} trade have a stop?`),
+  ),
+  way(
+    `^(?:and |so |hey )?is (?:my|the) stop (?:on|for|at) (?:my |the )?${X}(?:[- ](?:trade|long|short))? (?:still )?(?:sitting |set |in |active |on )?(?:there|set|active|in place|alive|good)?${BACK}`,
+    (g) => `Does my ${g['x']!} trade have a stop?`,
+  ),
   // "Any money lying around?", "Wie dick ist mein Polster?": what is free.
   way(
     '^\\W*(?:(?:any|is there(?: any)?|have i got(?: any)?|do i have(?: any)?) (?:money|cash|dollars?) (?:lying|sitting|left|idle|spare)(?: (?:around|idle|over|unused))?|(?:any|do i have) spare (?:cash|money))(?!\\p{L})[^?.!\\d]*',

@@ -1,0 +1,108 @@
+/**
+ * Plain questions that the wide answers would take for something else, so they are looked at first: which trade that ended went best, their coins without
+ * the trade beside them, both together, how long a trade has been open, what an order costs when it fills. Null: it is none of these.
+ */
+import type { Market } from '../../plug';
+import { asPlain } from '../../base/command/shared-words';
+import { baseOf, cash, count, ENGLISH, GERMAN, marketFor, owned, past, statusOf, trade, w, waiting, type Fact, type Seen } from './facts';
+import { mul, parse, ZERO, type Look, type Mine } from './seen';
+import { take } from './talk-words';
+
+const DAY = 86_400_000,
+  /** Somebody is told to do something, or asks what they should do. */
+  DEED = w(
+    'should|soll(?:te|en)?|please (?:close|sell|buy)|schließ|schliess|verkauf|verkaufe|kauf|kaufe|close (?:my|the|it|them|all)|sell (?:my|the|it|them|all)|buy|cancel|storn\\w*|tell me when|bescheid|reopen|again|nochmal|same as|wie gestern|repeat|wiederhol\\w*|fees?|gebühr\\w*|tax\\w*|steuer\\w*|why|warum|wieso|euros?|percent|prozent|%',
+  ),
+  ENDED = w(
+    '(?:did|have|had|has) (?:i|my|the|any)(?: \\S+){0,4} (?:close|closed|end|ended|finish|finished)|closed|ended|finished|beendet\\w*|geschlossen\\w*|abgeschlossen\\w*|zugemacht\\w*|(?:last|past|this) week|(?:letzte|diese|vergangene)[nr]? woche',
+  ),
+  BEST = w('best|biggest (?:win|winner|gain|profit)|most profitable|beste\\w*|größte\\w* gewinn\\w*'),
+  WORST = w('worst|biggest (?:loss|loser)|schlechteste\\w*|schlimmste\\w*|größte\\w* verlust\\w*'),
+  NOT_THE_TRADE = w(
+    '(?:ohne|abgesehen von|neben|not counting|without|apart from|besides|excluding|leaving out|not including|other than) (?:de[nmr]|the|my|mein\\w*) (?:\\S+ )?(?:trade|position|long|short|bet|wette)',
+  ),
+  BOTH = w(
+    '(?:coins?|münzen|spot|bestand) (?:und|and|plus|with|mit|\\+) (?:de[nmr] |the |my |mein\\w* )?(?:trade|position|long|short|leverage)|(?:trade|position|long|short) (?:und|and|plus) (?:die |the |my |meine )?(?:coins?|münzen|spot)',
+  ),
+  HOW_LONG = w(
+    'seit wann|wie lange?|how long|since when|how many days|wie viele tage|when did i (?:open|get into|enter|start)|wann hab\\w* ich (?:\\S+ ){0,6}(?:eröffnet|aufgemacht|geöffnet|gestartet|begonnen)',
+  ),
+  IF_FILLED = w(
+    '(?:order|auftrag|bid|limit) (?:gets? |is |)?(?:fills?|filled|goes through|executes?|triggers|ausgeführt\\w*|durchgeht|greift)',
+  ),
+  HOW_MUCH = w('how much|what|wie ?viel|was');
+
+export function theirFact(s: Mine, look: Look, all: readonly Market[], sentence: string): Fact | null {
+  const t = asPlain(sentence);
+  if (sentence.length > 160 || s.unread) return null;
+  const x: Seen = { s, look, all, de: count(GERMAN, t) > count(ENGLISH, t), now: s.now ?? Date.now() },
+    { coins, unlisted } = take(sentence.replace(/(?<![\p{L}])(?:coins?|münzen)(?= (?:and|und|plus|with|mit|\+) )/giu, 'them'), all);
+  if (unlisted.length || DEED.test(t)) return null;
+  const of = coins.map((c) => marketFor(x, c)),
+    named = [...new Map(of.flatMap((m) => (m ? [[m.base, m] as const] : []))).values()];
+  if (of.some((m) => !m) || named.length > 1) return null;
+  const { de } = x,
+    one = named[0] ?? null,
+    held = one ? s.pos.find((p) => baseOf(p.market) === one.base) : s.pos.length === 1 ? s.pos[0] : undefined,
+    own = (...words: (string | null | undefined)[]): Fact | null => {
+      const said = words.filter((y): y is string => !!y);
+      return said.length ? { words: said.join(' '), own: true } : null;
+    };
+  // "What do I pay if my Bitcoin order fills?"
+  if (IF_FILLED.test(t) && HOW_MUCH.test(t) && !s.ordersUnread) {
+    const mine = s.orders.filter((o) => o.price && o.size && (!one || baseOf(o.market) === one.base));
+    if (mine.length === 1) {
+      const worth = mul(parse(mine[0]!.size!), parse(mine[0]!.price!));
+      return own(
+        waiting(x, named, false),
+        de
+          ? `Das sind ${cash(x, worth)}, vor Gebühren und ohne Hebel gerechnet.`
+          : `That comes to ${cash(x, worth)}, before fees and without leverage.`,
+      );
+    }
+  }
+  if (one && NOT_THE_TRADE.test(t) && !s.coinsUnread) return own(owned(x, named));
+  if (one && BOTH.test(t) && !s.coinsUnread && (held || s.coins.some((c) => baseOf(c.market) === one.base)))
+    return own(held ? statusOf(x, held) : null, owned(x, named));
+  if (
+    HOW_LONG.test(t) &&
+    held?.since !== undefined &&
+    !ENDED.test(t) &&
+    w('trade|position|long|short|open|offen|auf|hab|habe|opened|eröffnet|in').test(t)
+  ) {
+    const offset = (s.dayOffsetMin ?? -new Date(x.now).getTimezoneOffset()) * 60_000,
+      dayOf = (at: number): number => Math.floor((at + offset) / DAY),
+      n = dayOf(x.now) - dayOf(held.since),
+      on = new Date(held.since + offset).toLocaleDateString(de ? 'de-DE' : 'en-US', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+    return own(
+      de
+        ? `Dein ${trade(x, held)} ist seit ${n < 1 ? 'heute' : n === 1 ? 'gestern' : `${n} Tagen`} offen (${on}).`
+        : `Your ${trade(x, held)} has been open ${n < 1 ? 'since today' : n === 1 ? 'since yesterday' : `for ${n} days`} (${on}).`,
+      statusOf(x, held),
+    );
+  }
+  const most = BEST.test(t),
+    least = WORST.test(t);
+  if (!ENDED.test(t)) return null;
+  // "What was my best trade last week": of those that ended.
+  if (!one && most !== least) {
+    const span = past(x, [], t);
+    if (!s.trades) return own(span);
+    const since = w('yesterday|gestern|today|heute').test(t) ? null : 7,
+      list = since === null ? [] : s.trades.filter((p) => x.now - p.closedAt < since * DAY);
+    if (!list.length || list.some((p) => p.result === undefined)) return own(span);
+    const top = [...list].sort((a, b) => (a.result! === b.result! ? 0 : a.result! > b.result! === most ? -1 : 1))[0]!,
+      sign = top.result! > ZERO ? '+' : top.result! < ZERO ? '−' : '';
+    return own(
+      de
+        ? `Der ${most ? 'beste' : 'schlechteste'} von ${list.length} Trades, die in den letzten 7 Tagen zu Ende gingen: ${trade(x, top)}, ${sign}${cash(x, top.result!)}.`
+        : `The ${most ? 'best' : 'worst'} of the ${list.length} trades that ended in the last 7 days: ${trade(x, top)}, ${sign}${cash(x, top.result!)}.`,
+      span,
+    );
+  }
+  if (!one && w('which|what|how many|any|list|show|welche\\w*|was|wie viele|zeig\\w*|did i|hab\\w* ich').test(t) && !w('open|offen\\w*|running|laufend\\w*').test(t) && w('trades?|positions?|positionen|anything|was').test(t)) return own(past(x, [], t)); // prettier-ignore
+  // "When did my Avalanche trade end", with none known.
+  if (one && !held && w('when|wann|how|wie').test(t) && w('end|ended|close[d]?|beendet|zu ende|geschlossen').test(t))
+    return own(past(x, named, t));
+  return null;
+}

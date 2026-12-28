@@ -8,6 +8,8 @@ import { literal } from './cover-idioms';
 import { turned } from './cover-turns';
 import { CHANGED, covered } from './cover';
 import { chosen, theOnly } from './cover-chosen';
+import { CORRECTED } from './cover-daily';
+import { ways } from './cover-telegram';
 import { aside, byName } from './cover-by-name';
 import { advice, asWanted } from './cover-polite';
 import { many } from './cover-many';
@@ -54,6 +56,7 @@ import { ordinaryIn } from '../../base/command/everyday';
 import { wished } from '../../base/command/wished';
 import { factOf } from './facts';
 import { wideFact } from './facts-more';
+import { theirFact } from './facts-theirs';
 import { corrects, eitherIn } from './restate';
 import { normalizeSpoken, type SpokenOutcome } from './spoken';
 import { hear, surest } from './talk-both';
@@ -586,7 +589,7 @@ function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, he
   // "Would you mind closing …?": the order in it, where one comes of it. Otherwise it is the question it was.
   const typed = withoutReason(spelled(line)),
     // "Whichever of my two losers is older": which one that is, and then every word of it has had its place.
-    picks = aside((one: string): string => chosen(s, look, all, many(s, all, byName(s, all, theOnly(s, one))))),
+    picks = aside((one: string): string => chosen(s, look, all, many(s, all, byName(s, all, theOnly(s, ways(CORRECTED, one)))))),
     // "Could you close my stock trade and my index trade together?": which ones they are is worked out in what the question asks for.
     first = picks(typed),
     order = first === typed ? asWanted(typed) : typed,
@@ -619,7 +622,7 @@ function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, he
 function talkedAs(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
   // A plain question has its answer, and is never looked through for an order.
   const asked = sameQuestion(line),
-    plainly = factOf(s, look, all, asked),
+    plainly = theirFact(s, look, all, asked) ?? factOf(s, look, all, asked),
     told = plainly ?? wideFact(s, look, all, asked),
     // "Can I have a little Coinbase, ninety dollars' worth, going long?" is put as a question and is an order all the same: every word of it says so.
     fact = told && !ordered(s, look, all, asked, owns, plainly !== null) ? told : null;
@@ -705,6 +708,24 @@ function secondly(s: Mine, look: Look, all: readonly Market[], line: string, her
   // Every figure that was said has its place in the order, whoever read it.
   if (last.wants.length && last.wants.every((w) => w.is !== 'ask')) {
     const [one, other] = [line, turned(literal(line))].map((said) => unplaced(s, look, all, said, last, strict));
+    if (
+      one &&
+      other &&
+      last.wants.length === 1 &&
+      last.wants[0]!.is === 'order' &&
+      last.wants[0]!.line.startsWith('flip ') &&
+      /stopp?/iu.test(line)
+    )
+      return standing({
+        wants: [
+          {
+            is: 'ask',
+            words: 'A flip goes on its own. Turn it round first, then set the stop for the new side.',
+            next: [last.wants[0]!.line],
+          },
+        ],
+        sure: 2,
+      });
     if (one && other)
       return standing({
         wants: [
