@@ -23,7 +23,7 @@ import { Picture } from '../safe/picture.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
 import { became, isBefore, told } from './since.ts';
-import { asksSafe, formsOf, namedIn } from './stage-ask.ts';
+import { asksNext, asksSafe, formsOf, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
@@ -125,7 +125,8 @@ export function useAskedTime(plug: Plug, text: string): object {
               : undefined;
   // A stop, a missing wallet or a fresh position can arrive without changing the search results.
   const time = useLive<unknown>(source ?? NEVER),
-    risk = asksRisk(t),
+    comes = asksNext(t),
+    risk = asksRisk(t) || comes,
     trade = useLive<unknown>(risk ? plug.positions : NEVER),
     stops = useLive<unknown>(risk ? (plug.owned ?? NEVER) : NEVER),
     holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
@@ -137,6 +138,11 @@ export function useAskedTime(plug: Plug, text: string): object {
     /** What somebody has is told with the places that weren't read, so the answer changes as soon as one of them answers or falls silent. */ mine =
       /\b(i|my|mine)\b/i.test(t),
     unread = usePart<readonly Gap[], string>(mine ? (plug.money?.gaps ?? NEVER) : NEVER, (all) => all.map((g) => g.id).join());
+  // What comes next can also be an order, an alert or a transfer, and how near each is follows its price.
+  const orders = useLive<unknown>(comes ? plug.orders : NEVER),
+    quotes = useLive<unknown>(comes ? plug.quotes : NEVER),
+    alerts = useLive<unknown>((comes && plug.daily?.alerts) || NEVER),
+    moves = useLive<unknown>((comes && plug.money?.moves) || NEVER);
   // Its own reading can stand still while the sum it has to end at moves on.
   const before = usePart(
     made ? seenOf(plug).account : NEVER,
@@ -151,9 +157,8 @@ export function useAskedTime(plug: Plug, text: string): object {
     by = past ? /\b(?:best|worst|biggest|greatest)\b.*\b(week|month)\b/i.exec(t)?.[1]?.toLowerCase() : undefined,
     booked = useLive<unknown>((past && plug.money?.days?.('ALL')) || NEVER),
     whole = useLive<unknown>((by && plug.money?.days?.('ALL', by as 'week' | 'month')) || NEVER);
-  return useKept([time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before], () =>
-    risk || needsMe || mine || pays || past ? {} : time,
-  );
+  const all = [time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before];
+  return useKept([...all, orders, quotes, alerts, moves], () => (risk || needsMe || mine || pays || past ? {} : time));
 }
 /** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */
 function shortly(plug: Plug, t: string): Asked | null {

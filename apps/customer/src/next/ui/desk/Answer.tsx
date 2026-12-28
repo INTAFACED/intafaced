@@ -7,10 +7,10 @@ import type { Away } from '../../plug/markets';
 import type { Told } from '../../plug/rest';
 import { dollars } from '../../base/dollars.ts';
 import { notPaid, paidThen } from '../../base/paid-then.ts';
-import { asksMissed, asksSafe, namedIn } from '../glass/stage-ask.ts';
+import { asksMissed, asksNext, asksSafe, namedIn } from '../glass/stage-ask.ts';
 import type { toldOf } from '../glass/stage-told.ts';
 import { useMissed } from './after/Line';
-import { cash, Pair, tone, useFeed, usePlug, val } from './core';
+import { cash, Pair, tone, useFeed, usePlug, useShell, val } from './core';
 
 const LOADING = { is: 'loading' } as const;
 const NEVER: Live<never> = { read: () => LOADING, watch: () => () => undefined };
@@ -69,6 +69,37 @@ function Safe({ asked, clear }: { asked: string; clear: () => void }) {
   if (!home) return <div className="pending">Searching…</div>;
   const told = home === 'missing' ? null : home.toldOf(p, asked);
   return told ? <Said told={told} /> : <NoMatches asked={asked} clear={clear} />;
+}
+
+/** "What comes next?": Home's own list. The page with all of it is Home's too, so it leads there. */
+function Next({ asked, clear }: { asked: string; clear: () => void }) {
+  const p = usePlug(),
+    { go, connected } = useShell(),
+    home = useHome();
+  for (const feed of [
+    p.positions,
+    p.orders,
+    p.dangers,
+    p.quotes,
+    p.markets,
+    p.owned ?? NEVER,
+    p.daily?.alerts ?? NEVER,
+    p.money?.moves ?? NEVER,
+    p.money?.gaps ?? NEVER,
+  ])
+    useFeed<unknown>(feed);
+  if (!home) return <div className="pending">Searching…</div>;
+  const told = home === 'missing' ? null : home.toldOf(p, asked);
+  if (!told) return <NoMatches asked={asked} clear={clear} />;
+  return (
+    <Said told={told}>
+      {connected && told.page && (
+        <button type="button" className="minor" onClick={() => go('activity', undefined, 'next')}>
+          {told.page[0]}
+        </button>
+      )}
+    </Said>
+  );
 }
 
 const DAY = 86_400_000;
@@ -157,6 +188,7 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
         ))}
       </div>
     );
+  if (asksNext(asked)) return <Next asked={asked} clear={clear} />;
   if (asksSafe(asked)) return <Safe asked={asked} clear={clear} />;
   // Of an account somebody only looks at, nobody knows when they left it.
   return asksMissed(asked) && val(p.who.read())?.as === 'person' && p.mode !== 'watching' ? (

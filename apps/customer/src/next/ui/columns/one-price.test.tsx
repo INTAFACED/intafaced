@@ -5,6 +5,7 @@ import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import type { Known, Live, Market, Order, Plug, Position, Quote } from '../../plug.ts';
+import { asked } from '../glass/asked.tsx';
 import { GlassHome } from '../glass/home.tsx';
 import { NextIs } from '../glass/stage-lists.tsx';
 import { PhoneHome } from '../phone/home.tsx';
@@ -108,6 +109,8 @@ test.each<[string, JSX.Element]>([
   ]);
   expect(open).toEqual(['59.090', '61.500']);
   expect(next).toEqual([...open!, '58.00012']);
+  // The search beside the card says the very same prices (#19821).
+  expect(asked(plug, 'what comes next', false)?.lines.map((x) => /^at ([\d.,]*\d)/.exec(x.text ?? '')?.[1])).toEqual(next);
 });
 test.each<[string, JSX.Element]>([
   ['computer', <NextIs />],
