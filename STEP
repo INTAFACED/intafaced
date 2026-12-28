@@ -1,7 +1,5 @@
 const p = await open('phone'), pg = p.page;
-await pg.getByRole('button',{name:'Markets',exact:true}).last().click(); await kit.wait(4000);
-const go = async (rx, tag) => { await pg.getByRole('button',{name:rx}).first().click(); await kit.wait(5000);
-  const b = await pg.locator('body').innerText(); const ix = b.indexOf('Long $1,000'); print('=== '+tag+': '+(ix<0?'no funding line in the text':b.slice(ix, ix+40).replace(/\n/g,' | ')));
-  print(await p.snap(tag)); const own = b.indexOf('You own'); if(own>=0) print('own: '+b.slice(own-60, own+250).replace(/\n/g,' | ')); };
-await go(/^S&P 500 SP500, /, 'sp500');
-print((await pg.getByRole('button').allInnerTexts()).filter(Boolean).map(x=>x.replace(/\s+/g,' ')).slice(0,20));
+await pg.getByRole('button',{name:'Close'}).first().click(); await kit.wait(1500);
+await pg.getByRole('button',{name:/^Hyperliquid HYPE, /}).first().click(); await kit.wait(6000);
+const b = await pg.locator('body').innerText(); const ix = b.indexOf('Long $1,000'); print(b.slice(ix, ix+260).replace(/\n/g,' | '));
+print(await p.snap('phone-hype'));
