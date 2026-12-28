@@ -1,4 +1,5 @@
 const input = page.locator('input:visible').nth(1);
-await input.fill('21'); await kit.wait(1500);
-print((await page.locator('body').innerText()).split('Buy HYPE').pop().slice(0,500));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/buy|confirm/i.test(x)));
+await input.press('Enter'); await kit.wait(2000);
+print(await t.snap('buy-review'));
+const b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Buy HYPE')>0?b.indexOf('Buy HYPE'):-900).slice(0,800));
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.filter(x=>x.length<40&&x).slice(-15)));
