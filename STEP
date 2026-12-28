@@ -1,20 +1,10 @@
-let gate = 0;
-const holds = async (pg) => { await pg.unroute('**/assets/page-*.js'); await pg.route('**/assets/page-*.js', async (r) => { gate ||= Date.now() + 4000; await new Promise((ok) => setTimeout(ok, Math.max(0, gate - Date.now()))); await r.fallback(); }); };
-t = await home('phone'); page = t.page;
-const points = async () => { const n = await page.evaluate(() => { const k = Object.keys(localStorage).find((k) => /home-picture$/.test(k)); return k ? JSON.parse(localStorage.getItem(k)) : null; }); const v = await page.evaluate(() => [innerWidth, innerHeight]); return (n?.presses ?? []).map(([x, y, w, h, name]) => ({ name: name ?? null, x: (x + w / 2) * v[0], y: (y + h / 2) * v[1] })).filter((p) => p.y < v[1] && p.y > 0); };
-const run = async (label, pick) => {
-  await page.goto(new URL('/home', page.url()).href); gate = 0;
-  await page.waitForFunction(() => Object.keys(localStorage).some((k) => /home-picture$/.test(k)), null, { timeout: 100000 }); await kit.wait(1000);
-  const p = pick(await points()); if (!p) return print(label, 'no such control');
-  gate = 0; await page.goto(new URL('/home', page.url()).href, { waitUntil: 'commit' });
-  await page.waitForFunction(() => performance.getEntriesByName('desk-frame-last').length > 0, null, { timeout: 20000 });
-  const appThere = await page.evaluate(() => document.querySelectorAll('#root [data-goes]').length);
-  await page.touchscreen.tap(p.x, p.y); const t0 = Date.now(); await kit.wait(250); await t.snap('pressed-' + label);
-  const seen = []; for (let i = 0; i < 28; i++) { const s = await page.evaluate(() => `${location.pathname} app=${document.querySelectorAll('#root [data-goes]').length > 0} pictureOver=${performance.getEntriesByName('desk-frame-last-over').length}`).catch(() => 'x'); if (seen.at(-1)?.[0] !== s) seen.push([s, (Date.now() - t0) / 1000]); await kit.wait(300); }
-  await t.snap('after-' + label);
-  print(label, p.name, '| app at press:', appThere, '| then:', seen, '| dialogs', await page.locator('dialog[open], [role=dialog]:visible').count());
-};
-await holds(page);
-await run('btc', (a) => a.find((p) => p.name?.startsWith('coin BTC')));
-await run('search', (a) => a.find((p) => p.name?.startsWith('search')));
-await run('plain', (a) => a.find((p) => !p.name && p.y > 300 && p.y < 360));
+const L = await open('laptop'); const P = await home('phone'); page = P.page;
+const notes = (pg) => pg.evaluate(() => Object.keys(localStorage).filter((k) => /-picture$/.test(k)).map((k) => k.split('.').pop()));
+const has = (pg) => pg.waitForFunction(() => Object.keys(localStorage).some((k) => /home-picture$/.test(k)), null, { timeout: 100000 });
+await page.unroute('**/assets/page-*.js'); await L.page.unroute('**/assets/page-*.js');
+await L.page.goto(new URL('/home', L.page.url()).href); await page.goto(new URL('/home', page.url()).href);
+await has(page); await has(L.page);
+print('kept before: phone', await notes(page), 'laptop', await notes(L.page));
+await page.getByRole('button', { name: /BTC.*Long|Long.*BTC|^BTC/ }).first().click(); await kit.wait(2500);
+await page.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).first().click(); await kit.wait(1200);
+print('buttons:', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\n/g, ' ')).filter((x) => /close|confirm|hold|sell/i.test(x)));
