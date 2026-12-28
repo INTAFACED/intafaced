@@ -23,10 +23,15 @@ const timed = async (p, press, screen, atExchange, most = 20000) => {
 };
 const keep = (k, r) => { for (const [a, v] of Object.entries(r)) note(`${k} · ${a}`, v); };
 const m = await home('phone'), p = m.page;
-const watch = () => { const w = (window.__s = []); let last = ''; setInterval(() => { const s = (document.body?.innerText ?? '').replace(/\s+/g, ' '); const k = [(s.match(/(Live|As of [^Y]{0,22}|Connecting…|No connection[^.]{0,20})/) || ['?'])[0], 'worth ' + (s.match(/Everything you have \$[\d,.]+/) || [''])[0].slice(20), ((s.match(/Open trades .{0,45}/) || ['no trades'])[0]), 'kids ' + document.body?.childElementCount].join(' | '); if (k !== last) w.push([Math.round(performance.now()), last = k]); }, 25); };
-await m.ctx.addInitScript(watch); await t.ctx.addInitScript(watch);
 const all = async () => { await page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await t.settle(); for (const x of (await book()).positions) await t.close(x.symbol.split('-')[0]); };
-await all(); await t.long('ETH', 1000, { stop: false }); await p.goto(kit.PUBLIC + '/home'); await m.settle(); await kit.wait(3000); await page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(2000); await p.goto('about:blank');
-await all(); await t.long('SOL', 500, { stop: false }); await page.goto('about:blank'); await kit.wait(270000);
-for (const [n, x] of [['phone', m], ['laptop', t]]) { await x.page.goto(kit.PUBLIC + '/home'); await x.settle(); const at1 = await x.page.evaluate(() => Math.round(performance.now())); await x.snap('old5'); const at2 = await x.page.evaluate(() => Math.round(performance.now())); const kept = await x.page.evaluate(() => window.__s); print(n, 'picture between', at1, at2); await kit.wait(8000); for (const l of await x.page.evaluate(() => window.__s)) print('  ', l[0], l[1]); await x.snap('old5-later'); }
-print('truth', kit.bookLine(await kit.venueBook(user))); await all();
+const read = () => p.evaluate(() => { const s = document.body.innerText.replace(/\s+/g, ' '); return [Math.round(performance.now()), (s.match(/(Live|As of [^Y]{0,16}|Connecting…|Reading your account)/) || ['?'])[0], (s.match(/Everything you have ?\$?[\d,.]*/) || [''])[0].slice(20), (s.match(/Open trades .{0,30}/) || ['no trades'])[0]].join(' | '); });
+await all(); let bad = 0;
+for (let i = 0; i < 8; i++) {
+  const [a, b] = i % 2 ? ['SOL', 'ETH'] : ['ETH', 'SOL'];
+  await t.long(a, 600, { stop: false }); await p.goto(kit.PUBLIC + '/home'); await m.settle(); await kit.wait(1500); if (i % 4 > 1) await p.goto(kit.PUBLIC + '/coin/SOL');
+  await all(); await t.long(b, 600, { stop: false });
+  await p.goto(kit.PUBLIC + '/money'); await m.settle(); await m.snap('x-money'); await page.goto(kit.PUBLIC + '/home'); await t.settle(); await t.snap('x'); await t.go('/trade/futures'); await t.settle(); await t.snap('x2');
+  await p.goto(kit.PUBLIC + '/home'); await m.settle(); const r1 = await read(); await m.snap('stale3-' + i); const r2 = await read(); await kit.wait(3000); const r3 = await read(); const wrong = !new RegExp(b + '\\d+×').test(r1); if (wrong) bad++;
+  print(i, 'truth', b, wrong ? 'WRONG' : 'right', '\n   ', r1, '\n   ', r2, '\n   ', r3); await all();
+}
+print('wrong', bad, 'of 8');
