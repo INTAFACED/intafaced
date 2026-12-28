@@ -10,6 +10,8 @@ if (process.env.PART === 'rooms-keeps') await import('./cachetest.mjs');
 if (process.env.PART === 'rooms-draws') await import('./wkdraw.mjs');
 if (/^rooms-safari/.test(process.env.PART)) await import('./safari.mjs');
 if (process.env.PART === 'rooms-real') await import('./real.mjs');
+if (process.env.PART === 'rooms-upgrade') await import('./upgrade.mjs');
+if (process.env.PART === 'rooms-sharp') await import('./sharp.mjs');
 if (process.env.PART === 'rooms-facts') await import('./facts.mjs');
 const ROOMS = { 'home-win': { viewport: { width: 1536, height: 730 }, deviceScaleFactor: 1.25 }, 'home-mac': { viewport: { width: 1710, height: 980 }, deviceScaleFactor: 2 }, phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } };
 const room = process.env.PART.replace('rooms-', ''), how = ROOMS[room], TIMES = +(process.env.TIMES ?? 3), CACHED = +(process.env.CACHED ?? 20);
