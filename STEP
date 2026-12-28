@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'← Home'}).or(page.getByRole('button',{name:'Back to Home'})).first().click(); await t.draws(60); await page.waitForTimeout(8000); await t.draws(30);
-const b=page.getByRole('button',{name:/costly minutes|cost this account|cost you|costliest/i}); print(await b.allInnerTexts()); 
-let y=await page.locator('body').innerText(); print(y.slice(0,200).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').replace(/\n/g,' | '));
-if (await b.count()) { await b.first().click(); await t.draws(300); await page.waitForTimeout(15000); await t.draws(60); await t.snap('their-replay2'); print((await page.locator('body').innerText()).slice(0,500).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').replace(/\n/g,' | ')); }
+await page.getByRole('button',{name:'Back to Home'}).click(); await t.draws(90); await page.waitForTimeout(5000);
+const c=page.getByRole('combobox',{name:'Search or say what to do'}); await c.click(); await c.fill('costliest ten minutes'); await t.draws(60); await t.snap('search-costliest');
+print((await page.locator('body').innerText()).split('Live')[0].slice(0,600).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').replace(/\n/g,' | '));
+await page.keyboard.press('Enter'); await t.draws(400); await page.waitForTimeout(25000); await t.draws(90); await t.snap('search-replay');
+print((await page.locator('body').innerText()).slice(0,900).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').replace(/\n/g,' | '));
