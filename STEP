@@ -1,4 +1,2 @@
-const clean = (s) => s.replace(/0x[0-9a-fA-F…]{4,}/g,'0x[x]');
-await page.getByRole('tab',{name:'Home'}).click(); await kit.wait(5000); await t.draws(30);
-print(await t.snap('home-dust'));
-print((await page.locator('button:visible').allInnerTexts()).filter(x=>/own|trading|HYPE|Hyperliquid/i.test(x)).map(clean));
+await page.getByRole('button',{name:'Dollars in trading'}).first().click(); await kit.wait(5000); await t.draws(30);
+print(await t.snap('home-place'));
