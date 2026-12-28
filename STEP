@@ -3,8 +3,8 @@ const txt=async()=>(await pg.getByRole('dialog').last().innerText()).replace(/\n
 const del=/notify\.(delete|remove|cancel)\w*/;
 let rel; const g=new Promise(r=>rel=r);
 await pg.route(del, async route=>{ await g; await route.continue(); });
-await pg.getByRole('button',{name:'Take this alert away'}).click(); await pg.waitForTimeout(1200);
-print('leaving:', await txt());
+await pg.getByRole('button',{name:'Take this alert away'}).first().click(); await pg.waitForTimeout(1200);
+print('leaving:', await txt()); await p.snap('phone-leaving-real');
 rel(); await pg.waitForTimeout(4000);
 print('gone:', await txt()); await p.snap('phone-removed');
 await pg.unrouteAll({behavior:'wait'});
