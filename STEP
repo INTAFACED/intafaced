@@ -1,11 +1,2 @@
-let q, v, r;
-for (let i = 0; i < 5; i++) {
-  v = await kit.openTester({ size: 'phone', shotName: (x) => `phone${i}-${x}.webp` }); q = v.page;
-  await q.goto(kit.PUBLIC + '/home'); await kit.settlePage(q);
-  await q.getByText(/Borrow a public account/).filter({ visible: true }).first().tap(); await q.getByText(/Account value/i).first().waitFor({ timeout: 12000 });
-  r = q.getByText(/What would you have done/).first();
-  if (await r.waitFor({ timeout: 9000 }).then(() => true, () => false)) break; r = null;
-}
-if (!r) throw new Error('no costly minutes in five accounts');
-await r.tap(); await q.waitForURL(/replay/, { timeout: 6000 }); await kit.settlePage(q, 4000);
-await q.getByRole('button', { name: /^(Set a stop|Close)/ }).filter({ visible: true }).first().tap(); await kit.wait(1200); await v.snap('pressed'); print('press', (await kit.pressable(q)).slice(0, 600));
+const q = page.context().browser().contexts().flatMap((c) => c.pages()).find((x) => /replay/.test(x.url()));
+await q.getByRole('button', { name: /Skip to receipt/ }).first().tap(); await kit.wait(1500); await q.screenshot({ path: kit.here.out + '/phone-result.png' }); print((await q.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 500));
