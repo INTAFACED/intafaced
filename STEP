@@ -1,6 +1,5 @@
-const lt = await open('laptop'); await lt.page.unrouteAll({behavior:'ignoreErrors'});
-const ph = await open('phone'); const p = ph.page; await p.unrouteAll({behavior:'ignoreErrors'});
-await p.reload(); await p.waitForTimeout(12000);
+const ph = await open('phone'); const p = ph.page;
+await p.getByRole('button',{name:'Close this page'}).first().click(); await p.waitForTimeout(1500);
 await p.getByRole('button',{name:'Money',exact:true}).last().click(); await p.waitForTimeout(3000);
 await p.getByText('Where it lies').first().click(); await p.waitForTimeout(12000);
 const st = async()=>await p.evaluate(()=>[...document.querySelectorAll('.stretch')].map(e=>({display:getComputedStyle(e).display, inPh:!!e.closest('.ph'), text:e.textContent})));
