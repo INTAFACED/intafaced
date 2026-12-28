@@ -1,0 +1,6 @@
+const flat = (s) => s.replace(/\s+/g, ' ');
+const head = async (one, n) => { const x = flat(await one.page.locator('body').innerText()); print(one.size, n, x.match(/Everything you have.{0,60}/)?.[0], '| 24h:', x.match(/In the last 24 hours.{0,110}/)?.[0]); };
+print(await t.long('SOL', 5000, { stop: 145 })); await t.go('/home'); await head(t, 'open');
+await kit.price('SOL', 144.5); print(await t.book()); const began = Date.now();
+for (let i = 0; i < 14; i++) { await head(t, `${Math.round((Date.now() - began) / 1000)} s`); await kit.wait(5000); }
+await t.page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(2000); await head(t, 'loaded anew'); print(await t.snap('loss'));
