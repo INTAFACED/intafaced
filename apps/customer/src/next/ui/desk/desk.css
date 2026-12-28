@@ -2502,12 +2502,20 @@
       gap: 4px;
     }
   }
-  & .notice {
+  & .notices {
     position: absolute;
     bottom: 35px;
     left: 50%;
     transform: translateX(-50%);
     z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  & .notices > .notice {
+    position: static;
+    transform: none;
     display: flex;
     align-items: center;
     gap: 10px;
