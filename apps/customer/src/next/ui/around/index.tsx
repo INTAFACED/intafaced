@@ -43,7 +43,8 @@ const [W, H] = [1060, 722],
 /** What was said of the example is gone after so long, and their desk comes. */
 const ENDS_MS = 130;
 /** So long nobody is kept waiting for a film: then its finished picture stands there, with all of its words. */
-const PATIENCE_MS = 3_500;
+const PATIENCE_MS = 3_500,
+  /** And so long for one that is here and that this computer doesn't get to play. */ STUCK_MS = 9_000;
 
 const cut = (v: number): number => Math.min(1, Math.max(0, v)),
   span = (t: number, a: number, b: number): number => cut((t - a) / (b - a)),
@@ -270,14 +271,16 @@ function Film({
     }
     tell(0);
     void plays(0);
-    const late = setTimeout(() => {
-      if (wanted.current === null || video.current?.src) return;
-      wanted.current = null;
-      is('still');
-      tell(null);
-    }, PATIENCE_MS);
+    const gives = (stuck: boolean) => (): void => {
+        if (wanted.current === null || halts.current || away() || (video.current?.src && !stuck)) return;
+        wanted.current = null;
+        video.current?.pause();
+        is('still');
+        tell(null);
+      },
+      late = [setTimeout(gives(false), PATIENCE_MS), setTimeout(gives(true), STUCK_MS)];
     return () => {
-      clearTimeout(late);
+      late.forEach(clearTimeout);
       // They went on: it isn't waited for any more.
       wanted.current = null;
       v?.pause();

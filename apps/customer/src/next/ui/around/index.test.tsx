@@ -313,16 +313,18 @@ it('opens by one clock: everything on the pane is at the same moment as the pane
 });
 
 // Catches: an empty window, or steps nobody can read, where a film is refused, never comes or can't be played.
-it.each(['refuses', 'hangs', 'breaks', 'reduced motion'] as const)(
+it.each(['refuses', 'hangs', 'breaks', 'never begins', 'reduced motion'] as const)(
   'shows the finished picture and every word where the film %s',
   async (how) => {
     if (how === 'reduced motion') calm = true;
+    else if (how === 'never begins') HTMLMediaElement.prototype.play = () => new Promise(() => undefined);
     else if (how !== 'breaks') line = how;
     await opens(1);
     if (how === 'hangs') {
       expect(seen()).toBe('first');
       await passes(3_600);
     }
+    if (how === 'never begins') await passes(9_100);
     // Both of its files, one after the other.
     if (how === 'breaks')
       for (const _ of REEL.files) {
