@@ -483,6 +483,12 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     });
   }, [room, under, scope, visited, plug]);
 
+  // How it looks, for the first moment of their next visit.
+  useEffect(() => {
+    if (room !== 'home' || under || plug.mode === 'watching') return;
+    return plug.lastPicture?.('home', () => import('../columns/last-home').then((one) => one.take(() => times.line.moment.is === 'now')));
+  }, [plug, room, under, times]);
+
   const covered = live.length > 0 || under;
 
   return (

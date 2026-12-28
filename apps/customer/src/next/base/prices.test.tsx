@@ -78,3 +78,18 @@ it('keeps the READY stand-in snapshot referentially stable across reads and useL
   expect(box.textContent).toBe('known');
   act(() => root.unmount());
 });
+
+// Catches: "Live prices" at the foot of the desk while the last price stood still after a cut (the beta, 28 Dec 2026).
+it('isn’t live while the trades stand still, and says it only where nothing worse is said', () => {
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  const Foot = ({ is, unsure = false }: { is: Is; unsure?: boolean }) => {
+    const p = usePrices(of(is, null), unsure, true);
+    return <>{`${p.live} ${p.say}`}</>;
+  };
+  act(() => root.render(<Foot is="known" />));
+  expect(box.textContent).toBe('false Trades late');
+  act(() => root.render(<Foot is="known" unsure />));
+  expect(box.textContent).toContain('Checking your account…');
+  act(() => root.unmount());
+});

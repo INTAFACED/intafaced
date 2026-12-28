@@ -1,6 +1,6 @@
 /** Takes the last picture of a room (`last-picture.ts`) once nobody looks, or for a while nobody touches the page. */
 import { keptHere } from '../../shared/kept-here';
-import { nameOf, STORE, sweep, type Draw } from './last-picture';
+import { nameOf, STORE, sweep, type Draw, type Of } from './last-picture';
 
 /** So long nobody touched anything: what takes a moment of the page's time is felt by nobody then. */
 export const QUIET_MS = 8_000;
@@ -15,7 +15,7 @@ interface Now {
   readonly user: string | null;
   readonly whose: string | null;
 }
-export function takes(now: () => Now, draw: Draw): () => void {
+export function takes(now: () => Now, of: Of, draw: Draw): () => void {
   let touched = Date.now(),
     taken = 0,
     busy = false,
@@ -30,7 +30,7 @@ export function takes(now: () => Now, draw: Draw): () => void {
       const drawn = await draw(user);
       if (!drawn || !same()) return;
       const { picture, ...about } = drawn,
-        name = nameOf(user),
+        name = nameOf(user, of),
         file = `/last-picture/${crypto.randomUUID()}`;
       await (await caches.open(STORE)).put(file, new Response(picture));
       try {

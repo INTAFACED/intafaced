@@ -439,7 +439,7 @@
   & :is(.ladder, .printsList) {
     transition: opacity 0.18s;
   }
-  & .before:is(.ladder, .printsList) {
+  & .before:is(.ladder, .printsList, strong, b) {
     opacity: 0.46;
   }
   & .before .level i {
@@ -509,6 +509,16 @@
   & .foot > [role='status'],
   & .foot > button {
     flex: none;
+  }
+  & .inRoom {
+    position: relative;
+    & > :first-child {
+      visibility: hidden;
+    }
+    & > :last-child {
+      position: absolute;
+      inset-inline-start: 0;
+    }
   }
   & .foot > .warn {
     overflow: hidden;
@@ -2492,12 +2502,20 @@
       gap: 4px;
     }
   }
-  & .notice {
+  & .notices {
     position: absolute;
     bottom: 35px;
     left: 50%;
     transform: translateX(-50%);
     z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  & .notices > .notice {
+    position: static;
+    transform: none;
     display: flex;
     align-items: center;
     gap: 10px;

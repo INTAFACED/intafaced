@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { TOO_OLD_MS as shownFor } from '../frame/last';
-import { createLastPicture, DRAWN_MS, TOO_OLD_MS, type Draw } from './last-picture';
+import type { Known, Plug } from '../plug';
+import { createLastPicture, DRAWN_MS, ofNow, TOO_OLD_MS, type Draw, type Of } from './last-picture';
 import { EVERY_MS, QUIET_MS } from './last-picture-take';
 import type { Store } from './store';
 
@@ -26,13 +27,13 @@ const ANN = 'intafaced.next.ann.last-picture',
   NOBODY = 'intafaced.next.visitor.last-picture';
 const stops: (() => void)[] = [];
 const visit = (user: string | null, account: string | null = user && `${user}:one`, visits = user === null) => {
-  const whose = { userId: here(user), account: here(account), visits: here(visits), hidden: here(false) },
+  const whose = { userId: here(user), account: here(account), visits: here(visits), hidden: here(false), fresh: here(true) },
     { keep, start } = createLastPicture(whose);
   stops.push(start());
   return {
     ...whose,
-    keep: async (draw: Draw) => {
-      stops.push(keep(draw));
+    keep: async (draw: Draw, of: Of = 'last') => {
+      stops.push(keep(of, draw));
       // The file that takes it comes once the room has settled.
       await vi.advanceTimersByTimeAsync(4_000);
       await vi.dynamicImportSettled();
@@ -65,7 +66,7 @@ const leaves = async () => {
   see('hidden');
   await vi.advanceTimersByTimeAsync(5);
 };
-const kept = () => Object.keys(localStorage).filter((name) => name.endsWith('.last-picture'));
+const kept = () => Object.keys(localStorage).filter((name) => name.endsWith('-picture'));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -205,6 +206,20 @@ it.each<[string, (now: ReturnType<typeof visit>) => void]>([
     localStorage.clear();
   }
 });
+// Catches: the screen of whom the page was told first, over that of whom the app then finds here.
+it('leaves the page when the app finds somebody else here than it was shown to', () => {
+  for (const [user, goes] of [
+    ['ann', false],
+    ['ben', true],
+    [null, true],
+  ] as const) {
+    const away = vi.fn();
+    window.__ifcFrame = { who: 'ann', away } as never;
+    visit(user);
+    expect(away.mock.calls.length > 0).toBe(goes);
+    for (const stop of stops.splice(0)) stop();
+  }
+});
 it('clears a file without a note away at the next visit, whoever that is', async () => {
   for (const user of ['ann', 'ben', null]) {
     store = new Map([['/last-picture/ann', 'hers']]);
@@ -254,6 +269,53 @@ it('is left only by a tab that stands on the account they chose last', async () 
   await vi.advanceTimersByTimeAsync(20_000);
   await leaves();
   expect(kept()).toEqual([ANN]);
+});
+
+// Catches: one room's picture that takes the other's away, and Home's left behind where the desk's is deleted.
+it("keeps the desk's and Home's beside each other, and takes both away together", async () => {
+  const HOME = ANN.replace('last-', 'home-');
+  const both = async () => {
+    const ann = visit('ann');
+    // One room after the other.
+    for (const of of ['last', 'home'] as const) {
+      await ann.keep(picture, of);
+      await leaves();
+      see('visible');
+      stops.pop()!();
+    }
+    expect(kept().sort()).toEqual([HOME, ANN]);
+    expect(files()).toHaveLength(2);
+    return ann;
+  };
+  for (const end of [
+    (ann: ReturnType<typeof visit>) => ann.account.set('ann:copy'),
+    (ann: ReturnType<typeof visit>) => ann.hidden.set(true),
+    (ann: ReturnType<typeof visit>) => (ann.userId.set('ben'), ann.account.set('ben:one')),
+    () => forgetDeviceSessionKeys(),
+  ]) {
+    end(await both());
+    expect(kept()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5);
+    expect(files()).toEqual([]);
+    for (const stop of stops.splice(0)) stop();
+  }
+  // On the desk every box says itself what isn't of now, and Home doesn't.
+  const later = visit('ann'),
+    draw = vi.fn(picture);
+  later.fresh.set(false);
+  await later.keep(draw, 'home');
+  await leaves();
+  expect(draw).not.toHaveBeenCalled();
+  later.fresh.set(true);
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(kept()).toEqual([HOME]);
+  // One that is too old, or of another account, takes the other along.
+  for (const is of [note('ann:one', 'ann', Date.now() - TOO_OLD_MS), note('ann:copy', 'ann')]) {
+    localStorage.setItem(ANN, note('ann:one', 'ann'));
+    localStorage.setItem(HOME, is);
+    visit('ann');
+    expect(kept()).toEqual([]);
+  }
 });
 
 // Catches: somebody's screen that stays on a device for good because they never came back: only its own person would have taken it away.
@@ -355,10 +417,10 @@ it.each([
 ])('is taken only once the page was drawn again after %s', async (_, change, name) => {
   const waiting: FrameRequestCallback[] = [],
     frame = (f: FrameRequestCallback) => (document.visibilityState === 'visible' ? Number(setTimeout(() => f(0), 16)) : waiting.push(f)),
-    looks = async () => {
+    looks = async (ms: number) => {
       see('visible');
       waiting.splice(0).forEach(frame);
-      await vi.advanceTimersByTimeAsync(DRAWN_MS / 2);
+      await vi.advanceTimersByTimeAsync(ms);
     };
   vi.stubGlobal('requestAnimationFrame', frame);
   const draw = vi.fn<Draw>(() => Promise.resolve(null)),
@@ -370,7 +432,11 @@ it.each([
   await change(ann);
   await vi.advanceTimersByTimeAsync(60_000);
   expect([draw.mock.calls.length, kept()]).toEqual([1, []]);
-  await looks();
+  // The page was only just drawn again, and its small charts come one after the other.
+  await looks(DRAWN_MS / 2);
+  await leaves();
+  expect([draw.mock.calls.length, kept()]).toEqual([1, []]);
+  await looks(DRAWN_MS + 100);
   await leaves();
   expect([draw.mock.calls.length, kept()]).toEqual([2, [name]]);
 });
@@ -386,4 +452,21 @@ it('keeps nothing as long as nobody can say whose account it is, and a visitor�
   await nobody.keep(draw);
   await leaves();
   expect(kept()).toEqual([NOBODY]);
+});
+
+// Catches: Home as it stood on their last visit kept as if it were of now, and the curve of another account that is still drawn while nobody can say what this
+// one has in all.
+it.each<[string, Record<string, Known<unknown>>, boolean]>([
+  ['everything is read', {}, true],
+  ['the sum is of the last visit', { account: { is: 'old', value: { equity: '5', everything: '9' }, at: 1 } }, false],
+  ['the sum isn’t known in all', { account: { is: 'known', value: { equity: '5', forCoins: '4', inTrading: null }, at: 1 } }, false],
+  ['the coins are still being read', { holdings: { is: 'loading' } }, false],
+  ['the trades can’t be read', { positions: { is: 'unknown', why: 'No answer.' } }, false],
+  ['the last 24 hours are of the last visit', { day: { is: 'old', value: {}, at: 1 } }, false],
+  ['nobody can say the last 24 hours', { day: { is: 'unknown', why: 'Their line begins today.' } }, true],
+])('knows whether Home is of now: %s', (_, is, may) => {
+  const now = (value: unknown = []) => here<Known<unknown>>({ is: 'known', value, at: 1 }),
+    seen = { account: now({ equity: '5', everything: '9' }), holdings: now(), positions: now(), day: now() };
+  for (const [name, one] of Object.entries(is)) seen[name as keyof typeof seen].set(one);
+  expect(ofNow((one) => one.read(), seen as NonNullable<Plug['seen']>)).toBe(may);
 });

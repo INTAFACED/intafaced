@@ -55,7 +55,7 @@ import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
 import { createRest } from './rest';
 import { startCandlesKept } from './candles-kept';
-import { createLastPicture } from './last-picture';
+import { createLastPicture, ofNow } from './last-picture';
 import { startListsKept } from './lists-kept';
 import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
@@ -721,6 +721,7 @@ const lastPicture = createLastPicture({
     const now = person.settings && get(person.settings);
     return !now || !('value' in now) || now.value.hideAmounts !== false;
   }),
+  fresh: derive((get) => get(userId) === null || ofNow(get, seen)),
 });
 
 const liveDangers = withFailed(risk.dangers, owned);

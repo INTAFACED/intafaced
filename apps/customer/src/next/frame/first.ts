@@ -131,9 +131,9 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
     more = (): void => load(rest),
     // The app's own start keeps the page busy for a good while. A picture that is ready before stands there as soon as the server has said who this is.
     lastOne = (): void => {
-      const note = frame.who === undefined || room >= 0 ? null : own(frame.who, 'last-picture');
+      const note = frame.note(frame.who);
       // One of another desk or another window would never be shown.
-      if (!note?.includes(JSON.stringify(sign(frame.who)))) return;
+      if (!note?.includes(JSON.stringify(frame.sign(frame.who)))) return;
       frame.unpack(note);
       load(last);
     };
@@ -177,6 +177,8 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
     shade,
     links,
     come: new Promise((go) => (came = go)),
+    real: room < 0 ? '.summit' : '.glass, .ph',
+    note: (who) => (who === undefined || room > 0 ? null : own(who, room < 0 ? 'last-picture' : 'home-picture')),
     own,
     film,
     rest,
@@ -184,7 +186,7 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
     area: { w: 0, h: 0 },
     drawn: '',
     size,
-    sign,
+    sign: room < 0 ? sign : () => `${is} ${size()}`,
     tell(userId) {
       const same = frame.who === userId;
       if (same && frame.said) return;
@@ -292,12 +294,14 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
   lastOne();
 
   let soon: ReturnType<typeof setTimeout> | undefined,
+    veil: HTMLElement | undefined,
     glazed = false;
   const leave = (desk?: Element | null): void => {
     if (frame.over) return;
     frame.over = true;
     clearTimeout(soon);
     eye.disconnect();
+    veil?.remove();
     // Their last picture goes box by box.
     if (!frame.stays?.(desk)) host.remove();
     performance.mark(`${FRAME}-over`);
@@ -314,17 +318,20 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
   // It is told of every drawing before anybody sees it, so between this and the real desk there is no picture without either.
   const eye = new MutationObserver(() => {
     const root = document.getElementById('root'),
-      desk = root?.querySelector(room < 0 ? '.summit' : '.glass, .ph');
+      desk = root?.querySelector(frame.real);
     if (!root?.firstElementChild) return;
     if (!desk || frame.touched || (room < 0 ? whole(desk) : inRoom() !== room)) return leave(desk);
-    soon ??= setTimeout(() => leave(desk), WHOLE_MS[is]);
+    // In front of the page it is never for long.
+    soon ??= setTimeout(() => leave(desk), WHOLE_MS[frame.shown ? 'desk' : is]);
     // The question to a visitor on the phone comes a moment after the rest of the page. Without one that page has all of this frame at once.
     if (room < 0 || (is === 'phone' && shade.querySelector('strong') && !root.querySelector('.ft-visitor'))) return;
-    if (!host.firstChild) {
-      // The app's own words stand before its glass does: so long its cards are these, behind the words. An empty canvas would be black.
+    // An empty canvas would be black, and until the chip is done the page's next picture waits for it, also behind their last one.
+    if (!veil) host.append((veil = h('style', '', '.pool{visibility:hidden}')));
+    if (!frame.shown && !host.matches('.behind')) {
+      // The app's own words stand before its glass does: so long its cards are these, behind the words.
       host.classList.add('behind');
       host.style.zIndex = '0';
-      host.append(h('style', '', '.pool{visibility:hidden}body,.ph,.ph .scene{background:none!important}'));
+      veil.append('body,.ph,.ph .scene{background:none!important}');
     }
     // The phone's cards have an edge of their own, and Home's where no chip draws one. Two over each other would be brighter for that moment.
     // This hears of its own classes too, so it says that once.

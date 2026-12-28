@@ -70,6 +70,8 @@ export interface SinceClose {
 export interface Quote {
   mark: Dec;
   last: Dec | null;
+  /** The trades of this market stand still since then, while its mark and its book may move: `last` is of that moment. Absent: they come in. */
+  tradesOf?: Time;
   index: Dec | null;
   bid: Dec | null;
   ask: Dec | null;
@@ -1326,10 +1328,10 @@ export interface Plug {
   /** What a person set up (layouts, keys, sizes, drawings). It belongs to their account and follows them to the next machine. */
   kept?<T>(name: string, first: T): Live<T> & { set(next: T): void };
   /**
-   * Keeps how a room looks for the first moment of this person's next visit (`live/last-picture.ts`). `draw` gives it, for whoever this is, and is asked while
-   * nobody needs the page. What it returns ends that. Absent for an account that is only looked at.
+   * Keeps how the desk (`last`) or Home looks for the first moment of this person's next visit (`live/last-picture.ts`). `draw` gives it, for whoever this is,
+   * and is asked while nobody needs the page. What it returns ends that. Absent for an account that is only looked at.
    */
-  lastPicture?(draw: (user: string | null) => Promise<{ readonly picture: Blob } | null>): () => void;
+  lastPicture?(of: 'last' | 'home', draw: (user: string | null) => Promise<{ readonly picture: Blob } | null>): () => void;
   /** Home, Markets, a coin's page, search, lists, price alerts, messages, and buying without the desk: `plug/markets.ts`. */
   daily?: MarketsPart;
   /** The door, the first minutes and the account: signing in, security, devices, keys, notes, settings. See `plug/person.ts`. */

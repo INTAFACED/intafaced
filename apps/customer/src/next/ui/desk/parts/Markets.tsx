@@ -83,7 +83,18 @@ export function Strip({ m }: { m: Market }) {
         <b>{called(m.id)}</b>
         <Icon name="down" size={13} />
       </button>
-      <strong title={q ? (q.last ? 'Last trade' : 'Mark price') : undefined}>
+      <strong
+        className={q?.last && q.tradesOf !== undefined ? 'before' : undefined}
+        title={
+          q
+            ? q.last
+              ? q.tradesOf === undefined
+                ? 'Last trade'
+                : `Last trade, as of ${clockTime(q.tradesOf, 'device')}`
+              : 'Mark price'
+            : undefined
+        }
+      >
         {q ? <Tick value={price(q.last ?? q.mark, m)} /> : <State of={feed} />}
       </strong>
       {hasAsOf && <small className="warn asOf">{told.say}</small>}

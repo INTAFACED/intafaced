@@ -160,6 +160,11 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
     [set],
   );
   const times = useMemo(() => new Times(plug, false), [plug]);
+  // How it looks, for the first moment of their next visit.
+  useEffect(() => {
+    if (room !== 'home' || under || plug.mode === 'watching') return;
+    return plug.lastPicture?.('home', () => import('../columns/last-home').then((one) => one.take(() => times.line.moment.is === 'now')));
+  }, [plug, room, under, times]);
   useEffect(() => {
     times.open();
     times.line.reach('week');

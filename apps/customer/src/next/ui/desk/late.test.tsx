@@ -5,8 +5,10 @@ import { sleep } from '@intafaced/contracts/sleep';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Hold, Known, Live, Order, Outcome, Plug, Position, Refused, Reviewed } from '../../plug';
+import type { Draft, Hold, Known, Live, Order, Outcome, Plug, Position, Refused, Reviewed, Told } from '../../plug';
 import { still } from '../../base/known';
+import { cell } from '../../live/cell';
+import { isHeard } from '../columns/left';
 import { Engine, Shell } from './core';
 import { Edit, Review } from './Review';
 
@@ -351,6 +353,20 @@ test('an order on its way says that it was sent, and warns only when the answer 
   await pass(6_000);
   expect(said()).not.toContain('TEST sent, no answer yet');
   expect(sent).toHaveLength(1);
+});
+
+// Catches: the same news once more over the desk and on Home, after its own window has said it.
+test('what became of an order counts as read once its own window has said it', async () => {
+  const told = { market: 'BTC-PERP', at: Date.now() + 3_000, reached: false, words: 'TEST never reached the exchange' };
+  const became = cell<readonly Told[]>({ is: 'known', value: [], at: 0 });
+  await show(close, { ...plug, became, send: async () => ({ result: 'unanswered', words: 'TEST no answer yet' }) });
+  await pass(1_000);
+  await press();
+  await pass(2_000);
+  expect(isHeard(told)).toBe(false);
+  await act(async () => became.set({ is: 'known', value: [told], at: 1 }));
+  expect(said()).toContain(told.words);
+  expect(isHeard(told)).toBe(true);
 });
 
 // Catches: a stop moved further away without a word, because the page's own look at the old one was seconds old.

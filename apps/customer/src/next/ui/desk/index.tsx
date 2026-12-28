@@ -7,6 +7,7 @@ import { useSuggestion } from '../../base/command/use-suggestion.ts';
 import { Accounts, AccountGlance } from './parts/Glance';
 import { TicketOptions } from './parts/Preferences';
 import { ActivityNotice } from './parts/ActivityNotice';
+import { LateNews } from './LateNews';
 import { toldOf } from './told';
 import { Switch } from './look';
 import { heldOf, TicketLink, useLink } from './Link';
@@ -95,7 +96,7 @@ import { chosenName } from '../../base/named';
 import { usePress } from '../../base/press';
 import { pageSize, sharpOf } from '../../base/size';
 import { clockTime, dayDate } from '../../base/shared';
-import { usePrices, useUnsure } from '../../base/prices';
+import { prices, TRADES_LATE, usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
 import { DeskEntry, DeskSeat, isSearchKey } from '../../base/desk-entry';
@@ -444,6 +445,13 @@ function FlowBox() {
     </Card>
   );
 }
+/** Words that come and go in the room of others, so that nothing beside them moves. */
+const InRoomOf = ({ word, children }: { word: string; children: string }) => (
+  <span className="inRoom">
+    <span aria-hidden>{word}</span>
+    <span>{children}</span>
+  </span>
+);
 function Footer() {
   const { market, popup } = useShell(),
     p = usePlug(),
@@ -452,7 +460,11 @@ function Footer() {
     s = useFeed(p.holds);
   const waits = useOverdue(val(s)),
     // Desk only displays trading state: never wait on wallet chains, Spending, or indexer passages to call prices live.
-    told = usePrices(q, useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders })),
+    told = usePrices(
+      q,
+      useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders }),
+      val(q)?.tradesOf !== undefined,
+    ),
     live = useFeed(p.markets).is === 'known',
     foot = useRef<HTMLElement>(null),
     recorded = useRecorded();
@@ -464,9 +476,15 @@ function Footer() {
       <span role="status">
         <i className="dot" />
         <span className="sayAll">
-          {p.replayAt === undefined
-            ? told.say
-            : `${recorded ? 'Recorded prices' : 'Replay'} · ${dayDate(p.replayAt, 'device')}, ${clockTime(p.replayAt, 'device')}`}
+          {p.replayAt === undefined ? (
+            told.say === TRADES_LATE ? (
+              <InRoomOf word={prices.word}>{told.say}</InRoomOf>
+            ) : (
+              told.say
+            )
+          ) : (
+            `${recorded ? 'Recorded prices' : 'Replay'} · ${dayDate(p.replayAt, 'device')}, ${clockTime(p.replayAt, 'device')}`
+          )}
         </span>
         <span className="sayShort">
           {p.replayAt !== undefined ? (recorded ? 'Recorded prices' : 'Replay') : online ? 'Reconnecting…' : 'Offline'}
@@ -631,8 +649,9 @@ function WorkspaceApp({
     show({ edit: match, ...(stop ? { stop } : {}) });
     here?.({ room: 'desk', market: match.market });
   }, [stopLink, positions, modal, p.mode, p.lines, here]);
-  // An order without an answer that is answered later, also after a reload. Its own window says it there, so here it is said to whoever closed that.
-  const told = val(useFeed(toldOf(p)))?.[0],
+  // An order whose answer came late and that arrived whole needs nobody, so it is said in passing. Its own window says it there, so here it is said to
+  // whoever closed that. After every other answer somebody may have to act: `LateNews` keeps those until they were read.
+  const told = val(useFeed(toldOf(p)))?.find((one) => one.whole),
     heard = useRef(Date.now()),
     reviewing = !!modal && typeof modal === 'object' && 'draft' in modal;
   useEffect(() => {
@@ -853,7 +872,7 @@ function WorkspaceApp({
   front.current = place.market;
   useEffect(() => {
     if (under || p.replayAt !== undefined || p.mode === 'watching') return;
-    return p.lastPicture?.((user) => import('./last-picture').then((one) => one.take(user, front.current)));
+    return p.lastPicture?.('last', (user) => import('./last-picture').then((one) => one.take(user, front.current)));
   }, [p, under]);
   const seat = useContext(DeskSeat);
   useEffect(() => {
@@ -883,12 +902,16 @@ function WorkspaceApp({
             <div className="workArea" inert={!!modal || under} aria-hidden={modal || under ? true : undefined}>
               {WORK}
             </div>
-            {notice.words && (
-              <div role={notice.good ? 'status' : 'alert'} className={'notice' + (notice.good ? ' good' : '')}>
-                <span>{dollars(notice.words)}</span>
-                <Tool name="close" label="Dismiss notification" click={() => tell('')} />
-              </div>
-            )}
+            {/* One below the other: what was just pressed never takes the place of an answer nobody has read yet. */}
+            <div className="notices">
+              {notice.words && (
+                <div role={notice.good ? 'status' : 'alert'} className={'notice' + (notice.good ? ' good' : '')}>
+                  <span>{dollars(notice.words)}</span>
+                  <Tool name="close" label="Dismiss notification" click={() => tell('')} />
+                </div>
+              )}
+              <LateNews quiet={reviewing} />
+            </div>
             {modal === 'signIn' && (
               <Card title="Sign in">
                 <p>Sign in from the app. You can keep looking around here.</p>

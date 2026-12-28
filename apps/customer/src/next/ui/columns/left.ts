@@ -28,7 +28,12 @@ export function hear(all: readonly Pick<Told, 'market' | 'at'>[]): void {
   const fresh = all.filter((x) => !isHeard(x));
   if (fresh.length) keep(fresh.map(nameTold));
 }
-/** What stands on this screen counts as read, so Home doesn't say it again. */
+/** For this long a page says what became of an order, unless somebody read it before. */
+const TOLD_FOR = 86_400_000;
+/** The late answers nobody has read yet, on Home and on the desk alike. `whole`: the order arrived with all that belongs to it, and nobody has to do anything. */
+export const unheard = (all: readonly Told[], whole: boolean): readonly Told[] =>
+  all.filter((x) => !!x.whole === whole && x.at > Date.now() - TOLD_FOR && !isHeard(x));
+/** What stands on this screen counts as read, so no other page says it again. */
 export function useHeard(all: readonly Pick<Told, 'market' | 'at'>[]): void {
   useOn([all.map(nameTold).join()], () => hear(all));
 }
