@@ -6,9 +6,9 @@ import { behindEach, missingSays, wholeMissingSays, wholeOf, worthBehind, worthN
 const cash = (x: string): string => `$${x}`;
 const three = (equity: string | null, marginUsed: string | null, free: string | null): Short => ({ equity, marginUsed, free });
 const LISTS = {
-  main: { list: '', ...three('0.01', '0', '0.01') },
-  stocks: { list: 'xyz', ...three('5975.57', '4377.52', '1120.67') },
-  lacks: { list: 'cash', ...three('100', '130', '0') },
+  main: { list: '', rate: '1', ...three('0.01', '0', '0.01') },
+  stocks: { list: 'xyz', rate: '1', ...three('5975.57', '4377.52', '1120.67') },
+  lacks: { list: 'cash', rate: '1', ...three('100', '130', '0') },
 };
 const account = (together?: Account['together']): Account => ({
   equity: '0.01',

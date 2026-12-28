@@ -135,7 +135,7 @@ describe('leave ("Before you go")', () => {
     const market = 'xyz:TSLA-PERP';
     const pos = makePosition({ market, size: '0.0652', mark: '50000', value: '3260', liquidation: '42000', room: '0.16' });
     const worstDay = { [market]: { down: '0.2107', up: '0.2' } };
-    const list = (name: string, equity: string | null) => ({ list: name, equity, free: null, marginUsed: null });
+    const list = (name: string, equity: string | null) => ({ list: name, equity, free: null, marginUsed: null, rate: '1' });
     const holding = (own: string | null) => ({
       equity: '10000',
       free: null,

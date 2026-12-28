@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-explicit-any -- the exchange answers in open JSON, and a wrong answer is what these tests hand in */
 import { inflateSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { compareFees, withSignedApps } from '../../src/domain/fees.js';
 import { csvOf } from '../../src/files/csv.js';
 import { pdfOf } from '../../src/files/pdf.js';
@@ -12,6 +12,9 @@ import { DAY, endOf, HOUR, num, SPOT, str, Trader, type Account } from '../suppo
 import { amountOf, compare } from '../support/truth.js';
 
 /** What an early version did wrong, by number. The third has a file of its own: `end.test.ts`. */
+
+// One fixed moment, far from a full hour. In the first moments of an hour its funding is due and not yet listed, and then no record fits.
+vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-28T12:30:00Z') });
 const today = Math.floor(Date.now() / DAY) * DAY;
 const at = (daysAgo: number, minutes = 0): number => today - daysAgo * DAY + minutes * 60_000;
 const open = (r: Assessed): string[] => r.verdict.checks.filter((c) => c.outcome !== 'passed').map((c) => c.name);

@@ -172,9 +172,10 @@ export interface Account {
   /**
    * Only where each list of markets has money of its own: `equity`, `free` and `marginUsed` of all of them together, in dollars, for what is said of the
    * whole account (`wholeOf` in `base/aside.ts`). Those three themselves are of the exchange's own list alone. Null: one of them isn't known. `lists`: each
-   * for itself, by its name, the exchange's own as ''.
+   * for itself, by its name, the exchange's own as ''. `rate`: what one of the coin that list counts in was worth in it, so that what is said of a trade there
+   * can be brought into the same dollars. Null: not known.
    */
-  together?: Short & { lists: readonly (Short & { list: string })[] };
+  together?: Short & { lists: readonly (Short & { list: string; rate: Dec | null })[] };
   /**
    * The margin of each trade in the cents Money writes for it, by market. Not there for a trade whose margin the account no longer covers:
    * `Position.margin` is the exact figure, and what a form works with.
@@ -240,6 +241,8 @@ export interface Position {
   cents?: Dec;
   share: Dec | null;
   margin: Dec;
+  /** The coin that all its amounts count in, where that isn't USDC: a list of markets can take another dollar. Null: nobody could read which. */
+  dollar?: string | null;
   leverage: Dec;
   marginMode: 'cross' | 'isolated';
   liquidation: Dec | null;

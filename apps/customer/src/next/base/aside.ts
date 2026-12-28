@@ -3,7 +3,7 @@
  * them that can be more than the account is worth: then nothing is free, and two figures that can't both be true stand under each other until somebody says so.
  */
 import type { Account, Dec, MarketId, Position, Short } from '../plug.ts';
-import { add, cmp, round, sub } from './dec.ts';
+import { add, cmp, isDec, mul, round, sub } from './dec.ts';
 import { accountAmount } from './total.ts';
 import { sharedOf } from './worst-day.ts';
 
@@ -17,15 +17,24 @@ export function worthBehind(a: Account, market?: MarketId): Dec | null {
   return a.together ? (a.together.lists.find((one) => one.list === list)?.equity ?? null) : accountAmount(a, 'equity');
 }
 
+type Behind = Pick<Position, 'market' | 'marginMode' | 'margin' | 'profit' | 'dollar'>;
+/** The isolated trades that took their money from what stands behind this market, in the same dollars as its worth. Null: at no known rate. */
+function setApart(a: Account, market: MarketId, open: readonly Behind[]): readonly Behind[] | null {
+  const own = open.filter((one) => one.marginMode === 'isolated');
+  // One balance is USDC. What counts in another coin took nothing from it, and at what rate it would isn't known here.
+  if (!a.together) return own.filter((one) => one.dollar === undefined);
+  const there = own.filter((one) => listOf(one.market) === listOf(market));
+  const rate = a.together.lists.find((one) => one.list === listOf(market))?.rate ?? null;
+  if (there.length === 0 || rate === '1') return there;
+  const at = (x: Dec): Dec => (rate !== null && isDec(x) ? mul(x, rate, 'half-up') : x);
+  return rate === null ? null : there.map((one) => ({ ...one, margin: at(one.margin), profit: at(one.profit) }));
+}
 /** What of it a cross trade in each of these markets shares with the others: without what lies behind the isolated trades there. Null: that isn't known. */
-export const behindEach = (
-  a: Account | null,
-  open: readonly Pick<Position, 'market' | 'marginMode' | 'margin' | 'profit'>[],
-): Record<MarketId, Dec | null> =>
+export const behindEach = (a: Account | null, open: readonly Behind[]): Record<MarketId, Dec | null> =>
   Object.fromEntries(
     open.map(({ market }) => {
-      const there = a?.together ? open.filter((one) => listOf(one.market) === listOf(market)) : open;
-      return [market, a && sharedOf(worthBehind(a, market), there)];
+      const apart = a && setApart(a, market, open);
+      return [market, apart && sharedOf(worthBehind(a, market), apart)];
     }),
   );
 
