@@ -1,5 +1,6 @@
 const flat = (s) => s.replace(/\s+/g, ' ');
-const cp = await import('node:child_process'); const sh = (c) => cp.spawnSync('bash', ['-c', c], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout;
-print(sh('cd apps/customer/src && grep -rn "one-line-body\\|one-line-copy\\|one-line-cta\\|one-line-pane" --include=*.css . | cut -c1-260'));
-const ph = await home('phone'), p = ph.page; await p.goto(kit.PUBLIC + '/home'); await kit.settlePage(p); await kit.wait(6000);
-print('PHONE', flat(await p.locator('body').innerText()).slice(0, 420)); print(await ph.snap('three-bare'));
+const rows = async () => { await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page); await kit.wait(2500); return flat(await page.locator('body').innerText()).match(/Positions \d.{0,520}/)?.[0]; };
+const ph = await home('phone'), p = ph.page; const says = async (w) => { await p.goto(kit.PUBLIC + '/home'); await kit.settlePage(p); await kit.wait(7000); print(w, flat(await p.locator('body').innerText()).match(/(Needs you|What needs you|Before you leave|Last trade).{0,150}/)?.[0] ?? 'NOTHING'); };
+print('3', await rows()); await says('three:');
+print(String(await t.close('HYPE').catch((e) => 'ERR ' + flat(e.message).slice(0, 200))).slice(0, 80)); print('2', await rows()); await says('SOL and ETH:');
+print(String(await t.close('ETH').catch((e) => 'ERR ' + flat(e.message).slice(0, 200))).slice(0, 80)); print('1', await rows()); await says('SOL alone:');
