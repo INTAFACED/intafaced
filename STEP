@@ -1,5 +1,9 @@
-t = await home('laptop'); page = t.page;
-await t.go('/money');
+const inp = page.getByRole('textbox').filter({ hasNot: page.locator('x') });
+print(await page.locator('input').evaluateAll(els => els.map(e => [e.type, e.placeholder, e.getAttribute('aria-label'), e.id])));
+await page.locator('input').last().scrollIntoViewIfNeeded();
+const sec = page.getByText('Choose how much money to keep separate from trading.').locator('xpath=..');
+await sec.locator('input').first().fill('8000.50');
+await sec.getByRole('button', { name: /Keep separate/ }).click();
 await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0, 3000));
-await t.snap('l-money');
+print((await page.locator('body').innerText()).slice(-1200));
+await t.snap('l-safe-set');
