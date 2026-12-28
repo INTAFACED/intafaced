@@ -1,18 +1,13 @@
-await t.page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(1500);
-await t.page.getByRole('tab', { name: 'Markets', exact: true }).click(); await t.settle(); await kit.wait(2500);
-const total = { letters: new Set(), ids: new Set(), broken: new Set(), pics: new Set() };
-for (const g of ['All','Coins','Shares','Indexes','Metals','Raw materials','Currencies']) {
-  await t.page.getByRole('tab', { name: g, exact: true }).or(t.page.getByRole('button', { name: g, exact: true })).first().click(); await kit.wait(1200);
-  const list = t.page.locator('[role=listbox][aria-label=Markets]');
-  const size = await list.evaluate(e => [e.scrollHeight, e.clientHeight]);
-  const rows = new Set(), letters = new Set();
-  for (let y = 0; y <= size[0]; y += Math.round(size[1] * 0.8)) {
-    await list.evaluate((e, y) => { e.scrollTop = y; }, y); await kit.wait(350);
-    const r = await list.evaluate(e => [...e.querySelectorAll('[role=option], .m-row')].map(o => { const im = o.querySelector('img.coin'); return { text: o.innerText.replace(/\s+/g,' ').split(' ').slice(0,3).join(' '), name: o.innerText.split('\n').slice(0,3).join(' ').replace(/[\d.,−+%$].*$/,'').trim(), letters: !im, src: im?.getAttribute('src'), broken: !!(im && im.complete && !im.naturalWidth) }; }));
-    for (const o of r) { rows.add(o.name); if (o.letters) letters.add(o.name); if (o.broken) total.broken.add(o.name); if (o.src) total.pics.add(o.src); total.ids.add(o.name); }
+const phone = await home('phone');
+for (const [size, one] of [['laptop', t], ['phone', phone]]) {
+  for (const word of ['SNXX','USA Rare Earth','Bittensor','Dymension','Anduril','MSTR']) {
+    await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(1500);
+    const said = await one.ask(word).then(String, e => 'no text answer'); await kit.wait(1500);
+    const icons = await one.page.evaluate((w) => [...document.querySelectorAll('[role=option]')].slice(0,4).map(o => { const im = o.querySelector('img'); return o.innerText.replace(/\s+/g,' ').slice(0,30) + ' [' + (im ? (im.complete && im.naturalWidth ? im.getAttribute('src') : 'not loaded') : 'no img') + ']'; }), word);
+    print(size, word, icons);
+    if (word !== 'MSTR') await one.snap('search-' + size + '-' + word.replace(/\W/g,'-'));
   }
-  letters.forEach(l => total.letters.add(l));
-  print(g, 'height', size, 'rows', rows.size, 'letters', [...letters]);
-  if (g === 'Shares') await t.snap('markets-shares-laptop');
+  await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(3000);
+  print(size, 'home letters', await one.page.evaluate(() => [...document.querySelectorAll('span.coin.letters')].filter(s => !s.parentElement.querySelector('img.coin')).map(s => s.textContent)), 'home pictures', await one.page.locator('img.coin').count(), 'broken', await one.page.evaluate(() => [...document.querySelectorAll('img.coin')].filter(i => i.complete && !i.naturalWidth).map(i => i.getAttribute('src'))));
+  await one.snap('home-' + size);
 }
-print('all groups: rows', total.ids.size, 'pictures', total.pics.size, 'broken', [...total.broken], 'letters', [...total.letters]);
