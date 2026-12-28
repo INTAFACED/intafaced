@@ -1,3 +1,10 @@
 const { spawnSync } = await import('node:child_process');
-const sh = (cmd) => { const r = spawnSync('bash', ['-c', cmd], { encoding: 'utf8', maxBuffer: 1 << 26 }); return (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, '').slice(-2500); };
-print(sh('git ls-remote origin fix/coin-late-news main; git log --oneline -1'));
+const sh = (cmd) => { const r = spawnSync('bash', ['-c', cmd], { encoding: 'utf8', maxBuffer: 1 << 26 }); return (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, '').slice(-3500); };
+const T = 'grep -E "×|FAIL|AssertionError|Tests|Test Files|^ +[-+] |Error:" | head -30';
+print(sh('git checkout -q -- . ; git fetch -q --depth 2 origin fix/coin-late-news && git checkout -q FETCH_HEAD && git log --oneline -1'));
+const F = 'src/next/ui/columns/late-here.tsx src/next/ui/day-change.test.tsx src/next/ui/glass/stage-own.tsx src/next/ui/phone/coin.tsx';
+print('PRETTIER', sh(`cd apps/customer && ../../node_modules/.bin/prettier --write ${F} && git diff`));
+print('MINE', sh(`cd apps/customer && node_modules/.bin/vitest run src/next/ui/day-change.test.tsx src/next/ui/phone src/next/ui/glass 2>&1 | ${T}`));
+print('TYPES', sh('cd apps/customer && (ls tsconfig*.json; timeout 240 node_modules/.bin/tsc --noEmit -p tsconfig.json 2>&1 | head -10)'));
+print(sh('git checkout FETCH_HEAD~1 -- apps/customer/src/next/ui/glass/stage-own.tsx apps/customer/src/next/ui/phone/coin.tsx'));
+print('WITHOUT IT', sh(`cd apps/customer && node_modules/.bin/vitest run src/next/ui/day-change.test.tsx 2>&1 | ${T}`));
