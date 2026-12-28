@@ -130,8 +130,8 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     future = market ?? a.future,
     go = (page: Any): void => open(page, at),
     sure = (draft: Draft): Page => ({ k: 'sure', draft });
-  // Who has a trade here already adds to that one or makes it smaller, in the place where it lies.
   const sell: Act[] = sells ? [['Sell', { k: 'sell', id: a.id }]] : [];
+  // Who has a trade here already adds to that one or makes it smaller, in the place where it lies.
   const own: Act[] = [
     ...(a.own ? [['Buy', { k: 'swap', id: a.id, way: 'buy' }, market ? '' : 'main'] as [string, Page, string]] : []),
     ...(late && !market ? [] : sell),
