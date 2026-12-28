@@ -89,6 +89,7 @@ function Film({
   hand,
   words,
   asks,
+  rested,
   own,
 }: {
   page: Page;
@@ -99,6 +100,7 @@ function Film({
   drawn: () => void;
   hand: { current: Hand | null };
   /** Its own words under it. */ words: (page: string) => HTMLElement | null;
+  /** Its finished picture stands there, or no longer. */ rested: (page: string | null) => void;
   /** They press an answer in its finished picture. */ asks: (words: string) => void;
   own: boolean;
 }): JSX.Element {
@@ -168,6 +170,11 @@ function Film({
       tell(null);
     }
   });
+  const done = on && (stands === 'still' || (stands === 'rests' && !paused.current));
+  useEffect(() => {
+    if (done) rested(page.id);
+    return () => rested(null);
+  }, [done, page, rested]);
   const stops = useEffectEvent(() => {
     paused.current = true;
     video.current?.pause();
@@ -341,6 +348,8 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
     blurs = useRef<Soft | null>(null),
     hand = useRef<Hand | null>(null),
     small = at === 0,
+    /** The page whose finished picture stands there. */
+    [rested, rest] = useState<string | null>(null),
     /** The page whose pictures are seen: the one they are on, as soon as it has any. */
     [seen, see] = useState(at),
     drawn = useCallback(() => see(at), [at]);
@@ -659,6 +668,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
                     hand={hand}
                     words={wordsOf}
                     asks={tries}
+                    rested={rest}
                     own={own}
                   />
                 ) : null,
@@ -680,7 +690,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
                 >
                   <div className="says">
                     <h1>{one.headline}</h1>
-                    <p>{one.line}</p>
+                    <p>{(rested === one.id && one.after) || one.line}</p>
                   </div>
                   <div className="ar-steps" hidden={!one.steps.length}>
                     {one.steps.map((step) => (

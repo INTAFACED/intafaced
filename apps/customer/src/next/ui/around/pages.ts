@@ -36,6 +36,8 @@ export interface Page {
   /** What the film shows, for whoever can't see it. */
   readonly shows: string;
   readonly film: Film;
+  /** Its line once the finished picture stands there: what they can do with it now. */
+  readonly after?: string;
   /** What they may say themselves, in the desk's real search line. Each works for whoever has no account. */
   readonly tries?: readonly Try[];
   /** Where in its finished picture the next page begins: that place grows into the next one's first picture. */
@@ -100,6 +102,7 @@ export const PAGES: readonly Page[] = [
     shows:
       'The search line over the desk. A few words bring ten live charts. A trade idea is pasted from a chat and stands there to be checked, with nothing sent. Its stop is pulled down on the chart: the size halves and the estimated loss stays at $100. Then gold, Bitcoin at three times beside its order book, and what a fall would cost. At the end all six answers stand together.',
     film: of(searchAv1, searchH264, searchFirst, searchLast),
+    after: 'Your turn. Press an answer to ask it for real, or just type.',
     opens: WHAT_IF,
     tries: [
       { words: '', at: [12, 12, 1016, 46] },
@@ -142,7 +145,7 @@ export const PAGES: readonly Page[] = [
     line: 'All it takes is a public Hyperliquid address. Example, view only.',
     steps: [
       { title: 'Paste your address', line: 'The public one. We never need a key.', from: 0, to: 6.05 },
-      { title: 'What can hurt me?', line: 'SOL has no stop. A 10% rise would cost $532.', from: 6.05, to: 10 },
+      { title: 'What can hurt me?', line: 'SOL has no stop. A 10% rise would cost $531.', from: 6.05, to: 10 },
     ],
     shows:
       'A desk without an account. A public address is pasted into the search line, and the desk fills: five open trades in the table, their entries, stops and targets on the charts. Asked what can hurt it, the app points at the one trade that has no stop.',

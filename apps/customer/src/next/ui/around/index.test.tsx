@@ -245,6 +245,18 @@ it('waits while its tab is behind others, and goes on after', async () => {
   expect(played.length).toBe(before + 1);
 });
 
+// Catches: a finished picture whose answers can be pressed, and nothing that says so.
+it('says what can be done with the finished picture once it stands there, and not before', async () => {
+  const page = PAGES.findIndex((one) => one.after) + 1,
+    line = () => live('.ar-words .says p')[0]!.textContent;
+  await opens(page);
+  expect(line()).toBe(PAGES[page - 1]!.line);
+  await act(async () => void film().dispatchEvent(new Event('ended')));
+  expect(line()).toBe(PAGES[page - 1]!.after);
+  await press('Replay');
+  expect(line()).toBe(PAGES[page - 1]!.line);
+});
+
 // Catches: Continue that needs a second press because the search line lay over the page.
 it('hears Continue at the first press while the search line is open', async () => {
   const page = PAGES.findIndex((one) => one.tries) + 1;
