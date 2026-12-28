@@ -1,6 +1,0 @@
-const phone = await home('phone');
-await t.long('SOL', 900, { stop: 146 });
-for (const [n, one, r] of [['laptop', t, '/home'], ['phone', phone, '/home'], ['desk', t, '/trade/futures?symbol=SOL-PERP']]) for (const q of ['how much do I have', 'when did I buy SOL', 'what would a $1,000 trade cost me']) {
-  await one.page.goto(kit.PUBLIC + r); print(n, q, '=>', String(await one.ask(q).catch((e) => 'NOTHING ' + String(e).slice(0, 80))).slice(0, 170)); await kit.wait(2500);
-  print(n, '2.5 s later:', (await one.page.locator('body').innerText()).replace(/\s+/g, ' ').match(/(You have \$|SOL bought 5|What things cost|Reading|I can.t answer|I don.t understand).{0,60}/)?.[0]); }
-await t.snap('desk-at-main');
