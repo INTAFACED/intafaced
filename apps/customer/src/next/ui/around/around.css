@@ -281,7 +281,7 @@
     transition: opacity 0.3s 0.4s ease-out;
   }
 }
-.ar.leaves .ar-whose {
+.ar:is(.leaves, [data-theirs]) .ar-whose {
   opacity: 0;
 }
 .ar-dots {

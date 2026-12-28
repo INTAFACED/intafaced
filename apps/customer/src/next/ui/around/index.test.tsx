@@ -214,6 +214,8 @@ it.each(['Escape', 'Open my desk'])('leaves nothing on the desk that stood in th
   // Their first letter is the search line's own, and the living desk stands where the film was.
   await key('g');
   await passes(600);
+  // Theirs stands there now, so the word for the example is gone.
+  expect(document.querySelector<HTMLElement>('.ar')!.dataset['theirs']).toBe('');
   const desk = document.querySelector<HTMLElement>('.summit')!;
   expect(desk.style.transform).toContain('scale');
   if (how === 'Escape') await key(how);

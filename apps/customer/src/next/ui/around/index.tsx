@@ -129,9 +129,14 @@ function Film({
     const [x, y, w] = at,
       run = pictures.current!.animate(
         [
-          { transform: `translate(${x}px, ${y}px) scale(${w / 1040})`, opacity: 0, borderRadius: '24px' },
+          {
+            transform: `translate(${x}px, ${y}px) scale(${w / 1040})`,
+            opacity: 0,
+            borderRadius: '24px',
+            boxShadow: '0 0 0 2px rgba(200, 232, 214, 0.5), 0 40px 120px rgba(0, 0, 0, 0.7)',
+          },
           { opacity: 1, offset: 0.24 },
-          { transform: 'none', opacity: 1, borderRadius: '12px' },
+          { transform: 'none', opacity: 1, borderRadius: '12px', boxShadow: '0 0 0 0 rgba(200, 232, 214, 0), 0 0 0 rgba(0, 0, 0, 0)' },
         ],
         { duration: 600, easing: 'cubic-bezier(0.32, 0.72, 0.18, 1)' },
       );
@@ -368,6 +373,8 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
       () => placeOf(slot),
       () => ROUND * large(),
     );
+    // That one is theirs and no example.
+    root.current!.dataset['theirs'] = '';
     return desk;
   }, []);
   const tries = useCallback(
@@ -389,6 +396,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
     () => () => {
       living.current?.(true);
       living.current = null;
+      delete root.current?.dataset['theirs'];
     },
     [seen, small],
   );
