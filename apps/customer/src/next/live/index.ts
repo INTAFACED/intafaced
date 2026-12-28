@@ -55,7 +55,7 @@ import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
 import { createRest } from './rest';
 import { startCandlesKept } from './candles-kept';
-import { createLastPicture, ofNow } from './last-picture';
+import { createLastPicture, liesOf, ofNow, tradesOf } from './last-picture';
 import { startListsKept } from './lists-kept';
 import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
@@ -114,6 +114,7 @@ const orders = createOrders({
   acting: access.acting,
   watchActing: walletNow.watch,
   moved(market) {
+    lastPicture.moved();
     account.orderSent(market);
     reloadAfterOrder(market);
   },
@@ -456,7 +457,7 @@ const waiting = createWaits({
   preview: orders.preview,
   previewAt: orders.previewAt,
   review: orders.review,
-  send: orders.send,
+  send: (...one) => lastPicture.sends(() => orders.send(...one)),
   from: [orders.looks],
 });
 const ownRules = createRules({
@@ -478,7 +479,7 @@ const ownRules = createRules({
     return { base: one?.base ?? coinOf(id), priceStep: (at) => one?.priceStep(at) ?? '0.01', spot: one?.kind === 'spot' };
   },
   review: orders.review,
-  send: orders.send,
+  send: (...one) => lastPicture.sends(() => orders.send(...one)),
   ours: (id) => account.orNull(account.openOrders((one) => one.read()))?.some((one) => one.venueClientOrderId === id) ?? false,
   async became(id) {
     const { address } = owner.read();
@@ -558,7 +559,14 @@ const safeMoneyRemote = createSafeMoneyRemote({
 });
 const bills = safeMoneyRemote.bills;
 const safeMoneyStore = safeMoneyRemote.store;
-const liveMoney = withMoves(moneyWith(sending.money), sending);
+const allMoney = withMoves(moneyWith(sending.money), sending);
+/** What moves money takes the last picture with it, whatever becomes of it. */
+const liveMoney: typeof allMoney = {
+  ...allMoney,
+  send: (...one) => lastPicture.sends(() => allMoney.send(...one)),
+  reply: (...one) => lastPicture.sends(() => allMoney.reply(...one)),
+  ...(allMoney.sale ? { sale: { ...allMoney.sale, send: (one) => lastPicture.sends(() => allMoney.sale!.send(one)) } } : {}),
+};
 const safeMoney = createSafeMoneyPart({
   mode: () => (practice() ? 'practice' : 'test'),
   who: account.who,
@@ -700,6 +708,8 @@ const lastPicture = createLastPicture({
     return !now || !('value' in now) || now.value.hideAmounts !== false;
   }),
   fresh: derive((get) => get(userId) === null || ofNow(get, seen)),
+  trades: derive((get) => tradesOf(get, account)),
+  lies: derive((get) => liesOf(get, then.holdings)),
 });
 
 const liveDangers = withFailed(risk.dangers, owned);
@@ -843,12 +853,12 @@ const plug: Plug = {
       return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
     },
     send(reviewed, underway) {
-      if (coinStops.made(reviewed)) return coinStops.send(reviewed, underway);
+      if (coinStops.made(reviewed)) return lastPicture.sends(() => coinStops.send(reviewed, underway));
       const coin = coins.made(reviewed);
       // A coin's own way out can't be stopped from here.
       if (coin) underway?.left();
       const sentFor = riskScope.read();
-      return (coin ? coins.send(reviewed) : waiting.send(reviewed, underway)).then((answer) => {
+      return (coin ? lastPicture.sends(() => coins.send(reviewed)) : waiting.send(reviewed, underway)).then((answer) => {
         const { draft } = reviewed;
         if (
           answer.result === 'accepted' &&
@@ -914,6 +924,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
     sending.start(),
     oneLine.start(),
     startPushOwnerGuard(),
+    lastPicture.follow(),
   ];
   return {
     plug,

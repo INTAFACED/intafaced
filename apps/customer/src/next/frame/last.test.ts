@@ -273,3 +273,12 @@ it('goes under whatever opens', async () => {
   await vi.advanceTimersByTimeAsync(60);
   expect(picture()).toBeNull();
 });
+
+// Catches: an empty desk drawn over somebody's own one, because their picture was ready first.
+it('lies over the empty frame, whichever of them comes first', async () => {
+  kept(ANN);
+  await open()(ANN);
+  window.__ifcFrame!.begin();
+  const room = document.getElementById(FRAME)!.shadowRoot!.querySelector<HTMLElement>('.summit')!;
+  expect([picture()!.style.zIndex, room.style.zIndex]).toEqual(['1', '']);
+});

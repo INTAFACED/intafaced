@@ -319,6 +319,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
               <Lens<Room>
                 tall
                 heavy
+                rooms
                 label="Rooms"
                 on={room === 'replay' ? 'home' : room}
                 set={visit}
