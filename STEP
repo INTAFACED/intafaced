@@ -1,7 +1,5 @@
 t = await open('phone'); page = t.page;
-const names = await page.getByRole('button').evaluateAll(a=>a.map((b,i)=>[i,b.innerText.trim(),b.getAttribute('aria-label')]).filter(x=>/^Half|^Close$/.test(x[1]||x[2]||'')));
-print(names);
-await page.getByRole('button').filter({hasText:/^Half$/}).first().evaluate(b=>b.click());
-await page.waitForTimeout(3000);
-await t.snap('p-half-form2');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-700));
+await page.getByRole('button',{name:/^ETH1× Long/}).first().click({timeout:10000});
+await page.waitForTimeout(2500);
+await t.snap('p-eth-open');
+print(await page.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')).filter(x=>/half|close|hold/i.test(x)).slice(0,20)));
