@@ -2,7 +2,10 @@
 import { compare, dec, sub, ZERO, type Scaled } from '../../../data/decimal';
 import type { Market, MarketId, Quote } from '../../plug';
 import type { Asset, Found } from '../../plug/markets';
-import { aboutOf, ALSO, GROUPS, NAMED, NAMES, SAID } from './words';
+import { GROUPS, NAMED, NAMES } from './words';
+
+/** What only a question needs: the words people say for a thing, and what it is. Its file comes after the page. */
+export type Words = typeof import('./said');
 
 type Quotes = Readonly<Record<MarketId, Quote>>;
 type Group = readonly [Market, ...Market[]];
@@ -76,7 +79,7 @@ export function assetsOf(
       markets: [main.id, ...g.filter((m) => m !== main).map((m) => m.id)],
       own: spot?.id ?? null,
       future: (futures.find((m) => m.open) ?? futures[0])?.id ?? null,
-      about: aboutOf(symbol, kind.group),
+      about: null,
     };
   });
 }
@@ -95,6 +98,10 @@ const FILL = new Set(
   'a an the of in on for buy sell long short trade price chart coin token stock share company usd usdc usdt perp futures'.split(' '),
 );
 
+/** Each with what it is, in words. */
+export const withWords = (assets: readonly Asset[], { aboutOf }: Words): Asset[] =>
+  assets.map((one) => ({ ...one, about: aboutOf(one.symbol, one.group) }));
+
 /** One letter wrong, missing, too many or swapped. */
 function close(a: string, b: string): boolean {
   if (Math.abs(a.length - b.length) > 1 || a.length < 4) return false;
@@ -109,22 +116,22 @@ interface Hit {
 }
 /** Below this only a slip of the finger fits. */
 const SURE = 20;
-function hit(a: Asset, word: string, name: string, words: readonly string[]): Hit | null {
+function hit(a: Asset, word: string, name: string, words: readonly string[], more: Words | null): Hit | null {
   const symbol = a.symbol.toLowerCase();
   const yes = (score: number, why: string | null = null): Hit => ({ score, why });
   if (symbol === word || name === word) return yes(100);
-  if (ALSO[word] === a.symbol) return yes(95);
+  if (more?.ALSO[word] === a.symbol) return yes(95);
   if (words.includes(word)) return yes(90);
   if (word.length >= 2 && (symbol.startsWith(word) || words.some((w) => w.startsWith(word)))) return yes(80);
   if (GROUPS[word] === a.group) return yes(70);
-  const said = SAID.get(a.symbol)?.find((s) => s.word === word || (word.length >= 3 && s.word.startsWith(word)));
+  const said = more?.SAID.get(a.symbol)?.find((s) => s.word === word || (word.length >= 3 && s.word.startsWith(word)));
   if (said) return yes(60, said.why);
   if (word.length >= 3 && (symbol.includes(word) || name.includes(word))) return yes(40);
   return words.some((w) => close(word, w)) ? yes(SURE) : null;
 }
 
-/** `assets` come with the most traded first, and among equals that order stays. Nothing typed finds nothing. */
-export function find(assets: readonly Asset[], text: string, most: number): Found[] {
+/** `assets` come with the most traded first, and among equals that order stays. Nothing typed finds nothing. Without `more` a thing is found by its name and its ticker alone. */
+export function find(assets: readonly Asset[], text: string, most: number, more: Words | null): Found[] {
   const whole = plain(text);
   if (!whole) return [];
   const all = whole.split(' ');
@@ -136,12 +143,12 @@ export function find(assets: readonly Asset[], text: string, most: number): Foun
     // "sk hynix" as one, or every word by itself
     const name = plain(asset.name ?? '');
     const parts = name.split(' ');
-    const one = hit(asset, phrase, name, parts);
+    const one = hit(asset, phrase, name, parts, more);
     if (!one && words.length === 1) continue;
     const hits = one ? [one] : [];
     if (!one) {
       for (const word of words) {
-        const part = hit(asset, word, name, parts);
+        const part = hit(asset, word, name, parts, more);
         if (!part) break;
         hits.push(part);
       }

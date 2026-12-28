@@ -494,7 +494,13 @@ const ownRules = createRules({
     return 'value' in now && now.value.at === 'copied';
   },
 });
-const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
+const day = createDay({
+  lists,
+  alerts,
+  holds: orders.holds,
+  waits: waiting.waits,
+  words: { ...reader.came, read: () => reader.came.read()?.said ?? null },
+});
 const saying = reader.say(typed);
 
 const { anew: inboxAnew, ...inbox } = createInbox({ api: () => api.read(), userId, own });
@@ -824,7 +830,7 @@ const plug: Plug = {
   }),
   person,
   replay: createReplay(() => api.read(), owner),
-  rest: { ...createRest(trades, orders.preview), ...ownRules },
+  rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }), ...ownRules },
   ...whileLooking(withVisitors.now, {
     preview(draft) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));

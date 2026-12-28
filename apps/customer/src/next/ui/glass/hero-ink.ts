@@ -7,6 +7,7 @@ import { steps } from '../columns/chart.tsx';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, dayWord, timeWord } from '../sheet/moment.ts';
 import { movedWords } from './came.ts';
+import { gainsIn, type Bend } from './gains.ts';
 import { DOWN, UP, tint } from './tone.ts';
 
 export const GAP = 46,
@@ -20,10 +21,6 @@ export type Mark =
   | { t: number; is: 'trade'; v: number }
   /** What went out is below zero. */
   | { t: number; is: 'money'; amount: Dec };
-export interface Bend {
-  move: number;
-  change: number;
-}
 export interface Left {
   pts: readonly Point[];
   from: number;
@@ -352,27 +349,6 @@ export function wrapped(g: CanvasRenderingContext2D, text: string, most: number)
     const more = out.length ? `${out.at(-1)} ${word}` : word;
     if (out.length && g.measureText(more).width <= most) out[out.length - 1] = more;
     else out.push(word);
-  }
-  return out;
-}
-/**
- * The line in pieces that are each a gain or a loss from end to end, cut where it crosses zero: a gain is green and a loss red on every side of now. A
- * short gains when prices fall. `up` is null where nothing changes.
- */
-export function gainsIn(list: readonly Bend[]): readonly { up: boolean | null; part: readonly Bend[] }[] {
-  const out: { up: boolean | null; part: Bend[] }[] = [];
-  const add = (up: boolean | null, a: Bend, b: Bend): void => {
-    const last = out.at(-1);
-    if (last && last.up === up) last.part.push(b);
-    else out.push({ up, part: [a, b] });
-  };
-  for (let i = 1; i < list.length; i++) {
-    const [a, b] = [list[i - 1]!, list[i]!];
-    if (a.change * b.change < 0) {
-      const zero = { move: a.move + ((b.move - a.move) * a.change) / (a.change - b.change), change: 0 };
-      add(a.change > 0, a, zero);
-      add(b.change > 0, zero, b);
-    } else add(a.change || b.change ? (a.change || b.change) > 0 : null, a, b);
   }
   return out;
 }

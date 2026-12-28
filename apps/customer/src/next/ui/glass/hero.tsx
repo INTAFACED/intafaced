@@ -20,22 +20,8 @@ import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, rangeOf, spanOf, stamp, dayWord, timeWord, type Moment, type Span } from '../sheet/moment.ts';
 import { ifEach, readNow, uncountedWords, useAhead } from '../sheet/rows.ts';
-import {
-  besideOf,
-  FOOT,
-  GAP,
-  TOP,
-  drawLeft,
-  drawRight,
-  even,
-  gutOf,
-  pen,
-  scaleOf,
-  wrapped,
-  type Bend,
-  type Mark,
-  type Scale,
-} from './hero-ink.ts';
+import { besideOf, FOOT, GAP, TOP, drawLeft, drawRight, even, gutOf, pen, scaleOf, wrapped, type Mark, type Scale } from './hero-ink.ts';
+import type { Bend } from './gains.ts';
 import { useLean } from './lean.ts';
 import { Lens } from './parts.tsx';
 import { fits, useGain, useSpans } from './reach.ts';
