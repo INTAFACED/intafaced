@@ -1,4 +1,3 @@
-const ph = await home('phone');
-for (const one of [t, ph]) { await one.page.goto(kit.PUBLIC + '/deal/SOL-PERP'); await kit.settlePage(one.page); await kit.wait(4500);
-const s = (await one.page.locator('body').innerText()).replace(/\s+/g, ' ');
-print(one.size, new URL(one.page.url()).pathname, s.match(/.{0,160}differently.{0,40}/)?.[0] ?? 'no offer: ' + s.slice(-500)); print(await one.snap('small-5-deal')); }
+const { spawnSync } = await import('node:child_process');
+const sh = (cmd) => { const r = spawnSync('bash', ['-c', cmd], { encoding: 'utf8', maxBuffer: 1 << 26 }); return (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, '').slice(-2500); };
+print(sh('git ls-remote origin fix/coin-late-news main; git log --oneline -1'));
