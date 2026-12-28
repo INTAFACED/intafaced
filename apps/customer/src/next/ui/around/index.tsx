@@ -244,15 +244,18 @@ function Film({
 
   const turns = useRef(0),
     waited = useRef<ReturnType<typeof setTimeout>[]>([]),
-    waitsNoMore = (): void => waited.current.splice(0).forEach(clearTimeout);
+    waitsNoMore = useCallback((): void => waited.current.splice(0).forEach(clearTimeout), []);
   /** No film: its finished picture, and all of its words. */
-  const rest = (at: number): void => {
-    waitsNoMore();
-    wanted.current = null;
-    show(false);
-    is('still');
-    tell(null, at || undefined);
-  };
+  const rest = useCallback(
+    (at: number): void => {
+      waitsNoMore();
+      wanted.current = null;
+      show(false);
+      is('still');
+      tell(null, at || undefined);
+    },
+    [tell, waitsNoMore],
+  );
   const plays = useEffectEvent(async (at: number) => {
     const v = video.current;
     if (!v) return;
@@ -418,7 +421,7 @@ function Film({
         tell(Infinity);
       },
     };
-  }, [on, hand, page, stands]);
+  }, [on, hand, page, reel, rest, shown, stands, tell, waitsNoMore]);
 
   // A film that waits is offered, except where none of ours ever plays. One that was seen to its end is played again by its steps.
   const offers = on && (stands === 'still' || (stands === 'rests' && paused.current)) && offered(reel);
