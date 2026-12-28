@@ -1,5 +1,11 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button',{name:/^ETH1× Long/}).first().click({timeout:10000});
+await page.getByRole('button',{name:'Close half 0.0161 ETH'}).click({timeout:10000});
 await page.waitForTimeout(2500);
-await t.snap('p-eth-open');
-print(await page.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')).filter(x=>/half|close|hold/i.test(x)).slice(0,20)));
+const hold = page.getByRole('button',{name:/^Hold to/}).filter({visible:true}).first();
+await hold.scrollIntoViewIfNeeded();
+await t.snap('p-half-form3');
+const box = await hold.boundingBox();
+await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(7000);
+await t.snap('p-receipt3');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-900));
