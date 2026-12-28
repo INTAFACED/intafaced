@@ -12,7 +12,7 @@
  * - `accountSummary` ONLY when a trade that shares its money, in any list of markets, actually raises an urgent danger: its loss needs what is behind it.
  * - Daily candles (`1d`, 372 bars, weight 26) cached per unique coin for 6 hours and shared across all accounts.
  */
-import { compare, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { compare, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   isTestVenue,
   VenueRefusalError,
@@ -24,6 +24,7 @@ import {
 } from '@intafaced/venue-contracts';
 import type { OwnerSignedAccount } from './prepared-action-store.js';
 import {
+  behind,
   evaluateForcedClose,
   evaluateStopCover,
   evaluateUnprotected,
@@ -127,13 +128,15 @@ interface CachedWorstDay {
   readonly expiresAtMs: number;
 }
 
+const listOf = (symbol: string): string | undefined => /^([^:]+):/.exec(symbol)?.[1];
+
 /**
  * What the money is worth that a trade with shared margin in this market has behind it. Where each list of markets has money of its own, it is what
  * lies in that list alone. Null: nobody could read it.
  */
 function moneyBehind(summary: UserVenueAccountSummary | null, symbol: string): Amount | null {
   if (summary === null || summary.whole?.known === false) return null;
-  const list = /^([^:]+):/.exec(symbol)?.[1];
+  const list = listOf(symbol);
   // This is the exchange's own list, or one balance is behind all of them.
   if (list === undefined || summary.dexEquity === undefined) return summary.equity;
   return summary.dexEquity.known ? (summary.dexEquity.value.find((one) => one.dex === list)?.equity ?? null) : null;
@@ -382,7 +385,15 @@ export class UrgentNoticeWatch {
           return null;
         }
       })();
-      return moneyBehind(await summary, pos.symbol);
+      const now = await summary;
+      let left = moneyBehind(now, pos.symbol);
+      // What an isolated trade has behind it lies in the same money, and only that trade can lose it. One in another coin took nothing from one balance.
+      for (const one of openPositions) {
+        if (left === null || one.marginMode !== 'isolated') continue;
+        const same = now?.dexEquity ? listOf(one.symbol) === listOf(pos.symbol) : await countsInDollars(venue, one.symbol);
+        if (same) left = sub(left, behind(one, null) ?? ZERO);
+      }
+      return left;
     };
     const inDollars = async (found: UrgentFinding | null): Promise<UrgentFinding | null> =>
       !found || found.cost === null || (await countsInDollars(venue, found.symbol))
