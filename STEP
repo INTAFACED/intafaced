@@ -1,4 +1,2 @@
-const d = page.getByRole('dialog',{name:'Long GOLD'});
-await d.getByRole('button',{name:'$1,000'}).click(); await d.getByRole('button',{name:'None'}).first().click(); await t.draws(60);
-await t.snap('gold-ticket');
-const x = await d.innerText(); print(x.slice(x.indexOf('You earn'), x.indexOf('How it moves')));
+await page.getByRole('button',{name:'Review'}).click(); await t.draws(90); await t.snap('gold-review');
+print((await page.getByRole('dialog').last().innerText()).slice(0,1800));
