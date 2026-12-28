@@ -359,12 +359,14 @@ function today(reads: ToldReads): Told | null {
   const worst = [...open].sort((a, b) => compare(scaled(a.profit), scaled(b.profit))).slice(0, 4);
   const lines = worst.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, open`, amount: cent(one.profit) }));
   const missed = missedIn(now);
+  const isUnknown = missed?.from === null;
+  const without = missed && (sum || isUnknown) ? [{ words: missedWords(missed) }] : [];
   const title = sum
     ? `${was(madeBy(sum))} ${sinceWords(sum) ?? 'in 24 hours'}`
-    : missed?.from === null
+    : isUnknown
       ? 'What changed in 24 hours isn’t known'
       : 'Checking what changed in 24 hours…';
-  return { title, lines: [...laid(lines), ...(missed ? [{ words: missedWords(missed) }] : [])], go: DESK, topic: null, about: NOTHING };
+  return { title, lines: [...laid(lines), ...without], go: DESK, topic: null, about: NOTHING };
 }
 
 /** For somebody with nothing open: the same question, asked of a trade of 100 dollars at the price and the fees of now. Nothing is sent. */

@@ -55,9 +55,9 @@ export const isBefore = (change: Known<Change> | undefined, total: Dec | null | 
   (change?.is === 'old' || change?.is === 'known') && madeSince(change, total) === null && !isBlank(change);
 /** Nobody will know what they made in that time, because a trade came before anything that is known. Its figures may not be shown. */
 const isBlank = (change: Known<Change>): boolean => 'value' in change && missedIn(change.value)?.from === null;
-/** In its answer: from when that is counted, and what isn't in it. Both are null where it holds everything. */
+/** In its answer: from when that is counted, and what isn't in it. Both are null where it holds everything, and while it is being checked. */
 export function countedSince(plug: Plug, span: Range, from: number | null): { since: string | null; without: string | null } {
-  const all = known(changeOver(plug, span, from)?.read()),
+  const all = isChecked(plug, span, from) ? null : known(changeOver(plug, span, from)?.read()),
     missed = missedIn(all);
   return { since: sinceWords(all), without: missed && missedWords(missed) };
 }

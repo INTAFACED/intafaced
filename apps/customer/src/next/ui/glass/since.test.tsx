@@ -216,6 +216,12 @@ test('after a sale no sum from before it stands on the card, its page or in an a
     expect(one).toMatch(/since 13:04/i);
     expect(one).toMatch(/What trading made before 13:04[^.]* isn’t in this sum\./);
   }
+  // read before another trade ended: then it is being checked like every other
+  act(() => change.set({ is: 'old', value: { ...day('0', '9950'), misses: { from, trade } }, at: Date.now() - 5000 }));
+  for (const one of all()) {
+    expect(one).toMatch(/Checking/);
+    expect(one).not.toMatch(/\$0\.00|isn’t in this sum|isn’t known/);
+  }
   // from when it is counted isn't known: no figure stands, and it isn't being checked either
   act(() => change.set(late('0', { from: null, trade })));
   for (const one of all()) {
