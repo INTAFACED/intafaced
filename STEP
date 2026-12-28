@@ -1,10 +1,5 @@
-const L = await open('laptop'); const P = await home('phone'); page = P.page;
-const notes = (pg) => pg.evaluate(() => Object.keys(localStorage).filter((k) => /-picture$/.test(k)).map((k) => k.split('.').pop()));
-const has = (pg) => pg.waitForFunction(() => Object.keys(localStorage).some((k) => /home-picture$/.test(k)), null, { timeout: 100000 });
-await page.unroute('**/assets/page-*.js'); await L.page.unroute('**/assets/page-*.js');
-await L.page.goto(new URL('/home', L.page.url()).href); await page.goto(new URL('/home', page.url()).href);
-await has(page); await has(L.page);
-print('kept before: phone', await notes(page), 'laptop', await notes(L.page));
-await page.getByRole('button', { name: /BTC.*Long|Long.*BTC|^BTC/ }).first().click(); await kit.wait(2500);
-await page.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).first().click(); await kit.wait(1200);
+const L = await open('laptop'); const P = await open('phone'); page = P.page;
+await page.goto(new URL('/coin/BTC', page.url()).href); await kit.wait(4000);
+await page.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).last().click(); await kit.wait(1500);
 print('buttons:', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\n/g, ' ')).filter((x) => /close|confirm|hold|sell/i.test(x)));
+await t.snap('x'); await P.snap('phone-close-review');
