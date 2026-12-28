@@ -1,18 +1,8 @@
-await t.page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await t.settle(); await kit.wait(1500);
-print('DESK typographic ->', await t.ask('what’s next'));
-await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape');
-print('DESK whats ->', await t.ask('whats next'));
-await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape');
-print('DESK ->', await t.ask('what comes next'));
-await t.page.getByRole('button', { name: 'What comes next', exact: true }).filter({ visible: true }).last().click(); await kit.wait(2500); await t.snap('19825-desk-page'); print('PAGE', (await kit.squash(t.page.getByRole('dialog').last())).slice(0, 300), t.page.url().replace(kit.PUBLIC, ''));
-await t.page.goto(kit.PUBLIC + '/home'); await t.settle();
-print('L ->', await t.ask('what comes next')); await t.page.keyboard.press('Enter'); await kit.wait(2500); await t.snap('19825-enter'); print('PAGE', (await kit.squash(t.page.locator('body'))).slice(0, 400), t.page.url().replace(kit.PUBLIC, ''));
-await t.page.goto(kit.PUBLIC + '/home'); await t.settle();
-await t.page.getByRole('button', { name: /hide/i }).filter({ visible: true }).first().click(); await kit.wait(1000);
-print('L hidden ->', await t.ask('what comes next')); await t.snap('19825-hidden');
 const phone = await home('phone');
-print('P hidden check:', await phone.page.getByRole('button', { name: /hide/i }).filter({ visible: true }).count());
-await phone.page.getByRole('button', { name: /hide/i }).filter({ visible: true }).first().tap(); await kit.wait(1000);
-print('P hidden ->', await phone.ask('what comes next')); await phone.snap('19825-hidden');
-await t.page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await t.settle(); t = await open();
-print('DESK hidden ->', await t.ask('what comes next')); await t.snap('19825-desk-hidden');
+const veil = phone.page.getByRole('button', { name: /^show/i }).filter({ visible: true }).first(); if (await veil.count()) await veil.tap();
+for (let n = 0; n < 2; n++) {
+  await phone.page.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' });
+  const seen = []; const start = Date.now();
+  while (Date.now() - start < 10000) { const r = await phone.page.evaluate(() => { const top = (re) => { const h = [...document.querySelectorAll('body *')].filter((e) => e.getClientRects().length && re.test((e.innerText || '').trim())).at(-1); return h ? Math.round(h.getBoundingClientRect().top + scrollY) : null; }; const words = (document.body?.innerText || '').includes('safe money is'); return { words, day: top(/^Day$/), add: top(/^Add$/), needs: top(/^What needs you/), trades: top(/^Open trades$/), last: top(/^In the last 24 hours$/) }; }).catch(() => null); if (r && JSON.stringify(seen.at(-1)?.r) !== JSON.stringify(r)) { seen.push({ ms: Date.now() - start, r }); if (seen.length < 6) await phone.snap('move' + n + '-' + seen.length); } await kit.wait(50); }
+  print('MOVES', n, JSON.stringify(seen));
+}
