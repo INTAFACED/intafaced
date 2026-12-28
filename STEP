@@ -1,8 +1,0 @@
-await t.long('BTC', 700, { stop: 58000, target: 63000 });
-await t.page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await t.settle(); await kit.wait(5000); await t.snap('desk');
-const menus = await t.page.evaluate(() => [...document.querySelectorAll('button')].map((b) => (b.getAttribute('aria-label') || b.innerText || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 140));
-print('buttons', menus.join(' ; ').slice(0, 2600));
-for (const w of [1280, 855]) { await t.page.setViewportSize({ width: w, height: 900 }); await kit.wait(2000); await t.snap('desk-' + w); }
-await t.page.setViewportSize({ width: 1440, height: 900 }); await kit.wait(1000);
-const b = t.page.getByRole('button', { name: /charts?|layout/i }).first(); print('menu', await b.getAttribute('aria-label').catch(String)); await b.click().catch(print); await kit.wait(1200);
-print((await t.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900)); await t.snap('charts-menu');
