@@ -80,6 +80,7 @@ class Exchange {
   mark = 100;
   /** Every mark the quick prices have said. */
   readonly marks = [100];
+  private rests = 0;
   /** The most subscriptions there ever were at once. */
   most = 0;
   limit = Number.POSITIVE_INFINITY;
@@ -150,8 +151,8 @@ class Exchange {
         this.tell(`trades:${coin}`, 'trades', [this.tradeOf(coin)(trade)]);
       }
     }
-    // Often it goes there and back, and then a price looks as if nothing had happened.
-    if (no % 4 === this.markAt % 4 && this.roll() < 0.7) this.mark += this.roll() < 0.5 ? 1 : -1;
+    // Often it goes there and back, and then a price looks as if nothing had happened. It never rests for long.
+    if (no % 4 === this.markAt % 4 && (this.roll() < 0.7 || (this.rests += 1) % 4 === 0)) this.mark += this.roll() < 0.5 ? 1 : -1;
     // They name only what has changed.
     if (no % 4 === 1 && this.mark !== this.marks.at(-1)) {
       this.marks.push(this.mark);
@@ -509,6 +510,29 @@ describe('what only one of the two connections has said yet', () => {
     expect(first.subscribed()).toContain('unsubscribe l2:BTC');
   });
 
+  // Catches: a change that is put on another state than the one it belongs to, because the other one had not got as far as the first yet.
+  it('nor does it come over while the other one is behind within one time', async () => {
+    const { reader, first, other, told, whole, list, quick, pass, heard } = await pair();
+    quick(other, '400.0');
+    list(other, '398.0');
+    await pass(6);
+    await vi.advanceTimersByTimeAsync(1_000);
+    other.confirms();
+    told.length = 0;
+    const change = (one: FakeSocket, gone: readonly number[], put: readonly string[]) =>
+      one.say('l2', { u: { c: 'BTC', t: START + 9_000, r: [gone, []], l: [put.map((p) => ({ p, s: '1.0' })), []] } });
+    // It has a second bid for a moment, and then no longer.
+    for (const one of [first, other]) {
+      whole(one, one === first ? 8_900 : 8_950, '7.0');
+      change(one, [], ['398.0']);
+      change(one, [1], []);
+    }
+    whole(other, 9_100, '8.0');
+    expect(told).not.toContain('away');
+    expect(heard('book')).toEqual(['book 8900 7.0', 'book 9000 7.0', 'book 9100 8.0']);
+    expect(reader.status().away).toEqual([]);
+  });
+
   const say = (atMs: number, text: string) => ({ atMs, marks: [], text });
   // Catches: a change at a moment when nobody can tell what one of them has not said, and one that never comes though everything is told.
   it.each<[string, number, readonly ReturnType<typeof say>[], readonly ReturnType<typeof say>[], readonly string[] | null]>([
@@ -662,12 +686,12 @@ describe('one address holds no more than it may', () => {
 
   // Catches: a book somebody opens just then and waits ten seconds for, because the change holds the last places at the address.
   it.each([
-    ['are compared', () => false, 0],
-    ['change', () => true, 1],
-  ])('and what somebody needs goes first while they %s', async (_when, over, free) => {
-    const { at, away, later, more, missing, changed, settled, until } = await copiesOf(1, 60, 20);
+    ['are compared', 0, 2],
+    ['change', 1, 3],
+  ])('and what somebody needs goes first while they %s', async (_when, free, onOther) => {
+    const { at, away, later, more, missing, settled, until } = await copiesOf(1, 60, 20);
     at.limit = later + free;
-    await until(700, () => at.held.size === 2 && changed() === over());
+    await until(700, () => ([...at.held.values()][1]?.size ?? 0) >= onOther);
     more();
     await until(4);
     expect(at.refused).toBeGreaterThan(0);
