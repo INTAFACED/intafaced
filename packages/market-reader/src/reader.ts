@@ -164,6 +164,8 @@ interface Link {
   pingedMs: number;
   /** Messages the exchange has not answered yet, the oldest first: it answers them in turn. */
   sent: { readonly message: Message; readonly atMs: number }[];
+  /** What it was asked for and never answered, so it may have refused it: how often, and when to ask again. A book keeps its own time for that. */
+  readonly unanswered: Map<string, { readonly times: number; readonly againAtMs: number }>;
   /**
    * The books it was told to stop, each with the number of the last such message, until it has confirmed the request after that. What comes before is
    * still the old one.
@@ -576,6 +578,7 @@ export class MarketReader {
       movedMs: now,
       pingedMs: now,
       sent: [],
+      unanswered: new Map(),
       ending: new Map(),
       fastPricesBroken: false,
       pricesMs: new Map(),
@@ -744,6 +747,7 @@ export class MarketReader {
 
   private unask(wanted: Subscription): void {
     if (!this.asked.delete(keyOf(wanted))) return;
+    this.link?.unanswered.delete(keyOf(wanted));
     if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
     this.enqueue('unsubscribe', wanted);
   }
@@ -824,10 +828,8 @@ export class MarketReader {
       if (method !== 'subscribe' || wanted.type === 'assetCtxs' || wanted.type === 'activeAssetCtx' || wanted.type === 'fastAssetCtxs')
         continue;
       const coin = this.coins.get(wanted.coin);
-      if (wanted.type === 'trades') {
-        coin?.trades.startsAt(now);
-        this.charts.hears(wanted.coin, now);
-      } else if (coin) {
+      if (wanted.type === 'trades') coin?.trades.startsAt(now);
+      else if (coin) {
         coin.awaitsWhole = true;
         coin.renewAtMs = now + Math.min(RENEW_MAX_MS, WHOLE_BOOK_MS * 2 ** coin.renewals);
       }
@@ -836,17 +838,68 @@ export class MarketReader {
 
   /**
    * The exchange has taken in one of our messages. It answers them in turn, so an answer that isn't for the oldest one about the same thing came
-   * twice. What it refuses it doesn't name: that one just ends by itself.
+   * twice. What it refuses it doesn't name: that one stays unanswered, and is asked for again.
    */
   private answered(link: Link, payload: Json): void {
     const said = messageIn(payload);
-    const at = link.sent.findIndex(({ message }) => keyOf(message.wanted) === said?.key);
-    const message = link.sent[at]?.message;
-    if (message === undefined || message.method !== said?.method) return;
-    link.sent.splice(at, 1);
-    const { method, wanted, no } = message;
-    if (method === 'subscribe' && wanted.type === 'l2' && no > (link.ending.get(wanted.coin) ?? no)) link.ending.delete(wanted.coin);
+    const about = link.sent.filter(({ message }) => keyOf(message.wanted) === said?.key);
+    // An end it refuses, because there was nothing to end, stays unanswered before the request that follows it. Only a book has to know which was ended.
+    const answer = about[0]?.message.wanted.type === 'l2' ? about[0] : about.find(({ message }) => message.method === said?.method);
+    if (answer === undefined || answer.message.method !== said?.method) return;
+    const { message, atMs: sentMs } = answer;
+    link.sent = link.sent.filter((sent) => sent !== answer && !(about.includes(sent) && sent.message.no < message.no));
+    this.taken(link, message, sentMs);
     this.flush();
+  }
+
+  /** What a subscription brings shows as well as an answer that the exchange has taken it, unless an older one about the same thing may still bring it. */
+  private brings(link: Link, key: string): void {
+    const at = link.sent.findIndex(({ message }) => keyOf(message.wanted) === key);
+    const sent = link.sent[at];
+    if (sent?.message.method !== 'subscribe') return;
+    link.sent.splice(at, 1);
+    this.taken(link, sent.message, sent.atMs);
+  }
+
+  private taken(link: Link, { method, wanted, no }: Message, sentMs: number): void {
+    if (method !== 'subscribe') return;
+    if (wanted.type === 'l2' && no > (link.ending.get(wanted.coin) ?? no)) link.ending.delete(wanted.coin);
+    if (!this.asked.has(keyOf(wanted))) return;
+    link.unanswered.delete(keyOf(wanted));
+    // Only now is it sure that this market's trades come. From when it was asked for: the first ones it brings go back further than that.
+    if (wanted.type === 'trades') this.charts.hears(wanted.coin, sentMs);
+  }
+
+  /**
+   * The exchange refuses what is too much for it, such as a start while it still counts the line before (28 of 514, 29 Dec 2026). Without this, those
+   * markets' trades stayed silent until the next cut, hours later.
+   */
+  private askAgain(link: Link, now: number): void {
+    const [open, over] = [
+      link.sent.filter(({ atMs }) => now - atMs < WHOLE_BOOK_MS),
+      link.sent.filter(({ atMs }) => now - atMs >= WHOLE_BOOK_MS),
+    ];
+    link.sent = open;
+    for (const { message } of over) {
+      const key = keyOf(message.wanted);
+      // The books and a list's prices are asked for again by rules of their own.
+      if (message.method !== 'subscribe' || message.wanted.type === 'l2' || message.wanted.type === 'assetCtxs' || !this.asked.has(key))
+        continue;
+      const times = (link.unanswered.get(key)?.times ?? 0) + 1;
+      link.unanswered.set(key, { times, againAtMs: now + (times === 1 ? 0 : Math.min(RENEW_MAX_MS, RETRY_MS * 2 ** times)) });
+    }
+    const again: string[] = [];
+    for (const [key, { times, againAtMs }] of link.unanswered) {
+      const wanted = this.asked.get(key);
+      if (wanted === undefined || now < againAtMs) continue;
+      link.unanswered.set(key, { times, againAtMs: NEVER });
+      // If only the answer was lost, asking twice would be refused for ever.
+      this.enqueue('unsubscribe', wanted);
+      this.enqueue('subscribe', wanted);
+      again.push(key);
+    }
+    if (again.length > 0)
+      this.warnOnce('unanswered', `market reader: ${again.length} without an answer, asked for again: ${again.slice(0, 40).join(', ')}`);
   }
 
   private send(message: string): boolean {
@@ -895,7 +948,7 @@ export class MarketReader {
       link.pingedMs = now;
       if (!this.send(PING)) return;
     }
-    link.sent = link.sent.filter(({ atMs }) => now - atMs < WHOLE_BOOK_MS);
+    this.askAgain(link, now);
     this.flush();
     this.charts.tick(this.mostTraded);
   }
@@ -917,13 +970,14 @@ export class MarketReader {
       return;
     }
     if (channel === 'l2') this.onL2(link, payload ?? null, now);
-    else if (channel === 'trades') this.onTrades(payload ?? null);
+    else if (channel === 'trades') this.onTrades(link, payload ?? null);
     else if (channel === 'assetCtxs') this.onPrices(link, payload ?? null, now);
-    else if (channel === 'activeAssetCtx') this.onOwnPrices(payload ?? null, now);
+    else if (channel === 'activeAssetCtx') this.onOwnPrices(link, payload ?? null, now);
     else if (channel === 'fastAssetCtxs') this.onFastPrices(link, payload ?? null, now);
     else if (channel === 'subscriptionResponse') this.answered(link, payload ?? null);
     else if (channel === 'error') {
-      this.warnOnce('error', `market reader: the exchange refused a message: ${JSON.stringify(payload).slice(0, 200)}`);
+      const said = JSON.stringify(payload).slice(0, 200);
+      this.warnOnce(`error ${said.slice(0, 30)}`, `market reader: the exchange refused a message: ${said}`);
     }
   }
 
@@ -983,7 +1037,7 @@ export class MarketReader {
     this.tell('onBook', () => this.events.onBook({ coin: coin.name, timeMs: book.timeMs, bids, asks }));
   }
 
-  private onTrades(payload: Json): void {
+  private onTrades(link: Link, payload: Json): void {
     const byCoin = new Map<Coin, Json[]>();
     const rows = Array.isArray(payload) ? payload : [payload];
     for (const row of rows) {
@@ -997,6 +1051,7 @@ export class MarketReader {
       if (coin) byCoin.set(coin, [...(byCoin.get(coin) ?? []), row]);
     }
     for (const [coin, raw] of byCoin) {
+      this.brings(link, `trades:${coin.name}`);
       let trades;
       try {
         trades = coin.trades.of(raw.map(tradeOf));
@@ -1039,7 +1094,7 @@ export class MarketReader {
     }
   }
 
-  private onOwnPrices(payload: Json, now: number): void {
+  private onOwnPrices(link: Link, payload: Json, now: number): void {
     const name = payload !== null && typeof payload === 'object' && !Array.isArray(payload) ? payload.coin : null;
     if (typeof name !== 'string') {
       this.warnOnce('prices', "market reader: prices that name no market can't be read");
@@ -1048,6 +1103,7 @@ export class MarketReader {
     }
     const coin = this.coins.get(name);
     if (!coin || !this.asked.has(`activeAssetCtx:${name}`)) return;
+    this.brings(link, `activeAssetCtx:${name}`);
     coin.ownPricesMs = now;
     this.takePrices(coin, obj(payload, 'prices').ctx, now);
   }
@@ -1064,6 +1120,7 @@ export class MarketReader {
       this.flush();
       return;
     }
+    this.brings(link, 'fastAssetCtxs');
     for (const [name, raw] of Object.entries(pushed)) {
       const coin = this.coins.get(name);
       if (!coin || coin.place === null || coin.prices === null || now - coin.ownPricesMs < OWN_PRICES_MS) continue;
