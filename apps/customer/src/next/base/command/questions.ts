@@ -192,10 +192,11 @@ function shortSafe(f: QuestionFacts, no: string, de: boolean): Reply | null {
 
 /**
  * Several trades without a stop are all named, in the sentence of "Can I walk away?" itself: one alone would read as if the others were fine. The
- * stop that goes with the answer is for the first of them. In German each answer still names one.
+ * stop that goes with the answer is for the first of them. In German each answer still names one, and so does Raycast (`night`), which compares the
+ * trades one by one while their past comes in and says how far it is.
  */
 function namingAll(r: Reply, f: QuestionFacts, de: boolean): Reply {
-  if (de || r.is !== 'no' || r.market === null || !f.positions) return r;
+  if (de || f.night || r.is !== 'no' || r.market === null || !f.positions) return r;
   const bare = bareTradesOf(f.positions, f);
   const about = f.positions.find((p) => sameMarket(p.market, r.market));
   if (bare.length < 2 || !about || about.guardsRead !== 'known' || coverOf(about).is !== 'none') return r;
