@@ -7,7 +7,7 @@ import type { Change, Live, Plug } from '../../plug';
 import type { Away } from '../../plug/markets';
 import type { Told } from '../../plug/rest';
 import { dollars } from '../../base/dollars.ts';
-import { notPaid, paidThen } from '../../base/paid-then.ts';
+import { notHere, notPaid, paidThen } from '../../base/paid-then.ts';
 import { LAST_TRADE, asksMissed, asksNext, asksSafe, lastNamed, namedIn } from '../glass/stage-ask.ts';
 import type { toldOf } from '../glass/stage-told.ts';
 import { useMissed } from './after/Line';
@@ -195,6 +195,8 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
   // what was paid is read from these, and only while somebody watches them
   useFeed<unknown>(p.rest?.paid ?? NEVER);
   useFeed(p.events);
+  // and what it is answered with comes after the page
+  useFeed<unknown>(p.rest?.answers ?? NEVER);
   const short = paidThen(p, asked),
     told = short ? short.told : answerOf(p, asked);
   // One trade was asked for, and the account's own answer would be the sum of all of them in that coin.
@@ -212,7 +214,8 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
       </div>
     );
   const costs = val(p.who.read())?.as === 'person' && COSTS.test(asked) && OWN.test(asked) && !namedIn(p, asked).length,
-    none = short && !short.told ? short : costs ? notPaid(p, asked) : null;
+    late = asked.length >= 6 && OWN.test(asked) ? notHere(p) : null,
+    none = short && !short.told ? short : (late ?? (costs ? notPaid(p, asked) : null));
   if (none)
     return (
       <div className="inkAnswer" role="status">

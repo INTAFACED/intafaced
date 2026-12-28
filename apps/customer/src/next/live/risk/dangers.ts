@@ -23,7 +23,7 @@ import { exitWrongSide } from '../../../features/trade/screen/futures/venue-prot
 import { priceStepOf } from '../../../features/trade/screen/perps/price-step';
 import { liquidationDistance } from '../../../features/trade/screen/futures/position-urgency';
 import type { VenueFill, VenuePosition } from '../../../features/trade/venue-api';
-import { owedTo } from '../../base/draft-impact-words';
+import { owedTo } from '../../base/owed-to';
 import { firedWay } from '../../base/fired';
 import { isLarge, stopAway } from '../../base/offer';
 import { stopNoun } from '../../base/stop-words';

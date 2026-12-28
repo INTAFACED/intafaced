@@ -27,7 +27,7 @@ import { became, countedSince, isBefore, told } from './since.ts';
 import { asksNext, asksSafe, formsOf, lastNamed, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
-import { notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
+import { notHere, notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
 import { asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
 import { whatIf } from './sums.tsx';
 
@@ -47,6 +47,11 @@ export type Asked = Told & {
   /** Its lines come by themselves while the account is being read. */ reads?: true;
   /** The account behind the sentence, drawn. */ picture?: AccountPicture;
 };
+/** What answers it isn't here yet: that it is being read, or that it didn't come and is asked for again. */
+function comes(plug: Plug): Asked | null {
+  const x = notHere(plug);
+  return x && { ...NOTHING, title: x.title, lines: [], go: null, topic: { id: 'said', title: x.title, text: x.words, go: null }, foot: '' };
+}
 /** "What is btc": what the coin or the company is, and its own page. */
 function whatIs(plug: Plug, t: string): Asked | null {
   const w =
@@ -60,6 +65,7 @@ function whatIs(plug: Plug, t: string): Asked | null {
       all.find((f) => same(f.asset.symbol) || same(f.asset.name ?? '')) ??
       (bare(w).length > 2 ? all.find((f) => bare(f.asset.name ?? '').startsWith(bare(w))) : undefined)
     )?.asset;
+  if (a && !a.about) return comes(plug);
   if (a?.about) {
     const name = a.name ?? a.symbol;
     return {
@@ -164,9 +170,12 @@ export function useAskedTime(plug: Plug, text: string): object {
     by = past ? /\b(?:best|worst|biggest|greatest)\b.*\b(week|month)\b/i.exec(t)?.[1]?.toLowerCase() : undefined,
     booked = useLive<unknown>((past && plug.money?.days?.('ALL')) || NEVER),
     whole = useLive<unknown>((by && plug.money?.days?.('ALL', by as 'week' | 'month')) || NEVER);
-  const all = [time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before];
+  // What the account answers with comes after the page: whoever asked before that hears when it is here.
+  const here = useLive<unknown>((t && plug.rest?.answers) || NEVER),
+    waits = !!plug.rest?.answers && here.is !== 'known';
+  const all = [here, time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before];
   return useKept([...all, orders, quotes, alerts, moves, rates, traded, ways], () =>
-    costs || risk || last || needsMe || mine || pays || past ? {} : time,
+    waits || costs || risk || last || needsMe || mine || pays || past ? {} : time,
   );
 }
 /** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */
@@ -355,7 +364,7 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
       : null);
   if (is) return is;
   if (!known_ && questionsOn(plug) && soundsLikeQuestion(t) && !ASKS.test(t) && !formsOf(plug, t).length)
-    return { ...NOTHING, title: 'I don’t understand that question', lines: [], go: null, foot: '' };
+    return comes(plug) ?? { ...NOTHING, title: 'I don’t understand that question', lines: [], go: null, foot: '' };
   if (does || known_ || t.length < 6 || !ASKS.test(t) || formsOf(plug, t).length) return null;
   // The engine answers from this person's account. Asked about everybody, or about one coin its answer doesn't name, it would answer another question.
   const own = /\b(i|my|me|mine|we|our)\b/i.test(t) || /\b(stops?|liquidat\w*|deposits?|withdraw\w*|transfer\w*|orders?|keys?)\b/i.test(t),
@@ -369,6 +378,8 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   // one fee whose worth nobody knows: another sum would leave it out and not say so
   const missing = own && !x && !about && plug.rest?.uncounted?.(t) ? notPaid(plug, t) : null;
   if (missing) return unpaid(missing);
+  const late = !says && /\s/.test(t) ? comes(plug) : null;
+  if (late) return late;
   return says ? { ...x, foot: OWN } : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));
 }
 /** The line says a whole trade, or all that it misses is being read. Then its own row stands, and no form that would ask for it again. */
