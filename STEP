@@ -1,11 +1,6 @@
-const probe = async (pg, sel) => { const info = await pg.locator(sel).count(); const res=[]; for (let i=0;i<info;i+=3) { const r = pg.locator(sel).nth(i); if (!(await r.isVisible())) continue; const b = await r.boundingBox(); await pg.mouse.move(b.x+20, b.y+b.height/2); await pg.waitForTimeout(400); await pg.mouse.move(b.x+24, b.y+b.height/2); await pg.waitForTimeout(500); res.push([i, Math.round(b.y), await pg.evaluate(() => { const c=document.querySelector('.priceStudy'); return c ? Math.round(c.getBoundingClientRect().top) : null; })]); } return res; };
-print('desk', await probe(page, '.depth [data-price]'));
-await page.mouse.move(700, 880);
-const opened = t.ctx.waitForEvent('page', { timeout: 8000 }).catch(()=>null);
-await page.keyboard.press('Alt+O');
-const w = await opened; if (!w) return 'no window';
-await page.waitForTimeout(3000);
-print('size', await w.evaluate(()=>[innerWidth,innerHeight]));
-print('own window', await probe(w, '[data-price]'));
-print(await w.evaluate(()=>{const rows=[...document.querySelectorAll('[data-price]')]; return [rows[12].outerHTML.slice(0,200), rows[3].outerHTML.slice(0,200)];}));
-await w.close();
+const row = page.locator('.depth [data-price]').filter({ visible: true }).nth(4);
+await page.mouse.move(700, 880); await row.hover();
+const res = await page.evaluate(() => new Promise(done => { let s=''; let n=0; const id=setInterval(()=>{ s+= document.querySelector('.priceStudy')?'#':'.'; if(++n===60){clearInterval(id); done(s);} }, 500); }));
+print('held on one row, 30s, every 0.5s:', res);
+await page.mouse.move(700, 880); await page.waitForTimeout(300); await row.hover(); await page.waitForTimeout(500);
+print('again', await page.evaluate(() => !!document.querySelector('.priceStudy')), (await page.locator('body').innerText()).match(/Positions[^\n]*|[^\n]*(updat|old|as of|ago)\b[^\n]*/gi)?.slice(0,8));
