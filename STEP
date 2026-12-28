@@ -1,12 +1,8 @@
 page=t.page;
 const home_ = new URL('/', page.url()).href;
-await page.context().route('**/api/v1/venue/submit', () => {});   // never answered, never sent on
-for (const c of ['BTC','SOL']) {
-  await t.go('/');
-  const p = t.long(c, 100).catch(e=>e.message.slice(0,80));
-  await page.waitForRequest('**/api/v1/venue/submit', {timeout: 60000}).then(()=>page.waitForTimeout(400)).catch(e=>print('no submit', e.message.slice(0,80)));
-  await page.goto(home_);
-  print(c, await Promise.race([p, page.waitForTimeout(20000).then(()=>'left the window')]));
-  print('left', await page.evaluate(()=>localStorage.getItem('glass:left')));
-}
-await page.context().unrouteAll({behavior:'ignoreErrors'});
+globalThis.b = await page.context().newPage();
+await b.goto(home_);
+const card = async (p)=> (await p.locator('[aria-label="What needs you"], [aria-label="Needs you"], [aria-label^="Last"], [aria-label^="Orders"], [aria-label*="order" i]').allInnerTexts()).join('\n==\n').replace(/\n+/g,' | ');
+await t.go('/');
+for (let i=0;i<14;i++) { const a=await card(page), c=await card(b); print(i*15,'s A:',a.slice(0,500)); print('   B:',c.slice(0,500)); if (/never reached|reach/.test(a) && /never reached|reach/.test(c)) break; await page.waitForTimeout(15000); }
+print('left', await page.evaluate(()=>localStorage.getItem('glass:left')));
