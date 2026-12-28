@@ -366,7 +366,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
         )}
         {alone ? (
           <div className="inkAnswer" id={box.row(alone, 0).id} role="option" aria-selected="true" aria-live="polite">
-            <b data-tone={alone.tone}>{dollars(alone.title)}</b>
+            <b data-tone={alone.tone}>{alone.exact ? alone.title : dollars(alone.title)}</b>
             {alone.note ? <span className="inkWhy">{dollars(alone.note)}</span> : null}
             {alone.picture ? (
               <Picture

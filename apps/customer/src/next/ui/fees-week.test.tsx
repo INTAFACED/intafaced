@@ -12,6 +12,7 @@ import { movedOf } from '../live/money/moved.ts';
 import type { Paid } from '../plug/rest.ts';
 import { feesIn } from '../live/rest/fees.ts';
 import type { ToldReads } from '../live/rest/reads.ts';
+import { createSoldLine, createStopSold } from '../live/lines/sold.ts';
 import { createComing } from '../live/say/coming.ts';
 import * as whole from '../live/say/whole.ts';
 import type { Account, Change, Event, Known, Market, Plug, Position, Preview, Quote, Who } from '../plug.ts';
@@ -712,5 +713,40 @@ test.each(['Home', 'desk', 'phone'])('on the %s a trade costs what the preview s
     await homeAnswers();
     expect(says(), text).toContain(`A trade of ${sum}, each way${fee}`);
     expect(says(), text).toContain(`Buying a coin for ${sum}${buy}`);
+  }
+});
+
+// Catches: "$1,543.10" in the answer for what Home's card calls "$1,543.1", a cent that this market's prices don't have (#19928).
+test.each(['Home', 'desk', 'phone'])('on the %s the answer about a stop writes its price like the card on Home', (screen) => {
+  plug = { ...plug, lines: partial<NonNullable<Plug['lines']>>({ on: true, now: cell(known(null)) }) };
+  for (const [side, price, mark, en, de] of [
+    ['buy', '1543.1', '1550', 'Your auto-close bought back at $1,543.1.', 'Dein Auto-Ausstieg hat bei 1.543,1 USD zurückgekauft.'],
+    ['sell', '1546.9', '1540', 'Your auto-sell sold at $1,546.9.', 'Dein Auto-Verkauf hat bei 1.546,9 USD verkauft.'],
+  ] as const) {
+    const from = {
+      fills: () => ({
+        value: [
+          {
+            ...fill('ETH-PERP', side, '2', price, 0, null, '1'),
+            filledAt: new Date(Date.now() - 3_600_000).toISOString(),
+            positionBefore: side === 'buy' ? '-2' : '2',
+            origin: 'stop' as const,
+          },
+        ],
+        at: 1,
+      }),
+      quote: () => cell(known(partial<Quote>({ mark }))),
+      markets: cell(known([partial<Market>({ id: 'ETH-PERP', base: 'ETH', priceStep: () => '0.1' })])),
+    };
+    const card = createSoldLine(from).read();
+    const words = card.is === 'known' ? card.value!.words : '';
+    expect(words).toContain(en);
+    plug = { ...plug, stopSold: createStopSold(from) };
+    const type = on(screen);
+    type('');
+    type('what did my stop save me?');
+    expect(says()).toContain(words);
+    type('was hat mir mein Stop gespart');
+    expect(says()).toContain(de);
   }
 });
