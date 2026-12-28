@@ -1,4 +1,6 @@
-await page.getByRole('button', { name: 'Activity', exact:true }).or(page.getByRole('link',{name:'Activity', exact:true})).filter({visible:true}).first().click();
+await page.getByRole('button', { name: 'Close', exact:true }).filter({visible:true}).last().click();
+await page.waitForTimeout(800);
+await page.getByText('Activity', {exact:true}).filter({visible:true}).first().click();
 await page.waitForTimeout(3000);
 print('url', new URL(page.url()).pathname);
 await t.snap('activity-room');
