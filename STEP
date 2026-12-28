@@ -1,37 +1,14 @@
-t = await home('laptop');
-const p = t.page ?? page; p.setDefaultTimeout(5000);
-const base = new URL(p.url()).origin, w = (ms) => p.waitForTimeout(ms);
-const seen = async (re, sel = 'button, summary, a, [role=button], [role=radio], [role=tab], label') => { const l = p.locator(sel).filter({ hasText: re }); for (let i = (await l.count()) - 1; i >= 0; i--) { const o = l.nth(i); if ((await o.isVisible().catch(() => false)) && !(await o.evaluate((e) => !!e.closest('[inert]') || e.disabled).catch(() => true))) return o; } return null; };
-const hit = async (re) => { const o = await seen(re); if (!o) return false; await o.click({ timeout: 3000 }).catch(() => {}); await w(500); return true; };
-const hold = async (re, ms = 2200) => { const o = await seen(re); if (!o) return false; const said = (await o.innerText()).replace(/\s+/g, ' '); const b = await o.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await w(ms); await p.mouse.up(); return said; };
-const text = async (n = 500) => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(-n);
-const buttons = () => p.evaluate(() => [...document.querySelectorAll('button')].filter((b) => !b.closest('[inert]') && b.offsetParent).map((b) => (b.disabled ? 'OFF ' : '') + b.innerText.replace(/\s+/g, ' ').slice(0, 34)).filter(Boolean).join(' | '));
-const listen = () => p.evaluate(() => { const re = /[^.\n]*(can.t be read|can.t see|cannot be read|couldn.t|unknown|not known|unavailable|no longer)[^.\n]*/gi; const S = (window.__said = {}); const t0 = performance.now(); const look = () => { for (const m of document.body.innerText.match(re) ?? []) { const k = m.trim().slice(0, 120); (S[k] ??= [Math.round(performance.now() - t0), 0])[1] = Math.round(performance.now() - t0); } window.__f = requestAnimationFrame(look); }; look(); });
-const heard = () => p.evaluate(() => { cancelAnimationFrame(window.__f); return JSON.stringify(window.__said); });
-const all = async (re) => { const l = p.getByRole('button', { name: re }).or(p.getByRole('radio', { name: re })), r = []; for (let i = 0; i < (await l.count()); i++) { const o = l.nth(i); if ((await o.isVisible().catch(() => false)) && !(await o.evaluate((e) => !!e.closest('[inert]')).catch(() => true))) r.push(o); } return r; };
-const openIt = async (coin, side, amount, stop) => {
-  await p.goto(base + '/coin/' + coin); await w(2500);
-  await hit(new RegExp('^' + side + '$')); if (await p.viewportSize().width < 600 || (await all(/^Worth$/)).length) { await hit(/^Worth$/); if (!(await all(/^None$/)).length) await hit(/^Details$/); }
-  const f = p.locator('input:visible'); const names = []; let box = null;
-  for (let i = 0; i < (await f.count()); i++) { const n = (await f.nth(i).getAttribute('aria-label')) ?? (await f.nth(i).evaluate((e) => e.labels?.[0]?.innerText ?? e.name)); names.push(n); if (/worth|amount|how much|size/i.test(n)) box = f.nth(i); }
-  await box?.fill(String(amount)).catch(() => print('not filled'));
-  if (!stop) { const n = await all(/^None$/); if (n.length) await n.at(-2 < -n.length ? 0 : -2).click().catch(() => {}); } await w(800);
-  let r = await hit(/^Review/); await w(1500); if (await hit(/^Allow/)) await w(3000);
-  const h = await hold(/^Hold to/); await w(3000);
-  print('opened', coin, side, JSON.stringify(names), 'review', r, 'hold', h, '|', /(long|short) is open|It didn.t go out|Protected now [^.]*?(?= This)|(Auto-sell|Auto-close)[^$]{0,40}none/i.exec(await text(900))?.[0], '|', (await text(420)));
-};
-const rowOf = async (coin) => { const l = p.locator('button, a, [role=button]').filter({ hasText: new RegExp('^\\s*' + coin) }).filter({ hasText: /Long|Short/ }); for (let i = 0; i < (await l.count()); i++) if (await l.nth(i).isVisible().catch(() => false)) return l.nth(i); return null; };
-const closeIt = async (coin, name) => {
-  await p.goto(base + '/home'); await w(2500); const x = await text(6000); const at = x.search(new RegExp('Open trades|Your trades (?!and)')); print(name, 'home:', x.slice(at, at + 170), '|', /[^.]*would close your trade[^.]*\.[^.]*\./.exec(x)?.[0]);
-  await listen(); const r = await rowOf(coin); if (!r) return print('no row', coin, (await buttons()).slice(0, 600));
-  await r.click({ timeout: 3000 }).catch((e) => print('row not pressed', String(e).slice(0, 200))); await w(1200); await t.snap(name + '-1-trade');
-  const c = await hit(/^Close( all| it| SOL| XRP| trade)?$/i) || (await hit(/^Close\b/i)); await w(1200); print('close pressed', c, '|', (await buttons()).slice(-200)); if (await hit(/^Review/)) await w(1000);
-  const h = await hold(/^Hold to (close|sell|buy)/i); await w(700); await t.snap(name + '-2-closed'); await w(6500);
-  print('held', h, '|', (await text(6000)).match(/[^.]{0,60}is closed.{0,160}/)?.[0], '| HEARD', await heard());
-};
-const press = async (re) => { const o = p.getByRole('button', { name: re }).or(p.getByRole('radio', { name: re })).or(p.getByRole('tab', { name: re })); for (let i = (await o.count()) - 1; i >= 0; i--) if (await o.nth(i).isVisible().catch(() => false)) { await o.nth(i).click().catch(() => {}); await w(600); return true; } return false; };
-const out = async (name) => { await p.goto(base + '/money'); await w(1500); await p.goto(base + '/home'); await w(2300); await hit(/^Withdraw$/); await w(1000); await hit(/^\$100$/); await w(1500); print(name, 'form warns', /close them sooner/.test(await text(20000))); await hit(/^Review/); await w(2000); const x = await text(900); print(name, 'review warns', /close them sooner/.test(await text(20000)), '|', x.slice(x.indexOf('Withdraw'), x.indexOf('Withdraw') + 330)); await t.snap('out-' + name); };
-await p.goto(base + '/coin/SOL'); await w(2500); await hit(/^Close$/); await w(1200); print('closed', await hold(/^Hold to close/)); await w(3000);
-await p.goto(base + '/trade/futures?symbol=ETH-PERP'); await w(3500); print(await hit(/^Cross\b/), await press(/^Isolated$/i), await press(/^5/), await press(/^Apply now$/i)); await w(2500); print('now', (await text(20000)).match(/(Cross|Isolated) · \d+×/)?.[0]);
-await p.keyboard.press('Escape'); await p.getByRole('textbox', { name: /^Size/ }).first().fill('500'); await w(900); await hit(/^Review/); await w(1500); await hit(/^Allow/); await w(1500); print('confirm', await hit(/^Confirm/)); await w(3500); print((await text(20000)).match(/ETH ▲ Long.{0,120}/)?.[0]); await t.snap('isolated');
-await out('isolated');
+await page.goto(kit.PUBLIC + '/trade/BTC-PERP').catch(() => 0);
+await kit.wait(6000);
+const seen = await page.evaluate(async () => {
+  const names = performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.includes('/assets/') && n.endsWith('.js'));
+  const out = [];
+  for (const n of names.slice(0, 3)) { const r = await fetch(n, { cache: 'no-store' }); const b = await r.arrayBuffer(); out.push([r.status, b.byteLength > 0, r.headers.get('vary'), r.headers.get('use-as-dictionary') ? 'names its next versions' : null, r.headers.get('cache-control'), r.headers.get('content-encoding')]); }
+  const gone = await fetch('/assets/never-there-12345678.js');
+  return { files: names.length, out, gone: [gone.status, gone.headers.get('content-type')] };
+});
+print(seen);
+await t.long('ETH', 1000, { stop: 2900 });
+print(kit.bookLine(await kit.venueBook(user)));
+await t.close('ETH');
+print(kit.bookLine(await kit.venueBook(user)));
