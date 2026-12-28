@@ -1,9 +1,6 @@
 const phone = await home('phone');
-print(await t.safe(8000)); print(await phone.safe(8000.5));
-for (const one of [t, phone]) { await one.go('/home'); print(one.size, 'ASK', await one.ask('what needs me')); print(await one.snap('needs-me')); }
-await kit.price('SOL', 150);
-print(await t.long('SOL', 1000, { stop: 145 }));
-await kit.price('SOL', 144.5); print(await t.book());
-for (const one of [t, phone]) { await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); print(one.size, 'ASK', await one.ask('what did my stop save me')); print(await one.snap('stop-went-off')); }
-await t.page.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP'); await t.settle(); print('DESK', await t.ask('last trade')); print(await t.snap('desk-ask'));
-print(await t.short('SOL', 1000, { stop: 148 })); await kit.price('SOL', 149); print(await t.book());
+await t.long('SOL', 900, { stop: 146 });
+for (const [n, one, r] of [['laptop', t, '/home'], ['phone', phone, '/home'], ['desk', t, '/trade/futures?symbol=SOL-PERP']]) for (const q of ['how much do I have', 'when did I buy SOL', 'what would a $1,000 trade cost me']) {
+  await one.page.goto(kit.PUBLIC + r); print(n, q, '=>', String(await one.ask(q).catch((e) => 'NOTHING ' + String(e).slice(0, 80))).slice(0, 170)); await kit.wait(2500);
+  print(n, '2.5 s later:', (await one.page.locator('body').innerText()).replace(/\s+/g, ' ').match(/(You have \$|SOL bought 5|What things cost|Reading|I can.t answer|I don.t understand).{0,60}/)?.[0]); }
+await t.snap('desk-at-main');
