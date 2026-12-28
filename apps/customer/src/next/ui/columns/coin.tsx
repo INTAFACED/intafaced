@@ -54,6 +54,8 @@ const SPANS = [
   ['1Y', 'Year'],
 ] as const;
 export const spans = SPANS;
+/** Before what a long makes of the funding: which way that money goes, so that no figure stands beside the opposite word. `carry` is what it pays. */
+export const longOf = (carry: Dec): string => `A long of $1,000 ${cmp(carry, '0') < 0 ? 'gets' : 'pays'}`;
 /** Everything of yours that has a price, for the chart. */
 const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /** What the line of its stop is called: "Stop, 6% of it" where that is all it closes. */
@@ -499,12 +501,7 @@ export function Moves({
           ) : null}
           {r?.volume ? <Fact name="Traded in a day" b={<span data-open>${short(r.volume)}</span>} c="" /> : null}
           {r?.carry ? (
-            <Fact
-              open
-              name="A long of $1,000 costs a day"
-              b={<span className={tone(neg(r.carry))}>{cash(neg(r.carry), true)}</span>}
-              c=""
-            />
+            <Fact open name={`${longOf(r.carry)} a day`} b={<span className={tone(neg(r.carry))}>{cash(neg(r.carry), true)}</span>} c="" />
           ) : null}
         </>
       )}
