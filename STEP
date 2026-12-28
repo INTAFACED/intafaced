@@ -1,4 +1,4 @@
-const read = async (rx, tag) => { await page.getByRole('option',{name:rx}).first().click(); await kit.wait(4000); await t.draws(30);
-  const lines = await page.evaluate(() => [...document.querySelectorAll('.past > *, .fact')].map(x => [x.className, x.textContent, x.getAttribute('title')||'', x.offsetParent!==null]));
+const read = async (code, tag) => { await page.locator('[role="option"]').filter({hasText:code}).first().click(); await kit.wait(5000); await t.draws(30);
+  const lines = await page.evaluate(() => [...document.querySelectorAll('.past > *, .fact')].map(x => x.textContent + (x.title||x.querySelector('[title]')?.title ? ' [title: '+(x.title||x.querySelector('[title]').title)+']':'') + (x.offsetParent===null?' (hidden)':'')));
   print('=== '+tag); print(lines); print(await t.snap(tag)); };
-await read(/^S&P 500 SP500/, 'sp500'); await read(/^Hyperliquid HYPE/, 'hype');
+await read('SP500','sp500'); await read('HYPE','hype');
