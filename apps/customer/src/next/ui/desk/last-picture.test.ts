@@ -92,6 +92,7 @@ it('notes what only opens something by its name, and every other button without 
       <button data-goes="line one" data-y="60">pushed out</button>
       <div role="button" data-goes="line two" data-y="110"><button data-y="112">Close</button></div></div></section>
     <section class="needs warm" data-y="200"><button data-goes="next" data-y="210">Look</button></section>
+    <label data-goes="search" data-y="300"><input data-y="301"></label>
     <button data-y="5000">Buy</button>`;
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     return new DOMRect(0, Number(this.getAttribute('data-y')), innerWidth, this.matches('button') ? 20 : 60);
@@ -102,6 +103,7 @@ it('notes what only opens something by its name, and every other button without 
     [110, 'line two Your trades'],
     [112, undefined],
     [210, undefined],
+    [300, 'search '],
   ]);
   vi.restoreAllMocks();
 });

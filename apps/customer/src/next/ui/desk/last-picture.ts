@@ -102,7 +102,8 @@ export function pressesOf(room: HTMLElement): NonNullable<Shown['presses']> {
     // A row of a list that is pushed up lies under its edge.
     for (let up = one.parentElement; up && up !== room && right > left && bottom > top; up = up.parentElement)
       if (!/^(visible)?$/.test(getComputedStyle(up).overflow)) within(up.getBoundingClientRect());
-    if (right - left < 1 || bottom - top < 1) return [];
+    // The search's own field is the search.
+    if (right - left < 1 || bottom - top < 1 || one.matches('label[data-goes] input')) return [];
     const [x, y, w, h] = share(left, top, right - left, bottom - top).map((n) => Math.round(n * 1e4) / 1e4) as [
       number,
       number,
