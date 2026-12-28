@@ -1,13 +1,19 @@
-const ph = await open('phone'); const p = ph.page;
-await p.getByRole('button',{name:'Close this page'}).first().click().catch(()=>{}); await p.waitForTimeout(1500);
-await ph.go('/'); await p.waitForTimeout(1500);
-await ph.ask('close everything when it drops'); await p.waitForTimeout(1200);
-print(JSON.stringify(await p.getByRole('button').evaluateAll(b=>b.map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' ')).filter(x=>/trades/i.test(x)))));
-const b = p.getByRole('button',{name:/open your trades/i});
-if (await b.count()) {
-  await b.first().click(); await p.waitForTimeout(3000);
-  const txt = async()=>(await p.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,900);
-  print('READ '+await txt());
-  const h = await ph.holdBack('orders/open', { fail: 503 }); await p.waitForTimeout(45000);
-  print('OLD '+await txt()); await ph.snap('phone-trades-old');
-} else await ph.snap('phone-ask-close');
+const ph = await open('phone'); await ph.page.unrouteAll({behavior:'ignoreErrors'});
+const lt = await open('laptop'); const pg = lt.page;
+await pg.unrouteAll({behavior:'ignoreErrors'});
+await pg.reload(); await pg.getByText('Open trades').first().waitFor({timeout:60000}); await pg.waitForTimeout(8000);
+print(JSON.stringify(await lt.close('SOL')).slice(0,160));
+await pg.waitForTimeout(3000); await pg.keyboard.press('Escape');
+print(JSON.stringify(await lt.close('ETH')).slice(0,160));
+await pg.keyboard.press('Escape'); await lt.go('/'); await pg.waitForTimeout(5000);
+for (const w of ['last trade','my last trade','letzter Trade','my trades','trade','stop','close','when did I buy SOL','at what price did I buy SOL','when did I sell SOL','what would a 10% drop cost me','what if everything falls 10%','what changed since yesterday']) {
+  await lt.ask(w); await pg.waitForTimeout(900);
+  const opts=(await pg.getByRole('option').allInnerTexts()).map(x=>x.replace(/\n+/g,' ')).slice(0,5).join(' | ');
+  const found = await pg.locator('.found, .inkbody').filter({visible:true}).last().innerText().catch(()=>'');
+  print(`[${w}] ${opts} :: ${found.replace(/\n+/g,' | ').slice(0,260)}`);
+  if (['last trade','when did I buy SOL','what would a 10% drop cost me'].includes(w)) await lt.snap('s-'+w.slice(0,9).replace(/\W/g,'_'));
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(250);
+}
+await lt.ask('last trade'); await pg.waitForTimeout(900); await pg.keyboard.press('Enter'); await pg.waitForTimeout(4000);
+await lt.snap('deal-page');
+print('ENTER: '+(await pg.getByRole('dialog').last().innerText().catch(async()=>await pg.locator('body').innerText())).replace(/\n+/g,' | ').slice(0,500));
