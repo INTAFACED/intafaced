@@ -1,5 +1,6 @@
 /** The markets of this moment for the way around: four on its welcome, and all of its last picture. They are written as the app itself writes them. */
 import { phoneAround, type Shown, type Today, type Told } from '../../base/phone-around.ts';
+import { dayOf } from '../../base/day.ts';
 import { cmp } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import type { Dec, Market, Plug, Quote } from '../../plug.ts';
@@ -42,6 +43,7 @@ const named = (a: Asset): boolean => !!a.name && a.name !== a.symbol;
 /** It moved, and further than on a usual day: only then it can be told of. */
 const tells = (is: Read, a: Asset): boolean =>
   /[1-9]/.test(pct(dayMove(is.quotes, a) ?? null)) && !!is.quotes[a.main]?.mark && Number(is.board?.rows[a.id]?.times ?? 0) >= 1.1;
+const fromNewYork = (is: Read, a: Asset): boolean => dayOf(is.quotes[a.main]).closed !== null;
 const isKnown = (is: Read, a: Asset): boolean => {
   const traded = (b: Asset): Dec => is.board?.rows[b.id]?.volume ?? '0';
   return named(a) && is.assets.filter((b) => cmp(traded(b), traded(a)) > 0).length < KNOWN;
@@ -56,8 +58,9 @@ export function saysTrue(is: Read, a: Asset): string {
   const move = pct(dayMove(is.quotes, a) ?? null, 2, false),
     whom = named(a) && a.name!.length <= 24 ? a.name! : a.symbol,
     who = isKnown(is, a) ? whom : `${whom}, ${KINDS[a.group]},`,
-    down = /^[-−]/.test(move);
-  return `${who} is ${down ? 'down' : 'up'} ${move.replace(/^[-−+]/, '')}. That’s ${Number(is.board!.rows[a.id]!.times).toFixed(1)} times its usual day.`;
+    down = /^[-−]/.test(move),
+    since = fromNewYork(is, a) ? ' since New York closed' : '';
+  return `${who} is ${down ? 'down' : 'up'} ${move.replace(/^[-−+]/, '')}${since}. That’s ${Number(is.board!.rows[a.id]!.times).toFixed(1)} times its usual day.`;
 }
 function shown(is: Read, a: Asset, by: 'busy' | 'odd'): Shown {
   const q = is.quotes[a.main],
@@ -73,6 +76,7 @@ function shown(is: Read, a: Asset, by: 'busy' | 'odd'): Shown {
     price: priced(is.markets.find((one) => one.id === a.main) ?? null, q?.mark),
     move: pct(move),
     up: !move?.startsWith('-'),
+    ny: fromNewYork(is, a),
     way:
       vs.length > 8 && hi > lo
         ? vs.filter((_, i) => i % every === 0 || i === vs.length - 1).map((v) => Math.round((1.5 + ((hi - v) / (hi - lo)) * 13) * 10) / 10)

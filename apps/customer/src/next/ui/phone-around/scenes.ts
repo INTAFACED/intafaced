@@ -19,7 +19,7 @@ import {
   price,
   tradeAt,
 } from './figures.ts';
-import { face, row, sign, tile, way } from './parts.ts';
+import { face, row, sign, tile, way, wentOf } from './parts.ts';
 import { WEEK } from './ways.ts';
 
 export interface Scene {
@@ -216,7 +216,7 @@ const lines = (at: HTMLElement, of: readonly Shown[], drawn: (m: Shown) => strin
         em = el.querySelector('em');
       say(is, m.price);
       say(by, m.move);
-      by.className = m.up ? 'up' : 'down';
+      by.className = wentOf(m);
       if (em) say(em, m.sub[1]);
       if (m.way && !mid.firstChild) at.replaceChild(document.createRange().createContextualFragment(drawn(m)), el);
     });

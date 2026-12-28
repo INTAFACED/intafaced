@@ -401,6 +401,13 @@
 .pa .end {
   text-align: end;
   white-space: nowrap;
+  & .ny::after {
+    content: 'NY';
+    margin-inline-start: 2px;
+    font-size: 8px;
+    letter-spacing: 0;
+    color: var(--t3);
+  }
 }
 .pa-way {
   position: relative;

@@ -58,10 +58,12 @@ export const plain = (words: string): string =>
 export const picture = ([url, letters]: Shown['face']): string =>
   `<span class="pa-face own"><i>${plain(url ? letters.slice(0, 1) : letters)}</i>${url ? `<img src="${plain(url)}" alt="" draggable="false">` : ''}</span>`;
 /** One line of a list of markets. */
+/** Up or down, and `ny` where it counts from New York's close. */
+export const wentOf = (m: Pick<Shown, 'up' | 'ny'>): string => `${m.up ? 'up' : 'down'}${m.ny ? ' ny' : ''}`;
 export const row = (m: Shown): string =>
-  `<div class="pa-row" data-id="${plain(m.id)}">${picture(m.face)}<div><b>${plain(m.name)}</b><small>${plain(m.sub[0])}${m.sub[1] ? `, <em>${plain(m.sub[1])}</em>` : ''}</small></div><span class="mid">${m.way ? line(m.way, m.up) : ''}</span><div class="end"><b>${m.price}</b><small class="${m.up ? 'up' : 'down'}">${m.move}</small></div></div>`;
+  `<div class="pa-row" data-id="${plain(m.id)}">${picture(m.face)}<div><b>${plain(m.name)}</b><small>${plain(m.sub[0])}${m.sub[1] ? `, <em>${plain(m.sub[1])}</em>` : ''}</small></div><span class="mid">${m.way ? line(m.way, m.up) : ''}</span><div class="end"><b>${m.price}</b><small class="${wentOf(m)}">${m.move}</small></div></div>`;
 export const tile = (m: Shown): string =>
-  `<div class="tile" data-id="${plain(m.id)}"><p>${picture(m.face)}<b>${plain(m.name)}</b></p><span class="mid">${m.way ? line(m.way, m.up) : ''}</span><p class="foot end"><b>${m.price}</b><small class="${m.up ? 'up' : 'down'}">${m.move}</small></p></div>`;
+  `<div class="tile" data-id="${plain(m.id)}"><p>${picture(m.face)}<b>${plain(m.name)}</b></p><span class="mid">${m.way ? line(m.way, m.up) : ''}</span><p class="foot end"><b>${m.price}</b><small class="${wentOf(m)}">${m.move}</small></p></div>`;
 
 /** The mark, drawn here so that it stands there from the first moment, also on a slow line (`brand/mark-small.svg`). */
 export const MARK =

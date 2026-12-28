@@ -21,6 +21,8 @@ export interface Shown {
   readonly price: string;
   readonly move: string;
   readonly up: boolean;
+  /** A US share counts from New York's close, and says so beside its move (`day.ts`). */
+  readonly ny: boolean;
   readonly way: readonly number[] | null;
   /** Its own picture, or null, and the letters that stand in for it. */
   readonly face: readonly [string | null, string];

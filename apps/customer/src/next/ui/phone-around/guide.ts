@@ -7,7 +7,7 @@
 import type { Tells, Today, Told } from '../../base/phone-around.ts';
 import { arrives, shows, type Way } from './arrives.ts';
 import sheet from './guide.css?inline';
-import { MARK, face, line, sign } from './parts.ts';
+import { MARK, face, line, sign, wentOf } from './parts.ts';
 import { SCENES, fills } from './scenes.ts';
 
 // Written once more, so that this file brings no other along (`guide.test.ts` holds them together).
@@ -386,7 +386,7 @@ export default function guide(): void {
     (e) => {
       const told = (e as CustomEvent<Told>).detail;
       if (told.today) reads(told.today);
-      for (const { id, price, move, up, way } of at > 0 ? [] : told.four) {
+      for (const { id, price, move, up, ny, way } of at > 0 ? [] : told.four) {
         const row = parts[0].querySelector(`.pa-row[data-id="${id}"]`);
         if (!row) continue;
         const [mid, end] = [row.children[2]!, row.children[3]!];
@@ -397,7 +397,7 @@ export default function guide(): void {
         const [is, by] = [end.children[0]!, end.children[1]!];
         is.textContent = price;
         by.textContent = move;
-        by.className = up ? 'up' : 'down';
+        by.className = wentOf({ up, ny });
       }
     },
     hears,

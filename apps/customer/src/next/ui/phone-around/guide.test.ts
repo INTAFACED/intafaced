@@ -264,6 +264,13 @@ it('tells of one that people know, and says what the other ones are', async () =
   expect(starOf(fell, by('TINY', 'BIG', 'M58', 'GOLD'))?.id).toBe('TINY');
   expect(saysTrue(fell, by('TINY')[0]!)).toBe('Tiny Coin, a coin, is up 20.00%. That’s 5.0 times its usual day.');
   expect(saysTrue(fell, by('LONG')[0]!)).toBe('LONG is up 1.00%. That’s 1.5 times its usual day.');
+  // A US share counts from New York's close, as Markets does, and says so.
+  const { newYork } = await import('../../base/sessions');
+  const share = asset('LONG', 'Long Share', 'stock'),
+    closed = { mark: '1', change24h: '0.03', sinceClose: { move: '0.082', at: newYork().close } } as Quote;
+  expect(saysTrue({ ...fell, quotes: { ...fell.quotes, LONG: closed } }, share)).toBe(
+    'Long Share is up 8.20% since New York closed. That’s 1.5 times its usual day.',
+  );
   // One that stands still, or does what it always does, is nothing to tell of.
   expect(starOf(is({ GOLD: ['0', '3'], BIG: ['0.01', '0.9'] }), by('GOLD', 'BIG'))).toBeNull();
 });
