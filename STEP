@@ -1,5 +1,7 @@
-await page.getByRole('button',{name:/Review · long/}).click();
+await page.getByRole('button',{name:/Confirm/}).last().click();
+await page.waitForTimeout(8000);
+await page.keyboard.press('Escape');
+t = await home('laptop'); page = t.page;
 await page.waitForTimeout(3000);
-const d = page.getByRole('dialog').last();
-print(await d.innerText());
-print(await d.getByRole('button').allInnerTexts());
+print((await page.locator('body').innerText()).slice(0,1500));
+await t.snap('g-home-iso');
