@@ -1,6 +1,12 @@
-try { print(await t.long('SOL', 2000, { stop: 58.80 })); } catch(e) { print(e.message.slice(0,600)); }
+await page.getByRole('button',{name:'Later',exact:true}).click();
+await page.waitForTimeout(10000);
+const card = async (p)=> (await p.locator('[aria-label="What needs you"], [aria-label="Needs you"], [aria-label^="Last"]').allInnerTexts()).join('\n==\n');
+print('LAPTOP CARD:', await card(page));
+await t.snap('home-later');
+await page.keyboard.press('Control+k');
+await page.waitForTimeout(1000);
+await page.keyboard.type('Am I safe?');
 await page.waitForTimeout(5000);
-await t.go('/'); page=t.page;
-await page.waitForTimeout(12000);
-print((await page.locator('[aria-label="What needs you"], [aria-label="Needs you"], [aria-label^="Last"]').allInnerTexts()).join('\n==\n'));
-await t.snap('home-safe');
+print('SEARCH:', (await page.locator('body').innerText()).match(/(No\.|Yes)[^\n]*(\n[^\n]*){0,6}/)?.[0]);
+await t.snap('am-i-safe');
+await page.keyboard.press('Escape');
