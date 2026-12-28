@@ -1,0 +1,9 @@
+const net = []; page.on('request', (r) => { const u = new URL(r.url()); if (/\.js$/.test(u.pathname)) net.push(u.pathname); });
+print(await t.long('BTC', 1000));
+await t.go('/home'); await kit.wait(6000);
+await page.reload(); await kit.wait(6000);
+print('scripts:', [...new Set(net)].slice(-30));
+print('url', new URL(page.url()).pathname); print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 800));
+print('goes:', await page.locator('[data-goes]').evaluateAll((a) => a.filter((e) => e.offsetWidth).map((e) => e.getAttribute('data-goes'))));
+print('buttons:', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\n/g, ' ')));
+await kit.wait(12000); print('note:', await page.evaluate(() => Object.keys(localStorage).filter((k) => /picture/.test(k)).map((k) => k.replace(/next\.[^.]+\./, 'next.<me>.'))));
