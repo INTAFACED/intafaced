@@ -23,6 +23,30 @@ const part = (id: string, amount: string, price: string, more: Partial<VenueFill
   origin: 'stop',
   ...more,
 });
+/** The same for a short: a stop buys it back, and what was open before it stands below zero. */
+const back = (id: string, amount: string, price: string, before = amount, more: Partial<VenueFill> = {}, hours = 1): VenueFill =>
+  part(id, amount, price, { side: 'buy', positionBefore: `-${before}`, ...more }, hours);
+/**
+ * External: stops that bought back a short, as Hyperliquid's main network answered `userFills` on 28 Dec 2026, every fill of each order, as
+ * [price, size, what was open before it]. The traders' addresses and order ids are left out, and the hours are ours.
+ */
+const RECORDED = {
+  'SOL-PERP': [
+    ['75.693', '4.56', '-4.56'],
+    ['75.692', '5.28', '-9.84'],
+    ['75.683', '0.2', '-10.04'],
+    ['75.683', '0.53', '-10.57'],
+  ],
+  'BTC-PERP': [
+    ['46220.0', '0.0009', '-0.0009'],
+    ['46220.0', '0.00022', '-0.00112'],
+    ['46219.0', '0.00023', '-0.00135'],
+    ['46218.0', '0.00032', '-0.00167'],
+    ['46218.0', '0.00033', '-0.002'],
+  ],
+} as const;
+const recorded = (symbol: keyof typeof RECORDED): readonly VenueFill[] =>
+  RECORDED[symbol].map(([price, amount, positionBefore], i) => part(`r${i}`, amount, price, { symbol, side: 'buy', positionBefore }));
 const quoteAt = (mark: string): Quote => partial<Quote>({ mark });
 
 /** What the app says for these fills at this price. `asked`: the markets whose price it read. */
@@ -71,6 +95,60 @@ describe('what a stop sold', () => {
     expect(says([hype], '68')).toBe('Your auto-sell sold at $68.717. The price is now $860.75 lower for your 1,200.5 HYPE.');
   });
 
+  // Catches: a short's stop that says nothing, "sold" or "lower" for it, an amount at one price for all its parts, and one rounded up.
+  it('says of a short where it bought back and how much higher the price is now for exactly that size, to the cent', () => {
+    // 1.5 BTC at $49,000 are $73,500, and at $49,160 they are $73,740.
+    const line = told([back('a', '1.5', '49000')], '49160').read();
+    expect(line).toMatchObject({
+      words: 'Your auto-close bought back at $49,000. The price is now $240.00 higher for your 1.5 BTC.',
+      stake: '240',
+      side: 'short',
+      button: 'OK',
+      press: { open: 'dismiss' },
+    });
+    expect(line?.words).not.toMatch(/saved|sold|lower/i);
+    expect(told([part('a', '1.5', '49000')], '48840').read()?.side).toBe('long');
+
+    // By hand: 4.56 × 75.693 + 5.28 × 75.692 + 0.73 × 75.683 = 800.06243. 10.57 × 76.5 = 808.605, which is 8.54257 more.
+    expect(says(recorded('SOL-PERP'), '76.5')).toBe(
+      'Your auto-close bought back at $75.69 on average. The price is now $8.54 higher for your 10.57 SOL.',
+    );
+    // By hand: 0.00112 × 46220 + 0.00023 × 46219 + 0.00065 × 46218 = 92.43847. 0.002 × 47000 = 94, which is 1.56153 more.
+    expect(says(recorded('BTC-PERP'), '47000')).toBe(
+      'Your auto-close bought back at $46,219 on average. The price is now $1.56 higher for your 0.002 BTC.',
+    );
+    // The order in which the exchange lists the parts changes nothing.
+    expect(says([...recorded('SOL-PERP')].reverse(), '76.5')).toBe(says(recorded('SOL-PERP'), '76.5'));
+  });
+
+  // Catches: a short's sentence at a price that is lower or the same, higher by less than a cent, or that nobody is sure of.
+  it('says nothing of a short unless the price is higher at this very moment', () => {
+    const fills = [back('a', '1.5', '49000')];
+    for (const mark of ['49000', '48999.9', '40000', '49000.001', '0', null]) expect(says(fills, mark)).toBeNull();
+    expect(says(fills, '49160', 'old')).toBeNull();
+    // 800.06243 / 10.57 = 75.69180…: at 75.692 the same size costs $0.00201 more, and at 75.693 $0.01258.
+    expect(says(recorded('SOL-PERP'), '75.692')).toBeNull();
+    expect(says(recorded('SOL-PERP'), '75.693')).toContain('$0.01 higher');
+    const live = told(fills, '49160');
+    expect(live.words()).toContain('$240.00 higher');
+    live.price.set({ is: 'known', value: quoteAt('48990'), at: NOW });
+    expect(live.words()).toBeNull();
+  });
+
+  // Catches: a stop that left some of the short open told as one that ended it, and an order that opens something told as a stop's end.
+  it('says nothing of a short that a stop bought back only in part, or of a stop that opened something', () => {
+    // The last fill of the real one is missing: 4.56 SOL were still open after what is listed.
+    expect(says(recorded('SOL-PERP').slice(1), '76.5')).toBeNull();
+    expect(says([back('a', '1', '49000', '3')], '50000')).toBeNull();
+    for (const positionBefore of ['0', '1', undefined])
+      expect(says([back('a', '1', '49000', '1', { positionBefore })], '50000')).toBeNull();
+    // A stop that bought a coin, and one that turned the short into a long.
+    expect(says([back('a', '1', '60', '1', { symbol: 'HYPE-USDC', positionBefore: undefined })], '70')).toBeNull();
+    expect(says([back('a', '2', '49000', '1')], '50000')).toBeNull();
+    for (const origin of ['user', 'take_profit', 'liquidation', 'adl', undefined] as const)
+      expect(says([back('a', '1', '49000', '1', { origin })], '50000')).toBeNull();
+  });
+
   // Catches: the sentence at a price that is higher or the same, or at one that nobody is sure of.
   it('says nothing unless the price is lower at this very moment', () => {
     const fills = [part('a', '1.5', '49000')];
@@ -93,22 +171,28 @@ describe('what a stop sold', () => {
     expect(says([older, newest], '48500')).toBeNull();
     expect(says([part('a', '1', '52000', {}, 11)], '48500')).toContain('$3,500.00 lower');
     expect(says([part('a', '1', '52000', {}, 12)], '48500')).toBeNull();
+    // A short's stop is a stop like any other, whichever came last.
+    const [long, short] = [
+      part('l', '1', '49000', { venueClientOrderId: '0xl' }),
+      back('s', '1', '49000', '1', { venueClientOrderId: '0xs' }, 5),
+    ];
+    expect(says([long, short], '48500')).toContain('auto-sell sold');
+    expect(says([long, short], '49500')).toBeNull();
+    const later = back('s', '1', '49000', '1', { venueClientOrderId: '0xs' }, 0.5);
+    expect(says([long, later], '49500')).toContain('auto-close bought back');
+    expect(says([long, later], '48500')).toBeNull();
     // Sold in two parts around that hour: both count or none does, never the size of one.
     const parts = [part('a', '1', '52000', { positionBefore: '3' }, 12.01), part('b', '2', '52000', {}, 11.99)];
     expect(says(parts, '48500')).toContain('$10,500.00 lower for your 3 BTC');
   });
 
-  // Catches: a trade that was closed by hand, at its target or by the exchange, a short, or half a trade told as one that the stop sold.
+  // Catches: a trade that was closed by hand, at its target or by the exchange, or half a trade told as one that the stop sold.
   it('says nothing about what a stop didn’t end by selling, and asks for no price then', () => {
     for (const origin of ['user', 'take_profit', 'liquidation', 'adl', undefined] as const) {
       const one = told([part('a', '1', '52000', { origin })], '48500');
       expect(one.words()).toBeNull();
       expect(one.asked).toEqual([]);
     }
-    expect(says([part('a', '1', '52000', { side: 'buy', positionBefore: '-1' })], '48500')).toBeNull();
-    // A short that its auto-close ended since then is a later trade, and no later auto-sell.
-    const short = part('b', '1', '48000', { side: 'buy', positionBefore: '-1', venueClientOrderId: '0xshort' });
-    expect(says([part('a', '1', '52000', {}, 5), short], '48500')).toContain('$3,500.00 lower');
     // A stop that opens a short sells too, and closes nothing.
     expect(says([part('a', '1', '52000', { positionBefore: '0' })], '48500')).toBeNull();
     expect(says([part('a', '1', '52000', { positionBefore: '3' })], '48500')).toBeNull();
@@ -229,6 +313,26 @@ describe('“What did my stop save me?”', () => {
     },
   );
 
+  // Catches: the answer about a short in a long's words, or without its amount, in either language.
+  it('answers for a short in its own words', () => {
+    const [en, de, fills] = ['What did my stop save me?', 'hat mein Stop geholfen', recorded('SOL-PERP')];
+    const higher = search(en, fills, '76.5');
+    expect(higher.says).toBe('Your auto-close bought back at $75.69 on average. The price is now $8.54 higher for your 10.57 SOL.');
+    expect(higher.says).toBe(higher.home);
+    expect([higher.acts, [...new Set(higher.asked)]]).toEqual([[], ['SOL-PERP']]);
+    const one = [back('a', '1.5', '49000')];
+    for (const [question, mark, words] of [
+      [en, '49000', 'Your auto-close bought back 1.5 BTC at $49,000. The price isn’t higher now.'],
+      [en, '48000', 'Your auto-close bought back 1.5 BTC at $49,000. The price isn’t higher now.'],
+      [en, '49000.001', 'Your auto-close bought back 1.5 BTC at $49,000. The price is now less than a cent higher for that size.'],
+      [de, '49160', 'Dein Auto-Ausstieg hat bei 49.000 USD zurückgekauft. Der Kurs ist jetzt für deine 1,5 BTC um 240,00 USD höher.'],
+      [de, '49000', 'Dein Auto-Ausstieg hat 1,5 BTC bei 49.000 USD zurückgekauft. Der Kurs ist jetzt nicht höher.'],
+    ] as const)
+      expect(search(question, one, mark).says).toBe(words);
+    expect(search(en, one, null).says).toBe(cant);
+    expect(cover(search(en, fills, '76.5').says!)).not.toMatch(/\d/);
+  });
+
   // Catches: the questions about the stops that stand now losing their answer.
   it.each(['Do my trades have a stop?', 'is my stop right?'])('leaves “%s” as it was', (question) => {
     expect(search(question, lower, '48840').says).toBe('Every open trade has a stop for the full size.');
@@ -256,16 +360,15 @@ describe('“What did my stop save me?”', () => {
     expect(search(question, fills, mark).says).toBe(words);
   });
 
-  // Catches: "none" although a short was closed, a part was sold, or nobody can tell what an order was.
+  // Catches: "none" although a part was sold or bought back, or nobody can tell what an order was.
   it('says that none sold only where that is known, and leads to Activity', () => {
     const old = part('a', '1', '52000', {}, 12);
     for (const fills of [[], [old], [part('a', '1', '52000', { origin: 'user' })], [part('a', '1', '52000', { positionBefore: '0' })]]) {
       const { says, acts, visits, asked } = search(ask, fills, '48500');
       expect([says, acts, visits, asked]).toEqual([none, ['Open Activity'], [{ room: 'activity' }], []]);
     }
-    const short = part('b', '1', '48000', { side: 'buy', positionBefore: '-1' });
-    expect(search(ask, [short], '48500').says).toBe(
-      'An auto-close of a short trade went off in the last 12 hours. That isn’t compared with the price now.',
+    expect(search(ask, [back('b', '1', '48000', '3')], '48500').says).toBe(
+      'An auto-close bought back part of a short trade in the last 12 hours. That isn’t compared with the price now.',
     );
     expect(search(ask, [part('a', '1', '52000', { positionBefore: '3' })], '48500').says).toBe(
       'An auto-sell sold part of a trade in the last 12 hours. That isn’t compared with the price now.',
