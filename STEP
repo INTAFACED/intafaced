@@ -1,4 +1,19 @@
 t = await open('phone'); page = t.page;
-await page.getByText('Everything that happened to it').last().scrollIntoViewIfNeeded();
-await page.mouse.move(200,500); await page.mouse.wheel(0,250); await kit.wait(800);
-await t.snap('phone-prices2');
+print(await t.close('BTC', { half: true }));
+const buy = async (coin, name, usd) => {
+  await page.goto('https://app.local-test.invalid/coin/'+coin); await kit.settlePage(page);
+  const b = page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last();
+  await b.tap();
+  const form = page.getByRole('dialog', { name: 'Buy '+name, exact: true });
+  const amount = form.getByRole('textbox', { name: /^You pay/ });
+  await amount.fill(String(usd)); await amount.blur();
+  const review = form.getByRole('button',{name:'Review',exact:true});
+  await kit.wait(1500); await review.tap(); await kit.wait(2500);
+  const sheet = page.getByRole('dialog').last();
+  print((await sheet.innerText()).replace(/\n+/g,' | ').slice(0,900));
+  const hold = sheet.getByRole('button',{name:/^Hold to buy/i});
+  if (!(await kit.vis(hold))) return print('no hold button');
+  await hold.click({delay:1300}); await kit.wait(6000);
+  print((await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,600));
+};
+await buy('HYPE','Hyperliquid',11);
