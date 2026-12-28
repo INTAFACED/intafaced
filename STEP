@@ -1,4 +1,5 @@
 const flat = (s) => s.replace(/\s+/g, ' ');
-print(await page.evaluate(() => Object.entries(localStorage).filter(([k, v]) => /line|silen|ignore/i.test(k)).map(([k, v]) => [k.replace(/0x[0-9a-f]+/gi, '0x'), v.slice(0, 400)])));
-await page.goto(kit.PUBLIC + '/home'); await kit.settlePage(page);
-const seen = []; const t0 = Date.now(); for (let i = 0; i < 50; i++) { const s = flat(await page.locator('.aside').innerText()).slice(0, 110); if (s.replace(/[\d.,]+/g, '#') !== seen.at(-1)?.[1].replace(/[\d.,]+/g, '#')) seen.push([Date.now() - t0, s]); await kit.wait(400); } print(seen);
+const cp = await import('node:child_process'); const sh = (c) => cp.spawnSync('bash', ['-c', c], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout;
+print(sh('cd apps/customer/src && grep -rn "one-line-body\\|one-line-copy\\|one-line-cta\\|one-line-pane" --include=*.css . | cut -c1-260'));
+const ph = await home('phone'), p = ph.page; await p.goto(kit.PUBLIC + '/home'); await kit.settlePage(p); await kit.wait(6000);
+print('PHONE', flat(await p.locator('body').innerText()).slice(0, 420)); print(await ph.snap('three-bare'));
