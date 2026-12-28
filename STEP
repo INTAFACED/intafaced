@@ -1,4 +1,14 @@
 const flat = (s) => s.replace(/\s+/g, ' ');
-const txt = flat(await page.locator('body').innerText()); const i = txt.search(/safe/i); print('safe at', i, txt.slice(Math.max(0, i - 200), i + 500));
+await page.goto(kit.PUBLIC + '/money'); await kit.settlePage(page); await kit.wait(1500);
+const keep = page.getByRole('button', { name: 'Keep separate' }).first();
+const inp = page.locator('form,section,div').filter({ has: keep }).last().locator('input').first();
+await inp.fill('8000'); await keep.click(); await kit.wait(2500);
+let txt = flat(await page.locator('body').innerText()); let i = txt.indexOf('Safe money'); print('MONEY', txt.slice(i, i + 420)); print(await t.snap('money-safe'));
+const ask = async (one, name) => { const p = one.page; const box = p.getByRole('combobox').or(p.getByPlaceholder(/safe|trade needs|Search|Ask/i)).filter({ visible: true }).first();
+  if (await box.count()) await box.click(); else await p.keyboard.press('Control+k'); await kit.wait(500); await p.keyboard.type('Am I safe?', { delay: 20 }); await kit.wait(3500);
+  const b = flat(await p.locator('body').innerText()); const j = b.search(/\b(No\.|Yes\.|Yes,|No,|Not yet|I can’t tell)/); print(name, 'ANSWER', b.slice(Math.max(0, j - 60), j + 260)); print(await one.snap('ask-' + name)); await p.keyboard.press('Escape'); await kit.wait(300); await p.keyboard.press('Escape'); };
 await page.goto(kit.PUBLIC + '/home'); await kit.settlePage(page); await kit.wait(3500);
-print('HOME', flat(await page.locator('body').innerText()).slice(0, 900)); print(await t.snap('home-1'));
+print('HOME', flat(await page.locator('body').innerText()).slice(0, 420)); print(await t.snap('home-2'));
+await ask(t, 'home');
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page); await kit.wait(2000);
+await ask(t, 'desk');
