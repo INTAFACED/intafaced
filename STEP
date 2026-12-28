@@ -1,7 +1,7 @@
 t = await open('laptop'); page = t.page; await page.unrouteAll();
 const S = globalThis.S = { mode: 'on', client: null, dropped: 0, blocked: [] };
 await page.routeWebSocket(/\/ws\/stream/, (ws) => { const server = ws.connectToServer(); S.client = ws; ws.onMessage((m) => server.send(m)); server.onMessage((m) => { if (S.mode !== 'on' && /^\{"ch":"trades"/.test(String(m))) { S.dropped++; return; } ws.send(m); }); });
-await page.route('**/*', (route) => { const r = route.request(); if (S.mode === 'cut' && /\/venue\/trades/.test(r.url())) { S.blocked.push(new URL(r.url()).pathname); return route.abort(); } return route.fallback(); });
+await page.route('**/*', (route) => { const u = new URL(route.request().url()); if (S.mode === 'cut') { if (u.pathname === '/api/v1/venue/trades') { S.blocked.push('trades'); return route.abort(); } if (u.pathname === '/api/v1/together' && u.search.includes('/venue/trades')) { S.blocked.push('trades-in-batch'); const kept = u.search.slice(1).split('&').filter((p) => !p.includes('/venue/trades?')); return kept.length ? route.continue({url: u.origin + u.pathname + '?' + kept.join('&')}) : route.abort(); } } return route.fallback(); });
 await page.reload(); await page.waitForTimeout(4000);
 const od = page.getByRole('button', {name: 'Open the desk'}); if (await od.count()) await od.click(); await page.waitForTimeout(6000);
 const state = () => page.evaluate(() => { const txt = document.body.innerText; const foot = document.querySelector('[class~="foot"]'); const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; };
