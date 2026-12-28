@@ -1,9 +1,7 @@
-const has = async () => { await page.waitForTimeout(900); return page.evaluate(()=>!!document.querySelector('.priceStudy')); };
-const rows = page.locator('.depth [data-price]').filter({ visible: true });
-const lv = page.locator('.ladderStudy [data-price]').filter({ visible: true });
-await page.mouse.move(700, 880); await rows.nth(4).hover(); const a = await has();
-await page.mouse.move(700, 880); await lv.first().hover(); const b = await has();
-print('now: book', a, 'levels', b);
-await t.snap('gone');
-const feeds = await page.evaluate(() => { const el = document.querySelector('.depth'); const k = Object.keys(el).find(k => k.startsWith('__reactFiber')); let f = el[k], out = []; while (f) { let h = f.memoizedState, p = f.memoizedProps; if (p?.value && typeof p.value === 'object' && p.value.positions && p.value.account) { const read = (x) => { try { const v = x.get ? x.get() : x.read ? x.read() : x.peek ? x.peek() : null; return v ? { is: v.is, rows: v.value?.map?.(r => [r.market, r.guardsRead]) } : Object.keys(x); } catch (e) { return e.message; } }; return { positions: read(p.value.positions), account: read(p.value.account) }; } f = f.return; } return 'no plug found'; });
-print(feeds);
+const row = page.locator('.depth [data-price]').filter({ visible: true }).nth(4);
+await page.mouse.move(700, 880); await row.hover();
+const res = await page.evaluate(() => new Promise(done => {
+  const plug = () => { const el = document.querySelector('.depth'); let f = el[Object.keys(el).find(k => k.startsWith('__reactFiber'))]; while (f) { const p = f.memoizedProps; if (p?.value?.positions && p.value.account) return p.value; f = f.return; } };
+  const state = () => { const p = plug(); if (!p) return '?'; const r = (x) => { const v = x.get?.() ?? x.read?.(); return v; }; const pos = r(p.positions), acc = r(p.account); if (!pos) return Object.keys(p.positions).join(); return acc.is[0] + pos.is[0] + '/' + pos.value?.map(x => x.guardsRead).join(); };
+  const out = []; let n = 0; const id = setInterval(() => { const card = document.querySelector('.priceStudy') ? '#' : '.'; let s; try { s = state(); } catch (e) { s = e.message; } const last = out.at(-1); if (last && last.card === card && last.s === s) last.secs += 0.5; else out.push({ card, s, secs: 0.5 }); if (++n === 240) { clearInterval(id); done(out); } }, 500); }));
+print(res.map(o => `${o.card} ${o.s} ${o.secs}s`).join(' ; '));
