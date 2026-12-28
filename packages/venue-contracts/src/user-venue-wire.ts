@@ -301,7 +301,7 @@ export function encodeVenueWire(value: unknown): unknown {
     const inner = out[key];
     if (inner === undefined) gaps = true;
     else if (key === '__proto__') return encodeByKey(value);
-    else if ((typeof inner === 'bigint' || (typeof inner === 'object' && inner !== null)) && (fieldOf(key).use & OPAQUE) === 0)
+    else if ((typeof inner === 'bigint' || (typeof inner === 'object' && inner !== null)) && !OPAQUE_FIELDS.has(key))
       out[key] = encodeVenueWire(inner);
   }
   return gaps ? withoutGaps(out) : out;
@@ -412,7 +412,7 @@ interface Field {
 }
 /** A field whose name says nothing, and the answer itself. */
 const PLAIN: Field = { key: '', use: 0 };
-const FIELDS: ReadonlyMap<string, Field> = (() => {
+const FIELDS: ReadonlyMap<string, Field> = /* @__PURE__ */ (() => {
   const uses = new Map<string, number>([['__proto__', PROTO]]);
   const named: readonly (readonly [ReadonlySet<string>, number])[] = [
     [AMOUNT_FIELDS, AMOUNT],

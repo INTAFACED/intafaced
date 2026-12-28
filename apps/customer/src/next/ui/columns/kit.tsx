@@ -234,7 +234,7 @@ export const priced = (m: Market | null, of: Dec | null | undefined): string => 
   return p === null || !m ? '–' : f.price(p, m.priceStep(p));
 };
 /** The same writing for a price that something waits at. One with more digits than the market's step keeps them all, so it is never another price. */
-const waitsAt = (m: Market, of: Dec): string => {
+export const waitsAt = (m: Market, of: Dec): string => {
   const p = seen(of);
   if (p === null) return '–';
   const step = m.priceStep(p);
@@ -325,20 +325,10 @@ export const Since = memo(function Since({ id, from }: { id: MarketId; from: Dec
   return <span className={c ? (c > 0 ? 'up' : 'down') : ''}>{c === null || c === undefined ? '–' : pct(String(c))}</span>;
 });
 /** How long until then, never like a time on the clock: "in 3 min". */
+export const leftWords = (ms: number): string =>
+  ms <= 0 ? 'now' : ms < 60_000 ? `in ${Math.ceil(ms / 1000)} s` : ms < 3_600_000 ? `in ${Math.ceil(ms / 60_000)} min` : `in ${long(ms)}`;
 export function Left({ to }: { to: number }): JSX.Element {
-  const now = useNow(1000),
-    ms = to - now;
-  return (
-    <span>
-      {ms <= 0
-        ? 'now'
-        : ms < 60_000
-          ? `in ${Math.ceil(ms / 1000)} s`
-          : ms < 3_600_000
-            ? `in ${Math.ceil(ms / 60_000)} min`
-            : `in ${long(ms)}`}
-    </span>
-  );
+  return <span>{leftWords(to - useNow(1000))}</span>;
 }
 
 // ---- the pieces

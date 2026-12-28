@@ -36,6 +36,7 @@ import {
 } from './core';
 import { asMeant } from './parts/plan';
 import { Answer } from './Answer';
+import { asksNext } from '../glass/stage-ask.ts';
 import { Picture, type Ink } from '../safe/picture.tsx';
 import { ChartPreview, usePreviewMarket } from './ChartPreview';
 import { Window } from './look';
@@ -405,7 +406,8 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
             </div>
           ))
         )}
-        {!s.rows.length && (s.loading ? <div className="pending">Searching…</div> : <Answer text={s.text} clear={() => c.type('')} />)}
+        {!s.rows.length &&
+          (s.loading && !asksNext(s.text) ? <div className="pending">Searching…</div> : <Answer text={s.text} clear={() => c.type('')} />)}
       </div>
       {line?.is === 'line' && line.said.draft && <Effect draft={line.said.draft} />}
       {voice.state.status === 'confirm-download' && voice.state.downloadPrompt && (
