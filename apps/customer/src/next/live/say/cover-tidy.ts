@@ -3,6 +3,7 @@
  * day. A saying stands here only if it means that one thing about somebody's own trades. A remark is left out only as a whole, and only when it holds a word
  * from daily life and nothing that an order is made of, that turns it, or that puts it off.
  */
+import { said } from './cover-sayings';
 import type { Sort, Word } from './cover-words';
 
 const B = '(?<![\\p{L}\\d])',
@@ -240,7 +241,7 @@ const SAYINGS: readonly (readonly [RegExp, string])[] = [
 ];
 
 /** The sentence with its sayings in plain words. */
-export const tidy = (sentence: string): string => SAYINGS.reduce((s, [from, to]) => s.replace(from, to), sentence);
+export const tidy = (sentence: string): string => SAYINGS.reduce((s, [from, to]) => s.replace(from, to), said(sentence));
 
 /** Words of daily life. A remark is known by one of them. */
 export const LIFE: ReadonlySet<string> = new Set(

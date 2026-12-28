@@ -247,6 +247,49 @@ function joined(a: readonly Word[], b: readonly Word[]): boolean {
 
 const word = (sort: Sort, said: string, fig?: Figure): Word => ({ sort, can: new Set([sort]), said, ...(fig ? { fig } : {}) });
 const ARTICLE = /^(?:an?|one|eins|ein\w{0,2}|nen?|another)$/;
+/**
+ * "Cut the SOL trade to a quarter": a quarter stays, so three quarters go. It is put as what goes, because every later rule reads a part that way.
+ * Words that raise something, or that speak of a stop, a price or the leverage, keep their "to".
+ */
+export function downTo(words: readonly Word[]): Word[] {
+  const w = [...words],
+    edge = (y: Word | undefined): boolean => !y || y.sort === 'end' || y.sort === 'and';
+  for (let i = 0; i < w.length; i++) {
+    if (!/^(?:down to|back to|to|auf|bis auf|auf die|runter auf|zurueck auf)$/.test(w[i]!.said)) continue;
+    let k = i + 1;
+    while (w[k]?.sort === 'fill' && k < i + 4) k++;
+    const f = w[k]?.fig;
+    if (!f || (f.is !== 'S' && f.is !== 'C')) continue;
+    const whole = f.is === 'S' ? ONE : HUNDRED;
+    if (f.v <= ZERO || f.v >= whole) continue;
+    let [a, b] = [i, k];
+    while (!edge(w[a - 1])) a--;
+    while (!edge(w[b + 1])) b++;
+    const part = w.slice(a, b + 1);
+    if (part.filter((y) => y.fig).length !== 1 || !part.some((y) => ['market', 'trade', 'trades', 'coin', 'it', 'all'].includes(y.sort)))
+      continue;
+    if (
+      part.some((y) =>
+        ['stop', 'target', 'lever', 'margin', 'buy', 'add', 'sell', 'up', 'order', 'limit', 'alert', 'when', 'free', 'account', 'proceeds', 'entry', 'double', 'except', 'risk', 'loss', 'gain'].includes(y.sort),
+      ) ||
+      part.some((y) => /^(?:raise|increas\w*|erhoeh\w*|vergroesser\w*|grow|boost|hoch\w*|falls?|faellt|drops?|rises?|steigt|goes|geht)$/.test(y.said))
+    )
+      continue; // prettier-ignore
+    let told = false;
+    for (let n = a; n <= b; n++) {
+      if (n >= i && n <= k) continue;
+      if (!['out', 'move', 'do', 'down', 'close', 'halve', 'short'].includes(w[n]!.sort)) continue;
+      // The side of the trade itself stays: "my SOL short".
+      if (w[n]!.sort === 'short' && !/^(?:runter|down|lower)$/.test(w[n]!.said)) continue;
+      w[n] = told ? word('fill', w[n]!.said) : word('out', 'reduce');
+      told = true;
+    }
+    w[i] = word('by', 'by');
+    w[k] = word('fig', w[k]!.said, { is: f.is, v: whole - f.v, or: [] });
+    if (!told) w.splice(a, 0, word('out', 'reduce'));
+  }
+  return w;
+}
 /** Ways of saying things that spread over several words, brought into the one form the rest reads. */
 export function shaped(words: readonly Word[]): Word[] {
   const w = [...words],
@@ -1882,6 +1925,38 @@ function closes(x: Ctx, c: Clause): { wants: Want[]; sold: Amount | null } {
   const { s, look } = x,
     only = (w: Want): { wants: Want[]; sold: null } => ({ wants: [w], sold: null });
   if (s.unread || s.coinsUnread) give();
+  // "Cut the SOL trade to ten": what is left, and not what goes.
+  const leaves: Size | null = c.size ?? (c.loose[0] ? { is: 'either', v: c.loose[0].v } : null);
+  if (
+    leaves &&
+    c.part === null &&
+    !c.prices.length &&
+    LESS.test(c.said) &&
+    /(?:^| )(?:down to|back to|to|auf|bis auf) (?:only |nur |just )?[ND]\d/.test(c.said)
+  ) {
+    if ((leaves.is !== 'usd' && leaves.is !== 'units' && leaves.is !== 'either') || c.markets.length > 1) return give('down to what');
+    const ids = c.markets[0]?.ms.map((m) => m.id) ?? s.pos.map((p) => p.market),
+      trades = c.kind === 'coin' ? [] : s.pos.filter((p) => ids.includes(p.market)).map((p) => ({ id: p.market, size: p.size })),
+      coins = c.kind === 'trade' ? [] : s.coins.filter((k) => ids.includes(k.market)).map((k) => ({ id: k.market, size: k.amount })),
+      held = [...trades, ...coins];
+    if (held.length > 1) {
+      const name = baseOf(held[0]!.id);
+      return only(ask(c.markets.length ? `Your ${name} coins or the ${name} trade?` : 'Which one?'));
+    }
+    if (held.length === 1) {
+      const { id, size } = held[0]!,
+        mark = look.mark(id) ?? give(),
+        name = baseOf(id);
+      // "To ten Solana" counts them, "to 200" could be dollars.
+      if (leaves.is === 'either' && !/ N\d M\d/.test(c.said) && leaves.v < size && leaves.v < mul(size, mark) && leaves.v >= 10n * ONE)
+        return only(ask(`Down to ${text(leaves.v)} ${name}, or to $${text(leaves.v)} of it?`));
+      const step = parse(look.market(id)?.sizeStep ?? '0.00000001'),
+        stays = leaves.is === 'usd' ? div(leaves.v, mark) : leaves.v,
+        goes = ((size - stays) / step) * step;
+      if (goes <= ZERO) return only(ask(`You have ${text(size)} ${name}. How much shall go?`));
+      c = { ...c, loose: [], size: { is: 'units', v: goes } };
+    }
+  }
   if (c.lever !== null || c.target || (c.stop && c.stop.is !== 'entry')) give();
   if (c.prices.length > 1 && !c.has.has('each') && c.part === null) return only(ask('How much at each price?'));
   if (
@@ -1997,7 +2072,10 @@ function closes(x: Ctx, c: Clause): { wants: Want[]; sold: Amount | null } {
       );
     return {
       wants: s.coins.map((k) => line(x, `close ${c.part === null ? '' : `${text(cents(c.part * 100n))}% `}${k.market}`)),
-      sold: null,
+      sold:
+        c.prices.length || s.coins.some((k) => look.mark(k.market) === null)
+          ? null
+          : s.coins.reduce((t, k) => t + cents((mul(mul(k.amount, c.part ?? ONE), look.mark(k.market)!) * 9990n) / 10000n), ZERO),
     };
   }
   // "Trim it" is some of it, and nobody said how much.
@@ -2064,6 +2142,8 @@ function changed(x: Ctx, c0: Clause): Want | null {
     n = c.markets[0];
   if (
     has('margin') ||
+    // "Add three more to the long" is a new order beside the trade.
+    (has('add') && !has('order', 'limit')) ||
     c.markets.length > 1 ||
     c.stop ||
     c.target ||
@@ -2798,7 +2878,8 @@ class Asked extends Error {
 }
 
 /** The words of a sentence, with a sign before a figure as a word of its own. */
-const said = (sentence: string, all: readonly Market[]): Word[] =>
+const said = (sentence: string, all: readonly Market[]): Word[] => downTo(spelled(sentence, all));
+const spelled = (sentence: string, all: readonly Market[]): Word[] =>
   shaped(
     untold(
       wordsOf(
@@ -3007,7 +3088,7 @@ export function covered(
       !/[.!;:,—–]\s*(?:(?:hey|ok|okay|and|und|so|please|bitte|also)[, ]+)*(?:(?:can|could|would|will) (?:we|you|u|i)|(?:kann|kannst|könn\p{L}*|würd\p{L}*) (?:ich|du|sie|wir|man))(?! (?:lose|make|earn|get liquidated|verlier\p{L}*|verdien\p{L}*))(?!\p{L})[^.?!]*\?\s*$/iu.test(
         sentence,
       ) &&
-      !/^\W*(?:(?:hey|hi|ok|okay|and|und|so|please|bitte|also)[, ]+)*(?:can|could|would|will|may|might|kann|kannst|k(?:ö|oe)nn\p{L}*|w(?:ü|ue)rd\p{L}*|chasch|mag|magst|darf)(?!\p{L})/iu.test(
+      !/^\W*(?:(?:hey|hi|ok|okay|and|und|so|please|bitte|also)[, ]+)*(?:can|could|would|will|may|might|kann|kannst|k(?:ö|oe)nn\p{L}*|w(?:ü|ue)rd\p{L}*|chasch|mag|magst|darf|(?:is|would) it (?:be )?possible to|are you able to|(?:ist|wäre|waere) es (?:möglich|moeglich|machbar))(?!\p{L})/iu.test(
         sentence,
       );
     words = words.filter((w) => !/^\?+$/.test(w.said));
