@@ -1,7 +1,5 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(800); await page.keyboard.press('Escape');
-print(await t.close('ETH'));
-await page.waitForTimeout(3000);
-t = await home('phone'); page = t.page;
-await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).slice(0,900));
-await t.snap('g-phone-home');
+await page.getByText('BTC',{exact:true}).first().click();
+await page.waitForTimeout(3500);
+print(page.url());
+print(await page.locator('button:visible').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return r.top>600&&r.top<844?`${e.innerText.replace(/\n/g,' / ')}@${Math.round(r.left)},${Math.round(r.top)} w${Math.round(r.width)} ${e.disabled?'off':''} [${e.parentElement.className}]`:null}).filter(Boolean)));
+await t.snap('g-phone-coin-btc');
