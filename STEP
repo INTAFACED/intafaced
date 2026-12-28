@@ -1,0 +1,5 @@
+const p = await open('phone');
+await p.go('/');
+await p.page?.waitForTimeout?.(3000);
+await p.ask('Corning');
+await p.snap('corning-c');
