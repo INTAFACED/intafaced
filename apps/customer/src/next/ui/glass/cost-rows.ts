@@ -1,5 +1,6 @@
 /** Which markets a rate is for: futures come in several rows with one name, each with a rate of its own, so each row says whose it is. */
 import type { Market, MarketId } from '../../plug.ts';
+import { placeOf } from '../columns/trail.ts';
 
 const MANY: Readonly<Record<Market['group'], string>> = {
   crypto: 'coins',
@@ -30,8 +31,8 @@ export function whoseRates(
     const [group, ...more] = groupsOf(row, by),
       alone = group && !more.length && !others.some((x) => groupsOf(x, by).has(group) || groupsOf(x, by).has(undefined)),
       elsewhere = new Set(others.flatMap((x) => x.markets.map(bareName))),
-      /** One name at two rates (a company listed in two places): then the place stays in front of it. */
-      nameOf = (id: MarketId): string => (elsewhere.has(bareName(id)) ? id.replace(/-.*$/, '') : bareName(id)),
+      /** One name at two rates (a company listed in two places): then its place belongs to it. */
+      nameOf = (id: MarketId): string => (elsewhere.has(bareName(id)) ? `${bareName(id)} on ${placeOf(id)}` : bareName(id)),
       known = row.markets.find((id) => by.get(id)?.name) ?? row.markets[0]!,
       rest = row.markets.length - 1;
     return {

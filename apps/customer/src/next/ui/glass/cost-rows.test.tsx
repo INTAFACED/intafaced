@@ -74,10 +74,11 @@ it('leaves a name that stands alone as it is', () => {
   expect(box.textContent).toContain('Futures2 markets');
 });
 
-it('keeps the place in front of a name that has two rates, and claims no kind it can’t know', () => {
-  const rows = [futures(['a:NVDA-PERP', 'a:AMD-PERP'], '1', '1'), futures(['b:NVDA-PERP'], '2', '2')];
+// STX is a coin at the exchange itself and a company at XYZ, each at a rate of its own.
+it('says the place of a name that has two rates, and claims no kind it can’t know', () => {
+  const rows = [futures(['ZEC-PERP', 'STX-PERP'], '1', '1'), futures(['xyz:XYZ100-PERP', 'xyz:STX-PERP'], '2', '2')];
   expect(whoseRates(rows, new Map())).toEqual([
-    { said: 'a:NVDA and 1 more', all: ['a:NVDA', 'AMD'] },
-    { said: 'b:NVDA', all: ['b:NVDA'] },
+    { said: 'ZEC and 1 more', all: ['STX on Hyperliquid', 'ZEC'] },
+    { said: 'XYZ100 and 1 more', all: ['STX on XYZ', 'XYZ100'] },
   ]);
 });
