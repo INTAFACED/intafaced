@@ -1,3 +1,4 @@
+t = await home("phone"); page = t.page; await page.waitForTimeout(3000);
 // point at the line at several moves and read the figure
 const el = page.getByRole('slider', { name: 'The time, or a move of every price' });
 await el.scrollIntoViewIfNeeded();
