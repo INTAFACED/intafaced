@@ -1,6 +1,6 @@
 /** What the search says where no row fits the words: a question about the person's own account gets its answer, everything else "No matches". */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { inOurWords } from '../../base/command/our-words.ts';
+import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
 import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { Change, Live, Plug } from '../../plug';
@@ -67,6 +67,16 @@ function Safe({ asked, clear }: { asked: string; clear: () => void }) {
   const p = usePlug(),
     home = useHome();
   for (const feed of [p.positions, p.orders, p.dangers, p.holdings, p.safeMoney?.status ?? NEVER]) useFeed<unknown>(feed);
+  if (!home) return <div className="pending">Searching…</div>;
+  const told = home === 'missing' ? null : home.toldOf(p, asked);
+  return told ? <Said told={told} /> : <NoMatches asked={asked} clear={clear} />;
+}
+
+/** "What does a trade cost?": Home's own list. What it is told from comes a moment after the question, and draws it again. */
+function Costs({ asked, clear }: { asked: string; clear: () => void }) {
+  const p = usePlug(),
+    home = useHome();
+  for (const feed of [p.previewChanges ?? NEVER, p.daily?.asset('BTC') ?? NEVER, p.money?.ways ?? NEVER]) useFeed<unknown>(feed);
   if (!home) return <div className="pending">Searching…</div>;
   const told = home === 'missing' ? null : home.toldOf(p, asked);
   return told ? <Said told={told} /> : <NoMatches asked={asked} clear={clear} />;
@@ -189,6 +199,7 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
         ))}
       </div>
     );
+  if (asksTradeCost(asked)) return <Costs asked={asked} clear={clear} />;
   if (asksNext(asked)) return <Next asked={asked} clear={clear} />;
   if (asksSafe(asked)) return <Safe asked={asked} clear={clear} />;
   // Of an account somebody only looks at, nobody knows when they left it.
