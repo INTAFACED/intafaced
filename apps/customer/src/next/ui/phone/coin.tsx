@@ -31,6 +31,7 @@ import {
   useMarket,
   usePlug,
 } from '../columns/kit.tsx';
+import { LateHere } from '../columns/late-here.tsx';
 import { leave, mayLeave, useLeft } from '../columns/left.ts';
 import { Why } from '../columns/state.tsx';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
@@ -203,6 +204,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             ) : null}
           </span>
         </div>
+        <LateHere markets={a.markets} />
         <Risk a={a} at={at} primary={market} />
         <div className="c-chart">
           <Picture a={a} market={future} span={span} spot={spot} />
