@@ -1,18 +1,6 @@
-await page.getByRole('button',{name:'Go back'}).first().click().catch(()=>{});
-await t.go('/'); page=t.page;
-const body = await page.locator('body').innerText();
-await page.goto(new URL('/coin/SOL', page.url()).href).catch(e=>print(e.message));
+try { print(await t.long('SOL', 2000, { stop: 58.80 })); } catch(e) { print(e.message.slice(0,600)); }
 await page.waitForTimeout(5000);
-const txt = await page.locator('body').innerText();
-const px = Number((txt.match(/\n(\d\d\.\d{2,3})\n/)||[])[1]); print('price', px);
-const stop = Math.floor(px*(1-0.0008)*100)/100; print('stop', stop);
-try { print(await t.long('SOL', 2000, { stop })); } catch(e) { print(e.message.slice(0,600)); }
-await page.waitForTimeout(3000);
-await t.go('/money');
-page=t.page;
-const btn = page.getByRole('button', { name: 'Keep separate' });
-const field = btn.locator('xpath=ancestor::*[.//input][1]//input').first();
-await field.fill('12500.5'); await btn.click();
-await page.waitForTimeout(8000);
-print((await page.locator('body').innerText()).split('Safe money')[1]?.slice(0,900));
-await t.snap('money-safe');
+await t.go('/'); page=t.page;
+await page.waitForTimeout(12000);
+print((await page.locator('[aria-label="What needs you"], [aria-label="Needs you"], [aria-label^="Last"]').allInnerTexts()).join('\n==\n'));
+await t.snap('home-safe');
