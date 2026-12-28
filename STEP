@@ -1,7 +1,12 @@
+await page.setViewportSize({ width: 1440, height: 900 });
+t = await home('phone'); page = t.page;
 const measure = async () => page.evaluate(() => [...document.querySelectorAll('.ph .one-line-pane')].map((card) => {
   const c = card.getBoundingClientRect();
-  const of = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(el); const t = range.getBoundingClientRect(); return { left: Math.round((r.left - c.left)*10)/10, textLeft: Math.round((t.left - c.left)*10)/10, w: Math.round(r.width), h: Math.round(r.height) }; };
+  const of = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(el); const x = range.getBoundingClientRect(); return { left: Math.round(r.left - c.left), textLeft: Math.round(x.left - c.left), w: Math.round(r.width), h: Math.round(r.height) }; };
   return { cls: card.className, w: Math.round(c.width), h: Math.round(c.height), title: of(card.firstElementChild), words: of(card.querySelector('.one-line-copy')), button: of(card.querySelector('.one-line-cta')) };
 }));
-await page.getByText(/auto-sell sold at/).first().scrollIntoViewIfNeeded(); await page.waitForTimeout(3000);
-print(page.viewportSize(), await measure()); await t.snap('sold-390-again');
+await t.go('/'); await page.getByText(/auto-sell sold at/).first().waitFor();
+print(page.viewportSize(), await measure()); await t.snap('sold-390');
+await page.setViewportSize({ width: 360, height: 780 }); await page.waitForTimeout(3000);
+print(page.viewportSize(), await measure()); await t.snap('sold-360');
+await page.setViewportSize({ width: 390, height: 844 });
