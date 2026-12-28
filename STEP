@@ -1,9 +1,9 @@
 const flat = (s) => s.replace(/\s+/g, ' '); const q = page; const ph = await home('phone'); const p = ph.page;
-await q.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP'); await kit.settlePage(q); await kit.wait(1500);
-print(String(await t.long('ETH', 800, { stop: false }).catch((e) => 'ERR ' + flat(e.message).slice(0, 150))).slice(0, 80)); await q.keyboard.press('Escape'); print(String(await t.close('ETH').catch((e) => 'ERR ' + flat(e.message).slice(0, 150))).slice(0, 80)); await q.keyboard.press('Escape');
-print(String(await t.long('SOL', 1000, { stop: 57 }).catch((e) => 'ERR ' + flat(e.message).slice(0, 150))).slice(0, 80)); await q.keyboard.press('Escape');
-const box = async () => flat(await q.evaluate(() => { let n = document.activeElement; while (n && (n.innerText?.length ?? 0) < 60) n = n.parentElement; return n?.innerText ?? ''; })).slice(0, 300);
-const deskAsk = async (w) => { await q.keyboard.press('Escape'); await q.keyboard.press('Control+k'); await kit.wait(600); await q.keyboard.press('Control+a'); await q.keyboard.type(w, { delay: 15 }); await kit.wait(2500); print('DESK', w, '=>', await box()); };
-await q.goto(kit.PUBLIC + '/home'); await kit.settlePage(q); await kit.wait(1500); await q.getByRole('button', { name: /hide/i }).first().click({ timeout: 5000 }); await kit.wait(1000);
-await q.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP'); await kit.settlePage(q); await kit.wait(2000);
-for (const w of ['last trade', 'SOL', 'close SOL', 'what needs me']) await deskAsk(w); print(await t.snap('K-desk'));
+await q.goto(kit.PUBLIC + '/home'); await kit.settlePage(q); await kit.wait(1500); await q.getByRole('button', { name: /show|hide/i }).first().click({ timeout: 5000 }).catch(() => {}); await kit.wait(800);
+await q.goto(kit.PUBLIC + '/money'); await kit.settlePage(q); await kit.wait(2500);
+await q.getByRole('textbox', { name: /keep separate/ }).first().fill('3000.5'); await q.getByRole('button', { name: 'Keep separate', exact: true }).click(); await kit.wait(3000);
+const ask = async (w) => { await q.goto(kit.PUBLIC + '/home'); await kit.settlePage(q); await kit.wait(2500); const card = flat(await q.locator('.needs').first().innerText().catch(() => 'no card')).slice(0, 170); await q.keyboard.press('Control+k'); await kit.wait(600); await q.keyboard.type(w, { delay: 15 }); await kit.wait(3000); print(w, '=>', flat(await q.locator('body').innerText()).match(/Esc (.{0,170})/)?.[1], '|| CARD', card); };
+await ask('what needs me'); await ask('am I safe');
+print('out', String(await t.out(3010).catch((e) => 'ERR ' + flat(e.message).slice(0, 200))).slice(0, 200)); await kit.wait(6000);
+await ask('what needs me'); await ask('am I safe'); print(await t.snap('safe-again'));
+await p.goto(kit.PUBLIC + '/home'); await kit.settlePage(p); await kit.wait(3000); print('phone', flat(await p.locator('body').innerText()).slice(0, 420)); print(await ph.snap('safe-again'));
