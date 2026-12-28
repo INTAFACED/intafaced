@@ -1061,7 +1061,8 @@
 /* What moves unusually. The parts of the real page, in their order. */
 .pa-markets {
   height: 100%;
-  padding: 9px 10px 0;
+  --in: 10px;
+  padding: 9px var(--in) 0;
   -webkit-mask-image: linear-gradient(#000 calc(100% - 36px), transparent);
   mask-image: linear-gradient(#000 calc(100% - 36px), transparent);
   & .lead-in {
@@ -1215,7 +1216,7 @@
       &::after {
         content: '';
         position: absolute;
-        inset: 0 -10px;
+        inset: 0 calc(-1 * var(--in));
         border-inline-start: 2px solid #a1d3c7;
         background: linear-gradient(96deg, rgb(148 234 212 / 0.075), rgb(184 221 205 / 0.03));
         opacity: var(--dim, 1);
@@ -1310,10 +1311,10 @@
     display: none;
   }
   .pa-week {
-    min-height: 44px;
+    display: none;
   }
-  .pa-home .pa-bar {
-    height: 26px;
+  .pa-home {
+    justify-content: space-between;
   }
   .pa-chart {
     min-height: 90px;
@@ -1321,6 +1322,11 @@
   }
   .pa-order .hours {
     display: none;
+  }
+}
+@media (max-width: 380px) {
+  .pa-markets .pa-row {
+    grid-template-columns: 25px minmax(0, 1fr) 18% 20%;
   }
 }
 @media (max-width: 374px) {
@@ -1332,7 +1338,7 @@
     font-size: 11.5px;
   }
   .pa-markets {
-    padding-inline: 8px;
+    --in: 8px;
     & .tile {
       padding-inline: 7px;
     }

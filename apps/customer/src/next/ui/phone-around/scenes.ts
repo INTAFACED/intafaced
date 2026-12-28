@@ -70,7 +70,7 @@ const account: Scene = {
       asked = one(at, '.asked'),
       [whole, rest] = [one(at, '.lead strong b'), one(at, '.lead strong i')],
       parts = one(at, '.parts'),
-      [all, ofTrades, ofCoins] = [...parts.querySelectorAll('b')] as unknown as [Element, Element, Element],
+      [all, ofTrades, ofCoins] = [one(parts, 'b'), one(parts, 'span:nth-of-type(1) b'), one(parts, 'span:nth-of-type(2) b')],
       rule = one(at, '.rule'),
       [told, dot] = [one(rule, 'b'), one(rule, 'i')],
       sum = one(at, '.sum'),
@@ -206,7 +206,7 @@ const unusual: Scene = {
   words: `Gold is down ${percent(gold.move).slice(1)}. That’s ${times(gold.times).slice(0, -1)} times its usual daily move.`,
   go: 'Open Markets',
   long: 6,
-  drawn: `<div class="pa-markets"><header class="lead-in"><p>Markets on an example day</p><div class="lens"><span class="on">Day</span><span>Week</span><span>Month</span></div><strong>${ROSE} rose<i>, ${FELL} fell</i></strong><p class="under"><span>$6.01B traded</span><span>${DAY.length} move twice as far as usual</span></p></header><div class="breadth"><i class="up" style="flex-grow:${ROSE}"></i><i class="down" style="flex-grow:${FELL}"></i></div><div class="tiles">${FURTHEST.map((m) => `<div class="tile"><p>${face(m.id)}<b>${m.name}</b></p>${lineOf(m)}<p class="foot"><b>${m.price}</b><span class="${m.move > 0 ? 'up' : 'down'}">${percent(m.move)}</span></p></div>`).join('')}</div><div class="filter lens">${SORTS.map((s) => `<span>${s}</span>`).join('')}<div class="pa-finger"></div></div><div class="groups">${KINDS.map((k, i) => `<span${i ? '' : ' class="on"'}>${k}</span>`).join('')}</div><div class="list"><div class="by-fall">${listed(DOWN)}</div><div class="by-times">${listed(DAY)}</div></div></div>`,
+  drawn: `<div class="pa-markets"><header class="lead-in"><p>Markets, example day</p><div class="lens"><span class="on">Day</span><span>Week</span><span>Month</span></div><strong>${ROSE} rose<i>, ${FELL} fell</i></strong><p class="under"><span>$6.01B traded</span><span>${DAY.length} move twice as far as usual</span></p></header><div class="breadth"><i class="up" style="flex-grow:${ROSE}"></i><i class="down" style="flex-grow:${FELL}"></i></div><div class="tiles">${FURTHEST.map((m) => `<div class="tile"><p>${face(m.id)}<b>${m.name}</b></p>${lineOf(m)}<p class="foot"><b>${m.price}</b><span class="${m.move > 0 ? 'up' : 'down'}">${percent(m.move)}</span></p></div>`).join('')}</div><div class="filter lens">${SORTS.map((s) => `<span>${s}</span>`).join('')}<div class="pa-finger"></div></div><div class="groups">${KINDS.map((k, i) => `<span${i ? '' : ' class="on"'}>${k}</span>`).join('')}</div><div class="list"><div class="by-fall">${listed(DOWN)}</div><div class="by-times">${listed(DAY)}</div></div></div>`,
   begins(at) {
     const sorts = [...at.querySelectorAll<HTMLElement>('.filter > span')],
       finger = one(at, '.pa-finger'),
