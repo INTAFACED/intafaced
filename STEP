@@ -1,22 +1,16 @@
 const all = async () => (await page.locator('.notice:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim());
-// the order's own window has said it
-print('window says:', (await page.getByRole('dialog').innerText()).replace(/\s+/g,' '));
-await page.getByRole('button',{name:'Done'}).click(); await page.waitForTimeout(6000);
-print('after Done, desk says:', await all());
-// lose one more, leave its window before the answer, so that news stands
+await page.getByRole('button',{name:/^ETH 1,/}).first().click(); await page.waitForTimeout(1000);
 await page.__size('500');
-Object.assign(page.__cut, { on: true, mode: 'never', hold: true, n: 0 });
+Object.assign(page.__cut, { on: true, mode: 'answer', hold: true, n: 0 });
 await page.getByRole('button',{name:/^Review · long/}).click();
-await page.getByRole('button',{name:/^Confirm buy BTC/}).click();
-await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Confirm buy ETH/}).click();
+await page.waitForTimeout(2500);
+print('cut', page.__cut.n, await page.__said());
 await page.getByRole('button',{name:/Back to desk/}).click();
-await page.__free(); await page.waitForTimeout(10000);
-print('standing:', await all());
-await page.evaluate(() => document.activeElement?.blur());
-await page.keyboard.press('Minus'); await page.waitForTimeout(700);
-print('after −:', await all()); await t.snap('e-two');
-await page.waitForTimeout(6000);
-print('6 s on:', await all());
-await page.keyboard.press('0'); await page.waitForTimeout(5500);
-await page.getByRole('button',{name:'Dismiss notification'}).first().click();
-print('end:', await all());
+await page.__free();
+let first, gone; const t0 = Date.now();
+for (let i=0;i<60 && !gone;i++) { await page.waitForTimeout(500); const a = await all(); if (a.length && !first) { first = [Date.now()-t0, a]; await t.snap('f-whole'); } if (first && !a.length) gone = Date.now()-t0; }
+print('said', first, 'gone after ms', gone);
+page.__cut.on = false;
+await t.close('ETH').then(print).catch(e=>print('close', e.message.slice(0,300)));
+if (await page.getByRole('button',{name:'Done'}).count()) await page.getByRole('button',{name:'Done'}).click();
