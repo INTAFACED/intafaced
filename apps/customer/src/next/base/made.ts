@@ -1,5 +1,5 @@
 import { clockTime } from '../../shared/time.ts';
-import type { Change, Dec, Known, Missed } from '../plug.ts';
+import type { Change, Dec, Holding, Known, Missed } from '../plug.ts';
 import { abs, add, cmp, div, max, round, sign, sub } from './dec.ts';
 
 /** Deposits and withdrawals only move money. Keep all four parts exact until the gain is shown or divided. */
@@ -19,6 +19,8 @@ function rate(made: Dec, before: Dec): Dec | null {
 /** A holding only earns the return of the coins still there, from the time they were bought. */
 export const gainOf = (worth: Dec | null, made: Dec | null | undefined): Dec | null =>
   worth == null || made == null ? null : rate(made, sub(worth, made));
+/** What a coin did in its day, for a share of it: of 48 cents a whole cent is two percent, so the cents that are shown would tell another move. */
+export const dayGainOf = (h: Pick<Holding, 'day' | 'dayExact'>): Dec | null => h.dayExact ?? h.day ?? null;
 /**
  * A gain beside the sum it ends at. While it can't be counted again its last answer stays, and the sum beside it goes on: then it waits, because it would
  * say something else than every other room says of the same sum. One that begins only after a trade of theirs waits too: it would say that nothing changed.

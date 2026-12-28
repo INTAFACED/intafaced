@@ -32,9 +32,13 @@ export const furthest = (all: readonly Asset[], board: Board | null, went: (a: A
 
 /** A small phone has room for fewer letters. */
 const ROOMY = innerWidth > 380 ? 7 : 5;
-/** Beside its short name stands what the list is ordered by, so nobody wonders why a line is where it is. `wide`: how many letters stand before that. */
-export const saysOf = (f: Figures | undefined, busy: boolean, wide: number): string => {
+/**
+ * Beside its short name stands what the list is ordered by, so nobody wonders why a line is where it is. `wide`: how many letters stand before
+ * that. `longer`: it stands beside what the market did in a week or a month, so it says that it is about today.
+ */
+export const saysOf = (f: Figures | undefined, busy: boolean, wide: number, longer = false): string => {
   if (!f) return '';
-  if (!busy) return wide > ROOMY ? timesOf(f).replace(' a usual day', ' usual') : timesOf(f);
-  return isZero(f.volume ?? '0') ? '' : `$${short(f.volume!)}${wide > ROOMY ? '' : ' traded'}`;
+  if (busy) return isZero(f.volume ?? '0') ? '' : `$${short(f.volume!)}${wide > ROOMY ? '' : ' traded'}`;
+  if (longer && f.times) return `${Number(f.times).toFixed(1)}× ${wide > ROOMY ? 'today' : 'usual today'}`;
+  return wide > ROOMY ? timesOf(f).replace(' a usual day', ' usual') : timesOf(f);
 };

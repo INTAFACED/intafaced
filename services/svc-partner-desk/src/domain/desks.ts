@@ -453,6 +453,20 @@ export async function acceptSplit(
   });
 }
 
+/**
+ * Whose permission there is to end: the newest address the member's wallet signed for and has not taken back since. INTAFACED's address can
+ * change between two terms, so it need not be the one in the newest terms, nor in those the member said yes to. Null: they never signed.
+ */
+async function signedFor(tx: Tx, account: string): Promise<string | null> {
+  const [row] = await tx<{ builder: string }[]>`
+    SELECT a.builder FROM partner_desk.fee_approvals a
+    WHERE a.account = ${account} AND a.kind = 'approve' AND a.body IS NOT NULL AND a.state <> 'rejected'
+      AND NOT EXISTS (SELECT 1 FROM partner_desk.fee_approvals w WHERE w.account = a.account AND w.builder = a.builder
+                      AND w.kind = 'withdraw' AND w.state = 'confirmed' AND w.nonce > a.nonce)
+    ORDER BY a.nonce DESC LIMIT 1`;
+  return row?.builder ?? null;
+}
+
 /** Leaving counts at once here. The zero-fee approval ends the fee at the venue as well, and can be asked for again until it is done. */
 export async function leave(
   ctx: Context,
@@ -462,8 +476,8 @@ export async function leave(
   // Leaving works also when the venue cannot be asked: then our clock carries on from its last answer.
   const { now } = await ctx.venue.clock();
   return ctx.sql.begin(async (tx) => {
-    const [member] = await tx<{ id: string; left_at: Date | null }[]>`
-      SELECT id, left_at FROM partner_desk.members WHERE account = ${account} AND desk_id = ${deskId} ORDER BY joined_at DESC LIMIT 1 FOR UPDATE`;
+    const [member] = await tx<{ id: string; accepted_version: number }[]>`
+      SELECT id, accepted_version FROM partner_desk.members WHERE account = ${account} AND desk_id = ${deskId} ORDER BY joined_at DESC LIMIT 1 FOR UPDATE`;
     const [elsewhere] =
       await tx`SELECT 1 FROM partner_desk.members WHERE account = ${account} AND desk_id <> ${deskId} AND left_at IS NULL`;
     if (!member || elsewhere) throw new Refusal('member.not_in_a_desk', 'This wallet isn’t in this group. Join it first.');
@@ -475,13 +489,13 @@ export async function leave(
       SELECT 1 FROM partner_desk.fee_approvals WHERE account = ${account}
       UNION ALL SELECT 1 FROM partner_desk.members WHERE account = ${account} AND venue_max_read_ms IS NOT NULL LIMIT 1`;
     if (!allowed) return { deskId, leftAt, approval: null };
-    const split = await splitOf(tx, deskId);
+    const builder = (await signedFor(tx, account)) ?? (await splitOf(tx, deskId, member.accepted_version)).builder;
     const approval = await newApproval(tx, now, {
       memberId: member.id,
       deskId,
       account,
       kind: 'withdraw',
-      builder: split.builder,
+      builder,
       maxTenthsBp: 0,
       walletChain: chain,
     });

@@ -1196,7 +1196,12 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
   }
+  /* Three lines for all of them: where one name needs a second line, the pictures beside it stay level. */
   & .tile {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: 0;
     padding: 7px 9px 6px;
     border-radius: 9px;
     background: rgb(255 255 255 / 0.018);
@@ -1208,6 +1213,17 @@
       font-size: 12px;
       line-height: 17px;
       white-space: nowrap;
+    }
+    & p:first-child {
+      gap: 5px;
+      & b {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 14px;
+      }
     }
     & .pa-face {
       width: 16px;
@@ -1405,7 +1421,7 @@
   .pa-markets {
     --in: 8px;
     & .tile {
-      padding-inline: 7px;
+      padding-inline: 6px;
     }
     & .tile .foot {
       font-size: 11px;

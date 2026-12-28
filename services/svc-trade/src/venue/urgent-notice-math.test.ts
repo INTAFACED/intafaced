@@ -81,7 +81,7 @@ describe('urgent-notice-math (exact screen parity)', () => {
     const cover = evaluateStopCover(pos, []);
     expect(cover).toEqual({ kind: 'none' });
 
-    const finding = evaluateUnprotected({ position: pos, cover, mainEquity: parseAmount('10000'), worstDay: wd });
+    const finding = evaluateUnprotected({ position: pos, cover, shared: parseAmount('10000'), worstDay: wd });
     expect(finding).toEqual({
       bucket: 'unprotected',
       danger: 'no_stop',
@@ -96,32 +96,32 @@ describe('urgent-notice-math (exact screen parity)', () => {
     });
   });
 
-  it('caps unprotected cost at what the person can really lose and never caps second HIP-3 lists by main-list equity', () => {
+  it('caps unprotected cost at what the person can really lose, and says no sum where nobody knows what that is', () => {
     const wd = { down: parseAmount('0.35'), up: parseAmount('0.35') };
 
-    // Main-list cross BTC long ($10,000 notional * 35% = $3,500) capped at $1,234.56 equity.
+    // Cross BTC long ($10,000 notional * 35% = $3,500) capped at the $1,234.56 behind it.
     const mainPos = makePosition({ size: parseAmount('0.2'), markPrice: parseAmount('50000'), marginMode: 'cross' });
     const mainFinding = evaluateUnprotected({
       position: mainPos,
       cover: { kind: 'none' },
-      mainEquity: parseAmount('1234.569'),
+      shared: parseAmount('1234.569'),
       worstDay: wd,
     });
     expect(mainFinding?.cost).toBe('1,234.56'); // strictly floored, never rounded up past cap
     expect(mainFinding?.costIsMost).toBe(true); // the push says "up to", like the app
 
-    // Second HIP-3 list (xyz:NVDA-PERP) has separate collateral, so tiny $100 main-list equity MUST NOT cap it.
-    const hip3Pos = makePosition({
-      symbol: 'xyz:NVDA-PERP',
-      size: parseAmount('100'),
-      markPrice: parseAmount('100'),
-      liquidationPrice: { known: true, value: parseAmount('80') },
-      marginMode: 'cross',
-    });
-    const hip3Finding = evaluateUnprotected({ position: hip3Pos, cover: { kind: 'none' }, mainEquity: parseAmount('100'), worstDay: wd });
-    expect(hip3Finding?.coin).toBe('NVDA');
-    expect(hip3Finding?.cost).toBe('3,500');
-    expect(hip3Finding?.costIsMost).toBe(false);
+    // The same without an answer about what is behind it, in every list of markets and on both sides.
+    for (const symbol of ['BTC-PERP', 'xyz:NVDA-PERP'])
+      for (const side of ['long', 'short'] as const) {
+        const liquidationPrice = { known: true, value: parseAmount(side === 'long' ? '42000' : '58000') } as const;
+        const unread = {
+          position: makePosition({ symbol, side, liquidationPrice }),
+          cover: { kind: 'none' },
+          shared: null,
+          worstDay: wd,
+        } as const;
+        expect(evaluateUnprotected(unread)).toMatchObject({ cost: null, costIsMost: false, basis: 'unread' });
+      }
 
     // Isolated position capped at isolated backing (margin + unrealisedPnl).
     const isoPos = makePosition({
@@ -131,7 +131,7 @@ describe('urgent-notice-math (exact screen parity)', () => {
       margin: parseAmount('600'),
       unrealisedPnl: parseAmount('-50'),
     });
-    const isoFinding = evaluateUnprotected({ position: isoPos, cover: { kind: 'none' }, mainEquity: parseAmount('50000'), worstDay: wd });
+    const isoFinding = evaluateUnprotected({ position: isoPos, cover: { kind: 'none' }, shared: parseAmount('50000'), worstDay: wd });
     expect(isoFinding?.cost).toBe('550');
     expect(isoFinding?.costIsMost).toBe(true);
   });
@@ -140,17 +140,17 @@ describe('urgent-notice-math (exact screen parity)', () => {
     const wd = { down: parseAmount('0.2107'), up: parseAmount('0.18') };
     // 24% away from $50,000 mark -> survives a 21.07% worst day -> no_stop returns null (matches Home/Desk).
     const safeBare = makePosition({ liquidationPrice: { known: true, value: parseAmount('38000') } });
-    expect(evaluateUnprotected({ position: safeBare, cover: { kind: 'none' }, mainEquity: parseAmount('10000'), worstDay: wd })).toBeNull();
+    expect(evaluateUnprotected({ position: safeBare, cover: { kind: 'none' }, shared: parseAmount('10000'), worstDay: wd })).toBeNull();
 
     // No liquidation price -> returns null.
     const noLiq = makePosition({ liquidationPrice: { known: false, none: true } });
-    expect(evaluateUnprotected({ position: noLiq, cover: { kind: 'none' }, mainEquity: parseAmount('10000'), worstDay: wd })).toBeNull();
+    expect(evaluateUnprotected({ position: noLiq, cover: { kind: 'none' }, shared: parseAmount('10000'), worstDay: wd })).toBeNull();
 
     // Partial stop and late stop STILL emit even when liquidation is 24% away.
     const partFinding = evaluateUnprotected({
       position: safeBare,
       cover: { kind: 'part', covered: parseAmount('0.0252'), bare: parseAmount('0.04'), coveredShare: '38%' },
-      mainEquity: parseAmount('10000'),
+      shared: parseAmount('10000'),
       worstDay: wd,
     });
     expect(partFinding?.danger).toBe('part_stop');
@@ -158,7 +158,7 @@ describe('urgent-notice-math (exact screen parity)', () => {
     const lateFinding = evaluateUnprotected({
       position: safeBare,
       cover: { kind: 'late' },
-      mainEquity: parseAmount('10000'),
+      shared: parseAmount('10000'),
       worstDay: wd,
     });
     expect(lateFinding?.danger).toBe('late_stop');
@@ -175,7 +175,7 @@ describe('urgent-notice-math (exact screen parity)', () => {
       markPrice: parseAmount('50000'),
       liquidationPrice: { known: true, value: parseAmount('46000') },
     }); // $5,000
-    const finding = evaluateUnprotected({ position: pos, cover: { kind: 'none' }, mainEquity: parseAmount('10000'), worstDay: wd });
+    const finding = evaluateUnprotected({ position: pos, cover: { kind: 'none' }, shared: parseAmount('10000'), worstDay: wd });
     expect(finding?.basis).toBe('ten_pct');
     expect(finding?.cost).toBe('500');
 
@@ -184,7 +184,7 @@ describe('urgent-notice-math (exact screen parity)', () => {
       markPrice: parseAmount('50000'),
       liquidationPrice: { known: true, value: parseAmount('42500') },
     });
-    expect(evaluateUnprotected({ position: safePos, cover: { kind: 'none' }, mainEquity: parseAmount('10000'), worstDay: wd })).toBeNull();
+    expect(evaluateUnprotected({ position: safePos, cover: { kind: 'none' }, shared: parseAmount('10000'), worstDay: wd })).toBeNull();
   });
 
   it('recognizes whole stops (including remaining === 0 position-wide stops), partial stops, late stops, and rejects limit/waiting stops', () => {
@@ -253,7 +253,10 @@ describe('urgent-notice-math (exact screen parity)', () => {
     expect(evaluateForcedClose(nearPos, parseAmount('300'))).toMatchObject({ cost: '300', costIsMost: true });
     // Exactly at liquidation: no move is left to count, so the figure is the cap itself.
     const atPos = makePosition({ liquidationPrice: { known: true, value: parseAmount('50000') } });
-    expect(evaluateForcedClose(atPos, parseAmount('300'))).toMatchObject({ cost: '300', costIsMost: true });
+    // Catches: "0.1% from liquidation" for a trade that is there, or past it.
+    const pastPos = makePosition({ liquidationPrice: { known: true, value: parseAmount('50500') } });
+    for (const one of [atPos, pastPos])
+      expect(evaluateForcedClose(one, parseAmount('300'))).toMatchObject({ cost: '300', costIsMost: true, distancePct: '0' });
   });
 
   it('produces stable symbol names, dollar formats, and position fingerprints', () => {

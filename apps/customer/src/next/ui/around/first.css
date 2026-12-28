@@ -82,7 +82,7 @@
     border-radius: inherit;
   }
   & > .pane {
-    backdrop-filter: blur(30px) saturate(1.6) brightness(1.2);
+    backdrop-filter: blur(30px) saturate(0.8) brightness(1.2);
     background: linear-gradient(178deg, rgba(38, 44, 42, 0.46), rgba(17, 21, 20, 0.56) 50%, rgba(14, 18, 17, 0.5));
   }
   & > .edge {

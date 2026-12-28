@@ -47,6 +47,7 @@ it.each([
   'the welcome, before any file is here: %s at %s%s in a window of %i',
   (_who, pathname, search, width, is, welcomed, own) => {
     localStorage.clear();
+    document.documentElement.className = '';
     if (is.kept) localStorage.setItem(is.kept, 'seen');
     if (is.at) sessionStorage.setItem('intafaced.next.around.at', is.at);
     const draw = vi.fn(() => true);
@@ -60,6 +61,8 @@ it.each([
     expect(comes).toEqual(welcomed ? [own === 'phone' ? '/welcome-phone.js' : '/welcome.js'] : []);
     // The film's link has its own first picture.
     expect(draw).toHaveBeenCalledTimes(welcomed || search.includes('from=film') ? 0 : 1);
+    // The first thing somebody new reads is the welcome, not that something is opening.
+    expect(document.documentElement.classList.contains('comes-new')).toBe(welcomed);
     const asked = [...document.head.querySelectorAll('link')].map((one) => one.getAttribute('href'));
     expect(asked).toEqual(expect.arrayContaining(both(own).slice(0, 2)));
   },

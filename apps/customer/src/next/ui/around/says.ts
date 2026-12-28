@@ -31,23 +31,39 @@ export function says(words: string, closes: () => void, pasted = false): void {
 function pastes(at: HTMLInputElement, words: string): void {
   const data = new DataTransfer();
   data.setData('text/plain', words);
-  setTimeout(
-    () => at.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })),
-    calm() ? 0 : 260,
-  );
+  const puts = (): void => {
+    clearTimeout(soon);
+    off.abort();
+    at.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  };
+  const off = new AbortController(),
+    soon = setTimeout(puts, calm() ? 0 : 260);
+  // Enter before it is there means all of it.
+  at.addEventListener('keydown', ({ key }) => void (key === 'Enter' && puts()), { signal: off.signal });
 }
 function writes(at: HTMLInputElement, words: string): void {
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!,
     theirs = new AbortController(),
-    write = (n: number): void => {
-      if (!at.isConnected || theirs.signal.aborted) return;
+    puts = (n: number): void => {
       set.call(at, words.slice(0, n));
       at.dispatchEvent(new Event('input', { bubbles: true }));
+    },
+    write = (n: number): void => {
+      if (!at.isConnected || theirs.signal.aborted) return;
+      puts(n);
       if (n < words.length) setTimeout(write, LETTER_MS, n + 1);
       else theirs.abort();
     };
   if (!words) return;
-  at.addEventListener('keydown', () => theirs.abort(), { signal: theirs.signal });
+  at.addEventListener(
+    'keydown',
+    ({ key }) => {
+      theirs.abort();
+      // Enter means the whole sentence, not the half of it that stands there: the line reads its letters after this.
+      if (key === 'Enter') puts(words.length);
+    },
+    { signal: theirs.signal },
+  );
   if (calm()) write(words.length);
   else setTimeout(write, 160, 1);
 }

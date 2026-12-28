@@ -1,7 +1,9 @@
 import { madeInCents } from '../../base/total.ts';
-import { groupReasons, halfNow, halfOf } from '../columns/half.ts';
+import { CloseHalf, Reads } from '../columns/close-half.tsx';
+import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
 import { several, shareCovered } from '../../base/cover.ts';
+import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
 import { useEffect, useMemo, useState, type JSX } from 'react';
@@ -30,6 +32,7 @@ import {
   useKnown,
   useMarket,
   usePlug,
+  useStep,
 } from '../columns/kit.tsx';
 import { LateHere } from '../columns/late-here.tsx';
 import { leave, mayLeave, useLeft } from '../columns/left.ts';
@@ -54,20 +57,25 @@ const SPANS: readonly (readonly [Span, string])[] = [
 const HIGH = Math.round(Math.max(220, Math.min(300, innerHeight * 0.29)));
 const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 const NO_BOARD: Live<import('../../plug/markets.ts').Board> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+/** A button at the foot: its word, where it leads, and its look. */
+type Act = [string, Any, string?];
+/** How many buttons the bar at the foot holds. */
+const PLACES = 3;
 const coinOf = (x: Owned | undefined): string | null => (x ? `${x.market}|${x.stop?.trigger ?? ''}|${x.stopsRead}` : null);
 export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const a = useAsset(id),
     m = useMarket(a?.main),
     [span, set] = useState<Span>('1D'),
     [spot] = useState(makeSpot),
-    [more, turn] = useState(false),
+    /** What lies behind the three dots. Opened while the page still reads, it stays as it was, so that nothing in it moves under the finger. */
+    [more, turn] = useState<boolean | readonly Act[]>(false),
     open = useOpens(),
     plug = usePlug(),
     rowId = a?.id ?? id;
   usePart(plug.daily?.board ?? NO_BOARD, (b) => {
     const r = b.rows[rowId];
     return r
-      ? `${r.day}|${r.week}|${r.month}|${r.quarter}|${r.times}|${r.volume}|${r.usual}|${r.counts}|${r.range?.low}|${r.range?.high}`
+      ? `${r.day}|${r.week}|${r.month}|${r.quarter}|${r.times}|${dayIn(r).closed}|${r.volume}|${r.usual}|${r.counts}|${r.range?.low}|${r.range?.high}`
       : '';
   });
   const row = known(plug.daily?.board?.read())?.rows[rowId];
@@ -80,11 +88,15 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     p = known(mine),
     blind = mine.is === 'unknown',
     // Nobody is signed in: then nothing of theirs is missing here, and the line below says how to see it.
-    visitor = useKnown(plug.who)?.as === 'visitor';
-  const coin = known(usePart(plug.owned ?? NONE, (all) => coinOf(all.find((x) => x.asset === a?.symbol))));
-  const here = known(
-    usePart(plug.holdings, (all) => all.some((x) => x.asset === a?.symbol && x.where === 'trading' && cmp(x.amount, '0') > 0)),
-  );
+    visitor = useKnown(plug.who)?.as === 'visitor',
+    // Then nothing of theirs is on its way: it waits for them, and the button that opens the wallet is behind these.
+    shut = !!useStep('wallet');
+  const coins = usePart(plug.owned ?? NONE, (all) => coinOf(all.find((x) => x.asset === a?.symbol))),
+    coin = known(coins);
+  const inTrading = usePart(plug.holdings, (all) =>
+      all.some((x) => x.asset === a?.symbol && x.where === 'trading' && cmp(x.amount, '0') > 0),
+    ),
+    here = known(inTrading);
   const wallet = known(
     usePart(plug.holdings, (all) => all.some((x) => x.asset === a?.symbol && x.where === 'wallet' && cmp(x.amount, '0') > 0)),
   );
@@ -114,7 +126,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     go = (page: Any): void => open(page, at),
     sure = (draft: Draft): Page => ({ k: 'sure', draft });
   // Who has a trade here already adds to that one or makes it smaller, in the place where it lies.
-  const own: [string, Any, string?][] = [
+  const own: Act[] = [
     ...(a.own ? [['Buy', { k: 'swap', id: a.id, way: 'buy' }, market ? '' : 'main'] as [string, Page, string]] : []),
     ...((here && a.own) || (wallet && plug.money?.sale) ? [['Sell', { k: 'sell', id: a.id }] as [string, Any]] : []),
     ...(future
@@ -124,7 +136,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ] as [string, Page, string?][])
       : []),
   ];
-  const acts: [string, Any, string?][] = market
+  const bar: Act[] = market
     ? [
         [
           stopAction(Boolean(stop), side as Side),
@@ -135,10 +147,14 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ['Close half', sure({ do: 'close', market, share: '0.5', kind: 'market' }), 'half-size'],
         ['Close', sure({ do: 'close', market, share: '1', kind: 'market' }), 'close-all'],
       ]
-    : own.slice(0, 3);
+    : own.slice(0, PLACES);
+  // Which buttons stand here hangs on their trade and on whether they own the coin. Until both are read only those stand that keep their place.
+  const unread = !shut && (mine.is === 'loading' || (!market && inTrading.is === 'loading' && Boolean(a.own || plug.money?.sale))),
+    acts = !unread ? bar : mine.is === 'loading' || !a.own ? [] : own.slice(0, 1),
+    free = unread ? PLACES - acts.length : 0;
   // A coin they own can have a stop and a target too. Beside a trade in it they stand with what else there is.
   const [owned, held, read] = coin ? coin.split('|') : [],
-    ends: [string, Any, string?][] = owned
+    ends: Act[] = owned
       ? [
           [
             `${held ? 'Move' : 'Set'} ${market ? `auto-sell of your ${a.symbol}` : 'auto-sell'}`,
@@ -148,7 +164,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           [market ? `Target of your ${a.symbol}` : 'Target', { k: 'exit', id: a.id, market: owned, what: 'target' }],
         ]
       : [];
-  const rest: [string, Any, string?][] = market
+  const rest: Act[] = market
     ? [
         ...own,
         ['Close part', { k: 'close', id: a.id, market, share: '0.5' }],
@@ -159,13 +175,13 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ...(plug.shared ? [['Share', { k: 'share', market }] as [string, Page]] : []),
         ['Alert', { k: 'alert', id: a.id, market: a.main }],
       ]
-    : [...ends, ...own.slice(3), ['Alert', { k: 'alert', id: a.id, market: a.main }]];
+    : [...ends, ...own.slice(unread ? acts.length : PLACES), ['Alert', { k: 'alert', id: a.id, market: a.main }]];
   const cells: [string, string, string][] = [
     ['Week', pct(row?.week, 1), tone(row?.week, 3)],
     ['Month', pct(row?.month, 1), tone(row?.month, 3)],
     ['3 months', pct(row?.quarter, 1), tone(row?.quarter, 3)],
     ['Usual day', row?.usual ? `±${pct(row.usual, 1, false)}` : '–', ''],
-    ['Last 24h', row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–', ''],
+    [dayIn(row).closed === null ? 'Last 24h' : NY_CLOSE.replace('s', 'S'), row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–', ''],
     ['Traded', row?.volume ? `$${short(row.volume)}` : '–', ''],
     ['From its top', row?.top ? pct(row.top.below, 0) : '–', ''],
     ['Long $1,000', row?.carry ? `${cash(neg(row.carry), true)} a day` : '–', row?.carry ? tone(neg(row.carry)) : ''],
@@ -241,7 +257,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
       <div className="c-acts nodrag">
         {more ? (
           <div className="c-more float">
-            {rest.map(([w, page, k]) => (
+            {(more === true ? rest : more).map(([w, page, k]) => (
               <button
                 key={w}
                 type="button"
@@ -262,17 +278,28 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             market={future}
             at={at}
             spot={spot}
-            or={acts.map(([w, page, k]) =>
-              market && k === 'half-size' ? (
-                <CloseHalf key={w} market={market} symbol={a.symbol} go={go} />
-              ) : (
-                <button key={w} type="button" aria-label={w} className={k ?? ''} onClick={() => go(page)}>
-                  {w}
-                </button>
-              ),
-            )}
+            or={
+              <>
+                {acts.map(([w, page, k]) =>
+                  market && k === 'half-size' ? (
+                    <CloseHalf key={w} market={market} symbol={a.symbol} go={go} />
+                  ) : (
+                    <button key={w} type="button" aria-label={w} className={k ?? ''} onClick={() => go(page)}>
+                      {w}
+                    </button>
+                  ),
+                )}
+                <Reads places={free} />
+              </>
+            }
           />
-          <button type="button" className={`dots${more ? ' on' : ''}`} aria-label="More" aria-expanded={more} onClick={() => turn(!more)}>
+          <button
+            type="button"
+            className={`dots${more ? ' on' : ''}`}
+            aria-label="More"
+            aria-expanded={Boolean(more)}
+            onClick={() => turn(!more && (unread || coins.is === 'loading' ? rest : true))}
+          >
             {more ? (
               <svg viewBox="0 0 16 16" aria-hidden>
                 <path d="M4 4l8 8M12 4l-8 8" />
@@ -286,32 +313,6 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         </div>
       </div>
     </>
-  );
-}
-/** Has its place from the first picture of the trade, so that "Close" beside it never moves. Until its size is known it says so and opens nothing. */
-export function CloseHalf({ market, symbol, go }: { market: string; symbol: string; go: (page: Page) => void }): JSX.Element {
-  const plug = usePlug();
-  useLive(plug.positions);
-  const half = halfNow(plug, market, symbol),
-    ready = 'draft' in half;
-  // Only until the size is read: after that it changes with the position alone.
-  useKnown(ready ? undefined : plug.previewChanges);
-  return (
-    <button
-      type="button"
-      aria-label="Close half"
-      aria-description={
-        ready ? half.amount : half.not === 'small' ? 'This trade is too small to close half of it' : 'Reading how much that is'
-      }
-      aria-disabled={!ready || undefined}
-      className="half-size"
-      onClick={() => {
-        if (ready) go({ k: 'sure', draft: half.draft });
-      }}
-    >
-      Close half
-      <small>{ready ? half.amount : half.not === 'small' ? 'too small' : 'reading…'}</small>
-    </button>
   );
 }
 /** The chart with what is his on it, and the price he points at. Only this is drawn again while the finger moves. */

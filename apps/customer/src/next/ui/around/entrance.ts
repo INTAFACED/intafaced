@@ -30,7 +30,7 @@ const WARM = 0.16,
 /** The pane as the window's own CSS draws it. Whoever changes it there changes it here: the last soft picture has to look like it. */
 const GLASS = {
   round: 20,
-  behind: { blur: 30, saturate: 1.6, brightness: 1.2 },
+  behind: { blur: 30, saturate: 0.8, brightness: 1.2 },
   tint: [
     [0, 38, 44, 42, 0.46],
     [0.5, 17, 21, 20, 0.56],
@@ -816,6 +816,8 @@ export const ahead = (first: Picture, w: number, h: number): Ahead => ({
   layers: softens(first, w, h, 20, { lift: 1.12, colour: 0.8 }, 0.3).layers,
 });
 
+/** More than this never passes between two pictures of the way. */
+const LATE_MS = 50;
 export function grows({ glass, from, hello, page, screen, bar, soft, back }: Grows): Way {
   const runs: Animation[] = [],
     [w, h] = [glass.offsetWidth, glass.offsetHeight],
@@ -885,8 +887,8 @@ export function grows({ glass, from, hello, page, screen, bar, soft, back }: Gro
     veil.className = 'en-veil';
     veil.append(...soft.layers.map(({ it }) => it));
     screen.append(veil);
-    // It comes into focus as the pane did: quickly, and then ever more softly.
-    const sigma = (s: number): number => 20 * (back ? smooth(span(s, 0, 0.3)) : way(s - 0.02, 12.5, whole - 0.02));
+    // It comes into focus with the pane, and stays soft for as long as the pane still cuts anything off: nobody reads half of a number.
+    const sigma = (s: number): number => 20 * (back ? smooth(span(s, 0, 0.3)) : Math.sqrt(1 - k(s)));
     const opaque = seens(soft.layers, GROWS_MS, sigma);
     // The sharp one is drawn already. The page's own picture still has to be unpacked, which would stop the first moment of the way.
     soft.layers.forEach(({ it }, i) => run(it, { opacity: i || !back ? opaque[i]! : [0, 0] }));
@@ -896,10 +898,26 @@ export function grows({ glass, from, hello, page, screen, bar, soft, back }: Gro
     filter: frames(GROWS_MS, (s) => blurred(8 * (back ? smooth(span(s, 0, 0.12)) : 1 - smooth(span(s, 0.26, 0.6))))),
     translate: frames(GROWS_MS, (s) => `0 ${(-44 * (1 - k(s))).toFixed(2)}px`),
   });
-  let over = false;
+  let over = false,
+    draws = 0,
+    now = 0,
+    last: number | null = null;
+  // All of it goes by one clock, picture by picture. Left to themselves the browser moves what lies on the pane by one and the pane's own size by another: on a
+  // busy computer the words and the desk ran ahead then, half out of a pane that hadn't begun. A picture that comes late makes the way longer, never jerky.
+  for (const one of runs) one.pause();
+  const draw = (at: number): void => {
+    if (over) return;
+    now += last === null ? 0 : cut(at - last, 0, LATE_MS);
+    last = at;
+    if (now >= GROWS_MS) return runs.forEach((one) => one.finish());
+    for (const one of runs) one.currentTime = now;
+    draws = requestAnimationFrame(draw);
+  };
+  draw(performance.now());
   const rest = (): void => {
     if (over) return;
     over = true;
+    cancelAnimationFrame(draws);
     veil.remove();
     for (const one of runs) one.cancel();
   };

@@ -1,6 +1,13 @@
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
-import type { UserVenue, UserVenueAccount, UserVenueOrder, UserVenuePosition, VenueCandle } from '@intafaced/venue-contracts';
+import type {
+  UserVenue,
+  UserVenueAccount,
+  UserVenueMarket,
+  UserVenueOrder,
+  UserVenuePosition,
+  VenueCandle,
+} from '@intafaced/venue-contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { InMemoryUrgentNoticeStore } from './urgent-notice-store.js';
 import {
@@ -71,13 +78,21 @@ function dailyCandles(nowMs: number): VenueCandle[] {
   }));
 }
 
+const listed = (lists: Record<string, string>) =>
+  Object.entries(lists).map(([dex, equity]) => ({ dex, asset: 'USDC', equity: parseAmount(equity), usedMargin: parseAmount('0') }));
+
 function makeHarness(state: {
   positions: Record<string, UserVenuePosition[]>;
   orders: Record<string, UserVenueOrder[]>;
   equity?: Record<string, string>;
+  /** Where each list of markets has money of its own: what lies in the ones beside the exchange's. Null: it couldn't be read. */
+  lists?: Record<string, string> | null;
+  /** The coin that lies in the separate lists. Null: the exchange doesn't say. */
+  coin?: string | null;
   accounts?: Array<{ userId: string; owner: string; subAccount: string | null }>;
   ordered?: Array<{ owner: string; subAccount: string | null; at: Date }>;
   failCandlesTimes?: number;
+  failSummary?: boolean;
 }) {
   let nowMs = START;
   let candleFailuresLeft = state.failCandlesTimes ?? 0;
@@ -92,12 +107,21 @@ function makeHarness(state: {
       calls.positions++;
       return { venueId: VENUE_ID, asOf: new Date(nowMs), value: state.positions[a.owner.toLowerCase()] ?? [] };
     }),
+    markets: async () => ({
+      venueId: VENUE_ID,
+      asOf: new Date(nowMs),
+      value: ['xyz:BTC-PERP'].map((symbol) => {
+        const rule = { name: 'xyz margin', collateralAsset: state.coin ?? 'USDC', marginMode: 'cross' } as const;
+        return partial<UserVenueMarket>({ symbol, marginAccount: state.coin === null ? { known: false } : { known: true, value: rule } });
+      }),
+    }),
     openOrders: vi.fn(async (a: UserVenueAccount) => {
       calls.openOrders++;
       return { venueId: VENUE_ID, asOf: new Date(nowMs), value: state.orders[a.owner.toLowerCase()] ?? [] };
     }),
     accountSummary: vi.fn(async (a: UserVenueAccount) => {
       calls.accountSummary++;
+      if (state.failSummary) throw new Error('TEST the exchange did not answer');
       const eq = state.equity?.[a.owner.toLowerCase()] ?? '10000';
       return {
         venueId: VENUE_ID,
@@ -110,7 +134,9 @@ function makeHarness(state: {
           usedMargin: parseAmount('326'),
           maintenanceMargin: parseAmount('100'),
           marginRatio: { known: false as const },
-          whole: { known: true as const, value: parseAmount(eq) },
+          ...(state.lists === undefined
+            ? { whole: { known: true as const, value: parseAmount(eq) } }
+            : { dexEquity: state.lists === null ? { known: false as const } : { known: true as const, value: listed(state.lists) } }),
         },
       };
     }),
@@ -203,6 +229,124 @@ describe('UrgentNoticeWatch', () => {
     await h.watch.tick();
     expect(h.published).toHaveLength(2);
     expect(h.published[1]?.alertKey).toBe(`urgent:${ALICE}:${VENUE_ID}:${WALLET_A}:-:BTC-PERP:unprotected:1`);
+  });
+
+  // Catches: a loss of $687 sent to somebody whose account holds $300, because the read of what it holds failed.
+  it('sends no loss for a trade on shared money that nobody could read, and still says that it has no stop', async () => {
+    const bare = {
+      positions: { [WALLET_A]: [makePosition()] },
+      orders: { [WALLET_A]: [] as UserVenueOrder[] },
+      equity: { [WALLET_A]: '300' },
+    };
+    const read = makeHarness(bare);
+    await read.watch.tick();
+    expect(read.published).toEqual([expect.objectContaining({ danger: 'no_stop', cost: '300', basis: 'worst_day' })]);
+    const unread = makeHarness({ ...bare, failSummary: true });
+    await unread.watch.tick();
+    expect(unread.published).toEqual([expect.objectContaining({ danger: 'no_stop', cost: null, basis: 'unread' })]);
+  });
+
+  /** What was sent about one trade without a stop, and how often the account's worth was asked for. */
+  const sent = async (position: Partial<UserVenuePosition>, more: Partial<Parameters<typeof makeHarness>[0]>) => {
+    const h = makeHarness({ positions: { [WALLET_A]: [makePosition(position)] }, orders: { [WALLET_A]: [] }, ...more });
+    await h.watch.tick();
+    const [{ danger, cost, costIsMost, basis }] = h.published as [UrgentNoticeEvent];
+    return [danger, cost, costIsMost, basis, h.calls.accountSummary];
+  };
+  const liquidation = (value: string) => ({ liquidationPrice: { known: true as const, value: parseAmount(value) } });
+
+  // Catches: "That would cost you up to $3,260", the size of the whole trade, for a trade at its liquidation whose account couldn't be read.
+  it('at liquidation says what lies behind the trade, and no sum where nobody could read that', async () => {
+    const failed = { equity: { [WALLET_A]: '300' }, failSummary: true };
+    for (const [side, at, past] of [
+      ['long', '50000', '50500'],
+      ['short', '50000', '49500'],
+    ] as const)
+      for (const price of [at, past]) {
+        expect(await sent({ side, ...liquidation(price) }, { equity: { [WALLET_A]: '300' } })).toEqual([
+          'forced_close',
+          '300',
+          true,
+          'liquidation',
+          1,
+        ]);
+        expect(await sent({ side, ...liquidation(price) }, failed)).toEqual(['forced_close', null, false, 'unread', 1]);
+      }
+    // its own margin is all that an isolated one can take, and that comes with the trade
+    const own = { marginMode: 'isolated', margin: parseAmount('200'), unrealisedPnl: parseAmount('-20'), ...liquidation('50000') } as const;
+    expect(await sent(own, failed)).toEqual(['forced_close', '180', true, 'liquidation', 0]);
+  });
+
+  // The exchange works a liquidation price out from the money behind the trade. So what the way there costs is the same whether that money was read or not:
+  // at 1.25% to be left there, 0.0652 BTC at $47,500 with $201.72 behind them.
+  it('says what the way to liquidation costs from the exchange’s own price, with or without the account’s worth', async () => {
+    const way = ['forced_close', '163', false, 'liquidation', 1];
+    expect(await sent(liquidation('47500'), { equity: { [WALLET_A]: '201.72' } })).toEqual(way);
+    expect(await sent(liquidation('47500'), { failSummary: true })).toEqual(way);
+  });
+
+  // Catches: a loss of $687 for a trade in a list of markets with $120 of its own, for which nobody had asked.
+  it('counts a trade in a separate list with the money of that list, and says no sum where that is not known', async () => {
+    const other = { symbol: 'xyz:BTC-PERP' };
+    const rich = { equity: { [WALLET_A]: '10000' } };
+    expect(await sent(other, { ...rich, lists: { xyz: '120' } })).toEqual(['no_stop', '120', true, 'worst_day', 1]);
+    expect(await sent(other, { ...rich, lists: { xyz: '900' } })).toEqual(['no_stop', '687', false, 'worst_day', 1]);
+    const unknown: Partial<Parameters<typeof makeHarness>[0]>[] = [
+      { lists: null },
+      { lists: { abc: '900' } },
+      { lists: { xyz: '900' }, failSummary: true },
+    ];
+    for (const one of unknown) expect(await sent(other, { ...rich, ...one })).toEqual(['no_stop', null, false, 'unread', 1]);
+    // the exchange's own list has its own money too, and one balance behind all lists is behind this one
+    expect(await sent({}, { equity: { [WALLET_A]: '120' }, lists: { xyz: '900' } })).toEqual(['no_stop', '120', true, 'worst_day', 1]);
+    expect(await sent(other, { equity: { [WALLET_A]: '120' } })).toEqual(['no_stop', '120', true, 'worst_day', 1]);
+    expect(await sent({ ...other, ...liquidation('50000') }, { ...rich, lists: { xyz: '120' } })).toEqual([
+      'forced_close',
+      '120',
+      true,
+      'liquidation',
+      1,
+    ]);
+  });
+
+  // Catches: "up to $300" for a trade that can take 120, because the 180 behind an isolated one were counted behind it as well.
+  it('leaves out what lies behind the isolated trades, each taken from the money that it lies in', async () => {
+    const said = async (equity: string, isolated: Partial<UserVenuePosition>, more: Partial<Parameters<typeof makeHarness>[0]> = {}) => {
+      // 200 put in and 20 of that lost: 180
+      const apart = { symbol: 'ETH-PERP', marginMode: 'isolated', margin: parseAmount('200'), unrealisedPnl: parseAmount('-20') } as const;
+      const stop = { symbol: isolated.symbol ?? apart.symbol };
+      const h = makeHarness({
+        positions: { [WALLET_A]: [makePosition(), makePosition({ ...apart, ...isolated })] },
+        orders: { [WALLET_A]: [makeStop(stop)] },
+        equity: { [WALLET_A]: equity },
+        ...more,
+      });
+      await h.watch.tick();
+      return h.published.map(({ symbol, cost, costIsMost }) => [symbol, cost, costIsMost]);
+    };
+    // one balance: 300 − 180, and 1,000 − 180 = 820 is more than the 687 of the worst day
+    expect(await said('300', {})).toEqual([['BTC-PERP', '120', true]]);
+    expect(await said('1000', {})).toEqual([['BTC-PERP', '687', false]]);
+    // a stock on the same balance, and one in a coin that never lay in it
+    const stock = { symbol: 'xyz:BTC-PERP' };
+    expect(await said('300', stock)).toEqual([['BTC-PERP', '120', true]]);
+    expect(await said('300', stock, { coin: 'USDH' })).toEqual([['BTC-PERP', '300', true]]);
+    // where each list has money of its own, only the isolated trades of the same one
+    expect(await said('300', stock, { lists: { xyz: '900' } })).toEqual([['BTC-PERP', '300', true]]);
+    expect(await said('300', {}, { lists: { xyz: '900' } })).toEqual([['BTC-PERP', '120', true]]);
+    // the figures don't fit together: no sum
+    expect(await said('100', {})).toEqual([['BTC-PERP', null, false]]);
+  });
+
+  // Catches: 120 PURR behind a trade told as $120, and what a move costs in PURR told in dollars. At $4 a PURR both are four times that.
+  it('says no sum for a trade in a list whose money isn’t dollars, or where nobody says what it is', async () => {
+    const shared = { equity: { [WALLET_A]: '10000' }, lists: { xyz: '120' } };
+    const own = { marginMode: 'isolated', margin: parseAmount('120'), ...liquidation('47500') } as const;
+    for (const coin of ['PURR', null]) {
+      expect(await sent({ symbol: 'xyz:BTC-PERP' }, { ...shared, coin })).toEqual(['no_stop', null, false, 'unread', 1]);
+      expect(await sent({ symbol: 'xyz:BTC-PERP', ...own }, { coin })).toEqual(['forced_close', null, false, 'unread', 0]);
+    }
+    expect(await sent({ symbol: 'xyz:BTC-PERP', ...own }, {})).toEqual(['forced_close', '120', true, 'liquidation', 0]);
   });
 
   it('stays completely quiet for a bare trade whose worst day this year would not force-close it', async () => {

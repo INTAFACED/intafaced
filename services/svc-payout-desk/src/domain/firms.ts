@@ -119,6 +119,15 @@ export async function startSignIn(
   return { message, expiresAt: expirationTime.toISOString() };
 }
 
+const signInInvalid = () => new Refusal('payout_desk.sign_in_invalid', 'This sign-in is not valid, too old or already used. Start again.');
+/**
+ * Asked with the firm's row locked. `signedIn` looks before that, and the wallet may have taken its desk back since. Then only a signature
+ * that was computed here counts, and none that a node called good.
+ */
+function mustSignItself(firm: FirmRow, kind: FirmRow['wallet_kind'], computed: boolean): void {
+  if (firm.signs_itself && kind === 'key' && !computed) throw signInInvalid();
+}
+
 /** A desk that the whole Safe opened cannot be taken over by one of its owners, and the other way round. */
 const otherWay = () =>
   new Refusal(
@@ -142,20 +151,20 @@ interface SignedIn {
  * could let anybody in.
  */
 async function signedIn(app: App, message: string, signature: Hex): Promise<SignedIn> {
-  const no = () => new Refusal('payout_desk.sign_in_invalid', 'This sign-in is not valid, too old or already used. Start again.');
   const [row] = await app.sql<{ nonce: string; signer: Address; wallet: Address; settings: NewSettings | null }[]>`
     SELECT nonce, signer, wallet, settings FROM sign_ins WHERE message = ${message} AND used_at IS NULL AND expires_at > now()`;
-  if (!row) throw no();
+  if (!row) throw signInInvalid();
   const bySafeOwner = row.wallet !== row.signer;
   const hash = hashMessage(message);
   const computed = (await ownSignature(row.signer, hash, signature)) !== null;
   if (!computed) {
     const [known] = await app.sql<{ signs_itself: boolean }[]>`SELECT signs_itself FROM firms WHERE wallet = ${row.wallet}`;
     // An owner of a Safe approves with an ordinary wallet as well.
-    if (bySafeOwner || known?.signs_itself || (await onChain(app.chain.acceptSignature(row.signer, hash, signature))) === null) throw no();
+    if (bySafeOwner || known?.signs_itself || (await onChain(app.chain.acceptSignature(row.signer, hash, signature))) === null)
+      throw signInInvalid();
   }
   // Ownership is asked again: an owner may have been removed between the two requests.
-  if (bySafeOwner && !(await onChain(app.chain.safe(row.wallet, true)))?.owners.includes(row.signer)) throw no();
+  if (bySafeOwner && !(await onChain(app.chain.safe(row.wallet, true)))?.owners.includes(row.signer)) throw signInInvalid();
   return {
     signer: row.signer,
     wallet: row.wallet,
@@ -164,7 +173,7 @@ async function signedIn(app: App, message: string, signature: Hex): Promise<Sign
     settings: row.settings,
     use: async (tx) => {
       const [used] = await tx`UPDATE sign_ins SET used_at = now() WHERE nonce = ${row.nonce} AND used_at IS NULL RETURNING nonce`;
-      if (!used) throw no();
+      if (!used) throw signInInvalid();
     },
   };
 }
@@ -208,7 +217,8 @@ export async function openFirm(
       ON CONFLICT (wallet) DO NOTHING RETURNING id`;
     // Refused, nothing of this stays: neither the desk nor that the message was used.
     if (created) await countCaller(app, { tx, caller, what: 'new_desk' });
-    const firm = one(await tx<FirmRow[]>`SELECT * FROM firms WHERE wallet = ${wallet}`, 'firm');
+    const firm = one(await tx<FirmRow[]>`SELECT * FROM firms WHERE wallet = ${wallet} FOR NO KEY UPDATE`, 'firm');
+    mustSignItself(firm, kind, computed);
     const own = computed && !firm.signs_itself ? await takeBack(app, { tx, firmRow: firm, name: clean(input.name) || 'No name' }) : firm;
     if (own.wallet_kind !== kind) throw otherWay();
     const sessionKey = newFirmKey();
@@ -227,6 +237,7 @@ export async function changeSettings(app: App, caller: string, input: { message:
   return transact(app.sql, async (tx) => {
     const [firm] = await tx<FirmRow[]>`SELECT * FROM firms WHERE wallet = ${wallet} FOR NO KEY UPDATE`;
     if (!firm) throw new Refusal('payout_desk.firm_not_found', 'This wallet has no payout desk yet. Sign in first.');
+    mustSignItself(firm, kind, computed);
     const own = computed && !firm.signs_itself ? await takeBack(app, { tx, firmRow: firm, name: settings.name }) : firm;
     if (own.wallet_kind !== kind) throw otherWay();
     readSettings(app, { wallet, isSafe: kind === 'safe', input: settings });
@@ -272,18 +283,19 @@ async function isRemoved(app: App, wallet: Address, owner: Address): Promise<boo
   return true;
 }
 
+const keyInvalid = () => new Refusal('payout_desk.key_invalid', 'The key is missing, wrong, revoked or too old. Sign in again.');
+
 /** The firm behind a key. */
 export async function holderOf(app: App, given: string | undefined): Promise<KeyHolder> {
-  const no = () => new Refusal('payout_desk.key_invalid', 'The key is missing, wrong, revoked or too old. Sign in again.');
   const key = /^pdk_test_[A-Za-z0-9_-]{43}$/.exec(given ?? '')?.[0];
   const [row] = key
     ? await app.sql<KeyRow[]>`
         SELECT k.id, k.firm_id, k.scope, k.expires_at, k.made_by, f.wallet, f.wallet_kind FROM firm_keys k JOIN firms f ON f.id = k.firm_id
         WHERE k.key_hash = ${sha256(key)} AND k.revoked_at IS NULL AND k.expires_at > now()`
     : [];
-  if (!row) throw no();
+  if (!row) throw keyInvalid();
   // Refused now, and asked again the next time. A node that is behind does not know a new owner yet, so nothing is ended for good.
-  if (row.wallet_kind === 'safe' && (await isRemoved(app, row.wallet, row.made_by))) throw no();
+  if (row.wallet_kind === 'safe' && (await isRemoved(app, row.wallet, row.made_by))) throw keyInvalid();
   return {
     keyId: row.id,
     firmId: row.firm_id,
@@ -295,12 +307,24 @@ export async function holderOf(app: App, given: string | undefined): Promise<Key
   };
 }
 
+/**
+ * Asked once more inside the transaction that makes something lasting. A wallet that takes its desk back, or shuts a key, can do so after
+ * `holderOf` has looked. It changes the firm first and then ends what is there, so whoever holds the firm's row is either before all of that,
+ * and what they make is ended with the rest, or after it, and is refused here.
+ */
+export async function stillHolds(tx: Db, { firmId, keyId }: KeyHolder): Promise<void> {
+  await tx`SELECT 1 FROM firms WHERE id = ${firmId} FOR NO KEY UPDATE`;
+  const [key] = await tx`SELECT 1 FROM firm_keys WHERE id = ${keyId} AND revoked_at IS NULL AND expires_at > now() FOR SHARE`;
+  if (!key) throw keyInvalid();
+}
+
 /** Only for somebody who has just signed in with the wallet. A key that was stolen must not be able to make itself last. */
 export async function createKey(app: App, holder: KeyHolder, input: { scope: 'full' | 'prepare'; revokeOthers: boolean; days: number }) {
   const { firmId, signedInBy } = holder;
   if (signedInBy === null)
     throw new Refusal('payout_desk.key_needs_wallet', 'A key cannot make another key. Sign in with the wallet and make it there.');
   return transact(app.sql, async (tx) => {
+    await stillHolds(tx, holder);
     if (input.revokeOthers)
       await tx`UPDATE firm_keys SET revoked_at = now() WHERE firm_id = ${firmId} AND scope <> 'session' AND revoked_at IS NULL`;
     const apiKey = newFirmKey();

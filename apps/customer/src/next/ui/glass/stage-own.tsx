@@ -1,11 +1,13 @@
+import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
+import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { alertStateLabel, hasPlace, isOpen } from '../../base/alerts.ts';
 import { several, shareCovered } from '../../base/cover.ts';
 import { leadsAtOnce } from '../../base/press.ts';
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
-import { gainOf } from '../../base/made.ts';
+import { dayGainOf, gainOf } from '../../base/made.ts';
 import { atExit } from '../../base/exits.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
@@ -14,6 +16,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, MarketId, Owned } from '../../plug.ts';
 import type { Asset, Facts } from '../../plug/markets.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
+import { longOf } from '../columns/coin.tsx';
 import { shareText, useShares } from '../columns/home.tsx';
 import {
   Away,
@@ -34,6 +37,7 @@ import {
   useKnown,
   useMarket,
   usePlug,
+  useStep,
   when,
   whole,
   rough,
@@ -59,8 +63,10 @@ export function Own({ id }: { id: string }): JSX.Element | null {
     a = useAsset(id),
     go = useGo(),
     stranger = useKnown(plug.who)?.as === 'visitor',
-    unread = useCoinUnread(a?.symbol);
-  usePart(plug.holdings, (all) =>
+    unread = useCoinUnread(a?.symbol),
+    // Then nothing of theirs is on its way: it waits for them, and the button that opens the wallet is behind these.
+    shut = !!useStep('wallet');
+  const lies = usePart(plug.holdings, (all) =>
     a
       ? all
           .filter((h) => h.asset === a.symbol && !h.onItsWay)
@@ -83,6 +89,8 @@ export function Own({ id }: { id: string }): JSX.Element | null {
   // A long or a short belongs to the market his own trade is in, though more of it may be traded elsewhere.
   const market = p?.market ?? a.main,
     future = p?.market ?? a.future,
+    // Whether "Sell" stands before the others hangs on what they own: until that is read, those keep their places free.
+    waits = !shut && lies.is === 'loading' && Boolean(a.own || plug.money?.sale),
     both = future ? 'trade its price in both directions' : null,
     act = (w: string, page: Page, t = ''): JSX.Element => (
       <button key={w} type="button" className={t} {...leadsAtOnce(() => go(page))}>
@@ -94,8 +102,9 @@ export function Own({ id }: { id: string }): JSX.Element | null {
       <nav className="s-do" aria-label="What you can do">
         {can ? act('Buy', { k: 'swap', id, way: 'buy' }) : null}
         {sell ? act('Sell', { k: 'swap', id, way: 'sell' }) : null}
-        {future ? act('Long', { k: 'trade', id, market: future, side: 'long' }, 'up') : null}
-        {future ? act('Short', { k: 'trade', id, market: future, side: 'short' }, 'down') : null}
+        {waits ? <Reads places={future ? 3 : 1} /> : null}
+        {future && !waits ? act('Long', { k: 'trade', id, market: future, side: 'long' }, 'up') : null}
+        {future && !waits ? act('Short', { k: 'trade', id, market: future, side: 'short' }, 'down') : null}
         <button
           type="button"
           className="bell"
@@ -214,7 +223,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
       mine.length > 0 && mine.every((h) => of(h)) ? mine.map((h) => of(h)!).reduce((x, y) => add(x, y)) : null,
     worth = sum((h) => h.value),
     made = sum((h) => h.day),
-    share = gainOf(worth, made);
+    share = gainOf(worth, sum(dayGainOf));
   return (
     <Group
       name={unread ? SOME : 'You own'}
@@ -346,7 +355,6 @@ export function TradeCard({
     p = positionsWithExits(useLive(plug.positions))?.find((x) => x.market === market),
     m = useMarket(market);
   if (!p || !a) return null;
-  const half = quiet ? null : halfOf(plug, market, a.symbol);
   const h = heldIn(market, { positions: [p], owned: null })!;
   const cell = (n: string, v: ReactNode, t = ''): JSX.Element => (
     <div>
@@ -371,17 +379,7 @@ export function TradeCard({
         </span>
         {quiet ? null : (
           <nav>
-            {half ? (
-              <button
-                type="button"
-                className="half-size"
-                aria-label="Close half"
-                aria-description={half.amount}
-                onClick={() => go({ k: 'sure', draft: half.draft })}
-              >
-                Close half <small>{half.amount}</small>
-              </button>
-            ) : null}
+            <CloseHalf market={market} symbol={a.symbol} go={go} />
             <button type="button" onClick={() => go({ k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } })}>
               Close
             </button>
@@ -503,13 +501,15 @@ export const Usual = memo(function Usual({ a }: { a: Asset }): JSX.Element | nul
     facts = useKnown(plug.daily?.facts?.(a.id)),
     f = useKnown(plug.daily?.board)?.rows[a.id];
   if (!facts?.usual.length) return null;
-  const now: Record<number, Dec | null | undefined> = { 1: f?.day, 7: f?.week, 30: f?.month },
+  const { move, closed } = dayIn(f),
+    now: Record<number, Dec | null | undefined> = { 1: move, 7: f?.week, 30: f?.month },
     word: Record<number, string> = { 1: 'Day', 7: 'Week', 30: 'Month' },
+    span = closed === null ? 'the last 24h' : NY_CLOSE,
     times = Number(f?.times ?? 0);
   return (
     <Group
       name="How it moves"
-      more={times ? (times >= 1.5 ? `the last 24h: ${times.toFixed(1)} times a usual day` : 'the last 24h like any day') : ''}
+      more={times ? (times >= 1.5 ? `${span}: ${times.toFixed(1)} times a usual day` : `${span} like any day`) : ''}
       className="usual"
     >
       {facts.usual.map((u) => {
@@ -704,7 +704,7 @@ function More({ a }: { a: Asset }): JSX.Element | null {
         </Tell>
       ) : null}
       {f.carry ? (
-        <Tell open name="A long of $1,000 pays" was="a day">
+        <Tell open name={longOf(f.carry)} was="a day">
           <span className={tone(neg(f.carry))}>{cash(neg(f.carry), true)}</span>
         </Tell>
       ) : null}

@@ -8,8 +8,9 @@ export interface RpcCall {
 /**
  * `lose the answer`: the node does what it was asked and we hear an error. `empty`: the logs of that range, without any entry.
  * `nothing there`: no code, or no data. `odd error`: one that reads as if the contract itself had refused.
+ * `a contract` and `good signature`: what a node says that wants to let somebody in with a signature that is none.
  */
-export type Fault = 'hang' | 'fail' | 'empty' | 'lose the answer' | 'nothing there' | 'odd error';
+export type Fault = 'hang' | 'fail' | 'empty' | 'lose the answer' | 'nothing there' | 'odd error' | 'a contract' | 'good signature';
 
 /** Stands between the service and the local chain, and can fail or lie for the calls a test picks. */
 export class RpcProxy {
@@ -29,6 +30,12 @@ export class RpcProxy {
         const verdict = this.rule(call, body.toLowerCase());
         if (verdict === 'hang') return;
         if (verdict === 'fail') return void res.writeHead(503).end('busy');
+        if (verdict === 'a contract' || verdict === 'good signature')
+          return void res
+            .writeHead(200, { 'content-type': 'application/json' })
+            .end(
+              JSON.stringify({ jsonrpc: '2.0', id: call.id, result: verdict === 'a contract' ? '0x6000' : `0x1626ba7e${'0'.repeat(56)}` }),
+            );
         if (verdict === 'nothing there' || verdict === 'odd error') {
           const answer =
             verdict === 'odd error' ? { error: { code: -32000, message: 'invalid state, could not decode' } } : { result: '0x' };

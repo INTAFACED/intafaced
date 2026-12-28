@@ -46,6 +46,8 @@ export interface CopiesDeps {
   /** Opens the copy in place of this account, whole and at once. */
   readonly take: (standing: Standing, source: CopySource, reading: string) => void;
   readonly undo: (no: number, before: number) => void;
+  /** Waits a little for the live books of these markets: from the copy on, a stop in them must be able to go off. */
+  readonly books: (symbols: readonly string[]) => Promise<void>;
   readonly forget: (no: number) => void;
   /** The deposits that every other account of this person received. */
   readonly paidElsewhere: (owner: string) => readonly string[];
@@ -325,6 +327,12 @@ export class AccountCopies {
     if (this.readingNow < READ_AT_ONCE) this.next();
   }
 
+  /** The markets that a copy of what was read would stand in. */
+  marketsRead(owner: string): readonly string[] {
+    const found = this.jobOf(owner)?.found;
+    return found ? [...found.positions, ...found.orders].map(({ symbol }) => symbol) : [];
+  }
+
   /** Copies what was read. The reading is its key: a second press, or a call whose answer was lost, finds the copy that is there. */
   copy(owner: string, { reading, over }: AccountCopyWanted): UserVenueAccountCopy {
     const job = this.jobOf(owner);
@@ -455,6 +463,7 @@ export class AccountCopies {
       }),
       this.reads.others(address).then((others) => (job.others = others)),
       this.deps.past(this.deps.standing(job.owner).no, job.source, record),
+      this.deps.books(this.marketsRead(job.owner)),
     ]);
     await within(BESIDES_MS, asked, () => undefined);
   }

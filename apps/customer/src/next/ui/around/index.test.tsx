@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { around, SEEN } from '../../base/around.ts';
 import { PAGES } from './pages.ts';
 import Around from './index.tsx';
+import { says } from './says.ts';
 
 const REEL = PAGES[0]!.film;
 const partial = <T,>(one: Partial<T>): T => one as T;
@@ -30,6 +31,7 @@ beforeEach(() => {
   );
   URL.createObjectURL = () => 'blob:film';
   URL.revokeObjectURL = () => undefined;
+  HTMLImageElement.prototype.decode = () => Promise.resolve();
   const media = HTMLMediaElement.prototype;
   media.canPlayType = () => 'probably';
   media.play = function () {
@@ -39,7 +41,12 @@ beforeEach(() => {
   media.pause = () => undefined;
   // The page behind it: a desk that stands. What moves is over at once.
   Element.prototype.animate = () => {
-    const one = partial<Animation>({ cancel: () => undefined, finish: () => undefined, finished: Promise.resolve(partial<Animation>({})) });
+    const one = partial<Animation>({
+      pause: () => undefined,
+      cancel: () => undefined,
+      finish: () => undefined,
+      finished: Promise.resolve(partial<Animation>({})),
+    });
     queueMicrotask(() => one.onfinish?.(partial<AnimationPlaybackEvent>({})));
     return one;
   };
@@ -85,6 +92,11 @@ const seen = () => {
   const all = live('.ar-film > .shown');
   return all.at(-1)!.tagName === 'VIDEO' ? 'film' : all.at(-1)!.getAttribute('src') === REEL.last ? 'finished' : 'first';
 };
+/** The step that is marked as the one now. */
+const marked = () =>
+  live('.ar-steps > button')
+    .find((one) => one.ariaCurrent === 'step')
+    ?.querySelector('b')?.textContent;
 const everywhere = [0, ...PAGES.map((_, i) => i + 1)];
 
 // Catches: somebody trapped in the window, on whatever page of it, with or without a film.
@@ -172,28 +184,156 @@ it('plays the step that is pressed, and the arrows go from step to step and then
   expect(headline()).toEqual(['Welcome to INTAFACED']);
 });
 
-it('rests on its finished picture with Replay', async () => {
+// Catches: the page they leave showing its first picture again before the next one has covered it, or the words running ahead of the picture, on however slow a
+// computer. Nothing here goes by a clock: each part waits for the one before it.
+it.each([
+  ['Continue', 2, 3],
+  ['Back', 3, 2],
+])(
+  'changes picture, words, dots and button in one moment, and leaves the page before it alone until it is covered: %s',
+  async (how, from, to) => {
+    await opens(from);
+    const left = film(),
+      layer = left.parentElement!,
+      pause = vi.fn(),
+      says = () => [...document.querySelectorAll('.ar-words.on h1')].map((one) => one.textContent),
+      dot = () => [...document.querySelectorAll('.ar-dots u')].findIndex((one) => one.className === 'on');
+    left.pause = pause;
+    left.currentTime = 4;
+    const draws: (() => void)[] = [];
+    let covers = (): void => undefined;
+    HTMLImageElement.prototype.decode = () => new Promise((ok) => draws.push(ok));
+    Element.prototype.animate = () =>
+      partial<Animation>({ cancel: () => undefined, finished: new Promise((ok) => (covers = () => ok(partial<Animation>({})))) });
+    await press(how);
+    // The next picture can't be drawn yet: all of the page stands, and its film stands still.
+    expect(pause).toHaveBeenCalled();
+    expect([layer.className, says(), dot()]).toEqual(['ar-film on', [PAGES[from - 1]!.headline], from]);
+    await act(async () => draws.forEach((one) => one()));
+    await passes(100);
+    // It comes. The one before it lies whole under it, on the same picture.
+    expect([layer.className, says(), dot()]).toEqual(['ar-film under', [PAGES[to - 1]!.headline], to]);
+    await passes(5_000);
+    expect([layer.className, left.className, left.currentTime]).toEqual(['ar-film under', 'shown', 4]);
+    await act(async () => covers());
+    await passes(100);
+    expect([layer.className, left.className]).toEqual(['ar-film', '']);
+  },
+);
+
+// Catches: the last picture they left at, seen for a moment when they come back to a page.
+it('shows a film they come back to only once its first picture is drawn again', async () => {
   await opens(1);
-  expect(live('.ar-again:not([hidden])')).toEqual([]);
+  film().currentTime = 4;
+  await press('Continue');
+  const asked: VideoFrameRequestCallback[] = [];
+  HTMLVideoElement.prototype.requestVideoFrameCallback = (one) => asked.push(one);
+  try {
+    await press('Back');
+    const draws = (mediaTime: number) =>
+      act(async () => asked.splice(0).forEach((one) => one(0, partial<VideoFrameCallbackMetadata>({ mediaTime }))));
+    expect(film().currentTime).toBe(0);
+    expect(seen()).toBe('first');
+    await draws(4);
+    expect(seen()).toBe('first');
+    await draws(0);
+    expect(seen()).toBe('film');
+  } finally {
+    Reflect.deleteProperty(HTMLVideoElement.prototype, 'requestVideoFrameCallback');
+  }
+});
+
+// Catches: a second press on “Continue” that is taken for one on “Open my desk”, and the last page never seen.
+it('takes no press for “Open my desk” before those words stand there', async () => {
+  await opens(PAGES.length - 1);
+  HTMLImageElement.prototype.decode = () => new Promise(() => undefined);
+  await press('Continue');
+  await press('Continue');
+  await passes(300);
+  expect(around.read()).toBe('open');
+});
+
+// Catches: what was said of the example standing under their own desk.
+it('takes the words for the example away before their own desk comes', async () => {
+  await opens(PAGES.length);
+  const all = document.querySelector<HTMLElement>('.ar')!,
+    moves = vi.spyOn(Element.prototype, 'animate');
+  moves.mockClear();
+  await act(async () => live('.ar-button')[0]!.click());
+  expect(all.dataset['ends']).toBe('');
+  expect(moves).not.toHaveBeenCalled();
+  await passes(200);
+  expect(moves).toHaveBeenCalled();
+  expect(around.read()).toBeNull();
+});
+
+// Catches: a button lying on the finished picture, over what it shows; or no way to see the film again.
+it('rests on its finished picture with nothing on it, and each step plays again', async () => {
+  await opens(1);
   await act(async () => void film().dispatchEvent(new Event('ended')));
-  expect(live('.ar-again:not([hidden])').map((one) => one.textContent)).toEqual(['Replay']);
+  expect(live('.ar-again:not([hidden])')).toEqual([]);
+  expect(live('.ar-film button')).toEqual([]);
   expect(seen()).toBe('film');
   const before = played.length;
-  await press('Replay');
+  await press(PAGES[0]!.steps[0]!.title);
   expect(played.length).toBe(before + 1);
+  expect(film().currentTime).toBe(PAGES[0]!.steps[0]!.from);
+});
+it('offers to play where a film waits, beside the window and never on its picture', async () => {
+  calm = true;
+  await opens(1);
+  expect(live('.ar-again:not([hidden])').map((one) => one.textContent)).toEqual(['Play']);
+  expect(live('.ar-films .ar-again')).toEqual([]);
+  await press('Play');
+  expect(live('.ar-again:not([hidden])')).toEqual([]);
+  expect(seen()).toBe('film');
+});
+
+// Catches: the words and the desk running ahead of the pane they lie on, where the computer is busy as the window opens.
+it('opens by one clock: everything on the pane is at the same moment as the pane', async () => {
+  const all: Animation[] = [];
+  const draws: FrameRequestCallback[] = [];
+  Element.prototype.animate = () => {
+    const one = partial<Animation>({
+      pause: vi.fn(),
+      cancel: vi.fn(),
+      finish: vi.fn(),
+      currentTime: null,
+      finished: new Promise(() => undefined),
+    });
+    all.push(one);
+    return one;
+  };
+  await opens();
+  all.length = 0;
+  vi.stubGlobal('requestAnimationFrame', (next: FrameRequestCallback) => draws.push(next));
+  vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  await press('Get started');
+  const start = performance.now(),
+    moves = all.filter((one) => vi.mocked(one.pause).mock.calls.length);
+  expect(moves.length).toBeGreaterThan(5);
+  // The page is held up for a whole second: the way goes on where it was.
+  for (const late of [1_000, 1_016]) draws.splice(0).forEach((draw) => draw(start + late));
+  const times = new Set(moves.map((one) => Math.round(Number(one.currentTime))));
+  expect(times).toEqual(new Set([66]));
 });
 
 // Catches: an empty window, or steps nobody can read, where a film is refused, never comes or can't be played.
-it.each(['refuses', 'hangs', 'breaks', 'reduced motion'] as const)(
+it.each(['refuses', 'hangs', 'breaks', 'never begins', 'reduced motion'] as const)(
   'shows the finished picture and every word where the film %s',
   async (how) => {
     if (how === 'reduced motion') calm = true;
+    else if (how === 'never begins') HTMLMediaElement.prototype.play = () => new Promise(() => undefined);
     else if (how !== 'breaks') line = how;
     await opens(1);
     if (how === 'hangs') {
       expect(seen()).toBe('first');
+      // All of it can be read before anybody gets impatient.
       await passes(3_600);
+      for (const step of live('.ar-steps span')) expect(step.style.opacity).toBe('1');
+      await passes(20_000);
     }
+    if (how === 'never begins') for (const _ of REEL.files) await passes(9_100);
     // Both of its files, one after the other.
     if (how === 'breaks')
       for (const _ of REEL.files) {
@@ -226,6 +366,147 @@ it.each(['Escape', 'Open my desk'])('leaves nothing on the desk that stood in th
   expect(desk.className).toBe('summit');
 });
 
+// Catches: a film that runs on unseen under their own desk, and a step that does nothing to be seen while that desk stands there.
+it('lets the film wait while their own desk stands over it, and a step brings the film back', async () => {
+  const page = PAGES.findIndex((one) => one.tries) + 1;
+  await opens(page);
+  const paused = vi.fn(),
+    all = document.querySelector<HTMLElement>('.ar')!;
+  film().pause = paused;
+  await key('g');
+  await passes(600);
+  expect(all.dataset['theirs']).toBe('');
+  expect(paused).toHaveBeenCalled();
+  const before = played.length,
+    step = PAGES[page - 1]!.steps[1]!;
+  await press(step.title);
+  await passes(400);
+  expect(all.dataset['theirs']).toBeUndefined();
+  expect(document.querySelector<HTMLElement>('.summit')!.style.cssText).toBe('');
+  expect([played.length, film().currentTime]).toEqual([before + 1, step.from]);
+});
+
+// Catches: ⌘ on a keyboard that has none, or the keys lying on “Enter” while that is pressed in the film.
+it('shows the keys of the keyboard in front of them, and moves them by the clock of the film', async () => {
+  const page = PAGES.findIndex((one) => one.keys?.some(({ as }) => as === 'field')) + 1;
+  await opens(page);
+  const field = live('.ar-keys.field')[0]!,
+    seenAt = async (t: number) => {
+      film().currentTime = t;
+      await act(async () => void (await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))));
+      return Number(field.style.opacity);
+    };
+  expect([...field.children].map((one) => one.textContent)).toEqual(['Ctrl', 'K']);
+  expect(await seenAt(0.5)).toBe(0);
+  expect(await seenAt(2)).toBe(1);
+  expect(await seenAt(2.5)).toBe(0);
+  await act(async () => void film().dispatchEvent(new Event('ended')));
+  expect(Number(field.style.opacity)).toBe(1);
+});
+
+// Catches: a page that stays a still picture on a slow line, although its film is here by now.
+it.each([8_000, 25_000])('plays a film from its beginning when it comes only after %i ms, and nobody pressed anything', async (ms) => {
+  let comes = (): void => undefined;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => new Promise((ok) => (comes = () => ok(new Response('film'))))),
+  );
+  await opens(1);
+  await passes(ms);
+  expect(played).toEqual([]);
+  await act(async () => comes());
+  await passes(100);
+  expect([played.length, seen(), film().currentTime]).toEqual([1, 'film', 0]);
+});
+
+// Catches: steps and “Play” that do nothing after a film broke for good.
+it('tries a broken film again when a step or Play is pressed', async () => {
+  await opens(1);
+  const breaks = async () => {
+    for (const _ of REEL.files) {
+      await act(async () => void film().dispatchEvent(new Event('error')));
+      await passes(100);
+    }
+  };
+  await breaks();
+  expect(seen()).toBe('finished');
+  const step = PAGES[0]!.steps[2]!;
+  await press(step.title);
+  expect([seen(), film().currentTime]).toEqual(['film', step.from]);
+  await breaks();
+  expect(marked()).toBe(step.title);
+  await press('Play');
+  expect(seen()).toBe('film');
+});
+it('marks the step that is pressed where this browser plays no film at all', async () => {
+  HTMLMediaElement.prototype.canPlayType = () => '';
+  await opens(1);
+  const step = PAGES[0]!.steps[1]!;
+  await press(step.title);
+  expect(seen()).toBe('finished');
+  expect(marked()).toBe(step.title);
+});
+
+// Catches: a real desk in the window that hears no press, under words that still speak of the examples.
+it('says that their real desk stands there, leads back to the examples, and opens the desk where that is pressed', async () => {
+  const page = PAGES.findIndex((one) => one.tries) + 1,
+    line = () => live('.ar-words .says')[0]!.textContent;
+  await opens(page);
+  await key('g');
+  await passes(300);
+  expect(line()).toContain('Your real desk');
+  await press('Try another');
+  await passes(400);
+  expect(line()).toContain(PAGES[page - 1]!.after);
+  expect(live('.ar-answer').length).toBe(PAGES[page - 1]!.tries!.length);
+  await key('g');
+  await passes(300);
+  const desk = document.querySelector<HTMLElement>('.summit')!;
+  // The second press of a double press on an example opens nothing.
+  await act(async () => desk.click());
+  await passes(200);
+  expect(around.read()).toBe('open');
+  await passes(800);
+  await act(async () => desk.click());
+  await passes(300);
+  expect(around.read()).toBeNull();
+});
+
+// Catches: “press it anywhere” that does nothing on the pages after it.
+it.each([1, 3, 5])('leads from page %i to the search line, ready to type, when its keys are pressed', async (page) => {
+  await opens(page);
+  const search = document.querySelector<HTMLElement>('.summit .search')!,
+    asked = vi.fn();
+  search.dataset['goes'] = 'search';
+  search.addEventListener('click', asked);
+  await act(
+    async () =>
+      void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true })),
+  );
+  await passes(400);
+  expect(headline()).toEqual([PAGES.find((one) => one.tries)!.headline]);
+  expect(asked).toHaveBeenCalledOnce();
+});
+
+// Catches: Enter pressed while an example is still being typed, which asked for half of it.
+it.each(['ten charts of the majors', 'pasted'])(
+  'reads the whole sentence when Enter comes while it is still being written: %s',
+  async (what) => {
+    document.body.innerHTML = '<dialog open><input role="combobox"></dialog>';
+    const at = document.querySelector('input')!,
+      read = vi.fn();
+    at.addEventListener('paste', (e) => (at.value = e.clipboardData?.getData('text/plain') ?? ''));
+    at.parentElement!.addEventListener('keydown', () => read(at.value));
+    says(what, () => undefined, what === 'pasted');
+    await passes(what === 'pasted' ? 50 : 300);
+    expect(at.value).not.toBe(what);
+    at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(read).toHaveBeenCalledWith(what);
+    await passes(3_000);
+    expect(at.value).toBe(what);
+  },
+);
+
 // Catches: a film that runs on where nobody looks, or stands still after they come back.
 it('waits while its tab is behind others, and goes on after', async () => {
   const paused = vi.fn();
@@ -243,6 +524,66 @@ it('waits while its tab is behind others, and goes on after', async () => {
   expect(played.length).toBe(before);
   await turns(false);
   expect(played.length).toBe(before + 1);
+});
+
+// Catches: a finished picture whose answers can be pressed, and nothing that says so.
+it('says what can be done with the finished picture once it stands there, and not before', async () => {
+  const page = PAGES.findIndex((one) => one.after) + 1,
+    line = () => live('.ar-words .says p')[0]!.textContent;
+  await opens(page);
+  expect(line()).toBe(PAGES[page - 1]!.line);
+  await act(async () => void film().dispatchEvent(new Event('ended')));
+  expect(line()).toBe(PAGES[page - 1]!.after);
+  await press(PAGES[page - 1]!.steps[0]!.title);
+  expect(line()).toBe(PAGES[page - 1]!.line);
+});
+
+// Catches: an answer that looks like the others and does nothing for whoever has no account.
+it('gives whoever has no account an answer to every press', async () => {
+  const page = PAGES.findIndex((one) => one.tries?.some((each) => each.own));
+  await opens(page + 1);
+  await act(async () => void film().dispatchEvent(new Event('ended')));
+  const answers = live('.ar-answer');
+  expect(answers.length).toBe(PAGES[page]!.tries!.length);
+  await act(async () => answers[PAGES[page]!.tries!.findIndex((each) => each.own)]!.click());
+  await passes(100);
+  expect(headline()).toEqual([PAGES[page + 1]!.headline]);
+});
+
+// Catches: a page that stands there empty on a slow line, because a film was asked for before the pictures.
+it('asks for no film before the pictures of its page and of the next one are there', async () => {
+  let come = (): void => undefined;
+  const there = new Promise<void>((ok) => (come = ok));
+  HTMLImageElement.prototype.decode = () => there;
+  await opens(1);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(headline()).toEqual([]);
+  expect(document.querySelector('.ar-words.on h1')!.textContent).toBe(PAGES[0]!.headline);
+  await act(async () => come());
+  await passes(100);
+  expect(fetch).toHaveBeenCalled();
+  expect(seen()).toBe('film');
+});
+
+// Catches: films nobody waits for any more holding up the one they look at, on a slow line.
+it('stops a film that is still on its way once they went on', async () => {
+  const asked = new Map<string, AbortSignal>();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((src: string, how: { signal: AbortSignal }) => {
+      asked.set(src, how.signal);
+      return new Promise((_, no) => how.signal.addEventListener('abort', () => no(new Error('stopped'))));
+    }),
+  );
+  const stopped = (i: number) => PAGES[i]!.film.files.some((file) => asked.get(file.src)?.aborted);
+  await opens(1);
+  expect(stopped(0)).toBe(false);
+  await press('Continue');
+  expect(stopped(0)).toBe(true);
+  expect(stopped(1)).toBe(false);
+  await press('Back');
+  expect(headline()).toEqual([PAGES[0]!.headline]);
+  expect(seen()).toBe('first');
 });
 
 // Catches: Continue that needs a second press because the search line lay over the page.

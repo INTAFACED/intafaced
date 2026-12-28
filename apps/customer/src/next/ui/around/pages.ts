@@ -4,6 +4,9 @@ import deskAv1 from './films/desk.av1.bin?url';
 import deskH264 from './films/desk.h264.bin?url';
 import deskFirst from './films/desk.first.webp?url';
 import deskLast from './films/desk.last.webp?url';
+import searchAv1 from './films/search.av1.bin?url';
+import searchH264 from './films/search.h264.bin?url';
+import searchFirst from './films/search.first.webp?url';
 import searchLast from './films/search.last.webp?url';
 import homeAv1 from './films/home.av1.bin?url';
 import homeH264 from './films/home.h264.bin?url';
@@ -33,10 +36,26 @@ export interface Page {
   /** What the film shows, for whoever can't see it. */
   readonly shows: string;
   readonly film: Film;
+  /** Its line once the finished picture stands there: what they can do with it now. */
+  readonly after?: string;
+  /** The same for somebody who is signed in, and could go on to an order from there. */
+  readonly afterOwn?: string;
   /** What they may say themselves, in the desk's real search line. Each works for whoever has no account. */
   readonly tries?: readonly Try[];
+  /** The keys that are seen in it, by the names they have on the keyboard in front of them. */
+  readonly keys?: readonly Keys[];
   /** Where in its finished picture the next page begins: that place grows into the next one's first picture. */
   readonly opens?: Try['at'];
+}
+export interface Keys {
+  /** As `cap` in `base/keys.ts` names them. */
+  readonly names: readonly string[];
+  /** `over`: over the first cap of a press that is in the film, which was made on a Mac. `pressed`: a press the film leaves room for. `field`: the small ones at the end of its search line. */
+  readonly as: 'over' | 'pressed' | 'field';
+  /** In points of the film: its corner, its middle, and the middle of its right side. */
+  readonly at: readonly [number, number];
+  /** From when to when, in seconds of the film. */
+  readonly seen: readonly (readonly [number, number])[];
 }
 export interface Try {
   /** `{-1.5}`: a price of its market this many percent away, as it is when they press. */
@@ -47,7 +66,7 @@ export interface Try {
   readonly at: readonly [number, number, number, number];
   /** It comes in one piece, as from a chat. */
   readonly pasted?: true;
-  /** It asks about their own trades, so whoever has none here can't press it. */
+  /** It asks about their own trades: whoever has none here is led to the next page, which shows it. */
   readonly own?: true;
 }
 /** Beside each film lies `*.frames.webp`: the film as still pictures, for whoever reads a change to it. The app never loads that one. */
@@ -60,8 +79,6 @@ export interface Film {
 }
 /** What a fall would cost, in the last picture of the search page. Home goes on from there. */
 const WHAT_IF: Try['at'] = [749, 438, 291, 174];
-/** No film yet: its finished picture alone. */
-const still = (last: string): Film => ({ files: [], first: last, last });
 const of = (av1: string, h264: string, first: string, last: string): Film => ({
   files: [
     { type: 'video/mp4; codecs="av01.0.13M.08"', src: av1 },
@@ -80,21 +97,56 @@ export const PAGES: readonly Page[] = [
       { title: 'Pick a layout', line: 'Eight are ready, for every way to trade.', from: 0, to: 6.2 },
       { title: 'Add a widget', line: 'Charts, order book, trades and more.', from: 6.2, to: 11.6 },
       { title: 'Move and resize', line: 'Drag it. Everything else makes room.', from: 11.6, to: 17.4 },
-      { title: 'Save it', line: 'Your own desk, back with one key.', from: 17.4, to: 21.2 },
+      { title: 'Save it', line: 'Your own desk, back with one key.', from: 17.4, to: 23.6 },
     ],
     shows:
-      'A trading desk. A layout is picked from a list and four charts take their places. A second chart and an order book are added, moved and made larger, and the desk is saved under the name Morning.',
+      'A trading desk. A layout is picked from a list and four charts take their places. A second chart and an order book are added, moved and made larger, and the desk is saved under the name Morning. One key opens another desk, and one key brings Morning back.',
     film: of(deskAv1, deskH264, deskFirst, deskLast),
+    keys: [
+      {
+        names: ['alt'],
+        as: 'over',
+        at: [361.6, 402.2],
+        seen: [
+          [21.24, 22.26],
+          [22.64, 23.66],
+        ],
+      },
+    ],
   },
   {
     id: 'search',
     headline: `${keys('mod+K')} does it for you`,
     line: `Press ${keys('mod+K')} anywhere. Type a few words or paste a trade idea.`,
-    steps: [],
+    steps: [
+      { title: 'Build a desk', line: 'Ten live charts from one short line.', from: 0, to: 4.6 },
+      { title: 'Paste an idea', line: 'A pasted message becomes a draft.', from: 4.6, to: 8.9 },
+      { title: 'Move the stop', line: 'Size changes. Estimated loss stays at $100.', from: 8.9, to: 13.3 },
+      { title: 'Ask anything', line: 'Prices, desks, what-ifs. One line.', from: 13.3, to: 20.8 },
+    ],
     shows:
-      'The search line, and under it what each sentence brought: ten charts, a trade idea pasted from a chat with its risk worked out, the same trade after its stop was moved, gold, Bitcoin at three times beside its order book, and what a fall would cost.',
-    film: still(searchLast),
+      'The search line over the desk. A few words bring ten live charts. A trade idea is pasted from a chat and stands there to be checked, with nothing sent. Its stop is pulled down on the chart: the size halves and the estimated loss stays at $100. Then gold, Bitcoin at three times beside its order book, and what a fall of four percent would cost. At the end all six answers stand together.',
+    film: of(searchAv1, searchH264, searchFirst, searchLast),
+    after: 'Try an example or type your own. Nothing is sent.',
+    afterOwn: 'Try one or type your own. Nothing is sent until you confirm.',
     opens: WHAT_IF,
+    keys: [
+      { names: ['mod', 'k'], as: 'pressed', at: [520, 568], seen: [[0.2, 0.95]] },
+      {
+        names: ['mod', 'k'],
+        as: 'field',
+        at: [1012, 35],
+        // It makes room for Enter each time that is pressed.
+        seen: [
+          [1.1, 2.25],
+          [2.75, 6.12],
+          [6.62, 14.75],
+          [15.15, 16.4],
+          [16.8, 18.1],
+          [18.5, Infinity],
+        ],
+      },
+    ],
     tries: [
       { words: '', at: [12, 12, 1016, 46] },
       { words: '10 charts majors 15m', at: [0, 58, 1040, 128] },
@@ -102,16 +154,16 @@ export const PAGES: readonly Page[] = [
       { words: 'long eth risk $100 stop {-3} target {3.2}', of: 'ETH', at: [310, 186, 730, 252] },
       { words: 'gold', at: [0, 438, 239, 174] },
       { words: 'btc 1m 15m 4h with book', at: [239, 438, 510, 174] },
-      { words: 'what if btc -10% eth +5%', at: WHAT_IF, own: true },
+      { words: 'what if everything falls 4%', at: WHAT_IF, own: true },
     ],
   },
   {
     id: 'home',
     headline: 'Everything you have, in one place',
-    line: 'Slide one line. Your total, every trade and every coin answer at once.',
+    line: 'Slide one line and see what you’d gain or lose.',
     steps: [
-      { title: 'If everything falls', line: 'Gold stops first, then Bitcoin.', from: 1.5, to: 6.5 },
-      { title: 'If everything rises', line: 'Three reach their target. Oil stops.', from: 6.5, to: 9.6 },
+      { title: 'If everything falls', line: 'Gold stops first, then Bitcoin.', from: 1.5, to: 6.8 },
+      { title: 'If everything rises', line: 'Three reach their target. Oil (CL) stops.', from: 6.8, to: 9.9 },
     ],
     shows:
       'Home, with an example account. A hand slides along one line from now to four percent lower and then to ten percent higher. What everything is worth, every open trade and every coin move with it, and each trade says when it would be stopped or reach its target.',
@@ -122,21 +174,24 @@ export const PAGES: readonly Page[] = [
     headline: 'What’s moving more than usual?',
     line: 'Coins, US stocks, gold and oil, measured against their usual day.',
     steps: [
-      { title: 'What moves', line: 'Ethereum: over three times its usual day.', from: 0, to: 3.5 },
+      { title: 'What moves', line: 'Natural Gas: 5.8 times its usual day.', from: 0, to: 3.5 },
       { title: 'Open it', line: 'Its chart, and how it usually moves.', from: 3.5, to: 6.2 },
-      { title: 'Tell me when', line: 'Pull the line to your price.', from: 6.2, to: 9.8 },
+      { title: 'Tell me when', line: 'Pull the line to your price.', from: 6.2, to: 10.4 },
     ],
     shows:
-      'Markets. Coins, stocks, gold and oil are sorted by how far they move today against their usual day. Ethereum leads and is opened, with its chart and how it usually moves, and an alert is pulled to a price on the chart.',
+      'Markets. One press sorts coins, stocks, gold and oil by how far they move today against their usual day. Natural gas is opened, with its chart and how it usually moves. An alert is pulled to a price on the chart and set, and it stands in the list of alerts.',
     film: of(marketsAv1, marketsH264, marketsFirst, marketsLast),
   },
   {
     id: 'trades',
     headline: 'It knows your trades',
-    line: 'See open trades with just a public Hyperliquid address.',
-    steps: [],
+    line: 'Paste a public Hyperliquid address. No key needed. Example, view only.',
+    steps: [
+      { title: 'Paste your address', line: 'Your trades appear on the charts.', from: 0, to: 6.05 },
+      { title: 'What can hurt me?', line: 'SOL has no stop. A 10% rise would cost $531.', from: 6.05, to: 10 },
+    ],
     shows:
-      'A public address is pasted into the search line, and its five open trades stand there. The desk opens around them. Where a hand points on the Bitcoin chart, the whole account answers, down to the price where the stop closes the trade. Asked what can hurt it, the app points at the one trade that has no stop.',
+      'A desk without an account. A public address is pasted into the search line, and the desk fills: five open trades in the table, their entries, stops and targets on the charts. Asked what can hurt it, the app points at the one trade that has no stop.',
     film: of(tradesAv1, tradesH264, tradesFirst, tradesLast),
   },
 ];

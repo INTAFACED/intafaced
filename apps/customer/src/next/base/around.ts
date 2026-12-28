@@ -17,6 +17,8 @@ declare global {
   interface Window {
     /** What the head script said (`app/boot.ts`), before anything of this visit was kept. */
     __ifcAround?: boolean;
+    /** The app has decided and taken over: no picture before it may come any more. */
+    __ifcAroundTaken?: true;
   }
 }
 
@@ -120,6 +122,8 @@ export const around = {
   takesOver(): Pressed | null | undefined {
     const ahead = around.ahead();
     ahead?.remove();
+    // One that comes only now would lie over the app, and nobody would take it away (`first.ts`).
+    window.__ifcAroundTaken = true;
     return ahead ? ((ahead.dataset.pressed as Pressed | undefined) ?? null) : undefined;
   },
   over(): void {

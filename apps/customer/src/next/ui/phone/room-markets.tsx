@@ -237,7 +237,7 @@ export function MarketsList({
           at={at}
           path={paths?.[a.id]}
           back={back}
-          says={buy ? '' : saysOf(board?.rows[a.id], sort === 'busy', a.symbol.length + apart(plug, a).length)}
+          says={buy ? '' : saysOf(board?.rows[a.id], sort === 'busy', a.symbol.length + apart(plug, a).length, back !== '1D')}
           far={back === '1D' ? null : (board?.rows[a.id]?.[OF[back]] ?? '')}
         />
       ))}

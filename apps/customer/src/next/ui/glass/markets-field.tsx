@@ -1,5 +1,8 @@
 /** The whole market as one picture. Every market is a small drop: the further to the side, the further it went today; the higher, the more unusual that is for it. */
 import { memo, useMemo, useState, type JSX } from 'react';
+import { spanWords } from '../../base/day.ts';
+import { NyMark } from '../../base/day-words.tsx';
+import type { Time } from '../../plug.ts';
 import type { Asset, PathPoint, Paths } from '../../plug/markets.ts';
 import { Face, Moved, Price, pct, useSize } from '../columns/kit.tsx';
 import { SmallOf } from './small.tsx';
@@ -7,7 +10,11 @@ import { brief } from './stage.tsx';
 
 export interface Dot {
   a: Asset;
+  /** The move every list shows, and the close it counts from. Null: 24 hours. */
   day: number;
+  closed: Time | null;
+  /** In 24 hours for all, so that they can be counted together. */
+  day24: number;
   times: number;
   volume: number;
   usual: string | null;
@@ -114,7 +121,7 @@ function label(packed: ReturnType<typeof pack>, w: number, on: string | null) {
     (l.d.a.id === on ? 1e3 : 0) + (l.d.in ? 0 : -1e6) + l.d.times * (l.r > 6 ? 1.3 : 0.9) + (l.d.mine ? 1.2 : 0) + l.r / 12;
   for (const l of [...out].sort((a, b) => score(b) - score(a)).slice(0, 34)) {
     if (!l.d.in) break;
-    const wide = (name(l.d.a).length + 7) * 6.15,
+    const wide = (name(l.d.a).length + (l.d.closed === null ? 7 : 10)) * 6.15,
       r = l.r + (l.d.a.id === on || l.d.mine ? 8 : 5),
       spots: [[number, number, number, number], { x: number; y: number; end: boolean }][] = [
         [[l.x + r, l.y - 7, l.x + r + wide, l.y + 7], { x: l.x + r, y: l.y, end: false }],
@@ -188,7 +195,7 @@ export const Field = memo(function Field({
               key={d.a.id}
               type="button"
               tabIndex={-1}
-              aria-label={`${d.a.name ?? d.a.symbol} ${pct(String(d.day))}`}
+              aria-label={`${d.a.name ?? d.a.symbol} ${pct(String(d.day))} ${spanWords(d.closed)}`}
               className={`drop${d.times < 1 ? '' : d.day < 0 ? ' down' : ' up'}${d.times >= 2 ? ' much' : ''}${d.mine ? ' mine' : ''}${d.a.id === on ? ' on' : ''}${d.a.id === over ? ' over' : ''}${d.in ? '' : ' out'}`}
               style={{ width: r * 2, height: r * 2, transform: `translate(${(x - r).toFixed(1)}px,${(y - r).toFixed(1)}px)` }}
               onPointerEnter={() => hover(d.a.id)}
@@ -208,6 +215,7 @@ export const Field = memo(function Field({
               >
                 {name(l.d.a)}
                 <b className={l.d.day < 0 ? 'down' : 'up'}>{pct(String(l.d.day), 1)}</b>
+                <NyMark closed={l.d.closed} />
               </span>
             ) : null,
           )}

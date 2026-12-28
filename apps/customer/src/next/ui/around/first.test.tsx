@@ -18,7 +18,7 @@ const stands = async () => {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   // happy-dom's own `cancel` leaves an error behind; a browser's doesn't.
-  Element.prototype.animate = () => partial<Animation>({ cancel: () => undefined });
+  Element.prototype.animate = () => partial<Animation>({ pause: () => undefined, cancel: () => undefined });
   // No film plays here.
   HTMLMediaElement.prototype.canPlayType = () => '';
 });
@@ -29,6 +29,7 @@ afterEach(async () => {
   document.body.replaceChildren();
   localStorage.clear();
   sessionStorage.clear();
+  delete window.__ifcAroundTaken;
   vi.unstubAllGlobals();
 });
 
@@ -86,4 +87,11 @@ it('goes out of the way of the page’s own word that something is missing', asy
   await first();
   document.body.append(Object.assign(document.createElement('div'), { id: 'stopped' }));
   await vi.waitFor(() => expect(ahead()).toBeNull());
+});
+
+// Catches: a welcome that comes after the app has decided, lies over it and is never taken away.
+it('stays away once the app has decided without it', async () => {
+  around.takesOver();
+  await first();
+  expect(ahead()).toBeNull();
 });

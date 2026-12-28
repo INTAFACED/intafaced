@@ -247,7 +247,8 @@ async function play(seed: number) {
   for (const [i, { marks }] of held.entries()) records.push(said(await byTheRecords(w, i + 1, marks)));
   expect(records, `seed ${seed}: what each is worth against the records`).toEqual(before);
   w.restart();
-  COINS.forEach(show);
+  // Only the prices: the first book also goes on with a stop that had gone off and was filled in part.
+  for (const c of COINS) w.prices(c.coin, price(c, 0));
   expect((await totals()).map(said), `seed ${seed}: what each is worth after a restart`).toEqual(before);
   COINS.forEach(show);
   for (const who of people) {

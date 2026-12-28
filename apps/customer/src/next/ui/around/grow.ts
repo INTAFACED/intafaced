@@ -58,8 +58,12 @@ export function stands(desk: HTMLElement, at: () => Place, round: () => number):
   fades?.finish();
   const style = desk.style,
     lie = (): void => {
-      const { transform, clipPath } = fitted(at(), innerWidth, innerHeight, Number(document.documentElement.style.zoom) || 1, round());
+      const place = at(),
+        size = Number(document.documentElement.style.zoom) || 1,
+        { transform, clipPath } = fitted(place, innerWidth, innerHeight, size, round());
       Object.assign(style, { zIndex: '95', transformOrigin: '0 0', transform, clipPath });
+      // What opens beside the desk stays inside the window as well.
+      style.setProperty('--beside', `${((innerWidth - place.x - place.w) / size).toFixed(1)}px`);
     };
   lie();
   desk.classList.add('in-around');
@@ -68,7 +72,7 @@ export function stands(desk: HTMLElement, at: () => Place, round: () => number):
   const goes = (): void => {
     removeEventListener('resize', lie);
     desk.classList.remove('in-around');
-    for (const one of ['z-index', 'transform-origin', 'transform', 'clip-path']) style.removeProperty(one);
+    for (const one of ['z-index', 'transform-origin', 'transform', 'clip-path', '--beside']) style.removeProperty(one);
   };
   return (slowly = false) => {
     if (!slowly || calm()) return goes();
