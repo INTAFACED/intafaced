@@ -196,6 +196,27 @@ test('shows the safe-money sentence when returning to Phone Home from Money (<Ac
   expect(box.textContent).toContain('Your $2,500 safe money is still in trading. Move it out?');
 });
 
+// Catches: a new trade without a stop that Home hides, because "Later" was pressed on the last one in that coin and another sentence stood in between.
+test('shows the sentence of the next trade after Later, also when another sentence stood there meanwhile', () => {
+  const { plug, times, lineNow, open } = makePlug();
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, times })}>
+        <Opens.Provider value={open}>
+          <PhoneHome under={false} />
+        </Opens.Provider>
+      </HouseIs.Provider>,
+    ),
+  );
+  const bare: typeof SAFE_SHORTFALL_LINE = { ...SAFE_SHORTFALL_LINE, id: 'leave:SOL-PERP:no-stop', words: 'SOL has no stop.' };
+  act(() => lineNow.set(known(bare)));
+  act(() => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Later')!.click());
+  expect(box.textContent).not.toContain(bare.words);
+  act(() => lineNow.set(known(SAFE_SHORTFALL_LINE)));
+  act(() => lineNow.set(known(bare)));
+  expect(box.textContent).toContain(bare.words);
+});
+
 // Catches: the row that folds the smaller coins away saying "1 more coins" (#19346).
 test.each([
   [7, '1 more coin'],

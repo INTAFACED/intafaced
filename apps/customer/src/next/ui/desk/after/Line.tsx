@@ -105,9 +105,10 @@ export function AfterLine({ kind, head }: { kind: string; head?: boolean }) {
   const away = gap?.to ? <WhileAway key={gap.to} from={gap.from} to={gap.to} open={open} head={head} win={win} sold={sold} /> : null;
   if (head) return otherLine ? null : away;
   if (bare) return <NoStop {...bare} />;
-  if (otherLine && (urgencyOf(otherLine) === 'forced' || urgencyOf(otherLine) === 'unprotected')) return <OneLineAfter line={otherLine} />;
+  if (otherLine && (urgencyOf(otherLine) === 'forced' || urgencyOf(otherLine) === 'unprotected'))
+    return <OneLineAfter key={otherLine.id} line={otherLine} />;
   if (ready.first) return <Ready key={ready.first.id} wait={ready.first} more={ready.more} />;
-  if (otherLine) return <OneLineAfter line={otherLine} />;
+  if (otherLine) return <OneLineAfter key={otherLine.id} line={otherLine} />;
   return away && !IN_HEAD.includes(kind) ? away : <LastTrade open={open} win={win} sold={sold} />;
 }
 function OneLineAfter({ line }: { line: Line }) {
