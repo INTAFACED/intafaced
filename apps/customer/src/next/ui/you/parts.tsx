@@ -689,7 +689,7 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
       )}
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
       {around.offers() ? (
-        <Row face="eye" name="Show me around" more="what is here, in five short films" press={() => around.show()} />
+        <Row face="eye" name="Show me around" more="what is here, in five short pages" press={() => around.show()} />
       ) : null}
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
       {p?.can('close account') ? <Leaving go={go} /> : null}

@@ -30,7 +30,7 @@ const WARM = 0.16,
 /** The pane as the window's own CSS draws it. Whoever changes it there changes it here: the last soft picture has to look like it. */
 const GLASS = {
   round: 20,
-  behind: { blur: 30, saturate: 1.6, brightness: 1.2 },
+  behind: { blur: 30, saturate: 0.8, brightness: 1.2 },
   tint: [
     [0, 38, 44, 42, 0.46],
     [0.5, 17, 21, 20, 0.56],

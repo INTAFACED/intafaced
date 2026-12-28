@@ -110,8 +110,8 @@ export const PAGES: readonly Page[] = [
     headline: 'Everything you have, in one place',
     line: 'Slide one line. Your total, every trade and every coin answer at once.',
     steps: [
-      { title: 'If everything falls', line: 'Gold stops first, then Bitcoin.', from: 1.5, to: 6.5 },
-      { title: 'If everything rises', line: 'Three reach their target. Oil stops.', from: 6.5, to: 9.6 },
+      { title: 'If everything falls', line: 'Gold stops first, then Bitcoin.', from: 1.5, to: 6.8 },
+      { title: 'If everything rises', line: 'Three reach their target. Oil stops.', from: 6.8, to: 9.9 },
     ],
     shows:
       'Home, with an example account. A hand slides along one line from now to four percent lower and then to ten percent higher. What everything is worth, every open trade and every coin move with it, and each trade says when it would be stopped or reach its target.',
