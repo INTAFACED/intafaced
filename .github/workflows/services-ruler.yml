@@ -35,7 +35,7 @@ jobs:
     name: ${{ matrix.run }}
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -58,14 +58,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: |
           case "$RUN" in
-            1) node .ruler/tooling/services-ruler/trades-back.mjs "$RUNNER_TEMP/out" 6 main=$MAIN base=$BASE here=$HERE ;;
-            2) node .ruler/tooling/services-ruler/trades-back.mjs "$RUNNER_TEMP/out" 6 here=$HERE main=$MAIN base=$BASE ;;
-            3) node .ruler/tooling/services-ruler/trades-back.mjs "$RUNNER_TEMP/out" 6 base=$BASE here=$HERE main=$MAIN ;;
+            1) node .ruler/tooling/services-ruler/refused.mjs "$RUNNER_TEMP/out" 3 main=$MAIN ;;
+            *) node .ruler/tooling/services-ruler/refused.mjs "$RUNNER_TEMP/out" 3 here=$HERE ;;
           esac
         env:
           RUN: ${{ matrix.run }}
           MAIN: ${{ needs.plan.outputs.before }}
-          BASE: d50f3f150a275a86bbeabd7fbb492ccf30a8b646
           HERE: ${{ needs.plan.outputs.head }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
