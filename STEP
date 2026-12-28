@@ -1,1 +1,1 @@
-print(await page.evaluate(()=>JSON.stringify([...new Set(performance.getEntriesByType('resource').map(r=>r.name.replace(/^https:\/\/[^/]*/,'').slice(0,120)).filter(x=>/api|daily|hist|board/i.test(x)))].slice(0,80),null,0)));
+print(await page.evaluate(async()=>{const u=performance.getEntriesByType('resource').map(r=>r.name).find(x=>x.includes('marketDays'));const r=await (await fetch(u)).text();const m=await (await fetch('/api/v1/venue/markets')).text();return u+'\n'+r.slice(0,900)+'\n'+m.slice(0,300)+'\n'+[...new Set(m.match(/"xyz:[A-Z0-9]+-PERP"/g))].join()}));
