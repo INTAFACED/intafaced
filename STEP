@@ -1,0 +1,23 @@
+print(await t.long('BTC', 1000, { stop: false }));
+if (new URL(page.url()).pathname !== '/trade/futures') await t.go('/trade/futures');
+await kit.settlePage(page);
+const look = async (name, sel) => {
+  const rows = page.locator(sel).filter({ visible: true });
+  const n = await rows.count();
+  for (const i of [0, n - 1]) {
+    await page.mouse.move(5, 5);
+    await rows.nth(i).hover();
+    const card = page.locator('.priceStudy');
+    await card.waitFor({ timeout: 8000 }).catch(() => {});
+    print(name + ' row ' + i + ' of ' + n + ': ' + JSON.stringify(await page.evaluate(([sel, i]) => {
+      const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); };
+      const rows = [...document.querySelectorAll(sel)].filter((x) => x.checkVisibility());
+      const c = document.querySelector('.priceStudy'), b = r(c);
+      return { row: r(rows[i]), card: b, window: [innerWidth, innerHeight], inside: !!b && b[0] >= 0 && b[1] >= 0 && b[2] <= innerWidth && b[3] <= innerHeight, ink: c && getComputedStyle(c).color };
+    }, [sel, i])));
+    await t.snap(name + '-' + (i ? 'last' : 'first'));
+  }
+};
+await look('book', '.ladder .depth .level');
+await look('levels', '.ladderStudy [data-price]').catch((e) => print('levels: ' + kit.why(e)));
+await look('trades', '.printsList .level').catch((e) => print('trades: ' + kit.why(e)));
