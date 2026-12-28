@@ -1,12 +1,9 @@
-const lines = async () => page.locator('body').innerText().then(s=>s.split('\n').filter(x=>/auto-|At |covers|Whole position|Reduce only|Review/i.test(x)).join(' | '));
-await page.getByRole('button',{name:'Max',exact:true}).click(); await page.waitForTimeout(1000);
-print('SHORT MAX: ', await lines());
-await page.getByText('Home',{exact:true}).first().click(); await page.waitForTimeout(1500);
-print(await t.close('BTC').catch(e=>e.message));
-print(await t.long('BTC', 1000, { stop: 47000, leverage: 5 }).catch(e=>e.message));
-await page.getByText('Desk',{exact:true}).first().click(); await page.waitForTimeout(3000);
+const lines = async () => page.locator('body').innerText().then(s=>s.split('\n').filter(x=>/^auto-|At auto|covers|Whole position|Reduce only|Review ·|Position$|Long|Short/i.test(x)).slice(0,30).join(' | '));
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
 await page.keyboard.press('Shift+S'); await page.waitForTimeout(1500);
 const ro = page.getByLabel(/reduce only/i).first();
+print(await ro.count(), await ro.isVisible().catch(()=>false));
 if (!(await ro.isChecked())) await ro.check();
 await page.waitForTimeout(1500);
 print('LONG: ', await lines());
