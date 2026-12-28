@@ -1,0 +1,55 @@
+if ('desk' === 'phone') t = await home('phone');
+const p = t.page, desk = 'desk' === 'desk', kind = desk ? '.last-picture' : '.home-picture';
+const room = desk ? '/trade/futures?symbol=BTC-PERP' : '/home';
+const note = () => p.evaluate((k) => { const n = Object.keys(localStorage).find((x) => x.endsWith(k)); return n ? JSON.parse(localStorage[n]) : null; }, kind);
+const until = async (ask, ms, what) => { for (const end = Date.now() + ms; Date.now() < end; await kit.wait(200)) { const r = await ask(); if (r) return r; } print('NOT: ' + what); return null; };
+const taken = async () => { const r = await until(note, 70000, 'a picture is taken'); await kit.wait(1500); return r; };
+// The app's own code comes four seconds late, as on a slow line.
+let late = 0;
+await p.route('**/assets/start-*.js', async (r) => { await kit.wait(late); await r.continue().catch(() => {}); });
+const back = async (ms) => { late = ms; await p.goto(kit.PUBLIC + room, { waitUntil: 'commit' }); return until(() => p.evaluate(() => performance.getEntriesByType('mark').some((m) => /-last$/.test(m.name))), 8000, 'the picture stands'); };
+const press = async (is, wanted) => {
+  const { width: W, height: H } = p.viewportSize();
+  const spots = is.presses.map(([x, y, w, h, name]) => ({ x: (x + w / 2) * W, y: (y + h / 2) * H, name }));
+  const on = (x, y) => is.presses.findLast(([l, t, w, h]) => x >= l * W && x < (l + w) * W && y >= t * H && y < (t + h) * H)?.[4];
+  const one = spots.find((s) => on(s.x, s.y) === s.name && wanted.test(s.name ?? ''));
+  if (!one) { print('NOT: a place for ' + wanted); return false; }
+  if (t.size === 'phone') await p.touchscreen.tap(one.x, one.y); else await p.mouse.click(one.x, one.y);
+  print('pressed "' + one.name + '"');
+  return true;
+};
+const says = () => p.evaluate(() => [location.pathname + location.search, ...[...document.querySelectorAll('[role=dialog], dialog[open], .stage')].filter((e) => e.checkVisibility()).map((e) => (e.getAttribute('aria-label') ?? '') + ' ' + e.innerText.slice(0, 90).replace(/\s+/g, ' '))].join(' | ') + ' focus: ' + (document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.placeholder ?? document.activeElement?.tagName));
+const shot = async (name) => { await p.screenshot({ type: 'webp', quality: 75, path: kit.here.out + '/' + t.size + '-desk-' + name + '.webp' }).catch(async () => t.snap('desk-' + name)); };
+print(await t.long('BTC', 1000));
+await p.goto(kit.PUBLIC + room); await t.settle();
+let is = await taken();
+print('note', { trades: is?.stands, presses: is?.presses?.length, named: is?.presses?.map((x) => x[4]).filter(Boolean) });
+if (!is) return;
+// 1: a press that opens a coin.
+print('stands', !!(await back(4000)));
+await shot('1-picture');
+if (await press(is, /^(coin|line|trades|deal|markets)\b/)) { await shot('2-pressed'); await kit.wait(6500); await shot('3-opened'); print('then', await says()); }
+// 2: the search.
+is = (await note()) ?? (await taken());
+if (is) { print('stands', !!(await back(4000))); if (await press(is, /^search/)) { await kit.wait(6500); await shot('4-search'); print('then', await says()); } }
+// 3: a place that does more, or nothing.
+is = (await note()) ?? (await taken());
+if (is) {
+  await back(4000);
+  const { width: W, height: H } = p.viewportSize();
+  const bare = is.presses.filter((x) => x.length < 5 || !x[4]);
+  print('without a name', bare.length);
+  const one = bare.at(-1);
+  if (one) { const x = (one[0] + one[2] / 2) * W, y = (one[1] + one[3] / 2) * H; t.size === 'phone' ? await p.touchscreen.tap(x, y) : await p.mouse.click(x, y); await kit.wait(6500); print('then', await says()); await shot('5-not-carried'); }
+}
+// 4: a close and a reload at once.
+late = 0;
+await p.goto(kit.PUBLIC + room); await t.settle();
+await taken();
+print('before the close', !!(await note()));
+print(await t.close('BTC'));
+print('after the close', !!(await note()));
+late = 4000;
+await p.goto(kit.PUBLIC + room, { waitUntil: 'commit' }); await kit.wait(2500);
+print('a picture stands after the reload:', await p.evaluate(() => performance.getEntriesByType('mark').some((m) => /-last$/.test(m.name))));
+await shot('6-after-close');
