@@ -1,5 +1,5 @@
 const ph = await open('phone'); const p = ph.page;
-const txt = async()=>(await p.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ');
-await p.getByRole('button',{name:'Target not read'}).first().click(); await p.waitForTimeout(3000);
-await ph.snap('phone-target-form');
-print('TARGET FORM: '+(await txt()).slice(0,500));
+await p.getByRole('dialog').last().getByRole('button',{name:/close/i}).first().click().catch(()=>{}); await p.waitForTimeout(1500);
+const btns = async()=>await p.getByRole('dialog').last().getByRole('button').evaluateAll(b=>b.map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' ')));
+print(JSON.stringify(await btns()));
+await ph.snap('phone-sol-bar');
