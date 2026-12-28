@@ -1,9 +1,9 @@
-t = await open('laptop'); page = t.page;
+t = await open('laptop'); page = t.page; await page.unrouteAll();
 const S = globalThis.S = { mode: 'on', client: null, dropped: 0, blocked: [] };
 await page.routeWebSocket(/\/ws\/stream/, (ws) => { const server = ws.connectToServer(); S.client = ws; ws.onMessage((m) => server.send(m)); server.onMessage((m) => { if (S.mode !== 'on' && /^\{"ch":"trades"/.test(String(m))) { S.dropped++; return; } ws.send(m); }); });
 await page.route('**/*', (route) => { const r = route.request(); if (S.mode === 'cut' && /trades/i.test(r.url() + (r.postData() ?? ''))) { S.blocked.push(new URL(r.url()).pathname); return route.abort(); } return route.fallback(); });
 await page.reload(); await page.waitForTimeout(4000);
-await page.getByRole('button', {name: 'Open the desk'}).click(); await page.waitForTimeout(9000);
+const od = page.getByRole('button', {name: 'Open the desk'}); if (await od.count()) await od.click(); await page.waitForTimeout(6000);
 const state = () => page.evaluate(() => { const txt = document.body.innerText; const foot = document.querySelector('[class~="foot"]'); const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; };
   const all = [...document.querySelectorAll('*')].filter(e => !e.children.length);
   const say = all.find(e => /^(Live prices|Trades late|Prices late|Connecting)/.test(e.textContent.trim()));
