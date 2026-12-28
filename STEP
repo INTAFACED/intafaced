@@ -1,4 +1,6 @@
 t = await home('phone'); page = t.page;
-const asked = new Set(); page.on('request', r => { const u = new URL(r.url()); if (/\/api|trpc|rpc/.test(u.href)) asked.add(u.host.slice(0,30) + u.pathname.slice(0,90)); });
-await page.reload(); await page.waitForTimeout(12000);
-print([...asked].slice(0,60).join('\n'));
+const h = await t.holdBack('balances', { fail: 503 });
+await page.goto(page.url().replace(/\/coin\/SOL.*/, '/home')).catch(e=>print(e.message.slice(0,100)));
+await page.waitForTimeout(20000);
+print((await page.locator('body').innerText()).slice(0, 700));
+await t.snap('p-home-unread');
