@@ -168,7 +168,7 @@ test('after a sale no sum from before it stands on the card, its page or in an a
     answers = () =>
       ['why am i down today', 'what did i make today', 'what happened while i was away'].map((t) => {
         const x = asked(plug, t, false);
-        return JSON.stringify([x?.title, x?.lines]);
+        return JSON.stringify([x?.title, x?.lines, x?.topic?.text, x?.foot]);
       }),
     all = () => [...cards(), ...answers()];
   for (const one of all()) expect(one).toContain('2.82');
@@ -198,6 +198,37 @@ test('after a sale no sum from before it stands on the card, its page or in an a
     expect(one).toMatch(/Checking/);
   }
   for (const one of cards()) expect(one).toMatch(/Your trades and other fees–.*SOL sold/);
+  // two minutes later its record still begins after that trade: from then on it says from when it is counted, and what isn't in it (#19837)
+  const from = new Date(2026, 11, 28, 13, 4).getTime(),
+    trade = from - 60_000,
+    late = (made: string, misses: Change['misses']) => is({ ...day(made, '9940.77'), from: '9940.77', misses }),
+    sentence = /Your first trade at 13:03[^.]* isn’t in this sum\./;
+  act(() => change.set(late('0', { from, trade })));
+  for (const one of all()) {
+    expect(one).not.toMatch(/Checking|Nothing changed|in 24 hours|You are up/);
+    expect(one).toMatch(/since 13:04/i);
+    expect(one).toMatch(sentence);
+  }
+  for (const one of cards()) expect(one).toMatch(/\$0\.00.*SOL sold/);
+  act(() => change.set(late('-5.5', { from, trade: null })));
+  for (const one of all()) {
+    expect(one).toMatch(/5\.50/);
+    expect(one).toMatch(/since 13:04/i);
+    expect(one).toMatch(/What trading made before 13:04[^.]* isn’t in this sum\./);
+  }
+  // read before another trade ended: then it is being checked like every other
+  act(() => change.set({ is: 'old', value: { ...day('0', '9950'), misses: { from, trade } }, at: Date.now() - 5000 }));
+  for (const one of all()) {
+    expect(one).toMatch(/Checking/);
+    expect(one).not.toMatch(/\$0\.00|isn’t in this sum|isn’t known/);
+  }
+  // from when it is counted isn't known: no figure stands, and it isn't being checked either
+  act(() => change.set(late('0', { from: null, trade })));
+  for (const one of all()) {
+    expect(one).not.toMatch(/Checking|\$0\.00|Nothing changed|since \d/);
+    expect(one).toMatch(sentence);
+  }
+  for (const one of cards()) expect(one).toMatch(/–.*SOL sold/);
   act(() => change.set(is(day('-59.23', '9940.77'))));
   for (const one of all()) expect(one).toContain('59.23');
   // who really made nothing keeps it

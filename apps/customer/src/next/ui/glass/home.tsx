@@ -803,7 +803,7 @@ function Coming({
 export function While(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    { from, away, came, is, checking, last, why, of } = useSince(),
+    { from, away, came, is, checking, blank, without, last, why, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     big = innerHeight > 1300,
     slim = innerWidth < 1300,
@@ -813,9 +813,9 @@ export function While(): JSX.Element {
       (e) => e.at > from && e.at < came && e.what !== 'funding' && e.state === 'done' && e.market && !/ (opened|increased)/.test(e.words),
     )
     .slice(0, big ? 5 : 2);
-  const trades = !!is && hasTrades(plug, is, checking, did),
+  const trades = !!is && hasTrades(plug, is, blank, did),
     sum = (v: Dec, at = ''): JSX.Element =>
-      checking ? <span className={`${at} dim`}>–</span> : <span className={`${at} ${tone(v)}`}>{cash(v, true)}</span>;
+      blank ? <span className={`${at} dim`}>–</span> : <span className={`${at} ${tone(v)}`}>{cash(v, true)}</span>;
   return (
     <Pane className="while" label="Since you left">
       <Title
@@ -845,7 +845,7 @@ export function While(): JSX.Element {
                 <Face of={x.asset} />
                 <span className="name">{x.name}</span>
                 {sum(x.made, 'n')}
-                <span className="n far">{checking || x.share === null ? '' : pct(String(x.share), 1)}</span>
+                <span className="n far">{blank || x.share === null ? '' : pct(String(x.share), 1)}</span>
               </Item>
             ))}
             {t.unread.map((x) => (
@@ -879,7 +879,9 @@ export function While(): JSX.Element {
                 <span className="n far">{when(e.at)}</span>
               </Item>
             ))}
-            {!t.each.length && !Number(t.rest) && !trades && !did.length ? (
+            {without ? (
+              <p className="words">{without}</p>
+            ) : !t.each.length && !Number(t.rest) && !trades && !did.length ? (
               <p className="words">{checking ? 'Checking what changed…' : 'Nothing changed.'}</p>
             ) : null}
           </>

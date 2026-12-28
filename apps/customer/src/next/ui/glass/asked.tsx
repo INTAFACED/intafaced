@@ -23,7 +23,7 @@ import { Face, Moved, Price, cash, many, marketsBy, pct, plain, priced, seenOf, 
 import { Picture } from '../safe/picture.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
-import { became, isBefore, told } from './since.ts';
+import { became, countedSince, isBefore, told } from './since.ts';
 import { asksNext, asksSafe, formsOf, lastNamed, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
@@ -188,14 +188,14 @@ const unpaid = ({ title, words }: { title: string; words: readonly string[] }): 
 /** What everything cost in that time. Where an engine doesn't tell it alone, it comes with what changed. */
 const feesOver = (plug: Plug, span: keyof typeof SPANS): Live<Dec | Change> => plug.fees?.(span) ?? plug.change(span, 'everything');
 /** What changed can't be said, and why. */
-function unsaid(span: keyof typeof SPANS, now: Known<unknown>): Asked {
+function unsaid(span: keyof typeof SPANS, now: Known<unknown>, without: string | null = null): Asked {
   const title =
       now.is === 'loading'
         ? 'Reading your account…'
-        : now.is !== 'unknown'
+        : now.is !== 'unknown' && !without
           ? `Checking what changed ${SPANS[span]}…`
           : `What changed ${SPANS[span]} isn’t known`,
-    text = now.is === 'unknown' ? [now.why] : [];
+    text = now.is === 'unknown' ? [now.why] : without ? [without] : [];
   return {
     ...NOTHING,
     title,
@@ -232,18 +232,20 @@ function paidFees(plug: Plug, t: string): Asked | null {
 function whyMoved(plug: Plug, t: string): Asked | null {
   const span = madeIn(plug, t);
   if (!span) return null;
-  const b = became(plug, span, null);
-  if (!b) return unsaid(span, plug.change(span, 'everything').read());
+  const b = became(plug, span, null),
+    { since, without } = countedSince(plug, span, null);
+  if (!b) return unsaid(span, plug.change(span, 'everything').read(), without);
   const x = told(b, 4),
+    when = since ?? SPANS[span],
     line = (words: string, v: Dec) => ({ words, text: cash(v, true), good: Number(v) >= 0 });
   return {
     ...NOTHING,
     title:
       Number(b.made) === 0
-        ? `You made and lost ${b.still ? 'nothing' : 'less than a cent'} ${SPANS[span]}`
-        : `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${SPANS[span]}`,
+        ? `You made and lost ${b.still ? 'nothing' : 'less than a cent'} ${when}`
+        : `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${when}`,
     go: null,
-    foot: OWN,
+    foot: without ? `${without} ${OWN}` : OWN,
     page: ['Open what you own', { k: 'worth' }],
     lines: [
       ...x.each.map((c) => line(c.name, c.made)),

@@ -14,7 +14,7 @@ import { dateWords } from '../columns/locale.ts';
 import { abs, add, cmp, div, isDec, mul, neg, round, sub } from '../../base/dec.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
-import { madeBy, madeUntil } from '../../base/made.ts';
+import { madeBy, madeSince, sinceWords } from '../../base/made.ts';
 import { isOld } from '../../base/old.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
@@ -49,7 +49,7 @@ import { leavesOf } from '../columns/leaves.ts';
 import { outcomeOf } from '../columns/outcome.ts';
 import { isLeft } from '../columns/left.ts';
 import { baseOf, known, leadsTo, needs, type Need, type Page } from '../columns/trail.ts';
-import { became, isChecked, spanFrom, told as partsOf } from './since.ts';
+import { became, countedSince, isChecked, spanFrom, told as partsOf } from './since.ts';
 import { splitCents } from '../first/parts.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
 import { notCounted, onTheWay, ownAt } from './sums.tsx';
@@ -453,7 +453,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   }
   const drawn = seenOf(plug).account.read(),
     day = plug.change('1D', 'place').read(),
-    did = madeUntil(day, placeOf(account)),
+    did = madeSince(day, placeOf(account)),
     last = drawn.is === 'old' ? drawn.value.everything : undefined,
     equity = accountAmount(account, 'equity'),
     total = account.everything && !isOld(plug.account) ? account.everything : null,
@@ -474,7 +474,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         says(`${p.name}${p.aside ? NOT_COUNTED : ''}`, p.read !== 'known' || read?.is === 'old' ? NOT_READ : usd(p.value, false)),
       ),
       ...(did
-        ? [gain('Your trading account, in 24 hours', madeBy(did))]
+        ? [gain(`Your trading account, ${sinceWords(did) ?? 'in 24 hours'}`, madeBy(did))]
         : day.is === 'old' || day.is === 'known'
           ? [says('Your trading account, in 24 hours', '–')]
           : []),
@@ -1410,20 +1410,31 @@ function missed(plug: Plug, t: string): Asked | null {
   const away = known(plug.daily?.away.read()),
     from = away?.since ?? null,
     span = from === null ? '1D' : spanFrom(from),
-    b = became(plug, span, from);
+    b = became(plug, span, from),
+    { since, without } = countedSince(plug, span, from);
+  if (!b && without)
+    return read(
+      `What changed ${from === null ? 'in 24 hours' : 'since you left'} isn’t known`,
+      [without],
+      ['See all that happened', { k: 'away' }],
+    );
   if (!b)
     return isChecked(plug, span, from)
       ? say(`Checking what changed ${from === null ? 'in 24 hours' : 'since you left'}…`, [], ['See all that happened', { k: 'away' }])
       : null;
-  const x = partsOf(b, 4);
+  const x = partsOf(b, 4),
+    when = since ?? (from === null ? 'in 24 hours' : `since you left, ${long(Date.now() - from)} ago`);
   return say(
-    `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${from === null ? 'in 24 hours' : `since you left, ${long(Date.now() - from)} ago`}`,
+    Number(b.made) === 0
+      ? `You made and lost ${b.still ? 'nothing' : 'less than a cent'} ${when}`
+      : `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${when}`,
     [
       ...x.each.map((c) => gain(c.name, c.made)),
       ...(x.more > 0 || Number(x.rest) ? [gain(x.name, x.rest)] : []),
       ...(Number(b.trades) ? [gain('Your trades and other fees', b.trades)] : []),
     ],
     ['See all that happened', { k: 'away' }],
+    ...(without ? [without] : []),
   );
 }
 
