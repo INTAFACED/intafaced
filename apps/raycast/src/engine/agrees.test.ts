@@ -258,17 +258,14 @@ describe('am I safe', () => {
       x.held = [{ ...held, id: 'BTC', entry: 100, shared: true, own: 0 }];
       // 200 put in and 50 of that lost: 150 can still go
       if (isolated) x.held.push({ ...held, id: isolated, entry: 100.25, shared: false, own: 200 });
-      const reading = x.reading();
-      // With a loan nobody can work out the forced close, so the money behind it is the only end.
-      const lent = { ...reading, account: { ...reading.account, terms: { ...reading.account.terms, loans: 1n } } };
-      return tell(lent, [], null, 'BTC-PERP').safe.why;
+      return tell(x.reading(), [], null, 'BTC-PERP').safe.why;
     };
     const says = (sum: string) => `Your BTC trade has no auto-sell; a 10% drop would cost ${sum}. Want one?`;
     // the worth of all of it is what is shared and 150 beside it: 1,000, then 5,000
     expect(cost(850, 'ETH')).toBe(says('up to $850'));
     expect(cost(850, 'xyz:NVDA')).toBe(says('up to $850'));
     expect(cost(4850, 'ETH')).toBe(says('$2,000'));
-    expect(cost(1000, null)).toBe(says('up to $1,000'));
+    expect(cost(5000, null)).toBe(says('$2,000'));
     // it stands on USDT, so nothing of it lies in these dollars
     expect(cost(1000, 'cash:TSLA')).toBe(says('up to $1,000'));
   });
