@@ -11,7 +11,9 @@ import { cost, fill, hash, none as nothing, passed } from '../live/money/month.t
 import { movedOf } from '../live/money/moved.ts';
 import type { Paid } from '../plug/rest.ts';
 import { feesIn } from '../live/rest/fees.ts';
-import type { ToldReads } from '../live/rest/told.ts';
+import type { ToldReads } from '../live/rest/reads.ts';
+import { createComing } from '../live/say/coming.ts';
+import * as whole from '../live/say/whole.ts';
 import type { Account, Change, Event, Known, Market, Plug, Position, Preview, Quote, Who } from '../plug.ts';
 import type { Asset, MarketsPart } from '../plug/markets.ts';
 import type { Money, Results } from '../plug/money.ts';
@@ -97,6 +99,7 @@ beforeEach(() => {
         reach: NOW - 7 * DAY,
         now: () => NOW,
       }),
+      () => whole,
     ),
     events,
     markets: cell(
@@ -231,6 +234,55 @@ test.each(['Home', 'desk', 'phone'])('on the %s "fees this week" is what was pai
     expect(says(), text).not.toMatch(/\$\d/);
   }
 });
+
+// Catches: the first question asked right after opening told "I can’t answer that yet" or "I can’t say what you paid then", because what answers it is still on
+// its way; and the same for good after a failed fetch (#19851).
+test.each(['Home', 'desk', 'phone'])(
+  'on the %s a question before its answers are here says that it reads, and is answered once they are',
+  async (screen) => {
+    const tries: { come(): void; fail(): void }[] = [],
+      coming = createComing(
+        () => new Promise((come, fail) => tries.push({ come: () => come(whole), fail: () => fail(new Error('offline')) })),
+      ),
+      reads = partial<ToldReads>({
+        who: plug.who,
+        positions: plug.positions,
+        account: plug.account,
+        moves: cell(known([])),
+        past: cell(known([])),
+        paid,
+        events,
+        reach: NOW - 7 * DAY,
+        now: () => NOW,
+      });
+    plug.rest = { ...plug.rest!, ...answersFrom(reads, coming.came.read), answers: coming.answers };
+    const stop = coming.start();
+    try {
+      const type = on(screen);
+      act(arrives);
+      for (const text of ['fees this week', 'what did I pay in fees this week?', 'fees this week']) {
+        type(text);
+        expect(says(), text).toContain('Reading your account…');
+        expect(says(), text).not.toMatch(/can’t|\$\d/);
+      }
+      expect(tries).toHaveLength(1);
+      await act(async () => tries[0]!.fail());
+      expect(says()).toContain('A part of the app didn’t load');
+      expect(says()).toContain('The next letter tries again.');
+      expect(says()).not.toContain('Reading');
+      // nobody asks again by themselves, and the next letter does
+      expect(tries).toHaveLength(1);
+      type('what did I pay in fees this week?');
+      expect(tries).toHaveLength(2);
+      expect(says()).toContain('Reading your account…');
+      // no letter more: it comes by itself
+      await act(async () => tries[1]!.come());
+      expect(says()).toContain('−$7.25 in fees this week');
+    } finally {
+      stop();
+    }
+  },
+);
 
 // Catches: the short words taking what the row counts back from now, so that "fees 7d" gets two sums or another one.
 test.each(['Home', 'desk', 'phone'])('on the %s the last 7 and 30 days stay with the row', (screen) => {
@@ -543,6 +595,7 @@ function withTrade(): void {
         reach: NOW - 7 * DAY,
         now: () => NOW,
       }),
+      () => whole,
     ),
     whatIf: (prices) => {
       const to = Number(prices['BTC-PERP'] ?? 40000),
