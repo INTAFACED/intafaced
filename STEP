@@ -1,9 +1,6 @@
-print(await t.out(5000));
-const kept = await page.evaluate(() => Object.entries(localStorage).filter(([k,v]) => /usual/i.test(k) && /usual|larger/.test(v)).map(([k,v]) => v));
-print('kept at once', kept);
-await t.go('/trade').catch(e=>print('go ' + e.message.slice(0,300)));
+await page.getByRole('button', { name: 'Desk', exact: true }).or(page.getByRole('link', { name: 'Desk', exact: true })).first().click();
 await page.waitForTimeout(8000);
 print(page.url().replace(/^https?:\/\/[^/]+/,''));
-await t.snap('desk-after-out');
+await t.snap('desk2');
 print(await page.locator('.smallerLine').allInnerTexts());
 print(await page.locator('input:visible').evaluateAll(a => a.map(i => [i.getAttribute('aria-label') || i.name || i.placeholder, i.value])));
