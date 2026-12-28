@@ -1,10 +1,15 @@
-t = await home('phone'); page = t.page;
-await page.goto('https://app.local-test.invalid/home');
-await page.waitForTimeout(7000);
-print('second visit', await page.evaluate(()=>window.__home));
-await t.snap('g-phone-home-needs');
-await page.getByRole('button',{name:'Later',exact:true}).click();
-await page.waitForTimeout(4000);
-print((await page.locator('body').innerText()).split('In the last 24')[0].slice(-500));
-print(await page.evaluate(()=>window.__home.slice(-2)));
-await t.snap('g-phone-home-later');
+t = await home('laptop'); page = t.page;
+print(await t.close('ETH'));
+print(await t.close('SOL'));
+t = await home('laptop'); page = t.page;
+await page.waitForTimeout(3000);
+const s = await page.locator('body').innerText();
+const px = n => Number((s.match(new RegExp('\\n'+n+'\\n([0-9,.]+)\\n'))||[])[1]?.replace(/,/g,''));
+const d = px('DOGE'), x = px('XRP'), a = px('ADA');
+print({d,x,a});
+for (const [c, p, up, dp] of [['DOGE', d, false, 6], ['XRP', x, true, 5], ['ADA', a, false, 5]]) {
+  const stop = (p * (up ? 0.9990 : 1.0010)).toFixed(dp);
+  try { print(c, stop, String(await (up ? t.long(c, 100, {stop}) : t.short(c, 100, {stop}))).slice(0, 400)); }
+  catch (e) { print(c, stop, 'ERR', e.message.slice(0, 300)); }
+  t = await home('laptop'); page = t.page;
+}
