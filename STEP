@@ -1,23 +1,2 @@
-const state = () => page.evaluate(() => {
-  const a = document.activeElement, box = a?.closest('[data-box]');
-  const vis = [...document.querySelectorAll('[data-box]:not([hidden]) [role=tablist]')];
-  return { focus: a?.tagName === 'BODY' ? 'BODY' : (a?.dataset.tab ?? a?.textContent?.slice(0,20)), inShownBox: !!box && !box.closest('[hidden]') && box.getClientRects().length > 0, selected: a?.getAttribute('aria-selected'), rows: vis.map(l => [...l.querySelectorAll('[aria-selected=true]')].map(x => x.dataset.tab)[0]) };
-});
-const walkArrows = async (first) => {
-  await page.locator(`[data-box]:not([hidden]) [role=tab][data-tab="${first}"]`).first().focus();
-  const n = await page.locator(`[data-box]:not([hidden]) [role=tablist]:has([data-tab="${first}"]) [role=tab]`).first().evaluate(e => e.closest('[role=tablist]').querySelectorAll('[role=tab]').length);
-  const out = ['start ' + JSON.stringify(await state())];
-  for (const key of [...Array(n + 1).fill('ArrowRight'), ...Array(n + 1).fill('ArrowLeft')]) {
-    await page.keyboard.press(key); await kit.wait(350);
-    const s = await state(); out.push(`${key} -> focus ${s.focus} shown=${s.inShownBox} selected=${s.selected}`);
-  }
-  return out.join('\n');
-};
-await page.getByRole('button', { name: 'Positions box', exact: true }).first().click(); await kit.wait(600);
-print((await page.locator('[role=menu], [role=dialog]').allInnerTexts()).join(' | ').replace(/\s+/g, ' '));
-const full = page.getByText('Fill the desk').first();
-if (await full.isVisible().catch(() => false)) {
-  await full.click(); await kit.wait(1000);
-  await t.snap('full');
-  print('full', await walkArrows('positions1'));
-}
+await t.snap('menu-now');
+print(await page.evaluate(() => [...document.querySelectorAll('[role=menu] *, [role=dialog] *, .menu *')].filter(e => /Fill the desk/.test(e.textContent) && e.children.length < 4).map(e => e.tagName + ' ' + e.getAttribute('role') + ' ' + e.textContent + ' vis=' + (e.getClientRects().length > 0))));
