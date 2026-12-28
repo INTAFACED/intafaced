@@ -1,2 +1,3 @@
-const c = page.getByRole('combobox',{name:'Search or say what to do'}); await c.click(); await c.fill('Can I walk away?'); await t.draws(60); await page.keyboard.press('Enter'); await t.draws(90); await t.snap('walk-away');
-let y=await page.locator('body').innerText(); const i=y.search(/walk away/i); print(y.slice(0,200)); print((await page.getByRole('dialog').last().innerText().catch(()=>y)).slice(0,1800));
+await page.keyboard.press('Escape'); await t.draws(10); await page.keyboard.press('Escape'); await t.draws(10);
+const c = page.getByRole('combobox',{name:'Search or say what to do'}); await c.click(); await c.fill('can I walk away'); await t.draws(90); await t.snap('walk-away-typed');
+print((await page.getByRole('listbox').last().innerText().catch(e=>'no list')).slice(0,1500));
