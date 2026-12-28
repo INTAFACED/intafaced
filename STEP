@@ -1,0 +1,26 @@
+const phone = await open('phone');
+const pause = (tab, ms) => tab.page.waitForTimeout(ms);
+await phone.page.context().addInitScript(() => {
+  localStorage.setItem('intafaced:switch:one-line', '1');
+  const t0 = performance.now(); window.seen = []; let last = '';
+  setInterval(() => {
+    const r = (s) => { const e = [...document.querySelectorAll(s)].find((x) => x.offsetWidth); return e ? [Math.round(e.offsetTop), e.offsetHeight, e.innerText.replace(/\s+/g, ' ').slice(0, 90)] : null; };
+    const now = JSON.stringify({ needs: r('.home .needs'), quiet: r('.home .quiet-line'), trades: r('.home .trades')?.slice(0, 2), wh: r('.home .while')?.slice(0, 2) });
+    if (now !== last) window.seen.push(Math.round(performance.now() - t0) + ' ' + (last = now));
+  }, 30);
+});
+const look = async (name) => { await pause(phone, 1500); await phone.go('/').catch(() => phone.go('/')); await pause(phone, 2500); print(name, '\n' + (await phone.page.evaluate(() => window.seen.join('\n')))); print(await phone.snap(name)); };
+print(await phone.long('ETH', 1500, { stop: false }));
+await pause(phone, 1500); await phone.go('/').catch(() => phone.go('/'));
+await pause(phone, 1500);
+const mac = await open('laptop');
+print(await mac.close('ETH'));
+print(await mac.long('ETH', 1500, { stop: 2900 }));
+await pause(phone, 3000);
+print('watching', await phone.snap('phone-watching'));
+await phone.page.getByRole('button', { name: 'Markets', exact: true }).last().tap();
+await pause(phone, 1200);
+await phone.page.locator('nav[aria-label=Rooms] button').first().tap();
+await pause(phone, 2000);
+print('back', await phone.snap('phone-back'));
+print((await phone.page.evaluate(() => window.seen.slice(-14).join('\n'))));
