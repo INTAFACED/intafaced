@@ -31,6 +31,26 @@ const BARE: Readonly<Record<string, string>> = {
 
 /** What was said first and taken back: that figure may go. */
 export const CORRECTED: readonly Way[] = [
+  // "10 dollars profit is enough", "I'd be happy with 30 dollars profit".
+  way(
+    `^(?:(?:for |on |with |bei |beim )?${MY}${X}${T}[:,]? )?(?:i[’\\x27]?d be (?:happy|fine|ok) with |mir reichen |ich bin mit )?(?<n>${MONEY}) (?:profit|gain|gewinn|plus)(?: (?:is|are|would be) (?:enough|fine|plenty)(?: for me)?| reich(?:t|en)(?: mir)?| zufrieden)?(?: (?:on|bei|beim|with) ${MY}${X.replace('<x>', '<x2>')}${T})?${END}`,
+    (g, all) =>
+      /enough|fine|plenty|happy|reich|zufrieden/iu.test(all)
+        ? `close ${(g['x'] ?? g['x2']) ? `my ${(g['x'] ?? g['x2'])!} trade` : 'it'} when i am up ${money(g['n']!)} on it`
+        : all,
+  ),
+  way('(?<!\\p{L})leerverkauf(?:e|en|t)?(?!\\p{L})', () => 'shorte'),
+  // "Gold: stop 50 dollars under the current one".
+  way(
+    `^${MY}${X}${T}[:,]? (?<w>stopp?|target|ziel) (?<n>${MONEY}) (?<d>under|below|above|over|unter|über) (?:the current one|the old one|where it is(?: now)?|dem (?:jetzigen|aktuellen|alten))${END}`,
+    (g) =>
+      `${/^(?:above|over|über)$/iu.test(g['d']!) ? 'raise' : 'lower'} my ${g['x']!} ${/^s/iu.test(g['w']!) ? 'stop' : 'target'} by ${money(g['n']!)}`,
+  ),
+  // "Nvidia auf 160 laufen lassen, dann raus".
+  way(
+    `^(?:let |lass(?:e)? )?${MY}${X}${T} (?:run |laufen )?(?:to|till|until|up to|bis|bis auf|auf) (?<n>\\$?\\d[\\d.,]*\\d)(?: (?:laufen lassen|laufen|run))?,? (?:and |und )?(?:then|dann) (?:raus|out|close(?: it)?|zu|zumachen|schließen|verkaufen|sell(?: it)?|weg)${END}`,
+    (g) => `set the target of my ${g['x']!} trade to ${g['n']!}`,
+  ),
   // "Bitcoin long bis 55000": that is where it ends.
   way(
     `(?<!\\p{L})(?<k>long|short),? (?:bis|till|until)(?: zu| auf)? (?=\\$?\\d)(?!\\d+ ?(?:uhr|am|pm|o.?clock))`,

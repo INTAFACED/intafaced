@@ -5,7 +5,7 @@
 import type { Market } from '../../plug';
 import { NAMES } from './cover-lists';
 import { compileSpokenNumbers } from './numbers-spoken';
-import { mul, parse, round, text, ZERO, type Look, type Mine } from './seen';
+import { mul, ONE, parse, round, text, toStep, ZERO, type Look, type Mine } from './seen';
 import { take } from './talk-words';
 
 const MY = '(?:my |the |mein(?:e[nmrs]?)? |den |die |das |dem )?',
@@ -45,6 +45,54 @@ export function boughtBack(s: Mine, all: readonly Market[], sentence: string): s
   if (p?.dir === -1 && !coin)
     return `close ${/^\d/.test(n) ? `${n} of ` : /half|hälfte/iu.test(n) ? 'half of ' : ''}my ${x} short${g['e'] ?? ''}`;
   return /^(?:half|hälfte|all)$/iu.test(n) ? sentence : `buy ${n ? `${n} ` : ''}${x}${n || coin ? ' coins' : ''}${g['e'] ?? ''}`;
+}
+
+/** "Keep 2 Nvidia, sell the rest", "all but one Nvidia share", "I only want to hold 20 Link": the others go. */
+const REST = '(?:shares?|coins?|aktien?|münzen|stück|units?|contracts?|ounces?|barrels?|unzen?)',
+  SO_MANY = `(?<n>one|eine?n?|\\d[\\d.,]*\\d|\\d) (?:${REST} )?(?:of )?(?:my |the |meiner? )?${X}(?:[- ]${REST})?`,
+  SOLD = '(?:sell|close|dump|shut|exit|cash out|get rid of|offload|verkauf(?:e|en)?|schließ(?:e|en)?|mach(?:e)?|weg mit)',
+  LEFT_OVER: readonly RegExp[] = [
+    `${FRONT}(?:keep|hold|leave|behalt(?:e)?|lass(?:e)?) ${ONLY}${SO_MANY},? (?:(?:and|und|but|aber) )?(?:${SOLD} )?(?:(?:the|den|der|die) )?(?:rest|others?|remainder)(?: (?:weg|goes|can go|kann weg|raus|zu|verkaufen|schließen|sell))?${BACK}`,
+    `${FRONT}(?:${SOLD} )?(?:all|everything|alle?s?) (?:but|except(?: for)?|bis auf|außer) ${SO_MANY}(?: (?:verkaufen|weg|schließen))?${BACK}`,
+    `${FRONT}(?:i |ich )?(?:only want to|just want to|only|will|möchte|want to)? ?(?:only |just |nur (?:noch )?)?(?:hold|keep|have|own|behalten|halten|haben) ${ONLY}${SO_MANY}${BACK}`,
+    `${FRONT}(?:ich )?(?:nur(?: noch)?) ${SO_MANY} (?:behalten|halten|haben)${BACK}`,
+  ].map((one) => new RegExp(one, 'iu'));
+export function leftOver(s: Mine, all: readonly Market[], sentence: string): string {
+  if (sentence.length > 120 || s.unread || s.coinsUnread) return sentence;
+  const said = compileSpokenNumbers(sentence),
+    g = LEFT_OVER.map((one) => one.exec(said)?.groups).find((x) => x);
+  if (!g || !/(?<!\p{L})(?:only|just|nur|all|alles?|everything|rest|others?|remainder)(?!\p{L})/iu.test(said)) return sentence;
+  const base = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
+    ids = new Set(take(`my ${g['x']!}`, all).coins.flatMap((c) => c.ms.map((m) => base(m.id)))),
+    p = s.pos.find((one) => ids.has(base(one.market))),
+    c = s.coins.find((one) => ids.has(base(one.market))),
+    left = /^\d/.test(g['n']!) ? parse(g['n']!.replace(',', '.')) : ONE,
+    has = p && !c ? p.size : c && !p ? c.amount : null;
+  // Both of the same name: then it is asked which.
+  if (has === null || left <= ZERO || left >= has) return sentence;
+  return p ? `close ${text(has - left)} of my ${base(p.market)} trade` : `sell ${text(has - left)} of my ${base(c!.market)} coins`;
+}
+
+/** "Sell my Solana coins 10% higher", "buy 200 of Bitcoin 1,000 dollars below the market": at that price. */
+const FAR_OFF = new RegExp(
+  `^(?<f>(?:(?:please|bitte|now|jetzt|then|dann) )*(?:sell|buy|long|short|get|close|verkauf(?:e)?|kauf(?:e)?|schließ(?:e)?)(?!\\p{L})[^;?!]*?),? (?:at |bei |limit |with a limit )?(?:(?<p>\\d+(?:[.,]\\d+)?) ?(?:%|percent|prozent)|${N}) (?<d>higher|above|over|höher|über|drüber|darüber|teurer|lower|below|under|unter|tiefer|drunter|darunter|billiger|cheaper)(?: (?:than )?(?:now|here|(?:the |dem )?(?:current |aktuellen )?(?:market|price|markt|kurs|preis)|jetzt|als jetzt|than now))?${BACK}`,
+  'iu',
+);
+export function farOff(look: Look, all: readonly Market[], sentence: string): string {
+  if (
+    sentence.length > 120 ||
+    /(?<!\p{L})(?:entry|einstieg|stopp?|sl|tp|target|ziel|profit|gewinn|loss|verlust|if|when|wenn|falls|margin)(?!\p{L})/iu.test(sentence)
+  )
+    return sentence;
+  const g = FAR_OFF.exec(compileSpokenNumbers(sentence))?.groups,
+    { coins } = take(sentence, all),
+    m = coins.length === 1 ? coins[0]!.ms.find((one) => look.mark(one.id)) : undefined,
+    mark = m && look.mark(m.id);
+  if (!g || !m || !mark || /\d ?(?:%|percent|prozent)/iu.test(g['f']!)) return sentence;
+  const of = (x: string): bigint => parse(x.replace(/[.,](?=\d{3}(?!\d))/g, '').replace(',', '.')),
+    way = g['p'] ? mul(mark, of(g['p'])) / 100n : of((g['a'] ?? g['b'])!),
+    at = /^(?:higher|above|over|höher|über|drüber|darüber|teurer)$/iu.test(g['d']!) ? mark + way : mark - way;
+  return at > ZERO ? `${g['f']!} at ${text(toStep(m, at))}` : sentence;
 }
 
 export function sized(s: Mine, look: Look, all: readonly Market[], sentence: string): string {
