@@ -47,7 +47,8 @@
   height: 612px;
   overflow: hidden;
   border-radius: 12px;
-  background: #060707;
+  /* On a slow line somebody can be here before the first picture is: the desk, not yet sharp. */
+  background: #060707 url('./behind.webp') center / cover no-repeat;
   &::after {
     content: '';
     position: absolute;

@@ -50,6 +50,14 @@ const watchSize = (tell: () => void): (() => void) => {
     off();
   };
 };
+/** A film, after the pictures of its own page and of the one they go on to. */
+const brings = (one: Page['film']): Promise<string> => {
+  const at = PAGES.findIndex((page) => page.film === one);
+  return film(
+    one,
+    PAGES.slice(at, at + 2).map((page) => page.film),
+  );
+};
 /** The page is drawn at a size of its own; the window is measured in points of the screen. */
 const pageIs = (): number => Number(document.documentElement.style.zoom) || 1;
 
@@ -153,7 +161,7 @@ function Film({
     wanted.current = at;
     paused.current = false;
     try {
-      const src = await film(reel);
+      const src = await brings(reel);
       if (video.current !== v || wanted.current !== at) return;
       if (!v.src) v.src = src;
       if (Math.abs(v.currentTime - at) > 0.02) v.currentTime = at;
@@ -376,8 +384,8 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
     if (!next) return;
     let off = false;
     const soon = setTimeout(() => {
-      const fetches = (): void => void (off || film(next).catch(() => undefined));
-      if (now) film(now).then(fetches, fetches);
+      const fetches = (): void => void (off || brings(next).catch(() => undefined));
+      if (now) brings(now).then(fetches, fetches);
       else fetches();
     }, 60);
     return () => {

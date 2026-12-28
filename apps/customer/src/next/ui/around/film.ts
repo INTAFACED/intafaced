@@ -60,12 +60,33 @@ export function fails(one: Film): boolean {
   here.delete(one);
   return !!src && plays(one);
 }
-/** The address of the film in this page's memory. A film that didn't come is asked for anew the next time. */
-export function film(one: Film): Promise<string> {
+const drawn = new Map<string, Promise<void>>();
+/** Fulfilled once these pictures are here, or won't come. */
+const pictures = (all: readonly Film[]): Promise<unknown> =>
+  Promise.all(
+    all
+      .flatMap(({ first, last }) => [first, last])
+      .map((src) => {
+        let comes = drawn.get(src);
+        if (!comes) {
+          const one = new Image();
+          one.src = src;
+          comes = one.decode().catch(() => void drawn.delete(src));
+          drawn.set(src, comes);
+        }
+        return comes;
+      }),
+  );
+/**
+ * The address of the film in this page's memory. A film that didn't come is asked for anew the next time. `first`: whose pictures go before it. They are
+ * small, and on a slow line a film would leave the page empty that they go on to.
+ */
+export function film(one: Film, first: readonly Film[] = []): Promise<string> {
   let comes = here.get(one);
   if (!comes) {
     const way = new AbortController();
     const mine = (comes = (async () => {
+      await pictures(first);
       const { src, type } = await fits(one),
         answer = await fetch(src, { signal: way.signal });
       taken.set(one, src);
@@ -89,6 +110,7 @@ export function forget(): void {
   only();
   for (const one of here.values()) one.then(URL.revokeObjectURL, () => undefined);
   here.clear();
+  drawn.clear();
   // Whoever opens it again has a new try at what wouldn't play.
   broken.clear();
 }

@@ -283,6 +283,20 @@ it('gives whoever has no account an answer to every press', async () => {
   expect(headline()).toEqual([PAGES[page + 1]!.headline]);
 });
 
+// Catches: a page that stands there empty on a slow line, because a film was asked for before the pictures.
+it('asks for no film before the pictures of its page and of the next one are there', async () => {
+  let come = (): void => undefined;
+  const there = new Promise<void>((ok) => (come = ok));
+  HTMLImageElement.prototype.decode = () => there;
+  await opens(1);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(seen()).toBe('first');
+  await act(async () => come());
+  await passes(100);
+  expect(fetch).toHaveBeenCalled();
+  expect(seen()).toBe('film');
+});
+
 // Catches: films nobody waits for any more holding up the one they look at, on a slow line.
 it('stops a film that is still on its way once they went on', async () => {
   const asked = new Map<string, AbortSignal>();
