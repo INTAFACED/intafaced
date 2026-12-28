@@ -192,7 +192,6 @@ export async function photo(room: HTMLElement, change: (copy: HTMLElement) => vo
   }
   // What Safari gives instead of WebP is without loss too, and larger.
   for (const [type, quality] of [
-    ['image/webp', 1],
     ['image/webp', 0.9],
     ['image/jpeg', 0.85],
   ] as const) {
