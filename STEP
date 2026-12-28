@@ -1,6 +1,4 @@
-const flat = (s) => s.replace(/\s+/g, ' ');
-await page.goto(kit.PUBLIC + '/money'); await kit.settlePage(page); await kit.wait(2500); const c = page.getByRole('button', { name: 'Change', exact: true }).first(); print('MONEY', flat(await page.locator('body').innerText()).match(/Safe money.{0,160}/)?.[0]);
-const ph = await home('phone');
-for (const one of [t, ph]) { const p = one.page; await p.goto(kit.PUBLIC + '/home'); await kit.settlePage(p); await kit.wait(2500); for (let i = 0; i < 4; i++) { const l = p.getByRole('button', { name: 'Later' }).filter({ visible: true }).first(); if (!(await l.count())) break; await l.click(); await kit.wait(1500); }
- const card = flat(await p.locator('.needs').first().innerText().catch(() => 'no card'));
- if (one === t) await p.keyboard.press('Control+k'); else await p.getByRole('button', { name: /Am I safe|Which trade|Search|ask/i }).or(p.getByRole('combobox')).or(p.getByPlaceholder(/./)).filter({ visible: true }).last().tap({ timeout: 6000 }); await kit.wait(800); await p.keyboard.type('did my stop help', { delay: 15 }); await kit.wait(3000); const x = flat(await p.locator('body').innerText()); print(one.size, 'CARD', card.slice(0, 170)); print(one.size, 'ASK', [...x.matchAll(/Your auto-sell sold.{0,120}/g)].map((m) => m[0]).join(' || ')); print(await one.snap('G-lower')); }
+await t.page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await t.settle(); await kit.wait(3000);
+const b = t.page.getByRole('button', { name: /How many charts/ }); await b.click(); await kit.wait(800);
+print('menu', await t.page.evaluate(() => [...document.querySelectorAll('[role=menu] *, [role=dialog] button, [role=listbox] *, [role=menuitem], [role=menuitemradio], [role=option]')].map((x) => (x.getAttribute('aria-label') || x.textContent || '').replace(/\s+/g, ' ').trim()).filter((x) => x && x.length < 40).slice(0, 60).join(' ; ')));
+await t.snap('count-menu');
