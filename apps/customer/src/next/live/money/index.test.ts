@@ -488,8 +488,8 @@ describe('whose money it is', () => {
     expect(together()).toMatchObject({
       ...all,
       lists: [
-        { list: '', equity: '0.00717' },
-        { list: 'xyz', equity: '5975.571126' },
+        { list: '', equity: '0.00717', rate: '1' },
+        { list: 'xyz', equity: '5975.571126', rate: '1' },
       ],
     });
     // One that lies in another dollar coin counts at its price here, and at no price it isn't known.
@@ -506,6 +506,57 @@ describe('whose money it is', () => {
     // One balance behind everything, and the practice exchange, have nothing to add up.
     w.readings.get(key)!.set(ok({ ...main, whole: { known: true, value: '5975.578296' }, dexEquity: { known: true, value: [stocks] } }));
     expect(together()).toBeUndefined();
+  });
+
+  // Catches: 898 USDH taken off $995 as if they were $898, so that $97 was left where $101.49 is.
+  it.each([
+    // 1,000 USDH, and 898 of them behind the isolated trade: 995 − 893.51, and 1,005 − 902.49. 10% of 1,010 is less than both.
+    ['0.995', '101.49'],
+    ['1.005', '102.51'],
+  ])('takes the isolated money off in the same dollars as the worth: a coin at %s leaves %s', async (mark, left) => {
+    const owner = w.owner.read().address!;
+    account(owner, 'ann', '10');
+    const main = { asset: 'USDC-PERP', equity: '50', free: '50', usedMargin: '0', withdrawable: '50' };
+    const says = (asset: string) =>
+      ok({
+        ...main,
+        dexEquity: { known: true, value: [{ dex: 'flx', asset, equity: '1000', usedMargin: '1000' }] },
+        freeOn: [{ dex: 'flx', free: '0' }],
+      });
+    const key = `perps-account-summary:${owner}`;
+    w.answers.set(key, says('USDH'));
+    w.tickers = { 'USDH-USDC': { mark, last: mark, changePct: '0' } };
+    const [money, { behindEach }, { bareTradesLine, bareTradesOf }] = await Promise.all([
+      import('./index'),
+      import('../../base/aside'),
+      import('../../base/bare-trades'),
+    ]);
+    const trade = (market: string, size: string, more: object) =>
+      ({
+        market,
+        side: 'long',
+        size,
+        mark: '100',
+        profit: '0',
+        margin: '102',
+        stop: null,
+        guardsRead: 'known',
+        dollar: 'USDH',
+        ...more,
+      }) as never;
+    const stop = { orderId: 's', trigger: '95', result: null, open: null };
+    const apart = trade('flx:OIL-PERP', '90', { marginMode: 'isolated', margin: '900', profit: '-2', stop });
+    const said = (size: string) => {
+      const now = money.ownAccount.read();
+      const open = [trade('flx:GOLD-PERP', size, { marginMode: 'cross' }), apart];
+      const backingEquity = behindEach('value' in now ? now.value : null, open);
+      return [backingEquity['flx:GOLD-PERP'], bareTradesLine(bareTradesOf(open, { backingEquity, apart: true }))?.cost];
+    };
+    expect(said('10.1')).toEqual([left, '101']);
+    expect(said('20')).toEqual([left, left]);
+    // at no known price there is no sum, never one at 1
+    w.readings.get(key)!.set(says('UNPRICED'));
+    expect(said('10.1')).toEqual([null, null]);
   });
 
   // Catches: an exchange that doesn't answer shown as an account with nothing in it.
