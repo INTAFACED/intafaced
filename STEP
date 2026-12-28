@@ -1,3 +1,5 @@
-await page.getByRole('button', { name: '$100', exact: true }).first().click(); await t.draws(60);
-await t.snap('g-buy-amount');
-print(await page.locator('button:visible').allInnerTexts().then(a=>a.map(x=>x.replace(/\s+/g,' ').trim()).filter(x=>x).filter(x=>!/^\$?\d/.test(x)).slice(0,60)));
+await page.getByRole('button', { name: /^Review/ }).first().click(); await t.draws(90);
+await t.snap('g-buy-review');
+const d = page.locator('dialog[open]:visible, [role=dialog]:visible').first();
+print((await d.innerText().catch(()=>page.locator('body').innerText())).replace(/\s+/g,' ').slice(-900));
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.map(x=>x.replace(/\s+/g,' ').trim()).filter(x=>/Buy|Confirm|Sign|Sell/.test(x))));
