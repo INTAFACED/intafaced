@@ -1,4 +1,7 @@
-await page.getByRole('button', { name: 'Review exits' }).click();
-await page.waitForTimeout(1500);
-print((await page.getByRole('dialog').last().innerText()).slice(0,500).replace(/\s+/g,' '));
-print(await page.getByRole('dialog').last().getByRole('button').evaluateAll(b=>b.map(x=>x.getAttribute('aria-label')||x.innerText)));
+await page.getByRole('dialog').last().getByRole('button', { name: /^Set SOL stop/ }).click();
+await page.waitForTimeout(5000);
+print((await kit.venueBook(user)).orders.length, kit.bookLine(await kit.venueBook(user)));
+await page.goto(kit.PUBLIC + '/home'); await t.settle(); await page.waitForTimeout(3000);
+print('LAPTOP', (await t.ask('can I walk away?')).slice(0,600));
+await t.snap('walk-stop');
+await page.keyboard.press('Escape');
