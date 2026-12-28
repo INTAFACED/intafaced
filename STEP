@@ -1,3 +1,7 @@
-t = await open('phone'); page = t.page;
-await page.goto(new URL('/', page.url()).href); await page.locator('input[aria-label="Search or say what to do"]').waitFor({timeout: 90000}); await page.waitForTimeout(4000);
-print('app callbacks/s, then what this browser could do/s', await page.evaluate(() => new Promise((ok) => { const a = window.__c.raf; setTimeout(() => { const app = Math.round((window.__c.raf - a) / 3); const real = window.__c.raf; let n = 0; const loop = () => { n++; if (n < 100000) window.__id = requestAnimationFrame(loop); }; loop(); setTimeout(() => { cancelAnimationFrame(window.__id); ok({app, frames: Math.round((n - 1) / 2)}); n = 1e9; }, 2000); }, 3000); })));
+t = await open('laptop'); page = t.page;
+const seen = [];
+page.on('websocket', (ws) => { const u = new URL(ws.url()); seen.push(u.host + u.pathname); ws.on('framesent', (f) => { const s = String(f.payload); if (/trades|l2/.test(s)) seen.push('sent ' + s.slice(0, 120)); }); });
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(9000);
+print(await t.snap('d-home'));
+print((await page.evaluate(() => [...document.querySelectorAll('button,a')].map(b => b.textContent.trim() || b.getAttribute('aria-label')).filter(Boolean).slice(0, 60))));
+print(seen.slice(0, 20));
