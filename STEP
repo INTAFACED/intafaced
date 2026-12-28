@@ -1,7 +1,12 @@
-const read = async (tag) => { const b = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(tag, new Date().toISOString(), 'TOTAL:', b.match(/Everything you have.{0,150}/)?.[0]); print(tag, 'CARD:', b.match(/In the last 24 hours.{0,250}/)?.[0]); };
-await read('now');
-while (Date.now() < Date.parse('2026-12-28T17:47:00Z')) await kit.wait(5000);
-await read('after'); await t.snap('after-laptop');
-await page.reload(); await t.settle(); await kit.wait(8000);
-await read('reloaded'); await t.snap('after-reload-laptop');
-for (const q of ['why am I down today', 'what did I pay in fees', 'what happened while I was away', 'what did I make today']) { await page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(4000); print(q, '=>', String(await t.ask(q)).replace(/\n+/g,' | ').slice(0,300)); }
+const SRC = "// on top of cut.js: the record's first point lies at the cut itself\n(() => {\n  if (window.__beginOn) return; window.__beginOn = true;\n  const real = window.fetch.bind(window);\n  window.fetch = async (input, init) => {\n    const res = await real(input, init);\n    const url = decodeURIComponent(String(input?.url ?? input));\n    const cut = Number(localStorage.getItem('cut') || 0);\n    if (!cut || !url.includes('account-history') || !res.ok) return res;\n    let body; try { body = await res.clone().json(); } catch { return res; }\n    const walk = (x) => {\n      if (Array.isArray(x)) {\n        if (x.length && x.every((p) => p && typeof p.at === 'string' && typeof p.value === 'string'))\n          return Date.parse(x[0].at) > cut + 1000 ? [{ ...x[0], at: new Date(cut).toISOString() }, ...x] : x;\n        return x.map(walk);\n      }\n      if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, walk(v)]));\n      return x;\n    };\n    return new Response(JSON.stringify(walk(body)), { status: res.status, headers: res.headers });\n  };\n})();\n";
+await page.context().addInitScript({ content: SRC });
+const read = async (tag) => { const b = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(tag, new Date().toISOString(), 'TOTAL:', b.match(/Everything you have.{0,90}/)?.[0]); print(tag, 'CARD:', b.match(/In the last 24 hours.{0,200}/)?.[0]); };
+await page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(9000);
+await read('since'); await t.snap('since-laptop');
+for (const q of ['why am I down today', 'what did I pay in fees', 'what happened while I was away']) { await page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(6000); print(q, '=>', String(await t.ask(q)).replace(/\n+/g,' | ').slice(0,300)); }
+const p = await home('phone');
+await p.page.context().addInitScript({ content: (await (await import('node:fs/promises')).readFile('/tmp/look-19847/s/cut.js','utf8')) + '\nglobalThis.__cutSrc();' });
+await p.page.context().addInitScript({ content: SRC });
+await p.page.evaluate((v) => localStorage.setItem('cut', v), String(Date.parse('2026-12-28T17:45:20Z')));
+await p.page.goto(kit.PUBLIC + '/home'); await p.settle(); await kit.wait(9000);
+print('PHONE', (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900)); await p.snap('since-phone');
