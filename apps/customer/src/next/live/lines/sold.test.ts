@@ -222,7 +222,7 @@ describe('“What did my stop save me?”', () => {
         'Dein Auto-Verkauf hat bei 49.000 USD verkauft. Der Kurs ist jetzt für deine 1,5 BTC um 240,00 USD niedriger.',
       );
       expect(search(question, lower, '49000').says).toBe(
-        'Dein Auto-Verkauf hat bei 49.000 USD verkauft. Der Kurs ist jetzt nicht niedriger.',
+        'Dein Auto-Verkauf hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt nicht niedriger.',
       );
       expect(search(question, [], '49000').says).toBe('In den letzten 12 Stunden hat kein Auto-Verkauf verkauft.');
       expect(search(question, 'unread', '49000').says).toBe('Das kann ich gerade nicht sagen.');
@@ -235,15 +235,25 @@ describe('“What did my stop save me?”', () => {
   });
 
   const ask = 'What did my stop save me?';
-  // Catches: silence, or an amount, where the price isn't lower, and "isn't lower" for one that is, by less than a cent.
-  it('says at what price it sold when the price isn’t lower', () => {
-    for (const mark of ['49000', '52000'])
-      expect(search(ask, lower, mark).says).toBe('Your auto-sell sold at $49,000. The price isn’t lower now.');
-    expect(search(ask, lower, '48999.999').says).toBe(
-      'Your auto-sell sold at $49,000. The price is now less than a cent lower for your 1.5 BTC.',
-    );
-    const parts = [part('a', '1', '49000', { positionBefore: '1.5' }), part('b', '0.5', '48970')];
-    expect(search(ask, parts, '50000').says).toBe('Your auto-sell sold at $48,990 on average. The price isn’t lower now.');
+  const parts = [part('a', '1', '49000', { positionBefore: '1.5' }), part('b', '0.5', '48970')];
+  const [en, de] = [ask, 'hat mein Stop geholfen'];
+  // Catches: silence, or an amount, where the price isn't lower, "isn't lower" for one that is, by less than a cent, and an answer that
+  // leaves out which coin was sold (#19799).
+  it.each([
+    [en, lower, '49000', 'Your auto-sell sold 1.5 BTC at $49,000. The price isn’t lower now.'],
+    [en, lower, '52000', 'Your auto-sell sold 1.5 BTC at $49,000. The price isn’t lower now.'],
+    [en, parts, '50000', 'Your auto-sell sold 1.5 BTC at $48,990 on average. The price isn’t lower now.'],
+    [en, lower, '48999.999', 'Your auto-sell sold 1.5 BTC at $49,000. The price is now less than a cent lower for that size.'],
+    [de, lower, '49000', 'Dein Auto-Verkauf hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt nicht niedriger.'],
+    [de, parts, '50000', 'Dein Auto-Verkauf hat 1,5 BTC im Schnitt bei 48.990 USD verkauft. Der Kurs ist jetzt nicht niedriger.'],
+    [
+      de,
+      lower,
+      '48999.999',
+      'Dein Auto-Verkauf hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt für diese Menge um weniger als einen Cent niedriger.',
+    ],
+  ])('says what it sold and at what price: “%s”, %#', (question, fills, mark, words) => {
+    expect(search(question, fills, mark).says).toBe(words);
   });
 
   // Catches: "none" although a short was closed, a part was sold, or nobody can tell what an order was.
@@ -279,6 +289,10 @@ describe('“What did my stop save me?”', () => {
       const covered = cover(search(question, [part('a', '1200.5', '49000')], '46000').says!);
       expect(covered).toMatch(/••••.*••••.*••••/);
       expect(covered).not.toMatch(/\d/);
+      // Here the size stands in the first sentence.
+      const higher = cover(search(question, [part('a', '1200.5', '49000')], '49000').says!);
+      expect(higher).toMatch(/••••.*••••/);
+      expect(higher).not.toMatch(/\d/);
     }
   });
 });
