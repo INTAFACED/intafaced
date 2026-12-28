@@ -201,8 +201,8 @@ interface Soft {
   readonly layers: readonly { readonly it: HTMLCanvasElement; readonly sigma: number }[];
   readonly last: Field;
 }
-/** One picture, ever softer. `w` and `h` are the size it is seen at. */
-function softens(p: Picture, w: number, h: number, soft: number, end: Omit<Tone, 'k'>, warm: number): Soft {
+/** One picture, ever softer. `w` and `h` are the size it is seen at. It stops after every piece of work, so whoever isn't in a hurry lets the page draw between. */
+function* softening(p: Picture, w: number, h: number, soft: number, end: Omit<Tone, 'k'>, warm: number): Generator<void, Soft> {
   // It is never larger than the picture itself. The first step is the browser's own: made small and large again, it is a little soft.
   const dpr = Math.min(devicePixelRatio || 1, 2, sizeOf(p)[0] / w),
     sharp = canvas(w * dpr, h * dpr),
@@ -210,8 +210,10 @@ function softens(p: Picture, w: number, h: number, soft: number, end: Omit<Tone,
     by = Math.max(4, w / 360),
     small = canvas(w / by, h / by);
   fills(sharp, p);
+  yield;
   // Each from the one before: the picture is unpacked only once.
   fills(slight, sharp);
+  yield;
   const { data } = fills(small, sharp).getImageData(0, 0, small.width, small.height),
     first = new Float32Array(small.width * small.height * 3);
   for (let i = 0, at = 0; i < first.length; i += 3, at += 4) {
@@ -227,6 +229,7 @@ function softens(p: Picture, w: number, h: number, soft: number, end: Omit<Tone,
     { it: slight, sigma: 1.7 },
   ];
   let red = 1;
+  yield;
   for (const sigma of [0.19, 0.36, 0.62, 1].map((k) => Math.max(k * soft, k < 0.2 ? by * 0.6 : 0))) {
     while (is / px > 1.5) {
       field = half(field);
@@ -261,8 +264,16 @@ function softens(p: Picture, w: number, h: number, soft: number, end: Omit<Tone,
     field = softer(field, Math.sqrt(Math.max(0, sigma * sigma - is * is)) / px);
     is = sigma;
     layers.push({ it: drawn(field, { lift: 1 + (end.lift - 1) * k, colour: 1 + (end.colour - 1) * k, k }), sigma });
+    yield;
   }
   return { layers, last: field };
+}
+function softens(...of: Parameters<typeof softening>): Soft {
+  const works = softening(...of);
+  for (;;) {
+    const { done, value } = works.next();
+    if (done) return value;
+  }
 }
 /** How much of layer `i` is seen when the picture is `sigma` soft. Each lies on the one before it, so together they are never less than whole. */
 const seen = (layers: Soft['layers'], i: number, sigma: number): number => (i ? span(sigma, layers[i - 1]!.sigma, layers[i]!.sigma) : 1);
@@ -444,10 +455,80 @@ function stretched(it: HTMLCanvasElement, x: number, y: number): HTMLCanvasEleme
   return it;
 }
 
+// ---------------------------------------------------------------- what the glass shows
+
+/** What a filter of the browser makes of a colour. */
+const filtered = (
+  r: number,
+  g: number,
+  b: number,
+  { saturate, brightness }: { saturate: number; brightness: number },
+): [number, number, number] => {
+  const grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return [r, g, b].map((v) => cut((grey + (v - grey) * saturate) * brightness, 0, 255)) as [number, number, number];
+};
+/**
+ * The desk as the glass shows it, for the pane and its two edges, worked out once. Behind a filter the browser would work it out anew for every picture for as
+ * long as anything moves there, and the soft desk always drifts. So each of them has its own copy of the ground, which moves with the ground.
+ */
+function copies({ w, h, of }: Field, wide: number, size: number): HTMLElement[] {
+  const seen = new Float32Array(of.length);
+  for (let i = 0; i < of.length; i += 3) seen.set(toned(of, i, { lift: LIFT, colour: COLOUR, k: 1 }), i);
+  const behind = softer({ w, h, of: seen }, ((GLASS.behind.blur * size) / (1 + CLOSER) / wide) * w).of;
+  return [null, ...GLASS.bands].map((band) => {
+    const shows = (r: number, g: number, b: number): [number, number, number] => {
+        const pane = filtered(r, g, b, GLASS.behind);
+        return band ? filtered(...pane, band) : pane;
+      },
+      it = canvas(w, h),
+      c = it.getContext('2d')!,
+      to = c.createImageData(w, h);
+    for (let i = 0, at = 0, g = 0; i < behind.length; i += 3, at += 4) {
+      const grain = GRAIN[g++ & 8191]! * 0.7;
+      shows(behind[i]!, behind[i + 1]!, behind[i + 2]!).forEach((v, n) => (to.data[at + n] = v + grain));
+      to.data[at + 3] = 255;
+    }
+    c.putImageData(to, 0, 0);
+    const all = document.createElement('span'),
+      page = document.createElement('span'),
+      ground = document.createElement('span'),
+      holds = document.createElement('span'),
+      shade = document.createElement('i'),
+      tint = document.createElement('u');
+    all.className = 'en-behind';
+    ground.className = 'en-copy';
+    holds.className = 'en-holds';
+    holds.style.scale = String(1 + CLOSER);
+    shade.className = 'ar-shade';
+    tint.style.background = `linear-gradient(178deg, ${GLASS.tint
+      .map(
+        ([at, r, g, b, much]) =>
+          `rgba(${(band ? filtered(r, g, b, band) : [r, g, b]).map((v) => v.toFixed(1)).join(', ')}, ${much}) ${at * 100}%`,
+      )
+      .join(', ')})`;
+    holds.append(it);
+    ground.append(holds);
+    page.append(ground, shade);
+    all.append(page, tint);
+    return all;
+  });
+}
+/** Each copy is as large as the page and lies where the page lies, whatever size the window has. */
+function lies(all: readonly HTMLElement[]): void {
+  for (const one of all) {
+    const glass = one.closest<HTMLElement>('.ar-window'),
+      at = one.closest('.ar')?.getBoundingClientRect(),
+      page = one.firstElementChild as HTMLElement;
+    if (!glass?.offsetWidth || !at) continue;
+    const size = glass.currentCSSZoom ?? glass.getBoundingClientRect().width / glass.offsetWidth;
+    Object.assign(page.style, { zoom: String(1 / size), width: `${at.width}px`, height: `${at.height}px` });
+  }
+}
+
 // ---------------------------------------------------------------- the way in
 
 /** What stands behind the glass moves a little against the hand, so one feels that it is behind it. */
-function leans(ground: HTMLElement): () => void {
+function leans(grounds: readonly HTMLElement[]): () => void {
   const off = new AbortController(),
     is = [0, 0],
     to = [0, 0];
@@ -457,7 +538,7 @@ function leans(ground: HTMLElement): () => void {
     const by = 1 - Math.exp(-Math.min(0.05, (now - before) / 1000 || 0.016) * 4.5);
     before = now;
     for (const i of [0, 1]) is[i]! += (to[i]! - is[i]!) * by;
-    ground.style.translate = `${is[0]!.toFixed(2)}px ${is[1]!.toFixed(2)}px`;
+    for (const one of grounds) one.style.translate = `${is[0]!.toFixed(2)}px ${is[1]!.toFixed(2)}px`;
     runs = Math.hypot(to[0]! - is[0]!, to[1]! - is[1]!) > 0.02 ? requestAnimationFrame(draw) : 0;
   };
   addEventListener(
@@ -601,6 +682,13 @@ export function enters({ root, desk, glass, words, shade, dark }: Enters): Way {
   (own.at(-1) ?? cast).after(stack, glint);
   glass.classList.add('en-comes');
   root.prepend(ground);
+  const behind = copies(last, at.width, is.width / w),
+    grounds = [ground, ...behind.map((one) => one.querySelector<HTMLElement>('.en-copy')!)],
+    fits = (): void => void requestAnimationFrame(() => lies(behind));
+  own.slice(0, behind.length).forEach((one, i) => one.prepend(behind[i]!));
+  glass.dataset['lit'] = '';
+  lies(behind);
+  addEventListener('resize', fits);
 
   const run = (el: HTMLElement, what: PropertyIndexedKeyframes, ms = ENTERS_MS): void =>
     void runs.push(el.animate(what, { duration: ms, fill: 'both', easing: 'linear' }));
@@ -630,8 +718,9 @@ export function enters({ root, desk, glass, words, shade, dark }: Enters): Way {
     runs.push(
       one.animate(
         [
-          { opacity: 0, offset: 0 },
-          { opacity: 0, offset: FROM - 0.02 },
+          // Not quite nothing, so it is drawn long before it is seen.
+          { opacity: 0.001, offset: 0 },
+          { opacity: 0.001, offset: FROM - 0.02 },
           { opacity: much, offset: FROM - 0.02 },
           { opacity: much, offset: 1 },
         ],
@@ -689,9 +778,18 @@ export function enters({ root, desk, glass, words, shade, dark }: Enters): Way {
     for (const { it } of soft.layers.slice(0, -1)) it.remove();
     holds.style.scale = String(1 + CLOSER);
     for (const one of runs) one.cancel();
-    ground.classList.add('en-drifts');
-    stops = leans(ground);
+    for (const one of grounds) one.classList.add('en-drifts');
+    stops = leans(grounds);
   };
+  // Everything lies there and is drawn once before anything moves: the first picture is the dearest, and in the middle of the way it would be missed.
+  for (const one of runs) one.pause();
+  const goes = (): void => {
+    clearTimeout(late);
+    if (!over) for (const one of runs) if (one.playState === 'paused') one.play();
+  };
+  // Nothing is drawn where nobody looks, and that must not hold it up.
+  const late = setTimeout(goes, 250);
+  requestAnimationFrame(() => requestAnimationFrame(goes));
   return {
     rests: Promise.allSettled(runs.map((one) => one.finished)).then(rest),
     finish() {
@@ -702,9 +800,15 @@ export function enters({ root, desk, glass, words, shade, dark }: Enters): Way {
       }
     },
     off() {
+      clearTimeout(late);
       rest();
       stops();
+      removeEventListener('resize', fits);
       ground.remove();
+      for (const one of behind) {
+        one.closest<HTMLElement>('.ar-window')?.removeAttribute('data-lit');
+        one.remove();
+      }
     },
   };
 }
@@ -716,9 +820,18 @@ export function enters({ root, desk, glass, words, shade, dark }: Enters): Way {
 export function carries(from: ParentNode, to: HTMLElement): void {
   const ground = from.querySelector<HTMLElement>('.en-ground');
   if (!ground) return;
-  const times = ground.getAnimations({ subtree: true }).map((one) => one.currentTime);
-  to.prepend(ground);
-  ground.getAnimations({ subtree: true }).forEach((one, i) => (one.currentTime = times[i] ?? null));
+  const moves = (one: HTMLElement, into: Element): void => {
+    const times = one.getAnimations({ subtree: true }).map((run) => run.currentTime);
+    into.prepend(one);
+    one.getAnimations({ subtree: true }).forEach((run, i) => (run.currentTime = times[i] ?? null));
+  };
+  const glass = to.querySelector<HTMLElement>('.ar-window'),
+    behind = [...from.querySelectorAll<HTMLElement>('.en-behind')];
+  moves(ground, to);
+  if (!glass || !behind.length) return;
+  behind.forEach((one, i) => moves(one, glass.children[i]!));
+  glass.dataset['lit'] = '';
+  lies(behind);
 }
 
 // ---------------------------------------------------------------- the button
@@ -811,10 +924,23 @@ export interface Grows {
 /** The page's first picture, ever softer. Made while the welcome stands there and nothing moves. */
 export interface Ahead {
   readonly layers: Soft['layers'];
+  readonly veil: HTMLElement;
 }
-export const ahead = (first: Picture, w: number, h: number): Ahead => ({
-  layers: softens(first, w, h, 20, { lift: 1.12, colour: 0.8 }, 0.3).layers,
-});
+/** In small pieces, with a picture of the screen between any two. Null: `on` said that nobody needs it any more. */
+export async function ahead(first: Picture, w: number, h: number, on: () => boolean): Promise<Ahead | null> {
+  const works = softening(first, w, h, 20, { lift: 1.12, colour: 0.8 }, 0.3);
+  for (;;) {
+    const { done, value } = works.next();
+    if (done) {
+      const veil = document.createElement('div');
+      veil.className = 'en-veil';
+      veil.append(...value.layers.map(({ it }) => it));
+      return { layers: value.layers, veil };
+    }
+    await new Promise((next) => setTimeout(next, 20));
+    if (!on()) return null;
+  }
+}
 
 /** More than this never passes between two pictures of the way. */
 const LATE_MS = 50;
@@ -824,7 +950,6 @@ export function grows({ glass, from, hello, page, screen, bar, soft, back }: Gro
     [W, H] = back ? from : [w, h],
     [a, b] = back ? [w, h] : from,
     whole = GROWS_MS / 1000,
-    veil = document.createElement('div'),
     /** How large it is: 0 the small one, 1 the large one. */
     k = (s: number): number => (back ? way(s, GROWS_FIRM, whole) : 1 - way(s, GROWS_FIRM, whole)),
     run = (el: HTMLElement, what: PropertyIndexedKeyframes): void =>
@@ -884,9 +1009,8 @@ export function grows({ glass, from, hello, page, screen, bar, soft, back }: Gro
     opacity: frames(GROWS_MS, (s) => (back ? 1 - smooth(span(s, 0.1, 0.4)) : smooth(span(s, 0.02, 0.22)))),
   });
   if (soft) {
-    veil.className = 'en-veil';
-    veil.append(...soft.layers.map(({ it }) => it));
-    screen.append(veil);
+    // It lies there already where there was time, so the screen has it.
+    if (soft.veil.parentNode !== screen) screen.append(soft.veil);
     // It comes into focus with the pane, and stays soft for as long as the pane still cuts anything off: nobody reads half of a number.
     const sigma = (s: number): number => 20 * (back ? smooth(span(s, 0, 0.3)) : Math.sqrt(1 - k(s)));
     const opaque = seens(soft.layers, GROWS_MS, sigma);
@@ -918,7 +1042,7 @@ export function grows({ glass, from, hello, page, screen, bar, soft, back }: Gro
     if (over) return;
     over = true;
     cancelAnimationFrame(draws);
-    veil.remove();
+    soft?.veil.remove();
     for (const one of runs) one.cancel();
   };
   return {

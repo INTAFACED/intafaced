@@ -44,6 +44,7 @@ beforeEach(() => {
     const one = partial<Animation>({
       pause: () => undefined,
       cancel: () => undefined,
+      play: () => undefined,
       finish: () => undefined,
       finished: Promise.resolve(partial<Animation>({})),
     });
@@ -347,6 +348,24 @@ it.each(['refuses', 'hangs', 'breaks', 'never begins', 'reduced motion'] as cons
   },
 );
 
+// Catches: six seconds of nothing after they pressed, where the desk still waits for its prices.
+it.each(['Skip', 'Escape', 'Skip on a page', 'Open my desk'])(
+  'says that the desk is on its way after “%s”, and opens it as it is after two seconds',
+  async (how) => {
+    await opens(how === 'Skip on a page' ? 2 : how === 'Open my desk' ? PAGES.length : 0);
+    document.querySelector('.summit .box')!.innerHTML = '<div class="boxHost"><div class="pending"></div></div>';
+    const said = () => live('.ar-opens').length;
+    if (how === 'Escape') await key('Escape');
+    else await press(how.startsWith('Skip') ? 'Skip' : how);
+    await passes(200);
+    expect([said(), !!document.querySelector('.ar')]).toEqual([0, true]);
+    await passes(200);
+    expect(said()).toBe(1);
+    await passes(1_700);
+    expect(around.read()).toBeNull();
+  },
+);
+
 // Catches: a desk that stays over everything, or drawn smaller, after it stood in the window.
 it.each(['Escape', 'Open my desk'])('leaves nothing on the desk that stood in the window when it ends with %s', async (how) => {
   const page = PAGES.findIndex((one) => one.tries) + 1;
@@ -417,6 +436,21 @@ it.each([8_000, 25_000])('plays a film from its beginning when it comes only aft
   await act(async () => comes());
   await passes(100);
   expect([played.length, seen(), film().currentTime]).toEqual([1, 'film', 0]);
+});
+
+// Catches: a film that breaks off in the middle and begins anew, or gives up although there is another file of it.
+it('goes on from the same second with the other file of a film that breaks off', async () => {
+  await opens(1);
+  const one = film();
+  one.currentTime = 7.5;
+  await act(async () => void one.dispatchEvent(new Event('error')));
+  await passes(100);
+  expect([seen(), film().currentTime]).toEqual(['film', 7.5]);
+  const asked = vi.mocked(fetch).mock.calls.map(([src]) => src);
+  for (const { src } of REEL.files) expect(asked.filter((it) => it === src)).toHaveLength(1);
+  await act(async () => void one.dispatchEvent(new Event('error')));
+  await passes(100);
+  expect(seen()).toBe('finished');
 });
 
 // Catches: steps and “Play” that do nothing after a film broke for good.

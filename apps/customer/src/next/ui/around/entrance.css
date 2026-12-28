@@ -13,6 +13,28 @@
 .en-holds {
   will-change: scale;
 }
+/* The same behind the glass, as the glass shows it: worked out once, where a filter would do it for every picture. */
+.en-behind,
+.en-behind > u,
+.en-copy,
+.en-copy > .en-holds {
+  position: absolute;
+  inset: 0;
+}
+.en-behind {
+  overflow: hidden;
+  border-radius: inherit;
+  & > span {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+  }
+}
+.ar-window[data-lit] > :is(.pane, .edge) {
+  backdrop-filter: none;
+  background: none;
+}
 .en-holds > canvas {
   width: 100%;
   height: 100%;
