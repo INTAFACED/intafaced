@@ -16,8 +16,9 @@ const MOST_UNANSWERED = 25;
 const ANSWERS_MS = 1_000;
 /** After this long no answer is waited for any more. */
 const FORGOTTEN_MS = 10_000;
-/** What was never answered was refused, because the address was full. It is asked for again this often, until there is room. */
-const REFUSED_AGAIN_MS = 20_000;
+/** What was never answered was refused, because the address was full. It is asked for again late in each minute, until there is room. */
+const REFUSED_AGAIN_MS = 52_000;
+const MINUTE_MS = 60_000;
 
 /** Whatever one connection says, another one has said by then. External: two of twelve were never more than 0.3 seconds apart (28 Dec 2026). */
 export const SEEN_BY_BOTH_MS = 5_000;
@@ -87,8 +88,8 @@ export class Line {
   private readonly queues: Readonly<Record<'first' | 'rest', Message[]>> = { first: [], rest: [] };
   /** Messages the exchange has not answered yet, the oldest first: it answers them in turn. */
   private sent: readonly Sent[] = [];
-  /** What the exchange refused, and since when. A book has its own way of being asked for again. */
-  private readonly refused: Sent[] = [];
+  /** What the exchange refused. A book has its own way of being asked for again. */
+  private refused: readonly Sent[] = [];
   private asksAgain = false;
 
   constructor(private readonly options: LineOptions) {
@@ -185,10 +186,10 @@ export class Line {
     }
     const old = this.sent.filter(({ atMs }) => now - atMs >= FORGOTTEN_MS);
     this.sent = this.sent.filter(({ atMs }) => now - atMs < FORGOTTEN_MS);
-    for (const one of old) if (one.message.wanted.type !== 'l2' && this.isOpen(one)) this.refused.push({ message: one.message, atMs: now });
-    while (now - (this.refused[0]?.atMs ?? now) >= REFUSED_AGAIN_MS) {
-      const one = this.refused.shift();
-      if (one && this.isOpen(one)) this.enqueue('subscribe', one.message.wanted);
+    this.refused = [...this.refused, ...old.filter(({ message }) => message.wanted.type !== 'l2')].filter(this.isOpen);
+    if (now % MINUTE_MS >= REFUSED_AGAIN_MS) {
+      for (const { message } of this.refused) this.enqueue('subscribe', message.wanted);
+      this.refused = [];
     }
     this.flush(now);
   }

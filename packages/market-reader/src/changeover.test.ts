@@ -78,6 +78,8 @@ class Exchange {
   readonly books = new Map<string, State[]>(COINS.map((coin) => [coin, [{ time: START - 1_000, no: 2 }]]));
   readonly trades = new Map(COINS.map((coin) => [coin, [{ id: 0, time: START - 60_000 }]]));
   mark = 100;
+  /** The last change of each book. */
+  private readonly changes = new Map<string, unknown>();
   /** Every mark the quick prices have said. */
   readonly marks = [100];
   private rests = 0;
@@ -125,8 +127,12 @@ class Exchange {
     this.most = Math.max(this.most, this.subscriptions);
     connection.say('subscriptionResponse', { method, subscription });
     if (method === 'unsubscribe') return;
-    if (type === 'l2') connection.say('l2', this.whole(coin));
-    else if (type === 'trades') connection.say('trades', this.trades.get(coin)!.slice(-30).map(this.tradeOf(coin)));
+    if (type === 'l2') {
+      connection.say('l2', this.whole(coin));
+      // External: the change that made it can come after it, under the same time.
+      const change = this.changes.get(coin);
+      if (change && this.roll() < 0.5) connection.say('l2', change);
+    } else if (type === 'trades') connection.say('trades', this.trades.get(coin)!.slice(-30).map(this.tradeOf(coin)));
     else if (type === 'activeAssetCtx') connection.say(type, { coin, ctx: this.ctx() });
     else if (type === 'assetCtxs') connection.say(type, { dex, ctxs: COINS.map(() => this.ctx()) });
     else connection.say(type, this.quick(COINS));
@@ -143,7 +149,9 @@ class Exchange {
         states.push(next);
         const gone = bidsOf(last).findIndex(({ px }) => px === bidOf(last.no - 1).px);
         const { px: p, sz: s } = bidOf(next.no);
-        this.tell(`l2:${coin}`, 'l2', { u: { c: coin, t: now, r: [[gone], []], l: [[{ p, s }], []] } });
+        const change = { u: { c: coin, t: now, r: [[gone], []], l: [[{ p, s }], []] } };
+        this.changes.set(coin, change);
+        this.tell(`l2:${coin}`, 'l2', change);
       }
       if (this.roll() < 0.3) {
         const trade = { id: (this.lastId += 1), time: now };
@@ -313,7 +321,7 @@ describe('before the exchange ends a connection, another one takes over', () => 
     const { exchange, reader, told, pass, steady, both } = all;
     exchange.limit = both;
     await pass(4 * CHANGE_MS);
-    await pass(20_000, () => exchange.open.length === 1 && exchange.subscriptions === steady);
+    await pass(60_000, () => exchange.open.length === 1 && exchange.subscriptions === steady);
     whole(all);
     expect(told).toMatchObject({ away: [], warned: [] });
     expect(reader.status()).toMatchObject({ restarts: 0, away: [], subscriptions: steady });
@@ -702,6 +710,21 @@ describe('one address holds no more than it may', () => {
     expect(away).toEqual([]);
   });
 
+  // Catches: a change that always takes the last place at the address from a copy beside this one, which asks again for what it needs late in a minute.
+  it('and nothing is held twice in the last seconds of a minute', async () => {
+    const { at, changed, settled, more, until } = await copiesOf(1, 250, 20);
+    more();
+    await until(700, changed);
+    const late: number[] = [];
+    await until(300, () => {
+      if (Date.now() % 60_000 >= 52_000) late.push(at.count);
+      return settled();
+    });
+    expect(settled()).toBe(true);
+    expect(late.length).toBeGreaterThan(5);
+    expect(new Set(late)).toEqual(new Set([at.count]));
+  });
+
   // Catches: a second connection that is of no use, and holds a place somebody beside us may need.
   it('and a second one goes at once when there is no room for all it needs', async () => {
     const { at, changed, until } = await copiesOf(1, 60, 20);
@@ -761,13 +784,14 @@ describe('while two connections are open', () => {
     const { exchange, reader, told, pass, steady, both } = all;
     exchange.spoil = (one) => ((one.silent = 'l2:M1'), (one.instead = () => instead(one)));
     await pass(3 * CHANGE_MS, () => reader.status().changes === 1);
-    await pass(20_000);
     const [first, other] = exchange.connections;
+    await pass(60_000, () => first!.held.size === 1);
+    await pass(15_000);
     expect([...first!.held]).toEqual(['l2:M1']);
     whole(all);
     expect(told.away).toEqual([]);
     other!.silent = null;
-    await pass(30_000, () => exchange.open.length === 1);
+    await pass(60_000, () => exchange.open.length === 1);
     await pass(1_000);
     expect(other!.ended).toBe(false);
     whole(all);
@@ -796,7 +820,7 @@ describe('while two connections are open', () => {
     exchange.limit = steady + 2;
     exchange.spoil = (one) => (one.silent = 'l2:M1');
     await pass(3 * CHANGE_MS, () => reader.status().changes === 1);
-    await pass(90_000);
+    await pass(150_000);
     expect(exchange.refused).toBeGreaterThan(0);
     expect([...exchange.connections[0]!.held]).toEqual(['l2:M1']);
     expect(told.away).toEqual([]);

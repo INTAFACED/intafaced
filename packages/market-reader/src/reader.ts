@@ -96,6 +96,12 @@ const MOST_ON_BOTH = 4;
 /** One that didn't come over by then stays where it was and is tried again after the others. */
 const MOVE_MS = 10_000;
 const MOVING_MS = 1_200_000;
+/**
+ * They begin only this early in a minute. In the rest of it every copy at the address asks again for what was refused (`REFUSED_AGAIN_MS`), so that a
+ * change elsewhere never keeps the last place from what somebody needs.
+ */
+const MOVES_OF_A_MINUTE_MS = 40_000;
+const MINUTE_MS = 60_000;
 const MOST_FUNDING_PAGES = 20;
 const FUNDING_SETTLE_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -922,7 +928,7 @@ export class MarketReader {
       leaving.asked.delete(key);
       leaving.asked.set(key, wanted);
     }
-    if (now < this.movesAtMs) return;
+    if (now < this.movesAtMs || now % MINUTE_MS >= MOVES_OF_A_MINUTE_MS) return;
     const waiting = [...leaving.asked].filter(([key]) => !this.moves.has(key));
     // What was just stopped still counts at the exchange until it says so.
     const room = Math.max(0, this.movesAtOnce - this.moves.size - line.stopping - leaving.stopping);
@@ -997,6 +1003,8 @@ export class MarketReader {
     coin.awaitsWhole = false;
     coin.renewAtMs = now + QUIET_BOOK_MS;
     for (const book of move.books.slice(told + 1)) if (told >= 0 || held === null || book.timeMs > held.timeMs) this.takeBook(coin, book);
+    // External: a whole book can come with the change that made it, which only that one knows to leave out. So what comes next is put on its own.
+    if (told === move.books.length - 1) coin.book = last;
   }
 
   /** The old line ends. A book it still carried is away until the new one has it, the rest is asked for anew, and a chart reads again what was traded. */
