@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dec } from '../../data/decimal';
 import type { VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
-import type { VenueArrival, VenuePosition } from '../../features/trade/venue-api';
+import type { VenueArrival, VenueMarket, VenuePosition } from '../../features/trade/venue-api';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 
 const w = vi.hoisted(() => {
@@ -239,11 +239,12 @@ it('says that newer orders are on their way right after an order left, and that 
 it('names the coin that a trade counts in where that is not USDC, and that nobody read it', () => {
   const trade = (symbol: string) =>
     ({ symbol, side: 'long', size: '1', entryPrice: '1', markPrice: '1', unrealisedPnl: '0', marginMode: 'isolated', margin: '1', leverageBps: 10_000, liquidationPrice: { known: false } }) as VenuePosition; // prettier-ignore
-  const market = (marginAccount: object) => ({ symbol: 'flx:OIL-PERP', marginAccount }) as unknown as Parameters<typeof positionOf>[3];
-  const told = (symbol: string, rules: Parameters<typeof positionOf>[3]) =>
+  const market = (marginAccount: VenueMarket['marginAccount']) => ({ symbol: 'flx:OIL-PERP', marginAccount }) as VenueMarket;
+  const counts = (collateralAsset: string) => market({ known: true, value: { name: 'TEST', collateralAsset, marginMode: 'cross' } });
+  const told = (symbol: string, rules: VenueMarket | undefined) =>
     positionOf(trade(symbol), { missing: 'loading' }, null, rules, null).dollar;
-  expect(told('flx:OIL-PERP', market({ known: true, value: { collateralAsset: 'USDH' } }))).toBe('USDH');
-  expect(told('xyz:TSLA-PERP', market({ known: true, value: { collateralAsset: 'USDC' } }))).toBeUndefined();
+  expect(told('flx:OIL-PERP', counts('USDH'))).toBe('USDH');
+  expect(told('xyz:TSLA-PERP', counts('USDC'))).toBeUndefined();
   // the practice exchange names none: everything lies in the one balance there
   expect(told('xyz:TSLA-PERP', market({ known: false }))).toBeUndefined();
   expect([told('flx:OIL-PERP', undefined), told('BTC-PERP', undefined)]).toEqual([null, undefined]);
