@@ -1,6 +1,0 @@
-const phone = await home('phone');
-await kit.wait(4000);
-for (const [n, one] of [['laptop', t], ['phone', phone]]) for (const q of ['what would a $1,000 trade cost me', 'what does a $1,000 BTC trade cost', 'how much are the fees for $5000', 'what does a trade cost']) {
-  await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(2500);
-  print(n, q, '=>', String(await one.ask(q).catch((e) => 'NOTHING ' + String(e).slice(0, 60))).slice(0, 330)); if (/^what would/.test(q)) await one.snap('trade-cost');
-}
