@@ -1,0 +1,64 @@
+const cp = process.getBuiltinModule('node:child_process'), fs = process.getBuiltinModule('node:fs'), crypto = process.getBuiltinModule('node:crypto');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ask = async (route, body) => {
+  const r = await fetch(kit.here.exchange + route, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+  return r.ok ? r.json() : { http: r.status, body: (await r.text()).slice(0, 200) };
+};
+const sh = (s) => cp.execSync(s, { encoding: 'utf8' }).trim();
+print('version', sh('git rev-parse --short HEAD'), '|', sh("grep -m1 'model name' /proc/cpuinfo | cut -d: -f2"), '|', sh('nproc'));
+const procs = () => { const all = JSON.parse(fs.readFileSync(`${process.env.LOCAL_STACK_STATE}/run/processes.json`, 'utf8')); const by = {}; for (const [n, p] of Object.entries(all)) if (p?.pid) (by[p.pid] ??= []).push(n); return by; };
+const ticks = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); const f = s.slice(s.lastIndexOf(')') + 2).split(' '); return (Number(f[11]) + Number(f[12])) / 100; } catch { return NaN; } };
+const rss = (pid) => { try { return Math.round(Number(/VmRSS:\s+(\d+)/.exec(fs.readFileSync(`/proc/${pid}/status`, 'utf8'))[1]) / 1024); } catch { return NaN; } };
+const name = (ns) => (ns.length > 3 ? 'host' : ns.join('+'));
+const cpu = async (what, s) => {
+  const by = procs(), a = Object.keys(by).map((p) => [p, ticks(p)]);
+  await sleep(s * 1000);
+  const rows = a.map(([p, x]) => [name(by[p]), ((ticks(p) - x) * 60) / s, rss(p)]).filter(([, c, m]) => c > 0.05 || m > 60).sort((x, y) => y[1] - x[1]);
+  print(what, 'processor s/min:', rows.map(([n, c]) => `${n} ${c.toFixed(2)}`).join(', '), '| all', rows.reduce((t, r) => t + r[1], 0).toFixed(2));
+  print(what, 'memory MB:', rows.map(([n, , m]) => `${n} ${m}`).join(', '), '| all', rows.reduce((t, r) => t + r[2], 0));
+};
+await page.goto('about:blank'); await sleep(20000);
+await cpu('nobody there', 60);
+await t.go('/trade/futures').catch(() => page.goto(`${kit.PUBLIC}/trade/futures`)); await sleep(5000);
+await cpu('desk open', 60);
+await page.goto('about:blank');
+// First visits, each in a browser that has never been here.
+const visits = [];
+for (let i = 0; i < 4; i++) {
+  const v = await kit.openTester({ shotName: (x) => `visit-${i}-${x}.webp` });
+  let bytes = 0; const t0 = performance.now();
+  await v.page.goto(`${kit.PUBLIC}/trade/futures`, { waitUntil: 'commit' });
+  await v.page.waitForFunction(() => /\b\d{2,3},\d{3}\b/.test(document.title) || (document.body?.innerText.match(/\d{2},\d{3}/g)?.length ?? 0) > 20, null, { timeout: 60000, polling: 20 });
+  const all = performance.now() - t0;
+  const m = await v.page.evaluate(() => ({ fcp: performance.getEntriesByName('first-contentful-paint')[0]?.startTime, js: Math.round(performance.getEntriesByType('resource').reduce((s, r) => s + r.encodedBodySize, 0) / 1000) }));
+  visits.push(`${Math.round(all)} ms (paint ${Math.round(m.fcp ?? 0)}, ${m.js} kB)`);
+  await v.ctx.close();
+}
+print('first visit to the desk, prices in the book:', visits.join(', '));
+// The exchange again, three times.
+const again = [];
+for (let i = 0; i < 3; i++) {
+  const by = procs(), pid = Object.entries(by).find(([, n]) => n.includes('test-venue'))[0];
+  const t0 = Date.now(); process.kill(Number(pid), 'SIGTERM');
+  for (;;) { try { process.kill(Number(pid), 0); await sleep(50); } catch { break; } }
+  const gone = Date.now() - t0;
+  cp.spawnSync('node', ['tooling/scripts/local-test-stack.mjs', 'revive', 'test-venue'], { encoding: 'utf8' });
+  let answers = 0, whole = 0;
+  while (!whole && Date.now() - t0 < 60000) {
+    try { const m = (await ask('/markets', { account: null })).value ?? []; if (m.length) { answers ||= Date.now() - t0; const live = m.filter((x) => x.kind === 'perpetual' && x.status === 'trading').length, all = m.filter((x) => x.kind === 'perpetual').length; if (live > 0.97 * all) whole = Date.now() - t0; } } catch {}
+    await sleep(100);
+  }
+  again.push(`${gone}/${answers}/${whole}`);
+}
+print('exchange restarted, ms to end/first list/all live:', again.join(', '));
+const digest = (x) => crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 10);
+const list = (await ask('/markets', { account: null })).value.slice().sort((a, b) => (a.symbol < b.symbol ? -1 : 1));
+const fields = [...new Set(list.flatMap(Object.keys))].sort();
+print('markets', list.length, fields.map((f) => `${f}:${digest(list.map((m) => m[f] ?? null))}`).join(' '));
+const end = Date.parse('2026-12-28T00:00:00Z');
+for (const [c, i, days] of [['BTC', '1h', 5], ['ETH', '15m', 2], ['xyz:TSLA', '1d', 90], ['HYPE', '1m', 0.2]]) {
+  const r = await ask('/candles', { symbol: `${c}-PERP`, interval: i, query: { startAt: new Date(end - days * 864e5).toISOString(), endAt: new Date(end).toISOString() } });
+  print('candles', c, i, r.value?.length ?? JSON.stringify(r).slice(0, 200), digest(r.value ?? null));
+}
+const f = await ask('/funding-history', { symbol: 'BTC-PERP', since: new Date(end - 3 * 864e5).toISOString() });
+print('funding', digest((Array.isArray(f.value) ? f.value : []).filter((x) => JSON.stringify(x).match(/2026-12-2[567]/))), JSON.stringify(f).slice(0, 160));
