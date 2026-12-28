@@ -10,7 +10,7 @@ import type { Gap, Move } from '../../plug/money.ts';
 import { arrived, listed } from './cents.ts';
 import { memo, type JSX } from 'react';
 import { add, apportion, cmp, isZero, mul, toPixel } from '../../base/dec.ts';
-import { countedIn, inCents, placesRead, pricesRead } from '../../base/total.ts';
+import { countedIn, inCents, placesRead, pricesRead, tenthsText } from '../../base/total.ts';
 import { still } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Danger, Dec, Holding, Known, Live, MarketId, Owned, Plug, Position } from '../../plug.ts';
@@ -308,6 +308,7 @@ type AssetShare = {
   value: Dec | null;
   cents: Dec | null;
   tenths: bigint | null;
+  /** All parts together, which this is a share of. */ whole: Dec;
   /** Only for drawing. */ v: number;
 };
 const partsOf = new WeakMap<readonly Holding[], { gaps: readonly Gap[] | null; parts: readonly AssetShare[] }>();
@@ -337,6 +338,7 @@ function split(all: readonly Holding[], gaps: readonly Gap[] | null): readonly A
           rows.map((x) => x.value),
           1000,
         ),
+    whole = add('0', ...rows.map((x) => x.value)),
     parts = rows.flatMap(({ id, name, value, cents }, i) =>
       cmp(value, '0') > 0
         ? [
@@ -346,6 +348,7 @@ function split(all: readonly Holding[], gaps: readonly Gap[] | null): readonly A
               value: missing.has(id) ? null : value,
               cents: missing.has(id) ? null : cents,
               tenths: shares?.[i] ?? null,
+              whole,
               v: toPixel(value),
             },
           ]
@@ -382,12 +385,14 @@ export function useShares(): readonly AssetShare[] {
 }
 /** “More” is the sum of the very same tenths as on the expanded list. */
 export function shareText(...parts: readonly AssetShare[]): string {
-  let n = 0n;
+  let n = 0n,
+    sum: Dec = '0';
   for (const part of parts) {
-    if (part.tenths === null) return '–';
+    if (part.tenths === null || part.value === null) return '–';
     n += part.tenths;
+    sum = add(sum, part.value);
   }
-  return `${n / 10n}.${n % 10n}%`;
+  return tenthsText(n, sum, parts[0]?.whole ?? '0');
 }
 /** `still`: in a form or a review it always says how things are now, wherever the line stands. */
 export function MadeOf({ mine, still }: { mine?: string; still?: true }): JSX.Element {

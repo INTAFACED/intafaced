@@ -21,6 +21,16 @@ export function leavesOf(
     ? { label: hadWords(p.at, 'Could leave'), amount: p.mayLeave, now: false }
     : { label: 'Can leave now', amount: p.mayLeave, now: true };
 }
+/** What holds a part of a place back, by the name it has on every screen. */
+const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = {
+  coins: 'Coins in trading',
+  positions: 'Behind your trades',
+  orders: 'Behind your orders',
+  check: 'Not known if it can',
+};
+/** Null: a place of which nothing can leave is one part, under its own name. */
+export const heldName = (p: Pick<Place, 'mayLeave'>, why: Place['stuck'][number]['why']): string | null =>
+  HELD[why] ?? (Number(p.mayLeave) ? 'Kept back' : null);
 /** The same for all places together. Null: nobody has said it yet. */
 export function useAllLeaves(): { label: string; amount: Dec; now: boolean } | null {
   const all = usePlug().money?.mayLeave,
