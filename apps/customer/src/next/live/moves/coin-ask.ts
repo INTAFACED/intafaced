@@ -37,6 +37,8 @@ const stop = (field: Problem['field'], words: string, more: Partial<Problem> = {
 const stopped = (field: Problem['field'], words: string): Swap => ({ ...NOTHING, problems: [stop(field, words)] });
 
 const ONLY_AT = 'An order for a coin can wait for a price of its own, and for nothing else yet.';
+const heldWords = (quote: string): string =>
+  `Your ${quote} in trading is held behind your open trades and orders, so it can’t buy a coin right now.`;
 export const PAUSED = 'Buying and selling coins is paused right now.';
 const nothingWords = (base: string): string =>
   `You have no ${base} free to sell in trading. A coin that lies in your own wallet can’t be sold here.`;
@@ -160,18 +162,20 @@ const sizeWithin = (spend: Scaled, limit: Scaled, lotSize: string): Scaled => do
 
 function buy(typed: Typed, facts: AskFacts): Swap {
   const { give, amount, pair, best, limit } = typed;
-  const { dollars } = facts.have;
+  const { dollars, held = ZERO } = facts.have;
   const { base, quote, lotSize } = pair;
   /** Null: more than both sides hold. */
   const apart = (field: Problem['field'], needs: Scaled, more: Partial<Problem> = {}): Problem | null => {
     const [words, { join }] = [apartWords(facts.have, needs, quote), facts];
     return words === null ? null : stop(field, join?.refused ?? words, { ...more, ...(join ? { next: join.next } : {}) });
   };
-  if (dollars <= ZERO) {
-    const problem = apart('account', ZERO);
-    return problem ? { ...NOTHING, problems: [problem] } : stopped('account', `You have no ${quote} to buy with in trading.`);
-  }
   const problems: Problem[] = [];
+  if (dollars <= ZERO) {
+    const none = held > ZERO ? heldWords(quote) : `You have no ${quote} to buy with in trading.`;
+    problems.push(apart('account', ZERO) ?? stop('account', none));
+    // What an amount would buy and cost is known without the dollars for it.
+    if (amount === null) return { ...NOTHING, problems };
+  }
   const most = sizeWithin(dollars, limit, lotSize);
   const least = leastOf(pair, best);
   const smallest = mul(least, give ? limit : best, 'ceil');
@@ -187,7 +191,9 @@ function buy(typed: Typed, facts: AskFacts): Swap {
   });
   const free = `You have ${getsCents(dollars)} ${quote} to buy with.`;
   let size = amount === null ? most : give ? sizeWithin(amount, limit, lotSize) : upTo(downTo(amount, lotSize), lotSize);
-  if (amount !== null && give && amount > dollars) {
+  if (dollars <= ZERO) {
+    // Said above.
+  } else if (amount !== null && give && amount > dollars) {
     const fits = { fits: str(downTo(dollars, '0.01')) };
     problems.push(apart('size', amount, fits) ?? stop('size', free, fits));
   } else if (size > most) {
