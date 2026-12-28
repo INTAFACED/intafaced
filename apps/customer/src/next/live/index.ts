@@ -41,7 +41,7 @@ import { everyFundingKey, leftRead } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
-import { createLines, createSoldLine, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
+import { createLines, createSoldLine, createStopSold, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
 import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
@@ -709,6 +709,7 @@ const devicePushWays: Live<readonly NoticeWay[]> = derive((get): Known<readonly 
 const lineKept = keeper(riskScope, { visitor: false });
 /** What their orders usually came to, from the moment money left trading. */
 const usualSize = lineKept<UsualKept | null>('usual-size', null);
+const soldFrom = { fills: account.readFills, quote: market.quote, markets: market.markets };
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
   account: money.ownAccount,
@@ -733,7 +734,7 @@ const oneLine = createLines({
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
   noticeWays: devicePushWays,
   permission: () => readPermission(browserHost()),
-  extraLines: [safeMoney.line, createSoldLine({ fills: account.readFills, quote: market.quote, markets: market.markets })],
+  extraLines: [safeMoney.line, createSoldLine(soldFrom)],
 });
 
 /** Whether it had something to say, for the place that is kept for it at the next visit. */
@@ -794,6 +795,7 @@ const plug: Plug = {
   leaving: risk.leaving,
   walkAway: risk.walkAway,
   lines: oneLine.lines,
+  stopSold: createStopSold(soldFrom),
   shared,
   holds: orders.holds,
   told: orders.told,

@@ -6,7 +6,25 @@
  *
  * Re-exported alongside the arbitrator (`pick`) from `live/lines/index.ts`.
  */
-import type { Account, Bill, Danger, Dec, Draft, Fill, Hold, Known, Live, Market, MarketId, Order, Position, Preview, Quote, Time, Trade } from '../plug.ts';
+import type {
+  Account,
+  Bill,
+  Danger,
+  Dec,
+  Draft,
+  Fill,
+  Hold,
+  Known,
+  Live,
+  Market,
+  MarketId,
+  Order,
+  Position,
+  Preview,
+  Quote,
+  Time,
+  Trade,
+} from '../plug.ts';
 import type { Gap, MoneyDraft, MoneyPreview, Place } from './money.ts';
 import type { Reading } from './reading.ts';
 import type { Rules } from './rest.ts';
@@ -189,3 +207,24 @@ export interface Lines {
   /** Explicitly acknowledge/dismiss a non-forced line (for example `[OK]` on a reached day limit, quiet until `line.until`). */
   dismiss(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void;
 }
+
+/** What a stop of theirs did in the last twelve hours, for whoever asks. Not known: it can't be read, or there is no fresh price. */
+export type StopSoldNow =
+  | {
+      readonly is: 'sold';
+      /** Word for word what Home says, where the price is lower. */
+      readonly words: string;
+      /** As they are written in `words`: "49,000", without its dollar sign, and "1.5 BTC". */
+      readonly price: string;
+      readonly size: string;
+      /** It sold at more than one price, and `price` is their average. */
+      readonly average: boolean;
+      /** How the price stands to the one it sold at. */
+      readonly than: 'lower' | 'under a cent' | 'not lower';
+      /** Only with `lower`: by how much for that size, in dollars. */
+      readonly less: Dec | null;
+      readonly until: Time;
+    }
+  /** Only a part of a trade was sold, or a short was closed. The app compares neither with the price now. */
+  | { readonly is: 'part' | 'short'; readonly until: Time }
+  | { readonly is: 'none' };
