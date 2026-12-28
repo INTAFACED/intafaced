@@ -1,4 +1,14 @@
-await page.getByRole('textbox', { name: /You pay|dollars|BTC/i }).filter({visible:true}).first().fill('1000').catch(async()=>{ await page.getByRole('button',{name:'$1,000'}).last().click(); });
-await page.waitForTimeout(4000);
-const body = await page.locator('body').innerText(); const i = body.indexOf('You pay'); print(body.slice(i, i+450).replace(/\s+/g,' '));
-await t.snap('buy-1000');
+await page.goto(kit.PUBLIC + '/trade/futures'); await t.settle();
+print(await t.close('BTC'));
+print(await t.close('SOL'));
+await page.goto(kit.PUBLIC + '/home'); await t.settle(); await page.waitForTimeout(5000);
+print(kit.bookLine(await kit.venueBook(user)));
+print('ASK', (await t.ask('what would a $5,000 trade cost me')).slice(0,250));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+print('WALK', (await t.ask('can I walk away?')).slice(0,200));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.goto(kit.PUBLIC + '/coin/BTC'); await t.settle(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^Buy/ }).filter({visible:true}).last().click(); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'$1,000'}).last().click(); await page.waitForTimeout(4000);
+const body = await page.locator('body').innerText(); const i = body.indexOf('You pay'); print('SHEET', body.slice(i, i+450).replace(/\s+/g,' '));
+await t.snap('buy-1000-flat');
