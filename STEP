@@ -1,1 +1,0 @@
-print(await page.evaluate(() => [...document.querySelectorAll('[title*="since New York closed"]')].length), (await page.locator('body').innerText()).match(/NVDA[^\n]*\n[^\n]*\n[^\n]*/)?.[0]?.replace(/\n/g,' | '), await page.evaluate(()=>fetch('/api/v1/venue/tickers').then(r=>r.status)));
