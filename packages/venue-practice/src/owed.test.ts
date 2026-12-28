@@ -211,6 +211,89 @@ describe('an owed hour counts as owed from the hour on', () => {
     expect(await entriesOf(w, '%funding:%')).toEqual([`funding:${BTC}:${HOUR} -1`, `covered:funding:${BTC}:${HOUR} 1`]);
   });
 
+  // Catches: an hour charged at the oracle price of a list, which is up to 20 seconds old, because the market was asked for only a moment before the hour
+  // and its own prices were not there yet; and money that leaves, or a position that is closed, by such a price meanwhile.
+  it.each([
+    ['cross', 'open'],
+    ['isolated', 'open'],
+    ['cross', 'closed'],
+  ] as const)('is charged once at the price of its own moment, also on a position opened just before it (%s, %s)', async (mode, then) => {
+    const w = world();
+    open.push(w);
+    const says = (oracle: string, listed: boolean) =>
+      w.venue.onPrices({
+        coin: 'BTC',
+        mark: '400',
+        oracle,
+        funding: listed ? '0.5' : '0.0001',
+        listed,
+        dayOpen: null,
+        openInterest: null,
+        dayBaseVolume: null,
+        dayVolume: null,
+      });
+    w.now = HOUR - 40;
+    w.book('BTC', { bid: '400', ask: '400' });
+    says('398', true);
+    if (mode === 'isolated') await send(w, ann, isolated(BTC, 40));
+    expect(await send(w, ann, market('buy', { amount: '1', price: '404' }))).toMatchObject({ accepted: true });
+    const cash = a(await money(w, ann));
+    w.now = HOUR + 1;
+    w.venue.tick();
+    if (then === 'closed') expect(await send(w, ann, closes('1', '396'))).toMatchObject({ accepted: true });
+    const left = then === 'closed' ? a(await money(w, ann)) : cash;
+    w.opens.push({ openMs: HOUR, open: '397', high: '397', low: '397', close: '397', volume: '1' });
+    await publish(w, '0.0001');
+    expect(await hoursOf(w)).toEqual([]);
+    expect(await positionOf(w, ann)).toEqual(then === 'closed' ? null : expect.anything());
+    expect(await send(w, ann, takesOut('50'))).toMatchObject({ accepted: false, refusal: { code: 'feed_stale' } });
+    w.now += 200;
+    says('400', false);
+    const worth = (await summary(w)).equity;
+    await w.venue.settleFunding();
+    says('401', false);
+    await w.venue.settleFunding();
+    expect(await hoursOf(w)).toEqual([[BTC, HOUR, '-0.04']]);
+    expect(await money(w, ann)).toBe(f(left - a('0.04')));
+    expect((await summary(w)).equity).toBe(worth);
+  });
+
+  // Catches: an hour that is never paid, and an account that stays locked, because the market's own price doesn't come; and one charged at a price from
+  // after it, because the market was away as it struck.
+  it.each([
+    ['never comes', 5_001],
+    ['was away as it struck', 1_000],
+  ])('is charged at the price it began with when the market’s own %s', async (what, later) => {
+    const w = world();
+    open.push(w);
+    w.now = HOUR - 40;
+    w.book('BTC', { bid: '400', ask: '400' });
+    const says = (oracle: string, listed: boolean) =>
+      w.venue.onPrices({
+        coin: 'BTC',
+        mark: '400',
+        oracle,
+        funding: '0.0001',
+        listed,
+        dayOpen: null,
+        openInterest: null,
+        dayBaseVolume: null,
+        dayVolume: null,
+      });
+    says('398', true);
+    expect(await send(w, ann, market('buy', { amount: '1', price: '404' }))).toMatchObject({ accepted: true });
+    if (later < 5_000) w.venue.onAway(['BTC'], 'the line dropped');
+    w.now = HOUR + 1;
+    w.venue.tick();
+    w.opens.push({ openMs: HOUR, open: '399', high: '399', low: '399', close: '399', volume: '1' });
+    w.now = HOUR + later;
+    if (later < 5_000) w.book('BTC', { bid: '400', ask: '400' });
+    says(later < 5_000 ? '405' : '398', later > 5_000);
+    expect(await send(w, ann, takesOut('50')), what).toMatchObject({ accepted: true });
+    await publish(w, '0.0001');
+    expect(await hoursOf(w)).toEqual([[BTC, HOUR, '-0.0399']]);
+  });
+
   // Catches: everything taken out in the first seconds after a restart, before anybody can say what the owed hour costs.
   it('lets nothing leave after a restart before the market has a price again, and locks nobody out when it never gets one', async () => {
     const w = await owing('cross');
