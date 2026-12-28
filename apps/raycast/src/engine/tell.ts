@@ -56,6 +56,7 @@ export function tell(
     const row = rowsByCoin.get(shortName(p.coin));
     const mark = reading.look.mark(p.coin) ?? (p.size > 0n ? div(p.value, p.size) : 0n);
     const size = text(p.size);
+    const money = reading.look.market(p.coin)?.money ?? 'USDC';
     const covers = row?.covers ?? '0';
     const hasStop = row?.stop !== null && row?.stop !== undefined;
     const stop =
@@ -84,6 +85,7 @@ export function tell(
       profit: p.marginOwn ? '0' : text(p.profit),
       share: '0',
       margin: text(p.margin),
+      ...(money === 'USDC' ? {} : { dollar: money }),
       leverage: String(p.leverage),
       marginMode: p.marginOwn ? 'isolated' : 'cross',
       liquidation: p.forcedClose === null ? null : text(p.forcedClose),
@@ -99,12 +101,9 @@ export function tell(
   const { marginMode } = reading.account.terms;
   const listOf = (coin: string): string => (coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '');
   // One balance: what a trade with money of its own set aside from it is no other trade's to lose. One that counts in another dollar took nothing from it.
-  const inDollars = new Set(
-    openIn(reading.account).flatMap(({ coin }) => ((reading.look.market(coin)?.money ?? 'USDC') === 'USDC' ? [symbolOf(coin)] : [])),
-  );
   const shared = sharedOf(
     equityRaw === null ? null : text(equityRaw),
-    positions.filter(({ market }) => inDollars.has(market)),
+    positions.filter(({ dollar }) => dollar === undefined),
   );
   const backingEquity: Record<MarketId, string | null> = {};
   for (const p of openIn(reading.account)) {

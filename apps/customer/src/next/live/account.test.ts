@@ -234,3 +234,17 @@ it('says that newer orders are on their way right after an order left, and that 
     stop();
   }
 });
+
+// Catches: 150 of another coin counted as dollars, because no trade said what it counts in.
+it('names the coin that a trade counts in where that is not USDC, and that nobody read it', () => {
+  const trade = (symbol: string) =>
+    ({ symbol, side: 'long', size: '1', entryPrice: '1', markPrice: '1', unrealisedPnl: '0', marginMode: 'isolated', margin: '1', leverageBps: 10_000, liquidationPrice: { known: false } }) as VenuePosition; // prettier-ignore
+  const market = (marginAccount: object) => ({ symbol: 'flx:OIL-PERP', marginAccount }) as unknown as Parameters<typeof positionOf>[3];
+  const told = (symbol: string, rules: Parameters<typeof positionOf>[3]) =>
+    positionOf(trade(symbol), { missing: 'loading' }, null, rules, null).dollar;
+  expect(told('flx:OIL-PERP', market({ known: true, value: { collateralAsset: 'USDH' } }))).toBe('USDH');
+  expect(told('xyz:TSLA-PERP', market({ known: true, value: { collateralAsset: 'USDC' } }))).toBeUndefined();
+  // the practice exchange names none: everything lies in the one balance there
+  expect(told('xyz:TSLA-PERP', market({ known: false }))).toBeUndefined();
+  expect([told('flx:OIL-PERP', undefined), told('BTC-PERP', undefined)]).toEqual([null, undefined]);
+});

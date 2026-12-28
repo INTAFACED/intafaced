@@ -79,6 +79,13 @@ describe('trades without a stop, a 10% move against each', () => {
     expect(cost('1000', isolated(btc), cross(tsla, short))).toBe('1000');
   });
 
+  // Catches: 150 of another coin taken off a balance of dollars that they never lay in.
+  it('an isolated trade that counts in another coin takes nothing off the one balance', () => {
+    const covered = isolated('flx:GOLD-PERP', { dollar: 'USDH', stop: { orderId: 's', trigger: '95', result: null, open: null } });
+    expect(cost('1000', cross(btc), covered)).toBe('1000');
+    expect(cost('1000', cross(btc), { ...covered, dollar: null })).toBe('1000');
+  });
+
   it('says no sum where the figures don’t fit together: 150 set aside in an account worth 100', () => {
     const open = [cross(btc), isolated(eth)];
     expect(bareTradesLine(bareTradesOf(open, { backingEquity: behindEach(worth('100'), open) }))).toEqual({
