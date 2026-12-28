@@ -15,6 +15,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, MarketId, Owned } from '../../plug.ts';
 import type { Asset, Facts } from '../../plug/markets.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
+import { longOf } from '../columns/coin.tsx';
 import { shareText, useShares } from '../columns/home.tsx';
 import {
   Away,
@@ -700,7 +701,7 @@ function More({ a }: { a: Asset }): JSX.Element | null {
         </Tell>
       ) : null}
       {f.carry ? (
-        <Tell open name="A long of $1,000 pays" was="a day">
+        <Tell open name={longOf(f.carry)} was="a day">
           <span className={tone(neg(f.carry))}>{cash(neg(f.carry), true)}</span>
         </Tell>
       ) : null}
