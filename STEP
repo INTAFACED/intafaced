@@ -1,0 +1,2 @@
+for (const usd of [1000, 900, 1200]) { try { print(await t.long('BTC', usd)); } catch (e) { print('ERR ' + e.message.slice(0,600)); break; } }
+await t.snap('after3');
