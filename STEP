@@ -1,11 +1,4 @@
-const phone = await home('phone');
-if (!(await phone.page.getByText('Sign out here').count())) { await phone.page.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(2000); await phone.page.getByRole('button', { name: 'Sign out', exact: true }).last().click(); await kit.wait(2000); }
-await phone.page.getByRole('button', { name: 'Sign out', exact: true }).last().click(); await kit.wait(7000);
-await phone.page.goto(new URL('/home', phone.page.url()).href); await kit.wait(6000);
-await phone.snap('out-phone-home');
-const box = phone.page.getByRole('combobox').first();
-await box.click(); await kit.wait(2000);
-await phone.snap('out-phone-empty');
-print('phone empty', (await phone.page.getByRole('option').allInnerTexts()).slice(0,8).map(x=>x.replace(/\s+/g,' ')));
-await phone.page.keyboard.type('if btc closes the hour below 47600, buy $500 stop 2%'); await kit.wait(2000);
-print('phone order', (await phone.page.getByRole('option').allInnerTexts()).slice(0,3).map(x=>x.replace(/\s+/g,' '))); await phone.snap('out-phone-order');
+await t.page.goto(new URL('/home', t.page.url()).href); await kit.wait(5000);
+await t.page.keyboard.press('Control+k'); await kit.wait(1000);
+await t.page.keyboard.type('tell me when eth hits 1600'); await kit.wait(2000);
+print((await t.page.getByRole('option').allInnerTexts()).slice(0,2).map(x=>x.replace(/\s+/g,' ')));
