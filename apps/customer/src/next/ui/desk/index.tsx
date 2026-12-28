@@ -388,7 +388,14 @@ function Top() {
     recorded = useRecorded();
   return (
     <header className="topbar">
-      <button className={says ? 'brand named' : 'brand tip'} aria-label="Home" {...presses} onPointerLeave={drop} onPointerCancel={drop}>
+      <button
+        className={says ? 'brand named' : 'brand tip'}
+        aria-label="Home"
+        data-goes="home"
+        {...presses}
+        onPointerLeave={drop}
+        onPointerCancel={drop}
+      >
         <img src={mark} alt="" />
         {says ? 'Home' : <span role="tooltip">Home</span>}
       </button>
@@ -398,14 +405,14 @@ function Top() {
         ) : (
           <>
             <DeskBar />
-            <button onClick={() => go('markets')}>
+            <button data-goes="markets" onClick={() => go('markets')}>
               <Icon name="markets" size={13} />
               Markets
             </button>
           </>
         )}
       </nav>
-      <button className="search" aria-label="Search" onClick={() => popup('search')}>
+      <button className="search" aria-label="Search" data-goes="search" onClick={() => popup('search')}>
         <Icon name="search" size={13} />
         <span>{asks ?? 'Search'}</span>
         <kbd>{cap('mod')}</kbd>
@@ -414,7 +421,11 @@ function Top() {
       <div className="status">
         {p.borrowed ? <LookOnly /> : <Mode />}
         {/* The words beside it say whose account this is. */}
-        <button aria-label={p.borrowed ? 'Account details' : 'Trading account'} onClick={() => popup('account')}>
+        <button
+          aria-label={p.borrowed ? 'Account details' : 'Trading account'}
+          data-goes="trading account"
+          onClick={() => popup('account')}
+        >
           <Icon name="money" size={13} />
           <span className="accountName">{p.borrowed ? 'Details' : 'Trading account'}</span>
           <Icon name="down" size={12} />
@@ -423,7 +434,13 @@ function Top() {
         {p.mode === 'watching' && !(p.borrowed && who?.as === 'visitor') ? null : who?.as === 'visitor' ? (
           <button onClick={() => go('door')}>Sign in</button>
         ) : (
-          <button className="avatar tip" aria-label={own} aria-describedby="desk-new" onClick={() => go(p.person ? 'account' : 'home')}>
+          <button
+            className="avatar tip"
+            aria-label={own}
+            aria-describedby="desk-new"
+            data-goes="account"
+            onClick={() => go(p.person ? 'account' : 'home')}
+          >
             {chosenName(who?.name)?.slice(0, 2).toUpperCase() ?? 'Me'}
             <span role="tooltip">{own}</span>
             {p.daily ? <NewHere inbox={p.daily.inbox} /> : null}
@@ -502,13 +519,19 @@ function Footer() {
         ))
       )}
       <i className="grow" />
-      <button onClick={() => popup('watch')}>↑ ↓ Markets</button>
-      <button onClick={() => popup('search')}>{keys('mod K')} Search</button>
+      <button data-goes="watch" onClick={() => popup('watch')}>
+        ↑ ↓ Markets
+      </button>
+      <button data-goes="search" onClick={() => popup('search')}>
+        {keys('mod K')} Search
+      </button>
       <DeskKeys />
       <button aria-label="Desk keys" onClick={() => popup('keyGuide')}>
         ?
       </button>
-      <button onClick={() => popup('risk')}>What can hurt me?</button>
+      <button data-goes="risk" onClick={() => popup('risk')}>
+        What can hurt me?
+      </button>
     </footer>
   );
 }
