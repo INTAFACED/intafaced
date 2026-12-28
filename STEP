@@ -1,0 +1,3 @@
+const phone = await home('phone');
+await t.long('BTC', 700, { stop: 58000 }); await t.out(1234.56); await kit.wait(15000);
+for (const one of [t, phone]) { await one.page.goto(kit.PUBLIC + '/money'); await one.settle(); await kit.wait(2500); await one.snap('money'); }
