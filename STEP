@@ -1,2 +1,3 @@
-await page.getByRole('button',{name:'Review'}).click(); await t.draws(90); await t.snap('gold-review');
-print((await page.getByRole('dialog').last().innerText()).slice(0,1800));
+const h = page.getByRole('button',{name:/Hold to long/}); await h.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await t.draws(120); await t.snap('gold-placed');
+print((await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).slice(0,1500));
