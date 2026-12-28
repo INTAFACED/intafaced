@@ -7,7 +7,7 @@ const r = s.page.getByRole('region',{name:'Move, send, add'});
 await r.getByRole('textbox',{name:/Amount/}).fill('100');
 await r.getByRole('button',{name:'Your wallet',exact:true}).click(); await kit.wait(2500);
 const rv = r.getByRole('button',{name:/^Review/}); await rv.click(); await kit.wait(2500);
-const four = r.getByRole('textbox',{name:/Type its last four/}); if (await kit.vis(four)) await four.fill(globalThis.addr.slice(-4));
+const four = r.getByRole('textbox',{name:/last four characters/}); if (await kit.vis(four)) await four.fill(globalThis.addr.slice(-4));
 await r.getByRole('checkbox',{name:/I am not located/}).check({force:true}).catch(()=>{}); await kit.wait(1500);
 await s.page.getByRole('button',{name:/^Hold to send/i}).filter({visible:true}).last().click({delay:1300});
 const t0 = Date.now(); print('sent (held)');
