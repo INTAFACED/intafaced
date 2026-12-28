@@ -1,0 +1,20 @@
+const phone = await open('phone');
+const pause = (tab, ms) => tab.page.waitForTimeout(ms);
+const said = async (tab) => tab.page.evaluate(() => {
+  const r = (s) => { const e = [...document.querySelectorAll(s)].find((x) => x.offsetWidth); return e && { top: Math.round(e.getBoundingClientRect().top), high: Math.round(e.getBoundingClientRect().height), says: e.innerText.replace(/\s+/g, ' ').slice(0, 160) }; };
+  return JSON.stringify({ needs: r('.home .needs'), trades: r('.home .trades'), idle: r('.home .needs-idle'), wh: r('.home .while') });
+});
+print(await phone.long('ETH', 1500, { stop: 2900 }));
+await kit.price('ETH', 2890);
+await phone.go('/');
+await pause(phone, 5000);
+print('sold', await said(phone));
+await phone.page.locator('.home .while').scrollIntoViewIfNeeded();
+print(await phone.snap('phone-sold'));
+const mac = await open('laptop');
+await mac.go('/');
+await pause(mac, 3000);
+print('mac', await said(mac), await mac.snap('laptop-sold'));
+await phone.go('/activity');
+await pause(phone, 2000);
+print(await phone.snap('phone-activity'));
