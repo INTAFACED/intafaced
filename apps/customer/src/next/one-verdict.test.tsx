@@ -1,6 +1,7 @@
 /** One account, one verdict: "Can I walk away?" says the same in every place that answers it. */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { behindEach } from './base/aside';
 import { lookedWalk } from './base/bare-trades';
 import { Command } from './base/command';
 import { ownOf, symbolOf } from './live/risk/own.testkit';
@@ -96,7 +97,7 @@ function everywhere(x: Exchange, worstDay: Days): { own: Record<string, Said>; l
   };
   const night = judge(x.facts(), { worstDay }).answer;
   const mine = walkOf(ownOf(x), worstDay);
-  const theirs = lookedWalk(positions, { equity, worstDay }, false)!;
+  const theirs = lookedWalk(positions, { backingEquity: behindEach(partial<Account>({ equity }), positions), worstDay }, false)!;
   return {
     own: {
       'the public page': { yes: night.is === 'go', words: `${night.words} ${night.line}` },

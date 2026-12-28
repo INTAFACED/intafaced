@@ -38,9 +38,9 @@ function lossOf(trades: readonly BareTrade[], moveOf: (one: BareTrade) => Dec): 
   let [all, most]: [Dec, boolean] = ['0', false];
   for (const one of trades) {
     if (![one.bareSize, one.mark].every((x) => isDec(x) && sign(x) > 0)) return null;
-    if (one.maxLoss !== null && (!isDec(one.maxLoss) || sign(one.maxLoss) <= 0)) return null;
+    if (one.maxLoss === null || !isDec(one.maxLoss) || sign(one.maxLoss) <= 0) return null;
     const raw = mul(mul(one.bareSize, one.mark, 'ceil'), moveOf(one), 'ceil');
-    const loss = one.maxLoss === null ? raw : min(raw, one.maxLoss);
+    const loss = min(raw, one.maxLoss);
     if (cmp(loss, raw) < 0) most = true;
     each.push(loss);
     if (!one.pool) all = add(all, loss);
@@ -92,32 +92,26 @@ const coin = (id: MarketId): string =>
 const listOf = (id: MarketId): string => (id.includes(':') ? id.slice(0, id.indexOf(':')) : '');
 
 export interface Behind {
-  readonly equity?: Dec | null;
-  /** What stands behind the shared trades of each list, where the exchange keeps them apart. */
+  /** What the money is worth that a cross trade in each market shares (`behindEach` in `aside.ts`). Null, or not there: not known, and no loss is said. */
   readonly backingEquity?: Readonly<Record<MarketId, Dec | null>> | null;
+  /** Each list of markets has money of its own. Otherwise every cross trade shares the same, whatever list its market is on. */
+  readonly apart?: boolean;
   readonly worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null;
 }
 /** The trades without a stop among these. One whose stops couldn't be read is none of them: nobody may say that it has none. */
-export function bareTradesOf(positions: readonly Position[], { equity = null, backingEquity, worstDay }: Behind): BareTrade[] {
+export function bareTradesOf(positions: readonly Position[], { backingEquity, apart = false, worstDay }: Behind): BareTrade[] {
   return positions.flatMap((p) => {
     if (p.guardsRead !== 'known' || coverOf(p).is !== 'none') return [];
-    const apart = !!backingEquity && Object.hasOwn(backingEquity, p.market);
-    const money = apart ? (backingEquity[p.market] ?? null) : equity;
+    const money = backingEquity?.[p.market] ?? null;
     return [
       {
         coin: coin(p.market),
         side: p.side,
         bareSize: p.size,
         mark: p.mark,
-        maxLoss: maxRealLossForPosition(p, p.size, money, null, apart || !p.market.includes(':')),
+        maxLoss: maxRealLossForPosition(p, p.size, money),
         worstDay: worstDay?.[p.market] ?? null,
-        pool:
-          p.marginMode === 'isolated'
-            ? null
-            : {
-                id: apart ? listOf(p.market) : p.market.includes(':') ? p.market : '',
-                money: apart || !p.market.includes(':') ? money : null,
-              },
+        pool: p.marginMode === 'isolated' ? null : { id: apart ? listOf(p.market) : '', money },
       },
     ];
   });
