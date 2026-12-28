@@ -1,11 +1,15 @@
-const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs'); const zlib = await import('node:zlib'); const path = await import('node:path'); const { createRequire } = await import('node:module');
+const fs = await import('node:fs'); const zlib = await import('node:zlib'); const { createRequire } = await import('node:module');
 const req = createRequire('/home/runner/work/intafaced/intafaced/node_modules/.pnpm/node_modules/'); const { TraceMap, originalPositionFor } = req('@jridgewell/trace-mapping');
-const sh=(c,t=590000)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1',NO_COLOR:'1'}}); return (r.stdout+r.stderr).trim();};
-sh('rm -rf /tmp/dist-keep; cp -r apps/customer/dist /tmp/dist-keep; rm -rf apps/customer/dist/*; cp -r /tmp/d-mnow/* apps/customer/dist/');
-const used = {}; const first = {};
-const cover = async (name, two, url) => { await two.coverage.startJSCoverage({ resetOnNavigation: false }); await two.goto('https://app.local-test.invalid' + url); await new Promise((r) => setTimeout(r, 6000)); const c = await two.coverage.stopJSCoverage(); first[name] = []; for (const s of c) { const n = s.url.split('/').pop(); if (!/assets/.test(s.url)) continue; first[name].push(n); const m = (used[n] ??= new Map()); for (const f of s.functions) { const r = f.ranges[0]; const k = r.startOffset + ':' + r.endOffset; m.set(k, Math.max(m.get(k) ?? 0, r.count)); } } };
-for (const [name, url] of [['desk', '/trade/futures'], ['home', '/home'], ['markets', '/markets'], ['money', '/money']]) { const two = await page.context().newPage(); await cover(name, two, url); await two.close(); }
-{ const ph = await home('phone'); const pg = ph.page ?? ph; try { const two = await pg.context().newPage(); await cover('phone', two, '/home'); await two.close(); } catch (e) { print('phone ' + e.message.slice(0, 200)); } }
-fs.writeFileSync('/tmp/used.json', JSON.stringify({ used: Object.fromEntries(Object.entries(used).map(([k, m]) => [k, [...m]])), first }));
-sh('rm -rf apps/customer/dist/*; cp -r /tmp/dist-keep/* apps/customer/dist/');
-print(JSON.stringify(Object.fromEntries(Object.entries(first).map(([k, v]) => [k, v.length]))));
+const br = (t) => zlib.brotliCompressSync(t, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }).length;
+const { used, first } = JSON.parse(fs.readFileSync('/tmp/used.json')); const MONEY = /live\/(orders|moves|risk)\/|you\/orders|live\/act\.ts|trade\/venue\/send-action/;
+const sets = { desk: first.desk, home: first.home, phone: first.phone ?? [] }; const res = {};
+for (const [n, list] of Object.entries(used)) { const f = '/tmp/d-mnow/assets/' + n; if (!fs.existsSync(f)) continue; const code = fs.readFileSync(f, 'utf8'); const lines = [0]; for (let i = 0; i < code.length; i++) if (code[i] === '\n') lines.push(i + 1); const map = fs.existsSync(f + '.map') ? new TraceMap(JSON.parse(fs.readFileSync(f + '.map'))) : null;
+  const srcOf = (o) => { if (!map) return ''; let l = lines.findLastIndex((x) => x <= o); return originalPositionFor(map, { line: l + 1, column: o - lines[l] }).source ?? ''; };
+  const fns = list.map(([k, c]) => [...k.split(':').map(Number), c]).filter((x) => !(x[0] === 0 && x[1] >= code.length - 200)).sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  // depth: number of run functions around it
+  const cold = []; const stack = []; let skip = -1; for (const [s, e, c] of fns) { while (stack.length && stack.at(-1)[1] <= s) stack.pop(); if (s < skip) continue; if (c === 0) { if (e - s >= 120) cold.push([s, e, stack.length]); skip = e; } else stack.push([s, e]); }
+  const cut = (is) => { let hot = '', c = '', at = 0, k = 0; for (const [s, e, d] of cold) { if (!is(s, d)) continue; hot += code.slice(at, s) + `(...e)=>K(${k++},e)`; c += code.slice(s, e) + ','; at = e; } hot += code.slice(at); return [br(hot), c ? br(c) : 0, hot.length, k]; };
+  const src = new Map(cold.map(([s]) => [s, srcOf(s)]));
+  res[n] = { now: br(code), raw: code.length, top: cut((s, d) => d === 0), all: cut(() => true), nomoney: cut((s) => !MONEY.test(src.get(s))), topnomoney: cut((s, d) => d === 0 && !MONEY.test(src.get(s))) }; }
+for (const [p, names] of Object.entries(sets)) { const t = { now: 0, top: 0, all: 0, nomoney: 0, topnomoney: 0, coldall: 0, raw: 0, rawall: 0 }; for (const n of new Set(names)) { const r = res[n]; if (!r) continue; t.now += r.now; t.raw += r.raw; t.top += r.top[0]; t.all += r.all[0]; t.nomoney += r.nomoney[0]; t.topnomoney += r.topnomoney[0]; t.coldall += r.all[1]; t.rawall += r.all[2]; } print(p + ' ' + JSON.stringify(t)); }
+print(Object.entries(res).sort((a, b) => b[1].now - a[1].now).slice(0, 24).map(([n, r]) => n.slice(0, 60) + ' now ' + r.now + ' | top-level only ' + r.top[0] + ' (' + r.top[3] + ') | all ' + r.all[0] + ' cold ' + r.all[1] + ' (' + r.all[3] + ') | without money ' + r.nomoney[0]).join('\n'));
