@@ -1,6 +1,10 @@
 t = await home('phone'); page = t.page;
-const h = await t.holdBack('balances', { fail: 503 });
-await page.goto(page.url().replace(/\/coin\/SOL.*/, '/home')).catch(e=>print(e.message.slice(0,100)));
-await page.waitForTimeout(20000);
-print((await page.locator('body').innerText()).slice(0, 700));
-await t.snap('p-home-unread');
+await page.getByRole('button', { name: /^SOL5× Long/ }).click(); await page.waitForTimeout(6000);
+await page.mouse.click(180, 300); await page.waitForTimeout(3000);
+const b = await page.locator('body').innerText();
+const i = b.indexOf('\nAt '); print(b.slice(Math.max(0,i-300), i+300));
+await t.snap('p-there-unread');
+const c = page.getByRole('combobox', { name: /Search or say/ }).first();
+await c.click(); await c.fill('What needs me?'); await page.waitForTimeout(3500);
+const b2 = await page.locator('body').innerText(); const j = b2.search(/needs? you|Nothing of yours|can’t be read|still being read/); print('--- needs', b2.slice(Math.max(0,j-100), j+500));
+await t.snap('p-needs-unread');
