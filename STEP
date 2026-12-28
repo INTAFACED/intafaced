@@ -1,2 +1,9 @@
-for (const usd of [1000, 900, 1200]) { try { print(await t.long('BTC', usd)); } catch (e) { print('ERR ' + e.message.slice(0,600)); break; } }
-await t.snap('after3');
+print(await t.out(5000));
+const kept = await page.evaluate(() => Object.entries(localStorage).filter(([k,v]) => /usual/i.test(k) && /usual|larger/.test(v)).map(([k,v]) => v));
+print('kept at once', kept);
+await t.go('/trade').catch(e=>print('go ' + e.message.slice(0,300)));
+await page.waitForTimeout(8000);
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+await t.snap('desk-after-out');
+print(await page.locator('.smallerLine').allInnerTexts());
+print(await page.locator('input:visible').evaluateAll(a => a.map(i => [i.getAttribute('aria-label') || i.name || i.placeholder, i.value])));
