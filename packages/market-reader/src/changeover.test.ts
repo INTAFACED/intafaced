@@ -404,41 +404,45 @@ describe('before the exchange ends a connection, another one takes over', () => 
   });
 });
 
-/** One market over two connections, and what each of them says is said here. */
-async function pair() {
+/** One market or two over two connections, and what each of them says is said here. */
+async function pair(names: readonly string[] = ['BTC']) {
   // The second one opens in the last seconds of a minute.
   vi.setSystemTime(START - 7_000);
   const [sockets, told]: [FakeSocket[], string[]] = [[], []];
-  const universe = [{ name: 'BTC', szDecimals: 5, maxLeverage: 40, marginTableId: 40 }];
-  const { fetch } = fakeFetch(() => [{ universe, marginTables: [] }, [ctx('400.0')]]);
+  const universe = names.map((name) => ({ name, szDecimals: 5, maxLeverage: 40, marginTableId: 40 }));
+  const { fetch } = fakeFetch(() => [{ universe, marginTables: [] }, names.map(() => ctx('400.0'))]);
+  const by = (coin: string) => (coin === 'BTC' ? '' : `${coin} `);
   const reader = new MarketReader({
     fetch,
     connect: (url) => sockets[sockets.push(new FakeSocket(url)) - 1]!,
     changeAfterMs: 1_000,
     warn: () => undefined,
     events: {
-      onBook: ({ timeMs, bids }) => told.push(`book ${timeMs - START} ${bids[0]!.sz}`),
+      onBook: ({ coin, timeMs, bids }) => told.push(`${by(coin)}book ${timeMs - START} ${bids[0]!.sz}`),
       onTrades: () => undefined,
-      onPrices: ({ mark, oracle }) => told.push(`${mark} ${oracle}`),
+      onPrices: ({ coin, mark, oracle }) => told.push(`${by(coin)}${mark} ${oracle}`),
       onAway: () => told.push('away'),
     },
   });
   readers.push(reader);
-  reader.watch(['BTC']);
+  reader.watch(names);
   await vi.advanceTimersByTimeAsync(0);
   const level = (px: string, sz: string) => [{ px, sz, n: 1 }];
-  const whole = (one: FakeSocket, time: number, sz: string) =>
-    one.say('l2', { s: { coin: 'BTC', time: START + time, levels: [level('399.0', sz), level('401.0', '1.0')] } });
-  const list = (one: FakeSocket, oraclePx: string) => one.say('assetCtxs', { dex: '', ctxs: [ctx('400.0', { oraclePx })] });
+  const whole = (one: FakeSocket, time: number, sz: string, coin = 'BTC') =>
+    one.say('l2', { s: { coin, time: START + time, levels: [level('399.0', sz), level('401.0', '1.0')] } });
+  const list = (one: FakeSocket, oraclePx: string) => one.say('assetCtxs', { dex: '', ctxs: names.map(() => ctx('400.0', { oraclePx })) });
   const quick = (one: FakeSocket, ...marks: readonly string[]) => {
     for (const markPx of marks)
-      one.say('fastAssetCtxs', deflateRawSync(JSON.stringify({ BTC: { markPx, midPx: markPx } })).toString('base64'));
+      one.say(
+        'fastAssetCtxs',
+        deflateRawSync(JSON.stringify(Object.fromEntries(names.map((name) => [name, { markPx, midPx: markPx }])))).toString('base64'),
+      );
   };
   const first = sockets[0]!;
   first.open();
   first.confirms();
   list(first, '398.0');
-  whole(first, -7_000, '1.0');
+  for (const name of names) whole(first, -7_000, '1.0', name);
   quick(first, '400.0');
   while (sockets.length < 2) await vi.advanceTimersByTimeAsync(1_000);
   const other = sockets[1]!;
@@ -535,8 +539,8 @@ describe('what only one of the two connections has said yet', () => {
   });
 
   /** The other one has taken over, and the first one still brings the book and its marks. */
-  async function withTheBook() {
-    const all = await pair();
+  async function withTheBook(names?: readonly string[]) {
+    const all = await pair(names);
     all.quick(all.other, '400.0');
     all.list(all.other, '398.0');
     await all.pass(6);
@@ -573,6 +577,34 @@ describe('what only one of the two connections has said yet', () => {
     expect(ended()).toEqual(['unsubscribe fastAssetCtxs:']);
     quick(other, '400.2');
     expect(told).toEqual(['399.8 398.0', '400.0 398.0', '400.2 398.0']);
+  });
+
+  // Catches: the same when it is told of a market again because another one goes over.
+  it.each<[string, (other: FakeSocket, whole: (one: FakeSocket, time: number, sz: string, coin: string) => void) => void]>([
+    ['a book after another', (other, whole) => whole(other, -7_000, '1.0', 'ETH')],
+    ['the rest of the marks', (other) => other.say('error', 'Cannot track more than 1000 total subscriptions.')],
+  ])('and of each market only once: %s', async (_what, moveEth) => {
+    const { first, other, told, whole, quick } = await withTheBook(['BTC', 'ETH']);
+    other.confirms();
+    whole(first, 8_000, '7.0');
+    told.length = 0;
+    quick(other, '399.8', '400.0');
+    whole(other, 8_000, '7.0');
+    expect(told.splice(0)).toEqual(['399.8 398.0', '400.0 398.0']);
+    moveEth(other, whole);
+    expect(told).toEqual(['ETH 399.8 398.0', 'ETH 400.0 398.0']);
+  });
+
+  // Catches: the last place at the address, which the quick prices keep from a book somebody needs before any book goes over.
+  it('and they give way as soon as they are all that is held twice', async () => {
+    const { reader, first, other, list, quick, pass } = await pair();
+    quick(other, '400.0');
+    await pass(6);
+    list(other, '398.0');
+    expect(reader.status().changes).toBe(1);
+    expect(first.subscribed()).not.toContain('unsubscribe fastAssetCtxs:');
+    other.say('error', 'Cannot track more than 1000 total subscriptions.');
+    expect(first.subscribed()).toContain('unsubscribe fastAssetCtxs:');
   });
 
   // Catches: a market whose mark stands still, because the connection that brings its book says no marks any more, or because the other one was asked
