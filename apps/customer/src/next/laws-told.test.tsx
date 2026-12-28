@@ -802,6 +802,12 @@ for (const m of LISTED) {
   }
 }
 
+/** A card that is drawn on the desk itself, here on a desk of its own, so that its words are read with its box. */
+function Within({ children }: { children: (root: Element) => ReactNode }): JSX.Element {
+  const [root, set] = useState<Element | null>(null);
+  return <div ref={set}>{root && children(root)}</div>;
+}
+
 /** The same person one bad hour later: BTC fell to its auto-sell, SOL was turned round; now a long without auto-sell loses, and one that wins is covered for a part. The day's limit is passed. */
 function badHour(): void {
   const of = (list: string) => `${list}:${ME}`;
@@ -1302,7 +1308,9 @@ async function screens(plug: Plug) {
             <snapshot.LastWeek m={m} />
             <DepthCost m={m} />
             <strip.Strip m={m} />
-            <price.PriceStudy m={m} point={{ x: 0, y: 0, price: id === 'BTC-PERP' ? '47900' : '3010' }} />
+            <Within>
+              {(root) => <price.PriceStudy m={m} point={{ x: 0, y: 0, price: id === 'BTC-PERP' ? '47900' : '3010', root }} />}
+            </Within>
             <price.StopHistory m={m} anchor="3127" stop="3030" side="long" />
           </>
         ) : null;
@@ -1905,6 +1913,22 @@ const CLOCK =
   /\b\d{1,2}:\d\d(:\d\d)?\b|\b\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*( \d{4})?\b|\b(November|December) \d{4}\b|\b\d+ (s|min|h|hours?|minutes?|days?)\b|0x[0-9a-f…]+|http\S+/gi;
 const plain = (text: string): string => text.replace(/\s+/g, ' ').trim();
 const masked = (text: string): string => plain(text.replace(CLOCK, '~').replace(FIGURE, '#'));
+/** Kept between two figures that touch, until each of them is a #. */
+const APART = '\u0000';
+/**
+ * What the walk calls a button: its texts side by side without a space, as they are drawn. "3,400" beside "8.7%" would then read as "3,4008.7%", and how many
+ * digits each has would decide what that is. So they are kept apart, and each is one # of its own.
+ */
+const calledAs = (one: Element): string => {
+  let text = '';
+  const walk = (at: Node): void => {
+    if (at.nodeType !== 3) return at.childNodes.forEach(walk);
+    const part = at.textContent!;
+    text += (/\d$/.test(text) && /^\d/.test(part)) || /\d[KMB]$/.test(text) ? APART + part : part;
+  };
+  walk(one);
+  return masked(`${one.getAttribute('aria-label') ?? ''} ${text}`).replaceAll(APART, '');
+};
 /** Digits drawn apart ("$14,168" and ".73", or a box for each) are one figure. */
 const joined = (texts: readonly string[]): string[] => {
   const all: string[] = [];
@@ -2140,6 +2164,7 @@ const TRUE_NOW = `
 # USDC available in your wallet → $717.17
 # USDC in vaults at the exchange isn’t counted → 404.04
 # USDC to Hyperliquid → 1
+# a day @ glass home → $1,000
 # a day @ glass markets → $1,000
 # a day @ phone coin → +$0.50 | −$0.41
 # a day @ phone home → −$0.41 | +$0.50
@@ -2150,7 +2175,6 @@ const TRUE_NOW = `
 # added → 0.4
 # and # → −3.4% +2.8%
 # arrived in trading → $2,814.40
-# at # @ desk whole → 0.17 47,100 | 0.17 55,500 | 0.83 2,911.6
 # at # @ glass activity → 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450 | −$1.97 | +$85.91 | −$2.29 | −$63.93
 # at # @ glass home → 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450
 # at # @ glass stories → 23 149.20 | −$1.54 | 0.17 48,700 | −$3.73 | 1.4 3,127.7 | −$1.97 | 1.4 3,190.5 | +$85.91
@@ -2174,9 +2198,9 @@ const TRUE_NOW = `
 # can go @ glass shift → $717.17 | $6,543.21
 # can leave now → $7,360.77
 # ended, # won @ phone coin → +$83.94 | −$66.22
-# ended, # won @ phone home → −$66.22 | +$83.94
+# ended, # won @ phone home → −$66.22
 # ended, ~ @ glass coin → +$83.94 | −$66.22
-# ended, ~ @ glass home → −$66.22
+# ended, ~ @ glass home → −$66.22 | +$83.94
 # fee @ glass activity → $1.54 | $3.73 | $1.97 | $2.29
 # fee @ glass home → $1.54 | $3.73 | $1.97 | $2.29
 # fee @ phone activity → $1.54 | $3.73 | $1.97 | $2.29
@@ -2202,6 +2226,7 @@ const TRUE_NOW = `
 # of # won @ glass activity → 15 | +$80.05
 # of # won @ glass home → 15 | +$80.05
 # of everything you have @ glass coin → 6.7% | $945.00 | −$28.75 | −2.95% | 0.7% | $100.39 | +$1.97 | +2.00%
+# of everything you have @ glass home → 0.7% | $100.39 | +$1.97 | +2.00%
 # of everything you have @ glass markets → 6.7% | $945.00 | −$28.75 | −2.95%
 # of it can leave now → $7,360.77
 # open → +$215.20
@@ -2214,7 +2239,7 @@ const TRUE_NOW = `
 # to # → 46,852 51,807 | 2,915.9 3,224.3 | 141.07 155.99 | 19.91 22.01 | 13.63 15.07 | 138.64 153.31 | 5.711 6.315 | 75.90 83.92
 # to your wallet → $60.50
 # usual @ phone coin → 1.1× | 0.7× | 0.9×
-# usual @ phone home → 0.9× | 1.1× | 0.7×
+# usual @ phone home → 0.9× | 1.1×
 # went into your SOL short. → $50.00
 # winning trade, # together → 1 +$263.50
 # · With each order → 2,800.0
@@ -2250,7 +2275,7 @@ const TRUE_NOW = `
 , # of equity from now if it fills at the auto-sell. → 4.6%
 , # of equity. → 3.8%
 , coin @ glass done → 151.20 | −2.95%
-, coin @ glass home → 14.62 | −3.18% | 148.70 | +3.12%
+, coin @ glass home → 148.70 | +3.12% | 14.62 | −3.18%
 , coin @ glass swap → 151.20 | −2.95%
 , or press on the chart → 1 | 2 | 3 | 5 | 10 | 25 | 20 | 40 | 7
 , since you got in → +$561.00 | −$280.58 | −$248.40 | +$441.60
@@ -2266,10 +2291,12 @@ A calm day: none of # moves twice as far as usual @ glass home → 5
 A calm day: none of # moves twice as far as usual @ glass markets → 5 | 2
 A long of # pays → $1,000
 A trade of # each way → $1,000, | $0.55
+AAVE @ glass home → 148.70 | +3.12% | 1.1 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
 AAVE @ glass markets → 148.70 | +3.12% | 1.1 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
 AAVE, # a usual day → 1.1× | 148.70 | +3.81%
 AAVE, # traded @ phone home → $190K | 148.70 | +3.12%
 AAVE, # traded @ phone markets → $190K | 148.70 | +3.12% | +6.38% | +3.81%
+AVAX @ glass home → 21.35 | +2.15% | 0.8 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
 AVAX @ glass markets → 21.35 | +2.15% | 0.8 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
 AVAX, # a usual day → 0.8× | 21.35 | +3.81%
 AVAX, # traded @ phone home → $310K | 21.35 | +2.15%
@@ -2279,7 +2306,7 @@ Aave @ glass alert → +3.12%
 Aave @ glass coin → +3.12%
 Aave @ glass done → +3.12%
 Aave @ glass exit → +3.12%
-Aave @ glass home → +3.12% | 1.1×
+Aave @ glass home → +3.12% | 1.1× | +3.1%
 Aave @ glass if → +3.12% | 1.1×
 Aave @ glass margin → +3.12%
 Aave @ glass markets → +3.1% | +3.12%
@@ -2401,7 +2428,7 @@ Avalanche @ glass alert → +2.15%
 Avalanche @ glass coin → +2.15%
 Avalanche @ glass done → +2.15%
 Avalanche @ glass exit → +2.15%
-Avalanche @ glass home → +2.15% | 0.8×
+Avalanche @ glass home → +2.15% | 0.8× | +2.2%
 Avalanche @ glass if → +2.15% | 0.8×
 Avalanche @ glass margin → +2.15%
 Avalanche @ glass markets → +2.2% | +2.15%
@@ -2423,7 +2450,7 @@ BTC #, SOL # → +2.5% −3.1% | +6.4% +6.4% | +3.8% +3.8%
 BTC @ desk whole → 50,250 | +2.53%
 BTC @ glass activity → 0
 BTC @ glass door → 50,250 | +2.53% | 2
-BTC @ glass home → 0
+BTC @ glass home → 0 | 50,250 | +2.53% | 0.9 | +6.4% | +3.8% | −29% | 2.8% | 100 | −$0.41 | 2025
 BTC @ glass markets → 50,250 | +2.53% | 0.9 | +6.4% | +3.8% | −29% | 2.8% | 100 | −$0.41 | 2025
 BTC @ phone close → 25% | 50% | 75%
 BTC @ phone home → 5
@@ -2462,7 +2489,9 @@ BTC moved down at least # from the daily open on # of the last # compl @ desk ma
 BTC moved down at least # from the daily open on # of the last # compl @ desk whole → 6.27% 0 89 6.27% 0 89
 BTC short #, ending not known → −$66.22
 BTC short, ~ → −$66.22
+BTC stop order → 0.17
 BTC target → 55,500 | +$887.31 | 10.4%
+BTC target order → 0.17
 BTC trades → −$70.40
 BTC with a line at # → 47,000
 BTC ±#, ETH ±# → 2.8% 2.8%
@@ -2510,10 +2539,10 @@ BTCC · Price → 46,500
 BTCC · Side → −$189.18
 BTCC · Size → 0.085
 Bar: the middle # of past moves → 80%
-Behind trades → $2,222.22
-Behind your open positions → $2,222.22
+Behind trades → $2,173.92
+Behind your open positions → $2,173.92
 Best and worst @ phone coin → +$83.94 | −$66.22
-Best and worst @ phone home → −$66.22 | +$83.94
+Best and worst @ phone home → −$66.22
 Best day, to its high → +3.0%
 Bid / ask → 50,249 | 50,251 | 3,127.3 | 3,127.5
 Bid @ desk a → 3,127.3 | −1% | 3,096.1 | −$7.85 | +$4.43 | −2.5% | 3,049.2 | +$11.93 | +$4.62 | +$12.11
@@ -2522,7 +2551,7 @@ Bitcoin # → +2.53%
 Bitcoin @ glass coin → +2.53%
 Bitcoin @ glass done → +2.53%
 Bitcoin @ glass exit → +2.53%
-Bitcoin @ glass home → +2.53% | 0.9×
+Bitcoin @ glass home → +2.53% | 0.9× | +2.5%
 Bitcoin @ glass if → +2.53% | 0.9×
 Bitcoin @ glass margin → +2.53%
 Bitcoin @ glass markets → +2.5% | +2.53%
@@ -2549,8 +2578,8 @@ Bought # SOL → 1.98
 Bought at # → 140.00 | +$69.40
 Brought, all costs inside → +$83.94 | −$66.22
 Buy # @ glass coin → 0.83 | 2,911.6 | 6.9%
+Buy # @ glass home → 0.83 | 2,911.6 | 6.9%
 Buy # @ phone coin → 0.83 | 2,911.6 | 6.9%
-Buy # @ phone home → 0.83 | 2,911.6 | 6.9%
 Buy # BTC at market, at no more than #. It brings no auto-sell of its  → 0.0297 50,502 0.17 0.1997 $326.23
 Buy # BTC at market, at no more than #. The added # BTC gets your auto → 0.0297 50,502 0.0297 47,100 $102.64 $95.18 50,251 46,629, $116.62 0.1997
 Buy # ETH @ asked open → 0.83
@@ -2579,8 +2608,8 @@ Can leave now @ column wide → $6,543.21
 Can leave now @ glass home → $6,543.21 | $13,290.67
 Can leave now @ glass money → $6,543.21 | $13,290.67
 Can leave now @ glass place → $817
-Can leave now @ phone home → $7,360.77 | $6,543
-Can leave now @ phone money → $7,360.77 | $6,543
+Can leave now @ phone home → $7,360.77 | $6,543.21
+Can leave now @ phone money → $7,360.77 | $6,543.21
 Can leave now @ phone place → $6,543.21 | $817.56
 Cancel selected ( → 0
 Cancel your ETH order at #. → 2,911.6
@@ -2589,7 +2618,7 @@ Chainlink @ glass alert → −3.18%
 Chainlink @ glass coin → −3.18%
 Chainlink @ glass done → −3.18%
 Chainlink @ glass exit → −3.18%
-Chainlink @ glass home → −3.18% | 1.1×
+Chainlink @ glass home → −3.18% | 1.1× | −3.2%
 Chainlink @ glass if → −3.18% | 1.1×
 Chainlink @ glass margin → −3.18%
 Chainlink @ glass markets → −3.2% | −3.18%
@@ -2634,7 +2663,7 @@ Current exits @ desk whole → −$172.19
 Cut to # → $42,342.78
 Day @ glass coin → −3.1% | +2.0% | +2.5%
 Day @ glass exit → −3.1% | +2.5%
-Day @ glass home → +2.5% | −3.2% | +3.1%
+Day @ glass home → +2.5% | +3.1% | −3.2% | +2.0%
 Day @ glass markets → −3.1%
 Day @ glass swap → −3.1% | +2.0%
 Day @ glass trade → +2.0% | +2.5% | −3.1%
@@ -2688,12 +2717,13 @@ ETH @ column wide → 0.0321
 ETH @ desk sure → 2 | 2,975.0 | 0.1008 | 3 | 2,900.0 | 0.1034
 ETH @ desk whole → 3,127.4 | +2.00%
 ETH @ glass activity → 1
-ETH @ glass home → 1
+ETH @ glass home → 1 | 3,127.4 | +2.00% | 0.7 | +6.4% | +3.8% | −29% | 2.8% | 100 | −$0.41 | 2025
 ETH @ glass markets → 3,127.4 | +2.00% | 0.7 | +6.4% | +3.8% | −29% | 2.8% | 100 | −$0.41 | 2025
 ETH @ phone people → 0.0321
 ETH @ phone send → 25% | 50% | 75%
 ETH @ phone swap → 25% | 50% | 75%
 ETH buy at # → 2,911.6
+ETH buy order → 0.83
 ETH long #, ending not known @ glass activity → +$83.94
 ETH long #, ending not known @ glass home → +$83.94
 ETH long, ~ → +$83.94
@@ -2882,7 +2912,7 @@ H → 50,250
 High @ desk book → 158.40 | 3,161.2
 High @ desk whole → 50,990
 Highest ever @ glass coin → 211.82 | 4,378.4 | 70,350
-Highest ever @ glass home → 70,350 | 20.47 | 208.18
+Highest ever @ glass home → 70,350 | 208.18 | 20.47 | 4,378.4
 Highest ever @ glass markets → 211.82
 Highest, ~ → 70,350
 Hour closes below → 46,500 | 0.085
@@ -2944,7 +2974,7 @@ In at # @ glass if → 48,700 | 149.20
 In at # @ glass markets → 149.20
 In at # @ glass own → 48,700 | 149.20
 In at # @ phone coin → 149.20 | 48,700
-In at # @ phone home → 48,700 | 149.20 | $151.30 | $3,127.4
+In at # @ phone home → 48,700 | 149.20 | $151.30
 In at # @ phone own → 48,700 | 149.20
 In at @ glass coin → 149.20 | 48,700
 In at @ glass deal → 48,700 | 3,127.7 | 149.20 | 46,450
@@ -2967,7 +2997,6 @@ In trading @ phone coin → 6.25 | $945.00 | −2.95%
 In trading @ phone home → 6.25 | $945.00 | −2.95%
 In your wallet @ asked how → $717.17
 In your wallet @ phone coin → 0.0321 | $100.39 | +2.00%
-In your wallet @ phone home → 0.0321 | $100.39 | +2.00%
 In your wallet, coins and dollars @ column wide → $817.56
 In your wallet, coins and dollars @ column worth → $817.56
 In your wallet, coins and dollars @ phone worth → $817.56
@@ -2998,15 +3027,17 @@ It made → +$83.94
 It was @ column wide → $10,855.56 | $10,745.63
 It was @ column worth → $10,803.71 | $10,855.56 | $10,745.63
 It was @ phone worth → $10,803.71
-Kept back → $3,580.24 | 25.2%
+Kept back → $3,628.54 | 25.6%
 Kept by Hyperliquid, → +$71.52
 Kept by: Hyperliquid → $13,290.67 | +$71.52
 Kept by: Only you → $817.56
 L → 50,250
+LINK @ glass home → 14.62 | −3.18% | 1.1 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
 LINK @ glass markets → 14.62 | −3.18% | 1.1 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
 LINK, # a usual day → 1.1× | 14.62 | +3.81%
 LINK, # traded @ phone home → $270K | 14.62 | −3.18%
 LINK, # traded @ phone markets → $270K | 14.62 | −3.18% | +6.41% | +3.81%
+LTC @ glass home → 81.40 | +1.62% | 0.6 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
 LTC @ glass markets → 81.40 | +1.62% | 0.6 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
 LTC, # a usual day → 0.6× | 81.40 | +3.80%
 LTC, # traded @ phone home → $95.0K | 81.40 | +1.62%
@@ -3049,7 +3080,7 @@ Litecoin @ glass alert → +1.62%
 Litecoin @ glass coin → +1.62%
 Litecoin @ glass done → +1.62%
 Litecoin @ glass exit → +1.62%
-Litecoin @ glass home → +1.62% | 0.6×
+Litecoin @ glass home → +1.62% | 0.6× | +1.6%
 Litecoin @ glass if → +1.62% | 0.6×
 Litecoin @ glass margin → +1.62%
 Litecoin @ glass markets → +1.6% | +1.62%
@@ -3065,11 +3096,11 @@ Litecoin @ phone home → 81.40 | +1.62%
 Long # → $1,000
 Long @ glass activity → 1
 Long @ glass coin → 1.4
-Long @ glass home → 5 | $8,543 | 47,100 | 55,500 | +$263.50 | +15.9%
+Long @ glass home → 5 | $8,543 | 47,100 | 55,500 | +$263.50 | +15.9% | 1.4
 Long @ glass if → 5× | $8,543 | 47,100 | 55,500 | $4,271 | +$129.32
 Long @ glass own → 5 | $8,543 | 47,100 | 55,500 | +$263.50 | +15.9%
 Long @ phone coin → 1.4 | +$83.94 | 5 | +$263.50 | +15.9% | 47,100 | 55,500
-Long @ phone home → $8,543 | 47,100 | 55,500 | +$263.50 | +15.9% | 5 | 1.4 | +$83.94
+Long @ phone home → $8,543 | 47,100 | 55,500 | +$263.50 | +15.9% | 5
 Long @ phone line → 1.4
 Long @ phone own → $8,543 | 47,100 | 55,500 | +$263.50 | +15.9%
 Long BTC → $1,492.45
@@ -3128,8 +3159,8 @@ Moves the liquidation of your BTC long to → 48,675
 Never worse than → 49,747 | 152.82 | 3,143.1 | 50,502
 No answer came, so nobody knows yet whether this was saved. @ glass alert → 8.7%
 No answer came, so nobody knows yet whether this was saved. @ glass coin → 3,400.0 | 8.7%
+No answer came, so nobody knows yet whether this was saved. @ glass home → 3,400.0 | 8.7%
 No answer came, so nobody knows yet whether this was saved. @ phone coin → 3,400.0 | 8.7%
-No answer came, so nobody knows yet whether this was saved. @ phone home → 3,400.0 | 8.7%
 No target @ glass home → −$48.30 | −9.9% | −$539.90
 No target @ glass if → −$48.30 | −9.9% | −$539.90
 No target @ glass own → −$48.30 | −9.9% | −$539.90
@@ -3164,7 +3195,7 @@ Open on the desk @ glass alert → 48,620 50,990
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2 | 48,620 50,990
 Open on the desk @ glass done → 48,620 50,990 | 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass exit → 149.90 158.40 | 48,620 50,990
-Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2 | 14.40 15.30 | 143.10 149.90
+Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2 | 143.10 149.90 | 14.40 15.30
 Open on the desk @ glass margin → 149.90 158.40
 Open on the desk @ glass markets → 149.90 158.40
 Open on the desk @ glass order → 3,021.9 3,161.2
@@ -3213,6 +3244,7 @@ SOL #, ETH # → −3.1% +2.0% | +6.4% +6.4% | +3.8% +3.8%
 SOL @ column wide → $945.00
 SOL @ desk ticket → 10% | 25% | 50%
 SOL @ desk whole → 151.30 | −3.07%
+SOL @ glass home → 151.30 | −3.07% | 1.1 | +6.4% | +3.8% | −29% | 2.8% | 100 | +$0.50 | 2025
 SOL @ glass markets → 151.30 | −3.07% | 1.1 | +6.4% | +3.8% | −29% | 2.8% | 100 | +$0.50 | 2025
 SOL @ glass place → $945.00
 SOL @ phone close → 25% | 50% | 75%
@@ -3220,13 +3252,14 @@ SOL @ phone home → 7 | 151.20 | −2.95%
 SOL @ phone own → 7
 SOL @ phone place → $945.00
 SOL @ phone swap → 25% | 50% | 75%
+SOL bought # at # ~, ~ → 6.25 140,
 SOL funding → −$0.07
 SOL has no auto-close. # higher · Liquidation: → 10.9% | −$380.88
 SOL has no auto-close. # higher · Liquidation: about # by its price, a → 10.9% −$380.88 −$465.42 3.8%
 SOL is nearest, # away → 10.9%
 SOL is nearest: its price has to rise # → 10.9%
 SOL moved up at least # from the daily open on # of the last # complet → 2.01% 0 89 2.01% 0 89 | 2.02% 0 89 2.02% 0 89
-SOL short → −$48.30 | $513.72
+SOL short → −$48.30 | $465.42
 SOL short # @ asked my → 7× | −$48.30
 SOL short # @ asked open → 7× | −$48.30
 SOL short # @ asked which → 7× | −$48.30
@@ -3317,7 +3350,7 @@ Solana @ glass away → −$28.75 | −3.0%
 Solana @ glass coin → −3.07%
 Solana @ glass done → −3.07%
 Solana @ glass exit → −3.07%
-Solana @ glass home → 6.7% | −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 151.20 | $945.00 | −2.95%
+Solana @ glass home → 6.7% | −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 151.20 | $945.00 | −2.95% | −3.1%
 Solana @ glass if → 6.7% | −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 151.20 | $945.00 | −2.95%
 Solana @ glass markets → −3.1% | −3.07%
 Solana @ glass money → 6.25 | 151.20 | −$28.75 | $945.00 | −2.95%
@@ -3397,7 +3430,7 @@ Tells you: ETH → 3,400.0 | 8.7%
 That is # away. → 10.9%
 That is worth less than the smallest order, #. Close all of it at the  → $10
 The exchange closes it by force at → 167.86
-The exchange keeps it back → $3,580.24
+The exchange keeps it back → $3,628.54
 The exchange then closes it by force at → 169.98 | 167.43 | 167.15
 The exchange wants kept @ glass margin → $497.13
 The exchange wants kept @ phone margin → $497.13 | $16.59
@@ -3433,12 +3466,12 @@ Together → −$253.49 | −$372.51
 Total @ desk book → 151.31 | 30.00 | 151.32 | 60.00 | 90.00 | 151.33 | 180.00 | 151.34 | 120.00 | 300.00 | 151.30 | 3,127.5 | 30.0000 | 30.000 | 3,127.6 | 60.0000 | 90.000 | 3,127.7 | 90.0000 | 180.000 | 3,127.8 | 120.0000 | 300.000 | 3,127.4
 Total @ desk whole → 50,251 | 30.00000 | 30.000 | 50,252 | 60.00000 | 90.000 | 50,253 | 90.00000 | 180.000 | 50,254 | 120.00000 | 300.000 | 50,250
 Traded @ phone coin → $87.4M | $455M | $913M
-Traded @ phone home → $913M | $87.4M | $455M
+Traded @ phone home → $913M | $87.4M
 Traded in #h @ glass alert → $913M
 Traded in #h @ glass coin → $87M | $455M | $913M
 Traded in #h @ glass done → $913M | $87M | $455M
 Traded in #h @ glass exit → $87M | $913M
-Traded in #h @ glass home → $913M | $455M | $270K | $190K
+Traded in #h @ glass home → $913M | $455M | $190K | $270K
 Traded in #h @ glass margin → $87M
 Traded in #h @ glass markets → $87M
 Traded in #h @ glass order → $455M
@@ -3448,8 +3481,8 @@ Traded in #h @ glass swap → $87M | $455M
 Traded in #h @ glass taken → $455M
 Traded in #h @ glass trade → $455M | $913M | $87M
 Traded in ~ → $48,000.00
-Trades @ glass home → $2,222.22 | 15.7%
-Trades @ glass money → $2,222.22 | 15.7%
+Trades @ glass home → $2,173.92 | 15.3%
+Trades @ glass money → $2,173.92 | 15.3%
 Trades closed @ glass activity → +$26.32
 Trades closed @ glass home → +$26.32
 Trades in steps of # BTC. Size rounds down. → 0.00001
@@ -3485,6 +3518,7 @@ Tuesday ~ @ asked what → −$3.89
 Tuesday ~ was your best day, # → +$80.05
 Turn SOL around → $6,960.26
 Turn your SOL short of # into a long of the same size. Close all of yo → 23 23 152.82 $52.06 23 152.06
+UNI @ glass home → 6.125 | −2.93% | 1.0 | +6.3% | +3.8% | −29% | 2.8% | 100 | 2025
 UNI @ glass markets → 6.125 | −2.93% | 1.0 | +6.3% | +3.8% | −29% | 2.8% | 100 | 2025
 UNI, # a usual day → 1.0× | 6.125 | +3.80%
 UNI, # traded @ phone home → $120K | 6.125 | −2.93%
@@ -3507,7 +3541,7 @@ USDC withdrawn @ glass lines → +$60.50
 USDC · Amount → −$61.50 | +$2,814.40
 Under its highest price → −29%
 Uniswap # → −2.93%
-Uniswap @ glass home → −2.93% | 1.0×
+Uniswap @ glass home → −2.93% | 1.0× | −2.9%
 Uniswap @ glass if → −2.93% | 1.0×
 Uniswap @ glass markets → −2.9% | −2.93%
 Uniswap @ glass own → −2.93% | 1.0×
@@ -3560,7 +3594,7 @@ Worth @ phone close → $4,271.17 | $3,480.13 | $2,135.58 | $870.03 | $8,542.33 
 Worth @ phone line → $4,466.70 | $5,171.10
 Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86 | $1,280.00
 Worth: # → 1.2
-XRP @ glass home → +2.67%
+XRP @ glass home → +2.67% | 2.115
 XRP @ glass if → +2.67%
 XRP @ glass markets → 2.115 | +2.67%
 XRP @ glass own → +2.67%
@@ -3704,7 +3738,7 @@ all prices → +20%
 at # @ asked my → 140.00
 at # @ asked open → 2,911.6
 at # @ asked what → 45,225 | 181.56 | 47,000 | 6,254.8 | 52,763 | 130.00 | 2,900.0 | 121.04 | 20,100
-at # @ asked when → 140.00
+at # @ desk whole → 47,100 | 55,500 | 2,911.6
 at # @ glass sure → 3,400.0
 at @ column room → 3,127.3
 at @ desk holding → 47,100 | 55,500 | 48,700 | 149.20
@@ -3721,32 +3755,35 @@ at the end → $14,168.73 | $10,802.64
 at worst, if it rises # @ glass done → 10.9% | $465.42
 at worst, if it rises # @ phone done → 10.9% | −$465.42
 auto-sell → 61.5%
+behind your trades → $3,628.54
 bought at → 140.00 | +$69.40
 by its price, at worst → −$465.42
 can leave now → $6,543
-close it → $1,708.50 | $513.72
+close it → $1,708.50 | $465.42
+coins in trading → $2,173.92
 cross → 5
 ending not known @ glass activity → +$83.94 | −$66.22
 ending not known @ glass home → +$83.94 | −$66.22
 estimated, at # → 3,010.0 | 2,800.0
 estimated, at # for this order → 47,100
 fell → 1.46B
-fell. Median move → +2.0% | $1.46B
+fell in ~. Median move @ glass home → +1.8% | $1.46B
+fell in ~. Median move @ glass markets → +1.8% | $1.46B | +2.0%
 for a loss of about → $39.56 | $61.72 | $61.01 | $60.93 | $59.23 | $59.32 | $1.18 | $1.16
 from now, at # @ glass sure → 47,100 | 55,500 | 158.00 | 140.00
 from now, at # @ glass trade → 47,100 | 55,500
 held ~ → +$83.94 | −$66.22
 in #h @ glass coin → 6.25 | 0.0321
-in #h @ glass home → +$498.77 | +3.65% | $60.00 | $13,290.67 | $1.20
+in #h @ glass home → +$498.77 | +3.65% | 0.0321 | $60.00 | $13,290.67 | $1.20
 in #h @ glass markets → 6.25
 in #h @ glass money → $250.00 | $13,290.67
 in #h @ glass own → +$550.62 | +4.04% | +$498.77 | +3.65% | +$608.70 | +4.49%
 in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2 | 48,620 | 50,990
-in #h @ phone home → +$499 | 48,620 | 50,990 | 149.90 | 158.40 | 3,021.9 | 3,161.2
+in #h @ phone home → +$499 | 48,620 | 50,990 | 149.90 | 158.40
 in #h @ phone own → +$551 | +$499 | +$609
 in at # @ asked my → 149.20
-in at # @ asked when → 149.20
-in trading → $817
+in trading → $817.56
+in wallet → $945.00
 in your wallet → 0.02
 isolated → 7
 long @ column wide → 5 | +$263.50 | +15.9% | 19,344 | 61.5% | 47,100 | −$539.90 | 6.3% | 55,500 | +$887.31 | 10.4% | +$83.94
@@ -3795,7 +3832,7 @@ perpetual @ glass swap → 3,127.4 | +2.00%
 perpetual @ glass taken → 3,127.4 | +2.00%
 perpetual @ glass trade → 3,127.4 | +2.00% | 50,250 | +2.53% | 151.30 | −3.07%
 perpetual @ phone coin → $151 | 30 | −3.07% | $3,127.4 | +2.00% | $50,250 | +2.53%
-perpetual @ phone home → $50,250 | +2.53% | $151 | 30 | −3.07% | $3,127.4 | +2.00%
+perpetual @ phone home → $50,250 | +2.53% | $151 | 30 | −3.07%
 put more in, or take some out → $513.72
 rose @ phone home → 3
 rose @ phone markets → 3 | 0
@@ -3863,6 +3900,7 @@ const TRUE_IF = `
 # can go @ glass shift → $717.17
 # ended, # won @ phone coin → +$83.94
 # ended, ~ @ glass coin → +$83.94
+# ended, ~ @ glass home → −$66.22
 # free → $7,011.11
 # from here → 3.5% | −10% | −5% | −2% | +2% | +5% | +10%
 # if it only fills at # @ desk a → −$17.45 3,034.3
@@ -3879,6 +3917,7 @@ const TRUE_IF = `
 A calm day: none of # moves twice as far as usual @ glass markets → 5
 AAVE, # traded @ phone markets → $190K | 148.70 | +3.12%
 AVAX, # traded @ phone markets → $310K | 21.35 | +2.15%
+Aave @ glass home → +3.12% | 1.1×
 All it costs, fees included → $0.19 | $0.06 | $0.12
 Amount @ glass people → $20 | $50 | $100 | $200 | $500
 Arrives @ glass shift → $100.00
@@ -3896,13 +3935,17 @@ Auto-sell price: # → 3,033.6
 Auto-sell, a price: # → 3033.6
 Available @ desk holding → $7,011.11
 Available after @ desk ticket → $6,939.74
+Avalanche @ glass home → +2.15% | 0.8×
+BTC @ glass home → 0
 BTC funding @ phone activity → −$0.16
 BTC, # traded @ phone markets → $913M | 50,250 | +2.53%
 Back to now → $13,796 | 22 | −$372.51 | $14,826 | 70 | +$657.97
 Best and worst @ phone coin → +$83.94
 Bid @ desk a → 3,127.3 | −1% | 3,096.1 | −$7.85
+Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +2.53%
 Brought, all costs inside → +$83.94
+Chainlink @ glass home → −3.18% | 1.1×
 Change by trade → −$267.97 | +$511.62
 Change from now → −$535.50 | +$347.99 | +$892.50 | −$380.88
 Change stop at # → 157.00
@@ -3920,6 +3963,7 @@ Dollars in your wallet @ glass money → $717.17
 Dollars in your wallet @ glass people → $717.17
 Dollars in your wallet @ glass shift → $717.17 | $617.17
 Dollars in your wallet @ phone shift → $717.17 | $617.17
+ETH @ glass home → 1
 ETH, # traded @ phone markets → $455M | 3,127.4 | +2.00%
 Entry @ phone coin → 149.20 | 1.4%
 Esc → −10% $13,796 | +14% $14,827
@@ -3982,6 +4026,8 @@ Liquidation @ phone sure → 167.86 133.48 | 19,344 14,797
 Liquidation of all of it → 168.76
 Liquidation then → 167.86 | 169.98 | 167.43
 Liquidation then # away → 12.3% | 15% | 20% | 30% | 50% | 10.7%
+Litecoin @ glass home → +1.62% | 0.6×
+Long @ glass home → 5 | $8,543 | 47,100 | 55,500 | +$263.50 | +15.9%
 Long @ glass if → 5 | 47,100 | 55,500 | −$272.00 | +$1,156.00
 Long @ glass own → 5 | 47,100 | 55,500 | −$272.00 | +$1,156.00
 Long @ phone coin → 1.4 | +$83.94
@@ -4024,6 +4070,7 @@ Size @ glass sure → 0.085 | 46 | 0.2227 | 0.0297 | 0.3026
 Size step @ desk a → $486.33
 Size step @ desk ticket → $499.26
 So far, from entry @ phone coin → −$48.30 | −9.9%
+Solana @ glass home → 6.7% | −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 151.20 | $945.00 | −2.95%
 Solana @ glass if → 6.7% | −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 136.08 | −$94.50 | $850.50 | 172.37 | +$132.30 | $1,077.30
 Solana @ glass own → 6.7% | −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 136.08 | −$94.50 | $850.50 | 172.37 | +$132.30 | $1,077.30
 Solana @ phone markets → 151.30 | −3.07%
@@ -4049,6 +4096,7 @@ Trades @ phone own → −$267.97 | +$511.62
 Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3064.9
 Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 154.33
 UNI, # traded @ phone markets → $120K | 6.125 | −2.93%
+Uniswap @ glass home → −2.93% | 1.0×
 Valid for → 25 | 24
 What # could do @ glass trade → $500
 What happened, newest first @ column room → +$10.33
@@ -4060,6 +4108,7 @@ Worth @ glass line → $4,466.70 | $875.00
 Worth @ phone close → $4,271.17 | $3,480.13
 Worth @ phone line → $4,466.70
 Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
+XRP @ glass home → +2.67%
 Year @ glass worth → $14,168.73 | +$498.77
 Yesterday @ phone activity → +$80.05
 You can use # @ glass trade → $6,829.86 | $100 | $500 | $1,000 | $5,000 | $7,011.11
@@ -4077,6 +4126,7 @@ Your coins @ glass worth → +$69.10
 Your trades @ column worth → +$491.66
 Your trades @ glass worth → +$445.66
 buy at # → 2,911.6 | −$80.46
+fell in ~. Median move @ glass markets → +1.8% | $1.46B
 for a loss of about → $39.56
 held ~ → +$83.94
 in #h @ glass home → +$498.77 | +3.65%
@@ -4125,6 +4175,7 @@ const TRUE_THEN = `
 # can go @ glass shift → $717.17
 # ended, # won @ phone coin → +$83.94
 # ended, ~ @ glass coin → +$83.94
+# ended, ~ @ glass home → −$66.22
 # free → $7,011.11
 # from here → 3.5% | −10% | −5% | −2% | +2% | +5% | +10%
 # if it only fills at # @ desk a → −$17.45 3,034.3
@@ -4141,6 +4192,7 @@ const TRUE_THEN = `
 A calm day: none of # moves twice as far as usual @ glass markets → 5
 AAVE, # traded @ phone markets → $190K | 148.70 | +3.12%
 AVAX, # traded @ phone markets → $310K | 21.35 | +2.15%
+Aave @ glass home → +3.12% | 1.1×
 All it costs, fees included → $0.19 | $0.06 | $0.12
 Amount @ glass people → $20 | $50 | $100 | $200 | $500
 Arrives @ glass shift → $100.00
@@ -4157,12 +4209,16 @@ Auto-sell price: # → 3,033.6
 Auto-sell, a price: # → 3033.6
 Available @ desk holding → $7,011.11
 Available after @ desk ticket → $6,939.74
+Avalanche @ glass home → +2.15% | 0.8×
+BTC @ glass home → 0
 BTC funding @ phone activity → −$0.16
 BTC, # traded @ phone markets → $913M | 50,250 | +2.53%
 Best and worst @ phone coin → +$83.94
 Bid @ desk a → 3,127.3 | −1% | 3,096.1 | −$7.85
+Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +2.53%
 Brought, all costs inside → +$83.94
+Chainlink @ glass home → −3.18% | 1.1×
 Change stop at # → 157.00
 Day @ glass coin → −3.1% | +2.0%
 Day @ glass home → +2.5%
@@ -4175,6 +4231,7 @@ Dollars in your wallet @ glass people → $717.17
 Dollars in your wallet @ glass shift → $717.17 | $617.17
 Dollars in your wallet @ phone own → $778
 Dollars in your wallet @ phone shift → $717.17 | $617.17
+ETH @ glass home → 1
 ETH, # traded @ phone markets → $455M | 3,127.4 | +2.00%
 Entry @ phone coin → 149.20 | 1.4%
 Est. round trip @ desk a → $0.57
@@ -4234,6 +4291,8 @@ Liquidation @ phone sure → 167.86 133.48 | 19,344 14,797
 Liquidation of all of it → 168.76
 Liquidation then → 167.86 | 169.98 | 167.43
 Liquidation then # away → 12.3% | 15% | 20% | 30% | 50% | 10.7%
+Litecoin @ glass home → +1.62% | 0.6×
+Long @ glass home → 5 | $8,543 | 47,100 | 55,500 | +$263.50 | +15.9%
 Long @ glass own → 5 | $8,543 | 47,100 | 55,500
 Long @ phone coin → 1.4 | +$83.94
 Long @ phone home → $8,543 | 47,100 | 55,500 | +$263.50 | +15.9%
@@ -4264,6 +4323,7 @@ Size @ glass sure → 0.085 | 46 | 0.2227 | 0.0297 | 0.3026
 Size step @ desk a → $486.33
 Size step @ desk ticket → $499.26
 So far, from entry @ phone coin → −$48.30 | −9.9%
+Solana @ glass home → 6.7% | −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 151.20 | $945.00 | −2.95%
 Solana @ glass if → −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 135.02 | $844 | +11.98%
 Solana @ glass own → −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 135.02 | $844 | +11.98%
 Solana @ phone markets → 151.30 | −3.07%
@@ -4283,6 +4343,7 @@ Traded in #h @ glass home → $913M | $455M
 Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3064.9
 Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 154.33
 UNI, # traded @ phone markets → $120K | 6.125 | −2.93%
+Uniswap @ glass home → −2.93% | 1.0×
 Valid for → 23 | 24
 What # could do @ glass trade → $500
 What happened, newest first @ column room → +$10.33
@@ -4294,6 +4355,7 @@ Worth @ glass line → $4,466.70 | $875.00
 Worth @ phone close → $4,271.17 | $3,480.13
 Worth @ phone line → $4,466.70
 Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
+XRP @ glass home → +2.67%
 Year @ glass worth → $14,168.73 | +$498.77
 Yesterday @ phone activity → +$80.05
 You can use # @ glass trade → $6,829.86 | $100 | $500 | $1,000 | $5,000 | $7,011.11
@@ -4310,6 +4372,7 @@ Your coins @ column worth → +$74.95
 Your coins @ glass worth → +$69.10
 Your trades @ column worth → +$491.66
 Your trades @ glass worth → +$445.66
+fell in ~. Median move @ glass markets → +1.8% | $1.46B
 for a loss of about → $39.56
 held ~ → +$83.94
 in #h @ glass home → +$498.77 | +3.65%
@@ -4538,6 +4601,7 @@ Avalanche @ phone home → 0.6% | 21.35 | +2.15%
 Avalanche @ phone money → 0.6%
 Avalanche @ phone place → 4.2 | $89.67 | +2.15%
 Avalanche @ phone worth → 0.6%
+BTC @ glass home → 0
 BTC cost you most: # → −$346.00
 BTC long #, ending not known → −$279.64
 BTC long, ~ → −$279.64
@@ -4553,11 +4617,12 @@ BTC · Size @ desk last → 0.05
 BTC · Size @ desk orders → 0.05
 BTC · Size @ desk whole → 0.0099
 BTC · Value @ desk whole → $497.48
-Behind trades → $1,650.56
-Behind your open positions → $1,650.56
+Behind trades → $1,982.06
+Behind your open positions → $1,982.06
 Best and worst @ phone coin → −$51.48 | +$137.80 | −$116
 Best and worst @ phone home → +$137.80 | −$116
 Bid @ desk whole → 50,249 | −1% | 49,748 | −$8.02
+Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +3.81% | +2.5%
 Bitcoin @ phone own → 50,250 | +2.53%
 Bitcoin fell # or more within a day on none of the last ~. → 6.7%
@@ -4610,8 +4675,8 @@ By its price @ glass deal → −$272.00 | +$87.92 | −$61.60
 By its price @ phone deal → −$272.00
 Can leave now @ glass home → $7,000.55 | $13,003.34
 Can leave now @ glass place → $7,000 | $817
-Can leave now @ phone home → $7,818.11 | $7,000
-Can leave now @ phone money → $7,818.11 | $7,000
+Can leave now @ phone home → $7,818.11 | $7,000.55
+Can leave now @ phone money → $7,818.11 | $7,000.55
 Can leave now @ phone place → $7,000.55 | $817.56
 Chainlink @ asked how → $51.17
 Chainlink @ column room → 0.4%
@@ -4679,6 +4744,7 @@ Dollars in your wallet @ glass send → $717.17 | $7,259.38
 Dollars in your wallet @ glass shift → $717.17 | $7,259.38
 Dollars in your wallet @ phone shift → $717.17 | $715.97
 E → −$330.79 | −$318.56
+ETH @ glass home → 1
 ETH @ phone home → 8
 ETH @ phone own → 8
 ETH buy at #, BTC buy at # SOL coin, buy at # → 2,951.3 47,800, 141.70
@@ -4833,6 +4899,7 @@ In coins. Only dollars can leave the trading account → $1,202.34
 In this trade @ glass margin → $513.72 | $497.13
 In this trade @ phone margin → $513.72 | $512.52
 In trading @ asked how → $11,801.00
+In your wallet @ phone home → 0.0321 | $100.39 | +2.00%
 Isolated · # → 5×
 It brings @ glass if → +$82.17
 It brings, fees included @ phone close → +$13.14
@@ -4844,7 +4911,7 @@ It cost so far @ glass markets → −$1.89
 It cost so far @ glass trade → −$2.82 | −$1.89
 It made → −$51.48
 It was under the smallest amount and doesn’t come back → +$3.20
-Kept back → $3,149.89 | 22.7%
+Kept back → $2,818.39 | 20.3%
 Kept by Hyperliquid → $1.20 | $13,003.34 | $250.00
 Kept by: Hyperliquid → $13,003.34
 LINK @ glass place → $51.17
@@ -4876,6 +4943,7 @@ Liquidation then → 167.86 | 167.80
 Liquidation then # away → 10.5%
 Liquidation, from entry @ phone coin → 118.40 | −$345.90 | 21.7% | 2,790.6 | −$934.63 | 10.8%
 Liquidation, from entry @ phone home → 2,790.6 | −$934.63 | 10.8%
+Litecoin @ glass home → +1.62% | 0.6×
 Long #, ~: # → 1.5 −$116.20 | 1.5 +$59.30 | 3.5 +$137.80 | 1.5 −$107.20 | 1.5 +$54.80 | 3.5 +$127.30 | 1.5 −$98.20 | 1.5 +$50.30 | 3.5 +$116.80 | 1.5 −$89.20 | 1.5 +$45.80 | 3.5 +$106.30 | 1.5 −$80.20 | 1.5 +$41.30 | 3.5 +$95.80 | 1.5 −$71.20 | 1.5 +$36.80 | 3.5 +$85.30 | 1.5 −$62.20 | 1.5 +$32.30 | 3.5 +$74.80 | 1.5 −$53.20 | 1.4 +$83.94
 Long @ glass coin → 1.4 | +$83.94 | 1.5 | −$53.20 | 3.5 | +$74.80 | +$32.30 | −$62.20 | +$85.30 | +$36.80 | −$71.20 | +$95.80 | +$41.30 | −$80.20
 Long @ glass home → 8 | $5,942 | 5 | $4,539
@@ -4959,7 +5027,8 @@ SOL @ phone own → 5
 SOL auto-sell only covers #. Its worst day this year would cost you #  → 40% $102
 SOL auto-sell, # of it → 40% | 144.20 | 4.7%
 SOL bought → −$49.87
-SOL long → +$331.50 | $907.80
+SOL bought # at #, ~ → 30 140.25
+SOL long → +$331.50 | $1,239.30
 SOL long # @ asked my → 5× | +$331.50
 SOL long # @ asked open → 5× | +$331.50
 SOL long # @ asked which → 5× | +$331.50
@@ -5046,7 +5115,7 @@ Take profit → +$587.97
 Target @ phone trade → 3% | 5% | 8% | 12% | −6.4% | +1% | +2% | +3% | +5%
 The auto-sell on SOL covers # of #. # lower · Liquidation: → 12 30 21.7% | −$677.40
 The auto-sell on SOL covers # of #. # lower · Liquidation: about −⁠# b → 12 30 21.7% $677.40 $828.78 7%
-The exchange keeps it back → $3,149.89
+The exchange keeps it back → $2,818.39
 The exchange then closes it by force at → 167.15
 The exchange wants kept @ phone margin → $497.13
 The exchange would then close this trade near #, before your stop at # @ glass margin → 167.15 144.2
@@ -5076,8 +5145,8 @@ Traded @ phone home → $455M
 Traded in #h @ glass coin → $87M | $455M
 Traded in #h @ glass done → $913M
 Traded in #h @ glass home → $87M
-Trades @ glass home → $1,650.56 | 11.9%
-Trades @ glass money → $1,650.56 | 11.9%
+Trades @ glass home → $1,982.06 | 14.3%
+Trades @ glass money → $1,982.06 | 14.3%
 Trades closed @ glass activity → −$293.98 | +$549.50
 Trades closed @ glass home → −$293.98
 Trading @ asked how → $13,003.34
@@ -5118,6 +5187,7 @@ USDC withdrawn @ column room → −$147.25
 USDC withdrawn @ glass away → −$147.25 | −$88.80 | −$61.50
 USDC withdrawn @ glass lines → −$147.25
 USDC · Amount → −$147.25 | −$88.80 | −$61.50 | +$2,814.40
+Uniswap @ glass home → −2.93% | 1.0×
 Until now # → 144.20 | 1% | 2% | 3% | 5% | 8% | 133.70 | 12%
 Valid for → 25
 Waiting for history → 50,250
@@ -5197,7 +5267,6 @@ Your long #, after your sell at # → 8× 3,310.0 | +$1,524.86
 Your long #, worth # → 5× $4,539 | +$331.50 | 8× $5,942 | −$330.79
 Your long #, ~ @ asked how → 8×
 Your long #, ~ @ asked my → 5×
-Your long #, ~ @ asked when → 5×
 Your long gets smaller → 151.30 | −3.07%
 Your long, still open → −$330.79 | +$331.50
 Your other coins have no auto-sell, worth → $357.73
@@ -5224,19 +5293,22 @@ at @ desk holding → 144.20 | 140.25
 at @ desk market → 3,010.0
 at worst, if it falls # @ glass done → 21.7% | $828.78 | 10.8% | $746.06
 at worst, if it falls # @ phone done → 21.7% | −$828.78 | 10.8% | −$746.06
+behind your trades → $2,818.39
 best → +$138
 by its price, at worst → −$828.78 | −$746.06
 close # → 25%
-close it → $907.80 | $742.76
+close it → $1,239.30 | $742.76
+coins in trading → $1,982.06
 ending not known @ glass activity → +$83.94 | −$279.64 | −$66.22 | −$51.48 | +$137.80 | +$127.30 | +$116.80 | +$106.30 | +$95.80 | +$85.30 | +$74.80 | +$59.30 | +$54.80 | +$50.30 | +$45.80 | +$41.30 | +$36.80 | +$32.30 | −$107.20 | −$98.20 | −$89.20 | −$80.20 | −$71.20 | −$62.20 | −$53.20
 ending not known @ glass home → +$83.94 | −$279.64
+fell in ~. Median move @ glass markets → +1.8% | $1.46B
 held ~ → +$83.94 | −$51.48
 in #h @ glass home → 6.25
 in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2
 in #h @ phone home → 3,021.9 | 3,161.2
 in at # @ asked how → 3,301.5
 in at # @ asked my → 140.25
-in at # @ asked when → 140.25
+in wallet → $1,202.34
 is now → $4,302
 isolated → 5
 long @ desk market → 1.9 | 8 | −$330.79
@@ -5394,6 +5466,7 @@ const TRUE_CALM = `
 , since you got in → +$44.00 | −$101.00
 . Only dollars can leave → $136.08
 A calm day: none of # moves twice as far as usual @ glass markets → 2
+Aave @ glass home → +3.12% | 1.1×
 Aave @ glass markets → +3.12%
 Alert · SOL rose to # → 149.50
 All it costs, fees included → $0.05
@@ -5432,6 +5505,7 @@ Available after @ desk a → $21.31
 Available after @ desk ticket → $4,206.46
 Available after @ desk whole → $3,833.55
 Available now # → $4,256.40
+Avalanche @ glass home → +2.15% | 0.8×
 Avalanche @ glass markets → +2.15%
 B @ glass activity → +$9.00 | +$4.17
 B @ glass home → +$9 | +$4.17
@@ -5472,6 +5546,7 @@ Behind your open positions → $1,005.00
 Best and worst @ phone coin → −$42.42 | +$17.62
 Bid @ desk a → 3,127.3 | −1% | 3,096.1 | +$37.59 | −2.5% | 3,049.2 | +$101.10
 Bid @ desk ticket → 151.29
+Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +3.81% | +2.5%
 Bitcoin long # → 1× | 50,250 | +2.53%
 Booked since ~ @ asked how → −$0.45 | −$36.80 | +$17.62
@@ -5498,9 +5573,10 @@ By its price @ phone deal → −$40.80
 Can leave now @ glass home → $4,256.40 | $5,397.48
 Can leave now @ glass money → $4,256.40 | $5,397.48
 Can leave now @ glass place → $4,256 | $0
-Can leave now @ phone home → $4,256.40 | $4,256
-Can leave now @ phone money → $4,256.40 | $4,256
+Can leave now @ phone home → $4,256.40
+Can leave now @ phone money → $4,256.40
 Can leave now @ phone place → $4,256.40 | $0.00
+Chainlink @ glass home → −3.18% | 1.1×
 Chainlink @ glass markets → −3.18%
 Changed what you have by → −$42.50
 Close # of your # BTC long at market, at no less than #. At the price  → 0.01 0.02 49,747 $4.21 1
@@ -5555,6 +5631,7 @@ Dollars in your wallet @ glass send → $250.75 | $6,792.96
 Dollars in your wallet @ glass shift → $250.75 | $6,792.96
 Dollars in your wallet @ phone home → $250.75
 Dollars in your wallet @ phone own → $250.75
+ETH @ glass home → 1
 ETH long #, ending not known @ glass activity → +$17.62
 ETH long #, ending not known @ glass home → +$17.62
 ETH long, ~ → +$17.62
@@ -5681,6 +5758,7 @@ Limit @ desk sure → 51,000 | 3,200.0 | 8×
 Liq. # @ desk a → 6,147.5
 Liq. # @ desk ticket → 298.80
 Liquidation @ desk sure → 13,569
+Litecoin @ glass home → +1.62% | 0.6×
 Litecoin @ glass markets → +1.62%
 Long @ glass coin → 0.5
 Long @ glass home → 1 | $1,005
@@ -5746,6 +5824,7 @@ Result → −$28.26
 SOL @ glass home → 0
 SOL @ glass place → $136.08
 SOL @ phone place → $136.08
+SOL bought # at #, ~, ~ → 0.5 143.2
 SOL cost you most: # → −$36.80
 SOL short #, ending not known → −$42.42
 SOL short, ~ → −$42.42
@@ -5837,6 +5916,7 @@ Tuesday ~ @ asked what → −$0.23
 Tuesday ~, #, no trade ended → $0.00
 USDC withdrawn @ glass lines → −$42.50
 USDC · Amount → −$42.50
+Uniswap @ glass home → −2.93% | 1.0×
 Valid for → 27
 Waiting for history → 3,127.4 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Waiting for the network’s fee → $250.75
@@ -5860,6 +5940,7 @@ Worst price @ desk ticket → 150.54
 Worst price · Est. fee → 49,747 | $0.28 | 3,143.1 | $0.39 | 50,502 | $0.83
 Worth @ glass if → $502.49 | $1,020.00 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86
 Worth @ phone close → $1,004.98
+XRP @ glass home → +2.67%
 Year @ glass place → $5,397.48
 Year @ glass worth → $5,648.23
 Yesterday @ glass home → −$0.28
@@ -5939,22 +6020,25 @@ all fees inside → +$18.31 | −$42.42
 all of # can go → $136.08
 at # @ asked my → 140.67
 at # @ asked open → 49,050
-at # @ asked when → 140.67
 at @ desk holding → 49,800
 at @ glass home → 150.4 | +$5.88 | 143.2 | $71.60 | 139.4 | $139.40
+behind your trades → $250.75
 bought at → 140.67 | +$9.39
 close it → $1,005.00
 closed → $1.00
+coins in trading → $1,005.00
 coins, open trades, fees → +$4.17
 cross → 1
 ending not known @ glass activity → +$17.62 | −$42.42
 ending not known @ glass home → +$17.62 | −$42.42
+fell in ~. Median move @ glass markets → +2.0% | $1.46B
 if it falls # @ glass done → 10% | $100.50
 if it falls # @ phone done → 10% | −$100.50
 in #h @ glass coin → 0.9
 in #h @ glass home → 0.9
 in #h @ glass markets → 0.9
 in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2
+in trading → $136.08
 long @ desk market → 0.02 | 1 | +$9.00
 long @ desk whole → 0.02 | 1 | +$9.00
 long @ glass exit → 1
@@ -6033,6 +6117,7 @@ const TRUE_EMPTY = `
 #h low @ desk whole → 48,620
 , or press on the chart → 1 | 2 | 3 | 5 | 10 | 25 | 20 | 40
 A calm day: none of # moves twice as far as usual @ glass markets → 2
+Aave @ glass home → +3.12% | 1.1×
 Aave @ glass markets → +3.12%
 After reserve → $0.00
 Alert · SOL rose to # → 149.50
@@ -6064,6 +6149,7 @@ Available @ desk a → $0.00
 Available @ desk account → $0.00
 Available @ desk ticket → $0.00
 Available @ desk whole → $0.00
+Avalanche @ glass home → +2.15% | 0.8×
 Avalanche @ glass markets → +2.15%
 BTC @ glass door → 50,250 | +2.53%
 BTC · Change → +2.53%
@@ -6072,6 +6158,7 @@ BTC · Rate → +0.0017%
 Bid @ desk a → 3,127.3
 Bid @ desk ticket → 151.29
 Bid @ desk whole → 50,249
+Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +3.81% | +2.5%
 Bitcoin @ phone own → 50,250 | +2.53%
 Bitcoin fell # or more within a day on none of the last ~. → 6.7%
@@ -6080,6 +6167,7 @@ Can leave now @ glass place → $0
 Can leave now @ phone home → $0.00
 Can leave now @ phone money → $0.00
 Can leave now @ phone place → $0.00
+Chainlink @ glass home → −3.18% | 1.1×
 Chainlink @ glass markets → −3.18%
 Cross · # @ desk whole → 1×
 Day @ glass coin → −3.1% | +2.0%
@@ -6162,6 +6250,7 @@ Kept by: Hyperliquid → $0.00
 Kept by: Only you → $0.00
 Leaves → $250.00
 Leverage → 1× | 2× | 3× | 5× | 10× | 20× | 40×
+Litecoin @ glass home → +1.62% | 0.6×
 Litecoin @ glass markets → +1.62%
 Made by your trades since ~ → $0.00
 Margin used @ desk account → $0.00
@@ -6226,14 +6315,15 @@ Trading, can leave now → $0.00
 Trading: # → $0.00
 Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3189.9
 Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 1.2 | 154.33
+Uniswap @ glass home → −2.93% | 1.0×
 Waiting for history → $10.64 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 What happened, newest first @ column room → $0.00
 What you do shows up here. → $0
 Withdrawable → $0.00
 Worth @ glass if → $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86
+XRP @ glass home → +2.67%
 Year @ glass place → $0.00
 Year @ glass worth → $0.00
-You are up # in ~ → $0.00
 You can use # @ glass trade → $0.00 | $100 | $500 | $1,000 | $5,000
 You can use # @ phone swap → $0.00
 You can use # @ phone trade → $0.00
@@ -6279,6 +6369,7 @@ Your wallet, can leave now → $0.00
 Your wallet: # → $0.00
 at the end → $0.00
 can leave now → $0
+fell in ~. Median move @ glass markets → +2.0% | $1.46B
 from → $10
 in #h @ glass home → $0.00
 in #h @ glass if → $0.00
@@ -6316,7 +6407,6 @@ const TRUE_PART = `
 # ended, # won @ phone coin → −$51.48 | +$471.04 | −$42.42 | +$17.62
 # of everything you have @ glass coin → 6.25 | 0.0321
 # of everything you have @ glass markets → 6.25
-# smaller size → $3,662,
 #d @ desk history → $6.27
 , # of equity from now if it fills at the auto-sell. From its entry it → 4.4% $280.59
 , or press on the chart → 40
@@ -6403,8 +6493,9 @@ Long @ glass if → 5 | +$263.50 | +15.9% | 45,225 | 1
 Long @ glass own → 45,225
 Long @ phone coin → −$107.20 | +$137.80 | +$59.30
 Long @ phone own → 45,225
+Margin used @ desk account → $1,650.56
 Monday ~, #, checking… → $0.00
-Not known → $13,003.34 | $717
+Not known → $13,003.34 | $717.17
 Nov @ glass activity → 1
 Only you → 3 | $717.17
 Only you have the key @ glass money → $1.20 | $717.17
@@ -6437,6 +6528,7 @@ Sunday ~, #, checking… → $0.00 | −$2.29
 Target @ phone trade → −4.5% | −6.4% | +1% | +2% | +3% | +5%
 Target price: # → 48,000
 That is # away. → 21.7%
+The auto-sell on SOL covers # of #. # lower · Liquidation: about −⁠# b → 12 30 21.7% $677.40 $828.78
 The exchange closes it by force at → 118.40
 The week → 30
 Thursday ~, #, checking… → $0.00
@@ -6469,7 +6561,6 @@ Your long #, after your buy at # → −$7,712.84
 Your other coins have no auto-sell, worth → $257.34
 Your trades @ asked what → −$1,774.07 | −$1,265.65 | −$10,780.24 | −$3,031.99
 Your trades @ glass if → −$506 | +$644 | −$1,162
-Your usual → $3,728
 Your wallet @ asked how → $717.17
 Your wallet @ glass add → $717.17
 Your wallet @ glass money → $1.20 | $717.17
@@ -6481,8 +6572,8 @@ a day @ glass markets → −$0.41
 at least @ desk whole → 2.0%
 best → +$138
 checking… → $0.00 | 14 | −$64.53 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 1 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | −$2.29 | 15 | +$80.05 | 16 | −$334.08
+fell in ~. Median move @ glass markets → +2.0%
 in #h @ glass money → $1.20
-is now → $3,662
 of what you trade with → −$137.93
 on the SOL you sold, fees inside → −$42.42
 only you hold it → $717.17
@@ -6516,6 +6607,7 @@ glass coin ETH: Long → 1.5 | 3.5
 glass deal BTC-PERP : # BTC → 0.17 | 0.02
 glass deal SOL-PERP : # SOL → 23 | 30
 glass exit SOL SOL-PERP stop 158: # above the mark price now → 0.5%
+glass home: # times as far → 1 | 3
 glass home: Dec → −$2.29
 glass home: Everything you have → $0.00
 glass home: In at # → 48,700 | 140.25
@@ -6552,10 +6644,12 @@ phone coin ETH: Best and worst → +$83.94 | +$17.62
 phone coin ETH: Long → 1.5 | 3.5
 phone coin SOL: Best and worst → −$51.48 | −$42.42
 phone done buy a coin: Bought # SOL → 1.98
-phone home: Best and worst → −$66.22 | +$83.94
+phone home: Best and worst → −$66.22
+phone home: Can leave now → $4,256.40
 phone home: Long → 1.5 | 3.5
 phone margin SOL SOL-PERP add 50: Free to use → $7,011.11
 phone margin SOL SOL-PERP take 10: Free to use → $7,011.11
+phone money: Can leave now → $4,256.40
 phone own home: Long → 47,100 | 55,500
 phone place trading: Kept by: Hyperliquid → $0.00
 phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100: # ETH → 0.0321
@@ -6570,7 +6664,7 @@ phone worth: at the end → $0.00
 `;
 const UNREAD_SIGNS = `
 glass stories of trades → 0 0 0 1 3 3 3 1 0 0 0 0 0 3 0 1 0 0 0
-glass if close half → 15 15 6 4 2 4 6 1 6 5 5 7 6 9 9 5 7 5 7
+glass if close half → 15 15 6 4 2 4 6 2 6 5 5 7 6 9 9 5 7 5 7
 glass if close, stop to entry → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
 glass if close at a price → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
 glass if protect → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
@@ -6614,10 +6708,10 @@ phone close BTC → 1 1 1 1 0 0 0 0 1 1 1 1 1 1 0 0 1 1 1
 phone close SOL → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 0 1 1
 desk last → 0 0 0 0 0 0 0 0 0 3 0 0 0 5 0 5 0 0 0
 desk whole → 1 6 9 5 12 12 6 1 3 2 3 2 3 3 7 3 6 2 2
-glass home → 25 25 17 17 20 17 20 16 6 4 5 6 5 60 9 4 7 4 6
-phone home → 5 5 7 5 8 1 1 1 2 3 2 4 4 7 7 3 4 4 4
-glass own home → 14 14 5 3 2 5 6 2 5 4 4 6 5 9 8 4 6 4 6
-phone own home → 2 2 2 0 2 6 7 1 2 3 2 4 4 6 7 3 4 4 4
+glass home → 25 25 17 17 20 17 19 15 6 4 5 6 5 60 9 4 7 4 6
+phone home → 5 6 8 5 8 2 2 1 3 4 2 5 4 7 7 3 4 4 4
+glass own home → 14 14 5 3 2 5 6 3 5 4 4 6 5 9 8 4 6 4 6
+phone own home → 2 3 3 0 2 6 7 2 3 4 3 5 4 6 7 3 4 4 4
 phone there BTC 52000 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0
 phone there BTC 46900 → 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 1 1 0 0
 phone there SOL 160 → 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
@@ -6640,7 +6734,7 @@ glass place wallet → 1 1 1 0 0 0 0 0 1 1 1 1 2 0 1 0 1 2 2
 phone place wallet → 1 1 1 0 0 0 1 0 1 1 1 1 4 0 1 0 1 4 4
 glass next → 1 1 1 0 0 0 0 0 1 0 0 1 1 0 1 0 1 0 1
 phone next → 1 1 1 0 0 0 0 0 1 0 0 1 1 0 1 0 1 0 1
-glass away → 1 1 1 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1
+glass away → 1 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1
 glass coin SOL → 1 1 1 2 5 5 7 4 1 0 1 1 1 5 3 0 1 1 1
 phone coin SOL → 1 1 1 1 6 6 7 2 1 0 1 1 2 6 5 0 1 2 2
 glass coin ETH → 1 1 1 0 2 0 2 2 1 1 1 1 1 3 3 1 1 1 1
@@ -6707,14 +6801,14 @@ desk ticket SOL-PERP → 1 1 2 2 6 6 0 1 0 1 0 1 1 1 0 1 0 0 0
 desk holding BTC-PERP → 0 0 0 0 1 1 1 0 0 1 0 0 0 0 0 0 1 0 0
 desk holding SOL-PERP → 0 0 0 4 1 1 1 0 0 5 0 0 0 0 6 4 0 0 0
 desk market BTC-PERP → 0 0 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
-desk market ETH-PERP → 0 0 2 2 1 1 1 1 1 1 1 1 1 1 1 2 1 1 1
+desk market ETH-PERP → 0 0 2 2 1 1 1 1 1 1 1 1 1 1 1 3 1 1 1
 desk risks → 2 2 2 1 2 2 1 1 2 1 2 2 2 1 2 3 2 2 2
 desk a ticket and its stops → 1 1 2 3 4 3 3 1 0 1 1 1 1 2 0 1 0 0 0
 desk shared ETH-PERP → 1 1 1 1 0 0 1 0 1 0 1 1 1 1 0 0 0 1 1
 desk shared BTC-PERP → 1 1 1 0 0 0 1 0 1 0 1 1 1 1 0 0 0 1 1
 desk answer what did i pay in fees → 1 1 1 0 0 0 0 0 1 1 2 1 2 0 2 0 2 2 2
 desk answer am i safe → 2 2 2 0 0 0 0 0 2 0 2 2 2 0 2 1 2 2 2
-desk answer what happened while i was away → 1 1 1 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1
+desk answer what happened while i was away → 1 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1
 desk answer how much funding did i pay this week → 1 1 1 0 0 0 0 0 1 1 2 1 2 0 2 0 2 2 2
 desk account → 1 1 1 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1
 desk orders → 1 1 1 0 0 0 0 0 1 3 1 0 1 5 1 5 1 0 1
@@ -6745,10 +6839,11 @@ asked how much eth do i own → 0 0 2 2 0 0 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked how much money is in trading → 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0
 asked what is in my wallet → 0 0 0 2 1 0 0 2 0 0 0 0 0 0 0 2 0 0 0
 asked how much can i spend → 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0
+asked what did i make today → 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0
 asked what did i pay in fees this month → 1 1 1 0 0 0 0 0 0 1 0 0 1 0 1 0 0 2 0
 asked what did i pay in fees → 1 1 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0
 asked why am i down → 1 1 1 0 0 0 0 0 0 1 0 0 1 0 1 0 0 2 0
-asked why am i up today → 1 1 1 0 0 0 0 0 0 0 1 0 0 0 0 2 0 0 0
+asked why am i up today → 1 1 1 0 0 0 0 1 0 0 1 0 0 0 0 2 0 0 0
 asked my last trade → 2 2 2 0 0 0 0 0 2 0 0 2 0 0 0 0 2 0 2
 asked my best trade → 2 2 2 0 0 0 0 0 0 2 0 0 2 0 2 0 0 2 0
 asked my worst trade → 2 2 2 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0
@@ -6776,15 +6871,17 @@ asked what if everything goes to zero → 2 2 2 2 3 0 0 2 0 0 2 0 0 0 0 3 0 0 0
 asked what if btc hits 47000 → 0 0 2 2 0 1 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked what if eth doubles → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked why is sol down → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
-asked what are the fees → 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0
+asked what are the fees → 1 0 1 1 0 0 1 0 0 1 0 0 0 0 1 0 0 1 0
 asked how far to liquidation → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0
 asked are my positions protected → 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+asked what happened while i was away → 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0
 asked which trades have no stop → 0 0 0 0 0 0 3 0 0 0 0 0 0 0 3 0 0 0 0
 asked how is my btc doing → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked how much btc do i own → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0
 asked how much doge do i have → 0 0 0 2 0 0 0 0 0 0 0 0 0 2 0 0 0 0 0
 asked where is my eth liquidated → 2 2 2 0 0 0 0 0 0 0 2 0 0 0 0 1 0 0 0
 asked how much funding does my btc cost a day → 2 2 2 1 0 0 2 0 0 1 0 0 2 0 1 0 0 2 0
+asked fees on btc → 1 0 1 1 0 0 0 0 0 0 1 0 0 0 0 1 0 0 0
 asked what did i make on eth this week → 0 0 2 2 0 0 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked what did i make on sol → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked what did i make on btc this month → 0 0 2 2 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0
@@ -6796,7 +6893,7 @@ asked how much can my sol lose → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked how much can my eth lose → 0 0 2 2 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0
 asked which trades lose money → 2 2 2 0 0 0 0 0 2 0 0 2 0 0 0 0 0 0 2
 asked which trades win → 2 2 2 0 0 0 0 0 0 0 0 0 2 0 0 0 0 2 0
-asked when did i buy sol → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0
+asked when did i buy sol → 0 0 2 0 1 0 0 0 0 0 2 0 0 0 0 0 0 0 0
 asked what if btc rises 5% → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0
 asked what if sol hits 130 → 0 0 2 2 0 1 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked what if eth hits 2900 → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
@@ -6840,11 +6937,11 @@ desk whole › Trading account Trading account → 0 0 0 0 0 1 0
 desk whole › typed 1.2 → 0 0 0 0 0 1 0
 desk whole › typed 60 → 0 0 0 0 0 1 0
 glass activity → 1 1 27 22 4 0 0
-glass activity › # of # won → 0 0 0 0 0 1 0
+glass activity › ## of # won → 0 0 0 0 0 1 0
 glass activity › #no trade ended → 0 0 0 0 0 1 27
 glass activity › All → 0 0 0 0 0 1 0
-glass activity › BBTC shortending not known# Dec → 0 0 0 0 0 1 0
-glass activity › EETH longending not known# Dec → 0 0 0 0 0 1 0
+glass activity › BBTC shortending not known#~ → 0 0 0 0 0 1 0
+glass activity › EETH longending not known#~ → 0 0 0 0 0 1 0
 glass activity › Earlier weeks → 0 0 0 0 0 0 14
 glass activity › Ending → 0 0 0 0 0 1 0
 glass activity › Later weeks → 0 0 0 0 0 0 27
@@ -6856,7 +6953,7 @@ glass activity › typed 1.2 → 0 0 0 0 0 1 0
 glass activity › typed 60 → 0 0 0 0 0 1 0
 glass alert BTC BTC-PERP 52000 → 1 1 1 1 1 0 0
 glass alert BTC BTC-PERP 52000 › # → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › E#.# → 0 0 0 0 0 1 0
+glass alert BTC BTC-PERP 52000 › E## → 0 0 0 0 0 1 0
 glass alert BTC BTC-PERP 52000 › field 1 → 0 0 0 0 0 1 0
 glass alert BTC BTC-PERP 52000 › typed 1.2 → 0 0 0 0 0 1 0
 glass alert BTC BTC-PERP 52000 › typed 60 → 0 0 0 0 0 1 0
@@ -6893,19 +6990,20 @@ glass exit SOL SOL-USDC target 170 › # → 0 0 0 0 0 1 0
 glass exit SOL SOL-USDC target 170 › Auto-sell (stop loss) → 0 0 0 0 0 1 0
 glass exit SOL SOL-USDC target 170 › typed 1.2 → 0 0 0 0 0 1 0
 glass exit SOL SOL-USDC target 170 › typed 60 → 0 0 0 0 0 1 0
-glass home → 4 3 28 23 11 0 0
-glass home › AAave## → 0 0 0 0 0 4 0
+glass home → 4 32 28 23 11 0 0
+glass home › AAave## → 0 0 0 0 0 3 0
 glass home › Activity → 0 0 0 0 0 0 28
 glass home › BBTC bought# Dec → 0 0 0 0 0 3 0
 glass home › Comes next → 0 0 0 0 0 3 0
 glass home › Home → 0 0 0 0 0 4 0
 glass home › In the last ~ → 0 0 0 0 0 3 0
-glass home › LChainlink## → 0 0 0 0 0 4 0
+glass home › LChainlink## → 0 0 0 0 0 3 0
 glass home › Money → 0 0 0 0 0 0 28
 glass home › Moving most → 0 0 0 0 0 3 0
 glass home › Open the desk Desk → 0 0 0 0 0 0 28
-glass home › typed 1.2 → 0 0 0 0 0 3 0
-glass home › typed 60 → 0 0 0 0 0 3 0
+glass home › Tells you: ETH## → 0 0 0 0 0 3 0
+glass home › typed 1.2 → 0 0 0 0 0 32 0
+glass home › typed 60 → 0 0 0 0 0 32 0
 glass if protect → 0 0 1 0 0 0 0
 glass if sent → 0 0 0 2 2 0 0
 glass margin SOL SOL-PERP add 50 → 1 1 1 1 1 0 0
@@ -6926,7 +7024,7 @@ glass markets › Sort by traded → 0 0 0 0 0 4 0
 glass markets › Yours → 0 0 0 0 0 4 0
 glass markets › × usual → 0 0 0 0 0 4 0
 glass money → 4 4 3 3 8 0 0
-glass money › Coins in tradingCoins#.#, heldheld → 0 0 0 0 0 0 3
+glass money › Coins in tradingCoins##, heldheld → 0 0 0 0 0 0 3
 glass money › field 1 → 0 0 0 0 0 4 0
 glass money › typed 1.2 → 0 0 0 0 0 4 0
 glass money › typed 60 → 0 0 0 0 0 4 0
@@ -7020,20 +7118,20 @@ phone coin ETH › LLitecoin## → 0 0 0 0 0 1 0
 phone coin SOL → 1 1 2 1 1 0 0
 phone home → 2 2 2 0 0 0 0
 phone home › Auto-sell → 0 0 0 0 0 3 0
-phone home › BBTC bought# Dec → 0 0 0 0 0 5 0
-phone home › BBTC#Long ### → 0 0 0 0 0 3 0
+phone home › BBTC bought# Dec → 0 0 0 0 0 4 0
+phone home › BBTC#Long ##### → 0 0 0 0 0 3 0
 phone home › Buy → 0 0 0 0 0 2 0
 phone home › Day → 0 0 0 0 0 2 2
 phone home › EETH#Long #No auto-sellNo target## → 0 0 0 0 0 0 3
-phone home › EEthereum## → 0 0 0 0 0 5 0
 phone home › Got it → 0 0 0 0 0 0 2
 phone home › In the last ~# → 0 0 0 0 0 4 0
 phone home › Later → 0 0 0 0 0 0 2
-phone home › SSOL sold#:# → 0 0 0 0 0 5 0
+phone home › SSOL sold#:# → 0 0 0 0 0 4 0
 phone home › SSOL#Short #No auto-closeNo target## → 0 0 0 0 0 4 0
-phone home › Your trades and other fees# → 0 0 0 0 0 5 0
+phone home › What needs you → 0 0 0 0 0 4 0
+phone home › Your trades and other fees# → 0 0 0 0 0 4 0
 phone home › typed 1.2 → 0 0 0 0 0 2 0
-phone home › typed 60 → 0 0 0 0 0 5 0
+phone home › typed 60 → 0 0 0 0 0 4 0
 phone markets › All → 0 0 0 0 0 1 0
 phone markets › Month → 0 0 0 0 0 1 0
 phone markets › Week → 0 0 0 0 0 1 0
@@ -7309,6 +7407,10 @@ const NEVER =
 const SPAN = /^ *(~|\d+ min|# ?[dhmw]|(Day|Week|Month|Year)( ?#[A-Z])?|# months?)$/i;
 /** One of the days of a calendar. */
 const DAYS = /^ *(\w+day|Yesterday|Today)\b.*(,|\d|#)/;
+/** What the walk presses on Home after its rounds, in this order. */
+const HOME_STOPS: readonly (readonly [view: string, stops: readonly RegExp[]])[] = [
+  ['glass home', [/^Tells you: ETH/, /^A?Aave\b/, /^Moving most$/, /^L?Chainlink\b/]],
+];
 /** What such a page can be sorted or cut by is its own. */
 const LISTS = / (markets|activity|trades|history|best|month|year|lately)\b/;
 const broken = new Map<string, string>();
@@ -7598,7 +7700,7 @@ beforeAll(async () => {
         if (!on.test(name) || (round > 9 && !/ ticket /.test(name) && !LISTS.test(name))) continue;
         const product = name.split(' ')[0]!;
         for (const one of box.querySelectorAll<HTMLButtonElement>('button,[role=tab],summary')) {
-          const said = masked(`${one.getAttribute('aria-label') ?? ''} ${one.textContent}`),
+          const said = calledAs(one),
             id = `${LISTS.test(name) ? name : product} ${DAYS.test(said) ? 'day' : said}`;
           if (one.disabled || pressed.has(name + said) || idle.has(id) || NEVER.test(said)) continue;
           pressed.add(name + said);
@@ -7620,6 +7722,18 @@ beforeAll(async () => {
     }
   };
   await presses(14, /./, behind);
+  // These on Home are pressed whatever else stands there: which buttons still had a round left hung on how a price was written. The list of all markets is
+  // measured, and so has its columns, only once time goes by while it lies in front: it is left there, and typing an amount below lets time go by.
+  for (const [name, stops] of HOME_STOPS) {
+    const box = boxes.get(name)!;
+    for (const stop of stops) {
+      const one = [...box.querySelectorAll('button')].find((it) => stop.test(calledAs(it)));
+      if (!one) throw new Error(`${name} has nothing to press that is called ${stop}`);
+      await act(async () => one.click());
+      await act(async () => vi.dynamicImportSettled());
+      behind.set(`${name} › ${calledAs(one)}`, readFrom(box));
+    }
+  }
   // What a form says of an amount, as it is typed.
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   for (const amount of ['60', '1.2']) {
@@ -7719,6 +7833,24 @@ beforeAll(async () => {
   await act(async () => roots.forEach((root) => root.unmount()));
 }, 60_000);
 afterAll(() => void vi.useRealTimers());
+
+// Catches: a walk that ends elsewhere because a price is written with another digit, and so no longer opens what it opened: #19802 took the list of all
+// markets on Home out of these laws that way, and they stayed green.
+it('calls a button the same whatever digits its figures have, and gets to the list of all markets on Home', () => {
+  const called = (...texts: string[]): string => {
+    const one = document.createElement('button');
+    for (const text of texts) one.appendChild(document.createElement('span')).textContent = text;
+    return calledAs(one);
+  };
+  expect(called('Tells you: ETH', '3,400', '8.7%')).toBe(called('Tells you: ETH', '3,400.0', '8.7%'));
+  expect(called('SOL you own, auto-sell', '133.7', '−$109.83', '11.6%')).toBe(called('SOL you own, auto-sell', '133.70', '−$9.8', '1%'));
+  expect(called('Buy', '5', '2,911.6', '6.9%')).toBe(called('Buy', '0.83', '2,911', '16%'));
+  expect(called('AAVE', '$190K', 'traded', '3')).toBe(called('AAVE', '$913', 'traded', '12'));
+  const { said } = opened.get('glass home')!;
+  // The row of each tells its price and its day at least. XRP has no longer past here.
+  const rowOf = (coin: string): Set<string> => new Set(said.flatMap(({ words, figures }) => (words === coin ? [figures] : [])));
+  expect([...new Set(LISTED.map(({ symbol }) => symbol.split('-')[0]!))].filter((coin) => rowOf(coin).size < 2)).toEqual([]);
+});
 
 // Catches: a figure from another source than the one beside it, a wrong sign, a figure before fees where it says after, a lost digit, on any screen of the
 // glass, the desk, the phone or the columns, or in an answer; types can't tell one amount from another, and each screen's own test sees only that screen.

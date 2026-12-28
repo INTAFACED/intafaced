@@ -14,6 +14,7 @@ import {
   entryWithExitsProblem,
   atMost,
   isTriggerEntry,
+  marketFeeRates,
   pastPricesOf,
   triggerChangeRule,
   venueClientOrderId,
@@ -136,7 +137,7 @@ import {
 } from './account.js';
 import type { ChainAccounts, WithdrawalEnd } from '@intafaced/venue-sim';
 import { AccountChange } from './change.js';
-import { coinOf, coinSymbol, COIN_UNIT, isOwnable } from './coins.js';
+import { coinOf, coinSymbol, COIN_UNIT, isOwnable, tradedAs } from './coins.js';
 import { BorrowedBooks, type BookReads, type Weighed } from './books.js';
 import { AccountCopies, type AddressReads, type Standing, type Took } from './copies.js';
 import { AccountPasts, type PastReads } from './past.js';
@@ -147,6 +148,7 @@ import {
   crossesTrigger,
   waitingName,
   isolatedMarginLimits,
+  marketsIn,
   MAX_OPEN_ORDERS,
   MIN_ORDER_NOTIONAL,
   DuplicateClientOrderIdError,
@@ -159,7 +161,7 @@ import {
   type RealTrade,
 } from './engine.js';
 import { feeOn, PRACTICE_FEE_SCHEDULE, tierAt, volumeOf } from './fees.js';
-import { BPS_PER_X, PRICE_SIGNIFICANT_FIGURES, symbolOf } from './market.js';
+import { BPS_PER_X, feeTermsOf, PRICE_SIGNIFICANT_FIGURES, symbolOf } from './market.js';
 import { CANDLE_REACH_MS } from './replay/from-address.js';
 import { ReplayManager } from './replay/manager.js';
 import { arrivesOf, payIn, settle, takeOut, WITHDRAWAL_ARRIVAL_SECONDS, WITHDRAWAL_FEE, withdrawalProblem } from './moves.js';
@@ -261,6 +263,60 @@ const known = <T>(value: T | null | undefined): MaybeKnown<T> =>
   value === null || value === undefined ? { known: false } : { known: true, value };
 /** The trade service says who waits for an answer: a person, or a job of its own. */
 const turnNow = (): ReadTurn => (requestLane() === 'background' ? 'later' : 'person');
+
+/** What nobody changes any more: whatever is packed of it is packed once. */
+const lasting = <T extends object>(value: T): Readonly<T> => Object.freeze(value);
+const UNKNOWN = lasting({ known: false } as const);
+const NONE: readonly never[] = lasting([]);
+const ORDER_TYPES: UserVenueMarket['orderTypes'] = lasting(['limit', 'market']);
+const TIMES_IN_FORCE: UserVenueMarket['timeInForce'] = lasting(['GTC', 'IOC', 'ALO']);
+const TRIGGERED_BY: UserVenueMarket['triggerSources'] = lasting(['mark']);
+const FEE_TERMS: UserVenueMarket['feeTerms'] = lasting({ known: true, value: ACCOUNT_RATE_TERMS });
+const BUILDER_FEE_CAP: UserVenueMarket['builderFeeCapBps'] = lasting({ known: true, value: BUILDER_FEE_CAP_BPS });
+const FUTURE_MARK_RULE: UserVenueMarket['markRule'] = lasting({ known: true, value: "The real market's own mark price, live." });
+const COIN_MARK_RULE: UserVenueMarket['markRule'] = lasting({
+  known: true,
+  value: "The mark price of the coin's own future on the real market, live.",
+});
+const STALE_RULE_KNOWN = lasting({ known: true, value: STALE_RULE } as const);
+const ONE_EACH: UserVenueMarket['contractSize'] = lasting({ known: true, value: parseAmount('1') });
+const SELF_TRADE: UserVenueMarket['selfTrade'] = lasting({ known: true, value: 'cancel_resting' });
+
+type HomeTerms = Pick<UserVenueMarket, 'session' | 'tradingHours'>;
+
+/** What stays as it is until the real market lists its markets again: each time that gives a market new margin tiers. */
+const termsOf = (m: Market) =>
+  lasting({
+    of: m.tiers,
+    marginModes: lasting<UserVenueMarket['marginModes']>(m.onlyIsolated ? ['isolated'] : ['cross', 'isolated']),
+    listedBy: lasting<UserVenueMarket['listedBy']>(m.dex ? { known: true, value: { kind: 'hip3', name: m.dex } } : { known: false }),
+    marginTiers: lasting<NonNullable<UserVenueMarket['marginTiers']>>({ known: true, value: m.tiers }),
+    feeTerms: lasting(m.feeTerms),
+  });
+
+interface MarketParts extends Pick<UserVenueMarket, 'openInterest' | 'funding'> {
+  readonly prices: Market['prices'];
+  readonly live: boolean;
+  readonly nextFundingAt: number;
+  readonly home: HomeTerms;
+  readonly terms: ReturnType<typeof termsOf>;
+  /** The rows made of these parts so far, by fee tier. */
+  readonly rows: Map<string, { readonly future: UserVenueMarket; readonly coin: UserVenueMarket | null }>;
+}
+
+/** Whoever isn't signed in has no fee tier. */
+const NO_RATES: VenueFeeRates = lasting({ makerFeeBps: UNKNOWN, takerFeeBps: UNKNOWN });
+
+/** Whether two plain values say the same, times included. */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && same(Reflect.get(a, key), Reflect.get(b, key)))
+  );
+}
 const times = (x: number): Amount => parseAmount(String(x));
 
 export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenueSubAccountReads, ChainAccounts {
@@ -269,6 +325,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly paysOn: UserVenueWithdrawalNetwork | null;
   private lastNonce = 0;
   private listings: Map<string, AsOf<readonly UserVenueMarket[]>> | null = null;
+  /** What each market's rows were last made of, for as long as the market is here. */
+  private readonly parts = new WeakMap<Market, MarketParts>();
+  private home: {
+    readonly minute: number;
+    readonly worked: ReadonlyMap<string, HomeTerms>;
+    readonly of: (coin: string) => HomeTerms;
+  } | null = null;
   private spotDaysCache: AsOf<readonly VenueSpotDay[]> | null = null;
   private spotNowCache: AsOf<readonly VenueSpotNow[]> | null = null;
   private perpetualPricesCache: AsOf<readonly VenuePerpetualPrice[]> | null = null;
@@ -341,6 +404,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           look: (no, source) => this.writeCopy(no === null ? nobody() : this.successor(no), source),
           take: (standing, source, reading) => this.takeCopy(standing, source, reading),
           undo: (no, before) => this.goBack(no, before),
+          books: (symbols) => this.withBooks(symbols),
           forget: (no) => this.store.forgetAddress(no),
           paidElsewhere: (owner) => this.store.arrivedElsewhere(owner),
           chart: (no) => this.store.copyChart(no),
@@ -380,7 +444,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       now: () => this.clock().getTime(),
       listedCoins: () => {
         const stored = this.store.listing();
-        return stored.length > 0 ? stored : this.options.markets;
+        return (stored.length > 0 ? stored : this.options.markets).filter((c) => feeTermsOf(c).known);
       },
       reads: options.addresses ?? null,
       history: this.options.history,
@@ -517,96 +581,166 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const kept = this.listings?.get(key);
     const age = kept ? now.getTime() - kept.asOf.getTime() : -1;
     if (kept && age >= 0 && age < LISTING_KEPT_MS) return kept;
-    const built = Object.freeze(this.marketsFor(tier, now));
+    const built = Object.freeze(this.marketsFor(tier, now, kept?.value));
     (this.listings ??= new Map()).set(key, built);
     return built;
   }
 
-  private marketsFor(tier: ReturnType<typeof tierAt> | null, now: Date): AsOf<readonly UserVenueMarket[]> {
-    const home = homeTermsAt(now);
-    const rates: VenueFeeRates | null = tier
-      ? { makerFeeBps: { known: true, value: tier.maker }, takerFeeBps: { known: true, value: tier.taker } }
-      : null;
-    const nextFundingAt = new Date(hourOf(now.getTime()) + HOUR_MS);
+  /** Every new list looks at every market again. One that didn't move keeps the very row it had, and with it what was packed of that row. */
+  private marketsFor(
+    tier: ReturnType<typeof tierAt> | null,
+    now: Date,
+    before: readonly UserVenueMarket[] | undefined,
+  ): AsOf<readonly UserVenueMarket[]> {
+    const home = this.homeAt(now);
+    const key = tier?.name ?? '';
+    const nextFundingAt = hourOf(now.getTime()) + HOUR_MS;
     const list: UserVenueMarket[] = [];
-    const bySymbol = new Map<string, UserVenueMarket>();
-    const ownable: Market[] = [];
+    const coins: UserVenueMarket[] = [];
     for (const m of this.traded.values()) {
-      const p = m.prices;
-      const market: UserVenueMarket = {
-        symbol: m.symbol,
-        kind: 'perpetual',
-        baseAsset: m.coin,
-        quoteAsset: ASSET,
-        marginBalance: ASSET,
-        orderTypes: ['limit', 'market'],
-        timeInForce: ['GTC', 'IOC', 'ALO'],
-        marginModes: m.onlyIsolated ? ['isolated'] : ['cross', 'isolated'],
-        maxLeverageBps: m.maxLeverage * BPS_PER_X,
-        tickSize: m.tick,
-        priceSignificantFigures: PRICE_SIGNIFICANT_FIGURES,
-        lotSize: m.lot,
-        makerFeeBps: rates?.makerFeeBps ?? { known: false },
-        takerFeeBps: rates?.takerFeeBps ?? { known: false },
-        feeTerms: { known: true, value: ACCOUNT_RATE_TERMS },
-        status: m.away ? 'cancel_only' : 'trading',
-        maxOrderQty: null,
-        maxOrderNotional: null,
-        minOrderNotional: MIN_ORDER_NOTIONAL,
-        priceBandBps: null,
-        priceBand: { known: false },
-        maxOpenOrders: MAX_OPEN_ORDERS,
-        attachedExits: false,
-        builderFeeCapBps: { known: true, value: BUILDER_FEE_CAP_BPS },
-        listedBy: m.dex ? { known: true, value: { kind: 'hip3', name: m.dex } } : { known: false },
-        oracleRule: { known: false },
-        markRule: { known: true, value: "The real market's own mark price, live." },
-        feed: known(p && { state: m.away ? 'stale' : 'live', lastOracleUpdateAt: p.at, staleRule: { known: true, value: STALE_RULE } }),
-        marginAccount: { known: false },
-        openInterest: known(p?.openInterest ? { size: p.openInterest, capSize: null } : null),
-        lastEvent: { known: false },
-        contractSize: { known: true, value: parseAmount('1') },
-        mark: known(p?.mark),
-        index: known(p?.oracle),
-        funding: known(p && p.funding !== null ? { rate: p.funding, intervalSeconds: HOUR_MS / 1000, nextFundingAt } : null),
-        triggerSources: ['mark'],
-        selfTrade: { known: true, value: 'cancel_resting' },
-        marginTiers: { known: true, value: m.tiers },
-        ...home(m.coin),
-      };
-      list.push(market);
-      bySymbol.set(m.symbol, market);
-      if (isOwnable(m.coin)) ownable.push(m);
+      const parts = this.partsOf(m, nextFundingAt, home(m.coin));
+      let rows = parts.rows.get(key);
+      if (!rows) {
+        const future = this.futureMarket(m, parts, tier ? marketFeeRates(futuresRates(tier), m.feeTerms) : NO_RATES);
+        const coin = isOwnable(m.coin) ? this.coinMarket(m, future, tier ? coinRates(tier) : NO_RATES) : null;
+        parts.rows.set(key, (rows = { future, coin }));
+      }
+      list.push(rows.future);
+      if (rows.coin) coins.push(rows.coin);
     }
-    const forCoins: VenueFeeRates | null = tier
-      ? { makerFeeBps: { known: true, value: tier.coinMaker }, takerFeeBps: { known: true, value: tier.coinTaker } }
-      : null;
-    const coins = ownable.map((m) => this.coinMarket(m, bySymbol, forCoins));
-    return { venueId: this.venue.id, value: Object.freeze([...list, ...coins]), asOf: now, reportedAt: now };
+    list.push(...coins);
+    const unmoved = before?.length === list.length && list.every((row, i) => row === before[i]);
+    return { venueId: this.venue.id, value: unmoved ? before : Object.freeze(list), asOf: now, reportedAt: now };
+  }
+
+  /** A home market opens and closes on the minute, so what its hours come to is worked out once in each. The same as before stays the same object. */
+  private homeAt(now: Date): (coin: string) => HomeTerms {
+    const minute = Math.floor(now.getTime() / 60_000);
+    if (this.home?.minute !== minute) {
+      const before = this.home?.worked;
+      const worked = new Map<string, HomeTerms>();
+      const termsAt = homeTermsAt(now);
+      const of = (coin: string): HomeTerms => {
+        let terms = worked.get(coin);
+        if (!terms) {
+          terms = termsAt(coin);
+          const last = before?.get(coin);
+          if (last && same(last, terms)) terms = last;
+          lasting(terms.session);
+          lasting(terms.tradingHours);
+          worked.set(coin, terms);
+        }
+        return terms;
+      };
+      this.home = { minute, worked, of };
+    }
+    return this.home.of;
+  }
+
+  /** What a market's rows say apart from an account's fees. Each part that is still the same stays the same object, and so does the whole. */
+  private partsOf(m: Market, nextFundingAt: number, home: HomeTerms): MarketParts {
+    const p = m.prices;
+    const live = m.away === null;
+    const kept = this.parts.get(m);
+    if (
+      kept &&
+      kept.prices === p &&
+      kept.live === live &&
+      kept.nextFundingAt === nextFundingAt &&
+      kept.home === home &&
+      kept.terms.of === m.tiers
+    )
+      return kept;
+    const parts: MarketParts = {
+      prices: p,
+      live,
+      nextFundingAt,
+      home,
+      terms: kept?.terms.of === m.tiers ? kept.terms : termsOf(m),
+      openInterest:
+        kept && kept.prices?.openInterest === p?.openInterest
+          ? kept.openInterest
+          : lasting(known(p?.openInterest ? { size: p.openInterest, capSize: null } : null)),
+      funding:
+        kept && kept.prices?.funding === p?.funding && kept.nextFundingAt === nextFundingAt
+          ? kept.funding
+          : lasting(
+              known(
+                p && p.funding !== null
+                  ? { rate: p.funding, intervalSeconds: HOUR_MS / 1000, nextFundingAt: new Date(nextFundingAt) }
+                  : null,
+              ),
+            ),
+      rows: new Map(),
+    };
+    this.parts.set(m, parts);
+    return parts;
+  }
+
+  private futureMarket(m: Market, { prices: p, live, terms, home, ...parts }: MarketParts, fees: VenueFeeRates): UserVenueMarket {
+    return lasting({
+      symbol: m.symbol,
+      kind: 'perpetual',
+      baseAsset: m.coin,
+      quoteAsset: ASSET,
+      marginBalance: ASSET,
+      orderTypes: ORDER_TYPES,
+      timeInForce: TIMES_IN_FORCE,
+      marginModes: terms.marginModes,
+      maxLeverageBps: m.maxLeverage * BPS_PER_X,
+      tickSize: m.tick,
+      priceSignificantFigures: PRICE_SIGNIFICANT_FIGURES,
+      lotSize: m.lot,
+      makerFeeBps: fees.makerFeeBps,
+      takerFeeBps: fees.takerFeeBps,
+      feeTerms: terms.feeTerms,
+      status: live ? 'trading' : 'cancel_only',
+      maxOrderQty: null,
+      maxOrderNotional: null,
+      minOrderNotional: MIN_ORDER_NOTIONAL,
+      priceBandBps: null,
+      priceBand: UNKNOWN,
+      maxOpenOrders: MAX_OPEN_ORDERS,
+      attachedExits: false,
+      builderFeeCapBps: BUILDER_FEE_CAP,
+      listedBy: terms.listedBy,
+      oracleRule: UNKNOWN,
+      markRule: FUTURE_MARK_RULE,
+      feed: known(p && { state: live ? 'live' : 'stale', lastOracleUpdateAt: p.at, staleRule: STALE_RULE_KNOWN }),
+      marginAccount: UNKNOWN,
+      openInterest: parts.openInterest,
+      lastEvent: UNKNOWN,
+      contractSize: ONE_EACH,
+      mark: known(p?.mark),
+      index: known(p?.oracle),
+      funding: parts.funding,
+      triggerSources: TRIGGERED_BY,
+      selfTrade: SELF_TRADE,
+      marginTiers: terms.marginTiers,
+      ...home,
+    });
   }
 
   /** A coin is sold and bought where its future trades, so it has that market's steps and price. What only a future has, it hasn't. */
-  private coinMarket(m: Market, futures: ReadonlyMap<string, UserVenueMarket>, rates: VenueFeeRates | null): UserVenueMarket {
-    const future = futures.get(m.symbol);
-    if (!future) throw new Error(`${m.symbol} is not listed`);
-    return {
+  private coinMarket(m: Market, future: UserVenueMarket, fees: VenueFeeRates): UserVenueMarket {
+    return lasting({
       ...future,
       symbol: coinSymbol(m.coin),
       kind: 'spot',
       marginBalance: null,
-      timeInForce: ['GTC', 'IOC', 'ALO'],
-      marginModes: [],
+      marginModes: NONE,
       maxLeverageBps: null,
-      makerFeeBps: rates?.makerFeeBps ?? { known: false },
-      takerFeeBps: rates?.takerFeeBps ?? { known: false },
-      markRule: { known: true, value: "The mark price of the coin's own future on the real market, live." },
-      openInterest: { known: false },
-      contractSize: { known: false },
-      funding: { known: false },
-      triggerSources: [],
-      marginTiers: { known: false },
-      index: { known: false },
-    };
+      makerFeeBps: fees.makerFeeBps,
+      takerFeeBps: fees.takerFeeBps,
+      feeTerms: FEE_TERMS,
+      markRule: COIN_MARK_RULE,
+      openInterest: UNKNOWN,
+      contractSize: UNKNOWN,
+      funding: UNKNOWN,
+      triggerSources: NONE,
+      marginTiers: UNKNOWN,
+      index: UNKNOWN,
+    });
   }
 
   private away(m: Market): VenueRefusal {
@@ -621,7 +755,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async book(symbol: string, depth: number): Promise<AsOf<VenueBook>> {
-    return this.bookOf(this.shownBy(symbol), depthOf(depth), symbol);
+    const m = this.shownBy(symbol);
+    const most = depthOf(depth);
+    await this.withBooks([symbol]);
+    return this.bookOf(m, most, symbol);
   }
 
   async wideBook(symbol: string, figures: VenueBookFigures): Promise<AsOf<VenueBook>> {
@@ -642,9 +779,17 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       return () => {};
     }
     const tell = (refusal: VenueRefusal | null) => (refusal ? listener.onRefusal(refusal) : listener.onBook(this.bookOf(m, most, symbol)));
-    tell(m.away || !m.book ? this.away(m) : null);
+    this.need(m);
+    // One that is on the way for the first time is told when it comes, and away when it doesn't.
+    if (m.away) tell(this.away(m));
+    else if (m.book) tell(null);
     m.bookListeners.add(tell);
-    return () => m.bookListeners.delete(tell);
+    return () => this.stopped(m, m.bookListeners.delete(tell));
+  }
+
+  /** Whoever stops looking at a market may be back soon. */
+  private stopped(m: Market, wasLooking: boolean): void {
+    if (wasLooking) this.need(m);
   }
 
   watchTrades(symbol: string, listener: VenueTradesListener): () => void {
@@ -655,9 +800,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     }
     const tell = (prints: readonly VenuePrint[], refusal: VenueRefusal | null) =>
       refusal ? listener.onRefusal(refusal) : listener.onTrades(this.named(prints, symbol));
+    this.need(m);
     if (m.away) listener.onRefusal(this.away(m));
     m.tradeListeners.add(tell);
-    return () => m.tradeListeners.delete(tell);
+    return () => this.stopped(m, m.tradeListeners.delete(tell));
   }
 
   watchMarks(listener: VenueMarksListener): () => void {
@@ -783,6 +929,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async bestPrices(symbol: string): Promise<AsOf<VenueBestPrices>> {
     const m = this.shownBy(symbol);
+    if (coinOf(symbol) === null) await this.withBooks([symbol]);
     const book = m.book;
     // Every coin's price is asked for in one answer for everybody: one whose price is away has none, and the others keep theirs.
     if (m.away || !book) {
@@ -853,6 +1000,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         ...(p.dayOpen === null ? {} : { openPrice: p.dayOpen }),
         ...(p.dayBaseVolume === null ? {} : { baseVolume: p.dayBaseVolume }),
         ...(p.dayVolume === null ? {} : { volume: p.dayVolume }),
+        ...(m.away ? { pricesOf: p.at } : {}),
       });
     }
     if (list.length === 0) this.refuse('feed_stale', 'The live prices have not arrived yet.');
@@ -960,6 +1108,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (intent?.kind !== 'place_order') this.refuse('not_offered', 'a preview takes one order');
     this.of(account);
     const m = this.shownBy(intent.symbol);
+    await this.withBooks(this.pricesFor(account, intent));
     this.checkOrder(m, intent);
     const far = await this.farFor([intent]);
     // Read after the wait: the account may have changed meanwhile.
@@ -981,13 +1130,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const later = rests ? sub(amount, filled) : ZERO;
 
     const refusal = this.wouldRefuse(state, intent, far);
-    const tier = tierAt(volumeOf(state.volume, this.clock()));
+    const rates = marketFeeRates(this.ratesOf(state), m.feeTerms);
     const feesAt = (taker: Amount, maker: Amount): Amount =>
       add(
         now.reduce((sum, t) => add(sum, feeOn(mul(t.price, t.size), taker)), ZERO),
         later === ZERO ? ZERO : feeOn(mul(price, later), maker),
       );
-    const venueFee = feesAt(tier.taker, tier.maker);
+    const venueFee = rates.takerFeeBps.known && rates.makerFeeBps.known ? feesAt(rates.takerFeeBps.value, rates.makerFeeBps.value) : null;
     const builderBps = intent.builderFee?.feeBps ?? ZERO;
     const builderFee = feesAt(builderBps, builderBps);
 
@@ -1002,9 +1151,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       kind: 'perpetual',
       lock: { asset: ASSET, amount: initialMargin },
       role: filled !== ZERO || !rests ? 'taker' : 'maker',
-      venueFee: { known: true, value: { asset: ASSET, amount: venueFee } },
+      venueFee: venueFee === null ? { known: false } : { known: true, value: { asset: ASSET, amount: venueFee } },
       builderFee: { known: true, value: { asset: ASSET, amount: builderFee } },
-      rates: this.ratesOf(state),
+      rates,
       ...(waits ? { atTrigger: { holds: { known: true, value: ZERO } } } : {}),
       fill: waits
         ? { known: false }
@@ -1026,13 +1175,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         leverageBps: x * BPS_PER_X,
         marginMode: mode,
         initialMargin: { known: true, value: initialMargin },
-        liquidationPrice: refusal
-          ? { known: false }
-          : this.liquidationWith(state, m, {
-              side,
-              parts: later === ZERO ? now : [...now, { price, size: later, mark: price }],
-              fees: add(venueFee, builderFee),
-            }),
+        liquidationPrice:
+          refusal || venueFee === null
+            ? { known: false }
+            : this.liquidationWith(state, m, {
+                side,
+                parts: later === ZERO ? now : [...now, { price, size: later, mark: price }],
+                fees: add(venueFee, builderFee),
+              }),
       },
     });
   }
@@ -1114,8 +1264,15 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   // Signing and sending
 
   async prepare(...[account, signer, intent, landBy]: Parameters<UserVenue['prepare']>): Promise<PreparedVenueAction> {
+    this.of(account);
+    const inTime = () => {
+      if (landBy && !(landBy.getTime() > this.clock().getTime()))
+        this.refuse('venue_rejected', 'an action must expire after it is prepared');
+    };
+    inTime();
+    await this.withBooks(this.pricesFor(account, intent));
+    inTime();
     const state = this.of(account);
-    if (landBy && !(landBy.getTime() > this.clock().getTime())) this.refuse('venue_rejected', 'an action must expire after it is prepared');
     this.checkSigner(state, { account, signer, intent });
     this.checkIntent(state, intent);
     const now = this.clock();
@@ -1291,6 +1448,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if ((await signerOf(digest, signature.signature)) !== prepared.signer.address.toLowerCase())
       this.refuse('signature_mismatch', 'the signature was not made by the wallet or the session it names');
     const { intent } = prepared;
+    // An order in a market nobody looked at waits here for its live book. It is judged by that one, or refused when it doesn't come.
+    await this.withBooks(this.pricesFor(prepared.account, intent));
     const far = await this.farFor(
       intent.kind === 'place_order'
         ? [intent]
@@ -1304,8 +1463,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const { no } = this.of(prepared.account);
     const seen = this.store.action(no, prepared.nonce);
     // External: Hyperliquid does one signed action once, and answers the second copy only that it was used ("duplicate nonce"), never with
-    // what the first one did. Whoever lost the first answer has to read the account.
-    if (seen) return { definite: false, reason: 'already_submitted' };
+    // what the first one did. Whoever lost the first answer has to read the account. Only the wait for a live price is ours and not the real
+    // exchange's, so how it ended is told again: that action never reached the market.
+    if (seen) return seen.digest === digest && neverPriced(seen.outcome) ? seen.outcome : { definite: false, reason: 'already_submitted' };
     const now = this.clock();
     const nonce = /^\d{1,16}$/.test(prepared.nonce) ? Number(prepared.nonce) : 0;
     if (nonce + NONCE_WINDOW_MS <= now.getTime() || nonce > now.getTime() + NONCE_AHEAD_MS)
@@ -1332,6 +1492,21 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       tx.action = { nonce: prepared.nonce, digest, outcome };
       return outcome;
     });
+  }
+
+  /** The markets whose live book and price this action is judged by: those it is about, and those the account stands in. A cancel needs none. */
+  private pricesFor(account: UserVenueAccount, intent: VenueIntent): ReadonlySet<string> {
+    const about =
+      intent.kind === 'place_orders'
+        ? (Array.isArray(intent.orders) ? intent.orders : []).map((order) => order?.symbol)
+        : intent.kind === 'place_order' || intent.kind === 'replace_order' || intent.kind === 'move_trigger'
+          ? [intent.symbol]
+          : intent.kind === 'update_isolated_margin' || intent.kind === 'update_leverage' || intent.kind === 'withdraw'
+            ? []
+            : null;
+    if (about === null) return new Set();
+    const known = about.filter((symbol) => typeof symbol === 'string' && this.traded.has(tradedAs(symbol)));
+    return new Set([...known, ...this.of(account).positions.keys()]);
   }
 
   private refused(refusal: VenueRefusal): VenueLegOutcome {
@@ -1752,9 +1927,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.about({ no }, { cancelsAt, lastFired });
   }
 
+  /** The account's own rates, before a market's terms. */
   private ratesOf(s: AccountState): VenueFeeRates {
-    const { maker, taker } = tierAt(volumeOf(s.volume, this.clock()));
-    return { makerFeeBps: { known: true, value: maker }, takerFeeBps: { known: true, value: taker } };
+    return futuresRates(tierAt(volumeOf(s.volume, this.clock())));
   }
 
   async feeStatus(account: UserVenueAccount | null): Promise<AsOf<VenueFeeStatus>> {
@@ -1767,7 +1942,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         ? {
             tierName: tierAt(volume).name,
             volume: { known: true, value: volume },
-            spot: coinRates(volume),
+            spot: coinRates(tierAt(volume)),
             perpetual: this.ratesOf(s),
             tierUpdatedAt: null,
           }
@@ -1995,11 +2170,16 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async copyAccount(account: UserVenueAccount, wanted: AccountCopyWanted): Promise<AsOf<UserVenueAccountCopy>> {
-    return this.asOf(this.copying().copy(this.of(account).owner, wanted));
+    const { owner } = this.of(account);
+    await this.withBooks(this.copying().marketsRead(owner));
+    return this.asOf(this.copying().copy(owner, wanted));
   }
 
   async undoCopy(account: UserVenueAccount, undo: AccountCopyUndo): Promise<AsOf<UserVenueAccountCopy>> {
-    return this.asOf(this.copying().undo(this.of(account).owner, undo));
+    const { no, owner } = this.of(account);
+    const before = this.store.copyOf<KeptCopy>(no)?.before ?? null;
+    if (before !== null) await this.withBooks(marketsIn(this.store.aside(before)));
+    return this.asOf(this.copying().undo(owner, undo));
   }
 
   async forgetCopied(account: UserVenueAccount, forget: AccountCopyForget): Promise<AsOf<UserVenueAccountCopy>> {
@@ -2142,8 +2322,19 @@ function joiner<T>(): (before: readonly T[], own: readonly T[]) => readonly T[] 
   };
 }
 
-function coinRates(volume: Amount): VenueFeeRates {
-  const { coinMaker, coinTaker } = tierAt(volume);
+/** Refused as a whole because the live price was not there. */
+function neverPriced(outcome: VenueSubmitOutcome): boolean {
+  if (!outcome.definite) return false;
+  if (!outcome.accepted) return outcome.refusal.code === 'feed_stale';
+  return outcome.legs !== undefined && outcome.legs.length > 0 && outcome.legs.every(neverPriced);
+}
+
+const futuresRates = ({ maker, taker }: Pick<ReturnType<typeof tierAt>, 'maker' | 'taker'>): VenueFeeRates => ({
+  makerFeeBps: { known: true, value: maker },
+  takerFeeBps: { known: true, value: taker },
+});
+
+function coinRates({ coinMaker, coinTaker }: Pick<ReturnType<typeof tierAt>, 'coinMaker' | 'coinTaker'>): VenueFeeRates {
   return { makerFeeBps: { known: true, value: coinMaker }, takerFeeBps: { known: true, value: coinTaker } };
 }
 

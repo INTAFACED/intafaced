@@ -40,8 +40,7 @@ export function formatDollarShort(amount: Amount): string {
 }
 
 export type BookedNowOutcome =
-  | { readonly ok: true; readonly bookedNow: Amount; readonly equityNow: Amount }
-  | { readonly ok: false; readonly reason: string };
+  { readonly ok: true; readonly bookedNow: Amount; readonly equityNow: Amount } | { readonly ok: false; readonly reason: string };
 
 /**
  * Current booked (realised, open-profit-excluded) margin-backing USDC at the snapshot moment:

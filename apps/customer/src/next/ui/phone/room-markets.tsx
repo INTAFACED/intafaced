@@ -1,7 +1,7 @@
 /** Phone Markets room and reusable market picker list. */
 import { dayOf } from '../../base/day.ts';
 import { memo, startTransition, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
-import { cmp, isZero, toPixel } from '../../base/dec.ts';
+import { cmp, isZero, median, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Market } from '../../plug.ts';
@@ -77,16 +77,14 @@ export function MarketsRoom(): JSX.Element {
   const real = useMemo(() => Object.values(board?.rows ?? {}).filter((f) => f.counts), [board]),
     went = useMemo(
       () =>
-        real
-          .flatMap((f) => {
-            const v = f[OF[back]];
-            return v ? [v] : [];
-          })
-          .sort(cmp),
+        real.flatMap((f) => {
+          const v = f[OF[back]];
+          return v ? [v] : [];
+        }),
       [real, back],
     ),
     odd = real.filter((f) => f.day !== null && Number(f.times ?? 0) >= 2).length,
-    middle = went[went.length >> 1];
+    middle = useMemo(() => median(went), [went]);
   const today = back === '1D',
     rose = today ? (moved?.rose ?? 0) : went.filter((v) => cmp(v, '0') > 0).length,
     fell = today ? (moved?.fell ?? 0) : went.filter((v) => cmp(v, '0') < 0).length,
@@ -241,7 +239,7 @@ export function MarketsList({
           at={at}
           path={paths?.[a.id]}
           back={back}
-          says={buy ? '' : saysOf(board, a, sort, a.symbol.length + apart(plug, a).length)}
+          says={buy ? '' : saysOf(board, a, sort, back, a.symbol.length + apart(plug, a).length)}
           far={back === '1D' ? null : (board?.rows[a.id]?.[OF[back]] ?? '')}
         />
       ))}
@@ -325,6 +323,7 @@ const saysOf = (
   board: Board | null,
   a: Asset,
   sort: Sort,
+  back: Back,
   /** How many letters stand before it: after a long name fewer words fit. */ wide: number,
 ): string => {
   const f = board?.rows[a.id];
@@ -334,9 +333,12 @@ const saysOf = (
       ? !isZero(f.volume ?? '0')
         ? `$${short(f.volume!)}${wide > ROOMY ? '' : ' traded'}`
         : ''
-      : wide > ROOMY
-        ? timesOf(f).replace(' a usual day', ' usual')
-        : timesOf(f);
+      : back !== '1D' && f.times
+        ? // beside what it did in a week or a month
+          `${Number(f.times).toFixed(1)}× ${wide > ROOMY ? 'today' : 'usual today'}`
+        : wide > ROOMY
+          ? timesOf(f).replace(' a usual day', ' usual')
+          : timesOf(f);
 };
 const MarketRow = memo(function MarketRow({
   a,

@@ -825,7 +825,7 @@ async function takeMarkets(tx: TransactionSql, { claim, held, at, until }: Marke
   const { userId, businessKey, holds } = claim;
   await tx`
     DELETE FROM trade.user_venue_market_claims
-    WHERE market = ANY(${tx.array(holds.map((h) => h.market))}) AND held_until IS NOT NULL
+    WHERE market = ANY(${holds.map((h) => h.market)}) AND held_until IS NOT NULL
       AND (held_until <= ${at} OR (user_id = ${userId} AND business_key = ${businessKey}))`;
   for (const { market, slot } of holds) {
     const taken = await tx`
@@ -920,7 +920,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       for (const market of markets) await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.market_claim:${market}`}, 0))`;
       await claimRow(tx, {
         lock: (locked) => locked`
-          SELECT * FROM trade.user_venue_market_claims WHERE market = ANY(${locked.array(markets)}) ORDER BY market, slot FOR UPDATE`,
+          SELECT * FROM trade.user_venue_market_claims WHERE market = ANY(${markets}) ORDER BY market, slot FOR UPDATE`,
         decide: async (rows, locked) => {
           await takeMarkets(locked, { claim, held: marketHolderRow.array().parse(rows), at, until });
           await then(locked);
@@ -936,10 +936,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
   async marketHolders(markets: readonly string[]) {
     return marketHolderRow
       .array()
-      .parse(
-        await this
-          .sql`SELECT * FROM trade.user_venue_market_claims WHERE market = ANY(${this.sql.array([...markets])}) ORDER BY market, slot`,
-      );
+      .parse(await this.sql`SELECT * FROM trade.user_venue_market_claims WHERE market = ANY(${[...markets]}) ORDER BY market, slot`);
   }
 
   async releaseMarkets({ userId, businessKey }: Pick<MarketClaim, 'userId' | 'businessKey'>) {
@@ -952,10 +949,12 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       WHERE user_id = ${userId} AND business_key = ${businessKey} AND held_until IS NOT NULL`;
   }
 
+  /** What has a time of signing has a signature (`user_venue_actions_signed_ck`). It is asked for only so that Postgres sees it may use the index. */
   private async signedAfter(sql: Sql | TransactionSql, userId: string, since: Date) {
     const rows = await sql<Row[]>`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
-      WHERE user_id = ${userId} AND signed_at >= ${since} AND kind IN ('place_order', 'place_orders')`;
+      WHERE user_id = ${userId} AND signed_at >= ${since} AND kind IN ('place_order', 'place_orders')
+        AND signature IS NOT NULL`;
     return rows.map(fromRow);
   }
 
@@ -1169,7 +1168,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       await this.sql`
       SELECT lower(prepared #>> '{account,owner}') AS owner, prepared #>> '{account,subAccount}' AS sub_account, max(signed_at) AS at
       FROM trade.user_venue_actions
-      WHERE venue_id = ${venueId} AND signed_at >= ${since} AND kind = ANY(${this.sql.array([...ORDER_KINDS])})
+      WHERE venue_id = ${venueId} AND signed_at >= ${since} AND kind = ANY(${[...ORDER_KINDS]})
       GROUP BY 1, 2`,
     );
   }
@@ -1213,7 +1212,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
       WHERE venue_id = ${venueId} AND signature IS NOT NULL
-        AND ((kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${this.sql.array([...venueClientOrderIds])}))
+        AND ((kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${[...venueClientOrderIds]}))
           OR kind IN ('place_orders', 'replace_order'))
       ORDER BY created_at, user_id, business_key`;
     const wanted = new Set(venueClientOrderIds);
@@ -1239,7 +1238,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, prepared, signature, last_outcome FROM trade.user_venue_actions
       WHERE venue_id = ${venueId} AND signature IS NOT NULL
-        AND ((kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${this.sql.array([...venueClientOrderIds])}))
+        AND ((kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${[...venueClientOrderIds]}))
           OR kind IN ('place_orders', 'replace_order'))
         AND lower(prepared->'account'->>'owner') = lower(${account.owner})`;
     return sharesByOrder(
@@ -1262,15 +1261,15 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       ids === null
         ? this.sql`AND kind IN ('place_order', 'place_orders', 'replace_order')`
         : this.sql`AND (
-            (kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${this.sql.array(ids)}))
+            (kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${ids}))
             OR (kind = 'replace_order' AND (
-              prepared->>'venueClientOrderId' = ANY(${this.sql.array(ids)})
-              OR ('0x' || left(encode(sha256(convert_to(venue_id, 'UTF8') || decode('00', 'hex') || convert_to(btrim(prepared #>> '{intent,order,clientOrderKey}', ' ' || chr(9) || chr(10) || chr(13)), 'UTF8')), 'hex'), 32)) = ANY(${this.sql.array(ids)})
+              prepared->>'venueClientOrderId' = ANY(${ids})
+              OR ('0x' || left(encode(sha256(convert_to(venue_id, 'UTF8') || decode('00', 'hex') || convert_to(btrim(prepared #>> '{intent,order,clientOrderKey}', ' ' || chr(9) || chr(10) || chr(13)), 'UTF8')), 'hex'), 32)) = ANY(${ids})
             ))
             OR (kind = 'place_orders' AND jsonb_typeof(prepared #> '{intent,orders}') = 'array' AND EXISTS (
               SELECT 1
               FROM jsonb_array_elements(prepared #> '{intent,orders}') AS leg
-              WHERE ('0x' || left(encode(sha256(convert_to(venue_id, 'UTF8') || decode('00', 'hex') || convert_to(btrim(leg->>'clientOrderKey', ' ' || chr(9) || chr(10) || chr(13)), 'UTF8')), 'hex'), 32)) = ANY(${this.sql.array(ids)})
+              WHERE ('0x' || left(encode(sha256(convert_to(venue_id, 'UTF8') || decode('00', 'hex') || convert_to(btrim(leg->>'clientOrderKey', ' ' || chr(9) || chr(10) || chr(13)), 'UTF8')), 'hex'), 32)) = ANY(${ids})
             ))
           )`;
     const rows = StoredRow.array().parse(

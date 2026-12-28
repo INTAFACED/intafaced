@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
@@ -213,9 +213,7 @@ if (!available) {
     it('query failures reject without converting unknown database outcomes into missing authority', async () => {
       const dbError = new Error('database connection lost');
       const brokenSql = partial<typeof db.sql>({
-        begin: async () => {
-          throw dbError;
-        },
+        begin: vi.fn().mockRejectedValue(dbError),
       });
       const store = createNavigatorSessionStore(brokenSql);
 

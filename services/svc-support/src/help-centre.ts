@@ -448,17 +448,16 @@ export class SqlHelpCentreBook implements HelpCentreBook {
       const settings = fromRow(settingsRow);
       if (settings.languages === null) return { languages: null, total: null, rows: [] };
       const languages = settings.languages;
-      const tags = tx.array(languages);
       const [count] = await tx<{ total: number }[]>`
       SELECT count(*)::int AS total
       FROM support.kb_article_versions
-      CROSS JOIN unnest(${tags}::text[]) AS lang(language)
+      CROSS JOIN unnest(${languages}::text[]) AS lang(language)
       WHERE NOT draft
     `;
       const rows = await tx<{ article_id: string; version: number; language: string; state: SupportHelpCentreTranslationState }[]>`
       SELECT v.id AS article_id, v.version, l.language, COALESCE(t.state, 'missing') AS state
       FROM support.kb_article_versions v
-      CROSS JOIN unnest(${tags}::text[]) WITH ORDINALITY AS l(language, ordinality)
+      CROSS JOIN unnest(${languages}::text[]) WITH ORDINALITY AS l(language, ordinality)
       LEFT JOIN support.help_centre_translation t
         ON t.article_id = v.id AND t.version = v.version AND t.language = l.language
       WHERE NOT v.draft

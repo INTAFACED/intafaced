@@ -29,6 +29,9 @@ export interface ReplayMarketInfo {
   readonly markPrice: Amount;
   readonly bid: Amount;
   readonly ask: Amount;
+  /** What this market charges the account at that minute. Without them it is the account's own rate. */
+  readonly makerFeeBps?: Amount;
+  readonly takerFeeBps?: Amount;
 }
 
 /** An open position at T0, during playback, or at T0 + 10 minutes. */
@@ -103,6 +106,8 @@ export interface ReplayScenarioPublic {
   readonly openProfit: Amount;
   readonly positions: readonly ReplayPosition[];
   readonly orders: readonly ReplayOrder[];
+  /** Whether `orders` holds every stop, target and limit order that stood in these markets then. Absent: the source doesn't say. */
+  readonly ordersWhole?: boolean;
   readonly makerFeeBps: Amount;
   readonly takerFeeBps: Amount;
   /** Plain-language statements of what Hyperliquid's public data does not show for this replay. */

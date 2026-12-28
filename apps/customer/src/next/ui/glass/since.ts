@@ -4,11 +4,11 @@
  */
 import { add, round, sub, toPixel } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
-import { exactGain } from '../../base/made.ts';
+import { exactGain, madeSince, missedIn, missedWords, sinceWords } from '../../base/made.ts';
 import { countedIn } from '../../base/total.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Change, CoinChange, Dec, Live, Plug, Range } from '../../plug.ts';
-import { hour, useKnown, usePlug } from '../columns/kit.tsx';
+import type { Change, CoinChange, Dec, Known, Live, MarketId, Plug, Range } from '../../plug.ts';
+import { hour, marketsBy, seenOf, useKnown, usePlug } from '../columns/kit.tsx';
 import { sinceWhen } from '../columns/rest.tsx';
 import { known } from '../columns/trail.ts';
 
@@ -47,14 +47,36 @@ const cents = (v: Dec): Dec => round(v, 2, 'half-up'),
   sum = (all: readonly Dec[]): Dec => all.reduce((a, b) => add(a, b), '0'),
   zero = (v: Dec): boolean => !Number(v);
 
+/**
+ * What changed ends at another sum than the one that stands now, because a trade ended since, say, or it begins only after a trade. Then none of its
+ * figures is of now, as beside the total.
+ */
+export const isBefore = (change: Known<Change> | undefined, total: Dec | null | undefined): boolean =>
+  (change?.is === 'old' || change?.is === 'known') && madeSince(change, total) === null && !isBlank(change);
+/** Nobody will know what they made in that time, because a trade came before anything that is known. Its figures may not be shown. */
+const isBlank = (change: Known<Change>): boolean => 'value' in change && missedIn(change.value)?.from === null;
+/** In its answer: from when that is counted, and what isn't in it. Both are null where it holds everything, and while it is being checked. */
+export function countedSince(plug: Plug, span: Range, from: number | null): { since: string | null; without: string | null } {
+  const all = isChecked(plug, span, from) ? null : known(changeOver(plug, span, from)?.read()),
+    missed = missedIn(all);
+  return { since: sinceWords(all), without: missed && missedWords(missed) };
+}
 /** `from`: since that moment, or null for the whole span. */
-export const became = (plug: Plug, span: Range, from: number | null): Became | null =>
-  becameOf(
-    plug,
-    known((from === null ? plug.change(span, 'everything') : plug.changeSince?.(from))?.read()),
-    plug.holdings,
-    span === '1D' && from === null,
-  );
+export const changeOver = (plug: Plug, span: Range, from: number | null): Live<Change> | undefined =>
+  from === null ? plug.change(span, 'everything') : plug.changeSince?.(from);
+/** Whether that is being checked now, for an answer in words. */
+export function isChecked(plug: Plug, span: Range, from: number | null): boolean {
+  const now = changeOver(plug, span, from)?.read();
+  // only an old one is held against the sum of now
+  return isBefore(now, now?.is === 'old' ? known(seenOf(plug).account.read())?.everything : null);
+}
+/** Null: not known, or of another moment than the sum of now. */
+export function became(plug: Plug, span: Range, from: number | null): Became | null {
+  const now = changeOver(plug, span, from)?.read();
+  return !now || isBlank(now) || isChecked(plug, span, from)
+    ? null
+    : becameOf(plug, known(now), plug.holdings, span === '1D' && from === null);
+}
 /** `day`: it is of the last 24 hours. */
 function becameOf(plug: Plug, all: Change | null | undefined, holdings: Plug['holdings'], day: boolean): Became | null {
   if (!all) return null;
@@ -94,6 +116,9 @@ function becameOf(plug: Plug, all: Change | null | undefined, holdings: Plug['ho
     put: cents(add(all.deposits, all.withdrawals)),
   };
 }
+/** Whether the line of their trades stands there. One that ended while the sum is checked has its line at once, so nothing moves when the figure comes. */
+export const hasTrades = (plug: Plug, b: Became, checking: boolean, did: readonly { market: MarketId | null }[]): boolean =>
+  !zero(b.trades) || (checking && did.some((e) => e.market && marketsBy(plug).get(e.market)?.kind === 'perp'));
 /** The first few of them, and the others as one line, so that the lines come to the sum. Where no coin can be told by itself, each keeps its line without a figure. */
 export function told(
   b: Became,
@@ -137,7 +162,11 @@ export function useSince(): {
   away: boolean;
   /** Up to when things are told. The last 24 hours go up to now: what somebody just did is in their sum. */ came: number;
   is: Became | null;
-  /** From when that is: the last day that was known, while the newest is read. Null: it is of now. */ last: string | null;
+  /** `is` ends at another sum than the one of now, and is being checked. */ checking: boolean;
+  /** None of its figures may be shown, now or for good. Its lines keep their places. */ blank: boolean;
+  /** What isn't in it and never will be, in one sentence. */ without: string | null;
+  /** From when that is: the last day that was known, while the newest is read, or the moment it is really counted from. Null: it is of now. */ last:
+    string | null;
   /** It can't be known now, and this is the reason, in words. */ why: string | null;
   of: Live<Change>;
 } {
@@ -149,8 +178,11 @@ export function useSince(): {
     of = (away ? plug.changeSince?.(from) : null) ?? plug.change(span, 'everything'),
     change = useLive(of);
   useKnown(plug.holdings);
+  const checking = isBefore(change, useKnown(seenOf(plug).account)?.everything),
+    missed = checking ? null : missedIn(known(change)),
+    since = checking ? null : sinceWords(known(change));
   const seen = useLive(plug.seen?.day ?? NOT_YET),
-    now = became(plug, span, away ? from : null),
+    now = becameOf(plug, known(change), plug.holdings, !away),
     // a day that was known a moment ago doesn't go while the newest is read. What happened since they left was never seen
     kept = !away && !now && change.is !== 'known' && 'value' in seen ? seen : null,
     is = now ?? becameOf(plug, kept?.value, plug.seen?.holdings ?? plug.holdings, true),
@@ -160,7 +192,10 @@ export function useSince(): {
     away: !!away,
     came: away ? came : Infinity,
     is,
-    last: kept && is ? (at ? `As of ${at}` : 'Reading the newest…') : null,
+    checking,
+    blank: checking || isBlank(change),
+    without: missed && missedWords(missed),
+    last: checking ? 'Checking…' : since ? `S${since.slice(1)}` : kept && is ? (at ? `As of ${at}` : 'Reading the newest…') : null,
     why: change.is === 'unknown' ? change.why : !is && change.is === 'known' ? 'Some prices of that time are missing.' : null,
     of,
   };

@@ -120,6 +120,20 @@ describe('what can hurt', () => {
     );
   });
 
+  // Catches: the only line that says a liquidation can’t be ruled out going away because nobody could read what the account is worth.
+  it('says what a fall of everything does, also where the account’s worth isn’t known', () => {
+    const crash = (account: HurtAccount) => said(account, { equity: null }).filter((one) => ['crash', 'one way'].includes(one.kind));
+    const both = (more: Partial<VenuePosition>) => [position(more), position({ ...more, symbol: 'ETH-PERP' })];
+    const blind = own(both({ marginMode: 'cross' }), { mode: null, markets: null });
+    expect(crash(blind)).toMatchObject([
+      { cost: null, words: 'Everything 20% lower: what that costs can’t be worked out right now, and a liquidation can’t be ruled out.' },
+    ]);
+    // each has $10 of its own behind it: that much is known, and it is no share of anything
+    expect(crash(own(both({})))).toMatchObject([{ cost: '20', words: 'Everything 20% lower: at worst ≈−$20.00. That liquidates you.' }]);
+    // nothing is closed there: whether it is much for this account, nobody knows
+    expect(crash(own(both({ liquidationPrice: { known: false, none: true }, margin: '100', leverageBps: 10_000 })))).toEqual([]);
+  });
+
   // Catches: "up to $4,094" under a trade that loses twice that when the price goes to nothing, and "no stop" for one that a stop covers in part.
   it('names the move behind each figure, and the part that no stop covers', () => {
     const short = (one: ReturnType<typeof said>[number] | undefined) => [one?.title, one?.cost, one?.when];

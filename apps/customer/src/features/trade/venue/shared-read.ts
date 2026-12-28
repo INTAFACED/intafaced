@@ -495,6 +495,34 @@ const SHOWN_BY: Readonly<Record<AccountPart, readonly string[]>> = {
   fills: ['f:'],
 };
 
+/** The record is asked for this long after a fill, so that the fills of one order bring it once, and never twice within `RECORD_GAP_MS`. */
+const RECORD_AFTER_MS = 500;
+const RECORD_GAP_MS = 10_000;
+const recordAsks = new Map<string, { readonly timer: ReturnType<typeof setTimeout> | undefined; readonly at: number }>();
+
+const fillIds = (data: unknown): readonly unknown[] =>
+  plain(data) && Array.isArray(data.value) ? data.value.map((row) => (plain(row) ? row.fillId : undefined)) : [];
+
+/**
+ * A new fill changes what the account made, and that also needs the exchange's own record, which is dear and otherwise read once a minute. Until it was
+ * read again the day's result could only say "Checking…" (intafaced#19868).
+ */
+function askRecordAfterFill(key: string, before: unknown, now: unknown) {
+  if (!key.startsWith('f:') || before === null || now === null) return;
+  const known = new Set(fillIds(before));
+  if (!fillIds(now).some((id) => id !== undefined && !known.has(id))) return;
+  const owner = key.split(':')[1]?.toLowerCase();
+  const last = owner ? recordAsks.get(owner) : undefined;
+  if (!owner || last?.timer !== undefined) return;
+  const ask = () => {
+    recordAsks.set(owner, { timer: undefined, at: Date.now() });
+    for (const entry of entries.values()) if (entry.key.toLowerCase().startsWith(`perps-account-history:${owner}:`)) restart(entry);
+  };
+  // this computer's clock was put back: then the time since the last one isn't known, and it doesn't hold this one up
+  const since = last && last.at <= Date.now() ? Date.now() - last.at : Infinity;
+  recordAsks.set(owner, { timer: setTimeout(ask, Math.max(RECORD_AFTER_MS, RECORD_GAP_MS - since)), at: last?.at ?? 0 });
+}
+
 let skippingKey: string | null = null;
 
 function readMoved(owner: string, part: AccountPart) {
@@ -913,6 +941,7 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live, lastSaid, ...(unsure ? { unsure } : {}) };
   for (const listener of entry.listeners) listener();
   for (const clock of entry.clocks) clock();
+  askRecordAfterFill(entry.key, before.data, next);
   if (entry.key.startsWith('b:') && before.data !== null && next !== null && next !== before.data) {
     const owner = entry.key.slice(2);
     if (owner && owner !== 'null' && isAccountFlat(owner)) {

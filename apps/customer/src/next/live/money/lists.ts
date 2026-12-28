@@ -38,12 +38,12 @@ const allFunding = account.own<VenueFundingPayment[]>(
 export const departed = account.own<Departed[]>(
   (one) => `next-departures:${one}`,
   (from, one, signal) => account.orNone(from.departures(one, signal)),
-  15_000,
+  account.MOVES_MS,
 );
 export const apart = account.own<Apart[]>(
   (one) => `next-own-moves:${one}`,
   (from, one, signal) => account.orNone(from.ownMoves(one, signal)),
-  15_000,
+  account.MOVES_MS,
 );
 
 // ---------------------------------------------------------------- the wallet
@@ -284,6 +284,12 @@ const named = kept(({ moved, called }: { moved: readonly Moved[]; called: Names 
 export const tradingReads = (get: Get): readonly Answer<unknown>[] =>
   [allFills, allFunding, account.arrivals, departed, apart].map((one) => one(get));
 
+/** When the lists that tell how a coin came into the trading account, or left it, were read: the one that was read longest ago. */
+export function coinsReadAt(get: Get): Time {
+  const reads: Answer<unknown>[] = [account.arrivals(get), departed(get), apart(get), account.readFills(get)];
+  return Math.min(...reads.flatMap((one) => (has(one) ? [one.at] : [])));
+}
+
 /** May give a list that doesn't answer what it said before. `words`: the name of the list. */
 export type Recall = <T>(one: Answer<T>, words: string) => Answer<T>;
 const asIs: Recall = (one) => one;
@@ -318,7 +324,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const coming = take(account.deposits(get), 'trading', `Deposits on their way ${trading}`, { came: true });
   const went = take(account.withdrawals(get), 'trading', `Your withdrawals ${trading}`);
   const sent = take(departed(get), 'trading', `What you sent ${trading}`);
-  const beside = take(apart(get), 'trading', `What you moved to and from sub-accounts and vaults ${trading}`);
+  const beside = take(apart(get), 'trading', `Rewards, and what you moved to and from sub-accounts and vaults ${trading}`);
   const wallets = passages(get);
   const passed = wallets.flatMap(
     ({ name, chainId, now }) => take(now, 'wallet', `What moved in your wallet on ${name} couldn’t be read`, { chainId }) ?? [],

@@ -139,7 +139,8 @@ export interface Who {
 export interface Account {
   /** Whether the person ever placed an order here, excluding orders inherited with a copy. */
   hasPlacedOrder?: boolean;
-  equity: Dec;
+  /** Null: the exchange doesn't say what the account is worth. What it says of a part of it never stands here. */
+  equity: Dec | null;
   /** What a new trade may use. Null: the exchange says too little to know it. For one market, ask `freeIn` (`base/free-in.ts`). */
   free: Dec | null;
   /** The same for a trade with margin of its own, where the exchange lets it use less. */
@@ -161,13 +162,20 @@ export interface Account {
   /** From outside and not yet here, or gone to somebody and not yet there: counted in no other figure here. Between own places it is in `everything`. */
   moving?: { in: Dec; out: Dec };
   /** The exchange didn't say it; the field then holds no answer. */
-  unread?: readonly ('withdrawable' | 'equity')[];
+  unread?: readonly 'withdrawable'[];
   /** All that lies in the trading account, its coins too: the same figure as `money.places` has for trading. Null until it is known; not there where nobody counts it. */
   inTrading?: Dec | null;
   /** Only where the exchange keeps the dollars that buy coins apart from those behind futures, which `equity` and `free` count: how many there are, and how many can buy. */
   forCoins?: { all: Dec; free: Dec };
   /** Signed dollars backing futures elsewhere. Included in inTrading, never in the main account's available money. */
   separateDollars?: Dec;
+  /**
+   * Only where each list of markets has money of its own: `equity`, `free` and `marginUsed` of all of them together, in dollars, for what is said of the
+   * whole account (`wholeOf` in `base/aside.ts`). Those three themselves are of the exchange's own list alone. Null: one of them isn't known. `lists`: each
+   * for itself, by its name, the exchange's own as ''. `rate`: what one of the coin that list counts in was worth in it, so that what is said of a trade there
+   * can be brought into the same dollars. Null: not known.
+   */
+  together?: Short & { lists: readonly (Short & { list: string; rate: Dec | null })[] };
   /**
    * The margin of each trade in the cents Money writes for it, by market. Not there for a trade whose margin the account no longer covers:
    * `Position.margin` is the exact figure, and what a form works with.
@@ -233,6 +241,8 @@ export interface Position {
   cents?: Dec;
   share: Dec | null;
   margin: Dec;
+  /** The coin that all its amounts count in, where that isn't USDC: a list of markets can take another dollar. Null: nobody could read which. */
+  dollar?: string | null;
   leverage: Dec;
   marginMode: 'cross' | 'isolated';
   liquidation: Dec | null;
@@ -434,6 +444,8 @@ export interface Holding {
   where: 'wallet' | 'trading' | 'spending';
   /** What the coins that are there did in the last 24 hours, fees included, and only since they were bought. Null: not known. */
   day?: Dec | null;
+  /** `day` to the last digit, where that one is in the whole cents that come to the sum of the day. Only for a share (`dayGainOf`), never shown as an amount. */
+  dayExact?: Dec;
   /** Some of it was sold in these 24 hours. What that made isn't in `day`; the `Change` of the day counts both. */
   sold?: true;
   /** When it was bought, at what average price, what it cost with its fees, and what it gained since. Absent when some of it came another way. */
@@ -522,6 +534,19 @@ export interface Change {
   by?: readonly CoinChange[];
   /** What a reader has to know about this split, in one short sentence. */
   note?: string;
+  /**
+   * A trade of theirs in the last 24 hours came before `from`: the account is so new that nothing older is read. The trade is in none of these figures,
+   * so nobody may show them as what that time made. `true`: the exchange’s record can still catch up. Then it stays so, and what is known may be
+   * shown with the time it is counted from. Left out: they hold every trade.
+   */
+  misses?: true | Missed;
+}
+/** What a change is counted from when the exchange's record of a new account begins only after a trade. */
+export interface Missed {
+  /** When the figures really begin. Null: nobody knows, so none of them may be shown. */
+  from: Time | null;
+  /** When their first trade was, where that one trade is all that is missing. Null: more is, or only a part of it. */
+  trade: Time | null;
 }
 
 /**
@@ -752,6 +777,8 @@ export interface Short {
   free: Dec | null;
   /** All that is set aside: the margin behind open trades, and what orders that wait keep. */
   marginUsed: Dec | null;
+  /** The market has money of its own behind it, and these three count that alone: the rest of the account can't be used there. */
+  apart?: true;
 }
 /** What the draft would do, from what is known this moment. Cheap: ask on every key press and every move of the pointer. */
 export interface Preview {
@@ -1212,7 +1239,7 @@ export interface Plug {
     readonly day?: Live<Change>;
     /** All that Activity shows, from one reading. As `old` it is the last one that was whole: nothing in it is ever added up while a list is missing. */
     readonly activity?: Live<Drawn>;
-    /** Whether the one sentence (`lines`) stood there: its place is then kept free from the first moment. */
+    /** Whether the one sentence (`lines`) or a shortfall of safe money stood there: its place is then kept free from the first moment. */
     readonly said?: Live<boolean>;
   };
   positions: Live<readonly Position[]>;

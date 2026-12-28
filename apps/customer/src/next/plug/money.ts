@@ -568,6 +568,8 @@ export interface Money {
   trades?: Live<readonly Trade[]>;
   /** Trades that ended in the same time and aren't in `trades`: the exchange no longer lists all of them, so nobody knows what they came to. The sums hold the part that is listed. */
   untold?: Live<readonly { market: MarketId; at: Time }[]>;
+  /** There were trades older than all of these: the exchange lists only so many fills of an account. Left out: nobody says so. */
+  cut?: Live<boolean>;
   /** The same ask gives the same live value, so call it as often as you draw. */
   activity(ask?: ActivityAsk): Live<Activity> & { older(): Promise<boolean> };
   statements: Live<readonly Statement[]>; // newest first

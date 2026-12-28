@@ -45,6 +45,8 @@ export function listOf(answer: Json, dex: RealMarket['dex'], warn: (message: str
         maxLeverage: int(entry.maxLeverage, 'maxLeverage'),
         onlyIsolated: entry.onlyIsolated === true,
         marginTiers: tiers.map(({ from, maxLeverage }) => ({ from: formatAmount(from), maxLeverage })),
+        deployerFeeScale: worded(entry.deployerFeeScale, 'deployerFeeScale'),
+        growthMode: worded(entry.growthMode, 'growthMode'),
       };
       const ctx = obj(ctxs[at], 'asset context');
       const open = amt(ctx.openInterest, 'openInterest') > ZERO;
@@ -57,6 +59,8 @@ export function listOf(answer: Json, dex: RealMarket['dex'], warn: (message: str
   });
   return { places, markets };
 }
+
+const worded = (value: Json | undefined, what: string): string | null => (value === undefined || value === null ? null : str(value, what));
 
 function price(value: Json | undefined, what: string): string {
   if (amt(value, what) <= ZERO) throw new Error(`${what} is not above zero`);

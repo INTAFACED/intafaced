@@ -162,7 +162,9 @@ async function on([, draw, oneLine]: Place, status: Live<SafeMoneyStatus> | unde
     );
     await look({
       card: () => {
-        const card = box.querySelector('[aria-label="What needs you"]')!;
+        const card = box.querySelector('[aria-label="What needs you"]');
+        // Where nothing has to be read the phone has one line in place of the card (#19867).
+        if (!card) return box.querySelector('.quiet-line')!.textContent!;
         return `${card.querySelector('h2')!.textContent}: ${card.querySelector('.words')!.textContent}`;
       },
       page: () => box.textContent!,
@@ -185,6 +187,8 @@ const CALM = /You can leave it alone|Nothing needs you now/;
 const amountsIn = (words: string): string[] => words.match(/\$[\d,.]*\d/g) ?? [];
 
 describe.each(PLACES)('%s', (...place) => {
+  const line = place[0] === 'Home on the phone',
+    ALONE = line ? 'You can leave it alone' : `You can leave it alone: ${STAYS}`;
   // Catches: "You can leave it alone. 1 auto-close stays at the exchange." beside "No. Your safe money is $8,000 short." (#19781).
   it.each<[string, Safe, string]>([
     ['all of it', SHORT, 'Your safe money is $8,000 short.'],
@@ -207,7 +211,7 @@ describe.each(PLACES)('%s', (...place) => {
   it('says today’s words exactly where it is covered, was never set, or there is none', async () => {
     for (const status of [COVERED, NEVER_SET, null])
       await on(place, status ? still(status) : undefined, ({ card }) => {
-        expect(card()).toBe(`You can leave it alone: ${STAYS}`);
+        expect(card()).toBe(ALONE);
       });
   });
 
@@ -223,10 +227,11 @@ describe.each(PLACES)('%s', (...place) => {
       ]) {
         await act(async () => now.set(one));
         expect(page(), JSON.stringify(one)).not.toMatch(CALM);
-        expect(card(), JSON.stringify(one)).toBe(`What needs you: ${STAYS}`);
+        const reads = one.is === 'loading' || ('value' in one && !!one.value.coming);
+        expect(card(), JSON.stringify(one)).toBe(line && reads ? 'What needs you' : `What needs you: ${STAYS}`);
       }
       await act(async () => now.set(COVERED));
-      expect(card()).toBe(`You can leave it alone: ${STAYS}`);
+      expect(card()).toBe(ALONE);
     });
   });
 
@@ -240,6 +245,60 @@ describe.each(PLACES)('%s', (...place) => {
     } finally {
       off();
     }
+  });
+});
+
+// Catches: a Home without a word about missing safe money at the second visit, beside a trade without an auto-sell (#19820).
+describe.each<[string, () => JSX.Element]>([
+  ['laptop', () => <GlassHome under={false} dock={null} />],
+  ['phone', () => <PhoneHome under={false} />],
+])('%s, at a second visit beside a trade without an auto-sell', (_, draw) => {
+  const BARE = partial<Position>({ ...TRADE, market: 'BTC-PERP', side: 'long', stop: null });
+  /** `said`: what the last visit left behind. */
+  async function second(
+    status: Live<SafeMoneyStatus> | undefined,
+    said: boolean,
+    look: (card: () => string | null) => Promise<void> | void,
+  ) {
+    const base = plugOf(status, [BARE, TRADE], true),
+      { walkAway: _go, ...rest } = base,
+      plug: Plug = {
+        ...rest,
+        seen: { ...base.seen!, positions: live([BARE, TRADE]), said: still<boolean>({ is: 'old', value: said, at: 0 }) },
+      },
+      box = document.body.appendChild(document.createElement('div')),
+      root = createRoot(box),
+      times = partial<NonNullable<House['times']>>({ line: new Line(), word: () => '' });
+    try {
+      await act(async () =>
+        root.render(<HouseIs.Provider value={partial<House>({ plug, open: () => undefined, times })}>{draw()}</HouseIs.Provider>),
+      );
+      await look(() => {
+        const cards = [...box.querySelectorAll('[aria-label="What needs you"]')];
+        expect(cards.length).toBeLessThan(2);
+        return cards[0] ? `${cards[0].querySelector('h2')!.textContent}: ${cards[0].querySelector('.words')!.textContent}` : null;
+      });
+    } finally {
+      await act(async () => root.unmount());
+      box.remove();
+    }
+  }
+  const CARD = `What needs you: Your safe money is $4,000 short. ${STAYS}`;
+
+  it('says what is missing, though nothing was said last time', async () => {
+    await second(still(safe({ target: '4000', shortfall: '4000' })), false, (card) => expect(card()).toBe(CARD));
+  });
+  it('has no card without safe money, nor where it is covered, also while that is read', async () => {
+    for (const status of [undefined, still(NEVER_SET), still(COVERED), still<SafeMoneyStatus>({ is: 'loading' })])
+      await second(status, false, (card) => expect(card()).toBeNull());
+  });
+  it('keeps the place while it is read where it was short last time', async () => {
+    const now = cell<SafeMoneyStatus>({ is: 'loading' });
+    await second(now, true, async (card) => {
+      expect(card()).not.toBeNull();
+      await act(async () => now.set(safe({ target: '4000', shortfall: '4000' })));
+      expect(card()).toBe(CARD);
+    });
   });
 });
 

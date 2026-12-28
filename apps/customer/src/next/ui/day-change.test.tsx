@@ -10,14 +10,14 @@ import { answer } from '../base/command/typed.ts';
 import { cell } from '../live/cell.ts';
 import { movedOf } from '../live/markets/moved.ts';
 import type { Account, Hold, Market, Plug, Preview, Quote, Said, Told } from '../plug.ts';
-import type { Asset, Figures, Found, MarketsPart } from '../plug/markets.ts';
+import type { Asset, Facts, Figures, Found, MarketsPart } from '../plug/markets.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { RowView } from './desk/CommandRow.tsx';
 import { Engine, Shell } from './desk/core.tsx';
 import { Strip, Watch } from './desk/parts/Markets.tsx';
 import { asked } from './glass/asked.tsx';
 import { MarketsRoom } from './glass/markets.tsx';
-import { Own } from './glass/stage-own.tsx';
+import { Own, Usual } from './glass/stage-own.tsx';
 import { CoinIs } from './glass/stage.tsx';
 import { PhoneCoin } from './phone/coin.tsx';
 import { Opens } from './phone/opens.ts';
@@ -208,6 +208,23 @@ describe('a day’s change', () => {
     },
   );
 
+  // Catches: "Last 24h" over a × that was measured since the close, or the other way round (#19892).
+  it.each([
+    [NVDA, 'Since NY close1.0× usual', 'since NY close like any day', '+1.2%'],
+    [DARK, 'Last 24h1.0× usual', 'the last 24h like any day', '−0.7%'],
+  ])('of %s stands under the name of its time where it is compared with a usual day', async (kind, onPhone, beside, day) => {
+    const w = world([kind]),
+      asset = w.plug.daily!.asset(kind[0]).read();
+    w.plug.daily!.facts = () =>
+      known(partial<Facts>({ usual: [{ days: 1, count: 90, low: '-0.02', high: '0.02' }], alike: [], against: [] }));
+    await act(async () => root.render(outside(w, <PhoneCoin id={kind[0]} at={0} />)));
+    expect([...box.querySelectorAll('.cells div')].map((x) => x.textContent)).toContain(onPhone);
+    if (asset.is !== 'known') throw new Error('not known');
+    await act(async () => root.render(outside(w, <Usual a={asset.value} />)));
+    expect(box.textContent).toContain(beside);
+    expect(box.textContent).toContain(day);
+  });
+
   // Catches: the sentence in the search and the answer in "Ask" saying another figure than the lists.
   it('is the same in words', () => {
     const line = (kind: Kind, text: string) => {
@@ -244,6 +261,26 @@ describe('a day’s change', () => {
 });
 
 describe('a coin’s own page', () => {
+  // Catches: "−2.04% in 24h" beside $0.48 of a coin that fell 1.21%, worked out from −$0.01, and "0.00%" where its day is less than half a cent (#19893).
+  it.each([
+    ['-0.01', '-0.005887', '−$0.01−1.21%in 24h'],
+    ['0', '-0.003145', '$0.00−0.65%in 24h'],
+  ])('says how far a holding under a dollar moved, not how far its cents did (%s)', async (day, dayExact, says) => {
+    const w = world([OTHERS[0]!]);
+    const hype = {
+      asset: 'BTC',
+      name: 'Bitcoin',
+      amount: '0.006976',
+      price: '68.9',
+      value: '0.4806464',
+      cents: '0.48',
+      change24h: '-0.0121',
+    };
+    Object.assign(w.plug, { holdings: known([{ ...hype, where: 'trading', day, dayExact }]) });
+    await part(w, ['the column', (x: World) => outside(x, <Own id="BTC" />), '.own']);
+    expect(box.querySelector('.has .g-lead span')!.textContent).toBe(says);
+  });
+
   // Catches: "Long" there to press again beside an order in the same coin that nobody has an answer to, or that was lost, and not a word of it.
   it.each([
     ['the column with its buttons', (w: World) => outside(w, <Own id="NVDA" />), '.own', 1],

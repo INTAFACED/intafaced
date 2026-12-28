@@ -74,7 +74,7 @@ const basePlug = (more: Partial<Plug> = {}): Plug =>
     }),
     watchlist: { ...live([]), set: () => undefined },
     quotes: live({}),
-    account: live(partial<Account>({})),
+    account: live(partial<Account>({ equity: '10000000' })),
     who: live({ as: 'person', name: null, blocked: null }),
     quote: () => live(partial<Quote>({ mark: '1500' })),
     book: () => live({ bids: [], asks: [] }),
@@ -1410,6 +1410,7 @@ it('names the trade without a stop that would cost most, whatever the exchange l
     dangers: [danger('BTC-PERP', '47530'), danger('ETH-PERP', '1528.8')],
     walk: partial<Walk>({ is: 'not yet', line: 'BTC has no stop. One more thing is missing.', fix: stopAt('BTC-PERP', '47530') }),
     equity: '1250000',
+    backingEquity: { 'BTC-PERP': '1250000', 'ETH-PERP': '1250000' },
     worstDay: { 'BTC-PERP': { down: '0.2106', up: null }, 'ETH-PERP': { down: '0.1865', up: null } },
   };
   const first = answerQuestion(questionOf('Am I safe?')!, facts);
@@ -1465,6 +1466,7 @@ it('still reports a bare trade and its worst-day cost to "Am I safe?" when proac
       fix: { do: 'protect', market: 'BTC-PERP', stop: '87300', target: 'keep' },
     }),
     equity: '10000',
+    backingEquity: { 'BTC-PERP': '10000' },
     worstDay: { 'BTC-PERP': { down: '0.14', up: '0.12' } },
   });
   expect(reply.is).toBe('no');
@@ -2026,9 +2028,16 @@ it('offers day limits that fit the account and leave something of today', () => 
   expect(says('day limit 500', '28000')).toMatchObject({ is: 'you lost 28,000 USDC today, so new trades would stop now' });
   expect(says('day limit 500', '28000').next).toHaveLength(2);
   expect(says('day limit 40000', '28000')).toEqual({ is: '12,000 USDC left today · 3.1% of your account', next: [] });
+  // Where the button of the sentence about such a day leads.
+  for (const line of ['day limit 500 from tomorrow', 'day limit 500 tomorrow'])
+    expect(says(line, '28000')).toEqual({
+      is: expect.stringMatching(/^counts from .*, nothing changes today · under 0\.1% of your account$/),
+      next: [],
+    });
+  expect(says('day limit tomorrow', '28000').is).toMatch(/^I don’t know/);
   // Nobody guesses from an account, or from safe money, that can't be read.
   const unread = { is: 'How much may a day lose? Such as 500.', next: [] };
-  expect(says('daily limit', '0', { account: live(partial<Account>({ equity: '0', unread: ['equity'] })) })).toEqual(unread);
+  expect(says('daily limit', '0', { account: live(partial<Account>({ equity: null })) })).toEqual(unread);
   const blind = live(partial<SafeMoneyStatus>({ configured: true, target: null }));
   expect(says('daily limit', '0', { safeMoney: partial<NonNullable<Plug['safeMoney']>>({ status: blind }) })).toEqual(unread);
 });
@@ -2166,4 +2175,23 @@ it.each([
   ['start over', 'do:again'],
 ])('“%s” still finds the line that does it', (line, id) => {
   expect(foundFor(line)).toContain(id);
+});
+// Catches: "when did I buy ETH" refused as not understood, or read as an order, while "buy ETH" stops being one (#19850).
+it('leaves a purchase that is asked for to its answer, and never makes an order of it', () => {
+  const lines = { on: true, now: live(null) } as never,
+    said = vi.fn((_line: string) => ({ draft: null, parts: [], problems: [], next: [] })),
+    ids = (line: string) => {
+      const box = new Command(basePlug({ lines, say: said }), { here: () => ETH.id, open: () => undefined });
+      box.open();
+      box.type(line);
+      return box.read().rows.map((r) => r.id);
+    };
+  for (const line of ['when did I buy ETH', 'at what price did I sell ethereum?', 'wann habe ich ETH gekauft'])
+    expect(ids(line), line).toEqual([]);
+  expect(said.mock.calls.filter(([line]) => line)).toEqual([]);
+  for (const line of ['when did I buy a house', 'when should I buy ETH', 'when did I buy ETH and sell it'])
+    expect(ids(line), line).toEqual(['question']);
+  said.mockClear();
+  ids('buy ETH');
+  expect(said.mock.calls.some(([line]) => /buy eth/i.test(line))).toBe(true);
 });

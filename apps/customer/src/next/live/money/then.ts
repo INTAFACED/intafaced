@@ -1,5 +1,6 @@
 /** What everything was worth and what changed it, for the screens: `worth`, `change`, `changeUntil` and `changeSince`. */
-import type { Counted, MarketId, Change, Dec, Holding, Known, Live, Point, Range, Time } from '../../plug';
+import { missedIn, missedWords } from '../../base/made';
+import type { Counted, MarketId, Change, Dec, Holding, Known, Live, Missed, Point, Range, Time } from '../../plug';
 import { add, dec, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { VenueAccountHistory, VenuePosition } from '../../../features/trade/venue-api';
 import * as account from '../account';
@@ -7,12 +8,12 @@ import { pastPrices, quotes } from '../market';
 import { everyDay, everySlice } from '../markets/pasts';
 import { lastVisit, type Seen } from '../markets/visit';
 import { answered, userId } from '../services';
-import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type Get } from '../store';
+import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type Get, type Store } from '../store';
 import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
 import { copyReadAt } from './copied';
-import { have, holdings as own } from './index';
+import { coinsBehind, have, holdings as own } from './index';
 import { listed, type Listed } from './lists';
 import { pinnedIn, type Pins } from './months';
 import { pins } from './months-kept';
@@ -83,7 +84,8 @@ export const answer = <T>(one: Known<T>): Answer<T> =>
     ? { value: one.value, at: one.at, ...(one.is === 'old' ? { late: true } : {}) }
     : one.is === 'loading'
       ? LOADING
-      : { missing: 'unread', why: one.why };
+      : // it stays as long as it can by itself, so nothing that stands on it does so longer
+        { missing: 'unread', why: one.why, over: true };
 
 const made = new WeakMap<object, Closes>();
 /** The same answer is worked out once. */
@@ -282,6 +284,13 @@ const positive = (one: Scaled) => (one < ZERO ? -one : one);
 const SPENDING_AS_NOW = 'Spending counts here as it is now: what was in it before isn’t recorded.';
 /** Nobody keeps what lay in it before, so on paper it is a place outside, and the sums have to say so. */
 const WITHOUT_SPENDING = 'Spending isn’t in here: what you move there counts as gone out.';
+/** What is no part of the total, though it is theirs or owed by them, for whoever ever moved something there. */
+const NOT_COUNTED: Readonly<Record<string, readonly NonNullable<Moved['beside']>[]>> = {
+  'Money in a sub-account or a vault isn’t counted here.': ['sub_account', 'vault'],
+  'Coins in staking aren’t counted here.': ['staking'],
+  'What is lent out at the exchange isn’t counted here.': ['lending'],
+  'What is borrowed there isn’t taken off here.': ['loan'],
+};
 const PASSES: ReadonlySet<Moved['kind']> = new Set(['in', 'out', 'own', 'swap']);
 /** When money last went from one place to another. Null: it never did. */
 const lastPassed = perObject((moved: readonly Moved[]): Time | null =>
@@ -362,8 +371,17 @@ interface Records {
   readonly moved: readonly Moved[];
   readonly one: boolean;
 }
-const inWallet = perObject((moved: readonly Moved[]) => moved.flatMap((one) => one.legs.filter((leg) => leg.where === 'wallet')));
+const inWallet = perObject((moved: readonly Moved[]) =>
+  moved.flatMap(({ at, legs }) => legs.flatMap((leg) => (leg.where === 'wallet' ? [{ ...leg, at }] : []))),
+);
 const isBehind = createBehind(ONE);
+let turn = { whose: '', count: 0 };
+/** Another person stands here, also one whose past nobody can read: what was remembered of the wallet goes, even when the one before comes back. */
+const turns = derive((get): number => {
+  const whose = whichOne(get);
+  if (turn.whose !== whose) turn = { whose, count: turn.count + 1 };
+  return turn.count;
+});
 /** The wallet and the lists of what moved in it don't agree yet: one of them knows of a move before the other. */
 const behind = derive((get): boolean => {
   const [lists, seen] = [get(listed), answer(get(have))];
@@ -377,7 +395,8 @@ const behind = derive((get): boolean => {
   });
   // a list that answers for the first time brings its whole past along, and that is no move
   const silent = lists.value.gaps.map((one) => one.words);
-  return isBehind([whichOne(get), ...silent].join('\n'), lies, inWallet(lists.value.moved));
+  const seenAt = Math.min(...wallet(get).flatMap(({ coins }) => (has(coins) ? [coins.at] : [])));
+  return isBehind([get(turns), ...silent].join('\n'), lies, inWallet(lists.value.moved), undefined, seenAt);
 });
 /**
  * Everything the lists tell has to explain the dollars that lie in the trading account now: what nothing explains of them, and null when a move is missing.
@@ -520,10 +539,9 @@ function groundNow(key: string, firstOnly: boolean) {
           notes: [
             ...(atExchange(of) ? [] : [...unread, ...empty.map((one) => `${one.words}, so it isn’t counted here.`)]),
             ...(without ? [WITHOUT_SPENDING] : silent ? [SPENDING_AS_NOW] : []),
-            ...(moved.some((one) => one.kind === 'apart' && isDollar(one.asset))
-              ? ['Money in a sub-account or a vault isn’t counted here.']
-              : []),
-            ...(moved.some((one) => one.kind === 'apart' && !isDollar(one.asset)) ? ['Coins in staking aren’t counted here.'] : []),
+            ...Object.entries(NOT_COUNTED).flatMap(([words, places]) =>
+              moved.some((one) => one.beside !== undefined && places.includes(one.beside)) ? [words] : [],
+            ),
           ],
           ...only,
         },
@@ -533,14 +551,20 @@ function groundNow(key: string, firstOnly: boolean) {
     };
   });
 }
+const OLDER = 'What moved at the exchange was read before your balance changed, so what changed it isn’t known.';
 function groundFor(key: string, firstOnly = false) {
-  const now = groundNow(key, firstOnly);
-  if (atExchange(key.split(' ')[1] as Of)) return now;
-  let last: { readonly whose: string; readonly is: Answer<Ground> } | null = null;
+  const [now, of] = [groundNow(key, firstOnly), key.split(' ')[1] as Of];
+  if (of === 'trading') return now;
+  let last: { readonly whose: string; readonly is: Extract<Answer<Ground>, { value: Ground }> } | null = null;
   return derive((get): Answer<Ground> => {
-    const [is, whose] = [get(now), whichOne(get)];
-    // what was known before the wallet changed is still true of every moment before it
-    if (has(is) && get(behind)) return last?.whose === whose ? last.is : LOADING;
+    // the coins and whose turn it is are asked first and always: they remember since when each lies there, and for whom
+    const [coins, , is, whose] = [get(coinsBehind), get(turns), get(now), whichOne(get)];
+    // the wallet only once there is a past, also while the coins wait: before that nobody was told anything that has to stand
+    const lags = has(is) && !atExchange(of) && get(behind);
+    const waits = has(is) && (coins || lags);
+    if (waits && coins === 'over') return { missing: 'unread', why: OLDER, over: true };
+    // what was known before something moved is still true of every moment before it
+    if (waits) return last?.whose !== whose ? LOADING : coins === 'late' ? { ...last.is, late: true } : last.is;
     last = has(is) ? { whose, is } : null;
     return is;
   });
@@ -752,13 +776,66 @@ const dayBegan = perKey((of) =>
     return { ...now, value: unread(now.value, '1D') === null ? { first, past: now.value } : null };
   }),
 );
+/** How long after a trade the exchange's record of a new account can still come to hold it. */
+const CATCHES_UP = 120_000;
+/** Whether a moment is over. It says so by itself when it is, also where no price and no answer comes meanwhile. */
+const isOver = perKey((at): Store<boolean> => {
+  const left = () => Number(at) - Date.now();
+  return {
+    read: () => left() <= 0,
+    watch(tell) {
+      let ends: ReturnType<typeof setTimeout>;
+      // a timer can ring a moment early
+      const rings = () => {
+        if (left() > 0) ends = setTimeout(rings, left() + 1);
+        else tell();
+      };
+      if (left() <= 0) return () => undefined;
+      ends = setTimeout(rings, left() + 1);
+      return () => clearTimeout(ends);
+    },
+  };
+});
+/** Where the last 24 hours surely begin: what lies in the hole before it is of yesterday. */
+const dayFrom = (now: Time): Time => now - LONG['1D'] + HOLE['1D'];
+const tradesUntil = (moved: readonly Moved[], until: Time): readonly Moved[] =>
+  moved.filter(({ kind, at }) => (kind === 'perp' || kind === 'spot') && at <= until);
+/** What stays out for good of a sum that begins at `first`. `gone`: the trades before it. `before`: they had traded earlier still. */
+function missedOf(gone: readonly Moved[], before: boolean, first: Moment, last: Moment): Missed {
+  const from = first.t < last.t ? first.t : null;
+  const held = new Map<string, Scaled>();
+  const began = new Set<string>();
+  for (const { id, at, market, traded } of [...gone].sort((a, b) => a.at - b.at)) {
+    const was = traded ? (traded.before ?? held.get(traded.market) ?? ZERO) : ZERO;
+    if (was === ZERO) began.add(traded ? id : `${market} ${at}`);
+    if (traded) held.set(traded.market, add(was, traded.size));
+  }
+  // of a trade that went on after that moment the sum holds the rest
+  const isWhole = from === null || [...held.values()].every((one) => one === ZERO);
+  return { from, trade: !before && began.size === 1 && isWhole ? Math.min(...gone.map((one) => one.at)) : null };
+}
+/**
+ * What changed from the first moment of a range until now, and whether they traded in the last 24 hours but not after it. The exchange's record of a new
+ * account can be younger than that trade, or so young that only this very moment is left of it: from now until now nothing changed, just after
+ * somebody lost $59.23 (a walk, 28 Dec 2026). What lies in the hole where the day itself begins is of yesterday, for every account. Some records never reach
+ * back to that trade: then it said "Checking…" until the trade was a day old (#19837), so after two minutes it says from when it is counted.
+ */
+function changeFrom(get: Get, key: string, [first, last]: readonly [Moment, Moment], note: string | null): Change {
+  const on = get(ground(key));
+  const trades = has(on) ? tradesUntil(on.value.in.moved, first.t) : [];
+  const gone = trades.filter(({ at }) => at > dayFrom(last.t));
+  const change = changeOf(first, last, note);
+  if (gone.length === 0) return change;
+  if (!get(isOver(String(Math.max(...gone.map(({ at }) => at)) + CATCHES_UP)))) return { ...change, misses: true };
+  return { ...change, misses: missedOf(gone, gone.length < trades.length, first, last) };
+}
 const lastDay = perKey((of) =>
   derive((get): Answer<Change | null> => {
     if (!isHere(get, beganBy('1D'))) return LOADING;
     const day = get(dayBegan(of));
     if (!has(day) || day.value === null) return day as Answer<null>;
     const { first, past } = day.value;
-    return { ...day, value: changeOf(first, past.moments.at(-1)!, past.note) };
+    return { ...day, value: changeFrom(get, `1D ${of}`, [first, past.moments.at(-1)!], past.note) };
   }),
 );
 /**
@@ -772,14 +849,12 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
   const by = has(day) ? day.value?.by : undefined;
   if (!by) return rows;
   const at = ({ where, asset }: Pick<Holding, 'where' | 'asset'>) => `${where} ${asset}`;
-  const [count, made] = [new Map<string, number>(), new Map(by.map((one) => [at(one), one.made]))];
+  const [count, made] = [new Map<string, number>(), new Map(by.map((one) => [at(one), { day: one.made, dayExact: one.exact }]))];
   for (const one of rows.value) count.set(at(one), (count.get(at(one)) ?? 0) + 1);
   // of a coin that is partly on its way the count is of both parts together
   return {
     ...rows,
-    value: rows.value.map((one) =>
-      !one.sold && count.get(at(one)) === 1 && made.has(at(one)) ? { ...one, day: made.get(at(one))! } : one,
-    ),
+    value: rows.value.map((one) => (!one.sold && count.get(at(one)) === 1 && made.has(at(one)) ? { ...one, ...made.get(at(one))! } : one)),
   };
 });
 const changes = perKey((key) =>
@@ -797,7 +872,7 @@ const changes = perKey((key) =>
     // prices that are still on their way aren't missing
     if (why !== null) return now.value.waiting ? LOADING : { missing: 'unread', why };
     const rows = within(now.value, range);
-    return { ...now, value: changeOf(rows[0]!, rows.at(-1)!, now.value.note) };
+    return { ...now, value: changeFrom(get, key, [rows[0]!, rows.at(-1)!], now.value.note) };
   }),
 );
 
@@ -816,8 +891,14 @@ export const fees = perKey((range) =>
     const paid = pricesAt(get, feesUnpriced(lists.moved), STEPS.ALL);
     if (paid === 'loading') return LOADING;
     const sum = feesBefore({ ...all, made: records, known: atExchange(of) ? [] : reaches(get, lists, time), paid }, range as Range);
-    if (sum !== null) return { ...on, value: str(sum) };
+    // a new account's record can begin only after its first trade: then what that trade cost isn't in this sum, and "no fees" would be wrong
+    const isAfter = tradesUntil(lists.moved, records[0]?.at ?? time).some(({ at }) => at > dayFrom(time));
+    if (sum !== null && !isAfter) return { ...on, value: str(sum) };
     const whole = answer(get(changes(`${range} everything`)));
+    if (has(whole) && whole.value.misses) {
+      const missed = missedIn(whole.value);
+      return missed ? { missing: 'unread', why: missedWords(missed) } : LOADING;
+    }
     return has(whole) ? { ...whole, value: whole.value.fees } : whole;
   }),
 );

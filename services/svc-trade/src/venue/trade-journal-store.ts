@@ -186,11 +186,11 @@ export class SqlTradeJournalStore implements TradeJournalStore {
           ${book.venueId}::text, ${book.owner}::text, ${subAccount}::text,
           r.trade_id, r.symbol, r.closed_at, r.complete, r.trade::jsonb, ${at}
         FROM unnest(
-          ${sql.array(chunk.map((t) => t.tradeId))}::text[],
-          ${sql.array(chunk.map((t) => t.symbol))}::text[],
-          ${sql.array(chunk.map((t) => new Date(t.closedAt)))}::timestamptz[],
-          ${sql.array(chunk.map((t) => journalTradeComplete(t)))}::boolean[],
-          ${sql.array(chunk.map((t) => JSON.stringify(t)))}::text[]
+          ${chunk.map((t) => t.tradeId)}::text[],
+          ${chunk.map((t) => t.symbol)}::text[],
+          ${chunk.map((t) => new Date(t.closedAt))}::timestamptz[],
+          ${chunk.map((t) => journalTradeComplete(t))}::boolean[],
+          ${chunk.map((t) => JSON.stringify(t))}::text[]
         ) AS r(trade_id, symbol, closed_at, complete, trade)
         ON CONFLICT (venue_id, owner, sub_account, trade_id) DO UPDATE SET
           complete = EXCLUDED.complete, trade = EXCLUDED.trade, stored_at = EXCLUDED.stored_at
@@ -237,11 +237,11 @@ export class SqlTradeJournalStore implements TradeJournalStore {
           ${book.venueId}::text, ${book.owner}::text, ${subAccount}::text,
           r.trade_id, r.complete, r.bar_interval, r.bars::jsonb, r.stops::jsonb, ${at}
         FROM unnest(
-          ${sql.array(chunk.map((r) => r.tradeId))}::text[],
-          ${sql.array(chunk.map((r) => r.complete))}::boolean[],
-          ${sql.array(chunk.map((r) => r.interval))}::text[],
-          ${sql.array(chunk.map((r) => JSON.stringify(r.bars)))}::text[],
-          ${sql.array(chunk.map((r) => JSON.stringify(r.stops)))}::text[]
+          ${chunk.map((r) => r.tradeId)}::text[],
+          ${chunk.map((r) => r.complete)}::boolean[],
+          ${chunk.map((r) => r.interval)}::text[],
+          ${chunk.map((r) => JSON.stringify(r.bars))}::text[],
+          ${chunk.map((r) => JSON.stringify(r.stops))}::text[]
         ) AS r(trade_id, complete, bar_interval, bars, stops)
         ON CONFLICT (venue_id, owner, sub_account, trade_id) DO UPDATE SET
           complete = EXCLUDED.complete, bar_interval = EXCLUDED.bar_interval, bars = EXCLUDED.bars, stops = EXCLUDED.stops,

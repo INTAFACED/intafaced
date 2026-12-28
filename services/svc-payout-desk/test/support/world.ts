@@ -122,7 +122,7 @@ const newAccount = (): PrivateKeyAccount => privateKeyToAccount(generatePrivateK
 
 /** Empties a database of this test run and gives it the service's tables. */
 export async function migrate(databaseUrl: string): Promise<void> {
-  const admin = postgres(databaseUrl, { max: 1, onnotice: () => undefined });
+  const admin = postgres(databaseUrl, { infer: true, max: 1, onnotice: () => undefined });
   await admin.unsafe('DROP SCHEMA IF EXISTS payout_desk CASCADE');
   await admin.end();
   giveTables(databaseUrl);
@@ -144,7 +144,7 @@ export class World {
     private readonly dir: string,
     readonly serverSecret: string,
   ) {
-    this.sql = postgres(databaseUrl, { max: 2, onnotice: () => undefined, connection: { search_path: 'payout_desk' } });
+    this.sql = postgres(databaseUrl, { infer: true, max: 2, onnotice: () => undefined, connection: { search_path: 'payout_desk' } });
   }
 
   /**

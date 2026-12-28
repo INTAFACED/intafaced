@@ -1,5 +1,5 @@
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
-import { madeBy, madeUntil, gainOf } from '../../base/made.ts';
+import { dayGainOf, madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
@@ -47,7 +47,7 @@ import { Copy } from './money-form.tsx';
 import { Lens } from './parts.tsx';
 import { notYet, useMadeInADay } from './reach.ts';
 import { SmallOf } from './small.tsx';
-import { told, useSince } from './since.ts';
+import { hasTrades, told, useSince } from './since.ts';
 import { useGo } from './stage-own.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
 import { OrderSlip, Slip } from './stage-sure.tsx';
@@ -269,7 +269,7 @@ export function Everything(): JSX.Element {
 
 /** What it did for him today, and only since he has it: the same share as on the coin's own page. */
 const OwnDay = ({ h }: { h: Holding }): JSX.Element => {
-  const v = gainOf(h.value, h.day);
+  const v = gainOf(h.value, dayGainOf(h));
   return <span className={tone(v, 4)}>{pct(v)}</span>;
 };
 export function PlaceIs({ where }: { where: Where }): JSX.Element {
@@ -603,21 +603,25 @@ export function LineIs({ id }: { id: string }): JSX.Element {
 /** The page behind the card on Home: the same sum, and every part of it. */
 export function AwayIs(): JSX.Element {
   const plug = usePlug(),
-    { from, away: was, is, last, why, of } = useSince(),
+    { from, away: was, is, checking, blank, without, last, why, of } = useSince(),
     away = useKnown(plug.daily?.away),
     events = useKnown(plug.events) ?? [],
     did = events.filter((e) => e.at > from && (was || e.what !== 'funding')).slice(0, 40),
     t = is ? told(is, 12) : null,
-    sum = (v: Dec): JSX.Element => <span className={tone(v)}>{cash(v, true)}</span>;
+    trades = !!is && hasTrades(plug, is, blank, did),
+    sum = (v: Dec): JSX.Element => (blank ? <span className="dim">–</span> : <span className={tone(v)}>{cash(v, true)}</span>);
   return (
     <div className="lists">
-      <Head name={was ? 'Since you left' : 'In the last 24 hours'} more={was ? `${day(from)}, ${hour(from)}` : (last ?? '')} />
+      <Head
+        name={was ? 'Since you left' : 'In the last 24 hours'}
+        more={checking || without ? last : was ? `${day(from)}, ${hour(from)}` : (last ?? '')}
+      />
       {is && t ? (
         <>
           <div className="l-lead">
-            <strong className={tone(is.made)}>{cash(is.made, true)}</strong>
+            <strong className={blank ? 'dim' : tone(is.made)}>{blank ? '–' : cash(is.made, true)}</strong>
             <span>
-              {Number(is.put) ? (
+              {!blank && Number(is.put) ? (
                 <>
                   <b>{cash(is.put.replace('-', ''))}</b> you {is.put.startsWith('-') ? 'took out' : 'added'} isn’t in it
                 </>
@@ -634,16 +638,20 @@ export function AwayIs(): JSX.Element {
                 face={<Face of={x.asset} />}
                 name={x.name}
                 a={sum(x.made)}
-                b={x.share === null ? '' : <span className={tone(String(x.share), 4)}>{pct(String(x.share), 1)}</span>}
+                b={blank || x.share === null ? '' : <span className={tone(String(x.share), 4)}>{pct(String(x.share), 1)}</span>}
               />
             ))}
             {t.more > 0 || Number(t.rest) ? (
               <Line to={{ k: 'worth' }} face={<Sign of="line" />} name={t.name} a={sum(t.rest)} b="" />
             ) : null}
-            {Number(is.trades) ? (
+            {trades ? (
               <Line to={{ k: 'activity' }} face={<Sign of="chart" />} name="Your trades and other fees" a={sum(is.trades)} b="" />
             ) : null}
-            {!t.each.length && !Number(t.rest) && !Number(is.trades) ? <Say>Nothing changed.</Say> : null}
+            {without ? (
+              <Say>{without}</Say>
+            ) : !t.each.length && !Number(t.rest) && !trades ? (
+              <Say>{checking ? 'Checking what changed…' : 'Nothing changed.'}</Say>
+            ) : null}
           </Group>
         </>
       ) : why ? (

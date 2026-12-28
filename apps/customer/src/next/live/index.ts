@@ -30,6 +30,7 @@ import { createDaily } from './daily';
 import { lazyDeals } from './deal/lazy';
 import { accountScope, keeper } from './kept';
 import { createLists, readLists } from './lists';
+import { createSaid } from './lines/said';
 import { createSafeMoneyPart, createSafeMoneyRemote, readSafeMoney } from './lines/safe';
 import * as market from './market';
 import * as money from './money';
@@ -54,7 +55,7 @@ import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
 import { createRest } from './rest';
 import { startCandlesKept } from './candles-kept';
-import { createLastPicture, ofNow } from './last-picture';
+import { createLastPicture, liesOf, ofNow, tradesOf } from './last-picture';
 import { startListsKept } from './lists-kept';
 import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
@@ -113,6 +114,7 @@ const orders = createOrders({
   acting: access.acting,
   watchActing: walletNow.watch,
   moved(market) {
+    lastPicture.moved();
     account.orderSent(market);
     reloadAfterOrder(market);
   },
@@ -455,7 +457,7 @@ const waiting = createWaits({
   preview: orders.preview,
   previewAt: orders.previewAt,
   review: orders.review,
-  send: orders.send,
+  send: (...one) => lastPicture.sends(() => orders.send(...one)),
   from: [orders.looks],
 });
 const ownRules = createRules({
@@ -477,7 +479,7 @@ const ownRules = createRules({
     return { base: one?.base ?? coinOf(id), priceStep: (at) => one?.priceStep(at) ?? '0.01', spot: one?.kind === 'spot' };
   },
   review: orders.review,
-  send: orders.send,
+  send: (...one) => lastPicture.sends(() => orders.send(...one)),
   ours: (id) => account.orNull(account.openOrders((one) => one.read()))?.some((one) => one.venueClientOrderId === id) ?? false,
   async became(id) {
     const { address } = owner.read();
@@ -493,7 +495,13 @@ const ownRules = createRules({
     return 'value' in now && now.value.at === 'copied';
   },
 });
-const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
+const day = createDay({
+  lists,
+  alerts,
+  holds: orders.holds,
+  waits: waiting.waits,
+  words: { ...reader.came, read: () => reader.came.read()?.said ?? null },
+});
 const saying = reader.say(typed);
 
 const { anew: inboxAnew, ...inbox } = createInbox({ api: () => api.read(), userId, own });
@@ -551,7 +559,14 @@ const safeMoneyRemote = createSafeMoneyRemote({
 });
 const bills = safeMoneyRemote.bills;
 const safeMoneyStore = safeMoneyRemote.store;
-const liveMoney = withMoves(moneyWith(sending.money), sending);
+const allMoney = withMoves(moneyWith(sending.money), sending);
+/** What moves money takes the last picture with it, whatever becomes of it. */
+const liveMoney: typeof allMoney = {
+  ...allMoney,
+  send: (...one) => lastPicture.sends(() => allMoney.send(...one)),
+  reply: (...one) => lastPicture.sends(() => allMoney.reply(...one)),
+  ...(allMoney.sale ? { sale: { ...allMoney.sale, send: (one) => lastPicture.sends(() => allMoney.sale!.send(one)) } } : {}),
+};
 const safeMoney = createSafeMoneyPart({
   mode: () => (practice() ? 'practice' : 'test'),
   who: account.who,
@@ -642,7 +657,7 @@ const seen: Plug['seen'] = {
   }),
   positions: remembered('positions', account.positions, { stays: true }),
   orders: remembered('orders', account.orders, { stays: true }),
-  day: remembered('day', then.change('1D', 'everything'), { stays: true, keep: whole }),
+  day: remembered('day', then.change('1D', 'everything'), { stays: true, keep: (now) => (now.misses ? null : whole(now)) }),
   activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
 };
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything'), { keep: whole }));
@@ -693,6 +708,8 @@ const lastPicture = createLastPicture({
     return !now || !('value' in now) || now.value.hideAmounts !== false;
   }),
   fresh: derive((get) => get(userId) === null || ofNow(get, seen)),
+  trades: derive((get) => tradesOf(get, account)),
+  lies: derive((get) => liesOf(get, then.holdings)),
 });
 
 const liveDangers = withFailed(risk.dangers, owned);
@@ -738,14 +755,7 @@ const oneLine = createLines({
 });
 
 /** Whether it had something to say, for the place that is kept for it at the next visit. */
-const said = remembered(
-  'said',
-  derive((get): Known<boolean> => {
-    const [now, soon] = [get(oneLine.lines.now), oneLine.lines.soon && get(oneLine.lines.soon)];
-    if ('value' in now && now.value) return { is: 'known', value: true, at: now.at };
-    return soon && (!('value' in soon) || soon.value !== 'no') ? { is: 'loading' } : { is: 'known', value: false, at: Date.now() };
-  }),
-);
+const said = remembered('said', createSaid(oneLine.lines, safeMoney.status));
 
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
@@ -830,7 +840,7 @@ const plug: Plug = {
   }),
   person,
   replay: createReplay(() => api.read(), owner),
-  rest: { ...createRest(trades, orders.preview), ...ownRules },
+  rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }), ...ownRules },
   ...whileLooking(withVisitors.now, {
     preview(draft) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
@@ -843,12 +853,12 @@ const plug: Plug = {
       return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
     },
     send(reviewed, underway) {
-      if (coinStops.made(reviewed)) return coinStops.send(reviewed, underway);
+      if (coinStops.made(reviewed)) return lastPicture.sends(() => coinStops.send(reviewed, underway));
       const coin = coins.made(reviewed);
       // A coin's own way out can't be stopped from here.
       if (coin) underway?.left();
       const sentFor = riskScope.read();
-      return (coin ? coins.send(reviewed) : waiting.send(reviewed, underway)).then((answer) => {
+      return (coin ? lastPicture.sends(() => coins.send(reviewed)) : waiting.send(reviewed, underway)).then((answer) => {
         const { draft } = reviewed;
         if (
           answer.result === 'accepted' &&
@@ -914,6 +924,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
     sending.start(),
     oneLine.start(),
     startPushOwnerGuard(),
+    lastPicture.follow(),
   ];
   return {
     plug,

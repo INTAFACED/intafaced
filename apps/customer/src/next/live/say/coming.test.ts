@@ -169,6 +169,34 @@ it.each(TRADES)('reads "%s" as soon as the reader is there, without another lett
   }
 });
 
+// Catches: "Still getting ready to read this." under an order that is read and can be reviewed, until the next letter.
+it.each(['buy 50 of btc', 'long btc 20 stop 3%', 'long btc fifty bucks stop 3%'])(
+  'after an early Enter on "%s" says why nothing happened only until it is read',
+  async (line) => {
+    const { tries, box } = page();
+    const late = box();
+    late.type(line);
+    const sentence = () => late.read().rows.find((r) => r.id === 'line');
+    late.run(sentence());
+    expect(late.read().hint).toBe(COMES);
+    tries[0]!.arrive();
+    await settle();
+    expect(sentence()!.off).not.toBe(COMES);
+    expect(late.read().hint).toBeNull();
+  },
+);
+
+// Catches: the same line left beside the new reason when the reader didn't come.
+it('after an early Enter doesn’t say that it is getting ready once the reader failed', async () => {
+  const { tries, box } = page();
+  const late = box();
+  late.type('buy 50 of btc');
+  late.run(late.read().rows[0]);
+  tries[0]!.fail();
+  await settle();
+  expect(late.read()).toMatchObject({ hint: null, rows: [{ off: FAILED }] });
+});
+
 // Catches: "It isn't there any more" at the top over the form that asks which money is meant.
 it('leaves no dead line where the reader takes the sentence for no trade', async () => {
   const { tries, box, straightBox } = page();

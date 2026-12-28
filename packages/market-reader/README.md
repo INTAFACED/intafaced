@@ -14,6 +14,9 @@ the mark and oracle price, the funding rate and the candles. It can only read.
 - **A chart is read from the exchange once, for everybody.** Closed bars never change, and live trades keep the newest ones
   right. When trades were missed, one read of the day's minutes puts every timeframe of that market right: the exchange's longer
   bars are exactly its shorter ones joined. `kept` holds closed bars through a restart.
+- **A gap is checked once more.** The exchange's list can be minutes late and then shows the minutes of a gap as empty. Unless the list has a
+  trade in each of them and in a later one, no bar from there on is kept as whole until it was read again after 15 minutes, at the next look or
+  a day later. Charts kept before this was so (`doubted`) are read anew once, one every 15 seconds, those somebody looks at first.
 - **All reads share one budget** of 1,200 a minute, and the reader stops well below it (`src/info.ts`). Money and the list of
   markets go first, then the chart somebody asked for last. What is left reads ahead: a year of days of every market, and every
   timeframe of the 100 most traded. A chart that has to wait says `busy` and when to ask again, and its read goes on.

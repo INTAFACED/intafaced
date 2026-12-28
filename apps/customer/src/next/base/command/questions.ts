@@ -18,6 +18,19 @@ import { shrinkButton, tightenButton } from './shared-words.ts';
 
 export { questionOf, type Question, type Intent } from './question-words.ts';
 
+/** Everything they have, in the figures that stand on Home. */
+export interface WholeMoney {
+  total: Dec;
+  /** It is the last whole one, of this time, because a place doesn't answer. Null: it is of now. */
+  had: { at: string } | { on: string } | null;
+  /** What nobody could read, a sentence each. `total` is then without it, or of before. */
+  unread: readonly string[];
+  /** The list "What you own". A null value has no price now, and `total` is without it. */
+  lines: readonly { of: { dollars: 'trading' | 'wallet' | 'spending' | 'on its way' } | { coin: string }; value: Dec | null }[];
+  /** A copied account stands in trading, and the total is that account alone. */
+  copied: boolean;
+}
+
 export interface QuestionFacts {
   now: number;
   /** The app supplies its winning sentence and the walk verdict. Public readers can supply the night's judge directly. */
@@ -33,6 +46,8 @@ export interface QuestionFacts {
   orders?: readonly Order[] | null;
   moves?: readonly Move[] | null;
   equity?: Dec | null;
+  /** Null: nobody can say it now. Not there: this reader knows the trading account alone, and says so. */
+  whole?: WholeMoney | null;
   /** What a stop did in the last twelve hours. Null: it can't be read, or no fresh price is there. */
   sold?: StopSoldNow | null;
   withdrawable?: Dec | null;
@@ -46,8 +61,10 @@ export interface QuestionFacts {
   spare?: () => SafeMoneyStatus['moveOffer'];
   /** Optional coin worst-day history for standalone unprotected-trade answers (same helper as Home, desk, and Raycast). */
   worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null;
-  /** Optional per-market cross-margin backing equity (for multi-list accounts where main equity does not back second lists). */
+  /** What the money is worth that a cross trade in each market shares (`behindEach` in `../aside.ts`). Null, or not there: not known, and no loss is said. */
   backingEquity?: Readonly<Record<MarketId, Dec | null>> | null;
+  /** Each list of markets has money of its own (`Account.together`), so what the trades of one can lose ends there. */
+  apart?: boolean;
 }
 
 export interface Reply {
@@ -114,9 +131,7 @@ export function unprotected(market: MarketId | null, f: QuestionFacts): Unprotec
       ? danger.cost
       : null;
   const bareSize = cover.is === 'part' ? cover.bare : pos.size;
-  const hasMarketBacking = f.backingEquity !== undefined && f.backingEquity !== null && Object.hasOwn(f.backingEquity, pos.market);
-  const marketEquity = hasMarketBacking ? (f.backingEquity![pos.market] ?? null) : (f.equity ?? null);
-  const maxLoss = maxRealLossForPosition(pos, bareSize, marketEquity, liqCap, hasMarketBacking ? true : !pos.market.includes(':'));
+  const maxLoss = maxRealLossForPosition(pos, bareSize, f.backingEquity?.[pos.market] ?? null, liqCap);
   const kind = cover.is === 'late' ? 'late-stop' : cover.is === 'part' ? 'part-stop' : 'no-stop';
   return unprotectedLine({
     coin: targetCoin,
@@ -159,6 +174,73 @@ function dearest(named: MarketId | null, f: QuestionFacts): MarketId | null {
     if (cost !== null && before !== null && cmp(cost, before) > 0) most = i;
   });
   return bare[most]!.market;
+}
+
+/** An amount exactly as Home writes it. */
+const onHome = (x: Dec, de: boolean): string => {
+  const [text, minus] = [money(abs(x)), money(x).startsWith('−') ? '−' : ''];
+  return minus + (de ? text.replace(/[,.]/g, (c) => (c === '.' ? ',' : '.')) + ' USD' : '$' + text);
+};
+/** More coins than this are counted: the sentence has to be read at a glance. */
+const COINS = 3;
+const DOLLARS = {
+  trading: ['in dollars in trading', 'als Dollar im Handel'],
+  wallet: ['in dollars in your wallet', 'als Dollar in deiner Wallet'],
+  spending: ['in dollars to spend', 'als Dollar zum Ausgeben'],
+  'on its way': ['in dollars on its way', 'als Dollar unterwegs'],
+} as const;
+/** Where it lies, in one sentence. Empty: there is nothing to tell apart. */
+function whereItLies(lines: WholeMoney['lines'], de: boolean): string {
+  const some = lines.flatMap(({ of, value }) => (value === null || money(value) === money('0') ? [] : [{ of, value }]));
+  const coins = some.flatMap(({ of, value }) => ('coin' in of ? [{ name: of.coin, value }] : [])).sort((a, b) => cmp(b.value, a.value));
+  const named = coins.slice(0, coins.length > COINS + 1 ? COINS : coins.length);
+  const rest = coins.length - named.length;
+  const parts = [
+    ...some.flatMap(({ of, value }) => ('dollars' in of ? [`${onHome(value, de)} ${DOLLARS[of.dollars][de ? 1 : 0]}`] : [])),
+    ...named.map((c) => `${onHome(c.value, de)} in ${c.name}`),
+    // Without an amount: this sum stands nowhere on Home.
+    ...(rest ? [de ? `der Rest in ${rest} weiteren Coins` : `the rest in ${rest} other coins`] : []),
+  ];
+  if (!parts.length) return '';
+  const listed = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ${de ? 'und' : 'and'} ${parts.at(-1)!}` : parts[0]!;
+  return de ? `Das sind ${listed}` : `That is ${listed}`;
+}
+/** "How much do I have": Home's own total and where it lies. A part never stands as the whole. */
+function everything(w: WholeMoney | null, trading: Dec | null | undefined, de: boolean): Reply | null {
+  if (!w || !valid(w.total)) {
+    if (!valid(trading)) return null;
+    const v = onHome(trading, de);
+    return reply(de ? `Du hast ${v} im Handel. Der Rest ist gerade nicht bekannt` : `You have ${v} in trading. The rest isn’t known now`);
+  }
+  const v = onHome(w.total, de);
+  const dark = w.lines.flatMap(({ of, value }) => (value === null && 'coin' in of ? [of.coin] : []));
+  const missing = [
+    w.unread.length === 0
+      ? ''
+      : de
+        ? 'Ein Teil konnte nicht gelesen werden'
+        : w.unread.length > 1
+          ? `${w.unread.length} places couldn’t be read`
+          : trimEnd(w.unread[0]!),
+    dark.length === 0
+      ? ''
+      : dark.length > 1
+        ? de
+          ? `${dark.length} Coins haben gerade keinen Preis und sind nicht mitgezählt`
+          : `${dark.length} coins have no price now and aren’t counted`
+        : de
+          ? `${dark[0]!} hat gerade keinen Preis und ist nicht mitgezählt`
+          : `${dark[0]!} has no price now and isn’t counted`,
+  ];
+  // What is listed is of now, and never the parts of a total of before.
+  const why = [w.had ? '' : whereItLies(w.lines, de), ...missing].filter(Boolean).join('. ');
+  if (w.had) {
+    const [en, german] = 'at' in w.had ? [`at ${w.had.at}`, `um ${w.had.at}`] : [`on ${w.had.on}`, `am ${w.had.on}`];
+    return reply(de ? `Was du ${german} hattest: ${v}` : `What you had ${en}: ${v}`, 'answer', why);
+  }
+  if (w.unread.length) return reply(de ? `Was gelesen werden konnte: ${v}` : `What could be read: ${v}`, 'answer', why);
+  if (w.copied) return reply(de ? `Deine Kopie ist ${v} wert` : `Your copy is worth ${v}`, 'answer', why);
+  return reply(de ? `Du hast ${v}` : `You have ${v}`, 'answer', why);
 }
 
 /** Safe money that Money calls short, and how much of it Money offers to move. */
@@ -355,14 +437,14 @@ function soldReply({ sold, now }: QuestionFacts, de: boolean): Reply {
     );
   if (sold.is !== 'sold')
     return reply(
-      sold.is === 'part'
+      sold.side === 'long'
         ? say(
             'An auto-sell sold part of a trade in the last 12 hours. That isn’t compared with the price now',
             'In den letzten 12 Stunden hat ein Auto-Verkauf einen Teil eines Trades verkauft. Das wird nicht mit dem Kurs jetzt verglichen',
           )
         : say(
-            'An auto-close of a short trade went off in the last 12 hours. That isn’t compared with the price now',
-            'In den letzten 12 Stunden wurde der Auto-Ausstieg eines Short-Trades ausgelöst. Das wird nicht mit dem Kurs jetzt verglichen',
+            'An auto-close bought back part of a short trade in the last 12 hours. That isn’t compared with the price now',
+            'In den letzten 12 Stunden hat ein Auto-Ausstieg einen Teil eines Short-Trades zurückgekauft. Das wird nicht mit dem Kurs jetzt verglichen',
           ),
       'answer',
       '',
@@ -371,15 +453,16 @@ function soldReply({ sold, now }: QuestionFacts, de: boolean): Reply {
   if (!de) return reply(sold.words);
   const german = (text: string) => text.replace(/[,.]/g, (c) => (c === '.' ? ',' : '.'));
   const size = sold.size.replace(/^\S+/, german);
+  const [stop, did, way] = sold.side === 'short' ? ['Auto-Ausstieg', 'zurückgekauft', 'höher'] : ['Auto-Verkauf', 'verkauft', 'niedriger'];
   const then =
-    sold.than === 'lower' && sold.less !== null
-      ? `Der Kurs ist jetzt für deine ${size} um ${cost(sold.less, true)} niedriger`
-      : sold.than === 'not lower'
-        ? 'Der Kurs ist jetzt nicht niedriger'
-        : 'Der Kurs ist jetzt für diese Menge um weniger als einen Cent niedriger';
+    sold.than === 'further' && sold.by !== null
+      ? `Der Kurs ist jetzt für deine ${size} um ${cost(sold.by, true)} ${way}`
+      : sold.than === 'not further'
+        ? `Der Kurs ist jetzt nicht ${way}`
+        : `Der Kurs ist jetzt für diese Menge um weniger als einen Cent ${way}`;
   // The size stands once: here, or in the sentence after it.
-  const what = sold.than === 'lower' ? '' : `${size} `;
-  return reply(`Dein Auto-Verkauf hat ${what}${sold.average ? 'im Schnitt ' : ''}bei ${german(sold.price)} USD verkauft. ${then}`);
+  const what = sold.than === 'further' ? '' : `${size} `;
+  return reply(`Dein ${stop} hat ${what}${sold.average ? 'im Schnitt ' : ''}bei ${german(sold.price)} USD ${did}. ${then}`);
 }
 
 export function answerQuestion(q: Question, f: QuestionFacts): Reply {
@@ -494,6 +577,7 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     }
     case 'balance':
     case 'withdrawable': {
+      if (intent === 'balance' && !q.trading && f.whole !== undefined) return everything(f.whole, f.equity, de) ?? unknown;
       const value = intent === 'balance' ? f.equity : f.withdrawable;
       if (!valid(value)) return unknown;
       // The worth as Home writes it. What can leave is never said higher than it is.

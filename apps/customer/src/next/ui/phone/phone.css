@@ -597,6 +597,11 @@ body {
 .ph :is(.markets, .money, .activity) {
   padding-top: 22px;
 }
+/* Where the money is and what is held: no part of it may be cut off, so what has no room goes on a line of its own. */
+.ph .money .lead-in p {
+  height: auto;
+  min-height: 17px;
+}
 
 /* ---- the small pieces */
 .ph .lens {
@@ -1158,6 +1163,38 @@ body {
 @media (max-width: 389px) {
   .ph .home .one-line-pane {
     min-height: 176px;
+  }
+}
+/* Nothing needs them: one line on the liquid, without a card, and as high while it is still being read. */
+.ph .quiet-line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  position: relative;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 540;
+  line-height: 18px;
+  text-align: start;
+  color: var(--w2);
+  /* A thumb needs more than the line is high. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+  & svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.45;
   }
 }
 /* what needs you */
@@ -2164,10 +2201,10 @@ body {
   }
 }
 /* what would change stands in light, and the rest steps back for that moment */
-.ph .home :is(.ln-row, .presses, .tiles, .needs, .coming, .while) {
+.ph .home :is(.ln-row, .presses, .tiles, .needs, .quiet-line, .coming, .while) {
   transition: opacity 0.28s;
 }
-.ph.asks .home :is(.presses, .tiles, .needs, .coming, .while) {
+.ph.asks .home :is(.presses, .tiles, .needs, .quiet-line, .coming, .while) {
   opacity: 0.34;
 }
 .ph.asks .home :is(.trades, .coins) .ln-row:not(.would) {
@@ -3157,7 +3194,7 @@ body {
   height: 56px;
   padding: 6px;
   border-radius: calc(11px * var(--k));
-  & button {
+  & :is(button, .reads) {
     flex: 1;
     --bh: 44px;
     --bf: 13.5px;

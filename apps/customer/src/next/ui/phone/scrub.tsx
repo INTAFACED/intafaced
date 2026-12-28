@@ -21,7 +21,7 @@ import { Lens } from '../glass/parts.tsx';
 import { dollars, gained } from '../sheet/figures.ts';
 import { REACH, moveWord, rangeOf, spanOf, stamp, type Moment, type Span } from '../sheet/moment.ts';
 import { ifAll, ifEach, readNow, useAhead, type If } from '../sheet/rows.ts';
-import { gainsIn } from '../glass/hero-ink.ts';
+import { gainsIn } from '../glass/gains.ts';
 import { useLean } from '../glass/lean.ts';
 import { fits, useGain, useSpans } from '../glass/reach.ts';
 import { DOWN, UP, tint, useLook } from '../glass/tone.ts';
@@ -637,9 +637,11 @@ function Gains({ span }: { span: Span }): JSX.Element {
   const today = useGain('day'),
     of = useGain(span),
     long = span === 'day' ? null : of;
-  const more = long?.did && Number(long.did) !== 0 && long.did !== today.did ? long.did : null,
+  const more = !today.late && long?.did && Number(long.did) !== 0 && long.did !== today.did ? long.did : null,
     t = today.did;
-  if (!t || (!Number(t) && !more)) return <> </>;
+  if (today.checking) return <span className="t-gain">Checking… –</span>;
+  if (today.late && !t) return <span className="t-gain">– {today.word}</span>;
+  if (!t || (!Number(t) && !more && !today.late)) return <> </>;
   return (
     <>
       <span className="t-gain">
