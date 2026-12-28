@@ -1,20 +1,16 @@
 t = await open('phone'); page = t.page;
-const cdp = await page.context().newCDPSession(page); await cdp.send('Emulation.setCPUThrottlingRate', {rate: 4});
-await page.locator('button[aria-label="Close"], button:has-text("×")').first().click({timeout: 5000}).catch(()=>page.keyboard.press('Escape'));
-await page.waitForTimeout(1500);
-const f = page.locator('input[aria-label="Search or say what to do"]'); await f.click(); await page.waitForTimeout(1500);
-await f.fill('buy $10 of BTC'); await page.waitForTimeout(2500);
-print(await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => /Review/.test(b.textContent)).map(b => b.textContent)));
-const sync = await page.evaluate(() => {
-  const i = document.querySelector('input[aria-label="Search or say what to do"]');
-  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-  const b = [...document.querySelectorAll('button')].find(b => /Review/.test(b.textContent));
-  set.call(i, 'buy $20 of ETH'); i.dispatchEvent(new Event('input', {bubbles: true}));
-  b.click();
-  return {sheet: /Look once, then hold to send/.test(document.body.innerText)};
+await page.addInitScript(() => {
+  window.__c = {raf: 0, draw: 0};
+  const gp = WebGL2RenderingContext.prototype.getParameter;
+  WebGL2RenderingContext.prototype.getParameter = function (p) { return p === 0x9246 || p === 0x1F01 ? 'Apple GPU' : gp.call(this, p); };
+  const clr = WebGL2RenderingContext.prototype.drawArraysInstanced;
+  WebGL2RenderingContext.prototype.drawArraysInstanced = function (...a) { window.__c.draw++; return clr.apply(this, a); };
+  const r = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (f) => r((n) => { window.__c.raf++; f(n); });
 });
-await page.waitForTimeout(3000);
-const txt = await page.evaluate(() => document.body.innerText);
-print(sync, {sheetAfter: /Look once, then hold to send/.test(txt), field: await f.inputValue().catch(()=>null)});
-print(await t.snap('o-stale'));
-await cdp.send('Emulation.setCPUThrottlingRate', {rate: 1});
+await page.reload(); await page.locator('input[aria-label="Search or say what to do"]').waitFor({timeout: 90000}); await page.waitForTimeout(5000);
+const count = () => page.evaluate(() => new Promise((ok) => { const a = {...window.__c}; setTimeout(() => ok({rafPerS: (window.__c.raf - a.raf) / 3, paneDrawsPerS: (window.__c.draw - a.draw) / 3}), 3000); }));
+print('flowing, at rest', await count());
+print(await t.snap('g-home'));
+await page.mouse.move(195, 500); await page.mouse.wheel(0, 500); await page.waitForTimeout(350); print(await t.snap('g-scrolling'));
+await page.waitForTimeout(2000); print('after scroll', await count()); print(await t.snap('g-scrolled'));
