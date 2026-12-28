@@ -849,14 +849,12 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
   const by = has(day) ? day.value?.by : undefined;
   if (!by) return rows;
   const at = ({ where, asset }: Pick<Holding, 'where' | 'asset'>) => `${where} ${asset}`;
-  const [count, made] = [new Map<string, number>(), new Map(by.map((one) => [at(one), one.made]))];
+  const [count, made] = [new Map<string, number>(), new Map(by.map((one) => [at(one), { day: one.made, dayExact: one.exact }]))];
   for (const one of rows.value) count.set(at(one), (count.get(at(one)) ?? 0) + 1);
   // of a coin that is partly on its way the count is of both parts together
   return {
     ...rows,
-    value: rows.value.map((one) =>
-      !one.sold && count.get(at(one)) === 1 && made.has(at(one)) ? { ...one, day: made.get(at(one))! } : one,
-    ),
+    value: rows.value.map((one) => (!one.sold && count.get(at(one)) === 1 && made.has(at(one)) ? { ...one, ...made.get(at(one))! } : one)),
   };
 });
 const changes = perKey((key) =>

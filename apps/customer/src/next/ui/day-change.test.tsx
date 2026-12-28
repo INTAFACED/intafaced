@@ -244,6 +244,26 @@ describe('a day’s change', () => {
 });
 
 describe('a coin’s own page', () => {
+  // Catches: "−2.04% in 24h" beside $0.48 of a coin that fell 1.21%, worked out from −$0.01, and "0.00%" where its day is less than half a cent (#19893).
+  it.each([
+    ['-0.01', '-0.005887', '−$0.01−1.21%in 24h'],
+    ['0', '-0.003145', '$0.00−0.65%in 24h'],
+  ])('says how far a holding under a dollar moved, not how far its cents did (%s)', async (day, dayExact, says) => {
+    const w = world([OTHERS[0]!]);
+    const hype = {
+      asset: 'BTC',
+      name: 'Bitcoin',
+      amount: '0.006976',
+      price: '68.9',
+      value: '0.4806464',
+      cents: '0.48',
+      change24h: '-0.0121',
+    };
+    Object.assign(w.plug, { holdings: known([{ ...hype, where: 'trading', day, dayExact }]) });
+    await part(w, ['the column', (x: World) => outside(x, <Own id="BTC" />), '.own']);
+    expect(box.querySelector('.has .g-lead span')!.textContent).toBe(says);
+  });
+
   // Catches: "Long" there to press again beside an order in the same coin that nobody has an answer to, or that was lost, and not a word of it.
   it.each([
     ['the column with its buttons', (w: World) => outside(w, <Own id="NVDA" />), '.own', 1],

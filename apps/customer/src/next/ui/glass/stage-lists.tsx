@@ -1,5 +1,5 @@
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
-import { madeBy, madeUntil, gainOf } from '../../base/made.ts';
+import { dayGainOf, madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
@@ -269,7 +269,7 @@ export function Everything(): JSX.Element {
 
 /** What it did for him today, and only since he has it: the same share as on the coin's own page. */
 const OwnDay = ({ h }: { h: Holding }): JSX.Element => {
-  const v = gainOf(h.value, h.day);
+  const v = gainOf(h.value, dayGainOf(h));
   return <span className={tone(v, 4)}>{pct(v)}</span>;
 };
 export function PlaceIs({ where }: { where: Where }): JSX.Element {

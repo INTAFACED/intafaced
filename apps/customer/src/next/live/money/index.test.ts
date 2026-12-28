@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { percent } from '../../base/format';
+import { dayGainOf, gainOf } from '../../base/made';
 
 /** The services as two people see them. Each answer is under the key it was asked with, as in the real one. */
 const w = vi.hoisted(() => {
@@ -891,6 +893,31 @@ describe('whose money it is', () => {
       ['USDC', '0', undefined],
       ['BTC', '5.96', undefined],
     ]);
+  });
+  // Catches: "−2.04% in 24h" beside 48 cents of a coin that fell 1.21%: a cent that was rounded, divided by those few cents (#19893).
+  it.each([
+    ['-0.0121', '-0.01', '-1.21%'],
+    ['-0.0065', '0', '-0.65%'],
+  ])('gives a holding of 48 cents the move of its coin, %s, though its day in cents is %s', async (changePct, cents, share) => {
+    account('0xann', 'ann', '9999.5');
+    history('0xann');
+    const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const record = ok({
+      pnl: { known: true, value: [5.1, 1.01, 0.5, 0].map((days) => ({ at: at(days), value: '0' })) },
+      accountValue: { known: false },
+    });
+    for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
+    w.answers.set('next-arrivals:0xann', ok([{ arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '10000', arrivedAt: at(5) }]));
+    const rest = { venueClientOrderId: null, symbol: 'HYPE-USDC', role: 'taker', builderFee: '0', feeAsset: 'USDC', realisedPnl: null };
+    const bought = { ...rest, fillId: 'a', side: 'buy', price: '71.6743', amount: '0.006976', venueFee: '0', filledAt: at(3) };
+    w.answers.set('next-fills-all:0xann', ok([bought]));
+    const lies = (asset: string, total: string) => ({ asset, free: total, locked: '0', total });
+    w.answers.set('b:0xann', ok([lies('USDC', '9999.5'), lies('HYPE', '0.006976')]));
+    w.tickers = { 'HYPE-USDC': { mark: '68.9', last: '68.9', changePct } };
+    const own = (await import('./then')).holdings.read();
+    const hype = ('value' in own && own.value.find((one) => one.asset === 'HYPE')) || expect.fail('no HYPE');
+    expect(Number(hype.day)).toBe(Number(cents));
+    expect(percent(gainOf(hype.value, dayGainOf(hype))!).replace('−', '-')).toBe(share);
   });
   /** A new account that lost $59.23 with its first trade, and how far back each list of the exchange reaches, in seconds. */
   function firstLoss() {
