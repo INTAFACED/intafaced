@@ -11,9 +11,9 @@ import { stopNoun } from '../../base/stop-words.ts';
 import { dayIn, dayOf, spanWords, type DayMove } from '../../base/day.ts';
 import { dateWords } from '../columns/locale.ts';
 import { abs, add, cmp, div, isDec, mul, neg, round, sub } from '../../base/dec.ts';
-import { accountAmount, countedIn, inCents, madeInCents, mayHold } from '../../base/total.ts';
+import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
-import { madeBy } from '../../base/made.ts';
+import { madeBy, madeUntil } from '../../base/made.ts';
 import { isOld } from '../../base/old.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
@@ -45,7 +45,7 @@ import { leavesOf } from '../columns/leaves.ts';
 import { outcomeOf } from '../columns/outcome.ts';
 import { isLeft } from '../columns/left.ts';
 import { baseOf, known, leadsTo, needs, type Need, type Page } from '../columns/trail.ts';
-import { became, spanFrom, told as partsOf } from './since.ts';
+import { became, isChecked, spanFrom, told as partsOf } from './since.ts';
 import { splitCents } from '../first/parts.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
 import { notCounted, onTheWay, ownAt } from './sums.tsx';
@@ -448,7 +448,8 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     );
   }
   const drawn = seenOf(plug).account.read(),
-    day = known(plug.change('1D', 'place').read()),
+    day = plug.change('1D', 'place').read(),
+    did = madeUntil(day, placeOf(account)),
     last = drawn.is === 'old' ? drawn.value.everything : undefined,
     equity = accountAmount(account, 'equity'),
     total = account.everything && !isOld(plug.account) ? account.everything : null,
@@ -468,7 +469,11 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ...places.map((p) =>
         says(`${p.name}${p.aside ? NOT_COUNTED : ''}`, p.read !== 'known' || read?.is === 'old' ? NOT_READ : usd(p.value, false)),
       ),
-      ...(day ? [gain('Your trading account, in 24 hours', madeBy(day))] : []),
+      ...(did
+        ? [gain('Your trading account, in 24 hours', madeBy(did))]
+        : day.is === 'old'
+          ? [says('Your trading account, in 24 hours', '–')]
+          : []),
     ],
     ['Open everything', { k: 'worth' }],
     notAll(unread),
@@ -1326,8 +1331,12 @@ function missed(plug: Plug, t: string): Asked | null {
   if (!asksMissed(t)) return null;
   const away = known(plug.daily?.away.read()),
     from = away?.since ?? null,
-    b = became(plug, from === null ? '1D' : spanFrom(from), from);
-  if (!b) return null;
+    span = from === null ? '1D' : spanFrom(from),
+    b = became(plug, span, from);
+  if (!b)
+    return isChecked(plug, span, from)
+      ? say(`Checking what changed ${from === null ? 'in 24 hours' : 'since you left'}…`, [], ['See all that happened', { k: 'away' }])
+      : null;
   const x = partsOf(b, 4);
   return say(
     `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${from === null ? 'in 24 hours' : `since you left, ${long(Date.now() - from)} ago`}`,
