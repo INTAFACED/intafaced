@@ -1,8 +1,12 @@
-await t.go('/'); 
-print(await t.close('SOL'));
-await page.keyboard.press('Escape');
-print(await t.long('SOL', 160000, { leverage: 20, stop: false }));
-await page.keyboard.press('Escape');
-await t.go('/'); await page.waitForTimeout(20000);
-let b = await page.locator('body').innerText(); const i=b.indexOf('Needs you'); print(i<0?'NO Needs you: '+b.slice(0,500):b.slice(i-100, i+400));
-await t.snap('B-home');
+const line = async () => { const b = await page.locator('body').innerText(); const i = b.indexOf('Needs you'); const m = b.match(/SOL’s worst[^\n]*/); return i < 0 ? '(no Needs you card)' : b.slice(i, i+200).replace(/\n+/g,' / '); };
+const fresh = async () => { await page.reload(); await page.getByText('24 hours', {exact:false}).first().waitFor(); await page.waitForTimeout(12000); };
+for (const n of [1,2,3]) {
+  if (n > 1) await fresh();
+  print(`before Later ${n}: ${await line()}`);
+  await page.getByRole('button', { name: 'Later' }).first().click();
+  await page.waitForTimeout(6000);
+  print(`after Later ${n}: ${await line()}`);
+}
+await fresh(); print('after 3x and a reload: ' + await line()); await t.snap('A-quiet');
+const p = await home('phone'); await p.go('/'); await p.page.waitForTimeout(10000);
+const b = await p.page.locator('body').innerText(); const i = b.indexOf('Needs you'); print('phone, same trade: ' + (i<0?'(no Needs you card)':b.slice(i,i+200))); await p.snap('A-quiet-phone');
