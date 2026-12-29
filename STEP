@@ -1,5 +1,9 @@
-const money = async () => [...new Set((await page.locator('body').innerText()).match(/\$9,9\d\d\.\d\d|\$8,\d{3}\.\d\d/g) || [])].join(' ');
-print('desk ' + await money()); await t.snap('c-desk');
-for (const q of ['free', 'can I withdraw', 'buying power']) { await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.type(q); await page.waitForTimeout(2500); await t.snap('c-ask-' + q.replace(/ /g,'-')); print(q + ' -> ' + await money()); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
-await t.go('/money'); await page.waitForTimeout(4000); print('money ' + await money()); await t.snap('c-money');
-print((await page.locator('main').innerText().catch(async()=>await page.locator('body').innerText())).replace(/\n+/g,' | ').slice(0,900));
+const money = async () => [...new Set((await page.locator('body').innerText()).match(/\$9,\d{3}\.\d\d|\$8,\d{3}\.\d\d/g) || [])].join(' ');
+print('exact ' + String(await kit.venueMoney(user)));
+await page.getByRole('button', { name: 'Move it to your wallet' }).click(); await page.waitForTimeout(2500); await t.snap('c-move'); print('move ' + await money()); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.getByRole('button', { name: 'Desk' }).or(page.getByRole('link', { name: 'Desk' })).first().click(); await page.waitForTimeout(4000);
+const size = page.getByLabel('Size', { exact: true }).first();
+await size.fill('500'); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Review/ }).first().click(); await page.waitForTimeout(4000); await t.snap('c-review');
+print('review ' + (await page.getByRole('dialog').last().innerText().catch(async()=>await page.locator('body').innerText())).replace(/\n+/g,' | ').slice(0,900));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
