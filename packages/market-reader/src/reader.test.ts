@@ -373,6 +373,147 @@ describe('the books somebody needs', () => {
   });
 });
 
+// Catches: markets whose trades and charts stand still for hours beside a moving price, because the exchange refused a part of a start: it still counted
+// the line before, and nobody asked for that part again (29 Dec 2026, 28 of 514).
+describe('what the exchange refuses', () => {
+  const NAMES = Array.from({ length: 40 }, (_, at) => `M${at}`);
+  const answers: Answers = (body) =>
+    body.type === 'metaAndAssetCtxs' && body.dex !== 'xyz'
+      ? [
+          { universe: NAMES.map((name) => ({ name, szDecimals: 1, maxLeverage: 3, marginTableId: 3 })), marginTables: [] },
+          NAMES.map(() => OWN_CTXS[0]),
+        ]
+      : body.type === 'candleSnapshot'
+        ? []
+        : listings(body);
+  const LAST = NAMES.slice(12);
+
+  /** Answers in turn, and says of what it refuses only that it did. Returns what it refused. */
+  const turns = (socket: FakeSocket, open: Set<string>, most: () => number) => {
+    let at = 0;
+    const refused: string[] = [];
+    const run = () => {
+      const said = socket.sent.filter(({ method }) => method !== 'ping');
+      for (; at < said.length; at += 1) {
+        const { method, subscription } = said[at]!;
+        const key = JSON.stringify(subscription);
+        if (method === 'unsubscribe' ? !open.has(key) : open.has(key)) socket.say('error', `Already ${method}d: ${key}`);
+        else if (method === 'subscribe' && open.size >= most()) {
+          refused.push(`${subscription?.type}:${subscription?.coin ?? ''}`);
+          socket.say('error', 'Cannot subscribe to more than 1000 channels.');
+        } else {
+          if (method === 'subscribe') open.add(key);
+          else open.delete(key);
+          socket.say('subscriptionResponse', { method, subscription });
+        }
+      }
+    };
+    return { run, refused };
+  };
+
+  const started = async () => {
+    const all = await following(NAMES, [], answers);
+    all.reader.followBooks(['M0']);
+    const open = new Set<string>();
+    const state = { most: 0 };
+    const exchange = turns(all.last(), open, () => state.most);
+    const pass = async (seconds: number) => {
+      for (let quarter = 0; quarter < seconds * 4; quarter += 1) {
+        await vi.advanceTimersByTimeAsync(250);
+        exchange.run();
+        if (quarter % 4 === 0) all.last().say('l2', book('M0', [['99.0', String(1 + (quarter % 8))]], [['101.0', '1.0']]));
+        if (quarter % 40 === 0) all.last().say('assetCtxs', { dex: '', ctxs: NAMES.map(() => OWN_CTXS[0]) });
+      }
+    };
+    return { ...all, open, state, pass, refused: exchange.refused };
+  };
+  const tradesOf = (open: Set<string>) => [...open].filter((key) => key.includes('"trades"')).length;
+
+  it('is asked for again until it is there, and its trades are passed on from then on', async () => {
+    const { last, heard, pass, open, state, refused, warned, sockets } = await started();
+    // two lists of prices, the book that is needed, 40 own prices, and the first 12 markets' trades
+    state.most = 55;
+    await pass(8);
+    expect(tradesOf(open)).toBe(12);
+    expect(refused).toEqual(LAST.map((name) => `trades:${name}`));
+
+    state.most = 1_000;
+    await pass(6);
+    expect(tradesOf(open)).toBe(40);
+    expect(refused).toHaveLength(28);
+    expect(sockets).toHaveLength(1);
+    expect(warned.filter((said) => said.includes('without an answer, asked for again: trades:M12'))).toHaveLength(1);
+    heard();
+    last().say('trades', [trade('M39', 1, Date.now())]);
+    expect(heard()).toEqual(['trades M39 1:buy']);
+
+    // and what it took is left alone
+    const before = last().sent.filter(({ method }) => method !== 'ping').length;
+    await pass(40);
+    expect(last().sent.filter(({ method }) => method !== 'ping')).toHaveLength(before);
+  });
+
+  it('is asked for less and less often while it stays refused', async () => {
+    const { pass, state, refused, open } = await started();
+    state.most = 82;
+    await pass(300);
+    const times = refused.filter((said) => said === 'trades:M39').length;
+    expect(times).toBeGreaterThanOrEqual(5);
+    expect(times).toBeLessThanOrEqual(9);
+    state.most = 1_000;
+    await pass(75);
+    expect(tradesOf(open)).toBe(40);
+  });
+
+  it('leaves its chart to be read from the exchange, and the chart lives from its own trades only once they come', async () => {
+    const { pass, state, calls, reader } = await started();
+    const read = (coin: string) =>
+      calls.filter(({ body }) => body.type === 'candleSnapshot' && (body.req as { coin: string }).coin === coin).length;
+    const look = async (coin: string) =>
+      void (await reader.candles({ coin, interval: '1m', startMs: Date.now() - 3_600_000, endMs: Date.now() }).catch(() => null));
+    state.most = 55;
+    await pass(5);
+    const reads = async (coin: string) => {
+      const before = read(coin);
+      for (let times = 0; times < 4; times += 1) {
+        void look(coin);
+        await pass(16);
+      }
+      return read(coin) - before;
+    };
+    const [refused, heard] = [await reads('M39'), await reads('M1')];
+    expect(heard).toBe(1);
+    expect(refused).toBeGreaterThan(1);
+    state.most = 1_000;
+    await pass(75);
+    await look('M39');
+    expect(await reads('M39')).toBe(0);
+  });
+
+  it('is not asked for again when what it brings comes although the answer was lost', async () => {
+    const { last, sockets } = await following(['BTC']);
+    real(last());
+    const asked = () =>
+      last()
+        .subscribed()
+        .filter((said) => /trades|activeAssetCtx/.test(said));
+    const once = ['subscribe activeAssetCtx:BTC', 'subscribe trades:BTC'];
+    expect(asked()).toEqual(once);
+    await vi.advanceTimersByTimeAsync(1_000);
+    last().onclose?.();
+    await vi.advanceTimersByTimeAsync(2_000);
+    last().open();
+    expect(sockets).toHaveLength(2);
+    last().say('activeAssetCtx', { coin: 'BTC', ctx: OWN_CTXS[0] });
+    last().say('trades', [trade('BTC', 7, Date.now())]);
+    for (let s = 0; s < 14; s += 1) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      last().say('l2', book('BTC', [['99.0', String(s + 1)]], [['101.0', '1.0']]));
+    }
+    expect(asked()).toEqual(once);
+  });
+});
+
 // After a cut the line can lead to another server of the exchange, which may be a moment behind.
 describe('a book older than the last one', () => {
   const quiet = (time: number) => book('BTC', [['99.0', '1.0']], [['101.0', '1.0']], time);

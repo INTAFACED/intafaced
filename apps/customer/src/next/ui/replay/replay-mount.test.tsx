@@ -5,12 +5,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cmp } from '../../base/dec';
 import { still } from '../../base/known';
+import type { AskedSource } from '../../base/replay-of';
 import { openVeil } from '../../base/veil';
 import { createReplay } from '../../live/replay';
 import type { Store } from '../../live/store';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Plug } from '../../plug';
-import type { Book, CopyNow, CopyPart, Found } from '../../plug/copy';
+import type { Book, Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
 import type {
   ReplayDecision,
   ReplayOwnLookupOptions,
@@ -1107,5 +1108,49 @@ test('a borrowed account is replayed itself or not at all, whichever others are 
   expect(fromAddress.mock.calls.map(([from]: unknown[]) => from)).toEqual([{ book: '7' }]);
 
   expect(await open(null)).toContain('This account was borrowed too long ago to find its ten minutes.');
+  expect(fromAddress).toHaveBeenCalledTimes(1);
+});
+
+// Catches: "Your play account needs ten complete minutes" for somebody who asked for the ten minutes of the account they had copied (#19944).
+test('a copy opens the account it was made of when that was asked for, and otherwise its own ten minutes', async () => {
+  const words = 'TEST: the copied account was searched.',
+    ownWords = 'TEST: the play account was searched.';
+  const fromAddress = vi.fn<ReplayPart['fromAddress']>(async () => ({ ok: true, value: { ok: false, failure: 'no_window', words } }));
+  const ownAccount = vi.fn(async () => ({
+    ok: true as const,
+    value: { ok: false as const, failure: 'no_window' as const, words: ownWords },
+  }));
+  const plug: Plug = {
+    ...createReplayPlug({ scenario: SCENARIO, onDecision: async () => ({ ok: true }) }),
+    copy: {
+      now: still<CopyNow>({
+        is: 'known',
+        value: { at: 'copied', made: { address: null, copied: 5 } as Copied, found: null, asks: null, refused: null },
+        at: 0,
+      }),
+    } as Partial<CopyPart> as CopyPart,
+    replay: {
+      ownOwner: still<ReplayOwnOwner>({ is: 'known', value: { address: `0x${'1'.repeat(40)}`, unknown: false }, at: 0 }),
+      scenarios: async () => ({ ok: true, value: [] }),
+      scenario: async () => ({ ok: false, words: 'unused' }),
+      fromAddress,
+      ownAccount,
+      run: async () => ({ ok: false, words: 'unused' }),
+    },
+  };
+  const open = async (key: string, source: AskedSource | null) => {
+    await act(async () => root.render(<ReplayRoom key={key} plug={plug} back={() => {}} phone={false} source={source} />));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    return document.body.textContent ?? '';
+  };
+  expect(await open('asked', { from: { book: '7' }, copied: 5 })).toContain(words);
+  expect(fromAddress.mock.calls.map(([from]) => from)).toEqual([{ book: '7' }]);
+  expect(ownAccount).not.toHaveBeenCalled();
+
+  // From the search, or left over from another copy: what they did on this one.
+  expect(await open('search', null)).toContain(ownWords);
+  expect(await open('another copy', { from: { book: '7' }, copied: 4 })).toContain(ownWords);
   expect(fromAddress).toHaveBeenCalledTimes(1);
 });

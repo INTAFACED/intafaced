@@ -252,6 +252,7 @@ function walletChain(id: number | undefined): string {
 
 interface ApprovalRow {
   id: string;
+  member_id: string;
   desk_id: string;
   account: string;
   kind: 'approve' | 'withdraw';
@@ -503,6 +504,31 @@ export async function leave(
   });
 }
 
+/**
+ * The venue shows that this permission is ended. If the wallet signed for another address of INTAFACED before, that one is still allowed: its end
+ * is prepared in the same step, so the page asks for it as well, also after a reload. The rows are locked in the order in which `leave` does it.
+ */
+async function endedOne(ctx: Context, row: ApprovalRow): Promise<void> {
+  await ctx.sql.begin(async (tx) => {
+    await tx`SELECT 1 FROM partner_desk.members WHERE id = ${row.member_id} FOR UPDATE`;
+    await tx`SELECT 1 FROM partner_desk.accounts WHERE account = ${row.account} FOR UPDATE`;
+    // Nothing is to be ended for somebody who joined again meanwhile: that replaced this one.
+    const ended = await tx`
+      UPDATE partner_desk.fee_approvals SET state = 'confirmed', detail = NULL WHERE id = ${row.id} AND state = 'sent' RETURNING 1`;
+    const builder = ended.length === 0 ? null : await signedFor(tx, row.account);
+    if (builder === null) return;
+    await newApproval(tx, ctx.venue.about() ?? 0, {
+      memberId: row.member_id,
+      deskId: row.desk_id,
+      account: row.account,
+      kind: 'withdraw',
+      builder,
+      maxTenthsBp: 0,
+      walletChain: row.wallet_chain,
+    });
+  });
+}
+
 export async function submitApproval(
   ctx: Context,
   { account, deskId, input }: { account: string; deskId: string; input: { approvalId: string; signature: string; attempt: number } },
@@ -595,7 +621,8 @@ async function sendSigned(
   const heldMaximumFeePercent = feePercent(held);
   await ctx.sql`UPDATE partner_desk.members SET venue_max_tenths_bp = ${held}, venue_max_read_ms = ${ctx.venue.about()} WHERE id = (SELECT member_id FROM partner_desk.fee_approvals WHERE id = ${row.id})`;
   if (held === row.max_tenths_bp) {
-    await ctx.sql`UPDATE partner_desk.fee_approvals SET state = 'confirmed', detail = NULL WHERE id = ${row.id} AND state = 'sent'`;
+    if (row.kind === 'withdraw') await endedOne(ctx, row);
+    else await ctx.sql`UPDATE partner_desk.fee_approvals SET state = 'confirmed', detail = NULL WHERE id = ${row.id} AND state = 'sent'`;
     return { approvalId: row.id, state: 'confirmed', detail: null, heldMaximumFeePercent };
   }
   // Answers can still be from before it. Only later one that does not show it says that it did not take effect.
