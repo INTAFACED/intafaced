@@ -1,7 +1,9 @@
 const p = await home('phone');
-await p.page.getByText('Cancel',{exact:true}).first().click(); await p.page.waitForTimeout(1500);
-await p.page.getByRole('button',{name:'Later'}).first().click(); await p.page.waitForTimeout(1500);
-const need = async () => (await p.page.locator('body').innerText()).split('\n').filter(l=>/lost|limit|later/i.test(l)).join(' / ') || '(nothing)';
+const need = async () => (await p.page.locator('body').innerText()).split('\n').filter(l=>/you’ve lost|limit|^later/i.test(l)).join(' / ') || '(nothing)';
+await p.page.waitForTimeout(4000); print('BEFORE', await need());
+await p.page.getByRole('button',{name:'Later'}).first().click(); await p.page.waitForTimeout(2000);
 print('AFTER LATER', await need());
-await p.page.reload(); await p.page.waitForTimeout(9000);
+await p.page.reload(); await p.page.waitForTimeout(10000);
 print('AFTER RELOAD', await need()); await p.snap('phone-after-later');
+await t.go('/money'); await page.waitForTimeout(3000); await t.snap('money');
+print((await page.locator('body').innerText()).slice(0,1600));
