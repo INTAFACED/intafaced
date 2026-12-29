@@ -1,0 +1,14 @@
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP').catch(e=>print(String(e).slice(0,200)));
+await page.waitForSelector('.orderForm .cta',{timeout:40000});
+await kit.wait(2500);
+const tk=()=>page.locator('.orderAction').innerText();
+print('before', await tk(), page.url());
+await page.keyboard.press('Control+k'); await page.keyboard.type('one-click trading',{delay:20}); await kit.wait(900);
+print('search', (await page.locator('.cmdPanel').innerText()).slice(0,300));
+await page.keyboard.press('Enter'); await kit.wait(700);
+print('card', await kit.squash(page.locator('dialog[open], .summit [role=dialog]')));
+await t.snap('1-switch-on-asks');
+await kit.btn(page,'Turn it on').click(); await kit.wait(600);
+print('notice', await kit.squash(page.locator('.notices')));
+print('after', await tk());
+print('form', (await page.locator('form.orderForm').first().innerText()).slice(0,1500));
