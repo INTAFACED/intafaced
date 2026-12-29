@@ -234,7 +234,8 @@ export function questionOf(text: string): Question | null {
     return null;
   const intent = RULES.find(([, re]) => re.test(t))?.[0];
   if (!intent) return de && asking ? q('unknown') : null;
-  if ((intent === 'result' || intent === 'fees' || intent === 'funding') && asksAhead(text)) return asking || de ? q('unknown') : null;
+  // The screens say themselves that nobody knows it, and they say it in English.
+  if ((intent === 'result' || intent === 'fees' || intent === 'funding') && asksAhead(text)) return de ? q('unknown') : null;
   if (
     /\b(?:buy|sell|long|short|withdraw|send|close|cancel|kaufen|verkaufen|schliessen)\b/.test(t) &&
     /\b(?:should we|recommend|if i|wenn ich|soll ich|sollte ich)\b/.test(t)
