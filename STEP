@@ -1,4 +1,4 @@
-const l = await home('laptop'); await l.page.setViewportSize({width:3440,height:1000});
+const l = await home('laptop'); await l.page.setViewportSize({width:5120,height:1440});
 await l.page.getByRole('tab',{name:'Activity'}).click();
-await l.page.waitForTimeout(8000);
-print(await l.snap('g-activity-wide2'));
+await l.page.waitForTimeout(9000);
+print(await l.snap('g-activity-5120'));
