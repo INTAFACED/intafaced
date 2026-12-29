@@ -1,0 +1,6 @@
+const o = (await page.evaluate(() => location.origin));
+await page.goto(o + '/trade/futures'); await page.getByRole('button', { name: 'Desk settings' }).waitFor();
+print(await t.long('BTC', 1000)); await page.waitForTimeout(1500); print(await t.close('BTC')); await page.waitForTimeout(3000); await t.snap('6-trade-closed');
+const pic = page.locator('.pictureWord').filter({ visible: true }).first(); await pic.waitFor({ timeout: 20000 }); await pic.click();
+await page.locator('.window.picture img').waitFor({ timeout: 20000 }); await page.waitForTimeout(500); await t.snap('7-trade-picture'); await page.keyboard.press('Escape');
+print('files: ' + (await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name.split('/').pop()).filter((n) => /PicturePanel|Hour|Away/.test(n)).join(' '))));
