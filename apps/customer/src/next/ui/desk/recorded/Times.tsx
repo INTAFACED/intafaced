@@ -20,15 +20,13 @@ import type { ReplayDecision, ReplayScenarioPublic } from '../../../plug/replay'
 import { kinds } from '../boxes/Boxes';
 import { useFeed, val } from '../core';
 import { recordedDesks } from './boxes';
-import { Decide } from './decide-later';
 import { RecordedContext, type RecordedDesk } from './now';
 import { calm, drawn, sweep, type Sweep } from './sweep';
 import './recorded.css';
 
 type Make = typeof import('../../replay/replay-plug').createReplayPlug;
 let made: Make | null = null;
-const bring = (): Promise<Make> =>
-  Promise.all([import('../../replay/replay-plug'), Decide.prefetch()]).then(([m]) => (made = m.createReplayPlug));
+const bring = (): Promise<Make> => import('../../replay/replay-plug').then((m) => (made = m.createReplayPlug));
 
 const NOTHING: Live<ReplayScenarioPublic> = { read: () => UNREAD, watch: () => () => {} },
   UNREAD = { is: 'loading' } as const;
