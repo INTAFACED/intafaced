@@ -1,12 +1,10 @@
-await page.getByRole('button',{name:'Done',exact:true}).click().catch(()=>{});
-print(await t.long('ETH',100,{stop:1500}));
-await page.waitForTimeout(3000);
-await page.getByRole('tab',{name:/Positions/}).click(); await page.waitForTimeout(2000);
-await t.snap('desk-position');
-await page.getByRole('button',{name:/^BTC [0-9]/}).first().click(); await page.waitForTimeout(3000);
-await page.getByRole('tab',{name:/Open orders/}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Cancel BTC'}).click(); await page.waitForTimeout(800);
+const rows = async () => (await page.locator('tr').allInnerTexts()).map(r=>r.replace(/\s+/g,' ').trim()).filter(r=>/(Limit|Stop)/.test(r)&&/(Buy|Sell|ETH|BTC)/.test(r)).join('\n');
+print(await rows());
+await t.snap('desk-btc-before');
+await page.getByRole('button',{name:'Cancel BTC',exact:true}).click(); await page.waitForTimeout(1000);
 const c = page.getByRole('button',{name:/Confirm/}); if (await c.count()) { print(await c.allInnerTexts()); await c.first().click(); }
-await page.waitForTimeout(5000);
-print((await page.locator('tr').allInnerTexts()).map(r=>r.replace(/\s+/g,' ').trim()).filter(r=>/(Limit|Stop ·)/.test(r)).join('\n'));
-await t.snap('desk-btc');
+await page.waitForTimeout(6000);
+print('--after'); print(await rows());
+await page.getByRole('tab',{name:/Positions/}).click(); await page.waitForTimeout(2000);
+print('--positions', (await page.locator('tr').allInnerTexts()).map(r=>r.replace(/\s+/g,' ').trim()).filter(r=>/^ETH/.test(r)).join('\n'));
+await t.snap('desk-positions');
