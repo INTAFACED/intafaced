@@ -1,11 +1,14 @@
-await kit.price('ETH', 2800);
-await page.waitForTimeout(20000);
-await t.go('/money'); await t.go('/');
-await page.waitForTimeout(10000);
-const body = async () => (await page.locator('body').innerText());
-print('CARD? ' + (await body()).split('\n').filter(x => /auto-sell|auto-close|saved|2,940|2,950/i.test(x)).join(' / '));
-await t.snap('home-after-fall');
-await t.ask('what did my stop save me?');
-await page.waitForTimeout(6000);
-await t.snap('home-ask-stop');
-print('ASK ' + (await body()).split('\n').filter(x => /auto-sell|auto-close|saved|2,9\d\d/i.test(x)).join(' / '));
+const body = async (pg) => (await pg.locator('body').innerText());
+const pick = (s) => s.split('\n').filter(x => /trades (lost|made|are)|in all|Booked since|auto-sell sold|I don.t understand|still being read/i.test(x)).join(' / ');
+await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Open the desk' }).or(page.getByText('Desk', { exact: true })).first().click();
+await page.waitForTimeout(8000);
+for (const q of ['how did my SOL trades go', 'how much did I make on SOL', 'what did I lose on SOL', 'what did my stop save me?']) {
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(800);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type(q, { delay: 20 });
+  await page.waitForTimeout(5000);
+  print('DESK ' + q + ' :: ' + pick(await body(page)));
+  await t.snap('desk-' + q.replace(/\W+/g, '-'));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+}
