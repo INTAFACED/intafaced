@@ -1,6 +1,4 @@
-for (const name of ['Withdraw','Send','Add money']) {
-  await t.go('/money'); await page.waitForTimeout(1000);
-  await page.getByRole('tab',{name,exact:true}).first().click(); await page.waitForTimeout(2000);
-  await t.snap('money-'+name.replace(' ','')); const a = await page.locator('body').innerText(); print('=== '+name, (a.match(/[^\n]*\$9,9\d\d\.\d\d[^\n]*/g)||[]).join(' | '));
-}
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/wallet|Somebody|anybody|\$/.test(x)));
+await t.go('/money'); await page.waitForTimeout(1000);
+await page.getByRole('tab',{name:'Withdraw',exact:true}).first().click(); await page.waitForTimeout(2000);
+print(await page.locator('input:visible').evaluateAll(e=>e.map(i=>[i.ariaLabel, i.value, i.labels?.[0]?.innerText])));
+const a = await page.locator('body').innerText(); print(a.match(/[\s\S]{0,400}can go[\s\S]{0,400}/)?.[0]);
