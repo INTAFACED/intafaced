@@ -1,0 +1,4 @@
+await page.goto(new URL('/?around', page.url()).href);
+await page.waitForTimeout(6000);
+print(page.url(), await page.evaluate(()=>({ar: !!document.querySelector('#root .ar'), txt: document.querySelector('.ar')?.innerText.slice(0,300)})));
+await t.snap('around-welcome');
