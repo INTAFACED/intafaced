@@ -1,6 +1,10 @@
 t = await home('phone'); page = t.page;
-await t.go('/markets');
-await page.getByText('BTC', { exact: true }).first().click();
+await page.getByRole('button', { name: 'Close this page' }).click().catch(()=>{});
+await page.waitForTimeout(1000);
+await page.getByRole('tab', { name: 'Markets' }).click();
+await page.waitForTimeout(3000);
+print((await page.locator('body').ariaSnapshot()).split('\n').filter(l=>/button|link/.test(l)).slice(0,30).join('\n'));
+await page.getByRole('button', { name: /^BTC\b|^BitcoinBTC|^Bitcoin\b/ }).first().click();
 await page.waitForTimeout(3000);
 print(page.url().replace(/^https?:\/\/[^/]+/,''));
 await t.snap('g-coin');
