@@ -36,7 +36,7 @@ import type { Risked } from './risk/margin';
 import { byOrder } from './orders/record';
 import { feeOfFill } from './rest/fees';
 import { answered, api, asking, firstStep, listing, me, owner, probably, read, signIn, userId, venue, venueStatus } from './services';
-import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
+import { all, derive, has, live, LOADING, map, perKey, perObject, type Answer, type Get } from './store';
 import { dollarFee } from './trades-of';
 
 // ---------------------------------------------------------------- whose
@@ -567,16 +567,32 @@ export function orderOf(one: VenueOrder, at: number): Order {
   };
 }
 
+interface Placed {
+  readonly order: VenueOrder;
+  readonly placedAt: string;
+}
+const timesOf = perObject((rows: readonly Placed[]) => new Map(rows.map((one) => [orderId(one.order), Date.parse(one.placedAt)])));
+/** Each open order as it came out last. It is made again only once the exchange says something else about it, or its time is another one. */
+const madeOrders = new WeakMap<VenueOrder, Order>();
+/** What waits, each with the time it was placed. One whose time isn't among the last placed carries the time of this read, and says so. */
+export function ordersOf(rows: readonly VenueOrder[], readAt: number, last: readonly Placed[] | null): Order[] {
+  const times = last ? timesOf(last) : null;
+  return rows.map((one) => {
+    const placedAt = times?.get(orderId(one));
+    const at = placedAt ?? readAt;
+    const undated = placedAt === undefined;
+    const made = madeOrders.get(one);
+    if (made && Object.is(made.at, at) && (made.undated === true) === undated) return made;
+    const now: Order = undated ? { ...orderOf(one, at), undated } : orderOf(one, at);
+    madeOrders.set(one, now);
+    return now;
+  });
+}
+
 export const orders: Live<readonly Order[]> = live(whose, (get) => {
   const open = openOrders(get);
-  const times = new Map((orNull(placed(get)) ?? []).map((one) => [orderId(one.order), Date.parse(one.placedAt)]));
-  if (!has(open)) return open;
-  return map(open, (rows) =>
-    rows.map((one): Order => {
-      const at = times.get(orderId(one));
-      return at === undefined ? { ...orderOf(one, open.at), undated: true } : orderOf(one, at);
-    }),
-  );
+  const last = orNull(placed(get));
+  return has(open) ? map(open, (rows) => ordersOf(rows, open.at, last)) : open;
 });
 
 const ENDED: Readonly<Record<VenueOrderStatus, Past['ended'] | null>> = {
@@ -603,22 +619,20 @@ export const past: Live<readonly Past[]> = live(whose, (get) =>
 
 const newestFirst = <T extends { at: number }>(rows: T[]): T[] => rows.sort((a, b) => b.at - a.at);
 
-export const fills: Live<readonly Fill[]> = live(whose, (get) =>
-  map(readFills(get), (rows) =>
-    newestFirst(
-      rows.map((one) => ({
-        id: one.fillId,
-        market: one.symbol,
-        side: one.side,
-        size: one.amount,
-        price: one.price,
-        fee: feeOfFill(one),
-        profit: one.realisedPnl,
-        at: Date.parse(one.filledAt),
-      })),
-    ),
-  ),
-);
+const fillOf = perObject((one: VenueFill): Fill => ({
+  id: one.fillId,
+  market: one.symbol,
+  side: one.side,
+  size: one.amount,
+  price: one.price,
+  fee: feeOfFill(one),
+  profit: one.realisedPnl,
+  at: Date.parse(one.filledAt),
+}));
+/** The list is read every two seconds and is nearly always the same one. A new fill makes only its own row. */
+export const fillsOf = perObject((rows: readonly VenueFill[]): readonly Fill[] => newestFirst(rows.map(fillOf)));
+
+export const fills: Live<readonly Fill[]> = live(whose, (get) => map(readFills(get), fillsOf));
 
 const WITHDRAWAL = { pending: 'on its way', failed: 'failed' } as const;
 const dollarAsset = (asset: string): boolean => isDollar(coinName(asset.trim().toUpperCase()));
@@ -647,8 +661,63 @@ export function tradeEventOf(parts: readonly [VenueFill, ...VenueFill[]]): Event
   };
 }
 
+const arrivalEvents = perObject((came: readonly VenueArrival[]) =>
+  came.map((one): Event => {
+    const asset = coinName(one.asset);
+    const dollar = dollarAsset(one.asset);
+    const verb = one.kind === 'deposit' ? 'deposited' : 'received';
+    return {
+      id: one.arrivalId,
+      at: Date.parse(one.arrivedAt),
+      what: one.kind === 'deposit' ? 'deposit' : 'transfer',
+      words: dollar ? `${asset} ${verb}` : `${one.amount} ${asset} ${verb}`,
+      market: null,
+      amount: dollar ? one.amount : null,
+      state: 'done',
+    };
+  }),
+);
+const withdrawalEvents = perObject((left: readonly VenueListedWithdrawal[]) =>
+  left.map((one): Event => {
+    const asset = coinName(one.asset);
+    const dollar = dollarAsset(one.asset);
+    return {
+      id: `withdrawal:${one.nonce}`,
+      at: Date.parse(one.askedAt),
+      what: 'withdrawal',
+      words: dollar ? `${asset} withdrawn` : `${one.amount} ${asset} withdrawn`,
+      market: null,
+      amount: dollar ? `-${one.amount}` : null,
+      state: WITHDRAWAL[one.status as keyof typeof WITHDRAWAL] ?? 'done',
+    };
+  }),
+);
+const fundingEvents = perObject((paid: readonly VenueFundingPayment[]) =>
+  paid.map((one): Event => ({
+    id: one.paymentId,
+    at: Date.parse(one.periodAt),
+    what: 'funding',
+    words: `${one.symbol} funding`,
+    market: one.symbol,
+    amount: one.amount,
+    state: 'done',
+  })),
+);
+/** Each trade as it came out last, by its first fill: a new fill makes only its own order again, not the ten thousand before it. */
+const madeTrades = new WeakMap<VenueFill, { readonly parts: readonly VenueFill[]; readonly is: Event }>();
+const tradeEvents = perObject((traded: readonly VenueFill[]) =>
+  byOrder(traded).map((parts): Event => {
+    const made = madeTrades.get(parts[0]);
+    if (made && made.parts.length === parts.length && made.parts.every((one, i) => one === parts[i])) return made.is;
+    const is = tradeEventOf(parts);
+    madeTrades.set(parts[0], { parts, is });
+    return is;
+  }),
+);
+
 /**
- * Deposits, withdrawals, trades and funding of the last seven days, newest first. Each says only what its own read says.
+ * Deposits, withdrawals, trades and funding of the last seven days, newest first. Each says only what its own read says, and is worked out again only
+ * when that read says something else.
  * `Event.amount` is in quote currency (USD): non-dollar coin moves keep their exact quantity in `words` and emit `null` here.
  */
 export function eventsOf(
@@ -657,45 +726,7 @@ export function eventsOf(
   traded: readonly VenueFill[],
   paid: readonly VenueFundingPayment[],
 ): Event[] {
-  return newestFirst<Event>([
-    ...came.map((one) => {
-      const asset = coinName(one.asset);
-      const dollar = dollarAsset(one.asset);
-      const verb = one.kind === 'deposit' ? 'deposited' : 'received';
-      return {
-        id: one.arrivalId,
-        at: Date.parse(one.arrivedAt),
-        what: one.kind === 'deposit' ? ('deposit' as const) : ('transfer' as const),
-        words: dollar ? `${asset} ${verb}` : `${one.amount} ${asset} ${verb}`,
-        market: null,
-        amount: dollar ? one.amount : null,
-        state: 'done' as const,
-      };
-    }),
-    ...left.map((one) => {
-      const asset = coinName(one.asset);
-      const dollar = dollarAsset(one.asset);
-      return {
-        id: `withdrawal:${one.nonce}`,
-        at: Date.parse(one.askedAt),
-        what: 'withdrawal' as const,
-        words: dollar ? `${asset} withdrawn` : `${one.amount} ${asset} withdrawn`,
-        market: null,
-        amount: dollar ? `-${one.amount}` : null,
-        state: WITHDRAWAL[one.status as keyof typeof WITHDRAWAL] ?? ('done' as const),
-      };
-    }),
-    ...byOrder(traded).map(tradeEventOf),
-    ...paid.map((one) => ({
-      id: one.paymentId,
-      at: Date.parse(one.periodAt),
-      what: 'funding' as const,
-      words: `${one.symbol} funding`,
-      market: one.symbol,
-      amount: one.amount,
-      state: 'done' as const,
-    })),
-  ]);
+  return newestFirst([...arrivalEvents(came), ...withdrawalEvents(left), ...tradeEvents(traded), ...fundingEvents(paid)]);
 }
 
 export const events: Live<readonly Event[]> = live(whose, (get) =>
