@@ -2067,7 +2067,7 @@ const TRUE_NOW = `
 # # won @ asked my → 2, 1 | 1, 1
 # # won @ asked what → 2, 1 | 1, 1
 # # won @ glass answer → 2, 1
-# BTC @ desk whole → 0.0099 | 0.17 | +263.50
+# BTC @ desk whole → 0.0099 | 0.17 | +263.50 | 0.40723 | $20,463.71 | 0.00814 | $409.04
 # BTC @ glass coin → 0.085
 # BTC @ glass deal → 0.17 | 0.11
 # BTC @ glass home → 0.085
@@ -2359,7 +2359,7 @@ At auto-close @ desk a → −$13.06 | −$10.41
 At auto-close @ desk ticket → −$13.07 | −$10.41 | −$1,235.55 | −$1,107.80 | −$741.36 | −$14.81
 At auto-close from now · est. after fees → −$71.65
 At auto-sell → −$12.70
-At auto-sell from entry → −$314.80
+At auto-sell from entry → −$314.80 | −$1,687.85 | −$308.72
 At auto-sell from now · est. after fees → −$259.22
 At auto-sell · after fees → −$123.00
 At market, at most # → 3,143.1
@@ -2421,7 +2421,7 @@ Available @ desk sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77 | $6,961
 Available @ desk ticket → $7,011.11
 Available @ desk whole → $7,011.11
 Available after @ desk ticket → $6,939.74 | $6,940.18 | $6,939.77 | $254.85 | $953.85 | $2,958.30 | $6,930.23
-Available after @ desk whole → $6,911.33
+Available after @ desk whole → $6,911.33 | $2,906.78 | $6,929.06
 Available now # → $7,011.11
 Avalanche # → +2.15%
 Avalanche @ glass alert → +2.15%
@@ -2774,7 +2774,7 @@ Equity over ~, low #, high #, change # → $13,211.01 $13,323.32 +$71.52
 Est. fee → $6.62 | $0.32 | $0.23
 Est. round trip @ desk a → $0.57 | $0.58
 Est. round trip @ desk ticket → $0.62 | $61.98 | $39.69 | $0.70
-Est. round trip @ desk whole → $0.57
+Est. round trip @ desk whole → $0.57 | $23.32 | $0.47
 Estimated P&L → −$144.66
 Estimated from now, including the exit fee. Not counted. # USDC in vau → 404.04
 Estimated gain from now, including the exit fee @ glass exit → +$972.26
@@ -3052,7 +3052,7 @@ Limit orders → 3 | 4×
 Liq. → 61.5%
 Liq. # @ desk a → 46,078 | 46,079
 Liq. # @ desk ticket → 167.97 | 169.03 | 169.02 | 168.98 | 167.99
-Liq. # @ desk whole → 19,344 | 10,822
+Liq. # @ desk whole → 19,344 | 10,822 | 38,420 | 10,425
 Liquidation @ desk holding → 167.86 | 465.25
 Liquidation @ desk sure → 19,344 | 167.86 | 133.48 | 20,321 | 14,797 | 169.98
 Liquidation @ desk ticket → 167.86 | −$432.92
@@ -3118,7 +3118,7 @@ Made you in #h → +$1.97
 Margin → $513.72 | $7,524.83
 Margin + fee @ desk a → $488.76 | $0.27 | $497.25 | $0.28 | $499.78 | $0.13
 Margin + fee @ desk ticket → $71.09 | $0.28 | $70.65 | $6,730.28 | $25.98 | $6,033.97 | $23.29 | $4,037.22 | $15.59 | $80.56 | $0.32
-Margin + fee @ desk whole → $99.50 | $0.28
+Margin + fee @ desk whole → $99.50 | $0.28 | $4,093.07 | $11.26 | $81.82 | $0.23
 Margin used @ desk account → 18.0%
 Margin used @ desk whole → 18.0% | $2,222.22
 Margin · fee on fill → $71.34 | $0.13
@@ -3220,7 +3220,7 @@ Out at @ phone line → 3,190.5 | 47,010
 Position at price → −5%
 Positions → 2
 Price → 140.00
-Price change · # at # estimated # → −5% 47,738, −$308.49
+Price change · # at # estimated # → −5% 47,738, −$308.49 | −5% 47,738, −$1,428.18 | −5% 47,738, −$303.53
 Price change · # at #, estimated # @ desk a → −5% 2,971.0 −$12.70 | −5% 2,971.0 +$24.44 | −5% 2,971.0 +$24.62
 Price change · # at #, estimated # @ desk ticket → −5% 143.74 +$122.15
 Price now @ asked btc → 50,250
@@ -3379,7 +3379,7 @@ Spread # @ desk book → 0.02 | 151.29 | 40.00 | 151.28 | 80.00 | 120.00 | 151.2
 Spread # @ desk whole → 50,249 | 40.00000 | 40.000 | 50,248 | 80.00000 | 120.000 | 50,247 | 120.00000 | 240.000 | 50,246 | 160.00000 | 400.000
 Spread # · Slippage # · Both fees # @ desk a → $0.03 $0.00 $0.53 | $0.03 $0.00 $0.55
 Spread # · Slippage # · Both fees # @ desk ticket → $0.07 $0.00 $0.55 | $5.60 $9.79 $46.59 | $3.75 $4.77 $31.18 | $0.07 $0.00 $0.62
-Spread # · Slippage # · Both fees # @ desk whole → $0.02 $0.00 $0.55
+Spread # · Slippage # · Both fees # @ desk whole → $0.02 $0.00 $0.55 | $0.81 $0.00 $22.51 | $0.02 $0.00 $0.45
 Spread @ desk book → 0.02 | 0.2
 Spread @ desk whole → 2
 Still open, at the price of now → +$263.50 | −$48.30
@@ -3508,7 +3508,7 @@ Trading, can leave now → $6,543.21
 Trading: # → $13,290.67
 Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3064.9 | 3189.9 | 3190.1 | 3002.3
 Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 154.33 | 148.27 | 154.34 | 47232.73 | 145.25 | 279.91 | 1.2
-Try #k, # or =#/# · Drag to adjust @ desk whole → 2 0.5% 1000 3
+Try #k, # or =#/# · Drag to adjust @ desk whole → 2 0.5% 1000 3 | 1.2
 Try BTC long at # → 1×
 Try ETH long at # → 1×
 Try SOL long at # → 1×
@@ -3573,8 +3573,8 @@ When it reaches → −10% | −5% | −2% | +2% | +5% | +10%
 Whole position → −$383.22
 Whole trade, stopped → −$383.22
 With this order @ desk a → −$12.70 | −5% | +$24.44 | +$24.62
-With this order @ desk whole → −$308.49 | −5%
-With this trade: BTC # lower: → 6.3% | −$571.35
+With this order @ desk whole → −$308.49 | −5% | −$1,428.18 | −$303.53
+With this trade: BTC # lower: → 6.3% | −$571.35 | −$565.76
 Withdrawable → $6,543.21
 Withdrawals → −$1.00
 Withdrawing to your wallet → $1.00
@@ -3924,6 +3924,7 @@ Arrives @ glass shift → $100.00
 Arrives @ phone shift → $100.00
 At a price → 3,127.4 | 50,250
 At auto-close @ desk ticket → −$13.07
+At auto-sell from entry → −$314.80
 At or above @ phone swap → +5.8% | +1% | +2% | +3% | +5%
 At or above @ phone trade → +1.1%
 Auto-close covers → 3.3
@@ -3935,6 +3936,7 @@ Auto-sell price: # → 3,033.6
 Auto-sell, a price: # → 3033.6
 Available @ desk holding → $7,011.11
 Available after @ desk ticket → $6,939.74
+Available after @ desk whole → $6,911.33
 Avalanche @ glass home → +2.15% | 0.8×
 BTC @ glass home → 0
 BTC funding @ phone activity → −$0.16
@@ -3969,6 +3971,7 @@ Entry @ phone coin → 149.20 | 1.4%
 Esc → −10% $13,796 | +14% $14,827
 Est. round trip @ desk a → $0.57
 Est. round trip @ desk ticket → $0.62
+Est. round trip @ desk whole → $0.57
 Estimated gain from now, including the exit fee @ phone exit → +$972.26
 Estimated loss from now, including the exit fee @ glass exit → −$156.10 | −$132.13
 Estimated loss from now, including the exit fee @ phone exit → −$156.10 | −$132.13
@@ -4018,6 +4021,7 @@ It was @ column worth → $10,803.71
 LINK, # traded @ phone markets → $270K | 14.62 | −3.18%
 LTC, # traded @ phone markets → $95.0K | 81.40 | +1.62%
 Liq. # @ desk ticket → 167.97
+Liq. # @ desk whole → 19,344 | 10,822
 Liquidated → −$380.88
 Liquidation @ desk holding → 167.86
 Liquidation @ glass coin → 167.86
@@ -4036,6 +4040,7 @@ Long @ phone own → 47,100 | 55,500 | −$272.00 | +$1,156.00
 Margin → $513.72
 Margin + fee @ desk a → $488.76 | $0.27
 Margin + fee @ desk ticket → $71.09 | $0.28
+Margin + fee @ desk whole → $99.50 | $0.28
 Margin used @ desk whole → 18.0%
 Month @ phone home → 6
 Month @ phone markets → 6
@@ -4052,6 +4057,7 @@ Open trades @ glass own → +$27.69 | +$726.82
 Open trades @ phone own → +$27.69 | +$726.82
 Out at @ glass line → 3,190.5
 Out at @ phone line → 3,190.5
+Price change · # at # estimated # → −5% 47,738, −$308.49
 Price change · # at #, estimated # @ desk a → −5% 2,971.0 −$12.70
 Price of one → 160.00
 Projected account value → $13,796 | 22 | −$372.51 | $14,826 | 70 | +$657.97
@@ -4076,6 +4082,7 @@ Solana @ glass own → 6.7% | −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 13
 Solana @ phone markets → 151.30 | −3.07%
 Spread # · Slippage # · Both fees # @ desk a → $0.03 $0.00 $0.53
 Spread # · Slippage # · Both fees # @ desk ticket → $0.07 $0.00 $0.55
+Spread # · Slippage # · Both fees # @ desk whole → $0.02 $0.00 $0.55
 Target @ glass sure → +$443.65 | +$59.88
 Target @ phone trade → 3% | 5% | 8% | 12%
 Target at # estimated from now @ phone sure → 55,500, | +$443.65
@@ -4095,6 +4102,7 @@ Trades @ glass own → −$267.97 | +$511.62
 Trades @ phone own → −$267.97 | +$511.62
 Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3064.9
 Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 154.33
+Try #k, # or =#/# · Drag to adjust @ desk whole → 2 0.5% 1000 3
 UNI, # traded @ phone markets → $120K | 6.125 | −2.93%
 Uniswap @ glass home → −2.93% | 1.0×
 Valid for → 25 | 24
@@ -4102,6 +4110,8 @@ What # could do @ glass trade → $500
 What happened, newest first @ column room → +$10.33
 What is left, at its stop # from now → 47,100, | −$269.96
 With this order @ desk a → −$12.70 | −5%
+With this order @ desk whole → −$308.49 | −5%
+With this trade: BTC # lower: → 6.3% | −$571.35
 Worst price @ desk a → 3,143.1
 Worst price @ desk ticket → 150.54
 Worth @ glass line → $4,466.70 | $875.00
@@ -4199,6 +4209,7 @@ Arrives @ glass shift → $100.00
 Arrives @ phone shift → $100.00
 At a price → 3,127.4 | 50,250
 At auto-close @ desk ticket → −$13.07
+At auto-sell from entry → −$314.80
 At or above @ phone swap → +5.8% | +1% | +2% | +3% | +5%
 At or above @ phone trade → +1.1%
 Auto-close covers → 3.3
@@ -4209,6 +4220,7 @@ Auto-sell price: # → 3,033.6
 Auto-sell, a price: # → 3033.6
 Available @ desk holding → $7,011.11
 Available after @ desk ticket → $6,939.74
+Available after @ desk whole → $6,911.33
 Avalanche @ glass home → +2.15% | 0.8×
 BTC @ glass home → 0
 BTC funding @ phone activity → −$0.16
@@ -4236,6 +4248,7 @@ ETH, # traded @ phone markets → $455M | 3,127.4 | +2.00%
 Entry @ phone coin → 149.20 | 1.4%
 Est. round trip @ desk a → $0.57
 Est. round trip @ desk ticket → $0.62
+Est. round trip @ desk whole → $0.57
 Estimated gain from now, including the exit fee @ phone exit → +$972.26
 Estimated loss from now, including the exit fee @ glass exit → −$156.10 | −$132.13
 Estimated loss from now, including the exit fee @ phone exit → −$156.10 | −$132.13
@@ -4284,6 +4297,7 @@ It was then → $14,168.73
 LINK, # traded @ phone markets → $270K | 14.62 | −3.18%
 LTC, # traded @ phone markets → $95.0K | 81.40 | +1.62%
 Liq. # @ desk ticket → 167.97
+Liq. # @ desk whole → 19,344 | 10,822
 Liquidation @ desk holding → 167.86
 Liquidation @ glass coin → 167.86
 Liquidation @ glass sure → 167.86 133.48 | 19,344 14,797
@@ -4300,6 +4314,7 @@ Long @ phone own → $8,543 | 47,100 | 55,500
 Margin → $513.72
 Margin + fee @ desk a → $488.76 | $0.27
 Margin + fee @ desk ticket → $71.09 | $0.28
+Margin + fee @ desk whole → $99.50 | $0.28
 Margin used @ desk whole → 18.0%
 Month @ phone home → 6
 Month @ phone markets → 6
@@ -4309,6 +4324,7 @@ Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2
 Out at @ glass line → 3,190.5
 Out at @ phone line → 3,190.5
+Price change · # at # estimated # → −5% 47,738, −$308.49
 Price change · # at #, estimated # @ desk a → −5% 2,971.0 −$12.70
 Price of one → 160.00
 SOL @ phone home → 7
@@ -4329,6 +4345,7 @@ Solana @ glass own → −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 135.02 | 
 Solana @ phone markets → 151.30 | −3.07%
 Spread # · Slippage # · Both fees # @ desk a → $0.03 $0.00 $0.53
 Spread # · Slippage # · Both fees # @ desk ticket → $0.07 $0.00 $0.55
+Spread # · Slippage # · Both fees # @ desk whole → $0.02 $0.00 $0.55
 Target @ glass sure → +$443.65 | +$59.88
 Target @ phone trade → 3% | 5% | 8% | 12%
 Target at # estimated from now @ phone sure → 55,500, | +$443.65
@@ -4342,6 +4359,7 @@ Traded in #h @ glass done → $913M
 Traded in #h @ glass home → $913M | $455M
 Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3064.9
 Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 154.33
+Try #k, # or =#/# · Drag to adjust @ desk whole → 2 0.5% 1000 3
 UNI, # traded @ phone markets → $120K | 6.125 | −2.93%
 Uniswap @ glass home → −2.93% | 1.0×
 Valid for → 23 | 24
@@ -4349,6 +4367,8 @@ What # could do @ glass trade → $500
 What happened, newest first @ column room → +$10.33
 What is left, at its stop # from now → 47,100, | −$269.96
 With this order @ desk a → −$12.70 | −5%
+With this order @ desk whole → −$308.49 | −5%
+With this trade: BTC # lower: → 6.3% | −$571.35
 Worst price @ desk a → 3,143.1
 Worst price @ desk ticket → 150.54
 Worth @ glass line → $4,466.70 | $875.00
@@ -6417,7 +6437,7 @@ Alert → 8.7%
 All of it → $11,801.00
 All your places together → $13,793.91
 At a price → 1 | 5
-At auto-sell from entry → −$293.58
+At auto-sell from entry → −$293.58 | −$291.27
 At auto-sell from now · est. after fees → −$539.91
 At or above @ glass trade → $11 | 5
 At the target, # → −4.5% | −6.4%
@@ -6450,7 +6470,7 @@ Dollars in trading @ phone own → $11,839.41
 ETH sold @ column room → $62.51
 ETH sold @ glass line → +$85.91
 Equity # @ desk ticket → $12,345.32
-Equity # @ desk whole → $12,345.39
+Equity # @ desk whole → $12,345.44
 Esc → −10% $13,558
 Ethereum @ phone own → 3,127.4 | +2.00%
 Everything you’d have → −$569.50 | −$7.30 | $13,599.23 | $14,161.43 | $14,526.13 | +$357.40 | −$200.10 | −$9.63 | +$489.90 | +$261.00 | −$432.06 | −$639.00 | −$462.84 | −$67.00
@@ -6508,7 +6528,7 @@ Open orders → 3
 Open trades @ glass if → −$291.06
 Open trades @ glass own → −$291.06
 Open trades @ phone own → −$291.06
-Price change · # at # estimated # → −5% 47,738, −$293.58
+Price change · # at # estimated # → −5% 47,738, −$293.58 | −5% 47,738, −$291.27
 Projected account value → $13,557 | 93 | −$610.80
 SOL @ glass home → 151.20 | −3.07%
 SOL is nearest, # away → 21.7%
@@ -6549,7 +6569,7 @@ What could be read → $13,793.91 | $13,793 | $945.00 | 6.25 | $100.39 | 0.0321 
 What could be read: # → $13,793.91
 What it changed in all you have → −$1.89 | −$49.87 | −$2.82 | −$0.22 | −$0.23
 What you sold, fees inside → +$5.62
-With this order @ desk whole → −$293.58
+With this order @ desk whole → −$293.58 | −$291.27
 Year @ glass worth → $13,793.91
 You earn when it falls → 50,250 | +2.53% | 151.30 | −3.07%
 Your # SOL → −$132.50 | −$189.00
@@ -6707,7 +6727,7 @@ glass read → 1 1 1 1 4 4 4 1 1 1 1 1 1 0 1 0 1 1 1
 phone close BTC → 1 1 1 1 0 0 0 0 1 1 1 1 1 1 0 0 1 1 1
 phone close SOL → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 0 1 1
 desk last → 0 0 0 0 0 0 0 0 0 3 0 0 0 5 0 5 0 0 0
-desk whole → 1 6 9 5 12 12 6 1 3 2 3 2 3 3 7 3 6 2 2
+desk whole → 1 6 9 5 12 12 6 1 3 2 3 2 3 2 7 3 6 2 2
 glass home → 25 25 17 17 20 17 19 15 6 4 5 6 5 60 9 4 7 4 6
 phone home → 5 6 8 5 8 2 2 1 3 4 2 5 4 7 7 3 4 4 4
 glass own home → 14 14 5 3 2 5 6 3 5 4 4 6 5 9 8 4 6 4 6
