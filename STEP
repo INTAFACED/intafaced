@@ -1,3 +1,6 @@
-const tl = await home('laptop'); let done = 0; const t0 = Date.now();
-while (done < 22 && Date.now()-t0 < 280000) { const s = done%3===2 ? 'short' : 'long'; try { await tl[s]('BTC', [100,300,900,2500][done%4], { stop:false }); await tl.close('BTC'); done++; } catch (e) { print('stop at', done, String(e).slice(0,200)); break; } }
-print('round trips', done, 'ms', Date.now()-t0);
+const tl = await home('laptop'); const p = tl.page;
+await p.getByRole('tab', { name: 'Activity' }).click(); await p.waitForTimeout(6000);
+const look = async () => p.evaluate(() => ({ url: location.pathname, canvases: document.querySelectorAll('main canvas, canvas').length, nodes: document.getElementsByTagName('*').length, text: document.body.innerText.replace(/\s+/g,' ').slice(0,900) }));
+print(await look()); await tl.snap('activity-1440');
+await p.setViewportSize({width:5120,height:1440}); await p.waitForTimeout(5000); print(await look()); await tl.snap('activity-5120');
+await p.setViewportSize({width:1440,height:900}); await p.waitForTimeout(3000);
