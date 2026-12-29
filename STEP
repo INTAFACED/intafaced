@@ -1,8 +1,11 @@
-await t.go('/home');
-for (const q of ['what did I lose on SOL', 'what did I lose on BTC']) {
-  await page.keyboard.press('Control+k'); await page.keyboard.type(q); await page.waitForTimeout(2500);
-  print('HOME ' + q + ' :: ' + (await page.locator('[role=dialog]').last().innerText().catch(e => 'nodialog ' + e.message)).replace(/\s+/g,' ').slice(0,500));
-  await t.snap('home-' + q.slice(-3));
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Desk' }).or(page.getByRole('link', { name: 'Desk' })).first().click();
+await page.waitForTimeout(5000);
+print(page.url());
+await t.snap('desk-room');
+for (const q of ['what did I lose on SOL', 'what did I lose on BTC', 'how am I doing on SOL', 'what did I lose', 'what did I lose on ETH', 'what did I lose on SOL this week']) {
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type(q); await page.waitForTimeout(4000);
+  await t.snap('D-' + q.replace(/ /g, '-'));
+  print(q + ' :: ' + (await page.locator('body').innerText()).split('\n').filter(x=>/trade|lost|made|Booked|−\$/i.test(x)).slice(0,14).join(' | '));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
 }
-print(Object.keys(kit).join(' '));
