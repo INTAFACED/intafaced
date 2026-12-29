@@ -1,4 +1,5 @@
-try { print(String(await t.long('NVDA', 500, { leverage: 5 })).slice(0,300)); } catch (e) { print(e.message.slice(0,300)); }
-try { print(String(await t.long('ETH', 500, { leverage: 5 })).slice(0,300)); } catch (e) { print(e.message.slice(0,300)); }
-const b = await kit.venueBook(user); print(b.positions.map(p=>[p.symbol,p.size,p.marginMode]));
-await t.go('/activity'); await page.waitForTimeout(1500); await t.snap('activity'); print((await page.locator('body').innerText()).slice(0,700));
+await t.go('/home'); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:/^ETH\s+Long/}).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Close',exact:true}).last().click(); await page.waitForTimeout(2500);
+await t.snap('close-ticket'); const a = await page.locator('body').innerText(); print(a.match(/Close [^\n]*ETH[\s\S]{0,700}/)?.[0] ?? a.slice(-900));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/Hold|Close/.test(x)));
