@@ -1,4 +1,7 @@
-const txt = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const i = txt.indexOf('Who may act for you'); print(txt.slice(i).replace(/trader_\w+/g,'t'));
-print('dialogs', await page.getByRole('dialog').count());
-print('close buttons', await page.getByRole('button', { name: /close/i }).allInnerTexts());
+t = await home('phone'); page = t.page;
+await t.go('/').catch(()=>{});
+for (const q of ['close my account','close account']) {
+  print(q, '=>', (await t.ask(q)));
+  await t.snap('phone-'+q.replace(/ /g,'-'));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+}
