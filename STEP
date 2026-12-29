@@ -1,2 +1,7 @@
-const p = await home('phone');
-print(await p.page.evaluate(() => { const h = [...document.querySelectorAll('*')].find((e) => e.childElementCount === 0 && e.textContent.trim().startsWith('Before you leave') && e.checkVisibility()) || [...document.querySelectorAll('button,a,h2,h3,b')].find((e) => /Before you leave/.test(e.textContent) && e.checkVisibility()); if (!h) return 'not shown now'; let e = h; const out = []; for (let i = 0; i < 4 && e; i++, e = e.parentElement) { const r = e.getBoundingClientRect(); out.push(`${e.tagName}.${String(e.className).slice(0, 30)} y=${Math.round(r.y)} h=${Math.round(r.height)} kids=${[...e.children].map((c) => `${c.tagName}.${String(c.className).slice(0, 12)}:${Math.round(c.getBoundingClientRect().height)}`).join(' ').slice(0, 200)}`); } return out; }));
+await t.go('/trade/futures').catch((e) => print('go', e.message.slice(0, 120)));
+await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(3000);
+for (let i = 0; i < 3; i++) {
+  print(i, await page.evaluate(() => { const times = (document.body.innerText.match(/\b\d\d:\d\d:\d\d\b/g) || []); const ohlc = (document.body.innerText.match(/O\s?[\d,.]+\s*H\s?[\d,.]+\s*L\s?[\d,.]+\s*C\s?[\d,.]+/) || [''])[0].replace(/\s+/g, ' '); return `newest trade ${times[0]} (${times.length} rows), candle ${ohlc}, now ${new Date().toISOString().slice(11, 19)}`; }));
+  await page.waitForTimeout(20000);
+}
+await t.snap('desk-live');
