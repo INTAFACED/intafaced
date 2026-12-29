@@ -295,12 +295,13 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
     quotes = val(look.quotes),
     days = val(look.days);
   // Everything below stands on one look, and is worked out again only for the next one.
+  const exactListings = which === 'held' || which === 'list';
   const every = useMemo(
     () =>
       markets && quotes
-        ? rowsOf({ markets, quotes, days: days ?? {}, now: look.at, span, since: feed.interest.since(look.at, span) })
+        ? rowsOf({ exactListings, markets, quotes, days: days ?? {}, now: look.at, span, since: feed.interest.since(look.at, span) })
         : undefined,
-    [markets, quotes, days, look.at, span, feed],
+    [markets, quotes, days, look.at, span, feed, exactListings],
   );
   const held = useMemo(() => new Map(positions?.map((one) => [one.market, one.side])), [positions]);
   const rows = useMemo(() => {
@@ -472,9 +473,13 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
           {lines?.length === 0 && (
             <div className="nothing">
               {which === 'list' ? (
-                'No futures in your watchlist'
+                'No priced futures from your watchlist'
               ) : which === 'held' ? (
-                'No open positions'
+                positions?.length === 0 ? (
+                  'No open positions'
+                ) : (
+                  'No prices for positions yet'
+                )
               ) : floor ? (
                 <button onClick={() => change({ floor: 0 })}>
                   No market here traded {FLOOR_WORDS[FLOORS.indexOf(floor)]} today. Show all

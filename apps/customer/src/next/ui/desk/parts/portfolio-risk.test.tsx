@@ -185,11 +185,22 @@ test('without a fresh account no multiple of it is said', async () => {
   expect(stat('Margin used')).toBeUndefined();
 });
 
-test('a trade in another dollar is named and stays out of the sums, until its rate is known', async () => {
+test('a missing rate hides only totals that need it, until the rate arrives', async () => {
   const other = trade('xyz:TSLA', { dollar: 'USDH', value: '1000' });
   await draw({ positions: known([whole, other]) });
-  expect(stat('Gross')).toBe('$200.10 ');
-  expect(stat('Not in these sums')).toBe('TSLA');
+  expect(stat('Gross')).toBe('Unknown');
+  expect(stat('Net')?.trim()).toBe('Unknown');
+  expect(stat('Unprotected')).toBe('Unknown in 1 of 2');
+  expect(stat('If 1 stop fills')).toBe('−$10.01');
+  expect(stat('Missing rate')).toBe('TSLA');
+  const guarded = { ...other, ...stopped('95', '-5') };
+  await draw({ positions: known([guarded]), account: { is: 'loading' } }, 360, 124);
+  expect(stat('Gross')).toBe('Unknown');
+  expect(stat('Net')?.trim()).toBe('Unknown');
+  expect(stat('If every stop fills')).toBe('Unknown');
+  await draw({ positions: known([guarded, SOL]) });
+  expect(stat('Unprotected')).toBe('$100.20 in 1 of 2');
+  expect(stat('If 1 stop fills')).toBe('Unknown');
   const lists = [{ list: 'xyz', rate: '0.5', equity: '1', free: '1', marginUsed: '0' }];
   await draw({
     positions: known([whole, other]),

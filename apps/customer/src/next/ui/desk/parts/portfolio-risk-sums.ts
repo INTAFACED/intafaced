@@ -1,6 +1,6 @@
 /**
  * What all open trades put at risk together, for the desk's Exposure box. Nothing is guessed: what one trade costs, whether its stop holds and what a move
- * does come from the engine (`dangers`, `stopRisk`, `whatIf`). Here they are only added up, and what can't be counted is named and left out of the sum.
+ * does come from the engine (`dangers`, `stopRisk`, `whatIf`). Here they are only added up, and what can't be counted is named. An incomplete sum stays unknown.
  */
 import { coverOf } from '../../../base/cover.ts';
 import { abs, add, cmp, div, mul, neg, sub } from '../../../base/dec.ts';
@@ -95,14 +95,14 @@ export function byDanger(a: Row, b: Row): number {
 }
 
 export interface Sums {
-  readonly long: Dec;
-  readonly short: Dec;
-  readonly gross: Dec;
+  readonly long: Dec | null;
+  readonly short: Dec | null;
+  readonly gross: Dec | null;
   /** Long less short: below zero the whole is short. */
-  readonly net: Dec;
+  readonly net: Dec | null;
   /** Trades that count in a dollar of which the rate isn't known: they are in no sum here. */
   readonly apart: readonly Position[];
-  readonly bare: { readonly count: number; readonly value: Dec };
+  readonly bare: { readonly count: number; readonly value: Dec | null };
   readonly unsure: number;
   readonly unread: number;
   /** What all trades with a whole stop do from now if each fills at it. Null: one of them isn't known. `count`: how many there are. */
@@ -113,7 +113,7 @@ export interface Sums {
   readonly blind: number;
 }
 export function sumsOf(rows: readonly Row[], a: Account | null): Sums {
-  let [long, short, bare, ahead]: [Dec, Dec, Dec, Dec | null] = ['0', '0', '0', '0'];
+  let [long, short, bare, ahead]: [Dec, Dec, Dec | null, Dec | null] = ['0', '0', '0', '0'];
   let nearest: Position | null = null;
   const apart: Position[] = [];
   const count = { held: 0, bare: 0, unsure: 0, unread: 0 };
@@ -126,18 +126,20 @@ export function sumsOf(rows: readonly Row[], a: Account | null): Sums {
     const value = inDollars(p, abs(p.value), a);
     if (value === null) {
       apart.push(p);
+      if (r.guarded === 'bare') bare = null;
+      if (r.guarded === 'held') ahead = null;
       continue;
     }
     if (p.side === 'long') long = add(long, value);
     else short = add(short, value);
-    if (r.bare !== null) bare = add(bare, inDollars(p, r.bare, a)!);
+    if (bare !== null && r.bare !== null) bare = add(bare, inDollars(p, r.bare, a)!);
     if (r.guarded === 'held') ahead = ahead === null || r.ahead === null ? null : add(ahead, inDollars(p, r.ahead, a)!);
   }
   return {
-    long,
-    short,
-    gross: add(long, short),
-    net: sub(long, short),
+    long: apart.length ? null : long,
+    short: apart.length ? null : short,
+    gross: apart.length ? null : add(long, short),
+    net: apart.length ? null : sub(long, short),
     apart,
     bare: { count: count.bare, value: bare },
     unsure: count.unsure,

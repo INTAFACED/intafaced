@@ -44,7 +44,7 @@ const NO_MARKETS: readonly Market[] = [];
 /** The desk's own: nearer than a tenth, the engine counts a trade among those near their liquidation. */
 const CLOSE = '0.1';
 /** A whole track. Further away than this, the length says nothing more, and the figure beside it does. */
-const TRACK: Dec = '0.25';
+const TRACK = div('1', '4', 'half-up');
 /** Rows of a very large account are drawn once somebody asks for them. */
 const FIRST = 40;
 /** Fewer in a narrow box: an amount is never cut off to make room for another. */
@@ -264,10 +264,10 @@ function Totals({
   const s = useMemo(() => sumsOf(rows, a), [rows, a]);
   const own = a && wholeOf(a),
     /** A multiple of a part of it would read like that of all. */ whole = s.apart.length ? null : own?.equity;
-  const way = cmp(s.net, '0'),
+  const way = s.net === null ? null : cmp(s.net, '0'),
     near = s.nearest;
   const names = s.apart.map((x) => base(x.market)).join(', ');
-  const without = s.apart.length ? `Without ${names}: counted in another dollar` : undefined;
+  const without = s.apart.length ? `Conversion rate unavailable for ${names}` : undefined;
   const doubts = [s.unsure ? `${s.unsure} not certain` : '', s.unread ? `${s.unread} not checked` : ''].filter(Boolean).join(' · ');
   return (
     <div className="riskTotals" data-low={low || undefined}>
@@ -276,7 +276,7 @@ function Totals({
           <span className="muted">Not checked</span>
         ) : s.bare.count ? (
           <span className="warn">
-            {cash(s.bare.value)}{' '}
+            {s.bare.value === null ? 'Unknown' : cash(s.bare.value)}{' '}
             <small>
               in {s.bare.count}
               {!low && ` of ${rows.length}`}
@@ -302,12 +302,22 @@ function Totals({
           {near && !!s.blind && <small className="warn"> {s.blind} unknown</small>}
         </Stat>
       )}
-      <Stat name={low && way !== 0 ? (way > 0 ? 'Net long' : 'Net short') : 'Net'} title={without}>
-        {way === 0 ? 'Even' : `${way > 0 ? '▲' : '▼'}${low ? '' : way > 0 ? ' Long' : ' Short'} ${cash(abs(s.net))}`}{' '}
-        {!low && <small>{times(abs(s.net), whole)}</small>}
+      <Stat name={low && way !== null && way !== 0 ? (way > 0 ? 'Net long' : 'Net short') : 'Net'} title={without}>
+        {s.net === null || way === null
+          ? 'Unknown'
+          : way === 0
+            ? 'Even'
+            : `${way > 0 ? '▲' : '▼'}${low ? '' : way > 0 ? ' Long' : ' Short'} ${cash(abs(s.net))}`}{' '}
+        {!low && s.net !== null && <small>{times(abs(s.net), whole)}</small>}
       </Stat>
-      <Stat name="Gross" title={[`Long ${cash(s.long)}, short ${cash(s.short)}`, without].filter(Boolean).join('. ')}>
-        {cash(s.gross)} <small>{times(s.gross, whole)}</small>
+      <Stat name="Gross" title={without ?? `Long ${cash(s.long)}, short ${cash(s.short)}`}>
+        {s.gross === null ? (
+          'Unknown'
+        ) : (
+          <>
+            {cash(s.gross)} <small>{times(s.gross, whole)}</small>
+          </>
+        )}
       </Stat>
       {fresh && s.atStops.count > 0 && (
         <Stat
@@ -318,7 +328,7 @@ function Totals({
           }
           title={without}
         >
-          <span className={tone(s.atStops.ahead)}>{makes(s.atStops.ahead)}</span>
+          <span className={tone(s.atStops.ahead)}>{s.atStops.ahead === null ? 'Unknown' : makes(s.atStops.ahead)}</span>
         </Stat>
       )}
       {own?.equity && own.marginUsed && cmp(own.equity, '0') > 0 && (
@@ -330,7 +340,7 @@ function Totals({
         </Stat>
       )}
       {!!s.apart.length && (
-        <Stat name="Not in these sums" title={without}>
+        <Stat name="Missing rate" title={without}>
           <span className="warn">{names}</span>
         </Stat>
       )}

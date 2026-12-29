@@ -227,6 +227,8 @@ export function moveOf(id: MarketId, quotes: Quotes, days: Days, now: Time, span
 }
 
 export interface Asked {
+  /** A watchlist or position belongs to one particular listing, even when another trades more. */
+  exactListings?: boolean;
   markets: readonly Market[];
   quotes: Quotes;
   days: Days;
@@ -234,14 +236,14 @@ export interface Asked {
   span: Span;
   since: (id: MarketId) => Since | null;
 }
-/** Every future that takes orders and has a price. Of the same thing on two exchanges only the busier one. */
-export function rowsOf({ markets, quotes, days, now, span, since }: Asked): Row[] {
+/** Every future that takes orders and has a price. The public ranking keeps only the busiest listing per asset. */
+export function rowsOf({ markets, quotes, days, now, span, since, exactListings }: Asked): Row[] {
   const btc = moveOf(BTC, quotes, days, now, span),
     best = new Map<string, { m: Market; q: Quote; volume: number }>();
   for (const m of markets) {
     const q = quotes[m.id];
     if (!m.open || m.kind !== 'perp' || !q || positive(q.mark) === null) continue;
-    const key = `${m.group} ${m.base}`,
+    const key = exactListings ? m.id : `${m.group} ${m.base}`,
       volume = num(q.volume24h) ?? 0,
       other = best.get(key);
     if (!other || volume > other.volume) best.set(key, { m, q, volume });

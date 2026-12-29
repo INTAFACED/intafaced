@@ -84,6 +84,13 @@ test('strength is against bitcoin over the same time; unknown is null and last',
     for (const up of [true, false]) expect(sorted(rows, 'strength', up).at(-1)!.id).toBe('NEW-PERP');
   }
 });
+test('a position or watchlist can select either listing even when the public ranking only shows the busiest', () => {
+  const markets = [market('A-PERP'), market('xyz:A-PERP', { base: 'A' })];
+  const quotes = { 'A-PERP': quote({}), 'xyz:A-PERP': quote({ volume24h: '1' }) };
+  const ask = { markets, quotes, now: T0, days: {}, span: 1 as const, since: () => null };
+  expect(rowsOf(ask).map((row) => row.id)).toEqual(['A-PERP']);
+  expect(rowsOf({ ...ask, exactListings: true }).map((row) => row.id)).toEqual(['A-PERP', 'xyz:A-PERP']);
+});
 // Catches: a price move told as a change of open interest, and a note of last evening told as "1h".
 test('interest: a price that moves is no change, bounded', () => {
   const one = new Interest();
