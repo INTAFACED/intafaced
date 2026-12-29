@@ -1,0 +1,7 @@
+print('start', page.url());
+await t.go('/home'); await page.waitForTimeout(3000); print('home', page.url(), await page.locator('.ar').count());
+await t.go('/notifications'); await page.waitForTimeout(3000); print('notif', page.url(), await page.locator('.ar').count());
+await t.go('/home'); await page.waitForTimeout(3000); print('home2', page.url(), await page.locator('.ar').count());
+await page.keyboard.press('Control+k'); await page.waitForTimeout(1500); print('ctrlk', page.url(), await page.locator('.ar').count(), await page.getByRole('combobox').count());
+await t.snap('k');
+await page.keyboard.type('what needs me'); await page.waitForTimeout(3000); print('typed', page.url(), await page.locator('.ar').count(), (await page.locator('.found, .inkbody').allInnerTexts()).join('|').slice(0,300)); await t.snap('typed');
