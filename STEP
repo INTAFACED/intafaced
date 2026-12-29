@@ -1,3 +1,10 @@
-print(await t.close('ETH').catch(e=>'ERR '+e.message));
-await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).slice(0,500));
+await page.getByRole('button',{name:'Home'}).first().click();
+await page.waitForTimeout(3000);
+await page.getByRole('tab',{name:'Activity'}).click();
+await page.waitForTimeout(8000);
+print((await page.locator('body').innerText()).replace(/0x[0-9a-fA-F]{6,}\S*/g,'0x[..]').slice(0,1500));
+print(await t.snap('g-activity'));
+t = await home('phone'); page=t.page;
+await page.getByRole('tab',{name:'Activity'}).click().catch(e=>print('tab '+e.message.slice(0,200)));
+await page.waitForTimeout(8000);
+print(await t.snap('g-activity'));
