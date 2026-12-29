@@ -1,24 +1,5 @@
-const wrap = () => {
-  if (window.__wrapped) return; window.__wrapped = true;
-  const real = window.fetch.bind(window);
-  window.fetch = async (input, init) => {
-    const url = String(input?.url ?? input);
-    const mode = localStorage.getItem('__cut');
-    if (mode && /submit|by-client-id|orderByClientId/i.test(url)) {
-      const note = (s) => localStorage.setItem('__cutlog', (localStorage.getItem('__cutlog') || '') + s + ' ' + url.replace(/^https?:\/\/[^/]+/, '').replace(/0x[0-9a-fA-F]+/g, 'addr').slice(0, 90) + '\n');
-      if (/submit/i.test(url)) { const r = await real(input, init); await r.clone().text(); note('answered ' + r.status + ', lost:'); throw new TypeError('Failed to fetch'); }
-      note('lost:'); throw new TypeError('Failed to fetch');
-    }
-    return real(input, init);
-  };
-};
-await page.addInitScript(wrap);
-await page.evaluate(wrap);
-await page.evaluate(() => { localStorage.setItem('__cut', '1'); localStorage.removeItem('__cutlog'); });
-const d = page.getByRole('dialog').last();
-if (!(await d.getByRole('button', { name: 'Hold to buy BTC' }).isVisible())) await d.getByRole('button', { name: /^Review/ }).click();
-await d.getByRole('button', { name: 'Hold to buy BTC' }).click({ delay: 1300 });
-await page.waitForTimeout(12000);
-print((await d.innerText().catch(() => '(sheet gone)')).replace(/\n+/g, '|').split('|Bitcoin|Buy BTC')[1]?.slice(0, 700));
-print(await page.evaluate(() => localStorage.getItem('__cutlog')));
 await t.snap('coin-unanswered');
+print(await page.evaluate(() => [localStorage.getItem('__cut'), !!window.__wrapped]));
+print(await t.long ? '' : '');
+const b = await page.evaluate(async () => null);
+print(await page.evaluate(() => (document.querySelector('[role=dialog]')?.innerText ?? '').replace(/\n+/g,'|').slice(-700)));
