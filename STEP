@@ -1,0 +1,8 @@
+print(page.url());
+const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+const g = await ctx.newPage();
+await g.goto(new URL('/', page.url()).href, { waitUntil: 'load' });
+await g.waitForTimeout(3000);
+print((await g.locator('body').innerText()).slice(0, 1500));
+print(await g.evaluate(() => [...document.querySelectorAll('button,a[href],input')].slice(0, 40).map((e) => e.tagName + ':' + (e.getAttribute('aria-label') || e.innerText || e.placeholder || '').replace(/\s+/g, ' ').slice(0, 40) + (e.getAttribute('href') ? ' ' + e.getAttribute('href') : ''))));
+await ctx.close();
