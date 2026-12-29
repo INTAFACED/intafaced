@@ -1,4 +1,12 @@
 page = t.page;
+await page.keyboard.press('Control+k'); await kit.wait(800);
+const c = page.getByRole('combobox').first(); await c.fill('long tsla $80000 20x no stop'); await kit.wait(1500); await c.press('Enter'); await kit.wait(5000);
+const d = () => page.getByRole('dialog').last();
+print('REVIEW:', (await kit.squash(d())).slice(-800)); await t.snap('tsla-review-2');
+await d().getByRole('button',{name:/^Hold to/}).first().click({delay:1600}); await kit.wait(8000);
+print('AFTER:', (await kit.squash(d())).slice(-700)); await t.snap('tsla-bought-2');
+await page.keyboard.press('Escape'); await kit.wait(1000);
 await t.go('/home'); await kit.wait(4000);
-const h = await kit.squash(page.locator('body')); print('HOME head:', h.slice(0,700));
-await t.snap('home-now');
+const h = await kit.squash(page.locator('body'));
+print('HOME:', (h.match(/.{0,200}(worst|bad move|costing|auto-sell on drops|would close).{0,160}/ig)||[]).join(' || '));
+await t.snap('home-tsla-big');
