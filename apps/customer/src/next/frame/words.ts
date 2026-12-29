@@ -2,7 +2,7 @@
  * What is written on the desk before anything is known: its bar, the names of its boxes, its foot. Each word stands in the element that the desk itself
  * writes it in, so that the desk's own sheet puts both on the same pixels; `words.test.tsx` holds them together. No figure is among them.
  */
-import { type Desk, type Desks, desksOn, type SetUp, TOLD } from '../ui/desk/boxes/desks';
+import { type Desk, type Desks, desksOn, type SetUp, pinned, TOLD } from '../ui/desk/boxes/desks';
 import { type Kind, KINDS } from '../ui/desk/boxes/kinds';
 import type { Group, Rect } from '../ui/desk/boxes/layout';
 import { paths } from '../ui/desk/look/icons';
@@ -31,9 +31,9 @@ const more = (): HTMLElement => h('button', 'tool boxMore');
 /** Up to here a name is ours. One that a person gave is theirs, and is written only once the answer said that it is them. */
 const nameOf = (desk: SetUp, who: Who): string => (who !== undefined ? desk.name : desk.made ? TOLD[desk.made].name : '');
 
-export function bar({ desks, who, search }: Known, film: string | null): HTMLElement {
+export function bar({ desks, who, search }: Known, film: string | null, ultra = false): HTMLElement {
   const on = desksOn(desks).id,
-    shown = desks.all.filter((one) => one.id === on || one.made === 'trading' || one.made === 'focus' || one.id === film);
+    shown = pinned(desks, film, ultra);
   return h(
     'header',
     'topbar',

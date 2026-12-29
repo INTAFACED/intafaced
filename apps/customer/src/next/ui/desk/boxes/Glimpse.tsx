@@ -16,6 +16,8 @@ export const WHY: Record<string, string> = {
   orders: 'Not filled yet',
   history: 'Fills, closed trades',
   funding: 'Holding cost',
+  exposure: 'Liquidation and stops',
+  scanner: 'Strength and flows',
   strip: 'Price, 24h, volume',
 };
 
@@ -116,11 +118,11 @@ export function Glimpse({ kind }: { kind: string }) {
         <Tape market={market} />
       ) : kind === 'ticket' ? (
         <Sides />
-      ) : kind === 'watchlist' ? (
+      ) : kind === 'watchlist' || kind === 'scanner' ? (
         <Watched />
       ) : kind === 'account' ? (
         <Money />
-      ) : kind === 'positions' ? (
+      ) : kind === 'positions' || kind === 'exposure' ? (
         <Open />
       ) : kind === 'orders' ? (
         <Waiting />
