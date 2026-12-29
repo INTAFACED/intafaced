@@ -121,7 +121,8 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
           </svg>
           {on ? (
             <span className="a-tip" style={{ left: X(i! + 1), translate: `${(-100 * X(i! + 1)) / w}%` }}>
-              {longDay(on.at)}
+              {/* A narrow chart has room for the short name only; the list says the long one. */}
+              {w < 260 ? day(on.at) : longDay(on.at)}
               <b className={tone(on.cents)}>{cash(on.cents, true)}</b>
             </span>
           ) : null}
