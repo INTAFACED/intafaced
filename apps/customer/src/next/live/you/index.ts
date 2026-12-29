@@ -1,6 +1,5 @@
 /** The person's own part of the contract: how safe their account is, who is signed in, and what happened. What they can change comes later (`acts.ts`). */
 import type { Live } from '../../plug';
-import type { Person } from '../../plug/person';
 import type { ApiClient } from '../../../shared/api';
 import { all, derive, has, live, map, type Answer, type Get, type Store } from '../store';
 import { allowed, devices, endedAt, happened, hiddenMail, reach, security, standing } from './facts';
