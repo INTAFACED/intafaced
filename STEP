@@ -1,9 +1,7 @@
-const pat='**/assets/page-desk-BdJkIny2.js';
-await page.route(pat, r=>r.abort());
-await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(6000);
-await page.getByRole('button',{name:/ETH long.*its target.*0\.41/}).first().click(); await page.waitForTimeout(8000);
-const w=page.getByRole('button',{name:/What if I.d done it differently/});
-print('whatif', await w.count());
-if(await w.count()){ await w.first().click(); await page.waitForTimeout(9000);
- print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,500)); }
-await t.snap('desk-blocked-trade');
+await t.snap('stopped-laptop');
+await page.unroute('**/assets/page-desk-BdJkIny2.js');
+await page.getByRole('button',{name:'Open it again'}).click(); await page.waitForTimeout(10000);
+let s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print('after:', s.slice(0,300)); await t.snap('again-laptop');
+if(await page.getByRole('button',{name:'Open it again'}).count()){ await page.getByRole('button',{name:'Open it again'}).click(); await page.waitForTimeout(10000); s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print('after2:', s.slice(0,300)); }
+await page.getByText('← Activity').first().click().catch(e=>print('no back')); await page.waitForTimeout(3000);
+print('back to', page.url().replace(/^https?:\/\/[^/]+/,''));
