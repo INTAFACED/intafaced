@@ -261,6 +261,67 @@ describe('whose money it is', () => {
     expect(wallets()).toHaveLength(2);
   });
 
+  // Catches: a deposit already debited when the page opens, or still inside a delayed wallet reading.
+  it.each([
+    ['99', '60', '9998', {}],
+    ['100', '24', '9998', {}],
+    ['101', '24', '9998', {}],
+    ['102', '60', '9998', { failed: true }],
+    ['103', '60', '9998', { sure: false }],
+    ['104', '60', '9998', { way: 'in' }],
+    ['105', '60', '9998', { amount: '3.6' }],
+    ['106', '60', '9998', { hash: '0xother' }],
+    ['107', '60', '9998', { asset: 'ETH' }],
+    ['108', '60', '9998', { block: 0 }],
+    ['109', '60', '9998', { with: '0xwrong' }],
+    ['110', '60', '9998', { token: '0xother' }],
+  ] as const)('counts the transfer from block 100 once with a wallet at block %s', async (block, balance, total, row) => {
+    account('0xann', 'ann', '9938');
+    const token = '0xdollar';
+    const deposit = { chainId: 84532, token, asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+    w.answers.set('next-money-venue:ann', ok({ enabled: true, available: true, deposit }));
+    w.answers.set('wallet', ok({ block, rows: [{ symbol: 'USDC', token, amount: balance }], unread: [] }));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const transfer = {
+      hash: '0xabc',
+      id: 'wallet:0xabc:0',
+      token,
+      asset: 'USDC',
+      amount: '36',
+      at: Date.now(),
+      network: 'Test',
+      block: 100,
+      failed: false,
+      link: null,
+      way: 'out',
+      with: '0xdoor',
+      sure: true,
+      ...row,
+    };
+    w.answers.set('passage', ok({ network: 'Test', chainId: 84532, from: 0, coins: null, rows: [transfer], costs: [] }));
+    const money = await import('./index');
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: balance === '60' ? '9998' : '9962' } });
+    const deposits = w.readings.get('next-deposits:0xann')!;
+    const payment = { txHash: '0xABC', amount: '36', asset: 'USDC', depositRef: '1', seenAt: new Date().toISOString() };
+    deposits.set(ok([{ ...payment, status: 'confirming' }]));
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: total } });
+    if (block === '99') {
+      deposits.set(ok([{ ...payment, status: 'credited' }]));
+      w.readings.get('b:0xann')!.set(ok([{ asset: 'USDC', free: '9974', locked: '0', total: '9974' }]));
+      w.readings
+        .get('perps-account-summary:0xann')!
+        .set(ok({ asset: 'USDC', equity: '9974', free: '9974', usedMargin: '0', withdrawable: '9974' }));
+      expect(money.ownAccount.read()).toMatchObject({ value: { equity: '9974', everything: '9998' } });
+      const wallet = [...w.readings].find(([key]) => key.startsWith('next-wallet:'))![1];
+      wallet.set(ok({ block: '100', rows: [{ symbol: 'USDC', token, amount: '24' }], unread: [] }));
+      expect(money.ownAccount.read()).toMatchObject({ value: { equity: '9974', everything: '9998' } });
+      expect(money.holdings.read()).toMatchObject({
+        value: expect.arrayContaining([expect.objectContaining({ where: 'wallet', amount: '24' })]),
+      });
+    }
+  });
+
   // Catches: $11,235.72 for $10,002.16: a page opened just after a withdrawal had arrived counted it in the wallet and once more "on its way",
   // for as long as the exchange hadn't said that it was paid.
   it.each([

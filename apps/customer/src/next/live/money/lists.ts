@@ -85,7 +85,14 @@ export function passedOf(
   native: { symbol: string; decimals: number } | null,
   sure: { readonly has: ReadonlySet<string>; readonly name: string },
 ): Passed[] {
-  const base = { hash: low(row.hash), at: row.timestamp * 1000, network, failed: row.status !== 'success', link: null };
+  const base = {
+    block: row.blockHeight,
+    hash: low(row.hash),
+    at: row.timestamp * 1000,
+    network,
+    failed: row.status !== 'success',
+    link: null,
+  };
   const known = (token: string) => sure.has.has(low(token));
   return [
     ...row.transfers.flatMap((one, k): Passed[] =>
@@ -94,6 +101,7 @@ export function passedOf(
         : [
             {
               ...base,
+              token: low(one.token.address),
               id: `wallet:${base.hash}:${k}`,
               asset: known(one.token.address)
                 ? sure.name

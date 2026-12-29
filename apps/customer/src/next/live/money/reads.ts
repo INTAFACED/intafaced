@@ -255,9 +255,11 @@ export function wallet(get: Get): Network[] {
     const coins = state.value.rows.map(({ symbol, token, amount }): Coin => ({ asset: symbol, amount, sure: sure(token) }));
     const unlisted = listed !== null && !has(listed) ? [ANY_COINS] : [];
     const late = state.late || state.value.kept === true;
+    const block = Number(state.value.block);
     return {
       ...none({ value: coins, at: state.value.keptAt ?? state.at, ...(late ? { late } : {}) }),
       unread: [...state.value.unread, ...unlisted],
+      ...(!late && Number.isSafeInteger(block) && block > 0 ? { block } : {}),
     };
   });
 }

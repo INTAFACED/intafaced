@@ -38,6 +38,8 @@ export interface Trading {
   readonly orders: readonly Kept[];
 }
 export interface Network {
+  /** Block at which all the listed wallet balances were read. */
+  readonly block?: number;
   readonly chainId: number;
   readonly name: string;
   readonly coins: Answer<readonly Coin[]>;
