@@ -24,14 +24,20 @@ interface Step {
   /** It was traded, for dollars or for another coin. */
   readonly traded: boolean;
 }
+const unordered = new WeakSet<readonly Step[]>();
 /** What each move did to each coin in each place, the oldest first: how many came or went, and the dollars that were paid or got for them, with the fee and without. */
 function readSteps(moved: readonly Moved[]): Map<string, Step[]> {
   const all = new Map<string, Step[]>();
   for (const move of moved) {
     // what the network took is a cost of the move, counted with the fees. The coin it was paid in did nothing
     const legs = move.legs.filter((leg) => !leg.gas);
-    for (const key of new Set(legs.map(keyOf))) {
-      const own = legs.find((leg) => keyOf(leg) === key)!;
+    // Dollars help price the other legs, but none of the coin histories needs a dollar step of its own.
+    const seen = new Set<string>();
+    for (const own of legs) {
+      if (isDollar(own.asset)) continue;
+      const key = keyOf(own);
+      if (seen.has(key)) continue;
+      seen.add(key);
       const here = legs.filter((leg) => leg.where === own.where);
       const many = here.reduce((sum, leg) => (leg.asset === own.asset ? add(sum, leg.amount) : sum), ZERO);
       if (many === ZERO) continue;
@@ -54,7 +60,10 @@ function readSteps(moved: readonly Moved[]): Map<string, Step[]> {
       else all.set(key, [step]);
     }
   }
-  for (const steps of all.values()) steps.sort((a, b) => a.at - b.at);
+  for (const steps of all.values()) {
+    steps.sort((a, b) => a.at - b.at);
+    if (steps.some((step) => !Number.isFinite(step.at))) unordered.add(steps);
+  }
   return all;
 }
 const keyOf = (one: Pick<Holding, 'asset' | 'where'>) => `${one.where} ${one.asset}`;
@@ -67,9 +76,22 @@ function everyStep(moved: readonly Moved[]): ReadonlyMap<string, readonly Step[]
 }
 const stepsOf = (one: Of, moved: readonly Moved[]): readonly Step[] => everyStep(moved).get(keyOf(one)) ?? [];
 
+/** Steps are oldest first. A sale at exactly the cutoff belongs to yesterday. */
+function today(steps: readonly Step[], now: Time): readonly Step[] {
+  if (unordered.has(steps) || !Number.isFinite(now)) return steps.filter((step) => step.at > now - DAY);
+  let start = 0;
+  let end = steps.length;
+  while (start < end) {
+    const middle = (start + end) >>> 1;
+    if (steps[middle]!.at <= now - DAY) start = middle + 1;
+    else end = middle;
+  }
+  return start === 0 ? steps : steps.slice(start);
+}
+
 /** Some of it was sold in the last 24 hours. */
 export const soldInADay = (one: Of, moved: readonly Moved[], now: Time): boolean =>
-  !isDollar(one.asset) && stepsOf(one, moved).some((step) => step.at > now - DAY && step.traded && step.many < ZERO);
+  !isDollar(one.asset) && today(stepsOf(one, moved), now).some((step) => step.traded && step.many < ZERO);
 /**
  * What the coins that are there made in 24 hours, and those that were bought since then from what was paid for them. A coin that was sold meanwhile took its
  * share of that along: what the sale made isn't in here, or a few cents that are left of it would seem to have done it. Null: some of it came or
@@ -80,7 +102,7 @@ export function dayOf(one: Of, moved: readonly Moved[], now: Time): string | nul
   if (isDollar(one.asset)) return '0';
   const [value, price, change, amount] = [dec(one.value), dec(one.price), dec(one.change24h), dec(one.amount)];
   if (value === null || price === null || amount === null) return null;
-  const steps = stepsOf(one, moved).filter((step) => step.at > now - DAY);
+  const steps = today(stepsOf(one, moved), now);
   let held = steps.reduce<Scaled>((sum, step) => sub(sum, step.many), amount);
   const was = change === null || change <= -ONE ? null : ratio(price, add(ONE, change));
   if (held !== ZERO && was === null) return null;
@@ -109,8 +131,7 @@ interface Lot {
  */
 export function soldOf(moved: readonly Moved[]): ReadonlyMap<string, Scaled | null> {
   const made = new Map<string, Scaled | null>();
-  for (const [key, steps] of everyStep(moved)) {
-    if (isDollar(key.slice(key.indexOf(' ') + 1))) continue;
+  for (const steps of everyStep(moved).values()) {
     /** How many are there, and what they cost without fees. Null: not known. */
     let held: Scaled = ZERO;
     let cost: Scaled | null = ZERO;
@@ -135,12 +156,10 @@ export function soldOf(moved: readonly Moved[]): ReadonlyMap<string, Scaled | nu
   return made;
 }
 
-/** Since when it is held, at what average price, what it cost with its fees and what it gained. Null: some of it came another way. */
-export function boughtOf(one: Of, moved: readonly Moved[]): NonNullable<Holding['bought']> | null {
-  const [value, amount] = [dec(one.value), dec(one.amount)];
-  if (one.where !== 'trading' || one.onItsWay || isDollar(one.asset) || value === null || amount === null || amount <= ZERO) return null;
+// A quote changes the gain, never the purchase history. A new reading has its own array of steps.
+const lots = new WeakMap<readonly Step[], Lot | null>();
+function lotOf(steps: readonly Step[]): Lot | null {
   let lot: Lot | null = null;
-  const steps = stepsOf(one, moved);
   for (const step of steps) {
     if (step.paid === null) return null;
     if (step.many > ZERO) {
@@ -161,6 +180,20 @@ export function boughtOf(one: Of, moved: readonly Moved[]): NonNullable<Holding[
     const stays = (value: Scaled): Scaled => (value * left) / was.many;
     lot =
       compare(left, ROUNDED) <= 0 ? null : { at: was.at, many: left, cost: stays(was.cost), bare: stays(was.bare), size: stays(was.size) };
+  }
+  return lot;
+}
+
+/** Since when it is held, at what average price, what it cost with its fees and what it gained. Null: some of it came another way. */
+export function boughtOf(one: Of, moved: readonly Moved[]): NonNullable<Holding['bought']> | null {
+  const [value, amount] = [dec(one.value), dec(one.amount)];
+  if (one.where !== 'trading' || one.onItsWay || isDollar(one.asset) || value === null || amount === null || amount <= ZERO) return null;
+  const steps = stepsOf(one, moved);
+  if (!steps.length) return null;
+  let lot = lots.get(steps);
+  if (lot === undefined) {
+    lot = lotOf(steps);
+    lots.set(steps, lot);
   }
   if (!lot) return null;
   const off = sub(lot.many, amount);
