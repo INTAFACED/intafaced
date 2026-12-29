@@ -3,6 +3,7 @@ import type { Plugin, Rolldown } from 'vite';
 import { askEarly } from '../shared/early-question';
 import { askAhead } from './ask-ahead';
 import { watchFiles } from './late-files';
+import { comesNew } from './comes-new';
 import { NARROW, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
 
 /** The files that each page of the app starts with, beside those that every page needs. */
@@ -80,13 +81,29 @@ export const STILL = `function (desk, narrow, W, H) {
  * What runs in the head, before any file of the app is there: it asks who is signed in, and asks for the files of the page that this address opens.
  * Each file names the next one only once it runs, a step to the server every time, so all of them are asked for here, in one.
  */
-export const bootScript = (files: PageFiles, frame = '', sheets: readonly string[] = [], rest?: string, last?: string) => `(function () {
+export const bootScript = (
+  files: PageFiles,
+  frame = '',
+  sheets: readonly string[] = [],
+  rest?: string,
+  last?: string,
+  around: readonly string[] = [],
+) => `(function () {
   try {${askEarly}
   } catch (e) {}
   var files = ${JSON.stringify(files)};
   var narrow = Math.min(screen.width, screen.height) < ${NARROW} || innerWidth < ${NARROW};
   var path = location.pathname.replace(/(.)\\/+$/, '$1');
   var page = ${JSON.stringify(PAGES)}[path] || 'home';
+  // Somebody new is shown around first, over the desk that this ends at. What this visit keeps from now on says nothing about that any more.
+  var isNew = false;
+  if (!narrow) try {
+    isNew = window.__ifcAround = (${comesNew})(location, Object.keys(localStorage));
+    // It begins at the beginning, also where this tab was in the middle of it.
+    if (isNew) sessionStorage.removeItem('intafaced.next.around.at');
+    isNew = isNew || (/^[/](home|trade[/]futures)?$/.test(path) && sessionStorage.getItem('intafaced.next.around.at') !== null);
+  } catch (e) {}
+  if (isNew) page = 'desk';
   if (asked && page === 'desk' && !narrow) asked.begins = ${askAhead};
   if ((path === '/' || page === 'desk') && /[?&]from=film(&|$)/.test(location.search)) {
     // Read now: the app takes the film's words out of the address as soon as it starts.
@@ -177,7 +194,26 @@ export const bootScript = (files: PageFiles, frame = '', sheets: readonly string
   var letters = own.find(function (href) { return /[.]woff2$/.test(href); });
   // Until the files are here a frame of that page stands (\`next/frame/\`), for everybody who doesn't come from the film. The desk's asks for its other half
   // itself, and on a first visit for its letters. The name of this script is the version: it holds the names of all files.
-  if (is !== 'door' && !held) try {
+  if (isNew && !held) {
+    document.documentElement.classList.add('comes-new');
+    var first = document.createElement('script');
+    first.type = 'module';
+    first.crossOrigin = '';
+    first.src = ${JSON.stringify(around[0])};
+    first.setAttribute('fetchpriority', 'high');
+    // What it brings along is asked for with it.
+    ${JSON.stringify(around.slice(1))}.forEach(function (href) {
+      var beside = document.createElement('link');
+      beside.rel = 'modulepreload';
+      beside.setAttribute('fetchpriority', 'high');
+      beside.setAttribute('href', href);
+      document.head.append(beside);
+    });
+    document.head.append(first);
+    // Its words wait for the desk's own letters, so they never change their shape.
+    if (letters) try { document.fonts.add(new FontFace('Inter', 'url(' + letters + ')', { weight: '400 900' })); } catch (e) {}
+  }
+  if (is !== 'door' && !held && !isNew) try {
     ${frame}
     var desk = is === 'desk';
     lettered = deskFrame({
@@ -204,7 +240,7 @@ export const bootScript = (files: PageFiles, frame = '', sheets: readonly string
     hint.setAttribute('href', href);
     document.head.append(hint);
   }
-  if (!held) (${watchFiles})(!!window.__ifcFrame);
+  if (!held) (${watchFiles})(!!window.__ifcFrame || isNew);
 })();
 `;
 
@@ -222,6 +258,8 @@ const NEXT_PAGE: Readonly<Record<NextPage, RegExp>> = {
 const REST = /\/src\/next\/frame\/run\.ts$/;
 /** What shows somebody their own last picture. Only where one is kept, so a first visit never loads it. */
 const LAST = /\/src\/next\/frame\/last-run\.ts$/;
+/** The welcome to somebody new. Nobody else ever loads it. */
+const AROUND = /\/src\/next\/ui\/around\/first-run\.ts$/;
 
 /** The letters each page writes with. Until they are there it shows no figure, and by itself a browser asks for them only once the first word is laid out. */
 const LETTERS: Readonly<Record<NextPage, readonly string[]>> = {
@@ -414,9 +452,23 @@ export function pageBoot(small: (script: string) => string = (script) => script,
       if (late) return this.error(`page-boot: the desk's frame needs ${late}, so it would stand no sooner than the app itself`);
       const lasts = filesOf(bundle, LAST).scripts;
       if (lasts.length > 1) return this.error(`page-boot: the last picture needs ${lasts.join(', ')}, so it would come a step later`);
+      const firsts = filesOf(bundle, AROUND).scripts;
+      if (firsts.length > 2)
+        return this.error(
+          `page-boot: the welcome needs ${firsts.join(', ')}. It stands before the app, so nothing of the app may come with it`,
+        );
       // In the order in which the desk loads them: those of every page first.
       const sheets = [...start, ...pages.desk].filter((name) => name.endsWith('.css'));
-      const source = small(bootScript(pages, await frame(), sheets, rest && base + rest, lasts[0] && base + lasts[0]));
+      const source = small(
+        bootScript(
+          pages,
+          await frame(),
+          sheets,
+          rest && base + rest,
+          lasts[0] && base + lasts[0],
+          firsts.map((name) => base + name),
+        ),
+      );
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });
       // Every page needs these, so they stand in the page itself: a browser asks for them before any script has run.

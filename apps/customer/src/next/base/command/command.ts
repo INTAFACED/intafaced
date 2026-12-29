@@ -473,7 +473,7 @@ export class Command {
       ...(over ? { hint: null } : {}),
       acts: row ? actsOf(this.seen, row) : [],
       ghost: s.text && more ? more.slice(s.text.length) : '',
-      missing: missing(this.plug),
+      missing: missing(this.plug, s.text),
       loading: loading(this.plug),
     });
     this.follow(s.rows);
@@ -560,7 +560,7 @@ export class Command {
     }
     const menu = this.s.menu && !names.has(this.s.menu.row.id) ? null : this.s.menu;
     if (same) {
-      if (loading(this.plug) !== this.s.loading || missing(this.plug).length !== this.s.missing.length) this.show({});
+      if (loading(this.plug) !== this.s.loading || missing(this.plug, this.s.text).length !== this.s.missing.length) this.show({});
       else this.s = { ...this.s };
       return;
     }

@@ -1,0 +1,98 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { around } from '../../base/around.ts';
+import first, { largest } from './first.ts';
+import Around, { large } from './index.tsx';
+
+const partial = <T,>(one: Partial<T>): T => one as T;
+let root: Root | null = null;
+const ahead = () => document.getElementById('around-ahead');
+const stands = async () => {
+  const at = document.body.appendChild(document.createElement('div'));
+  around.show();
+  root = createRoot(at);
+  await act(async () => root!.render(<Around />));
+};
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  // happy-dom's own `cancel` leaves an error behind; a browser's doesn't.
+  Element.prototype.animate = () => partial<Animation>({ pause: () => undefined, cancel: () => undefined });
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('No line here')));
+  // No film plays here.
+  HTMLMediaElement.prototype.canPlayType = () => '';
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  around.over();
+  document.body.replaceChildren();
+  localStorage.clear();
+  sessionStorage.clear();
+  delete window.__ifcAroundTaken;
+  vi.unstubAllGlobals();
+});
+
+// Catches: a first picture that isn't the one the window begins with, so that the welcome jumps as soon as the app is here.
+it('is the very picture that the window begins with', async () => {
+  await first();
+  const drawn = ahead()!.querySelector('.ar-window')!;
+  expect([...drawn.children].map((one) => one.className)).toEqual(['pane', 'edge', 'edge wide', 'rim', 'ar-inside']);
+  const told = (from: Element) =>
+    [...from.children].map((one) => [one.tagName, one.textContent, Object.fromEntries([...one.attributes].map((a) => [a.name, a.value]))]);
+  const before = told(ahead()!.querySelector('.ar-hello')!);
+  await stands();
+  expect(ahead()).toBeNull();
+  expect(told(document.querySelector('.ar-hello')!)).toEqual(before);
+  expect(document.querySelector('.ar')!.classList).not.toContain('comes');
+});
+
+it.each([
+  [1440, 900, 2],
+  [1710, 980, 2],
+  [1280, 720, 1],
+  [5120, 1440, 1],
+])('has the window’s size at %i × %i, %i dots a point', (w, h, dots) => {
+  vi.stubGlobal('innerWidth', w);
+  vi.stubGlobal('innerHeight', h);
+  vi.stubGlobal('devicePixelRatio', dots);
+  expect(largest()).toBeCloseTo(large(), 9);
+});
+
+// Catches: a press on the welcome before the app is here that goes lost.
+it.each([
+  ['Get started', 'Your desk, your way'],
+  ['', 'Welcome to INTAFACED'],
+])('“%s” pressed before the app is here counts once it is', async (press, then) => {
+  await first();
+  for (const one of ahead()!.querySelectorAll('button')) if (one.textContent === press) one.click();
+  await stands();
+  const now = [...document.querySelectorAll('.ar h1')].filter((one) => !one.closest('[inert]'));
+  expect(now.map((one) => one.textContent)).toEqual([then]);
+});
+
+// Catches: the welcome for new people that shows itself for a moment to somebody who signed in elsewhere before.
+it.each([
+  ['somebody signed in', '', 200, false],
+  ['nobody anybody knows', '', 401, true],
+  ['somebody signed in whose link asks for it', '?around', 200, true],
+])('comes, or doesn’t, to %s', async (_who, search, status, comes_) => {
+  vi.stubGlobal('__ifcAsked', { answer: Promise.resolve(new Response(null, { status })) });
+  vi.stubGlobal('location', { search });
+  await first();
+  expect(!!ahead()).toBe(comes_);
+});
+
+it('goes out of the way of the page’s own word that something is missing', async () => {
+  await first();
+  document.body.append(Object.assign(document.createElement('div'), { id: 'stopped' }));
+  await vi.waitFor(() => expect(ahead()).toBeNull());
+});
+
+// Catches: a welcome that comes after the app has decided, lies over it and is never taken away.
+it('stays away once the app has decided without it', async () => {
+  around.takesOver();
+  await first();
+  expect(ahead()).toBeNull();
+});

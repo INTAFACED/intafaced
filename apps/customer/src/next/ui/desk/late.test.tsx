@@ -521,3 +521,30 @@ test('the desk checks the displayed order again at the press and only changes th
   await press();
   expect(review.mock.calls).toEqual([[{ do: 'change order', orderId: 'a', size: '1' }]]);
 });
+
+// Catches: somebody who only looks around asks for a trade, and gets "Connect the wallet you trade with first" with nothing but the way back.
+test('a visitor learns what the trade comes to, and gets the door', async () => {
+  refuses = { refused: 'next.no_wallet', words: 'TEST wallet first' };
+  const visitor = {
+    ...plug,
+    who: live({ as: 'visitor', name: null, blocked: null }) as never,
+    markets: live([{ id: 'ETH-PERP', base: 'ETH', sizeStep: '0.0001', priceStep: () => '0.1' }]) as never,
+    quote: () => live({ mark: '1538.4' }) as never,
+  };
+  const goes = vi.fn();
+  const eth = { ...buy, market: 'ETH-PERP', size: { in: 'risk', amount: '100' }, stop: '1516', target: '1590' } as Draft;
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={visitor}>
+        <Shell.Provider value={{ review: () => {}, popup, tell: () => {}, go: goes, market: 'ETH-PERP' } as never}>
+          <Review draft={eth} close={() => {}} accepted={() => {}} />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  await pass(500);
+  expect(said()).toContain('About 4.4642 ETH. If the price falls to your stop at 1,516.0, that loses about $100.00, before fees.');
+  await press();
+  expect(goes).toHaveBeenCalledWith('door');
+  expect(sent).toEqual([]);
+});

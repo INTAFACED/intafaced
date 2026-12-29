@@ -51,6 +51,7 @@ import { several } from './several.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
 import { amountOf, describe, meaning } from './words.ts';
+import { around } from '../around.ts';
 import { keys } from '../keys.ts';
 
 // ---------------------------------------------------------------- what the product gives
@@ -250,14 +251,27 @@ export const val = <T>(k: Known<T> | undefined): T | null => (k && 'value' in k 
 const watched = lastPress();
 const list = <T>(l: Live<readonly T[]> | undefined): readonly T[] => (l ? val(l.read()) : null) ?? NONE;
 export const marketsOf = (plug: Plug): Shelf => shelf(list(plug.markets));
-export const placesOf = (h: Host): readonly Place[] => (typeof h.places === 'function' ? h.places() : h.places) ?? NONE;
+/** From every room, so no room has to name it. */
+const AROUND: Place = {
+  id: 'around',
+  title: 'Show me around',
+  kind: 'help',
+  also: 'tour intro onboarding welcome start guide how does this work learn tutorial first steps new here',
+  go: () => around.show(),
+};
+export const placesOf = (h: Host): readonly Place[] => {
+  const own = (typeof h.places === 'function' ? h.places() : h.places) ?? NONE;
+  return around.offers() ? [...own, AROUND] : own;
+};
 
 /** What the box can't tell right now. An empty list must never look like "you have nothing". */
-export function missing(plug: Plug): string[] {
+export function missing(plug: Plug, typed = ''): string[] {
   const out: string[] = [];
   // Somebody who isn't signed in has nothing here that failed: there is one step to take, and it is the first row.
   // Over an account that somebody only looks at, its trades stand right there: a sign-in shows no more of them.
   const looks = plug.mode === 'watching' ? plug.borrowed : undefined;
+  // The account of a typed address opens without one.
+  if (ADDRESS.test(typed.trim()) && plug.markets.read().is !== 'unknown' && val(plug.who.read())?.as === 'visitor') return [];
   if (looks || val(plug.who.read())?.as === 'visitor')
     return plug.markets.read().is === 'unknown'
       ? ['The markets can’t be read right now.']
@@ -1496,6 +1510,29 @@ function start(s: Seen, names: Shelf): readonly Group[] {
     inHere = positions.find((p) => p.market === s.here),
     all = steps(s).map((x) => x.row),
     first = ['step:undo', 'step:next', 'step:mine'];
+  // What nobody finds alone: a line for each, until the person has one of their own.
+  const line = (text: string | undefined, note: string): Row | null =>
+    text ? row(s, `more:${text}`, text, note, { is: 'more', line: text }) : null;
+  const waits = plug.waits && val(plug.waits.read()),
+    base = here?.kind === 'perp' && here.open ? here.base.toLowerCase() : 'btc',
+    // Without an account no order can wait or go out, but a desk can be built and a trade worked out. That is what somebody new meets first, before the door.
+    visitor = val(plug.who.read())?.as === 'visitor',
+    desks = ['10 charts majors 15m', `${base} 1m 15m 4h with book`].filter((text) => saidRow(s, text)),
+    typed = (
+      visitor
+        ? [
+            ...desks.map((text) => line(text, 'Builds this desk')),
+            desks.length ? line(`long ${base} risk $100 stop 2%`, 'Works out the size') : null,
+          ]
+        : [
+            waits && !waits.length ? line(plug.waits!.look('if ', s.here)?.next[0], 'Waits until it happens') : null,
+            s.mine.kept.words.some((w) => 'line' in w)
+              ? null
+              : line(`long ${base} $500 stop 1% target 2%`, `Your own word with ${keys('mod+S')}`),
+          ]
+    ).filter((r): r is Row => !!r),
+    typeIt = (): void => void (typed.length && plug.mode !== 'watching' && out.push({ title: 'Type it', rows: typed }));
+  if (visitor) typeIt();
   add('here', [here ? marketRow(s, here, names.by) : null, inHere ? positionRow(s, inHere, names.by) : null]);
   // A loss that ends at a stop is his own choice: it comes first only when it is a tenth of the account. It is always there when he asks.
   add('now', [
@@ -1505,30 +1542,7 @@ function start(s: Seen, names: Shelf): readonly Group[] {
       .filter((d) => d.kind !== 'stop' || d.fix)
       .map((d) => dangerRow(s, d, names.by)),
   ]);
-  // What nobody finds alone: a line for each, until the person has one of their own.
-  const line = (text: string | undefined, note: string): Row | null =>
-    text ? row(s, `more:${text}`, text, note, { is: 'more', line: text }) : null;
-  const waits = plug.waits && val(plug.waits.read()),
-    base = here?.kind === 'perp' && here.open ? here.base.toLowerCase() : 'btc',
-    // Without an account no order can wait or go out, but a desk can be built.
-    visitor = val(plug.who.read())?.as === 'visitor',
-    desk = `${base} 1m 15m 4h with book`;
-  if (plug.mode !== 'watching')
-    out.push(
-      ...[
-        (visitor
-          ? [saidRow(s, desk) ? line(desk, 'Builds this desk') : null]
-          : [
-              waits && !waits.length ? line(plug.waits!.look('if ', s.here)?.next[0], 'Waits until it happens') : null,
-              s.mine.kept.words.some((w) => 'line' in w)
-                ? null
-                : line(`long ${base} $500 stop 1% target 2%`, `Your own word with ${keys('mod+S')}`),
-            ]
-        ).filter((r): r is Row => !!r),
-      ]
-        .filter((rows) => rows.length)
-        .map((rows) => ({ title: 'Type it', rows })),
-    );
+  if (!visitor) typeIt();
   add('yours', [...positions.map((p) => positionRow(s, p, names.by)), ...list(plug.orders).map((o) => orderRow(s, o, names.by))]);
   add('word', s.mine.kept.words.flatMap((w) => ('line' in w ? [wordRow(s, w)] : [])).reverse());
   add('often', [

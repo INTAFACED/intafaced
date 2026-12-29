@@ -717,10 +717,11 @@ export class Stage implements Drawn {
     this.last = now;
     const dpr = sharpOf(this.host.ownerDocument.defaultView ?? window);
     if (this.needMeasure || dpr !== this.dpr) {
-      // Measured until its box stands: a glide ends without a word from the ResizeObserver.
+      // Its box stands nowhere yet: a glide ends without a word from the ResizeObserver, so it is measured once now and again when the box stands.
       const glides = !!this.host.closest('.box')?.getAnimations?.().length;
-      this.needMeasure = glides;
-      this.measure(glides);
+      if (!glides || !this.glides || this.host.clientWidth !== this.w || this.host.clientHeight !== this.h || dpr !== this.dpr)
+        this.measure(glides);
+      this.needMeasure = this.glides = glides;
     } else {
       this.updateGutter();
     }
@@ -735,8 +736,8 @@ export class Stage implements Drawn {
       else more = true;
       this.back = this.live = this.over = true;
     }
-    // Before somebody sees the page nothing walks to its place: it stands there.
-    const still = this.ears.still || opensAhead();
+    // Before somebody sees the page nothing walks to its place: it stands there. Nor while its box is on the way: one thing moves, and is drawn once.
+    const still = this.ears.still || this.glides || opensAhead();
     const near = (ms: number) => (still ? 1 : 1 - Math.exp(-passed / ms));
     if (this.bar !== this.barTo) {
       const next = this.bar * (this.barTo / this.bar) ** near(45);
@@ -828,6 +829,8 @@ export class Stage implements Drawn {
   private dx = 0;
   private dy = 0;
   private needMeasure = true;
+  /** Its box was on the way at the last picture. */
+  private glides = false;
   private gutterKey = '';
   private updateGutter(): void {
     const last = this.stands?.at ?? (this.feed.list.length ? this.exact(this.feed.list.at(-1)?.c ?? 1) : '1');
@@ -842,7 +845,17 @@ export class Stage implements Drawn {
     );
   }
   /** `glides`: its box is on the way to its place (`glide`), and the browser shows it moved and stretched. Only its own pixels say its size. */
-  private measure(glides: boolean): void {
+  private measure(moves: boolean): void {
+    // The same where the whole desk is shown smaller, or grows out of that (`ui/around/grow.ts`). Nobody says when it stands, so the next picture asks again.
+    const desk = this.host.closest('.summit'),
+      small = !!desk && (desk.classList.contains('in-around') || !!desk.getAnimations?.().length),
+      glides = moves || small;
+    if (small)
+      this.win.requestAnimationFrame(() => {
+        if (!this.attached) return;
+        this.needMeasure = true;
+        wake(this, this.win);
+      });
     const w = this.host.clientWidth,
       h = this.host.clientHeight,
       d = sharpOf(this.host.ownerDocument.defaultView ?? window);

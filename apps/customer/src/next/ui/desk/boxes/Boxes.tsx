@@ -28,8 +28,7 @@ import { madeOf, useBox } from '../chart';
 import { type Box, kinds, type Link } from './desks';
 import { KINDS } from './kinds';
 import { type Group, groups, type Id, ids, type Rect, stand } from './layout';
-import { glide, Hand } from './hand';
-import { place } from './place';
+import { Hand } from './hand';
 import { roomOf } from '../../../base/size';
 import { boxOf, type Now, Store } from './store';
 import { BoxMenu, Mark } from './BoxMenu';
@@ -481,43 +480,35 @@ export function useToTrade() {
 }
 function Slot({
   id,
+  kind,
   rect,
   shown,
   full,
   host,
-  gliding,
 }: {
   id: Id;
+  kind: string;
   rect: Rect;
   shown: boolean;
   full: boolean;
   host: HTMLElement;
-  gliding: boolean;
 }) {
   const { hand } = useBench(),
-    ref = useRef<HTMLDivElement>(null),
-    was = useRef<Rect | null>(null);
+    ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
     el.append(host);
     hand.slots.set(id, el);
     return () => {
       hand.slots.delete(id);
+      hand.glide.drop(id, el, host);
     };
   }, [host, hand, id]);
   // The four numbers are the place; the object around them is new at every draw.
   const { x, y, w, h } = rect;
   useLayoutEffect(() => {
-    const el = ref.current!,
-      old = was.current,
-      rect = { x, y, w, h };
-    place(el, rect);
-    if (gliding && shown && (!old || old.x !== rect.x || old.y !== rect.y || old.w !== rect.w || old.h !== rect.h)) {
-      if (old) glide(el, old, rect);
-      else if (was.current === null) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
-    }
-    was.current = shown ? rect : null;
-  }, [x, y, w, h, shown, gliding]);
+    hand.glide.put(id, ref.current!, kind, shown ? { x, y, w, h } : null);
+  }, [hand, id, kind, x, y, w, h, shown]);
   return <div className={'box' + (full ? ' fills' : '')} data-box={id} ref={ref} hidden={!shown} />;
 }
 /** A box in a window of its own. It comes home when that window closes. */
@@ -626,6 +617,18 @@ export function Desk() {
   useEffect(() => {
     if (w) settled.current = stood;
   }, [stood, w]);
+  // Nor does a desk that the account brings, or what goes to a window of its own, stands there or comes home.
+  const last = useRef({ now, brought: store.brought }),
+    { away } = now;
+  useLayoutEffect(() => {
+    const was = last.current.now,
+      byHand = last.current.brought === store.brought;
+    last.current = { now, brought: store.brought };
+    const root = ref.current!,
+      here = root.ownerDocument === document;
+    hand.glide.go(root, here && byHand && was.away === away, !gliding);
+  });
+  useEffect(() => hand.glide.listen(ref.current!.ownerDocument.defaultView ?? window), [hand]);
   useLayoutEffect(() => {
     store.face(market, lent);
   }, [store, market, lent]);
@@ -670,8 +673,8 @@ export function Desk() {
                 <Slot
                   key={id}
                   id={id}
+                  kind={desk.boxes[id]!.kind}
                   host={host(id)}
-                  gliding={gliding}
                   full={fills}
                   shown={now.full ? fills : g.on === id}
                   rect={fills ? { x: 0, y: 0, w: area.w, h: area.h } : rects.groups.get(g.g)!}

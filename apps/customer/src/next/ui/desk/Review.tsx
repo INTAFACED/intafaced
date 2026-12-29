@@ -1,4 +1,5 @@
 import { orderEditProblem } from '../../base/order-edit.ts';
+import { aboutSize } from '../../base/about-size.ts';
 import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
@@ -1363,6 +1364,23 @@ const READ_MS = 400;
 const SLOW = 3000;
 /** Where something just couldn't be read, the same order is reviewed again after this long. */
 const SOON = 1200;
+/** Nobody is signed in: what this trade comes to, and the way to an account. */
+function Looks({ draft }: { draft: Draft }) {
+  const p = usePlug(),
+    id = 'market' in draft ? (draft.market ?? '') : '',
+    m = useMarket(id),
+    quote = val(useFeed(useMemo<Live<Quote>>(() => (id ? p.quote(id) : NOT_YET), [p, id]))),
+    about = aboutSize(draft, m, quote);
+  return (
+    <GuestDoor
+      says={
+        about && m && draft.do === 'open'
+          ? `About ${units(about.size)} ${m.base}. If the price ${draft.side === 'long' ? 'falls' : 'rises'} to your stop at ${price(about.stop, m)}, that loses about ${cash(about.risk)}, before fees. Sign in to check it and send it.`
+          : 'Sign in to check it and send it. Prices and charts here are live.'
+      }
+    />
+  );
+}
 /** No review yet. What the person can allow right here is the button, and then the same order is reviewed again: nothing is typed twice. */
 function NotYet({ draft, why, close, again }: { draft: Draft; why: Refused; close: () => void; again: () => void }) {
   const [asking, ask] = useState(false),
@@ -1444,7 +1462,8 @@ export function Review({
   const [sealed, setSealed] = useState<Reviewed | Refused | null>(null),
     [busy, setBusy] = useState(false),
     [out, result] = useState<Outcome | null>(null);
-  const changed = useReviewChanged(p, busy || !!out),
+  const visits = useVisits(),
+    changed = useReviewChanged(p, busy || !!out),
     dismiss = changed && !busy && !out;
   useEffect(() => {
     if (dismiss) close();
@@ -1705,7 +1724,11 @@ export function Review({
       {!sealed ? (
         <Checking hold={revision === 0 ? hold : undefined} />
       ) : 'refused' in sealed ? (
-        <NotYet draft={draft} why={sealed} close={close} again={refresh} />
+        visits && sealed.refused === 'next.no_wallet' ? (
+          <Looks draft={draft} />
+        ) : (
+          <NotYet draft={draft} why={sealed} close={close} again={refresh} />
+        )
       ) : late ? (
         <Late told={late} draft={draft} close={close} />
       ) : out ? (
