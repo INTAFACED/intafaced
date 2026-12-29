@@ -1,0 +1,12 @@
+await page.goto('https://app.local-test.invalid/home');
+await page.waitForTimeout(12000);
+const kept = () => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => /next\.list/.test(k)).map((k) => [k, localStorage[k].length])));
+await t.both('/home');
+await page.goto('https://app.local-test.invalid/trade'); await page.waitForTimeout(6000);
+print(JSON.stringify(await kept()));
+await page.goto('https://app.local-test.invalid/home');
+await page.waitForFunction(() => document.querySelectorAll('canvas.small').length > 0, undefined, { timeout: 20000 });
+print('small charts ' + (await page.evaluate(() => document.querySelectorAll('canvas.small').length)));
+await page.waitForTimeout(6000);
+await t.both('/home');
+print(JSON.stringify(await kept()));
