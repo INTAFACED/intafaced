@@ -1,6 +1,2 @@
-t = await home('laptop'); page=t.page;
-await t.go('/home'); 
-await page.getByRole('button',{name:/^(Open the desk|Desk)/}).first().click(); await page.waitForTimeout(5000);
-const url=page.url(); print(url.replace(/^https?:\/\/[^/]+/,''));
+await page.getByRole('button',{name:'Allow trading'}).click(); await page.waitForTimeout(8000);
 print(await t.long('BTC', 600, { leverage: 2 }).catch(e=>'ERR '+e.message.slice(0,300)));
-await t.snap('40-long-again');
