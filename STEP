@@ -1,4 +1,4 @@
-await page.getByText('What if I’d done it differently?').click();
-await page.waitForTimeout(12000);
-await t.snap('replay');
-const txt=(await page.locator('body').innerText()).replace(/\n+/g,' | ').replace(/trader_\w+/g,'t'); print(txt.slice(0,1800));
+await page.getByText('What is estimated').first().click();
+await page.waitForTimeout(1500);
+await t.snap('estimated');
+print((await page.getByRole('dialog', { name: 'What is estimated' }).or(page.locator('[aria-label="What is estimated"]')).first().innerText()).replace(/\n+/g,' | '));
