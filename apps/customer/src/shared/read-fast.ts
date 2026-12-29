@@ -14,7 +14,18 @@ type Read = (value: unknown) => unknown;
 type Payload = Parameters<$ZodType['_zod']['run']>[0];
 /** One of a type's own rules. `fn`: it is a plain question about the value (`refine`). */
 interface Rule {
-  def: { type?: string; when?: ((payload: Payload) => boolean) | undefined; fn?: (value: unknown) => unknown };
+  def: {
+    type?: string;
+    check?: string;
+    format?: string;
+    pattern?: RegExp;
+    value?: number;
+    minimum?: number;
+    maximum?: number;
+    inclusive?: boolean;
+    when?: ((payload: Payload) => boolean) | undefined;
+    fn?: (value: unknown) => unknown;
+  };
   check(payload: Payload): unknown;
 }
 /** What zod keeps about a type, as far as this reader looks at it. */
@@ -86,9 +97,12 @@ function typeOf(schema: $ZodType): Read | null {
     case 'object':
       return objectOf(def.shape!, def.catchall);
     case 'union': {
-      // The first way that fits. Where only one may fit, or a field says which one it is, zod looks for itself.
+      // The first way that fits. Where only one may fit, zod looks for itself.
       if (def.inclusive === false) return null;
-      const ways = def.options!.map(readerOf);
+      const options = def.options!;
+      const tagged = taggedUnionOf(options);
+      if (tagged) return tagged;
+      const ways = options.map(readerOf);
       return (v) => {
         for (const way of ways) {
           const got = way(v);
@@ -156,6 +170,81 @@ function objectOf(shape: Readonly<Record<string, $ZodType>>, catchall: $ZodType 
   };
 }
 
+/** Dispatches a union of objects sharing a literal/enum discriminator key (e.g. `known: true | false`, `status`) in O(1). */
+function taggedUnionOf(options: readonly $ZodType[]): Read | null {
+  if (options.length < 2) return null;
+  const shapes: Readonly<Record<string, $ZodType>>[] = [];
+  for (const opt of options) {
+    const d = defOf(opt);
+    if (d.type !== 'object' || !d.shape) return null;
+    shapes.push(d.shape);
+  }
+  for (const key of Object.keys(shapes[0]!)) {
+    const byVal = new Map<unknown, Read>();
+    let ok = true;
+    for (let i = 0; i < options.length; i++) {
+      const field = shapes[i]![key];
+      if (!field) {
+        ok = false;
+        break;
+      }
+      const fd = defOf(field);
+      const vals = field._zod.values;
+      if ((fd.type !== 'literal' && fd.type !== 'enum') || !vals || vals.size === 0 || (fd.checks && fd.checks.length > 0)) {
+        ok = false;
+        break;
+      }
+      const read = readerOf(options[i]!);
+      for (const val of vals) {
+        if (byVal.has(val)) {
+          ok = false;
+          break;
+        }
+        byVal.set(val, read);
+      }
+      if (!ok) break;
+    }
+    if (ok && byVal.size >= options.length) {
+      return (v) => {
+        if (typeof v !== 'object' || v === null || Array.isArray(v)) return NOT;
+        const read = byVal.get((v as Record<string, unknown>)[key]);
+        return read ? read(v) : NOT;
+      };
+    }
+  }
+  return null;
+}
+
+type FastCheck = (v: unknown) => boolean;
+function fastRuleOf(rule: Rule): FastCheck | null {
+  const { type: kind, check, format, pattern, value, minimum, maximum, inclusive, when, fn } = rule.def;
+  if (!when && fn && kind === 'custom') {
+    return (v) => {
+      const said = fn(v);
+      return Boolean(said) && !(said instanceof Promise);
+    };
+  }
+  if (!when && pattern instanceof RegExp && !pattern.global && !pattern.sticky) {
+    return (v) => typeof v === 'string' && pattern.test(v);
+  }
+  if (!when && format === 'safeint') {
+    return (v) => typeof v === 'number' && Number.isSafeInteger(v);
+  }
+  if (!when && check === 'greater_than' && typeof value === 'number') {
+    return inclusive ? (v) => typeof v === 'number' && v >= value : (v) => typeof v === 'number' && v > value;
+  }
+  if (!when && check === 'less_than' && typeof value === 'number') {
+    return inclusive ? (v) => typeof v === 'number' && v <= value : (v) => typeof v === 'number' && v < value;
+  }
+  if (check === 'min_length' && typeof minimum === 'number') {
+    return (v) => (typeof v === 'string' || Array.isArray(v)) && v.length >= minimum;
+  }
+  if (check === 'max_length' && typeof maximum === 'number') {
+    return (v) => (typeof v === 'string' || Array.isArray(v)) && v.length <= maximum;
+  }
+  return null;
+}
+
 function make(schema: $ZodType): Read {
   const { _zod } = schema,
     type = typeOf(schema);
@@ -164,17 +253,33 @@ function make(schema: $ZodType): Read {
   const rules: Rule[] = (defOf(schema).checks ?? []).map((c) => c._zod);
   if (_zod.traits.has('$ZodCheck') && 'check' in _zod) rules.unshift(_zod as Rule);
   if (!rules.length) return type;
+  const compiled = rules.map((rule) => ({ rule, fast: fastRuleOf(rule) }));
+  if (compiled.every((c) => c.fast !== null)) {
+    const fns = compiled.map((c) => c.fast!);
+    if (fns.length === 1) {
+      const f0 = fns[0]!;
+      return (value) => {
+        const is = type(value);
+        return is === NOT || !f0(is) ? NOT : is;
+      };
+    }
+    return (value) => {
+      const is = type(value);
+      if (is === NOT) return NOT;
+      for (let i = 0; i < fns.length; i++) if (!fns[i]!(is)) return NOT;
+      return is;
+    };
+  }
   return (value) => {
     const is = type(value);
     if (is === NOT) return NOT;
     let payload: Payload | null = null;
-    for (const rule of rules) {
-      const { type: kind, when, fn } = rule.def;
-      if (!when && fn && !payload && kind === 'custom') {
-        const said = fn(is);
-        if (!said || said instanceof Promise) return NOT;
+    for (const { rule, fast } of compiled) {
+      if (fast && !payload) {
+        if (!fast(is)) return NOT;
         continue;
       }
+      const { when } = rule.def;
       payload ??= { value: is, issues: [] };
       if (when && !when(payload)) continue;
       if (rule.check(payload) instanceof Promise || payload.issues.length) return NOT;

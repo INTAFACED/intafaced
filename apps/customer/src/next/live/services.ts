@@ -10,7 +10,7 @@ import { pageSession } from '../../features/session/page-session';
 import { heldReadSeconds, venueApi, type VenueApi, type VenueStatus, type VenueUp } from '../../features/trade/venue-api';
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
 import { liveMarks } from '../../features/trade/venue/live-updates';
-import { clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
+import { asOfOf, clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
 import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
 import { chosenOf } from './chosen';
 import { keeper } from './kept';
@@ -119,9 +119,16 @@ export function read<T>(
   const one = venueRead(key, load, everyMs, live, retryMs, keepsLastAnswer);
   let made: Reading<T> = { data: null, failure: null, at: 0 };
   let of: string | null = null;
+  let lastSnap: ReturnType<typeof one.getSnapshot> | undefined;
+  let clockBumped = false;
+  let activeStop: (() => void) | null = null;
   const readingNow = (): Reading<T> => {
-    const { data, failure, unsure = false, live: up = false } = one.getSnapshot();
-    const stamp = clockOf(data as { asOf: string } | null).asOf();
+    const snap = one.getSnapshot();
+    if (activeStop !== null && snap === lastSnap && !clockBumped) return made;
+    lastSnap = snap;
+    clockBumped = false;
+    const { data, failure, unsure = false, live: up = false } = snap;
+    const stamp = asOfOf(data as { asOf: string } | null);
     if (
       made.data === data &&
       made.failure === failure &&
@@ -136,7 +143,6 @@ export function read<T>(
     return (made = { data, failure, at, ...(unsure ? { unsure } : {}), ...(up ? { up } : {}) });
   };
   let watchers = new Set<() => void>();
-  let activeStop: (() => void) | null = null;
   let lingerTimer: ReturnType<typeof setTimeout> | null = null;
   let flushSelf: (() => void) | null = null;
   let watchScope = scopeVersion;
@@ -151,6 +157,7 @@ export function read<T>(
     for (const watcher of Array.from(watchers)) if (watchers.has(watcher)) watcher();
   };
   const newer = () => {
+    clockBumped = true;
     if (watchers.size === 0) return;
     const now = readingNow();
     if (now === told) return;

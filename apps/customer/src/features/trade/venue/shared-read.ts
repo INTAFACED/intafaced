@@ -981,6 +981,12 @@ function stampWith(entry: Entry, stamp: string | null) {
 const stampOf = (data: unknown) => (plain(data) && typeof data.asOf === 'string' ? data.asOf : null);
 
 /** The clock of the read an answer came from: it moves on while the figures stay the same. */
+export function asOfOf(answer: { asOf: string } | null | undefined): string | null {
+  if (!answer) return null;
+  const entry = answers.get(answer);
+  return entry && entry.snapshot.data === answer && entry.asOf ? entry.asOf : answer.asOf;
+}
+
 export function clockOf(
   answer: { asOf: string } | null | undefined,
   entry = answer ? answers.get(answer) : undefined,
