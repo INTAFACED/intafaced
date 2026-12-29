@@ -1,0 +1,3 @@
+print(await t.long('BTC', 1000, { stop: 55000 }));
+await t.snap('01-long');
+print(await page.locator('.ledger').first().innerText());
