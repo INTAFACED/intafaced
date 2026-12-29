@@ -1,0 +1,3 @@
+print(await t.long('ETH', 1000, { stop: '3%', leverage: 5 }));
+await t.snap('long');
+print((await page.locator('body').innerText()).slice(-1500));
