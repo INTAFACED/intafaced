@@ -1,17 +1,16 @@
-// a press just as the key turns by itself, a sell, and switching it off again
 const act = ()=>kit.squash(page.locator('.orderAction'));
 const raw = async()=>{const b=await kit.venueBook(user);return b.orders.length+' orders, '+b.positions.length+' positions'};
 const dl = async()=>JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('dialog,[role=dialog]')].filter(e=>e.checkVisibility()).map(e=>e.innerText.slice(0,160))));
 const note=()=>kit.squash(page.locator('.notices'));
+await page.keyboard.press('Escape'); await kit.wait(400);
+print('close', (await t.close('BTC')).slice(0,160)); await page.keyboard.press('Escape'); await kit.wait(1200);
 const form = page.getByRole('form',{name:'Order for BTC-PERP',exact:true}), cta=page.locator('.orderAction .cta');
 const size=form.getByRole('textbox',{name:'Size'}), lim=form.getByRole('textbox',{name:'Limit price'}), st=form.getByRole('checkbox',{name:/^Auto-(sell|close)$/});
-await form.getByRole('button',{name:/^limit$/i}).click(); if(await st.isVisible()&&await st.isChecked()) await st.setChecked(false);
-await size.fill('300'); await lim.fill('43000'); await kit.wait(1500); print('H key', await act(), '|', await raw());
-await page.evaluate(()=>document.activeElement?.blur?.()); await page.keyboard.press('Enter'); await kit.wait(2000);
-print('H Enter from anywhere else opens:', await dl(), await raw()); await page.keyboard.press('Escape'); await kit.wait(500);
-await page.keyboard.press('m'); await kit.wait(300); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter'); await kit.wait(1800);
-print('I stop by key while one-click is on opens:', await dl(), await raw()); await page.keyboard.press('Escape'); await kit.wait(500); await page.keyboard.press('Escape');
-await kit.btn(page,'Desk settings').first().click(); await kit.wait(800); print('J settings', (await dl()), await kit.squash(page.getByText('One-click trading').locator('xpath=ancestor::*[contains(@class,"facts")][1]'))); await t.snap('7-switch-in-settings');
-await page.getByRole('switch',{name:/One-click/}).or(page.getByRole('checkbox',{name:/One-click/})).or(page.getByRole('button',{name:/One-click/})).first().click(); await kit.wait(600);
-print('J off:', await note()); await page.keyboard.press('Escape'); await kit.wait(600);
-print('K key', await act()); await cta.click(); await kit.wait(2000); print('K press', await dl(), await raw()); await t.snap('8-off-review-is-back');
+const fill = async(z,p)=>{ await form.getByRole('button',{name:/^limit$/i}).click(); if(await st.isChecked()) await st.setChecked(false); await size.fill(z); await lim.fill(p); await kit.wait(1500); };
+await fill('300','42900'); print('L off:', await act(), await raw()); await t.snap('8-off-review-is-back');
+await cta.click(); await kit.wait(1800); print('L press:', (await dl()).slice(0,200), await raw()); await page.keyboard.press('Escape'); await kit.wait(500);
+await page.keyboard.press('Control+k'); await page.keyboard.type('one-click trading',{delay:20}); await kit.wait(800); await page.keyboard.press('Enter'); await kit.wait(500); await kit.btn(page,'Turn it on').click(); await kit.wait(700);
+print('M on, open ticket at once:', await act());
+await page.evaluate(()=>document.activeElement?.blur?.()); await page.keyboard.press('Enter'); await kit.wait(1800); print('M Enter from elsewhere:', (await dl()).slice(0,120), await raw()); await page.keyboard.press('Escape'); await kit.wait(500);
+await page.reload(); await page.waitForSelector('.orderAction .cta',{timeout:40000}); await kit.wait(2500); await fill('300','42900'); print('N after a reload:', await act());
+await page.evaluate(()=>{const b=document.querySelector('.orderAction .cta'); b.click(); b.click(); b.click();}); await kit.wait(3500); print('N three presses in one moment:', await note(), await dl(), await raw());
