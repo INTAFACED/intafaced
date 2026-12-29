@@ -1,0 +1,16 @@
+// Trades until what is free ends in half a cent or more: only there did the old rounding say a cent too much.
+const exact = () => page.evaluate(() => [...document.querySelectorAll('data')].find((e) => e.parentElement?.closest('div,p,li')?.textContent.startsWith('Available'))?.value);
+let free = '';
+for (const [coin, usd] of [['BTC', 1000], ['SOL', 300], ['ETH', 400], ['SOL', 170], ['ETH', 230], ['BTC', 700], ['SOL', 90]]) {
+  await t.long(coin, usd);
+  await page.waitForTimeout(700);
+  free = (await exact()) ?? '';
+  if (Number((free.split('.')[1] ?? '').padEnd(3, '0')[2]) >= 5) break;
+}
+print('EXACTLY FREE', free);
+const p = await open('phone');
+print('PHONE REVIEW', await p.long('XRP', 500, { send: false }));
+await p.snap('phone-review');
+await p.go('/money');
+print('PHONE MONEY', (await p.page.locator('.money').first().innerText()).replace(/\s+/g, ' ').slice(0, 300));
+await p.snap('phone-money');
