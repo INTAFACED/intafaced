@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:/^TSLA 3/}).first().click();
-await t.draws(30);
-await t.snap('desk-tsla');
-print((await page.locator('body').innerText()).slice(-1500));
-print((await page.locator('button:visible, input:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText||e.getAttribute('placeholder')||e.name||'').replace(/\s+/g,' ').trim()).filter(Boolean))).filter(x=>!/^\S+ [\d,.]+ [+−]/.test(x)).join(' | ').slice(0,1500));
+await page.keyboard.press('Control+k');
+await page.keyboard.type('long tsla $1000 no stop');
+await t.draws(30); await page.waitForTimeout(1500);
+await t.snap('cmd');
+print((await page.locator('[role=dialog]').allInnerTexts()).join('\n').slice(0,1200));
