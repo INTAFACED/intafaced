@@ -1,10 +1,10 @@
-await page.reload(); await page.waitForTimeout(4000);
-await t.go('/trade/futures');
-print(await t.close('BTC'));
-print(await t.close('ETH'));
-print(await t.long('SOL', 1500));
-await kit.price('SOL', 141); await page.waitForTimeout(3000);
-print(await t.close('SOL'));
+print(kit.bookLine(await kit.venueBook(user)));
 print(await t.out(500));
-await page.waitForTimeout(12000);
+await page.waitForTimeout(15000);
 print(await t.back(200));
+await page.waitForTimeout(5000);
+await t.go('/money'); await page.waitForTimeout(4000);
+await t.snap('11-money');
+print((await page.locator('main, .summit').first().innerText()).replace(/\s+/g,' ').slice(0,3000));
+print('buttons', await page.getByRole('button').filter({visible:true}).allInnerTexts());
+print('links', await page.getByRole('link').filter({visible:true}).allInnerTexts());
