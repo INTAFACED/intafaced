@@ -1,0 +1,4 @@
+await t.both('/home');
+await t.both('/coin/BTC');
+await t.both('/money/activity');
+await t.both('/trade/futures');
