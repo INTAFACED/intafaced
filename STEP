@@ -1,6 +1,12 @@
-t = await home('phone'); page = t.page;
-await page.goto('https://desks.local-test.invalid/#invite=Fj0jXqui475hIJ15');
-await page.waitForTimeout(6000);
-await t.snap('g-invite');
-const s = await page.locator('body').ariaSnapshot();
-print(s.split('\n').filter(l=>/button|heading|dialog/.test(l)).slice(0,60).join('\n'));
+t = await home('phone'); page = t.page; await page.goto('https://desks.local-test.invalid/#invite=Fj0jXqui475hIJ15'); await page.waitForTimeout(5000);
+const btns = async () => (await page.locator('body').ariaSnapshot()).split('\n').filter(l=>/button|heading|dialog/.test(l) && !/USD|Coin|[A-Z]{3,} \d/.test(l)).slice(0,30).join('\n');
+await page.getByRole('button', { name: 'Join and approve the fee' }).click();
+for (let i = 0; i < 4; i++) {
+  await page.waitForTimeout(5000);
+  const yes = page.getByRole('button', { name: /^(Sign in|Sign|Approve|Sign the fee|Allow)$/ }).last();
+  if (await yes.isVisible().catch(()=>false)) { await t.snap(`g-ask-${i}`); print('wallet asks, pressing', await yes.innerText()); await yes.click(); }
+}
+await page.waitForTimeout(4000);
+await t.snap('g-joined');
+print((await page.locator('body').innerText()).slice(0,1500));
+print(await btns());
