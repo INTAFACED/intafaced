@@ -1123,7 +1123,7 @@ function riskOfCoins(plug: Plug, lying: readonly Holding[]) {
 }
 
 export const asksRisk = (text: string): boolean =>
-  /\b(how much|what)\b.*\b(can|could|might|would|do) i (still |\w+ly )?(lose|risk)\b(?!.*\bif\b)|\b(my|total|at) risk\b|\bam i risking\b|\bworst case\b|\bif (all |every |my )+stops? (fires?|hits?|get hit)\b|\bmax(imum)? loss\b|\bhow (risky|safe|much risk)\b/i.test(
+  /\b(how much|what)\b.*\b((can|could|might|would|do) i|(can|could|might|would) my [\w-]+( (trades?|positions?|long|short))?) (still |\w+ly )?(lose|risk)\b(?!.*\bif\b)|\b(my|total|at) risk\b|\bam i risking\b|\bworst case\b|\bif (all |every |my )+stops? (fires?|hits?|get hit)\b|\bmax(imum)? loss\b|\bhow (risky|safe|much risk)\b/i.test(
     text,
   );
 /** "How much can I lose": from now on, to every stop. */

@@ -755,6 +755,8 @@ test.each(['Home', 'desk', 'phone'])('on the %s no guess, wish or plan is answer
   for (const [text, answer] of [
     ['How much might I realistically lose this week?', 'no auto-sell'],
     ['How much can I lose?', 'no auto-sell'],
+    ['How much can my BTC lose?', 'no auto-sell'],
+    ['What could my BTC trade lose this week?', 'no auto-sell'],
     ['How much would a trade cost me?', 'What things cost here'],
   ] as const) {
     type(text);
