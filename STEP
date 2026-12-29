@@ -1,12 +1,6 @@
-await page.getByRole('button', { name: /^Done/ }).click(); await kit.wait(1500);
-const led = () => page.locator('.desk [data-box="positions1"]').innerText().then(s=>s.replace(/\n/g,' ').slice(0,260));
-const acct = () => page.locator('.desk [data-box="account1"]').innerText().then(s=>s.replace(/\n/g,' '));
-for (let i = 1; i <= 2; i++) {
-  await page.getByText('Home', { exact: true }).first().click(); await kit.wait(5000);
-  if (i === 1) print(await t.snap('home-with-position'));
-  await page.getByText('Desk', { exact: true }).last().click(); await kit.wait(5000);
-  print(i, await led()); print(await acct()); print(await boxes());
-}
-print(await t.snap('position-after-return'));
-await t.close('BTC');
-await kit.wait(4000); print(await led());
+await page.keyboard.press('Escape'); 
+const p = await home('phone'); await kit.wait(6000);
+print(await p.snap('home'));
+print(await p.page.getByText('Desk', { exact: true }).count(), await p.page.locator('.desk:visible').count());
+for (const to of ['Markets','Money','Activity','Home']) { await p.page.getByText(to, { exact: true }).last().click(); await kit.wait(2500); print(to, p.page.url().replace(/^https?:\/\/[^/]+/,''), await p.page.evaluate(() => [document.scrollingElement.scrollWidth, innerWidth])); }
+print(await p.snap('home-back'));
