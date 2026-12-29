@@ -1,3 +1,4 @@
+import { recordedOffered } from '../../../base/recorded';
 import { guestTitle } from '../parts/guest-title';
 import { PreviewCanvas, usePreviewMarket } from '../ChartPreview';
 // Any box can be anything, and it stays where I put it.
@@ -237,7 +238,7 @@ export function useName(id: Id) {
       const step = (b.chosen as { step?: string } | undefined)?.step;
       return base(marketOf(b, n, market)) + (step ? ' ' + step : '');
     }
-    return (guest && b ? guestTitle(b.kind) : undefined) ?? part?.name ?? 'Box';
+    return (guest && b ? guestTitle(b.kind, recordedOffered()) : undefined) ?? part?.name ?? 'Box';
   });
 }
 function Tab({ id, g }: { id: Id; g: Group }) {

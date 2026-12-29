@@ -369,7 +369,9 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
         <Head
           name={
             <>
-              <b>{guest && online && !(isPositions ? ps : os) ? guestTitle(isPositions ? 'positions' : 'orders') : type}</b>
+              <b>
+                {guest && online && !(isPositions ? ps : os) ? guestTitle(isPositions ? 'positions' : 'orders', recordedOffered()) : type}
+              </b>
               <small className="tally">
                 {type === 'Positions'
                   ? visible.is === 'known'

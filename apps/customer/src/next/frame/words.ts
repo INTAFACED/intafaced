@@ -4,7 +4,6 @@
  */
 import { type Desk, type Desks, desksOn, type SetUp, pinned, TOLD } from '../ui/desk/boxes/desks';
 import { guestTitle } from '../ui/desk/parts/guest-title';
-import { recordedOn } from '../base/recorded';
 import { type Kind, KINDS } from '../ui/desk/boxes/kinds';
 import type { Group, Rect } from '../ui/desk/boxes/layout';
 import { paths } from '../ui/desk/look/icons';
@@ -99,7 +98,8 @@ export function inBox(g: Group, { desk, who, market, times: all }: Known, { w }:
   const own = desk.boxes[g.on]!,
     kind = own.kind as Kind,
     is = KINDS[kind],
-    guest = who === null && recordedOn(),
+    // The guest labels are plain words. Replay settings come with the app, outside this first paint.
+    guest = who === null,
     panelName = (k: Kind) => (guest ? guestTitle(k) : undefined) ?? KINDS[k].name,
     coin = market.split(':').pop()!.split('-')[0]!,
     shows = Object.values(desk.boxes).filter((one) => KINDS[one.kind as Kind].market),
