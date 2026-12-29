@@ -1,7 +1,16 @@
-for (const to of [2950, 3080]) {
-  await t.long('ETH', 2000, { stop: false });
-  await kit.price('ETH', to);
-  print(await t.close('ETH'));
-  await kit.clock(new Date(Date.now() + 86400e3).toISOString());
-  await page.reload();
+await t.long('ETH', 2000, { stop: false }); await kit.price('ETH', 2990); await t.close('ETH');
+await t.go('/activity');
+const days = page.locator('.a-cal .a-day > button');
+print('days', await days.count());
+const crosses = () => page.evaluate(() => {
+  const tip = document.querySelector('.a-tip'), line = document.querySelector('.a-course .l'), box = document.querySelector('.a-course').getBoundingClientRect();
+  if (!tip || !line) return 'no tip or line';
+  const r = tip.getBoundingClientRect(), n = line.getTotalLength(), m = line.getScreenCTM(); let hits = 0;
+  for (let i = 0; i <= n; i++) { const p = line.getPointAtLength(i).matrixTransform(m); if (p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom) hits++; }
+  return `${tip.innerText.replace(/\s+/g, ' ')}: line points inside the words ${hits}; words ${Math.round(r.left - box.left)}..${Math.round(r.right - box.left)} of ${Math.round(box.width)}`;
+});
+for (let i = 0; i < await days.count(); i++) {
+  await days.nth(i).click(); await page.mouse.move(700, 895); await kit.wait?.(300);
+  print(i, await crosses()); await t.snap('day-' + i);
+  await days.nth(i).click(); 
 }
