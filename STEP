@@ -1,4 +1,7 @@
-await page.getByRole('button', { name: /Buy/ }).first().click(); await page.waitForTimeout(3000);
-await t.snap('after-buy');
-print((await page.locator('body').innerText()).slice(0,900));
-print(await page.getByRole('dialog').allInnerTexts().then(a=>a.join(' | ').slice(0,1200)));
+t = await home('phone'); page = t.page;
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(6000);
+const b = page.getByRole('button', { name: /^BitcoinBTC.*Buy/ });
+print(await b.count());
+if (await b.count()) { await b.first().scrollIntoViewIfNeeded(); await b.first().click(); await page.waitForTimeout(3000); }
+await t.snap('after-row');
+print(await page.getByRole('button').allInnerTexts().then(a=>a.join(' | ').slice(0,900)));
