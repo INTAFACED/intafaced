@@ -1,7 +1,2 @@
-await page.getByRole('button', { name: 'Borrow a public account' }).first().click();
-for (const s of [5, 25, 40]) {
-  await page.waitForTimeout(s*1000);
-  const x = await page.locator('main').first().innerText().catch(()=>page.locator('body').innerText());
-  print('--- +' + s, x.slice(0, 1800));
-}
-await t.snap('home-borrowed');
+print(page.url());
+print((await page.locator('body').innerText()).slice(0, 2500));
