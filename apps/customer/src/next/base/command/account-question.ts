@@ -15,6 +15,7 @@ import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { inOurWords } from './our-words.ts';
 import { answer } from './typed.ts';
+import { besideNames, besideOf, type BesideNow } from './beside.ts';
 import { room, sendMoney } from './deeds.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
@@ -172,11 +173,12 @@ function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | unde
   }
 }
 
-function read(s: Seen, q: Question): Row {
+function read(s: Seen, names: Shelf, q: Question): Row {
   const p = s.plug,
     now = s.now();
   const who = current(p.who);
   const facts: QuestionFacts = { now };
+  let beside: BesideNow = [];
   let from: Live<unknown> | undefined,
     line: Line | null = null;
   // Until all of it is here nothing is an answer: neither "I can’t tell" nor anything that sounds like a finding about the account.
@@ -189,6 +191,10 @@ function read(s: Seen, q: Question): Row {
     const a = current(p.account);
     facts.positions = current(p.positions);
     facts.orders = current(p.orders);
+    if (PICTURED.has(q.intent) && facts.positions?.length) {
+      beside = besideOf(p, names, facts.positions);
+      facts.owns = besideNames(beside);
+    }
     facts.dangers = current(p.dangers);
     facts.equity = a?.inTrading === undefined ? accountAmount(a, 'equity') : a.inTrading;
     facts.backingEquity = behindEach(a, facts.positions ?? []);
@@ -417,6 +423,8 @@ function read(s: Seen, q: Question): Row {
         facts,
         { market: answer.market, stake: spoke, leads: stop !== null },
         answer.is !== 'cant tell' ? 'said' : reads ? 'reading' : 'unknown',
+        false,
+        beside,
       )
     : null;
   // Every trade has its stop and nothing is left to do about it: the next thing one asks, with the same picture.
@@ -458,7 +466,7 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
     for (const alt of (s.alternatives?.() ?? []).map((one) => inOurWords(one))) {
       if (alt === text) continue;
       const other = questionOf(alt);
-      if (!primary && (other || soundsLikeQuestion(alt))) return read(s, unknown);
+      if (!primary && (other || soundsLikeQuestion(alt))) return read(s, names, unknown);
       if (
         primary &&
         other &&
@@ -468,18 +476,18 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
           other.move !== primary.move ||
           other.limits !== primary.limits)
       )
-        return read(s, unknown);
+        return read(s, names, unknown);
     }
   }
-  if (primary?.intent === 'unknown') return read(s, primary);
+  if (primary?.intent === 'unknown') return read(s, names, primary);
   if (primary && !scoped(names, text)) {
-    const theirs = lookedAtAnswer(s.plug, primary, s.now());
+    const theirs = lookedAtAnswer(s.plug, names, primary, s.now());
     if (theirs) return theirs;
     // Keep exact legacy reads. Of everything they have there is one answer, and it says where it lies too.
     const all = primary.intent === 'balance' && !primary.trading;
     if (!all && ['balance', 'result', 'fees', 'funding', 'withdrawable', 'liquidation'].includes(primary.intent) && answer(s, names, text))
       return null;
-    const own = read(s, primary);
+    const own = read(s, names, primary);
     return besideTheirs(s.plug) ? { ...own, title: `${primary.de ? 'Dein eigenes Konto' : 'Your own account'}: ${own.title}` } : own;
   }
   if (
@@ -490,6 +498,6 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
     !/^what if\b/i.test(text) &&
     !answer(s, names, text)
   )
-    return read(s, unknown);
+    return read(s, names, unknown);
   return null;
 }
