@@ -1,10 +1,5 @@
-t = await home('phone'); page = t.page;
-await page.getByRole('button', { name: 'Buy', exact: true }).first().click(); await page.waitForTimeout(2500);
-await page.getByRole('dialog').last().getByRole('button', { name: /^Bitcoin/ }).first().click(); await page.waitForTimeout(5000);
-await page.getByRole('textbox', { name: 'You pay' }).fill('1000'); await page.waitForTimeout(3000);
-const allow = page.getByRole('button', { name: 'Allow trading' }); print('allow', await allow.count());
-if (await allow.count()) { await allow.click(); await page.waitForTimeout(12000); await t.snap('phone-after-allow'); }
-const body = async () => (await page.locator('body').innerText()).match(/Buy Bitcoin[\s\S]{0,900}|Review[\s\S]{0,700}/)?.[0].replace(/\n+/g,' | ');
-print(await body());
-const r = page.getByRole('button', { name: 'Review', exact: true });
-if (await r.count()) { await r.click({timeout:8000}).catch(e=>print('click failed')); await page.waitForTimeout(5000); await t.snap('phone-review'); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/(Buy [0-9.]+ BTC)[\s\S]{0,600}/)?.[0]); }
+print(await t.close('BTC'));
+await page.waitForTimeout(8000);
+await t.go('/money').catch(()=>{}); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600));
+print(String(t.out).slice(0,200));
