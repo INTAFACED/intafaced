@@ -1,4 +1,7 @@
-const c = page.getByRole('combobox', { name: 'Search or say what to do' });
-await c.click(); await c.fill('what does a trade cost'); await page.waitForTimeout(5000);
-await t.snap('search-cost');
-const txt = await page.locator('body').innerText(); const i = txt.indexOf('Buying a coin'); print(i<0?'NO "Buying a coin" line':txt.slice(Math.max(0,i-500), i+200));
+t = await home('phone'); page = t.page;
+await page.goto(new URL('/coin/BTC', page.url()).href); await page.waitForTimeout(6000);
+await page.getByRole('dialog').getByRole('button', { name: 'Buy', exact: true }).first().click(); await page.waitForTimeout(3000);
+await t.snap('buy-screen');
+const d = page.getByRole('dialog').last();
+print((await d.innerText()).split('Bitcoin\n').pop().slice(0,900));
+print(await d.getByRole('button').allInnerTexts());
