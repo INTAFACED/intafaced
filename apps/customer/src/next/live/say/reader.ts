@@ -61,7 +61,9 @@ import { onEvery } from './on-every';
 import { resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
 import { ordinaryIn } from '../../base/command/everyday';
 import { wished } from '../../base/command/wished';
-import { factOf } from './facts';
+import { asPlain } from '../../base/command/shared-words';
+import { count, ENGLISH, factOf, GERMAN } from './facts';
+import { toldUnread, unread } from './cover-unread';
 import { wideFact } from './facts-more';
 import { theirFact } from './facts-theirs';
 import { corrects, eitherIn } from './restate';
@@ -608,7 +610,13 @@ function inFigures(s: Mine, look: Look, all: readonly Market[], asTyped: string,
 /** What was understood, held once more against the words that were really typed. */
 function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, here: MarketId | null, owns: boolean): Said {
   const now = inFigures(s, look, all, asTyped, here, owns, talkedOnce(s, look, all, asTyped, here, owns));
-  if (now.heard?.fact) return now;
+  if (now.heard?.fact) {
+    const { fact } = now.heard,
+      words = fact.own
+        ? toldUnread(s, asTyped, fact.words, count(GERMAN, asPlain(asTyped)) > count(ENGLISH, asPlain(asTyped)))
+        : fact.words;
+    return words === fact.words ? now : { ...now, heard: { ...now.heard, fact: { ...fact, words } } };
+  }
   if (takenBack(asTyped)) return standing({ wants: [], sure: 2 });
   if (unmeant(asTyped)) return standing({ wants: [], sure: 0 });
   if (now.heard?.wants.some((x) => x.is === 'ask')) {
@@ -620,7 +628,7 @@ function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, he
       return standing({ wants: [{ is: 'ask', words: GOES_ALONG, next: [] }], sure: 2 });
     // What stands beside a question is held to the same words.
     const beside = now.heard.wants.flatMap((x) => (x.is === 'ask' ? [] : [x.is === 'order' ? lineOf(x.said.draft, x.line) : x.line])),
-      wrong = beside.length ? grounds(s, all, asTyped, spelled(asTyped), beside) : null;
+      wrong = beside.length ? (unread(s, all, asTyped, beside, []) ?? grounds(s, all, asTyped, spelled(asTyped), beside)) : null;
     if (wrong) return standing({ wants: [{ is: 'ask', words: wrong.words, next: [] }], sure: 2 });
     return { ...now, heard: whole(s, look, all, asTyped, now.heard, (one) => sayCore(s, look, all, one, null, owns ? { owns } : {})) };
   }
@@ -631,7 +639,12 @@ function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, he
       : [];
   if (!lines.length)
     return heldHow(asTyped) && !now.draft ? standing({ wants: [{ is: 'ask', words: HELD_HOW.words, next: [] }], sure: 2 }) : now;
-  const speaks = grounds(s, all, asTyped, spelled(asTyped), lines);
+  const drafts = now.heard
+      ? now.heard.wants.flatMap((x) => (x.is === 'order' && x.said.draft ? [x.said.draft] : []))
+      : now.draft
+        ? [now.draft]
+        : [],
+    speaks = unread(s, all, asTyped, lines, drafts) ?? grounds(s, all, asTyped, spelled(asTyped), lines);
   return speaks ? standing({ wants: [{ is: 'ask', words: speaks.words, next: speaks.next ?? [] }], sure: 2 }) : now;
 }
 function talkedOnce(s: Mine, look: Look, all: readonly Market[], asTyped: string, here: MarketId | null, owns: boolean): Said {

@@ -316,7 +316,10 @@ export const RUNNING_COST =
   /(?<!\p{L})(?:cost|costs|pay|paying|charged?|kostet|kosten|zahle?n?)(?!\p{L}).*(?<!\p{L})(?:(?:per|a|each|every|pro|am|jeden) (?:day|hour|week|tag|stunde|woche)|overnight|über nacht)(?!\p{L})|(?<!\p{L})(?:funding|finanzierung\p{L}*)(?!\p{L})/iu;
 export function factOf(s: Mine, look: Look, all: readonly Market[], asked: string): Fact | null {
   // "Wie viel Link hab ich": the coin, by its longer name.
-  const sentence = asked.replace(/(?<=(?<!\p{L})(?:wie ?viele?|how (?:many|much)|my|meine?) )link(?!\p{L})/iu, 'Chainlink');
+  const sentence = asked
+    .replace(/(?<=(?<!\p{L})(?:wie ?viele?|how (?:many|much)|my|meine?) )link(?!\p{L})/iu, 'Chainlink')
+    // "The price of Brent versus oil": both prices.
+    .replace(/(?<=(?<!\p{L})(?:price|preis|kurs)(?!\p{L}).*) (?:vs\.?|versus|compared (?:to|with)) /iu, ' and ');
   if (!mayBePlain(sentence) || RUNNING_COST.test(sentence)) return null;
   // "Is there any way to get the long down to 2x" wants it done.
   if (/(?<!\p{L})(?:any|a) (?:way|chance) (?:of|to|you|i|we)(?!\p{L})/iu.test(sentence)) return null;
@@ -351,7 +354,7 @@ export function factOf(s: Mine, look: Look, all: readonly Market[], asked: strin
   const yours = has("my|mine|mein(?:e[mnrs]?)?|i|i'm|im|ich|me|mir|we|unser\\w*"),
     held = named.map((m) => s.pos.find((p) => baseOf(p.market) === m.base) ?? null),
     asksPrice = has(
-      "price\\w*|pric(?:y|ier)|preis\\w*|goldpreis|kurs|kostet|kosten|cost|trading|trades? at|teu(?:er|rer)|expensive|cheap\\w*|billig\\w*|above|below|over|under|über|unter|wo (?:\\S+ ){0,2}steht|where(?:'s| is)?(?: \\S+){1,3} (?:at|now|today|sitting|trading)|what(?:'s| is|s)(?: \\S+){1,4} at|an ounce|a barrel|unze|fass|wert|worth",
+      "price\\w*|pric(?:y|ier)|preis\\w*|goldpreis|kurs|kostet|kosten|cost|trading|trades? at|teu(?:er|rer)|expensive|cheap\\w*|billig\\w*|above|below|over|under|über|unter|wo (?:\\S+ ){0,2}steht|where(?:'s| is| are)?(?: \\S+){1,5} (?:at|now|today|sitting|trading)|what(?:'s| is|s)(?: \\S+){1,4} at|an ounce|a barrel|unze|fass|wert|worth",
     );
 
   // "What's my whole account worth, open positions included": all of it, which `facts-more.ts` adds up.
@@ -366,7 +369,7 @@ export function factOf(s: Mine, look: Look, all: readonly Market[], asked: strin
   // How much is free, and how many of something it buys.
   if (
     has(
-      '(?:can|could) i (?:still |even )?(?:buy|get)|kann ich (?:\\S+ ){0,5}(?:kaufen|holen|kriegen)|free|frei(?:e[snmr]?)?|spare|verfügbar\\w*|available|spend|ausgeben|left (?:for|to)|money (?:do i have )?left|geld (?:noch )?übrig|leisten|afford',
+      '(?:can|could) i (?:still |even )?(?:buy|get)|kann ich (?:\\S+ ){0,5}(?:kaufen|holen|kriegen)|free|frei(?:e[snmr]?)?|spare|verfügbar\\w*|available|spend|ausgeben|left (?:for|to)|money (?:do i have )?left|geld (?:noch )?übrig|leisten|afford|(?:not|\\w+n[\x27]t|nicht) (?:\\S+ ){0,2}(?:tied up|tied|locked up|locked|gebunden|in trades|in use|festgelegt)',
     ) &&
     has('money|cash|funds?|geld\\w*|guthaben|dollars?|konto|account|balance|spend|ausgeben|how much|wie ?viel\\w*|leisten|afford|was') &&
     !has('trade?s? (?:\\S+ )?free|risikofrei')
@@ -464,7 +467,7 @@ export function factOf(s: Mine, look: Look, all: readonly Market[], asked: strin
     win = has('winn(?:er|ers|ing)|up|green|plus|gewinn\\w*|grün|in profit|vorne'),
     over =
       has(
-        'yesterday|gestern|week|wochen?|neulich|recently|lately|closed|geschlossen\\w*|abgeschlossen\\w*|beendet\\w*|ended|in the end|(?:did|have) (?:i|we) (?:make|lose|lost|made|earn)|(?:cost|costed|earned?) me|earn me|(?:hab|habe) ich (?:\\S+ ){0,6}(?:gemacht|verloren|gelassen|gesetzt|verdient|gewonnen)|mich (?:\\S+ ){0,4}gekostet|mir (?:\\S+ ){0,4}gekostet|gekostet|i lost|i made|venture|what (?:became|happened)|became of|happened (?:to|with)|was wurde aus|geworden aus|wurde (?:\\S+ )?aus|passiert mit|did (?:\\S+ ){1,3}cost me',
+        'yesterday|gestern|week|wochen?|neulich|recently|lately|closed|geschlossen\\w*|abgeschlossen\\w*|beendet\\w*|ended|in the end|(?:work|pay|paid|pan|turn)(?:ed)? (?:out|off)|(?:sich )?(?:gelohnt|aufgegangen|ausgezahlt)|(?:did|have) (?:i|we) (?:make|lose|lost|made|earn)|(?:cost|costed|earned?) me|earn me|(?:hab|habe) ich (?:\\S+ ){0,6}(?:gemacht|verloren|gelassen|gesetzt|verdient|gewonnen)|mich (?:\\S+ ){0,4}gekostet|mir (?:\\S+ ){0,4}gekostet|gekostet|i lost|i made|venture|what (?:became|happened)|became of|happened (?:to|with)|was wurde aus|geworden aus|wurde (?:\\S+ )?aus|passiert mit|did (?:\\S+ ){1,3}cost me',
       ) ||
       (has('when|wann') && (lose || win));
   if (

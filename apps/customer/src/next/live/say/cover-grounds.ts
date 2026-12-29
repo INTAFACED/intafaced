@@ -302,9 +302,13 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   }
   // "Gold isolated, 100 long": how its margin is held isn't part of an order here, and is never left out in silence.
   if (heldHow(sentence) && lines.every((l) => !/isolated|cross/.test(l))) return HELD_HOW;
-  // "Gold long, stop -50, target +100": so far away in price, or so much lost and made?
+  // "Gold long, stop -50, target +100": so far away in price, or so much lost and made? With dollars said it is what is lost.
   const away = /(?<!\p{L})(?:stopp?|sl|target|ziel|tp)(?: (?:loss|at|bei|auf))? ?(?:[-–−+] ?\$?|minus |plus )(\d[\d.,]*\d|\d)/iu.exec(
-    /%|percent|prozent|\dr(?!\p{L})/iu.test(sentence) ? '' : sentence,
+    /%|percent|prozent|\dr(?!\p{L})|(?<!\p{L})(?:stopp?|sl)[^,.;\d]{0,16}(?:minus |[-–−] ?)(?:\$ ?\d|\d[\d.,]* ?(?:\$|dollars?|bucks|usd))/iu.test(
+      compileSpokenNumbers(sentence),
+    )
+      ? ''
+      : sentence,
   )?.[1];
   if (away && lines.some((l) => / (?:stop|target) [\d.]+(?= |$)/.test(l)) && !lines.some((l) => l.includes(` ${away}`)))
     return { words: 'So far away in price, or so many dollars lost or made?', next: lines.length === 1 ? [lines[0]!] : [] };
@@ -332,6 +336,15 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
     };
   const turnsWrong = wrongWay(s, all, sentence, lines);
   if (turnsWrong) return turnsWrong;
+  // "Tesla long, same size as my Nvidia": two trades are never opened for it.
+  if (
+    lines.length > 1 &&
+    lines.every((l) => /^(?:long|short|buy) \S+/.test(l)) &&
+    w('(?:same|gleiche[rnms]?) (?:size|größe|amount|summe|betrag) (?:as|like|wie)|as (?:big|large|much) as|so (?:groß|viel) wie').test(
+      sentence,
+    )
+  )
+    return { words: 'How many dollars exactly?' };
   // "Tesla short closed, and Nvidia long at the same size": as big as the trade was, or with the money that comes free?
   if (
     lines.length > 1 &&

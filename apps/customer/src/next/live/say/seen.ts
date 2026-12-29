@@ -19,6 +19,8 @@ export interface Pos {
   /** The margin set apart for it. Null: it shares the account. */
   readonly iso: Amount | null;
   readonly stop: { readonly price: Amount } | null;
+  /** Its stop and target weren't read: a null in them says nothing. */
+  readonly stopUnread?: boolean;
   readonly target: { readonly price: Amount } | null;
   /** Where it is liquidated. Null: no price does that, all else staying as it is. Absent: not known. */
   readonly liquidation?: Amount | null;

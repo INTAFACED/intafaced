@@ -10,8 +10,7 @@ export interface OwnPart {
 export function ownPart(draft: Draft, v: Pick<Preview, 'margin' | 'effect' | 'value'> | null | undefined): OwnPart | null {
   if (draft.do !== 'open' || !v?.margin || sign(v.margin) <= 0 || v.effect === 'shrinks' || v.effect === 'closes') return null;
   // A trade that is there with another leverage keeps its own: the sum is never said at one it wasn't worked out with.
-  const named = draft.leverage && fits(draft.leverage, v.value, v.margin) ? draft.leverage : null;
-  const lever = named ?? leverOf(v.value, v.margin);
+  const lever = (draft.leverage && fits(draft.leverage, v.value, v.margin) ? draft.leverage : leverOf(v.value, v.margin)) ?? draft.leverage;
   return { name: lever ? `Your money in it, at ${lever}×` : 'Your money in it', amount: v.margin };
 }
 /** Within two in a hundred, for fees and rounding. Nobody knows what it is worth: the leverage that was named is all there is. */

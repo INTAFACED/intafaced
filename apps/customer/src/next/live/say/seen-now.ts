@@ -12,6 +12,7 @@ type Held = Pick<Position, 'market' | 'side' | 'size' | 'entry' | 'leverage' | '
   readonly openedAt?: Position['openedAt'];
   readonly liquidation?: Position['liquidation'];
   readonly noLiquidation?: Position['noLiquidation'];
+  readonly guardsRead?: Position['guardsRead'];
 } & { readonly [role in 'stop' | 'target']: Pick<Exit, 'trigger'> | null };
 type Closed = Pick<Trade, 'market' | 'side' | 'size' | 'entry' | 'openedAt' | 'closedAt' | 'said'> & Partial<Pick<Trade, 'result'>>;
 /** What a line is read against: the contract's own answers, and of each only what the reader needs. */
@@ -106,6 +107,7 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
         lev: dec(one.leverage) ?? ONE,
         iso: one.marginMode === 'isolated' ? dec(one.margin) : null,
         stop: guard(one.stop),
+        ...(one.guardsRead === 'unknown' || one.guardsRead === 'old' ? { stopUnread: true } : {}),
         target: guard(one.target),
         ...(liquidation !== null ? { liquidation } : one.noLiquidation ? { liquidation: null } : {}),
         ...(one.openedAt ? { since: one.openedAt } : {}),

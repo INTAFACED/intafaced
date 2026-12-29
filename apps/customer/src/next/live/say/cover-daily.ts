@@ -25,6 +25,22 @@ const OF_THE_ACCOUNT = new RegExp(
   `(?<!\\p{L})(?:${NAMES}|trades?|positions?|longs?|shorts?|margin|coins?|dip|rest|stops?|orders?|loss(?:es)?|profits?|gains?|half|leverage|hebel|money|cash|markets?|stocks?|shares?|aktien?|münzen)(?!\\p{L})|\\d`,
   'iu',
 );
+/** "A quarter of it", "davon ein Drittel": a share of what was named before. */
+const SHARE_OF_IT =
+    '(?<q>an? (?:quarter|third|half|fifth|tenth)|half|(?:die |der )?hälfte|(?:ein(?:em)? )?(?:viertel|drittel|fünftel|zehntel)|\\d+ ?(?:%|percent|prozent)) (?:of (?:it|that|them|this)|davon|weg|verloren|(?:von|of) (?:dem|the) (?:geld|money))',
+  SHARES: Readonly<Record<string, string>> = {
+    quarter: '25',
+    viertel: '25',
+    third: '33',
+    drittel: '33',
+    half: '50',
+    hälfte: '50',
+    fifth: '20',
+    fünftel: '20',
+    tenth: '10',
+    zehntel: '10',
+  },
+  shareOf = (q: string): string => SHARES[/\p{L}+$/u.exec(q.toLowerCase())?.[0] ?? ''] ?? /\d+/.exec(q)![0];
 const BARE: Readonly<Record<string, string>> = {
   sold: 'sell',
   closed: 'close',
@@ -550,10 +566,41 @@ export const DAILY: readonly Way[] = [
   way(',? (?:du weißt schon|you know what i mean|weißte|weisste)[\\s.!]*$', () => ''),
   // "Einsatz 45", "my own money in it: 45": what they put in, with the leverage on top.
   way(
-    `(?<=(?:\\d ?x|\\p{L}*fach\\p{L}*|(?:hebel|leverage)(?: von| of)? \\d+)(?!\\p{L}).*)(?:,? ?(?:mit |bei |with |and |und )?(?:(?:einem |meinem )?einsatz(?: von| ist|:)?|(?:meine |my )?(?:eigene |own )(?:kohle|geld|money|cash)(?: (?:dabei|drin|in it|behind it))?:?|eigengeld:?)) (?<n>${MONEY})(?=[\\s.!,]|$)`,
+    `(?<=(?:\\d ?x|\\p{L}*fach\\p{L}*|(?:hebel|leverage)(?: von| of)? (?:\\d+|${NUMBER}))(?!\\p{L}).*)(?:,? ?(?:mit |bei |with |and |und )?(?:(?:einem |meinem |my |a )?(?:einsatz|stake)(?: von| ist| of| is|:)?|(?:meine |my )?(?:eigene |own )(?:kohle|geld|money|cash)(?: (?:dabei|drin|in it|behind it))?:?|eigengeld:?)) (?<n>${MONEY})(?=[\\s.!,]|$)`,
     (g) => ` with ${g['n']!.trim()} margin`,
   ),
-  // "Wenn beim Hype 80 Dollar rausspringen, will ich raus", "bank the Hype trade the moment it's 80 dollars up".
+  // "250 margin, stop if I'm down a quarter of it": of the money that goes in, and never of the price.
+  way(
+    `(?<=(?:margin|marge|einsatz|stake|(?:eigene[ns]?|own) (?:geld|money|cash|kohle))(?!\\p{L})[^;!?]*),? ?(?:with |mit |and |und )?(?:an? |einem |nen )?(?:stopp?(?:[- ]?loss)?|get me out|get out|out|raus|exit|bail|close it|schluss)(?: \\p{L}+)? (?:if|when|once|wenn|sobald|falls) (?:i[’\\x27]?m |i am |i have |i[’\\x27]?ve |i |ich |it[’\\x27]?s )?(?:down |lose |lost )?(?:davon )?${SHARE_OF_IT}(?: (?:is gone|is lost|has gone|gone|lost|down|weg ist|weg|verloren habe|verloren ist|verliere|verloren|futsch|im minus|minus))?(?=[\\s.!,]|$)`,
+    (g) => `, stop at a loss of ${shareOf(g['q']!)}% of my margin`,
+  ),
+  // "Put the whole lot that comes out into a Hype long".
+  way(
+    '(?<=(?:and|und|then|dann),? )(?:put|stick|throw|pack|steck|park|invest|move|pour|chuck|dump|roll|whack|bung)(?:e)? (?:the (?:whole |entire |full )?(?:lot|amount|sum|thing|pile|pot)|every(?:thing| (?:last )?(?:cent|penny|dollar))|all(?: of it)?|alles|das ganze|jeden cent)(?:,? (?:that|which|was))? (?:comes? (?:out|back|in)|i get(?: (?:out|back))?|(?:dabei |dann )?(?:rauskommt|zurückkommt|reinkommt|frei wird|übrig bleibt)|it (?:brings|makes|returns)|is freed(?: up)?|frees up)(?: of it)?,? (?:into|in to|in|on|auf) ',
+    () => 'put the proceeds into ',
+  ),
+  // "I can stomach losing 55 on it": what it may cost.
+  way(
+    `,? ?(?:and |und )?(?:i (?:can|could) (?:stomach|live with|handle|accept|take|afford|bear) (?:losing|a loss of)|ich (?:kann|könnte) (?:maximal |höchstens )?(?<n2>${MONEY}) (?:verschmerzen|verkraften)) ?(?<n>${MONEY})?(?: (?:on|with|for|bei|mit) (?:it|this|that|this one|that one|dem|der|dabei))?(?=[\\s.!,;]|$)`,
+    (g, all) => ((n) => (n ? `, risk ${n.trim()}` : all))(g['n'] ?? g['n2']),
+  ),
+  way(`^(?<n>${FIG}) ${X} (?<c>coins? )?(?:weniger|less|fewer)${END}`, (g) => `reduce my ${g['x']!} ${g['c'] ?? ''}by ${g['n']!}`),
+  // "Move 100 from my Solana coins to Ripple coins".
+  way(
+    `^(?:please |bitte )?(?:move|shift|swap|switch|transfer|schieb(?:e)?|tausch(?:e)?|wechsel|verschieb(?:e)?) (?<n>${MONEY})(?: worth)? (?:from|out of|of|von|aus) (?:my |the |meinen |den )?${X} (?:coins?|münzen)? ?(?:over |rüber )?(?:to|into|in|zu|for|für|gegen) (?:my |the |den |meinen )?(?<y>${NAMES})(?: coins?| münzen)?${END}`,
+    (g) => `sell ${g['n']!.trim()} of my ${g['x']!} coins and buy ${g['y']!} coins with the proceeds`,
+  ),
+  // "Get me flat in Ether": nothing of it stays.
+  way(
+    `^(?:please |bitte )?(?:get (?:me )?|go |be |i want to be |make me |stell mich |geh )(?:flat|glatt|neutral) (?:in|on|bei|in meinem) ${MY}${X}${T}${END}`,
+    (g) => `close my ${g['x']!}`,
+  ),
+  // "Sell enough Link to get 100 dollars": so much of it.
+  way(
+    `^(?:please |bitte )?(?:sell|dump|unload|verkauf(?:e|en)?) (?:just )?(?:enough|genug|so viel) (?:of )?${MY}${X}(?<c> coins?| münzen)?,? (?:to (?:get|make|raise|free up|have|bring in)|for|so (?:that )?i (?:get|have)|(?:um|für)|dass ich) (?:me )?(?<n>${MONEY})(?: (?:out|back|cash|in cash|zu (?:bekommen|kriegen)|bekomme|kriege|habe))?${END}`,
+    (g) => `sell ${g['n']!.trim()}${/\$|dollar|buck|usd/iu.test(g['n']!) ? '' : ' dollars'} of my ${g['x']!}${g['c'] ?? ''}`,
+  ),
+  // "Wenn beim Hype 80 Dollar rausspringen, will ich raus","bank the Hype trade the moment it's 80 dollars up".
   way(
     `^(?:wenn|sobald|falls|when|once|if|as soon as) ${MY}${X}${T} (?:mir |me )?(?<n>${MONEY})(?: (?:gewinn|profit|plus))? (?:rausspringen|rausspringt|rauskommen|(?:gewinn |profit )?(?:bringt|zeigt|macht|abwirft|gebracht hat|gemacht hat|makes|shows|brings|has made)|(?:im|in) (?:plus|gewinn|profit) (?:ist|liegt|steht)|hinten liegt|vorne liegt|up),? (?:dann )?${OUT}${END}`,
     (g) => `close my ${g['x']!} trade when it is up ${g['n']!.trim()}`,

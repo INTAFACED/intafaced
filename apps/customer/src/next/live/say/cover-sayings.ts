@@ -307,7 +307,17 @@ export const MORE_SAYINGS: readonly (readonly [RegExp, To])[] = [
     ),
     '$<n> dollars margin',
   ],
-  [re('(?:einsatz|stake|wager) (?=(?:\\$ ?)?\\d)'), 'für '],
+  // With a leverage anywhere it is what goes in of their own, and the trade is that much bigger.
+  [
+    re('(?:einsatz|stake|wager):? (?:von |of )?\\$? ?(?<n>\\d[\\d.,]*\\d|\\d)(?: ?(?:dollars?|bucks|\\$))?(?!\\d| ?(?:%|prozent|percent))'),
+    (all, n, _at, line) =>
+      /(?<!\p{L})(?:hebel|leverage|gehebelt|\p{L}*fach\p{L}*)(?!\p{L})|\d ?x(?!\p{L})/iu.test(line!)
+        ? `mit ${n!} dollars margin`
+        : /\$|dollar|buck/i.test(all!)
+          ? `für ${n!} dollars`
+          : `für ${n!}`,
+  ],
+  [re('soll (?:schluss|ende|feierabend) sein'), 'raus'],
   // "Six dollars are enough for me."
   [
     re(

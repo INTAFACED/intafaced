@@ -589,3 +589,50 @@ describe('no order goes the other way from a word that was said', () => {
     expect(compileSpokenNumbers('buy three and half sol')).toContain('3.5');
   });
 });
+
+// Catches: both shorts closed for "one of the shorts", the trade closed that the money was to go into, and a stake taken for the whole size.
+describe('a count, a stake and a goal are held against the order', () => {
+  it.each<[sentence: string, ...lines: string[]]>([
+    ['close one of the shorts', '?'],
+    ['mach einen von den shorts zu', '?'],
+    ['sell one of my coins', '?'],
+    ['close three of my trades', '?'],
+    ['close all the shorts, both of them', 'close ETH-PERP', 'close SOL-PERP'],
+    ['close the ether short and put the whole lot that comes out into tesla', '?'],
+    ['apple short mit hebel vier, einsatz 100, stop bei 360', 'short xyz:AAPL-PERP $400 4x stop 360'],
+    ["long link 5x 100 margin stop if i'm down a quarter of it", 'long LINK-PERP $500 5x stop 7.6'],
+    ['limit buy link 100 at 7', '?'],
+    ['ether 65 80', '?'],
+    ['close all shorts and open the same as longs', '?'],
+    ['flip the short on ether and double it', '?'],
+  ])('%s', (sentence, ...lines) => {
+    const got = stands(sentence);
+    if (lines[0] === '?') expect(got.some((l) => l.startsWith('? ')) ? '?' : got).toBe('?');
+    else expect(got).toEqual(lines);
+  });
+});
+
+// Catches: everything closed for "all but the newest" where a trade is older than the list of fills, and all orders cancelled where none could be read.
+describe('what isn’t read is never taken for "there is none"', () => {
+  const says = (account: Mine, sentence: string): string[] =>
+      say(account, look, listed, sentence, null, { owns: true, talk: true }).heard?.wants.map((x) => (x.is === 'ask' ? '?' : x.line)) ?? [
+        'no order',
+      ],
+    aged: Mine = { ...mine, pos: mine.pos.map((p, i) => ({ ...p, since: 1_000_000 + i })) },
+    old: Mine = { ...mine, pos: mine.pos.map((p, i) => (i ? { ...p, since: 1_000_000 + i } : p)) },
+    noStops: Mine = { ...mine, ordersUnread: true, orders: [], pos: mine.pos.map((p) => ({ ...p, stopUnread: true })) },
+    noCoins: Mine = { ...mine, coinsUnread: true, coins: [] };
+  it.each<[string, Mine, string]>([
+    ['close all but the newest', aged, 'close everything except TSLA'],
+    ['close all but the newest', old, '?'],
+    ['close my oldest trade', old, '?'],
+    ['close every trade without a stop', noStops, '?'],
+    ['cancel the order', noStops, '?'],
+    ['sell my link coins', noCoins, '?'],
+    ['take 3 sol off the trade, i mean off my coins', noCoins, '?'],
+  ])('%s', (sentence, account, line) => expect(says(account, sentence).join(' ')).toBe(line));
+  it('says so in an answer as well', () => {
+    const told = say(noStops, look, listed, 'which of my trades have no stop', null, { owns: true, talk: true }).heard?.fact?.words;
+    expect(told).toBe('Your stops and targets can’t be read right now.');
+  });
+});
