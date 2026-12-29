@@ -232,6 +232,15 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
   const welcome = page.getByRole('dialog', { name: 'A short look around' });
   await welcome.getByRole('button', { name: 'Skip', exact: true }).first().click();
   await welcome.waitFor({ state: 'detached' });
+  // Skip leads to the desk. The recordings begin on Home, where a plain address led before there was a welcome.
+  if (process.env.START_AT !== 'desk') {
+    await page
+      .getByRole('button', { name: 'Home', exact: true })
+      .or(page.getByRole('link', { name: 'Home', exact: true }))
+      .first()
+      .click();
+    await page.waitForURL((u) => u.pathname === '/home');
+  }
   await waitMs(700);
 
   const d0 = await inspectPage(page, { foreignIdentifiers: others(), secretValues: domSecrets, inspectFonts: true });

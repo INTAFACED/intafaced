@@ -43,7 +43,7 @@ jobs:
           WANTED: ${{ inputs.shards || '2' }}
         run: |
           if ! [[ "$WANTED" =~ ^([1-9]|1[0-2])$ ]]; then echo "::error::shards must be 1 to 12"; exit 1; fi
-          echo "list=[$(seq -s, 1 "$WANTED"),\"tours-a\",\"tours-b\",\"tours-c\"]" >> "$GITHUB_OUTPUT"
+          echo "list=[$(seq -s, 1 "$WANTED"),\"tours-c\",\"from-desk\"]" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -245,6 +245,15 @@ jobs:
             said=0; node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/tours-windows.mjs "$RUNNER_TEMP/win-out" $W || said=$?
             cat "$RUNNER_TEMP/win-out/tours.md" >> "$GITHUB_STEP_SUMMARY"
             exit $said
+          fi
+          if [[ "$SHARD" == from-desk ]]; then
+            # Ctrl K for everything, begun on the desk where Skip leads now, three times over.
+            mkdir -p "$RUNNER_TEMP/one"; cp tooling/strangers/tapes/s104-*.json "$RUNNER_TEMP/one/"
+            export START_AT=desk
+            for n in 1 2 3; do echo "node tooling/strangers/windows-replay.mjs \"$RUNNER_TEMP/one\" \"$RUNNER_TEMP/win-out/$n\" 1/1 1"; done > "$RUNNER_TEMP/thrice.sh"
+            node tooling/strangers/windows-practice-stack.mjs --run bash "$RUNNER_TEMP/thrice.sh"
+            cat "$RUNNER_TEMP"/win-out/*/windows-scoreboard.md >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
           # All of a machine's newcomers trade at the same time, as people do, on the one stack it starts.
           node tooling/strangers/windows-practice-stack.mjs \
