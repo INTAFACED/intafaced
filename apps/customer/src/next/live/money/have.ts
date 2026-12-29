@@ -128,8 +128,12 @@ function together(coins: readonly Coin[]): Coin[] {
 function parts(amount: Scaled, of: readonly Kept[], rest: string): StuckPart[] {
   let left = amount;
   const out: StuckPart[] = [];
-  for (const one of [...of].sort((a, b) => compare(dec(b.amount) ?? ZERO, dec(a.amount) ?? ZERO))) {
-    const own = least(left, dec(one.amount) ?? ZERO);
+  if (left <= ZERO) return out;
+  const ranked = of.map((one) => ({ one, value: dec(one.amount) ?? ZERO }));
+  ranked.sort((a, b) => compare(b.value, a.value));
+  for (const { one, value } of ranked) {
+    if (left === ZERO) break;
+    const own = least(left, value);
     if (own <= ZERO) continue;
     out.push({ ...one, amount: str(own) });
     left = sub(left, own);

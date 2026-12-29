@@ -106,13 +106,15 @@ function writtenOf({ holdings, places }: Written): Written {
     // Nothing here could give the cent that the place itself was rounded by. Where nothing could take one, it is in the sum alone.
     const over = sub(add(down, sumOf(kept)), around);
     const may = over > ZERO && down > ZERO ? (over < down ? sub(down, over) : ZERO) : down;
+    // Keep the first priced row for each coin, in the same order as the holdings on this reading.
+    const byAsset = new Map<string, Holding>();
+    if (inCoins?.parts) for (const row of rows) if (!isPar(row) && !byAsset.has(row.asset)) byAsset.set(row.asset, row);
     const stuck = place.stuck.map((one): Stuck => {
       const amount = one === inCoins ? coins : kept[held.indexOf(one)]!;
       if (!one.parts) return { ...one, amount: str(amount) };
-      const own = (id: string) => rows.find((row) => !isPar(row) && row.asset === id);
       const each =
         one === inCoins
-          ? one.parts.map(({ id }) => says.get(own(id)!) ?? ZERO)
+          ? one.parts.map(({ id }) => says.get(byAsset.get(id)!) ?? ZERO)
           : shared(
               one.parts.map((part) => ({ of: exact(part.amount), last: 0 })),
               amount,
