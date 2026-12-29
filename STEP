@@ -1,3 +1,6 @@
+await t.close('ANIME'); await t.close('MELANIA'); await t.close('ZRO');
 await t.go('/home'); await page.waitForTimeout(1000);
 await page.getByRole('button',{name:/Open the desk|^Desk$/}).first().click(); await page.waitForTimeout(3000);
-await t.snap('desk'); print((await page.getByRole('button').allInnerTexts()).filter(x=>/cross|isolated|×|lever|margin/i.test(x)));
+await page.getByRole('button',{name:/^ETH$|^ETH\b/}).first().click().catch(e=>print(e.message.slice(0,200))); await page.waitForTimeout(1500);
+const c = page.getByRole('button',{name:/^Cross · \d+×$/}).first(); await c.click(); await page.waitForTimeout(1500);
+await t.snap('margin-mode'); print((await page.locator('select:visible').count()), (await page.getByRole('button').allInnerTexts()).filter(x=>/cross|isolated|review|set/i.test(x)));
