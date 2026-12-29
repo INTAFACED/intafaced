@@ -1,11 +1,11 @@
+print(await t.close('BTC', { half: true }));
+await page.waitForTimeout(5000);
 t = await home('phone'); page = t.page;
 await page.getByRole('button', { name: 'Buy', exact: true }).first().click(); await page.waitForTimeout(2500);
 await page.getByRole('dialog').last().getByRole('button', { name: /^Bitcoin/ }).first().click(); await page.waitForTimeout(3000);
 const box = page.getByRole('textbox', { name: 'You pay' });
-await page.getByRole('button', { name: '50%, you pay' }).click(); await page.waitForTimeout(1500);
-print('after 50%:', await box.inputValue());
-await t.snap('phone-50');
-await box.fill('1000'); await page.waitForTimeout(3000);
-await t.snap('phone-1000-held');
-print((await page.locator('body').innerText()).match(/Buy Bitcoin[\s\S]{0,700}/)?.[0]);
-print(await page.getByRole('button', { name: 'Review', exact: true }).evaluate(b=>b.outerHTML));
+const show = async (l) => print(l, await box.inputValue(), (await page.locator('body').innerText()).match(/All it costs[\s\S]{0,400}/)?.[0].replace(/\n+/g,' | '));
+for (const p of ['25%','50%','75%']) { await page.getByRole('button', { name: p+', you pay' }).click(); await page.waitForTimeout(1500); await show(p); }
+await box.fill('1000'); await page.waitForTimeout(2500); await show('1000'); await t.snap('phone-1000-free');
+await page.getByRole('button', { name: 'Review', exact: true }).click(); await page.waitForTimeout(3000); await t.snap('phone-review');
+print((await page.locator('body').innerText()).match(/Buy Bitcoin[\s\S]{0,900}|Review[\s\S]{0,700}/)?.[0].replace(/\n+/g,' | '));
