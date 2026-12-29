@@ -1,20 +1,22 @@
 t = await home('laptop'); page=t.page;
 const count=()=>page.getByText('Still getting ready to read this.').filter({visible:true}).count();
 const box=()=>page.getByRole('combobox',{name:'Search or say what to do'}).filter({visible:true}).first();
-const run=async(kind)=>{
+let posts=[]; const see=r=>{ if(r.method()==='POST' && /order/i.test(r.url()+(r.postData()||''))) posts.push(r.url().split('.invalid')[1]) }; page.on('request',see);
+const early=async()=>{
   await page.unrouteAll({behavior:'ignoreErrors'});
   let go; const gate=new Promise(r=>go=r);
-  await page.route(/\/whole-[\w-]+\.js/, async rt=>{await gate; kind==='fail'? await rt.abort() : await rt.fallback();});
+  await page.route(/\/whole-[\w-]+\.js/, async rt=>{await gate; await rt.fallback();});
   await page.reload(); await page.waitForTimeout(3000);
   await box().click(); await page.waitForTimeout(500);
-  await page.keyboard.type(kind==='fail'?'sell 20 of eth':'long eth 100 stop 2%',{delay:40}); await page.waitForTimeout(800);
+  await page.keyboard.type('buy 50 of btc',{delay:40}); await page.waitForTimeout(800);
   await page.keyboard.press('Enter'); await page.waitForTimeout(600);
-  const before=await count(); go(); await page.waitForTimeout(3000);
-  print(kind,'waiting lines',before,'after',await count(),'failed lines',await page.getByText(/A part of the app didn’t load/).filter({visible:true}).count());
-  await t.snap(kind+'-after');
+  const b=await count(); go(); await page.waitForTimeout(3000); print('waiting',b,'after',await count());
 };
-await run('fail');
-await run('ok');
+await early();
 await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-print('after Enter, lines',await count()); await t.snap('ok-review');
-await page.unrouteAll({behavior:'ignoreErrors'});
+print('after one more Enter: lines',await count(),'order posts',posts); await t.snap('review-step');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+await page.unrouteAll({behavior:'ignoreErrors'}); await page.reload(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Open the desk'}).or(page.getByRole('button',{name:'Desk'})).filter({visible:true}).first().click();
+await page.waitForTimeout(3000); await t.snap('desk');
+print(page.url().split('.invalid')[1]);
