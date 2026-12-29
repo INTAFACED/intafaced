@@ -1,7 +1,4 @@
-const d = page.getByRole('dialog').first();
-print((await d.innerText()).replace(/\n+/g,' ').slice(0,300));
-await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: /^Markets$/ }).or(page.getByRole('link', { name: /^Markets$/ })).filter({visible:true}).first().click(); await page.waitForTimeout(8000);
+await page.getByRole('tab', { name: 'Markets' }).filter({visible:true}).first().click(); await page.waitForTimeout(9000);
 print('url', page.url());
-print((await page.locator('body').innerText()).replace(/\n+/g,' ').slice(0,600));
-await t.snap('markets-open2');
+for (const role of ['tab','radio','button']) print(role, (await page.getByRole(role).filter({visible:true}).allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(x=>/^(All|Coins|Shares|Indexes|Yours)/.test(x.trim())));
+print(await t.snap('markets-tab'));
