@@ -1,0 +1,13 @@
+await t.go('/markets');
+await page.getByText('Indexes', {exact:true}).first().click();
+await page.getByText(/S&P ?500|SP500/).first().click();
+await page.waitForTimeout(3000);
+const m = async () => page.evaluate(() => {
+  const h = document.querySelector('.glass .coin-main > .c-head'), al = document.querySelector('.glass .c-alike');
+  const box = (e) => e && (({x,y,width,height}) => ({x:Math.round(x),y:Math.round(y),w:Math.round(width),h:Math.round(height)}))(e.getBoundingClientRect());
+  const names = [...(h?.querySelectorAll('h2,h3,b,strong,span,p') ?? [])].filter(e => e.offsetParent && /S&P|SP500|index|perpetual/i.test(e.textContent) && !e.children.length).map(e => ({t:e.textContent, client:e.clientWidth, scroll:e.scrollWidth}));
+  const bs = al ? [...al.querySelectorAll('button')].map(b => { const r=b.getBoundingClientRect(), a=al.getBoundingClientRect(); return {t:b.innerText.replace(/\n/g,' '), vis: r.bottom <= a.bottom+1 && r.right <= a.right+1, nameCut: b.querySelector('b').scrollWidth > b.querySelector('b').clientWidth} }) : null;
+  return {panel: box(document.querySelector('.glass .coin-main')), head: h?.innerText.replace(/\n/g,' | '), names, alike: bs, chart: box(document.querySelector('.glass .c-chart'))};
+});
+print(await m());
+await t.snap('sp500-1440');
