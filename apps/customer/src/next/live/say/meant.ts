@@ -564,8 +564,9 @@ function level(
   const t = typed.trim().toLowerCase(),
     say = what === 'stop' ? 'Where is the stop?' : 'Where is the target?';
   if (t === 'none') return 'none';
-  // Break-even is the app's own sum, with the fees in it. Where they got in is a price.
-  if (t === 'even' && what === 'stop' && at.entry !== null) return 'entry';
+  // Break-even is the app's own sum, with the fees in it. Where they got in is a price, and "Einstand" is what it cost them.
+  if ((t === 'even' || (t === 'entry' && /\b(?:einstand\w*|break ?even)\b/.test(r.words.said))) && what === 'stop' && at.entry !== null)
+    return 'entry';
   const gotIn = t === 'even' || t === 'entry' ? toStep(at.market, at.entry ?? at.from) : null;
   const times = /^(.+?)\s*r$/.exec(t);
   if (times) return what === 'target' ? `${text(toldOnly(r, times[1]) ?? ask(say))}r` : ask(say);
@@ -1153,6 +1154,8 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
           ask(`${n.name} is at ${num(mark)}, so ${num(limit)} would close it at once. Is ${num(limit)} meant as a stop?`);
         const size = p ? p.size : coin!.amount,
           now = p && { from: mark, dir, units: size, lev: p.lev, market: s.look.market(id)!, entry: div(p.cost, p.size) };
+        // "Sell all 24".
+        if (o.size === undefined && r.words.figures.has(size)) r.used.add(size);
         if (coin && when !== null) return soldAt(r, o, { n, whenOn, when, mark, all: size });
         const gone = closes(r, o, size, limit ?? mark),
           free = coin?.free ?? size,
@@ -1519,7 +1522,7 @@ const MOST =
 const OTHER_WAY = /\b(?:andersrum|anders ?herum|umgekehrt|other way|opposite|reversed?)\b/;
 const COINS = /\b(?:coins?|munzen?)\b/;
 /** Everyday words that are also what a market is called: they name it only where an order is about it. */
-const WORDS: ReadonlySet<string> = new Set(['near', 'coin', 'coins', 'one', 'move', 'order', 'not', 'safe', 'people', 'super']);
+const WORDS: ReadonlySet<string> = new Set(['near', 'tech', 'coin', 'coins', 'one', 'move', 'order', 'not', 'safe', 'people', 'super']);
 
 /** "5k" and "48.5k", written as they were said. */
 const inFull = (typed: string): string =>
@@ -1531,6 +1534,14 @@ const filled = (o: SayOrder): SayOrder =>
       v === '' ? [] : [[k, typeof v === 'string' && /^(?:size|leverage|stop|target|limit|when_price)$/.test(k) ? inFull(v) : v]],
     ),
   ) as SayOrder;
+/** Words of an order that waits, or of taking something back. */
+const TAKES_BACK =
+  /\b(?:cancel\w*|cancle|stornier\w*|storno|losch\w*|streich\w*|scrap|drop|bin|kill|axe|ditch|forget|vergiss|delete|remove|withdraw|pull\w*|scratch|call\w* off|get rid|loswerden|raus\w*|weg|nimm|nehm\w*|zuruck\w*|zieh\w*|brich|abbrech\w*|ab|away|back|off|down|out|\w*orders?|\w*auftrag\w*|auftrage\w*|bids?|offers?|limit|waiting|wart\w*|sitting)\b/;
+/** "Sell all my aave" while some of them wait in a sale: that this one goes first was said by nobody, so what is free is offered instead. */
+const askedFor = (orders: readonly SayOrder[], { said }: Words): readonly SayOrder[] =>
+  orders.length > 1 && !TAKES_BACK.test(said) && !orders.some((o) => o.from !== undefined)
+    ? orders.filter((o) => o.do !== 'cancel')
+    : orders;
 /** What the model asks, without a sentence whose figures come from nowhere: "How many do you want to sell?" stands without what it worked out. */
 const questionOf = (r: Reading, say: string): string | null =>
   answerOf(r, say, true) ||
@@ -1552,7 +1563,7 @@ export function heardOf(
 ): HeardSentence {
   const words = wordsOf(sentence, FIGURED),
     // "Sell my coins" is all of them, whether or not the model says so.
-    all = given.orders
+    all = askedFor(given.orders, words)
       .map(filled)
       .map((o): SayOrder =>
         o.do === 'close' && o.size_is === '% of it' && o.size === '100' && !words.figures.has(HUNDRED)

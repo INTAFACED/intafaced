@@ -185,7 +185,7 @@ export interface Words {
 }
 
 const UP =
-    /\b(?:i d like|would like|hatte?(?: ich)?(?: \w+)? gern\w*|long\w*|buy\w*|bought|get|getting|grab|purchas\w*|pick up|scoop|stack|load\w*|add\w*|accumulat\w*|invest\w*|own|have|want|put|stick|throw|drop|chuck|toss|spend|into|in|up|ups?ide|rise\w*|rising|ris|grow\w*|rall\w*|pump\w*|moon\w*|climb\w*|upwards?|higher|bull\w*|green|recover\w*|bounce\w*|(?:ein|nach|zu|auf)?(?:ge)?kauf\w*|(?:ein|zu)?steig\w*|hol\w*|nehm\w*|nimm|rein|steck\w*|pack\w*|(?:an)?leg\w*|investier\w*|steig\w*|hoch\w*|hoher|rauf|aufwarts|oben|kletter\w*|einsteig\w*|einstieg|gewinn\w*|erhol\w*|besorg\w*|gonn\w*|gib|\w*stock\w* auf|aufstock\w*|aufgestockt|will|mocht\w*|setz\w*|tu\w*|hau\w*|schieb\w*|zieh\w*)\b/,
+    /\b(?:i d like|would like|hatte?(?: ich)?(?: \w+)? gern\w*|long\w*|buy\w*|bought|get|getting|grab|purchas\w*|pick up|scoop|stack|load\w*|add\w*|accumulat\w*|invest\w*|own|have|want|put|stick|throw|drop|chuck|toss|spend|into|in|up|ups?ide|rise\w*|rising|ris|grow\w*|rall\w*|pump\w*|moon\w*|climb\w*|upwards?|higher|bull\w*|green|recover\w*|bounce\w*|(?:ein|nach|zu|auf)?(?:ge)?kauf\w*|(?:ein|zu)?steig\w*|hol\w*|nehm\w*|nimm|rein|steck\w*|pack\w*|(?:an)?leg\w*|investier\w*|steig\w*|hoch\w*|hoher|rauf|nauf|auffi|aufwarts|oben|kletter\w*|einsteig\w*|einstieg|gewinn\w*|erhol\w*|besorg\w*|gonn\w*|gib|\w*stock\w* auf|aufstock\w*|aufgestockt|will|mocht\w*|setz\w*|tu\w*|hau\w*|schieb\w*|zieh\w*)\b/,
   DOWN =
     /\b(?:s(?:ch)?hort\w*|schort\w*|sell\w*|sold|down\w*|fall\w*|fell|drop\w*|dump\w*|crash\w*|tank\w*|sink\w*|lower|bear\w*|against|decline\w*|collaps\w*|weak\w*|bleed\w*|slid\w*|plung\w*|overpriced|overvalued|verkauf\w*|fall\w*|fallt|sink\w*|runter\w*|abwarts|nach unten|gegen|absturz\w*|absturz\w*|absturzt|sturz\w*|abschmier\w*|schmier\w*|einbrech\w*|einbricht|bricht|abkack\w*|leerverkauf\w*|nachgeb\w*|nachgibt|schwach\w*|geht unter|uberbewertet)\b/;
 
@@ -217,6 +217,12 @@ function apart(a: string, b: string, most: number): number {
 /** A name with whatever people put between its parts: "S&P 500", "S&P-500", "sp500". */
 export const asWritten = (name: string): RegExp => new RegExp(`${name.replace(/[^\p{L}\d]+/gu, '[^\\p{L}\\d]*')}(?!\\d)`, 'giu');
 
+const DE_UNIT = '(?:zwei|zwo|drei|vier|f(?:ü|ue)nf|sechs|sieben|acht|neun|ein)',
+  DE_BELOW = `(?:(?:${DE_UNIT}und)?(?:zwanzig|drei(?:ß|ss)ig|vierzig|f(?:ü|ue)nfzig|sechzig|siebzig|achtzig|neunzig)|\\p{L}{3,6}zehn|zehn|elf|zw(?:ö|oe)lf|${DE_UNIT})`,
+  DE_THOUSANDS = new RegExp(
+    `(?<!\\p{L})(?:${DE_UNIT} ?hundert ?)?(?:${DE_BELOW} ?)?tausend(?: ?${DE_UNIT} ?hundert(?: ?${DE_BELOW})?)?(?!\\p{L})`,
+    'giu',
+  );
 /** `names` are those of the markets that have a figure in them, such as S&P 500: there it is no figure. */
 export function wordsOf(written: string, names: readonly string[] = []): Words {
   const text = written
@@ -225,6 +231,8 @@ export function wordsOf(written: string, names: readonly string[] = []): Words {
     .replace(/\b(for|to|too) (?=(?:times|x)\b(?! (?:like|when|to come|of)\b))/gi, (_, one: string) =>
       one.toLowerCase() === 'for' ? 'four ' : 'two ',
     )
+    // "Achtundzwanzig tausend fünf hundert": one figure, that is written in one word.
+    .replace(DE_THOUSANDS, (all: string) => all.replaceAll(' ', ''))
     // "48 komma 5k".
     .replace(/(\d) (?:komma|punkt|point) (?=\d)/gi, '$1.')
     // "54tausend".

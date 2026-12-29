@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import type { SayFacts, SayRead } from '@intafaced/contracts/trade-say-procedures';
+import { saidSchema, type SayFacts, type SayRead } from '@intafaced/contracts/trade-say-procedures';
 import { sayReader, SayReader, type SayAsk, type SayUses } from './reader.js';
 
 const FACTS: SayFacts = {
@@ -12,7 +12,9 @@ const FACTS: SayFacts = {
   ended: [],
 };
 const NOTHING: SayRead = { kind: 'nothing', orders: [], say: '', replies: [], aside: [] };
-const reader = (model: (ask: SayAsk) => Promise<SayRead>, left = true) => {
+/** What reads the sentence, and beside it one that sees no second meaning. */
+const reader = (reads: (ask: SayAsk) => Promise<SayRead>, left = true) => {
+  const model = async (ask: SayAsk): Promise<unknown> => (ask.shape === saidSchema ? reads(ask) : { meanings: [] });
   const uses: SayUses = { take: async () => left };
   return new SayReader({ model, uses, perDay: 5, now: () => new Date(0) });
 };
@@ -47,7 +49,7 @@ it('gives nothing where only one of its two readings came', async () => {
   const half = async () => (asked++ ? Promise.reject(new Error('late')) : NOTHING);
   await expect(reader(half).read('one', 'buy eth', FACTS)).rejects.toMatchObject({ code: 'trade.say_unavailable' });
   expect(asked).toBe(2);
-  await expect(reader(async () => NOTHING).read('one', 'buy eth', FACTS)).resolves.toEqual({ reads: [NOTHING, NOTHING] });
+  await expect(reader(async () => NOTHING).read('one', 'buy eth', FACTS)).resolves.toEqual({ reads: [NOTHING, NOTHING], meanings: [] });
 });
 
 // Catches: a key without a limit for a person and a day, which would let one person spend without an end; and a key sent in the clear.

@@ -1,7 +1,7 @@
 import type { Sql } from 'postgres';
 import { z } from 'zod';
-import { saidSchema, sayReadsSchema, type SayFacts, type SayRead, type SayReads } from '@intafaced/contracts/trade-say-procedures';
-import { accountOf, marketsOf, PAGE } from './page.js';
+import { saidSchema, sayMeaningsSchema, sayReadsSchema, type SayFacts, type SayReads } from '@intafaced/contracts/trade-say-procedures';
+import { accountOf, marketsOf, MEANINGS, PAGE } from './page.js';
 
 export type SayErrorCode = 'trade.say_unset' | 'trade.say_unavailable' | 'trade.say_day_limit';
 export class SayError extends Error {
@@ -18,9 +18,11 @@ export class SayError extends Error {
 export interface SayAsk {
   readonly page: string;
   readonly said: string;
+  /** The only shape its answer may have. */
+  readonly shape: z.ZodType;
 }
 /** The model, or what stands in for it in a test. */
-export type SayModel = (ask: SayAsk) => Promise<SayRead>;
+export type SayModel = (ask: SayAsk) => Promise<unknown>;
 
 export interface SayUses {
   /** Counts one more for this person today. False: they had them all, and nothing was counted. */
@@ -73,7 +75,6 @@ function shapeOf(schema: unknown): unknown {
     ...(limits.length ? { description: `{${limits.join(', ')}}` } : {}),
   };
 }
-const SHAPE = shapeOf(z.toJSONSchema(saidSchema));
 
 const replySchema = z.object({
   stop_reason: z.string().nullable(),
@@ -83,7 +84,7 @@ const replySchema = z.object({
 export function sayModel({ key, url, model, header, timeoutMs }: Omit<SaySettings, 'perDay'>): SayModel {
   const [, name, value] = HEADER.exec(header.trim()) ?? [];
   // One try: whoever typed it is waiting, and without an answer the app reads the sentence itself.
-  return async ({ page, said }) => {
+  return async ({ page, said, shape }) => {
     const res = await fetch(url, {
       method: 'POST',
       // The key goes to the address in the settings and nowhere else.
@@ -95,13 +96,13 @@ export function sayModel({ key, url, model, header, timeoutMs }: Omit<SaySetting
         max_tokens: 3000,
         system: [{ type: 'text', text: page, cache_control: { type: 'ephemeral' } }],
         messages: [{ role: 'user', content: said }],
-        output_config: { effort: 'low', format: { type: 'json_schema', schema: SHAPE } },
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: shapeOf(z.toJSONSchema(shape)) } },
       }),
     });
     if (!res.ok) throw new Error(`the model answered ${res.status}`);
     const reply = replySchema.parse(await res.json());
     if (reply.stop_reason !== 'end_turn') throw new Error(`the model stopped with ${reply.stop_reason}`);
-    return saidSchema.parse(JSON.parse(reply.content.map((c) => (c.type === 'text' ? (c.text ?? '') : '')).join('')));
+    return shape.parse(JSON.parse(reply.content.map((c) => (c.type === 'text' ? (c.text ?? '') : '')).join('')));
   };
 }
 
@@ -117,9 +118,11 @@ export class SayReader {
     if (!(await uses.take(userId, perDay, now())))
       throw new SayError('That was the last sentence for today that can be read this way. Short orders still work.', 'trade.say_day_limit');
     try {
-      const ask: SayAsk = { page: `${PAGE}\n\n${marketsOf(facts)}`, said: `${accountOf(facts)}\n\nTHEY SAY:\n${text}` };
-      // One of them alone is no answer: nobody would know what the other one saw in it.
-      return sayReadsSchema.parse({ reads: await Promise.all([model(ask), model(ask)]) });
+      const said = `${accountOf(facts)}\n\nTHEY SAY:\n${text}`,
+        read: SayAsk = { page: `${PAGE}\n\n${marketsOf(facts)}`, said, shape: saidSchema },
+        // One of them alone is no answer: nobody would know what the others saw in it.
+        [one, other, more] = await Promise.all([model(read), model(read), model({ page: MEANINGS, said, shape: sayMeaningsSchema })]);
+      return sayReadsSchema.parse({ reads: [one, other], ...sayMeaningsSchema.parse(more) });
     } catch (err) {
       throw new SayError('The sentence could not be read right now', 'trade.say_unavailable', { cause: err });
     }

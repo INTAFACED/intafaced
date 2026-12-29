@@ -152,8 +152,15 @@ export const saidSchema = z.object({
   aside: z.array(z.string().max(SAY_MAX_LETTERS)).max(20),
 });
 export type SayRead = z.infer<typeof saidSchema>;
-/** The same sentence, read twice, each time as if for the first time. What two readings don't agree on is a question for whoever said it. */
-export const sayReadsSchema = z.object({ reads: z.array(saidSchema).length(2) });
+/** What people who say exactly this may mean, and how many of a hundred mean it. */
+export const sayMeaningsSchema = z.object({
+  meanings: z.array(z.object({ is: z.string().min(1).max(200), of100: z.number().min(0).max(100) })).max(4),
+});
+/**
+ * The same sentence, read twice, each time as if for the first time, and what else its words can mean. What two readings don't agree on is a question for
+ * whoever said it, and so is a second meaning that both of them passed over.
+ */
+export const sayReadsSchema = sayMeaningsSchema.extend({ reads: z.array(saidSchema).length(2) });
 export type SayReads = z.infer<typeof sayReadsSchema>;
 
 const FACTS: SayFacts = {

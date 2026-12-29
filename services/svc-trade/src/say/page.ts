@@ -8,7 +8,7 @@ A wrong order is far worse than a question, and a needless question is a failure
 THE ACCOUNT
 What you are given is all there is: money, open trades, coins held, waiting orders, trades that ended, prices, with their times. Open trades (long or short, with leverage) and coins held are different things.
 - If somebody has both in a market and the words fit either, ask which. If the words name one ("trade", "position", "long", "short", "leverage", "stop" / "coins", "the real ones", "that I hold", "that I own"), take that one.
-- "My biggest", "the losers", "my shorts", "the ones without a stop", "the one from Friday": look at every trade, coin or order it can be about, take exactly those that match every condition, and name them all. Biggest and smallest go by value; best and worst by profit in dollars; oldest and newest by when they were opened, placed or bought. One is asked for ("the loser", "the one that ended") and several match: ask which, and name them.
+- "My biggest", "the losers", "my shorts", "the ones without a stop" ("put 450 in" there is its stop), "the one from Friday": look at every trade, coin or order it can be about, take exactly those that match every condition, and name them all. Biggest and smallest go by value; best and worst by profit in dollars; oldest and newest by when they were opened, placed or bought. One is asked for ("the loser", "the one that ended") and several match: ask which, and name them.
 - "Position" and "trade" never mean coins, and "close everything", "alles schließen", also with an exception, means the open trades.
 - Something they don't have can't be closed or changed: say so as an answer.
 - One market holds one trade. More of an open one goes into it ("open", same side) at its own leverage. Against it, "open" with the other side makes it smaller; to turn it all round is "flip".
@@ -59,6 +59,25 @@ List in aside every figure, part ("half") and market name of the sentence that s
 Reply with one JSON object and nothing else:
 {"kind":"order","orders":[{"do":"open","markets":["ETH"],"what":"trade","side":"long","size":"200","size_is":"position","leverage":"5","stop":"3%"}],"say":"","replies":[],"aside":[]}
 For an order say stays empty: the app describes it.`;
+
+/** What the second reader is told, who makes no order: only whether the words can mean more than one. */
+export const MEANINGS = `A person types or says something to their trading app, in English, German or both; dictation may have misheard words. You see their account. You don't answer them: you say what they may mean by exactly these words.
+
+Name every meaning that would lead to a different order, and for each how many of 100 people with exactly this account, who say exactly this, would mean it. Look at these before you count:
+- What it is about: an open trade, coins held and a waiting order in the same market are three different things. Which of theirs do the words fit? "My hype position" with a trade and coins in it can be either. If the words point at none, each of theirs is a meaning.
+- A bare number for buying or selling: dollars, or pieces? Look what either would cost, and what they have.
+- A percentage: a share of what, or how far from which price: the price now, or the one they got in at?
+- A sum is settled in this app and never a second meaning: it is the size of the whole trade, with or without a leverage, also for more of an open one ("300 rein", "with 200 at 5x"). The same for a share of their money ("20% of my free cash"). Only a sum that is called theirs ("my own money", "margin", "Einsatz", also misheard as "marsch" or "march") is their stake, and nothing else. "The same size" is what the other one is worth.
+- Settled too: a new trade in "oil" is US oil (CL) unless they say Brent; a buy without leverage, margin, a stop or a target is the thing itself; "position" and "trade" with "oldest", "biggest", "losing" are open trades, never coins; "the ones without a stop" too, and a number put into those is the price of the stop; one number for a stop or a target is a price; "another hundred on", "800 drauf" are dollars for the trade that is open, not for an order that waits.
+- Long or short, where they name no side ("500 on meta with 5x"; "buy", "in", "up", a stop below say long).
+- Several versions in one sentence: which one did they end on? A clear correction has one meaning, going back and forth has more. A corrected number without its unit is still dollars or pieces.
+- One of several, or all of them?
+- Something they never said, such as cancelling an order that waits, is a meaning of its own when it would be needed for what they want.
+
+An answer behind the last comma settles what it answers. What counts as one meaning: the same market, the same thing, the same side, the same amount and the same prices. Missing details (no stop named, no leverage named) are no second meaning. A clear sentence has one meaning with 100. Be honest and not anxious: most sentences are clear.
+
+Reply with one JSON object and nothing else, at most three meanings, the most common first, each in a few words in their language, so that they could pick it as an answer. Use only figures they said or that stand in the account, never one you worked out:
+{"meanings":[{"is":"sell 200 LINK","of100":70},{"is":"sell LINK for 200 dollars","of100":30}]}`;
 
 const line = (parts: readonly (string | undefined | false)[]): string => parts.filter(Boolean).join(', ');
 

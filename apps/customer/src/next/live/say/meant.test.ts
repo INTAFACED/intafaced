@@ -68,7 +68,7 @@ const SEEN: Seen = {
   },
 };
 const read = (...orders: SayOrder[]): SayRead => ({ kind: 'order', orders, say: '', replies: [], aside: [] });
-const twice = (...orders: SayOrder[]) => ({ reads: [read(...orders), read(...orders)] });
+const twice = (...orders: SayOrder[]) => ({ reads: [read(...orders), read(...orders)], meanings: [] });
 const hear = (text: string, ...orders: SayOrder[]) => heardOf(SEEN, factsOf(SEEN, text, null, new Map()), text, null, read(...orders));
 const lines = (text: string, ...orders: SayOrder[]) => {
   const h = hear(text, ...orders);
@@ -186,6 +186,35 @@ it('lets an order wait at the price that is better than the one of now', () => {
   expect(at('50000', 'short')).toEqual(['short BTC-PERP $200 no stop at 50000']);
 });
 
+// Catches: "achtundzwanzig tausend fünfhundert" heard as three figures, so that a stop that was named is asked for.
+it('hears a German thousand that was written in several words', () => {
+  const at = (text: string) => lines(text, buy({ size: '200', size_is: 'position', stop: '1500' }));
+  expect(at('ether long für 200 dollar, stopp bei ein tausend fünf hundert')).toEqual(['long ETH-PERP $200 stop 1500']);
+  expect(at('ether long für 200 dollar, stopp bei tausend fünfhundert')).toEqual(['long ETH-PERP $200 stop 1500']);
+});
+
+// Catches: a waiting sale cancelled because somebody sells all of a coin, although they never spoke of it.
+it('cancels nothing that nobody asked to have cancelled', () => {
+  const held: Seen = {
+      ...SEEN,
+      mine: { ...SEEN.mine, coins: [{ where: 'trading', market: 'LINK-USDC', amount: parse('45'), free: parse('25') } as const] },
+    },
+    of = (text: string) =>
+      heardOf(
+        held,
+        factsOf(held, text, null, new Map()),
+        text,
+        null,
+        read({ do: 'cancel', order: 1 }, { do: 'close', markets: ['LINK'], what: 'coin' }),
+      );
+  expect(of('sell my link please, all of them')).toMatchObject({ is: 'ask', say: expect.stringContaining('20') });
+  const both = 'cancel the bitcoin order and sell 25 link',
+    asked = read({ do: 'cancel', order: 1 }, { do: 'close', markets: ['LINK'], what: 'coin', size: '25', size_is: 'units' });
+  expect(heardOf(held, factsOf(held, both, null, new Map()), both, null, asked)).toMatchObject({
+    orders: [{ said: { draft: { do: 'cancel', orders: ['a'] } } }, { line: 'sell exactly 25 LINK-USDC' }],
+  });
+});
+
 // Catches: half of an open trade closed where the words fit the coins as well, and say nothing of either.
 it('asks of what, where a part is to go and nothing says of what', () => {
   const half: SayOrder = { do: 'close', markets: ['ETH'], what: 'trade', size: '50', size_is: '% of it' };
@@ -290,8 +319,8 @@ it('has an order ready only where both readings say the same', async () => {
     [two, three] = ['200', '300'].map((size) => read(buy({ size, size_is: 'position', stop: 'none' }))) as [SayRead, SayRead],
     asks: SayRead = { kind: 'ask', orders: [], say: '200 or 300 dollars?', replies: ['200', '300'], aside: [] },
     story: SayRead = { kind: 'nothing', orders: [], say: '', replies: [], aside: [] },
-    of = async (first: SayRead, second: SayRead, words = text) => {
-      const heard = heardBy({ id: 'one' }, async () => ({ ok: true, data: { reads: [first, second] } }));
+    of = async (first: SayRead, second: SayRead, words = text, meanings: { is: string; of100: number }[] = []) => {
+      const heard = heardBy({ id: 'one' }, async () => ({ ok: true, data: { reads: [first, second], meanings } }));
       heard.on();
       await settle();
       heard.ask(words, null);
@@ -304,6 +333,16 @@ it('has an order ready only where both readings say the same', async () => {
   expect((await of(aside(two, '300'), aside(two, 'or 300'))).of(text, null)).toEqual({ is: 'orders', orders: [{ line }] });
   expect(differ.of(text, null)).toMatchObject({ is: 'ask', replies: [line, 'long ETH-PERP $300 no stop'], either: true });
   expect(differ.of(answered(text, line), null)).toEqual({ is: 'orders', orders: [{ line }] });
+  // Both readers may pass over what one in ten would mean, and one in a hundred is nobody.
+  const can = (of100: number) => [
+    { is: 'long eth, 200 dollars', of100: 100 - of100 },
+    { is: 'long 200 eth', of100 },
+  ];
+  expect((await of(aside(two, '300'), aside(two, '300'), text, can(10))).of(text, null)).toMatchObject({
+    is: 'ask',
+    replies: ['long eth, 200 dollars', 'long 200 eth'],
+  });
+  expect((await of(aside(two, '300'), aside(two, '300'), text, can(1))).of(text, null)).toMatchObject({ is: 'orders' });
   // A third is a part to one and a number of pieces to the other: the same order.
   const third = await of(
     read({ do: 'close', markets: ['LINK'], what: 'coin', size: '100/3', size_is: '% of it' }),

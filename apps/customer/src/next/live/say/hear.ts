@@ -1,11 +1,11 @@
 /** Asks our server what somebody meant, and keeps the answer for as long as they may go on with it. */
-import { SAY_MAX_LETTERS, type SayFacts, type SayReads } from '@intafaced/contracts/trade-say-procedures';
+import { SAY_MAX_LETTERS, type SayFacts, type SayRead, type SayReads } from '@intafaced/contracts/trade-say-procedures';
 import { sleep } from '@intafaced/contracts/sleep';
 import type { ApiResult } from '../../../shared/api';
 import type { MarketId } from '../../plug';
 import { answered, NO_STOP, type Heard, type HeardSentence } from '../../plug/heard';
 import { factsOf, heardOf, unread, unreadOrders, waitingIds, type Seen } from './meant';
-import { agreed } from './twice';
+import { agreed, secondMeaning } from './twice';
 
 export interface HearDeps {
   /** Null for a visitor: nobody reads for them. */
@@ -146,7 +146,10 @@ export function createHeard({ userId, seen, volume, open, read, now = Date.now }
           if (under !== mine) return;
           if (!after) return failed();
           fails = 0;
-          came(answer.data.reads.map((one) => heardOf(after, facts, text, here, one, numbered)).reduce((a, b) => agreed(after, a, b)));
+          const heard = (one: SayRead): HeardSentence => heardOf(after, facts, text, here, one, numbered),
+            said = answer.data.reads.map(heard).reduce((a, b) => agreed(after, a, b)),
+            more = secondMeaning(said, answer.data.meanings);
+          came(more ? heard(more) : said);
         })
         // Whatever it said that nobody expected: the app goes on as it does without it.
         .catch((err: unknown) => {
