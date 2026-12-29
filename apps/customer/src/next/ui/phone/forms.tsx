@@ -1923,7 +1923,7 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
               {atStop(v) ? <span className={tone(atStop(v))}>{makes(atStop(v))}</span> : '–'}
             </Fact>
           ) : null}
-          <Fact name="Free to use after">{v ? cash(v.after.free) : '–'}</Fact>
+          <Fact name="Free to use after">{v ? gets(v.after.free) : '–'}</Fact>
         </div>
         <Say of={trouble} />
         <div className="sh-end" />

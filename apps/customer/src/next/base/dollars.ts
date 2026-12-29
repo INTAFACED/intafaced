@@ -3,7 +3,7 @@
  * says the same amount as the sentence. What has already happened is rounded the ordinary way.
  */
 import { abs, add, cmp, div, mul, round, sub } from './dec.ts';
-import type { Dec, Preview } from '../plug.ts';
+import type { Dec, Preview, Short } from '../plug.ts';
 
 /** What a trade would make, in cents: never shown better than it is. */
 export const noBetter = (a: Dec): Dec => round(a, 2, 'floor');
@@ -30,6 +30,19 @@ export interface ShownOpenSums {
   readonly feeOnFill: boolean;
 }
 
+/**
+ * An account in whole cents as every screen writes it. What is free is rounded down: a cent that isn't there is never offered. Where free and set
+ * aside are all of it, they still come to it as they are written: the part of a cent that nobody can use stands with what is set aside.
+ */
+export function shownShort({ equity, free, marginUsed }: Short): Short {
+  const all = equity && round(equity, 2, 'half-up'),
+    left = free && noBetter(free),
+    whole = equity != null && free != null && marginUsed != null && sameDec(add(free, marginUsed), equity);
+  return { equity: all, free: left, marginUsed: whole ? sub(all!, left!) : marginUsed && round(marginUsed, 2, 'half-up') };
+}
+
+/** No account was read. */
+export const NO_SHORT: Short = { equity: null, free: null, marginUsed: null };
 const EMPTY_SUMS: ShownOpenSums = {
   margin: null,
   fee: null,
@@ -50,6 +63,7 @@ export function shownOpenSums(
   if (!v || !v.before || !v.after) return EMPTY_SUMS;
   const rawMargin = v.margin != null ? noLess(v.margin) : null;
   const rawFee = v.fee != null ? noLess(v.fee) : null;
+  const [now, then] = [shownShort(v.before), shownShort(v.after)];
   const more = sub(v.waits ?? '0', v.shares ?? '0');
   const told = {
     ...(v.waits === undefined ? {} : { waits: noLess(v.waits) }),
@@ -61,18 +75,16 @@ export function shownOpenSums(
       margin: rawMargin,
       fee: rawFee,
       ...told,
-      freeAfter: v.after.free,
-      equityAfter: v.after.equity,
-      marginUsedAfter: v.after.marginUsed,
+      freeAfter: then.free,
+      equityAfter: then.equity,
+      marginUsedAfter: then.marginUsed,
       feeOnFill: false,
     };
   }
-  const nowFree = round(v.before.free, 2, 'half-up');
-  const nowEquity = v.before.equity != null ? round(v.before.equity, 2, 'half-up') : null;
-  const nowUsed = v.before.marginUsed != null ? round(v.before.marginUsed, 2, 'half-up') : null;
+  const { equity: nowEquity, marginUsed: nowUsed } = now;
   // What this order itself takes. What waits there already is told on a line of its own.
   const taken = sub(sub(v.before.free, v.after.free), more);
-  const left = (takes: Dec): Dec => sub(sub(nowFree, takes), moreShown);
+  const left = (takes: Dec): Dec => sub(sub(now.free!, takes), moreShown);
 
   // Resting limit / ladder order: only margin leaves free now; fee is paid once filled.
   const rests = sameDec(taken, v.margin) && (v.fee == null || cmp(v.fee, '0') > 0);
@@ -81,8 +93,8 @@ export function shownOpenSums(
     const marginUsedAfter =
       nowUsed != null && v.after.marginUsed != null && sameDec(v.after.marginUsed, add(add(v.before.marginUsed!, v.margin), more))
         ? add(add(nowUsed, rawMargin), moreShown)
-        : v.after.marginUsed;
-    return { margin: rawMargin, fee: rawFee, ...told, freeAfter, equityAfter: v.after.equity, marginUsedAfter, feeOnFill: v.fee != null };
+        : then.marginUsed;
+    return { margin: rawMargin, fee: rawFee, ...told, freeAfter, equityAfter: then.equity, marginUsedAfter, feeOnFill: v.fee != null };
   }
 
   // Immediate open order: align Margin + fee with the exact cash taken by `afterOpen`
@@ -120,9 +132,9 @@ export function shownOpenSums(
     margin: rawMargin,
     fee: rawFee,
     ...told,
-    freeAfter: v.after.free,
-    equityAfter: v.after.equity,
-    marginUsedAfter: v.after.marginUsed,
+    freeAfter: then.free,
+    equityAfter: then.equity,
+    marginUsedAfter: then.marginUsed,
     feeOnFill: false,
   };
 }

@@ -18,6 +18,7 @@ import {
   base,
   called,
   cash,
+  gets,
   costs,
   makes,
   clock,
@@ -49,7 +50,7 @@ import { Field, Leverage } from './look';
 import { missingSays, worthName } from '../../base/aside';
 import { add, cmp, min, mul, round, sub, toPixel } from '../../base/dec';
 import { whatGoes } from '../../base/reviews';
-import { dollars, noLess, shownOpenSums } from '../../base/dollars';
+import { dollars, noLess, shownOpenSums, shownShort } from '../../base/dollars';
 import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { renew, soonEnough } from '../../base/use-hold.ts';
@@ -646,9 +647,9 @@ function Confirm({
         {v.before.free === null || v.after.free === null ? (
           <Pair name="Available">{v.before.free === null ? 'Unknown' : 'Known once done'}</Pair>
         ) : (
-          cmp(v.before.free, shownOpenSums(v).freeAfter ?? v.after.free) !== 0 && (
+          cmp(shownShort(v.before).free!, shownOpenSums(v).freeAfter!) !== 0 && (
             <Pair name="Available">
-              {cash(v.before.free)} → <b>{cash(shownOpenSums(v).freeAfter ?? v.after.free)}</b>
+              {gets(v.before.free)} → <b>{cash(shownOpenSums(v).freeAfter)}</b>
             </Pair>
           )
         )}
@@ -1860,8 +1861,8 @@ export function EditMargin({ r }: { r: Position }) {
             {after && ' → ' + cash(after.margin)}
           </Pair>
           <Pair name="Available">
-            {cash(own?.before.free)}
-            {after && ' → ' + cash(after.free)}
+            {gets(own?.before.free)}
+            {after && ' → ' + gets(after.free)}
           </Pair>
           <Pair name="Liquidation">
             {own?.safe ? 'None at size' : price(v.liquidation.before, m)}

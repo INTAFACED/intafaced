@@ -370,7 +370,7 @@ describe('whose money it is', () => {
   // row and a gain was told as money the exchange keeps back. By hand: 117.852226 + 0.046 = 117.898226 and 99.083622 − 0.4 = 98.683622, so
   // 500 − 117.898226 − 98.683622 = 283.418152 may leave. Where SOL shares the account, its 0.046 may leave too: 283.464152.
   it.each([
-    ['isolated', '283.418152', ['216.58', '117.9', '98.68'], undefined],
+    ['isolated', '283.418152', ['216.59', '117.9', '98.69'], undefined],
     ['cross', '283.464152', ['216.54', '117.85', '98.69'], { 'SOL-PERP': '117.85' }],
   ])('says what lies behind each trade, SOL being %s: of an isolated one what it made since too', async (mode, leaves, says, margins) => {
     account('0xann', 'ann', '500');

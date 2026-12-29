@@ -627,8 +627,10 @@ function over<T>(source: Live<T> | undefined, get: (value: T) => Dec | null | un
 /** The same sum as in `results`, without waiting for what every coin cost all that time, where the engine tells it alone. */
 const feesOver = (p: Plug, range: Range): Figure | undefined =>
   p.fees ? over(p.fees(range), (v) => v) : over(p.money?.results(range), (r) => r.fees);
+/** What somebody can use or take out is never said higher than it is. */
+const floored = (a: Dec | null | undefined): Dec | null => (a ? noBetter(a) : null);
 const MINE: readonly [RegExp, (p: Plug) => Figure | undefined, string, boolean?][] = [
-  [/^(free|available|buying power)$/, (p) => figure(p.account.read(), (a) => wholeOf(a).free), 'What a new trade may use'],
+  [/^(free|available|buying power)$/, (p) => figure(p.account.read(), (a) => floored(wholeOf(a).free)), 'What a new trade may use'],
   [/^(equity|futures account)$/, (p) => figure(p.account.read(), (a) => wholeOf(a).equity), 'Your trading account'],
   [
     /^(balance|worth|total|net worth|everything i have)$/,
@@ -651,7 +653,7 @@ const MINE: readonly [RegExp, (p: Plug) => Figure | undefined, string, boolean?]
   ],
   [
     /^(withdrawable|can (i )?withdraw|may leave)$/,
-    (p) => (p.money ? p.money.mayLeave.read() : figure(p.account.read(), (a) => accountAmount(a, 'withdrawable'))),
+    (p) => (p.money ? p.money.mayLeave.read() : figure(p.account.read(), (a) => floored(accountAmount(a, 'withdrawable')))),
     'What may leave now',
   ],
   // Only times that end now and are counted back from it. "This week" is Monday until now, and `rest.told` answers it: another sum under the same

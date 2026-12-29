@@ -10,6 +10,7 @@ import {
   base,
   Buffered,
   cash,
+  gets,
   makes,
   Icon,
   pct,
@@ -173,7 +174,7 @@ function MarketStudy({
   return (
     <div className="study" {...stays}>
       <div className="studyHead">
-        <b>{bare ? cash(bare) + ' free' : moving ? 'Moving most' : heading}</b>
+        <b>{bare ? gets(bare) + ' free' : moving ? 'Moving most' : heading}</b>
         {bare && (
           <>
             <small>Too little for an order</small>

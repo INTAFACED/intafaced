@@ -580,7 +580,9 @@ test('what waiting orders keep more is a line of its own, and all of it adds up'
   const shown = document.querySelector('.estimate')!.textContent;
   expect(shown).toContain('Margin · fee on fill$4,838.16 · $0.97');
   expect(shown).toMatch(/Waiting orders at \d+×\+\$1,900\.00/);
-  expect(shown).toContain('Available after$1.67');
+  expect(shown).toContain('Available after$1.66');
+  // 6,739.828314 is free: never "Now $6,739.83"
+  expect(shown).toContain('Now $6,739.82');
 });
 
 // Catches: margin and what is left that don't add up, because the larger side that waits already holds a part of it.

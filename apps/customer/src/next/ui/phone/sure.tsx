@@ -5,7 +5,7 @@ import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays, worthName } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
-import { shownOpenSums } from '../../base/dollars.ts';
+import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { sentBeside } from '../../base/use-smaller-next.ts';
 import { takeReview } from '../../base/warm-review.ts';
@@ -139,6 +139,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
   };
   const v = useFigures(draft, { r, no, step, retired }),
     sums = shownOpenSums(v),
+    was = shownShort(v?.before ?? NO_SHORT),
     own = v ? marginRows(m, v) : null,
     stop = reviewStop(draft, v),
     target = targetOf(v),
@@ -255,9 +256,9 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
               </div>
               {(
                 [
-                  [worthName(v, 'Trading account'), v.before.equity, sums.equityAfter],
-                  ['Free to use', v.before.free, sums.freeAfter],
-                  ['Set aside', v.before.marginUsed, sums.marginUsedAfter],
+                  [worthName(v, 'Trading account'), was.equity, sums.equityAfter],
+                  ['Free to use', was.free, sums.freeAfter],
+                  ['Set aside', was.marginUsed, sums.marginUsedAfter],
                 ] as const
               ).map(([w, a1, z]) =>
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.

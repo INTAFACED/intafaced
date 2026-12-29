@@ -6,6 +6,7 @@ import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo
 import type { Candle, Market, MarketId } from '../../../plug';
 import { wholeOf } from '../../../base/aside';
 import { cmp, div, toPixel } from '../../../base/dec';
+import { shownShort } from '../../../base/dollars';
 import { madeBy, madeUntil } from '../../../base/made';
 import {
   Tick,
@@ -14,6 +15,7 @@ import {
   Buffered,
   Cash,
   cash,
+  gets,
   compact,
   Icon,
   inTrading,
@@ -238,7 +240,7 @@ export function Wallet() {
                     <>
                       {lies!.parts.length > 2 ? null : <Pair name="Open P&L">{cash(v.openProfit, true)}</Pair>}
                       {!lies!.parts.length && !v.unread?.includes('withdrawable') && (
-                        <Pair name="Withdrawable">{unread ?? cash(v.withdrawable)}</Pair>
+                        <Pair name="Withdrawable">{unread ?? gets(v.withdrawable)}</Pair>
                       )}
                     </>
                   ) : (
@@ -251,7 +253,7 @@ export function Wallet() {
                   <Cash of={of} says={cents} />
                 </Pair>
               ))}
-              <Pair name="Available">{unread ?? <Cash of={sums!.free} />}</Pair>
+              <Pair name="Available">{unread ?? <Cash of={sums!.free} says={shownShort(sums!).free} />}</Pair>
               <Pair name="Margin used">
                 {unread ??
                   (sums!.equity !== null && sums!.marginUsed !== null && cmp(sums!.equity, '0') > 0
