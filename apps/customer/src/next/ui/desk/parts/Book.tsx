@@ -1,7 +1,7 @@
 import { dayOf } from '../../../base/day';
 import { NyMark } from '../../../base/day-words';
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { Dec, Market, Level, Print } from '../../../plug';
+import type { Dec, Market, MarketId, Level, Order, Print } from '../../../plug';
 import { add, cmp, sub, mul, toPixel } from '../../../base/dec';
 import { short } from '../../../base/format';
 import {
@@ -76,6 +76,24 @@ function sizeIn(room: number, size: Dec, most: number): string {
   }
   return short(size);
 }
+const NO_PRICES: ReadonlySet<Dec> = new Set();
+/** The prices of one's own limit orders by market, read once for each list of orders: both sides of the book ask for them on every tick. */
+const limitIndex = new WeakMap<readonly Order[], Map<MarketId, Set<Dec>>>();
+function limitPrices(all: readonly Order[] | undefined, market: MarketId): ReadonlySet<Dec> {
+  if (!all?.length) return NO_PRICES;
+  let byMarket = limitIndex.get(all);
+  if (!byMarket) {
+    byMarket = new Map();
+    for (const o of all) {
+      if (o.kind !== 'limit' || !o.price) continue;
+      const prices = byMarket.get(o.market);
+      if (prices) prices.add(o.price);
+      else byMarket.set(o.market, new Set([o.price]));
+    }
+    limitIndex.set(all, byMarket);
+  }
+  return byMarket.get(market) ?? NO_PRICES;
+}
 const Ladder = memo(function Ladder({
   rows,
   max,
@@ -101,11 +119,7 @@ const Ladder = memo(function Ladder({
       narrow
         ? sizeIn(tight ? (tight - LADDER_REST) / FIGURE - figures(price(l.price, m)) : 7.5, l.size, decimals(l.size, 7, fine))
         : number(l.size, fine);
-  const own = new Set(
-    val(orders)
-      ?.filter((o) => o.market === m.id && o.kind === 'limit' && o.price)
-      .map((o) => o.price),
-  );
+  const own = limitPrices(val(orders), m.id);
   return (
     <div className={'depth ' + (ask ? 'asks' : 'bids')} aria-label={ask ? 'Asks' : 'Bids'}>
       {rows.map((l) => (

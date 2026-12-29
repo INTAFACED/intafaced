@@ -93,22 +93,26 @@ const GAP = 23;
 const LANDS = 950;
 const wordWidth = new Map<string, number>();
 const val = <T>(k: { is: string; value?: T }): T | undefined => (k.is === 'known' || k.is === 'old' ? k.value : undefined);
-/** Index immutable fills arrays once by market so mounting 3–4 charts never scans 10,000 fills per chart. */
-const fillsIndex = new WeakMap<readonly Fill[], Map<MarketId, Fill[]>>();
-function fillsForMarket(all: readonly Fill[] | undefined, market: MarketId): readonly Fill[] {
-  if (!all || all.length === 0) return [];
-  let byMarket = fillsIndex.get(all);
-  if (!byMarket) {
-    byMarket = new Map();
-    for (const f of all) {
-      const list = byMarket.get(f.market);
-      if (list) list.push(f);
-      else byMarket.set(f.market, [f]);
+/** Reads an immutable list once and keeps it by market, so that 3–4 charts never scan 10,000 fills or 1,000 orders each. */
+function indexByMarket<T extends { market: MarketId }>(): (all: readonly T[] | undefined, market: MarketId) => readonly T[] {
+  const index = new WeakMap<readonly T[], Map<MarketId, T[]>>();
+  return (all, market) => {
+    if (!all || all.length === 0) return [];
+    let byMarket = index.get(all);
+    if (!byMarket) {
+      byMarket = new Map();
+      for (const one of all) {
+        const list = byMarket.get(one.market);
+        if (list) list.push(one);
+        else byMarket.set(one.market, [one]);
+      }
+      index.set(all, byMarket);
     }
-    fillsIndex.set(all, byMarket);
-  }
-  return byMarket.get(market) ?? [];
+    return byMarket.get(market) ?? [];
+  };
 }
+const fillsForMarket = indexByMarket<Fill>(),
+  ordersForMarket = indexByMarket<Order>();
 const feedState = (is: Feed['state'], at: Time, why: string): Known<null> =>
   is === 'known' || is === 'old' ? { is, value: null, at } : is === 'unknown' ? { is, why } : { is: 'loading' };
 interface Shown extends Mark {
@@ -286,7 +290,7 @@ export class Stage implements Drawn {
     follow(plug.positions, mine);
     this.ends.push(onAwake(mine));
     follow(plug.orders, () => {
-      this.mine = { ...this.mine, orders: (val(plug.orders.read()) ?? []).filter((o) => o.market === market.id) };
+      this.mine = { ...this.mine, orders: ordersForMarket(val(plug.orders.read()), market.id) };
       this.remark();
     });
     follow(plug.fills, () => {
