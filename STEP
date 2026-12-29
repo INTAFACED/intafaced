@@ -1,0 +1,6 @@
+await kit.wait(6000);
+await t.go('/desk').catch(e=>print('go failed', e.message.slice(0,100)));
+await kit.wait(8000);
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+print(await page.evaluate(() => [...document.querySelectorAll('.desk [data-box]')].map(e => { const r = e.getBoundingClientRect(); const sc = [...e.querySelectorAll('*')].find(x => x.scrollHeight > x.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(x).overflowY)); return [e.dataset.box, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), e.hidden, sc ? sc.className : null]; })));
+print(await t.snap('desk1'));
