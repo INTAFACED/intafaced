@@ -1,0 +1,4 @@
+const clean=s=>s.replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').replace(/\n/g,' | ');
+print(await t.long('TSLA', 1000, { stop:false }));
+await t.snap('tsla-open');
+print(clean(await page.locator('body').innerText()).slice(0,1500));
