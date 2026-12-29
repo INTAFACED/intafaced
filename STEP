@@ -1,4 +1,14 @@
-page.setDefaultTimeout(5000);
-const close = page.getByRole('button', { name: 'Close', exact: true }).last();
-await close.waitFor({ timeout: 70000 }).catch(() => {});
-print((await page.innerText('body')).slice(0,900).replace(/\n/g,' | ')); print(await t.snap('state'));
+page.setDefaultTimeout(9000);
+await page.getByRole('button', { name: 'Close all', exact: true }).last().click(); await kit.wait(1500);
+let d = page.getByRole('dialog').last(); print('REVIEW close all', (await d.innerText()).slice(0,420).replace(/\n/g,' | '));
+await d.getByRole('button', { name: /^Confirm/ }).last().click(); await kit.wait(13000);
+let b = await page.innerText('body'); print('RESULT', b.slice(b.indexOf('Replay race'), b.indexOf('Replay race')+2400).replace(/\n/g,' | ')); print(await t.snap('closeall'));
+await page.getByRole('button', { name: 'Try another decision' }).click(); await kit.wait(3000);
+await page.getByRole('button', { name: /^TSLA/ }).first().click(); await kit.wait(1200);
+const form = page.getByRole('form', { name: /Order for/ }); await form.getByRole('button', { name: 'Market' }).last().click().catch(()=>{});
+await form.getByRole('textbox').first().fill('1000'); await kit.wait(1500);
+print('TICKET', (await form.innerText()).slice(0,500).replace(/\n/g,' | ')); print(await t.snap('ticket'));
+await form.locator('.orderAction button').last().click(); await kit.wait(1500);
+d = page.getByRole('dialog').last(); print('REVIEW buy', (await d.innerText()).slice(0,500).replace(/\n/g,' | '));
+await d.getByRole('button', { name: /^Confirm/ }).last().click(); await kit.wait(13000);
+b = await page.innerText('body'); print('RESULT2', b.slice(b.indexOf('Replay race'), b.indexOf('Replay race')+2000).replace(/\n/g,' | ')); print(await t.snap('buy'));
