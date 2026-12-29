@@ -1,6 +1,8 @@
 // Run beside the normal Chrome measurements. Never add a Brave result to the Chrome scoreboard.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { parseMoneyUnits } from './money-units.mjs';
 import path from 'node:path';
 
 // These recordings predate the Welcome tour. Take its visible Skip action, then replay the original actions and assertions verbatim.
@@ -31,6 +33,7 @@ async function desk(browser, url, width, height) {
       assert.ok(await page.locator('.largeTrades').count());
       assert.ok(await page.locator('.byPrice').count());
     }
+    await page.waitForFunction(() => !!document.querySelector('#root')?.childElementCount && !document.getElementById('desk-frame'));
     await page.evaluate(() => document.fonts.ready.then(() => true));
     await page.waitForFunction(() => !!document.querySelector('.plot .ohlc b')?.textContent?.match(/[0-9]/));
     for (const label of ['Scan', 'Portfolio', 'Execution', 'Pro desk']) {
@@ -56,7 +59,72 @@ async function desk(browser, url, width, height) {
   }
 }
 
-export async function checkBrave(chromium, ready, files, replay) {
+async function roundTrip(browser, ready, setup, shard) {
+  const f = await import('../../apps/customer/tests/real-app/next-front.mjs');
+  const profile = { width: shard === 1 ? 1920 : 5120, height: shard === 1 ? 953 : 1290, deviceScaleFactor: 1, locale: 'en-US' };
+  const person = {
+    email: 'desk-' + randomBytes(8).toString('hex') + '@local-test.invalid',
+    password: 'TEST-' + randomBytes(12).toString('base64url') + '-9a',
+    fullName: 'TEST Windows Replay',
+    dob: '14061992',
+  };
+  let stage = 'register';
+  try {
+    await setup(browser, ready.customerUrl, ready.venueUrl, ready.outboxPath, profile, person, async (page, ask) => {
+      stage = 'funded';
+      const dollars = async () => parseMoneyUnits((await ask('/balances')).find((row) => row.asset.startsWith('USDC')).free);
+      assert.ok((await dollars()) > 0n);
+      stage = 'Pro';
+      await page.goto(ready.customerUrl + '/trade/futures?from=film&layout=pro&place=positions');
+      await f.expectFront(page, 'next');
+      const form = page.getByRole('form', { name: /^Order for BTC/ }).first();
+      stage = 'trading permission';
+      await form.getByRole('button', { name: /^Allow trading/ }).click();
+      await form.getByRole('button', { name: /^(Allow|Allowing|Waiting)/ }).waitFor({ state: 'hidden' });
+      stage = 'size';
+      await f.sizeIn(form, 'quote');
+      await form.getByRole('textbox', { name: 'Size', exact: true }).fill('1000');
+      const submit = async (a) => {
+        assert.ok((await f.review(a)).sends);
+        await f.send(a);
+        assert.equal((await f.answer(a)).result, 'accepted');
+        await f.windowsAway(page);
+      };
+      stage = 'market order';
+      await submit(f.theTrade(page));
+      stage = 'reload';
+      await page.reload();
+      await f.expectFront(page, 'next');
+      const positions = await ask('/positions'),
+        orders = await ask('/open-orders');
+      assert.equal(positions.length, 1);
+      assert.equal(positions[0].symbol, 'BTC-PERP');
+      assert.equal(orders.length, 1);
+      assert.equal(orders[0].trigger.role, 'stop_loss');
+      assert.equal(parseMoneyUnits(orders[0].remaining), parseMoneyUnits(positions[0].size));
+      console.log('[Brave] signed in, double confirmation, single BTC position and matching stop after reload', profile.width);
+      stage = 'close position';
+      await submit(f.closeAll(page, 'BTC-PERP'));
+      stage = 'flat';
+      assert.equal((await ask('/positions')).length, 0);
+      assert.equal((await ask('/open-orders')).length, 0);
+      assert.ok((await dollars()) > 0n);
+      console.log('[Brave] closed, no remaining position or order', profile.width);
+    });
+    return true;
+  } catch (e) {
+    console.log(
+      '[Brave] round trip FAILED',
+      profile.width,
+      stage,
+      e.name,
+      e.stack?.split('\n').find((line) => line.includes('brave-desk.mjs:')),
+    );
+    return false;
+  }
+}
+
+export async function checkBrave(chromium, ready, files, replay, setup, shard) {
   for (const url of [ready.customerUrl, ready.venueUrl]) assert.ok(['localhost', '127.0.0.1'].includes(new URL(url).hostname));
   const browser = await chromium.launch({
     executablePath: process.env.WINDOWS_BRAVE,
@@ -83,6 +151,7 @@ export async function checkBrave(chromium, ready, files, replay) {
         failures.push(w);
       }
     }
+    if (!(await roundTrip(browser, ready, setup, shard))) failures.push('round trip');
     // Windows machine-local test accounts only. Output contains aggregate outcomes, never user inputs.
     for (const file of files) {
       const tape = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -100,6 +169,15 @@ export async function checkBrave(chromium, ready, files, replay) {
         'last step',
         result.recording.stoppedAt,
       );
+      if (result.recording.stoppedAt)
+        console.log(
+          '[Brave]',
+          tape.slug,
+          'action',
+          tape.steps.find((x) => x.step === result.recording.stoppedAt)?.action,
+          'step',
+          result.recording.stoppedAt,
+        );
       if (!result.cleanOnRealWindows) failures.push(tape.slug);
     }
     assert.deepEqual(failures, []);

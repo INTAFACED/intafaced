@@ -72,7 +72,7 @@ async function exchangeQuery(venueUrl, endpoint, owner = null) {
   return { venueId, value: reply?.value };
 }
 
-async function preCreateLocalAccount(browser, customerUrl, venueUrl, outboxPath, profile, who) {
+async function preCreateLocalAccount(browser, customerUrl, venueUrl, outboxPath, profile, who, exercise) {
   const ctx = await browser.newContext({
     viewport: { width: profile.width, height: profile.height },
     deviceScaleFactor: profile.deviceScaleFactor,
@@ -112,6 +112,7 @@ async function preCreateLocalAccount(browser, customerUrl, venueUrl, outboxPath,
         await waitMs(500);
       }
     }
+    if (exercise) await exercise(page, async (path) => (await exchangeQuery(venueUrl, path, wallet.address)).value);
     return { wallet, code };
   } finally {
     await ctx.close().catch(() => {});
@@ -547,6 +548,8 @@ async function main() {
       ready,
       files.map((file) => path.join(tapesDir, file)),
       replayOneTape,
+      preCreateLocalAccount,
+      shardIndex,
     );
   }
 }
