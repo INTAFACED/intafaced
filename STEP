@@ -14,11 +14,29 @@ const get = async (name, before, delay = 0) => {
   return v;
 };
 const btnAr = (n) => page.locator('#root .ar').getByRole('button', { name: n }).first();
-await get('welcome', async () => {});
-await t.snap('k5-welcome');
-await get('welcome', async () => {}, 25);
-await get('page 1', async () => { await btnAr('Get started').click(); await page.waitForTimeout(2500); });
-await get('while the window opens', async () => { await btnAr('Get started').click(); });
-await get('page 1 turning', async () => { await btnAr('Get started').click(); await page.waitForTimeout(2500); await page.keyboard.press('ArrowRight'); });
-await get('after Skip, desk opening', async () => { await btnAr('Skip').click(); });
-await get('welcome, slow typing', async () => {}, 260);
+// before the app: the picture alone
+for (const tryNo of [1, 2]) {
+  await page.evaluate(() => sessionStorage.removeItem('intafaced.next.around.at'));
+  let release; const gate = new Promise((ok) => (release = ok));
+  await page.route(/\/assets\/.*(around|index).*\.js/, async (r) => { await gate; await r.continue().catch(() => {}); });
+  const nav = page.goto(base + '/?around', { waitUntil: 'commit' });
+  await nav;
+  const seen = await page.waitForSelector('#around-ahead', { timeout: 8000 }).then(() => true, () => false);
+  if (seen) { await page.keyboard.press('Control+k'); await page.keyboard.type(WORDS); }
+  release(); await page.unroute(/\/assets\/.*(around|index).*\.js/);
+  await page.waitForTimeout(6000);
+  print('picture before the app, try', tryNo, 'seen', seen, '->', JSON.stringify(await line()));
+}
+// the first letter on the page where the line can be tried
+await open(); await btnAr('Get started').click(); await page.waitForTimeout(1500);
+for (let i = 0; i < 8; i++) {
+  const tries = await page.evaluate(() => [...document.querySelectorAll('#root .ar .ar-bar button, #root .ar .ar-try, #root .ar button')].map((b) => b.innerText).filter(Boolean));
+  const txt = await page.evaluate(() => document.querySelector('#root .ar').innerText.replace(/\s+/g, ' ').slice(0, 260));
+  print('page', i + 1, txt);
+  if (/Ctrl K|⌘ ?K|press it anywhere/i.test(txt) || /15m|charts/i.test(txt)) break;
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(2500);
+}
+await t.snap('k5-searchpage');
+await page.keyboard.type(WORDS); await page.waitForTimeout(3000);
+print('first letter on the search page ->', JSON.stringify(await line()));
+await t.snap('k5-searchpage-typed');
