@@ -112,6 +112,15 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
+// Each arrival is a page of its own. What one of them hears with goes with it, or the next one's keys would end there.
+type Hears = [string, EventListenerOrEventListenerObject, (boolean | AddEventListenerOptions)?];
+const heard: Hears[] = [],
+  hears = window.addEventListener as (...one: Hears) => void;
+window.addEventListener = (...one: Hears) => {
+  if (one[0] === 'keydown') heard.push(one);
+  hears.apply(window, one);
+};
+afterEach(() => heard.splice(0).forEach((one) => window.removeEventListener(...one)));
 afterEach(async () => {
   await act(async () => root.unmount());
   localStorage.clear();
