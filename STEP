@@ -1,3 +1,4 @@
-await t.snap('home');
-print((await page.locator('body').innerText()).slice(0,1500));
-print(Object.keys(t), typeof user, user);
+const r1 = await t.long('BTC', 1000, { leverage: 5 }); print('long:', r1);
+const r2 = await t.close('BTC'); print('close:', r2);
+await page.waitForTimeout(2000);
+print('money', String(await kit.venueMoney(user)));
