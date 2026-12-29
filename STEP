@@ -1,4 +1,4 @@
-// Public automated test walk batch: own_03 (D007, D008, D009)
+// Public automated test walk batch: own_08 (D022, D023, D024)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -386,70 +386,52 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D007","family":"F1-core-exits","pathGroup":"mixed-active-plus-cancel","title":"LINK active long with stop + SOL waiting limit with stop -> cancel SOL limit -> verify LINK stop intact -> LINK SL fires","coins":["LINK","SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D022","family":"F3-sleep-return","pathGroup":"sleep-during-tp","title":"BTC short + stop & TP -> sleeps -> price drops through TP while asleep -> wake -> verify gain in Home, Money & Activity","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('LINK', 800, { stop: 18.8 });
-      await tr.long('SOL', 600, { limit: 140, stop: 132 });
-      await cancelOrderUI(pg, '140');
-      const ordMid = await venuePost('/open-orders', owner);
-      if (ordMid.some((o) => o.symbol === 'SOL-PERP')) checksFailed.push('sol_attached_stop_leaked');
-      if (!ordMid.some((o) => o.symbol === 'LINK-PERP' && o.trigger)) checksFailed.push('link_stop_missing');
-      await setPrice('LINK', 18.4, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('link_sl_did_not_fire');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
-      return { checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D008","family":"F1-core-exits","pathGroup":"multi-pos-mixed-exits","title":"3-coin basket (BTC long + ETH short + SOL long, all stopped) -> BTC SL fires -> manual close ETH -> Home Close All SOL -> $500 withdrawal","coins":["BTC","ETH","SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      await tr.long('BTC', 1200, { stop: 58000 });
-      await tr.short('ETH', 900, { stop: 3150 });
-      await tr.long('SOL', 600, { stop: 140 });
-      await moveStopUI(pg, 'ETH', '3120');
-      await setPrice('BTC', 57600, 3500);
-      const posAfterBtc = await venuePost('/positions', owner);
-      if (posAfterBtc.length !== 2) checksFailed.push('expected_2_pos_after_btc_sl_got_' + posAfterBtc.length);
-      await tr.close('ETH');
-      await closeAllOnHome(pg);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 15_000))) checksFailed.push('close_all_left_pos');
-      await tr.out(500);
-      await waitWithdrawalDone(owner, 1, 25_000);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 1 });
-      return { checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D009","family":"F1-core-exits","pathGroup":"liquidation-exit","title":"High-leverage 20x BTC long WITHOUT stop -> sharp adverse move -> real practice liquidation exit -> non-negative equity -> $50 withdrawal","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      // 20x on ~$60000: $90,000 notional uses ~$4,500 initial margin on $10k account; -12% drop (~$10.8k loss) liquidates cleanly before negative equity
-      await tr.long('BTC', 90000, { leverage: 20, stop: false });
-      const posOpen = await venuePost('/positions', owner);
-      if (posOpen.length !== 1) checksFailed.push('high_lev_not_opened');
-      await setPrice('BTC', 52500, 4000);
-      const liquidated = await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000);
-      if (!liquidated) {
-        await setPrice('BTC', 48000, 4000);
-        if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 15_000))) checksFailed.push('liquidation_did_not_trigger');
-      }
-      const sumNow = await venuePost('/account-summary', owner);
-      if (toU(sumNow.free) >= toU('55')) {
-        await tr.out(50);
-        await waitWithdrawalDone(owner, 1, 25_000);
-      }
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
+      await tr.short('BTC', 1500, { stop: 62000, target: 58000 });
+      await simulateSleep(pg, 3500, async () => { await setPrice('BTC', 57500, 3000); });
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 15_000))) checksFailed.push('sleep_tp_failed');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
+      if (toU(reconcile.realisedPnl) <= 0n) checksFailed.push('tp_pnl_not_positive');
       const ui = await checkRoomUI(pg, owner, reconcile.summary);
-      return { notes: { postLiqEquity: sumNow.equity }, ui, checksFailed, reconcile };
+      return { ui, checksFailed, reconcile };
     
 });
 
-fs.writeFileSync('/tmp/own_03-results.json', JSON.stringify({
-  batch: "own_03",
+await runDay({"id":"D023","family":"F3-sleep-return","pathGroup":"cut-line-then-move-stop","title":"SOL long + stop -> 5s market feed cut-line -> feed recovers -> move stop tighter -> price hits moved stop","coins":["SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      await tr.long('SOL', 900, { stop: 140 });
+      await cutLine(5);
+      await kit.wait(6500);
+      await moveStopUI(pg, 'SOL', '145');
+      await setPrice('SOL', 143, 3500);
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('post_cut_sl_failed');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
+      return { checksFailed, reconcile };
+    
+});
+
+await runDay({"id":"D024","family":"F3-sleep-return","pathGroup":"sleep-plus-cut-line","title":"BTC long + ETH waiting limit -> sleep + 4s cut-line simultaneously -> wake -> fill ETH limit -> close both","coins":["BTC","ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      await tr.long('BTC', 1200, { stop: 57500 });
+      await tr.long('ETH', 900, { limit: 2850, stop: 2700 });
+      await simulateSleep(pg, 5000, async () => { await cutLine(4); });
+      await kit.wait(2500);
+      await setPrice('ETH', 2830, 3500);
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 2, 20_000))) checksFailed.push('eth_limit_not_filled_after_cut');
+      await closeAllOnHome(pg);
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
+      return { checksFailed, reconcile };
+    
+});
+
+fs.writeFileSync('/tmp/own_08-results.json', JSON.stringify({
+  batch: "own_08",
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY own_03: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY own_08: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
