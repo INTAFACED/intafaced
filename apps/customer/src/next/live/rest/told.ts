@@ -246,7 +246,7 @@ function costs(reads: ToldReads, topic: Topic | null, kind: 'fees' | 'funding', 
 }
 
 /** What a sum of closed trades holds and what it leaves out: what was booked in that time is another one (#20078). */
-const ENDED = 'Only trades that ended, each with its own fees and funding. What trades still open have cost isn’t in it.';
+const ENDED = 'This counts trades that ended, each with its own fees and funding. What trades still open have cost is left out.';
 /** What their closed trades did in the time they named: each of its days, and the three that say most. */
 function closed(reads: ToldReads, span: Span, asked: string): Told | null {
   const [all, untold] = [valueOf(reads.trades), valueOf(reads.untold)];

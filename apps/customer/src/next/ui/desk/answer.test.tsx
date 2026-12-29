@@ -468,7 +468,7 @@ test('"How was my week?" gives Home’s own sum on the desk, and a sum of only t
     // Home has no sum to these words, so both tell of the trades that ended, and say what isn't in it
     await type('my trades this week');
     expect(says()).toContain('Your trade lost $1.01 this week');
-    expect(says()).toContain('Only trades that ended');
+    expect(says()).toContain('What trades still open have cost is left out');
   } finally {
     told.mockImplementation(before);
     Object.assign(own, { money });
