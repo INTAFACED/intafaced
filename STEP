@@ -1,6 +1,4 @@
-t = await home('phone'); page=t.page;
-await page.locator('[data-goes="activity"]:visible').first().click().catch(async e=>{ await page.getByText('Activity',{exact:true}).last().click(); });
-await page.waitForTimeout(8000);
-print(await t.snap('g-activity2'));
-const l = await home('laptop'); await l.page.setViewportSize({width:3440,height:1000}); await l.page.waitForTimeout(6000);
-print(await l.snap('g-activity-wide'));
+const l = await home('laptop'); await l.page.setViewportSize({width:3440,height:1000});
+await l.page.getByRole('tab',{name:'Activity'}).click();
+await l.page.waitForTimeout(8000);
+print(await l.snap('g-activity-wide2'));
