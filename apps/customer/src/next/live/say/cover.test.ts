@@ -565,6 +565,17 @@ describe('no order goes the other way from a word that was said', () => {
     ['take 30 off tesla if i am up', '?'],
     ['btc long 100 isolated', '?'],
     ['price of one ounce of gold'],
+    ['move 100 from my cash to the tesla trade as margin', 'add $100 margin to xyz:TSLA-PERP'],
+    ['move 100 from my cash into my tesla trade', '?'],
+    ['put half my cash in bitcoin coins', 'buy BTC-USDC $3000'],
+    ['sell gold and tesla short 100 each', 'short xyz:GOLD-PERP $100', 'short xyz:TSLA-PERP $100'],
+    ['cancel all orders on tesla', '?'],
+    ['put the stop on bitcoin back to where it was', '?'],
+    ['make my tesla trade 1000 dollars', 'long xyz:TSLA-PERP $200'],
+    ['i only want 900 dollars in tesla', '?'],
+    ['tesla minus 10 percent then out', 'xyz:TSLA-PERP stop 360'],
+    ['keep the longs close the shorts', 'close ETH-PERP', 'close SOL-PERP'],
+    ['sell my bitcoin but keep the trade', 'close BTC-USDC'],
   ])('%s', (sentence, ...lines) => expect(stands(sentence).map((l) => (lines[0] === '?' ? l.slice(0, 1) : l))).toEqual(lines)); // prettier-ignore
   it('takes no half of a trade for half a dollar', () => {
     expect(compileSpokenNumbers('tesla stop 380 and half off now')).toContain('380 and half off');

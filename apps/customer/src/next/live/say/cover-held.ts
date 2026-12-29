@@ -121,6 +121,12 @@ export function held(
         s.orders.slice(0, 4).map((o) => `cancel ${o.market}`),
       );
   // "The sells can stay", "all but the Bitcoin one": then not all of them go.
+  if (one === 'cancel all' && spoken.size) {
+    const bases = s.orders.map((o) => all.find((m) => m.id === o.market)?.base ?? '');
+    // "Cancel all orders on Solana": those, and no others.
+    if (!bases.some((b) => spoken.has(b))) return ask(`No order is waiting in ${[...spoken].join(' or ')}.`);
+    if (!bases.every((b) => spoken.has(b))) return which();
+  }
   if (lines.includes('cancel all') && s.orders.length > 1) {
     const sides = new Set(s.orders.map((o) => o.side)),
       buys = /(?<!\p{L})(?:buy|bid|kauf|käuf)/iu.test(sentence),

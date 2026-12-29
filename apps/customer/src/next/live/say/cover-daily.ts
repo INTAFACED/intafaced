@@ -31,10 +31,37 @@ const BARE: Readonly<Record<string, string>> = {
 
 /** What was said first and taken back: that figure may go. */
 export const CORRECTED: readonly Way[] = [
+  // "Keep the longs close the shorts": the comma nobody says.
+  way(
+    `^(?<k>(?:(?:please |bitte )?(?:keep|leave|let|behalt(?:e)?|lass(?:e)?) (?:[\\p{L}&’\\x27]+ ){1,4}?)(?:(?:alone|open|run|running|laufen|offen|stehen|untouched) )?)(?<!(?:it|them|to|and|und|but|aber|then|dann|or|not|nicht|don[’\\x27]t|the|my|die|den|meine|a) )(?<d>(?:close|sell|shut|dump|exit|schließ(?:e)?|verkauf(?:e)?|mach(?:e)?) (?!orders?|trades?|positions?|to).+)$`,
+    (g) => `${g['k']!.trim()}, ${g['d']!}`,
+  ),
   // "Bitcoin looks weak today, I want to bet 80 dollars on that".
   way(
     `^(?:(?:so|hey|i think|ich glaube|ich finde|ich denke) )*(?<x>${NAMES}) (?:looks|look|is|seems|feels|sieht|ist|wirkt|scheint)(?: \\p{L}+){0,3}? (?:(?<d>weak|tired|overpriced|overvalued|expensive|toppy|bearish|shaky|schwach|müde|überteuert|überbewertet|teuer|wackelig)|(?<u>strong|cheap|undervalued|bullish|stark|billig|günstig|unterbewertet))(?: (?:today|heute|right now|now|gerade|aus|to me|again|wieder))*(?:,| ?[–—.]| -)(?: (?:so|and|und|also))? (?:(?:i|ich|let[’\\x27]?s|lass)(?: (?:want to|would like to|will|möchte|uns|mal))? )?(?:bet|put|stake|wager|setz(?:e|en)?|wett(?:e|en)?) (?<n>${MONEY}) (?:on (?:that|it|this)|darauf|drauf)(?: (?:setzen|wetten))?${END}`,
     (g) => `${g['d'] ? 'short' : 'long'} ${g['x']!} with ${money(g['n']!)}`,
+  ),
+  // "Half a grand".
+  way('(?<!\\p{L})(?:half a (?:grand|k|thousand)|(?:ein(?:en)? )?halbe[rn]? tausender)(?!\\p{L})', () => '500 dollars'),
+  // "Put half my cash into Ether coins": they are bought with it.
+  way(
+    `^(?:please |bitte )?(?:(?:put|stick|move|throw|invest|steck(?:e)?|pack(?:e)?) )?(?<n>all|half|(?:a )?(?:third|quarter|tenth)|\\d[\\d.]* ?(?:%|percent)|alles?|die hälfte)(?: of| von)? (?:my|the|mein(?:e[nmrs]?)?|das|vom) (?:(?:free|whole|ganzes|freies?) )?(?:cash|money|geld) (?:in|into|to) ${MY}(?<x>${NAMES})[- ](?:coins?|spot|münzen)(?: (?:please|bitte|now|jetzt|rein|stecken|packen))*${END}`,
+    (g) => `buy ${g['x']!} coins with ${/^all/iu.test(g['n']!) ? 'all' : /half|hälfte/iu.test(g['n']!) ? 'half' : `${g['n']!} of`} my cash`,
+  ),
+  // "Move 200 from my cash to the Ether trade as margin".
+  way(
+    `^(?:please |bitte )?(?:(?:move|shift|put|take|send|transfer|add|top up|schieb(?:e)?|nimm|leg(?:e)?) )?(?<n>${MONEY}) (?:from|out of|of|aus|von|vom) (?:my |the |mein(?:e[nmrs]?)? )?(?:(?:free|spare|freien) )?(?:cash|money|balance|guthaben|geld|konto|wallet) (?:in|into|to|onto|behind|auf|zu|zum|hinter) ${MY}(?<x>${NAMES})(?:[- ]${KIND})?(?: (?:as|als|for) (?:extra |more )?(?:margin|collateral|sicherheit))${END}`,
+    (g) => `add ${money(g['n']!)} margin to my ${g['x']!} trade`,
+  ),
+  // "Top up the Ether trade with 50 from my cash": where it comes from is said, and it comes from nowhere else.
+  way(
+    `^(?<f>.*\\d.*?)(?:,? (?:from|out of|aus|von|vom) (?:my |the |mein(?:e[nmrs]?)? )?(?:(?:free|spare|freien) )?(?:cash|cash balance|guthaben|bargeld))${END}`,
+    (g, all) => (/(?<!\p{L})(?:add|top up|buy|long|short|put|kauf\p{L}*|leg)(?!\p{L})/iu.test(g['f']!) ? g['f']! : all),
+  ),
+  // "Put all my cash in Bitcoin": money, and no cashing in.
+  way(
+    `^(?<f>.*?)(?<m>(?:my|the|this|free|spare|mein(?:e[nmrs]?)?|das|freies?|ganzes?) )cash (?:in|into|on|auf) (?<r>${MY}${NAMES}(?!\\p{L}).*)$`,
+    (g) => `${g['f']!}${g['m']!}money in ${g['r']!}`,
   ),
   // "Stop for Bitcoin 48,000, I mean target".
   way(
@@ -197,6 +224,58 @@ export const DAILY: readonly Way[] = [
   way(
     `^(?:please |bitte )?(?<n>${MONEY}) (?:less|fewer|weniger) (?:of |von )?${MY}(?<x>${NAMES})(?<k> (?:coins?|münzen|shares?|aktien))?${END}`,
     (g) => `${g['x']!}${g['k'] ?? ''} ${g['n']!} weniger`,
+  ),
+  // "Sell gold and silver short 100 each": one deed for both, said around them.
+  way(
+    `^(?:please |bitte )?(?:sell|verkauf(?:e)?|go|geh(?:e)?) (?<x>${LISTED}) (?<s>short|long|leer) (?:(?:with|for|mit|für) )?(?<n>${MONEY}) (?:each|apiece|je|jeweils)${END}`,
+    (g, all) =>
+      /^(?:please |bitte )?(?:sell|verkauf)/iu.test(all) && g['s'] === 'long'
+        ? all
+        : `${g['s'] === 'long' ? 'long' : 'short'} ${g['x']!} ${money(g['n']!)} each`,
+  ),
+  // "Biete meine Sol zu 200 an": to sell.
+  way(
+    `^(?:please |bitte )?(?:biete|offer) (?<w>(?:my |the |mein(?:e[nmrs]?)? |die |den )?)(?<x>${NAMES})(?<k>[- ](?:coins?|münzen))? (?:zu|für|bei|for|at) (?<p>\\$?\\d[\\d.,]*\\d)(?: (?:an|dollar|dollars))*${END}`,
+    (g) => `sell ${/mein|my/iu.test(g['w']!) ? 'my ' : ''}${g['x']!}${g['k'] ? ' coins' : ''} at ${g['p']!}`,
+  ),
+  // "Sell my Ether but keep the trade": then it is the coins.
+  way(
+    `^(?:please |bitte )?(?:sell|close|dump|verkauf(?:e)?|schließ(?:e)?) (?<n>half (?:of )?|\\d+ ?% of )?${MY}(?<x>${NAMES}),? (?:but|and|aber|und) (?:keep|leave|lass(?:e)?|behalt(?:e)?|don[’\\x27]t touch) ${MY}(?:${NAMES}[- ])?(?<k>trade|position|long|short|coins?|münzen)(?: (?:open|alone|running|laufen|offen|stehen|drin))?${END}`,
+    (g) => (/coin|münz/iu.test(g['k']!) ? `close ${g['n'] ?? ''}my ${g['x']!} trade` : `sell ${g['n'] ?? ''}my ${g['x']!} coins`),
+  ),
+  // "I want 1000 dollars in Nvidia in total", "my Nvidia trade should be 1000 dollars".
+  way(
+    `^(?:i want|i[’\\x27]?d like|ich will|ich möchte) (?:to have )?(?<n>${MONEY}) (?:in|on|auf) ${MY}(?<x>${NAMES})(?:[- ]${KIND})? (?:in total|total|in all|altogether|insgesamt)${END}`,
+    (g) => `bring my ${g['x']!} trade to ${money(g['n']!)}`,
+  ),
+  way(
+    `^(?:my |the |mein(?:e[nmrs]?)? |de[nmr] |die )?(?<x>${NAMES})[- ](?:trade|position) (?:should|soll|ought to) (?:only |nur )?(?:be |have )?(?:auf )?(?<n>${MONEY}(?<=dollars?|bucks|usdc?|\\$ ?[\\d.,]+))(?: (?:big|in total|total|groß))?(?: (?:sein|haben))?${END}`,
+    (g) => `bring my ${g['x']!} trade to ${money(g['n']!)}`,
+  ),
+  // "Make my Nvidia trade 1000 dollars": so big in all.
+  way(
+    `^(?:please |bitte )?(?:make|mach(?:e)?) (?:my |the |mein(?:e[nmrs]?)? |de[nmr] |die |das )?(?<x>${NAMES})[- ](?:trade|position|bet|wette|(?<=(?:my|mein\\p{L}*) .*)(?:long|short))(?: size)? (?:a |auf |to )?(?<n>\\$ ?\\d[\\d.,]*|${MONEY}(?<=dollars?|bucks|usdc?|\\$))(?: (?:big|in total|total|overall|groß))?${END}`,
+    (g) => `bring my ${g['x']!} trade to ${money(g['n']!)}`,
+  ),
+  // "Add enough to Nvidia to make it 1000": so big in all.
+  way(
+    `^(?:please |bitte )?(?:add|buy|put)(?: enough| more| something)*(?: (?:to|on|in|into|of))? ${MY}(?<x>${NAMES})(?:[- ]${KIND})? (?:to make it|to get it to|until it is|until it[’\\x27]s|so it[’\\x27]s|so that it is) (?<n>${MONEY})(?: in total| total| big| overall)*${END}`,
+    (g) => `bring my ${g['x']!} trade to ${money(g['n']!)}`,
+  ),
+  // "Make Solana 10 coins smaller".
+  way(
+    `^(?:please |bitte )?(?:make|mach(?:e)?) ${MY}(?<x>${NAMES})(?:[- ]${KIND})? (?<n>\\d[\\d.,]*)(?: (?:coins?|pieces|stück))? (?:smaller|kleiner)${END}`,
+    (g) => `reduce ${g['x']!} by ${g['n']!}`,
+  ),
+  // "Nvidia minus ten percent, then out".
+  way(
+    `^${MY}(?<x>${NAMES})(?:[- ]${KIND})? (?:minus|down|runter|drops|fällt) (?<n>(?:\\d[\\d.,]*|${NUMBER}) ?(?:%|percent|prozent)),? (?:(?:and |und )?(?:then|dann) )(?:i[’\\x27]?m |i want |bin ich |will ich )?(?:out|raus|close|zu|weg|sell|verkaufen)${END}`,
+    (g) => `close my ${g['x']!} trade if it falls ${g['n']!}`,
+  ),
+  // "Average down on Bitcoin with 50": more of the same.
+  way(
+    `^(?:please |bitte )?(?:average|avg)(?: me)? (?:down|up|in|into|down on|in on)(?: (?:on|in|into))? ${MY}(?<x>${NAMES})(?<k>[- ](?:trade|position|long|short|coins?))? (?:with|by|for) (?<n>${MONEY})${END}`,
+    (g) => `add ${money(g['n']!)} to my ${g['x']!}${g['k'] ?? ''}`,
   ),
   // "Only keep Bitcoin and Nvidia".
   way(

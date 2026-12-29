@@ -15,7 +15,7 @@ const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})
   baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, '');
 
 const STOPPISH = w(
-    '\\p{L}*stopp?\\p{L}*|obergrenze|untergrenze|\\p{L}*steig\\p{L}*|minus|miese\\p{L}*|stpo|sotp|stp|sl|be|break[- ]?even|einst(?:and|ieg)\\p{L}*|entry|los(?:s|e|es|ing|t)|\\p{L}*verlust\\p{L}*|verlier\\p{L}*|out|raus|aus|bail\\p{L}*|exit\\p{L}*|\\p{L}*protect\\p{L}*|safe\\p{L}*|\\p{L}*sicher\\p{L}*|schutz\\p{L}*|\\p{L}*bremsen?|reißleine|risiko\\p{L}*|\\p{L}*begrenz\\p{L}*|invalid\\p{L}*|cut|if|when|once|wenn|falls|sobald|unter|under|below|beneath|above|over|über|oberhalb|unterhalb|drops?|falls?|fäll\\p{L}*|sinkt?|max\\p{L}*|risk\\p{L}*|riski\\p{L}*|höchstens|at most|more than|mehr als|net|netz|cap|floor|limit|pull the plug|pull|zieh\\p{L}*|line|linie|schluss|give up|aufgeben|gebe? ich auf|sell|close|\\p{L}*verkauf\\p{L}*|zu|schließ\\p{L}*|dicht|guard|hurt|weh|worst|down|runter|move|trail\\p{L}*|follow\\p{L}*|nachzieh\\p{L}*|insurance|versicherung|parachute|fallschirm|quit|leave|done|back|zurück|away|weg|ends?|ende|erledigt|kill|dump|abort|rückzug|escape|falsch\\p{L}*|wrong|insure\\p{L}*',
+    '\\p{L}*stopp?\\p{L}*|enden|dies?|sterben|obergrenze|untergrenze|\\p{L}*steig\\p{L}*|minus|miese\\p{L}*|stpo|sotp|stp|sl|be|break[- ]?even|einst(?:and|ieg)\\p{L}*|entry|los(?:s|e|es|ing|t)|\\p{L}*verlust\\p{L}*|verlier\\p{L}*|out|raus|aus|bail\\p{L}*|exit\\p{L}*|\\p{L}*protect\\p{L}*|safe\\p{L}*|\\p{L}*sicher\\p{L}*|schutz\\p{L}*|\\p{L}*bremsen?|reißleine|risiko\\p{L}*|\\p{L}*begrenz\\p{L}*|invalid\\p{L}*|cut|if|when|once|wenn|falls|sobald|unter|under|below|beneath|above|over|über|oberhalb|unterhalb|drops?|falls?|fäll\\p{L}*|sinkt?|max\\p{L}*|risk\\p{L}*|riski\\p{L}*|höchstens|at most|more than|mehr als|net|netz|cap|floor|limit|pull the plug|pull|zieh\\p{L}*|line|linie|schluss|give up|aufgeben|gebe? ich auf|sell|close|\\p{L}*verkauf\\p{L}*|zu|schließ\\p{L}*|dicht|guard|hurt|weh|worst|down|runter|move|trail\\p{L}*|follow\\p{L}*|nachzieh\\p{L}*|insurance|versicherung|parachute|fallschirm|quit|leave|done|back|zurück|away|weg|ends?|ende|erledigt|kill|dump|abort|rückzug|escape|falsch\\p{L}*|wrong|insure\\p{L}*',
   ),
   WAITISH = w(
     'if|when|once|wenn|falls|sobald|as soon as|until|till|bis|erst|breaks?|break(?:ing|out)?|broken|crack\\p{L}*|above|over|below|under\\p{L}*|über\\p{L}*|unter\\p{L}*|cross\\p{L}*|hits?|hitting|reach\\p{L}*|touch\\p{L}*|after|nach\\p{L}*|on|bei|at|ab|dips?|drops?|falls?|fäll\\p{L}*|sinkt?|steigt?|rises?|climbs?|goes|geht|gets?|kommt|comes?|wait\\p{L}*|wart\\p{L}*|limit|in case|should|sollte|durchbr\\p{L}*|knack\\p{L}*|erreich\\p{L}*|berühr\\p{L}*|the moment|the minute|then|dann|only|nur|past|through|durch|by the time|as',
@@ -35,7 +35,7 @@ const STOPPISH = w(
   ),
   /** Anything that lets go of a trade or of coins, however it is put. */
   GOES = w(
-    'into|sell\\p{L}*|sold|clos\\p{L}*|shut\\p{L}*|exit\\p{L}*|out|raus\\p{L}*|heraus|aus\\p{L}*|\\p{L}*verkauf\\p{L}*|\\p{L}*verkäuf\\p{L}*|\\p{L}*schlie(?:ß|ss)\\p{L}*|geschlossen\\p{L}*|schluss|dump\\p{L}*|cash\\p{L}*|rid|weg\\p{L}*|zu|zu(?:mach|geh|gemacht)\\p{L}*|dicht\\p{L}*|tak(?:e|es|ing)|took|nimm|nehm\\p{L}*|nehme?|\\p{L}*mitnehm\\p{L}*|off|half|halve\\p{L}*|hal[bf]\\p{L}*|hälfte|halbier\\p{L}*|drittel|viertel|quarter|third|trim\\p{L}*|reduc\\p{L}*|\\p{L}*reduzier\\p{L}*|cut\\p{L}*|less|weniger|bail\\p{L}*|drop\\p{L}*|unwind\\p{L}*|undo|liquid\\p{L}*|exposure|kill\\p{L}*|end|ends|ended|beend\\p{L}*|finish\\p{L}*|done|fertig|over|enough|genug|reicht|gone|go|goes|going|geh\\p{L}*|get|leav\\p{L}*|verlass\\p{L}*|abstoß\\p{L}*|loswerden|los|losschlagen|flat\\p{L}*|glatt\\p{L}*|platt\\p{L}*|lighten|smaller|kleiner\\p{L}*|\\p{L}*kleiner\\p{L}*|minus|cover\\p{L}*|\\p{L}*eindeck\\p{L}*|buy back|zurück\\p{L}*|back|abbau\\p{L}*|auflös\\p{L}*|remov\\p{L}*|entfern\\p{L}*|keep|only|just|except|behalt\\p{L}*|nur|but|außer|ausser|bis auf|bleib\\p{L}*|lass\\p{L}*|let|convert\\p{L}*|swap\\p{L}*|\\p{L}*tausch\\p{L}*|switch\\p{L}*|wechsel\\p{L}*|roll\\p{L}*|move|turn|profit\\p{L}*|gewinn\\p{L}*|gains?|lock\\p{L}*|bank|book|pocket|secure|sicher\\p{L}*|stop\\p{L}*|chop\\p{L}*|slash\\p{L}*|shav\\p{L}*|slic\\p{L}*|scal\\p{L}*|shrink\\p{L}*|down|runter\\p{L}*|herunter\\p{L}*|ditch\\p{L}*|drop|toss|throw|chuck|bin|scrap|lose|loose|unload\\p{L}*|offload\\p{L}*|part with|part ways|trenn\\p{L}*|abschied|goodbye|bye|tschüss|away|abgeb\\p{L}*|abgestoßen|abstossen|versilber\\p{L}*|money|geld|kohle|pull\\p{L}*|zieh\\p{L}*|quit\\p{L}*|abandon|terminat\\p{L}*|wrap|settle|square|no more|no longer|nicht mehr|kein\\p{L}*|don[’\\x27]?t|nix mehr|abspeck\\p{L}*|stutz\\p{L}*|kürz\\p{L}*|streich\\p{L}*|kill|axe|knock|snip|hack|release|free|frei\\p{L}*|break[- ]?even|raus|rest|wind|to be|set|bargeld|verschlank\\p{L}*|none|setz\\p{L}*|stücke?|make|mach\\p{L}*|bring\\p{L}*|tear|evacuate|aufgeb\\p{L}*|give|hit|remain\\p{L}*|remainder|target|ziel|tp|sl|limit|schick\\p{L}*|send|abräum\\p{L}*|räum\\p{L}*|clear\\p{L}*|clean\\p{L}*|empty|leer\\p{L}*|verschwind\\p{L}*|disappear|vanish|nuke|purge|wipe|collect|einsammel\\p{L}*|einstreich\\p{L}*|kassier\\p{L}*|realis\\p{L}*|realiz\\p{L}*',
+    'should (?:only )?be (?:a )?(?:\\$ ?)?\\d[\\d.,]*|soll (?:nur )?\\d[\\d.,]*|into|offer\\p{L}*|biet\\p{L}*|\\p{L}*anbiet\\p{L}*|sell\\p{L}*|sold|clos\\p{L}*|shut\\p{L}*|exit\\p{L}*|out|raus\\p{L}*|heraus|aus\\p{L}*|\\p{L}*verkauf\\p{L}*|\\p{L}*verkäuf\\p{L}*|\\p{L}*schlie(?:ß|ss)\\p{L}*|geschlossen\\p{L}*|schluss|dump\\p{L}*|cash\\p{L}*|rid|weg\\p{L}*|zu|zu(?:mach|geh|gemacht)\\p{L}*|dicht\\p{L}*|tak(?:e|es|ing)|took|nimm|nehm\\p{L}*|nehme?|\\p{L}*mitnehm\\p{L}*|off|half|halve\\p{L}*|hal[bf]\\p{L}*|hälfte|halbier\\p{L}*|drittel|viertel|quarter|third|trim\\p{L}*|reduc\\p{L}*|\\p{L}*reduzier\\p{L}*|cut\\p{L}*|less|weniger|bail\\p{L}*|drop\\p{L}*|unwind\\p{L}*|undo|liquid\\p{L}*|exposure|kill\\p{L}*|end|ends|ended|beend\\p{L}*|finish\\p{L}*|done|fertig|over|enough|genug|reicht|gone|go|goes|going|geh\\p{L}*|get|leav\\p{L}*|verlass\\p{L}*|abstoß\\p{L}*|loswerden|los|losschlagen|flat\\p{L}*|glatt\\p{L}*|platt\\p{L}*|lighten|smaller|kleiner\\p{L}*|\\p{L}*kleiner\\p{L}*|minus|cover\\p{L}*|\\p{L}*eindeck\\p{L}*|buy back|zurück\\p{L}*|back|abbau\\p{L}*|auflös\\p{L}*|remov\\p{L}*|entfern\\p{L}*|keep|only|just|except|behalt\\p{L}*|nur|but|außer|ausser|bis auf|bleib\\p{L}*|lass\\p{L}*|let|convert\\p{L}*|swap\\p{L}*|\\p{L}*tausch\\p{L}*|switch\\p{L}*|wechsel\\p{L}*|roll\\p{L}*|move|turn|profit\\p{L}*|gewinn\\p{L}*|gains?|lock\\p{L}*|bank|book|pocket|secure|sicher\\p{L}*|stop\\p{L}*|chop\\p{L}*|slash\\p{L}*|shav\\p{L}*|slic\\p{L}*|scal\\p{L}*|shrink\\p{L}*|down|runter\\p{L}*|herunter\\p{L}*|ditch\\p{L}*|drop|toss|throw|chuck|bin|scrap|lose|loose|unload\\p{L}*|offload\\p{L}*|part with|part ways|trenn\\p{L}*|abschied|goodbye|bye|tschüss|away|abgeb\\p{L}*|abgestoßen|abstossen|versilber\\p{L}*|money|geld|kohle|pull\\p{L}*|zieh\\p{L}*|quit\\p{L}*|abandon|terminat\\p{L}*|wrap|settle|square|no more|no longer|nicht mehr|kein\\p{L}*|don[’\\x27]?t|nix mehr|abspeck\\p{L}*|stutz\\p{L}*|kürz\\p{L}*|streich\\p{L}*|kill|axe|knock|snip|hack|release|free|frei\\p{L}*|break[- ]?even|raus|rest|wind|to be|set|bargeld|verschlank\\p{L}*|none|setz\\p{L}*|stücke?|make|mach\\p{L}*|bring\\p{L}*|tear|evacuate|aufgeb\\p{L}*|give|hit|remain\\p{L}*|remainder|target|ziel|tp|sl|limit|schick\\p{L}*|send|abräum\\p{L}*|räum\\p{L}*|clear\\p{L}*|clean\\p{L}*|empty|leer\\p{L}*|verschwind\\p{L}*|disappear|vanish|nuke|purge|wipe|collect|einsammel\\p{L}*|einstreich\\p{L}*|kassier\\p{L}*|realis\\p{L}*|realiz\\p{L}*',
   ),
   RESIZED = w(
     `double|doppelt\\p{L}*|twice|triple|dreifach\\p{L}*|half|halb\\p{L}*|hälfte|bigger|größer\\p{L}*|smaller|kleiner\\p{L}*|size|größe|(?:with|mit|for|für) \\$?\\d[\\d.,]*(?! ?(?:x|fach|times))`,
@@ -64,6 +64,8 @@ const DAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day|montag|dienstag|mittwoch
     `^(?:(?:please|bitte|ok|okay|so|hey) )*${THEN}[, ](?!.*(?<!\\p{L})(?:now|jetzt|sofort)(?!\\p{L}))|(?<!(?:since|until|till|bis|seit|from|vom|von|for|für|opened|bought|eröffnet|gekauft|last|before|vor|guten|good|earnings|today|heute)[ ,]+(?:on |am )?)(?<!\\p{L})${THEN}(?:,? (?:please|bitte|then|dann))*[\\s.!]*$`,
     'iu',
   ),
+  WAS =
+    /(?<!\p{L})(?:(?:where|what) (?:it|they|that) (?:was|were)|as before|(?:wo|wie) (?:er|es|sie) (?:vorher |zuvor )?(?:war|stand)(?:en)?|wie vorher|wie zuvor)(?!\p{L})/iu,
   /** "Just below entry": how far that is stays open. */
   NEARLY = w(
     '(?:just|slightly|a bit|a little|a touch|shortly|knapp|kurz|etwas|leicht|ein bisschen|minimal) (?:under|below|above|over|beneath|unter|über|unterhalb|oberhalb)',
@@ -127,6 +129,17 @@ const FALLS = w(
   PUTS_IN = w(
     'add|adding|put|feed|pump|inject|top up|increase|raise|more|extra|another|deposit|\\p{L}*nachleg\\p{L}*|nachschieß\\p{L}*|drauf|dazu|rein|\\p{L}*aufstock\\p{L}*|erhöh\\p{L}*|mehr|pack\\p{L}*|leg\\p{L}*|steck\\p{L}*|give|gib|shove|throw|behind|hinter',
   ),
+  IN_ALL = w(
+    '(?:in )?total|in all|altogether|insgesamt|in summe|(?:only|just|nur|höchstens|at most|no more than|not more than) (?:want|have|möchte)(?! to)|(?:want|will|möchte) (?:only|just|nur|höchstens|at most)(?! to)',
+  ),
+  TOGETHER = w('together|combined|total|altogether|zusammen|insgesamt|between them|in all|in summe'),
+  EACH = w('each|apiece|je|jeweils|every|jede[rsnm]?'),
+  LESSENS = w(
+    'minus|cut\\p{L}*|smaller|kleiner\\p{L}*|shrink|tak(?:e|es|ing)|runter|down|get|claw|hol\\p{L}*|slim|trim|kürz\\p{L}*|half|halb\\p{L}*|halv\\p{L}*',
+  ),
+  FROM_CASH = w(
+    '(?:from|out of|of|aus|von|vom) (?:my|the|mein\\p{L}*|de[mnr]) (?:(?:free|spare|freien|freie[mn]?) )?(?:cash|money|balance|wallet|account|guthaben|geld|konto|bargeld)',
+  ),
   TO_CASH = w(
     '(?:to|into|for) (?:cash|dollars|money)|zu (?:geld|bargeld|cash|dollars?)|can go|could go|(?:kann|können|darf|dürfen|soll|sollen) (?:weg|gehen|raus)|loswerden|let go|part with|don[’\\x27]?t need|brauch\\p{L}* .*nicht',
   ),
@@ -135,13 +148,19 @@ const FALLS = w(
   );
 /** The order goes the other way from a word in the sentence: up for "should fall", margin in for "margin off", bought for "can go to cash". */
 function wrongWay(s: Mine, all: readonly Market[], sentence: string, lines: readonly string[]): Against | null {
+  // "50 margin each into Ether and Bitcoin": no coins are bought with margin.
+  const coins = lines.map((l) => /^buy (\S+) \$([\d.]+)$/.exec(l)).find((m) => m && s.pos.some((p) => baseOf(p.market) === baseOf(m[1]!)));
+  if (coins && lines.length > 1 && w('margin|marge|collateral|sicherheit(?:en)?').test(sentence))
+    return { words: `Put $${coins[2]!} behind the trades as margin, or buy coins?` };
   if (lines.length !== 1) return lines.some((l) => l.startsWith('buy ')) && TO_CASH.test(sentence) && !BUYS.test(sentence) ? { words: 'Buy more, or sell what you have?' } : null; // prettier-ignore
   const line = lines[0]!,
     g = /^(?<d>buy|long|short) (?<n>exactly [\d.]+ )?(?<id>\S+)(?<r>.*)$/.exec(line)?.groups,
     margin = /^(?<d>add|remove) \$(?<n>[\d.]+) margin (?:to|from) (?<id>\S+)$/.exec(line)?.groups;
   if (margin) {
     const [out, into] = [TAKES_OUT.test(sentence), PUTS_IN.test(sentence)];
-    return (margin['d'] === 'add' && out && !into) || (margin['d'] === 'remove' && into && !out) || (out && /(?<!\p{L})margin off(?!\p{L})/iu.test(sentence) && margin['d'] === 'add' && !/(?<!\p{L})add(?!\p{L})/iu.test(sentence)) // prettier-ignore
+    // "Move 200 from my cash to the trade": out of the cash is into the trade.
+    const inward = FROM_CASH.test(sentence) || !(out || into || LESSENS.test(sentence));
+    return (margin['d'] === 'remove' && inward) || (margin['d'] === 'add' && out && !into) || (margin['d'] === 'remove' && into && !out) || (out && /(?<!\p{L})margin off(?!\p{L})/iu.test(sentence) && margin['d'] === 'add' && !/(?<!\p{L})add(?!\p{L})/iu.test(sentence)) // prettier-ignore
       ? {
           words: `Put $${margin['n']!} more behind it, or take $${margin['n']!} out?`,
           next: [`remove $${margin['n']!} margin from ${margin['id']!}`, `add $${margin['n']!} margin to ${margin['id']!}`],
@@ -162,14 +181,46 @@ function wrongWay(s: Mine, all: readonly Market[], sentence: string, lines: read
   return null;
 }
 
+const KEEPS =
+    /(?<!\p{L})(?<!(?:not|nicht|n[’']t) )(?:keep|leave|let|hold|behalte?|lass(?:e|en|t)?|(?:don[’']?t|do not) (?:touch|close|sell)) (?<k>[\p{L}’']+(?: [\p{L}’']+){0,6}?) ?(?=[,.;!?]|$|(?<!\p{L})(?:and|und|but|aber|close|sell|shut|dump|exit|schlie(?:ß|ss)\p{L}*|verkauf\p{L}*|mach\p{L}*|zu)(?!\p{L}))/giu,
+  KEPT_AFTER =
+    /(?<k>(?:[\p{L}’']+ ){1,2}?)(?:behalt\p{L}*|(?:can |should |sollen |dürfen |können )?(?:stay|bleiben|laufen|stehen)(?! (?:zu|raus))(?!\p{L}))/giu;
+/** "Keep the longs, close the shorts": nothing goes that is one of those that stay. */
+function kept(s: Mine, all: readonly Market[], sentence: string, lines: readonly string[]): Against | null {
+  const going = s.pos.filter((p) => lines.includes(`close ${p.market}`));
+  if (!going.length) return null;
+  const said = [...sentence.matchAll(KEEPS), ...sentence.matchAll(KEPT_AFTER)].flatMap((m) => m.groups!['k'] ?? []);
+  for (const words of said) {
+    if (/(?<!\p{L})(?:half|hälfte|some|part|third|quarter|no|kein\p{L}*|only one|none)(?!\p{L})/iu.test(words)) continue;
+    for (const [is, holds] of KINDS)
+      if (
+        is.test(words) &&
+        going.some((p) =>
+          holds(
+            p,
+            all.find((m) => m.id === p.market),
+          ),
+        )
+      )
+        // prettier-ignore
+        return { words: 'Which ones should close, and which should stay?', next: [] };
+  }
+  return null;
+}
+
 export function grounds(s: Mine, all: readonly Market[], sentence: string, right: string, lines: readonly string[]): Against | null {
   // As it was typed, and with its slips put right.
   const put = `${sentence} ${right}`,
     // "Ether is down a lot": how it stands, and nothing that is to be done.
-    deeds = put.replace(
-      /(?<!\p{L})(?:is|are|was|were|has been|looks|’s|'s|ist|sind|war|steht|liegt) (?:way |so |really |pretty |quite |already |weit |ganz schön )?(?:down|out|over|done|low|off|runter|im minus)(?!\p{L})/giu,
-      ' ',
-    );
+    deeds = put
+      .replace(
+        /(?<!\p{L})(?:is|are|was|were|has been|looks|’s|'s|ist|sind|war|steht|liegt) (?:way |so |really |pretty |quite |already |weit |ganz schön )?(?:down|out|over|done|low|off|runter|im minus)(?!\p{L})/giu,
+        ' ',
+      )
+      // "All my cash": what is there, and no cashing in.
+      .replace(/(?<!\p{L})(?:my|the|free|spare|mein\p{L}*|das|freies?) cash(?!\p{L})/giu, ' ');
+  const stays = kept(s, all, sentence, lines);
+  if (stays) return stays;
   const everything = lines.find((l) => /^(?:close|flatten) (?:[\d.]+% of )?(?:everything|all)(?! except)/.test(l));
   if (everything && s.pos.length > 1 && !new RegExp(`(?<!\\p{L})${NAMES}(?!\\p{L})`, 'iu').test(sentence)) {
     const kinds = KINDS.filter(([is]) => is.test(sentence));
@@ -307,6 +358,8 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
       words: `More of your ${plus[1]!} trade, or ${plus[1]!} coins?`,
       next: [`${beside.dir === 1 ? 'long' : 'short'} ${beside.market} ${plus[2]!}`, lines[0]!],
     };
+  // "Back to where it was": that price is nowhere in the account.
+  if (WAS.test(sentence) && lines.some((l) => / stop (?:to )?\S+/.test(l))) return { words: 'Where was it? Give me the price.', next: [] };
   if (NEARLY.test(sentence) && lines.some((l) => / stop (?:to )?entry/.test(l)))
     return { words: 'How far from the entry should the stop be?', next: lines.length === 1 ? [lines[0]!] : [] };
   // "My first two trades", and another number of them stands there.
@@ -358,6 +411,13 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
       words: `Only close it, or turn it round to a ${was.dir === 1 ? 'short' : 'long'} of the same size?`,
       next: [`flip ${was.market}`, lines[0]!],
     };
+  // "Move 200 from my cash into my Ether trade": what comes out of the cash closes nothing.
+  const outOf = /^close \$([\d.]+) (\S+-PERP)$/.exec(lines.length === 1 ? lines[0]! : '');
+  if (outOf && FROM_CASH.test(sentence))
+    return {
+      words: `$${outOf[1]!} more in the ${baseOf(outOf[2]!)} trade, or only behind it as margin?`,
+      next: [`add ${outOf[1]!} to ${outOf[2]!}`, `add $${outOf[1]!} margin to ${outOf[2]!}`],
+    };
   // "Total size of all trades": nothing in it says that anything should go.
   if (lines.some((l) => l.startsWith('close ')) && !GOES.test(deeds) && !lettingGo(sentence, all))
     return { words: lines.length === 1 ? 'Should that be closed?' : 'Should they be closed?', next: lines.length === 1 ? [lines[0]!] : [] };
@@ -371,6 +431,40 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
     ).test(sentence)
   )
     return { words: `${part[1]!}% of it, or all of it once the price is ${part[1]!}% away from now?`, next: [lines[0]!] };
+  // "Nvidia minus ten percent, then out": how far it falls, and no tenth of it.
+  const figures = compileSpokenNumbers(sentence).replace(/,(?=\d{3})/g, '');
+  if (
+    part &&
+    new RegExp(
+      `(?<!\\p{L})(?:minus|falls?|drops?|loses|rises?|gains|climbs|fällt|sinkt|verliert|steigt|plus)(?: (?:by|um|another|noch))? ${part[1]!.replace('.', '[.,]')} ?(?:%|percent|prozent)`,
+      'iu',
+    ).test(figures)
+  )
+    return { words: `${part[1]!}% of it, or all of it once the price is ${part[1]!}% away from now?`, next: [lines[0]!] };
+  // "Add enough to make it 1000": how big in all, and not how much more.
+  const grown = lines.length === 1 ? /^(?:long|short) (\S+) \$([\d.]+)(?: |$)/.exec(lines[0]!) : null;
+  if (
+    grown &&
+    s.pos.some((p) => p.market === grown[1]) &&
+    new RegExp(
+      `(?<!\\p{L})(?:(?:make|get|bring) (?:it|(?:my |the )?${NAMES}(?: trade| position| long| short)?)|(?:mach|bring)e? (?:es|ihn|sie|(?:mein(?:e[nmrs]?)? |de[nmr] |die )?${NAMES}(?:[- ](?:trade|position|long|short))?)|(?:until|till|bis) (?:it|es|er|sie|zu)|so it|dass es)(?:[’\\x27]s)? (?:(?:to|is|at|up|a|auf|sind) )*(?:\\$ ?)?${grown[2]!.replace('.', '[.,]')}(?!\\d)`,
+      'iu',
+    ).test(figures)
+  )
+    return { words: `$${grown[2]!} more, or $${grown[2]!} in all?`, next: [lines[0]!] };
+  if (grown && s.pos.some((p) => p.market === grown[1]) && figures.split(/[^\d.]+/).includes(grown[2]!) && IN_ALL.test(sentence))
+    return { words: `$${grown[2]!} more, or $${grown[2]!} in all?`, next: [lines[0]!] };
+  // "Gold and silver together 50 long": so much for both, and not for each.
+  const both = lines.map((l) => /^(?:long|short|buy) \S+ \$([\d.]+)(?: |$)/.exec(l)?.[1]);
+  if (
+    both.length > 1 &&
+    both[0] &&
+    both.every((n) => n === both[0]) &&
+    figures.split(/[^\d.]+/).includes(both[0]) &&
+    TOGETHER.test(sentence) &&
+    !EACH.test(sentence)
+  )
+    return { words: `$${both[0]} each, or $${both[0]} for all of them together?`, next: [] };
   // "Link 9": nine of them, or that price.
   const bare = new RegExp(`^${NAMES} (?<n>\\d[\\d.,]*)[\\s.!?]*$`, 'iu').exec(sentence.trim())?.groups;
   if (bare && lines.length === 1 && lines[0]!.startsWith('buy exactly '))

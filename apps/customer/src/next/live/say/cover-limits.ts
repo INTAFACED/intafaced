@@ -32,6 +32,7 @@ const TRAILS = w(
   SO_BIG =
     /(?<!\p{L})(?:make|bring|get|set|take|mach|bring|setz|stell)\p{L}* (?:my |the |mein\p{L}* |den |die )?(?:[\p{L}&]+[- ]){1,3}(?:trade|position|long|short|size|größe)(?: (?:size|größe))? (?:to |auf |zu |up to |down to )?(?<n>\d[\d.,]*)(?: ?(?!x(?!\p{L})|%|percent|prozent)[\p{L}$]+)?[\s.!]*$/iu;
 
+export const GOES_ALONG = 'A stop that follows the price isn’t possible here. One that stays where it is?';
 /** A stop that is to follow the price. */
 export const goesAlong = (sentence: string): boolean => TRAILS.test(sentence) && !FIXED.test(sentence);
 /** "It can run all the way to 162, then grab it": the price, and no amount. The question, or null. */
@@ -60,8 +61,7 @@ export function within(
   if (!lines.length || lines.length !== wants.length) return null;
   // "It needs to trail up, put it at 66": that price was said.
   const at = lines.flatMap((l) => / stop ([\d.]+)/.exec(l)?.[1] ?? [])[0];
-  if (goesAlong(sentence) && at && !sentence.replace(/[,'](?=\d{3})/g, '').includes(at))
-    return ask('A stop that follows the price isn’t possible here. One that stays where it is?', lines.slice(0, 1));
+  if (goesAlong(sentence) && at && !sentence.replace(/[,'](?=\d{3})/g, '').includes(at)) return ask(GOES_ALONG, lines.slice(0, 1));
   const one = lines.length === 1 ? lines[0]! : null;
   // "Stop at 47,000 or 48,000": the order holds one of them, and nobody said which.
   const two = one && EITHER.exec(sentence);

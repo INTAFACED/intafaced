@@ -18,7 +18,7 @@ import { withoutReason } from './cover-reason';
 import { namesOnly, sameQuestion } from './cover-same';
 import { spelled } from './cover-spelled';
 import { leaves, settled, whichOfBoth } from './cover-last';
-import { takenForMoney } from './cover-limits';
+import { goesAlong, GOES_ALONG, takenForMoney } from './cover-limits';
 import { deedless, asSaid, sure } from './cover-sure';
 import { lost, missing } from './cover-missing';
 import { CAREFUL, COUNTS } from './cover-careful';
@@ -611,6 +611,12 @@ function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, he
   if (takenBack(asTyped)) return standing({ wants: [], sure: 2 });
   if (unmeant(asTyped)) return standing({ wants: [], sure: 0 });
   if (now.heard?.wants.some((x) => x.is === 'ask')) {
+    if (
+      now.heard.wants.every((x) => x.is === 'ask') &&
+      goesAlong(asTyped) &&
+      !now.heard.wants.some((x) => /follows the price/.test(x.is === 'ask' ? x.words : ''))
+    )
+      return standing({ wants: [{ is: 'ask', words: GOES_ALONG, next: [] }], sure: 2 });
     // What stands beside a question is held to the same words.
     const beside = now.heard.wants.flatMap((x) => (x.is === 'ask' ? [] : [x.is === 'order' ? lineOf(x.said.draft, x.line) : x.line])),
       wrong = beside.length ? grounds(s, all, asTyped, spelled(asTyped), beside) : null;
