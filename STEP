@@ -1,10 +1,10 @@
+await page.getByRole('button',{name:/^Done/}).click(); await page.waitForTimeout(1000);
 const p = page.locator('[data-box="positions1"]');
 await p.getByText(/Open orders/i).first().click(); await page.waitForTimeout(1000);
 print((await p.innerText()).replace(/\n/g,' | ').slice(0,300));
 await t.snap('open-order');
-await p.locator('button',{hasText:/^cancel/i}).first().click(); await page.waitForTimeout(3000);
+await p.locator('button',{hasText:/^cancel/i}).first().click(); await page.waitForTimeout(4000);
 const d = page.getByRole('dialog').filter({visible:true});
-print('dialogs', await d.count(), (await d.first().innerText().catch(()=>'')).slice(0,200));
-if (await d.count()) { await d.first().locator('button',{hasText:/confirm|cancel order/i}).first().click(); await page.waitForTimeout(4000); }
+print('dialogs', await d.count(), (await d.first().innerText().catch(()=>'')).replace(/\n/g,' | ').slice(0,300));
 print((await p.innerText()).replace(/\n/g,' | ').slice(0,300));
-await t.snap('cancelled');
+await t.snap('cancel');
