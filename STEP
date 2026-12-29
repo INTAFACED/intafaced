@@ -1,23 +1,14 @@
-await page.mouse.click(700,300);
-await page.keyboard.press('?'); await page.waitForTimeout(600);
-await page.getByRole('button',{name:/Change keys/}).click(); await page.waitForTimeout(600);
+const led = async () => (await page.locator('.ledger').first().innerText()).replace(/\s+/g,' ');
+const hint = async () => await page.locator('.stopHint').allInnerTexts();
+const open = async () => { await page.mouse.click(700,300); await page.keyboard.press('?'); await page.getByRole('button',{name:/Change keys/}).click(); await page.waitForTimeout(600); };
+print('dialogs now', await page.getByRole('dialog').count(), await hint());
+await open();
 const d = page.getByRole('dialog').last();
-const txt = async () => (await d.innerText()).replace(/\s+/g,' ');
 const row = (n) => d.getByText(n,{exact:true}).locator('xpath=ancestor::*[.//button][1]').getByRole('button').first();
-await row('Buy at market').click(); await page.keyboard.press('m'); await page.waitForTimeout(400);
-print('bind Buy=M ->', (await txt()).slice(0,500));
-await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-if (!(await page.getByRole('dialog').count())) { await page.keyboard.press('?'); await page.getByRole('button',{name:/Change keys/}).click(); }
-await row('Move stop').click(); await page.keyboard.press('g'); await page.waitForTimeout(400);
-print('bind Move=G ->', (await txt()).slice(0,500));
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-if (await page.getByRole('dialog').count()) await page.keyboard.press('Escape');
+await row('Move stop').click(); await page.keyboard.press('g'); await page.waitForTimeout(800);
+print('rows', (await d.innerText()).replace(/\s+/g,' ').match(/Move stop \S+/)?.[0]);
+for (let i=0;i<3 && await page.getByRole('dialog').count();i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(600); }
+print('dialogs after close', await page.getByRole('dialog').count(), await hint(), await page.getByRole('button',{name:'Edit BTC exits'}).first().getAttribute('title'));
 await page.mouse.click(700,300);
-const led = async () => (await page.locator('.ledger').first().innerText());
-print('hint', (await led()).replace(/\s+/g,' ').match(/.{0,5}Move stop/)?.[0]);
-await page.keyboard.press('g'); await page.waitForTimeout(500); print('G moving', /If hit/.test(await led())); await page.keyboard.press('Escape');
-await page.keyboard.press('m'); await page.waitForTimeout(500); print('M moving', /If hit/.test(await led())); await page.keyboard.press('Escape');
-await page.keyboard.press('?'); await page.getByRole('button',{name:/Change keys/}).click(); await page.getByRole('button',{name:'Restore defaults'}).click(); await page.waitForTimeout(400);
-print('restored', (await txt()).match(/Move stop \S+/)?.[0]);
-await page.keyboard.press('Escape');
-print(kit.bookLine(await kit.venueBook(user)));
+await page.keyboard.press('g'); await page.waitForTimeout(600); print('G moving', /If hit/.test(await led())); await t.snap('10-g'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+await page.keyboard.press('m'); await page.waitForTimeout(600); print('M moving', /If hit/.test(await led())); await page.keyboard.press('Escape');
