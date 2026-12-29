@@ -1,3 +1,5 @@
-print(await t.long('TSLA', 1000, { stop: false, leverage: 5 }));
-print((await page.locator('body').innerText()).slice(0,900));
-await t.snap('after-tsla');
+await page.getByRole('button',{name:/^TSLA 3/}).first().click();
+await t.draws(30);
+await t.snap('desk-tsla');
+print((await page.locator('body').innerText()).slice(-1500));
+print((await page.locator('button:visible, input:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText||e.getAttribute('placeholder')||e.name||'').replace(/\s+/g,' ').trim()).filter(Boolean))).filter(x=>!/^\S+ [\d,.]+ [+−]/.test(x)).join(' | ').slice(0,1500));
