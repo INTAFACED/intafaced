@@ -1,26 +1,16 @@
-await page.getByRole('button', { name: 'Close', exact: true }).click().catch(() => {});
+t = await home('phone'); page = t.page;
 await t.go('/home').catch((e) => print(e.message));
-await page.waitForTimeout(6000);
+await page.waitForTimeout(5000);
 await page.addInitScript(() => {
-  const seen = (window.__seen = []), t0 = () => Math.round(performance.now());
-  let was = '';
+  const seen = (window.__seen = []); let was = '';
   const tick = () => {
     const x = document.body?.innerText ?? '', m = /In the last 24 hours\s*([\s\S]{0,60})/.exec(x);
     const now = (x.includes('Reading what changed') ? 'READING ' : '') + (m ? m[1].replace(/\s+/g, ' ').slice(0, 45) : '-');
-    if (now !== was) { seen.push([t0(), now]); was = now; }
+    if (now !== was) { seen.push([Math.round(performance.now()), now]); was = now; }
     if (performance.now() < 15000) setTimeout(tick, 30);
   };
   tick();
 });
-for (let i = 0; i < 3; i++) {
-  const reqs = [], start = Date.now();
-  const on = (r) => { const p = new URL(r.url()).pathname; if (p.includes('/trpc/')) reqs.push([Date.now() - start, p.split('/trpc/')[1].slice(0, 120)]); };
-  page.on('request', on);
-  await page.reload({ waitUntil: 'load' });
-  await page.waitForTimeout(12000);
-  page.off('request', on);
-  print('visit', i, JSON.stringify(await page.evaluate(() => window.__seen)));
-  if (i === 1) print(JSON.stringify(reqs.slice(0, 45)));
-  else print('past', JSON.stringify(reqs.filter(([, p]) => /past/i.test(p)).map(([at, p]) => [at, p.slice(0, 60)])));
-}
+for (let i = 0; i < 2; i++) { await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(9000); print('phone visit', i, JSON.stringify(await page.evaluate(() => window.__seen))); }
+await page.getByText('In the last 24 hours').first().scrollIntoViewIfNeeded();
 await t.snap('return');
