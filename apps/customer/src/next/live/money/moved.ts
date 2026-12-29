@@ -230,41 +230,73 @@ const settledIn = ({ feeAsset }: VenueFill): string => (feeAsset.startsWith('USD
 
 // What one row of the exchange says never changes, so it is worked out once for that row: months of trades are thousands of them.
 const tradeOf = perObject((one: VenueFill): Moved => {
-  const [size, price, cost] = [of(one.amount), of(one.price), add(of(one.venueFee), of(one.builderFee))];
+  const amount = dec(one.amount);
+  const each = dec(one.price);
+  const venueFee = dec(one.venueFee);
+  const builderFee = dec(one.builderFee);
+  const size = amount ?? ZERO;
+  const price = each ?? ZERO;
+  const cost = add(venueFee ?? ZERO, builderFee ?? ZERO);
   const fee: Leg | null = cost === ZERO ? null : { where: 'trading', asset: coinName(one.feeAsset), amount: cost };
+  const buys = one.side === 'buy';
+  const worth = times(size, price);
+  const got = buys ? size : -size;
+  const gave = buys ? -worth : worth;
   const perp = isPerp(one.symbol);
-  const [base = one.symbol, quote = 'USDC'] = one.symbol.split('-');
-  const [got, gave] = one.side === 'buy' ? [size, -times(size, price)] : [-size, times(size, price)];
-  const held = one.positionBefore === undefined ? null : dec(one.positionBefore);
-  const [came, into] = one.side === 'buy' ? [got, coinName(base)] : [gave, coinName(quote)];
+  const words = `${one.symbol} ${buys ? 'bought' : 'sold'}`;
+  const more = `${one.amount} at ${one.price}`;
+  if (perp) {
+    const before = dec(one.positionBefore);
+    const paid = -gave;
+    return {
+      id: one.fillId,
+      at: Date.parse(one.filledAt),
+      kind: 'perp',
+      what: 'trade',
+      state: 'done',
+      words,
+      more,
+      market: one.symbol,
+      asset: settledIn(one),
+      amount: one.realisedPnl,
+      where: 'trading',
+      legs: [],
+      fee,
+      closed: of(one.realisedPnl),
+      funding: ZERO,
+      traded: before === null ? { market: one.symbol, size: got, paid } : { market: one.symbol, size: got, paid, before },
+      other: null,
+      to: null,
+    };
+  }
+  const [first = one.symbol, second = 'USDC'] = one.symbol.split('-');
+  const [base, quote] = [coinName(first), coinName(second)];
+  const [came, into] = buys ? [got, base] : [gave, quote];
   // A fee in another asset leaves what arrived as it is. An unread figure is no zero here: it would tell more than arrived.
-  const whole = ![one.amount, one.price, one.venueFee, one.builderFee].some((part) => dec(part) === null);
+  const whole = amount !== null && each !== null && venueFee !== null && builderFee !== null;
   return {
     id: one.fillId,
     at: Date.parse(one.filledAt),
-    kind: perp ? 'perp' : 'spot',
+    kind: 'spot',
     what: 'trade',
     state: 'done',
-    words: `${one.symbol} ${one.side === 'buy' ? 'bought' : 'sold'}`,
-    more: `${one.amount} at ${one.price}`,
+    words,
+    more,
     market: one.symbol,
-    asset: perp ? settledIn(one) : coinName(base),
+    asset: base,
     amount: one.realisedPnl,
     where: 'trading',
-    legs: perp
-      ? []
-      : legs(
-          { where: 'trading', asset: coinName(base), amount: got },
-          { where: 'trading', asset: coinName(quote), amount: gave },
-          ...(fee ? [{ ...fee, amount: -fee.amount }] : []),
-        ),
+    legs: legs(
+      { where: 'trading', asset: base, amount: got },
+      { where: 'trading', asset: quote, amount: gave },
+      ...(fee ? [{ ...fee, amount: -fee.amount }] : []),
+    ),
     fee,
-    ...(!perp && whole ? { arrives: { asset: into, amount: fee?.asset === into ? sub(came, cost) : came } } : {}),
-    ...(!perp && isDollar(coinName(quote)) && price > ZERO ? { each: { asset: coinName(base), price } } : {}),
+    ...(whole ? { arrives: { asset: into, amount: fee?.asset === into ? sub(came, cost) : came } } : {}),
+    ...(isDollar(quote) && price > ZERO ? { each: { asset: base, price } } : {}),
     // what a coin made by its price is told by the coins, not a second time by the trade
-    closed: perp ? of(one.realisedPnl) : ZERO,
+    closed: ZERO,
     funding: ZERO,
-    ...(perp ? { traded: { market: one.symbol, size: got, paid: -gave, ...(held === null ? {} : { before: held }) } } : {}),
     other: null,
     to: null,
   };
