@@ -77,7 +77,9 @@ describe('SqlAgentAccountStore on Postgres (trade.user_venue_agent_accounts, tra
       store.reserveMove(move('5a5a5a5a-0000-4000-8000-0000000002d1', '40'), (_acc, moves) => room(moves, '40')),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
-    const replay = await store.reserveMove(move('5a5a5a5a-0000-4000-8000-0000000001d1', '40'), () => {
+    // Either of the two can get the lock first: the stored one is replayed, whichever it is.
+    const [stored] = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value.move] : []));
+    const replay = await store.reserveMove(stored!, () => {
       throw new Error('a stored move is never judged again');
     });
     expect(replay.created).toBe(false);
