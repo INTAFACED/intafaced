@@ -1,16 +1,9 @@
-const body=(await page.locator('body').innerText()).replace(/\n+/g,' ');
-const px=Number(body.match(/Ethereum \| ?|Ethereum ETH ([\d,]+\.\d)/)?.[1]?.replace(',','')) || Number([...body.matchAll(/Ethereum\D{0,8}(1,\d{3}\.\d)/g)][0][1].replace(',',''));
-print('mark',px);
-print(await t.long('ETH', 1000, { stop: +(px*0.9994).toFixed(1), target: +(px*1.0006).toFixed(1) }));
+t = await home(); page=t.page;
+print(await t.long('BTC', 1000, { stop:false }));
 await t.go('/home').catch(e=>print(e.message));
 await page.evaluate(() => { window.__log=[]; let last='';
- const read=()=>{const s=document.body.innerText.replace(/\n+/g,' | '); const i=s.indexOf('Everything you have'); const j=s.indexOf('Buy your first coin'); const v=s.slice(i<0?0:i, j>i?j:i+400); if(v!==last){last=v; window.__log.push([Date.now(), v]);}};
+ const read=()=>{const s=document.body.innerText.replace(/\n+/g,' | '); const i=s.indexOf('Everything you have'); const j=s.indexOf('Comes next'); const v=s.slice(i<0?0:i, j>i?j:i+500); if(v!==last){last=v; window.__log.push([Date.now(), v]);}};
  new MutationObserver(read).observe(document.body,{subtree:true,childList:true,characterData:true}); read(); });
-let n=0; for(;n<210;n++){ const s=await page.locator('body').innerText(); if((s.match(/ETH sold/g)||[]).length>=2) break; await page.waitForTimeout(2000); }
-await page.waitForTimeout(12000);
-print('waited',n*2,'s');
-const log=await page.evaluate(()=>window.__log);
-const z=log[0][0]; let prevRows='';
-for(const [at,v] of log){ const rows=(v.match(/sold|bought/g)||[]).join()+(/Checking/.test(v)?' CHECKING':'')+(v.match(/open|long/i)?' open':''); if(rows!==prevRows){prevRows=rows; print(((at-z)/1000).toFixed(1)+'s', v.slice(0,300));} }
-print('last', log.at(-1)[1].slice(0,400));
-await t.snap('phone-stopped');
+const s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+print(s.slice(s.indexOf('Everything you have')));
+await t.snap('home-open-btc');
