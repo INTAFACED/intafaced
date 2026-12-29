@@ -1,9 +1,15 @@
+for (let i = 0; i < 6; i++) {
+  const u = await kit.venueMoney(user); const cent = Number((u % 10n**16n) / 10n**14n)/100; print('money', String(u/10n**12n), cent);
+  if (cent >= 0.55) break;
+  await t.long('SOL', 100 + i*43, { leverage: 5 }); await t.close('SOL'); await page.waitForTimeout(2000);
+}
 await t.go('/home'); await page.waitForTimeout(1000);
 await page.getByRole('button',{name:/^ETH\s+Long/}).first().click(); await page.waitForTimeout(2000);
 await page.getByRole('button',{name:/Its own margin/}).first().click(); await page.waitForTimeout(2000);
 const read = async () => (await page.locator('body').innerText()).match(/Add margin[\s\S]{0,600}/)?.[0];
 print('money', String((await kit.venueMoney(user))/10n**12n));
-await t.snap('margin-add'); print('--ADD', await read());
-await page.getByRole('button',{name:/Take out/}).first().click(); await page.waitForTimeout(1500);
-await t.snap('margin-take'); print('--TAKE', await read());
-print('money', String((await kit.venueMoney(user))/10n**12n));
+await t.snap('margin-add2'); print('--ADD', await read());
+const i = page.getByLabel('Put into this trade');
+const u = await kit.venueMoney(user), floor = Number(u / 10n**16n)/100;
+await i.fill((floor+0.01).toFixed(2)); await page.waitForTimeout(1500); print('--over', (floor+0.01).toFixed(2), await read());
+await i.fill(floor.toFixed(2)); await page.waitForTimeout(1500); print('--exact', floor.toFixed(2), await read()); await t.snap('margin-exact');
