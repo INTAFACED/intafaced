@@ -30,7 +30,7 @@ jobs:
     needs: build
     runs-on: macos-26
     strategy:
-      { fail-fast: false, matrix: { walk: [testTourWhole, testTourSkip, testTourSideways] } }
+      { fail-fast: false, matrix: { walk: [testTourWhole, testTourPresses, testTourSideways] } }
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

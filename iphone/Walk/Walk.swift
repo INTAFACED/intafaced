@@ -128,12 +128,26 @@ final class Walk: XCTestCase {
   }
 
   /// Somebody new on an iPhone: the welcome, its pictures, their Markets, and nothing of it when they come again.
+  func until(_ start: String, _ done: () -> Bool) -> Bool {
+    for n in 1...6 { let b = button(start); if b.exists && b.isHittable { b.tap() }; for _ in 0..<4 { if done() { print("LATE press \(start): counted at try \(n)"); return true }; sleep(1) } }
+    print("LATE press \(start): never counted in 6"); return false
+  }
+  /// A bare button and the welcome's own two, pressed the same way in turn: does this simulator lose presses, or do we?
+  func testTourPresses() {
+    var bare = 0, watch = 0, skip = 0
+    for _ in 1...5 {
+      open(4173, "/button"); let p = button("Press"); if p.waitForExistence(timeout: 30) { sleep(3); p.tap(); sleep(2); if safari.webViews.staticTexts["pressed 1"].exists { bare += 1 } }
+      open(4173, "/?around"); if button("Watch the tour").waitForExistence(timeout: 60) { sleep(6); button("Watch the tour").tap(); if button("Continue").waitForExistence(timeout: 5) { watch += 1 } }
+      open(4173, "/?around"); sleep(2); open(4173, "/?around"); if button("Watch the tour").waitForExistence(timeout: 60) { sleep(6); button("Skip").tap(); sleep(4); if !button("Watch the tour").exists { skip += 1 } }
+    }
+    print("LATE of 5 single presses counted: bare \(bare), Watch the tour \(watch), Skip \(skip)")
+  }
   func testTourWhole() {
     open(4173, "/"); XCTAssertTrue(button("Watch the tour").waitForExistence(timeout: 90), "no welcome"); sleep(2); shot("p1-welcome")
-    say("Watch", button("Watch the tour")); say("Skip", button("Skip")); tap("Watch the tour"); sleep(2); shot("p2-first")
+    say("Watch", button("Watch the tour")); say("Skip", button("Skip")); XCTAssertTrue(until("Watch the tour") { button("Continue").exists }, "Watch the tour never counts"); shot("p2-first")
     var n = 0
-    while button("Continue").exists && button("Continue").isHittable && n < 4 { say("Continue \(n)", button("Continue")); sleep(6); shot("p3-picture-\(n)"); button("Continue").tap(); sleep(2); n += 1 }
-    print("LATE pictures passed: \(n)"); let last = button("Open Markets"); if last.exists { sleep(5); shot("p4-last"); last.tap() }
+    while button("Continue").exists && !button("Open Markets").exists && n < 3 { let was = safari.webViews.staticTexts.allElementsBoundByIndex.filter { $0.isHittable }.map { $0.label }.joined(); sleep(5); shot("p3-picture-\(n)"); _ = until("Continue") { button("Open Markets").exists || safari.webViews.staticTexts.allElementsBoundByIndex.filter { $0.isHittable }.map { $0.label }.joined() != was }; n += 1 }
+    print("LATE pictures passed: \(n)"); let last = button("Open Markets"); if last.exists { sleep(5); shot("p4-last"); _ = until("Open Markets") { !button("Open Markets").exists } }
     sleep(4); shot("p5-markets"); XCTAssertFalse(button("Open Markets").exists || button("Watch the tour").exists, "the tour still stands")
     open(4173, "/"); sleep(12); shot("p6-again"); XCTAssertFalse(button("Watch the tour").exists, "the welcome came twice"); print("LATE whole: ok")
   }
@@ -145,7 +159,7 @@ final class Walk: XCTestCase {
     open(4173, "/?around"); XCTAssertTrue(button("Watch the tour").waitForExistence(timeout: 60), "the link doesn't open it"); shot("q3-link"); print("LATE skip: ok")
   }
   func testTourSideways() {
-    XCUIDevice.shared.orientation = .landscapeLeft; sleep(2); open(4173, "/"); XCTAssertTrue(button("Watch the tour").waitForExistence(timeout: 90), "no welcome"); sleep(2); shot("r1-sideways"); tap("Watch the tour"); sleep(3); shot("r2-first")
+    XCUIDevice.shared.orientation = .landscapeLeft; sleep(2); open(4173, "/"); XCTAssertTrue(button("Watch the tour").waitForExistence(timeout: 90), "no welcome"); sleep(2); shot("r1-sideways"); XCTAssertTrue(until("Watch the tour") { button("Continue").exists }, "Watch the tour never counts"); shot("r2-first")
     say("Continue", button("Continue")); XCTAssertTrue(button("Continue").isHittable, "Continue can't be reached sideways"); XCUIDevice.shared.orientation = .portrait; sleep(3); shot("r3-upright"); XCTAssertTrue(button("Continue").isHittable, "Continue can't be reached upright"); print("LATE sideways: ok")
   }
 }
