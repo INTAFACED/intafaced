@@ -33,6 +33,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'makerFeeBps',
   'maintenanceMarginRate',
   'takerFeeBps',
+  'platformFeeBps',
   'fee',
   'triggerPrice',
   'withdrawalFee',

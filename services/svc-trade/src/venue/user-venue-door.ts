@@ -64,6 +64,7 @@ import {
   fastWithdrawalRefusal,
   withdrawalChainOf,
   type PreparedVenueAction,
+  type ReplayPlatformFees,
   type UserVenue,
   type UpdateLeverageIntent,
   type UserVenueAccount,
@@ -1887,6 +1888,33 @@ export class UserVenueDoor {
       if (err instanceof VenueRefusalError && err.refusal.code === 'builder_fee_not_published') return null;
       throw err;
     }
+  }
+
+  /**
+   * Our fee as the next perpetual order of this account carries it: the rate in force, less what its rank takes off, and never above what
+   * its desk agreed. A coupon is for one order, so it isn't in it. Null: ours isn't published.
+   */
+  async perpetualFees(principal: Principal, owner: string): Promise<ReplayPlatformFees | null> {
+    const venue = await this.venue();
+    const [desk, rank, book] = await Promise.all([
+      isTestVenue(venue.venue) ? (this.deps.leaderParts?.of(owner, SHOWN_TERMS_MS) ?? null) : null,
+      this.deps.feeDiscounts?.rankBps(principal.userId).catch(() => null) ?? null,
+      this.builderFeeFor('', 'buy', 'perpetual').then((ours) => (ours ? (this.deps.builderFeesAt?.(this.deps.now()) ?? null) : null)),
+    ]);
+    const carried = async (symbol: string): Promise<Amount | null> => {
+      const ours = await this.builderFeeFor(symbol, 'buy', 'perpetual');
+      if (!ours?.carries) return null;
+      const fee = { builder: this.builderAddress() ?? '', feeBps: discountedBuilderFee(ours.feeBps, rank ?? 0) };
+      return (desk ? withLeadersPart(fee, desk) : fee).feeBps;
+    };
+    const feeBps = await carried('');
+    if (feeBps === null) return null;
+    const markets: { symbol: string; feeBps: Amount }[] = [];
+    for (const symbol of book?.get(venue.venue.id)?.marketGroups.keys() ?? []) {
+      const own = await carried(symbol);
+      if (own !== null && own !== feeBps) markets.push({ symbol, feeBps: own });
+    }
+    return { feeBps, markets };
   }
 
   async gatedList(

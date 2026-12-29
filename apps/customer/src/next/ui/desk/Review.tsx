@@ -50,7 +50,7 @@ import { Field, Leverage } from './look';
 import { missingSays, worthName } from '../../base/aside';
 import { add, cmp, min, mul, round, sub, toPixel } from '../../base/dec';
 import { whatGoes } from '../../base/reviews';
-import { dollars, noLess, shownOpenSums, shownShort } from '../../base/dollars';
+import { dollars, noLess, shownOpenSums, shownShort, type ShownOpenSums } from '../../base/dollars';
 import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { renew, soonEnough } from '../../base/use-hold.ts';
@@ -156,13 +156,13 @@ const Liquidation = ({ v }: { v: Preview }) => (
     {v.noLiquidationAfter ? 'None at size' : price(v.liquidation.after)}
   </Pair>
 );
-const SetAside = ({ v }: { v: Preview }) => (
+const SetAside = ({ v, sums }: { v: Preview; sums: ShownOpenSums }) => (
   <Pair name="Set aside">
-    {cash(v.before.marginUsed)} → {cash(v.after.marginUsed)}
+    {cash(shownShort(v.before).marginUsed)} → {cash(sums.marginUsedAfter)}
   </Pair>
 );
 const long = (x: { days: number; over: boolean }) => (x.over ? 'over ' : '') + x.days;
-function Details({ sealed }: { sealed: Reviewed }) {
+function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
   const { draft: d, preview: v } = sealed;
   return (
     <div className="facts">
@@ -214,11 +214,11 @@ function Details({ sealed }: { sealed: Reviewed }) {
         d.do === 'leverage' ||
         d.do === 'margin' ||
         (d.do === 'close' && (v.liquidation.after || v.noLiquidationAfter))) && <Liquidation v={v} />}
-      {d.do !== 'ladder' && <SetAside v={v} />}
+      {d.do !== 'ladder' && <SetAside v={v} sums={sums} />}
       {/* What lies beside a coin isn't worked out where that side has money of its own, so this line says nothing there. */}
       {v.before.equity === null && v.before.apart ? null : (
         <Pair name={worthName(v, 'Equity')}>
-          {cash(v.before.equity)} → {cash(v.after.equity)}
+          {cash(v.before.equity)} → {cash(sums.equityAfter)}
         </Pair>
       )}
     </div>
@@ -293,6 +293,7 @@ function Confirm({
   const now = useNow(1000),
     remaining = over ? 0 : Math.max(1, Math.ceil((sealed.until - now) / 1000));
   const { draft: d, preview: v } = sealed,
+    sums = shownOpenSums(v),
     p = usePlug(),
     account = useFeed(p.account),
     holds = useFeed(p.holds),
@@ -526,7 +527,7 @@ function Confirm({
             <Rungs list={v.rungs} base={base(d.market)} m={m} />
             <Pair name="Average if all fill">{price(v.average, m)}</Pair>
             <Pair name="Order value">{cash(v.value)}</Pair>
-            <SetAside v={v} />
+            <SetAside v={v} sums={sums} />
           </>
         )}
         {d.do === 'protect all' && v.guards && <Guards list={v.guards} />}
@@ -647,9 +648,9 @@ function Confirm({
         {v.before.free === null || v.after.free === null ? (
           <Pair name="Available">{v.before.free === null ? 'Unknown' : 'Known once done'}</Pair>
         ) : (
-          cmp(shownShort(v.before).free!, shownOpenSums(v).freeAfter!) !== 0 && (
+          cmp(shownShort(v.before).free!, sums.freeAfter!) !== 0 && (
             <Pair name="Available">
-              {gets(v.before.free)} → <b>{cash(shownOpenSums(v).freeAfter)}</b>
+              {gets(v.before.free)} → <b>{cash(sums.freeAfter)}</b>
             </Pair>
           )
         )}
@@ -672,7 +673,7 @@ function Confirm({
       {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
       <details>
         <summary>Order details</summary>
-        <Details sealed={sealed} />
+        <Details sealed={sealed} sums={sums} />
       </details>
       {current && d.do === 'protect' && valid(d.stop) && tooLate(current, d.stop) && (
         <p className="warn">Liquidation at {price(current.liquidation)} comes before this stop.</p>

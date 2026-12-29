@@ -3,7 +3,18 @@ import { test, expect } from './journey.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { venueRecord } from './venue.mjs';
 import { toUnits } from './stack.mjs';
-import { anotherLeverage, answer, fillTicket, openToTrade, review, send, theTrade, windowsAway, ticketLeverage } from './next-front.mjs';
+import {
+  anotherLeverage,
+  answer,
+  asideWritten,
+  fillTicket,
+  openToTrade,
+  review,
+  send,
+  theTrade,
+  windowsAway,
+  ticketLeverage,
+} from './next-front.mjs';
 
 const run = nextVenue('leverage');
 const wait = { timeout: 30_000 };
@@ -73,7 +84,7 @@ test('J-derivatives-05 #4 leverage in both directions agrees with the account, b
       expect(reply.status()).toBe(422);
       expect((await reply.text()).includes('trade.venue.not_offered')).toBe(true);
     }
-    await expect(label('Set aside')).toHaveText(cash(aside) + ' → Unknown', wait);
+    await expect(label('Set aside')).toHaveText(cash(asideWritten(aside, toUnits(before.free))) + ' → Unknown', wait);
     await expect(label('Margin change')).toHaveText('Unknown', wait);
     expect(await held()).toEqual(was);
     expect(await account()).toEqual(before);

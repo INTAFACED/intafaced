@@ -41,6 +41,7 @@ function makeDoor(venue: PracticeVenue, instead: Partial<Venue> = {}): ReplayDoo
   return partial<ReplayDoor>({
     venue: async () => connected,
     account: async (owner) => ({ venueId: venue.venue.id, owner: owner.toLowerCase(), subAccount: null }),
+    perpetualFees: async () => ({ feeBps: parseAmount('0.5'), markets: [] }),
   });
 }
 
@@ -91,11 +92,19 @@ describe('svc-trade replayRouter', () => {
       const partly = makeDoor(venue, {
         replayScenario: async (scope, id) => {
           const answer = await venue.replayScenario(scope, id);
-          return { ...answer, value: answer.value && { ...answer.value, ordersWhole: false } };
+          return {
+            ...answer,
+            value: answer.value && {
+              ...answer.value,
+              ordersWhole: false,
+              markets: answer.value.markets.map((m) => ({ ...m, platformFeeBps: parseAmount('0.5') })),
+            },
+          };
         },
       });
       const { scenario: told } = await makeCaller(partly).scenario({ visitor: VISITOR_A, scenarioId: first.id });
       expect(told.ordersWhole).toBe(false);
+      expect(told.markets[0]?.platformFeeBps).toBe('0.5');
 
       // Identical decisions always yield identical $0.00 receipts across tRPC
       const same = await caller.run({ visitor: VISITOR_A, scenarioId: first.id, decisionB: null, decisionA: null });
@@ -255,6 +264,8 @@ describe('svc-trade replayRouter', () => {
         venue: venue.venue,
         replayOwnAccount: async (_scope, _account, req) => {
           if (req.kind === 'start') {
+            // Our part goes along, so that a simulated fill is charged what the same real order is.
+            expect(req.fees).toEqual({ feeBps: parseAmount('0.5'), markets: [] });
             return {
               venueId: venue.venue.id,
               asOf: new Date(),
@@ -281,6 +292,7 @@ describe('svc-trade replayRouter', () => {
       const legacyDoor = partial<ReplayDoor>({
         venue: async () => legacyVenue,
         account: async (owner) => ({ venueId: venue.venue.id, owner: owner.toLowerCase(), subAccount: null }),
+        perpetualFees: async () => ({ feeBps: parseAmount('0.5'), markets: [] }),
       });
       const legacyUser = makeCaller(legacyDoor, { callerIp: '203.0.113.14', principal: makePrincipal('user-legacy') });
 
