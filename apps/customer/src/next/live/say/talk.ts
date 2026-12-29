@@ -3,6 +3,7 @@
  * is left. Every order is worked out twice, once here and once by that reader, and stands only where both say the same. Where a word could mean two
  * things that lead to different orders, it asks.
  */
+import { patterned } from './patterns';
 import type { Dec, Draft, Market, MarketId, Said } from '../../plug';
 import type { Asks as Open, Heard, Want } from '../../plug/heard';
 import { kindOf, read, wayOf, type Act, type Aim, type Group, type Mark, type When } from './talk-rules';
@@ -319,7 +320,7 @@ function unsaidIn(s: Mine, look: Look, given: number, h: Heard, board: ReturnTyp
               if (n === null || n === undefined || c.nots.includes(n) || c.but.includes(n)) return [];
               const names = board.taken.coins[n]!.ms.map((m) => m.base.toLowerCase());
               if (names.every((b) => not.has(b))) return [];
-              return names.some((b) => new RegExp(`(?:^|[ :])${b.replace(/[^a-z0-9]/g, '.')}(?=[ -]|$)`).test(lines.toLowerCase())) ||
+              return names.some((b) => patterned(`(?:^|[ :])${b.replace(/[^a-z0-9]/g, '.')}(?=[ -]|$)`).test(lines.toLowerCase())) ||
                 /(?:close (?:\S+ of )?(?:everything|all)|cancel all|stop on everything)/.test(lines)
                 ? []
                 : [`@${names[0]!}`];
@@ -1286,13 +1287,27 @@ function begins(text: string, loosely = false): boolean {
  * "Close my hype and buy sol for 200", read one by one: where each part says all it needs, it means what it means alone, whatever stands beside it. Null:
  * they lean on each other, and only the whole sentence says what is meant.
  */
-function apart(text: string, one: (text: string) => Attempt | null): Heard | null {
+function apart(
+  text: string,
+  one: (text: string) => Attempt | null,
+  /** What was read already, part by part and from a part to the end: ten orders in one breath would be read a thousand times over. */
+  known = new Map<string, Attempt | null>(),
+  ended = new Map<string, Heard | null>(),
+): Heard | null {
+  if (!ended.has(text)) ended.set(text, inParts(text, one, known, ended));
+  return ended.get(text)!;
+}
+function inParts(
+  text: string,
+  one: (text: string) => Attempt | null,
+  known: Map<string, Attempt | null>,
+  ended: Map<string, Heard | null>,
+): Heard | null {
   if (text.length > 700) return null;
-  const known = new Map<string, Attempt | null>(),
-    alone = (t: string): Attempt | null => {
-      if (!known.has(t)) known.set(t, NAMED.test(t) || NAMED_BEFORE.test(t) ? one(t) : null);
-      return known.get(t)!;
-    };
+  const alone = (t: string): Attempt | null => {
+    if (!known.has(t)) known.set(t, NAMED.test(t) || NAMED_BEFORE.test(t) ? one(t) : null);
+    return known.get(t)!;
+  };
   // What they put right with a new wish: only that one is left.
   for (const m of [...text.matchAll(RIGHTS)].toReversed()) {
     const a = `${text.slice(0, m.index)} `,
@@ -1353,7 +1368,7 @@ function apart(text: string, one: (text: string) => Attempt | null): Heard | nul
     )
       continue;
     const y0 = alone(b),
-      y = y0 && clean(y0) ? y0.heard : apart(b, one);
+      y = y0 && clean(y0) ? y0.heard : apart(b, one, known, ended);
     if (!y) continue;
     const opens = x!.heard.wants.some(opening);
     // "Short btc 100 and put 200 in sol": the second could be short as well.
@@ -1361,7 +1376,7 @@ function apart(text: string, one: (text: string) => Attempt | null): Heard | nul
       / (?:put|stick|chuck|throw|pack|leg|steck|hau)(?: [^ ]+){0,2} (?:[DNSC]\d+|everything|alles|all)(?: [^ ]+){0,6} (?:in|into) (?:the |den |die |das |some )?M\d/.test(
         b,
       );
-    if (opens && !buys && !DOES.test(b.replace(new RegExp(LOOSELY, 'g'), ' '))) continue;
+    if (opens && !buys && !DOES.test(b.replace(patterned(LOOSELY, 'g'), ' '))) continue;
     // "Long avax, stop 5.40, and bump my sol to 10x": the first still waits for its size, and nothing of the second is one.
     if (!full(x) || (y0 && !full(y0))) {
       if ((opens && (y.wants.some(opening) || !full(y0))) || BACK.test(b)) continue;
@@ -1468,7 +1483,7 @@ function tidy(h: Heard): Heard {
       if (!bare || w.is !== 'order') return true;
       const others = lines.filter((_, k) => k !== n);
       return !others.some(
-        (x) => id(x) === id(l) && (new RegExp(`^${bare} `).test(x) ? whole(x) : x.startsWith('close ') && others.some(whole)),
+        (x) => id(x) === id(l) && (patterned(`^${bare} `).test(x) ? whole(x) : x.startsWith('close ') && others.some(whole)),
       );
     });
   return left.length === h.wants.length ? h : { ...h, wants: left };
@@ -2921,7 +2936,7 @@ function reading(
       x.risk === null &&
       !x.limit &&
       !x.when &&
-      new RegExp(`^ ?(?:(?:my|the|mein\\w*|der|den|beim|for|fuer|on|and|und|,) )*M\\d+ (?:long|short)(?: (?:trade|position))? ,`).test(
+      patterned(`^ ?(?:(?:my|the|mein\\w*|der|den|beim|for|fuer|on|and|und|,) )*M\\d+ (?:long|short)(?: (?:trade|position))? ,`).test(
         line0(),
       )
     ) {
@@ -3980,7 +3995,7 @@ function reading(
       const coins =
         f.is === 'D'
           ? false
-          : f.v < ONE || new RegExp(` N${x.size.fig} (?:coins?|M\\d+) `).test(line0())
+          : f.v < ONE || patterned(` N${x.size.fig} (?:coins?|M\\d+) `).test(line0())
             ? true
             : f.v >= 10n * ONE && rests > 100n * ONE
               ? false

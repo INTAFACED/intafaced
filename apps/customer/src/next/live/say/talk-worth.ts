@@ -3,6 +3,7 @@
  * What it comes to follows from what this person holds and from the price now, and it is written into the sentence as a figure. The form shows it before
  * anything is confirmed.
  */
+import { patterned } from './patterns';
 import type { MarketId } from '../../plug';
 import { mul, ONE, toStep, ZERO, type Amount, type Mine } from './seen';
 import type { Coin, Figure } from './talk-words';
@@ -19,27 +20,27 @@ const PART =
   END = '(?= (?:[,.!?]|$|and|und|please|bitte|instead|weil|because|now|jetzt|dann|then|um|rein))',
   /** "Sell my link and put the money into eth", "verkauf half of my link and buy sol with it". */
   SOLD = [
-    new RegExp(
+    patterned(
       ` (?:sell|dump|close|cash out|cash in|get rid of|verkauf\\w*|verkloppe?|schliess\\w*|mach)(?: (?:off|mal|bitte|please))*${PART} (M\\d+)(?: (?:coins?|zu|weg|off|bitte|mal))*(?: (?:,|[.;]|and|und|then|dann))+(?: (?:dann|then|bitte|just))* ${PUT}(?: (?:mir|me|mal|dann|then|bitte))* ${MONEY}(?: (?:dann|then|bitte|mal|direkt|gleich|straight|all))* ${INTO}${FILL} (M\\d+)(?: (?:rein|coins?|stecken|packen|kaufen))*${END}`,
     ),
-    new RegExp(
+    patterned(
       ` (?:sell|dump|close|cash out|get rid of|verkauf\\w*|schliess\\w*)(?: (?:off|mal|bitte|please))*${PART} (M\\d+)(?: (?:coins?|zu|weg|off|bitte|mal))*(?: (?:,|[.;]|and|und|then|dann))+(?: (?:dann|then|bitte|just))* (?:buy|kauf\\w*|get|hol\\w*|nimm)(?: (?:mir|me|mal|dann|then|bitte))*${FILL} (M\\d+)(?: (?:with|for|mit|from|von|dafuer|davon|damit)(?: ${MONEY})?)${END}`,
     ),
-    new RegExp(
+    patterned(
       ` (?:sell|dump|verkauf\\w*|schliess\\w*)(?: (?:mal|bitte|please))*${PART} (M\\d+)(?: (?:coins?|zu|weg|bitte|mal))*(?: (?:,|[.;]|and|und|then|dann))+ (?:kauf\\w*|hol\\w*|nimm)(?: (?:mir|mal|dann|bitte))* (?:damit|davon|dafuer)${FILL} (M\\d+)${END}`,
     ),
   ],
   /** "Swap my link for sol", "tausch die hälfte meiner link in eth", "raus aus link und rein in sol". */
   SWAP = [
-    new RegExp(
+    patterned(
       ` (?:swap|switch|convert|exchange|trade|rotate|turn|tausch\\w*|umtausch\\w*|eintausch\\w*|wechsel\\w*|wechsle|wandel\\w*|wandle|mach|change)(?: (?:mal|bitte|please|mir|out of|from|aus|out))*${PART} (M\\d+)(?: (?:coins?|bitte|mal|um|over))* ${INTO}${FILL} (M\\d+)(?: (?:um|coins?|ein|rein))*${END}`,
     ),
-    new RegExp(
+    patterned(
       ` (?:(?:move|get|go|shift|geh|switch|rotate)(?: (?:me|mich|mal))* )?(?:out of|raus aus|aus|from)${PART} (M\\d+)(?: raus)?(?: (?:,|and|und|then|dann|lieber))* (?:into|rein in|in|to|nach)${FILL} (M\\d+)(?: (?:rein|coins?))*${END}`,
     ),
   ],
   /** "As much gold as my hype trade is worth", "same size as my btc long", "für den Betrag, den meine links jetzt wert sind". */
-  WORTH = new RegExp(
+  WORTH = patterned(
     ` (?:(?:for|with|fuer|mit|um|in|at)(?: (?:the|den|exactly|genau))* )?(?:(?:the )?(?:exact |exactly the |genau )?same (?:size|amount|value|money|dollars)|as (?:much|big)|(?:genau )?(?:so viel|genauso viel|gleich viel|den betrag|die summe|gleich gross|genauso gross|same size|gleiche groesse|gleicher groesse))((?: (?:in|on|of|for|auf|fuer|bei|a|an|einen?|new|neuen?|long|short|M\\d+|geld|money|,))*) (?:as|wie|den|die|das|that|which|what)(?:(?: (?:in|bei))? (?:my|mein\\w*|the|der|die|den)| (?:i|ich|ive) (?:(?:have|hab|habe|got|hold|halte|own) )?(?:in|bei|of|on|von)(?: (?:my|meinen?|the))?) (M\\d+)(?: (?:habe|hab|drin|stecken|trade|position|long|short|coins?|s|is|are|ist|sind|right|now|jetzt|gerade|currently|at the moment|worth|wert|has|hat|big|gross|in))*(?= |$)`,
   ),
   /** "3 percent below my entry", "30 dollars over where I got in". */
@@ -57,10 +58,10 @@ const FALLS =
   BY = '(?:by|um|another|noch|weitere|nochmal|noch mal|a further)',
   /** "If it drops 50 bucks from here", "wenn btc um 500 dollar fällt": so far from the price now. */
   STEP = [
-    new RegExp(
+    patterned(
       ` (${FALLS}|${RISES})((?: ${BY})*) ([ND])(\\d+)(?: (?:dollars?|bucks|usd))?((?: ${HERE})*)(?= (?!(?:to|auf|unter|ueber|below|above|under|over|bis|or|oder|and [ND]) ))`,
     ),
-    new RegExp(
+    patterned(
       `((?: ${BY})*) ([ND])(\\d+)(?: (?:dollars?|bucks|usd))?((?: ${HERE})*) (${FALLS}|${RISES})(?= (?!(?:to|auf|unter|ueber|or|oder) ))`,
     ),
   ],
@@ -95,7 +96,7 @@ function stepped(s: Mine, text: string, figures: Figure[], coins: readonly Coin[
     const [way, by, is, n, here] = k ? [x[5]!, x[1]!, x[2]!, x[3]!, x[4]!] : [x[1]!, x[2]!, x[3]!, x[4]!, x[5]!],
       f = figures[Number(n)]!,
       far = `${by}${here}`.trim() !== '',
-      down = new RegExp(`^(?:${FALLS})$`).test(way);
+      down = patterned(`^(?:${FALLS})$`).test(way);
     // "Buy the dip 100 bucks", "unter 1500 fällt 200 dollar".
     if (/ (?:the|this|that|a|den|dem|der|einen|[ND]\d+)$/.test(text.slice(0, x.index)) && !(k && !by)) return text;
     if (f.or.length || f.v <= ZERO || (is === 'N' && (!far || f.v < 100n * ONE))) return text;
@@ -190,7 +191,7 @@ function split(text: string, figures: Figure[], coins: readonly Coin[], mark: (i
 const OWN =
     '(?:(?: (?:of|von|vom|as|als|an|in))*(?: (?:my|mein\\w*|the))?(?: (?:own (?:money|dollars|cash|funds|capital)|eigen\\w* (?:geld|geldes|gelde|kohle|kapital|dollar|mitteln?|tasche)|own|margin|marge|eigenkapital|eigengeld|eigenmitteln?|collateral|sicherheit|margin money)))',
   OWN_SUM = [
-    new RegExp(` ([ND])(\\d+)(?: (?:dollars?|bucks|usd))?${OWN}(?= )`, 'g'),
+    patterned(` ([ND])(\\d+)(?: (?:dollars?|bucks|usd))?${OWN}(?= )`, 'g'),
     / (?:own (?:money|dollars|cash|funds|capital)|margin|marge|eigenkapital|collateral)(?: (?:of|von|is|ist|:|at))* ([ND])(\d+)(?: (?:dollars?|bucks|usd))?(?= )/g,
     / ([ND])(\d+)(?: (?:dollars?|bucks|usd))? (?:of |von )(?:my|mein\w*) (?:money|cash|funds|geld|kohle)(?= )/g,
   ],
@@ -331,7 +332,7 @@ const OVER = '(?:above|over|higher than|more than|beyond|past|ueber|hoeher als|t
     ] as const
   ).map(([is, of]) => [
     is,
-    new RegExp(
+    patterned(
       `(?: ,)?(?: (?:but|aber|and|und|just|though|allerdings|however))* ${of} (N\\d+)(?: (?:ist|is|liegt|steht|kostet|costs|bleibt|stays|notiert|each|per coin|pro stueck|a piece|a coin|das stueck))*(?= (?:[,.!?]|$|and|und|with|mit|please|bitte|stop|target|for|fuer) ?)`,
     ),
   ]),
@@ -343,7 +344,7 @@ const OVER = '(?:above|over|higher than|more than|beyond|past|ueber|hoeher als|t
     ] as const
   ).map(([is, of]) => [
     is,
-    new RegExp(
+    patterned(
       `(?: ,)?(?: (?:but|aber|and|und))* (?:if|when|wenn|falls|sobald)(?: ${ITS})*(?: ${FILLS})* ${of} (N\\d+)(?: (?:ist|liegt|steht|kostet|geht|goes))?(?: ,)?(?: (?:then|dann|please|bitte|just))* (?:dont|do not|dont do it|dont buy(?: it)?|leave it|forget it|skip it|no|not|nicht|dann nicht|lass es|lass|lieber nicht|kauf nicht|kauf es nicht|nicht kaufen)(?= (?:[,.!?] ?)*$)`,
     ),
   ]);

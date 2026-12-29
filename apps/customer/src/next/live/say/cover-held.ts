@@ -3,6 +3,7 @@
  * "twice the leverage" of a trade that has five, thirty changed to twenty where a second order would stand beside the first. Where the account says which is
  * meant, the order is put right. Where only they can say, they are asked.
  */
+import { patterned } from './patterns';
 import type { Market, Said } from '../../plug';
 import type { Heard, Want } from '../../plug/heard';
 import { against, lastOnly } from './cover-against';
@@ -12,7 +13,7 @@ import { said as basesIn } from './cover-pick';
 import { compileSpokenNumbers } from './numbers-spoken';
 import { abs, mul, parse, text, ZERO, type Look, type Mine } from './seen';
 
-const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
+const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
   baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
   plain = (figure: string): string => figure.replace(/,(?=\d{3})/g, '').replace(',', '.');
 const STAYING = w(
@@ -46,7 +47,7 @@ const STAYING = w(
     '\\p{L}*orders?|\\p{L}*auftr(?:ag|äge)\\p{L}*|\\p{L}*limits?|bids?|gebot\\p{L}*|waiting|wartend\\p{L}*|pending|resting|offers?',
   ),
   /** "The Bitcoin buy", "beim Solana-Verkauf": an order that is there. */
-  THE_BUY = new RegExp(
+  THE_BUY = patterned(
     `(?<!\\p{L})(?:the|my|mein\\p{L}*|de[nmr]|beim|die) (?:\\p{L}+ )?${NAMES}[- ](?:buy|sell|sale|kauf|verkauf)(?!\\p{L})`,
     'iu',
   ),
@@ -71,7 +72,7 @@ const STAYING = w(
   AWAY = w(
     'remove|cancel|delete|drop|kill|scrap|scratch|lose|no|without|off|clear|ohne|weg|raus|streich\\p{L}*|lösch\\p{L}*|entfern\\p{L}*|kein\\p{L}*|nimm|take|instead|statt',
   ),
-  OF_THE_TRADE = new RegExp(
+  OF_THE_TRADE = patterned(
     `\\d (?:coins? |units? |münzen |stück )?(?:of|from|off|von|aus|vom) (?:my |the |meine[mnr] |dem )?${NAMES}[- ](?:long|short|trade|position)(?!\\p{L})`,
     'iu',
   ),
@@ -113,7 +114,7 @@ export function held(
     );
   if (!lines.length || lines.length !== wants.length) return null;
   const one = lines.length === 1 ? lines[0]! : null,
-    named = new RegExp(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'iu').test(sentence),
+    named = patterned(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'iu').test(sentence),
     spoken = basesIn(sentence, all),
     which = (): Heard =>
       ask(
@@ -270,7 +271,7 @@ export function held(
   // "Take it at 60 dollars plus": what it makes, and no price.
   for (const m of figured.matchAll(MADE_OR_LOST)) {
     const n = plain((m.groups!['a'] ?? m.groups!['b'])!);
-    if (lines.some((l) => new RegExp(`(?: stop| target| at) ${n.replace('.', '\\.')}(?: |$)`).test(l)))
+    if (lines.some((l) => patterned(`(?: stop| target| at) ${n.replace('.', '\\.')}(?: |$)`).test(l)))
       return ask(`${n}: is that the price, or what it makes or loses?`);
   }
   // "Thirty percent on my margin" is not thirty percent of the price.
@@ -290,7 +291,7 @@ export function held(
     const off = /(?<!\S)no (stop|target)(?!\S)/.exec(l)?.[1];
     if (
       off &&
-      new RegExp(
+      patterned(
         `(?<!\\p{L})${off === 'stop' ? 'stopp?' : '(?:target|ziel|take profit)'}[^.,;!?\\d]{0,20} (?:at|to|bei|auf|of) (?:\\p{L}+ )?[$+-]?\\d`,
         'iu',
       ).test(figured) &&
@@ -306,7 +307,7 @@ export function held(
     OF_THE_TRADE.test(sentence) &&
     spoken.size === 1 &&
     !w('spot|real|actual|physical|echte\\p{L}*').test(sentence) &&
-    !lines.some((l) => new RegExp(`^(?:close|flip) (?:.* )?(?:\\S+:)?${coinGone}-PERP`).test(l))
+    !lines.some((l) => patterned(`^(?:close|flip) (?:.* )?(?:\\S+:)?${coinGone}-PERP`).test(l))
   )
     return ask(`Your ${coinGone} coins or the ${coinGone} trade?`);
   // An order that waits is changed only where one is spoken of. "Sell SOL at 66" is a new one.

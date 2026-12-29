@@ -3,14 +3,15 @@
  * Tesla: $350 at 405 and $350 at 418, both stopped at 430". Each step is an order of its own, put in plain words. Every figure and every word beside the
  * steps has to have its place, or the sentence stays as it was: a step that is left out would be an order of another size.
  */
+import { patterned } from './patterns';
 import { NAMES } from './cover-lists';
 import { parse, ZERO } from './seen';
 import { compileSpokenNumbers } from './numbers-spoken';
 
-const re = (body: string, flags = 'iu'): RegExp => new RegExp(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, flags),
+const re = (body: string, flags = 'iu'): RegExp => patterned(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, flags),
   /** COIN is a share, and "spot coins" are none. */
-  NAMED = new RegExp(`(?<![\\p{L}\\d])(?:(?:Micro)?Strategy|COIN|(?!coins?(?!\\p{L}))${NAMES}s?)(?![\\p{L}\\d])`, 'gu'),
-  LOWER = new RegExp(`(?<![\\p{L}\\d])(?!coins?(?!\\p{L}))${NAMES}s?(?![\\p{L}\\d])`, 'giu'),
+  NAMED = patterned(`(?<![\\p{L}\\d])(?:(?:Micro)?Strategy|COIN|(?!coins?(?!\\p{L}))${NAMES}s?)(?![\\p{L}\\d])`, 'gu'),
+  LOWER = patterned(`(?<![\\p{L}\\d])(?!coins?(?!\\p{L}))${NAMES}s?(?![\\p{L}\\d])`, 'giu'),
   found = (sentence: string): string[] => {
     const exact = [...sentence.matchAll(NAMED)].map((m) => m[0]);
     return exact.length ? exact : [...sentence.matchAll(LOWER)].map((m) => m[0]);
@@ -19,13 +20,13 @@ const FIG = '\\d[\\d.,]*\\d|\\d',
   WAS = '(?:(?:the|die|and|und|then|dann|remaining|other|last|final|first|another|weitere|anderen|restlichen|übrigen|letzten|ersten|rest|nochmals?|noch|mal|je|jeweils|each|place|put|sell|park(?:e|en)?|hang|flog|dump|rest(?:ing)?|stell|leg|häng|verkauf|auch|also) )*',
   UNIT = `(?: (?:coins?|stück|sells?|verkaufen|verkauf|tokens?|limits?|worth|davon|of them|raus|${NAMES}))*`,
   AT = '(?:at|bei|zu|für|for|@)',
-  PAIR = new RegExp(`(?<![\\p{L}\\d.,])${WAS}(?<d>\\$ ?)?(?<n>${FIG})(?<u> ?(?:\\$|dollars?|bucks))?${UNIT} ${AT} (?:\\$ ?)?(?<at>${FIG})(?: ?(?:\\$|dollars?))?(?! ?%)(?![\\p{L}\\d])(?: (?:ab|rein|raus|ins buch|on the book))?`, 'giu'), // prettier-ignore
+  PAIR = patterned(`(?<![\\p{L}\\d.,])${WAS}(?<d>\\$ ?)?(?<n>${FIG})(?<u> ?(?:\\$|dollars?|bucks))?${UNIT} ${AT} (?:\\$ ?)?(?<at>${FIG})(?: ?(?:\\$|dollars?))?(?! ?%)(?![\\p{L}\\d])(?: (?:ab|rein|raus|ins buch|on the book))?`, 'giu'), // prettier-ignore
   /** "300 now", "sell 400 right away": at the market, before the others. */
   NOW = '(?:right now|right away|now|straight away|immediately|at market|jetzt|sofort|gleich|zum marktpreis)',
-  FIRST = new RegExp(`(?<![\\p{L}\\d.,])(?<n>${FIG})(?<x>[^\\d;:]{0,40}?) ${NOW}(?!\\p{L})(?: (?:raus|ab|off|weg))?`, 'iu'),
-  FIRST_OF = new RegExp(`(?<![\\p{L}\\d.,])(?<n>${FIG}) (?:(?:of|von|aus) )?(?:my|mein\\p{L}*|the|der|den|die) (?<all>${FIG}) (?<x>[^\\d;:]{0,40}?) ?${NOW}(?!\\p{L})(?: (?:raus|ab|off|weg))?`, 'iu'), // prettier-ignore
+  FIRST = patterned(`(?<![\\p{L}\\d.,])(?<n>${FIG})(?<x>[^\\d;:]{0,40}?) ${NOW}(?!\\p{L})(?: (?:raus|ab|off|weg))?`, 'iu'),
+  FIRST_OF = patterned(`(?<![\\p{L}\\d.,])(?<n>${FIG}) (?:(?:of|von|aus) )?(?:my|mein\\p{L}*|the|der|den|die) (?<all>${FIG}) (?<x>[^\\d;:]{0,40}?) ?${NOW}(?!\\p{L})(?: (?:raus|ab|off|weg))?`, 'iu'), // prettier-ignore
   /** "Three $200 bids: at a, b and c", "je 15 Stück bei a, b und c". */
-  EVEN = new RegExp(
+  EVEN = patterned(
     `(?<![\\p{L}\\d.,])(?:(?<c>two|three|four|five|zwei|drei|vier|fünf|[2-5]) )?(?:(?:je|jeweils|each) )?(?<d>\\$ ?)?(?<n>${FIG})(?<u> ?(?:\\$|dollars?|bucks))?(?<w>(?: (?!at |bei |zu )[\\p{L}-]+){0,7}?)[:,]? ${AT} \\$?(?<p>(?:${FIG})(?:(?:, (?:and |und )?(?:${AT} )?| and (?:${AT} )?| und (?:${AT} )?)\\$?(?:${FIG})){1,4})(?![\\p{L}\\d%])`,
     'iu',
   ),
@@ -97,7 +98,7 @@ export function steps(sentence: string): string {
   if (of.length < 2 || of.length > 5 || !of.every((x) => isFigure(x.n) && (x.at === null || isFigure(x.at)))) return sentence;
   const front = left.replace(NAMED, ' ').replace(LOWER, ' '),
     lev = LEV.exec(front),
-    rest = (lev ? front.replace(lev[0], ' ') : front).replace(new RegExp(`(?<![\\d.,])${of.length}(?![\\d.,])`, 'u'), ' '),
+    rest = (lev ? front.replace(lev[0], ' ') : front).replace(patterned(`(?<![\\d.,])${of.length}(?![\\d.,])`, 'u'), ' '),
     figures = [...rest.matchAll(/(?<![\d.,])(?:\d[\d.,]*\d|\d)/g)].map((m) => fig(m[0])),
     words = (rest.match(/\p{L}+/gu) ?? []).filter((x) => COUNTS[x.toLowerCase()] === undefined),
     counts = [...rest.matchAll(re(Object.keys(COUNTS).filter((x) => !/\d/.test(x)).join('|'), 'giu'))].map((m) => COUNTS[m[0].toLowerCase()]!); // prettier-ignore

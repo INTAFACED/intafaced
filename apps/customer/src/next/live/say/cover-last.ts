@@ -2,6 +2,7 @@
  * The last look at an order before it may stand, whoever read it. It knows nothing of the sentence as a whole, only a few things that make an order wrong
  * however it came about: the same thing twice, money that goes the other way, "the rest" of what was closed before, and a word for one trade where two fit.
  */
+import { patterned } from './patterns';
 import type { Market, Said } from '../../plug';
 import type { Heard, Want } from '../../plug/heard';
 import { wordsIn } from './cover';
@@ -11,7 +12,7 @@ import { said as basesIn } from './cover-pick';
 import { div, mul, ONE, parse, text, ZERO, type Amount, type Look, type Mine } from './seen';
 import { take } from './talk-words';
 
-const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
+const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
   CENT = ONE / 100n;
 const cents = (a: Amount): string => text(a - (a % CENT));
 const baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, '');
@@ -276,7 +277,7 @@ export function settled(
     lines().length === 1 &&
     lines()[0]!.startsWith('close ') &&
     w('(?:then|dann|danach|afterwards|anschließend)').test(sentence) &&
-    new RegExp(
+    patterned(
       '(?<!\\p{L})(?:then|dann|danach|afterwards|anschließend)(?!\\p{L})[^.;!?]*(?<!\\p{L})(?:add|buy|kauf\\p{L}*|open|put|invest\\p{L}*|steck\\p{L}*|hol\\p{L}*|go (?:long|short)|nachleg\\p{L}*|aufstock\\p{L}*)(?!\\p{L})',
       'iu',
     ).test(sentence)
@@ -422,7 +423,7 @@ export function settled(
   }
   const shuts = lines().filter((l) => /^close (?:\S+% )?\S+$/.test(l) && !/^close (?:all|everything)/.test(l));
   if (shuts.length > 1 && ONE_OF_THEM.test(sentence)) {
-    const named = shuts.filter((l) => new RegExp(`(?<!\\p{L})${baseOf(l.split(' ').at(-1)!)}(?!\\p{L})`, 'iu').test(sentence));
+    const named = shuts.filter((l) => patterned(`(?<!\\p{L})${baseOf(l.split(' ').at(-1)!)}(?!\\p{L})`, 'iu').test(sentence));
     if (!named.length) return ask('Which one?', shuts.slice(0, 4));
   }
   // One trade closed twice: "half of it, so three of them". The same twice is one, and anything else is asked.

@@ -3,6 +3,7 @@
  * phrases first, so that "get me out if it drops 3 percent" is a stop before "out", "if" or "drops" could mean something else. What is left over at
  * the end says nothing about an order, or it is a word nobody here knows, and `talk.ts` decides what that means.
  */
+import { patterned } from './patterns';
 import { ONE as UNIT } from './seen';
 import { KNOWN_WORDS, type Figure, type Taken } from './talk-words';
 
@@ -191,8 +192,8 @@ const IT =
   '(?:it|this|that|the price|its price|prices?|the market|the coin|the stock|the trade|the position|this one|that one|the thing|things|es|er|sie|der|die|das|dies|der kurs|der preis|kurs|preis|der wert|i|ich|we|wir|im|were|its|itll|itd|theyre|they|der markt|die position|der trade|das ding|die aktie|der coin|man|the whole thing|the price of it|der ganze trade|price of|the price of|der preis von|der kurs von|der kurs vom|price for|preis fuer|shit|stuff)';
 const MOVE = `(?:(?:${DOWN_WORDS}|${UP_WORDS}|${FLAT_WORDS}|${SMALL_WORDS}) )*`,
   AFTER = `(?: (?:on the way (?:up|down)|auf dem weg (?:nach oben|nach unten|hoch|runter)|${TAIL_WORDS}|per (?:coin|unit|share)|a (?:coin|share)|first|erst|at some point|irgendwann|for (?:a|the) (?:second|minute|moment)))*`;
-const DOWN_RE = new RegExp(` (?:${DOWN_WORDS}) `),
-  UP_RE = new RegExp(` (?:${UP_WORDS}) `);
+const DOWN_RE = patterned(` (?:${DOWN_WORDS}) `),
+  UP_RE = patterned(` (?:${UP_WORDS}) `);
 const WHEN = `${IF} (?:(?:${IT} )*(?:${ART} )*${M}(?: (?:s|${NOUN}|kurs|preis|price|stock))* |(?:${IT} )+)?${MOVE}${N}${AFTER}`;
 
 const EXIT = (() => {
@@ -222,7 +223,7 @@ export const wayOf = (words: string): 'up' | 'down' | null => {
     u = UP_RE.test(t.replace(/ (?:pull|get|gets|comes|is|be) (?:up|back up) /g, ' '));
   // "Drops back over", "comes down to": the last word that says a way counts.
   if (d && u) {
-    const at = (re: string): number => Math.max(-1, ...[...t.matchAll(new RegExp(` (?:${re})(?= )`, 'g'))].map((m) => m.index));
+    const at = (re: string): number => Math.max(-1, ...[...t.matchAll(patterned(` (?:${re})(?= )`, 'g'))].map((m) => m.index));
     return at('below|under|unter|beneath|unterhalb|down|runter') > at('above|over|ueber|past|oberhalb')
       ? 'down'
       : at('above|over|ueber|past|oberhalb') >= 0
@@ -255,8 +256,8 @@ function purseOf(words: string): { made: 'won' | 'lost'; purse: true | 'maybe' }
     );
   if (/ C\d/.test(words) || (!mine && (!/ D\d/.test(words) || / N\d/.test(words)))) return null;
   const w = ` ${words} `.replace(/ {2,}/g, ' '),
-    lost = new RegExp(` ${LOST0} `).test(w),
-    won = new RegExp(` ${WON0} `).test(w);
+    lost = patterned(` ${LOST0} `).test(w),
+    won = patterned(` ${WON0} `).test(w);
   if (
     lost === won ||
     / (?:drop\w*|fall\w*|dip\w*|sink\w*|rise\w*|climb\w*|jump\w*|faellt|steigt|sinkt|price|preis|kurs|below|above|under|over|unter|ueber|to|auf|goes|geht|unter|runter|hoch) /.test(
@@ -272,16 +273,16 @@ function purseOf(words: string): { made: 'won' | 'lost'; purse: true | 'maybe' }
 function whenOf(hit: string): When | null {
   const fig = lastFig(hit);
   if (fig === null) return null;
-  const own = purseOf(hit.replace(new RegExp(`(?: (?:on|in|bei|mit|with|auf))?(?: (?:the|my|den|dem|der|mein\\w*))* ?${M}`, 'g'), ' '));
+  const own = purseOf(hit.replace(patterned(`(?: (?:on|in|bei|mit|with|auf))?(?: (?:the|my|den|dem|der|mein\\w*))* ?${M}`, 'g'), ' '));
   if (own) return { coin: coinIn(hit), fig, way: null, by: true, ...own };
-  const words = hit.replace(new RegExp(` ?${M}`, 'g'), ' '),
+  const words = hit.replace(patterned(` ?${M}`, 'g'), ' '),
     unit = /([NDC])\d+/.exec(words)?.[1],
     by =
       unit === 'C' ||
       / (?:by|um|another|further|weitere|weiteren|nochmal) (?:(?!(?:auf|bei|to|at|unter|ueber|below|above|under|over|zu) )\w+ ){0,2}[NDC]\d/.test(
         words,
       ) ||
-      (new RegExp(`(?:drops?|falls?|loses?|gains?|rises?|jumps?|climbs?|down|up|verliert|dips?) [ND]\\d`).test(words) &&
+      (patterned(`(?:drops?|falls?|loses?|gains?|rises?|jumps?|climbs?|down|up|verliert|dips?) [ND]\\d`).test(words) &&
         /D\d/.test(words) &&
         false);
   const near =
@@ -318,7 +319,7 @@ const level = (what: 'stop' | 'target') =>
           ? ({ all: true } as const)
           : {};
     if (fig === null) {
-      if (new RegExp(` ${EVEN}(?= |$)`).test(` ${hit}`)) return { k: 'level', what, at: 'entry', coin, ...all };
+      if (patterned(` ${EVEN}(?= |$)`).test(` ${hit}`)) return { k: 'level', what, at: 'entry', coin, ...all };
       return { k: 'level', what, at: null, coin, ...all, ...trail };
     }
     // "50 dollars below", "100 drunter": how far, and not where.
@@ -392,7 +393,7 @@ const ENDS = (after: string): boolean =>
   !/ (?:buy|sell|close|short|long|cancel|flip|put|set|move|kauf\w*|\w*kaufen|schliess\w*|zu|dicht|stop|make|mach\w*|nimm|everything|all|alles|half|haelfte|instead|get|take|add|hol\w*|dreh\w*|stornier\w*|lieber|unlisted)(?= |$)/.test(
     after,
   );
-const src = (s: string): RegExp => new RegExp(`(?<= )(?:${s})(?= )`, 'g');
+const src = (s: string): RegExp => patterned(`(?<= )(?:${s})(?= )`, 'g');
 const rules: Rule[] = [];
 const rule = (s: string, make: Rule['make'] | Made): void => {
   rules.push({ re: src(s), make: typeof make === 'function' ? make : () => make });
@@ -491,7 +492,7 @@ const PURSED =
 rule(
   `${IF} (?:${PURSED} )*(?:${LOST0}|${WON0})(?: (?:${PURSED}|by|of))* D\\d+(?: (?:on it|on this|on the trade|on that|damit|dabei|total|insgesamt|ist|bin|hat|hab|habe|liegt|or so|or more|oder so|oder mehr|up|down))*|${IF} (?:${PURSED} )*D\\d+(?: (?:im|in|in the|an|im|am|of))? (?:minus|plus|verlust|gewinn|profit|loss|verloren|verdient|gemacht|gewonnen|miese|hinten|vorne|up|down|ahead|behind|verlier\\w*|verdien\\w*)(?: (?:bin|ist|sind|hab|habe|haben|hat|mach|mache|macht|liege|liegt|steh|stehe|steht|gemacht|gehe|geht|on it|on this|on the trade|damit|dabei|habe ich|drauf|drin|wuerde|gemacht hab|gemacht habe|gemacht hat|or so|or more|oder so|oder mehr))*`,
   (hit) => {
-    const w = whenOf(` ${hit} `.replace(new RegExp(`^ ${IF} `), ' '));
+    const w = whenOf(` ${hit} `.replace(patterned(`^ ${IF} `), ' '));
     return w?.purse ? { k: 'when', when: w } : null;
   },
 );
@@ -554,7 +555,7 @@ rule(
   '(M\\d+) (long|short)(?= (?:(?:bitte|mal|jetzt|ma|please|now|komplett|ganz|sofort|die|S\\d+|C\\d+|um|auf) )*(?:halbier\\w*|schliess\\w*|zumachen|zu|dicht|dichtmachen|reduzier\\w*|verkleiner\\w*|verdoppel\\w*|aufstock\\w*|raus|close|off|flip|umdreh\\w*|abstossen|aufloesen|glattstellen|beend\\w*|weg|halve|killen)(?= |$))',
   (hit, _b, before, after) =>
     /(?:^| )(?:go|geh|gehe|open|kauf|kaufe|buy|new|neuen|einen|nen|mehr|more) $/.test(`${before} `) ||
-    new RegExp(` ${hit.endsWith(' long') ? 'short' : 'long'}(?= |$)`).test(after)
+    patterned(` ${hit.endsWith(' long') ? 'short' : 'long'}(?= |$)`).test(after)
       ? null
       : { k: 'held', side: hit.endsWith(' long') ? 'long' : 'short', coin: coinIn(hit), sure: true },
 );
@@ -761,7 +762,7 @@ rule(
       / (?:too|also|auch|as well)(?= |$)/.test(after)
     )
       return { k: 'skip' };
-    return new RegExp(`^(?: [^ ]+){0,6}?${DEEDS.source}`).test(after) &&
+    return patterned(`^(?: [^ ]+){0,6}?${DEEDS.source}`).test(after) &&
       / (?:M\d+|everything|alles|all)(?= |$)/.test(after) &&
       !/^ (?:make|mach) (?:it|that|es|das|lieber|nur|only)/.test(after)
       ? { k: 'reset' }
@@ -1364,8 +1365,8 @@ rule(
     `${SINKS}|${CLIMBS})(?: (?:soon|bald|hard|again|wieder|further|weiter|more|from here|big time|today|heute|tomorrow|this week|next week|diese woche|ordentlich|massively|badly|any ?time|any minute|a lot|at some point|i think|i reckon|imo|innit|i bet|mark my words|denke ich|glaub ich|finde ich|gehen|werden|now|jetzt|properly))*(?= (?:[,.!?;]|$|and i |so |also |und ich |(?:im|ich bin|ive had|get me|hol mich|nimm mich|take me|raus|close|sell|exit|bail|verkauf\\w*|schliess\\w*|mach) ))`,
   (hit, _b, before) => {
     const tail = hit.replace(/^(?:the |der |die |das )?M\d+/, ''),
-      up = new RegExp(` (?:${CLIMBS})(?= |$)`).test(tail),
-      down = new RegExp(` (?:${SINKS})(?= |$)`).test(tail);
+      up = patterned(` (?:${CLIMBS})(?= |$)`).test(tail),
+      down = patterned(` (?:${SINKS})(?= |$)`).test(tail);
     return (!startsClause(before) &&
       !/(?:^| )(?:think|reckon|glaub\w*|denk\w*|believe|feel|feeling|guess|bet|say|dass|that|finde|mein\w*|schaetz\w*|vermut\w*|fuercht\w*|hoff\w*|hope|expect|sure|sicher|wett\w*|because|weil|since|da|though|obwohl|although) $/.test(
         `${before} `,
@@ -1758,7 +1759,7 @@ rule(
 rule(
   `(?:(?:and|und|,|&) )+(?:(?:the|den|das|my|die|mein\\w*) )*(?:${STOP}|${TARGET}) (?:too|also|auch|as well|gleich mit|with it|ebenso|genauso)`,
   (hit, _b, before) =>
-    new RegExp(
+    patterned(
       `(?:^| )(?:no|kein\\w*|remove|take|delete|loesch\\w*|weg|raus|ohne|scrap|cancel|get rid of|entfern\\w*|nimm|drop|bin) (?:[^ ]+ ){0,3}(?:${STOP}|${TARGET})(?= |$)|(?:${STOP}|${TARGET})(?: [^ ,.]+){0,4} (?:off|away|weg|raus|loeschen|entfernen|streichen)(?= |$)`,
     ).test(before) && !/ [NDC]\d/.test(before.split(/ [.!?] /).at(-1)!)
       ? `, no ${/target|ziel|tp|profit|gewinn/.test(hit) ? 'target' : 'stop'}`
@@ -1771,7 +1772,7 @@ rule(
 rule(
   `(?:put|set|add|stick|setz\\w*|mach\\w*|leg\\w*|place|pop|gib|do)(?: (?:mir|me|mal|bitte|also|auch))* (?:one|einen|eins|nen|the same|another|another one)(?: (?:on|for|bei|auf|fuer|in|at))(?: (?:the|my|den|die|dem|mein\\w*))* M\\d+(?: (?:trade|long|short|position))? (?:at|bei|auf|to|for|around) [NDC]\\d+`,
   (hit, _b, before) => {
-    const last = [...before.matchAll(new RegExp(` (${STOP}|${TARGET})(?= |$)`, 'g'))].at(-1)?.[1];
+    const last = [...before.matchAll(patterned(` (${STOP}|${TARGET})(?= |$)`, 'g'))].at(-1)?.[1];
     return last ? `${last} of ${/M\d+/.exec(hit)![0]} ${hit.replace(/^.*M\d+(?: (?:trade|long|short|position))? /, '')}` : null;
   },
 );
@@ -1792,7 +1793,7 @@ rule(`(${TARGET})(?: (?:at|bei|is|ist|of|von|a|mit|auf|=|like|etwa|von|wie))* N\
   const [x, y] = [...hit.matchAll(/N(\d+)/g)].map((m) => b.taken.figures[Number(m[1])]!.v),
     one = 10n ** 18n;
   const best = y === undefined || y === one ? x! : x === one ? y : null;
-  return best === null || best > 50n * one ? null : `${new RegExp(`^(?:${TARGET})`).exec(hit)![0]} R${made(b, 'R', best)}`;
+  return best === null || best > 50n * one ? null : `${patterned(`^(?:${TARGET})`).exec(hit)![0]} R${made(b, 'R', best)}`;
 });
 rule(
   '(?:(?:and|und|but|aber|,|also) )*(?:(?:i|ich|we) )?(?:(?:can|could|am|im|be|kann|koennte|bin|would|only|just|nur) )*(?:(?:ok|okay|fine|happy|good|comfortable|cool|easily|locker|willing|prepared|ready|gut|bereit) )*(?:(?:live with|stomach|afford|handle|take|with|to|cope with|swallow|mit|damit leben) )+(?:losing|lose|a loss of|to lose|the loss of|verlust von|einem verlust von) ([NDC]\\d+)(?: (?:on|for|bei|auf) (?:this|it|that|dem|der|den)(?: (?:one|trade|ding))?)?',
@@ -2103,7 +2104,7 @@ rule(
 // ---- the stop and the target, with small words in between
 rule(
   `(${STOP}|${TARGET})(?: (?:too|also|as well|auch|noch|bitte|please|for (?:it|that|this)|dafuer|rein|dazu|in|this time|diesmal|dran|drauf|on (?:it|that|there)|there|of course|obviously|while youre at it))+(?: ,)?(?= (?:(?:at|bei|auf|etwa|about|say|sagen wir|maybe|vielleicht|so|around|like|to) )*[NDC]\\d)`,
-  (hit) => new RegExp(`^(?:${STOP}|${TARGET})`).exec(hit)![0],
+  (hit) => patterned(`^(?:${STOP}|${TARGET})`).exec(hit)![0],
 );
 rule(
   `(${STOP}) (?:drunter|darunter|below|under|underneath|beneath|unterhalb|unten)(?: ,)?(?= (?:at|bei|auf|um|around|zu) [ND]\\d)`,
@@ -2115,7 +2116,7 @@ rule(`(${TARGET}) (?:drueber|darueber|above|over|oben|oberhalb|up)(?: ,)?(?= (?:
 rule(
   `(?:(?:my|the|mein\\w*|den|der|das) )?(M\\d+)(?: (?:long|short|trade))? (${STOP}|${TARGET}) (?:put|set|move|make|bring|raise|lower|change|setz\\w*|mach\\w*|zieh\\w*|leg\\w*|stell\\w*|schieb\\w*)(?: (?:it|ihn|mal|bitte|mir|please|up|down|hoch|runter|rauf))*(?= (?:to|at|on|auf|nach|bei|zu) [NDC]\\d)`,
   (hit) =>
-    `set ${new RegExp(`(?:${STOP}|${TARGET})(?= (?:put|set|move|make|bring|raise|lower|change|setz|mach|zieh|leg|stell|schieb))`).exec(hit)![0]} of ${/M\d+/.exec(hit)![0]}`,
+    `set ${patterned(`(?:${STOP}|${TARGET})(?= (?:put|set|move|make|bring|raise|lower|change|setz|mach|zieh|leg|stell|schieb))`).exec(hit)![0]} of ${/M\d+/.exec(hit)![0]}`,
 );
 rule(
   `(?:a |an |nen |einen |my |the |den )?(?:breakeven|entry|einstand|einstieg|be) (${STOP})(?: (?:on|for|beim|bei|fuer|auf|of|in) (?:(?:the|den|dem|my|mein\\w*) )*(M\\d+))?`,
@@ -2127,11 +2128,11 @@ rule(
 );
 rule(
   '(?:(?:etwas|ein|bisschen|a|bit|little|some|noch|mehr|more|of) )+(?:luft|platz|spielraum|room|space|breathing room|wiggle room|leine|slack)(?: (?:geben|lassen|to breathe|zum atmen))?(?: ,)?(?: (?:so|say|like|maybe|etwa|also))*(?= (?:auf|to|at|bei|down to) [NDC]\\d)',
-  (_h, _b, before) => (new RegExp(` (?:${STOP})(?: |$)`).test(before) ? '' : null),
+  (_h, _b, before) => (patterned(` (?:${STOP})(?: |$)`).test(before) ? '' : null),
 );
 rule(
   `(?:has|hat|have|got|is missing|there is|theres|hab ich)(?: (?:still|noch|ja|immer|gar))* (?:no|kein\\w*|nen|a|missing) (${STOP}|${TARGET})(?: (?:yet|does it|has it|on it|noch|drin|set|though|at all|right))*(?: ,)?(?: (?:so|also|and|und|dann|then|can you|please|bitte))* (?:put|set|add|stick|setz\\w*|mach\\w*|leg\\w*|gib|make|place)(?: (?:me|mir|mal|bitte|it|ihm|in|da|there|doch|one|einen|eins|nen))+(?= (?:at|bei|auf|to|around) [NDC]\\d)`,
-  (hit) => `needs ${new RegExp(` (${STOP}|${TARGET})(?= )`).exec(hit)![1]}`,
+  (hit) => `needs ${patterned(` (${STOP}|${TARGET})(?= )`).exec(hit)![1]}`,
 );
 rule(
   '(risiko|risk)(?: (?:ein|eine|einen|von|of|is|ist|a|an|about|etwa|maximal|max|just|nur|only))+(?= [NDC]\\d)',
@@ -2148,7 +2149,7 @@ rule(
   },
 );
 rule('(?:bei|at|with|on|ab) (minus|plus|verlust|gewinn|loss|profit) ([NDC]\\d+)', (hit, b, before) => {
-  if (new RegExp(`(?:^| )(?:${STOP}|${TARGET})(?: (?!(?:and|und|,|raus|out) )[^ ]+){0,3} $`).test(`${before} `))
+  if (patterned(`(?:^| )(?:${STOP}|${TARGET})(?: (?!(?:and|und|,|raus|out) )[^ ]+){0,3} $`).test(`${before} `))
     return `bei ${/[NDC]\d+$/.exec(hit)![0]}`;
   const m = /(minus|plus|verlust|gewinn|loss|profit) ([NDC])(\d+)$/.exec(hit)!,
     fig = m[2] === 'N' && / C\d/.test(before) ? `C${made(b, 'C', b.taken.figures[Number(m[3])]!.v)}` : `${m[2]}${m[3]}`;
@@ -2710,7 +2711,7 @@ const NAMED = `(?:(?:the|my|den|dem|der|die|das|mein\\w*|a|an|einen?) )*M\\d+(?:
 rule(
   `(?:(?:,|and|und|&|plus) )+(?:(?:another|one|einen?|eins|also|auch|noch|then|dann|neu|bitte) )*(?:(?:at|bei|auf|to) )?[NC]\\d+ (?:on|for|bei|beim|auf|fuer|of|in) ${NAMED}|(?:(?:,|and|und|&|plus) )+(?:(?:another|one|eins|einen?|also|auch|noch|then|dann|bitte) )*(?:on|for|bei|beim|auf|fuer) ${NAMED}(?: (?:neu|also|auch|noch|bitte|one|einen?|eins|another))* (?:(?:at|bei|auf|to) )?[NDC]\\d+`,
   (hit, _b, before) => {
-    const word = [...`${before} `.matchAll(new RegExp(` (${STOP}|${TARGET})(?= )`, 'g'))].at(-1);
+    const word = [...`${before} `.matchAll(patterned(` (${STOP}|${TARGET})(?= )`, 'g'))].at(-1);
     if (!word) return null;
     const since = before.slice(word.index);
     if (
@@ -2731,7 +2732,7 @@ rule(
     const figs = [...hit.matchAll(/[NDC]\d+/g)].map((m) => m[0]);
     // "With 250 dollars, stop loss 4 percent, take profit …": the first one is the amount.
     if (figs[0]![0] !== figs[1]![0]) return null;
-    return new RegExp(` (?:${STOP}|${TARGET}|at|bei|auf)$`).test(before) ? null : `stop ${figs[0]} , target ${figs[1]}`;
+    return patterned(` (?:${STOP}|${TARGET}|at|bei|auf)$`).test(before) ? null : `stop ${figs[0]} , target ${figs[1]}`;
   },
 );
 rule(
@@ -2739,7 +2740,7 @@ rule(
   (hit, _b, before) => {
     const figs = [...hit.matchAll(/[NDC]\d+/g)].map((m) => m[0]);
     if (figs[0]![0] !== figs[1]![0]) return null;
-    return new RegExp(` (?:${STOP}|${TARGET}|at|bei|auf)$`).test(before) ? null : `target ${figs[0]} , stop ${figs[1]}`;
+    return patterned(` (?:${STOP}|${TARGET}|at|bei|auf)$`).test(before) ? null : `target ${figs[0]} , stop ${figs[1]}`;
   },
 );
 rule(
@@ -2761,7 +2762,7 @@ rule(
 );
 rule(
   '(?:(?:,|and|und|but|aber) )*(?:leave|keep|lass(?:e|en|t)?|behalt(?:e|en)?) (?:the|my|den|die|das|it|that|mein\\w*)? ?(?:trade|position|whole thing)? ?(?:itself )?(?:open|running|on|offen|laufen|drin|stehen)(?= (?:[,.]|$))',
-  (_h, _b, before) => (new RegExp(` (?:${STOP}|${TARGET}|order|bid|leverage|hebel)(?: |$)`).test(before) ? '' : null),
+  (_h, _b, before) => (patterned(` (?:${STOP}|${TARGET}|order|bid|leverage|hebel)(?: |$)`).test(before) ? '' : null),
 );
 rule(
   '(?:,|and|und) (?:den|die|das|der|it|that one|that) (?:lass\\w*|bleibt|behalt\\w*|stays|keep|can stay|i want to keep|will ich behalten)(?: [a-z]+){0,6}(?= (?:[,.]|$))',
@@ -2859,7 +2860,7 @@ rule(
       return { k: 'skip' };
     // "No stop", "kein Ziel", "no more than": no correction.
     if (
-      new RegExp(`^ (?:${EXITS}|leverage|hebel|limit|more|less|idea|risk|rush|loss|problem|mehr|way|reason|one|need|clue|point)\\b`).test(
+      patterned(`^ (?:${EXITS}|leverage|hebel|limit|more|less|idea|risk|rush|loss|problem|mehr|way|reason|one|need|clue|point)\\b`).test(
         after,
       ) &&
       / no$|^no$/.test(` ${hit}`)
@@ -3177,7 +3178,7 @@ rule(
 const DOLLARS = 'D\\d+(?: (?:worth|gross|big|dollars?|usd|usdc))*',
   SO_MANY = `N\\d+ (?:coins?|${M})`,
   SIZED = '(?:size|amount|groesse|menge|betrag|volumen|summe|hoehe|umfang)',
-  THAT_MUCH = new RegExp(` (?:${SIZED}|worth|gross|big|resize|coins?) | N\\d+ M\\d+ `);
+  THAT_MUCH = patterned(` (?:${SIZED}|worth|gross|big|resize|coins?) | N\\d+ M\\d+ `);
 const resized = (hit: string): Mark[] | null => {
   const figs = [...hit.matchAll(/[ND](\d+)/g)].map((m) => Number(m[1]));
   // `free`: it is said that this is how much, and it can't be a price.
@@ -3312,7 +3313,7 @@ rule(WHEN, (hit, b, before) => {
   if (/ (?:what|was|even)$/.test(before)) return null;
   // "Let me", "let it be": only with a price in it is that a "when".
   if (/^(?:let|assuming)/.test(hit) && !/(?:break|reach|hit|touch|cross|clear|fall|drop|dip|rise|get|go|come)/.test(hit)) return null;
-  const w = whenOf(` ${hit} `.replace(new RegExp(`^ ${IF} `), ' '));
+  const w = whenOf(` ${hit} `.replace(patterned(`^ ${IF} `), ' '));
   if (!w) return null;
   if (w.purse === true) asMoney(b, w.fig);
   // "Hold it until I'm up 50": that is where it ends.
@@ -3469,7 +3470,7 @@ rule(
   `(?:(?:can|could|would|will|please|bitte|just|mal|then|dann|kannst|koenntest|du|you|we|lets|now|jetzt) )*(?:bring|move|raise|lower|change|revise|amend|set|push|pull|drag|drop|shift|slide|bump|nudge|adjust|update|wind|crank|hike|lift|zieh(?:e|en|st)?|schieb(?:e|en|st)?|setz(?:e|en|t)?|heb(?:e|en|st)?|senk(?:e|en|st)?|aender(?:e|n|st)?|stell(?:e|en|st)?|leg(?:e|en|st)?|verschieb(?:e|en)?|pack(?:e|st)?|korrigier(?:e|en)?|mach(?:e|en|st)?|make|put|have|take|get) (?:it|that|this|that one|this one|ihn|den|es|das|sie|die|s|the thing|both)(?: (?:up|down|over|back|rather|instead|mal|bitte|lieber|please|doch|hoch|runter|rauf|now|jetzt|dann|just|a bit|bisschen|all the way|gleich|ma|noch|halt|directly|direkt|straight))* (?:to|auf|at|nach|bei|zu|zum|onto|=)(?: (?:about|around|like|the|my|a|den|der|mein\\w*|etwa|genau|exactly))* (?:${P}|${EVEN})(?: (?:hoch|runter|rauf|ziehen|schieben|setzen|stellen|legen|aendern|hochziehen|runterziehen|instead|please|bitte|stattdessen))*`,
   (hit, b, before) => {
     const fig = lastFig(hit),
-      of = b.marks.some((m) => m.k === 'orders') || new RegExp(`(?:^| )(?:${STOP}|${TARGET}|orders?|bid|limit)(?: |$)`).test(`${before} `);
+      of = b.marks.some((m) => m.k === 'orders') || patterned(`(?:^| )(?:${STOP}|${TARGET}|orders?|bid|limit)(?: |$)`).test(`${before} `);
     return of ? { k: 'moveto', fig: fig ?? 'entry' } : null;
   },
 );
@@ -3613,7 +3614,7 @@ rule(
   (hit) => [{ k: 'lev', fig: figIn(hit)! }, ...(coinIn(hit) !== null ? [{ k: 'held', side: null, coin: coinIn(hit) } as const] : [])],
 );
 rule(
-  `(?:(?:with|at|on|mit|bei|using|use|and|und|a|an|einem|nem|einen|nen|auf|zu|to|den|the|full|crank it (?:up )?to|gehebelt|${LEVER}|of|set|put|von|full send|like|just|only|nur|,|its|the) )*X\\d+(?: (?:the )?(?:${LEVER}|gehebelt|levered|leveraged|auf|hoch|up|runter|down))*`,
+  `(?:(?:with|at|on|mit|bei|using|use|and|und|a|an|einem|nem|einen|nen|auf|zu|to|den|the|full|crank it (?:up )?to|gehebelt|${LEVER}|of|set|put|von|full send|like|just|only|nur|,|its) )*X\\d+(?: (?:the )?(?:${LEVER}|gehebelt|levered|leveraged|auf|hoch|up|runter|down))*`,
   (hit, _b, before) => (/ (?:times|mal)$/.test(before) ? null : { k: 'lev', fig: figIn(hit)! }),
 );
 rule(`(?:(?:with|at|mit|bei|a|an|einem|nem|to|auf) )*N\\d+ (?:${LEVER}|er ${LEVER}|fache[nrsm]? ${LEVER})`, (hit) => ({
@@ -3801,7 +3802,7 @@ rule(
   `(?:(?:that|which|die|was|thats|whats) )?(?:(?:are|is|sind|ist) )?(?:isnt|arent|not|non|nicht|nich)(?: (?:in|im|in the|currently|gerade|yet|noch|making|making any|making me))* (?:${RED}|${GREEN})(?: (?:sind|ist|are|is|${TRADES}))*`,
   (hit, _b, before) => {
     if (!/(?:all|every\w*|alle\w*|positions?|positionen|trades?|ones|anything|whatever|the|my|die|meine) $/.test(`${before} `)) return null;
-    const red = new RegExp(` ${RED}(?= |$)`).test(hit.replace(/^.*?(?:isnt|arent|not|non|nicht|nich)/, ''));
+    const red = patterned(` ${RED}(?= |$)`).test(hit.replace(/^.*?(?:isnt|arent|not|non|nicht|nich)/, ''));
     return [
       { k: 'which', which: 'all' },
       { k: 'but', coins: [], of: red ? 'losing' : 'winning' },
@@ -3820,7 +3821,7 @@ const RANKS = '(?:biggest|largest|groesste\\w*|smallest|kleinste\\w*|worst|schle
 rule(
   `(?:(?:the|my|den|die|das|der|dem|mein\\w*|one|of|open|single) )+${RANKS} (?:(?:open|performing|running|offene\\w*|laufende\\w*) )*(longs?|shorts?|winners?|losers?|gewinner|verlierer|(?:trade|position|one|bag|bet|coin)(?= |$))(?: (?:trade|position))?`,
   (hit) => {
-    const of = groupIn(hit.replace(new RegExp(RANKS), ''));
+    const of = groupIn(hit.replace(patterned(RANKS), ''));
     return { k: 'which', which: rankOf(hit), ...(of ? { also: [of] } : {}) };
   },
 );
@@ -4018,7 +4019,7 @@ rule(
     const side = / long /.test(` ${hit} `) ? 'long' : 'short',
       coin = coinIn(hit)!;
     // "My long on bitcoin" is there already; "a long on bitcoin" is wanted.
-    if (new RegExp(`(?:^| )(?:${MINE}|beim|vom|am|zum) (?:\\w+ )*(?:long|short)`).test(hit)) return { k: 'held', side, coin };
+    if (patterned(`(?:^| )(?:${MINE}|beim|vom|am|zum) (?:\\w+ )*(?:long|short)`).test(hit)) return { k: 'held', side, coin };
     if (/(?:^| )(?:the|that|this|dem|der|die) (?:\w+ )*(?:long|short)/.test(hit) && !/(?:einen|nen|a|an) (?:long|short)/.test(hit))
       return { k: 'held', side, coin };
     void before;
@@ -4034,7 +4035,7 @@ rule(
       k: 'held',
       side,
       coin: coinIn(hit),
-      ...(new RegExp(`(?:^| )${MINE} `).test(hit) || side || / (?:trade|position|one|thing|ding|bag|posi|investment|bet|stake)/.test(hit)
+      ...(patterned(`(?:^| )${MINE} `).test(hit) || side || / (?:trade|position|one|thing|ding|bag|posi|investment|bet|stake)/.test(hit)
         ? { sure: true as const }
         : {}),
     };
@@ -4357,9 +4358,9 @@ for (const [side, WAY] of [
     (hit, _b, _before, after) => {
       const clause = after.split(/ [,.] /)[0]!;
       // Only where the way stands beside the market: "put 200 bucks on eth going up".
-      return new RegExp(
+      return patterned(
         `(?:on|that|auf|dass|mit|with|in)(?: (?:the|a|den|die|das|der|einen?|dem))* (?:(?:M|Z)\\d+(?: (?:price|kurs|preis|to|wird|wieder|jetzt|is|will|gonna))* ${WAY}|${WAY}(?: (?:kurs|preis|kurse|price|prices))?(?: (?:im|beim|vom|von|bei|in|of|on|for|auf|des|der|dem|the))* (?:M|Z)\\d+)(?= |$)`,
-      ).test(`${clause} `) || new RegExp(`^ (?:[^ ]+ ){0,3}${WAY} (?:im|beim|vom|von|bei|in|of|on|for) `).test(clause)
+      ).test(`${clause} `) || patterned(`^ (?:[^ ]+ ){0,3}${WAY} (?:im|beim|vom|von|bei|in|of|on|for) `).test(clause)
         ? act(side)
         : /(?:put|stick|chuck|bung|throw|drop|setz\w*)$/.test(hit)
           ? null
@@ -4375,7 +4376,7 @@ for (const [side, WAY] of [
     act(side),
   );
   rule(`(?<=(?:on|auf|dass|that|in|the) (?:Z|M)\\d+ )(?:${WAY.replace(/\|(?:long|short|up|down)\)$/, ')')})`, (_h, b, before) =>
-    b.marks.some((m) => m.k === 'act' && m.act === side) || new RegExp(`(?:^| )${BET} `).test(before) ? act(side) : null,
+    b.marks.some((m) => m.k === 'act' && m.act === side) || patterned(`(?:^| )${BET} `).test(before) ? act(side) : null,
   );
 }
 rule(`(?:${WISH})?(?:bet(?:ting)?|wette?n?|setze?n?|tippe?n?) (?:against|gegen)`, act('short'));
@@ -4559,7 +4560,7 @@ export function read(taken: Taken): Board {
       if (!(Array.isArray(made) ? made : [made]).some((m) => LETS.has((m as Mark).k))) {
         const kept = JSON.stringify(made);
         for (const m of hit.matchAll(/(?<= |^)[NDCSXR](\d+)(?= |$)/g))
-          if (!new RegExp(`"(?:fig|at|part)":${m[1]}(?=[,}])`).test(kept)) b.eaten.add(Number(m[1]));
+          if (!patterned(`"(?:fig|at|part)":${m[1]}(?=[,}])`).test(kept)) b.eaten.add(Number(m[1]));
       }
       const kinds = hit.split(' ').flatMap((w) => kindOf(w) ?? []);
       const list = ((Array.isArray(made) ? made : [made]) as Mark[]).map((m) =>

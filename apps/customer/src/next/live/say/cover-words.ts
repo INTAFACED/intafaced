@@ -2,6 +2,7 @@
  * The words the covering reader knows, each with what it does in a sentence about a trade. The list is closed on purpose: a word that isn't in it is a
  * word nobody accounted for, and then that reader says nothing at all. `take` has already put figures and names of markets aside.
  */
+import { patterned } from './patterns';
 import { take, type Coin, type Figure } from './talk-words';
 import type { Market } from '../../plug';
 import { MORE } from './cover-more';
@@ -662,7 +663,7 @@ export function wordsOf(sentence: string, all: readonly Market[]): Sentence {
         ) &&
         !(/^M\d+$/.test(given[i - 2] ?? '') && /^(?:and|und|,)$/.test(given[i] ?? '') && /^M\d+$/.test(given[i + 1] ?? '')) &&
         coins.some((k) => !PLAIN.test(k.said)) &&
-        !(sentence !== sentence.toUpperCase() && new RegExp(`(?<!\\p{L})${name.said.toUpperCase()}(?!\\p{L})`, 'u').test(sentence))
+        !(sentence !== sentence.toUpperCase() && patterned(`(?<!\\p{L})${name.said.toUpperCase()}(?!\\p{L})`, 'u').test(sentence))
       ) {
         out.push({ sort: 'unknown', can: new Set(['unknown']), said: name.said });
         continue;

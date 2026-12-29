@@ -2,13 +2,14 @@
  * What nothing here can do, so that no reader offers something else for it: an order at a time of its own ("close my trades at 5pm"), and a stop that goes
  * along with the price. Doing it at once, or with a stop that stands still, isn't what was said.
  */
+import { patterned } from './patterns';
 /** "Tomorrow", "um 17 Uhr", "in an hour", "once the market opens": a time that is still to come. */
 const DAY = '(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)',
   SPAN = '(?:minutes?|hours?|days?|weeks?|months?|minuten?|stunden?|stuendchen|tage?n?|wochen?|monate?n?)',
-  TIMES = new RegExp(
+  TIMES = patterned(
     ` (?:(?:tomorrow|tmrw|tmr|uebermorgen|morgen|tonight|midnight|mitternacht|noon|nachher|spaeter|later|afterwards)|heute (?:abend|nacht|nachmittag|mittag)|this (?:evening|afternoon|weekend)|(?:next|naechste\\w*|coming|kommende\\w*) (?:week|month|year|weekend|woche|monat|jahr|wochenende|${DAY})|(?:on|am) (?:the )?(?:next |naechsten )?(?:${DAY}|weekend|wochenende|monatsende)|(?:at|um|gegen|around|ab|kurz nach|after|nach) (?:about |around |ca |etwa )?T\\d+(?! (?:chart|candle|low|high|kerze|tief|hoch))|in (?:the next |den naechsten |about |around |etwa |ca |so )?(?:T\\d+|(?:an?|one|two|three|half an?|S\\d+ (?:an?|einer)|N\\d+|a couple(?: of)?|a few|some|einer?|ner|zwei|drei|ein paar|paar|wenigen) ${SPAN})|(?:in the|am) (?:morning|evening|afternoon|vormittag|nachmittag|abend)|first thing|end of (?:the )?(?:day|week|month)|(?:at|zu[mr]?|bei) (?:the |der )?(?:open|opening|opening bell|closing bell|market open|market close|boerseneroeffnung|eroeffnung|handelsstart|handelsschluss|boersenschluss)(?! (?:trade|position|order|one|price))|(?:when|once|as soon as|after|wenn|sobald|nachdem) (?:the |us |new york |die |der |us )*(?:markets?|stock market|exchange|wall street|nyse|boersen?|maerkte|markt) (?:opens?|is open|closes?|starts?|aufmacht|oeffnet|oeffnen|auf ist|offen ist|offen hat|zumacht|schliesst))(?= )`,
   ),
-  WAITING = new RegExp(
+  WAITING = patterned(
     ` (?:wait|warte|hold on|hold off) (?:(?:for|noch|about|another|bitte|mal|just) )*(?:an?|one|ein\\w*|T\\d+|N\\d+|S\\d+(?: an?)?|until|bis|a couple(?: of)?|a few|zwei|two) (?:${SPAN}|T\\d+|tomorrow|morgen|tonight|heute abend|${DAY}|later|and then)`,
   ),
   /** No plan: "for tomorrow", "bis morgen". */
@@ -52,7 +53,7 @@ export function timed(said: string): boolean {
 }
 /** "50 of btc a day", "every time it drops 2 percent": nothing here is done more than once. */
 const OFTEN = '(?:day|week|month|hour|morning|evening|night|payday|tag|woche|monat|stunde|morgen|abend)',
-  AGAIN_AND_AGAIN = new RegExp(
+  AGAIN_AND_AGAIN = patterned(
     ` (?:(?:every|each|jede[nrsm]?) (?:single |other |zweite[nrsm]? |first |ersten? )?(?:${OFTEN}|${DAY})|(?:M\\d+|[NDC]\\d+|dollars?|bucks|worth) (?:a|an|per|pro|am|im|die) ${OFTEN}(?= $| (?:of|in|von|into|auf) )|daily|weekly|monthly|taeglich|woechentlich|monatlich|(?:every|each) time (?:it|he|the price|M\\d+)|(?:jedes ?mal|immer) wenn (?:er|es|der kurs|der preis|M\\d+))(?= )`,
   );
 export function repeats(said: string): boolean {

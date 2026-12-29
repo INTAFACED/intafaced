@@ -2,6 +2,7 @@
  * What only this account can tell: "the one that's down nine bucks", "the six hype I've got", "make the 45k bid 46k". Each is said again with the market
  * it means, before any rule reads the sentence. Where more than one of theirs fits, the words stay as they were said.
  */
+import { patterned } from './patterns';
 import type { Market, MarketId } from '../../plug';
 import { mul, ONE, parse, toStep, ZERO, type Amount, type Mine } from './seen';
 import { plainer } from './talk-asides';
@@ -50,7 +51,7 @@ export function minded(s: Mine, all: readonly Market[], taken: Taken, mark: (id:
   let known = given.text;
   for (const [n, c] of given.coins.entries())
     if (/^(?:LINK|NEAR)$/.test(c.ms[0]?.base ?? ''))
-      known = known.replace(new RegExp(` ${c.ms[0]!.base.toLowerCase()}(?= (?!(?:to|zu|the|N\\d+)(?: |$)))`, 'g'), ` M${n}`);
+      known = known.replace(patterned(` ${c.ms[0]!.base.toLowerCase()}(?= (?!(?:to|zu|the|N\\d+)(?: |$)))`, 'g'), ` M${n}`);
   if (s.coins.some((c) => baseOf(c.market) === 'LINK') || s.pos.some((p) => baseOf(p.market) === 'LINK'))
     known = known.replace(
       / (out of|aus|my|mein\w*|sell|verkauf\w*|close|swap|tausch\w*|from|vom|ganzen|all|half|haelfte|viel|viele|S\d+)( coins?| of| von)? link(?= (?!to |zu ))/g,
@@ -117,11 +118,11 @@ export function minded(s: Mine, all: readonly Market[], taken: Taken, mark: (id:
       UPS = 'higher|hoeher|up|hoch|rauf|raise|raised|raising|increase|heb\\w*|anheb\\w*|hochzieh\\w*|hochsetz\\w*|raufsetz\\w*',
       DOWNS =
         'lower|lowered|tiefer|down|runter|herunter|herab|cheaper|guenstiger|billiger|drop|senk\\w*|runterzieh\\w*|runtersetz\\w*|niedriger',
-      way = new RegExp(` (?:${UPS})(?= )`).test(from)
-        ? new RegExp(` (?:${DOWNS})(?= )`).test(from)
+      way = patterned(` (?:${UPS})(?= )`).test(from)
+        ? patterned(` (?:${DOWNS})(?= )`).test(from)
           ? 0
           : 1
-        : new RegExp(` (?:${DOWNS})(?= )`).test(from)
+        : patterned(` (?:${DOWNS})(?= )`).test(from)
           ? -1
           : what === 'stop' && / (?:tighter|tighten|enger|closer|naeher|nachziehen|nachzieh) /.test(from)
             ? dir
@@ -162,7 +163,7 @@ export function minded(s: Mine, all: readonly Market[], taken: Taken, mark: (id:
       / (?:zu|too|bit) (?:hoch|tief|niedrig|high|low|far|close|tight|eng|knapp|weit|nah) /.test(from)
     )
       return from;
-    if (v <= ZERO || v * 8n > at || new RegExp(` (?:to|auf|at|bei|zu|nach) ${figs[0]![1]!}${figs[0]![2]!} `).test(from)) return from;
+    if (v <= ZERO || v * 8n > at || patterned(` (?:to|auf|at|bei|zu|nach) ${figs[0]![1]!}${figs[0]![2]!} `).test(from)) return from;
     const to = `N${figures.push({ is: 'N', v: at + BigInt(way) * v, or: [] }) - 1}`;
     if (figs !== figs0 && names.length < 2) {
       const m0 = names.length
@@ -175,7 +176,7 @@ export function minded(s: Mine, all: readonly Market[], taken: Taken, mark: (id:
       return what === 'order' ? ` move the ${m0} order to ${to} ` : ` set the ${what} of ${m0} to ${to} `;
     }
     return from.replace(
-      new RegExp(
+      patterned(
         `(?: (?:by|um|another|noch|nochmal|weitere|about|etwa|a|another))* [ND]\\d+(?: (?:higher|hoeher|lower|tiefer|niedriger|more|weiter|enger|tighter))?(?: (?:than|als)(?: (?:it|its|is|now|currently|at|the|moment|jetzt|bisher|aktuell|er|ist|gerade|vorher|before))*| from(?: (?:where|it|is|its|now|there|at))+| von(?: (?:da|wo|er|jetzt|ist|aus))+)?(?= )`,
       ),
       ` ${/ (?:den|der|die|mein\w*|ziel|stopp|setz\w*|zieh\w*|leg\w*|mach) /.test(from) ? 'auf' : 'to'} ${to}`,
@@ -183,7 +184,7 @@ export function minded(s: Mine, all: readonly Market[], taken: Taken, mark: (id:
   };
   // ---- "no wait, short, same amount", "für denselben Betrag noch Ethereum", "gleicher Hebel": what was said a moment ago
   const once = (before: string, is: Figure['is']): string | null => {
-    const had = [...new Set([...before.matchAll(new RegExp(` ${is}(\\d+)(?= )`, 'g'))].map((m) => m[1]!))];
+    const had = [...new Set([...before.matchAll(patterned(` ${is}(\\d+)(?= )`, 'g'))].map((m) => m[1]!))];
     return had.length === 1 ? `${is}${figures.push({ ...figures[Number(had[0])]! }) - 1}` : null;
   };
   text = text.replace(
@@ -212,8 +213,7 @@ export function minded(s: Mine, all: readonly Market[], taken: Taken, mark: (id:
     const before = `${whole.slice(0, at)} `,
       n = once(before, / D\d+ /.test(before) ? 'D' : 'N');
     // "At 55" is a price, and nobody halves it.
-    if (!n || (n[0] === 'N' && new RegExp(` (?:at|bei|ab|hits|unter|ueber|below|above|under|over|reaches) ${n} `).test(before)))
-      return null;
+    if (!n || (n[0] === 'N' && patterned(` (?:at|bei|ab|hits|unter|ueber|below|above|under|over|reaches) ${n} `).test(before))) return null;
     const f = figures[Number(n.slice(1))]!;
     figures[Number(n.slice(1))] = { ...f, v: times(f.v), or: [] };
     return n;
@@ -483,7 +483,7 @@ export function minded(s: Mine, all: readonly Market[], taken: Taken, mark: (id:
   const got =
     '(?: (?:that |which |die )?(?:ive got|i have|i got|i hold|i own|ich hab|ich habe|ich halte)(?: (?:open|offen|running|there))*)?';
   text = text.replace(
-    new RegExp(
+    patterned(
       ` (on|for|of|from|off|behind|to|bei|auf|fuer|von|vom|aus|hinter|with|mit|zu|out of)((?: (?:the|those|these|my|that|this|den|dem|die|meine[nr]?|diesen?))+) ([NS]\\d+)(?: (?:coins?|a|an|of|stueck))* (M\\d+)(?: (?:long|short))?${got}(?= )`,
       'g',
     ),
@@ -494,7 +494,7 @@ export function minded(s: Mine, all: readonly Market[], taken: Taken, mark: (id:
     },
   );
   text = text.replace(
-    new RegExp(
+    patterned(
       ` (?:that|this|those|these|diese[nr]?) ([NS]\\d+)(?: (?:coins?|a|an|of|stueck))* (M\\d+)(?: (?:long|short))?${got}(?= )`,
       'g',
     ),

@@ -2,6 +2,7 @@
  * A sentence the way people say it, taken apart: its words in one spelling, every number as a figure with what it counts, and every name of a market.
  * Nothing is decided here. A number that can be read in two ways keeps both, and whoever uses it takes the one that fits, or asks.
  */
+import { patterned } from './patterns';
 import type { Market } from '../../plug';
 import { everyday } from '../../base/command/everyday';
 import { FOREIGN_WORDS } from '../../base/foreign-money';
@@ -75,7 +76,7 @@ const standard = (w: string): string =>
         .replace(/zg/g, 'zig')
         .replace(/ssg/g, 'ssig')
         .replace(/siebn/g, 'sieben')
-        .replace(new RegExp(`(${NINE})a(?=(?:zwanzig|dreissig|vierzig|fuenfzig|sechzig|siebzig|achtzig|neunzig))`, 'g'), '$1und');
+        .replace(patterned(`(${NINE})a(?=(?:zwanzig|dreissig|vierzig|fuenfzig|sechzig|siebzig|achtzig|neunzig))`, 'g'), '$1und');
 /** "Zweihundertfünfzig", "fünfundvierzigtausend": one German word. Null: it is no number. */
 function german(w0: string): bigint | null {
   const w = standard(w0);
@@ -164,7 +165,7 @@ const PARTS: Readonly<Record<string, readonly [bigint, bigint]>> = {
 const DOLLARS =
     /^(?:\$|usd|usdc|usdt|kroeten|moneten|smackers|smackeroos|clams|bones|simoleons|dollars?|doll?ers?|dolla|dollah?s|dollarn|bucks?|bux|greenbacks|dollarz)$/,
   PERCENT = /^(?:%|percent|percents|prozent|prozente|pct|procent|prozentig\w*|perzent)$/,
-  FOREIGN = new RegExp(
+  FOREIGN = patterned(
     `^(?:[€£¥₹₩₿]|(?:${FOREIGN_WORDS})s?|maeuse|muecken|tacken|flocken|piepen|oecken|oekken|ocken|stutz|fraenkli|euronen|teuro|quids|chf|pfuende?|cad|aud)$`,
     'i',
   ),

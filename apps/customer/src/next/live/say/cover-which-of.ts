@@ -3,6 +3,7 @@
  * And a word that says whether the coins or the trade of one market are meant: "the bitcoin I paid for", "the borrowed one". Which ones they are stands in
  * their account; each is put by its name, and where a word has no place in it, the sentence stays as it was.
  */
+import { patterned } from './patterns';
 import { NAMES } from './cover-lists';
 import { compileSpokenNumbers } from './numbers-spoken';
 import { parse, ZERO, type Mine, type Pos } from './seen';
@@ -30,28 +31,28 @@ const than = (x: bigint, n: bigint, g: Readonly<Record<string, string | undefine
   g['more'] ? x > n : g['less'] ? x < n : g['down'] ? x <= n : x >= n;
 const APART: readonly Apart[] = [
   {
-    said: new RegExp(
+    said: patterned(
       `${WHAT}${WHO} ?(?:(?<more>${MORE})|(?<less>${LESS})|(?<least>${LEAST}))? ?(?:a |an )?(?:leverage (?:of )?|hebel (?:von )?)?(?<n>${FIG}) ?(?<x>x|times|fach\\p{L}*|(?=leverage|hebel|or|oder|[\\s.!]*$))(?: ?(?:leverage|hebel))?(?: (?<up>or (?:more|higher|above|over)|and (?:up|above|more)|oder (?:mehr|höher|drüber)|und (?:mehr|höher))| (?<down>or (?:less|lower|below|under)|and (?:below|under|less)|oder (?:weniger|drunter|niedriger)))?(?: (?:laufen|läuft|haben|hat|sind|ist))*(?!\\p{L})`,
       'iu',
     ),
     of: (p, n, g) => ((g['more'] ?? g['less'] ?? g['least'] ?? g['up'] ?? g['down']) ? than(p.lev, n, g) : null),
   },
   {
-    said: new RegExp(
+    said: patterned(
       `${WHAT}${WHO} ?(?<way>down|losing|lost|up|making|winning|made)(?: money)?(?: by)? (?:(?<more>${MORE})|(?<less>${LESS})|(?<least>${LEAST})) \\$?(?<n>${FIG}) ?(?:\\$|dollars?|bucks|usdc?)?(?!\\p{L}|[\\d%]| ?(?:%|percent|prozent))`,
       'iu',
     ),
     of: (p, n, g) => won(p, n, g, /^(?:up|making|winning|made)$/iu.test(g['way']!)),
   },
   {
-    said: new RegExp(
+    said: patterned(
       `${WHAT}${WHO} ?(?:(?<more>${MORE})|(?<less>${LESS})|(?<least>${LEAST})) \\$?(?<n>${FIG}) ?(?:\\$|dollars?|bucks|usdc?)? ?(?:im |in the |in |of )?(?<way>minus|plus|verlust|gewinn|red|green|loss|profit)(?: (?:sind|ist|liegen|liegt|stehen|steht|haben|hat|machen))*(?!\\p{L})`,
       'iu',
     ),
     of: (p, n, g) => won(p, n, g, /^(?:plus|gewinn|green|profit)$/iu.test(g['way']!)),
   },
   {
-    said: new RegExp(
+    said: patterned(
       `${WHAT}(?:,? (?:that|which|who|die|der))? ?(?:(?:already|schon) )?(?<has>have|has|with|mit|haben|hat|(?:einen?|nen) |without|ohne)(?: (?:already|schon|got))? ?(?:(?:a|an|any|einen?|nen|their) )?(?<no>no |keinen? )?(?<is>stops?|stopp|targets?|ziele?)(?: (?:set|gesetzt|haben|hat|on them|drin))*(?!\\p{L})`,
       'iu',
     ),
@@ -71,7 +72,7 @@ export function apart(s: Mine, typed: string): string {
   // "The two running trades that currently have a stop loss set": so many there have to be.
   const count = /(?<!\p{L})(?:(?:my|the|die|meine|all|alle|only|nur) )(?<n>two|three|four|zwei|beiden|drei|vier) (?=(?:(?:running|open|laufenden|offenen|current) )?(?:trades?|positions?|positionen|longs|shorts))/iu.exec(typed)?.groups!['n'], // prettier-ignore
     so = count && { two: 2, zwei: 2, beiden: 2, three: 3, drei: 3, four: 4, vier: 4 }[count.toLowerCase()],
-    sentence = compileSpokenNumbers(count ? typed.replace(new RegExp(`(?<!\\p{L})${count} `, 'iu'), '') : typed)
+    sentence = compileSpokenNumbers(count ? typed.replace(patterned(`(?<!\\p{L})${count} `, 'iu'), '') : typed)
       .replace(/(?<!\p{L})(?:currently|right now|aktuell|gerade|derzeit|running|laufenden|already|schon) /giu, '')
       .replace(/stopp?[- ]?loss(?:es)?/giu, 'stop')
       .replace(/(?:abgesichert|geschützt) (?:sind|ist)|(?:are |is )(?:protected|covered by a stop)/iu, 'einen Stop haben');
@@ -101,13 +102,13 @@ export function apart(s: Mine, typed: string): string {
   return typed;
 }
 
-const OWNED = new RegExp(
+const OWNED = patterned(
     `(?:(?:my|the|mein\\p{L}*|die|den|das) )?(?<x>${NAMES})(?:,? (?:that |which |die |den )?(?:i|ich|mir)(?:[’']ve)?(?: (?:have|habe|actually|really|wirklich|selbst|once|mal))* (?:bought(?: outright)?|paid for|own(?:ed)?(?: outright)?|gekauft(?: habe?)?|bezahlt(?: habe?)?|besitze|gehören|gehört|halte|hold outright)| (?:stash|pile|bags?|hoard|vorrat|without (?:any )?leverage|ohne hebel)),?`,
     'iu',
   ),
   UNLEVERED =
     /(?:(?:my|the|mein\p{L}*|die|den|das|dem) )?(?:unleveraged|unlevered|ungehebelte[nrms]?|leverage-free|hebelfreie[nrms]?|paid-for|bezahlte[nrms]?) /iu,
-  LEVERED = new RegExp(
+  LEVERED = patterned(
     `(?:(?:my|the|mein\\p{L}*|die|den|das|dem) )?(?:(?:borrowed|leveraged|levered|gehebelte[nrms]?|geliehene[nrms]?) (?<a>${NAMES})|(?<n>\\d+(?:\\.\\d+)?) ?x[- ](?<b>${NAMES})|(?<c>${NAMES}) (?:on (?:credit|margin|borrowed money|leverage)|auf (?:pump|kredit)))(?![\\p{L}\\d])(?! (?:coins?|münzen|long|short|trade|position))`,
     'iu',
   ),
@@ -124,7 +125,7 @@ export function whose(s: Mine, all: readonly Market[], sentence: string): string
   if (own && both(own.groups!['x']!)) return sentence.replace(own[0], `my ${own.groups!['x']!} coins`);
   const free = UNLEVERED.exec(sentence);
   if (free) {
-    const name = new RegExp(`^(${NAMES})(?![\\p{L}\\d])`, 'iu').exec(sentence.slice(free.index + free[0].length))?.[1];
+    const name = patterned(`^(${NAMES})(?![\\p{L}\\d])`, 'iu').exec(sentence.slice(free.index + free[0].length))?.[1];
     if (name && both(name)) return sentence.replace(free[0] + name, `my ${name} coins`);
   }
   const lev = LEVERED.exec(sentence),

@@ -3,19 +3,20 @@
  * Avalanche, so throw 50 dollars into it", "…, damit wieder mehr Ruhe drin ist". The reason goes, and what it alone names ("it") is put by its name. A
  * reason that says when, how much or on what terms is none, and stays.
  */
+import { patterned } from './patterns';
 import { NAMES } from './cover-lists';
 
-const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
-  names = (x: string): string[] => [...x.matchAll(new RegExp(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'giu'))].map((m) => m[0]),
+const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
+  names = (x: string): string[] => [...x.matchAll(patterned(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'giu'))].map((m) => m[0]),
   DEED =
     '(?:auto-?close|close|sell|buy|short|long|put|set|move|cut|add|take|trim|halve|reduce|raise|lower|drop|pull|cancel|open|go|get|throw|stick|book|flip|turn|swap|alert|ping|tighten|shut|exit|dump|scrap|remove|double|give|make|schließ|schliess|verkauf|kauf|setz|stell|leg|zieh|nimm|mach|streich|lösch|halbier|senk|heb|erhöh|dreh|tausch|geh|hol|pack|steck|gib|beend|eröffn|öffn|reduzier|storn|schieb|verschieb|investier|besorg|grab|snag|kill|unload|offload|swap|liquidate|bring)(?:e|en|ier|iere)?',
   /** Said before it: a cause, and then the deed. */
-  CAUSE = new RegExp(
+  CAUSE = patterned(
     `^(?:weil|da|because|since|as|to|now that|given that|nachdem|heading into|going into|before|bevor) (?!soon|long as|well)(?<why>[^,;:]{5,120})(?:, (?:so |also |dann |then |please |bitte |just |mal )*| so )(?<then>${DEED}(?!\\p{L}).+)$`,
     'iu',
   ),
   /** A remark, and then "so" and the deed. */
-  SO = new RegExp(
+  SO = patterned(
     `^(?<why>[^,;:.!?$%\\d]{8,110}),? (?:so|also|deshalb|deswegen|therefore|darum) (?:please |bitte |just |mal |lets |let[’']s )*(?<then>${DEED}(?!\\p{L}).+)$`,
     'iu',
   ),
@@ -26,7 +27,7 @@ const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})
   TERMS = w(
     'if|when|once|unless|until|wenn|falls|sobald|bis|only|nur|except|außer|half|hälfte|halb|all|alles|stopp?|target|ziel|dollars?|bucks|prozent|percent|leverage to|hebel auf',
   ),
-  ORDERS = new RegExp(`^(?:(?:please|bitte|ok|hey|just|so|i want to|i want|ich will|ich möchte) )*${DEED}(?!\\p{L})`, 'iu'),
+  ORDERS = patterned(`^(?:(?:please|bitte|ok|hey|just|so|i want to|i want|ich will|ich möchte) )*${DEED}(?!\\p{L})`, 'iu'),
   IT = /(?<!\p{L})(?:it|that one|that|them|es|ihn|sie|das ding|das teil|den|das)(?!\p{L})(?! \p{L}+(?:s|t)?(?:trade|coins?))/iu;
 
 /** A headline before the order: "simplify: longs out", "3am thought: long BNB, 130", "Heute bin ich pleite: alle Münzen verkaufen". */

@@ -3,14 +3,15 @@
  * of anything without a stop". Up or down, winning or losing, crypto or stocks, with a stop or without, the first by some figure, how many, and which not:
  * together they are a set, and their account says what is in it. Each word has to be one of these, or part of the deed. With any other, nothing comes of it.
  */
+import { patterned } from './patterns';
 import { NAMES } from './cover-lists';
 import { ZERO, type Mine, type Pos } from './seen';
 import { take } from './talk-words';
 import type { Market } from '../../plug';
 
 const baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
-  g = (body: string): RegExp => new RegExp(`(?<![\\p{L}\\d¤])(?:${body})(?![\\p{L}\\d])`, 'giu'),
-  NAME = new RegExp(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'giu');
+  g = (body: string): RegExp => patterned(`(?<![\\p{L}\\d¤])(?:${body})(?![\\p{L}\\d])`, 'giu'),
+  NAME = patterned(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'giu');
 const N = '(?<n>two|three|both|beiden?|zwei|drei|2|3)',
   MOST = '(?:biggest|largest|worst|größte[nmrs]?|schlimmste[nmrs]?|schlechteste[nmrs]?|dickste[nmrs]?)',
   LOST =
@@ -90,22 +91,19 @@ const STAYING =
   X = '(?<x>[^.,;:!?\\d]{2,60}?)',
   /** What is not to go, in the ways it is said. `only`: everything beside it goes. */
   KEPT: readonly (readonly [RegExp, boolean])[] = [
-    [new RegExp(`(?<!\\p{L})(?:only|nur|just) ${X} ${STAYING}(?!\\p{L})`, 'iu'), true],
+    [patterned(`(?<!\\p{L})(?:only|nur|just) ${X} ${STAYING}(?!\\p{L})`, 'iu'), true],
     [
-      new RegExp(
-        `(?<!\\p{L})(?:only|nur|just) (?:keep ${X}(?=[.,;:!?]|$| and | und )|${X.replace('<x>', '<y>')} behalten(?!\\p{L}))`,
-        'iu',
-      ),
+      patterned(`(?<!\\p{L})(?:only|nur|just) (?:keep ${X}(?=[.,;:!?]|$| and | und )|${X.replace('<x>', '<y>')} behalten(?!\\p{L}))`, 'iu'),
       true,
     ],
     [
-      new RegExp(
+      patterned(
         `(?<!\\p{L})(?:(?:and|but|und|aber) )?(?:leav(?:e|ing)|keep(?:ing)?|lass(?:e|t|en)?|behalte?|let(?:ting)?|except(?: for)?|bar|apart from|other than|außer|ausser|bis auf|(?:but |aber )?(?:not|nicht)) ${X}(?: (?:alone|open|running|run|be|untouched|as (?:it is|they are)|laufen|offen|stehen|in ruhe|behalten))*(?=[.,;:!?]|$| and | und | but | aber )`,
         'iu',
       ),
       false,
     ],
-    [new RegExp(`(?:^|[,;.:] ?|(?:and|but|und|aber|while) )${X} (?:${STAYING}|behalten|behalte ich)(?!\\p{L})`, 'iu'), false],
+    [patterned(`(?:^|[,;.:] ?|(?:and|but|und|aber|while) )${X} (?:${STAYING}|behalten|behalte ich)(?!\\p{L})`, 'iu'), false],
   ];
 const isStock = (id: string): boolean => id.includes(':') && !/GOLD|SILVER|OIL|CL|GAS|SP500|XYZ100|COPPER|PLAT|PALL/.test(id);
 
@@ -195,13 +193,13 @@ function described(s: Mine, phrase: string, minus: readonly Pos[]): Set_ | null 
 
 const REST_OF = '(?:other |anderen |übrigen |remaining |restlichen )?(?:two |three |four |five |zwei |drei |vier |fünf |rest )?';
 /** "… leaving the four middle ones running": nobody spoke of them, so they stay anyway. */
-const OTHERS_STAY = new RegExp(
+const OTHERS_STAY = patterned(
     `[,;]? (?:and |und )?(?:(?:leav(?:e|ing)|keep(?:ing)?|lass(?:e|t)?) (?:the |die )${REST_OF}(?:middle )?(?:ones |trades |positions |in the middle |in der mitte )?(?:running|open|alone|laufen|offen|in ruhe)|(?:the|die) ${REST_OF}(?:in der mitte |in the middle |middle ones )?(?:bleiben|stay|remain|bleibt|stays)(?: (?:offen|open|running|laufen))?)(?=[\\s.!]*$)`,
     'iu',
   ),
   TOGETHER = g('(?:both )?(?:at the same time|at once|in one go|gleichzeitig|auf einmal|in einem rutsch)'),
   /** "Except my two biggest winners, Bitcoin and Solana": their names say it. */
-  BY_NAME = new RegExp(
+  BY_NAME = patterned(
     `(?<=(?:except(?: for)?|außer|ausser|bis auf|apart from) )(?:my |mein\\p{L}* |the |den |die )?(?:two|three|zwei|drei|beiden) (?:\\p{L}+ ){0,2}(?:winners?|losers?|gewinnern?|verlierern?|trades?|positions?|positionen|longs?|shorts?)[,:]? (?=(?:${NAMES})(?!\\p{L}))`,
     'iu',
   );

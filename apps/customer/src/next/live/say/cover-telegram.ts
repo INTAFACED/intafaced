@@ -4,13 +4,26 @@
  */
 import { NAMES } from './cover-lists';
 import { NUMBER } from './cover-number';
+import { fits, patterned, small } from './patterns';
 
 export type Groups = Readonly<Record<string, string | undefined>>;
-export type Way = readonly [said: RegExp, put: (g: Groups, all: string) => string];
-export const way = (body: string, put: Way[1], flags = 'iu'): Way => [new RegExp(body, flags), put];
+/** `quick`: the same in small letters. Where that doesn't fit, nothing does. */
+export type Way = readonly [said: RegExp, put: (g: Groups, all: string) => string, quick: RegExp | null];
+export const way = (body: string, put: Way[1], flags = 'iu'): Way => {
+  const said = new RegExp(body, flags);
+  return [said, put, small(said)];
+};
 /** Each way in its turn, on what the one before it left. */
-export const ways = (of: readonly Way[], sentence: string): string =>
-  of.reduce((s, [said, put]) => s.replace(said, (...found) => put(found.at(-1) as Groups, found[0] as string)), sentence);
+export const ways = (of: readonly Way[], sentence: string): string => {
+  let now = sentence,
+    low = now.toLowerCase();
+  for (const [said, put, quick] of of) {
+    if (quick && low.length === now.length && !fits(quick, low)) continue;
+    now = now.replace(said, (...found) => put(found.at(-1) as Groups, found[0] as string));
+    low = now.toLowerCase();
+  }
+  return now;
+};
 
 export const X = `(?<x>${NAMES})s?`,
   END = '[\\s.!]*$',
@@ -250,7 +263,7 @@ export const TELEGRAM: readonly Way[] = [
         ? `${g['n']!}%${g['m']!}`
         : all
             .replace(
-              new RegExp(`${FIG} ?${PER}(?=[- ]${ends(g['w2']) === 'stop' ? 'stopp?' : '(?:target|ziel)'}(?!\\p{L}))`, 'iu'),
+              patterned(`${FIG} ?${PER}(?=[- ]${ends(g['w2']) === 'stop' ? 'stopp?' : '(?:target|ziel)'}(?!\\p{L}))`, 'iu'),
               `${g['n']!}%`,
             )
             .replace(

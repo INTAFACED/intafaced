@@ -208,6 +208,7 @@ describe('the same questions, put in other ways', () => {
     'should I put my spare cash into tesla?',
     'please could I have fifty dollars of tesla',
     'what is my withdrawal limit at the bank?',
+    'what does my tesla trade cost me per day?',
   ])('has nothing to say to “%s”', (sentence) => expect(wide(sentence)).toBeNull());
   it('has no figure where none was read', () => {
     expect(wide('whats still sitting around uninvested', { ...mine, money: null })).toBeNull();

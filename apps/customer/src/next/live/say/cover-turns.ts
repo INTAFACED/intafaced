@@ -2,10 +2,11 @@
  * Whole turns of phrase, before the single sayings: "the Tesla short can come off", "full exit on my oldest trade", "half of it now, the other half at 53,000",
  * "three equal $300 bids at …". Each is put in the plain words the reader knows, and what it holds (names, amounts, prices) stays as it was said.
  */
+import { patterned } from './patterns';
 const B = '(?<![\\p{L}\\d])',
   E = '(?![\\p{L}\\d])';
 export const re = (body: string): RegExp =>
-  new RegExp(`${/^(?:\(\?:,|\(\?<=)/.test(body) ? '' : B}(?:${body})${/(?:\(\?=.*\)| )$/.test(body) ? '' : E}`, 'giu');
+  patterned(`${/^(?:\(\?:,|\(\?<=)/.test(body) ? '' : B}(?:${body})${/(?:\(\?=.*\)| )$/.test(body) ? '' : E}`, 'giu');
 export type To = string | ((...found: string[]) => string);
 type Named = Readonly<Record<string, string | undefined>>;
 /** The named parts of what was found: the last thing a replacer is given. */
@@ -445,7 +446,7 @@ const NOW =
   PRICE = '(?:\\$?\\d[\\d.,]*\\d|\\$?\\d)',
   OTHER = '(?:other|second|remaining|rest|last|zweite[nr]?|anderen?|restlichen?|übrigen?|verbleibende[nr]?|remainder)',
   AMOUNT = `(?:half|one half|(?:die |the )?hälfte|halb|a quarter|a third|ein viertel|ein drittel|(?:${N}))`;
-const TWO = new RegExp(
+const TWO = patterned(
   `^(?<a>[^;–—]{4,90}?)(?:\\s*[,;:–—]\\s*(?:and |und |while |dann |then )?| and | und )(?<b>(?:[^,;–—]{0,30} )?${OTHER}(?<=${B}${OTHER})(?!\\p{L})(?: (?<q>${AMOUNT})(?!\\p{L}))?[^;–—]{0,40}?) (?:at|bei|for|to|auf|until|erst bei|ab) (?<p>${PRICE})(?: ?(?:dollars?|\\$))?[^\\p{L}\\d]*$`,
   'iu',
 );
@@ -455,7 +456,7 @@ function nowAndLater(sentence: string): string {
   const m = TWO.exec(sentence.trim());
   if (!m?.groups || /(?<!\p{L})(?:buy|kauf\p{L}*|open|stopp?|target|ziel|if|wenn|sobald|when)(?!\p{L})/iu.test(sentence)) return sentence;
   const { a, q, p } = m.groups as { a: string; q?: string; p: string },
-    first = new RegExp(
+    first = patterned(
       `${B}(?<n>${AMOUNT})(?![\\p{L}\\d])[- ]?(?<of>(?:of|off|from|out of|vom|von|aus|aus dem|von dem) )?(?<x>.*)$`,
       'iu',
     ).exec(a);
@@ -465,7 +466,7 @@ function nowAndLater(sentence: string): string {
   if (/(?:drittel|viertel|thirds?|quarters?|fünftel|percent|prozent|%)/iu.test(sentence)) return sentence;
   const x = first.groups['x']!.replace(/^(?:exit |exits |off |out |raus )?(?:of|on|from|off|von|vom|aus|bei|beim) (?=\S)/iu, '')
     .replace(/(?<=\S )(?:off|out of|von|aus) (?=(?:my|the|mein\p{L}*|dem) )/giu, 'from ')
-    .replace(new RegExp(`${B}${NOW}${E}`, 'giu'), ' ')
+    .replace(patterned(`${B}${NOW}${E}`, 'giu'), ' ')
     .replace(
       /(?<![\p{L}])(?:can |should )?(?:be |get )?(?:off|out|raus|weg|abbauen|verkaufen|schließen|schliessen|sold|sell|go|rausnehmen|zumachen|closed|cashed in|exit|nehmen|loswerden|abstoßen)(?![\p{L}])/giu,
       ' ',
@@ -483,7 +484,7 @@ function nowAndLater(sentence: string): string {
     thing = half ? whole : whole.replace(/^(?:my |the |mein\p{L}* )/iu, '');
   return `${verb} ${part(n)}${thing} and ${verb} ${part(later)}${thing} at ${p}`;
 }
-const LADDER = new RegExp(
+const LADDER = patterned(
   `^(?<head>.{0,30}?)(?:${N} |a few )?(?:(?:equal|gleiche|kleine|tiny|small|identical|limit|separate|je|gleich große) )*(?<a>${USD})(?: (?:each|je|jeweils))?[- ](?:(?:equal|limit|spot) )*(?:bids?|buys?|limit[- ]?käufe|limits?|kauforders?|orders?|käufe|purchases?|limit[- ]orders?) (?:to (?:accumulate|buy|get) |for |on |auf |für |in )(?:real |actual |echte )?(?<x>[^,.;:!?–—\\d]{2,30}?)(?:,| at| bei|:) (?:at |bei )?(?<l>${PRICE}(?:(?:, | and | und |, and |, und | )${PRICE})+)[^\\p{L}\\d]*$`,
   'iu',
 );
@@ -496,7 +497,7 @@ function ladder(sentence: string): string {
   return at.length > 5 ? sentence : `buy ${x} ${at.map((p) => `${a} at ${p}`).join(' and ')}`;
 }
 const HALF = '(?:die )?(?:half|hälfte|haelfte|50 ?(?:%|percent|prozent)|fifty percent)',
-  HALVES = new RegExp(
+  HALVES = patterned(
     `^(?<a>.{0,60}?)${B}${HALF}(?![\\p{L}\\d])(?<b>.{0,60}?)(?:[,;–—]| and | und |(?<=now|jetzt|market|sofort) )(?:.{0,25}?)${B}(?:(?:the |die )?(?:other |remaining |andere |restlichen |übrigen )?)${HALF}(?![\\p{L}\\d]).{0,20}? (?:at|bei|limit|auf|for|to) (?<p>\\$?\\d[\\d.,]*\\d)[^\\p{L}\\d]*$`,
     'iu',
   ),

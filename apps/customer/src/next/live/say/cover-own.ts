@@ -4,14 +4,15 @@
  * ends. Every word has to be one of those that such a sentence needs; with any other it stays as it was. Money for a trade that is open ("on my Tesla
  * short") is none of these.
  */
+import { patterned } from './patterns';
 import { NAMES } from './cover-lists';
 import { compileSpokenNumbers } from './numbers-spoken';
 
 const FIG = '\\d[\\d.,]*\\d|\\d',
-  NAME = new RegExp(`(?<![\\p{L}\\d])(?:(?:Micro)?Strategy|${NAMES})(?![\\p{L}\\d])`, 'giu'),
+  NAME = patterned(`(?<![\\p{L}\\d])(?:(?:Micro)?Strategy|${NAMES})(?![\\p{L}\\d])`, 'giu'),
   OWN = '(?:(?:of|my|own|meiner|meine[mn]?|eigene[nmrs]?|von|as|als|of|worth|the|in|down) )*',
   MARGIN = '(?:margin|marge|collateral|sicherheit)',
-  SUM = new RegExp(
+  SUM = patterned(
     `(?<!\\d)(?:\\$ ?(?<a>${FIG})|(?<b>${FIG}) ?(?:\\$|dollars?|bucks|usdc?|usd)) ${OWN}(?:(?:money|cash|geld|kohle|funds) ${OWN})?${MARGIN}(?!\\p{L})`,
     'iu',
   ),
@@ -19,7 +20,7 @@ const FIG = '\\d[\\d.,]*\\d|\\d',
   TIMES: Readonly<Record<string, string>> = { double: '2', triple: '3', quadruple: '4', doppelt: '2', zweifach: '2', dreifach: '3', vierfach: '4', fünffach: '5', zehnfach: '10' }; // prettier-ignore
 const USD = '(?:\\$|dollars?|bucks|usdc?|usd)',
   /** "Ten dollars at risk", "zwölf Dollar Risiko", "risking $70": what may be lost, and the stop says how much of it that is. */
-  RISK = new RegExp(
+  RISK = patterned(
     `(?<!\\d)(?:(?:maximal|höchstens|max|at most|only|nur) )?(?:\\$ ?(?<a>${FIG})|(?<b>${FIG}) ?${USD}) (?:(?:of|at|an|aufs?|in|zu) )?(?:risk|risiko|riskieren|spiel(?: setzen)?)(?!\\p{L})|(?<!\\p{L})(?:risk|risking|riskier\\p{L}*|risiko)(?: (?:von|of|only|nur|max|maximal|höchstens|at most))*:? (?:\\$ ?(?<c>${FIG})|(?<d>${FIG}) ?${USD})`,
     'iu',
   ),
@@ -28,22 +29,22 @@ const USD = '(?:\\$|dollars?|bucks|usdc?|usd)',
     /(?<!\p{L})(?:(?:with|mit|a|als|and|und) )*(?:target(?:ing)?|ziel|tp|take profit) (?:(?:at|of|bei|auf|ist) )?(?<r>\d+(?:[.,]\d+)?) ?R(?![\p{L}\d])/iu;
 const P = `\\$?(?<p>${FIG})(?! ?(?:%|percent|prozent|x|\\$|dollars?|bucks))(?![\\p{L}\\d])`,
   AT = '(?:(?:at|bei|auf|oben|unten|up|down|above|below|zieh|ich|liegt|kommt) )*',
-  STOP = new RegExp(
+  STOP = patterned(
     `(?<!\\p{L})(?:(?:(?:with|mit) )?(?:an? |einem? |einen |the )?(?:stopp?(?:s|ped|ping)?|sl|rei(?:ß|ss)leine|notbremse|absicherung|invalidation|getting stopped|get stopped|getting out|bailing|bail)(?:[- ]?loss)?(?: out)?|(?:exit(?:ing)?|ausstieg|aussteigen|raus|out)) (?:(?:if|when|once|falls|wenn|sobald) (?:it|price|the price|es|er|der kurs|der preis) (?:hits?|climbs? to|rises? to|falls? to|drops? to|reach(?:es)?|touch(?:es)?|auf|bei)? ?)?${AT}${P}(?: (?:steigt|fällt|erreicht|raus|sofort raus|setzen|ziehen))*`,
     'iu',
   ),
-  OUT = new RegExp(
+  OUT = patterned(
     `(?<!\\p{L})(?:bei|at) ${P} (?:(?:sofort|gleich|direkt|automatisch|wieder) )*(?:raus|aussteigen|schluss|out)(?!\\p{L})`,
     'iu',
   ),
-  AIM = new RegExp(
+  AIM = patterned(
     `(?<!\\p{L})(?:(?:with|mit) )?(?:an? |einem? |ein |the )?(?:target(?:ing|s)?|ziel(?:e)?|tp|take[- ]?profits?|taking profits?|gewinnziel|kursziel|cash(?:ing)? in|cash(?:ing)? out|gewinnmitnahme) ${AT}${P}(?: (?:setzen|mitnehmen))*`,
     'iu',
   ),
   SHORT = /(?<!\p{L})(?:shorts?|shorten|shorting|gegen|against|fade|bearish)(?!\p{L})/giu,
   LONG = /(?<!\p{L})(?:longs?|bullish)(?!\p{L})/giu,
   /** One that is open: then the money goes to it, and that has readers of its own. */
-  OPEN = new RegExp(
+  OPEN = patterned(
     `(?<!\\p{L})(?:my|mein\\p{L}*|the|den|dem|der|laufende\\p{L}*|open|offene\\p{L}*) (?:${NAMES})[- ]?(?:long|short|trade|position)?`,
     'iu',
   ),

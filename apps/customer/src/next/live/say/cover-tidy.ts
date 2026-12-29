@@ -3,20 +3,21 @@
  * day. A saying stands here only if it means that one thing about somebody's own trades. A remark is left out only as a whole, and only when it holds a word
  * from daily life and nothing that an order is made of, that turns it, or that puts it off.
  */
+import { patterned } from './patterns';
 import { said } from './cover-sayings';
 import type { Sort, Word } from './cover-words';
 
 const B = '(?<![\\p{L}\\d])',
   E = '(?![\\p{L}\\d])',
   /** Whole words only. A saying that looks at what comes behind it ends by itself. */
-  re = (body: string): RegExp => new RegExp(`${B}(?:${body})${/(?:\(\?=.*\)| )$/.test(body) ? '' : E}`, 'giu'),
+  re = (body: string): RegExp => patterned(`${B}(?:${body})${/(?:\(\?=.*\)| )$/.test(body) ? '' : E}`, 'giu'),
   /** Some words of the same part of the sentence. */
   some = (most: number): string => `(?:(?! and | und |, )[^,.;:]){2,${most}}?`;
 const SAYINGS: readonly (readonly [RegExp, string])[] = [
   // Asked politely, and still a wish.
   [re('(?:can|could|cud|would) u'), 'could you'],
   [
-    new RegExp(
+    patterned(
       '(?<=^|[.!?,;:—–]\\s*|(?:^|[.!?,;:—–]\\s*)(?:hey|hi|ok|okay|so|and|please|yo|hello|bro|dude|man|mate|hallo|moin|also|und|bitte|guten tag)[ ,]+)(?:would it be possible to|is it possible to|are you able to|(?:can|could|may) (?:we|i|you|ya)(?: please| maybe| perhaps| just| quickly)?(?! have\\b| be\\b| lose\\b| make\\b| see\\b))(?= \\p{L})',
       'giu',
     ),

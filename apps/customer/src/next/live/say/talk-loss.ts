@@ -2,6 +2,7 @@
  * "If hype costs me another 15 dollars I want out", "wenn der btc trade insgesamt 20 Dollar im Minus ist, soll er zugehen": what one may still lose on a
  * trade that is there, said in dollars. It is a stop, and at which price that is follows from the size of the trade.
  */
+import { patterned } from './patterns';
 import { ONE, parse, text as text0, toStep, ZERO, type Amount, type Mine } from './seen';
 import type { Coin, Figure } from './talk-words';
 
@@ -11,7 +12,7 @@ const IF = '(?:if|once|when|as soon as|the moment|wenn|sobald|falls)',
   MORE =
     '(?:another|more|further|extra|from here(?: on)?|from now(?: on)?|noch(?: ?mal)?|nochmal|weitere|ab (?:jetzt|hier|heute)|von (?:hier|jetzt)(?: (?:an|aus|ab))?|mehr)',
   /** From where it stands now, and not in all. */
-  ANOTHER = new RegExp(` (?!(?:more|mehr) (?:than|als) )${MORE}(?= )`),
+  ANOTHER = patterned(` (?!(?:more|mehr) (?:than|als) )${MORE}(?= )`),
   ALL = '(?:insgesamt|in total|total|overall|altogether|all in all|zusammen)',
   BAD =
     '(?:costs?|costing|loses?|losing|lost|down|minus|in the red|under water|kostet|verlier\\w*|verloren|im minus|minus|verlust|loss|miese|hinten|im roten)',
@@ -24,10 +25,10 @@ const IF = '(?:if|once|when|as soon as|the moment|wenn|sobald|falls)',
 /** "Ab jetzt nicht mehr als 50": what is lost already doesn't count. */
 const HERE = / (?:from here|from now|from this point|from today|ab jetzt|ab hier|ab heute|von hier|von jetzt|vom jetzigen \w+) /;
 const COND = `${IF}((?: (?:${WHO}|${MORE}|${ALL}|${BAD}|${GOOD})){0,9}) ${SUM}((?: (?:${MORE}|${ALL}|${BAD}|${GOOD}|dollars?|bucks|usd|on|mit|bei|beim|in|the|my|dem|der|den|auf|auf dem|ist|is|bin|hat|hab|habe|macht|mache|bringt|im|trade|position|long|short|it|him|M\\d+))*)`,
-  AFTER = new RegExp(
+  AFTER = patterned(
     ` ${COND}(?: ,)?(?: (?:then|dann|please|bitte|just|einfach|so))* ${OUT}${OF}(?= (?:[,.!?]|$|and|und|weil|because|cause|denn))`,
   ),
-  BEFORE = new RegExp(
+  BEFORE = patterned(
     ` (?:(?:please|bitte|just|also) )*((?:(?:beim|bei|aus|bei meinem|mit) (?:(?:dem|meinem|the|my) )?M\\d+(?: (?:long|short|trade))? )?)${OUT}(${OF})(?: ,)? ${COND}(?= (?:[,.!?]|$|and|und|weil|because|cause|denn))`,
   ),
   /** "Mehr als 40 Dollar Minus auf dem ganzen SOL short will ich nicht sehen", "I don't want to lose more than 40 on my sol short". */
@@ -59,9 +60,9 @@ export function dollarsLost(
     },
     stop = (p: Mine['pos'][number] | null, fig: string, said: string): string | null => {
       const f = figures[Number(fig.slice(1))]!,
-        [down, up] = [new RegExp(` ${BAD}(?= )`).test(` ${said} `), new RegExp(` ${GOOD}(?= )`).test(` ${said} `)];
+        [down, up] = [patterned(` ${BAD}(?= )`).test(` ${said} `), patterned(` ${GOOD}(?= )`).test(` ${said} `)];
       if (!p || down === up || f.or.length || p.size <= ZERO || p.profit === undefined || f.v <= ZERO) return null;
-      const more = ANOTHER.test(` ${said} `) && !new RegExp(` ${ALL}(?= )`).test(` ${said} `),
+      const more = ANOTHER.test(` ${said} `) && !patterned(` ${ALL}(?= )`).test(` ${said} `),
         name = named(p.market),
         // "Down 48,000" is a price.
         entry: Amount = (p.cost * ONE) / p.size,
@@ -102,7 +103,7 @@ export function dollarsLost(
         m = coins.flatMap((c) => c.ms).find((x) => x.id === of.market);
       if (what && m) return ` tell me when ${named(of.market)} hits N${figures.push({ is: 'N', v: toStep(m, what), or: [] }) - 1} `;
     }
-    const c = new RegExp(` ${COND}(?= )`).exec(text),
+    const c = patterned(` ${COND}(?= )`).exec(text),
       said = c ? ` ${c[1]!} ${c[3]!} ` : '';
     if (!c || !OWN.test(said) || / (?:close|sell|schliess\w*|verkauf\w*|stop|stopp) /.test(text)) return text;
     // "When any of my trades is down 50": each of them has a price of its own for that.
@@ -114,7 +115,7 @@ export function dollarsLost(
     const p = whose(c[0]),
       at = p && stop(p, c[2]!, said),
       n = at && / to (N\d+)$/.exec(at)?.[1],
-      down = new RegExp(` ${BAD}(?= )`).test(said) !== new RegExp(` ${GOOD}(?= )`).test(said);
+      down = patterned(` ${BAD}(?= )`).test(said) !== patterned(` ${GOOD}(?= )`).test(said);
     if (!down) return text;
     return n ? ` tell me when ${named(p!.market)} hits ${n} ` : p ? ` tell me when ${named(p.market)} ` : text;
   }

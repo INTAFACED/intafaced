@@ -2,6 +2,7 @@
  * A trade that is to be so many dollars big: "bring Nvidia down to 500 dollars", "make it a 1,000 dollar position". What has to go or come is the
  * difference to what it is worth now, never the figure that was said.
  */
+import { patterned } from './patterns';
 import type { Market } from '../../plug';
 import { NAMES } from './cover-lists';
 import { compileSpokenNumbers } from './numbers-spoken';
@@ -25,7 +26,7 @@ const MY = '(?:my |the |mein(?:e[nmrs]?)? |den |die |das |dem )?',
     `${FRONT}${MY}${X}${KIND} (?:back |down |up |bitte |wieder )*(?:to|auf) ${ONLY}(?:${N}) ${AFTER}${BACK}`,
     `${FRONT}(?:make|turn) ${MY}${X}${KIND} (?:into )?an? (?:${N})[- ](?:position|trade|long|short|bet)${BACK}`,
     `${FRONT}(?:i want )?${MY}${X}${KIND} (?:to be|should be|has to be|soll) ${ONLY}(?:${N}|worth ${ONLY}(?:${N.replace('<a>', '<a2>').replace('<b>', '<b2>')}|(?<c>\\d[\\d.,]*\\d)))(?: (?:groß|wert|big|worth))*(?: sein)?${BACK}`,
-  ].map((one) => new RegExp(one, 'iu'));
+  ].map((one) => patterned(one, 'iu'));
 
 /** "Get Nvidia up to 8 shares", "Hype-Position auf 5 Stück", "get my XRP stack to 1000": how many there are to be, and not how many come or go. */
 const UNIT =
@@ -39,7 +40,7 @@ const UNIT =
     `${FRONT}${MY}${X}${HOARD}(?<k>[- ](?:trade|position|long|short)) ${UPDOWN}(?:to|auf) ${ONLY}${Q}(?: ?(?<r>shares?|coins?|aktien?|münzen|stück|units?))${BACK}`,
     `${FRONT}make ${MY}${X}${HOARD}${KIND} ${ONLY}${Q}${UNIT} (?:big|in size|in total)${BACK}`,
     `${FRONT}(?:i want )?${MY}${X}${HOARD}${KIND} (?:to be|should be|has to be|soll) ${ONLY}${Q}${UNIT}(?: (?:groß|big))?(?: sein)?${BACK}`,
-  ].map((one) => new RegExp(one, 'iu')),
+  ].map((one) => patterned(one, 'iu')),
   FEWER =
     /(?<!\p{L})(?:reduce|trim|cut|lower|shrink|down|\p{L}*reduzier\p{L}*|verringer\p{L}*|\p{L}*verkleiner\p{L}*|senk\p{L}*|kürz\p{L}*|runter\p{L}*|herunter|abbauen|only|nur)(?!\p{L})/iu,
   LARGER =
@@ -77,7 +78,7 @@ export function soBig(s: Mine, look: Look, all: readonly Market[], sentence: str
 }
 
 /** "Loosen the Ether stop by 20 dollars": which way that is, the side of the trade says. */
-const LOOSER = new RegExp(
+const LOOSER = patterned(
   `${FRONT}(?<v>loosen|widen|relax|tighten|narrow|locker(?:e)?|zieh(?:e)? enger) ${MY}${X}${KIND}(?:[’']?s)?[- ]stopp?(?:s)? (?:by |um )?(?:${N})${BACK}`,
   'iu',
 );
@@ -96,7 +97,7 @@ export function looser(s: Mine, all: readonly Market[], sentence: string): strin
 const BACK_AGAIN: readonly RegExp[] = [
   `${FRONT}buy (?:back ${MY}(?:(?<n>\\d[\\d.,]*|half|all)(?: of)? (?:of )?(?:my |the )?)?${X}|${MY}(?:(?<n2>\\d[\\d.,]*|half|all)(?: of)? (?:of )?(?:my |the )?)?${X.replace('<x>', '<x2>')} back)(?<c> (?:coins?|short|trade|position))?(?<e>(?: (?:at|for|if|when) .*)?)${BACK}`,
   `${FRONT}kauf(?:e)? ${MY}(?:(?<n>\\d[\\d.,]*|hälfte)(?: von| der)? )?${X}(?<c> (?:coins?|münzen|short|trade|position))? (?:zurück|wieder)(?<e>(?: (?:bei|für|wenn) .*)?)${BACK}`,
-].map((one) => new RegExp(one, 'iu'));
+].map((one) => patterned(one, 'iu'));
 export function boughtBack(s: Mine, all: readonly Market[], sentence: string): string {
   if (sentence.length > 120 || s.unread) return sentence;
   const g = BACK_AGAIN.map((one) => one.exec(sentence)?.groups).find((x) => x);
@@ -121,7 +122,7 @@ const REST = '(?:shares?|coins?|aktien?|münzen|stück|units?|contracts?|ounces?
     `${FRONT}(?:${SOLD} )?(?:all|everything|alle?s?) (?:but|except(?: for)?|bis auf|außer) ${SO_MANY}(?: (?:verkaufen|weg|schließen))?${BACK}`,
     `${FRONT}(?:i |ich )?(?:only want to|just want to|only|will|möchte|want to)? ?(?:only |just |nur (?:noch )?)?(?:hold|keep|have|own|behalten|halten|haben) ${ONLY}${SO_MANY}${BACK}`,
     `${FRONT}(?:ich )?(?:nur(?: noch)?) ${SO_MANY} (?:behalten|halten|haben)${BACK}`,
-  ].map((one) => new RegExp(one, 'iu'));
+  ].map((one) => patterned(one, 'iu'));
 export function leftOver(s: Mine, all: readonly Market[], sentence: string): string {
   if (sentence.length > 120 || s.unread || s.coinsUnread) return sentence;
   const said = compileSpokenNumbers(sentence),
@@ -146,7 +147,7 @@ const CASH = '(?:of )?(?:(?:my|the|mein(?:e[mnrs]?)?|das|dem) )?(?:free |freie[n
     `${FRONT}(?:leave|keep|lass(?:e)?|behalt(?:e)?) ${ONLY}${SUM}(?: (?:(?:in|as|als|an) )?(?:cash|free|bargeld|frei|übrig|aside|left))*,? (?:(?:and|und|then|dann) )*(?:buy|kauf(?:e)?|get|hol(?:e)?|put|steck(?:e)?|pack(?:e)?) (?:(?:me|mir) )?(?:${X} (?:with|for|für|mit) (?:the|dem|den) rest|(?:with|mit) (?:the|dem) rest ${X.replace('<x>', '<x2>')}|(?:the|den) rest (?:into|in|on) ${X.replace('<x>', '<x3>')})${BACK}`,
     `${FRONT}(?:spend|use|put|invest|buy|kauf(?:e)?|steck(?:e)?) (?:all|everything|alles)(?: ${CASH})? ${BUT} ${SUM} (?:on|in|into|for) ${X}${BACK}`,
     `${FRONT}(?:buy|get|kauf(?:e)?|hol(?:e)?) ${X} (?:with|for|mit|für) (?:all|everything|alles)(?: ${CASH})? ${BUT} ${SUM}${BACK}`,
-  ].map((one) => new RegExp(one, 'iu'));
+  ].map((one) => patterned(one, 'iu'));
 export function spare(s: Mine, sentence: string): string {
   if (sentence.length > 120) return sentence;
   const said = compileSpokenNumbers(sentence),
@@ -158,7 +159,7 @@ export function spare(s: Mine, sentence: string): string {
 }
 
 /** "Sell my Solana coins 10% higher", "buy 200 of Bitcoin 1,000 dollars below the market": at that price. */
-const FAR_OFF = new RegExp(
+const FAR_OFF = patterned(
   `^(?<f>(?:(?:please|bitte|now|jetzt|then|dann) )*(?:sell|buy|long|short|get|close|verkauf(?:e)?|kauf(?:e)?|schließ(?:e)?)(?!\\p{L})[^;?!]*?),? (?:at |bei |limit |with a limit )?(?:(?<p>\\d+(?:[.,]\\d+)?) ?(?:%|percent|prozent)|${N}) (?<d>higher|above|over|höher|über|drüber|darüber|teurer|lower|below|under|unter|tiefer|drunter|darunter|billiger|cheaper)(?: (?:than )?(?:now|here|(?:the |dem )?(?:current |aktuellen )?(?:market|price|markt|kurs|preis)|jetzt|als jetzt|than now))?${BACK}`,
   'iu',
 );

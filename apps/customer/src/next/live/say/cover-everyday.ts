@@ -2,6 +2,7 @@
  * Everyday turns of phrase, each put into the plain words the reader proves: "the Ether short should close itself if it reaches 1,620", "top my trade up by
  * 300", "whatever costs me the most can go". Every figure and every name stays in it, and what only says why, or how somebody feels, is left out.
  */
+import { patterned } from './patterns';
 import { NAMES } from './cover-lists';
 import { NUMBER } from './cover-number';
 import { END, KIND, MONEY, way, X, type Way } from './cover-telegram';
@@ -198,7 +199,7 @@ export const EVERYDAY: readonly Way[] = [
   way(
     `^(?:(?:get me (?:into|in)|put me (?:into|in)|pack(?:e|en)?|put|steck(?:e|en)?|leg(?:e|en)?|long|open|go long(?: on)?) )(?<f>[^–—;?]{6,70}?)(?:,| ?[–—]| -|\\.) ?(?:${NOT}[, ]+)+(?:make (?:it|that) (?:a )?|mach )?(?<k>short|long)(?: (?:it|that|draus))?(?:,? (?:not|statt|instead of|nicht) (?:long|short))?(?<r>, [^–—;?]{3,40})?${END}`,
     (g, all) =>
-      new RegExp(`(?<!\\p{L})${g['k']!.toLowerCase() === 'short' ? 'short' : 'long'}(?!\\p{L})`, 'iu').test(g['f']!)
+      patterned(`(?<!\\p{L})${g['k']!.toLowerCase() === 'short' ? 'short' : 'long'}(?!\\p{L})`, 'iu').test(g['f']!)
         ? all
         : `${g['k']!.toLowerCase()} ${g['f']!.replace(/(?<!\p{L})(?:long|short) /iu, '').trim()}${g['r'] ?? ''}`,
   ),

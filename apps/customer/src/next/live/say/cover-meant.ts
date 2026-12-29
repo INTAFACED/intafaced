@@ -2,19 +2,20 @@
  * Whether anything is wanted at all: "my friend bought Bitcoin for 1,000", "I should have sold", "next time I'd buy Ether", "close Solana. Actually, leave
  * it." name a deed and want none. "I might close gold" is asked. And of two orders in one breath, which one a correction was for: "sorry, the first one 150".
  */
-const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu');
+import { patterned } from './patterns';
+const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu');
 
 const FRONT =
     '^(?:(?:hey|hi|hallo|so|also|ok|okay|hm+|na|well|and|und|now|jetzt|ach|oh|man|damn|mist|ugh|what do you think|was meinst du)[, ]+)*',
   /** Nobody has decided anything yet. */
-  UNDECIDED = new RegExp(
+  UNDECIDED = patterned(
     `${FRONT}(?:soll(?:te)? ich|sollte man|should (?:i|we)|shall i|lohnt (?:es|sich)|is it (?:a good (?:idea|time)|smart|wise|worth(?: it)?)|(?:macht|ergibt) es sinn|does it make sense|(?:do|would) you (?:think|recommend|suggest)|(?:meinst|glaubst|denkst|findest) du|würdest du (?:an meiner stelle|empfehlen|raten))(?!\\p{L})`,
     'iu',
   ),
   ASKS_LAST =
     /(?:^|[,;.!?–—-] ?)(?:should i(?: too| as well)?|soll(?:te)? ich(?: auch)?|what do you think|was meinst du|good idea|gute idee)[\s?.!]*$/iu,
   /** What wasn't done, and what somebody would do another time. */
-  NOT_DONE = new RegExp(
+  NOT_DONE = patterned(
     `${FRONT}(?:hätte?(?:n)? ich(?: (?:doch|mal|bloß|nur|lieber|besser))|wär(?:e)? ich(?: (?:doch|mal|bloß|nur))|if only i|i wish i(?: had|[’\\x27]?d)|i (?:should|could|would) have|i should[’\\x27]?ve|i nearly|i almost|ich hätte (?:\\p{L}+ ){0,5}(?:sollen|können|verkauft|gekauft|geschlossen))(?!\\p{L})`,
     'iu',
   ),
@@ -24,7 +25,7 @@ const FRONT =
   SOMEBODY =
     '(?:friends?|buddy|buddies|mates?|brother|sister|wife|husband|girlfriend|boyfriend|partner|dad|father|mum|mom|mother|boss|neighbou?r|colleagues?|uncle|aunt|cousin|son|daughter|guy|people|everyone|everybody|freund(?:e|in)?|kumpels?|bruder|schwester|frau|mann|vater|papa|mutter|mama|chef(?:in)?|nachbar(?:in)?|kolleg(?:e|in|en)|onkel|tante|cousine?|sohn|tochter|typ|leute)',
   /** Somebody else did it, and nobody says "me too". */
-  THEIRS = new RegExp(
+  THEIRS = patterned(
     `${FRONT}(?:my |the |a |some |this |mein(?:e|er|en)? |der |die |ein(?:e)? |so ein )?(?:\\p{L}+ )?${SOMEBODY} (?:\\p{L}+ ){0,2}?(?:just |also |auch |gerade )?(?:bought|sold|buys|sells|shorted|closed|got|went|opened|has|hat|haben|have|kauft|kaufte|verkauft|verkaufte|ging)(?!\\p{L})`,
     'iu',
   ),
@@ -52,7 +53,7 @@ const FRONT =
   );
 
 /** "Price of one ounce of Gold": a question about a price, with nothing in it that is to be done. */
-const WHAT_PRICE = new RegExp(
+const WHAT_PRICE = patterned(
   `${FRONT}(?:(?:what[’\\x27]?s|what is|tell me|show me|zeig(?:e)? mir|sag(?:e)? mir) )?(?:the |de[nr] )?(?:current |aktuelle[rn]? )?(?:price|cost|preis|kurs) (?:of|for|von|für)(?!\\p{L})(?!.*(?<!\\p{L})(?:buy|sell|long|short|close|\\p{L}*kauf\\p{L}*|schließ\\p{L}*)(?!\\p{L}))|${FRONT}(?:was kostet|was kosten|wie ?viel kostet|wie teuer)(?!\\p{L})`,
   'iu',
 );
@@ -72,7 +73,7 @@ export const perhaps = (sentence: string): boolean => PERHAPS.test(sentence) || 
 
 const FIG = '\\$?\\d[\\d.,]*\\d|\\$?\\d',
   WHICH_ONE = '(?<w>first|1st|former|second|2nd|latter|last|erste[nrs]?|zweite[nrs]?|letzte[nrs]?)(?: one| order| trade| eine[nrs]?)?',
-  AFTERWARDS = new RegExp(
+  AFTERWARDS = patterned(
     `^(?<f>[^;?]*?[^\\d$.,])(?<a>${FIG})(?<m>[^\\d;?]*[^\\d$;?])(?<b>${FIG})(?<e>[^\\d;?]*?)(?:[,.;]| ?[–—]| -) ?(?:(?:sorry|actually|no|nee|nein|wait|ach|oh|oder|or|and|und|but|make|mach|ich meine|i mean|meant|rather|lieber|doch)[, ]+)*(?:for |bei |beim |im )?(?:the |der |die |das |den |dem )?${WHICH_ONE},? (?:(?:is|was|should be|should|to|make it|make that|at|with|for|be|soll|sollte|lieber|rather|only|nur|auf|mit|für|bitte|better|besser|doch) )*(?<n>${FIG})(?: ?(?:dollars?|bucks))?(?: (?:sein|instead|please|bitte|stattdessen))*[\\s.!]*$`,
     'iu',
   );
@@ -86,7 +87,7 @@ export function theOneMeant(sentence: string): string {
 /** A correction that names the first or the second of two, in words `theOneMeant` doesn't know. */
 export const oneOfTwo = (sentence: string): boolean =>
   theOneMeant(sentence) === sentence &&
-  new RegExp(
+  patterned(
     `(?<!\\p{L})(?:(?:the |der |die |das |den |dem )(?:first|second|former|latter|erste[nrs]?|zweite[nrs]?)(?: one| order)?|(?:first|second|last) one)(?!\\p{L})[^.;]*\\d`,
     'iu',
   ).test(sentence);

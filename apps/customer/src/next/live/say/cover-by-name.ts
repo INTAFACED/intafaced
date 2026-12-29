@@ -4,13 +4,14 @@
  * their account, and only one may fit. An alert behind an order is read on its own. Nothing that says something of the order is ever left out here: what
  * goes is what was taken back, or what was to stay as it is.
  */
+import { patterned } from './patterns';
 import type { Market } from '../../plug';
 import { NAMES } from './cover-lists';
 import { compileSpokenNumbers } from './numbers-spoken';
 import { parse, ZERO, type Amount, type Mine, type Pos } from './seen';
 import { take } from './talk-words';
 
-const re = (body: string, flags = 'iu'): RegExp => new RegExp(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, flags),
+const re = (body: string, flags = 'iu'): RegExp => patterned(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, flags),
   baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
   MY = '(?:my|the|mein(?:e[nmrs]?)?|de[nmr]|die|das)',
   TRADE = '(?:trades?|positions?|positionen?|bets?|wetten?)',
@@ -92,11 +93,11 @@ const ids = (name: string, all: readonly Market[]): Set<string> =>
     return /^\d+(?:\.\d+)?$/.test(n) ? parse(n) : null;
   };
 /** "6 of my 12 spot SOL", "all 45 of my Link coins": how many there are is how many they have, and says nothing more. */
-const OF_SO_MANY = new RegExp(
+const OF_SO_MANY = patterned(
     `(?<![\\p{L}\\d.,$])(?<n>(?:${FIG})|all|alle|half|die hälfte|halbe) (?:(?:of|von|aus) )?(?<my>my|mein(?:e[nmrs]?)?) (?<all>${FIG}) (?<r>(?:real|actual|spot|echten?|physical)[- ])?(?<x>${NAME})(?:s(?!\\p{L}))?(?<c>[- ](?:coins?|münzen|tokens?))?(?![\\p{L}\\d]|[- ](?:long|short|trade))`,
     'giu',
   ),
-  ALL_SO_MANY = new RegExp(
+  ALL_SO_MANY = patterned(
     `(?<![\\p{L}\\d.,$])(?:all|alle|sämtliche) (?<all>${FIG})(?: of)?(?: (?:my|mein(?:e[nmrs]?)?))? (?<r>(?:real|actual|spot|echten?|physical)[- ])?(?<x>${NAME})(?:s(?!\\p{L}))?[- ](?:coins?|münzen|tokens?)(?!\\p{L})`,
     'giu',
   );
@@ -124,11 +125,11 @@ function counted(s: Mine, all: readonly Market[], typed: string): string {
 }
 
 /** "…, keeping my 0.6 spot Eth", "nur meine 0,6 Spot-Eth behalt ich": it stays, where nothing before it was about that one. */
-const KEPT_TAIL = new RegExp(
+const KEPT_TAIL = patterned(
     `,? (?:(?:and|but|und|aber|while|nur|only) )*(?:(?:keep(?:ing)?|leav(?:e|ing)|hold(?:ing)?(?: on to)?|behalte?|lass) (?<a>(?:[^,;:.!?]|(?<=\\d)[.,](?=\\d)){2,50}?)(?: (?:alone|untouched|as (?:it is|they are)|where (?:it is|they are)|liegen|in ruhe))?|(?<b>${MY} (?:[^,;:!?]|(?<=\\d),(?=\\d)){2,40}?) (?:behalte? ich|bleib(?:t|en)(?: (?:liegen|da))?|stays?(?: put)?|stay))[\\s.!]*$`,
     'iu',
   ),
-  KEPT_HEAD = new RegExp(
+  KEPT_HEAD = patterned(
     `^(?:keep|leave|hold on to|lass|behalte?) (?<a>[^,;:.!?]{2,40}?(?:coins?|münzen))(?: (?:alone|untouched|sitting|liegen|in ruhe|where they are|as they are))*(?: (?:in|on|im) (?:my |the |meinem |meiner )?(?:wallet|account|konto|depot))?,? (?:and |und |but |aber )?(?:just |only |nur )*(?=(?:close|shut|exit|schlie(?:ß|ss)|mach|beende|kill|flatten)(?:e|en)? )`,
     'iu',
   ),
@@ -164,7 +165,7 @@ function keeps(s: Mine, all: readonly Market[], sentence: string): string {
 }
 
 /** "Instead of closing my Ether long, cut its leverage": what isn't done is left out, and "its" gets the name. */
-const INSTEAD = new RegExp(
+const INSTEAD = patterned(
     `^(?:instead of|rather than) (?:\\p{L}+ing )(?<x>(?:[^,;:.!?]|(?<=\\d)[.,](?=\\d)){3,50}), (?<then>.{8,})$|^(?:anstatt|statt) (?<y>(?:[^,;:!?]|(?<=\\d),(?=\\d)){3,50}?) (?:(?:ganz |komplett )?(?:zu \\p{L}+|\\p{L}+zu\\p{L}+)),? (?<then2>.{8,})$`,
     'iu',
   ),
@@ -185,7 +186,7 @@ function instead(s: Mine, all: readonly Market[], sentence: string): string {
     // "Cut its leverage to 2x and set a stop": both are of that trade, and no other is named.
     if (basesOf(then, all).size) return sentence;
     const lev = /(?:leverage|lev|hebel) (?:down |up |runter |hoch )?(?:to|auf) (?<n>\d+)x/iu.exec(named),
-      loss = new RegExp(`(?<!\\p{L})stopp? (?:at |bei |auf )?(?:[-–−]|minus) ?(?:\\$ ?(?<a>${FIG})|(?<b>${FIG}) ?(?:\\$|dollars?|bucks))|[-–−] ?\\$ ?(?<c>${FIG}) stopp?(?!\\p{L})`, 'iu').exec(named), // prettier-ignore
+      loss = patterned(`(?<!\\p{L})stopp? (?:at |bei |auf )?(?:[-–−]|minus) ?(?:\\$ ?(?<a>${FIG})|(?<b>${FIG}) ?(?:\\$|dollars?|bucks))|[-–−] ?\\$ ?(?<c>${FIG}) stopp?(?!\\p{L})`, 'iu').exec(named), // prettier-ignore
       left = [lev, loss].reduce((q, m) => (m ? q.replace(m[0], ' ') : q), named).replace(re('cut|set|and|und|setz(?:e|en)?|senk(?:e|en)?|lower|drop|reduce|a|nen|einen|the|den|put|bring|just|please|bitte', 'giu'), ' '); // prettier-ignore
     if ((lev || loss) && !/[\p{L}\d]/u.test(left))
       return [
@@ -207,11 +208,11 @@ function instead(s: Mine, all: readonly Market[], sentence: string): string {
 }
 
 /** "Close my SOL short and grab BNB, no, skip BNB, just bin SOL": the part that was taken back, and what repeats the rest. */
-const TAKEN_BACK = new RegExp(
+const TAKEN_BACK = patterned(
     `^(?<a>.{6,120}?)(?:,| and| und|, and|, und) (?<b>[^,;.!?–—]{2,40}?)(?: ?[–—]| -|,|\\.) ?(?:(?:actually|no|nah|nee|nein|ach|doch|wait|warte|oh|on second thought)[, ]*)+(?:skip|forget|vergiss|leave out|drop|lass|scratch|no) (?:the |das |den |die |it with )?(?<y>${NAME})(?: (?:weg|sein|raus|mal))?(?:[,;.] ?(?<c>[^,;]{2,60}?))?[\\s.!]*$`,
     'iu',
   ),
-  FORGET = new RegExp(
+  FORGET = patterned(
     `^(?:forget|skip|never mind|vergiss|nix mit|nichts mit)(?: about)?(?: (?:buying|selling|going|the|that|das|den|die|long|short|\\p{L}+ing))* (?<x>${NAME})(?: (?:kaufen|instead))?(?: ?[–—,;:.]| -) ?(?<then>\\p{L}.{8,})$`,
     'iu',
   );
@@ -271,7 +272,7 @@ function kinds(s: Mine, sentence: string): string {
 }
 
 /** "Shut the Solana short, take the 32 dollars": what it has made, and it says so itself. */
-const POCKET = new RegExp(
+const POCKET = patterned(
   `(?:,|[.;]| and| und)+ ?(?:(?:then|dann) )?(?:take|nimm|bank|pocket|grab|sack|cash)(?: (?:in|ein))? (?:the|that|those|my|die|das|meine) (?:\\$ ?)?(?<n>${FIG})(?: ?(?:\\$|dollars?|bucks))?(?: (?:profit|gewinn|gain|win|mit))*[\\s.!]*$`,
   'iu',
 );
@@ -290,7 +291,7 @@ function pocket(s: Mine, all: readonly Market[], sentence: string): string {
 
 /** Said of the one trade that was named before: "…, add 18 dollars of margin to what is left and set a target at 54,200". */
 function ofIt(s: Mine, all: readonly Market[], sentence: string): string {
-  const it = [...sentence.matchAll(new RegExp(`(?<![\\p{L}\\d])(?<x>${NAME})[- ](?<k>long|short|trade)(?!\\p{L})`, 'giu'))],
+  const it = [...sentence.matchAll(patterned(`(?<![\\p{L}\\d])(?<x>${NAME})[- ](?<k>long|short|trade)(?!\\p{L})`, 'giu'))],
     named = basesOf(sentence, all);
   if (it.length !== 1 || named.size !== 1 || re('coins?|münzen|spot').test(sentence) || !s.pos.some((p) => named.has(baseOf(p.market))))
     return sentence;
@@ -301,14 +302,14 @@ function ofIt(s: Mine, all: readonly Market[], sentence: string): string {
   const rest = sentence
     .slice(cut)
     .replace(
-      new RegExp(
+      patterned(
         `(?<=(?:,|and|und) )(?:then |dann )?(?:add|put|chuck|throw|stick|slap|pop|bung|pack|leg|tu|whack|drop|toss)(?:e|en)? (?<n>${MONEY}) (?:of )?margin (?:(?:on|in|to|into|onto|auf|zu) (?:it|that|what[’']?s left|whatever is left|the rest|the remainder|den rest|das was bleibt)|on top|on|in|drauf|dazu|rein)(?= ?(?:[,;.!]|$| and | und ))`,
         'giu',
       ),
       (...a) => `add ${(a.at(-1) as Record<string, string>)['n']!} margin to ${my}`,
     )
     .replace(
-      new RegExp(
+      patterned(
         `(?<=(?:,|and|und) )(?:then |dann )?(?:pull|take|hol|zieh|nimm|draw|get)(?:e|en)? (?<n>${MONEY}) (?:of )?margin (?:(?:out of|from|aus) (?:it|what[’']?s left|the rest|dem rest)|daraus|davon|out|raus|back)(?: (?:zurück|raus|back))?(?= ?(?:[,;.!]|$| and | und ))`,
         'giu',
       ),
@@ -316,7 +317,7 @@ function ofIt(s: Mine, all: readonly Market[], sentence: string): string {
     );
   const changed = rest !== sentence.slice(cut),
     end = rest.replace(
-      new RegExp(
+      patterned(
         `(?<=(?:,|and|und) )(?:then |dann )?(?:set|put|place|setz|leg|stell)(?:e|en)? (?:a|an|its|the|ein|einen|nen|den|das) (?<w>stopp?|target|ziel) (?:at|to|bei|auf) (?<p>\\$?${FIG})(?=[\\s.!]*$)`,
         'iu',
       ),
@@ -331,7 +332,7 @@ function ofIt(s: Mine, all: readonly Market[], sentence: string): string {
 
 /** "My two biggest winners, Bitcoin and Solana": the names say which. */
 function apposition(s: Mine, all: readonly Market[], sentence: string): string {
-  const m = new RegExp(`(?<!\\p{L})${MY} (?:two|three|2|3|zwei|beiden|drei) (?:biggest|best|top|größten|besten) (?:winners?|gewinner),? (?<list>${NAME}(?:,? (?:and|und) |, )${NAME}(?:(?:,? (?:and|und) |, )${NAME})?)`, 'iu').exec(sentence); // prettier-ignore
+  const m = patterned(`(?<!\\p{L})${MY} (?:two|three|2|3|zwei|beiden|drei) (?:biggest|best|top|größten|besten) (?:winners?|gewinner),? (?<list>${NAME}(?:,? (?:and|und) |, )${NAME}(?:(?:,? (?:and|und) |, )${NAME})?)`, 'iu').exec(sentence); // prettier-ignore
   if (!m) return sentence;
   const named = basesOf(m.groups!['list']!, all),
     count = /two|2|zwei|beiden/iu.test(m[0]) ? 2 : 3,
@@ -343,7 +344,7 @@ function apposition(s: Mine, all: readonly Market[], sentence: string): string {
 }
 
 /** An alert behind the order: it has nothing to do with it, and both are read on their own. */
-const ALERT = new RegExp(
+const ALERT = patterned(
   `(?:,? (?:plus|and|und|then|dann)|,|[.;])(?: (?:and|und|then|dann|also|auch|please|bitte))* (?:(?:(?:an? |nen |einen |set (?:an? )?|setz(?:e)? (?:mir )?(?:einen |nen )?)?(?:price )?(?:alert|alarm)(?: me)?(?: (?:on|for|auf|für|bei|when|if|wenn|sobald))?|(?:ping|tell|notify|text|warn|let) (?:me )?(?:know )?(?:when|if|once)|(?:meld(?:e)?|gib|sag|melde) (?:dich|mir|bescheid|alarm|ne meldung| )*(?:,? ?(?:wenn|sobald|falls|bei)))) (?:(?:my|the|der|die|das|den) )?(?<x>${NAME})?(?<how>(?: ?(?:hits?|reach(?:es)?|touch(?:es)?|gets? to|at|bei|auf|erreicht|to|crosses|is at|knackt|berührt|trifft|goes to|drops? to|falls? to|rises? to|climbs? to|fällt|steigt|geht))*)? ?(?<p>\\$?${FIG})(?: (?:erreicht|knackt|berührt|trifft|fällt|steigt|geht|dollars?|kostet|steht))*[\\s.!]*$`,
   'iu',
 );
@@ -365,7 +366,7 @@ export const aside =
 
 /** "400 Dollar 3x long auf Coinbase, korrigiere, 600 Dollar auf 3x, Stopp 91": the second sum counts, and the first is no figure of the order any more. */
 const SUM = `(?:\\$ ?(?:${FIG})|(?:${FIG}) ?(?:\\$|dollars?|bucks))`,
-  REVISED = new RegExp(
+  REVISED = patterned(
     `^(?<v>(?:\\p{L}+ ){0,4})(?<a>${SUM})(?: (?<m>[^,;]*?))?(?: ?[–—]| -|,|\\.) ?(?:(?:korrigiere|korrektur|correction|correct that|scratch that|make that|nee|nein|no|nah|wait|warte|actually|sorry)[,: ]*)+(?:(?:make it|make that|mach|lieber|auf) )?(?<b>${SUM})(?: (?:at|auf|bei|mit) (?<l>\\d+)x)?(?=[,.;]|$| with | mit )`,
     'iu',
   );

@@ -2,11 +2,12 @@
  * A second look at what is about to be offered, by the words of the sentence alone and without the rules that read it: somebody who says "short" is never
  * offered a long, and "forget it" at the end leaves nothing to confirm. Each check names a word that no line answers to.
  */
+import { patterned } from './patterns';
 import type { Want } from '../../plug/heard';
 import { ONE, parse, text, ZERO, type Amount, type Mine } from './seen';
 import { swapped } from './talk-asides';
 
-const has = (text: string, words: string): boolean => new RegExp(` (?:${words})(?= )`).test(text);
+const has = (text: string, words: string): boolean => patterned(` (?:${words})(?= )`).test(text);
 /** What puts right what was said before it. */
 const FIX =
   'no|nope|sorry|nee|ne|nein|noe|quatsch|mean|meine|mein|meant|actually|wait|warte|make that|make it|lieber|instead|statt|anstatt|natuerlich|moment|halt|hold on|scratch|rather|sondern|not|nicht|flip\\w*|switch|dreh\\w*|wechsel\\w*|umdrehen|opposite|andersrum|gegenteil|aus|out of|raus|into|in einen|verwandel\\w*|turn';
@@ -46,7 +47,7 @@ export function amiss(
       .trim()} `,
     wanted = t
       .replace(
-        new RegExp(` ${WITHOUT}(?= (?:short|long|stop|stopp|stoploss|target|tp|ziel|kursziel|leverage|hebel|limit|buy|kauf)\\w* )`, 'g'),
+        patterned(` ${WITHOUT}(?= (?:short|long|stop|stopp|stoploss|target|tp|ziel|kursziel|leverage|hebel|limit|buy|kauf)\\w* )`, 'g'),
         ' _no',
       )
       .replace(/ _no \S+/g, ' '),
@@ -100,7 +101,7 @@ export function amiss(
       .matchAll(/ (long|short)(?:s|e|en|ing|ed|position|positionen)?(?= )/g),
   ].map((m) => m[1] as 'long' | 'short');
   const answered = (w: 'long' | 'short'): boolean =>
-    turned || new RegExp(` ${w} | all ${w}s`).test(all) || (w === 'long' && / buy /.test(all)) || theirs(w === 'long' ? 1 : -1);
+    turned || patterned(` ${w} | all ${w}s`).test(all) || (w === 'long' && / buy /.test(all)) || theirs(w === 'long' ? 1 : -1);
   // "Short, uh, no, long": the last word they said, and no "no long".
   const last = t
     .trim()
@@ -121,7 +122,7 @@ export function amiss(
   for (const l of lines) {
     const id = /^close (?:\S+ )*?(\S+-(?:perp|usdc))/.exec(l)?.[1],
       p = id ? s.pos.find((x) => x.market.toLowerCase() === id) : undefined;
-    if (p && lines.some((x) => new RegExp(`^${p.dir === 1 ? 'long' : 'short'} (?:exactly \\S+ )?${id}(?= |$)`).test(x))) out.push('close');
+    if (p && lines.some((x) => patterned(`^${p.dir === 1 ? 'long' : 'short'} (?:exactly \\S+ )?${id}(?= |$)`).test(x))) out.push('close');
   }
   // "Bump my sol to 10x": the trade they have, and no new one.
   for (const l of lines) {
@@ -129,7 +130,7 @@ export function amiss(
     if (!id || !s.pos.some((x) => x.market.toLowerCase() === id)) continue;
     const m = `M(?:${named(id).join('|') || '\\d+'})`,
       goes = '(?:long|short|shorte|longe|buy|kauf\\w*|kaufen)';
-    if (!new RegExp(` ${goes} (?:(?!M\\d)\\S+ ){0,4}${m} | ${m} (?:(?!M\\d)\\S+ ){0,2}${goes} `).test(t)) out.push('leverage');
+    if (!patterned(` ${goes} (?:(?!M\\d)\\S+ ){0,4}${m} | ${m} (?:(?!M\\d)\\S+ ){0,2}${goes} `).test(t)) out.push('leverage');
   }
   // "Sell my link, and bnb for 50": the word is about what they have, and nothing they don't have is sold.
   if (
@@ -148,7 +149,7 @@ export function amiss(
       m = id ? named(id) : [];
     if (
       m.length &&
-      new RegExp(` (?:in|into)(?: (?:the|den|die|das|some))? M(?:${m.join('|')}) `).test(t) &&
+      patterned(` (?:in|into)(?: (?:the|den|die|das|some))? M(?:${m.join('|')}) `).test(t) &&
       !has(t, 'short\\w*|against|dagegen|down|bear\\w*|fall\\w*|puts?|wette')
     )
       out.push('short');
@@ -247,7 +248,7 @@ const HELD_ON =
   BUYS = '(?:kauf\\w*|buy\\w*|bought|touch\\w*|fass|fasse|hol|hole|steck\\w*|invest\\w*|long\\w*|short\\w*|add|adding|put|putting)',
   /** Said as what they won't do: "den verkauf ich nicht", "no way I'm buying that". */
   refused = (does: string): RegExp =>
-    new RegExp(
+    patterned(
       ` (?:(?!\\w+en )${does} ich (?:(?!M?\\d)\\S+ ){0,4}?(?:nicht|nie|niemals|garantiert nicht)|ich ${does} (?:\\S+ ){0,4}?(?:nicht|nie|niemals)|(?:ich ${does}|${does} ich) (?:doch |bestimmt |sicher )?kein\\w*(?! (?:stop\\w*|hebel|ziel|target|leverage))|(?:im|i am|id|i would|i will|ill) (?:definitely |really |just |still )?(?:not|never) (?:ever |gonna |going to |even )?${does}|(?:i wont|wont|i never|never gonna|not gonna|not going to|aint|refuse to|i refuse to) (?:ever |be )?${does}|(?:no way|niemals|nie im leben|auf keinen fall|im leben nicht|never ever|never) (?:dass |that |am |will |would |wuerd\\w* |werd\\w* )?(?:i|im|ich|ill|id)(?: \\S+){0,4}? ${does})(?= )`,
     ),
   NOT_SOLD = refused(SELLS),
@@ -282,15 +283,15 @@ const HELD_ON =
   WISHED =
     'so|also|aber|but|now|jetzt|nur|just|only|sondern|lieber|instead|stattdessen|anyway|egal|ok|okay|mach|machs|please|bitte|nimm|pack|dann|then|get|give|gib|let|lets|set|setz|setze|tell|sag|cancel|storniere?|i want|ich will|i need|ich moechte|id like|moechte?|put|buy|kauf|kaufe|verkaufe?|sell|close|schliesse?|hau|stelle?|stick|throw|lege?|another|noch|me|mir|make|move|take|ziehe?|raus|out|hol|hole|deshalb|deswegen|drum|want|wants|need|brauch\\w*|will|can you|could you|kannst|koennt\\w*|darf ich sie|bring|add|bump|raise|lower|flip|dreh\\w*|turn|go|geh|gehe|bescheid|alert|ping|soll|sollen|aendere?|change|switch|kill|dump|nehme?|do|sobald|wette?|bet|longen|shorten|likewise|flag|notify',
   /** "My cousin runs it at five times": somebody else's trade, and nothing said of one's own. */
-  OTHERS = new RegExp(
+  OTHERS = patterned(
     `${FIRST}(?:my|mein|meine|our|unser|unsere|the|der|die|some|irgendein|a|ein|eine|n|ne) (?:\\S+ ){0,2}?(?:kolleg\\w*|bruder|schwester|mann|frau|sohn|tochter|vater|papa|mama|mutter|onkel|tante|oma|opa|cousin\\w*|nachbar\\w*|chef\\w*|kumpel|freund\\w*|mitbewohner\\w*|brother|sister|wife|husband|son|daughter|dad|mum|mom|uncle|aunt|neighbou?rs?|boss|mates?|friends?|buddy|roommate|roomie|guy|typ|colleague|coworker|dude|kid|partner|ex|nephew|niece|neffe|nichte|schwager|trainer|coach|barber|friseur\\w*|grandma|grandpa|gran)(?= )(?!.* (?:${WISHED}|ich|i|im|id|ill) )`,
   ),
   /** "I bought ten of them last year." */
-  PAST = new RegExp(
+  PAST = patterned(
     `${FIRST}(?:i|ich|we) (?:bought|sold|closed|opened|lost|made|paid|had|was|were|used to|hatte|war|habe?|kaufte|verkaufte|verlor|always|usually|never|nie|dachte|thought|remember|wish|wonder|saw|heard|swore|promised|got|set|put|ordered)(?= )(?!.* (?:${WISHED}|und|and|zu|weg|again|wieder|nochmal|short|long|gern|gerne|bock|wuerd\\w*) )`,
   ),
   /** "What's the least I can put in?" */
-  ASKS = new RegExp(
+  ASKS = patterned(
     `${FIRST}(?:is|ist|isnt|are|does|do i|did|didnt|has|hab ich|habe ich|gibts|gibt es|why|warum|wieso|who|wer|how much|how many|how far|how long|how do|how does|hows|wie viel|wieviel|wie hoch|wie weit|wie lange|wie geht|wie steht|whats|what (?:is|was|would|are|does|do|if)|was (?:ist|waere|war|wuerd\\w*|kostet|passiert|krieg|bringt|macht|mach ich|bekomm|bleibt|heisst|bedeutet|haelt)|(?:could|can|would|will|might) (?:i|it|my|that|this|the)(?: \\S+){0,5} (?:lose|cost me) (?:more|as much|that much|it all|everything)|(?:kann|koennte|koennt|wuerde|verlier\\w*) (?:ich|er|es|das|der|die|mein\\w*)(?: \\S+){0,6} (?:mehr als|so viel|alles)(?: \\S+){0,2} (?:verlieren|kosten)|could i lose|can i lose|kann ich verlieren|wasnt|stimmt|lohnt|muss ich|brauch\\w* ich|should i|soll ich|darf ich(?! sie)|which|welche\\w*)(?= )(?! (?:there )?(?:a way|a chance|any chance|any way))(?!.* (?:so|also|aber|but|now|jetzt|nur|just|only|sondern|lieber|instead|stattdessen|anyway|egal|ok|okay|mach|machs|please|bitte|nimm|pack|dann|then|get|give|gib|let|lets|set|setz|tell|sag|cancel|storniere?|i want|ich will|i need|ich moechte|id like|can you|could you|kannst du|koenntest du|darf ich sie|notify|flag) )`,
   ),
   /** An order that waits and is to stay. */
@@ -301,7 +302,7 @@ const HELD_ON =
     '(?:set|setting|put|putting|mov\\w+|chang\\w+|rais\\w+|lower\\w*|setz\\w*|stell\\w*|leg|lege|schieb\\w*|verschieb\\w*|zieh\\w*|aender\\w*|touch\\w*|fass|fasse)',
   ),
   /** "My old target was 55k before I moved it", "die Hälfte hab ich schon verkauft": it is told, and nobody asks for it. */
-  WAS = new RegExp(
+  WAS = patterned(
     ` (?:(?:my|the|mein\\w*|der|das|old|alte\\w*) (?:\\S+ ){0,2}?(?:target|stop|stopp|ziel|kursziel) (?:\\S+ ){0,2}?(?:was|war|lag|stand|used to be) (?:(?:at|bei|auf|on|mal) )*[ND]\\d+ (?:before|until|till|bis|bevor|ehe|and i|und ich|when|as|wo|da|back then|damals)|(?:hab|habe) ich (?:\\S+ ){0,3}?(?:schon|bereits|damals|gestern|neulich|letzte\\w*) (?:\\S+ ){0,3}?(?:verkauft|gekauft|geschlossen|zugemacht|gesetzt|gestellt|storniert|geloescht|abgestossen|reduziert|halbiert)|i (?:have |had |ve )?already (?:sold|closed|bought|cancelled|canceled|moved|cut|halved|set))(?= )(?!.* (?:noch|again|nochmal|leg|another|more|make|change|raise|lower|move|weiter|den rest|the rest) )`,
   ),
   /** "Then I'll have a look at it", and "for that I'd rather buy grandma flowers". */
@@ -817,11 +818,11 @@ const AFTER = '(?:(?:at|bei|is|auf|of|von|zu|to|a|the|on) )*$',
   TARGET = ' (?:target|tp|take profit|takeprofit|ziel|kursziel) ',
   MOVES = ' (?:(?:by|to|um|auf|another|noch|nochmal|mal|about|unter|below|above|ueber|under|over|a|further|weitere|like|etwa|even) )*$',
   WORDS_BEFORE = {
-    stop: new RegExp(STOP + AFTER),
-    target: new RegExp(TARGET + AFTER),
-    either: new RegExp(`(?:${STOP}|${TARGET})${AFTER}`),
-    rises: new RegExp(` (?:rises?|climbs?|goes up|steigt|hochgeht|pumps?|rallies)${MOVES}`),
-    falls: new RegExp(` (?:drops?|dumps|falls?|goes down|sinkt|faellt|dips?|tanks|crashes|runtergeht)${MOVES}`),
+    stop: patterned(STOP + AFTER),
+    target: patterned(TARGET + AFTER),
+    either: patterned(`(?:${STOP}|${TARGET})${AFTER}`),
+    rises: patterned(` (?:rises?|climbs?|goes up|steigt|hochgeht|pumps?|rallies)${MOVES}`),
+    falls: patterned(` (?:drops?|dumps|falls?|goes down|sinkt|faellt|dips?|tanks|crashes|runtergeht)${MOVES}`),
     /** "Only a quarter goes on": that is what stays. */
     goesOn:
       / (?:leave|leaving|keep|keeping|lass|lasse|behalte?|except|ausser|bis auf) (?:(?:about|only|just|nur|the|die|mir|a|me|with|around|roughly|etwa|ca|last|letzten|noch) )*$/,
@@ -965,7 +966,7 @@ export function passed(
         if (w.is === 'ask') return false;
         const line = w.line.toLowerCase(),
           now = markOf(line),
-          at = new RegExp(` ${/^(?:t|z)/.test(m[1]!) ? 'target' : 'stop'} (\\d+(?:\\.\\d+)?)(%?)(?= |,|$)`).exec(line);
+          at = patterned(` ${/^(?:t|z)/.test(m[1]!) ? 'target' : 'stop'} (\\d+(?:\\.\\d+)?)(%?)(?= |,|$)`).exec(line);
         return (
           !!now &&
           !!at &&

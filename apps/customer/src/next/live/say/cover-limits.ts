@@ -2,13 +2,14 @@
  * What an order can't hold, held against the order that was made of the sentence, whoever read it: a stop that goes along, one of two prices, everything at
  * the price of one, so many "from here" taken for a price, a trade made so big and not bigger by so much. Each of these reads well and is another order.
  */
+import { patterned } from './patterns';
 import type { Market, Said } from '../../plug';
 import type { Heard, Want } from '../../plug/heard';
 import { wordsIn } from './cover';
 import { NAMES } from './cover-lists';
 import { abs, parse, text, toStep, ZERO, type Amount, type Look, type Mine } from './seen';
 
-const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu');
+const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu');
 const baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, '');
 const TRAILS = w(
     'trailing|trail|trails|nachziehende[nrms]?|mitlaufende[nrms]?|(?:stopp?|sl) [^.,;!?]{0,30}(?:follow\\p{L}*|mitlaufen|mitläuft|mitziehen|mitzieht|mitwandern|nachlaufen|move up with|moves up with)',
@@ -41,7 +42,7 @@ export function takenForMoney(look: Look, sentence: string, market: string, doll
     v = parse(dollars),
     fig = text(v).replace('.', '\\.');
   if (costs === null || costs <= ZERO || abs(v - costs) * 4n >= costs) return null;
-  return new RegExp(
+  return patterned(
     `(?<!\\p{L})(?:to|at|hits?|reaches|touches|under|below|above|over|bis|auf|bei|unter|über|zu|erreicht) (?:\\$ ?)?${fig}(?![\\d.,]*\\d|\\p{L}| ?(?:dollars?|bucks|usd|worth|for|für))`,
     'iu',
   ).test(sentence.replace(/[,'](?=\d{3})/g, ''))
@@ -69,8 +70,7 @@ export function within(
     const [a, b] = [two.groups!['a']!, two.groups!['b']!].map((x) => wordsIn(x, all)),
       figs = [a, b].map((x) => (Array.isArray(x) ? x.find((k) => k.fig)?.fig : undefined)),
       there = figs.map(
-        (f) =>
-          !!f && [f.v, ...f.or, f.v * 1000n].some((v) => new RegExp(`(?<![\\d.])${text(v).replace('.', '\\.')}(?![\\d.]|%)`).test(one)),
+        (f) => !!f && [f.v, ...f.or, f.v * 1000n].some((v) => patterned(`(?<![\\d.])${text(v).replace('.', '\\.')}(?![\\d.]|%)`).test(one)),
       );
     if (figs[0] && figs[1] && there.filter(Boolean).length < 2) return ask(`${two.groups!['a']!} or ${two.groups!['b']!}?`);
   }
@@ -86,7 +86,7 @@ export function within(
     const id = /(\S+-(?:PERP|USDC))/.exec(one)?.[1];
     if (
       id &&
-      !new RegExp(`(?<!\\p{L})(?:all|everything|alles|alle) (?:of |in )?(?:my |the |mein\\p{L}* |die )?${NAMES}(?!\\p{L})`, 'iu').test(
+      !patterned(`(?<!\\p{L})(?:all|everything|alles|alle) (?:of |in )?(?:my |the |mein\\p{L}* |die )?${NAMES}(?!\\p{L})`, 'iu').test(
         sentence,
       )
     )

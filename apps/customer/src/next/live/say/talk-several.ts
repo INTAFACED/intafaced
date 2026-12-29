@@ -3,6 +3,7 @@
  * Or the next is said in short: "same for sol, but short", "100 each at 48k, 47k and 46k". The wish is written out the way it stands in the end, before any
  * reader sees it.
  */
+import { patterned } from './patterns';
 import { ONE, ZERO } from './seen';
 import type { Coin, Figure } from './talk-words';
 
@@ -12,11 +13,11 @@ const SO =
     '(?: (?:the|den|die|das|der|dem|my|mein\\w*|bei|beim|on|for|mit|with|in|into|fuer|auf|of|von|vom|do|mach|nimm|take|buy|one|trade|teil|part|bit))*',
   END =
     '(?: (?:please|bitte|pls|though|actually|doch|mal|instead|for now|erstmal|jetzt|now|then|dann|lieber|reicht|genuegt|is enough|is plenty|will do|only|nur|alone|allein|thanks|danke|trade|one|part|teil|order))*(?: [.!,])* $',
-  ONLY = new RegExp(
+  ONLY = patterned(
     `${SO}(?: (?:only|just|nur|bloss|blos|make it|lets|let us|do|mach|keep|behalt|behalte|noch|doch|lieber|the|please|bitte))*? (?:only|just|nur|bloss|blos)(?: (?:do|mach|take|nimm|buy|keep|noch|doch|lieber|please|bitte))*${ART} M(\\d+)${END}`,
   ),
   /** "Three bnb and two litecoin, no, just the two litecoin." */
-  ONLY_SO_MUCH = new RegExp(
+  ONLY_SO_MUCH = patterned(
     `${SO}(?: (?:make it|lets|do|mach|noch|doch|lieber|the|please|bitte))*? (?:only|just|nur|bloss|blos)${ART} ([DN]\\d+)(?: (?:dollars?|bucks|usd|coins?|stueck|worth))?${ART} M(\\d+)${END}`,
   ),
   /** "Vergiss das mit den 40 Dollar": which one that is, comes after it. */
@@ -24,29 +25,29 @@ const SO =
     / (?:[,.;]|and|und)(?: (?:ach|no|nee|and|und))* (?:vergiss|forget|scratch|skip|lass|streich)(?: (?:about|das|the|mit|den|die|thing|one|with|of|dollars?|[DN]\d+))+ $/,
   NOT = [
     // "Forget the sol", "skip silver", "without the eth", "ach ohne sol", "leave the hype alone".
-    new RegExp(
+    patterned(
       `${SO}(?: (?:please|bitte|just|lets|doch|lieber|mal))* (?:forget|scratch|skip|drop|leave out|leave|not|without|ohne|nicht|vergiss|lass|lasse|streich|never mind|nevermind|minus|except|ausser|kein|keine|keinen)(?: (?:about|out|mal|doch|bitte|lieber))*${ART} M(\\d+)(?: (?:weg|out|off|aus|raus|sein|bleiben|in ruhe|fallen|stecken|as it is|wie er ist|wie es ist|alone|be|open|offen|laufen|running))*${END}`,
     ),
     // "Sol doch nicht", "hype lass mal", "ach den eth weglassen".
-    new RegExp(
+    patterned(
       `${SO}${ART} M(\\d+)(?: (?:doch|lieber|lass|lasse|mal|bitte|besser|wir|ich|dann|erstmal|weg|out|sein|aus))* (?:nicht|lass|mal|weg|weglassen|streichen|vergessen|sein|not|out|aus)${END}`,
     ),
   ],
   WHICH =
     '(first|erste\\w*|second|zweite\\w*|third|dritte\\w*|last|letzte\\w*)((?: (?:one|two|beiden|zwei|N\\d+|order|trade|buy|kauf|teil|part|davon|of them|of those))*)',
-  ONLY_WHICH = new RegExp(
+  ONLY_WHICH = patterned(
     `${SO}(?: (?:make it|lets|do|mach|noch|doch|lieber|the|please|bitte))*? (?:only|just|nur|bloss|blos)${ART} ${WHICH}${END}`,
   ),
   NOT_WHICH = [
-    new RegExp(
+    patterned(
       `${SO}(?: (?:please|bitte|just|lets|doch|lieber|mal))* (?:forget|scratch|scrap|skip|drop|leave out|leave|not|without|ohne|nicht|vergiss|lass|lasse|streich|never mind|nevermind)(?: (?:about|out|mal|doch|bitte|lieber))*${ART} ${WHICH}(?: (?:weg|out|off|aus|raus|sein|fallen|stecken|alone|be))*${END}`,
     ),
-    new RegExp(
+    patterned(
       `${SO}${ART} ${WHICH}(?: (?:doch|lieber|lass|lasse|mal|bitte|besser|wir|ich|dann|erstmal|weg|out|sein|aus))* (?:nicht|lass|mal|weg|weglassen|streichen|vergessen|sein|not|out|aus)${END}`,
     ),
   ],
   /** "No, 400 of sol", "make the eth 250", "bei gold lieber schon bei 3680". */
-  OTHER = new RegExp(
+  OTHER = patterned(
     `((?: (?:,|[.;]|no|nee|nein|noe|ne|nah|wait|warte|ach|oh|aeh|uh|actually|sorry|quatsch|hang on|hold on|moment|halt|hmm|rather|i mean|ich meine|make|mach|lieber|doch|but|aber|and|und))+)((?: (?:the|den|die|das|der|dem|my|mein\\w*|bei|beim|on|for|mit|with|in|into|fuer|auf|of|von|vom|at|to|make|make it|mach|lieber|rather|schon|doch|instead|stattdessen|nur|only|just|worth|please|bitte|one|statt|it|soll|should be|be|dollars?|bucks|M\\d+|[DNCSX]\\d+))+)(?: [.!,])* $`,
   ),
   CORRECTS =
@@ -130,10 +131,10 @@ const SAME =
   BUT =
     '((?: (?:but|aber|only|nur|just|with|mit|at|bei|for|fuer|and|und|a|an|einem?|ein|dollars?|bucks|long|short|stop|stopp|sl|target|tp|ziel|hebel|leverage|instead|stattdessen|though|dafuer|als|as|,|[NDCXSR]\\d+))*)',
   AGAIN = [
-    new RegExp(
+    patterned(
       `(?: (?:,|[.;]|and|und|then|dann))+ ${SAME}((?: (?:with|mit|for|fuer|only|nur|but|aber|[ND]\\d+|dollars?|bucks))*?)${WITH} M(\\d+)${BUT}(?: (?:please|bitte|danke|thanks|too|auch))*(?: [.!])* $`,
     ),
-    new RegExp(
+    patterned(
       `(?: (?:,|[.;]|and|und|then|dann))+()(?: (?:my|mein\\w*|bei|beim|for|on|the|den|die|das|dem|der|with|mit|in|auf|fuer))* M(\\d+) ${TOO}${BUT}(?: (?:please|bitte|danke|thanks|too|auch))*(?: [.!])* $`,
     ),
   ],
@@ -227,7 +228,7 @@ function again(text: string, figures: Figure[], same: (a: number, b: number) => 
 /** "For 200", "200 of sol", "sol 200": so many dollars. Two or more orders are written out of it, and each has to say so. */
 function inDollars(text: string, w: string, figures: Figure[]): string {
   if (w[0] !== 'N' || / (?:coins?|stueck|shares?|tokens|units|stk) /.test(text)) return w;
-  return new RegExp(
+  return patterned(
     ` (?:for|fuer|with|mit|total|insgesamt|zusammen|put|steck\\w*|pack|M\\d+) ${w} | ${w} (?:of|in|on|auf|into|worth|total|insgesamt|zusammen|each|jeweils) `,
   ).test(text)
     ? `D${figures.push({ ...figures[Number(w.slice(1))]!, is: 'D' }) - 1}`
@@ -314,7 +315,7 @@ function ladder(given: string, figures: Figure[]): string {
 /** "Half now and half at 47k", "a third at 1700, a third at 1800 and let the rest run": one order for each part. */
 const NOW = '(?:now|jetzt|right now|right away|sofort|gleich|direkt|at market|at the market|immediately|straight away)',
   PIECE = `(?:(?:a |an |the |my |die |den |das |ein |einen |another |andere |other |zweite |second |nochmal |noch |weitere )*(S\\d+|C\\d+|rest|remainder|others?|halbe)(?: (?:of it|davon|of that|of them))?)(?: (?:zu|weg|raus|off))?(?: (?:(?:at|bei|zu|auf|on|when it hits|wenn es|if it hits)(?: (?:about|around|etwa|rund))? ([ND]\\d+)|(${NOW})))(?: (?:zu|weg|raus))?`,
-  PIECES = new RegExp(` ${PIECE}(?: (?:,|and|und|then|dann|aber|but))+ ${PIECE}(?:(?: (?:,|and|und|then|dann|aber|but))+ ${PIECE})?(?= )`),
+  PIECES = patterned(` ${PIECE}(?: (?:,|and|und|then|dann|aber|but))+ ${PIECE}(?:(?: (?:,|and|und|then|dann|aber|but))+ ${PIECE})?(?= )`),
   RUNS =
     /(?: (?:,|and|und|then|dann|aber|but))+ (?:(?:let|lass|leave|keep)(?: (?:the|den|die|das))* (?:rest|remainder)(?: (?:run|laufen|open|offen|on|running|weiterlaufen|stehen|alone|going))*|(?:the |den |der )?(?:rest|remainder) (?:runs|bleibt|laeuft|stays)(?: (?:open|offen|weiter|on))?)(?= )/;
 function inParts(given: string, figures: Figure[]): string {
@@ -590,7 +591,7 @@ function onlyThere(text: string, same: (a: number, b: number) => boolean): strin
   return ` ${[lines[k]!, ...lines.filter((_, a) => a !== k)].join(' and ')} `;
 }
 /** "Statt ada doch avax", "instead of sol take btc": one name in the place of another. */
-const RENAMED = new RegExp(
+const RENAMED = patterned(
   `${SO} (?:statt|anstatt|anstelle von|instead of|in place of)${ART} (M\\d+)(?: ,)?(?: (?:doch|lieber|dann|nimm|take|do|buy|kauf|rather|mach|the|bitte|please|get|make it|in))* (M\\d+)${END}`,
 );
 /** "Close hype instead of eth", "don't close eth, close hype": the one that is meant, without the one that isn't. */

@@ -3,15 +3,16 @@
  * trade", "close it all, coins and trades". And coins brought down to so many: "reduce my BTC coins to 0.002" sells the rest of them, and never 0.002.
  * Which ones they are stands in their account. Every word has to be one of those such a sentence needs; with any other it stays as it was.
  */
+import { patterned } from './patterns';
 import { NAMES } from './cover-lists';
 import { compileSpokenNumbers } from './numbers-spoken';
 import { parse, text, ZERO, type Mine } from './seen';
 import { take } from './talk-words';
 import type { Market } from '../../plug';
 
-const w = (body: string, flags = 'iu'): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, flags),
+const w = (body: string, flags = 'iu'): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, flags),
   baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
-  NAME = new RegExp(`(?<![\\p{L}\\d])(?!coins?(?!\\p{L}))${NAMES}(?![\\p{L}\\d])`, 'giu');
+  NAME = patterned(`(?<![\\p{L}\\d])(?!coins?(?!\\p{L}))${NAMES}(?![\\p{L}\\d])`, 'giu');
 const COIN = w('coins?|münzen?|tokens?|spot(?:[- ]?(?:coins?|münzen|bestand))?|stash|coinbestand|münzbestand'),
   TRADE = w('\\p{L}*trades?|longs?|shorts?|positions?|positionen|bets?|\\p{L}*wetten?'),
   BOTH = w(
@@ -29,17 +30,17 @@ const COIN = w('coins?|münzen?|tokens?|spot(?:[- ]?(?:coins?|münzen|bestand))?
 const lines = (of: readonly string[]): string => of.join(', ').replace(/, (?=[^,]*$)/u, ' and ');
 
 /** What is sold where so many are to be left. */
-const DOWN_TO = new RegExp(
+const DOWN_TO = patterned(
   `^(?:(?:please|bitte|hey|ok|now|jetzt|so)[, ]+)*(?:(?:reduce|bring|trim|cut|lower|shrink|take|get|scale|reduzier(?:e|en)?|verringer(?:e|n)?|verkleiner(?:e|n)?|senk(?:e|en)?|kürz(?:e|en)?|bring(?:e|en)?|fahr(?:e|en)?) )?(?:(?:my|the|mein(?:e[nmrs]?)?|die|den|das) )?(?<kind>(?:spot|real|actual|echte[nrs]?)[- ])?(?<x>${NAMES})(?<coins>[- ](?:coins?|münzen|spot|bestand|coinbestand|münzbestand|holdings?|stash))?(?: (?:back|down|runter|zurück))? (?:to|auf)(?: just| only| nur)? (?<n>\\d[\\d.,]*\\d|\\d)(?: (?:coins?|münzen|stück|\\p{L}{2,6}))?(?<v>(?: (?:reduzieren|verringern|verkleinern|senken|kürzen|runter|runterfahren|bringen|down|please|bitte|zurückfahren))*)[\\s.!]*$`,
   'iu',
 );
 /** "Von meinen acht Hype bitte nur zwei behalten", "keep only 2 of my 8 Hype coins": the others go. */
 const KEEP_SO_MANY: readonly RegExp[] = [
-  new RegExp(
+  patterned(
     `^(?:(?:please|bitte|just|ich will|i want to|i[’']ll|let[’']s) )*(?:keep|hold|behalte?|lass) (?:only |just |nur |bitte )*(?<n>\\d[\\d.,]*) (?:of|von) (?:my|mein\\p{L}*) (?:(?<m>\\d[\\d.,]*) )?(?:spot |real )?(?<x>${NAMES})(?:[- ](?:coins?|münzen))?(?:,? (?:and |und )?(?:sell|dump|verkauf\\p{L}*) (?:the |den |die )?(?:rest|others?))?[\\s.!]*$`,
     'iu',
   ),
-  new RegExp(
+  patterned(
     `^(?:von|of) (?:my|mein\\p{L}*) (?:(?<m>\\d[\\d.,]*) )?(?<x>${NAMES})(?:[- ](?:coins?|münzen))?,? (?:(?:bitte|nur|only|just|please|will ich|möchte ich|i want to|noch|keep) )+(?<n>\\d[\\d.,]*)(?: (?:behalten|haben|halten|keep))?[\\s.!]*$`,
     'iu',
   ),

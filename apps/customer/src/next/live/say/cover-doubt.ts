@@ -2,20 +2,21 @@
  * An order that stands and goes against one word of its sentence: the margin taken for the whole size, a profit that became a stop, a quarter of nobody
  * knows what, coins that were not to be touched. Nothing here makes an order; it only asks.
  */
+import { patterned } from './patterns';
 import type { Market } from '../../plug';
 import type { Against } from './cover-against';
 import { NAMES } from './cover-lists';
 import { said as basesIn } from './cover-pick';
 import { mul, parse, text, ZERO, type Look, type Mine } from './seen';
 
-const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
+const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
   baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
   FIG = '\\d[\\d.,]*\\d|\\d',
   MARGIN = '(?:margin|marge|sicherheit|collateral)',
   COIN = '(?:coins?|münzen|spot|bestand)',
   TRADE = '(?:trade|position|long|short|bet|wette)',
   MY = '(?:the |my |any |den |die |das |meine[nr]? )?';
-const AS_MARGIN = new RegExp(
+const AS_MARGIN = patterned(
     `(?<!\\p{L})${MARGIN}(?: (?:of|von|at|is|:))? ?\\$? ?(?<a>${FIG})(?!\\d|x|%)|\\$? ?(?<b>${FIG}) ?(?:\\$|dollars?|bucks)? (?:of |in |as |als )?${MARGIN}(?!\\p{L})`,
     'iu',
   ),
@@ -42,21 +43,21 @@ const AS_MARGIN = new RegExp(
 /** "Leave just Tesla and Gold open", "bis auf Tesla und Gold": those stay. */
 const ONE_OF_THEM = `${NAMES}(?:[- ](?:trades?|positions?|longs?|shorts?))?`,
   THEIRS = '(?:(?:my|the|mein(?:e[nmrs]?)?|die|den|das|dem|der) )?',
-  STAYS = new RegExp(
+  STAYS = patterned(
     `(?<!\\p{L})(?<!(?:not|nicht|don[’\\x27]?t) )(?:lass(?:e|en|t)?|behalte?n?|leave|keep|except(?: for)?|apart from|besides|außer|ausser|bis auf) (?:(?:just|only|nur|bloß|both|beide[n]?|bitte|please|mir) )*${THEIRS}(?<x>${ONE_OF_THEM}(?:(?:, and |, | and | und | & )${THEIRS}${ONE_OF_THEM})*)(?! (?:raus|zu|gehen|go|weg|los|fallen|verkaufen|schließen|schliessen|close|coins?|münzen|spot|trade|long|short))(?!\\p{L})`,
     'giu',
   ),
-  AS_TARGET = new RegExp(
+  AS_TARGET = patterned(
     `(?<!\\p{L})(?:target|(?:kurs)?ziel|take profit|tp)(?: (?:bei|at|auf|of|is|plus|to|von))* ?[$+]? ?(?<n>${FIG})(?!\\d)`,
     'iu',
   ),
-  AS_STOP = new RegExp(`(?<!\\p{L})(?:stopp?(?: loss)?|sl)(?: (?:bei|at|auf|of|is|minus|to|von))* ?[$–−-]? ?(?<n>${FIG})(?!\\d)`, 'iu'),
+  AS_STOP = patterned(`(?<!\\p{L})(?:stopp?(?: loss)?|sl)(?: (?:bei|at|auf|of|is|minus|to|von))* ?[$–−-]? ?(?<n>${FIG})(?!\\d)`, 'iu'),
   ASKS_WHEN =
     /(?<!\p{L})(?:wann|when|wo|where|ob|whether) (?:[^,;.]* )?(?:liquidiert|liquidated|geschlossen|closed|zugemacht|stopped out|ausgestoppt)(?!\p{L})/iu,
   ALL_N =
     /(?<!\p{L})(?:all|alle)(?: of)?(?: my| the| meine[rn]?| der)? (?<n>[2-9]|two|three|four|five|six|seven|eight|nine|zwei|drei|vier|fünf|sechs|sieben|acht|neun)(?: open| offenen?)? (?:trades|positions|positionen)(?!\p{L})/iu,
   COUNTS = ['2|two|zwei', '3|three|drei', '4|four|vier', '5|five|fünf', '6|six|sechs', '7|seven|sieben', '8|eight|acht', '9|nine|neun'].map(
-    (c) => new RegExp(`^(?:${c})$`, 'iu'),
+    (c) => patterned(`^(?:${c})$`, 'iu'),
   ),
   SAFER = w(
     'margin\\p{L}*|marge|collateral|sicherheit\\p{L}*|safety|safer|sicherer|polster\\p{L}*|puffer|cushion\\p{L}*|buffer|behind|dahinter|hinter|back(?:ing|up)?|unterfütter\\p{L}*|breathing|luft|liquidat\\p{L}*|liq|room|spielraum|reserve|cover|deckung|strengthen|stärk\\p{L}*|stütz\\p{L}*|support',
@@ -77,7 +78,7 @@ const ONE_OF_THEM = `${NAMES}(?:[- ](?:trades?|positions?|longs?|shorts?))?`,
   DOLLARS = /\$|(?<!\p{L})(?:dollars?|bucks|worth|usdc?)(?!\p{L})/iu;
 
 /** "100 Link", and neither "100 Link coins" nor "$100 Link". */
-const SO_MANY_OF = new RegExp(
+const SO_MANY_OF = patterned(
   `(?<![\\d.,$€%])(?<n>${FIG}) (?=${NAMES}(?!\\p{L})(?!s?[- ](?:coins?|shares?|aktien?|münzen|tokens?|stück|contracts?|barrels?|ounces?)))`,
   'giu',
 );
@@ -163,7 +164,7 @@ export function doubt(
   if (much && price && !DOLLARS.test(sentence)) {
     const n = parse(much[2]!),
       // In figures: "a hundred of Link" is money to everybody.
-      of = [...sentence.matchAll(new RegExp(`(?<![\\d.,$€%])(?<n>${FIG}) (?:of|von) (?:the |some )?(?=${NAMES}(?!\\p{L}))`, 'giu'))],
+      of = [...sentence.matchAll(patterned(`(?<![\\d.,$€%])(?<n>${FIG}) (?:of|von) (?:the |some )?(?=${NAMES}(?!\\p{L}))`, 'giu'))],
       same = of.some((m) => /^\d+(?:\.\d+)?$/.test(plain(m.groups!['n']!)) && parse(plain(m.groups!['n']!)) === n),
       // "Ether, say fifty".
       say = /(?<!\p{L})(?:say|sagen wir(?: mal)?) (?:\p{L}+|\d[\d.,]*)[\s.!?]*$/iu.test(sentence) && / \$[\d.]+$/.test(lines[0]!);

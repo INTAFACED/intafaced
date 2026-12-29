@@ -3,13 +3,14 @@
  * "both of it out, the bet and the coins". What stays and what goes is read off the words beside each, and any word that is none of that leaves the sentence
  * as it was.
  */
+import { patterned } from './patterns';
 import type { Market } from '../../plug';
 import { NAMES } from './cover-lists';
 import type { Mine } from './seen';
 import { take } from './talk-words';
 
 const baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
-  whole = (body: string): RegExp => new RegExp(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, 'giu');
+  whole = (body: string): RegExp => patterned(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, 'giu');
 type Mark = 'C' | 'T' | 'G' | 'S' | 'B' | 'X';
 /** The longer ones first: each takes its words out of the sentence. */
 const WORDS: readonly (readonly [Mark, RegExp])[] = [
@@ -24,7 +25,7 @@ const FILL = whole(
   'the|my|a|an|of|it|its|that|this|on|in|for|from|and|but|while|though|just|only|please|now|today|i|want|would|like|to|me|is|are|be|will|die|der|das|den|dem|des|mein(?:e[nmrs]?)?|ein(?:e[nmrs]?)?|von|vom|am|bei|beim|im|und|aber|doch|nur|bitte|jetzt|heute|mal|ich|möchte|will|mach(?:e|en)?|ist|sind|part|teil|side|stuff|completely|komplett|ganz|again|ok|okay|yes|ja|so|then|dann|auch|too|all|alles?',
 );
 /** "Sell the SOL trade, I mean the coins, not the trade": what was said last. */
-const I_MEAN = new RegExp(
+const I_MEAN = patterned(
   `^(?<v>[^,;.!?–—\\d]{3,60}?)(?:,| ?[–—]|\\.| -)? (?:(?:no|nee|nein|sorry|wait|actually|quatsch|ach|i mean|i meant|ich meine|ich meinte|meine|rather|or rather|oder besser|besser gesagt)[, ]+)+(?:(?:sell|close|verkauf(?:e|en)?|schließ(?:e|en)?) )?(?:the |my |die |den |meine[n]? )?(?:${NAMES}[- ])?(?<k>coins?|münzen|spot|trade|position|long|short|bet|wette)(?:,? (?:and )?(?:not|nicht) (?:the |my |die |den |meine[n]? )?(?:${NAMES}[- ])?(?:coins?|münzen|spot|trade|position|long|short|bet|wette))?(?:,? (?:that[’\\x27]?s what i mean|sorry|please|bitte|verkaufen|schließen|zu))*[\\s.!]*$`,
   'iu',
 );
@@ -32,7 +33,7 @@ const I_MEAN = new RegExp(
 export function kinds2(s: Mine, all: readonly Market[], sentence: string): string {
   if (s.unread || s.coinsUnread || sentence.length > 160 || /\d|\?\s*$|%/.test(sentence)) return sentence;
   const names = [
-      ...sentence.matchAll(new RegExp(`(?<![\\p{L}\\d])(?!(?:coins?|tokens?|spot)(?!\\p{L}))${NAMES}(?![\\p{L}\\d])`, 'giu')),
+      ...sentence.matchAll(patterned(`(?<![\\p{L}\\d])(?!(?:coins?|tokens?|spot)(?!\\p{L}))${NAMES}(?![\\p{L}\\d])`, 'giu')),
     ].map((m) => m[0]),
     named = new Set(names.flatMap((x) => take(`my ${x}`, all).coins.flatMap((c) => c.ms.map((m) => baseOf(m.id))))),
     both = s.pos.filter((p) => s.coins.some((c) => baseOf(c.market) === baseOf(p.market))),

@@ -2,6 +2,7 @@
  * The answers under a question are whole orders, one press away. "Sell half my Ether at 1,700": coins or trade? Whichever it is, it is sold at 1,700. An
  * answer that leaves out a figure of the sentence gets it back, and where it has no place in it, the answer isn't offered.
  */
+import { patterned } from './patterns';
 import type { Market } from '../../plug';
 import type { Heard } from '../../plug/heard';
 import type { Draft } from '../../plug';
@@ -48,7 +49,7 @@ export function whole(s: Mine, look: Look, all: readonly Market[], sentence: str
   const kept = JSON.stringify(heard.wants.map((w) => (w.is === 'ask' ? w.next : w.line))),
     baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
     forgot = take(sentence, all).coins.some(
-      (c) => c.ms.length > 0 && !c.ms.some((m) => new RegExp(`(?<![A-Z\\d])${baseOf(m.id)}(?![A-Z\\d])`, 'i').test(kept)),
+      (c) => c.ms.length > 0 && !c.ms.some((m) => patterned(`(?<![A-Z\\d])${baseOf(m.id)}(?![A-Z\\d])`, 'i').test(kept)),
     );
   if (forgot) return { ...heard, wants: heard.wants.map((w) => (w.is === 'ask' && WHICH.test(w.words) ? { ...w, next: [] } : w)) };
   return { ...heard, wants: heard.wants.map((w) => (w.is === 'ask' && WHICH.test(w.words) ? { ...w, next: w.next.flatMap(fitted) } : w)) };

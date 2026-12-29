@@ -3,6 +3,7 @@
  * in the same way: what both say is offered, what only one of them says is offered only if it is sure enough, and the rest is a question. The model
  * writes no amount of its own. It points at the figures of the sentence, and the strict reader makes the order of them.
  */
+import { patterned } from './patterns';
 import type { Market, MarketId } from '../../plug';
 import type { Heard, Want } from '../../plug/heard';
 import { ONE, parse, type Look, type Mine } from './seen';
@@ -307,7 +308,7 @@ const ONE_WISH = [
     'set the leverage of M\\d+ to X\\d+',
   ].join('|'),
   WHOLE = [
-    new RegExp(`^ (?:${ONE_WISH})(?:(?: (?:and|,|then))+ (?:${ONE_WISH}))+ (?:\\. )?$`),
+    patterned(`^ (?:${ONE_WISH})(?:(?: (?:and|,|then))+ (?:${ONE_WISH}))+ (?:\\. )?$`),
     /^ set the stop of M\d+ to N\d+ and the target to N\d+ (?:\. )?$/,
     /^ (?:if|when|once|as soon as|wenn|sobald|falls) M\d+ (?:(?:hits|reaches|gets|goes|falls|drops|rises|climbs|to|at|below|under|above|over|auf|unter|ueber|down|up) )+[NDC]\d+ (?:(?:faellt|steigt|ist|geht) )?, close my M\d+ (?:\. )?$/,
     /^ (?:sell|close|verkauf|verkaufe|schliess|schliesse) (?:my |mein\w* )?M\d+ (?:when|if|once|wenn|sobald|falls) (?:it|es|er|sie|der kurs|the price) (?:um |by )?(?:(?:rises|falls|drops|climbs) (?:by )?C\d+|C\d+ (?:steigt|faellt)) (?:\. )?$/,

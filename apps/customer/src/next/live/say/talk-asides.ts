@@ -2,6 +2,7 @@
  * Words and figures that look like part of a trade and are none, or stand for something said a moment ago: the year in "bought it in 2021", "so I can stop
  * worrying", the second distance of "up five percent or down three", "swap those two amounts". Put right before any reader sees the sentence.
  */
+import { patterned } from './patterns';
 import { ONE } from './seen';
 import type { Figure, Taken } from './talk-words';
 
@@ -26,7 +27,7 @@ const WHAT = '(?:stops?|stopp?s?|stop loss|sl|targets?|ziele?|kursziele?|tp|take
     '(?: (?:bitte|please|alone|as is|as it is|as they are|as they were|where it is|where they are|in|on|in place|there|untouched|unchanged|drin|drinlassen|drinnen|drauf|stehen|stehenlassen|unveraendert|so|wie er ist|wie es ist|wie sie sind|wo er ist|wo es ist|da|dran|in ruhe|though|tho|mal|aber|trotzdem|genau|exactly|laufen|weiterlaufen|running|open|offen|run|be))*',
   ON = `(?: (?:on|of|for|from|bei|beim|von|vom|auf|in|fuer)(?: ${OWN})*(?: (?:M\\d+|one|ones|open one|rest|trade|position|longs?|shorts?))+)?`,
   /** "Don't touch the stop on the open one", "aber das Kursziel bitte drinlassen", "and leave my stop where it is": what stays as it is. */
-  STAYS = new RegExp(
+  STAYS = patterned(
     `(?: ,)?(?: (?:and|und|but|aber|only|nur|just|bitte|please|also|dabei))*(?: (?:dont|do not|never) (?:touch|change|move|mess with)(?: ${OWN})*(?: M\\d+)? (${WHAT})${ON}| (?:leave|keep|lass|lasse|belass\\w*)(?: (?:bitte|mal|aber))*(?: ${OWN})+(?: M\\d+)? (${WHAT})${ON}${THERE}| (?:den|der|die|das|mein\\w*|the|my) (${WHAT})${ON}(?: (?:bitte|soll\\w*|aber|auch|so|noch))* (?:drinlassen|drin lassen|stehen lassen|stehenlassen|dranlassen|so lassen|lassen|bleibt|bleiben|nicht anfassen|nicht aendern|nicht anruehren|unveraendert lassen|stays?|can stay|should stay)${THERE})(?= (?:[,.!?]|$|and|und|because|weil))`,
   ),
   ALL_OF = / (?:all|everything|alle\w*|alles|both|beide\w*|each|jede\w*|every|rest|only|nur|just) /,
@@ -40,7 +41,7 @@ export const saidIn = (sentence: string, taken: Taken): Taken =>
 function unkept(given: string): string {
   // "Bump the target to 55k, actually leave the target alone."
   let text = given.replace(
-    new RegExp(
+    patterned(
       `(?: ,)?(?: (?:and|und|then|dann))* (?:set|put|move|bump|raise|lower|bring|push|change|setz\\w*|zieh\\w*|schieb\\w*|leg\\w*|mach\\w*|nimm)(?: ${OWN})* (stop|stopp|target|ziel|tp|sl)(?: (?:up|down|hoch|runter|rauf|to|auf|at|bei|zu))* [NDC]\\d+(?: ,| \\.)?(?: (?:actually|no|nee|nein|wait|warte|ach|oh|doch|hmm|nah|sorry|aber|but|or|oder|ne|eigentlich|,))+ (?:leave|keep|lass|lasse|dont touch|forget|vergiss)(?: ${OWN})* \\1${THERE}(?= (?:[,.!?]|$|and|und))`,
     ),
     '',
@@ -52,12 +53,12 @@ function unkept(given: string): string {
           ? 'stop'
           : /^(?:t|z|kurs)/.test(w)
             ? 'target'
-            : new RegExp(`^(?:${LEVER})`).test(w)
+            : patterned(`^(?:${LEVER})`).test(w)
               ? 'leverage'
               : w.slice(0, 5),
       left = `${text.slice(0, m.index)}${text.slice(m.index + m[0].length)}`,
       what = kind((m[1] ?? m[2] ?? m[3])!),
-      others = [...left.matchAll(new RegExp(` (${WHAT})(?= )`, 'g'))].map((x) => kind(x[1]!));
+      others = [...left.matchAll(patterned(` (${WHAT})(?= )`, 'g'))].map((x) => kind(x[1]!));
     // The same thing said to change and to stay is not clear, unless it is another trade's.
     if ((!others.includes(what) || / M\d| ones? /.test(`${m[0]} `)) && / (?:M\d+|[ND]\d+) /.test(left) && ACTING.test(left)) text = left;
   }
@@ -69,12 +70,12 @@ function unkept(given: string): string {
   // "Halt den sol short, aber mach btc und eth zu", "close btc and eth but hold the sol short".
   const HOLDS =
       '(?:halt|halte|hold|hold on to|hang on to|keep|behalte?|lass|lasse|leave)(?: (?:the|my|den|die|das|dem|mein\\w*|bitte|erstmal|just|only|mal))* (M\\d+)(?: (?:long|short|trade|position|one|offen|open|laufen|running|run|alone|in ruhe|as it is|as is|drin|weiterlaufen|be|on|weiter|stehen))*',
-    first = new RegExp(`^((?: (?:ok|okay|so|please|bitte|also|hey|,))*) ${HOLDS}(?: (?:,|[.;]|and|und|but|aber|nur|only|just))+(?= )`).exec(
+    first = patterned(`^((?: (?:ok|okay|so|please|bitte|also|hey|,))*) ${HOLDS}(?: (?:,|[.;]|and|und|but|aber|nur|only|just))+(?= )`).exec(
       text,
     ),
     last = first
       ? null
-      : new RegExp(
+      : patterned(
           `(?: (?:,|[.;]|and|und|but|aber|nur|only|just))+ ${HOLDS}(?=(?: (?:please|bitte|though|for now|erstmal))*(?: [.!])* $)`,
         ).exec(text),
     held = first ?? last;
@@ -127,7 +128,7 @@ export function plainer(given: Taken): Taken {
   );
   // "So I can stop checking my phone": nothing about a stop.
   text = text
-    .replace(new RegExp(`(?<! (?:my|the|a|den|der|dem|mein\\w*|put|set)) stop (${DOING})(?= )`, 'g'), ' quit $1')
+    .replace(patterned(`(?<! (?:my|the|a|den|der|dem|mein\\w*|put|set)) stop (${DOING})(?= )`, 'g'), ' quit $1')
     .replace(/ stop (?:the|this) (?:bleeding|madness|pain|nonsense|drama|rot)(?= )/g, ' ');
   // "I'm short on time", "long day": no trade each way.
   text = text
@@ -215,25 +216,25 @@ export function plainer(given: Taken): Taken {
       THREE = '(?:three times|triple|dreifach\\w*|dreimal|dreier)',
       were = [...text.matchAll(/ X(\d+)(?= )/g)],
       lever = (hit: string): string =>
-        ` X${figures.push({ is: 'X', v: (new RegExp(` ${THREE}(?= |$)`).test(hit) ? 3n : 2n) * ONE, or: [] }) - 1}`;
+        ` X${figures.push({ is: 'X', v: (patterned(` ${THREE}(?= |$)`).test(hit) ? 3n : 2n) * ONE, or: [] }) - 1}`;
     if (were.length < 2)
       for (const of of [
-        new RegExp(
+        patterned(
           ` (?:(?:keep|make|do|have|lets have|leave|mach|nimm) (?:it |that |es |das )?(?:at |to |with |auf |mit )?)?(?:${TWO}|${THREE}) (?:is|are|will be|reicht|genuegt|langt|ist)(?: (?:plenty|enough|fine|good|ok|okay|genug|gut|mir|voellig|auch|do|does it))*(?= (?:[,.!?]|$|and|und))`,
           'g',
         ),
-        new RegExp(
+        patterned(
           ` (?:(?:leverage|hebel|hebeln|geared|gehebelt|turn the leverage|bring the leverage|take the leverage|leverage down|leverage up)(?: (?:down|up|runter|rauf|it|of|von|at|to|auf|mit|um|das|die|sache))* (?:${TWO}|${THREE})|(?:zu |auf |mit )?(?:${TWO}|${THREE}) (?:hebeln|leveraged|geared|zaehlen|gerechnet))(?= )`,
           'g',
         ),
         ...(were.length
           ? [
-              new RegExp(
+              patterned(
                 ` (?:keep|make|do|leave|mach|nimm) (?:it |that |es |das )?(?:at |to |with |auf |mit )?(?:${TWO}|${THREE})(?= (?:[,.!?]|$))`,
                 'g',
               ),
             ]
-          : [new RegExp(` (?:zu|einfach mal|at) (?:${TWO}|${THREE})(?= (?:[,.!?]|$))`, 'g')]),
+          : [patterned(` (?:zu|einfach mal|at) (?:${TWO}|${THREE})(?= (?:[,.!?]|$))`, 'g')]),
       ])
         text = text.replace(of, lever);
   }
@@ -246,7 +247,7 @@ export function plainer(given: Taken): Taken {
   const MOVES =
     '(?:falls?|drops?|rises?|climbs?|goes up|goes down|gains?|loses?|gets to|is up|is down|faellt|steigt|sinkt|verliert|gewinnt)';
   text = text.replace(
-    new RegExp(
+    patterned(
       `( ${MOVES}(?: by| um)? C\\d+(?: ,)?) (or|oder) (?:if|when|wenn|falls|sobald) (?:it|he|she|er|es|sie|der|die|das)(?= ${MOVES}(?: by| um)? [CN]\\d+ )`,
     ),
     '$1 $2',
@@ -296,7 +297,7 @@ export function plainer(given: Taken): Taken {
       small = (n: string): boolean => figures[Number(n)]!.v <= 50n * ONE;
     text = text
       .replace(
-        new RegExp(
+        patterned(
           ` C(\\d+)((?: ,)?(?: ${WAY})+) N(\\d+)(?= (?:${WAY} ?)*(?:[,.!?] ?)*$| (?:either|percent|prozent|please|bitte|on|bei|for|fuer|in|way|then|dann|and|und) )`,
           'g',
         ),
@@ -308,7 +309,7 @@ export function plainer(given: Taken): Taken {
             : hit,
       )
       .replace(
-        new RegExp(` (${WAY}) N(\\d+)((?: ,)?(?: ${WAY})+) C(\\d+)(?= )`, 'g'),
+        patterned(` (${WAY}) N(\\d+)((?: ,)?(?: ${WAY})+) C(\\d+)(?= )`, 'g'),
         (hit, w: string, a: string, mid: string, b: string) =>
           told &&
           / (?:or|oder|and|und) /.test(`${mid} `) &&
@@ -460,7 +461,7 @@ export function plainer(given: Taken): Taken {
         '(?:[,.;] )?(?:(?:no|nee|nein|sorry|wait|warte|aeh|aehm|uh|um|quatsch|ach|i|ich|actually|,|halt|oh|the|den|das|a) )*(?:mean|meant|meine|meinte)(?: (?:the|a|an|den|das|der|as|als))*',
       kind = (w: string): string => (w.startsWith('s') ? 'stop' : 'target');
     text = text.replace(
-      new RegExp(` (?:${END}${ON}${AT} ([NCD]\\d+)|([NCD]\\d+) ${END}${ON}) ${SORRY} ${END}(?:${AT} ([NCD]\\d+))?(?= )`),
+      patterned(` (?:${END}${ON}${AT} ([NCD]\\d+)|([NCD]\\d+) ${END}${ON}) ${SORRY} ${END}(?:${AT} ([NCD]\\d+))?(?= )`),
       (hit, a?: string, m1?: string, f?: string, g?: string, b?: string, m2?: string, c?: string, to?: string) =>
         kind((a ?? b)!) !== kind(c!) ? ` ${kind(c!)}${m1 ?? m2 ?? ''} ${(to ?? f ?? g)!}` : hit,
     );
@@ -922,7 +923,7 @@ const SMALL = new Set(
     ),
   ),
   /** Words that could belong to the trade or change what was said before. */
-  TRADES = new RegExp(
+  TRADES = patterned(
     ' (?:buy|sell|long|short|close|open|order|bid|stop\\w*|stopp\\w*|target\\w*|ziel\\w*|tp|sl|limit|leverage|\\w*hebel\\w*|margin|marge|cancel|storn\\w*|loesch\\w*|flip|turn|dreh\\w*|raise|lower|move|set|setz\\w*|put|add|get|take|cut|reduce\\w*|reduzier\\w*|trim|hal[fv]\\w*|haelfte|halb\\w*|quarter\\w*|viertel\\w*|third|drittel|everything|every|each|all|alles|alle\\w*|both|beid\\w*|jeweils|jede\\w*|rest|remaining|remainder|same|gleich\\w*|risk\\w*|risiko|riskier\\w*|profit\\w*|loss\\w*|gewinn\\w*|verlust\\w*|verlier\\w*|lose|entry|einstand|einstieg\\w*|break|breakeven|market|markt|price|preis\\w*|kurs\\w*|spot|coins?|stueck|worth|free|frei\\w*|cash|available|balance|alert|alarm|ping|tell|know|notify|bescheid|melde?|sag|kauf\\w*|verkauf\\w*|schliess\\w*|hol\\w*|nimm|nehm\\w*|pack\\w*|steck\\w*|leg|lege\\w*|zieh\\w*|verschieb\\w*|erhoeh\\w*|senk\\w*|raus|rein|out|into|in to|no|not|dont|doesnt|didnt|nicht\\w*|kein\\w*|nee|nein|noe|wait|warte|actually|sorry|make|mach\\w*|lieber|instead|statt|anstatt|sondern|only|nur|but|aber|if|wenns?|whens?|whenever|that|stock|token|aktie|fall|sobald|falls|once|unless|until|till|bis|leave|lass\\w*|keep|behalt\\w*|doch|rather|mean|meine ich|meinte|scratch|forget|vergiss|never|nie|up|down|hoch|runter|minus|plus|above|below|over|under|ueber|unter|times|mal|fach|x|double\\w*|triple\\w*|doppel\\w*|verdopp\\w*|more|mehr|less|weniger|another|noch|extra|total|insgesamt|say|says|said|sagt|sagte|meint|told|thinks|glaubt|will|want|wants|moechte\\w*|would|wuerd\\w*|need|brauch\\w*|please|bitte|both|one|ones|instead|please|and out|zurueck|back) ',
   );
 /** The wish without remarks that have nothing to do with it: "my car takes 60 litres so I feel it at the pump". Null: there are none. */

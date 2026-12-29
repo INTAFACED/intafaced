@@ -3,34 +3,35 @@
  * put behind a new trade, a trade named inside its own condition ("if my Bitcoin trade loses 30 percent of its margin get me out"), and a word taken back
  * ("one share, not one, two"). Each is put in plain words, and only where every word that is left has its place.
  */
+import { patterned } from './patterns';
 import { NAMES } from './cover-lists';
 import { NUMBER } from './cover-number';
 import { ownMoney } from './cover-own';
 import { steps } from './cover-steps';
 
-const re = (body: string, flags = 'iu'): RegExp => new RegExp(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, flags),
+const re = (body: string, flags = 'iu'): RegExp => patterned(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, flags),
   names = (sentence: string): string[] =>
-    [...sentence.replace(new RegExp(`(?<![\\p{L}\\d])(?!coins)(${NAMES})s(?!\\p{L})`, 'giu'), '$1').matchAll(re(NAMES, 'giu'))].map(
+    [...sentence.replace(patterned(`(?<![\\p{L}\\d])(?!coins)(${NAMES})s(?!\\p{L})`, 'giu'), '$1').matchAll(re(NAMES, 'giu'))].map(
       (m) => m[0],
     ),
   COIN = /(?<!\p{L})(?:coins?|münzen|spot|tokens?|real|actual|echte\p{L}*|physical)(?!\p{L})/iu;
 
 /** "One share, not one, two": the second one counts. */
-const NOT_THIS = new RegExp(`,? (?:no,? )?(?:not|nicht) (?<a>${NUMBER}),? (?:(?:but|sondern) )?(?<b>${NUMBER})[\\s.!]*$`, 'iu');
+const NOT_THIS = patterned(`,? (?:no,? )?(?:not|nicht) (?<a>${NUMBER}),? (?:(?:but|sondern) )?(?<b>${NUMBER})[\\s.!]*$`, 'iu');
 function corrected(sentence: string): string {
   const m = NOT_THIS.exec(sentence)?.groups;
   if (!m) return sentence;
   const a = m['a']!.trim(),
     b = m['b']!.trim(),
     before = sentence.slice(0, NOT_THIS.exec(sentence)!.index),
-    found = [...before.matchAll(new RegExp(`(?<![\\p{L}\\d.,])${a.replace(/\./g, '\\.')}(?![\\p{L}\\d])`, 'giu'))];
+    found = [...before.matchAll(patterned(`(?<![\\p{L}\\d.,])${a.replace(/\./g, '\\.')}(?![\\p{L}\\d])`, 'giu'))];
   return found.length === 1 && a !== b ? before.replace(found[0]![0], b) : sentence;
 }
 
 const KIND = '(?<k>long|short|trade|position|bet|wette)',
   WHEN = '(?<w>if|when|once|as soon as|wenn|sobald|falls)',
   /** "If my Bitcoin trade loses …", "wenn ich beim Bitcoin-Long … verliere". */
-  INSIDE = new RegExp(
+  INSIDE = patterned(
     `(?<!\\p{L})${WHEN} (?<i>ich (?:bei|mit|in) (?:meinem |dem )?|ich beim |(?<b>beim |bei (?:meinem |dem )?))?(?:(?:my|the|mein\\p{L}*|der|die|das) )?(?<x>${NAMES})[- ]${KIND}(?!\\p{L})`,
     'iu',
   );
@@ -44,12 +45,12 @@ function lifted(sentence: string): string {
 }
 
 /** "Sell 0.4 of my real Ether coins, the Ether long let run": what stays as it is says no more than that. */
-const STAYS = new RegExp(
+const STAYS = patterned(
   `(?:,|;| [–—-])? ?(?:(?:and|und|but|aber) )?(?:(?:leave|leaving|keep|keeping|let|letting|lass(?:e|t)?) (?:my |the |den |meinen |mein |das )?(?<x>${NAMES})[- ](?:long|short|trade)(?: (?:alone|open|running|run|laufen|offen|in ruhe|untouched|stehen|weiterlaufen|as it is))+|(?:my |the |den |meinen |mein |der |das )(?<y>${NAMES})[- ](?:long|short|trade) (?:(?:lass(?:e)?|bleibt|stays|soll|kann|keeps)(?: (?:laufen|offen|open|weiter|weiterlaufen|stehen|running|bleiben|as it is))*))[\\s.!]*$`,
   'iu',
 );
 /** "Close only the Bitcoin long, my 0.003 real BTC coins stay". */
-const COINS_STAY = new RegExp(
+const COINS_STAY = patterned(
   `(?:,|;|:) ?(?:(?:and|und|but|aber) )?(?:(?:leave|leaving|keep|keeping|lass(?:e|t)?|behalte?) )?(?:my|the|meine|die) (?:(?:${NUMBER}|real|actual|spot|physical|own|echten?|eigenen) )*(?:${NAMES}[- ])?(?:coins?|münzen)(?: (?:stay|stays|alone|untouched|put|where they are|bleiben|liegen|in ruhe|behalte ich|behalten|as they are|sollen|unberührt|unangetastet|da|dort|remain))+[\\s.!]*$`,
   'iu',
 );
@@ -67,7 +68,7 @@ function kept(whole: string): string {
 }
 
 /** "Put $300 of margin behind a 5x ZEC short stopping out at 860 and targeting 710". */
-const BEHIND = new RegExp(
+const BEHIND = patterned(
   `^(?:please |bitte )?(?:(?:put|steck|leg|pack|stick|throw|use|nimm|setz)(?:e)? )?(?:\\$ ?)?(?<n>${NUMBER}) ?(?:\\$|dollars?|bucks)? ?(?:of )?(?:my |own |meiner |eigene[nr]? |eigenes )*(?:margin|money|geld|einsatz|sicherheit|collateral) (?:behind|for|on|into|in|für|auf|hinter) (?:(?:a|an|einen|einem|nen|ein) )?(?<l>\\d+(?:[.,]\\d+)?(?:x|[- ]?fach\\p{L}*)|(?:double|triple|(?:zwei|drei|vier|fünf|sechs|acht|zehn)fach\\p{L}*))[- ](?:(?<x>${NAMES})[- ](?<s>long|short)|(?<t>long|short) (?:on|auf|in|im|bei|für) (?:the |den )?(?<y>${NAMES}))(?<rest>(?:,| ).*)?$`,
     'iu',
   ),

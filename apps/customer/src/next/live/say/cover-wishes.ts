@@ -2,11 +2,12 @@
  * Two or three wishes for one trade in one breath: "drop the Gold leverage to 4x, add $100 margin to it and wipe its stop off". Each is put in full, with its
  * own trade beside it. Every word of every one has to belong to it, or the sentence stays as it was.
  */
+import { patterned } from './patterns';
 import { NAMES } from './cover-lists';
 import { NUMBER } from './cover-number';
 
-const re = (body: string, flags = 'iu'): RegExp => new RegExp(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, flags),
-  every = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'giu'),
+const re = (body: string, flags = 'iu'): RegExp => patterned(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, flags),
+  every = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'giu'),
   names = (sentence: string): string[] => [...sentence.matchAll(re(NAMES, 'giu'))].map((m) => m[0]),
   without = (clause: string, ...parts: readonly RegExp[]): string => parts.reduce((s, p) => s.replace(p, ' '), clause);
 
@@ -14,7 +15,7 @@ const FOLDS: Readonly<Record<string, string>> = { double: '2', twofold: '2', dop
   SPLIT = /, (?:and |und |then |dann )?| and (?:then )?| und (?:dann )?|; /iu,
   FILL =
     /^(?:please|bitte|my|its|the|an?|it|to|of|on|at|in|by|from|for|with|mein(?:e[nmrs]?)?|de[nmrs]|die|das|ein(?:e[nmrs]?)?|ihm|ihr|dessen|auf|bei|beim|vom|von|zu|zum|zur|um|aus|an|ne[nr]?|mal|also|auch|noch|dazu|drauf|darauf|just|now|jetzt|trade|trades|position|long|short|leveraged|gehebelte[nr]?|down|up|runter|hoch|rauf|rein|over|dollars?|bucks|worth|extra|more|mir|me|back|zurück|wieder|current|running|offene[nr]?|da|so|then|dann|account|konto|when|if|falls|wenn|sobald|once|it[’']?s|es|will|wird|new|neue[nrs]?|loss)$/iu,
-  DOLLARS = new RegExp(`\\$ ?(?<a>${NUMBER})|(?<![\\p{L}\\d])(?<b>${NUMBER}) ?(?:\\$|dollars?|bucks|usdc?)(?!\\p{L})`, 'iu'),
+  DOLLARS = patterned(`\\$ ?(?<a>${NUMBER})|(?<![\\p{L}\\d])(?<b>${NUMBER}) ?(?:\\$|dollars?|bucks|usdc?)(?!\\p{L})`, 'iu'),
   MARGIN = /(?<!\p{L})(?:margin|marge|sicherheit|collateral)(?!\p{L})/iu;
 
 interface Wish {
@@ -24,7 +25,7 @@ interface Wish {
 }
 const ALARM = 'ping|alert|alarm|alarmier\\p{L}*|bescheid|weck|notify|nudge|warn\\p{L}*',
   alert: Wish = {
-    takes: new RegExp(`(?<!\\p{L})(?:${ALARM}|let me know|tell me|sag)(?!\\p{L})`, 'iu'),
+    takes: patterned(`(?<!\\p{L})(?:${ALARM}|let me know|tell me|sag)(?!\\p{L})`, 'iu'),
     read(clause) {
       const name = names(clause),
         at = [...clause.matchAll(/(?<![\p{L}\d])\d[\d.,]*\d|(?<![\p{L}\d])\d/gu)].map((m) => m[0]);
@@ -82,7 +83,7 @@ const ALARM = 'ping|alert|alarm|alarmier\\p{L}*|bescheid|weck|notify|nudge|warn\
     takes: /(?<!\p{L})(?:stopp?|target|ziel|take[- ]profit)(?!\p{L})/iu,
     read(clause, trade) {
       const bare = without(clause, every('an?|einen?|ein')),
-        m = new RegExp(`(?<![\\p{L}\\d.,])(?<n>${NUMBER})[- ]?(?<p>%|percent|prozent)?(?![\\p{L}\\d])`, 'iu').exec(bare);
+        m = patterned(`(?<![\\p{L}\\d.,])(?<n>${NUMBER})[- ]?(?<p>%|percent|prozent)?(?![\\p{L}\\d])`, 'iu').exec(bare);
       // "Up by 2" is no price.
       if (/(?<!\p{L})(?:by|um) \d/iu.test(clause)) return null;
       if (!m || DOLLARS.test(clause) || (clause.match(/\d[\d.,]*/g) ?? []).length > 1) return null;
@@ -146,7 +147,7 @@ export function wishes(sentence: string): string {
       .filter((x) => x.length > 0);
   if (parts.length < 2 || parts.length > 4) return sentence;
   const way = (name: string): string => {
-    const m = new RegExp(
+    const m = patterned(
       `(?<![\\p{L}\\d])${name}[- ](long|short)|(?:my|mein\\p{L}*|the|de[nmr]) (?:leveraged |running )?(long|short)(?!\\p{L})`,
       'iu',
     ).exec(sentence);
@@ -155,7 +156,7 @@ export function wishes(sentence: string): string {
   // "A 3 percent stop and a 15 percent target on my Nvidia long": the one trade that is named, after them all.
   const whole = names(sentence),
     last =
-      whole.length === 1 && new RegExp(`(?<!\\p{L})(?:my|mein\\p{L}*) (?:[\\p{L}]+ )?${whole[0]!}(?!\\p{L})`, 'iu').test(parts.at(-1)!)
+      whole.length === 1 && patterned(`(?<!\\p{L})(?:my|mein\\p{L}*) (?:[\\p{L}]+ )?${whole[0]!}(?!\\p{L})`, 'iu').test(parts.at(-1)!)
         ? whole[0]!
         : null;
   let name = names(lead)[0] ?? last,

@@ -2,23 +2,24 @@
  * What an order may never do against the words it came from, whichever reader made it: close what was to be left alone, take a stop away nobody wanted
  * gone, take a price for an amount, sell for a sentence that only spoke of a profit. Each finds one contradiction, and then it is asked.
  */
+import { patterned } from './patterns';
 import type { Market } from '../../plug';
 import { NAMES } from './cover-lists';
 import { said as basesIn } from './cover-pick';
 import { parse, text, ZERO, type Look, type Mine } from './seen';
 
-const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
+const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
   baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
   figure = (x: string): string => x.replace(/,(?=\d{3})/g, '').replace(',', '.'),
   ONE_OF = `(?:(?:my|the|mein\\p{L}*|die|den|das|der) )?(?:${NAMES})(?:[- ](?:long|short|trade|position|coins?))?`,
   LIST = `${ONE_OF}(?:(?:,| and| und|, and| or| oder| &) ${ONE_OF}){0,4}`,
   /** "Leaving Tesla and the S&P untouched", "Gold bleibt". */
   LEFT: readonly RegExp[] = [
-    new RegExp(
+    patterned(
       `(?<!\\p{L})(?:keep(?:ing)?|leav(?:e|ing)|except(?: for)?|besides|apart from|other than|but not|lass(?:e|t|en)?|behalt(?:e|en)?|außer|ausser|bis auf|aber nicht) (?<x>${LIST})(?!\\p{L})`,
       'giu',
     ),
-    new RegExp(
+    patterned(
       `(?<x>${LIST}) (?:can |kann |soll |sollen |dürfen |darf |should |may )?(?:stays?|remains?|keeps? running|untouched|bleib(?:t|en)|läuft weiter|laufen weiter|unberührt|unangetastet|in ruhe)(?!\\p{L})`,
       'giu',
     ),
@@ -95,8 +96,8 @@ export function against(
     ['target', TARGET],
   ] as const)
     if (
-      lines.some((l) => new RegExp(`(?<!\\S)no ${is}(?!\\S)`).test(l) && /^\S+ /.test(l) && !/^(?:buy|long|short) /.test(l)) &&
-      !new RegExp(
+      lines.some((l) => patterned(`(?<!\\S)no ${is}(?!\\S)`).test(l) && /^\S+ /.test(l) && !/^(?:buy|long|short) /.test(l)) &&
+      !patterned(
         `(?<!\\p{L})(?:${AWAY})(?!\\p{L})(?:[^.;!?]|\\.(?=\\d)){0,60}(?<!\\p{L})(?:${name})(?!\\p{L})|(?<!\\p{L})(?:${name})(?!\\p{L})(?:[^.;!?]|\\.(?=\\d)){0,60}(?<!\\p{L})(?:${AWAY})(?!\\p{L})`,
         'iu',
       ).test(sentence)
@@ -153,7 +154,7 @@ export function against(
       if (
         much * 10n > now * 7n &&
         much * 10n < now * 13n &&
-        !new RegExp(`\\$ ?${open[2]!}(?![\\d.])|(?<![\\d.])${open[2]!} ?(?:\\$|dollars?|bucks|usdc?)(?!\\p{L})`, 'iu').test(
+        !patterned(`\\$ ?${open[2]!}(?![\\d.])|(?<![\\d.])${open[2]!} ?(?:\\$|dollars?|bucks|usdc?)(?!\\p{L})`, 'iu').test(
           figured.replace(/,(?=\d{3})/g, ''),
         ) &&
         w(`(?:to|hits?|reach\\p{L}*|unter|über|at|bei|auf|below|above) ${open[2]!}`).test(figured.replace(/,(?=\d{3})/g, ''))
@@ -165,7 +166,7 @@ export function against(
     if (
       sum &&
       !/\$|(?<!\p{L})(?:dollars?|bucks|usdc?)(?!\p{L})/iu.test(sentence) &&
-      new RegExp(`(?<![\\d.,])${sum.replace('.', '[.,]')} ?(?:%|percent|prozent)`, 'iu').test(figured)
+      patterned(`(?<![\\d.,])${sum.replace('.', '[.,]')} ?(?:%|percent|prozent)`, 'iu').test(figured)
     )
       return { words: `${sum}% of what?` };
     // An order is seldom moved that far from what it costs now.

@@ -3,11 +3,12 @@
  * Cardano", "Halbier meinen BTC-Trade und schieb den Erlös in Spot-Litecoin", "Swap my Link into Bitcoin". Before the first join stands what goes and how much
  * of it, behind it where the money goes. Every word has to be one of those such a sentence needs; with any other it stays as it was.
  */
+import { patterned } from './patterns';
 import { NAMES } from './cover-lists';
 import { compileSpokenNumbers } from './numbers-spoken';
 
-const w = (body: string, flags = 'iu'): RegExp => new RegExp(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, flags),
-  NAME = new RegExp(`(?<![\\p{L}\\d])(?:(?:Micro)?Strategy|(?!coins?(?!\\p{L}))${NAMES})s?(?![\\p{L}\\d])`, 'giu'),
+const w = (body: string, flags = 'iu'): RegExp => patterned(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, flags),
+  NAME = patterned(`(?<![\\p{L}\\d])(?:(?:Micro)?Strategy|(?!coins?(?!\\p{L}))${NAMES})s?(?![\\p{L}\\d])`, 'giu'),
   HALF = w('half|halve|50 ?%|0\\.5(?= (?:of|the|that|von|vom|davon))|(?:die |der )?hälfte|halbe[nrs]?|halbier(?:e|en)?', 'giu'),
   COIN = w('coins?|münzen|tokens?|spot|real|actual|physical|echte[nrms]?|bestand|münzbestand|stash'),
   TRADE = w('\\p{L}*trade|long|short|position|bet|\\p{L}*wette|leveraged|gehebelte[nrs]?'),

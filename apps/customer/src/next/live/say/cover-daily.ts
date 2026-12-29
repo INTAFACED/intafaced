@@ -2,6 +2,7 @@
  * More everyday turns of phrase, each put into the plain words the reader proves: "I don't need the Hype trade any longer", "five times is too sporty for
  * me, two will do", "cap the damage at 40 dollars". Every name and every figure that means something stays in it.
  */
+import { patterned } from './patterns';
 import { NAMES } from './cover-lists';
 import { NUMBER } from './cover-number';
 import { END, KIND, MONEY, way, X, type Way } from './cover-telegram';
@@ -17,7 +18,7 @@ const FIG = '\\$?\\d[\\d.,]*\\d|\\$?\\d',
   /** "50" of a gain is money, and says so. */
   money = (x: string): string => (/\$|dollar|buck|usd/iu.test(x) ? x.trim() : `${x.trim()} dollars`),
   each = (x: string, put: (one: string) => string): string =>
-    [...x.matchAll(new RegExp(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'giu'))].map((m) => put(m[0])).join(' and ');
+    [...x.matchAll(patterned(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'giu'))].map((m) => put(m[0])).join(' and ');
 
 const BARE: Readonly<Record<string, string>> = {
   sold: 'sell',
@@ -271,6 +272,16 @@ export const DAILY: readonly Way[] = [
   way(
     `^${MY}(?<x>${NAMES})(?:[- ]${KIND})? (?:minus|down|runter|drops|fällt) (?<n>(?:\\d[\\d.,]*|${NUMBER}) ?(?:%|percent|prozent)),? (?:(?:and |und )?(?:then|dann) )(?:i[’\\x27]?m |i want |bin ich |will ich )?(?:out|raus|close|zu|weg|sell|verkaufen)${END}`,
     (g) => `close my ${g['x']!} trade if it falls ${g['n']!}`,
+  ),
+  // "Close everything but keep the coins".
+  way(
+    `^(?:please |bitte )?(?:close|shut|exit|schließ(?:e)?|mach(?:e)?) (?:everything|all|alles)(?: (?:zu|dicht))?,? (?:but |and |aber |und )?(?:keep|leave|behalt(?:e)?|lass(?:e)?) (?:my |the |meine |die )?(?:coins|münzen)(?: (?:alone|untouched|in ruhe|liegen|da))?${END}`,
+    () => 'close all my trades',
+  ),
+  // "Limit order, Bitcoin, 45000, 50 dollars".
+  way(
+    `^(?:limit(?:[- ]?order)?|order)[,:]? (?<x>${NAMES})(?<k> coins?)?,? (?:at |bei )?(?<p>\\$?\\d[\\d.,]*k?),? (?:for |für )?(?<n>${MONEY}(?<=dollars?|bucks|usdc?|\\$))${END}`,
+    (g) => `buy ${g['x']!}${g['k'] ?? ''} for ${g['n']!} at ${g['p']!}`,
   ),
   // "Average down on Bitcoin with 50": more of the same.
   way(

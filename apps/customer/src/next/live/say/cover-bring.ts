@@ -2,6 +2,7 @@
  * What their own account has to say before it is an order: "double my Link coins" is as many again, "50 more on every long" is one order for each of them,
  * and "Solana, out at 55" is a price where 55 of them would be more than there are.
  */
+import { patterned } from './patterns';
 import type { Market } from '../../plug';
 import { NAMES } from './cover-lists';
 import { compileSpokenNumbers } from './numbers-spoken';
@@ -21,7 +22,7 @@ const X = `(?:my |the |mein(?:e[nmrs]?)? |de[nmr] |die |das )?(?<x>${NAMES})`,
   N = '(?:\\$ ?)?(?<n>\\d[\\d.,]*\\d|\\d)(?: ?(?:\\$|dollars?|bucks|usd))?',
   GROUP =
     '(?<g>winners?|winning (?:trades?|positions?|ones?)|gewinner\\p{L}*|losers?|losing (?:trades?|positions?|ones?)|verlierer\\p{L}*|longs?|shorts?|trades?|positions?|positionen|open trades?|of them)';
-const re = (body: string): RegExp => new RegExp(body, 'iu');
+const re = (body: string): RegExp => patterned(body, 'iu');
 const MULTIPLY = [re(`${FRONT}${TIMES} ${X}${COINS}${BACK}`), re(`${FRONT}${X}${COINS} ${TIMES.replace('double', 'doubled?')}${BACK}`)],
   EACH = [
     re(

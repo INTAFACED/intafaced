@@ -3,6 +3,7 @@
  * what they want; where it goes wrong is almost always the same: the coins or the trade, half or all of it, one market for another, up or down. Those are
  * plain words, so they are looked up here, word by word. Whatever doesn't fit is no order.
  */
+import { patterned } from './patterns';
 import type { Market, Said } from '../../plug';
 import type { Heard, Want } from '../../plug/heard';
 import { covered } from './cover';
@@ -11,8 +12,8 @@ import { unplaced } from './cover-proof';
 import { take } from './talk-words';
 import type { Look, Mine } from './seen';
 
-const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
-  whole = (body: string): RegExp => new RegExp(`^(?:${body})$`, 'iu');
+const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
+  whole = (body: string): RegExp => patterned(`^(?:${body})$`, 'iu');
 const baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, '');
 export type Kind = 'coin' | 'trade';
 const COIN = whole(
@@ -32,7 +33,7 @@ const COIN = whole(
   DEED = whole(
     'sell|close|dump|cash|exit|buy|kauf\\p{L}*|verkauf\\p{L}*|schlie(?:ß|ss)\\p{L}*|mach|zu|raus|weg|out|off|gone|dicht|put|set|add|take|nimm|setz\\p{L}*|just|only|nur|bloß',
   ),
-  A_NAME = new RegExp(`^${NAMES}$`, 'iu');
+  A_NAME = patterned(`^${NAMES}$`, 'iu');
 
 interface Mention {
   readonly kind: Kind;

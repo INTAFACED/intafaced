@@ -3,6 +3,7 @@
  * read from the account and the market as they are now, and none is worked out from a guess: what isn't read has no answer here, and the question goes
  * on to whoever else can tell. Nothing in here makes an order, and words that ask for one get no answer.
  */
+import { patterned } from './patterns';
 import type { Market } from '../../plug';
 import { asPlain, mayBePlain } from '../../base/command/shared-words';
 import { abs, div, mul, num, parse, ZERO, type Amount, type Look, type Mine, type PastTrade, type Pos } from './seen';
@@ -13,7 +14,7 @@ export interface Fact {
   /** It is about their own account, so somebody without one gets another answer. */
   readonly own: boolean;
 }
-export const w = (body: string): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`, 'u');
+export const w = (body: string): RegExp => patterned(`(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`, 'u');
 const DAY = 86_400_000;
 export const baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, '');
 
@@ -21,7 +22,7 @@ export const baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').rep
 const LEADS =
   'and|so|also|und|aber|denn|wait|warte|hey|hi|ok(?:ay)?|na|ja|yeah|hm+|ab|auf|bei|in|mit|von|for|at|with|on|um|sag(?:e)?|sagt|schau\\w*|guck|mal|schnell|gschwind|just|quick(?: one)?|please|bitte|eigentlich|jetzt|genau|real|now|tell me|remind me|remember|mir|me|doch|kurz|sorry|sir';
 /** The words a question begins with: the first of the sentence or of a part of it. */
-const OPENS = new RegExp(
+const OPENS = patterned(
   `(?:^|[,.:;?!–—-]\\s*)(?:(?:${LEADS}) )*(?:how|what|what'?s|where|where'?s|which|who|when|wie|wieviel|was|wat|wo|wann|welche[rsnm]?|is|are|am i|do (?:i|we|my|any|you)|does (?:my|any|the)|did (?:i|we|my|any|\\p{L}+ (?:cost|make|lose|earn))|have (?:i|we)|has (?:my|the|any)|got any|any|ist|sind|bin ich|hab(?:e)? ich|hat (?:mein|der|die|das)|steht|liegt|gibt es|gibt's|kostet|state|remind me|list|walk me through|run me through|take me through|talk me through|net|reicht|reichen|genügt|bringt|bringen|macht (?:der|die|das|mein\\w*)|lohnt)(?![\\p{L}])`,
   'u',
 );
@@ -310,10 +311,13 @@ export const ENGLISH = w(
 export const count = (re: RegExp, t: string): number => t.split(/\s+/).filter((one) => re.test(one)).length;
 
 /** The answer, or null where these words ask for something else. */
+/** What a trade costs while it is open: nobody here knows it, and how it stands is no answer to that. */
+export const RUNNING_COST =
+  /(?<!\p{L})(?:cost|costs|pay|paying|charged?|kostet|kosten|zahle?n?)(?!\p{L}).*(?<!\p{L})(?:(?:per|a|each|every|pro|am|jeden) (?:day|hour|week|tag|stunde|woche)|overnight|über nacht)(?!\p{L})|(?<!\p{L})(?:funding|finanzierung\p{L}*)(?!\p{L})/iu;
 export function factOf(s: Mine, look: Look, all: readonly Market[], asked: string): Fact | null {
   // "Wie viel Link hab ich": the coin, by its longer name.
   const sentence = asked.replace(/(?<=(?<!\p{L})(?:wie ?viele?|how (?:many|much)|my|meine?) )link(?!\p{L})/iu, 'Chainlink');
-  if (!mayBePlain(sentence)) return null;
+  if (!mayBePlain(sentence) || RUNNING_COST.test(sentence)) return null;
   // "Is there any way to get the long down to 2x" wants it done.
   if (/(?<!\p{L})(?:any|a) (?:way|chance) (?:of|to|you|i|we)(?!\p{L})/iu.test(sentence)) return null;
   const t = asPlain(sentence);

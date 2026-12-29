@@ -4,6 +4,7 @@
  *
  *   long btc risk 200 stop 44200 target 2r · btc half off, stop to entry · flip eth · close everything except sol
  */
+import { patterned } from './patterns';
 import { literal } from './cover-idioms';
 import { turned } from './cover-turns';
 import { CHANGED, covered } from './cover';
@@ -291,7 +292,7 @@ function read(raw0: string, book: Names): Token[] {
       continue;
     }
     const many = [3, 2]
-      .map((k) => new RegExp(`^[a-z][\\w'-]*(?:\\s+[\\w'-]+){${k - 1}}(?![\\w'-])`, 'i').exec(rest)?.[0])
+      .map((k) => patterned(`^[a-z][\\w'-]*(?:\\s+[\\w'-]+){${k - 1}}(?![\\w'-])`, 'i').exec(rest)?.[0])
       .find((x) => x && book.exact.has(x.toLowerCase().replace(/\s+/g, ' ')));
     if (many) {
       add(many, null, '', many.toLowerCase().replace(/\s+/g, ' '));
@@ -406,7 +407,7 @@ function markHint(line: string, all: readonly Market[], look: Look, here: Market
     const n = m.name?.toLowerCase();
     const checks = [...(b.length >= 3 && !['me', 'not', 'move'].includes(b) ? [b] : []), ...(n && n.length >= 4 ? [n] : [])];
     for (const key of checks) {
-      const re = new RegExp(`\\b${key}\\b`, 'g');
+      const re = patterned(`\\b${key}\\b`, 'g');
       for (const hit of low.matchAll(re)) {
         if (hit.index! > bestPos) {
           const p = look.mark(m.id);
@@ -491,8 +492,8 @@ function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: str
         const mk = look.market(p.market);
         const low = line.toLowerCase();
         return (
-          (mk && new RegExp(`\\b${mk.base.toLowerCase()}\\b`).test(low)) ||
-          (mk?.name && new RegExp(`\\b${mk.name.toLowerCase()}\\b`).test(low))
+          (mk && patterned(`\\b${mk.base.toLowerCase()}\\b`).test(low)) ||
+          (mk?.name && patterned(`\\b${mk.name.toLowerCase()}\\b`).test(low))
         );
       });
       if (hitPos) {
@@ -830,7 +831,7 @@ function theirOne(s: Mine, look: Look, all: readonly Market[], line: string, her
     word = /(?<=(?<!\p{L})(?:(?:den|meinen|the|my|die|meine) )?)(?:long|short|trade|position)(?!\p{L})/iu.exec(line)?.[0].toLowerCase();
   if ((word === 'long' || word === 'short') && word !== way) return now;
   const said = word
-      ? line.replace(new RegExp(`(?<!\\p{L})(?:(?:den|meinen|the|my|die|meine) )?${word}(?!\\p{L}|[’'])`, 'iu'), `my ${base} ${way}`)
+      ? line.replace(patterned(`(?<!\\p{L})(?:(?:den|meinen|the|my|die|meine) )?${word}(?!\\p{L}|[’'])`, 'iu'), `my ${base} ${way}`)
       : `my ${base} ${way}: ${line}`,
     then = turnedOver(s, look, all, said, here, owns),
     strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {}),

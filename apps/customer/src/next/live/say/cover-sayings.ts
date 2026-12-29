@@ -2,10 +2,11 @@
  * More ways of saying a plain thing, each put in the words that `cover.ts` knows. The rule for a line in here: it means that one thing about somebody's own
  * trades wherever it is said, and what it holds (a market, an amount, a price) stays in the sentence as it was. Read before `cover-tidy.ts`.
  */
+import { patterned } from './patterns';
 const B = '(?<![\\p{L}\\d])',
   E = '(?![\\p{L}\\d])';
 /** Whole words only. A saying that ends in a space or looks at what comes behind it ends by itself. */
-const re = (body: string): RegExp => new RegExp(`${B}(?:${body})${/(?:\(\?=.*\)| )$/.test(body) ? '' : E}`, 'giu');
+const re = (body: string): RegExp => patterned(`${B}(?:${body})${/(?:\(\?=.*\)| )$/.test(body) ? '' : E}`, 'giu');
 /** Some words of the same part of the sentence, with "and" and without. */
 const some = (most: number): string => `(?:(?! and | und |, )[^,.;:]){2,${most}}?`,
   list = (most: number): string => `[^,.;:!?]{2,${most}}?`,

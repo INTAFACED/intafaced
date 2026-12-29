@@ -3,9 +3,10 @@
  * corrected; each piece says an amount, a coin, a side, a leverage, a stop or a target; and what a later piece says takes the place of what an earlier
  * one said. What nobody took back stays: a stop is never lost. A piece with a word in it that nobody knows here isn't read, and then nothing is guessed.
  */
+import { patterned } from './patterns';
 
 /** Where somebody corrects themselves. "No stop" and "no target" are no corrections. */
-const TURN = new RegExp(
+const TURN = patterned(
   '(?:^|(?<=[\\s,.;:!?-]))(?:' +
     [
       'no\\s+wait',

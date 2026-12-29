@@ -2,6 +2,7 @@
  * More of what an order may never do against its own words: the trade closed where the coins were said, more bought where one was to be changed, turned
  * round where nothing turns, a percent of their own money taken for one of the price. Each finds one contradiction, and then it is asked.
  */
+import { patterned } from './patterns';
 import type { Market } from '../../plug';
 import type { Against } from './cover-against';
 import { doubt } from './cover-doubt';
@@ -10,7 +11,7 @@ import { said as basesIn } from './cover-pick';
 import { kindSaid } from './cover-sure';
 import { div, parse, text, ZERO, type Amount, type Look, type Mine } from './seen';
 
-const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
+const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
   baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
   plain = (x: string): string => x.replace(/,(?=\d{3})/g, '').replace(',', '.'),
   FIG = '\\d[\\d.,]*\\d|\\d',
@@ -19,7 +20,7 @@ const TURNS = w('gegenrichtung|flip\\p{L}*|revers\\p{L}*|turn\\p{L}*|\\p{L}*dreh
   INTO = w(
     '(?:turn|swap|convert|change|mach|tausch|wechsel|wandel)\\p{L}*[^.,;!?]{0,40} (?:into|in|gegen|for) [^.,;!?]{0,24}(?:coins?|cash|dollars?|money|geld|bargeld|münzen|spot)',
   ),
-  EITHER_OF = new RegExp(
+  EITHER_OF = patterned(
     `(?<![\\p{L}\\d])(?<a>${NAMES}) (?:or|oder|or maybe|oder vielleicht|oder doch) (?<b>${NAMES})(?![\\p{L}\\d])`,
     'iu',
   ),
@@ -47,13 +48,13 @@ const TURNS = w('gegenrichtung|flip\\p{L}*|revers\\p{L}*|turn\\p{L}*|\\p{L}*dreh
   AN_ORDER = w('orders?|\\p{L}*auftr\\p{L}*|waiting|pending|resting|wartende\\p{L}*'),
   WAITS = w('waiting|pending|resting|wartende\\p{L}*'),
   MARGIN = '(?:margin|marge|collateral|sicherheit|einsatz)',
-  OF_MARGIN = new RegExp(`(?<n>\\d+(?:[.,]\\d+)?) ?(?:%|percent|prozent)[^.,;!?\\d]{0,24}(?<!\\p{L})${MARGIN}(?!\\p{L})`, 'giu'),
-  MARGIN_MORE = new RegExp(
+  OF_MARGIN = patterned(`(?<n>\\d+(?:[.,]\\d+)?) ?(?:%|percent|prozent)[^.,;!?\\d]{0,24}(?<!\\p{L})${MARGIN}(?!\\p{L})`, 'giu'),
+  MARGIN_MORE = patterned(
     `(?<!\\p{L})${MARGIN} ?(?:[-–−+]|plus|minus|up|down|by|um|to|auf) ?\\$?(?<n>${FIG})|[-–−+] ?\\$?(?<m>${FIG}) (?:of )?${MARGIN}`,
     'iu',
   ),
   /** "Once it has made 80 dollars", "80 Dollar verdient", "36 up": money made or lost, and no price. */
-  MADE = new RegExp(
+  MADE = patterned(
     `(?<!\\p{L})(?:made|makes?|earned|earns?|won|gained|lost|loses?|up|down|plus|minus|gewinn|verlust|profit|loss)(?: (?:of|by|von|um|over|at least|über))? \\$?(?<a>${FIG})(?! ?(?:%|percent|prozent))|(?<![\\d.,])\\$?(?<b>${FIG})(?: ?(?:\\$|dollars?|bucks|usdc?))?(?: (?:im|in|of|an))? (?:up|down|plus|minus|verdient|gewonnen|gemacht|verloren|gewinn|verlust|profit|loss|to the good|in the green|in the red)(?!\\p{L})`,
     'giu',
   ),
@@ -72,7 +73,7 @@ const TURNS = w('gegenrichtung|flip\\p{L}*|revers\\p{L}*|turn\\p{L}*|\\p{L}*dreh
   MANY_OF_THEM = w(
     '(?:all|alle|every|whatever|everything|alles)(?:,? (?:my|the|of|is|was|that|which|meine|die|im|in|trades?|ist|currently|gerade))* (?:winning|winners?|gewinner|profitable|profit|plus|green|grüne?n?|losing|losers?|verlierer|loss|red|rote?n?|minus|verlust)',
   ),
-  NAMED = new RegExp(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'iu'),
+  NAMED = patterned(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'iu'),
   BACK =
     /(?<!\p{L})(?:wiederhaben|wieder haben|zurückhaben|zurück haben|(?:want|get|have|take|give me|hol|gib)(?!\p{L})[^.,;!?]{3,40} (?:back|zurück)(?=[\s.!]*$))/iu,
   MARGIN_OUT = /(?<!\p{L})(?:margin|marge|collateral|sicherheit) (?:back )?(?:out of|from|off|aus|vom|raus aus|raus|out|zurück)(?!\p{L})/iu,
@@ -134,7 +135,7 @@ export function counter(
       // Nobody orders for less than that: "0.2 of S&P" is a count.
       parse(loose[1]!) >= parse('5') &&
       !/(?<!\S)(?:shares?|aktien?|units?|stück|pieces?|barrels?|ounces?|unzen?)(?!\S)/iu.test(sentence) &&
-      new RegExp(`(?<![\\d.,$])${loose[1]!.replace('.', '[.,]')} (?:of|von) (?!the|my|those|them|these|it|mein|den)\\p{L}`, 'iu').test(
+      patterned(`(?<![\\d.,$])${loose[1]!.replace('.', '[.,]')} (?:of|von) (?!the|my|those|them|these|it|mein|den)\\p{L}`, 'iu').test(
         figured,
       )
     )

@@ -3,6 +3,7 @@
  * Margin weg sind". And what is said before the order or in one breath for several: "with 2x leverage and a stop at 105, go short …", "300 at 0.90, 300 at
  * 1.00". Put in the plain words the reader that goes word by word knows, and only where every word that is left has its place; otherwise it stays as it was.
  */
+import { patterned } from './patterns';
 import { inOneBreath } from './cover-breath';
 import { compileSpokenNumbers } from './numbers-spoken';
 import { NAMES } from './cover-lists';
@@ -11,7 +12,7 @@ import { sameThing } from './cover-same';
 import { swapped } from './cover-swap';
 import { wishes } from './cover-wishes';
 
-const re = (body: string, flags = 'iu'): RegExp => new RegExp(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, flags),
+const re = (body: string, flags = 'iu'): RegExp => patterned(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, flags),
   names = (sentence: string): string[] => [...sentence.matchAll(re(NAMES, 'giu'))].map((m) => m[0]),
   same = (all: readonly string[]): boolean => new Set(all.map((x) => x.toLowerCase())).size === 1;
 
@@ -154,11 +155,11 @@ const MUCH = `(?:[-–−+] ?)?(?:\\$ ?(?<d>${NUMBER})|(?<n>${NUMBER}) ?(?:\\$|d
     ],
   ],
   /** "… or exit at 135", "or kill it if price climbs to 407": which of the two that is, the other end says. */
-  EITHER = new RegExp(
+  EITHER = patterned(
     `(?<!\\p{L})(?:exit|raus|out|cut|kill|dump|close|bail(?: out)?|schließen|zu|stop(?: it)? out|ausstoppen|drop|ditch)(?: (?:it|me|out|the trade))* (?:(?:at|bei|auf|@) |${IF} (?:the )?(?:price|it|kurs|er|es|der kurs) (?:hits?|climbs?|dips?|falls?|drops?|rises?|goes|gets|touches|reaches)(?: (?:back|down|up))*(?: to)? )\\$?(?<v>\\d[\\d.,]*\\d|\\d)(?! ?(?:%|percent|prozent|\\$|dollars?|bucks|usd|x(?!\\p{L})|[\\d]))|(?<!\\p{L})(?:auf|bei) (?<w>\\d[\\d.,]*\\d|\\d) (?:fällt|steigt|sinkt|klettert|ausstoppen|raus)(?!\\p{L})`,
     'giu',
   ),
-  PRICED = new RegExp(
+  PRICED = patterned(
     `(?<!\\p{L})(?<k>stopp?(?:ing|ed)?(?:[- ]?loss)?|sl|target|ziel|tp|tak(?:e|ing) profits?|cash(?:ing)? out|bail(?:ing)?(?: out)?)(?: (?:it|me|out|enger|tighter|hoch|runter|down|up|nach))* (?:at|bei|auf|to|@) \\$?(?<v>\\d[\\d.,]*\\d|\\d)(?! ?(?:%|percent|prozent|\\$|dollars?|bucks|usd|x(?!\\p{L})|[\\d]))`,
     'giu',
   );
@@ -170,15 +171,15 @@ const ENDS =
   /** "… at 60 dollars plus take it": the deed, said after the price. */
   AFTER = /^(?:[\s,]|(?<!\p{L})(?:raus|mitnehmen|aussteigen|get out|out|bail|take (?:it|profits?)|dann|then)(?!\p{L}))+/iu,
   /** A margin is only behind a trade: "bei Bitcoin", "on my ETH". */
-  MINE_BARE = new RegExp(
+  MINE_BARE = patterned(
     `(?:(?<!\\p{L})(?:my|the|mein\\p{L}*|de[nrm]|die|das|beim?|on|of|in|im) )*(?<![\\p{L}\\d])(?<x>${NAMES})(?<k>)(?![\\p{L}\\d])`,
     'iu',
   ),
-  MINE_IN = new RegExp(
+  MINE_IN = patterned(
     `(?:(?<!\\p{L})(?:on|of|from|out of|in|for|bei|beim|aus|auf|in|im|vom|von|mit|für) )?(?:(?<!\\p{L})(?:my|the|mein\\p{L}*|de[nrm]|die|das) )?(?:(?<!\\p{L})(?:open|running|laufenden?|laufende[rs]?|offenen?|leveraged|gehebelten?) )?(?<![\\p{L}\\d])(?<x>${NAMES})(?:[- ](?<k>longs?|shorts?|\\p{L}*trade|position|bet|wette))?(?![\\p{L}\\d])`,
     'iu',
   ),
-  MINE = new RegExp(
+  MINE = patterned(
     `(?:(?<!\\p{L})(?:my|the|mein\\p{L}*|de[nrm]|die|das|beim|on|of) )?(?<![\\p{L}\\d])(?<x>${NAMES})[- ](?<k>longs?|shorts?|\\p{L}*trade|position|bet|wette)(?!\\p{L})`,
     'iu',
   );
@@ -323,7 +324,7 @@ function atEnds(sentence: string): string {
 
 const TIMES: Readonly<Record<string, string>> = { double: '2x', triple: '3x', doppeltem: '2x', dreifachem: '3x', zweifachem: '2x', vierfachem: '4x', fünffachem: '5x' }; // prettier-ignore
 /** "At double leverage, short …", "with 2x leverage and a stop at 105, go short …": how, said before what. */
-const BEFORE = new RegExp(
+const BEFORE = patterned(
     `^(?:with|at|using|on|mit|bei) (?<how>[^;:!?]{2,70}?), (?<deed>(?:please |bitte )?(?:(?:go|geh|open|put|öffne) [^;:!?]*?(?:long|short)|short|long|buy|kauf\\p{L}*|shorte)(?!\\p{L})[^;:!?]*)$`,
     'iu',
   ),
@@ -362,11 +363,11 @@ const FREED =
  */
 const CASH =
     '(?:cash|money|geld|kohle|funds|coin sale|sale|erl(?:ö|oe)se?s?|proceeds|rückfluss(?:es)?|payouts?|rückflüsse|auszahlung|einnahmen|returns?|gegenwert|betrag|summe|takings|dollars?|every (?:last )?(?:penny|cent)|jeden cent|(?:every|jeder|jeden) (?:last )?(?:dollar|cent|penny|euro) (?:that |die |der |davon )?(?:comes back|zurückkommt|rauskommt)|(?:whatever|was)(?: (?:it|that|this|dabei|da|dann))? (?:returns|frees up|gets freed|is freed up|comes in|comes back|comes out|brings(?: in)?|raises|makes|rauskommt|reinkommt|frei wird))',
-  INTO = new RegExp(
+  INTO = patterned(
     `^(?<front>.{8,140}?)(?:,? (?:and|und)(?: (?:then|dann|danach))?|,(?: (?:then|dann|danach))?| then| dann) (?<mid>[^,;:.!?]{2,70}?) ?(?:in|into|to|für|for) (?<coin>(?:some |a bit of )?(?:real|actual|spot|physical|echte\\p{L}*)[- ])?(?<x>${NAMES})s?(?<c>[- ](?:coins?|münzen|tokens?))?(?: (?:stecken|packen|investieren|schieben|legen|anlegen|tauschen|umschichten|umtauschen|tun|schicken|umwandeln|um|an|rein|instead|stattdessen|with it|damit|please|bitte))*[\\s.!]*$`,
     'iu',
   ),
-  FROM = new RegExp(
+  FROM = patterned(
     `^(?<front>.{8,140}?)(?:,? (?:and|und)(?: (?:then|dann|danach))?|,(?: (?:then|dann|danach))?| then| dann) (?<mid>(?:hol|kauf|buy|get|grab)(?:e|en)? (?:mir |me )?[^,;:.!?]{2,60}?) ?(?<coin>(?:some |a bit of )?(?:real|actual|spot|physical|echte\\p{L}*)[- ])?(?<x>${NAMES})s?(?<c>[- ](?:coins?|münzen|tokens?))?[\\s.!]*$`,
     'iu',
   ),
@@ -381,7 +382,7 @@ const SHUT_WORDS =
   HALF_WORD = re('half|hälfte|halbe[nrs]?|50 ?%|50 (?:percent|prozent)|fünfzig prozent|fifty percent', 'giu');
 /** Null: it can't be put in plain words. An empty text: there it doesn't say whether the coins or the trade go. */
 function soldPlain(whole: string): string | null {
-  const front = whole.replace(new RegExp(`(?<![\\p{L}\\d])(?!coins)(${NAMES})s(?!\\p{L})`, 'giu'), '$1'),
+  const front = whole.replace(patterned(`(?<![\\p{L}\\d])(?!coins)(${NAMES})s(?!\\p{L})`, 'giu'), '$1'),
     said = names(front);
   if (new Set(said.map((x) => x.toLowerCase())).size !== 1) return null;
   const words = (x: string): string[] => x.match(/[\p{L}\d%$]+(?:[.,]\d+)*/gu) ?? [],
@@ -395,7 +396,7 @@ function soldPlain(whole: string): string | null {
   if ((coin && trade) || !left.every((x) => SHUT_WORDS.test(x) || COIN_WORDS.test(x) || TRADE_WORDS.test(x))) return null;
   if (!left.some((x) => /^(?:sell|sold|close|closing|dump|cash|exit|flatten|offload|unload|flog|ditch|kill|rid|cut|trim|halbier|liquidat|swap|move|kipp|hau|schmeiß|halve|loswerden|verkauf|schlie|mach|sto|lös|auflösen|beende|gib|ab|raus|weg|take|nimm|hol)/iu.test(x))) return null; // prettier-ignore
   if (figures.length > 2 || (half && figures.length) || (trade && figures.length)) return null;
-  if (figures.length === 2 && !new RegExp(`${figures[0]!} (?:of|von|mein\\p{L}*|der|my) `, 'iu').test(front)) return null;
+  if (figures.length === 2 && !patterned(`${figures[0]!} (?:of|von|mein\\p{L}*|der|my) `, 'iu').test(front)) return null;
   const x = said[0]!;
   if (!coin && !trade) return figures.length ? `sell ${figures[0]!} of my ${x}` : '';
   if (trade) return half ? `close half of my ${x} trade` : `close my ${x} trade`;
@@ -406,7 +407,7 @@ const proceeds = (sentence: string): string => {
   for (const one of [INTO, FROM]) {
     const m = one.exec(sentence)?.groups;
     if (!m) continue;
-    const mid = m['mid']!.replace(new RegExp(`(?<!\\p{L})${CASH}(?!\\p{L})`, 'iu'), ' § '),
+    const mid = m['mid']!.replace(patterned(`(?<!\\p{L})${CASH}(?!\\p{L})`, 'iu'), ' § '),
       left: readonly string[] = mid.match(/[\p{L}\d%$§]+/gu) ?? [],
       money = left.includes('§') || (one === INTO && left.some((x) => /^(?:it|them|that|alles|everything|davon|daraus)$/iu.test(x)));
     if (!money || !left.every((x) => x === '§' || MOVED.test(x) || MONEY_WORDS.test(x)) || /(?<!\p{L})free|my(?!\p{L})/iu.test(m['mid']!))
@@ -419,7 +420,7 @@ const proceeds = (sentence: string): string => {
 };
 
 /** "Sell 6 of my 12 spot SOL coins, keep the SOL long open and pull $140 margin out": the margin of that long. */
-const COIN_AND_MARGIN = new RegExp(
+const COIN_AND_MARGIN = patterned(
   `^(?<a>(?:sell|verkauf\\p{L}*) [^,.;]*?(?<![\\p{L}\\d])(?<x>${NAMES})[- ](?:coins?|münzen)),? (?:and |und )?(?:keep|leave|lass(?:e)?|let) (?:my |the |den |meinen |mein )?(?<y>${NAMES})[- ](?<k>long|short|trade)(?: (?:open|running|run|laufen|offen|alone))*,? (?:and|und|but|aber) (?:pull|take|remove|withdraw|zieh(?:e)?|nimm|hol(?:e)?) (?<n>\\$ ?\\d[\\d.,]*|\\d[\\d.,]* ?(?:dollars?|bucks|\\$)) (?:of )?(?:margin|sicherheit)(?: (?:raus|out|ab|weg|(?:from|out of|off|aus|von) (?:it|ihm|that|dem)(?: raus| ab)?))*[\\s.!]*$`,
   'iu',
 );

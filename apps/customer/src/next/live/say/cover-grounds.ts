@@ -2,6 +2,7 @@
  * The last net, over whichever reader made the order: each part of it needs a word in what was really typed. A stop nobody spoke of, a wait nobody asked
  * for, everything closed where only the winners were named, a flip that was to be bigger as well. It makes no order; it only asks.
  */
+import { patterned } from './patterns';
 import type { Market } from '../../plug';
 import { wordsIn } from './cover';
 import type { Against } from './cover-against';
@@ -11,7 +12,7 @@ import { compileSpokenNumbers } from './numbers-spoken';
 import type { Mine, Pos } from './seen';
 import { text, ZERO } from './seen';
 
-const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
+const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
   baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, '');
 
 const STOPPISH = w(
@@ -46,7 +47,7 @@ const OPENED_THEN = w(
   ),
   /** "The trades that have a target": some of them, and which ones was worked out. */
   SOME_OF = w('that|which|with|without|whose|mit|ohne|die (?:\\p{L}+ ){0,4}(?:haben|sind|stehen|liegen)');
-const NAMED = new RegExp(`(?<!\\p{L})${NAMES}(?!\\p{L})`, 'iu');
+const NAMED = patterned(`(?<!\\p{L})${NAMES}(?!\\p{L})`, 'iu');
 /** What a group of trades is called, and which ones belong to it. */
 const KINDS: readonly (readonly [RegExp, (p: Pos, m: Market | undefined) => boolean | undefined, string])[] = [
   [w('winners?|winning|gewinner\\p{L}*|profitable|(?:is|are|[\\p{L}]+[’\\x27]s) (?:up|in (?:the )?(?:green|profit|money|black))|im (?:plus|gewinn)|grün\\p{L}*|in the green|green ones?|makes? money|making money'), (p) => p.profit === undefined ? undefined : p.profit > ZERO, 'are up'], // prettier-ignore
@@ -60,7 +61,7 @@ const KINDS: readonly (readonly [RegExp, (p: Pos, m: Market | undefined) => bool
 const DAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag',
   /** A time that is still to come. Nothing here can wait for one. */
   THEN = `(?:(?:on |am |this |next |coming |diesen |nächsten |kommenden |by )?(?:${DAY})(?: (?:morning|evening|night|afternoon|noon|früh|abend|mittag|morgen))?|tomorrow(?: (?:morning|evening|night|afternoon|noon))?|tonight|morgen(?: (?:früh|abend|mittag|vormittag|nachmittag))?|übermorgen|heute (?:abend|nacht|nachmittag|mittag)|this (?:evening|afternoon)|later(?: today| on)?|später|nachher|(?:next|nächste) (?:week|month|woche|monat)|nächsten monat|in (?:about |around |etwa |ca\\.? )?(?:an?|one|two|three|five|ten|half an|\\d+|einer|einem|einen?|zwei|drei|fünf|zehn|a few|a couple(?: of)?|ein paar) (?:minutes?|mins?|hours?|days?|weeks?|months?|minuten?|stunden?|tag(?:en)?|wochen?|monat(?:en)?)|(?:at|um|gegen) \\d{1,2}(?:[:.]\\d\\d)? ?(?:am|pm|o[’'\\x27]?clock|uhr)|(?:at|um) (?:midnight|noon|mitternacht)|(?:at |by )?(?:the )?end of (?:the )?(?:day|week|month)|(?:at|zu[mr]?) (?:the )?(?:market )?(?:open|close|börsenschluss|handelsschluss|börseneröffnung))`,
-  LATER = new RegExp(
+  LATER = patterned(
     `^(?:(?:please|bitte|ok|okay|so|hey) )*${THEN}[, ](?!.*(?<!\\p{L})(?:now|jetzt|sofort)(?!\\p{L}))|(?<!(?:since|until|till|bis|seit|from|vom|von|for|für|opened|bought|eröffnet|gekauft|last|before|vor|guten|good|earnings|today|heute)[ ,]+(?:on |am )?)(?<!\\p{L})${THEN}(?:,? (?:please|bitte|then|dann))*[\\s.!]*$`,
     'iu',
   ),
@@ -191,7 +192,8 @@ function kept(s: Mine, all: readonly Market[], sentence: string, lines: readonly
   if (!going.length) return null;
   const said = [...sentence.matchAll(KEEPS), ...sentence.matchAll(KEPT_AFTER)].flatMap((m) => m.groups!['k'] ?? []);
   for (const words of said) {
-    if (/(?<!\p{L})(?:half|hälfte|some|part|third|quarter|no|kein\p{L}*|only one|none)(?!\p{L})/iu.test(words)) continue;
+    if (/(?<!\p{L})(?:half|hälfte|some|part|third|quarter|no|not|nicht|non|kein\p{L}*|only one|none|\p{L}+n[’']t)(?!\p{L})/iu.test(words))
+      continue;
     for (const [is, holds] of KINDS)
       if (
         is.test(words) &&
@@ -222,7 +224,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   const stays = kept(s, all, sentence, lines);
   if (stays) return stays;
   const everything = lines.find((l) => /^(?:close|flatten) (?:[\d.]+% of )?(?:everything|all)(?! except)/.test(l));
-  if (everything && s.pos.length > 1 && !new RegExp(`(?<!\\p{L})${NAMES}(?!\\p{L})`, 'iu').test(sentence)) {
+  if (everything && s.pos.length > 1 && !patterned(`(?<!\\p{L})${NAMES}(?!\\p{L})`, 'iu').test(sentence)) {
     const kinds = KINDS.filter(([is]) => is.test(sentence));
     if (kinds.length === 1) {
       const [, holds, name] = kinds[0]!,
@@ -247,7 +249,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
       next: s.pos.slice(0, 4).map((p) => `close ${p.market}`),
     };
   // "The Hype order off, and sell all": all of Hype, or all there is?
-  const named = everything && new RegExp(`(?<!\\p{L})(?<x>${NAMES})(?!\\p{L})[^;]*(?<!\\p{L})(?:all|alles?)(?!\\p{L})(?! (?:my |the |of my |meine |die )?(?:other|andere|trade|position))`, 'iu').exec(sentence)?.groups?.['x']; // prettier-ignore
+  const named = everything && patterned(`(?<!\\p{L})(?<x>${NAMES})(?!\\p{L})[^;]*(?<!\\p{L})(?:all|alles?)(?!\\p{L})(?! (?:my |the |of my |meine |die )?(?:other|andere|trade|position))`, 'iu').exec(sentence)?.groups?.['x']; // prettier-ignore
   if (named) return { words: `Everything you have open, or only all of your ${named}?`, next: lines.length === 1 ? [everything] : [] };
   // "Double my Ether", with coins and a trade of that name.
   const twice = lines.length === 1 ? /^(?:long|short) exactly [\d.]+ (\S+-PERP)$/.exec(lines[0]!)?.[1] : undefined,
@@ -262,10 +264,9 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   const gone = lines.length === 1 ? /^close exactly ([\d.]+) (\S+)$/.exec(lines[0]!) : null;
   if (
     gone &&
-    new RegExp(
-      `(?<!\\p{L})${NAMES}[:,]? (?:raus|out|exit|zu|weg)(?: (?:at|bei|auf))? ${gone[1]!.replace('.', '[.,]')}[\\s.!]*$`,
-      'iu',
-    ).test(sentence)
+    patterned(`(?<!\\p{L})${NAMES}[:,]? (?:raus|out|exit|zu|weg)(?: (?:at|bei|auf))? ${gone[1]!.replace('.', '[.,]')}[\\s.!]*$`, 'iu').test(
+      sentence,
+    )
   )
     return { words: `${gone[1]!} of it, or all of it at a price of ${gone[1]!}?`, next: [lines[0]!, `close ${gone[2]!} at ${gone[1]!}`] };
   // "200 r 2": nobody aims at two hundred times the risk.
@@ -277,7 +278,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
     const n = `(?<![\\d.,])\\$?${taken.replace('.', '[.,]')}(?![\\d]|[.,]\\d)`,
       result = '(?:loss|profits?|gains?|win|up|down|verlust|gewinn|plus|minus)';
     if (
-      new RegExp(
+      patterned(
         `(?<!\\p{L})(?:at|with|bei|mit|once|when|if|wenn|sobald) [^,;]*?(?:${result} (?:of |von |by |um )?${n}|${n} ?(?:\\$|dollars?|bucks)? ?(?:of |in |im )?${result}(?!\\p{L}))`,
         'iu',
       ).test(compileSpokenNumbers(sentence))
@@ -289,7 +290,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   if (level) {
     const n = `(?<![\\d.,])\\$?${level.replace('.', '[.,]')}(?![\\d]|[.,]\\d)`;
     if (
-      new RegExp(
+      patterned(
         `(?<!\\p{L})(?:up|down|im plus|im minus)(?: by| about| more than| over)? ${n}|${n} ?(?:\\$|dollars?|bucks)? (?:up|down|im plus|im minus|profit|gewinn)(?!\\p{L})`,
         'iu',
       ).test(compileSpokenNumbers(sentence))
@@ -351,7 +352,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   if (
     plus &&
     beside &&
-    new RegExp(`^${NAMES} ?\\+ ?\\$?\\d`, 'iu').test(sentence.trim()) &&
+    patterned(`^${NAMES} ?\\+ ?\\$?\\d`, 'iu').test(sentence.trim()) &&
     !s.coins.some((c) => c.amount > ZERO && baseOf(c.market) === plus[1])
   )
     return {
@@ -390,7 +391,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   }
   // "Puts on Tesla": something else than a short, and nothing that is sold here.
   if (
-    new RegExp(
+    patterned(
       `(?<!\\p{L})(?:(?:puts|calls) (?:on|auf) ${NAMES}|${NAMES} (?:puts|calls)|(?:put|call)[- ]?option\\p{L}*|options|optionen)(?!\\p{L})`,
       'iu',
     ).test(sentence)
@@ -425,7 +426,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   const part = lines.length === 1 ? /^close ([\d.]+)% (\S+)$/.exec(lines[0]!) : null;
   if (
     part &&
-    new RegExp(
+    patterned(
       `(?<![\\d.,])${part[1]!.replace('.', '[.,]')} ?(?:%|percent|prozent) (?:higher|above|over|up from here|more expensive|höher|drüber|darüber|über|teurer|lower|below|under|cheaper|tiefer|drunter|darunter|unter|billiger)(?!\\p{L})`,
       'iu',
     ).test(sentence)
@@ -435,7 +436,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   const figures = compileSpokenNumbers(sentence).replace(/,(?=\d{3})/g, '');
   if (
     part &&
-    new RegExp(
+    patterned(
       `(?<!\\p{L})(?:minus|falls?|drops?|loses|rises?|gains|climbs|fällt|sinkt|verliert|steigt|plus)(?: (?:by|um|another|noch))? ${part[1]!.replace('.', '[.,]')} ?(?:%|percent|prozent)`,
       'iu',
     ).test(figures)
@@ -446,7 +447,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   if (
     grown &&
     s.pos.some((p) => p.market === grown[1]) &&
-    new RegExp(
+    patterned(
       `(?<!\\p{L})(?:(?:make|get|bring) (?:it|(?:my |the )?${NAMES}(?: trade| position| long| short)?)|(?:mach|bring)e? (?:es|ihn|sie|(?:mein(?:e[nmrs]?)? |de[nmr] |die )?${NAMES}(?:[- ](?:trade|position|long|short))?)|(?:until|till|bis) (?:it|es|er|sie|zu)|so it|dass es)(?:[’\\x27]s)? (?:(?:to|is|at|up|a|auf|sind) )*(?:\\$ ?)?${grown[2]!.replace('.', '[.,]')}(?!\\d)`,
       'iu',
     ).test(figures)
@@ -466,7 +467,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   )
     return { words: `$${both[0]} each, or $${both[0]} for all of them together?`, next: [] };
   // "Link 9": nine of them, or that price.
-  const bare = new RegExp(`^${NAMES} (?<n>\\d[\\d.,]*)[\\s.!?]*$`, 'iu').exec(sentence.trim())?.groups;
+  const bare = patterned(`^${NAMES} (?<n>\\d[\\d.,]*)[\\s.!?]*$`, 'iu').exec(sentence.trim())?.groups;
   if (bare && lines.length === 1 && lines[0]!.startsWith('buy exactly '))
     return { words: `Buy ${bare['n']!} of it, or is that the price?`, next: [lines[0]!] };
   const pulled = lines.length === 1 ? /^cancel (?:my )?(\S+?)(?: order)?$/i.exec(lines[0]!)?.[1] : undefined;
@@ -489,7 +490,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   if (
     count &&
     [...s.pos, ...s.coins].some((p) => baseOf(p.market) === whose) &&
-    new RegExp(
+    patterned(
       `(?<!\\p{L})(?:to|auf|at) (?:(?:just|only|nur|noch|about|a total of|insgesamt|etwa) )*\\$?${figure!.replace('.', '[.,]')}(?![\\d]|[.,]\\d)`,
       'iu',
     ).test(compileSpokenNumbers(sentence)) &&
@@ -503,7 +504,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
     sum = behind?.[2]!.replace('.', '[.,]');
   if (
     behind &&
-    new RegExp(
+    patterned(
       `(?<!\\p{L})(?:to|auf) (?:just |only |nur )?\\$?${sum!}(?![\\d]|[.,]\\d)|(?<![\\d.,])${sum!} ?(?:\\$|dollars?|bucks)? ?(?:statt|instead of|rather than|and not)(?!\\p{L})`,
       'iu',
     ).test(compileSpokenNumbers(sentence))
@@ -522,7 +523,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   if (
     count?.[1] === 'close' &&
     count[2] &&
-    new RegExp(
+    patterned(
       `(?<!\\p{L})(?:will|want|möchte|like) (?:[^.;,]|[.,](?=\\d))*(?<![\\d.,])${count[2].replace('.', '[.,]')}(?![\\d])(?:[^.;,]|[.,](?=\\d))*(?<!\\p{L})(?:haben|have|hold|halten|left|übrig|behalten|keep)(?!\\p{L})|(?:to have|to hold|to keep|left with) (?:only |just )?${count[2].replace('.', '[.,]')}(?!\\d)`,
       'iu',
     ).test(compileSpokenNumbers(sentence))
@@ -533,7 +534,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
     lines.length === 1 &&
     /^(?:close|buy|long|short) /.test(lines[0]!) &&
     s.orders.length &&
-    new RegExp(
+    patterned(
       `(?<!\\p{L})(?:my|the|mein(?:e[nr]?)?|der|die) ${NAMES}[- ]?(?:sell|buy|bid|order|verkauf|kauf|auftrag) (?:should|shall|must|has to|needs to|can|soll(?:te)?|muss|kann|darf)(?!\\p{L})|(?<!\\p{L})${NAMES}[- ](?:order|auftrag) (?!for|für|von|of|to|at|bei)`,
       'iu',
     ).test(sentence)
@@ -542,7 +543,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   // "Dump the trades": all of them, where nothing else says which.
   const plural = /(?<!\p{L})(?:the|my|die|meine|all|alle) (?<k>coins|münzen|trades|positions|positionen)(?!\p{L})/giu,
     shut = lines.flatMap((l) => /^close (?:[\d.]+% )?(\S+-(?:PERP|USDC))$/.exec(l)?.[1] ?? []);
-  if (shut.length === lines.length && shut.length === 1 && !new RegExp(`(?<!\\p{L})${NAMES}(?!\\p{L})`, 'iu').test(sentence))
+  if (shut.length === lines.length && shut.length === 1 && !patterned(`(?<!\\p{L})${NAMES}(?!\\p{L})`, 'iu').test(sentence))
     for (const m of sentence.matchAll(plural)) {
       const coins = /^(?:coins|münzen)$/iu.test(m.groups!['k']!),
         there = coins ? s.coins.filter((c) => c.amount > ZERO).map((c) => c.market) : s.pos.map((p) => p.market);

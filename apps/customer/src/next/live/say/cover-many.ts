@@ -3,6 +3,7 @@
  * Bitcoin", "scrap my buy orders", "turn everything that is short". And the one of two that a figure tells apart: "the 0.6 Ether" of somebody with 0.6 of the
  * coins and 1.2 in the trade. Each is put by its name into plain words; where a word has no place in them, the sentence stays as it was.
  */
+import { patterned } from './patterns';
 import { kinds2 } from './cover-kinds';
 import { NAMES } from './cover-lists';
 import { ends } from './cover-bounds';
@@ -14,10 +15,10 @@ import { parse, type Mine } from './seen';
 import { take } from './talk-words';
 import type { Market } from '../../plug';
 
-const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
+const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
   baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
   words = (left: string): readonly string[] => left.match(/[\p{L}\d$%]+/gu) ?? [],
-  NAME = new RegExp(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'giu');
+  NAME = patterned(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'giu');
 const joined = (lines: readonly string[]): string => lines.join(', ').replace(/, (?=[^,]*$)/u, ' and ');
 const bases = (said: string, all: readonly Market[]): Set<string> =>
   new Set([...said.matchAll(NAME)].flatMap((m) => take(`my ${m[0]}`, all).coins.flatMap((c) => c.ms.map((x) => baseOf(x.id)))));
@@ -111,7 +112,7 @@ function turns(s: Mine, sentence: string): string {
 }
 
 /** The coins, said by what they are not, or by whose they are: "the loan-free stuff", "the 12 SOL I actually hold", "coins, not a bet". */
-const OWNED = new RegExp(
+const OWNED = patterned(
     `(?<n>\\d[\\d.,]*|(?:\\p{L}+ ){1,2}?)(?<x>${NAMES})(?:,? (?:that )?(?:i|die mir|die ich) (?:actually |really |outright |wirklich |tatsächlich |selbst |auch )*(?:own|hold|have|got|gehören|besitze|halte|habe)(?: (?:outright|for real))?),?`,
     'iu',
   ),
@@ -134,7 +135,7 @@ function told(s: Mine, all: readonly Market[], sentence: string): string {
   if (s.unread || s.coinsUnread || /\?\s*$/.test(sentence)) return sentence;
   const said = [
     ...sentence.matchAll(
-      new RegExp(`(?<![\\d.,$€])(?<n>\\d[\\d.,]*\\d|\\d) (?<x>${NAMES})(?![\\p{L}\\d]|[- ](?:coins?|münzen|long|short|trade))`, 'giu'),
+      patterned(`(?<![\\d.,$€])(?<n>\\d[\\d.,]*\\d|\\d) (?<x>${NAMES})(?![\\p{L}\\d]|[- ](?:coins?|münzen|long|short|trade))`, 'giu'),
     ),
   ];
   if (said.length !== 1 || [...sentence.matchAll(NAME)].length !== 1 || [...sentence.matchAll(/\d[\d.,]*/gu)].length !== 1) return sentence;
@@ -207,7 +208,7 @@ function halves(sentence: string): string {
 }
 
 /** "Get rid of LINK and HYPE, keep the ETH": only the coins are theirs there, so it is the coins. */
-const RID = new RegExp(
+const RID = patterned(
   `^(?:please |bitte |ok |okay )?(?:get rid of|sell|dump|ditch|offload|cash (?:in|out)|verkauf(?:e|en)?|weg mit) (?:my |the |all |mein\\p{L}* |die |den |dem )*(?<list>${NAMES}(?:(?:, (?:and |und )?| and | und | & )(?:my |the |mein\\p{L}* )?${NAMES}){1,4})(?:,? (?:but |and |aber |und )?(?:keep|leave|behalte?|lass) (?<not>[^.,;!?]+?)(?: alone| liegen)?)?[\\s.!]*$`,
   'iu',
 );

@@ -3,17 +3,18 @@
  * cancelling, the sell stays", "all coins except the Ether". Each part of the sentence either goes or stays, and names its ones, a side, all or the others.
  * Any word that is none of that, and the sentence stays as it was.
  */
+import { patterned } from './patterns';
 import { NAMES } from './cover-lists';
 import type { Mine } from './seen';
 import { take } from './talk-words';
 import type { Market } from '../../plug';
 
-const g = (body: string): RegExp => new RegExp(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, 'giu'),
+const g = (body: string): RegExp => patterned(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, 'giu'),
   has = (s: string, x: RegExp): boolean => s.match(x) !== null,
   baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
-  NAME = new RegExp(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'giu');
+  NAME = patterned(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'giu');
 /** "Litecoins", "my three Teslas". */
-const PLURAL = new RegExp(`(?<![\\p{L}\\d])(?!coins)(${NAMES})s(?!\\p{L})`, 'giu');
+const PLURAL = patterned(`(?<![\\p{L}\\d])(?!coins)(${NAMES})s(?!\\p{L})`, 'giu');
 /** What the names in a sentence stand for. */
 export const said = (sentence: string, all: readonly Market[]): Set<string> =>
   new Set(

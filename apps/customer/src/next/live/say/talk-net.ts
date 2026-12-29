@@ -2,6 +2,7 @@
  * A sentence as the small model sees it: one entry for each word, figure and market, and one for each trade, coin and order of theirs, so that "my
  * short" can point at it. A figure is seen by what it could be (near this market's price, the stop that stands there, a small number), never by itself.
  */
+import { patterned } from './patterns';
 import type { Market, MarketId } from '../../plug';
 import { ONE, parse, toStep, ZERO, type Amount, type Look, type Mine } from './seen';
 import type { Figure, Taken } from './talk-words';
@@ -33,7 +34,7 @@ const HIDDEN: readonly (readonly [RegExp, Figure['is'], bigint])[] = [
     fuenfzehner: 15n,
     zwanziger: 20n,
     fuenfziger: 50n,
-  }).map(([w, n]) => [new RegExp(` ${w}n?(?: |-)?hebel(?= )`, 'g'), 'X', n * 100n] as const),
+  }).map(([w, n]) => [patterned(` ${w}n?(?: |-)?hebel(?= )`, 'g'), 'X', n * 100n] as const),
   [/ (?:double|doubled|doppelt\w*|zweifach\w*) (?:leverage|hebel|gehebelt)(?= )/g, 'X', 200n],
   [/ (?:triple|tripled|dreifach\w*) (?:leverage|hebel|gehebelt)(?= )/g, 'X', 300n],
   [
@@ -71,7 +72,7 @@ const HIDDEN: readonly (readonly [RegExp, Figure['is'], bigint])[] = [
     zehn: 10n,
     elf: 11n,
     zwoelf: 12n,
-  }).map(([w, n]) => [new RegExp(`(?<= die) ${w}(?= )`, 'g'), 'N', n * 100n] as const),
+  }).map(([w, n]) => [patterned(`(?<= die) ${w}(?= )`, 'g'), 'N', n * 100n] as const),
 ];
 /** The names that are words as well: "near", "trump". The model sees both, and decides. */
 const ALSO_WORDS =

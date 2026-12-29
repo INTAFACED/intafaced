@@ -20,6 +20,7 @@ import {
   waiting,
   type Fact,
   type Seen,
+  RUNNING_COST,
 } from './facts';
 import { mul, parse, ZERO, type Look, type Mine } from './seen';
 import { take } from './talk-words';
@@ -64,6 +65,7 @@ const DAY = 86_400_000,
   HOW_MUCH = w('how much|what|wie ?viel|was');
 
 export function theirFact(s: Mine, look: Look, all: readonly Market[], sentence: string): Fact | null {
+  if (RUNNING_COST.test(sentence)) return null;
   const t = asPlain(sentence);
   if (sentence.length > 160 || s.unread) return null;
   const x: Seen = { s, look, all, de: count(GERMAN, t) > count(ENGLISH, t), now: s.now ?? Date.now() },

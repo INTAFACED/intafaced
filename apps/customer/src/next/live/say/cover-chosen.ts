@@ -3,13 +3,14 @@
  * in the red", "den mit dem kleinsten Hebel von meinen drei Longs". Which one that is stands in their account. It is put by its name into the plain order,
  * and only where everything that was said has its place in it; otherwise the sentence stays as it was.
  */
+import { patterned } from './patterns';
 import { NAMES } from './cover-lists';
 import { div, mul, ZERO, type Amount, type Look, type Mine, type Pos } from './seen';
 import { take } from './talk-words';
 import type { Market } from '../../plug';
 
-const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
-  g = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'giu');
+const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
+  g = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'giu');
 const LOSING = 'losing|losers?|red|bleeding|verlierern?|verlierer|verlierende[nr]?|rote[nr]?|verlust\\p{L}*|minus',
   WINNING = 'winning|winners?|green|profitable|gewinnern?|gewinner|gewinnende[nr]?|grüne[nr]?',
   KIND = '(?:trades?|positions?|positionen|longs?|shorts?|bets?|wetten?|ones|kryptos?|cryptos?|aktien(?:trades?)?|stocks?)';
@@ -44,11 +45,11 @@ const COUNTED = '(?:two|three|four|five|six|both|all|beiden?|zwei|drei|vier|fün
   OF = '(?:between|among|amongst|zwischen|out of|of|from|von|unter|bei|across|in)',
   MY = '(?:my|the|meinen?|meinem|meiner|den|dem|der|die)';
 /** "Of my three winning longs", "zwischen meinen beiden Verlierern im Kryptobereich", "on my account". */
-const FILTER = new RegExp(
+const FILTER = patterned(
     `(?<!\\p{L})(?:${OF} )?${MY} (?<n>${COUNTED} )?(?<how>(?:(?:open|offenen?|current|laufenden|crypto|krypto|stock|${LOSING}|${WINNING})[- ]){0,2})(?<what>${KIND}|${LOSING}|${WINNING})(?: (?:im|in) (?:kryptobereich|krypto|crypto|aktienbereich|stocks))?(?: (?:that|which|die))?(?: (?<has>(?:already |schon |both |beide )*(?:have|has|with|haben|hat|mit|(?:einen?|nen) )+ ?(?:a |an |einen? |nen )?(?:stops?|targets?|ziele?)(?: (?:have|haben|haben|set|gesetzt))?))?(?!\\p{L})`,
     'iu',
   ),
-  PAIR = new RegExp(
+  PAIR = patterned(
     `(?<!\\p{L})(?:${OF} )?(?:${MY} )?(?<a>${NAMES})(?:[- ](?:trade|long|short|position))? (?:and|und|&|or|oder|vs) (?:${MY} )?(?<b>${NAMES})(?:[- ](?:trade|long|short|position))?(?!\\p{L})`,
     'iu',
   );
@@ -73,7 +74,7 @@ const MARGIN = g(
   '(?:margin|sicherheit|collateral|add|put|throw|pack(?:e|en)?|leg(?:e|en)?|extra|more|pull|remove|take|withdraw|zieh(?:e|en)?|nimm|hol(?:e|en)?|raus|aus|drauf|dazu|rein|nach|behind|into|worth)',
 );
 
-const OTHER = new RegExp(
+const OTHER = patterned(
   `^(?:keep|leave|lass(?:e|t)?) (?:my |the |mein\\p{L}* |den |die )?(?<x>${NAMES})(?:[- ](?:trade|long|short))? (?:open|running|alone|offen|laufen|stehen)[,;]? (?:but |and |aber |und )?(?<then>[^.;!?]*(?<!\\p{L})(?:the other|andere[nr]?)(?!\\p{L})[^.;!?]*)[.!]*$`,
   'iu',
 );
@@ -81,7 +82,7 @@ const OTHER = new RegExp(
 const THE_ONLY =
   /(?<!\p{L})(?:my (?:one and )?only|my single|my one|meinen? einzige[nrms]?)(?: (?:open|offenen?|running|laufenden?))? (?:trade|position|bet|wette)(?!\p{L})/iu;
 export const theOnly = (s: Mine, sentence: string): string =>
-  s.pos.length === 1 && !new RegExp(`(?<!\\p{L})${NAMES}(?!\\p{L})`, 'iu').test(sentence)
+  s.pos.length === 1 && !patterned(`(?<!\\p{L})${NAMES}(?!\\p{L})`, 'iu').test(sentence)
     ? sentence.replace(THE_ONLY, `my ${s.pos[0]!.market.replace(/^[a-z0-9]+:|-[A-Z]+$/gi, '')} ${s.pos[0]!.dir === 1 ? 'long' : 'short'}`)
     : sentence;
 export function chosen(s: Mine, look: Look, all: readonly Market[], sentence: string): string {
@@ -95,12 +96,12 @@ export function chosen(s: Mine, look: Look, all: readonly Market[], sentence: st
   if (kept) said = `${kept.groups!['then']!}`;
   // The ones it is among: called by their names, or by what they have in common.
   const pair = PAIR.exec(said),
-    filters = [...said.matchAll(new RegExp(FILTER.source, 'giu'))],
+    filters = [...said.matchAll(patterned(FILTER.source, 'giu'))],
     filter =
       filters.find((m) => m.groups!['n'] || m.groups!['how'] || w(`${LOSING}|${WINNING}`).test(m.groups!['what']!)) ??
       filters.find((m) => /s$|en$/iu.test(m.groups!['what']!)) ??
       null,
-    names = [...said.matchAll(new RegExp(`(?<!\\p{L})${NAMES}(?!\\p{L})`, 'giu'))].map((m) => m[0]),
+    names = [...said.matchAll(patterned(`(?<!\\p{L})${NAMES}(?!\\p{L})`, 'giu'))].map((m) => m[0]),
     theirs = (name: string): Pos | undefined => {
       const ids = new Set(take(`my ${name}`, all).coins.flatMap((c) => c.ms.map((m) => m.id)));
       return s.pos.find((p) => ids.has(p.market));
@@ -165,7 +166,7 @@ export function chosen(s: Mine, look: Look, all: readonly Market[], sentence: st
   // A name said after it has to be that very one: "the older of my two shorts, shut Tesla down".
   const others = pair ? names.filter((n) => ![pair.groups!['a'], pair.groups!['b']].includes(n)) : names;
   if ([...others, ...(pair ? names.slice(2) : [])].some((n) => theirs(n) !== one)) return sentence;
-  rest = rest.replace(new RegExp(`(?<!\\p{L})${NAMES}(?:[- ](?:trade|long|short|position))?(?!\\p{L})`, 'giu'), ' ');
+  rest = rest.replace(patterned(`(?<!\\p{L})${NAMES}(?:[- ](?:trade|long|short|position))?(?!\\p{L})`, 'giu'), ' ');
   const it = `my ${one.market.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, '')} ${one.dir === 1 ? 'long' : 'short'}`,
     only = (left: string): boolean => (left.match(/[\p{L}\d$%]+/gu) ?? []).every((x) => LITTLE.test(x));
   // What is to be done with it. Every word that is left has to belong to that.

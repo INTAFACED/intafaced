@@ -6,6 +6,7 @@
  * Design law: NEVER default to 100% if an unrecognized number/fraction is present; NEVER
  * invert an exclusion ("leave X alone and close the rest") into closing X!
  */
+import { patterned } from './patterns';
 import type { Draft, Market, MarketId, Said } from '../../plug';
 import { coinOf as shortName } from '../orders/words';
 import { abs, div, mul, num, ONE, parse, text, toStep, ZERO, type Amount, type Look, type Mine, type PastTrade, type Pos } from './seen';
@@ -33,10 +34,10 @@ function shareWord(share: Amount): string {
 
 const RANK_WORD_PAT =
   '(?:biggest|largest|smallest|worst|best|highest|lowest|top|bottom|most|least|losing|winning|loser|winner|groesst\\w*|kleinst\\w*|schlechtest\\w*|beste\\w*|verlierer\\w*|gewinner\\w*)';
-const ORDINAL_RANK_RE = new RegExp(
+const ORDINAL_RANK_RE = patterned(
   `\\b(?:(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|quarter|1st|2nd|3rd|4th|5th|6th|7th|8th|9th|10th|next|other|runner[- ]?up|(?:erst|zweit|dritt|viert|fuenft|naechst)(?:e[nsr]?)?)\\s*(?:-\\s*)?${RANK_WORD_PAT}|(?:my|the|mein\\w*|der|die|das)\\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|1st|2nd|3rd|4th|5th|6th|7th|8th|9th|10th|next|(?:erst|zweit|dritt|viert|fuenft|naechst)e[nsr]?)\\s+(?:open\\s+)?(?:position|positions|positionen|trade|trades|long|short|red|green)|(?:top|bottom|first|last)\\s+\\d+|\\d+\\s+${RANK_WORD_PAT})\\b`,
 );
-const ORDINAL_SHARE_BLOCK_RE = new RegExp(
+const ORDINAL_SHARE_BLOCK_RE = patterned(
   `\\b(?:quarter|third|viertel|drittel)\\s*(?:-\\s*)?(?:${RANK_WORD_PAT}|(?:open\\s+)?(?:position|positions|positionen|trade|trades|long|short))\\b`,
 );
 
@@ -346,11 +347,11 @@ function findUnknownPostGroupTail(clause: string): string | null {
   // If the group noun is fronted BEFORE the close verb ("everything that's stocks, close it"), inspect the whole clause.
   const verbMatch = CLOSE_VERB.exec(clause);
   const afterVerb = verbMatch ? clause.slice(verbMatch.index) : clause;
-  const hasGroupAfterVerb = new RegExp(`\\b${GROUP_NOUN_PAT}\\b`).test(afterVerb);
+  const hasGroupAfterVerb = patterned(`\\b${GROUP_NOUN_PAT}\\b`).test(afterVerb);
   const scan = hasGroupAfterVerb ? afterVerb : clause;
 
   const tails: string[] = [];
-  const groupRe = new RegExp(`\\b${GROUP_NOUN_PAT}\\b\\s+([^,.!?;]+)`, 'g');
+  const groupRe = patterned(`\\b${GROUP_NOUN_PAT}\\b\\s+([^,.!?;]+)`, 'g');
   let m: RegExpExecArray | null;
   while ((m = groupRe.exec(scan)) !== null) tails.push(m[1]!);
   // Also inspect post-comma relative clauses ("alle Positionen, die Aktien sind", "all positions, which are stocks")
@@ -775,7 +776,7 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     '(?:winners?|winning(?:\\s+(?:positions?|trades?|perps?|ones?))?|green(?:\\s+(?:positions?|trades?|perps?|ones?))?|profitable(?:\\s+(?:positions?|trades?|perps?|ones?))?|losers?|losing(?:\\s+(?:positions?|trades?|perps?|ones?))?|red(?:\\s+(?:positions?|trades?|perps?|ones?))?|underwater(?:\\s+(?:positions?|trades?|perps?|ones?))?|gewinner\\w*|verlierer\\w*|rote\\w*(?:\\s+positionen)?|gruene\\w*(?:\\s+positionen)?)';
   const sideGroupPat = '(?:longs|shorts|(?:long|short)\\s+(?:positions?|positionen|trades?|perps?|ones?))';
   const detPat = '(?:(?:all|every|each|half|quarter|third|alle|alles)\\s+(?:of\\s+)?)?(?:my|the|meine\\w*|die|den)\\s+';
-  const twoGroupsAndRe = new RegExp(
+  const twoGroupsAndRe = patterned(
     `\\b(?:${pnlGroupPat}\\s*(?:,?\\s*(?:and|und|&|plus))\\s+(?:${detPat})?${sideGroupPat}|${sideGroupPat}\\s*(?:,?\\s*(?:and|und|&|plus))\\s+(?:${detPat})?${pnlGroupPat})\\b`,
   );
   if (twoGroupsAndRe.test(beforeExcept)) {
@@ -1196,11 +1197,11 @@ export function resolveHistoryTrade(
   for (const m of all) {
     const b = m.base.toLowerCase();
     const n = m.name?.toLowerCase();
-    if (b.length >= 3 && !ORDINARY_TICKERS.has(b) && new RegExp(`\\b${b}\\b`).test(low)) {
+    if (b.length >= 3 && !ORDINARY_TICKERS.has(b) && patterned(`\\b${b}\\b`).test(low)) {
       namedCoin = m.base;
       break;
     }
-    if (n && n.length >= 4 && !ORDINARY_TICKERS.has(n) && new RegExp(`\\b${n}\\b`).test(low)) {
+    if (n && n.length >= 4 && !ORDINARY_TICKERS.has(n) && patterned(`\\b${n}\\b`).test(low)) {
       namedCoin = m.base;
       break;
     }
@@ -1381,7 +1382,7 @@ export function resolveHistoryTrade(
   if (riskPctMatch) sizeScan = sizeScan.replace(riskPctMatch[0], ' ');
 
   const coinPat = m.name ? `(?:${m.base.toLowerCase()}|${m.name.toLowerCase()})` : m.base.toLowerCase();
-  const baseSizeMatch = new RegExp(`\\b(\\d+(?:\\.\\d+)?)\\s+${coinPat}\\b`).exec(sizeScan);
+  const baseSizeMatch = patterned(`\\b(\\d+(?:\\.\\d+)?)\\s+${coinPat}\\b`).exec(sizeScan);
   const dollarSizeMatch = /\$(\d+(?:\.\d+)?)/.exec(sizeScan);
   const hasRiskSize = !!riskDollarMatch || !!riskPctMatch;
   if (hasRiskSize && (dollarSizeMatch || baseSizeMatch)) {

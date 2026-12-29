@@ -3,6 +3,7 @@
  * "stop on everything 5%" or "btc stop 5%", and whoever reads the words again is told so. Only where the whole line says that and nothing else: one word
  * more and it stays as it was typed.
  */
+import { patterned } from './patterns';
 const FAR = String.raw`(\d+(?:\.\d+|,\d{1,2})?)\s*(?:%|percent|per\s+cent|prozent)`;
 const ASK = String.raw`(?:please\s+)?(?:(?:put|set|place|add|give|use|setz\w*|leg\w*)\s+)?(?:(?:me|a|an|the|my|all|einen?|den|die|meinen?)\s+)*`;
 const STOP = String.raw`(?:stops?|stopp?s?|stop[\s-]?loss(?:es)?|sls?)`;
@@ -11,7 +12,7 @@ const OPEN = String.raw`(?:(?:of|my|the|our|these|those|single|open|perp|meiner?
 const GROUP = String.raw`(everything|(?:all|both|each|every(?:\s+one)?)(?:\s+of\s+(?:them|these|those))?|alles|(?:all|both|each|every|alle)\s+${OPEN}(?:trades?|positions?|bets?|positionen)|${OPEN}(?:trades|positions)|(?:all\s+)?${OPEN}(longs?|shorts?)(?:\s+(?:trades?|positions?))?)`;
 const AT = String.raw`(?:(?:at|to|of|with|bei|von)\s+)?`;
 const AWAY = String.raw`(?:\s+(?:away|below|from\s+(?:here|now|the\s+price)|entfernt|darunter))?`;
-const line = (...parts: string[]): RegExp => new RegExp(`^${parts.join('')}\\s*[.!]?$`, 'i');
+const line = (...parts: string[]): RegExp => patterned(`^${parts.join('')}\\s*[.!]?$`, 'i');
 
 const EVERY = [
   line(ASK, FAR, AWAY, String.raw`\s+`, STOP, String.raw`\s+`, ON, String.raw`\s+`, GROUP),

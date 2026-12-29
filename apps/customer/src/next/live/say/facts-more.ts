@@ -6,7 +6,7 @@
 import type { Market } from '../../plug';
 import { asPlain } from '../../base/command/shared-words';
 import { wordsIn } from './cover';
-import { baseOf, cash, count, ENGLISH, factOf, figure, GERMAN, listed, marketFor, owned, past, price, statusOf, together, topOf, trade, w, waiting, type Fact, type Seen } from './facts'; // prettier-ignore
+import { baseOf, cash, count, ENGLISH, factOf, figure, GERMAN, listed, marketFor, owned, past, price, statusOf, together, topOf, trade, w, waiting, type Fact, type Seen, RUNNING_COST } from './facts'; // prettier-ignore
 import { div, mul, ONE, parse, ZERO, type Look, type Mine } from './seen';
 import { take } from './talk-words';
 
@@ -26,6 +26,7 @@ const ASKS =
 const lower = (s: string): string => s.toLowerCase().replace(/[’‘`´]/g, "'");
 
 export function wideFact(s: Mine, look: Look, all: readonly Market[], sentence: string): Fact | null {
+  if (RUNNING_COST.test(sentence)) return null;
   const low = lower(sentence).trim();
   if (
     sentence.length > 160 ||
