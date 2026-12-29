@@ -1,0 +1,40 @@
+name: Paired HTTP delta bench
+on:
+  push:
+    branches: [tmp/bench-http-delta]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Prepare main and http-delta worktrees
+        run: |
+          set -e
+          git worktree add --detach /tmp/wt-main 7e9838211710acb0ba35a84016165bcc7ec749b9
+          git worktree add --detach /tmp/wt-http cce7e6252a4f130a8c023299fb1266ffd3cbedfc
+          for wt in /tmp/wt-main /tmp/wt-http; do
+            pnpm -C "$wt" install --frozen-lockfile --prefer-offline
+            pnpm -C "$wt" --filter @intafaced/ledger-client --filter @intafaced/contracts --filter @intafaced/venue-contracts --filter @intafaced/service-kit --filter @intafaced/market-reader --filter @intafaced/venue-practice --filter @intafaced/venue-hyperliquid build
+          done
+      - name: Run 3x interleaved paired benchmark
+        run: |
+          set -e
+          lscpu | head -n 15 || true
+          for round in 1 2 3; do
+            for pair in "main:/tmp/wt-main" "http-delta:/tmp/wt-http"; do
+              lbl="${pair%%:*}"
+              wt="${pair#*:}"
+              cp bench-http-paired.ts "$wt/services/svc-trade/_tmp_bench.ts"
+              (cd "$wt/services/svc-trade" && "$wt/node_modules/.bin/tsx" _tmp_bench.ts "${lbl}-r${round}" 120 10)
+              rm -f "$wt/services/svc-trade/_tmp_bench.ts"
+            done
+          done
