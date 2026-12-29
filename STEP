@@ -1,13 +1,5 @@
-const { reviewCoin } = await import(process.cwd() + '/apps/customer/tests/real-app/next-coins.mjs');
-const { hold, size } = await reviewCoin(page, { coin: 'BTC', buy: true, typed: '4001', granted: new Set() });
-print('size', await size.innerText());
-await hold.click({ delay: 1200 });
-await page.waitForTimeout(9000);
-await page.keyboard.press('Escape');
-print(await t.ask('Am I safe?'));
-await page.waitForTimeout(3000);
+t = await home('phone'); page = t.page;
+await t.ask('Am I safe?');
+await page.waitForTimeout(4000);
 print((await page.locator('.ap').first().innerText()).replace(/\s+/g, ' '));
-await t.snap('safe-short-laptop');
-print(await t.ask('what if BTC rises 20%'));
-await page.waitForTimeout(1500);
-print((await page.locator('.ap').first().innerText()).replace(/\s+/g, ' '));
+await t.snap('safe-short');
