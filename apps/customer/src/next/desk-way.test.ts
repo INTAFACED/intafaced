@@ -261,6 +261,64 @@ describe('openWay (instant Desk entry)', () => {
     }
   });
 
+  // Catches: the page took Home's size while the desk still stood, so one press on Home styled and laid the whole desk out twice, once at a size nobody sees.
+  it('keeps the size and the look of the desk from the moment the page takes the size of Home, and gives them back', () => {
+    const way = openWay(),
+      page = document.documentElement;
+    page.style.zoom = '0.8';
+    try {
+      const desk = mountFakeDesk(),
+        held = () => [Number(desk.style.zoom), desk.style.getPropertyValue('--vw'), desk.classList.contains('leaving'), desk.inert];
+      let first: unknown = null;
+      // The desk's own listener, or anybody else's, may measure the page as soon as it hears of the size.
+      const measures = (): void => void (first ??= held());
+      window.addEventListener('resize', measures);
+      const seen: unknown[] = [];
+      way.go('out', () => {
+        seen.push(held());
+        page.style.zoom = '0.5';
+        window.dispatchEvent(new Event('resize'));
+        seen.push(held());
+        desk.style.setProperty('display', 'none', 'important');
+        document.body.insertAdjacentHTML('beforeend', '<main class="glass"><button class="door"></button></main>');
+      });
+      window.removeEventListener('resize', measures);
+      const kept = [1.6, 'calc(1vw / 0.8)', true, true];
+      expect(seen).toEqual([[0, '', false, false], kept]);
+      expect(first).toEqual(kept);
+      expect(held()).toEqual(kept);
+      const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!;
+      for (let i = 0; i < 60 && !over.hidden; i += 1) tick();
+      expect(over.hidden).toBe(true);
+      expect(held()).toEqual([0, '', false, false]);
+      expect(desk.getAttribute('style')).toBe('display: none !important;');
+    } finally {
+      page.style.removeProperty('zoom');
+      way.close();
+    }
+  });
+
+  // Catches: a desk that doesn't stay over Home would come back at the wrong size, or deaf to every press.
+  it.each(['nothing hid it', 'the change failed'])('leaves nothing on the desk when %s', (what) => {
+    const way = openWay();
+    try {
+      const desk = mountFakeDesk(),
+        change = (): void => {
+          window.dispatchEvent(new Event('resize'));
+          expect(desk.inert).toBe(true);
+          if (what === 'the change failed') throw new Error(what);
+        };
+      if (what === 'the change failed') expect(() => way.go('out', change)).toThrow(what);
+      else way.go('out', change);
+      expect([desk.className, desk.inert, desk.getAttribute('style') ?? '']).toEqual(['summit', false, '']);
+      // A size that changes later is no longer the way's business.
+      window.dispatchEvent(new Event('resize'));
+      expect(desk.inert).toBe(false);
+    } finally {
+      way.close();
+    }
+  });
+
   // Catches: the desk of a recorded trade was gone before its result had come, and for a moment nobody saw anything but an empty Home.
   it.each([
     ['as soon as the result is there', true],
