@@ -1,0 +1,5 @@
+await t.long('BTC', 1000).then(print);
+await t.long('ETH', 500, { stop: false }).then(print);
+await t.close('BTC').then(print);
+print(page.url());
+await t.snap('after-close');
