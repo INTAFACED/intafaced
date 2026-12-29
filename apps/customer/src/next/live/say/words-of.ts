@@ -21,7 +21,10 @@ const FIGURES: readonly (readonly [RegExp, string])[] = [
   [/\b(?:couple|pair|paar|beide\w*|both)\b/, '2'],
   [/\b(?:anderthalb\w*|eineinhalb\w*|one and a half)\b/, '1.5'],
   [/\b(?:dozen|dutzend)\b/, '12'],
-  [/\b(?:(?:no|without|zero) leverage|unleveraged|unlevered|ohne (?:hebel|leverage)|kein\w* (?:hebel|leverage))\b/, '1'],
+  [
+    /\b(?:(?:not?|without|zero) (?:leveraged?|borrowing)|unleveraged|unlevered|ohne (?:hebel|leverage)|(?:kein\w*|nix mit) (?:hebel|leverage)|nicht gehebelt)\b/,
+    '1',
+  ],
   [/\b(?:trio|drei\w*)\b/, '3'],
   [/\b(?:hunni|hunderter|hundert|hundred)\b/, '100'],
   [/\b(?:fuffi|fuffz\w*|funfziger|fuenfziger)\b/, '50'],

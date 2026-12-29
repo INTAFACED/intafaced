@@ -597,6 +597,21 @@ it('asks nothing about what is left alone or can only go one way', () => {
   expect(lines('sell everything except bitcoin and ether', link)).toEqual(['sell LINK-USDC']);
   expect(lines('sell everything, bitcoin and ether', link)).toBe('ask');
   expect(lines('two ether as coins please', buy({ what: 'coin', size: '2', size_is: 'units' }))).toEqual(['buy exactly 2 ETH-USDC']);
+  expect(
+    lines(
+      'put 600 dollars into ether for me, just the plain coin, nothing borrowed',
+      buy({ what: 'coin', size: '600', size_is: 'position', leverage: '1' }),
+    ),
+  ).toEqual(['buy ETH-USDC $600']);
+  expect(lines('put 600 dollars into ether, just the coin, no borrowing', buy({ what: 'coin', size: '600', size_is: 'position' }))).toEqual(
+    ['buy ETH-USDC $600'],
+  );
+  expect(
+    lines(
+      '200 dollars into apple, but no borrowing',
+      buy({ markets: ['AAPL'], what: 'coin', size: '200', size_is: 'position', leverage: '1' }),
+    ),
+  ).toEqual(['long xyz:AAPL-PERP $200 1x']);
   expect(lines('two ether please, three x', buy({ size: '2', size_is: 'units', leverage: '3' }))).toBe('ask');
   expect(wordsOf('wenn der Ölpreis fällt').names('Öl')).toBe(true);
 });

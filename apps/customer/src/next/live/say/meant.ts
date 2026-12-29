@@ -675,7 +675,9 @@ function opens(r: Reading, o: SayOrder): HeardOrder[] {
       dir = side === 'long' ? 1 : -1;
     // Coins can only be bought.
     if (!words.up && !words.down && !(coin && COINS.test(words.said)) && !(has?.dir === dir && THEIRS.test(words.said))) upOrDown();
-    const said = o.leverage === undefined ? null : (toldOnly(r, o.leverage) ?? ask('With what leverage?')),
+    const told = toldOnly(r, o.leverage),
+      // A coin runs at none, however they put it: "just the coin, no borrowing".
+      said = o.leverage === undefined || coin ? null : (told ?? ask('With what leverage?')),
       most = m.maxLeverage;
     if (said !== null && most !== null && said > parse(String(most)))
       ask(`${name} goes up to ${most}x here. With what leverage?`, `${most}x`);
@@ -749,7 +751,7 @@ function opens(r: Reading, o: SayOrder): HeardOrder[] {
     return {
       line: when === null ? line : waits(r, whenOn, when, line),
       ...(!coin && stop === null ? { lacks: 'stop' as const } : {}),
-      ...(needs !== null && free !== null && needs > free ? { after: true as const } : {}),
+      ...((needs !== null && free !== null && needs > free) || o.size_is === 'proceeds' ? { after: true as const } : {}),
     };
   });
 }

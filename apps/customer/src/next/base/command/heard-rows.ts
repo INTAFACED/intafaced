@@ -40,7 +40,7 @@ const acts = (r: Row): boolean =>
 
 const TITLE = 'What you mean';
 /** Its own review refuses it until then, for the money or the coins that aren't there yet. */
-const WAITS = 'Do the ones before it first.';
+export const NOT_YET = 'Do the ones before it first.';
 const AFTER = 'can go once the ones before it are done';
 const stands = (id: string, title: string, note: string, off: string | null): Row => ({
   id,
@@ -81,18 +81,27 @@ export function heardRows(heard: HeardSentence | null, usual: readonly Group[], 
   }
   const made = heard.orders.map((o) => (o.said ? make.draft(o.said) : make.line(o.line)));
   if (made.every((r) => !r)) return null;
+  let refused = false;
   const orders = heard.orders.map((o: HeardOrder, i) => {
     const own = made[i],
-      unread = own?.thing.is === 'line' && !own.thing.said.draft,
-      // An order that can't be read yet stays in the list: who sees one of two believes that it was all.
-      row = own && !(unread && o.title) ? own : stands('line', o.title ?? o.line, '', o.after ? WAITS : 'This one can’t be read.'),
+      unread = !own || (own.thing.is === 'line' && !own.thing.said.draft),
+      id = own?.id ?? 'line',
+      title = own && !(unread && o.title) ? own.title : (o.title ?? o.line),
+      // An order that can't go yet stays in the list, and leads nowhere: who sees one of two believes that it was all, and what is
+      // to be paid with a sale that isn't there would go out of other money.
+      row =
+        o.after && (refused || (unread && o.title))
+          ? stands(id, title, own?.thing.is === 'line' && own.thing.said.draft ? own.note : '', NOT_YET)
+          : (own ?? stands(id, title, '', 'This one can’t be read.')),
       { soundAlike, ...rest } = row;
+    // One that only lacks its stop puts money in and sets none free.
+    refused ||= !!row.off && !o.lacks;
     // Each stands for itself: two alerts are two rows, and the screens know the first by the name of its kind.
     return {
       ...rest,
       ...(soundAlike && heard.orders.length === 1 ? { soundAlike } : {}),
       id: i ? `${row.id}:${i + 1}` : row.id,
-      ...(o.after ? { note: [row.note, AFTER].filter(Boolean).join(' · ') } : {}),
+      ...(o.after && row.off !== NOT_YET ? { note: [row.note, AFTER].filter(Boolean).join(' · ') } : {}),
       heard: true as const,
     };
   });

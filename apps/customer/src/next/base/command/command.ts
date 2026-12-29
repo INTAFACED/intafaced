@@ -37,6 +37,7 @@ import {
   placesOf,
   val,
 } from './rows.ts';
+import { NOT_YET } from './heard-rows.ts';
 import { answered } from './words.ts';
 import { MOD_WORDS } from '../keys.ts';
 import { borrowedNow } from '../borrowed.ts';
@@ -683,6 +684,7 @@ export class Command {
     const answer = now?.heard && now.off && !id ? this.s.rows.findIndex((r) => r.heard && r.thing.is === 'more') : -1;
     if (answer >= 0) return this.show({ at: answer, menu: null });
     if (!now || now.gone) return this.no('It isn’t there any more.');
+    if (now.off === NOT_YET) return this.no(now.off);
     const changed = this.changed.get(row.id);
     if (turnedInto(row, now) || (changed !== undefined && this.now() - changed < UNSEEN))
       return this.no('This just changed. Look again, then press Enter.');
@@ -1182,7 +1184,7 @@ export class Command {
 }
 
 /** An order that was made of what somebody said, and not a way to go on with it. */
-const isOrder = (r: Row): boolean => !!r.heard && (r.thing.is === 'line' || !!r.typed);
+const isOrder = (r: Row): boolean => !!r.heard && (r.thing.is === 'line' || !!r.typed || r.off === NOT_YET);
 const heardIn = (rows: readonly Row[]): string =>
   rows
     .filter((r) => r.heard)

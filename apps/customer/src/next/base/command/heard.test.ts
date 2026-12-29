@@ -156,6 +156,7 @@ it('goes on with the next order once an alert is set, and stays with an alert th
 
 // Catches: "close it, then all that is free into …": the second one is refused for want of money, and nobody says that the first brings it.
 it('says of an order that it goes after the ones before it', () => {
+  vi.useFakeTimers();
   const { c, came } = box();
   c.open();
   c.type(SENTENCE);
@@ -166,9 +167,21 @@ it('says of an order that it goes after the ones before it', () => {
   // No line can be read as it yet, because its coins are still held.
   came({
     is: 'orders',
-    orders: [{ line: 'close 50% ETH-PERP' }, { line: 'sell 350 ETH-PERP', after: true, title: 'Sell 350 of it' }],
+    orders: [
+      { line: 'close 50% ETH-PERP' },
+      { line: 'sell 350 ETH-PERP', after: true, title: 'Sell 350 of it' },
+      { line: 'ETH-PERP stop entry', after: true },
+    ],
   });
-  expect(c.read().rows[1]).toMatchObject({ title: 'Sell 350 of it', off: expect.any(String) });
+  const [first, sale, next] = c.read().rows;
+  expect(first!.off).toBeNull();
+  expect(sale).toMatchObject({ title: 'Sell 350 of it', off: expect.any(String) });
+  // What is to be paid with the sale would go out of other money.
+  expect(next!.off).toBe(sale!.off);
+  vi.advanceTimersByTime(UNSEEN);
+  c.run(next);
+  expect(c.read().step).toBe('list');
+  vi.useRealTimers();
 });
 
 // Catches: a question answered by the Enter that asked it: which answer they mean is the one thing nobody knows yet.
