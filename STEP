@@ -1,5 +1,3 @@
-print((await page.locator('body').innerText()).slice(0,500));
-const r = page.getByRole('button',{name:/passkey/i}); print(await r.allInnerTexts());
-await r.first().click(); await page.waitForTimeout(10000);
-await t.snap('25-signed-in-frozen'); print(page.url().replace(/^https?:\/\/[^/]+/,''));
-print((await page.locator('body').innerText()).slice(0,500));
+await page.getByRole('button',{name:'Sign in again'}).click(); await page.waitForTimeout(5000);
+await t.snap('26-signin'); 
+print((await page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0,500));
