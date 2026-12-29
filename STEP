@@ -1,19 +1,20 @@
 const act = ()=>kit.squash(page.locator('.orderAction'));
 const raw = async()=>{const b=await kit.venueBook(user);return b.orders.length+' orders, '+b.positions.length+' positions: '+kit.bookLine(b)};
 const dl = async()=>JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('dialog,[role=dialog]')].filter(e=>e.checkVisibility()).map(e=>e.innerText.slice(0,260))));
+const note=()=>kit.squash(page.locator('.notices'));
 const form = page.getByRole('form',{name:'Order for BTC-PERP',exact:true});
 const cta = page.locator('.orderAction .cta');
-const size=form.getByRole('textbox',{name:'Size'}), lim=form.getByRole('textbox',{name:'Limit price'});
-// a review may have run out meanwhile
-if (!(await page.locator('.window.review').isVisible().catch(()=>false))) { await cta.click(); }
-const ok = page.getByRole('button',{name:/^Confirm/}); await ok.waitFor(); await kit.wait(1200); await ok.click();
-await kit.wait(4000); print('receipt', await dl()); await page.keyboard.press('Escape'); await kit.wait(700);
-print('A after first', await raw(), '| open windows', await dl());
-await size.fill('500'); await lim.fill('43400');
-const st=form.getByRole('checkbox',{name:/^Auto-(sell|close)$/}); if(await st.isChecked()) await st.setChecked(false);
+const size=form.getByRole('textbox',{name:'Size'}), lim=form.getByRole('textbox',{name:'Limit price'}), st=form.getByRole('checkbox',{name:/^Auto-(sell|close)$/});
+await form.getByRole('button',{name:/^limit$/i}).click(); await size.fill('500'); await lim.fill('43400');
+if(await st.isChecked()) await st.setChecked(false);
 await kit.wait(1500); print('B key', await act()); await t.snap('3-key-says-now');
-await cta.click(); 
-for (let i=0;i<20 && !(await kit.squash(page.locator('.notices'))).includes('Placed');i++) await kit.wait(200);
-print('B one press', await kit.squash(page.locator('.notices')), '| windows', await dl()); await t.snap('4-one-press-placed');
-await kit.wait(1500); print('B book', await raw());
-print('left in ticket', await size.inputValue(), await lim.inputValue(), await st.isChecked(), await act());
+await cta.click(); for (let i=0;i<25 && !(await note()).includes('Placed');i++) await kit.wait(150);
+print('B one press:', await note(), '| windows', await dl()); await t.snap('4-one-press-placed');
+await kit.wait(1200); print('B book', await raw());
+print('left', await size.inputValue(), await lim.inputValue(), await st.isChecked(), await act());
+await size.fill('400'); await lim.fill('43300'); await kit.wait(1500); print('C key', await act());
+await cta.dblclick({delay:15}); await kit.wait(3500);
+print('C pressed twice:', await note(), '| windows', await dl(), '|', await raw());
+await size.fill('300'); await lim.fill('43200'); await kit.wait(1500); print('D key', await act());
+await lim.focus(); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await kit.wait(3500);
+print('D Enter twice in the field:', await note(), '| windows', await dl(), '|', await raw());
