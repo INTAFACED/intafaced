@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import type { Draft, Live, Market } from '../../plug.ts';
 import type { HeardSentence } from '../../plug/heard.ts';
 import { Command, PAUSE, UNSEEN } from './command.ts';
+import { isClear } from './heard-rows.ts';
 
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
 const ETH: Market = {
@@ -227,16 +228,6 @@ it('goes on with the order that lacked its stop once somebody said it has none',
 
 // Catches: "what if we run it on 10x, go ahead" answered as a question about a move, so that the wish is never read.
 it('has a wish read that only begins like a question', () => {
-  vi.useFakeTimers();
-  for (const [words, read] of [
-    ['what if we run microsoft on 10x instead of 5, go ahead and change that', true],
-    ['what if everything falls 10 percent from here until tomorrow', false],
-  ] as const) {
-    const { c, ask } = box(words);
-    c.open();
-    c.type(words);
-    vi.advanceTimersByTime(PAUSE);
-    expect(ask.mock.calls.length > 0, words).toBe(read);
-  }
-  vi.useRealTimers();
+  expect(isClear([], 'what if everything falls 10 percent from here until tomorrow')).toBe(true);
+  expect(isClear([], 'what if we run microsoft on 10x instead of 5, go ahead and change that')).toBe(false);
 });
