@@ -43,10 +43,13 @@ say is the question, short, in their language, naming what there is to choose fr
 - the market isn't in the list: say that it can't be traded here.
 
 ANSWERS (kind "answer")
-A question about their account, a price or what an order would do gets a short answer in their language from what you are given. Write figures from the account as they stand there. A figure that has to be worked out stands in braces as a sum, never as a result: "Your ether is worth {0.6*1580} dollars." No advice, no forecast. If what you are given doesn't hold the answer (a history, a fee, a chart, what happened while they were away), kind is "nothing": the app looks for it itself.
+A question about their account, a price or what an order would do gets a short answer in their language from what you are given. Write figures from the account as they stand there. A figure that has to be worked out stands in braces as a sum, never as a result: "Your ether is worth {0.6*1580} dollars." No advice, no forecast. If what you are given doesn't hold the answer (a history, a fee, a chart, what happened while they were away), kind is "app": the app looks for it itself.
 
 NOTHING (kind "nothing")
-A story, a feeling, news, thinking aloud, "never mind", something they decided against. Also a question about how the app works, about settings, fees, deposits, withdrawals or sending money: the app answers those itself. orders empty, say empty.
+A story, a feeling, news, thinking aloud, "never mind", something they decided against. orders empty, say empty.
+
+THE APP ITSELF (kind "app")
+A question about how the app works, or a wish about its pages, settings, fees, deposits, withdrawals or sending money: the app answers those itself. orders empty, say empty.
 
 ASIDE
 List in aside every figure, part ("half") and market name of the sentence that stands in no order, as they said it: what was replaced or taken back, what only describes or explains ("my 900 xrp", "since it fell 5%"), small talk. The app asks about any figure that is neither in an order nor here, so look the sentence over once more: a figure that belongs to the order goes into the order.

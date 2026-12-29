@@ -125,8 +125,11 @@ export const sayOrderSchema = z.object({
 export type SayOrder = z.infer<typeof sayOrderSchema>;
 
 export const saidSchema = z.object({
-  /** `ask`: `say` is the question, and no order comes along: there is nothing to press before it is answered. */
-  kind: z.enum(['order', 'ask', 'answer', 'nothing']),
+  /**
+   * `ask`: `say` is the question, and no order comes along: there is nothing to press before it is answered. `nothing`: no order and no question.
+   * `app`: a question or a wish that the app itself knows how to take.
+   */
+  kind: z.enum(['order', 'ask', 'answer', 'nothing', 'app']),
   orders: z.array(sayOrderSchema).max(SAY_MAX_ORDERS),
   /** The question or the answer. A figure that had to be worked out stands in it as a sum in braces. */
   say: z.string().max(600),

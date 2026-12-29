@@ -1135,7 +1135,8 @@ export function heardOf(
       numbered,
       ...(along === undefined ? {} : { along }),
     };
-  if (given.kind === 'nothing') return { is: 'nothing' };
+  if (given.kind === 'app') return { is: 'nothing' };
+  if (given.kind === 'nothing') return { is: 'answer', say: 'There is no order and no question in that.' };
   if (given.kind === 'answer') {
     const say = answerOf(r, given.say);
     return say ? { is: 'answer', say } : { is: 'off' };

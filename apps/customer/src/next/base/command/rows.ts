@@ -1302,7 +1302,7 @@ function ownList(s: Seen, words: string): readonly Group[] {
   if (!hits.some((h) => h.part !== 'help')) {
     const less = shorter(text);
     if (less) {
-      const found = find(s, less);
+      const found = ownList(s, less);
       if (found.some((g) => g.title !== TITLES.help)) return found;
     }
   }

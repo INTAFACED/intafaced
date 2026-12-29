@@ -12,7 +12,7 @@ const DRAFTS: Record<string, Draft> = {
 };
 const SENTENCE = 'ether was good to me so half of it can go now, and get the stop to where I got in';
 
-function box() {
+function box(sentence = SENTENCE) {
   let now: HeardSentence | null = null,
     tell = (): void => undefined;
   const ask = vi.fn(() => {
@@ -36,7 +36,7 @@ function box() {
       review: () => new Promise(() => undefined),
       heard: {
         on: () => true,
-        of: (text: string) => (text === SENTENCE ? now : null),
+        of: (text: string) => (text === sentence ? now : null),
         ask,
         watch: (f: () => void) => ((tell = f), () => undefined),
       },
@@ -110,4 +110,15 @@ it('chooses no answer to a question', () => {
   c.run(c.read().rows[c.read().at]);
   expect(c.read()).toMatchObject({ step: 'list', at: 1 });
   vi.useRealTimers();
+});
+
+// Catches: "Reading what you mean…" for good beside words that were read long ago, where nothing in the app has a name in them.
+it('stops reading once somebody read it, also where the list then has nothing', () => {
+  const said = 'my brother in law put his whole bonus into it and then burned the goose, honestly what a week';
+  const { c, came } = box(said);
+  c.open();
+  c.type(said);
+  expect(c.read().rows[0]).toMatchObject({ id: 'heard' });
+  came({ is: 'nothing' });
+  expect(c.read().rows.map((r) => r.id)).not.toContain('heard');
 });

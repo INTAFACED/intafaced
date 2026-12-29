@@ -25,7 +25,7 @@ export type HeardSentence =
       readonly settled?: Readonly<Record<string, HeardSentence>>;
     }
   | { readonly is: 'answer'; readonly say: string }
-  /** It was no order and no question. */
+  /** The app itself knows what to say to it. */
   | { readonly is: 'nothing' }
   /** It is being read. */
   | { readonly is: 'reading' }
