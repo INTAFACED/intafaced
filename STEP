@@ -1,13 +1,8 @@
-await t.go('/home'); await page.waitForTimeout(1000);
-await t.close('ETH'); await t.close('BTC');
-for (let i = 0; i < 6; i++) {
-  const u = await kit.venueMoney(user); const cent = Number((u % 10n**16n) / 10n**14n)/100; print('money', String(u/10n**12n), cent);
-  if (cent >= 0.55) break;
-  await t.long('SOL', 100 + i*29, { leverage: 5 }); await t.close('SOL'); await page.waitForTimeout(2000);
-}
-const b = await kit.venueBook(user); print(b.positions.length, b.orders.length);
-await t.go('/home'); await page.waitForTimeout(1000);
-const box = page.getByLabel('Search or say what to do').first(); await box.click(); await page.keyboard.type('how much can I spend'); await page.waitForTimeout(2000);
-await t.snap('ask-spend2'); print((await page.locator('body').innerText()).match(/You can use[\s\S]{0,250}/)?.[0]);
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 print('money', String((await kit.venueMoney(user))/10n**12n));
+for (const name of ['Send','Withdraw','Add']) {
+  await t.go('/money'); await page.waitForTimeout(1000);
+  await page.getByRole('button',{name,exact:true}).first().click(); await page.waitForTimeout(2000);
+  await t.snap('money-'+name); const a = await page.locator('body').innerText(); print('=== '+name, (a.match(/[^\n]*\$9,9\d\d\.\d\d[^\n]*/g)||[]).join(' | '));
+  print(a.slice(-500));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+}
