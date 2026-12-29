@@ -1,8 +1,1 @@
-const p = await home('phone');
-globalThis.cut = 0; globalThis.pl = [];
-await p.page.route('**/api/v1/venue/submit', async (route) => { if (globalThis.cut++ === 0) await route.abort('connectionfailed'); else await route.continue(); });
-p.page.on('response', async (r) => { if (/api\/v1\/venue\/(submit|protections\/move)|venueAction\.settle/.test(r.url())) { let b=''; try { b = await r.text(); } catch {} globalThis.pl.push(r.status() + ' ' + new URL(r.url()).pathname + ' ' + b.replace(/0x[0-9a-fA-F]{16,}/g,'0x…').slice(0,160)); } });
-await p.page.getByRole('button', { name: /^BTC1×/ }).first().click(); await p.page.waitForTimeout(3000);
-await p.page.getByRole('button', { name: 'Move auto-sell' }).click(); await p.page.waitForTimeout(2500);
-await p.page.getByRole('textbox').filter({visible:true}).first().fill('47170'); await p.page.waitForTimeout(2500); await p.snap('ph-move-new');
-print(JSON.stringify(await p.page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-200));
+const p = await browserPhone();
