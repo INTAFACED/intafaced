@@ -43,6 +43,8 @@ import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
+import { gapOf } from './gap.ts';
+import { heardRows, isClear } from './heard-rows.ts';
 import { inOurWords } from './our-words.ts';
 import { asksMissed, asksNext } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
@@ -171,6 +173,8 @@ export interface Row {
   /** For an order that waits: everything a screen can draw of it, and whole lines to go on with. */
   wait?: WaitLook;
   next?: readonly string[];
+  /** It comes from what a model read in the sentence (`heard-rows.ts`), so no screen reads the words a second time. */
+  heard?: true;
 }
 export interface Group {
   title: string;
@@ -883,7 +887,76 @@ function ownTrades(s: Seen, names: Shelf, text: string): Group | null {
     : answer('You have no open trade.', 'no trades', [{ id: 'past', title: 'See what happened', do: room(s, 'activity') }]);
 }
 
+/** True when every row is a competing-transcript choice ("$50 or $15?"), where nothing may be preselected. */
+export const isSpokenChoice = (rows: readonly Row[]): boolean =>
+  rows.length > 0 && rows.every((r) => r.thing.is === 'more' && Boolean(r.thing.ask));
+
+/** What a sentence is held to be: our own reader's list, and where that leaves something open, what a model read in it. */
 export function find(s: Seen, words: string): readonly Group[] {
+  const usual = ownList(s, words),
+    { heard } = s.plug;
+  if (!heard?.on() || isClear(usual, words)) return usual;
+  const names = marketsOf(s.plug),
+    // Every market is named by its id in these lines, and what was heard has been read already.
+    plainly: Seen = { ...s, here: null, alternatives: () => [] };
+  return (
+    heardRows(heard.of(words, s.here), usual, words, {
+      line: (line) => typedRow(plainly, names, line) ?? withGap(s, names, lineRow(plainly, line, names)),
+      more: (r) =>
+        r.off && r.thing.is === 'line'
+          ? r.thing.said.next.slice(0, 3).map((next) => {
+              const { title, note } = formatChoice(plainly, names, next, null);
+              return row(s, `more:${next}`, title, note, { is: 'more', line: next });
+            })
+          : [],
+      draft: (said) => lineOfDraft(s, names, said),
+      reply: (line, title) => row(s, `more:${line}`, title, '', { is: 'more', line }),
+    }) ?? usual
+  );
+}
+/** A trade that lacks something is written as what is known of it, never as the line it was made into. */
+function withGap(s: Seen, names: Shelf, r: Row | null): Row | null {
+  const gap = r?.off && r.thing.is === 'line' ? gapOf(s.plug, r.thing.line) : null;
+  if (!r || !gap) return r;
+  const { title, note } = describe(gap.draft, names.by, (m) => label(m, names.by));
+  return {
+    ...r,
+    title: gap.without.size ? title.slice(0, title.lastIndexOf(', ')) : title,
+    note: gap.without.stop ? note.replace(/(?:^| · )no stop/, '').replace(/^ · /, '') : note,
+  };
+}
+function lineOfDraft(s: Seen, names: Shelf, said: Said): Row {
+  const d = said.draft!,
+    // One of several orders is named by what it does, so that nobody changes or cancels another.
+    waits =
+      d.do === 'cancel' && d.orders !== 'all'
+        ? list(s.plug.orders).filter((o) => d.orders.includes(o.id))
+        : d.do === 'change order'
+          ? list(s.plug.orders).filter((o) => o.id === d.orderId)
+          : [],
+    each = waits.map((o) => {
+      const { title, note } = orderRow(s, o, names.by);
+      return note ? `${title}, ${note}` : title;
+    }),
+    is = describe(d, names.by, (m) => label(m, names.by)),
+    w =
+      d.do === 'cancel' && each.length === 1
+        ? { title: `Cancel: ${each[0]}`, note: is.note }
+        : d.do === 'cancel' && each.length
+          ? { title: is.title, note: each.join(' · ') }
+          : d.do === 'change order' && each[0]
+            ? { title: `Change: ${each[0]}`, note: is.note.replace(/^price /, 'to ') }
+            : is;
+  return row(
+    s,
+    'line',
+    w.title,
+    w.note,
+    { is: 'line', line: '', said, from: 'typed', fixed: null, word: null, missing: null },
+    `line|${meaning(said.draft)}`,
+  );
+}
+function ownList(s: Seen, words: string): readonly Group[] {
   const raw = inOurWords(ownMoney(words)),
     text = reads(s, raw),
     names = marketsOf(s.plug),
@@ -1624,6 +1697,12 @@ export function byId(s: Seen, names: Shelf, id: string): Row | null {
 }
 /** The same row as it is now, for a text that didn't change. Null: it is gone. */
 export function again(s: Seen, r: Row, typed: string): Row | null {
+  if (r.heard)
+    return (
+      find(s, typed)
+        .flatMap((g) => g.rows)
+        .find((x) => x.id === r.id && x.heard) ?? null
+    );
   const raw = inOurWords(typed),
     text = reads(s, raw);
   if (r.id === 'question') return accountQuestion(s, marketsOf(s.plug), raw);
@@ -1889,7 +1968,8 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
           'review',
           r.off ? 'Go on' : 'Review',
           t.said.draft ? { to: 'review', draft: t.said.draft } : { to: 'line', text: t.line },
-          r.off ? { off: r.off } : {},
+          // What was read in a sentence and lacks something goes on as its line, which asks for the rest.
+          r.off && !r.heard ? { off: r.off } : {},
         );
       if (!t.word) act('save', 'Save as a word…', { to: 'ask', ask: askWord(wording(s), '', t.line.trim()) }, { key: 'mod+s' });
       if (t.said.draft && 'market' in t.said.draft && t.said.draft.market) act('open', 'Open its market', open(t.said.draft.market));

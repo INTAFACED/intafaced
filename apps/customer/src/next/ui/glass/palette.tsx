@@ -290,7 +290,8 @@ export function Palette({
                     pick(null);
                     cmd.c.open();
                     // What was done a moment ago would stand here unmarked, and the next words would be typed behind it.
-                    if (cmd.c.read().text) cmd.c.type('');
+                    if (cmd.c.goesOn()) field.current?.select();
+                    else if (cmd.c.read().text) cmd.c.type('');
                   }
                 }}
                 onPaste={() => {

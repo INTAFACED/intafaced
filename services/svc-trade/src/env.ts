@@ -54,6 +54,16 @@ const schema = serviceEnvSchema
       TRADE_AGENT_MAX_DAILY_LOSS: z.string().default(''),
       /** Owner value: the largest page of GET /api/v1/venue/orders (J-developer-05 #6), a whole number 1 to 1000. Blank refuses every list `trade.venue_orders_page_max_unset`, never a guessed page size. */
       TRADE_USER_VENUE_ORDERS_PAGE_MAX: z.string().default(''),
+      /** NO DEFAULT trade.say_unset: the key of the model that reads a trade in somebody's own words (src/say/reader.ts). Blank: only our own reader reads. */
+      TRADE_SAY_KEY: z.string().default(''),
+      /** Owner value, NO DEFAULT trade.say_unset: how many sentences of one person it reads in a day, a whole number 1 to 99999. */
+      TRADE_SAY_PER_DAY: z.string().default(''),
+      /** NO DEFAULT trade.say_unset: whose model it is, the full https address of its messages interface and the model's name there. */
+      TRADE_SAY_URL: z.string().default(''),
+      TRADE_SAY_MODEL: z.string().default(''),
+      /** One line that has to go along to it, "name: value", such as the version of its interface. */
+      TRADE_SAY_HEADER: z.string().default(''),
+      TRADE_SAY_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(30_000).default(12_000),
       TRADE_BUILDER_FEE_POSTER: z.enum(['on', 'off']).default('on'),
       TRADE_BUILDER_FEE_POSTER_INTERVAL_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(10_000),
       TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE: z.string().default(''),

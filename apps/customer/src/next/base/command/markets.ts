@@ -15,7 +15,7 @@ const GROUP = {
   commodity: 'commodity energy',
   currency: 'currency fx forex',
 } as const;
-const saidOf = (m: Market): string[] => SAID[m.base]?.split(',') ?? [];
+export const saidOf = (m: Market): string[] => SAID[m.base]?.split(',') ?? [];
 
 export interface Shelf {
   list: readonly { market: Market; names: Names }[];

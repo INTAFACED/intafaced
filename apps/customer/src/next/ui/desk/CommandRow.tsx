@@ -125,7 +125,7 @@ function LineNote({ row }: { row: Row }) {
           : null;
   return (
     <>
-      {row.off ? said(row.off) : noteOf(row)}
+      {row.off ? said(row.heard && row.note ? `${row.note} · ${row.off}` : row.off) : noteOf(row)}
       {from && <b> · {from}</b>}
     </>
   );

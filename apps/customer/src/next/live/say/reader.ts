@@ -426,7 +426,8 @@ function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: str
     const direct = sayCore(s, look, all, line, here0, how0);
     const hasUnknown = direct.parts.some((p) => p.means === null);
     // "Buy 500, no wait, 300 of eth" is never read as it was typed, also where it seems to make sense.
-    if ((direct.draft !== null || !hasUnknown) && !corrects(trimmed) && !/\bnot\b/i.test(trimmed) && !eitherIn(trimmed)) return direct;
+    if ((direct.draft !== null || !hasUnknown) && !corrects(trimmed) && !/\bnot\b/i.test(trimmed) && !eitherIn(trimmed))
+      return hasUnknown || !direct.parts.length ? direct : { ...direct, exact: true };
     directTyped = direct;
   }
 

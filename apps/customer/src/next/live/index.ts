@@ -2,6 +2,7 @@
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
  * money has one answer, worked out in one place from the services' own figures. What isn't answered says so and is never empty or zero.
  */
+import { TRADE_SAY_OPEN, TRADE_SAY_READ } from '@intafaced/contracts/trade-say-procedures';
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
 import { pageSession } from '../../features/session/page-session';
@@ -529,6 +530,38 @@ const around = later(() =>
   }),
 );
 const saying = reader.say(typed);
+const now = <T>(one: Live<T>): T | null => {
+  const is = one.read();
+  return 'value' in is ? is.value : null;
+};
+const heard = reader.heard({
+  userId: () => userId.read(),
+  seen() {
+    const seen = seenNow(typed);
+    if (!seen) return null;
+    const open = now(account.positions) ?? [];
+    return {
+      ...seen,
+      beside: {
+        orders:
+          now(account.orders)?.map(({ id, market, side, size, price, role, closesOnly }) => ({
+            id,
+            market,
+            side,
+            size,
+            price,
+            role: role ?? (closesOnly ? ('close' as const) : null),
+          })) ?? [],
+        opened: new Map(open.flatMap((one) => (one.openedAt === null ? [] : [[one.market, one.openedAt] as const]))),
+        liquidation: new Map(open.flatMap((one) => (one.liquidation === null ? [] : [[one.market, one.liquidation] as const]))),
+        ended: now(trades)?.map(({ market, side, result, closedAt }) => ({ market, side, result, closedAt })) ?? [],
+      },
+    };
+  },
+  volume: () => new Map(Object.entries(now(market.quotes) ?? {}).map(([id, quote]) => [id, Number(quote.volume24h ?? 0)])),
+  open: () => api.read().call(TRADE_SAY_OPEN, undefined),
+  read: (input, signal) => api.read().call(TRADE_SAY_READ, input, { signal }),
+});
 
 const { which, ...ownCopy } = createCopy({
   api: () => api.read(),
@@ -871,6 +904,7 @@ const plug: Plug = {
     return said;
   },
   waits: waiting.waits,
+  heard,
   daily: daily(around, { userId, lists, swap }),
   person: you,
   replay: replayLater(

@@ -139,13 +139,17 @@ export function Finds({
     first = typed.rows.findIndex((r) => !endsHere(r)),
     at = exact >= 0 ? exact : typed.at === 0 ? Math.max(0, first) : typed.at,
     on = typed.rows[at];
+  /** What a model read in the sentence, or is still reading: then these words aren't read here once more. */
+  const heard = typed.rows.some((r) => r.heard);
   // A limit that was asked for: what it does is read here, and one more press sets it.
   const asking = typed.open ? cmd.reads() : null;
   // ---- a sentence that was understood: one answer, and the page behind it stands as it would afterwards
   const query = typed.open && on?.id !== 'question' ? typed.text : '',
     time = useAskedTime(plug, query),
     words = useKept([typed.open, typed.text, typed.rows, time], () =>
-      (exact >= 0 && !asksNext(said)) || !typed.open ? null : asked(plug, typed.text, understood(typed.rows), typed.rows[0]),
+      (exact >= 0 && !asksNext(said)) || !typed.open || (heard && typed.rows[0]?.id !== 'question')
+        ? null
+        : asked(plug, typed.text, understood(typed.rows), typed.rows[0]),
     ),
     home = room === 'home' && !under && !covered,
     asks = useAskedMove(times.line.shows ?? plug, query),
@@ -156,7 +160,7 @@ export function Finds({
     page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null;
   /** The margin of a trade, and a coin bought or sold in words the line alone can't make an order of ("sell all my sol at 70"): the form opens with what was said in it. */
   const form = useKept([typed.open, typed.text, typed.rows, told, move, page], () =>
-    typed.open && !told && move === null && !page && !understood(typed.rows)
+    typed.open && !heard && !told && move === null && !page && !understood(typed.rows)
       ? (formsOf(plug, typed.text).find((f) => !f.which && (f.deed === 'margin' || fills(f.page) || asksMuch(f, typed.text))) ?? null)
       : null,
   );
@@ -207,8 +211,13 @@ export function Finds({
     if (!r || endsHere(r)) return;
     const p = cmd.lead(r);
     if (p) {
+      const more = cmd.c.goesTo(r);
       open(p, 99);
-      leave();
+      // The words stand here again for the other order that is in them.
+      if (more) {
+        cmd.c.close();
+        field.current?.blur();
+      } else leave();
     } else cmd.c.run(r);
   };
   const one = !!asking || !!told || move !== null || !!page || !!form,
@@ -216,7 +225,7 @@ export function Finds({
       !typed.open || !typed.text || asking
         ? []
         : one
-          ? typed.rows.filter((r, i) => i !== at && r.thing.is === 'line' && !r.off).slice(0, 2)
+          ? typed.rows.filter((r, i) => i !== at && (r.heard ? !endsHere(r) : r.thing.is === 'line' && !r.off)).slice(0, heard ? 5 : 2)
           : onePage(
               typed.rows.filter((r) => !endsHere(r)),
               plug,
@@ -416,6 +425,7 @@ function answersLate(c: Command) {
       return () => offs.forEach((off) => off());
     },
     open: () => c.open(),
+    goesOn: () => c.goesOn(),
     type: (next) => {
       // What was typed before the search came is answered in the picture in which it comes, and an empty line has nothing to read.
       if (!joined || !next) {
@@ -551,7 +561,9 @@ function FoundRow({
       <RowFace r={r} />
       <span className="fn">
         <b className={r.tone === 'up' ? 'up' : r.tone === 'down' ? 'down' : ''}>{both?.title ?? plain(r.title)}</b>
-        {r.note || r.off ? <small>{plain(r.off ?? both?.note ?? r.note)}</small> : null}
+        {r.note || r.off ? (
+          <small>{plain(r.off && r.heard && r.note ? `${r.note} · ${r.off}` : (r.off ?? both?.note ?? r.note))}</small>
+        ) : null}
       </span>
       {t.is === 'market' ? (
         <span className="fp">

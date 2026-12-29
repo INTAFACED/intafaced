@@ -107,7 +107,8 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
     }
     case 'protect':
       return {
-        title: `Protect ${name}`,
+        // Nobody protects a trade by taking its stop away.
+        title: d.stop === 'none' && d.target === 'keep' ? `Take the stop away from ${name}` : `Protect ${name}`,
         note: [
           d.stop !== 'keep' && (d.stop === 'none' ? 'no stop' : d.stop === 'entry' ? 'stop to entry' : `stop ${at(d.stop)}`),
           d.target !== 'keep' && (d.target === 'none' ? 'no target' : `target ${at(d.target)}`),

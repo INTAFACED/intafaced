@@ -29,6 +29,7 @@ import {
   actsOf,
   again,
   find,
+  isSpokenChoice as isSpokenAsk,
   lastRow,
   loading,
   marketsOf,
@@ -121,9 +122,13 @@ export interface Options {
 export const UNSEEN = 600;
 /** The review sleeps this long after it was drawn, so that a double press on Review can't confirm. */
 export const ASLEEP = 700;
+/** Nobody types any more: then a sentence is read. What was spoken is whole when it comes. */
+export const PAUSE = 1_100,
+  SPOKEN = 250;
 /** Closed for less than this, the box opens with the same text; after an action, for less. */
 export const KEEP = 90_000,
   KEEP_AFTER = 15_000,
+  /** With an order still to come: long enough to read the first one and send it. */ KEEP_REST = 3 * 60_000,
   WARM = 20_000;
 
 const CLOSED: State = {
@@ -179,9 +184,14 @@ export class Command {
   private recall = -1;
   private turn = 0;
   private armed = 0;
+  private asks = 0;
   private ran = false;
+  /** A sentence with another order still to come: its words stand there again when the box opens next, wherever that is. */
+  private rest: { readonly text: string; readonly here: MarketId | null; readonly until: Time; back: boolean } | null = null;
   private alternatives: readonly string[] = [];
   private spoken = false;
+  /** Which orders of a sentence somebody went to already. A second look at the same words begins at the next one. */
+  private went = new Set<string>();
 
   constructor(plug: Plug, host: Host, o: Options = {}) {
     this.plug = plug;
@@ -237,8 +247,11 @@ export class Command {
       if (text) this.type(text);
       return;
     }
-    const here = this.host.here(),
+    const rest = !text && this.goesOn() ? this.rest : null,
+      here = rest ? rest.here : this.host.here(),
       quotes = val(this.plug.quotes.read()) ?? {};
+    if (rest) rest.back = true;
+    else this.rest = null;
     this.seen = this.sight(here, new Map(Object.entries(quotes).map(([id, q]) => [id, Number(q.volume24h ?? 0)])));
     this.changed.clear();
     this.recall = -1;
@@ -253,11 +266,11 @@ export class Command {
       ...CLOSED,
       open: true,
       refused: this.s.refused,
-      select: this.s.select + (k ? 1 : 0),
+      select: this.s.select + (k || rest ? 1 : 0),
       ...(alive ? { step: 'review' as const, review: alive } : {}),
     };
     this.listen();
-    this.list(k?.text ?? text, k?.row ?? null);
+    this.list(rest?.text ?? k?.text ?? text, k?.row ?? null);
   }
   close(): void {
     if (!this.s.open) return;
@@ -330,6 +343,7 @@ export class Command {
     ])
       this.off.push(l.watch(look));
     this.off.push(this.mine.watch(look));
+    if (plug.heard) this.off.push(plug.heard.watch(look));
   }
 
   // ---- the list
@@ -337,6 +351,8 @@ export class Command {
   type(text: string): void {
     if (!this.s.open) return;
     if (text === this.s.text && !this.spoken && !this.alternatives.length) return;
+    // They cleared it, or say something else.
+    if (this.rest && text !== this.rest.text && (text || this.rest.back)) this.rest = null;
     this.alternatives = [];
     this.spoken = false;
     if (this.recall >= 0 && text !== this.mine.kept.recent[this.recall]) this.recall = -1;
@@ -383,14 +399,14 @@ export class Command {
     let groups: readonly Group[] = [],
       hint: string | null = null;
     try {
-      groups = find(this.seen, text);
+      groups = this.found(text);
     } catch (e) {
       // The rows of the words before must never stand under these: Enter would open another trade than the one typed.
       hint = 'This line can’t be read here.';
       reportError(e);
     }
     const rows = groups.flatMap((g) => g.rows);
-    const at = choose ? rows.findIndex((r) => r.id === choose) : -1;
+    const at = choose && !this.went.size ? rows.findIndex((r) => r.id === choose) : this.nextOf(rows, text);
     this.changed.clear();
     this.show({
       ...(this.s.review?.state === 'sending' ? {} : { step: 'list' as const, ask: null }),
@@ -402,6 +418,50 @@ export class Command {
       menu: null,
       hint,
     });
+    this.hears(false);
+  }
+  private found(text: string): readonly Group[] {
+    const groups = find(this.seen, text);
+    if (!this.went.size) return groups;
+    return groups.map((g) => ({
+      ...g,
+      rows: g.rows.map((r) =>
+        r.heard && this.went.has(`${text}|${r.id}`) ? { ...r, note: ['opened a moment ago', r.note].filter(Boolean).join(' · ') } : r,
+      ),
+    }));
+  }
+  /** Where a sentence with several orders goes on. -1: nobody went to any of them yet. */
+  private nextOf(rows: readonly Row[], text: string): number {
+    const been = (r: Row): boolean => this.went.has(`${text}|${r.id}`);
+    return rows.some(been) ? rows.findIndex((r) => isOrder(r) && !been(r)) : -1;
+  }
+  /** Whether the words of before stand there again when the box opens. */
+  goesOn(): boolean {
+    return !!this.rest && this.now() < this.rest.until;
+  }
+  /** Somebody goes on with this row. True: the same sentence holds another order, so its words stay for that one. */
+  goesTo(row: Row | undefined): boolean {
+    const { text, rows } = this.s;
+    if (!row?.heard || !isOrder(row) || rows.filter(isOrder).length < 2 || rows.some((r) => r.id === 'question')) return false;
+    this.went.add(`${text}|${row.id}`);
+    const more = this.nextOf(rows, text) >= 0;
+    this.rest = more ? { text, here: this.seen.here, until: this.now() + KEEP_REST, back: false } : null;
+    return more;
+  }
+  /** A sentence our own reader leaves open is read by the server once nobody types any more, and at once for whoever presses Enter. */
+  private hears(now: boolean): void {
+    const { heard } = this.plug,
+      { text, rows } = this.s,
+      { here } = this.seen,
+      turn = ++this.asks;
+    if (!heard || !rows.some((r) => r.id === 'heard') || heard.of(text, here)) return;
+    if (now) return heard.ask(text, here);
+    this.later(
+      () => {
+        if (turn === this.asks && this.s.open && this.s.text === text) heard.ask(text, here);
+      },
+      this.spoken ? SPOKEN : PAUSE,
+    );
   }
   /** Figures that follow a price are kept fresh in their own row. Nothing else moves. */
   private follow(rows: readonly Row[]): void {
@@ -434,7 +494,7 @@ export class Command {
     if (!this.s.open || this.s.step !== 'list') return;
     let same = true;
     const fresh = (r: Row): Row => {
-      if (!r.of) return r;
+      if (!r.of || r.heard) return r;
       let now: Row | null;
       try {
         now = again(this.seen, r, this.s.text);
@@ -494,7 +554,7 @@ export class Command {
     // Run `find` once and reuse its rows by id so live ticks avoid O(rows * deeds) rebuilds via `again`.
     let foundGroups: readonly Group[];
     try {
-      foundGroups = find(this.seen, text);
+      foundGroups = this.found(text);
     } catch (e) {
       // Never leave stale rows standing under a line that can no longer be read.
       reportError(e);
@@ -506,6 +566,15 @@ export class Command {
     if (isSpokenAsk(foundRows) && !isSpokenAsk(rows)) {
       for (const r of foundRows) this.changed.set(r.id, now);
       this.show({ groups: foundGroups, rows: foundRows, at: -1, menu: null });
+      return;
+    }
+    // What was read in the sentence takes the place of what stood there, all of it at once.
+    if (heardIn(foundRows) !== heardIn(rows)) {
+      for (const r of foundRows) this.changed.set(r.id, now);
+      const next = this.nextOf(foundRows, text),
+        same = at > 0 ? foundRows.findIndex((r) => r.id === rows[at]!.id) : -1;
+      this.show({ groups: foundGroups, rows: foundRows, at: next >= 0 ? next : same >= 0 ? same : foundRows.length ? 0 : -1, menu: null });
+      this.hears(false);
       return;
     }
     const byId = new Map<string, Row>();
@@ -604,6 +673,7 @@ export class Command {
   /** Does one action of a row: the row's first when `id` is left out. A click, a key and the list of actions all come through here. */
   run(row: Row | undefined, id?: string): void {
     if (!row || !this.s.open || this.s.step !== 'list' || this.s.working) return;
+    if (row.id === 'heard') return this.hears(true);
     // The plug may know more than what was last drawn.
     this.refresh();
     const now = this.s.rows.find((r) => r.id === row.id);
@@ -613,7 +683,8 @@ export class Command {
       return this.no('This just changed. Look again, then press Enter.');
     const acts = actsOf(this.seen, now),
       act = id ? acts.find((a) => a.id === id) : acts[0];
-    if (!act) return;
+    // Enter on a question steps to its first answer, a second Enter takes it.
+    if (!act) return now.heard && now.id === 'question' && this.s.rows.length > 1 ? this.show({ at: 1, menu: null }) : undefined;
     if (act.off) {
       // A line that asks something back is no dead end: Enter steps to its first answer, a second Enter takes it.
       const answer =
@@ -632,7 +703,8 @@ export class Command {
     )
       this.mine.used(now.id, text);
     else if (now.thing.is === 'line' && now.thing.word) this.mine.used(`word:${now.thing.word}`, '');
-    if (now.id !== 'question') this.keepLast(now, act);
+    if (now.id !== 'question' && !now.heard) this.keepLast(now, act);
+    if (act.do.to === 'review') this.goesTo(now);
     this.do(act.do);
   }
   /** What can be done again with one key. Never a move of money out, and not what only prepares something. */
@@ -1098,10 +1170,13 @@ export class Command {
   }
 }
 
-/** True when every row is a competing-transcript choice ("$50 or $15?"), where nothing may be preselected. */
-function isSpokenAsk(rows: readonly Row[]): boolean {
-  return rows.length > 0 && rows.every((r) => r.thing.is === 'more' && Boolean(r.thing.ask));
-}
+/** An order that was made of what somebody said, and not a way to go on with it. */
+const isOrder = (r: Row): boolean => !!r.heard && (r.thing.is === 'line' || !!r.typed);
+const heardIn = (rows: readonly Row[]): string =>
+  rows
+    .filter((r) => r.heard)
+    .map((r) => r.id)
+    .join('|');
 
 // Two different amounts can round to the same displayed cents.
 function sameCopy(a: Row, b: Row): boolean {

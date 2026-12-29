@@ -224,7 +224,8 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
     /** The question in the empty line: it can be asked as it stands there. */ asks = s.text ? null : suggestionFor(p);
   const voiceStatus =
     voice.state.status === 'listening' ? 'Your voice stays on this computer. Nothing is sent by speaking.' : voice.state.notice;
-  const line = s.rows.find((r) => r.thing.is === 'line')?.thing;
+  // Of several orders in one sentence, the chosen one says what it does.
+  const line = (s.rows.some((r) => r.heard) ? s.rows[s.at] : s.rows.find((r) => r.thing.is === 'line'))?.thing;
   const match = s.rows.find(
     (r) =>
       r.thing.is === 'market' &&
@@ -236,6 +237,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
     alone =
       first &&
       s.at === 0 &&
+      !(first.heard && s.rows.length > 1) &&
       (first.id === 'question' || first.picture || (first.id === 'answer' && /^\s*(what )?if\b/i.test(inOurWords(s.text))))
         ? first
         : null,

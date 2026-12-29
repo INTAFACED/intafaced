@@ -6,7 +6,13 @@ import type { KeyboardEvent } from 'react';
 
 /** What the search is to the line. */
 export interface Search {
-  c: { read(): { open: boolean; text: string }; watch(f: () => void): () => void; open(): void; type(text: string): void };
+  c: {
+    read(): { open: boolean; text: string };
+    watch(f: () => void): () => void;
+    open(): void;
+    type(text: string): void;
+    /** The words of before hold another order. */ goesOn?(): boolean;
+  };
   clear(): void;
   /** Something stands to be read and confirmed. */ asks(): boolean;
   press(e: KeyboardEvent): void;
@@ -39,6 +45,8 @@ export function createLine() {
     asks: (): boolean => search?.asks() ?? false,
     /** Opens the line with these words in it. */
     say,
+    /** It was touched again. What was done a moment ago would stand here unmarked, and the next words would be typed behind it. */
+    back: (): void => (search?.c.goesOn?.() ? search.c.open() : say('')),
     /** Whatever the line opened, the words are gone from it, and they don't come back when it is touched again. */
     clear: (): void => (search ? search.clear() : say('')),
     press: (e: KeyboardEvent): void => {

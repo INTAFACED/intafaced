@@ -43,6 +43,12 @@ When the exchange refuses an order for the split itself (`trade.leader_part_refu
 
 An order asked for again keeps the part it was first prepared with. An amended order pays nobody at Hyperliquid, neither the leader nor us: its `modify` has no builder. Sales of coins carry no part.
 
+### A trade in somebody's own words (`src/say/`)
+
+`say.read` takes a sentence the app can't read itself, with the prices and the account figures it needs, and never a name, an address or an id. A model returns what was meant: orders, a question or an answer. The app works out every amount, holds each figure, market and side against the sentence and the account (`apps/customer/src/next/live/say/meant.ts`), and shows the same confirmation as for a typed order. Nothing here sends an order.
+
+Off while one of `TRADE_SAY_URL`, `TRADE_SAY_MODEL`, `TRADE_SAY_KEY` and `TRADE_SAY_PER_DAY` is blank (`trade.say_unset`). `TRADE_SAY_HEADER` is one line that has to go along, such as the version of the provider's interface. `tooling/scripts/local-stack-services/trade.mjs` has all of it but the key. A sentence past the day's number refuses `trade.say_day_limit`; no answer in `TRADE_SAY_TIMEOUT_MS`, or one that can't be read, refuses `trade.say_unavailable`. `trade.say_uses` keeps how many sentences each person had today, and none of them.
+
 ## Events
 
 Publishes the notices of a person's own venue account, wallet and bots (`packages/events/src/catalog.ts`). Consumes only the freeze and restriction events of svc-identity (`src/self-freeze-events.ts`).

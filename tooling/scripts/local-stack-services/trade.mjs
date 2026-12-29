@@ -13,7 +13,7 @@ function testValue(name) {
   return entry.value;
 }
 
-export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
+export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN, vendorKeyIfThere = () => ({}) }) => ({
   name: 'trade',
   env: () => ({
     ...c('svc-trade', PORTS.trade),
@@ -59,6 +59,12 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     // with the boot schedule below it does nothing; J-cex-spot-10 #5-#6 publishes a TEST programme. Blank is off.
     TRADE_FEE_TIER_JOBS_INTERVAL_MS: '5000',
     TRADE_VIP_PROOF_KEY: secrets.tradeVipProofKey,
+    // The model that reads a trade in somebody's own words: off until the owner's key is sealed onto the box.
+    ...vendorKeyIfThere('TRADE_SAY_KEY'),
+    TRADE_SAY_URL: 'https://api.anthropic.com/v1/messages',
+    TRADE_SAY_MODEL: 'claude-sonnet-5-6',
+    TRADE_SAY_HEADER: 'anthropic-version: 2026-10-21',
+    TRADE_SAY_PER_DAY: testValue('TRADE_SAY_PER_DAY'),
     TRADE_AGENT_KEY_SEED: secrets.tradeAgentKeySeed,
     // Blank is off: no order asks which partner desk its owner is in, and none carries a leader's part (beta-host.mjs leaders-part).
     TRADE_PARTNER_DESK_URL: process.env.LOCAL_STACK_PARTNER_DESK_URL?.trim() ?? '',

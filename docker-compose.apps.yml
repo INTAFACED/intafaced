@@ -538,6 +538,13 @@ services:
       # Margin-use warning levels in percent, owner-published (80,90). Compose ships empty: blank judges no warning and
       # Home's trade read refuses trade.margin_use_levels_unset. Local rigs set test values.
       TRADE_MARGIN_USE_WARN_LEVELS: ${TRADE_MARGIN_USE_WARN_LEVELS:-}
+      # The model that reads a trade in somebody's own words: where it is, its name, its key, and how many sentences a person
+      # has in a day. One of them empty = off (`trade.say_unset`), and the app reads with its own reader alone.
+      TRADE_SAY_URL: ${TRADE_SAY_URL:-}
+      TRADE_SAY_MODEL: ${TRADE_SAY_MODEL:-}
+      TRADE_SAY_HEADER: ${TRADE_SAY_HEADER:-}
+      TRADE_SAY_KEY: ${TRADE_SAY_KEY:-}
+      TRADE_SAY_PER_DAY: ${TRADE_SAY_PER_DAY:-}
       TRADE_WALLET_WATCH_RPC_URL: ${TRADE_WALLET_WATCH_RPC_URL:-}
       TRADE_WALLET_WATCH_CHAIN_ID: ${TRADE_WALLET_WATCH_CHAIN_ID:-}
       TRADE_WALLET_WATCH_TOKENS: ${TRADE_WALLET_WATCH_TOKENS:-}

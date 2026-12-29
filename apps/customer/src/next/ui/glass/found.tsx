@@ -254,8 +254,15 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
       allRows.some(
         (r) => r.thing.is === 'line' && r.off && (cmd.c.isSpoken() || (r.thing.said.parts.length === 0 && r.thing.said.next.length > 0)),
       ),
-    told = tradeChoice || (clear && cmd.c.isSpoken()) ? null : asked(plug, text, clear, allRows[0]),
-    forms = told || clear || spokenLine ? [] : formsOf(plug, text),
+    /** What a model read in the sentence, or is still reading: then these words aren't read here once more. */ heard = allRows.some(
+      (r) => r.heard,
+    ),
+    asksBack = heard && allRows[0]?.id === 'question' && allRows.length > 1 ? allRows[0].title : null,
+    told =
+      asksBack || (heard && allRows[0]?.id !== 'question') || tradeChoice || (clear && cmd.c.isSpoken())
+        ? null
+        : asked(plug, text, clear, allRows[0]),
+    forms = told || clear || spokenLine || heard ? [] : formsOf(plug, text),
     opens = new Set(forms.map((f) => JSON.stringify(f.page))),
     /** What the line itself found wrong with a number that was said. */ why =
       forms.length && /\d/.test(text)
@@ -284,7 +291,22 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
       sum: <ToldSum x={told} />,
       more: [],
     });
-  if (allRows[0]?.id === 'question') return out;
+  if (allRows[0]?.id === 'question' && !asksBack) return out;
+  if (allRows[0]?.id === 'heard')
+    return [
+      {
+        key: 'heard',
+        group: 'Answer',
+        face: <Sign of="line" />,
+        title: allRows[0].title,
+        row: allRows[0],
+        verb: null,
+        foot: '',
+        look: null,
+        sum: <span />,
+        more: [],
+      },
+    ];
   // Somebody he knows by that name stands before a company that only sounds like it.
   if (q.length > 1 && !last)
     for (const p of (known(plug.money?.people.read()) ?? []).filter((x) => x.name?.toLowerCase().startsWith(q)).slice(0, 4))
@@ -333,11 +355,11 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
   );
   for (const g of groups)
     for (const r of g.rows) {
-      if (endsHere(r) || (last && !/^step:(undo|again|none)$/.test(r.id))) continue;
+      if ((r.id === 'question' && r.heard) || endsHere(r) || (last && !/^step:(undo|again|none)$/.test(r.id))) continue;
       if (told && r.thing.is === 'line' && r.off && !r.thing.said.next.length) continue;
       if (forms.length && (r.off || r.thing.is === 'more' || g.title === 'Do' || /^(step|act|topic):/.test(r.id))) continue;
       const t = r.thing,
-        base = { key: r.id, group: g.title, off: r.gone ? 'It isn’t there any more' : r.off, row: r };
+        base = { key: r.id, group: r.heard && asksBack ? asksBack : g.title, off: r.gone ? 'It isn’t there any more' : r.off, row: r };
       if (t.is === 'market') {
         const id = idOf(plug, t.market.id);
         if (seen.has(id)) continue;
@@ -449,7 +471,7 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
       const page =
           r.id === 'answer' && r.of?.length === 1
             ? coinOf(plug, r.of[0]!)
-            : r.off
+            : r.off && !r.heard
               ? r.id === 'alert' && r.of?.[0]
                 ? { k: 'alert' as const, id: idOf(plug, r.of[0]), market: r.of[0] }
                 : null
@@ -472,7 +494,9 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
           />
         ),
         title: plain(r.title),
-        note: r.off ?? plain(r.note),
+        note: r.off && r.heard && r.note ? `${plain(r.note)} · ${r.off}` : (r.off ?? plain(r.note)),
+        // What it lacks is asked in its form, which holds the rest already.
+        ...(r.heard && r.off && page ? { off: null, verb: 'Go on' } : {}),
         ...(r.soundAlike ? { soundAlike: r.soundAlike } : {}),
         page,
         ...(draft
@@ -621,8 +645,9 @@ function Answers({
   // The list skips a market that stands twice, so the chosen one is found by its name and not by its place.
   // On a spoken disambiguation ("$50 or $15?"), nothing is preselected so Enter alone cannot pick.
   const alike = beginning(entries.flatMap((e) => (e.row?.thing.is === 'more' ? [e.title] : []))),
-    disambig = entries.length > 0 && entries.every((e) => e.row?.thing.is === 'more' && Boolean(e.row.thing.ask)),
-    disambigTitle = disambig && entries[0]?.row?.thing.is === 'more' ? entries[0].row.thing.ask : undefined;
+    asksBack = s.rows[0]?.heard && s.rows[0].id === 'question' && s.rows.length > 1 ? s.rows[0].title : undefined,
+    disambig = entries.length > 0 && (!!asksBack || entries.every((e) => e.row?.thing.is === 'more' && Boolean(e.row.thing.ask))),
+    disambigTitle = asksBack ?? (disambig && entries[0]?.row?.thing.is === 'more' ? entries[0].row.thing.ask : undefined);
   const at = disambig
       ? own?.text === s.text
         ? Math.max(0, Math.min(entries.length - 1, own.i))
@@ -657,7 +682,9 @@ function Answers({
     // What one price does is shown on Home itself, however it was said. Away from Home it stays in words, in the card.
     shows = home && !!asks?.only,
     answer = s.open && !blank && (shows || (!!on?.sum && !on.off)),
-    others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
+    others = answer
+      ? entries.filter((e, i) => i !== at && (e.row?.thing.is === 'line' || (e.row?.heard && e.row.typed)) && !e.off).slice(0, 3)
+      : [],
     move = answer && (shows || !asks?.only) ? asks : null,
     lists = s.open && !answer && entries.length > 0;
   const stays = usePriceCommand(times?.line, move, home, () => shut());
@@ -690,8 +717,10 @@ function Answers({
     }
     if (!steady(e)) return;
     const page = e.row?.id === 'sale' ? (cmd.lead(e.row) ?? e.page) : e.page;
-    if (page && (!e.off || page.k === 'alert')) to(page);
-    else if (e.row) {
+    if (page && (!e.off || page.k === 'alert')) {
+      cmd.c.goesTo(e.row);
+      to(page);
+    } else if (e.row) {
       cmd.c.run(e.row);
       if (!held.read().text) shut();
     }

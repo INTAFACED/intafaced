@@ -42,6 +42,8 @@ export class HeldLine {
     this.on.add(f);
     return () => void this.on.delete(f);
   };
+  /** The words of before hold another order. */
+  goesOn = (): boolean => this.engine?.c.goesOn() ?? false;
   isSpoken = (): boolean => (this.engine ? this.engine.c.isSpoken() : this.heard !== null);
   open(): void {
     if (this.engine) this.engine.c.open();

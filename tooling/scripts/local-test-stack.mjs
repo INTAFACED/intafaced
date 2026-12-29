@@ -2051,6 +2051,7 @@ function serviceDefs(secrets) {
     PUBLIC_ORIGIN: publicOrigin(),
     INVITATION_ORIGIN,
     vendorKeys,
+    vendorKeyIfThere,
     identityFounderEnv,
     opsOutreachEnv,
     localOperatorIds,
@@ -2088,6 +2089,11 @@ export function vendorKeys(names, file = path.join(STATE, 'vendors.local.json'),
   const missing = names.filter((n) => typeof parsed?.[n] !== 'string' || parsed[n].trim() === '');
   if (missing.length) throw new Error(`${why} needs ${missing.join(', ')} in ${file} (the owner's keys, sealed onto this box)`);
   return Object.fromEntries(names.map((n) => [n, parsed[n].trim()]));
+}
+
+/** One of those keys for a part that is off without it. */
+export function vendorKeyIfThere(name, file = path.join(STATE, 'vendors.local.json')) {
+  return fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(`"${name}"`) ? vendorKeys([name], file) : {};
 }
 
 function logTail(name, lines = 20) {

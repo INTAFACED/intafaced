@@ -27,6 +27,7 @@ import { VenueMarginSamples } from './venue/venue-margin-samples.js';
 import { registerClosureCheck } from './closure/closure-check.js';
 import { subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
 import { createTradeRouter, type TradeRouter } from './router.js';
+import { sayReader, sqlSayUses } from './say/reader.js';
 import { OwnAgentPlans } from './venue/own-agent-plans.js';
 import { OwnRuleWatch } from './venue/own-rule-watch.js';
 import type { OwnAgentsDoor } from './venue/own-agents-router.js';
@@ -712,6 +713,17 @@ export const appRouter = createTradeRouter(
     await bus.publish('venueCopyClosed', copy, { idempotencyKey: `${copy.copyKey}:${copy.userId}` });
   },
   new SqlKeptMonthsStore(sql),
+  sayReader(
+    {
+      key: env.TRADE_SAY_KEY,
+      perDay: env.TRADE_SAY_PER_DAY,
+      url: env.TRADE_SAY_URL,
+      model: env.TRADE_SAY_MODEL,
+      header: env.TRADE_SAY_HEADER,
+      timeoutMs: env.TRADE_SAY_TIMEOUT_MS,
+    },
+    sqlSayUses(sql),
+  ),
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({

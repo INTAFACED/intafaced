@@ -1,16 +1,40 @@
 /** Shared room command setup and result-to-page resolver for desktop palette and phone dock. */
 import { pageForLine } from './columns/one-line.ts';
 import { Command, type Ask, type Place, type Row as Found } from '../base/command/index.ts';
+import { gapOf } from '../base/command/gap.ts';
 import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
 import { borrowedNow } from '../base/borrowed.ts';
 import { FIRST as RECORDED, RECORDED_ALSO, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../base/recorded.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../base/replay-of.ts';
 import type { MarketId, Plug } from '../plug.ts';
-import { coinOf, idOf, nowherePage, repairs, type Page } from './columns/trail.ts';
+import { coinOf, idOf, known, nowherePage, repairs, type Page } from './columns/trail.ts';
 
 /** What people who have never seen the desk call it. */
 const DESK = ['desk', 'trade', 'trading', 'chart', 'charts', 'terminal'];
+
+/** The form of a trade that lacks its size or its stop, with everything in it that was said. */
+function askedFor(plug: Plug, line: string): Page | null {
+  const gap = gapOf(plug, line);
+  if (!gap) return null;
+  const { draft: d, without } = gap,
+    id = idOf(plug, d.market),
+    at = d.kind === 'limit' && d.price ? { at: d.price } : {},
+    worth = without.size ? null : d.size.in === 'quote' ? d.size.amount : (plug.preview(d).value ?? null);
+  if (known(plug.markets.read())?.find((m) => m.id === d.market)?.kind === 'spot')
+    return { k: 'swap', id, way: d.side === 'long' ? 'buy' : 'sell', ...(worth ? { amount: worth } : {}), ...at };
+  return {
+    k: 'trade',
+    id,
+    market: d.market,
+    side: d.side,
+    ...(worth ? { amount: worth } : {}),
+    ...(d.leverage ? { lever: Number(d.leverage) } : {}),
+    ...at,
+    ...(without.stop || d.stop === 'none' ? {} : { stop: d.stop }),
+    ...(d.target === 'none' ? {} : { target: d.target }),
+  };
+}
 
 export function createRoomCommand({
   plug,
@@ -164,6 +188,7 @@ export function createRoomCommand({
       return caught;
     }
     if (phone && r.off && r.id === 'alert' && r.of?.[0]) return { k: 'alert', id: idOf(plug, r.of[0]), market: r.of[0] };
+    if (r.heard && r.off && t.is === 'line') return askedFor(plug, t.line);
     if (r.off) return null;
     if (t.is === 'line') return t.said.draft && t.from !== 'slip' ? { k: 'sure', draft: t.said.draft, said: t.line } : null;
     const d = r.do ?? r.acts?.[0]?.do;

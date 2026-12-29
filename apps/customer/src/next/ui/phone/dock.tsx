@@ -194,8 +194,7 @@ export function Dock({
               onFocus={() => {
                 setFocus(true);
                 if (line.opened()) return;
-                // What was done a moment ago would stand here unmarked, and the next words would be typed behind it.
-                line.say('');
+                line.back();
               }}
               onBlur={() => setTimeout(() => setFocus(false), 60)}
               onChange={(e) => line.say(e.target.value)}

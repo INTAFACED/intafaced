@@ -10,7 +10,9 @@ import { stoodAt } from '../../base/first-picture';
 import { withoutForeign } from '../../base/foreign-money';
 import { freeMoments } from '../../base/free';
 import type { Known, Live, Plug, Said } from '../../plug';
+import type { Heard } from '../../plug/heard';
 import type { WaitLook } from '../../plug/waits';
+import type { HearDeps } from './hear';
 import type { SayDeps } from './seen-now';
 
 type Whole = typeof import('./whole');
@@ -122,6 +124,30 @@ export function createComing(load: () => Promise<Whole>) {
           // "Buy 500, no wait, 300": nobody else may make anything of these words either.
           meant: null,
         };
+      };
+    },
+    /** Sentences that a model on our server reads. Until the reader is here nobody hears them, and everything is as without it. */
+    heard(deps: HearDeps): Heard {
+      let made: Heard | null = null;
+      const now = (): Heard | null => (made ??= whole?.createHeard(deps) ?? null);
+      return {
+        on: () => now()?.on() ?? false,
+        of: (text, here) => now()?.of(text, here) ?? null,
+        ask: (text, here) => now()?.ask(text, here),
+        watch(onChange) {
+          let off = now()?.watch(onChange);
+          if (off) return off;
+          const came = (): void => {
+            arrival.delete(came);
+            off = now()?.watch(onChange);
+            onChange();
+          };
+          arrival.add(came);
+          return () => {
+            arrival.delete(came);
+            off?.();
+          };
+        },
       };
     },
     wait: ((reads, line, here) => {

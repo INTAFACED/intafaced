@@ -1169,6 +1169,8 @@ export interface Said {
    * reads these. Null: it was taken back, or a correction in it wasn't understood, so nothing may be made of the words at all.
    */
   meant?: string | null;
+  /** Read as it stands: every word of it has a meaning, and nothing was guessed, corrected or left out. */
+  exact?: true;
 }
 
 // ---------------------------------------------------------------- the plug
@@ -1379,6 +1381,8 @@ export interface Plug {
 
   /** "If btc closes the hour below 44k, close half": orders that wait for the market. */
   waits?: import('./plug/waits.ts').Waits;
+  /** Sentences in somebody's own words, read by a model on our server: `plug/heard.ts`. Absent where nobody reads them. */
+  heard?: import('./plug/heard.ts').Heard;
   /** What stands at the exchange when the last page closes, and what doesn't. */
   leaving?: Live<import('./plug/waits.ts').Leaving>;
   /** The same summary plus the 24-hour check. Only watch while answering "Can I walk away?". */

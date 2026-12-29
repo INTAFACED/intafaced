@@ -1,0 +1,113 @@
+/** A sentence that is read by a model: what stands there to be pressed meanwhile, and after. */
+import { expect, it, vi } from 'vitest';
+import type { Draft, Live, Market } from '../../plug.ts';
+import type { HeardSentence } from '../../plug/heard.ts';
+import { Command, PAUSE, UNSEEN } from './command.ts';
+
+const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
+const ETH = { id: 'ETH-PERP', base: 'ETH', quote: 'USDC', name: 'Ethereum', kind: 'perp', group: 'crypto', open: true } as Market;
+const DRAFTS: Record<string, Draft> = {
+  'close 50% ETH-PERP': { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' },
+  'ETH-PERP stop entry': { do: 'protect', market: 'ETH-PERP', stop: 'entry', target: 'keep' },
+};
+const SENTENCE = 'ether was good to me so half of it can go now, and get the stop to where I got in';
+
+function box() {
+  let now: HeardSentence | null = null,
+    tell = (): void => undefined;
+  const ask = vi.fn(() => {
+      now = { is: 'reading' };
+      tell();
+    }),
+    open = vi.fn(),
+    plug = {
+      mode: 'test',
+      markets: live([ETH]),
+      positions: live([]),
+      orders: live([]),
+      dangers: live([]),
+      watchlist: { ...live([]), set: () => undefined },
+      quotes: live({}),
+      account: live({}),
+      who: live({ as: 'person', name: null, blocked: null }),
+      quote: () => live({}),
+      book: () => live({ bids: [], asks: [] }),
+      say: (line: string) => ({ draft: DRAFTS[line] ?? null, parts: [], problems: [], next: [] }),
+      review: () => new Promise(() => undefined),
+      heard: {
+        on: () => true,
+        of: (text: string) => (text === SENTENCE ? now : null),
+        ask,
+        watch: (f: () => void) => ((tell = f), () => undefined),
+      },
+    } as never,
+    c = new Command(plug, { here: () => null, open });
+  return {
+    c,
+    ask,
+    open,
+    came: (is: HeardSentence): void => {
+      now = is;
+      tell();
+    },
+  };
+}
+
+// Catches: an Enter that was meant for the words, and lands on an order that was guessed from them or that came in that very moment.
+it('has nothing to press while a sentence is read, and not in the moment its order comes', () => {
+  vi.useFakeTimers();
+  const { c, ask, came } = box();
+  c.open();
+  c.type(SENTENCE);
+  expect(c.read().rows[0]).toMatchObject({ id: 'heard' });
+  expect(c.read().rows.some((r) => r.thing.is === 'line')).toBe(false);
+  expect(ask).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(PAUSE);
+  expect(ask).toHaveBeenCalledTimes(1);
+  c.run(c.read().rows[0]);
+  expect(c.read().step).toBe('list');
+
+  came({ is: 'orders', orders: [{ line: 'close 50% ETH-PERP' }] });
+  expect(c.read().rows[0]).toMatchObject({ id: 'line', title: 'Close half of ETH' });
+  c.run(c.read().rows[0]);
+  expect(c.read().step).toBe('list');
+  vi.advanceTimersByTime(UNSEEN);
+  c.run(c.read().rows[0]);
+  expect(c.read().step).toBe('review');
+  vi.useRealTimers();
+});
+
+// Catches: the second order of a sentence lost once the first was opened, so that somebody believes both were done.
+it('goes on with the second order of a sentence when the box opens again', () => {
+  vi.useFakeTimers();
+  const { c, came } = box();
+  c.open();
+  c.type(SENTENCE);
+  came({ is: 'orders', orders: [{ line: 'close 50% ETH-PERP' }, { line: 'ETH-PERP stop entry' }] });
+  expect(c.goesTo(c.read().rows[0])).toBe(true);
+  c.type('');
+  c.close();
+  c.open();
+  expect(c.read()).toMatchObject({ text: SENTENCE, at: 1 });
+  expect(c.read().rows[0]!.note).toContain('opened a moment ago');
+  // Cleared, it is gone for good.
+  c.type('');
+  c.close();
+  c.open();
+  expect(c.read().text).toBe('');
+  vi.useRealTimers();
+});
+
+// Catches: a question answered by the Enter that asked it: which answer they mean is the one thing nobody knows yet.
+it('chooses no answer to a question', () => {
+  vi.useFakeTimers();
+  const { c, came } = box();
+  c.open();
+  c.type(SENTENCE);
+  came({ is: 'ask', say: 'The open trade, or the coins?', orders: [{ line: 'close 50% ETH-PERP' }], replies: [] });
+  expect(c.read().rows[c.read().at]).toMatchObject({ id: 'question', title: 'The open trade, or the coins?' });
+  vi.advanceTimersByTime(UNSEEN);
+  c.run(c.read().rows[c.read().at]);
+  expect(c.read()).toMatchObject({ step: 'list', at: 1 });
+  vi.useRealTimers();
+});
