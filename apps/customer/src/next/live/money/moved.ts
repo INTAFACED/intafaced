@@ -129,6 +129,8 @@ export interface Apart {
 }
 /** One coin that moved in or out of the wallet. `sure`: known by its contract, so it counts in the total. */
 export interface Passed {
+  readonly token?: string;
+  readonly block?: number;
   readonly id: string;
   readonly hash: string;
   readonly at: Time;

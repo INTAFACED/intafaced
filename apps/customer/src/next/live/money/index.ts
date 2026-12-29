@@ -18,7 +18,7 @@ import { behindOf, written } from './cents';
 import { boughtOf, dayOf, soldInADay } from './coins';
 import { copyStands } from './copied';
 import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
-import { coinsReadAt, landedIn, listed } from './lists';
+import { coinsReadAt, landedIn, listed, passages } from './lists';
 import type { Moved } from './moved';
 import { createOnce, type Lying, type Way } from './once';
 import { cameIn, isDollar } from './past';
@@ -136,7 +136,7 @@ function between(get: Get): Answer<readonly Way[]> {
   const [coming, sent] = [account.deposits(get), get(its) ?? []];
   const waits = has(coming) && coming.value.some((one) => one.status === 'confirming');
   // only a deposit that is under way needs to know whose money it can be
-  const route: Answer<{ credits?: 'sender' | 'account' } | null> = waits ? depositRoute(get) : { value: null, at: Date.now() };
+  const route: ReturnType<typeof depositRoute> = waits ? depositRoute(get) : { value: null, at: Date.now() };
   const none = { value: null, at: Date.now() };
   const bank = spending(get) !== null;
   const into = bank ? intoSpending(get) : none;
@@ -146,6 +146,30 @@ function between(get: Get): Answer<readonly Way[]> {
     /** Paid out to Spending a moment ago, and not on its list. */
     const unseen = (one: (typeof going)[number]) => !seen(one.txHash) && Date.now() - Date.parse(one.arrivedAt ?? one.askedAt) < UNSEEN_MS;
     const paidOut = new Set<unknown>();
+    // Check the same transaction on the same network. A reply that came later can describe an earlier block.
+    const chain = waits && by?.credits === 'sender' ? by.chainId : undefined;
+    const transfers = chain === undefined ? undefined : passages(get).find((one) => one.chainId === chain)?.now;
+    const used = new Set<string>();
+    const debit = (one: (typeof landing)[number]) => {
+      if (one.status !== 'confirming' || !transfers || !has(transfers) || transfers.late || transfers.value.chainId !== chain) return {};
+      const amount = dec(one.amount);
+      if (amount === null || amount <= ZERO) return {};
+      const match = transfers.value.rows.find(
+        (r) =>
+          !used.has(r.id) &&
+          r.hash === one.txHash.toLowerCase() &&
+          r.with === by?.address.toLowerCase() &&
+          r.token === by?.token.toLowerCase() &&
+          r.way === 'out' &&
+          r.sure &&
+          !r.failed &&
+          r.asset === coinName(one.asset) &&
+          dec(r.amount) === amount,
+      );
+      if (!match?.block || !Number.isSafeInteger(match.block) || match.block < 0) return {};
+      used.add(match.id);
+      return { debit: { id: `wallet-${chain}`, block: match.block } };
+    };
     // asked for only while one is under way: the list of a wallet can be long
     const slow = going.some((one) => one.status === 'pending' && !one.unanswered && ownEnd(address, one.destination));
     const landedThere = slow ? landedIn(get, going) : null;
@@ -173,6 +197,7 @@ function between(get: Get): Answer<readonly Way[]> {
         .filter((one) => one.status !== 'not_credited' && by?.credits !== 'account')
         .map((one) => ({
           id: landed(one),
+          ...debit(one),
           from: 'wallet' as const,
           to: 'trading' as const,
           asset: coinName(one.asset),
@@ -227,7 +252,8 @@ function lyingNow(get: Get, networks: Seen['wallet'], bank: Seen['spending']): L
   const rows = has(cash) && !cash.late ? cash.value.map(({ asset, total }) => ({ asset: coinName(asset), amount: total })) : null;
   return [
     { id: 'trading', where: 'trading', coins: rows, at: atOf(cash), worth: has(now) && !now.late ? account.worthNow(now.value) : null },
-    ...networks.map(({ chainId, coins, unread }): Lying => ({
+    ...networks.map(({ chainId, coins, unread, block }): Lying => ({
+      ...(block === undefined ? {} : { block }),
       id: `wallet-${chainId}`,
       where: 'wallet',
       coins: known(coins),
