@@ -1,2 +1,0 @@
-await t.long('SOL', 900, { stop: 146 });
-for (const q of ['how much do I have', 'when did I buy SOL', 'what would a $1,000 trade cost me']) { await t.page.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP'); await t.settle(); print('desk', q, '=>', String(await t.ask(q).catch(String)).slice(0, 200)); }
