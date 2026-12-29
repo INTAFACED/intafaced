@@ -1,5 +1,4 @@
-await page.setViewportSize({ width: 9000, height: 1440 }); await page.waitForTimeout(3000);
-print(await page.evaluate(() => {
-  const d = document.querySelector('.a-blocks.hours'), o = d.getBoundingClientRect();
-  return JSON.stringify([...d.children].map((c) => { const r = c.getBoundingClientRect(); return [c.tagName, c.className, Math.round(r.left - o.left), Math.round(r.width), Math.round(r.top - o.top), Math.round(r.height), c.title || c.textContent]; })) + ' clock width ' + o.width;
-}));
+const state = () => page.evaluate(() => { const d = document.querySelector('.a-blocks.hours, .a-blocks.dense'); const o = d.getBoundingClientRect(); const i = [...d.querySelectorAll(':scope > i')].map((c) => c.getBoundingClientRect()).sort((a, b) => a.left - b.left); let over = 0, out = 0; for (let n = 1; n < i.length; n++) if (i[n].left < i[n - 1].right - 0.5) over++; for (const r of i) if (r.left < o.left - 1 || r.right > o.right + 1) out++; return { clock: d.classList.contains('hours'), w: Math.round(o.width), n: i.length, over, out, need: Math.round(i.reduce((s, r) => s + Math.max(17, r.width), 0) + 5 * (i.length - 1)) }; });
+let lo = 5120, hi = 9000;
+while (hi - lo > 20) { const mid = Math.round((lo + hi) / 2); await page.setViewportSize({ width: mid, height: 1440 }); await page.waitForTimeout(1500); const s = await state(); if (s.clock) hi = mid; else lo = mid; }
+for (const W of [lo, hi, lo, hi]) { await page.setViewportSize({ width: W, height: 1440 }); await page.waitForTimeout(2000); print(W, JSON.stringify(await state())); await t.snap('c5-' + W); }
