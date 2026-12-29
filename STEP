@@ -1,8 +1,8 @@
-const run = async (tt, tag) => { for (const q of ['my week','How was my week?','my trades this week','and yesterday?','Am I profitable this week?']) {
+const run = async (tt, tag) => { for (const q of ['How much can my BTC lose?','How much can I lose on BTC?','How much could I, realistically, make this week?','How much do I stand to make this week?']) {
   const a = await tt.ask(q).catch(e=>'ERR '+e.message);
   print(tag, q, ' => ', a.slice(0,200));
-  if (q==='my week'||q==='How was my week?') await tt.snap(tag+'-'+q.replace(/\W+/g,'_'));
   await tt.page.keyboard.press('Escape'); await tt.page.keyboard.press('Escape');
 }};
+await run(t,'home');
 await t.go('/trade/futures').catch(e=>print(e.message)); await run(t,'desk');
-await t.go('/').catch(e=>print(e.message)); await run(t,'home');
+const p = await home('phone'); await run(p,'phone');
