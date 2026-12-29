@@ -22,28 +22,13 @@ import { askSource } from '../../base/replay-of.ts';
 import type { Known, Live, Plug, Time } from '../../plug.ts';
 import type { Asked } from '../../plug/copy.ts';
 import { Before } from './before.tsx';
-import {
-  Face,
-  HouseIs,
-  cash,
-  hour,
-  many,
-  pct,
-  priced,
-  seenOf,
-  tone,
-  useKnown,
-  useMarket,
-  useOpen,
-  usePlug,
-  type House,
-} from '../columns/kit.tsx';
+import { Face, HouseIs, cash, hour, many, pct, priced, seenOf, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { baseOf, coinOf, known } from '../columns/trail.ts';
 import { hadWords, useHad, useWhy } from '../columns/state.tsx';
 import { Holds } from '../columns/holds.tsx';
-import { useLive, useNow, usePart } from '../../base/use-live.ts';
+import { useLive, useNow } from '../../base/use-live.ts';
 import { openedHere, ownFirst } from './opened-here.ts';
-import { Opens, type Any, type Open } from '../phone/opens.ts';
+import { Opens, type Any } from '../phone/opens.ts';
 import { Stop } from './risk.tsx';
 import { useLineReader } from '../glass/line-reader.ts';
 import { Percent } from './percent.tsx';
