@@ -1,3 +1,5 @@
-const tabs = page.getByRole('button', { name: /^(Trades|Funding|All|Money)$/ }).or(page.getByRole('tab', { name: /^(Trades|Funding|All|Money)$/ }));
-for (const q of ['Trades','Funding','All']) { await tabs.filter({ hasText: q }).last().click(); await page.waitForTimeout(800); const b = await page.locator('body').innerText(); print(q, '::', b.slice(Math.max(0,b.indexOf('Money\nFunding')-20)).replace(/\s+/g,' ').slice(0,350)); }
-print(await page.locator('input, [role=searchbox], [role=textbox]').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.placeholder)));
+const p = await home('phone');
+await p.go('/money'); await p.page.getByRole('tab', { name: 'Activity' }).or(p.page.getByRole('button', { name: 'Activity' })).first().click();
+await p.page.waitForTimeout(4000);
+print(p.page.url(), (await p.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,600));
+await p.snap('activity');
