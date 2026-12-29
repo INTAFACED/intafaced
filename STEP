@@ -1,4 +1,4 @@
-// Public automated test walk batch: own_20 (D058, D059, D060)
+// Public automated test walk batch: own_25 (D073, D074, D075)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -386,64 +386,57 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D058","family":"F6-order-edits","pathGroup":"leverage-10x-to-3x-switch","title":"Leverage change day: open 10x SOL long with stop -> close -> switch to 3x ETH short with stop & TP -> TP fires -> reconcile","coins":["SOL","ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D073","family":"F8-stress-markets","pathGroup":"volatile-midcaps","title":"Volatile midcaps ARB + OP + INJ + TIA: rapid +12% / -10% swings -> limit fill + SL exit + TP exit + manual close","coins":["ARB","OP","INJ","TIA"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('SOL', 1500, { leverage: 10, stop: 144 });
-      await tr.close('SOL');
-      await tr.short('ETH', 1200, { leverage: 3, stop: 3150, target: 2880 });
-      await setPrice('ETH', 2840, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('3x_eth_tp_untriggered');
+      await tr.long('ARB', 400, { stop: 0.72, target: 0.88 });
+      await tr.short('OP', 400, { stop: 1.85 });
+      await tr.long('INJ', 440, { limit: 21, stop: 19.5 });
+      await setPrice('ARB', 0.9, 3000);
+      await setPrice('OP', 1.88, 3000);
+      await setPrice('INJ', 20.8, 3000);
+      await tr.close('INJ');
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
       return { checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D059","family":"F6-order-edits","pathGroup":"invalid-order-refusal-guards","title":"Invalid order guards: wrong-side stop & wrong-side TP refused BEFORE /submit (0 submits sent) -> then valid order + close","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D074","family":"F8-stress-markets","pathGroup":"stock-plus-crypto-mixed","title":"Mixed stock-perp (xyz:NVDA long) + crypto (BTC short) -> NVDA SL fires -> BTC manual close -> $100 withdrawal","coins":["xyz:NVDA","BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      let submits = 0;
-      const watch = (req) => { if (req.method() === 'POST' && req.url().endsWith('/venue/submit')) submits++; };
-      pg.on('request', watch);
-      await pg.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
-      await tr.settle();
-      await front.fillTicket(pg, { market: 'BTC-PERP', side: 'long', size: '0.02', stop: '62000' });
-      const bad1 = await front.review(front.theTrade(pg));
-      if (bad1.sends) checksFailed.push('allowed_wrong_side_stop_on_long');
-      await front.windowsAway(pg);
-      await front.fillTicket(pg, { market: 'BTC-PERP', side: 'long', size: '0.02', stop: '58000', target: '59000' });
-      const bad2 = await front.review(front.theTrade(pg));
-      if (bad2.sends) checksFailed.push('allowed_wrong_side_tp_on_long');
-      await front.windowsAway(pg);
-      pg.off('request', watch);
-      if (submits !== 0) checksFailed.push('bad_orders_triggered_' + submits + '_submits');
-      await tr.long('BTC', 1200, { stop: 58000 });
+      await tr.long('xyz:NVDA', 700, { stop: 132 });
+      await tr.short('BTC', 1200, { stop: 62000 });
+      await setPrice('xyz:NVDA', 130, 3500);
       await tr.close('BTC');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { notes: { bad1Words: bad1.words.slice(0, 80), bad2Words: bad2.words.slice(0, 80) }, checksFailed, reconcile };
+      await tr.out(100);
+      await waitWithdrawalDone(owner, 1, 25_000);
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 1 });
+      return { checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D060","family":"F6-order-edits","pathGroup":"command-bar-risk-day","title":"Command bar (Ctrl+K) risk checks during active trade -> check \"am I safe\" with & without stop -> close -> reconcile","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D075","family":"F8-stress-markets","pathGroup":"six-limit-ladder-mixed","title":"Ladder of 4 waiting limits across BTC & ETH with stops -> price fills 2 -> cancel remaining 2 -> close filled 2 via SL & manual","coins":["BTC","ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('BTC', 1200, { stop: 58000 });
-      await kit.go(pg, '/home');
-      const withStop = await tr.ask('Am I safe?');
-      await moveStopUI(pg, 'BTC', '', '');
-      await kit.go(pg, '/home');
-      const noStop = await tr.ask('Am I safe?');
-      if (!/no auto-(?:sell|close)|no stop/i.test(noStop)) checksFailed.push('cmd_missed_unprotected_trade:' + noStop.slice(0, 100));
-      await tr.close('BTC');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { notes: { withStop: withStop.slice(0, 100), noStop: noStop.slice(0, 100) }, checksFailed, reconcile };
+      await tr.long('BTC', 600, { limit: 59000, stop: 57500 });
+      await tr.long('BTC', 600, { limit: 55000, stop: 53000 });
+      await tr.long('ETH', 600, { limit: 2950, stop: 2800 });
+      await tr.long('ETH', 600, { limit: 2600, stop: 2450 });
+      await setPrice('BTC', 58800, 3000);
+      await setPrice('ETH', 2930, 3000);
+      await cancelOrderUI(pg, '55000');
+      await cancelOrderUI(pg, '2600');
+      await setPrice('BTC', 57200, 3500);
+      await tr.close('ETH');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
+      return { checksFailed, reconcile };
     
 });
 
-fs.writeFileSync('/tmp/own_20-results.json', JSON.stringify({
-  batch: "own_20",
+fs.writeFileSync('/tmp/own_25-results.json', JSON.stringify({
+  batch: "own_25",
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY own_20: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY own_25: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
