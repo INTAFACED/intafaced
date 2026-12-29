@@ -1,12 +1,3 @@
 page = t.page;
-const run = async (q) => { await page.keyboard.press('Control+k'); await kit.wait(800); const c = page.getByRole('combobox').first(); await c.fill(q); await kit.wait(1500); await c.press('Enter'); await kit.wait(4000); return page.getByRole('dialog').last(); };
-let d = await run('close tsla'); await d.getByRole('button',{name:/^Confirm close/}).click(); await kit.wait(6000); await page.keyboard.press('Escape'); await kit.wait(1000);
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await kit.wait(7000);
 const form = page.getByRole('form',{name:'Order for BTC-PERP',exact:true});
-await page.getByRole('button',{name:'Margin mode and leverage',exact:true}).click(); await kit.wait(800);
-const p = page.getByRole('dialog',{name:'Margin mode and leverage',exact:true});
-await p.getByRole('button',{name:'Isolated'}).click(); await p.getByRole('textbox',{name:'Leverage',exact:true}).fill('40'); await page.keyboard.press('Enter'); await kit.wait(1500);
-await form.getByRole('textbox',{name:'Size'}).fill('3000'); await kit.wait(1000);
-await form.getByRole('button',{name:/^Review/}).click(); await kit.wait(4000);
-d = page.getByRole('dialog').last();
-print('REVIEW:', (await kit.squash(d)).slice(0,1500)); await t.snap('btc-iso-review');
+print((await kit.squash(form)).slice(0,600)); await t.snap('btc-iso-form');
