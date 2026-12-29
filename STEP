@@ -1,0 +1,27 @@
+const a = await kit.another();
+const p = a.page;
+const desk = async (name) => {
+  await p.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
+  await p.getByRole('form', { name: 'Order for BTC-PERP' }).waitFor({ timeout: 30000 });
+  await p.locator('.frozenHere').waitFor({ timeout: 5000 }).catch(() => {});
+  print(name, '| action:', await kit.squash(p.locator('.orderAction')), '| button off:', await p.locator('.orderAction .cta').isDisabled(), '| top:', await kit.squash(p.locator('.topbar .status')));
+  await a.snap(name);
+};
+await p.goto(kit.PUBLIC + '/uc/account');
+await p.getByRole('button', { name: /^Freeze everything/ }).click({ timeout: 30000 });
+await p.locator('input[name=proof]').fill(a.who.password);
+const said = p.waitForResponse((r) => /freeze/i.test(r.url()) && r.request().method() === 'POST', { timeout: 20000 });
+await p.getByRole('button', { name: /^Hold to freeze/ }).click({ delay: 2000 });
+print('freeze answered', (await said).status());
+await new Promise((r) => setTimeout(r, 2000));
+await Promise.all([kit.signIn(a, a.who), p.getByRole('button', { name: 'Go on', exact: true }).click({ timeout: 30000 })]);
+await p.locator('.y-frozen').waitFor({ timeout: 20000 });
+print('home sign:', await p.locator('.y-frozen').allInnerTexts());
+await desk('1-desk');
+if (await p.locator('.frozenHere').count()) {
+  await p.locator('.frozenHere').click();
+  await p.waitForURL(/account/, { timeout: 10000 });
+  print('the sign leads to', new URL(p.url()).pathname);
+}
+await p.setViewportSize({ width: 1024, height: 768 });
+await desk('2-narrow');
