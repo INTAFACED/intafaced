@@ -1,3 +1,6 @@
 page = t.page;
 const form = page.getByRole('form',{name:'Order for BTC-PERP',exact:true});
-print((await kit.squash(form)).slice(0,600)); await t.snap('btc-iso-form');
+await form.getByRole('checkbox',{name:/^Auto-(sell|close)$/}).setChecked(false); await kit.wait(1000);
+await form.getByRole('button',{name:/^Review/}).click(); await kit.wait(4000);
+let d = page.getByRole('dialog').last();
+print('REVIEW:', (await kit.squash(d)).slice(0,1200)); await t.snap('btc-iso-review');
