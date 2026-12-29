@@ -7,6 +7,6 @@ await g.waitForTimeout(3000);
 const look = () => g.evaluate(() => ({ path: location.pathname + location.search, active: document.activeElement?.outerHTML.slice(0, 160), dialogs: [...document.querySelectorAll('dialog')].map((d) => [d.open, d.innerText.replace(/\s+/g, ' ').slice(0, 160)]) }));
 print(await look());
 await g.keyboard.press('Control+k');
-for (const ms of [200, 2000]) { await g.waitForTimeout(ms); print(await look()); }
+await g.waitForTimeout(9000); print(await look()); print(await g.evaluate(() => ({ inputs: [...document.querySelectorAll("input")].map((e) => [e.getAttribute("aria-label"), e.className, e.value, e.getBoundingClientRect().width | 0]), around: [...document.querySelectorAll("[class*=ar-],[class*=cmd],[class*=ink]")].slice(0, 20).map((e) => e.className + " " + (e.innerText || "").replace(/\s+/g, " ").slice(0, 60)) }))); await g.keyboard.type("$100"); await g.waitForTimeout(1500); print(await look()); print((await g.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 600));
 print(errs);
 await ctx.close();
