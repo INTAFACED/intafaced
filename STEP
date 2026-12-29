@@ -1,17 +1,10 @@
-await page.getByRole('tab',{name:'Markets',exact:true}).click();
-await page.getByRole('tab',{name:'Indexes'}).filter({visible:true}).first().click();
-await page.waitForTimeout(1000);
-await page.getByText('S&P 500',{exact:true}).filter({visible:true}).first().click();
-await page.waitForTimeout(4000);
-const m = async () => page.evaluate(() => {
-  const main = document.querySelector('.glass .coin-main'), h = main?.querySelector(':scope > .c-head'), al = main?.querySelector('.c-alike');
-  const box = (e) => e && (({x,y,width,height}) => ({x:Math.round(x),y:Math.round(y),w:Math.round(width),h:Math.round(height)}))(e.getBoundingClientRect());
-  const cut = h ? [...h.querySelectorAll('*')].filter(e => e.offsetParent && !e.children.length && e.textContent.trim() && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 1).map(e => e.textContent) : null;
-  let alike = null;
-  if (al) { const a = al.getBoundingClientRect(); const all=[...al.querySelectorAll('button')]; alike = { total: all.length, seen: all.filter(b => { const r=b.getBoundingClientRect(); return r.width>0 && r.bottom <= a.bottom+1 && r.top >= a.top-1 && r.right <= a.right+1 }).map(b => b.querySelector('b').textContent + (b.querySelector('b').scrollWidth > b.querySelector('b').clientWidth+1 ? ' (cut)' : '') + (b.querySelector('.way')?.getClientRects().length ? ' +line' : '')) }; }
-  return {win: innerWidth+'x'+innerHeight, panel: box(main), head: h?.innerText.replace(/\n/g,' | '), cut, alike, chart: box(main?.querySelector('.c-chart'))};
-});
-print(await m());
-await t.snap('sp500-1440');
-for (const [w,h] of [[1280,800],[1366,768],[1480,900],[1536,864],[1600,900],[1920,1080]]) { await page.setViewportSize({width:w,height:h}); await page.waitForTimeout(1500); print(await m()); await t.snap('sp500-'+w); }
-await page.setViewportSize({width:1440,height:900});
+await page.getByRole('button',{name:'1M',exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(1500); await t.snap('sp500-1month');
+const ph = await home('phone');
+await ph.page.getByRole('tab',{name:'Markets',exact:true}).or(ph.page.getByRole('button',{name:'Markets',exact:true})).first().click();
+await ph.page.getByRole('tab',{name:'Indexes'}).filter({visible:true}).first().click();
+await ph.page.getByText('S&P 500',{exact:true}).filter({visible:true}).first().click();
+await ph.page.waitForTimeout(4000); await ph.snap('sp500');
+await t.page.getByRole('button',{name:'Open the desk'}).or(t.page.getByText('Desk',{exact:true})).first().click();
+await t.page.waitForTimeout(4000); await t.snap('desk');
+print(await t.page.evaluate(()=>({url:location.pathname+location.search, boxes:[...document.querySelectorAll('[data-box]')].map(b=>b.dataset.box+':'+(b.hidden?'hidden':'shown')+':'+b.innerText.slice(0,40).replace(/\n/g,' '))})));
+print(await t.page.getByRole('button').filter({visible:true}).evaluateAll(x=>x.map(b=>(b.ariaLabel||b.innerText||b.title).replace(/\n/g,' ').slice(0,30))));
