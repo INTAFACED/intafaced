@@ -1,20 +1,2 @@
-t = await home('phone'); page = t.page;
-const bar = () => page.evaluate(() => {
-  const dots = [...document.querySelectorAll('button[aria-label="More"]')].find((b) => b.offsetParent);
-  if (!dots) return 'no bar';
-  return [...dots.parentElement.children].map((c) => { const r = c.getBoundingClientRect(); return `${(c.getAttribute('aria-label') || c.textContent).trim()} ${Math.round(r.left)}+${Math.round(r.width)}`; }).join(', ');
-});
-const log = []; const from = Date.now();
-const watch = async (ms, tag) => { for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(150)) { const s = await bar().catch(() => 'loading'); if (log.at(-1)?.s !== s) log.push({ at: Date.now() - from, tag, s }); } };
-const h = await t.holdBack('balances', { fail: 503 });
-await page.goto(new URL('/coin/BTC', page.url()).href);
-await watch(9000, 'failing');
-await t.snap('g-bar-failed');
-let said; try { said = await h.letGo(); } catch (e) { said = e.message; }
-print(said);
-await watch(25000, 'answering');
-await t.snap('g-bar-after');
-await page.getByRole('button', { name: 'More' }).click(); await page.waitForTimeout(1500);
-await t.snap('g-bar-more');
-print(log.map((x) => `${x.at} ${x.tag}: ${x.s}`).join('\n'));
-print('after', await bar());
+t = await home('laptop'); page = t.page;
+print(await t.close('BTC'));
