@@ -176,6 +176,36 @@ describe('the list of what happened', () => {
     expect(now.sums.net).toBe(sum(now.lines.map((one) => one.effect!)));
   });
 
+  // Catches: matching the typed digits alone or skipping a true match written with a sign, zeros or different punctuation.
+  it('checks the exact amount in each field after narrowing a search', () => {
+    const entry = (id: string, amount: string | null, effect: string | null, coin?: string): Row => ({
+      ...rows[0]!,
+      id,
+      order: id,
+      amount,
+      effect,
+      coin,
+    });
+    const entries = [
+      entry('debit', ' -00250.3700 ', null),
+      entry('fraction', '0.25037', null),
+      entry('larger', '1250.37', null),
+      entry('coin', null, null, '250'),
+      entry('result', null, '-250.370000000001'),
+      entry('unknown', '250.3.7', null),
+      entry('zero', null, '0'),
+    ];
+    const find = (text: string) => ask({ text }, entries).lines.map((row) => row.id);
+    expect(find('250')).toEqual(['debit', 'coin', 'result']);
+    expect(find('$250.37')).toEqual(['debit']);
+    expect(find('250,37')).toEqual(['debit']);
+    expect(find('0250.00')).toEqual(['coin']);
+    expect(find('0')).toEqual(['fraction', 'zero']);
+    expect(find('>250.37')).toEqual(['larger', 'result']);
+    expect(find('<1')).toEqual(['fraction']);
+    expect(find('250 >250.37')).toEqual(['result']);
+  });
+
   it('finds what somebody types: a coin, an amount, a day, and all of them together', () => {
     const ids = (text: string) => ask({ text }).lines.map((one) => one.id);
     expect(ids('>500')).toEqual([`421614:${hash('b')}`, `wallet:${hash('a')}:USDC`]);
