@@ -1,0 +1,4 @@
+const urls=[]; page.on('request',r=>{const u=r.url(); if(/\.js(\?|$)/.test(u)) urls.push(u.split('/').pop())});
+await page.reload(); await t.draws(30); await page.waitForTimeout(4000);
+print(page.url().replace(/\?.*/,''), urls.filter(u=>/whole|reader|coming/i.test(u)), urls.length, urls.slice(0,40));
+await t.snap('home-first');
