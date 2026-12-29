@@ -1,7 +1,19 @@
-await t.go('/home'); await page.waitForTimeout(3000);
-for (let i = 0; i < 6; i++) {
-  await page.waitForTimeout(5000);
-  const s = await page.evaluate(async () => ({ path: location.pathname, keys: Object.keys(localStorage).filter((k) => k.startsWith('intafaced')).map((k) => k.replace(/^intafaced\.next\.[^.]{8,}\./, 'U.')), files: (await (await caches.open('intafaced.last-picture')).keys()).length, vis: document.visibilityState }));
-  print(i, JSON.stringify(s));
-  if (s.keys.some((k) => /home-picture/.test(k))) break;
-}
+const show = async (label) => {
+  await page.waitForTimeout(4000);
+  const log = await page.evaluate(() => window.__pic.map((a) => a.slice(0, 5).join(' ')));
+  const marks = await page.evaluate(() => performance.getEntriesByType('mark').filter((m) => m.name.startsWith('desk-frame')).map((m) => m.name + ' ' + Math.round(m.startTime)).join(', '));
+  print(label, log.join(' ; '), '|', marks);
+};
+await page.reload(); await show('plain reload');
+await page.waitForTimeout(16000);
+// late answers: the positions come late
+const slow = /\/api\/(v1\/together|v1\/venue\/(positions|spot-orders)|indexer)/;
+const hold = async (r) => { await new Promise((ok) => setTimeout(ok, 1200)); await r.continue().catch(() => {}); };
+await page.route(slow, hold);
+const nav = page.reload({ waitUntil: 'commit' }); await nav;
+await page.waitForFunction(() => window.__pic && window.__pic.some((a) => a[1] === 'picture up'), null, { timeout: 8000 }).catch(() => print('no picture seen'));
+await page.waitForTimeout(500); await t.snap('p3-mid');
+await page.waitForTimeout(400); await t.snap('p3-mid2');
+await show('slow answers');
+await t.snap('p3-after');
+await page.unroute(slow, hold);
