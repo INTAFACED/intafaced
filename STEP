@@ -1,2 +1,8 @@
-print(page.url(), await kit.squash(page.locator('body')).then(s=>s.slice(0,900)));
-print(await page.getByRole('searchbox').count(), await page.getByRole('combobox').count(), await page.getByRole('button',{name:/search/i}).allInnerTexts(), await page.getByRole('textbox').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.getAttribute('placeholder'))));
+await page.keyboard.press('Control+k'); await kit.wait(800);
+const c = page.getByRole('combobox'); await c.first().fill('buy $10 of BTC'); await kit.wait(1500);
+print('SEARCH:', (await kit.squash(page.getByRole('dialog').last())).slice(0,600));
+await t.snap('search10');
+await c.first().press('Enter'); await kit.wait(3000);
+print('AFTER ENTER:', (await kit.squash(page.getByRole('dialog').last())).slice(0,900));
+print('BUTTONS:', await page.getByRole('dialog').last().getByRole('button').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).trim()+(e.disabled||e.getAttribute('aria-disabled')==='true'?' [off]':''))));
+await t.snap('review10');
