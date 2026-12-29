@@ -1,0 +1,29 @@
+// The files come late, or not at all.
+for (const size of ['laptop', 'phone']) {
+  const one = await home(size), p = one.page;
+  const box = (q) => p.evaluate((q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r && [r.top, r.height].map(Math.round); }, q);
+  const all = async (w) => print(size, w, 'risk', await box('.ft-risk'), 'start', await box('.ft-start'), 'money', await box('.ft-balance'), 'width', p.viewportSize().width);
+  let go; const held = new Promise((r) => (go = r));
+  await p.route(/\/assets\/risk-/, async (r) => { await held; await r.continue(); });
+  await p.goto(new URL('/home', p.url()).href);
+  await p.locator('.ft-coming').first().waitFor();
+  await p.waitForTimeout(1500);
+  await all('waiting');
+  await one.snap('1-waits');
+  go();
+  await p.locator('.ft-risk:not(.ft-coming)').first().waitFor();
+  await p.waitForTimeout(3000);
+  await all('there');
+  await one.snap('2-there');
+  await p.unroute(/\/assets\/risk-/);
+}
+const one = await home('laptop'), p = one.page;
+await p.route(/\/assets\/book-/, (r) => r.abort());
+await p.getByRole('button', { name: /Borrow a public account/ }).first().click();
+await p.getByText('This page didn’t come').first().waitFor({ timeout: 90000 });
+await one.snap('3-failed');
+await p.unroute(/\/assets\/book-/);
+await p.getByRole('button', { name: 'Open it again' }).first().click();
+await p.locator('.ft-read').first().waitFor({ timeout: 30000 });
+await p.waitForTimeout(2500);
+await one.snap('4-after');
