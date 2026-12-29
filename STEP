@@ -1,4 +1,4 @@
-// Public automated test walk batch: own_13 (D037, D038, D039)
+// Public automated test walk batch: own_18 (D052, D053, D054)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -386,67 +386,59 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D037","family":"F4-multi-tab","pathGroup":"stop-removal-home-honesty","title":"Tab1 Desk opens ETH long with stop -> Tab2 Home sees protection -> Tab1 removes stop -> Tab2 immediately shows No auto-sell -> re-add & SL exit","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D052","family":"F6-order-edits","pathGroup":"move-limit-twice-then-cancel","title":"Limit ETH short + stop & TP -> move limit price twice -> cancel limit -> verify 0 orders & 100% free balance restored","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('ETH', 1200, { stop: 2880 });
-      const tab2 = await tr.ctx.newPage();
-      await tab2.goto(kit.PUBLIC + '/home');
-      await kit.settlePage(tab2);
-      await kit.wait(1200);
-      await moveStopUI(pg, 'ETH', '', '');
-      await kit.wait(2000);
-      const homeTextNoStop = await tab2.locator('body').innerText();
-      const warnsNoStop = /No auto-(?:sell|close)/i.test(homeTextNoStop);
-      if (!warnsNoStop) checksFailed.push('home_missed_removed_stop');
-      await moveStopUI(pg, 'ETH', '2900');
-      await setPrice('ETH', 2850, 3500);
-      await tab2.close();
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { notes: { warnsNoStop }, checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D038","family":"F4-multi-tab","pathGroup":"tab1-withdraw-tab2-trade","title":"Tab1 Money withdraws $250 -> Tab2 Desk observes free balance drop -> places trade with remaining funds -> closes -> reconcile","coins":["SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      const tab2 = await tr.ctx.newPage();
-      await tab2.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP');
-      await kit.settlePage(tab2);
-      await tr.out(250);
-      await waitWithdrawalDone(owner, 1, 25_000);
-      await tr.long('SOL', 600, { stop: 140 });
-      await tr.close('SOL');
-      await tab2.close();
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
+      await tr.short('ETH', 1200, { limit: 3200, stop: 3350, target: 2900 });
+      await moveLimitPriceUI(pg, '3200', '3160');
+      await moveLimitPriceUI(pg, '3160', '3120');
+      await cancelOrderUI(pg, '3120');
+      if (!(await pollUntil(async () => (await venuePost('/open-orders', owner)).length === 0, 15_000))) checksFailed.push('cancel_after_2_moves_failed');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
+      if (toU(reconcile.free) !== toU('10000')) checksFailed.push('free_not_10000:' + reconcile.free);
       return { checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D039","family":"F4-multi-tab","pathGroup":"two-tab-close-race","title":"Two Desk tabs race to close the same BTC position simultaneously -> exchange closes ONCE (zero accidental reverse short!)","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D053","family":"F6-order-edits","pathGroup":"exit-edit-sequence-4x","title":"SOL long + stop & TP -> edit exits 4x (tighten -> drop TP -> drop stop -> re-add stop) -> real SL exit on re-added stop","coins":["SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('BTC', 1200, { stop: 57500 });
-      const tab2 = await tr.ctx.newPage();
-      await reopenDeskReady({ page: tab2, settle: () => kit.settlePage(tab2) }, 'BTC');
-      const act1 = front.closeAll(pg, 'BTC-PERP');
-      const act2 = front.closeAll(tab2, 'BTC-PERP');
-      const [r1, r2] = await Promise.all([front.review(act1), front.review(act2)]);
-      if (!r1.sends || !r2.sends) throw new Error('race review failed');
-      await Promise.all([front.send(act1).catch(() => {}), front.send(act2).catch(() => {})]);
-      await kit.wait(3500);
-      await tab2.close();
-      const pos = await venuePost('/positions', owner);
-      if (pos.length !== 0) checksFailed.push('close_race_left_position:' + JSON.stringify(pos));
+      await tr.long('SOL', 900, { stop: 140, target: 165 });
+      await moveStopUI(pg, 'SOL', '143', '160');
+      await moveStopUI(pg, 'SOL', '143', '');
+      await moveStopUI(pg, 'SOL', '', '');
+      if ((await venuePost('/open-orders', owner)).length !== 0) checksFailed.push('exits_not_empty_after_remove');
+      await moveStopUI(pg, 'SOL', '146');
+      await setPrice('SOL', 144, 3500);
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('readded_sl_untriggered');
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
       return { checksFailed, reconcile };
     
 });
 
-fs.writeFileSync('/tmp/own_13-results.json', JSON.stringify({
-  batch: "own_13",
+await runDay({"id":"D054","family":"F6-order-edits","pathGroup":"keyboard-shortcut-s-stop","title":"Keyboard shortcut s on Desk position row -> Escape cancels without changing stop -> real edit -> SL fires","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      await tr.long('ETH', 1200, { stop: 2850 });
+      const row = pg.locator('table.openPositions tr[data-market="ETH-PERP"]:visible');
+      await row.getByRole('cell').first().click();
+      await pg.keyboard.press('s');
+      await kit.wait(400);
+      await pg.keyboard.press('Escape');
+      const ordAfterEsc = await venuePost('/open-orders', owner);
+      if (ordAfterEsc.length !== 1 || Number(ordAfterEsc[0].trigger?.price) !== 2850) checksFailed.push('esc_altered_stop');
+      await moveStopUI(pg, 'ETH', '2910');
+      await setPrice('ETH', 2870, 3500);
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('sl_untriggered');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
+      return { checksFailed, reconcile };
+    
+});
+
+fs.writeFileSync('/tmp/own_18-results.json', JSON.stringify({
+  batch: "own_18",
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY own_13: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY own_18: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
