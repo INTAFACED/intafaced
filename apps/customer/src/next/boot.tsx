@@ -52,7 +52,7 @@ export function open(visitor = false): void {
     return;
   }
   begin();
-  const { plug, door } = openPlug(visitor);
+  const { plug, doorDeps } = openPlug(visitor);
   attachRewindBelief(plug);
   const wants = plug.person?.settings;
   openVeil({
@@ -69,7 +69,7 @@ export function open(visitor = false): void {
       </Suspense>
     ) : (
       <Whole>
-        <Front plug={plug} door={door} />
+        <Front plug={plug} door={doorDeps} />
       </Whole>
     ),
   );

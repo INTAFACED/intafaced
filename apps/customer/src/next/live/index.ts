@@ -43,7 +43,7 @@ import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
 import { createLines, createSoldLine, createStopSold, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
-import { createDoor, type AtDoor } from './door';
+import type { AtDoor, DoorDeps } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { createDay } from './markets/day';
@@ -715,7 +715,7 @@ const lastPicture = createLastPicture({
 const liveDangers = withFailed(risk.dangers, owned);
 const devicePushWays: Live<readonly NoticeWay[]> = derive((get): Known<readonly NoticeWay[]> => {
   const telling = person.telling;
-  if (!telling) return { is: 'known', value: [], at: 0 };
+  if (!telling || readPermission(browserHost()) !== 'granted') return { is: 'known', value: [], at: 0 };
   const state = get(telling);
   if (!('value' in state)) return state;
   const push = state.value.ways.find((w) => w.way === 'push');
@@ -874,7 +874,7 @@ const plug: Plug = {
   }),
 };
 
-const door = createDoor({
+const doorDeps: DoorDeps = {
   api: () => api.read(),
   signedIn: () => userId.read() !== null,
   watch: userId.watch,
@@ -882,21 +882,33 @@ const door = createDoor({
   look: () => pageSession.retryRestore(),
   wallet: () => ownWallet(api.read(), madeOne, () => pick(true)),
   fromMail: () => takeFromMail(location, (to) => history.replaceState(history.state, '', to)),
-});
+};
 
 /** Keeps this browser's Web Push subscription isolated across sign-out and account switches. */
 function startPushOwnerGuard(): () => void {
   const telling = person.telling;
+  let subscribed = false;
+  let stopTelling: (() => void) | undefined;
   const sync = (): void => {
     const uid = userId.read();
-    const toldNow = telling?.read();
+    const toldNow = subscribed ? telling?.read() : undefined;
     const pushWay = toldNow && 'value' in toldNow ? (toldNow.value.ways.find((w) => w.way === 'push') ?? null) : null;
     void reconcilePushOwner(uid, pushWay);
   };
-  sync();
-  const stopUser = userId.watch(sync);
-  const stopTelling = telling?.watch(sync);
+  const watchTelling = (): void => {
+    if (subscribed || !telling) return;
+    subscribed = true;
+    stopTelling = telling.watch(sync);
+    sync();
+  };
+  if (userId.read() === null) sync();
+  const stopUser = userId.watch(() => {
+    sync();
+    if (userId.read() !== null) watchTelling();
+  });
+  const deferred = setTimeout(watchTelling, 2_500);
   return () => {
+    clearTimeout(deferred);
     stopUser();
     stopTelling?.();
   };
@@ -906,7 +918,7 @@ function startPushOwnerGuard(): () => void {
  * Opens the contract for whoever is signed in, and the door for who isn't yet. `visitor`: it opens before anybody has said who this is, for somebody
  * who was never signed in here. `stop` ends everything it started.
  */
-export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): void } {
+export function openPlug(visitor = false): { plug: Plug; doorDeps: DoorDeps; stop(): void } {
   if (visitor) beginAsVisitor();
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
@@ -928,7 +940,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
   ];
   return {
     plug,
-    door,
+    doorDeps,
     stop() {
       for (const stop of stops) stop();
     },

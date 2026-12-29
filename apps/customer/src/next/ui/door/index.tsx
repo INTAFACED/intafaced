@@ -3,9 +3,10 @@
  * it already, and only the sheet goes. It never waits for the room: until that is there it stands alone, and can be typed in. What it says and
  * what may be done next comes from the plug's door.
  */
-import { useEffect, useState, type JSX } from 'react';
+import { useEffect, useMemo, useState, type JSX } from 'react';
 import { isApple } from '../../base/keys';
 import { useLive } from '../../base/use-live.ts';
+import { createDoor, type DoorDeps } from '../../live/door';
 import type { Door, Person } from '../../plug/person.ts';
 import { Sign } from '../columns/kit.tsx';
 import { Mark } from '../columns/mark.tsx';
@@ -22,8 +23,16 @@ export type AtDoor = Pick<Person, 'door' | 'enter' | 'removal'>;
 export type DoorPart = 'new' | 'help' | 'password' | 'handle' | 'second step' | 'frozen' | 'write';
 export type In = Extract<Door, { at: 'in' }>;
 
+const builtDoors = new WeakMap<DoorDeps, AtDoor>();
+function resolveDoor(door: AtDoor | DoorDeps): AtDoor {
+  if ('enter' in door) return door;
+  let made = builtDoors.get(door);
+  if (!made) builtDoors.set(door, (made = createDoor(door)));
+  return made;
+}
+
 export default function DoorSheet({
-  door,
+  door: rawDoor,
   part,
   turn,
   back,
@@ -33,7 +42,7 @@ export default function DoorSheet({
   alone,
   brings,
 }: {
-  door: AtDoor;
+  door: AtDoor | DoorDeps;
   /** The page they came for. None: signing in. */ part?: DoorPart | undefined;
   /** To another page of the door. */ turn: Turn;
   /** Where they were: signed in, they land there again. */ back: string | null;
@@ -43,6 +52,7 @@ export default function DoorSheet({
   /** The room behind it isn't there yet. */ alone: boolean;
   /** They have read an account before they had one here, and it becomes theirs once they are in. */ brings: boolean;
 }): JSX.Element {
+  const door = useMemo(() => resolveDoor(rawDoor), [rawDoor]);
   const at = known(useLive(door.door)),
     fresh = part === 'new',
     help = part !== undefined && !fresh;

@@ -51,6 +51,7 @@ import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
 import type { Live, Plug } from './plug';
+import type { DoorDeps } from './live/door';
 import type { AtDoor, DoorPart, In } from './ui/door';
 
 /** The products. The door is no product: it lies over one. */
@@ -213,7 +214,7 @@ const leaveAccount = (plug: Plug): void =>
     if (isOwn(visitAt(location))) openAgainAt(hrefOf({ room: 'home' }));
   });
 const NOTHING_READ: NonNullable<Plug['copy']>['now'] = still({ is: 'known', value: { at: 'none' as const }, at: 0 });
-export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
+export function Front({ plug, door }: { plug: Plug; door: AtDoor | DoorDeps }) {
   const size = useSyncExternalStore(pageSize.watch, pageSize.read);
   const shown = useSyncExternalStore(around.watch, around.read);
   const [now, stand] = useState(() => ({ ...next(visitAt(location), null), ...(early ? { entry: early } : {}) })),
