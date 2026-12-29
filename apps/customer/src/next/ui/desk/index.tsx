@@ -35,6 +35,7 @@ import {
   Buffered,
   called,
   cash,
+  gets,
   Cash,
   clock,
   DeskEvents,
@@ -88,7 +89,9 @@ import { wholeMissingSays, wholeOf } from '../../base/aside';
 import { accountWord, lookOnlyWords } from '../../base/borrowed';
 import { dollars } from '../../base/dollars';
 import type { ProductProps, Room } from '../../base/house';
+import { useFrozen } from '../../base/frozen';
 import { chosenName } from '../../base/named';
+import { Mark } from '../you/bits.tsx';
 import { usePress } from '../../base/press';
 import { pageSize, sharpOf } from '../../base/size';
 import { clockTime, dayDate } from '../../base/shared';
@@ -225,10 +228,10 @@ function AccountBox() {
                   <Cash of={of} says={cents} />
                 </Pair>
               ))}
-              <Pair name="Available">{cash(wholeOf(a).free)}</Pair>
+              <Pair name="Available">{gets(wholeOf(a).free)}</Pair>
               <Pair name="Margin used">{cash(wholeOf(a).marginUsed)}</Pair>
               <Pair name="Open P&L">{cash(a.openProfit, true)}</Pair>
-              {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{cash(a.withdrawable)}</Pair>}
+              {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{gets(a.withdrawable)}</Pair>}
               {wholeMissingSays(a, cash) && <p className="warn">{wholeMissingSays(a, cash)}</p>}
             </>
           )}
@@ -354,6 +357,16 @@ function NewHere({ inbox }: { inbox: NonNullable<Plug['daily']>['inbox'] }) {
     words = `${box.unread} new${urgent ? ', one can’t wait' : ''}`;
   return <i id="desk-new" className={urgent ? 'newHere urgent' : 'newHere'} role="img" aria-label={words} title={words} />;
 }
+/** While it is frozen the desk says so at their name too, as every other room does. */
+function FrozenHere() {
+  const { go } = useShell();
+  return useFrozen(usePlug()) ? (
+    <button className="frozenHere" aria-label="Frozen, open your account" onClick={() => go('account')}>
+      <Mark of="cold" />
+      Frozen
+    </button>
+  ) : null;
+}
 function Top() {
   const { go, popup, connected } = useShell(),
     { drop, ...presses } = usePress(() => go('home'));
@@ -412,17 +425,20 @@ function Top() {
         {p.mode === 'watching' && !(p.borrowed && who?.as === 'visitor') ? null : who?.as === 'visitor' ? (
           <button onClick={() => go('door')}>Sign in</button>
         ) : (
-          <button
-            className="avatar tip"
-            aria-label={own}
-            aria-describedby="desk-new"
-            data-goes="account"
-            onClick={() => go(p.person ? 'account' : 'home')}
-          >
-            {chosenName(who?.name)?.slice(0, 2).toUpperCase() ?? 'Me'}
-            <span role="tooltip">{own}</span>
-            {p.daily ? <NewHere inbox={p.daily.inbox} /> : null}
-          </button>
+          <>
+            <FrozenHere />
+            <button
+              className="avatar tip"
+              aria-label={own}
+              aria-describedby="desk-new"
+              data-goes="account"
+              onClick={() => go(p.person ? 'account' : 'home')}
+            >
+              {chosenName(who?.name)?.slice(0, 2).toUpperCase() ?? 'Me'}
+              <span role="tooltip">{own}</span>
+              {p.daily ? <NewHere inbox={p.daily.inbox} /> : null}
+            </button>
+          </>
         )}
       </div>
     </header>

@@ -92,13 +92,15 @@ function leave(reads: ToldReads, topic: Topic | null): Told | null {
   }
   const now = valueOf(reads.account);
   if (!now || now.equity === null || now.unread?.includes('withdrawable')) return null;
-  const held = str(sub(scaled(now.equity), scaled(now.withdrawable)));
+  // what can leave is never said higher than it is, and what is held is the rest of the sum as it is written
+  const [worth, may] = [cent(now.equity), str(roundScaled(scaled(now.withdrawable), 2, 'down'))];
+  const held = str(sub(scaled(worth), scaled(may)));
   const lines: Line[] = [
-    { words: 'In your trading account', amount: now.equity },
+    { words: 'In your trading account', amount: worth },
     ...(isAbove(held) ? [{ words: 'Behind positions and orders', amount: held, bad: true }] : []),
-    { words: 'Can leave now', amount: now.withdrawable },
+    { words: 'Can leave now', amount: may },
   ];
-  return { title: `${usd(now.withdrawable)} can leave your trading account`, lines, go: MONEY, topic, about };
+  return { title: `${usd(may)} can leave your trading account`, lines, go: MONEY, topic, about };
 }
 
 function refused(reads: ToldReads, topic: Topic | null, asked: string): Told | null {
@@ -243,10 +245,13 @@ function costs(reads: ToldReads, topic: Topic | null, kind: 'fees' | 'funding', 
   return { title, lines, go: DESK, topic, about: NOTHING };
 }
 
+/** What a sum of closed trades holds and what it leaves out: what was booked in that time is another one (#20078). */
+const ENDED = 'This counts trades that ended, each with its own fees and funding. What trades still open have cost is left out.';
 /** What their closed trades did in the time they named: each of its days, and the three that say most. */
 function closed(reads: ToldReads, span: Span, asked: string): Told | null {
   const [all, untold] = [valueOf(reads.trades), valueOf(reads.untold)];
   if (!all || !untold) return null;
+  const ended = { when: span.words, counts: ENDED };
   const inside = (from: Time, to: Time) => all.filter((one) => one.closedAt >= from && one.closedAt < to);
   const older = (from: Time, to: Time) => untold.filter((one) => one.at >= from && one.at < to);
   const mine = inside(span.from, span.to);
@@ -256,12 +261,20 @@ function closed(reads: ToldReads, span: Span, asked: string): Told | null {
     .map((one): Line => ({ words: `${coinOf(one.market)}, ${day(one.at, true)}, opened over a week ago`, text: 'Not known', bad: true }));
   if (mine.length === 0 && missing.length > 0) {
     const what = missing.length === 1 ? 'An older trade' : `${missing.length} older trades`;
-    return { title: `${what} closed ${span.words}, result not known`, lines: notKnown, go: DESK, topic: null, about: NOTHING };
+    return {
+      title: `${what} closed ${span.words}, result not known`,
+      lines: notKnown,
+      everyCoin: true,
+      ended,
+      go: DESK,
+      topic: null,
+      about: NOTHING,
+    };
   }
   if (mine.length === 0) {
     const open = (valueOf(reads.positions) ?? []).slice(0, 3);
     const lines = open.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, still open`, amount: cent(one.profit) }));
-    return { title: `No trade of yours closed ${span.words}`, lines, go: DESK, topic: null, about: NOTHING };
+    return { title: `No trade of yours closed ${span.words}`, lines, everyCoin: true, ended, go: DESK, topic: null, about: NOTHING };
   }
   const days: { words: string; amount: Dec | null }[] = [];
   for (let from = span.from; from < span.to;) {
@@ -287,6 +300,8 @@ function closed(reads: ToldReads, span: Span, asked: string): Told | null {
       ...notKnown,
       ...says.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, ${day(one.closedAt, true)}`, amount: cent(one.result) })),
     ],
+    everyCoin: true,
+    ended,
     go: DESK,
     topic: null,
     about: NOTHING,
@@ -309,7 +324,7 @@ function today(reads: ToldReads): Told | null {
     : isUnknown
       ? 'What changed in 24 hours isn’t known'
       : 'Checking what changed in 24 hours…';
-  return { title, lines: [...laid(lines), ...without], go: DESK, topic: null, about: NOTHING };
+  return { title, lines: [...laid(lines), ...without], everyCoin: true, go: DESK, topic: null, about: NOTHING };
 }
 
 /** For somebody with nothing open: the same question, asked of a trade of 100 dollars at the price and the fees of now. Nothing is sent. */

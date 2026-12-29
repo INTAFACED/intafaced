@@ -461,7 +461,9 @@ export function createCoins(deps: CoinsDeps) {
       const held = mine.of(market);
       if (held) return heldBack(held);
       const late = mine.unsaid('next', { market, does: 'open', review: '' });
-      return late ? arrived(late) : { turn: mine.turn(market) };
+      if (!late) return { turn: mine.turn(market) };
+      const earlier = arrived(late);
+      return { ...earlier, words: `Earlier order at ${clock(late.since)}. ${earlier.words}` };
     } catch {
       return UNREADABLE;
     }

@@ -211,13 +211,6 @@ function byOrder(rows: readonly Row[]): readonly Row[] {
 /** Why these lines can't be added up to what was booked, or null when every one of them can. */
 export const uncounted = (rows: readonly Row[]): string | null => rows.find((row) => row.uncounted !== null)?.uncounted ?? null;
 
-/** Coins that were sold and whose cost isn't known, each once. */
-const blindIn = (rows: readonly Row[]): string[] => [...new Set(rows.flatMap((one) => one.blind ?? []))];
-/** The part of `closed` that coins made, and which of them aren't in it. Left out where no coin was sold. */
-function salesOf(rows: readonly Row[]): Pick<Sums, 'sold' | 'blind'> {
-  const [sold, blind] = [sumOf(rows.map((one) => one.sold ?? ZERO)), blindIn(rows)];
-  return { ...(sold === ZERO ? {} : { sold: str(sold) }), ...(blind.length > 0 ? { blind } : {}) };
-}
 /**
  * What came of the coins that were sold, by the market they were sold in, with the fees of buying and selling them: what its days in Activity come
  * to. Null: the cost of some of them isn't known. A market where none was sold isn't in it.
@@ -234,8 +227,11 @@ export function coinsSold(rows: readonly Row[]): Readonly<Record<MarketId, Dec |
   );
 }
 const isSale = (one: Row) => one.sold !== null || one.blind !== null;
-export function sumsOf(rows: readonly Row[]): Sums {
+function tally(rows: readonly Row[]): { sums: Sums; unread: number } {
+  let unread = 0;
   let closed = ZERO;
+  let sold = ZERO;
+  const blind = new Set<string>();
   let funding = ZERO;
   let fees = ZERO;
   let into = ZERO;
@@ -243,6 +239,9 @@ export function sumsOf(rows: readonly Row[]): Sums {
   let apart = ZERO;
   for (const one of rows) {
     closed += one.closed;
+    sold += one.sold ?? ZERO;
+    if (one.blind != null) blind.add(one.blind);
+    if (one.effect === null && one.blind === null) unread += 1;
     funding += one.paid;
     fees += one.cost;
     if (one.put > ZERO) into += one.put;
@@ -250,21 +249,26 @@ export function sumsOf(rows: readonly Row[]): Sums {
     apart += one.apart;
   }
   const earned = closed + funding + fees;
-  return {
+  const sums = {
     in: str(into),
     out: str(out),
     ...(apart === ZERO ? {} : { apart: str(apart) }),
     closed: str(closed),
-    ...salesOf(rows),
+    ...(sold === ZERO ? {} : { sold: str(sold) }),
+    ...(blind.size ? { blind: [...blind] } : {}),
     funding: str(funding),
     fees: str(fees),
     earned: str(earned),
     net: str(sumOf([into, out, apart, earned])),
     lines: rows.length,
   };
+  return { sums, unread };
+}
+export function sumsOf(rows: readonly Row[]): Sums {
+  return tally(rows).sums;
 }
 /** The sums of a list that several ask for in one reading: the page with everything, and the list beside it. */
-const sumsOnce = perObject(sumsOf);
+const tallyOnce = perObject(tally);
 
 // ---------------------------------------------------------------- what somebody typed
 
@@ -312,15 +316,24 @@ export function understood(typed: string, now: Time): Asked {
 }
 const ONE = dec('1')!;
 /** "250" finds 250, 250.37 and −250: what stands before the point, or all of it when somebody types the cents. */
-function fits(row: Row, { way, than, cents }: Asked['amounts'][number]): boolean {
-  return [row.amount, row.coin, row.effect].some((value) => {
+function matchesAmount({ way, than, cents }: Asked['amounts'][number]): (one: Row) => boolean {
+  const whole = str(than).split('.')[0]!;
+  const fits = (value: Dec | null | undefined) => {
+    if (value == null) return false;
+    // Rule out only impossible matches before parsing. A sign or leading zeros can lengthen the whole part, never shorten it.
+    if (way === '=' && !value.includes(whole)) return false;
+    if (way === '>') {
+      const point = value.indexOf('.');
+      if ((point < 0 ? value.length : point) < whole.length) return false;
+    }
     const signed = dec(value);
     if (signed === null) return false;
     const size = signed < ZERO ? -signed : signed;
     if (way === '>') return size > than;
     if (way === '<') return size < than && size > ZERO;
     return cents ? size === than : size - (size % ONE) === than;
-  });
+  };
+  return (one) => fits(one.amount) || fits(one.coin) || fits(one.effect);
 }
 
 /**
@@ -377,7 +390,7 @@ export function activityOf(
   now: Time,
 ): Activity & { readonly sums: Sums } {
   const { from, to, amounts, words } = understood(ask.text ?? '', now);
-  const matches = words.map(matchesWord);
+  const matches = [...words.map(matchesWord), ...amounts.map(matchesAmount)];
   const minFrom = Math.max(from, ask.from ?? -Infinity);
   const maxTo = Math.min(to, ask.to ?? Infinity);
   const what = ask.what && ask.what !== 'all' ? ask.what : undefined;
@@ -411,16 +424,18 @@ export function activityOf(
     grouped = byOrder(inside);
   }
   const hits =
-    !ask.id && words.length === 0 && amounts.length === 0
+    !ask.id && matches.length === 0
       ? grouped
-      : grouped.filter((one) => {
-          if (ask.id && one.id !== ask.id && !one.parts?.includes(ask.id)) return false;
-          if (matches.length && !matches.every((match) => match(one))) return false;
-          return amounts.every((amount) => fits(one, amount));
-        });
-  const unread = hits.filter((one) => one.effect === null && one.blind === null).length;
-  const blind = blindIn(hits),
-    page = pageOf(hits, many, ask.what === 'funding');
+      : !ask.id && matches.length === 1
+        ? grouped.filter(matches[0]!)
+        : grouped.filter((one) => {
+            if (ask.id && one.id !== ask.id && !one.parts?.includes(ask.id)) return false;
+            for (const match of matches) if (!match(one)) return false;
+            return true;
+          });
+  const { sums, unread } = tallyOnce(hits);
+  const blind = sums.blind ?? [];
+  const page = pageOf(hits, many, ask.what === 'funding');
   return {
     lines: page.map(
       ({
@@ -439,7 +454,7 @@ export function activityOf(
         ...line
       }): Line => line,
     ),
-    sums: sumsOnce(hits),
+    sums,
     gaps: [
       ...gaps,
       ...(unread > 0
@@ -485,11 +500,17 @@ function after(at: Time, by: By): Time {
 const CENTS = 2;
 /** Whole ones, also the one in which `since` lies. */
 export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Time, now: Time, by: By = 'day'): Day[] {
-  const all = new Map<Time, { rows: Row[]; trades: Trade[] }>();
-  for (let at = begins(since, by); at <= now; at = after(at, by)) all.set(at, { rows: [], trades: [] });
+  const all = new Map<Time, { rows: Row[]; won: number; lost: number }>();
+  for (let at = begins(since, by); at <= now; at = after(at, by)) all.set(at, { rows: [], won: 0, lost: 0 });
   const start = beginning(by);
   for (const one of rows) all.get(start(one.at))?.rows.push(one);
-  for (const one of trades) all.get(start(one.closedAt))?.trades.push(one);
+  for (const one of trades) {
+    const day = all.get(start(one.closedAt));
+    if (!day) continue;
+    const result = won(one);
+    if (result > 0) day.won += 1;
+    else if (result < 0) day.lost += 1;
+  }
   const first = begins(since, by);
   // from the account's beginning, wherever this list begins, so that a day has the same cents in every one
   let ever = ZERO;
@@ -500,10 +521,12 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
     const before = roundScaled(ever, CENTS);
     [ever, soFar] = [add(ever, dec(earned)!), add(soFar, dec(earned)!)];
     const markets = new Map<MarketId, Scaled>();
-    const sales = new Set(day.rows.filter(isSale).map((one) => one.market));
-    for (const one of day.rows)
-      if (one.market !== null) markets.set(one.market, (markets.get(one.market) ?? ZERO) + one.closed + one.paid + one.cost);
-    const results = day.trades.map(won);
+    const sales = new Set<MarketId>();
+    for (const one of day.rows) {
+      if (one.market === null) continue;
+      if (isSale(one)) sales.add(one.market);
+      markets.set(one.market, (markets.get(one.market) ?? ZERO) + one.closed + one.paid + one.cost);
+    }
     return {
       at,
       closed,
@@ -514,8 +537,8 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
       booked: earned,
       cents: str(sub(roundScaled(ever, CENTS), before)),
       soFar: str(soFar),
-      won: results.filter((one) => one > 0).length,
-      lost: results.filter((one) => one < 0).length,
+      won: day.won,
+      lost: day.lost,
       markets: [...markets]
         .filter(([, booked]) => booked !== ZERO)
         .map(([market, booked]) => ({ market, booked: str(booked), ...(sales.has(market) ? { sold: true as const } : {}) })),
@@ -668,7 +691,14 @@ export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Tim
   for (let year = new Date(booked.reduce((a, b) => Math.min(a, b))).getFullYear(); year <= new Date(now).getFullYear(); year++) {
     const [from, to] = [new Date(year, 0).getTime(), new Date(year + 1, 0).getTime()];
     const { closed, sold, blind, funding, fees, earned } = sumsOf(rows.filter((one) => one.at >= from && one.at < to));
-    const ended = trades.filter((one) => one.closedAt >= from && one.closedAt < to);
+    let wins = 0;
+    let losses = 0;
+    for (const trade of trades) {
+      if (!(trade.closedAt >= from && trade.closedAt < to)) continue;
+      const outcome = won(trade);
+      if (outcome > 0) wins++;
+      else if (outcome < 0) losses++;
+    }
     out.unshift({
       id: String(year),
       running: to > now,
@@ -678,8 +708,8 @@ export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Tim
       funding,
       fees,
       booked: earned,
-      won: ended.filter((one) => won(one) > 0).length,
-      lost: ended.filter((one) => won(one) < 0).length,
+      won: wins,
+      lost: losses,
     });
   }
   return out;

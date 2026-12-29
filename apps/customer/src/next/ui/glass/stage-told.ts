@@ -25,7 +25,7 @@ import type { Asset } from '../../plug/markets.ts';
 import type { Line as ActivityLine } from '../../plug/money.ts';
 import type { Asked } from './asked.tsx';
 import { asksTradeCost, tradeCostSize } from '../../base/command/our-words.ts';
-import { booked, costs as estimatedCost, sumDigits } from '../columns/cents.ts';
+import { booked, costs as estimatedCost, gets, sumDigits } from '../columns/cents.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import {
   cash,
@@ -312,7 +312,8 @@ const past = (plug: Plug, s: Span | null): Booked =>
   (known(pastOf(plug)?.read()) ?? []).filter((d) => !s || (d.at >= s.from && d.at < s.to));
 const tot = (all: readonly Dec[]): Dec => all.reduce<Dec>((n, v) => add(n, v), '0');
 const LISTED = 7 * DAY;
-const BOOKED = 'What you closed and sold, with funding and fees. What you still hold isn’t in it.';
+/** Under every answer that adds up what was booked. */
+export const BOOKED = 'What you closed and sold, with funding and fees. What you still hold isn’t in it.';
 /** Coins sold in that time of which some weren't bought here: nobody knows what they cost, so what they made is in no sum. */
 const blindIn = (of: Booked): string[] => [...new Set(of.flatMap((d) => d.blind ?? []))];
 /** How many trades ended, and apart from that what closing brought: a part that was closed brings something while its trade goes on. */
@@ -416,7 +417,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     if (no) return no;
     const { free } = wholeOf(account);
     return say(
-      free === null ? 'What you can use in trading isn’t known right now' : `You can use ${usd(free, false)} in trading`,
+      free === null ? 'What you can use in trading isn’t known right now' : `You can use ${gets(free)} in trading`,
       places.map((p) => {
         const may = leavesOf(p, known(plug.money?.gaps.read()) ?? []);
         return says(

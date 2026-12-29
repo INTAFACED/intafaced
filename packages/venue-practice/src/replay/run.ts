@@ -4,6 +4,7 @@ import {
   marketFeeRate,
   VenueRefusalError,
   venueClientOrderId,
+  type OrderBuilderFee,
   type PlaceUserOrderIntent,
   type ReplayBreakdown,
   type ReplayDecision,
@@ -12,6 +13,7 @@ import {
   type ReplayFutureOutcome,
   type ReplayMarketInfo,
   type ReplayOrder,
+  type ReplayPlatformFees,
   type ReplayPosition,
   type ReplayReceiptLine,
   type ReplayRunResult,
@@ -20,7 +22,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { atLeastZero, entryPriceOf, hourOf, moneyIn, settingOf, type PlacedOrder, type PositionRisk } from '../account.js';
 import type { AccountChange } from '../change.js';
-import { ASSET, crossesTrigger, isolatedMarginLimits, PracticeEngine, toMoney, type Market } from '../engine.js';
+import { ASSET, BUILDER_FEE_CAP_BPS, crossesTrigger, isolatedMarginLimits, PracticeEngine, toMoney, type Market } from '../engine.js';
 import { dayOf, tierAt } from '../fees.js';
 import type { PracticeMarket } from '../market.js';
 import { PracticeStore } from '../store.js';
@@ -37,6 +39,8 @@ import {
 
 /** Fixed synthetic owner inside the isolated :memory: SQLite store. Never corresponds to any real user account. */
 const REPLAY_OWNER = '0x0000000000000000000000000000000000000001';
+/** Who our own part goes to inside that store. */
+const PLATFORM = '0x0000000000000000000000000000000000000002';
 const REPLAY_VENUE_ID = 'intafaced-replay';
 const BOOK_DEPTH_SIZE = '1000000000000';
 
@@ -77,7 +81,7 @@ function mapPosition(r: PositionRisk, tick: Amount): ReplayPosition {
   };
 }
 
-function mapOrder(o: PlacedOrder): ReplayOrder {
+function mapOrder(o: PlacedOrder, platform: boolean): ReplayOrder {
   const { order } = o;
   const kind: ReplayOrder['kind'] = order.trigger ? (order.trigger.role === 'take_profit' ? 'target' : 'stop') : 'limit';
   return {
@@ -89,6 +93,7 @@ function mapOrder(o: PlacedOrder): ReplayOrder {
     triggerPrice: order.trigger?.price ?? null,
     size: order.remaining,
     reduceOnly: order.reduceOnly,
+    ...(platform ? { platformFeeBps: o.builderFee?.feeBps ?? ZERO } : {}),
   };
 }
 
@@ -98,6 +103,7 @@ function mapOrder(o: PlacedOrder): ReplayOrder {
  */
 class ReplayEngine extends PracticeEngine {
   private orderSeq = 0;
+  private readonly platformFees: ReplayPlatformFees | undefined;
 
   constructor(
     private readonly time: { now: number },
@@ -127,6 +133,18 @@ class ReplayEngine extends PracticeEngine {
             .map((r) => ({ timeMs: r.timeMs, rate: formatAmount(r.rate), premium: null })),
       },
     });
+    this.platformFees = scenario.platformFees;
+  }
+
+  private platformBps(symbol: string): Amount {
+    const fees = this.platformFees;
+    return fees?.markets.find((m) => m.symbol === symbol)?.feeBps ?? fees?.feeBps ?? ZERO;
+  }
+
+  /** Our own part, on every order as on the real one. A liquidation carries none, there as here. */
+  private platformFee(symbol: string): OrderBuilderFee | null {
+    const feeBps = this.platformBps(symbol);
+    return feeBps > ZERO ? { builder: PLATFORM, feeBps } : null;
   }
 
   private nextKey(tag: string): string {
@@ -193,6 +211,8 @@ class ReplayEngine extends PracticeEngine {
       for (const pos of scenario.initialPositions) totalBooked = add(totalBooked, pos.margin);
       tx.put('copy', 'replay:seed', totalBooked);
       s.cash = scenario.initialCash;
+      // An order here is one the person could send, so they agreed to our part.
+      s.builderApprovals.set(PLATFORM, BUILDER_FEE_CAP_BPS);
       if (scenario.volume14d > ZERO) s.volume.set(dayOf(tx.now), scenario.volume14d);
       for (const pos of scenario.initialPositions) {
         s.positions.set(pos.symbol, {
@@ -211,7 +231,7 @@ class ReplayEngine extends PracticeEngine {
         const placed: PlacedOrder = {
           seq,
           placedAt: new Date(scenario.startMs - 1),
-          builderFee: null,
+          builderFee: ord.platformFeeBps ? { builder: PLATFORM, feeBps: ord.platformFeeBps } : null,
           parent: parentCloid ? { cloid: parentCloid, live: true } : null,
           order: {
             venueOrderId: `replay-init-${seq}`,
@@ -273,7 +293,7 @@ class ReplayEngine extends PracticeEngine {
     const orders = [...s.orders.values()]
       .filter((o) => o.parent?.live !== true)
       .sort((a, b) => a.seq - b.seq)
-      .map(mapOrder);
+      .map((o) => mapOrder(o, this.platformFees !== undefined));
     return {
       equity: r.equity,
       cash: s.cash,
@@ -302,6 +322,7 @@ class ReplayEngine extends PracticeEngine {
         bid: m.book?.bids[0]?.price ?? m.prices?.mark ?? ZERO,
         ask: m.book?.asks[0]?.price ?? m.prices?.mark ?? ZERO,
         ...ratesIn(m, own),
+        ...(this.platformFees ? { platformFeeBps: this.platformBps(m.symbol) } : {}),
       }));
   }
 
@@ -390,7 +411,7 @@ class ReplayEngine extends PracticeEngine {
       reduceOnly: true,
       trigger,
       clientOrderKey: this.nextKey(role === 'take_profit' ? 'target' : 'stop'),
-      builderFee: null,
+      builderFee: this.platformFee(m.symbol),
     };
     this.placeOrder(tx, intent, 'refuse');
   }
@@ -445,7 +466,7 @@ class ReplayEngine extends PracticeEngine {
       price,
       reduceOnly: true,
       clientOrderKey: this.nextKey('close'),
-      builderFee: null,
+      builderFee: this.platformFee(m.symbol),
     };
     this.placeOrder(tx, intent, 'refuse');
     if (d.orderType === 'market' && (d.stopAction || d.targetAction)) {
@@ -485,7 +506,7 @@ class ReplayEngine extends PracticeEngine {
       price,
       reduceOnly: d.reduceOnly,
       clientOrderKey: entryKey,
-      builderFee: null,
+      builderFee: this.platformFee(m.symbol),
     };
     this.placeOrder(tx, intent, 'refuse');
     const exitSide: 'buy' | 'sell' = side === 'buy' ? 'sell' : 'buy';
@@ -508,7 +529,7 @@ class ReplayEngine extends PracticeEngine {
             trigger: { price: snapped, source: 'mark', role: 'stop_loss' },
             parentClientOrderKey: entryKey,
             clientOrderKey: this.nextKey('stop'),
-            builderFee: null,
+            builderFee: this.platformFee(m.symbol),
           },
           'refuse',
         );
@@ -532,7 +553,7 @@ class ReplayEngine extends PracticeEngine {
             trigger: { price: snapped, source: 'mark', role: 'take_profit' },
             parentClientOrderKey: entryKey,
             clientOrderKey: this.nextKey('target'),
-            builderFee: null,
+            builderFee: this.platformFee(m.symbol),
           },
           'refuse',
         );
@@ -556,7 +577,7 @@ class ReplayEngine extends PracticeEngine {
       price: protectivePrice(flipSide, mark, m.tick),
       reduceOnly: false,
       clientOrderKey: this.nextKey('flip'),
-      builderFee: null,
+      builderFee: this.platformFee(m.symbol),
     };
     this.placeOrder(tx, intent, 'refuse');
   }
@@ -806,7 +827,7 @@ async function runSingleFuture(
           side: f.side,
           size: f.amount,
           price: f.price,
-          fee: f.venueFee,
+          fee: add(f.venueFee, f.builderFee),
           realisedPnl: f.settledPnl ?? f.realisedPnl,
           words,
         });

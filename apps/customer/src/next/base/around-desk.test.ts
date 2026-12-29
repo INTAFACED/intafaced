@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from 'vitest';
-import { deskAt, kinds, read, READY, TOLD } from '../ui/desk/boxes/desks.ts';
+import { deskAt, kinds, read, READY, TOLD, WORKSPACES } from '../ui/desk/boxes/desks.ts';
 import { groups } from '../ui/desk/boxes/layout.ts';
 import { FIRST_DESK, layDesk } from './around-desk.ts';
 
@@ -25,7 +25,11 @@ it.each([
   for (const kind of ['strip', 'book', 'ticket', 'positions']) expect(front).toContain(kind);
   expect(front).not.toContain('account');
   // The ready ones are all there beside it.
-  expect(desks.all.map((one) => one.name)).toEqual([...READY.map((one) => TOLD[one].name), 'Morning']);
+  expect(desks.all.map((one) => one.name)).toEqual([
+    ...READY.map((one) => TOLD[one].name),
+    'Morning',
+    ...WORKSPACES.map((one) => TOLD[one].name),
+  ]);
 });
 
 it('never takes the place of a desk that is kept already', () => {

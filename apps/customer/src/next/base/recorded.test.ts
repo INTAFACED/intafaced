@@ -86,8 +86,8 @@ test('after a reload the kept hour opens at once and a decision still runs', asy
 });
 
 // Catches: a way back that leaves the address in the recorded hour, or one that walks out of the app.
-test('the address says which time the desk stands in', () => {
-  history.replaceState(null, '', '/trade/futures?ten-minutes=1&symbol=BTC-PERP');
+test.each(['/trade/futures', '/trade/perps', '/trade/perps/'])('the address says which time the desk stands in at %s', (path) => {
+  history.replaceState(null, '', path + '?ten-minutes=1&symbol=BTC-PERP');
   askAgain();
   expect(recordedAt()).toBe(null);
   takeOver(HOUR.id);

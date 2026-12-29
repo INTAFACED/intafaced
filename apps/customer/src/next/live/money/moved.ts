@@ -129,6 +129,8 @@ export interface Apart {
 }
 /** One coin that moved in or out of the wallet. `sure`: known by its contract, so it counts in the total. */
 export interface Passed {
+  readonly token?: string;
+  readonly block?: number;
   readonly id: string;
   readonly hash: string;
   readonly at: Time;
@@ -322,15 +324,19 @@ export function movedOf(all: Lists): Moved[] {
   const out: Moved[] = [...all.fills.map(tradeOf), ...all.funding.map(fundingOf)];
   const used = new Set<string>();
   const wallet = all.passed.filter((one) => !one.failed);
-  const walletByHash = new Map<string, Passed[]>();
-  for (const one of wallet) {
-    if (!one.sure) continue;
-    const key = `${one.way}\0${one.hash}`;
-    const list = walletByHash.get(key);
-    if (list) list.push(one);
-    else walletByHash.set(key, [one]);
-  }
+  // A wallet can hold thousands of transfers. Index them only if we need to trace a payment.
+  let walletByHash: Map<string, Passed[]> | undefined;
   const byHash = (hash: string, way: Passed['way']) => {
+    if (!walletByHash) {
+      walletByHash = new Map();
+      for (const one of wallet) {
+        if (!one.sure) continue;
+        const key = `${one.way}\0${one.hash}`;
+        const list = walletByHash.get(key);
+        if (list) list.push(one);
+        else walletByHash.set(key, [one]);
+      }
+    }
     const list = walletByHash.get(`${way}\0${low(hash)}`);
     if (!list) return undefined;
     for (const one of list) if (!used.has(one.id)) return one;
@@ -476,7 +482,11 @@ export function movedOf(all: Lists): Moved[] {
   const exactIn = new Map<string, Incoming[]>();
   const anyIn = new Map<string, Incoming[]>();
   const mintIn = new Map<string, Incoming[]>();
-  const firstIn = wallet.filter((one) => one.sure && one.way === 'in').sort((a, b) => a.at - b.at);
+  const newestOut = [...both].sort((a, b) => b.at - a.at);
+  const untold = (one: Out) => one.lands === null && one.state === 'pending' && !one.asking && isDollar(one.asset);
+  const eligible = newestOut.filter((one) => (one.lands !== null || untold(one)) && (one.to === null || low(one.to) === all.address));
+  // A wallet with no matching withdrawal needs no index of its incoming transfers.
+  const firstIn = eligible.length ? wallet.filter((one) => one.sure && one.way === 'in').sort((a, b) => a.at - b.at) : [];
   for (const line of firstIn) {
     const amount = of(line.amount);
     const entry: Incoming = { line, amount };
@@ -504,9 +514,6 @@ export function movedOf(all: Lists): Moved[] {
     return lo;
   };
   const arrived = new Map<Out, Incoming>();
-  const newestOut = [...both].sort((a, b) => b.at - a.at);
-  const untold = (one: Out) => one.lands === null && one.state === 'pending' && !one.asking && isDollar(one.asset);
-  const eligible = newestOut.filter((one) => (one.lands !== null || untold(one)) && (one.to === null || low(one.to) === all.address));
   for (const exactly of [true, false])
     for (const early of [0, HOUR / 12])
       for (const one of eligible) {
@@ -691,7 +698,7 @@ export function movedOf(all: Lists): Moved[] {
   }
   for (const rows of alone.values()) {
     // one coin went and another came in the same transaction: an exchange of one for the other
-    const swap = rows.every((one) => one.sure && !one.failed) && new Set(rows.map((one) => one.way)).size === 2;
+    const swap = rows.length > 1 && rows.every((one) => one.sure && !one.failed) && new Set(rows.map((one) => one.way)).size === 2;
     for (const one of rows) {
       const [asset, amount] = [calledHere(one.asset, one.sure), one.way === 'in' ? of(one.amount) : -of(one.amount)];
       const leads = (address: string | null | undefined) => one.way === 'out' && !!address && low(one.with) === low(address);

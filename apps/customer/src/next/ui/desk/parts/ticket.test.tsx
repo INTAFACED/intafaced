@@ -23,6 +23,7 @@ import type {
   Who,
 } from '../../../plug';
 import type { Move } from '../../../plug/money';
+import type { Standing } from '../../../plug/person';
 import type { Rules } from '../../../plug/rest';
 import { SEEN } from '../../columns/meant';
 import { DeskEvents, type DeskEventState, Engine, Shell, useDeskEvents } from '../core';
@@ -580,7 +581,9 @@ test('what waiting orders keep more is a line of its own, and all of it adds up'
   const shown = document.querySelector('.estimate')!.textContent;
   expect(shown).toContain('Margin · fee on fill$4,838.16 · $0.97');
   expect(shown).toMatch(/Waiting orders at \d+×\+\$1,900\.00/);
-  expect(shown).toContain('Available after$1.67');
+  expect(shown).toContain('Available after$1.66');
+  // 6,739.828314 is free: never "Now $6,739.83"
+  expect(shown).toContain('Now $6,739.82');
 });
 
 // Catches: margin and what is left that don't add up, because the larger side that waits already holds a part of it.
@@ -1575,5 +1578,42 @@ test('money that leaves trading while the desk is hidden makes the size smaller 
   } finally {
     left = {};
     localStorage.removeItem(ONE_LINE_STORAGE_KEY);
+  }
+});
+
+// Catches: a frozen account that is offered "Allow trading" and hears only after the press why nothing can be sent (#20077), or that can't close any more.
+test('a frozen account hears why nothing can be sent before any press, and still closes where this browser may trade', async () => {
+  const start = vi.fn(async () => {}),
+    action = () => document.querySelector<HTMLButtonElement>('.orderAction .cta')!,
+    line = () => document.querySelector('.orderAction small')!.textContent,
+    only = () =>
+      act(async () =>
+        [...document.querySelectorAll('label')]
+          .find((one) => one.textContent === 'Reduce only')!
+          .querySelector('input')!
+          .click(),
+      ),
+    position = partial<Position>({ market: market.id, side: 'long', size: '1', guardsRead: 'known', entry: '100', mark: '100' });
+  left = { person: partial<NonNullable<Plug['person']>>({ standing: live(partial<Standing>({ is: 'frozen' })) }) };
+  vi.useFakeTimers();
+  try {
+    await showTicket([position], [], { words: 'Allow trading', allows: true, start });
+    // It is asked for at the first free moment.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(line()).toContain('Your account is frozen');
+    expect(line()).toContain('no new order can be sent');
+    expect(action().textContent).toContain('Review');
+    expect(action().disabled).toBe(true);
+    await only();
+    // Letting this browser trade is refused too while it is frozen, so a close isn't led there either.
+    expect(line()).toContain('trading can’t be allowed');
+    expect(action().disabled).toBe(true);
+    await showTicket([position]);
+    expect(line()).not.toContain('frozen');
+    expect(action().disabled).toBe(false);
+    expect(start).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+    left = {};
   }
 });

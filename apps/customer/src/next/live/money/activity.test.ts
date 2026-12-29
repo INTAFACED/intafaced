@@ -39,6 +39,38 @@ const sum = (all: readonly string[]) => str(sumOf(all.map((one) => dec(one)!)));
 const ask = (of: Parameters<typeof activityOf>[1], all: readonly Row[] = rows) => activityOf(all, of, 100, [], NOW);
 
 describe('the list of what happened', () => {
+  // Catches: warnings counted from just the visible page, or kept when a different reading replaces it.
+  it('counts a missing amount separately from unknown coin costs across pages', () => {
+    const all = ['SOL', null, 'ETH', 'SOL'].map((blind, i): Row => ({
+      ...rows[0]!,
+      id: String(i),
+      order: String(i),
+      group: 'trades',
+      effect: null,
+      sold: null,
+      blind,
+    }));
+    const first = activityOf(all, {}, 1, [], NOW);
+    const next = activityOf(all, {}, 3, ['Older lines'], NOW);
+    expect(first.lines).toHaveLength(1);
+    expect(first.sums.blind).toEqual(['SOL', 'ETH']);
+    expect(first.gaps).toEqual([
+      'What one line did to your total isn’t known, so the sums leave it out',
+      'What you made on the SOL, ETH you sold isn’t known: some of it wasn’t bought here. Only the fees are counted',
+    ]);
+    expect(next.sums).toBe(first.sums);
+    expect(next.gaps).toEqual(['Older lines', ...first.gaps]);
+    const current = activityOf(
+      all.map((row) => ({ ...row, effect: '0', blind: null })),
+      {},
+      1,
+      [],
+      NOW,
+    );
+    expect(current.gaps).toEqual([]);
+    expect(current.sums.blind).toBeUndefined();
+  });
+
   // Catches: a fill opening the other trade's result when both trades ended together.
   it('links each closing fill to its own trade', () => {
     const first = { ...trade, closingFillId: 'first' };
@@ -142,6 +174,36 @@ describe('the list of what happened', () => {
     expect([before.sums.fees, now.sums.fees]).toEqual(['-2.04', '-3.03015']);
     expect([now.sums.in, now.sums.out]).toEqual([before.sums.in, before.sums.out]);
     expect(now.sums.net).toBe(sum(now.lines.map((one) => one.effect!)));
+  });
+
+  // Catches: matching the typed digits alone or skipping a true match written with a sign, zeros or different punctuation.
+  it('checks the exact amount in each field after narrowing a search', () => {
+    const entry = (id: string, amount: string | null, effect: string | null, coin?: string): Row => ({
+      ...rows[0]!,
+      id,
+      order: id,
+      amount,
+      effect,
+      coin,
+    });
+    const entries = [
+      entry('debit', ' -00250.3700 ', null),
+      entry('fraction', '0.25037', null),
+      entry('larger', '1250.37', null),
+      entry('coin', null, null, '250'),
+      entry('result', null, '-250.370000000001'),
+      entry('unknown', '250.3.7', null),
+      entry('zero', null, '0'),
+    ];
+    const find = (text: string) => ask({ text }, entries).lines.map((row) => row.id);
+    expect(find('250')).toEqual(['debit', 'coin', 'result']);
+    expect(find('$250.37')).toEqual(['debit']);
+    expect(find('250,37')).toEqual(['debit']);
+    expect(find('0250.00')).toEqual(['coin']);
+    expect(find('0')).toEqual(['fraction', 'zero']);
+    expect(find('>250.37')).toEqual(['larger', 'result']);
+    expect(find('<1')).toEqual(['fraction']);
+    expect(find('250 >250.37')).toEqual(['result']);
   });
 
   it('finds what somebody types: a coin, an amount, a day, and all of them together', () => {

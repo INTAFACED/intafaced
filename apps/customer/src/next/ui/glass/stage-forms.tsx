@@ -1320,7 +1320,7 @@ function Behind({
         wrong={trouble?.weight === 'stops'}
         under={
           <>
-            <span>{own ? `${cash(own.most)} ${adds ? 'free' : 'can come out'}` : ' '}</span>
+            <span>{own ? `${gets(own.most)} ${adds ? 'free' : 'can come out'}` : ' '}</span>
             <span>{ends.after ? `Liquidation then ${farOf(ends.after)}` : ''}</span>
           </>
         }
@@ -1352,8 +1352,8 @@ function Behind({
           <Tell name="In this trade" was={cash(own.before.margin)}>
             {cash((own.after ?? own.before).margin)}
           </Tell>
-          <Tell name="Free to use" was={cash(own.before.free)}>
-            {cash((own.after ?? own.before).free)}
+          <Tell name="Free to use" was={gets(own.before.free)}>
+            {gets((own.after ?? own.before).free)}
           </Tell>
           {adds ? null : <Tell name="The exchange wants kept">{cash(own.keeps)}</Tell>}
         </div>

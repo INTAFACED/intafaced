@@ -768,13 +768,14 @@ test.each(['Home', 'desk', 'phone'])('on the %s no guess, wish or plan is answer
     expect(says(), text).toContain('in fees');
     expect(says(), text).toMatch(/7\.25|12\.50/);
   }
-  // Home and the phone tell a week from the change of everything, the desk from the trades that ended
+  // Home and the phone tell a week from the change of everything, the desk from what was booked, or, as here where nobody adds that up, the trades that ended
   for (const text of [
     'What did I earn this week?',
     'Could you tell me what I made this week?',
     'Will you tell me how much I made this week?',
   ]) {
     type(text);
+    await homeAnswers();
     expect(says(), text).toMatch(/0\.53|12\.50/);
   }
 });

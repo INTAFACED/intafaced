@@ -115,7 +115,13 @@ describe('what a person has, as it is written', () => {
       for (const place of says.places) {
         const at = `${all}, ${place.where}`;
         const held = sum(place.stuck.map((one) => one.amount));
-        same(add(dec(place.mayLeave)!, held), dec(place.value), at);
+        // The part of a cent that can't leave stands with what is held. Where nothing is, or only what reads as $0.00, the place alone has it,
+        // and the cents that the total may have given to the place.
+        const off = sub(dec(place.value)!, add(dec(place.mayLeave)!, held));
+        const holds = have.places
+          .find((one) => one.where === place.where)!
+          .stuck.some((one) => one.why !== 'coins' && cents(dec(one.amount)!) !== ZERO);
+        same(off === ZERO || (!holds && off > ZERO && off <= dec('0.03')!), true, `${at}: ${str(off)} apart`);
         same(sum(lies(says, place.where).map((one) => one.cents)), dec(place.value), at);
         for (const { parts, amount, words } of place.stuck)
           if (parts) same(sum(parts.map((one) => one.amount)), dec(amount), `${at}: ${words}`);
@@ -172,17 +178,29 @@ describe('what a person has, as it is written', () => {
     }
   });
 
-  it('writes the dollars that can leave trading as the form does, wherever something else can take the cent', () => {
-    let kept = 0;
+  // Catches: "Can leave now $817.56" over a form that lets $817.55 go, because the cent that the other lines miss was given to what can leave.
+  it('writes what can leave a place as the form does, and never a cent more than there is', () => {
     let all = 0;
-    for (const { have, says } of accounts) {
-      const [was, now] = [have.places[0]!, says.places[0]!];
-      if (!was.stuck.some((one) => one.why !== 'coins' && dec(one.amount)! >= dec('0.05')!)) continue;
-      all++;
-      if (dec(now.mayLeave) === cents(dec(was.mayLeave)!)) kept++;
+    let up = 0;
+    for (const { seed, have, says } of accounts) {
+      have.places.forEach((was, i) => {
+        const [is, may] = [dec(was.mayLeave)!, dec(says.places[i]!.mayLeave)!];
+        if (is <= ZERO) return same(may, ZERO, `account ${seed}: ${was.where}`);
+        same(may <= is, true, `account ${seed}: ${was.where} may leave ${was.mayLeave} as ${str(may)}`);
+        all++;
+        if (cents(is) > is) up++;
+        // a cent less only where the place itself is written a cent lower: more than all of it can't leave
+        const down = roundScaled(is, 2, 'down');
+        same(
+          may === down || (may < down && may === dec(says.places[i]!.value)),
+          true,
+          `account ${seed}: ${was.where} ${was.mayLeave} as ${str(may)}`,
+        );
+      });
     }
     expect(all).toBeGreaterThan(400);
-    expect(kept).toBe(all);
+    // to the nearest cent, many of these would have been promised more than there is
+    expect(up).toBeGreaterThan(400);
   });
 });
 
@@ -224,11 +242,11 @@ describe('what the exchange or a partner keeps back', () => {
     expect(lines(trading)).toEqual([['Behind your open positions', '1970.16']]);
     expect(lines(placeOf('trading', '16518.710001', '14548.554', '1970.156'))).toEqual([['Behind your open positions', '1970.16']]);
     const card = placeOf('spending', '100.006', '100.004');
-    expect([card.value, card.mayLeave, lines(card)]).toEqual(['100.01', '100.01', []]);
+    expect([card.value, card.mayLeave, lines(card)]).toEqual(['100.01', '100', []]);
   });
-  it('stays a line from a cent on, also where the cent is one too many, and a debt stays a debt', () => {
+  it('stays a line from a cent on, and a debt stays a debt', () => {
     expect(lines(placeOf('trading', '150.0205', '100.0052', '50.0051'))).toEqual([
-      ['Behind your open positions', '50'],
+      ['Behind your open positions', '50.01'],
       ['The exchange keeps it back', '0.01'],
     ]);
     expect(lines(placeOf('trading', '-0.01', '0'))).toEqual([['You owe it to the exchange', '-0.01']]);
@@ -266,8 +284,8 @@ describe('the margin of a trade on the desk', () => {
   it('stands there in the cents of Money, and they come to what is held', () => {
     const positions = [trade('BTC', '1493.8751'), trade('ETH', '1201.5649')];
     const have = account('10039.0179', '7343.5779', positions);
-    expect(behindOf(have, positions)).toEqual({ 'BTC-PERP': '1493.88', 'ETH-PERP': '1201.56' });
-    expect(written(have).places[0]).toMatchObject({ value: '10039.02', mayLeave: '7343.58' });
+    expect(behindOf(have, positions)).toEqual({ 'BTC-PERP': '1493.88', 'ETH-PERP': '1201.57' });
+    expect(written(have).places[0]).toMatchObject({ value: '10039.02', mayLeave: '7343.57' });
   });
   // Catches: what is left behind a trade told as its margin, once a loss has eaten into it ($20 for a margin of $50)
   it('isn’t told by what is left for it, where the account no longer covers every margin', () => {

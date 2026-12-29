@@ -5,7 +5,7 @@ import { ifClosed } from '../../../base/at-price';
 import { abs, cmp, div, sub } from '../../../base/dec';
 import { boxOf, roomOf } from '../../../base/size';
 import { useBars } from '../chart';
-import { cash, makes, Pair, pct, price, State, tone, useFeed, usePlug, val } from '../core';
+import { cash, gets, makes, Pair, pct, price, State, tone, useFeed, usePlug, val } from '../core';
 
 /** Compare the proposed stop distance to moves from the open of completed
  * daily candles. No intraday extrapolation and no money inferred from a bar. */
@@ -110,7 +110,7 @@ export function PriceStudy({ point, m }: { point: Point; m: Market }) {
         </Pair>
       )}
       <Pair name="Equity">{cash(result.equity)}</Pair>
-      <Pair name="Available">{cash(result.free)}</Pair>
+      <Pair name="Available">{gets(result.free)}</Pair>
       <Pair name="Open P&L">
         <span className={tone(result.openProfit)}>{cash(result.openProfit, true)}</span>
       </Pair>

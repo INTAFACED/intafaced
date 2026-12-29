@@ -2,8 +2,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RealAccount, RealCoins, RealFill, RealPosition, RealRecord } from '@intafaced/address-reader';
 import { add, ZERO } from '@intafaced/ledger-client/money';
-import type { ReplayLookupState } from '@intafaced/venue-contracts';
+import type { ReplayEvent, ReplayLookupState, ReplayPlatformFees } from '@intafaced/venue-contracts';
 import { a, COINS as LISTED, exit, key, market, openOf, order, person, send, world, type World } from '../practice.testkit.js';
+import { feeOn } from '../fees.js';
 import { PracticeStore } from '../store.js';
 import type { PublicReads } from '../venue.js';
 import type { ReplayAddressReads } from './from-address.js';
@@ -499,6 +500,74 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
     const older = await replayed('own:u10:older', 5);
     expect(older.positions[0]?.margin).not.toBe(twice.margin);
     expect(older.gaps.join(' ')).toContain(guessed);
+  });
+
+  // Catches: simulated fills charged the exchange's part alone, while the real order pays ours too.
+  it('charges a simulated fill what the same real order was charged, ours in it, also on the stop that stood then', async () => {
+    const t0 = Date.parse('2026-12-26T08:00:00Z');
+    const w = world({ now: '2026-12-26T08:00:10Z', start: '20000' });
+    worlds.push(w);
+    const trader = person('whole-fee-trader');
+    const symbol = 'xyz:TSLA-PERP';
+    const builder = '0x00000000000000000000000000000000000000b1';
+    const builderFee = { builder, feeBps: a('0.5') };
+    await send(w, trader, { kind: 'approve_builder_fee', builder, maxFeeBps: a('0.5') });
+
+    w.live('xyz:TSLA', { bid: '400', ask: '400', mark: '400' });
+    await send(w, trader, market('buy', { symbol, amount: '2.575', price: '410', builderFee }));
+    const openedAt = w.now;
+    await send(w, trader, exit('stop_loss', 'sell', { symbol, amount: '2.575', at: '395', builderFee }));
+    w.now = Date.parse('2026-12-26T08:15:30Z');
+    w.live('xyz:TSLA', { bid: '400', ask: '400', mark: '400' });
+    await send(w, trader, market('sell', { symbol, amount: '2.575', price: '380', reduceOnly: true, builderFee }));
+    const closedAt = w.now;
+    const real = (await w.venue.fills(trader.account, new Date(0))).value.find((f) => f.side === 'sell');
+    if (!real) throw new Error('the trade was not closed');
+    expect(real.price).toBe(a('400'));
+
+    // Flat at $400 up to the minute the replay begins, then down through the stop.
+    w.opens.push(
+      ...makeBtcCandles(t0 - 60 * MINUTE_MS, 60, () => ({ o: '400', h: '400', l: '400', c: '400' })),
+      ...makeBtcCandles(t0, 29, (i) => {
+        const at = (m: number) => 400 - Math.min(10, Math.max(0, m - 1));
+        return { o: String(at(i)), h: String(at(i)), l: String(at(i + 1)), c: String(at(i + 1)) };
+      }),
+    );
+    w.now = Date.parse('2026-12-26T08:29:00Z');
+
+    const replayed = async (scope: string, fees?: ReplayPlatformFees) => {
+      const trade = { symbol, openedAt, closedAt };
+      await w.venue.replayOwnAccount(scope, trader.account, { kind: 'start', trade, ...(fees ? { fees } : {}) });
+      const settled = await waitDone(() => w.venue.replayOwnAccount(scope, trader.account, { kind: 'poll' }));
+      if (!settled.outcome?.ok) throw new Error(settled.outcome?.words ?? 'no outcome');
+      const sc = settled.outcome.scenario;
+      const run = (await w.venue.replayRun(scope, { scenarioId: sc.id, decisionB: { kind: 'close_all' } })).value;
+      if (!run) throw new Error('no run');
+      const feeOf = (events: readonly ReplayEvent[], what: string) => events.find((e) => e.what === what)?.fee;
+      return { sc, run, closes: feeOf(run.changed.events, 'fill'), stops: feeOf(run.baseline.events, 'stop') };
+    };
+
+    const paid = add(real.venueFee, real.builderFee);
+    expect(real.builderFee).toBe(a('0.0515'));
+    const { sc, run, closes, stops } = await replayed('own:u11:ours', { feeBps: a('0.5'), markets: [] });
+    expect(closes).toBe(paid);
+    expect(run.changed.breakdown.feesTotal).toBe(-paid);
+    expect(run.changed.change).toBe(-paid);
+    // 2.575 at the stop's $395 is $1,017.125.
+    expect(stops).toBe(add(a('0.050856'), feeOn(a('1017.125'), sc.markets[0]?.takerFeeBps ?? ZERO)));
+    expect(run.baseline.breakdown.feesTotal).toBe(-(stops ?? ZERO));
+    expect(run.receipt.reduce((sum, line) => add(sum, line.cents), ZERO)).toBe(run.differenceCents);
+    expect(sc.markets).toMatchObject([{ symbol, platformFeeBps: a('0.5') }]);
+    expect(sc.orders).toMatchObject([{ kind: 'stop', platformFeeBps: a('0.5') }]);
+
+    // A market with a rate of its own, none at all, and an account that no part of ours is known for.
+    const less = await replayed('own:u11:less', { feeBps: a('0.5'), markets: [{ symbol, feeBps: a('0.2') }] });
+    expect(less.closes).toBe(add(real.venueFee, a('0.0206')));
+    const none = await replayed('own:u11:none', { feeBps: ZERO, markets: [] });
+    expect(none.closes).toBe(real.venueFee);
+    const unknown = await replayed('own:u11:unknown');
+    expect(unknown.closes).toBe(real.venueFee);
+    expect(unknown.sc.markets[0]).not.toHaveProperty('platformFeeBps');
   });
 
   // Catches: long trade (>4h) closed many hours ago searching only the last 4 hours before now instead of inside the trade.

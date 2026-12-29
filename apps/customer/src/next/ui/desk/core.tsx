@@ -336,6 +336,8 @@ export const cash = (v: Numeric, signed = false) =>
         : (signed ? sign(v) : +v < 0 ? '−' : '') + '$' + number(Math.abs(+v));
 /** What a trade would make, in the cents of the sentence above it. What it did make is `cash`. */
 export const makes = (v: Dec | null | undefined) => cash(v && noBetter(v), true);
+/** What somebody can use or take out, rounded down as on the forms: a cent that isn't there is never offered. */
+export const gets = (v: Dec | null | undefined) => cash(v && noBetter(v));
 /** What something would cost, in the cents of the sentence above it. */
 export const costs = (v: Dec | null | undefined) => cash(v && noLess(v));
 /** An amount as it is said, in cents, with the whole figure under it: a rounded one can be held against the exchange's own. */

@@ -5,6 +5,7 @@ import { accountHeard } from '../../../shared/account-stands';
 import { holdBook } from '../../../features/trade/plain';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import type { SwapAsk } from '../../plug/markets';
+import { clock } from '../orders/names';
 import { OWNER, world, type AcceptFault, type QuoteFault, type World } from './coins.testkit';
 
 const T0 = Date.parse('2026-12-24T01:00:00.000Z');
@@ -275,6 +276,30 @@ describe('nothing goes out twice', () => {
     expect(await refusedBy(again, buying('0.002'))).toBe('next.arrived');
     expect(await refusedBy(again, buying('0.002'))).toBe('reviewed');
     expect(w.went).toHaveLength(1);
+  });
+
+  // Catches: an earlier purchase sounding like a receipt for the order being reviewed now.
+  it('dates the previous coin order by the press and sends nothing on the new review', async () => {
+    const tab = w.tab();
+    w.state.submit = 'cut after';
+    w.state.settle = false;
+    const earlier = await reviewed(tab, buying('0.002'));
+    const pressed = Date.now();
+    expect((await tab.coins.send(earlier)).result).toBe('unanswered');
+    vi.setSystemTime(pressed + 120_000);
+    w.state.settle = true;
+    w.state.submit = null;
+    const again = w.tab();
+    await later(again);
+    const review = await again.coins.review(selling('0.1'));
+    expect(review).toMatchObject({ refused: 'next.arrived' });
+    if (!('refused' in review)) throw new Error('Expected the earlier result.');
+    expect(review.words).toContain(`Earlier order at ${clock(pressed)}`);
+    expect(review.words).not.toContain(clock(Date.now()));
+    expect(review.words).toContain('bought 0.002 of 0.002 BTC at 50,000');
+    expect(review.words).toContain('Nothing was sent now.');
+    expect(w.went).toHaveLength(1);
+    expect(w.state.submits).toBe(1);
   });
 
   it('finds out that a lost one never left, takes it back so that it never can, and lets the person go on', async () => {

@@ -18,6 +18,7 @@ import {
   base,
   called,
   cash,
+  gets,
   costs,
   makes,
   clock,
@@ -49,7 +50,7 @@ import { Field, Leverage } from './look';
 import { missingSays, worthName } from '../../base/aside';
 import { add, cmp, min, mul, round, sub, toPixel } from '../../base/dec';
 import { whatGoes } from '../../base/reviews';
-import { dollars, noLess, shownOpenSums } from '../../base/dollars';
+import { dollars, noLess, shownOpenSums, shownShort, type ShownOpenSums } from '../../base/dollars';
 import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { renew, soonEnough } from '../../base/use-hold.ts';
@@ -155,13 +156,13 @@ const Liquidation = ({ v }: { v: Preview }) => (
     {v.noLiquidationAfter ? 'None at size' : price(v.liquidation.after)}
   </Pair>
 );
-const SetAside = ({ v }: { v: Preview }) => (
+const SetAside = ({ v, sums }: { v: Preview; sums: ShownOpenSums }) => (
   <Pair name="Set aside">
-    {cash(v.before.marginUsed)} → {cash(v.after.marginUsed)}
+    {cash(shownShort(v.before).marginUsed)} → {cash(sums.marginUsedAfter)}
   </Pair>
 );
 const long = (x: { days: number; over: boolean }) => (x.over ? 'over ' : '') + x.days;
-function Details({ sealed }: { sealed: Reviewed }) {
+function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
   const { draft: d, preview: v } = sealed;
   return (
     <div className="facts">
@@ -213,11 +214,11 @@ function Details({ sealed }: { sealed: Reviewed }) {
         d.do === 'leverage' ||
         d.do === 'margin' ||
         (d.do === 'close' && (v.liquidation.after || v.noLiquidationAfter))) && <Liquidation v={v} />}
-      {d.do !== 'ladder' && <SetAside v={v} />}
+      {d.do !== 'ladder' && <SetAside v={v} sums={sums} />}
       {/* What lies beside a coin isn't worked out where that side has money of its own, so this line says nothing there. */}
       {v.before.equity === null && v.before.apart ? null : (
         <Pair name={worthName(v, 'Equity')}>
-          {cash(v.before.equity)} → {cash(v.after.equity)}
+          {cash(v.before.equity)} → {cash(sums.equityAfter)}
         </Pair>
       )}
     </div>
@@ -292,6 +293,7 @@ function Confirm({
   const now = useNow(1000),
     remaining = over ? 0 : Math.max(1, Math.ceil((sealed.until - now) / 1000));
   const { draft: d, preview: v } = sealed,
+    sums = shownOpenSums(v),
     p = usePlug(),
     account = useFeed(p.account),
     holds = useFeed(p.holds),
@@ -323,11 +325,12 @@ function Confirm({
       !last ||
       last.guardsRead === 'unknown' ||
       (last.guardsRead === 'old' && d.do === 'protect' && d.stop !== 'keep' && v.stood === undefined);
+  const priceBehind = quote?.is === 'known' && now - quote.at > 15000;
   const stale =
     (d.do === 'protect' && (!online || guardsMissing)) ||
     (d.do === 'protect all' && !online) ||
     ((d.do === 'open' || d.do === 'ladder' || d.do === 'flip') &&
-      (!online || val(account) == null || quote?.is !== 'known' || now - quote.at > 15000));
+      (!online || val(account) == null || quote?.is !== 'known' || priceBehind));
   // A browser takes the keyboard from a button that goes off. Where that was only the wait for a price, it comes back with the button, unless the
   // person has taken it somewhere else meanwhile.
   const waits = stale || !remaining;
@@ -525,7 +528,7 @@ function Confirm({
             <Rungs list={v.rungs} base={base(d.market)} m={m} />
             <Pair name="Average if all fill">{price(v.average, m)}</Pair>
             <Pair name="Order value">{cash(v.value)}</Pair>
-            <SetAside v={v} />
+            <SetAside v={v} sums={sums} />
           </>
         )}
         {d.do === 'protect all' && v.guards && <Guards list={v.guards} />}
@@ -646,9 +649,9 @@ function Confirm({
         {v.before.free === null || v.after.free === null ? (
           <Pair name="Available">{v.before.free === null ? 'Unknown' : 'Known once done'}</Pair>
         ) : (
-          cmp(v.before.free, shownOpenSums(v).freeAfter ?? v.after.free) !== 0 && (
+          cmp(shownShort(v.before).free!, sums.freeAfter!) !== 0 && (
             <Pair name="Available">
-              {cash(v.before.free)} → <b>{cash(shownOpenSums(v).freeAfter ?? v.after.free)}</b>
+              {gets(v.before.free)} → <b>{cash(sums.freeAfter)}</b>
             </Pair>
           )
         )}
@@ -671,7 +674,7 @@ function Confirm({
       {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
       <details>
         <summary>Order details</summary>
-        <Details sealed={sealed} />
+        <Details sealed={sealed} sums={sums} />
       </details>
       {current && d.do === 'protect' && valid(d.stop) && tooLate(current, d.stop) && (
         <p className="warn">Liquidation at {price(current.liquidation)} comes before this stop.</p>
@@ -720,7 +723,17 @@ function Confirm({
           ) : (
             <>
               {notYet(d) ? 'Not set yet · ' : ''}
-              {stale ? 'Waiting for fresh data' : remaining ? <span>Valid for {remaining}s</span> : 'Checking the price again…'}
+              {stale ? (
+                priceBehind && online && val(account) != null && (d.do === 'open' || d.do === 'ladder' || d.do === 'flip') ? (
+                  'Waiting for a fresh price. Check your connection and device time.'
+                ) : (
+                  'Waiting for fresh data'
+                )
+              ) : remaining ? (
+                <span>Valid for {remaining}s</span>
+              ) : (
+                'Checking the price again…'
+              )}
             </>
           )}
         </small>
@@ -823,7 +836,12 @@ function Receipt({
   const listed = useFeed(p.markets);
   const coinStop = d.do === 'protect' && val(listed)?.some((m) => m.id === market && m.kind === 'spot');
   const fresh = positions.is === 'known' && positions.at >= since;
-  const pos = fresh ? positions.value.find((r) => r.market === market) : null;
+  // After this position disappears, a new trade in the same market doesn't belong on the old receipt.
+  const [stood, stands] = useState<'open' | 'gone' | null>(null);
+  const over = stood === 'gone';
+  const pos = fresh && !over ? positions.value.find((r) => r.market === market) : null;
+  if (pos && stood === null) stands('open');
+  if (fresh && !pos && stood === 'open') stands('gone');
   const staleSide = val(positions)?.find((r) => r.market === market)?.side;
   const receiptSide = coinStop
     ? ('coin' as const)
@@ -831,6 +849,8 @@ function Receipt({
       ? pos.side
       : draftExitSide(d, beforeSide ?? (fresh ? undefined : staleSide), false);
   const status = pos ? coverage(pos) : null;
+  const watch = out.result === 'accepted' && out.protected && (status?.full || status?.all) ? market : null;
+  const quote = useFeed(useMemo<Live<Quote>>(() => (watch ? p.quote(watch) : NOT_YET), [p, watch]));
   // The answer is there before the account was read again. For a moment that is no alarm: nothing is said about the stop until it was read.
   const [early, waits] = useState(true);
   useEffect(() => {
@@ -939,6 +959,13 @@ function Receipt({
                         ? 'Change accepted'
                         : 'Check positions'
                     : 'Change accepted';
+  // A mark at a trigger can arrive before the account reflects the fill.
+  const live = quote.is === 'known' && quote.at >= since ? quote.value.mark : null;
+  const reached = (trigger: string) =>
+    !!pos && [pos.mark, live].some((mark) => !!mark && cmp(mark, trigger) * (pos.side === 'long' ? 1 : -1) <= 0);
+  const checking = status?.trigger
+    ? reached(status.trigger)
+    : status?.all && pos?.guards?.some((g) => g.kind === 'stop' && g.state === 'armed' && reached(g.trigger));
   const checked = out.protected && status?.full,
     parted = out.protected && status?.all;
   const asked =
@@ -1021,8 +1048,10 @@ function Receipt({
       )}
       {!less && !coinStop && ((d.do === 'open' && sealed.preview.effect !== 'closes') || d.do === 'protect' || d.do === 'flip') && (
         <div className="facts">
-          <Pair name={stopCap(receiptSide)}>
-            {waiting ? (
+          <Pair name={over && !waiting ? 'Position' : stopCap(receiptSide)}>
+            {over && !waiting ? (
+              'Closed since this order'
+            ) : waiting ? (
               d.stop === 'none' && !sealed.preview.cover?.taken ? (
                 'Not requested'
               ) : rest ? (
@@ -1030,6 +1059,8 @@ function Receipt({
               ) : (
                 'Unconfirmed'
               )
+            ) : (checked || parted) && checking ? (
+              'Checking'
             ) : checked && pos ? (
               <span className="pos">{price(status.trigger)} · Active</span>
             ) : parted && pos ? (
@@ -1860,8 +1891,8 @@ export function EditMargin({ r }: { r: Position }) {
             {after && ' → ' + cash(after.margin)}
           </Pair>
           <Pair name="Available">
-            {cash(own?.before.free)}
-            {after && ' → ' + cash(after.free)}
+            {gets(own?.before.free)}
+            {after && ' → ' + gets(after.free)}
           </Pair>
           <Pair name="Liquidation">
             {own?.safe ? 'None at size' : price(v.liquidation.before, m)}

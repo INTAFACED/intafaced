@@ -89,22 +89,32 @@ function writtenOf({ holdings, places }: Written): Written {
       tell(other, coins, () => 0);
     } else tell(rows, whole, (one) => (isPar(one) ? 1 : 0));
 
-    // ---- what can leave, and what is held and by what. The dollars that can leave trading are in the form too, so they are touched last
+    // ---- what can leave, rounded down as in the form: a cent that isn't there is never promised. The rest is what is held, and by what
     const held = place.stuck.filter((one) => one !== inCoins);
-    const [may, ...kept] = shared(
-      [
-        { of: exact(place.mayLeave), last: trading ? 2 : 0 },
-        ...held.map((one) => ({ of: exact(one.amount), last: cents(exact(one.amount)) === ZERO ? 3 : one.why === 'other' ? 0 : 1 })),
-      ],
-      sub(whole, coins),
+    const leaves = exact(place.mayLeave);
+    const down = roundScaled(leaves, 2, 'down');
+    const around = sub(whole, coins);
+    // beside something that can leave, what reads as $0.00 gets no cent: it would come and go as money that is held
+    const takes = held.map((one) => leaves === ZERO || cents(exact(one.amount)) !== ZERO);
+    const kept = shared(
+      held.map((one, i) => ({
+        of: takes[i] ? exact(one.amount) : ZERO,
+        last: cents(exact(one.amount)) === ZERO ? 3 : one.why === 'other' ? 0 : 1,
+      })),
+      sub(around, down),
     );
+    // Nothing here could give the cent that the place itself was rounded by. Where nothing could take one, it is in the sum alone.
+    const over = sub(add(down, sumOf(kept)), around);
+    const may = over > ZERO && down > ZERO ? (over < down ? sub(down, over) : ZERO) : down;
+    // Keep the first priced row for each coin, in the same order as the holdings on this reading.
+    const byAsset = new Map<string, Holding>();
+    if (inCoins?.parts) for (const row of rows) if (!isPar(row) && !byAsset.has(row.asset)) byAsset.set(row.asset, row);
     const stuck = place.stuck.map((one): Stuck => {
       const amount = one === inCoins ? coins : kept[held.indexOf(one)]!;
       if (!one.parts) return { ...one, amount: str(amount) };
-      const own = (id: string) => rows.find((row) => !isPar(row) && row.asset === id);
       const each =
         one === inCoins
-          ? one.parts.map(({ id }) => says.get(own(id)!) ?? ZERO)
+          ? one.parts.map(({ id }) => says.get(byAsset.get(id)!) ?? ZERO)
           : shared(
               one.parts.map((part) => ({ of: exact(part.amount), last: 0 })),
               amount,
@@ -113,7 +123,7 @@ function writtenOf({ holdings, places }: Written): Written {
     });
     // $0.00 kept back is nothing kept back. A trade, an order or a coin is there all the same, and so is what nobody said
     const said = stuck.filter((one) => one.why !== 'other' || exact(one.amount) !== ZERO);
-    return { ...place, value: str(whole), mayLeave: str(may!), stuck: said };
+    return { ...place, value: str(whole), mayLeave: str(may), stuck: said };
   });
   return {
     places: written,

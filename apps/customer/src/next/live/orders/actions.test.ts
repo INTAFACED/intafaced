@@ -1154,6 +1154,25 @@ describe('an answer that is lost beside the order', () => {
     expect(await later(next)).toEqual([]);
   });
 
+  // Catches: an old notice inviting a third press after the second change succeeded.
+  it('says of a lost change when it was made, because it stays told after the same was made again', async () => {
+    page();
+    const x = exchange();
+    const tab = x.tab();
+    expect(await press(tab, open(BTC, 'long', '0.4', '48000'))).toMatchObject({ result: 'accepted' });
+    x.faults.set(BTC, 'cut before');
+    expect(await press(tab, { do: 'leverage', market: BTC, leverage: '7', marginMode: 'cross' })).toMatchObject({ result: 'unanswered' });
+    x.faults.clear();
+    const next = x.tab();
+    expect(await later(next)).toEqual([
+      expect.stringMatching(
+        /^Your change in BTC at \d\d:\d\d never reached the exchange\. Check the current settings before making another change\.$/,
+      ),
+    ]);
+    expect(await press(tab, { do: 'leverage', market: BTC, leverage: '7', marginMode: 'cross' })).toMatchObject({ result: 'accepted' });
+    expect((await later(next)).join(' ')).not.toMatch(/send it again|make it again/i);
+  });
+
   // Catches: "Your order has not been sent" beside the very order, sent again and filled, and then a third one.
   it.each<[string, Fault | null]>([
     ['its answer comes', null],

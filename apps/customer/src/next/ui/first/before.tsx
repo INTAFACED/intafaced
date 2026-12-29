@@ -7,6 +7,7 @@ import { wholeOf } from '../../base/aside.ts';
 import { abs, add } from '../../base/dec.ts';
 import type { Position } from '../../plug.ts';
 import type { Found } from '../../plug/copy.ts';
+import { gets } from '../columns/cents.ts';
 import { cash, tone, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
@@ -159,15 +160,15 @@ function Exposure({ phone, note }: { phone: boolean; note: string }) {
         }))
       : [
           { name: 'Trading equity', value: account && wholeOf(account).equity, result: null },
-          { name: 'Free margin', value: account && wholeOf(account).free, result: null },
+          { name: 'Free margin', value: account && wholeOf(account).free, result: null, free: true },
         ];
   return (
     <div className="ft-exposure">
       <div className="ft-caption">{ranked.length ? 'Position size · Open P&L' : 'Trading account'}</div>
-      {rows.map(({ name, value, result }) => (
+      {rows.map(({ name, value, result, ...more }) => (
         <div key={name}>
           <span>{name}</span>
-          <b>{cash(value)}</b>
+          <b>{'free' in more ? gets(value) : cash(value)}</b>
           {result !== null ? <span className={tone(result)}>{cash(result, true)}</span> : null}
         </div>
       ))}

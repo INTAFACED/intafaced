@@ -180,7 +180,11 @@ export const nothingLeft = (held: Held, found: Exclude<Found, { is: 'waiting' }>
   held.after?.length === 0 &&
   !BESIDE.test(held.words);
 
-function endOf({ market, words, after = [] }: Held, found: Exclude<Found, { is: 'waiting' }>, lacks: readonly string[]): string {
+function endOf(
+  { market, does, since, words, after = [] }: Held,
+  found: Exclude<Found, { is: 'waiting' }>,
+  lacks: readonly string[],
+): string {
   const coin = coinOf(market);
   const [, name, said = ''] = BESIDE.exec(words) ?? [];
   const rest = said.replace(` ${BOTH_MAY_REST}`, '');
@@ -198,7 +202,11 @@ function endOf({ market, words, after = [] }: Held, found: Exclude<Found, { is: 
   if (found.is === 'refused')
     return `The exchange turned down what was sent in ${coin}${found.why ? `: ${found.why}` : ''}. Nothing was bought or sold.`;
   if (found.is === 'elsewhere') return `What was sent in ${coin} ${FORMER_EXCHANGE}`;
-  if (found.is === 'never') return `What was sent in ${coin} never reached the exchange, and it can't any more. You can send it again.`;
+  // A lost order is no longer told once one like it was taken. Of a change nobody can tell that, so it says which one it was.
+  if (found.is === 'never')
+    return does === 'other'
+      ? `Your change in ${coin} at ${clock(since)} never reached the exchange. Check the current settings before making another change.`
+      : `What was sent in ${coin} never reached the exchange, and it can't any more. You can send it again.`;
   const { order } = found;
   // What was to follow it never goes out by itself. That is said whatever is known of the order: also when only our service can say it arrived.
   const unsent = [...lacks, ...after].map((one) => ` ${one}`).join('');

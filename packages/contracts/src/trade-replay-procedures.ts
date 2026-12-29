@@ -45,6 +45,7 @@ export const replayMarketInfoSchema = z.object({
   ask: amount,
   makerFeeBps: amount.optional(),
   takerFeeBps: amount.optional(),
+  platformFeeBps: amount.optional(),
 });
 
 export const replayPositionSchema = z.object({
@@ -72,6 +73,7 @@ export const replayOrderSchema = z.object({
   triggerPrice: amount.nullable(),
   size: amount,
   reduceOnly: z.boolean(),
+  platformFeeBps: amount.optional(),
 });
 
 export const replayScenarioSummarySchema = z.object({

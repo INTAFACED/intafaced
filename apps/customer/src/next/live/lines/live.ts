@@ -336,10 +336,12 @@ export function createLines(deps: LinesDeps): {
 
   function ignore(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void {
     if (urgencyOf(line) === 'forced') return;
-    addDeferred(line);
+    // Today's offer belongs to this account. A tab-wide deferral would hide it for another person on the same day.
+    const forToday = line.moment === 'day' && line.id.startsWith('day:lost:');
+    if (!forToday) addDeferred(line);
     const currentKnown = deps.silence.read();
     if (currentKnown.is !== 'known') return;
-    const next = putAway(currentKnown.value, line, recordIgnore);
+    const next = forToday ? recordDismiss(currentKnown.value, line, now()) : putAway(currentKnown.value, line, recordIgnore);
     if (next !== currentKnown.value) deps.silence.set(next);
   }
 

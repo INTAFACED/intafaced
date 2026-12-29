@@ -2196,7 +2196,7 @@ const TRUE_NOW = `
 # can go @ glass people → $717.17 | $6,543.21
 # can go @ glass send → $717.17 | $6,543.21
 # can go @ glass shift → $717.17 | $6,543.21
-# can leave now → $7,360.77
+# can leave now → $7,360.76
 # ended, # won @ phone coin → +$83.94 | −$66.22
 # ended, # won @ phone home → −$66.22
 # ended, ~ @ glass coin → +$83.94 | −$66.22
@@ -2228,7 +2228,7 @@ const TRUE_NOW = `
 # of everything you have @ glass coin → 6.7% | $945.00 | −$28.75 | −2.95% | 0.7% | $100.39 | +$1.97 | +2.00%
 # of everything you have @ glass home → 0.7% | $100.39 | +$1.97 | +2.00%
 # of everything you have @ glass markets → 6.7% | $945.00 | −$28.75 | −2.95%
-# of it can leave now → $7,360.77
+# of it can leave now → $7,360.76
 # open → +$215.20
 # open trades, # together → 2 +$215.20
 # opened at # @ desk a → −$10.27 3,127.5 | −$10.56 3,127.3
@@ -2413,11 +2413,11 @@ Auto-sell price: # → 3,033.6 | 47,100
 Auto-sell set at # → 47,100
 Auto-sell, a price: # → 3033.6 | 3057.8 | 2996.7
 Auto-sell, from now → 47,100 | −$539.90 | 6.3%
-Available @ desk a → $7,313.19
+Available @ desk a → $7,313.18
 Available @ desk account → $7,011.11
 Available @ desk holding → $7,011.11 | $0.00
 Available @ desk market → $6,611.61
-Available @ desk sure → $7,011.11 | $7,862.93 | $6,977.02 | $6,711.77 | $6,961.11
+Available @ desk sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77 | $6,961.11
 Available @ desk ticket → $7,011.11
 Available @ desk whole → $7,011.11
 Available after @ desk ticket → $6,939.74 | $6,940.18 | $6,939.77 | $254.85 | $953.85 | $2,958.30 | $6,930.23
@@ -2608,9 +2608,9 @@ Can leave now @ column wide → $6,543.21
 Can leave now @ glass home → $6,543.21 | $13,290.67
 Can leave now @ glass money → $6,543.21 | $13,290.67
 Can leave now @ glass place → $817
-Can leave now @ phone home → $7,360.77 | $6,543.21
-Can leave now @ phone money → $7,360.77 | $6,543.21
-Can leave now @ phone place → $6,543.21 | $817.56
+Can leave now @ phone home → $7,360.76 | $6,543.21
+Can leave now @ phone money → $7,360.76 | $6,543.21
+Can leave now @ phone place → $6,543.21 | $817.55
 Cancel selected ( → 0
 Cancel your ETH order at #. → 2,911.6
 Chainlink # → −3.18%
@@ -2867,10 +2867,10 @@ Filter activity: # → 1.2
 For futures → $12,345.67
 Free → $6,543.21 | 46.2%
 Free to use @ glass margin → $7,011.11 | $6,961.11 | $7,021.11 | $7,027.70
-Free to use @ glass sure → $7,011.11 | $7,862.93 | $6,977.02 | $6,711.77 | $6,961.11
+Free to use @ glass sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77 | $6,961.11
 Free to use @ phone margin → $7,011.11 | $6,961.11 | $7,021.11 | $7,012.31
-Free to use @ phone sure → $7,011.11 | $7,862.93 | $6,977.02 | $6,711.77
-Free to use after → $7,862.93 | $7,437.02 | $8,714.74
+Free to use @ phone sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
+Free to use after → $7,862.92 | $7,437.01 | $8,714.74
 From entry → −$138.21 | −$206.01
 From its top → −29%
 From now, # of your # trades can lose about # at the auto-sell → 1 2 $539.90
@@ -3612,7 +3612,7 @@ You add to your short → 151.30 | −3.07%
 You added → +$2,814.40
 You are up # in ~ → $73.49
 You can use # @ glass swap → $7,011.11 | $25 | $100 | $500 | $1,000 | $5,000
-You can use # @ glass trade → $6,829.86 | $100 | $500 | $1,000 | $5,000 | $7,011.11 | $7,313.19
+You can use # @ glass trade → $6,829.86 | $100 | $500 | $1,000 | $5,000 | $7,011.11 | $7,313.18
 You can use # @ phone swap → $7,011.11
 You can use # @ phone trade → $6,829.86 | $7,011.11
 You can use # in trading → $7,011.11
@@ -3718,12 +3718,12 @@ Your trading account, in ~ → +$71.52
 Your wallet @ asked how → $817.56
 Your wallet @ asked my → $817.56
 Your wallet @ glass add → $817.56
-Your wallet @ glass home → $817.56 | 5.8%
-Your wallet @ glass money → $817.56 | 5.8%
+Your wallet @ glass home → $817.55 | 5.8%
+Your wallet @ glass money → $817.55 | 5.8%
 Your wallet @ glass people → $817.56
 Your wallet @ glass send → $817.56
 Your wallet @ glass shift → $817.56
-Your wallet, can leave now → $817.56
+Your wallet, can leave now → $817.55
 Your wallet: # → $817.56
 Your worst trade: BTC short, # → −$66.22
 a day @ glass coin → +$0.50 | −$0.41
@@ -3782,7 +3782,7 @@ in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2 | 48,620 | 50,990
 in #h @ phone home → +$499 | 48,620 | 50,990 | 149.90 | 158.40
 in #h @ phone own → +$551 | +$499 | +$609
 in at # @ asked my → 149.20
-in trading → $817.56
+in trading → $817.55
 in wallet → $945.00
 in your wallet → 0.02
 isolated → 7
@@ -3984,9 +3984,9 @@ Fees @ glass worth → −$15.47
 Fees and funding so far @ phone coin → −$1.61
 Fills → −$80.46
 Free to use @ glass margin → $7,011.11 | $6,961.11 | $7,021.11
-Free to use @ glass sure → $7,011.11 | $7,862.93 | $6,977.02 | $6,711.77
+Free to use @ glass sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
 Free to use @ phone margin → $7,011.11 | $6,961.11 | $7,021.11
-Free to use after → $7,862.93
+Free to use after → $7,862.92
 From now: → −$70.00 | +$117.50
 From the mark price now @ phone exit → +4.4% | +11.4% | −1.5%
 From the price now @ phone alert → +3.5%
@@ -4250,9 +4250,9 @@ Fee @ phone sure → $2.35 | $6.62 | $3.84 | $0.39 | $0.83 | $0.23
 Fees @ glass worth → −$15.47
 Fees and funding so far @ phone coin → −$1.61
 Free to use @ glass margin → $7,011.11 | $6,961.11 | $7,021.11
-Free to use @ glass sure → $7,011.11 | $7,862.93 | $6,977.02 | $6,711.77
+Free to use @ glass sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
 Free to use @ phone margin → $7,011.11 | $6,961.11 | $7,021.11
-Free to use after → $7,862.93
+Free to use after → $7,862.92
 From now: → −$70.00 | +$117.50
 From the mark price now @ phone exit → +4.4% | +11.4% | −1.5%
 From the price now @ phone alert → +3.5%
@@ -4473,7 +4473,7 @@ const TRUE_LATER = `
 # can go @ glass people → $7,000.55
 # can go @ glass send → $7,000.55
 # can go @ glass shift → $7,000.55
-# can leave now → $7,818.11
+# can leave now → $7,818.10
 # didn’t leave trading → $88.80
 # done → 0.4 | 3,310.0 | 5.8%
 # earlier → +$287.60
@@ -4500,7 +4500,7 @@ const TRUE_LATER = `
 # of everything you have @ glass coin → 6.8% | $945.00 | −$28.75 | −2.95% | 0.7% | $100.39 | +$1.97 | +2.00%
 # of everything you have @ glass home → 6.8% | $945.00 | −$28.75 | −2.95%
 # of everything you have @ glass markets → 6.8% | $945.00 | −$28.75 | −2.95%
-# of it can leave now → $7,818.11
+# of it can leave now → $7,818.10
 # open → +$0.71
 # open trades, # together → 2 +$0.71
 # opened at # @ desk whole → −$10.51 50,251
@@ -4675,9 +4675,9 @@ By its price @ glass deal → −$272.00 | +$87.92 | −$61.60
 By its price @ phone deal → −$272.00
 Can leave now @ glass home → $7,000.55 | $13,003.34
 Can leave now @ glass place → $7,000 | $817
-Can leave now @ phone home → $7,818.11 | $7,000.55
-Can leave now @ phone money → $7,818.11 | $7,000.55
-Can leave now @ phone place → $7,000.55 | $817.56
+Can leave now @ phone home → $7,818.10 | $7,000.55
+Can leave now @ phone money → $7,818.10 | $7,000.55
+Can leave now @ phone place → $7,000.55 | $817.55
 Chainlink @ asked how → $51.17
 Chainlink @ column room → 0.4%
 Chainlink @ column worth → 0.4%
@@ -5228,7 +5228,7 @@ XRP @ phone worth → 0.1%
 Year @ glass place → $13,003.34
 Year @ glass worth → $13,894.30
 You add to your long → 3,127.4 | +2.00%
-You can use # @ glass trade → $7,653.45 | $7,910.10 | $100 | $500 | $1,000 | $5,000 | $7,432.10
+You can use # @ glass trade → $7,653.44 | $7,910.10 | $100 | $500 | $1,000 | $5,000 | $7,432.10
 You can use # @ phone swap → $7,432.10
 You can use # @ phone trade → $7,910.10 | $7,432.10
 You can use # in trading → $7,432.10
@@ -5281,8 +5281,8 @@ Your trades lost # this month, costs inside → $320.85
 Your trades lost # this week, costs inside → $318.56
 Your trades made # this year, costs inside → $66.25
 Your usual → $4,379
-Your wallet @ glass home → $817.56 | 5.9%
-Your wallet @ glass money → $817.56 | 5.9%
+Your wallet @ glass home → $817.55 | 5.9%
+Your wallet @ glass money → $817.55 | 5.9%
 Your worst trade last month: ETH long, # → −$53.20
 Your worst trade: BTC long, # → −$279.64
 a day @ glass home → +$0.50
@@ -5680,7 +5680,7 @@ Fees @ glass home → −$4.67
 Fees @ phone deal → −$0.45 | −$1.62
 For futures → $5,261.40
 Free → $4,256.40 | 75.4%
-Free to use after → $5,260.83
+Free to use after → $5,260.82
 Friday ~ @ glass home → +$18.31
 Friday ~ @ phone home → +$18.31
 Friday ~ was your best day, # → +$18.31
