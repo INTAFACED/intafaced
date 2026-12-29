@@ -1,1 +1,5 @@
-print(await page.locator('.y-frozen').evaluateAll(e=>e.map(x=>{const r=x.getBoundingClientRect(); return [x.textContent, x.checkVisibility(), Math.round(r.x), Math.round(r.y), Math.round(r.width)]})));
+t = await home('laptop'); page=t.page;
+await page.goto(page.url().replace(/\/(trade|home|money|activity)[^]*$/,'/uc/account')); await page.waitForTimeout(6000);
+const go=page.getByRole('button',{name:'Go on'}); if(await go.count()) await go.click();
+await page.getByRole('button',{name:'Open it again'}).first().click(); await page.waitForTimeout(4000);
+await t.snap('35-open-again');
