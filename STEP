@@ -1,4 +1,9 @@
-const d=page.getByRole('dialog'); await d.getByLabel('Email, phone or handle').fill('trader_fdc0495f5657'); await d.getByRole('button',{name:'Passkey'}).click(); await page.waitForTimeout(12000);
-await t.snap('28-signed-in'); print(page.url().replace(/^https?:\/\/[^/]+/,''));
-print((await page.locator('body').innerText()).slice(0,900));
-print('frozen marks', await page.locator('.y-frozen').count());
+const seen=async(n)=>{await page.waitForTimeout(5000); print(n, 'frozen', await page.locator('.y-frozen').count(), await page.locator('.y-frozen').allInnerTexts(), 'new', await page.locator('.y-new').count()); await t.snap(n)};
+await t.go('/home'); await seen('29-home');
+await t.go('/money'); await seen('30-money');
+await t.go('/activity'); await seen('31-activity');
+await page.goto(page.url().replace(/\/[^/]*$/,'/home')); await seen('32-home-reload');
+await page.getByRole('button',{name:/^(Open the desk|Desk)/}).first().click(); await seen('33-desk');
+const p = await home('phone'); await p.page.waitForTimeout(6000); await p.snap('34-home');
+print('phone frozen', await p.page.locator('.y-frozen').count(), await p.page.locator('.y-frozen').allInnerTexts(), p.page.url().replace(/^https?:\/\/[^/]+/,''));
+print(__logs.filter(x=>!/412|401|403/.test(x)).slice(0,5));
