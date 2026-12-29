@@ -1,4 +1,2 @@
 const ph = await home('phone'), p = ph.page;
-await p.getByRole('button',{name:'Markets',exact:true}).filter({visible:true}).first().click(); await p.waitForTimeout(1500);
-await p.getByRole('tab',{name:'Indexes'}).filter({visible:true}).first().click(); await p.waitForTimeout(1000);
-await p.getByText('S&P 500',{exact:true}).filter({visible:true}).first().click(); await p.waitForTimeout(4000); await ph.snap('sp500');
+await p.getByRole('button',{name:/^S&P 500 SP500/}).filter({visible:true}).first().click(); await p.waitForTimeout(4000); await ph.snap('sp500');
