@@ -1,12 +1,3 @@
-await page.setViewportSize({ width: 1180, height: 900 }); await page.waitForTimeout(1500);
-const rest = page.locator('[data-rest]:visible').first();
-print('rest says', await rest.innerText());
-await rest.click(); await page.waitForTimeout(1000); await t.snap('desk-rest-open');
-await page.getByRole('menuitem', { name: /Trades/ }).or(page.getByRole('option', { name: /Trades/ })).first().click({ timeout: 4000 }).catch((e) => print('pick', e.message.split('\n')[0]));
-await page.waitForTimeout(1500);
-const row = () => page.evaluate(() => [...document.querySelectorAll('[data-rest]')].map((m) => m.parentElement).filter((r) => r.checkVisibility()).map((r) => [...r.querySelectorAll('[data-tab]')].filter((t) => !t.hidden).map((t) => t.textContent.trim() + (t.classList.contains('active') ? '*' : '')).join('|') + (r.querySelector('[data-rest]').hidden ? '' : ' [' + r.querySelector('[data-rest]').textContent.trim() + ']')));
-print('after picking', await row());
-await t.snap('desk-picked');
-await page.locator('[data-tab]:visible', { hasText: 'Open orders' }).first().click(); await page.waitForTimeout(800); print('orders', await row());
-await page.keyboard.press('ArrowRight'); await page.waitForTimeout(800); print('arrow', await row());
-await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(1500); print('wide again', await row());
+await page.waitForTimeout(2000);
+print(await page.evaluate(() => [...document.querySelectorAll('[data-rest]')].filter((m) => m.parentElement.checkVisibility()).map((m) => { const r = m.parentElement; return { vw: innerWidth, hidden: m.hidden, text: m.textContent, sw: r.scrollWidth, cw: r.clientWidth, x: Math.round(r.getBoundingClientRect().x), tabs: [...r.querySelectorAll('[data-tab]')].map((t) => t.textContent.trim() + (t.hidden ? '(hidden)' : '')) }; })));
+await t.snap('desk-wide-again');
