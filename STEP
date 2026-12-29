@@ -1,5 +1,10 @@
 const tk=page.locator('[data-box="ticket1"]');
-await tk.locator('button',{hasText:/^limit$/i}).click(); await page.waitForTimeout(1500);
-const ins = tk.locator('input:not([type=checkbox])');
-print(await ins.evaluateAll(x=>x.map(i=>(i.ariaLabel||i.labels?.[0]?.innerText||i.placeholder||i.id)+'='+i.value)), await tk.locator('input[type=checkbox]').evaluateAll(x=>x.map(i=>(i.labels?.[0]?.innerText||i.ariaLabel)+':'+i.checked)));
+const box = tk.locator('input[type=checkbox]').first();
+if (await box.isChecked()) await tk.getByText('Auto-sell',{exact:true}).first().click();
+await page.waitForTimeout(500);
+await tk.getByLabel('Limit price').fill('40000'); await tk.getByLabel('Limit price').press('Tab');
+await tk.getByLabel('Size').first().fill('12'); await tk.getByLabel('Size').first().press('Tab');
+await page.waitForTimeout(2000);
 print((await tk.innerText()).replace(/\n/g,' | ').slice(0,450));
+print(await tk.locator('button').filter({hasText:/review|allow/i}).allTextContents());
+await t.snap('limit-ready');
