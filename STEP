@@ -1,5 +1,8 @@
-t = await home('phone'); page = t.page;
-await t.go('/money'); await page.waitForTimeout(5000);
-const read = async () => (await page.evaluate(() => document.body.innerText.replace(/\n+/g, '|').replace(/0x[0-9a-fA-F…]+/g, 'addr'))).slice(0, 700);
-print(await read());
-await t.snap('money-phone');
+const rec = () => { clearInterval(window.__iv); let last = sessionStorage.getItem('__last') || ''; window.__iv = setInterval(() => { if (!document.body) return; const s = document.body.innerText.replace(/\n+/g, '|'); const g = (re) => (s.match(re) || [])[1]; const tot = g(/Can leave now\|(\$[\d,.]+)/); if (!tot) return; const now = 'total ' + tot + ' trading ' + g(/(\$[\d,.]+) in trading/) + ' wallet ' + g(/(\$[\d,.]+) in wallet/); if (now !== last) { last = now; sessionStorage.setItem('__last', now); sessionStorage.setItem('__seen', (sessionStorage.getItem('__seen') || '') + Date.now() % 1000000 + ' ' + now + '\n'); } }, 50); };
+await page.addInitScript(rec);
+await page.evaluate(() => sessionStorage.clear());
+await page.evaluate(rec);
+print(await t.back(11));
+await page.waitForTimeout(40000);
+print(await page.evaluate(() => sessionStorage.getItem('__seen')));
+await t.snap('money-phone-after');
