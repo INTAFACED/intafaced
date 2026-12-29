@@ -1,3 +1,5 @@
-print(page.url().replace(/^https?:\/\/[^/]+/,''));
-print(await page.locator('body').ariaSnapshot().then(s=>s.slice(0,1500)));
-await t.snap('after-orders');
+await page.getByRole('tab',{name:/Open orders/}).click();
+await page.waitForTimeout(2000);
+print(await page.getByRole('tablist').last().innerText());
+print(await page.locator('table').last().ariaSnapshot());
+await t.snap('desk-open-orders');
