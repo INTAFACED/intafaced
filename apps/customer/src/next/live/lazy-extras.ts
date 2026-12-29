@@ -51,8 +51,17 @@ export function lazyShared(load: () => Promise<Shared>): Shared {
   let inst: Shared | null = null;
   let pending: Promise<Shared> | null = null;
   const ensure = () => (inst ? Promise.resolve(inst) : (pending ??= load().then((m) => (inst = m), (e) => { pending = null; throw e; })));
+  let lastCode: string | null | undefined;
+  let lastCame: Known<string | null> = { is: 'known', value: null, at: 0 };
   const came: Live<string | null> = {
-    read: () => ({ is: 'known', value: sharedTradeCode(), at: 0 }),
+    read: () => {
+      const code = sharedTradeCode();
+      if (code !== lastCode) {
+        lastCode = code;
+        lastCame = { is: 'known', value: code, at: 0 };
+      }
+      return lastCame;
+    },
     watch: (onChange) => subscribeSharedTrade(onChange),
   };
   return {
