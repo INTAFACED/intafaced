@@ -1,12 +1,1 @@
-const state = () => page.evaluate(() => { const m = [...document.querySelectorAll('[data-rest]')].find((m) => m.parentElement.checkVisibility() && [...m.parentElement.querySelectorAll('[data-tab]')].some((t) => /Order book/.test(t.textContent))); const r = m.parentElement; return { vw: innerWidth, tabs: [...r.querySelectorAll('[data-tab]')].filter(t=>!t.hidden).map(t=>t.textContent.trim()), rest: m.hidden ? '' : m.textContent, headCss: r.parentElement.clientWidth, keys: Object.keys(localStorage).filter(k=>/desk|bench|layout/i.test(k)) }; });
-print('before reload', await state());
-await page.reload(); await page.waitForTimeout(6000);
-print('after reload', await state());
-const go = async (w) => { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(2000); print(w, await state()); };
-for (const w of [1180, 1440]) await go(w);
-await page.locator('[data-tab]:visible', { hasText: 'Open orders' }).first().click(); await page.waitForTimeout(800); print('open orders pressed', await state());
-await page.locator('[data-tab]:visible', { hasText: 'Positions' }).first().click(); await page.waitForTimeout(800); print('positions', await state());
-await go(1180);
-await page.locator('[data-rest]:visible').first().click(); await page.waitForTimeout(800); print('menu open', await state());
-await page.getByText('Trades', { exact: true }).last().click(); await page.waitForTimeout(1500); print('picked trades', await state()); await t.snap('desk-trades-1180');
-await go(1440); await t.snap('desk-trades-1440');
+print(await page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => /desk:(boxes|stood|here)/.test(k)).map(([k, v]) => [k.split('.').pop(), v.slice(0, 900)]))));
