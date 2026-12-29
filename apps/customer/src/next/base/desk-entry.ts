@@ -1,5 +1,6 @@
 import { createContext } from 'react';
 import type { Step } from '../plug';
+import { isApple } from './keys';
 
 /** What was pressed before the desk stood. Never replay a key event. */
 export interface Entry {
@@ -10,6 +11,8 @@ export interface Entry {
   /** They asked for the search, and what they typed for it is held here until its field takes it. */
   searching(): boolean;
   words(): string;
+  /** Some of it came out of a chat. Asked before `words`. */
+  pasted(): boolean;
 }
 export const DeskEntry = createContext<Entry | null>(null);
 
@@ -41,42 +44,69 @@ export function searchLine(): string | null {
   return at instanceof HTMLInputElement && at.getAttribute('role') === 'combobox' ? at.value : null;
 }
 
+const held = new Set<Entry>();
+/** Somebody is typing for a search that isn't here yet, so a digit or a sign is a part of it and nothing else (`base/size.ts`). */
+export const searchHeld = (): boolean => [...held].some((one) => one.searching());
+/** It writes something, whichever keys that takes on their keyboard: AltGr on Windows and Option on a Mac write letters too. */
+export const writesLetter = (e: KeyboardEvent): boolean =>
+  [...e.key].length === 1 && !e.metaKey && (e.getModifierState('AltGraph') || (!e.ctrlKey && (!e.altKey || isApple())));
+
 /**
  * From Ctrl K on, every letter belongs to the search. Until its field stands on the desk they are held here, so that an "s" on the way there
  * can't choose Sell. `typed`: they were already writing in another page's search.
  */
 export function listenForSearch(typed: string | null = null): Entry {
-  let held = typed;
+  let all = typed,
+    chat = false;
   const controller = new AbortController(),
     cancel = () => {
-      held = null;
+      all = null;
+      held.delete(entry);
       controller.abort();
     };
   window.addEventListener(
     'keydown',
     (e) => {
-      if (isSearchKey(e)) held ??= '';
-      else if (held === null || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isSearchKey(e)) all ??= '';
+      else if (all === null) return;
+      else if (writesLetter(e)) all += e.key;
+      // The whole of it, a word, or one letter: as a field takes it back.
+      else if (e.key === 'Backspace')
+        all = e.metaKey ? '' : e.ctrlKey || e.altKey ? all.replace(/\S+\s*$|\s+$/, '') : [...all].slice(0, -1).join('');
+      else if (e.metaKey || e.ctrlKey || e.altKey) return;
       else if (e.key === 'Escape') cancel();
-      else if (e.key === 'Backspace') held = held.slice(0, -1);
-      else if ([...e.key].length === 1) held += e.key;
       else if (!['Enter', 'Tab', 'Delete', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
     },
     { capture: true, signal: controller.signal },
   );
-  return {
+  window.addEventListener(
+    'paste',
+    (e) => {
+      const words = all === null ? '' : (e.clipboardData?.getData('text') ?? '');
+      if (!words) return;
+      all += (all ? words : words.trim()).replace(/[\r\n]+/g, ' ');
+      chat = true;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    { capture: true, signal: controller.signal },
+  );
+  const entry: Entry = {
     cancel,
     hasSide: () => false,
     take: () => null,
-    searching: () => held !== null,
+    searching: () => all !== null,
+    pasted: () => chat && !!all,
     words() {
-      const all = held ?? '';
+      const words = all ?? '';
       cancel();
-      return all;
+      return words;
     },
   };
+  held.add(entry);
+  return entry;
 }
 
 /** Only a side shortcut may cross the gap while the desk module loads. */
@@ -125,5 +155,6 @@ export function listenForSide(): Entry {
     },
     searching: () => false,
     words: () => '',
+    pasted: () => false,
   };
 }

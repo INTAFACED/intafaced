@@ -17,7 +17,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { around } from '../../base/around.ts';
-import { isSearchKey, type Entry } from '../../base/desk-entry.ts';
+import { isSearchKey, writesLetter, type Entry } from '../../base/desk-entry.ts';
 import { cap, isApple } from '../../base/keys.ts';
 import { pageSize } from '../../base/size.ts';
 import { away } from '../../base/windows.ts';
@@ -503,9 +503,6 @@ const Plays = (): JSX.Element => (
     <path d="M3.5 2v8l6-4z" />
   </svg>
 );
-/** One letter, whichever keys it takes on their keyboard: AltGr on Windows and Option on a Mac write letters too. */
-const writes = (e: KeyboardEvent): boolean =>
-  [...e.key].length === 1 && !e.metaKey && (e.getModifierState('AltGraph') || (!e.ctrlKey && (!e.altKey || isApple())));
 /**
  * `own`: somebody is signed in, so what asks about their own trades has an answer. `prices`: what the examples to press are worked out from. `entry`: what they
  * typed for the search before any of this stood.
@@ -588,8 +585,10 @@ export default function Around({ own = false, prices, entry }: { own?: boolean; 
   }, []);
   useEffect(() => lets, [lets]);
   const lives = useCallback(async (still: () => boolean): Promise<HTMLElement | null> => {
-    const desk = await deskComes(held.current ? TYPES_MS : undefined),
-      slot = films.current;
+    let desk = await deskComes(held.current ? TYPES_MS : undefined);
+    // Its files are still on their way. What they typed waits for them.
+    while (!desk && held.current && still()) desk = await deskComes(TYPES_MS);
+    const slot = films.current;
     if (!still()) return null;
     if (!desk || !slot || around.read() !== 'open' || slot.closest('[inert]')) return null;
     living.current ??= stands(
@@ -662,8 +661,10 @@ export default function Around({ own = false, prices, entry }: { own?: boolean; 
     if (around.read() !== 'open' || opens) return;
     lets();
     open(true);
-    const desk = await deskComes(),
-      from = (films.current?.closest('[inert]') ? null : films.current) ?? glass.current;
+    let desk = await deskComes();
+    // Whoever has typed for the search is told that it is on its way, and Escape ends the wait.
+    while (!desk && held.current) desk = await deskComes(TYPES_MS);
+    const from = (films.current?.closest('[inert]') ? null : films.current) ?? glass.current;
     if (!desk || !from) return around.over();
     const there = living.current !== null;
     // What was said of the example goes before their own desk comes.
@@ -725,9 +726,10 @@ export default function Around({ own = false, prices, entry }: { own?: boolean; 
       turnTo(TRIED);
     };
   useEffect(() => {
-    if (goesTo || !asksThere.current) return;
+    // Not before they are there: asked for while the window was only just drawn, this runs once more for the page they come from.
+    if (goesTo || at !== TRIED || !asksThere.current) return;
     asksThere.current = false;
-    if (at === TRIED && held.current) void tries('');
+    if (held.current) void tries('');
   }, [at, goesTo, tries]);
   /** From here on every key is the line's. It opens on the page where it can be tried, or on their desk if that is on its way. */
   const searches = (first: Typed): void => {
@@ -787,7 +789,7 @@ export default function Around({ own = false, prices, entry }: { own?: boolean; 
     const tried = !goesTo && !small && told?.tries;
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
     // Their first letter already belongs to the line.
-    if (tried && !opens && writes(e) && /\S/.test(e.key)) {
+    if (tried && !opens && writesLetter(e) && /\S/.test(e.key)) {
       e.preventDefault();
       e.stopImmediatePropagation();
       return searches(types(e.key));
@@ -815,7 +817,8 @@ export default function Around({ own = false, prices, entry }: { own?: boolean; 
     e.preventDefault();
     e.stopImmediatePropagation();
   });
-  useEffect(() => {
+  // Before the window takes the place of the picture (`comesIn`): between the two no key may go past both.
+  useLayoutEffect(() => {
     const hear = (e: KeyboardEvent): void => keys(e);
     addEventListener('keydown', hear, true);
     return () => removeEventListener('keydown', hear, true);
@@ -825,7 +828,9 @@ export default function Around({ own = false, prices, entry }: { own?: boolean; 
     came.current = true;
     root.current!.style.visibility = '';
     const ahead = around.ahead(),
-      typed = heldIn(ahead) ?? (entry?.searching() ? types(entry.words()) : null),
+      // The app was sooner than the picture: then it has held what they typed.
+      chat = !!entry?.pasted(),
+      typed = heldIn(ahead) ?? (entry?.searching() ? { ...types(entry.words()), pasted: chat } : null),
       pressed = around.takesOver();
     entry?.cancel();
     if (!held.current) glass.current?.focus({ preventScroll: true });
@@ -897,6 +902,7 @@ export default function Around({ own = false, prices, entry }: { own?: boolean; 
       if (before.way) {
         way.current = before.way;
         all.style.visibility = 'hidden';
+        if (entry?.searching()) before.way.finish();
         void before.way.rests.then(() => {
           if (!off) carries(before, all);
           stands();
