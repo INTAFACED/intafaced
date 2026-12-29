@@ -70,3 +70,64 @@ it('keeps every market on its own side of every line', async () => {
   ] as const)
     expect(wrong(await drawn(crowd, w, h)), `${w} × ${h}`).toEqual([]);
 });
+
+/** The field as a person meets it: it stays, and only what it shows changes. */
+async function stands(dots: readonly Dot[]) {
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  const show = (now: readonly Dot[]) =>
+    act(async () => root.render(<Field dots={now} on={null} over={null} hover={() => {}} pick={() => {}} paths={null} />));
+  const of = (what: string): HTMLElement[] => [...box.querySelectorAll<HTMLElement>(what)];
+  await show(dots);
+  return {
+    show,
+    end: () => act(async () => root.unmount()),
+    places: () => of('.drop').map((el) => `${el.getAttribute('aria-label')} ${el.getAttribute('style')}`),
+    out: () => of('.drop.out').map((el) => el.getAttribute('aria-label')!.split(' ')[0]),
+    names: () => of('.f-name').map((el) => `${el.textContent} ${el.getAttribute('style')}`),
+  };
+}
+
+// Catches: every press on Coins, Shares or Yours pushed all circles apart again, though none of them moves (#19956).
+it('lays the drops once, and another group only changes which of them are lit and named', async () => {
+  Object.assign(size, { w: 900, h: 420 });
+  const every = Array.from({ length: 220 }, (_, i) =>
+    dot(`M${i}`, (i % 3 ? -1 : 1) * 0.002 * (1 + ((i * 37) % 150)), 0.1 + ((i * 53) % 97) / 10, 1e5 * (1 + ((i * 71) % 400)) ** 2),
+  );
+  const only = (n: number): Dot[] => every.map((d, i) => ({ ...d, in: i % n === 0 }));
+  // Only laying the drops takes a logarithm, so this counts how often that ran.
+  const laid = vi.spyOn(Math, 'log1p'),
+    field = await stands(every),
+    places = field.places();
+  expect(places).toHaveLength(220);
+  expect(laid).toHaveBeenCalled();
+  for (const n of [2, 5, 40, 1]) {
+    laid.mockClear();
+    await field.show(only(n));
+    expect(laid, `group of every ${n}`).not.toHaveBeenCalled();
+    expect(field.places()).toEqual(places);
+    expect(field.out()).toHaveLength(220 - Math.ceil(220 / n));
+    // The same as a field that was laid for this group from the start.
+    const fresh = await stands(only(n));
+    expect(fresh.places()).toEqual(places);
+    expect(field.names()).toEqual(fresh.names());
+    expect(field.names().length).toBeGreaterThan(0);
+    await fresh.end();
+  }
+  // A market that moved is laid anew, exactly as from the start, and so is another size.
+  const moved = every.map((d, i) => (i === 7 ? { ...d, day: 0.31, times: 9.5 } : d));
+  laid.mockClear();
+  await field.show(moved);
+  expect(laid).toHaveBeenCalled();
+  let fresh = await stands(moved);
+  expect(field.places()).toEqual(fresh.places());
+  expect(field.places()).not.toEqual(places);
+  await fresh.end();
+  size.w = 620;
+  await field.show([...moved]);
+  fresh = await stands(moved);
+  expect(field.places()).toEqual(fresh.places());
+  await fresh.end();
+  await field.end();
+  laid.mockRestore();
+});
