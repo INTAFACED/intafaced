@@ -1,9 +1,9 @@
-t = await home('phone'); const p = t.page;
-const marks = () => p.evaluate(() => performance.getEntriesByType('mark').filter((m) => m.name.startsWith('desk-frame')).map((m) => m.name.replace('desk-frame', 'f') + ' ' + Math.round(m.startTime)).join(', '));
-print(await p.evaluate(() => innerWidth + 'x' + innerHeight));
-await p.waitForTimeout(22000);
-for (const n of [1, 2]) {
-  await p.reload(); await p.waitForTimeout(5000);
-  print('plain', n, await p.evaluate(() => window.__pic.map((a) => a.join(' ')).join(' ; ')), '|', await marks(), '| frame still there', await p.locator('#desk-frame').count());
-  await p.waitForTimeout(20000);
+t = await home('laptop'); await page.setViewportSize({ width: 1440, height: 900 });
+await t.go('/home');
+await t.close('BTC'); await t.close('ETH');
+const t0 = Date.now();
+let n = 0;
+while (Date.now() - t0 < 6 * 60_000 && n < 22) {
+  try { await t.long('BTC', 50); await t.close('BTC'); n++; } catch (e) { print('ERR', String(e.message).slice(0, 200)); break; }
 }
+print('round trips', n, 'in', Math.round((Date.now() - t0) / 1000), 's');
