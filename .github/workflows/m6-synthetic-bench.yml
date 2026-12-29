@@ -1,0 +1,61 @@
+name: M6 synthetic market-reader and venue benchmark
+on:
+  pull_request:
+    paths:
+      - 'tooling/bench/m6-market-server-bench.ts'
+      - '.github/workflows/m6-synthetic-bench.yml'
+permissions:
+  contents: read
+jobs:
+  bench:
+    name: Synthetic 3x interleaved benchmark (B vs C1 vs C2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Run 3x interleaved synthetic benchmark on identical hardware
+        run: |
+          set -euo pipefail
+          uname -a
+          lscpu | grep -E "Model name|CPU\(s\):" || true
+          node -v
+          mkdir -p /tmp/m6-bench/instruments
+          git worktree add --detach /tmp/m6-bench/wt-base 62c5b8b0b5b0341424c89467bd19e421c95c89fb
+          git worktree add --detach /tmp/m6-bench/wt-c1 6111473bd97aea29a75893ce7b202fb410a50064
+          git worktree add --detach /tmp/m6-bench/wt-c2 32a4d74b7a8c0add564b7bdf05502dbfd58a26f8
+          ESB="$(pwd)/node_modules/.pnpm/node_modules/.bin/esbuild"
+          bundle() {
+            WT="$1"
+            OUT="$2"
+            SRC="/tmp/m6-bench/src-$(basename "$OUT" .mjs).ts"
+            sed "s|REPO|$WT|g" tooling/bench/m6-market-server-bench.ts > "$SRC"
+            NODE_PATH="$(pwd)/node_modules:$(pwd)/node_modules/.pnpm/node_modules" \
+            "$ESB" "$SRC" \
+              --bundle --platform=node --format=esm --external:better-sqlite3 --outfile="$OUT" \
+              --alias:@intafaced/ledger-client/money="$WT/packages/ledger-client/src/money.ts" \
+              --alias:@intafaced/venue-contracts="$WT/packages/venue-contracts/src/index.ts" \
+              --alias:@intafaced/venue-hyperliquid/public-wire="$WT/packages/venue-hyperliquid/src/public-wire.ts" \
+              --alias:@intafaced/venue-hyperliquid/wire-json="$WT/packages/venue-hyperliquid/src/wire-json.ts" \
+              --alias:@intafaced/venue-hyperliquid="$WT/packages/venue-hyperliquid/src/index.ts" \
+              --alias:@intafaced/market-reader="$WT/packages/market-reader/src/index.ts" \
+              --alias:@intafaced/contracts/push-stream="$WT/packages/contracts/src/push-stream.ts" \
+              --alias:@intafaced/contracts/guards="$WT/packages/contracts/src/guards.ts" \
+              --alias:@intafaced/venue-sim="$WT/packages/venue-sim/src/index.ts" \
+              --alias:@intafaced/address-reader="$WT/packages/address-reader/src/index.ts"
+          }
+          bundle /tmp/m6-bench/wt-base /tmp/m6-bench/base.mjs
+          bundle /tmp/m6-bench/wt-c1 /tmp/m6-bench/c1.mjs
+          bundle /tmp/m6-bench/wt-c2 /tmp/m6-bench/c2.mjs
+          for i in 1 2 3; do
+            node /tmp/m6-bench/base.mjs "base-$i" 180
+            node /tmp/m6-bench/c1.mjs "c1-$i" 180
+            node /tmp/m6-bench/c2.mjs "c2-$i" 180
+          done
