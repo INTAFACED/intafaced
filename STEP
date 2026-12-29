@@ -1,0 +1,16 @@
+const QS = ['How much am I likely to earn this week?','How much could I potentially earn this week?','How much might I realistically make this week?','Can I end up profitable this week?','What are my likely fees this week?','What did I earn this week?','Could you tell me what I made this week?','Will you tell me how much I made this week?','How much did I pay in fees this week?','How much would a trade cost me?','How much can I lose?'];
+await t.long('BTC', 500);
+await t.close('BTC');
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href);
+await page.waitForTimeout(3000);
+await page.keyboard.press('Control+k');
+const field = page.locator('input[role=combobox]').filter({ visible: true }).last();
+for (const [i, q] of QS.entries()) {
+  await field.fill('');
+  await field.pressSequentially(q);
+  await page.waitForTimeout(700);
+  await t.snap(`desk-${i}`);
+  await page.waitForTimeout(700);
+  const said = (await page.locator('.inkbody').filter({ visible: true }).last().innerText()).replace(/\s+/g, ' ');
+  print(`desk | ${await field.inputValue()} | ${said.slice(0, 100)}`);
+}
