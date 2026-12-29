@@ -1,10 +1,4 @@
 const row=async()=>JSON.stringify((await page.locator('.openPositions tr[data-market]').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')));
-print('open?', await page.locator('dialog[open]').count(), (await page.locator('dialog[open]').allInnerTexts()).join(' ').slice(0,200));
-if(await page.getByRole('button',{name:/Check again|Refresh|Update/}).count()) await page.getByRole('button',{name:/Check again|Refresh|Update/}).first().click();
-await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
-print('AFTER', (await page.locator('dialog[open]').allInnerTexts()).join(' ').slice(0,400)); 
-await page.keyboard.press('Escape'); await page.waitForTimeout(500); print('ROW', await row());
-print(await t.short('ZEC', 600, { leverage: 5, stop: 860 }));
-await page.evaluate(()=>document.activeElement?.blur?.());
-await page.keyboard.press('e'); await page.waitForTimeout(700); print('E', await row(), (await page.locator('.notices').allInnerTexts()).join(' '));
-await t.snap('e');
+print(await t.long('SOL', 600, { leverage: 5, stop: 56 }));
+const r=page.locator('.openPositions tr[data-market="ETH-PERP"], .openPositions tr[data-market="ETH"]').first(); await r.focus(); await page.keyboard.press('s'); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(300); print('S', await row()); await page.keyboard.press('Escape');
+print('ESC', await row());
