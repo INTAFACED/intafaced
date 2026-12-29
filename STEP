@@ -1,5 +1,4 @@
-// Clean Mission #7 leak isolation: 8 simulated hours with healthy persistent WS (0 stale reconnects)
-// + isolated stress tests (20x WS reconnects, 10x Home<->Desk, 10x distinct markets).
+// Pinpoint the exact V8 heap retainer causing +1.92 MB/hr in bench47.js (H1 vs H5 heap snapshot diff by constructor/name).
 const fs = await import('node:fs');
 const os = await import('node:os');
 const path = await import('node:path');
@@ -10,18 +9,49 @@ const { press, SIZES } = await import(pathToFileURL(path.resolve('apps/customer/
 
 const outDir = kit.here.out;
 const dist = path.resolve('apps/customer/dist');
-const cpu = os.cpus()[0]?.model ?? 'unknown';
-print(`M7_HOST sha=${kit.here.sha} cpu="${cpu}" cores=${os.cpus().length}`);
+print(`HEAP_DIFF_HOST sha=${kit.here.sha} cpu="${os.cpus()[0]?.model ?? 'unknown'}"`);
 
-function cyclingLiveWs(page, recording, nowFn) {
+async function takeSnapSummary(cdp) {
+  await cdp.send('HeapProfiler.collectGarbage');
+  await new Promise((r) => setTimeout(r, 80));
+  await cdp.send('HeapProfiler.collectGarbage');
+  const chunks = [];
+  const onChunk = ({ chunk }) => chunks.push(chunk);
+  cdp.on('HeapProfiler.addHeapSnapshotChunk', onChunk);
+  await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false, treatGlobalObjectsAsRoots: true });
+  cdp.off('HeapProfiler.addHeapSnapshotChunk', onChunk);
+  const snap = JSON.parse(chunks.join(''));
+  const fields = snap.snapshot.meta.node_fields;
+  const types = snap.snapshot.meta.node_types[0];
+  const fCount = fields.length;
+  const iType = fields.indexOf('type');
+  const iName = fields.indexOf('name');
+  const iSelf = fields.indexOf('self_size');
+  const strings = snap.strings;
+  const nodes = snap.nodes;
+  const byKey = new Map();
+  let totalSelf = 0;
+  for (let i = 0; i < nodes.length; i += fCount) {
+    const t = types[nodes[i + iType]] || '?';
+    const nm = strings[nodes[i + iName]] || '';
+    const sz = nodes[i + iSelf];
+    totalSelf += sz;
+    const k = `${t}:${nm.slice(0, 80)}`;
+    const prev = byKey.get(k);
+    if (prev) { prev.count += 1; prev.bytes += sz; }
+    else byKey.set(k, { count: 1, bytes: sz });
+  }
+  return { totalMB: +(totalSelf / 1048576).toFixed(2), byKey };
+}
+
+function cyclingLivePrices(page, recording, nowFn) {
   const subs = new Map();
-  let opens = 0;
-  let active = new Set();
+  let line = null;
   let tickCount = 0;
   const keyOf = (c) => [c.ch, c.market ?? '', c.interval ?? ''].join('|');
   const firsts = new Map();
   for (const [k, v] of Object.entries(recording.live)) firsts.set(k, [...(v.first ?? []), ...(v.next ?? [])]);
-  const sendMsg = (ws, msg) => {
+  const sendMsg = (msg) => {
     const cloned = structuredClone(msg);
     const t = nowFn();
     if (cloned.ch === 'marks' && cloned.data) {
@@ -30,215 +60,103 @@ function cyclingLiveWs(page, recording, nowFn) {
         const bump = 1 + Math.sin(tickCount * 0.13) * 0.0012;
         for (const [sym, val] of Object.entries(cloned.data.marks)) {
           if (typeof val === 'string' && !Number.isNaN(Number(val))) cloned.data.marks[sym] = (Number(val) * bump).toPrecision(6);
-          else if (val && typeof val === 'object' && typeof val.mark === 'string') val.mark = (Number(val.mark) * bump).toPrecision(6);
         }
       }
-    } else if (cloned.ch === 'candles' && cloned.data) {
-      cloned.data.t = t - (t % 60_000);
-    } else if (cloned.ch === 'trades' && cloned.data) {
-      cloned.data.ts = new Date(t).toISOString();
-      cloned.data.tradeId = `sim-${tickCount}`;
     }
-    try { ws.send(JSON.stringify(cloned)); } catch {}
-    tickCount++;
+    try { line?.send(JSON.stringify(cloned)); } catch {}
   };
-  const routePromise = page.routeWebSocket(/\/ws\/stream/, (ws) => {
-    opens += 1;
-    active.add(ws);
-    ws.onClose(() => active.delete(ws));
-    ws.onMessage((raw) => {
-      let asked;
-      try { asked = JSON.parse(String(raw)); } catch { return; }
-      const keys = (asked.channels ?? []).map(keyOf);
-      if (asked.op === 'subscribe') {
-        const results = (asked.channels ?? []).map((c, i) => ({ i, ...c, ...(c.market && { symbol: c.market }), ok: true }));
-        ws.send(JSON.stringify({ op: 'ack', for: 'subscribe', id: asked.id, results, receivedAt: nowFn(), sentAt: nowFn() }));
-        for (const k of keys) {
-          subs.set(k, 0);
-          for (const m of recording.live[k]?.first ?? []) sendMsg(ws, m);
-        }
-      } else if (asked.op === 'unsubscribe') {
-        for (const k of keys) subs.delete(k);
-      } else if (asked.op === 'resync') {
-        for (const k of keys) {
-          for (const m of recording.live[k]?.first ?? []) sendMsg(ws, m);
-        }
-      }
-    });
-  });
   return {
-    ready: routePromise,
-    get opens() { return opens; },
-    get ticks() { return tickCount; },
-    closeAll() { for (const ws of [...active]) try { ws.close(); } catch {} },
+    ready: page.routeWebSocket(/\/ws\/stream/, (ws) => {
+      line = ws;
+      subs.clear();
+      ws.onMessage((raw) => {
+        const asked = JSON.parse(String(raw));
+        const keys = (asked.channels ?? []).map(keyOf);
+        if (asked.op === 'subscribe') {
+          const results = asked.channels.map((c, i) => ({ i, ...c, ...(c.market && { symbol: c.market }), ok: true }));
+          ws.send(JSON.stringify({ op: 'ack', for: 'subscribe', id: asked.id, results, receivedAt: nowFn(), sentAt: nowFn() }));
+          for (const k of keys) {
+            subs.set(k, 0);
+            for (const m of recording.live[k]?.first ?? []) sendMsg(m);
+          }
+        } else if (asked.op === 'unsubscribe') for (const k of keys) subs.delete(k);
+      });
+      ws.onClose(() => { if (line === ws) line = null; });
+    }),
     tick() {
-      if (active.size === 0) return;
-      for (const ws of active) {
-        const marksList = firsts.get('marks||');
-        if (marksList?.length) sendMsg(ws, marksList[tickCount % marksList.length]);
+      tickCount++;
+      for (const k of [...subs.keys()].sort()) {
+        const pool = firsts.get(k);
+        if (!pool?.length) continue;
+        const idx = subs.get(k) % pool.length;
+        subs.set(k, idx + 1);
+        sendMsg(pool[idx]);
       }
     },
   };
 }
 
-async function gcMetrics(cdp) {
-  await cdp.send('HeapProfiler.collectGarbage');
-  await new Promise((r) => setTimeout(r, 60));
-  await cdp.send('HeapProfiler.collectGarbage');
-  const { metrics } = await cdp.send('Performance.getMetrics');
-  const m = Object.fromEntries(metrics.map((x) => [x.name, x.value]));
-  return {
-    heapMB: +(m.JSHeapUsedSize / 1048576).toFixed(2),
-    totalMB: +(m.JSHeapTotalSize / 1048576).toFixed(2),
-    nodes: Math.round(m.Nodes),
-    listeners: Math.round(m.JSEventListeners),
-    docs: Math.round(m.Documents),
-  };
-}
-
-function slope(xs, ys) {
-  const n = xs.length;
-  const mx = xs.reduce((a, b) => a + b, 0) / n;
-  const my = ys.reduce((a, b) => a + b, 0) / n;
-  let num = 0, den = 0;
-  for (let i = 0; i < n; i++) {
-    num += (xs[i] - mx) * (ys[i] - my);
-    den += (xs[i] - mx) ** 2;
-  }
-  return den ? +(num / den).toFixed(3) : 0;
-}
-
 const rec = readRecording();
+const clock = { now: rec.at };
+const server = await replay({ dist, recording: rec, now: () => clock.now, wait: 10 });
 const browser = await openBrowser(chromium, { args: believes() });
-const results = { cpu, sha: kit.here.sha };
+const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
+const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+const page = await ctx.newPage();
+await page.addInitScript(() => {
+  for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
+    if (kind) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
+});
+const prices = cyclingLivePrices(page, rec, () => clock.now);
+await prices.ready;
+await page.clock.install({ time: clock.now });
+const cdp = await ctx.newCDPSession(page);
+await Promise.all([cdp.send('Performance.enable'), cdp.send('HeapProfiler.enable')]);
 
-// 7A: 8 simulated hours with HEALTHY persistent WS (10s steps < 12s SILENT_MS + mark tick every step)
-{
-  const clock = { now: rec.at };
-  const server = await replay({ dist, recording: rec, now: () => clock.now, wait: 10 });
-  const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
-  const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
-  const page = await ctx.newPage();
-  await page.addInitScript(() => {
-    for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
-      if (kind) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
-  });
-  await page.clock.install({ time: clock.now });
-  const ws = cyclingLiveWs(page, rec, () => clock.now);
-  await ws.ready;
-  const cdp = await ctx.newCDPSession(page);
-  await cdp.send('Performance.enable');
-  await cdp.send('HeapProfiler.enable');
+await page.goto('/trade/futures', { waitUntil: 'commit' });
+for (let i = 0; i < 15; i++) { clock.now += 500; await page.clock.fastForward(500); prices.tick(); }
 
-  await page.goto('/trade/futures', { waitUntil: 'commit' });
-  for (let i = 0; i < 15; i++) { clock.now += 500; await page.clock.fastForward(500); ws.tick(); }
-
-  const hours = [];
-  const h0 = await gcMetrics(cdp);
-  hours.push({ hour: 0, wsOpens: ws.opens, ticks: ws.ticks, ...h0 });
-  print(`[7A healthy-WS] hr=0 heap=${h0.heapMB}MB nodes=${h0.nodes} listeners=${h0.listeners} wsOpens=${ws.opens}`);
-
-  for (let hr = 1; hr <= 8; hr++) {
-    for (let s = 0; s < 360; s++) {
-      clock.now += 10_000;
-      ws.tick();
-      await page.clock.fastForward(10_000);
-    }
-    const snap = await gcMetrics(cdp);
-    hours.push({ hour: hr, wsOpens: ws.opens, ticks: ws.ticks, ...snap });
-    print(`[7A healthy-WS] hr=${hr} heap=${snap.heapMB}MB nodes=${snap.nodes} listeners=${snap.listeners} wsOpens=${ws.opens} ticks=${ws.ticks}`);
+const stepHour = async () => {
+  for (let i = 0; i < 72; i++) {
+    clock.now += 50_000;
+    await page.clock.fastForward(50_000);
+    prices.tick();
   }
-  const xs = hours.slice(1).map((x) => x.hour);
-  results.healthy8h = {
-    hours,
-    wsOpens: ws.opens,
-    heapH0MB: hours[0].heapMB,
-    heapH1MB: hours[1].heapMB,
-    heapH8MB: hours[8].heapMB,
-    heapDeltaH1toH8MB: +(hours[8].heapMB - hours[1].heapMB).toFixed(2),
-    heapSlopeMBPerHr: slope(xs, hours.slice(1).map((x) => x.heapMB)),
-    listenersH1: hours[1].listeners,
-    listenersH8: hours[8].listeners,
-    listenersSlopePerHr: slope(xs, hours.slice(1).map((x) => x.listeners)),
-    nodesH1: hours[1].nodes,
-    nodesH8: hours[8].nodes,
-  };
-  await ctx.close();
-  await server.close();
+  await press(page, ['ETH', { role: 'button', name: /^ETH\s/ }], 'laptop').catch(() => {});
+  clock.now += 1500; await page.clock.fastForward(1500);
+  await press(page, ['BTC', { role: 'button', name: /^BTC\s/ }], 'laptop').catch(() => {});
+  clock.now += 1500; await page.clock.fastForward(1500);
+};
+
+// Warm up H1
+await stepHour();
+const s1 = await takeSnapSummary(cdp);
+print(`SNAP H1 totalMB=${s1.totalMB}`);
+
+// Advance 3 more hours (H1 -> H4)
+await stepHour();
+await stepHour();
+await stepHour();
+const s4 = await takeSnapSummary(cdp);
+print(`SNAP H4 totalMB=${s4.totalMB} deltaMB=${(s4.totalMB - s1.totalMB).toFixed(2)}`);
+
+const diffs = [];
+for (const [k, v4] of s4.byKey) {
+  const v1 = s1.byKey.get(k) || { count: 0, bytes: 0 };
+  const dBytes = v4.bytes - v1.bytes;
+  const dCount = v4.count - v1.count;
+  if (dBytes > 4096 || dCount > 200) diffs.push({ k, dKB: +(dBytes / 1024).toFixed(1), dCount, count4: v4.count, kb4: +(v4.bytes / 1024).toFixed(1) });
 }
+diffs.sort((a, b) => b.dKB - a.dKB);
+print('\n=== TOP HEAP GROWTH BY BYTES (H1 -> H4) ===');
+for (const d of diffs.slice(0, 30)) print(`  +${String(d.dKB).padStart(7)} KB  (dCount=${String(d.dCount).padStart(6)}, now=${d.count4} / ${d.kb4}KB)  ${d.k}`);
 
-// 7B: Isolated stress tests (20x WS reconnects, 10x Home<->Desk, 10x distinct markets)
-{
-  const clock = { now: rec.at };
-  const server = await replay({ dist, recording: rec, now: () => clock.now, wait: 10 });
-  const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
-  const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
-  const page = await ctx.newPage();
-  await page.addInitScript(() => {
-    for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
-      if (kind) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
-  });
-  await page.clock.install({ time: clock.now });
-  const ws = cyclingLiveWs(page, rec, () => clock.now);
-  await ws.ready;
-  const cdp = await ctx.newCDPSession(page);
-  await cdp.send('Performance.enable');
-  await cdp.send('HeapProfiler.enable');
+diffs.sort((a, b) => b.dCount - a.dCount);
+print('\n=== TOP HEAP GROWTH BY COUNT (H1 -> H4) ===');
+for (const d of diffs.slice(0, 20)) print(`  +${String(d.dCount).padStart(7)} cnt (dKB=${String(d.dKB).padStart(7)}, now=${d.count4} / ${d.kb4}KB)  ${d.k}`);
 
-  await page.goto('/trade/futures', { waitUntil: 'commit' });
-  for (let i = 0; i < 15; i++) { clock.now += 500; await page.clock.fastForward(500); ws.tick(); }
-
-  const base = await gcMetrics(cdp);
-  const opens0 = ws.opens;
-
-  // 20x WS reconnects
-  for (let i = 0; i < 20; i++) {
-    ws.closeAll();
-    clock.now += 3000;
-    await page.clock.fastForward(3000);
-  }
-  const afterReconnects = await gcMetrics(cdp);
-  const opens1 = ws.opens;
-
-  // 10x Home <-> Desk roundtrips
-  let swapsDone = 0;
-  for (let i = 0; i < 10; i++) {
-    try {
-      await press(page, ['Home', { role: 'button', name: 'Home' }], 'laptop');
-      clock.now += 1500; await page.clock.fastForward(1500);
-      await press(page, ['Desk', { role: 'button', name: 'Open the desk' }], 'laptop');
-      clock.now += 1500; await page.clock.fastForward(1500);
-      swapsDone++;
-    } catch {}
-  }
-  const afterSwaps = await gcMetrics(cdp);
-
-  // 10x distinct market switches on Desk
-  const markets = ['ETH', 'SOL', 'DOGE', 'XRP', 'HYPE', 'SUI', 'LINK', 'ADA', 'BNB', 'BTC'];
-  let marketClicks = 0;
-  for (const sym of markets) {
-    try {
-      const btn = page.getByRole('button', { name: new RegExp(`^${sym}\\s`) }).first();
-      if (await btn.count()) {
-        await btn.click({ timeout: 1500 });
-        marketClicks++;
-        clock.now += 1000; await page.clock.fastForward(1000);
-      }
-    } catch {}
-  }
-  const afterMarkets = await gcMetrics(cdp);
-
-  results.stress = {
-    base: { ...base, wsOpens: opens0 },
-    after20Reconnects: { ...afterReconnects, wsOpens: opens1, dHeapMB: +(afterReconnects.heapMB - base.heapMB).toFixed(2), dListeners: afterReconnects.listeners - base.listeners },
-    after10HomeDesk: { swapsDone, ...afterSwaps, dHeapMB: +(afterSwaps.heapMB - afterReconnects.heapMB).toFixed(2), dListeners: afterSwaps.listeners - afterReconnects.listeners },
-    afterDistinctMarkets: { marketClicks, ...afterMarkets, dHeapMB: +(afterMarkets.heapMB - afterSwaps.heapMB).toFixed(2), dListeners: afterMarkets.listeners - afterSwaps.listeners },
-  };
-  print(`[7B stress] ${JSON.stringify(results.stress)}`);
-  await ctx.close();
-  await server.close();
-}
-
+fs.writeFileSync(path.join(outDir, 'heap-diff.json'), JSON.stringify({ h1MB: s1.totalMB, h4MB: s4.totalMB, topBytes: diffs.slice(0, 40) }, null, 2));
+await ctx.close();
 await browser.close();
-fs.writeFileSync(path.join(outDir, 'm7-clean.json'), JSON.stringify(results, null, 2));
-print('DONE m7-clean.json');
+await server.close();
+print('DONE heap-diff.json');
