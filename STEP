@@ -1,0 +1,22 @@
+const skip = async (p) => { const b = p.getByRole('button', { name: 'Skip', exact: true }); await b.waitFor({ timeout: 8000 }).then(() => b.click(), () => undefined); await p.waitForTimeout(1500); };
+await t.go('/home'); await skip(page); await t.snap('1-home');
+await t.go('/uc/account'); await t.snap('2-account');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
+for (const [n, name] of [['3-telling', /^What we tell you/], ['4-letters', /^Write to us/], ['5-sign-out', /^Sign out/]]) {
+  await t.go('/uc/account');
+  await page.getByRole('button', { name }).filter({ visible: true }).first().click();
+  await t.settle(); await t.snap(n);
+}
+await t.go('/notifications'); await t.snap('6-alerts');
+await t.go('/home');
+print(await t.ask('what needs me')); await t.snap('8-ask');
+await page.keyboard.press('Escape');
+await t.go('/replay'); await t.snap('7-replay');
+await t.go('/uc/account');
+for (const size of ['laptop', 'phone']) { const o = await open(size); await o.go('/home'); await skip(o.page); for (const [r, n] of [['/home','9-home'],['/uc/account','9-account'],['/notifications','9-alerts'],['/replay','9-replay'],['/trade/futures','9-desk']]) { await o.go(r); await o.snap(n); } }
+await t.go('/uc/account');
+await page.getByRole('button', { name: /^Sign out/ }).filter({ visible: true }).first().click();
+await t.settle();
+await page.getByRole('button', { name: 'Sign out', exact: true }).filter({ visible: true }).last().click();
+await page.waitForTimeout(4000); await t.snap('10-signed-out');
+print(page.url(), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,300));
