@@ -48,7 +48,7 @@ export function askOverOpenLine(url: URL, question: ReadQuestion): Promise<ReadA
                 return value === undefined ? null : String(value);
               },
             },
-            text: async () => new TextDecoder().decode(parts.length === 1 ? parts[0] : Buffer.concat(parts)),
+            text: async () => (parts.length === 1 && parts[0] !== undefined ? parts[0] : Buffer.concat(parts)).toString('utf8'),
           });
         });
       },

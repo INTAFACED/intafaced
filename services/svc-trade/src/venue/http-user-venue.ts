@@ -26,6 +26,7 @@ import {
   type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
+import { parseAmount } from '@intafaced/ledger-client/money';
 import { readServerEvents } from '@intafaced/contracts/push-stream';
 import { askOverOpenLine, type ReadAnswer } from './read-line.js';
 import { requestLane, type RequestLane } from './venue-lane.js';
@@ -137,6 +138,81 @@ function classifyFetchFailure(err: unknown): Failure {
 }
 
 export type ConnectedHttpUserVenue = HttpUserVenue & UserVenueReads;
+
+const isValidDate = (d: Date): boolean => !Number.isNaN(d.getTime());
+const fastAmounts = new Map<string, bigint>();
+const fastParseAmount = (text: string): bigint => {
+  const hit = fastAmounts.get(text);
+  if (hit !== undefined) return hit;
+  const amt = parseAmount(text);
+  if (text.length <= 40) {
+    if (fastAmounts.size >= 4_096) fastAmounts.clear();
+    fastAmounts.set(text, amt);
+  }
+  return amt;
+};
+
+/** Fast decoder for the common field-level delta patches (`mark`, `index`, `feed`, `markPrice`, `indexPrice`, `pricesOf`). Returns null to fall back to full `decodeVenueWire`. */
+function fastDecodeFieldPatch(raw: object): Record<string, unknown> | null {
+  const out: Record<string, unknown> = {};
+  for (const k in raw) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') return null;
+    const v: unknown = Reflect.get(raw, k);
+    if (k === 'markPrice' || k === 'indexPrice' || k === 'openPrice' || k === 'baseVolume' || k === 'volume') {
+      if (typeof v !== 'string') return null;
+      out[k] = fastParseAmount(v);
+    } else if (k === 'pricesOf') {
+      if (typeof v !== 'string') return null;
+      const d = new Date(v);
+      if (!isValidDate(d)) return null;
+      out[k] = d;
+    } else if (k === 'mark' || k === 'index') {
+      if (v === null || typeof v !== 'object' || Array.isArray(v)) return null;
+      const known: unknown = Reflect.get(v, 'known');
+      const val: unknown = Reflect.get(v, 'value');
+      if (known === true && typeof val === 'string') {
+        let n = 0;
+        for (const _ in v) n += 1;
+        if (n !== 2) return null;
+        out[k] = { known: true, value: fastParseAmount(val) };
+      } else if (known === false) {
+        let n = 0;
+        for (const _ in v) n += 1;
+        if (n !== 1) return null;
+        out[k] = { known: false };
+      } else return null;
+    } else if (k === 'feed') {
+      if (v === null || typeof v !== 'object' || Array.isArray(v)) return null;
+      const known: unknown = Reflect.get(v, 'known');
+      const fv: unknown = Reflect.get(v, 'value');
+      if (known === false) {
+        let n = 0;
+        for (const _ in v) n += 1;
+        if (n !== 1) return null;
+        out[k] = { known: false };
+      } else if (known === true && fv !== null && typeof fv === 'object' && !Array.isArray(fv)) {
+        const state: unknown = Reflect.get(fv, 'state');
+        const lastOracleUpdateAt: unknown = Reflect.get(fv, 'lastOracleUpdateAt');
+        const sr: unknown = Reflect.get(fv, 'staleRule');
+        if (typeof state !== 'string' || typeof lastOracleUpdateAt !== 'string' || sr === null || typeof sr !== 'object') return null;
+        const d = new Date(lastOracleUpdateAt);
+        if (!isValidDate(d)) return null;
+        let fCount = 0;
+        for (const _ in fv) fCount += 1;
+        let rCount = 0;
+        for (const _ in v) rCount += 1;
+        if (fCount !== 3 || rCount !== 2) return null;
+        const srKnown: unknown = Reflect.get(sr, 'known');
+        const srVal: unknown = Reflect.get(sr, 'value');
+        if (srKnown !== true || typeof srVal !== 'string') return null;
+        out[k] = { known: true, value: { state, lastOracleUpdateAt: d, staleRule: { known: true, value: srVal } } };
+      } else return null;
+    } else {
+      return null;
+    }
+  }
+  return out;
+}
 
 const BOOK_STREAM_RETRY_MS = 1_000;
 const BOOK_STREAM_SILENT_MS = 40_000;
@@ -527,13 +603,15 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     readonly lane: RequestLane | null;
     readonly accountKey?: string | null;
     readonly timeoutMs?: number | undefined;
+    readonly noDelta?: boolean;
   }): Promise<{ ok: true; value: T } | { ok: false; failure: Failure }> {
-    const { path, bodyJson, lane, accountKey = null, timeoutMs = this.opts.timeoutMs } = req;
+    const { path, bodyJson, lane, accountKey = null, timeoutMs = this.opts.timeoutMs, noDelta = false } = req;
     const reads = SINGLEFLIGHT_READS.has(path);
     const f = this.opts.fetch ?? (reads ? askOverOpenLine : fetch);
     const etagKey = reads ? `${path}\u0000${bodyJson}` : null;
     const startEpoch = accountKey === null ? 0 : (this.accountEpochs.get(accountKey) ?? 0);
-    const cached = etagKey === null ? undefined : this.etagReads.get(etagKey);
+    const cached = etagKey === null || noDelta ? undefined : this.etagReads.get(etagKey);
+    const wantDelta = cached !== undefined && MARKET_LISTS_KEPT.has(path) && Array.isArray(cached.value);
     let res: ReadAnswer;
     try {
       res = await f(new URL(path, this.opts.baseUrl), {
@@ -542,6 +620,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
           'content-type': 'application/json',
           ...(lane === null ? {} : { [VENUE_LANE_HEADER]: lane }),
           ...(cached ? { 'if-none-match': cached.etag } : {}),
+          ...(wantDelta ? { 'x-venue-rows-delta': '2' } : {}),
         },
         body: bodyJson,
         signal: AbortSignal.timeout(timeoutMs),
@@ -572,6 +651,90 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     }
     let text = '';
     let parsed: unknown;
+    const rowsBase = res.status === 200 ? res.headers.get('x-venue-rows-base') : null;
+    if (reused === null && rowsBase !== null) {
+      const recoverFull = (detail: string) => {
+        if (etagKey !== null) this.dropEtagRead(etagKey);
+        if (!noDelta) return this.post<T>({ ...req, noDelta: true });
+        return Promise.resolve({ ok: false as const, failure: { kind: 'error_after_send' as const, detail } });
+      };
+      if (!cached || rowsBase !== cached.etag || !Array.isArray(cached.value)) {
+        return recoverFull('HTTP 200 row delta base mismatch');
+      }
+      try {
+        text = await res.text();
+        const rawDelta: unknown = JSON.parse(text);
+        if (rawDelta === null || typeof rawDelta !== 'object' || Array.isArray(rawDelta)) {
+          return recoverFull('HTTP 200 row delta missing patch array');
+        }
+        const rawPatch: unknown = Reflect.get(rawDelta, 'patch');
+        const rawAsOf: unknown = Reflect.get(rawDelta, 'asOf');
+        if (!Array.isArray(rawPatch) || typeof rawAsOf !== 'string') {
+          return recoverFull('HTTP 200 row delta missing patch array');
+        }
+        const asOf = new Date(rawAsOf);
+        if (Number.isNaN(asOf.getTime())) {
+          return recoverFull('HTTP 200 row delta invalid asOf');
+        }
+        let reportedAt: Date | null | undefined;
+        const hasReportedAt = Object.hasOwn(rawDelta, 'reportedAt');
+        if (hasReportedAt) {
+          const rawReportedAt: unknown = Reflect.get(rawDelta, 'reportedAt');
+          if (rawReportedAt === null) reportedAt = null;
+          else if (typeof rawReportedAt === 'string') {
+            reportedAt = new Date(rawReportedAt);
+            if (Number.isNaN(reportedAt.getTime())) {
+              return recoverFull('HTTP 200 row delta invalid reportedAt');
+            }
+          } else {
+            return recoverFull('HTTP 200 row delta invalid reportedAt');
+          }
+        }
+        const nextValue = cached.value.slice();
+        for (const entry of rawPatch) {
+          if (!Array.isArray(entry) || entry.length !== 3) {
+            return recoverFull('HTTP 200 row delta malformed entry');
+          }
+          const idx: unknown = entry[0];
+          const kind: unknown = entry[1];
+          const rawEntry: unknown = entry[2];
+          if (typeof idx !== 'number' || !Number.isInteger(idx) || idx < 0 || idx >= nextValue.length) {
+            return recoverFull('HTTP 200 row delta index out of range');
+          }
+          if (kind === 1 && rawEntry !== null && typeof rawEntry === 'object' && !Array.isArray(rawEntry)) {
+            const prev = nextValue[idx];
+            if (prev === null || typeof prev !== 'object' || Array.isArray(prev)) {
+              return recoverFull('HTTP 200 field patch target not object');
+            }
+            const patchObj = fastDecodeFieldPatch(rawEntry) ?? decodeVenueWire<Record<string, unknown>>(rawEntry);
+            nextValue[idx] = { ...prev, ...patchObj };
+          } else if (kind === 0) {
+            nextValue[idx] = decodeVenueWire<unknown>(rawEntry);
+          } else {
+            return recoverFull('HTTP 200 row delta unknown patch kind');
+          }
+        }
+        const frozenValue = lastingWire(nextValue);
+        const rawVenueId: unknown = Reflect.get(rawDelta, 'venueId');
+        const rawAccount: unknown = Reflect.get(rawDelta, 'account');
+        reused = {
+          ...(typeof rawVenueId === 'string' ? { venueId: rawVenueId } : {}),
+          ...(typeof rawAccount === 'string' ? { account: rawAccount } : {}),
+          value: frozenValue,
+          asOf,
+          ...(hasReportedAt ? { reportedAt } : {}),
+        };
+        if (etagKey !== null) {
+          this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: reused, size: cached.size });
+        }
+      } catch (err) {
+        return recoverFull(
+          err instanceof SyntaxError
+            ? 'the row delta is not JSON'
+            : `the row delta did not parse: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
     if (reused === null) {
       try {
         text = await res.text();
