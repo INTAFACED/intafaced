@@ -1,225 +1,115 @@
-// Exact single-runner bisect of f0e5205124^ (0aa753c5d7) vs f0e5205124 (#20032) vs 9b90c95690 vs 325da112be (main)
-// Plus an untimed diagnostic pass that logs every getBoundingClientRect call (element, aria-label, duration, caller stack).
-const fs = await import('node:fs');
-const os = await import('node:os');
-const path = await import('node:path');
+// Fair same-runner A vs B vs C (3f162a8987) vs D (HEAD) time.mjs benchmark (lit + unlit + Markets/Desktop regression checks + unit tests + first-files guard)
 const { spawnSync } = await import('node:child_process');
-const { pathToFileURL } = await import('node:url');
-const { chromium } = await import('@playwright/test');
-const { believes, livePrices, openBrowser, readRecording, replay } = await import(pathToFileURL(path.resolve('apps/customer/speed/replay.mjs')).href);
-const { press, SCREENS, SIZES } = await import(pathToFileURL(path.resolve('apps/customer/speed/screens.mjs')).href);
+const fs = await import('node:fs');
+const path = await import('node:path');
 
-const outDir = kit.here.out;
-const cpu = os.cpus()[0]?.model ?? 'unknown';
-const dist = path.resolve('apps/customer/dist');
-const TARGETS = [
-  { key: 'pre20032', sha: '0aa753c5d7b0ea14704c9d1b08c657e9f8853d13' },
-  { key: 'at20032', sha: 'f0e52051248d8131ac4acb731eb3654174b61d8d' },
-  { key: 'at9b90', sha: '9b90c956905a085af13d883e40142cfe376953aa' },
-  { key: 'main', sha: kit.here.sha },
+const A_SHA = '4d6aaa7d016a01bfde6f32490663e543bbb3e991';
+const B_SHA = '62c5b8b0b5b0341424c89467bd19e421c95c89fb';
+const C_SHA = '3f162a8987a68926b3206a1453bd7ca4eb6acd22';
+const REPO_URL = 'https://github.com/INTAFACED/intafaced.git';
+const TMP = process.env.RUNNER_TEMP || '/var/tmp';
+const distDir = (tag) => path.join(TMP, `dist-${tag}`);
+
+const cleanEnv = { ...process.env };
+delete cleanEnv.LOCAL_STACK_FAST_FRONT;
+delete cleanEnv.VITE_LOCAL_TEST;
+delete cleanEnv.INTAFACED_LOCAL_STACK_BUILD;
+
+function sh(cmd, args, opts = {}) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 180_000, env: cleanEnv, ...opts });
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}):\n${(r.stderr || r.stdout || '').slice(-1800)}`);
+  return r.stdout;
+}
+
+const cpuModel = fs.readFileSync('/proc/cpuinfo', 'utf8').match(/^model name\s*:\s*(.+)$/m)?.[1]?.trim() ?? 'unknown';
+const D_SHA = sh('git', ['rev-parse', 'HEAD']).trim();
+print(`CPU: ${cpuModel} | A=${A_SHA.slice(0, 10)} B=${B_SHA.slice(0, 10)} C=${C_SHA.slice(0, 10)} D=${D_SHA.slice(0, 10)}`);
+
+// 1. Unit tests on D
+sh('pnpm', ['--filter', '@intafaced/customer', 'exec', 'vitest', 'run',
+  'src/next/live/store.test.ts',
+  'src/next/live/services.test.ts',
+  'src/features/trade/venue/shared-read.test.ts',
+  'src/next/frame/last.test.ts',
+  'src/next/frame/last-ways.test.ts',
+  'src/app/boot.test.ts',
+  'src/next/ui/phone/behind-sheet.test.tsx',
+]);
+print('UNIT TESTS D PASS');
+
+function buildCurrent(tag) {
+  sh('pnpm', ['--filter', '@intafaced/customer', 'build']);
+  const dest = distDir(tag);
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.cpSync('apps/customer/dist', dest, { recursive: true });
+}
+
+buildCurrent('D');
+const ffD = sh('node', ['apps/customer/deployment/first-files.mjs']);
+print('=== FIRST-FILES D ===\n' + ffD.trim());
+sh('node', ['--test', 'apps/customer/deployment/first-files.node-test.mjs']);
+print('FIRST-FILES GUARD D PASS');
+// Print phone-fast asset size if present
+const fastFiles = fs.readdirSync(path.join(distDir('D'), 'assets')).filter((f) => f.startsWith('phone-fast-'));
+for (const f of fastFiles) {
+  const b = fs.readFileSync(path.join(distDir('D'), 'assets', f));
+  const zlib = await import('node:zlib');
+  const br = zlib.brotliCompressSync(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 10 } }).length;
+  print(`FAST ASSET: ${f} raw=${b.length}B br=${br}B`);
+}
+
+for (const [tag, sha] of [['C', C_SHA], ['B', B_SHA], ['A', A_SHA]]) {
+  sh('git', ['fetch', '--depth=1', REPO_URL, sha]);
+  sh('git', ['checkout', '--force', sha]);
+  buildCurrent(tag);
+}
+sh('git', ['checkout', '--force', D_SHA]);
+
+function runTime(dist, args) {
+  const out = sh('node', ['apps/customer/speed/time.mjs', '--dist', dist, '--runs', '1', ...args, '--files'], { timeout: 90_000 });
+  const lines = out.split('\n');
+  const row = lines.find((l) => /^(laptop|phone)\s/.test(l) && !/stands\s+all there/.test(l));
+  if (!row) throw new Error('No row in time.mjs:\n' + out.slice(0, 600));
+  const nums = row.trim().match(/\d+/g).slice(-12).map(Number);
+  const [stands, allThere, fp, lcp, waits, readCode, running, gc, layout, waitsAns] = nums;
+  let files = 0, fileB = 0, apis = 0, apiB = 0;
+  for (const l of lines) {
+    const m = l.match(/^\s*\d+\s+(\d+|later)\s+ms\s+(\d+)\s+bytes\s+(\S+)/);
+    if (!m || m[1] === 'later') continue;
+    const b = Number(m[2]), u = m[3];
+    if (u.startsWith('/api/') || u.startsWith('/__test-wallet')) { apis++; apiB += b; }
+    else { files++; fileB += b; }
+  }
+  return { stands, allThere, fp, lcp, waits, readCode, running, gc, layout, waitsAns, files, fileKB: +(fileB / 1024).toFixed(1), apis, apiKB: +(apiB / 1024).toFixed(1) };
+}
+
+const CASES = [
+  { name: 'phone_home_cold_lit', args: ['--only', 'phone home', '--line', '10,90', '--slow', '3'] },
+  { name: 'phone_home_cold_unlit', args: ['--only', 'phone home', '--line', '10,90', '--slow', '3', '--unlit'] },
+  { name: 'phone_home_return_lit', args: ['--only', 'phone home', '--line', '10,90', '--slow', '3', '--again'] },
+  { name: 'phone_home_return_unlit', args: ['--only', 'phone home', '--line', '10,90', '--slow', '3', '--unlit', '--again'] },
+  { name: 'phone_markets_cold_unlit', args: ['--only', 'phone markets', '--line', '10,90', '--slow', '3', '--unlit'] },
+  { name: 'desktop_home_cold', args: ['--only', 'laptop home', '--line', '50,20'] },
 ];
 
-function runSync(cmd, args) {
-  const r = spawnSync(cmd, args, { stdio: 'pipe', encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}): ${(r.stderr || '').slice(-500)}`);
-  return r.stdout.trim();
-}
-print(`BISECT_HOST cpu="${cpu}" pre20032=${TARGETS[0].sha.slice(0, 10)} at20032=${TARGETS[1].sha.slice(0, 10)} main=${kit.here.sha.slice(0, 10)}`);
-
-const dirs = {};
-for (const t of TARGETS) {
-  const targetDir = `/tmp/bisect-dist-${t.key}`;
-  fs.rmSync(targetDir, { recursive: true, force: true });
-  if (t.sha === kit.here.sha) {
-    fs.cpSync(dist, targetDir, { recursive: true });
-  } else {
-    const t0 = Date.now();
-    runSync('git', ['fetch', '--depth=1', 'origin', t.sha]);
-    runSync('git', ['checkout', '-f', t.sha]);
-    runSync('pnpm', ['--filter', '@intafaced/customer', 'build']);
-    fs.cpSync(dist, targetDir, { recursive: true });
-    print(`Built ${t.key} (${t.sha.slice(0, 10)}) in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+const med = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+const results = {};
+const ORDERS = [
+  ['A', 'B', 'C', 'D'],
+  ['B', 'C', 'D', 'A'],
+  ['D', 'C', 'B', 'A'],
+];
+for (const c of CASES) {
+  results[c.name] = { A: [], B: [], C: [], D: [] };
+  for (let r = 0; r < 3; r++) {
+    for (const tag of ORDERS[r]) results[c.name][tag].push(runTime(distDir(tag), c.args));
   }
-  dirs[t.key] = targetDir;
-}
-
-function initMonitor() {
-  for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
-    if (kind) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
-  const hand = (window.__coin = { from: 0, at: null, answered: 0, rafAfter: null, changed: [], longTasks: [] });
-  const tick = (now) => {
-    if (hand.at !== null && hand.rafAfter === null && now >= hand.at) hand.rafAfter = now - hand.at;
-    requestAnimationFrame(tick);
+  const fmt = (tag) => {
+    const a = results[c.name][tag];
+    return `${med(a.map((x) => x.stands))}ms [${a.map((x) => x.stands).join(',')}] (all=${med(a.map((x) => x.allThere))} lcp=${med(a.map((x) => x.lcp))} w=${med(a.map((x) => x.waits))} rd=${med(a.map((x) => x.readCode))} run=${med(a.map((x) => x.running))} lay=${med(a.map((x) => x.layout))} ans=${med(a.map((x) => x.waitsAns))} ${med(a.map((x) => x.fileKB))}kB/${med(a.map((x) => x.files))}f ${med(a.map((x) => x.apis))}api)`;
   };
-  requestAnimationFrame(tick);
-  for (const kind of ['pointerdown', 'keydown'])
-    addEventListener(kind, (e) => { if (hand.at === null) hand.at = e.timeStamp; }, true);
-  try {
-    new PerformanceObserver((list) => {
-      for (const one of list.getEntries()) {
-        if (hand.at !== null && one.startTime >= hand.at) hand.answered = Math.max(hand.answered, one.duration);
-      }
-    }).observe({ type: 'event', durationThreshold: 16 });
-  } catch {}
-  try {
-    new PerformanceObserver((list) => {
-      for (const one of list.getEntries()) {
-        if (hand.at !== null && one.startTime + one.duration >= hand.at) hand.longTasks.push(Math.round(one.duration));
-      }
-    }).observe({ type: 'longtask' });
-  } catch {}
-  new MutationObserver(() => { if (hand.at !== null) hand.changed.push(performance.now()); }).observe(document, { childList: true, characterData: true, subtree: true });
+  print(`TIME ${c.name}:\n  A: ${fmt('A')}\n  B: ${fmt('B')}\n  C: ${fmt('C')}\n  D: ${fmt('D')}`);
 }
 
-const rec = readRecording();
-const screen = SCREENS.laptop.find((s) => s.name === 'home');
-const standsRx = screen.stands.map((s) => s.source);
-const browser = await openBrowser(chromium, { args: believes() });
-
-async function measureOne(distDir, sequenceMode, probeRects) {
-  const server = await replay({ dist: distDir, recording: rec, now: Date.now, wait: 40 });
-  const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
-  const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
-  const page = await ctx.newPage();
-  const prices = livePrices(page, rec, Date.now);
-  await prices.ready;
-  const cdp = await ctx.newCDPSession(page);
-  await cdp.send('Performance.enable');
-  await page.addInitScript(initMonitor);
-  await page.goto(screen.path, { waitUntil: 'commit' });
-  await page.waitForFunction((rxs) => rxs.every((r) => new RegExp(r).test(document.body?.innerText ?? '')), standsRx, { timeout: 30_000 });
-  await page.waitForTimeout(2600);
-
-  if (sequenceMode === 'afterTabs') {
-    for (const tab of ['Markets', 'Money', 'Activity', 'Home']) {
-      await press(page, [tab, { role: 'tab', name: tab }], 'laptop');
-      await page.waitForTimeout(450);
-    }
-  }
-
-  if (probeRects) {
-    await page.evaluate(() => {
-      window.__rectLog = [];
-      const orig = Element.prototype.getBoundingClientRect;
-      Element.prototype.getBoundingClientRect = function () {
-        const t0 = performance.now();
-        const r = orig.call(this);
-        const dt = performance.now() - t0;
-        if (window.__coin && window.__coin.at !== null && dt >= 0.4) {
-          const st = (new Error().stack || '').split('\n').slice(1, 5).map((s) => s.trim().replace(/http:\/\/[^/]+\/assets\//g, '')).join(' <- ');
-          window.__rectLog.push({
-            at: Math.round(t0 - window.__coin.at),
-            dt: Number(dt.toFixed(2)),
-            tag: this.tagName,
-            cls: String(this.className || '').slice(0, 40),
-            aria: this.getAttribute('aria-label') || this.getAttribute('role') || '',
-            stack: st,
-          });
-        }
-        return r;
-      };
-    });
-  }
-
-  const doPress = async (step) => {
-    for (const kind of ['marks', 'book', 'trades']) prices.next(kind);
-    await page.waitForTimeout(250);
-    const m0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-    await page.evaluate(() => {
-      Object.assign(window.__coin, { from: performance.now(), at: null, answered: 0, rafAfter: null, changed: [], longTasks: [] });
-      if (window.__rectLog) window.__rectLog.length = 0;
-    });
-    const ok = await press(page, step, 'laptop');
-    await page.waitForFunction(() => {
-      const h = window.__coin;
-      const base = h.at ?? h.from;
-      const elapsed = performance.now() - base;
-      if (elapsed < 450) return false;
-      if (elapsed >= 2000) return true;
-      const last = h.changed.length ? h.changed[h.changed.length - 1] : base;
-      return performance.now() - last >= 400;
-    }, undefined, { polling: 40, timeout: 4000 }).catch(() => {});
-    const m1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-    const { h, rectLog, lensCount } = await page.evaluate(() => ({
-      h: window.__coin,
-      rectLog: window.__rectLog || null,
-      lensCount: document.querySelectorAll('.lens').length,
-    }));
-    const at = h.at ?? h.from;
-    let still = at;
-    for (const one of h.changed) if (one >= at && one - still <= 400) still = one;
-    const respMs = h.answered > 0 ? Math.round(h.answered) : Math.round(h.rafAfter ?? 0);
-    const doneMs = Math.max(respMs, Math.round(still - at));
-    return {
-      ok: ok && h.at !== null,
-      respMs,
-      doneMs,
-      cpuMs: Math.round((m1.TaskDuration - m0.TaskDuration) * 1000),
-      layoutMs: Math.round((m1.LayoutDuration - m0.LayoutDuration) * 1000),
-      recalcMs: Math.round((m1.RecalcStyleDuration - m0.RecalcStyleDuration) * 1000),
-      scriptMs: Math.round((m1.ScriptDuration - m0.ScriptDuration) * 1000),
-      layouts: Math.round(m1.LayoutCount - m0.LayoutCount),
-      recalcs: Math.round(m1.RecalcStyleCount - m0.RecalcStyleCount),
-      lensCount,
-      rectLog,
-    };
-  };
-
-  const first = await doPress(['a coin', { role: 'button', name: /^Bitcoin\s*BTC/ }]);
-  await press(page, ['Close the coin', { role: 'button', name: 'Close' }, 'first'], 'laptop');
-  await page.waitForTimeout(350);
-  const nextSame = await doPress(['a coin again', { role: 'button', name: /^Bitcoin\s*BTC/ }]);
-  await press(page, ['Close the coin', { role: 'button', name: 'Close' }, 'first'], 'laptop');
-  await page.waitForTimeout(350);
-  const nextOther = await doPress(['another coin', { role: 'button', name: /^Ethereum\s*ETH/ }]);
-
-  await ctx.close();
-  await server.close();
-  return { first, nextSame, nextOther };
-}
-
-const data = { afterTabs: {}, direct: {} };
-for (const mode of ['afterTabs', 'direct']) for (const t of TARGETS) data[mode][t.key] = [];
-const keys = TARGETS.map((t) => t.key);
-
-for (let r = 0; r < 5; r++) {
-  const rot = [...keys.slice(r % keys.length), ...keys.slice(0, r % keys.length)];
-  for (const k of rot) data.afterTabs[k].push(await measureOne(dirs[k], 'afterTabs', false));
-  print(`afterTabs round ${r + 1}/5 done`);
-}
-for (let r = 0; r < 3; r++) {
-  const rot = [...keys.slice(r % keys.length), ...keys.slice(0, r % keys.length)];
-  for (const k of rot) data.direct[k].push(await measureOne(dirs[k], 'direct', false));
-  print(`direct round ${r + 1}/3 done`);
-}
-
-// Separate untimed diagnostic pass to pinpoint exact getBoundingClientRect callers on pre20032 vs at20032 vs main
-const diag = {};
-for (const k of ['pre20032', 'at20032', 'main']) {
-  diag[k] = await measureOne(dirs[k], 'afterTabs', true);
-}
-
-await browser.close();
-
-const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
-for (const mode of ['afterTabs', 'direct']) {
-  print(`\n=== BISECT ${mode} (${cpu}) ===`);
-  for (const which of ['first', 'nextSame', 'nextOther']) {
-    print(`  -- ${which} --`);
-    for (const t of TARGETS) {
-      const L = data[mode][t.key].map((x) => x[which]);
-      print(`    ${t.key.padEnd(9)} (${t.sha.slice(0, 10)}) resp=${String(med(L.map((x) => x.respMs))).padStart(3)}ms ${JSON.stringify(L.map((x) => x.respMs))} | done=${String(med(L.map((x) => x.doneMs))).padStart(3)}ms ${JSON.stringify(L.map((x) => x.doneMs))} | layouts=${med(L.map((x) => x.layouts))} lay=${med(L.map((x) => x.layoutMs))} rec=${med(L.map((x) => x.recalcMs))} scr=${med(L.map((x) => x.scriptMs))} lenses=${L[0].lensCount}`);
-    }
-  }
-}
-
-print('\n=== DIAG getBoundingClientRect >= 0.4ms (afterTabs first press) ===');
-for (const k of ['pre20032', 'at20032', 'main']) {
-  print(`  [${k}]`);
-  for (const e of diag[k].first.rectLog || []) {
-    print(`    +${e.at}ms dt=${e.dt}ms <${e.tag} class="${e.cls}" aria="${e.aria}"> | ${e.stack}`);
-  }
-}
-
-fs.writeFileSync(path.join(outDir, 'iso-coin-bisect.json'), JSON.stringify({ cpu, targets: TARGETS, data, diag }, null, 2));
-print('DONE iso-coin-bisect.json');
+fs.writeFileSync('/tmp/bench-exp-d2-time.json', JSON.stringify({ cpuModel, A_SHA, B_SHA, C_SHA, D_SHA, ffD, results }, null, 2));
+print('DONE bench-exp-d2-time');
