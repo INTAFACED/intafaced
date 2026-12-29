@@ -1,17 +1,10 @@
 const tl = await home('laptop'); const p = tl.page;
-const tab = n => p.getByRole('tab',{name:n, exact:true});
-await p.getByRole('tab', { name: 'Markets' }).click(); await tab('Shares').waitFor();
-const st = async () => p.evaluate(() => ({ url: location.pathname, sel: [...document.querySelectorAll('[role=tab][aria-selected=true]')].map(e=>e.textContent).slice(1,2) }));
-await tab('Shares').click(); await p.waitForTimeout(2000); await tab('All').click(); await p.waitForTimeout(2000); print('Shares then All keeps', await st());
-// group then a row at once
-await tab('Coins').click(); await p.waitForTimeout(1500);
-await tab('Shares').click(); await p.getByText('Samsung', {exact:true}).first().click(); await p.waitForTimeout(3000); print('Shares + press Samsung', await st());
-// two groups at once
-await tab('Coins').click(); await tab('Indexes').click(); await p.waitForTimeout(3000); print('Coins+Indexes', await st());
-// truly in one task, before any picture
-await p.evaluate(() => { const t = n => [...document.querySelectorAll('[role=tab]')].find(e=>e.textContent===n); t('Shares').click(); t('Metals').click(); }); await p.waitForTimeout(3000); print('one task Shares+Metals', await st());
-await p.evaluate(() => { const t = n => [...document.querySelectorAll('[role=tab]')].find(e=>e.textContent===n); t('Coins').click(); t('All').click(); }); await p.waitForTimeout(3000); print('one task Coins+All', await st());
-// group then a press on the form at the right
-await tab('Coins').click(); await p.waitForTimeout(1500);
-await tab('Shares').click(); await p.getByRole('button',{name:'Long', exact:true}).last().click().catch(e=>print('long',String(e).slice(0,80))); await p.waitForTimeout(3000); print('Shares + Long at once', await st(), (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(-400));
-await tl.snap('form-after-group');
+await p.getByRole('tab', { name: 'Markets' }).click(); const tab = n => p.getByRole('tab',{name:n, exact:true}); await tab('Shares').waitFor();
+const st = async () => p.evaluate(() => { const b=document.body.innerText.replace(/\s+/g,' '); const i=b.indexOf('Worth $'); return { url: location.pathname, group: [...document.querySelectorAll('[role=tab][aria-selected=true]')].map(e=>e.textContent)[1], form: i<0?null:b.slice(Math.max(0,i-60), i+120) }; });
+await tab('Coins').click(); await p.waitForTimeout(2000);
+// form opened in the same task as the group press: it must stay on its market
+await p.evaluate(() => { const t = [...document.querySelectorAll('[role=tab]')].find(e=>e.textContent==='Shares'); t.click(); [...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='Long').pop().click(); });
+await p.waitForTimeout(4000); print('one task Shares+Long', await st());
+await tl.snap('form-kept');
+const box = p.getByRole('textbox',{name:/Worth/}).first(); if (await box.isVisible().catch(()=>false)) { await box.fill('123'); }
+await tab('Metals').click(); await p.waitForTimeout(3000); print('form open, then Metals', await st(), 'typed still', await box.inputValue().catch(()=>null));
