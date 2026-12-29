@@ -172,6 +172,8 @@ async function inHead(entry: string, name: string): Promise<string> {
 export const deskFrame = (): Promise<string> => inHead('src/next/frame/first.ts', 'deskFrame');
 /** What holds the keys for its search. */
 export const deskKeys = (): Promise<string> => inHead('src/next/frame/keys.ts', 'deskKeys');
+/** Experimental thin interactive phone shell emitted as its own tiny script for phone loads only. */
+export const phoneFast = (): Promise<string> => inHead('src/next/frame/phone-fast.ts', 'phoneFast');
 
 export function walkAwayPage(env: Record<string, string | undefined>): Plugin {
   return ownPage(
@@ -194,7 +196,7 @@ export default defineConfig(({ mode }) => {
       noNodeBuiltins(),
       noAccountReader(),
       noDuplicateModules(),
-      pageBoot((script) => minifySync('boot.js', script).code, deskFrame, deskKeys),
+      pageBoot((script) => minifySync('boot.js', script).code, deskFrame, deskKeys, phoneFast),
       testBanner(env),
       hostDispatchReceipt(),
       walkAwayPage(env),

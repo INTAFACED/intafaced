@@ -228,7 +228,8 @@ export function read<T>(
         activeStop = one.subscribe(() => {
           follow();
           const snap = one.getSnapshot();
-          const urgent = (told.data === null && snap.data !== null) || (told.unsure === true && !snap.unsure);
+          // Only bypass REST_MS pacing when recovering authoritative state after sleep (`unsure: true -> false`).
+          const urgent = told.unsure === true && !snap.unsure && snap.data !== null;
           tellTogether(tell, urgent);
         });
         follow();

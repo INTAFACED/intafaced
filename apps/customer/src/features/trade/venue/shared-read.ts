@@ -841,15 +841,48 @@ function doubt(entry: Entry) {
 const justStarted = (entry: Entry, now: number): boolean =>
   entry.inFlight && now >= entry.startedAt && now - entry.startedAt < WAKE_COALESCE_MS;
 
-/** The page is seen again, or its line is back: nobody knows what happened to the account meanwhile, so all of it is asked for at once. */
-function lookAgain() {
+/** Critical authoritative account & live market keys refreshed immediately at 0 ms on wake from sleep. */
+const isCriticalWakeKey = (key: string): boolean =>
+  /^(?:p:|b:|o:|perps-account-summary:|markets|tickers|marks|venue-markets|venue-tickers)/i.test(key);
+const WAKE_STAGGER_MS = 350;
+let wakeStaggerTimer: ReturnType<typeof setTimeout> | undefined;
+const wakeDeferred = new Set<Entry>();
+const flushWakeDeferred = () => {
+  wakeStaggerTimer = undefined;
+  if (pageAway() || wakeDeferred.size === 0) {
+    wakeDeferred.clear();
+    return;
+  }
+  const now = Date.now();
+  const list = [...wakeDeferred];
+  wakeDeferred.clear();
+  batch(() => {
+    for (const entry of list) {
+      if (entry.subscribers.size === 0 || justStarted(entry, now)) continue;
+      restart(entry);
+    }
+  });
+};
+const wakeRestart = (entry: Entry, now: number, defer: boolean) => {
+  if (justStarted(entry, now)) return;
+  if (!defer || isCriticalWakeKey(entry.key)) {
+    wakeDeferred.delete(entry);
+    restart(entry);
+    return;
+  }
+  wakeDeferred.add(entry);
+  wakeStaggerTimer ??= setTimeout(flushWakeDeferred, WAKE_STAGGER_MS);
+};
+
+/** The page is seen again, or its line is back: nobody knows what happened to the account meanwhile, so critical reads fire at once and secondary reads stagger behind. */
+function lookAgain(stagger = false) {
   const now = Date.now();
   if (lookedSince <= now && now - lookedSince < VENUE_POLL_MS) return;
   lookedSince = now;
   const all = [...entries.values()].filter(({ key }) => isAccountKey(key));
   for (const entry of all) {
     doubt(entry);
-    if (!justStarted(entry, now)) restart(entry);
+    wakeRestart(entry, now, stagger);
   }
   for (const hear of Array.from(lookers)) hear();
 }
@@ -877,6 +910,9 @@ function watchTheLink(): () => void {
   const visibilityChanged = () => {
     if (pageAway()) {
       hiddenAt ??= Date.now();
+      clearTimeout(wakeStaggerTimer);
+      wakeStaggerTimer = undefined;
+      wakeDeferred.clear();
       for (const entry of entries.values()) {
         if (entry.timer !== undefined) {
           clearTimeout(entry.timer);
@@ -888,10 +924,10 @@ function watchTheLink(): () => void {
     }
     // shorter than the wait between two reads, nothing was missed
     batch(() => {
-      if (hiddenAt !== null && Date.now() - hiddenAt >= VENUE_POLL_MS) lookAgain();
+      if (hiddenAt !== null && Date.now() - hiddenAt >= VENUE_POLL_MS) lookAgain(true);
       hiddenAt = null;
-      resumeHidden();
-      catchUp();
+      resumeHidden(true);
+      catchUp(true);
     });
   };
   const page = typeof document === 'undefined' ? null : document;
@@ -899,19 +935,22 @@ function watchTheLink(): () => void {
   const stopLink = watchLink((event) => {
     if (event !== 'woke' && event !== 'online') return;
     batch(() => {
-      lookAgain();
-      catchUp();
+      lookAgain(true);
+      catchUp(true);
     });
   });
   const stopMoves = watchAccountMoves(readMoved);
   return () => {
+    clearTimeout(wakeStaggerTimer);
+    wakeStaggerTimer = undefined;
+    wakeDeferred.clear();
     stopMoves();
     page?.removeEventListener('visibilitychange', visibilityChanged);
     stopLink();
   };
 }
 
-function resumeHidden() {
+function resumeHidden(stagger = false) {
   const now = Date.now();
   for (const entry of entries.values()) {
     if (!entry.pausedHidden || entry.controller === null) continue;
@@ -919,7 +958,7 @@ function resumeHidden() {
     if (justStarted(entry, now)) continue;
     if (entry.parked && entry.live) {
       const left = standsFor(entry.live, entry);
-      if (left <= 0) restart(entry);
+      if (left <= 0) wakeRestart(entry, now, stagger);
       else park(entry, entry.live, left);
       continue;
     }
@@ -927,19 +966,19 @@ function resumeHidden() {
     const baseMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
     const waitMs = isNotOffered(failure) ? Math.max(baseMs, NOT_OFFERED_RETRY_MS) : baseMs;
     const dueIn = entry.goodAt === null ? 0 : entry.goodAt + waitMs - now;
-    if (dueIn <= 0) restart(entry);
+    if (dueIn <= 0) wakeRestart(entry, now, stagger);
     else entry.timer = setTimeout(entry.again, dueIn);
   }
 }
 
-function catchUp() {
+function catchUp(stagger = false) {
   const now = Date.now();
   for (const entry of entries.values()) {
     const { failure } = entry.snapshot;
     if (failure === null && (entry.goodAt === null || fresh(entry))) continue;
     expireIfOld(entry);
     if (justStarted(entry, now)) continue;
-    restart(entry);
+    wakeRestart(entry, now, stagger);
   }
 }
 

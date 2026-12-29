@@ -56,7 +56,15 @@ async function offer(): Promise<void> {
   opened = true;
   const other = chosenOf(walletNow.read().wallets, choice.read());
   // the wallet we made for them asks nothing to open: it signs nothing by itself, so nobody has to press for it. Another one is opened only when it asks nothing either.
-  if ((!other || (await letsIn(other))) && userId.read() === user) await wallet.connect(other ?? one);
+  if ((!other || (await letsIn(other))) && userId.read() === user) {
+    await wallet.connect(other ?? one);
+    const addr = connected();
+    if (user && addr) {
+      try {
+        localStorage.setItem(`intafaced.next.${user}.fast-wallet`, addr);
+      } catch {}
+    }
+  }
 }
 
 export const connected = (): string | null => walletNow.read().address?.toLowerCase() ?? null;
@@ -100,6 +108,11 @@ export async function use(one: DiscoveredWallet): Promise<'used' | 'declined' | 
   choice.set(isOurs(one) ? null : one.info.rdns);
   const address = connected();
   if (isOurs(one) && address) passkeyHere.set(address);
+  if (user && address) {
+    try {
+      localStorage.setItem(`intafaced.next.${user}.fast-wallet`, address);
+    } catch {}
+  }
   return 'used';
 }
 /** Waits until our service has told this page of the wallet that was made. */

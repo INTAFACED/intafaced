@@ -91,6 +91,7 @@ export const bootScript = (
   aroundPhone?: string,
   keys = '',
   roomFiles: Readonly<Record<string, readonly string[]>> = {},
+  fastFile = '',
 ) => `(function () {
   try {${askEarly}
   } catch (e) {}
@@ -230,6 +231,7 @@ export const bootScript = (
       asked: asked,${Object.keys(roomFiles).length ? `\n      roomFiles: is === 'phone' ? ${JSON.stringify(roomFiles)} : undefined,` : ''}
     });
   } catch (e) {}
+  ${fastFile ? `if (is === 'phone' && !held && !isNew) { var pf = document.createElement('script'); pf.src = ${JSON.stringify(fastFile)}; pf.async = true; pf.setAttribute('fetchpriority', 'high'); document.head.append(pf); }` : ''}
   // The film's link leads to the desk too, and one of them to its search. The welcome hears its own keys.
   if (!narrow && !isNew && (held ? seat !== null : is === 'desk')) try {
     ${keys}
@@ -446,6 +448,7 @@ export function pageBoot(
   small: (script: string) => string = (script) => script,
   frame = async (): Promise<string> => '',
   keys = async (): Promise<string> => '',
+  fast = async (): Promise<string> => '',
 ): Plugin {
   let base = '/';
   return {
@@ -487,6 +490,14 @@ export function pageBoot(
           return [r, [...found.scripts, ...found.sheets].map((name) => base + name)];
         }),
       );
+      const fastCode = await fast();
+      let fastFile = '';
+      if (fastCode) {
+        const fastSrc = small(`${fastCode}\nphoneFast();`);
+        const fastName = `assets/phone-fast-${createHash('sha256').update(fastSrc).digest('hex').slice(0, 10)}.js`;
+        this.emitFile({ type: 'asset', fileName: fastName, source: fastSrc });
+        fastFile = base + fastName;
+      }
       const source = small(
         bootScript(
           pages,
@@ -498,6 +509,7 @@ export function pageBoot(
           phones[0] && base + phones[0],
           await keys(),
           roomFiles,
+          fastFile,
         ),
       );
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
