@@ -1,4 +1,4 @@
-const Q=['1','12','122','1227','1227.0','1227.08','1,227.08','469.17','469','32','32.92','-32.92','3','8','8.18','0.2488','>500','>1000','>1,000','<1','<5','>32','>0.00995','sol >1000','sol 8.18','abc 5'];
+const Q=['29.95','29','31.43','31','19.14','19','0.75','1.49','1.48','0.86','1227','469.17','32.92','>29','>30','<0.5','0','today','29 dec','sol','bought 0.99'];
 const f = page.getByRole('textbox', { name: 'Filter activity' });
 const rows = async () => (await page.locator('.a-lines .a-line').allInnerTexts()).map(s=>s.replace(/\n+/g,' '));
 const empty = async () => (await page.locator('.a-lines .a-none').allInnerTexts()).join(' ').replace(/\n+/g,' ');
