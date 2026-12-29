@@ -1,4 +1,7 @@
-await page.getByRole('option',{name:/Take over a recorded trade/}).click(); await page.waitForTimeout(5000);
-await t.snap('07-recorded');
-print(page.url());
-print((await page.locator('body').innerText()).slice(0,900));
+await page.getByRole('button',{name:'Back to live'}).click(); await page.waitForTimeout(4000);
+await t.snap('08-back');
+print('size after', await page.getByLabel('Size', {exact:true}).first().inputValue(), page.url());
+print(__logs);
+print(await t.close('BTC'));
+await page.waitForTimeout(3000);
+await t.snap('09-closed');
