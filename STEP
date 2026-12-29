@@ -1,5 +1,8 @@
-const p = await open('phone');
-await p.snap('ph-rev2');
-await p.page.getByRole('button', { name: 'Hold to set the stop' }).click({ delay: 2500 }); await p.page.waitForTimeout(12000); await p.snap('ph-lost');
+const p = await home('phone'); globalThis.pl = [];
+await p.page.getByRole('button', { name: /^BTC1×/ }).first().click(); await p.page.waitForTimeout(3000);
+await p.page.getByRole('button', { name: 'Move auto-sell' }).click(); await p.page.waitForTimeout(2500);
+await p.page.getByRole('textbox').filter({visible:true}).first().fill('47170'); await p.page.waitForTimeout(2500);
+await p.page.getByRole('button', { name: 'Review', exact: true }).click(); await p.page.waitForTimeout(3500);
+await p.page.getByRole('button', { name: 'Hold to set the stop' }).click({ delay: 2500 }); await p.page.waitForTimeout(8000); await p.snap('ph-again');
 print(globalThis.pl.join('\n'));
-print('cut ' + globalThis.cut + ' ' + JSON.stringify((await kit.venueBook(user)).orders.map(o=>[o.trigger?.price, o.trigger?.state])));
+print(JSON.stringify((await kit.venueBook(user)).orders.map(o=>[o.trigger?.price, o.trigger?.state])));
