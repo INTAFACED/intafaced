@@ -33,7 +33,7 @@ import { cell } from './cell';
 import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
 import { readNoAnswer } from './orders/words';
-import { derive, has, LOADING, live, map, perKey, toldOnce, type Answer, type Get } from './store';
+import { derive, has, LOADING, live, map, perKey, perKeyLately, toldOnce, type Answer, type Get } from './store';
 import { standingSince } from './standing';
 import { together } from './together';
 
@@ -212,7 +212,7 @@ function makeMarket(state: VenueMarketState, own: Listed | undefined, away: bool
 }
 
 /** What anybody may read of one market. Null: it isn't listed, or the list isn't here yet. */
-export const publicState = perKey((symbol) =>
+export const publicState = perKeyLately((symbol) =>
   derive((get): VenueMarketState | null => {
     const now = get(states);
     return has(now) ? (byName(now.value.value.markets).get(symbol) ?? null) : null;
@@ -332,10 +332,10 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
   return { value, at, ...(day.late || (has(own) && own.late) ? { late: true } : {}) };
 });
 
-export const best = perKey((symbol) =>
+export const best = perKeyLately((symbol) =>
   read(`best:${symbol}`, (signal) => venue.read().bestPrices(symbol, signal), VENUE_POLL_MS, liveBest(symbol), undefined, true),
 );
-const tape = perKey((symbol) =>
+const tape = perKeyLately((symbol) =>
   read(
     `venue-tape:${symbol}`,
     (signal) => venue.read().trades(symbol, TAPE_ROWS, signal),
@@ -346,11 +346,11 @@ const tape = perKey((symbol) =>
   ),
 );
 /** Since when its trades stand still although the rest of the market may move; null while they come in. */
-const standing = perKey((symbol) => standingSince(tape(symbol)));
+const standing = perKeyLately((symbol) => standingSince(tape(symbol)));
 
 const QUARTER_MS = 15 * 60_000;
 /** The candles of the last day: where the venue doesn't say the day's high and low, they do. */
-const quarters = perKey((symbol) => candleRead(symbol, '15m'));
+const quarters = perKeyLately((symbol) => candleRead(symbol, '15m'));
 
 export const asKnown = <T>(one: Known<T>): Answer<T> => {
   if (one.is === 'known') return { value: one.value, at: one.at };
@@ -422,7 +422,7 @@ export const inFront = (): MarketId | null => {
 };
 
 /** One market's prices, for the one in front of the person with the best bid and ask of the live book and the newest print. */
-export const quote = perKey((market): Live<Quote> =>
+export const quote = perKeyLately((market): Live<Quote> =>
   live(
     () => market,
     (get) => {
@@ -458,7 +458,7 @@ export const quote = perKey((market): Live<Quote> =>
 
 // ---------------------------------------------------------------- the book, the prints and the candles
 
-const wholeBook = perKey((symbol) =>
+const wholeBook = perKeyLately((symbol) =>
   read(
     `venue-book:${symbol}`,
     (signal) => venue.read().book(symbol, BOOK_DEPTH, signal),
@@ -477,12 +477,12 @@ export const depth = (market: MarketId, fresh = false): Pick<Book, 'bids' | 'ask
 };
 /** What rests far from the price is there to look at: often enough to see a wall come or go. Where nobody offers it, seldom asked. */
 const WIDE_MS = 5_000;
-const wideBook = perKey((key) => {
+const wideBook = perKeyLately((key) => {
   const [symbol = '', figures = ''] = key.split(' ');
   const load = (signal: AbortSignal) => api.read().rest('/venue/book', venueBookReadSchema, { query: { symbol, figures }, signal });
   return read(`next-wide-book:${key}`, load, WIDE_MS, undefined, 60_000, true);
 });
-const bookOf = perKey((key): Live<Book> => {
+const bookOf = perKeyLately((key): Live<Book> => {
   const [market = '', group = ''] = key.split(' ');
   return live(
     () => key,
@@ -502,7 +502,7 @@ const bookOf = perKey((key): Live<Book> => {
       }),
   );
 });
-const frontBookOf = perKey((key): Live<Book> => {
+const frontBookOf = perKeyLately((key): Live<Book> => {
   const [market = ''] = key.split(' ');
   return watchFront(market, bookOf(key));
 });
@@ -513,7 +513,7 @@ export const book = (market: MarketId, group?: Dec, beside?: boolean): Live<Book
   return frontBookOf(key);
 };
 
-const printsOf = perKey((market): Live<readonly Print[]> =>
+const printsOf = perKeyLately((market): Live<readonly Print[]> =>
   live(
     () => market,
     (get) => {
@@ -532,7 +532,7 @@ const printsOf = perKey((market): Live<readonly Print[]> =>
     },
   ),
 );
-const frontPrintsOf = perKey((market): Live<readonly Print[]> => watchFront(market, printsOf(market)));
+const frontPrintsOf = perKeyLately((market): Live<readonly Print[]> => watchFront(market, printsOf(market)));
 
 export const prints = (market: MarketId): Live<readonly Print[]> => {
   named(market);
@@ -579,14 +579,16 @@ const pastOf = perKey((step) =>
     MOST_PAST_MARKETS,
   ),
 );
+/** One sum asks for every market somebody traded, at several steps. One that nobody watches holds no prices. */
+const MOST_PASTS = 100;
 /**
  * What a market cost for a sum or a line about the past: further back than a chart asks. A page asks for twenty markets at once, and they come in
  * one answer; one that isn't in it comes as its own candles, after all that a person looks at.
  */
-export const pastPrices = perKey((key) => {
+export const pastPrices = perKeyLately((key) => {
   const [symbol = '', step = ''] = key.split(' ');
   return toldOnce(read(`next-past:${key}`, (signal) => pastOf(step)(symbol, signal), PAST_MS));
-});
+}, MOST_PASTS);
 /** The newest candle with the price of now in it. */
 function upToNow(rows: readonly Candle[], price: Dec | null | undefined): readonly Candle[] {
   const last = rows[rows.length - 1];
@@ -620,7 +622,7 @@ function candlesIn(one: Reading<{ value: VenueCandle[] }>): Answer<VenueCandle[]
   const now = answered(one);
   return !has(now) && now.missing === 'unread' && one.failure !== null && readNoAnswer(one.failure) ? { ...now, why: CANDLES_LATE } : now;
 }
-const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boolean> } => {
+const candlesOf = perKeyLately((key): Live<readonly Candle[]> & { older(): Promise<boolean> } => {
   const [symbol = '', step = ''] = key.split(' ');
   let before: readonly Candle[] = [];
   let source: readonly VenueCandle[] = [];

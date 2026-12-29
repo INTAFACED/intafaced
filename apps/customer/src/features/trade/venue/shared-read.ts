@@ -85,6 +85,11 @@ export { READ_STALE };
 
 const entries = new Map<string, Entry>();
 const answers = new WeakMap<object, Entry>();
+/**
+ * Goes up with every change of what `readSnapshot` or `asOfOf` says, about any read, and before anybody is told. While it stands still nobody has to ask
+ * them again. Whoever writes a `snapshot` or an `asOf`, or adds or removes an entry, raises it in the same breath.
+ */
+export const readChanges = { count: 0 };
 const confirmedCancels = new Map<string, Map<string, { expiresAt: number; fastRetries: number }>>();
 const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined, live: false };
 
@@ -319,6 +324,7 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
       created.asOf = stampOf(data);
       if (typeof data === 'object' && data !== null) answers.set(data, created);
     }
+    readChanges.count += 1;
     entry = created;
   }
   const own = entry;
@@ -364,7 +370,10 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
     own.live?.stop();
     own.live = null;
     own.paint.drop();
-    if (entries.get(key) === own) entries.delete(key);
+    if (entries.get(key) === own) {
+      entries.delete(key);
+      readChanges.count += 1;
+    }
     if (entries.size > 0) return;
     paceStartsAfresh();
     unlink?.();
@@ -582,6 +591,7 @@ clearsWithAccount((owner) => {
     });
     entry.snapshot = { data: null, failure: null, reload, live: false };
   }
+  readChanges.count += 1;
   for (const entry of emptied) restart(entry);
   return () => {
     for (const entry of emptied) {
@@ -948,6 +958,7 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   if (next === before.data && nextFailure === before.failure && live === (before.live === true) && unsure === (before.unsure === true)) {
     if (stamp !== null && stamp !== entry.asOf) {
       stampWith(entry, stamp);
+      readChanges.count += 1;
       for (const clock of entry.clocks) clock();
     }
     return;
@@ -955,6 +966,7 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   stampWith(entry, stamp);
   if (typeof next === 'object' && next !== null) answers.set(next, entry);
   entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live, lastSaid, ...(unsure ? { unsure } : {}) };
+  readChanges.count += 1;
   for (const listener of entry.listeners) listener();
   for (const clock of entry.clocks) clock();
   askRecordAfterFill(entry.key, before.data, next);
@@ -980,13 +992,19 @@ function stampWith(entry: Entry, stamp: string | null) {
 
 const stampOf = (data: unknown) => (plain(data) && typeof data.asOf === 'string' ? data.asOf : null);
 
+/** When the figures of this answer were last said to be so: the time of the read it came from, which moves on while they stay the same. */
+export function asOfOf(answer: { asOf: string } | null | undefined, entry = answer ? answers.get(answer) : undefined): string | null {
+  if (!answer) return null;
+  return entry && entry.snapshot.data === answer && entry.asOf ? entry.asOf : answer.asOf;
+}
+
 /** The clock of the read an answer came from: it moves on while the figures stay the same. */
 export function clockOf(
   answer: { asOf: string } | null | undefined,
   entry = answer ? answers.get(answer) : undefined,
 ): { asOf(): string | null; watch(changed: () => void): () => void } {
   return {
-    asOf: () => (answer ? (entry && entry.snapshot.data === answer && entry.asOf ? entry.asOf : answer.asOf) : null),
+    asOf: () => asOfOf(answer, entry),
     watch(changed) {
       if (!entry) return () => undefined;
       entry.clocks.add(changed);
