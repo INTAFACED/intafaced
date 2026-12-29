@@ -1,20 +1,12 @@
-const f = page.getByRole('button',{name:/^Futures/}).filter({visible:true});
-await f.nth(0).scrollIntoViewIfNeeded(); await f.nth(0).click(); await page.waitForTimeout(500);
-const section = f.first().locator('xpath=ancestor::section[1]');
-const txt = await section.evaluate(el=>[...el.querySelectorAll('*')].filter(e=>/^0G, /.test(e.textContent)&&!e.children.length).map(e=>e.textContent));
-for (const s of txt) { const a=s.split(', '); print('count', a.length, 'unique', new Set(a).size, 'sorted', JSON.stringify(a)===JSON.stringify([...a].sort((x,y)=>x.localeCompare(y,'en')))); }
-await page.mouse.move(1240,800); await page.mouse.wheel(0,2000); await page.waitForTimeout(800);
-print(await t.snap('19911-row0-scrolled'));
-await f.nth(0).click(); await page.waitForTimeout(300);
-print('closed', await f.nth(0).getAttribute('aria-expanded'));
-await page.setViewportSize({width:810,height:1080}); await page.waitForTimeout(1500);
-await f.nth(0).scrollIntoViewIfNeeded(); await f.nth(2).click(); await page.waitForTimeout(500);
-await f.nth(2).scrollIntoViewIfNeeded(); await page.mouse.move(400,800); await page.mouse.wheel(0,600); await page.waitForTimeout(800);
-print((await section.innerText()).replace(/\s+/g,' '));
-print(await t.snap('19911-810'));
-await page.setViewportSize({width:1440,height:900});
-const ph = await home('phone');
-await ph.go('/money'); await ph.page.waitForTimeout(2000);
-const pf = ph.page.getByRole('button',{name:/^Futures/}).filter({visible:true});
-print('phone futures rows', await pf.count(), 'headline', await ph.page.getByText('What trading costs you').count());
-print(await ph.snap('19911-phone'));
+const ph = await home('phone'); const p = ph.page;
+await p.goto(new URL('/coin/BTC', p.url()).href); await p.waitForTimeout(4000);
+const openForm = async () => { await p.getByRole('button',{name:'Tell me at a price'}).filter({visible:true}).first().tap(); await p.getByRole('dialog').last().getByRole('button',{name:'Set it'}).waitFor(); };
+for (const chip of ['+5%','−5%']) {
+  await openForm(); const d = p.getByRole('dialog').last();
+  await d.getByRole('button',{name:chip}).tap();
+  await d.getByRole('button',{name:'Set it'}).tap();
+  await d.getByText('Your alert is set').waitFor();
+  await d.getByRole('button',{name:'Done'}).tap(); await p.waitForTimeout(1000);
+}
+await openForm();
+print((await p.getByRole('dialog').last().innerText()).replace(/\s+/g,' '));
