@@ -1,3 +1,5 @@
-const got=[]; const h=async r=>{ if(r.status()>=400){let b=''; try{b=(await r.text()).slice(0,200)}catch{}; got.push(r.status()+' '+r.url().replace(/^https?:\/\/[^/]+/,'').split('?')[0].slice(0,120)+' '+b.replace(/0x[0-9a-fA-F]{8,}/g,'0x…'))}}; page.on('response',h);
-for (const room of ['/activity','/markets','/home','/money']) { await t.go(room).catch(e=>print(room,e.message)); await page.waitForTimeout(4000); await t.snap('17'+room.slice(1)); const x=(await page.locator('body').innerText()).split('\n').filter(l=>/didn.t load|couldn.t|can.t be read|something went wrong|unavailable|NaN|undefined/i.test(l)); print(room, x.slice(0,6)); }
-page.off('response',h); print([...new Set(got)].slice(0,10));
+const got=[]; const h=async r=>{ if(r.status()===412){let b=''; try{b=(await r.text()).slice(0,300)}catch{}; got.push(r.url().replace(/^https?:\/\/[^/]+/,'').split('?')[0].slice(0,100)+' '+b.replace(/0x[0-9a-fA-F]{8,}/g,'0x…'))}}; page.on('response',h);
+await page.goto(page.url().replace(/\/[^/]*$/,'/home')); await t.settle(); await page.waitForTimeout(5000);
+await t.snap('18-home');
+await t.go('/money'); await page.waitForTimeout(5000);
+page.off('response',h); print([...new Set(got)].slice(0,8));
