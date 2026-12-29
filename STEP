@@ -8,7 +8,7 @@ const look = async (tt) => tt.page.evaluate(() => [...document.querySelectorAll(
 }));
 const room = async (tt, path, name) => {
   await tt.go(path).catch((e) => print(name, 'go', e.message.slice(0, 150)));
-  await tt.draws(60).catch(() => {});
+  await tt.page.waitForTimeout(1500);
   print(name, 'first', await look(tt));
   await tt.snap(name);
   const boxes = tt.page.locator('.lens:visible');
@@ -18,7 +18,7 @@ const room = async (tt, path, name) => {
     const last = (await tabs.count()) - 1;
     for (const k of [last, 0]) {
       await tabs.nth(k).click({ timeout: 4000 }).catch((e) => print(name, 'press', b, k, e.message.split('\n')[0]));
-      await tt.draws(60).catch(() => {});
+      await tt.page.waitForTimeout(1500);
     }
     print(name, 'after pressing switch', b, await look(tt));
   }
