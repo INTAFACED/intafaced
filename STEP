@@ -1,5 +1,5 @@
-await page.keyboard.press('Enter');
-await t.draws(30); await page.waitForTimeout(2000);
-await t.snap('review-tsla');
-print((await page.locator('[role=dialog]').allInnerTexts()).join('\n').slice(0,1500));
-print((await page.locator('button:visible').allInnerTexts()).filter(x=>/long|short|place|confirm|send/i.test(x)).join(' | '));
+print((await page.locator('body').innerText()).slice(-700));
+await page.getByRole('button',{name:/^Confirm/}).last().click().catch(e=>print(e.message.slice(0,200)));
+await page.waitForTimeout(4000);
+await t.snap('tsla-open');
+print((await page.locator('body').innerText()).slice(-900));
