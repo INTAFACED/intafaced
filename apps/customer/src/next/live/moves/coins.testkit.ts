@@ -28,7 +28,8 @@ const lost = { ok: false as const, reason: 'uncertain' as const, message: 'the c
 const says = (code: string, message: string) => ({ ok: false as const, reason: 'refused' as const, status: 422, code, message });
 const BPS = dec('10000')!;
 
-export type QuoteFault = 'cut' | 'fee unknown' | 'own fee unknown' | 'fill unknown' | 'thin' | 'no connection' | Partial<ConvertQuote>;
+export type QuoteFault =
+  'cut' | 'fee unknown' | 'own fee unknown' | 'fill unknown' | 'thin' | 'no connection' | 'too small' | Partial<ConvertQuote>;
 export type AcceptFault = 'cut' | 'other key' | 'other order' | 'other signer' | 'other exchange' | 'refused';
 export type SubmitFault = 'cut before' | 'cut after' | 'silent' | 'refused' | 'half' | 'nothing' | 'blind';
 interface Row {
@@ -207,6 +208,7 @@ export function world() {
       const fault = state.quote;
       if (fault === 'cut') return lost;
       if (fault === 'no connection') return says('trade.wallet_connection_none', 'prove the wallet first');
+      if (fault === 'too small') return says('trade.convert_amount_too_small', 'too small: the smallest order is 10 USDC');
       const kept = rows.get(`convert:${body.owner}:${body.quoteKey}`);
       if (kept && (kept.quote.from !== body.from || kept.quote.to !== body.to || kept.quote.spend !== body.amount))
         return says('trade.convert_quote_key_reused', 'this name already priced something else');

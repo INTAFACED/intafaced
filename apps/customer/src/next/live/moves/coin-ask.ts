@@ -238,6 +238,21 @@ function sell({ give, amount, pair, best, limit }: Typed, facts: AskFacts): Swap
   return told('sell', size > ZERO ? size : least, pair, facts, draft, least, problems);
 }
 
+/**
+ * Why our service would turn this purchase down as too small, judged as it judges it: at the worst price. The amount it names buys one step
+ * more than the smallest order, in whole dollars, so that it still goes when the price has moved a little by the time somebody typed it.
+ */
+export function tooSmallToBuy(size: Scaled, pair: ConvertPair, { ask, limit }: Pick<Around, 'ask' | 'limit'>): Refusal | null {
+  const [min, best, worst] = [dec(pair.minOrderNotional), dec(ask), dec(limit)];
+  if (min === null || best === null || worst === null || best <= ZERO || worst <= ZERO) return null;
+  if (mul(size, worst, 'ceil') >= min) return null;
+  const goes = upTo(mul(add(leastOf(pair, best), dec(pair.lotSize) ?? ZERO), worst, 'ceil'), '1');
+  return refusal(
+    'next.too_small',
+    `Too small: the exchange takes orders from ${shown(str(min))} ${pair.quote}, and ${pair.base} goes in steps of ${shown(pair.lotSize)}. Type ${shown(str(goes))} ${pair.quote} or more.`,
+  );
+}
+
 const NO_EXITS = 'A coin gets its stop and its target once it is yours. Leave them out, and set them then.';
 export interface Sized {
   readonly side: CoinSide;
@@ -286,6 +301,8 @@ export function sizeOf(draft: CoinDraft, pair: ConvertPair, { around, have }: As
   if (size === null) return cant('Say how much in dollars or in the coin: a coin has no stop to count a risk from.');
   if (draft.size.in === 'base' && size !== amount)
     return refusal('next.off_step', `${pair.base} goes in steps of ${shown(pair.lotSize)}. Type ${shown(str(size))} instead.`);
+  const small = tooSmallToBuy(size, pair, around);
+  if (small) return small;
   return size > ZERO
     ? { side: 'buy', size, ...(draft.size.in === 'quote' ? { within: amount } : {}) }
     : refusal('next.too_small', `That is less than one step of ${shown(pair.lotSize)} ${pair.base}.`);

@@ -36,7 +36,7 @@ import { arrived, heldBack } from '../orders/holds';
 import { isVenueOrderWorking } from '../orders/order-status';
 import { nearStep } from '../orders/so-far';
 import { ANOTHER_ACCOUNT, bothFirst, clock, feeFirst, notSent, refusedAs, shown, waitsForPrices, type Refusal } from '../orders/words';
-import { PAUSED, sizeOf, swapOf, waitingFor, wayOf, type AskFacts, type Sized } from './coin-ask';
+import { PAUSED, sizeOf, swapOf, tooSmallToBuy, waitingFor, wayOf, type AskFacts, type Sized } from './coin-ask';
 import {
   apartWords,
   estimate,
@@ -467,6 +467,17 @@ export function createCoins(deps: CoinsDeps) {
     }
   }
 
+  /** A purchase that is too small, by what is known this moment. Null: it isn't, or nobody can say yet. */
+  function smallNow(draft: CoinDraft): Refusal | null {
+    if (draft.do !== 'open') return null;
+    const pairs = glance.pairs();
+    const pair = 'why' in pairs || pairs.paused ? undefined : pairs.pairs.find((one) => one.symbol === draft.market);
+    const have = pair && glance.have(pair);
+    if (!pair || !have || 'why' in have || have.dollars <= ZERO) return null;
+    const sized = sizeOf(draft, pair, { around: glance.around(pair, 'buy'), have });
+    return isRefusal(sized) && sized.refused === 'next.too_small' ? sized : null;
+  }
+
   async function reviewNow(asked: Draft): Promise<Reviewed | Refused> {
     // Fixed here: what a screen does to its own draft afterwards changes nothing that was reviewed.
     const draft = frozen(structuredClone(asked));
@@ -478,6 +489,9 @@ export function createCoins(deps: CoinsDeps) {
     const stands = accountTurn(owner);
     const up = status();
     if (!up) return AWAY;
+    // Nobody allows trading for an order that is too small to go.
+    const small = smallNow(draft);
+    if (small) return small;
     // What has to be allowed first is offered with the refusal: a screen shows no other step beside it.
     if ('needs' in chooseSigner('place_order', owner, session()))
       return tradingFirst(draft.do === 'close' && missing()?.includes('fee') === true);
@@ -505,7 +519,9 @@ export function createCoins(deps: CoinsDeps) {
     const sized = sizeOf(draft, pair, facts);
     if (isRefusal(sized)) return sized;
     const price = await priced(owner, up, pair, sized, around.limit!);
-    if (isRefusal(price)) return price;
+    // The price rose between the two answers: the words of our service name no amount that can go.
+    if (isRefusal(price))
+      return (price.refused === 'trade.convert_amount_too_small' && side === 'buy' && tooSmallToBuy(ZERO, pair, around)) || price;
     const { quote, until } = price;
     const figures = fixed(quote, pair);
     if (isRefusal(figures)) return figures;
