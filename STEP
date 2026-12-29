@@ -1,0 +1,2 @@
+await t.go('/replay'); await t.settle(); await t.snap('r');
+print(await t.ask('what needs me'));
