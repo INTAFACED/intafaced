@@ -1,7 +1,7 @@
-await page.evaluate(() => { window.__log=[]; const t0=Date.now(); let last='';
- const read=()=>{const s=document.body.innerText.replace(/\n+/g,' | '); const i=s.indexOf('Your money'); const v=s.slice(i, s.indexOf('Comes next')>i?s.indexOf('Comes next'):i+400); if(v!==last){last=v; window.__log.push([Date.now(), v]);}};
- new MutationObserver(read).observe(document.body,{subtree:true,childList:true,characterData:true}); read(); });
-const body=await page.locator('body').innerText();
-const m=body.replace(/\n+/g,' ').match(/ETH (1,\d{3}\.\d)/); print('mark', m?.[1]);
-const px=Number(m[1].replace(',',''));
-print(await t.long('ETH', 1000, { stop: +(px*0.9997).toFixed(1), target: +(px*1.0003).toFixed(1) }));
+await t.go('/home').catch(e=>print(e.message));
+for (let i=0;i<90;i++){ const s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const a=s.indexOf('In the last 24 hours'); if(i%10==0) print(i*2+'s', s.slice(s.indexOf('Your money'), s.indexOf('Comes next'))); if(/Checking|Sold|Auto-sold|stop/i.test(s.slice(a,a+300)) && i>2) break; await page.waitForTimeout(2000);}
+await page.waitForTimeout(15000);
+const log=await page.evaluate(()=>window.__log||null);
+if(log) { const z=log[0][0]; for(const [at,v] of log.filter((x,i,a)=>i==0||x[1].replace(/\$[\d,.]+/g,'$')!==a[i-1][1].replace(/\$[\d,.]+/g,'$'))) print(((at-z)/1000).toFixed(1), v.slice(0,500)); }
+else print('log lost');
+await t.snap('home-after');
