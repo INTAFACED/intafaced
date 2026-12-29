@@ -673,7 +673,8 @@ function opens(r: Reading, o: SayOrder): HeardOrder[] {
     const upOrDown = (): never => ask(`${name}: up or down?`, 'long', 'short'),
       side = o.side ?? (o.what === 'coin' || (GETS.test(words.said) && !/\bshort/.test(words.said)) ? 'long' : upOrDown()),
       dir = side === 'long' ? 1 : -1;
-    if (!words.up && !words.down && !(has?.dir === dir && THEIRS.test(words.said))) upOrDown();
+    // Coins can only be bought.
+    if (!words.up && !words.down && !(coin && COINS.test(words.said)) && !(has?.dir === dir && THEIRS.test(words.said))) upOrDown();
     const said = o.leverage === undefined ? null : (toldOnly(r, o.leverage) ?? ask('With what leverage?')),
       most = m.maxLeverage;
     if (said !== null && most !== null && said > parse(String(most)))
@@ -987,7 +988,7 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
         // "Half off, stop to entry" is one order here.
         if (p && part && stop !== null && !/%|none/.test(stop) && target === null && limit === null && when === null)
           return [`${line} stop ${stop}`];
-        if (gone > free) return [{ line: when === null ? line : waits(r, whenOn, when, line), after: true as const }];
+        if (gone > free) return [{ line, after: true as const, title: `Sell ${num(gone)} ${n.name}` }];
         return [
           when === null ? line : waits(r, whenOn, when, line),
           ...(stop !== null || target !== null
@@ -1295,6 +1296,9 @@ const engineReads = (s: Seen, m: Market): boolean => {
   return s.look.reads?.(m.id) ?? false;
 };
 
+/** "Close everything except gold and silver": those are named to be left alone. */
+const LEFT = /\b(?:except|ausser|besides|apart from|other than|bis auf|but not|ohne|without)\b((?: \w+){1,4})/g;
+const COINS = /\b(?:coins?|munzen?)\b/;
 /** Everyday words that are also what a market is called: they name it only where an order is about it. */
 const WORDS: ReadonlySet<string> = new Set(['near', 'coin', 'coins', 'one', 'move', 'order', 'not', 'safe', 'people', 'super']);
 
@@ -1354,6 +1358,7 @@ export function heardOf(
       mine = [...s.mine.pos, ...s.mine.coins, ...waiting(s), ...s.beside.ended].map((x) => x.market),
       line = ` ${words.said} `,
       aside = wordsOf(given.aside.join(' ; ')),
+      left = ` ${aside.said} ${[...words.said.matchAll(LEFT)].map(([, after]) => after).join(' ')} `,
       taken = new Set(namesOf(s.all).flatMap((n) => (about.has(n.name) ? callsOf((n.perp ?? n.coin)!).map(plain) : []))),
       doubt = doubtOf({
         words,
@@ -1369,7 +1374,7 @@ export function heardOf(
               !WORDS.has(plain(c)) &&
               line.includes(` ${plain(c)} `) &&
               !taken.has(plain(c)) &&
-              !` ${aside.said} `.includes(` ${plain(c)} `),
+              !left.includes(` ${plain(c)} `),
           ),
         ),
         markets: about,

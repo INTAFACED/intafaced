@@ -40,6 +40,7 @@ const acts = (r: Row): boolean =>
 
 const TITLE = 'What you mean';
 /** Its own review refuses it until then, for the money or the coins that aren't there yet. */
+const WAITS = 'Do the ones before it first.';
 const AFTER = 'can go once the ones before it are done';
 const stands = (id: string, title: string, note: string, off: string | null): Row => ({
   id,
@@ -78,39 +79,39 @@ export function heardRows(heard: HeardSentence | null, usual: readonly Group[], 
       ...(replies.length ? [{ title: 'Pick one, or go on typing', rows: replies }] : []),
     ];
   }
-  const orders = heard.orders.flatMap((o: HeardOrder, i) => {
-    const row = o.said ? make.draft(o.said) : make.line(o.line);
-    if (!row) return [];
-    const { soundAlike, ...rest } = row;
+  const made = heard.orders.map((o) => (o.said ? make.draft(o.said) : make.line(o.line)));
+  if (made.every((r) => !r)) return null;
+  const orders = heard.orders.map((o: HeardOrder, i) => {
+    const own = made[i],
+      unread = own?.thing.is === 'line' && !own.thing.said.draft,
+      // An order that can't be read yet stays in the list: who sees one of two believes that it was all.
+      row = own && !(unread && o.title) ? own : stands('line', o.title ?? o.line, '', o.after ? WAITS : 'This one can’t be read.'),
+      { soundAlike, ...rest } = row;
     // Each stands for itself: two alerts are two rows, and the screens know the first by the name of its kind.
-    return [
-      {
-        ...rest,
-        ...(soundAlike && heard.orders.length === 1 ? { soundAlike } : {}),
-        id: i ? `${row.id}:${i + 1}` : row.id,
-        ...(o.after ? { note: [row.note, AFTER].filter(Boolean).join(' · ') } : {}),
-        heard: true as const,
-      },
-    ];
+    return {
+      ...rest,
+      ...(soundAlike && heard.orders.length === 1 ? { soundAlike } : {}),
+      id: i ? `${row.id}:${i + 1}` : row.id,
+      ...(o.after ? { note: [row.note, AFTER].filter(Boolean).join(' · ') } : {}),
+      heard: true as const,
+    };
   });
   // Nothing they didn't say stands there to be picked: no stop somewhere else, no other amount.
   const bare = heard.orders.filter((o) => o.lacks).length;
-  return orders.length
-    ? [
-        { title: orders.length > 1 ? 'Each has its own review' : 'Trade', rows: orders },
-        ...(bare
-          ? [
+  return [
+    { title: orders.length > 1 ? 'Each has its own review' : 'Trade', rows: orders },
+    ...(bare
+      ? [
+          {
+            title: 'Pick one, or go on typing',
+            rows: [
               {
-                title: 'Pick one, or go on typing',
-                rows: [
-                  {
-                    ...make.reply(answered(text, NO_STOP), bare > 1 ? 'With no stop on any of them' : 'With no stop'),
-                    heard: true as const,
-                  },
-                ],
+                ...make.reply(answered(text, NO_STOP), bare > 1 ? 'With no stop on any of them' : 'With no stop'),
+                heard: true as const,
               },
-            ]
-          : []),
-      ]
-    : null;
+            ],
+          },
+        ]
+      : []),
+  ];
 }

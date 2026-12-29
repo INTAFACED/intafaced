@@ -10,6 +10,8 @@ export interface HeardOrder {
   readonly lacks?: 'stop';
   /** It needs the money or the coins that the orders before it in the sentence set free. */
   readonly after?: true;
+  /** What to call it while no line can be read as it. */
+  readonly title?: string;
 }
 /** The sentence with an answer behind it. */
 export const answered = (text: string, answer: string): string => `${text.trim().replace(/[.,;:!?]+$/, '')}, ${answer}`;

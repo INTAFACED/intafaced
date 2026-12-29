@@ -161,7 +161,7 @@ export interface Words {
 }
 
 const UP =
-    /\b(?:i d like|would like|hatte? gern\w*|long\w*|buy\w*|bought|get|getting|grab|purchas\w*|pick up|scoop|stack|load\w*|add\w*|accumulat\w*|invest\w*|own|have|want|put|stick|throw|drop|chuck|toss|spend|into|in|up|ups?ide|rise\w*|rising|ris|grow\w*|rall\w*|pump\w*|moon\w*|climb\w*|upwards?|higher|bull\w*|green|recover\w*|bounce\w*|(?:ein|nach|zu|auf)?(?:ge)?kauf\w*|(?:ein|zu)?steig\w*|hol\w*|nehm\w*|nimm|rein|steck\w*|pack\w*|(?:an)?leg\w*|investier\w*|steig\w*|hoch\w*|hoher|rauf|aufwarts|oben|kletter\w*|einsteig\w*|einstieg|gewinn\w*|erhol\w*|besorg\w*|gonn\w*|gib|will|mocht\w*|setz\w*|tu\w*|hau\w*|schieb\w*|zieh\w*)\b/,
+    /\b(?:i d like|would like|hatte?(?: ich)?(?: \w+)? gern\w*|long\w*|buy\w*|bought|get|getting|grab|purchas\w*|pick up|scoop|stack|load\w*|add\w*|accumulat\w*|invest\w*|own|have|want|put|stick|throw|drop|chuck|toss|spend|into|in|up|ups?ide|rise\w*|rising|ris|grow\w*|rall\w*|pump\w*|moon\w*|climb\w*|upwards?|higher|bull\w*|green|recover\w*|bounce\w*|(?:ein|nach|zu|auf)?(?:ge)?kauf\w*|(?:ein|zu)?steig\w*|hol\w*|nehm\w*|nimm|rein|steck\w*|pack\w*|(?:an)?leg\w*|investier\w*|steig\w*|hoch\w*|hoher|rauf|aufwarts|oben|kletter\w*|einsteig\w*|einstieg|gewinn\w*|erhol\w*|besorg\w*|gonn\w*|gib|will|mocht\w*|setz\w*|tu\w*|hau\w*|schieb\w*|zieh\w*)\b/,
   DOWN =
     /\b(?:short\w*|sell\w*|sold|down\w*|fall\w*|fell|drop\w*|dump\w*|crash\w*|tank\w*|sink\w*|lower|bear\w*|against|decline\w*|collaps\w*|weak\w*|bleed\w*|slid\w*|plung\w*|overpriced|overvalued|verkauf\w*|fall\w*|fallt|sink\w*|runter\w*|abwarts|nach unten|gegen|absturz\w*|absturz\w*|absturzt|sturz\w*|abschmier\w*|schmier\w*|einbrech\w*|einbricht|bricht|abkack\w*|leerverkauf\w*|nachgeb\w*|nachgibt|schwach\w*|geht unter|uberbewertet)\b/;
 
@@ -207,7 +207,13 @@ export function wordsOf(text: string, names: readonly string[] = []): Words {
   // "Twentyfold".
   for (const [, one] of said.matchAll(/\b(\w+?)fold\b/g)) if (SMALL.has(one!)) figures.add(BigInt(SMALL.get(one!)!) * ONE);
   // Two words beside each other are one name to somebody who only heard it: "ether real", "poly gone".
-  const heard = [...list, ...list.slice(1).map((w, i) => list[i]! + w), ...list.slice(2).map((w, i) => list[i]! + list[i + 1]! + w)];
+  const heard = [
+    ...list,
+    // "Ölpreis", "Goldkurs".
+    ...list.flatMap((w) => /^(.+)(?:preis|kurs)$/.exec(w)?.[1] ?? []),
+    ...list.slice(1).map((w, i) => list[i]! + w),
+    ...list.slice(2).map((w, i) => list[i]! + list[i + 1]! + w),
+  ];
   return {
     said,
     figures,

@@ -590,3 +590,13 @@ it('asks which one is the worst where dollars and percent disagree', () => {
   expect(sells('sell my worst coin')).toMatchObject({ is: 'ask', replies: ['ETH', 'LINK'] });
   expect(sells('sell my worst coin in dollars')).toMatchObject({ is: 'orders' });
 });
+
+// Catches: a market that somebody wants left alone asked about, and coins that can only be bought asked up or down.
+it('asks nothing about what is left alone or can only go one way', () => {
+  const link: SayOrder = { do: 'close', markets: ['LINK'], what: 'coin' };
+  expect(lines('sell everything except bitcoin and ether', link)).toEqual(['sell LINK-USDC']);
+  expect(lines('sell everything, bitcoin and ether', link)).toBe('ask');
+  expect(lines('two ether as coins please', buy({ what: 'coin', size: '2', size_is: 'units' }))).toEqual(['buy exactly 2 ETH-USDC']);
+  expect(lines('two ether please, three x', buy({ size: '2', size_is: 'units', leverage: '3' }))).toBe('ask');
+  expect(wordsOf('wenn der Ölpreis fällt').names('Öl')).toBe(true);
+});

@@ -45,7 +45,12 @@ function box(sentence = SENTENCE) {
       who: live({ as: 'person', name: null, blocked: null }),
       quote: () => live({}),
       book: () => live({ bids: [], asks: [] }),
-      say: (line: string) => ({ draft: DRAFTS[line] ?? null, parts: [], problems: [], next: [] }),
+      say: (line: string) => ({
+        draft: DRAFTS[line] ?? null,
+        parts: [],
+        problems: line.startsWith('sell 350') ? [{ words: 'You have none free.' }] : [],
+        next: [],
+      }),
       review: () => new Promise(() => undefined),
       daily: {
         assets: live([]),
@@ -158,6 +163,12 @@ it('says of an order that it goes after the ones before it', () => {
   const notes = c.read().rows.map((r) => r.note ?? '');
   expect(notes[0]).not.toContain('once the ones before it are done');
   expect(notes[1]).toContain('once the ones before it are done');
+  // No line can be read as it yet, because its coins are still held.
+  came({
+    is: 'orders',
+    orders: [{ line: 'close 50% ETH-PERP' }, { line: 'sell 350 ETH-PERP', after: true, title: 'Sell 350 of it' }],
+  });
+  expect(c.read().rows[1]).toMatchObject({ title: 'Sell 350 of it', off: expect.any(String) });
 });
 
 // Catches: a question answered by the Enter that asked it: which answer they mean is the one thing nobody knows yet.

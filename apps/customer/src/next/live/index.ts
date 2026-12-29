@@ -545,22 +545,24 @@ const heard = reader.heard({
   seen() {
     const seen = seenNow(typed);
     if (!seen) return null;
-    const open = now(account.positions) ?? [];
+    const open = now(account.positions) ?? [],
+      waiting = now(account.orders) ?? [],
+      /** What goes out with an order once it fills stands in the list as a row of its own. */
+      level = (id: string, role: 'stop' | 'target') => waiting.find((o) => o.waitsFor === id && o.role === role)?.trigger ?? null;
     return {
       ...seen,
       beside: {
-        orders:
-          now(account.orders)?.map(({ id, market, side, size, price, role, closesOnly, stop, target, at, undated }) => ({
-            id,
-            market,
-            side,
-            size,
-            price,
-            role: role ?? (closesOnly ? ('close' as const) : null),
-            stop: stop ?? null,
-            target: target ?? null,
-            at: undated ? null : at,
-          })) ?? [],
+        orders: waiting.map(({ id, market, side, size, price, role, closesOnly, stop, target, at, undated }) => ({
+          id,
+          market,
+          side,
+          size,
+          price,
+          role: role ?? (closesOnly ? ('close' as const) : null),
+          stop: stop ?? level(id, 'stop'),
+          target: target ?? level(id, 'target'),
+          at: undated ? null : at,
+        })),
         opened: new Map(open.flatMap((one) => (one.openedAt === null ? [] : [[one.market, one.openedAt] as const]))),
         liquidation: new Map(open.flatMap((one) => (one.liquidation === null ? [] : [[one.market, one.liquidation] as const]))),
         bought: new Map(
