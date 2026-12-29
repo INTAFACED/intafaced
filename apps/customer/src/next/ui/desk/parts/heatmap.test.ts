@@ -7,7 +7,7 @@ import { still } from '../../../base/known';
 import type { Known, Market, Plug, Position, Quote } from '../../../plug';
 import { Engine } from '../core';
 import { Heatmap, type HeatmapChosen } from './Heatmap';
-import { laidOut, type Seat } from './heatmap-sums';
+import { laidOut, lettersFor, type Seat, wide } from './heatmap-sums';
 
 const partial = <T>(some: Partial<T>): T => some as T;
 const known = <T>(value: T) => still<T>({ is: 'known', value, at: 0 });
@@ -134,4 +134,13 @@ test.each([
   cells.forEach(({ at: a }, i) =>
     cells.slice(i + 1).forEach(({ at: b }) => expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(false)),
   );
+});
+
+test('a long ticker fits the narrow tiles on a shorter ultrawide without losing its last letters', () => {
+  const name = wide('FARTCOIN');
+  for (const height of [26, 44]) {
+    const size = lettersFor(name, 46, height);
+    expect(size.name).toBeGreaterThanOrEqual(9);
+    expect(name * size.name * size.scale).toBeLessThanOrEqual(38);
+  }
 });

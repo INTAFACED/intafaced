@@ -211,15 +211,22 @@ function placed(seats: readonly Seat[], w: number, h: number, split: boolean): L
 export const wide = (name: string): number =>
   [...name].reduce((sum, one) => sum + (/[MWm]/.test(one) ? 0.92 : /[IJ1.i]/.test(one) ? 0.5 : /[ELFTa-z]/.test(one) ? 0.63 : 0.74), 0);
 /** Letters that fit a cell: the name first, then its figure, then what else there is room for. `beside`: too low for two lines. */
-export function lettersFor(name: number, w: number, h: number): { name: number; move: number; beside: boolean; more: boolean } {
+export function lettersFor(
+  name: number,
+  w: number,
+  h: number,
+): { name: number; scale: number; move: number; beside: boolean; more: boolean } {
   const inner = w - 8,
     fit = inner / Math.max(1.8, name),
     beside = h < 29,
-    big = Math.max(9, Math.min(22, h * 0.27, fit)),
+    big = Math.max(9, Math.min(beside ? 11 : Math.min(22, h * 0.27), fit)),
+    size = Math.floor(big * 2) / 2,
     move = Math.max(9.5, Math.min(15, big * 0.8, inner / 3.8));
   return {
-    name: Math.round((beside ? Math.min(11, h - 5) : big) * 2) / 2,
-    move: beside && inner < name * 10 + 42 ? 0 : Math.round(move * 2) / 2,
+    name: size,
+    // A long symbol in a small tile still needs its last letters. Keep the cap height.
+    scale: Math.min(1, fit / size),
+    move: beside && inner < name * size + 44 ? 0 : Math.round(move * 2) / 2,
     beside,
     more: h >= 74 && w >= 92,
   };

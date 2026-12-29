@@ -77,7 +77,7 @@ const Cell = memo(function Cell({ id, x, y, w, h, way, depth, move, mark, volume
       style={{ insetInlineStart: x, top: y, width: w, height: h }}
       onClick={() => show(id)}
     >
-      <b style={{ fontSize: size.name }}>
+      <b style={{ fontSize: size.name, transform: size.scale < 1 ? `scaleX(${size.scale})` : undefined }}>
         {name}
         {held && <i className={held === 'long' ? 'pos' : 'neg'}>{held === 'long' ? '▲' : '▼'}</i>}
       </b>

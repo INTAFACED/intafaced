@@ -192,9 +192,7 @@
   }
   & .heatCell > b {
     padding-inline-end: 0.5px;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    flex: none;
     font-weight: 640;
   }
   & .heatCell > b > i {
