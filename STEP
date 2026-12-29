@@ -1,579 +1,254 @@
-// Public automated test walk round 3 batch: r3_own_04 (D045, D074, D081)
-
+// X-ray anatomy of what a person feels on C (current main):
+// WebGL shader compile/link ms, long tasks (>50ms), exact CPU self & inclusive top functions with source snippets,
+// exact API waterfall & marks (stands vs picAt -> picGoneAt).
+const { spawnSync } = await import('node:child_process');
 const fs = await import('node:fs');
 const path = await import('node:path');
-const https = await import('node:https');
-const front = await import(path.join(process.cwd(), 'apps/customer/tests/real-app/next-front.mjs'));
+const { createRequire } = await import('node:module');
 
-/**
- * Forwards an intercepted Playwright route directly to kit.here.door (127.0.0.1:<port>)
- * with the original Host header, bypassing Node DNS / self-signed cert issues on *.local-test.invalid.
- * Returns { status, headers, body } AFTER the real backend + exchange have processed it.
- */
-async function forwardToDoor(route) {
-  const req = route.request();
-  const u = new URL(req.url());
-  const [host, portStr] = String(kit.here.door).split(':');
-  const rawHeaders = await req.allHeaders();
-  const headers = {};
-  for (const [k, v] of Object.entries(rawHeaders)) {
-    if (!k.startsWith(':') && k.toLowerCase() !== 'content-length' && k.toLowerCase() !== 'accept-encoding') {
-      headers[k] = v;
-    }
-  }
-  headers.host = u.host;
-  const bodyBuf = req.postDataBuffer();
-  if (bodyBuf) headers['content-length'] = String(bodyBuf.length);
-  return new Promise((resolve, reject) => {
-    const out = https.request(
-      { host, port: Number(portStr), method: req.method(), path: u.pathname + u.search, headers, rejectUnauthorized: false, timeout: 30_000 },
-      (res) => {
-        const chunks = [];
-        res.on('data', (c) => chunks.push(c));
-        res.on('end', () => resolve({ status: res.statusCode ?? 200, headers: res.headers, body: Buffer.concat(chunks) }));
-      },
-    );
-    out.on('error', reject);
-    out.on('timeout', () => { out.destroy(new Error('forwardToDoor timeout')); });
-    if (bodyBuf) out.write(bodyBuf);
-    out.end();
-  });
+const req = createRequire(path.resolve('apps/customer/package.json'));
+const { chromium } = req('playwright');
+const { believes, livePrices, openBrowser, readRecording, replay } = await import(path.resolve('apps/customer/speed/replay.mjs'));
+const { SCREENS, SIZES } = await import(path.resolve('apps/customer/speed/screens.mjs'));
+
+const cleanEnv = { ...process.env };
+delete cleanEnv.LOCAL_STACK_FAST_FRONT;
+delete cleanEnv.VITE_LOCAL_TEST;
+delete cleanEnv.INTAFACED_LOCAL_STACK_BUILD;
+
+function sh(cmd, args, opts = {}) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 180_000, env: cleanEnv, ...opts });
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}):\n${(r.stderr || r.stdout || '').slice(-1500)}`);
+  return r.stdout;
 }
 
-/**
- * Intercepts /api/v1/venue/submit, forwards to the real server so the exchange executes it,
- * then aborts the matching request's reply with connectionreset (true post-execution lost reply).
- * Optional predicate(res, req) decides whether to drop this submit (default: first submit).
- */
-function makeLostReplyHandler(state, predicate = null) {
-  return async (route) => {
-    try {
-      const res = await forwardToDoor(route);
-      state.intercepted = (state.intercepted ?? 0) + 1;
-      const shouldDrop = state.dropped === 0 && (!predicate || (await predicate(res, route.request())));
-      if (shouldDrop) {
-        state.dropped++;
-        state.droppedStatus = res.status;
-        return route.abort('connectionreset');
-      }
-      return route.fulfill({ status: res.status, headers: Object.fromEntries(Object.entries(res.headers).filter(([, v]) => typeof v === 'string')), body: res.body });
-    } catch (e) {
-      state.routeErr = String(e?.message ?? e).slice(0, 160);
-      return route.fallback();
+const cpuModel = fs.readFileSync('/proc/cpuinfo', 'utf8').match(/^model name\s*:\s*(.+)$/m)?.[1]?.trim() ?? 'unknown';
+const C_SHA = sh('git', ['rev-parse', 'HEAD']).trim();
+print(`ANATOMY CPU: ${cpuModel} HEAD=${C_SHA.slice(0, 10)}`);
+
+sh('pnpm', ['--filter', '@intafaced/customer', 'build']);
+const DIST = path.resolve('apps/customer/dist');
+const recording = readRecording();
+
+const assetText = new Map();
+for (const f of fs.readdirSync(path.join(DIST, 'assets'))) {
+  if (f.endsWith('.js')) assetText.set(f, fs.readFileSync(path.join(DIST, 'assets', f), 'utf8').split('\n'));
+}
+function snippet(url, line, col) {
+  const m = (url || '').match(/\/assets\/([^/?#]+\.js)/);
+  if (!m) return '';
+  const lines = assetText.get(m[1]);
+  if (!lines || line < 0 || line >= lines.length) return '';
+  const s = lines[line] || '';
+  const start = Math.max(0, (col || 0) - 35);
+  return s.slice(start, start + 140).replace(/\s+/g, ' ');
+}
+
+function summarizeProfile(prof) {
+  const nodes = new Map(prof.nodes.map((n) => [n.id, n]));
+  const parent = new Map();
+  for (const n of prof.nodes) for (const c of n.children || []) parent.set(c, n.id);
+  const selfUs = new Map();
+  const inclUs = new Map();
+  const samples = prof.samples || [];
+  const deltas = prof.timeDeltas || [];
+  let totalUs = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const dt = deltas[i] || 0;
+    totalUs += dt;
+    const id = samples[i];
+    selfUs.set(id, (selfUs.get(id) || 0) + dt);
+    const seen = new Set();
+    let cur = id;
+    while (cur !== undefined && !seen.has(cur)) {
+      seen.add(cur);
+      inclUs.set(cur, (inclUs.get(cur) || 0) + dt);
+      cur = parent.get(cur);
     }
+  }
+  const agg = (map) => {
+    const byKey = new Map();
+    for (const [id, us] of map) {
+      const cf = nodes.get(id)?.callFrame;
+      if (!cf) continue;
+      const file = (cf.url || '(native)').split('/').pop();
+      const key = `${cf.functionName || '(anon)'}@${file}:${cf.lineNumber}:${cf.columnNumber}`;
+      const prev = byKey.get(key) || { key, us: 0, url: cf.url, line: cf.lineNumber, col: cf.columnNumber };
+      prev.us += us;
+      byKey.set(key, prev);
+    }
+    return [...byKey.values()]
+      .sort((a, b) => b.us - a.us)
+      .slice(0, 22)
+      .map((x) => ({
+        fn: x.key,
+        ms: +(x.us / 1000).toFixed(1),
+        pct: +((100 * x.us) / (totalUs || 1)).toFixed(1),
+        snip: snippet(x.url, x.line, x.col),
+      }));
   };
-}
-let pageDiag = null;
-try {
-  pageDiag = await import(path.join(process.cwd(), 'tooling/strangers/page-diagnostics.mjs'));
-} catch {}
-
-const BASE_PRICES = {
-  BTC: 60000, ETH: 3000, SOL: 150, XRP: 2.1, DOGE: 0.2, BNB: 600, ADA: 0.7,
-  AVAX: 30, LINK: 20, SUI: 3.5, LTC: 90, AAVE: 250, NEAR: 5, APT: 9,
-  ARB: 0.8, OP: 1.7, INJ: 22, TIA: 5.5, WLD: 2.2, DOT: 7, ATOM: 8,
-  'xyz:TSLA': 400, 'xyz:NVDA': 140,
-};
-
-const SCALE = 10n ** 18n;
-const CENT = 10n ** 16n;
-const toU = (x) => {
-  const s = String(x ?? '0').trim().replace(/,/g, '').replace(/\$/g, '').replace(/−/g, '-');
-  if (!s || s === 'null' || s === 'undefined') return 0n;
-  const neg = s.startsWith('-');
-  const clean = neg ? s.slice(1) : s;
-  const m = /^(\d+)(?:\.(\d+))?$/.exec(clean);
-  if (!m) return 0n;
-  const v = BigInt(m[1]) * SCALE + BigInt((m[2] ?? '').slice(0, 18).padEnd(18, '0'));
-  return neg ? -v : v;
-};
-const fmtU = (u) => {
-  const neg = u < 0n;
-  const a = neg ? -u : u;
-  const w = a / SCALE;
-  const f = String(a % SCALE).padStart(18, '0').replace(/0+$/, '');
-  return (neg ? '-' : '') + w.toString() + (f ? '.' + f : '');
-};
-const fmtUsd = (u) => {
-  const neg = u < 0n;
-  const a = (neg ? -u : u) + CENT / 2n;
-  const cents = a / CENT;
-  return (neg ? '-' : '') + '$' + (cents / 100n).toLocaleString('en-US') + '.' + String(cents % 100n).padStart(2, '0');
-};
-const absU = (u) => (u < 0n ? -u : u);
-
-let cachedVenueId = null;
-async function venuePost(route, owner, extra = {}) {
-  if (!cachedVenueId) {
-    const r = await fetch(kit.here.exchange + '/venue', { signal: AbortSignal.timeout(30_000) });
-    if (!r.ok) throw new Error('/venue HTTP ' + r.status);
-    cachedVenueId = (await r.json()).venue.id;
-  }
-  const r = await fetch(kit.here.exchange + route, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      account: { venueId: cachedVenueId, owner: String(owner).toLowerCase(), subAccount: null },
-      ...extra,
-    }),
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!r.ok) throw new Error('venue ' + route + ' HTTP ' + r.status);
-  return (await r.json()).value;
+  return { totalMs: +(totalUs / 1000).toFixed(1), topSelf: agg(selfUs), topIncl: agg(inclUs) };
 }
 
-async function getLiveMark(coin, owner) {
-  const list = await venuePost('/markets', owner);
-  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
-  const m = (Array.isArray(list) ? list : []).find((x) => x.symbol === sym);
-  if (!m) throw new Error('market not found: ' + sym);
-  const px = m.mark?.value ?? m.mid?.value ?? m.oracle?.value;
-  if (!px) throw new Error('no mark price for ' + sym);
-  return Number(px);
-}
-
-function roundPx(px) {
-  if (px >= 10000) return String(Math.round(px));
-  if (px >= 100) return String(Number(px.toFixed(1)));
-  if (px >= 1) return String(Number(px.toFixed(2)));
-  return String(Number(px.toFixed(4)));
-}
-
-async function setPrice(coin, to, waitMs = 3000) {
-  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
-  const r = await fetch(kit.here.exchange + '/test/set-mark', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ symbol: sym, price: String(to) }),
-  });
-  if (!r.ok) throw new Error('set-mark ' + sym + '=' + to + ' HTTP ' + r.status);
-  if (waitMs > 0) await kit.wait(waitMs);
-}
-
-async function cutLine(seconds) {
-  const r = await fetch(kit.here.exchange + '/test/cut-line', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ seconds }),
-  });
-  if (!r.ok) throw new Error('cut-line ' + seconds + 's HTTP ' + r.status);
-}
-
-async function resetPrices(coins, ownPrices = true) {
-  if (!ownPrices || !coins?.length) return;
-  for (const c of coins) {
-    if (BASE_PRICES[c] !== undefined) await setPrice(c, BASE_PRICES[c], 250).catch(() => {});
-  }
-  await kit.wait(800);
-}
-
-async function pollUntil(fn, timeoutMs = 30_000, stepMs = 400) {
-  const end = Date.now() + timeoutMs;
-  while (Date.now() < end) {
-    const val = await fn().catch(() => null);
-    if (val) return val;
-    await kit.wait(stepMs);
-  }
-  return null;
-}
-
-async function openStockDeskOrder(pg, coin, side, sizeCoins, stop, target) {
-  const sym = coin + '-PERP';
-  const baseName = coin.replace(/^[^:]+:/, '');
-  await pg.goto(kit.PUBLIC + '/trade/futures?symbol=' + encodeURIComponent(sym));
-  await kit.settlePage(pg);
-  // Desk Ticket.tsx uses aria-label={'Order for ' + called(m.id)} where called('xyz:TSLA-PERP') === 'TSLA'
-  const form = pg
-    .getByRole('form', { name: 'Order for ' + baseName, exact: true })
-    .or(pg.getByRole('form', { name: 'Order for ' + baseName + '-PERP', exact: true }))
-    .or(pg.getByRole('form', { name: 'Order for ' + sym, exact: true }))
-    .first();
-  await form.waitFor({ timeout: 20_000 });
-  await front.windowsAway(pg);
-  await form.getByRole('button', { name: side === 'long' ? 'Buy / Long' : 'Sell / Short', exact: true }).click();
-  await form.getByRole('button', { name: 'market', exact: true }).click();
-  await front.sizeIn(form, 'base');
-  await form.getByRole('textbox', { name: 'Size' }).fill(String(sizeCoins));
-  if (stop) {
-    await form.getByRole('checkbox', { name: /^Auto-(sell|close)$/ }).setChecked(true);
-    await form.getByRole('textbox', { name: /^Auto-(sell|close) price$/ }).fill(String(stop));
-  }
-  if (target) {
-    await form.getByRole('button', { name: '+ Target', exact: true }).click();
-    await form.getByRole('textbox', { name: 'Target price', exact: true }).fill(String(target));
-  }
-  const act = front.theTrade(pg);
-  const rev = await front.review(act);
-  if (!rev.sends) throw new Error('stock order refused: ' + rev.words);
-  await front.send(act);
-  const ans = await front.answer(act);
-  if (ans.result !== 'accepted') throw new Error('stock order answer=' + ans.result + ': ' + ans.words);
-  await front.windowsAway(pg);
-  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 140);
-}
-
-async function waitHoldClearedAndClose(tr, coin, timeoutMs = 35_000) {
-  const t0 = Date.now();
-  let lastRefusal = null;
-  while (Date.now() - t0 < timeoutMs) {
-    try {
-      const res = await tr.close(coin);
-      return { closed: true, holdClearMs: Date.now() - t0, lastRefusal, res };
-    } catch (e) {
-      const msg = String(e?.message ?? e);
-      if (/has no answer yet/i.test(msg)) {
-        lastRefusal = msg.slice(0, 160);
-        await front.windowsAway(tr.page).catch(() => {});
-        await kit.wait(2500);
-        continue;
-      }
-      throw e;
-    }
-  }
-  return { closed: false, holdClearMs: Date.now() - t0, lastRefusal };
-}
-
-async function moveStopUI(pg, coin, newStop, newTarget) {
-  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
-  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
-  const act = await front.anotherStop(pg, sym, newStop, newTarget);
-  const rev = await front.review(act);
-  if (!rev.sends) throw new Error('moveStop refused: ' + rev.words);
-  await front.send(act);
-  const ans = await front.answer(act);
-  if (ans.result !== 'accepted') throw new Error('moveStop answer=' + ans.result + ': ' + ans.words);
-  await front.windowsAway(pg);
-  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
-}
-
-async function cancelOrderUI(pg, priceStr) {
-  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
-  const act = front.cancel(pg, String(priceStr));
-  const rev = await front.review(act);
-  if (!rev.sends) throw new Error('cancel refused: ' + rev.words);
-  await front.send(act);
-  const ans = await front.answer(act);
-  if (ans.result !== 'accepted') throw new Error('cancel answer=' + ans.result + ': ' + ans.words);
-  await front.windowsAway(pg);
-  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
-}
-
-async function moveLimitPriceUI(pg, fromPrice, toPrice) {
-  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
-  const act = await front.anotherPrice(pg, String(fromPrice), String(toPrice));
-  const rev = await front.review(act);
-  if (!rev.sends) throw new Error('movePrice refused: ' + rev.words);
-  await front.send(act);
-  const ans = await front.answer(act);
-  if (ans.result !== 'accepted') throw new Error('movePrice answer=' + ans.result + ': ' + ans.words);
-  await front.windowsAway(pg);
-  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
-}
-
-async function reversePositionUI(pg, coin) {
-  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
-  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
-  const act = front.reverse(pg, sym);
-  const rev = await front.review(act);
-  if (!rev.sends) throw new Error('reverse refused: ' + rev.words);
-  await front.send(act);
-  const ans = await front.answer(act);
-  if (ans.result !== 'accepted') throw new Error('reverse answer=' + ans.result + ': ' + ans.words);
-  await front.windowsAway(pg);
-  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
-}
-
-async function closeAllOnHome(pg) {
-  await kit.go(pg, '/home');
-  await kit.wait(800);
-  const btn = pg.getByRole('button', { name: 'Close all', exact: true });
-  await btn.waitFor({ timeout: 15_000 });
-  await btn.click();
-  const hold = pg.getByRole('button', { name: /^Hold to close everything/i });
-  await hold.waitFor({ timeout: 15_000 });
-  await hold.click({ delay: 1200 });
-  const doneHeading = pg.getByRole('heading', { name: 'Every trade is closed' });
-  await doneHeading.waitFor({ timeout: 30_000 });
-  return 'Every trade is closed';
-}
-
-async function simulateSleep(pg, ms, duringFn) {
-  await pg.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
-    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-    window.dispatchEvent(new Event('blur'));
-  });
-  if (duringFn) await duringFn();
-  await kit.wait(ms);
-  await pg.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
-    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-    window.dispatchEvent(new Event('focus'));
-  });
-  await kit.wait(1500);
-}
-
-async function waitWithdrawalDone(owner, expectedCount = 1, timeoutMs = 35_000) {
-  return pollUntil(async () => {
-    const deps = await venuePost('/departures', owner).catch(() => []);
-    const list = (Array.isArray(deps) ? deps : []).filter((d) => d.kind === 'withdrawal');
-    if (list.length < expectedCount) return null;
-    const states = await Promise.all(
-      list.map((d) => venuePost('/withdrawal', owner, { nonce: d.nonce }).catch(() => null)),
-    );
-    const done = states.filter((w) => w && w.status === 'done');
-    return done.length >= expectedCount ? done : null;
-  }, timeoutMs, 600);
-}
-
-async function reopenDeskReady(tr, coin = 'BTC') {
-  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
-  await tr.page.goto(kit.PUBLIC + '/trade/futures?symbol=' + sym);
-  await tr.settle();
-  const form = tr.page.getByRole('form', { name: 'Order for ' + sym, exact: true });
-  await form.waitFor({ timeout: 25_000 }).catch(() => {});
-  const ask = form.getByRole('button', { name: /^(Open your wallet|Choose your wallet|Allow|Agree to the fee)/ }).first();
-  for (let i = 0; i < 40; i++) {
-    if (await kit.vis(ask)) {
-      await ask.click({ timeout: 2000 }).catch(() => {});
-      await kit.wait(600);
-    } else {
-      await kit.wait(300);
-      if (!(await kit.vis(ask))) break;
-    }
-  }
-  // Wait for account wallet/positions to finish initial read after reload or new tab
-  await pollUntil(async () => {
-    const body = await tr.page.locator('body').innerText().catch(() => '');
-    return !/Waiting for your wallet|Allowing /.test(body);
-  }, 15_000, 300);
-  await tr.settle();
-}
-
-async function checkRoomUI(pg, owner, summary) {
-  const obs = {};
-  const expectedEqU = toU(summary.equity);
-  const expectedUsd = fmtUsd(expectedEqU);
-
-  // Check Home
-  await kit.go(pg, '/home');
-  await kit.wait(1200);
-  const homeBody = await pg.locator('body').innerText().catch(() => '');
-  const homeClean = homeBody.replace(/\s+/g, ' ');
-  const homeMatch = homeClean.match(/\$[\d,]+\.\d{2}/);
-  obs.homeDollar = homeMatch ? homeMatch[0] : null;
-  obs.homeHasChecking = /Checking…/.test(homeClean);
-  obs.homeMatchesEquity = obs.homeDollar ? absU(toU(obs.homeDollar) - expectedEqU) <= CENT : false;
-
-  // Check Money
-  await kit.go(pg, '/money');
-  await kit.wait(1000);
-  const moneyBody = (await pg.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
-  const moneyMatch = moneyBody.match(/\$[\d,]+\.\d{2}/);
-  obs.moneyDollar = moneyMatch ? moneyMatch[0] : null;
-
-  // Check Activity
-  await kit.go(pg, '/money/activity');
-  await kit.wait(1000);
-  const actBody = (await pg.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
-  obs.activitySnippet = actBody.slice(0, 220);
-  obs.expectedUsd = expectedUsd;
-  return obs;
-}
-
-async function reconcileAccount(owner, expectOpts = {}) {
-  const [summary, balances, positions, openOrders, fills, history, departures, arrivals, funding] = await Promise.all([
-    venuePost('/account-summary', owner),
-    venuePost('/balances', owner),
-    venuePost('/positions', owner),
-    venuePost('/open-orders', owner),
-    venuePost('/fills', owner, { since: new Date(0).toISOString() }),
-    venuePost('/order-history', owner),
-    venuePost('/departures', owner).catch(() => []),
-    venuePost('/arrivals', owner).catch(() => []),
-    venuePost('/funding-payments', owner, { since: new Date(0).toISOString() }).catch(() => []),
-  ]);
-
-  const startU = toU(expectOpts.start ?? '10000');
-  // Use settledPnl (exact cost basis) when present; track any display-entry truncation delta separately.
-  const realisedDisplayU = fills.reduce((s, f) => s + toU(f.realisedPnl ?? '0'), 0n);
-  const realisedU = fills.reduce((s, f) => s + toU(f.settledPnl ?? f.realisedPnl ?? '0'), 0n);
-  const displayVsSettledDeltaU = realisedDisplayU - realisedU;
-  const venueFeeU = fills.reduce((s, f) => s + toU(f.venueFee ?? '0'), 0n);
-  const builderFeeU = fills.reduce((s, f) => s + toU(f.builderFee ?? '0'), 0n);
-  const unrealisedU = positions.reduce((s, p) => s + toU(p.unrealisedPnl ?? '0'), 0n);
-  const fundingU = (Array.isArray(funding) ? funding : []).reduce((s, f) => s + toU(f.amount ?? f.payment ?? '0'), 0n);
-  const withdrawnList = (Array.isArray(departures) ? departures : []).filter((d) => d.kind === 'withdrawal' && d.status !== 'failed');
-  // venue-practice departures return amount (= what arrived) + accountFee (= network fee deducted from account)
-  const withdrawnU = withdrawnList.reduce((s, d) => s + toU(d.amount ?? '0') + toU(d.accountFee ?? '0'), 0n);
-  const withdrawnFeesU = withdrawnList.reduce((s, d) => s + toU(d.accountFee ?? '0'), 0n);
-  const depositedList = (Array.isArray(arrivals) ? arrivals : []).filter((a) => a.kind === 'deposit');
-  const depositedU = depositedList.reduce((s, a) => s + toU(a.amount ?? '0'), 0n);
-
-  const expectedEquityU = startU + realisedU - venueFeeU - builderFeeU + fundingU + unrealisedU - withdrawnU + depositedU;
-  const actualEquityU = toU(summary.equity);
-  const bankruptcyFloorAbsorbedU = expectOpts.allowBankruptcyFloor && expectedEquityU < 0n && actualEquityU === 0n ? -expectedEquityU : 0n;
-  const diffU = actualEquityU - (bankruptcyFloorAbsorbedU > 0n ? 0n : expectedEquityU);
-
-  const issues = [];
-  if (diffU !== 0n) issues.push('equity_mismatch:actual=' + fmtU(actualEquityU) + ',expected=' + fmtU(expectedEquityU) + ',diff=' + fmtU(diffU));
-  if (actualEquityU < 0n) issues.push('negative_equity:' + fmtU(actualEquityU));
-  if (expectOpts.flat && positions.length !== 0) issues.push('expected_flat_got_' + positions.length);
-  if (expectOpts.noOpenOrders && openOrders.length !== 0) issues.push('expected_0_orders_got_' + openOrders.length);
-  if (expectOpts.flat && openOrders.some((o) => o.trigger && !o.waitsForEntry)) {
-    issues.push('orphan_trigger_while_flat');
-  }
-  // Check protection integrity on any open position: every active trigger must be reduceOnly
-  for (const pos of positions) {
-    const posStops = openOrders.filter((o) => o.symbol === pos.symbol && o.trigger && !o.waitsForEntry);
-    for (const st of posStops) {
-      if (!st.reduceOnly) {
-        issues.push('non_reduce_only_trigger:' + pos.symbol + ':' + st.venueOrderId);
-      }
-    }
-  }
-  const entryOrders = history.filter((h) => !h.order.trigger && !h.order.reduceOnly && h.order.status !== 'rejected' && h.order.status !== 'canceled');
-  if (expectOpts.maxEntries !== undefined && entryOrders.length > expectOpts.maxEntries) {
-    issues.push('duplicate_entries:' + entryOrders.length + '>' + expectOpts.maxEntries);
-  }
-  if (expectOpts.minEntries !== undefined && entryOrders.length < expectOpts.minEntries) {
-    issues.push('missing_entries:' + entryOrders.length + '<' + expectOpts.minEntries);
-  }
-  if (expectOpts.expectedWithdrawals !== undefined && withdrawnList.length !== expectOpts.expectedWithdrawals) {
-    issues.push('withdrawals_count:' + withdrawnList.length + '!=' + expectOpts.expectedWithdrawals);
-  }
-  const orderIds = history.map((h) => h.order.venueOrderId).filter(Boolean);
-  if (new Set(orderIds).size !== orderIds.length) issues.push('duplicate_venue_order_ids');
-
-  return {
-    ok: issues.length === 0,
-    issues,
-    equity: summary.equity,
-    expectedEquity: fmtU(expectedEquityU),
-    diff: fmtU(diffU),
-    free: summary.free,
-    withdrawable: summary.withdrawable,
-    positionsCount: positions.length,
-    openOrdersCount: openOrders.length,
-    fillsCount: fills.length,
-    entriesCount: entryOrders.length,
-    realisedPnl: fmtU(realisedU),
-    displayVsSettledDelta: fmtU(displayVsSettledDeltaU),
-    bankruptcyFloorAbsorbed: fmtU(bankruptcyFloorAbsorbedU),
-    fees: fmtU(venueFeeU + builderFeeU),
-    funding: fmtU(fundingU),
-    withdrawn: fmtU(withdrawnU),
-    withdrawnFees: fmtU(withdrawnFeesU),
-    deposited: fmtU(depositedU),
-    withdrawalsCount: withdrawnList.length,
-    depositsCount: depositedList.length,
-    summary,
-  };
-}
-
-const results = [];
-async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = true, size = 'laptop', useInitial = false }, fn) {
-  const t0 = Date.now();
-  const extraCtxs = [];
-  const track = (tr) => { extraCtxs.push(tr); return tr; };
+async function probe({ name, size, screenName, line, slow = 1, unlit = true, again = false }) {
+  const screen = SCREENS.find((s) => `${s.size} ${s.name}` === screenName || s.name === screenName);
+  if (!screen) throw new Error('Unknown screen ' + screenName);
+  const server = await replay({ dist: DIST, recording, now: Date.now, wait: 40 });
+  const browser = await openBrowser(chromium, { args: believes() });
   try {
-    await resetPrices(coins, ownPrices);
-    const trader = useInitial ? Object.assign(t, { user }) : track(await kit.another(size, id.toLowerCase()));
-    const detail = await fn({ tr: trader, pg: trader.page, owner: trader.user, track });
-    const ms = Date.now() - t0;
-    const checksFailed = detail?.checksFailed ?? [];
-    const recOk = detail?.reconcile?.ok !== false;
-    const passed = recOk && checksFailed.length === 0;
-    const cleanRec = detail?.reconcile ? { ...detail.reconcile, summary: undefined } : null;
-    const record = { id, family, pathGroup, title, ok: passed, ms, checksFailed, reconcile: cleanRec, notes: detail?.notes ?? null, ui: detail?.ui ?? null };
-    results.push(record);
-    print((passed ? 'PASS' : 'FAIL') + ' ' + id + ' [' + family + '] (' + Math.round(ms / 1000) + 's) eq=' + (cleanRec?.equity ?? '?') + ' diff=' + (cleanRec?.diff ?? '?') + ' fills=' + (cleanRec?.fillsCount ?? 0) + ' issues=' + JSON.stringify(cleanRec?.issues ?? []) + ' checksFailed=' + JSON.stringify(checksFailed));
-  } catch (e) {
-    const ms = Date.now() - t0;
-    results.push({ id, family, pathGroup, title, ok: false, ms, error: String(e?.message ?? e).slice(0, 600) });
-    print('ERROR ' + id + ' [' + family + '] (' + Math.round(ms / 1000) + 's): ' + String(e?.message ?? e).slice(0, 350));
+    const context = await browser.newContext({
+      ...SIZES[size],
+      baseURL: server.origin,
+      locale: 'en-US',
+      timezoneId: 'UTC',
+      storageState: { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] },
+    });
+    const page = await context.newPage();
+    server.asVisitor(false);
+    const prices = livePrices(page, recording, Date.now);
+    await prices.ready;
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Network.enable');
+    const [speed, latency] = line;
+    await cdp.send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency,
+      downloadThroughput: (speed * 1e6) / 8,
+      uploadThroughput: (speed * 1e6) / 16,
+    });
+    if (slow > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
+
+    await page.addInitScript((doUnlit) => {
+      window.__glStats = { contexts: 0, getCtxMs: 0, compileMs: 0, linkMs: 0, drawCalls: 0, firstGlAt: null, lastGlAt: null };
+      const origGetCtx = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type) {
+        const t0 = performance.now();
+        const ctx = origGetCtx.apply(this, arguments);
+        if (ctx && /webgl/.test(type)) {
+          window.__glStats.contexts++;
+          window.__glStats.getCtxMs += performance.now() - t0;
+          window.__glStats.firstGlAt ??= Math.round(t0);
+          window.__glStats.lastGlAt = Math.round(performance.now());
+        }
+        return ctx;
+      };
+      for (const K of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+        if (!K) continue;
+        const wrap = (fn, field) => {
+          const orig = K.prototype[fn];
+          if (!orig) return;
+          K.prototype[fn] = function () {
+            const t0 = performance.now();
+            const r = orig.apply(this, arguments);
+            window.__glStats[field] += performance.now() - t0;
+            window.__glStats.lastGlAt = Math.round(performance.now());
+            return r;
+          };
+        };
+        wrap('compileShader', 'compileMs');
+        wrap('linkProgram', 'linkMs');
+        wrap('getProgramParameter', 'linkMs');
+        wrap('getShaderParameter', 'compileMs');
+        if (doUnlit) {
+          for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) {
+            K.prototype[call] = function () { window.__glStats.drawCalls++; };
+          }
+        }
+      }
+      window.__longTasks = [];
+      try {
+        new PerformanceObserver((l) => {
+          for (const e of l.getEntries()) window.__longTasks.push({ at: Math.round(e.startTime), dur: Math.round(e.duration) });
+        }).observe({ type: 'longtask', buffered: true });
+      } catch {}
+    }, unlit);
+
+    await page.addInitScript((words) => {
+      const all = words.map((w) => new RegExp(w));
+      let changed = true;
+      new MutationObserver(() => (changed = true)).observe(document, { childList: true, characterData: true, attributes: true, subtree: true });
+      const look = () => {
+        const text = changed ? (document.body?.innerText ?? '') : '';
+        if (changed && !window.__stands && all.every((r) => r.test(text))) window.__stands = performance.now();
+        else if (!window.__stands) requestAnimationFrame(look);
+        changed = false;
+      };
+      requestAnimationFrame(look);
+    }, screen.stands.map((s) => s.source));
+
+    if (again) {
+      await page.goto(screen.path, { waitUntil: 'commit' });
+      await page.waitForFunction(() => window.__stands, undefined, { timeout: 60_000 });
+      await page.waitForTimeout(4200);
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await page.waitForTimeout(500);
+      await page.goto('about:blank');
+    }
+
+    const reqs = new Map();
+    cdp.on('Network.requestWillBeSent', ({ requestId, request, timestamp }) => reqs.set(requestId, { url: request.url, from: timestamp }));
+    for (const ev of ['Network.loadingFinished', 'Network.loadingFailed']) {
+      cdp.on(ev, ({ requestId, timestamp, encodedDataLength = 0 }) => {
+        const r = reqs.get(requestId);
+        if (r) { r.to = timestamp; r.bytes = encodedDataLength; }
+      });
+    }
+
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+    await cdp.send('Profiler.start');
+
+    await page.goto(screen.path, { waitUntil: 'commit' });
+    await page.waitForFunction(() => window.__stands, undefined, { timeout: 60_000 });
+    if (again) {
+      await page.waitForFunction(() => performance.getEntriesByType('mark').some((m) => m.name.endsWith('-last-over')) || performance.now() > window.__stands + 3000, undefined, { timeout: 10_000 }).catch(() => {});
+    }
+
+    const { profile } = await cdp.send('Profiler.stop');
+    const stats = await page.evaluate(() => {
+      const marks = performance.getEntriesByType('mark').map((m) => ({ name: m.name, at: Math.round(m.startTime) }));
+      return { stands: Math.round(window.__stands || 0), gl: window.__glStats, longTasks: window.__longTasks, marks };
+    });
+
+    const profSum = summarizeProfile(profile);
+    const reqList = [...reqs.values()].filter((r) => r.from && r.to);
+    const t0 = Math.min(...reqList.map((r) => r.from));
+    const apiTimeline = reqList
+      .filter((r) => r.url.includes('/api/') || r.url.includes('/__test-wallet'))
+      .map((r) => ({ from: Math.round((r.from - t0) * 1000), to: Math.round((r.to - t0) * 1000), bytes: r.bytes || 0, url: new URL(r.url).pathname + new URL(r.url).search.slice(0, 60) }))
+      .sort((a, b) => a.from - b.from);
+
+    print(`\n=== ANATOMY ${name} ===`);
+    print(`stands=${stats.stands}ms | gl=${JSON.stringify({ ...stats.gl, getCtxMs: +stats.gl.getCtxMs.toFixed(1), compileMs: +stats.gl.compileMs.toFixed(1), linkMs: +stats.gl.linkMs.toFixed(1) })}`);
+    print(`marks=${JSON.stringify(stats.marks)}`);
+    print(`longTasks=${JSON.stringify(stats.longTasks)}`);
+    print(`topSelf (${profSum.totalMs}ms):`);
+    for (const x of profSum.topSelf.slice(0, 12)) print(`  ${String(x.ms).padStart(6)}ms (${String(x.pct).padStart(4)}%) ${x.fn}  | ${x.snip.slice(0, 90)}`);
+    print(`topIncl:`);
+    for (const x of profSum.topIncl.slice(0, 14)) {
+      if (x.fn.startsWith('(root)') || x.fn.startsWith('(idle)')) continue;
+      print(`  ${String(x.ms).padStart(6)}ms (${String(x.pct).padStart(4)}%) ${x.fn}  | ${x.snip.slice(0, 90)}`);
+    }
+    print(`apiTimeline (${apiTimeline.length} reqs):`);
+    for (const a of apiTimeline.slice(0, 25)) print(`  ${String(a.from).padStart(5)} -> ${String(a.to).padStart(5)}ms (${String(a.bytes).padStart(6)}B) ${a.url}`);
+
+    return { name, stats, profSum, apiTimeline };
   } finally {
-    for (const tr of extraCtxs) await tr.ctx?.close().catch(() => {});
-    await resetPrices(coins, ownPrices).catch(() => {});
+    await browser.close();
+    await server.close();
   }
 }
 
+const out = {};
+out.phone_home_cold_unlit = await probe({ name: 'phone_home_cold_unlit', size: 'phone', screenName: 'phone home', line: [10, 90], slow: 3, unlit: true, again: false });
+out.phone_home_cold_lit = await probe({ name: 'phone_home_cold_lit', size: 'phone', screenName: 'phone home', line: [10, 90], slow: 3, unlit: false, again: false });
+out.phone_home_cached = await probe({ name: 'phone_home_cached', size: 'phone', screenName: 'phone home', line: [10, 90], slow: 3, unlit: true, again: true });
+out.laptop_home_cold = await probe({ name: 'laptop_home_cold', size: 'laptop', screenName: 'laptop home', line: [50, 20], slow: 1, unlit: false, again: false });
+out.laptop_home_cached = await probe({ name: 'laptop_home_cached', size: 'laptop', screenName: 'laptop home', line: [50, 20], slow: 1, unlit: false, again: true });
+out.laptop_desk_cached = await probe({ name: 'laptop_desk_cached', size: 'laptop', screenName: 'laptop desk', line: [50, 20], slow: 1, unlit: false, again: true });
 
-await runDay({"id":"D045","family":"F5-phone-days","pathGroup":"phone-lost-reply-close","title":"Phone BTC long with stop -> lost reply on Phone Close hold -> reload Phone -> verify closed once & 0 orphans","coins":["BTC"],"ownPrices":true,"size":"phone"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      await tr.long('BTC', 1200, { stop: 57500 });
-      const lr = { dropped: 0, intercepted: 0 };
-      let closeErr = null;
-      const h = makeLostReplyHandler(lr);
-      await pg.route('**/api/v1/venue/submit', h);
-      const closeP = tr.close('BTC').catch((e) => { closeErr = String(e?.message ?? e).slice(0, 160); });
-      const gotDrop = await pollUntil(async () => lr.dropped === 1, 25_000, 300);
-      await kit.wait(1000);
-      await pg.unroute('**/api/v1/venue/submit', h);
-      await Promise.race([closeP, kit.wait(2000)]);
-      if (!gotDrop) checksFailed.push('drop_count_' + lr.dropped);
-      await pg.reload();
-      await tr.settle();
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 15_000))) checksFailed.push('phone_lost_close_not_flat');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { notes: { ...lr, gotDrop, closeErr }, checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D074","family":"F8-stress-markets","pathGroup":"stock-plus-crypto-mixed","title":"Mixed stock-perp (xyz:NVDA long) + crypto (BTC short) -> NVDA SL fires -> BTC manual close -> $100 withdrawal","coins":["xyz:NVDA","BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      const stockRec = await openStockDeskOrder(pg, 'xyz:NVDA', 'long', '5', '132', null);
-      await tr.short('BTC', 1200, { stop: 62000 });
-      await setPrice('xyz:NVDA', 130, 3500);
-      await tr.close('BTC');
-      await tr.out(100);
-      await waitWithdrawalDone(owner, 1, 25_000);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 1 });
-      return { notes: { stockRec }, checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D081","family":"F9-combined-chaos","pathGroup":"chaos-lost-tab-sleep-wd","title":"Chaos 1: Lost reply on BTC entry + Tab2 Home verifies + sleep during SL exit + wake + $150 withdrawal","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      const lr = { dropped: 0, intercepted: 0 };
-      const h = makeLostReplyHandler(lr, async () => {
-        const hist = await venuePost('/order-history', owner);
-        return hist.some((x) => !x.order.trigger && !x.order.reduceOnly);
-      });
-      await pg.route('**/api/v1/venue/submit', h);
-      await pg.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
-      await tr.settle();
-      await front.fillTicket(pg, { market: 'BTC-PERP', side: 'long', size: '0.02', stop: '58200' });
-      const act = front.theTrade(pg);
-      if (!(await front.review(act)).sends) throw new Error('review refused');
-      await front.send(act);
-      if (!(await pollUntil(async () => lr.dropped === 1, 20_000, 250))) checksFailed.push('drop_count_' + lr.dropped);
-      await kit.wait(800);
-      await pg.unroute('**/api/v1/venue/submit', h);
-      const tab2 = await tr.ctx.newPage();
-      await tab2.goto(kit.PUBLIC + '/home');
-      await kit.settlePage(tab2);
-      await simulateSleep(tab2, 3000, async () => { await setPrice('BTC', 57800, 3000); });
-      await tab2.close();
-      await pg.reload();
-      await tr.settle();
-      await tr.out(150);
-      await waitWithdrawalDone(owner, 1, 25_000);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
-      return { notes: lr, checksFailed, reconcile };
-    
-});
-
-fs.writeFileSync('/tmp/r3_own_04-results.json', JSON.stringify({
-  batch: "r3_own_04",
-  round: 3,
-  sha: kit.here.sha,
-  at: new Date().toISOString(),
-  results,
-}, null, 2));
-print('BATCH_SUMMARY r3_own_04: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+fs.writeFileSync('/tmp/bench-anatomy.json', JSON.stringify({ cpuModel, C_SHA, out }, null, 2));
+print('DONE bench-anatomy');
