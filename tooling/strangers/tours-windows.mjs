@@ -287,6 +287,42 @@ const walks = {
       await me.shot('keys');
     }
   },
+  /** Two of twelve recorded newcomers met the welcome again after Skip and Home. The same steps, each time with a browser that knows nobody. */
+  async again(me) {
+    const p = me.page,
+      cdp = await p.context().newCDPSession(p);
+    await p.addInitScript(() => {
+      const t0 = Date.now();
+      window.__log = [];
+      let was = '';
+      setInterval(() => {
+        const a = document.querySelector('.ar'),
+          now = `${location.pathname} ${a ? a.className + (a.inert ? ' inert' : '') + (a.closest('#around-ahead') ? ' ahead' : '') : '-'}`;
+        if (now !== was) window.__log.push(`${Date.now() - t0} ${(was = now)}`);
+      }, 15);
+    });
+    for (let n = 1; n <= 8; n++) {
+      await p.goto('about:blank');
+      await cdp.send('Storage.clearDataForOrigin', { origin: front, storageTypes: 'all' });
+      await p.goto(front + '/brand/mark-small.svg');
+      await p.evaluate(() => sessionStorage.clear());
+      await p.goto(`${front}/`);
+      const welcome = p.getByRole('dialog', { name: 'A short look around' });
+      await welcome.getByRole('button', { name: 'Skip', exact: true }).first().click();
+      await welcome.waitFor({ state: 'detached' });
+      await p.getByRole('button', { name: 'Home', exact: true }).first().click();
+      await p.waitForURL((u) => u.pathname === '/home');
+      await wait(700);
+      await p.keyboard.press('Control+k');
+      await wait(n % 2 ? 0 : 900);
+      await p.keyboard.type('sign in', { delay: 60 });
+      await wait(3500);
+      const back = await p.evaluate(() => !!document.querySelector('.ar')),
+        log = await p.evaluate(() => window.__log.slice(-6).join(' > '));
+      me.is(`try ${n}: Skip, Home, Ctrl K: the welcome stays away`, !back, log);
+      if (back) await p.screenshot({ path: path.join(out, `again-${n}.png`) });
+    }
+  },
   /** A new account's first order from the desk, by the keyboard alone: does Enter do what the button in front of them says? */
   async allow(me) {
     const p = me.page,
@@ -328,7 +364,8 @@ const walks = {
             .split('\n')
             .findLast((line) => line.includes(who))
         : null;
-      code = mail ? /\b(\d{6})\b/.exec(String(JSON.parse(mail).code ?? mail))?.[1] : null;
+      // The outbox is plain lines, and the address itself may hold digits.
+      code = mail ? (/\b(\d{6})\b/.exec(mail.replaceAll(who, ''))?.[1] ?? null) : null;
     }
     await p.getByLabel('The 6 digits', { exact: true }).fill(code);
     await p.getByLabel('Full name, as on your papers', { exact: true }).fill('TEST Tour Walker');
@@ -406,6 +443,7 @@ const who = {
   examples: {},
   keys: {},
   allow: {},
+  again: {},
   phone: { phone: { width: 390, height: 844 } },
 };
 for (const name of wanted.length ? wanted : Object.keys(walks)) {
