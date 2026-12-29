@@ -1,9 +1,7 @@
-const money = async () => [...new Set((await page.locator('body').innerText()).match(/\$9,\d{3}\.\d\d|\$8,\d{3}\.\d\d/g) || [])].join(' ');
 print('exact ' + String(await kit.venueMoney(user)));
-await page.getByRole('button', { name: 'Move it to your wallet' }).click(); await page.waitForTimeout(2500); await t.snap('c-move'); print('move ' + await money()); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.getByRole('button', { name: 'Desk' }).or(page.getByRole('link', { name: 'Desk' })).first().click(); await page.waitForTimeout(4000);
-const size = page.getByLabel('Size', { exact: true }).first();
-await size.fill('500'); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: /^Review/ }).first().click(); await page.waitForTimeout(4000); await t.snap('c-review');
-print('review ' + (await page.getByRole('dialog').last().innerText().catch(async()=>await page.locator('body').innerText())).replace(/\n+/g,' | ').slice(0,900));
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+print((await t.long('BTC', 500, { send: false }))); await t.snap('c-lap-long'); await page.keyboard.press('Escape');
+const p = await home('phone');
+print((await p.long('BTC', 500, { send: false }))); await p.snap('c-ph-long');
+await p.page.keyboard.press('Escape');
+await p.go('/money'); await p.page.waitForTimeout(3000); await p.snap('c-ph-money');
+print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,400));
