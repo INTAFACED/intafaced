@@ -1,0 +1,6 @@
+const phone = await home('phone');
+await phone.page.goto(new URL('/coin/BTC', page.url()).href);
+await phone.page.waitForTimeout(3000);
+await phone.snap('3s');
+await phone.page.waitForTimeout(12000);
+await phone.snap('15s');
