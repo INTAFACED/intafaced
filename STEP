@@ -1,4 +1,6 @@
-print(await t.long('ETH', 200, {}).catch(e=>'ERR '+e.message));
-await page.waitForTimeout(4000);
+await page.getByRole('tab',{name:'Money'}).click();
+await page.waitForTimeout(5000);
+const a=(await page.locator('body').innerText()); print(a.slice(0,1500));
+print(await t.snap('g-money'));
+await page.waitForTimeout(12000);
 print((await page.locator('body').innerText()).slice(0,900));
-print(await t.snap('g-long'));
