@@ -1,3 +1,4 @@
-if (!(await page.getByRole('button',{name:'5×',exact:true}).count())) { await page.getByText(/(Cross|Isolated) · \d+×/).first().click(); await page.waitForTimeout(800); await page.getByRole('button',{name:'Isolated',exact:true}).first().click(); await page.waitForTimeout(800); }
-await page.getByRole('button',{name:'5×',exact:true}).first().click(); await page.waitForTimeout(2000);
-await t.snap('iso-review'); print((await page.getByRole('button').allInnerTexts()).filter(x=>/cross|isolated|review|set|confirm|hold|save|change/i.test(x)));
+await page.keyboard.press('Escape');
+try { print(String(await t.long('ETH', 300, { leverage: 5 })).slice(0,300)); } catch (e) { print(e.message.slice(0,300)); }
+const b = await kit.venueBook(user); print(b.positions.map(p=>[p.symbol,p.marginMode,p.margin]));
+await t.snap('after-eth');
