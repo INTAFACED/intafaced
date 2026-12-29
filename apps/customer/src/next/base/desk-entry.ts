@@ -10,6 +10,8 @@ export interface Entry {
   take(keys: Readonly<Record<string, string>>): string | null;
   /** They asked for the search, and what they typed for it is held here until its field takes it. */
   searching(): boolean;
+  /** The selection before the first field takes the words. */
+  selection(): readonly [number, number];
   words(): string;
   /** Some of it came out of a chat. Asked before `words`. */
   pasted(): boolean;
@@ -57,7 +59,36 @@ export const writesLetter = (e: KeyboardEvent): boolean =>
  */
 export function listenForSearch(typed: string | null = null): Entry {
   let all = typed,
+    anchor = typed?.length ?? 0,
+    caret = anchor,
     chat = false;
+  // Keep offsets in the same units as an input's selectionStart and selectionEnd.
+  const selection = (): readonly [number, number] => [Math.min(anchor, caret), Math.max(anchor, caret)];
+  const replace = (text: string): void => {
+    const [from, to] = selection();
+    if (from === 0 && to === all?.length) chat = false;
+    all = all!.slice(0, from) + text + all!.slice(to);
+    anchor = caret = from + text.length;
+    if (!all) chat = false;
+  };
+  const move = (e: KeyboardEvent): void => {
+    const key = e.key,
+      erase = key === 'Backspace' || key === 'Delete',
+      left = key === 'ArrowLeft' || key === 'Backspace' || key === 'Home',
+      word = e.ctrlKey || e.altKey;
+    if (anchor !== caret && erase) return replace('');
+    if (key === 'Home' || key === 'End' || e.metaKey) caret = left ? 0 : all!.length;
+    else if (!e.shiftKey && !word && anchor !== caret) caret = selection()[left ? 0 : 1];
+    else if (left) {
+      const before = all!.slice(0, caret);
+      caret -= word ? (before.match(/\S+\s*$|\s+$/)?.[0].length ?? 0) : ([...before].at(-1)?.length ?? 0);
+    } else {
+      const after = all!.slice(caret);
+      caret += word ? (after.match(/^\s*\S+|^\s+/)?.[0].length ?? 0) : ([...after][0]?.length ?? 0);
+    }
+    if (erase) replace('');
+    else if (!e.shiftKey) anchor = caret;
+  };
   const controller = new AbortController(),
     cancel = () => {
       all = null;
@@ -69,13 +100,14 @@ export function listenForSearch(typed: string | null = null): Entry {
     (e) => {
       if (isSearchKey(e)) all ??= '';
       else if (all === null) return;
-      else if (writesLetter(e)) all += e.key;
-      // The whole of it, a word, or one letter: as a field takes it back.
-      else if (e.key === 'Backspace')
-        all = e.metaKey ? '' : e.ctrlKey || e.altKey ? all.replace(/\S+\s*$|\s+$/, '') : [...all].slice(0, -1).join('');
+      else if (writesLetter(e)) replace(e.key);
+      else if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'a') {
+        anchor = 0;
+        caret = all.length;
+      } else if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Backspace', 'Delete'].includes(e.key)) move(e);
       else if (e.metaKey || e.ctrlKey || e.altKey) return;
       else if (e.key === 'Escape') cancel();
-      else if (!['Enter', 'Tab', 'Delete', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      else if (!['Enter', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
     },
@@ -86,7 +118,8 @@ export function listenForSearch(typed: string | null = null): Entry {
     (e) => {
       const words = all === null ? '' : (e.clipboardData?.getData('text') ?? '');
       if (!words) return;
-      all += (all ? words : words.trim()).replace(/[\r\n]+/g, ' ');
+      const [from, to] = selection();
+      replace((from === 0 && to === all?.length ? words.trim() : words).replace(/[\r\n]+/g, ' '));
       chat = true;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -98,6 +131,7 @@ export function listenForSearch(typed: string | null = null): Entry {
     hasSide: () => false,
     take: () => null,
     searching: () => all !== null,
+    selection,
     pasted: () => chat && !!all,
     words() {
       const words = all ?? '';
@@ -154,6 +188,7 @@ export function listenForSide(): Entry {
       return action && /^(Buy|Sell) at (market|limit)$/.test(action) ? action : null;
     },
     searching: () => false,
+    selection: () => [0, 0],
     words: () => '',
     pasted: () => false,
   };

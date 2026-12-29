@@ -134,6 +134,19 @@ it('takes what the app has held, and what of it was pasted', async () => {
   document.removeEventListener('paste', pasted);
   expect(pasted).toHaveBeenCalledOnce();
 });
+// Catches: the welcome giving the desk the letters but leaving their selection behind.
+it('keeps a selection from before the welcome all the way to the visible field', async () => {
+  const entry = listenForSearch('$100');
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true }));
+  deskStands();
+  around.show();
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () => root!.render(<Around entry={entry} />));
+  await vi.waitFor(() => act(async () => expect(inLine()).toBe('$100')), { timeout: 4_000 });
+  const el = document.querySelector<HTMLInputElement>('dialog[open] input')!;
+  expect([el.selectionStart, el.selectionEnd]).toEqual([0, 4]);
+});
+
 // Catches: what was typed thrown away because the desk's own files come later than the window's.
 it.each(['stays', 'has pressed Skip'])(
   'keeps it until the desk is here, for whoever %s',

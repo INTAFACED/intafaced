@@ -207,6 +207,16 @@ test('what was asked before the desk stood waits for its search', async () => {
   quiet();
 });
 
+// Catches: select all between the landing button and the opening field, then replacing appends instead.
+test('the first field keeps a selection made before the desk stands', async () => {
+  const entry = listenForSearch('$100');
+  press('a', { ctrlKey: true });
+  await show(entry);
+  const el = field()!;
+  expect([el.value, el.selectionStart, el.selectionEnd]).toEqual(['$100', 0, 4]);
+  quiet();
+});
+
 // Catches: a search that opens behind the way around, which has its own line for what was typed.
 test('leaves what was typed to the way around while that stands over it, and takes it if that is gone', async () => {
   const entry = listenForSearch();
