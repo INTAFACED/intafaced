@@ -1,5 +1,5 @@
-const p = await home('phone'); await p.page.goto(page.url().replace(/\/trade[^]*$/,'/home')); await p.page.waitForTimeout(6000);
-print('dots on home', await p.page.locator('.y-new').count());
-await p.page.getByRole('tab',{name:'Markets'}).click(); await p.page.waitForTimeout(3000);
+const p = await home('phone'); 
+await p.page.getByRole('button',{name:'Markets',exact:true}).click(); await p.page.waitForTimeout(3000);
 await p.snap('42-markets'); print('dot at Home tab', await p.page.locator('.ph .rooms button > .y-new').count());
-await p.page.goto(p.page.url().replace(/\/[^/]*$/,'/uc/account')); await p.page.waitForTimeout(6000); await p.snap('43-account'); print(p.page.url().replace(/^https?:\/\/[^/]+/,''));
+await p.page.getByRole('button',{name:'Home',exact:true}).click(); await p.page.waitForTimeout(2000);
+await p.page.getByRole('button',{name:'Your account'}).click(); await p.page.waitForTimeout(6000); await p.snap('43-account'); print(p.page.url().replace(/^https?:\/\/[^/]+/,''));
