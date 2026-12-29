@@ -8,9 +8,9 @@ import {
   type AsOf,
   type PreparedVenueAction,
   type UserVenueAccount,
-  type UserVenueIntent,
   type UserVenueMarket,
   type UserVenuePosition,
+  type VenueIntent,
   type VenuePerpetualPrice,
   type VenueSignature,
   type VenueSigner,
@@ -434,7 +434,9 @@ describe('HTTP transport field-level row deltas (userVenueHandler <-> HttpUserVe
 
   it('fails closed in a single request when an unexpected row delta header arrives on non-opted-in calls', async () => {
     const counts = new Map<string, number>();
-    const acct: UserVenueAccount = { venueId: 'delta-sim', owner: '0x00000000000000000000000000000000000000aa' };
+    const acct: UserVenueAccount = { venueId: 'delta-sim', owner: '0x00000000000000000000000000000000000000aa', subAccount: null };
+    const signer: VenueSigner = { role: 'owner', address: acct.owner };
+    const intent: VenueIntent = { kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: 'TEST-1' };
     const client = await HttpUserVenue.connect({
       baseUrl: 'http://127.0.0.1:1',
       timeoutMs: 5_000,
@@ -458,15 +460,13 @@ describe('HTTP transport field-level row deltas (userVenueHandler <-> HttpUserVe
     });
 
     const outcome = await client.submit(
-      partial<PreparedVenueAction>({ account: acct, actionId: 'TEST-1' }),
+      partial<PreparedVenueAction>({ account: acct, signer, intent }),
       partial<VenueSignature>({ signature: '0x01' }),
     );
     expect(outcome).toEqual({ definite: false, reason: 'venue_error_after_send' });
     expect(counts.get('/submit')).toBe(1);
 
-    await expect(
-      client.prepare(acct, partial<VenueSigner>({ kind: 'owner' }), partial<UserVenueIntent>({ kind: 'cancel_order' })),
-    ).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    await expect(client.prepare(acct, signer, intent)).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
     expect(counts.get('/prepare')).toBe(1);
 
     await expect(client.positions(acct)).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
@@ -479,7 +479,7 @@ describe('HTTP transport field-level row deltas (userVenueHandler <-> HttpUserVe
   it('limits server delta retention and encoding to the four market-list paths with per-path scope separation while keeping 304 for other reads', async () => {
     const t0 = new Date('2026-12-29T04:00:00.000Z');
     const t1 = new Date('2026-12-29T04:00:03.000Z');
-    const acct: UserVenueAccount = { venueId: 'delta-sim', owner: '0x00000000000000000000000000000000000000bb' };
+    const acct: UserVenueAccount = { venueId: 'delta-sim', owner: '0x00000000000000000000000000000000000000bb', subAccount: null };
     const posRow = (symbol: string, mark: string) =>
       Object.freeze(
         partial<UserVenuePosition>({
