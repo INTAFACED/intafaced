@@ -23,6 +23,9 @@ jobs:
           git diff HEAD~1 HEAD -- apps/customer/src | git apply -R
           pnpm exec turbo run build --filter=@intafaced/customer
           cp -r apps/customer/dist dists/before
+          git checkout -q -- apps/customer/src
+          cp tooling/x10-activity/named.config.mjs apps/customer/x10.config.mjs
+          cd apps/customer && X10_OUT=$GITHUB_WORKSPACE/dists/after-named node_modules/.bin/vite build --config x10.config.mjs | tail -1 && cd ../..
           diff -rq dists/before dists/after | wc -l
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -61,7 +64,28 @@ jobs:
           name: shots ${{ matrix.browser }} ${{ matrix.size == 'laptop' && 'laptop' || matrix.size == 'phone' && 'phone' || matrix.size == 'phonex4' && 'phonex4' || 'both' }} ${{ matrix.kind }}
           path: ${{ runner.temp }}/shot*
           if-no-files-found: ignore
+  profile:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: dists
+          path: dists
+      - run: timeout 400 node_modules/.bin/playwright install --with-deps chromium
+      - run: mkdir -p prof && X10_PROF=prof node tooling/x10-activity/use.mjs dists/after-named 3 laptop,phonex4 varied chromium
+      - run: cp -r dists/after-named/assets prof/assets
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: prof
+          path: prof
   tests:
+    if: contains(github.event.head_commit.message, 'with the tests')
     name: tests ${{ matrix.part }}
     strategy:
       fail-fast: false

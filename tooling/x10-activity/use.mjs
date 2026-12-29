@@ -1,5 +1,6 @@
 // What a person meets when Activity opens cold with 10,000 made-up fills. node use.mjs <distA,distB> <rounds> <sizes> <kind> [browser]
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
 import path from 'node:path';
 import { heavy } from './fixture.mjs';
 const ROOT = path.resolve(import.meta.dirname, '../../apps/customer') + '/';
@@ -93,6 +94,12 @@ for (let r = 0; r < +rounds; r++)
         });
       }
       if (slow > 1) await (await ctx.newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: slow });
+      const prof = process.env.X10_PROF && chromium ? await ctx.newCDPSession(p) : null;
+      if (prof) {
+        await prof.send('Profiler.enable');
+        await prof.send('Profiler.setSamplingInterval', { interval: 200 });
+        await prof.send('Profiler.start');
+      }
       const wrong = [];
       p.on('pageerror', (e) => wrong.push(String(e).slice(0, 200)));
       await p.addInitScript(probe);
@@ -104,12 +111,17 @@ for (let r = 0; r < +rounds; r++)
         void p.keyboard.press('Shift').catch(() => 0);
         await new Promise((done) => setTimeout(done, 40));
         if ((Date.now() - started) % 5 === 0 || Date.now() - since > 2_000) {
-          const now = await p.evaluate(() => [window.__p.says.length, window.__p.says.at(-1)?.[2] ?? 0, window.__p.fills.length]);
+          const now = await p.evaluate(() => [window.__p.says.length, window.__p.says.at(-1)?.[1].length ?? 0, window.__p.fills.length]);
           if (now[0] !== seen) [seen, since] = [now[0], Date.now()];
-          else if (now[1] > 5 && now[2] > 1 && Date.now() - since > 2_000) break;
+          else if (now[1] > 800 && now[2] > 1 && Date.now() - since > 2_000) break;
         }
       }
       const d = await p.evaluate(() => ({ ...window.__p, whole: document.querySelector('#root')?.innerText ?? '' }));
+      if (prof)
+        fs.writeFileSync(
+          `${process.env.X10_PROF}/prof-${size}-${path.basename(D[i])}-${r}.json`,
+          JSON.stringify((await prof.send('Profiler.stop')).profile),
+        );
       if (r === 0 && process.env.X10_SHOT)
         await p.screenshot({ path: `${process.env.X10_SHOT}-${browser}-${size}-${path.basename(D[i])}.png` });
       await b.close();
