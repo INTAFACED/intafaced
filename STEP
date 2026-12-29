@@ -1,3 +1,4 @@
-await page.getByRole('tab',{name:'1M',exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(1500); await t.snap('sp500-1month');
-const ph = await home('phone');
-print(await ph.page.getByRole('tab').or(ph.page.getByRole('button')).filter({visible:true}).evaluateAll(x=>x.map(b=>b.getAttribute('role')+':'+(b.ariaLabel||b.innerText).replace(/\n/g,' ').slice(0,30))));
+const ph = await home('phone'), p = ph.page;
+await p.getByRole('button',{name:'Markets',exact:true}).filter({visible:true}).first().click(); await p.waitForTimeout(1500);
+await p.getByRole('tab',{name:'Indexes'}).filter({visible:true}).first().click(); await p.waitForTimeout(1000);
+await p.getByText('S&P 500',{exact:true}).filter({visible:true}).first().click(); await p.waitForTimeout(4000); await ph.snap('sp500');
