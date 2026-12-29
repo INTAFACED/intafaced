@@ -1,0 +1,26 @@
+await t.long('BTC', 1000);
+for (const size of ['laptop', 'phone']) {
+  const t = await open(size);
+  await t.go('/home'); await t.settle();
+  const page = t.page;
+  await t.go('/home');
+  const kept = () => Object.entries(localStorage).find(([k]) => k.endsWith('home-picture'))?.[1] ?? null;
+  await page.waitForFunction((size) => Object.entries(localStorage).some(([k, v]) => k.endsWith('home-picture') && JSON.parse(v).sign.startsWith(size === 'phone' ? 'phone' : 'home')), size, { timeout: 90000, polling: 1000 }).catch(async (e) => { print(size, await page.evaluate(() => [document.visibilityState, document.querySelector('.home')?.className, document.querySelector('.who > .live, .feed.live')?.textContent, Object.keys(localStorage).filter((k) => /last/.test(k)).length, (document.querySelector('.home')?.innerText.match(/[^\n]*…/g) ?? []).join('|')].join(' ; '))); throw e; });
+  const note = JSON.parse(await page.evaluate(kept));
+  print(size, 'cards', JSON.stringify(note.boxes.flatMap((b) => b.cards ?? [b]).map((b) => [b.is, b.words])));
+  await page.reload({ waitUntil: 'commit' });
+  await page.waitForFunction(() => performance.getEntriesByName('desk-frame-last').length, undefined, { timeout: 20000 }).catch(() => print(size, 'no picture shown'));
+  await page.waitForFunction(() => performance.getEntriesByName('desk-frame-last-over').length, undefined, { timeout: 20000 });
+  await t.settle();
+  print(size, 'left', await page.evaluate(() => [document.getElementById('desk-frame'), [...document.querySelectorAll('head > style')].some((s) => s.textContent.includes('.pool{visibility'))].map(String).join(' ')));
+  await t.snap('home-back');
+  await page.reload({ waitUntil: 'commit' });
+  await page.waitForFunction(() => performance.getEntriesByName('desk-frame-last').length, undefined, { timeout: 20000 }).catch(() => {});
+  const p = note.presses.find((p) => /^markets Rooms/.test(p[4] ?? ''));
+  const v = page.viewportSize();
+  await page.mouse.click((p[0] + p[2] / 2) * v.width, (p[1] + p[3] / 2) * v.height);
+  await page.waitForURL(/\/trade$/, { timeout: 20000 });
+  await t.settle();
+  print(size, 'landed', new URL(page.url()).pathname);
+  await t.snap('markets-pressed');
+}
