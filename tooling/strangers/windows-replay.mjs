@@ -228,6 +228,11 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
   await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
   await waitMs(700);
   waits.push({ step: 0, stage: 'signIn', reason: 'initial load on Windows Chrome', ms: Date.now() - tStart });
+  // Whoever is new meets the welcome over the desk. These recordings are older than it, so they skip it, as `tooling/launch/stranger.mjs` does.
+  const welcome = page.getByRole('dialog', { name: 'A short look around' });
+  await welcome.getByRole('button', { name: 'Skip', exact: true }).first().click();
+  await welcome.waitFor({ state: 'detached' });
+  await waitMs(700);
 
   const d0 = await inspectPage(page, { foreignIdentifiers: others(), secretValues: domSecrets, inspectFonts: true });
   layoutHistory.push(d0);
