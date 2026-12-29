@@ -18,23 +18,6 @@
   width: 1px;
   background: #dce7e4b3;
 }
-.summit.timeWaits {
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  z-index: 1;
-  & div {
-    display: flex;
-    gap: 8px;
-  }
-  & button {
-    width: auto;
-    height: 28px;
-    margin: 0;
-    padding: 0 14px;
-    border-radius: var(--corner);
-  }
-}
 .summit {
   & .recordedBar {
     display: flex;
@@ -158,9 +141,12 @@
     height: 28px;
     padding: 0 10px;
     border-radius: var(--corner);
-    color: var(--fg);
     font-weight: 570;
     box-shadow: inset 0 0 0 var(--one, 1px) #ffffff57;
+  }
+  /* This file comes after the desk's own, so it leaves the colour of a button that can't be pressed to `desk.css`. */
+  & .choiceHead > button:enabled {
+    color: var(--fg);
   }
   & .choice[data-chosen] .choiceHead > button {
     box-shadow: inset 0 0 0 var(--one, 1px) var(--fg);
@@ -178,6 +164,8 @@
     flex: none;
     width: 24px;
     height: 28px;
+  }
+  & .stopPick button:enabled {
     color: var(--soft);
   }
   & .stopPick input {

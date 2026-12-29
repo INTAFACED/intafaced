@@ -69,6 +69,7 @@ import { Rungs } from './parts/Ladder';
 
 import { Card, Window } from './card';
 import { HoldingCost, memory, TradeReceipt } from './after';
+import './after/receipt.css';
 import { isTrade, type Kept } from './after/receipt';
 import { ENTER } from '../../base/keys.ts';
 export { Card, Window };
