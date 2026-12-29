@@ -1,4 +1,3 @@
-await page.getByRole('button',{name:'Close',exact:true}).last().click(); await page.waitForTimeout(800);
 const buy = async (coin, name, usd) => {
   await t.go('/money');
   await page.getByRole('button', { name: new RegExp(name + '.*Buy', 's') }).first().click();
@@ -17,4 +16,4 @@ const buy = async (coin, name, usd) => {
   print('AFTER ' + coin + ': ' + (await page.locator('body').innerText()).slice(-500));
   await page.keyboard.press('Escape');
 };
-await buy('SOL','Solana','1234.56');
+await buy('ETH','Ethereum','750.25'); await buy('BTC','Bitcoin','600');
