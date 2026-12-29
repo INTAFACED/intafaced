@@ -1,8 +1,68 @@
-// Public automated test walk round 2 batch: r2_live_03 (D097, D098)
+// Public automated test walk: D103 untouched first-visit continuity into real trade, exit, and withdrawal
 
 const fs = await import('node:fs');
 const path = await import('node:path');
+const https = await import('node:https');
 const front = await import(path.join(process.cwd(), 'apps/customer/tests/real-app/next-front.mjs'));
+
+/**
+ * Forwards an intercepted Playwright route directly to kit.here.door (127.0.0.1:<port>)
+ * with the original Host header, bypassing Node DNS / self-signed cert issues on *.local-test.invalid.
+ * Returns { status, headers, body } AFTER the real backend + exchange have processed it.
+ */
+async function forwardToDoor(route) {
+  const req = route.request();
+  const u = new URL(req.url());
+  const [host, portStr] = String(kit.here.door).split(':');
+  const rawHeaders = await req.allHeaders();
+  const headers = {};
+  for (const [k, v] of Object.entries(rawHeaders)) {
+    if (!k.startsWith(':') && k.toLowerCase() !== 'content-length' && k.toLowerCase() !== 'accept-encoding') {
+      headers[k] = v;
+    }
+  }
+  headers.host = u.host;
+  const bodyBuf = req.postDataBuffer();
+  if (bodyBuf) headers['content-length'] = String(bodyBuf.length);
+  return new Promise((resolve, reject) => {
+    const out = https.request(
+      { host, port: Number(portStr), method: req.method(), path: u.pathname + u.search, headers, rejectUnauthorized: false, timeout: 30_000 },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 200, headers: res.headers, body: Buffer.concat(chunks) }));
+      },
+    );
+    out.on('error', reject);
+    out.on('timeout', () => { out.destroy(new Error('forwardToDoor timeout')); });
+    if (bodyBuf) out.write(bodyBuf);
+    out.end();
+  });
+}
+
+/**
+ * Intercepts /api/v1/venue/submit, forwards to the real server so the exchange executes it,
+ * then aborts the matching request's reply with connectionreset (true post-execution lost reply).
+ * Optional predicate(res, req) decides whether to drop this submit (default: first submit).
+ */
+function makeLostReplyHandler(state, predicate = null) {
+  return async (route) => {
+    try {
+      const res = await forwardToDoor(route);
+      state.intercepted = (state.intercepted ?? 0) + 1;
+      const shouldDrop = state.dropped === 0 && (!predicate || (await predicate(res, route.request())));
+      if (shouldDrop) {
+        state.dropped++;
+        state.droppedStatus = res.status;
+        return route.abort('connectionreset');
+      }
+      return route.fulfill({ status: res.status, headers: Object.fromEntries(Object.entries(res.headers).filter(([, v]) => typeof v === 'string')), body: res.body });
+    } catch (e) {
+      state.routeErr = String(e?.message ?? e).slice(0, 160);
+      return route.fallback();
+    }
+  };
+}
 let pageDiag = null;
 try {
   pageDiag = await import(path.join(process.cwd(), 'tooling/strangers/page-diagnostics.mjs'));
@@ -119,10 +179,15 @@ async function pollUntil(fn, timeoutMs = 30_000, stepMs = 400) {
 
 async function openStockDeskOrder(pg, coin, side, sizeCoins, stop, target) {
   const sym = coin + '-PERP';
-  const shortSym = coin.replace(/^[^:]+:/, '') + '-PERP';
+  const baseName = coin.replace(/^[^:]+:/, '');
   await pg.goto(kit.PUBLIC + '/trade/futures?symbol=' + encodeURIComponent(sym));
   await kit.settlePage(pg);
-  const form = pg.getByRole('form', { name: 'Order for ' + shortSym, exact: true }).or(pg.getByRole('form', { name: 'Order for ' + sym, exact: true })).first();
+  // Desk Ticket.tsx uses aria-label={'Order for ' + called(m.id)} where called('xyz:TSLA-PERP') === 'TSLA'
+  const form = pg
+    .getByRole('form', { name: 'Order for ' + baseName, exact: true })
+    .or(pg.getByRole('form', { name: 'Order for ' + baseName + '-PERP', exact: true }))
+    .or(pg.getByRole('form', { name: 'Order for ' + sym, exact: true }))
+    .first();
   await form.waitFor({ timeout: 20_000 });
   await front.windowsAway(pg);
   await form.getByRole('button', { name: side === 'long' ? 'Buy / Long' : 'Sell / Short', exact: true }).click();
@@ -435,43 +500,30 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
   }
 }
 
-
-await runDay({"id":"D097","family":"F10-live-market","pathGroup":"live-3coin-close-all","title":"LIVE market 3-coin basket (BTC long + ETH short + SOL long, all stopped) -> Home Close All -> verify all closed & 0 stops","coins":[],"ownPrices":false,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      const [mBtc, mEth, mSol] = await Promise.all([getLiveMark('BTC', owner), getLiveMark('ETH', owner), getLiveMark('SOL', owner)]);
-      await tr.long('BTC', 900, { stop: roundPx(mBtc * 0.94) });
-      await tr.short('ETH', 700, { stop: roundPx(mEth * 1.06) });
-      await tr.long('SOL', 500, { stop: roundPx(mSol * 0.94) });
-      await closeAllOnHome(pg);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('live_close_all_left_pos');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
-      return { checksFailed, reconcile };
-    
+await runDay({ id: 'D103', family: 'F11-bonus-gaps', pathGroup: 'untouched-tour-to-trade-exit', title: 'BONUS: Brand-new untouched visitor -> tour/welcome dismissal -> allow trading -> BTC long with stop -> real SL exit -> $150 withdrawal -> verify 0 example-account residue', coins: ['BTC'], ownPrices: true, size: 'laptop', useInitial: true }, async ({ tr, pg, owner }) => {
+  const checksFailed = [];
+  await pg.goto(kit.PUBLIC + '/home');
+  await kit.wait(2000);
+  const initialBody = (await pg.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
+  const sawExample = /Example account/i.test(initialBody);
+  const skipBtn = pg.getByRole('button', { name: /^(Skip|Get started|Continue)/i }).first();
+  if (await kit.vis(skipBtn)) {
+    const skipOnly = pg.getByRole('button', { name: /^Skip$/i }).first();
+    if (await kit.vis(skipOnly)) await skipOnly.click();
+    else await pg.keyboard.press('Escape');
+    await kit.wait(1000);
+  }
+  await kit.allowTrading(tr);
+  await tr.long('BTC', 1200, { stop: 58200 });
+  await setPrice('BTC', 57800, 3500);
+  if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('tour_user_sl_failed');
+  await tr.out(150);
+  await waitWithdrawalDone(owner, 1, 25_000);
+  const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
+  const ui = await checkRoomUI(pg, owner, reconcile.summary);
+  const homeAfter = (await pg.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
+  if (/Example account/i.test(homeAfter)) checksFailed.push('example_account_label_persisted_after_trading');
+  return { notes: { sawExample, initialHead: initialBody.slice(0, 180) }, ui, checksFailed, reconcile };
 });
-
-await runDay({"id":"D098","family":"F10-live-market","pathGroup":"live-cmd-withdraw-back","title":"LIVE market Command bar + tight stop move + full close + $200 withdrawal + $100 deposit back -> reconcile","coins":[],"ownPrices":false,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      const mark = await getLiveMark('ETH', owner);
-      await tr.long('ETH', 900, { stop: roundPx(mark * 0.93) });
-      await kit.go(pg, '/home');
-      const ans = await tr.ask('what needs me');
-      await moveStopUI(pg, 'ETH', roundPx(mark * 0.95));
-      await tr.close('ETH');
-      await tr.out(200);
-      await waitWithdrawalDone(owner, 1, 25_000);
-      await tr.back(100);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
-      return { notes: { askAns: ans.slice(0, 120) }, checksFailed, reconcile };
-    
-});
-
-fs.writeFileSync('/tmp/r2_live_03-results.json', JSON.stringify({
-  batch: "r2_live_03",
-  round: 2,
-  sha: kit.here.sha,
-  at: new Date().toISOString(),
-  results,
-}, null, 2));
-print('BATCH_SUMMARY r2_live_03: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+fs.writeFileSync('/tmp/r4_tour_01-results.json', JSON.stringify({ batch: 'r4_tour_01', round: 4, sha: kit.here.sha, at: new Date().toISOString(), results }, null, 2));
+print('BATCH_SUMMARY r4_tour_01: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
