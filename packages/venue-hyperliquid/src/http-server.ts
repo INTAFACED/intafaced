@@ -452,20 +452,25 @@ async function answerUserVenueRaw(
   if (method !== 'POST') return [405, { error: 'POST only' }, false];
   if (path === '/recording/save')
     return info.source?.save ? [200, { saved: info.source.save() }, false] : [404, { error: 'this venue records nothing' }, false];
+  const emptyRaw = rawBody === '' || rawBody === '{}';
   let parsed: unknown;
-  try {
-    parsed = rawBody.trim() === '' ? {} : JSON.parse(rawBody);
-  } catch (err) {
-    return [400, { error: messageOf(err) }, false];
+  if (emptyRaw) {
+    parsed = EMPTY_BODY;
+  } else {
+    try {
+      parsed = rawBody.trim() === '' ? EMPTY_BODY : JSON.parse(rawBody);
+    } catch (err) {
+      return [400, { error: messageOf(err) }, false];
+    }
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))
+      return [400, { error: 'the body must be a JSON object' }, false];
   }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))
-    return [400, { error: 'the body must be a JSON object' }, false];
   try {
     if (path === '/submit') {
       const { prepared, signature } = decodeVenueWire<{ prepared: PreparedVenueAction; signature: VenueSignature }>(parsed);
       return [200, encodeVenueWire(await venue.submit(prepared, signature)), false];
     }
-    const body = decodeVenueWire<Record<string, unknown>>(parsed);
+    const body = parsed === EMPTY_BODY ? EMPTY_BODY : decodeVenueWire<Record<string, unknown>>(parsed);
     const read = READ_BY_PATH.get(path);
     if (!read) return [404, { error: `no route ${path}` }, false];
     const fn: unknown = Reflect.get(venue, read.name);
@@ -545,10 +550,13 @@ function serveEvents(req: http.IncomingMessage, res: http.ServerResponse, watch:
   res.once('close', done);
 }
 
+const EMPTY_BODY: Readonly<Record<string, unknown>> = Object.freeze({});
+
 export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): http.RequestListener {
   return (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://venue');
-    if (req.method === 'GET' && url.pathname === '/book-stream') {
+    const reqUrl = req.url ?? '/';
+    const url = req.method === 'POST' && reqUrl.startsWith('/') && !reqUrl.includes('?') ? null : new URL(reqUrl, 'http://venue');
+    if (req.method === 'GET' && url !== null && url.pathname === '/book-stream') {
       const symbol = url.searchParams.get('symbol') ?? '';
       const depth = Number(url.searchParams.get('depth'));
       if (symbol === '' || !Number.isInteger(depth) || depth < 1 || depth > 50) {
@@ -597,7 +605,7 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
       });
       return;
     }
-    if (req.method === 'GET' && url.pathname === '/trades-stream') {
+    if (req.method === 'GET' && url !== null && url.pathname === '/trades-stream') {
       const symbol = url.searchParams.get('symbol') ?? '';
       if (symbol === '') {
         res.writeHead(400, { 'content-type': 'application/json' });
@@ -627,7 +635,7 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
       });
       return;
     }
-    if (req.method === 'GET' && url.pathname === '/marks-stream') {
+    if (req.method === 'GET' && url !== null && url.pathname === '/marks-stream') {
       if (!venue.watchMarks) {
         res.writeHead(501, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ error: `${venue.venue.displayName} does not push its marks` }));
@@ -652,10 +660,16 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
     });
     req.on('end', () => {
       const method = req.method ?? 'GET';
-      const path = url.pathname;
+      const path = url === null ? reqUrl : url.pathname;
       if (!UNDROPPABLE_PATHS.has(path) && (left.signal.aborted || res.destroyed)) return;
       const isEtagRead = method === 'POST' && READ_BY_PATH.has(path) && !ETAG_EXCLUDED_PATHS.has(path);
-      const answer = () => answerUserVenueRaw(venue, info, { method, path, rawBody: Buffer.concat(chunks).toString('utf8') });
+      const rawBody =
+        chunks.length === 0
+          ? ''
+          : chunks.length === 1 && chunks[0] !== undefined
+            ? chunks[0].toString('utf8')
+            : Buffer.concat(chunks).toString('utf8');
+      const answer = () => answerUserVenueRaw(venue, info, { method, path, rawBody });
       // An order on its way is never dropped: whoever sent it asks later what became of it.
       const forCaller = path === '/submit' ? answer : () => callers.run(left.signal, answer);
       lanes.run(lane, () =>

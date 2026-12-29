@@ -535,6 +535,16 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   private readonly inFlightFills = new Map<string, Promise<UserVenueFillsPage>>();
   private mutationSeq = 0;
   private readonly accountEpochs = new Map<string, number>();
+  private readonly pathUrls = new Map<string, URL>();
+
+  private urlFor(path: string): URL {
+    let url = this.pathUrls.get(path);
+    if (url === undefined) {
+      url = new URL(path, this.opts.baseUrl);
+      if (this.pathUrls.size < 256) this.pathUrls.set(path, url);
+    }
+    return url;
+  }
 
   private constructor(
     readonly venue: UserVenueDescriptor,
@@ -614,7 +624,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     const wantDelta = cached !== undefined && MARKET_LISTS_KEPT.has(path) && Array.isArray(cached.value);
     let res: ReadAnswer;
     try {
-      res = await f(new URL(path, this.opts.baseUrl), {
+      res = await f(this.urlFor(path), {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -717,6 +727,12 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
         const frozenValue = lastingWire(nextValue);
         const rawVenueId: unknown = Reflect.get(rawDelta, 'venueId');
         const rawAccount: unknown = Reflect.get(rawDelta, 'account');
+        if (Object.hasOwn(rawDelta, 'venueId') && typeof rawVenueId !== 'string') {
+          return recoverFull('HTTP 200 row delta invalid venueId');
+        }
+        if (Object.hasOwn(rawDelta, 'account') && typeof rawAccount !== 'string') {
+          return recoverFull('HTTP 200 row delta invalid account');
+        }
         reused = {
           ...(typeof rawVenueId === 'string' ? { venueId: rawVenueId } : {}),
           ...(typeof rawAccount === 'string' ? { account: rawAccount } : {}),
@@ -992,7 +1008,12 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
 
   private read(path: string, body: Record<string, unknown>): Promise<unknown> {
     const lane = requestLane();
-    const bodyJson = JSON.stringify(encodeVenueWire(body));
+    let empty = true;
+    for (const _ in body) {
+      empty = false;
+      break;
+    }
+    const bodyJson = empty ? '{}' : JSON.stringify(encodeVenueWire(body));
     const accountKey = bodyAccountKey(body);
     if (ACCOUNT_MUTATING_PATHS.has(path)) {
       this.bumpAccountEpoch(accountKey);
