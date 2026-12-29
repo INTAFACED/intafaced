@@ -1,10 +1,13 @@
-await t.long('ETH', 2000, { stop: false });
-await t.long('BTC', 500, { stop: false });
-await page.waitForTimeout(4000);
-await t.close('ETH');
-await t.close('BTC', { half: true });
-await page.waitForTimeout(4000);
-await t.close('BTC');
-await page.waitForTimeout(4000);
-await t.go('/home'); await page.waitForTimeout(4000);
-print((await page.locator('body').innerText()).slice(0, 1200));
+const P = await home("laptop"); const p = { t: P, page: P.page, snap: (n) => P.snap(n) };
+const qs = [];
+for (const per of ['today','yesterday','this week','last week']) qs.push(`How much did I make ${per}?`, `What did I earn ${per}?`, `How much did I earn ${per}?`, `What was my result ${per}?`);
+qs.push('How much would I earn tomorrow?','What did I earn on my savings today?','How much did I earn on ETH today?','How much will I earn this week?','How much can I earn this week?','Will I be up this week?','How much am I going to make on BTC this week?','What will I earn next week?');
+for (const q of qs) {
+  await p.t.ask(q);
+  await p.page.waitForTimeout(1500);
+  const d = p.page.locator('[role=dialog]').last();
+  const s = (await d.count()) ? await d.innerText() : await p.page.locator('body').innerText();
+  print(q, '=>', s.replace(/\s+/g,' ').slice(0, 220));
+  if (q === 'What did I earn today?' || q === 'How much will I earn this week?' || q === 'What was my result last week?') await p.snap('q-' + q.replace(/\W+/g,'-'));
+  for (let i=0;i<3 && await p.page.locator('[role=dialog]').count();i++) { await p.page.keyboard.press('Escape'); await p.page.waitForTimeout(500); }
+}
