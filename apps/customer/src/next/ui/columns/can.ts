@@ -7,8 +7,7 @@ import { mayHold, unreadOf } from '../../base/total.ts';
 import type { Account, Dec, Holding, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Gap, MoneyDraft, Way, Where } from '../../plug/money.ts';
-import { exact } from './cents.ts';
-import { cash } from './kit.tsx';
+import { exact, gets } from './cents.ts';
 import { known, type Page } from './trail.ts';
 
 /** Only the play engine can let money arrive by itself. What the exchange calls play money is another thing: there the services are real. */
@@ -136,6 +135,6 @@ export const sells = (plug: Plug, a: Pick<Asset, 'symbol' | 'own'>, all: readonl
 export const inWallet = (coin: string): string =>
   `Your ${coin} lies in your own wallet. It can’t be sold from here: only a coin that you bought here can.`;
 
-/** What a new trade may use, in a line of its own. An account that is still being read isn't one whose exchange says too little. */
+/** What a new trade may use, in a line of its own, rounded down: a cent that is offered here is never refused. An account that is still being read isn't one whose exchange says too little. */
 export const youCanUse = (a: Account | null | undefined, free: Dec | null | undefined): string =>
-  a && free === null ? 'What you can use isn’t known right now' : `You can use ${cash(free)}`;
+  a && free === null ? 'What you can use isn’t known right now' : `You can use ${gets(free)}`;

@@ -1608,8 +1608,8 @@ export function MarginForm({
                 {own.after ? ` → ${cash(own.after.margin)}` : ''}
               </Fact>
               <Fact name="Free to use">
-                {cash(own.before.free)}
-                {own.after ? ` → ${cash(own.after.free)}` : ''}
+                {gets(own.before.free)}
+                {own.after ? ` → ${gets(own.after.free)}` : ''}
               </Fact>
               {adds ? null : <Fact name="The exchange wants kept">{cash(own.keeps)}</Fact>}
             </>
@@ -1626,7 +1626,7 @@ export function MarginForm({
         note={
           own ? (
             <>
-              {cash(own.most)} {adds ? 'is free' : 'can come out'}
+              {gets(own.most)} {adds ? 'is free' : 'can come out'}
             </>
           ) : undefined
         }
@@ -2095,7 +2095,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
           off={!ready}
           step={step}
           press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
-          note={way?.most ? <>{`${cash(way.most)} USDC available in ${PLACE[from]}`}</> : undefined}
+          note={way?.most ? <>{`${gets(way.most)} USDC available in ${PLACE[from]}`}</> : undefined}
           answer={
             bad?.weight === 'stops' ? (
               plain(bad.words)
@@ -2226,7 +2226,7 @@ export function SendForm({
         note={
           way?.most ? (
             <>
-              {usd ? `${cash(way.most)} USDC` : `${many(way.most)} ${asset}`} available in {PLACE[from]}
+              {usd ? `${gets(way.most)} USDC` : `${many(way.most)} ${asset}`} available in {PLACE[from]}
             </>
           ) : undefined
         }
