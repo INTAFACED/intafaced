@@ -1,6 +1,6 @@
-await page.getByRole('button',{name:'Cancel selected (1)'}).click(); await page.waitForTimeout(1200);
-print('confirm?', await page.getByRole('button',{name:/Cancel|Confirm|Yes/}).allInnerTexts().then(a=>a.filter(Boolean)));
-await t.snap('desk-cancel-ask');
-await page.waitForTimeout(5000);
-const rows = await page.locator('tr').allInnerTexts(); print(rows.map(r=>r.replace(/\s+/g,' ')).join('\n'));
+const rowsNow = async () => (await page.locator('tr').allInnerTexts()).map(r=>r.replace(/\s+/g,' ').trim()).filter(r=>/(Limit|Stop ·)/.test(r));
+print('buttons', await page.getByRole('button',{name:/Confirm|Cancel/}).allInnerTexts().then(a=>a.filter(Boolean)));
+if (!(await page.getByRole('button',{name:/Confirm cancel/}).count())) { await page.getByRole('button',{name:'Select',exact:true}).click().catch(()=>{}); const row = page.locator('tr',{hasText:'1,520.0'}).first(); const box=row.getByRole('checkbox'); if(!(await box.isChecked())) await box.click(); await page.getByRole('button',{name:'Cancel selected (1)'}).click(); await page.waitForTimeout(800); }
+await page.getByRole('button',{name:/Confirm cancel/}).first().click(); await page.waitForTimeout(6000);
+print((await rowsNow()).join('\n'));
 await t.snap('desk-cancelled');
