@@ -1,13 +1,19 @@
-const L = () => page.locator('.ledger').first();
-const act = () => page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.getAttribute('data-market')??''} ${document.activeElement?.className??''}`);
+const act = () => page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.getAttribute('data-market')??''} ${document.activeElement?.textContent?.slice(0,30)??''}`);
 const book = async () => kit.bookLine(await kit.venueBook(user));
-let dlg = page.getByRole('dialog').last();
-if (!(await dlg.getByRole('button',{name:/Set BTC stop/}).isEnabled().catch(()=>false))) print('button not enabled / expired:', await dlg.innerText());
-await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
-await page.waitForTimeout(4000);
-await t.snap('04-sent');
-print('DIALOGS', await page.getByRole('dialog').allInnerTexts());
-print(await book());
-print('orders', (await kit.venueBook(user)).orders.length, 'focus', await act());
-print((await L().innerText()).slice(0,600));
-print('toasts', await page.locator('[role=status],[role=alert]').allInnerTexts());
+const toasts = async () => (await page.locator('[role=status],[role=alert]').allInnerTexts()).filter(x=>x.trim()).join(' | ');
+// Escape
+await page.getByRole('button',{name:/^Half$/}).first().focus(); 
+print('before', await act());
+await page.keyboard.press('m'); for (let i=0;i<5;i++) await page.keyboard.press('ArrowUp');
+print('moving', await act(), (await page.locator('.ledger').first().innerText()).match(/Stop [\d,]+/)?.[0]);
+await page.keyboard.press('Escape');
+print('after esc', await act(), (await page.locator('.ledger').first().innerText()).match(/55,\d{3} \/ \w+/)?.[0], await book());
+// S sells again
+await page.keyboard.press('s'); await page.waitForTimeout(800);
+print('S ->', (await page.getByRole('dialog').allInnerTexts()).join(' ').slice(0,200), '| ticket', (await page.getByRole('form').first().innerText()).slice(0,150));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+// E before fees covered
+await page.mouse.click(700,300);
+await page.keyboard.press('e'); await page.waitForTimeout(600);
+print('E early ->', await toasts(), await book());
+await t.snap('05-e-early');
