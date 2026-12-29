@@ -1,4 +1,4 @@
-await page.goto("https://app.local-test.invalid/activity"); await page.locator(".a-course,.a-few.done").first().waitFor({timeout:20000}); await page.locator(".a-cal .a-day > button").first().waitFor({ timeout: 20000 }).catch(() => print("no days yet")); print(page.url());
+await page.goto("https://app.local-test.invalid/"); await page.getByRole("button", { name: "Activity", exact: true }).or(page.getByRole("link", { name: "Activity", exact: true })).first().click({ timeout: 8000 }); await page.locator(".a-course").first().waitFor({ timeout: 8000 }); print(page.url());
 const days = page.locator('.a-cal .a-day > button');
 print('days', await days.count());
 const crosses = () => page.evaluate(() => {
