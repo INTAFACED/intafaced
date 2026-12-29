@@ -1,3 +1,5 @@
 const d = page.getByRole('dialog').last();
-await t.snap('buy-screen');
-print((await d.innerText()).slice(0,2000));
+await d.getByRole('button', { name: '$1,000', exact: true }).click(); await page.waitForTimeout(3000);
+await t.snap('buy-1000-held');
+print((await d.innerText()).slice(0,1500));
+print(await d.getByRole('button').evaluateAll(a=>a.map(b=>[b.innerText.trim(),b.disabled]).filter(x=>/Review|Type|Buy/.test(x[0]))));
