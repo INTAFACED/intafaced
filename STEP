@@ -1,19 +1,312 @@
-await t.out(500);
-await t.go('/money');
-await kit.wait(3000);
-await page.evaluate(() => {
-  const t0 = performance.now(); window.__h = [];
-  const look = () => {
-    const pane = document.querySelector('.lately');
-    const s = `${pane?.querySelector('header')?.innerText.replace(/\s+/g, ' ')} | lines ${pane?.querySelectorAll('.item').length} | ${[...(pane?.querySelectorAll('.fits') ?? [])].map((x) => x.className).join()}`;
-    if (s !== window.__h.at(-1)?.[1]) window.__h.push([Math.round(performance.now() - t0), s]);
+// Diagnostic profiler for #4 (10k fills + 1k orders CPU flame breakdown) and #7 (exact leaking EventTarget listener stack traces + heap breakdown).
+const fs = await import('node:fs');
+const os = await import('node:os');
+const path = await import('node:path');
+const { pathToFileURL } = await import('node:url');
+const { chromium } = await import('@playwright/test');
+const { believes, openBrowser, readRecording, replay } = await import(pathToFileURL(path.resolve('apps/customer/speed/replay.mjs')).href);
+const { press, SIZES } = await import(pathToFileURL(path.resolve('apps/customer/speed/screens.mjs')).href);
+
+const outDir = kit.here.out;
+const dist = path.resolve('apps/customer/dist');
+print(`DIAG_HOST sha=${kit.here.sha} cpu="${os.cpus()[0]?.model ?? 'unknown'}"`);
+
+function topProfile(prof, topN = 15) {
+  const by = new Map(prof.nodes.map((n) => [n.id, n]));
+  const parent = new Map();
+  for (const n of prof.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+  const self = new Map();
+  const tot = new Map();
+  const nm = (n) => {
+    const f = n.callFrame;
+    const file = (f.url || '').split('/').pop().replace(/-[\w-]{8}\.js.*/, '');
+    return `${f.functionName || '(anon)'}@${file}:${f.lineNumber + 1}:${f.columnNumber + 1}`;
   };
-  setInterval(look, 100); look();
-});
-const p = await open('phone');
-const shot = page.waitForFunction(() => document.querySelector('.lately .fits'), null, { timeout: 60000, polling: 100 }).then(() => t.snap('while-it-waits'), () => print('it never said that it waits'));
-await p.back(100);
-await shot;
-await kit.wait(12000);
-await t.snap('after');
-for (const [ms, s] of await page.evaluate(() => window.__h)) print(`${ms} ms: ${s}`);
+  let busy = 0;
+  for (let i = 0; i < (prof.samples?.length ?? 0); i++) {
+    const id = prof.samples[i];
+    const d = (prof.timeDeltas?.[i] ?? 0) / 1000;
+    const n = by.get(id);
+    if (!n || n.callFrame.functionName === '(idle)') continue;
+    busy += d;
+    self.set(nm(n), (self.get(nm(n)) ?? 0) + d);
+    const seen = new Set();
+    for (let x = id; x; x = parent.get(x)) {
+      const k = nm(by.get(x));
+      if (!seen.has(k)) {
+        seen.add(k);
+        tot.set(k, (tot.get(k) ?? 0) + d);
+      }
+    }
+  }
+  const fmt = (m) => [...m].filter(([k]) => !/^\(root|^\(program/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, topN).map(([k, v]) => `${Math.round(v)}ms ${k}`);
+  return { busyMs: Math.round(busy), self: fmt(self), total: fmt(tot) };
+}
+
+function cyclingLivePrices(page, recording, nowFn) {
+  const subs = new Map();
+  let line = null;
+  let tickCount = 0;
+  const keyOf = (c) => [c.ch, c.market ?? '', c.interval ?? ''].join('|');
+  const firsts = new Map();
+  for (const [k, v] of Object.entries(recording.live)) firsts.set(k, [...(v.first ?? []), ...(v.next ?? [])]);
+  const sendMsg = (msg) => {
+    const cloned = structuredClone(msg);
+    const t = nowFn();
+    if (cloned.ch === 'marks' && cloned.data) {
+      cloned.data.at = t;
+      if (cloned.data.marks && typeof cloned.data.marks === 'object') {
+        const bump = 1 + Math.sin(tickCount * 0.13) * 0.0012;
+        for (const [sym, val] of Object.entries(cloned.data.marks)) {
+          if (typeof val === 'string' && !Number.isNaN(Number(val))) cloned.data.marks[sym] = (Number(val) * bump).toPrecision(6);
+          else if (val && typeof val === 'object' && typeof val.mark === 'string') val.mark = (Number(val.mark) * bump).toPrecision(6);
+        }
+      }
+    }
+    line?.send(JSON.stringify(cloned));
+  };
+  return {
+    ready: page.routeWebSocket(/\/ws\/stream/, (ws) => {
+      line = ws;
+      subs.clear();
+      ws.onMessage((raw) => {
+        const asked = JSON.parse(String(raw));
+        const keys = (asked.channels ?? []).map(keyOf);
+        if (asked.op === 'subscribe') {
+          const results = asked.channels.map((c, i) => ({ i, ...c, ...(c.market && { symbol: c.market }), ok: true }));
+          ws.send(JSON.stringify({ op: 'ack', for: 'subscribe', id: asked.id, results, receivedAt: nowFn(), sentAt: nowFn() }));
+          for (const k of keys) {
+            subs.set(k, 0);
+            for (const m of recording.live[k]?.first ?? []) sendMsg(m);
+          }
+        } else if (asked.op === 'unsubscribe') for (const k of keys) subs.delete(k);
+      });
+      ws.onClose(() => { if (line === ws) line = null; });
+    }),
+    tick() {
+      tickCount++;
+      for (const k of [...subs.keys()].sort()) {
+        const pool = firsts.get(k);
+        if (!pool?.length) continue;
+        const idx = subs.get(k) % pool.length;
+        subs.set(k, idx + 1);
+        sendMsg(pool[idx]);
+      }
+    },
+  };
+}
+
+// =========================================================================
+// DIAG 1: Pinpoint exact EventTarget listener leak source in #7
+// =========================================================================
+async function diagLeak() {
+  const rec = readRecording();
+  const clock = { now: rec.at };
+  const server = await replay({ dist, recording: rec, now: () => clock.now, wait: 10 });
+  const browser = await openBrowser(chromium, { args: believes() });
+  try {
+    const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
+    const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => {
+      for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
+        if (kind) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
+      const live = new Map(); // key -> count
+      const byFn = new WeakMap();
+      const origAdd = EventTarget.prototype.addEventListener;
+      const origRem = EventTarget.prototype.removeEventListener;
+      const tag = (t) => t === window ? 'Window' : t === document ? 'Document' : (t?.constructor?.name || 'Target');
+      const stackOf = () => (new Error().stack || '').split('\n').slice(2, 5).map((l) => l.trim().replace(/https?:\/\/[^/]+\/assets\//g, '')).join(' <- ');
+      EventTarget.prototype.addEventListener = function (type, fn, opts) {
+        if (fn) {
+          const cap = typeof opts === 'boolean' ? opts : !!opts?.capture;
+          const once = typeof opts === 'object' && !!opts?.once;
+          const sig = typeof opts === 'object' ? opts?.signal : null;
+          const key = `${tag(this)}::${type}::${stackOf()}`;
+          let recs = byFn.get(fn);
+          if (!recs) { recs = []; byFn.set(fn, recs); }
+          const rec = { target: this, type, cap, key, done: false };
+          recs.push(rec);
+          live.set(key, (live.get(key) || 0) + 1);
+          if (sig && !sig.aborted) {
+            origAdd.call(sig, 'abort', () => {
+              if (!rec.done) { rec.done = true; live.set(key, (live.get(key) || 1) - 1); }
+            }, { once: true });
+          }
+          if (once) {
+            // Note: once listeners self-remove when fired
+          }
+        }
+        return origAdd.apply(this, arguments);
+      };
+      EventTarget.prototype.removeEventListener = function (type, fn, opts) {
+        if (fn) {
+          const cap = typeof opts === 'boolean' ? opts : !!opts?.capture;
+          const recs = byFn.get(fn);
+          if (recs) {
+            const idx = recs.findIndex((r) => !r.done && r.target === this && r.type === type && r.cap === cap);
+            if (idx >= 0) {
+              const r = recs[idx];
+              r.done = true;
+              live.set(r.key, (live.get(r.key) || 1) - 1);
+            }
+          }
+        }
+        return origRem.apply(this, arguments);
+      };
+      let anyCalls = 0;
+      if (typeof AbortSignal !== 'undefined' && AbortSignal.any) {
+        const origAny = AbortSignal.any;
+        AbortSignal.any = function () { anyCalls++; return origAny.apply(this, arguments); };
+      }
+      window.__leakStats = () => ({
+        anyCalls,
+        top: [...live.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 25),
+      });
+    });
+
+    const prices = cyclingLivePrices(page, rec, () => clock.now);
+    await prices.ready;
+    await page.clock.install({ time: clock.now });
+    const cdp = await ctx.newCDPSession(page);
+    await Promise.all([cdp.send('Performance.enable'), cdp.send('HeapProfiler.enable')]);
+
+    const measure = async (label) => {
+      await cdp.send('HeapProfiler.collectGarbage');
+      await new Promise((r) => setTimeout(r, 80));
+      await cdp.send('HeapProfiler.collectGarbage');
+      const { metrics } = await cdp.send('Performance.getMetrics');
+      const g = (n) => metrics.find((m) => m.name === n)?.value ?? 0;
+      const stats = await page.evaluate(() => window.__leakStats());
+      print(`\n[LEAK ${label}] heap=${(g('JSHeapUsedSize') / 1048576).toFixed(2)}MB nodes=${Math.round(g('Nodes'))} cdpListeners=${Math.round(g('JSEventListeners'))} anyCalls=${stats.anyCalls}`);
+      for (const [k, v] of stats.top.slice(0, 12)) print(`  ${String(v).padStart(5)}  ${k}`);
+      return { label, heapMB: Number((g('JSHeapUsedSize') / 1048576).toFixed(2)), cdpListeners: Math.round(g('JSEventListeners')), anyCalls: stats.anyCalls, top: stats.top };
+    };
+
+    await page.goto('/trade/futures', { waitUntil: 'commit' });
+    for (let i = 0; i < 15; i++) { clock.now += 500; await page.clock.fastForward(500); prices.tick(); }
+    const s0 = await measure('baseline');
+
+    // Phase A: Pure polling + WS ticks ONLY (1 simulated hour, NO clicks!)
+    for (let i = 0; i < 72; i++) { clock.now += 50_000; await page.clock.fastForward(50_000); prices.tick(); }
+    const s1 = await measure('after_1h_poll_only');
+
+    // Phase B: 5x market switches ETH <-> BTC (no Home)
+    for (let i = 0; i < 5; i++) {
+      await press(page, ['ETH', { role: 'button', name: /^ETH\s+1,5/ }], 'laptop').catch(() => {});
+      clock.now += 1500; await page.clock.fastForward(1500);
+      await press(page, ['BTC', { role: 'button', name: /^BTC\s+4/ }], 'laptop').catch(() => {});
+      clock.now += 1500; await page.clock.fastForward(1500);
+    }
+    const s2 = await measure('after_5x_market_switch');
+
+    // Phase C: 5x Home <-> Desk switches
+    for (let i = 0; i < 5; i++) {
+      await press(page, ['Home', { role: 'button', name: 'Home' }], 'laptop').catch(() => {});
+      clock.now += 1500; await page.clock.fastForward(1500);
+      await press(page, ['Desk', { role: 'button', name: 'Open the desk' }], 'laptop').catch(() => {});
+      clock.now += 1500; await page.clock.fastForward(1500);
+    }
+    const s3 = await measure('after_5x_home_desk');
+
+    await ctx.close();
+    return { s0, s1, s2, s3 };
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+}
+
+// =========================================================================
+// DIAG 2: CPU flame profile of #4 (10,000 fills + 1,000 orders)
+// =========================================================================
+async function diagHeavy() {
+  const rec = readRecording();
+  const baseAt = rec.at;
+  const markets = [['BTC-PERP', 49300, '0.02'], ['ETH-PERP', 1580, '0.5'], ['SOL-PERP', 60.2, '8'], ['HYPE-PERP', 24.5, '6'], ['XRP-PERP', 2.15, '120']];
+  const fillsKey = Object.keys(rec.answers).find((k) => k.startsWith('GET /api/v1/venue/fills?'));
+  if (fillsKey) {
+    const fills = [];
+    for (let i = 0; i < 10_000; i++) {
+      const [symbol, basePx, amt] = markets[i % markets.length];
+      const isClose = i % 2 === 1;
+      fills.push({
+        fillId: `heavy:1:${i + 1}`,
+        venueClientOrderId: `0x30000000000000000000000000${String(i + 1).padStart(6, '0')}`,
+        symbol, side: isClose ? 'sell' : 'buy', price: String(basePx), amount: amt, role: 'taker',
+        venueFee: '0.125', builderFee: '0.015', feeAsset: 'USDC',
+        realisedPnl: isClose ? '1.25' : null,
+        filledAt: new Date(baseAt - (10_000 - i) * 300_000).toISOString(),
+        positionBefore: isClose ? amt : '0', origin: 'user',
+      });
+    }
+    rec.answers[fillsKey].body = { ...rec.answers[fillsKey].body, value: fills };
+  }
+  const openKey = Object.keys(rec.answers).find((k) => k.startsWith('GET /api/v1/venue/orders/open?'));
+  if (openKey) {
+    const orders = [];
+    for (let i = 0; i < 1_000; i++) {
+      const [symbol, basePx, amt] = markets[i % markets.length];
+      orders.push({
+        venueOrderId: `heavy-ord-1-${i + 1}`,
+        venueClientOrderId: `0x40000000000000000000000000${String(i + 1).padStart(6, '0')}`,
+        symbol, side: i % 2 === 0 ? 'buy' : 'sell', type: 'limit', timeInForce: 'GTC',
+        price: String(basePx * (i % 2 === 0 ? 0.85 : 1.15)), amount: amt, filled: '0', remaining: amt,
+        averagePrice: null, status: 'open', locked: '5.00', lockedAsset: 'USDC', reduceOnly: false,
+        cancelReason: null, origin: 'user', originRef: null, trigger: null, parentClientOrderId: null, label: null,
+      });
+    }
+    rec.answers[openKey].body = { ...rec.answers[openKey].body, value: orders };
+  }
+
+  const server = await replay({ dist, recording: rec, now: Date.now, wait: 20 });
+  const browser = await openBrowser(chromium, { args: believes() });
+  const profiles = {};
+  try {
+    const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
+    const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+    const page = await ctx.newPage();
+    const prices = cyclingLivePrices(page, rec, Date.now);
+    await prices.ready;
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+
+    await cdp.send('Profiler.start');
+    await page.goto('/trade/futures', { waitUntil: 'commit' });
+    await page.waitForFunction(() => /Order book/.test(document.body?.innerText ?? ''), null, { timeout: 45_000 }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 2500));
+    profiles.deskLoad = topProfile((await cdp.send('Profiler.stop')).profile, 15);
+
+    await cdp.send('Profiler.start');
+    await press(page, ['ETH', { role: 'button', name: /^ETH\s+1,5/ }], 'laptop').catch(() => {});
+    await new Promise((r) => setTimeout(r, 1200));
+    profiles.deskSwitchEth = topProfile((await cdp.send('Profiler.stop')).profile, 15);
+
+    await cdp.send('Profiler.start');
+    await press(page, ['Open orders', { role: 'tab', name: /^Open orders/ }], 'laptop').catch(() => {});
+    await new Promise((r) => setTimeout(r, 1200));
+    profiles.deskOpenOrders = topProfile((await cdp.send('Profiler.stop')).profile, 15);
+
+    await cdp.send('Profiler.start');
+    await page.goto('/money/activity', { waitUntil: 'commit' });
+    await page.waitForFunction(() => /Everything that happened|lines/i.test(document.body?.innerText ?? ''), null, { timeout: 45_000 }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 2500));
+    profiles.activityLoad = topProfile((await cdp.send('Profiler.stop')).profile, 15);
+
+    await ctx.close();
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+  for (const [k, v] of Object.entries(profiles)) {
+    print(`\n=== PROFILE ${k} (busy=${v.busyMs}ms) ===`);
+    print('  SELF: ' + v.self.slice(0, 10).join(' | '));
+    print('  TOTAL: ' + v.total.slice(0, 10).join(' | '));
+  }
+  return profiles;
+}
+
+const leak = await diagLeak();
+const heavy = await diagHeavy();
+fs.writeFileSync(path.join(outDir, 'diag47.json'), JSON.stringify({ leak, heavy }, null, 2));
