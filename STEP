@@ -1,6 +1,6 @@
 page = t.page;
 const got = [];
-const on = async (r) => { try { if (!/\/api\//.test(r.url())) return; const s = await r.text(); if (/"lost/.test(s)) got.push(new URL(r.url()).pathname + ' ' + (s.match(/.{0,60}"lost[^,}]*[,}].{0,60}/g)||[]).join(' | ')); } catch {} };
+const on = async (r) => { try { if (!/\/api\//.test(r.url())) return; const s = await r.text(); if (/"loss/.test(s)) got.push(new URL(r.url()).pathname + ' ' + (s.match(/.{0,120}"loss.{0,120}/g)||[]).join(' | ')); } catch {} };
 page.on('response', on);
 await page.reload(); await kit.wait(12000);
 page.off('response', on);
