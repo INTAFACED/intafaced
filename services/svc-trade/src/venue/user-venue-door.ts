@@ -622,7 +622,9 @@ const neverWent = (row: StoredVenueAction, at: number): boolean =>
 /** The next press of this cancel needs a key of its own: this one went out and wasn't taken, or it can't go out any more. */
 const cancelNotTaken = (row: StoredVenueAction, at: number): boolean =>
   row.signature === null ? neverWent(row, at) : !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
-const moveAnswered = (row: StoredVenueAction): boolean => row.signature !== null && row.lastOutcome?.definite === true;
+// A withdrawn, unsigned move can never reach the venue. A signed move still needs a definite answer.
+const moveAnswered = (row: StoredVenueAction): boolean =>
+  row.signature === null ? withdrawnOutcome(row) !== null : row.lastOutcome?.definite === true;
 const personPresses = (caller: DoorCaller): boolean =>
   !caller.agentAccount && !caller.liveRun && !caller.convert && !caller.protectionEngine;
 
