@@ -1,2 +1,7 @@
-print(page.url());
-print((await page.locator('body').innerText()).slice(0, 2500));
+await t.snap('home-copy-line');
+await page.getByRole('button', { name: /ten costly minutes/ }).click();
+for (const s of [8, 20]) {
+  await page.waitForTimeout(s*1000);
+  print('--- +' + s, page.url(), (await page.locator('body').innerText()).slice(0, 1200));
+}
+await t.snap('replay-copy');
