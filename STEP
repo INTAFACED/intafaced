@@ -1,8 +1,8 @@
-await o.close();
-print(await t.close('AVAX'));
-const sends = []; globalThis.sends = sends; globalThis.cut = true;
-await page.route('**/venue/submit', async (r) => { const j = r.request().postDataJSON() ?? {}; sends.push(Object.keys(j).join(',') + ' ' + JSON.stringify(j.intent ?? j.action ?? j.signed?.action ?? '').slice(0,90)); if (globalThis.cut && sends.length >= 2) return; return r.fallback(); });
-await t.long('SOL', 200, { leverage: 3, send: false });
-await page.getByRole('button', { name: /^Confirm/ }).last().click();
-for (let i = 0; i < 40 && sends.length < 2; i++) await page.waitForTimeout(500);
-print(sends);
+await page.waitForTimeout(1500); await page.reload(); await page.waitForTimeout(8000); globalThis.cut = false; await page.unroute('**/venue/submit');
+const line = /[^\n]*(not been sent|send it again|never reached|did reach)[^\n]*/gi;
+print((await page.locator('body').innerText()).match(line));
+print('book', await t.book());
+const form = page.getByRole('form', { name: 'Order for SOL-PERP', exact: true });
+print((await form.innerText()).replace(/\n/g,' ').slice(0,300));
+print((await page.locator('body').innerText()).match(/[^\n]*(3×|cross)[^\n]*/gi)?.slice(0,6));
+await t.snap('sol-after-reload');
