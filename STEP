@@ -1,1 +1,0 @@
-print(await page.evaluate(() => { const i = document.querySelector('img[src*="share-glw"]'); const out = []; for (let e = i; e && out.length < 3; e = e.parentElement) { const s = getComputedStyle(e); out.push([e.tagName, e.className, s.filter, s.opacity, s.mixBlendMode, s.backgroundColor]); } return out; }));
