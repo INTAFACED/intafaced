@@ -95,7 +95,7 @@ import { clockTime, dayDate } from '../../base/shared';
 import { prices, TRADES_LATE, usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
-import { DeskEntry, DeskSeat, isSearchKey, type SearchSelection } from '../../base/desk-entry';
+import { DeskEntry, DeskSeat, DeskSize, isSearchKey, type SearchSelection } from '../../base/desk-entry';
 
 function modalLater<P extends object>(load: () => Promise<ComponentType<P>>) {
   return later<{ shut: () => void; props: P }>(
@@ -544,15 +544,19 @@ function WithHands({ children }: { children: ReactNode }) {
   }, [link]);
   return <HandsContext.Provider value={hands}>{children}</HandsContext.Provider>;
 }
-/** How many real pixels one of ours has: it changes with the size of the page and with the monitor. */
-const useSharp = () =>
-  useSyncExternalStore(
-    (f) => {
-      window.addEventListener('resize', f);
-      return () => window.removeEventListener('resize', f);
-    },
-    () => sharpOf(),
-  );
+const resized = (f: () => void) => {
+  window.addEventListener('resize', f);
+  return () => window.removeEventListener('resize', f);
+};
+/**
+ * How many real pixels one of ours has: it changes with the size of the desk and with the monitor. The page takes the size of Home while the desk still
+ * stands, and a desk that is built behind Home has never had its own. Asked of the page, all of it was drawn for a size nobody sees it at, and once more
+ * at every way in.
+ */
+const useSharp = () => {
+  const size = useContext(DeskSize);
+  return useSyncExternalStore(resized, () => (size === null ? sharpOf() : (devicePixelRatio || 1) * size));
+};
 function WorkspaceApp({
   at,
   leave,

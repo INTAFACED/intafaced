@@ -607,7 +607,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
               <Activity key={`desk:${person}`} mode={now.is === 'desk' ? 'visible' : 'hidden'}>
                 <DeskEntry.Provider value={now.is === 'desk' ? (now.entry ?? null) : null}>
                   <DeskSeat.Provider value={seat}>
-                    <DeskSize.Provider value={now.is === 'desk' ? null : sizeThen('desk', FIRST.desk)}>
+                    <DeskSize.Provider value={sizeThen('desk', FIRST.desk)}>
                       <Desk
                         {...house}
                         plug={borrowed ?? plug}

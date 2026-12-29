@@ -59,7 +59,19 @@ function makeForm(actAsked: Parameters<typeof AccountForm>[0]['act']) {
       standing: standing as never,
       security: security as never,
       devices: cell(known({ list: [], waiting: [] })) as never,
-      me: cell(known({ id: 'u1', handle: 'u1', handleChanges: null, findable: false, name: null, email: null, phone: null, invitedBy: null, since: 1 })) as never,
+      me: cell(
+        known({
+          id: 'u1',
+          handle: 'u1',
+          handleChanges: null,
+          findable: false,
+          name: null,
+          email: null,
+          phone: null,
+          invitedBy: null,
+          since: 1,
+        }),
+      ) as never,
     },
   });
   const host = document.createElement('div');
@@ -73,7 +85,15 @@ function makeForm(actAsked: Parameters<typeof AccountForm>[0]['act']) {
       </HouseIs.Provider>,
     );
   });
-  return { host, root, acts, cleanup: () => { act(() => root.unmount()); host.remove(); } };
+  return {
+    host,
+    root,
+    acts,
+    cleanup: () => {
+      act(() => root.unmount());
+      host.remove();
+    },
+  };
 }
 
 it('renders the sign out button immediately before the actions file arrives', () => {
