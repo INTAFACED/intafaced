@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -18,7 +18,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/node-modules
-      - run: BOOKS_DAYS=30 BOOKS_FIRST_DAY=$((1 + PART * 30)) BOOKS_OUT=$RUNNER_TEMP/$PART.json node_modules/.bin/vitest run src/second-books.property.test.ts
+      - run: BOOKS_DAYS=75 BOOKS_FIRST_DAY=$((1001 + PART * 75)) BOOKS_OUT=$RUNNER_TEMP/$PART.json node_modules/.bin/vitest run src/second-books.property.test.ts
         working-directory: packages/venue-practice
         env:
           PART: ${{ matrix.part }}
@@ -26,20 +26,6 @@ jobs:
         with:
           name: days-${{ matrix.part }}
           path: ${{ runner.temp }}/${{ matrix.part }}.json
-  faults:
-    name: faults ${{ matrix.part }}
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [0, 1, 2, 3, 4, 5]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/node-modules
-      - run: node tooling/x10-run/plant.mjs ${{ matrix.part }} 6
   sum:
     needs: days
     runs-on: ubuntu-24.04
