@@ -1,5 +1,6 @@
 /** The plainest words of somebody who has never been here, typed into the search of Home and of the phone. */
 import { expect, it, vi } from 'vitest';
+import { around } from '../base/around.ts';
 import { FIRST } from '../base/recorded.ts';
 import type { Account, Live, Plug, Position } from '../plug.ts';
 import type { CopyNow, CopyPart } from '../plug/copy.ts';
@@ -29,10 +30,31 @@ const boxOf = (as: 'visitor' | 'person', phone: boolean, more: Partial<Plug> = {
       ...(as === 'person' ? { copy: partial<CopyPart>({ now: live<CopyNow>(copied) }) } : {}),
       ...more,
     }),
-    { c } = createRoomCommand({ plug, here: () => null, go, visit, onColours: () => undefined, phone });
+    { c, lead } = createRoomCommand({ plug, here: () => null, go, visit, onColours: () => undefined, phone });
   c.open();
-  return { c, visit, go };
+  return { c, visit, go, lead };
 };
+
+// Catches: typing "what needs me" on Home opened the tour when it appeared among the suggestions.
+it('only opens the tour when the person chooses it', () => {
+  const show = vi.spyOn(around, 'show').mockImplementation(() => undefined);
+  around.fits(true);
+  try {
+    const { c, lead } = boxOf('person', false);
+    c.type('wallet');
+    expect(lead(c.read().rows[0])).toEqual({ k: 'place', where: 'wallet' });
+    c.type('show me around');
+    const tour = c.read().rows.find((r) => r.id === 'place:around');
+    expect(tour).toBeDefined();
+    expect(lead(tour)).toBeNull();
+    expect(show).not.toHaveBeenCalled();
+    c.run(tour!);
+    expect(show).toHaveBeenCalledTimes(1);
+  } finally {
+    show.mockRestore();
+    around.fits(false);
+  }
+});
 
 // Catches: "desk", "charts" and "home" answered with "I don't understand that yet", and "trade", "account" and "wallet" led somebody with a
 // copied account to the row that clears it, right under Enter.

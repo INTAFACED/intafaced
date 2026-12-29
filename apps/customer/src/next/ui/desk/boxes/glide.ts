@@ -278,8 +278,13 @@ export class Glide {
     // The picture in which they set out is a heavy one still.
     win.requestAnimationFrame(() => win.requestAnimationFrame(watch));
   }
+  /**
+   * Each goes on from where it is, and its start is written down here. After `play()` it waits for the browser to name one, and for a run that a press
+   * stopped before its first picture Chromium sometimes never does: then that box would hang half way and take no press again.
+   */
   private play(): void {
-    for (const run of this.runs()) if (run.playState === 'paused') run.play();
+    for (const run of this.runs())
+      if (run.playState === 'paused') run.startTime = Number(run.timeline?.currentTime ?? 0) - Number(run.currentTime ?? 0);
   }
   private glide(b: One, was: Rect, now: Rect, ground: { y: number; h: number }): void {
     const how = { duration: GLIDE, easing: EASE },

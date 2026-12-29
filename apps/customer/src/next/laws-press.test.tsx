@@ -44,7 +44,7 @@ import Desktop from './ui/desk/index.tsx';
 import { Head } from './ui/columns/kit.tsx';
 import { parts } from './ui/desk/parts/index.ts';
 import { Bench } from './ui/desk/boxes/Boxes.tsx';
-import { TicketOptions } from './ui/desk/parts/Preferences.tsx';
+import { TicketOptions } from './ui/desk/Settings.tsx';
 import { FirstSteps } from './ui/desk/FirstTrade.tsx';
 import { Edit, EditMargin, Risk } from './ui/desk/Review.tsx';
 import { TicketLink } from './ui/desk/Link.tsx';

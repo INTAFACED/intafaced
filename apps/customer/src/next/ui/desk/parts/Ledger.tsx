@@ -21,7 +21,6 @@ import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import { recordedOffered } from '../../../base/recorded';
 import { TakeOver, useGuest } from './TakeOver';
-import { Decide } from '../recorded/Decide';
 import { useRecorded } from '../recorded/now';
 import {
   base,
@@ -543,7 +542,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
             )
           ) : null}
         </div>
-        {recorded && isPositions && !!ps?.length && <Decide />}
+        {recorded && isPositions && !!ps?.length && <recorded.Decide />}
         {remainder && !recorded && (
           <div className="scroll remainder">
             <FirstSteps orders={false} held={remainder} />
