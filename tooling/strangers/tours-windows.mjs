@@ -289,38 +289,44 @@ const walks = {
   },
   /** Two of twelve recorded newcomers met the welcome again after Skip and Home. The same steps, each time with a browser that knows nobody. */
   async again(me) {
-    const p = me.page,
-      cdp = await p.context().newCDPSession(p);
-    await p.addInitScript(() => {
-      const t0 = Date.now();
-      window.__log = [];
-      let was = '';
-      setInterval(() => {
-        const a = document.querySelector('.ar'),
-          now = `${location.pathname} ${a ? a.className + (a.inert ? ' inert' : '') + (a.closest('#around-ahead') ? ' ahead' : '') : '-'}`;
-        if (now !== was) window.__log.push(`${Date.now() - t0} ${(was = now)}`);
-      }, 15);
-    });
-    for (let n = 1; n <= 8; n++) {
-      await p.goto('about:blank');
-      await cdp.send('Storage.clearDataForOrigin', { origin: front, storageTypes: 'all' });
-      await p.goto(front + '/brand/mark-small.svg');
-      await p.evaluate(() => sessionStorage.clear());
-      await p.goto(`${front}/`);
-      const welcome = p.getByRole('dialog', { name: 'A short look around' });
-      await welcome.getByRole('button', { name: 'Skip', exact: true }).first().click();
-      await welcome.waitFor({ state: 'detached' });
-      await p.getByRole('button', { name: 'Home', exact: true }).first().click();
-      await p.waitForURL((u) => u.pathname === '/home');
-      await wait(700);
-      await p.keyboard.press('Control+k');
-      await wait(n % 2 ? 0 : 900);
-      await p.keyboard.type('sign in', { delay: 60 });
-      await wait(3500);
-      const back = await p.evaluate(() => !!document.querySelector('.ar')),
-        log = await p.evaluate(() => window.__log.slice(-6).join(' > '));
-      me.is(`try ${n}: Skip, Home, Ctrl K: the welcome stays away`, !back, log);
-      if (back) await p.screenshot({ path: path.join(out, `again-${n}.png`) });
+    for (let n = 1; n <= 10; n++) {
+      // A Chrome that knows nobody, each time.
+      const one = await person(`again${n}`),
+        p = one.page,
+        back = () => p.evaluate(() => !!document.querySelector('.ar'));
+      try {
+        await p.addInitScript(() => {
+          const t0 = Date.now();
+          window.__log = [];
+          let was = '';
+          setInterval(() => {
+            const a = document.querySelector('.ar'),
+              now = `${location.pathname} ${a ? a.className + (a.inert ? ' inert' : '') + (a.closest('#around-ahead') ? ' ahead' : '') : '-'}`;
+            if (now !== was) window.__log.push(`${Date.now() - t0} ${(was = now)}`);
+          }, 15);
+        });
+        await p.goto(`${front}/`);
+        const welcome = p.getByRole('dialog', { name: 'A short look around' });
+        await welcome.getByRole('button', { name: 'Skip', exact: true }).first().click();
+        await welcome.waitFor({ state: 'detached' });
+        await p.getByRole('button', { name: 'Home', exact: true }).first().click();
+        await p.waitForURL((u) => u.pathname === '/home');
+        await wait(700);
+        await p.keyboard.press('Control+k');
+        await wait(n % 2 ? 0 : 900);
+        await p.keyboard.type('sign in', { delay: 60 });
+        await wait(3000);
+        me.is(
+          `try ${n}: Skip, Home, Ctrl K: the welcome stays away`,
+          !(await back()),
+          await p.evaluate(() => window.__log.slice(-6).join(' > ')),
+        );
+        if (await back()) await one.shot('came-back');
+      } catch (e) {
+        me.is(`try ${n} stopped: ${String(e.message).split('\n')[0].slice(0, 120)}`, false, one.at());
+        await one.shot('stopped');
+      }
+      await one.done().catch(() => {});
     }
   },
   /** A new account's first order from the desk, by the keyboard alone: does Enter do what the button in front of them says? */

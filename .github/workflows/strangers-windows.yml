@@ -43,7 +43,7 @@ jobs:
           WANTED: ${{ inputs.shards || '2' }}
         run: |
           if ! [[ "$WANTED" =~ ^([1-9]|1[0-2])$ ]]; then echo "::error::shards must be 1 to 12"; exit 1; fi
-          echo "list=[\"tours-c\",\"tours-d\",\"tours-e\"]" >> "$GITHUB_OUTPUT"
+          echo "list=[\"tours-e\",\"tours-f\"]" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -241,7 +241,7 @@ jobs:
           SHARD="${{ matrix.shard }}"
           if [[ "$SHARD" == tours-* ]]; then
             export STAND_INS="$RUNNER_TEMP/js-build/films"
-            case "$SHARD" in tours-a) W="whole calm phone";; tours-b) W="slow back examples";; tours-d) W="allow";; tours-e) W="again";; *) W="keys";; esac
+            case "$SHARD" in tours-a) W="whole calm phone";; tours-b) W="slow back examples";; tours-d) W="allow";; tours-e|tours-f) W="again";; *) W="keys";; esac
             said=0; node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/tours-windows.mjs "$RUNNER_TEMP/win-out" $W || said=$?
             cat "$RUNNER_TEMP/win-out/tours.md" >> "$GITHUB_STEP_SUMMARY"
             exit $said
