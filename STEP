@@ -1,3 +1,2 @@
-await page.getByRole('button',{name:/limit from tomorrow/}).first().click(); await t.draws(30); await page.waitForTimeout(1500);
-await t.snap('review-limit');
-print((await page.locator('[role=dialog]').allInnerTexts()).join('\n').slice(0,900));
+await page.getByRole('button',{name:/^Review/}).last().click(); await t.draws(30); await page.waitForTimeout(2000);
+await t.snap('review-limit2');
