@@ -1,5 +1,14 @@
-globalThis.boxes = () => page.evaluate(() => [...document.querySelectorAll('.desk [data-box]')].filter(e=>!e.hidden).map(e => { const r = e.getBoundingClientRect(); return `${e.dataset.box}:${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)}x${Math.round(r.height)}`; }).join(' '));
-globalThis.scrolls = () => page.evaluate(() => [...document.querySelectorAll('.desk [data-box] *')].filter(x => x.scrollHeight > x.clientHeight + 20 && x.clientHeight>0 && /(auto|scroll)/.test(getComputedStyle(x).overflowY)).map(x => `${x.closest('[data-box]').dataset.box}/${x.className}=${x.scrollTop}`));
-await page.getByText('Desk', { exact: true }).last().click(); await kit.wait(10000);
-print(await boxes()); print(await scrolls());
-print(await t.snap('desk1'));
+await page.locator('.desk [data-box="watchlist1"] .scroll').evaluate(e => e.scrollTop = 55);
+await page.locator('.desk [data-box="positions1"] .scroll').first().evaluate(e => e.scrollTop = 40).catch(()=>{});
+await kit.wait(1500);
+const want = await boxes(), ws = await scrolls(); print(want, ws);
+const size = () => page.evaluate(() => { const d = document.querySelector('.desk'); const r = d.getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)} data-width=${d.dataset.width} inner=${innerWidth}x${innerHeight} scroll=${document.scrollingElement.scrollWidth}x${document.scrollingElement.scrollHeight}`; });
+print(await size());
+for (let i = 1; i <= 3; i++) {
+  await page.getByText('Home', { exact: true }).first().click(); await kit.wait(3000);
+  print('home', i, page.url().replace(/^https?:\/\/[^/]+/,''), await page.locator('.desk').first().isVisible());
+  if (i===1) print(await t.snap('home-after-desk'));
+  await page.getByText('Desk', { exact: true }).last().click(); await kit.wait(3500);
+  const got = await boxes(); print('desk', i, got === want ? 'boxes same' : got, JSON.stringify(await scrolls()), await size());
+}
+print(await t.snap('desk4'));
