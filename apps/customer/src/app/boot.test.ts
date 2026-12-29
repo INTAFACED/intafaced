@@ -363,3 +363,27 @@ it('keeps the name of a file short, however many parts share what is in it', () 
   });
   expect(file('next/kit.ts')).toBe('page-home-phone_later');
 });
+
+// Catches: a new version of the app that makes a browser load and compile React again, and a package that only a later part needs in everybody's first download.
+it('gives the packages that every page starts with a file of their own, and leaves the later ones where they are used', () => {
+  const react = 'node_modules/.pnpm/react@19/node_modules/react/index.js';
+  const zod = 'node_modules/.pnpm/zod@4/node_modules/zod/index.js';
+  const qr = 'node_modules/.pnpm/jsqr@1/node_modules/jsqr/dist/jsQR.js';
+  const chart = 'node_modules/.pnpm/chart@1/node_modules/chart/index.js';
+  const file = filesOf({
+    'app/next-door.ts': { now: [zod, 'app/session.ts'], later: ['next/boot.tsx'] },
+    'next/boot.tsx': { ...APP['next/boot.tsx'], now: [react, zod, 'next/front.tsx'] },
+    'next/ui/desk/index.tsx': { now: [react, chart] },
+    'next/ui/phone/index.tsx': { later: ['next/ui/phone/scan.tsx'] },
+    'next/ui/phone/scan.tsx': { now: [react, qr] },
+  });
+  expect(file(react)).toBe('vendor');
+  // The door and the app both use it: in the door's file it would come again with every change there.
+  expect(file(zod)).toBe('vendor');
+  expect(file('next/boot.tsx')).toBe('start');
+  expect(file('next/front.tsx')).toBe('start');
+  expect(file('app/next-door.ts')).toBe('door');
+  expect(file('app/session.ts')).toBe('door');
+  expect(file(chart)).toBe('page-desk');
+  expect(file(qr)).toBeNull();
+});

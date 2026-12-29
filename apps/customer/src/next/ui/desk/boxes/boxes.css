@@ -37,6 +37,13 @@
   & :is(.went, .box[data-way]) [role='tooltip'] {
     display: none;
   }
+  /* It takes no press yet (`glide.ts`). The box itself stays under the pointer, so none falls through to what lies behind it. */
+  & .box[data-waits] {
+    cursor: wait;
+    & * {
+      pointer-events: none !important;
+    }
+  }
   & .box.fills {
     z-index: 4;
   }

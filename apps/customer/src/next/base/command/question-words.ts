@@ -57,6 +57,8 @@ const SOLD = new RegExp(
     String.raw`\bwar (?:mein|der) ${STOP} (?:(?:denn|eigentlich|wirklich) )*(?:richtig|gut|sinnvoll)\b`,
   ].join('|'),
 );
+/** "What did I earn today", "What was my result last week": only the whole line. "Earn" and "result" alone also ask about savings, a coin or a test. */
+const EARNED = /^(?:(?:how much|what) did i earn|what(?: (?:is|was)|s) my result) (?:today|yesterday|this week|last week)$/;
 const RULES: readonly [Intent, RegExp][] = [
   ['sold', SOLD],
   [
@@ -123,6 +125,7 @@ const RULES: readonly [Intent, RegExp][] = [
     'result',
     /\b(pnl|p l|trading result|ahead|how did i do|profit\w*|loss\w*|losing|lose|lost|made|make|earning\w*|earned|won|gain\w*|(?<!added )up|down|red|green|doing|gewinn\w*|verlust\w*|verlor\w*|verdien\w*|gemacht|plus|minus|rot|grun|gelaufen|bilanz|kam.*trades|vorne|hinten|liefs|ergebnis\w*)\b/,
   ],
+  ['result', EARNED],
   [
     'balance',
     /\b(balance|equity|trading (?:account|wallet)|how much (?:money |cash )?(?:do i have|have i got|is (?:in|on|left)|am i worth)|what am i worth|account.*worth|account value|portfolio.*worth|gesamtwert|\w*konto|kontostand|guthaben|kapital|konto\w*|wie ?viel.*(?:geld|habe?|wert|drauf))\b/,

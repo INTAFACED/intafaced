@@ -1147,7 +1147,35 @@ describe('an answer that is lost beside the order', () => {
     // Only an order that is there itself is called a received one.
     expect(next.told.read()).toMatchObject({ value: [{ reached: true }] });
     expect(next.told.read()).not.toMatchObject({ value: [{ whole: true }] });
+    // Catches: "Your order has not been sent" beside the very order, sent again and filled, and then a third one.
+    expect(await press(tab, open('ETH-PERP', 'long', '0.4', 'none'))).toMatchObject({ result: 'accepted' });
+    expect(await later(next)).toHaveLength(1);
     expect(await press(tab, draft)).toMatchObject({ result: 'accepted', filled: '0.4' });
+    expect(await later(next)).toEqual([]);
+  });
+
+  // Catches: "Your order has not been sent" beside the very order, sent again and filled, and then a third one.
+  it.each<[string, Fault | null]>([
+    ['its answer comes', null],
+    ['its answer is lost too', 'cut after'],
+  ])('no longer calls for an order once it is there, sent again: %s', async (_name, fault) => {
+    page();
+    const x = exchange();
+    const tab = x.tab();
+    x.faults.set(BTC, 'cut before');
+    const draft = open(BTC, 'long', '0.4', '48000');
+    expect(await press(tab, draft)).toMatchObject({ result: 'unanswered' });
+    x.faults.clear();
+    const next = x.tab();
+    const [never] = await later(next);
+    expect(never).toMatch(/never reached the exchange, and it can't any more\. You can send it again\.$/);
+    if (fault) x.faults.set(BTC, fault);
+    expect(await press(tab, draft)).toMatchObject({ result: fault ? 'unanswered' : 'accepted' });
+    x.faults.clear();
+    const told = await later(next);
+    expect(told).toHaveLength(fault ? 1 : 0);
+    if (fault) expect(told[0]).toMatch(/^Your order did reach the exchange: bought 0\.4 of 0\.4 BTC/);
+    expect(x.took).toHaveLength(1);
   });
 
   // Catches: "your order did reach the exchange" as the last word after a turn of which only the close went out: flat, and told that all is well.
