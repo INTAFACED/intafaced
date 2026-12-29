@@ -130,5 +130,71 @@
     "file": "venue.ts",
     "find": "const moved = { ...trigger, price: intent.triggerPrice };",
     "put": "const moved = { ...trigger };"
+  },
+  {
+    "name": "a debt an hour leaves is not covered",
+    "file": "engine.ts",
+    "find": "      tx.book(unreached > ZERO ? 'covered' : 'forfeit', `${unreached > ZERO ? 'covered' : 'forfeit'}:${ref}`, unreached);",
+    "put": ""
+  },
+  {
+    "name": "a loss beyond a position's own margin is taken from the rest",
+    "file": "account.ts",
+    "find": "return back < ZERO ? { stays, back: ZERO, covered: -back }",
+    "put": "return back < ZERO ? { stays, back, covered: ZERO }"
+  },
+  {
+    "name": "a waiting order fills without the margin for it",
+    "file": "engine.ts",
+    "find": "const enough = (after: Risk) => sub(after.crossValue, after.crossInitial) >= ZERO;",
+    "put": "const enough = () => true;"
+  },
+  {
+    "name": "an isolated position is closed too early",
+    "file": "engine.ts",
+    "find": "return add(p.position.margin, p.unrealised) < p.maintenance;",
+    "put": "return add(p.position.margin, p.unrealised) * 2n < p.maintenance * 3n;"
+  },
+  {
+    "name": "a cross account is closed too late",
+    "file": "engine.ts",
+    "find": "now.crossValue < now.crossMaintenance;",
+    "put": "now.crossValue * 2n < now.crossMaintenance;"
+  },
+  {
+    "name": "a position is taken over at half its margin, not two thirds",
+    "file": "engine.ts",
+    "find": "if (add(p.position.margin, p.unrealised) * 3n < p.maintenance * 2n) {",
+    "put": "if (add(p.position.margin, p.unrealised) * 2n < p.maintenance) {"
+  },
+  {
+    "name": "a cross account is taken over at half its margin, not two thirds",
+    "file": "engine.ts",
+    "find": "if (now.crossValue * 3n < now.crossMaintenance * 2n) {",
+    "put": "if (now.crossValue * 2n < now.crossMaintenance) {"
+  },
+  {
+    "name": "a takeover costs a fee",
+    "file": "engine.ts",
+    "find": "takes: [{ price: p.mark, size: abs(p.position.size) }], free: true }",
+    "put": "takes: [{ price: p.mark, size: abs(p.position.size) }], free: false }"
+  },
+  {
+    "name": "a quarter of a large position is closed first, not a fifth",
+    "file": "engine.ts",
+    "find": "LARGE_FIRST_SHARE = parseAmount('0.2')",
+    "put": "LARGE_FIRST_SHARE = parseAmount('0.25')"
+  },
+  {
+    "name": "a large position is closed at once",
+    "file": "engine.ts",
+    "find": "if (compare(abs(p.value), LARGE_POSITION) > 0) {",
+    "put": "if (compare(abs(p.value), LARGE_POSITION * 100000n) > 0) {"
+  },
+  {
+    "name": "the rest of a large position waits a minute, not half",
+    "file": "engine.ts",
+    "find": "LARGE_REST_AFTER_MS = 30_000",
+    "put": "LARGE_REST_AFTER_MS = 60_000"
   }
 ]

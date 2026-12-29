@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { venueClientOrderId, withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
 import type { Person } from './practice.testkit.js';
 import { practiceForRandomRuns } from './random-run.testkit.js';
-import { FINE, ONE, RATE, SecondBooks, type Answer, type HandOrder, type Shown, type Side } from './second-books.testkit.js';
+import { FINE, ONE, RATE, SecondBooks, type Answer, type HandOrder, type Rules, type Shown, type Side } from './second-books.testkit.js';
 
 const { a, f, market, order, person, send, sendTimes, world } = await practiceForRandomRuns();
 
@@ -21,12 +21,22 @@ function dice(seed: number) {
 }
 
 const COINS = [
-  { coin: 'BTC', symbol: 'BTC-PERP', from: 100_000, lot: 10n, tick: 100_000n },
-  { coin: 'HYPE', symbol: 'HYPE-PERP', from: 60, lot: 10_000n, tick: 100n },
-  { coin: 'xyz:TSLA', symbol: 'xyz:TSLA-PERP', from: 400, lot: 1_000n, tick: 1_000n },
+  {
+    coin: 'BTC',
+    symbol: 'BTC-PERP',
+    from: 100_000,
+    lot: 10n,
+    tick: 100_000n,
+    keeps: [
+      { above: 0n, part: 125n },
+      { above: 150_000_000n, part: 250n },
+    ],
+  },
+  { coin: 'HYPE', symbol: 'HYPE-PERP', from: 60, lot: 10_000n, tick: 100n, keeps: [{ above: 0n, part: 500n }] },
+  { coin: 'xyz:TSLA', symbol: 'xyz:TSLA-PERP', from: 400, lot: 1_000n, tick: 1_000n, keeps: [{ above: 0n, part: 500n }] },
 ] as const;
 type Coin = (typeof COINS)[number];
-const TICKS = new Map<string, bigint>(COINS.map((c) => [c.symbol, c.tick]));
+const RULES = new Map<string, Rules>(COINS.map(({ symbol, tick, lot, keeps }) => [symbol, { tick, lot, keeps }]));
 const HOUR = 3_600_000;
 const clientId = (key: string): string => venueClientOrderId('practice', key);
 /** What an ordinary hour costs, and one dear hour in some days: half a percent. */
@@ -50,10 +60,11 @@ const say = (n: bigint): string => {
 };
 /** The same for a margin, which is kept finer. */
 const sayFine = (n: bigint): string => {
-  const part = String(n % (ONE * FINE))
+  const abs = n < 0n ? -n : n;
+  const part = String(abs % (ONE * FINE))
     .padStart(18, '0')
     .replace(/0+$/, '');
-  return `${n / (ONE * FINE)}${part ? `.${part}` : ''}`;
+  return `${n < 0n ? '-' : ''}${abs / (ONE * FINE)}${part ? `.${part}` : ''}`;
 };
 const rateOf = (text: string): bigint => {
   const [, part = ''] = text.split('.');
@@ -65,16 +76,13 @@ interface Trader {
   readonly books: SecondBooks;
   readonly coins: readonly Coin[];
   readonly builder: boolean;
+  /** Most trade with room to spare. Some go up to all they have or ask for more, and some have taken nearly everything out first. */
+  readonly kind: 'careful' | 'bold' | 'small';
   readonly name: string;
   /** Everything this case consists of, without whose it is. */
   readonly story: string[];
   moves: number;
 }
-
-const there = <T>(value: T | undefined): T => {
-  if (value === undefined) throw new Error('a market of these tests is missing');
-  return value;
-};
 
 const DAY_STEPS = 34;
 const PEOPLE = 40;
@@ -105,16 +113,21 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
 
   const people = Array.from({ length: PEOPLE }, (_, n): Trader => {
     const cross = d.next() < 0.6;
-    const x = cross ? 3 + d.up(8) : 2 + d.up(3);
     const coins = cross ? [COINS[0], COINS[1]] : [...COINS];
     const only = d.up(coins.length);
+    const kind = d.pick(['careful', 'careful', 'careful', 'careful', 'bold', 'small'] as const);
+    const own = d.next() < 0.6 ? [coins[only]!] : coins;
+    // The bold take what the exchange lends at most: forty times on one market, ten on the others.
+    const most = own.every((c) => c.coin === 'BTC') ? 40 : 10;
+    const x = kind === 'bold' ? most - d.up(most / 4) : cross ? 3 + d.up(8) : 2 + d.up(3);
     return {
       who: person(`books ${seed} ${n}`),
-      books: new SecondBooks({ start: millionths(start), x: BigInt(x), cross, ticks: TICKS }),
-      coins: d.next() < 0.6 ? [coins[only]!] : coins,
+      books: new SecondBooks({ start: millionths(start), x: BigInt(x), cross, rules: RULES }),
+      coins: own,
       builder: d.next() < 0.3,
+      kind,
       name: `day ${seed}, person ${n}`,
-      story: [`${cross ? 'cross' : 'isolated'} ${x}x from ${start}`],
+      story: [`${kind} ${cross ? 'cross' : 'isolated'} ${x}x from ${start}`],
       moves: 0,
     };
   });
@@ -131,14 +144,14 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     const mark = price(c, 0);
     const [oracle, funding] = [price(c, 0.0001), rates.get(c.coin)!];
     w.venue.onPrices({ coin: c.coin, mark, oracle, funding, dayOpen: null, openInterest: null, dayBaseVolume: null, dayVolume: null });
-    const live = { oracle: millionths(oracle), expected: rateOf(funding) };
+    const live = { oracle: millionths(oracle), expected: rateOf(funding), mark: millionths(mark) };
     const side = (all: typeof bids) => all.map((l) => ({ px: millionths(l.px), size: millionths(l.sz) }));
     const shown: Shown = { bids: side(bids), asks: side(asks) };
     for (const { books, story } of people) {
       // After a start the first book is judged only once its market has a price too.
-      if (how === 'back') books.sees(c.symbol, millionths(mark), live);
+      if (how === 'back') books.sees(c.symbol, live);
       books.book(c.symbol, shown);
-      books.mark(c.symbol, millionths(mark), live);
+      books.mark(c.symbol, live, w.now);
       if (how !== 'first' && (books.size(c.symbol) !== 0n || books.orders.size > 0)) story.push(`${c.coin} ${mark} ${bids[0]!.sz}`);
     }
   };
@@ -146,26 +159,29 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
   /** The exchange against the second books, for one person. */
   const agree = async ({ who, books, name }: Trader, when: string): Promise<void> => {
     const where = `${name}, ${when}`;
-    const { equity, withdrawable } = (await w.venue.accountSummary(who.account)).value;
-    const held = (await w.venue.positions(who.account)).value.map((p) => {
-      const kept = books.shows(p.symbol, there(TICKS.get(p.symbol))).margin !== null;
-      return [p.symbol, p.side, f(p.size), f(p.entryPrice), f(p.unrealisedPnl), kept ? f(p.margin) : null];
-    });
+    const { equity, withdrawable, free } = (await w.venue.accountSummary(who.account)).value;
+    const held = (await w.venue.positions(who.account)).value.map((p) => [
+      p.symbol,
+      p.side,
+      f(p.size),
+      f(p.entryPrice),
+      f(p.unrealisedPnl),
+      f(p.margin),
+    ]);
     const open = (await w.venue.openOrders(who.account)).value.map((o) => [
       o.side,
       f(o.price),
       f(o.remaining),
       o.trigger ? f(o.trigger.price) : null,
     ]);
-    const may = books.leaves();
-    expect({ worth: f(equity), leaves: may === null ? null : f(withdrawable!), held: held.sort(), open }, where).toEqual({
-      worth: say(books.worth()),
-      leaves: may === null ? null : say(may),
+    expect({ worth: f(equity), free: f(free), leaves: f(withdrawable ?? (-1n as typeof free)), held: held.sort(), open }, where).toEqual({
+      worth: sayFine(books.worth()),
+      free: books.free() > 0n ? sayFine(books.free()) : '0',
+      leaves: say(books.leaves()),
       held: [...books.held]
         .map(([symbol, size]) => {
-          const { entry, result, margin } = books.shows(symbol, there(TICKS.get(symbol)));
-          const own = margin === null ? null : sayFine(margin);
-          return [symbol, size > 0n ? 'long' : 'short', say(size > 0n ? size : -size), say(entry), say(result), own];
+          const { entry, result, margin } = books.shows(symbol);
+          return [symbol, size > 0n ? 'long' : 'short', say(size > 0n ? size : -size), say(entry), say(result), sayFine(margin)];
         })
         .sort(),
       open: [...books.orders.values()].map((o) => [o.side, say(o.px), say(o.left), o.waits ? say(o.waits.at) : null]),
@@ -185,6 +201,10 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
   }
   COINS.forEach((c) => show(c, 'first'));
 
+  const add = (what: string, n = 1): void => {
+    total[what] = (total[what] ?? 0) + n;
+  };
+  const trades = new Set<string>(['place_order', 'place_orders', 'replace_order']);
   const act = async (t: Trader): Promise<void> => {
     const { who, books, builder } = t;
     const c = d.pick(t.coins);
@@ -192,7 +212,8 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     const key = `case:${seed}:${people.indexOf(t)}:${++t.moves}`;
     const held = books.size(symbol);
     const size = held < 0n ? -held : held;
-    const worth = Number(books.worth()) / 1e6;
+    const worth = Math.max(0, Number(books.worth() / FINE) / 1e6);
+    const share = worth / Number(start);
     const mine = [...books.orders.values()].filter((o) => o.symbol === symbol);
     const used = [...books.held].reduce(
       (sum, [s, n]) => sum + Math.abs(Number(n) / 1e6) * at.get(COINS.find((one) => one.symbol === s)!.coin)!,
@@ -202,7 +223,8 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
       (sum, o) => sum + (o.closesOnly ? 0 : (Number(o.left) / 1e6) * (Number(o.px) / 1e6)),
       0,
     );
-    const room = Math.min(2, 0.45 * Number(books.x)) * worth - used - promised;
+    // The bold ask for up to a fifth more than all they have can carry.
+    const room = (t.kind === 'bold' ? 1.2 * Number(books.x) : Math.min(2, 0.45 * Number(books.x))) * worth - used - promised;
     const fee = builder ? { builderFee: { builder: BUILDER, feeBps: a('2') } } : {};
     const worst = (side: Side) => price(c, side === 'buy' ? 0.05 : -0.05);
     const other = (side: Side): Side => (side === 'buy' ? 'sell' : 'buy');
@@ -226,7 +248,13 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
 
     const does = async (what: string, intent: VenueIntent, expected: Answer, times = 1): Promise<void> => {
       t.story.push(what);
-      total.sent = (total.sent ?? 0) + 1;
+      add('sent');
+      if (trades.has(intent.kind) && expected === 'done') {
+        if (share < 0.05) add('tradesBelowTwentieth');
+        if (share >= 0.045 && share < 0.05) add('tradesJustBelow');
+        if (share >= 0.05 && share < 0.055) add('tradesJustAbove');
+      }
+      if (expected === 'insufficient_balance' && trades.has(intent.kind)) add('refusedForMargin');
       let answer: string;
       try {
         const outcome = await sendTimes(w, who, { intent, times });
@@ -276,17 +304,9 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
         const by = (role === 'stop_loss' ? 1 : -1) * (0.003 + d.next() * 0.03) + (now ? 0 : 0.016);
         const trigger = away(side, role === 'stop_loss' ? Math.abs(by) : now ? by : by + 0.01);
         const leg = closesAt(role, back, trigger, { amount: say(amount), clientOrderKey: `${key}:${role}`, parentClientOrderKey: entry });
-        books.protect({
-          key: `${key}:${role}`,
-          symbol,
-          side: back,
-          px: millionths(f(leg.price)),
-          builder,
-          role,
-          at: millionths(trigger),
-          size: amount,
-          entry,
-        });
+        const own = { key: `${key}:${role}`, symbol, side: back, px: millionths(f(leg.price)), builder, size: amount, entry };
+        // An entry that is turned down takes its stop and its target with it.
+        if (ok === 'done') books.protect({ ...own, role, at: millionths(trigger) });
         return leg;
       });
       const first = { symbol, amount: say(amount), price: px, clientOrderKey: entry, ...fee };
@@ -315,12 +335,13 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
       });
       await sends(`${role} ${say(amount)} ${c.coin} at ${trigger}`, leg, 'done');
     };
-    const id = (o: HandOrder) => ({ symbol, venueClientOrderId: clientId(o.key) });
+    const id = (o: HandOrder) => ({ symbol, venueClientOrderId: clientId(String(o.key)) });
     const changes = async (): Promise<void> => {
       const o = d.pick(mine);
+      const own = String(o.key);
       if (d.next() < 0.45) {
-        books.cancel(o.key);
-        return does(`cancel ${o.side} ${say(o.px)}`, { kind: 'cancel_order', symbol, clientOrderKey: o.key }, 'done');
+        books.cancel(own);
+        return does(`cancel ${o.side} ${say(o.px)}`, { kind: 'cancel_order', symbol, clientOrderKey: own }, 'done');
       }
       if (o.waits) {
         const { role } = o.waits;
@@ -332,27 +353,29 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
         return does(`${role} to ${to}`, { kind: 'move_trigger', ...id(o), triggerPrice: a(to), price: a(say(o.px)) }, 'done');
       }
       if (o.closesOnly || size > 0n || Number(o.left) * at.get(c.coin)! < 12e6) return;
-      books.cancel(o.key);
       const px = away(o.side, 0.0005 + d.next() * 0.01);
       const amount = o.left;
-      const answer = books.place({ key, symbol, side: o.side, px: millionths(px), size: amount, how: 'rest', closesOnly: false, builder });
-      const next = order(o.side, { symbol, amount: say(amount), price: px, clientOrderKey: key, ...fee });
-      return does(`move ${o.side} to ${px}`, { kind: 'replace_order', ...id(o), order: next }, answer);
+      const next = { key, symbol, side: o.side, px: millionths(px), size: amount, how: 'rest', closesOnly: false, builder } as const;
+      const answer = books.whole(() => {
+        books.cancel(own);
+        return books.place(next);
+      });
+      const sent = order(o.side, { symbol, amount: say(amount), price: px, clientOrderKey: key, ...fee });
+      return does(`move ${o.side} to ${px}`, { kind: 'replace_order', ...id(o), order: sent }, answer);
     };
     const takesOut = async (): Promise<void> => {
       const may = books.leaves();
-      const all = may !== null && books.flat && books.orders.size === 0;
-      if (may === null || !all) {
+      if (!books.flat || books.orders.size > 0) {
         const amount = BigInt(Math.floor(worth * 0.01)) * ONE + 7n;
-        if (amount < 2n * ONE || (may !== null && may < amount)) return;
-        books.move(-amount);
-        return does(`take out ${say(amount)}`, takes(amount, key), 'done');
+        if (amount < 2n * ONE) return;
+        if (amount <= may) books.move(-amount);
+        return does(`take out ${say(amount)}`, takes(amount, key), amount <= may ? 'done' : 'insufficient_balance');
       }
       if (may < 2n * ONE) return;
       // Not a millionth more than what is free, and then all of it: an hour that is owed stays behind.
       await does('take out a millionth too much', takes(may + 1n, `${key}:more`), 'insufficient_balance');
-      total.emptied = (total.emptied ?? 0) + 1;
-      if (books.owed.length > 0) total.emptiedOwing = (total.emptiedOwing ?? 0) + 1;
+      add('emptied');
+      if (books.owed.length > 0) add('emptiedOwing');
       books.move(-may);
       return does(`take out all, ${say(may)}`, takes(may, key), 'done');
     };
@@ -373,17 +396,30 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
         changeKey,
       });
       const may = books.removable(symbol);
-      if (may === null || may === 0n || d.next() < 0.5) {
+      if (may === 0n || d.next() < 0.5) {
         const amount = BigInt(Math.floor(worth * 0.01)) * ONE + 3n;
-        books.give(symbol, amount);
-        return does(`${say(amount)} more margin for ${c.coin}`, changesBy('add', amount, key), 'done');
+        const has = amount * FINE <= books.free();
+        if (has) books.give(symbol, amount);
+        return does(
+          `${say(amount)} more margin for ${c.coin}`,
+          changesBy('add', amount, key),
+          has || amount === 0n ? 'done' : 'insufficient_balance',
+        );
       }
       await does('a millionth too much out of a margin', changesBy('remove', may + 1n, `${key}:more`), 'venue_rejected');
       books.give(symbol, -may);
-      total.freed = (total.freed ?? 0) + 1;
+      add('freed');
       return does(`${say(may)} out of the margin for ${c.coin}`, changesBy('remove', may, key), 'done');
     };
 
+    if (t.kind === 'small' && t.moves === 1) {
+      // Nearly everything leaves first, down to a hundredth or a tenth of it, and often to a twentieth or just beside it.
+      const stays = d.next() < 0.4 ? 0.046 + d.next() * 0.009 : 0.01 + d.next() * 0.1;
+      const amount = books.leaves() - BigInt(Math.floor(Number(start) * stays * 1e6));
+      books.move(-amount);
+      await does(`take out ${say(amount)} first`, takes(amount, key), 'done');
+      return agree(t, 'little money left');
+    }
     const roll = d.next();
     if (roll < 0.03) {
       const amount = BigInt(5 + d.up(Number(start) / 4)) * ONE + BigInt(d.up(1_000_000));
@@ -395,9 +431,6 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
         false,
       ]);
     } else if (roll < 0.06 || (books.flat && books.owed.length > 0 && roll < 0.5)) await takesOut();
-    // Who took everything out trades again once new money is in. What happens to one who goes on with cents while an hour is owed (a debt that is
-    // covered, an order that can't be carried, a liquidation) rests on margin rules these books don't keep: `owed.test.ts` works it out by hand.
-    else if (worth < Number(start) * 0.05) return;
     else if (roll < 0.08) await places(d.pick(['buy', 'sell']), lots(c, 6), 'now', worst('buy'), false);
     else if (roll < 0.1 && size === 0n) await places(d.pick(['buy', 'sell']), lots(c, 50), 'now', price(c, 0), true);
     else if (roll < 0.32 && mine.length > 0) await changes();
@@ -406,7 +439,7 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     else if (roll < 0.66) await protects();
     else if (roll < 0.76) await places(out, (size / BigInt(2 + d.up(3)) / c.lot) * c.lot + c.lot, 'now', worst(out), true);
     else if (roll < 0.82) await places(out, size, d.next() < 0.5 ? 'rest' : 'rest only', away(out, 0.001 + d.next() * 0.01), true);
-    else if (roll < 0.86 && room > worth * 0.2) await places(out, size + lots(c, room * 0.5), 'now', worst(out));
+    else if (roll < 0.86 && room > worth * 0.2 && worth > 0) await places(out, size + lots(c, room * 0.5), 'now', worst(out));
     else if (roll < 0.92 && !books.cross) await margins();
     // Whoever closes with more than is held closes what is held.
     else await places(out, d.next() < 0.25 ? size + lots(c, worth * 0.3) : size, 'now', worst(out), true);
@@ -438,6 +471,7 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
   };
   const counts = async (): Promise<void> => {
     w.venue.tick();
+    for (const { books } of people) books.counts();
     await w.venue.settleFunding();
     await w.venue.settleFunding();
   };
@@ -450,7 +484,12 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     }
     COINS.forEach((c) => show(c));
     w.now = hour;
-    const seen = new Map(COINS.map((c) => [c.symbol, { oracle: millionths(price(c, 0.0001)), expected: rateOf(rates.get(c.coin)!) }]));
+    const seen = new Map(
+      COINS.map((c) => [
+        c.symbol,
+        { oracle: millionths(price(c, 0.0001)), expected: rateOf(rates.get(c.coin)!), mark: millionths(price(c, 0)) },
+      ]),
+    );
     for (const { books } of people) books.strikes(hour, seen);
     owes(hour, (c) => price(c, 0));
     for (const c of COINS) rates.set(c.coin, d.pick(RATES));
@@ -474,8 +513,9 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     }
     w.now = hours.at(-1)! + (10 + d.up(40)) * 60_000;
     w.restart();
+    for (const { books } of people) books.restarts();
     COINS.forEach((c) => show(c, 'back'));
-    total.away = (total.away ?? 0) + hours.length;
+    add('away', hours.length);
     await counts();
   };
 
@@ -484,7 +524,7 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     const roll = d.next();
     const c = d.pick(COINS);
     if (roll < 0.62) {
-      moves(c, (d.next() - 0.5) * 0.03);
+      moves(c, (d.next() - 0.5) * (d.next() < 0.06 ? 0.16 : 0.03));
       // Now and then the price stops right on somebody's stop or target.
       const near = people.flatMap(({ books }) =>
         [...books.orders.values()].flatMap((o) => (o.symbol === c.symbol && o.waits ? [o.waits.at] : [])),
@@ -513,6 +553,7 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     else if (d.next() < 0.5) await missesHours();
     else {
       w.restart();
+      for (const { books } of people) books.restarts();
       COINS.forEach((one) => show(one, 'back'));
     }
     for (const out of d.next() < 0.3 ? w.venue.pendingWithdrawals() : []) {
@@ -546,7 +587,7 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
   for (const { who, books, name, story } of people) {
     expect([books.flat, books.owed.length], `${name}: nothing is open`).toEqual([true, 0]);
     const fills = (await w.venue.fills(who.account, new Date(0))).value;
-    const told = (o: { key: string }) => clientId(o.key);
+    const told = (o: { key: string | null }) => (o.key === null ? null : clientId(o.key));
     expect(
       fills.map((o) => [
         o.venueClientOrderId,
@@ -586,21 +627,23 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
       expect([o?.status, o && f(o.filled)], `${name}: how ${key} ended`).toEqual([status, say(filled)]);
     }
     const [dollars] = (await w.venue.balances(who.account)).value;
-    expect(f(dollars!.total), `${name}: the dollars at the end`).toBe(say(books.worth()));
-    expect((await w.venue.liquidations(who.account, new Date(0))).value, name).toEqual([]);
-    const count = (what: string, n: number) => (total[what] = (total[what] ?? 0) + n);
+    expect(f(dollars!.total), `${name}: the dollars at the end`).toBe(sayFine(books.worth()));
+    const forced = (await w.venue.liquidations(who.account, new Date(0))).value.flatMap((l) =>
+      l.parts.map((part) => [part.partId, f(part.size)]),
+    );
+    expect(forced, `${name}: what the exchange closed itself`).toEqual(
+      fills.filter((o) => o.venueClientOrderId === null).map((o) => [o.fillId, f(o.amount)]),
+    );
     if (fills.length > 0) {
-      count('cases', 1);
+      add('cases');
       stories.add(createHash('sha256').update(story.join('; ')).digest('hex').slice(0, 24));
     }
-    count('people', 1);
-    count('fills', fills.length);
-    count('hours', hours.length);
-    count('stops', books.stopsFired);
-    count('targets', books.targetsFired);
-    count('makers', books.fills.filter((o) => o.role === 'maker').length);
-    count('lowerFee', books.fills.length > 0 && start === '3000000' ? 1 : 0);
-    count('covered', books.covered > 0n ? 1 : 0);
+    add('people');
+    add('fills', fills.length);
+    add('hours', hours.length);
+    for (const [what, n] of Object.entries(books.seen)) add(what, n);
+    add('makers', books.fills.filter((o) => o.role === 'maker').length);
+    add('lowerFee', books.fills.length > 0 && start === '3000000' ? 1 : 0);
   }
   w.close();
 }
@@ -619,6 +662,10 @@ describe('every account ends as books kept by hand say it must', () => {
     if (process.env.BOOKS_OUT) writeFileSync(process.env.BOOKS_OUT, JSON.stringify({ total, stories: [...stories] }));
     expect(stories.size, 'no case counts twice').toBe(total.cases);
     const few = { cases: 30, fills: 200, makers: 15, hours: 100, stops: 6, targets: 4, emptiedOwing: 1, away: 1 };
-    for (const [what, least] of Object.entries(few)) expect(total[what] ?? 0, what).toBeGreaterThanOrEqual(least * DAYS);
+    // Trades by people with less than a twentieth of their start left, just below it and just above it, and orders they could not carry.
+    const poor = { tradesBelowTwentieth: 5, tradesJustBelow: 2, tradesJustAbove: 2, refusedForMargin: 4 };
+    for (const [what, least] of Object.entries({ ...few, ...poor })) expect(total[what] ?? 0, what).toBeGreaterThanOrEqual(least * DAYS);
+    // Rarer, so one for the whole run: a position the exchange closed itself.
+    if (DAYS > 5) expect(total.liquidated ?? 0, 'liquidated').toBeGreaterThan(0);
   });
 });
