@@ -76,14 +76,15 @@ function tellLater(tell: () => void) {
 }
 
 /**
- * A list as long as months of trades. It waits for its turn, and so does a first answer of any kind: nothing on the page is wrong yet without it. What
- * changes something that is known, and every failure and doubt, is told at once.
+ * A list as long as months of trades. It waits for its turn, and until then so does the first answer of any other read, which would have all of the list
+ * worked out at once. Nothing on the page is wrong yet without it. What changes something that is known, and every failure and doubt, is told at once.
  */
 const LONG_ROWS = 1_000;
 const isLong = (data: unknown): boolean => {
   const rows = (data as { value?: unknown } | null)?.value;
   return Array.isArray(rows) && rows.length > LONG_ROWS;
 };
+let longWaits = false;
 const heard = new Set<() => void>();
 /** At most this long, whatever the last telling took. */
 const REST_MS = 100;
@@ -91,6 +92,7 @@ let tellingHeard: ReturnType<typeof setTimeout> | undefined;
 let restsUntil = -Infinity;
 function tellHeard() {
   tellingHeard = undefined;
+  longWaits = false;
   const from = performance.now();
   try {
     for (const tell of heard) {
@@ -183,7 +185,10 @@ export function read<T>(
     if (now === told) return;
     const asBefore = now.failure === told.failure && now.unsure === told.unsure && now.up === told.up;
     if (asBefore && now.data === told.data) tellLater(tell);
-    else if (asBefore && (told.data === null || isLong(now.data))) tellTogether(tell);
+    else if (asBefore && isLong(now.data)) {
+      longWaits = true;
+      tellTogether(tell);
+    } else if (asBefore && longWaits && told.data === null) tellTogether(tell);
     else tell();
   };
   const follow = () => {
