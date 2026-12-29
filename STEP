@@ -1,7 +1,8 @@
-await page.getByRole('dialog').last().getByRole('button', { name: /^Close$/ }).click().catch(() => {});
-await page.evaluate(() => localStorage.setItem('__cut', 'before'));
-await page.evaluate(() => localStorage.removeItem('__cutlog'));
-await t.go('/trade/futures').catch(async () => { await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); });
-await page.waitForTimeout(6000);
-await t.snap('desk');
-print(await page.evaluate(() => [...document.querySelectorAll('form button')].filter((b) => b.offsetParent).map((b) => b.innerText.replace(/\n+/g, ' ') + ' {' + (b.getAttribute('aria-label') ?? '') + '}')));
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+await front.windowsAway(page);
+let why = 'done';
+await front.ticketLeverage(page, 7).catch((e) => { why = e.message.split('\n')[0]; });
+print(why);
+await page.waitForTimeout(8000);
+await t.snap('leverage');
+print(await page.evaluate(() => [localStorage.getItem('__cutlog'), [...document.querySelectorAll('[role=dialog],[role=status],[role=alert],.receipt')].map((e) => e.innerText.replace(/\n+/g, '|').slice(0, 300)).filter(Boolean)]));
