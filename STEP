@@ -1,14 +1,17 @@
-const raw = async()=>{const b=await kit.venueBook(user);return b.orders.length+' orders, '+b.positions.length+' positions: '+kit.bookLine(b)};
-const dl = async()=>JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('dialog,[role=dialog]')].filter(e=>e.checkVisibility()).map(e=>e.innerText.slice(0,300))));
-const row = page.locator('tr[data-market="BTC-PERP"]').first();
-if (!(await page.getByRole('button',{name:/^Set BTC stop/}).isVisible())) { await page.keyboard.press('m'); await kit.wait(300); for (let i=0;i<5;i++) await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter'); await kit.wait(2000);}
-await kit.wait(800); await page.getByRole('button',{name:/^Set BTC stop/}).focus(); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await kit.wait(4000);
-print('set', (await dl()).slice(0,300)); await page.keyboard.press('Escape'); await kit.wait(1500);
-print('row', (await kit.squash(row)).slice(0,200)); print(await raw());
-await page.evaluate(()=>document.activeElement?.blur?.());
-await page.keyboard.press('m'); await kit.wait(400); await page.keyboard.press('Shift+ArrowUp'); await kit.wait(300);
-print('M again, Shift+up', await kit.squash(page.locator('.stopResult')));
-await page.keyboard.press('e'); await kit.wait(400); print('E', await kit.squash(page.locator('.notices')), '|', await kit.squash(page.locator('.stopResult')));
-await page.keyboard.press('Enter'); await kit.wait(2000); print('Enter', (await dl()).slice(0,200)); await t.snap('6-stop-moved-by-key');
-await page.getByRole('button',{name:/^(Confirm|Move|Set|Change)/}).last().click(); await kit.wait(4000); print('done', (await dl()).slice(0,200)); await page.keyboard.press('Escape'); await kit.wait(1500);
-print('row', (await kit.squash(row)).slice(0,200)); print(await raw());
+// a press just as the key turns by itself, a sell, and switching it off again
+const act = ()=>kit.squash(page.locator('.orderAction'));
+const raw = async()=>{const b=await kit.venueBook(user);return b.orders.length+' orders, '+b.positions.length+' positions'};
+const dl = async()=>JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('dialog,[role=dialog]')].filter(e=>e.checkVisibility()).map(e=>e.innerText.slice(0,160))));
+const note=()=>kit.squash(page.locator('.notices'));
+const form = page.getByRole('form',{name:'Order for BTC-PERP',exact:true}), cta=page.locator('.orderAction .cta');
+const size=form.getByRole('textbox',{name:'Size'}), lim=form.getByRole('textbox',{name:'Limit price'}), st=form.getByRole('checkbox',{name:/^Auto-(sell|close)$/});
+await form.getByRole('button',{name:/^limit$/i}).click(); if(await st.isVisible()&&await st.isChecked()) await st.setChecked(false);
+await size.fill('300'); await lim.fill('43000'); await kit.wait(1500); print('H key', await act(), '|', await raw());
+await page.evaluate(()=>document.activeElement?.blur?.()); await page.keyboard.press('Enter'); await kit.wait(2000);
+print('H Enter from anywhere else opens:', await dl(), await raw()); await page.keyboard.press('Escape'); await kit.wait(500);
+await page.keyboard.press('m'); await kit.wait(300); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter'); await kit.wait(1800);
+print('I stop by key while one-click is on opens:', await dl(), await raw()); await page.keyboard.press('Escape'); await kit.wait(500); await page.keyboard.press('Escape');
+await kit.btn(page,'Desk settings').first().click(); await kit.wait(800); print('J settings', (await dl()), await kit.squash(page.getByText('One-click trading').locator('xpath=ancestor::*[contains(@class,"facts")][1]'))); await t.snap('7-switch-in-settings');
+await page.getByRole('switch',{name:/One-click/}).or(page.getByRole('checkbox',{name:/One-click/})).or(page.getByRole('button',{name:/One-click/})).first().click(); await kit.wait(600);
+print('J off:', await note()); await page.keyboard.press('Escape'); await kit.wait(600);
+print('K key', await act()); await cta.click(); await kit.wait(2000); print('K press', await dl(), await raw()); await t.snap('8-off-review-is-back');
