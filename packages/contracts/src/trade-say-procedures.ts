@@ -111,7 +111,7 @@ export const sayOrderSchema = z.object({
   own: z.string().max(80).optional(),
   from: z.number().int().optional(),
   leverage: sum.optional(),
-  /** A price, "3%", "loss 30", "20% of margin", "entry" or "none". */
+  /** A price, "3%", "loss 30", "20% of margin", "entry" (where they got in), "even" (break-even) or "none". */
   stop: sum.optional(),
   /** A price, "3%", "gain 30", "20% of margin", "2R" or "none". */
   target: sum.optional(),

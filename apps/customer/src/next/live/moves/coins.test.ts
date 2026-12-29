@@ -561,6 +561,15 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     expect(coins.preview(selling('1')).problems).toEqual([]);
   });
 
+  // Catches: a coin nobody looked at yet was said to have a price that can't be read, while its first one was on its way.
+  it('says that it is reading while the first price of a coin is on its way', () => {
+    const { coins } = w.tab();
+    w.state.ask = '';
+    expect(coins.preview(buying('0.002')).problems).toEqual([
+      { field: 'market', words: 'Reading the market.', weight: 'stops', reading: true },
+    ]);
+  });
+
   it('never opens a wallet from a review, and offers the step where one is needed', async () => {
     const tab = w.tab();
     w.state.quote = 'no connection';

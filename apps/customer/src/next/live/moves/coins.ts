@@ -327,8 +327,8 @@ export function createCoins(deps: CoinsDeps) {
       after: { equity: null, free: str(after > ZERO ? after : ZERO), marginUsed: now.marginUsed },
     };
   };
-  const stopped = (words: string, field: Problem['field'] = 'market'): Preview => ({
-    problems: [{ field, words, weight: 'stops' }],
+  const stopped = (words: string, field: Problem['field'] = 'market', reading?: true): Preview => ({
+    problems: [{ field, words, weight: 'stops', ...(reading ? { reading } : {}) }],
     size: null,
     value: null,
     margin: null,
@@ -354,6 +354,8 @@ export function createCoins(deps: CoinsDeps) {
     const have = glance.have(pair);
     if ('why' in have) return stopped(have.why, 'account');
     const around = glance.around(pair, side);
+    // The first price of a market nobody looked at yet is on its way.
+    if (!(side === 'buy' ? around.ask : around.bid) || !around.limit) return stopped('Reading the market.', 'market', true);
     const sized = sizeOf(draft, pair, { around, have });
     if (isRefusal(sized)) return stopped(sized.words, 'size');
     const now = estimate(side, sized.size, around);

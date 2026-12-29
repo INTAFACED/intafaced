@@ -282,6 +282,7 @@ it('puts a stop that was said as a loss where no more than that is lost, fees an
 // Catches: a figure begun in words asked about as one nobody took up: "4 and a half cents".
 it('takes a figure that begins in digits and goes on in words', () => {
   expect(hear('long 200 dollars of eth, stop at 15 hundred', buy({ size: '200', size_is: 'position', stop: '1500' })).is).toBe('orders');
+  expect(hear('long 200 dollars of eth, stop bei 15 fünfzig', buy({ size: '200', size_is: 'position', stop: '1550' })).is).toBe('orders');
   expect(
     hear(
       'buy 30 link if it gets down to 7 and a half',
@@ -320,4 +321,17 @@ it('puts no more into the next order than the sale brings after its fee', () => 
       read({ do: 'close', markets: ['LINK'], what: 'coin' }, buy({ what: 'coin', size: '100', size_is: 'proceeds', from: 1 })),
     );
   expect(h).toMatchObject({ orders: [{ line: 'sell LINK-USDC' }, { line: 'buy ETH-USDC $350.75' }] });
+});
+
+// Catches: "to where I got in" set at break-even with the fees in it, a price nobody said.
+it('keeps the price somebody got in at apart from break-even', () => {
+  const seen: Seen = { ...SEEN, mine: { ...SEEN.mine, pos: [{ ...SEEN.mine.pos[0]!, cost: parse('1874.4') }] } },
+    stopAt = (stop: string) => {
+      const text = 'pull the stop of my eth up to where i got in',
+        h = heardOf(seen, factsOf(seen, text, null, new Map()), text, null, read({ do: 'protect', markets: ['ETH'], stop }));
+      return h.is === 'orders' ? h.orders[0]!.line : h;
+    };
+  // 1874.40 dollars for 1.2 coins
+  expect(stopAt('entry')).toMatch(/ stop 1562$/);
+  expect(stopAt('even')).toMatch(/ stop (?:to )?entry$/);
 });

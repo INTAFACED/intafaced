@@ -465,7 +465,9 @@ function level(
   const t = typed.trim().toLowerCase(),
     say = what === 'stop' ? 'Where is the stop?' : 'Where is the target?';
   if (t === 'none') return 'none';
-  if (t === 'entry' && what === 'stop' && at.entry !== null) return 'entry';
+  // Break-even is the app's own sum, with the fees in it. Where they got in is a price.
+  if (t === 'even' && what === 'stop' && at.entry !== null) return 'entry';
+  const gotIn = t === 'even' || t === 'entry' ? toStep(at.market, at.entry ?? at.from) : null;
   const times = /^(.+?)\s*r$/.exec(t);
   if (times) return what === 'target' ? `${text(toldOnly(r, times[1]) ?? ask(say))}r` : ask(say);
   const way = what === 'stop' ? -at.dir : at.dir,
@@ -500,7 +502,7 @@ function level(
       );
     return `${text(part)}%`;
   }
-  const price = (t === 'entry' ? (at.entry ?? at.from) : priceSaid(r, t, name, at.from)) ?? ask(say);
+  const price = gotIn ?? priceSaid(r, t, name, at.from) ?? ask(say);
   // A stop that moved past the entry of an open trade is a fine thing, as long as the price isn't there yet.
   if (price <= ZERO || (price - at.from) * BigInt(way) <= ZERO)
     ask(`The ${what} ${num(price)} is on the wrong side: ${at.market.base} is at ${num(at.from)}. Where should it be?`);

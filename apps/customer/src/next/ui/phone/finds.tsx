@@ -137,7 +137,9 @@ export function Finds({
   const said = typed.text.trim().toLowerCase(),
     exact = said ? typed.rows.findIndex((r) => r.thing.is === 'place' && r.title.toLowerCase() === said) : -1,
     first = typed.rows.findIndex((r) => !endsHere(r)),
-    at = exact >= 0 ? exact : typed.at === 0 ? Math.max(0, first) : typed.at,
+    // A question of what was read stays the headline: its answers are pressed below it.
+    asksBack = typed.rows[0]?.id === 'question' && !!typed.rows[0].heard,
+    at = exact >= 0 ? exact : asksBack ? 0 : typed.at === 0 ? Math.max(0, first) : typed.at,
     on = typed.rows[at];
   /** What a model read in the sentence, or is still reading: then these words aren't read here once more. */
   const heard = typed.rows.some((r) => r.heard);

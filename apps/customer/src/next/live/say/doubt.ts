@@ -53,9 +53,12 @@ function lostOf({ words, used, aside }: Doubted): string | null {
   const is = (n: Told): boolean => n.means.some((v) => used.has(v) || aside.figures.has(v)),
     // "4 and a half cents", "41 fünfzig": the figure is only a part of one that is said in words too, and stands in no other place.
     spoken = words.counted.map((c) => written(words.spoken, c.at)),
-    begins = (n: Told): boolean =>
-      !spoken.includes(written(words.bare, n.at)) &&
-      words.counted.some((c) => is(c) && !words.told.some((x) => x.means.includes(c.means[0]!))),
+    begins = (n: Told): boolean => {
+      const alone = spoken.includes(written(words.bare, n.at));
+      return words.counted.some(
+        (c, i) => is(c) && (alone ? spoken[i] === written(words.bare, n.at) : !words.told.some((x) => x.means.includes(c.means[0]!))),
+      );
+    },
     lost = words.told.find(
       (n) =>
         !is(n) &&
