@@ -137,7 +137,14 @@ const THEIRS =
     /\b(?:my|mine|mein\w*|the (?:one|trade|position|coins?|winners?|losers?|long|short)|same|again|wieder|noch ?mals?|gleiche\w*|selbe\w*|dasselbe|last|letzte\w*|yesterday\w*|gestern\w*|\w+est|\w+ste[nmrs]?|previous|back in|back into|zuruck|more|mehr|add\w*|nach\w*|dazu|double|verdoppel\w*)\b/,
   POINTS = /\b(?:this|that|it|here|dies\w*|das|den|hier|davon|es)\b/;
 /** What a trade has made. */
-const GAINED = /\b(?:profits?|gains?|winnings|gewinn\w*)\b/;
+const GAINED = /\b(?:profits?|gains?|winnings|gewinn\w*|made|makes|earned|gemacht|verdient|eingebracht|abgeworfen)\b/;
+/** "The margin that comes free there": what they had put in, and not what it made. */
+const PUT_IN =
+  /\b(?:margin|marge|einsatz|collateral|eigene[nms]? (?:geld|kapital)|own money)\b(?: \w+){0,3} (?:frei\w*|free[sd]?|releas\w*|back|zuruck|drin|in it)\b/;
+/** What the page shows, and not only something spoken of. */
+const SHOWN = /\b(?:this|these|here|dies\w*|hier\w*)\b/;
+/** Orders that wait are left where they are. */
+const LEAVES = /\b(?:leav\w*|lass\w*|waiting|wart\w*|can sell|verkaufen kann)\b/;
 const FREE = /\b(?:free|frei\w*|available|verfugbar\w*|cash|left|leftover|rest\w*|spare|ubrig\w*|unused)\b/,
   /** "What isn't tied up", "was nicht schon verkauft wird". */
   UNTIED = /\b(?:not|nicht|ned|net|nit|(?:is|are|does|do) ?n ?t|kein\w*|except|ausser|besides)\b/,
@@ -365,6 +372,14 @@ const told = (r: Reading, v: Amount): boolean => r.words.figures.has(v) || hundr
 /** A figure they said or one of `also`, or a sum of such figures. Null: it comes from nowhere. */
 function figure(r: Reading, typed: string | undefined, also: ReadonlySet<Amount> = r.known): Amount | null {
   const one = typed === undefined ? null : sumOf(typed);
+  // "Two thirds" written as 200/3.
+  if (one && /\//.test(typed!))
+    for (const [re, all] of FRACTIONS)
+      for (const x of re.test(r.words.said) ? all.split(' ').map(parse) : [])
+        if (abs(one.value - x) * 20n < ONE) {
+          r.used.add(x);
+          return one.value;
+        }
   // "2 percent of my free money", written out: the hundred is how percent are counted, and no figure of theirs.
   const percent = /^[\d.]+\*[\d.]+\/100$/.test((typed ?? '').replace(/\s/g, '')) && r.words.counted.some((x) => x.of === 'percent');
   if (!one || one.value < ZERO) return null;
@@ -400,7 +415,9 @@ function priceSaid(r: Reading, typed: string | undefined, name: string, mark: Am
 const isOwn = (r: Reading, o: SayOrder): boolean => {
   const quote = plain(o.own ?? '').trim();
   return (
-    AS_MARGIN.test(r.words.said) || (quote !== '' && ` ${r.words.said} `.includes(` ${quote} `) && /[a-z]/.test(quote.replace(NOBODYS, '')))
+    AS_MARGIN.test(r.words.said) ||
+    // "Of my free money" says where a part of it comes from.
+    (quote !== '' && !FREE.test(quote) && ` ${r.words.said} `.includes(` ${quote} `) && /[a-z]/.test(quote.replace(NOBODYS, '')))
   );
 };
 
@@ -426,9 +443,10 @@ function sized(r: Reading, o: SayOrder, v: Amount): void {
   if (o.size_is === 'units') {
     if (t.money === 'dollars') ask(how);
     // "1200 of chainlink": nobody said pieces, and it is eight times the money if they aren't meant.
-    const one = o.do === 'open' && t.of !== 'units' && v >= 10n * ONE && o.markets?.length === 1 ? things(r, o)[0]! : null,
+    const one = t.of !== 'units' && v >= 10n * ONE && o.markets?.length === 1 ? things(r, o)[0]! : null,
       follows = ` ${plain(words.spoken.slice(t.at)).replace(/^[\d. ]+/, '')} `;
-    if (one && callsOf((one.perp ?? one.coin)!).some((c) => follows.startsWith(` of ${plain(c)} `))) ask(...dollarsOrPieces(v, one.name));
+    if (one && callsOf((one.perp ?? one.coin)!).some((c) => [' of ', ' of the '].some((x) => follows.startsWith(`${x}${plain(c)} `))))
+      ask(...dollarsOrPieces(v, one.name));
     return;
   }
   if (t.of === 'units' && t.money === null) ask(how);
@@ -441,6 +459,8 @@ function sized(r: Reading, o: SayOrder, v: Amount): void {
     name &&
     t.money === null &&
     !t.own &&
+    // "Für 400 avax".
+    !/\b(?:für|fuer|for|mit|with)\s$/i.test(words.spoken.slice(0, t.at)) &&
     callsOf((name.perp ?? name.coin)!).some((c) =>
       [' ', ' of my ', ' von meine[nmr]? '].some((x) => new RegExp(`^${x}${plain(c)} `).test(after)),
     ) &&
@@ -562,6 +582,12 @@ const feeOf = (s: Seen, market: MarketId, part: Amount): Amount | null => {
   const fee = s.look.preview?.({ do: 'close', market, share: text(part), kind: 'market' }).fee;
   return fee ? parse(fee) : null;
 };
+/** The own money that lies in the part of a trade they close. */
+const putIn = (r: Reading, o: SayOrder): Amount =>
+  things(r, o).reduce((sum, n) => {
+    const p = r.s.mine.pos.find((x) => x.market === n.perp?.id);
+    return p ? sum + div(mul(marginOf(p), closes(r, o, p.size, r.s.look.mark(p.market) ?? ask(UNREAD)), 'floor'), p.size, 'floor') : sum;
+  }, ZERO);
 /** What selling part of a trade or of a coin brings into the account. Its fee is gone from it, or more would go on than comes in. */
 function proceeds(r: Reading, o: SayOrder): Amount {
   let sum = ZERO;
@@ -586,7 +612,7 @@ function proceeds(r: Reading, o: SayOrder): Amount {
 /** "What isn't tied up": the model took the waiting sale off, and it comes to what is free. */
 const spares = (r: Reading, o: SayOrder, n: Amount): boolean =>
   o.size_is === 'units' &&
-  (FREE.test(r.words.said) || UNTIED.test(r.words.said)) &&
+  (FREE.test(r.words.said) || UNTIED.test(r.words.said) || LEAVES.test(r.words.said)) &&
   things(r, o).some((x) => r.s.mine.coins.some((c) => c.market === x.coin?.id && c.free === n));
 /** How much of it they want to close, in the coin. */
 function closes(r: Reading, o: SayOrder, all: Amount, price: Amount): Amount {
@@ -624,7 +650,9 @@ function sizeOf(
   if (o.size_is === 'proceeds') {
     const source = r.all[(o.from ?? 0) - 1];
     if (!source || source === o || (source.do !== 'close' && source.do !== 'cancel')) return ask('Which money do you want to use?');
-    return is(whole(share(source.do === 'cancel' ? freedBy(r, source) : proceeds(r, source), figure(r, o.size) ?? HUNDRED)));
+    const comes = source.do === 'cancel' ? freedBy(r, source) : proceeds(r, source),
+      put = source.do === 'close' && source.what !== 'coin' && PUT_IN.test(words.said) ? putIn(r, source) : comes;
+    return is(whole(share(put < comes ? put : comes, figure(r, o.size) ?? HUNDRED)));
   }
   const v = figure(r, o.size) ?? ask('How much?');
   sized(r, o, v);
@@ -713,7 +741,9 @@ function opens(r: Reading, o: SayOrder): HeardOrder[] {
       !words.down &&
       !(coin && COINS.test(words.said)) &&
       !(OTHER_WAY.test(words.said) && was.length > 0 && was.every((e) => e.side !== side)) &&
-      !(has?.dir === dir && THEIRS.test(words.said))
+      !(has?.dir === dir && THEIRS.test(words.said)) &&
+      // A price said for the stop or the target stands on the right side for one way only, and that is checked below.
+      ![o.stop, o.target].some((x) => /^\d+(?:\.\d+)?$/.test(x ?? ''))
     )
       upOrDown();
     const told =
@@ -811,9 +841,19 @@ function against(
   return `close ${o.size_is === 'units' ? `exactly ${text(parse(sumText(o.size!)))}` : `$${text(total)}`} ${has.market}`;
 }
 const sumText = (typed: string): string => text(sumOf(typed)!.value);
+/** The coin an earlier wish of the same sentence buys, when they have none of it yet: only then can it be sold. */
+const bought = (r: Reading, o: SayOrder): Named | null => {
+  const [n, ...others] = o.do === 'close' && o.what === 'coin' ? things(r, o) : [];
+  return n?.coin &&
+    !others.length &&
+    !r.s.mine.coins.some((c) => c.market === n.coin!.id) &&
+    r.all.slice(0, r.all.indexOf(o)).some((x) => x.do === 'open' && x.what === 'coin' && x.markets?.includes(n.name))
+    ? n
+    : null;
+};
 /** What the sales of the same sentence bring, for a purchase beside them. */
 const brought = (r: Reading, o: SayOrder): Amount =>
-  r.all.filter((x) => x !== o && x.do === 'close').reduce((sum, x) => sum + proceeds(r, x), ZERO);
+  r.all.filter((x) => x !== o && x.do === 'close' && !bought(r, x)).reduce((sum, x) => sum + proceeds(r, x), ZERO);
 /** What the wishes before this one set free: a sale at the price of now, and an order that is taken back. */
 const freed = (r: Reading, o: SayOrder): Amount =>
   r.all.slice(0, r.all.indexOf(o)).reduce((sum, x) => {
@@ -864,8 +904,19 @@ function held(r: Reading, o: SayOrder): readonly { n: Named; p: Pos | null; coin
     return { n, p: o.what === 'coin' ? null : p, coin: o.what === 'coin' ? coin : null };
   });
   for (const { p, n } of all) if (p) alone(r, p, n.name);
-  if (all.length === 1 && !isNamed(all[0]!.n, r.words)) extreme(r, all[0]!.p !== null);
+  if (all.length === 1 && !isNamed(all[0]!.n, r.words)) {
+    extreme(r, all[0]!.p !== null);
+    seenOnly(r, o, all[0]!.n);
+  }
   return all.length ? all : ask('Which one?');
+}
+/** "Sell a thousand of it" with several things there: that a page is open says nothing of which one. */
+function seenOnly(r: Reading, o: SayOrder, n: Named): void {
+  const { said } = r.words,
+    { pos, coins } = r.s.mine;
+  if (r.here === null || nameOf(r, r.here) !== n.name || SHOWN.test(said) || TELLS.test(said) || WHICH.test(said)) return;
+  const names = [...new Set((o.what === 'coin' ? [...coins, ...pos] : [...pos, ...coins]).map((x) => nameOf(r, x.market)))];
+  if (names.length > 1) ask(`Which one: ${names.slice(0, 6).join(', ')}?`, ...names.slice(0, 4));
 }
 const BEST = /\b(?:best|beste[nmrs]?|(?:biggest|gro(?:ss|ß)te[nmrs]?) (?:winner|gewinner\w*))\b/,
   WORST = /\b(?:worst|schlechteste[nmrs]?|(?:biggest|gro(?:ss|ß)te[nmrs]?) (?:loser|verlierer\w*))\b/;
@@ -981,6 +1032,17 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
     case 'open':
       return opens(r, o);
     case 'close': {
+      const fresh = bought(r, o);
+      if (fresh) {
+        const at = priceSaid(r, o.limit, fresh.name, s.look.mark(fresh.coin!.id)) ?? ask('At what price?');
+        // All that was bought: the fee came off it.
+        if (
+          o.size !== undefined &&
+          !(o.size_is === 'units' && r.all.some((x) => x.do === 'open' && x.size === o.size && x.size_is === 'units'))
+        )
+          ask('How much of it?');
+        return [{ line: `sell ${fresh.coin!.id} at ${text(at)}`, after: true as const, title: `Sell ${fresh.name} at ${num(at)}` }];
+      }
       const all = held(r, o),
         first = all[0]!,
         whenOn = o.when_market === undefined ? first.n : (things(r, { ...o, markets: [o.when_market] })[0] ?? first.n),

@@ -667,3 +667,67 @@ it('takes no bare number for coins, and no bit for all of it', () => {
   expect(lines('sell my link, it is a bit late', sell)).toEqual(['sell LINK-USDC']);
   expect(lines('im half asleep, buy me 200 dollars of link', link({ size: '200', size_is: 'position' }))).toEqual(['buy LINK-USDC $200']);
 });
+
+// Catches: figures said in another way that got lost, free money taken for a stake, and an order for what a page shows that nobody pointed at.
+it('hears figures however they are said, and takes nothing for named that only stands on the page', () => {
+  const link = (more: Partial<SayOrder>): SayOrder => buy({ markets: ['LINK'], what: 'coin', ...more }),
+    btc = (more: Partial<SayOrder>): SayOrder => buy({ markets: ['BTC'], what: 'trade', ...more });
+  expect(
+    lines(
+      'once bitcoin breaks 51k get me in long, five grand, stop 49 and a half',
+      btc({ size: '5000', size_is: 'position', stop: '49500', when_market: 'BTC', when_price: '51000' }),
+    ),
+  ).toEqual(['if BTC-PERP rises to 51000 long BTC-PERP $5000 stop 49500']);
+  expect(lines('long eth für 200 dollar, stop bei eins fünf null null', buy({ size: '200', size_is: 'position', stop: '1500' }))).toEqual([
+    'long ETH-PERP $200 stop 1500',
+  ]);
+  expect(
+    lines(
+      'für 600 dollar bitcoin long und für 400 link als coins',
+      btc({ size: '600', size_is: 'position' }),
+      link({ size: '400', size_is: 'position' }),
+    ),
+  ).toEqual(['long BTC-PERP $600', 'buy LINK-USDC $400']);
+  expect(
+    lines('take two thirds off the ether', { do: 'close', markets: ['ETH'], what: 'trade', size: '200/3', size_is: '% of it' }),
+  ).not.toBe('ask');
+  expect(lines('take a half off the ether', { do: 'close', markets: ['ETH'], what: 'trade', size: '200/3', size_is: '% of it' })).toBe(
+    'ask',
+  );
+  expect(lines('long eth für 200 dollar, stop bei eins null acht fünf', buy({ size: '200', size_is: 'position', stop: '1085' }))).toEqual([
+    'long ETH-PERP $200 stop 1085',
+  ]);
+  // A tenth of 6,180.55 is the whole trade, and no stake that is multiplied.
+  const tenth = btc({ size: '10', size_is: '% of free', own: 'von meinem freien geld', leverage: '10' });
+  expect(lines('bitcoin long mit zehn prozent von meinem freien geld, leverage 10', tenth)).toEqual(['long BTC-PERP $618.05 10x']);
+  expect(lines('bitcoin long mit zehn prozent von meinem freien geld als margin, leverage 10', { ...tenth, own: 'als margin' })).toEqual([
+    'long BTC-PERP $6180.55 10x',
+  ]);
+  expect(lines('mach einen schort auf bitcoin für 200 dollar', btc({ side: 'short', size: '200', size_is: 'position' }))).toEqual([
+    'short BTC-PERP $200',
+  ]);
+  // They have a trade in ether and coins of link.
+  const at = (text: string, o: SayOrder): string => {
+    const here = 'LINK-USDC',
+      h = heardOf(SEEN, factsOf(SEEN, text, here, new Map()), text, here, read(o));
+    return h.is === 'orders' ? h.orders[0]!.line : h.is;
+  };
+  const sell: SayOrder = { do: 'close', markets: ['LINK'], what: 'coin', size: '100', size_is: 'position' };
+  expect(at('verkauf mal hundert dollar davon', sell)).toBe('ask');
+  expect(at('verkauf mal hundert dollar von dem hier', sell)).toBe('sell $100 LINK-USDC');
+  // What is only bought in the same sentence can be sold after it.
+  const none: Seen = { ...SEEN, mine: { ...SEEN.mine, coins: [] } },
+    words = 'buy 10 link as coins and then put a sell on it at 9 dollars',
+    h = heardOf(
+      none,
+      factsOf(none, words, null, new Map()),
+      words,
+      null,
+      read(link({ size: '10', size_is: 'units' }), { do: 'close', markets: ['LINK'], what: 'coin', limit: '9' }),
+    );
+  expect(h.is === 'orders' && h.orders).toMatchObject([{ line: 'buy exactly 10 LINK-USDC' }, { line: 'sell LINK-USDC at 9', after: true }]);
+  expect(
+    heardOf(none, factsOf(none, words, null, new Map()), words, null, read({ do: 'close', markets: ['LINK'], what: 'coin', limit: '9' }))
+      .is,
+  ).toBe('ask');
+});

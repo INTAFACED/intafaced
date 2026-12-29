@@ -77,6 +77,11 @@ function told(text: string): Told[] {
         if (v === null) return [];
         if (/^\s(?:and a half|einhalb)\s(?:k|thousand|tausend|grand)\b/i.test(after)) return [v * 1000n + 500n * ONE];
         if (THOUSAND.test(after)) return [v * 1000n, v];
+        // "Breaks 51k, stop 49 and a half".
+        if (/^\s(?:and a half|einhalb|und (?:ein )?halb)\b/i.test(after)) {
+          const half = v + ONE / 2n;
+          return [half, v, ...(inThousands && v < 1000n * ONE ? [half * 1000n] : [])];
+        }
         if (/^\s(?:hundred|hundert)\b/i.test(after)) return [v * 100n, v];
         if (/^\s?(?:m|mio|million\w*)\b/i.test(after)) return [v * 1_000_000n, v];
         if (/^\s?(?:cents?|ct)\b/i.test(after)) return [v / 100n, v];
@@ -117,6 +122,22 @@ const SMALL = new Map<string, number>([
   ...[ONES, EINS].flatMap((l) => l.flatMap((w, i) => w.split('|').map((x) => [x, i + 1] as const))),
   ...[TENS, ZIGS].flatMap((l) => l.flatMap((w, i) => w.split('|').map((x) => [x, i * 10 + 20] as const))),
 ]);
+/** "Eins null acht fünf": one digit after the other, with the point wherever it belongs. */
+function digits(text: string): Amount[] {
+  const one = (w: string): number | undefined => (/^(?:null|zero|oh)$/.test(w) ? 0 : SMALL.get(w)),
+    out: Amount[] = [];
+  let row = '';
+  for (const w of [...text.toLowerCase().split(/[^\p{L}\d]+/u), '']) {
+    const n = one(w);
+    if (n !== undefined && n < 10) row += n;
+    else {
+      if (row.length > 2 && row.includes('0'))
+        for (let i = 1; i <= row.length; i++) out.push(parse(i === row.length ? row : `${row.slice(0, i)}.${row.slice(i)}`));
+      row = '';
+    }
+  }
+  return out;
+}
 /** "Three fifteen" is 315 to one and 3.15 to another, "zwei neunzig" 290 or 2.90. A sum of the two is neither. */
 function besides(text: string): Amount[] {
   const list = text
@@ -164,9 +185,9 @@ export interface Words {
 }
 
 const UP =
-    /\b(?:i d like|would like|hatte?(?: ich)?(?: \w+)? gern\w*|long\w*|buy\w*|bought|get|getting|grab|purchas\w*|pick up|scoop|stack|load\w*|add\w*|accumulat\w*|invest\w*|own|have|want|put|stick|throw|drop|chuck|toss|spend|into|in|up|ups?ide|rise\w*|rising|ris|grow\w*|rall\w*|pump\w*|moon\w*|climb\w*|upwards?|higher|bull\w*|green|recover\w*|bounce\w*|(?:ein|nach|zu|auf)?(?:ge)?kauf\w*|(?:ein|zu)?steig\w*|hol\w*|nehm\w*|nimm|rein|steck\w*|pack\w*|(?:an)?leg\w*|investier\w*|steig\w*|hoch\w*|hoher|rauf|aufwarts|oben|kletter\w*|einsteig\w*|einstieg|gewinn\w*|erhol\w*|besorg\w*|gonn\w*|gib|will|mocht\w*|setz\w*|tu\w*|hau\w*|schieb\w*|zieh\w*)\b/,
+    /\b(?:i d like|would like|hatte?(?: ich)?(?: \w+)? gern\w*|long\w*|buy\w*|bought|get|getting|grab|purchas\w*|pick up|scoop|stack|load\w*|add\w*|accumulat\w*|invest\w*|own|have|want|put|stick|throw|drop|chuck|toss|spend|into|in|up|ups?ide|rise\w*|rising|ris|grow\w*|rall\w*|pump\w*|moon\w*|climb\w*|upwards?|higher|bull\w*|green|recover\w*|bounce\w*|(?:ein|nach|zu|auf)?(?:ge)?kauf\w*|(?:ein|zu)?steig\w*|hol\w*|nehm\w*|nimm|rein|steck\w*|pack\w*|(?:an)?leg\w*|investier\w*|steig\w*|hoch\w*|hoher|rauf|aufwarts|oben|kletter\w*|einsteig\w*|einstieg|gewinn\w*|erhol\w*|besorg\w*|gonn\w*|gib|\w*stock\w* auf|aufstock\w*|aufgestockt|will|mocht\w*|setz\w*|tu\w*|hau\w*|schieb\w*|zieh\w*)\b/,
   DOWN =
-    /\b(?:short\w*|sell\w*|sold|down\w*|fall\w*|fell|drop\w*|dump\w*|crash\w*|tank\w*|sink\w*|lower|bear\w*|against|decline\w*|collaps\w*|weak\w*|bleed\w*|slid\w*|plung\w*|overpriced|overvalued|verkauf\w*|fall\w*|fallt|sink\w*|runter\w*|abwarts|nach unten|gegen|absturz\w*|absturz\w*|absturzt|sturz\w*|abschmier\w*|schmier\w*|einbrech\w*|einbricht|bricht|abkack\w*|leerverkauf\w*|nachgeb\w*|nachgibt|schwach\w*|geht unter|uberbewertet)\b/;
+    /\b(?:s(?:ch)?hort\w*|schort\w*|sell\w*|sold|down\w*|fall\w*|fell|drop\w*|dump\w*|crash\w*|tank\w*|sink\w*|lower|bear\w*|against|decline\w*|collaps\w*|weak\w*|bleed\w*|slid\w*|plung\w*|overpriced|overvalued|verkauf\w*|fall\w*|fallt|sink\w*|runter\w*|abwarts|nach unten|gegen|absturz\w*|absturz\w*|absturzt|sturz\w*|abschmier\w*|schmier\w*|einbrech\w*|einbricht|bricht|abkack\w*|leerverkauf\w*|nachgeb\w*|nachgibt|schwach\w*|geht unter|uberbewertet)\b/;
 
 /** A word as it sounds: "dotsch" is doge, and dash is neither. */
 const sound = (word: string): string =>
@@ -196,7 +217,11 @@ function apart(a: string, b: string, most: number): number {
 export const asWritten = (name: string): RegExp => new RegExp(`${name.replace(/[^\p{L}\d]+/gu, '[^\\p{L}\\d]*')}(?!\\d)`, 'giu');
 
 /** `names` are those of the markets that have a figure in them, such as S&P 500: there it is no figure. */
-export function wordsOf(text: string, names: readonly string[] = []): Words {
+export function wordsOf(written: string, names: readonly string[] = []): Words {
+  const text = written
+    .replace(/\bfuffz(?=ig|ehn)/gi, 'fünfz')
+    // The figure belongs to the name.
+    .replace(/\b(s ?(?:&|and|und|n) ?p) (?:five ?hundred|f(?:ü|ue)nfhundert)\b/gi, '$1');
   const bare = names.reduce((t, n) => t.replace(asWritten(n), (x) => x.replace(/\d/g, ' ')), text),
     said = plain(text),
     list = said.split(' ').filter(Boolean),
@@ -204,7 +229,7 @@ export function wordsOf(text: string, names: readonly string[] = []): Words {
     figures = new Set<Amount>(),
     numbers = told(bare);
   for (const one of [...told(text), ...told(spoken)]) for (const v of one.means) figures.add(v);
-  const paired = besides(text);
+  const paired = [...besides(text), ...digits(text)];
   for (const v of paired) figures.add(v);
   for (const [re, all] of FIGURES) if (re.test(said)) for (const v of all.split(' ')) figures.add(parse(v));
   // "Twentyfold".
