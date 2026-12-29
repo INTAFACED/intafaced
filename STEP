@@ -1,8 +1,12 @@
-await page.getByRole('button', { name: /Confirm buy BTC/ }).click(); await kit.wait(6000);
-const led = () => page.locator('.desk [data-box="positions1"]').innerText().then(s=>s.replace(/\n/g,' ').slice(0,300));
-print(await led()); print((await page.locator('.desk [data-box="account1"]').innerText()).replace(/\n/g,' '));
-await page.getByText('Home', { exact: true }).first().click(); await kit.wait(5000);
-print((await kit.squash(page.locator('body'))).slice(0, 700));
-await page.getByText('Desk', { exact: true }).last().click(); await kit.wait(6000);
-print(await led()); print((await page.locator('.desk [data-box="account1"]').innerText()).replace(/\n/g,' '));
+await page.getByRole('button', { name: /^Done/ }).click(); await kit.wait(1500);
+const led = () => page.locator('.desk [data-box="positions1"]').innerText().then(s=>s.replace(/\n/g,' ').slice(0,260));
+const acct = () => page.locator('.desk [data-box="account1"]').innerText().then(s=>s.replace(/\n/g,' '));
+for (let i = 1; i <= 2; i++) {
+  await page.getByText('Home', { exact: true }).first().click(); await kit.wait(5000);
+  if (i === 1) print(await t.snap('home-with-position'));
+  await page.getByText('Desk', { exact: true }).last().click(); await kit.wait(5000);
+  print(i, await led()); print(await acct()); print(await boxes());
+}
 print(await t.snap('position-after-return'));
+await t.close('BTC');
+await kit.wait(4000); print(await led());
