@@ -1,6 +1,4 @@
-t = await home('laptop'); page = t.page;
-await t.go('/money'); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,1100).replace(/\n+/g,' | '));
-for (const n of [/1 (open )?(trade|position)/i, /order/i, /3 coins/]) { const b = page.getByRole('button', { name: n }).first(); if (await b.count()) await b.click().catch(()=>{}); await page.waitForTimeout(500); }
-print((await page.locator('body').innerText()).slice(0,1500).replace(/\n+/g,' | '));
-await t.both('/money');
+await t.go('/activity'); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,2500).replace(/\n+/g,' | '));
+print(await page.locator('input,textarea').evaluateAll(a=>a.map(e=>e.tagName+' '+(e.getAttribute('placeholder')||e.getAttribute('aria-label')))));
+await t.snap('activity');
