@@ -1,0 +1,5 @@
+print(await t.long('BTC', 600));
+print(await t.short('ETH', 400, { stop: false }));
+await t.go('/money');
+await t.snap('g-money-laptop');
+print(await page.locator('main').innerText().catch(()=>page.locator('body').innerText()));
