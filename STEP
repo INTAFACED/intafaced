@@ -1,0 +1,25 @@
+const errs=[]; page.on('pageerror', e=>errs.push(String(e.message).slice(0,200)));
+const orderish=[]; page.on('request', r=>{ if(r.method()!=='GET' && /order/i.test(r.url()) && !/preview|quote/i.test(r.url())) orderish.push(r.method()+' '+new URL(r.url()).pathname); });
+const base = new URL(page.url()).origin;
+const cdp = await page.context().newCDPSession(page);
+const slow = (rate)=>cdp.send('Emulation.setCPUThrottlingRate',{rate});
+const words='$100.05 ETH';
+const read = async()=>page.evaluate(()=>({held: document.querySelector('.ar-held')?.value ?? null, fields:[...document.querySelectorAll('input,textarea')].filter(i=>i.offsetParent!==null || i.getBoundingClientRect().width>0).map(i=>({c:i.className,v:i.value,f:document.activeElement===i,at:[i.selectionStart,i.selectionEnd]}))}));
+print({base, url: new URL(page.url()).pathname});
+for (const path of ['/trade','/home']) {
+  for (let k=0;k<2;k++){
+    await slow(4);
+    await page.goto(base+path,{waitUntil:'commit'});
+    await page.waitForFunction(()=>window.__ifcKeys!==undefined,null,{timeout:60000}).catch(e=>print('no holder: '+e.message.slice(0,80)));
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type(words);
+    const early = await read();
+    await page.waitForTimeout(9000);
+    const late = await read();
+    print(path, k, {early: early.held, late, url: new URL(page.url()).pathname});
+    if(k===0) await t.snap('ctrlk'+path.replace('/','-'));
+    await page.keyboard.press('Escape');
+    await slow(1);
+  }
+}
+print({errs, orderish});
