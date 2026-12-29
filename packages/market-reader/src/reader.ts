@@ -1,4 +1,4 @@
-import { ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   amt,
   arr,
@@ -84,6 +84,12 @@ const SENDS_PER_MINUTE = 1_200;
 const MOST_UNANSWERED = 25;
 /** One that is not answered by then no longer counts among them, whatever became of the others. */
 const ANSWERS_MS = 1_000;
+/** One full `assetCtxs` cycle plus margin before anchoring `dayBaseVolume` after a `trades` confirmation, so pre-ack volume never false-triggers. */
+const TRADE_STALL_WARMUP_MS = 25_000;
+/** Grace period after unexplained `dayBaseVolume` growth so delayed trade bursts settle without unnecessary resubscribe. */
+const TRADE_STALL_GRACE_MS = 30_000;
+const TRADE_STALL_MAX_BACKOFF_MS = 300_000;
+const TRADE_STALLS_PER_TICK = 5;
 const MOST_FUNDING_PAGES = 20;
 const FUNDING_SETTLE_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -129,6 +135,16 @@ interface Coin {
   /** The consumer knows that this coin has no real price. */
   toldAway: boolean;
   readonly trades: NewTrades;
+  /** When `trades:<coin>` was last confirmed on the current link; NEVER while unconfirmed. */
+  tradesConfirmedMs: number;
+  /** Exchange `dayBaseVolume` anchored after confirmation to detect silent post-ack trade stalls. */
+  tradesBaseVol: Amount | null;
+  /** Cumulative base volume of live trades heard on `trades:<coin>` not yet accounted for by `tradesBaseVol`. */
+  tradesHeardVol: Amount;
+  /** When unexplained exchange `dayBaseVolume` growth was first observed while `trades:<coin>` stayed silent. */
+  tradesStallSinceMs: number;
+  /** Consecutive silent-stall recoveries on `trades:<coin>` without hearing a live trade (drives backoff). */
+  tradesStalls: number;
   /** When to ask for the whole book again. */
   renewAtMs: number;
   /** The whole book was asked for and has not come yet. */
@@ -307,6 +323,11 @@ export class MarketReader {
         toldPricesMs: Number.NEGATIVE_INFINITY,
         toldAway: false,
         trades: new NewTrades(),
+        tradesConfirmedMs: NEVER,
+        tradesBaseVol: null,
+        tradesHeardVol: ZERO,
+        tradesStallSinceMs: NEVER,
+        tradesStalls: 0,
         renewAtMs: NEVER,
         awaitsWhole: false,
         askedMs: Number.NEGATIVE_INFINITY,
@@ -631,6 +652,7 @@ export class MarketReader {
     this.queues.first.length = this.queues.rest.length = 0;
     for (const wanted of this.asked.values()) if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
     this.asked.clear();
+    for (const coin of this.coins.values()) this.resetTradeWatch(coin, true);
     if (link === null) return;
     link.socket.onopen = link.socket.onmessage = link.socket.onclose = null;
     link.socket.onerror = () => {};
@@ -732,6 +754,15 @@ export class MarketReader {
     this.unask({ type: 'l2', coin: coin.name });
     this.unask({ type: 'activeAssetCtx', coin: coin.name });
     this.unask({ type: 'trades', coin: coin.name });
+    this.resetTradeWatch(coin, true);
+  }
+
+  private resetTradeWatch(coin: Coin, resetBackoff: boolean): void {
+    coin.tradesConfirmedMs = NEVER;
+    coin.tradesBaseVol = null;
+    coin.tradesHeardVol = ZERO;
+    coin.tradesStallSinceMs = NEVER;
+    if (resetBackoff) coin.tradesStalls = 0;
   }
 
   /** All messages about the same thing stand in the same queue, so they go out in the order they came. */
@@ -748,7 +779,11 @@ export class MarketReader {
   private unask(wanted: Subscription): void {
     if (!this.asked.delete(keyOf(wanted))) return;
     this.link?.unanswered.delete(keyOf(wanted));
-    if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
+    if (wanted.type === 'trades') {
+      this.charts.hears(wanted.coin, null);
+      const coin = this.coins.get(wanted.coin);
+      if (coin) this.resetTradeWatch(coin, true);
+    }
     this.enqueue('unsubscribe', wanted);
   }
 
@@ -867,7 +902,49 @@ export class MarketReader {
     if (!this.asked.has(keyOf(wanted))) return;
     link.unanswered.delete(keyOf(wanted));
     // Only now is it sure that this market's trades come. From when it was asked for: the first ones it brings go back further than that.
-    if (wanted.type === 'trades') this.charts.hears(wanted.coin, sentMs);
+    if (wanted.type === 'trades') {
+      this.charts.hears(wanted.coin, sentMs);
+      const coin = this.coins.get(wanted.coin);
+      if (coin) {
+        coin.tradesConfirmedMs = this.clock();
+        coin.tradesBaseVol =
+          coin.prices?.dayBaseVolume !== null && coin.prices?.dayBaseVolume !== undefined ? parseAmount(coin.prices.dayBaseVolume) : null;
+        coin.tradesHeardVol = ZERO;
+        coin.tradesStallSinceMs = NEVER;
+      }
+    }
+  }
+
+  /**
+   * Detects silent post-confirmation stalls on `trades:<coin>`: the exchange acknowledged the subscription, `dayBaseVolume`
+   * increased strictly beyond any heard live trade volume, and no live trade arrived within the grace window.
+   * Never invents chart prices or fills — drops live-heard status (triggering HTTP candle fallback) and resubscribes on the rest queue.
+   */
+  private checkStalledTrades(link: Link, now: number): void {
+    let recovered = 0;
+    const stalled: string[] = [];
+    for (const coin of this.coins.values()) {
+      if (coin.tradesConfirmedMs === NEVER || coin.tradesStallSinceMs === NEVER) continue;
+      const key = `trades:${coin.name}`;
+      if (!this.asked.has(key) || link.unanswered.has(key)) continue;
+      if (link.sent.some(({ message }) => keyOf(message.wanted) === key)) continue;
+      const waitMs = Math.min(TRADE_STALL_MAX_BACKOFF_MS, TRADE_STALL_GRACE_MS * 2 ** coin.tradesStalls);
+      if (now - coin.tradesStallSinceMs < waitMs) continue;
+      if (recovered >= TRADE_STALLS_PER_TICK) break;
+      this.charts.hears(coin.name, null);
+      this.resetTradeWatch(coin, false);
+      coin.tradesStalls += 1;
+      const wanted = { type: 'trades', coin: coin.name } as const;
+      this.enqueue('unsubscribe', wanted);
+      this.enqueue('subscribe', wanted);
+      recovered += 1;
+      stalled.push(coin.name);
+    }
+    if (stalled.length > 0)
+      this.warnOnce(
+        'stalledTrades',
+        `market reader: ${stalled.length} silent after confirmation with rising volume, resubscribed: ${stalled.slice(0, 40).join(', ')}`,
+      );
   }
 
   /**
@@ -949,6 +1026,7 @@ export class MarketReader {
       if (!this.send(PING)) return;
     }
     this.askAgain(link, now);
+    this.checkStalledTrades(link, now);
     this.flush();
     this.charts.tick(this.mostTraded);
   }
@@ -1061,6 +1139,9 @@ export class MarketReader {
         continue;
       }
       if (trades.length === 0) continue;
+      for (const trade of trades) coin.tradesHeardVol = add(coin.tradesHeardVol, parseAmount(trade.sz));
+      coin.tradesStallSinceMs = NEVER;
+      coin.tradesStalls = 0;
       this.charts.grow(coin.name, trades);
       // A trade made while the coin has no real price is not passed on.
       if (coin.prices === null || (coin.book === null && this.hasBook(coin) && !coin.opens)) continue;
@@ -1154,7 +1235,45 @@ export class MarketReader {
       if (!known) this.loseOne(coin, messageOf(error));
       return;
     }
+    this.noteTradeVolume(coin, prices, now);
     this.emitPrices(coin, prices, now);
+  }
+
+  /** Compares exchange `dayBaseVolume` against heard live trade volume to catch silent post-ack `trades:<coin>` stalls. */
+  private noteTradeVolume(coin: Coin, prices: RealPrices, now: number): void {
+    if (coin.tradesConfirmedMs === NEVER || prices.dayBaseVolume === null) return;
+    if (!this.asked.has(`trades:${coin.name}`)) return;
+    const curVol = parseAmount(prices.dayBaseVolume);
+    const warmupMs = now - coin.ownPricesMs < OWN_PRICES_MS ? 2_000 : TRADE_STALL_WARMUP_MS;
+    if (coin.tradesBaseVol === null) {
+      coin.tradesBaseVol = curVol;
+      return;
+    }
+    if (curVol < coin.tradesBaseVol) {
+      // Rolling 24h window dropped older volume: re-anchor downward so the next real trade increment is detected.
+      coin.tradesBaseVol = curVol;
+      coin.tradesHeardVol = ZERO;
+      coin.tradesStallSinceMs = NEVER;
+      return;
+    }
+    if (curVol === coin.tradesBaseVol) {
+      // Flat volume (quiet market even if mark moves): keep any recently-heard trade credit until `assetCtxs` catches up.
+      coin.tradesStallSinceMs = NEVER;
+      return;
+    }
+    const delta = curVol - coin.tradesBaseVol;
+    if (delta <= coin.tradesHeardVol) {
+      coin.tradesBaseVol = curVol;
+      coin.tradesHeardVol -= delta;
+      coin.tradesStallSinceMs = NEVER;
+      return;
+    }
+    if (now - coin.tradesConfirmedMs < warmupMs) {
+      // During post-confirmation warmup, volume already in flight before ack is absorbed into baseline.
+      coin.tradesBaseVol = curVol;
+      return;
+    }
+    if (coin.tradesStallSinceMs === NEVER) coin.tradesStallSinceMs = now;
   }
 
   private emitPrices(coin: Coin, prices: RealPrices, now: number): void {
