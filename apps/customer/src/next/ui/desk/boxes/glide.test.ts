@@ -135,6 +135,53 @@ it('takes no press in the order box while it is on its way, nor one that was mea
   expect(press('ticket1', { early: 200 })).toEqual(['pointerup']);
 });
 
+// Catches: a press that is lost without a sign, and a box that says it waits when it doesn't, or goes on saying so.
+it('says that an order box takes no press for exactly as long as it takes none', () => {
+  const waits = (id: string) => box(id).hasAttribute('data-waits');
+  /** Picture by picture: what it says is what a press meets. */
+  const agrees = (ms: number): void => {
+    for (let left = ms; left > 0; left -= 10) {
+      expect([now - T0, waits('ticket1')]).toEqual([now - T0, press('ticket1').length === 1]);
+      draw(10);
+    }
+  };
+  first();
+  expect(waits('ticket1')).toBe(false);
+  for (const how of ['glides', 'less motion', 'under the pointer'] as const) {
+    calm = how === 'less motion';
+    const matches = vi.spyOn(box('ticket1'), 'matches').mockReturnValue(how === 'under the pointer');
+    // The two heavy pictures of a new desk may take as long as they like.
+    stand({ chart1: WIDE, ticket1: SMALL }, true, false, false);
+    expect(waits('ticket1')).toBe(true);
+    draw(400);
+    expect(waits('ticket1')).toBe(true);
+    draw(400);
+    expect(waits('ticket1')).toBe(true);
+    agrees(MEANT + 100);
+    expect([waits('ticket1'), waits('chart1')]).toEqual([false, false]);
+    matches.mockRestore();
+    calm = false;
+    stand({ chart1: LEFT, ticket1: RIGHT });
+    pass(1000);
+    expect(waits('ticket1')).toBe(false);
+  }
+  // Held under a finger elsewhere it stands half way, and goes on saying so.
+  stand({ chart1: WIDE, ticket1: SMALL });
+  pass(50);
+  box('chart1')
+    .querySelector('button')!
+    .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  pass(2000);
+  expect(waits('ticket1')).toBe(true);
+  window.dispatchEvent(new PointerEvent('pointerup'));
+  pass(GLIDE + 50);
+  expect(waits('ticket1')).toBe(false);
+  // The desk goes away in the middle of it.
+  stand({ chart1: LEFT, ticket1: RIGHT });
+  off();
+  expect(waits('ticket1')).toBe(false);
+});
+
 it('goes on taking presses in an order box that did not move', () => {
   first();
   stand({ chart1: { ...LEFT, h: 300 }, watchlist1: { x: 0, y: 304, w: 500, h: 96 } });
@@ -259,6 +306,7 @@ it('shows what left for a moment, takes a press on it, and leaves nothing behind
   const went = page.querySelector<HTMLElement>('.went')!;
   expect(went.textContent).toBe('Close');
   expect(went.querySelector<HTMLElement>('.boxHost')!.inert).toBe(true);
+  expect(went.ariaHidden).toBe('true');
   // By the clock: the browser of a page nobody sees never says that it has faded, and the figures on it are from before.
   vi.advanceTimersByTime(500);
   expect(page.querySelector('.went')).toBeNull();
