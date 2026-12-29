@@ -1,7 +1,6 @@
-await page.keyboard.press('Escape'); await t.draws(10);
-await t.go('/');
-print(await t.long('BTC', 100, { limit: 40000, stop: false }));
-for (let i=0;i<2;i++){ print(await t.long('BTC', 200000, { stop: false, leverage: 40 })); print(await t.close('BTC')); }
+await page.getByRole('button',{name:'Later'}).first().click(); await page.waitForTimeout(1500);
+print((await page.locator('body').innerText()).slice(100,600));
+for (let i=0;i<1;i++){ print(await t.long('BTC', 200000, { stop: false, leverage: 40 })); print(await t.close('BTC')); }
 await t.go('/'); await page.waitForTimeout(3000);
-await t.snap('home-after-2');
-print((await page.locator('body').innerText()).slice(0,900));
+await t.snap('home-after-3');
+print((await page.locator('body').innerText()).slice(0,700));
