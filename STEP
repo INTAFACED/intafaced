@@ -1,4 +1,22 @@
-const l = await home('laptop'); await l.page.setViewportSize({width:5120,height:1440});
-await l.page.getByRole('tab',{name:'Activity'}).click();
-await l.page.waitForTimeout(9000);
-print(await l.snap('g-activity-5120'));
+const l = await home('laptop'); const p = l.page; await p.setViewportSize({width:1440,height:900});
+const cdp = await p.context().newCDPSession(p);
+const WORDS = '$100 ETH 0-+=_9';
+const read = () => p.evaluate(() => { const c=[...document.querySelectorAll('input,textarea')].filter(e=>e.getAttribute('role')==='combobox' || document.activeElement===e); return c.map(e=>({role:e.getAttribute('role'),focus:document.activeElement===e,value:e.value})); });
+const out=[];
+for (const [rate, wait] of [[1,0],[1,150],[1,600],[4,0],[4,300],[4,1200]]) {
+  await cdp.send('Emulation.setCPUThrottlingRate',{rate});
+  await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(500);
+  await p.evaluate(()=>sessionStorage.clear());
+  await p.goto('https://app.local-test.invalid/home?around', {waitUntil:'commit'});
+  await p.waitForFunction(()=>document.getElementById('around-ahead') || document.querySelector('[role="dialog"], .ar-steps'), null, {polling:10, timeout:30000}).catch(e=>out.push('no welcome '+e.message.slice(0,80)));
+  if (wait) await p.waitForTimeout(wait);
+  const stage = await p.evaluate(()=>({ahead:!!document.getElementById('around-ahead'), steps:!!document.querySelector('.ar-steps')}));
+  await p.keyboard.press('Control+k');
+  await p.keyboard.type(WORDS, {delay:25});
+  await p.waitForTimeout(rate===1?5000:12000);
+  out.push({rate, wait, stage, fields: await read(), url: p.url().replace('https://app.local-test.invalid',''), scale: await p.evaluate(()=>document.documentElement.style.zoom)});
+  if (out.length===1 || out.length===4) out.push(await l.snap('ctrlk-'+rate+'-'+wait));
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
+}
+await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
+for (const o of out) print(o);
