@@ -1,4 +1,4 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-await t.snap('09b');
-const words = await page.getByRole('button',{name:/picture/i}).evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.innerText));
-print(words);
+await t.snap('09b2');
+await page.getByRole('tab',{name:/History/}).or(page.getByRole('button',{name:/^History/})).first().click(); await page.waitForTimeout(3000);
+await t.snap('10-history');
+print(await page.getByRole('button',{name:/picture/i}).evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.innerText)));
