@@ -328,6 +328,7 @@ function searchTextOf(one: Row): string {
 function matchesWord(word: string): (one: Row) => boolean {
   if (word.startsWith('0x') || !/^[a-z0-9]+(?:[:-][a-z0-9]+)*$/.test(word)) return (one) => searchTextOf(one).includes(word);
   const before = word.includes('-') ? /[\w:]/ : /\w/;
+  const prefix = word.length >= 3 && word !== 'sol';
   return (one) => {
     const text = searchTextOf(one);
     let at = text.indexOf(word);
@@ -335,6 +336,12 @@ function matchesWord(word: string): (one: Row) => boolean {
     for (; at !== -1; at = text.indexOf(word, at + 1)) {
       if (!before.test(text.charAt(at - 1)) && !/\w/.test(text.charAt(at + word.length))) return true;
     }
+    // The exchange writes kPEPE for a thousand PEPE. Keep the bare coin name without stripping a capital K.
+    if (one.market?.startsWith('k') && one.market.split('-')[0]!.slice(1).toLowerCase() === word) return true;
+    // A person can still type “deposit” for “deposited”, “fund” for “funding”, or the start of a name.
+    // Keep symbols out of this prefix search, including a spot pair and its quote.
+    if (prefix && one.words.split(/\s+/).some((part) => part !== one.market && part !== one.asset && part.toLowerCase().startsWith(word)))
+      return true;
     return word.length >= 4 && !!(one.other?.toLowerCase().includes(word) || one.proof?.value.toLowerCase().includes(word));
   };
 }

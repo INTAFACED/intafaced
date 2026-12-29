@@ -201,6 +201,21 @@ describe('the list of what happened', () => {
     expect(ask({ text: '0xeeeeeeee' }, all).lines.map((line) => line.asset)).toEqual(['ETH']);
   });
 
+  it('keeps descriptive prefixes and bare coin names without matching prefixes of other markets', () => {
+    const descriptions = ['USDC deposited', 'USDC withdrawn', 'BTC-PERP funding', 'USDC received from Katerina', 'USDC borrowed'];
+    const all = descriptions.map((words, i) => ({ ...rows[0]!, id: String(i), market: null, asset: 'USDC', words }));
+    for (const [i, word] of ['deposit', 'withdraw', 'fund', 'receiv', 'borrow'].entries()) {
+      expect(ask({ text: word }, all).lines.map((line) => line.words)).toEqual([descriptions[i]]);
+    }
+    expect(ask({ text: 'kater' }, all).lines.map((line) => line.id)).toEqual(['3']);
+    const coins = ['kPEPE-PERP', 'kFLOKI-PERP', 'KAS-PERP'];
+    const fills = coins.map((symbol, i) => fill(symbol, 'buy', '1', '10', i + 1, null, '0.1'));
+    const sales = rowsOf(movedOf({ ...none, fills }), price);
+    expect(ask({ text: 'pepe' }, sales).lines.map((line) => line.market)).toEqual(['kPEPE-PERP']);
+    expect(ask({ text: 'floki bought' }, sales).lines.map((line) => line.market)).toEqual(['kFLOKI-PERP']);
+    expect(ask({ text: 'as' }, sales).lines).toHaveLength(0);
+  });
+
   // Catches: European decimal commas ("20,50", "0,5") stripped into "2050" / "05" in activity search filters;
   // search input is plain text so types miss comma stripping, and existing tests only search integers or dot decimals.
   it('parses decimal commas and US thousands in activity amount filters', () => {
