@@ -54,6 +54,7 @@ import { dollars, noLess, shownOpenSums, shownShort, type ShownOpenSums } from '
 import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { renew, soonEnough } from '../../base/use-hold.ts';
+import { ownIn } from '../../base/own-in.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { booked } from '../columns/cents.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
@@ -415,7 +416,8 @@ function Confirm({
   const left = v.exits,
     mine = opens && current?.side === opens.side ? current : null,
     stands = left === undefined ? (mine?.stop?.trigger ?? null) : (left?.stop ?? null);
-  const stays = opens && at === 'none' ? stands : null;
+  const stays = opens && at === 'none' ? stands : null,
+    goesIn = ownIn(v, cash);
   // An order that adds with a stop of its own: beside that price stands what this order makes there, and the whole position gets its own line.
   const adds = !!opens && v.ownIfStop != null,
     part = v.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null;
@@ -640,6 +642,7 @@ function Confirm({
         )}
         {!left && d.do === 'close' && d.targetTo && <Pair name="Target on remainder">{price(d.targetTo)}</Pair>}
         {d.do === 'close' && d.kind === 'limit' && <Pair name="Limit">{price(d.price)}</Pair>}
+        {goesIn && <Pair name={goesIn[0]}>{goesIn[1]}</Pair>}
         {(priced || v.fee != null) && (
           <Pair name={v.worst ? 'Worst price · Est. fee' : 'Est. fee'}>
             {v.worst && price(v.worst) + ' · '}

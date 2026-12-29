@@ -8,6 +8,7 @@ import { did } from '../../base/command/did.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, notSet, onLine, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
+import { ownIn } from '../../base/own-in.ts';
 import { draftExitSide, stopCap, type ExitSide } from '../../base/stop-words.ts';
 import type { Dec, Draft, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
@@ -309,6 +310,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
     was = shownShort(v?.before ?? NO_SHORT),
     ends = endsAt(v, (x) => priced(m, x)),
     own = v ? marginRows(m, v) : null,
+    goesIn = v ? ownIn(v, cash) : null,
     cuts = useCuts(draft, v, m?.kind === 'spot'),
     title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none'),
@@ -375,6 +377,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
             </Tell>
           ) : null}
           {v.value && sized && v.earns ? <Tell name="Worth">{cash(v.value)}</Tell> : null}
+          {goesIn ? <Tell name={goesIn[0]}>{goesIn[1]}</Tell> : null}
           {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? (
             <Tell name={priceIs(draft, v)}>{priced(m, v.price)}</Tell>
           ) : null}

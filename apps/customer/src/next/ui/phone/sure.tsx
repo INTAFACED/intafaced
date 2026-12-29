@@ -8,6 +8,7 @@ import { whatGoes } from '../../base/reviews.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { sentBeside } from '../../base/use-smaller-next.ts';
+import { ownIn } from '../../base/own-in.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { Hold } from '../glass/hold.tsx';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
@@ -141,6 +142,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     sums = shownOpenSums(v),
     was = shownShort(v?.before ?? NO_SHORT),
     own = v ? marginRows(m, v) : null,
+    goesIn = v ? ownIn(v, cash) : null,
     stop = reviewStop(draft, v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
@@ -189,6 +191,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
             ? fact(draft.do === 'protect' ? 'It sells' : 'Size', `${many(v.size, 8)} ${b}`)
             : null}
           {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Worth', buys ? costs(v.value) : cash(v.value)) : null}
+          {goesIn ? fact(goesIn[0], goesIn[1]) : null}
           {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? fact(priceIs(draft, v), priced(m, v.price)) : null}
           {v.worst && draft.do !== 'protect' ? fact('Never worse than', priced(m, v.worst)) : null}
           {v.earns ? fact('It brings', <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span>) : null}

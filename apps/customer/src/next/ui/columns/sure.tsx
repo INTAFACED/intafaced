@@ -60,6 +60,7 @@ import { marginDone, marginRows } from './margin.ts';
 import { baseOf, coinOf, needs, type Page } from './trail.ts';
 import { useSafeNote } from './alone.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
+import { ownIn } from '../../base/own-in.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { leave, useHeard } from './left.ts';
 import { keepTyped } from './typed.ts';
@@ -467,6 +468,7 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
     sums = shownOpenSums(v),
     was = shownShort(v?.before ?? NO_SHORT),
     own = v ? marginRows(m, v) : null,
+    goesIn = v ? ownIn(v, cash) : null,
     stop = reviewStop(draft, v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
@@ -509,6 +511,7 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
               </Fact>
             ) : null}
             {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? <Fact name="Worth">{cash(v.value)}</Fact> : null}
+            {goesIn ? <Fact name={goesIn[0]}>{goesIn[1]}</Fact> : null}
             {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? (
               <Fact name={priceIs(draft, v)}>{priced(m, v.price)}</Fact>
             ) : null}

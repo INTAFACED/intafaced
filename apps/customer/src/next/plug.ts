@@ -815,6 +815,8 @@ export interface Preview {
   margin: Dec | null;
   /** For an order that opens or adds: the leverage it goes in at, whether the draft names it or its market has it. Absent: not known. */
   leverage?: Dec;
+  /** The part of `value` that is their own money at that leverage, for this order alone: what is set aside for it, before fees. */
+  own?: Dec;
   /**
    * What own orders that already wait in this market keep more once the leverage it brings is set, which goes out before it. Below zero: less.
    * `after` counts it and `margin` doesn't. Absent: they keep what they kept, or `after` says that nobody knows.

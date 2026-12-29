@@ -263,8 +263,12 @@ export function leverageFor(
   return { leverage: { symbol: market.symbol, leverageBps, marginMode }, changes: true };
 }
 
-const leverageAt = (bps: number | undefined): Pick<Preview, 'leverage'> =>
-  bps === undefined ? {} : { leverage: str(ratio(BigInt(bps), 10_000n)!) };
+/** The leverage it goes in at, and how much of their own money that takes. */
+function ownAt(bps: number | undefined, value: string | null): Pick<Preview, 'leverage' | 'own'> {
+  const leverage = bps ? ratio(BigInt(bps), 10_000n) : null,
+    own = leverage && value !== null ? ratio(dec(value)!, leverage) : null;
+  return leverage ? { leverage: str(leverage), ...(own === null ? {} : { own: str(own) }) } : {};
+}
 /** What it is judged on: the account once the leverage it brings is set, which goes out before it. */
 export function onceItsLeverage(draft: Parameters<typeof leverageFor>[0], f: Facts): Facts {
   const { leverage, changes } = leverageFor(draft, f);
@@ -797,7 +801,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     size,
     value: valueOf(size, fillAt ?? price),
     margin: figures?.margin ?? null,
-    ...leverageAt(held?.leverageBps ?? wanted.leverage?.leverageBps),
+    ...ownAt(held?.leverageBps ?? wanted.leverage?.leverageBps, valueOf(size, fillAt ?? price)),
     ...waitsOnce(draft, f),
     ...(rests ? sharesOf(set, side, figures?.margin ?? null) : {}),
     price: likely,
