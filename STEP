@@ -1,11 +1,4 @@
-const line = /[^\n]*(not been sent|send it again|never reached|did reach)[^\n]*/gi;
-const read = async () => (await page.locator('body').innerText()).match(line);
-await page.unroute('**/venue/submit');
-await page.evaluate(() => sessionStorage.setItem('lose', '1'));
-await t.long('SOL', 200, { send: false }); await page.getByRole('button', { name: /^Confirm/ }).last().click();
-await page.waitForTimeout(9000);
-print('exchange answered', await page.evaluate(() => sessionStorage.getItem('lost')), 'book', await t.book());
-await page.evaluate(() => sessionStorage.removeItem('lose'));
-await page.reload(); await page.waitForTimeout(12000);
-print('after second answer lost:', await read());
-await t.snap('second-answer-lost');
+await page.waitForTimeout(8000);
+const b = await page.locator('body').innerText();
+print(b.match(/[^\n]*(order|sent|reach|SOL)[^\n]*/gi)?.slice(0,25));
+print(await t.snap('second-answer-lost-2'));
