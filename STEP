@@ -41,7 +41,7 @@ const submits = async (p, how) => {
 };
 /** Each part ends by itself and says where it stood. */
 const part = async (name, run, ms = 45000) => { try { await kit.within(ms, run(), `STUCK after ${ms / 1000} s`); } catch (e) { print(`${name} FAILED: ${kit.why(e)}`); } };
-const clean = async () => { for (const w of page.context().pages()) if (w !== page) await w.close(); await desk(page); for (const p of await ex('/positions')) await t.close(p.symbol.split('-')[0]); };
+const clean = async () => { await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {}); for (const w of page.context().pages()) if (w !== page) await w.close(); await desk(page); for (const p of await ex('/positions')) await t.close(p.symbol.split('-')[0]); };
 // Entry whose answer is lost and whose page is gone at once; then half a close, the same way; a second tab watches.
 await clean(); const h0 = (await hist()).entries, r0 = (await hist()).reduces; let s; const two = await page.context().newPage();
 await part('A1', async () => { await fill(page, { stop: 57000 }); await front.review(front.theTrade(page)); s = await submits(page, 'cut'); await yes(page).dblclick(); await s.there; await page.reload(); await s.off();
