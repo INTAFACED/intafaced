@@ -1,2 +1,9 @@
-await page.getByRole('button',{name:'Allow trading'}).click(); await page.waitForTimeout(8000);
-print(await t.long('BTC', 600, { leverage: 2 }).catch(e=>'ERR '+e.message.slice(0,300)));
+const url=page.url(); await page.waitForTimeout(6000);
+await page.goto('about:blank'); await page.waitForTimeout(1000);
+const p = await home('phone'); p.page.setDefaultTimeout(20000);
+const r = await p.close('BTC').catch(e=>'ERR '+e.message.slice(0,300)); print(r);
+await p.page.goto('about:blank');
+const when=new Date(Date.now()+45*60000); await kit.clock(when.toISOString());
+await page.goto(url); await page.waitForTimeout(8000);
+await t.snap('41-away');
+print((await page.locator('body').innerText()).split('\n').join(' ').match(/.{0,100}away.{0,200}/gi));
