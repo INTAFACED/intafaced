@@ -1,5 +1,0 @@
-const l = await home('laptop');
-await l.page.getByRole('button', { name: /^Buy 10 SOL/ }).click(); await kit.wait(2500);
-await l.page.getByRole('button', { name: 'Cancel this order' }).click(); await kit.wait(3000);
-const more = l.page.getByRole('button', { name: /^(Cancel|Yes|Confirm)/ }); if (await more.count()) await more.first().click(); await kit.wait(5000);
-print((await l.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/(cancelled|canceled|Comes next).{0,150}/i)?.[0]);
