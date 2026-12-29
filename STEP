@@ -1,4 +1,12 @@
-await page.getByText('What is estimated').first().click();
-await page.waitForTimeout(1500);
-await t.snap('estimated');
-print((await page.getByRole('dialog', { name: 'What is estimated' }).or(page.locator('[aria-label="What is estimated"]')).first().innerText()).replace(/\n+/g,' | '));
+t = await home('phone'); page = t.page;
+await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(2500);
+await page.getByRole('tab', { name: 'Activity', exact: true }).click();
+await page.waitForTimeout(2500);
+await page.getByRole('button', { name: /SOL long.*−\$0\.51|SOL sold.*05:24/ }).first().click();
+await page.waitForTimeout(2500);
+await t.snap('p-trade');
+print('again', await page.getByText('What if I’d done it differently?').count());
+await page.getByText('What if I’d done it differently?').last().click();
+await page.waitForTimeout(12000);
+await t.snap('p-replay');
+const txt=(await page.locator('body').innerText()).replace(/\n+/g,' | ').replace(/trader_\w+/g,'t'); const i=txt.indexOf('Your SOL trade'); print(txt.slice(i, i+700));
