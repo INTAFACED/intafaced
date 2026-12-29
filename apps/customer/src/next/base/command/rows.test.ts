@@ -1,5 +1,5 @@
 /** Command rows, negation safety, and throw resilience in Command.list() / refresh() / tick() / repeat(). */
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   Account,
   Danger,
@@ -18,6 +18,7 @@ import type {
   Trade,
 } from '../../plug.ts';
 import type { CopyNow, Found } from '../../plug/copy.ts';
+import type { Activity, ActivityAsk, Sums } from '../../plug/money.ts';
 import type { Devices, Keys, Me, Security, Standing, Trader } from '../../plug/person.ts';
 import type { PromiseNow } from '../../plug/promise.ts';
 import type { Rules } from '../../plug/rest.ts';
@@ -968,6 +969,80 @@ it('answers for the account on screen while somebody only looks at it, says whos
   );
   expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its auto-sells couldn’t be read.'));
   expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
+});
+
+// Catches: "I don’t understand that question" for "How much did I earn today?", while "How much did I make today?" is answered (#19948).
+describe('what somebody earned, in other words than "make"', () => {
+  const now = new Date(2026, 11, 30, 12).getTime(), // a Wednesday
+    sums = (earned: Dec) => partial<Sums>({ earned });
+  const asked = (line: string, of: (ask: ActivityAsk) => Partial<Activity>) => {
+    vi.useFakeTimers({ now });
+    const activity = vi.fn((ask: ActivityAsk) => live(partial<Activity>({ lines: [], gaps: [], more: false, ...of(ask) }))),
+      review = vi.fn(),
+      base = basePlug();
+    const plug = {
+      ...base,
+      review,
+      positions: live([]),
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+      money: { ...base.money!, activity },
+    };
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined });
+    box.open();
+    box.type(line);
+    const rows = box.read().rows.map(({ id, title, acts }) => ({ id, title, acts }));
+    box.close();
+    expect(review).not.toHaveBeenCalled();
+    return { rows, asks: activity.mock.calls.map(([ask]) => ask) };
+  };
+  afterEach(() => vi.useRealTimers());
+  const forms = ['What did I earn', 'How much did I earn', 'What was my result'];
+
+  it.each([
+    ['today', '120.5', 'made $120.50'],
+    ['yesterday', '-40.25', 'lost $40.25'],
+    ['this week', '-7', 'lost $7.00'],
+    ['last week', '300', 'made $300.00'],
+  ])('answers %s as it answers "make"', (when, earned, said) => {
+    const make = asked(`How much did I make ${when}?`, () => ({ sums: sums(earned) }));
+    expect(make.rows).toHaveLength(1);
+    expect(make.rows[0]).toMatchObject({ id: 'question', acts: [] });
+    expect(make.rows[0]!.title).toContain(`You ${said} `);
+    expect(make.asks.length).toBeGreaterThan(0);
+    for (const form of forms)
+      expect(
+        asked(`${form} ${when}?`, () => ({ sums: sums(earned) })),
+        form,
+      ).toEqual(make);
+  });
+
+  it('gives no sum where one is missing', () => {
+    for (const missing of [{ sums: null }, { sums: sums('120.5'), gaps: ['a network'] }, { sums: { ...sums('120.5'), blind: ['HYPE'] } }])
+      for (const form of ['How much did I make', ...forms]) {
+        const { rows } = asked(`${form} today?`, () => missing);
+        expect(rows, form).toHaveLength(1);
+        expect(rows[0]!.title, form).not.toMatch(/\d|even/);
+        expect(rows[0]!.acts, form).toEqual([]);
+      }
+  });
+
+  it.each([
+    'How much did I earn on ETH today?',
+    'What was my result on ETH last week?',
+    'How much would I earn today?',
+    'How much can I earn this week?',
+    'How much will I earn this week?',
+    'What will my result be this week?',
+    'What did I earn on my savings today?',
+    'How much did I earn from referrals this week?',
+    'How much did you earn today?',
+    'What was my test result last week?',
+  ])('leaves “%s” alone', (line) => {
+    const { rows, asks } = asked(line, () => ({ sums: sums('120.5') }));
+    expect(asks).toEqual([]);
+    expect(rows.map((r) => r.title).join()).not.toMatch(/120|You (made|lost)/);
+    expect(questionOf(line)?.intent).not.toBe('result');
+  });
 });
 
 // Catches: "You lost $0.19" over a borrowed account that is $8,419 down, from the person's own account and without a word of it (seen on a walk).
