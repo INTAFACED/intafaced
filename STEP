@@ -1,0 +1,29 @@
+// A new person borrows a public account, copies it, comes back: on the phone and on the laptop.
+for (const size of ['laptop', 'phone']) {
+  const one = await home(size), p = one.page;
+  await one.go('/home');
+  await p.locator('.ft-start').first().waitFor();
+  await p.waitForTimeout(2500);
+  await one.snap('1-new');
+  const box = (q) => p.evaluate((q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r && [r.top, r.height].map(Math.round); }, q);
+  print(size, 'risk', await box('.ft-risk'), 'start', await box('.ft-start'));
+  if (size === 'laptop') {
+    await p.getByRole('button', { name: /Borrow a public account/ }).first().click();
+    const began = Date.now();
+    await p.locator('.ft-read').first().waitFor({ timeout: 90000 });
+    print('read after ms', Date.now() - began);
+    await p.waitForTimeout(5000);
+    await one.snap('2-read');
+    print((await p.locator('.home').first().innerText()).slice(0, 900));
+    await p.getByRole('button', { name: 'Copy it here' }).first().click().catch((e) => print('no copy button', String(e).slice(0, 80)));
+    await p.waitForTimeout(12000);
+    await one.snap('3-copied');
+    await p.reload();
+    await p.locator('.ft-read').first().waitFor({ timeout: 30000 });
+    await p.waitForTimeout(4000);
+    await one.snap('4-back');
+  } else {
+    await one.snap('5-phone');
+    print((await p.locator('.home').first().innerText()).slice(0, 1200));
+  }
+}
