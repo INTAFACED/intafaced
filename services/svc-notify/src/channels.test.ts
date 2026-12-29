@@ -74,6 +74,48 @@ describe('addresses are confirmed before anything is sent to them', () => {
     expect(email.sent).toHaveLength(2);
   });
 
+  it('a new push address its service does not know yet costs no try, and such answers are bounded too', async () => {
+    let status = 410;
+    const push: NotificationChannel & { asked: number } = {
+      channel: 'push',
+      unavailableReason: null,
+      asked: 0,
+      async deliver() {
+        this.asked += 1;
+        if (status !== 201) throw new ChannelDeliveryError('push', `gateway responded ${status}`, { retryable: false, status });
+        return { reference: null };
+      },
+    };
+    const targets = new MemoryTargetStore();
+    const deliveries = new MemoryDeliveryStore();
+    const channels = registry([push]);
+    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, { maxAttempts: 3, outOfAppEnabled: true });
+    const service = (limiter: TargetRateLimiter) =>
+      new NotifyService(
+        new MemoryNotifyStore(),
+        { fanoutEnabled: true, verifyTtlMinutes: 15, verifyCodePepper: 'test-verify-pepper', targetRateLimiter: limiter },
+        { targets, deliveries, channels, dispatcher },
+      );
+    const address = JSON.stringify({ endpoint: 'https://fcm.googleapis.com/fcm/send/young', keys: {} });
+    const input = { userId: USER, channel: 'push', address, locale: 'en' } as const;
+
+    const notify = service(new TargetRateLimiter());
+    for (let i = 0; i < 6; i++)
+      expect(await notify.registerTarget(input)).toMatchObject({ status: 'refused', code: 'channel.address_not_ready' });
+    status = 201;
+    for (let i = 0; i < 3; i++) expect((await notify.registerTarget(input)).status).toBe('sent');
+    expect(await notify.registerTarget(input)).toMatchObject({ status: 'refused', code: 'channel.register_rate_limited' });
+
+    // Two early answers are free, the next three spend the person's own tries, and then nothing leaves any more.
+    status = 410;
+    push.asked = 0;
+    const bounded = service(new TargetRateLimiter({ early: { max: 2, windowMs: 60_000 } }));
+    for (let i = 0; i < 5; i++)
+      expect(await bounded.registerTarget(input)).toMatchObject({ status: 'refused', code: 'channel.address_not_ready' });
+    expect(await bounded.registerTarget(input)).toMatchObject({ status: 'refused', code: 'channel.register_rate_limited' });
+    expect(push.asked).toBe(5);
+  });
+
   it('refuses verify when the per-user rate limit is spent — named code, not silent false', async () => {
     const limiter = new TargetRateLimiter({
       register: { max: 50, windowMs: 60_000 },

@@ -1,6 +1,6 @@
 import type { Queryable } from '@intafaced/db';
 import { createHash, randomUUID } from 'node:crypto';
-import type { Sql, TransactionSql } from 'postgres';
+import type { Sql } from 'postgres';
 import { requireScope, type Principal } from '@intafaced/auth';
 
 const OPERATOR_PERMISSION = 'admin:read' as const;
@@ -145,7 +145,7 @@ export interface AuditWrite {
   readonly detail?: unknown;
 }
 
-export async function writeOperatorAudit(sql: Sql | TransactionSql, row: AuditWrite, at: Date = new Date()): Promise<string> {
+export async function writeOperatorAudit(sql: Queryable, row: AuditWrite, at: Date = new Date()): Promise<string> {
   const id = row.id ?? randomUUID();
   await sql`INSERT INTO trade.operator_audit (
     id, kind, operator_id, account_id, object_id, approver_id, reason, occurred_at, detail

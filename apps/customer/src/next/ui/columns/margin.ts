@@ -4,6 +4,7 @@ import { abs, cmp, div, mul, sub, toStep } from '../../base/dec.ts';
 import type { Held } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Market, MarketId, Position, Preview, Problem } from '../../plug.ts';
+import { gets } from './cents.ts';
 import { cash, good, priced, useHeld, useKnown, useMarket, usePlug } from './kit.tsx';
 import { known } from './trail.ts';
 
@@ -45,7 +46,7 @@ export const marginRows = (m: Market | null, v: Preview): readonly (readonly [st
     ? [
         ['In this trade', cash(v.ownMargin.before.margin), cash(v.ownMargin.after.margin)],
         ['Liquidation', ended(m, v.liquidation.before, v.ownMargin.safe), ended(m, v.liquidation.after, v.noLiquidationAfter)],
-        ['Free to use', cash(v.ownMargin.before.free), cash(v.ownMargin.after.free)],
+        ['Free to use', gets(v.ownMargin.before.free), gets(v.ownMargin.after.free)],
       ]
     : null;
 /** Once it went through: its title, what happened, and how the trade stands now. */

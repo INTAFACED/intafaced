@@ -7,6 +7,9 @@ export interface RealMarket {
   readonly maxLeverage: number;
   readonly onlyIsolated: boolean;
   readonly marginTiers: readonly { readonly from: string; readonly maxLeverage: number }[];
+  /** What it charges beside the account's own rate, in the exchange's words. The exchange's own list names neither. */
+  readonly deployerFeeScale: string | null;
+  readonly growthMode: string | null;
 }
 
 export interface RealBook {
@@ -58,7 +61,10 @@ export interface MarketReaderEvents {
   /** New trades only, oldest first. */
   onTrades(coin: string, trades: readonly RealTrade[]): void;
   onPrices(prices: RealPrices): void;
-  /** From this moment these coins have no real price. Each is back when its next onBook and its next onPrices have both arrived. */
+  /**
+   * From this moment these coins have no real price. Each is back when its next onBook and its next onPrices have both arrived, and one whose
+   * book is not read (`followBooks`) with its next onPrices.
+   */
   onAway(coins: readonly string[], why: string): void;
 }
 
@@ -73,11 +79,13 @@ export type ReadTurn = 'first' | 'person' | 'past' | 'owed' | 'replay' | 'later'
 export interface KeptChart {
   readonly coin: string;
   readonly interval: string;
-  /** Every bar that opened from here on, and closed by `wholeToMs`, is in it. The one that was still open then may be, too. */
+  /** Every bar that opened from here on, and closed by `wholeToMs`, is in it. Later ones may be, too, but can lack trades. */
   readonly fromMs: number;
   readonly wholeToMs: number;
   /** Oldest first. */
   readonly rows: readonly RealCandle[];
+  /** It was kept before gaps were checked, so some of its bars may be half ones: it is read anew once. */
+  readonly doubted?: boolean;
 }
 
 /** Where candles outlive a restart. Without one they are held in memory only. */

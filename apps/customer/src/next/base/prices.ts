@@ -8,6 +8,8 @@ import { usePart } from './use-live.ts';
 /** What they are called while they come in: `word` in the line at the foot, `short` within a sentence. A page that plays a recording
  * again changes both before anything is drawn. No screen writes this itself. */
 export const prices = { word: 'Live prices', short: 'live prices' };
+/** The market moves, and its trades don't come in: said in the room of `prices.word`, so that nothing beside it moves. */
+export const TRADES_LATE = 'Trades late';
 
 /** A page opens on what was read last, and the live prices follow within seconds. Until then nothing has colour or calls itself old. */
 let waking = typeof window !== 'undefined';
@@ -37,10 +39,10 @@ function network(f: () => void): () => void {
 const AGO_MS = 60_000;
 /** Short, beside a price: the day only when it is another day. */
 const clock = (at: Time): string => (dayIn(at) === dayIn(Date.now()) ? clockTime(at) : `${dayDate(at)}, ${clockTime(at)}`);
-export function pricesSay(q: Known<unknown>, online: boolean, quiet: boolean, unsure = false): string {
+export function pricesSay(q: Known<unknown>, online: boolean, quiet: boolean, unsure = false, tradesLate = false): string {
   if (!online) return 'at' in q && q.at ? `Offline, prices of ${clock(q.at)}` : 'Offline';
   if (q.is === 'known' && unsure) return 'Checking your account…';
-  if (q.is === 'known') return prices.word;
+  if (q.is === 'known') return tradesLate ? TRADES_LATE : prices.word;
   // what stands there from the last visit says so from the first moment
   if (quiet && (q.is !== 'old' || Date.now() - q.at < AGO_MS)) return 'Connecting…';
   return q.is === 'old' ? `Prices of ${clock(q.at)}` : 'Reading prices…';
@@ -64,8 +66,11 @@ export function useUnsure({
   if (sum.is === 'old' || open.is === 'old' || waits.is === 'old') return true;
   return 'value' in theirs && theirs.value && [sum, own, open, waits].some((one) => one.is === 'loading');
 }
-/** The one sentence for a foot or a head, and whether the prices move at this moment. `unsure`: the account beside them isn't of now. */
-export function usePrices(q: Known<unknown>, unsure = false): { say: string; live: boolean; quiet: boolean } {
+/**
+ * The one sentence for a foot or a head, and whether the prices move at this moment. `unsure`: the account beside them isn't of now. `tradesLate`: the
+ * last price stands still (`Quote.tradesOf`).
+ */
+export function usePrices(q: Known<unknown>, unsure = false, tradesLate = false): { say: string; live: boolean; quiet: boolean } {
   const online = useSyncExternalStore(
       network,
       () => navigator.onLine,
@@ -73,5 +78,9 @@ export function usePrices(q: Known<unknown>, unsure = false): { say: string; liv
     ),
     quiet = useSyncExternalStore(onAwake, isWaking, isWaking);
   const checks = online && q.is === 'known' && unsure;
-  return { say: pricesSay(q, online, quiet, unsure), live: online && q.is === 'known' && !unsure, quiet: (quiet && online) || checks };
+  return {
+    say: pricesSay(q, online, quiet, unsure, tradesLate),
+    live: online && q.is === 'known' && !unsure && !tradesLate,
+    quiet: (quiet && online) || checks,
+  };
 }

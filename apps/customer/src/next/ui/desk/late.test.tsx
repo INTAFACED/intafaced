@@ -5,8 +5,10 @@ import { sleep } from '@intafaced/contracts/sleep';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Hold, Known, Live, Order, Outcome, Plug, Position, Refused, Reviewed } from '../../plug';
+import type { Draft, Hold, Known, Live, Order, Outcome, Plug, Position, Refused, Reviewed, Told } from '../../plug';
 import { still } from '../../base/known';
+import { cell } from '../../live/cell';
+import { isHeard } from '../columns/left';
 import { Engine, Shell } from './core';
 import { Edit, Review } from './Review';
 
@@ -182,6 +184,32 @@ test.each([
   expect(sent).toHaveLength(1);
 });
 
+const withWho = (who: Live<unknown>) => ({ ...plug, who: who as never });
+const person = withWho(live({ as: 'person', name: null, blocked: null }));
+const visitor = withWho(live({ as: 'visitor', name: null, blocked: 'Sign in to trade.' }));
+// Catches: a review with what somebody has, still open after they signed out in another tab.
+test('signing out takes an unsent review away, and a sign-in that is only being checked does not', async () => {
+  const dismiss = vi.fn();
+  await show(close, person, dismiss);
+  await pass(1000);
+  for (const next of [withWho(loading), withWho(unknown), person]) {
+    await show(close, next, dismiss);
+    await pass(500);
+    expect(dismiss).not.toHaveBeenCalled();
+  }
+  await show(close, visitor, dismiss);
+  expect(dismiss).toHaveBeenCalled();
+  expect(sent).toHaveLength(0);
+});
+test('signing in keeps the review that was open', async () => {
+  const dismiss = vi.fn();
+  await show(close, visitor, dismiss);
+  await pass(1000);
+  await show(close, person, dismiss);
+  await pass(500);
+  expect(dismiss).not.toHaveBeenCalled();
+});
+
 test('a different account cannot take away an order receipt after submission', async () => {
   const dismiss = vi.fn();
   await show(close, withCopy(live({ at: 'none' })), dismiss);
@@ -353,6 +381,20 @@ test('an order on its way says that it was sent, and warns only when the answer 
   expect(sent).toHaveLength(1);
 });
 
+// Catches: the same news once more over the desk and on Home, after its own window has said it.
+test('what became of an order counts as read once its own window has said it', async () => {
+  const told = { market: 'BTC-PERP', at: Date.now() + 3_000, reached: false, words: 'TEST never reached the exchange' };
+  const became = cell<readonly Told[]>({ is: 'known', value: [], at: 0 });
+  await show(close, { ...plug, became, send: async () => ({ result: 'unanswered', words: 'TEST no answer yet' }) });
+  await pass(1_000);
+  await press();
+  await pass(2_000);
+  expect(isHeard(told)).toBe(false);
+  await act(async () => became.set({ is: 'known', value: [told], at: 1 }));
+  expect(said()).toContain(told.words);
+  expect(isHeard(told)).toBe(true);
+});
+
 // Catches: a stop moved further away without a word, because the page's own look at the old one was seconds old.
 test('a stop that moves further away is still accepted first, by the one that the review read', async () => {
   stood = { stop: '49500', makes: '-0.5' };
@@ -366,6 +408,31 @@ test('a stop that moves further away is still accepted first, by the one that th
   await pass(40_000);
   expect(go().disabled).toBe(false);
 });
+// Catches: a stream sending new but delayed quotes unlocking a trade before the price catches up.
+test('a delayed price stays blocked and explains the device clock until the price catches up', async () => {
+  let late: Known<never> = { is: 'known', value: {} as never, at: Date.now() - 30_000 };
+  const subs = new Set<() => void>();
+  const feed: Live<never> = { read: () => late, watch: (f) => (subs.add(f), () => void subs.delete(f)) };
+  const arrive = (lag: number) =>
+    act(async () => {
+      late = { is: 'known', value: {} as never, at: Date.now() - lag };
+      for (const f of subs) f();
+    });
+  await show(buy, { ...plug, quote: () => feed });
+  await pass(1000);
+  await arrive(30_000);
+  await pass(1000);
+  expect(go().disabled).toBe(true);
+  await press();
+  expect(sent).toEqual([]);
+  expect(said()).toContain('Check your connection and device time');
+  await arrive(0);
+  await pass(1000);
+  expect(said()).not.toContain('Check your connection and device time');
+  expect(go().disabled).toBe(false);
+  expect(sent).toEqual([]);
+});
+
 test('a stop is not sent where nobody can say what stood there before', async () => {
   stood = undefined;
   await show(stop);
@@ -392,6 +459,58 @@ test.each([
   await pass(1000);
   expect(said()).toContain(title);
   expect(said()).toContain('49,000 · Active');
+});
+// Catches: "Auto-sell 19.800 · Active" on the receipt for up to 1.7 seconds with the price at 18.70, while the stop was selling.
+test('the receipt calls no stop active that the price has reached', async () => {
+  reads = { after: 100, shows: { guards: [armed], guardsRead: 'known', mark: '49001' } };
+  await show({ ...buy, stop: '49000' } as Draft);
+  await pass(1000);
+  await press();
+  await pass(1000);
+  expect(said()).toContain('49,000 · Active');
+  await act(async () => read('known', { guards: [armed], guardsRead: 'known', mark: '49000' }));
+  expect(said()).toContain('Auto-sellChecking');
+  expect(said()).not.toContain('Active');
+});
+// Catches: "Auto-sell · Unconfirmed" for good on the receipt of an order whose stop sold it a second later, while the desk says it was stopped.
+test('the receipt says that the position closed since, once it was open and is gone', async () => {
+  reads = { after: 100, shows: { guards: [armed], guardsRead: 'known' } };
+  await show({ ...buy, stop: '49000' } as Draft);
+  await pass(1000);
+  await press();
+  await pass(1000);
+  expect(said()).toContain('49,000 · Active');
+  await act(async () => {
+    kept = { is: 'known', value: [], at: Date.now() };
+    for (const tell of readers) tell();
+  });
+  await pass(6000);
+  expect(said()).toContain('Trade filled');
+  expect(said()).toContain('PositionClosed since');
+  // the line drops: what was read stays said
+  await act(async () => {
+    kept = { is: 'old', value: [], at: Date.now() };
+    for (const tell of readers) tell();
+  });
+  await pass(6000);
+  expect(said()).toContain('PositionClosed since');
+  expect(document.querySelector('.receipt .warn')).toBeNull();
+  await act(async () => read('known', { openedAt: Date.now(), guards: [armed], guardsRead: 'known' }));
+  expect(said()).toContain('PositionClosed since this order');
+  expect(said()).not.toContain('Active');
+});
+test('the live price reaches a short stop before the position refreshes', async () => {
+  const guard = { ...armed, trigger: '51000' };
+  reads = { after: 100, shows: { side: 'short', guards: [guard], guardsRead: 'known', mark: '50999' } };
+  await show({ ...buy, side: 'short', stop: '51000' } as Draft);
+  await pass(1000);
+  await press();
+  await pass(1000);
+  expect(said()).toContain('51,000 · Active');
+  price = { is: 'known', value: { mark: '51001' } as never, at: Date.now() };
+  await act(async () => read('known', reads!.shows));
+  expect(said()).toContain('Auto-closeChecking');
+  expect(said()).not.toContain('Active');
 });
 // Catches: reversing a long into a short (or protecting a short) showing "Auto-sell" on the receipt before or after the fresh position read.
 test.each([
@@ -504,4 +623,31 @@ test('the desk checks the displayed order again at the press and only changes th
   orders = live([{ ...item, filled: '0.25' }]).read();
   await press();
   expect(review.mock.calls).toEqual([[{ do: 'change order', orderId: 'a', size: '1' }]]);
+});
+
+// Catches: somebody who only looks around asks for a trade, and gets "Connect the wallet you trade with first" with nothing but the way back.
+test('a visitor learns what the trade comes to, and gets the door', async () => {
+  refuses = { refused: 'next.no_wallet', words: 'TEST wallet first' };
+  const visitor = {
+    ...plug,
+    who: live({ as: 'visitor', name: null, blocked: null }) as never,
+    markets: live([{ id: 'ETH-PERP', base: 'ETH', sizeStep: '0.0001', priceStep: () => '0.1' }]) as never,
+    quote: () => live({ mark: '1538.4' }) as never,
+  };
+  const goes = vi.fn();
+  const eth = { ...buy, market: 'ETH-PERP', size: { in: 'risk', amount: '100' }, stop: '1516', target: '1590' } as Draft;
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={visitor}>
+        <Shell.Provider value={{ review: () => {}, popup, tell: () => {}, go: goes, market: 'ETH-PERP' } as never}>
+          <Review draft={eth} close={() => {}} accepted={() => {}} />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  await pass(500);
+  expect(said()).toContain('About 4.4642 ETH. If the price falls to your stop at 1,516.0, that loses about $100.00, before fees.');
+  await press();
+  expect(goes).toHaveBeenCalledWith('door');
+  expect(sent).toEqual([]);
 });

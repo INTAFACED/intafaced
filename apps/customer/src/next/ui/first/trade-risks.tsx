@@ -10,7 +10,7 @@ import { baseOf, coinOf, known, type Need } from '../columns/trail.ts';
 import { cash, Face, marketsBy, pct, tone, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { isLeft } from '../columns/left.ts';
 import { useScenario, exitWord } from './scenario.tsx';
-import { useReading } from './book.tsx';
+import { useReading } from './reading.tsx';
 import './trade-risks.css';
 
 // Keep order replies and money separate. Give each trade one route to a repair,

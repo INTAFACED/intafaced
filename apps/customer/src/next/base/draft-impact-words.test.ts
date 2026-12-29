@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DraftImpact } from '../plug.ts';
-import { shownOpenSums } from './dollars.ts';
+import { add } from './dec.ts';
+import { shownOpenSums, shownShort } from './dollars.ts';
 import { impactLine } from './draft-impact-words.ts';
 
 const baseImpact = (over: Partial<DraftImpact>): DraftImpact => ({
@@ -258,23 +259,45 @@ describe('draft-impact-words', () => {
     expect(said({ cumulativeNeeded: '2500', shortfallAfter: '2500' })).toBe('Leaves $2,500 too little for Rent.');
   });
 
+  // Catches: "Free to use $7,313.19" in the review and "Available $7,313.19" on the desk, where 7,313.1885 is there and the form says $7,313.18.
+  it('never shows a cent as free that is not there, and what stands beside it still comes to the whole', () => {
+    const before = { equity: '9535.4085', free: '7313.1885', marginUsed: '2222.22' };
+    expect(shownShort(before)).toEqual({ equity: '9535.41', free: '7313.18', marginUsed: '2222.23' });
+    expect(shownShort({ equity: null, free: null, marginUsed: '1.005' })).toEqual({ equity: null, free: null, marginUsed: '1.01' });
+    // Set aside and free aren't all of it here, so each is told by itself.
+    expect(shownShort({ equity: '100', free: '50.009', marginUsed: '20' })).toEqual({ equity: '100', free: '50', marginUsed: '20' });
+    // A close, which has no margin of its own to take away from what is free.
+    const closes = shownOpenSums({ before, after: { equity: '9535.4085', free: '7862.9285', marginUsed: '1672.48' } });
+    expect(closes).toMatchObject({ freeAfter: '7862.92', marginUsedAfter: '1672.49', equityAfter: '9535.41' });
+    // An order that waits: 7,313.18 less 100 of margin.
+    const waits = shownOpenSums({
+      margin: '100',
+      fee: '0.05',
+      before,
+      after: { equity: '9535.4085', free: '7213.1885', marginUsed: '2322.22' },
+    });
+    expect(waits).toMatchObject({ freeAfter: '7213.18', marginUsedAfter: '2322.23', equityAfter: '9535.41' });
+    expect(add(waits.freeAfter!, waits.marginUsedAfter!)).toBe(waits.equityAfter);
+  });
+
   it('reconciles displayed cents for shownOpenSums and names funding, wallet cash, or withdrawal floor so every number adds up', () => {
     // Market ETH isolated 1x at ask 1573.6 (mark 1573.5, worst 1581.4): on Hyperliquid isolated the fee comes out of isolated margin,
-    // so free drops by mark margin + spread (1492.56): Now $2,188.09 - $1,491.81 - $0.75 = $695.53 exact, Set aside +$1,491.81.
+    // so free drops by mark margin + spread (1492.56): Now $2,188.09 - $1,491.81 - $0.75 = $695.53 exact, Set aside +$1,491.72,
+    // because the $0.09 paid above the mark is lost already.
     const sums = shownOpenSums({
       margin: '1499.9579',
       fee: '0.74997895',
       price: '1573.6',
       worst: '1581.4',
       before: { equity: '4146.18', free: '2188.09', marginUsed: '1958.09' },
-      after: { equity: '4145.3388702', free: '695.5304', marginUsed: '3449.9033202' },
+      after: { equity: '4145.3388702', free: '695.5304', marginUsed: '3449.8084702' },
     });
     expect(sums).toEqual({
       margin: '1491.81',
       fee: '0.75',
       freeAfter: '695.53',
       equityAfter: '4145.34',
-      marginUsedAfter: '3449.9',
+      marginUsedAfter: '3449.81',
       feeOnFill: false,
     });
 
@@ -311,8 +334,8 @@ describe('draft-impact-words', () => {
       margin: '4838.16',
       fee: '0.97',
       waits: '1900',
-      freeAfter: '1.67',
-      equityAfter: '10539.828314',
+      freeAfter: '1.66',
+      equityAfter: '10539.83',
       marginUsedAfter: '8638.16',
       feeOnFill: true,
     });

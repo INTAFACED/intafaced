@@ -3,6 +3,7 @@ import type {
   ReplayCandle,
   ReplayEvent,
   ReplayMarketCandles,
+  ReplayPlatformFees,
   ReplayScenarioPublic,
   ReplaySourceKind,
   VenueMarginMode,
@@ -32,6 +33,8 @@ export interface ReplayInitialOrder {
   readonly triggerPrice: Amount | null;
   readonly size: Amount;
   readonly reduceOnly: boolean;
+  /** Our own part that this order was placed with. */
+  readonly platformFeeBps?: Amount;
   /** Seeded parent entry order ID when this exit is still waiting for that resting entry to fill at T0. */
   readonly parentId?: string;
 }
@@ -78,7 +81,10 @@ export interface ReplayScenarioInternal {
   readonly initialCash: Amount;
   readonly initialPositions: readonly ReplayInitialPosition[];
   readonly initialOrders: readonly ReplayInitialOrder[];
+  readonly ordersWhole?: boolean;
   readonly volume14d: Amount;
+  /** Our own part of each fee. Absent: the account trades on the real exchange itself, and pays only that. */
+  readonly platformFees?: ReplayPlatformFees;
   /** Selection result stays private until the run ends. */
   readonly selectionNote?: string;
   readonly traderChangeBeforeFunding?: Amount;

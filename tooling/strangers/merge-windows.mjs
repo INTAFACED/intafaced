@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseMoneyUnits } from './money-units.mjs';
-import { gradeStrangerRun, loadLedgerRuns, recordRunToLedger } from './scoreboard.mjs';
+import { gradeStrangerRun, loadLedgerRuns, outOfDateStep, recordRunToLedger } from './scoreboard.mjs';
 
 function collectResultFiles(dir) {
   const out = [];
@@ -34,6 +34,50 @@ function loadSessionLinuxRuns(sessionsDir) {
   return byRunKey;
 }
 
+const seenIn = (events, seenBy) => (events ?? []).map((event) => ({ ...event, seenBy: event.seenBy ?? seenBy }));
+
+/** Is it the same event, whoever saw it? */
+const wordsOf = (event) =>
+  JSON.stringify(
+    Object.entries(event)
+      .filter(([name]) => name !== 'seenBy')
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+
+/**
+ * What the newcomer's session saw and what the replay saw, each once. `prior` may already hold an earlier replay of the
+ * same newcomer: this one takes its place. An older merge didn't note who saw what, so there the same words count once.
+ */
+function mergeEvents(prior, winRun, name) {
+  const fresh = seenIn(winRun[name], 'replay');
+  const again = new Set(fresh.map(wordsOf));
+  const alreadyMerged = Boolean(prior.windows?.verifiedOnRealWindows);
+  const kept = (prior[name] ?? []).filter((event) =>
+    event.seenBy ? event.seenBy !== 'replay' : !(alreadyMerged && again.has(wordsOf(event))),
+  );
+  return [...(alreadyMerged ? kept : seenIn(kept, 'newcomer')), ...fresh];
+}
+
+/** Who walked. A run from before this was noted stays `unknown`: a replay beside it doesn't make up for that. */
+function mergeWalks(prior, winRun) {
+  const before = prior.walks?.length ? prior.walks : [{ by: 'unknown', time: null }];
+  return [...before.filter((walk) => walk.by !== 'replay'), ...replayWalks(winRun)];
+}
+
+/** Whatever comes out of the replay is a replay, also when its file is too old to say so. */
+function replayWalks(winRun) {
+  const outOfDateAt = outOfDateStep(winRun);
+  const walks = winRun.walks?.length ? winRun.walks : [{ by: 'replay', time: null }];
+  return walks.map((walk) => ({ ...walk, ...(outOfDateAt === null ? {} : { outOfDateAt }) }));
+}
+
+/** A replay without a session beside it. */
+const replayAlone = (winRun) => ({
+  ...winRun,
+  walks: replayWalks(winRun),
+  ...Object.fromEntries(['hesitations', 'wrongPresses', 'misreadSentences', 'waits'].map((name) => [name, seenIn(winRun[name], 'replay')])),
+});
+
 function mergeTwoRuns(linuxRun, winRun) {
   const stages = {};
   for (const name of ['signIn', 'tradeWithStop', 'closeTrade', 'withdraw']) {
@@ -61,7 +105,7 @@ function mergeTwoRuns(linuxRun, winRun) {
   );
 
   const linuxStuck = (linuxRun.stuckEvents ?? []).filter((s) => s.stage !== 'windows');
-  const linuxWaits = (linuxRun.waits ?? []).filter((w) => !String(w.reason ?? '').includes('on Windows'));
+  const linuxWaits = { ...linuxRun, waits: (linuxRun.waits ?? []).filter((w) => !String(w.reason ?? '').includes('on Windows')) };
 
   return {
     ...linuxRun,
@@ -70,7 +114,11 @@ function mergeTwoRuns(linuxRun, winRun) {
     environment: 'real-windows-chrome',
     stages,
     stuckEvents: [...linuxStuck, ...(winRun.stuckEvents ?? [])],
-    waits: [...linuxWaits, ...(winRun.waits ?? [])],
+    walks: mergeWalks(linuxRun, winRun),
+    hesitations: mergeEvents(linuxRun, winRun, 'hesitations'),
+    wrongPresses: mergeEvents(linuxRun, winRun, 'wrongPresses'),
+    misreadSentences: mergeEvents(linuxRun, winRun, 'misreadSentences'),
+    waits: mergeEvents(linuxWaits, winRun, 'waits'),
     windows: {
       ...winRun.windows,
       verifiedOnRealWindows: Boolean(winRun.windows?.verifiedOnRealWindows),
@@ -132,7 +180,7 @@ function main() {
     const board = JSON.parse(fs.readFileSync(file, 'utf8'));
     for (const winRun of board.runs ?? []) {
       const prior = freshLinux.get(winRun.runKey) ?? existing.get(winRun.runKey);
-      const combined = prior ? mergeTwoRuns(prior, winRun) : winRun;
+      const combined = prior ? mergeTwoRuns(prior, winRun) : replayAlone(winRun);
       recordRunToLedger(ledgerDir, combined);
       existing.set(winRun.runKey, combined);
       mergedCount += 1;

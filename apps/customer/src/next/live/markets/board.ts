@@ -3,6 +3,7 @@ import type { DayLine } from '@intafaced/contracts/trade-day-lines-procedures';
 import type { MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import { add, compare, dec, ratio, roundScaled, SCALE, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import { chartValue } from '../../../shared/chart-value';
+import { dayOf } from '../../base/day';
 import { neg } from '../../base/dec';
 import type { FarthestDays } from '../../base/worst-day';
 import type { Candle, Dec, Market, MarketId, Quote, Time } from '../../plug';
@@ -169,18 +170,20 @@ export function boardOf(
     const mark = dec(quote?.mark);
     if (!quote || mark === null) continue;
     const days = lineOf(asset);
-    const day = dec(quote.change24h);
+    // the same move that every screen shows beside it: a US share counts from New York's close
+    const shown = dec(dayOf(quote, now).move);
     const usual = days && usualOf(days);
     const since = (back: number) => (days ? text(move(mark, closeNear(days, now - back * DAY))) : null);
     const counts = counted(quote, prices);
     const alikeBtc = days && btc ? like(days, btc) : null;
     rows[asset.id] = {
       day: quote.change24h,
+      ...(quote.sinceClose ? { sinceClose: quote.sinceClose } : {}),
       week: days?.weekAgo ? text(move(mark, days.weekAgo)) : since(7),
       month: since(30),
       quarter: since(90),
       usual: text(usual),
-      times: usual && day !== null ? text(ratio(abs(day), usual), 2) : null,
+      times: usual && shown !== null ? text(ratio(abs(shown), usual), 2) : null,
       volume: quote.volume24h,
       interest: quote.openInterest,
       carry: carryOf((asset.future && quotes[asset.future]?.funding) || null),

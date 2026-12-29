@@ -85,7 +85,9 @@ function plantedOn(base) {
   execFileSync('git', ['init', '-q', '-b', 'main', '--template=', work]);
   appendFileSync(join(work, '.git', 'config'), CHECKOUT);
   mkdirSync(join(work, '.githooks'), { recursive: true });
-  copyFileSync(join(ROOT, '.githooks', 'pre-push'), join(work, '.githooks', 'pre-push'));
+  // The few seconds a push gives the lint are for people who wait; a crowded test machine may take longer (lint-ratchet.test.mjs holds the limit).
+  const hook = readFileSync(join(ROOT, '.githooks', 'pre-push'), 'utf8').replace(/--within \d+ /, '--within 120 ');
+  writeFileSync(join(work, '.githooks', 'pre-push'), hook);
   chmodSync(join(work, '.githooks', 'pre-push'), 0o755);
   mkdirSync(join(work, 'tooling', 'scripts'), { recursive: true });
   writeFileSync(join(work, '.gitignore'), 'node_modules\n');
@@ -227,20 +229,26 @@ test('no oxlint in the worktree: the push is refused, with how to install it, ne
   }
 });
 
-test('until the launch a push waits for no lint and needs no install, and a secret still stops it; any other word is strict', async () => {
+// Catches: the lint gone from the push again, one that can't run holding a push up, a push that hides it was not linted, and any
+// of this reaching the launch.
+test("until the launch a finding refuses the push, a linter that can't run says so and lets it through; any other word is strict", async () => {
   const phase = (word) => ({ 'tooling/ci/phase.mjs': `export const PHASE = '${word}';\n` });
-  const change = copy(["paidOwed: 'Owed, not collected yet',"]);
-  for (const [base, code] of [
-    [{ ...RATCHET, ...phase('building') }, 0],
-    [{ ...RATCHET, ...phase('launch') }, 1],
-    [{ ...RATCHET, ...phase('bulding') }, 1],
-    [{ ...RATCHET, ...RED_SCAN, ...phase('building') }, 1],
+  const red = copy(["paidOwed: 'Owed, not collected yet',"]);
+  const clean = copy(["windowSize: 'Size',"]);
+  for (const [base, change, oxlint, code, says] of [
+    [phase('building'), red, true, 1, /garden\/no-promise-copy rose from 0 to 1[^]*- lint-ratchet\n/],
+    [phase('building'), clean, true, 0, null],
+    [phase('building'), red, false, 0, /not linted here: the push goes on, and GitHub lints it/],
+    [phase('launch'), red, false, 1, /- lint-ratchet \(no oxlint\)/],
+    [phase('bulding'), red, false, 1, /- lint-ratchet \(no oxlint\)/],
+    [{ ...RED_SCAN, ...phase('building') }, clean, true, 1, /- secrets/],
   ]) {
-    const p = plant({ prettier: 'exit 0', base: { ...base, ...copy([]) }, change });
+    const p = plant({ prettier: 'exit 0', oxlint, base: { ...RATCHET, ...base, ...copy([]) }, change });
     try {
       const r = await p.push();
       assert.equal(r.code, code, r.out);
-      if (base[Object.keys(RED_SCAN)[0]]) assert.match(r.out, /- secrets/);
+      if (says) assert.match(r.out, says);
+      else assert.doesNotMatch(r.out, /lint/);
     } finally {
       p.done();
     }

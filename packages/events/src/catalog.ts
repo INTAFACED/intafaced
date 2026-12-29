@@ -1069,7 +1069,10 @@ export const venueUrgentNotice = defineEvent(
     danger: z.enum(['forced_close', 'no_stop', 'part_stop', 'late_stop']),
     side: z.enum(['long', 'short']),
     cost: z.string().max(40).nullable(),
+    /** `cost` is the most the trade can take, said as "up to". Absent on a notice from before this field. */
+    costIsMost: z.boolean().optional(),
     basis: z.enum(['worst_day', 'ten_pct', 'liquidation', 'unread']),
+    /** In percent, for `forced_close` alone. "0": the price is at the liquidation or past it. */
     distancePct: z
       .string()
       .regex(/^\d{1,10}(\.\d{1,6})?$/)

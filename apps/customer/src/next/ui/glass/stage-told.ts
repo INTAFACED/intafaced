@@ -2,29 +2,38 @@
  * What people ask about their own money and about one coin, each answered with the figure that stands on its own page. A question that nobody can answer
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
-import { alertStateLabel } from '../../base/alerts.ts';
+import { farTold } from '../../base/distance.ts';
+import { alertStateLabel, isOpen } from '../../base/alerts.ts';
+import { wholeOf } from '../../base/aside.ts';
 import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
 import { coverAll, openPart, several } from '../../base/cover.ts';
+import { safeAgainst } from '../../base/safe-short.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
+import { dayIn, dayOf, spanWords, type DayMove } from '../../base/day.ts';
 import { dateWords } from '../columns/locale.ts';
-import { abs, add, cmp, div, isDec, mul, neg, round, sub } from '../../base/dec.ts';
-import { accountAmount, countedIn, inCents, madeInCents, mayHold } from '../../base/total.ts';
+import { abs, add, cmp, div, isDec, mul, neg, places, round, sub } from '../../base/dec.ts';
+import { money as grouped } from '../../base/format.ts';
+import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
-import { madeBy } from '../../base/made.ts';
+import { madeBy, madeSince, sinceWords } from '../../base/made.ts';
 import { isOld } from '../../base/old.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
-import type { Dec, Holding, Live, Plug, Position, Trade } from '../../plug.ts';
+import type { Dec, Holding, Live, Plug, Position, Time, Trade } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
+import type { Line as ActivityLine } from '../../plug/money.ts';
 import type { Asked } from './asked.tsx';
-import { booked, costs as estimatedCost, sumDigits } from '../columns/cents.ts';
+import { asksTradeCost, tradeCostSize } from '../../base/command/our-words.ts';
+import { booked, costs as estimatedCost, gets, sumDigits } from '../columns/cents.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import {
   cash,
   costOf,
   day,
   everyTrade,
+  hour,
+  leftWords,
   long,
   many,
   marketsBy,
@@ -33,21 +42,23 @@ import {
   priced,
   seenOf,
   waitingOrder,
+  waitsAt,
   when,
   whole,
 } from '../columns/kit.tsx';
 import { unreadHere } from '../columns/can.ts';
-import { SOME, hadWords, leftOut } from '../columns/state.tsx';
-import { sharesOf, shareText } from '../columns/home.tsx';
+import { SOME, hadWords, leftOut, whyNow } from '../columns/state.tsx';
+import { broughtWords, guardsUnread, sharesOf, shareText, soon, waitingFor, type Soon } from '../columns/home.tsx';
 import { leavesOf } from '../columns/leaves.ts';
 import { outcomeOf } from '../columns/outcome.ts';
 import { isLeft } from '../columns/left.ts';
 import { baseOf, known, leadsTo, needs, type Need, type Page } from '../columns/trail.ts';
-import { became, spanFrom, told as partsOf } from './since.ts';
+import { became, countedSince, isChecked, spanFrom, told as partsOf } from './since.ts';
 import { splitCents } from '../first/parts.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
 import { notCounted, onTheWay, ownAt } from './sums.tsx';
-import { asksMissed, asksSafe, formsOf, namedIn, type Deed } from './stage-ask.ts';
+import { asksAhead } from '../../base/command/question-words.ts';
+import { LAST_TRADE, asksMissed, asksNext, asksSafe, dealNamed, formsOf, lastNamed, namedIn, type Deed } from './stage-ask.ts';
 
 const DAY = 86_400_000,
   NOTHING = { go: null, topic: null, about: { kind: 'something else', id: null } } as const;
@@ -301,7 +312,8 @@ const past = (plug: Plug, s: Span | null): Booked =>
   (known(pastOf(plug)?.read()) ?? []).filter((d) => !s || (d.at >= s.from && d.at < s.to));
 const tot = (all: readonly Dec[]): Dec => all.reduce<Dec>((n, v) => add(n, v), '0');
 const LISTED = 7 * DAY;
-const BOOKED = 'What you closed and sold, with funding and fees. What you still hold isn’t in it.';
+/** Under every answer that adds up what was booked. */
+export const BOOKED = 'What you closed and sold, with funding and fees. What you still hold isn’t in it.';
 /** Coins sold in that time of which some weren't bought here: nobody knows what they cost, so what they made is in no sum. */
 const blindIn = (of: Booked): string[] => [...new Set(of.flatMap((d) => d.blind ?? []))];
 /** How many trades ended, and apart from that what closing brought: a part that was closed brings something while its trade goes on. */
@@ -403,8 +415,9 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (/\bhow much\b.*\b(spend|use|trade with|buy with|invest)\b/.test(t) && !/\bdid\b/.test(t)) {
     const no = notSure('balances', plug.account) ?? (plug.money?.places && notSure('balances', plug.money.places));
     if (no) return no;
+    const { free } = wholeOf(account);
     return say(
-      account.free === null ? 'What you can use in trading isn’t known right now' : `You can use ${usd(account.free, false)} in trading`,
+      free === null ? 'What you can use in trading isn’t known right now' : `You can use ${gets(free)} in trading`,
       places.map((p) => {
         const may = leavesOf(p, known(plug.money?.gaps.read()) ?? []);
         return says(
@@ -446,7 +459,8 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     );
   }
   const drawn = seenOf(plug).account.read(),
-    day = known(plug.change('1D', 'place').read()),
+    day = plug.change('1D', 'place').read(),
+    did = madeSince(day, placeOf(account)),
     last = drawn.is === 'old' ? drawn.value.everything : undefined,
     equity = accountAmount(account, 'equity'),
     total = account.everything && !isOld(plug.account) ? account.everything : null,
@@ -466,7 +480,11 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ...places.map((p) =>
         says(`${p.name}${p.aside ? NOT_COUNTED : ''}`, p.read !== 'known' || read?.is === 'old' ? NOT_READ : usd(p.value, false)),
       ),
-      ...(day ? [gain('Your trading account, in 24 hours', madeBy(day))] : []),
+      ...(did
+        ? [gain(`Your trading account, ${sinceWords(did) ?? 'in 24 hours'}`, madeBy(did))]
+        : day.is === 'old' || day.is === 'known'
+          ? [says('Your trading account, in 24 hours', '–')]
+          : []),
     ],
     ['Open everything', { k: 'worth' }],
     notAll(unread),
@@ -567,6 +585,108 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   );
 }
 const sided = (x: { side: string }): string => (x.side === 'long' ? 'long' : 'short');
+const newest = (of: readonly Trade[]): Trade | null => of.reduce<Trade | null>((x, y) => (x && x.closedAt >= y.closedAt ? x : y), null);
+/** How the trade that ended last went. `open`: what stands beside it, where one coin was asked for. */
+const endedAs = (plug: Plug, f: Trade, open: readonly Line[] = []): Asked =>
+  say(
+    `Your last trade: ${baseOf(plug, f.market)} ${sided(f)}, ${usd(f.result)}`,
+    [says('Closed', when(f.closedAt)), says('Held', long(f.closedAt - f.openedAt)), gain('It made', f.result), ...open],
+    ACTIVITY,
+    'Fees and funding inside.',
+  );
+/** "My last SOL trade": the newest that is over in that coin. That there is none is only said from the whole list. */
+function lastIn(plug: Plug, text: string): Asked | null {
+  const a = lastNamed(plug, text);
+  if (!a) return null;
+  const no = notRead('ended trades', everyTrade(plug));
+  if (no) return no;
+  const its = (x: { market: string }): boolean => a.markets.includes(x.market),
+    f = newest((known(everyTrade(plug)?.read()) ?? []).filter(its)),
+    held = (known(plug.positions.read()) ?? []).filter(its),
+    open = held.length
+      ? held.map((p) => gain(`Your ${p.side}, still open`, madeInCents(p)))
+      : plug.positions.read().is === 'known'
+        ? []
+        : [says('Whether one is open', 'not known now')],
+    // One that the exchange doesn't list in full any more ended after it, so it isn't the last one.
+    lost = (known(plug.money?.untold?.read()) ?? []).some((x) => its(x) && (!f || x.at >= f.closedAt));
+  if (lost)
+    return say(
+      `How your last ${a.symbol} trade went isn’t known`,
+      [...(f ? [gain(`The one before, closed ${when(f.closedAt)}`, f.result)] : []), ...open],
+      ACTIVITY,
+      'The exchange no longer lists every trade in full.',
+    );
+  if (f) return endedAs(plug, f, open);
+  const whole = plug.money?.trades;
+  if (!whole)
+    return say(
+      `No ${a.symbol} trade from the last 7 days is closed`,
+      open,
+      ACTIVITY,
+      'Only trades that began in the last 7 days are known.',
+    );
+  const { untold, cut } = plug.money!;
+  for (const list of [whole, untold, cut]) {
+    const unsure = list && (notRead('ended trades', list) ?? notSure('ended trades', list));
+    if (unsure) return unsure;
+  }
+  return known(cut?.read())
+    ? say(`No closed ${a.symbol} trade of yours is listed now`, open, ACTIVITY, 'The exchange no longer lists your oldest trades.')
+    : say(`You have no closed ${a.symbol} trade`, open, ACTIVITY, '');
+}
+/** "When did I buy SOL": the newest line of Activity that says so, in its words. That there is none is only said from the whole list. */
+function dealIn(plug: Plug, text: string): Asked | null {
+  const d = dealNamed(plug, text);
+  if (!d?.lists.length) return null;
+  for (const list of d.lists) {
+    const no = notRead('trades', list);
+    if (no) return no;
+  }
+  const all = d.lists.flatMap((list) => known(list.read()) ?? []),
+    old = d.lists.some(isOld),
+    part = all.some((x) => x.sums === null || x.coming?.length),
+    last = all
+      .flatMap((x) => x.lines.filter((l) => l.words.endsWith(` ${d.way}`)))
+      .reduce<ActivityLine | null>((x, y) => (x && x.at >= y.at ? x : y), null);
+  if (last) {
+    const [, size, price] = /^([\d.]+) at ([\d.]+)$/.exec(last.more ?? '') ?? [],
+      each = price && round(price, 6, 'half-up'),
+      now = new Date(),
+      at = new Date(last.at),
+      date = dateWords(last.at, { day: 'numeric', month: 'short', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+    return say(
+      [
+        `${plain(last.words)}${size && each ? ` ${many(size)} at ${grouped(each, { places: places(each) })}` : ''}`,
+        ...(at.toDateString() === now.toDateString() ? [] : [date]),
+        hour(last.at),
+      ].join(', '),
+      [],
+      ACTIVITY,
+      old || part ? 'Not all of your trades could be read just now, so a newer one may be missing.' : '',
+    );
+  }
+  const cut = plug.money?.cut;
+  for (const list of [...d.lists, ...(cut ? [cut] : [])]) {
+    const unsure = notRead('trades', list) ?? notSure('trades', list);
+    if (unsure) return unsure;
+  }
+  if (part)
+    return say(
+      `Whether you ${d.way} ${d.asset.symbol} here isn’t known now`,
+      [],
+      ACTIVITY,
+      'Not all of your trades could be read. Try again in a moment.',
+    );
+  return known(cut?.read())
+    ? say(
+        `No ${d.way === 'bought' ? 'purchase' : 'sale'} of ${d.asset.symbol} is listed now`,
+        [],
+        ACTIVITY,
+        'The exchange no longer lists your oldest trades.',
+      )
+    : say(`You haven’t ${d.way} ${d.asset.symbol} here`, [], ACTIVITY, '');
+}
 /** His open trades, orders and alerts, and the trades that are over. */
 function lists(plug: Plug, t: string): Asked | null {
   const own = /\b(i|my|mine|me)\b/.test(t),
@@ -580,18 +700,11 @@ function lists(plug: Plug, t: string): Asked | null {
     return null;
   const s = spanIn(t),
     time = s && s !== 'lost' ? ` ${s.words}` : '';
-  if (/^(what (was|is) |how (was|did) |show( me)? )?(my )?last (closed |ended )?trade( go| do)?$/.test(t)) {
+  if (LAST_TRADE.test(t)) {
     const no = notRead('ended trades', everyTrade(plug));
     if (no) return no;
-    const f = (known(everyTrade(plug)?.read()) ?? []).reduce<Trade | null>((x, y) => (x && x.closedAt >= y.closedAt ? x : y), null);
-    return f
-      ? say(
-          `Your last trade: ${b(f.market)} ${sided(f)}, ${usd(f.result)}`,
-          [says('Closed', when(f.closedAt)), says('Held', long(f.closedAt - f.openedAt)), gain('It made', f.result)],
-          ACTIVITY,
-          'Fees and funding inside.',
-        )
-      : say('No trade of yours ended yet', [], ACTIVITY, '');
+    const f = newest(known(everyTrade(plug)?.read()) ?? []);
+    return f ? endedAs(plug, f) : say('No trade of yours ended yet', [], ACTIVITY, '');
   }
   const top =
     /\b(best|worst|biggest|largest|greatest|top)\b.*\b(trades?|win|wins|winner|loss|losses|loser|losers|winners|mistakes?)\b/.exec(t);
@@ -713,7 +826,9 @@ function lists(plug: Plug, t: string): Asked | null {
   if (/\balerts?\b/.test(t)) {
     const no = notRead('alerts', plug.daily?.alerts) ?? (plug.daily?.alerts && notSure('alerts', plug.daily.alerts));
     if (no) return no;
-    const all = (known(plug.daily?.alerts.read())?.list ?? []).filter((x) => (x.state === 'watching' || x.state === 'blind') && !x.on);
+    const all = (known(plug.daily?.alerts.read())?.list ?? []).filter(
+      (x) => (x.state === 'watching' || x.state === 'blind' || isOpen(x)) && !x.on,
+    );
     return say(
       all.some((x) => x.state === 'blind')
         ? 'Some price alerts can’t watch right now'
@@ -723,7 +838,8 @@ function lists(plug: Plug, t: string): Asked | null {
       upTo(
         MOST,
         all,
-        (x) => says(b(x.market), x.state === 'blind' ? alertStateLabel(x) : priced(marketsBy(plug).get(x.market) ?? null, x.price)),
+        (x) =>
+          says(b(x.market), x.state === 'blind' || isOpen(x) ? alertStateLabel(x) : priced(marketsBy(plug).get(x.market) ?? null, x.price)),
         (more) => says(`${more} alerts`, ''),
       ),
       ['What comes next', { k: 'next' }],
@@ -871,6 +987,15 @@ function walkAway(plug: Plug, t: string): Asked | null {
     'For the next 24 hours, from your own account as it is now.',
   );
 }
+/** The safe money, for that answer. `short`: what is missing, in the words of "Am I safe?". `unread`: nobody can say, so there is no all-clear. */
+function safeIn(plug: Plug): { readonly short: string | null; readonly unread: string | null } {
+  const now = plug.safeMoney?.status.read(),
+    said = now?.is === 'known' ? safeAgainst(now.value) : null;
+  if (!now || said === '') return { short: null, unread: null };
+  if (said !== null) return { short: `${said}.`, unread: null };
+  const reads = now.is === 'loading' || ('value' in now && now.value.coming);
+  return { short: null, unread: `Your safe money ${reads ? 'is still being read' : 'can’t be read right now'}` };
+}
 /** "What can hurt me?": the lines that stand on Home, the most pressing first. What nobody can press away (a market that is closed now) is said as well. */
 function whatNeeds(plug: Plug, t: string): Asked | null {
   if (!asksSafe(t)) return null;
@@ -879,30 +1004,74 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
   const unsure = needs(plug).length ? null : (notSure('trades', plug.positions) ?? notSure('orders', plug.orders));
   if (unsure) return unsure;
   const all = needs(plug),
-    page: readonly [string, Page] = all[0] ? [all[0].act, all[0].page] : ['What comes next', { k: 'next' }],
+    safe = safeIn(plug),
+    line = (n: Need): string => `${n.words}${n.cost ? `: ${costOf(n)}` : ''}.`,
     rest = (known(plug.dangers.read()) ?? []).filter((d) => !(d.fix && d.market) && !d.draft && !isLeft(d)),
     other = rest.filter((d) => d.kind !== 'stop' && d.kind !== 'slip').map((d) => plain(d.words)),
-    five = (title: string, words: readonly string[]): Asked =>
-      read(title, words.length > 6 ? [...words.slice(0, 5), `And ${words.length - 5} more.`] : words, page, MINE);
+    page: readonly [string, Page] = all[0]
+      ? [all[0].act, all[0].page]
+      : !other.length && (safe.short ?? safe.unread)
+        ? ['Open Money', { k: 'money' }]
+        : ['What comes next', { k: 'next' }],
+    /** `kept`: a sentence that stands last and is never one of those that are only counted. */
+    five = (title: string, words: readonly string[], kept: string | null = null, foot = MINE): Asked => {
+      const last = kept ? [kept] : [],
+        room = 5 - last.length,
+        cut = words.length + last.length > 6;
+      return read(title, cut ? [...words.slice(0, room), ...last, `And ${words.length - room} more.`] : [...words, ...last], page, foot);
+    };
   if (other.length) {
-    const line = (n: Need): string => `${n.words}${n.cost ? `: ${costOf(n)}` : ''}.`,
-      first = all.filter((n) => n.page.k === 'exit'),
+    const first = all.filter((n) => n.page.k === 'exit'),
       then = all.filter((n) => n.page.k !== 'exit'),
-      words = [...first.map(line), ...other, ...then.map(line)];
-    return five(words.length === 1 ? 'One thing to know' : `${words.length} things to know`, words);
+      words = [...first.map(line), ...other, ...then.map(line)],
+      count = words.length + (safe.short ? 1 : 0);
+    return five(count === 1 ? 'One thing to know' : `${count} things to know`, words, safe.short);
   }
+  if (safe.short && all.length) return five(`${all.length + 1} things need you`, all.map(line), safe.short);
+  // What the stops would cost needs nobody, so it comes after what does.
+  const costs = rest.map((d) => plain(d.words));
+  if (safe.short) return five('One thing needs you', [safe.short, ...costs]);
+  if (safe.unread && !all.length) return five(safe.unread, costs, null, 'So nobody can say whether it is short. Try again in a moment.');
   if (!all.length && rest.length) {
     const hasShort = Boolean(positionsWithExits(plug.positions.read())?.some((p) => p.side === 'short'));
-    return five(
-      hasShort ? 'Only what your auto-closes would cost' : 'Only what your auto-sells would cost',
-      rest.map((d) => plain(d.words)),
-    );
+    return five(hasShort ? 'Only what your auto-closes would cost' : 'Only what your auto-sells would cost', costs);
   }
   return say(
     all.length ? `${all.length === 1 ? 'One thing needs' : `${all.length} things need`} you` : 'Nothing of yours needs you now',
     all.slice(0, 5).map((n) => says(n.words, n.cost ? costOf(n) : n.market ? 'not known' : 'waits')),
     page,
     MINE,
+  );
+}
+/** "What comes next": the lines of the card on Home, the soonest first, with its own prices and amounts. */
+function whatNext(plug: Plug, t: string): Asked | null {
+  if (!asksNext(t)) return null;
+  const all = soon(plug),
+    page = ['What comes next', { k: 'next' }] as const,
+    waits = waitingFor(plug, true),
+    state = whyNow(waits);
+  if (!all.length) return say(state, [], page, '');
+  const markets = marketsBy(plug),
+    quotes = known(plug.quotes.read()),
+    far = (x: Soon): string | null => {
+      const mark = x.market ? quotes?.[x.market]?.mark : undefined,
+        away = mark && x.at ? farTold(mark, x.at, markets.get(x.market!)?.priceStep(x.at) ?? '0.01') : null;
+      return away && `${away} away`;
+    },
+    when = (x: Soon): string | null => {
+      if (x.late) return 'late';
+      if (x.until) return leftWords(x.until - Date.now());
+      if (!x.at || !x.market) return null;
+      const m = markets.get(x.market);
+      return `at ${m ? waitsAt(m, x.at) : x.at}`;
+    },
+    // Lines that are there say nothing of a source that wasn't read.
+    part = state === waits.none ? guardsUnread(plug) : state;
+  return say(
+    all.length === 1 ? 'One thing comes by itself' : `${all.length} things come by themselves`,
+    all.slice(0, 5).map((x) => says(x.name, [when(x), broughtWords(x.brings, x.asset) || far(x)].filter(Boolean).join(', '))),
+    page,
+    [all.length > 5 ? 'These are the next 5.' : '', part ? `${part} There may be more.` : MINE].filter(Boolean).join(' '),
   );
 }
 /** Beyond the entry cost and the gain already made. The price alone is a useful estimate only if it says the fee is missing. */
@@ -955,7 +1124,7 @@ function riskOfCoins(plug: Plug, lying: readonly Holding[]) {
 }
 
 export const asksRisk = (text: string): boolean =>
-  /\b(how much|what)\b.*\b(can|could|might|would|do) i (still )?(lose|risk)\b(?!.*\bif\b)|\b(my|total|at) risk\b|\bam i risking\b|\bworst case\b|\bif (all |every |my )+stops? (fires?|hits?|get hit)\b|\bmax(imum)? loss\b|\bhow (risky|safe|much risk)\b/i.test(
+  /\b(how much|what)\b.*\b((can|could|might|would|do) i|(can|could|might|would) my [\w-]+( (trades?|positions?|long|short))?) (still |\w+ly )?(lose|risk)\b(?!.*\bif\b)|\b(my|total|at) risk\b|\bam i risking\b|\bworst case\b|\bif (all |every |my )+stops? (fires?|hits?|get hit)\b|\bmax(imum)? loss\b|\bhow (risky|safe|much risk)\b/i.test(
     text,
   );
 /** "How much can I lose": from now on, to every stop. */
@@ -1299,17 +1468,32 @@ function missed(plug: Plug, t: string): Asked | null {
   if (!asksMissed(t)) return null;
   const away = known(plug.daily?.away.read()),
     from = away?.since ?? null,
-    b = became(plug, from === null ? '1D' : spanFrom(from), from);
-  if (!b) return null;
-  const x = partsOf(b, 4);
+    span = from === null ? '1D' : spanFrom(from),
+    b = became(plug, span, from),
+    { since, without } = countedSince(plug, span, from);
+  if (!b && without)
+    return read(
+      `What changed ${from === null ? 'in 24 hours' : 'since you left'} isn’t known`,
+      [without],
+      ['See all that happened', { k: 'away' }],
+    );
+  if (!b)
+    return isChecked(plug, span, from)
+      ? say(`Checking what changed ${from === null ? 'in 24 hours' : 'since you left'}…`, [], ['See all that happened', { k: 'away' }])
+      : null;
+  const x = partsOf(b, 4),
+    when = since ?? (from === null ? 'in 24 hours' : `since you left, ${long(Date.now() - from)} ago`);
   return say(
-    `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${from === null ? 'in 24 hours' : `since you left, ${long(Date.now() - from)} ago`}`,
+    Number(b.made) === 0
+      ? `You made and lost ${b.still ? 'nothing' : 'less than a cent'} ${when}`
+      : `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${when}`,
     [
       ...x.each.map((c) => gain(c.name, c.made)),
       ...(x.more > 0 || Number(x.rest) ? [gain(x.name, x.rest)] : []),
       ...(Number(b.trades) ? [gain('Your trades and other fees', b.trades)] : []),
     ],
     ['See all that happened', { k: 'away' }],
+    ...(without ? [without] : []),
   );
 }
 
@@ -1499,30 +1683,29 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
 // ---------------------------------------------------------------- one coin, two, or the whole market
 const price = (plug: Plug, a: Asset): string =>
   priced(marketsBy(plug).get(a.main) ?? null, known(plug.quote(a.main).read())?.mark ?? known(plug.quotes.read())?.[a.main]?.mark);
-const changed = (plug: Plug, a: Asset): Dec | null =>
-  known(plug.quote(a.main).read())?.change24h ??
-  known(plug.quotes.read())?.[a.main]?.change24h ??
-  known(plug.daily?.board?.read())?.rows[a.id]?.day ??
-  null;
+function changed(plug: Plug, a: Asset): DayMove {
+  const row = known(plug.daily?.board?.read())?.rows[a.id],
+    all = [dayOf(known(plug.quote(a.main).read())), dayOf(known(plug.quotes.read())?.[a.main]), dayIn(row)];
+  return all.find((x) => x.move !== null) ?? { move: null, closed: null };
+}
+/** At the head of a line: "In 24 hours", "Since New York closed, Wed 16:00". */
+const headOf = (closed: Time | null): string => spanWords(closed).replace(/^./, (x) => x.toUpperCase());
 function facts(plug: Plug, a: Asset): { lines: Line[]; f: ReturnType<typeof rowOf> } {
-  const f = rowOf(plug, a);
+  const f = rowOf(plug, a),
+    { move, closed } = changed(plug, a);
   return {
     f,
-    lines: [
-      says('Price now', price(plug, a)),
-      share('In 24 hours', changed(plug, a)),
-      share('In a week', f?.week),
-      share('In a month', f?.month),
-    ],
+    lines: [says('Price now', price(plug, a)), share(headOf(closed), move), share('In a week', f?.week), share('In a month', f?.month)],
   };
 }
 const rowOf = (plug: Plug, a: Asset) => known(plug.daily?.board?.read())?.rows[a.id] ?? null;
 /** Nobody knows what comes. What is usual is known. */
 function comes(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (
-    !/\bshould (i|we)\b|\bis (it|now|this) (a )?(good|bad|right|best)?\s*(time|moment|worth|safe|smart|too late|late)\b|\b(will|gonna|going to)\b|\bhow (high|low|far) (can|could|will|might)\b|\b(predict\w*|forecast|prediction|outlook|bottom(ed)?|worth (buying|it|getting)|good (buy|investment|entry)|(best|good|which|what)\b.*\bto (buy|invest in|sell|get)|buy or sell|bull(ish)?|bear(ish)?|where is .* (going|headed|heading)|next (week|month|year)|tomorrow)\b/.test(
-      t,
-    ) ||
+    ((!asksAhead(t) || /\b(costs?|charged?|commissions?|pay)\b/.test(t)) &&
+      !/\bshould (i|we)\b|\bis (it|now|this) (a )?(good|bad|right|best)?\s*(time|moment|worth|safe|smart|too late|late)\b|\b(will(?! you\b.*\b(?:i|my|we|our)\b)|gonna|going to)\b|\bhow (high|low|far) (can|could|will|might)\b|\b(predict\w*|forecast|prediction|outlook|bottom(ed)?|worth (buying|it|getting)|good (buy|investment|entry)|(best|good|which|what)\b.*\bto (buy|invest in|sell|get)|buy or sell|bull(ish)?|bear(ish)?|where is .* (going|headed|heading)|next (week|month|year)|tomorrow)\b/.test(
+        t,
+      )) ||
     /\b(liquidat\w*|deposit|withdraw\w*|arrive\w*|funding|stops?|fees?|order|alert|undo|my (money|transfer))\b/.test(t)
   )
     return null;
@@ -1555,13 +1738,13 @@ function comes(plug: Plug, t: string, a: Asset | undefined): Asked | null {
 function whyOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (!a || !/^(why|how come|what happened|what('?s| is) (happening|going on|up|wrong))\b/.test(t)) return null;
   const x = facts(plug, a),
-    v = changed(plug, a),
+    { move: v, closed } = changed(plug, a),
     g = known(plug.daily?.board?.read())?.groups.find((y) => y.group === a.group),
     times = Number(x.f?.times ?? 0);
   return say(
     v === null
       ? `How ${nameOf(a)} moved in the last 24 hours isn’t known now`
-      : `${nameOf(a)} is ${Number(v) < 0 ? 'down' : 'up'} ${pct(v, 2, false).replace('−', '')} in 24 hours. The reason isn’t known here`,
+      : `${nameOf(a)} is ${Number(v) < 0 ? 'down' : 'up'} ${pct(v, 2, false).replace('−', '')} ${spanWords(closed)}. The reason isn’t known here`,
     [
       ...(times ? [says('Against a usual day', times >= 1.5 ? `${times.toFixed(1)} times as far` : 'like any day')] : []),
       ...(g ? [says(`Of all ${GROUPS[g.group]?.toLowerCase() ?? 'markets'}`, `${g.rose} rose, ${g.fell} fell`)] : []),
@@ -1585,16 +1768,23 @@ function versus(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
     fb = rowOf(plug, b),
     both = (w: string, x: Dec | null | undefined, y: Dec | null | undefined): Line =>
       says(w, `${a.symbol} ${pct(x, 1)}, ${b.symbol} ${pct(y, 1)}`),
-    da = changed(plug, a),
-    db = changed(plug, b),
+    ca = changed(plug, a),
+    cb = changed(plug, b),
+    // Two figures are only compared over the same time: a share and a coin over 24 hours.
+    same = ca.closed === cb.closed,
+    day24 = (x: Asset): Dec | null =>
+      known(plug.quote(x.main).read())?.change24h ?? known(plug.quotes.read())?.[x.main]?.change24h ?? rowOf(plug, x)?.day ?? null,
+    da = same ? ca.move : day24(a),
+    db = same ? cb.move : day24(b),
+    closed = same ? ca.closed : null,
     first = Number(da) >= Number(db) ? a : b;
   return {
     ...say(
       da === null || db === null
-        ? `Which did better in 24 hours isn’t known now: ${da === null ? (db === null ? 'both are' : `${nameOf(a)} is`) : `${nameOf(b)} is`} still missing`
-        : `${nameOf(first)} did better than ${nameOf(first === a ? b : a)} in 24 hours`,
+        ? `Which did better ${spanWords(closed)} isn’t known now: ${da === null ? (db === null ? 'both are' : `${nameOf(a)} is`) : `${nameOf(b)} is`} still missing`
+        : `${nameOf(first)} did better than ${nameOf(first === a ? b : a)} ${spanWords(closed)}`,
       [
-        both('In 24 hours', da, db),
+        both(headOf(closed), da, db),
         both('In a week', fa?.week, fb?.week),
         both('In a month', fa?.month, fb?.month),
         both('In 3 months', fa?.quarter, fb?.quarter),
@@ -1605,7 +1795,7 @@ function versus(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
     ),
   };
 }
-const SPAN = { day: 'in 24 hours', week: 'in a week', month: 'in a month', quarter: 'in 3 months' } as const;
+const SPAN = { week: 'in a week', month: 'in a month', quarter: 'in 3 months' } as const;
 /** "Is btc up", "gold price", "how did nvidia do this week". */
 function howIs(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
   const a = all[0];
@@ -1621,7 +1811,9 @@ function howIs(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
   const x = facts(plug, a),
     s = spanIn(t),
     back = s && s !== 'lost' ? s.back : 'day',
-    v = back === 'day' || !back ? changed(plug, a) : x.f?.[back];
+    today = changed(plug, a),
+    v = back === 'day' || !back ? today.move : x.f?.[back],
+    span = back === 'day' || !back ? spanWords(today.closed) : SPAN[back];
   if (high)
     return x.f?.top
       ? say(
@@ -1639,7 +1831,7 @@ function howIs(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
       : null;
   const other = s === 'lost' || (s && !s.back),
     dark = v === null || v === undefined,
-    way = `${Number(v) < 0 ? 'down' : 'up'} ${pct(v, 2, false).replace('−', '')} ${SPAN[back ?? 'day']}`,
+    way = `${Number(v) < 0 ? 'down' : 'up'} ${pct(v, 2, false).replace('−', '')} ${span}`,
     now = price(plug, a),
     asksPrice = !s && /\b(price|prices|cost|much|worth|trading)\b/.test(t);
   return say(
@@ -1648,7 +1840,7 @@ function howIs(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
       : asksPrice && now === '–'
         ? `The price of ${nameOf(a)} isn’t known now`
         : dark
-          ? `${asksPrice ? `${nameOf(a)} is at ${now}. ` : ''}How ${asksPrice ? 'it' : nameOf(a)} moved ${SPAN[back ?? 'day']} isn’t known now`
+          ? `${asksPrice ? `${nameOf(a)} is at ${now}. ` : ''}How ${asksPrice ? 'it' : nameOf(a)} moved ${span} isn’t known now`
           : `${nameOf(a)} is ${asksPrice ? `at ${now}, ` : ''}${way}`,
     x.lines,
     coin(a),
@@ -1695,7 +1887,9 @@ function market(plug: Plug, t: string): Asked | null {
     common: true,
   };
 }
-/** What a trade costs in general. What he paid so far is another question. */
+/** The size it is told for where none was typed. */
+const USUAL: Dec = '1000';
+/** What a trade costs, in general or at the size that was typed. What he paid so far is another question. */
 function costs(plug: Plug, t: string): Asked | null {
   if (
     !/\b(fees?|commissions?|costs?|charge)\b/.test(t) ||
@@ -1703,28 +1897,45 @@ function costs(plug: Plug, t: string): Asked | null {
   )
     return null;
   const btc = known(plug.daily?.asset('BTC').read()),
-    buy = plug.daily?.swap({ from: 'USDC', to: 'BTC', give: '1000' })?.fee,
-    trade = btc
-      ? plug.preview({
-          do: 'open',
-          market: btc.main,
-          side: 'long',
-          size: { in: 'quote', amount: '1000' },
-          kind: 'market',
-          stop: 'none',
-          target: 'none',
-        }).fee
-      : null,
+    aheadOf = (amount: Dec) =>
+      btc
+        ? plug.preview({
+            do: 'open',
+            market: btc.main,
+            side: 'long',
+            size: { in: 'quote', amount },
+            kind: 'market',
+            stop: 'none',
+            target: 'none',
+          })
+        : null,
+    typed = tradeCostSize(t) ?? USUAL,
+    first = aheadOf(typed),
+    // a size the preview has no fee for gets the usual list, which names its own size
+    other = typed !== USUAL && !!first && !first.fee && !first.problems.some((x) => x.reading),
+    amount = other ? USUAL : typed,
+    ahead = other ? aheadOf(USUAL) : first,
+    sum = `$${grouped(amount, { places: places(amount) ? 2 : 0 })}`,
+    buy = plug.daily?.swap({ from: 'USDC', to: 'BTC', give: amount })?.fee,
+    trade = ahead?.fee ?? null,
+    asksTrade = asksTradeCost(t),
     ways = plug.money?.ways?.read(),
     out = ways?.is === 'known' ? ways.value.find((w) => w.from === 'trading' && w.to === 'wallet') : undefined,
-    paid = known(plug.change('1M', 'everything').read())?.fees;
+    month = known(plug.change('1M', 'everything').read()),
+    paid = month?.misses ? undefined : month?.fees;
+  // what was asked for is on its way: said so, and never answered without it or as something nobody knows
+  if (!trade && (asksTrade || !buy) && (plug.daily?.asset('BTC').read().is === 'loading' || ahead?.problems.some((x) => x.reading)))
+    return read('Reading what things cost…', [], ACTIVITY);
   // the fee of a withdrawal alone would stand in front of the page that names them all
   if (!buy && !trade) return null;
+  const each = [
+    ...(buy ? [says(`Buying a coin for ${sum}`, estimatedCost(buy))] : []),
+    ...(trade ? [says(`A trade of ${sum}, each way`, estimatedCost(trade))] : []),
+  ];
   return say(
     'What things cost here',
     [
-      ...(buy ? [says('Buying a coin for $1,000', estimatedCost(buy))] : []),
-      ...(trade ? [says('A trade of $1,000, each way', estimatedCost(trade))] : []),
+      ...(asksTrade ? each.reverse() : each),
       ...(out ? [says('Withdrawing to your wallet', feeAhead({ way: out, fee: out.fee }))] : []),
       ...(paid ? [made('You paid in 30 days', paid, 2)] : []),
     ],
@@ -1760,6 +1971,10 @@ export function toldOf(plug: Plug, text: string): Asked | null {
     return null;
   if (/^(where|how)\b.*\b(see|find|look|view)\b.*\b(history|past|trades|activity|fees|payments?)\b/.test(t))
     return read('Your history', ['Activity holds every trade, fee and payment, day by day.'], ACTIVITY);
+  const deal = dealIn(plug, text);
+  if (deal) return deal;
+  const next = whatNext(plug, t);
+  if (next) return next;
   const how = howTo(plug, t);
   if (how) return how;
   if (!/^(open|which|what|worst|best) /.test(t) && formsOf(plug, t).length) return null;
@@ -1768,6 +1983,7 @@ export function toldOf(plug: Plug, text: string): Asked | null {
   const all = namedIn(plug, text),
     a = all[0];
   return (
+    lastIn(plug, text) ??
     person(plug, t) ??
     whatWould(plug, t, a) ??
     liquidation(plug, t, a) ??

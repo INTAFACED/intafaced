@@ -59,6 +59,13 @@ export const min = (a: Dec, b: Dec): Dec => (cmp(a, b) <= 0 ? a : b);
 export const max = (a: Dec, b: Dec): Dec => (cmp(a, b) >= 0 ? a : b);
 export const sign = (a: Dec): -1 | 0 | 1 => cmp(a, '0');
 export const isZero = (a: Dec): boolean => sign(a) === 0;
+/** The middle one, and halfway between the two in the middle of an even number of them. Null for none. */
+export function median(all: readonly Dec[]): Dec | null {
+  const s = [...all].sort(cmp),
+    low = s[(s.length - 1) >> 1],
+    high = s[s.length >> 1];
+  return low === undefined || high === undefined ? null : low === high ? high : mul(add(low, high), '0.5', 'half-up');
+}
 
 /** Whole shares which add up to the requested units. Keep the exact remainders, even when two weights differ by a single last digit. */
 export function apportion(parts: readonly Dec[], units: 100 | 1000): bigint[] | null {

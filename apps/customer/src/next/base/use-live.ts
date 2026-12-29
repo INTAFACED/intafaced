@@ -1,17 +1,20 @@
-import { startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { startTransition, useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import type { Known, Live } from '../plug.ts';
 import { away, onAway, unseen } from './windows.ts';
 
 const asleep = new Set<() => void>();
+/**
+ * Draws whatever changed since this tab was last seen, also while nobody sees it. For somebody who has signed out in another tab: the first picture of a tab
+ * that is seen again can still be the last one that was drawn, so nothing of theirs waits for that.
+ */
+export function drawUnseen(): void {
+  const all = [...asleep];
+  asleep.clear();
+  for (const f of all) f();
+}
 if (typeof document !== 'undefined')
   onAway(() => {
-    if (away()) return;
-    const all = [...asleep];
-    asleep.clear();
-    if (all.length === 0) return;
-    startTransition(() => {
-      for (const f of all) f();
-    });
+    if (!away() && asleep.size) startTransition(drawUnseen);
   });
 const watches = new WeakMap<Live<unknown>['watch'], Live<unknown>['watch']>();
 /** Listens for a screen: in a tab nobody sees, or behind the other screen, nothing is drawn, and coming back it hears at once of whatever changed. Never for money. */
@@ -65,6 +68,21 @@ export function usePart<T, P extends string | number | boolean | null>(live: Liv
     return same ? was : (kept.current = next);
   }, [live]);
   return useSyncExternalStore(whileSeen(live.watch), read, read);
+}
+
+/** Listens to several at once, however many there are: another number whenever one of them changed. `key` says which they are. */
+export function useAll(lives: readonly Live<unknown>[], key: string): number {
+  const [n, tell] = useReducer((x: number) => x + 1, 0),
+    now = useRef(lives);
+  now.current = lives;
+  useEffect(() => {
+    if (!now.current.length) return;
+    const offs = now.current.map((live) => whileSeen(live.watch)(tell));
+    // One of them can have changed between the draw and here.
+    tell();
+    return () => offs.forEach((off) => off());
+  }, [key]);
+  return n;
 }
 
 /** The time, every `ms`: for an age or a countdown. Use it in the small component that shows it. */

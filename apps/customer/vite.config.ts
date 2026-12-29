@@ -148,6 +148,31 @@ function noDuplicateModules(): Plugin {
   };
 }
 
+/** One of these as one plain script with a function of that name: the page's head runs it before any file of the app is here (`src/app/boot.ts`). */
+async function inHead(entry: string, name: string): Promise<string> {
+  const built = await build({
+    configFile: false,
+    root: CUSTOMER_ROOT,
+    publicDir: false,
+    logLevel: 'error',
+    build: {
+      target: 'es2022',
+      write: false,
+      minify: false,
+      cssMinify: true,
+      lib: { entry, formats: ['iife'], name },
+    },
+  });
+  const files = [built].flat().flatMap((one) => ('output' in one ? one.output : []));
+  const [script] = files;
+  if (files.length !== 1 || script?.type !== 'chunk') throw new Error(`${name} is ${files.length} files. The head can run only one.`);
+  return script.code;
+}
+/** The first picture of the desk. */
+export const deskFrame = (): Promise<string> => inHead('src/next/frame/first.ts', 'deskFrame');
+/** What holds the keys for its search. */
+export const deskKeys = (): Promise<string> => inHead('src/next/frame/keys.ts', 'deskKeys');
+
 export function walkAwayPage(env: Record<string, string | undefined>): Plugin {
   return ownPage(
     'intafaced-walk-away-page',
@@ -169,7 +194,7 @@ export default defineConfig(({ mode }) => {
       noNodeBuiltins(),
       noAccountReader(),
       noDuplicateModules(),
-      pageBoot((script) => minifySync('boot.js', script).code),
+      pageBoot((script) => minifySync('boot.js', script).code, deskFrame, deskKeys),
       testBanner(env),
       hostDispatchReceipt(),
       walkAwayPage(env),
@@ -189,7 +214,14 @@ export default defineConfig(({ mode }) => {
       ...(fastFront ? { minify: false, cssMinify: false } : {}),
       assetsInlineLimit,
       rolldownOptions: {
-        input: 'index.html',
+        // The rest of that picture, and what shows a returning person their own last one: the page asks for them by itself, without waiting for the app.
+        input: {
+          index: 'index.html',
+          frame: 'src/next/frame/run.ts',
+          last: 'src/next/frame/last-run.ts',
+          around: 'src/next/ui/around/first-run.ts',
+          aroundPhone: 'src/next/ui/phone-around/run.ts',
+        },
         output: {
           codeSplitting: {
             groups: appChunks(),

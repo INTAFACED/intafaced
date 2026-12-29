@@ -1,134 +1,12 @@
-import { describe, expect, inject, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Payout } from '@intafaced/payout-desk-contract';
-import { STOP_POINTS, type StopPoint } from '../../src/stop-point.js';
-import { copyOf } from '../support/database.js';
-import { codeOf, usdc, World, type Person, type StartOptions, type TestFirm } from '../support/world.js';
+import { STOP_POINTS } from '../../src/stop-point.js';
+import { everybodyPaidOnce, inAWorldOfItsOwn, SHORT } from '../support/kill.js';
+import type { StartOptions } from '../support/world.js';
 
-/**
- * The real server process is killed at a named point, a new one takes over on the same database, and the payments are counted in the
- * token's own transfers on the chain. Whoever was waiting for an answer asks again, as a person or program would.
- *
- * Most of the time a test waits: for blocks, for a server that starts, for a delivery that is tried again. So they run side by side, and each
- * has a database, a network, a firm's server and servers of its own.
- */
-async function inAWorldOfItsOwn(name: string, test: (w: World) => Promise<void>): Promise<void> {
-  const { url, drop } = await copyOf(inject('ready')!);
-  const w = await World.create(url, {}, true);
-  try {
-    await test(w);
-  } catch (err) {
-    // A server that stands still at its stop point holds its locks. What a test that failed has left is kept.
-    await w.tidy();
-    process.stdout.write(`KEPT: ${await w.keep(name)}\n`);
-    throw err;
-  } finally {
-    await w.stop();
-    await drop();
-  }
-}
-
-/** Fewer where the network is only a pretend one: there the short run looks whether anything is broken at all. */
-const SHORT = process.env.PAYOUT_DESK_TEST_CHAIN === 'pretend';
 const PEOPLE = SHORT ? 10 : 100;
-const PAYOUTS_OF_EACH = SHORT ? 4 : 20;
 const unanswered = () => undefined;
 const RAISE: StartOptions = { env: { PAYOUT_DESK_RELAY_BUMP_SECONDS: '1' } };
-
-/** By the token's own transfers and balances: who of these did not get exactly their amount, once. */
-async function whoGotWrong(w: World, people: readonly Person[]): Promise<string[]> {
-  const received = await w.received();
-  const wrong: string[] = [];
-  for (const p of people) {
-    const got = received.get(p.address.toLowerCase()) ?? [];
-    const holds = await w.balance(p.address);
-    if (got.length !== 1 || got[0] !== usdc(p.amount) || holds !== usdc(p.amount))
-      wrong.push(`${p.name} should have ${p.amount} once, got ${got.length} payments and holds ${holds}`);
-  }
-  return wrong;
-}
-/** Everybody in these lists got exactly their amount, once, and the firm paid each list once. */
-async function everybodyPaidOnce(w: World, firm: TestFirm, lists: ReadonlyArray<readonly Person[]>): Promise<void> {
-  expect(await whoGotWrong(w, lists.flat())).toEqual([]);
-  const sums = lists.map((l) => l.reduce((all, p) => all + usdc(p.amount), 0n));
-  const byValue = (a: bigint, b: bigint) => (a < b ? -1 : 1);
-  expect((await w.takenFrom(firm)).sort(byValue)).toEqual(sums.sort(byValue));
-  expect(await w.balance(w.chain.contract)).toBe(0n);
-}
-
-// The two longest go first, so that the short ones fill the time beside them.
-describe.concurrent(`${PAYOUTS_OF_EACH * 5} payouts at once, with the server killed again and again while they run`, () => {
-  it(
-    'every payout lands once and every person is paid once',
-    () =>
-      inAWorldOfItsOwn('all at once', async (w) => {
-        await w.start();
-        const firms = await Promise.all([1, 2, 3, 4, 5].map((n) => w.newFirm(n % 2 ? 'one' : 'two', usdc(1_000_000))));
-        const lists = firms.map(() => Array.from({ length: PAYOUTS_OF_EACH }, (_, i) => w.people(1 + (i % 4))));
-        const asked: Array<{ firm: TestFirm; payout: Payout }> = [];
-        for (const [i, firm] of firms.entries())
-          for (const people of lists[i]!) {
-            // On a slow computer this takes minutes, and the desk refuses when the newest block is two minutes old.
-            await w.chain.client.mine({ blocks: 1 });
-            asked.push({ firm, payout: await w.asked(firm, people) });
-          }
-        const approvals = await Promise.all(
-          asked.flatMap(({ firm, payout }) =>
-            firm.signers.map(async (s) => ({ path: `/v1/approvals/${codeOf(payout.approveUrl!)}`, body: await w.approvalBody(payout, s) })),
-          ),
-        );
-        await w.kill();
-
-        // Each server gets all approvals again, works until its stop point, and is killed there.
-        const points: StopPoint[] = [
-          'approval.stored',
-          'relay.stored',
-          'relay.sent',
-          'scan.seen',
-          'scan.read',
-          'scan.written',
-          'scan.confirmed',
-          'scan.final',
-          'webhook.sent',
-          'relay.stored',
-          'relay.sent',
-        ];
-        const reached: StopPoint[] = [];
-        const missed: string[] = [];
-        for (const stopAt of points) {
-          const doomed = await w.start({ stopAt });
-          // The last two points need a payout that nobody has sent yet, and how many the servers before them send is up to the computer. So
-          // one payout is approved only then.
-          const now =
-            reached.length + missed.length < points.length - 2 ? approvals.filter((a) => a.path !== approvals.at(-1)!.path) : approvals;
-          const sent = now.map((a) => w.call('POST', a.path, { body: a.body }).catch(unanswered));
-          // Not reached in time, or the local chain did not take a block: that is not the same, so the reason is kept.
-          await w.stopped(doomed, stopAt).then(
-            () => reached.push(stopAt),
-            (err) => missed.push(`${reached.length + missed.length + 1}. ${stopAt}: ${String(err).slice(0, 500)}`),
-          );
-          await w.kill(doomed);
-          await Promise.all(sent);
-        }
-
-        await w.start();
-        for (const a of approvals) await w.call('POST', a.path, { body: a.body });
-        const left = async () => {
-          const [row] = await w.sql<{ left: number }[]>`
-        SELECT count(*)::int AS left FROM payouts WHERE state <> 'paid' AND id = ANY(${asked.map((a) => a.payout.id)}::uuid[])`;
-          return row!.left;
-        };
-        await w.until('all of them', async () => (await left()) === 0, { seconds: 900 }).catch(unanswered);
-        // Who got money comes first and in any case, whatever else is to be said about this run.
-        expect({ wrong: await whoGotWrong(w, lists.flat(2)), left: await left(), missed }).toEqual({ wrong: [], left: 0, missed: [] });
-        expect(reached).toEqual(points);
-        for (const { firm, payout } of asked) await w.untilFinal(firm, payout.id);
-        for (const [i, firm] of firms.entries()) await everybodyPaidOnce(w, firm, lists[i]!);
-        for (const { firm, payout } of asked.slice(0, 10)) expect((await w.statement(firm, payout.id)).check.matches).toBe(true);
-        await w.kill();
-      }),
-    3_600_000,
-  );
-});
 
 describe.concurrent(`${PEOPLE} people, with the server killed at each point`, () => {
   // The last one waits longest, for a delivery to be tried again, so it goes first.
@@ -155,8 +33,7 @@ describe.concurrent(`${PEOPLE} people, with the server killed at each point`, ()
           await w.approveAll(firm, asked);
         })().catch(unanswered);
         try {
-          // To be only seen, no more blocks may come: on a busy machine a scan can take longer than the few that make it count.
-          await w.stopped(doomed, stopAt, !waits && stopAt !== 'scan.seen');
+          await (waits ? w.stopped(doomed, stopAt, false) : w.stopped(doomed, stopAt));
         } finally {
           if (waits) await client.setAutomine(true);
         }

@@ -1,9 +1,9 @@
 /**
  * ONE LINE: the contract and the one place that decides who speaks.
  *
- * Every moment (`start`, `before`, `open`, `day`, `loss`, `win`, `leave`) is a pure function `(facts: Facts) => Line | null`.
+ * Every moment (`start`, `before`, `open`, `day`, `loss`, `win`, `leave`, `sold`) is a pure function `(facts: Facts) => Line | null`.
  * `pick(facts, speakers, silence)` runs them and returns at most one `Line`, strictly ordered:
- *   forced close near -> unprotected trade -> day's limit -> safe money -> win.
+ *   forced close near -> unprotected trade -> day's limit -> safe money -> win -> what a stop sold.
  * Ignored three times, a line goes quiet — except when a forced close is near.
  *
  * Pure data types live in `../../plug/lines.ts` and pure arbitration helpers in `../../base/one-line.ts` so `ui/` and
@@ -40,6 +40,7 @@ export { suggestDayLimit } from '../../base/day-limit.ts';
 export { day } from './day.ts';
 export { leave } from './leave.ts';
 export { createLines, type KeptValue, type LinesDeps } from './live.ts';
+export { createSoldLine, createStopSold } from './sold.ts';
 export { SPEAKERS, lineId, pick } from './speakers.ts';
 export {
   EMPTY_NOTICE_MEMORY,

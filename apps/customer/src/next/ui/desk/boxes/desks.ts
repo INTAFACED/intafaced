@@ -3,6 +3,7 @@
  * together. No React and no plug, so that a test can try all of it. What is saved is read as if a stranger wrote it.
  */
 import type { MarketId, Step } from '../../../plug.ts';
+import { KINDS } from './kinds.ts';
 import {
   fits,
   fold,
@@ -89,6 +90,7 @@ export const metaOf = (part: { kind: string; least: Meta['least']; likes: Meta['
   ...MORE[part.kind],
 });
 export type Kinds = ReadonlyMap<string, Meta>;
+export const kinds: Kinds = new Map(Object.entries(KINDS).map(([kind, of]) => [kind, metaOf({ kind, ...of })]));
 const small = (b: Box): boolean => b.kind === 'chart' && b.link === 0;
 /** Where six or more charts stand around the main one, each may be this narrow: it still shows its candles and its price. */
 const SMALL = 205;
@@ -106,8 +108,26 @@ export function knows(boxes: Boxes, kinds: Kinds): Know {
 
 // A new one goes to the end: Alt and a number keep opening the desk they opened before.
 export const READY = ['trading', 'open', 'focus', 'scalp', 'frames', 'majors', 'manage', 'flow'] as const;
-export type Ready = (typeof READY)[number];
+export const WORKSPACES = ['execution', 'scan', 'portfolio'] as const;
+export const PRESETS = [...READY, ...WORKSPACES] as const;
+export type Ready = (typeof PRESETS)[number];
+export const workspace = (id: string | null): boolean => WORKSPACES.some((one) => one === id);
+
+/** Keep the buttons in the same places through the first paint and each switch. */
+export function pinned(desks: Desks, film: string | null, ultra: boolean): SetUp[] {
+  const work = ultra || workspace(film) || workspace(desksOn(desks).made);
+  return desks.all.filter(
+    (s) =>
+      s.id === desks.on ||
+      s.id === film ||
+      (work && workspace(s.made)) ||
+      ((ultra || !work) && (s.made === 'trading' || s.made === 'focus')),
+  );
+}
 export const TOLD: Record<Ready, { name: string; words: string }> = {
+  execution: { name: 'Execution', words: 'Three timeframes, order flow and risk' },
+  scan: { name: 'Scan', words: 'Compare markets and pick a chart' },
+  portfolio: { name: 'Portfolio', words: 'Exposure, positions, orders and funding' },
   trading: { name: 'Trading', words: 'Everything for one market' },
   open: { name: 'Open charts', words: 'Your positions as live charts beside the main one' },
   focus: { name: 'Chart focus', words: 'One large chart, the order and what is open' },
@@ -164,7 +184,109 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds): Desk {
     for (const id of gone) delete all[id];
   };
   let tree: Node;
-  if (which === 'trading') {
+  if (which === 'execution' || which === 'scan' || which === 'portfolio') {
+    const ultra = w >= 3000,
+      side = col([tabs('account', 'account1'), 183], [tabs('watch', 'watchlist1'), BIG]),
+      scan = tabs('scan', use('scanner1')),
+      risk = tabs('risk', use('exposure1')),
+      ticket = tabs('ticket', 'ticket1'),
+      book = tabs('book', 'book1'),
+      tape = tabs('trades', 'trades1'),
+      positions = tabs('foot', 'positions1'),
+      orders = tabs('orders', 'orders1'),
+      history = tabs('past', 'history1'),
+      funding = tabs('funding', 'funding1'),
+      foot = clamp(220, h * 0.208, 332);
+    const candles = (i: number, step: Step, follows: boolean) => use('chart' + i, { link: follows ? 1 : 0, chosen: { step } });
+    const others = (start: number, count: number, cols: number) =>
+      grid(
+        Array.from({ length: count }, (_, i) => candles(start + i, '15m', false)),
+        cols,
+        (i) => 'near' + (start + i),
+      );
+    if (w < 1500 && which !== 'execution') {
+      // A narrow window keeps the workspace's defining panel open. The other views are tabs.
+      const scanning = which === 'scan';
+      const summary = scanning ? tabs('scan', 'scanner1', 'watchlist1', 'account1') : tabs('risk', 'exposure1', 'watchlist1', 'account1');
+      const extra = scanning ? 'exposure1' : 'scanner1';
+      const details = tabs('foot', 'positions1', 'orders1', 'history1', 'funding1', extra);
+      const right = tabs('ticket', 'ticket1', 'book1', 'trades1');
+      const rest = w >= 980 ? row([chart, BIG], [right, size.ticket]) : tabs('chart', 'chart1', 'ticket1', 'book1', 'trades1');
+      tree = col(bar, [row([summary, Math.round(w * 0.41)], [rest, BIG]), BIG], [details, foot]);
+    } else if (which === 'execution') {
+      candles(1, '1m', true);
+      const lower = row([tabs('swing', candles(2, '15m', true)), 1], [tabs('trend', candles(3, '4h', true)), 1]),
+        active = col([chart, 61], [lower, 39]);
+      if (ultra) {
+        // The ticket, book and tape stay together. Align the risk panel with them below.
+        const centre = size.book + size.tape + size.ticket + 8,
+          wing = (w - size.rail - centre - 12) / 2,
+          left = Math.ceil(wing),
+          right = Math.floor(wing),
+          holdings = Math.round(left * 0.64),
+          movers = Math.round(right * 0.56),
+          past = Math.round(right * 0.25),
+          compare = h >= 1050 ? others(4, 6, 2) : others(4, 4, 2),
+          market = row([active, left], [book, size.book], [tape, size.tape], [ticket, size.ticket], [compare, right]),
+          activity: [Node, number][] =
+            right >= 1350
+              ? [
+                  [history, past],
+                  [funding, right - movers - past - 8],
+                ]
+              : [[tabs('past', 'history1', 'funding1'), right - movers - 4]],
+          bottom = row([positions, holdings], [orders, left - holdings - 4], [risk, centre], [scan, movers], ...activity);
+        tree = col(bar, [row([side, size.rail], [col([market, BIG], [bottom, foot]), BIG]), BIG]);
+      } else {
+        const market = row([active, BIG], [tabs('book', 'book1', 'trades1'), size.book], [ticket, size.ticket]);
+        const bottom = row(
+          [tabs('foot', 'positions1', 'orders1', 'history1', 'funding1'), 600],
+          [tabs('risk', 'exposure1', 'scanner1'), 480],
+        );
+        tree = col(bar, [row([side, size.rail], [col([market, BIG], [bottom, foot]), BIG]), BIG]);
+      }
+    } else if (which === 'scan') {
+      candles(1, '15m', true);
+      const market = col([chart, 530], [others(2, ultra ? 4 : 2, 2), 470]),
+        activity = tabs('foot', 'positions1', 'orders1', 'history1', 'funding1', 'exposure1'),
+        column = col([scan, h - foot - size.bar - 8], [activity, foot]);
+      tree = col(bar, [
+        row(
+          [side, size.rail],
+          [column, ultra ? Math.round(w * 0.25) : 470],
+          [market, BIG],
+          ...(ultra
+            ? ([
+                [book, size.book],
+                [tape, size.tape],
+                [ticket, size.ticket],
+                [others(6, 4, 2), BIG],
+              ] as [Node, number][])
+            : ([[tabs('ticket', 'ticket1', 'book1', 'trades1'), size.ticket]] as [Node, number][])),
+        ),
+        BIG,
+      ]);
+    } else {
+      candles(1, '1h', true);
+      const balances = col([risk, 360], [positions, 420], [orders, 270]),
+        activity = col([history, 60], [funding, 40]),
+        detail = col([chart, BIG], [scan, Math.round(h * 0.42)]);
+      tree = col(bar, [
+        row(
+          [side, size.rail],
+          [balances, ultra ? Math.round(w * 0.33) : Math.round(w * 0.38)],
+          [detail, BIG],
+          ...(ultra
+            ? ([
+                [activity, Math.round(w * 0.19)],
+                [tabs('ticket', 'ticket1', 'book1', 'trades1'), size.ticket],
+              ] as [Node, number][])
+            : ([[tabs('ticket', 'ticket1', 'history1', 'funding1', 'book1', 'trades1'), size.ticket]] as [Node, number][])),
+        ),
+        BIG,
+      ]);
+    }
+  } else if (which === 'trading') {
     if (!rail) {
       // Half a screen: chart, order and positions stay in sight, everything else is one press away behind the positions.
       const book = w >= 1090;
@@ -526,7 +648,7 @@ function seen(tree: Node, w: number, h: number, know: Know): Map<string, Rect> {
 export const first = (): Desks => ({
   v: 2,
   on: 'trading',
-  all: READY.map((made) => ({ id: made, name: TOLD[made].name, made, at: {} })),
+  all: PRESETS.map((made) => ({ id: made, name: TOLD[made].name, made, at: {} })),
   gone: [],
   links: {},
 });
@@ -552,7 +674,7 @@ export function deskAt(s: SetUp, w: number, h: number, kinds: Kinds): Desk {
       // Whoever closed the last chart there chose no number: here the ready desk stands.
       n = (other && charts(other).length) || charts(as).length,
       chosen = as.boxes[charts(as)[0] ?? '']?.chosen;
-    if (n === charts(as).length) return as;
+    if (workspace(s.made) || n === charts(as).length) return as;
     // Found once for this width. While the window is pulled it only follows, like a desk that was kept.
     const all = carried.get(s) ?? {},
       desk = (all[width] ??= withCharts(as, n, w, h, kinds, () => box('chart', { link: 0, chosen })));
@@ -657,7 +779,7 @@ export function read(x: unknown, kinds: Kinds, older: { layouts?: unknown } = {}
         hurt ??= 'Saved layout unavailable.';
         continue;
       }
-      const made = READY.includes(s['made'] as Ready) ? (s['made'] as Ready) : null,
+      const made = PRESETS.includes(s['made'] as Ready) ? (s['made'] as Ready) : null,
         name = text(s['name'], 40) ? s['name'] : made ? TOLD[made].name : 'My desk',
         at: SetUp['at'] = {};
       for (const w of WIDTHS) {

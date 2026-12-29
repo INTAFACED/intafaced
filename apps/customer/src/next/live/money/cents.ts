@@ -20,18 +20,21 @@ const exact = (of: Dec | null | undefined): Scaled => dec(of) ?? ZERO;
 
 /**
  * Each part to its nearest cent, and what they then miss of the whole goes, a cent at a time, where the rounding was closest. Never to a part that
- * is nothing, and none is taken from one that is written as nothing.
+ * is nothing, and none is taken from one that is written as nothing. A part that reads as $0.00 gets a cent, and one of a single cent loses it, only
+ * where no other part can take it: a millionth would stand there as money.
  */
 export function shared(parts: readonly Part[], whole: Scaled): Scaled[] {
   const out = parts.map(({ of }) => cents(of));
   for (let left = sub(whole, sumOf(out)); left !== ZERO;) {
     const step = left > ZERO ? CENT : -CENT;
-    let best: { at: number; last: number; off: Scaled } | null = null;
+    let best: { at: number; turns: boolean; last: number; off: Scaled } | null = null;
     for (const [at, { of, last }] of parts.entries()) {
       const next = add(out[at]!, step);
       if (of === ZERO || (of > ZERO ? next < ZERO : next > ZERO)) continue;
       const off = step > ZERO ? sub(of, out[at]!) : sub(out[at]!, of);
-      if (best === null || last < best.last || (last === best.last && off > best.off)) best = { at, last, off };
+      const turns = cents(of) === ZERO || next === ZERO;
+      const before = best === null || (turns !== best.turns ? best.turns : last !== best.last ? last < best.last : off > best.off);
+      if (before) best = { at, turns, last, off };
     }
     if (best === null) break;
     out[best.at] = add(out[best.at]!, step);
@@ -77,45 +80,50 @@ function writtenOf({ holdings, places }: Written): Written {
     const rows = lying(place.where);
     const trading = place.where === 'trading';
     const inCoins = trading ? place.stuck.find((one) => one.why === 'coins') : undefined;
-    // the dollars keep their own rounding beside the coins, as on the desk
-    const coins = inCoins
-      ? shared(
-          [
-            { of: exact(inCoins.amount), last: 0 },
-            { of: sub(exact(place.value), exact(inCoins.amount)), last: 1 },
-          ],
-          whole,
-        )[0]!
-      : ZERO;
+    // the dollars keep their own rounding beside the coins, as on the desk: the coins are the rest of it there too, and never below zero
+    const rest = inCoins ? sub(whole, cents(sub(exact(place.value), exact(inCoins.amount)))) : ZERO;
+    const coins = rest > ZERO ? rest : ZERO;
     if (trading) {
       const [par, other] = [rows.filter(isPar), rows.filter((one) => !isPar(one))];
       tell(par, sub(whole, coins), () => 0);
       tell(other, coins, () => 0);
     } else tell(rows, whole, (one) => (isPar(one) ? 1 : 0));
 
-    // ---- what can leave, and what is held and by what. The dollars that can leave trading are in the form too, so they are touched last
+    // ---- what can leave, rounded down as in the form: a cent that isn't there is never promised. The rest is what is held, and by what
     const held = place.stuck.filter((one) => one !== inCoins);
-    const [may, ...kept] = shared(
-      [
-        { of: exact(place.mayLeave), last: trading ? 2 : 0 },
-        ...held.map((one) => ({ of: exact(one.amount), last: one.why === 'other' ? 0 : 1 })),
-      ],
-      sub(whole, coins),
+    const leaves = exact(place.mayLeave);
+    const down = roundScaled(leaves, 2, 'down');
+    const around = sub(whole, coins);
+    // beside something that can leave, what reads as $0.00 gets no cent: it would come and go as money that is held
+    const takes = held.map((one) => leaves === ZERO || cents(exact(one.amount)) !== ZERO);
+    const kept = shared(
+      held.map((one, i) => ({
+        of: takes[i] ? exact(one.amount) : ZERO,
+        last: cents(exact(one.amount)) === ZERO ? 3 : one.why === 'other' ? 0 : 1,
+      })),
+      sub(around, down),
     );
+    // Nothing here could give the cent that the place itself was rounded by. Where nothing could take one, it is in the sum alone.
+    const over = sub(add(down, sumOf(kept)), around);
+    const may = over > ZERO && down > ZERO ? (over < down ? sub(down, over) : ZERO) : down;
+    // Keep the first priced row for each coin, in the same order as the holdings on this reading.
+    const byAsset = new Map<string, Holding>();
+    if (inCoins?.parts) for (const row of rows) if (!isPar(row) && !byAsset.has(row.asset)) byAsset.set(row.asset, row);
     const stuck = place.stuck.map((one): Stuck => {
       const amount = one === inCoins ? coins : kept[held.indexOf(one)]!;
       if (!one.parts) return { ...one, amount: str(amount) };
-      const own = (id: string) => rows.find((row) => !isPar(row) && row.asset === id);
       const each =
         one === inCoins
-          ? one.parts.map(({ id }) => says.get(own(id)!) ?? ZERO)
+          ? one.parts.map(({ id }) => says.get(byAsset.get(id)!) ?? ZERO)
           : shared(
               one.parts.map((part) => ({ of: exact(part.amount), last: 0 })),
               amount,
             );
       return { ...one, amount: str(amount), parts: one.parts.map((part, i) => ({ ...part, amount: str(each[i]!) })) };
     });
-    return { ...place, value: str(whole), mayLeave: str(may!), stuck };
+    // $0.00 kept back is nothing kept back. A trade, an order or a coin is there all the same, and so is what nobody said
+    const said = stuck.filter((one) => one.why !== 'other' || exact(one.amount) !== ZERO);
+    return { ...place, value: str(whole), mayLeave: str(may), stuck: said };
   });
   return {
     places: written,

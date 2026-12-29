@@ -4,6 +4,7 @@ import type { ExplorerAddressTxsPage } from '@intafaced/contracts/indexer-proced
 import { exactUnits } from '../../../features/protocol/wallet/transfer';
 import { APP_CHAIN_ID, createExplorerApi, nativeCurrency, networkLabel } from '../../../features/protocol/plain';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
+import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
@@ -34,15 +35,15 @@ const allFunding = account.own<VenueFundingPayment[]>(
   LONG_MS,
   AGAIN_MS,
 );
-const departed = account.own<Departed[]>(
+export const departed = account.own<Departed[]>(
   (one) => `next-departures:${one}`,
   (from, one, signal) => account.orNone(from.departures(one, signal)),
-  15_000,
+  account.MOVES_MS,
 );
-const apart = account.own<Apart[]>(
+export const apart = account.own<Apart[]>(
   (one) => `next-own-moves:${one}`,
   (from, one, signal) => account.orNone(from.ownMoves(one, signal)),
-  15_000,
+  account.MOVES_MS,
 );
 
 // ---------------------------------------------------------------- the wallet
@@ -84,7 +85,14 @@ export function passedOf(
   native: { symbol: string; decimals: number } | null,
   sure: { readonly has: ReadonlySet<string>; readonly name: string },
 ): Passed[] {
-  const base = { hash: low(row.hash), at: row.timestamp * 1000, network, failed: row.status !== 'success', link: null };
+  const base = {
+    block: row.blockHeight,
+    hash: low(row.hash),
+    at: row.timestamp * 1000,
+    network,
+    failed: row.status !== 'success',
+    link: null,
+  };
   const known = (token: string) => sure.has.has(low(token));
   return [
     ...row.transfers.flatMap((one, k): Passed[] =>
@@ -93,6 +101,7 @@ export function passedOf(
         : [
             {
               ...base,
+              token: low(one.token.address),
               id: `wallet:${base.hash}:${k}`,
               asset: known(one.token.address)
                 ? sure.name
@@ -161,22 +170,33 @@ const passageOn = perKey((key) => {
     20_000,
   );
 });
-/** What moved in and out of the person's wallet, on each network it uses. */
-export function passages(get: Get): { name: string; chainId: number; now: Answer<Passage> }[] {
-  const [user, { address }, says] = [get(userId), get(owner), get(venueSays)];
-  if (user === null || address === null) return [];
-  // without it nothing says which coin is a dollar, nor which address is the exchange's own
-  if (!has(says)) return [{ name: networkLabel(APP_CHAIN_ID).name, chainId: APP_CHAIN_ID, now: says }];
+/** Each network the person's wallet uses, by what its list of moves is asked for. */
+function passageKeys(get: Get): { chainId: number; key: string }[] {
+  const [{ address }, says] = [get(owner), get(venueSays)];
+  if (address === null || !has(says)) return [];
   const up = says.value;
   return [...new Set([up?.chainId ?? APP_CHAIN_ID, APP_CHAIN_ID])].map((chainId) => {
     const sure = [
       ...(up?.deposit?.chainId === chainId ? [up.deposit.token] : []),
       ...(up?.withdrawalNetworks ?? []).filter((one) => one.chainId === chainId).map((one) => one.token),
     ];
-    const key = [chainId, address, takenName(up?.deposit), ...new Set(sure.map(low))].join(' ');
-    return { name: networkLabel(chainId).name, chainId, now: answered(get(passageOn(key))) };
+    return { chainId, key: [chainId, address, takenName(up?.deposit), ...new Set(sure.map(low))].join(' ') };
   });
 }
+/** What moved in and out of the person's wallet, on each network it uses. */
+export function passages(get: Get): { name: string; chainId: number; now: Answer<Passage> }[] {
+  const [user, { address }, says] = [get(userId), get(owner), get(venueSays)];
+  if (user === null || address === null) return [];
+  // without it nothing says which coin is a dollar, nor which address is the exchange's own
+  if (!has(says)) return [{ name: networkLabel(APP_CHAIN_ID).name, chainId: APP_CHAIN_ID, now: says }];
+  return passageKeys(get).map(({ chainId, key }) => ({
+    name: networkLabel(chainId).name,
+    chainId,
+    now: answered(get(passageOn(key))),
+  }));
+}
+/** Asks what moved in the wallet now, and not at its next turn. */
+export const askPassages = (): void => reloadVenueReads(...passageKeys((one) => one.read()).map(({ key }) => `next-passage:${key}`));
 
 /**
  * Which of these withdrawals the wallet's own list shows as arrived, by number. The exchange says so later, with some bridges by minutes, and until
@@ -272,6 +292,12 @@ const named = kept(({ moved, called }: { moved: readonly Moved[]; called: Names 
 export const tradingReads = (get: Get): readonly Answer<unknown>[] =>
   [allFills, allFunding, account.arrivals, departed, apart].map((one) => one(get));
 
+/** When the lists that tell how a coin came into the trading account, or left it, were read: the one that was read longest ago. */
+export function coinsReadAt(get: Get): Time {
+  const reads: Answer<unknown>[] = [account.arrivals(get), departed(get), apart(get), account.readFills(get)];
+  return Math.min(...reads.flatMap((one) => (has(one) ? [one.at] : [])));
+}
+
 /** May give a list that doesn't answer what it said before. `words`: the name of the list. */
 export type Recall = <T>(one: Answer<T>, words: string) => Answer<T>;
 const asIs: Recall = (one) => one;
@@ -306,7 +332,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const coming = take(account.deposits(get), 'trading', `Deposits on their way ${trading}`, { came: true });
   const went = take(account.withdrawals(get), 'trading', `Your withdrawals ${trading}`);
   const sent = take(departed(get), 'trading', `What you sent ${trading}`);
-  const beside = take(apart(get), 'trading', `What you moved to and from sub-accounts and vaults ${trading}`);
+  const beside = take(apart(get), 'trading', `Rewards, and what you moved to and from sub-accounts and vaults ${trading}`);
   const wallets = passages(get);
   const passed = wallets.flatMap(
     ({ name, chainId, now }) => take(now, 'wallet', `What moved in your wallet on ${name} couldn’t be read`, { chainId }) ?? [],
@@ -355,5 +381,13 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
 
 /** Everything that happened, from every list that answers. While one is still being read, the whole is. */
 export const listed: Store<Answer<Listed>> = derive((get) => listing(get, asIs));
+/**
+ * Whether everything that says what left trading for the wallet or Spending was read, and `listed` holds it. A list that failed is only a gap there, so
+ * an empty one can mean that nothing left or that nobody knows. A last good answer whose newest read failed doesn't count: money may have left since.
+ */
+export const leftRead: Store<boolean> = derive((get) => {
+  const reads: Answer<unknown>[] = [account.withdrawals(get), departed(get), ...(spending(get) === null ? [] : [intoSpending(get)])];
+  return has(get(listed)) && reads.every((one) => has(one) && one.late !== true);
+});
 /** The same with what `recall` still knows of a list: only for what is drawn. Money is never counted from it. */
 export const listedWith = (recall: (get: Get) => Recall): Store<Answer<Listed>> => derive((get) => listing(get, recall(get), true));

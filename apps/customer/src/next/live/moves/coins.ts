@@ -36,7 +36,7 @@ import { arrived, heldBack } from '../orders/holds';
 import { isVenueOrderWorking } from '../orders/order-status';
 import { nearStep } from '../orders/so-far';
 import { ANOTHER_ACCOUNT, bothFirst, clock, feeFirst, notSent, refusedAs, shown, waitsForPrices, type Refusal } from '../orders/words';
-import { PAUSED, sizeOf, swapOf, waitingFor, wayOf, type AskFacts, type Sized } from './coin-ask';
+import { PAUSED, sizeOf, swapOf, tooSmallToBuy, waitingFor, wayOf, type AskFacts, type Sized } from './coin-ask';
 import {
   apartWords,
   estimate,
@@ -122,7 +122,7 @@ export interface CoinsDeps {
   readonly offer: (what: Offered) => NonNullable<Problem['next']>;
   /** Why it didn't come when it was last asked for. */
   readonly turnedDown: (what: Offered) => string | null;
-  readonly standing: () => Short;
+  readonly standing: (market: string) => Short;
   readonly box?: Box;
   readonly locks?: Pick<LockManager, 'request'>;
   /** Something of ours may have changed the account. */
@@ -305,7 +305,7 @@ export function createCoins(deps: CoinsDeps) {
   }
 
   const asPreview = (f: Figures, have: Have, pair: ConvertPair, problems: readonly Problem[] = []): Preview => {
-    const now = standing();
+    const now = standing(pair.symbol);
     const before = have.dollars;
     const after = add(before, f.side === 'buy' ? -f.gives : f.gets);
     return {
@@ -461,10 +461,23 @@ export function createCoins(deps: CoinsDeps) {
       const held = mine.of(market);
       if (held) return heldBack(held);
       const late = mine.unsaid('next', { market, does: 'open', review: '' });
-      return late ? arrived(late) : { turn: mine.turn(market) };
+      if (!late) return { turn: mine.turn(market) };
+      const earlier = arrived(late);
+      return { ...earlier, words: `Earlier order at ${clock(late.since)}. ${earlier.words}` };
     } catch {
       return UNREADABLE;
     }
+  }
+
+  /** A purchase that is too small, by what is known this moment. Null: it isn't, or nobody can say yet. */
+  function smallNow(draft: CoinDraft): Refusal | null {
+    if (draft.do !== 'open') return null;
+    const pairs = glance.pairs();
+    const pair = 'why' in pairs || pairs.paused ? undefined : pairs.pairs.find((one) => one.symbol === draft.market);
+    const have = pair && glance.have(pair);
+    if (!pair || !have || 'why' in have || have.dollars <= ZERO) return null;
+    const sized = sizeOf(draft, pair, { around: glance.around(pair, 'buy'), have });
+    return isRefusal(sized) && sized.refused === 'next.too_small' ? sized : null;
   }
 
   async function reviewNow(asked: Draft): Promise<Reviewed | Refused> {
@@ -478,6 +491,9 @@ export function createCoins(deps: CoinsDeps) {
     const stands = accountTurn(owner);
     const up = status();
     if (!up) return AWAY;
+    // Nobody allows trading for an order that is too small to go.
+    const small = smallNow(draft);
+    if (small) return small;
     // What has to be allowed first is offered with the refusal: a screen shows no other step beside it.
     if ('needs' in chooseSigner('place_order', owner, session()))
       return tradingFirst(draft.do === 'close' && missing()?.includes('fee') === true);
@@ -505,7 +521,9 @@ export function createCoins(deps: CoinsDeps) {
     const sized = sizeOf(draft, pair, facts);
     if (isRefusal(sized)) return sized;
     const price = await priced(owner, up, pair, sized, around.limit!);
-    if (isRefusal(price)) return price;
+    // The price rose between the two answers: the words of our service name no amount that can go.
+    if (isRefusal(price))
+      return (price.refused === 'trade.convert_amount_too_small' && side === 'buy' && tooSmallToBuy(ZERO, pair, around)) || price;
     const { quote, until } = price;
     const figures = fixed(quote, pair);
     if (isRefusal(figures)) return figures;

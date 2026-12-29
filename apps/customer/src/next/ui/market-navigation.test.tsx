@@ -2,10 +2,12 @@
 /** Which market a person actually opens when the coin and its future share a name. TEST markets. */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../live/cell.ts';
-import type { Account, Known, Market, Order, Plug, Quote, Who } from '../plug.ts';
+import { openVeil } from '../base/veil.ts';
+import type { Account, Known, Market, Order, Plug, Position, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
+import type { Money, Move } from '../plug/money.ts';
 import type { Me } from '../plug/person.ts';
 import type { Agent, Rules } from '../plug/rest.ts';
 import type { SafeMoneyStatus } from '../plug/safe-money.ts';
@@ -16,14 +18,24 @@ import { HouseIs, type House } from './columns/kit.tsx';
 import { Line } from './sheet/moment.ts';
 import { useMeant } from './desk/asked.ts';
 import { Engine } from './desk/core.tsx';
-import { Palette, useCommand } from './glass/palette.tsx';
-import { Dock } from './phone/dock.tsx';
+import { Found, Palette, useCommand } from './glass/palette.tsx';
+import { Dock, findsHere } from './phone/dock.tsx';
 import { Buy } from './glass/stage-lists.tsx';
 import { Opens } from './phone/opens.ts';
 import { MarketsList } from './phone/room-markets.tsx';
 
 vi.mock('./phone/lens.tsx', () => ({ Lens: () => null }));
+/** What waits for the next picture. The phone answers a letter right after the picture in which it stands: phone/dock.test.tsx has the time between. */
+const afterPicture = vi.hoisted(() => [] as (() => void)[]);
+vi.mock('../base/free.ts', async (real) => ({
+  ...(await real<typeof import('../base/free.ts')>()),
+  afterNextPicture: (go: () => void) => void afterPicture.push(go),
+}));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// The phone's search comes after its dock. How the two wait for each other: phone/dock.test.tsx.
+beforeAll(findsHere);
+// What the line finds comes a moment after the page. Here it is there already; before that is `glass/palette.test.tsx`.
+beforeAll(() => Found.prefetch());
 
 const partial = <T,>(fields: Partial<T>) => fields as T;
 const known = <T,>(value: T): Known<T> => ({ is: 'known', at: 1, value });
@@ -278,12 +290,14 @@ function search(desktop = false, chart = false, restored: string | null = null, 
   if (restored) show(restored);
   show(null);
   const field = box.querySelector<HTMLInputElement>('[role=combobox]')!;
-  const type = (value: string) =>
+  const type = (value: string) => {
       act(() => {
         field.focus();
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
         field.dispatchEvent(new Event('input', { bubbles: true }));
-      }),
+      });
+      act(() => afterPicture.splice(0).forEach((go) => go()));
+    },
     key = (key: string, options?: KeyboardEventInit) =>
       act(() => {
         field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...options }));
@@ -653,4 +667,115 @@ test('the button says whether a press asks first or does it at once', () => {
   type('find me by my handle');
   expect(box.textContent).toContain('Let others find me by my handle');
   expect(word()).toMatch(/^Do it/);
+});
+
+const guarded = partial<Position>({
+    market: btc.id,
+    side: 'short',
+    size: '1',
+    guardsRead: 'known',
+    stop: { orderId: 's', trigger: '51000', result: null, open: null },
+    target: { orderId: 't', trigger: '48000', result: null, open: null, ahead: '2000' },
+  }),
+  waits = (id: string, price: string): Order =>
+    partial<Order>({ id, market: btc.id, side: 'buy', role: 'entry', size: '1', filled: '0', price, trigger: null }),
+  arriving = partial<Move>({
+    id: 'one',
+    kind: 'deposit',
+    state: 'moving',
+    late: true,
+    expected: null,
+    asset: 'USDC',
+    needs: null,
+    problem: null,
+    now: { words: 'on its way' } as never,
+    amount: '50',
+    from: { where: 'wallet' },
+    arrives: '50',
+    to: { where: 'trading' },
+  }),
+  NONE = cell(known([])),
+  NO_MONEY: Partial<Money> = {
+    people: NONE,
+    gaps: NONE,
+    places: NONE,
+    ways: NONE,
+    statements: NONE,
+    mayLeave: cell<string>(),
+    activity: () => cell<never>(),
+  } as never,
+  NEXT_ASKED = ['what comes next', 'What’s next?', 'what happens next', 'was kommt als Nächstes'];
+const told = () => ({
+  title: box.querySelector('.found')?.textContent ?? '',
+  lines: [...box.querySelectorAll('.a-told p')].map((x) => [...x.querySelectorAll('span,strong')].map((y) => y.textContent).join(': ')),
+});
+// Catches: "I can't answer that yet" right above the card on Home that says it, and on the phone a page in the place of the answer (#19821).
+test.each([false, true])('"what comes next" is answered with the lines of the card, the soonest first (desktop %s)', (desktop) => {
+  const { type, key, open, orders } = search(desktop, false, null, {
+    positions: cell<readonly Position[]>(known([guarded])),
+    quotes: cell(known({ [btc.id]: partial<Quote>({ mark: '50000' }) })),
+    money: partial<Money>({ ...NO_MONEY, moves: cell<readonly Move[]>(known([arriving])) }),
+  });
+  for (const words of NEXT_ASKED) {
+    type(words);
+    expect(told().title, words).toContain('3 things come by themselves');
+    expect(told().lines, words).toEqual([
+      'Money arrives: late, +$50.00',
+      'BTC auto-close: at 51,000, 2.0% away',
+      'BTC target: at 48,000, +$2,000.00',
+    ]);
+  }
+  act(() => orders.set(known([waits('a', '49500'), waits('b', '40000'), waits('c', '30000')])));
+  expect(told().title).toContain('6 things come by themselves');
+  expect(told().title).toContain('These are the next 5.');
+  expect(told().lines).toHaveLength(5);
+  expect(told().lines[1]).toBe('Buy 1 BTC: at 49,500, 1.0% away');
+  expect(told().lines.join()).not.toContain('30,000');
+  key('Enter');
+  expect(open.mock.calls.map(([page]) => page)).toEqual([{ k: 'next' }]);
+});
+// Catches: "nothing" said while an order, a stop or the whole list may be there and nobody has read it.
+test.each([false, true])('"what comes next" says nothing waits only once all of it was read (desktop %s)', (desktop) => {
+  const { type, orders } = search(desktop);
+  type('what comes next');
+  expect(told().title).toContain('Nothing waits for a time or a price.');
+  for (const [now, words] of [
+    [{ is: 'loading' }, 'Reading what waits…'],
+    [{ is: 'old', value: [], at: 0 }, 'Checking what waits…'],
+    [{ is: 'unknown', why: 'fetch failed' }, 'What waits can’t be read right now.'],
+  ] as const) {
+    act(() => orders.set(now));
+    expect(told().title, now.is).toContain(words);
+    expect(told().title, now.is).not.toContain('Nothing');
+  }
+});
+// Catches: lines that look like all there is while the orders beside them weren't read, or the exits of a trade.
+test('"what comes next" says that more may come where a part wasn’t read', () => {
+  const positions = cell<readonly Position[]>(known([guarded])),
+    { type, orders } = search(true, false, null, { positions });
+  type('what comes next');
+  expect(told().title).not.toContain('There may be more');
+  act(() => orders.set({ is: 'unknown', why: 'fetch failed' }));
+  expect(told().lines).toHaveLength(2);
+  expect(told().title).toContain('What waits can’t be read right now. There may be more.');
+  act(() => orders.set(known([])));
+  act(() => positions.set(known([guarded, partial<Position>({ market: other.id, side: 'long', size: '1', guardsRead: 'unknown' })])));
+  expect(told().title).toContain('aren’t known right now. There may be more.');
+});
+// Catches: what a target brings and how much is bought, readable over a shoulder in the answer while Home hides it.
+test('"what comes next" hides its amounts with the others, and keeps the prices', async () => {
+  const { type } = search(true, false, null, {
+    positions: cell<readonly Position[]>(known([guarded])),
+    orders: cell<readonly Order[]>(known([waits('a', '49500')])),
+  });
+  type('what comes next');
+  const off = openVeil({ read: () => true, watch: () => () => undefined });
+  try {
+    await act(async () => undefined);
+    expect(told().lines.join()).toMatch(/BTC target: at 48,000, \+\$••••/);
+    expect(told().lines.join()).toMatch(/Buy •••• BTC: at 49,500/);
+    expect(told().title).not.toContain('2,000');
+  } finally {
+    off();
+  }
 });

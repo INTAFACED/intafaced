@@ -21,8 +21,12 @@ positions, orders, coins and dollars at one moment. It can only read.
   stand in a list of their own, what came and left without a trade, and what the account was worth over time. A full answer may lack older
   lines, so each says from when on nothing is missing. Funding is asked for one stretch of time after the other, because the exchange tells the
   oldest of it first: a stretch is told whole or not at all.
+- **An order that never filled is told too.** The exchange keeps every change of an account's last orders, so what stood at one minute is what
+  stands now and what ended since. A busy account's list begins hours ago: `fromMs` says when, and before it nothing may be taken for whole.
 - **One thing that nobody here can own doesn't refuse the rest.** A side of a prediction market is held like a coin, has no number in the answer
   and comes with its price. A balance nobody can name has `token: null`, and the copy lists it as left out. What refuses the whole account is
   what would make every sum wrong: an amount, a way of keeping money or the money of a market list that can't be read.
+- **It never takes a hundred orders for all of them.** The exchange's list of waiting orders ends at 100 entries and doesn't say so. `ordersCut` says
+  that there may be more, and then nobody may say that a trade has no stop.
 - What can't be read is an error, never an empty account. Only the exchange itself says that nothing is there.
 - It differs from `account-reader`, which follows an account live in the visitor's own browser, on a page that can't reach our servers.

@@ -1,32 +1,24 @@
-/** The person's own part of the contract: how safe their account is, who is signed in, what happened, and what they can change. */
-import type { Known, Live } from '../../plug';
-import type { PersonHere } from '../../plug/person';
+/** The person's own part of the contract: how safe their account is, who is signed in, and what happened. What they can change comes later (`acts.ts`). */
+import type { Live } from '../../plug';
 import type { ApiClient } from '../../../shared/api';
 import { all, derive, has, live, map, type Answer, type Get, type Store } from '../store';
-import { readClosing } from './closing';
 import { allowed, devices, endedAt, happened, hiddenMail, reach, security, standing } from './facts';
 import { createLetters } from './letters';
-import { createOrders } from './orders';
 import { createReads, type MakeOwn } from './reads';
-import { createSettings } from './settings';
-import { localPushBrave, localPushEndpoint, tellingOf } from './telling';
 import { createTraders, type Trading } from './traders';
 import { createWallets, type MadeBefore } from './wallets';
-
-export { createInbox } from './inbox';
 
 export function createPerson(deps: {
   api: () => ApiClient;
   userId: Store<string | null>;
   own: MakeOwn;
-  changed: () => void;
   /** What our service says about the wallet it made with them, and "look again". */
   said: Store<Answer<MadeBefore>>;
   readAgain(): void;
   settle(): Promise<void>;
   trading: Trading;
-}): PersonHere & Pick<Required<PersonHere>, 'letters'> {
-  const { api, userId, own, changed } = deps;
+}) {
+  const { api, userId, own } = deps;
   const reads = createReads(own, api, () => userId.read());
   const mine = <T>(work: (get: Get) => Answer<T>): Live<T> => live<T>((get) => get(userId) ?? '', work);
   const secure = (get: Get) =>
@@ -49,18 +41,6 @@ export function createPerson(deps: {
       return standing(freeze, broken, null, has(closing) ? closing.value : null);
     }),
   );
-  const settings = createSettings();
-  const orders = createOrders({
-    api,
-    settings: settings.set,
-    userId: () => userId.read(),
-    reads,
-    changed,
-    standing() {
-      const now: Known<import('../../plug/person').Standing> = open.read();
-      return 'value' in now ? now.value : null;
-    },
-  });
   const wallets = createWallets({ ...deps, mine });
   const traders = createTraders({ trading: deps.trading, mine });
   return {
@@ -106,28 +86,11 @@ export function createPerson(deps: {
         permissions: [],
       })),
     ),
-    telling: mine((get) => {
-      const local = get(localPushEndpoint);
-      const endpoint = 'value' in local ? local.value : null;
-      const braveFeed = get(localPushBrave);
-      const brave = 'value' in braveFeed ? braveFeed.value : false;
-      return map(get(reads.told.now), (t) => tellingOf(t, endpoint, undefined, brave));
-    }),
     letters: createLetters({ api, userId, own }),
-    settings: settings.now,
-    ...orders,
     wallets: wallets.wallets,
-    picking: wallets.picking,
     traders: traders.traders,
-    async closing() {
-      const now = reads.closing.now.read(),
-        said = await readClosing(api(), has(now) ? now.value : null);
-      orders.waits('waitDays' in said ? said.waitDays : null);
-      return said;
-    },
-    before: (order) => traders.before(order) ?? orders.before(order),
-    can: (what) =>
-      orders.can(what) || (what === 'stop trading for me' && userId.read() !== null) || (wallets.does(what) && userId.read() !== null),
-    do: (order) => wallets.order(order) ?? traders.order(order) ?? orders.do(order),
+    /** What changing it needs of what was read here. */
+    behind: { reads, walletOrder: wallets.order, endTrading: { before: traders.before, order: traders.order } },
   };
 }
+export type Whole = ReturnType<typeof createPerson>;

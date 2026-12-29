@@ -137,7 +137,7 @@ test('the pencil previews the typed transfer before the form opens Review', asyn
   const draft = { do: 'margin', market, change: 'add', amount: '2' };
   expect(preview).toHaveBeenCalledWith(draft);
   expect(dialog()).toContain('Margin$100.00 → $102.00');
-  expect(dialog()).toContain('Available$80.04 → $78.04');
+  expect(dialog()).toContain('Available$80.03 → $78.03');
   expect(dialog()).toContain('Liquidation1,910.00 → 1,908.00');
   expect(review).not.toHaveBeenCalled();
   await submit();
@@ -239,7 +239,7 @@ test('losing the isolated position takes the form away', async () => {
 });
 
 // Catches: "Am I safe?", Enter, Enter closing the window again without a stop, because its cross had the focus.
-test('a stop that was offered stands ready: the next Enter reviews it, and the sheet opened by hand starts nowhere special', async () => {
+test('a stop that was offered stands ready: the next Enter reviews it, and the sheet opened by hand begins in the price', async () => {
   let popup!: (what: Popup) => void;
   function Offered() {
     const [modal, set] = useState<Popup | null>(null);
@@ -272,5 +272,19 @@ test('a stop that was offered stands ready: the next Enter reviews it, and the s
   expect(send).not.toHaveBeenCalled();
   await act(async () => popup(null as never));
   await act(async () => popup({ edit: row }));
-  expect(document.querySelector('[data-start]')).toBeNull();
+  // Without an offer nothing waits on the button: the window begins in the price itself, marked, and Enter asks for the review of what was typed.
+  // Catches: the cursor on the X, where typing did nothing and Enter closed the window (27 Dec 2026).
+  expect(document.activeElement).toBe(field());
+  expect(field().closest('.field')!.getAttribute('data-label')).toBe('Auto-sell (stop loss)');
+  expect([field().selectionStart, field().selectionEnd]).toEqual([0, field().value.length]);
+  const enter = () =>
+    act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+  review.mockClear();
+  await type('');
+  await enter();
+  expect(review).not.toHaveBeenCalled();
+  await type('1940');
+  await enter();
+  expect(review.mock.calls).toEqual([[{ do: 'protect', market, stop: '1940', target: 'keep' }]]);
+  expect(send).not.toHaveBeenCalled();
 });

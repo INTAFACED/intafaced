@@ -20,7 +20,7 @@ const isMissing = (err: unknown): boolean => err instanceof Error && 'code' in e
 
 /** Migrates one database and gives it the template's name only when it is whole, so that nobody copies half of one. */
 export async function makeTemplate(url = DEFAULT_URL): Promise<void> {
-  const admin = postgres(url, { max: 1, onnotice: () => undefined });
+  const admin = postgres(url, { infer: true, max: 1, onnotice: () => undefined });
   try {
     await admin`SELECT pg_advisory_lock(hashtext(${TEMPLATE}))`;
     if ((await admin`SELECT 1 FROM pg_database WHERE datname = ${TEMPLATE}`).length > 0) return;
@@ -51,7 +51,7 @@ export async function createSupportDatabase(url = DEFAULT_URL): Promise<TestData
 
 /** Drops what this run's files began to drop and had not finished. */
 export async function dropLeftDatabases(url = DEFAULT_URL): Promise<void> {
-  const admin = postgres(url, { max: 1, onnotice: () => undefined });
+  const admin = postgres(url, { infer: true, max: 1, onnotice: () => undefined });
   try {
     const left = await admin<{ name: string }[]>`
       SELECT datname AS name FROM pg_database WHERE starts_with(datname, ${`itf_run_support_${process.pid}_`}) AND datname LIKE '%\\_test'

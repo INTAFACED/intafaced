@@ -89,25 +89,59 @@ export const useOnline = () =>
   );
 // A room kept by React Activity runs its layout effects again when it becomes visible.
 // One deadline per visit. No clock per symbol and no change to live reads, tickets or reviews.
-const Opening = createContext(false);
-export function DeskEntrance({ children }: { children: ReactNode }) {
-  const [opening, setOpening] = useState(true);
-  const online = useOnline();
-  useLayoutEffect(() => {
-    setOpening(true);
-    const timer = setTimeout(() => setOpening(false), 2000);
-    return () => clearTimeout(timer);
-  }, []);
-  return <Opening.Provider value={opening && online}>{children}</Opening.Provider>;
+// Each panel asks it only for what changes its own picture, so opening the desk again draws nobody a second time who has an answer already.
+interface Opens {
+  read(): boolean;
+  watch(f: () => void): () => void;
+  begin(): () => void;
 }
-export const useOpening = () => useContext(Opening);
+function openingOf(): Opens {
+  const all = new Set<() => void>();
+  let on = true;
+  const tell = (): void => all.forEach((f) => f());
+  const turn = (to: boolean): void => {
+    if (on === to) return;
+    on = to;
+    tell();
+  };
+  return {
+    read: () => on && navigator.onLine,
+    watch: (f) => {
+      all.add(f);
+      return () => void all.delete(f);
+    },
+    begin: () => {
+      turn(true);
+      const timer = setTimeout(() => turn(false), 2000),
+        off = network(tell);
+      return () => {
+        clearTimeout(timer);
+        off();
+      };
+    },
+  };
+}
+const STANDS: Opens = { read: () => false, watch: () => () => {}, begin: () => () => {} };
+const Opening = createContext(STANDS);
+export function DeskEntrance({ children }: { children: ReactNode }) {
+  const [opens] = useState(openingOf);
+  useLayoutEffect(() => opens.begin(), [opens]);
+  return <Opening.Provider value={opens}>{children}</Opening.Provider>;
+}
+const always = (): boolean => true;
+/** `asks`: whether it makes a difference here. Who says false isn't drawn again when it begins or ends. */
+export const useOpening = (asks: () => boolean = always): boolean => {
+  const opens = useContext(Opening),
+    read = () => asks() && opens.read();
+  return useSyncExternalStore(opens.watch, read, read);
+};
 
 const WAITING = { is: 'loading' } as const;
 /** Keep the place empty instead of showing a stale figure without its age.
  * Once a panel has answered, a loss of freshness is visible immediately. */
 export function useDisplay<T>(read: Known<T>): Known<T> {
-  const opening = useOpening();
   const answered = useRef(false);
+  const waits = useOpening(() => read.is === 'old' && !answered.current);
   useLayoutEffect(
     () => () => {
       answered.current = false;
@@ -117,7 +151,7 @@ export function useDisplay<T>(read: Known<T>): Known<T> {
   useLayoutEffect(() => {
     if (read.is === 'known' || read.is === 'unknown') answered.current = true;
   }, [read.is]);
-  return opening && !answered.current && read.is === 'old' ? WAITING : read;
+  return waits ? WAITING : read;
 }
 
 export function useFeed<T>(source: Live<T>) {
@@ -248,9 +282,9 @@ export function Age({ at, say }: { at: number; say?: boolean }) {
 }
 export function State({ of: s }: { of: Known<unknown> }) {
   const online = useOnline(),
-    opening = useOpening();
+    opening = useOpening(() => s.is === 'loading');
   if (s.is === 'known') return null;
-  if (opening && s.is === 'loading')
+  if (opening)
     return (
       <span className="muted" aria-label="Loading">
         …
@@ -302,6 +336,8 @@ export const cash = (v: Numeric, signed = false) =>
         : (signed ? sign(v) : +v < 0 ? '−' : '') + '$' + number(Math.abs(+v));
 /** What a trade would make, in the cents of the sentence above it. What it did make is `cash`. */
 export const makes = (v: Dec | null | undefined) => cash(v && noBetter(v), true);
+/** What somebody can use or take out, rounded down as on the forms: a cent that isn't there is never offered. */
+export const gets = (v: Dec | null | undefined) => cash(v && noBetter(v));
 /** What something would cost, in the cents of the sentence above it. */
 export const costs = (v: Dec | null | undefined) => cash(v && noLess(v));
 /** An amount as it is said, in cents, with the whole figure under it: a rounded one can be held against the exchange's own. */
@@ -311,15 +347,14 @@ export const Cash = ({ of, says = of }: { of: Numeric; says?: Numeric }) =>
  * What lies in trading: the same word and the same figure as on Home. `parts`: what of it stands behind futures and what buys coins, only where that
  * isn't all one sum. Every other figure of the account counts the part for futures.
  */
-export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins' | 'separateDollars' | 'unread'>): {
+export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins' | 'separateDollars' | 'together'>): {
   all: Dec | null;
   /** `cents`: as it is written, so that together they come to `all` as it is written. */
   parts: readonly { readonly name: string; readonly of: Dec; readonly cents: Dec }[];
 } {
-  const unknown = a.unread?.includes('equity');
-  const all = a.inTrading === undefined ? (unknown ? null : a.equity) : a.inTrading;
-  if (all === null || unknown) return { all, parts: [] };
-  const futures = add(a.equity, a.separateDollars ?? '0');
+  const all = a.inTrading === undefined ? a.equity : a.inTrading;
+  if (all === null || a.equity === null) return { all, parts: [] };
+  const futures = a.together?.equity ?? add(a.equity, a.separateDollars ?? '0');
   const dollars = a.forCoins?.all ?? '0';
   if (cmp(all, futures) === 0 && cmp(dollars, '0') === 0) return { all, parts: [] };
   const parts = [

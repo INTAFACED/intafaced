@@ -3,6 +3,7 @@
   "ui": "stream",
   "globalDependencies": ["tsconfig.base.json", ".env", "tooling/ci/test-typecheck.mjs", "tooling/scripts/tsc.mjs"],
   "globalPassThroughEnv": [
+    "TYPES_CHECKED_APART",
     "INTAFACED_LOCAL_JOBS",
     "INTAFACED_TEST_RESULTS",
     "INTAFACED_CLOCK_AHEAD",
@@ -65,6 +66,11 @@
     "typecheck": {
       "dependsOn": ["^build"],
       "outputs": []
+    },
+    "intafaced-answers#typecheck": {
+      "dependsOn": ["^build"],
+      "outputs": [],
+      "cache": false
     },
     "lint": {
       "outputs": []

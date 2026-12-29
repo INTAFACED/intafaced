@@ -49,6 +49,7 @@ CREATE INDEX IF NOT EXISTS fundings_account_at ON fundings (account, at, ref);
 CREATE TABLE IF NOT EXISTS liquidations (account INTEGER NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, id)) STRICT;
 CREATE INDEX IF NOT EXISTS liquidations_account_at ON liquidations (account, at, id);
 CREATE TABLE IF NOT EXISTS margin_changes (account INTEGER NOT NULL, nonce TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, nonce)) STRICT;
+CREATE TABLE IF NOT EXISTS own_margins (account INTEGER NOT NULL, symbol TEXT NOT NULL, at INTEGER NOT NULL, size TEXT NOT NULL, margin TEXT NOT NULL, PRIMARY KEY (account, symbol, at)) STRICT;
 CREATE TABLE IF NOT EXISTS actions (account INTEGER NOT NULL, nonce TEXT NOT NULL, digest TEXT NOT NULL, at INTEGER NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY (account, nonce)) STRICT;
 CREATE INDEX IF NOT EXISTS actions_at ON actions (at);
 CREATE TABLE IF NOT EXISTS points (account INTEGER NOT NULL, at INTEGER NOT NULL, value TEXT NOT NULL, pnl TEXT NOT NULL, PRIMARY KEY (account, at)) STRICT;
@@ -160,10 +161,20 @@ const whole = (row: Row | undefined, key: string): number => {
 };
 
 type KeptPoint = UserVenueHistoryPoint & { readonly pnl: Amount };
+/** What a position on its own margin held, and how much of it. */
+export interface OwnMargin {
+  readonly size: Amount;
+  readonly margin: Amount;
+}
 interface AccountSnapshot {
   readonly booked: Amount;
   readonly coins: ReadonlyMap<string, Amount>;
+  readonly ownMargins: ReadonlyMap<string, OwnMargin>;
 }
+const ownMarginsOf = ({ positions, settings }: Pick<AccountState, 'positions' | 'settings'>): Map<string, OwnMargin> =>
+  new Map(
+    [...positions].flatMap(([symbol, { size, margin }]) => (settings.get(symbol)?.mode === 'isolated' ? [[symbol, { size, margin }]] : [])),
+  );
 interface AccountSeqs {
   readonly entry?: number;
   readonly coin?: number;
@@ -317,7 +328,7 @@ export class PracticeStore {
       if (!sameCoins(coinSums(coins.get(no) ?? []), state.coins))
         throw new Error(`practice account ${no} does not add up: its entries and its coins differ`);
       this.versions.set(no, whole(r, 'version'));
-      this.snapshots.set(no, { booked: state.booked, coins: new Map(state.coins) });
+      this.snapshots.set(no, { booked: state.booked, coins: new Map(state.coins), ownMargins: ownMarginsOf(state) });
       this.seqs.delete(no);
       return state;
     });
@@ -332,7 +343,7 @@ export class PracticeStore {
   open(owner: string, at: Date): AccountState {
     const state = this.atomic(() => this.opened(newAccount(this.nextNo(), owner, at)));
     this.versions.set(state.no, 0);
-    this.snapshots.set(state.no, { booked: ZERO, coins: new Map() });
+    this.snapshots.set(state.no, { booked: ZERO, coins: new Map(), ownMargins: new Map() });
     this.seqs.set(state.no, { entry: 0, coin: 0, fill: 0 });
     this.forgetLists(state.no);
     return state;
@@ -603,7 +614,7 @@ export class PracticeStore {
 
   private snapshotFromDb(no: number): AccountSnapshot {
     const before = stateOf(text(this.row('SELECT state FROM accounts WHERE no = ?', no), 'state'));
-    return { booked: before.booked, coins: coinSums([], before.coins) };
+    return { booked: before.booked, coins: coinSums([], before.coins), ownMargins: ownMarginsOf(before) };
   }
 
   commit(change: Change): void {
@@ -748,6 +759,20 @@ export class PracticeStore {
         l.startedAt.getTime(),
         freeze(l),
       );
+    // Whatever moved it: a trade, an hour of funding, a late one, or the person. So a replay starts with what really stood there.
+    const ownMargins = ownMarginsOf(state);
+    for (const [symbol, { size, margin }] of ownMargins) {
+      const was = before.ownMargins.get(symbol);
+      if (was?.size === size && was.margin === margin) continue;
+      this.run(
+        'INSERT INTO own_margins (account, symbol, at, size, margin) VALUES (?, ?, ?, ?, ?) ON CONFLICT (account, symbol, at) DO UPDATE SET size = excluded.size, margin = excluded.margin',
+        no,
+        symbol,
+        at,
+        size.toString(),
+        margin.toString(),
+      );
+    }
     for (const c of change.marginChanges)
       this.run('INSERT INTO margin_changes (account, nonce, body) VALUES (?, ?, ?)', no, c.nonce, freeze(c));
     for (const [builder, amount] of change.builderEarned) {
@@ -769,7 +794,7 @@ export class PracticeStore {
       );
     if (change.point) this.point(no, at, change.point);
     return {
-      snapshot: { booked: state.booked, coins: nextCoins },
+      snapshot: { booked: state.booked, coins: nextCoins, ownMargins },
       seqs: {
         ...(entrySeq === undefined ? {} : { entry: entrySeq }),
         ...(coinSeq === undefined ? {} : { coin: coinSeq }),
@@ -829,6 +854,13 @@ export class PracticeStore {
       total = add(total, BigInt(text(r, 'amount')));
     }
     return total;
+  }
+
+  /** What a position on its own margin held right before `beforeMs`. Null: nothing was written down for it by then. */
+  ownMarginBefore(no: number, symbol: string, beforeMs: number): OwnMargin | null {
+    const sql = 'SELECT size, margin FROM own_margins WHERE account = ? AND symbol = ? AND at < ? ORDER BY at DESC LIMIT 1';
+    const r = this.row(sql, no, symbol, beforeMs);
+    return r ? { size: BigInt(text(r, 'size')), margin: BigInt(text(r, 'margin')) } : null;
   }
 
   fundings(no: number, since: number): readonly UserVenueFundingPayment[] {

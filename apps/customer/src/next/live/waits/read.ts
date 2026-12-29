@@ -9,6 +9,7 @@ import type { WaitAsk, WaitLook, When } from '../../plug/waits';
 import { called, names, say } from '../say/reader';
 import { ONE, abs, div, mul, num, parse, posOf, text, toStep, usd, ZERO, type Amount, type Look, type Mine } from '../say/seen';
 import { coinOf } from '../orders/words';
+import { happensAt } from './happens';
 import { actWords, waitsFor } from './words';
 
 /** When the candle of now ends. */
@@ -397,12 +398,6 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
     problem: null,
     next: [],
   };
-}
-
-/** The price it happens at. A candle may close beyond a line that the price is past already: then the best anybody can say is the price now. */
-export function happensAt({ is, way, price }: When, mark: Amount | null): Amount {
-  const line = parse(price);
-  return is === 'close' && mark !== null && (way === 'up' ? mark > line : mark < line) ? mark : line;
 }
 
 /** The dollars of it, in one line. */

@@ -1,0 +1,75 @@
+import { expect, it } from 'vitest';
+import { charts, deskAt, desksOn, filled, first, kinds, knows, pinned, read, ready, save, written, WORKSPACES } from './desks';
+import { groups, ids, stand } from './layout';
+
+// A repeated group key draws two charts in one space. A fold can hide the order or the risk numbers.
+it.each([
+  [6087, 1652],
+  [5112, 1378],
+  [5112, 1228],
+  [3000, 920],
+  [2242, 1227],
+  [1702, 918],
+])('keeps the three workspaces usable at %i by %i', (w, h) => {
+  for (const name of WORKSPACES) {
+    const desk = ready(name, w, h, kinds),
+      { tree, boxes } = desk;
+    const places = stand(tree, { x: 0, y: 0, w, h }, knows(boxes, kinds)).groups;
+    expect(places.size).toBe(groups(tree).length);
+    expect(ids(tree).sort()).toEqual(Object.keys(boxes).sort());
+    for (const g of groups(tree)) {
+      const r = places.get(g.g)!;
+      expect(r.w + r.x).toBeLessThanOrEqual(w);
+      expect(r.h + r.y).toBeLessThanOrEqual(h);
+      const min = knows(boxes, kinds)(g.on).least;
+      expect(r.w).toBeGreaterThanOrEqual(min.w);
+      expect(r.h).toBeGreaterThanOrEqual(min.h);
+    }
+    const shown = groups(tree).map((g) => boxes[g.on]!.kind);
+    expect(shown).toEqual(expect.arrayContaining(['chart', 'ticket', name === 'scan' ? 'scanner' : 'exposure']));
+    if (name === 'execution' && w >= 3000) {
+      expect(shown).toEqual(expect.arrayContaining(['book', 'trades', 'positions', 'orders', 'scanner', 'history', 'watchlist']));
+      expect(ids(tree)).toContain('funding1');
+      if (w >= 5000) expect(shown).toContain('funding');
+      const ticket = places.get('ticket')!;
+      expect(ticket.x).toBeGreaterThan(w * 0.45);
+      expect(ticket.x).toBeLessThan(w * 0.61);
+      expect(places.get('risk')!.x).toBe(places.get('book')!.x);
+    }
+  }
+});
+
+// The ticket and its three timeframes must stay on the same market when the previous one moves into a smaller chart.
+it('switches the active market and keeps six independent comparisons', () => {
+  const d = ready('execution', 6087, 1652, kinds);
+  const top = ['BTC', 'ETH', 'SOL', 'HYPE', 'ZEC', 'XRP', 'GOLD'];
+  const a = filled(d, { main: 'BTC', top }),
+    b = filled(d, { main: 'ETH', top, was: a.boxes });
+  for (const x of [a, b]) {
+    const all = charts(x).map((id) => x.boxes[id]!);
+    expect(all.filter((c) => c.link === 1).map((c) => c.chosen)).toEqual([{ step: '1m' }, { step: '15m' }, { step: '4h' }]);
+    expect(x.boxes['ticket1']!.link).toBe(1);
+    expect(
+      all
+        .filter((c) => c.link === 0)
+        .map((c) => c.market)
+        .sort(),
+    ).toEqual(top.filter((c) => c !== (x === a ? 'BTC' : 'ETH')).sort());
+  }
+});
+
+// Existing shortcuts and hand-edited widths must survive a reload and moving the window between screens.
+it('remembers independent edits without replacing a saved desk', () => {
+  const start = { ...first(), on: 'execution' };
+  const edit = (w: number, h: number, step: string) => {
+    const d = deskAt(desksOn(start), w, h, kinds);
+    d.boxes['chart1']!.chosen = { step };
+    return d;
+  };
+  const saved = save(save(start, 'ultra', edit(5112, 1378, '5m')), 'laptop', edit(1702, 918, '1h'));
+  const { desks, hurt } = read(JSON.parse(JSON.stringify(written(saved))), kinds);
+  expect(hurt).toBeNull();
+  expect(deskAt(desksOn(desks), 5112, 1228, kinds).boxes['chart1']!.chosen).toEqual({ step: '5m' });
+  expect(deskAt(desksOn(desks), 1702, 918, kinds).boxes['chart1']!.chosen).toEqual({ step: '1h' });
+  expect(pinned(desks, null, true).map((s) => s.id)).toEqual(['trading', 'focus', ...WORKSPACES]);
+});

@@ -7,13 +7,14 @@ import { still } from '../../base/still.ts';
 import { useCovered } from '../../base/veil.ts';
 import { countedIn } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Bill, Dec, Live } from '../../plug.ts';
 import type { Move, Where } from '../../plug/money.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import { shareText, useShares } from '../columns/home.tsx';
-import { Sign, cash, useKnown, usable, usePlug, when } from '../columns/kit.tsx';
+import { Sign, cash, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
-import { NOT_SAID, usePlaces, leavesOf, useAllLeaves } from '../columns/leaves.ts';
+import { NOT_SAID, heldName, usePlaces, leavesOf, useAllLeaves } from '../columns/leaves.ts';
 import { Unread, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf } from '../columns/outcome.ts';
 import { known } from '../columns/trail.ts';
@@ -30,6 +31,8 @@ const WHERE: Record<Where, readonly [string, string]> = {
   spending: ['Spending', 'card'],
 };
 const USABLE: Record<Where, string> = { wallet: 'in wallet', trading: 'in trading', spending: 'to spend' };
+const HELD_IN: Record<Where, string> = { wallet: 'held in wallet', trading: 'held in trading', spending: 'held in Spending' };
+const lower = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
 const FaceOf = ({ m }: { m: Move }): JSX.Element => (
   <Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />
 );
@@ -466,6 +469,17 @@ export function MoneyRoom(): JSX.Element {
       .filter((p) => !p.aside)
       .map((p) => ({ where: p.where, amount: leavesOf(p, gaps).amount })),
     ready = says.flatMap((x) => (x.amount !== null && cmp(x.amount, '0') > 0 ? [[x.where, x.amount] as const] : [])),
+    /** What is there and can't leave, under the laptop's own names. Of a place that nobody could read, or whose limit nobody said, that is told below. */ held =
+      places
+        .filter((p) => !p.aside && p.read !== 'unknown')
+        .flatMap((p) =>
+          p.stuck
+            .filter((x) => x.why !== 'check' && cmp(x.amount, '0.01') >= 0)
+            .map((x) => {
+              const name = heldName(p, x.why);
+              return { id: `${p.where}-${x.why}-${x.words}`, amount: x.amount, words: name ? lower(name) : HELD_IN[p.where] };
+            }),
+        ),
     /** Its money is there, and only what may leave of it was not said. */ unsaid = says.filter(
       (x) => x.amount === null && places.some((p) => p.where === x.where && p.read !== 'unknown'),
     ),
@@ -502,11 +516,16 @@ export function MoneyRoom(): JSX.Element {
       >
         {lost ? (
           <span>It can’t be read right now</span>
-        ) : ready.length || unread.length || unsaid.length ? (
+        ) : ready.length || held.length || unread.length || unsaid.length ? (
           <>
             {ready.map(([w, v]) => (
               <span key={w}>
-                {usable(v)} {USABLE[w]}
+                {cash(v)} {USABLE[w]}
+              </span>
+            ))}
+            {held.map((x) => (
+              <span key={x.id}>
+                {cash(x.amount)} {x.words}
               </span>
             ))}
             {unread.map((p) => (
@@ -520,6 +539,7 @@ export function MoneyRoom(): JSX.Element {
           ' '
         )}
       </Lead>
+      <KeepUsual plug={plug} />
       <Presses />
       {waits.length ? (
         <Pane className="warm" needs label="Needs you">
@@ -567,7 +587,12 @@ export function MoneyRoom(): JSX.Element {
             mid={
               <span className="fill">
                 <i
-                  style={{ width: !p.aside && byPlace.has(p.where) && cmp(p.value, '0') > 0 ? `max(1.5%, ${byPlace.get(p.where)})` : 0 }}
+                  style={{
+                    width:
+                      !p.aside && byPlace.has(p.where) && cmp(p.value, '0') > 0
+                        ? `max(1.5%, ${byPlace.get(p.where)!.replace('<', '')})`
+                        : 0,
+                  }}
                 />
               </span>
             }

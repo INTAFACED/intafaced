@@ -1,5 +1,5 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
-import { alertSubtext } from '../../base/alerts.ts';
+import { alertSubtext, hasPlace, isOpen } from '../../base/alerts.ts';
 import { openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
@@ -14,6 +14,7 @@ import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
 import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
+import { startsAt, stopFor } from '../../base/their-stop.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
 import type { Bill, Book, Dec, Draft, Live, MarketId, Preview, Problem, Quote } from '../../plug.ts';
@@ -194,7 +195,8 @@ export function TradeForm({
     hasSafeTarget = Boolean(safeOn && safeSetting?.target && cmp(safeSetting.target, '0') > 0),
     safeOrBillsUnread =
       (Boolean(plug.bills) && billsFeed.is !== 'known') || (safeOn && Boolean(plug.safeMoney) && safeSettingFeed.is !== 'known'),
-    mark = known(useLive(plug.quote(market)))?.mark,
+    quote = known(useLive(plug.quote(market))),
+    mark = quote?.mark,
     all = useMarks(a);
   useKnown(plug.previewChanges);
   useKnown(hasBills || hasSafeTarget ? plug.money?.places : undefined);
@@ -223,7 +225,7 @@ export function TradeForm({
   const [when, wait] = useState<When>(waits ? 'at' : 'now'),
     [rest, lay] = useState<string>(waits ?? ''),
     /** What it waits for. */ limit = when === 'at' ? good(rest) : null,
-    from = limit ?? mark,
+    /** What its stop and its target are counted from. */ from = limit ? startsAt(side, limit, quote) : mark,
     {
       same,
       against,
@@ -257,7 +259,7 @@ export function TradeForm({
         : typedTarget === null
           ? 'target'
           : null,
-    stopAt = less || stop === 'none' ? 'none' : typedStop === undefined ? (same?.stop?.trigger ?? offer) : typedStop,
+    stopAt = less || stop === 'none' ? 'none' : typedStop === undefined ? (stopFor(same?.stop?.trigger, side, limit) ?? offer) : typedStop,
     targetAt = less ? null : typedTarget === undefined ? (same?.target?.trigger ?? null) : typedTarget;
   // While it only makes that one smaller it can do nothing else: a price that dips a moment later never turns it into a trade of its own, without a stop.
   const how = limit ? { kind: 'limit' as const, price: limit } : { kind: 'market' as const },
@@ -286,7 +288,9 @@ export function TradeForm({
     trouble = worst(v?.problems),
     asks = useStepOf(trouble),
     ready = !!draft && trouble?.weight !== 'stops',
-    hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
+    // What is open in this market already can go with it: a new order adds to that.
+    besides = positions?.filter((p) => p.market !== market),
+    hasContext = !!besides?.length || hasBills || hasSafeTarget || safeOrBillsUnread,
     sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
     impactNotice =
       !less && !blocked && !unread && trouble?.weight !== 'stops'
@@ -564,7 +568,7 @@ export function TradeForm({
       <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={asks}>
         {draft || unread || blocked ? <Fresh market={market}>Review</Fresh> : 'Type how much'}
       </Press>
-      {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} least={mostLost(account)} /> : null}
+      {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} least={mostLost(account, market, besides)} /> : null}
       <TradeCard market={market} a={a} quiet />
       {a ? <Usual a={a} /> : null}
     </Form>
@@ -1080,7 +1084,7 @@ function One({
     none = useNoneInTrading(a?.symbol ?? id),
     it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
     dangers = useKnown(plug.dangers),
-    held = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
+    positions = useKnown(plug.positions),
     usual = useKnown(plug.daily?.board)?.rows[id]?.usual,
     days = share && usual && Number(usual) ? Number(share) / Number(usual) : null;
   useShown({
@@ -1210,7 +1214,7 @@ function One({
       <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={stepOf(trouble)}>
         <Fresh market={market}>{action}</Fresh>
       </Press>
-      {a && p.value ? <Could a={a} worth={p.value} short={!up} least={p.coin ? null : mostLost(account, held)} /> : null}
+      {a && p.value ? <Could a={a} worth={p.value} short={!up} least={p.coin ? null : mostLost(account, market, positions)} /> : null}
       {p.coin ? null : <TradeCard market={market} a={a} quiet />}
       {a ? <Usual a={a} /> : null}
     </>
@@ -1316,7 +1320,7 @@ function Behind({
         wrong={trouble?.weight === 'stops'}
         under={
           <>
-            <span>{own ? `${cash(own.most)} ${adds ? 'free' : 'can come out'}` : ' '}</span>
+            <span>{own ? `${gets(own.most)} ${adds ? 'free' : 'can come out'}` : ' '}</span>
             <span>{ends.after ? `Liquidation then ${farOf(ends.after)}` : ''}</span>
           </>
         }
@@ -1348,8 +1352,8 @@ function Behind({
           <Tell name="In this trade" was={cash(own.before.margin)}>
             {cash((own.after ?? own.before).margin)}
           </Tell>
-          <Tell name="Free to use" was={cash(own.before.free)}>
-            {cash((own.after ?? own.before).free)}
+          <Tell name="Free to use" was={gets(own.before.free)}>
+            {gets((own.after ?? own.before).free)}
           </Tell>
           {adds ? null : <Tell name="The exchange wants kept">{cash(own.keeps)}</Tell>}
         </div>
@@ -1373,7 +1377,9 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     [text, set] = useState<string | null>(at ?? null),
     [note, write] = useState(''),
     [said, tell] = useState<{ words: string; good: boolean } | null>(null),
-    [took, gone] = useState(false);
+    [took, gone] = useState(false),
+    [saves, save] = useState(false),
+    /** Counts what is typed, so that a late answer about another price doesn't stand under this one. */ typed = useRef(0);
   const by = (x: number): Dec => (mark && m ? toStep(mul(mark, String(1 + x), 'half-up'), m.priceStep(mark), 'half-up') : ''),
     offer = useRef(''),
     value = text ?? (offer.current ||= by(0.05)),
@@ -1383,6 +1389,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     stands = !!said?.good && !took,
     door = useDoor(),
     put = (v: string): void => {
+      typed.current += 1;
       set(v);
       tell(null);
       gone(false);
@@ -1390,14 +1397,17 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
   useShown({
     lines: [
       ...others(all),
-      ...(price && !stands ? [{ id: 'new:alert', price, word: 'Tell me', kind: 'new' as const, bright: true, drag: put }] : []),
+      ...(price && !stands && !saves ? [{ id: 'new:alert', price, word: 'Tell me', kind: 'new' as const, bright: true, drag: put }] : []),
     ],
   });
   const go = async (): Promise<void> => {
     if (door) return door.start();
-    if (!price || look?.problem || !plug.daily) return;
+    if (!price || look?.problem || !plug.daily || saves) return;
     gone(false);
-    const r = await plug.daily.alerts.make({ market, price, note: note.trim() || null });
+    tell(null);
+    save(true);
+    const asked = typed.current,
+      r = await plug.daily.alerts.make({ market, price, note: note.trim() || null }).finally(() => save(false));
     if (!('refused' in r)) {
       const { alerts } = plug.daily;
       did(plug, {
@@ -1416,6 +1426,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
         },
       });
     }
+    if (!('refused' in r) && typed.current !== asked) return;
     tell(
       'refused' in r
         ? { words: r.words, good: false }
@@ -1426,6 +1437,8 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     );
   };
   const drop = async (x: Alert): Promise<void> => {
+    // "You hear from us" doesn't stay beside an alert that is being taken away.
+    tell(null);
     const { alerts } = plug.daily!,
       r = await alerts.remove(x.id),
       name = `the alert on ${baseOf(plug, x.market)}`;
@@ -1493,13 +1506,19 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
       {look?.problem && !said ? <Say warn>{look.problem}</Say> : null}
       {door ? (
         <Say>Sign in first. An alert is kept with your account.</Say>
-      ) : said ? (
-        <Say warn={!said.good} lead={said.good}>
-          {said.words}
-        </Say>
-      ) : null}
-      <Press press={() => void go()} off={!price || !!look?.problem || stands} step={door}>
-        {stands ? 'It is set' : 'Set it'}
+      ) : (
+        <div role="status" className="alert-said">
+          {saves ? (
+            <Say>Being saved. It doesn’t watch yet.</Say>
+          ) : said ? (
+            <Say warn={!said.good} lead={said.good}>
+              {said.words}
+            </Say>
+          ) : null}
+        </div>
+      )}
+      <Press press={() => void go()} off={!price || !!look?.problem || stands || saves} step={door}>
+        {saves ? 'Being saved…' : stands ? 'It is set' : 'Set it'}
       </Press>
       {alerts?.watched === 'while open' ? <Say>We watch only while this page is open.</Say> : null}
       {mine.length ? (
@@ -1507,13 +1526,12 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
           {mine.slice(0, 16).map((x) => {
             const b = baseOf(plug, x.market),
               k = marketsBy(plug).get(x.market) ?? null,
-              on = x.state === 'watching',
+              on = hasPlace(x),
               more = alertSubtext(x);
             return (
               <Line
                 key={x.id}
-                press={() => void drop(x)}
-                title="Take it away"
+                {...(isOpen(x) ? {} : { press: () => void drop(x), title: 'Take it away' })}
                 warn={x.state === 'blind'}
                 face={<Face of={b} share={k?.group === 'stock'} />}
                 name={

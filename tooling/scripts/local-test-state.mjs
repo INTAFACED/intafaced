@@ -29,6 +29,7 @@ export function localPgOsUser(env = process.env, uid = process.getuid?.()) {
 
 import { localStackState } from './local-test-facts.mjs';
 import { profileOff } from './local-stack-profile.mjs';
+import { builtFileOf } from './one-file.mjs';
 
 export { localStackState };
 
@@ -63,8 +64,40 @@ export function processRecordMatches(record, actual) {
   );
 }
 
+/**
+ * What `ps` would say of a process, from the files it reads itself. A start looks sixty times, and each `ps` held everything else up
+ * for 10 ms. Undefined where these files don't tell (another system, a process that has ended but isn't cleared away): then `ps` does.
+ */
+function identityFromProc(pid, { platform = process.platform, read = fs.readFileSync } = {}) {
+  if (platform !== 'linux') return undefined;
+  try {
+    const kernelStart = readKernelStart(pid, { platform, read });
+    const command = read(`/proc/${pid}/cmdline`, 'utf8').replace(/\0+$/, '').replaceAll('\0', ' ').trim();
+    if (!kernelStart || !command) return undefined;
+    // Linux counts a process's start in hundredths of a second since the machine's.
+    const bootedAt = Number(/^btime (\d+)$/m.exec(read('/proc/stat', 'utf8'))[1]);
+    return { startedAt: (bootedAt + Math.floor(Number(kernelStart) / 100)) * 1000, command, kernelStart };
+  } catch (err) {
+    return err.code === 'ENOENT' && !fs.existsSync(`/proc/${pid}`) ? null : undefined;
+  }
+}
+
+/** The name and the parent of any process, or null. Undefined where only `ps` can say. */
+export function readProcessParent(pid, { platform = process.platform, read = fs.readFileSync } = {}) {
+  if (platform !== 'linux') return undefined;
+  try {
+    const stat = read(`/proc/${pid}/stat`, 'utf8');
+    const end = stat.lastIndexOf(')');
+    return { name: stat.slice(stat.indexOf('(') + 1, end), parent: Number(stat.slice(end + 2).split(' ')[1]) };
+  } catch {
+    return null;
+  }
+}
+
 export function readProcessIdentity(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 0) return null;
+  const known = identityFromProc(pid);
+  if (known !== undefined) return known;
   const ps = spawnSync('ps', ['-p', String(pid), '-o', 'lstart=,command='], {
     encoding: 'utf8',
     env: { ...process.env, LC_ALL: 'C' },
@@ -141,7 +174,7 @@ export function assertStackOwnership({
             [path.join(marker.repo, 'tooling', 'scripts', 'local-test-stack.mjs'), '__serve-customer'],
           ]
         : [[path.join(marker.repo, 'services', `svc-${name}`, 'dist', 'index.js')]];
-    const args = record?.argv?.slice(1) ?? [];
+    const args = (record?.argv?.slice(1) ?? []).map((arg) => builtFileOf(marker.repo, arg));
     const rustBinary = path.join(marker.repo, 'crates', `svc-${name}`, 'dist', `svc-${name}`);
     const ownBinary = record?.argv?.length === 1 && record.argv[0] === rustBinary;
     const hostEntry = [path.join(marker.repo, 'tooling', 'scripts', 'local-test-host.mjs'), stateDir];

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import type { VenuePosition } from '../../../features/trade/venue-api';
 import { dec } from './amounts';
-import { bareMargin, belowZero, type Held } from './aside';
+import { bareMargin, belowZero, setAside, type Held } from './aside';
 import type { Orders } from './engine';
 import { exchange, type Exchange } from './exchange.testkit';
 
@@ -289,6 +289,42 @@ describe('a trade with its own margin', () => {
     expect(bareMargin(lost, account(even, true))).toBeNull();
     // A result of nothing is in it or not: that is the same.
     expect(bareMargin(position(SOL, '20', '0'), account(even, true))).toBe(dec('20'));
+  });
+});
+
+// Catches: the review of the next order, or of the close, whose "now" doesn't come to the account's worth, because the practice exchange says the margin of
+// such a trade without what the trade stands at.
+describe('beside a trade with its own margin, free and set aside come to what the account is worth', () => {
+  const sums = ({ equity, free, marginUsed }: Reviewed['preview']['before']) => [Number(free) + Number(marginUsed), Number(equity)];
+  it.each(['49000', '51000'])('now and after each review, with the price at %s', async (price) => {
+    const { x, tab } = counting();
+    Object.assign(x.state, { follows: true, practice: true });
+    await press(tab, open(BTC, 'long', '0.4', '40000'));
+    x.alone(BTC, '4000');
+    x.priceTo(BTC, price);
+    const drafts: readonly Draft[] = [
+      open(ETH, 'long', '1', '2000'),
+      { do: 'close', market: BTC, share: '0.5', kind: 'market' },
+      { do: 'close', market: BTC, share: '1', kind: 'market' },
+    ];
+    for (const draft of drafts) {
+      const { before, after } = (await reviewed(tab, draft)).preview;
+      for (const [parts, whole] of [sums(before), sums(after)]) expect(parts).toBeCloseTo(whole!, 9);
+    }
+  });
+
+  it('also where the trades were read a moment after the account', () => {
+    const one = { symbol: BTC, side: 'long', size: '1', margin: '100', unrealisedPnl: '-30.2', marginMode: 'isolated' } as VenuePosition;
+    const held = (free: string, practice: boolean): Held => ({
+      summary: { asset: 'USDC', equity: '1000', free, usedMargin: '100' } as Held['summary'],
+      orders: [],
+      positions: [one],
+      status: { venue: practice ? { practice } : {} },
+    });
+    expect(setAside(held('930', true))).toBe('70');
+    // Nothing is free: how much more is needed than there is stands in the trades alone.
+    expect(setAside(held('0', true))).toBe('69.8');
+    expect(setAside(held('900', false))).toBe('100');
   });
 });
 

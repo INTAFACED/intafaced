@@ -16,7 +16,7 @@ import {
 } from 'react';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
-import { missingSays } from '../../base/aside.ts';
+import { missingSays, worthName } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { COMES_ALONG } from '../../base/command/rows.ts';
@@ -26,7 +26,7 @@ import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import type { Dec, Draft, MarketId, Outcome, Plug, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
 import type { SaleOutcome } from '../../plug/money.ts';
 import { filteredAnswers } from '../../base/known.ts';
-import { shownOpenSums } from '../../base/dollars.ts';
+import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import {
   Face,
   Fact,
@@ -58,6 +58,7 @@ import { Others, Soonest, Stops } from './below.tsx';
 import { MadeOf } from './home.tsx';
 import { marginDone, marginRows } from './margin.ts';
 import { baseOf, coinOf, needs, type Page } from './trail.ts';
+import { useSafeNote } from './alone.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { leave, useHeard } from './left.ts';
@@ -464,6 +465,7 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
   };
   const v = r?.preview,
     sums = shownOpenSums(v),
+    was = shownShort(v?.before ?? NO_SHORT),
     own = v ? marginRows(m, v) : null,
     stop = reviewStop(draft, v),
     target = targetOf(v),
@@ -572,9 +574,9 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
                 <BeforeAfter
                   rows={(
                     [
-                      ['Trading account', v.before.equity, sums.equityAfter],
-                      ['Free to use', v.before.free, sums.freeAfter],
-                      ['Set aside', v.before.marginUsed, sums.marginUsedAfter],
+                      [worthName(v, 'Trading account'), was.equity, sums.equityAfter],
+                      ['Free to use', was.free, sums.freeAfter],
+                      ['Set aside', was.marginUsed, sums.marginUsedAfter],
                     ] as const
                   ).filter(
                     // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
@@ -760,6 +762,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
     turned = useTurned(draft, since),
     now = useStands(draft, out, since ?? at, made, heard),
     waiting = useWaiting(draft, out),
+    safe = useSafeNote(plug),
     again = useAgainAfter(market, r?.did === 'closed' ? r.at : null);
   if (out.result === 'unanswered')
     return (
@@ -866,7 +869,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
             <Row id="waiting" to={{ k: 'sure', draft: waiting.left.cancel }} face={<Sign of="clock" />} name={waiting.left.name} />
           </>
         ) : null}
-        <Others but={draft.do === 'protect' ? market : null} />
+        <Others but={draft.do === 'protect' ? market : null} ended={became === 'closed' ? market : null} />
         {winOffer ? (
           <>
             <Words>{winOffer.words}</Words>
@@ -886,7 +889,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
           ? next('alert', 'bell', 'Tell me at a price', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
           : null}
         {next('next', 'clock', 'What comes next', { k: 'next' })}
-        {!need && now.stands && waiting.none && (market ? clear : every) ? (
+        {!need && now.stands && waiting.none && safe.clear && (market ? clear : every) ? (
           <Words>Nothing else needs you. You can leave it alone.</Words>
         ) : null}
         <Soonest most={rows - 14} ended={became === 'closed' ? market : null} />

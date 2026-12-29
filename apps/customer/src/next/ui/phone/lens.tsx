@@ -193,7 +193,8 @@ export function Lens({ edge = 13, sheet = false, covered = false }: { edge?: num
       r = parseFloat(s.borderTopLeftRadius) || 0;
       low = parseFloat(s.borderBottomLeftRadius) ? 0 : LOW;
     };
-    const draw = (now: number): void => {
+    /** `with_`: in the liquid's own frame, which comes only every few frames. */
+    const draw = (now: number, with_ = false): void => {
       raf = 0;
       if (!shown.liquid) return;
       // Let the sheet open before spending a frame on its first reflection.
@@ -208,7 +209,7 @@ export function Lens({ edge = 13, sheet = false, covered = false }: { edge?: num
         if (styleDirty) readRadius();
       }
       // Where a device can't keep up, the light in the glass skips pictures before the page does. The last one is always drawn.
-      if (!sheet && gap > 40 && gap < 400 && rest < 2) {
+      if (!with_ && !sheet && gap > 40 && gap < 400 && rest < 2) {
         rest++;
         next();
         return;
@@ -226,7 +227,11 @@ export function Lens({ edge = 13, sheet = false, covered = false }: { edge?: num
       if (now < until) next();
     };
     const next = (): void => {
-        raf ||= requestAnimationFrame(draw);
+        raf ||= requestAnimationFrame((now) => draw(now));
+      },
+      told = (now?: number): void => {
+        if (now === undefined || raf) next();
+        else draw(now, true);
       },
       moved = (): void => {
         fresh = true;
@@ -253,7 +258,7 @@ export function Lens({ edge = 13, sheet = false, covered = false }: { edge?: num
       };
     const o = new ResizeObserver(resized);
     o.observe(box);
-    shown.heard.add(next);
+    shown.heard.add(told);
     addEventListener('resize', resized);
     for (const k of ['transitionrun', 'transitionend', 'transitioncancel'] as const) box.addEventListener(k, runs);
     box.addEventListener('touchstart', touch, { passive: true });
@@ -263,7 +268,7 @@ export function Lens({ edge = 13, sheet = false, covered = false }: { edge?: num
     return () => {
       cancelAnimationFrame(raf);
       o.disconnect();
-      shown.heard.delete(next);
+      shown.heard.delete(told);
       removeEventListener('resize', resized);
       for (const k of ['transitionrun', 'transitionend', 'transitioncancel'] as const) box.removeEventListener(k, runs);
       box.removeEventListener('touchstart', touch);

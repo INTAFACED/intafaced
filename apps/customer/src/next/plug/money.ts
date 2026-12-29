@@ -11,7 +11,7 @@
  * | Where does it lie? | `money.places`, one for each `Holding.where` |
  * | What can a new trade use? | `account.free` |
  * | What may leave? | `Place.mayLeave`, and all together `money.mayLeave` |
- * | Why not all of it? | `Place.stuck`. `value` is `mayLeave` plus everything in `stuck` |
+ * | Why not all of it? | `Place.stuck`. `value` is `mayLeave` plus everything in `stuck`, to the cent (see `Place`) |
  * | How much can I type here? | `Way.most`. `Place.mayLeave` is worked out from the same ways, so a headline can't promise what a form refuses |
  * | Where is my money now? | `money.moves`: every move from the first second to the last, and where the money is |
  * | What does it cost, what arrives? | Before: `MoneyPreview`. After: `Move`. Both say what lands, not only what leaves |
@@ -50,8 +50,9 @@ export interface StuckPart {
   free: { words: string; draft: Draft } | null;
 }
 /**
- * One place, in dollars and whole cents as they are written. `value` = `mayLeave` + the sum of `stuck`, always, and the places come to
- * `account.everything` to the cent, together with what is on its way.
+ * One place, in dollars and whole cents as they are written. `value` = `mayLeave` + the sum of `stuck`, and the places come to `account.everything`
+ * to the cent, together with what is on its way. `mayLeave` is rounded down, as in the form. The part of a cent that this leaves stands with what
+ * is held. Where nothing is held that could take it, `value` alone has it, and is mostly a cent more than its parts, never more than three.
  */
 export interface Place {
   where: Where;
@@ -537,6 +538,8 @@ export interface Money {
   ways: Live<readonly Way[]>;
   /** Open ones first, then the newest. */
   moves: Live<readonly Move[]>;
+  /** Those of them that came into trading or left it, without waiting for years of trades. Known only while no list behind them is missing. */
+  crossed?: Live<readonly Move[]>;
   move(id: string): Live<Move | null>;
   /** Everybody they sent money to, the last one first, then those they only named: `times` 0 and `lastSent` null. */
   people: Live<readonly Somebody[]>;
@@ -566,6 +569,8 @@ export interface Money {
   trades?: Live<readonly Trade[]>;
   /** Trades that ended in the same time and aren't in `trades`: the exchange no longer lists all of them, so nobody knows what they came to. The sums hold the part that is listed. */
   untold?: Live<readonly { market: MarketId; at: Time }[]>;
+  /** There were trades older than all of these: the exchange lists only so many fills of an account. Left out: nobody says so. */
+  cut?: Live<boolean>;
   /** The same ask gives the same live value, so call it as often as you draw. */
   activity(ask?: ActivityAsk): Live<Activity> & { older(): Promise<boolean> };
   statements: Live<readonly Statement[]>; // newest first

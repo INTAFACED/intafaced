@@ -1,4 +1,6 @@
 /** The few pieces every page is made of: a head, a section, a row, a field, a button. All stand on the same lines, 25 px apart. */
+import { dayOf, type DayMove } from '../../base/day.ts';
+import { DaySpan, NyMark } from '../../base/day-words.tsx';
 import { dateWords } from './locale.ts';
 import {
   createContext,
@@ -12,7 +14,7 @@ import {
   type JSX,
   type ReactNode,
 } from 'react';
-import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
+import { abs, cmp, isDec, places, round, sign, toPixel } from '../../base/dec.ts';
 import { useBoxAhead, type Box } from '../../base/boxes-ahead.tsx';
 import { farTold, waitingSize } from '../../base/distance.ts';
 import { freeAt, freeIn, modeIn } from '../../base/free-in.ts';
@@ -204,18 +206,19 @@ export const costOf = (n: Need): string =>
   n.cost
     ? `${cash(n.cost)}${n.when ? ` ${n.when}` : ''}`
     : (n.says ?? (n.market ? 'What that can cost isn’t known right now' : 'It stays where it is until then'));
-/** An amount of a coin, in at most `most` figures: nobody reads the eighth digit in a list. */
+/** Up to this many figures an amount always stands whole, however little room its list asked for: a trade of 0.00998 BTC never reads 0.0099. */
+const WHOLE = 8;
+/** An amount of a coin. A longer one keeps about `most` figures and ends in "…", so that what is left of it is never read as the amount. */
 export function many(of: Dec, most = 6): string {
   const a = seen(of);
   if (a === null) return '–';
-  // a tiny amount keeps its first two digits: it is never shown as none
   const [w = '0', d = ''] = abs(a).split('.'),
-    keep = Math.max(
-      0,
-      Math.min(d.length, w === '0' && /[1-9]/.test(d) ? Math.max(most, d.search(/[1-9]/) + 2) : most - (w === '0' ? 0 : w.length)),
-    );
-  const cut = round(a, Math.min(18, keep), 'floor').split('.');
-  return `${cut[0]!.replace('-', '−').replace(/\B(?=(\d{3})+$)/g, ',')}${cut[1] ? `.${cut[1]}` : ''}`;
+    whole = `${sign(a) < 0 ? '−' : ''}${w.replace(/\B(?=(\d{3})+$)/g, ',')}`,
+    before = w === '0' ? 0 : w.length;
+  if (!d || before + d.length <= Math.max(most, WHOLE)) return d ? `${whole}.${d}` : whole;
+  // a tiny amount keeps its first two digits: it is never shown as none. One decimal always stays, or "…" would read as more thousands.
+  const keep = Math.max(1, most - before, before ? 0 : d.search(/[1-9]/) + 2);
+  return keep < d.length ? `${whole}.${d.slice(0, keep)}…` : `${whole}.${d}`;
 }
 /** A waiting order on a chart, in a list or in the answer to a question. */
 export const waitingOrder = (o: Order): string => `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(waitingSize(o))}`;
@@ -230,6 +233,18 @@ export const priced = (m: Market | null, of: Dec | null | undefined): string => 
   const p = seen(of);
   return p === null || !m ? '–' : f.price(p, m.priceStep(p));
 };
+/** The same writing for a price that something waits at. One with more digits than the market's step keeps them all, so it is never another price. */
+export const waitsAt = (m: Market, of: Dec): string => {
+  const p = seen(of);
+  if (p === null) return '–';
+  const step = m.priceStep(p);
+  return f.price(p, places(p) > places(step) ? p : step);
+};
+/** `unread`: what stands there until the market is read. */
+export function WaitsAt({ market, at, unread = at }: { market: MarketId; at: Dec; unread?: string }): JSX.Element {
+  const m = useMarket(market);
+  return <>{m ? waitsAt(m, at) : unread}</>;
+}
 const two = (n: number): string => String(n).padStart(2, '0');
 export const hour = (at: number): string => {
   const d = new Date(at);
@@ -260,9 +275,32 @@ export const Price = memo(function Price({ id, live }: { id: MarketId; live?: bo
     m = useMarket(id);
   return <span>{p ? priced(m, p) : p === undefined ? '…' : '–'}</span>;
 });
-export const Moved = memo(function Moved({ id, live }: { id: MarketId; live?: boolean }): JSX.Element {
-  const p = quoteOf(id, live, (q) => q.change24h);
-  return <span className={tone(p, 4)}>{p ? pct(p) : '–'}</span>;
+/** Both parts of one reading, so that a figure never stands under the label of another. */
+export function useDay(id: MarketId, live?: boolean): DayMove {
+  const k = quoteOf(id, live, (q) => {
+      const { move, closed } = dayOf(q);
+      return `${move ?? ''}|${closed ?? ''}`;
+    }),
+    [move, closed] = (k ?? '|').split('|');
+  return { move: move || null, closed: closed ? Number(closed) : null };
+}
+export const Moved = memo(function Moved({ id, live, hangs }: { id: MarketId; live?: boolean; hangs?: boolean }): JSX.Element {
+  const { move, closed } = useDay(id, live);
+  return (
+    <span className={tone(move, 4)}>
+      {move ? pct(move) : '–'}
+      <NyMark closed={closed} hangs={hangs} />
+    </span>
+  );
+});
+/** The same where its label stands beside it: "+0.65% in 24h", and for a share "since NY close". */
+export const MovedIn = memo(function MovedIn({ id, live, places }: { id: MarketId; live?: boolean; places?: number }): JSX.Element {
+  const { move, closed } = useDay(id, live);
+  return (
+    <>
+      <span className={tone(move, 4)}>{move ? pct(move, places) : '–'}</span> <DaySpan closed={closed} else="in 24h" />
+    </>
+  );
 });
 /** How far the price has to go until there. */
 export const Away = memo(function Away({ id, to }: { id: MarketId; to: Dec }): JSX.Element {
@@ -287,20 +325,10 @@ export const Since = memo(function Since({ id, from }: { id: MarketId; from: Dec
   return <span className={c ? (c > 0 ? 'up' : 'down') : ''}>{c === null || c === undefined ? '–' : pct(String(c))}</span>;
 });
 /** How long until then, never like a time on the clock: "in 3 min". */
+export const leftWords = (ms: number): string =>
+  ms <= 0 ? 'now' : ms < 60_000 ? `in ${Math.ceil(ms / 1000)} s` : ms < 3_600_000 ? `in ${Math.ceil(ms / 60_000)} min` : `in ${long(ms)}`;
 export function Left({ to }: { to: number }): JSX.Element {
-  const now = useNow(1000),
-    ms = to - now;
-  return (
-    <span>
-      {ms <= 0
-        ? 'now'
-        : ms < 60_000
-          ? `in ${Math.ceil(ms / 1000)} s`
-          : ms < 3_600_000
-            ? `in ${Math.ceil(ms / 60_000)} min`
-            : `in ${long(ms)}`}
-    </span>
-  );
+  return <span>{leftWords(to - useNow(1000))}</span>;
 }
 
 // ---- the pieces

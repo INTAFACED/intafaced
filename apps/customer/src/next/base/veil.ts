@@ -22,7 +22,10 @@ const OPEN = ['[data-open]', 'textarea', 'script', 'style', ...COPIED, ...STAYS_
 /** What somebody hears or sees of an element besides its text. */
 const SAID = ['aria-label', 'aria-valuetext', 'title', 'placeholder'] as const;
 
-const FIGURE = String.raw`\d(?:[\d,]*\d)?(?:\.\d+)?`;
+/** An amount too long to stand whole ends in "…" behind its decimals (`many` in ui/columns/kit.tsx), and is covered like any other. */
+const FIGURE = String.raw`\d(?:[\d,]*\d)?(?:\.\d+…?)?`;
+/** The same beside its coin, also as German answers write it: "3.500,00 USD". */
+const COUNTED = String.raw`(?:\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:\.\d{3}){2,}|${FIGURE})`;
 /** The short name of a coin. Hours, measures, countries and the zones of a clock are written alike and are none. */
 const COIN = String.raw`(?!(?:UTC|GMT|AM|PM|TP|SL|PNL|ROE|APR|APY|MAX|MIN|TOP|OF|US|USA|EU|UK|AI|ETF)\b)(?:[a-z]{0,3}[A-Z][A-Z0-9]{1,11}e?|1INCH|0G|[SWFG])\b`;
 /** Names with a figure of their own: "S&P 500". */
@@ -30,7 +33,7 @@ const NAMED = String.raw`(?<!\b(?:S&P|Tech|Russell|Nikkei|Dow|DAX|Stoxx|Nasdaq|H
 /** Where a figure begins that is no part of a word, a time or an address (`0x12AB…`). */
 const ALONE = String.raw`(?<![\d.,:$/A-Za-z…])(?!0x[\dA-Fa-f])`;
 const MONEY = new RegExp(String.raw`(\$\s?)${FIGURE}[KMBT]?`, 'g');
-const COINS = new RegExp(String.raw`${ALONE}${NAMED}${FIGURE}[KMB]?(?=\s?${COIN})`, 'g');
+const COINS = new RegExp(String.raw`${ALONE}${NAMED}${COUNTED}[KMB]?(?=\s?${COIN})`, 'g');
 /** An amount whose coin is said elsewhere: "0.5 at 1,560", "0.5 done", "Long 0.5", "fee 0.02". A share and how often a trade is lifted ("Long 3×") are none. */
 const SIZES = new RegExp(
   String.raw`${ALONE}${FIGURE}(?=\s(?:at\s[\d$]|done\b|filled\b|is\sstill\sopen))|(?<=\b(?:long|short|buy|sell|bought|sold|fees?)\s)${FIGURE}(?![\d.,]*\s?[×x%])`,

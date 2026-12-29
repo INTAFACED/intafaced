@@ -1,20 +1,21 @@
-import { useReading } from '../first/book.tsx';
+import { useReading } from '../first/reading.tsx';
 /**
  * The markets on Home that aren't this person's own already. Each says why it stands there: something of theirs waits in it, they follow it, it moves
  * far more than it usually does, or it is how the wider world does. Who owns nothing yet sees what $10 would have become.
  */
+import { hasPlace } from '../../base/alerts.ts';
 import { toPixel } from '../../base/dec.ts';
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, MarketId, Plug } from '../../plug.ts';
-import type { Board, PathPoint, Paths } from '../../plug/markets.ts';
+import type { Alerts, Board, PathPoint, Paths } from '../../plug/markets.ts';
 import { Away, Face, Moved, Price, cash, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { Why } from '../columns/state.tsx';
 import { idOf, known } from '../columns/trail.ts';
 import { Item } from './home.tsx';
 import { Fits, Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
-import { Small, type Hand } from './small.tsx';
+import { Small, useSinceTone, type Hand } from './small.tsx';
 
 type Reason = { is: 'alert' | 'order'; market: MarketId; at: Dec } | { is: 'follows' | 'far' | 'ten' } | { is: 'world'; words: string };
 interface Tile {
@@ -85,7 +86,7 @@ function choose(plug: Plug, n: number, mine: ReadonlySet<string>, begins: boolea
       };
     const waits = [
       ...(known(plug.daily?.alerts.read())?.list ?? [])
-        .filter((x) => x.state === 'watching' && !x.on)
+        .filter((x) => hasPlace(x) && !x.on)
         .map((x) => ({ is: 'alert' as const, market: x.market, at: x.price })),
       ...(known(plug.orders.read()) ?? []).flatMap((x) => {
         const at = x.trigger ?? x.price;
@@ -170,9 +171,9 @@ function Chosen({ many: n, mine, begins }: Mine): JSX.Element {
     b = usePart(plug.daily?.board ?? NEVER, (x) => Object.keys(x.rows).length),
     assets = usePart(plug.daily?.assets ?? (NEVER as never), (x: readonly unknown[]) => x.length),
     listed = 'value' in assets ? assets.value : 0,
-    al = usePart(plug.daily?.alerts ?? (NEVER as never), (x: { list: readonly { market: string; state: string }[] }) =>
+    al = usePart(plug.daily?.alerts ?? (NEVER as never), (x: Alerts) =>
       x.list
-        .filter((y) => y.state === 'watching')
+        .filter(hasPlace)
         .map((y) => y.market)
         .sort()
         .join(),
@@ -210,7 +211,9 @@ function Chosen({ many: n, mine, begins }: Mine): JSX.Element {
   if (!list.length)
     return (
       <Pane className="list-empty" label="Markets">
-        <Title press={() => open('', { k: 'markets' })}>Markets</Title>
+        <Title opens="markets" press={() => open('', { k: 'markets' })}>
+          Markets
+        </Title>
         <div className="list">
           <Why
             what="The markets"
@@ -244,6 +247,7 @@ function One({
   const plug = usePlug(),
     a = known(plug.daily?.asset(id).read()),
     m = useMarket(a?.main),
+    ink = useSinceTone(a?.main ?? ''),
     [then, hand] = useState<Hand | null>(null);
   if (!a) return null;
   return (
@@ -256,7 +260,7 @@ function One({
           </b>
           {then ? <span className={then.tone}>{then.change}</span> : <Moved id={a.main} />}
         </span>
-        <Small path={path} m={m} kind="tile" waits={'market' in why ? Number(why.at) : undefined} hand={hand} />
+        <Small path={path} m={m} kind="tile" tone={ink} waits={'market' in why ? Number(why.at) : undefined} hand={hand} />
         <span className="chart-wait">{unavailable ? 'Chart unavailable' : 'Waiting for history'}</span>
         <span className="t-foot">
           {then ? (

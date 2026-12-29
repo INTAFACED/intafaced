@@ -181,7 +181,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
 
     expect(push.sent).toHaveLength(4);
     expect(push.sent[0]?.title).toBe('BTC is near liquidation');
-    expect(push.sent[0]?.body).toBe('BTC is 4.2% from liquidation. That would cost you $4,189.41.');
+    expect(push.sent[0]?.body).toBe('BTC is 4.2% from liquidation. Getting there would cost you $4,189.41.');
     expect(push.sent[1]?.title).toBe('BTC has no auto-close');
     expect(push.sent[1]?.body).toBe('A 10% rise would close your BTC trade, costing $500.');
     expect(push.sent[2]?.title).toBe('BTC auto-sell is partial');
@@ -192,6 +192,67 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(push.sent[1]?.title.toLowerCase()).not.toContain('auto-sell');
     expect(push.sent[3]?.title.toLowerCase()).not.toContain('auto-sell');
     expect(push.sent[3]?.body.toLowerCase()).not.toContain('auto-sell');
+  });
+
+  it('says "up to" for a figure that is the most the trade can take, in every sentence that names one', async () => {
+    const { push, targets, bus } = await setup();
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice-device-token' });
+
+    type Case = readonly [Partial<PayloadOf<'venueUrgentNotice'>>, certain: string, most?: string];
+    const cases: readonly Case[] = [
+      [
+        { danger: 'forced_close', basis: 'liquidation', distancePct: '4.2' },
+        // A sure figure is what the way to that price costs. The most is what the liquidation itself can take.
+        'SOL is 4.2% from liquidation. Getting there would cost you $9,878.88.',
+        'SOL is 4.2% from liquidation. That would cost you up to $9,878.88.',
+      ],
+      [{ danger: 'no_stop' }, 'SOL’s worst day this year would close your trade, costing $9,878.88.'],
+      [{ danger: 'no_stop', basis: 'ten_pct' }, 'A 10% fall would close your SOL trade, costing $9,878.88.'],
+      [{ danger: 'no_stop', basis: 'ten_pct', side: 'short' }, 'A 10% rise would close your SOL trade, costing $9,878.88.'],
+      [
+        { danger: 'part_stop', coveredShare: '40%' },
+        'SOL auto-sell only covers 40%. Its worst day this year would cost you $9,878.88 on the rest.',
+      ],
+      [
+        { danger: 'part_stop', coveredShare: '40%', side: 'short' },
+        'SOL auto-close only covers 40%. Its worst day this year would cost you $9,878.88 on the rest.',
+      ],
+      [
+        { danger: 'part_stop', coveredShare: '40%', basis: 'ten_pct' },
+        'SOL auto-sell only covers 40%. A 10% fall would cost you $9,878.88 on the rest.',
+      ],
+      [
+        { danger: 'part_stop', coveredShare: '40%', basis: 'ten_pct', side: 'short' },
+        'SOL auto-close only covers 40%. A 10% rise would cost you $9,878.88 on the rest.',
+      ],
+      [{ danger: 'late_stop' }, 'SOL auto-sell comes after liquidation. Its worst day this year would cost you $9,878.88.'],
+      [{ danger: 'late_stop', side: 'short' }, 'SOL auto-close comes after liquidation. Its worst day this year would cost you $9,878.88.'],
+      [{ danger: 'late_stop', basis: 'ten_pct' }, 'SOL auto-sell comes after liquidation. A 10% fall would cost you $9,878.88.'],
+      [
+        { danger: 'late_stop', basis: 'ten_pct', side: 'short' },
+        'SOL auto-close comes after liquidation. A 10% rise would cost you $9,878.88.',
+      ],
+    ];
+
+    for (const [i, [over, certain, most = certain.replace('$', 'up to $')]] of cases.entries()) {
+      const notice = { symbol: 'SOL-PERP', coin: 'SOL', cost: '9,878.88', ...over };
+      await bus.publish('venueUrgentNotice', makeUrgent({ ...notice, alertKey: `urgent:exact:${i}`, costIsMost: false }));
+      await bus.publish('venueUrgentNotice', makeUrgent({ ...notice, alertKey: `urgent:most:${i}`, costIsMost: true }));
+      expect(push.sent.slice(-2).map((m) => m.body)).toEqual([certain, most]);
+    }
+  });
+
+  // Catches: "SOL is 0.1% from liquidation" for a trade that is at its liquidation price.
+  it('says that a trade is at its liquidation price, and what that can take where that is known', async () => {
+    const { push, targets, bus } = await setup();
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice-device-token' });
+    const at = { danger: 'forced_close', distancePct: '0' } as const;
+    await bus.publish('venueUrgentNotice', makeUrgent({ ...at, alertKey: 'a', basis: 'liquidation', cost: '300', costIsMost: true }));
+    await bus.publish('venueUrgentNotice', makeUrgent({ ...at, alertKey: 'b', basis: 'unread', cost: null }));
+    expect(push.sent.map((m) => m.body)).toEqual([
+      'BTC is at its liquidation price. That would cost you up to $300.',
+      'BTC is at its liquidation price.',
+    ]);
   });
 
   it('removes dead push subscriptions on upstream 404 or 410 so future notices do not retry them', async () => {

@@ -16,6 +16,7 @@ import {
 } from 'react';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { askMoney } from '../../base/ask-ahead.ts';
+import { phoneAround } from '../../base/phone-around.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
 import { recordedAt, recordedOnPhone } from '../../base/recorded.ts';
 import { isOwn } from '../../places.ts';
@@ -28,19 +29,21 @@ import { Times } from '../columns/times.tsx';
 import { idOf, known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
 import { useArrives } from '../columns/taken.ts';
 import { useOnLayout } from '../columns/kept.ts';
+import { EndsReplay } from '../replay/ends.ts';
 import { useStageKeys } from '../glass/stage-keys.ts';
 import { useTuner } from '../glass/tuner-state.ts';
 import { dealOfPage, pressedIn } from '../columns/landed.ts';
 import { Would, WouldIs } from '../glass/would.ts';
-import { Dock, type Room } from './dock.tsx';
+import { Dock } from './dock.tsx';
+import type { Room } from './dock-rooms.ts';
 import { PhoneHome } from './home.tsx';
-import { Opens, applyOpen, tellOpen, type Any, type Open } from './opens.ts';
+import { Opens, afterPicture, applyOpen, tellOpen, type Any, type Open } from './opens.ts';
 import { Pin } from './pin.tsx';
 import { Pool } from './pool.tsx';
 import type { Sheet, SheetProps } from './sheet.tsx';
 import { depthOf, rest } from './slide.ts';
 import { TenRoom, type TenPart } from './ten/way.ts';
-import { light, pressed } from './touch.ts';
+import { byFinger, light, pressed, staysLit } from './touch.ts';
 import './phone.css';
 // Under a name of its own: one file for the Mac and the phone would be loaded before the styles of both, and their resets would take every button away.
 import './press.css';
@@ -128,36 +131,52 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   const live = stack.filter((x) => !x.out);
   const all = useRef(stack);
   all.current = stack;
+  /** A page a finger opened, which comes after the picture in which its press is lit. Whatever else happens to the sheets happens after it. */
+  const due = useRef<{ off(): void; come(): void } | null>(null);
+  const settle = useCallback((): void => due.current?.come(), []);
+  useEffect(() => () => due.current?.off(), []);
   /** Everything from the `from`th sheet on goes. Each says itself when it is out of sight, and is taken away then. */
-  const shut = useCallback((from: number): void => {
-    setStack((s) => {
-      const gone = new Set(
-        s
-          .filter((x) => !x.out)
-          .slice(from)
-          .map((x) => x.id),
-      );
-      return gone.size ? s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x)) : s;
-    });
-  }, []);
-  const shutId = useCallback((id: number): void => {
-    setStack((s) => {
-      const keep = s.filter((x) => !x.out),
-        i = keep.findIndex((x) => x.id === id);
-      if (i < 0) return s;
-      const gone = new Set(keep.slice(i).map((x) => x.id));
-      return s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x));
-    });
-  }, []);
-  const shutAbove = useCallback((id: number): void => {
-    setStack((s) => {
-      const keep = s.filter((x) => !x.out),
-        i = keep.findIndex((x) => x.id === id);
-      if (i < 0) return s;
-      const gone = new Set(keep.slice(i + 1).map((x) => x.id));
-      return gone.size ? s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x)) : s;
-    });
-  }, []);
+  const shut = useCallback(
+    (from: number): void => {
+      settle();
+      setStack((s) => {
+        const gone = new Set(
+          s
+            .filter((x) => !x.out)
+            .slice(from)
+            .map((x) => x.id),
+        );
+        return gone.size ? s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x)) : s;
+      });
+    },
+    [settle],
+  );
+  const shutId = useCallback(
+    (id: number): void => {
+      settle();
+      setStack((s) => {
+        const keep = s.filter((x) => !x.out),
+          i = keep.findIndex((x) => x.id === id);
+        if (i < 0) return s;
+        const gone = new Set(keep.slice(i).map((x) => x.id));
+        return s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x));
+      });
+    },
+    [settle],
+  );
+  const shutAbove = useCallback(
+    (id: number): void => {
+      settle();
+      setStack((s) => {
+        const keep = s.filter((x) => !x.out),
+          i = keep.findIndex((x) => x.id === id);
+        if (i < 0) return s;
+        const gone = new Set(keep.slice(i + 1).map((x) => x.id));
+        return gone.size ? s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x)) : s;
+      });
+    },
+    [settle],
+  );
   const gone = useCallback((id: number): void => setStack((s) => s.filter((x) => x.id !== id || !x.out)), []);
   /** Taken out of the air and put back, unless another has come up meanwhile. */
   const stay = useCallback((id: number): boolean => {
@@ -303,6 +322,8 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   /** Opens a page from the sheet at `at` (−1 is the room), identified by stable `fromId` when opened from a sheet. */
   const open = useCallback<Open>(
     (page, at = -1, fromId) => {
+      // The page they pressed for is on its way, and once it stands nothing under it can be pressed.
+      if (due.current && byFinger()) return;
       const place = page && houseRoom(page);
       if (place && leave && elsewhere?.(place)) {
         leave(place);
@@ -325,9 +346,29 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       const line = page.k === 'coin' ? pressed() : null,
         // Read here: once the page under it rests, nothing on it has the focus any more.
         back = document.activeElement as HTMLElement | null;
-      setStack((s): readonly Sheet[] => applyOpen(s, page, at, fromId, (p) => ({ id: ids++, page: p, out: false, line, back }) as Sheet));
+      const come = (): void =>
+        setStack((s): readonly Sheet[] => applyOpen(s, page, at, fromId, (p) => ({ id: ids++, page: p, out: false, line, back }) as Sheet));
+      settle();
+      if (!byFinger()) return come();
+      const dark = staysLit(),
+        next = {
+          off: () => {
+            wait();
+            dark();
+            due.current = null;
+          },
+          come: () => {
+            wait();
+            due.current = null;
+            come();
+            // It goes out in the picture in which the page begins to come, and not before.
+            afterPicture(dark);
+          },
+        },
+        wait = afterPicture(next.come);
+      due.current = next;
     },
-    [plug, visit, shut, shutAbove, elsewhere, leave],
+    [plug, visit, shut, shutAbove, settle, elsewhere, leave],
   );
   useArrives(
     plug,
@@ -444,7 +485,14 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     });
   }, [room, under, scope, visited, plug]);
 
-  const covered = live.length > 0 || under;
+  // How it looks, for the first moment of their next visit.
+  useEffect(() => {
+    if (room !== 'home' || under || plug.mode === 'watching') return;
+    return plug.lastPicture?.('home', () => import('../columns/last-home').then((one) => one.take(() => times.line.moment.is === 'now')));
+  }, [plug, room, under, times]);
+
+  const covered = live.length > 0 || under,
+    /** The way around lies over all of it, so the liquid rests. */ around = useSyncExternalStore(phoneAround.watch, phoneAround.lies);
 
   return (
     <HouseIs.Provider value={house}>
@@ -452,9 +500,10 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         <WouldIs.Provider value={would}>
           <div className={`ph${asks ? ' asks' : ''}`} ref={box} inert={under}>
             <div className={`scene${(SheetIs && live.length) || under ? ' back' : ''}`} ref={scene} inert={covered}>
-              <Pool held={covered} name={room} over={over}>
+              <Pool held={covered || around} name={room} over={over}>
                 {mounted.map((r) => (
                   <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>
+                    {r === 'replay' ? <EndsReplay /> : null}
                     <Guard>
                       {r === 'home' ? (
                         <PhoneHome under={under} />

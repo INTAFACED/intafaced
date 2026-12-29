@@ -98,3 +98,17 @@ it('everybody who was paid again is found from the first payout: through every r
   expect(await states(other.id)).toEqual([]);
   expect(await states(first.id)).toHaveLength(3);
 });
+
+// Catches: one of these goes, and signing in, a preparer's list and a firm's keys read whole tables, which stops a desk that has grown (#19670);
+// every other test passes without them, because its tables are small.
+it('what a desk looks for in its large tables has an index', async () => {
+  const rows = await sql<{ indexdef: string }[]>`SELECT indexdef FROM pg_indexes WHERE schemaname = 'payout_desk'`;
+  expect(rows.map((row) => row.indexdef)).toEqual(
+    expect.arrayContaining([
+      'CREATE INDEX sign_ins_open ON payout_desk.sign_ins USING hash (message) WHERE (used_at IS NULL)',
+      'CREATE INDEX payouts_made_with ON payout_desk.payouts USING btree (made_with) WHERE (made_with IS NOT NULL)',
+      'CREATE INDEX payouts_retry_of ON payout_desk.payouts USING btree (retry_of) WHERE (retry_of IS NOT NULL)',
+      'CREATE INDEX firm_keys_by_firm ON payout_desk.firm_keys USING btree (firm_id, created_at DESC) WHERE (revoked_at IS NULL)',
+    ]),
+  );
+});

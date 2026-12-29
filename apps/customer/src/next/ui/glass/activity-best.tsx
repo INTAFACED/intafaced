@@ -15,6 +15,8 @@ import { ENDED, daySpan, keyDay, longDay, together, useLamp, useRoom } from './a
 import { Lens, Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
 
+/** The height above the line where the name and the sum of a day stand, so that nothing of the line runs through them. */
+const NAME = 18;
 /** The sum on its way through the days. The line runs level where nothing was booked, and the hand reads it day by day. */
 function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<string, readonly Trade[]> }): JSX.Element {
   const { look, put, lamp } = useRoom(),
@@ -25,7 +27,7 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
   const lo = Math.min(...vs),
     hi = Math.max(...vs),
     X = (i: number): number => 3 + (i / Math.max(1, vs.length - 1)) * (w - 6),
-    Y = (v: number): number => 8 + (1 - (v - lo) / (hi - lo || 1)) * (h - 16),
+    Y = (v: number): number => NAME + (1 - (v - lo) / (hi - lo || 1)) * (h - NAME - 8),
     zero = Math.max(0, Y(0));
   const d = vs.map((v, i) => (i ? `H${X(i).toFixed(1)}V${Y(v).toFixed(1)}` : `M${X(0)} ${Y(v).toFixed(1)}`)).join(''),
     picked = days.findIndex((x) => x.at === look.span?.from && look.span.to - look.span.from < 100_000_000),
@@ -36,26 +38,6 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
     const { left, width } = e.currentTarget.getBoundingClientRect(),
       n = Math.ceil(((e.clientX - left - 3) / Math.max(1, width - 6)) * days.length) - 1;
     return Math.max(0, Math.min(days.length - 1, n));
-  };
-  // The name of the day goes to the corner beside its mark where the line leaves it room.
-  const tip = (): CSSProperties => {
-    const x = X(i! + 1),
-      wide = 190;
-    let best: CSSProperties = {},
-      least = Infinity;
-    for (const right of x > w * 0.5 ? [false, true] : [true, false])
-      for (const top of [true, false]) {
-        const a = right ? x + 10 : x - 10 - wide,
-          z = a + wide;
-        if (a < 0 || z > w) continue;
-        const ys = vs.filter((_, n) => X(n + 1) > a - 4 && X(n) < z + 4).map(Y),
-          hits = ys.filter((y) => (top ? y < 20 : y > h - 18)).length;
-        if (hits < least) {
-          least = hits;
-          best = { ...(right ? { left: x + 10 } : { right: w - x + 10 }), ...(top ? { top: -2 } : { bottom: -2 }) };
-        }
-      }
-    return best;
   };
   const rest = (n: number, now?: boolean): void => {
       const day = days[n]!.at;
@@ -132,14 +114,15 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
             <path className="l" d={d} />
             {on ? (
               <>
-                <path className="z at" d={`M${X(i! + 1)} 0V${h}`} />
+                <path className="z at" d={`M${X(i! + 1)} ${NAME - 3}V${h}`} />
                 <circle cx={X(i! + 1)} cy={Y(vs[i! + 1]!)} r="3.5" />
               </>
             ) : null}
           </svg>
           {on ? (
-            <span className="a-tip" style={tip()}>
-              {longDay(on.at)}
+            <span className="a-tip" style={{ left: X(i! + 1), translate: `${(-100 * X(i! + 1)) / w}%` }}>
+              {/* A narrow chart has room for the short name only; the list says the long one. */}
+              {w < 260 ? day(on.at) : longDay(on.at)}
               <b className={tone(on.cents)}>{cash(on.cents, true)}</b>
             </span>
           ) : null}

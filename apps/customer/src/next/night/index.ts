@@ -207,7 +207,8 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
   }
   function judged(f: Facts): Judged {
     const j = judge(f);
-    return j.answer.why.some(({ price }) => price != null) ? judge(f, stopsFor(f, j)) : j;
+    // A trade without a stop is told with its worst day, also where no price for the stop can be named.
+    return j.answer.why.some(({ price, what }) => price != null || what === 'no stop') ? judge(f, stopsFor(f, j)) : j;
   }
   function see(): { f: Facts; j: Judged; account: PublicAccount } | NoReading {
     try {

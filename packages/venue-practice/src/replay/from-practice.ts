@@ -5,6 +5,7 @@ import type {
   ReplayCandle,
   ReplayEvent,
   ReplayMarketCandles,
+  ReplayPlatformFees,
   ReplayTradeScope,
   UserVenueFill,
   VenueMarginMode,
@@ -21,6 +22,7 @@ import {
   exhaustiveActiveSpan,
   formatReadyUtc,
   formatUtcMoment,
+  nameOf,
   parseValidCandles,
   rankLosingFills,
   rankPortfolioDrops,
@@ -63,8 +65,12 @@ export interface PracticeReplaySnapshot {
   readonly positions: ReadonlyMap<string, PracticeReplayPosition>;
   readonly settings: ReadonlyMap<string, { readonly x: number; readonly mode: VenueMarginMode }>;
   readonly volume14d: Amount;
+  /** What our own part of the fee is on the next order of this account. */
+  readonly platformFees?: ReplayPlatformFees;
   readonly points: readonly PracticeReplayPoint[];
   readonly bookedBefore: (beforeMs: number) => Amount;
+  /** What a position on its own margin held right before that moment, with the size it had. Null: it wasn't written down then. */
+  readonly ownMarginBefore: (symbol: string, beforeMs: number) => { readonly size: Amount; readonly margin: Amount } | null;
 }
 
 const LEAD_MINUTES = 60;
@@ -99,11 +105,7 @@ export type PracticeEligibility =
  * When `trade` is supplied, validates strictly against that trade's [openedAt, closedAt] window (never falling back silently).
  * When there is too little history, answers in one plain sentence saying from when it works (zero upstream calls).
  */
-export function checkPracticeEligibility(
-  snapshot: PracticeReplaySnapshot,
-  nowMs: number,
-  trade?: ReplayTradeScope,
-): PracticeEligibility {
+export function checkPracticeEligibility(snapshot: PracticeReplaySnapshot, nowMs: number, trade?: ReplayTradeScope): PracticeEligibility {
   const perpFills = snapshot.fills.filter((f) => coinOf(f.symbol) === null);
   const openPerpSymbols = [...snapshot.positions.keys()].filter((sym) => coinOf(sym) === null);
   if (perpFills.length === 0 && openPerpSymbols.length === 0) {
@@ -140,7 +142,7 @@ export function checkPracticeEligibility(
         outcome: {
           ok: false,
           failure: 'no_window',
-          words: `No ${bounds.tradeCoin} trade was found in your play account history for that time.`,
+          words: `No ${nameOf(bounds.tradeCoin)} trade was found in your play account history for that time.`,
         },
       };
     }
@@ -578,6 +580,7 @@ function reconstructOrdersAtT0(args: {
       triggerPrice: trig.triggerPrice,
       size,
       reduceOnly: order.reduceOnly,
+      platformFeeBps: o.builderFee?.feeBps ?? ZERO,
     });
   }
 
@@ -641,6 +644,7 @@ function reconstructOrdersAtT0(args: {
       triggerPrice: trig.triggerPrice,
       size: amountAtT0,
       reduceOnly: order.reduceOnly,
+      platformFeeBps: o.builderFee?.feeBps ?? ZERO,
       parentId: parentSeedId,
     });
   }
@@ -684,7 +688,7 @@ export async function buildScenarioFromPractice(args: {
     return {
       ok: false,
       failure: 'no_window',
-      words: `One-minute prices for ${tradeBounds.tradeCoin} are not available on this exchange.`,
+      words: `One-minute prices for ${nameOf(tradeBounds.tradeCoin)} are not available on this exchange.`,
     };
   }
   const currentByCoin = new Map<string, PracticeReplayPosition>();
@@ -765,13 +769,18 @@ export async function buildScenarioFromPractice(args: {
     }
   }
 
-  const candleCache = new Map<string, { readonly bars: Map<number, ReplayCandle>; readonly spans: { readonly fromMs: number; readonly toMs: number }[] }>();
+  const candleCache = new Map<
+    string,
+    { readonly bars: Map<number, ReplayCandle>; readonly spans: { readonly fromMs: number; readonly toMs: number }[] }
+  >();
 
   const loadMinuteCandles = async (
     names: readonly string[],
     wantStartMs: number,
     wantEndMs: number,
-  ): Promise<{ readonly ok: true; readonly pricedUntil: number } | { readonly ok: false; readonly cancelled?: true; readonly reason: string }> => {
+  ): Promise<
+    { readonly ok: true; readonly pricedUntil: number } | { readonly ok: false; readonly cancelled?: true; readonly reason: string }
+  > => {
     let pricedUntil = wantEndMs;
     const total = names.length;
     let done = 0;
@@ -819,7 +828,7 @@ export async function buildScenarioFromPractice(args: {
       for (const [idx, item] of batch.entries()) {
         if (item.status === 'rejected') {
           if (isCancelledError(item.reason, signal)) return { ok: false, cancelled: true, reason: 'cancelled' };
-          return { ok: false, reason: `1-minute prices for ${need[i + idx] ?? 'a market'} did not arrive` };
+          return { ok: false, reason: `1-minute prices for ${nameOf(need[i + idx] ?? 'a market')} did not arrive` };
         }
       }
     }
@@ -856,7 +865,7 @@ export async function buildScenarioFromPractice(args: {
 
     const unsupported = [...activeCoins].filter((c) => !listedSet.has(c)).sort();
     if (unsupported.length > 0) {
-      skippedNotes.push(`${formatUtcMoment(effectiveFrom)} held unpriced market ${unsupported.join(', ')}`);
+      skippedNotes.push(`${formatUtcMoment(effectiveFrom)} held unpriced market ${unsupported.map(nameOf).join(', ')}`);
       continue;
     }
     if (activeCoins.size > MAX_MARKETS) {
@@ -975,6 +984,7 @@ export async function buildScenarioFromPractice(args: {
     }
 
     let anyEntryEstimated = false;
+    let anyMarginEstimated = false;
     const initialPositions: ReplayInitialPosition[] = [];
     let totalUnrealisedAtT0 = ZERO;
     let missingCoinEntry: string | null = null;
@@ -1002,10 +1012,14 @@ export async function buildScenarioFromPractice(args: {
       const unrealised = sub(valueAtT0, recon.cost);
       let isoMargin = ZERO;
       if (setting.mode === 'isolated') {
-        if (!recon.hasAfterFills && currentPos && currentPos.size === recon.size && currentPos.margin >= ZERO) {
+        const written = snapshot.ownMarginBefore(pm.symbol, startMs);
+        if (written && written.size === recon.size && written.margin >= ZERO) {
+          isoMargin = downToStep(written.margin, MILLIONTH);
+        } else if (!recon.hasAfterFills && currentPos && currentPos.size === recon.size && currentPos.margin >= ZERO) {
           isoMargin = downToStep(currentPos.margin, MILLIONTH);
         } else {
           isoMargin = downToStep(div(abs(recon.cost), parseAmount(String(setting.x)), 'ceil'), MILLIONTH);
+          anyMarginEstimated = true;
         }
       }
 
@@ -1021,7 +1035,7 @@ export async function buildScenarioFromPractice(args: {
     }
 
     if (missingCoinEntry !== null) {
-      skippedNotes.push(`${missingCoinEntry} entry price at ${formatUtcMoment(startMs)} could not be verified`);
+      skippedNotes.push(`${nameOf(missingCoinEntry)} entry price at ${formatUtcMoment(startMs)} could not be verified`);
       continue;
     }
     if (initialPositions.length === 0) continue;
@@ -1091,6 +1105,11 @@ export async function buildScenarioFromPractice(args: {
     if (anyEntryEstimated) {
       gaps.push('Some inherited entries are estimated from realised profit and fill prices.');
     }
+    if (anyMarginEstimated) {
+      gaps.push(
+        'What an isolated trade had set aside at that minute wasn’t recorded yet, so it is estimated from its entry and leverage. “Available” can be off by about its opening fee.',
+      );
+    }
 
     const actualEvents: ReplayEvent[] = realFills
       .filter((f) => f.atMs >= startMs && f.atMs < endMs && listedSet.has(f.coin))
@@ -1129,6 +1148,7 @@ export async function buildScenarioFromPractice(args: {
         initialPositions,
         initialOrders,
         volume14d: snapshot.volume14d,
+        ...(snapshot.platformFees ? { platformFees: snapshot.platformFees } : {}),
         actualEvents,
         selectionNote: tradeBounds
           ? `This was the costliest ten-minute window starting while your ${tradeBounds.tradeCoin} trade was open (across ${totalCompared} eligible windows in your play account history).`
@@ -1146,7 +1166,7 @@ export async function buildScenarioFromPractice(args: {
     return {
       ok: false,
       failure: 'no_window',
-      words: `No complete ten minutes were found while your ${tradeBounds.tradeCoin} trade was open.`,
+      words: `No complete ten minutes were found while your ${nameOf(tradeBounds.tradeCoin)} trade was open.`,
     };
   }
   if (totalCompared === 0) {

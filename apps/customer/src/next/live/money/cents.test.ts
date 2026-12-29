@@ -95,13 +95,13 @@ function same<T extends Dec | Scaled | boolean>(is: T | null | undefined, should
   if (!Object.is(is, should)) expect(is, at).toBe(should);
 }
 
-describe('what a person has, as it is written', () => {
-  const accounts = Array.from({ length: 4_000 }, (_, seed) => {
-    const seen = seenOf(seed);
-    const have = haveOf(seen, 1_000);
-    return { seed, seen, have, says: written(have) };
-  });
+const accounts = Array.from({ length: 4_000 }, (_, seed) => {
+  const seen = seenOf(seed);
+  const have = haveOf(seen, 1_000);
+  return { seed, seen, have, says: written(have) };
+});
 
+describe('what a person has, as it is written', () => {
   it('comes to its sum to the cent, from the total down to the last line', () => {
     let missed = 0;
     for (const { seed, have, says } of accounts) {
@@ -115,7 +115,13 @@ describe('what a person has, as it is written', () => {
       for (const place of says.places) {
         const at = `${all}, ${place.where}`;
         const held = sum(place.stuck.map((one) => one.amount));
-        same(add(dec(place.mayLeave)!, held), dec(place.value), at);
+        // The part of a cent that can't leave stands with what is held. Where nothing is, or only what reads as $0.00, the place alone has it,
+        // and the cents that the total may have given to the place.
+        const off = sub(dec(place.value)!, add(dec(place.mayLeave)!, held));
+        const holds = have.places
+          .find((one) => one.where === place.where)!
+          .stuck.some((one) => one.why !== 'coins' && cents(dec(one.amount)!) !== ZERO);
+        same(off === ZERO || (!holds && off > ZERO && off <= dec('0.03')!), true, `${at}: ${str(off)} apart`);
         same(sum(lies(says, place.where).map((one) => one.cents)), dec(place.value), at);
         for (const { parts, amount, words } of place.stuck)
           if (parts) same(sum(parts.map((one) => one.amount)), dec(amount), `${at}: ${words}`);
@@ -172,17 +178,90 @@ describe('what a person has, as it is written', () => {
     }
   });
 
-  it('writes the dollars that can leave trading as the form does, wherever something else can take the cent', () => {
-    let kept = 0;
+  // Catches: "Can leave now $817.56" over a form that lets $817.55 go, because the cent that the other lines miss was given to what can leave.
+  it('writes what can leave a place as the form does, and never a cent more than there is', () => {
     let all = 0;
-    for (const { have, says } of accounts) {
-      const [was, now] = [have.places[0]!, says.places[0]!];
-      if (!was.stuck.some((one) => one.why !== 'coins' && dec(one.amount)! >= dec('0.05')!)) continue;
-      all++;
-      if (dec(now.mayLeave) === cents(dec(was.mayLeave)!)) kept++;
+    let up = 0;
+    for (const { seed, have, says } of accounts) {
+      have.places.forEach((was, i) => {
+        const [is, may] = [dec(was.mayLeave)!, dec(says.places[i]!.mayLeave)!];
+        if (is <= ZERO) return same(may, ZERO, `account ${seed}: ${was.where}`);
+        same(may <= is, true, `account ${seed}: ${was.where} may leave ${was.mayLeave} as ${str(may)}`);
+        all++;
+        if (cents(is) > is) up++;
+        // a cent less only where the place itself is written a cent lower: more than all of it can't leave
+        const down = roundScaled(is, 2, 'down');
+        same(
+          may === down || (may < down && may === dec(says.places[i]!.value)),
+          true,
+          `account ${seed}: ${was.where} ${was.mayLeave} as ${str(may)}`,
+        );
+      });
     }
     expect(all).toBeGreaterThan(400);
-    expect(kept).toBe(all);
+    // to the nearest cent, many of these would have been promised more than there is
+    expect(up).toBeGreaterThan(400);
+  });
+});
+
+describe('what the exchange or a partner keeps back', () => {
+  const placeOf = (where: 'trading' | 'spending', value: Dec, leaves: Dec, behind: Dec = '0'): Place =>
+    written(
+      haveOf(
+        {
+          ...seenOf(1),
+          copied: false,
+          wallet: [],
+          between: { value: [], at: 1_000 },
+          spending:
+            where === 'spending'
+              ? { value: { label: 'Card', coins: [coin('USDC', value)], leaves: [coin('USDC', leaves)] }, at: 1_000 }
+              : null,
+          trading: {
+            value: {
+              coins: where === 'trading' ? [coin('USDC', value)] : [],
+              leaves,
+              stays: false,
+              apart: [],
+              positions: [{ id: 'BTC', words: 'BTC', market: 'BTC-PERP', amount: behind, free: { words: '', draft: {} as never } }],
+              orders: [],
+            },
+            at: 1_000,
+          },
+        },
+        1_000,
+      ),
+    ).places.find((one) => one.where === where)!;
+  const lines = (place: Place) => place.stuck.map(({ words, amount }) => [words, amount]);
+
+  // Catches: "The exchange keeps it back $0.01" that comes and goes while nothing is kept back (the beta, 29 Dec 2026). What may leave is cut to six
+  // decimals, so a millionth is left over, and it was given the cent that the other lines' rounding misses. The sums were right, so no test saw it.
+  it('is no line while it reads as $0.00, and the cent goes to an amount that is there', () => {
+    const trading = placeOf('trading', '16518.708001', '14548.554', '1970.154');
+    expect(trading).toMatchObject({ value: '16518.71', mayLeave: '14548.55' });
+    expect(lines(trading)).toEqual([['Behind your open positions', '1970.16']]);
+    expect(lines(placeOf('trading', '16518.710001', '14548.554', '1970.156'))).toEqual([['Behind your open positions', '1970.16']]);
+    const card = placeOf('spending', '100.006', '100.004');
+    expect([card.value, card.mayLeave, lines(card)]).toEqual(['100.01', '100', []]);
+  });
+  it('stays a line from a cent on, and a debt stays a debt', () => {
+    expect(lines(placeOf('trading', '150.0205', '100.0052', '50.0051'))).toEqual([
+      ['Behind your open positions', '50.01'],
+      ['The exchange keeps it back', '0.01'],
+    ]);
+    expect(lines(placeOf('trading', '-0.01', '0'))).toEqual([['You owe it to the exchange', '-0.01']]);
+  });
+  it('is never a line of nothing, in any account', () => {
+    const half = dec('0.005')!;
+    for (const { seed, have, says } of accounts)
+      says.places.forEach((place, i) => {
+        const was = have.places[i]!;
+        for (const { why, words, amount } of place.stuck.filter((one) => one.why === 'other')) {
+          same(dec(amount) === ZERO, false, `account ${seed}: ${why} ${words}`);
+          const is = dec(was.stuck.find((one) => one.words === words)!.amount)!;
+          if (was.mayLeave !== '0') same(is >= half || is <= -half, true, `account ${seed}: ${words} ${str(is)} as ${amount}`);
+        }
+      });
   });
 });
 
@@ -205,8 +284,8 @@ describe('the margin of a trade on the desk', () => {
   it('stands there in the cents of Money, and they come to what is held', () => {
     const positions = [trade('BTC', '1493.8751'), trade('ETH', '1201.5649')];
     const have = account('10039.0179', '7343.5779', positions);
-    expect(behindOf(have, positions)).toEqual({ 'BTC-PERP': '1493.88', 'ETH-PERP': '1201.56' });
-    expect(written(have).places[0]).toMatchObject({ value: '10039.02', mayLeave: '7343.58' });
+    expect(behindOf(have, positions)).toEqual({ 'BTC-PERP': '1493.88', 'ETH-PERP': '1201.57' });
+    expect(written(have).places[0]).toMatchObject({ value: '10039.02', mayLeave: '7343.57' });
   });
   // Catches: what is left behind a trade told as its margin, once a loss has eaten into it ($20 for a margin of $50)
   it('isn’t told by what is left for it, where the account no longer covers every margin', () => {

@@ -59,10 +59,38 @@ const door = (): Place => {
 /** It stands as soon as its boxes are in the DOM — never blocked on network market fetches or every secondary chart canvas. */
 const stands = (): boolean => document.querySelector('.summit .box:not([hidden]) .panel') !== null;
 
+const sizeNow = (): number => Number(document.documentElement.style.zoom) || 1;
+/**
+ * Home is drawn at a size of its own, and the page takes it while the desk still stands. A desk that gets its own size back only after that is styled and
+ * laid out twice inside the press, once at a size nobody sees. So `keep`, called as soon as the page has its new size, gives the desk what
+ * `enter/stays.ts` gives it a moment later, and the browser finds it as it left it. `letGo` takes that away again from a desk that doesn't stay.
+ */
+function deskAsItIs(): { keep(): void; letGo(): void } {
+  const size = sizeNow(),
+    desk = [...document.querySelectorAll<HTMLElement>('.summit')].find((el) => el.getClientRects().length);
+  return {
+    keep() {
+      if (!desk) return;
+      desk.style.zoom = String(size / sizeNow());
+      desk.style.setProperty('--vw', `calc(1vw / ${size})`);
+      desk.style.setProperty('--vh', `calc(1vh / ${size})`);
+      desk.classList.add('leaving');
+      desk.inert = true;
+    },
+    letGo() {
+      if (!desk) return;
+      for (const name of ['zoom', '--vw', '--vh']) desk.style.removeProperty(name);
+      desk.classList.remove('leaving');
+      desk.inert = false;
+    },
+  };
+}
+
 export function openWay(): Way {
   let run: Run | null = null,
     raf = 0,
     switching = false,
+    leaves: ReturnType<typeof deskAsItIs> | null = null,
     pressed = { at: -ONE_PRESS, x: -1, y: -1 };
   const been = { in: false, out: false },
     hand = { x: -1, y: -1 };
@@ -186,6 +214,8 @@ export function openWay(): Way {
     e.stopImmediatePropagation();
   };
   const resized = (): void => {
+    // The page says so in the very moment in which it takes another size (`base/size.ts`), before anybody measures it.
+    if (switching) leaves?.keep();
     if (!run || switching) return;
     if (innerWidth !== run.size.w || innerHeight !== run.size.h) end();
   };
@@ -194,7 +224,7 @@ export function openWay(): Way {
   window.addEventListener('keydown', key, true);
   window.addEventListener('pointerdown', press, { capture: true, passive: true });
   window.addEventListener('pointermove', moved, { capture: true, passive: true });
-  window.addEventListener('resize', resized);
+  window.addEventListener('resize', resized, true);
 
   return {
     go(to, change, there) {
@@ -239,12 +269,16 @@ export function openWay(): Way {
       run.change = null;
       switching = true;
       let desk: Stays | null = null;
+      leaves = stay && deskAsItIs();
       way.settled = () => void (desk ??= stay?.('at once') ?? null);
       try {
         change();
       } finally {
         switching = false;
         way.settled = null;
+        // One that stands already gives it back when it goes (`enter/stays.ts`).
+        if (!desk) leaves?.letGo();
+        leaves = null;
       }
       fit();
       run.size = { w: innerWidth, h: innerHeight };
@@ -281,7 +315,7 @@ export function openWay(): Way {
       window.removeEventListener('keydown', key, true);
       window.removeEventListener('pointerdown', press, true);
       window.removeEventListener('pointermove', moved, true);
-      window.removeEventListener('resize', resized);
+      window.removeEventListener('resize', resized, true);
       over.remove();
     },
   };

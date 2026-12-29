@@ -9,6 +9,7 @@ import {
   listsAreBehind,
   saysOf,
   searched,
+  tradesAreGone,
   type Contradiction,
   type Doubt,
   type FillsRead,
@@ -560,8 +561,9 @@ export function looksFor(ctx: Context): Looks {
         openOrders: () => ctx.venue.openOrders(account),
         explained: async (order, read, { held, began }) => {
           const row = await orderById(ctx, order.id);
-          if (hidesOrder(read, row)) return 'hole';
-          const behind = listsAreBehind(await knownOf(ctx, account), read, began);
+          const known = await knownOf(ctx, account);
+          if (hidesOrder(read, row) || tradesAreGone(known, read, began)) return 'hole';
+          const behind = listsAreBehind(known, read, began);
           // By now the position says nothing about this order any more: see `searched`.
           if (order.again === true) return saysOf('fits', behind);
           if (!read.whole) return 'hole';
@@ -571,6 +573,17 @@ export function looksFor(ctx: Context): Looks {
           return saysOf(fits(await sidesNow(ctx, row, read.all), [sure(before), ...seenOf(row), ...held]), behind);
         },
       };
+    },
+    // Waiting does not help these. Said like this, their day waits for them as long as for any other that cannot be ruled out, and not for good.
+    neverFits: async (orders) => {
+      const began = ctx.venue.about();
+      if (began === null) return;
+      const finding: Finding = { kind: 'against', why: 'hole' };
+      for (const { id, again } of orders) {
+        const order = await orderById(ctx, id);
+        if (again === true) await concludeAgain(ctx, { order, firstHalf: { began }, finding });
+        else await conclude(ctx, { order, finding, began, ended: began });
+      }
     },
     done: async (account, first, findings) => {
       const ended = (await ctx.venue.stopwatch()).latest();
@@ -604,7 +617,7 @@ const nextTime = (ctx: Context) => ctx.sql`
 /** The order was called "not placed" before. If it turns up now, it is taken back, and the member is told: see `adopt` and `storePage`. */
 async function concludeAgain(
   ctx: Context,
-  { order, firstHalf: { began }, finding }: { order: OrderRow; firstHalf: FirstHalf; finding: Finding | undefined },
+  { order, firstHalf: { began }, finding }: { order: OrderRow; firstHalf: Pick<FirstHalf, 'began'>; finding: Finding | undefined },
 ): Promise<void> {
   if (order.state !== 'not_placed' || finding === undefined || finding.kind === 'found') {
     ctx.accountWaits.clear(order.account);

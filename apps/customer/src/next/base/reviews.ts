@@ -216,6 +216,8 @@ export interface LimitNow extends Seen {
   reached?: boolean;
   /** When the day is over. */
   until: Time;
+  /** It counts from the next day only. */
+  tomorrow?: boolean;
   /** Nobody may cancel for this person once they have left. */
   alone?: boolean;
 }
@@ -227,6 +229,15 @@ export function limitSays(x: LimitNow): string[] {
       ...(was === null ? [] : [`Until then your limit of ${usdc(was)} holds.`]),
     ];
   if (most === null) return ['There is no limit on a day any more.'];
+  if (x.tomorrow)
+    return [
+      `Counts from ${moment(until, now)}: when a day’s loss reaches ${usdc(most)}, new trades wait until that day is over.`,
+      was === null
+        ? 'Nothing changes today. You can still trade, and no order is cancelled.'
+        : `Until then your limit of ${usdc(was)} holds.`,
+      'Open positions, fees and funding count. Stops and targets stay, and you can always close.',
+      'Once it counts, larger or off takes a day.',
+    ];
   const waits = going(x)?.length ?? 0;
   const end = moment(until, now);
   const always = [

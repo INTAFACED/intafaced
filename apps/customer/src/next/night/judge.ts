@@ -1,15 +1,16 @@
 /**
  * "Can I walk away?" The same facts in, the same answer out. One rule holds everywhere: before anybody is closed by force, a stop fires.
- * What can't be seen is a doubt, and with a doubt nobody reads "You can go".
+ * What can't be seen is a doubt, and with a doubt nobody reads "You can go". Nor while an open trade has no stop for all of it, also where no
+ * price can close it by force: it can still lose all it is worth, and whoever hears "You can go" doesn't look for that.
  */
 import type { PublicOrder } from '@intafaced/account-reader';
+import { bareTradesLine, type BareTrade } from '../base/bare-trades.ts';
 import type { Answer, Missing, NightRow, Reason } from './answer';
 import { inParts, outright, type Facts } from './facts';
 import {
   atStops,
   hoursOf,
   isCovered,
-  letGo,
   potsOf,
   repairsOf,
   reachOf,
@@ -20,6 +21,7 @@ import {
   takesNow,
   togetherPlanOf,
   total,
+  worstDayOf,
   type Pot,
   type Repair,
   type Row,
@@ -46,9 +48,11 @@ import {
   div,
   figures,
   max,
+  min,
   mul,
   parse,
   profitAt,
+  shortName,
   sum,
   text,
   valueAt,
@@ -87,6 +91,28 @@ function rowsOf(f: Facts, places: readonly Place[]): Row[] {
   });
 }
 
+/** The trades without a stop, and what the worst day of each would cost. Null: there are none. */
+function bareLineOf(f: Facts, rows: readonly Row[], worstDay: Parameters<typeof worstDayOf>[0]): string | null {
+  const trades = rows
+    .filter(({ what }) => what === 'no stop')
+    .map(({ open, pos, mark }): BareTrade => {
+      const place = f.places.findIndex(({ pos: all }) => all.some(({ market }) => market === pos.market));
+      const behind = f.money && place >= 0 ? figures(f.places[place]!, f.look).shared + (f.shares ? f.spare : 0n) : 0n;
+      const money = pos.iso === null ? behind : open.margin;
+      const value = valueAt(pos, mark);
+      return {
+        coin: shortName(open.market),
+        side: pos.dir === 1 ? 'long' : 'short',
+        bareSize: text(open.size),
+        mark: text(mark),
+        maxLoss: text(max(0n, pos.dir === 1 ? min(value, money) : money)),
+        worstDay: worstDayOf(worstDay, open.market),
+        pool: pos.iso === null ? { id: String(place), money: text(behind) } : null,
+      };
+    });
+  return bareTradesLine(trades)?.words ?? null;
+}
+
 const cantJudge = (f: Facts): boolean => f.blind || f.doubts.some(({ id, what }) => what === 'margin' || id === 'mode');
 /** What keeps us from naming a price for a stop. Null: nothing does. */
 function blockOf(f: Facts, pile: readonly Row[]): Block | null {
@@ -94,7 +120,7 @@ function blockOf(f: Facts, pile: readonly Row[]): Block | null {
   const all = pile.map(({ open }) => open.market);
   const [unseen, stuck] = [
     all.filter((id) => f.doubts.some((x) => x.id === `book:${id}`)),
-    pile.filter((r) => (r.what !== null || isCovered(r)) && f.fits.get(r.open.market) === 0n).map(({ open }) => open.market),
+    pile.filter((r) => f.fits.get(r.open.market) === 0n).map(({ open }) => open.market),
   ];
   if (unseen.length > 0) return { why: 'book', who: unseen };
   return stuck.length > 0 ? { why: 'stuck', who: stuck } : null;
@@ -141,20 +167,7 @@ export function judge(f: Facts, how: { worstDay?: Readonly<Record<MarketId, Wors
   const rows = rowsOf(f, places);
   const pots = f.money ? places.flatMap((place, i) => potsOf(rows, place, f.places[i]!, look, spent)) : [];
   weighAlone(pots);
-  if (!cantJudge(f))
-    for (const pot of pots) {
-      const { place, pos } = pot.rows[0]!;
-      const all = pos.iso !== null || place.pos.filter(({ iso }) => iso === null).length === pot.rows.length;
-      letGo(pot, f.fits, { all, aside: f.shares && pos.iso === null ? max(0n, f.spare - paid) : 0n });
-      pot.worst = total(pot.rows, takesAtWorst);
-    }
-  /** What only says something about its stop, and it needs none. */
-  const needless = new Set(
-    rows
-      .filter((r) => r.what === null && !isCovered(r))
-      .flatMap(({ open: { market } }) => ['book', 'thin', 'large', 'full'].map((x) => `${x}:${market}`)),
-  );
-  const doubts = f.doubts.filter(({ id }) => !needless.has(id));
+  const { doubts } = f;
 
   const found: Found[] = [];
   const add = (what: Missing, market: MarketId | null, words: string, more: Partial<Found> = {}): void => {
@@ -272,7 +285,6 @@ export function judge(f: Facts, how: { worstDay?: Readonly<Record<MarketId, Wors
       return gap === 0n ? 0 : gap < 0n ? -1 : 1;
     });
   const covered = rows.filter(isCovered).length;
-  const safe = rows.filter((r) => r.what === null && !isCovered(r)).length;
   return {
     opens,
     repairs: stops,
@@ -280,7 +292,7 @@ export function judge(f: Facts, how: { worstDay?: Readonly<Record<MarketId, Wors
       is,
       // What can't be seen speaks against a yes, and still nothing is open.
       words: is === 'cant tell' && !f.blind && f.positions.length === 0 ? WORDS.nothing : WORDS.answer[is],
-      line: lineOf({ is, why, doubts, open: rows.length, covered, safe, waits: buys, rows }),
+      line: lineOf({ is, why, doubts, open: rows.length, waits: buys, rows, bare: bareLineOf(f, rows, how.worstDay) }),
       why,
       doubts,
       rows: drawn,

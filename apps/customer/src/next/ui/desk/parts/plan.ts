@@ -1,14 +1,18 @@
 import { lossStop, NO_RANGE } from '../../../base/loss.ts';
 import { useLossUnit, type TicketUnit } from '../../../base/use-loss-unit.ts';
+import { leastOf } from '../../../base/smaller-next.ts';
+import { sentBeside, useSmallerNext } from '../../../base/use-smaller-next.ts';
 import { readSize } from '../look/number';
 import { useTicketOptions } from './Preferences';
 import { useMargins } from '../margins';
 import { coverage } from '../protection';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
 import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug';
+import { useFrozen } from '../../../base/frozen';
 import { freeAt, freeIn, modeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
 import { beginReview } from '../../../base/warm-review';
+import { startsAt, stopFor } from '../../../base/their-stop';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
 import { useOverdue } from '../overdue';
@@ -41,7 +45,7 @@ export function bandOf(m: Market, side: Side, q: Pick<Quote, 'mark' | 'bid' | 'a
   return { from: near(at), to: shifted(m, at, buys ? '0.97' : '1.03') };
 }
 export function suggested(free: Dec, m: Market) {
-  const least = max('12', times(m.minValue, '1.2'));
+  const least = leastOf(m);
   // Nothing left to trade with: the smallest order still shows what it would do.
   if (cmp(free, m.minValue) < 0) return least;
   return min(round(times(free, '0.96'), 2, 'floor'), max(least, min('500', round(times(free, '0.1'), 0, 'floor'))));
@@ -102,6 +106,8 @@ function useWays(p: Plug, m: Market, mark: Dec | undefined, ready: boolean): Way
   return known;
 }
 
+const FROZEN = 'Your account is frozen, so no new order can be sent. You can open it again in your account.',
+  FROZEN_HERE = 'Your account is frozen, so trading can’t be allowed in this browser. You can open it again in your account.';
 export function usePlan(m: Market) {
   const p = usePlug(),
     online = useOnline(),
@@ -110,7 +116,8 @@ export function usePlan(m: Market) {
     q = useQuote(m.id),
     account = useFeed(p.account),
     who = useFeed(p.who),
-    holds = useFeed(p.holds);
+    holds = useFeed(p.holds),
+    frozen = useFrozen(p);
   const quote = val(q),
     a = val(account),
     pos = usePosition(m.id);
@@ -206,7 +213,15 @@ export function usePlan(m: Market) {
         : freeAt(anyFree, m.id, { orders, set: setting?.leverage ?? null, picked: lev, side, adds: p.mode === 'practice' });
   // Only a proposal to begin with, a small part of the account: it also stands while nobody can say yet what its leverage leaves free.
   const proposed = free ?? anyFree,
-    sizeText = size ?? (proposed && unit === 'quote' ? suggested(proposed, m) : '');
+    usual = useSmallerNext(p, m.quote, a?.equity, m.kind === 'perp' && !laddered && !reduce),
+    /** Money left trading: their usual size made smaller, where the exchange takes such a small one. */
+    smaller = usual.smaller && cmp(usual.smaller.next, leastOf(m)) >= 0 ? usual.smaller : null,
+    /** The size to begin with, only where what is free carries it. */
+    first =
+      proposed && smaller && cmp(smaller.next, mul(mul(proposed, lev, 'floor'), '0.96', 'floor')) <= 0
+        ? smaller.next
+        : proposed && suggested(proposed, m),
+    sizeText = size ?? (first && unit === 'quote' && !usual.waits ? first : '');
   const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
   const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
   function typeSize(raw: string) {
@@ -215,7 +230,7 @@ export function usePlan(m: Market) {
     if (raw.endsWith('%') && valid(raw.slice(0, -1))) {
       // As a risk it is a part of the equity, as the buttons under the field count it. Never silently another unit.
       if ((unit === 'risk' || byLoss) && !reduce) {
-        if (a) sizeTo(round(mul(a.equity, div(raw.slice(0, -1), '100', 'floor'), 'floor'), 2, 'floor'));
+        if (a && a.equity !== null) sizeTo(round(mul(a.equity, div(raw.slice(0, -1), '100', 'floor'), 'floor'), 2, 'floor'));
         return;
       }
       if (!reduce) unitTo('percent');
@@ -251,8 +266,10 @@ export function usePlan(m: Market) {
   /** The end that the price meets first, and the one that it meets last. */
   const ends = valid(from) && valid(to) ? (cmp(from, to) > 0 === buy ? { near: from, far: to } : { near: to, far: from }) : null;
   const ref = ladder ? ends?.near : kind === 'limit' ? (limit ?? (waits0 ? rest.price : start)) : mark;
+  /** Where the order starts, and the first of a ladder's: a limit that would trade at once starts at the price now. */
+  const starts = ref && valid(ref) && kind === 'limit' && !ladder ? startsAt(side, ref, quote) : ref;
   // A stop for all of its orders lies behind the last of them.
-  const reference = when ?? (ladder ? ends?.far : ref);
+  const reference = when ?? (ladder ? ends?.far : starts);
   // A stop that comes after the liquidation is none to follow: the ticket starts with one that works.
   const theirStop = pos?.side === side ? coverage(pos) : null;
   // Where the stop there is for a part, a new part gets one only from somebody who says so: here, or in the review, which offers it.
@@ -261,12 +278,16 @@ export function usePlan(m: Market) {
     (protected0 ??
       (m.kind === 'perp' && !theirStop?.status.startsWith('Partial') && (p.replayAt === undefined || !pos || !!theirStop?.all)));
   const oldStop = theirStop?.status === 'After liquidation' ? null : (theirStop?.trigger ?? (theirStop?.all ? pos?.stop?.trigger : null));
-  const stopValue = byLoss
-    ? (stop ?? oldStop ?? lossStop(m, q.is === 'known' ? quote : undefined, reference, side, lev) ?? '')
-    : (stop ??
-      // The stop there is may lie between the orders of a ladder, where it would fire before all of them filled.
-      (oldStop && ladder && ends && cmp(oldStop, ends.far) !== (buy ? -1 : 1) ? null : oldStop) ??
-      (reference && valid(reference) ? stopPrice(m, reference, side) : ''));
+  // It may lie before the price this order waits for, or between the orders of a ladder, where it would fire before all of them filled.
+  const nextStop = stopFor(oldStop, side, (kind === 'limit' || when != null) && reference && valid(reference) ? reference : null);
+  const stopValue =
+    stop ??
+    nextStop ??
+    (byLoss
+      ? (lossStop(m, q.is === 'known' ? quote : undefined, reference, side, lev) ?? '')
+      : reference && valid(reference)
+        ? stopPrice(m, reference, side)
+        : '');
   const targetValue = targetEnabled ? (target ?? (pos?.side === side ? coverage(pos, 'target').trigger : null) ?? '') : '';
   // The position took its target with it: the ticket doesn't go on asking for one.
   const theirs = !!pos && pos.side === side && coverage(pos, 'target').full;
@@ -339,10 +360,15 @@ export function usePlan(m: Market) {
       sizeTo('');
     }
   }, [reduce, pos]);
+  const sentWith = useEffectEvent((d: Draft) => {
+    // A share of what is free, or a loss, can't be compared with it.
+    if (smaller && d.do === 'open') sentBeside(p, smaller.next, d, d.size.in === 'base' && mark ? mul(d.size.amount, mark, 'floor') : null);
+  });
   const processed = useRef(events.accepted);
   useEffect(() => {
     const d = events.accepted;
     if (d && d !== processed.current && (d.do === 'open' || d.do === 'ladder' || d.do === 'close') && d.market === m.id) {
+      sentWith(d);
       sizeTo('');
       limitTo(null);
       restTo(null);
@@ -450,7 +476,10 @@ export function usePlan(m: Market) {
   const hold = val(holds)?.find((h) => h.market === m.id);
   const overdue = useOverdue(val(holds));
   const waits = q.is !== 'known' ? 'Waiting for fresh prices' : account.is !== 'known' ? 'Waiting for account' : null;
-  const barred = val(who)?.blocked;
+  // Our service places nothing new for a frozen account, and allows no browser to trade. A close it still takes, where this browser may trade already.
+  const step = val(who)?.next,
+    stopped = !frozen ? null : !selected ? FROZEN : step?.allows ? FROZEN_HERE : null;
+  const barred = stopped ?? val(who)?.blocked;
   const blocked =
     !online && !selected
       ? 'Offline · Reconnect to trade'
@@ -488,7 +517,7 @@ export function usePlan(m: Market) {
     a,
     pos,
     /** What is missing before anything goes, or before this order does: a stop on an order that waits needs a permission of its own. */
-    next: val(who)?.next ?? (blocked || invalid || wrong?.weight !== 'stops' ? undefined : wrong.next),
+    next: stopped ? undefined : (step ?? (blocked || invalid || wrong?.weight !== 'stops' ? undefined : wrong.next)),
     side,
     sideChange,
     kind,
@@ -511,6 +540,7 @@ export function usePlan(m: Market) {
     free,
     limitTo,
     ref,
+    starts,
     /** Several orders across a band, instead of one. */
     ladder,
     canLadder,
@@ -525,6 +555,9 @@ export function usePlan(m: Market) {
     /** Something stands in it that they typed or picked, and not only what is suggested. */
     typed: !!(size || limit || stop || target || from0 || to0),
     sizeText,
+    /** Under a size in dollars: the smaller one, and whether its line has its place. */
+    smaller:
+      unit === 'quote' && usual.place ? { of: smaller, on: !!smaller && valid(sizeValue) && cmp(sizeValue, smaller.next) === 0 } : null,
     sizeStep,
     sizeValue,
     sizeTo,

@@ -40,6 +40,7 @@ import {
   usePlug,
   when,
 } from './kit.tsx';
+import { gets } from './cents.ts';
 import { dueWords, moveAmounts, outcomeOf } from './outcome.ts';
 import { baseOf, coinOf } from './trail.ts';
 import { sign } from '../glass/signs.ts';
@@ -343,7 +344,7 @@ function NothingToSend(): JSX.Element {
   const money = usePlug().money,
     unread = useKnown(money?.gaps)?.find((g) => g.id.startsWith('wallet-')),
     trading = useKnown(money?.ways)?.find((w) => w.from === 'trading' && w.to === 'somebody');
-  if (trading) return <Words>{trading.off?.words ?? `You can send up to ${cash(trading.most)} from your trading account.`}</Words>;
+  if (trading) return <Words>{trading.off?.words ?? `You can send up to ${gets(trading.most)} from your trading account.`}</Words>;
   return unread ? (
     <Words warn>{`${unread.words}. What lies there can’t be sent until it answers.`}</Words>
   ) : (
@@ -404,7 +405,7 @@ export function People({ asset, amount }: { asset?: string; amount?: string }): 
             id={`can:${w.id}`}
             face={<Face of={w.asset} />}
             name={w.asset === 'USDC' ? 'Dollars' : w.asset}
-            b={!w.most ? '–' : w.asset === 'USDC' ? cash(w.most) : many(w.most)}
+            b={!w.most ? '–' : w.asset === 'USDC' ? gets(w.most) : many(w.most)}
           />
         ))}
         {stays ? <Words>{stays}</Words> : null}

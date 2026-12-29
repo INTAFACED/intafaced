@@ -16,7 +16,7 @@ import { compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } 
 import { AuthError, isApiKeyPrincipal, requireTradeTier, TIER_ORDER, tradeTier, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { isRecord } from '@intafaced/contracts/guards';
-import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance';
+import { upcomingMaintenanceFor, type UpcomingMaintenance } from '@intafaced/contracts/market-maintenance';
 import type { VenueActionReleased, VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { VenueOwnActions } from '@intafaced/contracts/trade-venue-own-actions-procedures';
 import { readOwnActions } from './own-actions.js';
@@ -32,6 +32,7 @@ import {
   hasSubAccountReads,
   assertSignatureMatches,
   encodeVenueWire,
+  lastingWire,
   isTestVenue,
   refuseTestVenueOutsideTest,
   type PlaceUserOrderIntent,
@@ -63,6 +64,7 @@ import {
   fastWithdrawalRefusal,
   withdrawalChainOf,
   type PreparedVenueAction,
+  type ReplayPlatformFees,
   type UserVenue,
   type UpdateLeverageIntent,
   type UserVenueAccount,
@@ -107,7 +109,13 @@ import { ANALYTICS_MAX_PRINTS, computeAnalytics, parseAnalyticsWindow } from '..
 import type { MarketMaintenanceBoard } from '../market-maintenance-read.js';
 import { partOf, withLeadersPart, type DeskAnswer, type LeaderPartNote, type LeaderParts } from '../partner-desk/desk-terms.js';
 import type { OwnOrderNotes, PlacingKind, PreparedActionStore, RecordedOutcome, StoredVenueAction } from './prepared-action-store.js';
-import { VenueRouteRefusal, type ListedVenueMarket, type VenueRouteRefusalCode, type VenueRoutingGate } from './venue-listing.js';
+import {
+  VenueRouteRefusal,
+  type ListedVenueMarket,
+  type ShownListing,
+  type VenueRouteRefusalCode,
+  type VenueRoutingGate,
+} from './venue-listing.js';
 import { BuilderFeeVersionError, builderFeeOf, type BuilderFeeBook } from './builder-fee-versions.js';
 import { requireCloseSlippageBps, stopWorstPrice } from './close-slippage.js';
 import {
@@ -255,14 +263,100 @@ function perpetualTicker(p: VenuePerpetualPrice): VenueTickerRow {
     spread: null,
     mark: formatAmount(p.markPrice),
     index: fmt(p.indexPrice),
+    ...(p.pricesOf ? { pricesOf: p.pricesOf.toISOString() } : {}),
     ...dayMove(p.markPrice, p.openPrice),
   };
 }
 
+function sameFields(a: object, b: object): boolean {
+  const [now, before] = [Object.entries(a), Object.entries(b)];
+  return now.length === before.length && now.every(([key, value], i) => before[i]?.[0] === key && before[i]?.[1] === value);
+}
+
+const sameClose = (a: VenueTickerRow['sinceClose'] | null, b: VenueTickerRow['sinceClose'] | null): boolean =>
+  a && b ? a === b || sameFields(a, b) : !a && !b;
+
+/** Two rows that read the same, whatever they were made from. A field nobody thought of here only makes them different. */
+function sameTicker(a: VenueTickerRow, b: VenueTickerRow): boolean {
+  const { sinceClose: closeA, ...restA } = a;
+  const { sinceClose: closeB, ...restB } = b;
+  return sameFields(restA, restB) && sameClose(closeA, closeB);
+}
+
+type TickerRows = Readonly<Record<string, VenueTickerRow>>;
+const NO_PRICES: readonly VenuePerpetualPrice[] = Object.freeze([]);
+
 /** The first market in the list is the one a desk opens on, and it is never left to the venue's own order. */
 function bitcoinFirst(markets: readonly ListedVenueMarket[]): ListedVenueMarket[] {
-  const isLead = (m: ListedVenueMarket) => m.kind === 'perpetual' && m.baseAsset === 'BTC' && !m.listing.delisted;
-  return [...markets.filter(isLead), ...markets.filter((m) => !isLead(m))];
+  const lead: ListedVenueMarket[] = [];
+  const others: ListedVenueMarket[] = [];
+  for (const m of markets) (m.kind === 'perpetual' && m.baseAsset === 'BTC' && !m.listing.delisted ? lead : others).push(m);
+  return lead.length === 0 ? others : lead.concat(others);
+}
+
+/** What a listing says, field by field. One that comes to the type and not to here doesn't compile, so none goes uncompared. */
+const LISTING_SAYS: Readonly<Record<keyof ShownListing, (listing: ShownListing) => unknown>> = {
+  version: (l) => l.version,
+  opensAt: (l) => l.opensAt.getTime(),
+  delistsAt: (l) => l.delistsAt?.getTime(),
+  routing: (l) => l.routing,
+  open: (l) => l.open,
+  delisted: (l) => l.delisted,
+  maxOrderQty: (l) => l.maxOrderQty,
+  maxOrderNotional: (l) => l.maxOrderNotional,
+};
+const LISTING_FIELDS = Object.values(LISTING_SAYS);
+
+function sameListing(a: ShownListing, b: ShownListing): boolean {
+  if (a === b) return true;
+  for (const says of LISTING_FIELDS) if (says(a) !== says(b)) return false;
+  return true;
+}
+
+function sameMaintenance(a: UpcomingMaintenance | undefined, b: UpcomingMaintenance | undefined): boolean {
+  if (a === b) return true;
+  if (a === undefined || b === undefined || a.status !== b.status) return false;
+  if (!('noticeId' in a) || !('noticeId' in b)) return !('noticeId' in a) && !('noticeId' in b);
+  return a.noticeId === b.noticeId && a.title === b.title && a.startsAt === b.startsAt && a.endsAt === b.endsAt;
+}
+
+function marketStateOf(m: ListedVenueMarket) {
+  return {
+    symbol: m.symbol,
+    kind: m.kind,
+    baseAsset: m.baseAsset,
+    quoteAsset: m.quoteAsset,
+    tickSize: m.tickSize,
+    priceSignificantFigures: m.priceSignificantFigures ?? null,
+    lotSize: m.lotSize,
+    status: m.status,
+    session: m.session,
+    listing: {
+      opensAt: m.listing.opensAt,
+      delistsAt: m.listing.delistsAt,
+      routing: m.listing.routing,
+      open: m.listing.open,
+      delisted: m.listing.delisted,
+    },
+    openingWindowEndsAt: m.openingWindowEndsAt ?? null,
+    zone: m.zone ?? null,
+    zoneOrderCap: m.zoneOrderCap ?? null,
+    assetClass: m.assetClass ?? null,
+    ...(m.feeTerms ? { feeTerms: m.feeTerms } : {}),
+    ...(m.upcomingMaintenance ? { upcomingMaintenance: m.upcomingMaintenance } : {}),
+    ...(m.feed.known && m.feed.value.state === 'stale' ? { pricesOf: m.feed.value.lastOracleUpdateAt } : {}),
+    ...(m.kind === 'perpetual' ? { ...perpFactsOf(m), marginModes: m.marginModes } : {}),
+  };
+}
+
+/** What `make` gives for an object, made once and kept as long as that object is. */
+function madeOnce<K extends object, V>(make: (from: K) => V): (from: K) => V {
+  const made = new WeakMap<K, V>();
+  return (from) => {
+    let value = made.get(from);
+    if (value === undefined) made.set(from, (value = make(from)));
+    return value;
+  };
 }
 
 export interface DoorCaller {
@@ -528,7 +622,9 @@ const neverWent = (row: StoredVenueAction, at: number): boolean =>
 /** The next press of this cancel needs a key of its own: this one went out and wasn't taken, or it can't go out any more. */
 const cancelNotTaken = (row: StoredVenueAction, at: number): boolean =>
   row.signature === null ? neverWent(row, at) : !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
-const moveAnswered = (row: StoredVenueAction): boolean => row.signature !== null && row.lastOutcome?.definite === true;
+// A withdrawn, unsigned move can never reach the venue. A signed move still needs a definite answer.
+const moveAnswered = (row: StoredVenueAction): boolean =>
+  row.signature === null ? withdrawnOutcome(row) !== null : row.lastOutcome?.definite === true;
 const personPresses = (caller: DoorCaller): boolean =>
   !caller.agentAccount && !caller.liveRun && !caller.convert && !caller.protectionEngine;
 
@@ -1796,6 +1892,33 @@ export class UserVenueDoor {
     }
   }
 
+  /**
+   * Our fee as the next perpetual order of this account carries it: the rate in force, less what its rank takes off, and never above what
+   * its desk agreed. A coupon is for one order, so it isn't in it. Null: ours isn't published.
+   */
+  async perpetualFees(principal: Principal, owner: string): Promise<ReplayPlatformFees | null> {
+    const venue = await this.venue();
+    const [desk, rank, book] = await Promise.all([
+      isTestVenue(venue.venue) ? (this.deps.leaderParts?.of(owner, SHOWN_TERMS_MS) ?? null) : null,
+      this.deps.feeDiscounts?.rankBps(principal.userId).catch(() => null) ?? null,
+      this.builderFeeFor('', 'buy', 'perpetual').then((ours) => (ours ? (this.deps.builderFeesAt?.(this.deps.now()) ?? null) : null)),
+    ]);
+    const carried = async (symbol: string): Promise<Amount | null> => {
+      const ours = await this.builderFeeFor(symbol, 'buy', 'perpetual');
+      if (!ours?.carries) return null;
+      const fee = { builder: this.builderAddress() ?? '', feeBps: discountedBuilderFee(ours.feeBps, rank ?? 0) };
+      return (desk ? withLeadersPart(fee, desk) : fee).feeBps;
+    };
+    const feeBps = await carried('');
+    if (feeBps === null) return null;
+    const markets: { symbol: string; feeBps: Amount }[] = [];
+    for (const symbol of book?.get(venue.venue.id)?.marketGroups.keys() ?? []) {
+      const own = await carried(symbol);
+      if (own !== null && own !== feeBps) markets.push({ symbol, feeBps: own });
+    }
+    return { feeBps, markets };
+  }
+
   async gatedList(
     account: VenueGatedBlocker | null,
     tier: string | null = null,
@@ -1832,6 +1955,51 @@ export class UserVenueDoor {
     });
   }
 
+  /** The markets of the venue with our listing on them, for as long as the row the venue gave and what we say about it stay the same. */
+  private readonly listedMarkets = new WeakMap<UserVenueMarket, ListedVenueMarket>();
+  /** The last answer of `markets()`, row by row as the venue gave them (null where we don't list one), and what it was made from. */
+  private lastMarkets: {
+    readonly rows: readonly UserVenueMarket[];
+    readonly shown: ReadonlyMap<string, ShownListing>;
+    readonly forAll: UpcomingMaintenance | null;
+    readonly each: readonly (ListedVenueMarket | null)[];
+    readonly value: readonly ListedVenueMarket[];
+  } | null = null;
+  private readonly marketState = madeOnce(marketStateOf);
+  private readonly perpetualRow = madeOnce(perpetualTicker);
+
+  private lastStates: {
+    readonly markets: readonly ListedVenueMarket[];
+    readonly venue: UserVenue['venue'];
+    readonly value: ReturnType<UserVenueDoor['statesOf']>;
+  } | null = null;
+  /** The last answer of `publicTickers()` and the two lists it was made from. */
+  private lastTickers: {
+    readonly markets: readonly ListedVenueMarket[] | null;
+    readonly prices: readonly VenuePerpetualPrice[];
+    readonly value: TickerRows;
+  } = { markets: null, prices: NO_PRICES, value: {} };
+
+  /** The row of the last answer if this one reads the same, for a row that is put together anew each time. */
+  private sameAsLast(row: VenueTickerRow): VenueTickerRow {
+    const last = this.lastTickers.value[row.symbol];
+    return last && sameTicker(row, last) ? last : row;
+  }
+
+  private lastPerpetuals: { readonly inOrder: readonly string[]; readonly names: ReadonlySet<string> } = { inOrder: [], names: new Set() };
+
+  /** The names of the listed perpetuals. A price that moves changes none of them, so the last set stands until a name does. */
+  private perpetualNames(listed: readonly ListedVenueMarket[]): ReadonlySet<string> {
+    const { inOrder, names } = this.lastPerpetuals;
+    let found = 0;
+    let same = true;
+    for (const m of listed) if (m.kind === 'perpetual' && inOrder[found++] !== m.symbol) same = false;
+    if (same && found === inOrder.length) return names;
+    const now = listed.filter((m) => m.kind === 'perpetual').map((m) => m.symbol);
+    this.lastPerpetuals = { inOrder: now, names: new Set(now) };
+    return this.lastPerpetuals.names;
+  }
+
   /** Read anew every time: it carries each market's mark and state, and from a 2-second copy the desk refused good orders (#17359). */
   async markets() {
     const venue = await this.venue();
@@ -1844,59 +2012,56 @@ export class UserVenueDoor {
     if (this.marketList) {
       for (const m of read.value) this.marketList.markets.set(m.symbol, m);
     }
-    const value: ListedVenueMarket[] = [];
+    // With nothing planned, or nothing known, every market hears the same.
+    const forAll = board === null || board.windows.length === 0 ? upcomingMaintenanceFor('', board, now) : null;
+    const last = this.lastMarkets;
+    // One word for all of them, and the same as last time: a row that is the object it was then needs no second look.
+    const sameForAll = last !== null && last.shown === shown && last.forAll !== null && sameMaintenance(last.forAll, forAll ?? undefined);
+    if (sameForAll && last.rows === read.value) return { ...read, value: last.value };
+    const each: (ListedVenueMarket | null)[] = [];
+    let i = -1;
     for (const m of read.value) {
-      const listing = shown.get(m.symbol);
-      if (listing) {
-        value.push({
-          ...m,
-          listing,
-          ...(this.deps.maintenanceBoard ? { upcomingMaintenance: upcomingMaintenanceFor(m.symbol, board, now) } : {}),
-        });
+      i += 1;
+      if (sameForAll && last.rows[i] === m) {
+        each.push(last.each[i] ?? null);
+        continue;
       }
+      const listing = shown.get(m.symbol);
+      if (!listing) {
+        each.push(null);
+        continue;
+      }
+      const upcoming = this.deps.maintenanceBoard ? (forAll ?? upcomingMaintenanceFor(m.symbol, board, now)) : undefined;
+      let listed = this.listedMarkets.get(m);
+      if (!listed || !sameListing(listed.listing, listing) || !sameMaintenance(listed.upcomingMaintenance, upcoming)) {
+        // It lasts, so its text is written once and not for each reader of the list.
+        listed = lastingWire({ ...m, listing, ...(upcoming ? { upcomingMaintenance: upcoming } : {}) });
+        this.listedMarkets.set(m, listed);
+      }
+      each.push(listed);
     }
-    return { ...read, value: bitcoinFirst(value) };
+    const value = lastingWire(bitcoinFirst(each.filter((m) => m !== null)));
+    // A list that can still change under us would look like itself afterwards, so only a frozen one is kept to compare with.
+    this.lastMarkets = Object.isFrozen(read.value) ? { rows: read.value, shown, forAll, each, value } : null;
+    return { ...read, value };
   }
 
   async marketStates() {
     const venue = await this.venue();
     const read = await this.markets();
-    const test = isTestVenue(venue.venue);
+    if (this.lastStates?.markets !== read.value || this.lastStates.venue !== venue.venue)
+      this.lastStates = { markets: read.value, venue: venue.venue, value: lastingWire(this.statesOf(venue.venue, read.value)) };
+    return { venueId: read.venueId, value: this.lastStates.value, asOf: read.asOf };
+  }
+
+  private statesOf(venue: UserVenue['venue'], markets: readonly ListedVenueMarket[]) {
+    const test = isTestVenue(venue);
     return {
-      venueId: read.venueId,
-      value: {
-        venue: { id: venue.venue.id, displayName: venue.venue.displayName, ...saysPractice(venue.venue) },
-        markets: read.value.map((m) => ({
-          symbol: m.symbol,
-          kind: m.kind,
-          baseAsset: m.baseAsset,
-          quoteAsset: m.quoteAsset,
-          tickSize: m.tickSize,
-          priceSignificantFigures: m.priceSignificantFigures ?? null,
-          lotSize: m.lotSize,
-          status: m.status,
-          session: m.session,
-          listing: {
-            opensAt: m.listing.opensAt,
-            delistsAt: m.listing.delistsAt,
-            routing: m.listing.routing,
-            open: m.listing.open,
-            delisted: m.listing.delisted,
-          },
-          openingWindowEndsAt: m.openingWindowEndsAt ?? null,
-          zone: m.zone ?? null,
-          zoneOrderCap: m.zoneOrderCap ?? null,
-          assetClass: m.assetClass ?? null,
-          ...(m.feeTerms ? { feeTerms: m.feeTerms } : {}),
-          ...(m.upcomingMaintenance ? { upcomingMaintenance: m.upcomingMaintenance } : {}),
-          ...(m.feed.known && m.feed.value.state === 'stale' ? { pricesOf: m.feed.value.lastOracleUpdateAt } : {}),
-          ...(m.kind === 'perpetual' ? { ...perpFactsOf(m), marginModes: m.marginModes } : {}),
-        })),
-        limits: { marketSlippageBps: this.deps.slippageCapBps, closeSlippageBps: this.deps.closeSlippageBps ?? null },
-        test,
-        ...(test ? { label: 'TEST' } : {}),
-      },
-      asOf: read.asOf,
+      venue: { id: venue.id, displayName: venue.displayName, ...saysPractice(venue) },
+      markets: markets.map(this.marketState),
+      limits: { marketSlippageBps: this.deps.slippageCapBps, closeSlippageBps: this.deps.closeSlippageBps ?? null },
+      test,
+      ...(test ? { label: 'TEST' } : {}),
     };
   }
 
@@ -2293,14 +2458,22 @@ export class UserVenueDoor {
   async publicTickers() {
     const venue = await this.venue();
     const listed = await this.markets();
-    const spots = listed.value.filter((m) => m.kind === 'spot');
+    const spots: ListedVenueMarket[] = [];
     const rows: Record<string, VenueTickerRow> = {};
     let asOf = listed.asOf;
-    const perps = new Set(listed.value.filter((m) => m.kind === 'perpetual').map((m) => m.symbol));
+    const closed = new Map<string, Date>();
+    let perpetuals = false;
+    for (const m of listed.value) {
+      if (m.kind === 'spot') spots.push(m);
+      if (m.kind !== 'perpetual') continue;
+      perpetuals = true;
+      const at = m.session.known ? m.session.value.schedule?.lastCloseAt : undefined;
+      if (at) closed.set(m.symbol, at);
+    }
     const [days, now, futures] = await Promise.all([
       spots.length > 0 && venue.spotDays ? venue.spotDays().catch(() => null) : null,
       spots.length > 0 ? spotNow(venue) : NOTHING_TOLD,
-      perps.size > 0 && venue.perpetualPrices ? venue.perpetualPrices().catch(() => null) : null,
+      perpetuals && venue.perpetualPrices ? venue.perpetualPrices().catch(() => null) : null,
     ]);
     if (days && days.asOf.getTime() > asOf.getTime()) asOf = days.asOf;
     const dayOf = new Map((days?.value ?? []).map((d) => [d.symbol, d]));
@@ -2321,7 +2494,7 @@ export class UserVenueDoor {
         const print = tape?.value[0];
         const last = print?.price ?? null;
         const day = dayOf.get(m.symbol);
-        rows[m.symbol] = {
+        rows[m.symbol] = this.sameAsLast({
           symbol: m.symbol,
           last: last === null ? null : formatAmount(last),
           lastAt: print?.tradedAt.toISOString() ?? null,
@@ -2333,25 +2506,36 @@ export class UserVenueDoor {
           ask: ask === null ? null : formatAmount(ask),
           spread: spread === null ? null : formatAmount(spread),
           ...dayMove(last ?? undefined, day?.openPrice),
-        };
+        });
       }),
     );
-    if (futures) {
-      if (futures.asOf.getTime() > asOf.getTime()) asOf = futures.asOf;
-      const closed = new Map(
-        listed.value.flatMap((m): [string, Date][] => {
-          const at = m.session.known ? m.session.value.schedule?.lastCloseAt : undefined;
-          return at ? [[m.symbol, at]] : [];
-        }),
-      );
-      for (const p of futures.value) {
-        if (!perps.has(p.symbol)) continue;
-        const closedAt = closed.get(p.symbol);
-        const sinceClose = closedAt && this.deps.sinceClose?.(listed.venueId, p.symbol, closedAt);
-        rows[p.symbol] = { ...perpetualTicker(p), ...(sinceClose ? { sinceClose } : {}) };
-      }
+    if (futures && futures.asOf.getTime() > asOf.getTime()) asOf = futures.asOf;
+    const answer = (value: TickerRows) => ({ venueId: listed.venueId, value, asOf, test: isTestVenue(venue.venue) });
+    const sinceCloseOf = (symbol: string) => {
+      const closedAt = closed.get(symbol);
+      return closedAt && this.deps.sinceClose?.(listed.venueId, symbol, closedAt);
+    };
+    const prices = futures?.value ?? NO_PRICES;
+    const last = this.lastTickers;
+    const stands =
+      last.markets === listed.value &&
+      last.prices === prices &&
+      Object.isFrozen(prices) &&
+      spots.every((m) => rows[m.symbol] === last.value[m.symbol]) &&
+      [...closed.keys()].every((symbol) => {
+        const row = last.value[symbol];
+        return row === undefined || sameClose(row.sinceClose, sinceCloseOf(symbol));
+      });
+    if (stands) return answer(last.value);
+    const perps = this.perpetualNames(listed.value);
+    for (const p of prices) {
+      if (!perps.has(p.symbol)) continue;
+      const sinceClose = sinceCloseOf(p.symbol);
+      const row = this.perpetualRow(p);
+      rows[p.symbol] = sinceClose ? this.sameAsLast({ ...row, sinceClose }) : row;
     }
-    return { venueId: listed.venueId, value: rows, asOf, test: isTestVenue(venue.venue) };
+    this.lastTickers = { markets: listed.value, prices, value: lastingWire(rows) };
+    return answer(rows);
   }
 
   async publicSpreads() {

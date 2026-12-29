@@ -141,3 +141,40 @@ test('the chart says what the form says, in the same picture', () => {
   expect(drawn.join(' ')).not.toContain('−$646.33');
   flushSync(() => root.unmount());
 });
+
+// Catches: with 500 sells above the price only those in the picture were told, and a line of the others ran through the words at the top.
+test('says how many orders wait in the picture and how many above it', () => {
+  const plug = partial<Plug>({
+      candles: () => ({ ...live<readonly Candle[]>([{ t: 0, o: 95, h: 100, l: 90, c: 95, v: 1 }]), older: async () => false }),
+      quote: () => live(partial<Quote>({ mark: '95' })),
+    }),
+    lines = Array.from({ length: 500 }, (_, i) => ({
+      id: `o${i}`,
+      price: (96 + i / 10).toFixed(1),
+      word: 'Sell 1',
+      kind: 'sell' as const,
+    })),
+    box = document.createElement('div'),
+    root = createRoot(box);
+  let frame: FrameRequestCallback | undefined;
+  vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => {
+    frame = f;
+    return 1;
+  });
+  try {
+    flushSync(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Candles market="BTC-PERP" m={null} span="1W" lines={lines} />
+        </HouseIs.Provider>,
+      ),
+    );
+    box.querySelector('canvas')!.width = 900;
+    frame?.(0);
+    const told = drawn.flatMap((w) => /^(↑ )?(\d+) sells$/.exec(w) ?? []).filter((w) => /^\d+$/.test(w ?? ''));
+    expect(told).toHaveLength(2);
+    expect(told.reduce((sum, w) => sum + Number(w), 0)).toBe(500);
+  } finally {
+    root.unmount();
+  }
+});
