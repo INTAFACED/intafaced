@@ -1,213 +1,352 @@
-// Mission #3 part 2: laptop desk time.mjs --presses + comprehensive steady-state press latency distribution (p50/p95/p99, <=100ms %, answered vs stands).
-const { spawnSync } = await import('node:child_process');
+// Clean Mission #7 leak isolation (healthy persistent WS 8h + isolated reconnect/swap/market stress)
+// + Paired SAME-RUNNER A (4d6aaa7d01) vs B+#19949 (9a56b94e38) steady-state press comparison.
 const fs = await import('node:fs');
 const os = await import('node:os');
 const path = await import('node:path');
+const { spawnSync } = await import('node:child_process');
 const { pathToFileURL } = await import('node:url');
+const { chromium } = await import('@playwright/test');
+const { believes, openBrowser, readRecording, replay } = await import(pathToFileURL(path.resolve('apps/customer/speed/replay.mjs')).href);
+const { press, SIZES } = await import(pathToFileURL(path.resolve('apps/customer/speed/screens.mjs')).href);
 
 const outDir = kit.here.out;
-const sha = kit.here.sha;
-const cpu = os.cpus()[0]?.model ?? 'unknown';
-print(`HOST_INFO sha=${sha} cpu="${cpu}" cores=${os.cpus().length} node=${process.version}`);
-
-const runCmd = (label, args) => {
-  const t0 = Date.now();
-  const r = spawnSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 26 });
-  const sec = ((Date.now() - t0) / 1000).toFixed(1);
-  print(`\n=== ${label} (${sec}s, code=${r.status}) ===`);
-  if (r.stdout) print(r.stdout.trim());
-  if (r.stderr) print(`[stderr]\n${r.stderr.trim().slice(-2000)}`);
-  return r;
-};
-
-runCmd('TIME_PRESSES_LAPTOP_DESK', ['apps/customer/speed/time.mjs', '--only', 'laptop desk', '--presses', '--runs', '3', '--unlit']);
-
-// Extended steady-state press distribution across ordinary presses (excluding startup, onboarding, command bar).
-const { chromium } = await import('@playwright/test');
-const { believes, livePrices, openBrowser, readRecording, replay } = await import(pathToFileURL(path.resolve('apps/customer/speed/replay.mjs')).href);
-const { press, SCREENS, SIZES } = await import(pathToFileURL(path.resolve('apps/customer/speed/screens.mjs')).href);
-
-const recording = readRecording();
 const dist = path.resolve('apps/customer/dist');
+const cpu = os.cpus()[0]?.model ?? 'unknown';
+print(`VERIFY_HOST sha=${kit.here.sha} cpu="${cpu}" cores=${os.cpus().length}`);
 
-function initMonitor() {
-  for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
-    if (kind) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
-  const hand = (window.__m3 = { from: 0, at: null, answered: 0, rafAfter: null, changed: [], longTasks: [], maxFrame: 0, lastFrame: 0 });
-  const tick = (now) => {
-    if (hand.at !== null && hand.lastFrame > 0) hand.maxFrame = Math.max(hand.maxFrame, now - hand.lastFrame);
-    if (hand.at !== null && hand.rafAfter === null && now >= hand.at) hand.rafAfter = now - hand.at;
-    hand.lastFrame = now;
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-  for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, (e) => { if (hand.at === null) { hand.at = e.timeStamp; hand.lastFrame = performance.now(); } }, true);
-  try {
-    new PerformanceObserver((list) => {
-      for (const one of list.getEntries()) {
-        if (hand.at !== null && one.startTime >= hand.at) hand.answered = Math.max(hand.answered, one.duration);
+function cyclingLiveWs(page, recording, nowFn) {
+  const subs = new Map();
+  let opens = 0;
+  let active = new Set();
+  let tickCount = 0;
+  const keyOf = (c) => [c.ch, c.market ?? '', c.interval ?? ''].join('|');
+  const firsts = new Map();
+  for (const [k, v] of Object.entries(recording.live)) firsts.set(k, [...(v.first ?? []), ...(v.next ?? [])]);
+  const sendMsg = (ws, msg) => {
+    const cloned = structuredClone(msg);
+    const t = nowFn();
+    if (cloned.ch === 'marks' && cloned.data) {
+      cloned.data.at = t;
+      if (cloned.data.marks && typeof cloned.data.marks === 'object') {
+        const bump = 1 + Math.sin(tickCount * 0.13) * 0.0012;
+        for (const [sym, val] of Object.entries(cloned.data.marks)) {
+          if (typeof val === 'string' && !Number.isNaN(Number(val))) cloned.data.marks[sym] = (Number(val) * bump).toPrecision(6);
+          else if (val && typeof val === 'object' && typeof val.mark === 'string') val.mark = (Number(val.mark) * bump).toPrecision(6);
+        }
       }
-    }).observe({ type: 'event', durationThreshold: 16 });
-  } catch {}
-  try {
-    new PerformanceObserver((list) => {
-      for (const one of list.getEntries()) {
-        if (hand.at !== null && one.startTime + one.duration >= hand.at) hand.longTasks.push(Math.round(one.duration));
-      }
-    }).observe({ type: 'longtask' });
-  } catch {}
-  new MutationObserver(() => { if (hand.at !== null) hand.changed.push(performance.now()); }).observe(document, { childList: true, characterData: true, subtree: true });
-}
-
-const EXTRA_STEPS = {
-  'laptop home': [
-    ['Markets', { role: 'tab', name: 'Markets' }],
-    ['Money', { role: 'tab', name: 'Money' }],
-    ['Activity', { role: 'tab', name: 'Activity' }],
-    ['Home', { role: 'tab', name: 'Home' }],
-    ['a coin', { role: 'button', name: /^Bitcoin\s*BTC/ }],
-    ['Close the coin', { role: 'button', name: 'Close' }, 'first'],
-    ['Buy', { role: 'button', name: 'Buy' }, 'first'],
-    ['Close Buy', { key: 'Escape' }],
-    ['the desk', { role: 'button', name: 'Open the desk' }],
-  ],
-  'laptop desk': [
-    ['another market', { role: 'button', name: /^ETH\s+1,5/ }],
-    ['back to BTC', { role: 'button', name: /^BTC\s+4/ }],
-    ['15 minutes', { role: 'button', name: '15m' }, 'first'],
-    ['Open orders', { role: 'tab', name: /^Open orders/ }],
-    ['History', { role: 'tab', name: /^History/ }],
-    ['Positions', { role: 'tab', name: /^Positions/ }],
-    ['Sell', { role: 'button', name: 'Sell / Short' }],
-    ['Buy', { role: 'button', name: 'Buy / Long' }],
-    ['an amount', { fill: { role: 'textbox', name: /./, within: 'form' }, text: '50' }],
-    ['half of a trade', { role: 'button', name: /^Close half of/ }, 'first'],
-    ['Close the review', { key: 'Escape' }],
-    ['Home', { role: 'button', name: 'Home' }],
-  ],
-  'phone home': [
-    ['Markets', { role: 'button', name: 'Markets' }],
-    ['Money', { role: 'button', name: 'Money' }],
-    ['Activity', { role: 'button', name: 'Activity' }],
-    ['Home', { role: 'button', name: 'Home' }],
-    ['Add', { role: 'button', name: 'Add' }, 'first'],
-    ['Close Add', { key: 'Escape' }],
-    ['Buy', { role: 'button', name: 'Buy' }, 'first'],
-    ['Close Buy', { key: 'Escape' }],
-    ['a trade', { role: 'button', name: /^BTC\s*1× Long/ }],
-    ['Close the trade', { key: 'Escape' }],
-  ],
-};
-
-const pctOf = (arr, q) => {
-  if (!arr.length) return 0;
-  const s = [...arr].sort((a, b) => a - b);
-  return s[Math.min(s.length - 1, Math.floor(q * (s.length - 1)))];
-};
-
-async function measureGroup(size, screenName, runs = 3) {
-  const screen = SCREENS[size].find((s) => s.name === screenName);
-  const steps = EXTRA_STEPS[`${size} ${screenName}`];
-  const samples = [];
-  for (let run = 0; run < runs; run++) {
-    const server = await replay({ dist, recording, now: Date.now, wait: 40 });
-    const browser = await openBrowser(chromium, { args: believes() });
-    try {
-      const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
-      const context = await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
-      const page = await context.newPage();
-      const prices = livePrices(page, recording, Date.now);
-      await prices.ready;
-      const cdp = await context.newCDPSession(page);
-      await cdp.send('Network.enable');
-      await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
-      await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 20, downloadThroughput: (50 * 1e6) / 8, uploadThroughput: (50 * 1e6) / 16 });
-      await page.addInitScript(initMonitor);
-      await page.goto(screen.path, { waitUntil: 'commit' });
-      await page.waitForFunction((pats) => {
-        const text = document.body?.innerText ?? '';
-        return pats.every((p) => new RegExp(p).test(text));
-      }, screen.stands.map((r) => r.source), { timeout: 45_000 });
-      await new Promise((r) => setTimeout(r, 2500));
-      const taskNow = async () => ((await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration')?.value ?? 0) * 1000;
-      for (const step of steps) {
-        for (const kind of ['marks', 'book', 'trades']) prices.next(kind);
-        await new Promise((r) => setTimeout(r, 350));
-        const cpu0 = await taskNow();
-        await page.evaluate(() => Object.assign(window.__m3, { from: performance.now(), at: null, answered: 0, rafAfter: null, changed: [], longTasks: [], maxFrame: 0, lastFrame: 0 }));
-        const ok = await press(page, step, size);
-        await new Promise((r) => setTimeout(r, 1500));
-        const cpu1 = await taskNow();
-        const res = await page.evaluate(() => window.__m3);
-        let still = res.at ?? res.from;
-        for (const t of res.changed) if (res.at !== null && t >= res.at && t - still <= 350) still = t;
-        const meaningful = res.answered > 0 ? res.answered : (res.rafAfter ?? 0);
-        const completed = res.at !== null ? Math.max(meaningful, still - res.at) : 0;
-        samples.push({
-          group: `${size} ${screenName}`,
-          step: step[0],
-          run: run + 1,
-          ok: ok && res.at !== null,
-          meaningfulMs: Math.round(meaningful),
-          completedMs: Math.round(completed),
-          cpuMs: Math.round(cpu1 - cpu0),
-          maxFrameMs: Math.round(res.maxFrame),
-          longTasks: res.longTasks,
-        });
-      }
-    } finally {
-      await browser.close();
-      await server.close();
+    } else if (cloned.ch === 'candles' && cloned.data) {
+      cloned.data.t = t - (t % 60_000);
+    } else if (cloned.ch === 'trades' && cloned.data) {
+      cloned.data.ts = new Date(t).toISOString();
+      cloned.data.tradeId = `sim-${tickCount}`;
     }
-  }
-  return samples;
+    try { ws.send(JSON.stringify(cloned)); } catch {}
+    tickCount++;
+  };
+  const routePromise = page.routeWebSocket(/\/ws\/stream/, (ws) => {
+    opens += 1;
+    active.add(ws);
+    ws.onClose(() => active.delete(ws));
+    ws.onMessage((raw) => {
+      let asked;
+      try { asked = JSON.parse(String(raw)); } catch { return; }
+      const keys = (asked.channels ?? []).map(keyOf);
+      if (asked.op === 'subscribe') {
+        const results = (asked.channels ?? []).map((c, i) => ({ i, ...c, ...(c.market && { symbol: c.market }), ok: true }));
+        ws.send(JSON.stringify({ op: 'ack', for: 'subscribe', id: asked.id, results, receivedAt: nowFn(), sentAt: nowFn() }));
+        for (const k of keys) {
+          subs.set(k, 0);
+          for (const m of recording.live[k]?.first ?? []) sendMsg(ws, m);
+        }
+      } else if (asked.op === 'unsubscribe') {
+        for (const k of keys) subs.delete(k);
+      } else if (asked.op === 'resync') {
+        for (const k of keys) {
+          for (const m of recording.live[k]?.first ?? []) sendMsg(ws, m);
+        }
+      }
+    });
+  });
+  return {
+    ready: routePromise,
+    get opens() { return opens; },
+    get activeCount() { return active.size; },
+    get ticks() { return tickCount; },
+    closeAll() {
+      for (const ws of [...active]) {
+        try { ws.close(); } catch {}
+      }
+    },
+    tick() {
+      if (active.size === 0) return;
+      for (const ws of active) {
+        const marksList = firsts.get('marks||');
+        if (marksList?.length) sendMsg(ws, marksList[tickCount % marksList.length]);
+      }
+    },
+  };
 }
 
-const allSamples = [
-  ...(await measureGroup('laptop', 'home', 3)),
-  ...(await measureGroup('laptop', 'desk', 3)),
-  ...(await measureGroup('phone', 'home', 3)),
-];
-const valid = allSamples.filter((s) => s.ok);
-const mVals = valid.map((s) => s.meaningfulMs);
-const cVals = valid.map((s) => s.completedMs);
-const under100 = mVals.filter((v) => v <= 100).length;
-const summary = {
-  sha,
-  cpu,
-  totalPresses: valid.length,
-  missingPresses: allSamples.length - valid.length,
-  under100Count: under100,
-  under100Pct: Number(((under100 / Math.max(1, valid.length)) * 100).toFixed(1)),
-  meaningfulP50: pctOf(mVals, 0.5),
-  meaningfulP95: pctOf(mVals, 0.95),
-  meaningfulP99: pctOf(mVals, 0.99),
-  meaningfulMax: Math.max(0, ...mVals),
-  completedP50: pctOf(cVals, 0.5),
-  completedP95: pctOf(cVals, 0.95),
-  completedP99: pctOf(cVals, 0.99),
-  completedMax: Math.max(0, ...cVals),
+async function gcMetrics(cdp) {
+  await cdp.send('HeapProfiler.collectGarbage');
+  await cdp.send('HeapProfiler.collectGarbage');
+  const { metrics } = await cdp.send('Performance.getMetrics');
+  const m = Object.fromEntries(metrics.map((x) => [x.name, x.value]));
+  return {
+    heapMB: +(m.JSHeapUsedSize / 1048576).toFixed(2),
+    totalMB: +(m.JSHeapTotalSize / 1048576).toFixed(2),
+    nodes: m.Nodes,
+    listeners: m.JSEventListeners,
+    docs: m.Documents,
+  };
+}
+
+function slope(xs, ys) {
+  const n = xs.length;
+  const mx = xs.reduce((a, b) => a + b, 0) / n;
+  const my = ys.reduce((a, b) => a + b, 0) / n;
+  let num = 0, den = 0;
+  for (let i = 0; i < n; i++) {
+    num += (xs[i] - mx) * (ys[i] - my);
+    den += (xs[i] - mx) ** 2;
+  }
+  return den ? +(num / den).toFixed(3) : 0;
+}
+
+const rec = readRecording();
+const browser = await openBrowser(chromium, { args: believes() });
+const results = { cpu, shaBase: kit.here.sha };
+
+// --- PART 1A: 8 simulated hours with HEALTHY persistent WS (10s steps < 12s SILENT_MS + mark tick every step) ---
+{
+  const clock = { now: rec.at };
+  const server = await replay({ dist, recording: rec, now: () => clock.now, wait: 10 });
+  const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
+  const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+  const page = await ctx.newPage();
+  await page.clock.install({ time: clock.now });
+  const ws = cyclingLiveWs(page, rec, () => clock.now);
+  await ws.ready;
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send('Performance.enable');
+  await cdp.send('HeapProfiler.enable');
+
+  await page.goto('/desk', { waitUntil: 'domcontentloaded' });
+  for (let i = 0; i < 6; i++) { clock.now += 1000; await page.clock.fastForward(1000); }
+  await page.waitForSelector('.summit .panel', { timeout: 20000 });
+  for (let i = 0; i < 4; i++) { clock.now += 1000; await page.clock.fastForward(1000); }
+
+  const hours = [];
+  const h0 = await gcMetrics(cdp);
+  hours.push({ hour: 0, wsOpens: ws.opens, ticks: ws.ticks, ...h0 });
+  print(`[7A healthy-WS] hr=0 heap=${h0.heapMB}MB nodes=${h0.nodes} listeners=${h0.listeners} wsOpens=${ws.opens}`);
+
+  for (let hr = 1; hr <= 8; hr++) {
+    // 360 * 10,000ms = 1 hour, sending a mark tick every 10s (< 12s SILENT_MS) so WS stays open with 0 stale reconnects
+    for (let s = 0; s < 360; s++) {
+      clock.now += 10_000;
+      ws.tick();
+      await page.clock.fastForward(10_000);
+    }
+    const snap = await gcMetrics(cdp);
+    hours.push({ hour: hr, wsOpens: ws.opens, ticks: ws.ticks, ...snap });
+    print(`[7A healthy-WS] hr=${hr} heap=${snap.heapMB}MB nodes=${snap.nodes} listeners=${snap.listeners} wsOpens=${ws.opens} ticks=${ws.ticks}`);
+  }
+  const xs = hours.slice(1).map((x) => x.hour);
+  results.healthy8h = {
+    hours,
+    wsOpens: ws.opens,
+    heapH0MB: hours[0].heapMB,
+    heapH1MB: hours[1].heapMB,
+    heapH8MB: hours[8].heapMB,
+    heapDeltaH1toH8MB: +(hours[8].heapMB - hours[1].heapMB).toFixed(2),
+    heapSlopeMBPerHr: slope(xs, hours.slice(1).map((x) => x.heapMB)),
+    listenersH1: hours[1].listeners,
+    listenersH8: hours[8].listeners,
+    listenersSlopePerHr: slope(xs, hours.slice(1).map((x) => x.listeners)),
+    nodesH1: hours[1].nodes,
+    nodesH8: hours[8].nodes,
+  };
+  await ctx.close();
+  await server.close();
+}
+
+// --- PART 1B: Isolated stress tests (20x WS reconnects, 10x Home<->Desk, 10x distinct markets) ---
+{
+  const clock = { now: rec.at };
+  const server = await replay({ dist, recording: rec, now: () => clock.now, wait: 10 });
+  const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
+  const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+  const page = await ctx.newPage();
+  await page.clock.install({ time: clock.now });
+  const ws = cyclingLiveWs(page, rec, () => clock.now);
+  await ws.ready;
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send('Performance.enable');
+  await cdp.send('HeapProfiler.enable');
+
+  await page.goto('/desk', { waitUntil: 'domcontentloaded' });
+  for (let i = 0; i < 6; i++) { clock.now += 1000; await page.clock.fastForward(1000); }
+  await page.waitForSelector('.summit .panel', { timeout: 20000 });
+  for (let i = 0; i < 4; i++) { clock.now += 1000; await page.clock.fastForward(1000); }
+
+  const base = await gcMetrics(cdp);
+  const opens0 = ws.opens;
+
+  // 20x WS reconnects
+  for (let i = 0; i < 20; i++) {
+    ws.closeAll();
+    clock.now += 3000;
+    await page.clock.fastForward(3000);
+  }
+  const afterReconnects = await gcMetrics(cdp);
+  const opens1 = ws.opens;
+
+  // 10x Home <-> Desk roundtrips
+  let swapsDone = 0;
+  for (let i = 0; i < 10; i++) {
+    try {
+      await press(page, { name: 'Home', role: 'button' });
+      clock.now += 1200; await page.clock.fastForward(1200);
+      await press(page, { name: 'Open the desk', role: 'button' });
+      clock.now += 1200; await page.clock.fastForward(1200);
+      swapsDone++;
+    } catch {}
+  }
+  const afterSwaps = await gcMetrics(cdp);
+
+  // 10x distinct market switches on Desk
+  const markets = ['ETH', 'SOL', 'DOGE', 'XRP', 'HYPE', 'SUI', 'LINK', 'ADA', 'BNB', 'BTC'];
+  let marketClicks = 0;
+  for (const sym of markets) {
+    try {
+      const btn = page.locator('.panel.markets button, .panel.markets tr').filter({ hasText: sym }).first();
+      if (await btn.count()) {
+        await btn.click({ timeout: 1500 });
+        marketClicks++;
+        clock.now += 800; await page.clock.fastForward(800);
+      }
+    } catch {}
+  }
+  const afterMarkets = await gcMetrics(cdp);
+
+  results.stress = {
+    base: { ...base, wsOpens: opens0 },
+    after20Reconnects: { ...afterReconnects, wsOpens: opens1, dHeapMB: +(afterReconnects.heapMB - base.heapMB).toFixed(2), dListeners: afterReconnects.listeners - base.listeners },
+    after10HomeDesk: { swapsDone, ...afterSwaps, dHeapMB: +(afterSwaps.heapMB - afterReconnects.heapMB).toFixed(2), dListeners: afterSwaps.listeners - afterReconnects.listeners },
+    afterDistinctMarkets: { marketClicks, ...afterMarkets, dHeapMB: +(afterMarkets.heapMB - afterSwaps.heapMB).toFixed(2), dListeners: afterMarkets.listeners - afterSwaps.listeners },
+  };
+  print(`[7B stress] ${JSON.stringify(results.stress)}`);
+  await ctx.close();
+  await server.close();
+}
+
+// --- PART 2: Paired SAME-RUNNER A (4d6aaa7d01) vs B+#19949 (9a56b94e38) presses (3 runs each, including Markets: Shares) ---
+async function measurePressSet(distDir, label) {
+  const server = await replay({ dist: distDir, recording: rec, wait: 10 });
+  const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
+  const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    window.__LT = [];
+    try {
+      new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__LT.push({ s: e.startTime, d: e.duration }); }).observe({ type: 'longtask', buffered: true });
+    } catch {}
+  });
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send('Performance.enable');
+
+  const timeClick = async (name, fn) => {
+    await page.evaluate(() => { window.__LT = []; });
+    const m0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+    const t0 = await page.evaluate(() => performance.now());
+    const p = page.evaluate(() => new Promise((res) => {
+      const start = performance.now();
+      requestAnimationFrame(() => requestAnimationFrame(() => res(performance.now() - start)));
+    }));
+    await fn();
+    const resp = await p;
+    await page.waitForTimeout(250);
+    const m1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+    const lt = await page.evaluate((s) => window.__LT.filter((x) => x.s >= s - 5).reduce((m, x) => Math.max(m, x.d), 0), t0);
+    return {
+      name,
+      respMs: Math.round(resp),
+      cpuMs: Math.round((m1.TaskDuration - m0.TaskDuration) * 1000),
+      layouts: m1.LayoutCount - m0.LayoutCount,
+      ltMaxMs: Math.round(lt),
+    };
+  };
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.glass', { timeout: 20000 });
+  await page.waitForTimeout(900);
+
+  const raw = [];
+  for (let r = 0; r < 3; r++) {
+    raw.push(await timeClick('home: Markets', () => page.getByRole('tab', { name: 'Markets' }).click()));
+    await page.waitForTimeout(200);
+    const shares = page.getByRole('button', { name: 'Shares', exact: true }).first();
+    if (await shares.count()) raw.push(await timeClick('markets: Shares', () => shares.click()));
+    const allB = page.getByRole('button', { name: 'All', exact: true }).first();
+    if (await allB.count()) raw.push(await timeClick('markets: All', () => allB.click()));
+    raw.push(await timeClick('home: Money', () => page.getByRole('tab', { name: 'Money' }).click()));
+    raw.push(await timeClick('home: Activity', () => page.getByRole('tab', { name: 'Activity' }).click()));
+    raw.push(await timeClick('home: Home', () => page.getByRole('tab', { name: 'Home' }).click()));
+    raw.push(await timeClick('home: the desk', () => page.getByRole('button', { name: 'Open the desk' }).click()));
+    await page.waitForTimeout(500);
+    const openOrd = page.getByRole('button', { name: /Open orders/i }).first();
+    if (await openOrd.count()) raw.push(await timeClick('desk: Open orders', () => openOrd.click()));
+    const hist = page.getByRole('button', { name: /History/i }).first();
+    if (await hist.count()) raw.push(await timeClick('desk: History', () => hist.click()));
+    const pos = page.getByRole('button', { name: /Positions/i }).first();
+    if (await pos.count()) raw.push(await timeClick('desk: Positions', () => pos.click()));
+    const eth = page.locator('.panel.markets button, .panel.markets tr').filter({ hasText: 'ETH' }).first();
+    if (await eth.count()) raw.push(await timeClick('desk: another market', () => eth.click()));
+    const btc = page.locator('.panel.markets button, .panel.markets tr').filter({ hasText: 'BTC' }).first();
+    if (await btc.count()) raw.push(await timeClick('desk: back to BTC', () => btc.click()));
+    raw.push(await timeClick('desk: Home', () => page.getByRole('button', { name: 'Home' }).first().click()));
+    await page.waitForTimeout(500);
+  }
+  await ctx.close();
+  await server.close();
+
+  const by = {};
+  for (const x of raw) (by[x.name] ??= []).push(x);
+  const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+  const summary = Object.entries(by).map(([name, list]) => ({
+    name,
+    respMed: med(list.map((x) => x.respMs)),
+    respMax: Math.max(...list.map((x) => x.respMs)),
+    cpuMed: med(list.map((x) => x.cpuMs)),
+    layoutsMed: med(list.map((x) => x.layouts)),
+    ltMax: Math.max(...list.map((x) => x.ltMaxMs)),
+  }));
+  print(`[PAIRED ${label}]`);
+  for (const s of summary) print(`  ${s.name.padEnd(22)} resp=${String(s.respMed).padStart(3)}ms (max ${String(s.respMax).padStart(3)})  cpu=${String(s.cpuMed).padStart(3)}ms  layouts=${String(s.layoutsMed).padStart(3)}  ltMax=${s.ltMax}ms`);
+  return { raw, summary };
+}
+
+const distB = '/tmp/dist-B';
+fs.rmSync(distB, { recursive: true, force: true });
+fs.cpSync(dist, distB, { recursive: true });
+results.pairedB = await measurePressSet(distB, `B-${kit.here.sha.slice(0, 10)}`);
+
+// Checkout and build A (4d6aaa7d01) on the EXACT SAME RUNNER
+const runSync = (cmd, args) => {
+  const r = spawnSync(cmd, args, { stdio: 'pipe', encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}): ${r.stderr?.slice(0, 400)}`);
 };
-// Per-step medians
-const byKey = new Map();
-for (const s of valid) {
-  const k = `${s.group}: ${s.step}`;
-  if (!byKey.has(k)) byKey.set(k, []);
-  byKey.get(k).push(s);
+try {
+  runSync('git', ['fetch', '--depth=1', 'origin', '4d6aaa7d016a01bfde6f32490663e543bbb3e991']);
+  runSync('git', ['checkout', '-f', '4d6aaa7d016a01bfde6f32490663e543bbb3e991']);
+  runSync('pnpm', ['--filter', '@intafaced/customer', 'build']);
+  results.pairedA = await measurePressSet(dist, 'A-4d6aaa7d01');
+} catch (e) {
+  results.pairedAErr = String(e);
+  print(`PAIRED_A_ERR: ${results.pairedAErr}`);
 }
-const perStep = [...byKey.entries()].map(([k, list]) => ({
-  press: k,
-  meaningfulMed: pctOf(list.map((x) => x.meaningfulMs), 0.5),
-  meaningfulMax: Math.max(...list.map((x) => x.meaningfulMs)),
-  completedMed: pctOf(list.map((x) => x.completedMs), 0.5),
-  cpuMed: pctOf(list.map((x) => x.cpuMs), 0.5),
-  maxFrameMed: pctOf(list.map((x) => x.maxFrameMs), 0.5),
-  longTasksMax: Math.max(0, ...list.flatMap((x) => x.longTasks)),
-}));
-fs.writeFileSync(path.join(outDir, 'bench3.json'), JSON.stringify({ summary, perStep, samples: allSamples }, null, 2));
-print('\n=== MISSION #3 SUMMARY ===');
-print(JSON.stringify(summary, null, 2));
-print('\n=== SLOWEST PRESSES (by meaningfulMed desc) ===');
-for (const r of perStep.sort((a, b) => b.meaningfulMed - a.meaningfulMed)) {
-  print(`${r.press.padEnd(34)} resp=${String(r.meaningfulMed).padStart(4)}ms (max ${String(r.meaningfulMax).padStart(4)})  done=${String(r.completedMed).padStart(4)}ms  cpu=${String(r.cpuMed).padStart(4)}ms  frame=${String(r.maxFrameMed).padStart(4)}ms  ltMax=${r.longTasksMax}ms`);
-}
+
+await browser.close();
+fs.writeFileSync(path.join(outDir, 'verify-m7-ab.json'), JSON.stringify(results, null, 2));
+print('DONE verify-m7-ab.json');
