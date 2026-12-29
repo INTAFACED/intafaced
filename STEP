@@ -1,4 +1,4 @@
-// Public automated test walk batch: own_23 (D067, D068, D069)
+// Public automated test walk batch: own_28 (D082, D083, D084)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -386,71 +386,91 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D067","family":"F7-cash-flows","pathGroup":"withdraw-profit-mid-trade","title":"BTC long -> +3% move -> close half locking profit -> withdraw $150 while 2nd half stays protected -> 2nd half hits TP","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D082","family":"F9-combined-chaos","pathGroup":"chaos-phone-laptop-lost-cut-tp","title":"Chaos 2: Phone opens ETH long -> Laptop moves stop with lost reply -> 4s cut-line -> real TP exit -> Phone $120 withdrawal","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('BTC', 2400, { stop: 58000, target: 63000 });
-      await setPrice('BTC', 61800, 2500);
-      await tr.close('BTC', { half: true });
-      await tr.out(150);
+      const phone = track(await kit.sameAt('phone', tr, tr.who));
+      await phone.long('ETH', 1200, { stop: 2850, target: 3200 });
+      let dropped = 0;
+      const h = async (route) => {
+        const res = await route.fetch();
+        if (dropped === 0) { dropped++; return route.abort('connectionreset'); }
+        return route.fulfill({ response: res });
+      };
+      await pg.route('**/api/v1/venue/submit', h);
+      const mv = await front.anotherStop(pg, 'ETH-PERP', '2900', '3120');
+      if ((await front.review(mv)).sends) await front.send(mv);
+      await kit.wait(2500);
+      await pg.unroute('**/api/v1/venue/submit', h);
+      await cutLine(4);
+      await kit.wait(5500);
+      await setPrice('ETH', 3150, 3500);
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('tp_after_cut_missed');
+      await phone.out(120);
       await waitWithdrawalDone(owner, 1, 25_000);
-      await setPrice('BTC', 63300, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('second_half_tp_untriggered');
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
-      return { checksFailed, reconcile };
+      return { notes: { dropped }, checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D068","family":"F7-cash-flows","pathGroup":"reload-pending-withdrawal-2tabs","title":"Reload /money during pending $200 withdrawal + open 2nd /money tab -> verify single nonce, Arrived receipt, exact balance","coins":[],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D083","family":"F9-combined-chaos","pathGroup":"chaos-sleep-fill-lost-half-tab2-close","title":"Chaos 3: SOL limit fills during sleep -> wake -> lost reply on close half -> Tab2 closes rest -> withdraw $200 & deposit $100 back","coins":["SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
+      await tr.long('SOL', 1200, { limit: 146, stop: 138 });
+      await simulateSleep(pg, 2500, async () => { await setPrice('SOL', 145, 3500); });
+      let dropped = 0;
+      const h = async (route) => {
+        const res = await route.fetch();
+        if (dropped === 0) { dropped++; return route.abort('connectionreset'); }
+        return route.fulfill({ response: res });
+      };
+      await pg.route('**/api/v1/venue/submit', h);
+      const half = front.closeHalf(pg, 'SOL-PERP');
+      if ((await front.review(half)).sends) await front.send(half);
+      await kit.wait(2500);
+      await pg.unroute('**/api/v1/venue/submit', h);
+      const tab2 = await tr.ctx.newPage();
+      await reopenDeskReady({ page: tab2, settle: () => kit.settlePage(tab2) }, 'SOL');
+      const close2 = front.closeAll(tab2, 'SOL-PERP');
+      if (!(await front.review(close2)).sends) throw new Error('tab2 close refused');
+      await front.send(close2);
+      await front.answer(close2);
+      await tab2.close();
       await tr.out(200);
+      await waitWithdrawalDone(owner, 1, 25_000);
+      await tr.back(100);
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
+      return { notes: { dropped }, checksFailed, reconcile };
+    
+});
+
+await runDay({"id":"D084","family":"F9-combined-chaos","pathGroup":"chaos-holdback-orders-multi","title":"Chaos 4: BTC long + ETH long + SOL limit -> holdBack(orders/open, 503) -> letGo -> cancel SOL limit + BTC SL + close ETH + $300 wd","coins":["BTC","ETH","SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      await tr.long('BTC', 1200, { stop: 58000 });
+      await tr.long('ETH', 900, { stop: 2850 });
+      await tr.long('SOL', 600, { limit: 138, stop: 130 });
+      const hold = await tr.holdBack('orders/open', { fail: 503 });
+      await pg.reload();
+      await kit.wait(3000);
+      await hold.letGo().catch(() => {});
       await pg.reload();
       await tr.settle();
-      const tab2 = await tr.ctx.newPage();
-      await tab2.goto(kit.PUBLIC + '/money');
-      await kit.settlePage(tab2);
-      if (!(await waitWithdrawalDone(owner, 1, 25_000))) checksFailed.push('wd_did_not_settle');
-      await kit.wait(1500);
-      const t2Text = (await tab2.locator('body').innerText()).replace(/s+/g, ' ');
-      await tab2.close();
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 1 });
-      if (toU(reconcile.equity) !== toU('9800')) checksFailed.push('expected_9800_got_' + reconcile.equity);
-      return { notes: { tab2Snippet: t2Text.slice(0, 150) }, checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D069","family":"F7-cash-flows","pathGroup":"boundary-withdrawal-refusal","title":"Boundary withdrawal guards: $0.50 (<= $1 fee) and $50,000 (> balance) refused cleanly -> then valid $50 withdrawal succeeds","coins":[],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      await kit.go(pg, '/money');
-      await kit.wait(1000);
-      const pane = pg.getByRole('region', { name: 'Move, send, add', exact: true });
-      const box = pane.getByRole('textbox', { name: /^Amount/ });
-      const revBtn = pane.getByRole('button', { name: /^Review\b/ });
-      // Ensure Trading -> Your wallet selected
-      await pane.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click().catch(() => {});
-      await pane.getByRole('radiogroup', { name: 'From', exact: true }).getByRole('radio', { name: 'Trading', exact: true }).click().catch(() => {});
-      await pane.getByRole('radiogroup', { name: 'To', exact: true }).getByRole('radio', { name: 'Your wallet', exact: true }).click().catch(() => {});
-      await box.fill('0.50');
-      await box.blur();
-      await kit.wait(500);
-      if (await revBtn.isEnabled().catch(() => false)) checksFailed.push('review_enabled_for_0.50');
-      await box.fill('50000');
-      await box.blur();
-      await kit.wait(500);
-      if (await revBtn.isEnabled().catch(() => false)) checksFailed.push('review_enabled_for_50000');
-      await tr.out(50);
+      await reopenDeskReady(tr, 'ETH');
+      await cancelOrderUI(pg, '138');
+      await setPrice('BTC', 57600, 3500);
+      await tr.close('ETH');
+      await tr.out(300);
       await waitWithdrawalDone(owner, 1, 25_000);
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 1 });
       return { checksFailed, reconcile };
     
 });
 
-fs.writeFileSync('/tmp/own_23-results.json', JSON.stringify({
-  batch: "own_23",
+fs.writeFileSync('/tmp/own_28-results.json', JSON.stringify({
+  batch: "own_28",
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY own_23: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY own_28: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
