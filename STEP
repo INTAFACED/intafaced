@@ -1,0 +1,19 @@
+for (const coin of ['BTC', 'ETH', 'SOL', 'BTC', 'ETH', 'SOL', 'BTC', 'ETH', 'SOL', 'BTC']) {
+  await t.long(coin, 300);
+  await t.close(coin);
+}
+await t.both('/money/activity');
+await t.go('/money/activity');
+await page.waitForSelector('.a-lines [data-line]');
+await page.waitForTimeout(3000);
+const lines = () => page.locator('.a-lines [data-line]').count();
+print('lines on the page', await lines());
+await page.locator('.a-lines').evaluate((l) => (l.scrollTop = l.scrollHeight));
+await page.waitForTimeout(800);
+print('at the end', await lines(), (await page.locator('.a-lines').innerText()).slice(-300));
+await page.locator('.a-lines [data-line]').last().click();
+await page.waitForTimeout(1500);
+print('open lines', await page.locator('.a-lines [data-unfolded]').count());
+await page.keyboard.press('ArrowUp');
+print('the keyboard stands on', await page.evaluate(() => document.activeElement.textContent));
+await t.snap('activity-open');
