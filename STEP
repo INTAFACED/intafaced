@@ -1,6 +1,5 @@
-// Watch the receipt's stop line, then confirm
-await page.evaluate(() => { window.__r = []; let last = ''; window.__ri = setInterval(() => { const el = document.querySelector('.receipt'); const s = el ? el.innerText.replace(/\n+/g, '|') : '(no receipt)'; if (s !== last) { window.__r.push(new Date().toISOString().slice(11, 23) + ' ' + s.slice(0, 500)); last = s; } }, 50); });
-await page.getByRole('button', { name: /^Confirm buy BTC/ }).click();
-await page.waitForTimeout(15000);
+await page.evaluate(() => { window.__r = []; });
+await kit.price('BTC', 58900);
+await page.waitForTimeout(12000);
 print((await page.evaluate(() => window.__r.splice(0))).join('\n'));
-await t.snap('receipt-active');
+await t.snap('receipt-stopped');
