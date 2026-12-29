@@ -1,121 +1,87 @@
+// Focused fair same-machine comparison: current main vs reverting home/phone askAhead (#20002)
 const { spawnSync } = await import('node:child_process');
 const fs = await import('node:fs');
 const path = await import('node:path');
-const { pathToFileURL } = await import('node:url');
 
-const B_SHA = '62c5b8b0b5b0341424c89467bd19e421c95c89fb';
 const REPO_URL = 'https://github.com/INTAFACED/intafaced.git';
-const TMP_BUILD = process.env.RUNNER_TEMP || '/var/tmp';
-const DIST_P = path.join(TMP_BUILD, 'dist-P');
-const DIST_B = path.join(TMP_BUILD, 'dist-B');
-
-function sh(cmd, args, opts = {}) {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 120_000, ...opts });
-  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}):\n${(r.stderr || r.stdout || '').slice(-1500)}`);
-  return r.stdout;
-}
-
+const TMP = process.env.RUNNER_TEMP || '/var/tmp';
+const distDir = (tag) => path.join(TMP, `dist-${tag}`);
 const cleanEnv = { ...process.env };
 delete cleanEnv.LOCAL_STACK_FAST_FRONT;
 delete cleanEnv.VITE_LOCAL_TEST;
 delete cleanEnv.INTAFACED_LOCAL_STACK_BUILD;
 
+function sh(cmd, args, opts = {}) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 180_000, env: cleanEnv, ...opts });
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}):\n${(r.stderr || r.stdout || '').slice(-1500)}`);
+  return r.stdout;
+}
+
 const cpuModel = fs.readFileSync('/proc/cpuinfo', 'utf8').match(/^model name\s*:\s*(.+)$/m)?.[1]?.trim() ?? 'unknown';
-const headSha = sh('git', ['rev-parse', 'HEAD']).trim();
-print('CPU:', cpuModel, 'HEAD(P):', headSha.slice(0, 10));
+const FIX_SHA = sh('git', ['rev-parse', 'HEAD']).trim();
+sh('git', ['fetch', '--depth=1', REPO_URL, 'main']);
+const MAIN_SHA = sh('git', ['rev-parse', 'FETCH_HEAD']).trim();
+print(`CPU: ${cpuModel} | MAIN=${MAIN_SHA.slice(0, 10)} FIX=${FIX_SHA.slice(0, 10)}`);
 
-// 1. Run focused unit tests + typecheck on P first
-print('=== TESTS ON P ===');
-sh('pnpm', ['--filter', '@intafaced/customer', 'exec', 'vitest', 'run',
-  'src/app/boot.test.ts',
-  'src/shared/read-fast.test.ts',
-  'src/next/frame/last.test.ts',
-  'src/next/frame/last-ways.test.ts',
-  'src/next/live/door/door.test.ts',
-], { env: cleanEnv });
-print('UNIT TESTS PASS');
+// Run boot.test.ts first
+sh('pnpm', ['--filter', '@intafaced/customer', 'exec', 'vitest', 'run', 'src/app/boot.test.ts']);
+print('boot.test.ts PASS');
 
-// 2. Build P (clean prod minified)
-sh('pnpm', ['--filter', '@intafaced/customer', 'build'], { env: cleanEnv });
-fs.rmSync(DIST_P, { recursive: true, force: true });
-fs.cpSync('apps/customer/dist', DIST_P, { recursive: true });
-const ffP = sh('node', ['apps/customer/deployment/first-files.mjs']);
-print('=== FIRST-FILES P ===\n' + ffP.trim());
+function buildCurrent(tag) {
+  sh('pnpm', ['--filter', '@intafaced/customer', 'build']);
+  const dest = distDir(tag);
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.cpSync('apps/customer/dist', dest, { recursive: true });
+}
+
+buildCurrent('FIX');
 sh('node', ['--test', 'apps/customer/deployment/first-files.node-test.mjs']);
-print('FIRST-FILES GUARD PASS');
+print('first-files guard FIX PASS');
 
-// 3. Build B (clean prod minified)
-sh('git', ['fetch', '-q', '--depth=1', REPO_URL, B_SHA]);
-sh('git', ['checkout', '-q', '-f', 'FETCH_HEAD', '--', 'apps/customer', 'packages/ui']);
-sh('pnpm', ['--filter', '@intafaced/customer', 'build'], { env: cleanEnv });
-fs.rmSync(DIST_B, { recursive: true, force: true });
-fs.cpSync('apps/customer/dist', DIST_B, { recursive: true });
-const ffB = sh('node', ['apps/customer/deployment/first-files.mjs']);
-print('=== FIRST-FILES B ===\n' + ffB.trim());
-sh('git', ['checkout', '-q', '-f', 'HEAD', '--', 'apps/customer', 'packages/ui']);
+sh('git', ['checkout', '--force', MAIN_SHA]);
+buildCurrent('MAIN');
+sh('git', ['checkout', '--force', FIX_SHA]);
 
-// 4. Interleaved startup benchmarks (B vs P, 3 runs each)
+function runTime(dist, args) {
+  const out = sh('node', ['apps/customer/speed/time.mjs', '--dist', dist, '--runs', '1', ...args, '--files'], { timeout: 90_000 });
+  const lines = out.split('\n');
+  const row = lines.find((l) => /^(laptop|phone)\s/.test(l) && !/stands\s+all there/.test(l));
+  if (!row) throw new Error('No row in time.mjs:\n' + out.slice(0, 600));
+  const nums = row.trim().match(/\d+/g).slice(-12).map(Number);
+  const [stands, allThere, fp, lcp, waits, readCode, running, gc, layout, waitsAns] = nums;
+  let files = 0, fileB = 0, apis = 0, apiB = 0;
+  for (const l of lines) {
+    const m = l.match(/^\s*\d+\s+(\d+|later)\s+ms\s+(\d+)\s+bytes\s+(\S+)/);
+    if (!m || m[1] === 'later') continue;
+    const b = Number(m[2]), u = m[3];
+    if (u.startsWith('/api/') || u.startsWith('/__test-wallet')) { apis++; apiB += b; }
+    else { files++; fileB += b; }
+  }
+  return { stands, allThere, fp, lcp, waits, readCode, running, gc, layout, waitsAns, files, fileKB: +(fileB / 1024).toFixed(1), apis, apiKB: +(apiB / 1024).toFixed(1) };
+}
+
 const CASES = [
-  { id: 'desktop_first_visit_50_20', args: ['--only', 'laptop first visit', '--line', '50,20'] },
-  { id: 'desktop_desk_50_20', args: ['--only', 'laptop desk', '--line', '50,20', '--act', 'ETH-PERP'] },
-  { id: 'desktop_home_50_20', args: ['--only', 'laptop home', '--line', '50,20', '--act', 'Markets'] },
-  { id: 'phone_home_10_90_3x', args: ['--only', 'phone home', '--line', '10,90', '--slow', '3', '--unlit', '--act', 'Markets'] },
-  { id: 'phone_markets_10_90_3x', args: ['--only', 'phone markets', '--line', '10,90', '--slow', '3', '--unlit'] },
+  { name: 'phone_markets_10_90_3x', args: ['--only', 'phone markets', '--line', '10,90', '--slow', '3', '--unlit'] },
+  { name: 'phone_home_10_90_3x', args: ['--only', 'phone home', '--line', '10,90', '--slow', '3', '--unlit'] },
+  { name: 'desktop_home_again_50_20', args: ['--only', 'laptop home', '--line', '50,20', '--again'] },
+  { name: 'phone_home_again_10_90_3x', args: ['--only', 'phone home', '--line', '10,90', '--slow', '3', '--unlit', '--again'] },
+  { name: 'desktop_home_50_20', args: ['--only', 'laptop home', '--line', '50,20'] },
 ];
 
-const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
-const stat = (arr) => arr.length ? { med: Math.round(med(arr)), min: Math.round(Math.min(...arr)), max: Math.round(Math.max(...arr)), raw: arr.map(Math.round) } : null;
-
-function runTime(dist, extraArgs) {
-  const jf = path.join(TMP_BUILD, `t-${Math.random().toString(36).slice(2)}.json`);
-  try {
-    sh('node', ['apps/customer/speed/time.mjs', '--dist', dist, '--runs', '1', ...extraArgs, '--json', jf], { timeout: 60_000 });
-    return JSON.parse(fs.readFileSync(jf, 'utf8'));
-  } finally {
-    fs.rmSync(jf, { force: true });
-  }
-}
-
-const startup = {};
+const med = (arr) => arr.slice().sort((a, b) => a - b)[Math.floor(arr.length / 2)];
+const results = {};
 for (const c of CASES) {
-  const runs = { B: [], P: [] };
-  for (let i = 0; i < 3; i++) {
-    const order = i % 2 === 0 ? ['B', 'P'] : ['P', 'B'];
-    for (const tag of order) {
-      const dist = tag === 'B' ? DIST_B : DIST_P;
-      const d = runTime(dist, c.args);
-      const row = Object.values(d)[0]?.[0] ?? Object.values(d)[0];
-      runs[tag].push(row);
-    }
+  results[c.name] = { MAIN: [], FIX: [] };
+  for (let r = 0; r < 3; r++) {
+    const order = r % 2 === 0 ? ['MAIN', 'FIX'] : ['FIX', 'MAIN'];
+    for (const tag of order) results[c.name][tag].push(runTime(distDir(tag), c.args));
   }
-  const agg = (arr) => ({
-    stands: stat(arr.map((x) => x.stands).filter((v) => typeof v === 'number')),
-    allThere: stat(arr.map((x) => x.allThere).filter((v) => typeof v === 'number')),
-    act: stat(arr.map((x) => x.acted).filter((v) => typeof v === 'number')),
-    files: stat(arr.map((x) => x.files).filter((v) => typeof v === 'number')),
-    fileKB: stat(arr.map((x) => x.fileKB).filter((v) => typeof v === 'number')),
-    apiKB: stat(arr.map((x) => x.apiKB).filter((v) => typeof v === 'number')),
-    waits: stat(arr.map((x) => x.waitsForFiles).filter((v) => typeof v === 'number')),
-    readCode: stat(arr.map((x) => x.readingCode).filter((v) => typeof v === 'number')),
-    running: stat(arr.map((x) => x.running).filter((v) => typeof v === 'number')),
-  });
-  startup[c.id] = { B: agg(runs.B), P: agg(runs.P) };
-  const sB = startup[c.id].B, sP = startup[c.id].P;
-  print(`STARTUP ${c.id}: B=${sB.stands?.med}ms (act=${sB.act?.med ?? '-'}, ${sB.fileKB?.med}kB/${sB.files?.med}f) -> P=${sP.stands?.med}ms (act=${sP.act?.med ?? '-'}, ${sP.fileKB?.med}kB/${sP.files?.med}f) | Δ=${(sP.stands?.med ?? 0) - (sB.stands?.med ?? 0)}ms`);
+  const s = (tag) => {
+    const a = results[c.name][tag];
+    return `${med(a.map((x) => x.stands))}ms [${a.map((x) => x.stands).join(',')}] (all=${med(a.map((x) => x.allThere))} lcp=${med(a.map((x) => x.lcp))} w=${med(a.map((x) => x.waits))} run=${med(a.map((x) => x.running))} lay=${med(a.map((x) => x.layout))} api=${med(a.map((x) => x.apis))}/${med(a.map((x) => x.apiKB))}kB)`;
+  };
+  print(`CASE ${c.name}:\n  MAIN: ${s('MAIN')}\n  FIX : ${s('FIX')}`);
 }
 
-// 5. Waterfalls on P (home & phone)
-const wfHome = sh('node', ['apps/customer/speed/time.mjs', '--dist', DIST_P, '--runs', '1', '--only', 'laptop home', '--line', '50,20', '--files'], { timeout: 60_000 });
-const wfPhone = sh('node', ['apps/customer/speed/time.mjs', '--dist', DIST_P, '--runs', '1', '--only', 'phone home', '--line', '10,90', '--slow', '3', '--unlit', '--files'], { timeout: 60_000 });
-print('=== WATERFALL P laptop_home ===\n' + wfHome.split('\n').slice(0, 65).join('\n'));
-print('=== WATERFALL P phone_home ===\n' + wfPhone.split('\n').slice(0, 65).join('\n'));
-
-// 6. Ruler phone home B vs P
-const rB = path.join(TMP_BUILD, 'rB.json');
-const rP = path.join(TMP_BUILD, 'rP.json');
-sh('node', ['apps/customer/speed/ruler.mjs', '--dist', DIST_B, '--only', 'phone home', '--json', rB], { timeout: 75_000 });
-const rulerOut = sh('node', ['apps/customer/speed/ruler.mjs', '--dist', DIST_P, '--only', 'phone home', '--against', rB, '--json', rP], { timeout: 75_000 });
-print('=== RULER phone home B -> P ===\n' + rulerOut.split('\n').slice(0, 35).join('\n'));
-
-fs.writeFileSync('/tmp/proto1-startup.json', JSON.stringify({ cpuModel, headSha, B_SHA, ffB, ffP, startup, wfHome, wfPhone, rulerOut }, null, 2));
-print('DONE bench-proto1-startup');
+fs.writeFileSync('/tmp/bench-revert-askahead.json', JSON.stringify({ cpuModel, MAIN_SHA, FIX_SHA, results }, null, 2));
+print('DONE bench-revert-askahead');
