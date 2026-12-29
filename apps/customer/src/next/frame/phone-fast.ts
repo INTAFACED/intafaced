@@ -134,6 +134,12 @@ interface BalVal {
   total?: string;
   free?: string;
 }
+interface OrderVal {
+  symbol: string;
+  price?: string;
+  reduceOnly?: boolean;
+  trigger?: { price?: string; triggerPrice?: string };
+}
 interface TickerVal {
   symbol?: string;
   last?: string;
@@ -186,6 +192,7 @@ export default function phoneFast(): void {
   let summary: SummaryVal | null = null;
   let positions: PosVal[] | null = null;
   let balances: BalVal[] | null = null;
+  let openOrders: OrderVal[] | null = null;
   let tickers: Record<string, TickerVal> | null = null;
   let markets: MarketRow[] | null = null;
 
@@ -211,30 +218,41 @@ export default function phoneFast(): void {
   const cleanup = () => {
     if (closed) return;
     closed = true;
+    if (checkRaf) cancelAnimationFrame(checkRaf);
     obs.disconnect();
     root.remove();
     style.remove();
     (window as { __ifcFastHandoverAt?: number }).__ifcFastHandoverAt = performance.now();
   };
 
-  // Watch #root: hand over seamlessly the moment the full React phone screen renders real content.
-  const appRoot = document.getElementById('root');
+  // Watch ONLY #root (not document.documentElement) and read zero-layout textContent throttled to rAF.
+  let checkRaf = 0;
   const checkHandover = () => {
+    checkRaf = 0;
     if (closed) return;
-    const r = appRoot ?? document.getElementById('root');
+    const r = document.getElementById('root');
     const ph = r?.querySelector('.ph');
     if (!ph) return;
-    const txt = (ph as HTMLElement).innerText ?? '';
+    const txt = ph.textContent ?? '';
     const ready =
       activeRoom === 'markets'
         ? /Zcash/.test(txt) && /Bitcoin/.test(txt)
         : activeRoom === 'home'
-          ? /Dollars in trading/.test(txt) && /BTC/.test(txt)
+          ? /Dollars in trading/.test(txt) && /BTC/.test(txt) && /Solana/.test(txt)
           : txt.length > 80;
     if (ready) cleanup();
   };
-  const obs = new MutationObserver(checkHandover);
-  obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  const scheduleCheck = () => {
+    if (closed || checkRaf) return;
+    checkRaf = requestAnimationFrame(checkHandover);
+  };
+  const obs = new MutationObserver(scheduleCheck);
+  const watchRoot = () => {
+    const r = document.getElementById('root');
+    if (r) obs.observe(r, { childList: true, subtree: true });
+    else document.addEventListener('DOMContentLoaded', watchRoot, { once: true });
+  };
+  watchRoot();
   // Safety upper bound so the fast shell never outlives an error or unexpected route.
   setTimeout(cleanup, 12_000);
 
@@ -315,9 +333,11 @@ export default function phoneFast(): void {
         const lev = p.leverageBps ? `${Math.round(p.leverageBps / 10000)}× ` : '';
         const side = p.side === 'short' ? 'Short' : 'Long';
         const px = fmtPrice(p.markPrice ?? tickerFor(b)?.last ?? p.entryPrice);
+        const stopOrd = (openOrders ?? []).find((o) => o.symbol === p.symbol && (o.reduceOnly || o.trigger));
+        const stopPx = stopOrd ? fmtPrice(stopOrd.trigger?.triggerPrice ?? stopOrd.trigger?.price ?? stopOrd.price) : '';
         const pnl = fmtUsd(p.unrealisedPnl, true);
         const cls = p.unrealisedPnl && p.unrealisedPnl.startsWith('-') ? 'dn' : 'up';
-        return `<div class="f-row"><div class="f-l"><b>${esc(b)} ${esc(lev)}${side}</b><small>${esc(p.size)} · ${esc(px)}</small></div><div class="f-r"><b>${esc(fmtUsd(p.margin))}</b><small class="${cls}">${esc(pnl)}</small></div></div>`;
+        return `<div class="f-row"><div class="f-l"><b>${esc(b)} ${esc(lev)}${side}</b><small>${esc(p.size)} · ${esc(px)}${stopPx ? ` · Stop ${esc(stopPx)}` : ''}</small></div><div class="f-r"><b>${esc(fmtUsd(p.margin))}</b><small class="${cls}">${esc(pnl)}</small></div></div>`;
       })
       .join('');
     const coinList: { base: string; name: string; sub: string; right: string; move: { text: string; cls: string } }[] = [];
@@ -400,6 +420,7 @@ export default function phoneFast(): void {
       if (ask.startsWith('/api/v1/venue/account-summary') && applyAccount) summary = (val ?? null) as SummaryVal | null;
       else if (ask.startsWith('/api/v1/venue/positions') && applyAccount) positions = Array.isArray(val) ? (val as PosVal[]) : [];
       else if (ask.startsWith('/api/v1/venue/balances') && applyAccount) balances = Array.isArray(val) ? (val as BalVal[]) : [];
+      else if (ask.startsWith('/api/v1/venue/orders/open') && applyAccount) openOrders = unpackMarkets(val) as unknown as OrderVal[];
       else if (ask.startsWith('/api/v1/venue/tickers')) tickers = (val ?? null) as Record<string, TickerVal> | null;
       else if (ask.startsWith('/api/v1/venue/markets')) markets = unpackMarkets(val);
     }
@@ -436,6 +457,7 @@ export default function phoneFast(): void {
           `/api/v1/venue/account-summary?owner=${remembered}`,
           `/api/v1/venue/positions?owner=${remembered}`,
           `/api/v1/venue/balances?owner=${remembered}`,
+          `/api/v1/venue/orders/open?owner=${remembered}`,
           '/api/v1/venue/tickers',
           '/api/v1/venue/markets',
         ];
@@ -457,6 +479,7 @@ export default function phoneFast(): void {
             `/api/v1/venue/account-summary?owner=${confirmed}`,
             `/api/v1/venue/positions?owner=${confirmed}`,
             `/api/v1/venue/balances?owner=${confirmed}`,
+            `/api/v1/venue/orders/open?owner=${confirmed}`,
           ];
           const accBody = await fetchJson(togetherUrl(accAsks), token);
           if (closed) return;
@@ -488,6 +511,7 @@ export default function phoneFast(): void {
         `/api/v1/venue/account-summary?owner=${confirmed}`,
         `/api/v1/venue/positions?owner=${confirmed}`,
         `/api/v1/venue/balances?owner=${confirmed}`,
+        `/api/v1/venue/orders/open?owner=${confirmed}`,
       ];
       const [accBody] = await Promise.all([fetchJson(togetherUrl(accAsks), token), pubP]);
       if (closed) return;
