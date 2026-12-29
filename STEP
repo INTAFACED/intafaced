@@ -1,6 +1,12 @@
-await page.evaluate(()=>performance.setResourceTimingBufferSize(1000));
-const names=()=>page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name.split('/').pop()).filter(n=>/\.js$/.test(n)));
-const before=new Set(await names());
-await page.getByRole('button',{name:/What if I.d done it differently/}).first().click(); await page.waitForTimeout(7000);
-print('new', (await names()).filter(n=>!before.has(n)));
-let s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print(s.slice(0,500)); await t.snap('replay-normal');
+await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/ETH long.*its target.*0\.41/}).first().click(); await page.waitForTimeout(3000);
+let aborted=[]; const pat=/\/assets\/(replay-[\w-]{8}|asked-[\w-]{8}|page-next_ui_replay_asked-phone-[\w-]{8})\.js$/;
+await page.route(pat, r=>{aborted.push(r.request().url().split('/').pop()); r.abort();});
+await page.getByRole('button',{name:/What if I.d done it differently/}).first().click(); await page.waitForTimeout(9000);
+let s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print('aborted',aborted); print('stopped:', s.slice(0,500)); await t.snap('replay-stopped');
+globalThis.__p=1;
+await page.unroute(pat);
+const again=page.getByRole('button',{name:/Open it again|Try again/});
+print('buttons', await again.count(), await page.getByRole('button',{name:/Open it again|Try again|Home/}).allInnerTexts());
+if(await again.count()){ await again.first().click(); await page.waitForTimeout(9000);
+s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print('after:', s.slice(0,500)); await t.snap('replay-again'); }
