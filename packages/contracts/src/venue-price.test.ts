@@ -90,6 +90,14 @@ describe('buysWithin', () => {
     expect(closer).toBeGreaterThan(20);
   });
 
+  // Catches: $107.02 bought for $107.70 where one more step of the market still fits.
+  it('takes one more step where it fits below the amount', () => {
+    expect(buysWithin({ spend: '107.7', best: '60.12', worst: '60.42', lot: '0.01', tick: '0.001' })).toEqual({
+      size: '1.79',
+      worst: '60.167',
+    });
+  });
+
   it('keeps the size an amount was made of', () => {
     // 0.002 at no more than 50,250 is 100.50.
     expect(buysWithin({ spend: '100.5', best: '50000', worst: '50250', lot: '0.001', tick: '0.1' })).toEqual({

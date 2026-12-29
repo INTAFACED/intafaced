@@ -79,7 +79,7 @@ describe('margin of one trade', () => {
       ownMargin: { most: '80000', before: { margin: '4000', free: '80000' }, after: { margin: '4500.25', free: '79499.75' } },
     });
     expect(made.words).toBe(
-      'Add 500.25 USDC of margin to your BTC long. The exchange then closes it by force at 39,143, where that is 40,406 now.',
+      'Add 500.25 USDC of margin to your BTC long. The exchange then closes it by force at 39,143, where that is 40,406 now. Its size stays at 0.4 BTC, and its leverage at 5×.',
     );
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted' });
     expect(x.margin(BTC)).toEqual({ held: '4500.25', free: '79499.75', changes: ['500.25'] });

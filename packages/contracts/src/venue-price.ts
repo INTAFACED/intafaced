@@ -93,8 +93,8 @@ export function buysWithin(ask: { spend: string; best: string; worst: string; lo
   const whole = spend * one - lots * lot * worst < (spend * one) / 1_000_000n;
   if (lots === 0n || whole || left * 200n <= spend * one) return usual;
   const near = (spend * one * 199n) / (200n * best * lot) + 1n,
-    // Closer to the best price than a tenth of a percent it would often not be filled.
-    most = (spend * one * 1000n) / (1001n * best * lot),
+    // Closer to the best price than half a tenth of a percent it would often not be filled.
+    most = (spend * one * 2000n) / (2001n * best * lot),
     more = near < most ? near : most;
   if (more <= lots) return usual;
   // Twelve places more than the figures have, and down: then nothing but the market's own steps rounds this price.

@@ -179,6 +179,7 @@ const wordsOf = (
               ? `The exchange then closes it by force at ${shown(then)}.`
               : `The exchange then closes it by force at ${shown(then)}, where that is ${shown(before)} now.`,
           ]),
+    `Its size stays at ${shown(position.size)} ${coinOf(position.symbol)}${position.leverageBps ? `, and its leverage at ${position.leverageBps / 10_000}×` : ''}.`,
   ].join(' ');
 };
 
