@@ -1,28 +1,29 @@
-const look = async (tt) => tt.page.evaluate(() => [...document.querySelectorAll('.lens')].filter((b) => b.checkVisibility() && b.getBoundingClientRect().width > 0).map((b) => {
-  const i = b.querySelector(':scope > i'), s = b.querySelector('[aria-selected=true]');
-  if (!s) return `${b.getAttribute('aria-label')}: none chosen${i ? ' BUT plate' : ''}`;
-  if (!i) return `${b.getAttribute('aria-label')}: NO PLATE`;
-  const p = i.getBoundingClientRect(), r = s.getBoundingClientRect();
-  const d = Math.max(Math.abs(p.x - r.x), Math.abs(p.y - r.y), Math.abs(p.width - r.width), Math.abs(p.height - r.height));
-  return `${b.getAttribute('aria-label')}=${b.dataset.on}: off by ${d.toFixed(1)}px`;
+await t.go('/trade/futures').catch((e) => print('go', e.message.slice(0, 120)));
+await page.waitForTimeout(3000);
+const rows = () => page.evaluate(() => [...document.querySelectorAll('[data-rest]')].map((m) => m.parentElement).filter((r) => r.checkVisibility() && r.getBoundingClientRect().width > 0).map((r) => {
+  const tabs = [...r.querySelectorAll('[data-tab]')], m = r.querySelector('[data-rest]');
+  return `${tabs.filter((t) => !t.hidden).map((t) => t.textContent.trim()).join('|')}${m.hidden ? '' : ' [' + m.textContent.trim() + ']'} of ${tabs.length}${r.scrollWidth > r.clientWidth + 1 ? ' OVERFLOWS' : ''}`;
 }));
-const room = async (tt, path, name) => {
-  await tt.go(path).catch((e) => print(name, 'go', e.message.slice(0, 150)));
-  await tt.page.waitForTimeout(1500);
-  print(name, 'first', await look(tt));
-  await tt.snap(name);
-  const boxes = tt.page.locator('.lens:visible');
-  const n = Math.min(await boxes.count(), 4);
-  for (let b = 0; b < n; b++) {
-    const tabs = boxes.nth(b).getByRole('tab');
-    const last = (await tabs.count()) - 1;
-    for (const k of [last, 0]) {
-      await tabs.nth(k).click({ timeout: 4000 }).catch((e) => print(name, 'press', b, k, e.message.split('\n')[0]));
-      await tt.page.waitForTimeout(1500);
-    }
-    print(name, 'after pressing switch', b, await look(tt));
-  }
-};
-for (const [path, name] of [['/', 'home'], ['/coin/BTC', 'coin'], ['/money', 'money'], ['/activity', 'activity'], ['/markets', 'markets']]) await room(t, path, 'laptop-' + name);
-const p = await home('phone');
-for (const [path, name] of [['/', 'home'], ['/coin/BTC', 'coin'], ['/money', 'money'], ['/activity', 'activity']]) await room(p, path, 'phone-' + name);
+const boxes = () => page.evaluate(() => [...document.querySelectorAll('[data-rest]')].map((m) => m.parentElement).filter((r) => r.checkVisibility()).map((r) => { const b = r.getBoundingClientRect(); return [b.x, b.y, b.width].map(Math.round).join(','); }));
+for (const w of [1440, 1180, 1024, 1440]) {
+  await page.setViewportSize({ width: w, height: 900 });
+  await page.waitForTimeout(1500);
+  print(w, await rows());
+  await t.snap('desk-' + w);
+}
+const first = await boxes();
+print('boxes', first);
+const scroller = () => page.evaluate(() => [...document.querySelectorAll('*')].filter((e) => e.scrollTop > 0 && e.checkVisibility()).map((e) => `${String(e.className).slice(0, 30)}@${e.scrollTop}`));
+await page.mouse.move(100, 500);
+await page.mouse.wheel(0, 120);
+await page.waitForTimeout(800);
+print('scrolled', await scroller());
+for (let i = 1; i <= 3; i++) {
+  await page.getByRole('link', { name: 'Home' }).or(page.getByRole('button', { name: 'Home', exact: true })).first().click();
+  await page.waitForTimeout(1500);
+  if (i === 1) await t.snap('desk-went-home');
+  await page.getByRole('button', { name: 'Open the desk' }).first().click();
+  await page.waitForTimeout(2000);
+  print('return', i, JSON.stringify(await boxes()) === JSON.stringify(first) ? 'same places' : await boxes(), await rows(), await scroller());
+  await t.snap('desk-return-' + i);
+}
