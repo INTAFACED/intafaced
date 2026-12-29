@@ -106,8 +106,7 @@ export const bootScript = (
     isNew = isNew || ((narrow ? /^[/](home|trade([/]futures)?)?$/ : /^[/](home|trade[/]futures)?$/).test(path) && sessionStorage.getItem('intafaced.next.around.at') !== null);
   } catch (e) {}
   if (isNew && !narrow) page = 'desk';
-  // Every room shows the markets' lists. The door and the welcome don't, so they ask for nothing ahead.
-  if (asked && page !== 'door' && !isNew) asked.begins = ${askAhead};
+  if (asked && page === 'desk' && !narrow) asked.begins = ${askAhead};
   if ((path === '/' || page === 'desk') && /[?&]from=film(&|$)/.test(location.search)) {
     // Read now: the app takes the film's words out of the address as soon as it starts.
     var seat = (${SEAT})(location.search), held = document.createElement('link');
