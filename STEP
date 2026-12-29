@@ -1,10 +1,6 @@
-await page.getByRole('button',{name:'Home'}).first().click();
-await page.waitForTimeout(3000);
-await page.getByRole('tab',{name:'Activity'}).click();
-await page.waitForTimeout(8000);
-print((await page.locator('body').innerText()).replace(/0x[0-9a-fA-F]{6,}\S*/g,'0x[..]').slice(0,1500));
-print(await t.snap('g-activity'));
 t = await home('phone'); page=t.page;
-await page.getByRole('tab',{name:'Activity'}).click().catch(e=>print('tab '+e.message.slice(0,200)));
+await page.locator('[data-goes="activity"]:visible').first().click().catch(async e=>{ await page.getByText('Activity',{exact:true}).last().click(); });
 await page.waitForTimeout(8000);
-print(await t.snap('g-activity'));
+print(await t.snap('g-activity2'));
+const l = await home('laptop'); await l.page.setViewportSize({width:3440,height:1000}); await l.page.waitForTimeout(6000);
+print(await l.snap('g-activity-wide'));
