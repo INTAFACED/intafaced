@@ -1,5 +1,15 @@
-print(await t.long('BTC', 600));
-print(await t.short('ETH', 400, { stop: false }));
-await t.go('/money');
-await t.snap('g-money-laptop');
-print(await page.locator('main').innerText().catch(()=>page.locator('body').innerText()));
+const seen = {}; let kept = 0, bad = 0;
+const usd = (s) => Number(s.replace(/[$,]/g, ''));
+for (let i = 0; i < 40; i++) {
+  const txt = await page.locator('body').innerText();
+  const top = txt.slice(txt.indexOf('All your money'), txt.indexOf('Coins you can own'));
+  if (/keeps it back/i.test(top)) kept++;
+  const g = (re) => { const m = top.match(re); return m ? usd(m[1]) : null; };
+  const all = g(/All your money\n\$([\d,.]+)/), free = g(/Free in trading\n\$([\d,.]+)/), held = g(/Behind your trades\n\$([\d,.]+)/), back = g(/keeps it back\n\$([\d,.]+)/i) ?? 0, wait = g(/Waiting behind orders\n\$([\d,.]+)/i) ?? 0;
+  if (all !== null && free !== null && held !== null && Math.abs(all - free - held - back - wait) > 0.001) { bad++; print('mismatch', top); }
+  const rows = [...top.slice(top.indexOf('Behind trades')).matchAll(/(long|short)\n[^\n]*\n\$([\d,.]+)/g)].map((m) => usd(m[2]));
+  if (held !== null && Math.abs(rows.reduce((a, b) => a + b, 0) - held) > 0.001) { bad++; print('rows', rows, held); }
+  seen[`${all}|${free}|${held}|${back}`] = (seen[`${all}|${free}|${held}|${back}`] ?? 0) + 1;
+  await page.waitForTimeout(1500);
+}
+print('keptLines', kept, 'mismatches', bad, 'distinct', Object.keys(seen).length, seen);
