@@ -24,9 +24,10 @@ import { lost, missing } from './cover-missing';
 import { CAREFUL, COUNTS } from './cover-careful';
 import { boughtBack, farOff, leftOver, looser, sized, spare } from './cover-sized';
 import { whole } from './cover-answers';
-import { grounds } from './cover-grounds';
+import { grounds, heldHow, HELD_HOW } from './cover-grounds';
 import { takenBack, theOneMeant, unmeant } from './cover-meant';
 import { clash, itself, proven, trusted, unplaced, vouched } from './cover-proof';
+import { compileSpokenNumbers } from './numbers-spoken';
 import type { Hows } from './talk';
 import type { Heard } from '../../plug/heard';
 import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../plug';
@@ -594,20 +595,35 @@ const lineOf = (d: Draft | null, line: string): string =>
   d?.do === 'close all' && !d.only && !d.except?.length
     ? `close ${(d.share ?? '1') === '1' ? '' : `${text(parse(d.share!) * 100n)}% of `}everything`
     : line;
+/** "Feed forty five dollars into the short": where it is at a loss, once more with the figures as figures. Only an order that stands takes the question's place. */
+function inFigures(s: Mine, look: Look, all: readonly Market[], asTyped: string, here: MarketId | null, owns: boolean, now: Said): Said {
+  const wants = now.heard?.wants ?? [];
+  if (now.draft || now.heard?.fact || !wants.length || !wants.every((w) => w.is === 'ask' && atALoss(w.words))) return now;
+  const put = compileSpokenNumbers(asTyped);
+  if (put === asTyped || /\d/.test(asTyped)) return now;
+  const then = talkedOnce(s, look, all, put, here, owns);
+  return then.heard?.wants.length && then.heard.wants.every((w) => w.is !== 'ask') ? then : now;
+}
 /** What was understood, held once more against the words that were really typed. */
 function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, here: MarketId | null, owns: boolean): Said {
-  const now = talkedOnce(s, look, all, asTyped, here, owns);
+  const now = inFigures(s, look, all, asTyped, here, owns, talkedOnce(s, look, all, asTyped, here, owns));
   if (now.heard?.fact) return now;
   if (takenBack(asTyped)) return standing({ wants: [], sure: 2 });
   if (unmeant(asTyped)) return standing({ wants: [], sure: 0 });
-  if (now.heard?.wants.some((x) => x.is === 'ask'))
+  if (now.heard?.wants.some((x) => x.is === 'ask')) {
+    // What stands beside a question is held to the same words.
+    const beside = now.heard.wants.flatMap((x) => (x.is === 'ask' ? [] : [x.is === 'order' ? lineOf(x.said.draft, x.line) : x.line])),
+      wrong = beside.length ? grounds(s, all, asTyped, spelled(asTyped), beside) : null;
+    if (wrong) return standing({ wants: [{ is: 'ask', words: wrong.words, next: [] }], sure: 2 });
     return { ...now, heard: whole(s, look, all, asTyped, now.heard, (one) => sayCore(s, look, all, one, null, owns ? { owns } : {})) };
+  }
   const lines = now.heard
     ? now.heard.wants.flatMap((x) => (x.is === 'ask' ? [] : [x.is === 'order' ? lineOf(x.said.draft, x.line) : x.line]))
     : now.draft
       ? [lineOf(now.draft, asTyped.trim())]
       : [];
-  if (!lines.length) return now;
+  if (!lines.length)
+    return heldHow(asTyped) && !now.draft ? standing({ wants: [{ is: 'ask', words: HELD_HOW.words, next: [] }], sure: 2 }) : now;
   const speaks = grounds(s, all, asTyped, spelled(asTyped), lines);
   return speaks ? standing({ wants: [{ is: 'ask', words: speaks.words, next: speaks.next ?? [] }], sure: 2 }) : now;
 }

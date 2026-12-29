@@ -15,7 +15,7 @@ const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})
   baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, '');
 
 const STOPPISH = w(
-    '\\p{L}*stopp?\\p{L}*|stpo|sotp|stp|sl|be|break[- ]?even|einst(?:and|ieg)\\p{L}*|entry|los(?:s|e|es|ing|t)|\\p{L}*verlust\\p{L}*|verlier\\p{L}*|out|raus|aus|bail\\p{L}*|exit\\p{L}*|\\p{L}*protect\\p{L}*|safe\\p{L}*|\\p{L}*sicher\\p{L}*|schutz\\p{L}*|\\p{L}*bremsen?|reißleine|risiko\\p{L}*|\\p{L}*begrenz\\p{L}*|invalid\\p{L}*|cut|if|when|once|wenn|falls|sobald|unter|under|below|beneath|above|over|über|oberhalb|unterhalb|drops?|falls?|fäll\\p{L}*|sinkt?|max\\p{L}*|risk\\p{L}*|riski\\p{L}*|höchstens|at most|more than|mehr als|net|netz|cap|floor|limit|pull the plug|pull|zieh\\p{L}*|line|linie|schluss|give up|aufgeben|gebe? ich auf|sell|close|\\p{L}*verkauf\\p{L}*|zu|schließ\\p{L}*|dicht|guard|hurt|weh|worst|down|runter|move|trail\\p{L}*|follow\\p{L}*|nachzieh\\p{L}*|insurance|versicherung|parachute|fallschirm|quit|leave|done|back|zurück|away|weg|ends?|ende|erledigt|kill|dump|abort|rückzug|escape|falsch\\p{L}*|wrong|insure\\p{L}*',
+    '\\p{L}*stopp?\\p{L}*|obergrenze|untergrenze|\\p{L}*steig\\p{L}*|minus|miese\\p{L}*|stpo|sotp|stp|sl|be|break[- ]?even|einst(?:and|ieg)\\p{L}*|entry|los(?:s|e|es|ing|t)|\\p{L}*verlust\\p{L}*|verlier\\p{L}*|out|raus|aus|bail\\p{L}*|exit\\p{L}*|\\p{L}*protect\\p{L}*|safe\\p{L}*|\\p{L}*sicher\\p{L}*|schutz\\p{L}*|\\p{L}*bremsen?|reißleine|risiko\\p{L}*|\\p{L}*begrenz\\p{L}*|invalid\\p{L}*|cut|if|when|once|wenn|falls|sobald|unter|under|below|beneath|above|over|über|oberhalb|unterhalb|drops?|falls?|fäll\\p{L}*|sinkt?|max\\p{L}*|risk\\p{L}*|riski\\p{L}*|höchstens|at most|more than|mehr als|net|netz|cap|floor|limit|pull the plug|pull|zieh\\p{L}*|line|linie|schluss|give up|aufgeben|gebe? ich auf|sell|close|\\p{L}*verkauf\\p{L}*|zu|schließ\\p{L}*|dicht|guard|hurt|weh|worst|down|runter|move|trail\\p{L}*|follow\\p{L}*|nachzieh\\p{L}*|insurance|versicherung|parachute|fallschirm|quit|leave|done|back|zurück|away|weg|ends?|ende|erledigt|kill|dump|abort|rückzug|escape|falsch\\p{L}*|wrong|insure\\p{L}*',
   ),
   WAITISH = w(
     'if|when|once|wenn|falls|sobald|as soon as|until|till|bis|erst|breaks?|break(?:ing|out)?|broken|crack\\p{L}*|above|over|below|under\\p{L}*|über\\p{L}*|unter\\p{L}*|cross\\p{L}*|hits?|hitting|reach\\p{L}*|touch\\p{L}*|after|nach\\p{L}*|on|bei|at|ab|dips?|drops?|falls?|fäll\\p{L}*|sinkt?|steigt?|rises?|climbs?|goes|geht|gets?|kommt|comes?|wait\\p{L}*|wart\\p{L}*|limit|in case|should|sollte|durchbr\\p{L}*|knack\\p{L}*|erreich\\p{L}*|berühr\\p{L}*|the moment|the minute|then|dann|only|nur|past|through|durch|by the time|as',
@@ -93,15 +93,83 @@ const COUNTED: Readonly<Record<string, number>> = { two: 2, three: 3, four: 4, f
 /** "Once Solana is back at my entry": the order has to wait for something, or to name the price. */
 export const waitsFor = (sentence: string, line: string): boolean => !ONLY_IF.test(sentence) || WAITS.test(line);
 
+const MODE = w(
+  'isolated|isoliert\\p{L}*|cross(?:ed)?(?: margin)?(?! (?:above|below|over|under|the|\\$?\\d{3,}(?! ?(?:long|short|dollar))))',
+);
+/** An order that says how its margin is held. */
+export const heldHow = (sentence: string): boolean =>
+  MODE.test(sentence) && NAMED.test(sentence) && /\d|(?<!\p{L})(?:long|short)(?!\p{L})/iu.test(sentence);
+export const HELD_HOW: Against = {
+  words: 'How the margin is held is a setting of the market, and not part of an order. Say that one alone first.',
+};
+
 /** "Clsoe my Telsa long": the word-by-word reader knows its slips. */
 const lettingGo = (sentence: string, all: readonly Market[]): boolean => {
   const words = wordsIn(sentence, all);
   return Array.isArray(words) && words.some((one) => one.sort === 'close' || one.sort === 'sell' || one.sort === 'out');
 };
 
+const FALLS = w(
+    '(?:gonna|will|[’\\x27]ll|going to|about to|should|could|might|to) (?:tank|drop|fall|crash|dump|sink|plunge|collapse|plummet)|(?:drop|fall|crash|plunge|collapse|plummet)s? (?:soon|hard|next)|plung\\p{L}*|plummet\\p{L}*|collaps\\p{L}*|fallen|fällt|sink(?:t|en)|runter|abwärts|bergab|südwärts|falls|falling|drops|dropping|(?:going|goes|heading|go|headed) (?:down|south|lower)|sinking|crash\\p{L}*|\\p{L}*abstürz\\p{L}*|weaker|weak|schwach|schwächer|bearish|tank(?:s|ing)|abschmier\\p{L}*',
+  ),
+  RISES = w(
+    '(?:gonna|will|[’\\x27]ll|going to|about to|should|could|might|to) (?:rise|climb|moon|pump|jump|soar|fly|rally|explode)|soar\\p{L}*|rally\\p{L}*|steig\\p{L}*|hoch|rauf|aufwärts|bergauf|rises?|rising|climb\\p{L}*|(?:going|goes|heading|go|headed) (?:up|north|higher)|higher|stronger|strong|stark|stärker|bullish|moon\\p{L}*|pump\\p{L}*|erhol\\p{L}*|recover\\p{L}*|rebound\\p{L}*|bounce\\p{L}*',
+  ),
+  /** The way is said by the deed itself. */
+  BUYS = w(
+    'buy\\p{L}*|bought|long|longs|\\p{L}*kauf\\p{L}*|hole?n?|get|grab|own|pick up|dips?|cheap\\p{L}*|günstig\\p{L}*|billig\\p{L}*|discount|rabatt|sale|schnäppchen|besitz\\p{L}*|haben|have|spot|coins?|münzen',
+  ),
+  SHORTS = w('short\\p{L}*|sell\\p{L}*|against|gegen|dagegen|\\p{L}*verkauf\\p{L}*|leer\\p{L}*|puts?'),
+  WAITED = w('if|when|once|wenn|falls|sobald|as soon as|after|nachdem|until|bis|before|bevor|at|bei|unter|under|below|über|above'),
+  TAKES_OUT = w(
+    'off|out|remove|drop|withdraw|pull|free up|release|less|weniger|raus|weg|\\p{L}*abzieh\\p{L}*|zieh\\p{L}*|entnehm\\p{L}*|\\p{L}*nehm\\p{L}*|nimm|zurück\\p{L}*|back|reduc\\p{L}*|lower|senk\\p{L}*',
+  ),
+  PUTS_IN = w(
+    'add|adding|put|feed|pump|inject|top up|increase|raise|more|extra|another|deposit|\\p{L}*nachleg\\p{L}*|nachschieß\\p{L}*|drauf|dazu|rein|\\p{L}*aufstock\\p{L}*|erhöh\\p{L}*|mehr|pack\\p{L}*|leg\\p{L}*|steck\\p{L}*|give|gib|shove|throw|behind|hinter',
+  ),
+  TO_CASH = w(
+    '(?:to|into|for) (?:cash|dollars|money)|zu (?:geld|bargeld|cash|dollars?)|can go|could go|(?:kann|können|darf|dürfen|soll|sollen) (?:weg|gehen|raus)|loswerden|let go|part with|don[’\\x27]?t need|brauch\\p{L}* .*nicht',
+  ),
+  CUSHION = w(
+    '\\p{L}*polster|puffer|cushion|buffer|margin|marge|sicherheit(?:en)?|collateral|breathing room|luft zum atmen|mehr luft|more room',
+  );
+/** The order goes the other way from a word in the sentence: up for "should fall", margin in for "margin off", bought for "can go to cash". */
+function wrongWay(s: Mine, all: readonly Market[], sentence: string, lines: readonly string[]): Against | null {
+  if (lines.length !== 1) return lines.some((l) => l.startsWith('buy ')) && TO_CASH.test(sentence) && !BUYS.test(sentence) ? { words: 'Buy more, or sell what you have?' } : null; // prettier-ignore
+  const line = lines[0]!,
+    g = /^(?<d>buy|long|short) (?<n>exactly [\d.]+ )?(?<id>\S+)(?<r>.*)$/.exec(line)?.groups,
+    margin = /^(?<d>add|remove) \$(?<n>[\d.]+) margin (?:to|from) (?<id>\S+)$/.exec(line)?.groups;
+  if (margin) {
+    const [out, into] = [TAKES_OUT.test(sentence), PUTS_IN.test(sentence)];
+    return (margin['d'] === 'add' && out && !into) || (margin['d'] === 'remove' && into && !out) || (out && /(?<!\p{L})margin off(?!\p{L})/iu.test(sentence) && margin['d'] === 'add' && !/(?<!\p{L})add(?!\p{L})/iu.test(sentence)) // prettier-ignore
+      ? {
+          words: `Put $${margin['n']!} more behind it, or take $${margin['n']!} out?`,
+          next: [`remove $${margin['n']!} margin from ${margin['id']!}`, `add $${margin['n']!} margin to ${margin['id']!}`],
+        }
+      : null;
+  }
+  if (!g) return null;
+  const base = baseOf(g['id']!),
+    future = all.find((m) => m.id.endsWith('-PERP') && baseOf(m.id) === base)?.id,
+    up = g['d'] !== 'short';
+  if (up && TO_CASH.test(sentence) && !BUYS.test(sentence) && s.coins.some((c) => baseOf(c.market) === base && c.amount > ZERO))
+    return { words: `Buy more ${base}, or sell what you have?`, next: [line] };
+  if (!WAITED.test(sentence) && (up ? FALLS.test(sentence) && !RISES.test(sentence) && !BUYS.test(sentence) : RISES.test(sentence) && !FALLS.test(sentence) && !SHORTS.test(sentence))) // prettier-ignore
+    return { words: 'Up or down?', next: future ? [`short ${g['n'] ?? ''}${future}${g['r']!}`, up ? line : `long ${g['n'] ?? ''}${future}${g['r']!}`] : [] }; // prettier-ignore
+  const sum = /^ \$([\d.]+)$/.exec(g['r']!)?.[1];
+  if (sum && CUSHION.test(sentence) && s.pos.some((p) => p.market === g['id']))
+    return { words: `$${sum} more in the ${base} trade, or only behind it as margin?`, next: [`add $${sum} margin to ${g['id']!}`, line] };
+  return null;
+}
+
 export function grounds(s: Mine, all: readonly Market[], sentence: string, right: string, lines: readonly string[]): Against | null {
   // As it was typed, and with its slips put right.
-  const put = `${sentence} ${right}`;
+  const put = `${sentence} ${right}`,
+    // "Ether is down a lot": how it stands, and nothing that is to be done.
+    deeds = put.replace(
+      /(?<!\p{L})(?:is|are|was|were|has been|looks|’s|'s|ist|sind|war|steht|liegt) (?:way |so |really |pretty |quite |already |weit |ganz schön )?(?:down|out|over|done|low|off|runter|im minus)(?!\p{L})/giu,
+      ' ',
+    );
   const everything = lines.find((l) => /^(?:close|flatten) (?:[\d.]+% of )?(?:everything|all)(?! except)/.test(l));
   if (everything && s.pos.length > 1 && !new RegExp(`(?<!\\p{L})${NAMES}(?!\\p{L})`, 'iu').test(sentence)) {
     const kinds = KINDS.filter(([is]) => is.test(sentence));
@@ -178,13 +246,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
       return { words: `At a price of ${level}, or once it has made $${level}?`, next: [lines[0]!] };
   }
   // "Gold isolated, 100 long": how its margin is held isn't part of an order here, and is never left out in silence.
-  if (
-    w('isolated|isoliert\\p{L}*|cross(?:ed)?(?: margin)?(?! (?:above|below|over|under|the|\\$?\\d{3,}(?! ?(?:long|short|dollar))))').test(
-      sentence,
-    ) &&
-    lines.every((l) => !/isolated|cross/.test(l))
-  )
-    return { words: 'How the margin is held is a setting of the market, and not part of an order. Say that one alone first.' };
+  if (heldHow(sentence) && lines.every((l) => !/isolated|cross/.test(l))) return HELD_HOW;
   // "Gold long, stop -50, target +100": so far away in price, or so much lost and made?
   const away = /(?<!\p{L})(?:stopp?|sl|target|ziel|tp)(?: (?:loss|at|bei|auf))? ?(?:[-–−+] ?\$?|minus |plus )(\d[\d.,]*\d|\d)/iu.exec(
     /%|percent|prozent|\dr(?!\p{L})/iu.test(sentence) ? '' : sentence,
@@ -213,6 +275,8 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
     return {
       words: `${under.join(' and ')} ${under.length === 1 ? 'is' : 'are'} in the red, so a stop at the entry would close ${under.length === 1 ? 'it' : 'them'} at once. Where should ${under.length === 1 ? 'the stop' : 'those stops'} go?`,
     };
+  const turnsWrong = wrongWay(s, all, sentence, lines);
+  if (turnsWrong) return turnsWrong;
   // "Tesla short closed, and Nvidia long at the same size": as big as the trade was, or with the money that comes free?
   if (
     lines.length > 1 &&
@@ -295,7 +359,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
       next: [`flip ${was.market}`, lines[0]!],
     };
   // "Total size of all trades": nothing in it says that anything should go.
-  if (lines.some((l) => l.startsWith('close ')) && !GOES.test(put) && !lettingGo(sentence, all))
+  if (lines.some((l) => l.startsWith('close ')) && !GOES.test(deeds) && !lettingGo(sentence, all))
     return { words: lines.length === 1 ? 'Should that be closed?' : 'Should they be closed?', next: lines.length === 1 ? [lines[0]!] : [] };
   // "Sell my Solana coins 10% higher": a price, and no tenth of them.
   const part = lines.length === 1 ? /^close ([\d.]+)% (\S+)$/.exec(lines[0]!) : null;

@@ -3,6 +3,7 @@
  *
  * The account below is made up. Each group catches one way in which a sentence turned into another order than the one that was said.
  */
+import { compileSpokenNumbers } from './numbers-spoken';
 import { describe, expect, it } from 'vitest';
 import type { Market, MarketId } from '../../plug';
 import { say } from './reader';
@@ -553,4 +554,20 @@ it('spends what is free but for so much, and only where that figure is known', (
     size: { in: 'quote', amount: '5500' },
   });
   expect(order({ ...mine, money: { ...mine.money!, cash: null } })).toBeNull();
+});
+
+// Catches: bought for "should fall", margin put in for "margin off", more bought of what was to become cash, and an order at once for one with a time.
+describe('no order goes the other way from a word that was said', () => {
+  it.each<[sentence: string, ...lines: string[]]>([
+    ["apple's gonna tank, put 100 on it", '? Up or down?'],
+    ['apple will crash, 100 on that', 'short xyz:AAPL-PERP $100'],
+    ['close tesla on friday', '?'],
+    ['take 30 off tesla if i am up', '?'],
+    ['btc long 100 isolated', '?'],
+    ['price of one ounce of gold'],
+  ])('%s', (sentence, ...lines) => expect(stands(sentence).map((l) => (lines[0] === '?' ? l.slice(0, 1) : l))).toEqual(lines)); // prettier-ignore
+  it('takes no half of a trade for half a dollar', () => {
+    expect(compileSpokenNumbers('tesla stop 380 and half off now')).toContain('380 and half off');
+    expect(compileSpokenNumbers('buy three and half sol')).toContain('3.5');
+  });
 });

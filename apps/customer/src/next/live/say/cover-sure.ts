@@ -164,14 +164,14 @@ const HALF = /h(?:ä|ae)lft|halb|(?<!\p{L})(?:half|halve[ds]?|halving)(?!\p{L})/
   PART = w('viertel|quarter|drittel|third|fünftel|fifth|teil|part of|some|etwas|bisschen|bit|portion|chunk'),
   IF = w('if|wenn|falls(?! vorhanden)|when|(?<!at |all at )once(?! and for all)|sobald|until|bis(?! auf)|unless|whenever'),
   LATER = w(
-    'tomorrow|morgen(?! früh)|later|später|yesterday|gestern|vorgestern|soon|bald|next week|nächste woche|monday|tuesday|wednesday|thursday|friday|montag|dienstag|mittwoch|donnerstag|freitag|joking|kidding|joke|spaß|scherz|witz|maybe|vielleicht|perhaps|might|says?|said|sagt|sagte|told|he|she|wish|would have|hätte|had i|almost|beinahe|trail\\p{L}*|daily|täglich|every (?:day|week|month)|jede[nr]? (?:tag|woche|monat)|should|sollte?|or|oder|thinking about|überlege',
+    'tomorrow|morgen(?! früh)|later|später|yesterday|gestern|vorgestern|soon|bald|next week|nächste woche|monday|tuesday|wednesday|thursday|friday|montag|dienstag|mittwoch|donnerstag|freitag|joking|kidding|joke|spaß|scherz|witz|maybe|vielleicht|perhaps|might|says|say(?!,? \\$?\\d)|said|sagt|sagte|told|he|she|wish|would have|hätte|had i|almost|beinahe|trail\\p{L}*|daily|täglich|every (?:day|week|month)|jede[nr]? (?:tag|woche|monat)|should|sollte?|or|oder|thinking about|überlege',
   ),
   NOT = w(
     "not|nicht|nich|net|ned|don[’']?t|doesn[’']?t|isn[’']?t|won[’']?t|can[’']?t|kein\\p{L}*|never|nie|niemals|nix|nothing|neither|weder",
   ),
   /** What is said with a "not" and changes nothing of the order: what somebody thinks, remembers or feels, a price before which nothing is wanted. */
   NOT_MEANT =
-    /(?<!\p{L})(?:warum nicht|why not|if you don[’']?t mind|nicht wahr|not before|nicht (?:vorher|früher|eher)|not (?:the|my|den|die|das|der|mein\p{L}*) [^.,;!?]{3,30}|nicht (?:the|my|den|die|das|der|mein\p{L}*) [^.,;!?]{3,30}|(?:not|nicht) [\d.,]*\d,? (?:sondern|but)|kein(?:en)? bock mehr|(?:(?:i|you|we|ich|du|wir|he|she|it|es|that|das) )?(?:honestly |really |just |ehrlich gesagt )?(?:don[’']?t|do not|can[’']?t|cannot|never|didn[’']?t) (?:even |really |quite |ever )*(?:remember|know|trust|like|love|care|believe|sleep|understand|see|feel|heard?|tell|stand|watch|take)(?!\p{L})[^.,;!?]{0,25}|(?:trau\p{L}*|vertrau\p{L}*|glaub\p{L}*|gefällt|mag|weiß|versteh\p{L}*) [^.,;!?]{0,20}(?:nicht|nie)(?: mehr)?|(?:nix|nichts) riskieren|nicht (?:riskieren|ungeschützt|ungesichert)(?: lassen)?|(?:wahrscheinlich |wohl |probably |eh |sowieso )?(?:nie|never|nicht) (?:mehr )?(?:geholt|gefüllt|filled|hit|fill|kommen|happen))(?!\p{L})/giu,
+    /(?<!\p{L})(?:warum nicht|why not|if you don[’']?t mind|nicht wahr|not before|(?:vorher|früher|eher) nicht|nicht (?:vorher|früher|eher)|not (?:the|my|den|die|das|der|mein\p{L}*) [^.,;!?]{3,30}|nicht (?:the|my|den|die|das|der|mein\p{L}*) [^.,;!?]{3,30}|(?:not|nicht) [\d.,]*\d,? (?:sondern|but)|kein(?:en)? bock mehr|(?:(?:i|you|we|ich|du|wir|he|she|it|es|that|das) )?(?:honestly |really |just |ehrlich gesagt )?(?:don[’']?t|do not|can[’']?t|cannot|never|didn[’']?t) (?:even |really |quite |ever )*(?:remember|know|trust|like|love|care|believe|sleep|understand|see|feel|heard?|tell|stand|watch|take)(?!\p{L})[^.,;!?]{0,25}|(?:trau\p{L}*|vertrau\p{L}*|glaub\p{L}*|gefällt|mag|weiß|versteh\p{L}*) [^.,;!?]{0,20}(?:nicht|nie)(?: mehr)?|(?:nix|nichts) riskieren|nicht (?:riskieren|ungeschützt|ungesichert)(?: lassen)?|(?:wahrscheinlich |wohl |probably |eh |sowieso )?(?:nie|never|nicht) (?:mehr )?(?:geholt|gefüllt|filled|hit|fill|kommen|happen))(?!\p{L})/giu,
   /** Why it is wanted: there is none yet. */
   NONE_YET =
     /(?<!\p{L})(?:(?:immer |still )?(?:noch )?(?:kein\p{L}*|no|without an?y?|ohne(?: einen)?) (?:\p{L}+ )?(?:stopp?|target|ziel)|neither (?:\p{L}+ )?(?:has|have|hat)[^.,;!?]{0,20}|(?:hasn[’']?t|doesn[’']?t have|has no|hat kein\p{L}*)[^.,;!?]{0,20}(?:stopp?|target|ziel|one|einen))(?!\p{L})/giu,
@@ -204,7 +204,7 @@ const LEVERED = w(
   'long|longs|up|rise[sn]?|rising|higher|hoch|steig\\p{L}*|climb\\p{L}*|\\p{L}*hebel\\p{L}*|leverage\\p{L}*|lev|\\d+(?:[.,]\\d+)?x|add|more|another|onto|top up|nachleg\\p{L}*|aufstock\\p{L}*|dazu|drauf',
 );
 const GIVES = w(
-    'sell|close|dump|cancel|exit|scrap|kill|verkauf\\p{L}*|schlie(?:ß|ss)\\p{L}*|stornier\\p{L}*|streich\\p{L}*|lösch\\p{L}*|mach|raus|weg|zu|out',
+    'sell|close|dump|cancel|exit|scrap|kill|brauch\\p{L}*|verkauf\\p{L}*|schlie(?:ß|ss)\\p{L}*|stornier\\p{L}*|streich\\p{L}*|lösch\\p{L}*|mach|raus|weg|zu|out',
   ),
   /** "The bigger loser of the two": one of them, and which one is worked out elsewhere. */
   ONE_OF = w(

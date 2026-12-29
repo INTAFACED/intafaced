@@ -193,6 +193,11 @@ export const DAILY: readonly Way[] = [
     `^(?:please |bitte )?(?:(?:close|sell|take|verkauf(?:e)?|schließ(?:e)?) )?(?:die |the )?(?:half|hälfte)(?: of| von| vom| der)? ${MY}(?<x>${NAMES})(?<k>[- ](?:trade|position|long|short|coins?|münzen))?(?: out| raus)? (?:at|bei) (?<a>\\$?\\d[\\d.,]*\\d)(?: out| raus| verkaufen| off)?,? (?:(?:and|und|then|dann) )?(?:(?:the|den|der) )?(?:rest|other half|andere hälfte) (?:out )?(?:at|bei) (?<b>\\$?\\d[\\d.,]*\\d)(?: raus| out)?${END}`,
     (g) => `close half of ${g['x']!}${g['k'] ?? ''} at ${g['a']!} rest at ${g['b']!}`,
   ),
+  // "200 less Hype".
+  way(
+    `^(?:please |bitte )?(?<n>${MONEY}) (?:less|fewer|weniger) (?:of |von )?${MY}(?<x>${NAMES})(?<k> (?:coins?|münzen|shares?|aktien))?${END}`,
+    (g) => `${g['x']!}${g['k'] ?? ''} ${g['n']!} weniger`,
+  ),
   // "Only keep Bitcoin and Nvidia".
   way(
     `^(?:please |bitte )?(?:only keep|keep only|just keep|behalt(?:e)? nur|nur) (?:my |the |meine[nr]? )?(?<x>${LISTED})(?: (?:open|offen|behalten))?${END}`,
