@@ -1,2 +1,6 @@
-const b = await kit.venueBook(user); print(b.positions.map(p=>[p.symbol,p.marginMode,p.margin]));
-print(Object.keys(t));
+await t.close('kPEPE');
+for (const s of ['SKHX','SOXL','MU','ZRO','MELANIA','ANIME']) {
+  try { await t.long(s, 200, { leverage: 3 }); } catch (e) { print(s, e.message.slice(0,200)); continue; }
+  const b = await kit.venueBook(user); print(b.positions.map(p=>[p.symbol,p.marginMode]));
+  if (b.positions.some(p=>p.marginMode==='isolated')) break;
+}
