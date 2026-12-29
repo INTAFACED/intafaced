@@ -1,15 +1,2 @@
 const p = await home('phone');
-await p.go('/').catch((e) => print('go', e.message.slice(0, 120)));
-await p.page.waitForTimeout(2000);
-await p.snap('pool-1-first');
-await p.page.mouse.move(195, 500);
-await p.page.mouse.wheel(0, 420); await p.page.waitForTimeout(150); await p.snap('pool-2-scrolled-at-once');
-await p.page.waitForTimeout(1500); await p.snap('pool-3-scrolled');
-await p.page.mouse.wheel(0, -420); await p.page.waitForTimeout(1500);
-await p.go('/coin/BTC').catch((e) => print('go', e.message.slice(0, 120)));
-await p.page.waitForTimeout(1500);
-await p.page.getByRole('button', { name: 'Close' }).filter({ visible: true }).first().click().catch((e) => print('close', e.message.split('\n')[0]));
-await p.page.waitForTimeout(1500);
-await p.snap('pool-4-back');
-await p.go('/money').catch((e) => print('go', e.message.slice(0, 120))); await p.page.waitForTimeout(1500); await p.snap('pool-5-money');
-await p.go('/').catch((e) => print('go', e.message.slice(0, 120))); await p.page.waitForTimeout(1500); await p.snap('pool-6-home-again');
+print(await p.page.evaluate(() => { const h = [...document.querySelectorAll('*')].find((e) => e.childElementCount === 0 && e.textContent.trim().startsWith('Before you leave') && e.checkVisibility()) || [...document.querySelectorAll('button,a,h2,h3,b')].find((e) => /Before you leave/.test(e.textContent) && e.checkVisibility()); if (!h) return 'not shown now'; let e = h; const out = []; for (let i = 0; i < 4 && e; i++, e = e.parentElement) { const r = e.getBoundingClientRect(); out.push(`${e.tagName}.${String(e.className).slice(0, 30)} y=${Math.round(r.y)} h=${Math.round(r.height)} kids=${[...e.children].map((c) => `${c.tagName}.${String(c.className).slice(0, 12)}:${Math.round(c.getBoundingClientRect().height)}`).join(' ').slice(0, 200)}`); } return out; }));
