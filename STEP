@@ -1,8 +1,7 @@
-await page.locator('dialog[open]').getByRole('button', { name: '$100', exact: true }).click();
+const box = page.getByRole('textbox', { name: 'You pay $' });
+await box.fill('100');
 await page.waitForTimeout(1500);
-const dlg = page.locator('dialog[open]').first();
-print((await dlg.getByRole('button').allInnerTexts()).join(' | ').replace(/\s+/g, ' ').slice(0, 500));
-await dlg.getByRole('button', { name: /^Buy .*BTC|^Buy \$100/ }).first().click();
-await page.waitForTimeout(6000);
+print((await page.getByRole('button', { name: /^(Buy|Type)/ }).allInnerTexts()).join(' | '));
+await page.getByRole('button', { name: /^Buy .*(BTC|\$)/ }).last().click();
+await page.waitForTimeout(7000);
 await t.snap('bought');
-print((await page.locator('dialog[open]').allInnerTexts()).join(' | ').replace(/\s+/g, ' ').slice(0, 700));
