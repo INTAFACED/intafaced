@@ -1,11 +1,12 @@
-const Q=['29.95','29','31.43','31','19.14','19','0.75','1.49','1.48','0.86','1227','469.17','32.92','>29','>30','<0.5','0','today','29 dec','sol','bought 0.99'];
+t = await home('phone'); page = t.page; await page.waitForTimeout(1500);
+await page.goto('https://app.local-test.invalid/coin/SOL'); await page.waitForTimeout(7000);
+await t.snap('coin-sol');
+print((await page.locator('body').innerText()).match(/You own[\s\S]*?Auto-sell/)?.[0].replace(/\n+/g,' | '));
+await kit.price('SOL', 148); await page.waitForTimeout(6000);
+print('at 148', (await page.locator('body').innerText()).match(/You own[\s\S]*?Auto-sell/)?.[0].replace(/\n+/g,' | '));
+await t.snap('coin-sol-148');
+await page.goto('https://app.local-test.invalid/money/activity'); await page.waitForTimeout(6000);
 const f = page.getByRole('textbox', { name: 'Filter activity' });
-const rows = async () => (await page.locator('.a-lines .a-line').allInnerTexts()).map(s=>s.replace(/\n+/g,' '));
-const empty = async () => (await page.locator('.a-lines .a-none').allInnerTexts()).join(' ').replace(/\n+/g,' ');
-const head = async () => (await page.locator('.a-head').first().innerText().catch(()=>'')).replace(/\n+/g,' ');
-for (const q of Q) {
-  await f.fill(''); await f.pressSequentially(q, { delay: 40 }); await page.waitForTimeout(700);
-  const r = await rows();
-  print(`[${q}] ${r.length}: ${r.map(x=>x.replace(/ \d\d:\d\d$/,'')).join(' ; ')} ${r.length?'':await empty()} || head: ${await head()}`);
-}
-await f.fill('');
+print('inputs', await f.count());
+if (await f.count()) { await f.fill('29'); await page.waitForTimeout(1000); print('29 ->', (await page.locator('.a-lines .a-line').allInnerTexts()).map(s=>s.replace(/\n+/g,' '))); await t.snap('activity-29'); await f.fill('>500'); await page.waitForTimeout(1000); print('>500 ->', (await page.locator('.a-lines .a-line').allInnerTexts()).map(s=>s.replace(/\n+/g,' '))); await f.fill('1227.08'); await page.waitForTimeout(1000); await t.snap('activity-1227'); }
+else { await t.snap('activity-phone'); print((await page.locator('body').innerText()).slice(0,600)); }
