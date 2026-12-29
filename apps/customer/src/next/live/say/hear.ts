@@ -4,7 +4,7 @@ import { sleep } from '@intafaced/contracts/sleep';
 import type { ApiResult } from '../../../shared/api';
 import type { MarketId } from '../../plug';
 import { answered, NO_STOP, type Heard, type HeardSentence } from '../../plug/heard';
-import { factsOf, heardOf, unread, waitingIds, type Seen } from './meant';
+import { factsOf, heardOf, unread, unreadOrders, waitingIds, type Seen } from './meant';
 
 export interface HearDeps {
   /** Null for a visitor: nobody reads for them. */
@@ -83,18 +83,23 @@ export function createHeard({ userId, seen, volume, open, read, now = Date.now }
     ask(text, here) {
       if (!on() || text.trim().length > SAY_MAX_LETTERS) return;
       const key = keyOf(text, here),
-        before = kept.get(key),
-        then = seen();
-      if (!then || (before && (before.is === READING || now() - before.at < KEEP_MS))) return;
+        before = kept.get(key);
+      if (!seen() || (before && (before.is === READING || now() - before.at < KEEP_MS))) return;
       // Only the last words count: what they typed before was on its way to these.
       if (under) {
         under.end.abort();
         kept.delete(under.key);
       }
-      const mine = { key, end: new AbortController() },
-        facts = factsOf(then, text, here, volume()),
-        numbered = waitingIds(then);
+      const mine = { key, end: new AbortController() };
       under = mine;
+      /** Null: somebody typed on, or signed out. */
+      const until = async (still: (s: Seen) => boolean): Promise<Seen | null> => {
+        for (let i = 0; ; i++) {
+          const is = under === mine ? seen() : null;
+          if (!is || i === LOOKS || !still(is)) return is;
+          await sleep(LOOK_MS);
+        }
+      };
       const came = (what: HeardSentence): void => {
         if (under !== mine) return;
         under = null;
@@ -119,8 +124,13 @@ export function createHeard({ userId, seen, volume, open, read, now = Date.now }
         if (under === mine) failed();
       }, PATIENCE_MS);
       kept.set(key, { is: READING, at: now() });
-      read({ text: text.trim(), facts }, mine.end.signal)
-        .then(async (answer) => {
+      until(unreadOrders)
+        .then(async (then) => {
+          if (under !== mine) return;
+          if (!then) return failed();
+          const facts = factsOf(then, text, here, volume()),
+            numbered = waitingIds(then),
+            answer = await read({ text: text.trim(), facts }, mine.end.signal);
           if (under !== mine) return;
           if (!answer.ok) {
             if (answer.code === 'trade.say_unset') is = false;
@@ -128,12 +138,8 @@ export function createHeard({ userId, seen, volume, open, read, now = Date.now }
             if (answer.code === 'trade.say_day_limit') rests = (Math.floor(now() / 86_400_000) + 1) * 86_400_000;
             return failed();
           }
-          let after = seen();
-          for (let i = 0; i < LOOKS && after && unread(after, answer.data); i++) {
-            await sleep(LOOK_MS);
-            if (under !== mine) return;
-            after = seen();
-          }
+          const after = await until((s) => unread(s, answer.data));
+          if (under !== mine) return;
           if (!after) return failed();
           fails = 0;
           came(heardOf(after, facts, text, here, answer.data, numbered));

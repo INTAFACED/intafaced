@@ -165,6 +165,17 @@ const UP =
   DOWN =
     /\b(?:short\w*|sell\w*|sold|down\w*|fall\w*|fell|drop\w*|dump\w*|crash\w*|tank\w*|sink\w*|lower|bear\w*|against|decline\w*|collaps\w*|weak\w*|bleed\w*|slid\w*|plung\w*|overpriced|overvalued|verkauf\w*|fall\w*|fallt|sink\w*|runter\w*|abwarts|nach unten|gegen|absturz\w*|absturz\w*|absturzt|sturz\w*|abschmier\w*|schmier\w*|einbrech\w*|einbricht|bricht|abkack\w*|leerverkauf\w*|nachgeb\w*|nachgibt|schwach\w*|geht unter|uberbewertet)\b/;
 
+/** A word as it sounds: "dotsch" is doge, and dash is neither. */
+const sound = (word: string): string =>
+  word
+    .replace(/tsch|dsch|sch|sh|dge|dg|g(?=[eiy])|j|ch(?=[eiy])/g, 'S')
+    .replace(/ph|v|w/g, 'f')
+    .replace(/ck|c|q/g, 'k')
+    .replace(/h|e$/g, '')
+    .replace(/ie|ee|y/g, 'i')
+    .replace(/z/g, 's')
+    .replace(/(.)\1+/g, '$1');
+
 /** How many letters differ. Stops counting after `most`. */
 function apart(a: string, b: string, most: number): number {
   if (Math.abs(a.length - b.length) > most) return most + 1;
@@ -216,6 +227,7 @@ export function wordsOf(text: string, names: readonly string[] = []): Words {
           w === n ||
           (n.length > 2 && w.startsWith(n)) ||
           (n.length > 3 && w.includes(n)) ||
+          (n.length > 3 && w.length > 3 && sound(w) === sound(n)) ||
           (most > 0 && w.length > 2 && apart(w, n, most) <= most),
       );
     },

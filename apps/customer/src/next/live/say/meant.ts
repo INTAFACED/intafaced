@@ -316,6 +316,16 @@ const waiting = (s: Seen): readonly Waits[] => s.beside.orders.filter((o) => o.p
 /** Which orders its numbers stand for. One of them may be gone by the time the answer comes. */
 export const waitingIds = (s: Seen): readonly string[] => waiting(s).map((o) => o.id);
 
+/** Whether the leverage of an order that waits isn't read yet: what it holds back would be missing. Asking for it reads it. */
+export const unreadOrders = (s: Seen): boolean =>
+  waiting(s).some(
+    (o) =>
+      (o.role === null || o.role === 'entry') &&
+      s.look.market(o.market)?.kind !== 'spot' &&
+      !s.mine.pos.some((p) => p.market === o.market) &&
+      s.mine.setting(o.market) === null,
+  );
+
 // ---------------------------------------------------------------- what comes back
 
 /** It can't stand as an order: this is what has to be asked, and what somebody could answer. */
@@ -381,7 +391,10 @@ function priceSaid(r: Reading, typed: string | undefined, name: string, mark: Am
     r.used.add(v / 1000n);
     return v;
   }
-  return figure(r, typed, about(r, name));
+  const at = figure(r, typed, about(r, name)),
+    n = /[-+*/%]/.test(typed ?? '') ? namesOf(r.s.all).find((x) => x.name === name) : undefined;
+  // "Ten percent up from here" comes to a price between two steps of the market.
+  return at !== null && at > ZERO && n ? toStep((n.perp ?? n.coin)!, at) : at;
 }
 
 /** Money that they call their own: the model shows with which words, and those have to be there and say more than a sum. */
@@ -759,12 +772,47 @@ function held(r: Reading, o: SayOrder): readonly { n: Named; p: Pos | null; coin
       ask(`Your open ${n.name} trade, or your ${n.name} coins?`, 'the trade', 'the coins');
     return { n, p: o.what === 'coin' ? null : p, coin: o.what === 'coin' ? coin : null };
   });
+  for (const { p, n } of all) if (p) alone(r, p, n.name);
   return all.length ? all : ask('Which one?');
+}
+/** What tells one open trade from another without its name. */
+const TELLS =
+  /\b(?:old\w*|new\w*|big\w*|small\w*|last|first|latest|los\w*|win\w*|red|green|plus|minus|profit\w*|alt\w*|neu\w*|gross\w*|klein\w*|letzt\w*|erst\w*|jungst\w*|gewinn\w*|verl\w*|rot\w*|grun\w*|\d+ ?x)\b/;
+/** "Close my oil" with two kinds of oil open: the word fits both, so nobody knows which. */
+function alone(r: Reading, p: Pos, name: string): void {
+  const { said } = r.words,
+    calls = (id: MarketId): readonly string[] => callsOf(r.s.look.market(id)!).map(plain),
+    by = calls(p.market).filter((c) => ` ${said} `.includes(` ${c} `)),
+    side = (x: Pos): string => (x.dir === 1 ? 'long' : 'short'),
+    named = new Set(r.all.flatMap((o) => o.markets ?? []));
+  if (!by.length || TELLS.test(said)) return;
+  const other = r.s.mine.pos.find(
+    (x) =>
+      x.market !== p.market &&
+      !named.has(nameOf(r, x.market)) &&
+      by.every((c) => calls(x.market).includes(c)) &&
+      (x.dir === p.dir || !new RegExp(`\\b${side(p)}\\w*\\b`).test(said)),
+  );
+  if (!other) return;
+  const both = [`the ${name} ${side(p)}`, `the ${nameOf(r, other.market)} ${side(other)}`];
+  ask(`${both.join(', or ')}?`, ...both);
 }
 
 /** "3%" as the price that it comes to. */
 const priceOf = (l: { mark: Amount; dir: number; m: Market }, typed: string, way: 1 | -1 = -1): string =>
   typed.endsWith('%') ? text(toStep(l.m, l.mark + BigInt(l.dir * way) * share(l.mark, parse(typed.slice(0, -1))))) : typed;
+
+/** "Turn it round, same size": the size and the leverage named are those it has. */
+function asItIs(r: Reading, o: SayOrder, p: Pos): boolean {
+  if (o.stop !== undefined || o.target !== undefined) return false;
+  if (o.leverage !== undefined && figure(r, o.leverage) !== p.lev) return false;
+  if (o.size === undefined) return true;
+  const v = figure(r, o.size),
+    worth = mul(p.size, r.s.look.mark(p.market) ?? ZERO);
+  if (v === null) return false;
+  if (o.size_is === '% of it') return v === HUNDRED;
+  return o.size_is === 'units' ? v === p.size : o.size_is === 'position' && abs(v - worth) * 100n <= worth;
+}
 
 /** One wish as lines for our own reader, or as a draft where no line can say it exactly. */
 function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] {
@@ -830,9 +878,8 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
       });
     }
     case 'flip':
-      if (o.size !== undefined || o.leverage !== undefined || o.stop !== undefined || o.target !== undefined)
-        ask('Turning a trade round keeps its size and its leverage. Turn it round just as it is?');
       return held(r, { ...o, what: 'trade' }).map(({ p, n }) => {
+        if (!asItIs(r, o, p!)) ask('Turning a trade round keeps its size and its leverage. Turn it round just as it is?');
         const set = r.all.find((x) => x.do === 'protect' && x !== o && things(r, x).some((y) => y.name === n.name));
         // A stop that nobody spoke of is never put on the new side by itself, and never left out by itself.
         if ((p!.stop || p!.target) && !set && r.along === undefined)
@@ -940,7 +987,10 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
         size = o.size === undefined ? null : (figure(r, o.size) ?? ask('How much?'));
       if (price === null && size === null) ask('What should be different?');
       if (o.stop !== undefined || o.target !== undefined)
-        ask('A stop on a waiting order goes in with a new one. What should be different?');
+        ask(
+          'A stop can’t be put on an order that waits. Cancel it, and place it again with the stop?',
+          'yes, cancel it and place it again',
+        );
       if (price !== null && mark !== null && (order.side === 'buy' ? price > mark : price < mark))
         ask(`${nameOf(r, order.market)} is at ${num(mark)}, so that would fill at once. At what price?`);
       const units =
@@ -983,6 +1033,17 @@ function knownOf(facts: unknown): Set<Amount> {
   return out;
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar Mär', 'Apr', 'May Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct Okt', 'Nov', 'Dec Dez'].map((x) =>
+  x.split(' '),
+);
+const monthOf = (word: string): number => MONTHS.findIndex((all) => all.some((x) => word.toLowerCase().startsWith(x.toLowerCase()))) + 1;
+const MONTH = `(${MONTHS.flat().join('|')})\\p{L}*`;
+/** "16 December 2026", "16. Dezember", "December 16th". */
+const DAY = new RegExp(
+  `(?<![\\d.])(\\d{1,2})(?:st|nd|rd|th|\\.)? ${MONTH}(?: \\d{4})?(?!\\d)|${MONTH} (\\d{1,2})(?:st|nd|rd|th)?(?:,? \\d{4})?(?!\\d)`,
+  'giu',
+);
+
 /** "Your ether is worth {0.6*1580} dollars": the sum is worked out here, and a figure that comes from nowhere makes the answer none. */
 function answerOf(r: Reading, say: string): string | null {
   let good = true;
@@ -1019,6 +1080,8 @@ function answerOf(r: Reading, say: string): string | null {
       say,
     )
     .replace(/(?<![\d.])(\d{1,2})\.(\d{1,2})\.(?:\d{4})?(?!\d)/g, (x, d, m) => (when.has(`${Number(d)}.${Number(m)}`) ? ' ' : x))
+    .replace(/(?<!\d)\d{4}-(\d\d)-(\d\d)(?!\d)/g, (x, m, d) => (when.has(`${Number(d)}.${Number(m)}`) ? ' ' : x))
+    .replace(DAY, (x, a, m, b, c) => (when.has(`${Number(a ?? c)}.${monthOf(m ?? b)}`) ? ' ' : x))
     .replace(/(?<!\d)0?(\d{1,2}:\d\d)(?!\d)/g, (x, t: string) => (when.has(t) ? ' ' : x));
   if ([...bare.replace(/\{[^{}]*\}/g, ' ').matchAll(/\d+(?:[.,]\d+)*/g)].some(([one]) => !stands(one))) return null;
   // The account's own figures are written as everywhere else in the app: 47500 is 47,500.
@@ -1030,7 +1093,9 @@ function answerOf(r: Reading, say: string): string | null {
     if (!sum || !sum.of.every((v) => fine(v) || v === HUNDRED || v < 13n * ONE)) return ((good = false), '');
     return num(sum.value, abs(sum.value) >= ONE ? 2 : 6);
   });
-  return good && !/[{}]/.test(out) ? out.trim() : null;
+  // "2026-12-16" is how the days went along, and no way to tell somebody one.
+  const told = out.replace(/(?<!\d)\d{4}-(\d\d)-(\d\d)(?!\d)/g, (_, m, d) => `${Number(d)} ${MONTHS[Number(m) - 1]?.[0] ?? m}`);
+  return good && !/[{}]/.test(out) ? told.trim() : null;
 }
 
 /** Their figure of another currency, offered as dollars. */
@@ -1165,6 +1230,7 @@ export function heardOf(
       ]),
       mine = [...s.mine.pos, ...s.mine.coins, ...waiting(s), ...s.beside.ended].map((x) => x.market),
       line = ` ${words.said} `,
+      taken = new Set(namesOf(s.all).flatMap((n) => (about.has(n.name) ? callsOf((n.perp ?? n.coin)!).map(plain) : []))),
       doubt = doubtOf({
         words,
         orders: all,
@@ -1173,7 +1239,10 @@ export function heardOf(
         named: [...new Set(mine.map(by))].filter(
           (n) =>
             n !== 'NEAR' &&
-            callsOf(s.look.market(mine.find((id) => by(id) === n)!)!).some((c) => c.length > 2 && line.includes(` ${plain(c)} `)),
+            callsOf(s.look.market(mine.find((id) => by(id) === n)!)!).some(
+              // "The oil short" is one of two kinds of oil: the word is taken by the one an order is about.
+              (c) => c.length > 2 && line.includes(` ${plain(c)} `) && !taken.has(plain(c)),
+            ),
         ),
         markets: about,
         held: new Set([...s.mine.coins, ...s.mine.pos.filter((p) => p.dir === 1)].map((x) => by(x.market))),

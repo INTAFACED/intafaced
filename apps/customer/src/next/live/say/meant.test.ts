@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import type { SayOrder, SayRead } from '@intafaced/contracts/trade-say-procedures';
 import type { Market } from '../../plug';
 import { createHeard } from './hear';
+import { wordsOf } from './words-of';
 import { factsOf, heardOf, type Seen } from './meant';
 import { ONE, parse } from './seen';
 import { NO_STOP, SAME_STOP, answered } from '../../plug/heard';
@@ -344,4 +345,64 @@ it('knows a waiting order by the price somebody calls it by', () => {
     orders: [{ said: { draft: { do: 'cancel', orders: ['a'] } } }],
   });
   expect(hear('cancel the btc long at 44000', cancel).is).toBe('ask');
+});
+
+// Catches: "close my oil" with US oil and Brent both open, and one of them closed as if it had been named.
+it('asks which one where a word fits two open trades, and only there', () => {
+  const [open] = SEEN.mine.pos,
+    all = [...ALL, ...(['CL', 'BRENTOIL'] as const).map((base) => ({ ...ALL[0]!, id: `${base}-PERP`, base, name: base }))],
+    seen: Seen = {
+      ...SEEN,
+      all,
+      mine: {
+        ...SEEN.mine,
+        pos: [
+          { ...open!, market: 'CL-PERP', dir: -1 },
+          { ...open!, market: 'BRENTOIL-PERP' },
+        ],
+      },
+      look: { ...SEEN.look, market: (id) => all.find((m) => m.id === id) ?? null, mark: () => parse('80') },
+    },
+    closes = (text: string) =>
+      heardOf(seen, factsOf(seen, text, null, new Map()), text, null, read({ do: 'close', markets: ['CL'], what: 'trade' }));
+  expect(closes('close my oil please')).toMatchObject({ is: 'ask', replies: ['the CL short', 'the BRENTOIL long'] });
+  expect(closes('mach mein öl zu')).toMatchObject({ is: 'ask' });
+  expect(closes('close the oil short')).toMatchObject({ is: 'orders', orders: [{ line: 'close CL-PERP' }] });
+  expect(closes('close my wti')).toMatchObject({ is: 'orders' });
+});
+
+// Catches: a needless question about a size that is the one the trade has.
+it('turns a trade round where somebody says the size it has', () => {
+  const flip = (size: string): SayOrder => ({ do: 'flip', markets: ['ETH'], size, size_is: 'position' });
+  // 1.2 coins at 1580
+  expect(hear('turn my eth round, same size', flip('1896')).is).toBe('orders');
+  expect(hear('turn my eth round, 900 dollars', flip('900')).is).toBe('ask');
+});
+
+// Catches: an answer thrown away for the day in it, and a day told as "2026-12-23".
+it('tells the days of the account in words', () => {
+  const seen: Seen = { ...SEEN, beside: { ...SEEN.beside, opened: new Map([['ETH-PERP', new Date(2026, 11, 23, 8).getTime()]]) } },
+    says = (say: string) =>
+      heardOf(seen, factsOf(seen, 'since when', null, new Map()), 'since when', null, {
+        kind: 'answer',
+        orders: [],
+        say,
+        replies: [],
+        aside: [],
+      });
+  expect(says('Your ETH trade is open since 2026-12-23.')).toEqual({ is: 'answer', say: 'Your ETH trade is open since 23 Dec.' });
+  expect(says('Since 23 December.')).toMatchObject({ is: 'answer' });
+  expect(says('Since 27 December.')).toEqual({ is: 'off' });
+});
+
+// Catches: a target a tenth higher that lies between two steps of its market, so that the review refuses it.
+it('puts the price of a sum on a step of its market', () => {
+  const h = hear('eth target 3.33 percent up from here', { do: 'protect', markets: ['ETH'], target: '1580+3.33%' });
+  expect(h).toMatchObject({ orders: [{ line: 'ETH-PERP target 1632.6' }] });
+});
+
+// Catches: "dotsch koin" asked back as if no market had been named, or dash taken for doge.
+it('knows a name by its sound', () => {
+  expect(wordsOf('fünftausend dotsch koin kaufen').names('doge')).toBe(true);
+  for (const other of ['dash', 'dose', 'dogma']) expect(wordsOf(other).names('dogecoin')).toBe(false);
 });

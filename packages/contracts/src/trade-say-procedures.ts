@@ -136,7 +136,7 @@ export const saidSchema = z.object({
   /** Short answers to the question. */
   replies: z.array(z.string().max(120)).max(4),
   /** Figures and names of the sentence that belong in no order. A figure that is in no order and not here was lost on the way. */
-  aside: z.array(z.string().max(80)).max(20),
+  aside: z.array(z.string().max(SAY_MAX_LETTERS)).max(20),
 });
 export type SayRead = z.infer<typeof saidSchema>;
 
