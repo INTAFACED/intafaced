@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { BoxProps } from '../parts';
-import { base, clock, number, pct, State, tone, useFeed, usePlug } from '../core';
+import { Age, base, clock, number, pct, State, tone, useFeed, usePlug } from '../core';
 import { NO_DAYS } from '../chart';
 import { usePart } from '../../../base/use-live';
 import { Head } from '../look';
@@ -8,8 +8,7 @@ import { comparison, hoursOf, intervals, periods, readings } from './market-cont
 import { HOUR } from './scanner';
 import './context-panels.css';
 
-const percent = (x: number | null) => (x === null ? '–' : pct(x));
-function Column({ id, step }: { id: string; step: (typeof intervals)[number] }) {
+function useStudy(id: string, step: (typeof intervals)[number]) {
   const plug = usePlug(),
     live = useMemo(() => plug.candles(id, step), [plug, id, step]);
   // Skip changes to the unfinished candle. A longer history or a corrected close refreshes the readings.
@@ -22,52 +21,116 @@ function Column({ id, step }: { id: string; step: (typeof intervals)[number] }) 
     const read = live.read();
     return read.is === 'known' ? readings(read.value) : null;
   }, [live, closed]);
+  return { step, closed, result };
+}
+
+function Reading({ value, kind, scale = 1 }: { value: number | null; kind: 'signed' | 'rsi' | 'range'; scale?: number }) {
+  if (value === null || !Number.isFinite(value)) {
+    return (
+      <td className="muted" aria-label="Unavailable" title="No reading">
+        –
+      </td>
+    );
+  }
+  if (kind === 'range') return <td>{pct(value, 2, false)}</td>;
+  const rsi = kind === 'rsi';
+  const direction = rsi ? '' : tone(value, 'percent');
   return (
-    <div className="studyColumn">
-      <b>{step}</b>
-      {result ? (
-        <>
-          <small>{clock(result.at)}</small>
-          <span className={tone(result.change, 'percent')}>{percent(result.change)}</span>
-          <span>{result.strength === null ? '–' : number(result.strength, 1)}</span>
-          <span>{result.range === null ? '–' : pct(result.range, 2, false)}</span>
-          {result.distances.map((v, i) => (
-            <span key={periods[i]} className={tone(v, 'percent')}>
-              {percent(v)}
-            </span>
-          ))}
-        </>
-      ) : closed.is === 'known' ? (
-        <small>No close</small>
-      ) : (
-        <State of={closed} />
-      )}
-    </div>
+    <td className={direction}>
+      <div className="studyReading">
+        {rsi ? (
+          <span className="studyRsi" aria-hidden="true">
+            <i style={{ left: value + '%' }} />
+          </span>
+        ) : (
+          <span className="studyDistance" aria-hidden="true" title={'Center 0% · Full bar in this row ' + pct(scale, 2, false)}>
+            {direction && <i style={{ width: (Math.abs(value) / scale) * 50 + '%' }} />}
+          </span>
+        )}
+        <bdi dir="ltr">{rsi ? number(value, 1) : pct(value)}</bdi>
+      </div>
+    </td>
   );
 }
+
 export function Technicals({ market }: BoxProps) {
+  const studies = [useStudy(market, intervals[0]), useStudy(market, intervals[1]), useStudy(market, intervals[2])];
+  // Compare intervals within a row. A slow average can sit much farther from the close than a fast one.
+  const extent = (values: (number | null)[]) =>
+    Math.max(0.0001, ...values.map((v) => (v !== null && Number.isFinite(v) ? Math.abs(v) : 0)));
+  const changeScale = extent(studies.map(({ result }) => result?.change ?? null));
+  const distances = periods.map((_, i) => extent(studies.map(({ result }) => result?.distances[i] ?? null)));
   return (
     <section className="panel contextPanel">
       <Head name="Technicals">
         <i className="grow" />
-        <small>Closed candles</small>
+        <small>Closed candles · Bars scaled per row</small>
       </Head>
       <div className="scroll studyGrid">
-        <div className="studyColumn">
-          <b>Interval</b>
-          <small>Candle start</small>
-          <span>Change</span>
-          <span>RSI 14</span>
-          <span title="Average true range as a share of the closing price">ATR 14 %</span>
-          {periods.map((n) => (
-            <span key={n} title="Closing price relative to the exponential average">
-              vs EMA {n}
-            </span>
-          ))}
-        </div>
-        {intervals.map((step) => (
-          <Column key={step} step={step} id={market} />
-        ))}
+        <table aria-label="Technicals by interval">
+          <thead>
+            <tr>
+              <th scope="col">Interval</th>
+              {studies.map(({ step }) => (
+                <th scope="col" key={step}>
+                  {step}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="studyTime">
+              <th scope="row">Candle start</th>
+              {studies.map(({ step, result, closed }) => (
+                <td key={step}>
+                  {result ? (
+                    clock(result.at)
+                  ) : closed.is === 'known' ? (
+                    'No close'
+                  ) : closed.is === 'old' ? (
+                    <Age at={closed.at} say />
+                  ) : (
+                    <State of={closed} />
+                  )}
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <th scope="row">Change</th>
+              {studies.map(({ step, result }) => (
+                <Reading key={step} kind="signed" value={result?.change ?? null} scale={changeScale} />
+              ))}
+            </tr>
+            <tr>
+              <th scope="row" title="Relative strength index · 0 to 100">
+                RSI 14
+              </th>
+              {studies.map(({ step, result }) => (
+                <Reading key={step} kind="rsi" value={result?.strength ?? null} />
+              ))}
+            </tr>
+            <tr>
+              <th scope="row" title="Average true range as a share of the closing price">
+                ATR 14 %
+              </th>
+              {studies.map(({ step, result }) => (
+                <Reading key={step} kind="range" value={result?.range ?? null} />
+              ))}
+            </tr>
+          </tbody>
+          <tbody>
+            {periods.map((n, i) => (
+              <tr key={n}>
+                <th scope="row" title="Closing price relative to the exponential average">
+                  vs EMA {n}
+                </th>
+                {studies.map(({ step, result }) => (
+                  <Reading key={step} kind="signed" value={result?.distances[i] ?? null} scale={distances[i]!} />
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </section>
   );
