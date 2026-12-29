@@ -1,5 +1,6 @@
-await page.getByRole('button', { name: 'Buy', exact: true }).first().click();
+await page.getByRole('button', { name: /^BitcoinBTC .* Buy$/ }).click();
 await page.waitForTimeout(4000);
 await t.snap('g-buy');
 print(page.url().replace(/^https?:\/\/[^/]+/,''));
-print((await page.locator('body').innerText()).slice(0,2500));
+print((await page.locator('body').innerText()).slice(0,1500));
+print(await page.locator('body').ariaSnapshot().then(s=>s.split('\n').filter(l=>/button|textbox|radio|switch/.test(l)).join('\n').slice(0,3000)));
