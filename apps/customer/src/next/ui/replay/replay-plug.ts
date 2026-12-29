@@ -142,14 +142,23 @@ const unknownPrints: Live<readonly Print[]> = { read: () => PRINTS_UNKNOWN, watc
 // moving from the opening mark and its exact open P&L.
 const profitAt = (p: ReplayPosition, price: Dec) => add(p.unrealisedPnl, moved(p.side, p.size, p.markPrice, price));
 
-function replayFee(value: Dec, bps: Dec): Dec {
-  const fee = div(mul(value, bps, 'half-up'), '10000', 'half-up');
-  return toStep(fee, '0.000001', cmp(fee, '0') < 0 ? 'ceil' : 'floor');
+/** What the exchange charges and our own part. Each is rounded by itself, as on a fill. */
+interface Rate {
+  readonly venue: Dec;
+  readonly platform: Dec;
 }
 
-function exitResult(pos: ReplayPosition, trigger: Dec, feeBps: Dec): Exit {
+function replayFee(value: Dec, { venue, platform }: Rate): Dec {
+  const part = (bps: Dec) => {
+    const fee = div(mul(value, bps, 'half-up'), '10000', 'half-up');
+    return toStep(fee, '0.000001', cmp(fee, '0') < 0 ? 'ceil' : 'floor');
+  };
+  return add(part(venue), part(platform));
+}
+
+function exitResult(pos: ReplayPosition, trigger: Dec, rate: Rate): Exit {
   const raw = profitAt(pos, trigger);
-  const fee = replayFee(mul(pos.size, trigger, 'half-up'), feeBps);
+  const fee = replayFee(mul(pos.size, trigger, 'half-up'), rate);
   const net = sub(raw, fee);
   const aheadRaw =
     pos.side === 'long' ? mul(pos.size, sub(trigger, pos.markPrice), 'half-up') : mul(pos.size, sub(pos.markPrice, trigger), 'half-up');
@@ -304,9 +313,13 @@ export interface ReplayPlugOptions {
 export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOptions): Plug {
   const at = scenario.startMs;
   const marketById = new Map<MarketId, ReplayMarketInfo>(scenario.markets.map((m) => [m.symbol, m]));
-  const feesIn = (market: MarketId): { readonly maker: Dec; readonly taker: Dec } => {
+  const feesIn = (market: MarketId): { readonly maker: Rate; readonly taker: Rate } => {
     const m = marketById.get(market);
-    return { maker: m?.makerFeeBps ?? scenario.makerFeeBps, taker: m?.takerFeeBps ?? scenario.takerFeeBps };
+    const platform = m?.platformFeeBps ?? '0';
+    return {
+      maker: { venue: m?.makerFeeBps ?? scenario.makerFeeBps, platform },
+      taker: { venue: m?.takerFeeBps ?? scenario.takerFeeBps, platform },
+    };
   };
   const posByMarket = new Map<MarketId, ReplayPosition>(scenario.positions.map((p) => [p.symbol, p]));
   const leadByMarket = new Map<MarketId, readonly ReplayCandle[]>(scenario.leadCandles.map((s) => [s.symbol, s.candles]));
@@ -382,12 +395,13 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
     const first = sorted[0];
     if (!first || first.triggerPrice === null) return null;
     let remaining = p.size;
-    const parts: { readonly size: Dec; readonly trigger: Dec }[] = [];
+    const { taker } = feesIn(p.symbol);
+    const parts: { readonly size: Dec; readonly trigger: Dec; readonly rate: Rate }[] = [];
     for (const ord of sorted) {
       if (cmp(remaining, '0') <= 0 || ord.triggerPrice === null) break;
       const take = min(remaining, ord.size);
       if (cmp(take, '0') <= 0) continue;
-      parts.push({ size: take, trigger: ord.triggerPrice });
+      parts.push({ size: take, trigger: ord.triggerPrice, rate: { ...taker, platform: ord.platformFeeBps ?? taker.platform } });
       remaining = sub(remaining, take);
     }
     if (cmp(remaining, '0') > 0 && cmp(p.size, '0') > 0) {
@@ -402,7 +416,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
       };
     }
     const aheadRaw = parts.reduce<Dec>((sum, pt) => add(sum, moved(p.side, pt.size, p.markPrice, pt.trigger)), '0');
-    const fee = parts.reduce<Dec>((sum, pt) => add(sum, replayFee(mul(pt.size, pt.trigger, 'half-up'), feesIn(p.symbol).taker)), '0');
+    const fee = parts.reduce<Dec>((sum, pt) => add(sum, replayFee(mul(pt.size, pt.trigger, 'half-up'), pt.rate)), '0');
     const net = sub(add(p.unrealisedPnl, aheadRaw), fee);
     return {
       orderId: first.id,
@@ -647,8 +661,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
       const px = draft.kind === 'limit' && draft.price ? draft.price : pos.side === 'long' ? m.bid : m.ask;
       const sz = cmp(draft.share, '1') >= 0 ? pos.size : max(m.lotSize, toStep(mul(pos.size, draft.share, 'floor'), m.lotSize, 'floor'));
       const val = mul(sz, px, 'half-up');
-      const bps = feesIn(draft.market)[draft.kind === 'limit' ? 'maker' : 'taker'];
-      const fee = replayFee(val, bps);
+      const fee = replayFee(val, feesIn(draft.market)[draft.kind === 'limit' ? 'maker' : 'taker']);
       const gross = profitAt(pos, px);
       const rawPnl = cmp(sz, pos.size) === 0 ? gross : div(mul(gross, sz, 'half-up'), pos.size, 'half-up');
       const net = sub(rawPnl, fee);
@@ -743,7 +756,9 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
       }
       const lev = draft.leverage ?? (pos ? String(pos.leverage) : String(Math.min(10, m.maxLeverage)));
       const px = draft.kind === 'limit' && draft.price ? draft.price : draft.side === 'long' ? m.ask : m.bid;
-      const bps = feesIn(draft.market)[draft.kind === 'limit' ? 'maker' : 'taker'];
+      const { maker, taker } = feesIn(draft.market);
+      const rate = draft.kind === 'limit' ? maker : taker;
+      const bps = add(rate.venue, rate.platform);
       const size = resolveSize({ draft, m, refPrice: px, lev, bps });
       if (!size || cmp(size, '0') <= 0) {
         problems.push({ field: 'size', words: 'Enter a size above zero.', weight: 'stops' });
@@ -767,7 +782,9 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
       const openingSize = !opposing ? size : cmp(size, pos.size) > 0 ? sub(size, pos.size) : '0';
       const openingValue = mul(openingSize, px, 'ceil');
       const margin = cmp(openingSize, '0') > 0 ? div(openingValue, lev, 'ceil') : '0';
-      const fee = replayFee(value, bps);
+      const fee = replayFee(value, rate);
+      // What opens at one price closes at another, and always as a market order.
+      const bothFees = (exit: Dec) => add(fee, replayFee(mul(size, exit, 'half-up'), taker));
       if (!draft.closesOnly && cmp(openingSize, '0') > 0 && cmp(add(margin, fee), scenario.free) > 0) {
         const lot = cmp(m.lotSize, '0') > 0 ? m.lotSize : '0.001';
         const fitsNotional = maxNotionalForFree({ budget: scenario.free, lev, bps });
@@ -793,14 +810,14 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
         draft.stop !== 'none'
           ? sub(
               draft.side === 'long' ? mul(size, sub(draft.stop, px), 'half-up') : mul(size, sub(px, draft.stop), 'half-up'),
-              mul(fee, '2', 'ceil'),
+              bothFees(draft.stop),
             )
           : null;
       const ifTarget =
         draft.target !== 'none'
           ? sub(
               draft.side === 'long' ? mul(size, sub(draft.target, px), 'half-up') : mul(size, sub(px, draft.target), 'half-up'),
-              mul(fee, '2', 'ceil'),
+              bothFees(draft.target),
             )
           : null;
       return {
