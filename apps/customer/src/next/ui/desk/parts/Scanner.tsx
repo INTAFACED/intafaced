@@ -263,12 +263,19 @@ export function Scanner(props: BoxProps<ScannerChosen>) {
     );
   return <Now {...props} />;
 }
-function Now({ market, show, w, chosen, choose }: BoxProps<ScannerChosen>) {
+function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>) {
   const p = usePlug(),
     feed = scannerFeed(p),
     look = useDeferredValue(useSyncExternalStore(feed.watch, feed.read, feed.read)),
     positions = val(useFeed(p.positions)),
     list = val(useFeed(p.watchlist));
+  // A press shows at once. Whatever the layout then says, also when it takes a step back, stands.
+  const [chosen, take] = useState(kept),
+    [was, follow] = useState(kept);
+  if (was !== kept) {
+    follow(kept);
+    take(kept);
+  }
   const set = {
     span: oneOf(SPANS, chosen?.span, 1),
     sort: oneOf(SORTS, chosen?.sort, 'turnover'),
@@ -276,7 +283,11 @@ function Now({ market, show, w, chosen, choose }: BoxProps<ScannerChosen>) {
     which: oneOf(WHICH, chosen?.which, 'all'),
     floor: oneOf(FLOORS, chosen?.floor, 1e6),
   };
-  const change = (next: ScannerChosen) => choose({ ...set, ...next });
+  const change = (next: ScannerChosen) => {
+    const all = { ...set, ...next };
+    take(all);
+    choose(all);
+  };
   const { span, sort, up, which, floor } = set;
   const cols = useMemo(() => columnsFor(w), [w]);
 
@@ -304,7 +315,7 @@ function Now({ market, show, w, chosen, choose }: BoxProps<ScannerChosen>) {
     return sorted(marked(shown), sort, up);
   }, [every, which, floor, sort, up, list, held]);
 
-  // Under a hand the places stay: a row that slides away takes the press that was meant for it.
+  // Under a hand, and while the arrows walk through them, the places stay: a row that slides away takes the press that was meant for it.
   const [over, hold] = useState(false),
     [keyed, holdKeys] = useState(false),
     places = useRef<{ of: string; ids: readonly MarketId[] }>({ of: '', ids: [] }),
@@ -413,10 +424,15 @@ function Now({ market, show, w, chosen, choose }: BoxProps<ScannerChosen>) {
         className="scroll"
         ref={scroll}
         onClick={pressRow}
-        onKeyDown={(e) => walk(e, e.currentTarget)}
+        onKeyDown={(e) => {
+          holdKeys(true);
+          walk(e, e.currentTarget);
+        }}
         onPointerEnter={(e) => e.pointerType !== 'touch' && hold(true)}
-        onPointerLeave={() => hold(false)}
-        onFocus={(e) => holdKeys(e.target.matches('tbody :focus-visible'))}
+        onPointerLeave={() => {
+          hold(false);
+          holdKeys(false);
+        }}
         onBlur={(e) => e.currentTarget.contains(e.relatedTarget) || holdKeys(false)}
         onScroll={(e) => {
           const el = e.currentTarget;

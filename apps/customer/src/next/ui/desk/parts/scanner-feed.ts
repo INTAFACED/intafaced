@@ -17,6 +17,13 @@ export interface Feed {
   read(): Look;
   watch(f: () => void): () => void;
 }
+/** The same markets. A new price makes a new list of the very same ones, and that is no news here. */
+function alike(a: Look['markets'], b: Look['markets']): boolean {
+  if (a === b) return true;
+  if (!('value' in a) || !('value' in b)) return a.is === b.is;
+  return a.is === b.is && a.value.length === b.value.length && a.value.every((one, i) => one === b.value[i]);
+}
+
 export function feedOf(p: Pick<Plug, 'markets' | 'quotes' | 'lately'>): Feed {
   const interest = new Interest(),
     lately: NonNullable<Plug['lately']> = p.lately ?? NO_DAYS,
@@ -42,8 +49,8 @@ export function feedOf(p: Pick<Plug, 'markets' | 'quotes' | 'lately'>): Feed {
   };
   const heard = (): void => {
     fresh = true;
-    // The first answer, and prices that stop or come back, don't wait for their turn.
-    if (p.markets.read().is !== last.markets.is || p.quotes.read().is !== last.quotes.is || lately.read().is !== last.days.is) tick();
+    // The first answer, other markets, and prices that stop or come back don't wait for their turn.
+    if (!alike(p.markets.read(), last.markets) || p.quotes.read().is !== last.quotes.is || lately.read().is !== last.days.is) tick();
   };
   const start = (): (() => void) => {
     const offs = sources.map((one) => one.watch(heard)),

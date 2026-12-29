@@ -9,10 +9,11 @@ import { Wallet, Watch } from './Markets';
 import { Ticket } from './Ticket';
 import { Ledger } from './Ledger';
 import { AfterLine } from '../after';
-export { PortfolioRisk as exposure } from './PortfolioRisk';
-export { Scanner as scanner } from './Scanner';
 import { Linked } from './linked';
 
+// Opening a single chart shouldn't load comparison and stress calculations.
+export const exposure = later<BoxProps>(() => import('./PortfolioRisk').then((m) => m.PortfolioRisk));
+export const scanner = later<BoxProps<import('./Scanner').ScannerChosen>>(() => import('./Scanner').then((m) => m.Scanner));
 const Activity = later<{ funding?: boolean }>(() => import('./History').then((m) => m.Activity));
 const FeesSummary = later(() => import('./History').then((m) => m.FeesSummary));
 const FundingSummary = later(() => import('./History').then((m) => m.FundingSummary));

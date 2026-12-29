@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import { writeFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -32,6 +31,7 @@ const quote = (over: Partial<Quote>): Quote => ({
 const market = (id: string, over: Partial<Market> = {}) =>
   partial<Market>({ id, base: id.split('-')[0]!, name: null, kind: 'perp', group: 'crypto', open: true, priceStep: () => '0.01', ...over });
 
+// Catches: strength counted from an hour that was still running when our service read it; the types only see a price.
 test('a close needs a later candle to prove it is over', () => {
   expect(
     closeBefore(
@@ -44,6 +44,7 @@ test('a close needs a later candle to prove it is over', () => {
   expect(closeBefore(undefined, top)).toBeNull();
   expect(sinceOf(T0, 1)).toBe(top - HOUR);
 });
+// Catches: the running hour, or one without trades, taken for a full one, so that every market looks quiet or busy at the turn of the hour.
 test('turnover: last full hour, silent hours count as nothing, never the running one', () => {
   expect(
     turnoverOf(
@@ -63,6 +64,7 @@ test('turnover: last full hour, silent hours count as nothing, never the running
   expect(turnoverOf(bars(25, top - 4 * HOUR), T0)).toBeNull();
   expect(turnoverOf(bars(6, top), T0)).toBeNull();
 });
+// Catches: what isn't known shown as zero or sorted first (AGENTS.md, floor 8).
 test('strength is against bitcoin over the same time; unknown is null and last', () => {
   const quotes = {
     'BTC-PERP': quote({ mark: '110', change24h: '0.1' }),
@@ -82,6 +84,7 @@ test('strength is against bitcoin over the same time; unknown is null and last',
     for (const up of [true, false]) expect(sorted(rows, 'strength', up).at(-1)!.id).toBe('NEW-PERP');
   }
 });
+// Catches: a price move told as a change of open interest, and a note of last evening told as "1h".
 test('interest: a price that moves is no change, bounded', () => {
   const one = new Interest();
   const at = (mark: string, oi: string) => ({ X: quote({ mark, openInterest: oi }) });
@@ -123,6 +126,7 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="root"></div>';
 });
 afterEach(() => vi.useRealTimers());
+// Catches: four hundred rows worked out at every price, and a listener that stays after the box is gone.
 test('one look per three seconds however many prices come, and nothing after it is gone', () => {
   const quotes = live<Record<string, Quote>>({ X: quote({}) });
   const feed = feedOf({ markets: live([market('X')]) as Live<readonly Market[]>, quotes, lately: live({}) });
@@ -141,6 +145,7 @@ test('one look per three seconds however many prices come, and nothing after it 
   expect(quotes.all.size).toBe(0);
   expect(vi.getTimerCount()).toBe(0);
 });
+// Catches: a row that slides under the hand, so that the press opens another market than the one aimed at.
 test('a press shows that market, and the order stands still under the hand', async () => {
   const ids = ['BTC-PERP', 'A-PERP', 'B-PERP'];
   const vol = (map: Record<string, string>) => Object.fromEntries(ids.map((id) => [id, quote({ volume24h: map[id]! })]));
@@ -189,15 +194,20 @@ test('a press shows that market, and the order stands still under the hand', asy
   expect(order()).toEqual(['BTC-PERP', 'B-PERP', 'A-PERP']);
   await act(async () => (document.querySelector('th[data-col="funding"] button') as HTMLElement).click());
   expect(choose.mock.calls[0]![0]).toMatchObject({ sort: 'funding', up: false });
-  // a public hour has no scanner, and a kept choice nobody knows any more falls back
+  const by = () => document.querySelector('th[aria-sort]')!.getAttribute('data-col');
+  expect(by()).toBe('funding');
+  await draw({ sort: 'funding' });
+  await draw({ sort: 'volume' }); // the layout takes a step back
+  expect(by()).toBe('volume');
+  // a kept choice that nobody knows any more falls back
   await draw({ sort: 'gone' as never, span: 7 as never });
   expect(document.querySelector('th[aria-sort]')!.getAttribute('data-col')).toBe('turnover');
   await act(async () => root.unmount());
 });
 
-test('four hundred markets are quick', () => {
-  vi.useRealTimers();
-  const ids = Array.from({ length: 400 }, (_, i) => `M${i}-PERP`);
+// Catches a market being lost or repeated while sorting a full exchange with tied rankings.
+test('all four hundred markets stay selectable after ranking', () => {
+  const ids = Array.from({ length: 400 }, (_, i) => 'M' + i + '-PERP');
   const quotes = Object.fromEntries(
     ['BTC-PERP', ...ids].map((id, i) => [id, quote({ mark: String(1 + i / 7), openInterest: String(1000 + i) })]),
   );
@@ -205,11 +215,8 @@ test('four hundred markets are quick', () => {
   const markets = ids.map((id) => market(id)),
     interest = new Interest();
   interest.take(T0 - HOUR, quotes);
-  const spent = Array.from({ length: 30 }, () => {
-    const a = performance.now();
-    interest.take(T0, quotes);
-    sorted(marked(rowsOf({ markets, quotes, days, now: T0, span: 1, since: interest.since(T0, 1) })), 'out', false);
-    return performance.now() - a;
-  }).sort((x, y) => x - y);
-  writeFileSync('/tmp/scanner-look.mNHF/ms.txt', `middle ${spent[15]!.toFixed(2)} ms, worst ${spent[29]!.toFixed(2)} ms`);
+  interest.take(T0, quotes);
+  const result = sorted(marked(rowsOf({ markets, quotes, days, now: T0, span: 1, since: interest.since(T0, 1) })), 'out', false);
+  expect(result).toHaveLength(ids.length);
+  expect(new Set(result.map((row) => row.id))).toEqual(new Set(ids));
 });
