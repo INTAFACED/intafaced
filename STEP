@@ -1,5 +1,9 @@
 page = t.page;
 let d = page.getByRole('dialog').last();
-await d.getByText('Order details').click(); await kit.wait(2500);
+const btn = d.getByRole('button',{name:/^Confirm buy|^Refresh|^Review again/}).first();
+await btn.click(); await kit.wait(2000);
 d = page.getByRole('dialog').last();
-print('DETAILS:', (await kit.squash(d)).slice(0,1500)); await t.snap('btc-iso-details');
+if (await d.getByRole('button',{name:/^Confirm buy/}).count()) { await d.getByRole('button',{name:/^Confirm buy/}).click().catch(()=>{}); }
+await kit.wait(6000);
+print((await kit.squash(page.getByRole('dialog').last())).slice(0,500));
+print(kit.bookLine(await kit.venueBook(user)));
