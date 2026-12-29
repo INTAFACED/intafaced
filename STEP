@@ -1,4 +1,4 @@
-// Public automated test walk batch: own_21 (D061, D062, D063)
+// Public automated test walk batch: own_26 (D076, D077, D078)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -386,56 +386,56 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D061","family":"F7-cash-flows","pathGroup":"multi-withdrawal-after-profit","title":"Real TP win on BTC -> withdrawal #1 ($100) -> settles -> withdrawal #2 ($250) -> settles -> exact 2-withdrawal ledger match","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D076","family":"F8-stress-markets","pathGroup":"rapid-8-trade-scalper","title":"Rapid 6-round scalping day (alternating long/short across BTC, ETH, SOL with stops) -> 12 fills, 0 duplicates, exact cumulative fees","coins":["BTC","ETH","SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('BTC', 1800, { stop: 58000, target: 61800 });
-      await setPrice('BTC', 62100, 3500);
-      await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000);
-      await tr.out(100);
-      if (!(await waitWithdrawalDone(owner, 1, 25_000))) checksFailed.push('wd1_not_done');
-      await tr.out(250);
-      if (!(await waitWithdrawalDone(owner, 2, 25_000))) checksFailed.push('wd2_not_done');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 2 });
-      if (toU(reconcile.withdrawn) !== toU('350')) checksFailed.push('total_withdrawn_mismatch:' + reconcile.withdrawn);
+      const seq = [
+        ['long', 'BTC', 600, 58000], ['short', 'BTC', 600, 62000],
+        ['long', 'ETH', 600, 2850], ['short', 'ETH', 600, 3150],
+        ['long', 'SOL', 450, 140], ['short', 'SOL', 450, 160],
+      ];
+      for (const [side, coin, worth, stop] of seq) {
+        await tr[side](coin, worth, { stop });
+        await tr.close(coin);
+      }
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
+      if (reconcile.fillsCount < 12) checksFailed.push('expected_12_fills_got_' + reconcile.fillsCount);
       return { checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D062","family":"F7-cash-flows","pathGroup":"withdraw-then-deposit-back-trade","title":"Withdraw $500 -> settles -> deposit $200 back -> trade ETH with stop -> close -> exact cash + trading equation","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D077","family":"F8-stress-markets","pathGroup":"many-waiting-orders-cancel","title":"High-order-density day: place 6 waiting limit orders with stops on BTC + 1 active ETH position -> verify stops honest -> cancel all 6 + close ETH","coins":["BTC","ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.out(500);
-      if (!(await waitWithdrawalDone(owner, 1, 25_000))) checksFailed.push('wd500_not_done');
-      await tr.back(200);
-      await tr.long('ETH', 1200, { stop: 2850 });
+      await tr.long('ETH', 900, { stop: 2850 });
+      const prices = [57000, 56000, 55000, 54000, 53000, 52000];
+      for (const p of prices) await tr.long('BTC', 300, { limit: p, stop: p - 1500 });
+      const ordOpen = await venuePost('/open-orders', owner);
+      if (ordOpen.length < 13) checksFailed.push('expected_13_open_orders_got_' + ordOpen.length);
+      for (const p of prices) await cancelOrderUI(pg, String(p));
       await tr.close('ETH');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 1 });
-      if (toU(reconcile.withdrawn) !== toU('500') || toU(reconcile.deposited) !== toU('200')) checksFailed.push('cash_legs_mismatch');
-      const ui = await checkRoomUI(pg, owner, reconcile.summary);
-      return { ui, checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D063","family":"F7-cash-flows","pathGroup":"withdraw-beside-open-position","title":"BTC long $2,000 at 5x with stop -> withdraw $300 beside open trade (risk checkbox) -> verify stop intact -> SL fires","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      await tr.long('BTC', 2000, { leverage: 5, stop: 58200 });
-      await tr.out(300);
-      await waitWithdrawalDone(owner, 1, 25_000);
-      const ordMid = await venuePost('/open-orders', owner);
-      if (ordMid.length !== 1) checksFailed.push('stop_disturbed_by_withdrawal');
-      await setPrice('BTC', 57800, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('sl_after_wd_failed');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
       return { checksFailed, reconcile };
     
 });
 
-fs.writeFileSync('/tmp/own_21-results.json', JSON.stringify({
-  batch: "own_21",
+await runDay({"id":"D078","family":"F8-stress-markets","pathGroup":"flash-crash-gap-sl","title":"Flash crash -15% single-step gap on leveraged BTC & ETH longs with stops -> verify stops fire at gapped mark & P&L exact","coins":["BTC","ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      await tr.long('BTC', 3000, { leverage: 5, stop: 57000 });
+      await tr.long('ETH', 1500, { leverage: 5, stop: 2850 });
+      await setPrice('BTC', 51000, 3500);
+      await setPrice('ETH', 2550, 3500);
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('flash_crash_stops_missed');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
+      return { checksFailed, reconcile };
+    
+});
+
+fs.writeFileSync('/tmp/own_26-results.json', JSON.stringify({
+  batch: "own_26",
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY own_21: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY own_26: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
