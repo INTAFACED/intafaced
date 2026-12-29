@@ -31,8 +31,7 @@
     .hold,
     .hold-it
   ),
-.summit button.primary,
-.summit .orderAction button.cta {
+.summit button.primary {
   --light: 240, 247, 247;
   --main-rim: linear-gradient(
     100deg,

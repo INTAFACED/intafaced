@@ -60,7 +60,6 @@ import './ui/desk/parts/History.tsx';
 import './ui/desk/parts/Scanner.tsx';
 import './ui/desk/parts/ContextPanels.tsx';
 import './ui/desk/parts/FlowTools.tsx';
-import './ui/desk/parts/Heatmap.tsx';
 import './ui/desk/parts/PortfolioRisk.tsx';
 import './ui/desk/parts/Shared.tsx';
 

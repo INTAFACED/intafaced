@@ -16,7 +16,6 @@ import { useGuest } from './TakeOver';
 // Opening a single chart shouldn't load comparison and stress calculations.
 export const exposure = later<BoxProps>(() => import('./PortfolioRisk').then((m) => m.PortfolioRisk));
 export const scanner = later<BoxProps<import('./Scanner').ScannerChosen>>(() => import('./Scanner').then((m) => m.Scanner));
-export const heatmap = later<BoxProps<import('./Heatmap').HeatmapChosen>>(() => import('./Heatmap').then((m) => m.Heatmap));
 export const depth = later<BoxProps>(() => import('./FlowTools').then((m) => m.DepthCurve));
 export const flow = later<BoxProps>(() => import('./FlowTools').then((m) => m.TradeFlow));
 export const pulse = later<BoxProps>(() => import('./ContextPanels').then((m) => m.Technicals));

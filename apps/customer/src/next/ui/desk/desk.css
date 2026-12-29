@@ -1181,13 +1181,26 @@
     width: 100%;
     border-radius: var(--corner);
   }
-  & .cta:enabled .direction {
+  & .orderAction .cta {
+    font-weight: 600;
+    border-radius: var(--r);
     color: var(--act);
+    background: color-mix(in srgb, var(--act) 12%, var(--panel));
+    box-shadow: var(--action-edge);
   }
-  & .cta:enabled:is(:hover, :active) .direction {
-    text-shadow:
-      0 0 1px #0009,
-      0 1px 2px #000a;
+  & .orderAction .cta:enabled:hover {
+    background: color-mix(in srgb, var(--act) 18%, var(--panel));
+  }
+  & .orderAction .cta:enabled:active {
+    background: color-mix(in srgb, var(--act) 24%, var(--panel));
+  }
+  & .orderAction .cta:disabled {
+    color: var(--dim);
+    background: var(--quiet);
+    box-shadow: none;
+    & kbd {
+      visibility: hidden;
+    }
   }
   & .cta kbd {
     margin-left: 6px;
@@ -1438,8 +1451,7 @@
     border-radius: var(--corner);
     font-weight: 610;
   }
-  & .primary,
-  & .orderAction .cta {
+  & .primary {
     position: relative;
     --lip: 0px;
   }

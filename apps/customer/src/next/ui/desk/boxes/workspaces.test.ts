@@ -84,13 +84,14 @@ it.each([
   const d = ready('pro', w, h, kinds),
     g = groups(d.tree),
     places = stand(d.tree, { x: 0, y: 0, w, h }, knows(d.boxes, kinds)).groups;
-  expect(g).toHaveLength(30);
+  expect(g).toHaveLength(29);
+  expect(places.has('heatmap')).toBe(false);
   expect(places.size).toBe(g.length);
   expect(charts(d)).toHaveLength(12);
   expect(places.get('chart')!.w).toBeLessThan(w * 0.29);
   expect(places.get('ticket')!.x).toBeGreaterThan(w * 0.46);
   expect(places.get('ticket')!.x).toBeLessThan(w * 0.6);
-  for (const name of ['heatmap', 'depth', 'flow', 'pulse', 'relative', 'turnover', 'risk', 'scan', 'trades', 'orders', 'past', 'funding'])
+  for (const name of ['depth', 'flow', 'pulse', 'relative', 'turnover', 'risk', 'scan', 'trades', 'orders', 'past', 'funding'])
     expect(places.has(name), name).toBe(true);
   const active = charts(d).filter((id) => d.boxes[id]!.link === 1);
   expect(active.map((id) => d.boxes[id]!.chosen)).toMatchObject([
