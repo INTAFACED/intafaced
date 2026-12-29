@@ -1,15 +1,6 @@
-t = await home('laptop'); page=t.page;
-const count=()=>page.getByText('Still getting ready to read this.').filter({visible:true}).count();
-await page.unrouteAll({behavior:'ignoreErrors'});
-let go,held=0; const gate=new Promise(r=>go=r);
-await page.route(/\/whole-[\w-]+\.js/, async rt=>{held++; await gate; await rt.fallback();});
-await page.goto(page.url().split('/').slice(0,3).join('/')+'/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(4000);
-await page.keyboard.press('Control+K'); await page.waitForTimeout(800);
-await page.keyboard.type('buy 50 of btc',{delay:40}); await page.waitForTimeout(800);
-await page.keyboard.press('Enter'); await page.waitForTimeout(600);
-const b=await count(); await t.snap('desk-waiting'); go(); await page.waitForTimeout(3000); print('held',held,'desk waiting',b,'after',await count()); await t.snap('desk-read');
-await page.unrouteAll({behavior:'ignoreErrors'}); await page.keyboard.press('Escape');
-await t.go('/markets').catch(async e=>{print(String(e).slice(0,100))}); await page.waitForTimeout(1000);
-await page.goto(page.url().split('/').slice(0,3).join('/')+'/markets'); await page.waitForTimeout(6000); await t.snap('markets');
-t = await home('phone'); page=t.page; await t.go('/markets'); await page.waitForTimeout(5000); await t.snap('markets');
-print('done');
+for (const size of ['laptop','phone']) {
+  t = await home(size); page=t.page; await page.reload(); await page.waitForTimeout(3000);
+  await page.getByRole(size==='phone'?'tab':'button',{name:'Markets'}).or(page.getByRole('link',{name:'Markets'})).filter({visible:true}).first().click();
+  await page.waitForTimeout(6000); await t.snap('markets2');
+  print(size, page.url().split('.invalid')[1], (await page.locator('body').innerText()).match(/(Median[^\n]*|rose[^\n]*|usual[^\n]*)/gi)?.slice(0,8).join(' | '));
+}
