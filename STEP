@@ -1,7 +1,4 @@
-await page.getByRole('button',{name:'Back to live'}).click(); await page.waitForTimeout(4000);
-await t.snap('08-back');
-print('size after', await page.getByLabel('Size', {exact:true}).first().inputValue(), page.url());
-print(__logs);
-print(await t.close('BTC'));
-await page.waitForTimeout(3000);
-await t.snap('09-closed');
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+await t.snap('09b');
+const words = await page.getByRole('button',{name:/picture/i}).evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.innerText));
+print(words);
