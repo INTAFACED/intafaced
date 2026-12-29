@@ -1,5 +1,5 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.getByText('Activity',{exact:true}).first().click(); await page.waitForTimeout(6000);
-print(page.url().replace(/^https:\/\/[^/]+/,''));
-await t.snap('13-activity');
-print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,3500));
+await page.getByText('Money',{exact:true}).first().click(); await page.waitForTimeout(5000);
+await page.mouse.wheel(0,5000); await page.waitForTimeout(1500);
+const txt = (await page.locator('body').innerText()).replace(/\n+/g,' / ');
+print(txt.slice(txt.search(/What moved lately/i)-100));
+await t.snap('14-money-lower', {fullPage:true});
