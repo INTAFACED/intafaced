@@ -2,7 +2,7 @@
 /** What shows a read account comes with the first one, and the page around it goes on meanwhile. TEST figures. */
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { still } from '../../base/known.ts';
 import type { Account, Plug } from '../../plug.ts';
 import type { Copied } from '../../plug/copy.ts';
@@ -41,13 +41,12 @@ it('loads nothing of a read account for somebody who has none, and shows the who
   expect(loaded).toEqual({ book: 0, risk: 0, phone: 0, glass: 0 });
 
   const box = document.createElement('div'),
-    root = createRoot(box),
-    left = vi.fn();
+    root = createRoot(box);
   const draw = (first: Partial<First>) =>
     act(() =>
       root.render(
         <HouseIs.Provider value={partial<House>({ plug })}>
-          <FirstHome first={partial<First>({ waits: false, leave: left, ...first })}>
+          <FirstHome first={partial<First>({ waits: false, ...first })}>
             <Home />
           </FirstHome>
         </HouseIs.Provider>,
@@ -59,12 +58,52 @@ it('loads nothing of a read account for somebody who has none, and shows the who
 
   const made = partial<Copied>({ address: null, at: 1, copied: 1, past: null });
   draw({ active: true, copied: true, now: { at: 'copied', made, found: null, asks: null, refused: null } });
-  // Never their Home without the account it is about: it says that it reads, and the way out is there.
-  expect(box.textContent).toBe('Reading your account…Home');
-  act(() => box.querySelector('button')!.click());
-  expect(left).toHaveBeenCalledOnce();
+  // Never their Home without the account it is about.
+  expect(box.textContent).toBe('Opening…');
   await act(() => Reading.prefetch());
   expect(box.querySelector('.hero-sum')?.textContent).toContain('$5,200.00');
   expect(loaded.book).toBe(1);
   act(() => root.unmount());
+});
+
+// Catches: somebody kept out of their own Home because the files for their copy didn't come.
+it('says that the files didn’t come, and leads back to Home', async () => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  vi.doMock('./book.tsx', () => Promise.reject(new Error('TEST: no file')));
+  const { FirstHome: Fresh } = await import('./reading.tsx'),
+    { HouseIs: Its } = await import('../columns/kit.tsx');
+  vi.stubGlobal('reportError', vi.fn());
+  const box = document.createElement('div'),
+    root = createRoot(box),
+    left = vi.fn(),
+    made = partial<Copied>({ address: null, at: 1, copied: 1, past: null });
+  onTestFinished(() => {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    vi.doUnmock('./book.tsx');
+  });
+  const first = partial<First>({
+    active: true,
+    copied: true,
+    waits: false,
+    leave: left,
+    now: { at: 'copied', made, found: null, asks: null, refused: null },
+  });
+  await act(async () =>
+    root.render(
+      <Its.Provider value={partial<House>({ plug })}>
+        <Fresh first={first}>
+          <p>Home</p>
+        </Fresh>
+      </Its.Provider>,
+    ),
+  );
+  for (let i = 0; i < 20 && !box.querySelector('[role=alert]'); i++) await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
+  expect(box.querySelector('[role=alert]')?.textContent).toContain('This page didn’t come');
+  const buttons = [...box.querySelectorAll('button')];
+  expect(buttons.map((b) => b.textContent)).toEqual(['Open it again', 'Home']);
+  act(() => buttons[1]!.click());
+  expect(left).toHaveBeenCalledOnce();
 });

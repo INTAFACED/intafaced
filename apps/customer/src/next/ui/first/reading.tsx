@@ -82,13 +82,23 @@ export function FirstHome({ first, children, onChoose }: { first: First; childre
   useEffect(() => {
     if (soon) Reading.near();
   }, [soon]);
-  if (!source || (first.active && !Book))
+  const home = (
+    <button type="button" className="ft-link" onClick={first.leave}>
+      Home
+    </button>
+  );
+  if (!source)
     return (
       <div className="ft-first">
-        {source && book.failed ? <Waits way={book} /> : <p role="status">Reading your account…</p>}
-        <button type="button" className="ft-link" onClick={first.leave}>
-          Home
-        </button>
+        <p role="status">Reading your account…</p>
+        {home}
+      </div>
+    );
+  if (first.active && !Book)
+    return (
+      <div className="ft-first ft-opening">
+        <Waits way={book} />
+        {book.failed ? home : null}
       </div>
     );
   return (
