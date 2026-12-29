@@ -328,7 +328,7 @@ export class SecondBooks {
   /** Nobody trades with themselves: an own order that this one would meet on its way leaves first. */
   private stepAside({ symbol, side, px }: Pick<HandOrder, 'symbol' | 'side' | 'px'>, want: bigint, takes: readonly Step[]): void {
     const whole = takes.reduce((sum, t) => sum + t.size, 0n) >= want ? takes.at(-1)?.px : undefined;
-    for (const own of [...this.orders.values()]) {
+    for (const own of this.orders.values()) {
       if (own.symbol !== symbol || own.side === side || own.waits || !this.reaches(side, own.px, px)) continue;
       if (whole === undefined || (side === 'buy' ? own.px < whole : own.px > whole)) this.end(own, 'canceled');
     }
@@ -386,13 +386,13 @@ export class SecondBooks {
   }
 
   private endAll(which: (o: HandOrder) => boolean): void {
-    for (const o of [...this.orders.values()]) if (which(o) && this.orders.has(o.key)) this.end(o, 'canceled');
+    for (const o of this.orders.values()) if (which(o) && this.orders.has(o.key)) this.end(o, 'canceled');
   }
 
   private end(o: HandOrder, status: 'filled' | 'canceled' | 'rejected'): void {
     this.orders.delete(o.key);
     this.ended.set(o.key, { status, filled: o.filled });
-    for (const each of [...this.orders.values()]) {
+    for (const each of this.orders.values()) {
       if (each.entry?.key !== o.key) continue;
       each.entry.open = false;
       if (status !== 'filled') this.end(each, 'canceled');
