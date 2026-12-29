@@ -225,8 +225,17 @@
     background: currentColor;
     opacity: 0.8;
   }
+  &.byPrice .recentLine {
+    max-height: none;
+  }
+  & .recentTotal {
+    flex: none;
+    height: 25px;
+    border-top: 1px solid var(--line);
+    color: var(--soft);
+  }
   &.byPrice .recentBar {
-    height: 60%;
+    height: min(60%, 23px);
   }
 }
 @container (max-width: 535px) {

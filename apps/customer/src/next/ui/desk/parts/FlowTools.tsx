@@ -1,6 +1,6 @@
 /** Panels that read the market itself: what waits around the price, and who has been pressing on it. Both draw what the desk's book and trades already bring. */
 import { useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { abs, cmp, div, mul, sign, toPixel } from '../../../base/dec';
+import { abs, add, cmp, div, mul, sign, toPixel } from '../../../base/dec';
 import { short } from '../../../base/format';
 import type { Dec, Market, Print } from '../../../plug';
 import { useBox } from '../chart';
@@ -381,13 +381,13 @@ function Recent({ m, h, ranked = false }: { m: Market; h: number; ranked?: boole
   const { hits, source, prints, online } = useRecentTrades(m),
     first = hits.at(-1),
     last = hits[0],
-    rows = Math.min(30, Math.max(3, Math.floor((h - 63) / 20)));
+    rows = Math.min(30, Math.max(3, Math.floor((h - (ranked ? 63 : 88)) / 20)));
   return (
     <section className={'panel pulseBox ' + (ranked ? 'largeTrades' : 'byPrice')}>
       <Head name={ranked ? 'Large trades' : 'Volume by price'}>
         {first && last && prints && (
           <small title="Recent trades received without a gap, up to five minutes.">
-            {hits.length} trades · {lasting(last.at - first.at)}
+            {hits.length} {hits.length === 1 ? 'trade' : 'trades'} · {lasting(last.at - first.at)}
           </small>
         )}
         <i className="grow" />
@@ -440,7 +440,10 @@ function Largest({ m, hits, rows }: { m: Market; hits: readonly Hit[]; rows: num
 }
 function ByPrice({ m, hits, rows }: { m: Market; hits: readonly Hit[]; rows: number }) {
   const bands = useMemo(() => volumeAtPrice(hits, m.priceStep(hits[0]!.price), rows), [hits, m, rows]),
-    peak = bands.reduce((best, b) => (cmp(b.total, best) > 0 ? b.total : best), '0');
+    peak = bands.reduce((best, b) => (cmp(b.total, best) > 0 ? b.total : best), '0'),
+    total = add(...bands.map((b) => b.total)),
+    bought = add(...bands.map((b) => b.buy)),
+    sold = add(...bands.map((b) => b.sell));
   return (
     <>
       <div className="recentLabels">
@@ -478,6 +481,14 @@ function ByPrice({ m, hits, rows }: { m: Market; hits: readonly Hit[]; rows: num
           </div>
         );
       })}
+      <div className="recentTotal">
+        <span>Total · {m.base}</span>
+        <span>
+          <span className="pos">{units(bought)}</span> / <span className="neg">{units(sold)}</span>
+          {bands.some((b) => sign(b.unknown) > 0) && ' / ' + units(add(...bands.map((b) => b.unknown)))}
+        </span>
+        <b>{units(total)}</b>
+      </div>
     </>
   );
 }
