@@ -654,3 +654,16 @@ it('asks nothing that the words and the account settle', () => {
   expect(said('the same bitcoin trade as last week, just the other way round', again('short'))).toEqual(['short exactly 0.02 BTC-PERP']);
   expect(said('the same bitcoin trade as last week, just the other way round', again('long'))).toBe('ask');
 });
+
+// Catches: a bare number taken for so many coins, all of it sold where "a bit" was said, and a half that is only somebody half asleep.
+it('takes no bare number for coins, and no bit for all of it', () => {
+  const link = (more: Partial<SayOrder>): SayOrder => buy({ markets: ['LINK'], what: 'coin', ...more });
+  expect(lines('buy 20 no wait make it 12 of chainlink', link({ size: '12', size_is: 'units' }))).toBe('ask');
+  expect(lines('buy 12 coins of chainlink', link({ size: '12', size_is: 'units' }))).toEqual(['buy exactly 12 LINK-USDC']);
+  expect(lines('buy 0.4 of ethereum as coins', buy({ what: 'coin', size: '0.4', size_is: 'units' }))).toEqual(['buy exactly 0.4 ETH-USDC']);
+  const sell: SayOrder = { do: 'close', markets: ['LINK'], what: 'coin' };
+  expect(lines('verkauf mal ein bisschen was vom link', sell)).toBe('ask');
+  expect(lines('sell a bit of my link', sell)).toBe('ask');
+  expect(lines('sell my link, it is a bit late', sell)).toEqual(['sell LINK-USDC']);
+  expect(lines('im half asleep, buy me 200 dollars of link', link({ size: '200', size_is: 'position' }))).toEqual(['buy LINK-USDC $200']);
+});

@@ -14,7 +14,10 @@ const MOVES = /^(?:money|sale|move|send)/;
 /** What the app says of these itself holds more than words: a picture, or what happened meanwhile. */
 const OWN_ANSWER = (text: string): boolean =>
   // "What if it falls to my stop" names no figure, and a picture of twenty percent would be an answer to something else.
-  (/^what\b.*\bif\b/i.test(text) && /\d|percent|half|double/i.test(text)) || asksMissed(text) || asksNext(text);
+  // "What if we run it on 10x, go ahead" is a wish.
+  (/^what\b.*\bif\b/i.test(text) && /\d|percent|half|double/i.test(text) && !/\d\s?x\b|\bleverage|\bgo ahead\b/i.test(text)) ||
+  asksMissed(text) ||
+  asksNext(text);
 
 /** So many words are an order in short, which our own reader knows. Anybody who says more tells something, and has it read. */
 const SHORT = 5;

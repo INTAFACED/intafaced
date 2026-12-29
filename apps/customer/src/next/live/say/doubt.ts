@@ -83,9 +83,12 @@ function lostOf({ words, used, aside }: Doubted): string | null {
   return spelled ? written(words.spoken, spelled.at) : null;
 }
 
-/** "Half time", "halb acht", "a quarter past": a time, and no part of anything. */
+/** "Half time", "halb acht", "a quarter past", "half asleep": a time or a state, and no part of anything. */
 const CLOCK =
-  /\b(?:half ?time|halbzeit\w*|half (?:an? hour|past)|halbe\w* stunde\w*|halb (?:eins|zwei|drei|vier|funf|sechs|sieben|acht|neun|zehn|elf|zwolf|\d+)|quarter (?:past|to|of an hour)|viertel(?:stunde\w*| (?:vor|nach)))\b/g;
+  /\b(?:half (?:asleep|awake|decent|serious|joking|drunk|dead)|halb (?:wach|tot|so (?:wild|schlimm))|half ?time|halbzeit\w*|half (?:an? hour|past)|halbe\w* stunde\w*|halb (?:eins|zwei|drei|vier|funf|sechs|sieben|acht|neun|zehn|elf|zwolf|\d+)|quarter (?:past|to|of an hour)|viertel(?:stunde\w*| (?:vor|nach)))\b/g;
+/** A part that isn't counted. "Ein bisschen spät" is none. */
+const SOME =
+  /\b(?:(?:a|just a) (?:(?:little )?bit|little|few|chunk|slice|part) (?:of|off)|some of (?:my|the|it|that|them)|part of (?:my|the|it|that|them)|(?:ein(?:en)? (?:bisschen|wenig|teil|stuck)|bissl|etwas|ein paar)(?: was)? (?:vo[nm]|davon|der|des|meine[nmrs]?|raus|runter))\b/;
 /** Null: nothing speaks against the orders. */
 export function doubtOf(d: Doubted): Doubt | null {
   const { words, orders, aside, used, named, markets, held, open } = d,
@@ -97,6 +100,8 @@ export function doubtOf(d: Doubted): Doubt | null {
   const rest = plain(words.spoken).replace(CLOCK, ' ');
   if (FRACTIONS.some(([re, all]) => re.test(rest) && !re.test(aside.said) && !all.split(' ').some((v) => used.has(parse(v)))))
     return doubt('How much of it?');
+  // "Sell a bit of my bnb" is a part, and nobody knows which. Left out it would be all of it.
+  if (orders.some((o) => o.do === 'close' && o.size === undefined) && SOME.test(said)) return doubt('How much of it?', 'a quarter', 'half');
   const missed = named.find((n) => !markets.has(n) && !aside.names(n));
   if (missed) return doubt(`What about ${missed}?`);
   const times = TIMES.exec(said)?.[0];

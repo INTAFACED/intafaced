@@ -423,7 +423,14 @@ function sized(r: Reading, o: SayOrder, v: Amount): void {
   // A sum of the account is no amount they named, unless they speak of what they have.
   if (!SAME.test(words.said) && !from.some((x) => told(r, x)) && !gained(r, v)) ask(how);
   if (!t || others.length || !o.size_is || part || t.of === 'percent') return part || t?.of !== 'percent' ? undefined : ask(how);
-  if (o.size_is === 'units') return t.money === 'dollars' ? ask(how) : undefined;
+  if (o.size_is === 'units') {
+    if (t.money === 'dollars') ask(how);
+    // "1200 of chainlink": nobody said pieces, and it is eight times the money if they aren't meant.
+    const one = o.do === 'open' && t.of !== 'units' && v >= 10n * ONE && o.markets?.length === 1 ? things(r, o)[0]! : null,
+      follows = ` ${plain(words.spoken.slice(t.at)).replace(/^[\d. ]+/, '')} `;
+    if (one && callsOf((one.perp ?? one.coin)!).some((c) => follows.startsWith(` of ${plain(c)} `))) ask(...dollarsOrPieces(v, one.name));
+    return;
+  }
   if (t.of === 'units' && t.money === null) ask(how);
   if (o.size_is === 'position' && o.do === 'open' && t.own && (o.what !== 'coin' || o.leverage !== undefined))
     ask(`Is ${num(v)} your own money, or the whole trade?`, 'my own money', 'the whole trade');

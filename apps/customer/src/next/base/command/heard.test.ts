@@ -224,3 +224,19 @@ it('goes on with the order that lacked its stop once somebody said it has none',
   expect(c.read().rows[c.read().at]).toMatchObject({ id: 'line:2' });
   vi.useRealTimers();
 });
+
+// Catches: "what if we run it on 10x, go ahead" answered as a question about a move, so that the wish is never read.
+it('has a wish read that only begins like a question', () => {
+  vi.useFakeTimers();
+  for (const [words, read] of [
+    ['what if we run microsoft on 10x instead of 5, go ahead and change that', true],
+    ['what if everything falls 10 percent from here until tomorrow', false],
+  ] as const) {
+    const { c, ask } = box(words);
+    c.open();
+    c.type(words);
+    vi.advanceTimersByTime(PAUSE);
+    expect(ask.mock.calls.length > 0, words).toBe(read);
+  }
+  vi.useRealTimers();
+});
