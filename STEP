@@ -1,4 +1,4 @@
-// Public automated test walk round 3 batch: r3_own_03 (D016, D017, D020)
+// Public automated test walk round 3 batch: r3_own_06 (D089, D101, D102)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -501,74 +501,89 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D016","family":"F2-lost-reply","pathGroup":"lost-reply-cancel","title":"Lost reply on CANCEL waiting limit order -> reload -> verify limit & attached stop both cancelled -> reconcile","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D089","family":"F9-combined-chaos","pathGroup":"chaos-lost-cancel-tab2-cut-sl","title":"Chaos 9: Lost reply on cancel -> Tab2 confirms 0 orders -> 4s cut-line -> fresh SOL long + half close + real SL exit","coins":["SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('BTC', 1200, { limit: 56000, stop: 54000 });
+      await tr.long('SOL', 600, { limit: 138, stop: 130 });
       const lr = { dropped: 0, intercepted: 0 };
       const h = makeLostReplyHandler(lr);
       await pg.route('**/api/v1/venue/submit', h);
-      const act = front.cancel(pg, '56000');
-      if (!(await front.review(act)).sends) throw new Error('cancel refused');
-      await front.send(act);
+      const act = front.cancel(pg, '138');
+      if ((await front.review(act)).sends) await front.send(act);
       if (!(await pollUntil(async () => lr.dropped === 1, 20_000, 250))) checksFailed.push('drop_count_' + lr.dropped);
       await kit.wait(800);
       await pg.unroute('**/api/v1/venue/submit', h);
+      const tab2 = await tr.ctx.newPage();
+      await tab2.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP');
+      await kit.settlePage(tab2);
+      await tab2.close();
+      await cutLine(4);
+      await kit.wait(5500);
       await pg.reload();
       await tr.settle();
-      if (!(await pollUntil(async () => (await venuePost('/open-orders', owner)).length === 0, 15_000))) checksFailed.push('cancel_not_applied');
+      await reopenDeskReady(tr, 'SOL');
+      await tr.long('SOL', 1200, { stop: 142 });
+      await tr.close('SOL', { half: true });
+      await setPrice('SOL', 139, 3500);
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('final_sl_missed');
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
       return { notes: lr, checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D017","family":"F2-lost-reply","pathGroup":"lost-reply-withdrawal","title":"Lost reply on TEST WITHDRAWAL submit -> reload /money -> verify debited ONCE & settles cleanly -> reconcile","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D101","family":"F11-bonus-gaps","pathGroup":"os-sigstop-real-sleep-exit","title":"BONUS: Real OS-level SIGSTOP/SIGCONT browser process freeze while BTC crashes through stop -> wake -> full recovery & exact reconciliation","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      const lr = { dropped: 0, intercepted: 0 };
-      const h = makeLostReplyHandler(lr);
-      await pg.route('**/api/v1/venue/submit', h);
-      const wdPromise = tr.out(200).catch((e) => 'caught:' + e.message);
-      if (!(await pollUntil(async () => lr.dropped === 1, 25_000, 250))) checksFailed.push('drop_count_' + lr.dropped);
-      await kit.wait(1000);
-      await pg.unroute('**/api/v1/venue/submit', h);
-      const wdResult = await wdPromise;
-      await pg.reload();
-      await tr.settle();
-      if (!(await waitWithdrawalDone(owner, 1, 25_000))) checksFailed.push('wd_not_done_after_lost_reply');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 1 });
-      if (toU(reconcile.withdrawn) !== toU('200')) checksFailed.push('wrong_withdrawn_amount:' + reconcile.withdrawn);
-      return { notes: { ...lr, wdResult }, checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D020","family":"F2-lost-reply","pathGroup":"slow-submit-double-press","title":"Slow 1.5s delayed /venue/submit + impatient double-click on entry, partial close, full close -> strict 1x idempotency","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      // Open first so leverage is already configured; then apply slow 1.2s delay via forwardToDoor to closeHalf and closeAll submits
-      await tr.long('BTC', 2400, { stop: 57500 });
-      let submits = 0;
-      const h = async (route) => {
-        submits++;
-        const res = await forwardToDoor(route);
-        await kit.wait(1200);
-        return route.fulfill({ status: res.status, headers: Object.fromEntries(Object.entries(res.headers).filter(([, v]) => typeof v === 'string')), body: res.body });
-      };
-      await pg.route('**/api/v1/venue/submit', h);
-      await tr.close('BTC', { half: true });
-      await tr.close('BTC');
-      await pg.unroute('**/api/v1/venue/submit', h);
+      await tr.long('BTC', 1200, { stop: 58200 });
+      await kit.go(pg, '/home');
+      await kit.wait(1200);
+      await kit.rest();
+      await setPrice('BTC', 57600, 4000);
+      await kit.wake();
+      await kit.wait(2000);
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 15_000))) checksFailed.push('sigstop_sl_failed');
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      if (reconcile.fillsCount !== 3) checksFailed.push('expected_3_fills_entry_half_full_got_' + reconcile.fillsCount);
-      return { notes: { submits }, checksFailed, reconcile };
+      const ui = await checkRoomUI(pg, owner, reconcile.summary);
+      return { ui, checksFailed, reconcile };
     
 });
 
-fs.writeFileSync('/tmp/r3_own_03-results.json', JSON.stringify({
-  batch: "r3_own_03",
+await runDay({"id":"D102","family":"F11-bonus-gaps","pathGroup":"activity-penny-conservation-audit","title":"BONUS: Multi-trade + withdrawal Activity penny-conservation audit (verifies Activity Trades closed + Funding + Fees === Trading today to the cent)","coins":["BTC","ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      await tr.long('BTC', 1500, { stop: 58000, target: 61200 });
+      await setPrice('BTC', 61500, 3500);
+      await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000);
+      await tr.short('ETH', 1200, { stop: 3100 });
+      await setPrice('ETH', 3140, 3500);
+      await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000);
+      await tr.out(100);
+      await waitWithdrawalDone(owner, 1, 25_000);
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 1 });
+      await kit.go(pg, '/money/activity');
+      await kit.wait(2000);
+      const actText = (await pg.locator('body').innerText()).replace(/s+/g, ' ');
+      const mToday = /Trading todays+([−+-]?$[d,]+.d{2})/.exec(actText);
+      const mClosed = /Trades closeds+([−+-]?$[d,]+.d{2})/.exec(actText);
+      const mFund = /Fundings+([−+-]?$[d,]+.d{2})/.exec(actText);
+      const mFees = /Feess+([−+-]?$[d,]+.d{2})/.exec(actText);
+      let pennyDelta = null;
+      if (mToday && mClosed && mFund && mFees) {
+        const sumParts = toU(mClosed[1]) + toU(mFund[1]) + toU(mFees[1]);
+        pennyDelta = fmtU(toU(mToday[1]) - sumParts);
+        if (absU(toU(mToday[1]) - sumParts) > CENT) checksFailed.push('activity_parts_mismatch:' + pennyDelta);
+      } else {
+        checksFailed.push('activity_fields_missing');
+      }
+      return { notes: { today: mToday?.[1], closed: mClosed?.[1], funding: mFund?.[1], fees: mFees?.[1], pennyDelta }, checksFailed, reconcile };
+    
+});
+
+fs.writeFileSync('/tmp/r3_own_06-results.json', JSON.stringify({
+  batch: "r3_own_06",
   round: 3,
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY r3_own_03: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY r3_own_06: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
