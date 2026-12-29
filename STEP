@@ -1,14 +1,41 @@
 const origin = new URL('/', page.url()).href;
-const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
-const g = await ctx.newPage();
-const fails = []; g.on('requestfailed', (r) => fails.push(r.url().split('/').pop().slice(0, 60))); g.on('response', (r) => { if (r.status() >= 400) fails.push(r.status() + ' ' + new URL(r.url()).pathname.slice(0, 80)); });
-await g.goto(origin, { waitUntil: 'load' });
-await g.waitForTimeout(4000);
-const look = () => g.evaluate(() => ({ dlg: document.querySelector('dialog[open] input')?.value ?? null, held: document.querySelector('.ar-held')?.value ?? null, window: (document.querySelector('.ar-window')?.innerText || '').replace(/\s+/g, ' ').slice(0, 300) }));
-print('before', await look());
-await g.keyboard.press('Control+k');
-await g.keyboard.type('$100');
-for (const ms of [500, 3000, 6000]) { await g.waitForTimeout(ms); print(ms, await look()); }
-await g.screenshot({ path: '/tmp/look-20035/guest-held.png' });
-print(fails.slice(0, 20));
-await ctx.close();
+const field = 'dialog[open] input';
+const run = async (label, { slow, early, steps }) => {
+  const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.addInitScript(() => localStorage.setItem('intafaced.next.around', 'seen'));
+  const g = await ctx.newPage();
+  const posts = [];
+  g.on('request', (r) => { if (r.method() === 'POST' && /trade\.|order|transfer|withdraw/i.test(r.url())) posts.push(new URL(r.url()).pathname); });
+  await ctx.route(slow, async (route) => { await new Promise((r) => setTimeout(r, 4000)); await route.fallback(); });
+  const cdp = await ctx.newCDPSession(g);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await g.goto(origin, { waitUntil: early ? 'commit' : 'load' });
+  await g.waitForTimeout(early ? 1800 : 3000);
+  const state = async () => g.evaluate((s) => { const e = document.querySelector(s); return e ? { value: e.value, at: [e.selectionStart, e.selectionEnd, e.selectionDirection], label: e.getAttribute('aria-label'), expanded: e.getAttribute('aria-expanded') } : null; }, field);
+  const out = [];
+  await g.keyboard.press('Control+k');
+  await steps({ g, out, state });
+  out.push(['submits', posts.length]);
+  print(label, JSON.stringify(out));
+  await ctx.close();
+};
+const whenStands = async (g) => { const ok = await g.waitForFunction((s) => { const e = document.querySelector(s); return e && e.getAttribute('aria-expanded') === 'true'; }, field, { timeout: 20000 }).then(() => true, () => false); if (!ok) print('NOT EXPANDED', await g.evaluate(() => [...document.querySelectorAll('input,dialog')].map((e) => e.outerHTML.slice(0, 200)).join(' | '))); await g.waitForTimeout(800); };
+const EARLY = /\/page-desk-(frame-[^/]*|[A-Za-z0-9_]{8})\.js/, FIELD = /\/Commands-[^/]*\.js/;
+for (const [name, slow, early] of [['before the desk', EARLY, true], ['desk up, search loading', FIELD, false]]) {
+  await run(`${name}: left then 5`, { slow, early, steps: async ({ g, out, state }) => {
+    await g.keyboard.type('$100', { delay: 30 }); await g.keyboard.press('ArrowLeft'); await g.keyboard.type('5');
+    out.push(['while loading', await state()]); await whenStands(g); out.push(['after', await state()]);
+    await g.keyboard.press('Backspace'); out.push(['backspace', await state()]);
+    if (name === 'before the desk') await g.screenshot({ path: '/tmp/search-a.png' }).catch(() => {});
+  } });
+  await run(`${name}: select all then $25`, { slow, early, steps: async ({ g, out, state }) => {
+    await g.keyboard.type('$100', { delay: 30 }); await g.keyboard.press('Control+a'); await g.keyboard.type('$25', { delay: 30 });
+    out.push(['while loading', await state()]); await whenStands(g); out.push(['after', await state()]);
+  } });
+  await run(`${name}: shift-left twice then 5`, { slow, early, steps: async ({ g, out, state }) => {
+    await g.keyboard.type('$100', { delay: 30 }); await g.keyboard.press('Shift+ArrowLeft');
+    out.push(['while loading', await state()]); await whenStands(g); out.push(['after', await state()]);
+    await g.keyboard.press('Shift+ArrowLeft'); out.push(['second shift-left', await state()]);
+    await g.keyboard.type('5'); out.push(['typed 5', await state()]);
+  } });
+}
