@@ -1,4 +1,4 @@
-await page.getByRole('dialog').getByRole('button',{name:'Passkey'}).click(); await page.waitForTimeout(10000);
-await t.snap('27-signed-in'); print(page.url().replace(/^https?:\/\/[^/]+/,''));
-print((await page.locator('body').innerText()).slice(0,700));
-print(await page.locator('.y-frozen').allInnerTexts(), await page.locator('.y-frozen').count());
+const d=page.getByRole('dialog'); await d.getByLabel('Email, phone or handle').fill('trader_fdc0495f5657'); await d.getByRole('button',{name:'Passkey'}).click(); await page.waitForTimeout(12000);
+await t.snap('28-signed-in'); print(page.url().replace(/^https?:\/\/[^/]+/,''));
+print((await page.locator('body').innerText()).slice(0,900));
+print('frozen marks', await page.locator('.y-frozen').count());
