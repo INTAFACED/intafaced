@@ -364,6 +364,12 @@
   & .besideChart .k-row {
     min-height: var(--tr);
   }
+  @media (prefers-reduced-transparency: reduce) {
+    & .ink .inkmenu {
+      background: var(--panel);
+      backdrop-filter: none;
+    }
+  }
 }
 @keyframes voicePulse {
   0%,

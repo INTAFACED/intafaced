@@ -141,9 +141,12 @@
     height: 28px;
     padding: 0 10px;
     border-radius: var(--corner);
-    color: var(--fg);
     font-weight: 570;
     box-shadow: inset 0 0 0 var(--one, 1px) #ffffff57;
+  }
+  /* This file comes after the desk's own, so it leaves the colour of a button that can't be pressed to `desk.css`. */
+  & .choiceHead > button:enabled {
+    color: var(--fg);
   }
   & .choice[data-chosen] .choiceHead > button {
     box-shadow: inset 0 0 0 var(--one, 1px) var(--fg);
@@ -161,6 +164,8 @@
     flex: none;
     width: 24px;
     height: 28px;
+  }
+  & .stopPick button:enabled {
     color: var(--soft);
   }
   & .stopPick input {

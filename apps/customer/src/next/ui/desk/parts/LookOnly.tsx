@@ -5,7 +5,6 @@ import { hour } from '../../columns/kit.tsx';
 import { useFeed, usePlug, useShell, val } from '../core';
 import { useLook } from '../look-up';
 import { useAsked } from './Borrowed';
-import './look-only.css';
 
 /** In the bar, so that it stands there in every layout. */
 export function LookOnly() {
