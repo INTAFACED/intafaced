@@ -1,20 +1,4 @@
-t = await home('laptop'); page = t.page;
-const row = () => page.evaluate(() => {
-  const nav = [...document.querySelectorAll('nav[aria-label="What you can do"]')].find((n) => n.offsetParent);
-  if (!nav) return 'no row';
-  return [...nav.children].map((c) => { const r = c.getBoundingClientRect(); return `${c.textContent.trim() || '(empty ' + c.tagName + ')'} ${Math.round(r.left)}+${Math.round(r.width)}${c.disabled ? ' off' : ''}`; }).join(', ');
-});
-const log = []; const from = Date.now();
-const watch = async (ms, tag) => { for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(200)) { const s = await row().catch(() => 'loading'); if (log.at(-1)?.s !== s) log.push({ at: Date.now() - from, tag, s }); } };
-const origin = new URL(page.url()).origin;
-for (const coin of ['BTC', 'SOL']) {
-  log.length = 0;
-  const h = await t.holdBack('balances');
-  await page.goto(origin + '/coin/' + coin);
-  await watch(30000, 'failing');
-  await t.snap(`g-row-failed-${coin}`);
-  try { print(await h.letGo()); } catch (e) { print(e.message); }
-  await watch(20000, 'answering');
-  await t.snap(`g-row-after-${coin}`);
-  print(coin, '\n' + log.map((x) => `${x.at} ${x.tag}: ${x.s}`).join('\n'));
-}
+await page.goto('https://desks.local-test.invalid/');
+await page.waitForTimeout(5000);
+await t.snap('g-desks');
+print((await page.locator('body').innerText()).slice(0,2500));
