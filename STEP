@@ -1,8 +1,9 @@
-await t.go('/');
-await page.waitForTimeout(8000);
-print('HOME\n' + (await page.locator('body').innerText()).slice(0, 1500));
-await t.snap('home-after-moves');
-await page.getByRole('button', { name: 'Activity', exact: true }).or(page.getByRole('link', { name: 'Activity', exact: true })).first().click();
+await page.getByRole('tab', { name: 'Activity', exact: true }).click();
 await page.waitForTimeout(8000);
 print('ACTIVITY\n' + (await page.locator('body').innerText()).slice(0, 2500));
 await t.snap('activity');
+await page.getByRole('tab', { name: 'Home', exact: true }).click();
+await page.getByRole('tab', { name: 'Week', exact: true }).click();
+await page.waitForTimeout(8000);
+print('WEEK\n' + (await page.locator('body').innerText()).slice(0, 700));
+await t.snap('home-week');
