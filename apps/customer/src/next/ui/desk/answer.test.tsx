@@ -460,6 +460,11 @@ test('"How was my week?" gives Home’s own sum on the desk, and a sum of only t
     await vi.waitFor(() => expect(says()).toContain('Your trades lost $1.26 this week, costs inside'), { interval: 1 });
     expect(says()).toContain(toldOf(plug, 'How was my week?')!.title);
     expect(says()).not.toContain('1.01');
+    await type('How did my trades do in the last 3 days?');
+    expect(says()).toContain('Your trades lost $1.26 in 3 days, costs inside');
+    // Home answers this one with the calendar week, which is another time
+    await type('How did my trades do in the last 7 days?');
+    expect(says()).toContain('Your trade lost $1.01 in the last 7 days');
     // Home has no sum to these words, so both tell of the trades that ended, and say what isn't in it
     await type('my trades this week');
     expect(says()).toContain('Your trade lost $1.01 this week');

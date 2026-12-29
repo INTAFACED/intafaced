@@ -180,7 +180,9 @@ function Week({ asked, told, when }: { asked: string; told: Told; when: string }
     booked = useFeed<unknown>(p.money?.days?.('ALL') ?? NONE);
   if (!home || booked.is === 'loading') return <div className="pending">Reading your account…</div>;
   const whole = home === 'missing' ? null : home.toldOf(p, asked);
-  if (home === 'missing' || whole?.foot !== home.BOOKED || !whole.title.includes(when)) return <Mine told={told} />;
+  // Home says "in 3 days" for the last three. Its "this week" is no answer about the last seven days.
+  const same = whole?.title.includes(when) || whole?.title.includes(when.replace('in the last ', 'in '));
+  if (home === 'missing' || whole?.foot !== home.BOOKED || !same) return <Mine told={told} />;
   return (
     <Said told={whole}>
       {connected && (
