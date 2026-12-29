@@ -3671,7 +3671,11 @@ export function covered(
       if (n && many.length === 1 && many[0]!.fig!.v >= 10n * ONE && many[0]!.fig!.v % ONE === ZERO) {
         const v = text(many[0]!.fig!.v);
         return {
-          wants: [ask(`Buy $${v} of ${n.ms[0]!.base}, or ${v} ${n.ms[0]!.base}?`, [`buy ${n.ms[0]!.id} $${v}`])],
+          wants: [
+            ask(`Buy $${v} of ${n.ms[0]!.base}, or ${v} ${n.ms[0]!.base}?`, [
+              `buy ${(n.ms.find((m) => m.id.endsWith('-USDC')) ?? n.ms[0]!).id} $${v}`,
+            ]),
+          ],
           sure: 2,
           ...(odd?.length ? {} : { every: true as const }),
         };

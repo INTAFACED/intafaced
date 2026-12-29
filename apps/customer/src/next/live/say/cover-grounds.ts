@@ -57,6 +57,23 @@ const KINDS: readonly (readonly [RegExp, (p: Pos, m: Market | undefined) => bool
   [w('shorts'), (p) => p.dir === -1, 'are short'],
 ];
 
+const DAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag',
+  /** A time that is still to come. Nothing here can wait for one. */
+  THEN = `(?:(?:on |am |this |next |coming |diesen |nächsten |kommenden |by )?(?:${DAY})(?: (?:morning|evening|night|afternoon|noon|früh|abend|mittag|morgen))?|tomorrow(?: (?:morning|evening|night|afternoon|noon))?|tonight|morgen(?: (?:früh|abend|mittag|vormittag|nachmittag))?|übermorgen|heute (?:abend|nacht|nachmittag|mittag)|this (?:evening|afternoon)|later(?: today| on)?|später|nachher|(?:next|nächste) (?:week|month|woche|monat)|nächsten monat|in (?:about |around |etwa |ca\\.? )?(?:an?|one|two|three|five|ten|half an|\\d+|einer|einem|einen?|zwei|drei|fünf|zehn|a few|a couple(?: of)?|ein paar) (?:minutes?|mins?|hours?|days?|weeks?|months?|minuten?|stunden?|tag(?:en)?|wochen?|monat(?:en)?)|(?:at|um|gegen) \\d{1,2}(?:[:.]\\d\\d)? ?(?:am|pm|o[’'\\x27]?clock|uhr)|(?:at|um) (?:midnight|noon|mitternacht)|(?:at |by )?(?:the )?end of (?:the )?(?:day|week|month)|(?:at|zu[mr]?) (?:the )?(?:market )?(?:open|close|börsenschluss|handelsschluss|börseneröffnung))`,
+  LATER = new RegExp(
+    `^(?:(?:please|bitte|ok|okay|so|hey) )*${THEN}[, ](?!.*(?<!\\p{L})(?:now|jetzt|sofort)(?!\\p{L}))|(?<!(?:since|until|till|bis|seit|from|vom|von|for|für|opened|bought|eröffnet|gekauft|last|before|vor|guten|good|earnings|today|heute)[ ,]+(?:on |am )?)(?<!\\p{L})${THEN}(?:,? (?:please|bitte|then|dann))*[\\s.!]*$`,
+    'iu',
+  ),
+  /** "Just below entry": how far that is stays open. */
+  NEARLY = w(
+    '(?:just|slightly|a bit|a little|a touch|shortly|knapp|kurz|etwas|leicht|ein bisschen|minimal) (?:under|below|above|over|beneath|unter|über|unterhalb|oberhalb)',
+  ),
+  ONLY_IF =
+    /(?<!\p{L})(?:(?<!(?:as|at|even|what|and|auch|immer|nur|selbst) )(?:if|once|when|whenever|falls|sobald|wenn|as soon as|the moment|the minute)) (?!(?:(?:it|that|this|das|es)[’'\x27]?s? (?:ok|okay|geht|possible|passt|works|fine|in ordnung)|possible|möglich|geht|(?:you|du)(?![\p{L}])|and for all|again|more(?! than)|i(?:[’'\x27]?m| am) (?:honest|right|not)|ich ehrlich|nötig|necessary|needed|all|everything|there|not|ever|anything|nicht|nich|überhaupt|auch|schon|dann))/iu,
+  WAITS = / (?:at|stop|target) |^if |^tell |^move |^size /,
+  /** Smaller or bigger, and by how much is left out. */
+  SMALLER = w('smaller|kleiner|verkleiner\\p{L}*|reduzier\\p{L}*|reduce|shrink|less of'),
+  BUYING = /^(?:buy|long|short) /;
 const COUNTED: Readonly<Record<string, number>> = { two: 2, three: 3, four: 4, five: 5, zwei: 2, drei: 3, vier: 4, fünf: 5 },
   SO_MANY_TRADES =
     /(?<!\p{L})(?<n>[2-9]|two|three|four|five|zwei|drei|vier|fünf) (?:(?!of |von )\p{L}+ )?(?:trades|positions|positionen|longs|shorts|bets|wetten)(?!\p{L})/iu,
@@ -72,6 +89,9 @@ const COUNTED: Readonly<Record<string, number>> = { two: 2, three: 3, four: 4, f
     const at = /^(?:first|erste)/.test(which) ? 0 : /^(?:second|zweite)/.test(which) ? 1 : lines.length - 1;
     return lines.every((l, i) => / (?:stop|target) /.test(l) === (i === at));
   };
+
+/** "Once Solana is back at my entry": the order has to wait for something, or to name the price. */
+export const waitsFor = (sentence: string, line: string): boolean => !ONLY_IF.test(sentence) || WAITS.test(line);
 
 /** "Clsoe my Telsa long": the word-by-word reader knows its slips. */
 const lettingGo = (sentence: string, all: readonly Market[]): boolean => {
@@ -132,6 +152,81 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   // "200 r 2": nobody aims at two hundred times the risk.
   const far = lines.map((l) => / target (\d{2,})(?:\.\d+)?r(?= |$)/.exec(l)?.[1]).find((n) => n && Number(n) > 20);
   if (far) return { words: `Is ${far} the amount, or ${far} times what the stop risks?` };
+  // "Close Tesla at a profit of 30": the gain it waits for, and not 30 dollars of it.
+  const taken = lines.length === 1 ? /^close \$([\d.]+) \S+$/.exec(lines[0]!)?.[1] : undefined;
+  if (taken) {
+    const n = `(?<![\\d.,])\\$?${taken.replace('.', '[.,]')}(?![\\d]|[.,]\\d)`,
+      result = '(?:loss|profits?|gains?|win|up|down|verlust|gewinn|plus|minus)';
+    if (
+      new RegExp(
+        `(?<!\\p{L})(?:at|with|bei|mit|once|when|if|wenn|sobald) [^,;]*?(?:${result} (?:of |von |by |um )?${n}|${n} ?(?:\\$|dollars?|bucks)? ?(?:of |in |im )?${result}(?!\\p{L}))`,
+        'iu',
+      ).test(compileSpokenNumbers(sentence))
+    )
+      return { words: `Close $${taken} of it now, or all of it once it stands there?`, next: [lines[0]!] };
+  }
+  // "When Hype is up 100 dollars, sell half": what it has made, and no price of 100.
+  const level = lines.length === 1 ? /^close (?:[\d.]+% )?\S+ at ([\d.]+)$/.exec(lines[0]!)?.[1] : undefined;
+  if (level) {
+    const n = `(?<![\\d.,])\\$?${level.replace('.', '[.,]')}(?![\\d]|[.,]\\d)`;
+    if (
+      new RegExp(
+        `(?<!\\p{L})(?:up|down|im plus|im minus)(?: by| about| more than| over)? ${n}|${n} ?(?:\\$|dollars?|bucks)? (?:up|down|im plus|im minus|profit|gewinn)(?!\\p{L})`,
+        'iu',
+      ).test(compileSpokenNumbers(sentence))
+    )
+      return { words: `At a price of ${level}, or once it has made $${level}?`, next: [lines[0]!] };
+  }
+  // "Gold isolated, 100 long": how its margin is held isn't part of an order here, and is never left out in silence.
+  if (
+    w('isolated|isoliert\\p{L}*|cross(?:ed)?(?: margin)?(?! (?:above|below|over|under|the|\\$?\\d{3,}(?! ?(?:long|short|dollar))))').test(
+      sentence,
+    ) &&
+    lines.every((l) => !/isolated|cross/.test(l))
+  )
+    return { words: 'How the margin is held is a setting of the market, and not part of an order. Say that one alone first.' };
+  // "Gold long, stop -50, target +100": so far away in price, or so much lost and made?
+  const away = /(?<!\p{L})(?:stopp?|sl|target|ziel|tp)(?: (?:loss|at|bei|auf))? ?(?:[-–−+] ?\$?|minus |plus )(\d[\d.,]*\d|\d)/iu.exec(
+    /%|percent|prozent|\dr(?!\p{L})/iu.test(sentence) ? '' : sentence,
+  )?.[1];
+  if (away && lines.some((l) => / (?:stop|target) [\d.]+(?= |$)/.test(l)) && !lines.some((l) => l.includes(` ${away}`)))
+    return { words: 'So far away in price, or so many dollars lost or made?', next: lines.length === 1 ? [lines[0]!] : [] };
+  // "Cash out completely", with coins beside the trades, and no coin goes.
+  if (
+    w('cash (?:me |it |all |everything )?out|zu geld|versilber\\p{L}*|liquidate').test(sentence) &&
+    !NAMED.test(sentence) &&
+    s.coins.some((c) => c.amount > ZERO) &&
+    s.pos.length > 0 &&
+    !w('coins?|münzen|trades?|positions?|positionen|winn\\p{L}*|los\\p{L}*|gewinner\\p{L}*|verlierer\\p{L}*|longs?|shorts?').test(
+      sentence,
+    ) &&
+    lines.every((l) => l.startsWith('close ') && !l.includes('-USDC'))
+  )
+    return { words: 'Only your trades, or your coins too?', next: lines.length === 1 ? [lines[0]!] : [] };
+  // "Take 30 off Tesla if I'm up", and nothing in the order waits for anything.
+  if (lines.every((l) => !waitsFor(sentence, l)))
+    return { words: 'Now, or only once that is so?', next: lines.length === 1 ? [lines[0]!] : [] };
+  // "Close Hype on Friday": nothing here waits for a day, and now isn't what they said.
+  if (LATER.test(sentence) && lines.every((l) => !l.startsWith('tell ')))
+    return { words: 'An order can wait for a price here, not for a time. Do it now?', next: lines.length === 1 ? [lines[0]!] : [] };
+  // "Make Hype smaller", and something is bought.
+  if (lines.length === 1 && BUYING.test(lines[0]!) && SMALLER.test(sentence) && !/\d/.test(compileSpokenNumbers(sentence)))
+    return { words: 'By how much?' };
+  // "Hype +100", with a trade in it, and coins would be bought.
+  const plus = lines.length === 1 ? /^buy (\S+)-USDC (\$[\d.]+)$/.exec(lines[0]!) : null,
+    beside = plus && s.pos.find((p) => baseOf(p.market) === plus[1]);
+  if (
+    plus &&
+    beside &&
+    new RegExp(`^${NAMES} ?\\+ ?\\$?\\d`, 'iu').test(sentence.trim()) &&
+    !s.coins.some((c) => c.amount > ZERO && baseOf(c.market) === plus[1])
+  )
+    return {
+      words: `More of your ${plus[1]!} trade, or ${plus[1]!} coins?`,
+      next: [`${beside.dir === 1 ? 'long' : 'short'} ${beside.market} ${plus[2]!}`, lines[0]!],
+    };
+  if (NEARLY.test(sentence) && lines.some((l) => / stop (?:to )?entry/.test(l)))
+    return { words: 'How far from the entry should the stop be?', next: lines.length === 1 ? [lines[0]!] : [] };
   // "My first two trades", and another number of them stands there.
   const said = SO_MANY_TRADES.exec(sentence)?.groups?.['n']?.toLowerCase(),
     many = said && (COUNTED[said] ?? Number(said));
@@ -198,7 +293,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   const bare = new RegExp(`^${NAMES} (?<n>\\d[\\d.,]*)[\\s.!?]*$`, 'iu').exec(sentence.trim())?.groups;
   if (bare && lines.length === 1 && lines[0]!.startsWith('buy exactly '))
     return { words: `Buy ${bare['n']!} of it, or is that the price?`, next: [lines[0]!] };
-  const pulled = lines.length === 1 ? /^cancel (\S+-(?:PERP|USDC))$/.exec(lines[0]!)?.[1] : undefined;
+  const pulled = lines.length === 1 ? /^cancel (?:my )?(\S+?)(?: order)?$/i.exec(lines[0]!)?.[1] : undefined;
   if (pulled) {
     const name = NAMED.exec(sentence)?.[0];
     // "Keep the Hype order, the rest can go."
@@ -263,7 +358,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
     /^(?:close|buy|long|short) /.test(lines[0]!) &&
     s.orders.length &&
     new RegExp(
-      `(?<!\\p{L})(?:my|the|mein(?:e[nr]?)?|der|die) ${NAMES}[- ]?(?:sell|buy|bid|order|verkauf|kauf|auftrag) (?:should|shall|must|has to|needs to|can|soll(?:te)?|muss|kann|darf)(?!\\p{L})`,
+      `(?<!\\p{L})(?:my|the|mein(?:e[nr]?)?|der|die) ${NAMES}[- ]?(?:sell|buy|bid|order|verkauf|kauf|auftrag) (?:should|shall|must|has to|needs to|can|soll(?:te)?|muss|kann|darf)(?!\\p{L})|(?<!\\p{L})${NAMES}[- ](?:order|auftrag) (?!for|für|von|of|to|at|bei)`,
       'iu',
     ).test(sentence)
   )

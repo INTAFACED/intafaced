@@ -5,6 +5,7 @@
 import type { Market } from '../../plug';
 import type { Heard } from '../../plug/heard';
 import type { Draft } from '../../plug';
+import { waitsFor } from './cover-grounds';
 import { unplaced } from './cover-proof';
 import { text, type Look, type Mine } from './seen';
 import { take } from './talk-words';
@@ -29,7 +30,7 @@ export function whole(s: Mine, look: Look, all: readonly Market[], sentence: str
     },
     fitted = (line: string): string[] => {
       const lost = left(line);
-      if (!lost) return [line];
+      if (!lost) return waitsFor(sentence, line) ? [line] : [];
       if (lost.is !== 'N' && lost.is !== 'D') return [];
       const id = /^close (?:(?:exactly |\$)?[\d.]+%? )?(\S+-(?:PERP|USDC))$/.exec(line)?.[1],
         mark = id ? look.mark(id) : null,

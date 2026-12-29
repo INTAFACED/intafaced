@@ -177,6 +177,17 @@ export const CORRECTED: readonly Way[] = [
 ];
 
 export const DAILY: readonly Way[] = [
+  // "Close Tesla at a loss of 30", "schließen bei 30 Gewinn".
+  way(
+    `^(?:please |bitte )?(?:(?:close|exit|sell) ${MY}(?<x>${NAMES})(?<k> (?:trade|position|long|short))?|${MY}(?<x2>${NAMES})(?<k2>[- ](?:trade|position|long|short))? (?:schließen|zu(?:machen)?|raus|close|out|verkaufen)) (?:(?:at|with|bei|mit) (?:an? )?(?<l>loss|profit|gain|win|verlust|gewinn|plus|minus) (?:of |von )?(?<n>${MONEY})|(?:at|with|bei|mit) (?<n2>${MONEY}) (?<l2>loss|profit|gain|win|verlust|gewinn|plus|minus|miese))${END}`,
+    (g) =>
+      `close my ${(g['x'] ?? g['x2'])!} trade when it is ${/^(?:loss|verlust|minus|miese)/iu.test((g['l'] ?? g['l2'])!) ? 'down' : 'up'} ${money((g['n'] ?? g['n2'])!)}`,
+  ),
+  // "Sell order for Link, 45 at 9", "place a sell order on 45 Link at 9".
+  way(
+    `^(?:(?:please|bitte|place|put|set|make|open|leg(?:e)?|setz(?:e)?) )*(?:an? |eine? )?(?:sell(?:ing)?|verkaufs?)[- ]?(?:order|auftrag|limit)(?: in)? (?:for|on|of|für|über|auf) (?:my |the |meine )?(?:(?<x>${NAMES})[,:]? (?<n>\\d[\\d.,]*)|(?<n2>\\d[\\d.,]*) (?<x2>${NAMES}))(?<c> coins| münzen| shares| aktien)? (?:at|bei|zu) (?<p>\\$?\\d[\\d.,]*)${END}`,
+    (g) => `sell ${(g['n'] ?? g['n2'])!} ${(g['x'] ?? g['x2'])!}${g['c'] ?? ''} at ${g['p']!}`,
+  ),
   // "Only keep Bitcoin and Nvidia".
   way(
     `^(?:please |bitte )?(?:only keep|keep only|just keep|behalt(?:e)? nur|nur) (?:my |the |meine[nr]? )?(?<x>${LISTED})(?: (?:open|offen|behalten))?${END}`,

@@ -43,6 +43,13 @@ const MULTIPLY = [re(`${FRONT}${TIMES} ${X}${COINS}${BACK}`), re(`${FRONT}${X}${
   HALVES = re(
     `${FRONT}(?:sell|verkauf(?:e)?) ${X}(?<c>[- ](?:coins?|münzen))? (?:in (?:two )?(?:halves|parts)|half and half|halb und halb|in zwei (?:hälften|teilen)),? (?:at|bei|zu) (?<a>[\\d.,]*\\d) (?:and|und|&|,) (?:at |bei )?(?<b>[\\d.,]*\\d)${BACK}`,
   );
+/** "Double the Bitcoin order", "make the XRP order half": as many as wait there, times that. */
+const ORDER_TIMES = [
+  re(
+    `${FRONT}(?:(?<t>double|halve|verdoppel\\p{L}*|verdopple|halbier\\p{L}*) ${X}(?: (?:buy|sell|limit))?[- ](?:order|auftrag)|(?:make|cut|mach(?:e)?) ${X.replace('<x>', '<x2>')}(?: (?:buy|sell|limit))?[- ](?:order|auftrag) (?:(?:to|in|by|auf) )?(?<t2>half|double|doppelt|twice)(?: (?:as|so) (?:big|large|groß)| the size| the amount| its size| of it)?)${BACK}`,
+  ),
+  re(`${FRONT}${X}(?: (?:buy|sell|limit))?[- ](?:order|auftrag) (?<t>double|halve|verdoppeln|halbieren)${BACK}`),
+];
 const baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
   figure = (x: string): bigint => parse(/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(x) ? x.replace(/,/g, '') : x.replace(',', '.')),
   side = (p: Pos): string => (p.dir === 1 ? 'long' : 'short'),
@@ -60,6 +67,15 @@ export function brought(s: Mine, look: Look, all: readonly Market[], sentence: s
         c: s.coinsUnread ? undefined : s.coins.find((one) => those.has(baseOf(one.market)) && one.amount > ZERO),
       };
     };
+  const waits = s.ordersUnread ? undefined : find(ORDER_TIMES);
+  if (waits) {
+    const those = ids((waits['x'] ?? waits['x2'])!),
+      mine = s.orders.filter((o) => those.has(baseOf(o.market)) && o.size),
+      n = mine.length === 1 ? parse(mine[0]!.size!) : null;
+    return n
+      ? `change the ${baseOf(mine[0]!.market)} order to ${text(/^(?:hal)/iu.test((waits['t'] ?? waits['t2'])!) ? n / 2n : n * 2n)}`
+      : sentence;
+  }
   const more = find(MULTIPLY);
   if (more) {
     const { p, c } = of(more['x']!),

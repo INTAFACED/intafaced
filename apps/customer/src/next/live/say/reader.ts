@@ -878,6 +878,7 @@ function secondReading(s: Mine, look: Look, all: readonly Market[], line: string
   if (!stands) return standing(heard);
   // What it has a question about itself is no other order to choose.
   if (heard.wants.some((w) => w.is === 'ask') || !clash(s, all, now.heard!, heard, strict, line)) return now;
+  if (beyond(look, heard) && !beyond(look, now.heard!)) return now;
   // Asked again in the plain words the first reader read it in, it says the same: then it only didn't know the turn of phrase.
   const inPlain = turned(literal(line));
   if (inPlain !== line.trim()) {
@@ -897,6 +898,13 @@ function secondReading(s: Mine, look: Look, all: readonly Market[], line: string
     sure: 2,
   });
 }
+/** A stop or a target at a fifth of the price or at five times it: a gain in dollars that was read as a price. */
+const beyond = (look: Look, heard: Heard): boolean =>
+  heard.wants.some((one) => {
+    const g = one.is === 'ask' ? null : /(\S+-(?:PERP|USDC)).* (?:stop|target) ([\d.]+)(?= |$)/.exec(one.line),
+      mark = g && look.mark(g[1]!);
+    return !!mark && (parse(g[2]!) * 5n < mark || parse(g[2]!) > mark * 5n);
+  });
 /** An order's own short line, in the words a person would read it in. */
 const readable = (line: string): string =>
   line

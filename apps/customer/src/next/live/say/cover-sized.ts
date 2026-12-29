@@ -108,7 +108,7 @@ export function boughtBack(s: Mine, all: readonly Market[], sentence: string): s
     p = s.pos.find((one) => ids.has(base(one.market))),
     coin = /coin|münze/iu.test(g['c'] ?? '');
   if (p?.dir === -1 && !coin)
-    return `close ${/^\d/.test(n) ? `${n} of ` : /half|hälfte/iu.test(n) ? 'half of ' : ''}my ${x} short${g['e'] ?? ''}`;
+    return `close ${/^\d/.test(n) ? `${n} units of ` : /half|hälfte/iu.test(n) ? 'half of ' : ''}my ${x} short${g['e'] ?? ''}`;
   return /^(?:half|hälfte|all)$/iu.test(n) ? sentence : `buy ${n ? `${n} ` : ''}${x}${n || coin ? ' coins' : ''}${g['e'] ?? ''}`;
 }
 
