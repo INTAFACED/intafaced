@@ -394,7 +394,7 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   if (missing) return unpaid(missing);
   const late = !says && /\s/.test(t) ? comes(plug) : null;
   if (late) return late;
-  return says ? { ...x, foot: OWN } : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));
+  return says ? { ...x, foot: x.ended?.counts ?? OWN } : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));
 }
 /** The line says a whole trade, or all that it misses is being read. Then its own row stands, and no form that would ask for it again. */
 export const understood = (rows: readonly Row[]): boolean =>
