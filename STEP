@@ -1,0 +1,4 @@
+await t.go('/money').catch(e=>print(String(e)));
+await t.both('/money').catch(e=>print(String(e)));
+print(page.url());
+print((await page.locator('body').innerText()).slice(0,2500));
