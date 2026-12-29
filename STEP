@@ -1,476 +1,512 @@
-// Public automated test walk batch: own_28 (D082, D083, D084)
-
+// Mission #4 (10,000 historical trades + 1,000 waiting orders without UI stalls) + Mission #7 (8 simulated hours memory retention).
+// 100% synthetic public fixtures based on apps/customer/speed/recording.txt.
 const fs = await import('node:fs');
+const os = await import('node:os');
 const path = await import('node:path');
-const front = await import(path.join(process.cwd(), 'apps/customer/tests/real-app/next-front.mjs'));
-let pageDiag = null;
-try {
-  pageDiag = await import(path.join(process.cwd(), 'tooling/strangers/page-diagnostics.mjs'));
-} catch {}
+const { pathToFileURL } = await import('node:url');
+const { chromium } = await import('@playwright/test');
+const { believes, openBrowser, readRecording, replay } = await import(pathToFileURL(path.resolve('apps/customer/speed/replay.mjs')).href);
+const { press, SIZES } = await import(pathToFileURL(path.resolve('apps/customer/speed/screens.mjs')).href);
 
-const BASE_PRICES = {
-  BTC: 60000, ETH: 3000, SOL: 150, XRP: 2.1, DOGE: 0.2, BNB: 600, ADA: 0.7,
-  AVAX: 30, LINK: 20, SUI: 3.5, LTC: 90, AAVE: 250, NEAR: 5, APT: 9,
-  ARB: 0.8, OP: 1.7, INJ: 22, TIA: 5.5, WLD: 2.2, DOT: 7, ATOM: 8,
-  'xyz:TSLA': 400, 'xyz:NVDA': 140,
-};
+const outDir = kit.here.out;
+const sha = kit.here.sha;
+const cpu = os.cpus()[0]?.model ?? 'unknown';
+const dist = path.resolve('apps/customer/dist');
+print(`HOST_INFO sha=${sha} cpu="${cpu}" cores=${os.cpus().length} node=${process.version}`);
 
-const SCALE = 10n ** 18n;
-const CENT = 10n ** 16n;
-const toU = (x) => {
-  const s = String(x ?? '0').trim().replace(/,/g, '').replace(/\$/g, '').replace(/−/g, '-');
-  if (!s || s === 'null' || s === 'undefined') return 0n;
-  const neg = s.startsWith('-');
-  const clean = neg ? s.slice(1) : s;
-  const m = /^(\d+)(?:\.(\d+))?$/.exec(clean);
-  if (!m) return 0n;
-  const v = BigInt(m[1]) * SCALE + BigInt((m[2] ?? '').slice(0, 18).padEnd(18, '0'));
-  return neg ? -v : v;
-};
-const fmtU = (u) => {
-  const neg = u < 0n;
-  const a = neg ? -u : u;
-  const w = a / SCALE;
-  const f = String(a % SCALE).padStart(18, '0').replace(/0+$/, '');
-  return (neg ? '-' : '') + w.toString() + (f ? '.' + f : '');
-};
-const fmtUsd = (u) => {
-  const neg = u < 0n;
-  const a = (neg ? -u : u) + CENT / 2n;
-  const cents = a / CENT;
-  return (neg ? '-' : '') + '$' + (cents / 100n).toLocaleString('en-US') + '.' + String(cents % 100n).padStart(2, '0');
-};
-const absU = (u) => (u < 0n ? -u : u);
+function buildHeavyRecording() {
+  const rec = readRecording();
+  const baseAt = rec.at;
+  const markets = [
+    ['BTC-PERP', 49300, '0.02'],
+    ['ETH-PERP', 1580, '0.5'],
+    ['SOL-PERP', 60.2, '8'],
+    ['HYPE-PERP', 24.5, '6'],
+    ['XRP-PERP', 2.15, '120'],
+    ['S-PERP', 0.55, '200'],
+    ['NEAR-PERP', 4.1, '50'],
+    ['TAO-PERP', 380, '0.4'],
+    ['ZEC-PERP', 48, '4'],
+    ['ARB-PERP', 0.72, '150'],
+  ];
 
-let cachedVenueId = null;
-async function venuePost(route, owner, extra = {}) {
-  if (!cachedVenueId) {
-    const r = await fetch(kit.here.exchange + '/venue', { signal: AbortSignal.timeout(30_000) });
-    if (!r.ok) throw new Error('/venue HTTP ' + r.status);
-    cachedVenueId = (await r.json()).venue.id;
-  }
-  const r = await fetch(kit.here.exchange + route, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      account: { venueId: cachedVenueId, owner: String(owner).toLowerCase(), subAccount: null },
-      ...extra,
-    }),
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!r.ok) throw new Error('venue ' + route + ' HTTP ' + r.status);
-  return (await r.json()).value;
-}
-
-async function getLiveMark(coin) {
-  const r = await fetch(kit.here.exchange + '/markets', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({}),
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!r.ok) throw new Error('/markets HTTP ' + r.status);
-  const list = (await r.json()).value ?? [];
-  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
-  const m = list.find((x) => x.symbol === sym);
-  if (!m) throw new Error('market not found: ' + sym);
-  const px = m.mark?.value ?? m.mid?.value ?? m.oracle?.value;
-  if (!px) throw new Error('no mark price for ' + sym);
-  return Number(px);
-}
-
-function roundPx(px) {
-  if (px >= 10000) return String(Math.round(px));
-  if (px >= 100) return String(Number(px.toFixed(1)));
-  if (px >= 1) return String(Number(px.toFixed(2)));
-  return String(Number(px.toFixed(4)));
-}
-
-async function setPrice(coin, to, waitMs = 3000) {
-  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
-  const r = await fetch(kit.here.exchange + '/test/set-mark', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ symbol: sym, price: String(to) }),
-  });
-  if (!r.ok) throw new Error('set-mark ' + sym + '=' + to + ' HTTP ' + r.status);
-  if (waitMs > 0) await kit.wait(waitMs);
-}
-
-async function cutLine(seconds) {
-  const r = await fetch(kit.here.exchange + '/test/cut-line', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ seconds }),
-  });
-  if (!r.ok) throw new Error('cut-line ' + seconds + 's HTTP ' + r.status);
-}
-
-async function resetPrices(coins, ownPrices = true) {
-  if (!ownPrices || !coins?.length) return;
-  for (const c of coins) {
-    if (BASE_PRICES[c] !== undefined) await setPrice(c, BASE_PRICES[c], 250).catch(() => {});
-  }
-  await kit.wait(800);
-}
-
-async function pollUntil(fn, timeoutMs = 30_000, stepMs = 400) {
-  const end = Date.now() + timeoutMs;
-  while (Date.now() < end) {
-    const val = await fn().catch(() => null);
-    if (val) return val;
-    await kit.wait(stepMs);
-  }
-  return null;
-}
-
-async function moveStopUI(pg, coin, newStop, newTarget) {
-  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
-  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
-  const act = await front.anotherStop(pg, sym, newStop, newTarget);
-  const rev = await front.review(act);
-  if (!rev.sends) throw new Error('moveStop refused: ' + rev.words);
-  await front.send(act);
-  const ans = await front.answer(act);
-  if (ans.result !== 'accepted') throw new Error('moveStop answer=' + ans.result + ': ' + ans.words);
-  await front.windowsAway(pg);
-  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
-}
-
-async function cancelOrderUI(pg, priceStr) {
-  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
-  const act = front.cancel(pg, String(priceStr));
-  const rev = await front.review(act);
-  if (!rev.sends) throw new Error('cancel refused: ' + rev.words);
-  await front.send(act);
-  const ans = await front.answer(act);
-  if (ans.result !== 'accepted') throw new Error('cancel answer=' + ans.result + ': ' + ans.words);
-  await front.windowsAway(pg);
-  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
-}
-
-async function moveLimitPriceUI(pg, fromPrice, toPrice) {
-  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
-  const act = await front.anotherPrice(pg, String(fromPrice), String(toPrice));
-  const rev = await front.review(act);
-  if (!rev.sends) throw new Error('movePrice refused: ' + rev.words);
-  await front.send(act);
-  const ans = await front.answer(act);
-  if (ans.result !== 'accepted') throw new Error('movePrice answer=' + ans.result + ': ' + ans.words);
-  await front.windowsAway(pg);
-  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
-}
-
-async function reversePositionUI(pg, coin) {
-  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
-  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
-  const act = front.reverse(pg, sym);
-  const rev = await front.review(act);
-  if (!rev.sends) throw new Error('reverse refused: ' + rev.words);
-  await front.send(act);
-  const ans = await front.answer(act);
-  if (ans.result !== 'accepted') throw new Error('reverse answer=' + ans.result + ': ' + ans.words);
-  await front.windowsAway(pg);
-  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
-}
-
-async function closeAllOnHome(pg) {
-  await kit.go(pg, '/home');
-  await kit.wait(800);
-  const btn = pg.getByRole('button', { name: 'Close all', exact: true });
-  await btn.waitFor({ timeout: 15_000 });
-  await btn.click();
-  const hold = pg.getByRole('button', { name: /^Hold to close everything/i });
-  await hold.waitFor({ timeout: 15_000 });
-  await hold.click({ delay: 1200 });
-  const doneHeading = pg.getByRole('heading', { name: 'Every trade is closed' });
-  await doneHeading.waitFor({ timeout: 30_000 });
-  return 'Every trade is closed';
-}
-
-async function simulateSleep(pg, ms, duringFn) {
-  await pg.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
-    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-    window.dispatchEvent(new Event('blur'));
-  });
-  if (duringFn) await duringFn();
-  await kit.wait(ms);
-  await pg.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
-    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-    window.dispatchEvent(new Event('focus'));
-  });
-  await kit.wait(1500);
-}
-
-async function waitWithdrawalDone(owner, expectedCount = 1, timeoutMs = 35_000) {
-  return pollUntil(async () => {
-    const deps = await venuePost('/departures', owner).catch(() => []);
-    const list = (Array.isArray(deps) ? deps : []).filter((d) => d.kind === 'withdrawal');
-    if (list.length < expectedCount) return null;
-    const states = await Promise.all(
-      list.map((d) => venuePost('/withdrawal', owner, { nonce: d.nonce }).catch(() => null)),
-    );
-    const done = states.filter((w) => w && w.status === 'done');
-    return done.length >= expectedCount ? done : null;
-  }, timeoutMs, 600);
-}
-
-async function reopenDeskReady(tr, coin = 'BTC') {
-  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
-  await tr.page.goto(kit.PUBLIC + '/trade/futures?symbol=' + sym);
-  await tr.settle();
-  const form = tr.page.getByRole('form', { name: 'Order for ' + sym, exact: true });
-  await form.waitFor({ timeout: 25_000 }).catch(() => {});
-  const ask = form.getByRole('button', { name: /^(Open your wallet|Choose your wallet|Allow|Agree to the fee)/ }).first();
-  for (let i = 0; i < 40; i++) {
-    if (await kit.vis(ask)) {
-      await ask.click({ timeout: 2000 }).catch(() => {});
-      await kit.wait(600);
-    } else {
-      await kit.wait(300);
-      if (!(await kit.vis(ask))) break;
+  // Inject 10,000 fills (5,000 round-trip trades across 60 days)
+  const fillsKey = Object.keys(rec.answers).find((k) => k.startsWith('GET /api/v1/venue/fills?'));
+  if (fillsKey) {
+    const template = rec.answers[fillsKey];
+    const fills = [];
+    const spanMs = 60 * 24 * 3600 * 1000;
+    for (let i = 0; i < 10_000; i++) {
+      const [symbol, basePx, amt] = markets[i % markets.length];
+      const isClose = i % 2 === 1;
+      const t = baseAt - spanMs + Math.floor((i / 10_000) * (spanMs - 60_000));
+      const px = (basePx * (1 + (((i * 37) % 100) - 50) * 0.0004)).toFixed(basePx < 10 ? 4 : 2);
+      const pnl = isClose ? ((((i * 19) % 200) - 95) * 0.35).toFixed(4) : null;
+      fills.push({
+        fillId: `heavy:1:${i + 1}`,
+        venueClientOrderId: `0x30000000000000000000000000${String(i + 1).padStart(6, '0')}`,
+        symbol,
+        side: isClose ? 'sell' : 'buy',
+        price: px,
+        amount: amt,
+        role: i % 3 === 0 ? 'maker' : 'taker',
+        venueFee: '0.125000',
+        builderFee: '0.015000',
+        feeAsset: 'USDC',
+        realisedPnl: pnl,
+        filledAt: new Date(t).toISOString(),
+        positionBefore: isClose ? amt : '0',
+        origin: isClose && i % 7 === 0 ? 'stop' : 'user',
+      });
     }
+    template.body = { ...template.body, value: fills };
   }
-  // Wait for account wallet/positions to finish initial read after reload or new tab
-  await pollUntil(async () => {
-    const body = await tr.page.locator('body').innerText().catch(() => '');
-    return !/Waiting for your wallet|Allowing /.test(body);
-  }, 15_000, 300);
-  await tr.settle();
+
+  // Inject 1,000 waiting open orders
+  const openKey = Object.keys(rec.answers).find((k) => k.startsWith('GET /api/v1/venue/orders/open?'));
+  if (openKey) {
+    const template = rec.answers[openKey];
+    const orders = [];
+    for (let i = 0; i < 1_000; i++) {
+      const [symbol, basePx, amt] = markets[i % markets.length];
+      const isStop = i % 3 === 0;
+      const isTp = i % 3 === 1;
+      const side = isStop || isTp ? 'sell' : i % 2 === 0 ? 'buy' : 'sell';
+      const factor = side === 'buy' ? 0.85 - (i % 50) * 0.002 : 1.05 + (i % 50) * 0.002;
+      const px = (basePx * factor).toFixed(basePx < 10 ? 4 : 2);
+      orders.push({
+        venueOrderId: `heavy-ord-1-${i + 1}`,
+        venueClientOrderId: `0x40000000000000000000000000${String(i + 1).padStart(6, '0')}`,
+        symbol,
+        side,
+        type: isStop || isTp ? 'market' : 'limit',
+        timeInForce: isStop || isTp ? 'IOC' : 'GTC',
+        price: px,
+        amount: amt,
+        filled: '0',
+        remaining: amt,
+        averagePrice: null,
+        status: 'open',
+        locked: isStop || isTp ? '0' : '5.00',
+        lockedAsset: 'USDC',
+        reduceOnly: isStop || isTp,
+        cancelReason: null,
+        origin: isStop ? 'stop' : isTp ? 'take_profit' : 'user',
+        originRef: null,
+        trigger: isStop || isTp ? { price: px, source: 'mark', role: isStop ? 'stop_loss' : 'take_profit', state: 'waiting', triggeredAt: null, failure: null } : null,
+        parentClientOrderId: null,
+        label: null,
+      });
+    }
+    template.body = { ...template.body, value: orders };
+  }
+  return rec;
 }
 
-async function checkRoomUI(pg, owner, summary) {
-  const obs = {};
-  const expectedEqU = toU(summary.equity);
-  const expectedUsd = fmtUsd(expectedEqU);
-
-  // Check Home
-  await kit.go(pg, '/home');
-  await kit.wait(1200);
-  const homeBody = await pg.locator('body').innerText().catch(() => '');
-  const homeClean = homeBody.replace(/\s+/g, ' ');
-  const homeMatch = homeClean.match(/\$[\d,]+\.\d{2}/);
-  obs.homeDollar = homeMatch ? homeMatch[0] : null;
-  obs.homeHasChecking = /Checking…/.test(homeClean);
-  obs.homeMatchesEquity = obs.homeDollar ? absU(toU(obs.homeDollar) - expectedEqU) <= CENT : false;
-
-  // Check Money
-  await kit.go(pg, '/money');
-  await kit.wait(1000);
-  const moneyBody = (await pg.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
-  const moneyMatch = moneyBody.match(/\$[\d,]+\.\d{2}/);
-  obs.moneyDollar = moneyMatch ? moneyMatch[0] : null;
-
-  // Check Activity
-  await kit.go(pg, '/money/activity');
-  await kit.wait(1000);
-  const actBody = (await pg.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
-  obs.activitySnippet = actBody.slice(0, 220);
-  obs.expectedUsd = expectedUsd;
-  return obs;
+function initPerfProbe() {
+  for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
+    if (kind) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
+  const p = (window.__probe = { active: false, last: 0, maxFrame: 0, stalls50: 0, stalls100: 0, stalls250: 0, longTasks: [], at: null, answered: 0, rafAfter: null });
+  const loop = (now) => {
+    if (p.active && p.last > 0) {
+      const dt = now - p.last;
+      if (dt > p.maxFrame) p.maxFrame = dt;
+      if (dt > 50) p.stalls50++;
+      if (dt > 100) p.stalls100++;
+      if (dt > 250) p.stalls250++;
+    }
+    if (p.at !== null && p.rafAfter === null && now >= p.at) p.rafAfter = now - p.at;
+    p.last = now;
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, (e) => { if (p.active && p.at === null) p.at = e.timeStamp; }, true);
+  try {
+    new PerformanceObserver((list) => {
+      for (const one of list.getEntries()) if (p.active) p.longTasks.push(Math.round(one.duration));
+    }).observe({ type: 'longtask' });
+  } catch {}
+  try {
+    new PerformanceObserver((list) => {
+      for (const one of list.getEntries()) if (p.active && p.at !== null && one.startTime >= p.at) p.answered = Math.max(p.answered, one.duration);
+    }).observe({ type: 'event', durationThreshold: 16 });
+  } catch {}
 }
 
-async function reconcileAccount(owner, expectOpts = {}) {
-  const [summary, balances, positions, openOrders, fills, history, departures, arrivals, funding] = await Promise.all([
-    venuePost('/account-summary', owner),
-    venuePost('/balances', owner),
-    venuePost('/positions', owner),
-    venuePost('/open-orders', owner),
-    venuePost('/fills', owner, { since: new Date(0).toISOString() }),
-    venuePost('/order-history', owner),
-    venuePost('/departures', owner).catch(() => []),
-    venuePost('/arrivals', owner).catch(() => []),
-    venuePost('/funding-payments', owner, { since: new Date(0).toISOString() }).catch(() => []),
-  ]);
-
-  const startU = toU(expectOpts.start ?? '10000');
-  const realisedU = fills.reduce((s, f) => s + toU(f.realisedPnl ?? '0'), 0n);
-  const venueFeeU = fills.reduce((s, f) => s + toU(f.venueFee ?? '0'), 0n);
-  const builderFeeU = fills.reduce((s, f) => s + toU(f.builderFee ?? '0'), 0n);
-  const unrealisedU = positions.reduce((s, p) => s + toU(p.unrealisedPnl ?? '0'), 0n);
-  const fundingU = (Array.isArray(funding) ? funding : []).reduce((s, f) => s + toU(f.amount ?? f.payment ?? '0'), 0n);
-  const withdrawnList = (Array.isArray(departures) ? departures : []).filter((d) => d.kind === 'withdrawal' && d.status !== 'failed');
-  // venue-practice departures return amount (= what arrived) + accountFee (= network fee deducted from account)
-  const withdrawnU = withdrawnList.reduce((s, d) => s + toU(d.amount ?? '0') + toU(d.accountFee ?? '0'), 0n);
-  const withdrawnFeesU = withdrawnList.reduce((s, d) => s + toU(d.accountFee ?? '0'), 0n);
-  const depositedList = (Array.isArray(arrivals) ? arrivals : []).filter((a) => a.kind === 'deposit');
-  const depositedU = depositedList.reduce((s, a) => s + toU(a.amount ?? '0'), 0n);
-
-  const expectedEquityU = startU + realisedU - venueFeeU - builderFeeU + fundingU + unrealisedU - withdrawnU + depositedU;
-  const actualEquityU = toU(summary.equity);
-  const diffU = actualEquityU - expectedEquityU;
-
-  const issues = [];
-  if (diffU !== 0n) issues.push('equity_mismatch:actual=' + fmtU(actualEquityU) + ',expected=' + fmtU(expectedEquityU) + ',diff=' + fmtU(diffU));
-  if (actualEquityU < 0n) issues.push('negative_equity:' + fmtU(actualEquityU));
-  if (expectOpts.flat && positions.length !== 0) issues.push('expected_flat_got_' + positions.length);
-  if (expectOpts.noOpenOrders && openOrders.length !== 0) issues.push('expected_0_orders_got_' + openOrders.length);
-  if (expectOpts.flat && openOrders.some((o) => o.trigger && !o.waitsForEntry)) {
-    issues.push('orphan_trigger_while_flat');
+function cyclingLivePrices(page, recording, nowFn) {
+  const subs = new Map();
+  let line = null;
+  let tickCount = 0;
+  const keyOf = (c) => [c.ch, c.market ?? '', c.interval ?? ''].join('|');
+  const firsts = new Map();
+  for (const [k, v] of Object.entries(recording.live)) {
+    firsts.set(k, [...(v.first ?? []), ...(v.next ?? [])]);
   }
-  // Check protection integrity on any open position: every active trigger must be reduceOnly
-  for (const pos of positions) {
-    const posStops = openOrders.filter((o) => o.symbol === pos.symbol && o.trigger && !o.waitsForEntry);
-    for (const st of posStops) {
-      if (!st.reduceOnly) {
-        issues.push('non_reduce_only_trigger:' + pos.symbol + ':' + st.venueOrderId);
+  const sendMsg = (msg) => {
+    const cloned = structuredClone(msg);
+    const t = nowFn();
+    if (cloned.ch === 'marks' && cloned.data) {
+      cloned.data.at = t;
+      if (cloned.data.marks && typeof cloned.data.marks === 'object') {
+        const bump = 1 + Math.sin(tickCount * 0.13) * 0.0012;
+        for (const [sym, val] of Object.entries(cloned.data.marks)) {
+          if (typeof val === 'string' && !Number.isNaN(Number(val))) cloned.data.marks[sym] = (Number(val) * bump).toPrecision(6);
+          else if (val && typeof val === 'object' && typeof val.mark === 'string') val.mark = (Number(val.mark) * bump).toPrecision(6);
+        }
       }
+    } else if (cloned.ch === 'trades' && Array.isArray(cloned.data?.trades)) {
+      for (const tr of cloned.data.trades) {
+        if (typeof tr.at === 'number') tr.at = t;
+        if (typeof tr.t === 'number') tr.t = t;
+        if (typeof tr.id === 'string') tr.id = `${tr.id}-${tickCount}`;
+      }
+    } else if (cloned.ch === 'book' && cloned.data) {
+      if (typeof cloned.data.at === 'number') cloned.data.at = t;
+      if (typeof cloned.data.seq === 'number') cloned.data.seq += tickCount;
+    } else if (cloned.ch === 'candles' && cloned.data) {
+      if (typeof cloned.data.at === 'number') cloned.data.at = t;
     }
-  }
-  const entryOrders = history.filter((h) => !h.order.trigger && !h.order.reduceOnly && h.order.status !== 'rejected');
-  if (expectOpts.maxEntries !== undefined && entryOrders.length > expectOpts.maxEntries) {
-    issues.push('duplicate_entries:' + entryOrders.length + '>' + expectOpts.maxEntries);
-  }
-  if (expectOpts.minEntries !== undefined && entryOrders.length < expectOpts.minEntries) {
-    issues.push('missing_entries:' + entryOrders.length + '<' + expectOpts.minEntries);
-  }
-  if (expectOpts.expectedWithdrawals !== undefined && withdrawnList.length !== expectOpts.expectedWithdrawals) {
-    issues.push('withdrawals_count:' + withdrawnList.length + '!=' + expectOpts.expectedWithdrawals);
-  }
-  const orderIds = history.map((h) => h.order.venueOrderId).filter(Boolean);
-  if (new Set(orderIds).size !== orderIds.length) issues.push('duplicate_venue_order_ids');
-
+    line?.send(JSON.stringify(cloned));
+  };
   return {
-    ok: issues.length === 0,
-    issues,
-    equity: summary.equity,
-    expectedEquity: fmtU(expectedEquityU),
-    diff: fmtU(diffU),
-    free: summary.free,
-    withdrawable: summary.withdrawable,
-    positionsCount: positions.length,
-    openOrdersCount: openOrders.length,
-    fillsCount: fills.length,
-    entriesCount: entryOrders.length,
-    realisedPnl: fmtU(realisedU),
-    fees: fmtU(venueFeeU + builderFeeU),
-    funding: fmtU(fundingU),
-    withdrawn: fmtU(withdrawnU),
-    withdrawnFees: fmtU(withdrawnFeesU),
-    deposited: fmtU(depositedU),
-    withdrawalsCount: withdrawnList.length,
-    depositsCount: depositedList.length,
-    summary,
+    ready: page.routeWebSocket(/\/ws\/stream/, (ws) => {
+      line = ws;
+      subs.clear();
+      ws.onMessage((raw) => {
+        const asked = JSON.parse(String(raw));
+        const keys = (asked.channels ?? []).map(keyOf);
+        if (asked.op === 'subscribe') {
+          const results = asked.channels.map((c, i) => ({ i, ...c, ...(c.market && { symbol: c.market }), ok: true }));
+          ws.send(JSON.stringify({ op: 'ack', for: 'subscribe', id: asked.id, results, receivedAt: nowFn(), sentAt: nowFn() }));
+          for (const k of keys) {
+            subs.set(k, 0);
+            for (const m of recording.live[k]?.first ?? []) sendMsg(m);
+          }
+        } else if (asked.op === 'resync') {
+          for (const k of keys) for (const m of recording.live[k]?.first ?? []) sendMsg(m);
+        } else if (asked.op === 'unsubscribe') {
+          for (const k of keys) subs.delete(k);
+        }
+      });
+      ws.onClose(() => { if (line === ws) line = null; });
+    }),
+    tick(kinds = ['marks', 'book', 'trades', 'candles']) {
+      tickCount++;
+      let sent = 0;
+      for (const k of [...subs.keys()].sort()) {
+        if (!kinds.some((kind) => k.startsWith(`${kind}|`))) continue;
+        const pool = firsts.get(k);
+        if (!pool?.length) continue;
+        const idx = subs.get(k) % pool.length;
+        subs.set(k, idx + 1);
+        sendMsg(pool[idx]);
+        sent++;
+      }
+      return sent;
+    },
   };
 }
 
-const results = [];
-async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = true, size = 'laptop', useInitial = false }, fn) {
-  const t0 = Date.now();
-  const extraCtxs = [];
-  const track = (tr) => { extraCtxs.push(tr); return tr; };
-  try {
-    await resetPrices(coins, ownPrices);
-    const trader = useInitial ? Object.assign(t, { user }) : track(await kit.another(size, id.toLowerCase()));
-    const detail = await fn({ tr: trader, pg: trader.page, owner: trader.user, track });
-    const ms = Date.now() - t0;
-    const checksFailed = detail?.checksFailed ?? [];
-    const recOk = detail?.reconcile?.ok !== false;
-    const passed = recOk && checksFailed.length === 0;
-    const cleanRec = detail?.reconcile ? { ...detail.reconcile, summary: undefined } : null;
-    const record = { id, family, pathGroup, title, ok: passed, ms, checksFailed, reconcile: cleanRec, notes: detail?.notes ?? null, ui: detail?.ui ?? null };
-    results.push(record);
-    print((passed ? 'PASS' : 'FAIL') + ' ' + id + ' [' + family + '] (' + Math.round(ms / 1000) + 's) eq=' + (cleanRec?.equity ?? '?') + ' diff=' + (cleanRec?.diff ?? '?') + ' fills=' + (cleanRec?.fillsCount ?? 0) + ' issues=' + JSON.stringify(cleanRec?.issues ?? []) + ' checksFailed=' + JSON.stringify(checksFailed));
-  } catch (e) {
-    const ms = Date.now() - t0;
-    results.push({ id, family, pathGroup, title, ok: false, ms, error: String(e?.message ?? e).slice(0, 600) });
-    print('ERROR ' + id + ' [' + family + '] (' + Math.round(ms / 1000) + 's): ' + String(e?.message ?? e).slice(0, 350));
-  } finally {
-    for (const tr of extraCtxs) await tr.ctx?.close().catch(() => {});
-    await resetPrices(coins, ownPrices).catch(() => {});
-  }
+async function metricsOf(cdp) {
+  const { metrics } = await cdp.send('Performance.getMetrics');
+  const get = (n) => metrics.find((m) => m.name === n)?.value ?? 0;
+  return {
+    heapMB: Number((get('JSHeapUsedSize') / (1024 * 1024)).toFixed(2)),
+    heapTotalMB: Number((get('JSHeapTotalSize') / (1024 * 1024)).toFixed(2)),
+    nodes: Math.round(get('Nodes')),
+    listeners: Math.round(get('JSEventListeners')),
+    docs: Math.round(get('Documents')),
+    frames: Math.round(get('Frames')),
+    layouts: Math.round(get('LayoutCount')),
+    taskMs: Math.round(get('TaskDuration') * 1000),
+  };
 }
 
+// =========================================================================
+// PART 1: MISSION #4 (10,000 fills + 1,000 open orders)
+// =========================================================================
+async function runMission4() {
+  const heavyRec = buildHeavyRecording();
+  const server = await replay({ dist, recording: heavyRec, now: Date.now, wait: 30 });
+  const browser = await openBrowser(chromium, { args: believes() });
+  const results = [];
+  const resetProbe = (page) => page.evaluate(() => Object.assign(window.__probe, { active: true, last: performance.now(), maxFrame: 0, stalls50: 0, stalls100: 0, stalls250: 0, longTasks: [], at: null, answered: 0, rafAfter: null }));
+  const readProbe = (page) => page.evaluate(() => { window.__probe.active = false; return { ...window.__probe }; });
 
-await runDay({"id":"D082","family":"F9-combined-chaos","pathGroup":"chaos-phone-laptop-lost-cut-tp","title":"Chaos 2: Phone opens ETH long -> Laptop moves stop with lost reply -> 4s cut-line -> real TP exit -> Phone $120 withdrawal","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+  try {
+    // 1. Laptop Desk + Open Orders (1,000) + History (10,000 fills)
+    {
+      const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
+      const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+      const page = await ctx.newPage();
+      const prices = cyclingLivePrices(page, heavyRec, Date.now);
+      await prices.ready;
+      const cdp = await ctx.newCDPSession(page);
+      await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
+      await page.addInitScript(initPerfProbe);
 
-      const checksFailed = [];
-      const phone = track(await kit.sameAt('phone', tr, tr.who));
-      await phone.long('ETH', 1200, { stop: 2850, target: 3200 });
-      let dropped = 0;
-      const h = async (route) => {
-        const res = await route.fetch();
-        if (dropped === 0) { dropped++; return route.abort('connectionreset'); }
-        return route.fulfill({ response: res });
-      };
-      await pg.route('**/api/v1/venue/submit', h);
-      const mv = await front.anotherStop(pg, 'ETH-PERP', '2900', '3120');
-      if ((await front.review(mv)).sends) await front.send(mv);
-      await kit.wait(2500);
-      await pg.unroute('**/api/v1/venue/submit', h);
-      await cutLine(4);
-      await kit.wait(5500);
-      await setPrice('ETH', 3150, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('tp_after_cut_missed');
-      await phone.out(120);
-      await waitWithdrawalDone(owner, 1, 25_000);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
-      return { notes: { dropped }, checksFailed, reconcile };
-    
-});
+      const m0 = await metricsOf(cdp);
+      const t0 = Date.now();
+      await page.goto('/trade/futures', { waitUntil: 'commit' });
+      await page.evaluate(() => { window.__probe.active = true; window.__probe.last = performance.now(); });
+      await page.waitForFunction(() => /Order book/.test(document.body?.innerText ?? '') && /1,000|1000/.test(document.body?.innerText ?? ''), null, { timeout: 60_000 }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 2500));
+      const loadMs = Date.now() - t0;
+      const pr = await readProbe(page);
+      const m1 = await metricsOf(cdp);
+      results.push({ case: 'laptop desk load (10k fills + 1k orders)', wallMs: loadMs, cpuMs: m1.taskMs - m0.taskMs, maxFrameMs: Math.round(pr.maxFrame), stalls100: pr.stalls100, longTaskMax: Math.max(0, ...pr.longTasks), longTaskSum: pr.longTasks.reduce((a, b) => a + b, 0), nodes: m1.nodes, heapMB: m1.heapMB });
 
-await runDay({"id":"D083","family":"F9-combined-chaos","pathGroup":"chaos-sleep-fill-lost-half-tab2-close","title":"Chaos 3: SOL limit fills during sleep -> wake -> lost reply on close half -> Tab2 closes rest -> withdraw $200 & deposit $100 back","coins":["SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+      const deskSteps = [
+        ['Open orders tab (1,000 orders)', { role: 'tab', name: /^Open orders/ }],
+        ['History tab (10,000 fills)', { role: 'tab', name: /^History/ }],
+        ['Positions tab', { role: 'tab', name: /^Positions/ }],
+        ['Switch market ETH', { role: 'button', name: /^ETH\s+1,5/ }],
+        ['Switch back BTC', { role: 'button', name: /^BTC\s+4/ }],
+        ['Type order amount 50', { fill: { role: 'textbox', name: /./, within: 'form' }, text: '50' }],
+      ];
+      for (const step of deskSteps) {
+        prices.tick(['marks', 'book', 'trades']);
+        const b0 = await metricsOf(cdp);
+        await resetProbe(page);
+        const ok = await press(page, step, 'laptop');
+        await new Promise((r) => setTimeout(r, 1500));
+        const p = await readProbe(page);
+        const b1 = await metricsOf(cdp);
+        // If Open orders or History, also test scrolling down 5 pages
+        let scrollMaxFrame = 0;
+        if (/Open orders|History/.test(step[0])) {
+          await resetProbe(page);
+          await page.evaluate(() => {
+            const sc = document.querySelector('.panel.ledger .scroll, .historyTable');
+            if (sc) for (let i = 1; i <= 5; i++) sc.scrollTop = sc.scrollHeight;
+          });
+          await new Promise((r) => setTimeout(r, 800));
+          const sp = await readProbe(page);
+          scrollMaxFrame = Math.round(sp.maxFrame);
+        }
+        results.push({
+          case: `desk: ${step[0]}`,
+          ok,
+          respMs: Math.round(p.answered || p.rafAfter || 0),
+          cpuMs: b1.taskMs - b0.taskMs,
+          maxFrameMs: Math.round(p.maxFrame),
+          scrollMaxFrameMs: scrollMaxFrame,
+          stalls100: p.stalls100,
+          longTaskMax: Math.max(0, ...p.longTasks),
+          longTaskSum: p.longTasks.reduce((a, b) => a + b, 0),
+          nodes: b1.nodes,
+          heapMB: b1.heapMB,
+        });
+      }
+      await ctx.close();
+    }
 
-      const checksFailed = [];
-      await tr.long('SOL', 1200, { limit: 146, stop: 138 });
-      await simulateSleep(pg, 2500, async () => { await setPrice('SOL', 145, 3500); });
-      let dropped = 0;
-      const h = async (route) => {
-        const res = await route.fetch();
-        if (dropped === 0) { dropped++; return route.abort('connectionreset'); }
-        return route.fulfill({ response: res });
-      };
-      await pg.route('**/api/v1/venue/submit', h);
-      const half = front.closeHalf(pg, 'SOL-PERP');
-      if ((await front.review(half)).sends) await front.send(half);
-      await kit.wait(2500);
-      await pg.unroute('**/api/v1/venue/submit', h);
-      const tab2 = await tr.ctx.newPage();
-      await reopenDeskReady({ page: tab2, settle: () => kit.settlePage(tab2) }, 'SOL');
-      const close2 = front.closeAll(tab2, 'SOL-PERP');
-      if (!(await front.review(close2)).sends) throw new Error('tab2 close refused');
-      await front.send(close2);
-      await front.answer(close2);
-      await tab2.close();
-      await tr.out(200);
-      await waitWithdrawalDone(owner, 1, 25_000);
-      await tr.back(100);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
-      return { notes: { dropped }, checksFailed, reconcile };
-    
-});
+    // 2. Laptop Activity (/money/activity) with 10,000 trades
+    {
+      const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
+      const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+      const page = await ctx.newPage();
+      const prices = cyclingLivePrices(page, heavyRec, Date.now);
+      await prices.ready;
+      const cdp = await ctx.newCDPSession(page);
+      await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
+      await page.addInitScript(initPerfProbe);
 
-await runDay({"id":"D084","family":"F9-combined-chaos","pathGroup":"chaos-holdback-orders-multi","title":"Chaos 4: BTC long + ETH long + SOL limit -> holdBack(orders/open, 503) -> letGo -> cancel SOL limit + BTC SL + close ETH + $300 wd","coins":["BTC","ETH","SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+      const m0 = await metricsOf(cdp);
+      const t0 = Date.now();
+      await page.goto('/money/activity', { waitUntil: 'commit' });
+      await page.evaluate(() => { window.__probe.active = true; window.__probe.last = performance.now(); });
+      await page.waitForFunction(() => /Everything that happened|lines/i.test(document.body?.innerText ?? ''), null, { timeout: 60_000 }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 3000));
+      const pr = await readProbe(page);
+      const m1 = await metricsOf(cdp);
+      results.push({ case: 'laptop activity load (10k fills)', wallMs: Date.now() - t0, cpuMs: m1.taskMs - m0.taskMs, maxFrameMs: Math.round(pr.maxFrame), stalls100: pr.stalls100, longTaskMax: Math.max(0, ...pr.longTasks), longTaskSum: pr.longTasks.reduce((a, b) => a + b, 0), nodes: m1.nodes, heapMB: m1.heapMB });
 
-      const checksFailed = [];
-      await tr.long('BTC', 1200, { stop: 58000 });
-      await tr.long('ETH', 900, { stop: 2850 });
-      await tr.long('SOL', 600, { limit: 138, stop: 130 });
-      const hold = await tr.holdBack('orders/open', { fail: 503 });
-      await pg.reload();
-      await kit.wait(3000);
-      await hold.letGo().catch(() => {});
-      await pg.reload();
-      await tr.settle();
-      await reopenDeskReady(tr, 'ETH');
-      await cancelOrderUI(pg, '138');
-      await setPrice('BTC', 57600, 3500);
-      await tr.close('ETH');
-      await tr.out(300);
-      await waitWithdrawalDone(owner, 1, 25_000);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 1 });
-      return { checksFailed, reconcile };
-    
-});
+      // Filter activity by typing "btc" and clicking Trades
+      const actSteps = [
+        ['Activity filter: Trades', { role: 'tab', name: 'Trades' }],
+        ['Activity filter: type "btc"', { fill: { role: 'textbox', name: 'Filter activity' }, text: 'btc' }],
+        ['Activity filter: All', { role: 'tab', name: 'All' }],
+        ['Switch to Home', { role: 'tab', name: 'Home' }],
+        ['Switch to Money', { role: 'tab', name: 'Money' }],
+      ];
+      for (const step of actSteps) {
+        const b0 = await metricsOf(cdp);
+        await resetProbe(page);
+        const ok = await press(page, step, 'laptop');
+        await new Promise((r) => setTimeout(r, 1500));
+        const p = await readProbe(page);
+        const b1 = await metricsOf(cdp);
+        results.push({
+          case: `activity: ${step[0]}`,
+          ok,
+          respMs: Math.round(p.answered || p.rafAfter || 0),
+          cpuMs: b1.taskMs - b0.taskMs,
+          maxFrameMs: Math.round(p.maxFrame),
+          stalls100: p.stalls100,
+          longTaskMax: Math.max(0, ...p.longTasks),
+          longTaskSum: p.longTasks.reduce((a, b) => a + b, 0),
+          nodes: b1.nodes,
+          heapMB: b1.heapMB,
+        });
+      }
+      await ctx.close();
+    }
 
-fs.writeFileSync('/tmp/own_28-results.json', JSON.stringify({
-  batch: "own_28",
-  sha: kit.here.sha,
-  at: new Date().toISOString(),
-  results,
-}, null, 2));
-print('BATCH_SUMMARY own_28: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+    // 3. Phone Activity (/money/activity) with 10,000 trades
+    {
+      const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
+      const ctx = await browser.newContext({ ...SIZES.phone, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+      const page = await ctx.newPage();
+      const prices = cyclingLivePrices(page, heavyRec, Date.now);
+      await prices.ready;
+      const cdp = await ctx.newCDPSession(page);
+      await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
+      await page.addInitScript(initPerfProbe);
+
+      const m0 = await metricsOf(cdp);
+      const t0 = Date.now();
+      await page.goto('/money/activity', { waitUntil: 'commit' });
+      await page.evaluate(() => { window.__probe.active = true; window.__probe.last = performance.now(); });
+      await page.waitForFunction(() => /Made by your trades|All/i.test(document.body?.innerText ?? ''), null, { timeout: 60_000 }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 2500));
+      const pr = await readProbe(page);
+      const m1 = await metricsOf(cdp);
+      results.push({ case: 'phone activity load (10k fills)', wallMs: Date.now() - t0, cpuMs: m1.taskMs - m0.taskMs, maxFrameMs: Math.round(pr.maxFrame), stalls100: pr.stalls100, longTaskMax: Math.max(0, ...pr.longTasks), longTaskSum: pr.longTasks.reduce((a, b) => a + b, 0), nodes: m1.nodes, heapMB: m1.heapMB });
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+  return results;
+}
+
+// =========================================================================
+// PART 2: MISSION #7 (8 simulated hours memory retention)
+// =========================================================================
+async function runMission7() {
+  const rec = readRecording();
+  const clock = { now: rec.at };
+  const server = await replay({ dist, recording: rec, now: () => clock.now, wait: 15 });
+  const browser = await openBrowser(chromium, { args: believes() });
+  const samples = [];
+  let totalTicks = 0;
+  try {
+    const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
+    const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => {
+      for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
+        if (kind) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
+    });
+    const prices = cyclingLivePrices(page, rec, () => clock.now);
+    await prices.ready;
+    await page.clock.install({ time: clock.now });
+    const cdp = await ctx.newCDPSession(page);
+    await Promise.all([cdp.send('Performance.enable'), cdp.send('HeapProfiler.enable')]);
+
+    await page.goto('/trade/futures', { waitUntil: 'commit' });
+    // Advance 10 simulated seconds to stand up cleanly
+    for (let i = 0; i < 20; i++) {
+      clock.now += 500;
+      await page.clock.fastForward(500);
+      totalTicks += prices.tick(['marks', 'book', 'trades']);
+    }
+    const gcAndMeasure = async (hour) => {
+      await cdp.send('HeapProfiler.collectGarbage');
+      await new Promise((r) => setTimeout(r, 100));
+      await cdp.send('HeapProfiler.collectGarbage');
+      await new Promise((r) => setTimeout(r, 100));
+      const m = await metricsOf(cdp);
+      const row = { hour, ...m, totalTicks, apiRequests: server.told.filter((x) => x.kind === 'answer').length };
+      samples.push(row);
+      return row;
+    };
+
+    // Warm up 10 simulated minutes with one room round-trip so lazy chunks are loaded before hour 0 baseline
+    await press(page, ['Home', { role: 'button', name: 'Home' }], 'laptop').catch(() => {});
+    clock.now += 1500; await page.clock.fastForward(1500);
+    await press(page, ['Markets', { role: 'tab', name: 'Markets' }], 'laptop').catch(() => {});
+    clock.now += 1500; await page.clock.fastForward(1500);
+    await press(page, ['Activity', { role: 'tab', name: 'Activity' }], 'laptop').catch(() => {});
+    clock.now += 1500; await page.clock.fastForward(1500);
+    await press(page, ['Home', { role: 'tab', name: 'Home' }], 'laptop').catch(() => {});
+    clock.now += 1500; await page.clock.fastForward(1500);
+    await press(page, ['Desk', { role: 'button', name: 'Open the desk' }], 'laptop').catch(() => {});
+    clock.now += 3000; await page.clock.fastForward(3000);
+    await gcAndMeasure(0);
+
+    // 8 simulated hours
+    for (let hour = 1; hour <= 8; hour++) {
+      // 12 slices of 5 simulated minutes = 60 simulated minutes per hour
+      for (let slice = 0; slice < 12; slice++) {
+        // 6 live bursts per 5-min slice (72 bursts/hr, 576 bursts across 8 hrs)
+        for (let b = 0; b < 6; b++) {
+          clock.now += 50_000;
+          await page.clock.fastForward(50_000);
+          totalTicks += prices.tick(['marks', 'book', 'trades', 'candles']);
+        }
+        // Every 30 simulated minutes: switch market ETH <-> BTC and toggle Open orders / Positions / Home <-> Desk
+        if (slice === 5) {
+          await press(page, ['ETH', { role: 'button', name: /^ETH\s+1,5/ }], 'laptop').catch(() => {});
+          clock.now += 1000; await page.clock.fastForward(1000);
+          totalTicks += prices.tick(['marks', 'book', 'trades']);
+          await press(page, ['BTC', { role: 'button', name: /^BTC\s+4/ }], 'laptop').catch(() => {});
+          clock.now += 1000; await page.clock.fastForward(1000);
+        } else if (slice === 11) {
+          await press(page, ['Home', { role: 'button', name: 'Home' }], 'laptop').catch(() => {});
+          clock.now += 1000; await page.clock.fastForward(1000);
+          await press(page, ['Desk', { role: 'button', name: 'Open the desk' }], 'laptop').catch(() => {});
+          clock.now += 1500; await page.clock.fastForward(1500);
+        }
+      }
+      await gcAndMeasure(hour);
+    }
+    await ctx.close();
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+  // Linear regression slope on hours 1..8 (after initial warm-up)
+  const steady = samples.filter((s) => s.hour >= 1);
+  const slope = (key) => {
+    const n = steady.length;
+    const mx = steady.reduce((a, s) => a + s.hour, 0) / n;
+    const my = steady.reduce((a, s) => a + s[key], 0) / n;
+    const num = steady.reduce((a, s) => a + (s.hour - mx) * (s[key] - my), 0);
+    const den = steady.reduce((a, s) => a + (s.hour - mx) ** 2, 0);
+    return Number((den ? num / den : 0).toFixed(3));
+  };
+  return {
+    samples,
+    summary: {
+      heapH0MB: samples[0]?.heapMB,
+      heapH1MB: samples[1]?.heapMB,
+      heapH8MB: samples.at(-1)?.heapMB,
+      heapDeltaH1toH8MB: Number(((samples.at(-1)?.heapMB ?? 0) - (samples[1]?.heapMB ?? 0)).toFixed(2)),
+      heapSlopeMBPerHr: slope('heapMB'),
+      nodesH1: samples[1]?.nodes,
+      nodesH8: samples.at(-1)?.nodes,
+      nodesSlopePerHr: slope('nodes'),
+      listenersH1: samples[1]?.listeners,
+      listenersH8: samples.at(-1)?.listeners,
+      listenersSlopePerHr: slope('listeners'),
+    },
+  };
+}
+
+const m4 = await runMission4();
+print('\n=== MISSION #4 (10,000 fills + 1,000 open orders) ===');
+for (const r of m4) {
+  print(`${r.case.padEnd(42)} resp=${String(r.respMs ?? r.wallMs).padStart(5)}ms  cpu=${String(r.cpuMs).padStart(5)}ms  frame=${String(r.maxFrameMs).padStart(4)}ms  ltMax=${String(r.longTaskMax).padStart(4)}ms  ltSum=${String(r.longTaskSum).padStart(5)}ms  nodes=${String(r.nodes).padStart(5)}  heap=${r.heapMB}MB`);
+}
+
+const m7 = await runMission7();
+print('\n=== MISSION #7 (8 simulated hours memory retention) ===');
+print(JSON.stringify(m7.summary, null, 2));
+for (const s of m7.samples) {
+  print(`hour ${s.hour}: heap=${s.heapMB}MB (total ${s.heapTotalMB}MB)  nodes=${s.nodes}  listeners=${s.listeners}  docs=${s.docs}  ticks=${s.totalTicks}  api=${s.apiRequests}`);
+}
+
+fs.writeFileSync(path.join(outDir, 'bench47.json'), JSON.stringify({ sha, cpu, mission4: m4, mission7: m7 }, null, 2));
