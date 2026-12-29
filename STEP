@@ -1,15 +1,1 @@
-try { print(await t.long('GOLD', 300, { stop: false })); } catch (e) { print('gold', String(e.message).slice(0,300)); }
-t = await home('phone'); page = t.page;
-await t.go('/money');
-const usd = (s) => Number(s.replace(/[$,]/g, ''));
-let kept = 0, zero = 0; const tops = [];
-for (let i = 0; i < 40; i++) {
-  const txt = await page.locator('body').innerText();
-  const from = txt.indexOf('All your money'); const top = txt.slice(from, txt.indexOf('Coins you can own'));
-  if (/keeps it back/i.test(top)) kept++;
-  if (/kept back[^\n]*\n\$0\.00|keeps it back\n\$0\.00|owe[^\n]*\n\$0\.00/i.test(top)) zero++;
-  tops.push(top.replace(/\n+/g, ' | '));
-  await page.waitForTimeout(1500);
-}
-await t.snap('g-money');
-print('keptLines', kept, 'zeroLines', zero); print(tops[0]); print(tops[39]);
+print((await page.locator('body').innerText()).slice(0,1200));
