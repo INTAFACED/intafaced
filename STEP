@@ -1,10 +1,11 @@
-// Fair same-machine A vs B vs current main startup + cached return + first-files benchmark.
+// Fair same-runner A vs B vs C (3f162a8987) vs D (HEAD) time.mjs benchmark (lit + unlit + Markets/Desktop regression checks + unit tests + first-files guard)
 const { spawnSync } = await import('node:child_process');
 const fs = await import('node:fs');
 const path = await import('node:path');
 
 const A_SHA = '4d6aaa7d016a01bfde6f32490663e543bbb3e991';
 const B_SHA = '62c5b8b0b5b0341424c89467bd19e421c95c89fb';
+const C_SHA = '3f162a8987a68926b3206a1453bd7ca4eb6acd22';
 const REPO_URL = 'https://github.com/INTAFACED/intafaced.git';
 const TMP = process.env.RUNNER_TEMP || '/var/tmp';
 const distDir = (tag) => path.join(TMP, `dist-${tag}`);
@@ -16,13 +17,25 @@ delete cleanEnv.INTAFACED_LOCAL_STACK_BUILD;
 
 function sh(cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 180_000, env: cleanEnv, ...opts });
-  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}):\n${(r.stderr || r.stdout || '').slice(-1500)}`);
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}):\n${(r.stderr || r.stdout || '').slice(-1800)}`);
   return r.stdout;
 }
 
 const cpuModel = fs.readFileSync('/proc/cpuinfo', 'utf8').match(/^model name\s*:\s*(.+)$/m)?.[1]?.trim() ?? 'unknown';
-const C_SHA = sh('git', ['rev-parse', 'HEAD']).trim();
-print(`CPU: ${cpuModel} | A=${A_SHA.slice(0, 10)} B=${B_SHA.slice(0, 10)} C(main)=${C_SHA.slice(0, 10)}`);
+const D_SHA = sh('git', ['rev-parse', 'HEAD']).trim();
+print(`CPU: ${cpuModel} | A=${A_SHA.slice(0, 10)} B=${B_SHA.slice(0, 10)} C=${C_SHA.slice(0, 10)} D=${D_SHA.slice(0, 10)}`);
+
+// 1. Unit tests on D
+sh('pnpm', ['--filter', '@intafaced/customer', 'exec', 'vitest', 'run',
+  'src/next/live/store.test.ts',
+  'src/next/live/services.test.ts',
+  'src/features/trade/venue/shared-read.test.ts',
+  'src/next/frame/last.test.ts',
+  'src/next/frame/last-ways.test.ts',
+  'src/app/boot.test.ts',
+  'src/next/ui/phone/behind-sheet.test.tsx',
+]);
+print('UNIT TESTS D PASS');
 
 function buildCurrent(tag) {
   sh('pnpm', ['--filter', '@intafaced/customer', 'build']);
@@ -31,29 +44,26 @@ function buildCurrent(tag) {
   fs.cpSync('apps/customer/dist', dest, { recursive: true });
 }
 
-// Build C (current main)
-buildCurrent('C');
-const ffC = sh('node', ['apps/customer/deployment/first-files.mjs']);
-print('=== FIRST-FILES C (main) ===\n' + ffC.trim());
+buildCurrent('D');
+const ffD = sh('node', ['apps/customer/deployment/first-files.mjs']);
+print('=== FIRST-FILES D ===\n' + ffD.trim());
 sh('node', ['--test', 'apps/customer/deployment/first-files.node-test.mjs']);
-print('FIRST-FILES GUARD C PASS');
+print('FIRST-FILES GUARD D PASS');
+// Print phone-fast asset size if present
+const fastFiles = fs.readdirSync(path.join(distDir('D'), 'assets')).filter((f) => f.startsWith('phone-fast-'));
+for (const f of fastFiles) {
+  const b = fs.readFileSync(path.join(distDir('D'), 'assets', f));
+  const zlib = await import('node:zlib');
+  const br = zlib.brotliCompressSync(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 10 } }).length;
+  print(`FAST ASSET: ${f} raw=${b.length}B br=${br}B`);
+}
 
-// Build B
-sh('git', ['fetch', '--depth=1', REPO_URL, B_SHA]);
-sh('git', ['checkout', '--force', B_SHA]);
-buildCurrent('B');
-const ffB = sh('node', ['apps/customer/deployment/first-files.mjs']);
-print('=== FIRST-FILES B ===\n' + ffB.trim());
-
-// Build A
-sh('git', ['fetch', '--depth=1', REPO_URL, A_SHA]);
-sh('git', ['checkout', '--force', A_SHA]);
-buildCurrent('A');
-let ffA = '';
-try { ffA = sh('node', ['apps/customer/deployment/first-files.mjs']); } catch (e) { ffA = String(e.message).slice(0, 400); }
-print('=== FIRST-FILES A ===\n' + ffA.trim());
-
-sh('git', ['checkout', '--force', C_SHA]);
+for (const [tag, sha] of [['C', C_SHA], ['B', B_SHA], ['A', A_SHA]]) {
+  sh('git', ['fetch', '--depth=1', REPO_URL, sha]);
+  sh('git', ['checkout', '--force', sha]);
+  buildCurrent(tag);
+}
+sh('git', ['checkout', '--force', D_SHA]);
 
 function runTime(dist, args) {
   const out = sh('node', ['apps/customer/speed/time.mjs', '--dist', dist, '--runs', '1', ...args, '--files'], { timeout: 90_000 });
@@ -74,38 +84,32 @@ function runTime(dist, args) {
 }
 
 const CASES = [
-  { name: 'desktop_first_visit_50_20', args: ['--only', 'laptop first visit', '--line', '50,20'] },
-  { name: 'desktop_desk_50_20', args: ['--only', 'laptop desk', '--line', '50,20'] },
-  { name: 'desktop_home_50_20', args: ['--only', 'laptop home', '--line', '50,20'] },
-  { name: 'phone_home_10_90_3x', args: ['--only', 'phone home', '--line', '10,90', '--slow', '3', '--unlit'] },
-  { name: 'phone_markets_10_90_3x', args: ['--only', 'phone markets', '--line', '10,90', '--slow', '3', '--unlit'] },
-  { name: 'desktop_home_again_50_20', args: ['--only', 'laptop home', '--line', '50,20', '--again'] },
-  { name: 'desktop_desk_again_50_20', args: ['--only', 'laptop desk', '--line', '50,20', '--again'] },
-  { name: 'phone_home_again_10_90_3x', args: ['--only', 'phone home', '--line', '10,90', '--slow', '3', '--unlit', '--again'] },
+  { name: 'phone_home_cold_lit', args: ['--only', 'phone home', '--line', '10,90', '--slow', '3'] },
+  { name: 'phone_home_cold_unlit', args: ['--only', 'phone home', '--line', '10,90', '--slow', '3', '--unlit'] },
+  { name: 'phone_home_return_lit', args: ['--only', 'phone home', '--line', '10,90', '--slow', '3', '--again'] },
+  { name: 'phone_home_return_unlit', args: ['--only', 'phone home', '--line', '10,90', '--slow', '3', '--unlit', '--again'] },
+  { name: 'phone_markets_cold_unlit', args: ['--only', 'phone markets', '--line', '10,90', '--slow', '3', '--unlit'] },
+  { name: 'desktop_home_cold', args: ['--only', 'laptop home', '--line', '50,20'] },
 ];
 
-const med = (arr) => arr.slice().sort((a, b) => a - b)[Math.floor(arr.length / 2)];
+const med = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 const results = {};
-const ROUNDS = 3;
 const ORDERS = [
-  ['A', 'B', 'C'],
-  ['B', 'C', 'A'],
-  ['C', 'B', 'A'],
+  ['A', 'B', 'C', 'D'],
+  ['B', 'C', 'D', 'A'],
+  ['D', 'C', 'B', 'A'],
 ];
-
 for (const c of CASES) {
-  results[c.name] = { A: [], B: [], C: [] };
-  for (let r = 0; r < ROUNDS; r++) {
-    for (const tag of ORDERS[r]) {
-      results[c.name][tag].push(runTime(distDir(tag), c.args));
-    }
+  results[c.name] = { A: [], B: [], C: [], D: [] };
+  for (let r = 0; r < 3; r++) {
+    for (const tag of ORDERS[r]) results[c.name][tag].push(runTime(distDir(tag), c.args));
   }
-  const s = (tag) => {
+  const fmt = (tag) => {
     const a = results[c.name][tag];
-    return `${med(a.map((x) => x.stands))}ms (all=${med(a.map((x) => x.allThere))} w=${med(a.map((x) => x.waits))} rd=${med(a.map((x) => x.readCode))} run=${med(a.map((x) => x.running))} lay=${med(a.map((x) => x.layout))} ans=${med(a.map((x) => x.waitsAns))} ${med(a.map((x) => x.fileKB))}kB/${med(a.map((x) => x.files))}f ${med(a.map((x) => x.apis))}api)`;
+    return `${med(a.map((x) => x.stands))}ms [${a.map((x) => x.stands).join(',')}] (all=${med(a.map((x) => x.allThere))} lcp=${med(a.map((x) => x.lcp))} w=${med(a.map((x) => x.waits))} rd=${med(a.map((x) => x.readCode))} run=${med(a.map((x) => x.running))} lay=${med(a.map((x) => x.layout))} ans=${med(a.map((x) => x.waitsAns))} ${med(a.map((x) => x.fileKB))}kB/${med(a.map((x) => x.files))}f ${med(a.map((x) => x.apis))}api)`;
   };
-  print(`CASE ${c.name}:\n  A : ${s('A')}\n  B : ${s('B')}\n  C : ${s('C')}`);
+  print(`TIME ${c.name}:\n  A: ${fmt('A')}\n  B: ${fmt('B')}\n  C: ${fmt('C')}\n  D: ${fmt('D')}`);
 }
 
-fs.writeFileSync('/tmp/bench-final-main.json', JSON.stringify({ cpuModel, A_SHA, B_SHA, C_SHA, ffA, ffB, ffC, results }, null, 2));
-print('DONE bench-final-main');
+fs.writeFileSync('/tmp/bench-exp-d2-time.json', JSON.stringify({ cpuModel, A_SHA, B_SHA, C_SHA, D_SHA, ffD, results }, null, 2));
+print('DONE bench-exp-d2-time');
