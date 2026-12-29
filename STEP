@@ -1,6 +1,7 @@
 const got = [];
-const on = (r) => { if (/wallet|address/i.test(r.url())) got.push(r.request().method() + ' ' + new URL(r.url()).pathname.replace(/0x[0-9a-fA-F]+/g,'addr') + ' ' + r.status()); };
-page.on('response', on);
+const on = (r) => { if (/client\/rpc|embeddedWallet/i.test(r.url())) got.push(new URL(r.url()).pathname.split('/').pop() + ' ' + String(r.request().postData()).replace(/0x[0-9a-fA-F]+/g, (x) => x.length > 12 ? x.slice(0,10) + '…' : x).slice(0, 220)); };
+page.on('request', on);
 await page.reload(); await page.waitForTimeout(12000);
-page.off('response', on);
-print(got.join('\n') || 'none', 'url ' + page.url());
+await t.go('/home'); await page.waitForTimeout(3000); await t.go('/money'); await page.waitForTimeout(20000);
+page.off('request', on);
+print([...new Set(got)].slice(0, 30).join('\n'));
