@@ -1181,20 +1181,20 @@
     width: 100%;
     border-radius: var(--corner);
   }
-  & .orderAction .cta {
+  & :is(.orderAction .cta, button.primary:is(.long, .short)) {
     font-weight: 600;
     border-radius: var(--r);
     color: var(--act);
     background: color-mix(in srgb, var(--act) 12%, var(--panel));
     box-shadow: var(--action-edge);
   }
-  & .orderAction .cta:enabled:hover {
+  & :is(.orderAction .cta, button.primary:is(.long, .short)):enabled:hover {
     background: color-mix(in srgb, var(--act) 18%, var(--panel));
   }
-  & .orderAction .cta:enabled:active {
+  & :is(.orderAction .cta, button.primary:is(.long, .short)):enabled:active {
     background: color-mix(in srgb, var(--act) 24%, var(--panel));
   }
-  & .orderAction .cta:disabled {
+  & :is(.orderAction .cta, button.primary:is(.long, .short)):disabled {
     color: var(--dim);
     background: var(--quiet);
     box-shadow: none;
@@ -1371,19 +1371,6 @@
       flex: none;
     }
   }
-  /* The last press before an order goes out: which way it goes is read in its word, and seen all along its edge. */
-  & .window .primary:is(.long, .short):enabled {
-    --main-rim: linear-gradient(
-      100deg,
-      color-mix(in srgb, var(--act) 95%, transparent),
-      color-mix(in srgb, var(--act) 58%, transparent) 26%,
-      color-mix(in srgb, var(--act) 48%, transparent) 62%,
-      color-mix(in srgb, var(--act) 85%, transparent)
-    );
-    & .direction {
-      color: var(--act);
-    }
-  }
   /* As in glass.css. */
   & input::selection,
   & textarea::selection,
@@ -1450,8 +1437,6 @@
     padding: 8px 14px;
     border-radius: var(--corner);
     font-weight: 610;
-  }
-  & .primary {
     position: relative;
     --lip: 0px;
   }
