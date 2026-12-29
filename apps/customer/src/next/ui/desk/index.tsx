@@ -5,11 +5,9 @@ import { recordOf, sharedAtStart, useCame } from './parts/shared-link';
 import { useMeant } from './asked';
 import { useSuggestion } from '../../base/command/use-suggestion.ts';
 import { Accounts, AccountGlance } from './parts/Glance';
-import { TicketOptions } from './parts/Preferences';
 import { ActivityNotice } from './parts/ActivityNotice';
 import { LateNews } from './LateNews';
 import { toldOf } from './told';
-import { Switch } from './look';
 import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
 import { later } from '../columns/later.tsx';
@@ -69,7 +67,6 @@ import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
 import { GuestDoor, useVisits } from './parts/TakeOver';
 import { Flow } from './parts/Book';
-import { LookOnly } from './parts/Borrowed';
 import { Watch } from './parts/Markets';
 import { Card, Window } from './card';
 import { AGAIN, useLook, useDeskReader } from './look-up';
@@ -77,7 +74,6 @@ import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
 import { LeftToday } from './Moved';
-import { RecordedBar } from './recorded/Bar';
 import { useRecorded } from './recorded/now';
 import { Times } from './recorded/Times';
 import { recordedOn } from '../../base/recorded';
@@ -85,7 +81,7 @@ import { useOverdue } from './overdue';
 import { ticketDraft } from './waits/typed';
 import { useWake } from '../glass/wake.ts';
 import './desk.css';
-import './commands.css';
+import './search.css';
 import './after/after.css';
 import './look/finish.css';
 import { wholeMissingSays, wholeOf } from '../../base/aside';
@@ -126,6 +122,8 @@ const EditMarginModal = modalLater<ComponentProps<typeof import('./Review').Edit
   import('./Review').then((m) => m.EditMargin),
 );
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
+const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
+const NO_PROPS = {};
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
 function SearchModal({ shut, first, reader }: { shut: () => void; first: string; reader: ReturnType<typeof useDeskReader> }) {
@@ -161,6 +159,8 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
             spellCheck={false}
             value={words === AGAIN ? '' : words}
             onChange={(e) => type(e.target.value)}
+            // What comes out of a chat is read as one idea, also when it came before the search itself.
+            onPaste={() => void (reader.pasted.current = true)}
           />
           <button onClick={shut} aria-label="Close search">
             <kbd>Esc</kbd>
@@ -183,52 +183,7 @@ const SharedTradeModal = modalLater<ComponentProps<typeof import('./parts/Shared
   import('./parts/Shared').then((m) => m.SharedTrade),
 );
 const ListsModal = modalLater<ComponentProps<typeof import('./parts/Lists').Lists>>(() => import('./parts/Lists').then((m) => m.Lists));
-
-function Settings() {
-  const { settings, setSettings, popup } = useShell();
-  const labels: Partial<Record<keyof DeskOptions, string>> = { volume: 'Volume bars', levels: 'Positions and orders on chart' };
-  return (
-    <Card title="Desk settings">
-      {(Object.keys(labels) as (keyof DeskOptions)[]).map((k) => (
-        <Switch key={k} label={labels[k]!} on={settings[k]} change={(on) => setSettings({ ...settings, [k]: on })} />
-      ))}
-      <DeskSize />
-      <div className="spread">
-        <button className="minor" onClick={() => popup('keys')}>
-          Trading keys
-        </button>
-      </div>
-      <TicketOptions />
-      <div className="facts">
-        <Pair name="Search and trade">{keys('mod K')}</Pair>
-        <Pair name="Switch market">↑ ↓</Pair>
-        <Pair name="Review a close">Hold F</Pair>
-        <Pair name="Set a limit">Click a price</Pair>
-      </div>
-    </Card>
-  );
-}
 const useSize = () => useSyncExternalStore(pageSize.watch, pageSize.read);
-/** Here for whoever doesn't know its keys. Where somebody else holds the size of the page there is nothing to change. */
-function DeskSize() {
-  const size = useSize();
-  return size === null ? null : (
-    <div className="spread">
-      Size of the desk
-      <span className="deskSize">
-        <button aria-label="Smaller" onClick={() => pageSize.step(-1)}>
-          <kbd>−</kbd>
-        </button>
-        <button title="Back to the first size" onClick={() => pageSize.step(0)}>
-          {Math.round(size * 100)}%
-        </button>
-        <button aria-label="Bigger" onClick={() => pageSize.step(1)}>
-          <kbd>=</kbd>
-        </button>
-      </span>
-    </div>
-  );
-}
 function AccountBox() {
   const p = usePlug(),
     s = useFeed(p.account),
@@ -368,6 +323,12 @@ function Mode() {
     )
   );
 }
+const LookOnly = later<object>(() => import('./parts/LookOnly').then((m) => m.LookOnly));
+/** Whose account this is, when it is a borrowed one. Until that line is here it says "View only" and leads out all the same. */
+function Whose() {
+  const way = LookOnly.useWay(true);
+  return way.is ? createElement(way.is) : <Mode />;
+}
 /** Something happened that they haven't read: a dot at the way to it. One that can't wait is told apart by its shape and its words too. */
 function NewHere({ inbox }: { inbox: NonNullable<Plug['daily']>['inbox'] }) {
   const box = val(useFeed(inbox));
@@ -401,7 +362,7 @@ function Top() {
       </button>
       <nav>
         {recorded ? (
-          <RecordedBar now={recorded} />
+          <recorded.Bar now={recorded} />
         ) : (
           <>
             <DeskBar />
@@ -419,7 +380,7 @@ function Top() {
         <kbd>K</kbd>
       </button>
       <div className="status">
-        {p.borrowed ? <LookOnly /> : <Mode />}
+        {p.borrowed ? <Whose /> : <Mode />}
         {/* The words beside it say whose account this is. */}
         <button
           aria-label={p.borrowed ? 'Account details' : 'Trading account'}
@@ -904,10 +865,11 @@ function WorkspaceApp({
     else if (what) popup(what);
   }, [seat, popup]);
   useEffect(() => {
-    // Once the desk is open and settled, warm Review and Search so Enter and ⌘K open with 0 ms wait (never fetched on Home).
+    // Once the desk is open and settled, warm Review, Search and the settings so Enter, ⌘K and the gear open with 0 ms wait (never fetched on Home).
     const t = setTimeout(() => {
       ReviewModal.near();
       CommandsModal.near();
+      SettingsModal.near();
     }, 400);
     return () => clearTimeout(t);
   }, []);
@@ -944,7 +906,7 @@ function WorkspaceApp({
               </Card>
             )}
             {modal === 'search' && <SearchModal shut={shutModal} first={command} reader={reader} />}
-            {modal === 'settings' && <Settings />}
+            {modal === 'settings' && <SettingsModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
             {modal === 'keys' && <Keys />}
             {modal === 'keyGuide' && <KeyGuide />}

@@ -17,12 +17,13 @@ import {
   type SetStateAction,
 } from 'react';
 import { around } from '../../base/around.ts';
-import { isSearchKey } from '../../base/desk-entry.ts';
+import { isSearchKey, type Entry } from '../../base/desk-entry.ts';
 import { cap, isApple } from '../../base/keys.ts';
 import { pageSize } from '../../base/size.ts';
 import { away } from '../../base/windows.ts';
 import { calm, deskComes, deskHere, grows, stands } from './grow.ts';
 import { fresh, type Prices } from './fresh.ts';
+import { heldIn, holds, types, type Held, type Typed } from './held.ts';
 import { says } from './says.ts';
 import { again, comes, fails, film, forget, offered, only } from './film.ts';
 import { ahead, answers, carries, enters, grows as opensWide, type Ahead as Soft, type Way } from './entrance.ts';
@@ -44,6 +45,8 @@ const [W, H] = [1060, 722],
 const ENDS_MS = 130;
 /** So long nobody wonders where their desk is. Then the window says it. */
 const SAYS_MS = 400;
+/** Whoever types waits for the line and not for their desk, which goes on filling up behind it. */
+const TYPES_MS = 400;
 /** So long nobody is kept waiting for a film: then all of its words are there to read. It still begins the moment it is here. */
 const PATIENCE_MS = 3_500,
   /** After so long its finished picture stands there too. */ GIVES_UP_MS = 20_000,
@@ -500,8 +503,14 @@ const Plays = (): JSX.Element => (
     <path d="M3.5 2v8l6-4z" />
   </svg>
 );
-/** `own`: somebody is signed in, so what asks about their own trades has an answer. `prices`: what the examples to press are worked out from. */
-export default function Around({ own = false, prices }: { own?: boolean; prices?: Prices }): JSX.Element {
+/** One letter, whichever keys it takes on their keyboard: AltGr on Windows and Option on a Mac write letters too. */
+const writes = (e: KeyboardEvent): boolean =>
+  [...e.key].length === 1 && !e.metaKey && (e.getModifierState('AltGraph') || (!e.ctrlKey && (!e.altKey || isApple())));
+/**
+ * `own`: somebody is signed in, so what asks about their own trades has an answer. `prices`: what the examples to press are worked out from. `entry`: what they
+ * typed for the search before any of this stood.
+ */
+export default function Around({ own = false, prices, entry }: { own?: boolean; prices?: Prices; entry?: Entry | null }): JSX.Element {
   const is = useSyncExternalStore(around.watch, around.read),
     big = useSyncExternalStore(watchSize, large),
     page = useSyncExternalStore(watchSize, pageIs),
@@ -561,9 +570,27 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
   const living = useRef<ReturnType<typeof stands> | null>(null),
     [theirs, standsThere] = useState(false),
     stoodAt = useRef(0);
-  const lives = useCallback(async (): Promise<HTMLElement | null> => {
-    const desk = await deskComes(),
+  /** What they type for the search line, until it stands. */
+  const held = useRef<Held | null>(null),
+    /** Counts what asked for the line, so that only the last one gets it. */ asked = useRef(0);
+  /** They want something else now: no line comes, and nothing they typed comes later. */
+  const lets = useCallback(() => {
+    asked.current += 1;
+    held.current?.off();
+    held.current = null;
+  }, []);
+  /** All they typed, once: the line writes it from here on. */
+  const hands = useCallback((): Typed => {
+    const all = held.current?.read() ?? types('');
+    held.current?.off();
+    held.current = null;
+    return all;
+  }, []);
+  useEffect(() => lets, [lets]);
+  const lives = useCallback(async (still: () => boolean): Promise<HTMLElement | null> => {
+    const desk = await deskComes(held.current ? TYPES_MS : undefined),
       slot = films.current;
+    if (!still()) return null;
     if (!desk || !slot || around.read() !== 'open' || slot.closest('[inert]')) return null;
     living.current ??= stands(
       desk,
@@ -576,15 +603,26 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
     standsThere(true);
     return desk;
   }, []);
+  /** One of the examples, or the empty line with what they type themselves. */
   const tries = useCallback(
     async (words: string) => {
-      const now = at;
-      if ((await lives()) && here.current === now) {
-        const example = told?.tries?.find((one) => one.words === words);
-        says(example ? fresh(example, prices) : words, () => glass.current?.focus({ preventScroll: true }), example?.pasted);
-      }
+      if (words) lets();
+      const now = at,
+        mine = (asked.current += 1),
+        still = (): boolean => asked.current === mine && here.current === now;
+      const desk = await lives(still);
+      await held.current?.whole();
+      if (!still()) return;
+      if (!desk) return lets();
+      const example = told?.tries?.find((one) => one.words === words);
+      says(
+        example ? fresh(example, prices) : words,
+        () => glass.current?.focus({ preventScroll: true }),
+        example?.pasted,
+        words ? undefined : hands,
+      );
     },
-    [at, told, lives, prices],
+    [at, told, lives, prices, lets, hands],
   );
   /** The place that the next page grows from, for whoever goes on from the finished picture. */
   const grown = useRef<Try['at'] | 'at once' | null>(null);
@@ -597,6 +635,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
   }, []);
   /** The film goes on from another step. False: there is none. */
   const steps = (by: 1 | -1): boolean => {
+    lets();
     const goesOn = hand.current?.step(by) ?? false;
     if (goesOn) filmComes();
     return goesOn;
@@ -621,6 +660,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
   /** The desk takes its place, from wherever they are. */
   const goes = useCallback(async () => {
     if (around.read() !== 'open' || opens) return;
+    lets();
     open(true);
     const desk = await deskComes(),
       from = (films.current?.closest('[inert]') ? null : films.current) ?? glass.current;
@@ -632,6 +672,8 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
       await new Promise((ok) => setTimeout(ok, ENDS_MS));
       if (around.read() !== 'open') return;
     }
+    // They asked for the search meanwhile. It opens on their desk.
+    if (held.current) says('', () => desk.querySelector<HTMLElement>('.topbar .search')?.focus({ preventScroll: true }), false, hands);
     around.leaves();
     living.current?.();
     living.current = null;
@@ -641,7 +683,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
       lost = !now || now === document.body || !!root.current?.contains(now);
     around.over();
     if (lost) desk.querySelector<HTMLElement>('.topbar .search')?.focus({ preventScroll: true });
-  }, [opens, at]);
+  }, [opens, at, lets, hands]);
   const opensFrom = (): Try['at'] | 'at once' | null => {
     const from = grown.current;
     grown.current = null;
@@ -651,14 +693,16 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
   const on = useCallback(() => {
       // A second press on “Continue” is not yet one on “Open my desk”.
       if (at >= PAGES.length) return void (goesTo || under !== null || goes());
+      lets();
       const rests = !goesTo && !living.current && hand.current?.rests();
       grown.current = (rests && PAGES[at - 1]?.opens) || null;
       turnTo(at + 1);
-    }, [at, goesTo, under, goes]),
+    }, [at, goesTo, under, goes, lets]),
     back = useCallback(() => {
+      lets();
       grown.current = null;
       turnTo(Math.max(0, at - 1));
-    }, [at]);
+    }, [at, lets]);
 
   // Nothing in that desk hears a press while the window is open, so the desk hears it for all of them, and opens. Not the second one of a double press on an
   // example, which was meant for that.
@@ -683,8 +727,18 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
   useEffect(() => {
     if (goesTo || !asksThere.current) return;
     asksThere.current = false;
-    if (at === TRIED) void tries('');
+    if (at === TRIED && held.current) void tries('');
   }, [at, goesTo, tries]);
+  /** From here on every key is the line's. It opens on the page where it can be tried, or on their desk if that is on its way. */
+  const searches = (first: Typed): void => {
+      held.current = holds(glass.current!, first, lets);
+      if (came.current) leads();
+    },
+    leads = (): void => {
+      if (opens) return;
+      if (at === TRIED && !goesTo) void tries('');
+      else toLine();
+    };
 
   // The small window opens into the large one, and closes into it again.
   const was = useRef(small),
@@ -721,20 +775,22 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
   }, [at]);
   const came = useRef(false);
   const keys = useEffectEvent((e: KeyboardEvent) => {
-    if (!came.current || around.read() !== 'open' || e.isComposing || document.querySelector('dialog[open]')) return;
-    const tried = !goesTo && !small && told?.tries;
-    // “Press it anywhere” holds on every page.
-    if (!small && isSearchKey(e)) {
+    if (held.current) return held.current.hears(e);
+    if (around.read() !== 'open' || e.isComposing || document.querySelector('dialog[open]')) return;
+    // “Press it anywhere” holds on every page, on the welcome too, and never is it the browser's own.
+    if (isSearchKey(e)) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      return tried ? void tries('') : toLine();
+      return searches(types(''));
     }
+    if (!came.current) return;
+    const tried = !goesTo && !small && told?.tries;
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
     // Their first letter already belongs to the line.
-    if (tried && plain && e.key.length === 1 && /\S/.test(e.key)) {
+    if (tried && !opens && writes(e) && /\S/.test(e.key)) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      return void tries(e.key);
+      return searches(types(e.key));
     }
     const rtl = getComputedStyle(root.current!).direction === 'rtl',
       way = { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 }[e.key];
@@ -769,14 +825,18 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
     came.current = true;
     root.current!.style.visibility = '';
     const ahead = around.ahead(),
+      typed = heldIn(ahead) ?? (entry?.searching() ? types(entry.words()) : null),
       pressed = around.takesOver();
-    glass.current?.focus({ preventScroll: true });
-    if (pressed === 'on') on();
-    else if (pressed === 'skip') {
+    entry?.cancel();
+    if (!held.current) glass.current?.focus({ preventScroll: true });
+    if (pressed === 'skip') {
       // The picture before it has said so for a while.
       if (ahead?.dataset['says']) isLong(true);
       void goes();
-    }
+      if (typed) held.current = holds(glass.current!, typed, lets);
+    } else if (typed) searches(typed);
+    else if (held.current) leads();
+    else if (pressed === 'on') on();
   });
   // Where the picture before the app is still on its way in, the window takes its place once that rests. Opened from their own desk, it comes in the same way.
   const comesIn = useEffectEvent((): (() => void) => {
@@ -990,6 +1050,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
                         key={step.title}
                         type="button"
                         onClick={() => {
+                          lets();
                           hand.current?.from(step.from);
                           filmComes();
                         }}

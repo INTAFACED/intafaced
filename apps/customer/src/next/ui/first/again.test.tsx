@@ -2,17 +2,20 @@
 /** Home opened again over a copy. TEST figures. */
 import { act, useContext, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
 import type { Account, Known, Live, Plug, Position } from '../../plug.ts';
 import type { Copied, CopyPart, Found } from '../../plug/copy.ts';
 import { HouseIs, useOpen, type House } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
 import { Opens, useOpens } from '../phone/opens.ts';
-import { Around, CostliestTenMinutes, FirstHome, ReadLine } from './book.tsx';
+import { Around, CostliestTenMinutes, ReadLine } from './book.tsx';
+import { FirstHome, Reading } from './reading.tsx';
 import type { First } from './entry.ts';
 import { askedSource, endReplay } from '../../base/replay-of.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// What shows a read account comes with the first one. These tests are about what stands there then.
+beforeAll(() => Reading.prefetch());
 const partial = <T,>(some: Partial<T>): T => some as T;
 const HOUR = 3_600_000,
   READ = Date.now() - 2 * HOUR,

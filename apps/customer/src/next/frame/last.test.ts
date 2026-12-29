@@ -233,6 +233,103 @@ it("covers the phone's page until that is as full, however long it is", async ()
   expect(picture()).toBeNull();
 });
 
+/** Their last Home on the phone, with a head, a hero and two cards that move each other, over the real one. */
+const STRIPS: Shown['foot'][] = [
+  [0, 0.1, 1, 0.3],
+  [0, 0.4, 1, 0.2],
+  [0, 0.6, 1, 0.2],
+];
+const phoneOf = async (cards: [words: string, y: number, h?: number][]) => {
+  document.getElementById('root')!.innerHTML =
+    `<div class="ph"><div class="page"><canvas class="pool" width="1"></canvas><div class="home" data-at="0,0,1,2.4"><header class="top"></header>${cards
+      .map(([words, y, h]) => `<section data-at="0,${y},1,${h ?? 0.2}">${words}</section>`)
+      .join('')}</div></div></div>`;
+  await vi.advanceTimersByTimeAsync(60);
+};
+const covers = () => STRIPS.map((at) => !!picture()?.style.clipPath.includes(shape([at]).slice('polygon('.length, -1)));
+const phoneStood = async () => {
+  sizeAhead('home');
+  const words = [40, 100, 100];
+  localStorage.setItem(
+    nameOf(ANN).replace('last-', 'home-'),
+    JSON.stringify({
+      at: Date.now(),
+      sign: `phone ${size()}`,
+      boxes: [
+        {
+          is: '.home',
+          at: [0, 0.1, 1, 0.7],
+          words: 240,
+          inks: 0,
+          long: true,
+          cards: STRIPS.map((at, i) => ({ is: `.home > :nth-child(${i + 2})`, at, stood: at, words: words[i], inks: 0 })),
+        },
+      ],
+      foot: [0, 0, 1, 0.1],
+      in: ['store', '/last-picture/home'],
+    }),
+  );
+  await open('phone')(ANN);
+};
+const of = (n: number) => '7'.repeat(n);
+// Catches: a whole phone that stays an old picture because one card at its lower edge is still being read (#19963).
+it('uncovers each card of the phone as soon as that one is there, whatever a lower one still reads', async () => {
+  await phoneStood();
+  await phoneOf([
+    [of(40), 0.1, 0.3],
+    [`${of(100)}<b>…</b>`, 0.4],
+    [of(100), 0.6],
+  ]);
+  expect(covers()).toEqual([false, true, false]);
+  document.querySelector('.home b')!.remove();
+  await vi.advanceTimersByTimeAsync(20);
+  expect(picture()).toBeNull();
+});
+// Catches: a hero whose curve or a sentence is still to come, seen without it; and a card that stands somewhere else, cut through by the edge of an old one.
+it('keeps a card of the phone covered while a part of it is missing or it stands elsewhere, until all of them are there', async () => {
+  await phoneStood();
+  await phoneOf([
+    [of(33), 0.1, 0.3],
+    [of(100), 0.45],
+    [`${of(100)}<b>…</b>`, 0.65],
+  ]);
+  expect(covers()).toEqual([true, true, true]);
+  // Less to say than last time, and further down: that is how it is today.
+  document.querySelector('.home b')!.remove();
+  await vi.advanceTimersByTimeAsync(20);
+  expect(picture()).toBeNull();
+});
+// Catches: live figures that wait behind the picture for the graphics chip, and an empty black canvas, or words on nothing, where they come out before that.
+it('shows the live figures on flat cards until their glass is drawn', async () => {
+  const waits: (() => void)[] = [];
+  await phoneStood();
+  vi.stubGlobal('requestAnimationFrame', (draw: () => void) => void waits.push(draw));
+  const next = async () => {
+    for (const draw of waits.splice(0)) draw();
+    await vi.advanceTimersByTimeAsync(1);
+  };
+  let done = false;
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    fenceSync: () => ({}),
+    flush: () => {},
+    isContextLost: () => false,
+    SIGNALED: 1,
+    getSyncParameter: () => (done ? 1 : 0),
+  } as never);
+  const flat = () =>
+    [...document.querySelectorAll('head > style')].some((one) => /\.pool\{visibility:hidden\}[^]*\.pane/.test(one.textContent!));
+  await phoneOf([
+    [of(40), 0.1, 0.3],
+    [of(100), 0.4],
+    [of(100), 0.6],
+  ]);
+  for (let n = 0; n < 5; n += 1) await next();
+  expect([picture(), flat()]).toEqual([null, true]);
+  done = true;
+  await next();
+  expect(flat()).toBe(false);
+});
+
 // Catches: a curve or a figure that goes and comes back, because the picture left while the real Home was still reading it. And one that stays to its end over a
 // Home where everything is there.
 it.each<[string, string, boolean]>([

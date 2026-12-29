@@ -1,4 +1,4 @@
-import { useReading } from '../first/book.tsx';
+import { useReading } from '../first/reading.tsx';
 /**
  * The markets on Home that aren't this person's own already. Each says why it stands there: something of theirs waits in it, they follow it, it moves
  * far more than it usually does, or it is how the wider world does. Who owns nothing yet sees what $10 would have become.

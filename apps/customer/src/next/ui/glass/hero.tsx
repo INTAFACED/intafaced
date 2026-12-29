@@ -2,7 +2,7 @@
  * Everything you have, and the line that runs through it. Left of now it is a time, right of now a move of every price at once. The other panes
  * follow it: they say what was then, or what would be.
  */
-import { useCopiedAt } from '../first/book.tsx';
+import { useCopiedAt } from '../first/reading.tsx';
 import { useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { isWithout } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';

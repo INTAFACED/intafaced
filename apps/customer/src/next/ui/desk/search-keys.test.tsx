@@ -13,14 +13,15 @@ import { useDeskEvents, useShell } from './core.tsx';
 const files = vi.hoisted(() => {
   let come = () => {};
   const here = new Promise<void>((ok) => (come = ok));
-  return { here, come: () => come(), opened: [] as string[] };
+  return { here, come: () => come(), opened: [] as string[], pasted: [] as boolean[] };
 });
 vi.mock('./Commands', async () => {
   await files.here;
   const { Window } = await import('./card.tsx');
   return {
-    Commands: ({ initial }: { initial: string }) => {
+    Commands: ({ initial, pasted }: { initial: string; pasted: { current: boolean } }) => {
       files.opened.push(initial);
+      files.pasted.push(pasted.current);
       return (
         <Window title="Search" kind="ink" close={() => {}}>
           <input role="combobox" defaultValue={initial} />
@@ -138,6 +139,7 @@ beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
   files.opened.length = 0;
+  files.pasted.length = 0;
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
@@ -210,8 +212,11 @@ test('its own window takes over what was typed', async () => {
   await show();
   await act(async () => void press('k', { ctrlKey: true }));
   await type('sol');
+  // Some of it came out of a chat, and is read as one idea there too.
+  await act(async () => void field()!.dispatchEvent(new Event('paste', { bubbles: true })));
   files.come();
   await vi.waitFor(() => act(async () => expect(files.opened).toContain('sol')));
+  expect(files.pasted).not.toContain(false);
   await type(' s');
   expect(field()?.value).toBe('sol s');
   quiet();
