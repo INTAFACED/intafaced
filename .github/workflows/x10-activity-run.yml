@@ -15,12 +15,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 20
       - uses: ./.github/actions/node-modules
       - run: |
           pnpm exec turbo run build --filter=@intafaced/customer
           mkdir -p dists && cp -r apps/customer/dist dists/after
-          git diff HEAD~1 HEAD -- apps/customer/src | git apply -R
+          git diff 3f162a8987a68926b3206a1453bd7ca4eb6acd22 HEAD -- apps/customer/src | git apply -R
           pnpm exec turbo run build --filter=@intafaced/customer
           cp -r apps/customer/dist dists/before
           git checkout -q -- apps/customer/src
