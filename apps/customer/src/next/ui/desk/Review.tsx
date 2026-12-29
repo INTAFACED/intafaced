@@ -567,7 +567,8 @@ function Confirm({
                 )}
               </Pair>
             )}
-            {d.stop !== 'none' && since('stop')}
+            {/* Only under a stop that stands here: under a target alone it would be a loss that nobody named. */}
+            {(stays || (at !== 'keep' && at !== 'none')) && since('stop')}
             {other && (
               <Pair name={other.label(price(other.price))}>
                 <span className={tone(other.makes)}>{makes(other.makes)}</span>
