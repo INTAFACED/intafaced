@@ -1,0 +1,15 @@
+// Trades until what is free ends in half a cent or more: only there did the old rounding say a cent too much.
+const exact = () => page.evaluate(() => [...document.querySelectorAll('data')].find((e) => e.parentElement?.closest('div,p,li')?.textContent.startsWith('Available'))?.value);
+let free = '';
+for (const [coin, usd] of [['BTC', 1000], ['SOL', 300], ['ETH', 400], ['SOL', 170], ['ETH', 230], ['BTC', 700], ['SOL', 90]]) {
+  await t.long(coin, usd);
+  await page.waitForTimeout(700);
+  free = (await exact()) ?? '';
+  if (Number((free.split('.')[1] ?? '').padEnd(3, '0')[2]) >= 5) break;
+}
+print('EXACTLY FREE', free);
+await t.close('BTC', { half: true, hold: true, send: false });
+print('GLASS REVIEW', JSON.stringify((await page.locator('body').innerText()).replace(/\s+/g, ' ').match(/(All of it|Free to use|Set aside) .{0,40}/g)));
+await t.snap('glass-review');
+print('ASK', await t.ask('how much can i withdraw'));
+await t.both('/money');
