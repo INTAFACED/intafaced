@@ -265,8 +265,8 @@ export function kept<F extends object, R>(work: (from: F) => R, sides = 1): (fro
 }
 
 const steps = new Set<() => void>();
-/** No single stretch of work that nobody waits for keeps the page from answering a hand for longer. */
-const STRETCH_MS = 8;
+/** After so long the page gets to answer a hand and to draw before the next part. Shorter ones would leave every part a picture to wait for. */
+const STRETCH_MS = 30;
 /**
  * Works out what is watched and takes long, one after the other, each in a moment of its own, and then goes on. So that the telling after it finds
  * everything ready. Nobody hears of a value before that; who asks in between gets the one of now, as always.

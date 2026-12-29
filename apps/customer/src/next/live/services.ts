@@ -92,7 +92,7 @@ let tellingHeard: ReturnType<typeof setTimeout> | undefined;
 let restsUntil = -Infinity;
 function tellHeard() {
   tellingHeard = undefined;
-  longWaits = false;
+  [longWaits, worksAhead] = [false, false];
   const from = performance.now();
   try {
     for (const tell of heard) {
@@ -106,15 +106,21 @@ function tellHeard() {
     if (heard.size > 0) tellSoon();
   }
 }
-// what takes long is worked out at once, also while the page rests: a picture drawn in between would otherwise wait for all of it
-const tellSoon = () =>
-  void (tellingHeard ??= setTimeout(() =>
-    aheadThen(() => {
-      const rests = restsUntil - performance.now();
-      if (rests > 0) tellingHeard = setTimeout(() => aheadThen(tellHeard), rests);
-      else tellHeard();
-    }),
-  ));
+let worksAhead = false;
+/** With a long list what takes long is worked out first, and at once: a picture that is drawn while the page rests would otherwise wait for all of it. */
+const workAhead = () =>
+  aheadThen(() => {
+    const rests = restsUntil - performance.now();
+    if (rests > 0) tellingHeard = setTimeout(() => aheadThen(tellHeard), rests);
+    else tellHeard();
+  });
+function tellSoon() {
+  if (longWaits && !worksAhead) {
+    worksAhead = true;
+    clearTimeout(tellingHeard);
+    tellingHeard = setTimeout(workAhead);
+  } else tellingHeard ??= setTimeout(tellHeard, Math.max(0, restsUntil - performance.now()));
+}
 /**
  * One message often brings several answers: what an account is worth, its trades and its coins. The first of them that was told had everything counted that
  * stands on any of them, and so did the second and the third. Now they are told together, and that counts once. After a telling the page has as long for

@@ -147,7 +147,7 @@ for (let r = 0; r < +rounds; r++)
       };
       const n = `${browser} ${size} ${path.basename(D[i])}`;
       (all[n] ??= []).push(one);
-      (finals[size] ??= new Set()).add(d.whole.replace(/\s+/g, ' '));
+      ((finals[size] ??= {})[d.whole.replace(/\s+/g, ' ')] ??= []).push(path.basename(D[i]));
       console.log(
         n.padEnd(28),
         JSON.stringify(one),
@@ -165,7 +165,33 @@ for (const [n, a] of Object.entries(all).sort())
     ' runs',
     a.length,
   );
-for (const [size, set] of Object.entries(finals))
-  console.log(`${size}: ${set.size} different final pages`, set.size > 1 ? [...set].map((x) => x.slice(0, 300)).join('\n') : '');
+for (const [size, set] of Object.entries(finals)) {
+  const [first, ...rest] = Object.entries(set);
+  console.log(
+    `${size}: ${rest.length + 1} different final pages`,
+    Object.values(set)
+      .map((of) => of.join(','))
+      .join(' | '),
+  );
+  for (const [text] of rest) {
+    const [a, b] = [first[0].split(' '), text.split(' ')];
+    let k = 0;
+    while (a[k] === b[k]) k += 1;
+    let end = 1;
+    while (a.at(-end) === b.at(-end)) end += 1;
+    console.log(
+      '  differ:',
+      a
+        .slice(k - 3, a.length - end + 2)
+        .join(' ')
+        .slice(0, 200),
+      '=>',
+      b
+        .slice(k - 3, b.length - end + 2)
+        .join(' ')
+        .slice(0, 200),
+    );
+  }
+}
 await Promise.all(servers.map((s) => s.close()));
 process.exit(0);
