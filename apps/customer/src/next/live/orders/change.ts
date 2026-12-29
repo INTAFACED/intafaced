@@ -98,7 +98,7 @@ export function planChange(draft: Change, f: Facts): Planned {
     ...(samePrice ? [] : [`from ${shown(order.price)} to ${shown(price)}`]),
     ...(size === total ? [] : [`from ${shown(order.amount)} to ${shown(str(size))} ${coin}`]),
   ].join(', and ');
-  const change = `Change your ${coin} order to ${order.side}: ${says}.`;
+  const change = `Change your ${coin} order to ${order.side}${size === total ? ` ${shown(str(size))} ${coin}` : ''}: ${says}.`;
   const steps: Step[] = [
     { ...cancelStep(f, [id], `The old order at ${shown(order.price)} is cancelled.`, false), mustCancel: true },
     {

@@ -136,9 +136,11 @@ const MORE = /\b(?:more|another|new|add\w*|extra|mehr|noch|neue\w*|weitere\w*|na
 const THEIRS =
     /\b(?:my|mine|mein\w*|the (?:one|trade|position|coins?|winners?|losers?|long|short)|same|again|wieder|noch ?mals?|gleiche\w*|selbe\w*|dasselbe|last|letzte\w*|yesterday\w*|gestern\w*|\w+est|\w+ste[nmrs]?|previous|back in|back into|zuruck|more|mehr|add\w*|nach\w*|dazu|double|verdoppel\w*)\b/,
   POINTS = /\b(?:this|that|it|here|dies\w*|das|den|hier|davon|es)\b/;
+/** What a trade has made. */
+const GAINED = /\b(?:profits?|gains?|winnings|gewinn\w*)\b/;
 const FREE = /\b(?:free|frei\w*|available|verfugbar\w*|cash|left|leftover|rest\w*|spare|ubrig\w*|unused)\b/,
   /** "What isn't tied up", "was nicht schon verkauft wird". */
-  UNTIED = /\b(?:not|nicht|(?:is|are|does|do) ?n ?t|kein\w*|except|ausser|besides)\b/,
+  UNTIED = /\b(?:not|nicht|ned|net|nit|(?:is|are|does|do) ?n ?t|kein\w*|except|ausser|besides)\b/,
   WHOLE = /\b(?:all|everything|entire|whole|full|alle\w*|ganz\w*|komplett\w*|gesamt\w*|voll\w*|rest\w*|complete\w*|total\w*)\b/;
 /** Whoever gets themselves three shares wants them to rise. */
 const GETS = /\b(?:buy|kauf\w*|hol\w*|get me|grab|pick up|besorg\w*)\b/;
@@ -419,7 +421,7 @@ function sized(r: Reading, o: SayOrder, v: Amount): void {
   if (!t && !part && from.length === 1 && FRACTIONS.some(([re, is]) => re.test(words.said) && is.split(' ').some((x) => parse(x) === v)))
     ask(how);
   // A sum of the account is no amount they named, unless they speak of what they have.
-  if (!SAME.test(words.said) && !from.some((x) => told(r, x))) ask(how);
+  if (!SAME.test(words.said) && !from.some((x) => told(r, x)) && !gained(r, v)) ask(how);
   if (!t || others.length || !o.size_is || part || t.of === 'percent') return part || t?.of !== 'percent' ? undefined : ask(how);
   if (o.size_is === 'units') return t.money === 'dollars' ? ask(how) : undefined;
   if (t.of === 'units' && t.money === null) ask(how);
@@ -434,10 +436,33 @@ function sized(r: Reading, o: SayOrder, v: Amount): void {
     !t.own &&
     callsOf((name.perp ?? name.coin)!).some((c) =>
       [' ', ' of my ', ' von meine[nmr]? '].some((x) => new RegExp(`^${x}${plain(c)} `).test(after)),
-    )
+    ) &&
+    // "Long 3k sol" with 15,000 free are dollars: so many pieces can't be paid.
+    (o.do !== 'open' || payable(r, o, name, v))
   )
     ask(...dollarsOrPieces(v, name.name));
 }
+/** "Sell half my aave, then 300 davon in link": dollars out of that sale. */
+const OF_THAT = /^ (?:davon|daraus|(?:out )?of (?:that|it|this)|from (?:that|it|this))\b/;
+/** Whether so many pieces of it can be paid at all, with what is free now. Not known: they can. */
+function payable(r: Reading, o: SayOrder, n: Named, pieces: Amount): boolean {
+  const { look, mine } = r.s,
+    m = (o.what === 'coin' ? n.coin : null) ?? n.perp ?? n.coin!,
+    mark = look.mark(m.id),
+    lev = m.kind === 'spot' ? ONE : ((o.leverage === undefined ? null : figure(r, o.leverage)) ?? mine.setting(m.id)?.lev ?? null),
+    free = m.kind === 'spot' ? freeOf(r.s) : (mine.money?.free(m, lev, o.side ?? 'long') ?? null);
+  return mark === null || lev === null || lev <= ZERO || free === null || div(mul(pieces, mark), lev) <= free;
+}
+/** "Close silver and put the profit into bitcoin": what the trades closed in the same sentence have made. */
+const gained = (r: Reading, v: Amount): boolean =>
+  GAINED.test(r.words.said) &&
+  r.all.some(
+    (x) =>
+      x.do === 'close' &&
+      x.what !== 'coin' &&
+      x.size === undefined &&
+      r.facts.trades?.some((t) => x.markets?.includes(t.market) && t.profit !== undefined && parse(t.profit) === v),
+  );
 const dollarsOrPieces = (v: Amount, name: string): [string, string, string] => [
   `${num(v)} dollars, or ${num(v)} ${name}?`,
   `${num(v)} dollars`,
@@ -633,6 +658,7 @@ function sizeOf(
         !others.length &&
         bare.money === null &&
         !bare.spent &&
+        !(r.all[0] !== o && OF_THAT.test(` ${plain(words.spoken.slice(bare.at)).replace(/^[\d. ]+/, '')} `)) &&
         !SPENDS.test(words.said) &&
         !words.counted.some((x) => x.spent || x.money !== null) &&
         free !== null &&
@@ -672,10 +698,19 @@ function opens(r: Reading, o: SayOrder): HeardOrder[] {
       ask(`Do you mean ${name}?`, `yes, ${name}`);
     const upOrDown = (): never => ask(`${name}: up or down?`, 'long', 'short'),
       side = o.side ?? (o.what === 'coin' || (GETS.test(words.said) && !/\bshort/.test(words.said)) ? 'long' : upOrDown()),
-      dir = side === 'long' ? 1 : -1;
-    // Coins can only be bought.
-    if (!words.up && !words.down && !(coin && COINS.test(words.said)) && !(has?.dir === dir && THEIRS.test(words.said))) upOrDown();
-    const told = toldOnly(r, o.leverage),
+      dir = side === 'long' ? 1 : -1,
+      was = r.facts.ended?.filter((e) => e.market === n.name) ?? [];
+    // Coins can only be bought. "The same as last week, the other way round" says which way by that one.
+    if (
+      !words.up &&
+      !words.down &&
+      !(coin && COINS.test(words.said)) &&
+      !(OTHER_WAY.test(words.said) && was.length > 0 && was.every((e) => e.side !== side)) &&
+      !(has?.dir === dir && THEIRS.test(words.said))
+    )
+      upOrDown();
+    const told =
+        o.leverage === 'max' && m.maxLeverage !== null && MOST.test(words.said) ? parse(String(m.maxLeverage)) : toldOnly(r, o.leverage),
       // A coin runs at none, however they put it: "just the coin, no borrowing".
       said = o.leverage === undefined || coin ? null : (told ?? ask('With what leverage?')),
       most = m.maxLeverage;
@@ -1170,7 +1205,9 @@ function answerOf(r: Reading, say: string, asks = false): string | null {
       r.words.figures.has(v) ||
       r.known.has(v) ||
       // "Dreitausend, ach ne fünf": a question may say five thousand. Whoever picks it says it.
-      (asks && v % 1000n === ZERO && r.words.figures.has(v / 1000n)),
+      (asks && v % 1000n === ZERO && r.words.figures.has(v / 1000n)) ||
+      // "250 euros are about 268 dollars", by a price of the list.
+      (asks && [...r.words.figures].some((x) => x > ZERO && [...r.known].some((k) => abs(mul(x, k) - v) * 2n <= ONE))),
     /** "26.12.", "08:00": the days and the times that went along. */
     when = new Set(
       [...JSON.stringify(r.facts).matchAll(/"\d{4}-(\d\d)-(\d\d) (\d\d:\d\d)"/g)].flatMap(([, m, d, t]) => [
@@ -1300,6 +1337,10 @@ const engineReads = (s: Seen, m: Market): boolean => {
 
 /** "Close everything except gold and silver": those are named to be left alone. */
 const LEFT = /\b(?:except|ausser|besides|apart from|other than|bis auf|but not|ohne|without)\b((?: \w+){1,4})/g;
+/** "Max leverage", "voller Hebel". */
+const MOST =
+  /\b(?:max\w*|highest|full|most|hochst\w*|voll\w*) (?:possible |moglich\w* )?(?:leverage|lever|hebel)\b|\bmaxhebel\b|\bhebel (?:auf )?max\w*/;
+const OTHER_WAY = /\b(?:andersrum|anders ?herum|umgekehrt|other way|opposite|reversed?)\b/;
 const COINS = /\b(?:coins?|munzen?)\b/;
 /** Everyday words that are also what a market is called: they name it only where an order is about it. */
 const WORDS: ReadonlySet<string> = new Set(['near', 'coin', 'coins', 'one', 'move', 'order', 'not', 'safe', 'people', 'super']);

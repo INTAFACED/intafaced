@@ -460,7 +460,7 @@ describe('another price or size for an order that waits', () => {
     const { x, tab, id } = await waiting();
     const made = await reviewed(tab, { do: 'change order', orderId: id, price: '46000' });
     expect(made.words).toBe(
-      'Change your BTC order to buy: from 45,000 to 46,000. The old order is cancelled first, then the new one is placed.',
+      'Change your BTC order to buy 0.4 BTC: from 45,000 to 46,000. The old order is cancelled first, then the new one is placed.',
     );
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', filled: '0' });
     expect(rests(x)).toEqual([['46000', '0.4']]);

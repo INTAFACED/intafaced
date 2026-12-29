@@ -83,6 +83,9 @@ function lostOf({ words, used, aside }: Doubted): string | null {
   return spelled ? written(words.spoken, spelled.at) : null;
 }
 
+/** "Half time", "halb acht", "a quarter past": a time, and no part of anything. */
+const CLOCK =
+  /\b(?:half ?time|halbzeit\w*|half (?:an? hour|past)|halbe\w* stunde\w*|halb (?:eins|zwei|drei|vier|funf|sechs|sieben|acht|neun|zehn|elf|zwolf|\d+)|quarter (?:past|to|of an hour)|viertel(?:stunde\w*| (?:vor|nach)))\b/g;
 /** Null: nothing speaks against the orders. */
 export function doubtOf(d: Doubted): Doubt | null {
   const { words, orders, aside, used, named, markets, held, open } = d,
@@ -91,7 +94,7 @@ export function doubtOf(d: Doubted): Doubt | null {
     lost = lostOf(d);
   if (lost) return doubt(`What is the ${lost} for?`);
   // As figures: "half a grand" is 500, and no half is left of it.
-  const rest = plain(words.spoken);
+  const rest = plain(words.spoken).replace(CLOCK, ' ');
   if (FRACTIONS.some(([re, all]) => re.test(rest) && !re.test(aside.said) && !all.split(' ').some((v) => used.has(parse(v)))))
     return doubt('How much of it?');
   const missed = named.find((n) => !markets.has(n) && !aside.names(n));

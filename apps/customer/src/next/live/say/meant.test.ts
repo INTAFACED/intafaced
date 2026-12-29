@@ -615,3 +615,42 @@ it('asks nothing about what is left alone or can only go one way', () => {
   expect(lines('two ether please, three x', buy({ size: '2', size_is: 'units', leverage: '3' }))).toBe('ask');
   expect(wordsOf('wenn der Ölpreis fällt').names('Öl')).toBe(true);
 });
+
+// Catches: a question about something that was said: a time taken for a share, pieces that nobody could pay, the profit of the trade they close.
+it('asks nothing that the words and the account settle', () => {
+  const link = (more: Partial<SayOrder>): SayOrder => buy({ markets: ['LINK'], what: 'coin', ...more });
+  expect(lines('half time so quick one buy me two hundred bucks of link', link({ size: '200', size_is: 'position' }))).toEqual([
+    'buy LINK-USDC $200',
+  ]);
+  expect(lines('half of it, buy me two hundred bucks of link', link({ size: '200', size_is: 'position' }))).toBe('ask');
+  // 3,000 ether are 4.7 million, 3 of them can be had at 5x.
+  expect(lines('long 3000 eth', buy({ size: '3000', size_is: 'position' }))).toEqual(['long ETH-PERP $3000']);
+  expect(lines('long 3 eth', buy({ size: '3', size_is: 'position' }))).toBe('ask');
+  const btc = (more: Partial<SayOrder>): SayOrder => buy({ markets: ['BTC'], ...more });
+  expect(lines('long 200 dollars of btc, max leverage', btc({ size: '200', size_is: 'position', leverage: 'max' }))).toEqual([
+    'long BTC-PERP $200 40x',
+  ]);
+  expect(lines('long 200 dollars of btc', btc({ size: '200', size_is: 'position', leverage: 'max' }))).toBe('ask');
+
+  const seen: Seen = {
+      ...SEEN,
+      mine: { ...SEEN.mine, pos: [{ ...SEEN.mine.pos[0]!, profit: parse('212.4') }] },
+      beside: {
+        ...SEEN.beside,
+        ended: [{ market: 'BTC-PERP', side: 'long', size: '0.02', entry: '45000', exit: '47000', result: '40', openedAt: 0, closedAt: 1 }],
+      },
+    },
+    said = (text: string, ...orders: SayOrder[]) => {
+      const h = heardOf(seen, factsOf(seen, text, null, new Map()), text, null, read(...orders));
+      return h.is === 'orders' ? h.orders.map((o) => o.line) : h.is;
+    },
+    close: SayOrder = { do: 'close', markets: ['ETH'], what: 'trade' };
+  expect(said('close ether and put the profit into link', close, link({ size: '212.4', size_is: 'position' }))[1]).toBe(
+    'buy LINK-USDC $212.4',
+  );
+  expect(said('close ether and put a bit into link', close, link({ size: '212.4', size_is: 'position' }))).toBe('ask');
+  // The bitcoin trade that ended was a long.
+  const again = (side: 'long' | 'short') => btc({ side, size: '0.02', size_is: 'units' });
+  expect(said('the same bitcoin trade as last week, just the other way round', again('short'))).toEqual(['short exactly 0.02 BTC-PERP']);
+  expect(said('the same bitcoin trade as last week, just the other way round', again('long'))).toBe('ask');
+});
