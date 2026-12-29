@@ -1,4 +1,7 @@
-const r1 = await t.long('BTC', 1000, { leverage: 5 }); print('long:', r1);
-const r2 = await t.close('BTC'); print('close:', r2);
-await page.waitForTimeout(2000);
-print('money', String(await kit.venueMoney(user)));
+for (let i = 0; i < 6; i++) {
+  const u = await kit.venueMoney(user); const cent = Number((u % 10n**16n) / 10n**14n)/100; print('money', String(u/10n**12n), 'frac of cent', cent);
+  if (cent >= 0.55) break;
+  await t.long('BTC', 100 + i*37, { leverage: 5 }); await t.close('BTC'); await page.waitForTimeout(2000);
+}
+await t.go('/home'); await page.waitForTimeout(1500);
+print((await page.locator('body').innerText()).match(/Your money[\s\S]{0,200}/)?.[0]);
