@@ -440,11 +440,11 @@ const walks = {
     // Plain Enter only checks the account again there: nobody agrees to a fee with a press meant for something else. The button itself takes Enter.
     me.is('Enter alone agrees to nothing', took === 0, `${took} presses`);
     let on = '';
-    for (let i = 0; i < 12 && !/^Allow trading/.test(on); i++) {
+    for (let i = 0; i < 12 && !on.startsWith('Allow trading'); i++) {
       await p.keyboard.press('Tab');
       on = await p.evaluate(() => document.activeElement?.innerText?.trim() ?? '');
     }
-    me.is('Tab reaches "Allow trading"', /^Allow trading/.test(on), on);
+    me.is('Tab reaches "Allow trading"', on.startsWith('Allow trading'), on);
     await me.shot('tab');
     await p.keyboard.press('Enter');
     await wait(5000);
