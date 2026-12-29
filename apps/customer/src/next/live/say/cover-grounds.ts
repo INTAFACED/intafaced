@@ -213,6 +213,14 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
     return {
       words: `${under.join(' and ')} ${under.length === 1 ? 'is' : 'are'} in the red, so a stop at the entry would close ${under.length === 1 ? 'it' : 'them'} at once. Where should ${under.length === 1 ? 'the stop' : 'those stops'} go?`,
     };
+  // "Tesla short closed, and Nvidia long at the same size": as big as the trade was, or with the money that comes free?
+  if (
+    lines.length > 1 &&
+    lines[0]!.startsWith('close ') &&
+    /^(?:long|short|buy) \S+ \$[\d.]+/.test(lines[1]!) &&
+    w('same size|same position size|as big|equally big|gleiche[rnms]? größe|gleich groß|genauso groß|genau so groß').test(sentence)
+  )
+    return { words: 'As big as that trade is, or with the money that comes out of it? Say how many dollars.' };
   // "Take 30 off Tesla if I'm up", and nothing in the order waits for anything.
   if (lines.every((l) => !waitsFor(sentence, l)))
     return { words: 'Now, or only once that is so?', next: lines.length === 1 ? [lines[0]!] : [] };
