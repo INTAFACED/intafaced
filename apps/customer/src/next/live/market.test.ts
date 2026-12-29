@@ -230,7 +230,7 @@ describe('the prices of all markets', () => {
     note();
     const become = (next: typeof step) => {
       step = next;
-      for (const tell of [...watchers]) tell();
+      for (const tell of watchers) tell();
     };
     const mark = () => {
       const now = quotes.read();
