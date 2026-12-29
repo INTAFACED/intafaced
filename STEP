@@ -1,13 +1,7 @@
-t = await home('laptop'); page = t.page;
-const qs = [];
-for (const per of ['today','yesterday','this week','last week']) qs.push(`How much did I make ${per}?`, `What did I earn ${per}?`, `How much did I earn ${per}?`, `What was my result ${per}?`);
-qs.push('How much would I earn tomorrow?','What did I earn on my savings today?','How much did I earn on ETH today?','How much will I earn this week?','How much can I earn this week?','Will I be up this week?','How much am I going to make on BTC this week?','What will I earn next week?');
-for (const q of qs) {
-  await t.ask(q);
-  await page.waitForTimeout(1500);
-  const d = page.locator('.palette.open');
-  const s = (await d.count()) ? await d.first().innerText() : '(no panel)';
-  print(q, '=>', s.replace(/\s+/g,' ').slice(0, 200));
-  if (q === 'What did I earn today?' || q === 'How much will I earn this week?' || q === 'What was my result last week?') await t.snap('q-' + q.replace(/\W+/g,'-'));
-  for (let i=0;i<3 && await d.count();i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
-}
+const p = await home('phone'); 
+await p.go('/home'); await p.page.waitForTimeout(3000);
+await p.t?.ask;
+await p.ask('How much did I make today?');
+await p.page.waitForTimeout(2000);
+print(await p.page.evaluate(()=>{const e=[...document.querySelectorAll('*')].find(x=>x.children.length===0&&/trading fees already/.test(x.textContent));let a=[],c=e;for(let i=0;i<6&&c;i++,c=c.parentElement)a.push(c.tagName+'.'+String(c.className).slice(0,50)+' '+(c.getAttribute('role')||''));return a;}));
+await p.snap('q-probe');
