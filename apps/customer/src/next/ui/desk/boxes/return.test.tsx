@@ -44,10 +44,10 @@ const markets = ['BTC', 'ETH', 'SOL'].map((coin) =>
     who: live({ as: 'person', name: 'TEST', blocked: null }),
     markets: live(markets),
     quotes: live(quotes),
-    quote: () => live(null),
+    quote: () => live(partial<Quote>({})),
     positions: live([]),
     orders: live([]),
-    candles: () => live([]),
+    candles: () => ({ ...live([]), older: async () => false }),
   }),
   shell = { page: 'desk', market: 'BTC-PERP', popup() {}, go() {}, tell() {} } as never;
 
