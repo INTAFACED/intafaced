@@ -1,0 +1,14 @@
+// The questions that must stay out, right after one that is answered, read again 3 seconds later.
+await t.long('ETH', 500);
+await t.close('ETH');
+for (const one of ['laptop', 'phone']) {
+  const at = await open(one);
+  await at.go('/');
+  for (const words of ['How much would I earn tomorrow?', 'How much will I earn this week?', 'What did I earn on my savings today?', 'What was my result last week?', 'What did I earn yesterday?']) {
+    const known = await at.ask('What did I earn this week?');
+    const first = await at.ask(words);
+    await at.page.waitForTimeout(3000);
+    print(one, '|', words, '| before:', known, '| at once:', first, '| 3 s later:', (await at.page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()).replace(/\s+/g, ' '));
+    print(await at.snap(words.replace(/\W+/g, '-').toLowerCase()));
+  }
+}
