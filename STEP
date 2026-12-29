@@ -1,4 +1,4 @@
-// Public automated test walk batch: live_01 (D091, D092, D093)
+// Public automated test walk batch: live_02 (D094, D095, D096)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -386,75 +386,53 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D091","family":"F10-live-market","pathGroup":"live-btc-full-lifecycle","title":"LIVE market BTC long + stop -> move stop -> close half -> full close -> $100 withdrawal -> exact reconciliation","coins":[],"ownPrices":false,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D094","family":"F10-live-market","pathGroup":"live-phone-day","title":"LIVE market Phone day: BTC long with stop -> Phone close half -> Phone full close -> Phone $100 withdrawal","coins":[],"ownPrices":false,"size":"phone"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
       const mark = await getLiveMark('BTC');
       await tr.long('BTC', 1200, { stop: roundPx(mark * 0.94) });
-      await moveStopUI(pg, 'BTC', roundPx(mark * 0.95));
       await tr.close('BTC', { half: true });
       await tr.close('BTC');
       await tr.out(100);
       await waitWithdrawalDone(owner, 1, 25_000);
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
+      return { notes: { liveMark: mark }, checksFailed, reconcile };
+    
+});
+
+await runDay({"id":"D095","family":"F10-live-market","pathGroup":"live-3tab-withdraw-open","title":"LIVE market 3-tab day (Desk+Home+Money): ETH long with stop -> $150 withdrawal beside open trade -> close ETH -> reconcile","coins":[],"ownPrices":false,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      const mark = await getLiveMark('ETH');
+      const tabHome = await tr.ctx.newPage();
+      await tabHome.goto(kit.PUBLIC + '/home');
+      await tr.long('ETH', 900, { stop: roundPx(mark * 0.94) });
+      await tr.out(150);
+      await waitWithdrawalDone(owner, 1, 25_000);
+      await tr.close('ETH');
+      await tabHome.close();
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
+      return { notes: { liveMark: mark }, checksFailed, reconcile };
+    
+});
+
+await runDay({"id":"D096","family":"F10-live-market","pathGroup":"live-sleep-ticking","title":"LIVE market Sleep & Return: BTC long with stop -> sleep 8s while live market ticks -> wake -> close -> exact reconciliation","coins":[],"ownPrices":false,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      const mark = await getLiveMark('BTC');
+      await tr.long('BTC', 1200, { stop: roundPx(mark * 0.93) });
+      await simulateSleep(pg, 8000, null);
+      await tr.close('BTC');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
       const ui = await checkRoomUI(pg, owner, reconcile.summary);
       return { notes: { liveMark: mark }, ui, checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D092","family":"F10-live-market","pathGroup":"live-eth-lost-reply","title":"LIVE market ETH short + stop & TP -> lost reply on submit -> reload -> single entry -> full close","coins":[],"ownPrices":false,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      const mark = await getLiveMark('ETH');
-      let dropped = 0;
-      const h = async (route) => {
-        const res = await route.fetch();
-        const hist = await venuePost('/order-history', owner);
-        if (hist.some((x) => !x.order.trigger && !x.order.reduceOnly) && dropped === 0) {
-          dropped++;
-          return route.abort('connectionreset');
-        }
-        return route.fulfill({ response: res });
-      };
-      await pg.route('**/api/v1/venue/submit', h);
-      await pg.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP');
-      await tr.settle();
-      const sz = String(Math.max(0.05, Number((600 / mark).toFixed(2))));
-      await front.fillTicket(pg, { market: 'ETH-PERP', side: 'short', size: sz, stop: roundPx(mark * 1.06), target: roundPx(mark * 0.92) });
-      const act = front.theTrade(pg);
-      if (!(await front.review(act)).sends) throw new Error('live review refused');
-      await front.send(act);
-      await kit.wait(2500);
-      await pg.unroute('**/api/v1/venue/submit', h);
-      await pg.reload();
-      await tr.settle();
-      await reopenDeskReady(tr, 'ETH');
-      await tr.close('ETH');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { notes: { liveMark: mark, dropped }, checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D093","family":"F10-live-market","pathGroup":"live-sol-limit-move-cancel","title":"LIVE market SOL waiting limit + attached stop -> move limit price -> cancel -> verify 0 orders & 100% free","coins":[],"ownPrices":false,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      const mark = await getLiveMark('SOL');
-      const lim1 = roundPx(mark * 0.85);
-      const lim2 = roundPx(mark * 0.88);
-      const stp = roundPx(mark * 0.78);
-      await tr.long('SOL', 600, { limit: lim1, stop: stp });
-      await moveLimitPriceUI(pg, lim1, lim2);
-      await cancelOrderUI(pg, lim2);
-      if (!(await pollUntil(async () => (await venuePost('/open-orders', owner)).length === 0, 15_000))) checksFailed.push('live_cancel_left_orders');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
-      return { notes: { liveMark: mark, lim1, lim2 }, checksFailed, reconcile };
-    
-});
-
-fs.writeFileSync('/tmp/live_01-results.json', JSON.stringify({
-  batch: "live_01",
+fs.writeFileSync('/tmp/live_02-results.json', JSON.stringify({
+  batch: "live_02",
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY live_01: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY live_02: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
