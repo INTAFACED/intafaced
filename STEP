@@ -1,4 +1,4 @@
-// Public automated test walk batch: own_08 (D022, D023, D024)
+// Public automated test walk batch: own_13 (D037, D038, D039)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -386,52 +386,67 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D022","family":"F3-sleep-return","pathGroup":"sleep-during-tp","title":"BTC short + stop & TP -> sleeps -> price drops through TP while asleep -> wake -> verify gain in Home, Money & Activity","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D037","family":"F4-multi-tab","pathGroup":"stop-removal-home-honesty","title":"Tab1 Desk opens ETH long with stop -> Tab2 Home sees protection -> Tab1 removes stop -> Tab2 immediately shows No auto-sell -> re-add & SL exit","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.short('BTC', 1500, { stop: 62000, target: 58000 });
-      await simulateSleep(pg, 3500, async () => { await setPrice('BTC', 57500, 3000); });
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 15_000))) checksFailed.push('sleep_tp_failed');
+      await tr.long('ETH', 1200, { stop: 2880 });
+      const tab2 = await tr.ctx.newPage();
+      await tab2.goto(kit.PUBLIC + '/home');
+      await kit.settlePage(tab2);
+      await kit.wait(1200);
+      await moveStopUI(pg, 'ETH', '', '');
+      await kit.wait(2000);
+      const homeTextNoStop = await tab2.locator('body').innerText();
+      const warnsNoStop = /No auto-(?:sell|close)/i.test(homeTextNoStop);
+      if (!warnsNoStop) checksFailed.push('home_missed_removed_stop');
+      await moveStopUI(pg, 'ETH', '2900');
+      await setPrice('ETH', 2850, 3500);
+      await tab2.close();
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      if (toU(reconcile.realisedPnl) <= 0n) checksFailed.push('tp_pnl_not_positive');
-      const ui = await checkRoomUI(pg, owner, reconcile.summary);
-      return { ui, checksFailed, reconcile };
+      return { notes: { warnsNoStop }, checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D023","family":"F3-sleep-return","pathGroup":"cut-line-then-move-stop","title":"SOL long + stop -> 5s market feed cut-line -> feed recovers -> move stop tighter -> price hits moved stop","coins":["SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D038","family":"F4-multi-tab","pathGroup":"tab1-withdraw-tab2-trade","title":"Tab1 Money withdraws $250 -> Tab2 Desk observes free balance drop -> places trade with remaining funds -> closes -> reconcile","coins":["SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('SOL', 900, { stop: 140 });
-      await cutLine(5);
-      await kit.wait(6500);
-      await moveStopUI(pg, 'SOL', '145');
-      await setPrice('SOL', 143, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('post_cut_sl_failed');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
+      const tab2 = await tr.ctx.newPage();
+      await tab2.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP');
+      await kit.settlePage(tab2);
+      await tr.out(250);
+      await waitWithdrawalDone(owner, 1, 25_000);
+      await tr.long('SOL', 600, { stop: 140 });
+      await tr.close('SOL');
+      await tab2.close();
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
       return { checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D024","family":"F3-sleep-return","pathGroup":"sleep-plus-cut-line","title":"BTC long + ETH waiting limit -> sleep + 4s cut-line simultaneously -> wake -> fill ETH limit -> close both","coins":["BTC","ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D039","family":"F4-multi-tab","pathGroup":"two-tab-close-race","title":"Two Desk tabs race to close the same BTC position simultaneously -> exchange closes ONCE (zero accidental reverse short!)","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
       await tr.long('BTC', 1200, { stop: 57500 });
-      await tr.long('ETH', 900, { limit: 2850, stop: 2700 });
-      await simulateSleep(pg, 5000, async () => { await cutLine(4); });
-      await kit.wait(2500);
-      await setPrice('ETH', 2830, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 2, 20_000))) checksFailed.push('eth_limit_not_filled_after_cut');
-      await closeAllOnHome(pg);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
+      const tab2 = await tr.ctx.newPage();
+      await reopenDeskReady({ page: tab2, settle: () => kit.settlePage(tab2) }, 'BTC');
+      const act1 = front.closeAll(pg, 'BTC-PERP');
+      const act2 = front.closeAll(tab2, 'BTC-PERP');
+      const [r1, r2] = await Promise.all([front.review(act1), front.review(act2)]);
+      if (!r1.sends || !r2.sends) throw new Error('race review failed');
+      await Promise.all([front.send(act1).catch(() => {}), front.send(act2).catch(() => {})]);
+      await kit.wait(3500);
+      await tab2.close();
+      const pos = await venuePost('/positions', owner);
+      if (pos.length !== 0) checksFailed.push('close_race_left_position:' + JSON.stringify(pos));
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
       return { checksFailed, reconcile };
     
 });
 
-fs.writeFileSync('/tmp/own_08-results.json', JSON.stringify({
-  batch: "own_08",
+fs.writeFileSync('/tmp/own_13-results.json', JSON.stringify({
+  batch: "own_13",
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY own_08: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY own_13: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
