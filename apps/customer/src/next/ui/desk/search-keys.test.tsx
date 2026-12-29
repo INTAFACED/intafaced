@@ -217,6 +217,16 @@ test('the first field keeps a selection made before the desk stands', async () =
   quiet();
 });
 
+// Catches: Shift+Left after the field appears shrinking a selection started with Shift+Left before it appeared.
+test('the moving end stays on the left through the first field', async () => {
+  const entry = listenForSearch('$100');
+  press('ArrowLeft', { shiftKey: true });
+  await show(entry);
+  const el = field()!;
+  expect([el.selectionStart, el.selectionEnd, el.selectionDirection]).toEqual([3, 4, 'backward']);
+  quiet();
+});
+
 // Catches: a search that opens behind the way around, which has its own line for what was typed.
 test('leaves what was typed to the way around while that stands over it, and takes it if that is gone', async () => {
   const entry = listenForSearch();

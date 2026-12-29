@@ -86,7 +86,7 @@ describe('what is typed for the search before its field is here', () => {
     const entry = listenForSearch('$100');
     expect(press('ArrowLeft')).toBe(false);
     types('5');
-    expect(entry.selection()).toEqual([4, 4]);
+    expect(entry.selection()).toEqual([4, 4, 'none']);
     expect(entry.words()).toBe('$1050');
     const change = listenForSearch('$120');
     press('ArrowLeft');
@@ -97,17 +97,18 @@ describe('what is typed for the search before its field is here', () => {
     press('ArrowRight', { ctrlKey: true });
     press('ArrowRight');
     press('ArrowRight', { shiftKey: true });
-    expect(range.selection()).toEqual([4, 6]);
+    expect(range.selection()).toEqual([4, 6, 'forward']);
     press('Delete');
     press('End');
     press('ArrowLeft', { shiftKey: true });
+    expect(range.selection()).toEqual([5, 6, 'backward']);
     types('5');
     expect(range.words()).toBe('ETH 15');
   });
   it.each([{ ctrlKey: true }, { metaKey: true }])('replaces what was selected before the line opens with %o', (modifier) => {
     const entry = listenForSearch('$100');
     expect(press('a', modifier)).toBe(false);
-    expect(entry.selection()).toEqual([0, 4]);
+    expect(entry.selection()).toEqual([0, 4, 'forward']);
     types('$25');
     expect(entry.words()).toBe('$25');
     const pasted = listenForSearch('$100');

@@ -2,6 +2,9 @@ import { createContext } from 'react';
 import type { Step } from '../plug';
 import { isApple } from './keys';
 
+/** The last argument to setSelectionRange keeps Shift+Arrow extending from the same end. */
+export type SearchSelection = readonly [number, number, ('forward' | 'backward' | 'none')?];
+
 /** What was pressed before the desk stood. Never replay a key event. */
 export interface Entry {
   cancel(): void;
@@ -11,7 +14,7 @@ export interface Entry {
   /** They asked for the search, and what they typed for it is held here until its field takes it. */
   searching(): boolean;
   /** The selection before the first field takes the words. */
-  selection(): readonly [number, number];
+  selection(): SearchSelection;
   words(): string;
   /** Some of it came out of a chat. Asked before `words`. */
   pasted(): boolean;
@@ -63,7 +66,8 @@ export function listenForSearch(typed: string | null = null): Entry {
     caret = anchor,
     chat = false;
   // Keep offsets in the same units as an input's selectionStart and selectionEnd.
-  const selection = (): readonly [number, number] => [Math.min(anchor, caret), Math.max(anchor, caret)];
+  const selection = (): SearchSelection =>
+    caret < anchor ? [caret, anchor, 'backward'] : [anchor, caret, caret === anchor ? 'none' : 'forward'];
   const replace = (text: string): void => {
     const [from, to] = selection();
     if (from === 0 && to === all?.length) chat = false;
