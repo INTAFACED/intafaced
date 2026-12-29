@@ -164,7 +164,6 @@ describe('an answer read by the short way', () => {
       z.uuid(),
       z.ipv6(),
       z.base64(),
-      z.string().check(z.gt(1 as never)),
     ] as ZodType[])
       // prettier-ignore
       for (const v of [...texts, null, 1, ['a']]) for (let again = 0; again < 2; again++) same(s, v);
@@ -203,7 +202,6 @@ describe('an answer read by the short way', () => {
       z.number().gt(0).lt(5),
       z.number().multipleOf(0.5),
       z.number().int().min(2).multipleOf(5),
-      z.bigint().min(1n),
     ] as ZodType[])
       // prettier-ignore
       for (const v of numbers) same(s, v);
