@@ -1,17 +1,14 @@
-// a trade with a stop, then the stop moved by key
-const act = ()=>kit.squash(page.locator('.orderAction'));
 const raw = async()=>{const b=await kit.venueBook(user);return b.orders.length+' orders, '+b.positions.length+' positions: '+kit.bookLine(b)};
 const dl = async()=>JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('dialog,[role=dialog]')].filter(e=>e.checkVisibility()).map(e=>e.innerText.slice(0,300))));
-print('long', (await t.long('BTC',1000)).slice(0,300));
-await page.keyboard.press('Escape'); await kit.wait(1500);
 const row = page.locator('tr[data-market="BTC-PERP"]').first();
-print('row', (await kit.squash(row)).slice(0,260));
+if (!(await page.getByRole('button',{name:/^Set BTC stop/}).isVisible())) { await page.keyboard.press('m'); await kit.wait(300); for (let i=0;i<5;i++) await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter'); await kit.wait(2000);}
+await kit.wait(800); await page.getByRole('button',{name:/^Set BTC stop/}).focus(); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await kit.wait(4000);
+print('set', (await dl()).slice(0,300)); await page.keyboard.press('Escape'); await kit.wait(1500);
+print('row', (await kit.squash(row)).slice(0,200)); print(await raw());
 await page.evaluate(()=>document.activeElement?.blur?.());
-await page.keyboard.press('m'); await kit.wait(500);
-print('M', await kit.squash(page.locator('.stopResult')));
-for (let i=0;i<5;i++) await page.keyboard.press('ArrowUp'); await kit.wait(500);
-print('up x5', await kit.squash(page.locator('.stopResult'))); await t.snap('6-stop-moved-by-key');
-await page.keyboard.press('Enter'); await kit.wait(2500); print('Enter', (await dl()).slice(0,420));
-const ok=page.getByRole('button',{name:/^Confirm/}); await ok.waitFor(); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await kit.wait(4000);
-print('confirmed', (await dl()).slice(0,300)); await page.keyboard.press('Escape'); await kit.wait(1500);
-print('row', (await kit.squash(row)).slice(0,260)); print(await raw());
+await page.keyboard.press('m'); await kit.wait(400); await page.keyboard.press('Shift+ArrowUp'); await kit.wait(300);
+print('M again, Shift+up', await kit.squash(page.locator('.stopResult')));
+await page.keyboard.press('e'); await kit.wait(400); print('E', await kit.squash(page.locator('.notices')), '|', await kit.squash(page.locator('.stopResult')));
+await page.keyboard.press('Enter'); await kit.wait(2000); print('Enter', (await dl()).slice(0,200)); await t.snap('6-stop-moved-by-key');
+await page.getByRole('button',{name:/^(Confirm|Move|Set|Change)/}).last().click(); await kit.wait(4000); print('done', (await dl()).slice(0,200)); await page.keyboard.press('Escape'); await kit.wait(1500);
+print('row', (await kit.squash(row)).slice(0,200)); print(await raw());
