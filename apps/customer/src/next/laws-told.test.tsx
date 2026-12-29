@@ -5228,7 +5228,7 @@ XRP @ phone worth → 0.1%
 Year @ glass place → $13,003.34
 Year @ glass worth → $13,894.30
 You add to your long → 3,127.4 | +2.00%
-You can use # @ glass trade → $7,653.45 | $7,910.10 | $100 | $500 | $1,000 | $5,000 | $7,432.10
+You can use # @ glass trade → $7,653.44 | $7,910.10 | $100 | $500 | $1,000 | $5,000 | $7,432.10
 You can use # @ phone swap → $7,432.10
 You can use # @ phone trade → $7,910.10 | $7,432.10
 You can use # in trading → $7,432.10
