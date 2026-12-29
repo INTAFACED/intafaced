@@ -1,27 +1,6 @@
-const record = () => page.evaluate(() => {
-  clearInterval(window.__iv);
-  window.__seen = []; let last = '';
-  const t0 = performance.now();
-  window.__iv = setInterval(() => {
-    const s = document.body.innerText.replace(/\n+/g, '|');
-    const g = (re) => (s.match(re) || [])[1] || '-';
-    const now = ['total ' + g(/All your money\|(\$[\d,.]+)/), 'trading ' + g(/Free in trading\|(\$[\d,.]+)/), 'wallet ' + g(/\|Your wallet\|(\$[\d,.]+)\|[\d.<]+%/), 'onway ' + g(/On its way\|(\$[\d,.]+)/)].join(' ');
-    if (now !== last) { window.__seen.push(Math.round(performance.now() - t0) + 'ms ' + now); last = now; }
-  }, 50);
-});
-print(await t.out(50));
-await page.waitForTimeout(25000);
-await page.reload(); await page.waitForTimeout(9000);
-print('cached wallet answer: ' + !!w.cache + ' ' + (w.cache?.body?.toString().match(/"block":"?\d+/)?.[0] ?? ''));
-await record();
-w.frozen = true; w.served = 0;
-print(await t.back(20));
-await page.waitForTimeout(60000);
-print('--- while the wallet answer stays old (served ' + w.served + ' times)');
-print((await page.evaluate(() => window.__seen?.splice(0) ?? ['(page reloaded)'])).join('\n'));
-await t.snap('money-wallet-old');
-w.frozen = false;
-await page.waitForTimeout(45000);
-print('--- after the wallet answers again');
-print((await page.evaluate(() => window.__seen ?? ['(page reloaded)'])).join('\n'));
-await t.snap('money-wallet-new');
+const got = [];
+const on = (r) => { if (/wallet|address/i.test(r.url())) got.push(r.request().method() + ' ' + new URL(r.url()).pathname.replace(/0x[0-9a-fA-F]+/g,'addr') + ' ' + r.status()); };
+page.on('response', on);
+await page.reload(); await page.waitForTimeout(12000);
+page.off('response', on);
+print(got.join('\n') || 'none', 'url ' + page.url());
