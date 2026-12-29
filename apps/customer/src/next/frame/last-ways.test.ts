@@ -360,6 +360,18 @@ it.each(PAGES)('leaves the keys to the search until the desk is there, and is go
   key('keydown', 'KeyE');
   expect(hears).toContain('keydown KeyE');
 });
+// Catches: a digit lost in the search because the key before it, from when the picture stood there, wasn't up yet. Who types fast has two down at once.
+it.each(PAGES)('leaves what is typed in a field to that, also with a key still down: %s', async (page) => {
+  await open(page, 'just shown');
+  window.addEventListener('keydown', listen, true);
+  key('keydown', 'KeyA');
+  await coming();
+  document.body.append(document.createElement('input'));
+  document.querySelector('input')!.focus();
+  key('keydown', 'KeyB');
+  document.querySelector('input')!.remove();
+  expect(hears).toEqual(['keydown KeyA', 'keydown KeyB']);
+});
 
 it.each(WAYS)('goes with the wheel once there is a desk to roll: %s, %s', async (page, when) => {
   await open(page, when);

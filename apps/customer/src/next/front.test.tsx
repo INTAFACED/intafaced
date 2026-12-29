@@ -253,6 +253,26 @@ it('leaves digits and signs to a search that is on its way, on the page as it re
   expect(pageSize.read()).toBe(was);
 });
 
+// Catches: what was typed on the desk's first picture dropped once the app is here, or held for ever where no search takes it; and an Escape there that is forgotten.
+it.each([
+  ['/trade/perps?symbol=ETH-PERP', 'gold', 'true'],
+  ['/?from=film&place=search', 'gold', 'true'],
+  ['/?from=film&place=search', null, 'false'],
+  ['/login', 'gold', undefined],
+])('takes over what the head script held for the search: at %s, %s', async (to, words, searches) => {
+  const { default: keys } = await import('./frame/keys');
+  keys(true);
+  const line = document.querySelector<HTMLInputElement>('html > input')!;
+  if (words) line.value = words;
+  else line.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  await arrive(to, 'a visitor');
+  expect([stands()?.dataset['searches'], window.__ifcKeys]).toEqual([searches, undefined]);
+  expect(document.querySelector<HTMLInputElement>('html > input')?.value).toBe(searches === 'true' ? words : undefined);
+  await act(async () => root.unmount());
+  expect(document.querySelector('html > input')).toBeNull();
+  root = createRoot(document.getElementById('root')!);
+});
+
 it('"Search" in the film is the search from the press on, and "Me" is the door for a visitor and the account for whoever has one', async () => {
   await arrive('/?from=film&place=search&layout=2', 'a visitor');
   expect(stands()?.dataset).toMatchObject({ seat: 'flow null', searches: 'true' });
