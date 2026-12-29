@@ -1,4 +1,4 @@
-// Public automated test walk batch: live_02 (D094, D095, D096)
+// Public automated test walk batch: live_03 (D097, D098)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -386,53 +386,41 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D094","family":"F10-live-market","pathGroup":"live-phone-day","title":"LIVE market Phone day: BTC long with stop -> Phone close half -> Phone full close -> Phone $100 withdrawal","coins":[],"ownPrices":false,"size":"phone"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D097","family":"F10-live-market","pathGroup":"live-3coin-close-all","title":"LIVE market 3-coin basket (BTC long + ETH short + SOL long, all stopped) -> Home Close All -> verify all closed & 0 stops","coins":[],"ownPrices":false,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      const mark = await getLiveMark('BTC');
-      await tr.long('BTC', 1200, { stop: roundPx(mark * 0.94) });
-      await tr.close('BTC', { half: true });
-      await tr.close('BTC');
-      await tr.out(100);
-      await waitWithdrawalDone(owner, 1, 25_000);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
-      return { notes: { liveMark: mark }, checksFailed, reconcile };
+      const [mBtc, mEth, mSol] = await Promise.all([getLiveMark('BTC'), getLiveMark('ETH'), getLiveMark('SOL')]);
+      await tr.long('BTC', 900, { stop: roundPx(mBtc * 0.94) });
+      await tr.short('ETH', 700, { stop: roundPx(mEth * 1.06) });
+      await tr.long('SOL', 500, { stop: roundPx(mSol * 0.94) });
+      await closeAllOnHome(pg);
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('live_close_all_left_pos');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
+      return { checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D095","family":"F10-live-market","pathGroup":"live-3tab-withdraw-open","title":"LIVE market 3-tab day (Desk+Home+Money): ETH long with stop -> $150 withdrawal beside open trade -> close ETH -> reconcile","coins":[],"ownPrices":false,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D098","family":"F10-live-market","pathGroup":"live-cmd-withdraw-back","title":"LIVE market Command bar + tight stop move + full close + $200 withdrawal + $100 deposit back -> reconcile","coins":[],"ownPrices":false,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
       const mark = await getLiveMark('ETH');
-      const tabHome = await tr.ctx.newPage();
-      await tabHome.goto(kit.PUBLIC + '/home');
-      await tr.long('ETH', 900, { stop: roundPx(mark * 0.94) });
-      await tr.out(150);
-      await waitWithdrawalDone(owner, 1, 25_000);
+      await tr.long('ETH', 900, { stop: roundPx(mark * 0.93) });
+      await kit.go(pg, '/home');
+      const ans = await tr.ask('what needs me');
+      await moveStopUI(pg, 'ETH', roundPx(mark * 0.95));
       await tr.close('ETH');
-      await tabHome.close();
+      await tr.out(200);
+      await waitWithdrawalDone(owner, 1, 25_000);
+      await tr.back(100);
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
-      return { notes: { liveMark: mark }, checksFailed, reconcile };
+      return { notes: { askAns: ans.slice(0, 120) }, checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D096","family":"F10-live-market","pathGroup":"live-sleep-ticking","title":"LIVE market Sleep & Return: BTC long with stop -> sleep 8s while live market ticks -> wake -> close -> exact reconciliation","coins":[],"ownPrices":false,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      const mark = await getLiveMark('BTC');
-      await tr.long('BTC', 1200, { stop: roundPx(mark * 0.93) });
-      await simulateSleep(pg, 8000, null);
-      await tr.close('BTC');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      const ui = await checkRoomUI(pg, owner, reconcile.summary);
-      return { notes: { liveMark: mark }, ui, checksFailed, reconcile };
-    
-});
-
-fs.writeFileSync('/tmp/live_02-results.json', JSON.stringify({
-  batch: "live_02",
+fs.writeFileSync('/tmp/live_03-results.json', JSON.stringify({
+  batch: "live_03",
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY live_02: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY live_03: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
