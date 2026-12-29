@@ -1,8 +1,8 @@
 t = await home('phone'); page = t.page;
-await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(2500);
-await page.getByRole('tab', { name: 'Activity', exact: true }).click();
+await page.getByRole('button', { name: 'Activity', exact: true }).click();
 await page.waitForTimeout(2500);
-await page.getByRole('button', { name: /SOL long.*−\$0\.51|SOL sold.*05:24/ }).first().click();
+await t.snap('p-activity');
+await page.getByRole('button', { name: /SOL long|SOL sold/ }).first().click();
 await page.waitForTimeout(2500);
 await t.snap('p-trade');
 print('again', await page.getByText('What if I’d done it differently?').count());
