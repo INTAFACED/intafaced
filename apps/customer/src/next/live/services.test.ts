@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setLiveMarketForTests } from '../../features/trade/venue/shared-read';
+import { attachRead, clockOf, readSnapshot, setLiveMarketForTests } from '../../features/trade/venue/shared-read';
 import type { LiveChannel, LiveWatcher } from '../../features/trade/venue/live-market';
 import { pageSession } from '../../features/session/page-session';
+import { accountChanged, accountHeard } from '../../shared/account-stands';
 import { answered, choice, describedBy, firstStep, listing, read, TIME_ALONE_MS, type Reading } from './services';
 import { derive, LOADING, type Answer, type Store } from './store';
 
@@ -111,6 +112,87 @@ describe('an answer that says the same figures with a newer time', () => {
     stop();
     await vi.advanceTimersByTimeAsync(2 * TIME_ALONE_MS);
     expect(heard).not.toHaveBeenCalled();
+  });
+});
+
+// Catches: an old figure, an old time or another account's answer left standing for whoever asks, because a read is only compared again after
+// `readChanges` went up, and one of the places that change an answer didn't raise it.
+describe('whoever asks gets what stands at that moment', () => {
+  afterEach(() => void vi.useRealTimers());
+  /** Asks before every step, so that each change has to be noticed by itself. */
+  const asked = (key: string, everyMs = 1_000) => {
+    const now = { value: 7, down: false };
+    const load = () =>
+      Promise.resolve(
+        now.down
+          ? { ok: false as const, reason: 'error' as const, status: 503, code: 'x', message: 'No answer.' }
+          : { ok: true as const, data: { value: now.value, asOf: new Date().toISOString() } },
+      );
+    return { now, load, one: read(key, load, everyMs, undefined, undefined, true) };
+  };
+
+  it('a figure, a newer time alone, a failure, nobody watching, and the kept answer when somebody comes back', async () => {
+    vi.useFakeTimers();
+    const { now, one } = asked('test-stands');
+    expect(one.read().data).toBeNull();
+    const stop = one.watch(() => undefined);
+    expect(one.read().data).toBeNull();
+    await vi.advanceTimersByTimeAsync(0);
+    const first = one.read();
+    expect(first.data).toMatchObject({ value: 7 });
+    expect(one.read()).toBe(first);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(one.read().data).toBe(first.data);
+    expect(one.read().at).toBe(first.at + 1_000);
+
+    now.down = true;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(one.read()).toMatchObject({ data: { value: 7 }, failure: { status: 503 } });
+    now.down = false;
+    now.value = 8;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(one.read()).toMatchObject({ data: { value: 8 }, failure: null });
+
+    stop();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(one.read().data).toBeNull();
+    const again = one.watch(() => undefined);
+    expect(one.read().data).toMatchObject({ value: 8 });
+    again();
+    await vi.advanceTimersByTimeAsync(400);
+  });
+
+  it('the newer time, also for somebody who is told of it before the read itself is', async () => {
+    vi.useFakeTimers();
+    const { load, one } = asked('test-stands-first');
+    // watches the same read past `services`, and so is there before it
+    const asks = { load, everyMs: 1_000, retryMs: 1_000, live: undefined, keepsLastAnswer: false };
+    const leave = attachRead('test-stands-first', { current: asks }, () => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    const seen: number[] = [];
+    const unhear = clockOf(readSnapshot('test-stands-first').data as { asOf: string }).watch(() => seen.push(Date.now() - one.read().at));
+    const stop = one.watch(() => undefined);
+    one.read();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(seen).toEqual([0]);
+    unhear();
+    stop();
+    leave();
+    await vi.advanceTimersByTimeAsync(400);
+  });
+
+  it('nothing of the account that stood behind an address before', async () => {
+    vi.useFakeTimers();
+    const { one } = asked('b:0xstands', 60_000);
+    const stop = one.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(one.read().data).toMatchObject({ value: 7 });
+    accountHeard('0xstands', { account: 'one', asOf: new Date().toISOString() });
+    accountChanged('0xstands', 'another');
+    expect(one.read().data).toBeNull();
+    stop();
+    await vi.advanceTimersByTimeAsync(400);
   });
 });
 

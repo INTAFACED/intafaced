@@ -10,7 +10,7 @@ import { pageSession } from '../../features/session/page-session';
 import { heldReadSeconds, venueApi, type VenueApi, type VenueStatus, type VenueUp } from '../../features/trade/venue-api';
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
 import { liveMarks } from '../../features/trade/venue/live-updates';
-import { clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
+import { asOfOf, clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
 import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
 import { chosenOf } from './chosen';
 import { keeper } from './kept';
@@ -119,9 +119,16 @@ export function read<T>(
   const one = venueRead(key, load, everyMs, live, retryMs, keepsLastAnswer);
   let made: Reading<T> = { data: null, failure: null, at: 0 };
   let of: string | null = null;
+  const { changes } = one;
+  /** The count of `changes` when `made` was last compared. Every figure on the page asks here at every price, and nearly always nothing has changed. */
+  let comparedAt = -1;
   const readingNow = (): Reading<T> => {
+    if (changes) {
+      if (changes.count === comparedAt) return made;
+      comparedAt = changes.count;
+    }
     const { data, failure, unsure = false, live: up = false } = one.getSnapshot();
-    const stamp = clockOf(data as { asOf: string } | null).asOf();
+    const stamp = asOfOf(data as { asOf: string } | null);
     if (
       made.data === data &&
       made.failure === failure &&
