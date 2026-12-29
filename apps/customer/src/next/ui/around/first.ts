@@ -7,7 +7,7 @@ import type { Pressed } from '../../base/around';
 import sheet from './first.css?inline';
 import moves from './entrance.css?inline';
 import picture from './desk.webp?inline';
-import { answers, enters, type Way } from './entrance';
+import { answers, enters, wideWelcome, type Way } from './entrance';
 import { asksFor, holds, types, type Held } from './held';
 
 // Written once more, so that this file brings no other along (`first.test.ts` holds them together).
@@ -140,6 +140,10 @@ export default async function first(): Promise<void> {
     }
   };
   if (!pane) return stands();
+  if (wideWelcome()) {
+    if (!(await known())) stands();
+    return;
+  }
   const desk = new Image();
   desk.src = picture;
   const sign = host.querySelector('img')?.decode(),

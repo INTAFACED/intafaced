@@ -108,7 +108,10 @@ export const bootScript = (
   } catch (e) {}
   if (isNew && !narrow) page = 'desk';
   if (asked && page === 'desk' && !narrow && !isNew) asked.begins = ${askAhead};
-  if ((path === '/' || page === 'desk') && /[?&]from=film(&|$)/.test(location.search)) {
+  // A link can select a desk and explicitly open the tour. Welcome is then the first frame,
+  // so it must not wait behind the film's render-blocking hold sheet.
+  var tourFirst = isNew && !narrow && new URLSearchParams(location.search).has('around');
+  if (!tourFirst && (path === '/' || page === 'desk') && /[?&]from=film(&|$)/.test(location.search)) {
     // Read now: the app takes the film's words out of the address as soon as it starts.
     var seat = (${SEAT})(location.search), held = document.createElement('link');
     held.id = 'film-held';
