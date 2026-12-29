@@ -1454,6 +1454,7 @@ export function createOrders(deps: OrdersDeps) {
         asked: [...hold.asked, ...asked],
         // Written down with it: after a reload nobody else knows that more was to come.
         after: neverSent(steps.slice(at + 1), market),
+        before: beside && steps.slice(at + 1).some((one) => one.do === 'order') ? does : undefined,
       };
       // Written down first. If that fails it throws, and the signature never leaves this browser.
       holdsHere.put(next);
@@ -1692,6 +1693,7 @@ export function createOrders(deps: OrdersDeps) {
     }
     try {
       holdsHere.drop(mine.id);
+      if (ordered) holdsHere.sentAgain({ market, does, since: hold.since });
     } catch {
       // It stays on the list, where it is asked about again: it can hold an order back, never send one twice.
     }
@@ -2303,12 +2305,16 @@ export function createOrders(deps: OrdersDeps) {
     const bare = found.is === 'reached' && came.length > 0 ? await lacks(owner, held, came) : { entry: null, lines: [] };
     if (!bare || stands(owner) !== stood || !mine.list().some((one) => one.review === held.review)) return;
     const end = found.is === 'reached' ? { ...found, order: found.order ?? bare.entry } : found;
+    const reached = (end.is === 'reached' && !didNothing(end.order)) || someArrived(held);
     // Nobody pressed for this answer, so whoever wants the same again hears it first, in either front.
     mine.settle(held, null, {
-      reached: (end.is === 'reached' && !didNothing(end.order)) || someArrived(held),
+      reached,
       ...became(held, end, stays, bare.lines),
+      // At an exchange we left it may be there: that stays said, whatever is sent here.
+      again: end.is === 'elsewhere' ? undefined : (held.before ?? (reached || held.does === 'other' ? undefined : held.does)),
       whole: bare.lines.length === 0 && nothingLeft(held, end, stays),
     });
+    if (end.is === 'reached' && end.order && !didNothing(end.order)) mine.sentAgain(held);
     tellHolds();
     moved?.(held.market);
     void read(held.market);
@@ -2327,7 +2333,11 @@ export function createOrders(deps: OrdersDeps) {
           const mine = holdBook(owner, box);
           // One that did leave is on the other list, and is asked about there.
           if (!mine.list().some((held) => held.review === review))
-            mine.settle({ ...one, words: '', sent: [], asked: [], lost: false }, null, { reached: false, words: unsentWords(one) });
+            mine.settle({ ...one, words: '', sent: [], asked: [], lost: false }, null, {
+              reached: false,
+              words: unsentWords(one),
+              again: one.does,
+            });
           checks.drop(review);
           tellHolds();
         }),
