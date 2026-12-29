@@ -5,7 +5,7 @@ import type { HeardSentence } from '../../plug/heard.ts';
 import { Command, PAUSE, UNSEEN } from './command.ts';
 
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
-const ETH = {
+const ETH: Market = {
   id: 'ETH-PERP',
   base: 'ETH',
   quote: 'USDC',
@@ -13,8 +13,12 @@ const ETH = {
   kind: 'perp',
   group: 'crypto',
   open: true,
+  closed: null,
+  maxLeverage: 25,
+  sizeStep: '0.0001',
+  minValue: '10',
   priceStep: () => '0.1',
-} as Market;
+};
 const DRAFTS: Record<string, Draft> = {
   'close 50% ETH-PERP': { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' },
   'ETH-PERP stop entry': { do: 'protect', market: 'ETH-PERP', stop: 'entry', target: 'keep' },
