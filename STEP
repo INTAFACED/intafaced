@@ -1,0 +1,5 @@
+await t.go('/markets'); await page.waitForTimeout(4000);
+const grab = async (re) => page.evaluate((s) => { const r = new RegExp(s); return [...document.querySelectorAll('[aria-label],[title]')].map(e => e.getAttribute('aria-label') || e.title).filter(x => r.test(x)).slice(0, 6) }, re);
+print('markets', JSON.stringify(await grab('New York|NY|close')));
+print((await page.locator('body').innerText()).split('\n').filter(x=>/NVIDIA|NVDA|NY|24h/i.test(x)).slice(0,14).join(' | '));
+await t.snap('markets');
