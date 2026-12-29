@@ -18,7 +18,7 @@ const run = async (label, { slow, early, steps }) => {
   print(label, JSON.stringify(out));
   await ctx.close();
 };
-const whenStands = async (g) => { await g.waitForFunction((s) => { const e = document.querySelector(s); return e && e.getAttribute('aria-expanded') === 'true'; }, field, { timeout: 30000 }); await g.waitForTimeout(800); };
+const whenStands = async (g) => { const ok = await g.waitForFunction((s) => { const e = document.querySelector(s); return e && e.getAttribute('aria-expanded') === 'true'; }, field, { timeout: 20000 }).then(() => true, () => false); if (!ok) print('NOT EXPANDED', await g.evaluate(() => [...document.querySelectorAll('input,dialog')].map((e) => e.outerHTML.slice(0, 200)).join(' | '))); await g.waitForTimeout(800); };
 const EARLY = /\/page-desk-(frame-[^/]*|[A-Za-z0-9_]{8})\.js/, FIELD = /\/Commands-[^/]*\.js/;
 for (const [name, slow, early] of [['before the desk', EARLY, true], ['desk up, search loading', FIELD, false]]) {
   await run(`${name}: left then 5`, { slow, early, steps: async ({ g, out, state }) => {
