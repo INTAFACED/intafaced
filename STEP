@@ -1,6 +1,9 @@
-await page.unroute('**/assets/page-desk-*.js');
-await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(6000);
+await page.route('**/assets/page-desk-BdJkIny2.js', r=>r.abort());
+await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(8000);
 let s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-print(s.slice(0,900));
-const loaded=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name.split('/').pop()).filter(n=>/^page-/.test(n)));
-print('page files loaded', loaded);
+print('1', s.slice(0,300));
+await page.getByText('−$1.06').last().click().catch(e=>print(e.message.slice(0,150)));
+await page.waitForTimeout(3000);
+s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+print('2', page.url().replace(/^https?:\/\/[^/]+/,''), s.slice(0,1000));
+await t.snap('trade');
