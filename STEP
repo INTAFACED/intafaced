@@ -1,6 +1,8 @@
-const row=async()=>JSON.stringify((await page.locator('.openPositions tr[data-market]').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')));
-await page.getByRole('button',{name:/^ZEC /}).first().click(); await page.waitForTimeout(1500);
-await page.evaluate(()=>document.activeElement?.blur?.());
-let ok=false; for(let i=0;i<22&&!ok;i++){ await page.keyboard.press('e'); await page.waitForTimeout(300); ok=await page.locator('.openPositions tr[data-moving]').count()>0; if(!ok) await page.waitForTimeout(1700);}
-print('moving', ok, await row()); 
-if(ok){ await t.snap('entry'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); print('REVIEW',(await page.locator('dialog[open]').allInnerTexts()).join(' ').slice(0,350)); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); print('AFTER',(await page.locator('dialog[open]').allInnerTexts()).join(' ').slice(0,300)); await page.keyboard.press('Escape'); await page.waitForTimeout(400); print('ROW', await row());}
+const near = () => page.evaluate(() => [...document.querySelectorAll('[aria-label*="New York"],[title*="New York"],[aria-label*="NY"],[title*="NY"]')].slice(0,8).map(p=>p.innerText+' :: '+(p.getAttribute('aria-label')||p.title)+' :: '+((p.closest('tr,li,a,button')??p.parentElement.parentElement)?.innerText||'').replace(/\s+/g,' ').slice(0,90)));
+while(await page.locator('dialog[open]').getByRole('button',{name:'Close'}).count()) {await page.locator('dialog[open]').getByRole('button',{name:'Close'}).first().click(); await page.waitForTimeout(400)}
+const x=page.getByRole('button',{name:'Close',exact:true}); if(page.url().endsWith('/home')&&await x.count()) await x.first().click().catch(()=>{});
+if(page.url().endsWith('/home')){ await page.getByText('Desk',{exact:true}).first().click(); await page.waitForTimeout(6000);}
+await page.getByRole('button',{name:/^NVDA /}).first().click({timeout:8000}); await page.waitForTimeout(3500);
+print(page.url(), JSON.stringify(await near(),null,1));
+print((await page.getByRole('button',{name:/^NVDA /}).first().evaluate(e=>e.outerHTML)).slice(0,900));
+await t.snap('nvda');
