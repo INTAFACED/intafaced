@@ -1,0 +1,22 @@
+await t.long('BTC', 1000, { stop: false });
+await t.close('BTC');
+await t.long('ETH', 1000, { stop: false });
+await t.go('/trade/futures');
+for (const [i, words] of ['How was my week?', 'What did I lose?', 'Tell me my trades in the last 3 days', 'How did my trades do in the last 3 days?'].entries()) {
+  print(`DESK ${words}: ` + (await t.ask(words)));
+  await t.snap('desk-' + i);
+}
+await t.go('/');
+for (const [i, words] of ['What did I lose?', 'Tell me my trades in the last 3 days'].entries()) {
+  print(`HOME ${words}: ` + (await t.ask(words)));
+  await t.snap('home-' + i);
+}
+const phone = await home('phone');
+const box = phone.page.getByRole('combobox').filter({ visible: true }).last();
+if (!(await box.isVisible())) print('PHONE buttons: ' + (await phone.page.getByRole('button').allInnerTexts()).join(' | '));
+for (const [i, words] of ['How was my week?', 'What did I lose?'].entries()) {
+  await box.fill(words, { timeout: 8000 });
+  await phone.page.waitForTimeout(3000);
+  print(`PHONE ${words}: ` + (await phone.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 700));
+  await phone.snap('phone-' + i);
+}
