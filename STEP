@@ -1,2 +1,2 @@
 const ph = await home('phone'), p = ph.page;
-await p.getByRole('button',{name:/^S&P 500 SP500/}).filter({visible:true}).first().click(); await p.waitForTimeout(4000); await ph.snap('sp500');
+await p.getByRole('button',{name:/^S&P 500 /}).filter({visible:true}).first().click(); await p.waitForTimeout(5000); await ph.snap('sp500');
