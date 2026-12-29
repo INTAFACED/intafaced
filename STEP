@@ -1,0 +1,10 @@
+page.setDefaultTimeout(12000);
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=xyz:TSLA-PERP');
+const form = page.getByRole('form', { name: 'Order for TSLA' }); await form.waitFor({ timeout: 30000 }); await kit.wait(2500);
+await form.getByRole('checkbox').first().setChecked(false);
+await form.getByRole('textbox').first().fill('500'); await kit.wait(1200);
+const allow = form.getByText('Allow trading', { exact: true }); if (await allow.count()) { await allow.click(); await kit.wait(6000); }
+await form.getByRole('button', { name: /^Review/ }).last().click(); await kit.wait(2000);
+await page.getByRole('dialog').getByRole('button', { name: /^Confirm/ }).last().click(); await kit.wait(4000);
+print(new Date().toISOString(), (await page.getByRole('dialog').allInnerTexts()).join('|').slice(0,300));
+print(await t.snap('bought'));
