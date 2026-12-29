@@ -1,5 +1,8 @@
-await t.go('/'); await page.waitForTimeout(1000);
-print(await t.long('BTC', 100, { stop: false }));
-await t.go('/'); await page.waitForTimeout(2000);
-const p = await home('phone'); await p.page.waitForTimeout(4000);
-const all = p.page.getByRole('button',{name:'Close all'}); await all.click(); await p.page.waitForTimeout(3000); await p.snap('phone-closeall');
+const p = await home('phone'); await p.page.waitForTimeout(2000);
+await t.go('/'); print(await t.close('BTC')); print(await t.close('TSLA'));
+const q = await home('phone'); await q.page.waitForTimeout(5000);
+await q.page.getByRole('button',{name:/limit from tomorrow/}).first().click(); await q.page.waitForTimeout(3000);
+await q.page.getByRole('button',{name:'Confirm'}).last().click(); await q.page.waitForTimeout(6000);
+await q.snap('phone-confirmed');
+print((await q.page.locator('body').innerText()).split('\n').filter(l=>/limit|lost|tomorrow/i.test(l)).join(' / ') || '(no limit line on the phone now)');
+await t.go('/'); await page.waitForTimeout(1000); await page.getByRole('button',{name:'Open the desk'}).click().catch(()=>{}); await page.waitForTimeout(3000);
