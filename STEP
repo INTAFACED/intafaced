@@ -1,1 +1,17 @@
-print((await page.locator('body').innerText()).slice(0,1200));
+t = await home('phone'); page = t.page;
+await t.go('/money');
+let kept = 0; const tops = [];
+for (let i = 0; i < 40; i++) {
+  const txt = await page.locator('body').innerText();
+  const top = txt.slice(Math.max(0, txt.indexOf('Can leave now')), txt.indexOf('Safe money'));
+  if (/keeps it back|kept back/i.test(txt)) kept++;
+  tops.push(top.replace(/\n+/g, ' | '));
+  await page.waitForTimeout(1500);
+}
+print('keptLines', kept); print(tops[0]); print(tops[39]);
+await page.getByRole('button', { name: /Where it lies/ }).first().click();
+await page.waitForTimeout(2000);
+await t.snap('g-money-where');
+let k2 = 0, last = '';
+for (let i = 0; i < 20; i++) { last = await page.locator('body').innerText(); if (/keeps it back|kept back/i.test(last)) k2++; await page.waitForTimeout(1500); }
+print('keptLinesInSheet', k2, last.slice(0, 1500).replace(/\n+/g,' | '));
