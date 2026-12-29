@@ -38,6 +38,7 @@ import {
   type Entry,
   type Seat,
 } from './base/desk-entry';
+import { firstKeys } from './base/first-keys';
 import { framed, letSee } from './base/first-picture';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
@@ -695,7 +696,9 @@ export function begin(): void {
   const at = visitAt(location),
     is = productOf(at);
   setUp(is);
-  if (is === 'desk' && at.room !== 'door') early = listenForSearch(came?.searches ? '' : null);
+  const asked = firstKeys();
+  if (is === 'desk' && at.room !== 'door') early = asked ?? listenForSearch(came?.searches ? '' : null);
+  else asked?.cancel();
   // The door stands there before the room behind it, and its first press is meant for it.
   if (came && at.room !== 'door') lastOfTheFilm();
   // The phone walks its own steps.

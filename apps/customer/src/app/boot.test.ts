@@ -138,6 +138,32 @@ it.each([
   expect(hints.some((one) => one.endsWith('.woff2'))).toBe(drawn !== true);
 });
 
+// Catches: Ctrl K on the desk's first picture that the browser takes, letters after "Search" on the front page that nobody holds, and keys kept on a page
+// without that search, or from the welcome, which has its own.
+it.each([
+  ['/trade/futures', '', 1440, [[false]]],
+  ['/trade/perps', '?symbol=ETH-PERP', 1440, [[false]]],
+  ['/trade/perps', '?from=film&place=search', 1440, [[true]]],
+  ['/', '?from=film&place=search', 1440, [[true]]],
+  ['/', '?from=film&place=order', 1440, [[false]]],
+  ['/trade/futures', '?place=search', 1440, [[false]]],
+  ['/', '?from=film&place=markets', 1440, []],
+  ['/', '', 1440, []],
+  ['/login', '', 1440, []],
+  ['/trade/futures', '', 393, []],
+  ['/trade/futures', '?around', 1440, []],
+])('holds the keys for the search of the desk before its files are here: %s%s in a window of %i', (pathname, search, width, calls) => {
+  const holds = vi.fn();
+  vi.stubGlobal('holdKeys', holds);
+  vi.stubGlobal('navigator', {});
+  vi.stubGlobal('location', { pathname, search, hash: '' });
+  vi.stubGlobal('screen', { width: 1440, height: 900 });
+  vi.stubGlobal('innerWidth', width);
+  const keys = 'var deskKeys = function (asks) { holdKeys(asks); };';
+  new Function(bootScript(FILES, '', [], undefined, undefined, ['/welcome.js'], '/welcome-phone.js', keys))();
+  expect(holds.mock.calls).toEqual(calls);
+});
+
 // Catches: a frame of Home that is seen a tenth of a second late, because the letters of its figures are asked for ahead of it; and figures without any.
 it.each([true, false])("asks for a page's other letters right after its frame, where there is one: %s", (lettered) => {
   vi.useFakeTimers();
