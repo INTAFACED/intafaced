@@ -1,7 +1,8 @@
-// closed trades in SOL and BTC, then open ones
-print(await t.long('SOL', 1000));
-print(await t.close('SOL'));
-print(await t.long('BTC', 1000));
-print(await t.close('BTC'));
-print(await t.long('SOL', 500));
-print(await t.close('SOL'));
+await t.go('/trade');
+print(page.url());
+for (const q of ['what did I lose on SOL', 'what did I lose on BTC', 'how am I doing on SOL', 'what did I lose', 'what did I lose on ETH']) {
+  print('Q: ' + q);
+  print(await t.ask(q));
+  await t.snap('desk-' + q.replace(/ /g, '-'));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
