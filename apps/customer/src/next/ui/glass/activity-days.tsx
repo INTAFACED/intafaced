@@ -57,7 +57,7 @@ interface Placed {
   k: number;
   base(m: string): string;
 }
-/** From this many trades on they stand side by side without a gap, and are drawn: as parts of the page, thousands of them were laid out anew at every look. */
+/** From this many trades on, where the clock has no room for them, they stand side by side without a gap, and are drawn: as parts of the page, thousands of them were laid out anew at every look. */
 const CROWD = 40,
   /** The same as in the styles of a day that isn't crowded. */ STEPS_BACK = 0.18,
   SHINES = 1.14,
@@ -215,7 +215,16 @@ const Blocks = memo(function Blocks({ of, k, base }: Placed): JSX.Element {
   );
 });
 
-/** A wide day is a clock from midnight to midnight: every trade stands at the hour it ended, with the coin it was. */
+/** On the clock a trade is never narrower than its coin, and stands this far from the next one. */
+const COIN = 17,
+  APART = 5;
+const onClock = (t: Trade, k: number): number => Math.max(block(Number(t.result), k).width, COIN);
+/** Whether all of them can stand on a clock this wide, none on top of another. It stops at the first one too many, however many there are. */
+function clockHolds(of: readonly Trade[], k: number, w: number): boolean {
+  let end = -APART;
+  return of.every((t) => (end += APART + onClock(t, k)) <= w);
+}
+/** A wide day is a clock from midnight to midnight: every trade stands at the hour it ended, with the coin it was. It is for days that `clockHolds`. */
 const Hours = memo(function Hours({
   of,
   k,
@@ -234,18 +243,18 @@ const Hours = memo(function Hours({
     .sort((a, b) => a.closedAt - b.closedAt)
     .map((t) => {
       const s = block(Number(t.result), k),
-        room = Math.max(s.width, 17);
+        room = onClock(t, k);
       return { t, s, room, x: ((t.closedAt - at) / 864e5) * w - room / 2 };
     });
   let edge = 0;
   for (const p of set) {
     p.x = Math.max(edge, p.x);
-    edge = p.x + p.room + 5;
+    edge = p.x + p.room + APART;
   }
   edge = w;
   for (const p of [...set].reverse()) {
     p.x = Math.max(0, Math.min(p.x, edge - p.room));
-    edge = p.x - 5;
+    edge = p.x - APART;
   }
   return (
     <span className="a-blocks hours">
@@ -290,6 +299,7 @@ export function inRoom(of: Dec, letters: number): string {
 }
 /** To the cent as long as that has room, and always for whoever comes to it. */
 const Amount = ({ of }: { of: Dec }): JSX.Element => <Fits of={cash(of, true)} short={nearly(of)} least={inRoom(of, 7)} />;
+const NONE_ENDED: readonly Trade[] = [];
 export interface Shown {
   from: number;
   rows: number;
@@ -353,7 +363,8 @@ export function Days({
         key = keyDay(at),
         d = s.days.get(key),
         partial = missing.has(key),
-        ended = s.trades.get(key)?.length ?? 0,
+        of = s.trades.get(key) ?? NONE_ENDED,
+        ended = of.length,
         date = new Date(at).getDate(),
         month = date === 1 || (!r && !c) ? ` ${dateWords(at, { month: 'short' })}` : '',
         late = { animationDelay: `${0.05 + (r * 7 + c) * 0.011}s` };
@@ -409,14 +420,14 @@ export function Days({
               </span>
               <span className={`a-fig ${tone(d.cents)}`}>{v ? <Amount of={d.cents} /> : '–'}</span>
             </span>
-            {ended > CROWD ? (
+            {wide > 330 && counts && clockHolds(of, k, wide - 24) ? (
+              <Hours of={of} k={k} base={base} at={at} w={wide - 24} />
+            ) : ended > CROWD ? (
               <span className="a-blocks crowd">
-                <Crowd of={s.trades.get(key)!} k={k} base={base} zero={won / (won + lost)} />
+                <Crowd of={of} k={k} base={base} zero={won / (won + lost)} />
               </span>
-            ) : wide > 330 && counts ? (
-              <Hours of={s.trades.get(key) ?? []} k={k} base={base} at={at} w={wide - 24} />
             ) : (
-              <Blocks of={s.trades.get(key) ?? []} k={k} base={base} />
+              <Blocks of={of} k={k} base={base} />
             )}
             {counts && (partial || ended) ? <span className="a-won">{tally(d, partial, ended)}</span> : null}
           </button>

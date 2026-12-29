@@ -7,7 +7,7 @@ import { opens } from '../../base/opens.ts';
 import { stopAction, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
-import { Around, CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
+import { FirstHome, useCopiedAt, useReading } from '../first/reading.tsx';
 import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /**
@@ -427,10 +427,12 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         <header className="top">
           <PriceNotice />
         </header>
+      ) : reading ? (
+        <reading.parts.Around>
+          <Top plug={reading.original} visitor={stranger} />
+        </reading.parts.Around>
       ) : (
-        <Around>
-          <Top plug={reading?.original ?? plug} visitor={stranger} />
-        </Around>
+        <Top plug={plug} visitor={stranger} />
       )}
       {visits && !scenario ? (
         <>
@@ -444,10 +446,10 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         </>
       ) : reading ? (
         <>
-          <ReadLine phone />
+          <reading.parts.ReadLine phone />
           {!oneLineMode ? (
             <Pane label="What needs you">
-              <Finding phone />
+              <reading.parts.Finding phone />
             </Pane>
           ) : null}
         </>
@@ -539,8 +541,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {!reading?.snapshot && !first.previewing && holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
       {reading && oneLineMode ? (
         <Pane className="ft-ways" label="This account">
-          <CostliestTenMinutes />
-          <Tonight />
+          <reading.parts.CostliestTenMinutes />
+          <reading.parts.Tonight />
         </Pane>
       ) : null}
       {visits || first.previewing || reading || first.visible ? null : firstCoins}

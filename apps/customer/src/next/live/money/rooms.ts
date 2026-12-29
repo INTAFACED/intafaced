@@ -103,7 +103,8 @@ const inFlight = (rows: readonly Row[], ids: readonly string[]): readonly Row[] 
 const OLDER = 'What older trades paid in funding is still being read';
 type Lined = Pick<Listed, 'moved' | 'fills'> & { price: Parameters<typeof rowsOf>[1]; trades: readonly Trade[]; copied: boolean };
 const lined = kept(({ moved, price, trades, fills, copied }: Lined) => {
-  const orders = new Map(fills.flatMap((one) => (one.venueClientOrderId ? [[one.fillId, one.venueClientOrderId]] : [])));
+  const orders = new Map<string, string>();
+  for (const one of fills) if (one.venueClientOrderId) orders.set(one.fillId, one.venueClientOrderId);
   return rowsOf(moved, price, trades, orders, copied ? ['trading'] : undefined);
 });
 const hasLikely = perObject((moved: readonly Moved[]) => moved.some((one) => one.likely));

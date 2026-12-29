@@ -8,6 +8,7 @@ import sheet from './first.css?inline';
 import moves from './entrance.css?inline';
 import picture from './desk.webp?inline';
 import { answers, enters, type Way } from './entrance';
+import { asksFor, holds, types, type Held } from './held';
 
 // Written once more, so that this file brings no other along (`first.test.ts` holds them together).
 const AHEAD = 'around-ahead',
@@ -97,8 +98,22 @@ export default async function first(): Promise<void> {
     const button = (e.target as Element).closest('button');
     if (button) press(button.matches('.ar-quiet') ? 'skip' : 'on');
   });
+  /** What they type for the search from here on. The window takes it along (`index.tsx`). */
+  let held: Held | null = null;
+  const lets = (): void => {
+    held?.off();
+    held = null;
+  };
   const keys = (e: KeyboardEvent): void => {
     if (!host.isConnected) return removeEventListener('keydown', keys, true);
+    if (held) return held.hears(e);
+    if (asksFor(e)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      host.way?.finish();
+      held = holds(host, types(''), lets);
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
     if (e.key === 'Escape') press('skip');
     else if (e.key === 'Enter' && !(document.activeElement instanceof HTMLButtonElement)) press('on');

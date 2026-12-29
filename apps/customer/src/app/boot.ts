@@ -106,7 +106,8 @@ export const bootScript = (
     isNew = isNew || ((narrow ? /^[/](home|trade([/]futures)?)?$/ : /^[/](home|trade[/]futures)?$/).test(path) && sessionStorage.getItem('intafaced.next.around.at') !== null);
   } catch (e) {}
   if (isNew && !narrow) page = 'desk';
-  if (asked && page === 'desk' && !narrow) asked.begins = ${askAhead};
+  // Every room shows the markets' lists. The door and the welcome don't, so they ask for nothing ahead.
+  if (asked && page !== 'door' && !isNew) asked.begins = ${askAhead};
   if ((path === '/' || page === 'desk') && /[?&]from=film(&|$)/.test(location.search)) {
     // Read now: the app takes the film's words out of the address as soon as it starts.
     var seat = (${SEAT})(location.search), held = document.createElement('link');
@@ -489,7 +490,10 @@ export function pageBoot(small: (script: string) => string = (script) => script,
           ? `<link rel="modulepreload" crossorigin href="${name}">`
           : `<link rel="preload" as="style" crossorigin href="${name}">`,
       );
-      html.source = html.source.replace('</title>', ['</title>', `<script src="${base}${fileName}"></script>`, ...links].join('\n    '));
+      html.source = html.source.replace(
+        '</title>',
+        ['</title>', `<script fetchpriority="high" src="${base}${fileName}"></script>`, ...links].join('\n    '),
+      );
     },
   };
 }

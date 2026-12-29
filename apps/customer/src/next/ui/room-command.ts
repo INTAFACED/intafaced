@@ -152,6 +152,8 @@ export function createRoomCommand({
     if (t.is === 'danger')
       return repairs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
     if (t.is === 'place') {
+      // Only the places built here honour `looking`. A shared action like “Show me around” runs only when chosen.
+      if (!places.includes(t.place)) return null;
       caught = null;
       looking = true;
       try {

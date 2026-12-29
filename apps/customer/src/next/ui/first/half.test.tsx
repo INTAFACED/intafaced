@@ -2,7 +2,7 @@
 /** "Close half of sol" on the copied account, offered as the line reads it. TEST figures. */
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
 import type { Account, Live, Market, Plug, Position, Preview, Who } from '../../plug.ts';
 import type { Copied } from '../../plug/copy.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
@@ -11,10 +11,13 @@ import type { Times } from '../columns/times.tsx';
 import { bringReader } from '../glass/line-reader.ts';
 import { formsOf } from '../glass/stage-ask.ts';
 import { Line } from '../sheet/moment.ts';
-import { Finding, FirstHome } from './book.tsx';
+import { Finding } from './book.tsx';
+import { FirstHome, Reading } from './reading.tsx';
 import { useFirstLine, type First } from './entry.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// What shows a read account comes with the first one. These tests are about what stands there then.
+beforeAll(() => Reading.prefetch());
 const partial = <T,>(some: Partial<T>): T => some as T;
 const at = Date.now();
 const cell = <T,>(value: T): Live<T> => {

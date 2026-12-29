@@ -4,6 +4,7 @@
  * `live/say/whole` and never with the first files.
  */
 import { carried } from '../../base/carried';
+import { asksAhead } from '../../base/command/question-words';
 import { coverOf, openPart } from '../../base/cover';
 import { stillGoes } from '../../base/fired';
 import { madeBy, madeSince, missedIn, missedWords, sinceWords } from '../../base/made';
@@ -377,7 +378,8 @@ export function told(reads: ToldReads, asked: string): Told | null {
   if (kind === 'fees' && !past && (visitor || (open?.length === 0 && valueOf(reads.paid)?.length === 0)))
     return example(reads, kind, topic);
   if (visitor) return null;
-  const inReach = reached(reads, span);
+  // What is still to come is never answered with what was.
+  const inReach = asksAhead(asked) ? null : reached(reads, span);
   switch (kind) {
     case 'blocked':
       if (!who?.blocked) return null;

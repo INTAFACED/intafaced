@@ -1,0 +1,18 @@
+/* The words while the recorded hour is on its way: they stand before any of its own files are here. */
+.summit.timeWaits {
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  z-index: 1;
+  & div {
+    display: flex;
+    gap: 8px;
+  }
+  & button {
+    width: auto;
+    height: 28px;
+    margin: 0;
+    padding: 0 14px;
+    border-radius: var(--corner);
+  }
+}
