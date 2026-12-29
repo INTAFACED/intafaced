@@ -1,27 +1,6 @@
-const l = await home('laptop'); const p = l.page; await p.setViewportSize({width:1440,height:900});
-const cdp = await p.context().newCDPSession(p);
-await p.context().grantPermissions(['clipboard-read','clipboard-write']).catch(e=>print('perm '+e.message.slice(0,80)));
-const read = () => p.evaluate(() => { const c=[...document.querySelectorAll('input[role=combobox]')].filter(e=>e.offsetParent!==null); return c.map(e=>({focus:document.activeElement===e,value:e.value})); });
-const open = async () => {
-  await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(500); await p.evaluate(()=>sessionStorage.clear());
-  await p.goto('https://app.local-test.invalid/home?around', {waitUntil:'commit'});
-  await p.waitForFunction(()=>document.getElementById('around-ahead') || document.querySelector('.ar-steps'), null, {polling:10, timeout:30000});
-};
-const cases = {
-  letter: async()=>{ await p.keyboard.type('$1005'); await p.keyboard.press('Backspace'); await p.keyboard.type(' ETH'); },
-  word: async()=>{ await p.keyboard.type('long ETH now'); await p.keyboard.press('Control+Backspace'); await p.keyboard.type('$250'); },
-  whole: async()=>{ await p.keyboard.type('junk words'); await p.keyboard.press('Control+a'); await p.keyboard.type('$75 SOL'); },
-  paste: async()=>{ await p.keyboard.press('Control+v'); },
-  escape: async()=>{ await p.keyboard.type('$100'); await p.keyboard.press('Escape'); },
-};
-await p.evaluate(()=>navigator.clipboard.writeText('long ETH risk $40 stop 2%')).catch(e=>print('clip '+e.message.slice(0,80)));
-await cdp.send('Emulation.setCPUThrottlingRate',{rate:4});
-for (const [name, f] of Object.entries(cases)) {
-  await open(); await p.keyboard.press('Control+k'); await f(); await p.waitForTimeout(12000);
-  print({name, fields: await read(), url: p.url().replace('https://app.local-test.invalid','')});
-  await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
-}
-await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
-await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(5000);
-await p.keyboard.press('Control+k'); await p.keyboard.type('ether',{delay:60}); await p.waitForTimeout(3000);
-print(await l.snap('search-ether'));
+const l = await home('laptop'); const p=l.page; await p.setViewportSize({width:1440,height:900});
+await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(7000);
+await p.getByRole('button',{name:/^BitcoinBTC .*Buy$/}).first().click().catch(e=>print('row '+e.message.slice(0,200)));
+await p.waitForTimeout(4000);
+print(await l.snap('g-buy'));
+print((await p.locator('[role=dialog]').allInnerTexts()).join('\n---\n').slice(0,1500));
