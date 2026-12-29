@@ -1,7 +1,5 @@
-await page.getByRole('button',{name:'Make my passkey'}).click(); await page.waitForTimeout(8000);
-await t.snap('22-passkey-made');
-await page.getByRole('button',{name:/Freeze everything/}).first().click(); await page.waitForTimeout(3000);
-await t.snap('23-freeze-ask');
-const hold=page.getByRole('button',{name:'Hold to freeze'}); print(await hold.count());
-await hold.hover(); await page.mouse.down(); await page.waitForTimeout(4000); await page.mouse.up(); await page.waitForTimeout(6000);
-await t.snap('24-after-freeze'); print(page.url().replace(/^https?:\/\/[^/]+/,''));
+print((await page.locator('body').innerText()).slice(0,500));
+const r = page.getByRole('button',{name:/passkey/i}); print(await r.allInnerTexts());
+await r.first().click(); await page.waitForTimeout(10000);
+await t.snap('25-signed-in-frozen'); print(page.url().replace(/^https?:\/\/[^/]+/,''));
+print((await page.locator('body').innerText()).slice(0,500));
