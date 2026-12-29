@@ -55,6 +55,29 @@ describe('a wallet that is read more often than the list of what moved in it', (
     later(1);
     expect(behind('ann', lies('123'), older)).toBe(false);
   });
+  // Catches: "It began with $6,865.30" for $6,864.24 as long as the wallet couldn't be read after a payment (the beta, 29 Dec 2026, #20050).
+  it('waits for a wallet that can’t be read as long as that takes, and still believes news of the past', () => {
+    const behind = createBehind(dec('1')!);
+    const readAt = Date.now();
+    behind('ann', lies('123'), came, undefined, readAt);
+    later(6);
+    const sent = [...came, of('USDC', '-5', Date.now() - 2_000)];
+    for (const seconds of [0, 61, 400]) {
+      later(seconds);
+      expect(behind('ann', lies('123'), sent, undefined, readAt, true)).toBe(true);
+    }
+    expect(behind('ann', lies('118'), sent)).toBe(false);
+    // a page that first counts in the silence has nothing to compare with, and the time of the payment says enough
+    expect(behind('ben', lies('123'), sent, undefined, readAt, true)).toBe(true);
+    expect(behind('ben', lies('118'), sent)).toBe(false);
+
+    const other = createBehind(dec('1')!);
+    other('ann', lies('123'), came, undefined, readAt);
+    const older = [...came, of('USDC', '40', readAt - 86_400_000)];
+    expect(other('ann', lies('123'), older, undefined, readAt, true)).toBe(true);
+    later(61);
+    expect(other('ann', lies('123'), older, undefined, readAt, true)).toBe(false);
+  });
   it('waits a minute at most, and for nobody else', () => {
     const behind = createBehind(dec('1')!);
     behind('ann', lies('123'), came);

@@ -2520,6 +2520,76 @@ describe('whose money it is', () => {
     expect(ends()).toEqual(['0', '-10', '1510.5']);
     stop();
   });
+  // Catches: "It began with $6,865.30" for $6,864.24 (the beta, 29 Dec 2026, #20050): the wallet couldn't be read after a payment, and its last amount
+  // stood beside a list that had the payment already. That figure was also in the file, and a month that was just over was kept with it.
+  it.each([
+    ['seen before', true],
+    ['first asked for in the silence', false],
+  ])('keeps what a month began with while the wallet can’t be read after a payment, however long: %s', async (_, isSeen) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-03T12:00:00Z') });
+    onTestFinished(() => void vi.useRealTimers());
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    beside('0xann');
+    // the exchange wrote down the first hour of December
+    const line = (...of: string[]) => ({
+      known: true,
+      value: ['11-27T00:00', '12-01T00:00', '12-03T12:00'].map((day, i) => ({ at: `2026-${day}:00.000Z`, value: of[i] })),
+    });
+    const record = ok({ pnl: line('0', '0', '20.5'), accountValue: line('0', '1000', '1020.5') });
+    for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
+    w.venueStatus.set({ up: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit: null }, closed: null });
+    const now = (value: unknown) => ({ ...ok(value), at: Date.now() });
+    const dollars = (amount: string) => now({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] });
+    w.answers.set('wallet', dollars('491'));
+    const asked: { months: { id: string; end: string }[] }[] = [];
+    w.api.set({ call: (_record: unknown, input: (typeof asked)[number]) => Promise.resolve({ ok: true, data: asked.push(input) }) });
+    const [{ change }, { moneyWith }, { have }] = [await import('./then'), await import('./rooms'), await import('./index')];
+    const { listed } = await import('./lists');
+    const { statements, file } = moneyWith();
+    const week = change('1W', 'everything');
+    const month = () => {
+      const is = statements.read();
+      return 'value' in is ? is.value.map((one) => [one.id, one.start, one.end]) : is;
+    };
+    const saved = async () => {
+      const one = await file({ statement: '2026-12' });
+      return 'text' in one ? one.text : one;
+    };
+    const began = () => {
+      const is = week.read();
+      return 'value' in is ? is.value.from : is.is;
+    };
+    const reading = (start: string) => [...w.readings].find(([name]) => name.startsWith(start))![1];
+    // the page knows the wallet in both cases, and the months only in one
+    expect(have.read()).toMatchObject({ value: { everything: '1520.5' } });
+    expect(listed.read()).toMatchObject({ value: { gaps: [] } });
+    const told = isSeen ? [month(), await saved(), began()] : null;
+    const months = (end: string) => [
+      ['2026-12', '1500', end],
+      ['2026-11', '0', '1500'],
+    ];
+    if (told) expect(told).toEqual([months('1520.5'), expect.stringContaining('At the start,1500'), '0']);
+
+    vi.setSystemTime(Date.now() + 5_000);
+    const { value } = (reading('next-passage:').read() as { data: { value: { rows: Record<string, unknown>[] } } }).data;
+    const paid = { ...value.rows[0], id: '0x05', hash: '0x05', at: Date.now(), amount: '5', with: '0xben' };
+    vi.setSystemTime(Date.now() + 5_000);
+    reading('next-passage:').set(now({ ...value, rows: [...value.rows, paid] }));
+    reading('next-wallet:').set(no);
+    const why = 'Your wallet couldn’t be read after money moved in it, so what changed it isn’t known.';
+    for (const seconds of [0, 30, 40, 70, 300]) {
+      vi.setSystemTime(Date.now() + seconds * 1_000);
+      reading('perps-account-summary:0xann').set({ ...(w.answers.get('perps-account-summary:0xann') as object) });
+      if (told) expect([month(), await saved(), began()]).toEqual(told);
+      else expect([month(), began()]).toEqual([{ is: 'unknown', why }, 'unknown']);
+    }
+    // a month that is over is kept only as it was
+    for (const one of asked) expect(one.months).toMatchObject([{ id: '2026-11', end: '1500' }]);
+
+    reading('next-wallet:').set(dollars('486'));
+    expect([month(), await saved(), began()]).toEqual([months('1515.5'), expect.stringContaining('At the start,1500'), '0']);
+  });
   // Catches: a week that is still loading a minute after the wallet and its list agreed, because the list had told of a payment first and nobody had
   // seen a week yet (an outside reader, 28 Dec 2026). And one that stands $5 too high for a minute where somebody had.
   it.each([
