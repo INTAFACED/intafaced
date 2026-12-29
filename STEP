@@ -1,8 +1,0 @@
-const phone = await home('phone'); t = await open(); page = t.page;
-print(await t.short('ETH', 3000, { stop: 3050 }));
-await kit.price('ETH', 3056); await kit.wait(5000);
-const look = async (one, name) => { const s = await kit.squash(one.page.locator('body')); const i = s.indexOf('Everything you have'), j = s.indexOf('In the last 24 hours'); print(name, new Date().toISOString().slice(11, 19), s.slice(i, i + 80), '||', s.slice(j, j + 130)); await one.snap(name); };
-for (const [one, n] of [[t, 'L-ended'], [phone, 'P-ended']]) { await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(2000); await look(one, n); }
-await t.page.goto(kit.PUBLIC + '/home'); await t.settle(); print('ASK', await t.ask('why am I down today')); await t.page.keyboard.press('Escape'); 
-await kit.wait(70000);
-for (const [one, n] of [[t, 'L-later'], [phone, 'P-later']]) { await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(4000); await look(one, n); }
