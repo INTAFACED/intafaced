@@ -246,6 +246,14 @@ const walks = {
   },
   /** Ctrl K at every moment, then typed at once as fast hands do: every letter has to arrive, and Chrome's own address bar must not get the keys. */
   async keys(me) {
+    // Before any of the app's own, so that none of them can keep the key from it.
+    await me.page.addInitScript(() =>
+      addEventListener(
+        'keydown',
+        (e) => e.key.toLowerCase() === 'k' && e.ctrlKey && setTimeout(() => window.__k?.push(e.defaultPrevented)),
+        true,
+      ),
+    );
     for (const [where, after, gap, delay] of [
       ['on the welcome', null, 0, 60],
       ['300 ms after Get started', 300, 0, 60],
@@ -262,14 +270,7 @@ const walks = {
         await p.locator(`${DESK} .ar-hello .ar-button`).click();
         await wait(after);
       }
-      await p.evaluate(() => {
-        window.__k = [];
-        addEventListener(
-          'keydown',
-          (e) => e.key.toLowerCase() === 'k' && e.ctrlKey && setTimeout(() => window.__k.push(e.defaultPrevented)),
-          true,
-        );
-      });
+      await p.evaluate(() => (window.__k = []));
       await p.keyboard.press('Control+k');
       await wait(gap);
       await p.keyboard.type(TEN, { delay });
