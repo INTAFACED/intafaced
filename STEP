@@ -1,8 +1,3 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-const bad = async(n)=>{const x=(await page.locator('body').innerText()).split('\n').filter(l=>/didn.t load|couldn.t|can.t be read|something went wrong|unavailable|not loaded|NaN|undefined/i.test(l)); print(n, page.url().replace(/^https?:\/\/[^/]+/,''), x.slice(0,6));};
-await t.go('/money'); await page.waitForTimeout(4000); await t.snap('14-money'); await bad('money');
-print(await t.out(500));
-await page.waitForTimeout(2000); await t.snap('15-out');
-print(await t.back());
-await page.waitForTimeout(2000); await t.snap('16-back'); await bad('money after');
-print(__logs);
+const got=[]; const h=async r=>{ if(r.status()>=400){let b=''; try{b=(await r.text()).slice(0,200)}catch{}; got.push(r.status()+' '+r.url().replace(/^https?:\/\/[^/]+/,'').split('?')[0].slice(0,120)+' '+b.replace(/0x[0-9a-fA-F]{8,}/g,'0x…'))}}; page.on('response',h);
+for (const room of ['/activity','/markets','/home','/money']) { await t.go(room).catch(e=>print(room,e.message)); await page.waitForTimeout(4000); await t.snap('17'+room.slice(1)); const x=(await page.locator('body').innerText()).split('\n').filter(l=>/didn.t load|couldn.t|can.t be read|something went wrong|unavailable|NaN|undefined/i.test(l)); print(room, x.slice(0,6)); }
+page.off('response',h); print([...new Set(got)].slice(0,10));
