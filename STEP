@@ -9,12 +9,21 @@ const record = () => page.evaluate(() => {
     if (now !== last) { window.__seen.push(Math.round(performance.now() - t0) + 'ms ' + now); last = now; }
   }, 50);
 });
-await t.go('/money'); await page.waitForTimeout(1000);
+// trading credits first while the wallet's answer still describes the earlier block
+globalThis.w = { frozen: false, cache: null, served: 0 };
+page.on('response', async (r) => { if (/embeddedWallet\.read/.test(r.url()) && !w.frozen && r.ok()) w.cache = { status: r.status(), headers: r.headers(), body: await r.body().catch(() => null) }; });
+await page.route('**/*embeddedWallet.read*', (route) => w.frozen && w.cache ? (w.served++, route.fulfill(w.cache)) : route.fallback());
+await t.go('/home'); await t.go('/money'); await page.waitForTimeout(8000);
+print('cached wallet answer: ' + !!w.cache);
 await record();
-const calls = [];
-page.on('response', (r) => { const u = new URL(r.url()); if (/\/(api|trpc)\//.test(u.pathname)) calls.push(u.pathname.replace(/0x[0-9a-fA-F]+/g,'addr')); });
-print(await t.back(10));
+w.frozen = true;
+print(await t.back(9));
+await page.waitForTimeout(60000);
+print('--- while the wallet answer stays old (served ' + w.served + ' times)');
+print((await page.evaluate(() => window.__seen.splice(0))).join('\n'));
+await t.snap('money-wallet-old');
+w.frozen = false;
 await page.waitForTimeout(40000);
-print((await page.evaluate(() => window.__seen ?? ['(page reloaded)'])).join('\n'));
-print([...new Set(calls)].join(' '));
-await t.snap('money-after-back2');
+print('--- after the wallet answers again');
+print((await page.evaluate(() => window.__seen)).join('\n'));
+await t.snap('money-wallet-new');
