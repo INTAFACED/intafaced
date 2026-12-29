@@ -1,37 +1,335 @@
-const p = await open('phone');
-const pg = p.page;
-const seen = async () => pg.evaluate(() => [...document.querySelectorAll('.sh.on')].map((s) => `${s.getAttribute('aria-label')}${[...s.querySelectorAll('[aria-pressed=true],[aria-checked=true]')].map((x) => ` [${x.textContent.trim()}]`).join('')} fields: ${[...s.querySelectorAll('input')].map((x) => x.value || '-').join(',')} focus: ${s.contains(document.activeElement) && document.activeElement.matches('input')}`));
-const twice = async (room, name, gap) => {
-  await p.go(room);
-  const b = pg.getByRole('button', { name, exact: true }).filter({ visible: true }).last();
-  await b.waitFor({ timeout: 10000 });
-  const r = await b.boundingBox();
-  const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
-  const first = pg.touchscreen.tap(x, y);
-  await kit.wait(gap);
-  await Promise.all([first, pg.touchscreen.tap(x, y)]);
-  await kit.wait(1200);
-  print(`${room} ${name} ${gap} ms: ${JSON.stringify(await seen())}`);
+// Public test walk: 5-day canary covering real practice exits, lost reply, sleep, phone, multi-tab, cut-line, withdrawals, and exact reconciliation.
+const fs = await import('node:fs');
+const path = await import('node:path');
+const front = await import(path.join(process.cwd(), 'apps/customer/tests/real-app/next-front.mjs'));
+
+const BASE_PRICES = { BTC: 60000, ETH: 3000, SOL: 150, AVAX: 30, LINK: 20, DOGE: 0.2 };
+const SCALE = 10n ** 18n;
+const toU = (x) => {
+  const s = String(x ?? '0').trim().replace(/,/g, '');
+  if (!s || s === 'null' || s === 'undefined') return 0n;
+  const neg = s.startsWith('-');
+  const clean = neg ? s.slice(1) : s;
+  const [w, f = ''] = clean.split('.');
+  const v = BigInt(w || '0') * SCALE + BigInt(f.slice(0, 18).padEnd(18, '0'));
+  return neg ? -v : v;
 };
-for (const gap of [120, 200, 260, 320]) await twice('/coin/ETH', 'Buy', gap);
-await p.snap('coin-buy-twice');
-for (const gap of [160, 260]) await twice('/coin/ETH', 'Long', gap);
-await p.go('/home');
-const skip = pg.getByRole('button', { name: 'Skip', exact: true }).filter({ visible: true });
-if (await skip.count()) await skip.first().tap();
-await kit.wait(1500);
-await p.snap('home');
-print(await kit.pressable(pg));
-for (const gap of [120, 200, 260, 320]) await twice('/home', 'Buy', gap);
-await p.snap('home-buy-twice');
-await twice('/coin/ETH', 'Long', 260);
-// once it stands everything presses as before
-await pg.getByRole('button', { name: 'Close this page' }).last().tap();
-await kit.wait(900);
-print(`after the cross: ${JSON.stringify(await seen())}`);
-await p.go('/home');
-await pg.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).last().tap();
-await kit.wait(1200);
-await pg.locator('.sh.on').last().getByRole('button', { name: /Ethereum/ }).first().tap();
-await kit.wait(1200);
-print(`one tap, then a coin: ${JSON.stringify(await seen())}`);
+const fmtU = (u) => {
+  const neg = u < 0n;
+  const a = neg ? -u : u;
+  const w = a / SCALE;
+  const f = String(a % SCALE).padStart(18, '0').replace(/0+$/, '');
+  return `${neg ? '-' : ''}${w}${f ? '.' + f : ''}`;
+};
+
+let cachedVenueId = null;
+async function venuePost(route, owner, extra = {}) {
+  if (!cachedVenueId) {
+    const r = await fetch(`${kit.here.exchange}/venue`, { signal: AbortSignal.timeout(30_000) });
+    if (!r.ok) throw new Error(`/venue HTTP ${r.status}`);
+    cachedVenueId = (await r.json()).venue.id;
+  }
+  const r = await fetch(`${kit.here.exchange}${route}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ account: { venueId: cachedVenueId, owner: String(owner).toLowerCase(), subAccount: null }, ...extra }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!r.ok) throw new Error(`venue ${route} HTTP ${r.status}`);
+  return (await r.json()).value;
+}
+
+async function setPrice(coin, to, waitMs = 3000) {
+  const r = await fetch(`${kit.here.exchange}/test/set-mark`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ symbol: `${coin}-PERP`, price: String(to) }),
+  });
+  if (!r.ok) throw new Error(`set-mark ${coin}=${to} failed (${r.status})`);
+  if (waitMs > 0) await kit.wait(waitMs);
+}
+
+async function cutLine(seconds) {
+  const r = await fetch(`${kit.here.exchange}/test/cut-line`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ seconds }),
+  });
+  if (!r.ok) throw new Error(`cut-line ${seconds}s failed (${r.status})`);
+}
+
+async function resetPrices(coins) {
+  for (const c of coins) {
+    if (BASE_PRICES[c] !== undefined) await setPrice(c, BASE_PRICES[c], 400);
+  }
+  await kit.wait(1000);
+}
+
+async function pollUntil(fn, timeoutMs = 30_000, stepMs = 400) {
+  const end = Date.now() + timeoutMs;
+  let last;
+  while (Date.now() < end) {
+    last = await fn().catch(() => null);
+    if (last) return last;
+    await kit.wait(stepMs);
+  }
+  return null;
+}
+
+async function reconcileAccount(owner, expectOpts = {}) {
+  const [summary, balances, positions, openOrders, fills, history, departures, arrivals, funding] = await Promise.all([
+    venuePost('/account-summary', owner),
+    venuePost('/balances', owner),
+    venuePost('/positions', owner),
+    venuePost('/open-orders', owner),
+    venuePost('/fills', owner, { since: new Date(0).toISOString() }),
+    venuePost('/order-history', owner),
+    venuePost('/departures', owner).catch(() => []),
+    venuePost('/arrivals', owner).catch(() => []),
+    venuePost('/funding-payments', owner, { since: new Date(0).toISOString() }).catch(() => []),
+  ]);
+
+  const startU = toU('10000');
+  const realisedU = fills.reduce((s, f) => s + toU(f.realisedPnl ?? '0'), 0n);
+  const venueFeeU = fills.reduce((s, f) => s + toU(f.venueFee ?? '0'), 0n);
+  const builderFeeU = fills.reduce((s, f) => s + toU(f.builderFee ?? '0'), 0n);
+  const unrealisedU = positions.reduce((s, p) => s + toU(p.unrealisedPnl ?? '0'), 0n);
+  const fundingU = (Array.isArray(funding) ? funding : []).reduce((s, f) => s + toU(f.amount ?? f.payment ?? '0'), 0n);
+  const withdrawnU = (Array.isArray(departures) ? departures : [])
+    .filter((d) => d.kind === 'withdrawal' && d.status !== 'failed')
+    .reduce((s, d) => s + toU(d.amount ?? '0'), 0n);
+  const depositedU = (Array.isArray(arrivals) ? arrivals : [])
+    .filter((a) => a.kind === 'deposit')
+    .reduce((s, a) => s + toU(a.amount ?? '0'), 0n);
+
+  const expectedEquityU = startU + realisedU - venueFeeU - builderFeeU + fundingU + unrealisedU - withdrawnU + depositedU;
+  const actualEquityU = toU(summary.equity);
+  const diffU = actualEquityU - expectedEquityU;
+
+  // Check for orphan triggers when flat
+  const issues = [];
+  if (diffU !== 0n) issues.push(`equity_mismatch: actual=${fmtU(actualEquityU)} expected=${fmtU(expectedEquityU)} diff=${fmtU(diffU)}`);
+  if (actualEquityU < 0n) issues.push(`negative_equity: ${fmtU(actualEquityU)}`);
+  if (expectOpts.flat && positions.length !== 0) issues.push(`expected_flat_got_${positions.length}_positions`);
+  if (expectOpts.noOpenOrders && openOrders.length !== 0) issues.push(`expected_0_open_orders_got_${openOrders.length}`);
+  if (expectOpts.flat && openOrders.some((o) => o.trigger && !o.waitsForEntry)) {
+    issues.push(`orphan_trigger_while_flat: ${openOrders.filter((o) => o.trigger).length}`);
+  }
+  const entryOrders = history.filter((h) => !h.order.trigger && !h.order.reduceOnly && h.order.status !== 'rejected');
+  if (expectOpts.maxEntries !== undefined && entryOrders.length > expectOpts.maxEntries) {
+    issues.push(`duplicate_entries: expected<=${expectOpts.maxEntries} got=${entryOrders.length}`);
+  }
+  // Check unique venueOrderIds
+  const orderIds = history.map((h) => h.order.venueOrderId).filter(Boolean);
+  if (new Set(orderIds).size !== orderIds.length) issues.push(`duplicate_venue_order_ids`);
+
+  return {
+    ok: issues.length === 0,
+    issues,
+    equity: summary.equity,
+    expectedEquity: fmtU(expectedEquityU),
+    diff: fmtU(diffU),
+    free: summary.free,
+    withdrawable: summary.withdrawable,
+    positionsCount: positions.length,
+    openOrdersCount: openOrders.length,
+    fillsCount: fills.length,
+    entriesCount: entryOrders.length,
+    realisedPnl: fmtU(realisedU),
+    fees: fmtU(venueFeeU + builderFeeU),
+    funding: fmtU(fundingU),
+    withdrawn: fmtU(withdrawnU),
+    deposited: fmtU(depositedU),
+    departuresCount: Array.isArray(departures) ? departures.length : 0,
+    arrivalsCount: Array.isArray(arrivals) ? arrivals.length : 0,
+  };
+}
+
+async function readHomeTotal(pg) {
+  await kit.go(pg, '/home');
+  await kit.wait(1200);
+  const text = await pg.locator('body').innerText().catch(() => '');
+  const m = text.match(/\$[\d,]+\.\d{2}/);
+  return { firstDollar: m ? m[0] : null, hasChecking: /Checking…/.test(text), snippet: text.replace(/\s+/g, ' ').slice(0, 260) };
+}
+
+async function simulateSleep(pg, ms, duringFn) {
+  await pg.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('blur'));
+  });
+  if (duringFn) await duringFn();
+  await kit.wait(ms);
+  await pg.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+  });
+  await kit.wait(1500);
+}
+
+const results = [];
+async function runDay(id, family, title, coins, fn) {
+  const t0 = Date.now();
+  let extraCtxs = [];
+  const track = (trader) => { extraCtxs.push(trader); return trader; };
+  try {
+    await resetPrices(coins);
+    const detail = await fn({ track });
+    const ms = Date.now() - t0;
+    const passed = detail?.reconcile?.ok !== false && !(detail?.checksFailed?.length > 0);
+    results.push({ id, family, title, ok: passed, ms, ...detail });
+    print(`${passed ? 'PASS' : 'FAIL'} ${id} (${Math.round(ms / 1000)}s) eq=${detail?.reconcile?.equity} diff=${detail?.reconcile?.diff} issues=${JSON.stringify(detail?.reconcile?.issues ?? [])} checksFailed=${JSON.stringify(detail?.checksFailed ?? [])}`);
+  } catch (e) {
+    const ms = Date.now() - t0;
+    results.push({ id, family, title, ok: false, ms, error: String(e?.message ?? e).slice(0, 500) });
+    print(`ERROR ${id} (${Math.round(ms / 1000)}s): ${String(e?.message ?? e).slice(0, 300)}`);
+  } finally {
+    for (const tr of extraCtxs) await tr.ctx?.close().catch(() => {});
+    await resetPrices(coins).catch(() => {});
+  }
+}
+
+// Canary 1: Real practice SL exit + move stop + withdrawal + receipt + reconciliation (uses initial trader t)
+await runDay('C01', 'core-exit', 'BTC long + move stop tighter + real SL exit + $250 withdrawal + reconcile', ['BTC'], async () => {
+  const checksFailed = [];
+  const openRes = await t.long('BTC', 1200, { stop: 57500, target: 64000 });
+  // Move stop tighter to 58500
+  const moveAct = await front.anotherStop(t.page, 'BTC-PERP', '58500', '64000');
+  const rev = await front.review(moveAct);
+  if (!rev.sends) throw new Error(`move stop refused: ${rev.words}`);
+  await front.send(moveAct);
+  const ans = await front.answer(moveAct);
+  if (ans.result !== 'accepted') throw new Error(`move stop answer: ${ans.result} ${ans.words}`);
+  await front.windowsAway(t.page);
+
+  // Trigger real practice stop loss exit
+  await setPrice('BTC', 58000, 3500);
+  const flat = await pollUntil(async () => (await venuePost('/positions', user)).length === 0, 20_000);
+  if (!flat) checksFailed.push('stop_did_not_close_position');
+  const ordersAfter = await venuePost('/open-orders', user);
+  if (ordersAfter.length !== 0) checksFailed.push(`tp_not_cancelled_after_sl:${ordersAfter.length}`);
+
+  const homeAfterExit = await readHomeTotal(t.page);
+  const wdRes = await t.out(250);
+  // Wait for withdrawal settlement on test chain
+  const settled = await pollUntil(async () => {
+    const deps = await venuePost('/departures', user).catch(() => []);
+    return deps.some((d) => d.kind === 'withdrawal' && d.status === 'done');
+  }, 25_000);
+  if (!settled) checksFailed.push('withdrawal_did_not_reach_done');
+  const reconcile = await reconcileAccount(user, { flat: true, noOpenOrders: true, maxEntries: 1 });
+  return { openRes, moveReceipt: ans.words.slice(0, 140), wdRes, homeAfterExit, checksFailed, reconcile };
+});
+
+// Canary 2: Lost reply on submit AFTER server accepts + reload + second tab + close + 0 duplicates
+await runDay('C02', 'lost-reply', 'ETH short lost reply on submit + reload + second tab sync + close', ['ETH'], async ({ track }) => {
+  const tr = track(await kit.another('laptop', 'c02'));
+  const checksFailed = [];
+  let dropped = 0;
+  const handler = async (route) => {
+    const res = await route.fetch();
+    const hist = await venuePost('/order-history', tr.user);
+    const hasEntry = hist.some((h) => !h.order.trigger && !h.order.reduceOnly);
+    if (hasEntry && dropped === 0) {
+      dropped++;
+      return route.abort('connectionreset');
+    }
+    return route.fulfill({ response: res });
+  };
+  await tr.page.route('**/api/v1/venue/submit', handler);
+  await tr.page.goto(`${kit.PUBLIC}/trade/futures?symbol=ETH-PERP`);
+  await tr.settle();
+  await front.fillTicket(tr.page, { market: 'ETH-PERP', side: 'short', size: '0.4', stop: '3150' });
+  const act = front.theTrade(tr.page);
+  const rev = await front.review(act);
+  if (!rev.sends) throw new Error(`review refused: ${rev.words}`);
+  await front.send(act);
+  await kit.wait(2500);
+  await tr.page.unroute('**/api/v1/venue/submit', handler);
+  if (dropped !== 1) checksFailed.push(`expected_1_dropped_got_${dropped}`);
+
+  // Reload and verify single entry
+  await tr.page.reload();
+  await tr.settle();
+  // Second tab in same browser context
+  const tab2 = await tr.ctx.newPage();
+  await tab2.goto(`${kit.PUBLIC}/home`);
+  await kit.settlePage(tab2);
+  const tab2Text = await tab2.locator('body').innerText();
+  if (!/ETH/i.test(tab2Text)) checksFailed.push('second_tab_home_missing_ETH_position');
+  await tab2.close();
+
+  // Re-authorize trading after reload if needed, then close
+  await kit.allowTrading(tr);
+  const closeRes = await tr.close('ETH');
+  const reconcile = await reconcileAccount(tr.user, { flat: true, noOpenOrders: true, maxEntries: 1 });
+  return { dropped, closeRes, checksFailed, reconcile };
+});
+
+// Canary 3: Sleep + real stop exit while asleep + wake + Home/Activity reconciliation
+await runDay('C03', 'sleep-wake', 'SOL long sleeps through real SL exit + wakes to Home & Activity', ['SOL'], async ({ track }) => {
+  const tr = track(await kit.another('laptop', 'c03'));
+  const checksFailed = [];
+  await tr.long('SOL', 900, { stop: 142 });
+  await kit.go(tr.page, '/home');
+  await kit.wait(1500);
+  await simulateSleep(tr.page, 3500, async () => {
+    await setPrice('SOL', 139, 3000);
+  });
+  const flat = await pollUntil(async () => (await venuePost('/positions', tr.user)).length === 0, 15_000);
+  if (!flat) checksFailed.push('sleep_stop_not_triggered');
+  const homeInfo = await readHomeTotal(tr.page);
+  await kit.go(tr.page, '/money/activity');
+  await kit.wait(1200);
+  const actText = (await tr.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 300);
+  const reconcile = await reconcileAccount(tr.user, { flat: true, noOpenOrders: true, maxEntries: 1 });
+  return { homeInfo, actText, checksFailed, reconcile };
+});
+
+// Canary 4: Phone-first day with partial close + full close + withdrawal
+await runDay('C04', 'phone-day', 'Phone BTC long + stop + close half + full close + phone $150 withdrawal', ['BTC'], async ({ track }) => {
+  const tr = track(await kit.another('phone', 'c04'));
+  const checksFailed = [];
+  const openRes = await tr.long('BTC', 1200, { stop: 57500 });
+  const halfRes = await tr.close('BTC', { half: true });
+  const posMid = await venuePost('/positions', tr.user);
+  const ordMid = await venuePost('/open-orders', tr.user);
+  if (posMid.length !== 1) checksFailed.push(`after_half_expected_1_pos_got_${posMid.length}`);
+  if (ordMid.length !== 1) checksFailed.push(`after_half_expected_1_stop_got_${ordMid.length}`);
+  if (posMid[0] && ordMid[0] && toU(posMid[0].size) !== toU(ordMid[0].remaining)) {
+    checksFailed.push(`stop_size_mismatch_after_half: pos=${posMid[0].size} stop=${ordMid[0].remaining}`);
+  }
+  const fullRes = await tr.close('BTC');
+  const wdRes = await tr.out(150);
+  const reconcile = await reconcileAccount(tr.user, { flat: true, noOpenOrders: true, maxEntries: 1 });
+  return { openRes, halfRes, fullRes, wdRes, checksFailed, reconcile };
+});
+
+// Canary 5: Limit order with attached stop + cut-line outage + cancel limit + verify zero orphans
+await runDay('C05', 'cut-cancel', 'ETH limit with stop + 4s cut-line + cancel limit + 0 orphans', ['ETH'], async ({ track }) => {
+  const tr = track(await kit.another('laptop', 'c05'));
+  const checksFailed = [];
+  const limRes = await tr.long('ETH', 900, { limit: 2800, stop: 2650 });
+  const ordersBefore = await venuePost('/open-orders', tr.user);
+  if (ordersBefore.length !== 2) checksFailed.push(`expected_2_orders_limit_plus_stop_got_${ordersBefore.length}`);
+  await cutLine(4);
+  await kit.wait(5500);
+  const cancelAct = front.cancel(tr.page, '2800');
+  const rev = await front.review(cancelAct);
+  if (!rev.sends) throw new Error(`cancel refused: ${rev.words}`);
+  await front.send(cancelAct);
+  const ans = await front.answer(cancelAct);
+  if (ans.result !== 'accepted') checksFailed.push(`cancel_not_accepted:${ans.result}`);
+  await front.windowsAway(tr.page);
+  const cleared = await pollUntil(async () => (await venuePost('/open-orders', tr.user)).length === 0, 15_000);
+  if (!cleared) checksFailed.push('orders_not_cleared_after_cancel');
+  const reconcile = await reconcileAccount(tr.user, { flat: true, noOpenOrders: true });
+  return { limRes, cancelReceipt: ans.words.slice(0, 120), checksFailed, reconcile };
+});
+
+fs.writeFileSync('/tmp/canary-results.json', JSON.stringify({ sha: kit.here.sha, at: new Date().toISOString(), results }, null, 2));
+print(`CANARY_SUMMARY: ${results.filter((r) => r.ok).length}/${results.length} passed`);
