@@ -1,0 +1,11 @@
+// The questions that must stay out, each in a search opened anew, read again 3 seconds later.
+for (const one of ['laptop', 'phone']) {
+  for (const words of ['How much would I earn tomorrow?', 'How much will I earn this week?', 'What did I earn on my savings today?', 'What was my result last week?']) {
+    const at = await open(one);
+    await at.go('/');
+    await at.ask('What did I earn this week?');
+    const first = await at.ask(words);
+    await at.page.waitForTimeout(3000);
+    print(one, '|', words, '| at once:', first, '| 3 s later:', (await at.page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()).replace(/\s+/g, ' '));
+  }
+}
