@@ -13,6 +13,8 @@ const state = async (tag) => {
   const words = (await d.locator('.sh-body').innerText()).replace(/\s+/g,' ').match(/[^.%]*nothing (has )?changed[^.]*\.( Try again[^.]*\.)?|No answer[^.]*\.( [^.]*\.){0,2}|Our service[^.]*\.( [^.]*\.)?/);
   print(tag, '| refused', refused, '| alerts', await crosses.count(), '| Set it disabled', await set.isDisabled(), '| price marked wrong', wrong, '| words:', words?.[0]?.trim() ?? 'none');
 };
+await p.goto(new URL('/coin/BTC', p.url()).href); await p.waitForTimeout(4000);
+await p.getByRole('button',{name:'Tell me at a price'}).filter({visible:true}).first().tap(); await set.waitFor();
 await d.getByRole('button',{name:'+2%'}).tap(); await p.waitForTimeout(500);
 await state('before');
 await p.route('**/*', handler);
