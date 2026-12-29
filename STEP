@@ -1,42 +1,10 @@
-const record = () => page.evaluate(() => {
-  clearInterval(window.__iv);
-  window.__seen = []; let last = '';
-  const t0 = performance.now();
-  window.__iv = setInterval(() => {
-    const s = document.body.innerText.replace(/\n+/g, '|');
-    const g = (re) => (s.match(re) || [])[1] || '-';
-    const now = ['total ' + g(/All your money\|(\$[\d,.]+)/), 'trading ' + g(/Free in trading\|(\$[\d,.]+)/), 'wallet ' + g(/\|Your wallet\|(\$[\d,.]+)\|[\d.<]+%/), 'onway ' + g(/On its way\|(\$[\d,.]+)/)].join(' ');
-    if (now !== last) { window.__seen.push(Math.round(performance.now() - t0) + 'ms ' + now); last = now; }
-  }, 50);
+t = await home('phone'); page = t.page;
+await t.go('/money'); await page.waitForTimeout(8000);
+await page.evaluate(() => {
+  clearInterval(window.__iv); window.__seen = []; let last = ''; const t0 = performance.now();
+  window.__iv = setInterval(() => { const s = document.body.innerText.replace(/\n+/g, '|').replace(/0x[0-9a-fA-F…]+/g, 'addr'); const i = s.indexOf('$'); const now = s.slice(Math.max(0, i - 60), i + 200); if (now !== last) { window.__seen.push(Math.round(performance.now() - t0) + 'ms ' + now); last = now; } }, 50);
 });
-await page.unroute('**/client/rpc');
-const keyOf = (q) => { const j = JSON.parse(q.postData() || '{}'); return /^eth_(getBlockByNumber|getBalance|call)$/.test(j.method) ? JSON.stringify([j.method, j.params, j.chainId]) : null; };
-page.on('response', async (res) => {
-  try {
-    if (w.frozen || !res.url().endsWith('/client/rpc') || !res.ok()) return;
-    const key = keyOf(res.request()); if (!key) return;
-    w.cache.set(key, { status: 200, headers: res.headers(), body: await res.body() });
-  } catch {}
-});
-await page.route('**/client/rpc', async (route) => {
-  try {
-    const key = keyOf(route.request());
-    if (w.frozen && key && w.cache.has(key)) { w.served++; return await route.fulfill(w.cache.get(key)); }
-    await route.fallback();
-  } catch {}
-});
-w.frozen = false; w.cache.clear(); w.served = 0;
-await page.reload(); await page.waitForTimeout(15000);
-print('cached reads: ' + w.cache.size);
-await record();
-w.frozen = true;
-print(await t.back(40));
-await page.waitForTimeout(70000);
-print('--- wallet reading still old (served ' + w.served + ')');
-print((await page.evaluate(() => window.__seen?.splice(0) ?? ['(page reloaded)'])).join('\n'));
-await t.snap('money-wallet-old');
-w.frozen = false;
-await page.waitForTimeout(50000);
-print('--- wallet reading current again');
+print(await t.back(10));
+await page.waitForTimeout(40000);
 print((await page.evaluate(() => window.__seen ?? ['(page reloaded)'])).join('\n'));
-await t.snap('money-wallet-new');
+await t.snap('money-phone-after');
