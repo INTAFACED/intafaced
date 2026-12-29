@@ -18,6 +18,9 @@ const W = 160,
 /** How strong each block was laid down since the canvas was last wiped, in the order of the trades. */
 const pictures = new Map<HTMLCanvasElement, number[]>();
 let root: Root, box: HTMLElement;
+/** How large the calendar is on the page, and what tells it when that changes. */
+let page = { w: 0, h: 0 },
+  resized: (() => void)[] = [];
 
 beforeEach(() => {
   // A Sunday evening: all 35 days have come.
@@ -36,6 +39,7 @@ beforeEach(() => {
             [partial<ResizeObserverEntry>({ target, contentRect: partial<DOMRectReadOnly>({ width: W, height: H }) })],
             this as never,
           );
+        else resized.push(() => this.tell([], this as never));
       }
       unobserve(): void {}
       disconnect(): void {}
@@ -52,19 +56,23 @@ beforeEach(() => {
       fill: () => void laid.push(strength),
     } as never;
   });
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => page.w);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => page.h);
   box = document.createElement('div');
   root = createRoot(box);
 });
 afterEach(() => {
   act(() => root.unmount());
   pictures.clear();
+  page = { w: 0, h: 0 };
+  resized = [];
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 /** Five weeks with so many trades on each day, every third of them lost. */
-function calendar(each: number) {
+function calendar(each: number, results = ['9', '9', '-4']) {
   const days = new Map<string, Day>(),
     trades = new Map<string, Trade[]>(),
     lamp = openLamp(),
@@ -79,7 +87,7 @@ function calendar(each: number) {
           id: `${d}-${i}`,
           market: 'ETH-PERP',
           side: 'long',
-          result: i % 3 === 2 ? '-4' : '9',
+          result: results[i % results.length]!,
           closedAt: at + i * 1000,
           ended: 'by hand',
         }),
@@ -139,4 +147,42 @@ test('a day of forty trades or fewer keeps a block for each', () => {
   expect(said()[0]).toContain(`+$12.50, ${won} of 40 won`);
   act(() => lamp.light({ key: 'one', ids: new Set(['3-7']) }, true));
   expect(box.querySelectorAll('.a-blocks i.on')).toHaveLength(1);
+});
+
+/** Makes each day this many px wide and 200 px tall, as a window that is drawn larger or smaller does. */
+const widen = (day: number): void => {
+  page = { w: Math.ceil(day * 7.86 + 49), h: 5 * 200 + 4 * 7 };
+  act(() => resized.forEach((tell) => tell()));
+};
+const drawnAs = (): string => {
+  const of = box.querySelector('.a-day .a-blocks')!;
+  return of.matches('.hours') ? 'clock' : of.matches('.crowd') ? 'crowd' : 'blocks';
+};
+// Catches: a wide day losing its hours and coins though all of them fit, or piling them up at its left edge where they don't (#20010).
+// 24 px of a day are its padding; a small trade takes the 17 px of its coin, and 5 px part it from the next one.
+test.each([
+  ['41 small trades', 41, ['0.01', '-0.01'], 24 + 41 * 22 - 5, 'crowd'],
+  ['25 small trades', 25, ['0.01', '-0.01'], 24 + 25 * 22 - 5, 'blocks'],
+  ['40 small trades', 40, ['0.01', '-0.01'], 24 + 40 * 22 - 5, 'blocks'],
+  // The largest result is 0.22 * 0.8 of a day wide, and five of those, four gaps and the padding are the whole day.
+  ['5 large results', 5, ['900'], (24 + 4 * 5) / (1 - 5 * 0.22 * 0.8), 'blocks'],
+])('%s keep the clock exactly as long as all of them fit', (_, each, results, fits, narrow) => {
+  const { lamp } = calendar(each, results);
+  widen(fits + 0.2);
+  expect(drawnAs()).toBe('clock');
+  const day = box.querySelector('.a-day')!,
+    stand = [...day.querySelectorAll<HTMLElement>('.hours > i')].map((i) => [parseFloat(i.style.left), parseFloat(i.style.width)]);
+  expect(stand).toHaveLength(each);
+  expect(day.querySelectorAll('.hours > i > .face')).toHaveLength(each);
+  expect([...day.querySelectorAll('.hours small')].map((h) => h.textContent)).toEqual(['6:00', '12:00', '18:00']);
+  expect(day.querySelector<HTMLElement>('.hours > i')!.title).toMatch(/^ETH long \+\$(0\.01|900\.00), by hand$/);
+  stand.reduce((end, [left, width]) => (expect(left).toBeGreaterThanOrEqual(end - 0.01), left! + width! + 5), 0);
+  act(() => lamp.light({ key: 'one', ids: new Set(['0-3']) }, true));
+  expect(day.querySelectorAll('.hours > i.on')).toHaveLength(1);
+
+  widen(fits - 0.3);
+  expect(drawnAs()).toBe(narrow);
+  widen(fits + 0.2);
+  expect(drawnAs()).toBe('clock');
+  expect(box.querySelectorAll('.a-day .hours > i.on')).toHaveLength(1);
 });
