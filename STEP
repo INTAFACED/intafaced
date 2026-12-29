@@ -1,2 +1,5 @@
-const read = async () => ({ sel: (await page.locator('[role=tab][aria-selected=true]').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n/g,' '), circles: await page.locator('svg circle').count(), main: (await page.locator('body').innerText()).replace(/\n+/g,' ').slice(100, 420) });
-for (const g of ['Coins','Shares','Indexes','Yours','All']) { const t0 = Date.now(); await page.getByRole('tab', { name: g }).filter({visible:true}).first().click(); await page.waitForTimeout(2500); print(g, await read()); await t.snap('m-'+g); }
+t = await home('phone'); page = t.page;
+await page.getByRole('tab', { name: 'Markets' }).filter({visible:true}).first().tap(); await page.waitForTimeout(8000);
+const tabs = (await page.getByRole('tab').filter({visible:true}).allInnerTexts()).map(x=>x.replace(/\n/g,' ')); print('tabs', tabs);
+for (const g of ['Coins','Shares','Indexes','Yours','All']) { const one = page.getByRole('tab', { name: g }).or(page.getByRole('button', { name: g, exact: true })).filter({visible:true}).first(); if (!(await one.count())) { print(g, 'not there'); continue; } await one.tap(); await page.waitForTimeout(2000); print(g, (await page.locator('body').innerText()).replace(/\n+/g,' ').slice(60, 300)); }
+await t.snap('phone-markets');
