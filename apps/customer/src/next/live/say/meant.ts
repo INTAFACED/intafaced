@@ -87,6 +87,7 @@ const calledOf = (m: Market): string | null => NAMED[m.id.replace(/-[A-Z]+$/, ''
 /** What else people say, most of it only in German. */
 const ALSO: Readonly<Record<string, string>> = {
   BNB: 'binance',
+  AAPL: 'apfel',
   LTC: 'lightcoin',
   NVDA: 'invidia invideo',
   CL: 'öl rohöl',
@@ -828,9 +829,13 @@ function opens(r: Reading, o: SayOrder): HeardOrder[] {
       ask(`You have a ${n.name} ${side} open already, at ${num(has.lev)}x. How much more of it?`);
     /** The one it goes in at, whether or not they named it. */
     const lev = coin ? null : (said ?? has?.lev ?? s.mine.setting(m.id)?.lev ?? null),
-      limit = o.limit === undefined ? null : (priceSaid(r, o.limit, n.name, mark) ?? ask('At what price?')),
+      priced = o.limit === undefined ? null : (priceSaid(r, o.limit, n.name, mark) ?? ask('At what price?')),
       whenOn = o.when_market === undefined ? n : (things(r, { ...o, markets: [o.when_market] })[0] ?? n),
-      when = o.when_price === undefined ? null : (priceSaid(r, o.when_price, whenOn.name, null) ?? ask('At what price?')),
+      reached = o.when_price === undefined ? null : (priceSaid(r, o.when_price, whenOn.name, null) ?? ask('At what price?')),
+      // "If it falls to 55, buy it" is an order that waits for a better price, like "buy it at 55".
+      better = reached !== null && priced === null && whenOn === n && (reached - mark) * BigInt(dir) < ZERO,
+      limit = better ? reached : priced,
+      when = better ? null : reached,
       from = limit ?? (when !== null && whenOn === n ? when : mark),
       free = coin ? freeOf(s) : (s.mine.money?.free(m, lev, side) ?? null);
     if (limit !== null && (limit - mark) * BigInt(dir) > ZERO)
@@ -968,22 +973,36 @@ function held(r: Reading, o: SayOrder): readonly { n: Named; p: Pos | null; coin
     return { n, p: o.what === 'coin' ? null : p, coin: o.what === 'coin' ? coin : null };
   });
   for (const { p, n } of all) if (p) alone(r, p, n.name);
-  if (all.length === 1 && !isNamed(all[0]!.n, r.words)) {
+  if (all.length > 1 && !COUNTED.test(r.words.said) && FURTHEST.test(r.words.said) && !all.some((x) => isNamed(x.n, r.words))) {
+    const names = all.map((x) => x.n.name);
+    ask(`Only one of them, or all of these: ${names.join(', ')}?`, ...names.slice(0, 3).map((x) => `only ${x}`), 'all of these');
+  }
+  // Not one word that could be a name: what sounds like one there is chance.
+  if (all.length === 1 && (OF_WHAT.test(r.words.said) || !isNamed(all[0]!.n, r.words))) {
     extreme(r, all[0]!.p !== null);
     seenOnly(r, o, all[0]!.n);
   }
   return all.length ? all : ask('Which one?');
 }
+/** "Take half off and leave the rest running": not one word of it says off what. */
+const OF_WHAT = new RegExp(
+  '^(?: ?\\b(?:ok|so|please|now|just|take|sell|close|cut|get|half|all|a|one|third|quarter|\\d+|percent|off|out|of|and|leave|let|keep|the|rest|running|run|' +
+    'bitte|jetzt|mal|einfach|nimm|mach|verkauf\\w*|schliess\\w*|die|halfte|ein|drittel|viertel|prozent|raus|zu|weg|vom|von|tisch|table|und|lass|den|laufen|weiter\\w*)\\b)+ ?$',
+);
 /** "Sell a thousand of it" with several things there: that a page is open says nothing of which one. */
 function seenOnly(r: Reading, o: SayOrder, n: Named): void {
   const { said } = r.words,
     { pos, coins } = r.s.mine;
-  if (r.here === null || nameOf(r, r.here) !== n.name || SHOWN.test(said) || TELLS.test(said) || WHICH.test(said)) return;
+  if (!OF_WHAT.test(said) && (r.here === null || nameOf(r, r.here) !== n.name || SHOWN.test(said) || TELLS.test(said) || WHICH.test(said)))
+    return;
   const names = [...new Set((o.what === 'coin' ? [...coins, ...pos] : [...pos, ...coins]).map((x) => nameOf(r, x.market)))];
   if (names.length > 1) ask(`Which one: ${names.slice(0, 6).join(', ')}?`, ...names.slice(0, 4));
 }
 const BEST = /\b(?:best|beste[nmrs]?|(?:biggest|gro(?:ss|ß)te[nmrs]?) (?:winner|gewinner\w*))\b/,
   WORST = /\b(?:worst|schlechteste[nmrs]?|(?:biggest|gro(?:ss|ß)te[nmrs]?) (?:loser|verlierer\w*))\b/;
+/** Of several there is only one like that, or they counted them: "the two that lost most". */
+const FURTHEST = /\b(?:am (?:meisten|starksten|hochsten|tiefsten)|the most|(?:deepest|furthest) (?:in|under))\b/,
+  COUNTED = /\b(?:all|alle\w*|each|every|jede\w*|both|beide\w*|two|three|four|zwei|drei|vier|\d+)\b/;
 /** "My worst coin" may be one in dollars and another in percent: then nobody knows which. */
 function extreme(r: Reading, trades: boolean): void {
   const { said } = r.words,
@@ -1151,7 +1170,7 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
             // A part is counted of all they have, and the order counts what is free.
             gone > free || (free < size && o.size_is === '% of it')
               ? `exactly ${text(gone)} `
-              : v === null || (o.size_is === '% of it' && v === HUNDRED)
+              : v === null || (o.size_is === '% of it' && v === HUNDRED) || (o.size_is === 'units' && v === size)
                 ? ''
                 : o.size_is === '% of it'
                   ? `${text(v)}% `
@@ -1296,7 +1315,7 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
         size = o.size === undefined ? null : (figure(r, o.size) ?? ask('How much?'));
       if (o.stop !== undefined || o.target !== undefined)
         ask(
-          `The stop and the target of an order can’t be changed while it waits. Cancel your ${nameOf(r, order.market)} order for ${num(parse(order.size))} at ${num(parse(order.price!))}, and place it again${o.stop === undefined ? '' : ` with the stop ${o.stop}`}${o.target === undefined ? '' : ` with the target ${o.target}`}?`,
+          `The stop and the target of an order can’t be changed while it waits. Cancel your ${nameOf(r, order.market)} order for ${num(parse(order.size))} at ${num(parse(order.price!))}, and place it again${price === null ? '' : ` at ${num(price)}`}${o.stop === undefined ? '' : ` with the stop ${o.stop}`}${o.target === undefined ? '' : ` with the target ${o.target}`}?`,
           'yes, cancel it and place it again',
         );
       if (price === null && size === null) ask('What should be different?');
@@ -1316,7 +1335,8 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
           orderId: order.id,
           market: order.market,
           ...(price !== null ? { price: text(price) } : {}),
-          ...(units !== null ? { size: text(units) } : {}),
+          // "Same amount" changes nothing about it.
+          ...(units !== null && !(price !== null && units === parse(order.size)) ? { size: text(units) } : {}),
         },
       ];
     }
@@ -1413,11 +1433,12 @@ function answerOf(r: Reading, say: string, asks = false): string | null {
   return good && !/[{}]/.test(out) ? told.trim() : null;
 }
 
-/** Their figure of another currency, offered as dollars. */
+/** Beside money of another currency a figure is offered only where they said it themselves, as something else: neither theirs as dollars, nor a rate of the model's. */
 const euros = (words: Words, reply: string | null): boolean =>
   !!reply &&
-  words.counted.some(
-    (x) => x.money === 'other' && [...reply.replaceAll(',', '').matchAll(/\d+(?:\.\d+)?/g)].some(([v]) => x.means.includes(parse(v))),
+  words.counted.some((x) => x.money === 'other') &&
+  [...reply.replaceAll(',', '').matchAll(/\d+(?:\.\d+)?/g)].some(
+    ([v]) => !words.counted.some((x) => x.money !== 'other' && x.means.includes(parse(v))),
   );
 
 /** Part of a trade closed and its stop moved to a price: our own reader has one order for both, which sends them together. */

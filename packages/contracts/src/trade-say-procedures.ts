@@ -152,6 +152,9 @@ export const saidSchema = z.object({
   aside: z.array(z.string().max(SAY_MAX_LETTERS)).max(20),
 });
 export type SayRead = z.infer<typeof saidSchema>;
+/** The same sentence, read twice, each time as if for the first time. What two readings don't agree on is a question for whoever said it. */
+export const sayReadsSchema = z.object({ reads: z.array(saidSchema).length(2) });
+export type SayReads = z.infer<typeof sayReadsSchema>;
 
 const FACTS: SayFacts = {
   now: '2026-12-27 17:00',
@@ -195,7 +198,7 @@ export const TRADE_SAY_READ = defineProcedure({
     'trade.say_day_limit': 'TOO_MANY_REQUESTS',
   },
   input: z.object({ text: z.string().min(1).max(SAY_MAX_LETTERS), facts: sayFactsSchema }),
-  output: saidSchema,
+  output: sayReadsSchema,
   samples: [
     { verdict: 'accept', input: { text: 'put 200 bucks into ether', facts: FACTS } },
     { verdict: 'refuse', input: { text: '', facts: FACTS } },

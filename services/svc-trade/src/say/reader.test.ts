@@ -41,6 +41,15 @@ it.each([
   await expect(reader(model).read('one', 'buy eth', FACTS)).rejects.toMatchObject({ code: 'trade.say_unavailable' });
 });
 
+// Catches: one reading of two passed on as if both said so, which is how an order that nobody meant stands ready.
+it('gives nothing where only one of its two readings came', async () => {
+  let asked = 0;
+  const half = async () => (asked++ ? Promise.reject(new Error('late')) : NOTHING);
+  await expect(reader(half).read('one', 'buy eth', FACTS)).rejects.toMatchObject({ code: 'trade.say_unavailable' });
+  expect(asked).toBe(2);
+  await expect(reader(async () => NOTHING).read('one', 'buy eth', FACTS)).resolves.toEqual({ reads: [NOTHING, NOTHING] });
+});
+
 // Catches: a key without a limit for a person and a day, which would let one person spend without an end; and a key sent in the clear.
 it('reads nothing until the owner has set the address, the key and the limit', () => {
   const uses: SayUses = { take: async () => true },

@@ -1,10 +1,11 @@
 /** Asks our server what somebody meant, and keeps the answer for as long as they may go on with it. */
-import { SAY_MAX_LETTERS, type SayFacts, type SayRead } from '@intafaced/contracts/trade-say-procedures';
+import { SAY_MAX_LETTERS, type SayFacts, type SayReads } from '@intafaced/contracts/trade-say-procedures';
 import { sleep } from '@intafaced/contracts/sleep';
 import type { ApiResult } from '../../../shared/api';
 import type { MarketId } from '../../plug';
 import { answered, NO_STOP, type Heard, type HeardSentence } from '../../plug/heard';
 import { factsOf, heardOf, unread, unreadOrders, waitingIds, type Seen } from './meant';
+import { agreed } from './twice';
 
 export interface HearDeps {
   /** Null for a visitor: nobody reads for them. */
@@ -13,7 +14,7 @@ export interface HearDeps {
   /** What was traded in each market, for the prices that go along. */
   readonly volume: () => ReadonlyMap<MarketId, number>;
   readonly open: () => Promise<ApiResult<{ open: boolean }>>;
-  readonly read: (input: { text: string; facts: SayFacts }, signal: AbortSignal) => Promise<ApiResult<SayRead>>;
+  readonly read: (input: { text: string; facts: SayFacts }, signal: AbortSignal) => Promise<ApiResult<SayReads>>;
   readonly now?: () => number;
 }
 
@@ -141,11 +142,11 @@ export function createHeard({ userId, seen, volume, open, read, now = Date.now }
             if (answer.code === 'trade.say_day_limit') rests = (Math.floor(now() / 86_400_000) + 1) * 86_400_000;
             return failed();
           }
-          const after = await until((s) => unread(s, answer.data));
+          const after = await until((s) => answer.data.reads.some((one) => unread(s, one)));
           if (under !== mine) return;
           if (!after) return failed();
           fails = 0;
-          came(heardOf(after, facts, text, here, answer.data, numbered));
+          came(answer.data.reads.map((one) => heardOf(after, facts, text, here, one, numbered)).reduce((a, b) => agreed(after, a, b)));
         })
         // Whatever it said that nobody expected: the app goes on as it does without it.
         .catch((err: unknown) => {

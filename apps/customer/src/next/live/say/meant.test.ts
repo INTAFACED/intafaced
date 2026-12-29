@@ -68,6 +68,7 @@ const SEEN: Seen = {
   },
 };
 const read = (...orders: SayOrder[]): SayRead => ({ kind: 'order', orders, say: '', replies: [], aside: [] });
+const twice = (...orders: SayOrder[]) => ({ reads: [read(...orders), read(...orders)] });
 const hear = (text: string, ...orders: SayOrder[]) => heardOf(SEEN, factsOf(SEEN, text, null, new Map()), text, null, read(...orders));
 const lines = (text: string, ...orders: SayOrder[]) => {
   const h = hear(text, ...orders);
@@ -173,6 +174,42 @@ it.each<[string, string, SayOrder]>([
   expect(hear(text, order).is).toBe('ask');
 });
 
+// Catches: "if it falls to 48000 buy" only watched, or refused in one reading and taken in another, where an order at 48000 waits on the exchange.
+it('lets an order wait at the price that is better than the one of now', () => {
+  const at = (price: string, side: 'long' | 'short') =>
+    lines(
+      `if bitcoin gets to ${price} ${side} 200 dollars`,
+      buy({ markets: ['BTC'], side, size: '200', size_is: 'position', stop: 'none', when_price: price }),
+    );
+  expect(at('48000', 'long')).toEqual(['long BTC-PERP $200 no stop at 48000']);
+  expect(at('50000', 'long')).toEqual(['if BTC-PERP rises to 50000 long BTC-PERP $200 no stop']);
+  expect(at('50000', 'short')).toEqual(['short BTC-PERP $200 no stop at 50000']);
+});
+
+// Catches: half of an open trade closed where the words fit the coins as well, and say nothing of either.
+it('asks of what, where a part is to go and nothing says of what', () => {
+  const half: SayOrder = { do: 'close', markets: ['ETH'], what: 'trade', size: '50', size_is: '% of it' };
+  for (const text of ['take half off and leave the rest running', 'nimm die Hälfte raus und lass den Rest laufen'])
+    expect(hear(text, half)).toMatchObject({ is: 'ask', replies: ['ETH', 'LINK'] });
+  for (const text of ['take half off my trade', 'half of my long can go', 'take half off my ether'])
+    expect(lines(text, half)).toEqual(['close 50% ETH-PERP']);
+});
+
+// Catches: all coins in the red sold where one of them was meant, the one that lost most.
+it('asks which one, where the words mean the furthest of several and the order takes them all', () => {
+  const held: Seen = {
+      ...SEEN,
+      mine: { ...SEEN.mine, coins: [...SEEN.mine.coins, { where: 'trading', market: 'ETH-USDC', amount: parse('2') } as const] },
+    },
+    of = (text: string) =>
+      heardOf(held, factsOf(held, text, null, new Map()), text, null, read({ do: 'close', markets: ['ETH', 'LINK'], what: 'coin' }));
+  expect(of('die Münzen wo ich am meisten im Minus bin, weg damit')).toMatchObject({
+    is: 'ask',
+    replies: ['only ETH', 'only LINK', 'all of these'],
+  });
+  expect(of('beide Münzen wo ich am meisten im Minus bin, weg damit')).toMatchObject({ is: 'orders' });
+});
+
 // Catches: "cancel the second one" taking away another order, because the first was filled while the sentence was being read.
 it('counts waiting orders as they stood when it was asked', () => {
   const text = 'cancel the second one',
@@ -206,7 +243,7 @@ it('gives nobody what was read for somebody else', async () => {
   heard.ask('put 20 dollars in ether', null);
   expect(heard.of('put 20 dollars in ether', null)).toEqual({ is: 'reading' });
   who.id = 'second';
-  answers({ ok: true, data: read(buy({ what: 'coin', size: '20', size_is: 'position' })) });
+  answers({ ok: true, data: twice(buy({ what: 'coin', size: '20', size_is: 'position' })) });
   await settle();
   expect(heard.of('put 20 dollars in ether', null)).toBeNull();
 });
@@ -238,13 +275,46 @@ it('says which order lacks a stop, and keeps the sentence with that answer', asy
     orders: [{ line: 'long ETH-PERP $200 stop 1500' }],
   });
   let asked = 0;
-  const heard = heardBy({ id: 'one' }, async () => ((asked += 1), { ok: true, data: read(order) }));
+  const heard = heardBy({ id: 'one' }, async () => ((asked += 1), { ok: true, data: twice(order) }));
   heard.on();
   await settle();
   heard.ask(text, null);
   await settle();
   expect(heard.of(answered(text, NO_STOP), null)).toEqual({ is: 'orders', orders: [{ line: 'long ETH-PERP $200 no stop' }] });
   expect(asked).toBe(1);
+});
+
+// Catches: an order standing ready that only one of two readings of the same words saw in them: 2,000 where the other one read 3,000, or asked.
+it('has an order ready only where both readings say the same', async () => {
+  const text = 'long eth for 200 or 300 dollars',
+    [two, three] = ['200', '300'].map((size) => read(buy({ size, size_is: 'position', stop: 'none' }))) as [SayRead, SayRead],
+    asks: SayRead = { kind: 'ask', orders: [], say: '200 or 300 dollars?', replies: ['200', '300'], aside: [] },
+    story: SayRead = { kind: 'nothing', orders: [], say: '', replies: [], aside: [] },
+    of = async (first: SayRead, second: SayRead, words = text) => {
+      const heard = heardBy({ id: 'one' }, async () => ({ ok: true, data: { reads: [first, second] } }));
+      heard.on();
+      await settle();
+      heard.ask(words, null);
+      await settle();
+      return heard;
+    },
+    aside = (one: SayRead, ...said: string[]): SayRead => ({ ...one, aside: said }),
+    differ = await of(aside(two, '300'), aside(three, '200')),
+    line = 'long ETH-PERP $200 no stop';
+  expect((await of(aside(two, '300'), aside(two, 'or 300'))).of(text, null)).toEqual({ is: 'orders', orders: [{ line }] });
+  expect(differ.of(text, null)).toMatchObject({ is: 'ask', replies: [line, 'long ETH-PERP $300 no stop'], either: true });
+  expect(differ.of(answered(text, line), null)).toEqual({ is: 'orders', orders: [{ line }] });
+  // A third is a part to one and a number of pieces to the other: the same order.
+  const third = await of(
+    read({ do: 'close', markets: ['LINK'], what: 'coin', size: '100/3', size_is: '% of it' }),
+    read({ do: 'close', markets: ['LINK'], what: 'coin', size: '45/3', size_is: 'units' }),
+    'sell a third of my link',
+  );
+  expect(third.of('sell a third of my link', null)).toMatchObject({ is: 'orders' });
+  for (const other of [asks, story]) {
+    expect((await of(aside(two, '300'), other)).of(text, null)).toMatchObject({ is: 'ask' });
+    expect((await of(other, aside(two, '300'))).of(text, null)).toMatchObject({ is: 'ask' });
+  }
 });
 
 // Catches: "sell 30" of 45 LINK of which 20 wait in a sale turned into two thirds of the 25 that are left, 16.67 instead of 30.

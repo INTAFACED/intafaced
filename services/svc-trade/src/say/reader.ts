@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres';
 import { z } from 'zod';
-import { saidSchema, type SayFacts, type SayRead } from '@intafaced/contracts/trade-say-procedures';
+import { saidSchema, sayReadsSchema, type SayFacts, type SayRead, type SayReads } from '@intafaced/contracts/trade-say-procedures';
 import { accountOf, marketsOf, PAGE } from './page.js';
 
 export type SayErrorCode = 'trade.say_unset' | 'trade.say_unavailable' | 'trade.say_day_limit';
@@ -105,19 +105,21 @@ export function sayModel({ key, url, model, header, timeoutMs }: Omit<SaySetting
   };
 }
 
-/** Reads one sentence. It decides nothing: the app works out what was meant, and the person confirms it. */
+/** Reads one sentence, twice at the same time. It decides nothing: the app works out what was meant, and the person confirms it. */
 export class SayReader {
   constructor(
     private readonly deps: { readonly model: SayModel; readonly perDay: number; readonly uses: SayUses; readonly now: () => Date },
   ) {}
 
-  async read(userId: string, text: string, facts: SayFacts): Promise<SayRead> {
+  async read(userId: string, text: string, facts: SayFacts): Promise<SayReads> {
     const { model, perDay, uses, now } = this.deps;
     // Counted before it is asked: a sentence that fails costs as much as one that works.
     if (!(await uses.take(userId, perDay, now())))
       throw new SayError('That was the last sentence for today that can be read this way. Short orders still work.', 'trade.say_day_limit');
     try {
-      return saidSchema.parse(await model({ page: `${PAGE}\n\n${marketsOf(facts)}`, said: `${accountOf(facts)}\n\nTHEY SAY:\n${text}` }));
+      const ask: SayAsk = { page: `${PAGE}\n\n${marketsOf(facts)}`, said: `${accountOf(facts)}\n\nTHEY SAY:\n${text}` };
+      // One of them alone is no answer: nobody would know what the other one saw in it.
+      return sayReadsSchema.parse({ reads: await Promise.all([model(ask), model(ask)]) });
     } catch (err) {
       throw new SayError('The sentence could not be read right now', 'trade.say_unavailable', { cause: err });
     }

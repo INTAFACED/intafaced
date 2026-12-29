@@ -242,3 +242,11 @@ it('has money for a trade of theirs read, and keeps a payment to somebody here',
   expect(isClear(sends, 'send 50 dollars to my trade partner please')).toBe(true);
   expect(isClear(sends, 'move fifty dollars over to my brother please')).toBe(true);
 });
+
+// Catches: a wish about a waiting order taken for our own short command that moves orders by a percentage, which then says it doesn't understand.
+it('has a wish about one waiting order read, and keeps the short command that is whole', () => {
+  const moves = (off: string | null) =>
+    [{ title: 'Do', rows: [{ id: 'moves', title: 'Move bids down', note: '', word: null, thing: { is: 'step' }, off }] }] as never;
+  expect(isClear(moves('I don’t know “to same amount”.'), 'move my bnb bid down to 430, same amount')).toBe(false);
+  expect(isClear(moves(null), 'move my btc bids down by 0.1 percent')).toBe(true);
+});

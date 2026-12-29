@@ -14,6 +14,8 @@ const MOVES = /^(?:money|sale|move|send)/;
 /** "Move 5,000 from my free cash into the BNB trade": it goes to nobody. */
 const INTO_TRADE =
   /\b(?:in|into|to|auf) (?:the|my|den|die|das|meinen?) (?:[\p{L}\d&]+ ){0,2}(?:trade|position)\b(?! \p{L}*(?:partner|fair|buddy))/iu;
+/** "Move my bnb bid down to 430": an order of theirs is moved, and no money. */
+const ORDER_MOVES = /^(?:\S+ ){0,4}(?:bids?|orders?|offers?|stops?|targets?|limits?|gebote?|ziel)\b(?!.*@).*\d/i;
 /** What the app says of these itself holds more than words: a picture, or what happened meanwhile. */
 const OWN_ANSWER = (text: string): boolean =>
   // "What if it falls to my stop" names no figure, and a picture of twenty percent would be an answer to something else.
@@ -35,7 +37,11 @@ export function isClear(groups: readonly Group[], text: string): boolean {
     rows = groups.flatMap((g) => g.rows),
     first = rows[0];
   if (words < 3 || OWN_ANSWER(said)) return true;
-  if (rows.some((r) => (MOVES.test(r.id) && !INTO_TRADE.test(said)) || r.named) || isSpokenChoice(rows)) return true;
+  if (
+    rows.some((r) => (MOVES.test(r.id) && !INTO_TRADE.test(said) && !(r.off && ORDER_MOVES.test(said))) || r.named) ||
+    isSpokenChoice(rows)
+  )
+    return true;
   if (IN_SHORT.test(said) && / \S+-[A-Z]+(?: |$)/.test(said)) return rows.some((r) => r.thing.is === 'line' || !!r.typed);
   if (words > SHORT || TWO_WAYS.test(said)) return false;
   return !!first?.picture || (!!first?.typed && !first.off) || rows.some((r) => r.id === 'said' || r.thing.is === 'look');
@@ -79,7 +85,18 @@ export function heardRows(heard: HeardSentence | null, usual: readonly Group[], 
   if (!heard || heard.is === 'reading') return [{ title: TITLE, rows: [READING] }, ...beside];
   if (heard.is === 'answer') return [{ title: 'Answer', rows: [{ ...stands('question', heard.say, '', null), acts: [] }] }];
   if (heard.is === 'ask') {
-    const replies = heard.replies.map((r) => ({ ...make.reply(answered(text, r), r), heard: true as const }));
+    const titleOf = (reply: string): string => {
+        const it = heard.either ? heard.settled?.[reply] : null;
+        return it?.is === 'orders'
+          ? it.orders
+              .map((o) => {
+                const row = o.said ? make.draft(o.said) : make.line(o.line);
+                return row ? [row.title, row.note].filter(Boolean).join(', ') : (o.title ?? o.line);
+              })
+              .join(' + ')
+          : reply;
+      },
+      replies = heard.replies.map((r) => ({ ...make.reply(answered(text, r), titleOf(r)), heard: true as const }));
     return [
       { title: 'One question', rows: [{ ...stands('question', heard.say, '', null), acts: [] }] },
       ...(replies.length ? [{ title: 'Pick one, or go on typing', rows: replies }] : []),

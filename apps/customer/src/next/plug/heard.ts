@@ -27,6 +27,8 @@ export type HeardSentence =
       readonly replies: readonly string[];
       /** What came of an answer that nobody has to read any more, by that answer. */
       readonly settled?: Readonly<Record<string, HeardSentence>>;
+      /** The replies are orders, each as it was read: they are shown as their rows are. */
+      readonly either?: true;
     }
   | { readonly is: 'answer'; readonly say: string }
   /** The app itself knows what to say to it. */
