@@ -190,10 +190,40 @@ export function once(now: Scaled, gone: Scaled, waits: Scaled, last: boolean): S
   return left < ZERO ? null : left;
 }
 
-/** All that is set aside right now. */
+/**
+ * What lies behind a trade now, its result in it where the margin is its own: that money is worth no more than what is left of it. The practice exchange
+ * says such a margin without the result.
+ */
+export function behindTrade(one: VenuePosition, { status }: Pick<Held, 'status'>): Scaled | null {
+  const [margin, result] = [dec(one.margin), dec(one.unrealisedPnl)];
+  if (one.marginMode !== 'isolated' || !status.venue.practice) return margin;
+  return margin === null || result === null ? null : add(margin, result);
+}
+/**
+ * What the practice exchange leaves out of its one figure for the margin: the results of trades with their own margin. Of a margin below zero, as after
+ * winnings were taken out, it counts nothing there.
+ */
+function besideMargin(held: Held): Scaled | null {
+  if (!held.status.venue.practice) return ZERO;
+  return total(
+    held.positions
+      .filter((one) => one.marginMode === 'isolated')
+      .map((one) => {
+        const [margin, all] = [dec(one.margin), behindTrade(one, held)];
+        return margin === null || all === null ? null : sub(all, larger(margin, ZERO));
+      }),
+  );
+}
+/** All that is set aside right now, so that with what is free it comes to what the account is worth. */
 export function setAside(held: Held): string | null {
-  const [margin, waits] = [dec(held.summary?.usedMargin), kept(held)];
-  return margin === null || waits === null ? null : str(add(margin, waits));
+  const [margin, waits, beside] = [dec(held.summary?.usedMargin), kept(held), besideMargin(held)];
+  if (margin === null || waits === null || beside === null) return null;
+  const all = add(add(margin, waits), beside);
+  const [worth, free] = [dec(held.summary?.equity), dec(held.summary?.free)];
+  if (beside === ZERO || worth === null || free === null || free <= ZERO) return str(all);
+  // The results are read a moment apart from the account's own figures. Those are of one moment, so they decide where the two nearly meet.
+  const said = sub(worth, free);
+  return str(far(said, all) * 100n <= all ? said : all);
 }
 
 const far = (a: Scaled, b: Scaled): Scaled => (a > b ? a - b : b - a);
@@ -238,10 +268,9 @@ export function belowZero(held: Held, symbol: string, shares: boolean): Scaled |
   if (!summary || worth === null || used === null || waits === null) return null;
   let beside = ZERO;
   if (status.venue.practice) {
-    // Of a margin that is below zero, as after winnings were taken out, the account counts nothing as set aside.
-    const own = positions.filter((one) => one.marginMode === 'isolated').map((one) => [dec(one.margin), dec(one.unrealisedPnl)] as const);
-    if (own.some((one) => one.includes(null))) return null;
-    beside = sumOf(own.map(([margin, result]) => add(result!, margin! < ZERO ? margin! : ZERO)));
+    const results = besideMargin(held);
+    if (results === null) return null;
+    beside = results;
   } else {
     const list = summary.part ?? listOf(symbol);
     const oneBalance = summary.whole?.known === true;

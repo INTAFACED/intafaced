@@ -182,6 +182,31 @@ describe('day ("On a bad day")', () => {
     expect(words({ lost: null, since: at(8, 0) }, at(14, 5))).toBeUndefined();
   });
 
+  // Catches: "You've lost $623.08" beside "−$623.07 in 24h" for the same loss.
+  it('says a loss in the cents that stand beside it, and never one that is past a limit it equals', () => {
+    const words = (lost: string, now: Rules['dayLoss']['now'] = null) =>
+      day(
+        baseFacts({
+          account: {
+            is: 'known',
+            at: NOW,
+            value: { equity: '6000', free: '6000', withdrawable: '6000', marginUsed: '0', openProfit: '0' },
+          },
+          rules: {
+            is: 'known',
+            at: NOW,
+            value: makeRules({ dayLoss: { now, coming: null }, today: { lost, trades: null, until: TOMORROW } }),
+          },
+        }),
+      )?.words;
+    expect(words('623.071')).toBe('You’ve lost $623.07 today with no daily limit.');
+    expect(words('622.9912')).toBe('You’ve lost $622.99 today with no daily limit.');
+    expect(words('414.305')).toBe('You’ve lost $414.31 today with no daily limit.');
+    const limit = { most: '300', hard: false };
+    expect(words('300.004', limit)).toBe('Lost $300 today, the limit you set. Closing still works.');
+    expect(words('300.006', limit)).toBe('Lost $300.01 today, past the $300 limit you set. Closing still works.');
+  });
+
   it('stays honest when today’s loss cannot be read under a hard daily limit', () => {
     const unread = day(
       baseFacts({

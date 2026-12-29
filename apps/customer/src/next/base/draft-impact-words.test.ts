@@ -260,21 +260,22 @@ describe('draft-impact-words', () => {
 
   it('reconciles displayed cents for shownOpenSums and names funding, wallet cash, or withdrawal floor so every number adds up', () => {
     // Market ETH isolated 1x at ask 1573.6 (mark 1573.5, worst 1581.4): on Hyperliquid isolated the fee comes out of isolated margin,
-    // so free drops by mark margin + spread (1492.56): Now $2,188.09 - $1,491.81 - $0.75 = $695.53 exact, Set aside +$1,491.81.
+    // so free drops by mark margin + spread (1492.56): Now $2,188.09 - $1,491.81 - $0.75 = $695.53 exact, Set aside +$1,491.72,
+    // because the $0.09 paid above the mark is lost already.
     const sums = shownOpenSums({
       margin: '1499.9579',
       fee: '0.74997895',
       price: '1573.6',
       worst: '1581.4',
       before: { equity: '4146.18', free: '2188.09', marginUsed: '1958.09' },
-      after: { equity: '4145.3388702', free: '695.5304', marginUsed: '3449.9033202' },
+      after: { equity: '4145.3388702', free: '695.5304', marginUsed: '3449.8084702' },
     });
     expect(sums).toEqual({
       margin: '1491.81',
       fee: '0.75',
       freeAfter: '695.53',
       equityAfter: '4145.34',
-      marginUsedAfter: '3449.9',
+      marginUsedAfter: '3449.81',
       feeOnFill: false,
     });
 

@@ -780,7 +780,7 @@ describe('with the trade that is being drafted', () => {
       worst: '1581.4',
       fee: '0.74997895',
       before: { equity: '2188.09', free: '2188.09', marginUsed: '0' },
-      after: { equity: '2187.2488702', free: '695.5304', marginUsed: '1491.8133202' },
+      after: { equity: '2187.2488702', free: '695.5304', marginUsed: '1491.7184702' },
     };
     const ethIsoImpact = assessLiveDraft(
       {
