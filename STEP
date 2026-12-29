@@ -1,17 +1,7 @@
-const ticket = () => page.locator('[data-box="ticket1"]');
-const tab = () => ticket().locator('button', { hasText: /^limit$/i });
-const sel = () => ticket().locator('button[aria-pressed="true"]').allInnerTexts();
-const closeOrder = async () => { await page.getByRole('button',{name:'Order box'}).filter({visible:true}).click(); await page.getByRole('button',{name:'Close Alt W'}).click(); await page.waitForTimeout(1500); };
-const addOrder = async () => { await page.getByRole('button',{name:'Add a box'}).click(); await page.waitForTimeout(600); await page.getByRole('button',{name:'Order Buy, sell'}).click(); };
-const r = await tab().boundingBox(); const before = await sel();
-const x = r.x+r.width/2, y = r.y+r.height/2;
-await closeOrder(); await addOrder();
-await page.waitForSelector('[data-box="ticket1"][data-waits]');
-const held = await ticket().evaluate(b=>({waits:b.hasAttribute('data-waits'), cursor:getComputedStyle(b).cursor}));
-await page.mouse.click(x, y);
+// remove the ETH chart and look at what stays for a moment as a picture
+await page.evaluate(()=>{ window.__f=[]; new MutationObserver(ms=>{ for (const m of ms) for (const n of m.addedNodes) if (n.classList?.contains('went')) window.__f.push({hidden:n.getAttribute('aria-hidden'), inert: !!n.querySelector('[inert]'), names:[...n.querySelectorAll('[aria-label]')].map(e=>e.getAttribute('aria-label')).filter(a=>/chart/i.test(a))}); }).observe(document.body,{subtree:true,childList:true}); });
+print(await page.locator('[data-box="chart2"] [aria-label]').evaluateAll(x=>x.map(e=>e.getAttribute('aria-label'))));
+await page.getByRole('button',{name:'ETH 15m box'}).click(); await page.getByRole('button',{name:'Close Alt W'}).click();
+print('named right after:', await page.getByRole('img',{name:/ETH chart/}).count(), await page.getByRole('figure',{name:/ETH chart/}).count(), await page.getByRole('group',{name:/ETH chart/}).count());
 await page.waitForTimeout(1500);
-const afterEarly = await sel(); const r2 = await tab().boundingBox();
-await t.snap('after-early-press');
-await page.mouse.click(x, y);
-await page.waitForTimeout(800);
-print({before, r, r2, held, afterEarly, afterLater: await sel(), waitsNow: await ticket().evaluate(b=>b.hasAttribute('data-waits'))});
+print(await page.evaluate(()=>window.__f));
