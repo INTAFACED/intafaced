@@ -1,4 +1,4 @@
-// Public automated test walk round 3 batch: r3_own_01 (D010, D011, D012)
+// Public automated test walk round 3 batch: r3_own_04 (D045, D074, D081)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -501,20 +501,43 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D010","family":"F1-core-exits","pathGroup":"stock-perp-exit","title":"Stock perp xyz:TSLA long with stop & TP -> move stop -> real TP exit -> verify deployed market fee terms & exact reconciliation","coins":["xyz:TSLA"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D045","family":"F5-phone-days","pathGroup":"phone-lost-reply-close","title":"Phone BTC long with stop -> lost reply on Phone Close hold -> reload Phone -> verify closed once & 0 orphans","coins":["BTC"],"ownPrices":true,"size":"phone"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      const openRec = await openStockDeskOrder(pg, 'xyz:TSLA', 'long', '2', '380', '425');
-      await setPrice('xyz:TSLA', 428, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('tsla_tp_did_not_fire');
-      const fills = await venuePost('/fills', owner, { since: new Date(0).toISOString() });
-      if (fills.length < 2) checksFailed.push('expected_2_tsla_fills_got_' + fills.length);
+      await tr.long('BTC', 1200, { stop: 57500 });
+      const lr = { dropped: 0, intercepted: 0 };
+      let closeErr = null;
+      const h = makeLostReplyHandler(lr);
+      await pg.route('**/api/v1/venue/submit', h);
+      const closeP = tr.close('BTC').catch((e) => { closeErr = String(e?.message ?? e).slice(0, 160); });
+      const gotDrop = await pollUntil(async () => lr.dropped === 1, 25_000, 300);
+      await kit.wait(1000);
+      await pg.unroute('**/api/v1/venue/submit', h);
+      await Promise.race([closeP, kit.wait(2000)]);
+      if (!gotDrop) checksFailed.push('drop_count_' + lr.dropped);
+      await pg.reload();
+      await tr.settle();
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 15_000))) checksFailed.push('phone_lost_close_not_flat');
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { notes: { openRec }, checksFailed, reconcile };
+      return { notes: { ...lr, gotDrop, closeErr }, checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D011","family":"F2-lost-reply","pathGroup":"lost-reply-long-entry","title":"Lost reply (connectionreset) on market LONG submit after server accepts -> Unconfirmed dialog -> reload -> 1 entry only -> close","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D074","family":"F8-stress-markets","pathGroup":"stock-plus-crypto-mixed","title":"Mixed stock-perp (xyz:NVDA long) + crypto (BTC short) -> NVDA SL fires -> BTC manual close -> $100 withdrawal","coins":["xyz:NVDA","BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      const stockRec = await openStockDeskOrder(pg, 'xyz:NVDA', 'long', '5', '132', null);
+      await tr.short('BTC', 1200, { stop: 62000 });
+      await setPrice('xyz:NVDA', 130, 3500);
+      await tr.close('BTC');
+      await tr.out(100);
+      await waitWithdrawalDone(owner, 1, 25_000);
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 1 });
+      return { notes: { stockRec }, checksFailed, reconcile };
+    
+});
+
+await runDay({"id":"D081","family":"F9-combined-chaos","pathGroup":"chaos-lost-tab-sleep-wd","title":"Chaos 1: Lost reply on BTC entry + Tab2 Home verifies + sleep during SL exit + wake + $150 withdrawal","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
       const lr = { dropped: 0, intercepted: 0 };
@@ -525,81 +548,32 @@ await runDay({"id":"D011","family":"F2-lost-reply","pathGroup":"lost-reply-long-
       await pg.route('**/api/v1/venue/submit', h);
       await pg.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
       await tr.settle();
-      await front.fillTicket(pg, { market: 'BTC-PERP', side: 'long', size: '0.02', stop: '58000' });
+      await front.fillTicket(pg, { market: 'BTC-PERP', side: 'long', size: '0.02', stop: '58200' });
       const act = front.theTrade(pg);
       if (!(await front.review(act)).sends) throw new Error('review refused');
       await front.send(act);
-      const gotDrop = await pollUntil(async () => lr.dropped === 1, 20_000, 250);
-      await kit.wait(1000);
+      if (!(await pollUntil(async () => lr.dropped === 1, 20_000, 250))) checksFailed.push('drop_count_' + lr.dropped);
+      await kit.wait(800);
       await pg.unroute('**/api/v1/venue/submit', h);
-      if (!gotDrop) checksFailed.push('drop_count_' + lr.dropped);
-      const posAfterDrop = await venuePost('/positions', owner);
-      if (posAfterDrop.length !== 1) checksFailed.push('pos_missing_after_drop:' + posAfterDrop.length);
-      const dialogSeen = await pg.getByRole('dialog').count();
+      const tab2 = await tr.ctx.newPage();
+      await tab2.goto(kit.PUBLIC + '/home');
+      await kit.settlePage(tab2);
+      await simulateSleep(tab2, 3000, async () => { await setPrice('BTC', 57800, 3000); });
+      await tab2.close();
       await pg.reload();
       await tr.settle();
-      await reopenDeskReady(tr, 'BTC');
-      const closeOut = await waitHoldClearedAndClose(tr, 'BTC', 35_000);
-      if (!closeOut.closed) checksFailed.push('unresolved_hold_stuck_after_reload:' + closeOut.lastRefusal);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { notes: { ...lr, dialogSeen, holdClearMs: closeOut.holdClearMs, lastRefusal: closeOut.lastRefusal }, checksFailed, reconcile };
+      await tr.out(150);
+      await waitWithdrawalDone(owner, 1, 25_000);
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
+      return { notes: lr, checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D012","family":"F2-lost-reply","pathGroup":"lost-reply-short-to-exit","title":"Lost reply on SHORT with stop+TP submit -> reload -> move stop -> real SL exit -> verify single entry & 0 duplicates","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      const lr = { dropped: 0, intercepted: 0 };
-      const h = makeLostReplyHandler(lr, async () => {
-        const hist = await venuePost('/order-history', owner);
-        return hist.some((x) => !x.order.trigger && !x.order.reduceOnly);
-      });
-      await pg.route('**/api/v1/venue/submit', h);
-      await pg.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP');
-      await tr.settle();
-      await front.fillTicket(pg, { market: 'ETH-PERP', side: 'short', size: '0.4', stop: '3150', target: '2800' });
-      const act = front.theTrade(pg);
-      if (!(await front.review(act)).sends) throw new Error('review refused');
-      await front.send(act);
-      const gotDrop = await pollUntil(async () => lr.dropped === 1, 20_000, 250);
-      await kit.wait(1000);
-      await pg.unroute('**/api/v1/venue/submit', h);
-      if (!gotDrop) checksFailed.push('drop_count_' + lr.dropped);
-      await pg.reload();
-      await tr.settle();
-      await reopenDeskReady(tr, 'ETH');
-      // Wait for any unresolved hold to clear, then move stop
-      let moved = false;
-      let lastRefusal = null;
-      const tWait = Date.now();
-      while (Date.now() - tWait < 35_000) {
-        try {
-          await moveStopUI(pg, 'ETH', '3100', '2800');
-          moved = true;
-          break;
-        } catch (e) {
-          if (/has no answer yet/i.test(String(e?.message ?? e))) {
-            lastRefusal = String(e?.message ?? e).slice(0, 140);
-            await front.windowsAway(pg).catch(() => {});
-            await kit.wait(2500);
-            continue;
-          }
-          throw e;
-        }
-      }
-      if (!moved) checksFailed.push('move_stop_stuck_after_lost_reply:' + lastRefusal);
-      await setPrice('ETH', 3130, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('moved_sl_untriggered');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { notes: { ...lr, holdClearMs: Date.now() - tWait, lastRefusal }, checksFailed, reconcile };
-    
-});
-
-fs.writeFileSync('/tmp/r3_own_01-results.json', JSON.stringify({
-  batch: "r3_own_01",
+fs.writeFileSync('/tmp/r3_own_04-results.json', JSON.stringify({
+  batch: "r3_own_04",
   round: 3,
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY r3_own_01: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY r3_own_04: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
