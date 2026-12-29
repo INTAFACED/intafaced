@@ -1,13 +1,30 @@
 /** The first part of Home uses the same market data, layout and controls as a return visit. */
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { offeredOf } from '../../base/first-look.ts';
 import { Face, cash, useKnown, usePlug } from '../columns/kit.tsx';
+import { later, Waits } from '../columns/later.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { type First } from './entry.ts';
-import { Risk } from './risk.tsx';
 import { What } from './what.tsx';
 import { MOVE } from './words.ts';
 import './first.css';
+
+const Risk = later<object>(() => import('./risk.tsx').then((m) => m.Risk));
+/** The idea to try. Only somebody new sees it, so its files come with them, and its place is kept until then. */
+function Idea(): JSX.Element {
+  const way = Risk.useWay(true),
+    Is = way.is;
+  return Is ? (
+    <Is />
+  ) : (
+    <div className="ft-risk ft-coming">
+      <div className="ft-row">
+        <h2>Try an idea</h2>
+      </div>
+      {way.failed ? <Waits way={way} /> : <div className="ft-loading">Reading prices…</div>}
+    </div>
+  );
+}
 
 /** `beside`: what stands next to it for somebody without an account. Every sum of the other half begins with a balance, and they have none. */
 export function Welcome({
@@ -195,7 +212,7 @@ export function Welcome({
           </button>
         ))}
       </div>
-      {beside === undefined ? <Risk /> : beside}
+      {beside === undefined ? <Idea /> : beside}
     </div>
   );
 }

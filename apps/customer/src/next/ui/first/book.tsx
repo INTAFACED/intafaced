@@ -1,6 +1,5 @@
-/** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
+/** What stands on Home while an account is read or was just copied. Nobody else needs it, so it comes only then: import it by `reading.tsx`. */
 import {
-  createContext,
   useContext,
   useEffect,
   useEffectEvent,
@@ -43,71 +42,21 @@ import { baseOf, coinOf, known } from '../columns/trail.ts';
 import { hadWords, useHad, useWhy } from '../columns/state.tsx';
 import { Holds } from '../columns/holds.tsx';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
-import { isOwn } from './own.ts';
 import { openedHere, ownFirst } from './opened-here.ts';
 import { Opens, type Any, type Open } from '../phone/opens.ts';
 import { Stop } from './risk.tsx';
 import { useLineReader } from '../glass/line-reader.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
-import { asOf, Scenario, PriceTotal, question, useQuestion, useScenario, exitWord } from './scenario.tsx';
+import { asOf, PriceTotal, question, useScenario, exitWord } from './scenario.tsx';
+import { ReadingIs, useReading, type Parts } from './reading.tsx';
 import { signedUsd, dateTime } from '../replay/format.ts';
 import { recentReplay, watchRecentReplay } from '../replay/recent.ts';
 
-const ANY = () => true;
 /** So long the figure of a read stands without its time beside it. */
 const AGO_MS = 60_000;
 /** So long `live/copy` goes on asking for the past of an account, from the moment somebody sees it here. Until then nobody says that there is none. */
 const PAST_MS = 80_000;
-/** The copy whose own figures were on the page. A late refresh, or a walk to another room and back, must never take us back to the public snapshot. */
-const confirmed = new WeakMap<Plug, number>();
-
-export function FirstHome({ first, children, onChoose }: { first: First; children: ReactNode; onChoose?: (() => void) | undefined }) {
-  const plug = usePlug();
-  const state = first.now;
-  const stamp = state?.at === 'copied' ? state.made.copied : null;
-  const account = usePart(seenOf(plug).account, ANY),
-    trades = usePart(plug.positions, ANY);
-  const own = first.copied || (stamp !== null && isOwn(stamp, performance.timeOrigin, account, trades));
-  const live = own || (stamp !== null && confirmed.get(plug) === stamp);
-  useEffect(() => {
-    if (live && stamp !== null) confirmed.set(plug, stamp);
-  }, [live, stamp, plug]);
-  const found = state?.at === 'read' || (state?.at === 'copied' && !live) ? state.found : null;
-  const read = useMemo(() => (found ? first.copy?.view(plug, found) : null), [plug, found, first.copy]);
-  const line = useContext(HouseIs).times?.line;
-  const ask = useQuestion(line);
-  const source = first.active ? (read ?? (live ? plug : null)) : plug;
-  // The search line asks about what stands on this page, also while that is somebody else's account.
-  useLayoutEffect(() => {
-    if (!line) return;
-    line.shows = source;
-    return () => {
-      line.shows = null;
-    };
-  }, [line, source]);
-  if (!source)
-    return (
-      <div className="ft-first">
-        <p role="status">Reading your account…</p>
-        <button type="button" className="ft-link" onClick={first.leave}>
-          Home
-        </button>
-      </div>
-    );
-  return (
-    <Scenario plug={source} ask={ask} back={() => line?.now()}>
-      {first.active ? (
-        <Reading first={first} source={source} onChoose={onChoose}>
-          {children}
-        </Reading>
-      ) : (
-        children
-      )}
-    </Scenario>
-  );
-}
-
 /**
  * What is asked: which trade, and how far its price goes. Of a borrowed account the desk asks the same (`Plug.borrowed`), so it stays there when they
  * walk from one room to the other. Of one's own it lasts as long as this page.
@@ -301,18 +250,8 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
     copiedAt: made && !snapshot ? made.copied : null,
   };
 }
-/** `enter`: opens the door over this page. */
-const ReadingIs = createContext<
-  | (ReturnType<typeof useAccount> & {
-      enter(part?: string): void;
-      /** Null where the house has no such room. */
-      replay: (() => void) | null;
-      /** The house around the account that is read. */
-      around: { house: House; opens: Open };
-    })
-  | null
->(null);
-export const useReading = () => useContext(ReadingIs);
+/** What reading an account adds to this page. `reading.tsx` tells the page around it. */
+export type Read = ReturnType<typeof useAccount>;
 /** What stands on this page but isn't about the account that is read, such as the sign-in at the top: it leads where it does on every other page. */
 export function Around({ children }: { children: ReactNode }) {
   const { house, opens } = { house: useContext(HouseIs), opens: useContext(Opens), ...useReading()?.around };
@@ -322,15 +261,7 @@ export function Around({ children }: { children: ReactNode }) {
     </HouseIs.Provider>
   );
 }
-/** When the account that stands here was copied, also once the reading was closed and Home is their ordinary one. Null: it is no copy, or only read. */
-export function useCopiedAt(): number | null {
-  const { copy } = usePlug(),
-    reading = useReading(),
-    now = useKnown(copy?.seen ?? copy?.now);
-  return reading ? reading.copiedAt : now?.at === 'copied' ? now.made.copied : null;
-}
-
-function Reading({
+export function Reading({
   first,
   source,
   children,
@@ -349,6 +280,7 @@ function Reading({
       // From the house around this one: an account that is only read has no rooms of its own, and this one is open to everybody.
       replay: house.plug.replay && house.leave ? () => house.leave?.({ room: 'replay' }) : null,
       around: { house, opens },
+      parts: PARTS,
     };
   /** What would tell of somebody's own money doesn't open. Every coin and the markets belong to everybody. A trade is chosen in the rows of the trades. */
   const stays = (page: Any | null | undefined): boolean => page?.k !== 'coin' && page?.k !== 'markets';
@@ -1051,6 +983,9 @@ export function Tonight() {
     </a>
   );
 }
+
+/** They come with the account that is read, so a page that shows one never waits for them. */
+const PARTS: Parts = { Around, ReadLine, Finding, CostliestTenMinutes, Tonight };
 
 /** One useful action on the practice account. Remember only which tools were opened for this copy. */
 function Follow({ phone }: { phone: boolean }) {

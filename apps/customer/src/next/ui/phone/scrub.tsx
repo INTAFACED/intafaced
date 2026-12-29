@@ -4,7 +4,7 @@
  * straight on the liquid, from one edge of the phone to the other, with no pane around it: it is what this page is about. Everything under it
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
-import { useCopiedAt } from '../first/book.tsx';
+import { useCopiedAt } from '../first/reading.tsx';
 import { isWithout } from '../../base/fired.ts';
 import { useBlank } from '../../base/blank.ts';
 import { SOME, Unread, useCounted, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useUnread, useWhy } from '../columns/state.tsx';
