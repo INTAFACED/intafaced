@@ -491,3 +491,56 @@ describe('read handover linger across product/room transitions', () => {
     choice.set(null);
   });
 });
+
+describe('reads that nobody watches any more', () => {
+  afterEach(() => void vi.useRealTimers());
+  const load = () => Promise.resolve({ ok: true as const, data: { value: 1, asOf: new Date().toISOString() } });
+  const asked = (key: string, by = load) => read(key, by, 60_000);
+
+  // Catches: an app that is open all day and keeps the answers about every market somebody ever looked at.
+  it('are let go once the handover is over, and the one somebody watches stays', async () => {
+    vi.useFakeTimers();
+    const watched = asked('test-gone-watched');
+    const stop = watched.watch(() => undefined);
+    const all = Array.from({ length: 50 }, (_, at) => `test-gone-${at}`).map((key) => ({ key, one: asked(key) }));
+    const ends = all.map(({ one }) => one.watch(() => undefined));
+    await vi.advanceTimersByTimeAsync(0);
+    for (const end of ends) end();
+
+    await vi.advanceTimersByTimeAsync(300);
+    expect(all.filter(({ key, one }) => asked(key) === one)).toHaveLength(50);
+    expect(all.filter(({ one }) => one.read().data !== null)).toHaveLength(50);
+
+    await vi.advanceTimersByTimeAsync(100);
+    expect(all.filter(({ key, one }) => asked(key) === one)).toHaveLength(0);
+    expect(all.filter(({ one }) => one.read().data !== null)).toHaveLength(0);
+    expect(asked('test-gone-watched')).toBe(watched);
+    expect(watched.read().data).toMatchObject({ value: 1 });
+    stop();
+  });
+
+  it('are shared again as soon as somebody who still held one watches it', async () => {
+    vi.useFakeTimers();
+    const loads = vi.fn(load);
+    const held = asked('test-gone-back', loads);
+    held.watch(() => undefined)();
+    await vi.advanceTimersByTimeAsync(400);
+    loads.mockClear();
+
+    const stop = held.watch(() => undefined);
+    expect(asked('test-gone-back', loads)).toBe(held);
+    const other = asked('test-gone-back', loads).watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loads).toHaveBeenCalledTimes(1);
+    expect(held.read().data).toMatchObject({ value: 1 });
+    stop();
+    other();
+  });
+
+  it('that were only asked for and never watched don’t pile up either', () => {
+    const first = asked('test-never-first');
+    expect(asked('test-never-first')).toBe(first);
+    for (let at = 0; at < 50; at += 1) asked(`test-never-${at}`);
+    expect(asked('test-never-first')).not.toBe(first);
+  });
+});

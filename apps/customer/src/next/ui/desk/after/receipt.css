@@ -1,0 +1,56 @@
+/* What only the receipt and the questions of the review show. */
+.summit {
+  & .tradeReceipt {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 8px 0;
+    font-size: var(--body);
+    border-top: 1px solid var(--line);
+    border-radius: var(--square);
+  }
+  & .tradeReceipt .saidwas {
+    flex-wrap: wrap;
+    gap: 4px 14px;
+  }
+}
+.summit {
+  & .cleared h2.earned {
+    font-size: 27px;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+    margin: 4px 0 2px;
+  }
+  & .cleared > small {
+    display: block;
+  }
+  & .cleared .facts .pair {
+    min-height: 25px;
+  }
+  & .cleared .facts .minor {
+    margin: 0;
+    padding: 2px 8px;
+  }
+}
+.summit {
+  & .tradeEnd {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-top: 1px solid var(--line);
+  }
+  & .tradeEnd .tradeReceipt {
+    border-top: 0;
+    flex: 1;
+    min-width: 0;
+  }
+  & .tradeAgain {
+    width: 100%;
+    justify-content: flex-start;
+    min-height: 34px;
+    padding: 8px 0;
+    color: var(--fg);
+    font-size: var(--body);
+    border-top: 1px solid var(--line);
+    border-radius: var(--square);
+  }
+}
