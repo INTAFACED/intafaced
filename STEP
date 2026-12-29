@@ -9,21 +9,24 @@ const record = () => page.evaluate(() => {
     if (now !== last) { window.__seen.push(Math.round(performance.now() - t0) + 'ms ' + now); last = now; }
   }, 50);
 });
-// The wallet's chain reading is kept at the earlier block while trading credits
-globalThis.w = { frozen: false, cache: new Map(), served: 0 };
+await page.unroute('**/client/rpc');
+const keyOf = (q) => { const j = JSON.parse(q.postData() || '{}'); return /^eth_(getBlockByNumber|getBalance|call)$/.test(j.method) ? JSON.stringify([j.method, j.params, j.chainId]) : null; };
+page.on('response', async (res) => {
+  try {
+    if (w.frozen || !res.url().endsWith('/client/rpc') || !res.ok()) return;
+    const key = keyOf(res.request()); if (!key) return;
+    w.cache.set(key, { status: 200, headers: res.headers(), body: await res.body() });
+  } catch {}
+});
 await page.route('**/client/rpc', async (route) => {
   try {
-    const j = JSON.parse(route.request().postData() || '{}');
-    if (!/^eth_(getBlockByNumber|getBalance|call)$/.test(j.method)) return await route.fallback();
-    const key = JSON.stringify([j.method, j.params, j.chainId]);
-    if (w.frozen && w.cache.has(key)) { w.served++; return await route.fulfill(w.cache.get(key)); }
-    const res = await route.fetch();
-    const kept = { status: res.status(), headers: res.headers(), body: await res.body() };
-    if (!w.frozen) w.cache.set(key, kept);
-    await route.fulfill(kept);
-  } catch (e) { print('route: ' + e.message.slice(0, 100)); }
+    const key = keyOf(route.request());
+    if (w.frozen && key && w.cache.has(key)) { w.served++; return await route.fulfill(w.cache.get(key)); }
+    await route.fallback();
+  } catch {}
 });
-await page.reload(); await page.waitForTimeout(12000);
+w.frozen = false; w.cache.clear(); w.served = 0;
+await page.reload(); await page.waitForTimeout(15000);
 print('cached reads: ' + w.cache.size);
 await record();
 w.frozen = true;
