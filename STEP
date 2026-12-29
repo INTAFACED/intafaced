@@ -1,6 +1,5 @@
-const d = page.locator('.lists').first();
-print((await d.innerText()).slice(0,300)); await t.snap('coin-list');
-await page.getByRole('button',{name:/^BitcoinBTC/}).last().click(); await page.waitForTimeout(1500);
-await t.snap('buy-form');
-const a = await page.locator('body').innerText(); print(a.match(/[\s\S]{0,400}(can use|to buy with)[\s\S]{0,300}/)?.[0] ?? a.slice(-900));
-print(await page.locator('input:visible').evaluateAll(e=>e.map(i=>[i.ariaLabel, i.placeholder, i.value, i.labels?.[0]?.innerText])));
+const i = page.getByLabel('You pay'); await i.fill('9998.57'); await page.waitForTimeout(1500);
+const form = async () => (await page.locator('body').innerText()).match(/You pay[\s\S]{0,700}/)?.[0];
+print('--9998.57', await form()); await t.snap('typed-57');
+await i.fill('9998.56'); await page.waitForTimeout(1500);
+print('--9998.56', await form()); await t.snap('typed-56');
