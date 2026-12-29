@@ -1,4 +1,4 @@
-// Public automated test walk batch: own_09 (D025, D026, D027)
+// Public automated test walk batch: own_14 (D040, D041, D042)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -386,63 +386,60 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D025","family":"F3-sleep-return","pathGroup":"home-cached-picture-return","title":"Home cached snapshot return: stay on Home 14s with ETH long -> leave -> SL fires -> return to Home -> test immediate click & total","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D040","family":"F4-multi-tab","pathGroup":"two-user-isolation","title":"Two distinct users (User A + User B) trade & withdraw concurrently on same stack -> zero cross-user data leak + independent reconciliation","coins":["BTC","ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('ETH', 1200, { stop: 2880 });
-      await kit.go(pg, '/home');
-      await kit.wait(14_000);
-      const hasSnap = await pg.evaluate(() => Object.keys(localStorage).some((k) => k.endsWith('home-picture')));
-      await kit.go(pg, '/money');
-      await setPrice('ETH', 2830, 3500);
-      await pg.goto(kit.PUBLIC + '/home');
-      await kit.wait(500);
-      const marketsTab = pg.getByRole('tab', { name: 'Markets', exact: true }).or(pg.getByRole('button', { name: 'Markets', exact: true })).first();
-      const clickedEarly = await marketsTab.click({ timeout: 2000 }).then(() => true, () => false);
-      await kit.wait(1500);
-      const landedMarkets = new URL(pg.url()).pathname === '/trade';
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      const ui = await checkRoomUI(pg, owner, reconcile.summary);
-      return { notes: { hasSnap, clickedEarly, landedMarkets, homeChecking: ui.homeHasChecking }, ui, checksFailed, reconcile };
+      const userB = track(await kit.another('laptop', 'd040b'));
+      await Promise.all([
+        tr.long('BTC', 1200, { stop: 57500 }),
+        userB.short('ETH', 900, { stop: 3150 }),
+      ]);
+      await tr.out(100);
+      await kit.go(userB.page, '/home');
+      await kit.wait(1200);
+      const bText = await userB.page.locator('body').innerText();
+      if (bText.includes(tr.who.handle) || bText.includes(tr.who.email)) checksFailed.push('cross_user_leak_in_dom');
+      await Promise.all([tr.close('BTC'), userB.close('ETH')]);
+      await waitWithdrawalDone(owner, 1, 25_000);
+      const recA = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
+      const recB = await reconcileAccount(userB.user, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 0 });
+      if (!recB.ok) checksFailed.push('userB_reconcile_failed:' + recB.issues.join(';'));
+      return { notes: { userBEquity: recB.equity }, checksFailed, reconcile: recA };
     
 });
 
-await runDay({"id":"D026","family":"F3-sleep-return","pathGroup":"sleep-pnl-drift-wake","title":"BTC long + partial close -> sleep -> price rallies +4% -> wake -> verify Desk unrealized P&L & equity -> close -> $200 withdrawal","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D041","family":"F5-phone-days","pathGroup":"phone-sl-exit-withdraw","title":"Phone BTC long + stop & TP -> real SL exit -> Phone Home & Activity check -> Phone $150 withdrawal","coins":["BTC"],"ownPrices":true,"size":"phone"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('BTC', 2400, { stop: 57500 });
-      await tr.close('BTC', { half: true });
-      await simulateSleep(pg, 3000, async () => { await setPrice('BTC', 62400, 2500); });
-      const sumMid = await venuePost('/account-summary', owner);
-      if (toU(sumMid.equity) <= toU('10000')) checksFailed.push('equity_did_not_reflect_rally');
-      await tr.close('BTC');
-      await tr.out(200);
+      await tr.long('BTC', 1200, { stop: 58200, target: 63500 });
+      await setPrice('BTC', 57800, 3500);
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('phone_sl_untriggered');
+      await tr.out(150);
       await waitWithdrawalDone(owner, 1, 25_000);
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
-      return { checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D027","family":"F3-sleep-return","pathGroup":"sleep-limit-fill-and-sl","title":"Limit BTC long + stop -> sleeps -> price drops to fill limit AND continues through stop while asleep -> wake -> 2 fills, 0 open","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      await tr.long('BTC', 1200, { limit: 58500, stop: 57000 });
-      await simulateSleep(pg, 2000, async () => {
-        await setPrice('BTC', 58300, 3500);
-        await setPrice('BTC', 56500, 3500);
-      });
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 15_000))) checksFailed.push('sleep_fill_then_sl_incomplete');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      if (reconcile.fillsCount < 2) checksFailed.push('expected_2_fills_got_' + reconcile.fillsCount);
       const ui = await checkRoomUI(pg, owner, reconcile.summary);
       return { ui, checksFailed, reconcile };
     
 });
 
-fs.writeFileSync('/tmp/own_09-results.json', JSON.stringify({
-  batch: "own_09",
+await runDay({"id":"D042","family":"F5-phone-days","pathGroup":"phone-short-partial-full","title":"Phone ETH short with stop -> Phone close half -> verify stop resized -> Phone full close -> reconcile","coins":["ETH"],"ownPrices":true,"size":"phone"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      await tr.short('ETH', 1800, { stop: 3150 });
+      await tr.close('ETH', { half: true });
+      const pos = await venuePost('/positions', owner);
+      const ord = await venuePost('/open-orders', owner);
+      if (pos.length !== 1 || ord.length !== 1 || !ord[0].reduceOnly) checksFailed.push('phone_half_stop_not_reduce_only');
+      await tr.close('ETH');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
+      return { checksFailed, reconcile };
+    
+});
+
+fs.writeFileSync('/tmp/own_14-results.json', JSON.stringify({
+  batch: "own_14",
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY own_09: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY own_14: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
