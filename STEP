@@ -1,10 +1,9 @@
 const form = () => page.getByRole('form', { name: /^Order for /}).filter({visible:true});
 const read = async (tag) => print(tag, (await form().innerText()).replace(/\s+/g,' ').split('Available')[0], '| size box:', await form().getByRole('textbox',{name:'Size'}).inputValue());
-print(await t.back());
-await page.goto(page.url().replace(/\/money.*$/,'/trade/futures?symbol=BTC-PERP'));
+await page.goto(page.url().replace(/\/money.*$/,'/trade/futures?symbol=BTC-PERP').replace(/\/trade\/futures.*$/,'/trade/futures?symbol=BTC-PERP'));
 await form().waitFor(); await page.waitForTimeout(5000);
-await read('after money back, fresh load:');
-print(await t.out(2000));
+await read('desk before money leaves:');
+print(await t.out(2100));
 await page.getByRole('tab',{name:'Markets'}).click();
 await page.getByRole('button',{name:'Open the desk'}).filter({visible:true}).first().click();
 await form().waitFor(); await page.waitForTimeout(3000);
