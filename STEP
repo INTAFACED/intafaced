@@ -1,0 +1,2 @@
+print(await t.long('SOL', 300, { leverage: 20, stop: false, send: false }));
+await t.snap('review');
