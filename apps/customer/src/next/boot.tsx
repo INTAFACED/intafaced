@@ -3,8 +3,6 @@ import { createRoot } from 'react-dom/client';
 import './base/fonts.css';
 import './boot.css';
 import { createApiClient } from '../shared/api';
-import { FromMail } from './enter/from-mail';
-import { LetterPage } from './enter/letter';
 import { Waiting } from './enter/waiting';
 import { Whole } from './enter/whole';
 import { isApple } from './base/keys';
@@ -28,6 +26,10 @@ function emptyPage() {
   return createRoot(element);
 }
 
+/** Only somebody who comes by a link in a mail sees one of these. */
+const FromMail = lazy(() => import('./enter/from-mail').then((one) => ({ default: one.FromMail })));
+const LetterPage = lazy(() => import('./enter/letter').then((one) => ({ default: one.LetterPage })));
+
 /** The door calls it while it still asks who this is, so that the page this address opens is there when the answer is. It draws nothing. */
 export { comeAlong };
 
@@ -48,7 +50,11 @@ export function open(visitor = false): void {
     link = takeMailLink(location, leave, createApiClient),
     letter = link ? null : takeGuestLetter(location, leave, createApiClient);
   if (link || letter) {
-    root.render(link ? <FromMail link={link} /> : <LetterPage mine={letter!} />);
+    root.render(
+      <Whole>
+        <Suspense>{link ? <FromMail link={link} /> : <LetterPage mine={letter!} />}</Suspense>
+      </Whole>,
+    );
     return;
   }
   begin();
