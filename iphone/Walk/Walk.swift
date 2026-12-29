@@ -170,13 +170,13 @@ final class Walk: XCTestCase {
     for (port, name) in [(4173, "now"), (4174, "old"), (4173, "now2")] {
       open(port, "/coin/BTC"); let long = safari.webViews.buttons.matching(NSPredicate(format: "label == 'Long'")).firstMatch
       if !long.waitForExistence(timeout: 90) { shot("k-\(name)-0-no-long"); print("LATE \(name): no Long"); continue }
-      sleep(3); let at = button("At a price"); for _ in 0..<5 { if at.exists { break }; long.tap(); _ = at.waitForExistence(timeout: 5) }
-      sleep(1); let price = safari.webViews.textFields["Price"]; for _ in 0..<4 { if at.isHittable { at.tap() }; sleep(2); if price.exists { break } }
-      if safari.keyboards.firstMatch.exists { print("LATE \(name): keyboard before the field"); safari.webViews.staticTexts["Leverage"].firstMatch.tap(); sleep(3) }
+      sleep(3); let at = safari.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == 'At a price'")).firstMatch, form = safari.webViews.textFields["Target, a price"]; for _ in 0..<5 { if form.exists { break }; if long.exists && long.isHittable { long.tap() }; _ = form.waitForExistence(timeout: 5) }
+      sleep(1); let price = safari.webViews.textFields["Price"]; let was = form.exists ? form.frame.minY : 0; for _ in 0..<4 { if at.exists && at.isHittable { at.tap() }; sleep(2); if price.exists || (form.exists && form.frame.minY > was + 20) { break } }; print("LATE \(name): Target stood at \(was), stands at \(form.exists ? form.frame.minY : 0)")
+      if safari.keyboards.firstMatch.exists { print("LATE \(name): keyboard before the field"); let l = safari.webViews.staticTexts["Leverage"].firstMatch; if l.exists && l.isHittable { l.tap() }; sleep(3) }
       print("LATE \(name) fields", safari.webViews.textFields.allElementsBoundByIndex.map { "\($0.label) \($0.frame)" }); shot("k-\(name)-2-form")
       let e = safari.webViews.textFields["Target, a price"]; let ok = keys(e); sleep(3); print("LATE \(name): keyboard \(ok)")
       say("\(name) keyboard", safari.keyboards.firstMatch); say("\(name) Target", e); say("\(name) Review", button("Review")); say("\(name) Close", button("Close this page")); say("\(name) title", safari.webViews.staticTexts["Long Bitcoin"].firstMatch); shot("k-\(name)-3-target")
-      if ok { e.typeText("9"); sleep(2); shot("k-\(name)-4-typed") }
+      if ok && e.exists { e.typeText("9"); sleep(2); shot("k-\(name)-4-typed") }
     }
   }
 }
