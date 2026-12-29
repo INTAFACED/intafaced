@@ -1,9 +1,7 @@
-await page.getByRole('button', { name: /Make your link/ }).first().click().catch(()=>{});
-const box = (re) => page.getByRole('textbox', { name: re });
-await box(/Name of your group/).fill('Walk group');
-await box(/Your name or handle/).fill('walker');
-await page.getByRole('button', { name: 'Make the link' }).click();
+await page.getByRole('button', { name: 'Sign in', exact: true }).last().click();
 await page.waitForTimeout(8000);
-await t.snap('g-desk-made');
+await t.snap('g-desk-made2');
 print(page.url());
-print((await page.locator('body').innerText()).slice(0,2000));
+const s = await page.locator('body').ariaSnapshot();
+print(s.split('\n').filter(l=>/button|link|textbox|dialog|heading/.test(l)).slice(0,60).join('\n'));
+print((await page.locator('body').innerText()).match(/https?:\/\/\S+|desks\.local-test\.invalid\/\S+/g));
