@@ -323,6 +323,22 @@ function searchTextOf(one: Row): string {
   return says;
 }
 
+// SOL must not find "sold", nor ETH find ETHFI. A bare ticker can follow a venue prefix,
+// but STX-PERP and xyz:STX-PERP are different contracts. Addresses and references still accept fragments.
+function matchesWord(word: string): (one: Row) => boolean {
+  if (word.startsWith('0x') || !/^[a-z0-9]+(?:[:-][a-z0-9]+)*$/.test(word)) return (one) => searchTextOf(one).includes(word);
+  const before = word.includes('-') ? /[\w:]/ : /\w/;
+  return (one) => {
+    const text = searchTextOf(one);
+    let at = text.indexOf(word);
+    if (at === -1) return false;
+    for (; at !== -1; at = text.indexOf(word, at + 1)) {
+      if (!before.test(text.charAt(at - 1)) && !/\w/.test(text.charAt(at + word.length))) return true;
+    }
+    return word.length >= 4 && !!(one.other?.toLowerCase().includes(word) || one.proof?.value.toLowerCase().includes(word));
+  };
+}
+
 export function activityOf(
   rows: readonly Row[],
   ask: ActivityAsk,
@@ -331,6 +347,7 @@ export function activityOf(
   now: Time,
 ): Activity & { readonly sums: Sums } {
   const { from, to, amounts, words } = understood(ask.text ?? '', now);
+  const matches = words.map(matchesWord);
   const minFrom = Math.max(from, ask.from ?? -Infinity);
   const maxTo = Math.min(to, ask.to ?? Infinity);
   const what = ask.what && ask.what !== 'all' ? ask.what : undefined;
@@ -368,10 +385,7 @@ export function activityOf(
       ? grouped
       : grouped.filter((one) => {
           if (ask.id && one.id !== ask.id && !one.parts?.includes(ask.id)) return false;
-          if (words.length > 0) {
-            const says = searchTextOf(one);
-            if (!words.every((word) => says.includes(word))) return false;
-          }
+          if (matches.length && !matches.every((match) => match(one))) return false;
           return amounts.every((amount) => fits(one, amount));
         });
   const unread = hits.filter((one) => one.effect === null && one.blind === null).length;

@@ -154,6 +154,53 @@ describe('the list of what happened', () => {
     expect(ask({ text: '22 dec 2' }).sums.net).toBe('0');
   });
 
+  it('keeps other sales out of the SOL list, its totals and the saved file', () => {
+    const btc = fill('BTC-PERP', 'sell', '0.1', '48000', 2, '21', '0.20'),
+      buy = fill('SOL-PERP', 'buy', '2', '60', 3, null, '0.01'),
+      sell = fill('SOL-PERP', 'sell', '2', '62', 1, '4', '0.02'),
+      all = rowsOf(movedOf({ ...none, fills: [sell, btc, buy] }), price),
+      justSol = rowsOf(movedOf({ ...none, fills: [sell, buy] }), price),
+      result = ask({ text: 'SOL' }, all);
+    expect(result.lines).toEqual(ask({}, justSol).lines);
+    expect(result.sums).toEqual(ask({}, justSol).sums);
+    expect(activityFile(result)).toEqual(activityFile(ask({}, justSol)));
+    expect(ask({ text: 'sol sold' }, all).lines.map((line) => line.id)).toEqual([sell.fillId]);
+    expect(ask({ text: 'sold' }, all).lines.map((line) => line.id)).toEqual([sell.fillId, btc.fillId]);
+    expect(ask({ text: 'sol' }, rowsOf(movedOf({ ...none, fills: [btc] }), price)).lines).toHaveLength(0);
+  });
+
+  it('distinguishes overlapping tickers and venue-specific markets in Activity', () => {
+    const markets = [
+      'ETHFI-PERP',
+      'ETH-PERP',
+      'HBAR-PERP',
+      'NEAR-PERP',
+      'AR-PERP',
+      'xyz:NATGAS-PERP',
+      'xyz:STX-PERP',
+      'STX-PERP',
+      'xyz:LITE-PERP',
+    ];
+    const all = rowsOf(movedOf({ ...none, fills: markets.map((market, i) => fill(market, 'sell', '1', '60', i + 1, '2', '0.1')) }), price);
+    const found = (text: string) => ask({ text }, all).lines.map((line) => line.market);
+    expect(found('eth')).toEqual(['ETH-PERP']);
+    expect(found('LIT')).toEqual([]);
+    expect(found('AR-PERP')).toEqual(['AR-PERP']);
+    expect(found('GAS-PERP')).toEqual([]);
+    expect(found('stx')).toEqual(['xyz:STX-PERP', 'STX-PERP']);
+    expect(found('STX-PERP')).toEqual(['STX-PERP']);
+    expect(found('xyz:STX-PERP sold')).toEqual(['xyz:STX-PERP']);
+  });
+
+  it('keeps lookalike wallet assets apart while a piece of a transfer address still works', () => {
+    const all = rowsOf(
+      movedOf({ ...none, passed: [passed('in', 'ETHFI', '3', 1, hash('f')), passed('in', 'ETH', '5', 2, hash('e'))] }),
+      price,
+    );
+    expect(ask({ text: 'eth' }, all).lines.map((line) => line.asset)).toEqual(['ETH']);
+    expect(ask({ text: '0xeeeeeeee' }, all).lines.map((line) => line.asset)).toEqual(['ETH']);
+  });
+
   // Catches: European decimal commas ("20,50", "0,5") stripped into "2050" / "05" in activity search filters;
   // search input is plain text so types miss comma stripping, and existing tests only search integers or dot decimals.
   it('parses decimal commas and US thousands in activity amount filters', () => {
