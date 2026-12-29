@@ -341,6 +341,7 @@ const risk = createRisk({
 let previewTick = 0;
 const previewChanges: Live<number> = derive((get) => {
   get(orders.looks);
+  get(risk.impactReady);
   const activeBills = get(bills);
   const safeSet = oneLineOn() ? get(safeMoneyStore) : null;
   const hasSafeTarget =

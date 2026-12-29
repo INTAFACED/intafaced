@@ -19,6 +19,7 @@ import { walletHides } from '../../../../features/protocol/wallet/wallet-network
 import { venueApi, type Acting, type VenueUp } from '../../../../features/trade/plain';
 import { reloadAllVenueReads } from '../../../../features/trade/venue/venue-reads';
 import type { Live } from '../../../plug';
+import type { MoneyDraft, MoneyPreview, MoneyRefused, MoneyReviewed, MoneyReply, MoneyOutcome } from '../../../plug/money';
 import * as account from '../../account';
 import { quotes } from '../../market';
 import { flying, places } from '../../money';
@@ -36,7 +37,7 @@ import { soonOf, type Soon } from './pace';
 import { nodeFor, pay } from './pay';
 import type { Known, Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
-import { createSending, gone, networkOf, outFacts, type Passed, type Why } from './send';
+import type { createSending, Passed, Why } from './send';
 import { keeperOf, type InFacts, type OutFacts, type TillFacts } from './ways';
 
 const READING: Why = { why: 'Still being read. One moment.' };
@@ -50,7 +51,23 @@ const isElsewhere = (get: Get, address: string | null, chainId: number): boolean
 const AWAY = 'Your wallet can’t be read right now.';
 const UNKEPT: Why = { why: 'This browser can’t show what it sent before, so nothing can leave from here.' };
 
+let sendMod: typeof import('./send') | null = null;
+let sendModPromise: Promise<typeof import('./send')> | null = null;
+const loadSendMod = () => (sendMod ? Promise.resolve(sendMod) : (sendModPromise ??= import('./send').then((m) => (sendMod = m))));
+
+function hasPendingMoneyMoves(): boolean {
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      if (localStorage.key(i)?.startsWith('if.next.money.')) return true;
+    }
+  } catch {
+    return true;
+  }
+  return false;
+}
+
 const outNow = derive((get): OutFacts | Why => {
+  if (!sendMod) return READING;
   const [now, rows, { up }] = [account.summary(get), get(its), get(venueStatus)];
   if (!has(now)) return why(now);
   if (rows === null) return UNKEPT;
@@ -58,19 +75,20 @@ const outNow = derive((get): OutFacts | Why => {
   if (!has(cost)) return why(cost);
   if (!has(list)) return why(list);
   get(walletNow);
-  const waits = gone('trading', rows, list.value, Date.now());
+  const waits = sendMod.gone('trading', rows, list.value, Date.now());
   const open = account.heldPositions(get);
   const trades = has(open) && !open.late ? open.value : null;
-  const facts = outFacts(now.value, cost.value, { waits, exchange: keeperOf(up) ?? 'The exchange', hides, trades });
+  const facts = sendMod.outFacts(now.value, cost.value, { waits, exchange: keeperOf(up) ?? 'The exchange', hides, trades });
   return facts ?? { why: 'The exchange doesn’t say how much may leave, so nothing can leave right now.' };
 });
 const inNow = derive((get): InFacts | Why => {
+  if (!sendMod) return READING;
   const [to, rows, { up }] = [depositRoute(get), get(mine), get(venueStatus)];
   if (!has(to)) return why(to);
   if (rows === null) return UNKEPT;
   const route = to.value;
   if (!route) return { why: 'The exchange takes no money from a wallet right now.' };
-  const [coin, network] = [depositCoin(route), networkOf(route)];
+  const [coin, network] = [depositCoin(route), sendMod.networkOf(route)];
   const on = wallet(get).find((one) => one.chainId === route.chainId);
   if (!on) return READING;
   if (!has(on.coins)) {
@@ -93,7 +111,7 @@ const inNow = derive((get): InFacts | Why => {
     exchange: keeperOf(up) ?? 'The exchange',
     route,
     network,
-    may: sub(holds(coin), gone(route, rows, [], Date.now())),
+    may: sub(holds(coin), sendMod.gone(route, rows, [], Date.now())),
     gas: { coin: gas, has: holds(gas) },
   };
 });
@@ -106,11 +124,11 @@ function tillFacts({ into, leaves }: Told, rows: readonly Entry[], { takes, mine
   const may = dec(leaves);
   return {
     coin: into.asset,
-    may: may === null ? null : sub(may, gone('spending', rows, [], Date.now())),
+    may: may === null ? null : sub(may, sendMod ? sendMod.gone('spending', rows, [], Date.now()) : ZERO),
     fee: dec(into.fee),
     door: {
       chainId: into.chainId,
-      network: up?.deposit?.chainId === into.chainId ? networkOf(up.deposit) : networkLabel(into.chainId).name,
+      network: up?.deposit?.chainId === into.chainId && sendMod ? sendMod.networkOf(up.deposit) : networkLabel(into.chainId).name,
       token: into.token,
       decimals: into.decimals,
       address: into.address,
@@ -141,7 +159,10 @@ function tokensOf({ up }: { up: Pick<VenueUp, 'chainId' | 'deposit' | 'withdrawa
   const dollar = route ? depositCoin(route) : 'USDC';
   return [...new Set([up?.chainId ?? APP_CHAIN_ID, APP_CHAIN_ID])].flatMap((chainId): Token[] => {
     const own = nativeCurrency(chainId);
-    const base = { chainId, network: route?.chainId === chainId ? networkOf(route) : networkLabel(chainId).name };
+    const base = {
+      chainId,
+      network: route?.chainId === chainId && sendMod ? sendMod.networkOf(route) : networkLabel(chainId).name,
+    };
     const paid = [
       ...(route?.chainId === chainId ? [{ token: route.token, tokenDecimals: route.tokenDecimals }] : []),
       ...(up?.withdrawalNetworks ?? []).filter((one) => one.chainId === chainId),
@@ -342,61 +363,105 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
       return 'value' in now ? now.value : {};
     }),
   );
-  const { start, preview, review, send, reply } = createSending({
-    api: () => api.read(),
-    acting,
-    status,
-    summary: (...asked) => venueApi(api.read()).accountSummary(...asked),
-    positions: (...asked) => venueApi(api.read()).positions(...asked),
-    account: () => createVenueAccountApi(api.read()),
-    allowed: (address, action) => createVenueWalletApi(api.read()).authorize(address, action),
-    confirm: confirmWithStepUp,
-    node: nodeFor,
-    elsewhere: (address, chainId) => isElsewhere((one) => one.read(), address, chainId),
-    pay,
-    hides,
-    purses: pursesNow,
-    known: async () => (await soon(people)) ?? { to: [], whole: false },
-    contract: contractAt,
-    verified: () => soon(level),
-    passed: passedOn,
-    till: async (kept) => {
-      const now = await askTill();
-      if (!now.ok) return refusedAs(now);
-      const { address } = owner.read();
-      if (now.data === null || address === null) return NO_TILL;
-      return tillFacts(now.data, kept, soonOf(now.data.into));
+  let inst: ReturnType<typeof createSending> | null = null;
+  let pending: Promise<ReturnType<typeof createSending>> | null = null;
+  let started = false;
+  let stopReal: (() => void) | null = null;
+  const ensure = (): Promise<ReturnType<typeof createSending>> => {
+    if (inst) return Promise.resolve(inst);
+    return (pending ??= loadSendMod().then((mod) => {
+      inst = mod.createSending({
+        api: () => api.read(),
+        acting,
+        status,
+        summary: (...asked) => venueApi(api.read()).accountSummary(...asked),
+        positions: (...asked) => venueApi(api.read()).positions(...asked),
+        account: () => createVenueAccountApi(api.read()),
+        allowed: (address, action) => createVenueWalletApi(api.read()).authorize(address, action),
+        confirm: confirmWithStepUp,
+        node: nodeFor,
+        elsewhere: (address, chainId) => isElsewhere((one) => one.read(), address, chainId),
+        pay,
+        hides,
+        purses: pursesNow,
+        known: async () => (await soon(people)) ?? { to: [], whole: false },
+        contract: contractAt,
+        verified: () => soon(level),
+        passed: passedOn,
+        till: async (kept) => {
+          const now = await askTill();
+          if (!now.ok) return refusedAs(now);
+          const { address } = owner.read();
+          if (now.data === null || address === null) return NO_TILL;
+          return tillFacts(now.data, kept, soonOf(now.data.into));
+        },
+        credits: async () => {
+          const now = await askTill();
+          return now.ok ? (now.data?.credits ?? null) : null;
+        },
+        glance: {
+          out: whileAsked(outNow),
+          in: whileAsked(inNow),
+          till: whileAsked(tillGlance),
+          purses: whileAsked(pursesGlance),
+          others: whileAsked(othersGlance),
+          verified: whileAsked(
+            derive((get) => {
+              const now = get(level);
+              return has(now) ? now.value : null;
+            }),
+          ),
+          places: whileAsked(
+            derive((get) => {
+              const now = get(places);
+              return 'value' in now ? now.value : null;
+            }),
+          ),
+          price: (coin) => {
+            const now = priced();
+            return (now[`${coin}-USDC`] ?? now[`${coin}-PERP`])?.mark ?? null;
+          },
+        },
+        moved: reloadAllVenueReads,
+        works: atWork.set,
+        book: (address) => books(address.toLowerCase()),
+      });
+      if (started) stopReal = inst.start();
+      return inst;
+    }));
+  };
+  const emptyPreview = (draft: MoneyDraft): MoneyPreview => {
+    void ensure().catch(() => undefined);
+    return {
+      problems: [{ field: 'account', words: READING.why, weight: 'stops', reading: true }],
+      lands: null,
+      fee: null,
+      takes: null,
+      network: null,
+      may: null,
+      dangers: [],
+      ...('from' in draft ? {} : {}),
+    } as MoneyPreview;
+  };
+  return {
+    money: {
+      preview: (draft: MoneyDraft): MoneyPreview => (inst ? inst.preview(draft) : emptyPreview(draft)),
+      review: (draft: MoneyDraft): Promise<MoneyReviewed | MoneyRefused> => ensure().then((m) => m.review(draft)),
+      send: (reviewed: MoneyReviewed): Promise<MoneyOutcome> => ensure().then((m) => m.send(reviewed)),
+      reply: (id: string, answer: MoneyReply): Promise<MoneyOutcome> => ensure().then((m) => m.reply(id, answer)),
     },
-    credits: async () => {
-      const now = await askTill();
-      return now.ok ? (now.data?.credits ?? null) : null;
+    rows,
+    verified: level,
+    coins,
+    start() {
+      started = true;
+      if (inst) stopReal = inst.start();
+      else if (hasPendingMoneyMoves()) void ensure().catch(() => undefined);
+      return () => {
+        started = false;
+        stopReal?.();
+        stopReal = null;
+      };
     },
-    glance: {
-      out: whileAsked(outNow),
-      in: whileAsked(inNow),
-      till: whileAsked(tillGlance),
-      purses: whileAsked(pursesGlance),
-      others: whileAsked(othersGlance),
-      verified: whileAsked(
-        derive((get) => {
-          const now = get(level);
-          return has(now) ? now.value : null;
-        }),
-      ),
-      places: whileAsked(
-        derive((get) => {
-          const now = get(places);
-          return 'value' in now ? now.value : null;
-        }),
-      ),
-      price: (coin) => {
-        const now = priced();
-        return (now[`${coin}-USDC`] ?? now[`${coin}-PERP`])?.mark ?? null;
-      },
-    },
-    moved: reloadAllVenueReads,
-    works: atWork.set,
-    book: (address) => books(address.toLowerCase()),
-  });
-  return { money: { preview, review, send, reply }, rows, verified: level, coins, start };
+  };
 }

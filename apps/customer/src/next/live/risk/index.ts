@@ -12,9 +12,31 @@ import { depth, markets, quote } from '../market';
 import { cell } from '../cell';
 import { derive, has, live, map, type Get, type Pace } from '../store';
 import { billDangersOf, dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
-import { assessLiveDraft, openOrdersMarginHoldOf, safeOutsideCashFromHave, safeOutsideCashOf } from './impact-adapter';
 import { mostOf } from './most';
-import { atPrice, supposed } from './suppose';
+
+type ImpactBundle = {
+  readonly adapter: typeof import('./impact-adapter');
+  readonly suppose: typeof import('./suppose');
+};
+let impactBundle: ImpactBundle | null = null;
+let impactPromise: Promise<ImpactBundle> | null = null;
+const impactReady = cell<number>({ is: 'known', value: 0, at: 0 });
+function ensureImpact(): ImpactBundle | null {
+  if (impactBundle) return impactBundle;
+  impactPromise ??= Promise.all([import('./impact-adapter'), import('./suppose')]).then(
+    ([adapter, suppose]) => {
+      impactBundle = { adapter, suppose };
+      impactReady.set({ is: 'known', value: Date.now(), at: Date.now() });
+      return impactBundle;
+    },
+    (e: unknown) => {
+      impactPromise = null;
+      throw e;
+    },
+  );
+  void impactPromise.catch(() => undefined);
+  return null;
+}
 
 type WalkAwayModule = typeof import('./walk-away');
 
@@ -228,29 +250,33 @@ export function createRisk({
   const after = (draft: Draft | null | undefined): After | null => {
     const own = risked.read();
     if (!has(own) || draft?.do !== 'open') return null;
+    const mod = ensureImpact();
+    if (!mod) return null;
     const then = preview(draft);
-    const made = supposed(own.value, draft, then, setting(draft.market, draft));
+    const made = mod.suppose.supposed(own.value, draft, then, setting(draft.market, draft));
     return made && { account: made, sums: sumsOnce(then) };
   };
   const impactFor = (draft: Draft, then: Preview): DraftImpact | undefined => {
     if (draft.do !== 'open') return undefined;
+    const mod = ensureImpact();
+    if (!mod) return undefined;
     const own = risked.read();
     if (!has(own)) return undefined;
     const sum = orNull(summary(reading));
     const leaves = sum ? withdrawable(reading, sum) : null;
     const readHave = have ? have.read() : null;
     const outside = have
-      ? safeOutsideCashFromHave(readHave)
-      : safeOutsideCashOf(places ? valueOf(places.read()) : null, gaps ? valueOf(gaps.read()) : null);
+      ? mod.adapter.safeOutsideCashFromHave(readHave)
+      : mod.adapter.safeOutsideCashOf(places ? valueOf(places.read()) : null, gaps ? valueOf(gaps.read()) : null);
     const aggOrderHold =
       readHave && readHave.is === 'known' && !readHave.value.stands
-        ? openOrdersMarginHoldOf(readHave.value.places)
-        : openOrdersMarginHoldOf(places ? valueOf(places.read()) : null);
+        ? mod.adapter.openOrdersMarginHoldOf(readHave.value.places)
+        : mod.adapter.openOrdersMarginHoldOf(places ? valueOf(places.read()) : null);
     const billsNow = bills ? bills.read() : null;
     const activeBills = billsNow && billsNow.is === 'known' ? billsNow.value : [];
     const unreadSafe = Boolean((billsNow && billsNow.is !== 'known') || safeMoneyUnread?.());
     const venueMarkets = orNull(ownListing.read());
-    return assessLiveDraft(
+    return mod.adapter.assessLiveDraft(
       {
         account: own.value,
         venueMarkets,
@@ -275,6 +301,7 @@ export function createRisk({
     return impact ? { ...then, impact } : then;
   };
   return {
+    impactReady,
     dangers,
     leaving,
     walkAway,
@@ -301,10 +328,12 @@ export function createRisk({
       let made: HurtAccount | null = own.value;
       const adds = draft.do === 'open' && then.effect === 'adds';
       if (draft.do === 'open') {
+        const mod = ensureImpact();
+        if (!mod) return then;
         const waits = draft.kind === 'limit' || draft.when !== undefined;
         if (waits && (adds || then.price === null)) return then;
-        const from = waits ? atPrice(own.value, draft.market, then.price!) : own.value;
-        made = supposed(from, draft, then, setting(draft.market, draft));
+        const from = waits ? mod.suppose.atPrice(own.value, draft.market, then.price!) : own.value;
+        made = mod.suppose.supposed(from, draft, then, setting(draft.market, draft));
       }
       const one = made?.positions.find(({ symbol }) => 'market' in draft && symbol === draft.market);
       const most = made && one ? mostOf(made, one) : null;
@@ -315,9 +344,11 @@ export function createRisk({
       if (!has(own)) return [];
       const base = around(reading, own.value);
       if (draft.do !== 'open') return dangersOf(base);
+      const mod = ensureImpact();
+      if (!mod) return dangersOf(base);
       const thenPreview = preview(draft);
       const impact = impactFor(draft, thenPreview);
-      const made = supposed(own.value, draft, thenPreview, setting(draft.market, draft));
+      const made = mod.suppose.supposed(own.value, draft, thenPreview, setting(draft.market, draft));
       return made ? dangersAfter(base, made, draft.market, impact) : [...billDangersOf(impact), ...dangersOf(base)];
     },
   };

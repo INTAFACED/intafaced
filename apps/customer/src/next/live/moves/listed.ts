@@ -8,8 +8,7 @@ import * as account from '../account';
 import { answer } from '../money/then';
 import { has, live, map, perKey, type Answer, type Store } from '../store';
 import { isSame, type Row } from './sending/rows';
-import { UNVERIFIED } from './sending/send';
-import { dangersThere, notHere, wayId, wayToSomebody } from './sending/ways';
+import { dangersThere, notHere, UNVERIFIED_WORDS, wayId, wayToSomebody } from './sending/ways';
 
 /** The browser records the reversal. Only the network knows the fee, and only for this leg of the move. */
 function ownMove({ move, tx }: Row, listed: () => readonly Move[]): Move {
@@ -44,7 +43,7 @@ export function movesOf(listed: Answer<readonly Move[]>, own: Answer<readonly Ro
 export function alsoToSomebody(ways: readonly Way[], verified: boolean | null): Way[] {
   return ways.flatMap((one) => {
     if (one.from !== 'trading' || one.to !== 'wallet') return [one];
-    const off = one.off ?? (verified === false ? { words: UNVERIFIED.words, until: null, closed: true as const } : null);
+    const off = one.off ?? (verified === false ? { words: UNVERIFIED_WORDS, until: null, closed: true as const } : null);
     const dangers = dangersThere(one.asset, one.network ?? null);
     return [one, { ...one, id: one.id.replace(wayId('trading', one.asset), wayToSomebody(one.asset)), to: 'somebody', off, dangers }];
   });
