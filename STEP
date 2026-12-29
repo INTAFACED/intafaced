@@ -1,104 +1,545 @@
-// Fair same-machine A vs B vs C (current main) benchmark: startup + cached return + first-files headroom.
-const { spawnSync } = await import('node:child_process');
+// Experiment 2: Isolated paired 4-round benchmark of:
+//   base: main (325da112be)
+//   exp1: minimal smallest repeatable win — Lens shared ResizeObserver + zero-flushSync direct DOM plate (parts.tsx)
+//   exp2: full non-overlapping read/write phasing stack — exp1 + below.tsx + desk-way.ts + stays.ts + chart/loop.ts + chart/stage.ts
+// Tests BOTH pre-settle (100ms cold) AND settled (2600ms) + warm repeats, plus runs all unit tests for touched files.
 const fs = await import('node:fs');
 const os = await import('node:os');
 const path = await import('node:path');
+const { spawnSync } = await import('node:child_process');
+const { pathToFileURL } = await import('node:url');
+const { chromium } = await import('@playwright/test');
+const { believes, livePrices, openBrowser, readRecording, replay } = await import(pathToFileURL(path.resolve('apps/customer/speed/replay.mjs')).href);
+const { press, SCREENS, SIZES } = await import(pathToFileURL(path.resolve('apps/customer/speed/screens.mjs')).href);
 
-const A_SHA = '4d6aaa7d016a01bfde6f32490663e543bbb3e991';
-const B_SHA = '62c5b8b0b5b0341424c89467bd19e421c95c89fb';
-const REPO_URL = 'https://github.com/INTAFACED/intafaced.git';
-const TMP = process.env.RUNNER_TEMP || '/var/tmp';
-const distDir = (tag) => path.join(TMP, `dist-${tag}`);
+const outDir = kit.here.out;
+const cpu = os.cpus()[0]?.model ?? 'unknown';
+const dist = path.resolve('apps/customer/dist');
+print(`EXP2_ISO_HOST cpu="${cpu}" base=${kit.here.sha.slice(0, 10)}`);
 
-const cleanEnv = { ...process.env };
-delete cleanEnv.LOCAL_STACK_FAST_FRONT;
-delete cleanEnv.VITE_LOCAL_TEST;
-delete cleanEnv.INTAFACED_LOCAL_STACK_BUILD;
-
-function sh(cmd, args, opts = {}) {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 180_000, env: cleanEnv, ...opts });
-  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}):\n${(r.stderr || r.stdout || '').slice(-1500)}`);
+function runSync(cmd, args) {
+  const r = spawnSync(cmd, args, { stdio: 'pipe', encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}):\n${(r.stdout || '').slice(-1200)}\n${(r.stderr || '').slice(-1200)}`);
   return r.stdout;
 }
 
-const cpuModel = fs.readFileSync('/proc/cpuinfo', 'utf8').match(/^model name\s*:\s*(.+)$/m)?.[1]?.trim() ?? 'unknown';
-const C_SHA = sh('git', ['rev-parse', 'HEAD']).trim();
-print(`CPU: ${cpuModel} | A=${A_SHA.slice(0, 10)} B=${B_SHA.slice(0, 10)} C=${C_SHA.slice(0, 10)}`);
-
-function buildCurrent(tag) {
-  sh('pnpm', ['--filter', '@intafaced/customer', 'build']);
-  const dest = distDir(tag);
-  fs.rmSync(dest, { recursive: true, force: true });
-  fs.cpSync('apps/customer/dist', dest, { recursive: true });
+function patchReplace(relPath, target, replacement) {
+  const full = path.resolve(relPath);
+  const src = fs.readFileSync(full, 'utf8');
+  if (!src.includes(target)) throw new Error(`Target not found in ${relPath}`);
+  fs.writeFileSync(full, src.replace(target, replacement));
 }
 
-// Build C first
-buildCurrent('C');
-const ffC = sh('node', ['apps/customer/deployment/first-files.mjs']);
-print('=== FIRST-FILES C ===\n' + ffC.trim());
+// 0. Save base dist
+const dirs = { base: '/tmp/e2-base', exp1: '/tmp/e2-exp1', exp2: '/tmp/e2-exp2' };
+for (const d of Object.values(dirs)) fs.rmSync(d, { recursive: true, force: true });
+fs.cpSync(dist, dirs.base, { recursive: true });
 
-// Fetch and build B and A cleanly in-place, then restore C
-sh('git', ['fetch', '--depth=1', REPO_URL, B_SHA, A_SHA]);
-sh('git', ['checkout', '--force', B_SHA]);
-buildCurrent('B');
-const ffB = sh('node', ['apps/customer/deployment/first-files.mjs']);
-print('=== FIRST-FILES B ===\n' + ffB.trim());
-
-sh('git', ['checkout', '--force', A_SHA]);
-buildCurrent('A');
-let ffA = '';
-try { ffA = sh('node', ['apps/customer/deployment/first-files.mjs']); } catch (e) { ffA = String(e.message).slice(0, 400); }
-print('=== FIRST-FILES A ===\n' + ffA.trim());
-
-sh('git', ['checkout', '--force', C_SHA]);
-
-function runTime(dist, args) {
-  const out = sh('node', ['apps/customer/speed/time.mjs', '--dist', dist, '--runs', '1', ...args, '--files'], { timeout: 90_000 });
-  const lines = out.split('\n');
-  const row = lines.find((l) => /^(laptop|phone)\s/.test(l) && !/stands\s+all there/.test(l));
-  if (!row) throw new Error('No row in time.mjs:\n' + out.slice(0, 600));
-  const nums = row.trim().match(/\d+/g).slice(-12).map(Number);
-  const [stands, allThere, fp, lcp, waits, readCode, running, gc, layout, waitsAns] = nums;
-  let files = 0, fileB = 0, apis = 0, apiB = 0;
-  for (const l of lines) {
-    const m = l.match(/^\s*\d+\s+(\d+|later)\s+ms\s+(\d+)\s+bytes\s+(\S+)/);
-    if (!m || m[1] === 'later') continue;
-    const b = Number(m[2]), u = m[3];
-    if (u.startsWith('/api/') || u.startsWith('/__test-wallet')) { apis++; apiB += b; }
-    else { files++; fileB += b; }
+// 1. Apply Exp1: Lens shared ResizeObserver + zero-flushSync direct DOM plate (parts.tsx)
+{
+  const rel = 'apps/customer/src/next/ui/glass/parts.tsx';
+  patchReplace(rel, `import { flushSync } from 'react-dom';\n`, '');
+  patchReplace(
+    rel,
+    `export function Lens<T extends string>({`,
+    `type LensPlace = { x: number; y: number; w: number; h: number } | null;
+type LensEntry = { read(): LensPlace; commit(to: LensPlace): void };
+const lensObservers = new WeakMap<typeof ResizeObserver, { ro: ResizeObserver; map: Map<Element, LensEntry> }>();
+function watchLens(el: HTMLElement, entry: LensEntry): () => void {
+  const RO = (el.ownerDocument.defaultView ?? window).ResizeObserver;
+  let shared = lensObservers.get(RO);
+  if (!shared) {
+    const map = new Map<Element, LensEntry>();
+    const ro = new RO((entries) => {
+      const pending: [LensEntry, LensPlace][] = [];
+      if (entries?.length) {
+        for (const one of entries) {
+          const item = map.get(one.target);
+          if (item) pending.push([item, item.read()]);
+        }
+      } else {
+        for (const item of map.values()) pending.push([item, item.read()]);
+      }
+      for (const [item, to] of pending) item.commit(to);
+    });
+    shared = { ro, map };
+    lensObservers.set(RO, shared);
   }
-  return { stands, allThere, fp, lcp, waits, readCode, running, gc, layout, waitsAns, files, fileKB: +(fileB / 1024).toFixed(1), apis, apiKB: +(apiB / 1024).toFixed(1) };
+  shared.map.set(el, entry);
+  shared.ro.observe(el);
+  return () => {
+    shared!.map.delete(el);
+    shared!.ro.unobserve?.(el);
+  };
 }
 
-const CASES = [
-  { name: 'desktop_first_visit_50_20', args: ['--only', 'laptop first visit', '--line', '50,20'] },
-  { name: 'desktop_desk_50_20', args: ['--only', 'laptop desk', '--line', '50,20'] },
-  { name: 'desktop_home_50_20', args: ['--only', 'laptop home', '--line', '50,20'] },
-  { name: 'phone_home_10_90_3x', args: ['--only', 'phone home', '--line', '10,90', '--slow', '3', '--unlit'] },
-  { name: 'phone_markets_10_90_3x', args: ['--only', 'phone markets', '--line', '10,90', '--slow', '3', '--unlit'] },
-  { name: 'desktop_home_again_50_20', args: ['--only', 'laptop home', '--line', '50,20', '--again'] },
-  { name: 'desktop_desk_again_50_20', args: ['--only', 'laptop desk', '--line', '50,20', '--again'] },
-  { name: 'phone_home_again_10_90_3x', args: ['--only', 'phone home', '--line', '10,90', '--slow', '3', '--unlit', '--again'] },
-];
+export function Lens<T extends string>({`,
+  );
+  patchReplace(
+    rel,
+    `  const box = useRef<HTMLDivElement>(null),
+    [at, put] = useState<{ x: number; y: number; w: number; h: number } | null>(null),
+    /** What was put last. */ lies = useRef(at),
+    was = useRef<number | null>(null),`,
+    `  const box = useRef<HTMLDivElement>(null),
+    plateRef = useRef<HTMLElement>(null),
+    /** What was put last. */ lies = useRef<LensPlace>(null),
+    was = useRef<number | null>(null),`,
+  );
+  patchReplace(
+    rel,
+    `  // The observer is told once by itself, after the page was laid out and before it is painted: asked there, the place costs no layout of its own, and the plate lies right in that very picture.
+  useLayoutEffect(() => {
+    const b = box.current!,
+      o = new (b.ownerDocument.defaultView ?? window).ResizeObserver(() => {
+        const el = b.querySelector<HTMLElement>('[aria-selected=true]'),
+          B = b.getBoundingClientRect(),
+          k = B.width / (parseFloat(getComputedStyle(b).width) || B.width) || 1,
+          r = el?.getBoundingClientRect(),
+          to = r ? { x: (r.x - B.x) / k, y: (r.y - B.y) / k, w: r.width / k, h: r.height / k } : null,
+          is = lies.current;
+        if (is === to || (is && to && is.x === to.x && is.y === to.y && is.w === to.w && is.h === to.h)) return;
+        lies.current = to;
+        flushSync(() => put(to));
+      });
+    o.observe(b);
+    return () => o.disconnect();
+  }, [on, of.length]);
+  const first = was.current === null;
+  if (at) was.current = 1;
+  return (
+    <div className={\`lens\${tall ? ' tall' : ''}\`} role="tablist" aria-label={label} data-on={on ?? undefined} ref={box}>
+      {at ? (
+        <i className={first ? 'still' : ''} style={{ transform: \`translate(\${at.x}px,\${at.y}px)\`, width: at.w, height: at.h }} />
+      ) : null}`,
+    `  // One shared observer per window reads every Lens after layout and updates the plate directly without React flushSync or interleaved layout thrash.
+  useLayoutEffect(() => {
+    const b = box.current!;
+    return watchLens(b, {
+      read: () => {
+        const el = b.querySelector<HTMLElement>('[aria-selected=true]'),
+          B = b.getBoundingClientRect(),
+          k = B.width / (parseFloat(getComputedStyle(b).width) || B.width) || 1,
+          r = el?.getBoundingClientRect();
+        return r ? { x: (r.x - B.x) / k, y: (r.y - B.y) / k, w: r.width / k, h: r.height / k } : null;
+      },
+      commit: (to) => {
+        const is = lies.current;
+        if (is === to || (is && to && is.x === to.x && is.y === to.y && is.w === to.w && is.h === to.h)) return;
+        lies.current = to;
+        const p = plateRef.current;
+        if (!p) return;
+        if (!to) {
+          p.style.display = 'none';
+          return;
+        }
+        if (was.current === null) {
+          p.className = 'still';
+          was.current = 1;
+        } else if (p.className) {
+          p.className = '';
+        }
+        p.style.display = '';
+        p.style.transform = \`translate(\${to.x}px,\${to.y}px)\`;
+        p.style.width = \`\${to.w}px\`;
+        p.style.height = \`\${to.h}px\`;
+      },
+    });
+  }, [on, of.length]);
+  return (
+    <div className={\`lens\${tall ? ' tall' : ''}\`} role="tablist" aria-label={label} data-on={on ?? undefined} ref={box}>
+      <i ref={plateRef} className="still" style={{ display: 'none' }} />`,
+  );
+  print('Exp1 lens test:', runSync('pnpm', ['--filter', '@intafaced/customer', 'exec', 'vitest', 'run', 'src/next/ui/glass/lens.test.tsx']).slice(-260));
+  const t0 = Date.now();
+  runSync('pnpm', ['--filter', '@intafaced/customer', 'build']);
+  fs.cpSync(dist, dirs.exp1, { recursive: true });
+  print(`Built exp1 in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+}
 
-const med = (arr) => arr.slice().sort((a, b) => a - b)[Math.floor(arr.length / 2)];
-const results = {};
-const ROUNDS = 3;
+// 2. Apply Exp2 additions on top of Exp1 (ZERO overlap with #20011):
+//    a) below.tsx: avoid synchronous forced layout look() inside useOnLayout when ResizeObserver is available
+{
+  const rel = 'apps/customer/src/next/ui/glass/below.tsx';
+  patchReplace(
+    rel,
+    `    look();
+    const sizes = new ResizeObserver(look);
+    sizes.observe(list);`,
+    `    const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(look) : null;
+    if (sizes) sizes.observe(list);
+    else look();`,
+  );
+  patchReplace(
+    rel,
+    `      sizes.disconnect();`,
+    `      sizes?.disconnect();`,
+  );
+}
+//    b) stays.ts: scope HIDDEN query to desk and its ancestors instead of scanning the entire document
+{
+  const rel = 'apps/customer/src/next/enter/stays.ts';
+  patchReplace(
+    rel,
+    `    before = new Set(document.querySelectorAll(HIDDEN)),`,
+    `    before = (() => {
+      const s = new Set<Element>(desk.querySelectorAll(HIDDEN));
+      for (let el: HTMLElement | null = desk; el; el = el.parentElement) if (el.style.display === 'none') s.add(el);
+      return s;
+    })(),`,
+  );
+}
+//    c) desk-way.ts: defer forced homeRests()/door() on 'out' and post-change measure() on 'in' to first post-layout rAF
+{
+  const rel = 'apps/customer/src/next/desk-way.ts';
+  patchReplace(
+    rel,
+    `  /** Less movement is asked for: nothing is drawn. */
+  calm: boolean;
+}`,
+    `  /** Less movement is asked for: nothing is drawn. */
+  calm: boolean;
+  /** Measure the newly revealed screen on the first post-layout rAF instead of forcing a synchronous layout inside the click handler. */
+  needsMeasure?: boolean;
+  needsHomePrep?: boolean;
+}`,
+  );
+  patchReplace(
+    rel,
+    `    } else {
+      one.shown += 1;`,
+    `    } else {
+      if (one.needsMeasure) {
+        one.needsMeasure = false;
+        const { x, y, w, h } = one.stage.door,
+          k = one.stage.k;
+        const stage = stands() ? measure(document, 1, k, canvas.width, canvas.height, { x: x / k, y: y / k, w: w / k, h: h / k }) : null;
+        if (stage) one.stage = stage;
+      }
+      if (one.needsHomePrep) {
+        one.needsHomePrep = false;
+        homeRests();
+        one.stage = { ...one.stage, door: bare(door()).door };
+      }
+      one.shown += 1;`,
+  );
+  patchReplace(
+    rel,
+    `      if (to === 'out') {
+        homeRests();
+        desk ??= stay?.() ?? null;
+        const at = door(),
+          home = bare(at).door;
+        // Its files were let go, or another room stands there: nothing is left that could be folded away.
+        if (!desk || !left) {
+          end();
+          return true;
+        }
+        Object.assign(run, { desk, stage: { ...left, door: home } });
+        if (there) run.holds = { there, since: performance.now() };
+      }
+      paintedAt = performance.now();
+      run.last = paintedAt;
+      run.until = Math.max(run.until, paintedAt + least);
+      if (to === 'in') {
+        const stage = stands() ? measure(document, 1, k, canvas.width, canvas.height, atDoor) : null;
+        if (stage) run.stage = stage;
+        else run.waits = paintedAt;
+      }`,
+    `      if (to === 'out') {
+        desk ??= stay?.() ?? null;
+        // Its files were let go, or another room stands there: nothing is left that could be folded away.
+        if (!desk || !left) {
+          end();
+          return true;
+        }
+        Object.assign(run, { desk, stage: left, needsHomePrep: true });
+        if (there) run.holds = { there, since: performance.now() };
+      }
+      paintedAt = performance.now();
+      run.last = paintedAt;
+      run.until = Math.max(run.until, paintedAt + least);
+      if (to === 'in') {
+        if (stands()) run.needsMeasure = true;
+        else run.waits = paintedAt;
+      }`,
+  );
+}
+//    d) chart/loop.ts + chart/stage.ts: two-phase read() -> frame() so multiple charts never interleave layout reads with style writes
+{
+  patchReplace(
+    'apps/customer/src/next/ui/desk/chart/loop.ts',
+    `export interface Drawn {
+  /** True: draw me again in the next frame. */
+  frame(now: number): boolean;
+}`,
+    `export interface Drawn {
+  /** Optional layout/style read phase run for all waiting charts before any chart writes styles or resizes canvases. */
+  read?(): void;
+  /** True: draw me again in the next frame. */
+  frame(now: number): boolean;
+}`,
+  );
+  patchReplace(
+    'apps/customer/src/next/ui/desk/chart/loop.ts',
+    `    for (const one of these) if (one.frame(now)) clock.waiting.add(one);`,
+    `    for (const one of these) one.read?.();
+    for (const one of these) if (one.frame(now)) clock.waiting.add(one);`,
+  );
+  patchReplace(
+    'apps/customer/src/next/ui/desk/chart/stage.ts',
+    `  // ---------------------------------------------------------------- a frame
 
-for (const c of CASES) {
-  results[c.name] = { A: [], B: [], C: [] };
-  for (let r = 0; r < ROUNDS; r++) {
-    const order = r % 3 === 0 ? ['A', 'B', 'C'] : r % 3 === 1 ? ['B', 'C', 'A'] : ['C', 'A', 'B'];
-    for (const tag of order) {
-      results[c.name][tag].push(runTime(distDir(tag), c.args));
+  frame(now: number): boolean {
+    const passed = Math.max(1, Math.min(64, now - this.last || 16)); // another window has another clock: time never runs backwards
+    this.last = now;
+    const dpr = sharpOf(this.host.ownerDocument.defaultView ?? window);
+    if (this.needMeasure || dpr !== this.dpr) {
+      // Its box stands nowhere yet: a glide ends without a word from the ResizeObserver, so it is measured once now and again when the box stands.
+      const glides = !!this.host.closest('.box')?.getAnimations?.().length;
+      if (!glides || !this.glides || this.host.clientWidth !== this.w || this.host.clientHeight !== this.h || dpr !== this.dpr)
+        this.measure(glides);
+      this.needMeasure = this.glides = glides;
+    } else {
+      this.updateGutter();
+    }`,
+    `  // ---------------------------------------------------------------- a frame
+
+  private prefetched: { glides: boolean; small: boolean; w: number; h: number; d: number; box: DOMRectReadOnly } | null = null;
+
+  read(): void {
+    this.prefetched = null;
+    const dpr = sharpOf(this.host.ownerDocument.defaultView ?? window);
+    if (!this.needMeasure && dpr === this.dpr) return;
+    const glides = !!this.host.closest('.box')?.getAnimations?.().length;
+    const w = this.host.clientWidth,
+      h = this.host.clientHeight;
+    if (!glides || !this.glides || w !== this.w || h !== this.h || dpr !== this.dpr) {
+      const desk = this.host.closest('.summit'),
+        small = !!desk && (desk.classList.contains('in-around') || !!desk.getAnimations?.().length);
+      this.prefetched = { glides, small, w, h, d: dpr, box: boxOf(this.host) };
+    } else {
+      this.prefetched = { glides, small: false, w, h, d: dpr, box: new DOMRectReadOnly(0, 0, w, h) };
     }
   }
-  const s = (tag) => {
-    const a = results[c.name][tag];
-    return `${med(a.map((x) => x.stands))}ms (all=${med(a.map((x) => x.allThere))} w=${med(a.map((x) => x.waits))} rd=${med(a.map((x) => x.readCode))} run=${med(a.map((x) => x.running))} lay=${med(a.map((x) => x.layout))} ans=${med(a.map((x) => x.waitsAns))} ${med(a.map((x) => x.fileKB))}kB/${med(a.map((x) => x.files))}f ${med(a.map((x) => x.apis))}api)`;
-  };
-  print(`CASE ${c.name}:\n  A: ${s('A')}\n  B: ${s('B')}\n  C: ${s('C')}`);
+
+  frame(now: number): boolean {
+    const passed = Math.max(1, Math.min(64, now - this.last || 16)); // another window has another clock: time never runs backwards
+    this.last = now;
+    const pre = this.prefetched;
+    this.prefetched = null;
+    const dpr = pre ? pre.d : sharpOf(this.host.ownerDocument.defaultView ?? window);
+    if (this.needMeasure || dpr !== this.dpr) {
+      // Its box stands nowhere yet: a glide ends without a word from the ResizeObserver, so it is measured once now and again when the box stands.
+      const glides = pre ? pre.glides : !!this.host.closest('.box')?.getAnimations?.().length;
+      if (!glides || !this.glides || (pre ? pre.w : this.host.clientWidth) !== this.w || (pre ? pre.h : this.host.clientHeight) !== this.h || dpr !== this.dpr)
+        this.measure(glides, pre ?? undefined);
+      this.needMeasure = this.glides = glides;
+    } else {
+      this.updateGutter();
+    }`,
+  );
+  patchReplace(
+    'apps/customer/src/next/ui/desk/chart/stage.ts',
+    `  /** \`glides\`: its box is on the way to its place (\`glide\`), and the browser shows it moved and stretched. Only its own pixels say its size. */
+  private measure(moves: boolean): void {
+    // The same where the whole desk is shown smaller, or grows out of that (\`ui/around/grow.ts\`). Nobody says when it stands, so the next picture asks again.
+    const desk = this.host.closest('.summit'),
+      small = !!desk && (desk.classList.contains('in-around') || !!desk.getAnimations?.().length),
+      glides = moves || small;
+    if (small)
+      this.win.requestAnimationFrame(() => {
+        if (!this.attached) return;
+        this.needMeasure = true;
+        wake(this, this.win);
+      });
+    const w = this.host.clientWidth,
+      h = this.host.clientHeight,
+      d = sharpOf(this.host.ownerDocument.defaultView ?? window);
+    // Every pixel of the sheet is one of the screen: the sheet is a whole number of them and lies on them, whatever size the page has.
+    const box = boxOf(this.host),`,
+    `  /** \`glides\`: its box is on the way to its place (\`glide\`), and the browser shows it moved and stretched. Only its own pixels say its size. */
+  private measure(moves: boolean, pre?: { small: boolean; w: number; h: number; d: number; box: DOMRectReadOnly }): void {
+    // The same where the whole desk is shown smaller, or grows out of that (\`ui/around/grow.ts\`). Nobody says when it stands, so the next picture asks again.
+    const small = pre
+        ? pre.small
+        : (() => {
+            const desk = this.host.closest('.summit');
+            return !!desk && (desk.classList.contains('in-around') || !!desk.getAnimations?.().length);
+          })(),
+      glides = moves || small;
+    if (small)
+      this.win.requestAnimationFrame(() => {
+        if (!this.attached) return;
+        this.needMeasure = true;
+        wake(this, this.win);
+      });
+    const w = pre ? pre.w : this.host.clientWidth,
+      h = pre ? pre.h : this.host.clientHeight,
+      d = pre ? pre.d : sharpOf(this.host.ownerDocument.defaultView ?? window);
+    // Every pixel of the sheet is one of the screen: the sheet is a whole number of them and lies on them, whatever size the page has.
+    const box = pre ? pre.box : boxOf(this.host),`,
+  );
 }
 
-fs.writeFileSync('/tmp/bench-abc-fair.json', JSON.stringify({ cpuModel, A_SHA, B_SHA, C_SHA, ffA, ffB, ffC, results }, null, 2));
-print('DONE bench-abc-fair');
+// Run ALL unit tests for modified files!
+print('Exp2 unit tests:', runSync('pnpm', [
+  '--filter', '@intafaced/customer', 'exec', 'vitest', 'run',
+  'src/next/ui/glass/lens.test.tsx',
+  'src/next/ui/glass/below.test.ts',
+  'src/next/desk-way.test.ts',
+  'src/next/ui/desk/chart/loop.test.ts',
+  'src/next/ui/desk/chart/stage-size.test.ts',
+  'src/next/ui/desk/chart/stage-lifecycle.test.ts',
+]).slice(-500));
+
+{
+  const t0 = Date.now();
+  runSync('pnpm', ['--filter', '@intafaced/customer', 'build']);
+  fs.cpSync(dist, dirs.exp2, { recursive: true });
+  print(`Built exp2 in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+}
+
+function initMonitor() {
+  for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
+    if (kind) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
+  const hand = (window.__m = { from: 0, at: null, answered: 0, rafAfter: null, changed: [], longTasks: [] });
+  const tick = (now) => {
+    if (hand.at !== null && hand.rafAfter === null && now >= hand.at) hand.rafAfter = now - hand.at;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  for (const kind of ['pointerdown', 'keydown'])
+    addEventListener(kind, (e) => { if (hand.at === null) hand.at = e.timeStamp; }, true);
+  try {
+    new PerformanceObserver((list) => {
+      for (const one of list.getEntries()) {
+        if (hand.at !== null && one.startTime >= hand.at) hand.answered = Math.max(hand.answered, one.duration);
+      }
+    }).observe({ type: 'event', durationThreshold: 16 });
+  } catch {}
+  new MutationObserver(() => { if (hand.at !== null) hand.changed.push(performance.now()); }).observe(document, { childList: true, characterData: true, subtree: true });
+}
+
+const rec = readRecording();
+const browser = await openBrowser(chromium, { args: believes() });
+
+async function runSuite(distDir) {
+  const out = {};
+  const runCase = async (sizeKey, screenName, settleMs, setupSteps, measureSteps) => {
+    const screen = SCREENS[sizeKey].find((s) => s.name === screenName);
+    const standsRx = screen.stands.map((s) => s.source);
+    const server = await replay({ dist: distDir, recording: rec, now: Date.now, wait: 40 });
+    const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
+    const ctx = await browser.newContext({ ...SIZES[sizeKey], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+    const page = await ctx.newPage();
+    const prices = livePrices(page, rec, Date.now);
+    await prices.ready;
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send('Performance.enable');
+    await page.addInitScript(initMonitor);
+    await page.goto(screen.path, { waitUntil: 'commit' });
+    await page.waitForFunction((rxs) => rxs.every((r) => new RegExp(r).test(document.body?.innerText ?? '')), standsRx, { timeout: 30_000 });
+    if (settleMs > 0) await page.waitForTimeout(settleMs);
+    for (const st of setupSteps) {
+      await press(page, st, sizeKey);
+      await page.waitForTimeout(450);
+    }
+    for (const [name, step, afterStep] of measureSteps) {
+      for (const kind of ['marks', 'book', 'trades']) prices.next(kind);
+      await page.waitForTimeout(150);
+      const m0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+      await page.evaluate(() => Object.assign(window.__m, { from: performance.now(), at: null, answered: 0, rafAfter: null, changed: [], longTasks: [] }));
+      const ok = await press(page, step, sizeKey);
+      await page.waitForFunction(() => {
+        const h = window.__m;
+        const base = h.at ?? h.from;
+        const elapsed = performance.now() - base;
+        if (elapsed < 450) return false;
+        if (elapsed >= 2200) return true;
+        const last = h.changed.length ? h.changed[h.changed.length - 1] : base;
+        return performance.now() - last >= 400;
+      }, undefined, { polling: 40, timeout: 4500 }).catch(() => {});
+      const m1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+      const h = await page.evaluate(() => window.__m);
+      const at = h.at ?? h.from;
+      let still = at;
+      for (const one of h.changed) if (one >= at && one - still <= 400) still = one;
+      const respMs = h.answered > 0 ? Math.round(h.answered) : Math.round(h.rafAfter ?? 0);
+      const doneMs = Math.max(respMs, Math.round(still - at));
+      out[name] = {
+        ok: ok && h.at !== null,
+        respMs,
+        doneMs,
+        layouts: Math.round(m1.LayoutCount - m0.LayoutCount),
+        recMs: Math.round((m1.RecalcStyleDuration - m0.RecalcStyleDuration) * 1000),
+        cpuMs: Math.round((m1.TaskDuration - m0.TaskDuration) * 1000),
+      };
+      if (afterStep) {
+        await press(page, afterStep, sizeKey);
+        await page.waitForTimeout(300);
+      }
+    }
+    await ctx.close();
+    await server.close();
+  };
+
+  // Pre-settle cold (100ms)
+  await runCase('laptop', 'desk', 100, [], [
+    ['pre100: desk -> Home (1st)', ['Home', { role: 'button', name: 'Home' }], null],
+    ['warm: home -> desk (return)', ['the desk', { role: 'button', name: 'Open the desk' }], null],
+    ['warm: desk -> Home (2nd)', ['Home', { role: 'button', name: 'Home' }], null],
+  ]);
+  await runCase('laptop', 'home', 100, [], [
+    ['pre100: home -> desk (1st)', ['the desk', { role: 'button', name: 'Open the desk' }], null],
+  ]);
+  await runCase('laptop', 'home', 100, [], [
+    ['pre100: home -> a coin', ['a coin', { role: 'button', name: /^Bitcoin\s*BTC/ }], null],
+  ]);
+  // Settled (2600ms) + warm repeats
+  await runCase('laptop', 'home', 2600,
+    [['Markets', { role: 'tab', name: 'Markets' }], ['Money', { role: 'tab', name: 'Money' }], ['Activity', { role: 'tab', name: 'Activity' }], ['Home', { role: 'tab', name: 'Home' }]],
+    [
+      ['settled: coin 1st', ['a coin', { role: 'button', name: /^Bitcoin\s*BTC/ }], ['Close', { role: 'button', name: 'Close' }, 'first']],
+      ['settled: coin 2nd same', ['a coin', { role: 'button', name: /^Bitcoin\s*BTC/ }], ['Close', { role: 'button', name: 'Close' }, 'first']],
+      ['settled: coin 3rd ETH', ['a coin', { role: 'button', name: /^Ethereum\s*ETH/ }], ['Close', { role: 'button', name: 'Close' }, 'first']],
+      ['settled: home -> desk', ['the desk', { role: 'button', name: 'Open the desk' }], null],
+    ]
+  );
+  await runCase('laptop', 'desk', 2600, [], [
+    ['settled: desk -> ETH', ['another market', { role: 'button', name: /^ETH\s+1,5/ }], null],
+    ['settled: desk -> back BTC', ['back to BTC', { role: 'button', name: /^BTC\s+4/ }], null],
+    ['settled: desk -> Home (1st)', ['Home', { role: 'button', name: 'Home' }], null],
+  ]);
+  await runCase('phone', 'home', 2600, [], [
+    ['phone: Markets', ['Markets', { role: 'button', name: 'Markets' }], null],
+    ['phone: Activity', ['Activity', { role: 'button', name: 'Activity' }], null],
+    ['phone: Home', ['Home', { role: 'button', name: 'Home' }], null],
+    ['phone: Buy', ['Buy', { role: 'button', name: 'Buy' }], null],
+  ]);
+  return out;
+}
+
+const data = { base: [], exp1: [], exp2: [] };
+const keys = ['base', 'exp1', 'exp2'];
+for (let r = 0; r < 4; r++) {
+  const rot = [...keys.slice(r % 3), ...keys.slice(0, r % 3)];
+  for (const k of rot) data[k].push(await runSuite(dirs[k]));
+  print(`round ${r + 1}/4 done`);
+}
+
+await browser.close();
+
+const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+print(`\n=== EXP2 ISOLATED vs EXP1 vs BASE (${cpu}, 4 interleaved runs) ===`);
+for (const k of Object.keys(data.base[0])) {
+  const b = data.base.map((x) => x[k]), e1 = data.exp1.map((x) => x[k]), e2 = data.exp2.map((x) => x[k]);
+  const [bR, e1R, e2R] = [med(b.map((x) => x.respMs)), med(e1.map((x) => x.respMs)), med(e2.map((x) => x.respMs))];
+  const [bD, e1D, e2D] = [med(b.map((x) => x.doneMs)), med(e1.map((x) => x.doneMs)), med(e2.map((x) => x.doneMs))];
+  const [bL, e2L] = [med(b.map((x) => x.layouts)), med(e2.map((x) => x.layouts))];
+  const [bRec, e2Rec] = [med(b.map((x) => x.recMs)), med(e2.map((x) => x.recMs))];
+  print(`  ${k.padEnd(28)} resp: ${String(bR).padStart(3)} -> ${String(e1R).padStart(3)} -> ${String(e2R).padStart(3)}ms (${e2R - bR >= 0 ? '+' : ''}${e2R - bR}ms) | done: ${String(bD).padStart(4)}->${String(e1D).padStart(4)}->${String(e2D).padStart(4)}ms | lay:${bL}->${e2L} rec:${bRec}->${e2Rec}ms`);
+}
+
+fs.writeFileSync(path.join(outDir, 'exp2-isolated.json'), JSON.stringify({ cpu, base: kit.here.sha, data }, null, 2));
+print('DONE exp2-isolated.json');
