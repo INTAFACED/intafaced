@@ -1,8 +1,4 @@
-const p = await home('phone'); await p.page.waitForTimeout(2000);
-await t.go('/'); print(await t.close('BTC')); print(await t.close('TSLA'));
-const q = await home('phone'); await q.page.waitForTimeout(5000);
-await q.page.getByRole('button',{name:/limit from tomorrow/}).first().click(); await q.page.waitForTimeout(3000);
-await q.page.getByRole('button',{name:'Confirm'}).last().click(); await q.page.waitForTimeout(6000);
-await q.snap('phone-confirmed');
-print((await q.page.locator('body').innerText()).split('\n').filter(l=>/limit|lost|tomorrow/i.test(l)).join(' / ') || '(no limit line on the phone now)');
-await t.go('/'); await page.waitForTimeout(1000); await page.getByRole('button',{name:'Open the desk'}).click().catch(()=>{}); await page.waitForTimeout(3000);
+const lim = async () => (await page.locator('body').innerText()).split('\n').filter(l=>/day limit|tomorrow|limit you set|new trades|takes a day|^Lost/i.test(l)).join(' / ') || '(nothing)';
+await t.snap('desk3'); print('BEFORE MIDNIGHT', await lim());
+await kit.clock('2026-12-30T00:01:00Z'); await page.reload(); await page.waitForTimeout(15000);
+await t.snap('desk-tomorrow'); print('AFTER MIDNIGHT', await lim());
