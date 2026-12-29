@@ -1,17 +1,38 @@
-await t.go('/home'); await page.waitForTimeout(20000);
-const clicks = () => page.evaluate(() => (window.__clicks || []).join(' | '));
-await page.context().addInitScript(() => { window.__clicks = []; addEventListener('click', (e) => { const g = e.target.closest?.('[data-goes], button'); if (g) window.__clicks.push((g.getAttribute('data-goes') || g.textContent).slice(0, 20)); }, true); });
-for (const slowIt of [false, true]) {
-  const slow = /\/assets\/(page-desk-home|page-desk-door-home|index-)[^/]*\.js|\/api\/v1\/together/;
-  const hold = async (r) => { await new Promise((ok) => setTimeout(ok, 700)); await r.continue().catch(() => {}); };
-  if (slowIt) await page.route(slow, hold);
-  await page.reload({ waitUntil: 'commit' });
-  await page.waitForFunction(() => window.__pic?.some((a) => a[1] === 'picture up'), null, { timeout: 8000 }).catch(() => print('no picture'));
-  const at = await page.evaluate(() => Math.round(performance.now()));
-  await page.mouse.click(42, 145);
-  await page.waitForTimeout(4000);
-  if (slowIt) await page.unroute(slow, hold);
-  print(slowIt ? 'slow' : 'plain', 'pressed at', at, 'path', new URL(page.url()).pathname, 'clicks', await clicks(), await page.evaluate(() => window.__pic.map((a) => a.slice(0, 2).join(' ')).filter((s) => !s.includes('clip')).join(', ')));
-  await t.snap('p4-markets-' + (slowIt ? 'slow' : 'plain'));
-  await t.go('/home'); await page.waitForTimeout(22000);
-}
+t = await home('phone'); const p = t.page;
+await t.go('/home').catch((e) => print('go', e.message.slice(0, 100))); await p.waitForTimeout(3000);
+for (let i = 0; i < 8; i++) { await p.waitForTimeout(5000); if (await p.evaluate(() => Object.keys(localStorage).some((k) => /home-picture/.test(k)))) break; }
+print('kept', await p.evaluate(() => Object.keys(localStorage).filter((k) => /picture/.test(k)).length), new URL(p.url()).pathname, await p.locator('#root .ar, .ph-around').count());
+await t.snap('p5-phone-before');
+await p.context().addInitScript(() => {
+  const log = (window.__pic = []), at = () => Math.round(performance.now());
+  new MutationObserver(() => {
+    const host = document.getElementById('desk-frame');
+    if (!host || host.__seen || !host.shadowRoot) return;
+    host.__seen = 1; let had = false, clip = '';
+    const look = () => {
+      const img = host.shadowRoot.querySelector('img');
+      if (img && !had) { had = true; log.push([at(), 'picture up']); }
+      if (img) { const c = img.style.clipPath + '|' + img.style.opacity; if (c !== clip) { clip = c; log.push([at(), 'clip', img.style.clipPath.split(',').length, img.style.opacity]); } }
+      else if (had) { had = false; log.push([at(), 'picture gone']); }
+    };
+    new MutationObserver(look).observe(host.shadowRoot, { subtree: true, childList: true, attributes: true }); look();
+  }).observe(document, { subtree: true, childList: true });
+  window.__clicks = []; addEventListener('click', (e) => { const g = e.target.closest?.('[data-goes], button'); if (g) window.__clicks.push((g.getAttribute('data-goes') || g.textContent).slice(0, 20)); }, true);
+});
+const log = () => p.evaluate(() => window.__pic.map((a) => a.join(' ')).join(' ; ') + ' | clicks ' + window.__clicks.join(','));
+await p.reload(); await p.waitForTimeout(5000); print('plain', await log()); await t.snap('p5-phone-after');
+await p.waitForTimeout(20000);
+const slow = /\/api\/(v1\/together|v1\/venue\/(positions|spot-orders)|indexer|bank)/;
+const hold = async (r) => { await new Promise((ok) => setTimeout(ok, 1200)); await r.continue().catch(() => {}); };
+await p.route(slow, hold);
+await p.reload({ waitUntil: 'commit' });
+await p.waitForFunction(() => window.__pic?.some((a) => a[1] === 'picture up'), null, { timeout: 8000 }).catch(() => print('no picture'));
+await p.waitForTimeout(450); await t.snap('p5-phone-mid');
+await p.waitForTimeout(450); await t.snap('p5-phone-mid2');
+await p.waitForTimeout(3500); await p.unroute(slow, hold); print('slow', await log());
+await p.waitForTimeout(20000);
+await p.reload({ waitUntil: 'commit' });
+await p.waitForFunction(() => window.__pic?.some((a) => a[1] === 'picture up'), null, { timeout: 8000 }).catch(() => print('no picture'));
+const m = await p.evaluate(() => { const e = document.querySelector('.ph .dock [data-goes="markets"]'); return e ? 1 : 0; });
+await p.touchscreen.tap(Number(0) + 150, 800);
+await p.waitForTimeout(4000); print('tap dock at 150,800; real dock there at press', m, 'path', new URL(p.url()).pathname, await log()); await t.snap('p5-phone-markets');
