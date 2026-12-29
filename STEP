@@ -3,9 +3,6 @@ const body=async()=>clean(await page.locator('body').innerText());
 const from=async(s,n=700)=>{const y=await body(); const i=y.indexOf(s); return i<0?'['+s+' not found] '+y.slice(0,400):y.slice(i,i+n);};
 const z=(s)=>page.waitForTimeout(s*1000);
 const hold=async(re)=>{const h=page.getByRole('button',{name:re}); await h.hover(); await page.mouse.down(); await z(2.6); await page.mouse.up();};
-await t.go('/home'); await z(3);
-await t.snap('home-before-close');
-print((await from('TSLA',400)));
-try { print(await t.close('TSLA')); } catch(e) { print(String(e.message).slice(0,600)); }
-await z(3); print(new Date().toISOString());
-await t.go('/activity'); await z(3); print((await from('Trades closed',900)));
+try { print(await t.close('GOLD')); } catch(e) { print(String(e.message).slice(0,600)); }
+await z(3); await page.keyboard.press('Escape'); await z(1); print(new Date().toISOString());
+await t.go('/activity'); await z(4); await t.snap('activity-both'); print((await body()).slice(0,1500));
