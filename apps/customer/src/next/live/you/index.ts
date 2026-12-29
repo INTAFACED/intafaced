@@ -4,16 +4,15 @@ import type { PersonHere } from '../../plug/person';
 import type { ApiClient } from '../../../shared/api';
 import { all, derive, has, live, map, type Answer, type Get, type Store } from '../store';
 import { readClosing } from './closing';
+import { can } from './can';
 import { allowed, devices, endedAt, happened, hiddenMail, reach, security, standing } from './facts';
 import { createLetters } from './letters';
 import { createOrders } from './orders';
 import { createReads, type MakeOwn } from './reads';
-import { createSettings } from './settings';
-import { localPushBrave, localPushEndpoint, tellingOf } from './telling';
+import type { createSettings } from './settings';
+import { createTelling } from './told';
 import { createTraders, type Trading } from './traders';
 import { createWallets, type MadeBefore } from './wallets';
-
-export { createInbox } from './inbox';
 
 export function createPerson(deps: {
   api: () => ApiClient;
@@ -25,8 +24,9 @@ export function createPerson(deps: {
   readAgain(): void;
   settle(): Promise<void>;
   trading: Trading;
+  settings: ReturnType<typeof createSettings>;
 }): PersonHere & Pick<Required<PersonHere>, 'letters'> {
-  const { api, userId, own, changed } = deps;
+  const { api, userId, own, changed, settings } = deps;
   const reads = createReads(own, api, () => userId.read());
   const mine = <T>(work: (get: Get) => Answer<T>): Live<T> => live<T>((get) => get(userId) ?? '', work);
   const secure = (get: Get) =>
@@ -49,7 +49,6 @@ export function createPerson(deps: {
       return standing(freeze, broken, null, has(closing) ? closing.value : null);
     }),
   );
-  const settings = createSettings();
   const orders = createOrders({
     api,
     settings: settings.set,
@@ -106,13 +105,7 @@ export function createPerson(deps: {
         permissions: [],
       })),
     ),
-    telling: mine((get) => {
-      const local = get(localPushEndpoint);
-      const endpoint = 'value' in local ? local.value : null;
-      const braveFeed = get(localPushBrave);
-      const brave = 'value' in braveFeed ? braveFeed.value : false;
-      return map(get(reads.told.now), (t) => tellingOf(t, endpoint, undefined, brave));
-    }),
+    telling: createTelling(reads.told, userId),
     letters: createLetters({ api, userId, own }),
     settings: settings.now,
     ...orders,
@@ -126,8 +119,7 @@ export function createPerson(deps: {
       return said;
     },
     before: (order) => traders.before(order) ?? orders.before(order),
-    can: (what) =>
-      orders.can(what) || (what === 'stop trading for me' && userId.read() !== null) || (wallets.does(what) && userId.read() !== null),
+    can: (what) => can(what, userId.read() !== null),
     do: (order) => wallets.order(order) ?? traders.order(order) ?? orders.do(order),
   };
 }

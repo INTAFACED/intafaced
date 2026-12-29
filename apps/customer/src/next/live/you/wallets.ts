@@ -70,7 +70,6 @@ const clientOf = ({ provider, wallet }: MadeBefore, own: NonNullable<Made>, api:
   provider?.id === own.provider ? embeddedWalletClient(provider, wallet, createEmbeddedWalletApi(api()).read) : null;
 
 export function createWallets({ api, said, readAgain, settle, mine }: WalletsDeps): Pick<Person, 'wallets' | 'picking'> & {
-  does(what: PersonOrder['do']): boolean;
   /** Null: this order isn't about a wallet. */
   order(order: PersonOrder): Promise<Said> | null;
 } {
@@ -168,7 +167,6 @@ export function createWallets({ api, said, readAgain, settle, mine }: WalletsDep
     return answer.ok ? done(`${answer.data.passkeys} passkeys open your wallet now.${await kept()}`) : not(answer);
   }
 
-  const DOES: ReadonlySet<PersonOrder['do']> = new Set<PersonOrder['do']>(['make a wallet', 'connect a wallet', 'back up the wallet']);
   const alone = (work: () => Promise<Said>): Promise<Said> =>
     (running ??= work()
       .catch(() => UNANSWERED)
@@ -176,7 +174,6 @@ export function createWallets({ api, said, readAgain, settle, mine }: WalletsDep
   return {
     wallets,
     picking: { read: picking.read, watch: picking.watch, set: pick },
-    does: (what) => DOES.has(what),
     order(order) {
       if (order.do === 'make a wallet') return alone(order.second ? makeSecond : makeOne);
       if (order.do === 'back up the wallet') return alone(() => backUp(order.with));
