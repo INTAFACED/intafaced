@@ -22,6 +22,12 @@ export const KINDS = {
   funding: kind('Funding', false, 240, 90, 490, 236),
   exposure: kind('Exposure', false, 340, 150, 760, 240),
   scanner: kind('Scanner', false, 390, 160, 980, 240),
+  heatmap: kind('Heatmap', false, 390, 200, 740, 420),
+  depth: kind('Depth', true, 340, 180, 550, 310),
+  flow: kind('Trade flow', true, 340, 180, 550, 310),
+  pulse: kind('Technicals', true, 355, 180, 540, 315),
+  turnover: kind('Hourly volume', true, 320, 168, 570, 260),
+  relative: kind('Performance', false, 360, 168, 735, 260),
   strip: kind('Market bar', true, 300, 46, 900, 46),
 };
 export type Kind = keyof typeof KINDS;

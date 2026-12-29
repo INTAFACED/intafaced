@@ -40,6 +40,7 @@ const PLACES: ReadonlyMap<string, Press> = new Map<string, Press>([
 const DESKS: ReadonlyMap<string, string> = new Map([
   ['2', 'flow'],
   ['execution', 'execution'],
+  ['pro', 'pro'],
   ['scan', 'scan'],
   ['portfolio', 'portfolio'],
 ]);
@@ -87,7 +88,7 @@ function seatAt(desk: string | null, box: string | null, take: Seat['take'], sit
   return {
     desk,
     box,
-    charts: desk === 'flow' ? CHARTS : desk === 'execution' ? EXECUTION : [],
+    charts: desk === 'flow' ? CHARTS : desk === 'execution' || desk === 'pro' ? EXECUTION : [],
     take,
     sits: () => sits,
     gotUp() {
