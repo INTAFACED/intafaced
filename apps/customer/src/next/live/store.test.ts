@@ -133,6 +133,23 @@ describe('a figure that something else reads first', () => {
     expect(asked).toBe(1);
   });
 
+  // Catches: the wallet of the one before, shown to whoever hears of the new person first, because a figure that is watched trusted that it would be told.
+  it('is right also for one who hears of the change before the figure does', () => {
+    const who = source('ann');
+    const wallet = derive((get) => `${get(who)}'s wallet`);
+    const shown = lingering(
+      derive((get) => get(wallet)),
+      0,
+    );
+    const heard: string[] = [];
+    who.watch(() => heard.push(shown.read()));
+    const page = screen(shown);
+    expect(shown.read()).toBe("ann's wallet");
+    who.set('bob');
+    expect(heard).toEqual(["bob's wallet"]);
+    expect(page).toEqual({ shows: "bob's wallet", told: 1 });
+  });
+
   it('says nothing when what it says is the same', () => {
     const price = source('100.04');
     const whole = derive((get) => ({ shown: get(price).split('.')[0] }));
