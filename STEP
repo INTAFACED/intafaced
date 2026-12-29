@@ -1,6 +1,5 @@
 const form = () => page.getByRole('form', { name: /^Order for /}).filter({visible:true});
-print(await t.out(2000));
-await page.getByRole('button',{name:'Markets',exact:true}).or(page.getByRole('link',{name:'Markets',exact:true})).filter({visible:true}).first().click();
+await page.getByRole('tab',{name:'Markets'}).click();
 await page.getByRole('button',{name:'Open the desk'}).filter({visible:true}).first().click();
 await form().waitFor();
 await page.waitForTimeout(3000);
