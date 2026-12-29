@@ -58,8 +58,8 @@ it.each([
     vi.stubGlobal('innerWidth', width);
     new Function(bootScript(FILES, FRAME, [], undefined, undefined, ['/welcome.js'], '/welcome-phone.js'))();
     const comes = [...document.head.querySelectorAll('script')].map((one) => one.getAttribute('src'));
-    // The welcome has no use for the markets' lists, so it doesn't ask for them ahead.
-    expect('begins' in Reflect.get(globalThis, '__ifcAsked')).toBe(!welcomed);
+    // Only the desktop desk asks for the markets' lists ahead of its code, and never during the welcome.
+    expect('begins' in Reflect.get(globalThis, '__ifcAsked')).toBe(!welcomed && own === 'desk');
     expect(comes).toEqual(welcomed ? [own === 'phone' ? '/welcome-phone.js' : '/welcome.js'] : []);
     // The film's link has its own first picture.
     expect(draw).toHaveBeenCalledTimes(welcomed || search.includes('from=film') ? 0 : 1);
@@ -94,8 +94,8 @@ it.each([
   vi.stubGlobal('innerWidth', width);
   new Function(bootScript(FILES))();
   expect(turns).toHaveBeenCalledOnce();
-  // What every room shows alike goes out ahead of its code (`shared/ahead.ts`). The door shows none of it.
-  expect('begins' in Reflect.get(globalThis, '__ifcAsked')).toBe(own !== 'door');
+  // only the desk's own questions go out ahead of its code (`shared/ahead.ts`)
+  expect('begins' in Reflect.get(globalThis, '__ifcAsked')).toBe(own === 'desk');
   const hints = [...document.head.querySelectorAll('link')].map((one) => [one.rel, one.getAttribute('href'), one.getAttribute('as')]);
   expect(hints).toEqual([
     ['modulepreload', `/${own}.js`, null],

@@ -1,3 +1,4 @@
+import type { SearchSelection } from '../../base/desk-entry.ts';
 import { dayOf } from '../../base/day';
 import { DaySpan } from '../../base/day-words';
 import { runDeskLinePress } from './one-line.tsx';
@@ -522,7 +523,7 @@ export function Commands({
   opening,
 }: {
   initial: string;
-  opening?: { current: { text: string; from: number; to: number } | null };
+  opening?: { current: { text: string; at: SearchSelection } | null };
 } & ReturnType<typeof useDeskReader>) {
   const shell = useShell(),
     { market, popup, go, out, review } = shell,
@@ -693,10 +694,10 @@ export function Commands({
   }, [initial, command, pasted]);
   // Only the opening handoff. Later edits belong entirely to the visible input.
   useLayoutEffect(() => {
-    const at = opening?.current,
+    const saved = opening?.current,
       el = box.field.ref.current;
-    if (!at || !el || at.text !== initial || el.value !== initial) return;
-    el.setSelectionRange(at.from, at.to);
+    if (!saved || !el || saved.text !== initial || el.value !== initial) return;
+    el.setSelectionRange(...saved.at);
     opening.current = null;
   }, [opening, initial, state.open, state.text, box.field.ref]);
   // Before the next key: who presses Esc and ⌘K quickly gets a new window, not a closing one.

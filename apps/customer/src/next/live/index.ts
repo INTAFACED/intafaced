@@ -947,6 +947,9 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
   if (visitor) beginAsVisitor();
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
+  // An address that opens somebody's account needs all of it: asked for only once that room stands, its answers would come a file later.
+  if (!visitor && ['account', 'alerts'].includes(visitAt(location).room))
+    for (const one of [person, around, acts]) void one.get().catch(() => undefined);
   const stops = [
     remember(),
     lastPicture.start(),
