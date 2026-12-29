@@ -24,6 +24,7 @@ import { deedless, asSaid, sure } from './cover-sure';
 import { lost, missing } from './cover-missing';
 import { CAREFUL, COUNTS } from './cover-careful';
 import { LATELY } from './cover-lately';
+import { PLAINER } from './cover-plainer';
 import {
   beside,
   boughtBack,
@@ -662,7 +663,7 @@ function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, he
     speaks = unread(s, all, asTyped, lines, drafts) ?? grounds(s, all, asTyped, spelled(asTyped), lines);
   return speaks ? standing({ wants: [{ is: 'ask', words: speaks.words, next: speaks.next ?? [] }], sure: 2 }) : now;
 }
-const HEARD_SO = [...CORRECTED, ...LATELY];
+const HEARD_SO = [...CORRECTED, ...PLAINER, ...LATELY];
 function talkedOnce(s: Mine, look: Look, all: readonly Market[], asTyped: string, here: MarketId | null, owns: boolean): Said {
   const line = namesOnly(asTyped);
   // "Would you mind closing …?": the order in it, where one comes of it. Otherwise it is the question it was.
@@ -736,6 +737,16 @@ function talkedAs(s: Mine, look: Look, all: readonly Market[], line: string, her
       )
       .replace(/(?<=^\W*(?:where|what|wo|was)(?!\p{L}).*)(?<!\p{L})(?:take ?profits?|tp)(?!\p{L})/iu, 'target')
       .replace(/(?<!\p{L})s and p(?!\p{L})/iu, 's&p')
+      // "Wo stehen Gold und Silber heute?", "is there a target set on my index trade", "hab ich noch ne open Order für Link".
+      .replace(/^\W*wo stehen (?!mein)(.+?)(?: (?:heute|gerade|aktuell|jetzt|im moment))?\W*$/iu, 'was kosten $1')
+      .replace(
+        /^\W*(?:is there|do i have|have i got) an? (take ?profit|target|stop(?: loss)?|tp)(?: order)? (?:set |in |placed )?(?=(?:on|for|at) my )/iu,
+        (_, x: string) => `where is my ${/^st/iu.test(x) ? 'stop' : 'target'} `,
+      )
+      .replace(
+        /^\W*(?:(?:hab|habe) ich (?:noch |da |schon )?(?:'?ne|eine|irgendeine) |wartet (?:noch )?eine |steht (?:noch )?eine |läuft (?:noch )?eine )(?:open |offene |wartende )?order (?:für|auf|bei|in) (.+?)\W*$/iu,
+        'any order waiting for $1',
+      )
       .replace(/^\W*(?:all in all|overall|alles in allem|unterm strich)[, ]+/iu, '')
       // "What's the damage if …", "up or down on what's open", "where did I put my stop on …".
       .replace(/(?<!\p{L})what(?:['’]?s| is| would be) the damage(?= (?:if|when|at))/iu, 'how much do i lose')
@@ -747,7 +758,11 @@ function talkedAs(s: Mine, look: Look, all: readonly Market[], line: string, her
     plainly = theirFact(s, look, all, asked) ?? factOf(s, look, all, asked),
     told = plainly ?? wideFact(s, look, all, asked),
     // "Can I have a little Coinbase, ninety dollars' worth, going long?" is put as a question and is an order all the same: every word of it says so.
-    fact = told && ![asked, line].some((one) => ordered(s, look, all, one, owns, plainly !== null)) ? told : null;
+    fact =
+      told &&
+      (asked.startsWith('any order waiting for ') || ![asked, line].some((one) => ordered(s, look, all, one, owns, plainly !== null)))
+        ? told
+        : null;
   if (fact) return { draft: null, parts: [], problems: [], next: [], heard: { wants: [], sure: 0, fact } };
   if (advice(line)) return standing({ wants: [], sure: 0 });
   const now = secondly(s, look, all, line, here, owns),

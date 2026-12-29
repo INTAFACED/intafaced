@@ -110,6 +110,9 @@ const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`
   ORDER_SIZED = w(
     `(?:double|halve|half|halbier\\p{L}*|verdop\\p{L}*|cut|shrink|reduce|verkleiner\\p{L}*) (?:my |the |mein(?:e[nmrs]?)? |de[nmr] |die )?(?:${NAMES}[- ]?)?(?:(?:buy|sell|limit)[- ])?(?:orders?|bids?|auftr[aä]g\\p{L}*|kauforders?)`,
   ),
+  OF_MONEY = w(
+    '\\d+(?:[.,]\\d+)? ?(?:%|percent|prozent) (?:of|von|vom) (?:(?:my|the|meinem|dem|all my|all meinem) )?(?:money|geld|kohle|account|konto|kapital|capital|portfolio|depot|vermögen|funds|balance|guthaben|bankroll)',
+  ),
   LEFT_IN = w(
     '(?:only|just|nur) (?:\\p{L}+ ){0,2}?(?:profits?|gains?|gewinne?)|(?:leave|keep|let|lass\\p{L}*|behalt\\p{L}*) (?:\\p{L}+ ){0,3}?(?:position|trade|rest|it|long|short|run|running|laufen|drin|offen|stehen|einsatz|stake)|(?:position|trade|rest) (?:\\p{L}+ ){0,2}?(?:läuft|laufen|bleibt|stays?|lassen|behalten)',
   ),
@@ -477,6 +480,17 @@ export function tallied(s: Mine, all: readonly Market[], sentence: string, lines
       verb = [...before.matchAll(EITHER_WAY)].at(-1)?.[0];
     if (verb && SELLING.test(verb) && /(?:\d|\$|dollars?|bucks|of|worth|and|und|von) (?:my |the )?$/iu.test(before))
       return { words: `Sell ${base!} too, or buy it?` };
+  }
+  // "20 percent of my money": of all there is, or of what is free?
+  const slice = lines.map((l) => /^(?:buy|long|short) \S+ ([\d.]+)%/.exec(l)?.[1]).find((x) => x);
+  if (slice && s.money && OF_MONEY.test(figures)) {
+    const of = (v: bigint): string => text(round((v * parse(slice)) / (100n * ONE), 2)),
+      whole = of(s.money.equity),
+      free = s.money.cash ? of(s.money.cash) : null;
+    return {
+      words: `${slice}% of everything in the account ($${whole}), or of what is free${free ? ` ($${free})` : ''}?`,
+      next: one && free ? [one.replace(`${slice}%`, `$${free}`), one.replace(`${slice}%`, `$${whole}`)] : [],
+    };
   }
   // "Halve my Tesla order": the order, and nothing of the trade.
   if (ORDER_SIZED.test(sentence) && lines.length && !lines.some((l) => l.startsWith('size ')))

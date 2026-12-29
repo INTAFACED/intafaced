@@ -677,6 +677,10 @@ describe('which side, how big and whose money is held against the order', () => 
     ['close half of tesla and all of the link coins', 'close 50% xyz:TSLA-PERP', 'close LINK-USDC'],
     ['sell 5 dollars worth of link and 10 dollars worth of tesla', 'close $5 LINK-USDC', 'close $10 xyz:TSLA-PERP'],
     ['buy 100 of apple with a stop', '?'],
+    ['put 20 percent of my money in link coins', '?'],
+    ['take only the tesla profit and leave the position', '?'],
+    ['close tesla then go long on it instead with 200', 'close xyz:TSLA-PERP', 'long xyz:TSLA-PERP $200'],
+    ['whichever trade i opened first can go, close it', '?'],
   ])('%s', (sentence, ...lines) => {
     const got = stands(sentence, true, paid);
     if (lines[0] === '?') expect(got.some((l) => l.startsWith('? ')) ? '?' : got).toBe('?');
