@@ -2,6 +2,7 @@
 // Both tours for somebody new, in this machine's real Google Chrome against the practice stack: walked, skipped, come back to, with less motion, on a slow
 // machine, and with Ctrl K pressed in the middle. Nobody is signed in and nothing is sent. The films lie in no repository: with STAND_INS set, films of the
 // same size, codec and length take their place (their sum is answered for in this browser alone), so the player and its clock are the app's own.
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -286,6 +287,75 @@ const walks = {
       await me.shot('keys');
     }
   },
+  /** A new account's first order from the desk, by the keyboard alone: does Enter do what the button in front of them says? */
+  async allow(me) {
+    const p = me.page,
+      who = `tour-${randomBytes(4).toString('hex')}@local-test.invalid`,
+      cdp = await p.context().newCDPSession(p),
+      press = (name) => p.getByRole('button', { name, exact: true }).click(),
+      stands = () =>
+        p.evaluate(() => {
+          const a = document.activeElement,
+            all = [...document.querySelectorAll('button')].filter(
+              (x) => x.getClientRects().length && /^(Allow trading|Hold to|Confirm|Review)/.test(x.innerText.trim()),
+            );
+          return all
+            .map(
+              (x) =>
+                `${x.innerText.trim().replace(/\s+/g, ' ')}${x.disabled ? ', off' : ''}${x.closest('dialog') ? ', in the dialog' : ''}${x === a ? ', has the keyboard' : ''}`,
+            )
+            .join(' ; ');
+        });
+    await cdp.send('WebAuthn.enable');
+    await cdp.send('WebAuthn.addVirtualAuthenticator', {
+      options: {
+        protocol: 'ctap2',
+        transport: 'internal',
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        automaticPresenceSimulation: true,
+      },
+    });
+    await p.goto(`${front}/register`);
+    await p.getByLabel('Email', { exact: true }).fill(who);
+    await press('Send me a code');
+    let code = null;
+    for (let i = 0; i < 80 && !code; i++, await wait(500)) {
+      const mail = fs.existsSync(ready.outboxPath)
+        ? fs
+            .readFileSync(ready.outboxPath, 'utf8')
+            .split('\n')
+            .findLast((line) => line.includes(who))
+        : null;
+      code = mail ? /\b(\d{6})\b/.exec(String(JSON.parse(mail).code ?? mail))?.[1] : null;
+    }
+    await p.getByLabel('The 6 digits', { exact: true }).fill(code);
+    await p.getByLabel('Full name, as on your papers', { exact: true }).fill('TEST Tour Walker');
+    await p.getByLabel('Born: day month year', { exact: true }).fill('14061992');
+    for (const land of ['Nationality', 'Country you live in']) await p.getByLabel(land, { exact: true }).selectOption('DE');
+    await p.getByRole('radio', { name: 'No', exact: true }).check();
+    await p.getByLabel('Choose a password', { exact: true }).fill(`TEST-${randomBytes(12).toString('base64url')}-9a`);
+    await press('Open my account');
+    await p.waitForURL((u) => !/^\/(login|register)/.test(u.pathname), { timeout: 45_000 });
+    await p.goto(`${front}/trade/futures?symbol=BTC-PERP`);
+    await p.waitForFunction(() => /Available\s+\$?[1-9]/.test(document.body.innerText), null, { timeout: 45_000 });
+    await wait(3000);
+    await p.keyboard.press('Control+k');
+    await me.comes(LINE);
+    await p.keyboard.type('long BTC risk $25 stop 2%', { delay: 50 });
+    await wait(1500);
+    let took = 0;
+    for (let i = 1; i <= 6 && !took; i++) {
+      await p.keyboard.press('Enter');
+      await wait(3000);
+      const now = await stands();
+      me.say(`     after Enter ${i}: ${now}`);
+      await me.shot(`enter${i}`);
+      if (/(Hold to|Confirm)[^;]*in the dialog/.test(now)) took = i;
+    }
+    me.is('Enter alone gets a new account past "Allow trading"', took > 0, `${took} presses`);
+  },
   async phone(me) {
     const p = me.page;
     await p.goto(`${front}/`);
@@ -335,6 +405,7 @@ const who = {
   back: {},
   examples: {},
   keys: {},
+  allow: {},
   phone: { phone: { width: 390, height: 844 } },
 };
 for (const name of wanted.length ? wanted : Object.keys(walks)) {
