@@ -344,9 +344,37 @@ export const isLastingWire = (value: object): boolean => lasting.has(value);
 function lastingText(value: object): string {
   const before = lasting.get(value) ?? null;
   if (before !== null) return before;
-  const text = JSON.stringify(encodeVenueWire(value));
+  const text = textByRows(value);
   lasting.set(value, text);
   return text;
+}
+
+/** What each row of a lasting value reads as. The next list often holds most of the same rows, and only the others are written. */
+const rowTexts = new WeakMap<object, string>();
+
+const textOf = (value: unknown): string | undefined => JSON.stringify(encodeVenueWire(value));
+const isRow = (value: unknown): value is object => value !== null && typeof value === 'object' && !(value instanceof Date);
+
+function rowText(row: unknown): string | undefined {
+  if (!isRow(row)) return textOf(row);
+  const before = rowTexts.get(row);
+  if (before !== undefined) return before;
+  const text = textOf(row);
+  if (text !== undefined) rowTexts.set(row, text);
+  return text;
+}
+
+/** The same text as `JSON.stringify(encodeVenueWire(value))`, put together from its rows: those of a list, of a list in a field, or the fields themselves. */
+function textByRows(value: object): string {
+  if (Array.isArray(value)) return `[${value.map((row: unknown) => rowText(row) ?? 'null').join()}]`;
+  const texts: string[] = [];
+  for (const [key, inner] of Object.entries(value)) {
+    // `encodeByKey` leaves this one out too.
+    if (key === '__proto__') continue;
+    const text = OPAQUE_FIELDS.has(key) ? JSON.stringify(inner) : Array.isArray(inner) ? textByRows(inner) : rowText(inner);
+    if (text !== undefined) texts.push(`${JSON.stringify(key)}:${text}`);
+  }
+  return `{${texts.join()}}`;
 }
 
 /** The same text as `JSON.stringify(encodeVenueWire(answer))`. What stands under `value` and lasts is not written again for each reader. */

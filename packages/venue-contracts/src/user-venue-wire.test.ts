@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { VenueWireError, decodeVenueWire, encodeVenueWire, isLastingWire, readVenueAnswer, venueWireText } from './user-venue-wire.js';
+import {
+  VenueWireError,
+  decodeVenueWire,
+  encodeVenueWire,
+  isLastingWire,
+  lastingWire,
+  readVenueAnswer,
+  venueWireText,
+} from './user-venue-wire.js';
 import { userVenueReads } from './user-venue-calls.js';
 import { pastPricesOf } from './past-prices.js';
 import type { AccountBefore, AccountCopyMade, AccountFound, BorrowedBook, UserVenueAccountCopy } from './account-copy.js';
@@ -342,6 +350,26 @@ describe('user-venue wire', () => {
     for (const other of [text.replace(',"asOf"', ',"more":true,"asOf"'), text.replace('"venueId"', '"figures":[],"venueId"')])
       expect(isLastingWire(readVenueAnswer<typeof answer>(other).value)).toBe(false);
     expect(() => readVenueAnswer(text.replace('"63521.5"', '63521.5'))).toThrow(VenueWireError);
+  });
+
+  // Catches: a list put together from its rows that reads otherwise than one written whole, or keeps the text of a row that left.
+  it('writes a lasting value row by row to the same text as in one piece, also when only some rows are new', () => {
+    const row = (symbol: string, price: string, more: object = {}) => ({ symbol, price: parseAmount(price), at: new Date(9), ...more });
+    const [one, two] = [row('A', '1.5', { gone: undefined, tiers: [{ rate: parseAmount('0.1') }] }), row('B', '2')];
+    const values: object[] = [
+      [one, two],
+      [two, row('A', '1.6'), one],
+      [],
+      [null, undefined, 'x', 3, new Date(5), [one]],
+      { 'A"1': one, B: two },
+      { venue: { id: 'v' }, markets: [one, two], limits: { cap: null }, test: true, more: undefined, at: new Date(7), typedData: { a: 1 } },
+      JSON.parse('{"__proto__":{"a":1},"b":{"c":2}}'),
+    ];
+    for (const value of values) {
+      const plain = JSON.stringify(encodeVenueWire({ value, asOf: new Date(1) }));
+      const said = { value: lastingWire(value), asOf: new Date(1) };
+      expect([venueWireText(said), venueWireText(said)]).toEqual([plain, plain]);
+    }
   });
 
   // Catches: an answer whose reader changes it for whoever else holds it, or a figure kept from another answer (#19380).
