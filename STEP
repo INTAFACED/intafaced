@@ -30,26 +30,22 @@ const yes = (p) => p.locator('dialog.review .confirmFoot').getByRole('button', {
 const said = async (p) => (await p.locator('dialog.review').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 420);
 const list = async (p) => { const out = {}; for (const [k, f] of [['pos', front.positionsShown], ['ord', front.ordersShown]]) out[k] = await f(p).catch((e) => 'ERR ' + e.message.slice(0, 80)); return JSON.stringify(out); };
 const agree = async (p, what) => { const ms = await until(`${what}: page equals exchange`, async () => { const a = await front.positionsShown(p).catch(() => null); const b = await ex('/positions'); const n = Array.isArray(a) ? a : a === 'none' ? [] : null; return n && n.length === b.length && b.every((x) => n.some((y) => y.market === x.symbol && y.side === x.side && kit.units(y.size) === kit.units(x.size))); }, 20000); print(`${what}: page equals exchange after ${ms} ms`); };
-/** How the answer to a submit is treated. 'cut': reached, answer lost. 'never': lost before it reached. 'hold': reached, answer kept until go(). */
+/** At the browser's own network layer. 'never': fails before it leaves. 'cut': the exchange answered, the page never hears it. 'hold': kept until go(). */
 const submits = async (p, how) => {
-  let n = 0, reached, go; const there = new Promise((r) => (reached = r)); const gate = new Promise((r) => (go = r));
-  const h = async (route) => { n++; if (how === 'never') { reached(); return route.abort('connectionreset'); } const res = await route.fetch(); reached(); if (how === 'cut') return route.abort('connectionreset'); await gate; return route.fulfill({ response: res }).catch(() => {}); };
-  await p.route('**/api/v1/venue/submit', h);
-  return { n: () => n, there, go, off: () => p.unroute('**/api/v1/venue/submit', h) };
+  const cdp = await p.context().newCDPSession(p); let n = 0, reached; const there = new Promise((r) => (reached = r)); const held = [];
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/venue/submit*', requestStage: how === 'never' ? 'Request' : 'Response' }] });
+  cdp.on('Fetch.requestPaused', async (e) => { n++;
+    if (how === 'hold') { held.push(e.requestId); return reached(); }
+    await cdp.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' }).catch(() => {}); reached(); });
+  return { n: () => n, there: kit.within(20000, there, 'no submit came within 20 s'), go: async () => { for (const requestId of held.splice(0)) await cdp.send('Fetch.continueRequest', { requestId }).catch(() => {}); }, off: () => cdp.detach().catch(() => {}) };
 };
+/** Each part ends by itself and says where it stood. */
+const part = async (name, run, ms = 45000) => { try { await kit.within(ms, run(), `STUCK after ${ms / 1000} s`); } catch (e) { print(`${name} FAILED: ${kit.why(e)}`); } };
 const clean = async () => { for (const w of page.context().pages()) if (w !== page) await w.close(); await desk(page); for (const p of await ex('/positions')) await t.close(p.symbol.split('-')[0]); };
-// Entry: answer lost, page gone at once, then what the page says; a second tab beside it.
-await desk(page); let h0 = await hist();
-await fill(page, { stop: 57000 });
-let r = await front.review(front.theTrade(page)); print('review ' + r.words.replace(/\s+/g, ' ').slice(0, 200));
-let s = await submits(page, 'cut');
-await yes(page).dblclick(); await s.there; await page.reload(); await s.off();
-await say('A1 cut, reload at once'); await kit.settlePage(page); print('A1 page: ' + (await said(page)) + ' | ' + (await kit.squash(page.locator('body'))).slice(0, 500));
-await agree(page, 'A1'); print('A1 shown ' + (await list(page))); await t.snap('a1');
-// the same again from a second tab, must be a new, deliberate order only after a review
-const two = await page.context().newPage(); await desk(two); await agree(two, 'A2 second tab'); print('A2 shown ' + (await list(two)));
-// closing half: answer lost, reload
-await front.windowsAway(page); r = await front.review(front.closeHalf(page, 'BTC-PERP')); s = await submits(page, 'cut');
-await yes(page).dblclick(); await s.there; await page.reload(); await s.off(); await kit.settlePage(page);
-await say('A3 half close cut + reload'); await agree(page, 'A3'); print('A3 page: ' + (await said(page)) + ' shown ' + (await list(page)));
-await agree(two, 'A3 other tab'); print('A3 other tab ' + (await list(two)));
+// Entry whose answer is lost and whose page is gone at once; then half a close, the same way; a second tab watches.
+await clean(); const h0 = (await hist()).entries, r0 = (await hist()).reduces; let s; const two = await page.context().newPage();
+await part('A1', async () => { await fill(page, { stop: 57000 }); await front.review(front.theTrade(page)); s = await submits(page, 'cut'); await yes(page).dblclick(); await s.there; await page.reload(); await s.off();
+  print('A1 page: ' + (await said(page))); await agree(page, 'A1'); await say('A1 cut, reload at once'); print(`A1 entries added ${(await hist()).entries - h0}, shown ${await list(page)}`); });
+await part('A2', async () => { await desk(two); await agree(two, 'A2 second tab'); print('A2 shown ' + (await list(two))); });
+await part('A3', async () => { await front.windowsAway(page).catch(() => {}); await front.review(front.closeHalf(page, 'BTC-PERP')); s = await submits(page, 'cut'); await yes(page).dblclick(); await s.there; await page.reload(); await s.off();
+  await agree(page, 'A3'); await say('A3 half close cut, reload'); print(`A3 closes added ${(await hist()).reduces - r0}, page: ${await said(page)}, shown ${await list(page)}`); await agree(two, 'A3 other tab'); });
