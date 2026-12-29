@@ -1,5 +1,4 @@
-await page.getByRole('tab',{name:/Open orders/}).click();
-await page.waitForTimeout(2000);
-print(await page.getByRole('tablist').last().innerText());
-print(await page.locator('table').last().ariaSnapshot());
+const p = page.getByRole('tabpanel').last();
+print(await p.ariaSnapshot().catch(e=>e.message.slice(0,200)));
+await page.screenshot({path:'/dev/null'}).catch(()=>{});
 await t.snap('desk-open-orders');
