@@ -299,6 +299,20 @@ const daysFor = perKey((key) => {
  * The page with everything, from one reading: its days, its weeks, its trades and its first lines never come from two moments. It begins where
  * anything was booked first, so it doesn't wait for what everything was worth back then.
  */
+type Drawing = Pick<Told, 'rows' | 'trades'> & { first: Time; today: Time };
+const daysDrawn = kept(({ rows, trades, first, today }: Drawing) => daysOf(rows, trades, first, today, 'day'));
+const weeksDrawn = kept(({ rows, trades, first, today }: Drawing) => daysOf(rows, trades, first, today, 'week'));
+/** The days alone, as a step of their own ahead of the page that is made of them. */
+const daysAhead = () => {
+  const now = told.read();
+  if (!has(now) || now.value.late || unbooked(now.value) !== null) return;
+  const { rows, trades } = now.value;
+  if (uncounted(rows) !== null) return;
+  const today = begins(Date.now(), 'day');
+  let first = today;
+  for (const at of bookedOf(rows)) if (at < first) first = at;
+  daysDrawn({ rows, trades, first, today });
+};
 const drawnOf = kept(
   ({ rows, trades, untold, gaps, today }: Pick<Told, 'rows' | 'trades' | 'untold' | 'gaps'> & { today: Time }): Drawn => {
     const { lines, more } = activityOf(rows, {}, PAGE, gaps, today);
@@ -306,10 +320,9 @@ const drawnOf = kept(
     if (why !== null) return { days: [], weeks: [], uncounted: why, trades, untold, lines, more, gaps };
     let first = today;
     for (const at of bookedOf(rows)) if (at < first) first = at;
-    const by = (one: 'day' | 'week') => daysOf(rows, trades, first, today, one);
     return {
-      days: by('day'),
-      weeks: by('week'),
+      days: daysDrawn({ rows, trades, first, today }),
+      weeks: weeksDrawn({ rows, trades, first, today }),
       trades,
       untold,
       lines,
@@ -319,14 +332,17 @@ const drawnOf = kept(
   },
 );
 export const drawn = ahead(
-  part((get): Answer<Drawn> => {
-    const now = get(told);
-    if (!has(now)) return now;
-    if (now.value.late) return LOADING;
-    const out = unbooked(now.value);
-    const { rows, trades, untold, gaps } = now.value;
-    return out === null ? { ...now, value: drawnOf({ rows, trades, untold, gaps, today: begins(Date.now(), 'day') }) } : unread(out);
-  }),
+  ahead(
+    part((get): Answer<Drawn> => {
+      const now = get(told);
+      if (!has(now)) return now;
+      if (now.value.late) return LOADING;
+      const out = unbooked(now.value);
+      const { rows, trades, untold, gaps } = now.value;
+      return out === null ? { ...now, value: drawnOf({ rows, trades, untold, gaps, today: begins(Date.now(), 'day') }) } : unread(out);
+    }),
+    daysAhead,
+  ),
 );
 
 /** A correction that is gone again a moment later was a list that came late. So a new one waits this long, and until then what was told last stays. */

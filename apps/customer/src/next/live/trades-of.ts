@@ -271,15 +271,22 @@ function endedOf(
  * fills we read has an entry nobody here knows, and where the exchange held something else than the fill before left, one is missing.
  * What a trade earned counts its fees and the funding of its own time.
  */
-export function walked(
-  fills: readonly VenueFill[],
-  payments: readonly VenueFundingPayment[],
-): {
+interface Walked {
   readonly ended: readonly Ended[];
   readonly running: readonly Running[];
   readonly untold: readonly Untold[];
   readonly unshared: readonly Unshared[];
-} {
+}
+/** The last answer about each list of fills: several ask about the same one, and nobody changes a list or what came out. */
+const lastWalk = new WeakMap<readonly VenueFill[], { readonly payments: readonly VenueFundingPayment[]; readonly is: Walked }>();
+export function walked(fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): Walked {
+  const last = lastWalk.get(fills);
+  if (last?.payments === payments) return last.is;
+  const is = walk(fills, payments);
+  lastWalk.set(fills, { payments, is });
+  return is;
+}
+function walk(fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): Walked {
   const paid = groupRows(payments, (one) => one.symbol);
   const ended: Ended[] = [];
   const running: Running[] = [];

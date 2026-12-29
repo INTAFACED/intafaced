@@ -12,6 +12,8 @@ const D = dists.split(',').map((d) => path.resolve(d));
 const chromium = browser === 'chromium';
 // none: the account of the recording as it is, with a handful of trades
 const recording = kind === 'none' ? readRecording() : heavy(readRecording(), kind);
+const gpu = process.env.X10_GPU ? ['--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist'] : [];
+const without = process.env.X10_GPU ? { channel: 'chromium', ignoreDefaultArgs: ['--enable-unsafe-swiftshader', '--disable-gpu'] } : {};
 const servers = await Promise.all(D.map((dist) => replay({ dist, recording, now: Date.now, wait: 10 })));
 const probe = () => {
   const p = (window.__p = { long: [], gaps: [], keys: [], says: [], fills: [] });
@@ -59,7 +61,7 @@ const probe = () => {
 };
 const WEEK = 8 * 864e5;
 {
-  const b = await pw[browser].launch();
+  const b = await pw[browser].launch(chromium ? { ...without, args: gpu } : {});
   const p = await b.newPage();
   const draws = await p.evaluate(() => {
     const g = document.createElement('canvas').getContext('webgl');
@@ -78,7 +80,7 @@ for (let r = 0; r < +rounds; r++)
       const i = (k + r) % D.length;
       const slow = +(/x(\d)/.exec(size)?.[1] ?? 1);
       const b = await pw[browser].launch(
-        chromium ? { args: [...believes(), '--enable-features=PartitionAllocAdjustSizeWhenInForeground'] } : {},
+        chromium ? { ...without, args: [...gpu, ...believes(), '--enable-features=PartitionAllocAdjustSizeWhenInForeground'] } : {},
       );
       const { isMobile, ...where } = SIZES[size.replace(/x\d/, '')];
       const ctx = await b.newContext({

@@ -69,7 +69,7 @@ function page(from: (get: <U>(one: Store<U>) => U) => readonly Row[]) {
       derive((get) => {
         const now = below ? get(below) : from(get);
         work.push(`${name} ${now[0]?.of ?? '-'} ${now.length}`);
-        busy(now.length > 1_000 ? 32 : 0);
+        busy(now.length > 1_000 ? 62 : 0);
         return now;
       }),
     );
