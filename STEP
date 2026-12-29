@@ -1,4 +1,8 @@
-const tk = page.locator('.desk [data-box="ticket1"]');
-await tk.getByRole('button', { name: /^Review/ }).click(); await kit.wait(3000);
-print(await t.snap('confirm'));
-print((await page.locator('button:visible').allInnerTexts()).filter(s=>/buy|long|confirm|place|back|edit|cancel/i.test(s)).join(' | ').replace(/\n/g,' '));
+await page.getByRole('button', { name: /Confirm buy BTC/ }).click(); await kit.wait(6000);
+const led = () => page.locator('.desk [data-box="positions1"]').innerText().then(s=>s.replace(/\n/g,' ').slice(0,300));
+print(await led()); print((await page.locator('.desk [data-box="account1"]').innerText()).replace(/\n/g,' '));
+await page.getByText('Home', { exact: true }).first().click(); await kit.wait(5000);
+print((await kit.squash(page.locator('body'))).slice(0, 700));
+await page.getByText('Desk', { exact: true }).last().click(); await kit.wait(6000);
+print(await led()); print((await page.locator('.desk [data-box="account1"]').innerText()).replace(/\n/g,' '));
+print(await t.snap('position-after-return'));
