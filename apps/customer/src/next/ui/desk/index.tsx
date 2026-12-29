@@ -159,6 +159,8 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
             spellCheck={false}
             value={words === AGAIN ? '' : words}
             onChange={(e) => type(e.target.value)}
+            // What comes out of a chat is read as one idea, also when it came before the search itself.
+            onPaste={() => void (reader.pasted.current = true)}
           />
           <button onClick={shut} aria-label="Close search">
             <kbd>Esc</kbd>

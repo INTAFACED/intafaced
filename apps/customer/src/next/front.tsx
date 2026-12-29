@@ -630,7 +630,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         )}
         {atDoor || shown || guided ? null : <Picking plug={plug} />}
       </Suspense>
-      {shown && Around && now.is === 'desk' && !atDoor ? <Around own={userId !== null} prices={plug} /> : null}
+      {shown && Around && now.is === 'desk' && !atDoor ? <Around own={userId !== null} prices={plug} entry={now.entry ?? null} /> : null}
       <Leaves on={atDoor && !missing} size={now.is === 'desk' && size ? 1 / size : 1}>
         <Suspense fallback={null}>
           <AtTheDoor
@@ -651,7 +651,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
 }
 
 /** The way around that a new person gets, a file of its own. Without it their desk simply stands there. */
-let Around: ComponentType<{ own?: boolean; prices?: Pick<Plug, 'markets' | 'quotes'> }> | null = null;
+let Around: ComponentType<{ own?: boolean; prices?: Pick<Plug, 'markets' | 'quotes'>; entry?: Entry | null }> | null = null;
 const bringAround = (): Promise<void> =>
   import('./ui/around').then(
     ({ default: it }) => void (Around = it),
