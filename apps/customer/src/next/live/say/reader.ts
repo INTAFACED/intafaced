@@ -23,7 +23,7 @@ import { goesAlong, GOES_ALONG, takenForMoney } from './cover-limits';
 import { deedless, asSaid, sure } from './cover-sure';
 import { lost, missing } from './cover-missing';
 import { CAREFUL, COUNTS } from './cover-careful';
-import { beside, boughtBack, farOff, grown, leftOver, looser, sized, spare } from './cover-sized';
+import { beside, boughtBack, farOff, grown, leftOver, looser, partLeft, rather, sized, spare } from './cover-sized';
 import { whole } from './cover-answers';
 import { grounds, heldHow, HELD_HOW } from './cover-grounds';
 import { takenBack, theOneMeant, unmeant } from './cover-meant';
@@ -664,6 +664,8 @@ function talkedOnce(s: Mine, look: Look, all: readonly Market[], asTyped: string
         (x: string) => farOff(look, all, x),
         (x: string) => beside(s, look, all, x),
         (x: string) => grown(s, all, x),
+        (x: string) => rather(s, all, x),
+        (x: string) => partLeft(s, all, x),
         (x: string) => byName(s, all, x),
         (x: string) => many(s, all, x),
         (x: string) => chosen(s, look, all, x),
@@ -700,7 +702,11 @@ function talkedOnce(s: Mine, look: Look, all: readonly Market[], asTyped: string
 }
 function talkedAs(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
   // A plain question has its answer, and is never looked through for an order.
-  const asked = sameQuestion(line),
+  // "How much is the coin worth": what they own, and no share of Coinbase.
+  const asked = sameQuestion(line).replace(
+      /(?<!\p{L})(?:the|my|der|den|mein|meinen?) coin(?!s?\p{L}| (?:stock|share|aktie|trade|long|short|position))/u,
+      (x) => (/^(?:the|my)/.test(x) ? 'my coins' : 'meine coins'),
+    ),
     plainly = theirFact(s, look, all, asked) ?? factOf(s, look, all, asked),
     told = plainly ?? wideFact(s, look, all, asked),
     // "Can I have a little Coinbase, ninety dollars' worth, going long?" is put as a question and is an order all the same: every word of it says so.

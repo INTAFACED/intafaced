@@ -43,6 +43,12 @@ const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`
     '(?:instead of|rather than|no more|stop|without|don[’\\x27]?t|not) wait(?:ing)?|(?:an)?statt (?:zu )?warten|nicht (?:mehr )?(?:länger )?warten|at market|zum markt\\p{L}*',
   ),
   BOTH_WAYS = w('(?:both|each|all|beide[sn]?|alle|jeweils) (?:(?:go|as|als|auf|of them) )*(longs?|shorts?)'),
+  A_PART = w(
+    '(?:leave|keep|only|just|lass\\p{L}*|behalt\\p{L}*|nur) (?:\\p{L}+ ){0,2}?(?:quarter|viertel|third|drittel|half|hälfte|fifth|fünftel|tenth|zehntel)(?!-)|(?:quarter|viertel|third|drittel|half|hälfte|fifth|fünftel) (?:stays?|bleibt|lassen|behalten)',
+  ),
+  SHOULD_IT = w(
+    `(?:if|when|once|in case|should|wenn|falls|sobald|sollte) (?:(?:it|he|she|they|er|sie|es|the price|der (?:kurs|preis)|the market|der markt|(?:the |der |die |das )?${NAMES}) )(?:(?:goes?|geht|does|should|ever|really|then|doch|noch|nochmal|again|wieder|ein|bisschen|etwas|a|bit|little) ){0,4}(?:falls?|drops?|dips?|fallen|fällt|sinkt|up|down|rises?|climbs?|recovers?|bounces?|jumps?|pumps?|dumps?|crash(?:es)?|tanks?|steigt|steigen|hoch|runter|erholt|breaks? (?:out|down)|turns?|dreht)(?![^,;]{0,14}\\d)`,
+  ),
   IN_ORDER = w(
     '(?:the )?(?:ones?|rest|others?|coins) (?:that (?:are|is) )?(?:(?:waiting )?in|from) (?:the|an|my) order|(?:in|aus) der order|im auftrag',
   ),
@@ -216,7 +222,14 @@ export function tallied(s: Mine, all: readonly Market[], sentence: string, lines
   if (coins && NOT_WAITING.test(sentence) && s.orders.some((o) => o.market === coins && o.side === 'sell'))
     return { words: `How many ${baseOf(coins)}? Some of them wait in an order.` };
   // "Nvidia is my core, but the other longs, kill them".
-  if (gone.length === 1 && lines.length === 1 && s.pos.length > 1 && OTHERS.test(sentence))
+  if (
+    gone.length === 1 &&
+    lines.length === 1 &&
+    s.pos.length > 1 &&
+    OTHERS.test(sentence) &&
+    !A_PART.test(sentence) &&
+    !/^close [\d.]+%/.test(one)
+  )
     return {
       words: 'Which ones should close?',
       next: s.pos
@@ -224,6 +237,28 @@ export function tallied(s: Mine, all: readonly Market[], sentence: string, lines
         .slice(0, 4)
         .map((p) => `close ${p.market}`),
     };
+  // "All stops to breakeven except gold": the stops there are, or one on every trade?
+  const stopped = lines.flatMap((l) => /^(\S+-PERP) stop /.exec(l)?.[1] ?? []);
+  if (
+    stopped.length > 1 &&
+    w('(?:all|alle)(?: of)?(?: the| my| meine| die)? (?:stops|stopps)').test(sentence) &&
+    !w('trades?|positions?|positionen|longs|shorts').test(sentence) &&
+    s.pos.some((p) => p.stop) &&
+    s.pos.some((p) => stopped.includes(p.market) && !p.stop && !p.stopUnread)
+  )
+    return { words: 'Only where a stop stands already, or on every trade?' };
+  // "Buy Link in case it dips, 100", "if silver drops, short it with 50": it waits for something, and nobody said for which price.
+  const starts = lines.filter((l) => /^(?:buy|long|short) /.test(l));
+  if (
+    starts.length &&
+    SHOULD_IT.test(sentence) &&
+    !lines.some((l) => /when \S+ (?:rises|falls) to|^if | (?:stop|target) \$?\d/.test(l)) &&
+    !starts.some((l) => / at [\d.]+/.test(l) && / (?:\$[\d.]+|[\d.]+%|exactly [\d.]+)/.test(l))
+  )
+    return { words: 'At which price, and how much?' };
+  // "Leave a quarter, close the rest": a part was said, and all of it would go.
+  const entire = /^close (\S+)$/.exec(one)?.[1];
+  if (entire && entire !== 'everything' && A_PART.test(sentence)) return { words: `How much of ${baseOf(entire)}?` };
   // "Take 20 profit on Solana": 20 dollars, and no 20 coins of it.
   const banked = /^close (?:exactly |\$)([\d.]+) (\S+)$/.exec(one);
   if (
@@ -246,7 +281,7 @@ export function tallied(s: Mine, all: readonly Market[], sentence: string, lines
   if (
     again &&
     w('another|more|mehr|noch|nochmal|weitere').test(sentence) &&
-    !w('coins?|spot|münzen?|tokens?').test(sentence) &&
+    !w('coins?|spot|münzen?|tokens?|real|actual|echte\\p{L}*|richtige\\p{L}*').test(sentence) &&
     s.coins.some((c) => c.market === `${again[2]!}-USDC` && c.amount > ZERO) &&
     s.pos.some((p) => p.market === `${again[2]!}-PERP`)
   )

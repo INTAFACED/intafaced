@@ -654,6 +654,10 @@ describe('which side, how big and whose money is held against the order', () => 
     ['stop ether at 1640, 1700 for tesla', '?'],
     ['raise my ether short by 50 percent', 'short exactly 0.25 ETH-PERP'],
     ['bring my ether short down to half', 'close 50% ETH-PERP'],
+    ['leave a quarter of the ether short, close the rest', 'close 75% ETH-PERP'],
+    ['buy link in case it dips, 100', '?'],
+    ['if link drops, buy 100 of it', '?'],
+    ['sell all but 10 of my link coins', 'close exactly 40 LINK-USDC'],
   ])('%s', (sentence, ...lines) => {
     const got = stands(sentence, true, paid);
     if (lines[0] === '?') expect(got.some((l) => l.startsWith('? ')) ? '?' : got).toBe('?');
