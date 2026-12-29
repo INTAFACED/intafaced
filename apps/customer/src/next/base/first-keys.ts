@@ -13,6 +13,7 @@ export function firstKeys(): Entry | null {
     hasSide: () => false,
     take: () => null,
     searching: () => keys.line !== null,
+    selection: () => keys.line?.read().at ?? [0, 0],
     pasted: () => !!keys.line?.read().pasted,
     words() {
       const words = keys.line?.read().words ?? '';
