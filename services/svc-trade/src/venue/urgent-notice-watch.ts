@@ -149,8 +149,11 @@ function moneyBehind(summary: UserVenueAccountSummary | null, symbol: string): A
 async function countsInDollars(venue: UserVenue, symbol: string): Promise<boolean> {
   if (!symbol.includes(':')) return true;
   try {
-    const rule = (await venue.markets(null)).value.find((one) => one.symbol === symbol)?.marginAccount;
-    return rule?.known === true && rule.value.collateralAsset === 'USDC';
+    const market = (await venue.markets(null)).value.find((one) => one.symbol === symbol);
+    const rule = market?.marginAccount;
+    if (rule?.known) return rule.value.collateralAsset === 'USDC';
+    // Practice has one balance across lists and no separate margin account. Other venues can quote in dollars but settle in another coin.
+    return venue.venue.practice === true && market?.kind === 'perpetual' && rule?.known === false && market.marginBalance === 'USDC';
   } catch {
     return false;
   }
