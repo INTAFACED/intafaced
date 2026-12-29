@@ -143,6 +143,8 @@ const PUT_IN =
   /\b(?:margin|marge|einsatz|collateral|eigene[nms]? (?:geld|kapital)|own money)\b(?: \w+){0,3} (?:frei\w*|free[sd]?|releas\w*|back|zuruck|drin|in it)\b/;
 /** What the page shows, and not only something spoken of. */
 const SHOWN = /\b(?:this|these|here|dies\w*|hier\w*)\b/;
+/** An open trade is meant, and no order that waits. */
+const TRADED = /\b(?:trades?|positions?|position\w*|open|offene\w*|running|laufende\w*)\b/;
 /** Orders that wait are left where they are. */
 const LEAVES = /\b(?:leav\w*|lass\w*|waiting|wart\w*|can sell|verkaufen kann)\b/;
 const FREE = /\b(?:free|frei\w*|available|verfugbar\w*|cash|left|leftover|rest\w*|spare|ubrig\w*|unused)\b/,
@@ -482,14 +484,16 @@ function payable(r: Reading, o: SayOrder, n: Named, pieces: Amount): boolean {
 }
 /** "Close silver and put the profit into bitcoin": what the trades closed in the same sentence have made. */
 const gained = (r: Reading, v: Amount): boolean =>
-  GAINED.test(r.words.said) &&
-  r.all.some(
-    (x) =>
-      x.do === 'close' &&
-      x.what !== 'coin' &&
-      x.size === undefined &&
-      r.facts.trades?.some((t) => x.markets?.includes(t.market) && t.profit !== undefined && parse(t.profit) === v),
-  );
+  // "Cancel it, and the money that comes free into link".
+  r.all.some((x) => x.do === 'cancel' && pointed(r, x).length > 0 && abs(freedBy(r, x) - v) * 100n <= ONE) ||
+  (GAINED.test(r.words.said) &&
+    r.all.some(
+      (x) =>
+        x.do === 'close' &&
+        x.what !== 'coin' &&
+        x.size === undefined &&
+        r.facts.trades?.some((t) => x.markets?.includes(t.market) && t.profit !== undefined && parse(t.profit) === v),
+    ));
 const dollarsOrPieces = (v: Amount, name: string): [string, string, string] => [
   `${num(v)} dollars, or ${num(v)} ${name}?`,
   `${num(v)} dollars`,
@@ -1119,6 +1123,17 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
       const coins = o.what === 'coin' || (o.markets?.length && things(r, o).every((n) => ownsOnly(s, n)));
       if (coins) return held(r, { ...o, what: 'coin' }).flatMap(({ n, coin }) => guarded(r, o, n, coin!));
       const all = held(r, { ...o, what: 'trade' });
+      // "The s&p stop" with a trade there and an order that waits with a stop of its own.
+      for (const { p, n } of all)
+        for (const key of ['stop', 'target'] as const) {
+          const own = o[key] !== undefined && p![key] ? waiting(s).find((x) => x.market === p!.market && opening(x) && x[key]) : undefined;
+          if (own && !TRADED.test(r.words.said) && !r.all.some((x) => x !== o && x.markets?.includes(n.name)))
+            ask(
+              `The ${key} of your open ${n.name} trade at ${num(p![key]!.price)}, or of the order that waits at ${num(parse(own.price!))}?`,
+              'of the open trade',
+              'of the waiting order',
+            );
+        }
       const lines = all.map(({ p, n }) => {
         const m = s.look.market(p!.market)!,
           // "Turn it round and put a stop at 370": by then it runs the other way.
@@ -1210,7 +1225,7 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
         size = o.size === undefined ? null : (figure(r, o.size) ?? ask('How much?'));
       if (o.stop !== undefined || o.target !== undefined)
         ask(
-          'A stop can’t be put on an order that waits. Cancel it, and place it again with the stop?',
+          `The stop and the target of an order can’t be changed while it waits. Cancel your ${nameOf(r, order.market)} order for ${num(parse(order.size))} at ${num(parse(order.price!))}, and place it again${o.stop === undefined ? '' : ` with the stop ${o.stop}`}${o.target === undefined ? '' : ` with the target ${o.target}`}?`,
           'yes, cancel it and place it again',
         );
       if (price === null && size === null) ask('What should be different?');
@@ -1414,6 +1429,18 @@ const COINS = /\b(?:coins?|munzen?)\b/;
 /** Everyday words that are also what a market is called: they name it only where an order is about it. */
 const WORDS: ReadonlySet<string> = new Set(['near', 'coin', 'coins', 'one', 'move', 'order', 'not', 'safe', 'people', 'super']);
 
+/** A field that was left empty says nothing. */
+const filled = (o: SayOrder): SayOrder => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '')) as SayOrder;
+/** What the model asks, without a sentence whose figures come from nowhere: "How many do you want to sell?" stands without what it worked out. */
+const questionOf = (r: Reading, say: string): string | null =>
+  answerOf(r, say, true) ||
+  say
+    .split(/(?<=[.?!])\s+/)
+    .map((x) => answerOf(r, x, true))
+    .filter((x) => x?.endsWith('?'))
+    .join(' ') ||
+  null;
+
 export function heardOf(
   s: Seen,
   facts: SayFacts,
@@ -1425,11 +1452,13 @@ export function heardOf(
 ): HeardSentence {
   const words = wordsOf(sentence, FIGURED),
     // "Sell my coins" is all of them, whether or not the model says so.
-    all = given.orders.map((o): SayOrder =>
-      o.do === 'close' && o.size_is === '% of it' && o.size === '100' && !words.figures.has(HUNDRED)
-        ? { ...o, size: undefined, size_is: undefined }
-        : o,
-    ),
+    all = given.orders
+      .map(filled)
+      .map((o): SayOrder =>
+        o.do === 'close' && o.size_is === '% of it' && o.size === '100' && !words.figures.has(HUNDRED)
+          ? { ...o, size: undefined, size_is: undefined }
+          : o,
+      ),
     r: Reading = {
       s,
       facts,
@@ -1450,7 +1479,7 @@ export function heardOf(
   if (given.kind === 'ask')
     return {
       is: 'ask',
-      say: answerOf(r, given.say, true) || 'What do you mean?',
+      say: questionOf(r, given.say) || 'What do you mean?',
       replies: given.replies.flatMap((x) => (euros(words, answerOf(r, x, true)) ? [] : answerOf(r, x, true) || [])),
     };
   try {

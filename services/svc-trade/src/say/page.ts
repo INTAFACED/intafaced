@@ -89,7 +89,7 @@ export function accountOf(facts: SayFacts): string {
     list('OPEN TRADES, oldest first', facts.trades, (t) =>
       line([
         `${t.market} ${t.side}`,
-        `size ${t.size}`,
+        `size ${t.size} ${t.market} (pieces, not dollars)`,
         `worth ${t.value}`,
         `${t.leverage}x`,
         `own money in it ${t.margin}`,
@@ -126,7 +126,7 @@ export function accountOf(facts: SayFacts): string {
           list('ENDED TRADES, newest first', facts.ended, (e) =>
             line([
               `${e.market} ${e.side}`,
-              `size ${e.size}`,
+              `size ${e.size} ${e.market} (pieces, not dollars)`,
               `entry ${e.entry}`,
               `exit ${e.exit}`,
               `result ${e.result}`,

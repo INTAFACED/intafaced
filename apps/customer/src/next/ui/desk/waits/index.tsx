@@ -1,7 +1,7 @@
 /** Orders that wait for the market: what one will do while it is typed, its row in the open orders, and the line when it has happened. */
 import { toPixel } from '../../../base/dec.ts';
 import { shrinkButton, tightenButton } from '../../../base/command/shared-words.ts';
-import { aheadAt, atStop, atTarget } from '../../../base/exits.ts';
+import { aheadAt, atStop, atTarget, winsAt } from '../../../base/exits.ts';
 import { canOfferFix, coversRest, currentPosition } from '../../../base/cover.ts';
 import { draftExitSide, stopAction, stopNoun, type ExitSide } from '../../../base/stop-words.ts';
 import { ownIn } from '../../../base/own-in.ts';
@@ -162,7 +162,7 @@ function Does({ does, market, side }: { does: Preview; market: string; side?: Ex
               : 'At target'
           }
         >
-          <b className={tone(atTarget(does))}>{makes(atTarget(does))}</b>
+          <b className={tone(winsAt(does))}>{makes(winsAt(does))}</b>
         </Pair>
       )}
       {does.fee != null && <Pair name="Fee">{costs(does.fee)}</Pair>}

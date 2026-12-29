@@ -220,6 +220,10 @@ export const asWritten = (name: string): RegExp => new RegExp(`${name.replace(/[
 export function wordsOf(written: string, names: readonly string[] = []): Words {
   const text = written
     .replace(/\bfuffz(?=ig|ehn)/gi, 'fünfz')
+    // "54tausend".
+    .replace(/(\d)(tausend|hundert)\b/gi, '$1 $2')
+    // "Fifteen hundred four x": the last word is how many times.
+    .replace(/\b(hundred|thousand|grand|hundert|tausend) (\w+) (x|times|fach)\b/gi, '$1, $2 $3')
     // The figure belongs to the name.
     .replace(/\b(s ?(?:&|and|und|n) ?p) (?:five ?hundred|f(?:ü|ue)nfhundert)\b/gi, '$1');
   const bare = names.reduce((t, n) => t.replace(asWritten(n), (x) => x.replace(/\d/g, ' ')), text),
@@ -262,6 +266,8 @@ export function wordsOf(written: string, names: readonly string[] = []): Words {
           (n.length > 2 && w.startsWith(n)) ||
           (n.length > 3 && w.includes(n)) ||
           (n.length > 3 && w.length > 3 && sound(w) === sound(n)) ||
+          // "Pallentier", "pal and tier".
+          (n.length > 7 && w.length > 6 && apart(sound(w), sound(n), 1) <= 1) ||
           (most > 0 && w.length > 2 && apart(w, n, most) <= most),
       );
     },

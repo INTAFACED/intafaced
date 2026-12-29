@@ -731,3 +731,60 @@ it('hears figures however they are said, and takes nothing for named that only s
       .is,
   ).toBe('ask');
 });
+
+// Catches: a stop moved on the open trade where the order that waits has one too, names and figures heard a little wrong, and a question that lost its words.
+it('asks whose stop it is, and hears glued and split words', () => {
+  const both: Seen = {
+      ...SEEN,
+      mine: { ...SEEN.mine, pos: [{ ...SEEN.mine.pos[0]!, stop: { price: parse('1400') } }] },
+      beside: {
+        ...SEEN.beside,
+        orders: [
+          { id: 'c', market: 'ETH-PERP', side: 'buy', size: '1', price: '1500', role: 'entry', stop: '1300', target: null, at: null },
+        ],
+      },
+    },
+    said = (text: string, ...orders: SayOrder[]) => heardOf(both, factsOf(both, text, null, new Map()), text, null, read(...orders)),
+    stop: SayOrder = { do: 'protect', markets: ['ETH'], what: 'trade', stop: '1450' };
+  const asked = said('setz den ether stop mal auf 1450', stop);
+  expect(asked).toMatchObject({ is: 'ask', replies: ['of the open trade', 'of the waiting order'] });
+  expect(said('setz den ether stop mal auf 1450, of the open trade', stop)).toMatchObject({
+    is: 'orders',
+    orders: [{ line: 'ETH-PERP stop 1450' }],
+  });
+  expect(lines('setz den ether stop mal auf 1450', stop)).toEqual(['ETH-PERP stop 1450']);
+
+  const aapl = (more: Partial<SayOrder>): SayOrder => buy({ markets: ['AAPL'], ...more });
+  expect(lines('go long on apple for fifteen hundred four x', aapl({ size: '1500', size_is: 'position', leverage: '4' }))).toEqual([
+    'long xyz:AAPL-PERP $1500 4x',
+  ]);
+  expect(
+    lines('den bitcoin kauf von 46500 auf 45tausend runtersetzen', { do: 'change', markets: ['BTC'], limit: '45000', order: 1 }),
+  ).toMatchObject([{ do: 'change order', orderId: 'a', price: '45000' }]);
+  expect(wordsOf('long auf pallentier').names('Palantir') && wordsOf('go long on pal and tier').names('Palantir')).toBe(true);
+  expect(wordsOf('long auf palladium').names('Palantir')).toBe(false);
+  expect(
+    lines(
+      'if bitcoin drops to 47k open a short for a thousand, 5x',
+      buy({
+        markets: ['BTC'],
+        side: 'short',
+        size: '1000',
+        size_is: 'position',
+        leverage: '5',
+        limit: '',
+        when_market: 'BTC',
+        when_price: '47000',
+      }),
+    ),
+  ).toEqual(['if BTC-PERP falls to 47000 short BTC-PERP $1000 5x']);
+  const text = 'verkauf mal ein paar von meinen link',
+    how = heardOf(SEEN, factsOf(SEEN, text, null, new Map()), text, null, {
+      kind: 'ask',
+      orders: [],
+      say: 'Wie viele LINK willst du verkaufen? Frei sind also 33.',
+      replies: [],
+      aside: [],
+    });
+  expect(how).toMatchObject({ is: 'ask', say: 'Wie viele LINK willst du verkaufen?' });
+});
