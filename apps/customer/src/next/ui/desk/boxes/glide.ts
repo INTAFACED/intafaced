@@ -137,6 +137,8 @@ export class Glide {
     const was = root.ownerDocument.createElement('div'),
       inner = root.ownerDocument.createElement('div');
     was.className = 'went';
+    // It would be named a second time beside the box itself: two charts of one market where there is one.
+    was.ariaHidden = 'true';
     inner.className = 'boxHost';
     inner.inert = true;
     inner.append(...all);

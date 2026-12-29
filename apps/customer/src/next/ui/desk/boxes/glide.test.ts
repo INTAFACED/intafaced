@@ -259,6 +259,7 @@ it('shows what left for a moment, takes a press on it, and leaves nothing behind
   const went = page.querySelector<HTMLElement>('.went')!;
   expect(went.textContent).toBe('Close');
   expect(went.querySelector<HTMLElement>('.boxHost')!.inert).toBe(true);
+  expect(went.ariaHidden).toBe('true');
   // By the clock: the browser of a page nobody sees never says that it has faded, and the figures on it are from before.
   vi.advanceTimersByTime(500);
   expect(page.querySelector('.went')).toBeNull();

@@ -368,6 +368,25 @@ export async function windowsAway(page) {
   await expect(windowOf(page), 'the desk is free again').toHaveCount(0);
 }
 
+/**
+ * A person presses what they have seen standing. For 250 ms after a box changed its place the desk takes no press on an order: that one was meant for what
+ * stood there before (`boxes/glide.ts`, held by `glide.test.ts`). A walk is faster than any hand, so it looks first, and a little longer than that.
+ */
+async function standsStill(page) {
+  const boxes = page.locator('[data-box]');
+  if ((await boxes.count()) === 0) return;
+  let was = null;
+  let since = 0;
+  const still = async () => {
+    const now = await boxes.evaluateAll((all) =>
+      all.map(({ dataset, style }) => [dataset.box, 'way' in dataset, style.left, style.top, style.width, style.height].join()).join('|'),
+    );
+    if (now !== was) [was, since] = [now, Date.now()];
+    return Date.now() - since;
+  };
+  await expect.poll(still, { intervals: [50], timeout: 10_000, message: 'the desk stands still' }).toBeGreaterThan(400);
+}
+
 /** Each button that ends in the one review, by what it does. */
 const act = (page, button, more = {}) => ({ page, button, list: null, refusal: null, inWindow: false, ...more });
 const row = (page, list, cell) => page.locator(`table.${list} tbody tr`).filter({ has: cell });
@@ -473,6 +492,7 @@ export async function review({ page, button, list, refusal, stops, inWindow }) {
       ))
   )
     return { sends: false, words: await refusal.innerText() };
+  if (!inWindow) await standsStill(page);
   await button.click();
   const no = reviewOf(page).locator('.statement[role="alert"]');
   await expect(yes(page).or(no), 'a review, or why there is none').toBeVisible({ timeout: 30_000 });
