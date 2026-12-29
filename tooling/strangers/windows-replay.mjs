@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { asExpected, usdcOf } from './as-expected.mjs';
 import { HALF_CENT_UNITS, formatMoneyUnits, parseMoneyUnits } from './money-units.mjs';
 import { inspectPage } from './page-diagnostics.mjs';
 import { assertTapeCleanForPublicGit, detectLeaks, scrubText } from './scrub.mjs';
@@ -55,7 +56,7 @@ async function waitForOutboxCode(outboxPath, email, previous = null, timeoutMs =
   return null;
 }
 
-async function exchangeQuery(venueUrl, endpoint, owner = null) {
+async function exchangeQuery(venueUrl, endpoint, owner = null, more = {}) {
   const ask = async (urlPath, body) => {
     const res = await fetch(`${venueUrl}${urlPath}`, {
       ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
@@ -67,7 +68,7 @@ async function exchangeQuery(venueUrl, endpoint, owner = null) {
   if (!owner) return ask(endpoint);
   const info = await ask('/venue');
   const venueId = info?.venue?.id;
-  const reply = await ask(endpoint, { account: { venueId, owner: String(owner).toLowerCase(), subAccount: null } });
+  const reply = await ask(endpoint, { account: { venueId, owner: String(owner).toLowerCase(), subAccount: null }, ...more });
   return { venueId, value: reply?.value };
 }
 
@@ -169,6 +170,7 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
     },
   });
 
+  const start = tape.expect && wallet?.address ? usdcOf((await exchangeQuery(venueUrl, '/balances', wallet.address)).value) : null;
   const contactedHosts = new Set();
   const consoleErrors = [];
   const pageErrors = [];
@@ -344,6 +346,15 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
     const history = Array.isArray(histRes.value) ? histRes.value : [];
     const departures = Array.isArray(depRes.value) ? depRes.value : [];
 
+    if (tape.expect) {
+      const asked = async (what, more) => (await exchangeQuery(venueUrl, what, wallet.address, more)).value;
+      const rows = await asExpected(asked, tape.expect, start);
+      if (stoppedAt !== null) rows.push(`FAIL it stopped at step ${stoppedAt}`);
+      if (rows.some((row) => row.startsWith('FAIL'))) process.exitCode = 1;
+      const told = `== ${tape.slug}\n${scrubText(rows.join('\n'), hidden)}`;
+      console.log(told);
+      fs.appendFileSync(path.join(outDir, 'exchange.md'), `${told}\n`);
+    }
     openPositionsCount = positions.length;
     openOrdersCount = openOrders.length;
     withdrawalsCount = departures.filter((d) => d.kind === 'withdrawal' || d.amount !== undefined).length;
