@@ -1,0 +1,5 @@
+print(await t.short('BTC', 4000, { stop: false, leverage: 1 }));
+await page.goto(new URL('/coin/BTC', page.url()).href);
+await page.waitForTimeout(4000);
+print(await page.getByRole('button').allInnerTexts());
+await t.snap('coin');
