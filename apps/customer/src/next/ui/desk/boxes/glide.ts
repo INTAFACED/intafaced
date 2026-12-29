@@ -107,6 +107,8 @@ export class Glide {
   private waits = false;
   private held = false;
   private eats = false;
+  /** Looks again in the next picture, for as long as any box takes no press. */
+  private looks = 0;
   /** Where the pointer was last, and on what: also all around it, because a row may be drawn anew meanwhile. */
   private over: { x: number; y: number; on: EventTarget[] } | null = null;
 
@@ -206,6 +208,7 @@ export class Glide {
     );
     if (!glides || turned || win.matchMedia('(prefers-reduced-motion:reduce)').matches) {
       this.finish();
+      this.shows(win);
       return;
     }
     for (const { at, all, rolled } of this.left) {
@@ -247,6 +250,7 @@ export class Glide {
     }
     this.waits = true;
     for (const run of this.runs()) run.pause();
+    this.shows(win);
   }
   private *runs(): Generator<Animation> {
     for (const b of this.boxes.values()) yield* b.way?.runs ?? [];
@@ -343,6 +347,25 @@ export class Glide {
   private moves(b: One): boolean {
     return !!b.way?.runs.some((r) => r.playState === 'running' || r.playState === 'paused');
   }
+  /** A press of this moment was meant for what stood there before. */
+  private guards(b: One, at: number): boolean {
+    return ACTS.has(b.kind) && (this.moves(b) || at < b.since + MEANT);
+  }
+  /** Nobody presses in vain without seeing it: for exactly as long as a box takes none it says so, and nothing in it answers the pointer (`boxes.css`). */
+  private shows(win: Window): void {
+    const now = win.performance.now();
+    let any = false;
+    for (const b of this.boxes.values()) {
+      const none = !!b.at && this.guards(b, now);
+      b.el.toggleAttribute('data-waits', none);
+      any ||= none;
+    }
+    if (any && !this.looks)
+      this.looks = win.requestAnimationFrame(() => {
+        this.looks = 0;
+        this.shows(win);
+      });
+  }
   /** Listens for presses before anybody else does. Gives back what stops it. */
   listen(win: Window): () => void {
     const stop = (e: Event): void => {
@@ -355,7 +378,7 @@ export class Glide {
       const id = (e.target as Element | null)?.closest?.<HTMLElement>('[data-box]')?.dataset['box'],
         b = id === undefined ? undefined : this.boxes.get(id);
       if (!b || !b.el.contains(e.target as Node)) return;
-      if (ACTS.has(b.kind) && (this.moves(b) || e.timeStamp < b.since + MEANT)) {
+      if (this.guards(b, e.timeStamp)) {
         this.eats = true;
         stop(e);
         return;
@@ -399,6 +422,9 @@ export class Glide {
       win.removeEventListener('pointercancel', up, true);
       win.removeEventListener('blur', up);
       for (const type of after) win.removeEventListener(type, rest, true);
+      win.cancelAnimationFrame(this.looks);
+      this.looks = 0;
+      for (const b of this.boxes.values()) b.el.removeAttribute('data-waits');
       this.finish();
     };
   }
