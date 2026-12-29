@@ -43,7 +43,7 @@ jobs:
           WANTED: ${{ inputs.shards || '2' }}
         run: |
           if ! [[ "$WANTED" =~ ^([1-9]|1[0-2])$ ]]; then echo "::error::shards must be 1 to 12"; exit 1; fi
-          echo "list=[\"tours-k\",\"tours-l\",\"tours-g\",\"tours-h\",\"tours-c\"]" >> "$GITHUB_OUTPUT"
+          echo "list=[1,2,\"tours-a\",\"tours-b\",\"tours-c\",\"tours-d\",\"tours-e\",\"tours-g\",\"tours-h\",\"tours-k\",\"tours-l\"]" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

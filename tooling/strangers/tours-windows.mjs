@@ -369,12 +369,19 @@ const walks = {
           [['$100', 'Control+a', '$25'], '$25'],
           [['$1005', 'ArrowLeft', 'Delete'], '$100'],
           [['$100', 'Shift+ArrowLeft', '5'], '$105'],
+          // Marked in the held line and marked further in the real one: it has to go on in the same direction.
+          [['$100', 'Shift+ArrowLeft', 'once it is visible', 'Shift+ArrowLeft', '5'], '$15'],
         ]) {
           await p.goto(place, { waitUntil: 'commit' });
           await p.waitForFunction(comes, null, { polling: 10, timeout: 60_000 });
           const early = await p.evaluate(() => !document.querySelector('dialog[open] input[role=combobox]'));
           if (asks) await p.keyboard.press('Control+k');
-          for (const one of keys) await (/^[$\d]/.test(one) ? p.keyboard.type(one) : p.keyboard.press(one));
+          for (const one of keys)
+            await (one === 'once it is visible'
+              ? me.comes(LINE, 15_000)
+              : /^[$\d]/.test(one)
+                ? p.keyboard.type(one)
+                : p.keyboard.press(one));
           await me.comes(LINE, 15_000);
           await wait(2500);
           const got = await p
