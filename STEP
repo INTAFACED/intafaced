@@ -1,9 +1,16 @@
 page = t.page;
-let d = page.getByRole('dialog').last();
-const btn = d.getByRole('button',{name:/^Confirm buy|^Refresh|^Review again/}).first();
-await btn.click(); await kit.wait(2000);
-d = page.getByRole('dialog').last();
-if (await d.getByRole('button',{name:/^Confirm buy/}).count()) { await d.getByRole('button',{name:/^Confirm buy/}).click().catch(()=>{}); }
-await kit.wait(6000);
-print((await kit.squash(page.getByRole('dialog').last())).slice(0,500));
-print(kit.bookLine(await kit.venueBook(user)));
+await page.keyboard.press('Escape'); await kit.wait(800);
+await t.go('/home'); await kit.wait(2000);
+const cents = (s) => Math.round(Number(s.replace(/[$,]/g,'')) * 100) * (/^[−-]/.test(s) ? -1 : 1);
+for (const q of ['long eth $1000 5x', 'close half btc', 'close btc', 'long btc $1000']) {
+  await page.keyboard.press('Control+k'); await kit.wait(800);
+  const c = page.getByRole('combobox').first(); await c.fill(q); await kit.wait(1500); await c.press('Enter'); await kit.wait(5000);
+  const s = await kit.squash(page.getByRole('dialog').last());
+  const i = s.indexOf('now after');
+  const tail = s.slice(Math.max(0, i - 30));
+  const m = tail.match(/All of it (\S+) (\S+) Free to use (\S+) (\S+) Set aside (\S+) (\S+)/);
+  if (!m) print(q, 'NO FIGURES:', s.slice(-700));
+  else { const [,a0,a1,f0,f1,s0,s1] = m; print(q, '| now', a0, '=', f0, '+', s0, cents(a0)-cents(f0)-cents(s0), '| after', a1, '=', f1, '+', s1, cents(a1)-cents(f1)-cents(s1)); }
+  await t.snap('sum-' + q.replace(/\W+/g,'-'));
+  await page.keyboard.press('Escape'); await kit.wait(1000);
+}
