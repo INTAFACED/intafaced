@@ -1,0 +1,7 @@
+const fs = await import('node:fs'); print('state ' + kit.here.state + ' ' + fs.readdirSync(kit.here.state).join(' ')); try { print(fs.readFileSync(kit.here.state + '/test-chain.json', 'utf8').slice(0, 900)); } catch (e) { print('no chain file ' + e.message); }
+const EX = kit.here.exchange; print('sha ' + kit.here.sha); page.on('request', (r) => { const u = new URL(r.url()); if (r.method() === 'POST') print('POST ' + u.host.slice(0, 30) + u.pathname + ' ' + (r.postData() ?? '').replace(/0x[0-9a-f]{40,}/gi, (x) => x.slice(0, 8) + '…').slice(0, 220)); });
+page.on('response', async (r) => { const u = new URL(r.url()); if (r.request().method() === 'POST' && !/rpc|telemetry/.test(u.pathname)) print('  = ' + r.status() + ' ' + (await r.text().catch(() => '')).replace(/0x[0-9a-f]{40,}/gi, (x) => x.slice(0, 8) + '…').slice(0, 200)); });
+await t.go('/money'); print((await kit.squash(page.locator('body'))).slice(0, 1800));
+print('OUT ' + (await t.out(50).catch((e) => 'ERR ' + kit.why(e)))); await kit.wait(6000); print((await kit.squash(page.locator('body'))).slice(0, 2600)); await t.snap('out');
+print('BACK ' + (await t.back(20).catch((e) => 'ERR ' + kit.why(e)))); await kit.wait(3000); print((await kit.squash(page.locator('body'))).slice(0, 2600)); await t.snap('back');
+print('wallet ' + JSON.stringify(t.wallet()));
