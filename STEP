@@ -1,12 +1,8 @@
 const line = /[^\n]*(not been sent|send it again|never reached|did reach)[^\n]*/gi;
 const read = async () => (await page.locator('body').innerText()).match(line);
-print((await t.long('ETH', 200)).slice(-150));
-await page.waitForTimeout(8000);
-print('after ETH filled:', await read());
-await page.unroute('**/venue/submit');
-await page.route('**/venue/submit', async (r) => { if (kinds.at(-1) !== 'update_leverage') { if (mode === 'before') return; if (mode === 'after') { try { const x = await r.fetch(); print('held answer, exchange said', x.status()); } catch (e) { print('fetch failed', kit.why(e)); } return; } } return r.fallback(); });
-mode = 'before'; kinds.length = 0;
+mode = 'after'; kinds.length = 0;
 await t.long('SOL', 200, { send: false }); await page.getByRole('button', { name: /^Confirm/ }).last().click();
-await page.waitForTimeout(6000); print('kinds', kinds);
-await page.reload(); await page.waitForTimeout(10000);
-print('SOL order lost before:', await read());
+await page.waitForTimeout(9000); print('kinds', kinds); print('book', await t.book());
+await page.reload(); await page.waitForTimeout(12000); mode = 'open';
+print('after second answer lost:', await read());
+await t.snap('second-lost-sol');
