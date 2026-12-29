@@ -1,4 +1,7 @@
-await page.keyboard.press('Escape');
-print(await t.long('BTC', 1234.56, { stop: false }));
-print(String(await kit.venueMoney(user)));
-print(String(kit.venueMoney).slice(0,400)); print(String(kit.venueBook).slice(0,600));
+print(await t.close('BTC'));
+const show = async () => String(await kit.venueMoney(user));
+let v = await show(); print('exact ' + v);
+// add small trades until the part of a cent would round up
+for (let i = 0; i < 5 && !(/^\d*?(\d{18})$/.test(v) && (BigInt(v) % 10000000000000000n) * 2n >= 10000000000000000n); i++) {
+  await t.long('BTC', 100 + i * 7, { stop: false }); await t.close('BTC'); v = await show(); print('exact ' + v);
+}
