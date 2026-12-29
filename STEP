@@ -42,22 +42,13 @@ const submits = async (p, how) => {
 /** Each part ends by itself and says where it stood. */
 const part = async (name, run, ms = 45000) => { try { await kit.within(ms, run(), `STUCK after ${ms / 1000} s`); } catch (e) { print(`${name} FAILED: ${kit.why(e)}`); } };
 const clean = async () => { await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {}); for (const w of page.context().pages()) if (w !== page) await w.close(); await desk(page); for (const p of await ex('/positions')) await t.close(p.symbol.split('-')[0]); };
-// Isolated SOL, shared BTC, a waiting ETH order. What each room shows against an own sum in whole integers from the exchange's fills, at one standing price.
-const S = 10n ** 18n; const u = (x) => { const s = String(x).replace(/−/g, '-').replace(/[+$,\s]/g, ''); const n = s.startsWith('-'); const v = kit.units(s.replace('-', '')); return v === null ? null : n ? -v : v; };
-const f = (v, d = 6) => { const n = v < 0n, a = n ? -v : v; return (n ? '-' : '') + a / S + '.' + String(a % S).padStart(18, '0').slice(0, d); };
-const mul = (a, b) => (a * b) / S; const q = async (route, more) => { const r = await fetch(EX + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId, owner: user, subAccount: null }, ...more }) }); if (!r.ok) throw new Error(route + r.status + (await r.text()).slice(0, 200)); return (await r.json()).value; };
-await kit.price('SOL', 153.37); await kit.price('BTC', 59321); await kit.wait(1500);
-const rows = async () => { const [sum, pos, fills, bal, ord] = await Promise.all([q('/account-summary'), q('/positions'), q('/fills', { since: new Date(Date.now() - 3600e3 * 3).toISOString() }), q('/balances'), q('/open-orders')]); return { sum, pos, fills, bal, ord }; };
-const x = await rows(); const marks = { 'BTC-PERP': u('59321'), 'SOL-PERP': u('153.37'), 'ETH-PERP': u('3000') };
-print('F3 fill keys ' + Object.keys(x.fills[0]).join(',')); print('F3 pos ' + JSON.stringify(x.pos).slice(0, 1500)); print('F3 summary ' + JSON.stringify(x.sum));
-// own sum: start + every fill's cash effect + what is open at its mark, less every fee
-let cash = u('10000'); const held = {}; for (const i of x.fills) { const v = mul(u(i.amount), u(i.price)); const m = (held[i.symbol] ??= 0n); if (i.side === 'buy') { cash -= v; held[i.symbol] = m + u(i.amount); } else { cash += v; held[i.symbol] = m - u(i.amount); } cash -= u(i.venueFee) + u(i.builderFee); }
-let own = cash; for (const [s, n] of Object.entries(held)) own += mul(n, marks[s] ?? 0n);
-print(`F4 own total ${f(own)} exchange ${x.sum.equity} differ ${f(own - u(x.sum.equity), 12)}; held ${Object.entries(held).map(([k, v]) => k + ' ' + f(v)).join(' ')}`);
-const amounts = async (p, sel = 'body') => (await kit.squash(p.locator(sel).first()));
-await part('F5 desk', async () => { await desk(page, 'SOL'); await agree(page, 'F5'); print('F5 desk ' + JSON.stringify(await front.accountShown(page)) + ' ' + (await amounts(page, 'section.wallet')).slice(0, 500)); print('F5 rows ' + (await page.locator('table.openPositions:visible').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 600)); await t.snap('f-desk'); });
-await part('F6 home', async () => { await t.go('/home'); await kit.wait(2500); print('F6 ' + (await amounts(page)).slice(0, 1700)); await t.snap('f-home'); });
-await part('F7 money', async () => { await t.go('/money'); await kit.wait(2500); print('F7 ' + (await amounts(page)).slice(0, 2600)); await t.snap('f-money'); });
-await part('F8 activity', async () => { await t.go('/money/activity'); await kit.wait(2500); print('F8 ' + (await amounts(page)).slice(0, 2200)); await t.snap('f-activity'); });
-const y = await rows(); print('F9 still ' + (JSON.stringify(y.sum) === JSON.stringify(x.sum)) + ' ' + JSON.stringify(x.bal));
-print('F10 fills ' + JSON.stringify(x.fills.map((i) => [i.symbol, i.side, i.amount, i.price, i.venueFee, i.builderFee, i.realisedPnl])));
+// The laptop is shut (page frozen) with a half close under review; the stop fires; it is opened again and Confirm is pressed at once. Then half a minute without internet.
+await clean(); await kit.price('BTC', 60000); await desk(page); const cdp = await page.context().newCDPSession(page); await cdp.send('Network.enable');
+const shown = () => page.evaluate(() => { const b = document.body.innerText.replace(/\s+/g, ' '); return `${/Live prices|\bLive\b/.test(b) ? 'LIVE ' : ''}${(b.match(/(Offline|No connection|Reconnecting|Prices? (?:are|from|as of)[^.]{0,40}|As of [^$]{0,14}|Not live[^.]{0,30})/i) ?? [''])[0]} rows=${document.querySelectorAll('table.openPositions:not([data-last]) > tbody > tr').length}`; }).catch(() => 'no answer');
+const net = (offline) => cdp.send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+await part('I1', async () => { await fill(page, { stop: 57000 }); await front.review(front.theTrade(page)); await yes(page).click(); await front.answer({ page }); await front.windowsAway(page); const r = await front.review(front.closeHalf(page, 'BTC-PERP')); const n0 = await hist();
+  await cdp.send('Page.setWebLifecycleState', { state: 'frozen' }); await kit.price('BTC', 56900); print('I1 ' + (await state())); await cdp.send('Page.setWebLifecycleState', { state: 'active' });
+  await yes(page).click({ timeout: 3000 }).catch((e) => print('I1 press ' + kit.why(e))); await kit.wait(2500); print('I1 says ' + (await said(page))); const n1 = await hist(); print(`I1 closes added by the press ${n1.reduces - n0.reduces}, entries ${n1.entries - n0.entries}; ${await state()}`); await front.windowsAway(page).catch(() => {}); await agree(page, 'I1'); });
+await part('I2', async () => { await kit.price('BTC', 60000); await fill(page, { stop: 57000 }); await front.review(front.theTrade(page)); await yes(page).click(); await front.answer({ page }); await front.windowsAway(page); await net(true); await kit.price('BTC', 56900);
+  const t0 = performance.now(); let last = ''; while (performance.now() - t0 < 32000) { const now = await shown(); if (now !== last) { print(`I2 offline ${Math.round(performance.now() - t0)} ms: ${now}`); last = now; } await kit.wait(300); }
+  print('I2 header ' + (await kit.squash(page.locator('header').first())).slice(0, 200)); await page.screenshot({ path: kit.here.out + '/i2.webp', type: 'webp', quality: 70 }).catch(() => {}); await net(false); await agree(page, 'I2 back online'); print('I2 ' + (await shown())); await kit.price('BTC', 60000); }, 70000);
