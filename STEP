@@ -1,9 +1,15 @@
-for (const size of ['laptop','phone']) {
-  const tt = await home(size); const p = tt.page;
-  const x = p.getByRole('button', { name: 'Close this page' }); if (await x.isVisible().catch(()=>false)) await x.click();
-  await p.getByRole('tab', { name: 'Markets' }).click(); await p.waitForTimeout(3000);
-  print(size, new URL(p.url()).pathname + new URL(p.url()).search);
-  print('tabs', await p.getByRole('tab').allInnerTexts());
-  print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
-  await tt.snap(`markets-${size}`);
+const tl = await home('laptop'); const p = tl.page;
+if (!(await p.getByRole('tab',{name:'Coins'}).isVisible().catch(()=>false))) { await p.getByRole('tab', { name: 'Markets' }).click(); await p.waitForTimeout(2000); }
+const state = async () => p.evaluate(() => {
+  const sel = [...document.querySelectorAll('[role=tab][aria-selected=true]')].map(e=>e.textContent);
+  const h = [...document.querySelectorAll('h1,h2,h3')].map(e=>e.textContent).slice(0,6);
+  const body = document.body.innerText.replace(/\s+/g,' ');
+  const i = body.indexOf('Traded ');
+  return { url: location.pathname+location.search, sel, h, list: body.slice(i+7, i+170), right: body.slice(-420) };
+});
+print('start', await state());
+for (const name of ['Shares','Coins','Indexes','Yours','All','Shares','Metals','Coins']) {
+  await p.getByRole('tab',{name, exact:true}).click(); await p.waitForTimeout(2500);
+  print(name, await state());
 }
+await tl.snap('markets-coins-laptop');
