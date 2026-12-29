@@ -40,6 +40,8 @@ export interface ReplayMarketInfo {
   /** What this market charges the account at that minute. Without them it is the account's own rate. */
   readonly makerFeeBps?: Dec;
   readonly takerFeeBps?: Dec;
+  /** Our own part on top of that, rounded by itself. Absent: this account pays none. */
+  readonly platformFeeBps?: Dec;
 }
 
 export interface ReplayPosition {
@@ -67,6 +69,8 @@ export interface ReplayOrder {
   readonly triggerPrice: Dec | null;
   readonly size: Dec;
   readonly reduceOnly: boolean;
+  /** Our own part that this order was placed with. Absent: its market's. */
+  readonly platformFeeBps?: Dec;
 }
 
 export interface ReplayScenarioSummary {

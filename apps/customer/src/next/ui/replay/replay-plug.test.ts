@@ -130,6 +130,64 @@ describe('createReplayPlug', () => {
     expect(feeAt({ makerFeeBps: '0.3', takerFeeBps: '0.9' })).toMatchObject({ fee: '11.069775', earns: { amount: '-463.569775' } });
   });
 
+  // Catches: an estimate with the exchange's part alone, while the real order pays ours too, each rounded down by itself.
+  it('counts our own part in every estimate, and only where the account pays one', () => {
+    const [market, position] = [SAMPLE.markets[0], SAMPLE.positions[0]];
+    if (!market || !position) throw new Error('Missing BTC');
+    const plugAt = (platformFeeBps: string | undefined, standing?: string) =>
+      createReplayPlug({
+        scenario: {
+          ...SAMPLE,
+          markets: [{ ...market, bid: '193', ask: '193', markPrice: '193', takerFeeBps: '0.9', makerFeeBps: '0.3', platformFeeBps }],
+          positions: [{ ...position, size: '2.57513', entryPrice: '193', markPrice: '193', unrealisedPnl: '0', liquidationPrice: null }],
+          orders: [
+            {
+              id: 'stop',
+              symbol: 'BTC-PERP',
+              side: 'sell',
+              kind: 'stop',
+              price: '180',
+              triggerPrice: '190',
+              size: '2.57513',
+              reduceOnly: true,
+              ...(standing === undefined ? {} : { platformFeeBps: standing }),
+            },
+          ],
+        },
+        onDecision: async () => ({ ok: true }),
+      });
+    const close = { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' } as const;
+    // $497.00009 at 0.009% is $0.0447300081 and at 0.005% $0.0248500045.
+    expect(plugAt('0.5').preview(close)).toMatchObject({ fee: '0.06958', earns: { amount: '-0.06958' } });
+    expect(plugAt('0.5').preview({ do: 'close all' }).fee).toBe('0.06958');
+    expect(plugAt('0.5').preview({ do: 'flip', market: 'BTC-PERP' }).fee).toBe('0.13916');
+    expect(plugAt('0').preview(close).fee).toBe('0.04473');
+    expect(plugAt(undefined).preview(close).fee).toBe('0.04473');
+
+    // $489.2747 at the stop: $0.044034 and $0.024463. One that was placed without our part keeps that.
+    const stopOf = (plug: ReturnType<typeof plugAt>) => {
+      const read = plug.positions.read();
+      return read.is === 'known' ? read.value[0]?.stop?.ahead : null;
+    };
+    expect(stopOf(plugAt('0.5'))).toBe('-7.793887');
+    expect(stopOf(plugAt('0.5', '0'))).toBe('-7.769424');
+
+    // It opens at one price and closes at another, by a limit order in and a market order out.
+    const opened = plugAt('0.5').preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '1' },
+      kind: 'limit',
+      price: '190',
+      stop: '180',
+      target: 'none',
+      leverage: '10',
+    });
+    // In: $0.0057 + $0.0095. Out: $0.0162 + $0.009.
+    expect(opened).toMatchObject({ fee: '0.0152', ownIfStop: '-10.0404' });
+  });
+
   // Catches: future candles leaking onto the desk chart before the user runs, or send failing to isolate decisions.
   it('hides candles at or after startMs and intercepts confirmed desk decisions cleanly', async () => {
     const received: ReplayDecision[] = [];

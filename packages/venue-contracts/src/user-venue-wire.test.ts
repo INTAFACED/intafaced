@@ -175,6 +175,7 @@ describe('user-venue wire', () => {
           markPrice: n('49199'),
           bid: n('49199'),
           ask: n('49199.1'),
+          platformFeeBps: n('0.5'),
         },
       ],
       leadCandles: [

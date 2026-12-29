@@ -5,6 +5,7 @@ import type {
   ReplayCandle,
   ReplayEvent,
   ReplayMarketCandles,
+  ReplayPlatformFees,
   ReplayTradeScope,
   UserVenueFill,
   VenueMarginMode,
@@ -64,6 +65,8 @@ export interface PracticeReplaySnapshot {
   readonly positions: ReadonlyMap<string, PracticeReplayPosition>;
   readonly settings: ReadonlyMap<string, { readonly x: number; readonly mode: VenueMarginMode }>;
   readonly volume14d: Amount;
+  /** What our own part of the fee is on the next order of this account. */
+  readonly platformFees?: ReplayPlatformFees;
   readonly points: readonly PracticeReplayPoint[];
   readonly bookedBefore: (beforeMs: number) => Amount;
   /** What a position on its own margin held right before that moment, with the size it had. Null: it wasn't written down then. */
@@ -577,6 +580,7 @@ function reconstructOrdersAtT0(args: {
       triggerPrice: trig.triggerPrice,
       size,
       reduceOnly: order.reduceOnly,
+      platformFeeBps: o.builderFee?.feeBps ?? ZERO,
     });
   }
 
@@ -640,6 +644,7 @@ function reconstructOrdersAtT0(args: {
       triggerPrice: trig.triggerPrice,
       size: amountAtT0,
       reduceOnly: order.reduceOnly,
+      platformFeeBps: o.builderFee?.feeBps ?? ZERO,
       parentId: parentSeedId,
     });
   }
@@ -1143,6 +1148,7 @@ export async function buildScenarioFromPractice(args: {
         initialPositions,
         initialOrders,
         volume14d: snapshot.volume14d,
+        ...(snapshot.platformFees ? { platformFees: snapshot.platformFees } : {}),
         actualEvents,
         selectionNote: tradeBounds
           ? `This was the costliest ten-minute window starting while your ${tradeBounds.tradeCoin} trade was open (across ${totalCompared} eligible windows in your play account history).`
