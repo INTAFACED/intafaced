@@ -1,6 +1,7 @@
 t = await home('phone'); page = t.page; await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Buy',exact:true}).first().click(); await page.waitForTimeout(2500);
-let a = await page.locator('body').innerText(); print(a.match(/Buy a coin[\s\S]{0,100}/)?.[0]); await t.snap('phone-buy-list2');
+await page.getByRole('button',{name:'Buy',exact:true}).first().click(); await page.waitForTimeout(2000);
 await page.getByRole('button',{name:/Bitcoin\s+BTC/}).last().click(); await page.waitForTimeout(2500);
-await t.snap('phone-buy-form'); const b = await page.locator('body').innerText(); print(b.match(/[\s\S]{0,300}(You can use|to buy with)[\s\S]{0,200}/)?.[0] ?? b.slice(-800));
-print((await page.getByRole('button').allInnerTexts()).slice(-20));
+const i = page.locator('input[inputmode="decimal"]:visible').first(); print(await page.locator('input:visible').count());
+const say = async () => (await page.locator('body').innerText()).match(/You pay\s[\s\S]{0,600}/)?.[0];
+await i.fill('9982'); await page.waitForTimeout(1500); print('--9982', await say()); await t.snap('phone-typed-over');
+await i.fill('9981.99'); await page.waitForTimeout(1500); print('--9981.99', await say()); await t.snap('phone-typed-exact');
