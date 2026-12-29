@@ -724,8 +724,8 @@ function Confirm({
             <>
               {notYet(d) ? 'Not set yet · ' : ''}
               {stale ? (
-                priceBehind && online && (d.do === 'open' || d.do === 'ladder' || d.do === 'flip') ? (
-                  'Price delayed. Check your connection and device time.'
+                priceBehind && online && val(account) != null && (d.do === 'open' || d.do === 'ladder' || d.do === 'flip') ? (
+                  'Waiting for a fresh price. Check your connection and device time.'
                 ) : (
                   'Waiting for fresh data'
                 )
