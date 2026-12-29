@@ -4,6 +4,7 @@
  */
 import type { Market } from '../../plug';
 import { NAMES } from './cover-lists';
+import { saysBeside } from './cover-sized';
 import { compileSpokenNumbers } from './numbers-spoken';
 import { patterned } from './patterns';
 import { ONE, parse, text, ZERO, type Mine } from './seen';
@@ -41,6 +42,7 @@ const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`
   NOT_WAIT = w(
     '(?:instead of|rather than|no more|stop|without|don[’\\x27]?t|not) wait(?:ing)?|(?:an)?statt (?:zu )?warten|nicht (?:mehr )?(?:länger )?warten|at market|zum markt\\p{L}*',
   ),
+  BOTH_WAYS = w('(?:both|each|all|beide[sn]?|alle|jeweils) (?:(?:go|as|als|auf|of them) )*(longs?|shorts?)'),
   IN_ORDER = w(
     '(?:the )?(?:ones?|rest|others?|coins) (?:that (?:are|is) )?(?:(?:waiting )?in|from) (?:the|an|my) order|(?:in|aus) der order|im auftrag',
   ),
@@ -183,6 +185,20 @@ export function tallied(s: Mine, all: readonly Market[], sentence: string, lines
         ...(levered[5] ? {} : { next: [`${levered[1]!} ${levered[2]!} $${text(whole)} ${levered[4]!}x`] }),
       };
   }
+  // "40 of mine at five times", "I put in 40 myself": the same, said with whose it is.
+  if (levered && whole && parse(levered[4]!)! > ONE) {
+    const n = levered[3]!.replace('.', '[.,]');
+    if (
+      patterned(
+        `(?<![\\d.,])${n} ?(?:\\$|dollars?|bucks|usd)? ?(?:(?:of|from|out of) )?(?:mine|my own|myself|von mir|eigene[ns]?|selbst|my (?:own )?pocket)(?!\\p{L})|(?<!\\p{L})(?:my own|eigene) \\$?${n}(?![\\d.,]*\\d)`,
+        'iu',
+      ).test(figures)
+    )
+      return {
+        words: `$${levered[3]!} of your own money, so a trade of $${text(whole)}?`,
+        ...(levered[5] ? {} : { next: [`${levered[1]!} ${levered[2]!} $${text(whole)} ${levered[4]!}x`] }),
+      };
+  }
   // "Stop if I'm down a quarter of it": of the money in it, where the order has it of the price.
   const share = /^(?:long|short|buy) \S+ .*stop ([\d.]+)%/.exec(one);
   if (share && OF_IT.test(sentence)) return { words: `${share[1]!}% of the price, or of your own money in it?` };
@@ -208,6 +224,39 @@ export function tallied(s: Mine, all: readonly Market[], sentence: string, lines
         .slice(0, 4)
         .map((p) => `close ${p.market}`),
     };
+  // "Take 20 profit on Solana": 20 dollars, and no 20 coins of it.
+  const banked = /^close (?:exactly |\$)([\d.]+) (\S+)$/.exec(one);
+  if (
+    banked &&
+    patterned(
+      `(?<![\\d.,])${banked[1]!.replace('.', '[.,]')} ?(?:\\$|dollars?|bucks|usd)? ?(?:(?:of|in|an|von|the|my) )*(?:profits?|gewinne?|gains?|plus)(?!\\p{L})`,
+      'iu',
+    ).test(figures)
+  )
+    return {
+      words: `Sell $${banked[1]!} of it now, or close it once it has made $${banked[1]!}?`,
+      next: [`close $${banked[1]!} ${banked[2]!}`],
+    };
+  // "20 on Doge, 30 on Shiba, both long": both of them, and one stands there as a coin.
+  const both = lines.length > 1 && BOTH_WAYS.exec(sentence);
+  if (both && lines.some((l) => /^buy \S+-USDC /.test(l)))
+    return { words: `Say it once for each of them, with “${/^sho/i.test(both[1]!) ? 'short' : 'long'}” beside each name.` };
+  // "Buy another 0.01 at 47,000", with the coins and the trade: more of which?
+  const again = /^buy (?:exactly ([\d.]+) )?(\S+)-USDC(?: \$([\d.]+))?(.*)$/.exec(one);
+  if (
+    again &&
+    w('another|more|mehr|noch|nochmal|weitere').test(sentence) &&
+    !w('coins?|spot|münzen?|tokens?').test(sentence) &&
+    s.coins.some((c) => c.market === `${again[2]!}-USDC` && c.amount > ZERO) &&
+    s.pos.some((p) => p.market === `${again[2]!}-PERP`)
+  )
+    return {
+      words: `More ${again[2]!} coins, or more of the trade?`,
+      next: [
+        one,
+        one.replace(/^buy /, s.pos.find((p) => p.market === `${again[2]!}-PERP`)!.dir === 1 ? 'long ' : 'short ').replace('-USDC', '-PERP'),
+      ],
+    };
   // "Stop Ether at 1640, 1700 for Sol": nothing here says buy, so the second figure is a stop too.
   if (lines.some((l) => /^\S+ (?:stop|target) [\d.]+$/.test(l)) && lines.some((l) => /^(?:buy|long|short) /.test(l)) && !OPENS.test(sentence))
     return { words: 'Is every figure a price for the stop or the target? Say them one after the other.', next: lines.filter((l) => /^\S+ (?:stop|target) [\d.]+$/.test(l)).slice(0, 4) }; // prettier-ignore
@@ -216,6 +265,18 @@ export function tallied(s: Mine, all: readonly Market[], sentence: string, lines
     waited = called && s.orders.find((o) => o.market === called);
   if (waited && NOT_WAIT.test(sentence))
     return { words: `Cancel the order for ${baseOf(waited.market)} first, then say how much you want at the price now.`, next: [one] };
+  // "Add 100 to Hype with a stop 3 percent below entry": from the price now, or from where the trade that is there got in?
+  const more = /^(long|short) (\S+-PERP) .*stop [\d.]+%/.exec(one),
+    held0 = more && s.pos.find((p) => p.market === more[2] && p.dir === (more[1] === 'long' ? 1 : -1));
+  if (held0 && saysBeside(sentence) && w('entry|entry price|einstieg\\p{L}*|einstand\\p{L}*').test(sentence))
+    return { words: `Your ${baseOf(held0.market)} trade got in at another price than this. At which price should the stop be?` };
+  // "Half out 5 dollars above the price": that price has to stand in the order.
+  if (
+    lines.length &&
+    saysBeside(sentence) &&
+    !lines.some((l) => /(?: (?:at|stop|target|to|by)|when \S+ (?:rises|falls) to) \$?\d|stop \d/.test(l))
+  )
+    return { words: 'At which price?' };
   // "Move 100 from my Solana coins to Ripple": money that goes over, and no price of an order.
   if (lines.some((l) => /^move \S+ order to /.test(l)) && FROM_COINS.test(sentence))
     return { words: 'Sell some of those coins for the others? Say how many dollars, and of which.' };

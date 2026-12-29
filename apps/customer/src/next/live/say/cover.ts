@@ -2435,7 +2435,12 @@ function guards(x: Ctx, c: Clause): Want[] {
         const at = priceOf(m, l, k, p.dir, l.is === 'money' ? entry : mark, p.size, p.lev, p.stop?.price ?? null, entry);
         if (typeof at === 'string') return ask(at);
         if (l.is === 'money' && (k === 'stop') === (p.dir === 1) ? at >= mark : l.is === 'money' && at <= mark)
-          return ask(`${name} is past that already. Where should the ${k} go?`);
+          return k === 'target'
+            ? ask(`${name} has made that much already. Close it now?`, [`close ${p.market}`])
+            : ask(`${name} is past that already. Where should the ${k} go?`);
+        // Counted from where they got in, it can lie on the other side of the price by now.
+        if (l.is === 'percent' && l.entry && ((k === 'stop') === (p.dir === 1) ? at >= mark : at <= mark))
+          return ask(`A ${k} at ${text(at)} is on the wrong side of the price of ${name} (${text(mark)}). Where should it go?`);
         levels.push(`${k} ${text(at)}`);
       }
     }

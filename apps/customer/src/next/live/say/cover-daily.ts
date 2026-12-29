@@ -11,6 +11,7 @@ const FIG = '\\$?\\d[\\d.,]*\\d|\\$?\\d',
   MY = '(?:the |my |mein(?:e[nmrs]?)? |de[nmr] |die |das |beim? |meinem )?',
   T = `(?:[- ]?${KIND})?`,
   TIMES = `(?:\\d+|${NUMBER})(?: ?x|[- ]?fach(?:e[nmrs]?)?| times)?`,
+  LEV = `(?:at |mit |with |zu |auf )?(?<l>${TIMES})(?: leverage| hebel)?`,
   bare = (x: string): string => x.replace(/ ?x$|[- ]?fach(?:e[nmrs]?)?$| times$/iu, '').trim(),
   OUT =
     '(?:will ich raus|bin ich raus|steig ich aus|aussteigen|raus|zumachen|schließen|verkaufen|beenden|zu|weg|sell|close(?: it)?|get out|out|i[’\\x27]?m out|i want out|take it|(?:mach|schließ)(?:e)? (?:ihn|sie|es|das|den)(?: bitte)?(?: zu| dicht)?|soll (?:er|sie|es|das) (?:automatisch |bitte |dann )*(?:zu|raus|weg|geschlossen werden|zugehen|schließen)|bin ich zufrieden(?: und raus)?)',
@@ -57,6 +58,30 @@ export const CORRECTED: readonly Way[] = [
   way(
     `^(?<k>(?:(?:please |bitte )?(?:keep|leave|let|behalt(?:e)?|lass(?:e)?) (?:[\\p{L}&’\\x27]+ ){1,4}?)(?:(?:alone|open|run|running|laufen|offen|stehen|untouched) )?)(?<!(?:it|them|to|and|und|but|aber|then|dann|or|not|nicht|don[’\\x27]t|the|my|die|den|meine|a) )(?<d>(?:close|sell|shut|dump|exit|schließ(?:e)?|verkauf(?:e)?|mach(?:e)?) (?!orders?|trades?|positions?|to).+)$`,
     (g) => `${g['k']!.trim()}, ${g['d']!}`,
+  ),
+  // "Double my S&P, same leverage": how big it is, and the leverage isn't touched.
+  way(
+    `^(?<w>(?=.*(?<!\\p{L})(?:double|halve|half|cut|trim|reduce|verdopp\\p{L}*|halbier\\p{L}*|hälfte|twice|doppelt\\p{L}*)(?!\\p{L}))[^,;.!?]{6,90}?)(?:,? (?:and|und|but|aber|with|at|mit|bei))?,? (?:(?:the |my |its |de[nmr] |mein(?:en)? )?(?:(?:same|unchanged|gleiche[mnr]?|gleichbleibende[mnr]?|selbe[nr]?) (?:leverage|hebel)|(?:leverage|hebel)(?: (?:stays?|bleibt|remains))? (?:the same|as (?:it )?is|unchanged|untouched|alone|gleich|so|unverändert))|(?:keep|leave|behalte?|lasse?) (?:the |my |its |den |meinen )?(?:same |gleichen )?(?:leverage|hebel)(?: (?:the same|as (?:it )?is|alone|so))?)${END}`,
+    (g) => g['w']!,
+  ),
+  // "20 on Doge, 30 on Shiba, both long".
+  way(
+    `^(?:(?<a>${MONEY}) (?:on|in|auf|into) (?<x>\\p{L}{2,12})(?:,| and| und|, and|, und) (?<b>${MONEY}) (?:on|in|auf|into) (?<y>\\p{L}{2,12})|(?<x2>\\p{L}{2,12}) (?<a2>${MONEY})(?:,| and| und|, and|, und) (?<y2>\\p{L}{2,12}) (?<b2>${MONEY})),? (?:both|beide[sn]?|each|jeweils|all)(?: (?:go|as|als))? (?<d>longs?|shorts?)(?: ${LEV})?${END}`,
+    (g) => {
+      const d = /^sho/iu.test(g['d']!) ? 'short' : 'long',
+        lev = g['l'] ? ` ${bare(g['l'])}x` : '';
+      return `${d} ${g['x'] ?? g['x2']!} ${g['a'] ?? g['a2']!}${lev} and ${d} ${g['y'] ?? g['y2']!} ${g['b'] ?? g['b2']!}${lev}`;
+    },
+  ),
+  // "Hype weg bei 75": out at that price.
+  way(
+    `^(?<x>${MY}${NAMES}${T}) (?:weg|away|gone) (?:bei|at|zu|wenn|when|if|sobald)(?: (?:er|sie|es|it|it's|at|bei|auf))? (?<p>${FIG})(?: (?:steht|erreicht|ist|kommt))?${END}`,
+    (g) => `close ${g['x']!} at ${g['p']!}`,
+  ),
+  // "Kill the Tesla order, keep the rest".
+  way(
+    `^(?:please |bitte )?(?:(?:kill|cancel|drop|remove|delete|pull|lösch(?:e)?|streich(?:e)?|storniere?|nimm) ${MY}(?<x>${NAMES}) (?:order|bid|offer|auftrag|kauforder|verkaufsorder)(?: (?:raus|weg))?|${MY}(?<x2>${NAMES}) (?:order|auftrag|kauforder|verkaufsorder) (?:weg|raus|löschen|stornieren|streichen|off|out|gone)),? (?:(?:and|und|but|aber) )?(?:(?:keep|leave|lass(?:e)?|behalt(?:e)?) (?:the |die |den )?(?:rest|others?|other ones|anderen)(?: (?:alone|in|stehen|drin|there|be|as (?:they|it) (?:are|is)))?|(?:the |die |der )(?:rest|others?|anderen) (?:stays?|bleiben|bleibt|can stay|remains?|remain)(?: (?:in|drin|stehen|there))?)${END}`,
+    (g) => `cancel my ${g['x'] ?? g['x2']!} order`,
   ),
   // "Bitcoin looks weak today, I want to bet 80 dollars on that".
   way(

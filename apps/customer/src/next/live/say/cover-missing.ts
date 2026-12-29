@@ -6,7 +6,10 @@ import type { Market } from '../../plug';
 import type { Heard } from '../../plug/heard';
 import { wordsIn } from './cover';
 import type { Sort } from './cover-words';
+import { NAMES } from './cover-lists';
+import { patterned } from './patterns';
 import { type Mine } from './seen';
+import { take } from './talk-words';
 
 /** "Can you …", "könnten Sie …": asked, and still a wish. Any other question is for whoever answers questions. */
 const WISH =
@@ -21,6 +24,11 @@ const ELSEWHERE =
 const NOT_NOW =
   /(?<!\p{L})(?:not|don['’]?t|never|nicht|nie|kein\p{L}*|wait|warte|later|später|tomorrow|morgen|maybe|vielleicht|if|wenn|falls|when|ob|yesterday|gestern|was going to|wollte|had|hatte)(?!\p{L})/iu;
 
+const MOVED = patterned(
+    `^(?:please |bitte )?(?:move|shift|push|set|bring|put|verschieb(?:e)?|schieb(?:e)?|setz(?:e)?) (?:my |the |mein(?:e[nmrs]?)? |de[nmr] |die |das )?(?<x>${NAMES}) (?:up |down |over |hoch |runter )?(?:to|auf) \\$?\\d[\\d.,]*$`,
+    'iu',
+  ),
+  plain = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, '');
 export function missing(s: Mine, all: readonly Market[], sentence: string): Heard | null {
   if (sentence.length > 300) return null;
   const asked = /\?\s*$/.test(sentence) || ASKS.test(sentence);
@@ -44,6 +52,24 @@ export function missing(s: Mine, all: readonly Market[], sentence: string): Hear
       ],
       sure: 2,
     };
+  // "Move Tesla to 415": the order, the stop or the target of it?
+  const to = MOVED.exec(sentence.trim())?.groups;
+  if (to) {
+    const ids = new Set(take(to['x']!, all).coins.flatMap((c) => c.ms.map((m) => plain(m.id)))),
+      open = s.pos.some((p) => ids.has(plain(p.market))),
+      waits = s.orders.filter((o) => ids.has(plain(o.market)));
+    if (open || waits.length > 1)
+      return {
+        wants: [
+          {
+            is: 'ask',
+            words: `${waits.length ? 'The order, the stop or the target' : 'The stop or the target'} of ${plain((s.pos.find((p) => ids.has(plain(p.market))) ?? waits[0]!).market)}?`,
+            next: [],
+          },
+        ],
+        sure: 2,
+      };
+  }
   const words = wordsIn(sentence, all);
   if (!Array.isArray(words) || words.filter((w) => w.sort !== 'end').length < 3) return null;
   const ask = (q: string): Heard => ({ wants: [{ is: 'ask', words: q, next: [] }], sure: 2 }),

@@ -636,3 +636,27 @@ describe('what isn’t read is never taken for "there is none"', () => {
     expect(told).toBe('Your stops and targets can’t be read right now.');
   });
 });
+
+// Catches: "a dollar under entry" put a dollar above it for a short, "double it, same leverage" doubling the leverage, 20 coins sold for a profit of 20 dollars.
+describe('which side, how big and whose money is held against the order', () => {
+  // In at a tenth above the price, so that a stop fits on either side of where they got in.
+  const paid: Mine = { ...mine, pos: mine.pos.map((p) => ({ ...p, cost: (p.cost * 11n) / 10n })) };
+  it.each<[sentence: string, ...lines: string[]]>([
+    ['ether stop 1 dollar under entry', 'ether stop at 1649'],
+    ['ether stop 2 percent above my entry', 'ether stop at 1683'],
+    ['stop for ether at my entry minus one dollar', 'stop for ether at 1649'],
+    ['tesla half out 5 dollars above the price, stop at entry', '?'],
+    ['double my ether short, same leverage', 'short exactly 0.5 ETH-PERP'],
+    ['ether short verdoppeln, gleicher Hebel', 'short exactly 0.5 ETH-PERP'],
+    ['nvidia long, 40 dollars mine, 5x', '?'],
+    ['take 20 profit on tesla', '?'],
+    ['20 on tesla, 30 on link, both long', 'long xyz:TSLA-PERP $20', 'long LINK-PERP $30'],
+    ['stop ether at 1640, 1700 for tesla', '?'],
+    ['raise my ether short by 50 percent', 'short exactly 0.25 ETH-PERP'],
+    ['bring my ether short down to half', 'close 50% ETH-PERP'],
+  ])('%s', (sentence, ...lines) => {
+    const got = stands(sentence, true, paid);
+    if (lines[0] === '?') expect(got.some((l) => l.startsWith('? ')) ? '?' : got).toBe('?');
+    else expect(got).toEqual(lines);
+  });
+});

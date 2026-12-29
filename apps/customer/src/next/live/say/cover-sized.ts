@@ -6,7 +6,7 @@ import { patterned } from './patterns';
 import type { Market } from '../../plug';
 import { NAMES } from './cover-lists';
 import { compileSpokenNumbers } from './numbers-spoken';
-import { mul, ONE, parse, round, text, toStep, ZERO, type Look, type Mine } from './seen';
+import { div, mul, ONE, parse, round, text, toStep, ZERO, type Look, type Mine } from './seen';
 import { take } from './talk-words';
 
 const MY = '(?:my |the |mein(?:e[nmrs]?)? |den |die |das |dem )?',
@@ -178,6 +178,88 @@ export function farOff(look: Look, all: readonly Market[], sentence: string): st
     way = g['p'] ? mul(mark, of(g['p'])) / 100n : of((g['a'] ?? g['b'])!),
     at = /^(?:higher|above|over|höher|über|drüber|darüber|teurer)$/iu.test(g['d']!) ? mark + way : mark - way;
   return at > ZERO ? `${g['f']!} at ${text(toStep(m, at))}` : sentence;
+}
+
+/** "Stop one dollar above my entry", "entry minus 2 percent", "5 dollars under the price": which side of it was said, so that is where it goes. */
+const MINE = '(?:(?:the|my|mein(?:e[nmrs]?)?|de[nmr]|die|das) )?',
+  SORT = '(?: (?:trade|position|long|short))?';
+const SUM_OR_SHARE = `(?:(?<p>\\d+(?:[.,]\\d+)?) ?(?:%|percent|prozent)|\\$? ?(?<n>\\d[\\d.,]*\\d|\\d) ?(?:\\$|dollars?|bucks|usd|points?|punkte?)?)`,
+  ENTRY =
+    '(?:entry|entry price|entries|einstieg(?:s(?:preis|kurs)(?:es)?)?|einstand(?:s(?:preis|kurs)(?:es)?)?|buy(?:ing)? price|purchase price|kaufpreis|break ?-?even|where i got in|what i paid)',
+  THE = '(?:(?:my|the|its|current|mein(?:e[mnrs]?)?|de[mnrs]|dem jetzigen|aktuellen|jetzigen|vom|of|von) )*',
+  OVER = '(?:above|over|higher than|over top of|über|oberhalb|höher als)',
+  UNDER = '(?:below|under|beneath|underneath|lower than|unter|unterhalb|tiefer als)',
+  BESIDE = patterned(
+    `(?<!\\p{L})(?<v>(?:falls?|drops?|goes|gets|rises?|climbs?|fällt|steigt|geht) )?(?:(?<w>at|to|bei|auf|zu) )?(?:just )?(?<![\\d.,$])${SUM_OR_SHARE} (?:(?<over>${OVER})|(?<under>${UNDER})) ${THE}(?:(?<e>${ENTRY})|(?<m>price|market(?: price)?|kurs(?:es)?|preis(?:es)?|marktpreis(?:es)?))(?!\\p{L})`,
+    'giu',
+  ),
+  PLUS = patterned(
+    `(?<!\\p{L})(?:(?<w>at|to|bei|auf|zu) )?${THE}(?<e>${ENTRY}) ?(?:(?<over>plus|\\+)|(?<under>minus|[-–](?= ?[\\d$]))) ?${SUM_OR_SHARE}(?![\\d.,]*\\d)(?!\\p{L})`,
+    'giu',
+  );
+const STOPS = patterned('(?<!\\p{L})(?:stopp?s?|sl|stop ?loss)(?!\\p{L})', 'giu'),
+  GOALS = patterned('(?<!\\p{L})(?:targets?|tp|ziel|kursziel|take ?profits?|gewinnziel)(?!\\p{L})', 'giu'),
+  /** Something new is opened: "entry" is then where that goes in. */
+  OPENING = patterned(
+    '(?<!\\p{L})(?:buy|add|open|enter|kauf\\p{L}*|nachkauf\\p{L}*|nachleg\\p{L}*|more|mehr|another|if|when|wenn|falls)(?!\\p{L})|(?<!\\p{L})(?:long|short) (?:\\p{L}+ ){0,2}\\$?\\d|\\d(?: ?(?:x|\\$|dollars?|bucks))? (?:\\p{L}+ )?(?:long|short)(?!\\p{L})',
+    'iu',
+  );
+/** A distance from the price or from where they got in is in the words. */
+export const saysBeside = (sentence: string): boolean => {
+  const said = compileSpokenNumbers(sentence);
+  return said.search(BESIDE) >= 0 || said.search(PLUS) >= 0;
+};
+export function beside(s: Mine, look: Look, all: readonly Market[], sentence: string): string {
+  if (sentence.length > 200 || s.unread || /\?\s*$/.test(sentence)) return sentence;
+  const said = compileSpokenNumbers(sentence);
+  if (said.search(BESIDE) < 0 && said.search(PLUS) < 0) return sentence;
+  if (OPENING.test(said.replace(BESIDE, ' ').replace(PLUS, ' '))) return sentence;
+  const base = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
+    { coins } = take(said, all),
+    names = new Set(coins.flatMap((c) => c.ms.map((m) => base(m.id)))),
+    there = names.size ? s.pos.filter((p) => names.has(base(p.market))) : s.pos;
+  if (there.length !== 1 || coins.length > 1) return sentence;
+  const p = there[0]!,
+    m = look.market(p.market),
+    mark = look.mark(p.market);
+  if (!m || !mark || p.size <= ZERO) return sentence;
+  const of = (x: string): bigint => parse(x.replace(/[.,](?=\d{3}(?!\d))/g, '').replace(',', '.')),
+    put = (...found: unknown[]): string => {
+      const g = found.at(-1) as Record<string, string | undefined>,
+        whole = String(found[0]),
+        from = g['e'] ? div(p.cost, p.size) : mark,
+        way = g['p'] ? mul(from, of(g['p'])) / 100n : of(g['n']!),
+        at = g['over'] ? from + way : from - way;
+      if (at <= ZERO || way >= from / 2n) return whole;
+      const near = toStep(m, at),
+        step = parse(m.priceStep(text(at))),
+        // A stop is never further away than was said.
+        close = p.dir === 1 ? (near < at ? near + step : near) : near > at ? near - step : near,
+        before = said.slice(0, Number(found.at(-3))).toLowerCase(),
+        last = (words: RegExp): number => [...before.matchAll(words)].at(-1)?.index ?? -1,
+        guard = last(STOPS) >= 0 ? last(STOPS) > last(GOALS) : said.search(STOPS) >= 0 && last(GOALS) < 0;
+      return `${g['v'] ? `${g['v']}to` : (g['w'] ?? 'at')} ${text(guard ? close : near)}`;
+    };
+  return said.replace(BESIDE, put).replace(PLUS, put);
+}
+
+/** "Raise my Nvidia by 50 percent", "add 50 percent to my Nvidia": half as many again as there are. */
+const GROWN = patterned(
+  `^(?:please |bitte )?(?:(?:raise|increase|grow|bump(?: up)?|enlarge|erhöh(?:e)?|vergrößer(?:e)?) (?<x>${MINE}${NAMES}${SORT}) (?:by|um) (?<n>\\d+) ?(?:%|percent|prozent)|(?<x2>${MINE}${NAMES}${SORT}) um (?<n2>\\d+) ?(?:%|prozent) (?:erhöhen|vergrößern|aufstocken)|add (?<n3>\\d+) ?(?:%|percent) (?:more )?to (?<x3>${MINE}${NAMES}${SORT}))[\\s.!]*$`,
+  'iu',
+);
+export function grown(s: Mine, all: readonly Market[], sentence: string): string {
+  if (sentence.length > 90 || s.unread || s.coinsUnread) return sentence;
+  const g = GROWN.exec(compileSpokenNumbers(sentence))?.groups,
+    said = g && (g['x'] ?? g['x2'] ?? g['x3'])!;
+  if (!g || !said) return sentence;
+  const base = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
+    ids = new Set(take(said, all).coins.flatMap((c) => c.ms.map((m) => base(m.id)))),
+    p = s.pos.find((one) => ids.has(base(one.market)));
+  if (!p || s.coins.some((c) => ids.has(base(c.market)) && c.amount > ZERO)) return sentence;
+  if ((/short$/iu.test(said) && p.dir === 1) || (/long$/iu.test(said) && p.dir === -1)) return sentence;
+  const more = (p.size * parse((g['n'] ?? g['n2'] ?? g['n3'])!)) / (100n * ONE);
+  return more > ZERO ? `add ${text(more)} ${base(p.market)} to my ${base(p.market)} trade` : sentence;
 }
 
 export function sized(s: Mine, look: Look, all: readonly Market[], sentence: string): string {

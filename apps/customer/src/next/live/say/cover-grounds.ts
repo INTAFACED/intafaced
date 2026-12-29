@@ -11,7 +11,7 @@ import { tallied } from './cover-tally';
 import { oneOfTwo, perhaps } from './cover-meant';
 import { compileSpokenNumbers } from './numbers-spoken';
 import type { Mine, Pos } from './seen';
-import { text, ZERO } from './seen';
+import { parse, text, ZERO } from './seen';
 
 const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
   baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, '');
@@ -211,6 +211,19 @@ function kept(s: Mine, all: readonly Market[], sentence: string, lines: readonly
   return null;
 }
 
+/** "Keep the rest", "die anderen bleiben". */
+const REST_STAYS = w(
+  '(?:keep|leave|lasse?|behalte?) (?:the |die |den )?(?:rest|others?|other ones|anderen)|(?:rest|others?|other ones|anderen) (?:stays?|bleiben|bleibt|can stay|remains?)',
+);
+/** "Down to 5 of them": what has to go, or to come, for that many to be there. */
+const inAll = (s: Mine, line: string): readonly string[] => {
+  const g = /^(close|long|short|buy) exactly ([\d.]+) (\S+)$/.exec(line),
+    there = g && (s.pos.find((p) => p.market === g[3])?.size ?? s.coins.find((c) => c.market === g[3])?.amount);
+  if (!g || !there) return [];
+  const goal = parse(g[2]!)!,
+    off = g[1] === 'close' ? there - goal : goal - there;
+  return off > ZERO ? [`${g[1]!} exactly ${text(off)} ${g[3]!}`] : [];
+};
 export function grounds(s: Mine, all: readonly Market[], sentence: string, right: string, lines: readonly string[]): Against | null {
   // As it was typed, and with its slips put right.
   const put = `${sentence} ${right}`,
@@ -428,6 +441,19 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
       words: `Only close it, or turn it round to a ${was.dir === 1 ? 'short' : 'long'} of the same size?`,
       next: [`flip ${was.market}`, lines[0]!],
     };
+  // "Close the Nvidia long, go long again with 300": it ends whole, and something new comes after it.
+  const ended = lines.length === 1 ? /^close (?:\$[\d.]+ |[\d.]+% )?(\S+-PERP)$/.exec(lines[0]!)?.[1] : undefined,
+    before = ended && s.pos.find((p) => p.market === ended);
+  if (
+    before &&
+    w(
+      '(?:go(?:ing)?|get|open|turn|then|dann|back|wieder|danach|neu(?:er|en)?|new) (?:(?:back|in|into|again|a|an|new|straight|wieder|einen|neuen) ){0,3}(?:long|short)(?! term)|(?:long|short) (?:again|instead|stattdessen|wieder|gehen)',
+    ).test(sentence)
+  )
+    return {
+      words: `Your ${baseOf(before.market)} trade is ${before.dir === 1 ? 'long' : 'short'}. Close all of it, or turn it round? Something new can come after that.`,
+      next: [`close ${before.market}`, `flip ${before.market}`],
+    };
   // "Move 200 from my cash into my Ether trade": what comes out of the cash closes nothing.
   const outOf = /^close \$([\d.]+) (\S+-PERP)$/.exec(lines.length === 1 ? lines[0]! : '');
   if (outOf && FROM_CASH.test(sentence))
@@ -490,7 +516,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   if (pulled) {
     const name = NAMED.exec(sentence)?.[0];
     // "Keep the Hype order, the rest can go."
-    if (name && s.orders.length > 1 && w('rest|others?|other ones|everything else|anderen?|übrigen').test(sentence)) return { words: 'Which orders should go?', next: s.orders.slice(0, 4).map((o) => `cancel ${o.market}`) }; // prettier-ignore
+    if (name && s.orders.length > 1 && w('rest|others?|other ones|everything else|anderen?|übrigen').test(sentence) && !REST_STAYS.test(sentence)) return { words: 'Which orders should go?', next: s.orders.slice(0, 4).map((o) => `cancel ${o.market}`) }; // prettier-ignore
     // "Sell Hype now instead of waiting": the order goes, and something has to happen too.
     if (
       w('now|right away|immediately|jetzt|sofort|gleich').test(sentence) &&
@@ -505,6 +531,8 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
     whose = count && baseOf((count[3] ?? count[4] ?? count[7])!);
   if (
     count &&
+    // Half of it away leaves the other half: both come to the same.
+    inAll(s, lines[0]!)[0] !== lines[0] &&
     [...s.pos, ...s.coins].some((p) => baseOf(p.market) === whose) &&
     patterned(
       `(?<!\\p{L})(?:to|auf|at) (?:(?:just|only|nur|noch|about|a total of|insgesamt|etwa) )*\\$?${figure!.replace('.', '[.,]')}(?![\\d]|[.,]\\d)`,
@@ -514,7 +542,10 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
       'get|bring\\p{L}*|make|rais\\p{L}*|increas\\p{L}*|reduc\\p{L}*|cut|trim|lower|grow|round|up|down|top|\\p{L}*reduzier\\p{L}*|verkleiner\\p{L}*|erhöh\\p{L}*|\\p{L}*stock\\p{L}*|runter\\p{L}*|hoch\\p{L}*|vergrößer\\p{L}*|position|trade',
     ).test(sentence)
   )
-    return { words: `${figure!} of it${count[1] === 'close' ? ' away' : ' more'}, or ${figure!} in all afterwards?`, next: [lines[0]!] };
+    return {
+      words: `${figure!} of it${count[1] === 'close' ? ' away' : ' more'}, or ${figure!} in all afterwards?`,
+      next: [lines[0]!, ...inAll(s, lines[0]!)],
+    };
   // "Gold margin 50 instead of 36": as much as there is to be behind it.
   const behind = lines.length === 1 ? /^(add|remove) \$([\d.]+) margin /.exec(lines[0]!) : null,
     sum = behind?.[2]!.replace('.', '[.,]');

@@ -318,9 +318,23 @@ export function factOf(s: Mine, look: Look, all: readonly Market[], asked: strin
   // "Wie viel Link hab ich": the coin, by its longer name.
   const sentence = asked
     .replace(/(?<=(?<!\p{L})(?:wie ?viele?|how (?:many|much)|my|meine?) )link(?!\p{L})/iu, 'Chainlink')
+    // "My Bitcoin trade, how's it look", "how much did I put in", "wie viel kann ich noch handeln".
+    .replace(
+      /^\W*((?:my|mein\p{L}*) [\p{L} ]{2,40}?), ?(how(?:['’]?s| is)|wie) (?:it|he|she|that|steht er|läuft er|steht es|läuft es)(?: (?:look|looking|doing|going|do))?\W*$/iu,
+      (_, x: string, h: string) => (/^wie/i.test(h) ? `wie läuft ${x}` : `how is ${x} doing`),
+    )
+    .replace(/(?<=how much )(?:did i|have i|i(?:['’]ve)?) put in(?: so far| already| myself)?(?=\W*$)/iu, 'of my own money is in it')
+    .replace(/kann ich (?:noch |gerade |jetzt )*(?:handeln|traden|einsetzen)(?=\W*$)/iu, 'hab ich noch frei')
     // "The price of Brent versus oil": both prices.
     .replace(/(?<=(?<!\p{L})(?:price|preis|kurs)(?!\p{L}).*) (?:vs\.?|versus|compared (?:to|with)) /iu, ' and ');
   if (!mayBePlain(sentence) || RUNNING_COST.test(sentence)) return null;
+  // "How does leverage work", "was bedeutet Funding": how something works is no question about their account.
+  if (
+    /^\W*(?:how (?:does|do) .* work|what does .* mean|what(?:['’]?s| is) (?:the difference between .*|(?:a |an )?(?:leverage|margin|perp(?:etual)?|spot|stop loss|liquidation|limit order))|wie funktionier\p{L}* .*|was (?:bedeutet|heißt) .*|was ist (?:der unterschied .*|(?:ein(?:e|en)? )?(?:hebel|margin|perp|spot|stop ?loss|liquidation|limit ?order)))\W*$/iu.test(
+      sentence,
+    )
+  )
+    return null;
   // "Is there any way to get the long down to 2x" wants it done.
   if (/(?<!\p{L})(?:any|a) (?:way|chance) (?:of|to|you|i|we)(?!\p{L})/iu.test(sentence)) return null;
   const t = asPlain(sentence);
@@ -357,6 +371,31 @@ export function factOf(s: Mine, look: Look, all: readonly Market[], asked: strin
       "price\\w*|pric(?:y|ier)|preis\\w*|goldpreis|kurs|kostet|kosten|cost|trading|trades? at|teu(?:er|rer)|expensive|cheap\\w*|billig\\w*|above|below|over|under|über|unter|wo (?:\\S+ ){0,2}steht|where(?:'s| is| are)?(?: \\S+){1,5} (?:at|now|today|sitting|trading)|what(?:'s| is|s)(?: \\S+){1,4} at|an ounce|a barrel|unze|fass|wert|worth",
     );
 
+  // "Am I winning", "how's my Bitcoin trade look", "how much of my own money is in my trades".
+  const low = sentence.toLowerCase().replace(/[’‘`´]/g, "'"),
+    mineIn =
+      !has('coins?|münzen|spot') &&
+      /(?:(?:how much|wie ?viel).*(?:did i put in|have i put in|is tied up|(?:my )?own money|money do i have in|money (?:is )?in (?:my )?(?:open )?(?:trades|positions)|margin (?:is|am|do) .*us|eingesetzt|eigenes geld|geld (?:steckt|liegt|ist) in|steckt in))(?!\p{L})/u.test(
+        low,
+      );
+  if (open && s.pos.length && mineIn && !(named.length && !held.every(Boolean))) {
+    const those = named.length ? held.flatMap((p) => (p ? [p] : [])) : s.pos,
+      each1 = those.map((p) => {
+        const at = look.mark(p.market);
+        return p.iso ?? (at && p.lev > ZERO ? div(mul(p.size, at), p.lev) : null);
+      });
+    if (those.length === 1) return own(statusOf(x, those[0]!));
+    if (each1.every((v) => v !== null)) {
+      const sum = each1.reduce<Amount>((a, v) => a + v!, ZERO),
+        parts = those.map((p, i) => `${trade(x, p)} ${cash(x, each1[i]!)}`).join(', ');
+      return own(
+        x.de
+          ? `In deinen ${those.length} offenen Trades stecken zusammen ${cash(x, sum)} von deinem Geld: ${parts}.`
+          : `${cash(x, sum)} of your own money is in your ${those.length} open trades: ${parts}.`,
+      );
+    }
+  }
+  if (open && !named.length && s.pos.length && /^\W*(?:so |and |und |hey |also )*(?:am i|are we|bin ich|sind wir) (?:currently |gerade |overall |even |insgesamt |still |noch )*(?:winning|losing|ahead|behind|green|red|in (?:the )?(?:green|red|black|profit|plus)|im (?:grünen|roten|plus|minus)|vorne|hinten)(?!\p{L})/u.test(low)) return own(s.pos.length === 1 ? statusOf(x, s.pos[0]!) : together(x, s.pos, 'all')); // prettier-ignore
   // "What's my whole account worth, open positions included": all of it, which `facts-more.ts` adds up.
   if (!named.length && has('(?:whole|entire|total|ganzes?|gesamtes?) (?:account|konto|portfolio|depot)') && has('worth|wert')) return null;
   // "Which of my open trades is making the most money": the one that is furthest up, and never the largest.
