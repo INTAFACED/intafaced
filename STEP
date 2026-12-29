@@ -1,9 +1,8 @@
-await page.getByRole('tab',{name:'Closed trades'}).or(page.getByRole('button',{name:'Closed trades'})).or(page.getByText('Closed trades',{exact:true})).first().click(); await page.waitForTimeout(3000);
-await t.snap('11-closedtrades');
-const b = page.locator('.pictureWord');
-print('words', await b.count());
-await b.first().click(); await page.waitForTimeout(4000);
-await t.snap('12-picture');
-await page.getByRole('switch',{name:'With dollars'}).or(page.getByLabel('With dollars')).first().click(); await page.waitForTimeout(2500);
-await t.snap('13-picture-dollars');
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+const bad = async(n)=>{const x=(await page.locator('body').innerText()).split('\n').filter(l=>/didn.t load|couldn.t|can.t be read|something went wrong|unavailable|not loaded|NaN|undefined/i.test(l)); print(n, page.url().replace(/^https?:\/\/[^/]+/,''), x.slice(0,6));};
+await t.go('/money'); await page.waitForTimeout(4000); await t.snap('14-money'); await bad('money');
+print(await t.out(500));
+await page.waitForTimeout(2000); await t.snap('15-out');
+print(await t.back());
+await page.waitForTimeout(2000); await t.snap('16-back'); await bad('money after');
 print(__logs);
