@@ -1,3 +1,0 @@
-const p = await open('phone');
-await p.ask('Corning');
-await p.snap('corning-c');
