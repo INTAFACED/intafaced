@@ -1,311 +1,454 @@
-// Matched SAME-RUNNER Three-Way A (4d6aaa7d01) vs B (62c5b8b0b5) vs C (HEAD) Mission #4 benchmark.
-// Tests BOTH:
-//   (1) VALID MATCHED heavy account: 10,000 fills forming 5,000 real buy->sell round trips within each of 10 markets + 1,000 waiting open orders.
-//   (2) Legacy comparability stress fixture (original bench47.js 5 open-only / 5 close-only markets) on B vs C.
-// Uses exact time.mjs EventTiming (`event` durationThreshold 16) for press response + longtask/frame probes.
+// Full 31-action (93-press) paired same-runner benchmark of main (325da112be) vs Exp2 (non-overlapping read/write phasing stack)
+// Uses exact screens.mjs steps and time.mjs EventTiming + MutationObserver STILL=400ms.
 const fs = await import('node:fs');
 const os = await import('node:os');
 const path = await import('node:path');
 const { spawnSync } = await import('node:child_process');
 const { pathToFileURL } = await import('node:url');
 const { chromium } = await import('@playwright/test');
-const { believes, openBrowser, readRecording, replay } = await import(pathToFileURL(path.resolve('apps/customer/speed/replay.mjs')).href);
-const { press, SIZES } = await import(pathToFileURL(path.resolve('apps/customer/speed/screens.mjs')).href);
+const { believes, livePrices, openBrowser, readRecording, replay } = await import(pathToFileURL(path.resolve('apps/customer/speed/replay.mjs')).href);
+const { press, SCREENS, SIZES } = await import(pathToFileURL(path.resolve('apps/customer/speed/screens.mjs')).href);
 
 const outDir = kit.here.out;
-const shaC = kit.here.sha;
-const shaB = '62c5b8b0b5b0341424c89467bd19e421c95c89fb';
-const shaA = '4d6aaa7d016a01bfde6f32490663e543bbb3e991';
 const cpu = os.cpus()[0]?.model ?? 'unknown';
 const dist = path.resolve('apps/customer/dist');
-print(`ABC_M4_HOST C=${shaC.slice(0, 10)} B=${shaB.slice(0, 10)} A=${shaA.slice(0, 10)} cpu="${cpu}" cores=${os.cpus().length}`);
+print(`EXP2_ALL93_HOST cpu="${cpu}" base=${kit.here.sha.slice(0, 10)}`);
 
 function runSync(cmd, args) {
   const r = spawnSync(cmd, args, { stdio: 'pipe', encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}): ${(r.stderr || '').slice(-500)}`);
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}):\n${(r.stderr || '').slice(-800)}`);
+}
+function patchReplace(relPath, target, replacement) {
+  const full = path.resolve(relPath);
+  const src = fs.readFileSync(full, 'utf8');
+  if (!src.includes(target)) throw new Error(`Target not found in ${relPath}`);
+  fs.writeFileSync(full, src.replace(target, replacement));
 }
 
-const distC = '/tmp/abc4-dist-C';
-const distB = '/tmp/abc4-dist-B';
-const distA = '/tmp/abc4-dist-A';
-for (const d of [distC, distB, distA]) fs.rmSync(d, { recursive: true, force: true });
-fs.cpSync(dist, distC, { recursive: true });
-for (const [label, sha, target] of [['B', shaB, distB], ['A', shaA, distA]]) {
-  const t0 = Date.now();
-  runSync('git', ['fetch', '--depth=1', 'origin', sha]);
-  runSync('git', ['checkout', '-f', sha]);
-  runSync('pnpm', ['--filter', '@intafaced/customer', 'build']);
-  fs.cpSync(dist, target, { recursive: true });
-  print(`Built ${label} (${sha.slice(0, 10)}) in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
-}
+const baseDir = '/tmp/a93-base', expDir = '/tmp/a93-exp2';
+fs.rmSync(baseDir, { recursive: true, force: true });
+fs.rmSync(expDir, { recursive: true, force: true });
+fs.cpSync(dist, baseDir, { recursive: true });
 
-function buildHeavyRecording(validRoundTrips) {
-  const rec = readRecording();
-  const baseAt = rec.at;
-  const markets = [
-    ['BTC-PERP', 49300, '0.02'],
-    ['ETH-PERP', 1580, '0.5'],
-    ['SOL-PERP', 60.2, '8'],
-    ['HYPE-PERP', 24.5, '6'],
-    ['XRP-PERP', 2.15, '120'],
-    ['S-PERP', 0.55, '200'],
-    ['NEAR-PERP', 4.1, '50'],
-    ['TAO-PERP', 380, '0.4'],
-    ['ZEC-PERP', 48, '4'],
-    ['ARB-PERP', 0.72, '150'],
-  ];
-
-  const fillsKey = Object.keys(rec.answers).find((k) => k.startsWith('GET /api/v1/venue/fills?'));
-  if (fillsKey) {
-    const template = rec.answers[fillsKey];
-    const fills = [];
-    const spanMs = 30 * 24 * 3600 * 1000; // 30 days so all 5,000 trades land inside the 5-week Activity calendar
-    for (let i = 0; i < 10_000; i++) {
-      // validRoundTrips: consecutive pairs (2k, 2k+1) share the SAME market: 2k opens 0 -> amt, 2k+1 closes amt -> 0
-      const mIdx = validRoundTrips ? Math.floor(i / 2) % markets.length : i % markets.length;
-      const [symbol, basePx, amt] = markets[mIdx];
-      const isClose = i % 2 === 1;
-      const t = baseAt - spanMs + Math.floor((i / 10_000) * (spanMs - 60_000));
-      const px = (basePx * (1 + (((i * 37) % 100) - 50) * 0.0004)).toFixed(basePx < 10 ? 4 : 2);
-      const pnl = isClose ? ((((i * 19) % 200) - 95) * 0.35).toFixed(4) : null;
-      fills.push({
-        fillId: `heavy:${validRoundTrips ? 'rt' : 'leg'}:${i + 1}`,
-        venueClientOrderId: `0x30000000000000000000000000${String(i + 1).padStart(6, '0')}`,
-        symbol,
-        side: isClose ? 'sell' : 'buy',
-        price: px,
-        amount: amt,
-        role: i % 3 === 0 ? 'maker' : 'taker',
-        venueFee: '0.125000',
-        builderFee: '0.015000',
-        feeAsset: 'USDC',
-        realisedPnl: pnl,
-        filledAt: new Date(t).toISOString(),
-        positionBefore: isClose ? amt : '0',
-        origin: isClose && i % 7 === 0 ? 'stop' : 'user',
-      });
-    }
-    template.body = { ...template.body, value: fills };
+// Apply exact Exp2 patch (parts.tsx + below.tsx + stays.ts + desk-way.ts + chart/loop.ts + chart/stage.ts)
+{
+  const rel = 'apps/customer/src/next/ui/glass/parts.tsx';
+  patchReplace(rel, `import { flushSync } from 'react-dom';\n`, '');
+  patchReplace(
+    rel,
+    `export function Lens<T extends string>({`,
+    `type LensPlace = { x: number; y: number; w: number; h: number } | null;
+type LensEntry = { read(): LensPlace; commit(to: LensPlace): void };
+const lensObservers = new WeakMap<typeof ResizeObserver, { ro: ResizeObserver; map: Map<Element, LensEntry> }>();
+function watchLens(el: HTMLElement, entry: LensEntry): () => void {
+  const RO = (el.ownerDocument.defaultView ?? window).ResizeObserver;
+  let shared = lensObservers.get(RO);
+  if (!shared) {
+    const map = new Map<Element, LensEntry>();
+    const ro = new RO((entries) => {
+      const pending: [LensEntry, LensPlace][] = [];
+      if (entries?.length) {
+        for (const one of entries) {
+          const item = map.get(one.target);
+          if (item) pending.push([item, item.read()]);
+        }
+      } else {
+        for (const item of map.values()) pending.push([item, item.read()]);
+      }
+      for (const [item, to] of pending) item.commit(to);
+    });
+    shared = { ro, map };
+    lensObservers.set(RO, shared);
   }
-
-  const openKey = Object.keys(rec.answers).find((k) => k.startsWith('GET /api/v1/venue/orders/open?'));
-  if (openKey) {
-    const template = rec.answers[openKey];
-    const orders = [];
-    for (let i = 0; i < 1_000; i++) {
-      const [symbol, basePx, amt] = markets[i % markets.length];
-      const isStop = i % 3 === 0;
-      const isTp = i % 3 === 1;
-      const side = isStop || isTp ? 'sell' : i % 2 === 0 ? 'buy' : 'sell';
-      const factor = side === 'buy' ? 0.85 - (i % 50) * 0.002 : 1.05 + (i % 50) * 0.002;
-      const px = (basePx * factor).toFixed(basePx < 10 ? 4 : 2);
-      orders.push({
-        venueOrderId: `heavy-ord-1-${i + 1}`,
-        venueClientOrderId: `0x40000000000000000000000000${String(i + 1).padStart(6, '0')}`,
-        symbol,
-        side,
-        type: isStop || isTp ? 'market' : 'limit',
-        timeInForce: isStop || isTp ? 'IOC' : 'GTC',
-        price: px,
-        amount: amt,
-        filled: '0',
-        remaining: amt,
-        averagePrice: null,
-        status: 'open',
-        locked: isStop || isTp ? '0' : '5.00',
-        lockedAsset: 'USDC',
-        reduceOnly: isStop || isTp,
-        cancelReason: null,
-        origin: isStop ? 'stop' : isTp ? 'take_profit' : 'user',
-        originRef: null,
-        trigger: isStop || isTp ? { price: px, source: 'mark', role: isStop ? 'stop_loss' : 'take_profit', state: 'waiting', triggeredAt: null, failure: null } : null,
-        parentClientOrderId: null,
-        label: null,
-      });
-    }
-    template.body = { ...template.body, value: orders };
-  }
-  return rec;
+  shared.map.set(el, entry);
+  shared.ro.observe(el);
+  return () => {
+    shared!.map.delete(el);
+    shared!.ro.unobserve?.(el);
+  };
 }
 
-function initProbe() {
+export function Lens<T extends string>({`,
+  );
+  patchReplace(
+    rel,
+    `  const box = useRef<HTMLDivElement>(null),
+    [at, put] = useState<{ x: number; y: number; w: number; h: number } | null>(null),
+    /** What was put last. */ lies = useRef(at),
+    was = useRef<number | null>(null),`,
+    `  const box = useRef<HTMLDivElement>(null),
+    plateRef = useRef<HTMLElement>(null),
+    /** What was put last. */ lies = useRef<LensPlace>(null),
+    was = useRef<number | null>(null),`,
+  );
+  patchReplace(
+    rel,
+    `  // The observer is told once by itself, after the page was laid out and before it is painted: asked there, the place costs no layout of its own, and the plate lies right in that very picture.
+  useLayoutEffect(() => {
+    const b = box.current!,
+      o = new (b.ownerDocument.defaultView ?? window).ResizeObserver(() => {
+        const el = b.querySelector<HTMLElement>('[aria-selected=true]'),
+          B = b.getBoundingClientRect(),
+          k = B.width / (parseFloat(getComputedStyle(b).width) || B.width) || 1,
+          r = el?.getBoundingClientRect(),
+          to = r ? { x: (r.x - B.x) / k, y: (r.y - B.y) / k, w: r.width / k, h: r.height / k } : null,
+          is = lies.current;
+        if (is === to || (is && to && is.x === to.x && is.y === to.y && is.w === to.w && is.h === to.h)) return;
+        lies.current = to;
+        flushSync(() => put(to));
+      });
+    o.observe(b);
+    return () => o.disconnect();
+  }, [on, of.length]);
+  const first = was.current === null;
+  if (at) was.current = 1;
+  return (
+    <div className={\`lens\${tall ? ' tall' : ''}\`} role="tablist" aria-label={label} data-on={on ?? undefined} ref={box}>
+      {at ? (
+        <i className={first ? 'still' : ''} style={{ transform: \`translate(\${at.x}px,\${at.y}px)\`, width: at.w, height: at.h }} />
+      ) : null}`,
+    `  useLayoutEffect(() => {
+    const b = box.current!;
+    return watchLens(b, {
+      read: () => {
+        const el = b.querySelector<HTMLElement>('[aria-selected=true]'),
+          B = b.getBoundingClientRect(),
+          k = B.width / (parseFloat(getComputedStyle(b).width) || B.width) || 1,
+          r = el?.getBoundingClientRect();
+        return r ? { x: (r.x - B.x) / k, y: (r.y - B.y) / k, w: r.width / k, h: r.height / k } : null;
+      },
+      commit: (to) => {
+        const is = lies.current;
+        if (is === to || (is && to && is.x === to.x && is.y === to.y && is.w === to.w && is.h === to.h)) return;
+        lies.current = to;
+        const p = plateRef.current;
+        if (!p) return;
+        if (!to) { p.style.display = 'none'; return; }
+        if (was.current === null) { p.className = 'still'; was.current = 1; } else if (p.className) { p.className = ''; }
+        p.style.display = '';
+        p.style.transform = \`translate(\${to.x}px,\${to.y}px)\`;
+        p.style.width = \`\${to.w}px\`;
+        p.style.height = \`\${to.h}px\`;
+      },
+    });
+  }, [on, of.length]);
+  return (
+    <div className={\`lens\${tall ? ' tall' : ''}\`} role="tablist" aria-label={label} data-on={on ?? undefined} ref={box}>
+      <i ref={plateRef} className="still" style={{ display: 'none' }} />`,
+  );
+  patchReplace(
+    'apps/customer/src/next/ui/glass/below.tsx',
+    `    look();
+    const sizes = new ResizeObserver(look);
+    sizes.observe(list);`,
+    `    const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(look) : null;
+    if (sizes) sizes.observe(list);
+    else look();`,
+  );
+  patchReplace('apps/customer/src/next/ui/glass/below.tsx', `      sizes.disconnect();`, `      sizes?.disconnect();`);
+  patchReplace(
+    'apps/customer/src/next/enter/stays.ts',
+    `    before = new Set(document.querySelectorAll(HIDDEN)),`,
+    `    before = (() => {
+      const s = new Set<Element>(desk.querySelectorAll(HIDDEN));
+      for (let el: HTMLElement | null = desk; el; el = el.parentElement) if (el.style.display === 'none') s.add(el);
+      return s;
+    })(),`,
+  );
+  patchReplace(
+    'apps/customer/src/next/desk-way.ts',
+    `  /** Less movement is asked for: nothing is drawn. */
+  calm: boolean;
+}`,
+    `  calm: boolean;
+  needsMeasure?: boolean;
+  needsHomePrep?: boolean;
+}`,
+  );
+  patchReplace(
+    'apps/customer/src/next/desk-way.ts',
+    `    } else {
+      one.shown += 1;`,
+    `    } else {
+      if (one.needsMeasure) {
+        one.needsMeasure = false;
+        const { x, y, w, h } = one.stage.door, k = one.stage.k;
+        const stage = stands() ? measure(document, 1, k, canvas.width, canvas.height, { x: x / k, y: y / k, w: w / k, h: h / k }) : null;
+        if (stage) one.stage = stage;
+      }
+      if (one.needsHomePrep) {
+        one.needsHomePrep = false;
+        homeRests();
+        one.stage = { ...one.stage, door: bare(door()).door };
+      }
+      one.shown += 1;`,
+  );
+  patchReplace(
+    'apps/customer/src/next/desk-way.ts',
+    `      if (to === 'out') {
+        homeRests();
+        desk ??= stay?.() ?? null;
+        const at = door(),
+          home = bare(at).door;
+        // Its files were let go, or another room stands there: nothing is left that could be folded away.
+        if (!desk || !left) {
+          end();
+          return true;
+        }
+        Object.assign(run, { desk, stage: { ...left, door: home } });
+        if (there) run.holds = { there, since: performance.now() };
+      }
+      paintedAt = performance.now();
+      run.last = paintedAt;
+      run.until = Math.max(run.until, paintedAt + least);
+      if (to === 'in') {
+        const stage = stands() ? measure(document, 1, k, canvas.width, canvas.height, atDoor) : null;
+        if (stage) run.stage = stage;
+        else run.waits = paintedAt;
+      }`,
+    `      if (to === 'out') {
+        desk ??= stay?.() ?? null;
+        if (!desk || !left) { end(); return true; }
+        Object.assign(run, { desk, stage: left, needsHomePrep: true });
+        if (there) run.holds = { there, since: performance.now() };
+      }
+      paintedAt = performance.now();
+      run.last = paintedAt;
+      run.until = Math.max(run.until, paintedAt + least);
+      if (to === 'in') {
+        if (stands()) run.needsMeasure = true;
+        else run.waits = paintedAt;
+      }`,
+  );
+  patchReplace(
+    'apps/customer/src/next/ui/desk/chart/loop.ts',
+    `export interface Drawn {
+  /** True: draw me again in the next frame. */
+  frame(now: number): boolean;
+}`,
+    `export interface Drawn {
+  read?(): void;
+  frame(now: number): boolean;
+}`,
+  );
+  patchReplace(
+    'apps/customer/src/next/ui/desk/chart/loop.ts',
+    `    for (const one of these) if (one.frame(now)) clock.waiting.add(one);`,
+    `    for (const one of these) one.read?.();
+    for (const one of these) if (one.frame(now)) clock.waiting.add(one);`,
+  );
+  patchReplace(
+    'apps/customer/src/next/ui/desk/chart/stage.ts',
+    `  // ---------------------------------------------------------------- a frame
+
+  frame(now: number): boolean {
+    const passed = Math.max(1, Math.min(64, now - this.last || 16)); // another window has another clock: time never runs backwards
+    this.last = now;
+    const dpr = sharpOf(this.host.ownerDocument.defaultView ?? window);
+    if (this.needMeasure || dpr !== this.dpr) {
+      // Its box stands nowhere yet: a glide ends without a word from the ResizeObserver, so it is measured once now and again when the box stands.
+      const glides = !!this.host.closest('.box')?.getAnimations?.().length;
+      if (!glides || !this.glides || this.host.clientWidth !== this.w || this.host.clientHeight !== this.h || dpr !== this.dpr)
+        this.measure(glides);
+      this.needMeasure = this.glides = glides;
+    } else {
+      this.updateGutter();
+    }`,
+    `  // ---------------------------------------------------------------- a frame
+
+  private prefetched: { glides: boolean; small: boolean; w: number; h: number; d: number; box: DOMRectReadOnly } | null = null;
+  read(): void {
+    this.prefetched = null;
+    const dpr = sharpOf(this.host.ownerDocument.defaultView ?? window);
+    if (!this.needMeasure && dpr === this.dpr) return;
+    const glides = !!this.host.closest('.box')?.getAnimations?.().length;
+    const w = this.host.clientWidth, h = this.host.clientHeight;
+    if (!glides || !this.glides || w !== this.w || h !== this.h || dpr !== this.dpr) {
+      const desk = this.host.closest('.summit'),
+        small = !!desk && (desk.classList.contains('in-around') || !!desk.getAnimations?.().length);
+      this.prefetched = { glides, small, w, h, d: dpr, box: boxOf(this.host) };
+    } else {
+      this.prefetched = { glides, small: false, w, h, d: dpr, box: new DOMRectReadOnly(0, 0, w, h) };
+    }
+  }
+  frame(now: number): boolean {
+    const passed = Math.max(1, Math.min(64, now - this.last || 16));
+    this.last = now;
+    const pre = this.prefetched;
+    this.prefetched = null;
+    const dpr = pre ? pre.d : sharpOf(this.host.ownerDocument.defaultView ?? window);
+    if (this.needMeasure || dpr !== this.dpr) {
+      const glides = pre ? pre.glides : !!this.host.closest('.box')?.getAnimations?.().length;
+      if (!glides || !this.glides || (pre ? pre.w : this.host.clientWidth) !== this.w || (pre ? pre.h : this.host.clientHeight) !== this.h || dpr !== this.dpr)
+        this.measure(glides, pre ?? undefined);
+      this.needMeasure = this.glides = glides;
+    } else {
+      this.updateGutter();
+    }`,
+  );
+  patchReplace(
+    'apps/customer/src/next/ui/desk/chart/stage.ts',
+    `  /** \`glides\`: its box is on the way to its place (\`glide\`), and the browser shows it moved and stretched. Only its own pixels say its size. */
+  private measure(moves: boolean): void {
+    // The same where the whole desk is shown smaller, or grows out of that (\`ui/around/grow.ts\`). Nobody says when it stands, so the next picture asks again.
+    const desk = this.host.closest('.summit'),
+      small = !!desk && (desk.classList.contains('in-around') || !!desk.getAnimations?.().length),
+      glides = moves || small;
+    if (small)
+      this.win.requestAnimationFrame(() => {
+        if (!this.attached) return;
+        this.needMeasure = true;
+        wake(this, this.win);
+      });
+    const w = this.host.clientWidth,
+      h = this.host.clientHeight,
+      d = sharpOf(this.host.ownerDocument.defaultView ?? window);
+    // Every pixel of the sheet is one of the screen: the sheet is a whole number of them and lies on them, whatever size the page has.
+    const box = boxOf(this.host),`,
+    `  private measure(moves: boolean, pre?: { small: boolean; w: number; h: number; d: number; box: DOMRectReadOnly }): void {
+    const small = pre
+        ? pre.small
+        : (() => {
+            const desk = this.host.closest('.summit');
+            return !!desk && (desk.classList.contains('in-around') || !!desk.getAnimations?.().length);
+          })(),
+      glides = moves || small;
+    if (small)
+      this.win.requestAnimationFrame(() => {
+        if (!this.attached) return;
+        this.needMeasure = true;
+        wake(this, this.win);
+      });
+    const w = pre ? pre.w : this.host.clientWidth,
+      h = pre ? pre.h : this.host.clientHeight,
+      d = pre ? pre.d : sharpOf(this.host.ownerDocument.defaultView ?? window);
+    const box = pre ? pre.box : boxOf(this.host),`,
+  );
+}
+
+const t0 = Date.now();
+runSync('pnpm', ['--filter', '@intafaced/customer', 'build']);
+fs.cpSync(dist, expDir, { recursive: true });
+print(`Built exp2 in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+
+function initMonitor() {
   for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
     if (kind) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
-  const p = (window.__m4 = { active: false, last: 0, maxFrame: 0, longTasks: [], at: null, answered: 0, rafAfter: null, changed: [] });
-  const loop = (now) => {
-    if (p.active && p.last > 0) p.maxFrame = Math.max(p.maxFrame, now - p.last);
-    if (p.at !== null && p.rafAfter === null && now >= p.at) p.rafAfter = now - p.at;
-    p.last = now;
-    requestAnimationFrame(loop);
+  const hand = (window.__m = { from: 0, at: null, answered: 0, rafAfter: null, changed: [] });
+  const tick = (now) => {
+    if (hand.at !== null && hand.rafAfter === null && now >= hand.at) hand.rafAfter = now - hand.at;
+    requestAnimationFrame(tick);
   };
-  requestAnimationFrame(loop);
+  requestAnimationFrame(tick);
   for (const kind of ['pointerdown', 'keydown'])
-    addEventListener(kind, (e) => { if (p.active && p.at === null) p.at = e.timeStamp; }, true);
+    addEventListener(kind, (e) => { if (hand.at === null) hand.at = e.timeStamp; }, true);
   try {
-    new PerformanceObserver((l) => {
-      for (const e of l.getEntries()) if (p.active && p.at !== null && e.startTime >= p.at) p.answered = Math.max(p.answered, e.duration);
+    new PerformanceObserver((list) => {
+      for (const one of list.getEntries()) {
+        if (hand.at !== null && one.startTime >= hand.at) hand.answered = Math.max(hand.answered, one.duration);
+      }
     }).observe({ type: 'event', durationThreshold: 16 });
   } catch {}
-  try {
-    new PerformanceObserver((l) => {
-      for (const e of l.getEntries()) if (p.active) p.longTasks.push(Math.round(e.duration));
-    }).observe({ type: 'longtask' });
-  } catch {}
-  new MutationObserver(() => { if (p.active && p.at !== null) p.changed.push(performance.now()); }).observe(document, { childList: true, characterData: true, subtree: true });
+  new MutationObserver(() => { if (hand.at !== null) hand.changed.push(performance.now()); }).observe(document, { childList: true, characterData: true, subtree: true });
 }
 
-const recValid = buildHeavyRecording(true);
-const recLegacy = buildHeavyRecording(false);
+const rec = readRecording();
 const browser = await openBrowser(chromium, { args: believes() });
+const GROUPS = [
+  ['laptop', 'home'],
+  ['laptop', 'desk'],
+  ['phone', 'home'],
+];
 
-async function measureHeavy(distDir, recObj, label) {
-  const out = {};
-  const server = await replay({ dist: distDir, recording: recObj, now: Date.now, wait: 10 });
-  const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
-  try {
-    // 1. Laptop Desk (10k fills + 1k orders)
-    {
-      const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
-      const page = await ctx.newPage();
-      const cdp = await ctx.newCDPSession(page);
-      await cdp.send('Performance.enable');
-      await page.addInitScript(initProbe);
-
+async function runAll31(distDir) {
+  const rows = {};
+  for (const [sizeKey, name] of GROUPS) {
+    const screen = SCREENS[sizeKey].find((s) => s.name === name);
+    const standsRx = screen.stands.map((s) => s.source);
+    const server = await replay({ dist: distDir, recording: rec, now: Date.now, wait: 40 });
+    const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
+    const ctx = await browser.newContext({ ...SIZES[sizeKey], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+    const page = await ctx.newPage();
+    const prices = livePrices(page, rec, Date.now);
+    await prices.ready;
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send('Performance.enable');
+    await page.addInitScript(initMonitor);
+    await page.goto(screen.path, { waitUntil: 'commit' });
+    await page.waitForFunction((rxs) => rxs.every((r) => new RegExp(r).test(document.body?.innerText ?? '')), standsRx, { timeout: 30_000 });
+    await page.waitForTimeout(2600);
+    for (const step of screen.presses ?? []) {
+      const id = `${sizeKey} ${name}: ${step[0]}`;
+      for (const kind of ['marks', 'book', 'trades']) prices.next(kind);
+      await page.waitForTimeout(150);
       const m0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-      await page.goto('/trade/futures', { waitUntil: 'commit' });
-      await page.evaluate(() => Object.assign(window.__m4, { active: true, last: 0, maxFrame: 0, longTasks: [] }));
-      await page.waitForSelector('.summit .panel', { timeout: 25_000 });
-      await page.waitForTimeout(1800);
+      await page.evaluate(() => Object.assign(window.__m, { from: performance.now(), at: null, answered: 0, rafAfter: null, changed: [] }));
+      const ok = await press(page, step, sizeKey);
+      await page.waitForFunction(() => {
+        const h = window.__m;
+        const base = h.at ?? h.from;
+        const elapsed = performance.now() - base;
+        if (elapsed < 450) return false;
+        if (elapsed >= 2000) return true;
+        const last = h.changed.length ? h.changed[h.changed.length - 1] : base;
+        return performance.now() - last >= 400;
+      }, undefined, { polling: 40, timeout: 4000 }).catch(() => {});
       const m1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-      const d = await page.evaluate(() => window.__m4);
-      out.deskLoad = {
-        cpuMs: Math.round((m1.TaskDuration - m0.TaskDuration) * 1000),
-        frameMs: Math.round(d.maxFrame),
-        ltMaxMs: d.longTasks.length ? Math.max(...d.longTasks) : 0,
-        ltSumMs: d.longTasks.reduce((a, b) => a + b, 0),
-        nodes: Math.round(m1.Nodes),
+      const h = await page.evaluate(() => window.__m);
+      const at = h.at ?? h.from;
+      let still = at;
+      for (const one of h.changed) if (one >= at && one - still <= 400) still = one;
+      const respMs = h.answered > 0 ? Math.round(h.answered) : Math.round(h.rafAfter ?? 0);
+      const doneMs = Math.max(respMs, Math.round(still - at));
+      rows[id] = {
+        ok: ok && h.at !== null,
+        respMs,
+        doneMs,
+        layouts: Math.round(m1.LayoutCount - m0.LayoutCount),
+        recMs: Math.round((m1.RecalcStyleDuration - m0.RecalcStyleDuration) * 1000),
       };
-
-      const act = async (name, step) => {
-        await page.waitForTimeout(200);
-        const a0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-        await page.evaluate(() => Object.assign(window.__m4, { active: true, last: 0, maxFrame: 0, longTasks: [], at: null, answered: 0, rafAfter: null, changed: [] }));
-        await press(page, step, 'laptop');
-        await page.waitForTimeout(700);
-        const a1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-        const p = await page.evaluate(() => window.__m4);
-        const respMs = p.answered > 0 ? Math.round(p.answered) : Math.round(p.rafAfter ?? 0);
-        out[name] = {
-          respMs,
-          cpuMs: Math.round((a1.TaskDuration - a0.TaskDuration) * 1000),
-          frameMs: Math.round(p.maxFrame),
-          ltMaxMs: p.longTasks.length ? Math.max(...p.longTasks) : 0,
-          ltSumMs: p.longTasks.reduce((a, b) => a + b, 0),
-          nodes: Math.round(a1.Nodes),
-        };
-      };
-
-      await act('deskOpenOrders', ['Open orders', { role: 'tab', name: /^Open orders/ }]);
-      await act('deskHistory', ['History', { role: 'tab', name: /^History/ }]);
-      await act('deskPositions', ['Positions', { role: 'tab', name: /^Positions/ }]);
-      await act('deskSwitchEth', ['ETH', { role: 'button', name: /^ETH\s+1,5/ }]);
-      await act('deskSwitchBtc', ['BTC', { role: 'button', name: /^BTC\s+4/ }]);
-      await act('deskType50', ['an amount', { fill: { role: 'textbox', name: /./, within: 'form' }, text: '50' }]);
-      await ctx.close();
     }
-
-    // 2. Laptop Activity cold load (10k fills)
-    {
-      const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
-      const page = await ctx.newPage();
-      const cdp = await ctx.newCDPSession(page);
-      await cdp.send('Performance.enable');
-      await page.addInitScript(initProbe);
-      const m0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-      await page.goto('/activity', { waitUntil: 'commit' });
-      await page.evaluate(() => Object.assign(window.__m4, { active: true, last: 0, maxFrame: 0, longTasks: [] }));
-      await page.waitForTimeout(2400);
-      const m1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-      const d = await page.evaluate(() => window.__m4);
-      out.laptopActivityLoad = {
-        cpuMs: Math.round((m1.TaskDuration - m0.TaskDuration) * 1000),
-        layoutMs: Math.round((m1.LayoutDuration - m0.LayoutDuration) * 1000),
-        frameMs: Math.round(d.maxFrame),
-        ltMaxMs: d.longTasks.length ? Math.max(...d.longTasks) : 0,
-        ltSumMs: d.longTasks.reduce((a, b) => a + b, 0),
-        nodes: Math.round(m1.Nodes),
-      };
-      await ctx.close();
-    }
-
-    // 3. Phone Activity cold load (10k fills)
-    {
-      const ctx = await browser.newContext({ ...SIZES.phone, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
-      const page = await ctx.newPage();
-      const cdp = await ctx.newCDPSession(page);
-      await cdp.send('Performance.enable');
-      await page.addInitScript(initProbe);
-      const m0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-      await page.goto('/activity', { waitUntil: 'commit' });
-      await page.evaluate(() => Object.assign(window.__m4, { active: true, last: 0, maxFrame: 0, longTasks: [] }));
-      await page.waitForTimeout(2400);
-      const m1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-      const d = await page.evaluate(() => window.__m4);
-      out.phoneActivityLoad = {
-        cpuMs: Math.round((m1.TaskDuration - m0.TaskDuration) * 1000),
-        layoutMs: Math.round((m1.LayoutDuration - m0.LayoutDuration) * 1000),
-        frameMs: Math.round(d.maxFrame),
-        ltMaxMs: d.longTasks.length ? Math.max(...d.longTasks) : 0,
-        ltSumMs: d.longTasks.reduce((a, b) => a + b, 0),
-        nodes: Math.round(m1.Nodes),
-      };
-      await ctx.close();
-    }
-  } finally {
+    await ctx.close();
     await server.close();
   }
-  print(`[${label}] ${JSON.stringify(out)}`);
-  return out;
+  return rows;
 }
 
-const medObj = (runs) => {
-  const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
-  const keys = Object.keys(runs[0]);
-  const res = {};
-  for (const k of keys) {
-    res[k] = {};
-    for (const field of Object.keys(runs[0][k])) res[k][field] = med(runs.map((r) => r[k][field]));
-  }
-  return res;
-};
-
-// 3 interleaved runs on VALID 5,000-round-trip heavy fixture across A, B, C
-const validRuns = { A: [], B: [], C: [] };
-const dirs = { A: distA, B: distB, C: distC };
-const orders = [['A', 'B', 'C'], ['B', 'C', 'A'], ['C', 'A', 'B']];
+const baseRuns = [], expRuns = [];
 for (let r = 0; r < 3; r++) {
-  for (const tag of orders[r]) validRuns[tag].push(await measureHeavy(dirs[tag], recValid, `VALID-r${r + 1}-${tag}`));
+  if (r % 2 === 0) {
+    baseRuns.push(await runAll31(baseDir));
+    expRuns.push(await runAll31(expDir));
+  } else {
+    expRuns.push(await runAll31(expDir));
+    baseRuns.push(await runAll31(baseDir));
+  }
+  print(`all93 round ${r + 1}/3 done`);
 }
-
-// 1 comparability run on legacy stress fixture (B vs C)
-const legacy = {
-  B: await measureHeavy(distB, recLegacy, 'LEGACY-B'),
-  C: await measureHeavy(distC, recLegacy, 'LEGACY-C'),
-};
-
 await browser.close();
 
-const summary = {
-  cpu,
-  shas: { A: shaA, B: shaB, C: shaC },
-  validMedian: { A: medObj(validRuns.A), B: medObj(validRuns.B), C: medObj(validRuns.C) },
-  legacy,
-};
-print('\n=== MATCHED SAME-RUNNER THREE-WAY MISSION #4 (VALID 5,000 ROUND-TRIP / 10k FILLS + 1k ORDERS, MEDIAN OF 3) ===');
-for (const op of Object.keys(summary.validMedian.C)) {
-  const a = summary.validMedian.A[op], b = summary.validMedian.B[op], c = summary.validMedian.C[op];
-  print(`  ${op.padEnd(20)} A: cpu=${a.cpuMs} ltMax=${a.ltMaxMs} frame=${a.frameMs} nodes=${a.nodes}${a.respMs !== undefined ? ` resp=${a.respMs}` : ''} | B: cpu=${b.cpuMs} ltMax=${b.ltMaxMs} frame=${b.frameMs} nodes=${b.nodes}${b.respMs !== undefined ? ` resp=${b.respMs}` : ''} | C: cpu=${c.cpuMs} ltMax=${c.ltMaxMs} frame=${c.frameMs} nodes=${c.nodes}${c.respMs !== undefined ? ` resp=${c.respMs}` : ''}`);
+const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+const ids = Object.keys(baseRuns[0]);
+let bLe100 = 0, eLe100 = 0, bAllOk = 0, eAllOk = 0;
+const summary = [];
+for (const id of ids) {
+  const bR = med(baseRuns.map((x) => x[id].respMs)), eR = med(expRuns.map((x) => x[id].respMs));
+  const bD = med(baseRuns.map((x) => x[id].doneMs)), eD = med(expRuns.map((x) => x[id].doneMs));
+  const bL = med(baseRuns.map((x) => x[id].layouts)), eL = med(expRuns.map((x) => x[id].layouts));
+  const bRec = med(baseRuns.map((x) => x[id].recMs)), eRec = med(expRuns.map((x) => x[id].recMs));
+  if (bR <= 100) bLe100++;
+  if (eR <= 100) eLe100++;
+  for (const r of baseRuns) if (r[id].respMs <= 100) bAllOk++;
+  for (const r of expRuns) if (r[id].respMs <= 100) eAllOk++;
+  summary.push({ id, bR, eR, dR: eR - bR, bD, eD, dD: eD - bD, bL, eL, bRec, eRec, bAll: baseRuns.map((x) => x[id].respMs), eAll: expRuns.map((x) => x[id].respMs) });
+}
+summary.sort((a, b) => b.bR - a.bR);
+print(`\n=== ALL 31 ACTIONS (93 PRESSES) BASE vs EXP2 (${cpu}) ===`);
+print(`Medians <=100ms: base ${bLe100}/${ids.length} (${(100*bLe100/ids.length).toFixed(1)}%) -> exp2 ${eLe100}/${ids.length} (${(100*eLe100/ids.length).toFixed(1)}%)`);
+print(`All 93 presses <=100ms: base ${bAllOk}/${ids.length*3} (${(100*bAllOk/(ids.length*3)).toFixed(1)}%) -> exp2 ${eAllOk}/${ids.length*3} (${(100*eAllOk/(ids.length*3)).toFixed(1)}%)`);
+for (const s of summary) {
+  print(`  ${s.id.padEnd(36)} resp: ${String(s.bR).padStart(3)}->${String(s.eR).padStart(3)}ms (${s.dR>=0?'+':''}${s.dR}) ${JSON.stringify(s.bAll)}->${JSON.stringify(s.eAll)} | done: ${String(s.bD).padStart(3)}->${String(s.eD).padStart(3)}ms | lay:${s.bL}->${s.eL} rec:${s.bRec}->${s.eRec}ms`);
 }
 
-fs.writeFileSync(path.join(outDir, 'abc-m4.json'), JSON.stringify({ summary, validRuns }, null, 2));
-print('DONE abc-m4.json');
+fs.writeFileSync(path.join(outDir, 'exp2-all93.json'), JSON.stringify({ cpu, base: kit.here.sha, summary, baseRuns, expRuns }, null, 2));
+print('DONE exp2-all93.json');
