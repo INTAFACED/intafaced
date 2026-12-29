@@ -137,7 +137,7 @@ test('the pencil previews the typed transfer before the form opens Review', asyn
   const draft = { do: 'margin', market, change: 'add', amount: '2' };
   expect(preview).toHaveBeenCalledWith(draft);
   expect(dialog()).toContain('Margin$100.00 → $102.00');
-  expect(dialog()).toContain('Available$80.04 → $78.04');
+  expect(dialog()).toContain('Available$80.03 → $78.03');
   expect(dialog()).toContain('Liquidation1,910.00 → 1,908.00');
   expect(review).not.toHaveBeenCalled();
   await submit();

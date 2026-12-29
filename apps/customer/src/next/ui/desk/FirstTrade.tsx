@@ -10,6 +10,7 @@ import {
   base,
   Buffered,
   cash,
+  gets,
   makes,
   Icon,
   pct,
@@ -173,7 +174,7 @@ function MarketStudy({
   return (
     <div className="study" {...stays}>
       <div className="studyHead">
-        <b>{bare ? cash(bare) + ' free' : moving ? 'Moving most' : heading}</b>
+        <b>{bare ? gets(bare) + ' free' : moving ? 'Moving most' : heading}</b>
         {bare && (
           <>
             <small>Too little for an order</small>
@@ -495,7 +496,7 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
   return (
     <div className="study fits">
       <div className="studyHead">
-        <b>What fits · {cash(money)}</b>
+        <b>What fits · {gets(money)}</b>
         <small className="fitHow">
           <span>
             {p.fits ? '99% of available' : cash(amount)} · {leverage}× {side} · 2% stop

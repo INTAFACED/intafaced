@@ -92,13 +92,15 @@ function leave(reads: ToldReads, topic: Topic | null): Told | null {
   }
   const now = valueOf(reads.account);
   if (!now || now.equity === null || now.unread?.includes('withdrawable')) return null;
-  const held = str(sub(scaled(now.equity), scaled(now.withdrawable)));
+  // what can leave is never said higher than it is, and what is held is the rest of the sum as it is written
+  const [worth, may] = [cent(now.equity), str(roundScaled(scaled(now.withdrawable), 2, 'down'))];
+  const held = str(sub(scaled(worth), scaled(may)));
   const lines: Line[] = [
-    { words: 'In your trading account', amount: now.equity },
+    { words: 'In your trading account', amount: worth },
     ...(isAbove(held) ? [{ words: 'Behind positions and orders', amount: held, bad: true }] : []),
-    { words: 'Can leave now', amount: now.withdrawable },
+    { words: 'Can leave now', amount: may },
   ];
-  return { title: `${usd(now.withdrawable)} can leave your trading account`, lines, go: MONEY, topic, about };
+  return { title: `${usd(may)} can leave your trading account`, lines, go: MONEY, topic, about };
 }
 
 function refused(reads: ToldReads, topic: Topic | null, asked: string): Told | null {

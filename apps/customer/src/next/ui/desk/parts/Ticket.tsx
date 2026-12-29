@@ -35,6 +35,7 @@ import {
   called,
   Cash,
   cash,
+  gets,
   makes,
   Icon,
   Pair,
@@ -920,7 +921,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             <div className="power">
               <Pair name={<b>Available after</b>}>{cash(sums.freeAfter)}</Pair>
               {sums.freeAfter !== null && v.before.equity !== null && (
-                <div className="railBar" role="img" aria-label={'Available now ' + cash(v.before.free)}>
+                <div className="railBar" role="img" aria-label={'Available now ' + gets(v.before.free)}>
                   <i
                     style={{
                       width:
@@ -930,7 +931,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                 </div>
               )}
               <div className="spread">
-                <small>Now {cash(v.before.free)}</small>
+                <small>Now {gets(v.before.free)}</small>
                 <small>
                   {v.liquidation.after && !t.issue
                     ? 'Liq. ' + price(v.liquidation.after, m)
@@ -991,13 +992,13 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         )}
         {(!v || v.value == null) && t.a && (
           <div className="estimate sizing">
-            <Pair name="Available">{cash(t.free)}</Pair>
+            <Pair name="Available">{gets(t.free)}</Pair>
             {pos && (
               <Pair name="Open P&L">
                 <span className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</span>
               </Pair>
             )}
-            {v && <Pair name="After reserve">{cash(v.after.free)}</Pair>}
+            {v && <Pair name="After reserve">{gets(v.after.free)}</Pair>}
             {q && <Pair name="Mark">{price(q.mark, m)}</Pair>}
           </div>
         )}
