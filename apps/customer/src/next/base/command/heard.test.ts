@@ -36,7 +36,7 @@ function box(sentence = SENTENCE) {
       review: () => new Promise(() => undefined),
       heard: {
         on: () => true,
-        of: (text: string) => (text === sentence ? now : null),
+        of: (text: string) => (text.startsWith(sentence) ? now : null),
         ask,
         watch: (f: () => void) => ((tell = f), () => undefined),
       },
@@ -121,4 +121,20 @@ it('stops reading once somebody read it, also where the list then has nothing', 
   expect(c.read().rows[0]).toMatchObject({ id: 'heard' });
   came({ is: 'nothing' });
   expect(c.read().rows.map((r) => r.id)).not.toContain('heard');
+});
+
+// Catches: "no stop" beside a sentence with two orders, and Enter that opens the first of them once more instead of the one that waited for it.
+it('goes on with the order that lacked its stop once somebody said it has none', () => {
+  vi.useFakeTimers();
+  const { c, came } = box();
+  c.open();
+  c.type(SENTENCE);
+  came({ is: 'orders', orders: [{ line: 'close 50% ETH-PERP' }, { line: 'ETH-PERP stop entry', lacks: 'stop' }] });
+  expect(c.goesTo(c.read().rows[0])).toBe(true);
+  vi.advanceTimersByTime(UNSEEN);
+  c.run(c.read().rows.find((r) => r.thing.is === 'more' && r.heard));
+  expect(c.read().text).toBe(`${SENTENCE}, no stop`);
+  came({ is: 'orders', orders: [{ line: 'close 50% ETH-PERP' }, { line: 'ETH-PERP stop entry' }] });
+  expect(c.read().rows[c.read().at]).toMatchObject({ id: 'line:2' });
+  vi.useRealTimers();
 });

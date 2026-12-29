@@ -335,3 +335,13 @@ it('keeps the price somebody got in at apart from break-even', () => {
   expect(stopAt('entry')).toMatch(/ stop 1562$/);
   expect(stopAt('even')).toMatch(/ stop (?:to )?entry$/);
 });
+
+// Catches: "cancel the long at 46500" asked back what the 46500 is for.
+it('knows a waiting order by the price somebody calls it by', () => {
+  const cancel: SayOrder = { do: 'cancel', markets: ['BTC'], order: 1 };
+  expect(hear('cancel the btc long at 46500', cancel)).toMatchObject({
+    is: 'orders',
+    orders: [{ said: { draft: { do: 'cancel', orders: ['a'] } } }],
+  });
+  expect(hear('cancel the btc long at 44000', cancel).is).toBe('ask');
+});

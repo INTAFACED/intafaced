@@ -708,6 +708,9 @@ export class Command {
     else if (now.thing.is === 'line' && now.thing.word) this.mine.used(`word:${now.thing.word}`, '');
     if (now.id !== 'question' && !now.heard) this.keepLast(now, act);
     if (act.do.to === 'review') this.goesTo(now);
+    // With an answer behind it the sentence still has the orders that were opened.
+    if (now.heard && now.thing.is === 'more')
+      for (const r of this.s.rows) if (this.went.has(`${this.s.text}|${r.id}`)) this.went.add(`${now.thing.line}|${r.id}`);
     this.do(act.do);
   }
   /** What can be done again with one key. Never a move of money out, and not what only prepares something. */

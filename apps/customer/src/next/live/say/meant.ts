@@ -923,6 +923,8 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
               ? open.filter((x) => ids.includes(x.market))
               : open;
       if (!fits.length) ask(open.length ? 'Which of your waiting orders?' : 'You have no waiting order.');
+      // "Cancel the long at 1500": the figure says which one it is.
+      for (const x of fits) for (const v of [x.price, x.size, x.stop, x.target]) if (v != null) r.used.add(parse(v));
       if (o.do === 'cancel')
         return [
           {
