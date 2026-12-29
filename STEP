@@ -1,6 +1,6 @@
-await t.go('/home'); await page.getByRole('button',{name:/Your account/}).or(page.getByRole('link',{name:/Your account/})).first().click(); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Open it again'}).first().click(); await page.waitForTimeout(2000);
-const a=page.getByRole('button',{name:'Open it',exact:true}); if(await a.count()){await a.click(); await page.waitForTimeout(3000);}
-await page.getByRole('button',{name:'Confirm with my passkey'}).click(); await page.waitForTimeout(8000);
-await t.snap('38-opened'); print('frozen marks', await page.locator('.y-frozen').count()); print((await page.locator('body').innerText()).slice(0,200));
-await t.go('/home'); await page.waitForTimeout(3000); print('home frozen', await page.locator('.y-frozen').count()); await t.snap('39-home-open');
+t = await home('laptop'); page=t.page;
+await t.go('/home'); 
+await page.getByRole('button',{name:/^(Open the desk|Desk)/}).first().click(); await page.waitForTimeout(5000);
+const url=page.url(); print(url.replace(/^https?:\/\/[^/]+/,''));
+print(await t.long('BTC', 600, { leverage: 2 }).catch(e=>'ERR '+e.message.slice(0,300)));
+await t.snap('40-long-again');
