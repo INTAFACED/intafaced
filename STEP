@@ -1,7 +1,2 @@
 page = t.page;
-const h = await kit.squash(page.locator('body'));
-print('HOME:', (h.match(/.{0,200}(worst day|bad move|costing).{0,160}/ig)||[]).join(' || '));
-await page.getByRole('button',{name:'Your account'}).first().click(); await kit.wait(4000);
-const b = await kit.squash(page.locator('body'));
-print('WHAT:', b.slice(b.indexOf('What happened'), b.indexOf('What happened')+900));
-await t.snap('account-notice');
+print(await t.close('xyz:TSLA').catch(e=>'ERR '+kit.why(e)));
