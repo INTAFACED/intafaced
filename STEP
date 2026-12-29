@@ -1,7 +1,5 @@
-t = await home('laptop'); page = t.page;
-await t.go('/money'); await page.waitForTimeout(1000);
-await page.getByRole('link', { name: 'Activity' }).or(page.getByRole('button', { name: 'Activity' })).first().click();
+await page.getByRole('tab', { name: 'Activity' }).click();
 await page.waitForTimeout(5000);
 print(page.url());
-print((await page.locator('body').innerText()).slice(0, 1500));
+print((await page.locator('main, body').first().innerText()).slice(0, 1800));
 await t.snap('activity');
