@@ -1,9 +1,4 @@
+print(await t.long('BTC', 150000, { stop: false, leverage: 40 }));
 const p = await home('phone');
-const need = async () => (await p.page.locator('body').innerText()).split('\n').filter(l=>/you’ve lost|limit|^later/i.test(l)).join(' / ') || '(nothing)';
-await p.page.waitForTimeout(4000); print('BEFORE', await need());
-await p.page.getByRole('button',{name:'Later'}).first().click(); await p.page.waitForTimeout(2000);
-print('AFTER LATER', await need());
-await p.page.reload(); await p.page.waitForTimeout(10000);
-print('AFTER RELOAD', await need()); await p.snap('phone-after-later');
-await t.go('/money'); await page.waitForTimeout(3000); await t.snap('money');
-print((await page.locator('body').innerText()).slice(0,1600));
+const need = async () => (await p.page.locator('body').innerText()).split('\n').filter(l=>/you’ve lost|limit|^later|auto-sell|forced|closed/i.test(l)).join(' / ') || '(nothing)';
+await p.page.waitForTimeout(6000); print('NEED', await need()); await p.snap('phone-btc');
