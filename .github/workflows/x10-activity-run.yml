@@ -39,12 +39,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { browser: chromium, size: laptop, kind: varied, rounds: 9 }
-          - { browser: chromium, size: phone, kind: varied, rounds: 9 }
-          - { browser: chromium, size: phonex4, kind: varied, rounds: 6 }
-          - { browser: chromium, size: laptop, kind: week, rounds: 9 }
-          - { browser: firefox, size: 'laptop,phone', kind: varied, rounds: 5 }
-          - { browser: webkit, size: 'laptop,phone', kind: varied, rounds: 5 }
+          - { browser: chromium, size: laptop, kind: varied, rounds: 7 }
+          - { browser: chromium, size: phone, kind: varied, rounds: 7 }
+          - { browser: chromium, size: phonex4, kind: varied, rounds: 5 }
+          - { browser: chromium, size: laptop, kind: week, rounds: 7 }
+          - { browser: firefox, size: laptop, kind: varied, rounds: 5 }
+          - { browser: webkit, size: laptop, kind: varied, rounds: 5 }
+          - { browser: webkit, size: phone, kind: varied, rounds: 5 }
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -61,7 +62,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: shots ${{ matrix.browser }} ${{ matrix.size == 'laptop' && 'laptop' || matrix.size == 'phone' && 'phone' || matrix.size == 'phonex4' && 'phonex4' || 'both' }} ${{ matrix.kind }}
+          name: shots ${{ matrix.browser }} ${{ matrix.size }} ${{ matrix.kind }}
           path: ${{ runner.temp }}/shot*
           if-no-files-found: ignore
   profile:

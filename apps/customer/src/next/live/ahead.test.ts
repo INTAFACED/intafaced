@@ -51,9 +51,10 @@ const offs: (() => void)[] = [];
 const hears = <T>(one: Store<T>, seen: (now: T) => void) => offs.push(one.watch(() => seen(one.read())));
 // how long a step took is measured for real, so only the waits are the test's own
 beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }));
-afterEach(() => {
-  vi.useRealTimers();
+afterEach(async () => {
   for (const off of offs.splice(0)) off();
+  await quiet();
+  vi.useRealTimers();
 });
 
 /** Three sums that take long, each made from the one before, as the page of everything somebody did is. */
@@ -119,11 +120,16 @@ describe('a long list that is worked out ahead', () => {
     hears(last, (now) => heard.push(`fills ${now.length}`));
     hears(fills.one, (now) => now.failure && heard.push('failed'));
     hears(orders.one, () => heard.push(`orders ${of(orders.one).length}`));
-    await fills.says(rows('ann', 2_000));
     await orders.says(rows('stop', 1));
-    await soon();
-    expect(heard[0]).toBe('orders 1');
     await quiet();
+    heard.length = 0;
+    // a second stop is told in the moment it is known, while the trades wait for their turn
+    await fills.says(rows('ann', 2_000));
+    await orders.says(rows('stop', 2));
+    for (let k = 0; k < 20; k += 1) await Promise.resolve();
+    expect(heard).toEqual(['orders 2']);
+    await quiet();
+    expect(heard).toContain('fills 2000');
     heard.length = 0;
     await fills.says(rows('ann', 2_005));
     await fills.says(null);

@@ -75,7 +75,10 @@ function tellLater(tell: () => void) {
   }, TIME_ALONE_MS);
 }
 
-/** A list as long as months of trades. Everything else, and every failure and doubt also about such a list, is told at once. */
+/**
+ * A list as long as months of trades. It waits for its turn, and so does a first answer of any kind: nothing on the page is wrong yet without it. What
+ * changes something that is known, and every failure and doubt, is told at once.
+ */
 const LONG_ROWS = 1_000;
 const isLong = (data: unknown): boolean => {
   const rows = (data as { value?: unknown } | null)?.value;
@@ -180,7 +183,7 @@ export function read<T>(
     if (now === told) return;
     const asBefore = now.failure === told.failure && now.unsure === told.unsure && now.up === told.up;
     if (asBefore && now.data === told.data) tellLater(tell);
-    else if (asBefore && isLong(now.data)) tellTogether(tell);
+    else if (asBefore && (told.data === null || isLong(now.data))) tellTogether(tell);
     else tell();
   };
   const follow = () => {
