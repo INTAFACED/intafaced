@@ -1048,6 +1048,7 @@ export default function Around({ own = false, prices, entry }: { own?: boolean; 
                         key={step.title}
                         type="button"
                         onClick={() => {
+                          lets();
                           hand.current?.from(step.from);
                           filmComes();
                         }}

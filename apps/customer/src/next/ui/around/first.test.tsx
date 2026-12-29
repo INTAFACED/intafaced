@@ -3,7 +3,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { around } from '../../base/around.ts';
+import { isSearchKey } from '../../base/desk-entry.ts';
 import first, { largest } from './first.ts';
+import { asksFor } from './held.ts';
 import Around, { large } from './index.tsx';
 
 const partial = <T,>(one: Partial<T>): T => one as T;
@@ -18,7 +20,7 @@ const stands = async () => {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   // happy-dom's own `cancel` leaves an error behind; a browser's doesn't.
-  Element.prototype.animate = () => partial<Animation>({ pause: () => undefined, cancel: () => undefined });
+  Element.prototype.animate = () => partial<Animation>({ pause: () => undefined, cancel: () => undefined, finish: () => undefined });
   vi.stubGlobal('fetch', () => Promise.reject(new Error('No line here')));
   // No film plays here.
   HTMLMediaElement.prototype.canPlayType = () => '';
@@ -70,6 +72,28 @@ it.each([
   await stands();
   const now = [...document.querySelectorAll('.ar h1')].filter((one) => !one.closest('[inert]'));
   expect(now.map((one) => one.textContent)).toEqual([then]);
+});
+
+// Catches: Ctrl K before the app is here that goes to the browser, and the words after it that nobody hears.
+it('takes along what was typed after Ctrl K before the app is here', async () => {
+  await first();
+  const e = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true });
+  document.body.dispatchEvent(e);
+  expect(e.defaultPrevented).toBe(true);
+  const held = document.activeElement as HTMLInputElement;
+  expect(ahead()!.contains(held)).toBe(true);
+  held.value = '10 charts';
+  await stands();
+  const now = document.activeElement as HTMLInputElement;
+  expect([now.className, now.value, now.selectionStart]).toEqual(['ar-held', '10 charts', 9]);
+  expect(now.closest('.ar')).not.toBeNull();
+});
+it('asks for the search with the very keys of the desk', () => {
+  for (const key of ['k', 'K', 'j'])
+    for (let n = 0; n < 16; n++) {
+      const e = { key, metaKey: !!(n & 1), ctrlKey: !!(n & 2), altKey: !!(n & 4), shiftKey: !!(n & 8) };
+      expect(asksFor(e)).toBe(isSearchKey(e));
+    }
 });
 
 // Catches: the welcome for new people that shows itself for a moment to somebody who signed in elsewhere before.
