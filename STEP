@@ -1,6 +1,6 @@
 const l = await home('laptop'); const p=l.page;
 const d = p.locator('[role=dialog][aria-label="Buy BTC"]');
-if (!await d.isVisible().catch(()=>false)) { await p.getByRole('button',{name:/^BitcoinBTC .*Buy$/}).first().click(); await p.waitForTimeout(3000); }
-await d.getByRole('textbox',{name:'You pay $'}).fill('25'); await p.waitForTimeout(3000);
-print((await d.innerText()).replace(/\n+/g,' | ').slice(-800));
-print((await d.getByRole('button').allInnerTexts()));
+if (!await d.isVisible().catch(()=>false)) { await p.getByRole('button',{name:/^BitcoinBTC .*Buy$/}).first().click(); await p.waitForTimeout(3000); await d.getByRole('textbox',{name:'You pay $'}).fill('25'); await p.waitForTimeout(2000); }
+await d.getByRole('button',{name:/^Review/}).click(); await p.waitForTimeout(3000);
+const tail = async()=>(await p.locator('[role=dialog]').last().innerText()).replace(/\n+/g,' | ').slice(-700);
+print(await tail()); print(await p.locator('[role=dialog]').last().getByRole('button').allInnerTexts());
