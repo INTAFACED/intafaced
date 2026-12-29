@@ -1,4 +1,4 @@
-// Public automated test walk batch: own_10 (D028, D029, D030)
+// Public automated test walk batch: own_15 (D043, D044, D045)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -386,60 +386,61 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D028","family":"F3-sleep-return","pathGroup":"cut-line-room-navigation","title":"SOL short + stop -> 4s cut-line -> navigate Desk->Home->Money->Desk during outage -> zero crash/NaN -> close","coins":["SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D043","family":"F5-phone-days","pathGroup":"phone-limit-fill-withdraw-back","title":"Phone SOL limit long below market + stop -> price fills limit -> rallies -> Phone close -> Phone $200 withdraw -> Phone $100 back","coins":["SOL"],"ownPrices":true,"size":"phone"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.short('SOL', 900, { stop: 160 });
-      await cutLine(4);
-      for (const room of ['/home', '/money', '/trade/futures']) {
-        await kit.go(pg, room);
-        await kit.wait(800);
-        const body = await pg.locator('body').innerText().catch(() => '');
-        if (/\bNaN\b|Unhandled|Cannot read properties/.test(body)) checksFailed.push('ui_error_on_' + room);
-      }
-      await kit.wait(3000);
+      await tr.long('SOL', 900, { limit: 145, stop: 137 });
+      await setPrice('SOL', 144, 3500);
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 1, 20_000))) checksFailed.push('phone_limit_unfilled');
+      await setPrice('SOL', 153, 2500);
       await tr.close('SOL');
+      await tr.out(200);
+      await waitWithdrawalDone(owner, 1, 25_000);
+      await tr.back(100);
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
+      return { checksFailed, reconcile };
+    
+});
+
+await runDay({"id":"D044","family":"F5-phone-days","pathGroup":"phone-integer-coin-doge","title":"Phone DOGE (0 decimals, $0.20) long with stop -> real SL exit -> verify integer sizing & exact reconciliation","coins":["DOGE"],"ownPrices":true,"size":"phone"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      await tr.long('DOGE', 400, { stop: 0.185 });
+      await setPrice('DOGE', 0.18, 3500);
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('doge_sl_untriggered');
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
       return { checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D029","family":"F3-sleep-return","pathGroup":"sleep-during-withdrawal","title":"Test withdrawal $300 -> sleep immediately while pending -> wake after chain arrival -> verify receipt & deposit $150 back","coins":[],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D045","family":"F5-phone-days","pathGroup":"phone-lost-reply-close","title":"Phone BTC long with stop -> lost reply on Phone Close hold -> reload Phone -> verify closed once & 0 orphans","coins":["BTC"],"ownPrices":true,"size":"phone"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.out(300);
-      await simulateSleep(pg, 11_000, null);
-      if (!(await waitWithdrawalDone(owner, 1, 20_000))) checksFailed.push('wd_not_settled_after_sleep');
-      await tr.back(150);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 1 });
-      if (toU(reconcile.equity) !== toU('9850')) checksFailed.push('expected_9850_got_' + reconcile.equity);
-      return { checksFailed, reconcile };
+      await tr.long('BTC', 1200, { stop: 57500 });
+      let dropped = 0;
+      const h = async (route) => {
+        const res = await route.fetch();
+        if (dropped === 0) {
+          dropped++;
+          return route.abort('connectionreset');
+        }
+        return route.fulfill({ response: res });
+      };
+      await pg.route('**/api/v1/venue/submit', h);
+      await tr.close('BTC').catch(() => {});
+      await pg.unroute('**/api/v1/venue/submit', h);
+      await pg.reload();
+      await tr.settle();
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 15_000))) checksFailed.push('phone_lost_close_not_flat');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
+      return { notes: { dropped }, checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D030","family":"F3-sleep-return","pathGroup":"sleep-divergent-basket","title":"BTC long + SOL short both stopped -> sleep -> BTC hits SL while SOL moves into profit -> wake -> SOL still protected -> close SOL","coins":["BTC","SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      await tr.long('BTC', 1200, { stop: 58200 });
-      await tr.short('SOL', 900, { stop: 158 });
-      await simulateSleep(pg, 2500, async () => {
-        await setPrice('BTC', 57800, 3000);
-        await setPrice('SOL', 142, 2000);
-      });
-      const posMid = await venuePost('/positions', owner);
-      if (posMid.length !== 1 || posMid[0].symbol !== 'SOL-PERP') checksFailed.push('expected_only_sol_open');
-      const ordMid = await venuePost('/open-orders', owner);
-      if (ordMid.length !== 1 || ordMid[0].symbol !== 'SOL-PERP') checksFailed.push('sol_stop_missing');
-      await tr.close('SOL');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
-      return { checksFailed, reconcile };
-    
-});
-
-fs.writeFileSync('/tmp/own_10-results.json', JSON.stringify({
-  batch: "own_10",
+fs.writeFileSync('/tmp/own_15-results.json', JSON.stringify({
+  batch: "own_15",
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY own_10: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY own_15: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
