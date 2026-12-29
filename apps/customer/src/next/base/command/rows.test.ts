@@ -977,7 +977,10 @@ describe('what somebody earned, in other words than "make"', () => {
     sums = (earned: Dec) => partial<Sums>({ earned });
   const asked = (line: string, of: (ask: ActivityAsk) => Partial<Activity>) => {
     vi.useFakeTimers({ now });
-    const activity = vi.fn((ask: ActivityAsk) => live(partial<Activity>({ lines: [], gaps: [], more: false, ...of(ask) }))),
+    const activity = vi.fn((ask: ActivityAsk) => ({
+        ...live(partial<Activity>({ lines: [], gaps: [], more: false, ...of(ask) })),
+        older: async () => false,
+      })),
       review = vi.fn(),
       base = basePlug();
     const plug = {
