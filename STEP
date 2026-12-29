@@ -14,7 +14,10 @@ const handler = async (route) => {
 await page.route('**/*', handler);
 if (!(await page.getByLabel('Month by month').first().isVisible().catch(() => false))) await t.go('/money');
 await page.getByRole('button', { name: /Somebody new/ }).first().click().catch(() => {});
-await page.getByLabel('To', { exact: true }).first().fill(TO);
+await page.waitForTimeout(600);
+const toBox = page.getByLabel('To', { exact: true }).first();
+if (!(await toBox.isVisible().catch(() => false))) await page.getByRole('button', { name: 'New address' }).first().click();
+await toBox.fill(TO);
 await page.locator('label:has-text("Amount") input').first().fill('1');
 await page.waitForTimeout(800);
 await page.evaluate(() => {
