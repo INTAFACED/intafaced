@@ -1,7 +1,3 @@
-await page.keyboard.press('Escape');
-await page.getByRole('button', { name: 'Activity', exact: true }).first().or(page.getByRole('link', {name:'Activity', exact:true}).first()).click(); await page.waitForTimeout(3000);
+await page.getByRole('tab', { name: 'Activity', exact: true }).click(); await page.waitForTimeout(3500);
 print(new URL(page.url()).pathname);
 await t.snap('activity');
-const f = page.getByRole('textbox', { name: 'Filter activity' }).or(page.locator('input[aria-label="Filter activity"], input[placeholder="Filter activity"]')).first();
-const main = async () => (await page.locator('main').last().innerText().catch(async()=>page.locator('body').innerText())).replace(/\n+/g,' | ');
-print(await main());
