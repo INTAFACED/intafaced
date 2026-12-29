@@ -1,2 +1,4 @@
 page.setDefaultTimeout(5000);
-print(page.url(), (await page.innerText('body')).slice(0,700).replace(/\n/g,' | ')); print(await t.snap('state'));
+const close = page.getByRole('button', { name: 'Close', exact: true }).last();
+await close.waitFor({ timeout: 70000 }).catch(() => {});
+print((await page.innerText('body')).slice(0,900).replace(/\n/g,' | ')); print(await t.snap('state'));
