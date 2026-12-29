@@ -1,7 +1,208 @@
-const phone = await home('phone');
-for (let n = 0; n < 3; n++) {
-  await phone.page.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' });
-  const seen = []; const start = Date.now();
-  while (Date.now() - start < 9000) { const r = await phone.page.evaluate(() => { const top = (re) => { const h = [...document.querySelectorAll('body *')].filter((e) => e.getClientRects().length && re.test((e.innerText || '').trim())).at(-1); return h ? Math.round(h.getBoundingClientRect().top + scrollY) : null; }; const words = (document.body?.innerText || '').includes('safe money is'); return { words, day: top(/^Day$/), add: top(/^Add$/), needs: top(/^What needs you/), trades: top(/^Open trades$/), last: top(/^In the last 24 hours$/) }; }).catch(() => null); if (r && JSON.stringify(seen.at(-1)?.r) !== JSON.stringify(r)) seen.push({ ms: Date.now() - start, r }); await kit.wait(40); }
-  print('MOVES', n, JSON.stringify(seen));
+const { spawnSync } = await import('node:child_process');
+const fs = await import('node:fs');
+const path = await import('node:path');
+const { pathToFileURL } = await import('node:url');
+
+const B_SHA = '667924be681e69e1add1b04970765710ec7e56a7';
+const M_SHA = '09d9b527635ee1c26e24b310d83fa1ec7edb7ce7';
+const A_SHA = '4d6aaa7d016a01bfde6f32490663e543bbb3e991';
+const REPO_URL = 'https://github.com/INTAFACED/intafaced.git';
+
+function sh(cmd, args, opts = {}) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, ...opts });
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}):\n${(r.stderr || r.stdout || '').slice(-1500)}`);
+  return r.stdout;
 }
+
+const cleanEnv = { ...process.env };
+delete cleanEnv.LOCAL_STACK_FAST_FRONT;
+delete cleanEnv.VITE_LOCAL_TEST;
+delete cleanEnv.INTAFACED_LOCAL_STACK_BUILD;
+
+const cpuModel = fs.readFileSync('/proc/cpuinfo', 'utf8').match(/^model name\s*:\s*(.+)$/m)?.[1]?.trim() ?? 'unknown';
+print('CPU:', cpuModel);
+
+function buildCommit(sha, outDir) {
+  if (sha !== B_SHA) {
+    sh('git', ['fetch', '-q', '--depth=1', REPO_URL, sha]);
+    sh('git', ['checkout', '-q', '-f', 'FETCH_HEAD', '--', 'apps/customer', 'packages/ui']);
+    sh('git', ['clean', '-fdq', 'apps/customer/src/next/ui/around', 'apps/customer/src/next/ui/phone-around', 'apps/customer/src/app/comes-new.ts']);
+  } else {
+    sh('git', ['checkout', '-q', '-f', 'HEAD', '--', 'apps/customer', 'packages/ui']);
+  }
+  sh('pnpm', ['--filter', '@intafaced/customer', 'build'], { env: cleanEnv });
+  fs.rmSync(outDir, { recursive: true, force: true });
+  fs.cpSync('apps/customer/dist', outDir, { recursive: true });
+}
+
+buildCommit(B_SHA, '/tmp/dist-B');
+buildCommit(M_SHA, '/tmp/dist-M');
+buildCommit(A_SHA, '/tmp/dist-A');
+sh('git', ['checkout', '-q', '-f', 'HEAD', '--', 'apps/customer', 'packages/ui']);
+
+const { chromium } = await import('@playwright/test');
+const { believes, livePrices, openBrowser, readRecording, replay } = await import(pathToFileURL(path.resolve('apps/customer/speed/replay.mjs')).href);
+const { SCREENS, SIZES, press } = await import(pathToFileURL(path.resolve('apps/customer/speed/screens.mjs')).href);
+const recording = readRecording(path.resolve('apps/customer/speed/recording.txt'));
+
+const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+const stat = (arr) => arr.length ? { med: Math.round(med(arr)), min: Math.round(Math.min(...arr)), max: Math.round(Math.max(...arr)), raw: arr.map(Math.round) } : null;
+
+function unlit() {
+  for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
+    if (kind)
+      for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
+}
+
+function watch(words) {
+  const all = words.map((one) => new RegExp(one));
+  let changed = true;
+  new MutationObserver(() => (changed = true)).observe(document, { childList: true, characterData: true, attributes: true, subtree: true });
+  const look = () => {
+    const text = changed ? (document.body?.innerText ?? '') : '';
+    if (changed && !window.__stands && all.every((one) => one.test(text))) {
+      window.__stands = performance.now();
+    }
+    if (changed && window.__stands && !/Loading|Opening/.test(text)) window.__there = performance.now();
+    else requestAnimationFrame(look);
+    changed = false;
+  };
+  requestAnimationFrame(look);
+}
+
+async function runStartup({ dist, size, screenName, line, slow, dark, firstAction, seenTour = true }) {
+  const screen = SCREENS[size].find((s) => s.name === screenName);
+  const server = await replay({ dist, recording, now: Date.now, wait: 40 });
+  const browser = await openBrowser(chromium, { args: believes() });
+  try {
+    const storageState = seenTour
+      ? { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] }
+      : undefined;
+    const context = await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', ...(storageState ? { storageState } : {}) });
+    const page = await context.newPage();
+    server.asVisitor(screen.visitor === true);
+    const prices = livePrices(page, recording, Date.now);
+    await prices.ready;
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Network.enable');
+    const [speed, latency] = line;
+    await cdp.send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency,
+      downloadThroughput: (speed * 1e6) / 8,
+      uploadThroughput: (speed * 1e6) / 16,
+    });
+    if (slow > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
+    let wireFileBytes = 0, wireApiBytes = 0, fileCount = 0, apiCount = 0;
+    const reqs = new Map();
+    cdp.on('Network.requestWillBeSent', ({ requestId, request }) => reqs.set(requestId, request.url));
+    cdp.on('Network.loadingFinished', ({ requestId, encodedDataLength = 0 }) => {
+      const url = reqs.get(requestId) || '';
+      if (/\/(api|__test-wallet-provider)\//.test(url)) { wireApiBytes += encodedDataLength; apiCount++; }
+      else { wireFileBytes += encodedDataLength; fileCount++; }
+    });
+    if (dark) await page.addInitScript(unlit);
+    await page.addInitScript(watch, screen.stands.map((r) => r.source));
+
+    await page.goto(screen.path, { waitUntil: 'commit' });
+    await page.waitForFunction(() => window.__stands, undefined, { timeout: 60_000 });
+    await page.waitForFunction(() => window.__there, undefined, { timeout: 10_000 }).catch(() => {});
+    const [stands, there, fcp] = await page.evaluate(() => [
+      window.__stands,
+      window.__there ?? Infinity,
+      performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0,
+    ]);
+    let actionMs = null, actionOk = null;
+    if (firstAction) {
+      const ok = await press(page, firstAction.step, size);
+      if (ok) {
+        const landed = await page.waitForFunction((rx) => new RegExp(rx).test(document.body?.innerText ?? ''), firstAction.expect.source, { timeout: 15_000 }).then(() => true, () => false);
+        actionOk = landed;
+        actionMs = await page.evaluate(() => performance.now());
+      } else {
+        actionOk = false;
+      }
+    }
+    return { stands, there, fcp, actionMs, actionOk, wireFileBytes, wireApiBytes, fileCount, apiCount };
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+}
+
+const results = { cpuModel, startup: {}, onboardingB: {} };
+const cases = [
+  { key: 'desktop_first_visit_50_20', size: 'laptop', screenName: 'first visit', line: [50, 20], slow: 1, dark: false },
+  { key: 'desktop_desk_50_20', size: 'laptop', screenName: 'desk', line: [50, 20], slow: 1, dark: false, firstAction: { step: ['ETH', { role: 'button', name: /^ETH\s+1,5/ }], expect: /ETH-PERP/ } },
+  { key: 'desktop_home_50_20', size: 'laptop', screenName: 'home', line: [50, 20], slow: 1, dark: false, firstAction: { step: ['Markets', { role: 'tab', name: 'Markets' }], expect: /Indexes/ } },
+  { key: 'desktop_home_40_40', size: 'laptop', screenName: 'home', line: [40, 40], slow: 1, dark: false },
+  { key: 'phone_home_10_90_3x', size: 'phone', screenName: 'home', line: [10, 90], slow: 3, dark: true, firstAction: { step: ['Markets', { role: 'button', name: 'Markets' }], expect: /Most traded/ } },
+  { key: 'phone_markets_10_90_3x', size: 'phone', screenName: 'markets', line: [10, 90], slow: 3, dark: true },
+];
+
+for (const c of cases) {
+  const aRuns = [], mRuns = [], bRuns = [];
+  for (let i = 0; i < 4; i++) {
+    aRuns.push(await runStartup({ ...c, dist: '/tmp/dist-A' }));
+    mRuns.push(await runStartup({ ...c, dist: '/tmp/dist-M' }));
+    bRuns.push(await runStartup({ ...c, dist: '/tmp/dist-B' }));
+  }
+  const summarize = (runs) => ({
+    stands: stat(runs.map((r) => r.stands)),
+    allThere: stat(runs.filter((r) => Number.isFinite(r.there)).map((r) => r.there)),
+    fcp: stat(runs.map((r) => r.fcp)),
+    firstAction: runs[0].actionMs !== null ? stat(runs.filter((r) => r.actionOk).map((r) => r.actionMs)) : null,
+    actionPass: runs[0].actionOk !== null ? `${runs.filter((r) => r.actionOk).length}/${runs.length}` : null,
+    wireFileKB: Math.round(med(runs.map((r) => r.wireFileBytes)) / 102.4) / 10,
+    wireApiKB: Math.round(med(runs.map((r) => r.wireApiBytes)) / 102.4) / 10,
+    files: med(runs.map((r) => r.fileCount)),
+    apis: med(runs.map((r) => r.apiCount)),
+  });
+  results.startup[c.key] = { A: summarize(aRuns), M: summarize(mRuns), B: summarize(bRuns) };
+  const s = results.startup[c.key];
+  print(`STARTUP ${c.key}: A=${s.A.stands.med}ms(act ${s.A.firstAction?.med ?? '-'}) | M=${s.M.stands.med}ms(act ${s.M.firstAction?.med ?? '-'}) | B=${s.B.stands.med}ms(act ${s.B.firstAction?.med ?? '-'}) | wire B=${s.B.wireFileKB}kB+${s.B.wireApiKB}kB`);
+}
+
+// Measure brand-new visitor onboarding on B (desktop & phone, no localStorage)
+async function measureNewVisitorB({ size, pathUrl, line, slow, dark }) {
+  const server = await replay({ dist: '/tmp/dist-B', recording, now: Date.now, wait: 40 });
+  const browser = await openBrowser(chromium, { args: believes() });
+  try {
+    const context = await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
+    const page = await context.newPage();
+    server.asVisitor(true);
+    const prices = livePrices(page, recording, Date.now);
+    await prices.ready;
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Network.enable');
+    const [speed, latency] = line;
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: (speed * 1e6) / 8, uploadThroughput: (speed * 1e6) / 16 });
+    if (slow > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
+    if (dark) await page.addInitScript(unlit);
+    let fileBytes = 0, fileCount = 0;
+    const reqs = new Map();
+    cdp.on('Network.requestWillBeSent', ({ requestId, request }) => reqs.set(requestId, request.url));
+    cdp.on('Network.loadingFinished', ({ requestId, encodedDataLength = 0 }) => {
+      const u = reqs.get(requestId) || '';
+      if (!/\/(api|__test-wallet-provider)\//.test(u)) { fileBytes += encodedDataLength; fileCount++; }
+    });
+    await page.goto(pathUrl, { waitUntil: 'commit' });
+    await page.waitForTimeout(3000);
+    const info = await page.evaluate(() => ({
+      fcp: Math.round(performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0),
+      around: !!window.__ifcAround,
+      text: (document.body?.innerText ?? '').slice(0, 120).replace(/\s+/g, ' '),
+    }));
+    return { ...info, fileCount, fileKB: Math.round(fileBytes / 102.4) / 10 };
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+}
+
+results.onboardingB.desktop = await measureNewVisitorB({ size: 'laptop', pathUrl: '/home', line: [50, 20], slow: 1, dark: false });
+results.onboardingB.phone = await measureNewVisitorB({ size: 'phone', pathUrl: '/home', line: [10, 90], slow: 3, dark: true });
+print('ONBOARDING B:', JSON.stringify(results.onboardingB));
+
+fs.writeFileSync('/tmp/bench-2-startup.json', JSON.stringify(results, null, 2));
+print('DONE bench-2');
