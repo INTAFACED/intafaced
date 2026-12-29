@@ -115,20 +115,26 @@ export function madeOf(records: readonly Line[], whole: Line = records[0] ?? [],
   if (end === null) return [];
   const laid = new Map<Time, Scaled>();
   const lay = (line: Line, by: Scaled) => {
+    const times: Time[] = [];
     for (const { at, value } of line) {
       const then = dec(value);
-      if (then !== null) laid.set(Date.parse(at), add(then, by));
+      if (then === null) continue;
+      const time = Date.parse(at);
+      laid.set(time, add(then, by));
+      times.push(time);
     }
+    return times;
   };
-  lay(whole, ZERO);
+  const reference = lay(whole, ZERO);
   const by = new Map<Time, Scaled>();
   records.forEach((line, i) => {
     const last = dec(line.at(-1)?.value);
     if (last === null) return;
     const both = line === whole ? undefined : line.findLast((one) => laid.has(Date.parse(one.at)) && dec(one.value) !== null);
-    if (both) lay(line, sub(laid.get(Date.parse(both.at))!, dec(both.value)!));
-    else if (line !== whole) lay(line, sub(sub(end, ahead(i)), last));
-    for (const { at, value } of line) if (dec(value) !== null) by.set(Date.parse(at), sub(end, laid.get(Date.parse(at))!));
+    // Read the final value at each recorded time after the whole line is laid, including any repeated time.
+    const times =
+      line === whole ? reference : lay(line, both ? sub(laid.get(Date.parse(both.at))!, dec(both.value)!) : sub(sub(end, ahead(i)), last));
+    for (const at of times) by.set(at, sub(end, laid.get(at)!));
   });
   return [...by].map(([at, until]) => ({ at, until })).sort((a, b) => a.at - b.at);
 }
@@ -546,8 +552,15 @@ export const touches = (one: Moved, only: readonly Leg['where'][]): boolean =>
 /** What every move since then put into the dollars of the trading account. */
 export const listedSince = perObject((moved: readonly Moved[]) =>
   perKey((from) => {
-    const own = moved.flatMap((one) => (one.at > Number(from) ? one.legs : []));
-    return sumOf(own.filter((leg) => leg.where === 'trading' && isDollar(leg.asset)).map((leg) => leg.amount));
+    const after = Number(from);
+    let sum = ZERO;
+    for (const one of moved) {
+      if (!(one.at > after)) continue;
+      for (const leg of one.legs) {
+        if (leg.where === 'trading' && isDollar(leg.asset)) sum = add(sum, leg.amount);
+      }
+    }
+    return sum;
   }),
 );
 

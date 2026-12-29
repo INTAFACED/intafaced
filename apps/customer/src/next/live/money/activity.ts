@@ -691,7 +691,14 @@ export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Tim
   for (let year = new Date(booked.reduce((a, b) => Math.min(a, b))).getFullYear(); year <= new Date(now).getFullYear(); year++) {
     const [from, to] = [new Date(year, 0).getTime(), new Date(year + 1, 0).getTime()];
     const { closed, sold, blind, funding, fees, earned } = sumsOf(rows.filter((one) => one.at >= from && one.at < to));
-    const ended = trades.filter((one) => one.closedAt >= from && one.closedAt < to);
+    let wins = 0;
+    let losses = 0;
+    for (const trade of trades) {
+      if (!(trade.closedAt >= from && trade.closedAt < to)) continue;
+      const outcome = won(trade);
+      if (outcome > 0) wins++;
+      else if (outcome < 0) losses++;
+    }
     out.unshift({
       id: String(year),
       running: to > now,
@@ -701,8 +708,8 @@ export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Tim
       funding,
       fees,
       booked: earned,
-      won: ended.filter((one) => won(one) > 0).length,
-      lost: ended.filter((one) => won(one) < 0).length,
+      won: wins,
+      lost: losses,
     });
   }
   return out;
