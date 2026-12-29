@@ -1,10 +1,9 @@
-const rows = async () => (await page.locator('tr').allInnerTexts()).map(r=>r.replace(/\s+/g,' ').trim()).filter(r=>/(Limit|Stop)/.test(r)&&/(Buy|Sell|ETH|BTC)/.test(r)).join('\n');
-print(await rows());
-await t.snap('desk-btc-before');
-await page.getByRole('button',{name:'Cancel BTC',exact:true}).click(); await page.waitForTimeout(1000);
-const c = page.getByRole('button',{name:/Confirm/}); if (await c.count()) { print(await c.allInnerTexts()); await c.first().click(); }
-await page.waitForTimeout(6000);
-print('--after'); print(await rows());
-await page.getByRole('tab',{name:/Positions/}).click(); await page.waitForTimeout(2000);
-print('--positions', (await page.locator('tr').allInnerTexts()).map(r=>r.replace(/\s+/g,' ').trim()).filter(r=>/^ETH/.test(r)).join('\n'));
-await t.snap('desk-positions');
+await page.getByRole('button',{name:'Cancel all'}).first().click().catch(async()=>{ await page.getByRole('tab',{name:/Open orders/}).click(); await page.getByRole('button',{name:'Cancel all',exact:true}).click(); });
+await page.waitForTimeout(800); const c=page.getByRole('button',{name:/Confirm/}); if (await c.count()) await c.first().click(); else { await page.getByRole('tab',{name:/Open orders/}).click(); await page.getByRole('button',{name:'Cancel all',exact:true}).click(); await page.waitForTimeout(800); await page.getByRole('button',{name:/Confirm/}).first().click(); }
+await page.waitForTimeout(5000);
+print(await t.close('ETH'));
+await page.getByRole('button',{name:'Home',exact:true}).click(); await page.waitForTimeout(5000);
+await t.snap('home');
+await page.reload(); await page.waitForTimeout(150); await t.snap('home-reload-early'); await page.waitForTimeout(6000); await t.snap('home-reload-late');
+t = await home('phone'); page=t.page; await page.waitForTimeout(4000); await t.snap('home');
+await page.reload(); await page.waitForTimeout(6000); await t.snap('home-reload');
