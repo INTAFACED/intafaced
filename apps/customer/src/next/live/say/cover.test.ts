@@ -515,3 +515,12 @@ describe('each part of an order has its word in the sentence', () => {
     ['dump the coins, keep the trades', 'close BTC-USDC', 'close LINK-USDC'],
   ])('%s', (sentence, ...lines) => expect(stands(sentence)).toEqual(lines)); // prettier-ignore
 });
+
+// Catches: a question whose answer sells at once what was to wait for its price.
+it('an answer under a question holds the whole sentence', () => {
+  const next = (sentence: string): readonly string[] =>
+    say(mine, look, listed, sentence, null, { talk: true, owns: true }).heard?.wants.flatMap((w) => (w.is === 'ask' ? w.next : [])) ?? [];
+  expect(next('sell half my bitcoin at 55000')).toEqual(['close 50% BTC-USDC at 55000', 'close 50% BTC-PERP at 55000']);
+  // Coins can't have a stop here, so only the trade is offered.
+  expect(next('bitcoin raus wenn 45000 bricht')).toEqual(['BTC-PERP stop 45000']);
+});

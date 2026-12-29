@@ -1,0 +1,44 @@
+/**
+ * The answers under a question are whole orders, one press away. "Sell half my Ether at 1,700": coins or trade? Whichever it is, it is sold at 1,700. An
+ * answer that leaves out a figure of the sentence gets it back, and where it has no place in it, the answer isn't offered.
+ */
+import type { Market } from '../../plug';
+import type { Heard } from '../../plug/heard';
+import type { Draft } from '../../plug';
+import { unplaced } from './cover-proof';
+import { text, type Look, type Mine } from './seen';
+
+type Strict = (line: string) => { readonly draft: Draft | null };
+/** Questions that ask which one is meant. In others an answer is a first step and says so. */
+const WHICH = /coins or the|^Which (?:one|ones|market|trade|coins)|, or \$\d/;
+
+export function whole(s: Mine, look: Look, all: readonly Market[], sentence: string, heard: Heard, strict: Strict): Heard {
+  const others = heard.wants.filter((w) => w.is !== 'ask'),
+    left = (line: string) => {
+      const said = strict(line);
+      if (!said.draft) return undefined;
+      return unplaced(
+        s,
+        look,
+        all,
+        sentence,
+        { ...heard, wants: [...others, { is: 'order', line, said } as Heard['wants'][number]] },
+        strict,
+      );
+    },
+    fitted = (line: string): string[] => {
+      const lost = left(line);
+      if (!lost) return [line];
+      if (lost.is !== 'N' && lost.is !== 'D') return [];
+      const id = /^close (?:(?:exactly |\$)?[\d.]+%? )?(\S+-(?:PERP|USDC))$/.exec(line)?.[1],
+        mark = id ? look.mark(id) : null,
+        short = s.pos.some((p) => p.market === id && p.dir === -1),
+        // On the winning side it waits there. On the losing side only a whole trade can go, by its stop, and coins can't.
+        wins = mark !== null && lost.v > mark !== short,
+        put =
+          !id || wins ? `${line} at ${text(lost.v)}` : line === `close ${id}` && id.endsWith('-PERP') ? `${id} stop ${text(lost.v)}` : null;
+      return put && left(put) === null ? [put] : [];
+    };
+  if (!heard.wants.some((w) => w.is === 'ask' && WHICH.test(w.words) && w.next.length)) return heard;
+  return { ...heard, wants: heard.wants.map((w) => (w.is === 'ask' && WHICH.test(w.words) ? { ...w, next: w.next.flatMap(fitted) } : w)) };
+}

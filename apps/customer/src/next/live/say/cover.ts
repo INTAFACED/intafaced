@@ -1831,10 +1831,15 @@ function opens(x: Ctx, c0: Clause, before: Clause | null, sold: Amount | null): 
               break;
             }
             return [
-              ask(`${text(size.v)} ${m.base}, or $${text(size.v)} of it?`, [
-                `${go === 'long' && m.kind === 'spot' ? 'buy' : go} exactly ${text(size.v)} ${m.id}`,
-                `${go === 'long' && m.kind === 'spot' ? 'buy' : go} ${m.id} $${text(size.v)}`,
-              ]),
+              ask(
+                `${text(size.v)} ${m.base}, or $${text(size.v)} of it?`,
+                // An answer holds everything that was said, or it isn't offered.
+                c.stop || c.target || c.when || c.lever !== null
+                  ? []
+                  : [`exactly ${text(size.v)} ${m.id}`, `${m.id} $${text(size.v)}`].map(
+                      (l) => `${go === 'long' && m.kind === 'spot' ? 'buy' : go} ${l}${limit === null ? '' : ` at ${text(limit)}`}`,
+                    ),
+              ),
             ];
           }
           if (many !== null && m.kind === 'spot' && coins > many)

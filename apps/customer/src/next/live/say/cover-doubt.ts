@@ -76,6 +76,12 @@ const ONE_OF_THEM = `${NAMES}(?:[- ](?:trades?|positions?|longs?|shorts?))?`,
   MORE = w('buy\\p{L}*|kauf\\p{L}*|nachkauf\\p{L}*|add|more|mehr|put|another'),
   DOLLARS = /\$|(?<!\p{L})(?:dollars?|bucks|worth|usdc?)(?!\p{L})/iu;
 
+/** "100 Link", and neither "100 Link coins" nor "$100 Link". */
+const SO_MANY_OF = new RegExp(
+  `(?<![\\d.,$€%])(?<n>${FIG}) (?=${NAMES}(?!\\p{L})(?!s?[- ](?:coins?|shares?|aktien?|münzen|tokens?|stück|contracts?|barrels?|ounces?)))`,
+  'giu',
+);
+
 export function doubt(
   s: Mine,
   look: Look,
@@ -166,6 +172,21 @@ export function doubt(
       return {
         words: `${text(n)} ${baseOf(much[1]!)}, or $${text(n)} of it?`,
         next: [lines[0]!.replace(` ${much[1]!} $${much[2]!}`, ` exactly ${much[2]!} ${much[1]!}`), lines[0]!],
+      };
+  }
+  // "Buy 100 Link at 7, stop 6": the same question, whatever else is said with it.
+  const so = lines.length === 1 ? /^(?:buy|long|short) exactly (\d+[05]) (\S+)/.exec(lines[0]!) : null,
+    each = so && look.mark(so[2]!);
+  if (so && each && parse(so[1]!) >= parse('20') && !DOLLARS.test(sentence)) {
+    const n = parse(so[1]!),
+      told = [...sentence.matchAll(SO_MANY_OF)].some((m) => plain(m.groups!['n']!) === so[1]),
+      // What they have of it already is no sum of money.
+      theirs = [...s.coins.map((c) => c.amount), ...s.pos.map((p) => p.size)].includes(n),
+      dear = s.money !== null && s.money.equity > ZERO && mul(n, each) > mul(s.money.equity, parse('3'));
+    if (told && !theirs && !dear)
+      return {
+        words: `${so[1]!} ${baseOf(so[2]!)}, or $${so[1]!} of it?`,
+        next: [lines[0]!, lines[0]!.replace(` exactly ${so[1]!} ${so[2]!}`, ` ${so[2]!} $${so[1]!}`)],
       };
   }
   const open = lines.length === 1 && /^(?:long|short|buy) /.test(lines[0]!) ? lines[0]! : null;

@@ -22,6 +22,7 @@ import { deedless, asSaid, sure } from './cover-sure';
 import { lost, missing } from './cover-missing';
 import { CAREFUL, COUNTS } from './cover-careful';
 import { boughtBack, farOff, leftOver, looser, sized } from './cover-sized';
+import { whole } from './cover-answers';
 import { grounds, undecided } from './cover-grounds';
 import { clash, itself, proven, trusted, unplaced, vouched } from './cover-proof';
 import type { Hows } from './talk';
@@ -594,7 +595,9 @@ const lineOf = (d: Draft | null, line: string): string =>
 /** What was understood, held once more against the words that were really typed. */
 function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, here: MarketId | null, owns: boolean): Said {
   const now = talkedOnce(s, look, all, asTyped, here, owns);
-  if (now.heard?.fact || now.heard?.wants.some((x) => x.is === 'ask')) return now;
+  if (now.heard?.fact) return now;
+  if (now.heard?.wants.some((x) => x.is === 'ask'))
+    return { ...now, heard: whole(s, look, all, asTyped, now.heard, (one) => sayCore(s, look, all, one, null, owns ? { owns } : {})) };
   const lines = now.heard
     ? now.heard.wants.flatMap((x) => (x.is === 'ask' ? [] : [x.is === 'order' ? lineOf(x.said.draft, x.line) : x.line]))
     : now.draft
