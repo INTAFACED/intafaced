@@ -19,7 +19,6 @@ function dice(seed: number) {
   };
   return { next, pick: <T>(from: readonly T[]): T => from[Math.floor(next() * from.length)]!, up: (to: number) => Math.floor(next() * to) };
 }
-type Dice = ReturnType<typeof dice>;
 
 const COINS = [
   { coin: 'BTC', symbol: 'BTC-PERP', from: 100_000, lot: 10n },
@@ -445,7 +444,7 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
 
   // Everybody closes, and every hour is paid.
   for (const t of people) {
-    for (const [symbol, held] of [...t.books.held]) {
+    for (const [symbol, held] of t.books.held) {
       const c = COINS.find((one) => one.symbol === symbol)!;
       const [side, amount] = [held > 0n ? 'sell' : 'buy', held > 0n ? held : -held] as const;
       const [key, px] = [`case:${seed}:${people.indexOf(t)}:end:${c.coin}`, price(c, side === 'buy' ? 0.05 : -0.05)];

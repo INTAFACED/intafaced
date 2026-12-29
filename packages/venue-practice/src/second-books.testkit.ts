@@ -63,6 +63,10 @@ export interface HandHour {
 
 /** A rate of an hour or of a fee in ten-billionths, which is as fine as the exchange publishes one. */
 export const RATE = 10_000_000_000n;
+function there<T>(value: T | undefined, what: string): T {
+  if (value === undefined) throw new Error(`the second books have no ${what}`);
+  return value;
+}
 const least = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 const size = (a: bigint): bigint => (a < 0n ? -a : a);
 const upTo = (a: bigint, b: bigint): bigint => (a + b - 1n) / b;
@@ -131,8 +135,8 @@ export class SecondBooks {
     let kept = own > tenth ? own : tenth;
     for (const o of this.orders.values()) {
       if (o.waits || o.closesOnly) continue;
-      const closes = this.closable(o.symbol, o.side) > 0n ? least(closing.get(o.symbol)!, o.left) : 0n;
-      if (closes > 0n) closing.set(o.symbol, closing.get(o.symbol)! - closes);
+      const closes = this.closable(o.symbol, o.side) > 0n ? least(closing.get(o.symbol) ?? 0n, o.left) : 0n;
+      if (closes > 0n) closing.set(o.symbol, (closing.get(o.symbol) ?? 0n) - closes);
       kept += upTo((o.left - closes) * o.px * ONE, x);
     }
     const costs = this.owed.reduce((sum, one) => sum + least(0n, SecondBooks.hourly(one, one.expected)), 0n);
@@ -186,8 +190,11 @@ export class SecondBooks {
 
   book(symbol: string, shown: Shown): void {
     this.books.set(symbol, { shown, had: new Map() });
-    const best = (o: HandOrder) => this.against(symbol, o.side)[0];
-    for (const o of this.resting(symbol, (each) => best(each) !== undefined && this.reaches(each.side, best(each)!.px, each.px))) {
+    const met = (o: HandOrder): boolean => {
+      const best = this.against(symbol, o.side)[0];
+      return best !== undefined && this.reaches(o.side, best.px, o.px);
+    };
+    for (const o of this.resting(symbol, met)) {
       if (!this.orders.has(o.key)) continue;
       const takes = this.walk(symbol, o.side, o.px, this.fillable(o));
       const whole = takes.reduce((sum, t) => sum + t.size, 0n);
@@ -231,7 +238,8 @@ export class SecondBooks {
   }
 
   strikes(hour: number, terms: ReadonlyMap<string, { readonly oracle: bigint; readonly expected: bigint }>): void {
-    for (const [symbol, held] of this.held) this.owed.push({ symbol, hour, size: held, ...terms.get(symbol)! });
+    for (const [symbol, held] of this.held)
+      this.owed.push({ symbol, hour, size: held, ...there(terms.get(symbol), `price of ${symbol} at the hour`) });
   }
 
   published(symbol: string, hour: number, rate: bigint): void {
@@ -305,7 +313,7 @@ export class SecondBooks {
     let left = amount;
     for (const { px, size: there } of this.against(symbol, side)) {
       if (left === 0n || !this.reaches(side, px, limit)) break;
-      const part = least(left, there - (this.books.get(symbol)!.had.get(`${side} ${px}`) ?? 0n));
+      const part = least(left, there - (this.books.get(symbol)?.had.get(`${side} ${px}`) ?? 0n));
       if (part <= 0n) continue;
       takes.push({ px, size: part });
       left -= part;
@@ -314,7 +322,7 @@ export class SecondBooks {
   }
 
   private had(symbol: string, side: Side, { px, size: part }: Step): void {
-    const { had } = this.books.get(symbol)!;
+    const { had } = there(this.books.get(symbol), `book of ${symbol}`);
     had.set(`${side} ${px}`, (had.get(`${side} ${px}`) ?? 0n) + part);
   }
 
@@ -351,7 +359,10 @@ export class SecondBooks {
   private fill(o: HandOrder, { px, size: part }: Step, role: 'maker' | 'taker'): void {
     const other = o.symbol.startsWith(OTHER_LIST);
     const notional = this.value(part, px);
-    const [, taker, maker] = TIERS.findLast(([from]) => this.traded >= from * ONE * 10n)!;
+    const [, taker, maker] = there(
+      TIERS.findLast(([from]) => this.traded >= from * ONE * 10n),
+      'fee tier',
+    );
     // A hundredth of a basis point is a millionth. The other list takes a fifth, so everything is counted in fifths.
     const fee = (notional * (role === 'taker' ? taker : maker)) / (ONE * (other ? 5n : 1n));
     const builderFee = o.builder ? (notional * BUILDER) / ONE : 0n;
