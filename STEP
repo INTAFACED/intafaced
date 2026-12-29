@@ -1,0 +1,4 @@
+await t.go('/home').catch(e=>print(e.message));
+await t.draws(10);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
+await t.snap('home0');
