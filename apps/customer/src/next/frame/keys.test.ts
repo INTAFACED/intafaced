@@ -108,6 +108,16 @@ it('leaves every key alone until it is asked, and to the app from then on', () =
   expect(ctrlK()).toBe(true);
   expect([line(), window.__ifcKeys, firstKeys()]).toEqual([null, undefined, null]);
 });
+// Catches: Ctrl K on Home between the app's start and its line, which nobody else would hear.
+it('hears the first press also after the app has begun, where the page has nobody else for it', () => {
+  keys(false);
+  const entry = firstKeys(true)!;
+  expect(entry.searching()).toBe(false);
+  expect(ctrlK()).toBe(false);
+  writes('$100');
+  expect([entry.searching(), entry.words(), hears]).toEqual([true, '$100', []]);
+  expect(firstKeys(true)).toBeNull();
+});
 it('stops when something else is opened', () => {
   keys(false);
   ctrlK();

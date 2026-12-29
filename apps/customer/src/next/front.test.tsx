@@ -44,13 +44,15 @@ vi.mock('./ui/desk', async () => {
   };
 });
 vi.mock('./ui/glass', async () => {
-  const { useLayoutEffect } = await import('react');
+  const { useContext, useLayoutEffect } = await import('react');
+  born.entry ??= await import('./base/desk-entry');
   return {
     default: ({ leave, at }: ProductProps) => {
+      const entry = useContext(born.entry!.DeskEntry);
       // how the desk stands when Home first measures itself
       useLayoutEffect(() => void (born.desks = document.querySelector<HTMLElement>('main[data-desk]')?.style.display), []);
       return (
-        <main data-home={at?.room}>
+        <main data-home={at?.room} data-searches={entry ? String(entry.searching()) : undefined}>
           <button onClick={() => leave?.({ room: 'door' })}>Sign in</button>
           <button onClick={() => leave?.({ room: 'money' })}>Money</button>
           <button onClick={() => leave?.({ room: 'activity' })}>Activity</button>
@@ -258,6 +260,8 @@ it.each([
   ['/trade/perps?symbol=ETH-PERP', 'gold', 'true'],
   ['/?from=film&place=search', 'gold', 'true'],
   ['/?from=film&place=search', null, 'false'],
+  ['/market', 'gold', 'true'],
+  ['/market', null, 'false'],
   ['/login', 'gold', undefined],
 ])('takes over what the head script held for the search: at %s, %s', async (to, words, searches) => {
   const { default: keys } = await import('./frame/keys');
@@ -266,7 +270,8 @@ it.each([
   if (words) line.value = words;
   else line.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   await arrive(to, 'a visitor');
-  expect([stands()?.dataset['searches'], window.__ifcKeys]).toEqual([searches, undefined]);
+  const page = stands() ?? document.querySelector<HTMLElement>('main[data-home]');
+  expect([page?.dataset['searches'], window.__ifcKeys]).toEqual([searches, undefined]);
   expect(document.querySelector<HTMLInputElement>('html > input')?.value).toBe(searches === 'true' ? words : undefined);
   await act(async () => root.unmount());
   expect(document.querySelector('html > input')).toBeNull();

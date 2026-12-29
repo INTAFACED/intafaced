@@ -229,8 +229,8 @@ export const bootScript = (
       asked: asked,
     });
   } catch (e) {}
-  // The film's link leads to the desk too, and one of them to its search. The welcome hears its own keys.
-  if (!narrow && !isNew && (held ? seat !== null : is === 'desk')) try {
+  // The desk's search and Home's line. The film's link leads to the desk too, and one of them to its search. The welcome hears its own keys.
+  if (!narrow && !isNew && (held ? seat !== null : is === 'desk' || is === 'home')) try {
     ${keys}
     deskKeys(!!held && /[?&]place=search(&|$)/.test(location.search));
   } catch (e) {}

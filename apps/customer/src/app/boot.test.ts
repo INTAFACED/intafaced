@@ -138,7 +138,7 @@ it.each([
   expect(hints.some((one) => one.endsWith('.woff2'))).toBe(drawn !== true);
 });
 
-// Catches: Ctrl K on the desk's first picture that the browser takes, letters after "Search" on the front page that nobody holds, and keys kept on a page
+// Catches: Ctrl K on the first picture that the browser takes, letters after "Search" on the front page that nobody holds, and keys kept on a page
 // without that search, or from the welcome, which has its own.
 it.each([
   ['/trade/futures', '', 1440, [[false]]],
@@ -148,11 +148,13 @@ it.each([
   ['/', '?from=film&place=order', 1440, [[false]]],
   ['/trade/futures', '?place=search', 1440, [[false]]],
   ['/', '?from=film&place=markets', 1440, []],
-  ['/', '', 1440, []],
+  ['/', '', 1440, [[false]]],
+  ['/market', '', 1440, [[false]]],
   ['/login', '', 1440, []],
+  ['/', '', 393, []],
   ['/trade/futures', '', 393, []],
   ['/trade/futures', '?around', 1440, []],
-])('holds the keys for the search of the desk before its files are here: %s%s in a window of %i', (pathname, search, width, calls) => {
+])('holds the keys for the search before the files of its page are here: %s%s in a window of %i', (pathname, search, width, calls) => {
   const holds = vi.fn();
   vi.stubGlobal('holdKeys', holds);
   vi.stubGlobal('navigator', {});
