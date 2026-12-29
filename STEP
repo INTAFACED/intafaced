@@ -1,5 +1,5 @@
 // HOLD: '' natural | 'wallet' hold wallet balance answers (list first) | 'list' hold the list (wallet first)
-const HOLD = '';
+const HOLD = 'wallet';
 const TO = '0x' + '5a17'.repeat(10);
 const rpc = {}; let holding = false; const waits = [];
 const onList = (u) => /explorer\.address\.txs/.test(u);
