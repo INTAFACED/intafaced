@@ -1,0 +1,7 @@
+const o = (await page.evaluate(() => location.origin));
+await page.goto(o + '/trade/futures'); await page.getByRole('button', { name: 'Desk settings' }).waitFor();
+print(await t.long('BTC', 1000)); await page.waitForTimeout(1500); print(await t.close('BTC')); await page.waitForTimeout(3000); await t.snap('6-trade-closed');
+const pic = page.locator('.pictureWord').filter({ visible: true }).first(); await pic.waitFor({ timeout: 20000 }); await pic.click();
+await page.locator('.window.picture img').waitFor({ timeout: 20000 }); await page.waitForTimeout(500); await t.snap('7-trade-picture');
+print('STYLES picture ' + JSON.stringify(await page.evaluate(() => { const P = ['color','backgroundColor','display','paddingTop','paddingLeft','paddingRight','fontSize','fontWeight','flex','boxShadow','borderTopWidth','borderRadius','textAlign','marginTop','gap','height'], seen = {}; for (const el of document.querySelectorAll('.window.picture, .window.picture *')) { const k = el.tagName + '.' + (el.getAttribute('class') ?? ''), c = getComputedStyle(el); seen[k] ??= P.filter((p) => p !== 'height' || el.tagName === 'BUTTON').map((p) => c[p]).join('|'); } return seen; })));
+print('files: ' + (await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name.split('/').pop()).filter((n) => /PicturePanel|Hour|Away/.test(n)).join(' '))));
