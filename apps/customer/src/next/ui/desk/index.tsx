@@ -998,15 +998,15 @@ const WORK = (
     <Pulse />
     <ActivityNotice />
     <Top />
-    <TicketLink>
-      <WithHands>
-        <MovingStop>
+    <MovingStop>
+      <TicketLink>
+        <WithHands>
           <Desk />
           <Rooms />
-        </MovingStop>
-      </WithHands>
-    </TicketLink>
-    <Footer />
+        </WithHands>
+      </TicketLink>
+      <Footer />
+    </MovingStop>
   </>
 );
 // Forget retained rows, draft edits and pending dialogs at an account boundary.
