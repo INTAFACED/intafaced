@@ -1,0 +1,27 @@
+// Signed out: borrow a public account on Home and look at it on the desk.
+const one = await t.browser.newContext({ viewport: { width: 1440, height: 900 }, baseURL: new URL(page.url()).origin });
+const p = await one.newPage();
+p.setDefaultTimeout(20000);
+await p.goto('/home');
+await p.waitForTimeout(2500);
+await p.goto('/home');
+await p.waitForTimeout(3000);
+for (let i = 0; i < 6 && !(await p.locator('.ft-read').count()); i++) {
+  await p.getByRole('button', { name: /Borrow a public account/ }).first().click({ timeout: 8000 }).catch((e) => print(String(e).slice(0, 90)));
+  await p.waitForTimeout(8000);
+}
+print('home', (await p.locator('body').innerText()).slice(0, 300));
+let go; const held = new Promise((r) => (go = r));
+await p.route(/\/assets\/IfItMoves-/, async (r) => { await held; await r.continue(); });
+await p.getByRole('button', { name: /Open desk/ }).first().click();
+await p.locator('.lookOnly').first().waitFor();
+await p.locator('.ifMoves').first().waitFor();
+await p.waitForTimeout(2500);
+const say = async (w) => print(w, JSON.stringify(await p.locator('.ifMoves').first().evaluate((e) => [e.innerText, Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().height)])));
+await say('held');
+const pic = async (n) => { const b = await p.screenshot({ type: 'jpeg', quality: 70 }); await page.setContent('<body style="margin:0"><img style="width:1440px" src="data:image/jpeg;base64,' + b.toString('base64') + '">'); await t.snap(n); };
+await pic('1-held');
+go();
+await p.waitForTimeout(3000);
+await say('there');
+await pic('2-there');
