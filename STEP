@@ -1,5 +1,4 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-globalThis.lg = []; page.on('request', (r) => { if (r.method() !== 'GET' && !/analytics|sentry/i.test(r.url())) globalThis.lg.push(r.method() + ' ' + r.url().replace(/0x[0-9a-fA-F]{20,}/g,'0x…') + ' ' + (r.postData()||'').slice(0,80).replace(/0x[0-9a-fA-F]{16,}/g,'0x…')); });
-await page.keyboard.press('m'); for (let i=0;i<5;i++) await page.keyboard.press('ArrowUp'); await page.waitForTimeout(700); await t.snap('s-moving2');
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await t.snap('s-review2');
+globalThis.lg = [];
+await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
 print(globalThis.lg.join('\n'));
+print(JSON.stringify((await kit.venueBook(user)).orders.map(o=>o.trigger?.price)));
