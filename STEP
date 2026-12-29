@@ -1,5 +1,18 @@
-const form = page.getByRole('form').first();
-const side = async () => form.evaluate(f => [...f.querySelectorAll('button')].filter(b=>/Buy|Sell/.test(b.textContent)).map(b=>`${b.textContent.trim().slice(0,30)}:${b.getAttribute('aria-pressed')??b.getAttribute('aria-selected')??b.className}`));
+const book = async () => kit.bookLine(await kit.venueBook(user));
+const toasts = async () => (await page.locator('[role=status],[role=alert]').allInnerTexts()).filter(x=>x.trim()&&!/Opening|public account|Live prices|Enter a size/.test(x)).join(' | ');
+await kit.price('BTC', 61000); await page.waitForTimeout(3000);
 await page.mouse.click(700,300);
-await page.keyboard.press('b'); await page.waitForTimeout(500); print('b', await side());
-await page.keyboard.press('s'); await page.waitForTimeout(500); print('s', await side());
+await page.keyboard.press('e'); await page.waitForTimeout(800);
+await t.snap('06-e');
+print('moving', (await page.locator('.ledger').first().innerText()).match(/Stop [\d,]+[\s\S]{0,60}/)?.[0]);
+await page.keyboard.press('Enter'); await page.waitForTimeout(800);
+print('DIALOG', await page.getByRole('dialog').last().innerText());
+await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
+print(await book(), 'orders', (await kit.venueBook(user)).orders.length, await toasts());
+print((await page.locator('.ledger').first().innerText()).match(/[\d,]+ \/ None/)?.[0]);
+// a market without a trade
+await page.getByRole('button',{name:/^XRP 2\.1/}).first().click(); await page.waitForTimeout(1500);
+await page.mouse.click(700,300);
+await page.keyboard.press('m'); await page.waitForTimeout(600);
+print('M on XRP ->', await toasts(), '| dialogs', await page.getByRole('dialog').count(), await book());
+await t.snap('07-xrp');
