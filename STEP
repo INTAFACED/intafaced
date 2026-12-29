@@ -1,0 +1,7 @@
+// closed trades in SOL and BTC, then open ones
+print(await t.long('SOL', 1000));
+print(await t.close('SOL'));
+print(await t.long('BTC', 1000));
+print(await t.close('BTC'));
+print(await t.long('SOL', 500));
+print(await t.close('SOL'));
