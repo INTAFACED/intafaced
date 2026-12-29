@@ -1,9 +1,11 @@
-await t.go('/money');
-await page.waitForTimeout(2000);
-print((await page.locator('body').innerText()).slice(0,900));
-await page.getByRole('button', { name: /^Solana/ }).first().click().catch(e=>print(String(e).slice(0,200)));
-await page.waitForTimeout(3000);
-print(page.url());
-const d = page.getByRole('dialog').last();
-print((await ((await d.count()) ? d : page.locator('body')).innerText()).slice(0,2200));
-await t.snap('sol-held');
+const read = async () => (await page.locator('body').innerText()).match(/You own[\s\S]*?Auto-sell/)?.[0].replace(/\n+/g,' | ');
+print('before', await read());
+for (const p of [144, 156.4, 150]) {
+  await kit.price('SOL', p);
+  await page.waitForTimeout(6000);
+  print('price', p, await read());
+}
+await kit.price('SOL', 144); await page.waitForTimeout(4000);
+await t.go('/money'); await page.waitForTimeout(2500);
+print((await page.locator('body').innerText()).slice(0,800).replace(/\n+/g,' | '));
+await t.both('/money');
