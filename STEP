@@ -1,4 +1,4 @@
-await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Activity', exact: true }).first().click(); await page.waitForTimeout(5000); print(new URL(page.url()).pathname);
+await page.keyboard.press('Escape'); await page.getByRole('tab', { name: 'Activity', exact: true }).first().click(); await page.waitForTimeout(5000); print(new URL(page.url()).pathname);
 const look = async (W, H) => {
   await page.setViewportSize({ width: W, height: H }); await page.waitForTimeout(3000);
   const s = await page.evaluate(() => {
