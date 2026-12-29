@@ -1,4 +1,7 @@
+for (const s of ['SKHX','CXMT','UNITREE','kPEPE','SPCX']) {
+  try { print(s, String(await t.long(s, 200, { leverage: 3 })).slice(0,400)); } catch (e) { print(s, e.message.slice(0,300)); continue; }
+  break;
+}
+await page.waitForTimeout(2000);
 await t.go('/home'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^BTC Long 5/}).first().click(); await page.waitForTimeout(2000);
-await t.snap('position'); print((await page.getByRole('button').allInnerTexts()).filter(x=>/margin|add|take|behind|lever/i.test(x)));
-print((await page.locator('body').innerText()).match(/Liquidation[\s\S]{0,300}/)?.[0]);
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/Long|Short/.test(x)));
