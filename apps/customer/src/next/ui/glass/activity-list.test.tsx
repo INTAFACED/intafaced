@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** The list of Activity where it hasn't filled its room. Nothing has a height here, so its end is always near and it has to read to the last line. */
+/** The list of Activity where it hasn't filled its room. Nothing has a height here unless a test gives it one, so its end is always near and it has to read to the last line. */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -53,7 +53,9 @@ function reading(lines: readonly Line[], known = true) {
 }
 const lamp: Lamp = { read: () => null, watch: () => () => {}, light: () => {} };
 let root: Root, box: HTMLElement;
-const choose = (kind: Kind, of: Record<string, ReturnType<typeof reading>>): Promise<void> => {
+/** A room so tall that every line of the test is in sight of it, and stands on the page. */
+const tall = (): void => void vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(30_000);
+const choose = (kind: Kind, of: Record<string, ReturnType<typeof reading>>, more: Partial<Room['look']> = {}): Promise<void> => {
   const plug = (plugs[0] ??= partial<Plug>({
     markets: still({ is: 'known', value: [], at: 0 }),
     money: partial<Money>({ activity: (ask) => of[ask?.what ?? 'all']!.live }),
@@ -61,7 +63,7 @@ const choose = (kind: Kind, of: Record<string, ReturnType<typeof reading>>): Pro
   return act(async () =>
     root.render(
       <HouseIs.Provider value={partial<House>({ plug })}>
-        <RoomIs.Provider value={{ look: { ...NOTHING, kind }, put: () => {}, lamp }}>
+        <RoomIs.Provider value={{ look: { ...NOTHING, kind, ...more }, put: () => {}, lamp }}>
           <List days={new Map()} trades={[]} />
         </RoomIs.Provider>
       </HouseIs.Provider>,
@@ -75,7 +77,10 @@ beforeEach(() => {
   box = document.createElement('div');
   root = createRoot(box);
 });
-afterEach(() => act(() => root.unmount()));
+afterEach(() => {
+  act(() => root.unmount());
+  vi.restoreAllMocks();
+});
 
 // Catches: Enter on an unread chart and a keyboard selection following a row number into the wrong day after a refresh.
 test('a day can be opened only while it is there, by keyboard or pointer', () => {
@@ -193,6 +198,7 @@ test('the blocks of what ended come to the figure above them, coins that were so
 
 // Catches: a tall screen that stops at "Earlier" less than half-way down, because the next lines came while the last reading still ran (#17933).
 test('a list reads on until its room is full, page after page', async () => {
+  tall();
   await choose('funding', { funding: reading(paid(350)) });
   expect(lines()).toBe(350);
   expect(box.textContent).not.toContain('Earlier');
@@ -200,6 +206,7 @@ test('a list reads on until its room is full, page after page', async () => {
 
 // Catches: the lines of the filter before, still standing while the next ones are read, counted as if these had been read on already.
 test('another filter reads on too, also when its first lines come late', async () => {
+  tall();
   const funding = reading(paid(350), false),
     of = { all: reading(paid(620)), funding };
   await choose('all', of);
@@ -293,8 +300,8 @@ test('first-frame row slice does not auto-page or trigger older() on scroll befo
     const scroller = box.querySelector('.a-lines')!;
     act(() => scroller.dispatchEvent(new Event('scroll')));
     expect(olderCalls).toBe(0);
-    // Simulate a tall list once expanded (> 600px remaining below viewport): expanding to 100 must NOT pull pages 2-6.
-    Object.defineProperty(scroller, 'clientHeight', { value: 600, configurable: true });
+    // Simulate a tall list once expanded (1000px remaining below viewport): expanding to 100 must NOT pull pages 2-6.
+    Object.defineProperty(scroller, 'clientHeight', { value: 3000, configurable: true });
     Object.defineProperty(scroller, 'scrollHeight', { value: 4000, configurable: true });
     Object.defineProperty(scroller, 'scrollTop', { value: 0, configurable: true });
     await act(async () => {
@@ -305,5 +312,72 @@ test('first-frame row slice does not auto-page or trigger older() on scroll befo
   } finally {
     vi.stubGlobal('requestAnimationFrame', origRaf);
     vi.stubGlobal('cancelAnimationFrame', origCancel);
+  }
+});
+
+// Catches: Activity of a busy account standing still for a third of a second, because all of its thousands of lines were on the page at once (#19955); and what a
+// list that keeps only a part of them there can lose: a line that is rolled to, the open one, a day's name or the keyboard's place.
+test('of thousands of lines only those near the eye are on the page, and none is out of reach', async () => {
+  document.body.append(box);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+  const all = paid(5_000),
+    now: Known<Activity> = { is: 'known', at: 0, value: partial<Activity>({ lines: all, more: false, gaps: [], sums: null }) },
+    of = { funding: { live: { read: () => now, watch: () => () => {}, older: () => Promise.resolve(false) }, tell: () => {} } },
+    list = (): HTMLElement => box.querySelector<HTMLElement>('.a-lines')!,
+    line = (i: number): HTMLElement | undefined =>
+      [...box.querySelectorAll<HTMLElement>('[data-line]')].find((l) => l.dataset['line'] === `paid ${i}`),
+    day = (i: number): string => new Date(all[i]!.at).toDateString(),
+    /** Where a line begins: a day's name is 32 points high and a line 30. */
+    top = (i: number): number => i * 30 + new Set(all.slice(0, i + 1).map((l) => new Date(l.at).toDateString())).size * 32,
+    /** The room before a line on the page, as it is laid out: other lines, names of days, and the space of what isn't there. */
+    before = (el: HTMLElement): number => {
+      let high = 0;
+      for (const x of list().querySelectorAll<HTMLElement>('h3, .a-line, [aria-hidden][style*="height"]')) {
+        if (x.contains(el)) return high;
+        high += x.matches('h3') ? 32 : x.matches('.a-line') ? 30 : parseFloat(x.style.height);
+      }
+      return -1;
+    },
+    roll = (y: number): void =>
+      act(() => {
+        list().scrollTop = y;
+        list().dispatchEvent(new Event('scroll'));
+      }),
+    key = (k: string): void =>
+      act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })));
+  try {
+    await choose('funding', of);
+    await vi.waitFor(() => expect(lines()).toBeGreaterThan(30));
+    // Rolled to anywhere: every line in sight is there, under the name of its day and exactly where it would stand among all of them.
+    for (const first of [0, 700, 2_345, 4_970, 12]) {
+      roll(top(first));
+      expect(lines()).toBeLessThan(120);
+      expect(box.querySelectorAll('.a-lines *').length).toBeLessThan(1_200);
+      for (let i = first; i < Math.min(first + 20, all.length); i++) {
+        expect(line(i), `line ${i}`).toBeDefined();
+        expect(before(line(i)!)).toBe(top(i));
+        const named = line(i)!.closest('section')!.querySelector('h3')!.textContent;
+        expect(new Date(`${named} ${new Date(all[i]!.at).getFullYear()}`).toDateString()).toBe(day(i));
+      }
+    }
+    // The keyboard keeps its line while the list is rolled away under it, and goes on from there.
+    act(() => line(12)!.focus());
+    roll(top(3_000));
+    expect(document.activeElement).toBe(line(12));
+    expect(line(13 + 60)).toBeUndefined();
+    key('ArrowDown');
+    expect(document.activeElement).toBe(line(13));
+    key('ArrowUp');
+    key('ArrowUp');
+    expect(document.activeElement).toBe(line(11));
+    // A line far down that is opened from somewhere else is there at once, open, and is what the list rolls to.
+    roll(0);
+    const seen = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+    await choose('funding', of, { open: 'paid 4000' });
+    expect(line(4_000)!.getAttribute('aria-expanded')).toBe('true');
+    expect(seen.mock.contexts).toEqual([line(4_000)!.closest('.a-line')]);
+    expect(lines()).toBeLessThan(120);
+  } finally {
+    box.remove();
   }
 });
