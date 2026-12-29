@@ -3,10 +3,9 @@ const body=async()=>clean(await page.locator('body').innerText());
 const from=async(s,n=700)=>{const y=await body(); const i=y.indexOf(s); return i<0?'['+s+' not found] '+y.slice(0,400):y.slice(i,i+n);};
 const z=(s)=>page.waitForTimeout(s*1000);
 const hold=async(re)=>{const h=page.getByRole('button',{name:re}); await h.hover(); await page.mouse.down(); await z(2.6); await page.mouse.up();};
-await t.go('/money'); await z(3);
-const p=page.getByLabel('What trading costs you').last();
-await p.scrollIntoViewIfNeeded().catch(e=>print(String(e).slice(0,100))); await z(2);
-print(clean(await p.innerText()));
-for (const b of await p.locator('button.co-whose').all()) { await b.click(); await z(0.5); }
-print(clean(await p.innerText()).slice(0,3000));
-await t.snap('money-costs');
+await t.go('/home'); await z(3);
+await t.snap('home-before-close');
+print((await from('TSLA',400)));
+try { print(await t.close('TSLA')); } catch(e) { print(String(e.message).slice(0,600)); }
+await z(3); print(new Date().toISOString());
+await t.go('/activity'); await z(3); print((await from('Trades closed',900)));
