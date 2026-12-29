@@ -1,3 +1,4 @@
+import { guestTitle } from '../parts/guest-title';
 import { PreviewCanvas, usePreviewMarket } from '../ChartPreview';
 // Any box can be anything, and it stays where I put it.
 import { useFinish } from '../look/finish';
@@ -23,7 +24,7 @@ import { base, Shell, useFeed, useMarket, usePlug, useShell, val, Tool, Icon } f
 import type { ChartChoice } from '../chart';
 import { FrameContext, type Part } from '../parts';
 import views from '../parts/index';
-import { guestTitle, useGuest } from '../parts/TakeOver';
+import { useGuest } from '../parts/TakeOver';
 import { Strip } from '../parts/Markets';
 import { madeOf, useBox } from '../chart';
 import { type Box, kinds, type Link } from './desks';

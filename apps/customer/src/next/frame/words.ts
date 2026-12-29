@@ -3,6 +3,8 @@
  * writes it in, so that the desk's own sheet puts both on the same pixels; `words.test.tsx` holds them together. No figure is among them.
  */
 import { type Desk, type Desks, desksOn, type SetUp, pinned, TOLD } from '../ui/desk/boxes/desks';
+import { guestTitle } from '../ui/desk/parts/guest-title';
+import { recordedOn } from '../base/recorded';
 import { type Kind, KINDS } from '../ui/desk/boxes/kinds';
 import type { Group, Rect } from '../ui/desk/boxes/layout';
 import { paths } from '../ui/desk/look/icons';
@@ -97,6 +99,8 @@ export function inBox(g: Group, { desk, who, market, times: all }: Known, { w }:
   const own = desk.boxes[g.on]!,
     kind = own.kind as Kind,
     is = KINDS[kind],
+    guest = who === null && recordedOn(),
+    panelName = (k: Kind) => (guest ? guestTitle(k) : undefined) ?? KINDS[k].name,
     coin = market.split(':').pop()!.split('-')[0]!,
     shows = Object.values(desk.boxes).filter((one) => KINDS[one.kind as Kind].market),
     many = shows.some((one) => one.link !== shows[0]!.link || one.link === 0),
@@ -113,7 +117,7 @@ export function inBox(g: Group, { desk, who, market, times: all }: Known, { w }:
               'tabList',
               ...g.tabs.map((id) => {
                 const kind = desk.boxes[id]!.kind as Kind;
-                return h('button', id === g.on ? 'active' : '', h('span', '', kind === 'chart' ? '' : KINDS[kind].name));
+                return h('button', id === g.on ? 'active' : '', h('span', '', kind === 'chart' ? '' : panelName(kind)));
               }),
             ),
           )
@@ -201,6 +205,6 @@ export function inBox(g: Group, { desk, who, market, times: all }: Known, { w }:
     case 'ticket':
       return h('section', 'panel ticket', head(is.name, grow()));
     default:
-      return h('section', 'panel ledger', head(is.name, grow()));
+      return h('section', 'panel ledger', head(panelName(kind), grow()));
   }
 }

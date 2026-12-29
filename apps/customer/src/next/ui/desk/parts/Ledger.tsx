@@ -1,3 +1,4 @@
+import { guestTitle } from './guest-title';
 import { madeInCents } from '../../../base/total.ts';
 import { coverAll, coverOf } from '../../../base/cover.ts';
 import { stopNoun } from '../../../base/stop-words.ts';
@@ -20,7 +21,7 @@ import { AfterLine } from '../after';
 import { UsualLine, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import { recordedOffered } from '../../../base/recorded';
-import { guestTitle, TakeOver, useGuest } from './TakeOver';
+import { TakeOver, useGuest } from './TakeOver';
 import { useRecorded } from '../recorded/now';
 import {
   base,

@@ -1,3 +1,4 @@
+import { guestTitle } from './guest-title';
 import type { ComponentType } from 'react';
 import type { Market } from '../../../plug';
 import { useMarket, State, useFeed, usePlug, val } from '../core';
@@ -10,7 +11,7 @@ import { Ticket } from './Ticket';
 import { Ledger } from './Ledger';
 import { AfterLine } from '../after';
 import { Linked } from './linked';
-import { guestTitle, useGuest } from './TakeOver';
+import { useGuest } from './TakeOver';
 
 // Opening a single chart shouldn't load comparison and stress calculations.
 export const exposure = later<BoxProps>(() => import('./PortfolioRisk').then((m) => m.PortfolioRisk));
