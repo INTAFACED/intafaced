@@ -89,6 +89,8 @@ function makeHarness(state: {
   lists?: Record<string, string> | null;
   /** The coin that lies in the separate lists. Null: the exchange doesn't say. */
   coin?: string | null;
+  practice?: true;
+  market?: UserVenueMarket;
   accounts?: Array<{ userId: string; owner: string; subAccount: string | null }>;
   ordered?: Array<{ owner: string; subAccount: string | null; at: Date }>;
   failCandlesTimes?: number;
@@ -102,7 +104,10 @@ function makeHarness(state: {
   const store = new InMemoryUrgentNoticeStore();
 
   const venue = partial<UserVenue>({
-    venue: partial<UserVenue['venue']>({ id: VENUE_ID, proofLevel: 'partner-sandbox' }),
+    venue: partial<UserVenue['venue']>({
+      id: VENUE_ID,
+      ...(state.practice ? { proofLevel: 'simulator', practice: true } : { proofLevel: 'partner-sandbox' }),
+    }),
     positions: vi.fn(async (a: UserVenueAccount) => {
       calls.positions++;
       return { venueId: VENUE_ID, asOf: new Date(nowMs), value: state.positions[a.owner.toLowerCase()] ?? [] };
@@ -110,10 +115,15 @@ function makeHarness(state: {
     markets: async () => ({
       venueId: VENUE_ID,
       asOf: new Date(nowMs),
-      value: ['xyz:BTC-PERP'].map((symbol) => {
-        const rule = { name: 'xyz margin', collateralAsset: state.coin ?? 'USDC', marginMode: 'cross' } as const;
-        return partial<UserVenueMarket>({ symbol, marginAccount: state.coin === null ? { known: false } : { known: true, value: rule } });
-      }),
+      value: state.market
+        ? [state.market]
+        : ['xyz:BTC-PERP'].map((symbol) => {
+            const rule = { name: 'xyz margin', collateralAsset: state.coin ?? 'USDC', marginMode: 'cross' } as const;
+            return partial<UserVenueMarket>({
+              symbol,
+              marginAccount: state.coin === null ? { known: false } : { known: true, value: rule },
+            });
+          }),
     }),
     openOrders: vi.fn(async (a: UserVenueAccount) => {
       calls.openOrders++;
@@ -330,12 +340,40 @@ describe('UrgentNoticeWatch', () => {
     // a stock on the same balance, and one in a coin that never lay in it
     const stock = { symbol: 'xyz:BTC-PERP' };
     expect(await said('300', stock)).toEqual([['BTC-PERP', '120', true]]);
+    const market = partial<UserVenueMarket>({ ...stock, kind: 'perpetual', marginBalance: 'USDC', marginAccount: { known: false } });
+    expect(await said('300', stock, { practice: true, market })).toEqual([['BTC-PERP', '120', true]]);
     expect(await said('300', stock, { coin: 'USDH' })).toEqual([['BTC-PERP', '300', true]]);
     // where each list has money of its own, only the isolated trades of the same one
     expect(await said('300', stock, { lists: { xyz: '900' } })).toEqual([['BTC-PERP', '300', true]]);
     expect(await said('300', {}, { lists: { xyz: '900' } })).toEqual([['BTC-PERP', '120', true]]);
     // the figures don't fit together: no sum
     expect(await said('100', {})).toEqual([['BTC-PERP', null, false]]);
+  });
+
+  // Catches: Home names the loss for a practice share while its notice says the amount is unreadable.
+  it('uses the practice perpetual’s own USDC balance, with the same loss cap as the trade', async () => {
+    const symbol = 'xyz:TSLA-PERP';
+    const market = partial<UserVenueMarket>({ symbol, kind: 'perpetual', marginBalance: 'USDC', marginAccount: { known: false } });
+    const shared = { symbol, size: parseAmount('0.86') }; // $43,000 at the fixture's mark
+    const account = { practice: true, market, equity: { [WALLET_A]: '5877' } } as const;
+    expect(await sent(shared, account)).toEqual(['no_stop', '5,877', true, 'worst_day', 1]);
+    const larger = await sent({ ...shared, size: parseAmount('1.2') }, { ...account, equity: { [WALLET_A]: '9173.35' } });
+    expect(larger).toEqual(['no_stop', '9,173.35', true, 'worst_day', 1]);
+    const own = { ...shared, marginMode: 'isolated', margin: parseAmount('120'), ...liquidation('47500') } as const;
+    expect(await sent(own, account)).toEqual(['forced_close', '120', true, 'liquidation', 0]);
+
+    const unread = ['no_stop', null, false, 'unread', 1];
+    expect(await sent(shared, { market })).toEqual(unread); // partner sandbox, same market fields
+    expect(await sent(shared, { ...account, failSummary: true })).toEqual(unread);
+    for (const other of [
+      { symbol: 'xyz:OTHER-PERP' },
+      { kind: 'spot' },
+      { marginBalance: 'PURR' },
+      { marginBalance: null },
+      { marginAccount: { known: true, value: { name: 'other', collateralAsset: 'PURR', marginMode: 'cross' } } },
+    ] as const) {
+      expect(await sent(shared, { ...account, market: { ...market, ...other } })).toEqual(unread);
+    }
   });
 
   // Catches: 120 PURR behind a trade told as $120, and what a move costs in PURR told in dollars. At $4 a PURR both are four times that.
