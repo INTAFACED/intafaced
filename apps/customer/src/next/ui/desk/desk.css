@@ -480,6 +480,25 @@
     color: var(--text);
     font-weight: 600;
   }
+  /* the same sign as at the name in every other room */
+  & .status .frozenHere {
+    flex: none;
+    gap: 5px;
+    height: 20px;
+    padding: 0 7px 0 5px;
+    border-radius: 5px;
+    box-shadow: inset 0 0 0 1px var(--dim);
+    color: var(--text);
+    & svg {
+      display: block;
+      width: 13px;
+      height: 13px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.3;
+      stroke-linecap: round;
+    }
+  }
   & .newHere {
     position: absolute;
     top: -1px;

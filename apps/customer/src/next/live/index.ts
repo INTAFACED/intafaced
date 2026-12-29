@@ -271,7 +271,11 @@ const who: Live<Who> = derive((get): Known<Who> => {
   const words = what === 'trading and fee' ? bothFirst(access.status(), asksThem()).words : missing.find((one) => one.what === what)!.words;
   return {
     ...now,
-    value: { ...now.value, blocked: ('value' in asked ? turnedDown(what) : null) ?? words, next: offer(what) },
+    value: {
+      ...now.value,
+      blocked: ('value' in asked ? turnedDown(what) : null) ?? words,
+      next: { ...offer(what), ...(what === 'fee' ? {} : { allows: true as const }) },
+    },
   };
 });
 
