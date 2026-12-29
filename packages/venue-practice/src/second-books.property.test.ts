@@ -101,6 +101,8 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
         opened
           .filter((one) => one.coin === coin && one.openMs >= startMs)
           .map((one) => ({ ...one, high: one.open, low: one.open, close: one.open, volume: '1' })),
+      // What a very large order asks for: nothing rests behind the steps everybody sees.
+      wideBook: async ({ coin }) => ({ coin, timeMs: w.now, bids: [], asks: [] }),
     },
   });
   const at = new Map<string, number>(COINS.map((c) => [c.coin, c.from * (0.97 + d.next() * 0.06)]));
