@@ -1,9 +1,9 @@
-t = await home(); page=t.page;
-print(await t.long('BTC', 1000, { stop:false }));
-await t.go('/home').catch(e=>print(e.message));
-await page.evaluate(() => { window.__log=[]; let last='';
- const read=()=>{const s=document.body.innerText.replace(/\n+/g,' | '); const i=s.indexOf('Everything you have'); const j=s.indexOf('Comes next'); const v=s.slice(i<0?0:i, j>i?j:i+500); if(v!==last){last=v; window.__log.push([Date.now(), v]);}};
- new MutationObserver(read).observe(document.body,{subtree:true,childList:true,characterData:true}); read(); });
+const nav=()=>page.getByRole('button',{name:'Home',exact:true}).or(page.getByRole('link',{name:'Home',exact:true})).first();
+print(await t.close('BTC'));
+await nav().click().catch(e=>print(e.message.slice(0,100)));
+const z=Date.now(); let prev='';
+for(let i=0;i<60;i++){ const s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const a=s.indexOf('Everything you have'), b=s.indexOf('Comes next'); const v=s.slice(a, b); const k=(v.match(/BTC sold|BTC bought|ETH sold|Checking[^|]*/g)||[]).join(); if(k!==prev){prev=k; print(((Date.now()-z)/1000).toFixed(1)+'s', v.slice(0,300));} if(/BTC sold/.test(v)&&!/Checking/.test(v)&&i>5) break; await page.waitForTimeout(500);}
+await page.waitForTimeout(5000);
 const s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-print(s.slice(s.indexOf('Everything you have')));
-await t.snap('home-open-btc');
+print(s.slice(s.indexOf('Everything you have'), s.indexOf('Comes next')), s.match(/Dollars in trading \| \$[\d,.]+/)?.[0]);
+await t.snap('home-closed');
