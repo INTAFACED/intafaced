@@ -1,4 +1,6 @@
-await page.waitForTimeout(8000);
-const b = await page.locator('body').innerText();
-print(b.match(/[^\n]*(order|sent|reach|SOL)[^\n]*/gi)?.slice(0,25));
-print(await t.snap('second-answer-lost-2'));
+for (const c of ['SOL','ETH','BTC']) print((await t.close(c)).slice(-70));
+print('book', await t.book());
+await t.go('/markets'); await page.waitForTimeout(6000);
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/^(All|Coins|Shares|Indexes|Yours)\b/.test(x)));
+for (const g of ['Coins','Shares','Indexes','Yours','All']) { await page.getByRole('button', { name: new RegExp('^'+g+'\\b') }).filter({visible:true}).first().click(); await page.waitForTimeout(2000); const b = await page.locator('body').innerText(); print(g, 'bubbles/drops', await page.locator('[class*=drop]').count(), '|', b.replace(/\n+/g,' ').slice(120, 330)); }
+await t.snap('markets-all');
