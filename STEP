@@ -1,9 +1,18 @@
-await page.getByRole('tab', { name: 'Activity', exact: true }).click();
-await page.waitForTimeout(8000);
-print('ACTIVITY\n' + (await page.locator('body').innerText()).slice(0, 2500));
-await t.snap('activity');
+await kit.price('SOL', 144.3);
+await t.close('SOL');
+await t.long('ETH', 1500, { stop: 2950 });
+await kit.price('ETH', 2940.1);
+await page.waitForTimeout(15000);
+await t.go('/');
 await page.getByRole('tab', { name: 'Home', exact: true }).click();
-await page.getByRole('tab', { name: 'Week', exact: true }).click();
 await page.waitForTimeout(8000);
-print('WEEK\n' + (await page.locator('body').innerText()).slice(0, 700));
-await t.snap('home-week');
+print('HOME\n' + (await page.locator('body').innerText()).slice(0, 1400));
+await t.snap('home-stop-card');
+for (const q of ['what did my stop save me?', 'how did my SOL trades go']) {
+  await page.keyboard.press('Escape');
+  await t.ask(q);
+  await page.waitForTimeout(8000);
+  print('LAPTOP ASK ' + q + '\n' + (await page.locator('[role=dialog], [role=listbox]').allInnerTexts()).join(' | ').slice(0, 900));
+  await t.snap('home-ask-' + q.split(' ')[2]);
+  await page.keyboard.press('Escape');
+}
