@@ -627,15 +627,17 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             {keptNow.home && Home ? (
               <BoxesAhead key={`home:${person}`}>
                 <Activity mode={now.is === 'home' ? 'visible' : 'hidden'}>
-                  <Home
-                    {...house}
-                    scope={scope}
-                    at={now.is === 'home' ? now.room : lastHomeRoom.current}
-                    href={hrefOf}
-                    elsewhere={closed}
-                    ahead={ahead}
-                    under={now.is === 'home' ? atDoor : false}
-                  />
+                  <DeskEntry.Provider value={now.is === 'home' ? (now.entry ?? null) : null}>
+                    <Home
+                      {...house}
+                      scope={scope}
+                      at={now.is === 'home' ? now.room : lastHomeRoom.current}
+                      href={hrefOf}
+                      elsewhere={closed}
+                      ahead={ahead}
+                      under={now.is === 'home' ? atDoor : false}
+                    />
+                  </DeskEntry.Provider>
                 </Activity>
               </BoxesAhead>
             ) : null}
@@ -696,8 +698,9 @@ export function begin(): void {
   const at = visitAt(location),
     is = productOf(at);
   setUp(is);
-  const asked = firstKeys();
+  const asked = firstKeys(is === 'home');
   if (is === 'desk' && at.room !== 'door') early = asked ?? listenForSearch(came?.searches ? '' : null);
+  else if (is === 'home' && at.room !== 'door') early = asked;
   else asked?.cancel();
   // The door stands there before the room behind it, and its first press is meant for it.
   if (came && at.room !== 'door') lastOfTheFilm();

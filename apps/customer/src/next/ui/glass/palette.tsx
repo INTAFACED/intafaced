@@ -4,6 +4,7 @@
  */
 import {
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -14,6 +15,7 @@ import {
   type JSX,
   type MouseEvent,
 } from 'react';
+import { DeskEntry } from '../../base/desk-entry.ts';
 import { useVoice } from '../../base/command/use-voice.ts';
 import { freeMoments } from '../../base/free.ts';
 import { composing, keys } from '../../base/keys.ts';
@@ -144,6 +146,20 @@ export function Palette({
     cmd.c.type(text);
     field.current?.focus();
   });
+  // Whoever asked for the line before the page stood has it now, with every letter since and the place they write at.
+  const entry = useContext(DeskEntry);
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!entry?.searching() || !el) return entry?.cancel();
+    const at = entry.selection(),
+      words = entry.words();
+    el.focus();
+    if (!words) return;
+    cmd.c.type(words);
+    // In the field at once: the next letter may come before React has drawn these.
+    el.value = words;
+    el.setSelectionRange(...at);
+  }, [entry, cmd]);
   // What was found says this to the field and the veil itself, in the same picture. Through React each letter would be drawn twice. Nothing else writes these.
   const show = useCallback(({ lists, on, clear, keeps }: Shown): void => {
     const el = field.current;
