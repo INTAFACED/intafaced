@@ -1,17 +1,9 @@
-await page.locator('.desk [data-box="book1"] [data-tab]').filter({hasText:'Trades'}).click(); 
-await page.locator('.desk [data-box="watchlist1"]').getByText('ETH', { exact: true }).first().click(); await kit.wait(3000);
-const state = () => page.evaluate(() => ({ tabs: [...document.querySelectorAll('.desk [data-box] [data-tab].active, .desk .boxTabs [data-tab].active')].map(e=>e.textContent.trim()), market: document.querySelector('.desk [data-box="strip1"]')?.innerText.split('\n').slice(0,3).join(' '), ticket: document.querySelector('.desk [data-box="ticket1"]')?.innerText.split('\n').slice(0,3).join(' ') }));
-print(await state());
-// Home, a smaller window there, then back
-await page.getByText('Home', { exact: true }).first().click(); await kit.wait(2500);
-await page.setViewportSize({ width: 1180, height: 760 }); await kit.wait(2500);
-print(await t.snap('home-small'));
-await page.getByText('Desk', { exact: true }).last().click(); await kit.wait(4000);
-print(await state()); print(await boxes());
-print(await page.evaluate(() => { const d = document.querySelector('.desk'), r = d.getBoundingClientRect(); return [r.width, r.height, d.dataset.width, document.scrollingElement.scrollWidth, document.scrollingElement.scrollHeight, [...d.querySelectorAll('.boxTabs')].map(x => `${x.closest('[data-box]')?.dataset.box ?? ''}:${x.scrollWidth}/${x.clientWidth}`)]; }));
-print(await t.snap('desk-small'));
-await page.getByText('Home', { exact: true }).first().click(); await kit.wait(2500);
-await page.setViewportSize({ width: 1440, height: 900 }); await kit.wait(2000);
-await page.getByText('Desk', { exact: true }).last().click(); await kit.wait(4000);
-print(await state()); print(await boxes());
-print(await t.snap('desk-big-again'));
+await page.getByText('Home', { exact: true }).first().click(); await kit.wait(2000);
+await page.reload(); await t.settle(); await kit.wait(8000);
+await page.getByText('Desk', { exact: true }).last().click(); await kit.wait(150); print(await t.snap('open-150ms')); await kit.wait(3000);
+print(await page.locator('.desk [data-box="strip1"]').innerText().then(s=>s.split('\n').slice(0,3).join(' ')), await boxes());
+// fast presses both ways
+for (let i = 0; i < 8; i++) { await page.mouse.click(52, 16); await kit.wait(120 + 40*(i%3)); const d = page.getByText('Desk', { exact: true }).last(); await d.click({ timeout: 3000 }).catch(e=>print('desk click', i, e.message.split('\n')[0])); await kit.wait(90); }
+await kit.wait(3000);
+print(await boxes()); print(await page.evaluate(() => [document.querySelectorAll('.desk').length, document.querySelectorAll('.leaving').length, document.scrollingElement.scrollWidth, document.scrollingElement.scrollHeight]));
+print(await t.snap('after-fast'));
