@@ -1,3 +1,21 @@
-print(await page.evaluate(()=>window.__w));
-print(await page.evaluate(()=>[...document.querySelectorAll('[data-box]')].filter(x=>!x.hidden).map(b=>b.dataset.box+':'+b.innerText.replace(/\n/g,' ').slice(0,100))));
-await t.snap('orderbox-back');
+const ticket = () => page.locator('[data-box="ticket1"], [data-box^="ticket"]').filter({visible:true}).first();
+const sel = () => ticket().evaluate(b => [...b.querySelectorAll('[aria-selected="true"],[aria-pressed="true"],[aria-checked="true"]')].map(x=>x.innerText).join(','));
+const closeOrder = async () => { await page.getByRole('button',{name:'Order box'}).filter({visible:true}).click(); await page.getByRole('button',{name:'Close Alt W'}).click(); await page.waitForTimeout(1500); };
+const addOrder = async () => { await page.getByRole('button',{name:'Add a box'}).click(); await page.waitForTimeout(600); await page.getByRole('button',{name:'Order Buy, sell'}).click(); };
+const lim = ticket().getByText('Limit',{exact:true}); const r = await lim.boundingBox(); const before = await sel();
+await closeOrder(); await addOrder();
+await page.waitForSelector('[data-box][data-waits]');
+await t.snap('orderbox-waiting');
+const waiting = await ticket().evaluate(b=>({waits:b.hasAttribute('data-waits'), cursor:getComputedStyle(b).cursor}));
+await page.waitForTimeout(2000);
+print({before, waiting, r, now: await sel(), rNow: await lim.boundingBox()});
+// a press inside the wait
+await closeOrder(); await addOrder();
+await page.waitForSelector('[data-box][data-waits]');
+const held = await ticket().evaluate(b=>b.hasAttribute('data-waits'));
+await page.mouse.click(r.x+r.width/2, r.y+r.height/2);
+await page.waitForTimeout(1500);
+const dropped = await sel();
+await page.mouse.click(r.x+r.width/2, r.y+r.height/2);
+await page.waitForTimeout(800);
+print({held, afterEarlyPress: dropped, afterLaterPress: await sel()});
