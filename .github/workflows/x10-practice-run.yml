@@ -18,7 +18,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/node-modules
-      - run: BOOKS_DAYS=30 BOOKS_FIRST_DAY=$((1 + PART * 30)) BOOKS_OUT=$RUNNER_TEMP/$PART.json node_modules/.bin/vitest run src/second-books.property.test.ts
+      - run: BOOKS_DAYS=60 BOOKS_FIRST_DAY=$((3001 + PART * 60)) BOOKS_OUT=$RUNNER_TEMP/$PART.json node_modules/.bin/vitest run src/second-books.property.test.ts
         working-directory: packages/venue-practice
         env:
           PART: ${{ matrix.part }}

@@ -5,7 +5,7 @@ const [part, parts] = process.argv.slice(2).map(Number);
 const all = JSON.parse(readFileSync(new URL('./faults.json', import.meta.url), 'utf8'));
 let missed = 0;
 const run = () =>
-  spawnSync('node_modules/.bin/vitest', ['run', 'src/second-books.property.test.ts', 'src/owed.test.ts'], {
+  spawnSync('node_modules/.bin/vitest', ['run', 'src/second-books.property.test.ts', 'src/owed.test.ts', 'src/practice.test.ts'], {
     cwd: 'packages/venue-practice',
     encoding: 'utf8',
     env: { ...process.env },
@@ -30,7 +30,7 @@ for (const [i, { name, file, find, put }] of all.entries()) {
   writeFileSync(path, good);
   // Seen only when the books disagree, not when the fault keeps the file from loading.
   const days = new Set(stdout.match(/FAIL .*> day \d+/g) ?? []).size;
-  const cases = new Set(stdout.match(/FAIL .*owed\.test\.ts.*/g) ?? []).size;
+  const cases = new Set(stdout.match(/FAIL .*(?:owed|practice)\.test\.ts.*/g) ?? []).size;
   const seen = status !== 0 && days + cases > 0;
   if (!seen) missed += 1;
   console.log(
