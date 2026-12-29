@@ -1,3 +1,19 @@
-await page.waitForTimeout(20000);
-print((await page.locator('main.desk').innerText()).replace(/\n+/g,' | ').slice(0,1800));
-await t.snap('money-arrived');
+// Record every distinct value of the page's money figures while 36 goes back into trading
+await page.evaluate(() => {
+  window.__seen = []; let last = '';
+  const t0 = performance.now();
+  window.__iv = setInterval(() => {
+    const m = [...document.querySelectorAll('main')].find((x) => x.innerText.includes('All your money'));
+    if (!m) return;
+    const s = m.innerText.replace(/\n+/g, '|');
+    const cut = s.slice(s.indexOf('All your money'), s.indexOf('Coins you can own'));
+    const now = cut.replace(/0x[0-9a-fA-F…]+/g, 'addr');
+    if (now !== last) { window.__seen.push([Math.round(performance.now() - t0), now]); last = now; }
+  }, 100);
+});
+print(await t.back(36));
+await t.draws?.(5);
+await page.waitForTimeout(30000);
+const seen = await page.evaluate(() => { clearInterval(window.__iv); return window.__seen; });
+for (const [ms, s] of seen) print(ms + ' ' + s.slice(0, 420));
+await t.snap('money-after-back');
