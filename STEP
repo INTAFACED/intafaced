@@ -1,0 +1,18 @@
+const o = t;
+await o.go('/trade'); const skip = o.page.getByRole('button', { name: 'Skip', exact: true }); if (await skip.isVisible()) await skip.click();
+const p = o.page;
+await p.locator('.field-of .drop').first().waitFor({ timeout: 60000 }).catch(() => print('no drops within 60 s'));
+const see = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.field-of .drop')].map((e) => [e.getAttribute('aria-label').replace(/ [+−-]?[\d.,]+%.*/, ''), e.style.transform])));
+const all = await see();
+print('drops', Object.keys(all).length);
+await o.snap('all');
+for (const g of ['Shares', 'Coins', 'Indexes', 'All']) {
+  await p.getByRole('tab', { name: g, exact: true }).filter({ visible: true }).first().click();
+  await p.waitForTimeout(400);
+  const now = await see();
+  print(g, 'drops', Object.keys(now).length, 'dimmed', await p.locator('.field-of .drop.out').count(), 'names', await p.locator('.f-name').count(), 'moved', Object.keys(now).filter((k) => all[k] !== now[k]).length);
+  if (g !== 'All') await o.snap(g.toLowerCase());
+}
+const ph = await open('phone');
+await ph.go('/trade');
+await ph.snap('phone-markets');
