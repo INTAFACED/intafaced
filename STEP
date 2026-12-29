@@ -1,0 +1,6 @@
+// A person with a few closed trades opens Activity, on the laptop and on the phone.
+for (const [coin, dollars] of [['BTC', 1000], ['ETH', 600], ['SOL', 400]]) {
+  await t.long(coin, dollars);
+  await t.close(coin);
+}
+await t.both('/money/activity');
