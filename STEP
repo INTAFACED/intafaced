@@ -1,8 +1,13 @@
 const line = /[^\n]*(not been sent|send it again|never reached|did reach)[^\n]*/gi;
 const read = async () => (await page.locator('body').innerText()).match(line);
-mode = 'after'; kinds.length = 0;
+await page.unroute('**/venue/submit');
+print((await t.long('SOL', 200)).slice(-60));
+await page.waitForTimeout(6000); print('after SOL filled:', await read());
+print(await t.close('SOL'));
+await page.route('**/venue/submit', async (r) => { if (mode === 'before' && kinds.at(-1) !== 'update_leverage') return; return r.fallback(); });
+mode = 'before'; kinds.length = 0;
 await t.long('SOL', 200, { send: false }); await page.getByRole('button', { name: /^Confirm/ }).last().click();
-await page.waitForTimeout(9000); print('kinds', kinds); print('book', await t.book());
-await page.reload(); await page.waitForTimeout(12000); mode = 'open';
-print('after second answer lost:', await read());
-await t.snap('second-lost-sol');
+await page.waitForTimeout(6000);
+await page.addInitScript(() => { const f = window.fetch; window.fetch = async (u, o) => { const res = await f(u, o); if (String(u.url ?? u).endsWith('/venue/submit') && sessionStorage.getItem('lose')) { sessionStorage.setItem('lost', res.status); return new Promise(() => {}); } return res; }; });
+await page.reload(); await page.waitForTimeout(10000); mode = 'open';
+print('SOL lost before:', await read());
