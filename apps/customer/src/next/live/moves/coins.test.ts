@@ -405,6 +405,29 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     expect(tab.coins.swap({ from: 'USDC', to: 'BTC', give: '100' }).problems[0]!.words).toContain('500.00 USDC lies on the futures side');
   });
 
+  // Catches: "buy $10 of BTC", the smallest order the app names, asked to allow trading and then refused with no amount that can go (#20054).
+  it('a purchase that is too small says first which amount can go, and that amount can', async () => {
+    const tab = w.tab();
+    const dollars = (amount: string): Draft => ({ ...buying('1'), size: { in: 'quote', amount } }) as Draft;
+    const words = 'Too small: the exchange takes orders from 10 USDC, and BTC goes in steps of 0.00001. Type 11 USDC or more.';
+    // 10 dollars buy 0.00019 at 50,750, the worst price, and that is worth 9.65.
+    for (const session of ['needed', w.state.session] as const) {
+      w.state.session = session;
+      expect(await tab.coins.review(dollars('10'))).toEqual({ refused: 'next.too_small', words });
+      expect(tab.coins.preview(dollars('10')).problems).toEqual([{ field: 'size', words, weight: 'stops' }]);
+    }
+    expect(w.state.asked).toBe(0);
+    // Only our service sees that it is too small, because the price rose just before it was asked.
+    w.state.quote = 'too small';
+    expect(await tab.coins.review(dollars('10.16'))).toEqual({ refused: 'next.too_small', words });
+    w.state.quote = null;
+    // The amount it names still goes at a higher price.
+    w.state.ask = '51000';
+    const review = await reviewed(tab, dollars('11'));
+    expect(review.preview.size).toBe('0.00021');
+    expect(await tab.coins.send(review)).toMatchObject({ result: 'accepted' });
+  });
+
   // Catches: somebody who paid in, can't buy a coin with it and is told of no way, or is offered one balance where even that wouldn't pay.
   it('dollars that lie with the futures come with the step that makes one balance, as long as both together would pay', async () => {
     const tab = w.tab();
