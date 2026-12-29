@@ -14,21 +14,23 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version-file: .node-version
           cache: pnpm
       - name: Prepare main and http-delta worktrees
         run: |
           set -e
+          git fetch origin main perf/http-venue-row-deltas
           git worktree add --detach /tmp/wt-main 7e9838211710acb0ba35a84016165bcc7ec749b9
           git worktree add --detach /tmp/wt-http cce7e6252a4f130a8c023299fb1266ffd3cbedfc
           for wt in /tmp/wt-main /tmp/wt-http; do
             pnpm -C "$wt" install --frozen-lockfile --prefer-offline
             pnpm -C "$wt" --filter @intafaced/ledger-client --filter @intafaced/contracts --filter @intafaced/venue-contracts --filter @intafaced/service-kit --filter @intafaced/market-reader --filter @intafaced/venue-practice --filter @intafaced/venue-hyperliquid build
           done
-      - name: Run 3x interleaved paired benchmark
+      - name: Run 3x interleaved paired benchmark (120 ticks, 10 readers)
         run: |
           set -e
-          lscpu | head -n 15 || true
+          lscpu | grep -E 'Model name|CPU\(s\)|Thread|Core' || true
+          node -v
           for round in 1 2 3; do
             for pair in "main:/tmp/wt-main" "http-delta:/tmp/wt-http"; do
               lbl="${pair%%:*}"
