@@ -582,5 +582,6 @@ export type PersonHere = Pick<
 > &
   Partial<Omit<Person, 'settings'>> & {
     /** Only the settings that change something here. */ settings?: Live<Partial<Settings>>;
+    /** Whether the actions file has loaded (omitted when actions are always ready). */ ready?: Live<boolean>;
     can(what: PersonOrder['do']): boolean;
   };

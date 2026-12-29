@@ -5,6 +5,7 @@
 import type { ApiClient } from '../../../shared/api';
 import type { Answer, PersonHere, PersonOrder } from '../../plug/person';
 import type { Later } from '../later';
+import { still } from '../../base/known';
 import { perKey, type Store } from '../store';
 import { pick, picking } from '../wallet';
 import type { Acts } from './acts';
@@ -73,10 +74,12 @@ export function personLater(
       const now = acts.here() ?? (await acts.get().catch(() => null));
       return now ? now.closing() : { no: LOST };
     },
+    ready: acts.live(() => still({ is: 'known', value: true, at: 0 })),
     can: (what) => can(what, userId.read() !== null),
     before(what) {
       const now = acts.here();
       if (now) return now.before(what);
+      if (what.do === 'sign out' || what.do === 'set') return { takes: [] };
       void acts.get().catch(() => undefined);
       return { refused: COMES, takes: [] };
     },
