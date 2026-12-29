@@ -1,4 +1,4 @@
-// Public automated test walk batch: own_06 (D016, D017, D018)
+// Public automated test walk batch: own_11 (D031, D032, D033)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -386,95 +386,66 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D016","family":"F2-lost-reply","pathGroup":"lost-reply-cancel","title":"Lost reply on CANCEL waiting limit order -> reload -> verify limit & attached stop both cancelled -> reconcile","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D031","family":"F4-multi-tab","pathGroup":"tab-desk-plus-home","title":"Tab1 Desk + Tab2 Home simultaneously -> open BTC long -> Tab2 sees trade -> Tab1 moves stop -> SL fires -> both tabs sync","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('BTC', 1200, { limit: 56000, stop: 54000 });
-      let dropped = 0;
-      const h = async (route) => {
-        const res = await route.fetch();
-        if (dropped === 0) {
-          dropped++;
-          return route.abort('connectionreset');
-        }
-        return route.fulfill({ response: res });
-      };
-      await pg.route('**/api/v1/venue/submit', h);
-      const act = front.cancel(pg, '56000');
-      if (!(await front.review(act)).sends) throw new Error('cancel refused');
-      await front.send(act);
+      const tab2 = await tr.ctx.newPage();
+      await tab2.goto(kit.PUBLIC + '/home');
+      await kit.settlePage(tab2);
+      await tr.long('BTC', 1200, { stop: 57500 });
+      await kit.wait(2000);
+      if (!/BTC/i.test(await tab2.locator('body').innerText())) checksFailed.push('tab2_home_missed_btc_open');
+      await moveStopUI(pg, 'BTC', '58600');
+      await setPrice('BTC', 58100, 3500);
       await kit.wait(2500);
-      await pg.unroute('**/api/v1/venue/submit', h);
-      await pg.reload();
-      await tr.settle();
-      if (!(await pollUntil(async () => (await venuePost('/open-orders', owner)).length === 0, 15_000))) checksFailed.push('cancel_not_applied');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
-      return { notes: { dropped }, checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D017","family":"F2-lost-reply","pathGroup":"lost-reply-withdrawal","title":"Lost reply on TEST WITHDRAWAL submit -> reload /money -> verify debited ONCE & settles cleanly -> reconcile","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      let dropped = 0;
-      const h = async (route) => {
-        const res = await route.fetch();
-        if (dropped === 0) {
-          dropped++;
-          return route.abort('connectionreset');
-        }
-        return route.fulfill({ response: res });
-      };
-      await pg.route('**/api/v1/venue/submit', h);
-      const wdPromise = tr.out(200).catch((e) => 'caught:' + e.message);
-      await kit.wait(4000);
-      await pg.unroute('**/api/v1/venue/submit', h);
-      const wdResult = await wdPromise;
-      await pg.reload();
-      await tr.settle();
-      if (!(await waitWithdrawalDone(owner, 1, 25_000))) checksFailed.push('wd_not_done_after_lost_reply');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 1 });
-      if (toU(reconcile.withdrawn) !== toU('200')) checksFailed.push('wrong_withdrawn_amount:' + reconcile.withdrawn);
-      return { notes: { dropped, wdResult }, checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D018","family":"F2-lost-reply","pathGroup":"prepare-503-retry","title":"Transient 503 on /venue/prepare (fails twice) -> verify 0 ghost orders -> retry succeeds -> real SL exit -> reconcile","coins":["SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      let fails = 0;
-      const h = async (route) => {
-        if (fails < 2) {
-          fails++;
-          return route.fulfill({ status: 503, json: { code: 'unavailable', message: 'TEST transient 503' } });
-        }
-        return route.fallback();
-      };
-      await pg.route('**/api/v1/venue/prepare', h);
-      await pg.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP');
-      await tr.settle();
-      await front.fillTicket(pg, { market: 'SOL-PERP', side: 'long', size: '5', stop: '142' });
-      const act = front.theTrade(pg);
-      const r1 = await front.review(act);
-      if (r1.sends) {
-        await front.send(act);
-        await kit.wait(2000);
-      }
-      await front.windowsAway(pg);
-      await pg.unroute('**/api/v1/venue/prepare', h);
-      if ((await venuePost('/positions', owner)).length !== 0) checksFailed.push('ghost_order_from_503_prepare');
-      await tr.long('SOL', 750, { stop: 142 });
-      await setPrice('SOL', 140, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('sl_not_fired');
+      await tab2.close();
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { notes: { fails }, checksFailed, reconcile };
+      return { checksFailed, reconcile };
     
 });
 
-fs.writeFileSync('/tmp/own_06-results.json', JSON.stringify({
-  batch: "own_06",
+await runDay({"id":"D032","family":"F4-multi-tab","pathGroup":"dual-desk-tabs","title":"Two Desk tabs on same account -> Tab1 opens ETH long with stop -> Tab2 closes half -> Tab1 sees half -> Tab2 closes rest","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      await tr.long('ETH', 1800, { stop: 2850 });
+      const tab2 = await tr.ctx.newPage();
+      await reopenDeskReady({ page: tab2, settle: () => kit.settlePage(tab2) }, 'ETH');
+      const halfAct = front.closeHalf(tab2, 'ETH-PERP');
+      if (!(await front.review(halfAct)).sends) throw new Error('tab2 closeHalf refused');
+      await front.send(halfAct);
+      await front.answer(halfAct);
+      await front.windowsAway(tab2);
+      await kit.wait(1500);
+      const allAct = front.closeAll(tab2, 'ETH-PERP');
+      if (!(await front.review(allAct)).sends) throw new Error('tab2 closeAll refused');
+      await front.send(allAct);
+      await front.answer(allAct);
+      await tab2.close();
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
+      return { checksFailed, reconcile };
+    
+});
+
+await runDay({"id":"D033","family":"F4-multi-tab","pathGroup":"tab-desk-plus-money","title":"Tab1 Desk + Tab2 Money -> Tab1 opens SOL long -> Tab2 withdraws $200 beside open trade -> Tab1 closes SOL -> reconcile","coins":["SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      await tr.long('SOL', 900, { stop: 140 });
+      const tab2 = await tr.ctx.newPage();
+      await tab2.goto(kit.PUBLIC + '/money');
+      await kit.settlePage(tab2);
+      await tr.out(200);
+      await waitWithdrawalDone(owner, 1, 25_000);
+      await tab2.close();
+      await tr.close('SOL');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
+      return { checksFailed, reconcile };
+    
+});
+
+fs.writeFileSync('/tmp/own_11-results.json', JSON.stringify({
+  batch: "own_11",
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY own_06: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY own_11: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
