@@ -579,8 +579,12 @@ it.each(everywhere.flatMap((page) => [0, 25, 260].map((every) => [page, every] a
       heard: string[] = [],
       behind = (e: KeyboardEvent): void => void ((e.target as Element).closest('dialog') || heard.push(e.key));
     addEventListener('keydown', behind);
-    expect((await asksForLine()).defaultPrevented).toBe(true);
-    await writes('10 charts majors 15m', every);
+    // Without a pause nothing is drawn between Ctrl K and the last letter.
+    await act(async () => {
+      expect(hits('k', { ctrlKey: true }).defaultPrevented).toBe(true);
+      if (!every) for (const one of '10 charts majors 15m') hits(one);
+    });
+    if (every) await writes('10 charts majors 15m', every);
     await passes(600);
     removeEventListener('keydown', behind);
     expect(inLine()).toBe('10 charts majors 15m');
