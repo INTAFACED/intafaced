@@ -1,5 +1,7 @@
-print((await page.locator('body').innerText()).slice(-700));
-await page.getByRole('button',{name:/^Confirm/}).last().click().catch(e=>print(e.message.slice(0,200)));
-await page.waitForTimeout(4000);
-await t.snap('tsla-open');
-print((await page.locator('body').innerText()).slice(-900));
+await page.keyboard.press('Escape'); await t.draws(10);
+await t.go('/');
+print(await t.long('BTC', 100, { limit: 40000, stop: false }));
+for (let i=0;i<2;i++){ print(await t.long('BTC', 200000, { stop: false, leverage: 40 })); print(await t.close('BTC')); }
+await t.go('/'); await page.waitForTimeout(3000);
+await t.snap('home-after-2');
+print((await page.locator('body').innerText()).slice(0,900));
