@@ -1,9 +1,7 @@
-globalThis.lg = []; globalThis.cut = 0;
-await page.route('**/api/v1/venue/submit', async (route) => { if (globalThis.cut++ === 0) await route.abort('connectionfailed'); else await route.continue(); });
-page.on('response', async (r) => { if (/api\/v1\/venue\/(submit|settle|protections\/move)/.test(r.url())) { let b=''; try { b = await r.text(); } catch {} globalThis.lg.push('RES ' + r.status() + ' ' + new URL(r.url()).pathname + ' ' + b.replace(/0x[0-9a-fA-F]{16,}/g,'0x…').slice(0,220)); } });
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+globalThis.lg = [];
 await page.keyboard.press('m'); for (let i=0;i<5;i++) await page.keyboard.press('ArrowUp'); await page.waitForTimeout(700);
-await page.keyboard.press('Enter'); await page.waitForTimeout(2500); await t.snap('w-review');
-await page.keyboard.press('Enter'); await page.waitForTimeout(12000); await t.snap('w-lost');
+await page.keyboard.press('Enter'); await page.waitForTimeout(2500); await t.snap('r-review');
+await page.keyboard.press('Enter'); await page.waitForTimeout(8000); await t.snap('r-after');
 print(globalThis.lg.filter(x=>!x.includes('test-wallet')).join('\n'));
-print('cut ' + globalThis.cut + ' ' + JSON.stringify((await kit.venueBook(user)).orders.map(o=>o.trigger?.price)));
+print(JSON.stringify((await kit.venueBook(user)).orders.map(o=>[o.trigger?.price, o.trigger?.state])));
