@@ -45,6 +45,8 @@ const [W, H] = [1060, 722],
 const ENDS_MS = 130;
 /** So long nobody wonders where their desk is. Then the window says it. */
 const SAYS_MS = 400;
+/** Whoever types waits for the line and not for their desk, which goes on filling up behind it. */
+const TYPES_MS = 400;
 /** So long nobody is kept waiting for a film: then all of its words are there to read. It still begins the moment it is here. */
 const PATIENCE_MS = 3_500,
   /** After so long its finished picture stands there too. */ GIVES_UP_MS = 20_000,
@@ -586,7 +588,7 @@ export default function Around({ own = false, prices, entry }: { own?: boolean; 
   }, []);
   useEffect(() => lets, [lets]);
   const lives = useCallback(async (still: () => boolean): Promise<HTMLElement | null> => {
-    const desk = await deskComes(),
+    const desk = await deskComes(held.current ? TYPES_MS : undefined),
       slot = films.current;
     if (!still()) return null;
     if (!desk || !slot || around.read() !== 'open' || slot.closest('[inert]')) return null;

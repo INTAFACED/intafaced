@@ -624,6 +624,15 @@ it('holds them just the same when they begin without Ctrl K, take letters back a
   expect(desk.asked).toHaveBeenCalledOnce();
 });
 
+// Catches: two seconds before an unseen line, for a chart that nobody who types is waiting for.
+it('opens the line soon although their desk is not whole yet', async () => {
+  await late(TRIED);
+  await asksForLine();
+  await writes('gold');
+  await passes(500);
+  expect(inLine()).toBe('gold');
+});
+
 // Catches: Enter on the way to the line that leaves the page, or acts on words nobody has seen yet.
 it('lets Enter do nothing until the line stands', async () => {
   const desk = await late(TRIED);
