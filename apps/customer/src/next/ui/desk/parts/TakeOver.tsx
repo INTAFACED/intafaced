@@ -36,7 +36,7 @@ export function guestTitle(kind: string): string | undefined {
     case 'positions':
       return recordedOffered() ? 'Recorded trade' : 'Market watch';
     case 'orders':
-      return 'Limit study';
+      return 'Price levels';
     case 'history':
       return 'Markets · 24h';
     case 'funding':

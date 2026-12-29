@@ -253,7 +253,7 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds): Desk {
       tree = col(bar, [
         row(
           [side, size.rail],
-          [column, ultra ? Math.round(w * 0.25) : 470],
+          [column, ultra ? Math.round(w * 0.25) : w >= 1700 ? 564 : 470],
           [market, BIG],
           ...(ultra
             ? ([
