@@ -1,4 +1,6 @@
-await t.go('/money').catch(e=>print(String(e)));
-await t.both('/money').catch(e=>print(String(e)));
+const main = page.locator('body');
+await page.getByRole('button', { name: /^Solana|Buy Solana|^Buy$/ }).nth(4).click().catch(e=>print(String(e).slice(0,300)));
+await page.waitForTimeout(3000);
 print(page.url());
-print((await page.locator('body').innerText()).slice(0,2500));
+print((await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).slice(0,1500));
+print(await page.getByRole('button').allInnerTexts().then(a=>a.join(' | ').slice(0,900)));
