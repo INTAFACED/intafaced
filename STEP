@@ -1,3 +1,3 @@
-page = t.page; await kit.wait(2000);
-print(page.url(), await page.getByRole('dialog').count(), (await kit.squash(page.locator('body'))).slice(0,900));
-await t.snap('account-tsla2');
+page = t.page;
+const body = await kit.squash(page.locator('body'));
+print(body.slice(900,3000));
