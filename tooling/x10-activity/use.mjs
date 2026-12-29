@@ -1,0 +1,156 @@
+// What a person meets when Activity opens cold with 10,000 made-up fills. node use.mjs <distA,distB> <rounds> <sizes> <kind> [browser]
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { heavy } from './fixture.mjs';
+const ROOT = path.resolve(import.meta.dirname, '../../apps/customer') + '/';
+const pw = createRequire(ROOT + 'package.json')('@playwright/test');
+const { believes, readRecording, replay } = await import(ROOT + 'speed/replay.mjs');
+const { SIZES } = await import(ROOT + 'speed/screens.mjs');
+const [dists, rounds, sizes, kind = 'varied', browser = 'chromium'] = process.argv.slice(2);
+const D = dists.split(',').map((d) => path.resolve(d));
+const chromium = browser === 'chromium';
+const recording = heavy(readRecording(), kind);
+const servers = await Promise.all(D.map((dist) => replay({ dist, recording, now: Date.now, wait: 10 })));
+const probe = () => {
+  const p = (window.__p = { long: [], gaps: [], keys: [], says: [], fills: [] });
+  try {
+    new PerformanceObserver((l) => l.getEntries().forEach((e) => p.long.push([e.startTime, e.duration]))).observe({
+      type: 'longtask',
+      buffered: true,
+    });
+  } catch {}
+  new PerformanceObserver((l) => l.getEntries().forEach((e) => /venue\/fills/.test(e.name) && p.fills.push(e.responseEnd))).observe({
+    type: 'resource',
+    buffered: true,
+  });
+  // the same ruler in every browser: how long a turn of the page took to come
+  const c = new MessageChannel();
+  let was = performance.now();
+  c.port1.onmessage = () => {
+    const now = performance.now();
+    if (now - was > 30) p.gaps.push([was, now - was]);
+    was = now;
+    setTimeout(() => c.port2.postMessage(0), 0);
+  };
+  c.port2.postMessage(0);
+  addEventListener(
+    'keydown',
+    (e) => {
+      const heard = performance.now();
+      requestAnimationFrame(() => setTimeout(() => p.keys.push([e.timeStamp, heard - e.timeStamp, performance.now() - e.timeStamp])));
+    },
+    true,
+  );
+  let last = '';
+  const look = () => {
+    const t = document.querySelector('#root')?.textContent ?? '';
+    if (t !== last) {
+      const lines = document.querySelectorAll('.a-line').length;
+      const list = document.querySelector('.a-lines')?.textContent ?? /Funding((?:Today|Yesterday|\w+day \d+ \w+).*)/s.exec(t)?.[1] ?? '';
+      const was = p.says.at(-1)?.[1];
+      if (list !== was) p.says.push([performance.now(), list, lines]);
+      last = t;
+    }
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+};
+const WEEK = 8 * 864e5;
+const all = {};
+const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+const finals = {};
+for (let r = 0; r < +rounds; r++)
+  for (const size of sizes.split(','))
+    for (let k = 0; k < D.length; k++) {
+      const i = (k + r) % D.length;
+      const slow = +(/x(\d)/.exec(size)?.[1] ?? 1);
+      const b = await pw[browser].launch(
+        chromium ? { args: [...believes(), '--enable-features=PartitionAllocAdjustSizeWhenInForeground'] } : {},
+      );
+      const { isMobile, ...where } = SIZES[size.replace(/x\d/, '')];
+      const ctx = await b.newContext({
+        ...where,
+        ...(isMobile && browser !== 'firefox' ? { isMobile } : {}),
+        baseURL: servers[i].origin,
+        locale: 'en-US',
+        timezoneId: 'UTC',
+        ignoreHTTPSErrors: true,
+        storageState: {
+          cookies: [],
+          origins: [{ origin: servers[i].origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }],
+        },
+      });
+      const p = await ctx.newPage();
+      if (kind !== 'week') {
+        // the read of the last week gets the last week, as the exchange gives it
+        await p.route(/venue\/fills\?/, async (route) => {
+          const since = Date.parse(new URL(route.request().url()).searchParams.get('since') ?? '');
+          if (!(since > Date.now() - WEEK)) return route.continue();
+          const got = await route.fetch();
+          const body = await got.json();
+          const from = recording.at - 7 * 864e5;
+          return route.fulfill({ response: got, json: { ...body, value: body.value.filter((one) => Date.parse(one.filledAt) >= from) } });
+        });
+      }
+      if (slow > 1) await (await ctx.newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: slow });
+      const wrong = [];
+      p.on('pageerror', (e) => wrong.push(String(e).slice(0, 200)));
+      await p.addInitScript(probe);
+      await p.goto('/money/activity', { waitUntil: 'commit' });
+      const started = Date.now();
+      let [seen, since] = [0, Date.now()];
+      // until the list hasn't changed for two seconds
+      while (Date.now() - started < 25_000) {
+        void p.keyboard.press('Shift').catch(() => 0);
+        await new Promise((done) => setTimeout(done, 40));
+        if ((Date.now() - started) % 5 === 0 || Date.now() - since > 2_000) {
+          const now = await p.evaluate(() => [window.__p.says.length, window.__p.says.at(-1)?.[2] ?? 0, window.__p.fills.length]);
+          if (now[0] !== seen) [seen, since] = [now[0], Date.now()];
+          else if (now[1] > 5 && now[2] > 1 && Date.now() - since > 2_000) break;
+        }
+      }
+      const d = await p.evaluate(() => ({ ...window.__p, whole: document.querySelector('#root')?.innerText ?? '' }));
+      if (r === 0 && process.env.X10_SHOT)
+        await p.screenshot({ path: `${process.env.X10_SHOT}-${browser}-${size}-${path.basename(D[i])}.png` });
+      await b.close();
+      const from = Math.min(...d.fills);
+      const after = d.keys.filter(([t]) => t > from - 50);
+      const worst = (at) => Math.round(Math.max(0, ...after.map((x) => x[at])));
+      const p95 = after.map((x) => x[1]).sort((a, b) => a - b)[Math.floor(after.length * 0.95)] ?? -1;
+      const final = d.says.at(-1);
+      const one = {
+        longest: Math.round(Math.max(0, ...d.long.map((x) => x[1]))),
+        gap: Math.round(Math.max(0, ...d.gaps.map((x) => x[1]))),
+        blocked: Math.round(d.gaps.reduce((a, [, x]) => a + x - 30, 0)),
+        keyWorst: worst(1),
+        keyP95: Math.round(p95),
+        keyDrawn: worst(2),
+        usable: Math.round((final?.[0] ?? 0) - from),
+        opened: Math.round(final?.[0] ?? 0),
+        states: d.says.length,
+        wrong: wrong.length,
+      };
+      const n = `${browser} ${size} ${path.basename(D[i])}`;
+      (all[n] ??= []).push(one);
+      (finals[size] ??= new Set()).add(d.whole.replace(/\s+/g, ' '));
+      console.log(
+        n.padEnd(28),
+        JSON.stringify(one),
+        JSON.stringify(d.says.map(([t, s, l]) => [Math.round(t - from), l, s.length])),
+        wrong.join(' | '),
+      );
+    }
+console.log('--- medians');
+for (const [n, a] of Object.entries(all).sort())
+  console.log(
+    n.padEnd(28),
+    Object.keys(a[0])
+      .map((k) => `${k} ${med(a.map((x) => x[k]))}`)
+      .join('  '),
+    ' runs',
+    a.length,
+  );
+for (const [size, set] of Object.entries(finals))
+  console.log(`${size}: ${set.size} different final pages`, set.size > 1 ? [...set].map((x) => x.slice(0, 300)).join('\n') : '');
+await Promise.all(servers.map((s) => s.close()));
+process.exit(0);

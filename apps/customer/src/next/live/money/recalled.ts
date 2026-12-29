@@ -3,7 +3,7 @@
  * what it said: without it eight lines said what couldn't be read, and the fees in every sum were only those of the lists that were left (25 Dec 2026).
  * Only for what is drawn. What counts money, or says what is on its way, reads `listed` and hears that a list is missing.
  */
-import { has, type Answer, type Get, type Store } from '../store';
+import { ahead, has, type Answer, type Get, type Store } from '../store';
 import { listedWith, type Listed, type Recall } from './lists';
 import { settled, whichOne } from './settled';
 
@@ -28,4 +28,4 @@ export function createRecall(whose: (get: Get) => string, whole: (get: Get) => b
   };
 }
 
-export const recalled: Store<Answer<Listed>> = listedWith(createRecall(whichOne, (get) => get(settled)));
+export const recalled: Store<Answer<Listed>> = ahead(listedWith(createRecall(whichOne, (get) => get(settled))));

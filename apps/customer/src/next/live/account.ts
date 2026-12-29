@@ -36,7 +36,7 @@ import type { Risked } from './risk/margin';
 import { byOrder } from './orders/record';
 import { feeOfFill } from './rest/fees';
 import { answered, api, asking, firstStep, listing, me, owner, probably, read, signIn, userId, venue, venueStatus } from './services';
-import { all, derive, has, live, LOADING, map, perKey, perObject, type Answer, type Get } from './store';
+import { ahead, all, derive, has, live, LOADING, map, perKey, perObject, type Answer, type Get } from './store';
 import { dollarFee } from './trades-of';
 
 // ---------------------------------------------------------------- whose
@@ -442,15 +442,17 @@ export const soFars: Live<ReadonlyMap<string, SoFar>> = (() => {
     readonly paid: unknown;
     readonly value: ReadonlyMap<string, SoFar>;
   } | null = null;
-  return live(whose, (get) =>
-    all([heldPositions(get), readFills(get), funding(get)], (held, made, paid) => {
-      const key = held.map((one) => `${one.symbol}:${one.side}:${one.size}`).join('|');
-      if (last && last.key === key && last.made === made && last.paid === paid) return last.value;
-      const known = held.map((one) => [one.symbol, soFar(one, made, paid)] as const);
-      const value = new Map(known.filter((one): one is readonly [string, SoFar] => one[1] !== null));
-      last = { key, made, paid, value };
-      return value;
-    }),
+  return ahead(
+    live(whose, (get) =>
+      all([heldPositions(get), readFills(get), funding(get)], (held, made, paid) => {
+        const key = held.map((one) => `${one.symbol}:${one.side}:${one.size}`).join('|');
+        if (last && last.key === key && last.made === made && last.paid === paid) return last.value;
+        const known = held.map((one) => [one.symbol, soFar(one, made, paid)] as const);
+        const value = new Map(known.filter((one): one is readonly [string, SoFar] => one[1] !== null));
+        last = { key, made, paid, value };
+        return value;
+      }),
+    ),
   );
 })();
 
@@ -632,7 +634,7 @@ const fillOf = perObject((one: VenueFill): Fill => ({
 /** The list is read every two seconds and is nearly always the same one. A new fill makes only its own row. */
 export const fillsOf = perObject((rows: readonly VenueFill[]): readonly Fill[] => newestFirst(rows.map(fillOf)));
 
-export const fills: Live<readonly Fill[]> = live(whose, (get) => map(readFills(get), fillsOf));
+export const fills: Live<readonly Fill[]> = ahead(live(whose, (get) => map(readFills(get), fillsOf)));
 
 const WITHDRAWAL = { pending: 'on its way', failed: 'failed' } as const;
 const dollarAsset = (asset: string): boolean => isDollar(coinName(asset.trim().toUpperCase()));
@@ -729,6 +731,6 @@ export function eventsOf(
   return newestFirst([...arrivalEvents(came), ...withdrawalEvents(left), ...tradeEvents(traded), ...fundingEvents(paid)]);
 }
 
-export const events: Live<readonly Event[]> = live(whose, (get) =>
-  all([arrivals(get), withdrawals(get), readFills(get), funding(get)], eventsOf),
+export const events: Live<readonly Event[]> = ahead(
+  live(whose, (get) => all([arrivals(get), withdrawals(get), readFills(get), funding(get)], eventsOf)),
 );

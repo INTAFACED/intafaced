@@ -15,7 +15,7 @@ import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api'
 import { chosenOf } from './chosen';
 import { keeper } from './kept';
 import { EXCHANGE_AWAY } from './orders/words';
-import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from './store';
+import { aheadThen, derive, has, LOADING, perKey, type Answer, type Get, type Store } from './store';
 
 // ---------------------------------------------------------------- who
 
@@ -75,6 +75,12 @@ function tellLater(tell: () => void) {
   }, TIME_ALONE_MS);
 }
 
+/** A list as long as months of trades. Everything else, and every failure and doubt also about such a list, is told at once. */
+const LONG_ROWS = 1_000;
+const isLong = (data: unknown): boolean => {
+  const rows = (data as { value?: unknown } | null)?.value;
+  return Array.isArray(rows) && rows.length > LONG_ROWS;
+};
 const heard = new Set<() => void>();
 /** At most this long, whatever the last telling took. */
 const REST_MS = 100;
@@ -95,7 +101,15 @@ function tellHeard() {
     if (heard.size > 0) tellSoon();
   }
 }
-const tellSoon = () => void (tellingHeard ??= setTimeout(tellHeard, Math.max(0, restsUntil - performance.now())));
+// what takes long is worked out at once, also while the page rests: a picture drawn in between would otherwise wait for all of it
+const tellSoon = () =>
+  void (tellingHeard ??= setTimeout(() =>
+    aheadThen(() => {
+      const rests = restsUntil - performance.now();
+      if (rests > 0) tellingHeard = setTimeout(() => aheadThen(tellHeard), rests);
+      else tellHeard();
+    }),
+  ));
 /**
  * One message often brings several answers: what an account is worth, its trades and its coins. The first of them that was told had everything counted that
  * stands on any of them, and so did the second and the third. Now they are told together, and that counts once. After a telling the page has as long for
@@ -164,7 +178,9 @@ export function read<T>(
     if (watchers.size === 0) return;
     const now = readingNow();
     if (now === told) return;
-    if (now.data === told.data && now.failure === told.failure && now.unsure === told.unsure && now.up === told.up) tellLater(tell);
+    const asBefore = now.failure === told.failure && now.unsure === told.unsure && now.up === told.up;
+    if (asBefore && now.data === told.data) tellLater(tell);
+    else if (asBefore && isLong(now.data)) tellTogether(tell);
     else tell();
   };
   const follow = () => {

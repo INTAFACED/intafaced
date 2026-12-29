@@ -264,6 +264,54 @@ export function kept<F extends object, R>(work: (from: F) => R, sides = 1): (fro
   };
 }
 
+const steps = new Set<() => void>();
+/** No single stretch of work that nobody waits for keeps the page from answering a hand for longer. */
+const STRETCH_MS = 8;
+/**
+ * Works out what is watched and takes long, one after the other, each in a moment of its own, and then goes on. So that the telling after it finds
+ * everything ready. Nobody hears of a value before that; who asks in between gets the one of now, as always.
+ */
+export function aheadThen(go: () => void): void {
+  const left = [...steps];
+  const some = () => {
+    const from = performance.now();
+    for (let step = left.shift(); step; step = left.shift()) {
+      if (steps.has(step)) step();
+      if (left.length > 0 && performance.now() - from > STRETCH_MS && !(typeof document !== 'undefined' && document.hidden))
+        return void setTimeout(some);
+    }
+    if (performance.now() - from > STRETCH_MS) setTimeout(go);
+    else go();
+  };
+  some();
+}
+/** For what takes long with months of trades: worked out ahead of the telling while somebody watches it. What it stands on goes first. */
+export function ahead<S extends Store<unknown>>(one: S, work: () => void = one.read): S {
+  let many = 0;
+  const step = () => {
+    try {
+      work();
+    } catch {
+      // whoever is told asks again, and hears of it there
+    }
+  };
+  return {
+    ...one,
+    watch(onChange: () => void) {
+      const off = one.watch(onChange);
+      many += 1;
+      steps.add(step);
+      let on = true;
+      return () => {
+        if (!on) return;
+        on = false;
+        off();
+        many -= 1;
+        if (many === 0) steps.delete(step);
+      };
+    },
+  };
+}
 /** Works something out once for each object it is made from, and forgets it with that object. For what an object says that never changes. */
 export function perObject<K extends object, R>(work: (of: K) => R): (of: K) => R {
   const made = new WeakMap<K, { readonly is: R }>();

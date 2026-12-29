@@ -13,7 +13,7 @@ import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueSays, venueStatus } from '../services';
-import { all, derive, has, kept, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
+import { ahead, all, derive, has, kept, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
 import {
   activityFile,
@@ -108,38 +108,46 @@ const lined = kept(({ moved, price, trades, fills, copied }: Lined) => {
   return rowsOf(moved, price, trades, orders, copied ? ['trading'] : undefined);
 });
 const hasLikely = perObject((moved: readonly Moved[]) => moved.some((one) => one.likely));
-const told = derive((get): Answer<Told> => {
-  const lists = get(recalled);
-  if (!has(lists)) return lists;
-  const price = paidAt(get, lists.value.moved);
-  if (price === 'loading') return LOADING;
-  const { fills, funding, moved } = lists.value;
-  const { ended, trades, untold, unshared } = counted({ fills, funding });
-  const late = !get(settled);
-  // while nothing is there yet, "nothing has happened" would be wrong
-  if (late && moved.length === 0) return LOADING;
-  const copied = copyStands(get);
-  if (!has(copied)) return copied;
-  return {
-    ...lists,
-    value: {
-      rows: inFlight(lined({ moved, price, trades, fills, copied: copied.value }), flies(get)),
-      trades,
-      ended,
-      untold,
-      unshared,
-      gaps: missing(get, lists.value),
-      coming: [
-        ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still being read'] : []),
-        ...lists.value.gaps.map((one) => one.words),
-      ],
-      silent: copied.value ? lists.value.gaps.filter((one) => one.of === 'trading') : lists.value.gaps,
-      late,
-      likely: !copied.value && hasLikely(moved),
-      fills: fills.length,
+const told = ahead(
+  ahead(
+    derive((get): Answer<Told> => {
+      const lists = get(recalled);
+      if (!has(lists)) return lists;
+      const price = paidAt(get, lists.value.moved);
+      if (price === 'loading') return LOADING;
+      const { fills, funding, moved } = lists.value;
+      const { ended, trades, untold, unshared } = counted({ fills, funding });
+      const late = !get(settled);
+      // while nothing is there yet, "nothing has happened" would be wrong
+      if (late && moved.length === 0) return LOADING;
+      const copied = copyStands(get);
+      if (!has(copied)) return copied;
+      return {
+        ...lists,
+        value: {
+          rows: inFlight(lined({ moved, price, trades, fills, copied: copied.value }), flies(get)),
+          trades,
+          ended,
+          untold,
+          unshared,
+          gaps: missing(get, lists.value),
+          coming: [
+            ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still being read'] : []),
+            ...lists.value.gaps.map((one) => one.words),
+          ],
+          silent: copied.value ? lists.value.gaps.filter((one) => one.of === 'trading') : lists.value.gaps,
+          late,
+          likely: !copied.value && hasLikely(moved),
+          fills: fills.length,
+        },
+      };
+    }),
+    () => {
+      const now = recalled.read();
+      if (has(now)) counted({ fills: now.value.fills, funding: now.value.funding });
     },
-  };
-});
+  ),
+);
 
 /** External: Hyperliquid lists the newest 10,000 fills of an account and no older one. */
 const MOST_FILLS = 10_000;
@@ -291,6 +299,20 @@ const daysFor = perKey((key) => {
  * The page with everything, from one reading: its days, its weeks, its trades and its first lines never come from two moments. It begins where
  * anything was booked first, so it doesn't wait for what everything was worth back then.
  */
+type Drawing = Pick<Told, 'rows' | 'trades'> & { first: Time; today: Time };
+const daysDrawn = kept(({ rows, trades, first, today }: Drawing) => daysOf(rows, trades, first, today, 'day'));
+const weeksDrawn = kept(({ rows, trades, first, today }: Drawing) => daysOf(rows, trades, first, today, 'week'));
+/** The days alone, as a step of their own ahead of the page that is made of them. */
+const daysAhead = () => {
+  const now = told.read();
+  if (!has(now) || now.value.late || unbooked(now.value) !== null) return;
+  const { rows, trades } = now.value;
+  if (uncounted(rows) !== null) return;
+  const today = begins(Date.now(), 'day');
+  let first = today;
+  for (const at of bookedOf(rows)) if (at < first) first = at;
+  daysDrawn({ rows, trades, first, today });
+};
 const drawnOf = kept(
   ({ rows, trades, untold, gaps, today }: Pick<Told, 'rows' | 'trades' | 'untold' | 'gaps'> & { today: Time }): Drawn => {
     const { lines, more } = activityOf(rows, {}, PAGE, gaps, today);
@@ -298,18 +320,30 @@ const drawnOf = kept(
     if (why !== null) return { days: [], weeks: [], uncounted: why, trades, untold, lines, more, gaps };
     let first = today;
     for (const at of bookedOf(rows)) if (at < first) first = at;
-    const by = (one: 'day' | 'week') => daysOf(rows, trades, first, today, one);
-    return { days: by('day'), weeks: by('week'), trades, untold, lines, more, gaps };
+    return {
+      days: daysDrawn({ rows, trades, first, today }),
+      weeks: weeksDrawn({ rows, trades, first, today }),
+      trades,
+      untold,
+      lines,
+      more,
+      gaps,
+    };
   },
 );
-export const drawn = part((get): Answer<Drawn> => {
-  const now = get(told);
-  if (!has(now)) return now;
-  if (now.value.late) return LOADING;
-  const out = unbooked(now.value);
-  const { rows, trades, untold, gaps } = now.value;
-  return out === null ? { ...now, value: drawnOf({ rows, trades, untold, gaps, today: begins(Date.now(), 'day') }) } : unread(out);
-});
+export const drawn = ahead(
+  ahead(
+    part((get): Answer<Drawn> => {
+      const now = get(told);
+      if (!has(now)) return now;
+      if (now.value.late) return LOADING;
+      const out = unbooked(now.value);
+      const { rows, trades, untold, gaps } = now.value;
+      return out === null ? { ...now, value: drawnOf({ rows, trades, untold, gaps, today: begins(Date.now(), 'day') }) } : unread(out);
+    }),
+    daysAhead,
+  ),
+);
 
 /** A correction that is gone again a moment later was a list that came late. So a new one waits this long, and until then what was told last stays. */
 const STANDS_MS = 20_000;

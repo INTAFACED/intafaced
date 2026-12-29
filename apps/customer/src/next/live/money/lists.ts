@@ -8,7 +8,7 @@ import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
-import { all, derive, has, kept, LOADING, perKey, type Answer, type Get, type Store } from '../store';
+import { ahead, all, derive, has, kept, LOADING, perKey, type Answer, type Get, type Store } from '../store';
 import { paidElsewhere } from './copied';
 import { movedOf, namedIn, type Apart, type Cost, type Departed, type Left, type Moved, type Passed } from './moved';
 import { names } from './named';
@@ -269,10 +269,11 @@ const NONE: readonly never[] = [];
 const SIDES = 2;
 /** The whole list, with what the read of its last week says of the same rows. */
 const newest = <T>(id: (one: T) => string) =>
-  kept(
-    ({ all, fresh }: { all: readonly T[]; fresh: readonly T[] }) => [...new Map([...all, ...fresh].map((one) => [id(one), one])).values()],
-    SIDES,
-  );
+  kept(({ all, fresh }: { all: readonly T[]; fresh: readonly T[] }): readonly T[] => {
+    const rows = [...new Map([...all, ...fresh].map((one) => [id(one), one])).values()];
+    // all of it happened within the week: then it is that very list, and what was worked out from it is known
+    return rows.length === fresh.length && rows.every((one, at) => one === fresh[at]) ? fresh : rows;
+  }, SIDES);
 const newestFills = newest<VenueFill>((one) => one.fillId);
 const newestFunding = newest<VenueFundingPayment>((one) => one.paymentId);
 const inWallet = kept((all: readonly (readonly Passed[])[]) => all.flat(), SIDES);
@@ -372,7 +373,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
 }
 
 /** Everything that happened, from every list that answers. While one is still being read, the whole is. */
-export const listed: Store<Answer<Listed>> = derive((get) => listing(get, asIs));
+export const listed: Store<Answer<Listed>> = ahead(derive((get) => listing(get, asIs)));
 /**
  * Whether everything that says what left trading for the wallet or Spending was read, and `listed` holds it. A list that failed is only a gap there, so
  * an empty one can mean that nothing left or that nobody knows. A last good answer whose newest read failed doesn't count: money may have left since.

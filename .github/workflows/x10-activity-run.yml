@@ -1,0 +1,82 @@
+name: Activity with a long history, one run
+on:
+  push:
+    branches: [x10/activity-run]
+permissions:
+  contents: read
+concurrency:
+  group: x10-activity-run
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: ./.github/actions/node-modules
+      - run: |
+          pnpm exec turbo run build --filter=@intafaced/customer
+          mkdir -p dists && cp -r apps/customer/dist dists/after
+          git diff HEAD~1 HEAD -- apps/customer/src | git apply -R
+          pnpm exec turbo run build --filter=@intafaced/customer
+          cp -r apps/customer/dist dists/before
+          diff -rq dists/before dists/after | wc -l
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dists
+          path: dists
+          include-hidden-files: true
+  page:
+    needs: build
+    name: ${{ matrix.browser }} ${{ matrix.size }} ${{ matrix.kind }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { browser: chromium, size: laptop, kind: varied, rounds: 9 }
+          - { browser: chromium, size: phone, kind: varied, rounds: 9 }
+          - { browser: chromium, size: phonex4, kind: varied, rounds: 6 }
+          - { browser: chromium, size: laptop, kind: week, rounds: 9 }
+          - { browser: firefox, size: 'laptop,phone', kind: varied, rounds: 5 }
+          - { browser: webkit, size: 'laptop,phone', kind: varied, rounds: 5 }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: dists
+          path: dists
+      - run: timeout 400 node_modules/.bin/playwright install --with-deps ${{ matrix.browser }}
+      - run: X10_SHOT=$RUNNER_TEMP/shot node tooling/x10-activity/use.mjs dists/before,dists/after ${{ matrix.rounds }} ${{ matrix.size }} ${{ matrix.kind }} ${{ matrix.browser }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: shots ${{ matrix.browser }} ${{ matrix.size == 'laptop' && 'laptop' || matrix.size == 'phone' && 'phone' || matrix.size == 'phonex4' && 'phonex4' || 'both' }} ${{ matrix.kind }}
+          path: ${{ runner.temp }}/shot*
+          if-no-files-found: ignore
+  tests:
+    name: tests ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - run: pnpm exec turbo run build --filter=@intafaced/customer^...
+      - if: matrix.part == 1
+        run: node_modules/.bin/tsc --noEmit -p .
+        working-directory: apps/customer
+      - run: node_modules/.bin/vitest run --shard=${{ matrix.part }}/4
+        working-directory: apps/customer
