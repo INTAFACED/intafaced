@@ -1,0 +1,13 @@
+const other = await open('phone');
+await other.go('/');
+await other.ask('buy $11 of BTC');
+await other.page.keyboard.press('Enter');
+const allow = other.page.getByRole('button', { name: /^Allow/ }).last();
+const hold = other.page.getByRole('button', { name: /^Hold to buy/ }).last();
+await allow.or(hold).first().waitFor({ timeout: 15000 });
+if (await allow.isVisible()) await allow.tap();
+for (let i = 0; i < 40 && !(await hold.isEnabled().catch(() => false)); i++) await other.page.waitForTimeout(500);
+await hold.click({ delay: 1200 });
+await other.page.getByRole('heading', { name: /^Bought/ }).waitFor({ timeout: 30000 });
+print(await other.page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(-400)));
+await other.snap('bought-11');
