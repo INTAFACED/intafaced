@@ -1,4 +1,9 @@
-await t.snap('09b2');
-await page.getByRole('tab',{name:/History/}).or(page.getByRole('button',{name:/^History/})).first().click(); await page.waitForTimeout(3000);
-await t.snap('10-history');
-print(await page.getByRole('button',{name:/picture/i}).evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.innerText)));
+await page.getByRole('tab',{name:'Closed trades'}).or(page.getByRole('button',{name:'Closed trades'})).or(page.getByText('Closed trades',{exact:true})).first().click(); await page.waitForTimeout(3000);
+await t.snap('11-closedtrades');
+const b = page.locator('.pictureWord');
+print('words', await b.count());
+await b.first().click(); await page.waitForTimeout(4000);
+await t.snap('12-picture');
+await page.getByRole('switch',{name:'With dollars'}).or(page.getByLabel('With dollars')).first().click(); await page.waitForTimeout(2500);
+await t.snap('13-picture-dollars');
+print(__logs);
