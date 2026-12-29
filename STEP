@@ -1,8 +1,8 @@
 page.setDefaultTimeout(9000);
 await t.go('/money/activity'); await kit.wait(1500);
 const all = page.getByRole('button', { name: /^(TSLA|BTC|Bitcoin)[^]*(sold|bought)/ }); await all.first().waitFor(); print(JSON.stringify(await all.allInnerTexts()));
-await page.getByRole('button', { name: /^TSLA sold/ }).first().click();
-await page.getByText(/done it differently/).first().click(); await kit.wait(8000);
+const ag = page.getByRole('button', { name: /done it differently/ }).filter({ visible: true }); if (!(await ag.count())) { await page.getByRole('button', { name: /^TSLA sold/ }).first().click(); await kit.wait(1500); }
+await ag.last().evaluate((e) => e.scrollIntoView({ block: 'center' })); await ag.last().click(); await kit.wait(8000);
 let b = await page.innerText('body'); print(b.slice(b.indexOf('Your TSLA'), b.indexOf('Your TSLA') + 200).replace(/\n/g,' | '));
 print(JSON.stringify(b.match(/TSLA\n▲[\s\S]{0,260}/)?.[0])); print(await t.snap('replay'));
 await page.getByRole('button', { name: 'Close', exact: true }).last().click(); await kit.wait(1500);
