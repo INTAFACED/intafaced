@@ -5,11 +5,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { still } from '../../base/known.ts';
 import type { Known, Live, Plug, Trade } from '../../plug.ts';
-import type { Activity, Day, Line, Money } from '../../plug/money.ts';
+import type { Activity, Day, Drawn, Line, Money } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Lead } from './activity-best.tsx';
 import { NOTHING, RoomIs, midnight, plusDays, type Kind, type Lamp, type Room } from './activity-look.ts';
 import { List } from './activity-list.tsx';
+import { ActivityRoom } from './activity.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const HOUR = 3_600_000,
@@ -380,4 +381,109 @@ test('of thousands of lines only those near the eye are on the page, and none is
   } finally {
     box.remove();
   }
+});
+
+/** The two readings used by the Activity page. */
+function pageOf() {
+  type Has = { list: Known<Activity>; whole: Known<Drawn> };
+  let has: Has = { list: { is: 'loading' }, whole: { is: 'loading' } };
+  const all = new Set<() => void>(),
+    watch = (f: () => void) => (all.add(f), () => void all.delete(f)),
+    lists = new Map<string, Live<Activity> & { older(): Promise<boolean> }>();
+  const answers = new Map<string, Known<Activity>>();
+  const plug = partial<Plug>({
+    markets: still({ is: 'known', value: [], at: 0 }),
+    seen: partial<NonNullable<Plug['seen']>>({ activity: { read: () => has.whole, watch } }),
+    money: partial<Money>({
+      activity: (ask = {}) => {
+        const key = ask.what ?? 'all';
+        if (!lists.has(key)) lists.set(key, { read: () => answers.get(key) ?? has.list, watch, older: () => Promise.resolve(false) });
+        return lists.get(key)!;
+      },
+    }),
+  });
+  return {
+    answers,
+    says: (next: Partial<Has>) =>
+      act(async () => {
+        has = { ...has, ...next };
+        all.forEach((f) => f());
+      }),
+    open: () =>
+      act(async () =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug })}>
+            <ActivityRoom trail={[]} back={() => {}} shut={() => {}} />
+          </HouseIs.Provider>,
+        ),
+      ),
+  };
+}
+const linesOf = (who: string): Line[] =>
+  [1, 2].map((i) => partial<Line>({ id: `${who} ${i}`, what: 'trade', words: `${who} sold`, at: i * HOUR, effect: '1', fee: '0' }));
+const listOf = (who: string, is: 'known' | 'old' = 'known'): Known<Activity> => ({
+  is,
+  at: 0,
+  value: partial<Activity>({ lines: linesOf(who), more: false, gaps: [], sums: null }),
+});
+const wholeOf = (who: string, is: 'known' | 'old' = 'known'): Known<Drawn> => ({
+  is,
+  at: 0,
+  value: { days: [], weeks: [], lines: linesOf(who), gaps: [], trades: [], untold: [], more: false },
+});
+const SIGN_IN = { is: 'unknown', why: 'Sign in to see it.' } as const,
+  FAILS = { is: 'unknown', why: 'The exchange isn’t answering right now.' } as const;
+const press = (name: string): Promise<void> =>
+  act(async () => {
+    const one = [...box.querySelectorAll<HTMLElement>('[aria-label="What kind"] button, [aria-label="What kind"] [role]')].find(
+      (x) => x.textContent === name,
+    )!;
+    one.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    one.click();
+  });
+
+// Catches: the summary and list disagreeing when a reading changes.
+test('the list follows the current reading and its summary', async () => {
+  tall();
+  const page = pageOf();
+  await page.says({ list: listOf('FIRST'), whole: wholeOf('FIRST') });
+  await page.open();
+  expect(box.textContent).toContain('FIRST sold');
+  await page.says({ list: SIGN_IN, whole: SIGN_IN });
+  expect(box.textContent).not.toContain('FIRST');
+  expect(box.querySelector('.a-lines')!.textContent).toContain('Sign in to see it.');
+  expect(lines()).toBe(0);
+  await page.says({ list: FAILS, whole: FAILS });
+  expect(box.textContent).not.toContain('FIRST');
+  await page.says({ list: listOf('FIRST'), whole: wholeOf('FIRST') });
+  await page.says({ list: FAILS, whole: wholeOf('SECOND', 'old') });
+  expect(box.textContent).not.toContain('FIRST');
+  expect(box.textContent).toContain('SECOND sold');
+  await page.says({ list: listOf('SECOND'), whole: wholeOf('SECOND') });
+  expect(box.textContent).not.toContain('FIRST');
+});
+
+// Catches: a blank list between readings.
+test('the last complete reading stays visible during a refresh', async () => {
+  tall();
+  const page = pageOf();
+  await page.says({ whole: wholeOf('FIRST', 'old') });
+  await page.open();
+  expect(lines()).toBe(2);
+  await page.says({ list: listOf('FIRST') });
+  expect(lines()).toBe(2);
+  await page.says({ list: listOf('FIRST', 'old'), whole: wholeOf('FIRST', 'old') });
+  expect(lines()).toBe(2);
+});
+
+// Catches: the same rows under two different filters.
+test('a filter without a reading has no rows', async () => {
+  tall();
+  const page = pageOf();
+  await page.says({ list: listOf('FIRST'), whole: wholeOf('FIRST') });
+  await page.open();
+  page.answers.set('funding', FAILS);
+  await press('Funding');
+  expect(box.textContent).toContain('Funding, hour by hour');
+  expect(box.textContent).not.toContain('FIRST');
 });
