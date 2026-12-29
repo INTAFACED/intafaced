@@ -15,7 +15,7 @@ import type { Move, Way } from '../../../plug/money.ts';
 import type { SafeMoneyPart, SafeMoneyStatus, SafeMoveCheck } from '../../../plug/safe-money.ts';
 import type { Have } from '../../money/have.ts';
 import { isVenueOrderWorking } from '../../orders/order-status.ts';
-import { mmOf } from '../../risk/draft-impact.ts';
+import { mmOf } from '../../risk/margin-math.ts';
 import { derive, type Get, type Pace, type Store } from '../../store.ts';
 import { assessSafeStatus, checkSafeMove, safeLine } from './engine.ts';
 import { divCeil, formatDec, parseExactDec, SCALE } from './math.ts';

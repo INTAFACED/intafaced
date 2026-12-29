@@ -4,7 +4,8 @@
  */
 import type { Bill, Live } from '../../plug';
 import { keeper, type Scope } from '../kept';
-import { formatDec, parseDec, type ImpactBill } from './draft-impact';
+import { formatDec, parseDec } from './margin-math';
+import type { ImpactBill } from './draft-impact';
 
 const DAY_MS = 86_400_000;
 const MAX_DAYS = 45;

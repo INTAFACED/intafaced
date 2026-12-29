@@ -4,7 +4,7 @@
  */
 import type { Dec } from '../../../plug.ts';
 import type { SafeMoneyStatus } from '../../../plug/safe-money.ts';
-import { mmOf, singleMarketLiqPrice } from '../../risk/draft-impact.ts';
+import { mmOf, singleMarketLiqPrice } from '../../risk/margin-math.ts';
 import { assessSafeStatus } from './engine.ts';
 import { divFloor, formatDec, isInMainUsdcPool, minBig, mulCeil, parseExactDec, roundCentsCeil, SCALE } from './math.ts';
 import type { SafeAccountFacts } from './types.ts';

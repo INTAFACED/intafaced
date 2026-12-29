@@ -142,10 +142,11 @@ export function Pool({
         const now = performance.now(),
           due = now - last >= 1000;
         if (now > until.current && !more && !due) return false;
-        const go = movers(long),
-          moved = [...go, ...went],
-          every = changed.current || due || moved.includes(null),
-          asks = [...looks.current].filter(([el]) => every || moved.some((x) => x!.contains(el)));
+        const fullPass = changed.current || due,
+          go = fullPass ? new Set<Element | null>() : movers(long),
+          moved = fullPass ? [] : [...go, ...went],
+          every = fullPass || moved.includes(null),
+          asks = every ? [...looks.current] : [...looks.current].filter(([el]) => moved.some((x) => x!.contains(el)));
         went = go;
         more = false;
         if (every) {

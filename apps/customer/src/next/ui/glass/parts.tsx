@@ -122,7 +122,8 @@ export function Lens<T extends string>({
         B = b.getBoundingClientRect(),
         k = B.width / (parseFloat(getComputedStyle(b).width) || B.width) || 1,
         r = el?.getBoundingClientRect();
-      put(r ? { x: (r.x - B.x) / k, y: (r.y - B.y) / k, w: r.width / k, h: r.height / k } : null);
+      const next = r ? { x: (r.x - B.x) / k, y: (r.y - B.y) / k, w: r.width / k, h: r.height / k } : null;
+      put((was) => (was && next && was.x === next.x && was.y === next.y && was.w === next.w && was.h === next.h ? was : next));
     };
     read();
     const o = new ResizeObserver(read);

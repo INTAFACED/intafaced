@@ -11,7 +11,7 @@ import { PAR_ASSETS } from '../../../../features/money/screen/standing.ts';
 import type { Bill, Dec, Holding } from '../../../plug.ts';
 import type { Gap, Place } from '../../../plug/money.ts';
 import { parseBillAmount, toImpactBills } from '../../risk/bills.ts';
-import { formatDec, mmOf, parseDec, SCALE, singleMarketLiqPrice, type MarginTier } from '../../risk/draft-impact.ts';
+import { formatDec, mmOf, parseDec, SCALE, singleMarketLiqPrice, type MarginTier } from '../../risk/margin-math.ts';
 import type {
   ExchangeAccountMode,
   MaxSafeWithdrawResult,
