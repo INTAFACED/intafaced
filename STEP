@@ -1,9 +1,1 @@
-const seen=async(n)=>{await page.waitForTimeout(5000); print(n, 'frozen', await page.locator('.y-frozen').count(), await page.locator('.y-frozen').allInnerTexts(), 'new', await page.locator('.y-new').count()); await t.snap(n)};
-await t.go('/home'); await seen('29-home');
-await t.go('/money'); await seen('30-money');
-await t.go('/activity'); await seen('31-activity');
-await page.goto(page.url().replace(/\/[^/]*$/,'/home')); await seen('32-home-reload');
-await page.getByRole('button',{name:/^(Open the desk|Desk)/}).first().click(); await seen('33-desk');
-const p = await home('phone'); await p.page.waitForTimeout(6000); await p.snap('34-home');
-print('phone frozen', await p.page.locator('.y-frozen').count(), await p.page.locator('.y-frozen').allInnerTexts(), p.page.url().replace(/^https?:\/\/[^/]+/,''));
-print(__logs.filter(x=>!/412|401|403/.test(x)).slice(0,5));
+print(await page.locator('.y-frozen').evaluateAll(e=>e.map(x=>{const r=x.getBoundingClientRect(); return [x.textContent, x.checkVisibility(), Math.round(r.x), Math.round(r.y), Math.round(r.width)]})));
