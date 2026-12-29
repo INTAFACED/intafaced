@@ -104,7 +104,7 @@ it('chooses no answer to a question', () => {
   const { c, came } = box();
   c.open();
   c.type(SENTENCE);
-  came({ is: 'ask', say: 'The open trade, or the coins?', orders: [{ line: 'close 50% ETH-PERP' }], replies: [] });
+  came({ is: 'ask', say: 'The open trade, or the coins?', replies: ['the trade', 'the coins'] });
   expect(c.read().rows[c.read().at]).toMatchObject({ id: 'question', title: 'The open trade, or the coins?' });
   vi.advanceTimersByTime(UNSEEN);
   c.run(c.read().rows[c.read().at]);

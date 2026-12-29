@@ -5,6 +5,7 @@ import type { Market } from '../../plug';
 import { createHeard } from './hear';
 import { factsOf, heardOf, type Seen } from './meant';
 import { ONE, parse } from './seen';
+import { NO_STOP, SAME_STOP, answered } from '../../plug/heard';
 
 const market = (id: string, base: string, name: string, kind: 'perp' | 'spot', maxLeverage: number | null): Market =>
   ({
@@ -56,15 +57,16 @@ const SEEN: Seen = {
   all: ALL,
   beside: {
     orders: [
-      { id: 'a', market: 'BTC-PERP', side: 'buy', size: '0.02', price: '46500', role: 'entry' },
-      { id: 'b', market: 'ETH-PERP', side: 'sell', size: '1', price: '1700', role: 'entry' },
+      { id: 'a', market: 'BTC-PERP', side: 'buy', size: '0.02', price: '46500', role: 'entry', stop: null, target: null, at: null },
+      { id: 'b', market: 'ETH-PERP', side: 'sell', size: '1', price: '1700', role: 'entry', stop: null, target: null, at: null },
     ],
     opened: new Map(),
     liquidation: new Map(),
+    bought: new Map(),
     ended: [],
   },
 };
-const read = (...orders: SayOrder[]): SayRead => ({ kind: 'order', orders, say: '', replies: [] });
+const read = (...orders: SayOrder[]): SayRead => ({ kind: 'order', orders, say: '', replies: [], aside: [] });
 const hear = (text: string, ...orders: SayOrder[]) => heardOf(SEEN, factsOf(SEEN, text, null, new Map()), text, null, read(...orders));
 const lines = (text: string, ...orders: SayOrder[]) => {
   const h = hear(text, ...orders);
@@ -78,23 +80,36 @@ it('works every amount out itself, to the cent and never above what was said', (
   expect(lines('put 33.3333 percent of my free cash in ether', buy({ what: 'coin', size: '33.3333', size_is: '% of free' }))).toEqual([
     'buy ETH-USDC $2060.18',
   ]);
-  expect(lines('long eth with 200 of my own at 5x', buy({ size: '200', size_is: 'margin', leverage: '5' }))).toEqual([
-    'long ETH-PERP $1000 5x',
+  const btc = (more: Partial<SayOrder>): SayOrder => buy({ markets: ['BTC'], ...more });
+  expect(lines('long btc with 200 of my own at 5x', btc({ size: '200', size_is: 'margin', leverage: '5' }))).toEqual([
+    'long BTC-PERP $1000 5x',
   ]);
-  // The leverage that ether is set to, which is 5, and it stands in the order.
-  expect(lines('long eth, 200 dollars margin, stop 1500', buy({ size: '200', size_is: 'margin', stop: '1500' }))).toEqual([
-    'long ETH-PERP $1000 5x stop 1500',
+  // The leverage that bitcoin is set to, which is 5, and it stands in the order.
+  expect(lines('long btc, 200 dollars margin, stop 48000', btc({ size: '200', size_is: 'margin', stop: '48000' }))).toEqual([
+    'long BTC-PERP $1000 5x stop 48000',
   ]);
-  // Nobody says whose money it is: then it is the whole trade, as in a typed line, and never five times that.
-  expect(lines('long eth with 200 dollars, five x', buy({ size: '200', size_is: 'margin', leverage: '5' }))).toEqual([
-    'long ETH-PERP $200 5x',
+  // More of the ether trade goes in at what that one runs at, which is 3.
+  expect(lines('200 of my own more into the eth long', buy({ size: '200', size_is: 'margin' }))).toEqual(['long ETH-PERP $600']);
+  // A misheard word calls it their own too, when the model shows which.
+  expect(lines('long btc 200 merging 5x', btc({ size: '200', size_is: 'margin', own: '200 merging', leverage: '5' }))).toEqual([
+    'long BTC-PERP $1000 5x',
   ]);
-  expect(lines('long eth with 10 percent of my free money, 5x', buy({ size: '10', size_is: '% of free', leverage: '5' }))).toEqual([
-    'long ETH-PERP $618.05 5x',
+  // Nobody says whose money it is: then it is never five times that.
+  expect(lines('long btc with 200 dollars, five x', btc({ size: '200', size_is: 'position', leverage: '5' }))).toEqual([
+    'long BTC-PERP $200 5x',
   ]);
+  expect(lines('long btc with 200 dollars, five x', btc({ size: '200', size_is: 'margin', own: 'with 200 dollars', leverage: '5' }))).toBe(
+    'ask',
+  );
+  expect(lines('long btc with 10 percent of my free money, 5x', btc({ size: '10', size_is: '% of free', leverage: '5' }))).toEqual([
+    'long BTC-PERP $618.05 5x',
+  ]);
+  // What Apple is set to stands on the last screen, and nobody named another one.
   expect(lines('buy 100 dollars of apple', buy({ markets: ['AAPL'], what: 'coin', size: '100', size_is: 'position' }))).toEqual([
-    'long xyz:AAPL-PERP $100 1x',
+    'long xyz:AAPL-PERP $100',
   ]);
+  // A market holds one trade: against it, an order makes it smaller.
+  expect(lines('short 1 eth', buy({ side: 'short', size: '1', size_is: 'units' }))).toEqual(['close exactly 1 ETH-PERP']);
   // One percent of the 6,180.55 that are free, and not of the 12,400 in all.
   expect(lines('risk 1 percent of my free money on an eth long, stop 1500', buy({ size: '1', size_is: '% risk', stop: '1500' }))).toEqual([
     'long ETH-PERP risk 61.8 stop 1500',
@@ -121,7 +136,13 @@ it.each<[string, string, SayOrder]>([
     '500 dollars on apple',
     buy({ markets: ['AAPL'], what: 'coin', size: '500', size_is: 'position' }),
   ],
-  ['a trade against the one that is open', 'short 1 eth', buy({ side: 'short', size: '1', size_is: 'units' })],
+  ['more than there is of the trade it goes against', 'short 2 eth', buy({ side: 'short', size: '2', size_is: 'units' })],
+  ['another leverage than the open trade has', 'long 200 dollars of eth at 5x', buy({ size: '200', size_is: 'position', leverage: '5' })],
+  [
+    'a market that only stands on the screen',
+    'long 200 dollars at 2x',
+    buy({ markets: ['BTC'], size: '200', size_is: 'position', leverage: '2' }),
+  ],
   [
     'percent of the price that would take half the stake',
     'set a 20 percent stop on my eth long',
@@ -204,4 +225,99 @@ it('steps aside where nobody reads', async () => {
   fails.ask('put 20 dollars in ether', null);
   await settle();
   expect(fails.of('put 20 dollars in ether', null)).toEqual({ is: 'off' });
+});
+
+// Catches: an order without a stop that nobody was asked about, and the answer to that question read by the model a second time, as something else.
+it('says which order lacks a stop, and keeps the sentence with that answer', async () => {
+  const text = 'long 200 dollars of eth',
+    order = buy({ size: '200', size_is: 'position' });
+  expect(hear(text, order)).toEqual({ is: 'orders', orders: [{ line: 'long ETH-PERP $200', lacks: 'stop' }] });
+  expect(hear(`${text}, stop 1500`, { ...order, stop: '1500' })).toEqual({
+    is: 'orders',
+    orders: [{ line: 'long ETH-PERP $200 stop 1500' }],
+  });
+  let asked = 0;
+  const heard = heardBy({ id: 'one' }, async () => ((asked += 1), { ok: true, data: read(order) }));
+  heard.on();
+  await settle();
+  heard.ask(text, null);
+  await settle();
+  expect(heard.of(answered(text, NO_STOP), null)).toEqual({ is: 'orders', orders: [{ line: 'long ETH-PERP $200 no stop' }] });
+  expect(asked).toBe(1);
+});
+
+// Catches: "sell 30" of 45 LINK of which 20 wait in a sale turned into two thirds of the 25 that are left, 16.67 instead of 30.
+it('counts a part of a coin of what no waiting sale holds', () => {
+  const coin = { where: 'trading', market: 'LINK-USDC', amount: parse('45'), free: parse('25') } as const,
+    held: Seen = { ...SEEN, mine: { ...SEEN.mine, coins: [coin] } },
+    sell = (size: string) =>
+      heardOf(
+        held,
+        factsOf(held, `sell ${size} link`, null, new Map()),
+        `sell ${size} link`,
+        null,
+        read({ do: 'close', markets: ['LINK'], what: 'coin', size, size_is: 'units' }),
+      );
+  expect(sell('20')).toMatchObject({ is: 'orders', orders: [{ line: 'sell exactly 20 LINK-USDC' }] });
+  expect(sell('30')).toMatchObject({ is: 'ask', say: expect.stringContaining('25') });
+});
+
+// Catches: "out if I'm down 60" that loses 63 with the fees and the worst price it may get in at.
+it('puts a stop that was said as a loss where no more than that is lost, fees and all', () => {
+  const seen: Seen = {
+      ...SEEN,
+      look: {
+        ...SEEN.look,
+        // 200 dollars at 1580: what the price takes, and 30 cents on top for fees and a worse price.
+        preview: (d) => ({ ifStop: 'stop' in d && d.stop ? String((Number(d.stop) - 1580) * (200 / 1580) - 0.3) : null }) as never,
+      },
+    },
+    text = 'long 200 dollars of eth, out if i am down 10',
+    h = heardOf(seen, factsOf(seen, text, null, new Map()), text, null, read(buy({ size: '200', size_is: 'position', stop: 'loss 10' }))),
+    stop = Number(/stop (\S+)$/.exec(h.is === 'orders' ? h.orders[0]!.line : '')?.[1]);
+  // (10 − 0.30) × 7.9 = 76.63 below 1580, on the next step above
+  expect(stop).toBe(1503.4);
+});
+
+// Catches: a figure begun in words asked about as one nobody took up: "4 and a half cents".
+it('takes a figure that begins in digits and goes on in words', () => {
+  expect(hear('long 200 dollars of eth, stop at 15 hundred', buy({ size: '200', size_is: 'position', stop: '1500' })).is).toBe('orders');
+  expect(
+    hear(
+      'buy 30 link if it gets down to 7 and a half',
+      buy({ markets: ['LINK'], what: 'coin', size: '30', size_is: 'units', limit: '7.5' }),
+    ).is,
+  ).toBe('orders');
+  expect(hear('long 200 dollars of eth, stop at 15 20', buy({ size: '200', size_is: 'position', stop: '1520' })).is).toBe('orders');
+  expect(hear('long eth with half a grand, stop at 1500', buy({ size: '500', size_is: 'position', stop: '1500' })).is).toBe('orders');
+});
+
+// Catches: a trade turned round with a stop on its new side that nobody named, or with its protection gone and nobody told.
+it('asks for the stop of a trade that is turned round, and knows both answers already', () => {
+  const [open] = SEEN.mine.pos,
+    seen: Seen = { ...SEEN, mine: { ...SEEN.mine, pos: [{ ...open!, stop: { price: parse('1500') } as never }] } },
+    turn = (at: Seen, ...orders: SayOrder[]) =>
+      heardOf(at, factsOf(at, 'turn my eth trade round', null, new Map()), 'turn my eth trade round', null, read(...orders)),
+    flip: SayOrder = { do: 'flip', markets: ['ETH'] },
+    comes = (more: object) => ({ is: 'orders', orders: [{ said: { draft: { do: 'flip', market: 'ETH-PERP', ...more } } }] });
+  expect(turn(SEEN, flip)).toMatchObject(comes({}));
+  expect(turn(seen, flip)).toMatchObject({
+    is: 'ask',
+    replies: [NO_STOP, SAME_STOP],
+    settled: { [NO_STOP]: comes({ bare: true }), [SAME_STOP]: comes({}) },
+  });
+});
+
+// Catches: 351 dollars put into the next coin where the sale brings 350.75 after its fee; the difference comes out of money nobody spoke of.
+it('puts no more into the next order than the sale brings after its fee', () => {
+  const seen: Seen = { ...SEEN, look: { ...SEEN.look, preview: (d) => ({ fee: d.do === 'close' ? '0.25' : null }) as never } },
+    text = 'sell all my link and put it in ether',
+    h = heardOf(
+      seen,
+      factsOf(seen, text, null, new Map()),
+      text,
+      null,
+      read({ do: 'close', markets: ['LINK'], what: 'coin' }, buy({ what: 'coin', size: '100', size_is: 'proceeds', from: 1 })),
+    );
+  expect(h).toMatchObject({ orders: [{ line: 'sell LINK-USDC' }, { line: 'buy ETH-USDC $350.75' }] });
 });

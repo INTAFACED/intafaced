@@ -26,6 +26,11 @@ const order = z
     price: positive.optional(),
     stop: positive.optional(),
     target: positive.optional(),
+    /** The leverage it goes out with, set by the same review that sends it. Without one: what the market has then. */
+    leverage: z
+      .string()
+      .regex(/^[1-9]\d{0,3}$/)
+      .optional(),
   })
   .strict();
 

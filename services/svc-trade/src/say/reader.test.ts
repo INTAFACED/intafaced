@@ -3,14 +3,15 @@ import type { SayFacts, SayRead } from '@intafaced/contracts/trade-say-procedure
 import { sayReader, SayReader, type SayAsk, type SayUses } from './reader.js';
 
 const FACTS: SayFacts = {
+  now: '2026-12-27 17:00',
   markets: [{ market: 'ETH', price: '1580' }],
-  money: { all: '640', free: '410' },
+  money: { all: '640', trading: '640', free: '410' },
   trades: [],
   coins: [],
   orders: [],
   ended: [],
 };
-const NOTHING: SayRead = { kind: 'nothing', orders: [], say: '', replies: [] };
+const NOTHING: SayRead = { kind: 'nothing', orders: [], say: '', replies: [], aside: [] };
 const reader = (model: (ask: SayAsk) => Promise<SayRead>, left = true) => {
   const uses: SayUses = { take: async () => left };
   return new SayReader({ model, uses, perDay: 5, now: () => new Date(0) });
@@ -35,7 +36,7 @@ it('asks nobody once the day is used up', async () => {
 // Catches: half an answer, or one in another shape, taken for an order; what the model sends is checked by nobody before this.
 it.each([
   ['no answer', () => Promise.reject(new Error('late'))],
-  ['another shape', async () => JSON.parse('{"kind":"order","orders":[{"do":"send all of it"}],"say":"","replies":[]}')],
+  ['another shape', async () => JSON.parse('{"kind":"order","orders":[{"do":"send all of it"}],"say":"","replies":[],"aside":[]}')],
 ])('gives nothing on %s', async (_, model) => {
   await expect(reader(model).read('one', 'buy eth', FACTS)).rejects.toMatchObject({ code: 'trade.say_unavailable' });
 });

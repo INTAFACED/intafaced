@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { movedLimitPrice, onVenuePriceRule, venueBound } from './venue-price.js';
+import { buysWithin, movedLimitPrice, onVenuePriceRule, venueBound } from './venue-price.js';
 
 function venueTakes(price: string, tick: string): boolean {
   const [whole = '0', fraction = ''] = price.split('.');
@@ -61,5 +61,40 @@ describe('movedLimitPrice', () => {
     expect(movedLimitPrice('sell', { limit: '2890', from: '2900', to: '2950', tick: '0.1' })).toBe('2940');
     expect(movedLimitPrice('sell', { limit: '99.999', from: '100', to: '101', tick: '0.0001' })).toBe('100.99');
     expect(movedLimitPrice('sell', { limit: '5', from: '100', to: '90', tick: '0.1' })).toBe('0');
+  });
+});
+
+describe('buysWithin', () => {
+  // Catches: "buy $500" that costs $500.10 when the price runs to the order's own highest price, and one that spends $496 of it because of the market's
+  // steps; both are sums of plain text to a type.
+  it('spends all but half a percent of an amount where the steps allow it, and never a cent more than the amount', () => {
+    expect(buysWithin({ spend: '100', best: '100', worst: '100.5', lot: '0.001', tick: '0.01' })).toEqual({
+      size: '0.995',
+      worst: '100.5',
+    });
+    let closer = 0;
+    for (const best of ['0.012345', '1.2043', '7.8', '42.75', '349.12', '1580.3', '49312'])
+      for (const lot of ['1', '0.1', '0.01', '0.001', '0.0001', '0.00001'])
+        for (const spend of ['20', '100', '500.55', '1000', '2060.18', '12345.67']) {
+          const tick = '0.000001',
+            worst = venueBound('buy', { moved: (Number(best) * 1.005).toFixed(6), reference: best, tick }),
+            made = buysWithin({ spend, best, worst, lot, tick }),
+            what = JSON.stringify({ best, lot, spend, made }),
+            units = (n: string): bigint => BigInt(Math.round(Number(n) * 1e6));
+          expect(units(made.size) * units(made.worst) <= units(spend) * 1_000_000n, what).toBe(true);
+          expect(Number(made.worst), what).toBeLessThanOrEqual(Number(worst));
+          expect(Number(made.worst), what).toBeGreaterThan(Number(best));
+          expect(units(made.size) % units(lot), what).toBe(0n);
+          if (made.worst !== worst) closer += 1;
+        }
+    expect(closer).toBeGreaterThan(20);
+  });
+
+  it('keeps the size an amount was made of', () => {
+    // 0.002 at no more than 50,250 is 100.50.
+    expect(buysWithin({ spend: '100.5', best: '50000', worst: '50250', lot: '0.001', tick: '0.1' })).toEqual({
+      size: '0.002',
+      worst: '50250',
+    });
   });
 });

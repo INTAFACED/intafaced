@@ -40,7 +40,14 @@ export interface Mine {
   readonly unread?: boolean;
   /** Trading itself wasn't read, so a coin that is missing below may well lie there. */
   readonly coinsUnread?: boolean;
-  readonly coins: readonly { readonly where: 'trading'; readonly market: MarketId; readonly amount: Amount }[];
+  readonly coins: readonly {
+    readonly where: 'trading';
+    readonly market: MarketId;
+    /** All of it. */
+    readonly amount: Amount;
+    /** Without what a sale that waits keeps aside. Absent: nobody looked. */
+    readonly free?: Amount;
+  }[];
   readonly orders: readonly { readonly market: MarketId }[];
   readonly watch: readonly MarketId[];
   /** The leverage and margin a new trade there would use. Null: not read yet. */
@@ -70,7 +77,7 @@ export interface Look {
   /** The best prices, where they are known. */
   best(id: MarketId): { readonly bid: Amount | null; readonly ask: Amount | null };
   /** What a draft would do, by the engine that reviews it. Missing: a target in R is then as many times the way to the stop, before fees. */
-  preview?(draft: Draft): Pick<Preview, 'ifStop' | 'ifTarget' | 'ownIfStop' | 'ownIfTarget'>;
+  preview?(draft: Draft): Pick<Preview, 'ifStop' | 'ifTarget' | 'ownIfStop' | 'ownIfTarget' | 'filled' | 'fee'>;
   /** Its first answer about this market is on its way. */
   reads?(id: MarketId): boolean;
   /** Start reading closed trade history when a history-relative line arrives before it has loaded. */
@@ -88,6 +95,36 @@ export function toStep(m: Market, price: Amount): Amount {
   if (step <= ZERO) return price;
   const low = price - (price % step);
   return (price - low) * 2n >= step ? low + step : low;
+}
+
+/**
+ * "Out if I'm down sixty": the farthest stop at which the engine says that no more than `sum` goes, with every fee and the price it may get in at.
+ * "Out when I'm up 150": the nearest target that makes as much. `at` says where to begin. Null: the engine can't say it.
+ */
+export function levelFor(
+  look: Look,
+  m: Market,
+  { at, up, sum, what, aim }: { at: Amount; up: boolean; sum: Amount; what: 'stop' | 'target'; aim: (price: Dec) => Draft },
+): Dec | null {
+  const makes = (price: Amount): Amount | null => {
+    const p = look.preview?.(aim(text(price))),
+      made = what === 'stop' ? (p?.ownIfStop ?? p?.ifStop) : (p?.filled?.ifTarget ?? p?.ownIfTarget ?? p?.ifTarget);
+    return made ? parse(made) : null;
+  };
+  const least = what === 'stop' ? -sum : sum,
+    next = toStep(m, up ? at + at / 200n : at - at / 200n),
+    [a, b] = [makes(at), makes(next)];
+  if (a === null || b === null || a === b) return null;
+  let price = toStep(m, at + div(mul(least - a, next - at), b - a));
+  // What is reached first when it goes against them lies nearer to the price, and a target farther away.
+  for (let i = 0; i < 4 && price > ZERO; i++) {
+    const made = makes(price);
+    if (made === null) return null;
+    if (made >= least) return text(price);
+    const step = parse(m.priceStep(text(price)));
+    price += up ? step : -step;
+  }
+  return null;
 }
 
 export const round = (one: Amount, places: number): Amount => roundScaled(one, places);

@@ -734,15 +734,19 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       targetTo?: Dec;
       orders?: 'cancel' | 'keep';
       slip?: Dec;
+      /** Of a coin: what lies in a sale that waits. `share` is of the rest then, and "all" would be too much to say. */
+      waiting?: Dec;
     }
-  | { do: 'flip'; market: MarketId }
+  /** Its stop and target turn round with it, as far from the price as they were. `bare`: they don't, and the new side has neither. */
+  | { do: 'flip'; market: MarketId; bare?: true }
   /** `share` "0.5" closes half of each matched position and leaves stops and resting orders in place. Absent or "1" closes all of each and cancels its resting orders. */
   | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[]; share?: Dec }
   /** `nearer`: never further away. Where a stop for this trade stands nearer to the price already, it stays, and that is said. */
   | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep'; nearer?: true }
   /** One press for several open trades: a stop for all of each, every one judged, sent and answered by itself. None of them moves a stop further away. */
   | { do: 'protect all'; stops: readonly { market: MarketId; stop: Dec }[] }
-  | { do: 'change order'; orderId: string; price?: Dec; size?: Dec }
+  /** `market`: where the order rests, for the screens that draw it. */
+  | { do: 'change order'; orderId: string; price?: Dec; size?: Dec; market?: MarketId }
   /**
    * Every order that waits at its price in one market, or one side of them, moved by the same step: `by` above zero is up, "0.001" of
    * `share` is 0.1 %. Stops, targets and orders that wait for a price stay where they are. `Preview.moves` holds the exact prices.
@@ -809,6 +813,8 @@ export interface Preview {
   size: Dec | null;
   value: Dec | null;
   margin: Dec | null;
+  /** For an order that opens or adds: the leverage it goes in at, whether the draft names it or its market has it. Absent: not known. */
+  leverage?: Dec;
   /**
    * What own orders that already wait in this market keep more once the leverage it brings is set, which goes out before it. Below zero: less.
    * `after` counts it and `margin` doesn't. Absent: they keep what they kept, or `after` says that nobody knows.

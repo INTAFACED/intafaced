@@ -54,7 +54,7 @@ export const freeOnce = (free: Dec | null, more: Dec): Dec | null =>
 
 export type Rests = Pick<Order, 'market' | 'side' | 'kind' | 'size' | 'filled' | 'price' | 'trigger' | 'closesOnly' | 'waitsFor'>;
 /** What is left of an order: the practice exchange reckons with that. The other one with all it was sent with. */
-const leftOf = ({ size, filled }: Rests): Dec => (typeof filled === 'string' ? sub(size, filled) : filled.remaining);
+export const leftOf = ({ size, filled }: Rests): Dec => (typeof filled === 'string' ? sub(size, filled) : filled.remaining);
 /** Those of a person's orders in this market that wait to open something. One that only closes or waits for its trigger keeps nothing. */
 const waitingIn = (orders: readonly Rests[], market: MarketId, practice: boolean): Waiting[] =>
   orders.flatMap((one) =>

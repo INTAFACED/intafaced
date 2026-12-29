@@ -1,9 +1,10 @@
 /** Asks our server what somebody meant, and keeps the answer for as long as they may go on with it. */
 import { SAY_MAX_LETTERS, type SayFacts, type SayRead } from '@intafaced/contracts/trade-say-procedures';
+import { sleep } from '@intafaced/contracts/sleep';
 import type { ApiResult } from '../../../shared/api';
 import type { MarketId } from '../../plug';
-import type { Heard, HeardSentence } from '../../plug/heard';
-import { factsOf, heardOf, waitingIds, type Seen } from './meant';
+import { answered, NO_STOP, type Heard, type HeardSentence } from '../../plug/heard';
+import { factsOf, heardOf, unread, waitingIds, type Seen } from './meant';
 
 export interface HearDeps {
   /** Null for a visitor: nobody reads for them. */
@@ -23,6 +24,9 @@ export const PATIENCE_MS = 12_000;
 /** After so many failures in a row nobody waits for it for a while. */
 const FAILS = 3,
   REST_MS = 2 * 60_000;
+/** What a market nobody has looked at yet is set to has to be fetched first: looked for this often, this far apart. */
+const LOOKS = 20,
+  LOOK_MS = 150;
 const READING: HeardSentence = { is: 'reading' },
   OFF: HeardSentence = { is: 'off' };
 
@@ -95,6 +99,14 @@ export function createHeard({ userId, seen, volume, open, read, now = Date.now }
         if (under !== mine) return;
         under = null;
         kept.set(key, { is: what, at: now() });
+        // The answers that need nobody to read the sentence again.
+        for (const [answer, is] of what.is === 'ask' ? Object.entries(what.settled ?? {}) : [])
+          kept.set(keyOf(answered(text, answer), here), { is, at: now() });
+        if (what.is === 'orders' && what.orders.some((o) => o.lacks))
+          kept.set(keyOf(answered(text, NO_STOP), here), {
+            is: { is: 'orders', orders: what.orders.map((o) => (o.lacks ? { line: `${o.line} ${NO_STOP}` } : o)) },
+            at: now(),
+          });
         tell();
       };
       const failed = (): void => {
@@ -108,7 +120,7 @@ export function createHeard({ userId, seen, volume, open, read, now = Date.now }
       }, PATIENCE_MS);
       kept.set(key, { is: READING, at: now() });
       read({ text: text.trim(), facts }, mine.end.signal)
-        .then((answer) => {
+        .then(async (answer) => {
           if (under !== mine) return;
           if (!answer.ok) {
             if (answer.code === 'trade.say_unset') is = false;
@@ -116,7 +128,12 @@ export function createHeard({ userId, seen, volume, open, read, now = Date.now }
             if (answer.code === 'trade.say_day_limit') rests = (Math.floor(now() / 86_400_000) + 1) * 86_400_000;
             return failed();
           }
-          const after = seen();
+          let after = seen();
+          for (let i = 0; i < LOOKS && after && unread(after, answer.data); i++) {
+            await sleep(LOOK_MS);
+            if (under !== mine) return;
+            after = seen();
+          }
           if (!after) return failed();
           fails = 0;
           came(heardOf(after, facts, text, here, answer.data, numbered));

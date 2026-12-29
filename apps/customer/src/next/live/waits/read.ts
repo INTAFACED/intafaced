@@ -415,7 +415,8 @@ function effectOf(d: Draft, p: Preview, m: Market): string {
       : d.stop === 'none'
         ? ' No stop.'
         : '';
-    return `${num(parse(p.size))} ${m.base}${p.price ? ` at ${num(parse(p.price))}` : ''}.${stop}`;
+    const own = p.leverage ? ` At ${num(parse(p.leverage))}×${p.margin ? `, about ${usd(parse(p.margin))} of your own money` : ''}.` : '';
+    return `${num(parse(p.size))} ${m.base}${p.price ? ` at ${num(parse(p.price))}` : ''}.${own}${stop}`;
   }
   return '';
 }

@@ -188,7 +188,8 @@ export function createRoomCommand({
       return caught;
     }
     if (phone && r.off && r.id === 'alert' && r.of?.[0]) return { k: 'alert', id: idOf(plug, r.of[0]), market: r.of[0] };
-    if (r.heard && r.off && t.is === 'line') return askedFor(plug, t.line);
+    if (r.heard && r.off && t.is === 'line')
+      return c.read().rows.some((x) => x.heard && x.thing.is === 'more') ? null : askedFor(plug, t.line);
     if (r.off) return null;
     if (t.is === 'line') return t.said.draft && t.from !== 'slip' ? { k: 'sure', draft: t.said.draft, said: t.line } : null;
     const d = r.do ?? r.acts?.[0]?.do;

@@ -319,7 +319,7 @@ const typed: SayDeps = {
     const now = lastRisk.read();
     return 'value' in now ? now.value : null;
   },
-  preview: orders.preview,
+  preview: (draft) => (coins.isMine(draft) ? coins.preview(draft) : orders.preview(draft)),
   reads: orders.reads,
 };
 const liveWorstDay = worstDaysOf(account.positions);
@@ -548,17 +548,25 @@ const heard = reader.heard({
       ...seen,
       beside: {
         orders:
-          now(account.orders)?.map(({ id, market, side, size, price, role, closesOnly }) => ({
+          now(account.orders)?.map(({ id, market, side, size, price, role, closesOnly, stop, target, at, undated }) => ({
             id,
             market,
             side,
             size,
             price,
             role: role ?? (closesOnly ? ('close' as const) : null),
+            stop: stop ?? null,
+            target: target ?? null,
+            at: undated ? null : at,
           })) ?? [],
         opened: new Map(open.flatMap((one) => (one.openedAt === null ? [] : [[one.market, one.openedAt] as const]))),
         liquidation: new Map(open.flatMap((one) => (one.liquidation === null ? [] : [[one.market, one.liquidation] as const]))),
-        ended: now(trades)?.map(({ market, side, result, closedAt }) => ({ market, side, result, closedAt })) ?? [],
+        bought: new Map(
+          (now(money.holdings) ?? []).flatMap((one) =>
+            one.where === 'trading' && one.bought ? [[one.asset, { price: one.bought.price, at: one.bought.at }] as const] : [],
+          ),
+        ),
+        ended: now(trades) ?? [],
       },
     };
   },

@@ -401,7 +401,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
     value = text ?? at,
     price = good(value),
     changed = !!price && price !== at,
-    draft: Draft = { do: 'change order', orderId: o.id, ...(price ? { price } : {}) },
+    draft: Draft = { do: 'change order', orderId: o.id, market: o.market, ...(price ? { price } : {}) },
     mark = known(plug.quote(o.market).read())?.mark,
     by = (x: number): string => (mark && m ? toStep(mul(mark, String(1 + x), 'half-up'), m.priceStep(mark), 'half-up') : ''),
     go = (): void => {

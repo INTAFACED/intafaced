@@ -64,3 +64,42 @@ export function movedLimitPrice(
   const moved = at(l) + at(t) - at(f);
   return moved <= 0n ? '0' : venueBound(side, { moved: format(moved, places), reference: to, tick });
 }
+
+/**
+ * What an amount of money buys in a market, and the highest price that order may pay. The usual highest price lies a little above the best one, and what
+ * fits there leaves more than half a percent of the amount unspent once it is rounded down to the market's steps. Then it takes the steps that are
+ * missing, at a highest price that is as much lower. It never costs more than the amount.
+ */
+export function buysWithin(ask: { spend: string; best: string; worst: string; lot: string; tick: string }): {
+  size: string;
+  worst: string;
+} {
+  const at = {
+      spend: parse(ask.spend, 'spend'),
+      best: parse(ask.best, 'best'),
+      worst: parse(ask.worst, 'worst'),
+      lot: parse(ask.lot, 'lot'),
+    },
+    places = Math.max(...Object.values(at).map((v) => v.places)),
+    of = (v: { digits: bigint; places: number }): bigint => v.digits * 10n ** BigInt(places - v.places),
+    [spend, best, worst, lot] = [of(at.spend), of(at.best), of(at.worst), of(at.lot)],
+    one = 10n ** BigInt(places);
+  if (best <= 0n || worst <= 0n || lot <= 0n) throw new RangeError('a price and a step above zero are needed');
+  const lots = (spend * one) / (worst * lot),
+    usual = { size: format(lots * lot, places), worst: ask.worst },
+    // What is left of the amount if they are bought at the best price.
+    left = spend * one - lots * lot * best;
+  // An amount that was made of a size and the usual price is that size.
+  const whole = spend * one - lots * lot * worst < (spend * one) / 1_000_000n;
+  if (lots === 0n || whole || left * 200n <= spend * one) return usual;
+  const near = (spend * one * 199n) / (200n * best * lot) + 1n,
+    // Closer to the best price than a tenth of a percent it would often not be filled.
+    most = (spend * one * 1000n) / (1001n * best * lot),
+    more = near < most ? near : most;
+  if (more <= lots) return usual;
+  // Twelve places more than the figures have, and down: then nothing but the market's own steps rounds this price.
+  const price = onVenuePriceRule(format((spend * one * 1_000_000_000_000n) / (more * lot), places + 12), ask.tick, 'down');
+  return compareDecimal(price, ask.best) > 0 && compareDecimal(price, ask.worst) < 0
+    ? { size: format(more * lot, places), worst: price }
+    : usual;
+}

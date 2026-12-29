@@ -131,13 +131,14 @@ it('says how much is missing for an order that is too big, before anything about
 // Catches: a size, value, fee or total of the ticket that is rounded, or rounded the other way (#17294): the ledger's own rounding is
 // tested elsewhere, a figure is only text to a type, and the other tests compare a size or a part of the fee, never the whole of it.
 it.each([
-  // 500.55 / 100.55 = 4.978; 4.97 at 100.05, and 5.5 in 10,000 of 4.97 at 100.55
+  // The biggest size of at most 500.55 at 100.05 that is within half a percent of it: 500.55 / 4.98 = 100.512, so 4.98 at no worse than 100.51
+  // instead of 4.97 at 100.55, which stayed 0.66% short. 5.5 in 10,000 of 4.98 at 100.51
   [
     { side: 'long', kind: 'market' },
-    { size: '4.97', value: '497.2485', fee: '0.274853425', feeParts: { venue: '0.224880075', platform: '0.04997335' } },
-    '166.577833333333333335',
-    // 497 / 3 at the mark; 5.5 in 10,000 of 497.2485, and the 0.2485 it pays above the mark
-    { marginUsed: '165.666666666666666667', free: '833.811346658333333333', equity: '999.478013325' },
+    { size: '4.98', value: '498.249', fee: '0.27529689', feeParts: { venue: '0.22524291', platform: '0.05005398' } },
+    '166.846600000000000004',
+    // 498 / 3 at the mark; 5.5 in 10,000 of 498.249, and the 0.249 it pays above the mark
+    { marginUsed: '166', free: '833.47696305', equity: '999.47696305' },
   ],
   // 500.55 / 99.95 = 5.008; 5 at 99.95, and 5.5 in 10,000 of 5 at 99.46
   [

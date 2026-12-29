@@ -379,20 +379,6 @@ describe('what the service is asked to keep', () => {
     ['a flip', { do: 'flip', market: 'BTC-PERP' }, /Only a close, a stop or a new trade/],
     ['closing everything', { do: 'close all' }, /Only a close, a stop or a new trade/],
     [
-      'a trade with its own leverage',
-      {
-        do: 'open',
-        market: 'BTC-PERP',
-        side: 'long',
-        size: { in: 'quote', amount: '500' },
-        kind: 'market',
-        leverage: '10',
-        stop: '43000',
-        target: 'none',
-      },
-      /leverage/,
-    ],
-    [
       'a coin that is no future',
       {
         do: 'open',
@@ -711,6 +697,21 @@ describe('when its moment comes', () => {
       kind: 'market',
       stop: '1372',
       target: '1456',
+      wait: 'w1',
+    });
+  });
+
+  // Catches: a trade agreed at 3x that goes out at the 20x its market is set to when the price comes, with a seventh of the money behind it.
+  it('gives a new trade back with the leverage it was agreed at', async () => {
+    const { page, happens } = world();
+    const tab = page();
+    await typed(tab, 'if eth falls to 1400, long eth $500 3x stop 1300');
+    happens();
+    expect(listed(tab)[0]!.draft).toMatchObject({
+      do: 'open',
+      market: 'ETH-PERP',
+      leverage: '3',
+      size: { in: 'quote', amount: '500' },
       wait: 'w1',
     });
   });

@@ -1,4 +1,5 @@
 /** What a person types to buy or sell a coin, turned into the one draft that our service can carry out, or into why it can't. */
+import { buysWithin } from '@intafaced/contracts/venue-price';
 import { div, mul } from '@intafaced/money-math';
 import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import type { ConvertPair, ConvertPairs } from '../../../features/trade/venue-convert-api';
@@ -159,11 +160,17 @@ function told(
  * The exchange takes its fee of a purchase in the coin, so nothing comes on top.
  */
 const sizeWithin = (spend: Scaled, limit: Scaled, lotSize: string): Scaled => downTo(div(spend, limit, 'floor'), lotSize);
+/** The same for dollars that somebody named, and the worst price of that order: our service counts it with the very same sum. */
+function buysFor(spend: Scaled, { best, limit }: { best: Scaled; limit: Scaled }, { lotSize, tickSize }: ConvertPair) {
+  const made = buysWithin({ spend: str(spend), best: str(best), worst: str(limit), lot: lotSize, tick: tickSize });
+  return { size: dec(made.size)!, limit: made.worst };
+}
 
 function buy(typed: Typed, facts: AskFacts): Swap {
   const { give, amount, pair, best, limit } = typed;
   const { dollars, held = ZERO } = facts.have;
-  const { base, quote, lotSize } = pair;
+  const { base, quote, lotSize } = pair,
+    named = give && amount !== null ? buysFor(amount, { best, limit }, pair) : null;
   /** Null: more than both sides hold. */
   const apart = (field: Problem['field'], needs: Scaled, more: Partial<Problem> = {}): Problem | null => {
     const [words, { join }] = [apartWords(facts.have, needs, quote), facts];
@@ -190,13 +197,13 @@ function buy(typed: Typed, facts: AskFacts): Swap {
     target: 'none',
   });
   const free = `You have ${getsCents(dollars)} ${quote} to buy with.`;
-  let size = amount === null ? most : give ? sizeWithin(amount, limit, lotSize) : upTo(downTo(amount, lotSize), lotSize);
+  let size = amount === null ? most : (named?.size ?? upTo(downTo(amount, lotSize), lotSize));
   if (dollars <= ZERO) {
     // Said above.
   } else if (amount !== null && give && amount > dollars) {
     const fits = { fits: str(downTo(dollars, '0.01')) };
     problems.push(apart('size', amount, fits) ?? stop('size', free, fits));
-  } else if (size > most) {
+  } else if (!named && size > most) {
     const costs = mul(size, limit, 'ceil');
     const needs = `This needs up to ${paysCents(costs)} ${quote}, because the price can move while it goes out.`;
     problems.push(apart('size', costs) ?? stop('size', `${needs} ${free}`));
@@ -207,7 +214,8 @@ function buy(typed: Typed, facts: AskFacts): Swap {
   }
   if (!give && amount !== null && compare(size, amount) !== 0 && size > least)
     problems.push({ field: 'size', words: `${base} goes in steps of ${shown(lotSize)}: this is ${shown(str(size))}.`, weight: 'warns' });
-  return told('buy', size, pair, facts, draft(size), smallest, problems);
+  const at = named ? { ...facts, around: { ...facts.around, limit: named.limit } } : facts;
+  return told('buy', size, pair, at, draft(size), smallest, problems);
 }
 
 function sell({ give, amount, pair, best, limit }: Typed, facts: AskFacts): Swap {
@@ -294,7 +302,7 @@ export function sizeOf(draft: CoinDraft, pair: ConvertPair, { around, have }: As
     draft.size.in === 'base'
       ? downTo(amount, pair.lotSize)
       : draft.size.in === 'quote'
-        ? sizeWithin(amount, limit, pair.lotSize)
+        ? buysFor(amount, { best, limit }, pair).size
         : draft.size.in === 'free' && amount <= ONE
           ? downTo(div(mul(have.dollars, amount, 'floor'), limit, 'floor'), pair.lotSize)
           : null;

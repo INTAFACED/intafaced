@@ -1574,7 +1574,7 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
     price = good(value),
     changed = !!price && price !== at,
     go = (): void => {
-      if (o && changed) ask({ do: 'change order', orderId: o.id, ...(price ? { price } : {}) });
+      if (o && changed) ask({ do: 'change order', orderId: o.id, market: o.market, ...(price ? { price } : {}) });
     },
     by = (x: number): string => (mark && m ? toStep(mul(mark, String(1 + x), 'half-up'), m.priceStep(mark), 'half-up') : ''),
     name = o ? `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)} ${b}` : '',

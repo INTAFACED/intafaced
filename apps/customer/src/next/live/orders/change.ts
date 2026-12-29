@@ -12,7 +12,7 @@ import { freed } from './aside';
 import { dollarsIn, freeAfter, positionIn, withMoreFree, type Facts } from './facts';
 import { exitsOf, isExit, kindOf, orderFill } from './guards';
 import { owes } from './keep';
-import { cancelStep, CHANGED, first, newDraft, no, plan, same, sameBehind, unchanged, type Planned, type Step } from './plan';
+import { cancelStep, CHANGED, first, newDraft, no, ownMoney, plan, same, sameBehind, unchanged, type Planned, type Step } from './plan';
 import { blank, judgeClose, judgeOpen, type Found, type OpenOrder } from './rules';
 import { coinOf, shown, type Refusal } from './words';
 
@@ -146,6 +146,7 @@ export function planChange(draft: Change, f: Facts): Planned {
               `Its ${legs.map(([kind, trigger]) => `${kind === 'stop_loss' ? 'stop' : 'target'} at ${shown(trigger)}`).join(' and ')} ${legs.length > 1 ? 'come' : 'comes'} along.`,
             ]
           : []),
+        ...(isCoin(f) || order.reduceOnly ? [] : ownMoney(made, coin, order.side === 'buy' ? 'long' : 'short', market.quoteAsset)),
         'The old order is cancelled first, then the new one is placed.',
         ...made.problems.filter((one) => one.weight === 'warns').map((one) => one.words),
       ].join(' '),

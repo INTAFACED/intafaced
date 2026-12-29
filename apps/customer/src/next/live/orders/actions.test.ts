@@ -394,6 +394,18 @@ describe('reverse', () => {
     expect(x.resting(BTC).map((o) => o.trigger?.price)).toEqual(['52000', '47000']);
   });
 
+  // Catches: "turn it round, no stop" that still signs the old stop on the new side, or leaves the old one resting there.
+  it('leaves the old stop and target behind when that was asked for', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', '48000', { target: '53000' }));
+    const made = await reviewed(tab, { do: 'flip', market: BTC, bare: true });
+    expect(made.preview).toMatchObject({ effect: 'turns', exits: { stop: null, target: null } });
+    expect(made.preview.problems).toMatchObject([{ field: 'stop', words: 'The new short has no auto-close.', weight: 'warns' }]);
+    expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', filled: '0.4' });
+    expect([x.held(BTC), x.resting(BTC)]).toEqual(['-0.4', []]);
+  });
+
   it('says so when the new side has no stop, and refuses one that has no price for it', async () => {
     const x = exchange();
     const tab = x.tab();
@@ -448,7 +460,7 @@ describe('another price or size for an order that waits', () => {
     const { x, tab, id } = await waiting();
     const made = await reviewed(tab, { do: 'change order', orderId: id, price: '46000' });
     expect(made.words).toBe(
-      'Change your BTC order to buy: from 45,000 to 46,000. The old order is cancelled first, then the new one is placed.',
+      'Change your BTC order to buy: from 45,000 to 46,000. It goes in at 5×, with about $3,680.00 of your own money. The old order is cancelled first, then the new one is placed.',
     );
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', filled: '0' });
     expect(rests(x)).toEqual([['46000', '0.4']]);

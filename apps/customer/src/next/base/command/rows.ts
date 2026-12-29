@@ -895,20 +895,15 @@ export const isSpokenChoice = (rows: readonly Row[]): boolean =>
 export function find(s: Seen, words: string): readonly Group[] {
   const usual = ownList(s, words),
     { heard } = s.plug;
-  if (!heard?.on() || isClear(usual, words)) return usual;
+  if (!heard?.on()) return usual;
+  const read = heard.of(words, s.here);
+  if (read?.is !== 'orders' && isClear(usual, words)) return usual;
   const names = marketsOf(s.plug),
     // Every market is named by its id in these lines, and what was heard has been read already.
     plainly: Seen = { ...s, here: null, alternatives: () => [] };
   return (
-    heardRows(heard.of(words, s.here), usual, words, {
+    heardRows(read, usual, words, {
       line: (line) => typedRow(plainly, names, line) ?? withGap(s, names, lineRow(plainly, line, names)),
-      more: (r) =>
-        r.off && r.thing.is === 'line'
-          ? r.thing.said.next.slice(0, 3).map((next) => {
-              const { title, note } = formatChoice(plainly, names, next, null);
-              return row(s, `more:${next}`, title, note, { is: 'more', line: next });
-            })
-          : [],
       draft: (said) => lineOfDraft(s, names, said),
       reply: (line, title) => row(s, `more:${line}`, title, '', { is: 'more', line }),
     }) ?? usual

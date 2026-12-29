@@ -67,7 +67,7 @@ const plus = (a: string | null, b: string | null): string | null => (a === null 
 const further = (side: 'buy' | 'sell', a: string | null, b: string | null): string | null =>
   a === null || b === null ? null : dec(a)! > dec(b)! === (side === 'buy') ? a : b;
 
-export function planFlip(f: Facts, depth: Depth | null = null): Planned {
+export function planFlip(f: Facts, depth: Depth | null = null, bare = false): Planned {
   const { market } = f;
   const coin = coinOf(market.symbol);
   const position = positionIn(f);
@@ -77,7 +77,9 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
   if (!position || !closing.order || !out.ok) return { ok: false, refusal: out.ok ? first(closing.problems)! : out.refusal };
   const old = position.side;
   const now = old === 'long' ? 'short' : 'long';
-  const had = { stop: furthest(position, f, 'stop_loss'), target: furthest(position, f, 'take_profit') };
+  const had = bare
+    ? { stop: null, target: null }
+    : { stop: furthest(position, f, 'stop_loss'), target: furthest(position, f, 'take_profit') };
   const stop = had.stop && mirrored(had.stop, f);
   const target = had.target && mirrored(had.target, f);
   if (had.stop && !stop)
@@ -152,7 +154,7 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
         if (set) return set;
         const bounds = [order.price, last.intent.price];
         if (!f.best || !then.best || bounds.some((worst) => pastHalf(order.side, worst, f.best!, then.best!))) return MOVED;
-        const later = planFlip(then);
+        const later = planFlip(then, null, bare);
         return later.ok ? null : later.refusal;
       },
     },

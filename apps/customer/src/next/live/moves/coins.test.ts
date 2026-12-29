@@ -638,9 +638,9 @@ describe('what a person types', () => {
 
   it('turns dollars into the coin and back, and never costs more than was typed, not even at the worst price', () => {
     expect(swap({ from: 'USDC', to: 'BTC', give: '100' })).toMatchObject({
-      gives: { asset: 'USDC', amount: '98.5' },
-      gets: { asset: 'BTC', amount: '0.001968621' },
-      worst: '99.9775',
+      gives: { asset: 'USDC', amount: '99.5' },
+      gets: { asset: 'BTC', amount: '0.001988607' },
+      worst: '99.99949',
       price: '50000',
       problems: [],
       draft: { ...buying('0.002'), size: { in: 'quote', amount: '100' } },
@@ -653,7 +653,10 @@ describe('what a person types', () => {
     const all = swap({ from: 'USDC', to: 'BTC', give: 'all' });
     expect(Number(all.worst)).toBeLessThanOrEqual(1000);
     const typed = swap({ from: 'USDC', to: 'BTC', give: '1000' });
-    expect(typed).toMatchObject({ gets: all.gets, worst: all.worst, problems: [] });
+    // A typed amount is spent to within half a percent, at a worst price drawn in so far that it can never cost more.
+    expect(typed.problems).toEqual([]);
+    expect(Number(typed.worst)).toBeLessThanOrEqual(1000);
+    expect(Number(typed.gives!.amount)).toBeGreaterThanOrEqual(995);
     expect(await refusedBy(w.tab(), typed.draft!)).toBe('reviewed');
   });
 

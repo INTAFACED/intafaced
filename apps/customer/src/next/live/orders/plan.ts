@@ -392,6 +392,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       stop ? brings(made) : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
       ...(made.cover?.why ? [made.cover.why] : []),
       ...(target ? [`Target at ${shown(target)}.`] : []),
+      ...ownMoney(made, coin, draft.side, market.quoteAsset),
       ...sharesSaid(made, order.side, market.quoteAsset),
       ...sets,
     ].join(' '),
@@ -425,6 +426,14 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     },
   };
 }
+
+/** With which leverage it goes in and how much of their own money that takes, also where neither changes: nobody has to work it out. */
+export const ownMoney = ({ leverage, margin, effect }: Preview, coin: string, side: Side, quote: string): string[] =>
+  leverage
+    ? [
+        `${effect === 'adds' ? `It adds to your ${coin} ${side} at its` : 'It goes in at'} ${shown(leverage)}×${margin ? `, with about ${quote === 'USDC' ? '$' : ''}${paysCents(dec(margin)!)}${quote === 'USDC' ? '' : ` ${quote}`} of your own money` : ''}.`,
+      ]
+    : [];
 
 /** What stands behind an order that brings no stop of its own: nothing, or the stops of the position it adds to. */
 function bareWords({ stops, ifStop }: Preview, coin: string, rests: boolean, quote: string, side: Side): string {

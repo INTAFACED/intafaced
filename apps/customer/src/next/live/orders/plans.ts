@@ -27,7 +27,7 @@ export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Plan
 function planIn(draft: Draft, f: Facts, depth: Depth | null): Planned {
   const coin = ofCoin(draft, f);
   if (coin) return planCoin(coin, f);
-  if (draft.do === 'flip') return planFlip(f, depth);
+  if (draft.do === 'flip') return planFlip(f, depth, draft.bare);
   if (draft.do === 'change order') return planChange(draft, f);
   if (draft.do === 'move orders') return planMoves(draft, f);
   if (draft.do === 'margin') return planMargin(draft, f);

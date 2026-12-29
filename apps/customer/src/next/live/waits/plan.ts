@@ -39,7 +39,6 @@ function planOf(draft: Draft, held: Held | null): WaitPlan | Refused {
       if (draft.stop === 'entry') return only('Name the price of the stop. “Entry” can’t wait here.');
       return { do: 'stop', symbol: draft.market, side: held.side, price: draft.stop };
     case 'open': {
-      if (draft.leverage !== undefined) return only('It goes out at the leverage this market has then. Leave the leverage out.');
       if (draft.when !== undefined || (draft.lasts ?? 'rests') !== 'rests' || draft.closesOnly || draft.slip !== undefined)
         return only('A trade that waits takes a size, a price, a stop and a target, and nothing more.');
       const { size, stop, target } = draft;
@@ -49,6 +48,7 @@ function planOf(draft: Draft, held: Held | null): WaitPlan | Refused {
         side: draft.side === 'long' ? ('buy' as const) : ('sell' as const),
         ...(draft.kind === 'limit' && draft.price ? { price: draft.price } : {}),
         ...(target === 'none' ? {} : { target }),
+        ...(draft.leverage === undefined ? {} : { leverage: draft.leverage }),
       };
       if (size.in === 'risk' && size.atReach !== undefined) return only('Choose a size for a waiting order.');
       if (size.in === 'risk') return stop === 'none' ? only('A size from a risk needs a stop.') : { ...order, risk: size.amount, stop };
@@ -137,6 +137,7 @@ export function draftOf(plan: WaitPlan, was: Dec | null, now: Held | null): Draf
     ...(plan.price ? { price: plan.price } : {}),
     stop: plan.stop ?? 'none',
     target: plan.target ?? 'none',
+    ...(plan.leverage ? { leverage: plan.leverage } : {}),
   };
 }
 

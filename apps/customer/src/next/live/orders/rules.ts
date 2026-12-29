@@ -1,6 +1,6 @@
-import { venueBound } from '@intafaced/contracts/venue-price';
+import { buysWithin, venueBound } from '@intafaced/contracts/venue-price';
 import { stopNoun } from '../../base/stop-words';
-import { add, compare, dec, decOrNull, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { add, compare, dec, decOrNull, ratio, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import {
   canonical,
   centsUp,
@@ -263,6 +263,8 @@ export function leverageFor(
   return { leverage: { symbol: market.symbol, leverageBps, marginMode }, changes: true };
 }
 
+const leverageAt = (bps: number | undefined): Pick<Preview, 'leverage'> =>
+  bps === undefined ? {} : { leverage: str(ratio(BigInt(bps), 10_000n)!) };
 /** What it is judged on: the account once the leverage it brings is set, which goes out before it. */
 export function onceItsLeverage(draft: Parameters<typeof leverageFor>[0], f: Facts): Facts {
   const { leverage, changes } = leverageFor(draft, f);
@@ -553,8 +555,17 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     }
   } else if (price !== null && draft.size.in === 'quote') {
     const bought = sizeFromValue({ value: draft.size.amount, price: sizedAt, lot, minNotional, worthAt });
-    if (bought.ok) size = bought.size;
-    else if (bought.reason === 'below_minimum') tooSmall(bought);
+    if (bought.ok) {
+      size = bought.size;
+      if (side === 'buy' && draft.kind === 'market' && draft.price === undefined && draft.slip === undefined && best?.ask)
+        ({ size, worst: price } = buysWithin({
+          spend: draft.size.amount,
+          best: best.ask,
+          worst: price,
+          lot,
+          tick: market.tickSize,
+        }));
+    } else if (bought.reason === 'below_minimum') tooSmall(bought);
   } else if (price !== null && draft.size.in === 'risk') {
     const forBook = buffered === false && draft.kind === 'market' && draft.when === undefined ? depth : null;
     const top = side === 'buy' ? forBook?.asks[0] : forBook?.bids[0];
@@ -786,6 +797,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     size,
     value: valueOf(size, fillAt ?? price),
     margin: figures?.margin ?? null,
+    ...leverageAt(held?.leverageBps ?? wanted.leverage?.leverageBps),
     ...waitsOnce(draft, f),
     ...(rests ? sharesOf(set, side, figures?.margin ?? null) : {}),
     price: likely,

@@ -74,22 +74,19 @@ function told(text: string): Told[] {
         if (v === null) return [];
         if (/^\s(?:and a half|einhalb)\s(?:k|thousand|tausend|grand)\b/i.test(after)) return [v * 1000n + 500n * ONE];
         if (THOUSAND.test(after)) return [v * 1000n, v];
+        if (/^\s(?:hundred|hundert)\b/i.test(after)) return [v * 100n, v];
         if (/^\s?(?:m|mio|million\w*)\b/i.test(after)) return [v * 1_000_000n, v];
         if (/^\s?(?:cents?|ct)\b/i.test(after)) return [v / 100n, v];
         // "At 48k, another at 47": both are thousands.
         return inThousands && v < 1000n * ONE ? [v, v * 1000n] : inCents && v <= HUNDRED ? [v, v / 100n] : [v];
       }),
       // "Forty eight two" is 48,200 to who says a price, "fifteen eighty" 1,580 and "two ninety" 2.90.
-      next = all[i + 1],
-      behind =
-        next && /^\d{1,3}$/.test(one) && /^\d{1,3}$/.test(next[0]) && /^[ -]$/.test(text.slice(hit.index + one.length, next.index))
-          ? next[0]
-          : '';
-    if (behind)
-      means.push(
-        parse(`${one}${behind.length === 1 ? `${behind}00` : behind}`),
-        ...(behind.length === 2 ? [parse(`${one}.${behind}`)] : []),
-      );
+      pair = (a: RegExpMatchArray | undefined, b: RegExpMatchArray | undefined): Amount[] =>
+        a && b && /^\d{1,3}$/.test(a[0]) && /^\d{1,3}$/.test(b[0]) && /^[ -]$/.test(text.slice(a.index! + a[0].length, b.index))
+          ? [parse(`${a[0]}${b[0].length === 1 ? `${b[0]}00` : b[0]}`), ...(b[0].length === 2 ? [parse(`${a[0]}.${b[0]}`)] : [])]
+          : [];
+    // Each half stands for the whole.
+    means.push(...pair(hit, all[i + 1]), ...pair(all[i - 1], hit));
     const near = `${text.slice(Math.max(0, hit.index - 2), hit.index)}#${text.slice(hit.index + one.length, hit.index + one.length + 12)}`;
     const beside = `${text.slice(Math.max(0, hit.index - 30), hit.index)}#${after.slice(0, 26)}`;
     return {
@@ -157,12 +154,8 @@ export interface Words {
   readonly spoken: string;
   /** As it was written, without the figures that belong to a name. */
   readonly bare: string;
-  /** They took something of it back, so not every figure counts any more. */
-  readonly corrects: boolean;
   readonly up: boolean;
   readonly down: boolean;
-  /** They said long: then it is a trade like any other, and no purchase. */
-  readonly long: boolean;
   /** Whether a name is in it, also written a little wrong. */
   names(name: string): boolean;
 }
@@ -170,10 +163,7 @@ export interface Words {
 const UP =
     /\b(?:i d like|would like|hatte? gern\w*|long\w*|buy\w*|bought|get|getting|grab|purchas\w*|pick up|scoop|stack|load\w*|add\w*|accumulat\w*|invest\w*|own|have|want|put|stick|throw|drop|chuck|toss|spend|into|in|up|ups?ide|rise\w*|rising|ris|grow\w*|rall\w*|pump\w*|moon\w*|climb\w*|upwards?|higher|bull\w*|green|recover\w*|bounce\w*|(?:ein|nach|zu|auf)?(?:ge)?kauf\w*|(?:ein|zu)?steig\w*|hol\w*|nehm\w*|nimm|rein|steck\w*|pack\w*|(?:an)?leg\w*|investier\w*|steig\w*|hoch\w*|hoher|rauf|aufwarts|oben|kletter\w*|einsteig\w*|einstieg|gewinn\w*|erhol\w*|besorg\w*|gonn\w*|gib|will|mocht\w*|setz\w*|tu\w*|hau\w*|schieb\w*|zieh\w*)\b/,
   DOWN =
-    /\b(?:short\w*|sell\w*|sold|down\w*|fall\w*|fell|drop\w*|dump\w*|crash\w*|tank\w*|sink\w*|lower|bear\w*|against|decline\w*|collaps\w*|weak\w*|bleed\w*|slid\w*|plung\w*|overpriced|overvalued|verkauf\w*|fall\w*|fallt|sink\w*|runter\w*|abwarts|nach unten|gegen|absturz\w*|absturz\w*|absturzt|sturz\w*|abschmier\w*|schmier\w*|einbrech\w*|einbricht|bricht|abkack\w*|leerverkauf\w*|nachgeb\w*|nachgibt|schwach\w*|geht unter|uberbewertet)\b/,
-  /** What only says that something was replaced. */
-  CORRECTS =
-    /\b(?:no|nee|ne|nein|wait|sorry|scratch|actually|rather|instead|mean|meant|make (?:it|that)|correction|oops|ups|quatsch|blodsinn|unsinn|nonsense|doch|lieber|sondern|statt\w*|meinte|ich meine?|mein ich|ach|halt|falsch|eigentlich|besser|korrektur|moment|h[ao]ng on|hold on|plenty|enough|reicht|genugt|not|nicht|kein\w*|never ?mind|vergiss|forget|change that|oder|or)\b/;
+    /\b(?:short\w*|sell\w*|sold|down\w*|fall\w*|fell|drop\w*|dump\w*|crash\w*|tank\w*|sink\w*|lower|bear\w*|against|decline\w*|collaps\w*|weak\w*|bleed\w*|slid\w*|plung\w*|overpriced|overvalued|verkauf\w*|fall\w*|fallt|sink\w*|runter\w*|abwarts|nach unten|gegen|absturz\w*|absturz\w*|absturzt|sturz\w*|abschmier\w*|schmier\w*|einbrech\w*|einbricht|bricht|abkack\w*|leerverkauf\w*|nachgeb\w*|nachgibt|schwach\w*|geht unter|uberbewertet)\b/;
 
 /** How many letters differ. Stops counting after `most`. */
 function apart(a: string, b: string, most: number): number {
@@ -215,10 +205,8 @@ export function wordsOf(text: string, names: readonly string[] = []): Words {
     paired,
     counted: told(compileSpokenNumbers(bare)),
     spoken: compileSpokenNumbers(bare),
-    corrects: CORRECTS.test(said) || /[,.…–-]\s*(?:er+|uh+|um+|äh+m?|hm+)\b/i.test(text),
     up: UP.test(said),
     down: DOWN.test(said),
-    long: /\b(?:go )?long\w*\b/.test(said),
     names(name) {
       const n = plain(name).replaceAll(' ', '');
       if (!n) return false;

@@ -1,6 +1,6 @@
 /** What a typed line is read against: this person's account and the market, as they are now. The page has this from the start, the reader comes after it. */
 import { dec, str, times, ZERO } from '../../../data/decimal';
-import { buysWith, freeAt, freeIn, modeIn, type Rests, type Spendable } from '../../base/free-in';
+import { buysWith, freeAt, freeIn, leftOf, modeIn, type Rests, type Spendable } from '../../base/free-in';
 import { isOld } from '../../base/old';
 import { unreadOf } from '../../base/total';
 import type { Account, Exit, Holding, Known, Live, MarketId, Market, Position, Quote, Trade } from '../../plug';
@@ -112,7 +112,11 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
     coins: (holdings ?? []).flatMap((one) => {
       const amount = dec(one.amount) ?? ZERO;
       const market = one.where === 'trading' ? all.find((m) => m.kind === 'spot' && m.base === one.asset && m.quote === 'USDC') : undefined;
-      return market && amount > ZERO ? [{ where: 'trading' as const, market: market.id, amount }] : [];
+      if (!market || amount <= ZERO) return [];
+      const kept = (read(deps.orders) ?? [])
+        .filter((o) => o.market === market.id && o.side === 'sell' && !o.trigger && !o.waitsFor)
+        .reduce((sum, o) => sum + (dec(leftOf(o)) ?? ZERO), ZERO);
+      return [{ where: 'trading' as const, market: market.id, amount, free: amount > kept ? amount - kept : ZERO }];
     }),
     beside: (holdings ?? []).reduce(
       (sum, one) => (one.where !== 'trading' && one.asset === 'USDC' ? sum + (dec(one.amount) ?? ZERO) : sum),

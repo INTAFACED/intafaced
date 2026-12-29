@@ -1775,8 +1775,11 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     if (held !== said) return no('market', lacks(`You have no ${shortName(m.id)} ${said}. Your position is a ${held}.`), `close ${coin}`);
   }
   if (verb === 'close') {
-    const have = p?.size ?? s.coins.find((c) => c.where === 'trading' && c.market === m!.id)?.amount;
-    if (!have) return nothing();
+    const lies = p ? undefined : s.coins.find((c) => c.where === 'trading' && c.market === m!.id),
+      all = p?.size ?? lies?.amount;
+    if (!all) return nothing();
+    // What a sale that waits keeps aside can't be sold once more, so a part is counted of the rest, as the order is.
+    const have = lies?.free || all;
     if (!spare('size share entry stop target market')) return done(null);
     if (size && share !== null) return no('size', 'A part and a size. Keep one.');
     if (smaller && share === null && !size) return no('size', 'By how much?', `close half ${coin}`, `close ${coin}`);
@@ -1790,7 +1793,9 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
           'size',
           size.unit === '$'
             ? `Your ${m.base} is worth ${usd(worth)}, not ${usd(size.n)}.`
-            : `You hold ${num(have)} ${m.base}, not ${num(size.n)}.`,
+            : have < all && size.n <= all
+              ? `${num(all - have)} of your ${num(all)} ${m.base} lie in an order that waits, so ${num(have)} can be sold.`
+              : `You hold ${num(have)} ${m.base}, not ${num(size.n)}.`,
           ...(size.unit === '' && !size.coins && size.n <= 100n * ONE ? [`close ${num(size.n)}% ${coin}`] : []),
           `close ${coin}`,
         );
@@ -1822,6 +1827,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       do: 'close',
       market: m.id,
       share: text(part),
+      ...(have < all ? { waiting: text(all - have) } : {}),
       kind: limit !== null ? 'limit' : 'market',
       ...(limit !== null ? { price: text(limit) } : {}),
       ...(to !== undefined ? { stopTo: to } : {}),

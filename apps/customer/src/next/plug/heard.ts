@@ -6,11 +6,24 @@ export interface HeardOrder {
   readonly line: string;
   /** Only where no line says it exactly: one waiting order of several, or a list of trades. */
   readonly said?: Said;
+  /** Nobody said where its stop is, and everything else is known. */
+  readonly lacks?: 'stop';
 }
+/** The sentence with an answer behind it. */
+export const answered = (text: string, answer: string): string => `${text.trim().replace(/[.,;:!?]+$/, '')}, ${answer}`;
+export const NO_STOP = 'no stop';
+/** A trade that is turned round: its stop and target on the other side of the price. */
+export const SAME_STOP = 'stop as far away as now';
 export type HeardSentence =
   | { readonly is: 'orders'; readonly orders: readonly HeardOrder[] }
-  /** `orders`: what each answer would come to, or what of the sentence is clear already. `replies`: short answers, each goes behind the sentence. */
-  | { readonly is: 'ask'; readonly say: string; readonly orders: readonly HeardOrder[]; readonly replies: readonly string[] }
+  /** Nothing stands ready before it is answered. `replies`: short answers, each goes behind the sentence, which is then read again. */
+  | {
+      readonly is: 'ask';
+      readonly say: string;
+      readonly replies: readonly string[];
+      /** What came of an answer that nobody has to read any more, by that answer. */
+      readonly settled?: Readonly<Record<string, HeardSentence>>;
+    }
   | { readonly is: 'answer'; readonly say: string }
   /** It was no order and no question. */
   | { readonly is: 'nothing' }

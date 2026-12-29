@@ -287,7 +287,7 @@ export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: Ma
       return `${d.side === 'long' ? 'Long' : 'Short'} ${b} with ${d.count} orders`;
     case 'close':
       return spot
-        ? `Sell ${d.share === '1' ? 'all' : d.share === '0.5' ? 'half' : 'part'} of your ${b}`
+        ? `Sell ${d.share === '1' && d.waiting ? '' : `${d.share === '1' ? 'all' : d.share === '0.5' ? 'half' : 'part'} of `}your ${d.waiting ? 'free ' : ''}${b}`
         : d.share === '1'
           ? `Close ${b}`
           : d.share === '0.5'

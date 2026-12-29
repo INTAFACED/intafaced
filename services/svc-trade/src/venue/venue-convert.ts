@@ -11,6 +11,7 @@ import {
   type VenuePreviewFill,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
+import { buysWithin } from '@intafaced/contracts/venue-price';
 import { isCashCurrency } from '../convert/pairs.js';
 import { NO_CASH_LEG, type CashLegOffer, type CashLegPort } from '../convert/cash-leg-client.js';
 import type { BankCashLeg } from '@intafaced/contracts/bank-cash-leg-procedures';
@@ -469,14 +470,14 @@ export class VenueConverts {
     const venue = await door.venue();
     const best = venue.bestPrices ? await venue.bestPrices(market.symbol) : null;
     const reference = best ? (side === 'buy' ? best.value.ask : best.value.bid) : null;
-    const limitPrice = best ? marketProtectionBound(side, best.value, cap, market.tickSize) : null;
-    if (!best || reference === null || limitPrice === null)
+    const bound = best ? marketProtectionBound(side, best.value, cap, market.tickSize) : null;
+    if (!best || reference === null || bound === null)
       return refuse(
         `the venue has no ${side === 'buy' ? 'ask' : 'bid'} on ${market.symbol} to price this conversion; nothing was priced`,
         'trade.convert_no_price',
         422,
       );
-    const size = await this.sizeOf(door, owner, { side, amount: coinSpend ?? ask.amount, price: limitPrice, market });
+    const { size, limitPrice } = await this.sizeOf(door, owner, { side, amount: coinSpend ?? ask.amount, best: reference, bound, market });
     const intent = orderOf({
       symbol: market.symbol,
       side,
@@ -589,7 +590,7 @@ export class VenueConverts {
         'trade.convert_price_not_on_tick',
         422,
       );
-    const size = await this.sizeOf(door, owner, { side, amount: ask.amount, price: ask.price, market });
+    const { size } = await this.sizeOf(door, owner, { side, amount: ask.amount, best: null, bound: ask.price, market });
     return door.prepare(
       principal,
       {
@@ -794,25 +795,42 @@ export class VenueConverts {
   private async sizeOf(
     door: UserVenueDoor,
     owner: string,
-    { side, amount, price, market }: { side: ConvertSide; amount: Amount; price: Amount; market: ListedVenueMarket },
-  ): Promise<Amount> {
+    {
+      side,
+      amount,
+      best,
+      bound,
+      market,
+    }: { side: ConvertSide; amount: Amount; best: Amount | null; bound: Amount; market: ListedVenueMarket },
+  ): Promise<{ size: Amount; limitPrice: Amount }> {
     const lot = market.lotSize;
-    let size = amount;
+    let [size, limitPrice] = [amount, bound];
     if (side === 'buy') {
-      const most = div(amount, price, 'floor');
+      const most = div(amount, bound, 'floor');
       size = lot > 0n ? (most / lot) * lot : most;
+      // At a price of their own nothing moves. At the price of now the highest price can come nearer, so that more of the amount is used.
+      if (best !== null && lot > 0n) {
+        const closer = buysWithin({
+          spend: formatAmount(amount),
+          best: formatAmount(best),
+          worst: formatAmount(bound),
+          lot: formatAmount(lot),
+          tick: formatAmount(market.tickSize),
+        });
+        [size, limitPrice] = [parseAmount(closer.size), parseAmount(closer.worst)];
+      }
     } else if (!onGrid(amount, lot)) {
       refuse(`sell in steps of ${formatAmount(lot)} ${market.baseAsset}`, 'trade.convert_amount_not_on_lot', 422);
     }
     const min = market.minOrderNotional ?? null;
-    const small = min !== null && mul(size, price, 'ceil') < min;
+    const small = min !== null && mul(size, limitPrice, 'ceil') < min;
     if (size <= 0n || (small && !(side === 'sell' && (await this.sellsAll(door, owner, { size, market })))))
       refuse(
         `too small: the venue's smallest order on ${market.symbol} is ${min === null ? 'one lot' : `${formatAmount(min)} ${market.quoteAsset}`}`,
         'trade.convert_amount_too_small',
         422,
       );
-    return size;
+    return { size, limitPrice };
   }
 
   /** External: Hyperliquid takes a sale of all the whole steps of a coin at any worth, and what another order holds counts (its test network, 25 Dec 2026). */

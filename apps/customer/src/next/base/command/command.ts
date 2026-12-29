@@ -677,6 +677,9 @@ export class Command {
     // The plug may know more than what was last drawn.
     this.refresh();
     const now = this.s.rows.find((r) => r.id === row.id);
+    // An order that lacks only its stop: Enter steps to that answer, a second Enter takes it.
+    const answer = now?.heard && now.off && !id ? this.s.rows.findIndex((r) => r.heard && r.thing.is === 'more') : -1;
+    if (answer >= 0) return this.show({ at: answer, menu: null });
     if (!now || now.gone) return this.no('It isn’t there any more.');
     const changed = this.changed.get(row.id);
     if (turnedInto(row, now) || (changed !== undefined && this.now() - changed < UNSEEN))

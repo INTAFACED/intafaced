@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 
 const figure = z.string().regex(/^-?\d{1,24}(\.\d{1,18})?$/);
+/** A moment as their clock showed it: "2026-12-26 08:00". */
+const moment = z.string().regex(/^\d{4}-\d\d-\d\d \d\d:\d\d$/);
 /** As our own market list names it, so that nothing else can be said through this field. */
 const name = z.string().regex(/^[\p{L}\p{N}][\p{L}\p{N} .&:/()'’+-]{0,39}$/u);
 
@@ -15,8 +17,9 @@ export const sayFactsSchema = z.object({
   markets: z.array(z.object({ market: name, also: name.optional(), coin: z.literal(true).optional(), price: figure.optional() })).max(1000),
   /** The market they are looking at. */
   here: name.optional(),
-  /** Absent: it couldn't be read. */
-  money: z.object({ all: figure, free: figure }).optional(),
+  now: moment.optional(),
+  /** `all`: everything they have, their coins too. `trading`: the trading account alone. Absent: it couldn't be read. */
+  money: z.object({ all: figure, trading: figure, free: figure, waiting: figure.optional() }).optional(),
   trades: z
     .array(
       z.object({
@@ -31,12 +34,24 @@ export const sayFactsSchema = z.object({
         stop: figure.optional(),
         target: figure.optional(),
         liquidation: figure.optional(),
+        opened: moment.optional(),
       }),
     )
     .max(200)
     .optional(),
   coins: z
-    .array(z.object({ market: name, amount: figure, value: figure.optional() }))
+    .array(
+      z.object({
+        market: name,
+        amount: figure,
+        value: figure.optional(),
+        /** What one of them cost, and when. */
+        paid: figure.optional(),
+        bought: moment.optional(),
+        /** How many of them a waiting sale holds. */
+        waiting: figure.optional(),
+      }),
+    )
     .max(200)
     .optional(),
   /** Those that wait, in the order in which they are counted from 1. */
@@ -49,12 +64,30 @@ export const sayFactsSchema = z.object({
         size: figure,
         price: figure,
         does: z.enum(['open', 'close', 'stop', 'target']),
+        /** The leverage it goes in at. Absent: it has none. */
+        leverage: figure.optional(),
+        stop: figure.optional(),
+        target: figure.optional(),
+        /** Dollars of theirs that it holds back. */
+        holds: figure.optional(),
+        placed: moment.optional(),
       }),
     )
     .max(200)
     .optional(),
   ended: z
-    .array(z.object({ market: name, side: z.enum(['long', 'short']), result: figure, days: z.number().int().min(0).max(3660) }))
+    .array(
+      z.object({
+        market: name,
+        side: z.enum(['long', 'short']),
+        size: figure,
+        entry: figure,
+        exit: figure,
+        result: figure,
+        opened: moment,
+        closed: moment,
+      }),
+    )
     .max(20)
     .optional(),
 });
@@ -71,7 +104,11 @@ export const sayOrderSchema = z.object({
   side: z.enum(['long', 'short']).optional(),
   size: sum.optional(),
   /** What `size` counts. `margin`: dollars of their own. `position`: dollars, the whole of it. `proceeds`: a share of what order `from` brings in. */
-  size_is: z.enum(['margin', 'position', 'units', '% of free', '% of all', '$ risk', '% risk', '% of it', 'proceeds']).optional(),
+  size_is: z
+    .enum(['margin', 'position', 'units', '% of free', '% of trading', '% of all', '$ risk', '% risk', '% of it', 'proceeds'])
+    .optional(),
+  /** The words that call the money their own, as they stand in the sentence. */
+  own: z.string().max(80).optional(),
   from: z.number().int().optional(),
   leverage: sum.optional(),
   /** A price, "3%", "loss 30", "20% of margin", "entry" or "none". */
@@ -88,19 +125,22 @@ export const sayOrderSchema = z.object({
 export type SayOrder = z.infer<typeof sayOrderSchema>;
 
 export const saidSchema = z.object({
-  /** `ask`: `say` is the question, and `orders` holds what each answer would come to, if that is known. */
+  /** `ask`: `say` is the question, and no order comes along: there is nothing to press before it is answered. */
   kind: z.enum(['order', 'ask', 'answer', 'nothing']),
   orders: z.array(sayOrderSchema).max(SAY_MAX_ORDERS),
   /** The question or the answer. A figure that had to be worked out stands in it as a sum in braces. */
   say: z.string().max(600),
   /** Short answers to the question. */
   replies: z.array(z.string().max(120)).max(4),
+  /** Figures and names of the sentence that belong in no order. A figure that is in no order and not here was lost on the way. */
+  aside: z.array(z.string().max(80)).max(20),
 });
 export type SayRead = z.infer<typeof saidSchema>;
 
 const FACTS: SayFacts = {
+  now: '2026-12-27 17:00',
   markets: [{ market: 'ETH', also: 'Ethereum', coin: true, price: '1580' }],
-  money: { all: '12400', free: '6180' },
+  money: { all: '14200', trading: '12400', free: '6180' },
   trades: [],
   coins: [],
   orders: [],
@@ -143,6 +183,9 @@ export const TRADE_SAY_READ = defineProcedure({
   samples: [
     { verdict: 'accept', input: { text: 'put 200 bucks into ether', facts: FACTS } },
     { verdict: 'refuse', input: { text: '', facts: FACTS } },
-    { verdict: 'refuse', input: { text: 'put 200 bucks into ether', facts: { ...FACTS, money: { all: 'a lot', free: '1' } } } },
+    {
+      verdict: 'refuse',
+      input: { text: 'put 200 bucks into ether', facts: { ...FACTS, money: { all: 'a lot', trading: '1', free: '1' } } },
+    },
   ],
 });

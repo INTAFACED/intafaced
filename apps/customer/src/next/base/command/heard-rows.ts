@@ -3,7 +3,7 @@
  * review are those of a typed line. While it is being read no order that was guessed from the words stands there to be pressed.
  */
 import type { Said } from '../../plug.ts';
-import type { HeardOrder, HeardSentence } from '../../plug/heard.ts';
+import { answered, NO_STOP, type HeardOrder, type HeardSentence } from '../../plug/heard.ts';
 import { isSpokenChoice, type Group, type Row } from './rows.ts';
 import { asksMissed, asksNext } from './question-words.ts';
 
@@ -12,8 +12,16 @@ const TWO_WAYS = /(?<![\d.,])[1-9]\d{0,2}\.\d{3}(?![\d.,])/;
 /** Money that moves, by a name or to an own place. Whom somebody sends money to is nobody else's business. */
 const MOVES = /^(?:money|sale|move|send)/;
 /** What the app says of these itself holds more than words: a picture, or what happened meanwhile. */
-const OWN_ANSWER = (text: string): boolean => /^what\b.*\bif\b/i.test(text) || asksMissed(text) || asksNext(text);
+const OWN_ANSWER = (text: string): boolean =>
+  // "What if it falls to my stop" names no figure, and a picture of twenty percent would be an answer to something else.
+  (/^what\b.*\bif\b/i.test(text) && /\d|percent|half|double/i.test(text)) || asksMissed(text) || asksNext(text);
 
+/** So many words are an order in short, which our own reader knows. Anybody who says more tells something, and has it read. */
+const SHORT = 5;
+/** A line in the short form that the app itself writes: "short NFLX-PERP $600 3x no stop". It means one thing, however long it is. */
+const IN_SHORT = new RegExp(
+  `^(?:long|short|buy|sell|close|if)(?: (?:long|short|buy|sell|close|falls|rises|to|at|no|stop|target|risk|exactly|[A-Za-z0-9:]+-[A-Z]+|\\$?\\d[\\d.,]*(?:%|x|r)?))+$`,
+);
 /** Whether the list says all there is to say about these words, so that nobody has to read them again. */
 export function isClear(groups: readonly Group[], text: string): boolean {
   const said = text.trim(),
@@ -21,11 +29,10 @@ export function isClear(groups: readonly Group[], text: string): boolean {
     rows = groups.flatMap((g) => g.rows),
     first = rows[0];
   if (words < 3 || OWN_ANSWER(said)) return true;
-  if (rows.some((r) => MOVES.test(r.id) || r.named || r.id === 'said' || r.thing.is === 'look') || isSpokenChoice(rows)) return true;
-  if (first?.picture) return true;
-  if (TWO_WAYS.test(said)) return false;
-  if (first?.typed && !first.off) return words <= 5;
-  return rows.some((r) => r.thing.is === 'line' && r.thing.said.exact === true && r.thing.from !== 'slip');
+  if (rows.some((r) => MOVES.test(r.id) || r.named) || isSpokenChoice(rows)) return true;
+  if (IN_SHORT.test(said) && / \S+-[A-Z]+(?: |$)/.test(said)) return rows.some((r) => r.thing.is === 'line' || !!r.typed);
+  if (words > SHORT || TWO_WAYS.test(said)) return false;
+  return !!first?.picture || (!!first?.typed && !first.off) || rows.some((r) => r.id === 'said' || r.thing.is === 'look');
 }
 /** A row that acts on what the words were taken for. Beside a sentence that is still being read it has no place. */
 const acts = (r: Row): boolean =>
@@ -49,8 +56,6 @@ export interface Made {
   line(line: string): Row | null;
   /** One that no line can say. */
   draft(said: Said): Row;
-  /** What a line that lacks something can go on with, each as a whole line. */
-  more(row: Row): readonly Row[];
   /** The sentence with this answer behind it. */
   reply(line: string, title: string): Row;
 }
@@ -64,6 +69,13 @@ export function heardRows(heard: HeardSentence | null, usual: readonly Group[], 
   });
   if (!heard || heard.is === 'reading') return [{ title: TITLE, rows: [READING] }, ...beside];
   if (heard.is === 'answer') return [{ title: 'Answer', rows: [{ ...stands('question', heard.say, '', null), acts: [] }] }];
+  if (heard.is === 'ask') {
+    const replies = heard.replies.map((r) => ({ ...make.reply(answered(text, r), r), heard: true as const }));
+    return [
+      { title: 'One question', rows: [{ ...stands('question', heard.say, '', null), acts: [] }] },
+      ...(replies.length ? [{ title: 'Pick one, or go on typing', rows: replies }] : []),
+    ];
+  }
   const orders = heard.orders.flatMap((o: HeardOrder, i) => {
     const row = o.said ? make.draft(o.said) : make.line(o.line);
     if (!row) return [];
@@ -78,18 +90,24 @@ export function heardRows(heard: HeardSentence | null, usual: readonly Group[], 
       },
     ];
   });
-  if (heard.is === 'orders') {
-    const more = orders.length === 1 ? make.more(orders[0]!).map((r) => ({ ...r, heard: true as const })) : [];
-    return orders.length
-      ? [
-          { title: orders.length > 1 ? 'Each has its own review' : 'Trade', rows: orders },
-          ...(more.length ? [{ title: 'Go on with', rows: more }] : []),
-        ]
-      : null;
-  }
-  const replies = heard.replies.map((r) => ({ ...make.reply(`${text.trim().replace(/[.,;:!?]+$/, '')}, ${r}`, r), heard: true as const }));
-  return [
-    { title: 'One question', rows: [{ ...stands('question', heard.say, '', null), acts: [] }] },
-    ...(orders.length || replies.length ? [{ title: 'Pick one, or go on typing', rows: [...orders, ...replies] }] : []),
-  ];
+  // Nothing they didn't say stands there to be picked: no stop somewhere else, no other amount.
+  const bare = heard.orders.filter((o) => o.lacks).length;
+  return orders.length
+    ? [
+        { title: orders.length > 1 ? 'Each has its own review' : 'Trade', rows: orders },
+        ...(bare
+          ? [
+              {
+                title: 'Pick one, or go on typing',
+                rows: [
+                  {
+                    ...make.reply(answered(text, NO_STOP), bare > 1 ? 'With no stop on any of them' : 'With no stop'),
+                    heard: true as const,
+                  },
+                ],
+              },
+            ]
+          : []),
+      ]
+    : null;
 }

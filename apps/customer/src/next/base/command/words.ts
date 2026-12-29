@@ -71,7 +71,9 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
       return {
         title:
           // a coin he owns is sold, a trade is closed
-          m?.kind === 'spot' ? `Sell ${all ? 'all' : part} of your ${m.base}` : `Close ${all ? '' : `${part} of `}${name}`,
+          m?.kind === 'spot'
+            ? `Sell ${all && d.waiting ? '' : `${all ? 'all' : part} of `}your ${d.waiting ? 'free ' : ''}${m.base}`
+            : `Close ${all ? '' : `${part} of `}${name}`,
         note: [
           d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
           d.stopTo && `stop to ${d.stopTo === 'entry' ? 'entry' : at(d.stopTo)}`,
@@ -81,7 +83,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
       };
     }
     case 'flip':
-      return { title: `Turn ${name} around`, note: 'closes it and opens the other side' };
+      return { title: `Turn ${name} around`, note: `closes it and opens the other side${d.bare ? ', no stop' : ''}` };
     case 'close all': {
       const names = (ids: readonly MarketId[]): string =>
         ids
