@@ -1,0 +1,28 @@
+// To the desk, Home and the desk again: every box in its place, its list where it was left, the keys and the size too.
+const sizes = () => page.evaluate(() => ({
+  zoom: document.documentElement.style.zoom,
+  boxes: [...document.querySelectorAll('.box')].filter((b) => b.checkVisibility()).map((b) => { const r = b.getBoundingClientRect(); return `${b.dataset.box} ${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)} ${b.querySelector('.boxHost')?.childElementCount ?? 'no host'}`; }),
+  scrolled: [...document.querySelectorAll('.box .scroll')].filter((b) => b.checkVisibility()).map((b) => Math.round(b.scrollTop)),
+  focus: document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent?.slice(0, 40),
+}));
+if (t.size === 'phone') { await t.both('/home'); }
+else {
+  await kit.go(page, '/trade/futures');
+  await page.waitForTimeout(4000);
+  await page.evaluate(() => { const one = [...document.querySelectorAll('[data-box^=watchlist] .scroll, [data-box^=book] .scroll')].find((e) => e.scrollHeight > e.clientHeight + 40); if (one) one.scrollTop = 60; });
+  await page.waitForTimeout(300);
+  const first = await sizes();
+  await t.shot('1-desk');
+  print('desk', JSON.stringify(first));
+  for (const n of [1, 2, 3]) {
+    await kit.go(page, '/home');
+    await page.waitForTimeout(1500);
+    if (n === 1) await t.shot('2-home');
+    print('home', n, JSON.stringify(await sizes()));
+    await kit.go(page, '/trade/futures');
+    await page.waitForTimeout(1500);
+    const again = await sizes();
+    print('desk again', n, JSON.stringify(again.boxes) === JSON.stringify(first.boxes) ? 'every box the same' : JSON.stringify(again.boxes), 'scrolled', JSON.stringify(again.scrolled), 'zoom', again.zoom, 'focus', again.focus);
+  }
+  await t.shot('3-desk-again');
+}
