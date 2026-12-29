@@ -98,7 +98,8 @@ jobs:
       # The tours' films are in no repository. These have their size, codec and length, and show the first and the finished picture that are.
       - name: Stand-ins for the tours' films
         run: |
-          sudo apt-get install -y -qq ffmpeg > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null
           mkdir -p "$RUNNER_TEMP/js-build/films"
           cd apps/customer/src/next/ui/around/films
           for one in desk:24.1 search:23.4 home:13 markets:12.9 trades:10.2; do
