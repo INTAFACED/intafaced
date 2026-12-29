@@ -1,4 +1,4 @@
-await page.keyboard.press('Escape'); await page.getByRole('tab', { name: 'Activity', exact: true }).first().click(); await page.waitForTimeout(5000); print(new URL(page.url()).pathname);
+await page.waitForTimeout(500);
 const look = async (W, H) => {
   await page.setViewportSize({ width: W, height: H }); await page.waitForTimeout(3000);
   const s = await page.evaluate(() => {
@@ -16,10 +16,5 @@ const look = async (W, H) => {
   });
   print(W + 'x' + H, JSON.stringify(s));
 };
-await look(1440, 900); await t.snap('c2-1440');
-await look(3840, 2160); await t.snap('c2-3840');
-await look(5120, 1440); await t.snap('c2-5120x1440');
-await look(5120, 1100); await t.snap('c2-5120x1100');
-await look(5600, 1600); await t.snap('c2-5600');
-await look(7000, 2000); await t.snap('c2-7000');
-await look(5120, 1440);
+for (const W of [9000, 11000, 12000, 12600, 14000]) await look(W, 1440);
+await t.snap('c3-14000');
