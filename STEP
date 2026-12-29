@@ -1,16 +1,13 @@
 page = t.page;
 await page.keyboard.press('Escape'); await kit.wait(800);
-await t.go('/home'); await kit.wait(2000);
-const cents = (s) => Math.round(Number(s.replace(/[$,]/g,'')) * 100) * (/^[−-]/.test(s) ? -1 : 1);
-for (const q of ['long eth $1000 5x no stop', 'long btc $1000 no stop', 'short sol $500 3x no stop']) {
-  await page.keyboard.press('Control+k'); await kit.wait(800);
-  const c = page.getByRole('combobox').first(); await c.fill(q); await kit.wait(1500); await c.press('Enter'); await kit.wait(5000);
-  const s = await kit.squash(page.getByRole('dialog').last());
-  const i = s.indexOf('now after');
-  const tail = s.slice(Math.max(0, i - 30));
-  const m = tail.match(/All of it (\S+) (\S+) Free to use (\S+) (\S+) Set aside (\S+) (\S+)/);
-  if (!m) print(q, 'NO FIGURES:', s.slice(-700));
-  else { const [,a0,a1,f0,f1,s0,s1] = m; print(q, '| now', a0, '=', f0, '+', s0, cents(a0)-cents(f0)-cents(s0), '| after', a1, '=', f1, '+', s1, cents(a1)-cents(f1)-cents(s1)); }
-  await t.snap('sum-' + q.replace(/\W+/g,'-'));
-  await page.keyboard.press('Escape'); await kit.wait(1000);
-}
+const run = async (q) => { await page.keyboard.press('Control+k'); await kit.wait(800); const c = page.getByRole('combobox').first(); await c.fill(q); await kit.wait(1500); await c.press('Enter'); await kit.wait(4000); return page.getByRole('dialog').last(); };
+const esc = async () => { await page.keyboard.press('Escape'); await kit.wait(1000); };
+let d = await run('long eth $150000 20x no stop'); await d.getByRole('button',{name:/^Hold to/}).first().click({delay:1600}); await kit.wait(6000); await esc();
+d = await run('close eth'); await d.getByRole('button',{name:/^Confirm close/}).click(); await kit.wait(6000); await esc();
+d = await run('close btc'); await d.getByRole('button',{name:/^Confirm close/}).click(); await kit.wait(6000); await esc();
+await t.go('/home'); await kit.wait(6000);
+const h = await kit.squash(page.locator('body'));
+print('LINE:', (h.match(/.{0,80}(You’ve lost|Lost \$).{0,120}/g)||['none']).join(' || '));
+print('24H:', (h.match(/.{0,40}in 24h.{0,20}/g)||[]).join(' || '), '||', (h.match(/In the last 24 hours \S+/)||[''])[0]);
+await t.snap('day-line');
+print(kit.bookLine(await kit.venueBook(user)));
