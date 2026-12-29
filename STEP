@@ -1,0 +1,5 @@
+const sends = []; globalThis.sends = sends;
+await page.route('**/venue/submit', async (r) => { const b = r.request().postData() ?? ''; sends.push((b.match(/"(updateLeverage|order|cancel)"/)||[])[1] ?? 'other'); if (globalThis.cut && sends.length >= 2) return; return r.fallback(); });
+globalThis.cut = true;
+print(await t.long('AVAX', 200, { leverage: 3, send: false }));
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/Confirm|buy|Hold/i.test(x)));
