@@ -1,7 +1,4 @@
-const box = page.getByRole('textbox', { name: 'You pay $' });
-await box.fill('100');
-await page.waitForTimeout(1500);
-print((await page.getByRole('button', { name: /^(Buy|Type)/ }).allInnerTexts()).join(' | '));
-await page.getByRole('button', { name: /^Buy .*(BTC|\$)/ }).last().click();
-await page.waitForTimeout(7000);
-await t.snap('bought');
+await page.getByRole('button', { name: /^Review/ }).click();
+await page.waitForTimeout(3000);
+await t.snap('review-btc');
+print((await page.getByRole('button').allInnerTexts()).join(' | ').replace(/\s+/g, ' ').slice(-300));
