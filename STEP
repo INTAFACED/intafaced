@@ -1,8 +1,9 @@
-await page.getByText('December',{exact:true}).last().click(); await page.waitForTimeout(1500);
-let txt = (await page.locator('body').innerText()).replace(/\n+/g,' / '); let i = txt.search(/Month by month/i); print(txt.slice(i, i+500));
-print('years?', /Your years/i.test(txt));
-await t.snap('16-dec');
-await page.getByText('Activity',{exact:true}).first().click(); await page.waitForTimeout(5000);
-await page.mouse.wheel(0,5000); await page.waitForTimeout(1500);
-txt = (await page.locator('body').innerText()).replace(/\n+/g,' / '); i = txt.search(/Your years|2026/); print(txt.slice(0, 200), '...', txt.slice(-1500));
-await t.snap('17-activity-jan', {fullPage:true});
+await page.getByText('Money',{exact:true}).first().click(); await page.waitForTimeout(2000);
+await page.setViewportSize({width:2560,height:1400}); await page.waitForTimeout(5000);
+let txt = (await page.locator('body').innerText()).replace(/\n+/g,' / '); let i = txt.search(/For your taxes/i); print(i<0?'no tax pane':txt.slice(i, i+500));
+await t.snap('18-wide', {fullPage:true});
+await page.setViewportSize({width:1440,height:900});
+// phone
+const ph = await home('phone'); await ph.page.goto(kit.PUBLIC+'/money'); await ph.page.waitForTimeout(7000);
+txt = (await ph.page.locator('body').innerText()).replace(/\n+/g,' / '); print('PHONE', txt.slice(0,900), '...', txt.slice(txt.search(/December|Month by month|For your taxes/i)-100).slice(0,900));
+await ph.snap('19-phone-money', {fullPage:true});
