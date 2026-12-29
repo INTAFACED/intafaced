@@ -277,6 +277,21 @@ export const MORE_SAYINGS: readonly (readonly [RegExp, To])[] = [
   ],
   [re('(?:darf|kann|can|may) (?:weiter ?)?(?:laufen|run),? (?:aber|but) (?=(?:mit|with) (?:einem|a) )'), ''],
   [re('(?:using|with|mit) (?<n>\\$ ?\\d[\\d.,]*) (?:of|from) my own (?:funds|money|cash|pocket)'), 'with $<n> margin'],
+  // "With eighty dollars down": what they put down themselves.
+  [re(`(?:with|putting|mit) (?<n>${MONEY}) down(?=[,.;!?]|$| (?:at|on|and|stop|stopp) )`), 'with $<n> margin'],
+  // "Wenn 30 Prozent davon weg sind", "bei minus 15 Prozent auf den Einsatz aussteigen": of what they put in.
+  [
+    re(
+      '(?<=(?:eigene\\p{L}* geld|einsatz|margin|own money|stake|of my own|of mine).*)(?:(?:der |the |ein(?:en)? )?(?:stopp?|sl) (?:soll |should )?(?:greifen |kommen |ziehen |trigger |hit )?)?(?:wenn|falls|sobald|if|when|once) (?<n>\\d+) ?(?:%|percent|prozent) (?:davon|of (?:it|that)) (?:weg|futsch|verloren|gone|lost)(?: (?:sind|ist|is|are))?',
+    ),
+    'stop $<n> prozent vom einsatz',
+  ],
+  [
+    re(
+      '(?:bei |at )?(?:minus|-) ?(?<n>\\d+) ?(?:%|percent|prozent) (?:auf|vom|von|of|on) (?:(?:den|dem|meinen|meinem|my|the) )?(?:einsatz|stake|margin|marge)(?: (?:aussteigen|raus|schließen|zumachen|verkaufen|get (?:me )?out|out|close|sell))?',
+    ),
+    'stop $<n> prozent vom einsatz',
+  ],
   [
     re(
       `mach(?:e|en)?(?: sie)?(?: bitte| mir| mal)* (?<x>(?:den|die|das|meinen?|mein|alle) ${list(44)}) zu(?: please| bitte| now| jetzt| danke| thanks)*(?=[.,!]|$)`,

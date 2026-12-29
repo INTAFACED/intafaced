@@ -34,7 +34,7 @@ export interface Question {
 const GERMAN =
   /\b(muss|uberall|gesetzt|ich|meine?\w*|mir|mich|wie|wo|wer|wann|ist|sind|hat|haben|welch\w*|kann|kannst|darf|bin|was (?:hab|kost|ist|geht|bleibt|macht)|wieviel|geld\w*|gebuhr\w*|kosten|noch|schlaf\w*|sicher\w*|offen\w*|heute|gestern|konto\w*|auftr\w*|gewinn\w*|verlust\w*|zu|und|fur|den|das|der|die|alles|genug|miete|rechnung\w*)\b/;
 const ACTION =
-  /^(?:(?:can|could|will|would) you |please |pls |bitte |kannst du )*(?:geh(?:e)? (?:mal )?(?:long|short)|buy|sell|long|short|close|exit|reduce|cut|send|transfer|pay|withdraw|move|deposit|cancel|change|set|add|remove|open|go|swap|convert|take|kauf\w*|verkauf\w*|schliess\w*|sende?|uberweis\w*|stornier\w*|setz\w*)\b/;
+  /^(?:(?:can|could|will|would) you |please |pls |bitte |kannst du )*(?:geh(?:e)? (?:mal )?(?:long|short)|buy|sell|long|short|close|exit|reduce|cut|send|transfer|pay|withdraw|move|deposit|cancel|change|set|add|remove|open|go|swap|convert|take|kauf\w*|verkauf\w*|schliess\w*|sende?|uberweis\w*|stornier\w*|setz\w*|put|mach|leg|pack|nimm|zieh|stell|schieb|give|raise|lower|tighten)\b/;
 const UNSUPPORTED =
   /\b(tax\w*|steuer\w*|odds|chance\w*|probab\w*|wahrschein\w*|predict\w*|forecast\w*|prognos\w*|tomorrow|next (?:month|year|week)|price target|will i (?:win|make|lose)|should i (?:buy|sell)|hack\w*|password|passwort|2fa|login|exchange rate|weather|wetter|einsteigen|finanzamt|gewinnchance)\b/;
 const STOP = String.raw`(?:last |letzter? )?(?:stop\w*(?: loss\w*)?|sl|auto ?(?:sell|close|verkauf|ausstieg)\w*)`;

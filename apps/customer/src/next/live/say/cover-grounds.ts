@@ -447,7 +447,7 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
   if (
     before &&
     w(
-      '(?:go(?:ing)?|get|open|turn|then|dann|back|wieder|danach|neu(?:er|en)?|new) (?:(?:back|in|into|again|a|an|new|straight|wieder|einen|neuen) ){0,3}(?:long|short)(?! term)|(?:long|short) (?:again|instead|stattdessen|wieder|gehen)',
+      '(?:go(?:ing)?|get|open|turn|then|dann|back|wieder|danach|neu(?:er|en)?|new) (?:(?:back|in|into|again|a|an|new|straight|wieder|einen|neuen) ){0,3}(?:long|short)(?! term)|(?:long|short) (?:again|wieder|gehen)|(?<!(?:close|sell|dump|exit|shut|schließ|schließe|verkauf|verkaufe) (?:\\p{L}+ ){1,2})(?:long|short) (?:instead|stattdessen)',
     ).test(sentence)
   )
     return {

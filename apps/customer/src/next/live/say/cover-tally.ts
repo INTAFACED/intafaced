@@ -26,7 +26,7 @@ const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`
     '(?:(?:just |only |nur )?(?:any )?one|eine[nrsm]?|eins) (?:of|von|aus) (?:the|my|those|these|den|meinen|diesen|allen) (?:\\p{L}+ ){0,2}?(?:longs?|shorts?|trades?|positions?|positionen|coins?|münzen|bets|wetten|ones|winners?|losers?|gewinnern?|verlierern?|aktien|stocks?)|eine[nrsm]? (?:der|meiner|dieser) (?:\\p{L}+ ){0,2}?(?:longs|shorts|trades|positionen|coins|münzen|wetten|gewinner|verlierer|aktien)',
   ),
   COUNT_OF = w(
-    '([2-5]) (?:out )?(?:of|von|aus) (?:the |my |those |these |den |meinen |diesen |all )?(?:[2-9] )?(?:\\p{L}+ ){0,2}?(?:longs|shorts|trades|positions|positionen|coins|münzen|bets|wetten|orders|aufträgen?|winners|losers|gewinnern?|verlierern?|aktien|stocks)',
+    `(?<![\\d.,])([2-5]) (?:out )?(?:of|von|aus) (?:the |my |those |these |den |meinen |diesen |all )?(?:[2-9] )?(?:(?!${NAMES}(?!\\p{L}))\\p{L}+ ){0,2}?(?:longs|shorts|trades|positions|positionen|coins|münzen|bets|wetten|orders|aufträgen?|winners|losers|gewinnern?|verlierern?|aktien|stocks)`,
   ),
   /** "The two index and Tesla positions". */
   THE_COUNT = w(
@@ -48,6 +48,20 @@ const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`
   ),
   SHOULD_IT = w(
     `(?:if|when|once|in case|should|wenn|falls|sobald|sollte) (?:(?:it|he|she|they|er|sie|es|the price|der (?:kurs|preis)|the market|der markt|(?:the |der |die |das )?${NAMES}) )(?:(?:goes?|geht|does|should|ever|really|then|doch|noch|nochmal|again|wieder|ein|bisschen|etwas|a|bit|little) ){0,4}(?:falls?|drops?|dips?|fallen|fällt|sinkt|up|down|rises?|climbs?|recovers?|bounces?|jumps?|pumps?|dumps?|crash(?:es)?|tanks?|steigt|steigen|hoch|runter|erholt|breaks? (?:out|down)|turns?|dreht)(?![^,;]{0,14}\\d)`,
+  ),
+  ANY_WAY = w(
+    'which(?:ever|soever) way|either way|whatever (?:way|direction|side)|any direction|egal (?:wie|ob|in welche)|(?:you|du|sie) (?:choose|pick|decide|entscheid\\p{L}*)|long or short|long oder short|hoch oder runter|up or down',
+  ),
+  TO_CLOSE = patterned(
+    `(?<!\\p{L})(?:close|shut|exit|dump|kill|sell|schließ(?:e)?|verkauf(?:e)?) (?:my |the |den |die |das |meine?n? )?(?<x>${NAMES}) (?:long|short|trade|position|coins)(?!\\p{L})`,
+    'giu',
+  ),
+  OF_STAKE = w(
+    '(?<a>\\d+(?:[.,]\\d+)?) ?(?:%|percent|prozent) (?:davon|of (?:it|that)|(?:auf|vom|von|of|on|from) (?:(?:den|dem|meinen|meinem|mein|my|the|what i|was ich) )?(?:einsatz|stake|margin|marge|own money|eigenen? geld|put in|eingesetzt))|(?:einsatz|stake|margin)[^,;.]{0,12} (?:minus|plus|down|up|-|\\+) ?(?<b>\\d+(?:[.,]\\d+)?) ?(?:%|percent|prozent)',
+  ),
+  AT_TIMES = w(`(?:my|the|mein(?:e[nmrs]?)?|de[nmr]) (?<n>\\d+)(?: ?x|[- ]?fach(?:e[nmrs]?)?) ${NAMES} (?:long|short|trade|position)`),
+  PART_OF_GAIN = w(
+    `(?:half|a third|a quarter|die hälfte|hälfte|ein drittel|ein viertel|\\d+ ?(?:%|percent|prozent)) (?:(?:of|from|von|vom) )?(?:(?:the|my|der|den|dem|meinem?|meinen) )?(?:${NAMES} )?(?:profits?|gains?|gewinne?|winnings)`,
   ),
   IN_ORDER = w(
     '(?:the )?(?:ones?|rest|others?|coins) (?:that (?:are|is) )?(?:(?:waiting )?in|from) (?:the|an|my) order|(?:in|aus) der order|im auftrag',
@@ -196,7 +210,7 @@ export function tallied(s: Mine, all: readonly Market[], sentence: string, lines
     const n = levered[3]!.replace('.', '[.,]');
     if (
       patterned(
-        `(?<![\\d.,])${n} ?(?:\\$|dollars?|bucks|usd)? ?(?:(?:of|from|out of) )?(?:mine|my own|myself|von mir|eigene[ns]?|selbst|my (?:own )?pocket)(?!\\p{L})|(?<!\\p{L})(?:my own|eigene) \\$?${n}(?![\\d.,]*\\d)`,
+        `(?<![\\d.,])${n} ?(?:\\$|dollars?|bucks|usd)? ?(?:(?:of|from|out of) )?(?:down (?:on|for)|mine|my own|myself|von mir|eigene[ns]?|selbst|my (?:own )?pocket)(?!\\p{L})|(?<!\\p{L})(?:my own|eigene) \\$?${n}(?![\\d.,]*\\d)`,
         'iu',
       ).test(figures)
     )
@@ -256,6 +270,62 @@ export function tallied(s: Mine, all: readonly Market[], sentence: string, lines
     !starts.some((l) => / at [\d.]+/.test(l) && / (?:\$[\d.]+|[\d.]+%|exactly [\d.]+)/.test(l))
   )
     return { words: 'At which price, and how much?' };
+  // "Buy 100 Bitcoin": a hundred of them can't be paid, and a hundred dollars nobody said.
+  const plain = /^(buy|long|short) ([^\s:]+) \$([\d.]+)(.*)$/.exec(one);
+  if (
+    plain &&
+    patterned(
+      `(?<!(?:for|für|with|mit|um|over|about|risk|risking|risiko|margin|einsatz|bet|wette|\\$) ?)(?<![\\d.,$])${plain[3]!.replace('.', '[.,]')} (?:(?:real|actual|whole|full|echte|ganze|spot) )?${NAMES}(?! (?:worth|wert|for|für))(?!\\p{L})`,
+      'iu',
+    ).test(figures)
+  )
+    return {
+      words: `${plain[3]!} ${baseOf(plain[2]!)}, or $${plain[3]!} of it?`,
+      next: [`${plain[1]!} exactly ${plain[3]!} ${plain[2]!}${plain[4]!}`, one],
+    };
+  // "A 10 percent stop on my 10x Bitcoin long": with the leverage beside it, ten of the price or of the money in it?
+  const guarded = /^(\S+-PERP) (?:stop|target) [\d.]+$/.exec(one)?.[1],
+    beside10 = guarded && AT_TIMES.exec(figures)?.groups?.['n'];
+  if (beside10 && /(?<![\d.,])\d+(?:[.,]\d+)? ?(?:%|percent|prozent)(?! ?(?:of|vom|von) )/iu.test(figures))
+    return { words: `That share of the price, or of your own money in it? At ${beside10}× that makes a big difference.` };
+  // "Take half the Nvidia profit": half of what it has made, and not half of the trade.
+  const cut = /^close ([\d.]+)% (\S+)$/.exec(one);
+  if (cut && PART_OF_GAIN.test(sentence))
+    return { words: `${cut[1]!}% of the whole ${baseOf(cut[2]!)} trade, or only that part of its profit?`, next: [one] };
+  // "Two hundred on oil, whichever way you reckon": nobody here reckons for them.
+  if (starts.some((l) => /^(?:long|short) /.test(l)) && ANY_WAY.test(sentence)) return { words: 'Up or down?' };
+  // "Cancel all my orders close my gold short and go long silver": each of the three has to stand there.
+  if (lines.length && !lines.some((l) => /^close .*everything/.test(l)))
+    for (const m of figures.matchAll(TO_CLOSE)) {
+      const x = m.groups!['x']!.toLowerCase(),
+        b = all.find((k) => k.base.toLowerCase() === x || k.name?.toLowerCase() === x)?.base;
+      if (
+        b &&
+        !lines.some((l) => l.includes(b)) &&
+        !patterned(
+          `(?<!\\p{L})(?:keep|leave|not|behalt(?:e)?|lass(?:e)?|nicht) (?:my |the |den |die |meine?n? )?${x}(?!\\p{L})`,
+          'iu',
+        ).test(figures) &&
+        [...s.pos, ...s.coins].some((p) => baseOf(p.market) === b)
+      )
+        return { words: `And your ${b}? Say what should happen with it.`, next: lines.slice(0, 4) };
+    }
+  // "Stop when 30 percent of the stake is gone": of the money in it, where the order has it of the price.
+  const staked = OF_STAKE.exec(figures)?.groups;
+  if (staked) {
+    const n = staked['a'] ?? staked['b']!;
+    if (lines.some((l) => l.includes(` stop ${n}%`) || l.includes(` target ${n}%`)))
+      return { words: `${n}% of the price, or of your own money in it?` };
+  }
+  // "Solana and Link, 50 each, coins": 50 coins of each, or for 50 dollars each?
+  const apiece = lines.map((l) => /^buy exactly ([1-9][\d.]*) (\S+)-USDC/.exec(l)).find((x) => x);
+  if (
+    apiece &&
+    patterned(`(?<![\\d.,$])${apiece[1]!.replace('.', '[.,]')} (?:each|jeweils|je|apiece)(?!\\p{L})(?! (?:coins|münzen))`, 'iu').test(
+      figures,
+    )
+  )
+    return { words: `${apiece[1]!} coins of each, or $${apiece[1]!} each?` };
   // "Leave a quarter, close the rest": a part was said, and all of it would go.
   const entire = /^close (\S+)$/.exec(one)?.[1];
   if (entire && entire !== 'everything' && A_PART.test(sentence)) return { words: `How much of ${baseOf(entire)}?` };

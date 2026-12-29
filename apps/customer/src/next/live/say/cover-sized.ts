@@ -331,6 +331,19 @@ export function partLeft(s: Mine, all: readonly Market[], sentence: string): str
   return p ? `close ${share}% of my ${plainBase(p.market)} trade` : `sell ${share}% of my ${plainBase(c!.market)} coins`;
 }
 
+/** "A 10 percent stop on my 10x Bitcoin long": the leverage says which one, and is nothing to set. */
+const RUNS_AT = patterned(
+  `(?<=(?<!\\p{L})(?:my|the|mein(?:e[nmrs]?)?|de[nmr]) )(?<n>\\d+)(?: ?x|[- ]?fach(?:e[nmrs]?)?) (?=(?<x>${NAMES}) (?:long|short|trade|position)(?!\\p{L}))`,
+  'iu',
+);
+export function runsAt(s: Mine, all: readonly Market[], sentence: string): string {
+  const g = RUNS_AT.exec(sentence)?.groups;
+  if (!g || s.unread) return sentence;
+  const ids = new Set(take(g['x']!, all).coins.flatMap((c) => c.ms.map((m) => plainBase(m.id)))),
+    p = s.pos.find((one) => ids.has(plainBase(one.market)));
+  return p && p.lev === BigInt(g['n']!) * ONE ? sentence.replace(RUNS_AT, '') : sentence;
+}
+
 export function sized(s: Mine, look: Look, all: readonly Market[], sentence: string): string {
   if (sentence.length > 140 || s.unread) return sentence;
   const said = compileSpokenNumbers(sentence),

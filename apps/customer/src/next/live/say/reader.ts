@@ -23,7 +23,8 @@ import { goesAlong, GOES_ALONG, takenForMoney } from './cover-limits';
 import { deedless, asSaid, sure } from './cover-sure';
 import { lost, missing } from './cover-missing';
 import { CAREFUL, COUNTS } from './cover-careful';
-import { beside, boughtBack, farOff, grown, leftOver, looser, partLeft, rather, sized, spare } from './cover-sized';
+import { LATELY } from './cover-lately';
+import { beside, boughtBack, farOff, grown, leftOver, looser, partLeft, rather, runsAt, sized, spare } from './cover-sized';
 import { whole } from './cover-answers';
 import { grounds, heldHow, HELD_HOW } from './cover-grounds';
 import { takenBack, theOneMeant, unmeant } from './cover-meant';
@@ -647,14 +648,15 @@ function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, he
     speaks = unread(s, all, asTyped, lines, drafts) ?? grounds(s, all, asTyped, spelled(asTyped), lines);
   return speaks ? standing({ wants: [{ is: 'ask', words: speaks.words, next: speaks.next ?? [] }], sure: 2 }) : now;
 }
+const HEARD_SO = [...CORRECTED, ...LATELY];
 function talkedOnce(s: Mine, look: Look, all: readonly Market[], asTyped: string, here: MarketId | null, owns: boolean): Said {
   const line = namesOnly(asTyped);
   // "Would you mind closing …?": the order in it, where one comes of it. Otherwise it is the question it was.
-  const typed = withoutReason(ways(CORRECTED, spelled(theOneMeant(line)))),
+  const typed = withoutReason(ways(HEARD_SO, spelled(theOneMeant(line)))),
     // "Whichever of my two losers is older": which one that is, and then every word of it has had its place.
     picks = aside((one: string): string =>
       [
-        (x: string) => theOnly(s, ways(CORRECTED, x)),
+        (x: string) => theOnly(s, ways(HEARD_SO, x)),
         (x: string) => boughtBack(s, all, x),
         (x: string) => leftOver(s, all, x),
         (x: string) => spare(s, x),
@@ -665,6 +667,7 @@ function talkedOnce(s: Mine, look: Look, all: readonly Market[], asTyped: string
         (x: string) => beside(s, look, all, x),
         (x: string) => grown(s, all, x),
         (x: string) => rather(s, all, x),
+        (x: string) => runsAt(s, all, x),
         (x: string) => partLeft(s, all, x),
         (x: string) => byName(s, all, x),
         (x: string) => many(s, all, x),
@@ -691,8 +694,8 @@ function talkedOnce(s: Mine, look: Look, all: readonly Market[], asTyped: string
         ? !unplaced(s, look, all, said, heard, strict)
         : heard?.wants.length && !heard.wants.every((w) => w.is === 'ask' && atALoss(w.words))
     )
-      // The marks of a typed line belong to other words than the ones that stand in the box.
-      return now.heard ? now : standing(heard!);
+      // Put another way it is a question, and as it was said every word of it has its place: then that is the order.
+      return stands ? (now.heard ? now : standing(heard!)) : (asItWas(s, look, all, line, here, owns) ?? now);
     // "Gib mir meine Trades aus" has its answer, and is no order.
     if (now.heard?.fact && wanted.startsWith('Zeig mir ')) return now;
     const then = talkedAs(s, look, all, line, here, owns);
@@ -700,17 +703,35 @@ function talkedOnce(s: Mine, look: Look, all: readonly Market[], asTyped: string
   }
   return talkedAs(s, look, all, line, here, owns);
 }
+/** The orders of a sentence as it was said, where each word of it is accounted for and nothing is open. */
+function asItWas(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said | null {
+  const strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {}),
+    read = covered(s, look, all, line, { owns, here, strict });
+  if (!read?.every || !read.wants.length || read.wants.some((w) => w.is === 'ask')) return null;
+  const then = talkedAs(s, look, all, line, here, owns);
+  return then.heard?.wants.length && then.heard.wants.every((w) => w.is !== 'ask') ? then : null;
+}
 function talkedAs(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
   // A plain question has its answer, and is never looked through for an order.
   // "How much is the coin worth": what they own, and no share of Coinbase.
-  const asked = sameQuestion(line).replace(
-      /(?<!\p{L})(?:the|my|der|den|mein|meinen?) coin(?!s?\p{L}| (?:stock|share|aktie|trade|long|short|position))/u,
-      (x) => (/^(?:the|my)/.test(x) ? 'my coins' : 'meine coins'),
-    ),
+  const asked = sameQuestion(line)
+      .replace(/(?<!\p{L})(?:the|my|der|den|mein|meinen?) coin(?!s?\p{L}| (?:stock|share|aktie|trade|long|short|position))/u, (x) =>
+        /^(?:the|my)/.test(x) ? 'my coins' : 'meine coins',
+      )
+      .replace(/(?<=^\W*(?:where|what|wo|was)(?!\p{L}).*)(?<!\p{L})(?:take ?profits?|tp)(?!\p{L})/iu, 'target')
+      .replace(/(?<!\p{L})s and p(?!\p{L})/iu, 's&p')
+      .replace(/^\W*(?:all in all|overall|alles in allem|unterm strich)[, ]+/iu, '')
+      // "What's the damage if …", "up or down on what's open", "where did I put my stop on …".
+      .replace(/(?<!\p{L})what(?:['’]?s| is| would be) the damage(?= (?:if|when|at))/iu, 'how much do i lose')
+      .replace(/(?<= (?:on|with) )what(?:['’]?s| is) (?:currently |still )?open(?: right now| now| at the moment)?/iu, 'my open trades')
+      .replace(
+        /(?<=(?<!\p{L})where )(?:did i put|have i put|did i set|have i set) (?=(?:my|the) (?:stop|target|take profit|tp|sl)(?!\p{L}))/iu,
+        'is ',
+      ),
     plainly = theirFact(s, look, all, asked) ?? factOf(s, look, all, asked),
     told = plainly ?? wideFact(s, look, all, asked),
     // "Can I have a little Coinbase, ninety dollars' worth, going long?" is put as a question and is an order all the same: every word of it says so.
-    fact = told && !ordered(s, look, all, asked, owns, plainly !== null) ? told : null;
+    fact = told && ![asked, line].some((one) => ordered(s, look, all, one, owns, plainly !== null)) ? told : null;
   if (fact) return { draft: null, parts: [], problems: [], next: [], heard: { wants: [], sure: 0, fact } };
   if (advice(line)) return standing({ wants: [], sure: 0 });
   const now = secondly(s, look, all, line, here, owns),
@@ -957,11 +978,18 @@ const readable = (line: string): string =>
     .replace(/-USDC(?![A-Z])/g, ' coins')
     .replace(/(?<!\S)exactly /g, '')
     .replace(/(?<=\s)([\d.]+)x(?=\s|$)/g, 'at $1×');
+/** It begins with what is to be done. */
+const BIDS =
+  /^\W*(?:(?:please|bitte|ok|okay|now|jetzt|hey|just)[, ]+)*(?:cut|close|sell|buy|kill|dump|exit|cancel|move|set|put|take|halve|trim|shut|ditch|drop|double|add|open|long|short|schließ\p{L}*|verkauf\p{L}*|kauf\p{L}*|mach|setz\p{L}*|nimm|zieh|halbier\p{L}*|lösch\p{L}*|storniere?|verschieb\p{L}*)(?!\p{L})/iu;
 /** All of the sentence is accounted for as something to do, or, unless `whole`, as something to ask back about it. */
 function ordered(s: Mine, look: Look, all: readonly Market[], line: string, owns: boolean, whole: boolean): boolean {
   const strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {}),
     read = covered(s, look, all, turned(literal(line)), { owns, here: null, strict });
-  return !!read?.wants.length && !read.wants.some((w) => w.is === 'ask' && (whole || atALoss(w.words)));
+  if (read?.wants.length && !read.wants.some((w) => w.is === 'ask' && (whole || atALoss(w.words)))) return true;
+  // "Cut all my losing trades and move my stop up": told to do, with every word of it, and no question of how they stand.
+  if (/\?\s*$/.test(line) || !BIDS.test(line)) return false;
+  const plain = covered(s, look, all, line, { owns, here: null, strict });
+  return !!plain?.every && plain.wants.length > 0 && !plain.wants.some((w) => w.is === 'ask');
 }
 /**
  * The sentence with its turns of phrase in plain words ("the Tesla short can come off": close it). Where that comes to nothing, the sentence as it was said.
