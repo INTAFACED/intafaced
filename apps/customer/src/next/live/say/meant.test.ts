@@ -406,3 +406,13 @@ it('knows a name by its sound', () => {
   expect(wordsOf('fünftausend dotsch koin kaufen').names('doge')).toBe(true);
   for (const other of ['dash', 'dose', 'dogma']) expect(wordsOf(other).names('dogecoin')).toBe(false);
 });
+
+// Catches: "close it, and then all that is free into …" with only the money of now, so that what the first order brings stays behind.
+it('counts what the wishes before it set free as free', () => {
+  const all = buy({ markets: ['LINK'], what: 'coin', size: '100', size_is: '% of free' });
+  expect(lines('all that is free into link', all)).toEqual(['buy LINK-USDC $6180.55']);
+  // The order for 0.02 BTC at 46500 holds 930 dollars back, at the 5x of its market a fifth of it.
+  expect(lines('cancel the btc order, and then all that is free into link', { do: 'cancel', markets: ['BTC'], order: 1 }, all)[1]).toBe(
+    'buy LINK-USDC $6366.55',
+  );
+});

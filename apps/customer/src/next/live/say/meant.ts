@@ -171,18 +171,7 @@ export function factsOf(s: Seen, sentence: string, here: MarketId | null, volume
     ]),
     called = new Set(names.filter((n) => isNamed(n, words)).map((n) => n.name));
   const orders = waiting(s),
-    isCoin = (id: MarketId): boolean => look.market(id)?.kind === 'spot',
-    opening = (o: Waits): boolean => o.role === null || o.role === 'entry',
-    /** It goes in at what its market is set to. */
-    levOf = (o: Waits): Amount | null =>
-      isCoin(o.market) || !opening(o) ? null : (mine.pos.find((p) => p.market === o.market)?.lev ?? mine.setting(o.market)?.lev ?? null),
-    /** Null: its leverage isn't known yet. */
-    holdsOf = (o: Waits): Amount | null => {
-      const lev = isCoin(o.market) ? ONE : levOf(o);
-      if (!opening(o) || (isCoin(o.market) && o.side === 'sell')) return ZERO;
-      return lev === null ? null : div(mul(parse(o.size), parse(o.price!), 'ceil'), lev, 'ceil');
-    },
-    holding = orders.map(holdsOf),
+    holding = orders.map((o) => holdsOf(s, o)),
     held = holding.some((x) => x === null) ? null : holding.reduce<Amount>((sum, x) => sum + x!, ZERO);
   const trades = [...mine.pos].sort((a, b) => (beside.opened.get(a.market) ?? 0) - (beside.opened.get(b.market) ?? 0));
   return {
@@ -255,12 +244,12 @@ export function factsOf(s: Seen, sentence: string, here: MarketId | null, volume
     orders: orders.flatMap((o) => {
       const name = of(o.market);
       if (!name) return [];
-      const lev = levOf(o),
-        holds = holdsOf(o);
+      const lev = levOf(s, o),
+        holds = holdsOf(s, o);
       return [
         {
           market: name,
-          ...(isCoin(o.market) ? { coin: true as const } : {}),
+          ...(isCoin(s, o.market) ? { coin: true as const } : {}),
           side: o.side,
           size: o.size,
           price: o.price!,
@@ -313,18 +302,24 @@ type Waits = Beside['orders'][number];
 /** The orders that wait at a price, in the order in which the model counts them. */
 const waiting = (s: Seen): readonly Waits[] => s.beside.orders.filter((o) => o.price !== null && s.look.market(o.market));
 
+const isCoin = (s: Seen, id: MarketId): boolean => s.look.market(id)?.kind === 'spot',
+  opening = (o: Waits): boolean => o.role === null || o.role === 'entry';
+/** It goes in at what its market is set to. */
+const levOf = (s: Seen, o: Waits): Amount | null =>
+  isCoin(s, o.market) || !opening(o) ? null : (s.mine.pos.find((p) => p.market === o.market)?.lev ?? s.mine.setting(o.market)?.lev ?? null);
+/** The money an order holds back. Null: its leverage isn't known yet. */
+function holdsOf(s: Seen, o: Waits): Amount | null {
+  const coin = isCoin(s, o.market),
+    lev = coin ? ONE : levOf(s, o);
+  if (!opening(o) || (coin && o.side === 'sell')) return ZERO;
+  return lev === null ? null : div(mul(parse(o.size), parse(o.price!), 'ceil'), lev, 'ceil');
+}
+
 /** Which orders its numbers stand for. One of them may be gone by the time the answer comes. */
 export const waitingIds = (s: Seen): readonly string[] => waiting(s).map((o) => o.id);
 
 /** Whether the leverage of an order that waits isn't read yet: what it holds back would be missing. Asking for it reads it. */
-export const unreadOrders = (s: Seen): boolean =>
-  waiting(s).some(
-    (o) =>
-      (o.role === null || o.role === 'entry') &&
-      s.look.market(o.market)?.kind !== 'spot' &&
-      !s.mine.pos.some((p) => p.market === o.market) &&
-      s.mine.setting(o.market) === null,
-  );
+export const unreadOrders = (s: Seen): boolean => waiting(s).some((o) => holdsOf(s, o) === null);
 
 // ---------------------------------------------------------------- what comes back
 
@@ -605,7 +600,8 @@ function sizeOf(
         : // Without another word it is a part of everything, as in a typed line.
           { size: `risk ${text(v)}%`, total: null };
     case '% of free':
-      return is(whole(share(freeOf(s) ?? ask(UNREAD), v)));
+      // "Close sui, and then all that is free into ether": with what the first one brings.
+      return is(whole(share((freeOf(s) ?? ask(UNREAD)) + (v === HUNDRED ? freed(r, o) : ZERO), v)));
     case '% of trading':
       return is(whole(share(s.mine.money?.equity ?? ask(UNREAD), v)));
     case '% of all':
@@ -688,7 +684,12 @@ function opens(r: Reading, o: SayOrder): HeardOrder[] {
     if (has && has.dir !== dir && !turns) return { line: against(o, n, has, { mark, total, side }) };
     const needs = total === null || (lev === null && !coin) ? null : coin ? total : div(total, lev!, 'floor');
     // What a sale brings in isn't there yet, and comes with it.
-    if (needs !== null && free !== null && o.size_is !== 'proceeds' && needs > free + brought(r, o))
+    if (
+      needs !== null &&
+      free !== null &&
+      o.size_is !== 'proceeds' &&
+      needs > free + (o.size_is === '% of free' ? freed(r, o) : brought(r, o))
+    )
       ask(`That needs ${dollars(needs)} and you have ${dollars(free)} free. How much should it be?`);
     const pieces = size.startsWith('exactly'),
       at = { from, dir: dir as 1 | -1, units: total && div(total, from, 'floor'), lev, market: m, entry: null },
@@ -744,6 +745,19 @@ const sumText = (typed: string): string => text(sumOf(typed)!.value);
 /** What the sales of the same sentence bring, for a purchase beside them. */
 const brought = (r: Reading, o: SayOrder): Amount =>
   r.all.filter((x) => x !== o && x.do === 'close').reduce((sum, x) => sum + proceeds(r, x), ZERO);
+/** What the wishes before this one set free: a sale at the price of now, and an order that is taken back. */
+const freed = (r: Reading, o: SayOrder): Amount =>
+  r.all.slice(0, r.all.indexOf(o)).reduce((sum, x) => {
+    if (x.do === 'close' && x.limit === undefined && x.when_price === undefined) return sum + proceeds(r, x);
+    return x.do === 'cancel' ? pointed(r, x).reduce((all, w) => all + (holdsOf(r.s, w) ?? ask(UNREAD)), sum) : sum;
+  }, ZERO);
+/** The waiting orders a wish is about. */
+function pointed(r: Reading, o: SayOrder): readonly Waits[] {
+  const open = waiting(r.s),
+    ids = o.markets?.length ? things(r, o).flatMap((n) => [n.perp?.id, n.coin?.id]) : null;
+  if (o.order !== undefined) return open.filter((x) => x.id === r.numbered[o.order! - 1]);
+  return ids ? open.filter((x) => ids.includes(x.market)) : open;
+}
 
 function waits(r: Reading, on: Named, price: Amount, line: string): string {
   const m = (on.perp ?? on.coin)!,
@@ -961,15 +975,8 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
     }
     case 'cancel':
     case 'change': {
-      const open = waiting(s),
-        ids = o.markets?.length ? things(r, o).flatMap((n) => [n.perp?.id, n.coin?.id]) : null,
-        fits =
-          o.order !== undefined
-            ? open.filter((x) => x.id === r.numbered[o.order! - 1])
-            : ids
-              ? open.filter((x) => ids.includes(x.market))
-              : open;
-      if (!fits.length) ask(open.length ? 'Which of your waiting orders?' : 'You have no waiting order.');
+      const fits = pointed(r, o);
+      if (!fits.length) ask(waiting(s).length ? 'Which of your waiting orders?' : 'You have no waiting order.');
       // "Cancel the long at 1500": the figure says which one it is.
       for (const x of fits) for (const v of [x.price, x.size, x.stop, x.target]) if (v != null) r.used.add(parse(v));
       if (o.do === 'cancel')
