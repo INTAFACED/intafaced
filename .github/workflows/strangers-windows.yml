@@ -43,7 +43,7 @@ jobs:
           WANTED: ${{ inputs.shards || '2' }}
         run: |
           if ! [[ "$WANTED" =~ ^([1-9]|1[0-2])$ ]]; then echo "::error::shards must be 1 to 12"; exit 1; fi
-          echo "list=[$(seq -s, 1 "$WANTED")]" >> "$GITHUB_OUTPUT"
+          echo "list=[1,2,\"tours-a\",\"tours-b\",\"tours-c\",\"tours-d\",\"tours-e\",\"tours-g\",\"tours-h\"]" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,6 +95,20 @@ jobs:
           mkdir -p "$RUNNER_TEMP/js-build"
           tar -cf "$RUNNER_TEMP/js-build/js-outputs.tar" -T "$RUNNER_TEMP/js-outputs.txt"
           du -sh "$RUNNER_TEMP/js-build"
+      # The tours' films are in no repository. These have their size, codec and length, and show the first and the finished picture that are.
+      - name: Stand-ins for the tours' films
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null
+          mkdir -p "$RUNNER_TEMP/js-build/films"
+          cd apps/customer/src/next/ui/around/films
+          for one in desk:24.1 search:23.4 home:13 markets:12.9 trades:10.2; do
+            n=${one%:*}; long=${one#*:}
+            ffmpeg -v error -loop 1 -framerate 60 -i "$n.first.webp" -loop 1 -framerate 60 -i "$n.last.webp" -filter_complex \
+              "[0]scale=2080:1224,setsar=1[a];[1]scale=2080:1224,setsar=1[b];[a][b]overlay=x='-W+W*t/$long':shortest=1,format=yuv420p" \
+              -t "$long" -c:v libx264 -profile:v high -preset veryfast -b:v 900k -movflags +faststart "$RUNNER_TEMP/js-build/films/$n.mp4" &
+          done
+          wait; ls -la "$RUNNER_TEMP/js-build/films"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: strangers-practice-js-build
@@ -224,10 +238,27 @@ jobs:
         run: |
           export LOCAL_STACK_STATE="$RUNNER_TEMP/strangers-win-state"
           mkdir -p "$RUNNER_TEMP/win-out"
+          SHARD="${{ matrix.shard }}"
+          if [[ "$SHARD" == tours-* ]]; then
+            export STAND_INS="$RUNNER_TEMP/js-build/films"
+            case "$SHARD" in tours-a) W="whole calm phone";; tours-b) W="slow back examples";; tours-d) W="allow";; tours-g|tours-i) W="early";; tours-h|tours-j) W="earlySlow";; tours-e|tours-f) W="again";; *) W="keys";; esac
+            said=0; node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/tours-windows.mjs "$RUNNER_TEMP/win-out" $W || said=$?
+            cat "$RUNNER_TEMP/win-out/tours.md" >> "$GITHUB_STEP_SUMMARY"
+            exit $said
+          fi
+          if [[ "$SHARD" == from-desk ]]; then
+            # Ctrl K for everything, begun on the desk where Skip leads now, three times over.
+            mkdir -p "$RUNNER_TEMP/one"; cp tooling/strangers/tapes/s104-*.json "$RUNNER_TEMP/one/"
+            export START_AT=desk
+            for n in 1 2 3; do echo "node tooling/strangers/windows-replay.mjs \"$RUNNER_TEMP/one\" \"$RUNNER_TEMP/win-out/$n\" 1/1 1"; done > "$RUNNER_TEMP/thrice.sh"
+            node tooling/strangers/windows-practice-stack.mjs --run bash "$RUNNER_TEMP/thrice.sh"
+            cat "$RUNNER_TEMP"/win-out/*/windows-scoreboard.md >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           # All of a machine's newcomers trade at the same time, as people do, on the one stack it starts.
           node tooling/strangers/windows-practice-stack.mjs \
             --run node tooling/strangers/windows-replay.mjs tooling/strangers/tapes "$RUNNER_TEMP/win-out" \
-            "${{ matrix.shard }}/${{ strategy.job-total }}" 6
+            "$SHARD/2" 6
           cat "$RUNNER_TEMP/win-out/windows-scoreboard.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Real Windows Chrome results and screenshots
         if: always()
