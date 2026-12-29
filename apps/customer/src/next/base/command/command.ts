@@ -192,6 +192,8 @@ export class Command {
   private spoken = false;
   /** Which orders of a sentence somebody went to already. A second look at the same words begins at the next one. */
   private went = new Set<string>();
+  /** One order of several that is done right here, without a review: once it worked, the sentence goes on with the next one. */
+  private doing: Row | null = null;
 
   constructor(plug: Plug, host: Host, o: Options = {}) {
     this.plug = plug;
@@ -708,6 +710,7 @@ export class Command {
     else if (now.thing.is === 'line' && now.thing.word) this.mine.used(`word:${now.thing.word}`, '');
     if (now.id !== 'question' && !now.heard) this.keepLast(now, act);
     if (act.do.to === 'review') this.goesTo(now);
+    this.doing = act.do.to === 'work' || act.do.to === 'late' ? now : null;
     // With an answer behind it the sentence still has the orders that were opened.
     if (now.heard && now.thing.is === 'more')
       for (const r of this.s.rows) if (this.went.has(`${this.s.text}|${r.id}`)) this.went.add(`${now.thing.line}|${r.id}`);
@@ -854,6 +857,8 @@ export class Command {
         },
         refused: this.s.refused + 1,
       });
+    if (d.good && this.doing) this.goesTo(this.doing);
+    this.doing = null;
     if (d.good && !d.stays && this.host.told) {
       const { told } = this.host;
       this.ran = true;

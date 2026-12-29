@@ -137,6 +137,8 @@ const THEIRS =
     /\b(?:my|mine|mein\w*|the (?:one|trade|position|coins?|winners?|losers?|long|short)|same|again|wieder|noch ?mals?|gleiche\w*|selbe\w*|dasselbe|last|letzte\w*|yesterday\w*|gestern\w*|\w+est|\w+ste[nmrs]?|previous|back in|back into|zuruck|more|mehr|add\w*|nach\w*|dazu|double|verdoppel\w*)\b/,
   POINTS = /\b(?:this|that|it|here|dies\w*|das|den|hier|davon|es)\b/;
 const FREE = /\b(?:free|frei\w*|available|verfugbar\w*|cash|left|leftover|rest\w*|spare|ubrig\w*|unused)\b/,
+  /** "What isn't tied up", "was nicht schon verkauft wird". */
+  UNTIED = /\b(?:not|nicht|(?:is|are|does|do) ?n ?t|kein\w*|except|ausser|besides)\b/,
   WHOLE = /\b(?:all|everything|entire|whole|full|alle\w*|ganz\w*|komplett\w*|gesamt\w*|voll\w*|rest\w*|complete\w*|total\w*)\b/;
 /** Whoever gets themselves three shares wants them to rise. */
 const GETS = /\b(?:buy|kauf\w*|hol\w*|get me|grab|pick up|besorg\w*)\b/;
@@ -543,11 +545,16 @@ function proceeds(r: Reading, o: SayOrder): Amount {
   }
   return sum > ZERO ? cents(sum) : ask('That sale brings nothing in. How much do you want to put in?');
 }
+/** "What isn't tied up": the model took the waiting sale off, and it comes to what is free. */
+const spares = (r: Reading, o: SayOrder, n: Amount): boolean =>
+  o.size_is === 'units' &&
+  (FREE.test(r.words.said) || UNTIED.test(r.words.said)) &&
+  things(r, o).some((x) => r.s.mine.coins.some((c) => c.market === x.coin?.id && c.free === n));
 /** How much of it they want to close, in the coin. */
 function closes(r: Reading, o: SayOrder, all: Amount, price: Amount): Amount {
   if (o.size === undefined) return all;
   const n = figure(r, o.size) ?? ask('How much of it?');
-  sized(r, o, n);
+  if (!spares(r, o, n)) sized(r, o, n);
   const part =
     o.size_is === 'units'
       ? n
@@ -895,7 +902,9 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
           free = coin?.free ?? size,
           // A sale that an earlier wish takes back leaves its coins free: the order says how many, and can go once that is done.
           lies = free + (coin ? freedCoins(r, o, id) : ZERO);
-        if (gone > lies)
+        // "All of it" is no less than that, whatever the model took off.
+        const less = coin && free < size && gone === free && o.size !== undefined && !toldOnly(r, o.size) && !spares(r, o, gone);
+        if (gone > lies || less)
           ask(
             `${num(size - lies)} of your ${num(size)} ${n.name} lie in an order that waits. Sell the other ${num(lies)}?`,
             ...(lies > ZERO ? [`only the ${num(lies)} that are free`] : []),
@@ -1090,9 +1099,13 @@ const DAY = new RegExp(
 );
 
 /** "Your ether is worth {0.6*1580} dollars": the sum is worked out here, and a figure that comes from nowhere makes the answer none. */
-function answerOf(r: Reading, say: string): string | null {
+function answerOf(r: Reading, say: string, asks = false): string | null {
   let good = true;
-  const fine = (v: Amount): boolean => r.words.figures.has(v) || r.known.has(v),
+  const fine = (v: Amount): boolean =>
+      r.words.figures.has(v) ||
+      r.known.has(v) ||
+      // "Dreitausend, ach ne fünf": a question may say five thousand. Whoever picks it says it.
+      (asks && v % 1000n === ZERO && r.words.figures.has(v / 1000n)),
     /** "26.12.", "08:00": the days and the times that went along. */
     when = new Set(
       [...JSON.stringify(r.facts).matchAll(/"\d{4}-(\d\d)-(\d\d) (\d\d:\d\d)"/g)].flatMap(([, m, d, t]) => [
@@ -1220,6 +1233,9 @@ const engineReads = (s: Seen, m: Market): boolean => {
   return s.look.reads?.(m.id) ?? false;
 };
 
+/** Everyday words that are also what a market is called: they name it only where an order is about it. */
+const WORDS: ReadonlySet<string> = new Set(['near', 'coin', 'coins', 'one', 'move', 'order', 'not', 'safe', 'people', 'super']);
+
 export function heardOf(
   s: Seen,
   facts: SayFacts,
@@ -1256,8 +1272,8 @@ export function heardOf(
   if (given.kind === 'ask')
     return {
       is: 'ask',
-      say: answerOf(r, given.say) || 'What do you mean?',
-      replies: given.replies.flatMap((x) => (euros(words, answerOf(r, x)) ? [] : answerOf(r, x) || [])),
+      say: answerOf(r, given.say, true) || 'What do you mean?',
+      replies: given.replies.flatMap((x) => (euros(words, answerOf(r, x, true)) ? [] : answerOf(r, x, true) || [])),
     };
   try {
     const orders = oneOfTwo(all).flatMap((o) =>
@@ -1281,13 +1297,11 @@ export function heardOf(
         orders: all,
         aside: wordsOf(given.aside.join(' ; ')),
         used: r.used,
-        named: [...new Set(mine.map(by))].filter(
-          (n) =>
-            n !== 'NEAR' &&
-            callsOf(s.look.market(mine.find((id) => by(id) === n)!)!).some(
-              // "The oil short" is one of two kinds of oil: the word is taken by the one an order is about.
-              (c) => c.length > 2 && line.includes(` ${plain(c)} `) && !taken.has(plain(c)),
-            ),
+        named: [...new Set(mine.map(by))].filter((n) =>
+          callsOf(s.look.market(mine.find((id) => by(id) === n)!)!).some(
+            // "The oil short" is one of two kinds of oil: the word is taken by the one an order is about.
+            (c) => c.length > 2 && !WORDS.has(plain(c)) && line.includes(` ${plain(c)} `) && !taken.has(plain(c)),
+          ),
         ),
         markets: about,
         held: new Set([...s.mine.coins, ...s.mine.pos.filter((p) => p.dir === 1)].map((x) => by(x.market))),

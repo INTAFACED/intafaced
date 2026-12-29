@@ -437,6 +437,70 @@ it('counts the coins of a sale that is taken back as free', () => {
   });
 });
 
+// Catches: "sell what isn't tied up" asked how much, though what is free is one figure; "sell all of it" may not become that.
+it('sells the part of a coin that is free when that is what they said', () => {
+  const seen: Seen = {
+      ...SEEN,
+      mine: { ...SEEN.mine, coins: [{ where: 'trading', market: 'LINK-USDC', amount: parse('45'), free: parse('30') }] },
+      beside: {
+        ...SEEN.beside,
+        orders: [{ id: 'c', market: 'LINK-USDC', side: 'sell', size: '15', price: '9', role: null, stop: null, target: null, at: null }],
+      },
+    },
+    said = (text: string) =>
+      heardOf(
+        seen,
+        factsOf(seen, text, null, new Map()),
+        text,
+        null,
+        read({ do: 'close', markets: ['LINK'], what: 'coin', size: '45-15', size_is: 'units' }),
+      );
+  expect(said("sell the link coins that aren't tied up in that other sale")).toMatchObject({ is: 'orders', orders: [{}] });
+  expect(said('sell whatever link isnt tied up')).toMatchObject({ is: 'orders', orders: [{}] });
+  expect(said('sell all the link coins')).toMatchObject({ is: 'ask' });
+});
+
+// Catches: "the actual coin" taken for the share of that name, which somebody holds: the order they said never came.
+it('takes an everyday word for no market of theirs', () => {
+  const COIN = market('xyz:COIN-PERP', 'COIN', 'Coinbase', 'perp', 10),
+    seen: Seen = {
+      ...SEEN,
+      all: [...ALL, COIN],
+      look: { ...SEEN.look, market: (id) => [...ALL, COIN].find((m) => m.id === id) ?? null },
+      mine: {
+        ...SEEN.mine,
+        pos: [
+          ...SEEN.mine.pos,
+          { market: 'xyz:COIN-PERP', dir: 1, size: parse('3'), cost: parse('900'), lev: 3n * ONE, iso: null, stop: null, target: null },
+        ],
+      },
+    },
+    text = 'put 100 dollars into ether, the actual coin';
+  expect(
+    heardOf(
+      seen,
+      factsOf(seen, text, null, new Map()),
+      text,
+      null,
+      read(buy({ markets: ['ETH'], what: 'coin', size: '100', size_is: 'position' })),
+    ),
+  ).toMatchObject({ is: 'orders', orders: [{ line: 'buy ETH-USDC $100' }] });
+});
+
+// Catches: "three thousand, no, five": the question lost its second answer, because nobody said "5000".
+it('may ask for a thousand that was said in short', () => {
+  const text = 'netflix short mit dreitausend, ach ne fünf, einer von beiden';
+  expect(
+    heardOf(SEEN, factsOf(SEEN, text, null, new Map()), text, null, {
+      kind: 'ask',
+      orders: [],
+      say: 'Sollen es 3000 oder 5000 Dollar sein?',
+      replies: ['3000 Dollar', '5000 Dollar', '7000 Dollar'],
+      aside: [],
+    }),
+  ).toEqual({ is: 'ask', say: 'Sollen es 3000 oder 5000 Dollar sein?', replies: ['3000 Dollar', '5000 Dollar'] });
+});
+
 // Catches: "sell my worst coin" sold the one that lost the most dollars, where another lost the bigger part of itself.
 it('asks which one is the worst where dollars and percent disagree', () => {
   const seen: Seen = {

@@ -5,7 +5,16 @@ import type { HeardSentence } from '../../plug/heard.ts';
 import { Command, PAUSE, UNSEEN } from './command.ts';
 
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
-const ETH = { id: 'ETH-PERP', base: 'ETH', quote: 'USDC', name: 'Ethereum', kind: 'perp', group: 'crypto', open: true } as Market;
+const ETH = {
+  id: 'ETH-PERP',
+  base: 'ETH',
+  quote: 'USDC',
+  name: 'Ethereum',
+  kind: 'perp',
+  group: 'crypto',
+  open: true,
+  priceStep: () => '0.1',
+} as unknown as Market;
 const DRAFTS: Record<string, Draft> = {
   'close 50% ETH-PERP': { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' },
   'ETH-PERP stop entry': { do: 'protect', market: 'ETH-PERP', stop: 'entry', target: 'keep' },
@@ -34,6 +43,20 @@ function box(sentence = SENTENCE) {
       book: () => live({ bids: [], asks: [] }),
       say: (line: string) => ({ draft: DRAFTS[line] ?? null, parts: [], problems: [], next: [] }),
       review: () => new Promise(() => undefined),
+      daily: {
+        assets: live([]),
+        lists: live([]),
+        inbox: live({ list: [], unread: 0 }),
+        find: () => [],
+        asset: () => live({}),
+        alerts: {
+          ...live({ list: [], watched: 'always' }),
+          look: () => ({ way: 'up', away: '5', problem: null }),
+          ways: live([]),
+          make: ({ price }: { price: string }) =>
+            Promise.resolve(price === '1' ? { refused: 'price', words: 'Not there.' } : { id: 'a', price }),
+        },
+      },
       heard: {
         on: () => true,
         of: (text: string) => (text.startsWith(sentence) ? now : null),
@@ -41,7 +64,7 @@ function box(sentence = SENTENCE) {
         watch: (f: () => void) => ((tell = f), () => undefined),
       },
     } as never,
-    c = new Command(plug, { here: () => null, open });
+    c = new Command(plug, { here: () => null, open, told: () => undefined });
   return {
     c,
     ask,
@@ -95,6 +118,30 @@ it('goes on with the second order of a sentence when the box opens again', () =>
   c.close();
   c.open();
   expect(c.read().text).toBe('');
+  vi.useRealTimers();
+});
+
+// Catches: "tell me at 1700, and the stop to where I got in": the alert is set, the box is empty, and the stop is forgotten.
+it('goes on with the next order once an alert is set, and stays with an alert that was refused', async () => {
+  vi.stubGlobal('reportError', (e: unknown) => {
+    throw e;
+  });
+  vi.useFakeTimers();
+  for (const [price, at] of [
+    ['1700', 1],
+    ['1', 0],
+  ] as const) {
+    const { c, came } = box();
+    c.open();
+    c.type(SENTENCE);
+    came({ is: 'orders', orders: [{ line: `alert eth ${price}` }, { line: 'ETH-PERP stop entry' }] });
+    vi.advanceTimersByTime(UNSEEN);
+    c.run(c.read().rows[0]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(c.goesOn()).toBe(at === 1);
+    if (at) c.open();
+    expect(c.read()).toMatchObject({ text: SENTENCE, at });
+  }
   vi.useRealTimers();
 });
 
