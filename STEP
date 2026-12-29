@@ -1,4 +1,4 @@
 const p = page.locator('[data-box="positions1"]');
-await p.getByRole('tab',{name:/Open orders/i}).or(p.getByRole('button',{name:/Open orders/i})).first().click(); await page.waitForTimeout(2000);
-await t.snap('open-order2');
-print(await p.locator('button,[role=tab]').evaluateAll(x=>x.slice(0,20).map(b=>b.textContent.slice(0,30)+'|'+b.getAttribute('aria-selected')+b.getAttribute('aria-pressed'))));
+print(await p.evaluate(b=>{const s=[...b.querySelectorAll('span')].find(x=>x.textContent==='Open orders'); return {html:s?.parentElement.outerHTML.slice(0,300), head: b.firstElementChild.innerHTML.slice(0,900)}}));
+print((await p.innerText()).replace(/\n/g,' | ').slice(0,200));
+await t.snap('pos-now');
