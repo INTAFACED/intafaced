@@ -227,8 +227,7 @@ export const bootScript = (
       rest: desk ? ${JSON.stringify(rest)} : undefined,
       last: ${JSON.stringify(last)},
       version: (document.currentScript || {}).src,
-      asked: asked,
-      roomFiles: is === 'phone' ? ${JSON.stringify(roomFiles)} : undefined,
+      asked: asked,${Object.keys(roomFiles).length ? `\n      roomFiles: is === 'phone' ? ${JSON.stringify(roomFiles)} : undefined,` : ''}
     });
   } catch (e) {}
   // The film's link leads to the desk too, and one of them to its search. The welcome hears its own keys.
