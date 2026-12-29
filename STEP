@@ -1,0 +1,21 @@
+await t.go('/home'); await t.snap('1-home');
+await t.go('/uc/account'); await t.snap('2-account');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
+for (const [n, name] of [['3-telling', /^What we tell you/], ['4-letters', /^Write to us/], ['5-sign-out', /^Sign out/]]) {
+  await t.go('/uc/account');
+  await page.getByRole('button', { name }).filter({ visible: true }).first().click();
+  await t.settle(); await t.snap(n);
+}
+await t.go('/notifications'); await t.snap('6-alerts');
+await t.go('/home');
+print(await t.ask('what needs me')); await t.snap('8-ask');
+await page.keyboard.press('Escape');
+await t.go('/replay'); await t.snap('7-replay');
+await t.go('/uc/account');
+print(await t.both('/uc/account', '9-account')); print(await t.both('/notifications', '9-alerts')); print(await t.both('/home', '9-home')); print(await t.both('/replay', '9-replay'));
+await t.go('/uc/account');
+await page.getByRole('button', { name: /^Sign out/ }).filter({ visible: true }).first().click();
+await t.settle();
+await page.getByRole('button', { name: 'Sign out', exact: true }).filter({ visible: true }).last().click();
+await page.waitForTimeout(4000); await t.snap('10-signed-out');
+print(page.url(), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,300));
