@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pageSession } from '../../features/session/page-session';
+import { pageSession, signOut } from '../../features/session/page-session';
 import { reloadVenueReads } from '../../features/trade/venue/shared-read';
 import { read, userId } from './services';
 import { ahead, derive, perKey, type Store } from './store';
@@ -50,11 +50,15 @@ const of = (one: Store<{ data: Said | null }>) => one.read().data?.value ?? [];
 const offs: (() => void)[] = [];
 const hears = <T>(one: Store<T>, seen: (now: T) => void) => offs.push(one.watch(() => seen(one.read())));
 // how long a step took is measured for real, so only the waits are the test's own
-beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }));
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.stubGlobal('fetch', () => new Promise(() => undefined));
+});
 afterEach(async () => {
   for (const off of offs.splice(0)) off();
   await quiet();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 /** Three sums that take long, each made from the one before, as the page of everything somebody did is. */
@@ -162,6 +166,26 @@ describe('a long list that is worked out ahead', () => {
     await quiet();
     expect(told.filter((one) => one === '2 sees 1' || one === '1 sees 2')).toEqual([]);
     expect(told.at(-1)).toBe('2 sees 2');
+  });
+
+  it('leaves nothing standing for whoever signs out', async () => {
+    const ann = '11111111-1111-4111-8111-111111111111';
+    signIn(ann);
+    const fills = list('ahead-signs-out');
+    const { work, last } = page((get) => (get(userId) === ann ? (get(fills.one).data?.value ?? []) : []));
+    const told: string[] = [];
+    hears(last, (now) => told.push(`${userId.read() === null ? 'nobody' : 'ann'} sees ${now.length}`));
+    await fills.says(rows('ann', 2_000));
+    await soon();
+    expect(work.at(-1)).toBe('first ann 2000');
+    void signOut();
+    expect(userId.read()).toBeNull();
+    expect(last.read()).toEqual([]);
+    work.length = 0;
+    await quiet();
+    expect(work.filter((one) => one.includes('ann'))).toEqual([]);
+    expect(told.filter((one) => one.startsWith('nobody') && one !== 'nobody sees 0')).toEqual([]);
+    expect(last.read()).toEqual([]);
   });
 
   it('stops working once nobody watches', async () => {

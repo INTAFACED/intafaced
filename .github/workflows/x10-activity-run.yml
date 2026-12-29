@@ -47,14 +47,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { browser: chromium, size: laptop, kind: varied, rounds: 5 }
-          - { browser: chromium, size: phone, kind: varied, rounds: 5 }
+          - { browser: chromium, size: laptop, kind: varied, rounds: 7 }
           - { browser: chromium, size: phonex4, kind: varied, rounds: 5 }
-          - { browser: chromium, size: laptop, kind: week, rounds: 5 }
-          - { browser: chromium, size: 'laptop,phonex4', kind: none, rounds: 5 }
-          - { browser: firefox, size: laptop, kind: varied, rounds: 5 }
-          - { browser: webkit, size: laptop, kind: varied, rounds: 5 }
-          - { browser: webkit, size: phone, kind: varied, rounds: 5 }
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -94,6 +88,28 @@ jobs:
         with:
           name: prof
           path: prof
+  mac:
+    needs: build
+    name: mac ${{ matrix.browser }} ${{ matrix.size }}
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+        size: [laptop, phone]
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node
+      - run: corepack enable && pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: dists
+          path: dists
+      - run: node_modules/.bin/playwright install ${{ matrix.browser }}
+      - run: node tooling/x10-activity/use.mjs dists/before,dists/after,dists/events,dists/full 7 ${{ matrix.size }} varied ${{ matrix.browser }}
   tests:
     if: contains(github.event.head_commit.message, 'with the tests')
     name: tests ${{ matrix.part }}

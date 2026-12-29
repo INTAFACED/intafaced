@@ -58,6 +58,17 @@ const probe = () => {
   requestAnimationFrame(look);
 };
 const WEEK = 8 * 864e5;
+{
+  const b = await pw[browser].launch();
+  const p = await b.newPage();
+  const draws = await p.evaluate(() => {
+    const g = document.createElement('canvas').getContext('webgl');
+    const x = g?.getExtension('WEBGL_debug_renderer_info');
+    return g ? g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER) : 'none';
+  });
+  console.log('draws with', draws, b.version());
+  await b.close();
+}
 const all = {};
 const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 const finals = {};
@@ -131,6 +142,8 @@ for (let r = 0; r < +rounds; r++)
       const worst = (at) => Math.round(Math.max(0, ...after.map((x) => x[at])));
       const p95 = after.map((x) => x[1]).sort((a, b) => a - b)[Math.floor(after.length * 0.95)] ?? -1;
       const final = d.says.at(-1);
+      // all the lines with their figures; a coin's logo takes the place of its letter later
+      const stood = d.says.find(([, list]) => list.length > 150 && list.length >= final[1].length * 0.97);
       const one = {
         longest: Math.round(Math.max(0, ...d.long.map((x) => x[1]))),
         longestAfter: Math.round(Math.max(0, ...d.long.filter(([t, x]) => t + x > from).map((x) => x[1]))),
@@ -140,6 +153,7 @@ for (let r = 0; r < +rounds; r++)
         keyWorst: worst(1),
         keyP95: Math.round(p95),
         keyDrawn: worst(2),
+        figures: Math.round((stood?.[0] ?? 0) - from),
         usable: Math.round((final?.[0] ?? 0) - from),
         opened: Math.round(final?.[0] ?? 0),
         states: d.says.length,
