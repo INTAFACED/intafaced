@@ -20,7 +20,7 @@ import { AfterLine } from '../after';
 import { UsualLine, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import { recordedOffered } from '../../../base/recorded';
-import { TakeOver, useGuest } from './TakeOver';
+import { guestTitle, TakeOver, useGuest } from './TakeOver';
 import { useRecorded } from '../recorded/now';
 import {
   base,
@@ -368,7 +368,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
         <Head
           name={
             <>
-              <b>{type}</b>
+              <b>{guest && online && !(isPositions ? ps : os) ? guestTitle(isPositions ? 'positions' : 'orders') : type}</b>
               <small className="tally">
                 {type === 'Positions'
                   ? visible.is === 'known'

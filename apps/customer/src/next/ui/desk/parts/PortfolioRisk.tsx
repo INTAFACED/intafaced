@@ -1,5 +1,5 @@
 /** Everything that is open, by what can go wrong with it: how far each trade is from being closed by force, whether its stop holds, and what that costs. */
-import { memo, useMemo, useState, type ReactNode } from 'react';
+import { memo, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { shareCovered, several } from '../../../base/cover';
 import { abs, cmp, div, max, min, round, toPixel } from '../../../base/dec';
 import { money } from '../../../base/format';
@@ -36,6 +36,9 @@ import type { BoxProps } from '../parts';
 import { aged, coverage, useNearLiquidation } from '../protection';
 import { byDanger, rowOf, stressOf, sumsOf, waitingIn, type Row, type Stress } from './portfolio-risk-sums';
 import { Linked } from './linked';
+import { useBusiest } from './busiest';
+import { rangeOf } from './scanner';
+import { scannerFeed } from './scanner-feed';
 import { useVisits } from './TakeOver';
 import './portfolio-risk.css';
 
@@ -93,7 +96,7 @@ function Panel({ w, h }: { w: number; h: number }) {
       </Head>
       {!rows ? (
         visits ? (
-          <Guest />
+          <Guest w={w} h={h} />
         ) : (
           <Buffered of={positions}>{null}</Buffered>
         )
@@ -106,15 +109,75 @@ function Panel({ w, h }: { w: number; h: number }) {
   );
 }
 
-function Guest() {
-  const { popup } = useShell();
+/** Until sign-in, show only public moves. Reuse the scanner's snapshot, without subscribing to more quotes. */
+function Guest({ w, h }: { w: number; h: number }) {
+  const { popup, go, market } = useShell(),
+    p = usePlug(),
+    feed = scannerFeed(p),
+    look = useSyncExternalStore(feed.watch, feed.read, feed.read),
+    busiest = useBusiest(),
+    quotes = look.quotes.is === 'known' ? look.quotes.value : null,
+    days = look.days.is === 'known' ? look.days.value : undefined,
+    markets = look.markets.is === 'known' ? look.markets.value : null,
+    rows =
+      quotes && markets
+        ? busiest.slice(0, Math.min(36, Math.ceil(h / 20))).flatMap((id) => {
+            const q = quotes[id],
+              m = markets.find((one) => one.id === id);
+            if (!q || !m) return [];
+            const range = rangeOf(days?.[id], q);
+            if (!range) return [];
+            const mark = toPixel(q.mark);
+            return [{ m, q, at: range.at, down: range.low / mark - 1, up: range.high / mark - 1 }];
+          })
+        : [];
   return (
-    <div className="riskEmpty">
-      <b>What your trades can cost you</b>
-      <span>How far each one is from liquidation, and which has no stop.</span>
-      <button type="button" onClick={() => popup('signIn')}>
-        Sign in
-      </button>
+    <div className="riskEmpty riskGuest">
+      <div className="guestRiskIntro">
+        <b>{rows.length ? 'Market ranges · 24h' : 'What your trades can cost you'}</b>
+        <span>Sign in to see liquidation distances and trades without stops.</span>
+        <button type="button" onClick={() => popup('signIn')}>
+          Sign in
+        </button>
+      </div>
+      {!!rows.length && (
+        <div className="scroll" onClick={pressRow}>
+          <table aria-label="Public market ranges">
+            <thead>
+              <tr>
+                <th>Market</th>
+                {w >= 560 && <th>Mark</th>}
+                {w >= 690 && <th>24h change</th>}
+                <th>To low</th>
+                {w >= 460 && <th>24h range</th>}
+                <th>To high</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ m, q, at, down, up }) => (
+                <tr key={m.id} className={m.id === market ? 'selected' : ''}>
+                  <td>
+                    <button type="button" onClick={() => go('desk', m.id)} title={m.id}>
+                      <b>{base(m.id)}</b>
+                    </button>
+                  </td>
+                  {w >= 560 && <td>{price(q.mark, m)}</td>}
+                  {w >= 690 && <td className={tone(q.change24h, 'percent')}>{pct(q.change24h)}</td>}
+                  <td className={tone(down, 'percent')}>{pct(down)}</td>
+                  {w >= 460 && (
+                    <td>
+                      <span className="guestRange" title={pct(at, 0, false) + ' of the 24h range'}>
+                        <i style={{ left: at * 100 + '%' }} />
+                      </span>
+                    </td>
+                  )}
+                  <td className={tone(up, 'percent')}>{pct(up)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

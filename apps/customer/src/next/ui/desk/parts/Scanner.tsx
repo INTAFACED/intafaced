@@ -61,13 +61,13 @@ const WHICH: readonly Which[] = ['all', 'list', 'held', ...(Object.keys(GROUPS) 
 
 /** `least`: the pixels it needs. `rank`: which columns go first when there is no room for all. */
 const COLUMNS: readonly { id: Sort; least: number; rank: number }[] = [
-  { id: 'market', least: 86, rank: 0 },
-  { id: 'mark', least: 78, rank: 6 },
-  { id: 'day', least: 64, rank: 5 },
-  { id: 'strength', least: 76, rank: 1 },
-  { id: 'turnover', least: 62, rank: 2 },
-  { id: 'interest', least: 74, rank: 3 },
-  { id: 'funding', least: 78, rank: 4 },
+  { id: 'market', least: 104, rank: 0 },
+  { id: 'mark', least: 96, rank: 6 },
+  { id: 'day', least: 82, rank: 5 },
+  { id: 'strength', least: 88, rank: 1 },
+  { id: 'turnover', least: 68, rank: 2 },
+  { id: 'interest', least: 96, rank: 3 },
+  { id: 'funding', least: 100, rank: 4 },
   { id: 'volume', least: 78, rank: 7 },
   { id: 'open', least: 94, rank: 10 },
   { id: 'range', least: 84, rank: 8 },

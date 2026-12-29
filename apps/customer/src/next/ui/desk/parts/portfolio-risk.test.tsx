@@ -5,7 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { still } from '../../../base/known';
-import type { Account, Danger, Known, Market, Order, Owned, Plug, Position, WhatIf } from '../../../plug';
+import type { Account, Danger, Known, Market, Order, Owned, Plug, Position, Quote, WhatIf } from '../../../plug';
 import { Engine, Shell } from '../core';
 import { PortfolioRisk } from './PortfolioRisk';
 
@@ -55,6 +55,7 @@ const account = partial<Account>({ equity: '150', free: '40', marginUsed: '45', 
 const nothing: WhatIf = { equity: '150', change: '-12.341', openProfit: '0', free: '0', positions: [] };
 
 interface Now {
+  quotes: Known<Record<string, Quote>>;
   positions: Known<readonly Position[]>;
   account: Known<Account>;
   orders: Known<readonly Order[]>;
@@ -75,7 +76,7 @@ const draw = async (now: Partial<Now>, w = 760, h = 207) => {
     mode: now.mode ?? 'test',
     who: still(known({ as: now.as ?? 'person', name: now.name ?? 'TEST', blocked: null })),
     markets: still(known([market('BTC'), market('SOL'), market('ETH')])),
-    quotes: still(known({})),
+    quotes: still(now.quotes ?? known({})),
     positions: still(now.positions ?? known([whole, SOL])),
     account: still(now.account ?? known(account)),
     orders: still(now.orders ?? known<readonly Order[]>([])),
@@ -296,4 +297,20 @@ test('the smallest box keeps the liquidation and the stop', async () => {
   await draw({}, 340, 117);
   expect(row('SOL')).toEqual(['SOL▼ 10×', '⚠ 1.8%', 'No auto-close']);
   expect(document.querySelector('.riskAll')).toBeNull();
+});
+
+// Catches: public market prices under personal account labels or held over after the feed goes old.
+test('a visitor can select a public market and sees its current range only while prices are fresh', async () => {
+  const quotes = { 'BTC-PERP': partial<Quote>({ volume24h: '1500', mark: '100', low24h: '96', high24h: '109', change24h: '0.02' }) };
+  const visitor = { as: 'visitor', positions: { is: 'unknown', why: 'Sign in' } } as const;
+  await draw({ ...visitor, quotes: known(quotes) });
+  const table = document.querySelector('table[aria-label="Public market ranges"]')!;
+  expect(document.body.textContent).toContain('Market ranges · 24h');
+  expect(table.textContent).toContain('−4.00%');
+  expect(table.textContent).toContain('+9.00%');
+  expect(stat('Gross')).toBeUndefined();
+  await act(async () => table.querySelector('button')!.click());
+  expect(showMarket).toHaveBeenCalledWith('BTC-PERP');
+  await draw({ ...visitor, quotes: { is: 'old', value: quotes, at: 0 } });
+  expect(document.querySelector('.guestRange')).toBeNull();
 });

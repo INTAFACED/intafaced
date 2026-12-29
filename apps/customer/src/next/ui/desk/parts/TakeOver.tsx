@@ -3,7 +3,7 @@
  * after it that nobody has shown them. Every size, price and time here is read from the loaded session.
  */
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { recordedDone, recordedOn, recordedSession, takeOver } from '../../../base/recorded';
+import { recordedDone, recordedOffered, recordedOn, recordedSession, takeOver } from '../../../base/recorded';
 import { holds, whenOf } from '../../../base/recorded-words';
 import { WholeWords } from '../../../base/whole-words';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
@@ -28,6 +28,22 @@ export function useVisits(): boolean {
 /** Nobody is signed in here, and the desk has a better word for that than "Sign in to see it." */
 export function useGuest(): boolean {
   return useVisits() && recordedOn();
+}
+
+/** Guest panels show public markets. Only personal account data should be labelled as trades and orders. */
+export function guestTitle(kind: string): string | undefined {
+  switch (kind) {
+    case 'positions':
+      return recordedOffered() ? 'Recorded trade' : 'Market watch';
+    case 'orders':
+      return 'Limit study';
+    case 'history':
+      return 'Markets · 24h';
+    case 'funding':
+      return 'Funding rates';
+    default:
+      return undefined;
+  }
 }
 
 /** The hour before, minute by minute, and the room of the ten that are still hidden. */

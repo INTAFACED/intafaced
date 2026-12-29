@@ -23,6 +23,7 @@ import { base, Shell, useFeed, useMarket, usePlug, useShell, val, Tool, Icon } f
 import type { ChartChoice } from '../chart';
 import { FrameContext, type Part } from '../parts';
 import views from '../parts/index';
+import { guestTitle, useGuest } from '../parts/TakeOver';
 import { Strip } from '../parts/Markets';
 import { madeOf, useBox } from '../chart';
 import { type Box, kinds, type Link } from './desks';
@@ -226,7 +227,8 @@ function Count({ kind }: { kind: string }) {
   ) : null;
 }
 export function useName(id: Id) {
-  const { market } = useShell();
+  const { market } = useShell(),
+    guest = useGuest();
   return useSome((n) => {
     const b = boxOf(n, id),
       part = partOf(b?.kind ?? '');
@@ -234,7 +236,7 @@ export function useName(id: Id) {
       const step = (b.chosen as { step?: string } | undefined)?.step;
       return base(marketOf(b, n, market)) + (step ? ' ' + step : '');
     }
-    return part?.name ?? 'Box';
+    return (guest && b ? guestTitle(b.kind) : undefined) ?? part?.name ?? 'Box';
   });
 }
 function Tab({ id, g }: { id: Id; g: Group }) {
