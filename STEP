@@ -1,5 +1,13 @@
 const d = page.getByRole('dialog').filter({visible:true});
-if (!await d.count()) { await page.locator('[data-box="orders1"] button',{hasText:/^cancel/i}).first().click(); await page.waitForTimeout(3000); }
-await d.first().locator('button',{hasText:/confirm/i}).click(); await page.waitForTimeout(8000);
-print('dialog', (await d.first().innerText().catch(()=>'')).replace(/\n/g,' | ').slice(0,300));
-print((await page.locator('[data-box="orders1"]').innerText()).replace(/\n/g,' | ').slice(0,300));
+if (await d.count()) await d.first().locator('button').first().click().catch(()=>{});
+const book = page.locator('[data-box="book1"]');
+await book.getByRole('tab',{name:'Trades'}).click().catch(async e=>print('tab '+e.message.slice(0,100)));
+await page.waitForTimeout(1000);
+const names = ['ETH','SOL','HYPE','XRP','DOGE','SUI','LINK','ZEC','NEAR','ONDO','PUMP','XMR','SP500','TSLA','NVDA','GOLD','SILVER','CL','NATGAS','UNI','ENA','STRK','MINIMAX','USAR'];
+const read = async () => (await page.locator('[data-box="trades1"]').innerText()).replace(/\n/g,' | ').slice(0,200);
+for (const n of names) {
+  await page.locator('[data-box="watchlist1"]').getByText(n,{exact:true}).first().click({timeout:5000}).catch(()=>print(n+' not in list'));
+  await page.waitForTimeout(3500);
+  print(n+': '+await read());
+}
+await t.snap('trades');
