@@ -270,8 +270,9 @@ function TabRow({ g }: { g: Group }) {
       more = row.querySelector<HTMLElement>('[data-rest]')!,
       tabs = [...row.querySelectorAll<HTMLElement>('[data-tab]')];
     const measure = () => {
-      for (const t of tabs) t.hidden = false;
-      more.hidden = true;
+      // Written only where it changes something: after a write the next box has the whole desk laid out again.
+      for (const t of tabs) if (t.hidden) t.hidden = false;
+      if (!more.hidden) more.hidden = true;
       const out: Id[] = [];
       if (row.scrollWidth > row.clientWidth + 1) {
         more.hidden = false;
@@ -327,7 +328,7 @@ function TabRow({ g }: { g: Group }) {
           <Tab key={id} id={id} g={g} />
         ))}
       </div>
-      <Pop kind="tabRest" label={`${rest.length} more`} data-rest="" face={`+${rest.length}`}>
+      <Pop kind="tabRest" label={`${rest.length} more`} data-rest="" hidden face={`+${rest.length}`}>
         {(close) =>
           rest.map((id, i) => (
             <TabLine

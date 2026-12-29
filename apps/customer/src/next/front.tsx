@@ -27,7 +27,18 @@ import { around } from './base/around';
 import { phoneAround } from './base/phone-around';
 import type { Visit } from './base/house';
 import { useBorrowed } from './base/borrowed';
-import { DeskEntry, DeskSeat, DeskSize, listenForSearch, listenForSide, searchLine, type Entry, type Seat } from './base/desk-entry';
+import {
+  DeskEntry,
+  DeskSeat,
+  DeskSize,
+  listenForSearch,
+  listenForSide,
+  searchHeld,
+  searchLine,
+  type Entry,
+  type Seat,
+} from './base/desk-entry';
+import { firstKeys } from './base/first-keys';
 import { framed, letSee } from './base/first-picture';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
@@ -143,7 +154,9 @@ function setUp(is: Product): void {
   const phone = is === 'phone',
     size = is === 'desk' ? 'desk' : 'home';
   document.documentElement.toggleAttribute('data-phone', phone);
-  standing = { is, end: phone ? holdViewport(PHONE_PAGE) : openSize(size, FIRST[size], is === 'home' ? typing : undefined) };
+  // The digits and signs of what they type for a search on its way belong to that, whoever listens first.
+  const busy = (): boolean => searchHeld() || (is === 'home' && typing());
+  standing = { is, end: phone ? holdViewport(PHONE_PAGE) : openSize(size, FIRST[size], busy) };
 }
 
 // ---------------------------------------------------------------- the page
@@ -614,15 +627,17 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             {keptNow.home && Home ? (
               <BoxesAhead key={`home:${person}`}>
                 <Activity mode={now.is === 'home' ? 'visible' : 'hidden'}>
-                  <Home
-                    {...house}
-                    scope={scope}
-                    at={now.is === 'home' ? now.room : lastHomeRoom.current}
-                    href={hrefOf}
-                    elsewhere={closed}
-                    ahead={ahead}
-                    under={now.is === 'home' ? atDoor : false}
-                  />
+                  <DeskEntry.Provider value={now.is === 'home' ? (now.entry ?? null) : null}>
+                    <Home
+                      {...house}
+                      scope={scope}
+                      at={now.is === 'home' ? now.room : lastHomeRoom.current}
+                      href={hrefOf}
+                      elsewhere={closed}
+                      ahead={ahead}
+                      under={now.is === 'home' ? atDoor : false}
+                    />
+                  </DeskEntry.Provider>
                 </Activity>
               </BoxesAhead>
             ) : null}
@@ -630,7 +645,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         )}
         {atDoor || shown || guided ? null : <Picking plug={plug} />}
       </Suspense>
-      {shown && Around && now.is === 'desk' && !atDoor ? <Around own={userId !== null} prices={plug} /> : null}
+      {shown && Around && now.is === 'desk' && !atDoor ? <Around own={userId !== null} prices={plug} entry={now.entry ?? null} /> : null}
       <Leaves on={atDoor && !missing} size={now.is === 'desk' && size ? 1 / size : 1}>
         <Suspense fallback={null}>
           <AtTheDoor
@@ -651,7 +666,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
 }
 
 /** The way around that a new person gets, a file of its own. Without it their desk simply stands there. */
-let Around: ComponentType<{ own?: boolean; prices?: Pick<Plug, 'markets' | 'quotes'> }> | null = null;
+let Around: ComponentType<{ own?: boolean; prices?: Pick<Plug, 'markets' | 'quotes'>; entry?: Entry | null }> | null = null;
 const bringAround = (): Promise<void> =>
   import('./ui/around').then(
     ({ default: it }) => void (Around = it),
@@ -683,7 +698,10 @@ export function begin(): void {
   const at = visitAt(location),
     is = productOf(at);
   setUp(is);
-  if (is === 'desk' && at.room !== 'door') early = listenForSearch(came?.searches ? '' : null);
+  const asked = firstKeys(is === 'home');
+  if (is === 'desk' && at.room !== 'door') early = asked ?? listenForSearch(came?.searches ? '' : null);
+  else if (is === 'home' && at.room !== 'door') early = asked;
+  else asked?.cancel();
   // The door stands there before the room behind it, and its first press is meant for it.
   if (came && at.room !== 'door') lastOfTheFilm();
   // The phone walks its own steps.

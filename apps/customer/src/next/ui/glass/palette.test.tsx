@@ -4,6 +4,7 @@ import { Profiler, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest';
 import { cell } from '../../live/cell.ts';
+import type { Entry } from '../../base/desk-entry.ts';
 import type { Known, Market, Plug } from '../../plug.ts';
 import type { House } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
@@ -30,9 +31,11 @@ const known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
 const market = (base: string): Market =>
   partial<Market>({ id: `${base}-PERP`, base, name: null, kind: 'perp', group: 'crypto', priceStep: () => '0.1', sizeStep: '0.001' });
 
+/** What the page's first picture held for the line. */
+let asks: Entry | null = null;
 let box: HTMLDivElement, root: Root, open: Mock<(p: Page) => void>, plug: Plug, draws: number;
 let line: typeof import('./palette.tsx'), first: typeof import('../first/entry.ts');
-beforeEach(async () => {
+const stands = async (): Promise<void> => {
   vi.useFakeTimers();
   vi.stubGlobal('reportError', vi.fn());
   // each test meets a page whose files haven't come yet
@@ -42,6 +45,7 @@ beforeEach(async () => {
   line = await import('./palette.tsx');
   first = await import('../first/entry.ts');
   const { HouseIs } = await import('../columns/kit.tsx');
+  const { DeskEntry } = await import('../../base/desk-entry.ts');
   const { Line } = await import('../sheet/moment.ts');
   // so that only the network decides when it is here, and not this machine
   await import('./found.tsx');
@@ -74,15 +78,22 @@ beforeEach(async () => {
     root.render(
       <Profiler id="line" onRender={() => void (draws += 1)}>
         <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({ line: new Line() }) })}>
-          <Desktop />
+          <DeskEntry.Provider value={asks}>
+            <Desktop />
+          </DeskEntry.Provider>
         </HouseIs.Provider>
       </Profiler>,
     ),
   );
-});
-afterEach(() => {
+};
+beforeEach(stands);
+const leaves = (): void => {
   act(() => root.unmount());
   box.remove();
+  asks = null;
+};
+afterEach(() => {
+  leaves();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -129,6 +140,33 @@ test('letters typed before the answers are here stay in the field, in their orde
   type('cx');
   expect(el.value).toBe('btcx');
   expect(lines()).toEqual(['BTCX']);
+});
+
+// Catches: "$100 ETH" that arrives as "ETH" because it was typed on Home's first picture, a change in the middle of it that is forgotten, and words kept twice.
+test('what was typed before the page stood is in the line, with the place they write at', async () => {
+  leaves();
+  const cancel = vi.fn();
+  let held: string | null = 'btx';
+  asks = {
+    cancel,
+    hasSide: () => false,
+    take: () => null,
+    searching: () => held !== null,
+    selection: () => [1, 2],
+    pasted: () => false,
+    words: () => [held ?? '', (held = null)][0]!,
+  };
+  await stands();
+  const el = field();
+  expect([el.value, el.selectionStart, el.selectionEnd, document.activeElement === el]).toEqual(['btx', 1, 2, true]);
+  await comes();
+  expect([el.value, box.querySelector('.veil') !== null, open.mock.calls]).toEqual(['btx', true, []]);
+  // Nobody asked, or they have left it with Escape: the page hears its own keys from here on, and the line stays shut.
+  leaves();
+  asks = { ...partial<Entry>({ searching: () => false }), cancel } as Entry;
+  await stands();
+  expect(cancel).toHaveBeenCalledOnce();
+  expect([field().value, box.querySelector('.veil'), document.activeElement === field()]).toEqual(['', null, false]);
 });
 
 // Catches: an Enter that was on its way opening a line that nobody had seen when it was pressed.

@@ -58,8 +58,8 @@ it.each([
     vi.stubGlobal('innerWidth', width);
     new Function(bootScript(FILES, FRAME, [], undefined, undefined, ['/welcome.js'], '/welcome-phone.js'))();
     const comes = [...document.head.querySelectorAll('script')].map((one) => one.getAttribute('src'));
-    // The welcome has no use for the markets' lists, so it doesn't ask for them ahead.
-    expect('begins' in Reflect.get(globalThis, '__ifcAsked')).toBe(!welcomed);
+    // Only the desktop desk asks for the markets' lists ahead of its code, and never during the welcome.
+    expect('begins' in Reflect.get(globalThis, '__ifcAsked')).toBe(!welcomed && own === 'desk');
     expect(comes).toEqual(welcomed ? [own === 'phone' ? '/welcome-phone.js' : '/welcome.js'] : []);
     // The film's link has its own first picture.
     expect(draw).toHaveBeenCalledTimes(welcomed || search.includes('from=film') ? 0 : 1);
@@ -94,8 +94,8 @@ it.each([
   vi.stubGlobal('innerWidth', width);
   new Function(bootScript(FILES))();
   expect(turns).toHaveBeenCalledOnce();
-  // What every room shows alike goes out ahead of its code (`shared/ahead.ts`). The door shows none of it.
-  expect('begins' in Reflect.get(globalThis, '__ifcAsked')).toBe(own !== 'door');
+  // only the desk's own questions go out ahead of its code (`shared/ahead.ts`)
+  expect('begins' in Reflect.get(globalThis, '__ifcAsked')).toBe(own === 'desk');
   const hints = [...document.head.querySelectorAll('link')].map((one) => [one.rel, one.getAttribute('href'), one.getAttribute('as')]);
   expect(hints).toEqual([
     ['modulepreload', `/${own}.js`, null],
@@ -136,6 +136,34 @@ it.each([
   expect(hints).toHaveLength(drawn === true ? 2 : 3);
   expect(hints).not.toContain('/rest.js');
   expect(hints.some((one) => one.endsWith('.woff2'))).toBe(drawn !== true);
+});
+
+// Catches: Ctrl K on the first picture that the browser takes, letters after "Search" on the front page that nobody holds, and keys kept on a page
+// without that search, or from the welcome, which has its own.
+it.each([
+  ['/trade/futures', '', 1440, [[false]]],
+  ['/trade/perps', '?symbol=ETH-PERP', 1440, [[false]]],
+  ['/trade/perps', '?from=film&place=search', 1440, [[true]]],
+  ['/', '?from=film&place=search', 1440, [[true]]],
+  ['/', '?from=film&place=order', 1440, [[false]]],
+  ['/trade/futures', '?place=search', 1440, [[false]]],
+  ['/', '?from=film&place=markets', 1440, []],
+  ['/', '', 1440, [[false]]],
+  ['/market', '', 1440, [[false]]],
+  ['/login', '', 1440, []],
+  ['/', '', 393, []],
+  ['/trade/futures', '', 393, []],
+  ['/trade/futures', '?around', 1440, []],
+])('holds the keys for the search before the files of its page are here: %s%s in a window of %i', (pathname, search, width, calls) => {
+  const holds = vi.fn();
+  vi.stubGlobal('holdKeys', holds);
+  vi.stubGlobal('navigator', {});
+  vi.stubGlobal('location', { pathname, search, hash: '' });
+  vi.stubGlobal('screen', { width: 1440, height: 900 });
+  vi.stubGlobal('innerWidth', width);
+  const keys = 'var deskKeys = function (asks) { holdKeys(asks); };';
+  new Function(bootScript(FILES, '', [], undefined, undefined, ['/welcome.js'], '/welcome-phone.js', keys))();
+  expect(holds.mock.calls).toEqual(calls);
 });
 
 // Catches: a frame of Home that is seen a tenth of a second late, because the letters of its figures are asked for ahead of it; and figures without any.

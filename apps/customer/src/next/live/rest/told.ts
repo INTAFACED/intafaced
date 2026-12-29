@@ -4,6 +4,7 @@
  * `live/say/whole` and never with the first files.
  */
 import { carried } from '../../base/carried';
+import { asksNoPast } from '../../base/command/question-words';
 import { coverOf, openPart } from '../../base/cover';
 import { stillGoes } from '../../base/fired';
 import { madeBy, madeSince, missedIn, missedWords, sinceWords } from '../../base/made';
@@ -351,6 +352,13 @@ function example(reads: ToldReads, kind: 'stop' | 'fees', topic: Topic | null): 
   return { title: `${usd(taken.fee)} for $100 of Bitcoin`, lines, go: DESK, topic, about: NOTHING };
 }
 
+/** Words of what was, or of how it stands. A time alone says neither: "Can I trade today?" names one too. */
+const TOLD_OF =
+  /\b(?:did|was|were|went|been|happened|changed|doing|going|gone|made|make|making|earn\w*|won|win|gain\w*|profitabl[ey]|lost|up|down|green|ahead|results?|returns?|perform\w*|trades|trading|closed|summary|recap|review|overview|how(?:['’]?s| is| are))\b/i;
+/** Nothing is said but the time: "my week", "and yesterday?". */
+const ONLY_TIME =
+  /^(?:(?:and|so|what about|how about|my|the|this|last|past|previous|in|on|for|over|a|ago|days?|week|today|yesterday|tonight|24 ?h(?:ours)?|\d+|two|three|four|five|six|seven|(?:sun|mon|tues|wednes|thurs|fri|satur)day)\b[\s?!.,]*)+$/i;
+const tellsPast = (asked: string): boolean => ONLY_TIME.test(asked.trim()) || TOLD_OF.test(asked);
 const kindOf = (asked: string): Kind | undefined => HEAR.find(([, words]) => words.test(asked))?.[0];
 /** The time that is asked about, if it was read: one we can't place or didn't read is never answered with another one. */
 function reached(reads: ToldReads, span: ReturnType<typeof spanOf>): Span | null {
@@ -359,14 +367,14 @@ function reached(reads: ToldReads, span: ReturnType<typeof spanOf>): Span | null
 }
 /** Why there is no sum of what was paid then, although all of it was read. */
 export function uncounted(reads: ToldReads, asked: string): string | null {
-  const kind = kindOf(asked);
+  const kind = asksNoPast(asked) ? null : kindOf(asked);
   const time = kind === 'fees' || kind === 'funding' ? reached(reads, spanOf(asked, reads.now())) : null;
   return (time && valueOf(reads.paid)?.find((one) => one.why !== null && isIn(time)(one))?.why) ?? null;
 }
 
 export function told(reads: ToldReads, asked: string): Told | null {
   const span = spanOf(asked, reads.now());
-  const kind = kindOf(asked) ?? (span ? 'did' : null);
+  const kind = kindOf(asked) ?? (span && tellsPast(asked) ? 'did' : null);
   if (!kind) return null;
   const topic = find(asked)[0] ?? null;
   const [who, open] = [valueOf(reads.who), valueOf(reads.positions)];
@@ -377,7 +385,8 @@ export function told(reads: ToldReads, asked: string): Told | null {
   if (kind === 'fees' && !past && (visitor || (open?.length === 0 && valueOf(reads.paid)?.length === 0)))
     return example(reads, kind, topic);
   if (visitor) return null;
-  const inReach = reached(reads, span);
+  // What is still to come is never answered with what was.
+  const inReach = asksNoPast(asked) ? null : reached(reads, span);
   switch (kind) {
     case 'blocked':
       if (!who?.blocked) return null;

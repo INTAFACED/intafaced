@@ -89,6 +89,7 @@ export const bootScript = (
   last?: string,
   around: readonly string[] = [],
   aroundPhone?: string,
+  keys = '',
 ) => `(function () {
   try {${askEarly}
   } catch (e) {}
@@ -106,8 +107,7 @@ export const bootScript = (
     isNew = isNew || ((narrow ? /^[/](home|trade([/]futures)?)?$/ : /^[/](home|trade[/]futures)?$/).test(path) && sessionStorage.getItem('intafaced.next.around.at') !== null);
   } catch (e) {}
   if (isNew && !narrow) page = 'desk';
-  // Every room shows the markets' lists. The door and the welcome don't, so they ask for nothing ahead.
-  if (asked && page !== 'door' && !isNew) asked.begins = ${askAhead};
+  if (asked && page === 'desk' && !narrow && !isNew) asked.begins = ${askAhead};
   if ((path === '/' || page === 'desk') && /[?&]from=film(&|$)/.test(location.search)) {
     // Read now: the app takes the film's words out of the address as soon as it starts.
     var seat = (${SEAT})(location.search), held = document.createElement('link');
@@ -228,6 +228,11 @@ export const bootScript = (
       version: (document.currentScript || {}).src,
       asked: asked,
     });
+  } catch (e) {}
+  // The desk's search and Home's line. The film's link leads to the desk too, and one of them to its search. The welcome hears its own keys.
+  if (!narrow && !isNew && (held ? seat !== null : is === 'desk' || is === 'home')) try {
+    ${keys}
+    deskKeys(!!held && /[?&]place=search(&|$)/.test(location.search));
   } catch (e) {}
   own.forEach(function (href) {
     if (href === ${JSON.stringify(rest ?? '')} || (lettered && href === letters)) return;
@@ -435,8 +440,12 @@ export function appChunks(): Rolldown.CodeSplittingGroup[] {
   }));
 }
 
-/** `frame`: the first picture of the desk as one plain script that holds the function `deskFrame` (`next/frame/first.ts`). */
-export function pageBoot(small: (script: string) => string = (script) => script, frame = async (): Promise<string> => ''): Plugin {
+/** `frame`: the first picture of the desk as one plain script that holds the function `deskFrame` (`next/frame/first.ts`), and `keys` holds `deskKeys`. */
+export function pageBoot(
+  small: (script: string) => string = (script) => script,
+  frame = async (): Promise<string> => '',
+  keys = async (): Promise<string> => '',
+): Plugin {
   let base = '/';
   return {
     name: 'intafaced:page-boot',
@@ -480,6 +489,7 @@ export function pageBoot(small: (script: string) => string = (script) => script,
           lasts[0] && base + lasts[0],
           firsts.map((name) => base + name),
           phones[0] && base + phones[0],
+          await keys(),
         ),
       );
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;

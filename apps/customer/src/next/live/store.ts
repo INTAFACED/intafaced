@@ -14,25 +14,42 @@ function unchanged(from: ReadonlyMap<Store<unknown>, unknown>): boolean {
   return true;
 }
 
-type Sources = ReadonlyMap<Store<unknown>, unknown>;
+/** Sources, and what each of them said. Two lists and no map: a screen that is drawn walks them hundreds of times, and a list is walked much faster. */
+interface Sources {
+  readonly ones: readonly Store<unknown>[];
+  readonly said: readonly unknown[];
+}
+function stillSay({ ones, said }: Sources): boolean {
+  for (let at = 0; at < ones.length; at += 1) if (ones[at]!.read() !== said[at]) return false;
+  return true;
+}
 /** For the `read` of each value that is worked out: the sources below it, and what they said when it came out as `seen`. Null: that isn't known. */
 const restsOn = new WeakMap<() => unknown, (seen: unknown) => Sources | null>();
 /**
  * The sources below all of these. A figure of the account rests on a few of them along hundreds of ways, and at each new price every way was walked to
  * see whether anything had changed. Now each source is asked once. Null: one of them changed in between, so only the whole way can tell.
  */
-function sourcesOf(from: Sources): Sources | null {
+function sourcesOf(from: ReadonlyMap<Store<unknown>, unknown>): Sources | null {
   const all = new Map<Store<unknown>, unknown>();
+  /** False: it said something else on another way. */
+  const add = (one: Store<unknown>, said: unknown): boolean => {
+    const before = all.get(one);
+    if (before !== undefined || all.has(one)) return before === said;
+    all.set(one, said);
+    return true;
+  };
   for (const [one, seen] of from) {
     const below = restsOn.get(one.read);
-    const its = below ? below(seen) : new Map([[one, seen]]);
-    if (!its) return null;
-    for (const [source, said] of its) {
-      if (all.has(source) && all.get(source) !== said) return null;
-      all.set(source, said);
+    if (!below) {
+      if (!add(one, seen)) return null;
+      continue;
     }
+    const its = below(seen);
+    // what rests on one figure alone rests on the same sources, and nobody changes these lists
+    if (!its || from.size === 1) return its;
+    for (let at = 0; at < its.ones.length; at += 1) if (!add(its.ones[at]!, its.said[at])) return null;
   }
-  return all;
+  return { ones: [...all.keys()], said: [...all.values()] };
 }
 
 /**
@@ -69,7 +86,7 @@ export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
   const read = (): T => {
     if (made && stands() > 0) return made.value;
     if (made) {
-      if (made.sources && unchanged(made.sources)) return made.value;
+      if (made.sources && stillSay(made.sources)) return made.value;
       if (unchanged(made.from)) {
         // a source says something else, and what stands on it came out the same
         made.sources = sourcesOf(made.from);

@@ -94,6 +94,46 @@ async function key(name: string) {
   await act(async () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })));
   await passes(100);
 }
+/** The desk's search line, as its own button opens it. */
+function lineComes() {
+  const search = document.querySelector<HTMLElement>('.summit .search')!,
+    asked = vi.fn();
+  search.dataset['goes'] = 'search';
+  search.addEventListener('click', () => {
+    asked();
+    const line = document.createElement('dialog');
+    line.innerHTML = '<input role="combobox">';
+    document.querySelector('.summit')!.append(line);
+    line.setAttribute('open', '');
+    line.querySelector('input')!.focus();
+  });
+  return asked;
+}
+const inLine = () => document.querySelector<HTMLInputElement>('dialog[open] input[role="combobox"]')?.value;
+/** One key as a browser gives it: to whatever has the keyboard, and into that field where nobody took it. */
+function hits(name: string, more: KeyboardEventInit = {}) {
+  const at = document.activeElement ?? document.body,
+    e = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...more });
+  at.dispatchEvent(e);
+  const to = document.activeElement;
+  if (!e.defaultPrevented && !more.ctrlKey && to instanceof HTMLInputElement) {
+    if (name.length === 1) to.setRangeText(name, to.selectionStart!, to.selectionEnd!, 'end');
+    else if (name === 'Backspace') to.setRangeText('', to.selectionStart! - 1, to.selectionEnd!, 'end');
+    else return e;
+    to.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  return e;
+}
+const asksForLine = () => act(async () => hits('k', { ctrlKey: true }));
+/** Without waiting between the letters, or so many milliseconds after each. */
+async function writes(words: string, every = 0) {
+  if (!every) return act(async () => [...words].forEach((one) => hits(one)));
+  for (const one of words) {
+    await act(async () => void hits(one));
+    await passes(every);
+  }
+}
+const TRIED = PAGES.findIndex((one) => one.tries) + 1;
 const headline = () => live('h1').map((one) => one.textContent);
 const film = () => live('.ar-film video')[0] as HTMLVideoElement;
 /** Which picture stands there: the film itself, its first one or its finished one. */
@@ -528,6 +568,195 @@ it.each([1, 3, 5])('leads from page %i to the search line, ready to type, when i
   await passes(400);
   expect(headline()).toEqual([PAGES.find((one) => one.tries)!.headline]);
   expect(asked).toHaveBeenCalledOnce();
+});
+
+// Catches: only the last letter in the line, or none, after Ctrl K and quick hands (real Chrome on Windows, 29 Dec 2026), and Ctrl K left to the browser on the welcome.
+it.each(everywhere.flatMap((page) => [0, 25, 260].map((every) => [page, every] as const)))(
+  'holds every letter typed right after Ctrl K on page %i, one each %i ms, and nothing behind hears them',
+  async (page, every) => {
+    await opens(page);
+    const asked = lineComes(),
+      heard: string[] = [],
+      behind = (e: KeyboardEvent): void => void ((e.target as Element).closest('dialog') || heard.push(e.key));
+    addEventListener('keydown', behind);
+    // Without a pause nothing is drawn between Ctrl K and the last letter.
+    await act(async () => {
+      expect(hits('k', { ctrlKey: true }).defaultPrevented).toBe(true);
+      if (!every) for (const one of '10 charts majors 15m') hits(one);
+    });
+    if (every) await writes('10 charts majors 15m', every);
+    await passes(600);
+    removeEventListener('keydown', behind);
+    expect(inLine()).toBe('10 charts majors 15m');
+    expect(asked).toHaveBeenCalledOnce();
+    expect(headline()).toEqual([PAGES[TRIED - 1]!.headline]);
+    expect(heard).toEqual([]);
+  },
+);
+/** Their desk isn't here for so long. */
+async function late(page: number) {
+  await opens(page);
+  document.querySelector('.box')!.remove();
+  const asked = lineComes();
+  return {
+    asked,
+    comes: async () => {
+      document.querySelector('.summit')!.insertAdjacentHTML('beforeend', '<div class="box"></div>');
+      await passes(300);
+    },
+  };
+}
+it('holds them just the same when they begin without Ctrl K, take letters back and press it again', async () => {
+  const desk = await late(TRIED);
+  await writes('10 charxx');
+  await act(async () => {
+    hits('Backspace');
+    hits('Backspace');
+    hits('Shift');
+    expect(hits('k', { ctrlKey: true, repeat: true }).defaultPrevented).toBe(true);
+  });
+  await writes('ts');
+  await desk.comes();
+  expect(inLine()).toBe('10 charts');
+  await writes(' 15m');
+  await passes(3_000);
+  expect(inLine()).toBe('10 charts 15m');
+  expect(desk.asked).toHaveBeenCalledOnce();
+});
+
+// Catches: two seconds before an unseen line, for a chart that nobody who types is waiting for.
+it('opens the line soon although their desk is not whole yet', async () => {
+  await late(TRIED);
+  await asksForLine();
+  await writes('gold');
+  await passes(500);
+  expect(inLine()).toBe('gold');
+});
+
+// Catches: Enter on the way to the line that leaves the page, or acts on words nobody has seen yet.
+it('lets Enter do nothing until the line stands', async () => {
+  const desk = await late(TRIED);
+  await asksForLine();
+  await writes('long eth risk $100');
+  await act(async () => expect(hits('Enter').defaultPrevented).toBe(true));
+  await act(async () => expect(hits('Tab').defaultPrevented).toBe(true));
+  const heard = vi.fn();
+  document.querySelector('.summit')!.addEventListener('keydown', heard);
+  await desk.comes();
+  expect(headline()).toEqual([PAGES[TRIED - 1]!.headline]);
+  expect(inLine()).toBe('long eth risk $100');
+  expect(heard).not.toHaveBeenCalled();
+});
+
+// Catches: a line that opens by itself after they turned away from it, with words from before.
+it.each(['Escape', 'Continue', 'Back', 'a step'])('forgets the line and what was typed for it at %s', async (how) => {
+  const desk = await late(TRIED);
+  await asksForLine();
+  await writes('sbsb');
+  if (how === 'Escape') await act(async () => void hits(how));
+  else await press(how === 'a step' ? PAGES[TRIED - 1]!.steps[0]!.title : how);
+  await desk.comes();
+  await passes(3_000);
+  expect(around.read()).toBe('open');
+  expect(desk.asked).not.toHaveBeenCalled();
+  expect(document.querySelector('.ar-held')).toBeNull();
+  await asksForLine();
+  await passes(600);
+  expect(inLine()).toBe('');
+});
+it('opens the search on their desk for whoever asks for it after they left', async () => {
+  const desk = await late(2);
+  await key('Escape');
+  await asksForLine();
+  await writes('gold');
+  await desk.comes();
+  await passes(500);
+  expect(around.read()).toBeNull();
+  expect(inLine()).toBe('gold');
+});
+
+// Catches: two examples pressed one after the other that write into each other.
+it('writes only the example that was pressed last', async () => {
+  const desk = await late(TRIED);
+  await act(async () => void film().dispatchEvent(new Event('ended')));
+  const answer = (words: string) => live('.ar-answer')[PAGES[TRIED - 1]!.tries!.findIndex((one) => one.words === words)]!;
+  await act(async () => answer('gold').click());
+  await act(async () => answer('btc 1m 15m 4h with book').click());
+  await desk.comes();
+  await passes(3_000);
+  expect(inLine()).toBe('btc 1m 15m 4h with book');
+  expect(desk.asked).toHaveBeenCalledOnce();
+});
+
+// Catches: the rest of an example that comes into a line they opened anew.
+it('writes nothing more once the line is closed', async () => {
+  document.body.innerHTML = '<dialog open><input role="combobox"></dialog>';
+  const gone = vi.fn();
+  says('ten charts of the majors', gone);
+  await passes(300);
+  const line = document.querySelector('dialog')!;
+  line.remove();
+  line.dispatchEvent(new Event('close'));
+  await passes(1);
+  document.body.innerHTML = '<dialog open><input role="combobox"></dialog>';
+  await passes(3_000);
+  expect(inLine()).toBe('');
+  expect(gone).toHaveBeenCalledOnce();
+});
+// Catches: half an example, and a Continue nobody hears, where the search's own files come while it is being written.
+it('goes on in the real line when that takes the place of the first one', async () => {
+  document.body.innerHTML = '<dialog open><input role="combobox"></dialog>';
+  const gone = vi.fn();
+  says('ten charts of the majors', gone);
+  await passes(300);
+  const first = document.querySelector('dialog')!,
+    half = first.querySelector('input')!.value;
+  document.body.innerHTML = '<dialog open><input role="combobox"></dialog>';
+  document.querySelector('input')!.value = half;
+  first.dispatchEvent(new Event('close'));
+  await passes(3_000);
+  expect(half.length).toBeGreaterThan(0);
+  expect(inLine()).toBe('ten charts of the majors');
+  expect(gone).not.toHaveBeenCalled();
+  const line = document.querySelector('dialog')!;
+  line.remove();
+  line.dispatchEvent(new Event('close'));
+  await passes(1);
+  expect(gone).toHaveBeenCalledOnce();
+});
+
+// Catches: an idea out of a chat that reaches the line as if it were typed, so that it would be read as something else.
+it('gives the line what they pasted on the way as one piece', async () => {
+  const desk = await late(TRIED),
+    pasted = vi.fn();
+  document.addEventListener('paste', pasted);
+  await asksForLine();
+  const held = document.querySelector<HTMLInputElement>('.ar-held')!;
+  await act(async () => {
+    held.dispatchEvent(new Event('paste'));
+    held.value = 'LONG $ETH SL 2%';
+  });
+  await desk.comes();
+  document.removeEventListener('paste', pasted);
+  expect(pasted).toHaveBeenCalledOnce();
+  expect(pasted.mock.calls[0]![0].clipboardData.getData('text/plain')).toBe('LONG $ETH SL 2%');
+  expect(inLine()).toBe('LONG $ETH SL 2%');
+});
+
+// Catches: a pasted idea read as typed words, because the line had already heard a letter itself.
+it('gives it as one piece also where the line has heard the letter after it', async () => {
+  document.body.innerHTML = '<dialog open><input role="combobox" value="0"></dialog>';
+  const pasted = vi.fn();
+  document.querySelector('input')!.addEventListener('paste', pasted);
+  says(
+    '',
+    () => undefined,
+    false,
+    () => ({ words: 'LONG $ETH risk $10', at: [18, 18], pasted: true }),
+  );
+  await passes(50);
+  expect(pasted.mock.calls[0]![0].clipboardData.getData('text/plain')).toBe('LONG $ETH risk $100');
+  expect(inLine()).toBe('LONG $ETH risk $100');
 });
 
 // Catches: Enter pressed while an example is still being typed, which asked for half of it.

@@ -141,17 +141,17 @@ const worthIn =
     worthAt(leg, one.at, (asset, at) => (asset === one.each?.asset ? one.each.price : price(asset, at)));
 /** What a move cost in dollars. */
 const feeOf = (one: Moved, price: PastIn['price'], only?: PastIn['only']): Scaled | null =>
-  one.fee && (!only || only.includes(one.fee.where)) ? worthIn(one, price)(one.fee) : ZERO;
+  !one.fee || (only && !only.includes(one.fee.where)) ? ZERO : isDollar(one.fee.asset) ? one.fee.amount : worthIn(one, price)(one.fee);
 /** What one move was worth in dollars, by what it was. Null where a price of that moment isn't known. */
 export function partsOf(one: Moved, price: PastIn['price'], only?: PastIn['only']): Parts | null {
-  const worth = worthIn(one, price);
-  const here = only ? one.legs.filter((leg) => only.includes(leg.where)) : one.legs;
   const fee = feeOf(one, price, only);
   if (fee === null) return null;
-  const parts = { ...NOTHING, trading: one.closed, funding: one.funding, fees: -fee };
+  const parts: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: one.closed, funding: one.funding, fees: -fee };
   if (one.kind === 'spot' || one.kind === 'perp' || one.kind === 'funding' || one.kind === 'swap' || one.kind === 'gas') return parts;
+  const worth = worthIn(one, price);
   let put = fee;
-  for (const leg of here) {
+  for (const leg of one.legs) {
+    if (only && !only.includes(leg.where)) continue;
     const value = worth(leg);
     if (value === null) return null;
     put = add(put, value);

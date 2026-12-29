@@ -95,7 +95,7 @@ import { clockTime, dayDate } from '../../base/shared';
 import { prices, TRADES_LATE, usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
-import { DeskEntry, DeskSeat, DeskSize, isSearchKey } from '../../base/desk-entry';
+import { DeskEntry, DeskSeat, DeskSize, isSearchKey, type SearchSelection } from '../../base/desk-entry';
 
 function modalLater<P extends object>(load: () => Promise<ComponentType<P>>) {
   return later<{ shut: () => void; props: P }>(
@@ -131,27 +131,44 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
     entry = useContext(DeskEntry),
     [words, type] = useState(first),
     [meant, mean] = useState(first),
-    field = useRef<HTMLInputElement>(null);
+    field = useRef<HTMLInputElement>(null),
+    opening = useRef<{ text: string; at: SearchSelection } | null>(null);
+  // Read the actual selection as the temporary search field leaves. It may have moved since the last letter.
+  const waiting = useCallback((el: HTMLInputElement | null) => {
+    const last = field.current;
+    if (last && last.selectionStart !== null && last.selectionEnd !== null)
+      opening.current = { text: last.value, at: [last.selectionStart, last.selectionEnd, last.selectionDirection ?? 'none'] };
+    field.current = el;
+  }, []);
   if (first !== meant) {
     mean(first);
     type(first);
   }
-  // By now the window has the keyboard, so nothing falls between the two.
-  useEffect(() => {
-    const held = entry?.words();
+  // Before the next key, hand over the selection along with the text, even if the final field is here already.
+  useLayoutEffect(() => {
+    if (!entry?.searching()) return;
+    if (entry.pasted()) reader.pasted.current = true;
+    const [from, to, direction = 'none'] = entry.selection(),
+      held = entry.words();
     if (!held) return;
-    // In the field at once: the next letter may come before React has drawn these.
-    if (field.current) field.current.value += held;
-    type((was) => (was === AGAIN ? '' : was) + held);
-  }, [entry]);
-  if (way.is) return createElement(way.is, { shut, props: { initial: words, ...reader } });
+    const el = field.current,
+      prefix = el?.value ?? (first === AGAIN ? '' : first),
+      text = prefix + held,
+      at: SearchSelection = [prefix.length + from, prefix.length + to, direction];
+    if (el) {
+      el.value = text;
+      el.setSelectionRange(...at);
+    } else opening.current = { text, at };
+    type(text);
+  }, [entry, first, reader]);
+  if (way.is) return createElement(way.is, { shut, props: { initial: words, opening, ...reader } });
   return (
     <Window title="Search" kind="ink" close={shut}>
       <div className="cmdPanel">
         <div className="inksearch">
           <Icon name="search" size={18} />
           <input
-            ref={field}
+            ref={waiting}
             role="combobox"
             aria-label="Search, trade or do anything"
             aria-expanded={false}
@@ -159,6 +176,8 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
             spellCheck={false}
             value={words === AGAIN ? '' : words}
             onChange={(e) => type(e.target.value)}
+            // What comes out of a chat is read as one idea, also when it came before the search itself.
+            onPaste={() => void (reader.pasted.current = true)}
           />
           <button onClick={shut} aria-label="Close search">
             <kbd>Esc</kbd>
@@ -850,9 +869,11 @@ function WorkspaceApp({
   // After the desk's own keys listen: whoever asked for the search before the desk stood gets it now, with every letter since.
   const entry = useContext(DeskEntry);
   useEffect(() => {
+    // The way around stands over it: what they typed is for the line that it opens (`ui/around/`), or for this one if it doesn't come.
+    if (under) return;
     if (entry?.searching()) popup('search');
     else entry?.cancel();
-  }, [entry, popup]);
+  }, [entry, popup, under]);
   // How the desk looks now, for the first moment of their next visit.
   const front = useRef(place.market);
   front.current = place.market;

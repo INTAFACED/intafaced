@@ -12,7 +12,7 @@ import { answered, owner, userId } from '../services';
 import { derive, has, perKey, type Store } from '../store';
 import { createAway } from './away';
 import { createMarkets, type MarketPart, type MarketReads } from './index';
-import { everySlice, usualDays } from './pasts';
+import { usualDays, usualSlices } from './pasts';
 import { createTodo, type TodoReads } from './todo';
 import { lastVisit } from './visit';
 
@@ -52,7 +52,7 @@ export function createDay({
       return has(past) ? { ...past, value: dailyBars(past.value) } : past;
     }),
   );
-  const pasts = { days: usualDays, slices: everySlice, candles, year };
+  const pasts = { days: usualDays, slices: usualSlices, candles, year };
   const part = createMarkets({ markets, quotes, prices, ...pasts, positions, trades, untold, sold, words, now: Date.now });
   const { away, start } = createAway({
     userId,

@@ -1,5 +1,6 @@
 /** What the search says where no row fits the words: a question about the person's own account gets its answer, everything else "No matches". */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { asksAhead } from '../../base/command/question-words.ts';
 import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
 import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
@@ -19,6 +20,8 @@ const NEVER: Live<never> = { read: () => LOADING, watch: () => () => undefined }
 /** Asked about everybody, the account would answer another question. */
 const OWN = /\b(i|my|me|mine|we|our)\b/i;
 const COSTS = /\b(fees?|funding)\b/i;
+/** What Home answers about one coin without telling what it made so far: what it will do, and what can be lost on it. */
+const COMING = /\b(will|gonna|going to|(can|could|might|would) (i|my [\w-]+( \w+)?) (still |\w+ly )?lose)\b/i;
 
 /** The account's own answer, the same as the rest of the app gives. Null: it has none to these words. */
 function answerOf(p: Plug, text: string): Told | null {
@@ -63,7 +66,7 @@ function Said({ told, children }: { told: NonNullable<ReturnType<typeof toldOf>>
   );
 }
 
-/** "Am I safe?": the same answer as on Home, in the same words. */
+/** "Am I safe?", "How much will I earn this week?": the same answer as on Home, in the same words. */
 function Safe({ asked, clear }: { asked: string; clear: () => void }) {
   const p = usePlug(),
     home = useHome();
@@ -212,8 +215,15 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
   useFeed<unknown>(p.rest?.answers ?? NEVER);
   const short = paidThen(p, asked),
     told = short ? short.told : answerOf(p, asked);
+  const late = asked.length >= 6 && OWN.test(asked) ? notHere(p) : null,
+    ahead = OWN.test(asked) && asksAhead(asked) && !asksTradeCost(asked);
+  // Nobody knows what is still to come, and Home says so. No sum of what was may stand there instead.
+  if (ahead && !told && !late) {
+    const answers = !COSTS.test(asked) && (!namedIn(p, asked).length || COMING.test(asked));
+    return answers ? <Safe asked={asked} clear={clear} /> : <NoMatches asked={asked} clear={clear} />;
+  }
   // One trade was asked for, and the account's own answer would be the sum of all of them in that coin.
-  if (lastNamed(p, asked) || dealNamed(p, asked)) return <MyTrades asked={asked} clear={clear} />;
+  if (!ahead && (lastNamed(p, asked) || dealNamed(p, asked))) return <MyTrades asked={asked} clear={clear} />;
   if (told)
     return (
       <div className="inkAnswer" role="status">
@@ -227,7 +237,6 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
       </div>
     );
   const costs = val(p.who.read())?.as === 'person' && COSTS.test(asked) && OWN.test(asked) && !namedIn(p, asked).length,
-    late = asked.length >= 6 && OWN.test(asked) ? notHere(p) : null,
     none = short && !short.told ? short : (late ?? (costs ? notPaid(p, asked) : null));
   if (none)
     return (

@@ -148,8 +148,8 @@ function noDuplicateModules(): Plugin {
   };
 }
 
-/** The first picture of the desk as one plain script: the page's head runs it before any file of the app is here (`src/app/boot.ts`). */
-export async function deskFrame(): Promise<string> {
+/** One of these as one plain script with a function of that name: the page's head runs it before any file of the app is here (`src/app/boot.ts`). */
+async function inHead(entry: string, name: string): Promise<string> {
   const built = await build({
     configFile: false,
     root: CUSTOMER_ROOT,
@@ -160,15 +160,18 @@ export async function deskFrame(): Promise<string> {
       write: false,
       minify: false,
       cssMinify: true,
-      lib: { entry: 'src/next/frame/first.ts', formats: ['iife'], name: 'deskFrame' },
+      lib: { entry, formats: ['iife'], name },
     },
   });
   const files = [built].flat().flatMap((one) => ('output' in one ? one.output : []));
   const [script] = files;
-  if (files.length !== 1 || script?.type !== 'chunk')
-    throw new Error(`The desk's frame is ${files.length} files. The head can run only one.`);
+  if (files.length !== 1 || script?.type !== 'chunk') throw new Error(`${name} is ${files.length} files. The head can run only one.`);
   return script.code;
 }
+/** The first picture of the desk. */
+export const deskFrame = (): Promise<string> => inHead('src/next/frame/first.ts', 'deskFrame');
+/** What holds the keys for its search. */
+export const deskKeys = (): Promise<string> => inHead('src/next/frame/keys.ts', 'deskKeys');
 
 export function walkAwayPage(env: Record<string, string | undefined>): Plugin {
   return ownPage(
@@ -191,7 +194,7 @@ export default defineConfig(({ mode }) => {
       noNodeBuiltins(),
       noAccountReader(),
       noDuplicateModules(),
-      pageBoot((script) => minifySync('boot.js', script).code, deskFrame),
+      pageBoot((script) => minifySync('boot.js', script).code, deskFrame, deskKeys),
       testBanner(env),
       hostDispatchReceipt(),
       walkAwayPage(env),

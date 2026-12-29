@@ -10,6 +10,58 @@ export const asksNext = (text: string): boolean =>
     text.trim(),
   );
 
+/** What a week can bring or cost, as a verb or by its name. A stop loss is an order, and no result. */
+const SUM = String.raw`(?:earn|make|lose|win|gain|pay|owe|cost|net|pocket|be (?:up|down|ahead|charged)|(?:end up|come out|finish) ahead|(?:end|finish|come out) (?:up|down)|break even|bring in|take home)`;
+const RESULT = String.raw`(?:profits?|profitable|pnl|p&l|gains?|(?<!stop[ -])loss(?:es)?|losing|earnings?|income|winnings|results?|returns?|fees?|funding|in the (?:green|red|black))\b`;
+const MAY = String.raw`(?:would|could|might|can|may|should|must)(?:n['’]t| not)?`;
+/** Asking to be shown a sum is no question about what it will be. */
+const SHOWN = String.raw`(?:see|check|know|view|show|look|find|read|ask|hear|tell|review|compare|download|export|(?:get|have) (?:my|the|an? (?:list|look|summary|overview|report|review|recap)))\b`;
+/** Between the two may stand who and how: "might [I realistically] make". "Can I see what I made?" only asks to be shown it, and "in May did I" names a month. */
+const BETWEEN = String.raw`(?:(?!(?:you|did)\b|${SHOWN}|(?<!\b(?:able|afford|expect|get|hope|likely|manage|stand|start) )to\b)[\w'’-]+ ){0,5}?`;
+/** "Can I end up profitable", "might my profit be": how it turns out. "Can I set a take profit?" only names one. */
+const TURNS = String.raw`(?:(?:be|become|book|end|end up|expect|finish|hit|reach|stay|turn) (?:[\w'’-]+ ){0,3}?${RESULT}|(?:i|we) (?:\w+ly |still |even )?profit\b|${RESULT} (?:still |even |possibly )?(?:be|become|come|cost|end|grow|look|reach|rise)\b)`;
+/** "How much will I earn this week?": what isn't there yet, whatever else the sentence says. */
+const AHEAD = new RegExp(
+  [
+    String.raw`\b(?:will|shall)\b(?! you\b)|\b(?:i|we|it|that)['’]ll\b|\bwon['’]t\b|\b(?:gonna|going to|about to|expect(?:ed)? to)\b`,
+    String.raw`\b${MAY} ${BETWEEN}(?:${SUM}\b|${TURNS})`,
+    String.raw`\b${MAY} (?!you\b)${BETWEEN}have (?:\w+ )?(?:earned|made|lost|won|paid)\b`,
+    String.raw`\b${MAY} (?:i|we)['’]ve\b`,
+    String.raw`\b(?:tomorrow|next (?:week|month|year)|predict\w*|forecast\w*)\b`,
+    String.raw`\b(?:werden?|wirst|wird|würden?|nächste\w* (?:woche|monat|jahr))\b`,
+    String.raw`\b(?:kann|könnten?|dürften?|sollten?) (?:ich|wir|mein\w*|es)\b.* (?:verdienen|gewinnen|machen|einnehmen|zahlen|bezahlen)\b`,
+    String.raw`\b(?:ich|wir)\b.* (?:verdienen|gewinnen|machen|einnehmen|zahlen|bezahlen) (?:kann|könnten?|dürften?|sollten?)\b`,
+  ].join('|'),
+  'i',
+);
+/** "What is my likely profit?", "How much do I stand to make?": a guess at a sum. With "did I" or "I made" beside it, it asks for the past after all. */
+const GUESS = new RegExp(
+  String.raw`\b(?:likely|likelihood|probabl[ey]|probability|potential(?:ly)?|possibl[ey]|realistic(?:ally)?|(?<!\b(?:than|as) (?:\w+ )?)expect(?:ed|ing|ation)?|projected|projection|estimated?|anticipate\w*|chances?|odds|hop(?:e|ing) to|stand to|on (?:track|course|pace)|(?:able|aim(?:ing)?|need|plan(?:ning)?|trying|want|set|bound|supposed) to (?!${SHOWN})|wahrscheinlich|voraussichtlich|vermutlich)\b`,
+  'i',
+);
+const OF_SUM = new RegExp(String.raw`\b(?:(?:${SUM}|making|earning|winning|paying|verdien\w*|gewinn\w*)\b|${RESULT})`, 'i');
+const WAS =
+  /\b(?:did|was|were|have i|have we|i['’]ve|(?:i|we|my [\w-]+) (?:\w+ )?(?:made|earned|lost|won|gained|paid|spent)|habe? ich|ich .*\b(?:verdient|gewonnen|verloren|gemacht|gezahlt|bezahlt))\b/i;
+const evenly = (text: string): string =>
+  text
+    .normalize('NFC')
+    .replace(/[,;:()–—]/g, ' ')
+    .replace(/\s+/g, ' ');
+/** A question about what is still to come. No sum of what was made or paid answers it. "Could you tell me what I made?" asks for the past. */
+export const asksAhead = (text: string): boolean => {
+  const t = evenly(text);
+  return AHEAD.test(t) || (GUESS.test(t) && OF_SUM.test(t) && !WAS.test(t));
+};
+const LEAVE = new RegExp(String.raw`\b${MAY} (?!(?:you|did)\b)`, 'i');
+const TO_SEE = new RegExp(String.raw`\b${MAY} (?:\w+ ){1,3}?${SHOWN}`, 'i');
+const SUPPOSED =
+  /(?<!\b(?:know|me|see|say|check|ask|wonder|wondering) )\bif\b|\b(?:targets?|goals?|outlook|prospects?|(?:best|worst)[ -]case|you think)\b/i;
+/** No sum of what was made or paid answers it: it asks for what comes, for what somebody may do ("Can I trade today?"), or for a case they suppose. */
+export const asksNoPast = (text: string): boolean => {
+  const t = evenly(text);
+  return asksAhead(text) || (!WAS.test(t) && ((LEAVE.test(t) && !TO_SEE.test(t)) || SUPPOSED.test(t) || GUESS.test(t)));
+};
+
 export type Intent =
   | 'safety'
   | 'sleep'
@@ -218,6 +270,8 @@ export function questionOf(text: string): Question | null {
     return null;
   const intent = RULES.find(([, re]) => re.test(t))?.[0];
   if (!intent) return de && asking ? q('unknown') : null;
+  // The screens say themselves that nobody knows it, and they say it in English.
+  if ((intent === 'result' || intent === 'fees' || intent === 'funding') && asksNoPast(text)) return de ? q('unknown') : null;
   if (
     /\b(?:buy|sell|long|short|withdraw|send|close|cancel|kaufen|verkaufen|schliessen)\b/.test(t) &&
     /\b(?:should we|recommend|if i|wenn ich|soll ich|sollte ich)\b/.test(t)

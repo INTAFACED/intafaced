@@ -15,7 +15,7 @@ import type { ToldReads } from '../live/rest/reads.ts';
 import { createSoldLine, createStopSold } from '../live/lines/sold.ts';
 import { createComing } from '../live/say/coming.ts';
 import * as whole from '../live/say/whole.ts';
-import type { Account, Change, Event, Known, Market, Plug, Position, Preview, Quote, Who } from '../plug.ts';
+import type { Account, Change, Event, Known, Market, Plug, Position, Preview, Quote, Trade, Who } from '../plug.ts';
 import type { Asset, MarketsPart } from '../plug/markets.ts';
 import type { Money, Results } from '../plug/money.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
@@ -685,6 +685,99 @@ test.each(['Home', 'desk', 'phone'])(
     expect(says()).not.toContain('What things cost here');
   },
 );
+
+// Catches: "Nobody can tell you that" for "how much would it cost me to trade", whose fees are known: a cost is no question about the future (#19961).
+test.each(['Home', 'desk', 'phone'])('on the %s what it would cost to trade is answered with the fees', async (screen) => {
+  withTrade();
+  const type = on(screen);
+  // the desk answers only what somebody asks about themselves
+  for (const text of ['how much would it cost me to trade', ...(screen === 'desk' ? [] : ['what would it cost to trade'])]) {
+    type(text);
+    await homeAnswers();
+    expect(says(), text).toContain('What things cost here');
+  }
+});
+
+// Catches: "Your trade lost $0.53 this week" for "How much am I likely to earn this week?", and "$7.25 in fees" for what the fees might be: a time that is
+// named says nothing about whether somebody asks for what was (#20017).
+test.each(['Home', 'desk', 'phone'])('on the %s no guess, wish or plan is answered with what was made or paid', async (screen) => {
+  withTrade();
+  const none = cell(known([])),
+    lost = partial<Trade>({ id: 'one', market: 'BTC-PERP', side: 'long', openedAt: monday - 3_600_000, closedAt: monday, result: '-0.53' });
+  plug = {
+    ...plug,
+    rest: answersFrom(
+      partial<ToldReads>({
+        who: plug.who,
+        positions: none,
+        account: cell<Account>(),
+        trades: cell(known([lost])),
+        untold: none,
+        day: cell<Change>(),
+        moves: none,
+        past: none,
+        paid,
+        events,
+        reach: NOW - 7 * DAY,
+        now: () => NOW,
+      }),
+      () => whole,
+    ),
+  };
+  const type = on(screen);
+  act(arrives);
+  await homeAnswers();
+  for (const text of [
+    'How much am I likely to earn this week?',
+    'How much could I potentially earn this week?',
+    'How much might I realistically make this week?',
+    'Can I end up profitable this week?',
+    'How much could I, realistically, make this week?',
+    'How much do I stand to make this week?',
+    'What is my expected profit this week?',
+    'What’s my profit goal this week?',
+    'What do I earn this week if I trade more?',
+    'Can my account grow this week?',
+    'What should I buy this week?',
+    'How much might I realistically pay in fees this week?',
+    'What are my likely fees this week?',
+    'How much am I likely to make on BTC this week?',
+  ]) {
+    type(text);
+    await homeAnswers();
+    expect(says(), text).not.toMatch(/0\.53|7\.25|12\.50|Your trade|You (?:made|lost|paid)|in fees/);
+    expect(says(), text).not.toBe('');
+  }
+  type('How much am I likely to earn this week?');
+  await homeAnswers();
+  expect(says()).toContain('Nobody can tell you that');
+  // what can be lost is known from the open trades, with "realistically" in it too, and a trade's fees are quoted as before
+  for (const [text, answer] of [
+    ['How much might I realistically lose this week?', 'no auto-sell'],
+    ['How much can I lose?', 'no auto-sell'],
+    ['How much can my BTC lose?', 'no auto-sell'],
+    ['What could my BTC trade lose this week?', 'no auto-sell'],
+    ['How much would a trade cost me?', 'What things cost here'],
+  ] as const) {
+    type(text);
+    await homeAnswers();
+    expect(says(), text).toContain(answer);
+  }
+  for (const text of ['How much did I pay in fees this week?', 'Can I see what I paid in fees this week?']) {
+    type(text);
+    expect(says(), text).toContain('in fees');
+    expect(says(), text).toMatch(/7\.25|12\.50/);
+  }
+  // Home and the phone tell a week from the change of everything, the desk from the trades that ended
+  for (const text of [
+    'What did I earn this week?',
+    'Could you tell me what I made this week?',
+    'Will you tell me how much I made this week?',
+  ]) {
+    type(text);
+    expect(says(), text).toMatch(/0\.53|12\.50/);
+  }
+});
 
 // Catches: "what would a $5,000 trade cost me" answered with what $1,000 costs, or one size named beside another one's fee (#19855).
 test.each(['Home', 'desk', 'phone'])('on the %s a trade costs what the preview says for the size that was typed', async (screen) => {
