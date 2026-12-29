@@ -192,11 +192,12 @@ const UP =
 /** A word as it sounds: "dotsch" is doge, and dash is neither. */
 const sound = (word: string): string =>
   word
+    .replace(/ß/g, 's')
     .replace(/tsch|dsch|sch|sh|dge|dg|g(?=[eiy])|j|ch(?=[eiy])/g, 'S')
     .replace(/ph|v|w/g, 'f')
     .replace(/ck|c|q/g, 'k')
     .replace(/h|e$/g, '')
-    .replace(/ie|ee|y/g, 'i')
+    .replace(/ie|ee|ei|y/g, 'i')
     .replace(/z/g, 's')
     .replace(/(.)\1+/g, '$1');
 
@@ -266,8 +267,8 @@ export function wordsOf(written: string, names: readonly string[] = []): Words {
           (n.length > 2 && w.startsWith(n)) ||
           (n.length > 3 && w.includes(n)) ||
           (n.length > 3 && w.length > 3 && sound(w) === sound(n)) ||
-          // "Pallentier", "pal and tier".
-          (n.length > 7 && w.length > 6 && apart(sound(w), sound(n), 1) <= 1) ||
+          // "Pallentier", "pal and tier", "naß deck".
+          (n.length > 5 && w.length > 6 && apart(sound(w), sound(n), 1) <= 1) ||
           (most > 0 && w.length > 2 && apart(w, n, most) <= most),
       );
     },

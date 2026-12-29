@@ -198,7 +198,8 @@ export function parseGermanCompound(raw: string): string | null {
       const pre = cur.slice(0, hIdx);
       // Supports 1..19 before "hundert" ("einhundert" = 100, "fünfzehnhundertzehn" = 1510, "neunzehnhundert" = 1900)!
       const hMult = pre === '' || pre === 'ein' || pre === 'eins' ? 1 : parseSub100(pre);
-      if (hMult === null || hMult < 1 || hMult > 19) return null;
+      // "Achtunddreißighundert".
+      if (hMult === null || hMult < 1 || hMult > 99) return null;
       val += BigInt(hMult) * 100n;
       cur = cur.slice(hIdx + 7);
       if (cur.startsWith('und')) cur = cur.slice(3);

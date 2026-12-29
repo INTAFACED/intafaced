@@ -2323,7 +2323,7 @@ Aave @ glass trade → +3.12%
 Aave @ phone coin → 148.70 | +3.12%
 Aave @ phone home → 148.70 | +3.12%
 Aave, the coin itself → 148.70 | +3.12%
-Add # of margin to your SOL short. The exchange then closes it by forc → $50 169.98 167.86
+Add # of margin to your SOL short. The exchange then closes it by forc → $50 169.98 167.86 23 7×
 After reserve → $7,011.11
 Alert → 52,000 | 46,900 | 160.00 | 2,900.0 | 130.00
 Alert not sure if saved: ETH → 3,400.0 | 8.7%
@@ -4565,7 +4565,7 @@ Aave @ phone home → 0.3% | 148.70 | +3.12%
 Aave @ phone money → 0.3%
 Aave @ phone place → 0.31 | $46.10 | +3.12%
 Aave @ phone worth → 0.3%
-Add # of margin to your SOL long. The exchange then closes it by force → $50 169.98 167.86
+Add # of margin to your SOL long. The exchange then closes it by force → $50 169.98 167.86 30 5×
 Alert · SOL rose to # → 149.50
 All it costs, fees included → $0.05
 All of it now → +$329.61

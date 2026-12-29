@@ -130,6 +130,9 @@ const NOBODYS =
   /\b(?:\d+|x|dollars?|dollar\w*|usd\w*|bucks|with|for|put|in|into|on|at|a|an|the|of|mit|fur|rein|auf|setz\w*|steck\w*|von|die|den|das|um|hundred|thousand|hundert|tausend|und|and|times|fach|leverage|hebel|long|short|buy|kauf\w*)\b/g;
 /** They say that it goes in as their own money, and isn't the whole trade. */
 const AS_MARGIN = /\b(?:margin\w*|marge\w*|einsatz\w*|eigen\w*|collateral|own money|my own)\b/;
+/** Money put on something: these say nothing of up or down. "In two minutes" doesn't either. */
+const ONTO =
+  /\b(?:i d like|would like|want|have|own|put|stick|throw|drop|chuck|toss|spend|get|in|into|will|mocht\w*|hatt\w*|gern\w*|setz\w*|tu\w*|hau\w*|pack\w*|steck\w*|leg\w*|gib|nehm\w*|nimm)\b/g;
 /** More of the same. */
 const MORE = /\b(?:more|another|new|add\w*|extra|mehr|noch|neue\w*|weitere\w*|nach\w*|dazu)\b/;
 /** Words that point at something of their own, and at what stands on the screen. */
@@ -466,8 +469,10 @@ function sized(r: Reading, o: SayOrder, v: Amount): void {
     callsOf((name.perp ?? name.coin)!).some((c) =>
       [' ', ' of my ', ' von meine[nmr]? '].some((x) => new RegExp(`^${x}${plain(c)} `).test(after)),
     ) &&
-    // "Long 3k sol" with 15,000 free are dollars: so many pieces can't be paid.
-    (o.do !== 'open' || payable(r, o, name, v))
+    // "Long 3k sol" with 15,000 free are dollars: so many pieces can't be paid, and nobody counts them in thousands.
+    (o.do !== 'open' ||
+      !words.told.some((x) => x.means.includes(v) && /^[\d.,]+ ?k\b/i.test(words.bare.slice(x.at))) ||
+      payable(r, o, name, v))
   )
     ask(...dollarsOrPieces(v, name.name));
 }
@@ -545,14 +550,29 @@ function level(
     },
     dollars = /^(?:loss|gain|profit)\s+(.+)$/.exec(t);
   if (dollars) {
-    const lost = toldOnly(r, dollars[1]) ?? ask(say);
-    const bare = at.units && at.units > ZERO ? away(div(lost, at.units, 'floor')) : ask('How much do you want to put in?');
-    // The price alone comes to that much there. The fees and a worse fill belong to it too.
-    const { look } = r.s,
+    const lost = toldOnly(r, dollars[1]) ?? ask(say),
+      { look } = r.s,
       { reached } = at,
       { previewAt } = look,
-      engine = reached === undefined ? look : previewAt && { ...look, preview: (d: Draft) => previewAt(d, at.market.id, reached) };
-    return (at.aim && engine && levelFor(engine, at.market, { at: parse(bare), up: at.dir === 1, sum: lost, what, aim: at.aim })) || bare;
+      // "So that fifty dollars of profit stay": a stop on the far side of where they got in. Only an open trade has one, and no target loses money.
+      keeps = what === 'stop' && !t.startsWith('loss');
+    if ((keeps && at.entry === null) || (what === 'target' && t.startsWith('loss'))) ask(say);
+    const by = at.units && at.units > ZERO ? div(lost, at.units, 'floor') : ask('How much do you want to put in?'),
+      bare = keeps ? text(toStep(at.market, at.from + BigInt(at.dir) * by)) : away(by),
+      // The price alone comes to that much there. The fees and a worse fill belong to it too.
+      engine = reached === undefined ? look : previewAt && { ...look, preview: (d: Draft) => previewAt(d, at.market.id, reached) },
+      price =
+        (at.aim &&
+          engine &&
+          levelFor(engine, at.market, { at: parse(bare), up: at.dir === 1, sum: keeps ? -lost : lost, what, aim: at.aim })) ||
+        bare,
+      mark = at.entry === null ? null : look.mark(at.market.id);
+    // Where the price has gone past it already, it would sell at once.
+    if (mark !== null && (parse(price) - mark) * BigInt(way) <= ZERO)
+      ask(
+        `The ${what} would have to stand at ${num(parse(price))}, and ${at.market.base} is at ${num(mark)}, so it would close at once. Where should it be?`,
+      );
+    return price;
   }
   const ofMargin = /^(.+?)\s*%\s*of margin$/.exec(t);
   if (ofMargin) {
@@ -745,11 +765,22 @@ function opens(r: Reading, o: SayOrder): HeardOrder[] {
       !words.down &&
       !(coin && COINS.test(words.said)) &&
       !(OTHER_WAY.test(words.said) && was.length > 0 && was.every((e) => e.side !== side)) &&
-      !(has?.dir === dir && THEIRS.test(words.said)) &&
+      !(has?.dir === dir && (THEIRS.test(words.said) || MORE.test(words.said))) &&
       // A price said for the stop or the target stands on the right side for one way only, and that is checked below.
       ![o.stop, o.target].some((x) => /^\d+(?:\.\d+)?$/.test(x ?? ''))
     )
       upOrDown();
+    // "I want 500 dollars on meta with 5x": a bet, and nobody said on which side.
+    if (
+      !coin &&
+      has?.dir !== dir &&
+      callsOf(m).some((c) => new RegExp(` (?:on|auf) (?:the |den |die |das |some )?${plain(c)} `).test(` ${words.said} `)) &&
+      !/\b(?:up|auf) (?:from|above|over|uber)\b/.test(words.said) &&
+      ![o.stop, o.target].some((x) => /^\d+(?:\.\d+)?$/.test(x ?? ''))
+    ) {
+      const left = wordsOf(words.said.replace(ONTO, ' '));
+      if (!left.up && !left.down) upOrDown();
+    }
     const told =
         o.leverage === 'max' && m.maxLeverage !== null && MOST.test(words.said) ? parse(String(m.maxLeverage)) : toldOnly(r, o.leverage),
       // A coin runs at none, however they put it: "just the coin, no borrowing".
@@ -1126,7 +1157,11 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
       // "The s&p stop" with a trade there and an order that waits with a stop of its own.
       for (const { p, n } of all)
         for (const key of ['stop', 'target'] as const) {
-          const own = o[key] !== undefined && p![key] ? waiting(s).find((x) => x.market === p!.market && opening(x) && x[key]) : undefined;
+          // Where they got in, and what it made, there is for the open one only.
+          const own =
+            o[key] !== undefined && !/entry|even|loss|gain|profit/i.test(o[key]) && p![key]
+              ? waiting(s).find((x) => x.market === p!.market && opening(x) && x[key])
+              : undefined;
           if (own && !TRADED.test(r.words.said) && !r.all.some((x) => x !== o && x.markets?.includes(n.name)))
             ask(
               `The ${key} of your open ${n.name} trade at ${num(p![key]!.price)}, or of the order that waits at ${num(parse(own.price!))}?`,

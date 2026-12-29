@@ -623,8 +623,9 @@ it('asks nothing that the words and the account settle', () => {
     'buy LINK-USDC $200',
   ]);
   expect(lines('half of it, buy me two hundred bucks of link', link({ size: '200', size_is: 'position' }))).toBe('ask');
-  // 3,000 ether are 4.7 million, 3 of them can be had at 5x.
-  expect(lines('long 3000 eth', buy({ size: '3000', size_is: 'position' }))).toEqual(['long ETH-PERP $3000']);
+  // 3,000 ether are 4.7 million, 3 of them can be had at 5x. Nobody counts them in thousands, but somebody may have said the wrong number.
+  expect(lines('long 3k eth', buy({ size: '3000', size_is: 'position' }))).toEqual(['long ETH-PERP $3000']);
+  expect(lines('long 3000 eth', buy({ size: '3000', size_is: 'position' }))).toBe('ask');
   expect(lines('long 3 eth', buy({ size: '3', size_is: 'position' }))).toBe('ask');
   const btc = (more: Partial<SayOrder>): SayOrder => buy({ markets: ['BTC'], ...more });
   expect(lines('long 200 dollars of btc, max leverage', btc({ size: '200', size_is: 'position', leverage: 'max' }))).toEqual([
@@ -753,6 +754,9 @@ it('asks whose stop it is, and hears glued and split words', () => {
     orders: [{ line: 'ETH-PERP stop 1450' }],
   });
   expect(lines('setz den ether stop mal auf 1450', stop)).toEqual(['ETH-PERP stop 1450']);
+  expect(said('setz den ether stop auf meinen einstieg', { ...stop, stop: 'entry' })).not.toMatchObject({
+    replies: ['of the open trade', 'of the waiting order'],
+  });
 
   const aapl = (more: Partial<SayOrder>): SayOrder => buy({ markets: ['AAPL'], ...more });
   expect(lines('go long on apple for fifteen hundred four x', aapl({ size: '1500', size_is: 'position', leverage: '4' }))).toEqual([
@@ -787,4 +791,51 @@ it('asks whose stop it is, and hears glued and split words', () => {
       aside: [],
     });
   expect(how).toMatchObject({ is: 'ask', say: 'Wie viele LINK willst du verkaufen?' });
+});
+
+// Catches: a side nobody said, taken from "want" and from "in two minutes", and a question which stop is meant where only one trade has an entry.
+it('takes no side from words that say none', () => {
+  const btc = (more: Partial<SayOrder>): SayOrder => buy({ markets: ['BTC'], size: '500', size_is: 'position', ...more });
+  expect(lines('i want 500 dollars on bitcoin with 5x, gotta be back in two minutes', btc({ leverage: '5' }))).toBe('ask');
+  expect(lines('setz mal 500 dollar auf bitcoin', btc({}))).toBe('ask');
+  expect(lines('put 500 dollars into bitcoin with 5x', btc({ leverage: '5' }))).toEqual(['long BTC-PERP $500 5x']);
+  expect(lines('put 500 dollars on bitcoin going up', btc({}))).toEqual(['long BTC-PERP $500']);
+  expect(lines('500 dollar short auf bitcoin', btc({ side: 'short' }))).toEqual(['short BTC-PERP $500']);
+  expect(lines('whack another five hundred on that ether I have got running', buy({ size: '500', size_is: 'position' }))).toEqual([
+    'long ETH-PERP $500',
+  ]);
+  expect(lines('hol mir mal three hundred ethereum for the road', buy({ what: 'coin', size: '300', size_is: 'position' }))).toBe('ask');
+  expect(lines('beim ether setz das ziel auf achtzehnhundert', { do: 'protect', markets: ['ETH'], target: '1800' })).toEqual([
+    'ETH-PERP target 1800',
+  ]);
+  expect(lines('beim ether setz das ziel auf einundzwanzighundert', { do: 'protect', markets: ['ETH'], target: '2100' })).toEqual([
+    'ETH-PERP target 2100',
+  ]);
+  expect(wordsOf('short auf naß deck').names('Nasdaq') && wordsOf('dollar heip kaufen').names('Hype')).toBe(true);
+  expect(wordsOf('ein stück silber').names('Litecoin')).toBe(false);
+});
+
+// Catches: "so that fifty dollars of profit stay" as a stop that loses fifty.
+it('keeps a profit with a stop above where they got in, and only where the price is beyond it', () => {
+  // A long of 2 at 1500, and the price is 1580: 160 ahead.
+  const ahead: Seen = {
+      ...SEEN,
+      mine: { ...SEEN.mine, pos: [{ ...SEEN.mine.pos[0]!, size: parse('2'), cost: parse('3000') }] },
+    },
+    said = (text: string, stop: string) => {
+      const h = heardOf(
+        ahead,
+        factsOf(ahead, text, null, new Map()),
+        text,
+        null,
+        read({ do: 'protect', markets: ['ETH'], what: 'trade', stop }),
+      );
+      return h.is === 'orders' ? h.orders[0]!.line : h.is;
+    };
+  expect(said('setz den ether stop so dass mir fünfzig dollar gewinn bleiben', 'gain 50')).toBe('ETH-PERP stop 1525');
+  expect(said('ether stop so that i lose fifty dollars at most', 'loss 50')).toBe('ETH-PERP stop 1475');
+  expect(said('setz den ether stop so dass mir 200 dollar gewinn bleiben', 'gain 200')).toBe('ask');
+  expect(lines('long ether 200 dollar, stop bei fünfzig dollar gewinn', buy({ size: '200', size_is: 'position', stop: 'gain 50' }))).toBe(
+    'ask',
+  );
 });

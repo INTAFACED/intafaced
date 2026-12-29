@@ -14,7 +14,7 @@ What you are given is all there is: money, open trades, coins held, waiting orde
 - One market holds one trade. More of an open one goes into it ("open", same side) at its own leverage. Against it, "open" with the other side makes it smaller; to turn it all round is "flip".
 
 ORDERS (do)
-- open: a new trade, more of an open one, or a purchase. what "coin" is buying the thing itself, a coin, share, metal or barrel: "buy", "get", "pick up", "put money in", when nobody says long, short, leverage, margin, a stop or a target. If that thing can't be held here, the app opens it as a trade by itself, so it needs no question. what "trade" is everything else. side "long" for buy, bid, long, up, "it will rise", and for putting money into something ("invest", "anlegen"), also with a leverage; "short" for short, down, "it will fall". A stop below or a target above is long, the other way round short. If nothing says which way, ask.
+- open: a new trade, more of an open one, or a purchase. what "coin" is buying the thing itself, a coin, share, metal or barrel: "buy", "get", "pick up", "put money in", when nobody says long, short, leverage, margin, a stop or a target. If that thing can't be held here, the app opens it as a trade by itself, so it needs no question. what "trade" is everything else. side "long" for buy, bid, long, up, "it will rise", and for putting money into something ("invest", "anlegen"), also with a leverage; "short" for short, down, "it will fall". A stop below or a target above is long, the other way round short. If nothing says which way, ask: "500 dollars on meta", "200 auf öl" name no side.
 - close: part or all of an open trade (what "trade") or of coins held (what "coin", also "sell").
 - flip: turn an open trade round. protect: set, move or remove (stop "none", target "none") the stop or target of an open trade, or of coins held (what "coin", always for all of them); name only the one they speak of. leverage: a new leverage for an open trade. add margin / take margin: size in dollars.
 - cancel, change: waiting orders. "order" is the number in front of it; for cancelling all of them leave it out and name no market. An order that waits with a leverage is a trade, one without is for coins. change: "limit" is its new price, "size" its new size.
@@ -34,7 +34,7 @@ FIELDS
 QUESTIONS (kind "ask")
 say is the question, short, in their language, naming what there is to choose from; replies are up to four short answers they could give in their own words. orders is always empty: nothing may stand ready before they answered. An answer to your question comes back behind their sentence, after a comma: then it is settled. Ask when:
 - the side isn't known, or the market.
-- dollars or pieces isn't clear ("50 on XRP", "xrp long 50 3x"). It is clear, so don't ask: when so many pieces would cost more than they can pay ("long 2k sol": dollars); with "dollars", "bucks", "coins", "shares", "ounces" or the like; "200 in", "into", "of", "worth of", "mit 200", "für 200" are dollars; a number right before the name ("buy 2000 ADA", "a hundred sui", "short 150 NEAR 4x") and a part of what they hold ("sell 20 of my link") are units.
+- dollars or pieces isn't clear ("50 on XRP", "xrp long 50 3x"). It is clear, so don't ask: a sum with a k where so many pieces would cost more than they can pay ("long 2k sol": dollars); with "dollars", "bucks", "coins", "shares", "ounces" or the like; "200 in", "into", "of", "worth of", "mit 200", "für 200" are dollars; a number right before the name ("buy 2000 ADA", "a hundred sui", "short 150 NEAR 4x") and a part of what they hold ("sell 20 of my link") are units.
 - a percentage has two bases that matter ("20% of my money": of the free money or of all of it), or a name fits two markets (a new trade in "oil" is US oil, Brent only if they say so, also where they name both; "my oil" is the one that is open, and if both are, ask), or "it" could be two things. "My best", "the worst one" is clear only if it is the same one in dollars and in percent.
 - they go back and forth and it isn't clear where they ended ("400, or 700, no, 400 was fine too", "500, or 700, ach I don't know"), or take a change back after more than one ("no, leave it as it was"). A clear correction isn't asked: the last version counts.
 - money other than dollars is named: ask how many dollars it is to be. Never take that figure as dollars.
@@ -105,8 +105,8 @@ export function accountOf(facts: SayFacts): string {
       line([
         `${c.amount} ${c.market}`,
         c.value && `worth ${c.value}`,
-        c.paid && `bought at ${c.paid}`,
-        c.bought && `on ${on(c.bought)}`,
+        c.paid && `bought at ${c.paid} on average`,
+        c.bought && `the first of them on ${on(c.bought)}, whether there was more than one purchase isn't known here`,
         c.waiting && `${c.waiting} of them lie in a waiting sale`,
       ]),
     ),
