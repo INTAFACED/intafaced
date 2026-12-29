@@ -13,9 +13,16 @@ export const atTarget = (v: Preview | null | undefined): Dec | null => v?.aheadI
 /** The same where it counts from the price of now. Null: the trade isn't open yet, or nobody knows. A screen always says "from now" beside it. */
 export const aheadAt = (v: Preview | null | undefined, what: 'stop' | 'target'): Dec | null =>
   (what === 'stop' ? v?.aheadIfStop : v?.aheadIfTarget) ?? null;
+/** The open part's entry costs belong in this display, never in a projection measured from now. */
+export function entryAt(v: Preview | null | undefined, what: 'stop' | 'target'): Dec | null {
+  if (!v) return null;
+  const rest = what === 'stop' ? v.restIfStop : v.restIfTarget;
+  if (rest === undefined) return (what === 'stop' ? v.ifStop : v.ifTarget) ?? null;
+  return rest === null || v.carriedByRest == null ? null : sub(rest, v.carriedByRest);
+}
 /** The same trade there, counted from where it began, for the line under `aheadAt`: once a part was closed, what is left of it. Null: there is nothing new to say, or nobody can read how it began. */
 export const sinceAt = (v: Preview | null | undefined, what: 'stop' | 'target'): Dec | null =>
-  aheadAt(v, what) === null ? null : ((what === 'stop' ? (v?.restIfStop ?? v?.ifStop) : (v?.restIfTarget ?? v?.ifTarget)) ?? null);
+  aheadAt(v, what) === null ? null : entryAt(v, what);
 
 /**
  * What the whole position makes at its stop from the price of now, once this is through: for the lists that say "from now" over every trade. An order that
