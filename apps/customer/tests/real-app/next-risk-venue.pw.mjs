@@ -120,9 +120,12 @@ test('J-derivatives-34 #1 and #3 the reviewed loss buys the right number of lots
   const free = toUnits(START) - taken;
   const equity = toUnits(START) - lossAtMark - fees;
   const after = async (name) => (await details(name)).at(-1);
-  await expect.poll(() => after('Available'), wait).toBe(round(free, cent));
-  await expect.poll(() => after('Equity'), wait).toBe(round(equity, cent));
-  await expect.poll(() => after('Set aside'), wait).toBe(round(equity - free, cent));
+  // Show only whole cents that can be used. The displayed total is the sum of those cents and the rounded position.
+  const available = (free / cent) * cent;
+  const aside = round(equity - free, cent);
+  await expect.poll(() => after('Available'), wait).toBe(available);
+  await expect.poll(() => after('Set aside'), wait).toBe(aside);
+  await expect.poll(() => after('Equity'), wait).toBe(available + aside);
   expect((await after('Available')) + (await after('Set aside'))).toBe(await after('Equity'));
   // An ETH liquidation in the thousands is displayed to five significant digits.
   expect(toUnits(liquidationPrice.value)).toBeGreaterThanOrEqual(toUnits('1000'));
