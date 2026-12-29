@@ -1,4 +1,4 @@
-const NAME = 'dev1', PEOPLE = 1, MINUTES = 3;
+const NAME = 'devx', PEOPLE = 1, MINUTES = 0, SECOND = null;
 const PUB = `-----BEGIN PUBLIC KEY-----
 MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAmqigUVecGHaG30gngKwF
 TnCgQOLOtRNxxCgFhkCJlgPPjrFczPXqaRf09nsrV/mbHV6O+Aw3F/Zq7faRuaKX
@@ -104,17 +104,20 @@ const DONE = /^Receipt$|Trade filled|Position closed|Position reduced|did reach 
 const WAIT = /no answer yet|^Unconfirmed|asking the exchange|^Sending|^Checking the order|How it stands now is being checked/im;
 const words = async (p) => (await p.evaluate(() => document.body.innerText).catch(() => '')) ?? '';
 /** What is new on the screen since before the press, line by line. */
-const fresh = (now, was) => { const old = new Map(); for (const l of was.split('\n')) old.set(l.trim(), (old.get(l.trim()) ?? 0) + 1); return now.split('\n').map((l) => l.trim()).filter((l) => { const n = old.get(l) ?? 0; if (n > 0) { old.set(l, n - 1); return false; } return l; }).join('\n'); };
-const believes = (text) => (WAIT.test(text) ? 'unsure' : DENY.test(text) ? (DONE.test(text) ? 'both' : 'not done') : DONE.test(text) ? 'done' : 'no words');
+const fresh = (now, was) => { const old = new Map(); for (const l of was.split('\n')) old.set(l.trim(), (old.get(l.trim()) ?? 0) + 1); return now.split('\n').map((l) => l.trim()).filter((l) => l && !/^[\d.,$%+−-]+$/.test(l)).filter((l) => { const n = old.get(l) ?? 0; if (n > 0) { old.set(l, n - 1); return false; } return l; }).join('\n'); };
+const believes = (text) => (WAIT.test(text) ? 'unsure' : /Your order has not been sent|You can send it again|never reached the exchange/i.test(text) && !/Your order did reach|did reach the exchange and/i.test(text) ? 'not done' : DENY.test(text) ? (DONE.test(text) ? 'both' : 'not done') : DONE.test(text) ? 'done' : 'no words');
 
 const rows = async (p) => { const out = {}; for (const [k, f] of [['pos', front.positionsShown], ['ord', front.ordersShown], ['acc', front.accountShown]]) out[k] = await kit.within(6000, f(p), 'late').catch((e) => 'ERR ' + kit.why(e).slice(0, 90)); return out; };
 const same = (r, now) => { if (r.pos !== 'none' && !Array.isArray(r.pos)) return false; const a = (r.pos === 'none' ? [] : r.pos).map((x) => `${x.market} ${x.side} ${Number(x.size)}`).sort().join('|'); const b = now.pos.map((x) => `${x[0]} ${x[1]} ${Number(x[2])}`).sort().join('|'); return a === b; };
 
+/** The first person's own sign-in is kept by the machine: their second window opens through it. */
+const secondOf = async (me) => (me.i === 0 ? (SECOND === 'phone' ? await home('phone') : null) : await kit.sameAt(SECOND, me.w.t, me.who));
 /** People stay open between two steps. */
 const people = (globalThis.x10people ??= []);
 const COINS = Object.keys(PRICES);
 const setUp = async (n) => {
-  if (people.length) return; const all = await Promise.all(Array.from({ length: n }, async (_, i) => { const me = i ? await kit.another('laptop', 'p' + i) : t; const w = await window_(me, 'A'); return { i, w, who: me.who ?? null, user: i ? me.user : user, coins: COINS.filter((_c, k) => k % n === i), at: 0 }; }));
+  if (people.length) return; let all = await Promise.all(Array.from({ length: n }, async (_, i) => { const me = i ? await kit.another('laptop', 'p' + i) : t; const w = await window_(me, 'A'); return { i, w, who: me.who ?? null, user: i ? me.user : user, coins: COINS.filter((_c, k) => k % n === i), at: 0 }; }));
+  if (SECOND) await Promise.all(all.map(async (me) => { me.d = await secondOf(me); if (!me.d) return; me.w2 = await window_(me.d, 'B'); if (SECOND === 'laptop') await kit.allowTrading(me.d).catch((e) => print('second allow ' + kit.why(e).slice(0, 200))); }));
   people.push(...all);
 };
 const keep = (name, value) => { const key = crypto.randomBytes(32), iv = crypto.randomBytes(12); const c = crypto.createCipheriv('aes-256-gcm', key, iv); const body = Buffer.concat([c.update(zlib.brotliCompressSync(Buffer.from(JSON.stringify(value)), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_LGWIN]: 22 } })), c.final()]); const k = crypto.publicEncrypt({ key: PUB, oaepHash: 'sha256' }, key); fs.writeFileSync(`/tmp/${name}.txt`, [k, iv, c.getAuthTag(), body].map((x) => x.toString('base64')).join('.')); };
@@ -181,7 +184,64 @@ const journey = async (me, s) => {
   finally { for (const x of traps) await x.off(); if (other) await other.close().catch(() => {}); poll.on = false; await polling; rec.ms = Date.now() - rec.at; w.frames = null; }
   return rec;
 };
-const moneyJourney = null;
+const holdOf = (p, name) => p.getByRole('button', { name }).filter({ visible: true }).last();
+const MAY = /Not (?:sent|moved)|Nothing (?:has )?left|didn.t send|turned it down|came back|can’t be reached|Try again/i, ON = /on its way|Should arrive|Arrived|Moving [\d.]|Moved [\d.]|Moved to|It left trading|Your wallet sent it|is asked to send|being asked|has no answer|no answer/i;
+/** Money between trading and their own wallet, cut at one step. */
+const moneyJourney = async (me, s) => {
+  const rec = { id: s.id, s, at: Date.now(), notes: [] }; const w = me.w, T = w.t, p = T.page; w.frames = rec.frames = []; const mk = (x) => rec.notes.push([Date.now(), x]); const out = s.a.do === 'out'; let q = p, tr = null;
+  const poll = { on: true, all: (rec.truth = []) }; let last = ''; const polling = (async () => { while (poll.on) { const v = await truthOf(me.user).catch(() => null); if (v) { const { t0, t1, ...x } = v; const k = JSON.stringify(x); if (k !== last) { last = k; poll.all.push(v); } else if (poll.all.length) poll.all.at(-1).till = t1; } await kit.wait(220); } })();
+  try {
+    if (!out && BigInt((await chain(me.user)).usd) < BigInt(Math.round(s.a.amount * 1e6))) { await T.out(s.a.amount * 3 + 1); for (let i = 0; i < 60 && BigInt((await chain(me.user)).usd) < BigInt(Math.round(s.a.amount * 1e6)); i++) await kit.wait(500); }
+    await p.goto(kit.PUBLIC + '/money'); await settle(p); rec.before = await truthOf(me.user);
+    rec.review = String(await (out ? T.out(s.a.amount, { send: false }) : T.back(s.a.amount, { send: false }))).slice(0, 900); const was = await words(p);
+    if (s.fault) tr = await trap(p, s.fault);
+    if (s.back === 'offline before') await net(p, true);
+    mk('press'); const h = holdOf(p, /^Hold to (withdraw|move)/); const pressed = h.click({ delay: 1300, timeout: 6000 }).then(() => 'pressed', (e) => 'not pressable: ' + kit.why(e).slice(0, 100));
+    rec.pressed = await pressed; if (s.fault) { rec.hit = await tr.there; await tr.go(); } else await kit.wait(s.gap ?? 0); mk('gone ' + s.back);
+    if (s.back === 'offline before') { await kit.wait(1500); await net(p, false); }
+    if (s.back === 'reload') await p.reload().catch(() => {}); else if (ROOM[s.back]) await p.goto(kit.PUBLIC + ROOM[s.back]); else if (s.back === 'sleep') { await life(p, 'frozen'); await kit.wait(2500); await life(p, 'active'); } else if (s.back === 'offline') { await net(p, true); await kit.wait(2500); await net(p, false); }
+    else if (s.back === 'new tab') { q = await tab(w); await p.goto('about:blank'); await q.goto(kit.PUBLIC + '/money'); } else if (s.back === 'desk') await p.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
+    mk('looks'); const text = await quiet(q, 5000); const st = await truthOf(me.user); rec.sees = { at: Date.now(), path: new URL(q.url()).pathname, fresh: fresh(text, was).slice(0, 2600), room: text.slice(0, 5000), truth: st };
+    // They look at Money for a while: what is on its way comes in about ten seconds.
+    if (new URL(q.url()).pathname !== '/money') { await q.goto(kit.PUBLIC + '/money'); await settle(q); }
+    const gone = (v) => Math.round(Number(rec.before.free) * 1e6 - Number(v.free) * 1e6) / 1e6; const wallet = (v) => (Number(v.usd) - Number(rec.before.usd)) / 1e6;
+    const over = (v) => (out ? wallet(v) > 0 : gone(v) < 0); let v; for (let i = 0; i < 28; i++) { v = await truthOf(me.user); if (over(v) || (i > 5 && gone(v) === 0 && wallet(v) === 0)) break; await kit.wait(500); }
+    await kit.wait(2200); const then = await words(q); v = await truthOf(me.user); rec.later = { at: Date.now(), room: then.slice(0, 5000), truth: v };
+    const lately = (then.split(/What moved lately/)[1] ?? '').split(/Month by month/)[0].slice(0, 700); rec.lately = lately; const top = then.slice(0, 1200) + lately; const sheet = fresh(then, was);
+    const seesGone = Math.abs(out ? gone(v) : wallet(v)) > 0; rec.thinks = { may: MAY.test(sheet) && !ON.test(sheet), on: ON.test(sheet), seesGone }; rec.moved = { trading: -gone(v), wallet: wallet(v) };
+    if (rec.thinks.may) { rec.again = await (out ? T.out(s.a.amount) : T.back(s.a.amount)).catch((e) => 'ERR ' + kit.why(e).slice(0, 300)); for (let i = 0; i < 30; i++) { v = await truthOf(me.user); if (out ? wallet(v) > 0 : gone(v) < 0) break; await kit.wait(500); } rec.moved2 = { trading: -gone(v), wallet: wallet(v) }; }
+    rec.end = 'ok';
+  } catch (e) { rec.end = 'broke: ' + kit.why(e).slice(0, 400); rec.screen = (await words(q)).slice(0, 1500); }
+  finally { if (tr) await tr.off(); await net(p, false).catch(() => {}); if (q !== p) await q.close().catch(() => {}); poll.on = false; await polling; rec.ms = Date.now() - rec.at; w.frames = null; }
+  return rec;
+};
+/** The same on the phone: its own buttons, held and not clicked, and the coin's own page as the place where the truth has to stand. */
+const phoneTrade = (text, coin) => { const m = new RegExp(`Size and worth\\s+([\\d.,]+) ${coin}`).exec(text); const e = /Auto-sell\s*\n?\s*([\d.,]+)?/.exec(text); return { size: m ? Number(m[1].replace(/,/g, '')) : 0, side: /Your trade\s+(long|short)/i.exec(text)?.[1]?.toLowerCase() ?? null, stop: e?.[1] ?? null }; };
+const phoneJourney = async (me, s) => {
+  const rec = { id: s.id, s, at: Date.now(), notes: [] }; const w = me.w2, T = me.d, p = T.page; w.frames = rec.frames = []; const mk = (x) => rec.notes.push([Date.now(), x]); const a = s.a; let tr = null; const m = a.coin + '-PERP';
+  const poll = { on: true, all: (rec.truth = []) }; let last = ''; const polling = (async () => { while (poll.on) { const v = await truthOf(me.user).catch(() => null); if (v) { const { t0, t1, ...x } = v; const k = JSON.stringify(x); if (k !== last) { last = k; poll.all.push(v); } else if (poll.all.length) poll.all.at(-1).till = t1; } await kit.wait(220); } })();
+  const of = (v) => { const x = v.pos.find((y) => y[0] === m); return x ? { side: x[1], size: Number(x[2]) } : { side: null, size: 0 }; };
+  const page_ = async () => { await p.goto(kit.PUBLIC + '/coin/' + a.coin); await settle(p); const t0 = performance.now(); let g, v, text; for (;;) { text = await words(p); v = await truthOf(me.user); g = phoneTrade(text, a.coin); if (g.size === of(v).size || performance.now() - t0 > 8000) break; await kit.wait(200); } return { ms: Math.round(performance.now() - t0), ok: g.size === of(v).size, g, text: text.slice(0, 2500), now: v }; };
+  try {
+    let now = await truthOf(me.user); if (a.do === 'entry' && of(now).size && !a.add) await T.close(a.coin); if (a.do !== 'entry' && !of(now).size) await T.long(a.coin, 330, { stop: px(PRICES[a.coin] * 0.88) });
+    rec.count0 = await count(me.user); rec.before = { now: await truthOf(me.user) };
+    const open = () => (a.do === 'entry' ? T[a.side](a.coin, a.worth, { stop: a.stop, send: false }) : T.close(a.coin, { half: a.do === 'half', send: false }));
+    rec.review = String(await open()).slice(0, 900); const was = await words(p); const h = () => holdOf(p, /^Hold to (long|short|close|sell|buy)/i);
+    if (s.world) { await life(p, 'frozen'); await mark(a.coin, px(PRICES[a.coin] * 0.87)); await kit.wait(700); await life(p, 'active'); mk('awake'); }
+    if (s.back === 'offline before') await net(p, true); if (s.fault) tr = await trap(p, s.fault); mk('press');
+    rec.pressed = await h().click({ delay: 1300, timeout: 5000 }).then(() => 'pressed', (e) => 'not pressable: ' + kit.why(e).slice(0, 100)); if (s.fault) { rec.hit = await tr.there; await tr.go(); } else await kit.wait(s.gap ?? 0); mk('gone ' + s.back);
+    if (s.back === 'offline before') { await kit.wait(1500); await net(p, false); }
+    if (s.back === 'reload') await p.reload().catch(() => {}); else if (ROOM[s.back]) await p.goto(kit.PUBLIC + ROOM[s.back]); else if (s.back === 'sleep') { await life(p, 'frozen'); await kit.wait(2500); await life(p, 'active'); } else if (s.back === 'offline') { await net(p, true); await kit.wait(2500); await net(p, false); }
+    mk('looks'); const text = await quiet(p, 6000); rec.sees = { at: Date.now(), path: new URL(p.url()).pathname, fresh: fresh(text, was).slice(0, 2600), believes: believes(fresh(text, was)), truth: await truthOf(me.user) };
+    if (rec.sees.believes === 'unsure') { for (let i = 0; i < 24 && believes(fresh(await words(p), was)) === 'unsure'; i++) await kit.wait(500); const x = fresh(await words(p), was); rec.later = { ms: Date.now() - rec.sees.at, fresh: x.slice(0, 2000), believes: believes(x) }; }
+    rec.after = await page_(); rec.count1 = await count(me.user); const b0 = of(rec.before.now), g = rec.after.g; const sees = a.do === 'entry' ? g.size > b0.size : a.do === 'half' ? g.size < b0.size : !g.size; const b = (rec.later ?? rec.sees).believes;
+    const thinks = b === 'done' ? 'done' : b === 'not done' ? 'not done' : sees ? 'done' : 'not done'; rec.thinks = { all: [b], sees, thinks };
+    if (thinks === 'not done' && !s.world) { rec.again = String(await (a.do === 'entry' ? T[a.side](a.coin, a.worth, { stop: a.stop }) : T.close(a.coin, { half: a.do === 'half' })).catch((e) => 'ERR ' + kit.why(e).slice(0, 400))).slice(0, 500); rec.last = await page_(); rec.count2 = await count(me.user); }
+    rec.end = 'ok';
+  } catch (e) { rec.end = 'broke: ' + kit.why(e).slice(0, 400); rec.screen = (await words(p)).slice(0, 1500); await p.goto(kit.PUBLIC + '/home').catch(() => {}); }
+  finally { if (tr) await tr.off(); await net(p, false).catch(() => {}); if (s.world) await mark(a.coin, PRICES[a.coin]).catch(() => {}); poll.on = false; await polling; rec.ms = Date.now() - rec.at; w.frames = null; }
+  return rec;
+};
 const until_ = performance.now() + (MINUTES * 60000); await setUp(PEOPLE); const done = []; const queue = [...SPECS];
-await Promise.all(people.map(async (me) => { while (queue.length && performance.now() < until_) { const s = queue.shift(); s.a.coin = me.coins[me.at++ % me.coins.length]; const base = PRICES[s.a.coin]; const sd = s.a.side === 'short' || s.a.from === 'short'; for (const k of ['stop', 'to', 'price', 'limit', 'target']) if (typeof s.a[k] === 'string') s.a[k] = px(base * Number(s.a[k])); const r = await (s.kind === 'money' ? moneyJourney : journey)(me, s); done.push(r); } }));
+await Promise.all(people.map(async (me) => { while (queue.length && performance.now() < until_) { const s = queue.shift(); s.a.coin = me.coins[me.at++ % me.coins.length]; const base = PRICES[s.a.coin]; const sd = s.a.side === 'short' || s.a.from === 'short'; for (const k of ['stop', 'to', 'price', 'limit', 'target']) if (typeof s.a[k] === 'string') s.a[k] = px(base * Number(s.a[k])); const r = await (s.kind === 'money' ? moneyJourney : s.kind === 'phone' ? phoneJourney : journey)(me, s); done.push(r); } }));
 keep(NAME, { sha: kit.here.sha, done, left: queue.map((s) => s.id) }); print(done.length + ' written, ' + queue.length + ' left');
