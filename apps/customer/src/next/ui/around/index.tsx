@@ -829,8 +829,7 @@ export default function Around({ own = false, prices, entry }: { own?: boolean; 
     root.current!.style.visibility = '';
     const ahead = around.ahead(),
       // The app was sooner than the picture: then it has held what they typed.
-      chat = !!entry?.pasted(),
-      typed = heldIn(ahead) ?? (entry?.searching() ? { ...types(entry.words()), pasted: chat } : null),
+      typed = heldIn(ahead) ?? (entry?.searching() ? { at: entry.selection(), pasted: entry.pasted(), words: entry.words() } : null),
       pressed = around.takesOver();
     entry?.cancel();
     if (!held.current) glass.current?.focus({ preventScroll: true });

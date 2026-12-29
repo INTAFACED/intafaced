@@ -131,28 +131,43 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
     entry = useContext(DeskEntry),
     [words, type] = useState(first),
     [meant, mean] = useState(first),
-    field = useRef<HTMLInputElement>(null);
+    field = useRef<HTMLInputElement>(null),
+    opening = useRef<{ text: string; from: number; to: number } | null>(null);
+  // Read the actual selection as the temporary search field leaves. It may have moved since the last letter.
+  const waiting = useCallback((el: HTMLInputElement | null) => {
+    const last = field.current;
+    if (last && last.selectionStart !== null && last.selectionEnd !== null)
+      opening.current = { text: last.value, from: last.selectionStart, to: last.selectionEnd };
+    field.current = el;
+  }, []);
   if (first !== meant) {
     mean(first);
     type(first);
   }
-  // By now the window has the keyboard, so nothing falls between the two.
-  useEffect(() => {
-    if (entry?.pasted()) reader.pasted.current = true;
-    const held = entry?.words();
+  // Before the next key, hand over the selection along with the text, even if the final field is here already.
+  useLayoutEffect(() => {
+    if (!entry?.searching()) return;
+    if (entry.pasted()) reader.pasted.current = true;
+    const [from, to] = entry.selection(),
+      held = entry.words();
     if (!held) return;
-    // In the field at once: the next letter may come before React has drawn these.
-    if (field.current) field.current.value += held;
-    type((was) => (was === AGAIN ? '' : was) + held);
-  }, [entry, reader]);
-  if (way.is) return createElement(way.is, { shut, props: { initial: words, ...reader } });
+    const el = field.current,
+      prefix = el?.value ?? (first === AGAIN ? '' : first),
+      text = prefix + held;
+    if (el) {
+      el.value = text;
+      el.setSelectionRange(prefix.length + from, prefix.length + to);
+    } else opening.current = { text, from: prefix.length + from, to: prefix.length + to };
+    type(text);
+  }, [entry, first, reader]);
+  if (way.is) return createElement(way.is, { shut, props: { initial: words, opening, ...reader } });
   return (
     <Window title="Search" kind="ink" close={shut}>
       <div className="cmdPanel">
         <div className="inksearch">
           <Icon name="search" size={18} />
           <input
-            ref={field}
+            ref={waiting}
             role="combobox"
             aria-label="Search, trade or do anything"
             aria-expanded={false}
