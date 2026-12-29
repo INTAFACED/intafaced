@@ -1,22 +1,9 @@
-const body=(await page.locator('body').innerText()).replace(/\n+/g,' ');
-const px=Number(body.match(/EthereumETH ([\d,]+\.\d)/)[1].replace(',',''));
-print('mark',px);
-await page.evaluate(()=>{window.__m=1});
-print(await t.long('ETH', 1000, { stop: +(px*0.9994).toFixed(1), target: +(px*1.0006).toFixed(1) }));
-const nav=page.getByRole('button',{name:'Home',exact:true}).or(page.getByRole('link',{name:'Home',exact:true})).first();
-await nav.click();
-print('same page', await page.evaluate(()=>window.__m===1));
-await page.evaluate(() => { window.__log=[]; let last='';
- const read=()=>{const s=document.body.innerText.replace(/\n+/g,' | '); const i=s.indexOf('Everything you have'); const j=s.indexOf('Comes next'); const v=s.slice(i<0?0:i, j>i?j:i+500); if(v!==last){last=v; window.__log.push([Date.now(), v]);}};
- new MutationObserver(read).observe(document.body,{subtree:true,childList:true,characterData:true}); read();
- window.__net=[]; new PerformanceObserver(l=>{}).observe({type:'resource'}); });
-let asks=[]; const on=(r)=>{ if(r.method()==='POST' && /info/.test(r.url())) { try{ const b=r.postDataJSON(); asks.push([Date.now(), b.type]); }catch{} } }; page.on('request',on);
-let n=0; for(;n<200;n++){ const s=await page.locator('body').innerText(); if((s.match(/ETH sold/g)||[]).length>=2) break; await page.waitForTimeout(2000); }
-await page.waitForTimeout(12000);
-page.off('request',on);
-print('waited',n*2,'s');
-const log=await page.evaluate(()=>window.__log);
-const z=log[0][0]; let prev='';
-for(const [at,v] of log){ const shape=v.replace(/\| (Dollars|If every).*?In the last/,'In the last').replace(/(Everything you have \| )\$[\d,.]+/,'$1$'); if(shape!==prev){prev=shape; print(((at-z)/1000).toFixed(1)+'s', shape.slice(0,330));} }
-print('info asks', asks.filter(a=>/Ledger|Fills|portfolio|History/i.test(a[1])).map(a=>[((a[0]-z)/1000).toFixed(1),a[1]]));
-await t.snap('home-stopped');
+const s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+print(s.slice(s.indexOf('Everything you have'), s.indexOf('Comes next')));
+print(s.match(/Dollars in trading \| \$[\d,.]+/)?.[0]);
+t = await home('phone'); page=t.page;
+await t.go('/home').catch(e=>print(e.message));
+await t.draws(10);
+let p=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+print('PHONE', p.slice(0,900));
+await t.snap('phone-home');
