@@ -2,7 +2,7 @@ import { dayIn } from '../../base/day.ts';
 import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { useFirst } from '../first/entry.ts';
 import { useScenario, cashThere, exitWord } from '../first/scenario.tsx';
-import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
+import { FirstHome, useCopiedAt, useReading } from '../first/reading.tsx';
 import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
@@ -262,7 +262,7 @@ function GlassBody({
         </Pane>
       ) : reading ? (
         <Pane className="hero" label="Account value" edge={20}>
-          <ReadLine />
+          <reading.parts.ReadLine />
           <Vial hideDollars />
         </Pane>
       ) : first.visible && !scenario ? (
@@ -333,8 +333,8 @@ function GlassBody({
                 <While />
                 {reading ? (
                   <Pane className="ft-ways" label="This account">
-                    <CostliestTenMinutes />
-                    <Tonight />
+                    <reading.parts.CostliestTenMinutes />
+                    <reading.parts.Tonight />
                   </Pane>
                 ) : null}
               </>
@@ -342,7 +342,7 @@ function GlassBody({
               <>
                 {reading ? (
                   <Pane className="ft-focus" label="What needs you">
-                    <Finding />
+                    <reading.parts.Finding />
                   </Pane>
                 ) : first.visible && !trades.length && !need.length ? (
                   <Pane label="Your money">

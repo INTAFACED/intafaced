@@ -10,9 +10,8 @@ import type { Found } from '../../plug/copy.ts';
 import { cash, tone, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
-import { useReading } from './book.tsx';
+import { useReading } from './reading.tsx';
 import { Past } from './history.tsx';
-import './before.css';
 
 type History = NonNullable<Found['history']>;
 /** So many trades still have a line each where they stand in for the history. */

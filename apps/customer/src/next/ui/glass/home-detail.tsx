@@ -2,7 +2,7 @@
 import type { JSX } from 'react';
 import { useAsset, useKnown, usePlug } from '../columns/kit.tsx';
 import { idOf, largest } from '../columns/trail.ts';
-import { useReading } from '../first/book.tsx';
+import { useReading } from '../first/reading.tsx';
 import { Pane } from './pool.tsx';
 import { CoinIs, Dock } from './stage.tsx';
 import type { RoomProps } from './stage-keys.ts';
