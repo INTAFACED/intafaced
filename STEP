@@ -1,0 +1,21 @@
+const seen = {};
+for (const size of ['laptop', 'phone']) {
+  const one = await t.browser.newContext(size === 'laptop' ? { viewport: { width: 1440, height: 900 } } : { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const p = await one.newPage();
+  const files = [];
+  p.on('request', (r) => { if (/\/assets\/(book|risk|candles)-/.test(r.url())) files.push(r.url().split('/').pop().split('-')[0]); });
+  await p.goto(new URL('/home', page.url()).href);
+  await p.waitForTimeout(6000);
+  seen[size] = { files: [...files], text: (await p.locator('body').innerText()).slice(0, 700) };
+  await p.screenshot({ path: `/tmp/x-${size}.png` }).catch((e) => print(String(e)));
+  await one.close();
+}
+print(JSON.stringify(seen, null, 1));
+const files = [];
+page.on('request', (r) => { if (/\/assets\/(book|risk|candles)-/.test(r.url())) files.push(r.url().split('/').pop()); });
+await t.go('/home');
+await page.reload();
+await page.waitForTimeout(6000);
+print(await page.locator('.ft-risk').count(), JSON.stringify(files), (await page.locator('body').innerText()).slice(0, 900));
+print(JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.ft-risk')].map((x) => x.getBoundingClientRect().toJSON()))));
+await t.both('/home');
