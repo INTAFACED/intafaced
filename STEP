@@ -1,5 +1,5 @@
-t = await home('laptop'); page=t.page;
-await page.goto(page.url().replace(/\/(trade|home|money|activity)[^]*$/,'/uc/account')); await page.waitForTimeout(6000);
-const go=page.getByRole('button',{name:'Go on'}); if(await go.count()) await go.click();
-await page.getByRole('button',{name:'Open it again'}).first().click(); await page.waitForTimeout(4000);
-await t.snap('35-open-again');
+await page.getByRole('button',{name:'Open it',exact:true}).click(); await page.waitForTimeout(8000);
+await t.snap('36-opened'); print('frozen marks', await page.locator('.y-frozen').count()); print((await page.locator('body').innerText()).slice(0,400));
+await t.go('/home'); await page.waitForTimeout(3000); print('home frozen', await page.locator('.y-frozen').count()); await t.snap('37-home-open');
+// While you were away
+await t.go('/money'); await page.waitForTimeout(1000);
