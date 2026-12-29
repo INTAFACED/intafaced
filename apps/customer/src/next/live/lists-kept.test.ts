@@ -52,9 +52,9 @@ it('goes by itself once its own time is over, and is written as short as its lis
   vi.useFakeTimers({ now: NOW });
   const packs = (all: string[]) => all.slice(0, 1);
   const stop = startListsKept();
-  keptList('d', source({ value: ['BTC', 'ETH'], at: NOW }).store, fits, { packs }).read();
+  keptList('d', source({ value: ['BTC', 'ETH'], at: NOW }).store, fits, undefined, packs).read();
   stop();
-  const list = keptList('d', source({ missing: 'loading' }).store, fits, { goodMs: 60_000, packs });
+  const list = keptList('d', source({ missing: 'loading' }).store, fits, 60_000, packs);
   const told = vi.fn();
   const leave = list.watch(told);
   expect(list.read()).toEqual({ value: ['BTC'], at: NOW, late: true });

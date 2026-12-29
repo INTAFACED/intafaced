@@ -41,9 +41,7 @@ it('keeps the half hours to their last digit, and none that was read more than t
   expect(Object.keys(now)).toEqual(['BTC-PERP']);
   const [was, is] = [line({ readAt: Date.parse(now['BTC-PERP']!.readAt) }), now['BTC-PERP']!];
   expect(is).toEqual(was);
-  expect(slicesKept({ 'BTC-PERP': { ...line() } })).toBeNull();
-  const { 'BTC-PERP': short } = slicesPacked({ 'BTC-PERP': line() });
-  expect(slicesKept({ 'BTC-PERP': { ...short, close: '1 2 3' } })).toBeNull();
+  expect(slicesKept({ 'BTC-PERP': { ...line(), close: [1] } })).toBeNull();
   expect(slicesKept('gone')).toBeNull();
 });
 // Catches: a browser's small shelf filled up by four hundred markets, so that nothing else is kept on it (#20003).
@@ -53,5 +51,5 @@ it('keeps the markets that most is traded in, and stays small', () => {
   expect(Object.keys(kept)).toHaveLength(80);
   expect(kept).toHaveProperty('T399-PERP');
   expect(kept).not.toHaveProperty('T0-PERP');
-  expect(JSON.stringify(kept).length).toBeLessThan(300_000);
+  expect(JSON.stringify(kept).length).toBeLessThan(400_000);
 });

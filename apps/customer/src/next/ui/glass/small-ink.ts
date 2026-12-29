@@ -63,12 +63,10 @@ function wide(text: string, k: number): number {
   return w;
 }
 
-/** With fewer points there is no line. */
-export const LEAST = 8;
 /** Where everything stands. Two that have the same `key` look the same to the last dot. */
 export function lay(a: Ask): Laid | null {
   const { path, W, H, k } = a;
-  if (!path || path.length < LEAST || W < 8 || H < 6) return null;
+  if (!path || path.length < 8 || W < 8 || H < 6) return null;
   const last = path.at(-1)!,
     now = last.at ?? DAY,
     at = (x: PathPoint): number => x.at ?? x.t * DAY,

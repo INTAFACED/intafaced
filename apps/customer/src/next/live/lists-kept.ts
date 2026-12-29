@@ -26,11 +26,10 @@ export function keptList<T>(
   name: string,
   now: Store<Answer<T>>,
   fits: (value: unknown) => T | null,
-  { goodMs = GOOD_MS, packs = (value) => value }: { readonly goodMs?: number; readonly packs?: (value: T) => unknown } = {},
+  goodMs = GOOD_MS,
+  packs: (value: T) => unknown = (value) => value,
 ): Store<Answer<T>> {
   let last: Kept<T> | null | undefined;
-  /** Its time is over while nothing else changes: then it goes by itself. */
-  let over: { readonly at: Time; readonly is: Store<boolean> } | null = null;
   let changed = false;
   const read = (): Kept<T> | null => {
     if (last !== undefined) return last;
@@ -59,9 +58,8 @@ export function keptList<T>(
       return one;
     }
     const was = read();
-    if (!was) return one;
-    if (over?.at !== was.at) over = { at: was.at, is: reached(was.at + goodMs) };
-    return get(over.is) ? one : { value: was.value, at: was.at, late: true };
+    // its time can be over while nothing else changes: then it goes by itself
+    return was && !get(reached(was.at + goodMs)) ? { value: was.value, at: was.at, late: true } : one;
   });
 }
 

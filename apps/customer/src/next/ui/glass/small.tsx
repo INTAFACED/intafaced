@@ -8,7 +8,7 @@ import type { Market, MarketId } from '../../plug.ts';
 import { onBlank } from '../../base/blank.ts';
 import type { PathPoint } from '../../plug/markets.ts';
 import { hour, pct, priced, useDay, useMarket } from '../columns/kit.tsx';
-import { forget, ink, lay, LEAST, under, type Kind, type Slot } from './small-ink.ts';
+import { forget, ink, lay, under, type Kind, type Slot } from './small-ink.ts';
 import { look } from './tone.ts';
 
 /** What the hand is on, in words. */
@@ -32,23 +32,23 @@ const by = new WeakMap<Element, Chart>(),
   due = new Set<Chart>();
 let frame = 0;
 /**
- * The one under the hand comes first, then the empty places somebody looks at, then the rest. Of each the big ones, which say "Waiting for history" until
- * then, before the lines in the lists.
+ * The one under the hand comes first, then the empty places somebody looks at, then the big ones, which say "Waiting for history" until then, then the
+ * lines in the lists.
  */
-const turnOf = (c: Chart): number => (c.held ? 0 : (c.awaited ? 1 : 3) + (c.shows?.kind === 'tile' ? 0 : 1));
+const turnOf = (c: Chart): number => (c.held ? 0 : c.awaited ? 1 : c.shows?.kind === 'tile' ? 2 : 3);
 /**
- * Never more of a frame than this, in ms, so that the page stays free to answer: the rest follow in the next, a sixtieth of a second later. Where somebody
- * looks at an empty place that has its line by now, half a frame goes to such places. That happens once for each.
+ * Never more in one frame than leaves the page free to answer: the rest follow in the next, a sixtieth of a second later. Empty places that somebody looks
+ * at may have half a frame, which each of them needs once.
  */
-const [USUAL_MS, FIRST_MS] = [1.1, 8];
 function draw(): void {
   frame = 0;
   const now = [...due].sort((a, b) => turnOf(a) - turnOf(b)),
     t = performance.now();
-  for (const [i, c] of now.entries()) {
+  for (const c of now) {
+    const most = c.awaited ? 8 : 1.1;
     due.delete(c);
     c.draw();
-    if (due.size && performance.now() - t > (now[i + 1]?.awaited ? FIRST_MS : USUAL_MS)) {
+    if (due.size && performance.now() - t > most) {
       frame = requestAnimationFrame(draw);
       return;
     }
@@ -82,7 +82,7 @@ function watch(el: HTMLCanvasElement): void {
         c.H = dots(b?.blockSize, r.height);
         c.w = e.contentRect.width;
         c.near = r.bottom > -AHEAD && r.top < high + AHEAD;
-        c.seen = r.bottom > 0 && r.top < high;
+        c.awaited ??= r.bottom > 0 && r.top < high;
         c.drawn = '';
         if (c.near) ready.push(c);
       }
@@ -174,10 +174,8 @@ class Chart {
   H = 0;
   w = 0;
   near = true;
-  /** It lay in the window when its size was last read. */
-  seen = false;
-  /** Its line has been drawn once. */
-  private lined = false;
+  /** It came into the window empty, and its line isn't drawn yet. Never again after that. */
+  awaited: boolean | undefined;
   drawn = '';
   shows: Shows | null = null;
   private on: Slot | null = null;
@@ -187,10 +185,6 @@ class Chart {
   readonly el: HTMLCanvasElement;
   get held(): boolean {
     return this.x !== null;
-  }
-  /** Somebody looks at its empty place, and its line is here. */
-  get awaited(): boolean {
-    return this.seen && !this.lined && (this.shows?.path?.length ?? 0) >= LEAST;
   }
   constructor(el: HTMLCanvasElement) {
     this.el = el;
@@ -254,7 +248,7 @@ class Chart {
       // The path can arrive several frames before this canvas gets its turn to draw.
       if (s.kind === 'tile') el.toggleAttribute('data-drawn', !!l);
       this.drawn = key;
-      this.lined ||= !!l;
+      if (l) this.awaited = false;
     }
     if (!on) {
       if (moved || tagged === this) {
