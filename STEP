@@ -1,4 +1,2 @@
-await page.getByRole('tab', { name: 'Markets' }).filter({visible:true}).first().click(); await page.waitForTimeout(9000);
-print('url', page.url());
-for (const role of ['tab','radio','button']) print(role, (await page.getByRole(role).filter({visible:true}).allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(x=>/^(All|Coins|Shares|Indexes|Yours)/.test(x.trim())));
-print(await t.snap('markets-tab'));
+const read = async () => ({ sel: (await page.locator('[role=tab][aria-selected=true]').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n/g,' '), circles: await page.locator('svg circle').count(), main: (await page.locator('body').innerText()).replace(/\n+/g,' ').slice(100, 420) });
+for (const g of ['Coins','Shares','Indexes','Yours','All']) { const t0 = Date.now(); await page.getByRole('tab', { name: g }).filter({visible:true}).first().click(); await page.waitForTimeout(2500); print(g, await read()); await t.snap('m-'+g); }
