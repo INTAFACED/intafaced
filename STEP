@@ -1,6 +1,4 @@
-print(await t.close('BTC'));
-await t.go('/trade').catch(e=>print(e.message.slice(0,200)));
-await page.waitForTimeout(4000);
-await t.snap('desk');
+await page.getByRole('button',{name:'Desk',exact:true}).click(); await page.waitForTimeout(6000);
+await t.snap('desk2');
 const txt = await page.locator('body').innerText();
-print(txt.split('\n').filter(l=>/limit|tomorrow/i.test(l)).join(' / ') || 'no limit text on the desk');
+print(txt.split('\n').filter(l=>/limit \$|day limit|tomorrow/i.test(l)).join(' / ') || 'no limit text on the desk');
