@@ -1,0 +1,5 @@
+await t.long('BTC', 1000);
+await t.close('BTC');
+await t.short('ETH', 800);
+await t.close('ETH');
+await t.both('/money/activity');
