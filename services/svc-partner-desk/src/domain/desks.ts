@@ -252,6 +252,7 @@ function walletChain(id: number | undefined): string {
 
 interface ApprovalRow {
   id: string;
+  member_id: string;
   desk_id: string;
   account: string;
   kind: 'approve' | 'withdraw';
@@ -453,6 +454,20 @@ export async function acceptSplit(
   });
 }
 
+/**
+ * Whose permission there is to end: the newest address the member's wallet signed for and has not taken back since. INTAFACED's address can
+ * change between two terms, so it need not be the one in the newest terms, nor in those the member said yes to. Null: they never signed.
+ */
+async function signedFor(tx: Tx, account: string): Promise<string | null> {
+  const [row] = await tx<{ builder: string }[]>`
+    SELECT a.builder FROM partner_desk.fee_approvals a
+    WHERE a.account = ${account} AND a.kind = 'approve' AND a.body IS NOT NULL AND a.state <> 'rejected'
+      AND NOT EXISTS (SELECT 1 FROM partner_desk.fee_approvals w WHERE w.account = a.account AND w.builder = a.builder
+                      AND w.kind = 'withdraw' AND w.state = 'confirmed' AND w.nonce > a.nonce)
+    ORDER BY a.nonce DESC LIMIT 1`;
+  return row?.builder ?? null;
+}
+
 /** Leaving counts at once here. The zero-fee approval ends the fee at the venue as well, and can be asked for again until it is done. */
 export async function leave(
   ctx: Context,
@@ -462,8 +477,8 @@ export async function leave(
   // Leaving works also when the venue cannot be asked: then our clock carries on from its last answer.
   const { now } = await ctx.venue.clock();
   return ctx.sql.begin(async (tx) => {
-    const [member] = await tx<{ id: string; left_at: Date | null }[]>`
-      SELECT id, left_at FROM partner_desk.members WHERE account = ${account} AND desk_id = ${deskId} ORDER BY joined_at DESC LIMIT 1 FOR UPDATE`;
+    const [member] = await tx<{ id: string; accepted_version: number }[]>`
+      SELECT id, accepted_version FROM partner_desk.members WHERE account = ${account} AND desk_id = ${deskId} ORDER BY joined_at DESC LIMIT 1 FOR UPDATE`;
     const [elsewhere] =
       await tx`SELECT 1 FROM partner_desk.members WHERE account = ${account} AND desk_id <> ${deskId} AND left_at IS NULL`;
     if (!member || elsewhere) throw new Refusal('member.not_in_a_desk', 'This wallet isn’t in this group. Join it first.');
@@ -475,17 +490,42 @@ export async function leave(
       SELECT 1 FROM partner_desk.fee_approvals WHERE account = ${account}
       UNION ALL SELECT 1 FROM partner_desk.members WHERE account = ${account} AND venue_max_read_ms IS NOT NULL LIMIT 1`;
     if (!allowed) return { deskId, leftAt, approval: null };
-    const split = await splitOf(tx, deskId);
+    const builder = (await signedFor(tx, account)) ?? (await splitOf(tx, deskId, member.accepted_version)).builder;
     const approval = await newApproval(tx, now, {
       memberId: member.id,
       deskId,
       account,
       kind: 'withdraw',
-      builder: split.builder,
+      builder,
       maxTenthsBp: 0,
       walletChain: chain,
     });
     return { deskId, leftAt, approval: approvalView(approval) };
+  });
+}
+
+/**
+ * The venue shows that this permission is ended. If the wallet signed for another address of INTAFACED before, that one is still allowed: its end
+ * is prepared in the same step, so the page asks for it as well, also after a reload. The rows are locked in the order in which `leave` does it.
+ */
+async function endedOne(ctx: Context, row: ApprovalRow): Promise<void> {
+  await ctx.sql.begin(async (tx) => {
+    await tx`SELECT 1 FROM partner_desk.members WHERE id = ${row.member_id} FOR UPDATE`;
+    await tx`SELECT 1 FROM partner_desk.accounts WHERE account = ${row.account} FOR UPDATE`;
+    // Nothing is to be ended for somebody who joined again meanwhile: that replaced this one.
+    const ended = await tx`
+      UPDATE partner_desk.fee_approvals SET state = 'confirmed', detail = NULL WHERE id = ${row.id} AND state = 'sent' RETURNING 1`;
+    const builder = ended.length === 0 ? null : await signedFor(tx, row.account);
+    if (builder === null) return;
+    await newApproval(tx, ctx.venue.about() ?? 0, {
+      memberId: row.member_id,
+      deskId: row.desk_id,
+      account: row.account,
+      kind: 'withdraw',
+      builder,
+      maxTenthsBp: 0,
+      walletChain: row.wallet_chain,
+    });
   });
 }
 
@@ -581,7 +621,8 @@ async function sendSigned(
   const heldMaximumFeePercent = feePercent(held);
   await ctx.sql`UPDATE partner_desk.members SET venue_max_tenths_bp = ${held}, venue_max_read_ms = ${ctx.venue.about()} WHERE id = (SELECT member_id FROM partner_desk.fee_approvals WHERE id = ${row.id})`;
   if (held === row.max_tenths_bp) {
-    await ctx.sql`UPDATE partner_desk.fee_approvals SET state = 'confirmed', detail = NULL WHERE id = ${row.id} AND state = 'sent'`;
+    if (row.kind === 'withdraw') await endedOne(ctx, row);
+    else await ctx.sql`UPDATE partner_desk.fee_approvals SET state = 'confirmed', detail = NULL WHERE id = ${row.id} AND state = 'sent'`;
     return { approvalId: row.id, state: 'confirmed', detail: null, heldMaximumFeePercent };
   }
   // Answers can still be from before it. Only later one that does not show it says that it did not take effect.

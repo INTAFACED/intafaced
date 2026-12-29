@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { verifyExactAmounts } from './money-units.mjs';
 import { detectCrossUserData, detectLeaks } from './scrub.mjs';
+import { NOTABLE_WAIT_MS, addTimes, splitTime } from './walk-clock.mjs';
 
 export const REQUIRED_STAGES = Object.freeze(['signIn', 'tradeWithStop', 'closeTrade', 'withdraw']);
 export const TARGET_TOTAL_STRANGERS = 100;
@@ -95,6 +96,23 @@ export function evaluateInvariants(raw = {}) {
   };
 }
 
+/** Which of the two walks saw an event: only a merge knows, so only a merged run says it. */
+const seenBy = (event) => (event.seenBy ? { seenBy: String(event.seenBy) } : {});
+
+/** The known parts of a wait. A part nobody measured stays away, so an old wait never looks as if it were explained. */
+const measuredParts = (wait) =>
+  Object.fromEntries(
+    ['pauseMs', 'syncMs', 'appMs'].filter((name) => Number.isFinite(wait[name])).map((name) => [name, nonNegInt(wait[name])]),
+  );
+
+/** Who walked: a `newcomer` who says what they struggle with, a `replay` nobody watches, or `unknown` in older data. */
+const walksOf = (run) =>
+  asArray(run.walks).map((walk) => ({
+    by: ['newcomer', 'replay'].includes(walk?.by) ? walk.by : 'unknown',
+    time: walk?.time ? splitTime(walk.time.elapsedMs, walk.time) : null,
+    ...(walk?.outOfDateAt === undefined || walk.outOfDateAt === null ? {} : { outOfDateAt: nonNegInt(walk.outOfDateAt) }),
+  }));
+
 /** Normalize and grade a single stranger run record. */
 export function gradeStrangerRun(input) {
   const hesitations = asArray(input.hesitations).map((h) => ({
@@ -103,6 +121,7 @@ export function gradeStrangerRun(input) {
     durationMs: nonNegInt(h.durationMs),
     reason: String(h.reason ?? ''),
     picture: h.picture ? String(h.picture) : null,
+    ...seenBy(h),
   }));
 
   const wrongPresses = asArray(input.wrongPresses).map((w) => ({
@@ -112,6 +131,7 @@ export function gradeStrangerRun(input) {
     expected: String(w.expected ?? ''),
     actual: String(w.actual ?? ''),
     picture: w.picture ? String(w.picture) : null,
+    ...seenBy(w),
   }));
 
   const misreadSentences = asArray(input.misreadSentences).map((m) => ({
@@ -121,6 +141,7 @@ export function gradeStrangerRun(input) {
     understoodAs: String(m.understoodAs ?? ''),
     actualMeaning: String(m.actualMeaning ?? ''),
     picture: m.picture ? String(m.picture) : null,
+    ...seenBy(m),
   }));
 
   const waits = asArray(input.waits).map((w) => ({
@@ -128,6 +149,8 @@ export function gradeStrangerRun(input) {
     stage: String(w.stage ?? 'unknown'),
     reason: String(w.reason ?? ''),
     ms: nonNegInt(w.ms),
+    ...measuredParts(w),
+    ...seenBy(w),
   }));
   const waitMsFromEvents = waits.reduce((acc, w) => acc + w.ms, 0);
   const waitMs = Math.max(waitMsFromEvents, nonNegInt(input.totalWaitMs));
@@ -212,6 +235,7 @@ export function gradeStrangerRun(input) {
     cleanOnRealWindows,
     outcome,
     recording,
+    walks: walksOf(input),
     counts: {
       hesitations: hesitations.length,
       wrongPresses: wrongPresses.length,
@@ -234,6 +258,55 @@ export function gradeStrangerRun(input) {
 
 /** What came of a run. A line written before there were three outcomes knows only clean or not. */
 const outcomeOf = (run) => run.outcome ?? (run.cleanPass ? 'clean' : 'app failed');
+
+/** The step where a recording that has gone out of date stopped the newcomer. Null when it was the app, or nothing did. */
+export function outOfDateStep(run) {
+  const appStopped = asArray(run.stuckEvents).some((s) => s.stage === 'windows');
+  return !appStopped && asArray(run.recording?.findings).length > 0 ? (run.recording.stoppedAt ?? null) : null;
+}
+
+/**
+ * What was seen of one run, apart from whether it got through. It is read off the run each time and never stored in
+ * the ledger, so a line from before this knew about it reads the same way. It decides nothing about a verdict.
+ */
+export function observeRun(run) {
+  const walks = walksOf(run);
+  const by = (who) => walks.some((walk) => walk.by === who);
+  // Nothing reported means something only when somebody was there to report it.
+  const watched = by('newcomer') ? 'watched' : walks.length > 0 && !by('unknown') ? 'not watched' : 'not recorded';
+
+  const waits = asArray(run.waits).map((wait) => splitTime(wait.ms, wait));
+  const waiting = addTimes(waits);
+  // A total can be longer than the waits that are listed. Nobody knows what the difference was.
+  const beyondMs = Math.max(0, Math.round((run.counts?.waitSeconds ?? 0) * 1000) - waiting.elapsedMs);
+  waiting.elapsedMs += beyondMs;
+  waiting.unknownMs += beyondMs;
+
+  const friction = {
+    hesitations: asArray(run.hesitations).length,
+    wrongPresses: asArray(run.wrongPresses).length,
+    misreadSentences: asArray(run.misreadSentences).length,
+    // What stopped a replay stands under the verdict. Here it is a newcomer who said they were stuck.
+    stuck: asArray(run.stuckEvents).filter((s) => s.stage !== 'windows').length,
+    waitsForApp: waits.filter((wait) => wait.appMs > NOTABLE_WAIT_MS).length,
+  };
+
+  const undone = REQUIRED_STAGES.filter((name) => !run.stages?.[name]?.ok || run.stages[name].stuck);
+  const outOfDateAt = outOfDateStep(run) ?? walks.find((walk) => walk.outOfDateAt !== undefined)?.outOfDateAt ?? null;
+  return {
+    id: run.id,
+    persona: run.persona,
+    completed: undone.length === 0,
+    undone,
+    outOfDateAt,
+    outcome: outcomeOf(run),
+    watched,
+    friction,
+    frictionSeen: Object.values(friction).some((n) => n > 0),
+    waiting,
+    walks,
+  };
+}
 
 /** Compute trailing consecutive clean streak from an ordered list of graded runs. */
 export function trailingStreak(runs, predicate) {
@@ -416,6 +489,18 @@ export function summarizeScoreboard(rawRuns) {
     invariantFailures: runs.filter((r) => !r.invariants.ok).length,
   };
 
+  const runsSeen = runs.map(observeRun);
+  const observations = {
+    watched: runsSeen.filter((o) => o.watched === 'watched').length,
+    notWatched: runsSeen.filter((o) => o.watched === 'not watched').length,
+    notRecorded: runsSeen.filter((o) => o.watched === 'not recorded').length,
+    completedWithFriction: runsSeen.filter((o) => o.completed && o.frictionSeen).length,
+    frictionSeen: runsSeen.filter((o) => o.frictionSeen).length,
+    watchedWithoutFriction: runsSeen.filter((o) => o.watched === 'watched' && !o.frictionSeen).length,
+    waiting: addTimes(runsSeen.map((o) => o.waiting)),
+    runs: runsSeen,
+  };
+
   const stageFunnel = {};
   for (const stage of REQUIRED_STAGES) {
     stageFunnel[stage] = {
@@ -439,6 +524,7 @@ export function summarizeScoreboard(rawRuns) {
     targetTotal: TARGET_TOTAL_STRANGERS,
     targetCleanStreak: TARGET_CLEAN_STREAK,
     totals,
+    observations,
     stageFunnel,
     streaks: {
       clean: cleanStreak,
@@ -452,27 +538,126 @@ export function summarizeScoreboard(rawRuns) {
   };
 }
 
+const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const cell = (text) => String(text).replace(/\s+/g, ' ').replace(/[\\|]/g, '\\$&');
+
+const walkWords = (o) =>
+  o.completed
+    ? 'completed'
+    : o.outOfDateAt === null
+      ? `not completed: ${o.undone.join(', ')}`
+      : `not known: the recording was out of date at step ${o.outOfDateAt}`;
+
+function frictionWords({ friction: f, frictionSeen, watched }) {
+  const seen = [
+    f.hesitations && plural(f.hesitations, 'hesitation', 'hesitations'),
+    f.wrongPresses && plural(f.wrongPresses, 'wrong press', 'wrong presses'),
+    f.misreadSentences && plural(f.misreadSentences, 'misread sentence', 'misread sentences'),
+    f.stuck && `stuck ${plural(f.stuck, 'time', 'times')}`,
+    f.waitsForApp && plural(f.waitsForApp, 'long wait for the app', 'long waits for the app'),
+  ].filter(Boolean);
+  const missing = { watched: '', 'not watched': 'nobody watched', 'not recorded': 'not recorded whether anybody watched' }[watched];
+  return [frictionSeen ? seen.join(', ') : watched === 'watched' ? 'none reported' : '', missing].filter(Boolean).join('; ');
+}
+
+const waitingWords = (w) =>
+  w.elapsedMs === 0
+    ? 'none listed'
+    : [
+        w.appMs && `${seconds(w.appMs)} the app was loading`,
+        w.unknownMs && `${seconds(w.unknownMs)} cause not recorded`,
+        w.pauseMs && `${seconds(w.pauseMs)} scripted pauses`,
+        w.syncMs && `${seconds(w.syncMs)} until the network was quiet`,
+      ]
+        .filter(Boolean)
+        .join(', ');
+
+/** Every struggle in its own words, in the order it happened. */
+const struggles = (run) =>
+  [
+    ...asArray(run.hesitations).map((h) => [h, `hesitated ${seconds(h.durationMs)}: ${h.reason}`]),
+    ...asArray(run.wrongPresses).map((w) => [w, `pressed "${w.target}", expected ${w.expected}, got ${w.actual}`]),
+    ...asArray(run.misreadSentences).map((m) => [m, `read "${m.screenText}" as "${m.understoodAs}"; it means "${m.actualMeaning}"`]),
+    ...asArray(run.stuckEvents)
+      .filter((s) => s.stage !== 'windows')
+      .map((s) => [s, `stuck: ${s.reason}`]),
+    ...asArray(run.waits)
+      .filter((w) => splitTime(w.ms, w).appMs > NOTABLE_WAIT_MS)
+      .map((w) => [w, `waited ${seconds(w.appMs)} for the app: ${w.reason}`]),
+  ]
+    .sort(([a], [b]) => a.step - b.step)
+    .map(([event, words]) => `- #${run.id} ${run.persona}, step ${event.step} (${event.stage}): ${words.replace(/\s+/g, ' ')}`);
+
+const MOST_STRUGGLES = 40;
+
+function renderObservations(board) {
+  const { runs } = board.observations;
+  if (runs.length === 0) return [];
+  const all = board.runs.flatMap(struggles);
+  const anybody = board.observations.watched > 0;
+  return [
+    '## Got through, and what was seen on the way',
+    '| # | Newcomer | Walk | Verdict | Friction | Waits listed |',
+    '| ---: | --- | --- | --- | --- | --- |',
+    ...runs.map(
+      (o) => `| ${[o.id, o.persona, walkWords(o), o.outcome, frictionWords(o), waitingWords(o.waiting)].map(cell).join(' | ')} |`,
+    ),
+    '',
+    '## What newcomers struggled with',
+    ...(all.length > 0
+      ? all.slice(0, MOST_STRUGGLES)
+      : [anybody ? 'Nothing was reported by those who were watched.' : 'Not known: no walk here is known to have been watched.']),
+    ...(all.length > MOST_STRUGGLES ? [`- and ${all.length - MOST_STRUGGLES} more, in the JSON beside this report`] : []),
+    '',
+    '## Where the time of each walk went',
+    'The rest is pressing, typing, looking for a name and the answers of the app together. It is not how slow the app is.',
+    '',
+    '| # | Walked by | Elapsed | Scripted pauses | Until the network was quiet | The app said it was loading | The rest |',
+    '| ---: | --- | ---: | ---: | ---: | ---: | ---: |',
+    ...runs.flatMap((o) =>
+      (o.walks.length > 0 ? o.walks : [{ by: 'unknown', time: null }]).map(({ by, time }) =>
+        time
+          ? `| ${o.id} | ${by} | ${[time.elapsedMs, time.pauseMs, time.syncMs, time.appMs, time.unknownMs].map(seconds).join(' | ')} |`
+          : `| ${o.id} | ${by} | ${Array(5).fill('not recorded').join(' | ')} |`,
+      ),
+    ),
+    '',
+  ];
+}
+
 /** Render a concise Markdown dashboard from a summarized scoreboard. */
 export function renderScoreboardMarkdown(board) {
   const t = board.totals;
+  const o = board.observations;
+  const told = [
+    [t.hesitations, 'hesitations'],
+    [t.wrongPresses, 'wrong presses'],
+    [t.misreadSentences, 'misread sentences'],
+  ].map(([n, name]) => (n > 0 || o.watched > 0 ? `${n} ${name}` : `${name} not known`));
   const lines = [
     '# A Hundred Strangers — Scoreboard',
     '',
     `- **Strangers run:** ${t.strangers} / ${board.targetTotal}`,
     `- **Completed all 4 stages (sign in -> trade+stop -> close -> withdraw):** ${t.completedAllFour} / ${t.strangers}`,
-    `- **Clean (zero stuck, all 5 invariants green, zero Windows faults):** ${t.cleanPass} / ${t.strangers}`,
+    `- **Clean (zero stuck, all 5 invariants green, zero Windows faults; says nothing about how easy it was):** ${t.cleanPass} / ${t.strangers}`,
     `- **Recording out of date (says nothing about the app):** ${t.recordingOutOfDate} / ${t.strangers}`,
     `- **The app failed:** ${t.appFailed} / ${t.strangers}`,
     `- **Really sent an order and closed it (asked at the exchange):** ${t.tradedAndClosed} / ${t.strangers}`,
     `- **Verified on Real Windows + Real Chrome:** ${t.realWindowsVerified} (${t.realWindowsClean} clean) · Linux-only so far: ${t.linuxOnly}`,
     `- **Current clean streak (trailing):** ${board.streaks.clean} (Real Windows Chrome streak: ${board.streaks.realWindowsClean} / ${board.targetCleanStreak})`,
-    `- **Friction totals:** ${t.hesitations} hesitations · ${t.wrongPresses} wrong presses · ${t.misreadSentences} misread sentences · ${t.waitSeconds.toFixed(1)}s waited · ${t.stuckEvents} stuck events · ${t.windowsFaults} Windows faults · ${t.invariantFailures} invariant failures`,
+    `- **Watched for friction:** ${o.watched} / ${t.strangers} · replayed with nobody watching: ${o.notWatched} · not recorded: ${o.notRecorded}`,
+    `- **Friction seen:** in ${o.frictionSeen} runs, ${o.completedWithFriction} of which got through all the same · watched with none reported: ${o.watchedWithoutFriction}`,
+    `- **What was seen:** ${told.join(' · ')}`,
+    `- **What went wrong:** ${t.stuckEvents} stuck events · ${t.windowsFaults} Windows faults · ${t.invariantFailures} invariant failures`,
+    `- **Waits listed:** ${seconds(o.waiting.elapsedMs)} in all: ${waitingWords(o.waiting)}`,
     '',
     '## Stage Funnel',
     '| Stage | Passed | Stuck |',
     '| --- | ---: | ---: |',
     ...REQUIRED_STAGES.map((s) => `| ${s} | ${board.stageFunnel[s].passed} | ${board.stageFunnel[s].stuck} |`),
     '',
+    ...renderObservations(board),
     '## Worst Findings',
     ...(board.worstFindings.length === 0
       ? ['None recorded.']

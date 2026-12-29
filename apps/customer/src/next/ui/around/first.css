@@ -1,0 +1,212 @@
+/*
+ * The first picture of the way around, also before any file of the app is here (`first.ts`).
+ * One window of dark, calm glass over their desk, which stands behind it as a soft blur. Every measure is the owner's own picture of it.
+ */
+.ar {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  overflow: hidden;
+  background: #070908;
+  font:
+    400 13px/18px Inter,
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.005em;
+  color: #f1f4f2;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+  & *,
+  & *::before {
+    box-sizing: border-box;
+  }
+  & :is(h1, p) {
+    margin: 0;
+  }
+  & button {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: start;
+    cursor: pointer;
+    outline: 0;
+  }
+  & button:focus-visible {
+    box-shadow: 0 0 0 1.5px #c8e8d6;
+  }
+  /* What isn't its turn can be neither seen nor reached, and goes without moving anything. */
+  & [inert] {
+    pointer-events: none;
+  }
+}
+.ar-behind {
+  position: absolute;
+  inset: -60px;
+  background: url('./behind.webp') center / cover no-repeat;
+  transform: scale(1.03);
+}
+/* No magnified bitmap, moving full-screen layer or sharp-to-soft canvas stack on wide displays.
+   Keep the same ground from the early welcome through the last film, including on resize. */
+@media (min-width: 2560px) {
+  .ar .ar-behind {
+    inset: 0;
+    transform: none;
+    animation: none;
+    will-change: auto;
+    background:
+      linear-gradient(90deg, #adcfbe08 1px, transparent 1px) center / 88px 100%,
+      linear-gradient(#adcfbe08 1px, transparent 1px) center / 100% 56px,
+      linear-gradient(180deg, #171c1b, #101413 51%, #090b0b);
+  }
+  .ar .en-ground {
+    display: none;
+  }
+  .ar .en-ground ~ .ar-behind {
+    display: block;
+  }
+}
+/* Where the entrance left their desk soft, it stays. */
+.en-ground ~ .ar-behind {
+  display: none;
+}
+.ar-shade {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(75% 75% at 50% 48%, rgba(5, 7, 6, 0), rgba(5, 7, 6, 0.5));
+}
+.ar-window {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1060px;
+  height: 722px;
+  transform: translate(-50%, -50%);
+  border-radius: 20px;
+  outline: 0;
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.75),
+    0 44px 90px -18px rgba(0, 0, 0, 0.8),
+    0 10px 28px rgba(0, 0, 0, 0.38);
+  &.small {
+    width: 432px;
+    height: 292px;
+  }
+  & > i {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+  & > .pane {
+    backdrop-filter: blur(30px) saturate(0.8) brightness(1.2);
+    background: linear-gradient(178deg, rgba(38, 44, 42, 0.46), rgba(17, 21, 20, 0.56) 50%, rgba(14, 18, 17, 0.5));
+  }
+  & > .edge {
+    padding: 4px;
+    opacity: 0.26;
+    backdrop-filter: blur(9px) saturate(2.4) brightness(2.1);
+  }
+  & > .edge.wide {
+    padding: 9px;
+    opacity: 0.13;
+  }
+  & > .rim {
+    padding: 1px;
+    background: linear-gradient(
+      168deg,
+      rgba(255, 255, 255, 0.52),
+      rgba(255, 255, 255, 0.16) 18%,
+      rgba(255, 255, 255, 0.07) 48%,
+      rgba(255, 255, 255, 0.09) 76%,
+      rgba(255, 255, 255, 0.3)
+    );
+  }
+  & > :is(.edge, .rim) {
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+}
+.ar-inside {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.ar-button {
+  height: 30px;
+  padding: 0 16px !important;
+  border-radius: 9px;
+  font-weight: 550 !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.19), rgba(255, 255, 255, 0.11)) !important;
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.34),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.14),
+    0 1px 3px rgba(0, 0, 0, 0.4) !important;
+  &:focus-visible {
+    outline: 1.5px solid #c8e8d6 !important;
+    outline-offset: 2px;
+  }
+}
+.ar-quiet {
+  color: #929a97 !important;
+  border-radius: 5px;
+  transition: color 0.12s;
+  &:hover {
+    color: #dfe5e2 !important;
+  }
+}
+
+/* What is said while their desk is still on its way. */
+.ar-opens {
+  animation: ar-opens 0.24s ease-out;
+}
+@keyframes ar-opens {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The welcome */
+.ar-hello {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 432px;
+  height: 292px;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 38px;
+  text-align: center;
+  & img {
+    width: 40px;
+    height: 40px;
+  }
+  & h1 {
+    margin-top: 20px;
+    font-size: 21px;
+    line-height: 27px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  & p {
+    margin-top: 7px;
+    color: #a6aeab;
+  }
+  & .ar-button {
+    margin-top: 24px;
+  }
+  & .ar-quiet {
+    margin-top: 13px;
+    padding: 2px 8px;
+  }
+}

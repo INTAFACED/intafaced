@@ -79,7 +79,9 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     keys = useKeyboard(),
     types = keys.types,
     move_ = useRef<{ fly(out: boolean, v?: number): void } | null>(null),
-    speed = useRef(0);
+    speed = useRef(0),
+    /** It stood in its place once. */ stood = useRef(false),
+    /** The finger on it came down while it was still on its way up. */ hasty = useRef(false);
   const col = useMemo<Col>(() => ({ lane: 'sheet', at, pick: null, span: 1, rows: 34, next, from }), [at, next, from]);
   // Bind this sheet's stable id so async callbacks (e.g. a receipt arriving after the review was dismissed) never overwrite a newer sheet at its old index.
   const parentOpen = useOpens(),
@@ -232,6 +234,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         stir();
         slide.go(0, v, 0, () => {
           box.dataset['still'] = '';
+          stood.current = true;
           stir();
         });
         d?.go(0, (v / h) * 1000, 0);
@@ -265,6 +268,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       slide.set(0, 0);
       deep()?.set(0);
       box.dataset['still'] = '';
+      stood.current = true;
     } else {
       if (morph) slide.set(morph.p, 1);
       else slide.set(size(), 0);
@@ -327,7 +331,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         !target.closest('.hold-box,.found') &&
         !(field && field === document.activeElement) &&
         (slim || !!target.closest('.sh-head') || (body?.scrollTop ?? 0) <= 0);
-      // In the air: the finger takes it where it is. Nearly there it lets itself be pressed already.
+      // In the air: the finger takes it where it is. Nearly there it goes on by itself.
       if (slide.flying && latest.current.out) {
         late = may = true;
         side = false;
@@ -368,6 +372,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
           return;
         }
         taken = true;
+        hasty.current = false;
         if (!pushed && !caught && !late) aside = false;
         // Only a drag can catch a sheet on its way out.
         if (late) {
@@ -416,6 +421,9 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     const end = (e: TouchEvent): void => {
         if (e.touches.length) return;
         if (!late || taken) {
+          // Neither its click nor the focus of a field: the finger never saw what lies there now.
+          if (hasty.current) e.preventDefault();
+          hasty.current = false;
           let_(false, e.timeStamp);
           return;
         }
@@ -423,7 +431,10 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         late = may = false;
         e.preventDefault();
       },
-      cancel = (): void => let_(true);
+      cancel = (): void => {
+        hasty.current = false;
+        let_(true);
+      };
     const edge = (e: TouchEvent): void => {
       if (!SWIPES && (e.touches[0]?.clientX ?? 99) < EDGE) start(e);
     };
@@ -476,18 +487,46 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
   }, []);
   const p = sheet.page,
     on = !sheet.out;
+  /** The second of two quick taps lands beside a sheet that is still on its way up, and isn't meant to shut it (#19764). It counts from where the finger came down. */
+  const early = useRef(false),
+    rises = (): boolean => el.current?.dataset['still'] === undefined,
+    beside = (): void => {
+      const soon = early.current || rises();
+      early.current = false;
+      if (!soon) close();
+    };
   return (
     <>
-      <div ref={veil} className={`sh-veil${on ? ' on' : ''}`} onClick={top ? close : undefined} style={{ zIndex: 20 + z * 2 }} />
+      <div
+        ref={veil}
+        className={`sh-veil${on ? ' on' : ''}`}
+        onPointerDown={() => {
+          early.current = rises();
+        }}
+        onClick={top ? beside : undefined}
+        style={{ zIndex: 20 + z * 2 }}
+      />
       <div
         ref={el}
-        className={`sh${on ? ' on' : ''}${top ? '' : ' under'}${tall(p) ? ' tall' : ''}${types && top ? ' typing' : ''}`}
+        className={`sh${on ? ' on' : ''}${top ? '' : ' beneath'}${tall(p) ? ' tall' : ''}${types && top ? ' typing' : ''}`}
         style={{ zIndex: 21 + z * 2, ...(types && top ? between(keys, tall(p)) : {}) }}
         role="dialog"
         aria-modal="true"
         data-page={p.k}
         data-id={sheet.id}
         tabIndex={-1}
+        // The second of two quick taps lands on whatever the rising sheet carries past the finger, and nobody picked that (#19917).
+        onPointerDownCapture={(e) => {
+          hasty.current = on && !stood.current;
+          if (hasty.current) e.stopPropagation();
+        }}
+        onClickCapture={(e) => {
+          if (hasty.current) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+          hasty.current = false;
+        }}
       >
         <Lens sheet edge={18} covered={!top} />
         <div className={`sh-slim${slim === null ? '' : ' on'}`} aria-hidden={slim === null} inert={!on}>
@@ -545,7 +584,7 @@ function body(p: Any, at: number): JSX.Element {
     case 'sure':
       return (
         <div className="sh-body">
-          <PhoneSure draft={p.draft} said={p.said} at={at} />
+          <PhoneSure draft={p.draft} said={p.said} beside={p.beside} at={at} />
         </div>
       );
     case 'suremoney':

@@ -79,6 +79,7 @@ export function Door({
         type="button"
         className="door"
         aria-label="Open the desk"
+        data-goes="desk"
         onPointerDown={press}
         {...presses}
         onPointerEnter={come}

@@ -193,6 +193,18 @@ describe('close everything', () => {
 });
 
 // Catches: a close that was reviewed on the person's own account sent to the copy that another tab put in its place since, or the other way round.
+// Catches: a close that takes the auto-sell with it and never says so. No other line on the review says it.
+it.each([
+  ['long', '48000', 'Its auto-sell goes with it.'],
+  ['short', '52000', 'Its auto-close goes with it.'],
+] as const)('says in its own sentence what goes when a whole %s closes', async (side, stop, says) => {
+  const tab = exchange().tab();
+  await press(tab, open(BTC, side, '0.4', stop));
+  const made = await reviewed(tab, { do: 'close', market: BTC, share: '1', kind: 'market' });
+  expect(made.preview).toMatchObject({ effect: 'closes', removes: ['stop'] });
+  expect(made.words).toContain(says);
+});
+
 describe('another account comes to stand behind the wallet', () => {
   it('sends nothing that was reviewed on the one before, also when that one is back', async () => {
     const x = exchange();
@@ -1135,7 +1147,54 @@ describe('an answer that is lost beside the order', () => {
     // Only an order that is there itself is called a received one.
     expect(next.told.read()).toMatchObject({ value: [{ reached: true }] });
     expect(next.told.read()).not.toMatchObject({ value: [{ whole: true }] });
+    // Catches: "Your order has not been sent" beside the very order, sent again and filled, and then a third one.
+    expect(await press(tab, open('ETH-PERP', 'long', '0.4', 'none'))).toMatchObject({ result: 'accepted' });
+    expect(await later(next)).toHaveLength(1);
     expect(await press(tab, draft)).toMatchObject({ result: 'accepted', filled: '0.4' });
+    expect(await later(next)).toEqual([]);
+  });
+
+  // Catches: an old notice inviting a third press after the second change succeeded.
+  it('says of a lost change when it was made, because it stays told after the same was made again', async () => {
+    page();
+    const x = exchange();
+    const tab = x.tab();
+    expect(await press(tab, open(BTC, 'long', '0.4', '48000'))).toMatchObject({ result: 'accepted' });
+    x.faults.set(BTC, 'cut before');
+    expect(await press(tab, { do: 'leverage', market: BTC, leverage: '7', marginMode: 'cross' })).toMatchObject({ result: 'unanswered' });
+    x.faults.clear();
+    const next = x.tab();
+    expect(await later(next)).toEqual([
+      expect.stringMatching(
+        /^Your change in BTC at \d\d:\d\d never reached the exchange\. Check the current settings before making another change\.$/,
+      ),
+    ]);
+    expect(await press(tab, { do: 'leverage', market: BTC, leverage: '7', marginMode: 'cross' })).toMatchObject({ result: 'accepted' });
+    expect((await later(next)).join(' ')).not.toMatch(/send it again|make it again/i);
+  });
+
+  // Catches: "Your order has not been sent" beside the very order, sent again and filled, and then a third one.
+  it.each<[string, Fault | null]>([
+    ['its answer comes', null],
+    ['its answer is lost too', 'cut after'],
+  ])('no longer calls for an order once it is there, sent again: %s', async (_name, fault) => {
+    page();
+    const x = exchange();
+    const tab = x.tab();
+    x.faults.set(BTC, 'cut before');
+    const draft = open(BTC, 'long', '0.4', '48000');
+    expect(await press(tab, draft)).toMatchObject({ result: 'unanswered' });
+    x.faults.clear();
+    const next = x.tab();
+    const [never] = await later(next);
+    expect(never).toMatch(/never reached the exchange, and it can't any more\. You can send it again\.$/);
+    if (fault) x.faults.set(BTC, fault);
+    expect(await press(tab, draft)).toMatchObject({ result: fault ? 'unanswered' : 'accepted' });
+    x.faults.clear();
+    const told = await later(next);
+    expect(told).toHaveLength(fault ? 1 : 0);
+    if (fault) expect(told[0]).toMatch(/^Your order did reach the exchange: bought 0\.4 of 0\.4 BTC/);
+    expect(x.took).toHaveLength(1);
   });
 
   // Catches: "your order did reach the exchange" as the last word after a turn of which only the close went out: flat, and told that all is well.

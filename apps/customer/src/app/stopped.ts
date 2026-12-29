@@ -1,5 +1,5 @@
-const OPENED_AGAIN = 'intafaced.front.opened-again';
-const ONCE_IN_MS = 60_000;
+export const OPENED_AGAIN = 'intafaced.front.opened-again';
+export const ONCE_IN_MS = 60_000;
 
 /** Whether our server gives this browser a page now. A load without that would leave the browser's own error page there. */
 const answers = (): Promise<boolean> =>

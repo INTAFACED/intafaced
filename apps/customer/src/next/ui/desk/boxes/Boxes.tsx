@@ -1,3 +1,5 @@
+import { recordedOffered } from '../../../base/recorded';
+import { guestTitle } from '../parts/guest-title';
 import { PreviewCanvas, usePreviewMarket } from '../ChartPreview';
 // Any box can be anything, and it stays where I put it.
 import { useFinish } from '../look/finish';
@@ -23,12 +25,14 @@ import { base, Shell, useFeed, useMarket, usePlug, useShell, val, Tool, Icon } f
 import type { ChartChoice } from '../chart';
 import { FrameContext, type Part } from '../parts';
 import views from '../parts/index';
+import { useGuest } from '../parts/TakeOver';
 import { Strip } from '../parts/Markets';
 import { madeOf, useBox } from '../chart';
-import { metaOf, type Box, type Link } from './desks';
+import { type Box, kinds, type Link } from './desks';
+import { KINDS } from './kinds';
 import { type Group, groups, type Id, ids, type Rect, stand } from './layout';
-import { glide, Hand, place } from './hand';
-import { roomOf } from '../../../base/size';
+import { Hand } from './hand';
+import { roomOf, sharpOf } from '../../../base/size';
 import { boxOf, type Now, Store } from './store';
 import { BoxMenu, Mark } from './BoxMenu';
 import { Pop } from './Pop';
@@ -52,16 +56,13 @@ export const parts: readonly Part[] = [
   ...views,
   {
     kind: 'strip',
-    name: 'Market bar',
-    market: true,
-    least: { w: 300, h: 46 },
-    likes: { w: 900, h: 46 },
+    ...KINDS.strip,
     first: undefined,
     view: MarketBar,
   },
 ];
 export const partOf = (kind: string) => parts.find((p) => p.kind === kind);
-export const kinds = new Map(parts.map((p) => [p.kind, metaOf(p)]));
+export { kinds };
 
 /** `homes`: how each box in a window of its own comes back. `room` opens a whole desk in one. */
 export type Bench = {
@@ -88,7 +89,10 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
   const p = usePlug(),
     came = useContext(DeskSeat),
     size = useContext(DeskSize),
-    seat = p.borrowed ? null : came;
+    seat = p.borrowed ? null : came,
+    { market } = useShell(),
+    front = useRef(market);
+  front.current = market;
   const initialOn = useRef(bolder ? 'open' : undefined),
     opens = useRef(size);
   const bench = useMemo<Bench>(() => {
@@ -121,11 +125,14 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
       second: (on) => make(new Store(kinds, kept, undefined, top, { desks: store.read().desks, on })),
     });
     const room = typeof window !== 'undefined' ? roomOf(window, opens.current ?? undefined) : null;
+    // The bars above and below, as `desk.css` puts them on whole dots. One point off, and the whole desk is drawn and laid out twice as it opens.
+    const sharp = !room ? 1 : opens.current === null ? sharpOf() : (devicePixelRatio || 1) * opens.current,
+      on = (v: number): number => Math.round(v * sharp) / sharp;
     const initialArea =
       room && room.w > 8 && room.h > 62
-        ? { w: Math.max(300, Math.round(room.w - 8)), h: Math.max(200, Math.round(room.h - 62)) }
+        ? { w: Math.max(300, Math.round(room.w - 8)), h: Math.max(200, Math.round(room.h - on(39) - on(23))) }
         : undefined;
-    return make(
+    const main = make(
       new Store(
         kinds,
         kept,
@@ -144,9 +151,11 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
           : undefined,
       ),
     );
+    // A desk that is built behind Home draws its boxes for this market at once, and not all of them again in the press that opens it.
+    main.store.face(front.current, !!p.borrowed);
+    return main;
   }, [p, seat]);
   // The small charts are drawn one picture after the rest and would ask for their candles only then. They stood last, in a wide window half a second.
-  const { market } = useShell();
   useAskAtHand(p, () =>
     bench.store
       .soon(market)
@@ -220,7 +229,8 @@ function Count({ kind }: { kind: string }) {
   ) : null;
 }
 export function useName(id: Id) {
-  const { market } = useShell();
+  const { market } = useShell(),
+    guest = useGuest();
   return useSome((n) => {
     const b = boxOf(n, id),
       part = partOf(b?.kind ?? '');
@@ -228,7 +238,7 @@ export function useName(id: Id) {
       const step = (b.chosen as { step?: string } | undefined)?.step;
       return base(marketOf(b, n, market)) + (step ? ' ' + step : '');
     }
-    return part?.name ?? 'Box';
+    return (guest && b ? guestTitle(b.kind, recordedOffered()) : undefined) ?? part?.name ?? 'Box';
   });
 }
 function Tab({ id, g }: { id: Id; g: Group }) {
@@ -254,16 +264,19 @@ function Tab({ id, g }: { id: Id; g: Group }) {
 }
 /** The tabs that can be read whole. The others stand in a menu that says how many they are. */
 function TabRow({ g }: { g: Group }) {
-  const { store } = useBench(),
+  const { store, hand } = useBench(),
     ref = useRef<HTMLDivElement>(null),
+    /** The tabs that were measured already. */
+    known = useRef<Group | null>(null),
     [rest, setRest] = useState<readonly Id[]>([]);
   useLayoutEffect(() => {
     const row = ref.current!,
       more = row.querySelector<HTMLElement>('[data-rest]')!,
       tabs = [...row.querySelectorAll<HTMLElement>('[data-tab]')];
     const measure = () => {
-      for (const t of tabs) t.hidden = false;
-      more.hidden = true;
+      // Written only where it changes something: after a write the next box has the whole desk laid out again.
+      for (const t of tabs) if (t.hidden) t.hidden = false;
+      if (!more.hidden) more.hidden = true;
       const out: Id[] = [];
       if (row.scrollWidth > row.clientWidth + 1) {
         more.hidden = false;
@@ -282,11 +295,25 @@ function TabRow({ g }: { g: Group }) {
       }
       setRest((was) => (was.join() === out.join() ? was : out));
     };
-    measure();
+    // Asked here, the page is laid out in the middle of the press. A row that only comes back stands as it was left, and the observer looks at it
+    // again before the next picture, once everything is laid out anyway.
+    if (known.current !== g) measure();
+    known.current = g;
     const eye = new (row.ownerDocument.defaultView ?? window).ResizeObserver(measure);
     for (const el of [row, row.parentElement!, ...tabs]) eye.observe(el);
     return () => eye.disconnect();
   }, [g]);
+  // Every tab's box draws a row of its own, so an arrow's keyboard goes over to the row that has just come up with the new tab.
+  useLayoutEffect(() => {
+    if (!hand.tabTo || !g.tabs.includes(hand.tabTo)) return;
+    const row = ref.current!,
+      at = row.ownerDocument.activeElement,
+      meant = hand.tabTo === g.on;
+    hand.tabTo = null;
+    // A chart can come a moment later than its box. Whoever has gone on to something else by then stays there.
+    if (meant && (!at || at === row.ownerDocument.body || at.closest('[data-tab]')))
+      row.querySelector<HTMLElement>(`[data-tab="${g.on}"]`)?.focus();
+  }, [g, hand]);
   return (
     <div className="boxTabs" ref={ref}>
       <div
@@ -297,15 +324,15 @@ function TabRow({ g }: { g: Group }) {
           if (!d || e.altKey) return;
           e.preventDefault();
           const to = g.tabs[(g.tabs.indexOf(g.on) + d + g.tabs.length) % g.tabs.length]!;
+          hand.tabTo = to;
           store.show(to);
-          requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>(`[data-tab="${to}"]`)?.focus());
         }}
       >
         {g.tabs.map((id) => (
           <Tab key={id} id={id} g={g} />
         ))}
       </div>
-      <Pop kind="tabRest" label={`${rest.length} more`} data-rest="" face={`+${rest.length}`}>
+      <Pop kind="tabRest" label={`${rest.length} more`} data-rest="" hidden face={`+${rest.length}`}>
         {(close) =>
           rest.map((id, i) => (
             <TabLine
@@ -471,43 +498,40 @@ export function useToTrade() {
 }
 function Slot({
   id,
+  kind,
   rect,
   shown,
   full,
   host,
-  gliding,
+  goes,
 }: {
   id: Id;
+  kind: string;
   rect: Rect;
   shown: boolean;
   full: boolean;
   host: HTMLElement;
-  gliding: boolean;
+  /** The whole desk goes, and not only this box. */
+  goes: { readonly all: boolean };
 }) {
   const { hand } = useBench(),
-    ref = useRef<HTMLDivElement>(null),
-    was = useRef<Rect | null>(null);
+    ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
-    el.append(host);
+    // A desk that comes back finds everything in its place. Put there once more, all of it would be styled anew and lose how far it was scrolled.
+    if (host.parentElement !== el) el.append(host);
     hand.slots.set(id, el);
     return () => {
       hand.slots.delete(id);
+      // What a box showed fades only where the desk stays. For one that goes as a whole nobody asks how far each list was scrolled: that lays the page out.
+      hand.glide.drop(id, el, goes.all ? host.ownerDocument.createElement('div') : host);
     };
-  }, [host, hand, id]);
+  }, [host, hand, id, goes]);
   // The four numbers are the place; the object around them is new at every draw.
   const { x, y, w, h } = rect;
   useLayoutEffect(() => {
-    const el = ref.current!,
-      old = was.current,
-      rect = { x, y, w, h };
-    place(el, rect);
-    if (gliding && shown && (!old || old.x !== rect.x || old.y !== rect.y || old.w !== rect.w || old.h !== rect.h)) {
-      if (old) glide(el, old, rect);
-      else if (was.current === null) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
-    }
-    was.current = shown ? rect : null;
-  }, [x, y, w, h, shown, gliding]);
+    hand.glide.put(id, ref.current!, kind, shown ? { x, y, w, h } : null);
+  }, [hand, id, kind, x, y, w, h, shown]);
   return <div className={'box' + (full ? ' fills' : '')} data-box={id} ref={ref} hidden={!shown} />;
 }
 /** A box in a window of its own. It comes home when that window closes. */
@@ -586,6 +610,12 @@ export function Desk() {
   useLayoutEffect(() => {
     store.measure(w, h);
   }, [store, w, h]);
+  // React ends the effects of a parent before those of what stands in it, so every box can ask this as it goes.
+  const goes = useRef({ all: false }).current;
+  useLayoutEffect(() => {
+    goes.all = false;
+    return () => void (goes.all = true);
+  }, [goes]);
   useLayoutEffect(() => {
     hand.root = ref.current;
     hand.layer = layer.current;
@@ -616,6 +646,18 @@ export function Desk() {
   useEffect(() => {
     if (w) settled.current = stood;
   }, [stood, w]);
+  // Nor does a desk that the account brings, or what goes to a window of its own, stands there or comes home.
+  const last = useRef({ now, brought: store.brought }),
+    { away } = now;
+  useLayoutEffect(() => {
+    const was = last.current.now,
+      byHand = last.current.brought === store.brought;
+    last.current = { now, brought: store.brought };
+    const root = ref.current!,
+      here = root.ownerDocument === document;
+    hand.glide.go(root, here && byHand && was.away === away, !gliding);
+  });
+  useEffect(() => hand.glide.listen(ref.current!.ownerDocument.defaultView ?? window), [hand]);
   useLayoutEffect(() => {
     store.face(market, lent);
   }, [store, market, lent]);
@@ -660,8 +702,9 @@ export function Desk() {
                 <Slot
                   key={id}
                   id={id}
+                  kind={desk.boxes[id]!.kind}
                   host={host(id)}
-                  gliding={gliding}
+                  goes={goes}
                   full={fills}
                   shown={now.full ? fills : g.on === id}
                   rect={fills ? { x: 0, y: 0, w: area.w, h: area.h } : rects.groups.get(g.g)!}

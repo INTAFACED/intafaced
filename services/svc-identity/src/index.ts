@@ -216,6 +216,7 @@ const requestSignWindowSeconds = parseRequestSignWindow(env.IDENTITY_REQUEST_SIG
 const streamTokenTtlSeconds = parseStreamTokenTtl(env.IDENTITY_STREAM_TOKEN_TTL_SECONDS);
 
 const sql = postgres(env.DATABASE_URL, {
+  infer: true,
   max: env.DATABASE_POOL_MAX,
   backoff: databaseRetrySeconds,
   ssl: env.DATABASE_SSL ? 'require' : false,

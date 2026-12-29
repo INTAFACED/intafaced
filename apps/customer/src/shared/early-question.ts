@@ -17,6 +17,10 @@ interface Asked {
   answer?: Promise<Response>;
   /** Gives the next tab its turn. */
   free?: () => void;
+  /** Hears the answer as soon as it is here: whose page this is, or null for a visitor. Without an answer it hears nothing. */
+  tell?: (userId: string | null) => void;
+  /** Gets the question's answer while it is still on its way, for what can be asked right after it (`ahead.ts`). */
+  begins?: (answer: Promise<Response>) => void;
 }
 
 /** What the head script runs. The other tabs hear the new sign-in at once, because the one they have ended with this answer. */
@@ -39,8 +43,10 @@ export const askEarly = `
               signal: AbortSignal.timeout(${REFRESH_TIMEOUT_MS}),
               body: '{}',
             });
+            if (asked.begins) asked.begins(asked.answer);
             asked.answer
               .then(function (answer) {
+                if (asked.tell && (answer.status === 401 || answer.status === 403)) asked.tell(null);
                 return answer.ok && answer.clone().json();
               })
               .then(function (body) {
@@ -48,6 +54,7 @@ export const askEarly = `
                 var tabs = new BroadcastChannel('${SESSION_CHANNEL}');
                 tabs.postMessage({ type: 'session', session: body.result.data });
                 tabs.close();
+                if (asked.tell) asked.tell(body.result.data.userId);
               })
               .catch(function () {});
           });

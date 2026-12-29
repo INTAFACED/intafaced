@@ -1,11 +1,11 @@
 /** The review, in the place of the form, and the receipt. What stands here is fixed by the engine; it is held until it fills, and it goes out once. */
 import { timeWords } from '../columns/locale.ts';
 import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
-import { missingSays } from '../../base/aside.ts';
+import { missingSays, worthName } from '../../base/aside.ts';
 import { cmp } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { did } from '../../base/command/did.ts';
-import { shownOpenSums } from '../../base/dollars.ts';
+import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, notSet, onLine, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopCap, type ExitSide } from '../../base/stop-words.ts';
@@ -59,7 +59,7 @@ import {
   useWatchBook,
   type Going,
 } from '../columns/sure.tsx';
-import { baseOf, coinOf, known, needs, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, known, otherNeeds, type Page } from '../columns/trail.ts';
 import { others, useShown } from './stage-lines.ts';
 import { Hold } from './hold.tsx';
 import { Group, Line, Press, Say, Tell, useAfter, useGoing } from './stage-parts.tsx';
@@ -306,6 +306,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
   };
   const v = useFigures(draft, { r, no, step, retired }),
     sums = shownOpenSums(v),
+    was = shownShort(v?.before ?? NO_SHORT),
     ends = endsAt(v, (x) => priced(m, x)),
     own = v ? marginRows(m, v) : null,
     cuts = useCuts(draft, v, m?.kind === 'spot'),
@@ -413,9 +414,9 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
               </div>
               {(
                 [
-                  ['All of it', v.before.equity, sums.equityAfter],
-                  ['Free to use', v.before.free, sums.freeAfter],
-                  ['Set aside', v.before.marginUsed, sums.marginUsedAfter],
+                  [worthName(v, 'All of it'), was.equity, sums.equityAfter],
+                  ['Free to use', was.free, sums.freeAfter],
+                  ['Set aside', was.marginUsed, sums.marginUsedAfter],
                 ] as const
               ).map(([w, a, z]) =>
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
@@ -599,11 +600,11 @@ export function Slip({
   );
 }
 /** What else waits for the person, so that one repair leads to the next. */
-function Others({ but }: { but: string | null }): JSX.Element | null {
+function Others({ but, ended }: { but: string | null; ended: string | null }): JSX.Element | null {
   const plug = usePlug();
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
-  const all = needs(plug).filter((n) => n.market !== but || !but);
+  const all = otherNeeds(plug, but, ended);
   return all.length ? (
     <Group name="Also needs you" className="warm">
       {all.map((n) => (
@@ -828,7 +829,7 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
         ) : null}
         <Line to={{ k: 'next' }} face={<Sign of="clock" />} name="What comes next" />
       </div>
-      <Others but={draft.do === 'protect' ? market : null} />
+      <Others but={draft.do === 'protect' ? market : null} ended={became === 'closed' ? market : null} />
     </div>
   );
 }

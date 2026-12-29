@@ -11,7 +11,7 @@
 import type { CopyPart } from './plug/copy.ts';
 import type { ReplayPart } from './plug/replay.ts';
 import type { Deal } from './plug/deal.ts';
-import type { MarketsPart } from './plug/markets.ts';
+import type { Done, MarketsPart } from './plug/markets.ts';
 import type { Drawn, Money, Sums, Where } from './plug/money.ts';
 import type { PersonHere } from './plug/person.ts';
 import type { Reading } from './plug/reading.ts';
@@ -62,14 +62,23 @@ export interface Market {
   unread?: readonly ('minValue' | 'maxLeverage')[];
 }
 
+/** `move` "0.0065" is +0.65 % since the close at `at`. */
+export interface SinceClose {
+  at: Time;
+  move: Dec;
+}
 export interface Quote {
   mark: Dec;
   last: Dec | null;
+  /** The trades of this market stand still since then, while its mark and its book may move: `last` is of that moment. Absent: they come in. */
+  tradesOf?: Time;
   index: Dec | null;
   bid: Dec | null;
   ask: Dec | null;
   /** "0.0170" is +1.70 %. */
   change24h: Dec | null;
+  /** A share listed in the US: what it did since New York closed at `at`. Left out for all else, and while the price then isn't known. Read it with `dayOf` (`base/day.ts`). */
+  sinceClose?: SinceClose;
   high24h: Dec | null;
   low24h: Dec | null;
   volume24h: Dec | null; // in quote
@@ -123,14 +132,18 @@ export interface Who {
   name: string | null;
   /** Why this person can't trade right now, in plain words; null when they can. */
   blocked: string | null;
-  /** The one step that gets them going again: start the session, change the network, connect the wallet. `wallet`: until it is done, nothing of theirs can be read or sent. */
-  next?: { words: string; wallet?: true; waits?: string; start(): Promise<void> };
+  /**
+   * The one step that gets them going again: start the session, change the network, connect the wallet. `wallet`: until it is done, nothing of theirs can be
+   * read or sent. `allows`: it lets this browser trade, which our service refuses while the account is frozen.
+   */
+  next?: { words: string; wallet?: true; allows?: true; waits?: string; start(): Promise<void> };
 }
 
 export interface Account {
   /** Whether the person ever placed an order here, excluding orders inherited with a copy. */
   hasPlacedOrder?: boolean;
-  equity: Dec;
+  /** Null: the exchange doesn't say what the account is worth. What it says of a part of it never stands here. */
+  equity: Dec | null;
   /** What a new trade may use. Null: the exchange says too little to know it. For one market, ask `freeIn` (`base/free-in.ts`). */
   free: Dec | null;
   /** The same for a trade with margin of its own, where the exchange lets it use less. */
@@ -152,13 +165,22 @@ export interface Account {
   /** From outside and not yet here, or gone to somebody and not yet there: counted in no other figure here. Between own places it is in `everything`. */
   moving?: { in: Dec; out: Dec };
   /** The exchange didn't say it; the field then holds no answer. */
-  unread?: readonly ('withdrawable' | 'equity')[];
+  unread?: readonly 'withdrawable'[];
   /** All that lies in the trading account, its coins too: the same figure as `money.places` has for trading. Null until it is known; not there where nobody counts it. */
   inTrading?: Dec | null;
   /** Only where the exchange keeps the dollars that buy coins apart from those behind futures, which `equity` and `free` count: how many there are, and how many can buy. */
   forCoins?: { all: Dec; free: Dec };
+  /** The dollars that a coin can be bought with now, the same figure a purchase is judged by. Not there: the balances aren't read. */
+  buysCoins?: Dec;
   /** Signed dollars backing futures elsewhere. Included in inTrading, never in the main account's available money. */
   separateDollars?: Dec;
+  /**
+   * Only where each list of markets has money of its own: `equity`, `free` and `marginUsed` of all of them together, in dollars, for what is said of the
+   * whole account (`wholeOf` in `base/aside.ts`). Those three themselves are of the exchange's own list alone. Null: one of them isn't known. `lists`: each
+   * for itself, by its name, the exchange's own as ''. `rate`: what one of the coin that list counts in was worth in it, so that what is said of a trade there
+   * can be brought into the same dollars. Null: not known.
+   */
+  together?: Short & { lists: readonly (Short & { list: string; rate: Dec | null })[] };
   /**
    * The margin of each trade in the cents Money writes for it, by market. Not there for a trade whose margin the account no longer covers:
    * `Position.margin` is the exact figure, and what a form works with.
@@ -224,6 +246,8 @@ export interface Position {
   cents?: Dec;
   share: Dec | null;
   margin: Dec;
+  /** The coin that all its amounts count in, where that isn't USDC: a list of markets can take another dollar. Null: nobody could read which. */
+  dollar?: string | null;
   leverage: Dec;
   marginMode: 'cross' | 'isolated';
   liquidation: Dec | null;
@@ -240,6 +264,8 @@ export interface Position {
   guards?: readonly Guard[];
   /** `unknown`: the guards couldn't be read. `old`: from an earlier read. Only `known` may say "no stop". */
   guardsRead: 'known' | 'old' | 'unknown';
+  /** `unknown` only because an order just left from here, and the list that knows what it did is on its way: nothing failed, so nobody says it did. */
+  guardsCome?: true;
   /** The whole trade so far: paid in fees and funding (below zero is received), and `taken` out by closing a part. */
   paid: { fees: Dec; funding: Dec } | null;
   taken?: Dec;
@@ -300,6 +326,16 @@ export interface Fill {
   /** The same after this fill's own fee: what a review of a part promised as `earns`. */
   brings?: Dec | null;
   at: Time;
+}
+/** Kept for one trading account from the moment money leaves it: what an order of theirs usually came to until then (`base/smaller-next.ts`). */
+export interface UsualKept {
+  readonly asset: string;
+  /** Money that moved after this counts. */
+  readonly since: Time;
+  /** Null: they answered at `since`, and what left before that says nothing any more. */
+  readonly usual: Dec | null;
+  /** How often a larger size than the suggested one went out. */
+  readonly larger: number;
 }
 /**
  * One order, told from the exchange's own lists and never from the page that sent it: a receipt, a line in a list, a page that was loaded again and
@@ -413,6 +449,8 @@ export interface Holding {
   where: 'wallet' | 'trading' | 'spending';
   /** What the coins that are there did in the last 24 hours, fees included, and only since they were bought. Null: not known. */
   day?: Dec | null;
+  /** `day` to the last digit, where that one is in the whole cents that come to the sum of the day. Only for a share (`dayGainOf`), never shown as an amount. */
+  dayExact?: Dec;
   /** Some of it was sold in these 24 hours. What that made isn't in `day`; the `Change` of the day counts both. */
   sold?: true;
   /** When it was bought, at what average price, what it cost with its fees, and what it gained since. Absent when some of it came another way. */
@@ -501,6 +539,19 @@ export interface Change {
   by?: readonly CoinChange[];
   /** What a reader has to know about this split, in one short sentence. */
   note?: string;
+  /**
+   * A trade of theirs in the last 24 hours came before `from`: the account is so new that nothing older is read. The trade is in none of these figures,
+   * so nobody may show them as what that time made. `true`: the exchange’s record can still catch up. Then it stays so, and what is known may be
+   * shown with the time it is counted from. Left out: they hold every trade.
+   */
+  misses?: true | Missed;
+}
+/** What a change is counted from when the exchange's record of a new account begins only after a trade. */
+export interface Missed {
+  /** When the figures really begin. Null: nobody knows, so none of them may be shown. */
+  from: Time | null;
+  /** When their first trade was, where that one trade is all that is missing. Null: more is, or only a part of it. */
+  trade: Time | null;
 }
 
 /**
@@ -731,6 +782,8 @@ export interface Short {
   free: Dec | null;
   /** All that is set aside: the margin behind open trades, and what orders that wait keep. */
   marginUsed: Dec | null;
+  /** The market has money of its own behind it, and these three count that alone: the rest of the account can't be used there. */
+  apart?: true;
 }
 /** What the draft would do, from what is known this moment. Cheap: ask on every key press and every move of the pointer. */
 export interface Preview {
@@ -1196,6 +1249,8 @@ export interface Plug {
     readonly day?: Live<Change>;
     /** All that Activity shows, from one reading. As `old` it is the last one that was whole: nothing in it is ever added up while a list is missing. */
     readonly activity?: Live<Drawn>;
+    /** Whether the one sentence (`lines`) or a shortfall of safe money stood there: its place is then kept free from the first moment. */
+    readonly said?: Live<boolean>;
   };
   positions: Live<readonly Position[]>;
   orders: Live<readonly Order[]>;
@@ -1236,7 +1291,8 @@ export interface Plug {
   told?: Live<readonly Told[]>;
   /** The same list for a screen that only says that there is an answer, and not which: watching this one never counts as heard. */
   became?: Live<readonly Told[]>;
-  watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void };
+  /** `set` shows at once. Where it is saved with the account it answers whether that worked, and a refused change is taken back. */
+  watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void | Promise<Done> };
   /** Upcoming bills over the next 45 days that this person wants kept safe while trading. Empty until entered; scoped per account. */
   bills?: Live<readonly Bill[]> & { set(next: readonly Bill[]): void };
 
@@ -1264,6 +1320,8 @@ export interface Plug {
    * or too few are known. `base/usual-stop.ts` says when they are and turns it into a price. Only an offer: it never fills in or sends.
    */
   usualStop?: Live<Dec | null>;
+  /** In this browser, for the trading account that stands here. Its time is 0 while nobody knows which one that is, and then nothing is written. */
+  usualSize?: Live<UsualKept | null> & { set(next: UsualKept | null): void };
   /** The free money in each of these markets now, for a list. Cheap enough for forty rows at every price. `side` is long when absent. */
   fits?(markets: readonly MarketId[], leverage: Dec, side?: Side): readonly Fit[];
   /** Null: too little is known, or it is less than one step of the market. `since` is the opening time of one of that step's candles. Cheap. */
@@ -1313,6 +1371,11 @@ export interface Plug {
     /** Reads it once more, for what another tab of this browser may have changed. */
     again?(): void;
   };
+  /**
+   * Keeps how the desk (`last`) or Home looks for the first moment of this person's next visit (`live/last-picture.ts`). `draw` gives it, for whoever this is,
+   * and is asked while nobody needs the page. What it returns ends that. Absent for an account that is only looked at.
+   */
+  lastPicture?(of: 'last' | 'home', draw: (user: string | null) => Promise<{ readonly picture: Blob } | null>): () => void;
   /** Home, Markets, a coin's page, search, lists, price alerts, messages, and buying without the desk: `plug/markets.ts`. */
   daily?: MarketsPart;
   /** The door, the first minutes and the account: signing in, security, devices, keys, notes, settings. See `plug/person.ts`. */
@@ -1345,6 +1408,8 @@ export interface Plug {
   replayUntil?: Time;
   /** One short sentence with one button at the seven moments that matter, behind the `one-line` switch: `plug/lines.ts`. */
   lines?: import('./plug/lines.ts').Lines;
+  /** What the newest auto-sell of the last twelve hours sold, beside the price now. Read only while somebody asks, and it stays after "OK" on Home. */
+  stopSold?: Live<import('./plug/lines.ts').StopSoldNow>;
   /** Safe-money protection unified with upcoming bills, behind the `one-line` switch: `plug/safe-money.ts`. */
   safeMoney?: import('./plug/safe-money.ts').SafeMoneyPart;
 }

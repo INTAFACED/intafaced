@@ -6,7 +6,7 @@ import {
   type VenueTickersRead,
 } from '@intafaced/contracts/trade-venue-door';
 import { MOST_PAST_MARKETS, PAST_STEPS, TRADE_PAST_PRICES, type PastPrices } from '@intafaced/contracts/trade-past-prices-procedures';
-import { dec, str, times, ZERO } from '../../data/decimal';
+import { dec, ratio, str, sub, times, ZERO } from '../../data/decimal';
 import {
   venueMarketStatesSource,
   venueModeOf,
@@ -23,6 +23,7 @@ import { coinFullName } from '../../shared/coin-names';
 import type { ApiResult } from '../../shared/api';
 import { chartValue } from '../../shared/chart-value';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
+import { usListed } from '../base/sessions';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
 import { answered, api, firstStep, listing, polled, read, venue, type Reading } from './services';
 import { keepCandles, keptCandles } from './candles-kept';
@@ -32,7 +33,8 @@ import { cell } from './cell';
 import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
 import { readNoAnswer } from './orders/words';
-import { derive, has, live, map, perKey, toldOnce, type Answer, type Get } from './store';
+import { derive, has, LOADING, live, map, perKey, perKeyLately, toldOnce, type Answer, type Get } from './store';
+import { standingSince } from './standing';
 import { together } from './together';
 
 /** As many rows as the desk has room for on a large screen. */
@@ -45,11 +47,6 @@ const states = keptList('markets', polled(venueMarketStatesSource, 'The list of 
   const now = venueMarketStatesSchema.safeParse(was);
   return now.success ? now.data : null;
 });
-const tickers = keptList('prices', polled(venueTickersSource, 'The prices could not be read.'), (was) => {
-  const now = venueTickersReadSchema.safeParse(was);
-  return now.success ? now.data : null;
-});
-
 /** Marks into the public prices, digit for digit. One from before the list says nothing about it, and a market that the line dropped has none. */
 export const publicMarks: LiveRead<VenueTickersRead> = {
   channel: { ch: 'marks' },
@@ -70,26 +67,56 @@ export const publicMarks: LiveRead<VenueTickersRead> = {
     return { ...read, asOf: new Date(update.at).toISOString(), ...(next === null ? {} : { value: next }) };
   },
 };
+const PRICES_AWAY = 'The prices could not be read.';
+const PRICES_MS = 30_000;
+/** For somebody confirmed: the live marks come with their own listing. */
+const listedPrices = polled(venueTickersSource, PRICES_AWAY);
 /** Whoever isn't signed in has no listing of their own, so the exchange's live marks go into the prices that anybody may read. */
-const movingPrices = read(
+const movingRead = read(
   'next-public-prices',
   (signal) => api.read().rest('/venue/tickers', venueTickersReadSchema, { signal }),
-  30_000,
+  PRICES_MS,
   publicMarks,
-  undefined,
+  4_000,
   true,
 );
-function dayPrices(get: Get): Answer<VenueTickersRead> {
-  // Read for everybody, so that whoever signs in goes on from the prices of now and not from those of when they came.
-  const listed = get(tickers);
-  if (get(firstStep) === null) return listed;
-  const { data, failure, at } = get(movingPrices);
-  return data && !failure ? { value: data, at } : listed;
-}
+const movingPrices = derive((get): Answer<VenueTickersRead> => {
+  const { data, failure, at } = get(movingRead);
+  if (data) return { value: data, at, ...(failure ? { late: true } : {}) };
+  return failure ? { missing: 'unread', why: PRICES_AWAY } : LOADING;
+});
+/**
+ * Both read the same address, so only the one that this person needs is asked. When somebody signs in or out, the last answer of the other one stands until
+ * the first of their own is here, as long as it is no older than the wait between two reads.
+ */
+const dayPrices = keptList(
+  'prices',
+  derive((get): Answer<VenueTickersRead> => {
+    const [own, other] = get(firstStep) === null ? [listedPrices, movingPrices] : [movingPrices, listedPrices];
+    const now = get(own);
+    if (has(now) || now.missing !== 'loading') return now;
+    // looked at and not watched: watching it would ask for the same prices a second time
+    const last = other.read();
+    return has(last) && !last.late && Date.now() - last.at < PRICES_MS ? last : now;
+  }),
+  (was) => {
+    const now = venueTickersReadSchema.safeParse(was);
+    return now.success ? now.data : null;
+  },
+);
 
 /** The person's own listing, or an answer that says it isn't theirs to read yet. */
 const ownListing = (get: Get): Answer<readonly VenueMarket[]> =>
   get(firstStep) === 'sign-in' ? { missing: 'unread', why: 'Sign in to see it.' } : answered(get(listing));
+
+const byNames = new WeakMap<object, ReadonlyMap<MarketId, unknown>>();
+/** A list by the names in it: made once for each new list, for everybody who looks a market up there. A list is never changed in place. */
+function byName<T extends { readonly symbol: MarketId }>(list: readonly T[]): ReadonlyMap<MarketId, T> {
+  let names = byNames.get(list) as ReadonlyMap<MarketId, T> | undefined;
+  if (!names) byNames.set(list, (names = new Map(list.map((one) => [one.symbol, one]))));
+  return names;
+}
+const NOBODY: readonly never[] = [];
 
 // ---------------------------------------------------------------- the markets
 
@@ -104,6 +131,8 @@ const GROUPS = { stocks: 'stock', indices: 'index', commodities: 'commodity', cu
 /** The venue counts metals among the commodities. */
 const METALS = /^(?:[a-z]+:)?(?:GOLD|SILVER|COPPER|PLATINUM|PALLADIUM|ALUMINIUM|XAU|XAG)$/i;
 
+/** A market somebody else runs at the same exchange carries their name in front: `abc:GOLD` is gold. */
+const baseOf = (state: VenueMarketState): string => state.baseAsset.replace(/^[a-z0-9]+:/, '');
 function groupOf(state: VenueMarketState): Market['group'] {
   const covers = state.session.known ? state.session.value.schedule?.covers : undefined;
   if (covers) return covers === 'commodities' && METALS.test(state.baseAsset) ? 'metal' : GROUPS[covers];
@@ -153,8 +182,7 @@ function marketOf(state: VenueMarketState, own: VenueMarket | undefined, away: b
 }
 function makeMarket(state: VenueMarketState, own: Listed | undefined, away: boolean): Market {
   const mode = venueModeOf(away && state.status === 'cancel_only' ? { ...state, status: 'trading' } : state);
-  // a market somebody else runs at the same exchange carries their name in front: `abc:GOLD` is gold
-  const base = state.baseAsset.replace(/^[a-z0-9]+:/, '');
+  const base = baseOf(state);
   const open = mode === 'OPEN' || mode === 'LIMIT_ONLY';
   const perp = state.kind === 'perpetual';
   const leverage = own?.maxLeverageBps ? own.maxLeverageBps / 10_000 : state.maxLeverage ? Number(state.maxLeverage) : null;
@@ -184,10 +212,10 @@ function makeMarket(state: VenueMarketState, own: Listed | undefined, away: bool
 }
 
 /** What anybody may read of one market. Null: it isn't listed, or the list isn't here yet. */
-export const publicState = perKey((symbol) =>
+export const publicState = perKeyLately((symbol) =>
   derive((get): VenueMarketState | null => {
     const now = get(states);
-    return has(now) ? (now.value.value.markets.find((one) => one.symbol === symbol) ?? null) : null;
+    return has(now) ? (byName(now.value.value.markets).get(symbol) ?? null) : null;
   }),
 );
 
@@ -204,7 +232,7 @@ const comingFunding = (state: VenueMarketState | undefined): NonNullable<VenueMa
 const everywhere = () => '';
 export const markets: Live<readonly Market[]> = live(everywhere, (get) => {
   const own = ownListing(get);
-  const mine = new Map(has(own) ? own.value.map((one) => [one.symbol, one]) : []);
+  const mine = byName(has(own) ? own.value : NOBODY);
   return map(get(states), (now) =>
     now.value.markets.map((state) => {
       const listed = mine.get(state.symbol);
@@ -215,6 +243,19 @@ export const markets: Live<readonly Market[]> = live(everywhere, (get) => {
 });
 
 // ---------------------------------------------------------------- the prices
+
+/** Our service reads each share's price at the last close once, for everybody, and sends it with the prices: a list of shares asks for nothing more. */
+function sinceCloseOf(
+  state: VenueMarketState | undefined,
+  row: VenueTickersRead['value'][string] | undefined,
+  mark: Dec,
+): Pick<Quote, 'sinceClose'> {
+  const [then, now] = [dec(row?.sinceClose?.price), dec(mark)];
+  if (!state || !row?.sinceClose || then === null || now === null || then <= ZERO) return {};
+  if (groupOf(state) !== 'stock' || !usListed.has(baseOf(state))) return {};
+  const move = ratio(sub(now, then), then);
+  return move === null ? {} : { sinceClose: { at: Date.parse(row.sinceClose.at), move: str(move) } };
+}
 
 // liveMarks replaces just the listings that moved. Reuse the arithmetic while all three rows are the same.
 let previousQuotes:
@@ -233,13 +274,13 @@ let previousQuotes:
  */
 export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, (get) => {
   const own = ownListing(get);
-  const day = dayPrices(get);
+  const day = get(dayPrices);
   const now = get(states);
   const prior = previousQuotes;
   previousQuotes = undefined;
   if (!has(day)) return day;
-  const mine = new Map(has(own) ? own.value.map((one) => [one.symbol, one]) : []);
-  const facts = new Map(has(now) ? now.value.value.markets.map((one) => [one.symbol, one]) : []);
+  const mine = byName(has(own) ? own.value : NOBODY);
+  const facts = byName(has(now) ? now.value.value.markets : NOBODY);
   const value: Record<MarketId, Quote> = {};
   const away: (number | null)[] = [];
   for (const symbol of new Set([...Object.keys(day.value.value), ...mine.keys()])) {
@@ -271,6 +312,7 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
       bid: row?.bid ?? null,
       ask: row?.ask ?? null,
       change24h: dayMove(row, mark),
+      ...sinceCloseOf(state, row, mark),
       high24h: row?.high ?? null,
       low24h: row?.low ?? null,
       volume24h: row?.quoteVolume ?? null,
@@ -290,10 +332,10 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
   return { value, at, ...(day.late || (has(own) && own.late) ? { late: true } : {}) };
 });
 
-export const best = perKey((symbol) =>
+export const best = perKeyLately((symbol) =>
   read(`best:${symbol}`, (signal) => venue.read().bestPrices(symbol, signal), VENUE_POLL_MS, liveBest(symbol), undefined, true),
 );
-const tape = perKey((symbol) =>
+const tape = perKeyLately((symbol) =>
   read(
     `venue-tape:${symbol}`,
     (signal) => venue.read().trades(symbol, TAPE_ROWS, signal),
@@ -303,10 +345,12 @@ const tape = perKey((symbol) =>
     true,
   ),
 );
+/** Since when its trades stand still although the rest of the market may move; null while they come in. */
+const standing = perKeyLately((symbol) => standingSince(tape(symbol)));
 
 const QUARTER_MS = 15 * 60_000;
 /** The candles of the last day: where the venue doesn't say the day's high and low, they do. */
-const quarters = perKey((symbol) => candleRead(symbol, '15m'));
+const quarters = perKeyLately((symbol) => candleRead(symbol, '15m'));
 
 export const asKnown = <T>(one: Known<T>): Answer<T> => {
   if (one.is === 'known') return { value: one.value, at: one.at };
@@ -378,7 +422,7 @@ export const inFront = (): MarketId | null => {
 };
 
 /** One market's prices, for the one in front of the person with the best bid and ask of the live book and the newest print. */
-export const quote = perKey((market): Live<Quote> =>
+export const quote = perKeyLately((market): Live<Quote> =>
   live(
     () => market,
     (get) => {
@@ -390,19 +434,21 @@ export const quote = perKey((market): Live<Quote> =>
       const [own, now] = [ownListing(get), get(states)];
       const since = awaySince(
         get,
-        has(now) ? now.value.value.markets.find((state) => state.symbol === market) : undefined,
-        has(own) ? own.value.find((listed) => listed.symbol === market) : undefined,
+        has(now) ? byName(now.value.value.markets).get(market) : undefined,
+        has(own) ? byName(own.value).get(market) : undefined,
       );
       const late = since === null ? {} : { at: since, late: true as const };
       if (front.is !== 'known' || front.value !== market) return { ...every, value: one, ...late };
       const top = answered(get(best(market)));
       const print = answered(get(tape(market)));
+      const stands = has(print) && print.late ? print.at : get(standing(market));
       const day = one.high24h === null || one.low24h === null ? answered(get(quarters(market))) : null;
       const range = day && has(day) && !day.late ? dayRange(day.value, QUARTER_MS, day.at) : null;
       const value = {
         ...one,
         ...(has(top) ? { bid: top.value.bid, ask: top.value.ask } : {}),
         ...(has(print) && print.value[0] ? { last: print.value[0].price } : {}),
+        ...(stands === null ? {} : { tradesOf: stands }),
         ...(range ? { high24h: range.high, low24h: range.low } : {}),
       };
       return { ...every, value, ...late };
@@ -412,7 +458,7 @@ export const quote = perKey((market): Live<Quote> =>
 
 // ---------------------------------------------------------------- the book, the prints and the candles
 
-const wholeBook = perKey((symbol) =>
+const wholeBook = perKeyLately((symbol) =>
   read(
     `venue-book:${symbol}`,
     (signal) => venue.read().book(symbol, BOOK_DEPTH, signal),
@@ -431,12 +477,12 @@ export const depth = (market: MarketId, fresh = false): Pick<Book, 'bids' | 'ask
 };
 /** What rests far from the price is there to look at: often enough to see a wall come or go. Where nobody offers it, seldom asked. */
 const WIDE_MS = 5_000;
-const wideBook = perKey((key) => {
+const wideBook = perKeyLately((key) => {
   const [symbol = '', figures = ''] = key.split(' ');
   const load = (signal: AbortSignal) => api.read().rest('/venue/book', venueBookReadSchema, { query: { symbol, figures }, signal });
   return read(`next-wide-book:${key}`, load, WIDE_MS, undefined, 60_000, true);
 });
-const bookOf = perKey((key): Live<Book> => {
+const bookOf = perKeyLately((key): Live<Book> => {
   const [market = '', group = ''] = key.split(' ');
   return live(
     () => key,
@@ -456,7 +502,7 @@ const bookOf = perKey((key): Live<Book> => {
       }),
   );
 });
-const frontBookOf = perKey((key): Live<Book> => {
+const frontBookOf = perKeyLately((key): Live<Book> => {
   const [market = ''] = key.split(' ');
   return watchFront(market, bookOf(key));
 });
@@ -467,11 +513,13 @@ export const book = (market: MarketId, group?: Dec, beside?: boolean): Live<Book
   return frontBookOf(key);
 };
 
-const printsOf = perKey((market): Live<readonly Print[]> =>
+const printsOf = perKeyLately((market): Live<readonly Print[]> =>
   live(
     () => market,
-    (get) =>
-      map(answered(get(tape(market)), 'Trades show once you have signed in and confirmed your email.'), (rows) =>
+    (get) => {
+      const now = answered(get(tape(market)), 'Trades show once you have signed in and confirmed your email.');
+      const stands = get(standing(market));
+      return map(has(now) && !now.late && stands !== null ? { ...now, at: stands, late: true } : now, (rows) =>
         rows.map((one) => ({
           id: one.tradeId,
           at: Date.parse(one.tradedAt),
@@ -480,10 +528,11 @@ const printsOf = perKey((market): Live<readonly Print[]> =>
           side: one.takerSide ?? 'buy',
           ...(one.takerSide === null ? { unsided: true as const } : {}),
         })),
-      ),
+      );
+    },
   ),
 );
-const frontPrintsOf = perKey((market): Live<readonly Print[]> => watchFront(market, printsOf(market)));
+const frontPrintsOf = perKeyLately((market): Live<readonly Print[]> => watchFront(market, printsOf(market)));
 
 export const prints = (market: MarketId): Live<readonly Print[]> => {
   named(market);
@@ -530,14 +579,16 @@ const pastOf = perKey((step) =>
     MOST_PAST_MARKETS,
   ),
 );
+/** One sum asks for every market somebody traded, at several steps. One that nobody watches holds no prices. */
+const MOST_PASTS = 100;
 /**
  * What a market cost for a sum or a line about the past: further back than a chart asks. A page asks for twenty markets at once, and they come in
  * one answer; one that isn't in it comes as its own candles, after all that a person looks at.
  */
-export const pastPrices = perKey((key) => {
+export const pastPrices = perKeyLately((key) => {
   const [symbol = '', step = ''] = key.split(' ');
   return toldOnce(read(`next-past:${key}`, (signal) => pastOf(step)(symbol, signal), PAST_MS));
-});
+}, MOST_PASTS);
 /** The newest candle with the price of now in it. */
 function upToNow(rows: readonly Candle[], price: Dec | null | undefined): readonly Candle[] {
   const last = rows[rows.length - 1];
@@ -571,7 +622,7 @@ function candlesIn(one: Reading<{ value: VenueCandle[] }>): Answer<VenueCandle[]
   const now = answered(one);
   return !has(now) && now.missing === 'unread' && one.failure !== null && readNoAnswer(one.failure) ? { ...now, why: CANDLES_LATE } : now;
 }
-const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boolean> } => {
+const candlesOf = perKeyLately((key): Live<readonly Candle[]> & { older(): Promise<boolean> } => {
   const [symbol = '', step = ''] = key.split(' ');
   let before: readonly Candle[] = [];
   let source: readonly VenueCandle[] = [];

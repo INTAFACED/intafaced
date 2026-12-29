@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { VenueWireError, decodeVenueWire, encodeVenueWire, isLastingWire, readVenueAnswer, venueWireText } from './user-venue-wire.js';
+import {
+  VenueWireError,
+  decodeVenueWire,
+  encodeVenueWire,
+  isLastingWire,
+  lastingWire,
+  readVenueAnswer,
+  venueWireText,
+} from './user-venue-wire.js';
 import { userVenueReads } from './user-venue-calls.js';
 import { pastPricesOf } from './past-prices.js';
 import type { AccountBefore, AccountCopyMade, AccountFound, BorrowedBook, UserVenueAccountCopy } from './account-copy.js';
@@ -82,6 +90,7 @@ describe('user-venue wire', () => {
       address: '0xa',
       at,
       steady: true,
+      ordersCut: true,
       there: n('1200.5'),
       here: n('1190'),
       left: [
@@ -166,6 +175,7 @@ describe('user-venue wire', () => {
           markPrice: n('49199'),
           bid: n('49199'),
           ask: n('49199.1'),
+          platformFeeBps: n('0.5'),
         },
       ],
       leadCandles: [
@@ -341,6 +351,125 @@ describe('user-venue wire', () => {
     for (const other of [text.replace(',"asOf"', ',"more":true,"asOf"'), text.replace('"venueId"', '"figures":[],"venueId"')])
       expect(isLastingWire(readVenueAnswer<typeof answer>(other).value)).toBe(false);
     expect(() => readVenueAnswer(text.replace('"63521.5"', '63521.5'))).toThrow(VenueWireError);
+  });
+
+  // Catches: a list put together from its rows that reads otherwise than one written whole, or keeps the text of a row that left.
+  it('writes a lasting value row by row to the same text as in one piece, also when only some rows are new', () => {
+    const row = (symbol: string, price: string, more: object = {}) => ({ symbol, price: parseAmount(price), at: new Date(9), ...more });
+    const [one, two] = [row('A', '1.5', { gone: undefined, tiers: [{ rate: parseAmount('0.1') }] }), row('B', '2')];
+    const values: object[] = [
+      [one, two],
+      [two, row('A', '1.6'), one],
+      [],
+      [null, undefined, 'x', 3, new Date(5), [one]],
+      { 'A"1': one, B: two },
+      { venue: { id: 'v' }, markets: [one, two], limits: { cap: null }, test: true, more: undefined, at: new Date(7), typedData: { a: 1 } },
+      JSON.parse('{"__proto__":{"a":1},"b":{"c":2}}'),
+    ];
+    for (const value of values) {
+      const plain = JSON.stringify(encodeVenueWire({ value, asOf: new Date(1) }));
+      const said = { value: lastingWire(value), asOf: new Date(1) };
+      expect([venueWireText(said), venueWireText(said)]).toEqual([plain, plain]);
+    }
+  });
+
+  // Catches: an answer whose reader changes it for whoever else holds it, or a figure kept from another answer (#19380).
+  it('reads and writes the same figures again and again, and changes nothing it was given', () => {
+    const said = {
+      venueId: 'v',
+      value: { price: '1.50', mark: { known: true, value: '2' }, rule: { price: 'any' }, filledAt: '2026-12-27' },
+    };
+    const before = JSON.stringify(said);
+    const read = { price: parseAmount('1.5'), mark: { known: true, value: parseAmount('2') }, rule: { price: 'any' } };
+    const answer = { venueId: 'v', value: { ...read, filledAt: new Date('2026-12-27') } };
+    for (let i = 0; i < 3; i += 1) {
+      const first = decodeVenueWire<typeof answer>(said);
+      expect([first, readVenueAnswer(before), readVenueAnswer(before, said)]).toEqual([answer, answer, answer]);
+      // A time is a value of its own for each reader.
+      first.value.filledAt.setTime(0);
+      first.value.mark.known = false;
+      expect(() => decodeVenueWire({ price: '1.5x' })).toThrow('price: Malformed amount "1.5x"');
+    }
+    expect(JSON.stringify(said)).toBe(before);
+    expect(JSON.stringify(encodeVenueWire(answer))).toBe(before.replace('1.50', '1.5').replace('2026-12-27', '2026-12-27T00:00:00.000Z'));
+    expect(answer.value.price).toBe(parseAmount('1.5'));
+  });
+
+  // Catches: a field without a value written all the same, or something passed on as it is that was turned into text on the way.
+  it('leaves out what is undefined and passes on what is not its own to read', () => {
+    const packed = encodeVenueWire({
+      a: undefined,
+      b: 1n,
+      typedData: { chainId: 5n },
+      rule: 7n,
+      c: [undefined, 2n],
+      d: undefined,
+      e: null,
+    });
+    expect(packed).toStrictEqual({
+      b: '0.000000000000000001',
+      typedData: { chainId: 5n },
+      rule: 7n,
+      c: [undefined, '0.000000000000000002'],
+      e: null,
+    });
+    // Text can name a field `__proto__`. It becomes no field of an answer.
+    const odd = decodeVenueWire<object>(JSON.parse('{"price":"1","__proto__":{"size":"2"},"free":null}'));
+    expect(Object.keys(odd)).toEqual(['price', 'free']);
+  });
+
+  // Catches: a market list put together from kept rows that says something else than the rows do, or a kept row told to another list's reader.
+  it('writes a list of rows that last once for all its readers, and the same as without them', () => {
+    const row = (symbol: string, price: string) => ({
+      symbol,
+      mark: { known: true, value: parseAmount(price) },
+      upcomingMaintenance: undefined,
+      rule: { price: 'any' },
+      nextFundingAt: new Date(5),
+    });
+    const [btc, eth, moved] = [lastingWire(row('BTC "x"', '49188')), lastingWire(row('ETH', '1576.6')), lastingWire(row('ETH', '1577'))];
+    let written = 0;
+    const counted = lastingWire({
+      get price() {
+        written += 1;
+        return parseAmount('1.5');
+      },
+    });
+    const lists: unknown[] = [
+      [btc, eth],
+      [btc, moved],
+      [eth, btc],
+      [btc, undefined, null, 5n, 'x', new Date(7), row('SOL', '1'), counted],
+    ];
+    // oxlint-disable-next-line no-sparse-arrays -- a hole reads as null in JSON, and has to here
+    lists.push([btc, , eth], [row('SOL', '1'), btc], []);
+    const answers = lists.map((value) => ({ venueId: 'v', value, asOf: new Date(9), more: undefined }));
+    const expected = answers.map((answer) => JSON.stringify(encodeVenueWire(answer)));
+    written = 0;
+    for (let i = 0; i < 3; i += 1) expect(answers.map(venueWireText)).toEqual(expected);
+    expect(written).toBe(1);
+    expect(() => Object.assign(btc, { symbol: 'other' })).toThrow(TypeError);
+  });
+
+  // Catches: a repeated or odd time read as another moment, or one bad time that is taken the second time it comes.
+  it('reads the same time again as the same moment, and refuses what is none each time', () => {
+    for (const text of ['2026-12-27T04:38:16.082Z', '2026-12-27T04:38:16Z', '2026-12-27', '2026-12-27T04:38:16.082+01:00'])
+      for (let i = 0; i < 2; i += 1) expect(decodeVenueWire({ asOf: text })).toEqual({ asOf: new Date(text) });
+    for (const text of ['2026-13-27T04:38:16.082Z', 'soon', ''])
+      for (let i = 0; i < 2; i += 1)
+        expect(() => decodeVenueWire({ asOf: text })).toThrow(new VenueWireError(`asOf "${text}" is not a time`));
+  });
+
+  // Catches: a field under a name the wire leaves alone turned into an amount, however deep it stands, or a `__proto__` that comes through.
+  it('leaves opaque fields alone at any depth and sets no field from `__proto__`, both ways', () => {
+    const said = JSON.parse('{"value":[{"typedData":{"price":1,"asOf":"x"},"book":{"rule":{"amount":[1]},"price":"2"}}]}');
+    const read = decodeVenueWire<{ value: object[] }>(said);
+    expect(read).toEqual({ value: [{ ...said.value[0], book: { rule: { amount: [1] }, price: parseAmount('2') } }] });
+    expect(encodeVenueWire(read)).toEqual(said);
+    const odd: object = JSON.parse('{"a":1,"__proto__":{"price":"2"}}');
+    expect(JSON.stringify(encodeVenueWire(odd))).toBe('{"a":1}');
+    expect(venueWireText({ value: [lastingWire({ b: 1n }), odd] })).toBe('{"value":[{"b":"0.000000000000000001"},{"a":1}]}');
+    expect(Reflect.get(Object.prototype, 'price')).toBeUndefined();
   });
 
   // Catches: USER_VENUE_READS.orderHistory dropping `{ fresh: true }` over HTTP so svc-trade receives cached history when requesting a fresh read.

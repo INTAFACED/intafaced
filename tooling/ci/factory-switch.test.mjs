@@ -97,10 +97,69 @@ test('judgeAgain re-runs the newest seal, and waits first for one that is judgin
   await assert.rejects(ask(3), /HTTP 403 API rate limit exceeded/);
 });
 
+// Catches: a change left red or waiting because the seal was taken for judged, and a machine spent on asking for the same seal again.
+test('judgeAgain leaves a seal that passed with the run that ended, and a review that ends before CI', async () => {
+  const ask = async ({ seal, ci = 'completed', ...over }) => {
+    const posted = [];
+    const said = await judgeAgain({
+      repo: 'o/r',
+      sha: 'a',
+      ended: '10.2',
+      get: async (path) => {
+        if (path.includes('/check-runs?'))
+          return { check_runs: [{ id: 1, conclusion: 'success', external_id: '10.2' }, ...(seal ? [{ id: 2, ...seal }] : [])] };
+        return { workflow_runs: [{ id: 3, status: path.includes('/ci.yml/') ? ci : 'completed' }] };
+      },
+      post: async (path) => (posted.push(path), { status: 201 }),
+      ...over,
+    });
+    return posted.length ? 'asked' : said;
+  };
+  assert.equal(await ask({ seal: { conclusion: 'success', external_id: '20.1 10.2' } }), 'its seal passed with this run already');
+  assert.equal(await ask({ seal: { conclusion: 'success', external_id: '20.1 10.1' } }), 'asked', 'it knew only the first try of that run');
+  assert.equal(await ask({ seal: { conclusion: 'success', external_id: '20.1 110.2' } }), 'asked');
+  assert.equal(await ask({ seal: { conclusion: 'success' } }), 'asked', 'it says nothing about its runs');
+  assert.equal(
+    await ask({ seal: { conclusion: 'failure', external_id: '10.2' } }),
+    'asked',
+    'a red one may have been GitHub not answering',
+  );
+  assert.equal(await ask({ seal: { status: 'in_progress', conclusion: null, external_id: '10.2' } }), 'asked', 'it still waits');
+  const review = { seal: { status: 'in_progress', conclusion: null }, beforeCi: true };
+  assert.equal(await ask({ ...review, ci: 'in_progress' }), 'CI still runs, and its end asks for the seal');
+  assert.equal(await ask(review), 'asked', 'CI had ended before the review');
+});
+
+// Catches: a change that waited for ever, because GitHub's list had no seal for it for a moment (eleven times in one evening).
+test('judgeAgain looks again when the list has no seal, and gives up on a commit that never had one', async () => {
+  const ask = (lists, tries, waits = []) =>
+    judgeAgain({
+      repo: 'o/r',
+      sha: 'a',
+      get: async () => ({ workflow_runs: lists.shift() ?? [] }),
+      post: async () => ({ status: 201 }),
+      tries,
+      sleep: async (ms) => waits.push(ms),
+    });
+  assert.equal(await ask([[], [], [{ id: 1, status: 'completed' }]], 285), 'its seal is judged again');
+  const waits = [];
+  await assert.rejects(ask([], 285, waits), /no seal has run on this commit/);
+  const spent = waits.reduce((a, b) => a + b, 0);
+  assert.ok(spent >= 60_000 && spent <= 120_000, `gave up after ${spent} ms`);
+  await assert.rejects(ask([], 1), /no seal has run on this commit/);
+});
+
 test('waitMsFor polls fast for early tries then backs off to the slow interval', () => {
   for (let n = 1; n <= 8; n++) assert.equal(waitMsFor(n), WAIT_FAST_MS, `try ${n}`);
   for (const n of [9, 10, 285]) assert.equal(waitMsFor(n), WAIT_SLOW_MS, `try ${n}`);
   assert.ok(WAIT_FAST_MS < WAIT_SLOW_MS);
+});
+
+// Catches: a pull request into another branch, which never gets a seal, waited for until its run ends red; and one into main left out.
+test('seal-again.yml asks for no seal where the pull request is into another branch', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/seal-again.yml', import.meta.url), 'utf8');
+  const pulls = 'github.event.workflow_run.pull_requests';
+  assert.ok(yml.includes(`(!${pulls}[0] || contains(${pulls}.*.base.ref, github.event.repository.default_branch)) &&`));
 });
 
 // Catches: a skipped ci-review completion queueing in the same concurrency group and cancelling a real pending seal rerun.

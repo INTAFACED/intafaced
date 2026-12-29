@@ -7,12 +7,12 @@ import { atThat } from '../../base/at-price.ts';
 import { abs, add, cmp, div, mul, sub, toStep } from '../../base/dec.ts';
 import { coinIn, entry, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
-import { countedIn, totalOf } from '../../base/total.ts';
+import { countedIn } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, MarketId, Order, Owned, Position, Side } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { cash, many, pct, plain, priced, tone, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
-import { usePartOnly } from '../columns/state.tsx';
+import { useUnread } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { atPoint, endWords, growing, onTheWay } from '../desk/chart/point.ts';
 import { makes } from './cents.ts';
@@ -59,7 +59,7 @@ function useThere({ a, market }: Where, price: Dec) {
     quote = useLive(plug.quote(id)),
     mark = known(quote)?.mark ?? null,
     account = useKnown(plug.account),
-    part = usePartOnly(),
+    unread = useUnread().length > 0,
     positions = useLive(plug.positions),
     trades = known(positions),
     current = positions.is === 'known' && quote.is === 'known',
@@ -104,7 +104,8 @@ function useThere({ a, market }: Where, price: Dec) {
     there = row || coins.length || opens ? asked : null;
   const mine = row ? (there?.ends.find((x) => x.market === row.market) ?? null) : null,
     way = mark && row ? onTheWay(orders, row.market, mark, price) : [],
-    all = account && !part ? totalOf(account) : null;
+    // Never `totalOf`: without the other places that is trading alone. And with a place unread `everything` can be a part as well (#19365).
+    all = unread ? null : (account?.everything ?? null);
   const side: Side = mark && cmp(price, mark) > 0 ? 'short' : 'long',
     risk = riskOf(account, FIRST_RISK),
     stop = m ? toStep(price, m.priceStep(price), 'half-up') : price;

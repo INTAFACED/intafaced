@@ -1,20 +1,23 @@
 /** Phone Markets room and reusable market picker list. */
+import { dayOf } from '../../base/day.ts';
 import { memo, startTransition, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
-import { cmp, isZero, toPixel } from '../../base/dec.ts';
+import { cmp, median, toPixel } from '../../base/dec.ts';
+import { phoneAround } from '../../base/phone-around.ts';
 import { short } from '../../base/format.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Market } from '../../plug.ts';
-import type { Asset, Back, Board, Figures, PathPoint } from '../../plug/markets.ts';
+import type { Asset, Back, PathPoint } from '../../plug/markets.ts';
 import { Face, Moved, Price, biggest, pct, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { Why, useGap, useWhy } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
-import { Small } from '../glass/small.tsx';
+import { Small, useSinceTone } from '../glass/small.tsx';
 import { Line, Tile, still } from './home.tsx';
 import { useOpens } from './opens.ts';
 import { apart } from './place.ts';
 import { Pane } from './pool.tsx';
 import { Lead } from './room-lead.tsx';
+import { dayMove, furthest, oddOf, saysOf, timesOf, unusualFirst } from './unusual.ts';
 import { useKept } from '../columns/kept.ts';
 
 type Sort = 'busy' | 'far' | 'up' | 'down' | 'yours';
@@ -24,8 +27,6 @@ const BACK: readonly (readonly [Back, string])[] = [
     ['1M', 'Month'],
   ],
   OF = { '1D': 'day', '1W': 'week', '1M': 'month', '3M': 'quarter' } as const;
-/** How a line says that its day is not like any other. */
-const timesOf = (f: Figures | undefined): string => (f?.times ? `${Number(f.times).toFixed(1)}× a usual day` : '');
 const GROUPS: readonly (readonly [Market['group'] | 'all', string])[] = [
   ['all', 'All'],
   ['crypto', 'Coins'],
@@ -63,29 +64,19 @@ export function MarketsRoom(): JSX.Element {
   // What went furthest today, up or down, among what is really traded.
   const far = useKept([all, !!board, quotesReady, back, board ? Math.floor(Date.now() / 60_000) : 0], () => {
     const quotes = known(plug.quotes.read());
-    return all
-      .flatMap((a) => {
-        const f = board?.rows[a.id],
-          c = back === '1D' ? quotes?.[a.main]?.change24h : f?.[OF[back]];
-        return f && toPixel(f.volume ?? '0') > 2e6 && c ? [[a.id, Math.abs(Number(c))] as const] : [];
-      })
-      .sort((x, y) => y[1] - x[1])
-      .slice(0, 3)
-      .map(([id]) => id);
+    return furthest(all, board, (a, f) => (back === '1D' ? dayMove(quotes, a) : f[OF[back]]));
   });
   const real = useMemo(() => Object.values(board?.rows ?? {}).filter((f) => f.counts), [board]),
     went = useMemo(
       () =>
-        real
-          .flatMap((f) => {
-            const v = f[OF[back]];
-            return v ? [v] : [];
-          })
-          .sort(cmp),
+        real.flatMap((f) => {
+          const v = f[OF[back]];
+          return v ? [v] : [];
+        }),
       [real, back],
     ),
-    odd = real.filter((f) => f.day !== null && Number(f.times ?? 0) >= 2).length,
-    middle = went[went.length >> 1];
+    odd = oddOf(board),
+    middle = useMemo(() => median(went), [went]);
   const today = back === '1D',
     rose = today ? (moved?.rose ?? 0) : went.filter((v) => cmp(v, '0') > 0).length,
     fell = today ? (moved?.fell ?? 0) : went.filter((v) => cmp(v, '0') < 0).length,
@@ -136,7 +127,7 @@ export function MarketsRoom(): JSX.Element {
               id={id}
               back={back}
               far={today ? null : (board?.rows[id]?.[OF[back]] ?? '')}
-              more={today ? timesOf(board?.rows[id]) : `${pct(board?.rows[id]?.day, 1)} in 24h`}
+              more={today ? timesOf(board?.rows[id]) : 'day'}
             />
           ))}
         </section>
@@ -160,7 +151,7 @@ export function MarketsList({
   /** The time its lines and its changes are about. */ back?: Back;
 }): JSX.Element {
   const plug = usePlug(),
-    [sort, set] = useState<Sort>('busy'),
+    [sort, set] = useState<Sort>(!buy && phoneAround.unusual() ? 'far' : 'busy'),
     [group, show] = useState<Market['group'] | 'all'>('all'),
     all = useKnown(plug.daily?.assets) ?? [],
     board = useKnown(plug.daily?.board),
@@ -176,17 +167,24 @@ export function MarketsList({
   const ranked = useKept([choices, sort, back, ready], () => {
     if (!moving) return choices;
     const quotes = known(plug.quotes.read()),
-      change = (a: Asset) => (back === '1D' ? quotes?.[marketOf(a, buy)]?.change24h : board?.rows[a.id]?.[OF[back]]);
+      change = (a: Asset) => (back === '1D' ? dayOf(quotes?.[marketOf(a, buy)]).move : board?.rows[a.id]?.[OF[back]]);
     return [...choices].sort((a, b) => {
       const x = change(a),
         y = change(b);
       return x == null ? (y == null ? 0 : 1) : y == null ? -1 : sort === 'up' ? cmp(y, x) : cmp(x, y);
     });
   });
+  // Whoever saw in the way around what moves unusually finds their own Markets in that order.
+  useEffect(() => {
+    if (buy || phoneAround.unusual()) return;
+    return phoneAround.watch(() => {
+      if (phoneAround.unusual()) set('far');
+    });
+  }, [buy]);
   // A price tick only changes membership when a change arrives, goes away or crosses zero.
   const today = known(
     usePart(plug.quotes, (quotes) =>
-      moving && back === '1D' ? ranked.map((a) => direction(quotes[marketOf(a, buy)]?.change24h)).join('') : null,
+      moving && back === '1D' ? ranked.map((a) => direction(dayOf(quotes[marketOf(a, buy)]).move)).join('') : null,
     ),
   );
   const sides = moving && back !== '1D' ? ranked.map((a) => direction(board?.rows[a.id]?.[OF[back]])).join('') : today;
@@ -195,10 +193,7 @@ export function MarketsList({
       const eligible = buy ? choices : all;
       return [...new Set(list.flatMap((id) => eligible.find((a) => a.markets.includes(id)) ?? []))];
     }
-    if (sort === 'far')
-      return choices
-        .filter((a) => board?.rows[a.id]?.counts && Number(board.rows[a.id]!.times ?? 0) > 0)
-        .sort((a, b) => Number(board!.rows[b.id]!.times) - Number(board!.rows[a.id]!.times));
+    if (sort === 'far') return unusualFirst(choices, board);
     if (!moving) return choices;
     const sign = sort === 'up' ? '+' : '-';
     return ranked.filter((_, i) => sides?.[i] === sign);
@@ -240,7 +235,7 @@ export function MarketsList({
           at={at}
           path={paths?.[a.id]}
           back={back}
-          says={buy ? '' : saysOf(board, a, sort, a.symbol.length + apart(plug, a).length)}
+          says={buy ? '' : saysOf(board?.rows[a.id], sort === 'busy', a.symbol.length + apart(plug, a).length, back !== '1D')}
           far={back === '1D' ? null : (board?.rows[a.id]?.[OF[back]] ?? '')}
         />
       ))}
@@ -317,26 +312,6 @@ export function MarketsList({
   );
 }
 const WHEN = { '1D': 'in 24 hours', '1W': 'in a week', '1M': 'in a month', '3M': 'in 3 months' } as const;
-/** Beside its short name stands what the list is ordered by, so nobody wonders why a line is where it is. */
-/** A small phone has room for fewer letters. */
-const ROOMY = innerWidth > 380 ? 7 : 5;
-const saysOf = (
-  board: Board | null,
-  a: Asset,
-  sort: Sort,
-  /** How many letters stand before it: after a long name fewer words fit. */ wide: number,
-): string => {
-  const f = board?.rows[a.id];
-  return !f
-    ? ''
-    : sort === 'busy'
-      ? !isZero(f.volume ?? '0')
-        ? `$${short(f.volume!)}${wide > ROOMY ? '' : ' traded'}`
-        : ''
-      : wide > ROOMY
-        ? timesOf(f).replace(' a usual day', ' usual')
-        : timesOf(f);
-};
 const MarketRow = memo(function MarketRow({
   a,
   buy,
@@ -355,7 +330,8 @@ const MarketRow = memo(function MarketRow({
   /** What it did in the week or the month; null while the list shows the day, which moves with the price. */ far: Dec | null;
 }): JSX.Element {
   const open = useOpens(),
-    place = apart(usePlug(), a);
+    place = apart(usePlug(), a),
+    ink = useSinceTone(marketOf(a, buy));
   return (
     <Line
       className="have"
@@ -363,7 +339,7 @@ const MarketRow = memo(function MarketRow({
       face={<Face of={a.symbol} share={a.group === 'stock'} />}
       name={a.name ?? a.symbol}
       sub={<span data-open>{`${a.symbol}${place ? ` ${place}` : ''}${says ? `, ${says}` : ''}`}</span>}
-      mid={<Small path={path} hand={still} {...(back !== '1D' && far ? { tone: tone(far, 4) as 'up' } : {})} />}
+      mid={<Small path={path} hand={still} tone={far === null ? ink : back !== '1D' && far ? (tone(far, 4) as 'up') : undefined} />}
       b={<Price id={marketOf(a, buy)} />}
       d={far === null ? <Moved id={marketOf(a, buy)} /> : <span className={tone(far || null, 4)}>{far ? pct(far) : '–'}</span>}
     />

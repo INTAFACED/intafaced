@@ -8,8 +8,8 @@
  * | What couldn't you see? | `Answer.doubts`. While there is one, nobody reads "You can go" |
  * | What would the last nights have done to me? | `Nights` |
  *
- * A yes is a promise that nothing is closed by force before a stop fires, never about money: a long that can fall to zero without a forced
- * close needs no stop for it, and the line beside the yes says what it can lose.
+ * A yes is a promise that every open trade has a stop for all of it, and that nothing is closed by force before that stop fires. It is none about
+ * money: a stop limits a loss and prevents none.
  */
 import type { Dec, MarketId, Time } from './sums';
 
@@ -73,7 +73,7 @@ export interface NightRow {
   forced: Dec | null;
   /** "0.099": the forced close is 9.9 % away. */
   room: Dec | null;
-  /** Null: nothing is missing. Without a stop that covers all of it, it is one that can't be closed by force. */
+  /** Null: nothing is missing. A stop in time covers all of it. */
   missing: Missing | null;
   /** "0.78": the nearest stop that counts is 78 % away. */
   toStop: Dec | null;

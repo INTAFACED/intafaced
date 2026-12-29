@@ -1,4 +1,4 @@
-import { inflateRawSync } from 'node:zlib';
+import { inflateText } from './inflate.js';
 
 /**
  * External: Hyperliquid packs `fastAssetCtxs` messages and `l2` changes as base64 of raw DEFLATE (RFC 1951); the longest one seen, the first
@@ -6,5 +6,4 @@ import { inflateRawSync } from 'node:zlib';
  */
 const LONGEST = 4 * 1024 * 1024;
 
-export const unpack = (base64: string): string =>
-  inflateRawSync(Buffer.from(base64, 'base64'), { maxOutputLength: LONGEST }).toString('utf8');
+export const unpack = (base64: string): string => inflateText(base64, LONGEST);

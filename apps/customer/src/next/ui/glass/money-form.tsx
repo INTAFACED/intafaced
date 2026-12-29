@@ -32,7 +32,7 @@ import {
 } from '../columns/kit.tsx';
 import { Called, nameAt, personAt } from '../columns/called.tsx';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
-import { exact } from '../columns/cents.ts';
+import { exact, gets } from '../columns/cents.ts';
 import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
 import { Why, useMove } from '../columns/state.tsx';
@@ -470,7 +470,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
           ))}
         </div>
         <small>
-          {side === 'from' ? (most ? `${cash(most)} can go` : '') : p ? (p.read === 'unknown' ? 'Not read' : cash(p.value)) : ''}
+          {side === 'from' ? (most ? `${gets(most)} can go` : '') : p ? (p.read === 'unknown' ? 'Not read' : cash(p.value)) : ''}
         </small>
       </div>
     );
@@ -809,7 +809,7 @@ function AddForm({ set }: { set: Set }): JSX.Element {
           <b>You have it already?</b>
           <small>Move it from your wallet to trading</small>
         </span>
-        <em>{own?.most ? cash(own.most) : ''}</em>
+        <em>{own?.most ? gets(own.most) : ''}</em>
       </button>
       {plug.mode === 'practice' && money.pretend ? (
         <button

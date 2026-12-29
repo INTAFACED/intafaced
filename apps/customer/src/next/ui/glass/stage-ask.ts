@@ -3,10 +3,12 @@
  * typed, with everything that was said already in it. What it didn't say stays empty; nothing is guessed and nothing is sent.
  */
 import { add, cmp, isDec, mul, places, toPixel } from '../../base/dec.ts';
+import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
 import { badNumberIn, numbersIn, priceWord } from '../../base/command/numbers.ts';
+import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
@@ -15,9 +17,11 @@ import { stopNoun } from '../../base/stop-words.ts';
 import { several, shareCovered } from '../../base/cover.ts';
 import { withoutForeign } from '../../base/foreign-money.ts';
 import { isOld } from '../../base/old.ts';
+import { asksMissed, asksNext } from '../../base/command/question-words.ts';
 import { madeInCents } from '../../base/total.ts';
-import type { Dec, Market, Plug, Position } from '../../plug.ts';
+import type { Dec, Live, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
+import type { Activity } from '../../plug/money.ts';
 import { inWallet, isUnread, payFrom, placesOf, sells as canSell, sendable, staysHome, unreadHere } from '../columns/can.ts';
 import { nameAt } from '../columns/called.tsx';
 import { cash, many, marketsBy, whole } from '../columns/kit.tsx';
@@ -25,12 +29,10 @@ import { short } from '../columns/outcome.ts';
 import { SOME, leftOut } from '../columns/state.tsx';
 import { baseOf, futureOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
 
+export { asksMissed, asksNext };
 /** "Am I safe?", "What can hurt me?": what of one's own needs one now. */
 export const asksSafe = (text: string): boolean =>
   /\bwhat (can|could|might|would) hurt me\b|\bwhat needs me\b|\bam i (safe|in danger)\b|\b(biggest|worst) (risk|danger)\b/i.test(text);
-/** "What happened while I was away?", "What did I miss?": what became of everything since they left. */
-export const asksMissed = (text: string): boolean =>
-  /\b(while|since|when) i (was|left|am|'?m)\b|\bdid i miss\b|^what(?: is|['’]?s) new\W*$/i.test(text.trim());
 const exactWords = (x: Dec): string => (isDec(x) ? cash(x, false, places(x)).replace('$', '') : x);
 /** The dollars that were typed, to the last digit of them: "$0.001" is no "$0". */
 const inSum = (much: Dec): string => (/\.\d\d\d*[1-9]/.test(much) ? `$${exactWords(much)}` : cash(much).replace(/\.00$/, ''));
@@ -83,6 +85,56 @@ export function nameAlone(plug: Plug, text: string): Asset | null {
   const shelf = marketsOf(plug),
     w = said.join('');
   return (thingOf(plug, shelf.calls.get(w) ?? shelf.said.get(w) ?? [], w) ?? byName(plug).get(w)?.[0])?.id === one.id ? one : null;
+}
+/** "How did my last trade go", without a coin. */
+export const LAST_TRADE = /^(what (was|is) |how (was|did) |show( me)? )?(my )?last (closed |ended )?trade( go| do)?$/;
+const NAMED = String.raw`([\p{L}\p{N}][\p{L}\p{N}.&'-]*?(?: [\p{L}\p{N}][\p{L}\p{N}.&'-]*?){0,2})`,
+  LEAD =
+    '^(?:(?:(?:what|how|wie|was) (?:was|is|did|went|war|lief|ist) |(?:show|zeige?)(?: me| mir)? ))?(?:(?:my|the|mein|meinen|der|den) )?',
+  NEWEST = '(?:last|latest|newest|most recent|letzte[rn]?|neueste[rn]?) (?:(?:closed|ended|geschlossene[rn]?|beendete[rn]?) )?',
+  WENT = '(?: (?:go|went|do|end|gelaufen))?$',
+  LAST_IN = [
+    new RegExp(`${LEAD}${NEWEST}${NAMED}[ -]trade${WENT}`, 'iu'),
+    new RegExp(`${LEAD}${NEWEST}trade (?:in|on|with|of|for|mit|bei|von|auf) (?:the )?${NAMED}${WENT}`, 'iu'),
+    new RegExp(`^(?:how (?:did|was|went)|wie (?:lief|war)) (?:my|mein) ${NAMED}[ -]trade${WENT}`, 'iu'),
+  ],
+  /** "My last trade on Monday" names no coin, however near the name of one is. */
+  TIME = /\b(?:\p{L}+day|januar\w*|februar\w*|march|april|june|july|august|(?:septem|octo|novem|decem)ber)\b/iu;
+/** "My last SOL trade", "mein letzter SOL-Trade": the coin whose last trade is asked for. Null: that isn't the question, or no coin is named. */
+export function lastNamed(plug: Plug, text: string): Asset | null {
+  const t = text
+      .trim()
+      .replace(/[’‘`]/g, "'")
+      .replace(/\s+/g, ' ')
+      .replace(/^(how|what)'s /i, '$1 is ')
+      .replace(/[?!.\s]+$/, ''),
+    said = LAST_IN.map((re) => re.exec(t)?.[1]).find((x) => x !== undefined);
+  if (!said || TIME.test(said)) return null;
+  if (said.includes(' ')) return nameAlone(plug, said);
+  // A coin that is called like a word is meant where it alone stands in capitals.
+  return namedIn(plug, `the ${t === t.toUpperCase() ? said.toLowerCase() : said}`)[0] ?? null;
+}
+/** "When did I buy SOL": the coin, which way, and Activity's own lists of just that, one for each of its markets. Null: that isn't the question. */
+export function dealNamed(plug: Plug, text: string): { asset: Asset; way: Way; lists: readonly Live<Activity>[]; key: string } | null {
+  const said = dealAsked(marketsOf(plug), text),
+    asset = said && thingOf(plug, said.markets, said.word),
+    money = plug.money;
+  return asset && money?.activity
+    ? {
+        asset,
+        way: said.way,
+        lists: asset.markets.map((market) => money.activity({ what: 'trades', market, text: said.way })),
+        key: `${said.way} ${asset.markets.join()}`,
+      }
+    : null;
+}
+const HOW_THEY_WENT =
+  /^(?:how|what)\b.*\bmy\b.*\btrades\b|^(?:how much|what) (?:did|have) (?:i|my)\b.*\b(?:make|made|lose|lost|earn(?:ed)?|gain(?:ed)?)\b/i;
+/** "How did my SOL trades go", "What did I lose on SOL": the one coin whose trades are asked for all together. Null: that isn't the question. */
+export function tradesNamed(plug: Plug, text: string): Asset | null {
+  if (!HOW_THEY_WENT.test(text.trim())) return null;
+  const [one, second] = namedIn(plug, text);
+  return second ? null : (one ?? null);
 }
 /** What the beginning of a name can mean, what trades most first: "pen" is Pudgy Penguins or Pendle. */
 function begins(plug: Plug, said: string): readonly Asset[] {
@@ -202,12 +254,14 @@ const TURNED =
 /** Said beside a name, and no name: "sell the worst", "long everything 10x limit". */
 const BESIDE =
   /^(?:[$\d].*|x|everything|anything|something|them|worst|best|losing|losers?|winning|winners?|red|green|stop|sl|target|tp|limit|leverage|percent|profit|loss|below|above|under|over|about|hits?|reaches|gets|goes|falls?|drops?|rises?|around|near)$/;
+/** "Close my account" ends no trade: the line that closes the account answers it. */
+const ACCOUNT = /^close (?:my |the |this )?account(?: (?:please|now))*$/;
 /**
  * Its form, and what else could be meant. An empty list: the sentence isn't one of these. A name that only begins several ("pen"), or that two things
  * carry at different prices, isn't guessed: each of them stands there, and he picks.
  */
 export function formsOf(plug: Plug, words: string): readonly Opens[] {
-  const typed = ownMoney(words);
+  const typed = inOurWords(ownMoney(words));
   // The line reads a sentence first, so that "buy 500, no wait, 300 of eth" is 300 here as well. What was taken back, or can mean two things, opens nothing.
   const line = plug.say?.(typed, null, { owns: true }),
     meant = line?.meant;
@@ -227,6 +281,7 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   const t = spoken.replace(TURNED, '$2 $1'),
     behind = marginOf(plug, t);
   if (behind) return [behind];
+  if (ACCOUNT.test(t)) return [];
   const hit = DEEDS.find(([, re]) => re.test(t));
   if (!hit) return [];
   const [said, re] = hit,

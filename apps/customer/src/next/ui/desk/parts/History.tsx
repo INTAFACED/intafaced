@@ -101,7 +101,6 @@ interface TableOf<T> {
 function Table<T>({ source, cols, empty, row }: TableOf<T>) {
   const live = useFeed(source),
     items = val(live),
-    guest = useGuest(),
     [limit, extend] = useState(HISTORY_PAGE);
   useEffect(() => {
     extend(HISTORY_PAGE);
@@ -117,11 +116,8 @@ function Table<T>({ source, cols, empty, row }: TableOf<T>) {
         if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) extend((n) => Math.min(total, n + HISTORY_PAGE));
       }}
     >
-      {/* Nobody is signed in: what anybody may know about these markets stands here, and no word about an account. */}
-      <Buffered of={guest && !items ? EMPTY : live}>
-        {guest && !items ? (
-          <Today />
-        ) : items?.length ? (
+      <Buffered of={live}>
+        {items?.length ? (
           <table>
             <thead>
               <tr>
@@ -152,7 +148,7 @@ function Funding() {
     s = useFeed(p.events),
     items = val(s)?.filter((e) => e.what === 'funding'),
     // What a borrowed account paid isn't read. The rates of the market are anybody's.
-    guest = useGuest() || !!p.borrowed,
+    guest = !!p.borrowed,
     [limit, extend] = useState(HISTORY_PAGE);
   const total = items?.length ?? 0;
   return (
@@ -204,13 +200,13 @@ function Funding() {
   );
 }
 /** The watchlist, then the busiest markets: as many as such a list has room for on a large screen. */
-function useShown() {
+function useShown(rows: number) {
   const own = useFeed(usePlug().watchlist),
     busiest = useBusiest();
-  return { own, ids: [...new Set([...(val(own) ?? []), ...busiest])].slice(0, 12) };
+  return { own, ids: [...new Set([...(val(own) ?? []), ...busiest])].slice(0, rows) };
 }
-function FundingRates() {
-  const { own, ids } = useShown();
+function FundingRates({ rows = 12 }: { rows?: number }) {
+  const { own, ids } = useShown(rows);
   return (
     <Buffered of={own}>
       <table>
@@ -232,8 +228,8 @@ function FundingRates() {
   );
 }
 /** The last day of the watchlist and of the busiest markets, for whoever has no trades here yet. Their funding stands in its own list. */
-function Today() {
-  const { own, ids } = useShown(),
+function Today({ rows = 12 }: { rows?: number }) {
+  const { own, ids } = useShown(rows),
     days = val(useFeed(usePlug().lately ?? NOT_YET));
   return (
     <Buffered of={own}>
@@ -290,10 +286,9 @@ function Rate({ id }: { id: MarketId }) {
 }
 /** `why`: these are of an account that somebody only looks at, and why it has none. */
 function Fills({ why }: { why?: string }) {
-  const looks = why !== undefined;
   // What a coin brought when it was sold there isn't told, and it is no entry.
   const made = ({ side, market, profit }: Fill) =>
-    profit == null && !(looks && side === 'sell' && !market.endsWith('-PERP')) ? 'Entry' : cash(profit, true);
+    profit == null && (side === 'buy' || market.endsWith('-PERP')) ? 'Entry' : cash(profit, true);
   return (
     <Table<Fill>
       source={usePlug().fills}
@@ -360,10 +355,17 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
     </>
   );
 }
-export function Activity({ funding = false, orders = false }: { funding?: boolean; orders?: boolean }) {
+export function Activity({ funding = false, orders = false, rows = 12 }: { funding?: boolean; orders?: boolean; rows?: number }) {
   const p = usePlug(),
     play = usePlayed(),
     [tab, choose] = useState(orders && p.past ? 'Orders' : 'Fills');
+  const guest = useGuest();
+  if (guest && !p.borrowed)
+    return (
+      <div className="scroll historyTable" onClick={pressRow}>
+        {funding ? <FundingRates rows={rows} /> : <Today rows={rows} />}
+      </div>
+    );
   if (funding) return <Funding />;
   if (p.borrowed) return <BorrowedPast of={p.borrowed.before ?? NOT_READ} lent={p.borrowed.address === null} />;
   return (

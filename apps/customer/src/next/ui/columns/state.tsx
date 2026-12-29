@@ -6,7 +6,7 @@ import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
 import type { CopyNow } from '../../plug/copy.ts';
 import type { Gap, Move } from '../../plug/money.ts';
-import { unreadHere } from './can.ts';
+import { isUnread, unreadHere } from './can.ts';
 import { listed } from './cents.ts';
 import { day, hour, seenOf, tone, useKnown, usePlug } from './kit.tsx';
 import { countedOf, type Counted } from '../sheet/rows.ts';
@@ -42,6 +42,9 @@ function useWhyOr(none: string | null, what: string, of: readonly Source[], long
     const t = setTimeout(() => set(true), LONG);
     return () => clearTimeout(t);
   }, [is]);
+  return whyIs(is, none, what, late, long);
+}
+function whyIs(is: string, none: string | null, what: string, late: boolean, long?: string): string | null {
   const small = `${what[0]!.toLowerCase()}${what.slice(1)}`;
   if (!is) return none;
   if (is === 'old') return none && `Checking ${small}…`;
@@ -49,6 +52,9 @@ function useWhyOr(none: string | null, what: string, of: readonly Source[], long
   if (is === 'reading') return late ? (long ? `Reading ${small}… ${long}` : `Still reading ${small}…`) : `Reading ${small}…`;
   return is.slice(3) || `${what} can’t be read right now.`;
 }
+/** The words of `Why`, for a sentence that is written without a screen. */
+export const whyNow = ({ what, of, none }: { what: string; of: readonly Source[]; none: string }): string =>
+  whyIs(stateOf(of), none, what, false)!;
 /** The reason as a line of words. `none` is what it says when everything was read and there is nothing, and `long` why the reading takes long, where that is known. */
 export function Why({
   what,
@@ -195,6 +201,23 @@ export function useCoinUnread(asset: string | undefined): string | null {
   usePart<readonly Gap[], string>(plug.money?.gaps ?? NOT_YET, (all) => all.map((g) => g.id).join());
   const out = asset === undefined ? [] : unreadHere(plug, asset);
   return out.length ? leftOut(out) : null;
+}
+/** Whether nobody could look where this coin would be sold from, so that "Sell" can still come for it. */
+export function useSellUnread(asset: string | undefined): boolean {
+  const plug = usePlug(),
+    lies = usePart(plug.holdings, () => true);
+  usePart<readonly Gap[], string>(plug.money?.gaps ?? NOT_YET, (all) => all.map((g) => g.id).join());
+  // A place that couldn't be read is a gap beside the list, and the list itself is there without its coins.
+  return (
+    asset !== undefined &&
+    (lies.is === 'unknown' || isUnread(plug, 'trading', asset) || (!!plug.money?.sale && isUnread(plug, 'wallet', asset)))
+  );
+}
+/** Whether this was so at any time since the page of this thing opened. */
+export function useOnce(now: boolean, of: string): boolean {
+  const [was, set] = useState<string | null>(null);
+  if (now && was !== of) set(of);
+  return now || was === of;
 }
 /** The same where nothing of it is listed. */
 export const notKnownOf = (unread: string): string => `How much you have of it isn’t known now. ${unread}`;

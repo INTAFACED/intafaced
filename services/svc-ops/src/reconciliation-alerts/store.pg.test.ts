@@ -103,7 +103,7 @@ if (!pg) {
   describe('reconciliation alerts on real PostgreSQL', { concurrent: true }, () => {
     it('opens one alert per failing asset, counts repeats once, races an acknowledgement, snoozes and keeps periods red', async () => {
       const database = await opsDatabase();
-      const sql = postgres(database.url, { max: 6, onnotice: () => undefined });
+      const sql = postgres(database.url, { infer: true, max: 6, onnotice: () => undefined });
       let clock = new Date('2026-10-29T10:01:00.000Z');
       try {
         const store = new ReconciliationAlertStore(sql, { repeatSeconds: 90, now: () => clock });
@@ -289,7 +289,7 @@ if (!pg) {
     });
     it('stores a NOTHING_TO_COMPARE period, never green and raising nothing, and a missing side raises a finance alert for its asset', async () => {
       const database = await opsDatabase();
-      const sql = postgres(database.url, { max: 4, onnotice: () => undefined });
+      const sql = postgres(database.url, { infer: true, max: 4, onnotice: () => undefined });
       try {
         const store = new ReconciliationAlertStore(sql, { repeatSeconds: 90, now: () => new Date('2026-10-29T10:01:00.000Z') });
         const router = createOpsRouter(undefined, { reconciliationAlerts: store });
@@ -319,7 +319,7 @@ if (!pg) {
     });
     it('never shows an ERROR or UNSET period green, and records a run it cannot store as the source failing', async () => {
       const database = await opsDatabase();
-      const sql = postgres(database.url, { max: 4, onnotice: () => undefined });
+      const sql = postgres(database.url, { infer: true, max: 4, onnotice: () => undefined });
       try {
         const store = new ReconciliationAlertStore(sql, { repeatSeconds: 90, now: () => new Date('2026-10-29T10:01:00.000Z') });
         const router = createOpsRouter(undefined, { reconciliationAlerts: store });

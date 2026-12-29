@@ -146,10 +146,11 @@
 @container room (max-width:212px) {
   .summit .boxHost .watchrow {
     grid-template-columns: 1fr 0 auto 52px;
-    padding: 0 8px;
+    /* At its end "NY" stands beside a share's figure. */
+    padding: 0 17px 0 8px;
   }
   .summit .boxHost .watch > .scroll .watchrow {
-    padding-right: calc(8px - var(--bar, 0px));
+    padding-right: calc(17px - var(--bar, 0px));
   }
 }
 /* Two names and a market don't fit over a narrow book: the number of the group says which market it is. */

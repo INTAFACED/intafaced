@@ -3,16 +3,18 @@
  * lines that aren't an order: "alert btc 90000", "move 100 to trading", "convert 50 usdc to hype".
  * An answer never invents: no price, no position or no figure is said in words.
  */
+import { dayOf, spanWords } from '../day.ts';
 import type { Dec, Known, Live, Market, MarketId, Plug, Order, Position, Quote, Range } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
+import { wholeOf } from '../aside.ts';
 import { atThat, ifClosed } from '../at-price.ts';
 import { borrowedNow } from '../borrowed.ts';
 import { coinIn, entry, guarding, ifMoved, resting, withWaits, type Coin } from '../if-moved.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, round, sign, sub, toStep } from '../dec.ts';
 import { noBetter } from '../dollars.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
-import { madeBy } from '../made.ts';
-import { accountAmount, countedIn, madeInCents, unreadOf } from '../total.ts';
+import { madeBy, madeUntil } from '../made.ts';
+import { accountAmount, countedIn, madeInCents, placeOf, unreadOf } from '../total.ts';
 import { currentPosition } from '../cover.ts';
 import { whileAway } from '../waits.ts';
 import { movePicture, type AccountPicture } from './account-picture.ts';
@@ -436,7 +438,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
   const now = s.plug.account.read(),
     of = Object.keys(prices);
   if (now.is !== 'known') return { title: 'Your account can’t be read right now', note: words, of };
-  const equity = accountAmount(now.value, 'equity'),
+  const { equity } = wholeOf(now.value),
     w = s.plug.whatIf(prices),
     ends = w.positions.filter((p) => p.ends),
     // Another order fills on the way, so its stop or target closes only a part of it.
@@ -560,7 +562,8 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
       more,
     });
   if (!q) return none(m);
-  const px = (v: Dec): string => at(m, v),
+  const { move, closed } = dayOf(q, s.now()),
+    px = (v: Dec): string => at(m, v),
     mine = (v: Dec | null | undefined, draw: (v: Dec) => string, words: string, x?: Tone): Said => {
       if (!p) return { title: missing ?? 'Not known right now', note: '', of, more };
       const answer = say(v, draw, `${words} of your ${m.base} ${p.side}`, x);
@@ -581,10 +584,10 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
     case 'open interest':
       return say(q.openInterest, (v) => usd(v), `${m.base}, all open positions`);
     case 'change':
-      return say(q.change24h, share, `${m.base} in 24 hours`, q.change24h ? tone(q.change24h) : undefined);
+      return say(move, share, `${m.base} ${spanWords(closed)}`, move ? tone(move) : undefined);
     case 'price':
     case 'mark':
-      return say(q.mark, px, `${m.base}${q.change24h ? `, ${share(q.change24h)} in 24 hours` : ''}`);
+      return say(q.mark, px, `${m.base}${move ? `, ${share(move)} ${spanWords(closed)}` : ''}`);
     case 'index':
       return say(q.index, px, `${m.base}, the average outside`);
     case 'max leverage':
@@ -624,26 +627,33 @@ function over<T>(source: Live<T> | undefined, get: (value: T) => Dec | null | un
 /** The same sum as in `results`, without waiting for what every coin cost all that time, where the engine tells it alone. */
 const feesOver = (p: Plug, range: Range): Figure | undefined =>
   p.fees ? over(p.fees(range), (v) => v) : over(p.money?.results(range), (r) => r.fees);
+/** What somebody can use or take out is never said higher than it is. */
+const floored = (a: Dec | null | undefined): Dec | null => (a ? noBetter(a) : null);
 const MINE: readonly [RegExp, (p: Plug) => Figure | undefined, string, boolean?][] = [
-  [/^(free|available|buying power)$/, (p) => figure(p.account.read(), (a) => a.free), 'What a new trade may use'],
-  [/^(equity|futures account)$/, (p) => figure(p.account.read(), (a) => accountAmount(a, 'equity')), 'Your trading account'],
+  [/^(free|available|buying power)$/, (p) => figure(p.account.read(), (a) => floored(wholeOf(a).free)), 'What a new trade may use'],
+  [/^(equity|futures account)$/, (p) => figure(p.account.read(), (a) => wholeOf(a).equity), 'Your trading account'],
   [
     /^(balance|worth|total|net worth|everything i have)$/,
     // the trading account alone would be another sum under this name
     (p) => figure(p.account.read(), (a) => a.everything),
     'Everything you have',
   ],
-  [/^(margin|margin used)$/, (p) => figure(p.account.read(), (a) => a.marginUsed), 'Held behind your positions'],
+  [/^(margin|margin used)$/, (p) => figure(p.account.read(), (a) => wholeOf(a).marginUsed), 'Held behind your positions'],
   [/^(pnl|profit|open profit|open pnl|p&l)$/, (p) => figure(p.account.read(), (a) => a.openProfit), 'Open profit of all positions', true],
   [
     /^(today|pnl today|profit today|today pnl)$/,
-    (p) => over(p.change('1D', 'place'), madeBy),
+    (p) => {
+      const day = p.change('1D', 'place'),
+        a = val(p.account.read());
+      // of before a trade that ended since it is no answer about today
+      return over(day, (c) => (madeUntil(day.read(), a && placeOf(a)) ? madeBy(c) : null));
+    },
     'The last 24 hours, without deposits and withdrawals',
     true,
   ],
   [
     /^(withdrawable|can (i )?withdraw|may leave)$/,
-    (p) => (p.money ? p.money.mayLeave.read() : figure(p.account.read(), (a) => accountAmount(a, 'withdrawable'))),
+    (p) => (p.money ? p.money.mayLeave.read() : figure(p.account.read(), (a) => floored(accountAmount(a, 'withdrawable')))),
     'What may leave now',
   ],
   // Only times that end now and are counted back from it. "This week" is Monday until now, and `rest.told` answers it: another sum under the same

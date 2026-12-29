@@ -2,11 +2,12 @@
 import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, reviewStop, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
-import { missingSays } from '../../base/aside.ts';
+import { missingSays, worthName } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
-import { shownOpenSums } from '../../base/dollars.ts';
+import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import { oneLineOn } from '../../base/one-line.ts';
+import { sentBeside } from '../../base/use-smaller-next.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { Hold } from '../glass/hold.tsx';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
@@ -85,13 +86,14 @@ interface OrderAsk {
   draft: Draft;
   at: number;
   said?: string | undefined;
+  beside?: Dec | undefined;
 }
 export const PhoneSure = (p: OrderAsk): JSX.Element => (
   <Anew>
     <Order {...p} />
   </Anew>
 );
-function Order({ draft: asked, at, said }: OrderAsk): JSX.Element {
+function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
   const plug = usePlug(),
     /** Made smaller here, so that it endangers nothing else. What was typed no longer says this order. */ [cut, cutTo] =
       useState<Draft | null>(null),
@@ -130,12 +132,14 @@ function Order({ draft: asked, at, said }: OrderAsk): JSX.Element {
       () => put('sending'),
       (out, words, d, times) => {
         put('sent');
+        if (beside && out.result === 'accepted') sentBeside(plug, beside, d, r.preview.value);
         afterLift(() => open({ k: 'done', draft: d, out, words, ...times }, at));
       },
     );
   };
   const v = useFigures(draft, { r, no, step, retired }),
     sums = shownOpenSums(v),
+    was = shownShort(v?.before ?? NO_SHORT),
     own = v ? marginRows(m, v) : null,
     stop = reviewStop(draft, v),
     target = targetOf(v),
@@ -164,11 +168,14 @@ function Order({ draft: asked, at, said }: OrderAsk): JSX.Element {
         </p>
       ))}
       {takesAway(v) ? <p className="note warn">{takesAway(v)}</p> : null}
-      {v?.problems.map((p) => (
-        <p key={p.words} className="note warn">
-          {plain(p.words)}
-        </p>
-      ))}
+      {v?.problems
+        // The refusal above has said this one already.
+        .filter((p) => !no?.includes(p.words))
+        .map((p) => (
+          <p key={p.words} className="note warn">
+            {plain(p.words)}
+          </p>
+        ))}
       {danger ? (
         <DangerWords
           of={danger}
@@ -249,9 +256,9 @@ function Order({ draft: asked, at, said }: OrderAsk): JSX.Element {
               </div>
               {(
                 [
-                  ['Trading account', v.before.equity, sums.equityAfter],
-                  ['Free to use', v.before.free, sums.freeAfter],
-                  ['Set aside', v.before.marginUsed, sums.marginUsedAfter],
+                  [worthName(v, 'Trading account'), was.equity, sums.equityAfter],
+                  ['Free to use', was.free, sums.freeAfter],
+                  ['Set aside', was.marginUsed, sums.marginUsedAfter],
                 ] as const
               ).map(([w, a1, z]) =>
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
@@ -322,6 +329,7 @@ function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element
     step = look.retired ? look.step : wallet,
     asks = useAsked(money, draft, r);
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
+  useKnown(plug.holdings);
   const safeDip = safeOn ? plug.safeMoney!.checkMove(draft) : null;
   const isDip = safeDip?.is === 'dip' && safeDip.line !== null;
   const v = r?.preview,

@@ -122,7 +122,7 @@ export class World {
     const steps = [performance.now()];
     const databaseUrl = inject('postgresUrl').replace(/\/postgres$/, `/${name}`);
     const database = async (): Promise<number> => {
-      const admin = postgres(inject('postgresUrl'), { max: 1 });
+      const admin = postgres(inject('postgresUrl'), { infer: true, max: 1 });
       await admin.unsafe(`CREATE DATABASE ${name} TEMPLATE ${inject('migratedDatabase')}`);
       await admin.end();
       return performance.now();
@@ -135,7 +135,7 @@ export class World {
     });
     // Both at once: what the venue took is what it took longer.
     steps.push(migrated, Math.max(migrated, performance.now()));
-    const sql = postgres(databaseUrl, { max: 4, onnotice: () => undefined });
+    const sql = postgres(databaseUrl, { infer: true, max: 4, onnotice: () => undefined });
     const world = new World(venue.process, venue.url, databaseUrl, sql, settings, realDefaults);
     await world.give(world.builder, '1000');
     // A service that refuses its settings leaves no venue and no database behind.
@@ -247,7 +247,7 @@ export class World {
     await until('the service to ask for the time', async () => over() || (await asked()), { good: (is) => is, everyMs: 10 });
   }
   /** One more connection to the same database. Whoever opens it ends it. */
-  connection = (): postgres.Sql => postgres(this.databaseUrl, { max: 1, onnotice: () => undefined });
+  connection = (): postgres.Sql => postgres(this.databaseUrl, { infer: true, max: 1, onnotice: () => undefined });
   give = (address: string, value: string) => call(this.venueUrl, 'POST', '/_fake/user', { address, value });
   addRewards = (address: string, addRewards: string) => call(this.venueUrl, 'POST', '/_fake/user', { address, addRewards });
   fill = (oid: string | null, size: string) => call(this.venueUrl, 'POST', '/_fake/fill', { oid: Number(oid), size });
@@ -346,17 +346,41 @@ export class World {
     await this.venue.kill();
     await this.sql.end();
     // One database per world, and none of them stays: hundreds of runs would fill the disk.
-    const admin = postgres(inject('postgresUrl'), { max: 1, onnotice: () => undefined });
+    const admin = postgres(inject('postgresUrl'), { infer: true, max: 1, onnotice: () => undefined });
     await admin.unsafe(`DROP DATABASE IF EXISTS ${new URL(this.databaseUrl).pathname.slice(1)} WITH (FORCE)`);
     await admin.end();
     if (lies.length > 0) throw new Error(`"NOTHING WAS SENT" WAS SAID, AND IT IS THERE: ${lies.join(', ')}`);
     if (passed !== null) throw new Error(`THE SHARE WAS PASSED: ${passed}`);
   }
 
+  /** When the minute that the points are counted in was put forward, and by how much. */
+  private readonly skipped: { at: number; ms: number }[] = [];
+  /**
+   * The minute that every copy of the service counts its points in goes on by this much, as if so much time had passed: in the database, where
+   * the copies count, and here, where the venue's count is held against it. Points taken within the last two seconds go on counting from now,
+   * since their question may still be on its way to the venue.
+   */
+  async minuteGoesOn(ms: number): Promise<void> {
+    await this.sql.begin(async (sql) => {
+      // Nobody takes any while this runs: see `take_points`.
+      await sql`SELECT pg_advisory_xact_lock(hashtext('partner_desk.request_blocks'))`;
+      await sql`UPDATE partner_desk.request_blocks SET taken_at = taken_at - ${ms} * interval '1 millisecond'
+        WHERE answered OR taken_at < clock_timestamp() - interval '2 seconds'`;
+      this.skipped.push({ at: Date.now(), ms });
+    });
+  }
+
+  /** What the service and its copies asked the venue, by the time of the minute it is counted in. */
+  async asked(): Promise<VenueState['requests']> {
+    const { requests } = await this.venueState();
+    const later = (at: number): number => this.skipped.reduce((sum, s) => (at >= s.at ? sum + s.ms : sum), 0);
+    return requests.filter((r) => !r.fromTest).map((r) => ({ ...r, at: r.at + later(r.at) }));
+  }
+
   /** The most points in any minute, as the venue counted them, for each share that was set. Others ask from the same address too. */
   async pointsInAMinute(): Promise<{ share: number; most: number }[]> {
     if (this.shares.every((s) => s.share >= 1_000_000)) return [];
-    const all = (await this.venueState()).requests.filter((r) => !r.fromTest);
+    const all = await this.asked();
     return this.shares.map(({ at, share }, n) => {
       const own = all.filter((r) => r.at >= at && r.at < (this.shares[n + 1]?.at ?? Number.POSITIVE_INFINITY));
       let [most, sum, first] = [0, 0, 0];

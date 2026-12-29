@@ -6,7 +6,7 @@ import { carried } from '../../base/carried.ts';
 import { coversRest, currentPosition, isPart } from '../../base/cover.ts';
 import { stopAction } from '../../base/stop-words.ts';
 import { isDec, plain as bare } from '../../base/dec.ts';
-import { isHeard, isLeft } from './left.ts';
+import { isLeft, unheard } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
 import type { Room, Visit } from '../../base/house.ts';
 import { nowhereOf, type Nowhere } from '../../base/nowhere.ts';
@@ -73,8 +73,8 @@ export type Page =
   | { k: 'people'; asset?: string; amount?: string }
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
   | { k: 'shift'; from: Where; to: Where; amount?: string }
-  /** `said`: what was typed for it, where it came from a typed line. */
-  | { k: 'sure'; draft: Draft; said?: string }
+  /** `said`: what was typed for it, where it came from a typed line. `beside`: the smaller size it was offered beside, after money left trading. */
+  | { k: 'sure'; draft: Draft; said?: string; beside?: Dec }
   | { k: 'suremoney'; draft: MoneyDraft }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
@@ -181,7 +181,7 @@ const PLACES: Readonly<Record<string, string>> = {
   io: 'EntropyIO',
   abcd: 'ABCDEx',
 };
-const placeOf = (m: MarketId): string => {
+export const placeOf = (m: MarketId): string => {
   const at = m.split(':');
   return at.length > 1 ? (PLACES[at[0]!] ?? at[0]!) : 'Hyperliquid';
 };
@@ -223,6 +223,8 @@ export const nowherePage = (x: Nowhere): Page => ({ k: 'told', good: true, ...x 
 export function pageAt(at: Visit | undefined): Page | null {
   const none = at?.room === 'home' ? nowhereOf(at.part) : null;
   if (none) return nowherePage(none);
+  // The desk has no such page of its own, and leads here.
+  if (at?.room === 'activity' && at.part === 'next') return { k: 'next' };
   if (at?.room === 'account') return { k: 'account', ...(at.part && ACTS[at.part] ? { act: ACTS[at.part]! } : {}) };
   if (at?.room === 'help') return { k: 'account', act: ACTS['support']! };
   if (at?.room === 'coin' && at.part) return { k: 'coin', id: at.part };
@@ -263,12 +265,9 @@ export interface Need {
   act: string;
   page: Page;
 }
-/** For this long Home says what became of an order, unless somebody read it before. */
-const TOLD_FOR = 86_400_000;
 /** What Home draws those lines again for: another answer, and other words of the same one, because the order goes on after it. */
 export const toldLines = (all: readonly Told[]): string => all.map((x) => x.at + x.words).join();
-const answered = (plug: Plug, whole: boolean): readonly Told[] =>
-  (known(plug.became?.read() ?? NEVER) ?? []).filter((x) => !!x.whole === whole && x.at > Date.now() - TOLD_FOR && !isHeard(x));
+const answered = (plug: Plug, whole: boolean): readonly Told[] => unheard(known(plug.became?.read() ?? NEVER) ?? [], whole);
 const about = (plug: Plug, id: string, market: MarketId, words: string, says: string, since: number, waits?: string): Need => ({
   id: `need:${id}`,
   market,
@@ -323,6 +322,12 @@ export const received = (plug: Plug): Need[] =>
 const NEVER: Known<never> = { is: 'loading' };
 /** First what became of an order: until somebody knows it, they may send it again. */
 export const needs = (plug: Plug, spoken?: string | null): Need[] => [...sent(plug), ...repairs(plug).filter((n) => n.id !== spoken)];
+/**
+ * What else waits for them, under a receipt or a review. `but`: the market it is about. `ended`: the market of a trade that the receipt says is closed. What
+ * is known of the dangers may be from before the press, and those went with the trade; an order without an answer stays.
+ */
+export const otherNeeds = (plug: Plug, but: MarketId | null, ended: MarketId | null = null): Need[] =>
+  needs(plug).filter((n) => !n.market || (n.market !== but && (n.market !== ended || isLost(n))));
 /** The trade row already says when there is no stop. Keep the warning for a partial one even while its shortcut cannot be offered. */
 export function coinRisks(markets: readonly MarketId[], positions: readonly Position[] | null, risks: readonly Danger[]): Danger[] {
   return risks.filter((d) => {

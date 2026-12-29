@@ -55,6 +55,8 @@ export interface Rounds {
   inTurn<T>(account: string, run: () => Promise<T>): Promise<T>;
   /** Only a whole look gets here. */
   done(account: string, first: FirstHalf, findings: ReadonlyMap<string, Finding>): Promise<void>;
+  /** The list of trades of this account is longer than this service can ever ask for at once, and it only gets longer. So no look will end. */
+  neverFits(orders: readonly Doubt[]): Promise<void>;
   /** How long an account waits after a look that failed or said nothing. */
   readonly pauseMs: number;
   warn(message: string, error?: unknown): void;
@@ -98,6 +100,7 @@ export class Looks {
       this.on.warn(`a look for ${account} takes ${price} points at once, and this service's share never has room for that`);
       room.keepForLook(() => 0, false);
       this.breakOff(kind, 60);
+      await this.on.neverFits(orders);
       return true;
     }
     const what = `${kind} ${list}`;

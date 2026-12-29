@@ -11,8 +11,8 @@ import { everySold as sold, everyTrade as trades, everyUntold as untold } from '
 import { answered, owner, userId } from '../services';
 import { derive, has, perKey, type Store } from '../store';
 import { createAway } from './away';
-import { createMarkets, type MarketPart } from './index';
-import { everySlice, usualDays } from './pasts';
+import { createMarkets, type MarketPart, type MarketReads } from './index';
+import { usualDays, usualSlices } from './pasts';
 import { createTodo, type TodoReads } from './todo';
 import { lastVisit } from './visit';
 
@@ -33,7 +33,13 @@ const bare = derive((get) => {
   return get(userId) !== null && address === null && !unknown;
 });
 
-export function createDay({ lists, alerts, holds, waits }: Pick<MarketsPart, 'lists' | 'alerts'> & Pick<TodoReads, 'holds' | 'waits'>): {
+export function createDay({
+  lists,
+  alerts,
+  holds,
+  waits,
+  words,
+}: Pick<MarketsPart, 'lists' | 'alerts'> & Pick<TodoReads, 'holds' | 'waits'> & Pick<MarketReads, 'words'>): {
   part: MarketPart & Pick<MarketsPart, 'away' | 'todo'>;
   start(): () => void;
 } {
@@ -46,8 +52,20 @@ export function createDay({ lists, alerts, holds, waits }: Pick<MarketsPart, 'li
       return has(past) ? { ...past, value: dailyBars(past.value) } : past;
     }),
   );
-  const pasts = { days: usualDays, slices: everySlice, candles, year };
-  const part = createMarkets({ markets, quotes, prices, ...pasts, positions, trades, untold, sold, now: Date.now });
+  const pasts = { days: usualDays, slices: usualSlices, candles, year };
+  const part = createMarkets({
+    markets,
+    quotes,
+    prices,
+    ...pasts,
+    whose: account.whose,
+    positions,
+    trades,
+    untold,
+    sold,
+    words,
+    now: Date.now,
+  });
   const { away, start } = createAway({
     userId,
     assets: part.assets,

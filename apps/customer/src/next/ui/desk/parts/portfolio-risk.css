@@ -1,0 +1,185 @@
+/* The Exposure box. `.exposure` is the warning about waiting orders in the ticket, so nothing here takes that name. */
+.summit .riskBox {
+  & .riskTotals {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 22px;
+    height: 36px;
+    padding: 0 12px 4px;
+    /* A figure that has no room is left out whole: it wraps under the edge. */
+    overflow: clip;
+    white-space: nowrap;
+  }
+  & .riskStat {
+    display: grid;
+    height: 32px;
+    align-content: center;
+    gap: 1px;
+  }
+  & .riskStat > span:first-child {
+    font-size: var(--sm);
+    color: var(--dim);
+  }
+  & .riskStat > span + span {
+    font-weight: 520;
+  }
+  & .riskTotals[data-low] {
+    height: 20px;
+    gap: 6px 14px;
+    padding-bottom: 0;
+  }
+  & [data-low] .riskStat {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    height: 18px;
+  }
+  & th,
+  & td {
+    padding-inline: 7px;
+  }
+  & :is(th, td):first-child {
+    padding-inline-start: 12px;
+    text-align: start;
+  }
+  & :is(th, td):last-child {
+    padding-inline-end: calc(12px - var(--bar, 0px));
+  }
+  & table:is([data-size='narrow'], [data-size='least']) td {
+    font-size: var(--sm);
+  }
+  & td .warn,
+  & td.warn small {
+    color: inherit;
+  }
+  /* The words of a button stand under the head of their column. */
+  & td:not(:first-child) button {
+    margin-inline-end: -5px;
+  }
+  & .riskMarket {
+    gap: 7px;
+  }
+  & .riskMarket b {
+    min-width: 34px;
+    text-align: start;
+  }
+  & .riskTrack {
+    position: relative;
+    display: inline-block;
+    width: 64px;
+    height: 4px;
+    margin-inline-end: 8px;
+    vertical-align: middle;
+    background: var(--lift);
+  }
+  & [data-size='wide'] .riskTrack {
+    width: 110px;
+  }
+  & [data-size='narrow'] .riskTrack {
+    width: 36px;
+  }
+  & .riskTrack > i {
+    display: block;
+    height: 100%;
+    background: var(--control);
+  }
+  & .riskTrack[data-close] > i {
+    background: var(--warn);
+  }
+  & .riskTrack > b {
+    position: absolute;
+    top: -3px;
+    width: 2px;
+    height: 10px;
+    margin-inline-start: -1px;
+    background: var(--fg);
+  }
+  & .riskMore {
+    width: 100%;
+    height: var(--tr);
+    color: var(--soft);
+  }
+  & .riskAll {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 26px;
+    padding: 0 12px;
+    font-size: var(--sm);
+    white-space: nowrap;
+    border-top: 1px solid var(--line);
+  }
+  & .riskAll > span:first-child {
+    flex: none;
+    color: var(--dim);
+  }
+  & .riskThen {
+    display: flex;
+    gap: 5px;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  & .riskThen > span {
+    flex: none;
+  }
+  /* Only the names may be cut, and all of them stand in the title. */
+  & .riskThen > small {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .riskEmpty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+
+    gap: 5px;
+    min-height: 0;
+    padding: 0 12px 10px;
+    overflow: auto;
+    color: var(--soft);
+  }
+  & .riskEmpty > .pair {
+    max-width: 340px;
+  }
+  & .riskGuest {
+    padding: 0;
+  }
+  & .guestRiskIntro {
+    display:flex;
+    flex-wrap: wrap;
+    align-items:center;
+    padding: 0 12px;
+    gap: 4px 12px;
+  }
+  & .guestRiskIntro span {
+    font-size:var(--sm);
+  }
+  & .guestRange {
+    position:relative;
+    display:inline-block;
+    width:clamp(68px, 82%, 300px);
+    height:3px;
+    vertical-align:middle;
+    background:var(--edge);
+  }
+  & .guestRange i {
+    position:absolute;
+    top:-3px;
+    width:3px;
+    height:9px;
+    margin-left:-1.5px;
+    background:var(--fg);
+  }
+  & .guestRiskIntro > button {
+    margin-inline-start:auto;
+    align-self: flex-start;
+    height: 24px;
+    padding: 0 10px;
+    background: var(--lift);
+    color: var(--fg);
+  }
+}

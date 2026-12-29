@@ -8,7 +8,7 @@ import { cash, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { useScenario } from '../first/scenario.tsx';
-import { useReading } from '../first/book.tsx';
+import { useReading } from '../first/reading.tsx';
 
 /** So much of a row may be hidden and its words are still whole. */
 const EDGE = 3;

@@ -15,13 +15,18 @@ it('keeps public quotes live while private markets wait for sign-in and resume o
   const session = { userId: '11111111-1111-4111-8111-111111111111', accessToken: 'TEST', expiresAt: '2099-01-01T00:00:00.000Z' } as Session;
   let markets = 0;
   let mark = '100';
-  vi.stubGlobal('fetch', async (url: string) => {
+  const answer = async (url: string): Promise<Response> => {
+    // several reads in one question, each answered as if it had come alone
+    if (url.startsWith('/api/v1/together?')) {
+      const parts = await Promise.all(new URL(url, 'https://test').searchParams.getAll('ask').map(answer));
+      return reply(200, { answers: await Promise.all(parts.map(async (one) => ({ status: one.status, body: await one.json() }))) });
+    }
     const read = (value: unknown) => reply(200, { venueId: 'TEST', asOf: new Date().toISOString(), test: true, value });
-    if (String(url).includes('/venue/markets')) {
+    if (url.includes('/venue/markets')) {
       markets++;
       return read([]);
     }
-    if (String(url).includes('/venue/tickers')) {
+    if (url.includes('/venue/tickers')) {
       const row = {
         symbol: 'AAA',
         mark,
@@ -37,7 +42,8 @@ it('keeps public quotes live while private markets wait for sign-in and resume o
       return read({ AAA: row });
     }
     return reply(503, { code: 'edge.authority_unavailable', message: 'Unavailable.' });
-  });
+  };
+  vi.stubGlobal('fetch', (url: unknown) => answer(String(url)));
   const stop = ownListing.watch(() => undefined);
   const publicPrices = quotes.watch(() => undefined);
   try {

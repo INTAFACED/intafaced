@@ -3,7 +3,6 @@ import { DAILY_LOSS_GET } from '@intafaced/contracts/trade-daily-loss-procedures
 import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import {
   withOwnRates,
-  type VenueAccountSummary,
   type VenueApi,
   type VenueBestPrices,
   type VenueFeeRates,
@@ -19,7 +18,7 @@ import { freeIn, freeOnce, heldMore, modeIn } from '../../base/free-in';
 import type { Rules } from '../../plug/rest';
 import { ownRate, sidesOf, type Have } from '../moves/coin-figures';
 import { metIn } from '../rest/met';
-import { belowZero, keptBy, opens, opposes, reckoned, spareFor } from './aside';
+import { behindMarket, belowZero, keptBy, opens, opposes, reckoned, spareFor, type Money } from './aside';
 import type { OwedExit } from './guards';
 import { soFar, type SoFar } from './so-far';
 import { tradesOf } from '../trades-of';
@@ -41,7 +40,8 @@ export interface Facts {
   readonly orders: readonly VenueOrder[];
   /** Stops and targets our engine still owes a position. Null: not known. */
   readonly owed: readonly OwedExit[] | null;
-  readonly summary: VenueAccountSummary | null;
+  /** Where each list of markets has money of its own: the figures of this market's list (`behindMarket`). */
+  readonly summary: Money | null;
   readonly leverage: VenueLeverage | null;
   /** The money or the leverage above is missing only because it couldn't be read just now. */
   readonly moneyUnread?: true;
@@ -98,7 +98,7 @@ export function freeFor(f: Facts, mode?: Mode, side?: VenueOrder['side']): strin
   return freeOnce(free, str(-spare));
 }
 /** The account with another figure wherever it says what may be used. One that isn't known stays unknown. */
-const withFree = (now: VenueAccountSummary, to: (was: string) => string | null): VenueAccountSummary => {
+const withFree = (now: Money, to: (was: string) => string | null): Money => {
   const then = (was: string | null) => (was === null ? null : to(was));
   return {
     ...now,
@@ -141,7 +141,7 @@ export function dollarsIn(f: Facts, by: Scaled | null): Frees {
   return { said, was: sure ? said : null, by };
 }
 /** The account with this much more to use, in each figure that says it. Below zero: still not enough. Null: nobody knows how much. */
-export function withMoreFree(f: Facts, by: Scaled | null): VenueAccountSummary | null {
+export function withMoreFree(f: Facts, by: Scaled | null): Money | null {
   const { summary } = f;
   if (!summary || by === ZERO) return summary;
   const more = (was: string | null, really: () => Scaled | null): string | null => {
@@ -390,7 +390,7 @@ export async function readFacts(
     capBps: best.ok && best.data.slippageCapBps.known ? best.data.slippageCapBps.value : null,
     positions: valueOf(positions) ?? [],
     orders: valueOf(orders) ?? [],
-    summary: valueOf(summary),
+    summary: summary.ok ? behindMarket(summary.data.value, symbol) : null,
     leverage: leverage && valueOf(leverage),
     ...(summary.ok && (!leverage || leverage.ok) ? {} : { moneyUnread: true as const }),
     ...coinsIn(balances, mode, market),

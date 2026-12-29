@@ -718,11 +718,14 @@ test('the jobs the beta waits for exist, and the short walk runs on main on the 
   assert.equal(fronts, undefined, 'beta-fronts should be built inline in build, not in a separate serial fronts job');
   // Its machines get ready beside the build, wait for it, and end red when it ends without one.
   assert.deepEqual([short.needs, tryShort.needs], [undefined, undefined]);
-  const names = short.steps.map((s) => s.name ?? s.uses);
-  const waits = short.steps.find((s) => s.name === "Wait for the run's build");
-  assert.ok(names.indexOf(waits.name) < names.findIndex((name) => name.startsWith('actions/download-artifact@')));
-  assert.ok(waits.run.includes(`select(.name == "${build.name}")`) && waits.run.includes('artifacts?name=beta-fronts'));
-  assert.match(waits.run, /exit 1/);
+  for (const artifact of [takes(short), 'beta-fronts']) {
+    const waits = short.steps.findIndex((s) => s.env?.ARTIFACT === artifact);
+    const taken = short.steps.findIndex((s) => s.uses?.startsWith('actions/download-artifact@') && s.with.name === artifact);
+    assert.ok(waits >= 0 && waits < taken, `${artifact} is waited for before it is taken`);
+    const { run } = short.steps[waits];
+    assert.ok(run.includes(`select(.name == "${build.name}")`) && run.includes('artifacts?name=$ARTIFACT'));
+    assert.match(run, /exit 1/);
+  }
   assert.ok(
     build.steps.some((s) => s.uses?.startsWith('actions/upload-artifact@') && s.with?.name === 'beta-fronts'),
     'build uploads the beta-fronts artifact',

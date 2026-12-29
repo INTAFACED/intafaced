@@ -35,6 +35,8 @@ import { displayedChange, fillTotals, marketRows, receiptView, stepBreakdown, vi
 
 const DURATION_MS = 10_000;
 const DESKTOP_VISIBLE_MARKETS = 7;
+/** The buttons of the result stand where "Skip to receipt" stood. A press that comes this soon after the end was meant for that one. */
+const SETTLES_MS = 700;
 
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
@@ -393,6 +395,15 @@ export function OutcomeView({
 
   const progress = Math.min(1, elapsedMs / DURATION_MS);
   const finished = elapsedMs >= DURATION_MS;
+  const ranRef = useRef(false);
+  const endedRef = useRef(-Infinity);
+  useEffect(() => {
+    if (finished && ranRef.current) endedRef.current = performance.now();
+    ranRef.current = !finished;
+  }, [finished]);
+  const meant = (go: () => void) => () => {
+    if (performance.now() - endedRef.current >= SETTLES_MS) go();
+  };
   const stepIndex = Math.min(totalSteps - 1, Math.floor(progress * (totalSteps - 1)));
 
   const step = useMemo(() => stepBreakdown(result, scenario, stepIndex), [result, scenario, stepIndex]);
@@ -773,14 +784,14 @@ export function OutcomeView({
             // Each set is made anew: a "1×" that turned into "Now with my own trades" stayed a switch for a screen reader in Safari, and so without a name.
             finished ? (
               <Fragment key="over">
-                <button type="button" className="press quiet" onClick={handleRestart}>
+                <button type="button" className="press quiet" onClick={meant(handleRestart)}>
                   Replay
                 </button>
-                <button type="button" className={onOwn ? 'press quiet' : 'press'} disabled={running} onClick={onTryAgain}>
+                <button type="button" className={onOwn ? 'press quiet' : 'press'} disabled={running} onClick={meant(onTryAgain)}>
                   Try another decision
                 </button>
                 {onOwn ? (
-                  <button type="button" className="press rp-ph-own" onClick={onOwn}>
+                  <button type="button" className="press rp-ph-own" onClick={meant(onOwn)}>
                     Now with my own trades
                   </button>
                 ) : null}
@@ -968,14 +979,14 @@ export function OutcomeView({
         </div>
 
         <div className="rp-ph-bar float">
-          <button type="button" className="press quiet" onClick={handleRestart}>
+          <button type="button" className="press quiet" onClick={meant(handleRestart)}>
             Replay
           </button>
-          <button type="button" className={onOwn ? 'press quiet' : 'press'} disabled={running} onClick={onTryAgain}>
+          <button type="button" className={onOwn ? 'press quiet' : 'press'} disabled={running} onClick={meant(onTryAgain)}>
             Try another decision
           </button>
           {onOwn ? (
-            <button type="button" className="press rp-ph-own" onClick={onOwn}>
+            <button type="button" className="press rp-ph-own" onClick={meant(onOwn)}>
               Now with my own trades
             </button>
           ) : null}
@@ -1206,14 +1217,14 @@ export function OutcomeView({
               />
             </h1>
             <div className="rp-done-actions">
-              <button type="button" className="press quiet" onClick={handleRestart}>
+              <button type="button" className="press quiet" onClick={meant(handleRestart)}>
                 Replay race
               </button>
-              <button type="button" className={onOwn ? 'press quiet' : 'press'} disabled={running} onClick={onTryAgain}>
+              <button type="button" className={onOwn ? 'press quiet' : 'press'} disabled={running} onClick={meant(onTryAgain)}>
                 Try another decision
               </button>
               {onOwn ? (
-                <button type="button" className="press" onClick={onOwn}>
+                <button type="button" className="press" onClick={meant(onOwn)}>
                   Now with my own trades
                 </button>
               ) : null}

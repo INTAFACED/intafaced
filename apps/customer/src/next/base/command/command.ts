@@ -9,7 +9,7 @@
  *  4. The market in front of the person is read once, when the box opens.
  */
 import { samePicture } from './account-picture.ts';
-import { questionsOn } from './account-question.ts';
+import { questionsOn } from './suggestion.ts';
 import { abs, cmp, mul, sub } from '../dec.ts';
 import type { Draft, Live, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
 import { visitAt } from '../../places.ts';
@@ -326,6 +326,7 @@ export class Command {
       plug.who,
       plug.watchlist,
       ...(plug.trades ? [plug.trades] : []),
+      ...(m?.trades ? [m.trades] : []),
     ])
       this.off.push(l.watch(look));
     this.off.push(this.mine.watch(look));
@@ -373,6 +374,10 @@ export class Command {
     this.type(i.line);
     this.put({ hint: i.left.length ? `Left out: ${i.left.join('; ')}.` : 'Read from what you pasted. Check it.' });
     return true;
+  }
+  /** Looks for these words as typing them would, for nobody: nothing opens, changes or is said. The browser has prepared the code by the time somebody types. */
+  rehearse(text: string): void {
+    find(this.seen, text);
   }
   private list(text: string, choose: string | null): void {
     let groups: readonly Group[] = [],
@@ -459,11 +464,16 @@ export class Command {
     const more = (line?.said.next ?? s.rows.find((r) => r.typed)?.next)?.find(
       (n) => n.length > s.text.length && n.toLowerCase().startsWith(s.text.toLowerCase()),
     );
+    // Why a press did nothing leaves with the reason: a sentence that is read by now isn't still getting ready.
+    const { hint } = s,
+      says = (r: Row): boolean => r.off === hint && !r.gone,
+      over = hint !== null && !('hint' in next) && this.s.rows.some(says) && !s.rows.some(says);
     this.put({
       ...next,
+      ...(over ? { hint: null } : {}),
       acts: row ? actsOf(this.seen, row) : [],
       ghost: s.text && more ? more.slice(s.text.length) : '',
-      missing: missing(this.plug),
+      missing: missing(this.plug, s.text),
       loading: loading(this.plug),
     });
     this.follow(s.rows);
@@ -550,7 +560,7 @@ export class Command {
     }
     const menu = this.s.menu && !names.has(this.s.menu.row.id) ? null : this.s.menu;
     if (same) {
-      if (loading(this.plug) !== this.s.loading || missing(this.plug).length !== this.s.missing.length) this.show({});
+      if (loading(this.plug) !== this.s.loading || missing(this.plug, this.s.text).length !== this.s.missing.length) this.show({});
       else this.s = { ...this.s };
       return;
     }
@@ -667,12 +677,21 @@ export class Command {
         this.alternatives = [];
         this.spoken = false;
         return this.list(d.text, null);
-      case 'stay':
-        d.run();
+      case 'stay': {
+        const later = d.run();
         if (d.undo) this.undo = d.undo;
         this.put({ step: 'list', ask: null, menu: null, hint: d.said ?? (this.s.ask ? 'Saved.' : null) });
         this.refresh();
-        return this.show({});
+        this.show({});
+        void later?.then((no) => {
+          if (!no) return;
+          // It was taken back already, so there is nothing left to undo.
+          if (d.undo && this.undo === d.undo) this.undo = null;
+          if (this.s.open && this.s.step === 'list' && !this.s.working) this.no(no.words);
+          else this.host.told?.(no.words, false);
+        });
+        return;
+      }
       case 'late':
         return this.do(d.make());
       case 'work':

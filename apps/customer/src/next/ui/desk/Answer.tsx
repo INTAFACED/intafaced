@@ -1,34 +1,46 @@
 /** What the search says where no row fits the words: a question about the person's own account gets its answer, everything else "No matches". */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { questionsOn } from '../../base/command/account-question.ts';
-import { soundsLikeQuestion } from '../../base/command/question-words.ts';
+import { asksAhead } from '../../base/command/question-words.ts';
+import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
+import { questionsOn } from '../../base/command/suggestion.ts';
+import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { Change, Live, Plug } from '../../plug';
 import type { Away } from '../../plug/markets';
 import type { Told } from '../../plug/rest';
 import { dollars } from '../../base/dollars.ts';
-import { notPaid, paidThen } from '../../base/paid-then.ts';
-import { asksMissed, asksSafe, namedIn } from '../glass/stage-ask.ts';
-import type { toldOf } from '../glass/stage-told.ts';
-import { useMissed } from './after/Line';
-import { cash, Pair, tone, useFeed, usePlug, val } from './core';
+import { still } from '../../base/known.ts';
+import { notHere, notPaid, paidThen } from '../../base/paid-then.ts';
+import { LAST_TRADE, asksMissed, asksNext, asksSafe, dealNamed, lastNamed, namedIn, tradesNamed } from '../glass/stage-ask.ts';
+import { useAll } from '../../base/use-live.ts';
+import type { BOOKED, toldOf } from '../glass/stage-told.ts';
+import { useMissed } from './after/Away';
+import { cash, Pair, tone, useFeed, usePlug, useShell, val } from './core';
 
 const LOADING = { is: 'loading' } as const;
+/** Nobody adds up what was booked here, so there is nothing to wait for. */
+const NONE: Live<null> = still({ is: 'known', value: null, at: 0 });
 const NEVER: Live<never> = { read: () => LOADING, watch: () => () => undefined };
 /** Asked about everybody, the account would answer another question. */
 const OWN = /\b(i|my|me|mine|we|our)\b/i;
 const COSTS = /\b(fees?|funding)\b/i;
+/** What Home answers about one coin without telling what it made so far: what it will do, and what can be lost on it. */
+const COMING = /\b(will|gonna|going to|(can|could|might|would) (i|my [\w-]+( \w+)?) (still |\w+ly )?lose)\b/i;
 
 /** The account's own answer, the same as the rest of the app gives. Null: it has none to these words. */
 function answerOf(p: Plug, text: string): Told | null {
   if (text.length < 6 || !p.rest || !OWN.test(text)) return null;
   const told = p.rest.told(text);
   if (!told || !(told.lines.length || told.title.startsWith('No ')) || told.title === 'I can’t answer that yet') return null;
-  // about one coin, an answer that doesn't name it is the sum of all of them
+  // about one coin, an answer that doesn't name it is the sum of all of them, and one that says it is that sum is too
   const about = namedIn(p, text)[0];
-  return !about || JSON.stringify([told.title, told.lines]).includes(about.symbol) ? told : null;
+  return !about || (!told.everyCoin && JSON.stringify([told.title, told.lines]).includes(about.symbol)) ? told : null;
 }
 
-type Home = { toldOf: typeof toldOf } | 'missing' | null;
+/** The account's answer would be the sum of every coin, and the words name one: how that one went is Home's to say. */
+const asksOneCoin = (p: Plug, text: string): boolean =>
+  OWN.test(text) && namedIn(p, text).length > 0 && p.rest?.told(text)?.everyCoin === true;
+
+type Home = { toldOf: typeof toldOf; BOOKED: typeof BOOKED } | 'missing' | null;
 /** Home's own answers. They come when somebody asks, so that the desk opens without them. */
 function useHome(): Home {
   const [home, setHome] = useState<Home>(null);
@@ -61,14 +73,125 @@ function Said({ told, children }: { told: NonNullable<ReturnType<typeof toldOf>>
   );
 }
 
-/** "Am I safe?": the same answer as on Home, in the same words. */
+/** "Am I safe?", "How much will I earn this week?": the same answer as on Home, in the same words. */
 function Safe({ asked, clear }: { asked: string; clear: () => void }) {
   const p = usePlug(),
     home = useHome();
-  for (const feed of [p.positions, p.orders, p.dangers, p.holdings]) useFeed<unknown>(feed);
+  for (const feed of [p.positions, p.orders, p.dangers, p.holdings, p.safeMoney?.status ?? NEVER]) useFeed<unknown>(feed);
   if (!home) return <div className="pending">Searching…</div>;
   const told = home === 'missing' ? null : home.toldOf(p, asked);
   return told ? <Said told={told} /> : <NoMatches asked={asked} clear={clear} />;
+}
+
+/** "What does a trade cost?": Home's own list. What it is told from comes a moment after the question, and draws it again. */
+function Costs({ asked, clear }: { asked: string; clear: () => void }) {
+  const p = usePlug(),
+    home = useHome();
+  for (const feed of [p.previewChanges ?? NEVER, p.daily?.asset('BTC') ?? NEVER, p.money?.ways ?? NEVER]) useFeed<unknown>(feed);
+  if (!home) return <div className="pending">Searching…</div>;
+  const told = home === 'missing' ? null : home.toldOf(p, asked);
+  return told ? <Said told={told} /> : <NoMatches asked={asked} clear={clear} />;
+}
+
+/** "What comes next?": Home's own list. The page with all of it is Home's too, so it leads there. */
+function Next({ asked, clear }: { asked: string; clear: () => void }) {
+  const p = usePlug(),
+    { go, connected } = useShell(),
+    home = useHome();
+  for (const feed of [
+    p.positions,
+    p.orders,
+    p.dangers,
+    p.quotes,
+    p.markets,
+    p.owned ?? NEVER,
+    p.daily?.alerts ?? NEVER,
+    p.money?.moves ?? NEVER,
+    p.money?.gaps ?? NEVER,
+  ])
+    useFeed<unknown>(feed);
+  if (!home) return <div className="pending">Searching…</div>;
+  const told = home === 'missing' ? null : home.toldOf(p, asked);
+  if (!told) return <NoMatches asked={asked} clear={clear} />;
+  return (
+    <Said told={told}>
+      {connected && told.page && (
+        <button type="button" className="minor" onClick={() => go('activity', undefined, 'next')}>
+          {told.page[0]}
+        </button>
+      )}
+    </Said>
+  );
+}
+
+/** "How did my last SOL trade go?", "How did my SOL trades go?", "When did I buy SOL?": Home's own answer, and the page it names. */
+function MyTrades({ asked, clear }: { asked: string; clear: () => void }) {
+  const p = usePlug(),
+    { go, connected } = useShell(),
+    home = useHome(),
+    deal = dealNamed(p, asked),
+    all = !deal && !lastNamed(p, asked) && namedIn(p, asked).length > 0;
+  useAll(deal?.lists ?? [], deal?.key ?? '');
+  for (const feed of [p.money?.trades ?? p.trades ?? NEVER, p.money?.untold ?? NEVER, p.money?.cut ?? NEVER, p.positions, p.markets])
+    useFeed<unknown>(feed);
+  // All of them in one coin are added up from what was booked day by day, and nobody reads that before it is asked for.
+  for (const feed of [p.money?.days?.('ALL'), p.holdings, p.money?.gaps]) useFeed<unknown>((all && feed) || NEVER);
+  if (!home) return <div className="pending">Searching…</div>;
+  const told = home === 'missing' ? null : home.toldOf(p, asked);
+  if (!told) return <NoMatches asked={asked} clear={clear} />;
+  const [name, page] = told.page ?? [];
+  return (
+    <Said told={told}>
+      {connected && page && (
+        <button
+          type="button"
+          className="minor"
+          onClick={() =>
+            page.k === 'coin' ? go('coin', undefined, page.id) : go('activity', undefined, page.k === 'next' ? 'next' : undefined)
+          }
+        >
+          {name}
+        </button>
+      )}
+    </Said>
+  );
+}
+
+/** The account's own answer, as it stands. */
+function Mine({ told }: { told: Told }) {
+  return (
+    <div className="inkAnswer" role="status">
+      <b>{dollars(told.title)}</b>
+      {told.lines.map((line, i) => (
+        <Pair key={i} name={dollars(line.words)}>
+          {line.amount === undefined ? dollars(line.text ?? '') : <span className={tone(line.amount)}>{cash(line.amount, true)}</span>}
+        </Pair>
+      ))}
+      <small>{told.ended?.counts ?? 'From your own account, as it is now.'}</small>
+    </div>
+  );
+}
+
+/** "How was my week?": what was booked in that time, Home's own sum. Where Home has none to these words, the trades that ended are told as such. */
+function Week({ asked, told, when }: { asked: string; told: Told; when: string }) {
+  const p = usePlug(),
+    { go, connected } = useShell(),
+    home = useHome(),
+    booked = useFeed<unknown>(p.money?.days?.('ALL') ?? NONE);
+  if (!home || booked.is === 'loading') return <div className="pending">Reading your account…</div>;
+  const whole = home === 'missing' ? null : home.toldOf(p, asked);
+  // Home says "in 3 days" for the last three. Its "this week" is no answer about the last seven days.
+  const same = whole?.title.includes(when) || whole?.title.includes(when.replace('in the last ', 'in '));
+  if (home === 'missing' || whole?.foot !== home.BOOKED || !same) return <Mine told={told} />;
+  return (
+    <Said told={whole}>
+      {connected && (
+        <button type="button" className="minor" onClick={() => go('activity')}>
+          Open Activity
+        </button>
+      )}
+    </Said>
+  );
 }
 
 const DAY = 86_400_000;
@@ -79,6 +202,7 @@ function Missed({ asked, clear }: { asked: string; clear: () => void }) {
     [now] = useState(Date.now),
     left = val(useFeed<Away | null>(p.daily?.away ?? NEVER))?.since ?? null,
     sum = useFeed<Change>(useMemo(() => (left === null ? p.change('1D', 'everything') : p.changeSince?.(left)) ?? NEVER, [p, left]));
+  useFeed<unknown>(p.account);
   useFeed<unknown>(p.holdings);
   useFeed<unknown>(p.daily?.assets ?? NEVER);
   const happened = useMissed(left ?? now - DAY, now).filter((x) => x.id !== 'move' && x.id !== 'funding');
@@ -127,26 +251,26 @@ function NoMatches({ asked, clear }: { asked: string; clear: () => void }) {
 
 export function Answer({ text, clear }: { text: string; clear: () => void }) {
   const p = usePlug(),
-    asked = text.trim();
+    asked = inOurWords(text).trim();
   // what was paid is read from these, and only while somebody watches them
   useFeed<unknown>(p.rest?.paid ?? NEVER);
   useFeed(p.events);
+  // and what it is answered with comes after the page
+  useFeed<unknown>(p.rest?.answers ?? NEVER);
   const short = paidThen(p, asked),
     told = short ? short.told : answerOf(p, asked);
-  if (told)
-    return (
-      <div className="inkAnswer" role="status">
-        <b>{dollars(told.title)}</b>
-        {told.lines.map((line, i) => (
-          <Pair key={i} name={dollars(line.words)}>
-            {line.amount === undefined ? dollars(line.text ?? '') : <span className={tone(line.amount)}>{cash(line.amount, true)}</span>}
-          </Pair>
-        ))}
-        <small>From your own account, as it is now.</small>
-      </div>
-    );
+  const late = asked.length >= 6 && OWN.test(asked) ? notHere(p) : null,
+    ahead = OWN.test(asked) && asksAhead(asked) && !asksTradeCost(asked);
+  // Nobody knows what is still to come, and Home says so. No sum of what was may stand there instead.
+  if (ahead && !told && !late) {
+    const answers = !COSTS.test(asked) && (!namedIn(p, asked).length || COMING.test(asked));
+    return answers ? <Safe asked={asked} clear={clear} /> : <NoMatches asked={asked} clear={clear} />;
+  }
+  // One trade was asked for, and the account's own answer would be the sum of all of them in that coin.
+  if (!ahead && (lastNamed(p, asked) || dealNamed(p, asked))) return <MyTrades asked={asked} clear={clear} />;
+  if (told) return told.ended ? <Week asked={asked} told={told} when={told.ended.when} /> : <Mine told={told} />;
   const costs = val(p.who.read())?.as === 'person' && COSTS.test(asked) && OWN.test(asked) && !namedIn(p, asked).length,
-    none = short && !short.told ? short : costs ? notPaid(p, asked) : null;
+    none = short && !short.told ? short : (late ?? (costs ? notPaid(p, asked) : null));
   if (none)
     return (
       <div className="inkAnswer" role="status">
@@ -156,6 +280,10 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
         ))}
       </div>
     );
+  if (asksTradeCost(asked)) return <Costs asked={asked} clear={clear} />;
+  if (asksNext(asked)) return <Next asked={asked} clear={clear} />;
+  if (LAST_TRADE.test(asked.toLowerCase().replace(/[?!.\s]+$/, ''))) return <MyTrades asked={asked} clear={clear} />;
+  if (tradesNamed(p, asked) || asksOneCoin(p, asked)) return <MyTrades asked={asked} clear={clear} />;
   if (asksSafe(asked)) return <Safe asked={asked} clear={clear} />;
   // Of an account somebody only looks at, nobody knows when they left it.
   return asksMissed(asked) && val(p.who.read())?.as === 'person' && p.mode !== 'watching' ? (

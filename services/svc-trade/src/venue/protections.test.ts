@@ -917,6 +917,72 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     }
   });
 
+  // Catches: a lost reply being treated as if the trader had withdrawn the move before signing it.
+  it('a signed stop move with no reply cannot be withdrawn or prepared as a second move', async () => {
+    const venue = await connectVenue();
+    const submit = venue.submit.bind(venue);
+    let moves = 0;
+    vi.spyOn(venue, 'submit').mockImplementation(async (prepared, signature) => {
+      if (prepared.intent.kind !== 'move_trigger') return submit(prepared, signature);
+      moves++;
+      return { definite: false, reason: 'timeout' } as const;
+    });
+    door = doorOn(async () => venue);
+    build();
+    await flat();
+    await long('1');
+    const sl = await p.create(person, base({ kind: 'stop_loss', triggerPrice: '2900' }), REGION);
+    if (sl.restsOn !== 'venue') throw new Error('expected the venue');
+    expect((await send(sl)).outcome).toMatchObject({ accepted: true });
+    const venueClientOrderId = sl.prepared.venueClientOrderId!;
+    const move = () => p.move(person, { owner, symbol: ETH, venueClientOrderId, triggerPrice: '2950' });
+    try {
+      const first = await move();
+      expect((await send(first)).outcome).toMatchObject({ definite: false });
+      expect(await door.withdrawUnsent(person, first.actionKey)).toBe('signed');
+      const again = await move();
+      expect(again.actionKey).toBe(first.actionKey);
+      expect(again.reused).toBe(true);
+      expect(moves).toBe(1);
+    } finally {
+      await flat();
+    }
+  });
+
+  // Catches: a stop move that never left keeping its name, so the same move pressed again is refused for as long as the stop stands.
+  it('a stop move withdrawn before it was signed can be made again at the same price, and moves the stop once', async () => {
+    await flat();
+    await long('1');
+    const account = await door.account(owner);
+    const sl = await p.create(person, base({ kind: 'stop_loss', triggerPrice: '2900' }), REGION);
+    if (sl.restsOn !== 'venue') throw new Error('expected the venue');
+    expect((await send(sl)).outcome).toMatchObject({ accepted: true });
+    const slId = sl.prepared.venueClientOrderId!;
+    const stops = async () =>
+      (await sim.openOrders(account)).value
+        .filter((o) => o.symbol === ETH && o.trigger)
+        .map((o) => [o.venueClientOrderId, o.trigger!.price]);
+    const move = (triggerPrice: string) => p.move(person, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice });
+    try {
+      const lost = await move('2950');
+      expect(await door.withdrawUnsent(person, lost.actionKey)).toBe('withdrawn');
+      const [again, otherTab] = await Promise.all([move('2950'), move('2950')]);
+      expect(again.actionKey).not.toBe(lost.actionKey);
+      expect(otherTab.actionKey).toBe(again.actionKey);
+      expect((await send(again)).outcome).toMatchObject({ definite: true, accepted: true });
+      expect(await stops()).toEqual([[slId, a('2950')]]);
+      // Move away first, so a late submit of the original move would be observable.
+      expect((await send(await move('2900'))).outcome).toMatchObject({ accepted: true });
+      expect(await send(lost)).toMatchObject({ replayed: true, outcome: { definite: true, accepted: false } });
+      expect(await stops()).toEqual([[slId, a('2900')]]);
+      // A fresh move back to the same price still works.
+      expect((await send(await move('2950'))).outcome).toMatchObject({ accepted: true });
+      expect(await stops()).toEqual([[slId, a('2950')]]);
+    } finally {
+      await flat();
+    }
+  });
+
   it('#13878: where the venue moves none in place, a dragged take profit is placed anew beside it, then the old one cancelled; a refused placement leaves the old one', async () => {
     sim.declareMovesTriggersInPlace(false);
     door = doorOn(() => connectVenue());

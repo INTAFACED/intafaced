@@ -50,6 +50,7 @@ const WORDS: Readonly<Record<string, Refused>> = {
   [CONFLICT]: no('changed', 'It was changed somewhere else at the same moment. Try again.'),
   [NO_ANSWER]: no('unanswered', 'No answer came, so it may be saved. Look at the list before you try again.'),
 };
+const UNREAD = no('unread', 'Your lists can’t be read right now, so they can’t be changed.');
 const NOT_SAVED = no('kept', 'That wasn’t saved, so nothing changed. Try again.');
 
 type Update = (latest: WatchlistsValue) => WatchlistsValue;
@@ -141,7 +142,7 @@ export function createLists({ api, userId, here, read, again }: ListsDeps) {
   /** Writes one change on the newest record. Two machines that change it at once both keep what they did. */
   async function write(user: string, update: Update): Promise<{ lists: WatchlistsValue } | Refused> {
     const start = record(peek, user);
-    if (!has(start)) return no('unread', 'Your lists can’t be read right now, so they can’t be changed.');
+    if (!has(start)) return UNREAD;
     const why = tooMuch(update(start.value.value));
     if (why) return why;
     const io: RecordIo<WatchlistsValue> = {
@@ -262,14 +263,14 @@ export function createLists({ api, userId, here, read, again }: ListsDeps) {
     },
   };
 
-  const watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void } = {
+  const watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): Promise<Done> } = {
     read: first.read,
     watch: first.watch,
-    set(next) {
+    async set(next) {
       const [now, one] = [first.read(), list.read()];
-      if (!('value' in now) || !('value' in one)) return;
+      if (!('value' in now) || !('value' in one)) return UNREAD;
       const remove = now.value.filter((id) => !next.includes(id));
-      void change(one.value[0]!.id, { remove, add: next.filter((id) => !now.value.includes(id)), order: next });
+      return change(one.value[0]!.id, { remove, add: next.filter((id) => !now.value.includes(id)), order: next });
     },
   };
   return { lists, watchlist };

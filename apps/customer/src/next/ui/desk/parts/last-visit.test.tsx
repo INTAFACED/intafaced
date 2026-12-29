@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../../../live/cell';
 import type { Account, Candle, Known, Live, Market, Order, Plug, Position, Quote } from '../../../plug';
-import { DeskEntrance, Engine, Shell } from '../core';
+import { DeskEntrance, Engine, Shell, useDisplay } from '../core';
 import { FirstSteps } from '../FirstTrade';
 import { TicketLink } from '../Link';
 import { Ledger } from './Ledger';
@@ -184,6 +184,36 @@ test('a visit waits for a fresh balance once and labels a late one, even on a re
     expect(document.body.textContent).toContain('9,100');
     await show('old');
     expect(document.body.textContent).toMatch(/old.*9,000/);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// Catches: every way back into the desk drew each box a second time in the press, and once more two seconds later, though nothing in them had changed.
+test('a box with its answer is not drawn again because a visit begins or ends', async () => {
+  vi.useFakeTimers();
+  let drawn = 0;
+  const Box = () => {
+    drawn++;
+    return <>{useDisplay({ is: 'known', value: '9000', at: AT } as const).is}</>;
+  };
+  const box = <Box />,
+    show = (mode: 'visible' | 'hidden') =>
+      act(async () =>
+        root.render(
+          <Activity mode={mode}>
+            <DeskEntrance>{box}</DeskEntrance>
+          </Activity>,
+        ),
+      ),
+    late = () => act(async () => void vi.advanceTimersByTime(2000));
+  try {
+    await show('visible');
+    await late();
+    await show('hidden');
+    await show('visible');
+    await late();
+    expect(drawn).toBe(1);
   } finally {
     vi.useRealTimers();
   }

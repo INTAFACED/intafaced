@@ -15,6 +15,7 @@ import {
   SAFE_MONEY_BILL_ID_MAX,
   SAFE_MONEY_BILL_NAME_MAX,
   SAFE_MONEY_MAX_BILLS,
+  SAFE_MONEY_MAX_SILENCE_KEYS,
   SAFE_MONEY_NAMESPACE,
   safeMoneyPreferenceSchema,
   safeMoneyRequestId,
@@ -26,7 +27,7 @@ import { z } from 'zod';
 import { CONFLICT } from '../../../../features/watchlists/rebase.ts';
 import { joinSharedRecord } from '../../../../features/watchlists/shared-record.ts';
 import { callAs, type ApiClient, type ApiResult } from '../../../../shared/api.ts';
-import { EMPTY_SILENCE, recordDismiss, urgencyOf } from '../../../base/one-line.ts';
+import { EMPTY_SILENCE, recordDismiss, urgencyOf, withoutOldTrades } from '../../../base/one-line.ts';
 import type { Bill, Dec, Known, Live, Time } from '../../../plug.ts';
 import type { Line, Silence } from '../../../plug/lines.ts';
 import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
@@ -191,10 +192,11 @@ function applySafeMoneyOp(latest: SafeMoneyPreferenceValue, op: SafeMoneyOp): Sa
       };
     }
     case 'silenceDelta': {
-      const ignored: Record<string, number> = { ...latest.silence.ignored };
+      const counted: Record<string, number> = { ...latest.silence.ignored };
       for (const [k, inc] of Object.entries(op.ignoreIncrements)) {
-        if (inc > 0) ignored[k] = Math.min(1_000_000, (ignored[k] ?? 0) + inc);
+        if (inc > 0) counted[k] = Math.min(1_000_000, (counted[k] ?? 0) + inc);
       }
+      const ignored = withoutOldTrades(counted, SAFE_MONEY_MAX_SILENCE_KEYS, op.ignoreIncrements);
       const until: Record<string, number> = { ...latest.silence.until };
       for (const [k, ts] of Object.entries(op.until)) {
         if (ts > op.now) until[k] = Math.max(until[k] ?? 0, ts);
@@ -203,7 +205,8 @@ function applySafeMoneyOp(latest: SafeMoneyPreferenceValue, op: SafeMoneyOp): Sa
         ...EMPTY_SAFE_MONEY_PREFERENCE,
         silence: Object.keys(until).length > 0 ? { ignored, until } : { ignored },
       };
-      const merged = mergeSafeMoneyPreferences(latest, patch, op.now);
+      // `ignored` already holds what was there, without the trades that made room: merged with that again, they would be back.
+      const merged = mergeSafeMoneyPreferences({ ...latest, silence: { ...latest.silence, ignored: {} } }, patch, op.now);
       return { ...latest, silence: merged.silence };
     }
     case 'dayOffered':

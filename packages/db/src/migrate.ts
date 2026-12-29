@@ -61,7 +61,7 @@ export interface MigrateServiceOptions {
 export async function migrateService({ schema, scriptUrl, defaultUrl }: MigrateServiceOptions): Promise<void> {
   const url = (process.env.DATABASE_URL ?? defaultUrl)?.trim();
   if (!url) throw new Error(`${schema}.database_url_unset: DATABASE_URL is unset`);
-  const sql = postgres(url, { max: 1, onnotice: () => undefined });
+  const sql = postgres(url, { infer: true, max: 1, onnotice: () => undefined });
   try {
     await applyMigrations(sql, { schema, dir: fileURLToPath(new URL('../drizzle', scriptUrl)) });
   } finally {

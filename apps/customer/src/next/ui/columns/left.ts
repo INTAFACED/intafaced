@@ -28,24 +28,40 @@ export function hear(all: readonly Pick<Told, 'market' | 'at'>[]): void {
   const fresh = all.filter((x) => !isHeard(x));
   if (fresh.length) keep(fresh.map(nameTold));
 }
-/** What stands on this screen counts as read, so Home doesn't say it again. */
+/** For this long a page says what became of an order, unless somebody read it before. */
+const TOLD_FOR = 86_400_000;
+/** The late answers nobody has read yet, on Home and on the desk alike. `whole`: the order arrived with all that belongs to it, and nobody has to do anything. */
+export const unheard = (all: readonly Told[], whole: boolean): readonly Told[] =>
+  all.filter((x) => !!x.whole === whole && x.at > Date.now() - TOLD_FOR && !isHeard(x));
+/** What stands on this screen counts as read, so no other page says it again. */
 export function useHeard(all: readonly Pick<Told, 'market' | 'at'>[]): void {
   useOn([all.map(nameTold).join()], () => hear(all));
 }
 function keep(names: readonly string[]): void {
   const until = Date.now() + DAYS;
+  // Another tab may have kept something since, which must not be lost here.
   kept = {
-    ...Object.fromEntries(Object.entries(kept).filter(([, t]) => t > Date.now())),
+    ...Object.fromEntries(Object.entries({ ...kept, ...read() }).filter(([, t]) => t > Date.now())),
     ...Object.fromEntries(names.map((x) => [x, until])),
   };
-  turn++;
   try {
     localStorage.setItem(KEY, JSON.stringify(kept));
   } catch {
     /* private window */
   }
+  tell();
+}
+function tell(): void {
+  turn++;
   for (const f of heard) f();
 }
+// What was read or left in another tab is read here too: Home and the desk often stand side by side.
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY) return;
+    kept = { ...kept, ...read() };
+    tell();
+  });
 /** The page draws again when something was left. */
 export const useLeft = (): number =>
   useSyncExternalStore(

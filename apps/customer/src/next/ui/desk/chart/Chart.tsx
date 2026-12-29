@@ -2,13 +2,17 @@ import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
 import { useAskAhead } from '../../../base/ask-ahead';
+import { alertStateShort, isOpen } from '../../../base/alerts';
+import { wholeOf } from '../../../base/aside';
 import { atThat } from '../../../base/at-price';
 import { aheadAt, atExit, atStop, atTarget, winsAt } from '../../../base/exits.ts';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { veil } from '../../../base/veil';
-import type { Dec, Market, MarketId, Position, Time, Trade } from '../../../plug';
+import { still } from '../../../base/known';
+import type { Dec, Live, Market, MarketId, Position, Time, Trade } from '../../../plug';
+import type { Alert, Alerts } from '../../../plug/markets';
 import {
   cash,
   makes,
@@ -41,6 +45,7 @@ import { noiseWords, normal, reached, WITHIN, type Within } from './noise';
 import { short } from '../../../base/format';
 import { Stage, type Card, type Setup, type Style } from './stage';
 import { FAVOURITES, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
+import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
 import { fit, INKS, nameOf, STUDIES, studyOf, type Used } from './studies';
 import { useBox } from './Lines';
@@ -190,10 +195,7 @@ function Boxed({ market, chosen, choose }: BoxProps<ChartChoice>) {
 }
 export const chartPart: Part<ChartChoice> = {
   kind: 'chart',
-  name: 'Chart',
-  market: true,
-  least: { w: 260, h: 160 },
-  likes: { w: 850, h: 550 },
+  ...KINDS.chart,
   first: FIRST,
   view: Boxed,
 };
@@ -459,7 +461,7 @@ function View({
             <Said stage={stage} />
             <Reading stage={stage} m={m} w={w} />
             <Legends stage={stage} chosen={chosen} set={set} m={m} />
-            <Keys stage={stage} plug={plug} />
+            <Keys stage={stage} plug={plug} market={m.id} />
             <ToNow stage={stage} />
             {!menu && <Beside stage={stage} m={m} />}
             <Picked stage={stage} drawings={drawings} write={write} />
@@ -937,13 +939,37 @@ function Setting({
     </label>
   );
 }
+const NONE_SET: readonly Alert[] = [];
+const NO_ALERTS: Live<Pick<Alerts, 'list'>> = still({ is: 'known', value: { list: NONE_SET }, at: 0 });
+/** Says to a screen reader what the line shows: that an alert is being saved, and then that it stands. A refusal is said by the desk itself. */
+function AlertNews({ list, market }: { list: readonly Alert[]; market: MarketId }) {
+  const [words, say] = useState(''),
+    open = useRef<readonly Alert[]>([]);
+  useEffect(() => {
+    const here = list.filter((a) => a.market === market && !a.on),
+      was = open.current,
+      now = here.filter(isOpen),
+      set = here.find((a) => a.state === 'watching' && was.some((b) => b.state === 'saving' && b.price === a.price));
+    open.current = now;
+    const next =
+      now.map((a) => `Alert at ${price(a.price)} ${alertStateShort(a)}`).join('. ') || (set ? `Alert at ${price(set.price)} is set` : '');
+    if (next || was.length) say(next);
+  }, [list, market]);
+  return (
+    <span className="screenOnly" role="status">
+      {words}
+    </span>
+  );
+}
 /** Every line that stands on the chart, for the keyboard: arrows move it by the market's step, Enter reviews, Escape puts it back. */
-function Keys({ stage, plug }: { stage: Stage; plug: ReturnType<typeof usePlug> }) {
+function Keys({ stage, plug, market }: { stage: Stage; plug: ReturnType<typeof usePlug>; market: MarketId }) {
   useFeed(plug.positions);
   useFeed(plug.orders);
   useFeed(useHands().held);
+  const alerts = useFeed(plug.daily?.alerts ?? NO_ALERTS);
   return (
     <div className="markKeys">
+      <AlertNews list={val(alerts)?.list ?? NONE_SET} market={market} />
       {stage
         .standing()
         .filter((k) => k.kind !== 'last')
@@ -953,7 +979,7 @@ function Keys({ stage, plug }: { stage: Stage; plug: ReturnType<typeof usePlug> 
             key={k.key}
             className="screenOnly"
             aria-label={
-              k.name +
+              (k.says ?? k.name) +
               ' ' +
               price(k.value) +
               (k.kind.startsWith('draft') ? ', not placed yet' : '') +
@@ -1091,7 +1117,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
   const live = account.is === 'known' && positions.is === 'known' && !!mine && !!a;
   const r = live ? plug.whatIf({ [m.id]: card.price }) : null,
     here = r?.positions.find((p) => p.market === m.id);
-  const change = r && a && r.equity !== null ? sub(r.equity, a.equity) : null;
+  const change = r && r.equity !== null ? (r.change ?? null) : null;
   const fills = now ? onTheWay(orders, m.id, now, card.price) : [];
   const fired = here?.ends ?? null,
     worth = here && atThat(here);
@@ -1232,7 +1258,8 @@ function Curve({ stage, m, at, equity, pos }: { stage: Stage; m: Market; at: Dec
     const ys = pts.map((p) => p[1]),
       a = Math.min(...ys),
       b = Math.max(...ys),
-      own = val(plug.account.read())?.equity,
+      account = val(plug.account.read()),
+      own = account && wholeOf(account).equity,
       now = own == null ? a : toPixel(own);
     return { d: (v: number) => ((v - lo) / (hi - lo)) * 200, y: (e: number) => (b === a ? 18 : 33 - ((e - a) / (b - a)) * 30), pts, now };
   };

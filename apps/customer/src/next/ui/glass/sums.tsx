@@ -1,6 +1,7 @@
 /** What a sentence would do, in a few figures: the strip on the Mac and the panel on the phone say the same. */
 import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
+import { inOurWords } from '../../base/command/our-words.ts';
 import { add, neg, round, sub } from '../../base/dec.ts';
 import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { draftExitSide } from '../../base/stop-words.ts';
@@ -26,10 +27,15 @@ function useProjection(plug: Plug, page: Page, inputs: readonly unknown[], previ
 }
 
 const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' };
-/** What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. */
+/**
+ * What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. Null while that place is
+ * still being read, or where it couldn't be: a sum of what nobody read is no zero.
+ */
 export function lies(plug: Plug, asset: string, where: Where, by: Dec): { name: string; before: Dec; after: Dec } | null {
-  const all = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === asset && h.where === where && !h.onItsWay);
-  if (!all.length && (by.startsWith('-') || isUnread(plug, where, asset))) return null;
+  const read = known(plug.holdings.read());
+  if (!read || isUnread(plug, where, asset)) return null;
+  const all = read.filter((h) => h.asset === asset && h.where === where && !h.onItsWay);
+  if (!all.length && by.startsWith('-')) return null;
   const before = all.reduce<Dec>((n, h) => add(n, h.amount), '0'),
     after = by.startsWith('-') ? sub(before, neg(by)) : add(before, by);
   return { name: `${asset === 'USDC' ? 'Dollars' : asset} ${AT[where]}`, before, after: after.startsWith('-') ? '0' : after };
@@ -289,7 +295,7 @@ const EVERY = new RegExp(
 );
 /** "what if everything falls 10%": the big line goes there by itself. Null for any other sentence, and beyond what it can show. */
 export function whatIf(text: string): number | null {
-  const m = EVERY.exec(text.replace(/−/g, '-')),
+  const m = EVERY.exec(inOurWords(text).replace(/−/g, '-')),
     n = m && moveOf(!!m[1], !!m[2], m[3]!);
   return n && Math.abs(n) <= 0.2 ? n : null;
 }

@@ -1,9 +1,14 @@
+import type { SearchSelection } from '../../base/desk-entry.ts';
+import { dayOf } from '../../base/day';
+import { DaySpan } from '../../base/day-words';
 import { runDeskLinePress } from './one-line.tsx';
-import { suggestionFor } from '../../base/command/account-question.ts';
+import { inOurWords } from '../../base/command/our-words.ts';
+import { suggestionFor } from '../../base/command/suggestion.ts';
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { veil } from '../../base/veil.ts';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { feesPlace } from '../../base/nowhere';
@@ -33,6 +38,7 @@ import {
 } from './core';
 import { asMeant } from './parts/plan';
 import { Answer } from './Answer';
+import { asksNext } from '../glass/stage-ask.ts';
 import { Picture, type Ink } from '../safe/picture.tsx';
 import { ChartPreview, usePreviewMarket } from './ChartPreview';
 import { Window } from './look';
@@ -49,7 +55,8 @@ import { cap } from '../../base/keys.ts';
 
 function PriceCard({ m, open }: { m: Market; open: () => void }) {
   const quote = useQuote(m.id),
-    q = val(quote);
+    q = val(quote),
+    { move, closed } = dayOf(q);
   const [range, set] = useState('1D');
   const [s] = useBars(m.id, ({ '1D': '1h', '1W': '4h', '1M': '1d', '1Y': '1w' } as Record<string, Step>)[range]!);
   const series = val(s)?.slice(-({ '1D': 25, '1W': 43, '1M': 31, '1Y': 53 } as Record<string, number>)[range]!);
@@ -68,7 +75,7 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
             {price(q?.mark, m)} <State of={quote} />
           </strong>
           <span>
-            <span className={tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span> past day
+            <span className={tone(move, 'percent')}>{pct(move)}</span> <DaySpan closed={closed} else="past day" />
           </span>
           <small>
             {m.kind === 'perp' ? 'Perpetual' : 'Spot'} · {m.quote}
@@ -82,6 +89,7 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
 
 import { AGAIN, useDeskReader, useLook } from './look-up';
 import { useOneClick } from './one-click';
+import './commands.css';
 export { AGAIN, useDeskReader, useLook };
 function Shortcut({ keys }: { keys: string }) {
   return (
@@ -111,10 +119,10 @@ function Effect({ draft }: { draft: Draft }) {
     openPos = val(positions)?.find((pos) => pos.market === draftMarket),
     draftSide = draftExitSide(draft, openPos?.side);
   return (
-    <div className="effect" data-open>
+    <div className="effect">
       {v.size && 'market' in draft && draft.market && (
         <Pair name="Size">
-          {units(v.size)} {base(draft.market)}
+          <span data-own>{units(v.size)}</span> {base(draft.market)}
         </Pair>
       )}
       {stop.makes != null && (
@@ -213,6 +221,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
     s = box.state,
     c = box.command,
     preview = usePreviewMarket(),
+    hidden = useSyncExternalStore(veil.watch, veil.on),
     /** The question in the empty line: it can be asked as it stands there. */ asks = s.text ? null : suggestionFor(p);
   const voiceStatus =
     voice.state.status === 'listening' ? 'Your voice stays on this computer. Nothing is sent by speaking.' : voice.state.notice;
@@ -226,7 +235,9 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
     waits = s.rows.find((r) => r.wait)?.wait,
     /** An answer has the panel to itself. Whatever else the words could mean comes with the next key or the arrow down. */
     alone =
-      first && s.at === 0 && (first.id === 'question' || first.picture || (first.id === 'answer' && /^\s*(what )?if\b/i.test(s.text)))
+      first &&
+      s.at === 0 &&
+      (first.id === 'question' || first.picture || (first.id === 'answer' && /^\s*(what )?if\b/i.test(inOurWords(s.text))))
         ? first
         : null,
     ink = useInk(),
@@ -291,7 +302,8 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
               c.take();
             }}
           >
-            {s.ghost}
+            {/* what it offers as a day limit is a round part of the account */}
+            {s.rows.some((r) => r.id === 'limit') ? <span data-own>{s.ghost}</span> : s.ghost}
             <kbd>Tab</kbd>
           </button>
         )}
@@ -357,7 +369,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
         )}
         {alone ? (
           <div className="inkAnswer" id={box.row(alone, 0).id} role="option" aria-selected="true" aria-live="polite">
-            <b data-tone={alone.tone}>{dollars(alone.title)}</b>
+            <b data-tone={alone.tone}>{alone.exact ? alone.title : dollars(alone.title)}</b>
             {alone.note ? <span className="inkWhy">{dollars(alone.note)}</span> : null}
             {alone.picture ? (
               <Picture
@@ -400,7 +412,8 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
             </div>
           ))
         )}
-        {!s.rows.length && (s.loading ? <div className="pending">Searching…</div> : <Answer text={s.text} clear={() => c.type('')} />)}
+        {!s.rows.length &&
+          (s.loading && !asksNext(s.text) ? <div className="pending">Searching…</div> : <Answer text={s.text} clear={() => c.type('')} />)}
       </div>
       {line?.is === 'line' && line.said.draft && <Effect draft={line.said.draft} />}
       {voice.state.status === 'confirm-download' && voice.state.downloadPrompt && (
@@ -468,7 +481,8 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
       </div>
       {s.menu && (
         <div className="inkmenu">
-          <div {...box.menuList}>
+          {/* An answer is its own title, "523.11 AI", so a screen reader doesn't say it here while amounts are hidden. */}
+          <div {...box.menuList} {...(hidden && first?.id === 'answer' ? { 'aria-label': 'Actions' } : {})}>
             {s.menu.acts.map((a, index) => {
               const actProps = box.act(index);
               return (
@@ -503,7 +517,15 @@ const ROOMS = [
   ['activity', 'Activity', ['profit'], 'history trades orders results journal pnl loss what happened'],
   ['account', 'Account', ['profile'], 'security devices password notices notifications settings'],
 ] as const;
-export function Commands({ initial, reader, pasted }: { initial: string } & ReturnType<typeof useDeskReader>) {
+export function Commands({
+  initial,
+  reader,
+  pasted,
+  opening,
+}: {
+  initial: string;
+  opening?: { current: { text: string; at: SearchSelection } | null };
+} & ReturnType<typeof useDeskReader>) {
   const shell = useShell(),
     { market, popup, go, out, review } = shell,
     p = usePlug();
@@ -707,6 +729,14 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
     } else command.open(initial);
     if (!command.read().text) pasted.current = false;
   }, [initial, command, pasted]);
+  // Only the opening handoff. Later edits belong entirely to the visible input.
+  useLayoutEffect(() => {
+    const saved = opening?.current,
+      el = box.field.ref.current;
+    if (!saved || !el || saved.text !== initial || el.value !== initial) return;
+    el.setSelectionRange(...saved.at);
+    opening.current = null;
+  }, [opening, initial, state.open, state.text, box.field.ref]);
   // Before the next key: who presses Esc and ⌘K quickly gets a new window, not a closing one.
   useLayoutEffect(() => {
     if (!state.open && !command.read().open) popup(null);

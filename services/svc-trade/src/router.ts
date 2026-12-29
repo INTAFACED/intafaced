@@ -220,7 +220,8 @@ export function createTradeRouter(
   riskAlerts?: VenueRiskAlerts | null,
   journal?: TradeJournalDeps | null,
   dailyLoss?: VenueDailyLossLimits | null,
-  venueDoor?: (Pick<UserVenueDoor, 'orderLabelsOf' | 'ownActionsOf' | 'withdrawUnsent' | 'orderByKey'> & AccountCopyDoor) | null,
+  venueDoor?:
+    (Pick<UserVenueDoor, 'orderLabelsOf' | 'ownActionsOf' | 'withdrawUnsent' | 'orderByKey' | 'perpetualFees'> & AccountCopyDoor) | null,
   profitLocks?: VenueProfitLocks | null,
   marginUse?: MarginUseWatch | null,
   entryExits?: VenueEntryExits | null,

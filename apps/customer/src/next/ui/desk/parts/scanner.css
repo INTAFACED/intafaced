@@ -1,0 +1,157 @@
+.summit .scanner {
+  & > .head {
+    gap: 9px;
+    overflow: hidden;
+  }
+  & > .head > * {
+    flex: none;
+  }
+  & > .head > .grow {
+    flex: 1 1 0;
+  }
+  & > .head > .tabs {
+    gap: 1px;
+    margin-inline-end: -6px;
+  }
+  & > .head > .tabs button {
+    padding: 0 6px;
+  }
+  & .pick {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  & .pick select {
+    appearance: none;
+    height: 23px;
+    padding: 0 15px 0 3px;
+    field-sizing: content;
+    font-size: var(--sm);
+    color: var(--soft);
+  }
+  & .pick select:hover {
+    color: var(--fg);
+  }
+  & .pick > svg {
+    position: absolute;
+    inset-inline-end: 1px;
+    pointer-events: none;
+  }
+  & > .scroll {
+    overflow-anchor: none;
+    scroll-padding-top: 23px;
+    scroll-snap-type: y proximity;
+    /* Whole rows only. */
+    max-height: calc(23px + round(down, 100% - var(--head) - 23px, var(--tr)));
+  }
+  & table,
+  & tbody tr + tr {
+    scroll-snap-align: start;
+  }
+  /* The column widths reserve space. A longer quote may expand its column, never lose digits. */
+  & table {
+    table-layout: auto;
+    text-align: end;
+  }
+  & :is(th, td) {
+    padding: 0 5px;
+    white-space: nowrap;
+  }
+  & :is(th, td):first-child {
+    padding-inline-start: 12px;
+    text-align: start;
+  }
+  & :is(th, td):last-child {
+    padding-inline-end: calc(12px - var(--bar, 0px));
+  }
+  & th {
+    padding-block: 0;
+    font-weight: inherit;
+  }
+  & th button {
+    gap: 2px;
+    height: 21px;
+    padding: 0 3px;
+    margin-inline: -3px;
+    color: var(--dim);
+    font-weight: 440;
+  }
+  & th button.active {
+    color: var(--fg);
+  }
+  & td {
+    font-weight: 500;
+  }
+  & td:first-child button {
+    width: max-content;
+    justify-content: flex-start;
+  }
+  & td:first-child small {
+    font-size: 9px;
+  }
+  & tr.selected {
+    box-shadow: none;
+  }
+  & tr.selected td:first-child {
+    box-shadow: var(--selection);
+  }
+  & .far {
+    padding: 1px 4px;
+    margin-inline-end: -4px;
+    border-radius: 3px;
+    font-weight: 640;
+    background: color-mix(in srgb, currentColor 13%, transparent);
+  }
+  & .far:not(.pos, .neg) {
+    color: var(--fg);
+  }
+  & :is(.none, .low) {
+    color: var(--dim);
+  }
+  & .with {
+    display: inline-block;
+    width: 1em;
+    margin-inline-start: 5px;
+    text-align: center;
+    font-style: normal;
+    color: var(--dim);
+  }
+  & .with.pos {
+    color: var(--up);
+  }
+  & .with.neg {
+    color: var(--down);
+  }
+  & :is(th, td)[data-col='out'] {
+    text-align: start;
+    padding-inline-start: 14px;
+  }
+  & .why {
+    font-size: var(--sm);
+    color: var(--soft);
+  }
+  & .rangeBar {
+    position: relative;
+    display: inline-block;
+    vertical-align: middle;
+    width: 56px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--edge);
+  }
+  & .rangeBar > i {
+    position: absolute;
+    top: -3px;
+    width: 3px;
+    height: 9px;
+    margin-inline-start: -1.5px;
+    border-radius: 1px;
+    background: var(--fg);
+  }
+  & .nothing {
+    display: grid;
+    place-items: center;
+    padding: 18px 12px;
+    color: var(--soft);
+  }
+}

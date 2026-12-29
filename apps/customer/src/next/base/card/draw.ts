@@ -1,10 +1,10 @@
 /** The picture itself: a small instrument in dark metal, light from the top. One bright line, one figure. */
 import type { Candle, Step, Trade } from '../../plug.ts';
 import { facts, span, stepTime, type CardMarket, type Level } from './facts.ts';
-import { MARK, NAME } from './mark.ts';
+import { MARK } from './mark.ts';
+import { NAME } from './name.ts';
+import { SIZES, type Shape } from './sizes.ts';
 
-export type Shape = 'wide' | 'tall';
-export const SIZES: Record<Shape, readonly [number, number]> = { wide: [1200, 675], tall: [1080, 1350] };
 /** The product's own inks: whoever asks for a picture passes them. */
 export interface Inks {
   fg: string;

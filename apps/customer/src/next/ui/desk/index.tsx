@@ -5,16 +5,16 @@ import { recordOf, sharedAtStart, useCame } from './parts/shared-link';
 import { useMeant } from './asked';
 import { useSuggestion } from '../../base/command/use-suggestion.ts';
 import { Accounts, AccountGlance } from './parts/Glance';
-import { TicketOptions } from './parts/Preferences';
-import { OneClickAsk, OneClickSwitch, useSending, type StillMeant } from './one-click';
+import { OneClickAsk, useSending, type StillMeant } from './one-click';
 import { ActivityNotice } from './parts/ActivityNotice';
+import { LateNews } from './LateNews';
 import { toldOf } from './told';
-import { Switch } from './look';
 import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
 import { later } from '../columns/later.tsx';
 import {
   createElement,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -37,6 +37,7 @@ import {
   Buffered,
   called,
   cash,
+  gets,
   Cash,
   clock,
   DeskEvents,
@@ -69,7 +70,6 @@ import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
 import { GuestDoor, useVisits } from './parts/TakeOver';
 import { Flow } from './parts/Book';
-import { LookOnly } from './parts/Borrowed';
 import { Watch } from './parts/Markets';
 import { Card, Window } from './card';
 import { AGAIN, useLook, useDeskReader } from './look-up';
@@ -77,7 +77,6 @@ import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
 import { LeftToday } from './Moved';
-import { RecordedBar } from './recorded/Bar';
 import { useRecorded } from './recorded/now';
 import { Times } from './recorded/Times';
 import { recordedOn } from '../../base/recorded';
@@ -85,21 +84,23 @@ import { useOverdue } from './overdue';
 import { ticketDraft } from './waits/typed';
 import { useWake } from '../glass/wake.ts';
 import './desk.css';
-import './commands.css';
+import './search.css';
 import './after/after.css';
 import './look/finish.css';
-import { missingSays } from '../../base/aside';
+import { wholeMissingSays, wholeOf } from '../../base/aside';
 import { accountWord, lookOnlyWords } from '../../base/borrowed';
 import { dollars } from '../../base/dollars';
 import type { ProductProps, Room } from '../../base/house';
+import { useFrozen } from '../../base/frozen';
 import { chosenName } from '../../base/named';
+import { Mark } from '../you/bits.tsx';
 import { usePress } from '../../base/press';
 import { pageSize, sharpOf } from '../../base/size';
 import { clockTime, dayDate } from '../../base/shared';
-import { usePrices, useUnsure } from '../../base/prices';
+import { prices, TRADES_LATE, usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
-import { DeskEntry, DeskSeat, isSearchKey } from '../../base/desk-entry';
+import { DeskEntry, DeskSeat, DeskSize, isSearchKey, type SearchSelection } from '../../base/desk-entry';
 
 function modalLater<P extends object>(load: () => Promise<ComponentType<P>>) {
   return later<{ shut: () => void; props: P }>(
@@ -126,6 +127,8 @@ const EditMarginModal = modalLater<ComponentProps<typeof import('./Review').Edit
   import('./Review').then((m) => m.EditMargin),
 );
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
+const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
+const NO_PROPS = {};
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
 function SearchModal({ shut, first, reader }: { shut: () => void; first: string; reader: ReturnType<typeof useDeskReader> }) {
@@ -133,27 +136,44 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
     entry = useContext(DeskEntry),
     [words, type] = useState(first),
     [meant, mean] = useState(first),
-    field = useRef<HTMLInputElement>(null);
+    field = useRef<HTMLInputElement>(null),
+    opening = useRef<{ text: string; at: SearchSelection } | null>(null);
+  // Read the actual selection as the temporary search field leaves. It may have moved since the last letter.
+  const waiting = useCallback((el: HTMLInputElement | null) => {
+    const last = field.current;
+    if (last && last.selectionStart !== null && last.selectionEnd !== null)
+      opening.current = { text: last.value, at: [last.selectionStart, last.selectionEnd, last.selectionDirection ?? 'none'] };
+    field.current = el;
+  }, []);
   if (first !== meant) {
     mean(first);
     type(first);
   }
-  // By now the window has the keyboard, so nothing falls between the two.
-  useEffect(() => {
-    const held = entry?.words();
+  // Before the next key, hand over the selection along with the text, even if the final field is here already.
+  useLayoutEffect(() => {
+    if (!entry?.searching()) return;
+    if (entry.pasted()) reader.pasted.current = true;
+    const [from, to, direction = 'none'] = entry.selection(),
+      held = entry.words();
     if (!held) return;
-    // In the field at once: the next letter may come before React has drawn these.
-    if (field.current) field.current.value += held;
-    type((was) => (was === AGAIN ? '' : was) + held);
-  }, [entry]);
-  if (way.is) return createElement(way.is, { shut, props: { initial: words, ...reader } });
+    const el = field.current,
+      prefix = el?.value ?? (first === AGAIN ? '' : first),
+      text = prefix + held,
+      at: SearchSelection = [prefix.length + from, prefix.length + to, direction];
+    if (el) {
+      el.value = text;
+      el.setSelectionRange(...at);
+    } else opening.current = { text, at };
+    type(text);
+  }, [entry, first, reader]);
+  if (way.is) return createElement(way.is, { shut, props: { initial: words, opening, ...reader } });
   return (
     <Window title="Search" kind="ink" close={shut}>
       <div className="cmdPanel">
         <div className="inksearch">
           <Icon name="search" size={18} />
           <input
-            ref={field}
+            ref={waiting}
             role="combobox"
             aria-label="Search, trade or do anything"
             aria-expanded={false}
@@ -161,6 +181,8 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
             spellCheck={false}
             value={words === AGAIN ? '' : words}
             onChange={(e) => type(e.target.value)}
+            // What comes out of a chat is read as one idea, also when it came before the search itself.
+            onPaste={() => void (reader.pasted.current = true)}
           />
           <button onClick={shut} aria-label="Close search">
             <kbd>Esc</kbd>
@@ -183,53 +205,7 @@ const SharedTradeModal = modalLater<ComponentProps<typeof import('./parts/Shared
   import('./parts/Shared').then((m) => m.SharedTrade),
 );
 const ListsModal = modalLater<ComponentProps<typeof import('./parts/Lists').Lists>>(() => import('./parts/Lists').then((m) => m.Lists));
-
-function Settings() {
-  const { settings, setSettings, popup } = useShell();
-  const labels: Partial<Record<keyof DeskOptions, string>> = { volume: 'Volume bars', levels: 'Positions and orders on chart' };
-  return (
-    <Card title="Desk settings">
-      {(Object.keys(labels) as (keyof DeskOptions)[]).map((k) => (
-        <Switch key={k} label={labels[k]!} on={settings[k]} change={(on) => setSettings({ ...settings, [k]: on })} />
-      ))}
-      <DeskSize />
-      <div className="spread">
-        <button className="minor" onClick={() => popup('keys')}>
-          Trading keys
-        </button>
-      </div>
-      <TicketOptions />
-      <OneClickSwitch />
-      <div className="facts">
-        <Pair name="Search and trade">{keys('mod K')}</Pair>
-        <Pair name="Switch market">↑ ↓</Pair>
-        <Pair name="Review a close">Hold F</Pair>
-        <Pair name="Set a limit">Click a price</Pair>
-      </div>
-    </Card>
-  );
-}
 const useSize = () => useSyncExternalStore(pageSize.watch, pageSize.read);
-/** Here for whoever doesn't know its keys. Where somebody else holds the size of the page there is nothing to change. */
-function DeskSize() {
-  const size = useSize();
-  return size === null ? null : (
-    <div className="spread">
-      Size of the desk
-      <span className="deskSize">
-        <button aria-label="Smaller" onClick={() => pageSize.step(-1)}>
-          <kbd>−</kbd>
-        </button>
-        <button title="Back to the first size" onClick={() => pageSize.step(0)}>
-          {Math.round(size * 100)}%
-        </button>
-        <button aria-label="Bigger" onClick={() => pageSize.step(1)}>
-          <kbd>=</kbd>
-        </button>
-      </span>
-    </div>
-  );
-}
 function AccountBox() {
   const p = usePlug(),
     s = useFeed(p.account),
@@ -254,11 +230,11 @@ function AccountBox() {
                   <Cash of={of} says={cents} />
                 </Pair>
               ))}
-              <Pair name="Available">{cash(a.free)}</Pair>
-              <Pair name="Margin used">{cash(a.marginUsed)}</Pair>
+              <Pair name="Available">{gets(wholeOf(a).free)}</Pair>
+              <Pair name="Margin used">{cash(wholeOf(a).marginUsed)}</Pair>
               <Pair name="Open P&L">{cash(a.openProfit, true)}</Pair>
-              {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{cash(a.withdrawable)}</Pair>}
-              {missingSays({ before: a, after: a }, cash) && <p className="warn">{missingSays({ before: a, after: a }, cash)}</p>}
+              {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{gets(a.withdrawable)}</Pair>}
+              {wholeMissingSays(a, cash) && <p className="warn">{wholeMissingSays(a, cash)}</p>}
             </>
           )}
         </Buffered>
@@ -369,6 +345,12 @@ function Mode() {
     )
   );
 }
+const LookOnly = later<object>(() => import('./parts/LookOnly').then((m) => m.LookOnly));
+/** Whose account this is, when it is a borrowed one. Until that line is here it says "View only" and leads out all the same. */
+function Whose() {
+  const way = LookOnly.useWay(true);
+  return way.is ? createElement(way.is) : <Mode />;
+}
 /** Something happened that they haven't read: a dot at the way to it. One that can't wait is told apart by its shape and its words too. */
 function NewHere({ inbox }: { inbox: NonNullable<Plug['daily']>['inbox'] }) {
   const box = val(useFeed(inbox));
@@ -376,6 +358,16 @@ function NewHere({ inbox }: { inbox: NonNullable<Plug['daily']>['inbox'] }) {
   const urgent = box.list.some((m) => !m.read && m.weight === 'urgent'),
     words = `${box.unread} new${urgent ? ', one can’t wait' : ''}`;
   return <i id="desk-new" className={urgent ? 'newHere urgent' : 'newHere'} role="img" aria-label={words} title={words} />;
+}
+/** While it is frozen the desk says so at their name too, as every other room does. */
+function FrozenHere() {
+  const { go } = useShell();
+  return useFrozen(usePlug()) ? (
+    <button className="frozenHere" aria-label="Frozen, open your account" onClick={() => go('account')}>
+      <Mark of="cold" />
+      Frozen
+    </button>
+  ) : null;
 }
 function Top() {
   const { go, popup, connected } = useShell(),
@@ -389,33 +381,44 @@ function Top() {
     recorded = useRecorded();
   return (
     <header className="topbar">
-      <button className={says ? 'brand named' : 'brand tip'} aria-label="Home" {...presses} onPointerLeave={drop} onPointerCancel={drop}>
+      <button
+        className={says ? 'brand named' : 'brand tip'}
+        aria-label="Home"
+        data-goes="home"
+        {...presses}
+        onPointerLeave={drop}
+        onPointerCancel={drop}
+      >
         <img src={mark} alt="" />
         {says ? 'Home' : <span role="tooltip">Home</span>}
       </button>
       <nav>
         {recorded ? (
-          <RecordedBar now={recorded} />
+          <recorded.Bar now={recorded} />
         ) : (
           <>
             <DeskBar />
-            <button onClick={() => go('markets')}>
+            <button data-goes="markets" onClick={() => go('markets')}>
               <Icon name="markets" size={13} />
               Markets
             </button>
           </>
         )}
       </nav>
-      <button className="search" aria-label="Search" onClick={() => popup('search')}>
+      <button className="search" aria-label="Search" data-goes="search" onClick={() => popup('search')}>
         <Icon name="search" size={13} />
         <span>{asks ?? 'Search'}</span>
         <kbd>{cap('mod')}</kbd>
         <kbd>K</kbd>
       </button>
       <div className="status">
-        {p.borrowed ? <LookOnly /> : <Mode />}
+        {p.borrowed ? <Whose /> : <Mode />}
         {/* The words beside it say whose account this is. */}
-        <button aria-label={p.borrowed ? 'Account details' : 'Trading account'} onClick={() => popup('account')}>
+        <button
+          aria-label={p.borrowed ? 'Account details' : 'Trading account'}
+          data-goes="trading account"
+          onClick={() => popup('account')}
+        >
           <Icon name="money" size={13} />
           <span className="accountName">{p.borrowed ? 'Details' : 'Trading account'}</span>
           <Icon name="down" size={12} />
@@ -424,11 +427,20 @@ function Top() {
         {p.mode === 'watching' && !(p.borrowed && who?.as === 'visitor') ? null : who?.as === 'visitor' ? (
           <button onClick={() => go('door')}>Sign in</button>
         ) : (
-          <button className="avatar tip" aria-label={own} aria-describedby="desk-new" onClick={() => go(p.person ? 'account' : 'home')}>
-            {chosenName(who?.name)?.slice(0, 2).toUpperCase() ?? 'Me'}
-            <span role="tooltip">{own}</span>
-            {p.daily ? <NewHere inbox={p.daily.inbox} /> : null}
-          </button>
+          <>
+            <FrozenHere />
+            <button
+              className="avatar tip"
+              aria-label={own}
+              aria-describedby="desk-new"
+              data-goes="account"
+              onClick={() => go(p.person ? 'account' : 'home')}
+            >
+              {chosenName(who?.name)?.slice(0, 2).toUpperCase() ?? 'Me'}
+              <span role="tooltip">{own}</span>
+              {p.daily ? <NewHere inbox={p.daily.inbox} /> : null}
+            </button>
+          </>
         )}
       </div>
     </header>
@@ -446,6 +458,13 @@ function FlowBox() {
     </Card>
   );
 }
+/** Words that come and go in the room of others, so that nothing beside them moves. */
+const InRoomOf = ({ word, children }: { word: string; children: string }) => (
+  <span className="inRoom">
+    <span aria-hidden>{word}</span>
+    <span>{children}</span>
+  </span>
+);
 function Footer() {
   const { market, popup } = useShell(),
     p = usePlug(),
@@ -454,7 +473,11 @@ function Footer() {
     s = useFeed(p.holds);
   const waits = useOverdue(val(s)),
     // Desk only displays trading state: never wait on wallet chains, Spending, or indexer passages to call prices live.
-    told = usePrices(q, useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders })),
+    told = usePrices(
+      q,
+      useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders }),
+      val(q)?.tradesOf !== undefined,
+    ),
     live = useFeed(p.markets).is === 'known',
     foot = useRef<HTMLElement>(null),
     recorded = useRecorded();
@@ -466,9 +489,15 @@ function Footer() {
       <span role="status">
         <i className="dot" />
         <span className="sayAll">
-          {p.replayAt === undefined
-            ? told.say
-            : `${recorded ? 'Recorded prices' : 'Replay'} · ${dayDate(p.replayAt, 'device')}, ${clockTime(p.replayAt, 'device')}`}
+          {p.replayAt === undefined ? (
+            told.say === TRADES_LATE ? (
+              <InRoomOf word={prices.word}>{told.say}</InRoomOf>
+            ) : (
+              told.say
+            )
+          ) : (
+            `${recorded ? 'Recorded prices' : 'Replay'} · ${dayDate(p.replayAt, 'device')}, ${clockTime(p.replayAt, 'device')}`
+          )}
         </span>
         <span className="sayShort">
           {p.replayAt !== undefined ? (recorded ? 'Recorded prices' : 'Replay') : online ? 'Reconnecting…' : 'Offline'}
@@ -486,13 +515,19 @@ function Footer() {
         ))
       )}
       <i className="grow" />
-      <button onClick={() => popup('watch')}>↑ ↓ Markets</button>
-      <button onClick={() => popup('search')}>{keys('mod K')} Search</button>
+      <button data-goes="watch" onClick={() => popup('watch')}>
+        ↑ ↓ Markets
+      </button>
+      <button data-goes="search" onClick={() => popup('search')}>
+        {keys('mod K')} Search
+      </button>
       <DeskKeys />
       <button aria-label="Desk keys" onClick={() => popup('keyGuide')}>
         ?
       </button>
-      <button onClick={() => popup('risk')}>What can hurt me?</button>
+      <button data-goes="risk" onClick={() => popup('risk')}>
+        What can hurt me?
+      </button>
     </footer>
   );
 }
@@ -527,15 +562,19 @@ function WithHands({ children }: { children: ReactNode }) {
   }, [link]);
   return <HandsContext.Provider value={hands}>{children}</HandsContext.Provider>;
 }
-/** How many real pixels one of ours has: it changes with the size of the page and with the monitor. */
-const useSharp = () =>
-  useSyncExternalStore(
-    (f) => {
-      window.addEventListener('resize', f);
-      return () => window.removeEventListener('resize', f);
-    },
-    () => sharpOf(),
-  );
+const resized = (f: () => void) => {
+  window.addEventListener('resize', f);
+  return () => window.removeEventListener('resize', f);
+};
+/**
+ * How many real pixels one of ours has: it changes with the size of the desk and with the monitor. The page takes the size of Home while the desk still
+ * stands, and a desk that is built behind Home has never had its own. Asked of the page, all of it was drawn for a size nobody sees it at, and once more
+ * at every way in.
+ */
+const useSharp = () => {
+  const size = useContext(DeskSize);
+  return useSyncExternalStore(resized, () => (size === null ? sharpOf() : (devicePixelRatio || 1) * size));
+};
 function WorkspaceApp({
   at,
   leave,
@@ -648,8 +687,9 @@ function WorkspaceApp({
     show({ edit: match, ...(stop ? { stop } : {}) });
     here?.({ room: 'desk', market: match.market });
   }, [stopLink, positions, modal, p.mode, p.lines, here, show]);
-  // An order without an answer that is answered later, also after a reload. Its own window says it there, so here it is said to whoever closed that.
-  const told = val(useFeed(toldOf(p)))?.[0],
+  // An order whose answer came late and that arrived whole needs nobody, so it is said in passing. Its own window says it there, so here it is said to
+  // whoever closed that. After every other answer somebody may have to act: `LateNews` keeps those until they were read.
+  const told = val(useFeed(toldOf(p)))?.find((one) => one.whole),
     heard = useRef(Date.now()),
     reviewing = !!modal && typeof modal === 'object' && 'draft' in modal;
   useEffect(() => {
@@ -657,7 +697,11 @@ function WorkspaceApp({
     heard.current = told.at;
     if (!reviewing) tell(told.words, told.reached);
   }, [told, reviewing, tell]);
-  const [settings, setSettings] = useStored<DeskOptions>('desk', { volume: true, rail: true, levels: true });
+  const [settings, keepSettings] = useStored<DeskOptions>('desk', { volume: true, rail: true, levels: true });
+  // It is a new function at every draw. As one that stays, the shell below stays too, and with it every box that reads it: a new shell draws the whole desk.
+  const keeps = useRef(keepSettings);
+  keeps.current = keepSettings;
+  const setSettings = useCallback((next: DeskOptions) => keeps.current(next), []);
   const [limit, limitTo] = useState<{ market: string; price: string; side?: 'long' | 'short' } | null>(null);
   const [instruction, instruct] = useState<Intent | null>(null);
   const [accepted, setAccepted] = useState<Draft | null>(null),
@@ -868,9 +912,18 @@ function WorkspaceApp({
   // After the desk's own keys listen: whoever asked for the search before the desk stood gets it now, with every letter since.
   const entry = useContext(DeskEntry);
   useEffect(() => {
+    // The way around stands over it: what they typed is for the line that it opens (`ui/around/`), or for this one if it doesn't come.
+    if (under) return;
     if (entry?.searching()) popup('search');
     else entry?.cancel();
-  }, [entry, popup]);
+  }, [entry, popup, under]);
+  // How the desk looks now, for the first moment of their next visit.
+  const front = useRef(place.market);
+  front.current = place.market;
+  useEffect(() => {
+    if (under || p.replayAt !== undefined || p.mode === 'watching') return;
+    return p.lastPicture?.('last', (user) => import('./last-picture').then((one) => one.take(user, front.current)));
+  }, [p, under]);
   const seat = useContext(DeskSeat);
   useEffect(() => {
     const what = seat?.take();
@@ -878,10 +931,11 @@ function WorkspaceApp({
     else if (what) popup(what);
   }, [seat, popup]);
   useEffect(() => {
-    // Once the desk is open and settled, warm Review and Search so Enter and ⌘K open with 0 ms wait (never fetched on Home).
+    // Once the desk is open and settled, warm Review, Search and the settings so Enter, ⌘K and the gear open with 0 ms wait (never fetched on Home).
     const t = setTimeout(() => {
       ReviewModal.near();
       CommandsModal.near();
+      SettingsModal.near();
     }, 400);
     return () => clearTimeout(t);
   }, []);
@@ -903,25 +957,18 @@ function WorkspaceApp({
             style={{ '--px': 1 / sharp + 'px', '--one': Math.max(1, Math.round(sharp)) / sharp + 'px' } as CSSProperties}
           >
             <div className="workArea" inert={!!modal || under} aria-hidden={modal || under ? true : undefined}>
-              <Pulse />
-              <ActivityNotice />
-              <Top />
-              <TicketLink>
-                <WithHands>
-                  <MovingStop>
-                    <Desk />
-                    <Rooms />
-                  </MovingStop>
-                </WithHands>
-              </TicketLink>
-              <Footer />
+              {WORK}
             </div>
-            {notice.words && (
-              <div role={notice.good ? 'status' : 'alert'} className={'notice' + (notice.good ? ' good' : '')}>
-                <span>{dollars(notice.words)}</span>
-                <Tool name="close" label="Dismiss notification" click={() => tell('')} />
-              </div>
-            )}
+            {/* One below the other: what was just pressed never takes the place of an answer nobody has read yet. */}
+            <div className="notices">
+              {notice.words && (
+                <div role={notice.good ? 'status' : 'alert'} className={'notice' + (notice.good ? ' good' : '')}>
+                  <span>{dollars(notice.words)}</span>
+                  <Tool name="close" label="Dismiss notification" click={() => tell('')} />
+                </div>
+              )}
+              <LateNews quiet={reviewing} />
+            </div>
             {modal === 'signIn' && (
               <Card title="Sign in">
                 <p>Sign in from the app. You can keep looking around here.</p>
@@ -931,7 +978,7 @@ function WorkspaceApp({
               </Card>
             )}
             {modal === 'search' && <SearchModal shut={shutModal} first={command} reader={reader} />}
-            {modal === 'settings' && <Settings />}
+            {modal === 'settings' && <SettingsModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
             {modal === 'keys' && <Keys />}
             {modal === 'keyGuide' && <KeyGuide />}
@@ -986,6 +1033,23 @@ function WorkspaceApp({
     </Shell.Provider>
   );
 }
+/** Each part of it hears by itself of what it shows. As one piece it isn't drawn again with everything around it, such as at each way here and back. */
+const WORK = (
+  <>
+    <Pulse />
+    <ActivityNotice />
+    <Top />
+    <MovingStop>
+      <TicketLink>
+        <WithHands>
+          <Desk />
+          <Rooms />
+        </WithHands>
+      </TicketLink>
+      <Footer />
+    </MovingStop>
+  </>
+);
 // Forget retained rows, draft edits and pending dialogs at an account boundary.
 function AccountScope({
   source,
@@ -1000,7 +1064,7 @@ function AccountScope({
   return <WorkspaceApp key={scope} {...props} looking={state} />;
 }
 /** The desk. Alone it opens as `out/desk.html`; inside the desktop it is one of its rooms. */
-export default function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId; bolder?: boolean }) {
+function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId; bolder?: boolean }) {
   useWake();
   useLayoutEffect(() => {
     finish.set(version);
@@ -1034,3 +1098,5 @@ function RecordedWorkspace({ market, leave, bolder }: { market: string; leave: P
   const at = useMemo(() => ({ room: 'desk' as const, market }), [market]);
   return <WorkspaceApp at={at} leave={leave} bolder={bolder} />;
 }
+/** The page around it draws itself again at every step; the desk only when something it was given changed. */
+export default memo(Desktop);

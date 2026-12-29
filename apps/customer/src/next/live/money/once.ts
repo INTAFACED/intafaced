@@ -11,6 +11,8 @@ import { has, LOADING, type Answer } from '../store';
 import type { Between } from './have';
 
 export interface Way extends Between {
+  /** The wallet and block where its own list records the debit. */
+  readonly debit?: { readonly id: string; readonly block: number };
   readonly from: Where;
   /** What its old place loses. What arrives (`amount`) can be less, by the fee. */
   readonly takes: Dec;
@@ -23,6 +25,7 @@ export interface Way extends Between {
 }
 /** What lies in one place now. The wallet is one for each network, because one can be silent while the other answers. */
 export interface Lying {
+  readonly block?: number;
   readonly id: string;
   readonly where: Where;
   /** Null: it didn't answer, and what it said before proves nothing now. */
@@ -173,7 +176,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         whole: false,
       };
       known.set(way.id, one);
-      one.way = way;
+      one.way = one.way.debit && !way.debit ? { ...way, debit: one.way.debit } : way;
       if (!way.there && !way.unsaid) one.toldAt ??= now;
       one.thereAt = way.there ? (one.thereAt ?? now) : null;
     }
@@ -190,6 +193,21 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       const again =
         !there || (there.coins === null ? there.silent && !lay.has(there.id) : there.at === undefined || there.at >= (one.thereAt ?? 0));
       const over = one.thereAt !== null && gone >= AGAIN_MS[to] && (again || gone >= SLOW_MS);
+      const debit = one.way.debit;
+      const source = debit && places.find((place) => place.where === 'wallet' && place.id === debit.id);
+      if (debit && source?.coins && !source.unread?.includes(one.way.asset) && source.block !== undefined) {
+        // The wallet still includes it, even if trading has already credited it. A timeout cannot settle that disagreement.
+        if (source.block < debit.block) {
+          one.landed ||= moved(one, to, true, dec(amount) ?? ZERO);
+          if (isApart(one, worth, now) || one.landed || one.way.there) apart = true;
+          if (!one.landed && !one.way.there) flying.push(one.way.id);
+          return false;
+        }
+        if (!over && !one.left) {
+          moved(one, from, false, dec(takes) ?? ZERO);
+          one.left = true;
+        }
+      }
       one.left ||= !over && moved(one, from, false, dec(takes) ?? ZERO);
       const late = !one.left && answers && one.toldAt !== null && now - one.toldAt >= AGAIN_MS[from];
       one.left ||= late;

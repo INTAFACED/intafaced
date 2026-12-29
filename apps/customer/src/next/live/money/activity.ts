@@ -5,6 +5,7 @@ import type { Dec, MarketId, Time, Trade } from '../../plug';
 import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Statement, Sums, Year } from '../../plug/money';
 import type { Paid } from '../../plug/rest';
 import { dayDate } from '../../../shared/time';
+import { perObject } from '../store';
 import { soldOf } from './coins';
 import type { Moved } from './moved';
 import { cameIn, changeOf, isDollar, NOTHING, partsOf, touches, type Moment, type PastIn } from './past';
@@ -74,7 +75,8 @@ export function rowsOf(
     else of.set(trade.market, [trade]);
   }
   for (const list of of.values()) list.sort((a, b) => a.openedAt - b.openedAt);
-  const sales = soldOf(moved);
+  // only selling a coin makes something here, and months of futures alone have none
+  const sales = moved.some((one) => one.kind === 'spot') ? soldOf(moved) : new Map<string, Scaled | null>();
   const tradeAt = (one: Moved): string | undefined => {
     if (one.market === null) return undefined;
     const hit = endedByFill.get(one.id);
@@ -106,16 +108,19 @@ export function rowsOf(
     const own = aside && !one.unsaid ? partsOf(one, price) : null;
     const put = parts ? add(parts.deposits, parts.withdrawals) : ZERO;
     const apart = parts ? parts.apart : ZERO;
-    const [ended, paid, cost] = parts ? [parts.trading, parts.funding, parts.fees] : [ZERO, ZERO, ZERO];
+    const ended = parts ? parts.trading : ZERO;
+    const paid = parts ? parts.funding : ZERO;
+    const cost = parts ? parts.fees : ZERO;
     const sold = sales.get(one.id) ?? null;
     const blind = sold === null && sales.has(one.id) ? one.asset : null;
     const closed = add(ended, sold ?? ZERO);
     const trade = isTrade(one) ? tradeAt(one) : undefined;
-    const coin = GROUP[one.kind] === 'money' && !isDollar(one.asset) ? one.amount : null;
+    const group = GROUP[one.kind];
+    const coin = group === 'money' && !isDollar(one.asset) ? one.amount : null;
     // what never left has no amount beside it, which would read as money that is gone: its words say how much stayed
     const stayed = one.state === 'failed' && one.what !== 'deposit';
     const order = isTrade(one) ? orders?.get(one.id) : undefined;
-    return {
+    const row: { -readonly [K in keyof Row]: Row[K] } = {
       id: one.id,
       at: one.at,
       what: one.what,
@@ -125,18 +130,11 @@ export function rowsOf(
       state: one.state,
       more: one.more,
       asset: one.asset,
-      ...(coin === null || stayed ? {} : { coin }),
-      effect: parts && blind === null ? str(sumOf([put, apart, closed, paid, cost])) : null,
+      effect: parts && blind === null ? str(put + apart + closed + paid + cost) : null,
       fee: aside ? own && str(-own.fees) : parts ? str(-cost) : null,
-      ...(one.arrives ? { arrives: { amount: str(one.arrives.amount), asset: one.arrives.asset } } : {}),
       where: one.where,
-      ...(aside ? { aside } : {}),
-      ...(GROUP[one.kind] === 'money' && one.kind !== 'swap' && one.kind !== 'apart' && one.kind !== 'gas' ? { move: one.id } : {}),
-      ...(trade ? { trade } : {}),
-      ...(one.proof ? { proof: one.proof } : {}),
       other: one.other,
-      group: GROUP[one.kind],
-      ...(order ? { order } : {}),
+      group,
       put,
       apart,
       closed,
@@ -147,6 +145,15 @@ export function rowsOf(
       paidFor: paidFor(one),
       uncounted: aside ? null : uncountedOf(one, parts),
     };
+    // most lines have none of these, and ten thousand of them are made at once
+    if (coin !== null && !stayed) row.coin = coin;
+    if (one.arrives) row.arrives = { amount: str(one.arrives.amount), asset: one.arrives.asset };
+    if (aside) row.aside = aside;
+    if (group === 'money' && one.kind !== 'swap' && one.kind !== 'apart' && one.kind !== 'gas') row.move = one.id;
+    if (trade) row.trade = trade;
+    if (one.proof) row.proof = one.proof;
+    if (order) row.order = order;
+    return row;
   });
 }
 const PART = /^([\d.]+) at ([\d.]+)$/;
@@ -186,26 +193,24 @@ function whole(parts: readonly Row[]): Row {
 }
 /** One line for each order. Its parts stay apart where a day or a trade ends between them, because sums are made of both. */
 function byOrder(rows: readonly Row[]): readonly Row[] {
+  // where no order came in parts, every line stands for itself
+  const seen = new Set<string>();
+  for (const one of rows) seen.add(one.order || one.id);
+  if (seen.size === rows.length) return rows;
   const by = new Map<string, Row[]>();
+  const dayOf = beginning('day');
   for (const one of rows) {
-    const key = one.order ? `${one.order} ${begins(one.at, 'day')} ${one.trade ?? ''}` : one.id;
+    const key = one.order ? `${one.order} ${dayOf(one.at)} ${one.trade ?? ''}` : one.id;
     const parts = by.get(key);
     if (parts) parts.push(one);
     else by.set(key, [one]);
   }
   if (by.size === rows.length) return rows;
-  return [...by.values()].map((parts) => whole([...parts].sort((a, b) => a.at - b.at))).sort((a, b) => b.at - a.at);
+  return [...by.values()].map((parts) => whole(parts.sort((a, b) => a.at - b.at))).sort((a, b) => b.at - a.at);
 }
 /** Why these lines can't be added up to what was booked, or null when every one of them can. */
 export const uncounted = (rows: readonly Row[]): string | null => rows.find((row) => row.uncounted !== null)?.uncounted ?? null;
 
-/** Coins that were sold and whose cost isn't known, each once. */
-const blindIn = (rows: readonly Row[]): string[] => [...new Set(rows.flatMap((one) => one.blind ?? []))];
-/** The part of `closed` that coins made, and which of them aren't in it. Left out where no coin was sold. */
-function salesOf(rows: readonly Row[]): Pick<Sums, 'sold' | 'blind'> {
-  const [sold, blind] = [sumOf(rows.map((one) => one.sold ?? ZERO)), blindIn(rows)];
-  return { ...(sold === ZERO ? {} : { sold: str(sold) }), ...(blind.length > 0 ? { blind } : {}) };
-}
 /**
  * What came of the coins that were sold, by the market they were sold in, with the fees of buying and selling them: what its days in Activity come
  * to. Null: the cost of some of them isn't known. A market where none was sold isn't in it.
@@ -222,26 +227,48 @@ export function coinsSold(rows: readonly Row[]): Readonly<Record<MarketId, Dec |
   );
 }
 const isSale = (one: Row) => one.sold !== null || one.blind !== null;
-export function sumsOf(rows: readonly Row[]): Sums {
-  const total = (of: (one: Row) => Scaled) => sumOf(rows.map(of));
-  const [closed, funding, fees] = [total((one) => one.closed), total((one) => one.paid), total((one) => one.cost)];
-  const into = total((one) => (one.put > ZERO ? one.put : ZERO));
-  const out = total((one) => (one.put < ZERO ? one.put : ZERO));
-  const apart = total((one) => one.apart);
-  const earned = sumOf([closed, funding, fees]);
-  return {
+function tally(rows: readonly Row[]): { sums: Sums; unread: number } {
+  let unread = 0;
+  let closed = ZERO;
+  let sold = ZERO;
+  const blind = new Set<string>();
+  let funding = ZERO;
+  let fees = ZERO;
+  let into = ZERO;
+  let out = ZERO;
+  let apart = ZERO;
+  for (const one of rows) {
+    closed += one.closed;
+    sold += one.sold ?? ZERO;
+    if (one.blind != null) blind.add(one.blind);
+    if (one.effect === null && one.blind === null) unread += 1;
+    funding += one.paid;
+    fees += one.cost;
+    if (one.put > ZERO) into += one.put;
+    else out += one.put;
+    apart += one.apart;
+  }
+  const earned = closed + funding + fees;
+  const sums = {
     in: str(into),
     out: str(out),
     ...(apart === ZERO ? {} : { apart: str(apart) }),
     closed: str(closed),
-    ...salesOf(rows),
+    ...(sold === ZERO ? {} : { sold: str(sold) }),
+    ...(blind.size ? { blind: [...blind] } : {}),
     funding: str(funding),
     fees: str(fees),
     earned: str(earned),
     net: str(sumOf([into, out, apart, earned])),
     lines: rows.length,
   };
+  return { sums, unread };
 }
+export function sumsOf(rows: readonly Row[]): Sums {
+  return tally(rows).sums;
+}
+/** The sums of a list that several ask for in one reading: the page with everything, and the list beside it. */
+const tallyOnce = perObject(tally);
 
 // ---------------------------------------------------------------- what somebody typed
 
@@ -289,15 +316,24 @@ export function understood(typed: string, now: Time): Asked {
 }
 const ONE = dec('1')!;
 /** "250" finds 250, 250.37 and −250: what stands before the point, or all of it when somebody types the cents. */
-function fits(row: Row, { way, than, cents }: Asked['amounts'][number]): boolean {
-  return [row.amount, row.coin, row.effect].some((value) => {
+function matchesAmount({ way, than, cents }: Asked['amounts'][number]): (one: Row) => boolean {
+  const whole = str(than).split('.')[0]!;
+  const fits = (value: Dec | null | undefined) => {
+    if (value == null) return false;
+    // Rule out only impossible matches before parsing. A sign or leading zeros can lengthen the whole part, never shorten it.
+    if (way === '=' && !value.includes(whole)) return false;
+    if (way === '>') {
+      const point = value.indexOf('.');
+      if ((point < 0 ? value.length : point) < whole.length) return false;
+    }
     const signed = dec(value);
     if (signed === null) return false;
     const size = signed < ZERO ? -signed : signed;
     if (way === '>') return size > than;
     if (way === '<') return size < than && size > ZERO;
     return cents ? size === than : size - (size % ONE) === than;
-  });
+  };
+  return (one) => fits(one.amount) || fits(one.coin) || fits(one.effect);
 }
 
 /**
@@ -323,6 +359,29 @@ function searchTextOf(one: Row): string {
   return says;
 }
 
+// SOL must not find "sold", nor ETH find ETHFI. A bare ticker can follow a venue prefix,
+// but STX-PERP and xyz:STX-PERP are different contracts. Addresses and references still accept fragments.
+function matchesWord(word: string): (one: Row) => boolean {
+  if (word.startsWith('0x') || !/^[a-z0-9]+(?:[:-][a-z0-9]+)*$/.test(word)) return (one) => searchTextOf(one).includes(word);
+  const before = word.includes('-') ? /[\w:]/ : /\w/;
+  const prefix = word.length >= 3 && word !== 'sol';
+  return (one) => {
+    const text = searchTextOf(one);
+    let at = text.indexOf(word);
+    if (at === -1) return false;
+    for (; at !== -1; at = text.indexOf(word, at + 1)) {
+      if (!before.test(text.charAt(at - 1)) && !/\w/.test(text.charAt(at + word.length))) return true;
+    }
+    // The exchange writes kPEPE for a thousand PEPE. Keep the bare coin name without stripping a capital K.
+    if (one.market?.startsWith('k') && one.market.split('-')[0]!.slice(1).toLowerCase() === word) return true;
+    // A person can still type “deposit” for “deposited”, “fund” for “funding”, or the start of a name.
+    // Keep symbols out of this prefix search, including a spot pair and its quote.
+    if (prefix && one.words.split(/\s+/).some((part) => part !== one.market && part !== one.asset && part.toLowerCase().startsWith(word)))
+      return true;
+    return word.length >= 4 && !!(one.other?.toLowerCase().includes(word) || one.proof?.value.toLowerCase().includes(word));
+  };
+}
+
 export function activityOf(
   rows: readonly Row[],
   ask: ActivityAsk,
@@ -331,6 +390,7 @@ export function activityOf(
   now: Time,
 ): Activity & { readonly sums: Sums } {
   const { from, to, amounts, words } = understood(ask.text ?? '', now);
+  const matches = [...words.map(matchesWord), ...amounts.map(matchesAmount)];
   const minFrom = Math.max(from, ask.from ?? -Infinity);
   const maxTo = Math.min(to, ask.to ?? Infinity);
   const what = ask.what && ask.what !== 'all' ? ask.what : undefined;
@@ -364,19 +424,18 @@ export function activityOf(
     grouped = byOrder(inside);
   }
   const hits =
-    !ask.id && words.length === 0 && amounts.length === 0
+    !ask.id && matches.length === 0
       ? grouped
-      : grouped.filter((one) => {
-          if (ask.id && one.id !== ask.id && !one.parts?.includes(ask.id)) return false;
-          if (words.length > 0) {
-            const says = searchTextOf(one);
-            if (!words.every((word) => says.includes(word))) return false;
-          }
-          return amounts.every((amount) => fits(one, amount));
-        });
-  const unread = hits.filter((one) => one.effect === null && one.blind === null).length;
-  const blind = blindIn(hits),
-    page = pageOf(hits, many, ask.what === 'funding');
+      : !ask.id && matches.length === 1
+        ? grouped.filter(matches[0]!)
+        : grouped.filter((one) => {
+            if (ask.id && one.id !== ask.id && !one.parts?.includes(ask.id)) return false;
+            for (const match of matches) if (!match(one)) return false;
+            return true;
+          });
+  const { sums, unread } = tallyOnce(hits);
+  const blind = sums.blind ?? [];
+  const page = pageOf(hits, many, ask.what === 'funding');
   return {
     lines: page.map(
       ({
@@ -395,7 +454,7 @@ export function activityOf(
         ...line
       }): Line => line,
     ),
-    sums: sumsOf(hits),
+    sums,
     gaps: [
       ...gaps,
       ...(unread > 0
@@ -421,6 +480,16 @@ export function begins(at: Time, by: By): Time {
   if (by === 'week') day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
   return day.setHours(0, 0, 0, 0);
 }
+/** The same for many moments of one reading. Lines that lie side by side are mostly of one day, so its beginning and its end are asked for once. */
+function beginning(by: By): (at: Time) => Time {
+  let [from, to]: [Time, Time] = [0, 0];
+  return (at) => {
+    if (at >= from && at < to) return from;
+    from = begins(at, by);
+    to = begins(after(from, by), by);
+    return from;
+  };
+}
 function after(at: Time, by: By): Time {
   const day = new Date(at);
   if (by === 'month') day.setMonth(day.getMonth() + 1);
@@ -431,22 +500,33 @@ function after(at: Time, by: By): Time {
 const CENTS = 2;
 /** Whole ones, also the one in which `since` lies. */
 export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Time, now: Time, by: By = 'day'): Day[] {
-  const all = new Map<Time, { rows: Row[]; trades: Trade[] }>();
-  for (let at = begins(since, by); at <= now; at = after(at, by)) all.set(at, { rows: [], trades: [] });
-  for (const one of rows) all.get(begins(one.at, by))?.rows.push(one);
-  for (const one of trades) all.get(begins(one.closedAt, by))?.trades.push(one);
+  const all = new Map<Time, { rows: Row[]; won: number; lost: number }>();
+  for (let at = begins(since, by); at <= now; at = after(at, by)) all.set(at, { rows: [], won: 0, lost: 0 });
+  const start = beginning(by);
+  for (const one of rows) all.get(start(one.at))?.rows.push(one);
+  for (const one of trades) {
+    const day = all.get(start(one.closedAt));
+    if (!day) continue;
+    const result = won(one);
+    if (result > 0) day.won += 1;
+    else if (result < 0) day.lost += 1;
+  }
   const first = begins(since, by);
   // from the account's beginning, wherever this list begins, so that a day has the same cents in every one
-  let ever = sumOf(rows.flatMap((one) => (one.at < first ? [one.closed, one.paid, one.cost] : [])));
+  let ever = ZERO;
+  for (const one of rows) if (one.at < first) ever += one.closed + one.paid + one.cost;
   let soFar = ZERO;
   return [...all].map(([at, day]): Day => {
     const { closed, sold, blind, funding, fees, earned } = sumsOf(day.rows);
     const before = roundScaled(ever, CENTS);
     [ever, soFar] = [add(ever, dec(earned)!), add(soFar, dec(earned)!)];
     const markets = new Map<MarketId, Scaled>();
-    const sales = new Set(day.rows.filter(isSale).map((one) => one.market));
-    for (const one of day.rows)
-      if (one.market !== null) markets.set(one.market, sumOf([markets.get(one.market) ?? ZERO, one.closed, one.paid, one.cost]));
+    const sales = new Set<MarketId>();
+    for (const one of day.rows) {
+      if (one.market === null) continue;
+      if (isSale(one)) sales.add(one.market);
+      markets.set(one.market, (markets.get(one.market) ?? ZERO) + one.closed + one.paid + one.cost);
+    }
     return {
       at,
       closed,
@@ -457,8 +537,8 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
       booked: earned,
       cents: str(sub(roundScaled(ever, CENTS), before)),
       soFar: str(soFar),
-      won: day.trades.filter((one) => won(one) > 0).length,
-      lost: day.trades.filter((one) => won(one) < 0).length,
+      won: day.won,
+      lost: day.lost,
       markets: [...markets]
         .filter(([, booked]) => booked !== ZERO)
         .map(([market, booked]) => ({ market, booked: str(booked), ...(sales.has(market) ? { sold: true as const } : {}) })),
@@ -611,7 +691,14 @@ export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Tim
   for (let year = new Date(booked.reduce((a, b) => Math.min(a, b))).getFullYear(); year <= new Date(now).getFullYear(); year++) {
     const [from, to] = [new Date(year, 0).getTime(), new Date(year + 1, 0).getTime()];
     const { closed, sold, blind, funding, fees, earned } = sumsOf(rows.filter((one) => one.at >= from && one.at < to));
-    const ended = trades.filter((one) => one.closedAt >= from && one.closedAt < to);
+    let wins = 0;
+    let losses = 0;
+    for (const trade of trades) {
+      if (!(trade.closedAt >= from && trade.closedAt < to)) continue;
+      const outcome = won(trade);
+      if (outcome > 0) wins++;
+      else if (outcome < 0) losses++;
+    }
     out.unshift({
       id: String(year),
       running: to > now,
@@ -621,8 +708,8 @@ export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Tim
       funding,
       fees,
       booked: earned,
-      won: ended.filter((one) => won(one) > 0).length,
-      lost: ended.filter((one) => won(one) < 0).length,
+      won: wins,
+      lost: losses,
     });
   }
   return out;
@@ -711,7 +798,7 @@ export const statementFile = (one: Statement): string =>
     ['At the start', one.start],
     ['Deposits', one.in],
     ['Sent', one.out],
-    ...(one.apart === undefined ? [] : [['To and from sub-accounts and vaults, not counted here', one.apart]]),
+    ...(one.apart === undefined ? [] : [['To and from sub-accounts, vaults, staking and loans, not counted here', one.apart]]),
     ['Trading', one.trading],
     ['Coins', one.coins],
     ['Funding', one.funding],

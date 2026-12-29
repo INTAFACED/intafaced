@@ -47,3 +47,19 @@ it('says nothing once it is a day old, or in a form the app no longer has', () =
   visited('c');
   expect(keptList('c', source({ missing: 'loading' }).store, () => null).read()).toEqual({ missing: 'loading' });
 });
+// Catches: charts of hours ago that stay for as long as the newest can't be read, because nothing else changed meanwhile (#20003).
+it('goes by itself once its own time is over, and is written as short as its list asks', () => {
+  vi.useFakeTimers({ now: NOW });
+  const packs = (all: string[]) => all.slice(0, 1);
+  const stop = startListsKept();
+  keptList('d', source({ value: ['BTC', 'ETH'], at: NOW }).store, fits, undefined, packs).read();
+  stop();
+  const list = keptList('d', source({ missing: 'loading' }).store, fits, 60_000, packs);
+  const told = vi.fn();
+  const leave = list.watch(told);
+  expect(list.read()).toEqual({ value: ['BTC'], at: NOW, late: true });
+  vi.advanceTimersByTime(60_000);
+  expect(told).toHaveBeenCalledOnce();
+  expect(list.read()).toEqual({ missing: 'loading' });
+  leave();
+});

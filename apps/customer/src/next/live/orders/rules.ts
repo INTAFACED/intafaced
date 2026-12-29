@@ -36,7 +36,7 @@ import {
 } from '../../../features/trade/plain';
 import type { Draft, Preview, Problem, Short } from '../../plug';
 import type { Offered } from '../access';
-import { bareMargin, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
+import { bareMargin, behindTrade, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
 import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
 import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, type Facts, type Frees } from './facts';
@@ -50,6 +50,17 @@ export interface Found extends Problem {
   /** What the person has to allow first. */
   readonly allow?: Offered;
 }
+/** A size by what it may lose needs every fee. The exchange's part may still be on its way with a first look; our own part never is. */
+export const feesUnknown = (f: Pick<Facts, 'partial' | 'status'>): Found => ({
+  field: 'size',
+  weight: 'stops',
+  ...(f.partial && f.status.builder
+    ? { code: 'trade.risk_size.fee_unread', words: 'Reading the fees.', reading: true }
+    : {
+        code: 'trade.risk_size.fee_unpublished',
+        words: "The fees aren't known right now, so a size by risk can't be worked out.",
+      }),
+});
 /** Whether they agreed to our fee isn't known, so nothing with a fee goes out: either its answer is on its way, or it didn't come. */
 export const feeUnread = (f: Pick<Facts, 'partial'>): Found => ({
   field: 'account',
@@ -129,6 +140,7 @@ const short = (f: Facts, mode?: Mode): Short => ({
   equity: f.summary?.equity ?? null,
   free: freeFor(f, mode),
   marginUsed: setAside(f),
+  ...(f.summary?.part === undefined ? {} : { apart: true }),
 });
 
 /** An account that isn't known stays unknown, and so does one that a cost nobody knows comes off. */
@@ -237,7 +249,7 @@ export function leverageFor(
   const leverageBps = draft.leverage === undefined ? now?.leverageBps : Number(draft.leverage) * 10_000;
   if (leverageBps === undefined) return no('next.leverage_unread', `The leverage in ${coin} can't be read right now. Pick one yourself.`);
   if (market.maxLeverageBps !== null && leverageBps > market.maxLeverageBps)
-    return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}x.`);
+    return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}×.`);
   if (draft.marginMode && !market.marginModes.includes(draft.marginMode))
     return no('next.margin_mode', `${coin} doesn't offer ${draft.marginMode} margin.`);
   const open = positionIn(f);
@@ -284,7 +296,7 @@ export function heldTooMuch(f: Facts, to: NonNullable<Facts['leverage']>): [code
   const lacks = `${shown(centsUp(str(-then)))} ${f.market.quoteAsset} more than you have free`;
   return [
     'next.leverage_short',
-    `At ${to.leverageBps / 10_000}x what already waits in ${coin} needs ${lacks}. Cancel some of it first, or pick a higher leverage.`,
+    `At ${to.leverageBps / 10_000}× what already waits in ${coin} needs ${lacks}. Cancel some of it first, or pick a higher leverage.`,
   ];
 }
 
@@ -589,14 +601,13 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
             ? `Enter at least ${shown(centsUp(sized.minLoss))} ${quote} to cover the smallest order at this stop.`
             : `The smallest order here would lose ${shown(sized.minLoss)} ${quote} at that stop.`,
       );
-    else if (sized.reason === 'fee_unpublished' || sized.reason === 'fee_unread')
-      stops('size', `trade.risk_size.${sized.reason}`, "The fees aren't known right now, so a size by risk can't be worked out.");
+    else if (sized.reason === 'fee_unpublished' || sized.reason === 'fee_unread') problems.push(feesUnknown(f));
     else if (lossUnit)
       stops(
         'stop',
         'next.loss_stop_side',
         buffered === false && sized.reason === 'stop_wrong_side'
-          ? `For a ${draft.side}, the stop has to be ${side === 'buy' ? 'below' : 'above'} ${shown(sized.price)}.`
+          ? `For a ${draft.side}, the ${stopNoun(draft.side)} has to be ${side === 'buy' ? 'below' : 'above'} ${shown(sized.price)}.`
           : 'Put the stop on the losing side of the entry and current price.',
       );
   }
@@ -635,7 +646,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       stops(
         field,
         WRONG_SIDE,
-        `For a ${draft.side}, the ${name} has to be ${(kind === 'take_profit') === (side === 'buy') ? 'above' : 'below'} ${shown(against)}.`,
+        `For a ${draft.side}, the ${kind === 'stop_loss' ? stopNoun(draft.side) : name} has to be ${(kind === 'take_profit') === (side === 'buy') ? 'above' : 'below'} ${shown(against)}.`,
       );
     else exits.push([kind, canonical(at)]);
   }
@@ -1054,7 +1065,8 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
 /**
  * The account once an order for a future is in. One that waits keeps its margin and pays nothing until it fills. One that trades at once is
  * counted as the exchange does it: its margin from the mark price, and what it pays above that price is lost at once. With margin of its own
- * that loss is laid in beside it, and the fee comes out of it (Hyperliquid's test network, 25 Dec 2026).
+ * that loss is laid in beside it, and the fee comes out of it (Hyperliquid's test network, 25 Dec 2026). What was laid in for the loss is lost
+ * already, so it is no longer set aside: what is free and what is set aside come to what the account is worth.
  */
 export function afterOpen(
   f: Facts,
@@ -1103,7 +1115,7 @@ export function afterOpen(
   return {
     equity,
     free: less(now.free, str(add(behind, alone ? above : lost))),
-    marginUsed: more(now.marginUsed, str(alone ? sub(add(behind, above), paid) : behind)),
+    marginUsed: more(now.marginUsed, str(alone ? sub(behind, paid) : behind)),
   };
 }
 
@@ -1141,7 +1153,7 @@ function afterClose(
     return { after: { equity: now.equity, free: freeAfter([frees]), marginUsed: less(now.marginUsed, swept) }, frees };
   }
   const [all, part] = [dec(position.size)!, dec(size)!];
-  const [margin, paid, open] = [dec(position.margin), dec(fee), dec(position.unrealisedPnl)];
+  const [margin, paid, open] = [behindTrade(position, f), dec(fee), dec(position.unrealisedPnl)];
   const change = brings === null || open === null ? null : sub(brings, (open * part) / all);
   const alone = position.marginMode === 'isolated';
   // With margin of its own the fee comes out of that first, and what stays open keeps its share of what is left.

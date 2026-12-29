@@ -18,9 +18,12 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 // A change to one of these can move any package's tests.
 export const FULL_TRIGGERS = [
+  '.github/actions/node/',
+  '.github/actions/node-modules/',
   '.github/actions/test-infra/',
   '.github/workflows/ci.yml',
   'tooling/ci/ci-affected.mjs',
+  'tooling/ci/services.sh',
   'tooling/ci/test-env.sh',
   'tooling/ci/test-shards.mjs',
   'tooling/ci/test-typecheck.mjs',
@@ -71,7 +74,7 @@ const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_
 // The app's own folder. Everything outside reaches it only through the door (app/next-door.ts, held by next/wall.test.ts), so
 // until the launch a change in there waits for its own tests alone (project-state decision PR #5549).
 const NEXT_FRONT = 'apps/customer/src/next/';
-export const NEXT_SHARDS = ['next 1/2', 'next 2/2'];
+export const NEXT_SHARDS = [1, 2, 3, 4, 5].map((i) => `next ${i}/5`);
 export const onlyNextFront = (files, early = building) =>
   early && files.some((f) => f.startsWith(NEXT_FRONT)) && files.every((f) => f.startsWith(NEXT_FRONT) || f.endsWith('.md'));
 

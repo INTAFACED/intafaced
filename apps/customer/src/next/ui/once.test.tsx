@@ -631,6 +631,30 @@ test.each(PAGES)('%s: a coin purchase rounds the fee up and shows only the balan
   expect(box.textContent).not.toMatch(/Trading account|All of it/);
 });
 
+// Catches: "Allow trading in this tab first" twice on the phone's review, once as the refusal and once as the problem of its figures (#19913).
+test.each(PAGES)('%s: a review that waits for a permission says so once, beside what else is wrong', async (where, page) => {
+  const words = 'Allow trading in this tab first.',
+    other = 'TEST: something else to know.',
+    next = { words: 'Allow trading', start: async () => undefined },
+    source: Plug = {
+      ...plug,
+      preview: () =>
+        ({
+          ...order,
+          problems: [
+            { field: 'account', words, weight: 'stops', next },
+            { field: 'size', words: other, weight: 'warns' },
+          ],
+        }) as never,
+      review: async () => ({ refused: 'trade.venue_session_needed', words: `${words} Nothing was sent.`, next }) as never,
+    };
+  await act(async () => root.render(page(close, source)));
+  await pass(700);
+  expect(box.textContent!.split(words)).toHaveLength(2);
+  expect(box.querySelector('button.go, button.press')?.textContent).toContain(next.words);
+  if (where === 'the phone') expect(box.textContent).toContain(other);
+});
+
 // Catches: confirming a new recipient twice, or no explanation of what still needs confirming (#18114).
 const firstSend: MoneyDraft = { do: 'send', from: 'wallet', to: 'TEST-1234', amount: '25', asset: 'USDC' };
 test.each<[string, JSX.Element]>([

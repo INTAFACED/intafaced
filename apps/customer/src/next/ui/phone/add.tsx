@@ -1,6 +1,7 @@
 /** Money that comes in: the address to send to, in groups of four so that it can be compared, what is lost if it is used wrongly, and what came before. */
 import { useState, type JSX } from 'react';
-import { Fact, Go, Head, Left, Part, Row, Sign, Words, cash, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { gets } from '../columns/cents.ts';
+import { Fact, Go, Head, Left, Part, Row, Sign, Words, useKnown, usePlug, when } from '../columns/kit.tsx';
 import type { Event, Plug } from '../../plug.ts';
 import { NO_WAY_IN } from '../columns/money.tsx';
 import { Why, useNoMoves } from '../columns/state.tsx';
@@ -66,7 +67,7 @@ export function AddMoney(): JSX.Element {
           to={{ k: 'shift', from: 'wallet', to: 'trading' }}
           face={<Sign of="between" />}
           name="From your wallet to trading"
-          b={own?.most ? cash(own.most) : ''}
+          b={own?.most ? gets(own.most) : ''}
         />
         {plug.mode === 'practice' && plug.money?.pretend ? (
           <Row id="play" press={() => void plug.money!.pretend!('deposit')} face={<Sign of="go" />} name="Let some dollars arrive" />

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Known } from '../plug';
-import { derive, lazyLive, lingering, live, perKeyLately, toldOnce, type Store } from './store';
+import { derive, lazyLive, lingering, live, LOADING, perKeyLately, reached, toldOnce, type Answer, type Store } from './store';
 
 /** A store the test changes by hand. It tells the ones that watch it in the order in which they came. */
 function source<T>(first: T): Store<T> & { set(next: T): void } {
@@ -131,6 +131,23 @@ describe('a figure that something else reads first', () => {
     asked = 0;
     below[0]!.read();
     expect(asked).toBe(1);
+  });
+
+  // Catches: the wallet of the one before, shown to whoever hears of the new person first, because a figure that is watched trusted that it would be told.
+  it('is right also for one who hears of the change before the figure does', () => {
+    const who = source('ann');
+    const wallet = derive((get) => `${get(who)}'s wallet`);
+    const shown = lingering(
+      derive((get) => get(wallet)),
+      0,
+    );
+    const heard: string[] = [];
+    who.watch(() => heard.push(shown.read()));
+    const page = screen(shown);
+    expect(shown.read()).toBe("ann's wallet");
+    who.set('bob');
+    expect(heard).toEqual(["bob's wallet"]);
+    expect(page).toEqual({ shows: "bob's wallet", told: 1 });
   });
 
   it('says nothing when what it says is the same', () => {
@@ -293,6 +310,33 @@ describe('an answer whose code comes later', () => {
     await vi.waitFor(() => expect(second.shows).toEqual(said(1)));
     expect([first.shows, load.mock.calls.length]).toEqual([said(1), 2]);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('a figure that stands only for a while', () => {
+  // Catches: a figure that stays for ever because nothing that it is read from changes any more, and one that is kept as an old one although it can't be true.
+  it('goes by itself when its time is over, and leaves no old one behind', () => {
+    vi.useFakeTimers();
+    const over = Date.now() + 60_000;
+    const own = source<Answer<number>>({ value: 7, at: 1 });
+    const one = live(
+      () => 'ann',
+      (get): Answer<number> => {
+        const now = get(own);
+        return 'value' in now || !get(reached(over)) ? now : { missing: 'unread', why: 'Nobody knows.', over: true };
+      },
+    );
+    const page = screen(one);
+    own.set(LOADING);
+    vi.advanceTimersByTime(59_000);
+    expect(page.shows).toEqual({ is: 'old', value: 7, at: 1 });
+    vi.advanceTimersByTime(1_000);
+    expect(page.shows).toEqual({ is: 'unknown', why: 'Nobody knows.' });
+    own.set(LOADING);
+    expect(one.read()).toEqual({ is: 'unknown', why: 'Nobody knows.' });
+    own.set({ value: 8, at: 2 });
+    expect(page.shows).toEqual({ is: 'known', value: 8, at: 2 });
+    vi.useRealTimers();
   });
 });
 

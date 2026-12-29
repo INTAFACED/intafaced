@@ -293,7 +293,7 @@ function selfTest() {
   eq(cargoPackages(withVendored), [{ name: 'smallvec', version: '0.6.9' }], 'a path crate not vendored is not asked about');
   const vendored = vendoredCrates();
   eq(
-    vendored.some((v) => v.name === 'tiny_http' && v.version === '0.12.0'),
+    vendored.some((v) => v.name === 'tiny_http' && v.version === '0.12.2'),
     existsSync(join(ROOT, VENDOR_DIR, 'tiny_http')),
     "this tree's vendored tiny_http is read from its Cargo.toml",
   );

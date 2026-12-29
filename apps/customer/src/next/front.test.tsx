@@ -44,13 +44,15 @@ vi.mock('./ui/desk', async () => {
   };
 });
 vi.mock('./ui/glass', async () => {
-  const { useLayoutEffect } = await import('react');
+  const { useContext, useLayoutEffect } = await import('react');
+  born.entry ??= await import('./base/desk-entry');
   return {
     default: ({ leave, at }: ProductProps) => {
+      const entry = useContext(born.entry!.DeskEntry);
       // how the desk stands when Home first measures itself
       useLayoutEffect(() => void (born.desks = document.querySelector<HTMLElement>('main[data-desk]')?.style.display), []);
       return (
-        <main data-home={at?.room}>
+        <main data-home={at?.room} data-searches={entry ? String(entry.searching()) : undefined}>
           <button onClick={() => leave?.({ room: 'door' })}>Sign in</button>
           <button onClick={() => leave?.({ room: 'money' })}>Money</button>
           <button onClick={() => leave?.({ room: 'activity' })}>Activity</button>
@@ -112,6 +114,15 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
+// Each arrival is a page of its own. What one of them hears with goes with it, or the next one's keys would end there.
+type Hears = [string, EventListenerOrEventListenerObject, (boolean | AddEventListenerOptions)?];
+const heard: Hears[] = [],
+  hears = window.addEventListener as (...one: Hears) => void;
+window.addEventListener = (...one: Hears) => {
+  if (one[0] === 'keydown') heard.push(one);
+  hears.apply(window, one);
+};
+afterEach(() => heard.splice(0).forEach((one) => window.removeEventListener(...one)));
 afterEach(async () => {
   await act(async () => root.unmount());
   localStorage.clear();
@@ -225,6 +236,46 @@ it('whoever comes from the film sits at the desk, and the words are gone from th
   sessionStorage.clear();
   await arrive(DESK, 'a visitor');
   expect(stands()?.dataset['seat']).toBeUndefined();
+});
+
+// Catches: "$100" that arrives as "$1" before the desk stands, and a page that changes its size meanwhile.
+it('leaves digits and signs to a search that is on its way, on the page as it really begins', async () => {
+  await arrive('/?from=film&place=search&layout=2', 'a visitor');
+  const { pageSize } = await import('./base/size'),
+    { searchHeld } = await import('./base/desk-entry'),
+    was = pageSize.read(),
+    hits = (key: string) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  expect([was === null, searchHeld()]).toEqual([false, true]);
+  for (const key of '-+-0-') hits(key);
+  expect(pageSize.read()).toBe(was);
+  hits('Escape');
+  hits('-');
+  expect(pageSize.read()).toBeLessThan(was!);
+  hits('0');
+  expect(pageSize.read()).toBe(was);
+});
+
+// Catches: what was typed on the desk's first picture dropped once the app is here, or held for ever where no search takes it; and an Escape there that is forgotten.
+it.each([
+  ['/trade/perps?symbol=ETH-PERP', 'gold', 'true'],
+  ['/?from=film&place=search', 'gold', 'true'],
+  ['/?from=film&place=search', null, 'false'],
+  ['/market', 'gold', 'true'],
+  ['/market', null, 'false'],
+  ['/login', 'gold', undefined],
+])('takes over what the head script held for the search: at %s, %s', async (to, words, searches) => {
+  const { default: keys } = await import('./frame/keys');
+  keys(true);
+  const line = document.querySelector<HTMLInputElement>('html > input')!;
+  if (words) line.value = words;
+  else line.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  await arrive(to, 'a visitor');
+  const page = stands() ?? document.querySelector<HTMLElement>('main[data-home]');
+  expect([page?.dataset['searches'], window.__ifcKeys]).toEqual([searches, undefined]);
+  expect(document.querySelector<HTMLInputElement>('html > input')?.value).toBe(searches === 'true' ? words : undefined);
+  await act(async () => root.unmount());
+  expect(document.querySelector('html > input')).toBeNull();
+  root = createRoot(document.getElementById('root')!);
 });
 
 it('"Search" in the film is the search from the press on, and "Me" is the door for a visitor and the account for whoever has one', async () => {

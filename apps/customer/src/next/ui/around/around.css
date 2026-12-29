@@ -1,0 +1,467 @@
+/* The pages, and whatever moves. What stands there from the first moment is in `first.css`. */
+.ar-behind {
+  will-change: transform;
+  animation: ar-drifts 68s linear infinite;
+}
+/* As slow as a breath, and it begins where the first picture stands. */
+@keyframes ar-drifts {
+  25% {
+    transform: translate(14px, -5px) scale(1.03);
+    animation-timing-function: ease-in-out;
+  }
+  50% {
+    transform: translate(0, -9px) scale(1.03);
+  }
+  75% {
+    transform: translate(-14px, 5px) scale(1.03);
+    animation-timing-function: ease-in-out;
+  }
+  from,
+  to {
+    transform: scale(1.03);
+    animation-timing-function: ease-in-out;
+  }
+}
+.ar.comes {
+  animation: ar-comes 0.34s ease-out backwards;
+}
+@keyframes ar-comes {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A page */
+.ar-page {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1060px;
+  height: 722px;
+  padding: 10px 10px 14px;
+  transform: translate(-50%, -50%);
+}
+.ar-films {
+  position: relative;
+  width: 1040px;
+  height: 612px;
+  overflow: hidden;
+  border-radius: 12px;
+  /* On a slow line somebody can be here before the first picture is: the desk, not yet sharp. */
+  background: #060707 url('./behind.webp') center / cover no-repeat;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 0.75px rgba(255, 255, 255, 0.12);
+    pointer-events: none;
+  }
+}
+.ar-film {
+  position: absolute;
+  inset: 0;
+  /* Not quite nothing: a browser draws it beforehand then, so on a slow computer too it is there the moment it is shown. */
+  overflow: hidden;
+  transform-origin: 0 0;
+  opacity: 0.001;
+  will-change: opacity;
+  /* The one that goes stays whole until the one that comes says that it has covered it. */
+  &:is(.on, .under) {
+    z-index: 1;
+    opacity: 1;
+  }
+  &.on {
+    z-index: 2;
+  }
+  & :is(img, canvas, video) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transition: opacity 0.2s ease-out;
+  }
+  & .shown {
+    opacity: 1;
+  }
+  &:not(.on) :is(img, canvas, video) {
+    transition: none;
+  }
+}
+/* The keys in a film, by their names on this keyboard: drawn as the film draws its own. */
+.ar-keys {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  opacity: 0;
+  pointer-events: none;
+  &[hidden] {
+    display: none;
+  }
+  & i {
+    display: grid;
+    place-items: center;
+    font-style: normal;
+  }
+  /* The two caps of the film are pressed as one, about their middle. */
+  &.over {
+    width: 94px;
+    transform-origin: 0 0;
+    & i {
+      width: 44px;
+      height: 44px;
+      border: 1px solid rgba(214, 236, 226, 0.34);
+      border-radius: 10px;
+      background: linear-gradient(#2b322f, #1c2220);
+      font-size: 19px;
+      font-weight: 600;
+      color: #eef4f1;
+    }
+  }
+  &.pressed {
+    gap: 6px;
+    translate: -50% -50%;
+    & i {
+      min-width: 40px;
+      height: 40px;
+      padding: 0 12px;
+      border-radius: 10px;
+      font-size: 17px;
+      font-weight: 550;
+      color: #f4f7f5;
+      background: linear-gradient(180deg, #3e4643f2, #232927f2);
+      box-shadow:
+        inset 0 0.75px 0 #ffffff61,
+        inset 0 0 0 0.75px #ffffff29,
+        0 10px 26px #0009,
+        0 0 0 0.5px #000b;
+    }
+  }
+  &.field {
+    gap: 4px;
+    translate: -100% -50%;
+    & i {
+      min-width: 20px;
+      height: 20px;
+      padding: 0 4px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 480;
+      color: #e9eeec;
+      background: #ffffff08;
+      box-shadow:
+        inset 0 0 0 0.8px #ffffff23,
+        inset 0 0.7px #ffffff12;
+    }
+  }
+}
+.ar-bar {
+  position: relative;
+  height: 86px;
+}
+.ar-words {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  padding: 15px 8px 0 10px;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.14s ease-in,
+    visibility 0s 0.14s;
+  &.on {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.26s 0.12s ease-out;
+  }
+  & .says {
+    width: 276px;
+  }
+  & h1 {
+    margin-bottom: 4px;
+    font-size: 19px;
+    line-height: 24px;
+    font-weight: 600;
+    letter-spacing: -0.018em;
+  }
+  & p {
+    width: 236px;
+    color: #a6aeab;
+    white-space: pre-line;
+  }
+  /* Three steps or fewer: they need less, and the longer headlines stay on one line. */
+  &.few {
+    & .says {
+      width: 336px;
+    }
+    & p {
+      width: 296px;
+    }
+    & .ar-steps {
+      width: 498px;
+    }
+  }
+  /* Its steps have more to say than its headline: they get the room. */
+  &.told {
+    & .says {
+      width: 212px;
+    }
+    & p {
+      width: 204px;
+    }
+    & .ar-steps {
+      width: 622px;
+    }
+  }
+  /* No steps: the headline and its line have the whole width, up to the buttons. */
+  &.alone :is(.says, p) {
+    width: 780px;
+    white-space: normal;
+  }
+}
+/* While their real desk stands there: the way back to the examples, and the way on to it. */
+.ar-own {
+  display: flex;
+  gap: 16px;
+  margin-top: 4px;
+  & .ar-quiet {
+    padding: 2px 0;
+    font-size: 12.5px;
+  }
+  & .ar-quiet:last-child {
+    color: #f1f4f2 !important;
+  }
+}
+.summit.in-around {
+  cursor: pointer;
+}
+.ar-words.eases .ar-steps :is(b, span, u) {
+  transition: opacity 0.4s ease-out;
+}
+.ar-steps {
+  &[hidden] {
+    display: none;
+  }
+  display: flex;
+  gap: 14px;
+  width: 558px;
+  margin-inline-start: 6px;
+  & > button {
+    position: relative;
+    flex: 1;
+    height: 76px;
+    padding-top: 11px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    border-radius: 3px;
+  }
+  & > button::before,
+  & u {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 1.5px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.13);
+  }
+  & u {
+    background: #eaf3ee;
+    transform: scaleX(0);
+    transform-origin: 0 0;
+  }
+  & b {
+    display: block;
+    font-size: 14px;
+    line-height: 19px;
+    font-weight: 550;
+    letter-spacing: -0.01em;
+    opacity: 0.55;
+  }
+  & span {
+    display: block;
+    margin-top: 3px;
+    font-size: 12.5px;
+    line-height: 16.5px;
+    color: #a9b1ae;
+    text-wrap: balance;
+    opacity: 0;
+  }
+  /* Pressed, it plays: said to the hand that is on it. */
+  & svg {
+    position: absolute;
+    right: 0;
+    top: 14px;
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+  & > button:is(:hover, :focus-visible) :is(b, svg) {
+    opacity: 1 !important;
+  }
+}
+.ar-hands {
+  position: absolute;
+  top: 15px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  & .row {
+    display: flex;
+    align-items: center;
+    margin-top: 4px;
+  }
+  & .row .ar-quiet {
+    margin-right: 6px;
+    padding: 6px;
+  }
+  & .foot {
+    display: flex;
+    align-items: center;
+    margin: 6px 4px 0 0;
+  }
+  & .foot .ar-quiet {
+    margin-right: 12px;
+    padding: 3px 6px;
+    font-size: 12.5px;
+  }
+}
+.ar-hands .ar-button {
+  padding: 0 12px !important;
+}
+.ar-hands .ar-button > span {
+  display: block;
+  text-align: center;
+  /* Another word on it comes as the picture does. */
+  animation: ar-comes 0.26s ease-out;
+  /* As wide as its longest words on every page, so nothing beside it ever moves. */
+  &::after {
+    content: 'Open my desk';
+    display: block;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+}
+/* Above the window, like the title over a picture: nothing of the film is covered by it. */
+.ar-whose {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 16px;
+  color: #c3cbc7;
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.7);
+  opacity: 0;
+  transition: opacity 0.12s;
+  pointer-events: none;
+  &.on {
+    opacity: 1;
+    transition: opacity 0.3s 0.4s ease-out;
+  }
+}
+.ar:is(.leaves, [data-theirs]) .ar-whose {
+  opacity: 0;
+}
+/* What was said of the example is gone before their own desk comes. */
+.ar[data-ends] :is(.ar-whose, .ar-words.on) {
+  opacity: 0;
+  transition: opacity 0.12s ease-in;
+}
+/* Beside it, at the window's edge: where a film waits to be asked for. */
+.ar-again {
+  position: absolute;
+  right: 6px;
+  bottom: calc(100% + 1px);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px !important;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 550 !important;
+  transition:
+    opacity 0.24s,
+    background 0.12s;
+  &:hover {
+    background: rgba(255, 255, 255, 0.1) !important;
+  }
+}
+.ar-again[hidden],
+.ar:is(.leaves, [data-theirs]) .ar-again {
+  display: flex;
+  opacity: 0;
+  pointer-events: none;
+}
+.ar-dots {
+  display: flex;
+  gap: 7px;
+  & u {
+    width: 5px;
+    height: 5px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.2);
+    transition: background 0.2s;
+  }
+  & .on {
+    background: #fff;
+  }
+}
+.ar-aside {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* The desk takes its place: its words are gone before it moves. */
+.ar.leaves {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ar *,
+  .ar {
+    animation: none !important;
+    transition-duration: 0.01s !important;
+  }
+}
+/* One turns into the other while the window grows. */
+.ar-hello,
+.ar-page {
+  /* Not quite nothing, as with the films: it is drawn before it is needed. */
+  opacity: 0.001;
+  transition: opacity 0.13s ease-in;
+  &.on {
+    opacity: 1;
+    transition: opacity 0.3s 0.14s ease-out;
+  }
+}
+/* An answer in the finished picture, which can be asked for real. */
+.ar-answer {
+  position: absolute;
+  z-index: 2;
+  border-radius: 8px;
+  transition: box-shadow 0.14s;
+  &:is(:hover, :focus-visible) {
+    box-shadow:
+      inset 0 0 0 1px rgba(200, 232, 214, 0.55),
+      inset 0 0 40px rgba(200, 232, 214, 0.05) !important;
+  }
+  &:active {
+    box-shadow: inset 0 0 0 1px rgba(200, 232, 214, 0.3) !important;
+  }
+}
+/* What is reviewed there stands in the window, never half out of it. */
+.summit.in-around .window:is(.review, .drawer):not(.onOrder) {
+  margin-right: calc(var(--beside, 0px) + 14px);
+}
+/* The desk's line about what was just done would be cut by the window's edge, and its way back can't be pressed there. */
+.summit.in-around .deskSaid {
+  display: none;
+}
