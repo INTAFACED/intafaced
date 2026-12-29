@@ -1,4 +1,4 @@
-const NAME = 'dev3', PEOPLE = 2, MINUTES = 4, SECOND = 'laptop';
+const NAME = 's3', PEOPLE = 2, MINUTES = 3, SECOND = 'laptop';
 const PUB = `-----BEGIN PUBLIC KEY-----
 MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAmqigUVecGHaG30gngKwF
 TnCgQOLOtRNxxCgFhkCJlgPPjrFczPXqaRf09nsrV/mbHV6O+Aw3F/Zq7faRuaKX
@@ -10,10 +10,7 @@ tqq6eNi8XyJpgty6s3NqPnQsz2CCSG03LoCHOryWpaAQMXwgqFvA4iv5EB2BBJ8a
 36W/MRPx+qzm4PgKltZb9d6bqRbJPKbY4wWmcTP8eHKSU5n8ZsSLWHFDkvPcDeFj
 qSAVaIgLttv3AZg3rqzgTq3huk+OjA/8QCvJ4jN2SMPHAgMBAAE=
 -----END PUBLIC KEY-----`;
-const SPECS = [{"id":"d1","a":{"do":"stop","to":"0.93"},"fault":{"how":"drop"},"back":"stay"},
-{"id":"d2","a":{"do":"entry","side":"long","worth":311,"stop":"0.9"},"other":"two devices","back":"stay"},
-{"id":"d3","a":{"do":"close"},"world":"stop fires asleep","back":"stay"},
-{"id":"d4","a":{"do":"entry","side":"long","worth":290,"stop":"0.9"},"fault":{"how":"late question","ms":60000,"nth":2},"world":"stop passed while sending","back":"stay"}];
+const SPECS = [{"id":"s7","a":{"do":"entry","side":"long","worth":288,"stop":"0.9"},"fault":{"how":"late question","ms":60000,"nth":2},"world":"stop passed while sending","back":"stay"},{"id":"s8","a":{"do":"leverage","to":3},"fault":{"how":"cut"},"back":"reload"},{"id":"s9","a":{"do":"entry","side":"short","worth":288,"stop":"1.1"},"other":"two devices","lag":250,"back":"stay"},{"id":"s10","a":{"do":"entry","side":"long","worth":222,"limit":"0.95","stop":"0.85"},"back":"offline before"}];
 // One journey = one intention, one interruption, one way back, one look at the screen, and a person who acts only on what they read there.
 const fs = await import('node:fs'), crypto = await import('node:crypto'), zlib = await import('node:zlib');
 const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
@@ -68,6 +65,7 @@ const reviewed = async (p, a) => {
       else if (a.do === 'close') act = front.closeAll(p, m);
       else if (a.do === 'reverse') act = front.reverse(p, m);
       else if (a.do === 'stop') act = await front.anotherStop(p, m, String(a.to), a.target ? String(a.target) : undefined);
+      else if (a.do === 'target') act = await front.anotherStop(p, m, String(px(PRICES[a.coin] * (a.from === 'short' ? 1.12 : 0.88))), String(a.target));
       else if (a.do === 'cancel') act = front.cancel(p, String(a.price));
       else if (a.do === 'price') act = await front.anotherPrice(p, String(a.price), String(a.to));
       else if (a.do === 'leverage') act = await front.anotherLeverage(p, m, a.to);
@@ -125,7 +123,7 @@ const effect = (r, a, was) => { // what the lists on the desk say of it, in the 
   if (r.pos !== 'none' && !Array.isArray(r.pos)) return null; const m = a.coin + '-PERP'; const find = (x) => (Array.isArray(x.pos) ? x.pos : []).find((p) => p.market === m); const p = find(r), q = find(was); const o = (Array.isArray(r.ord) ? r.ord : []).filter((x) => x.market === m), o0 = (Array.isArray(was.ord) ? was.ord : []).filter((x) => x.market === m);
   if (a.do === 'entry') return a.limit ? o.some((x) => Number(x.price) === a.limit) && !o0.some((x) => Number(x.price) === a.limit) : Number(p?.size ?? 0) > Number(q?.size ?? 0);
   if (a.do === 'half') return Number(p?.size ?? 0) < Number(q?.size ?? 0); if (a.do === 'close') return !p; if (a.do === 'close all') return r.pos === 'none'; if (a.do === 'reverse') return !!p && !!q && p.side !== q.side;
-  if (a.do === 'stop') return Number(p?.stop) === a.to; if (a.do === 'cancel') return !o.some((x) => Number(x.price) === a.price); if (a.do === 'price') return o.some((x) => Number(x.price) === a.to); return null; };
+  if (a.do === 'stop') return Number(p?.stop) === a.to; if (a.do === 'target') return o.some((x) => Number(x.price) === a.target); if (a.do === 'cancel') return !o.some((x) => Number(x.price) === a.price); if (a.do === 'price') return o.some((x) => Number(x.price) === a.to); return null; };
 const quiet = async (p, most = 6000) => { let last = '', since = performance.now(); for (const end = performance.now() + most; performance.now() < end; await kit.wait(150)) { const x = await words(p); if (x !== last) { last = x; since = performance.now(); } else if (performance.now() - since > 900 && x) break; } return last; };
 /** The desk is looked at until its list is what the exchange holds, eight seconds at most. */
 const look = async (p, user, most = 8000) => { const t0 = performance.now(); let r, now; for (;;) { [r, now] = await Promise.all([rows(p), truthOf(user)]); const ok = same(r, now); if (ok || performance.now() - t0 > most) return { ms: Math.round(performance.now() - t0), ok, r, now }; await kit.wait(150); } };
@@ -157,7 +155,7 @@ const journey = async (me, s) => {
     if (s.fault) traps.push(await trap(p, s.fault));
     mk('press'); const pressed = yes(p).dblclick({ timeout: 4000 }).then(() => 'pressed', (e) => 'not pressable: ' + kit.why(e).split('\n')[0].slice(0, 100)); const pressed2 = p2 ? kit.wait(s.lag ?? 0).then(() => yes(p2).dblclick({ timeout: 4000 })).then(() => 'pressed', (e) => 'not pressable') : null;
     if (s.back === 'offline before') { await pressed; await kit.wait(1500); await net(p, false); mk('online'); }
-    if (s.fault) { rec.hit = await traps[0].there; if (s.world === 'stop passed while sending') { await mark(a.coin, px(PRICES[a.coin] * (a.side === 'short' ? 1.15 : 0.85))); await kit.wait(300); mk('price beyond the stop'); } await traps[0].go(); } else await kit.wait(s.gap ?? 0);
+    if (s.fault) { rec.hit = await traps[0].there; if (s.world === 'stop passed while sending') { await mark(a.coin, px(PRICES[a.coin] * (a.side === 'short' ? 1.15 : 0.85))); await kit.wait(300); mk('price beyond the stop'); await traps[0].go(); await kit.wait(900); await mark(a.coin, px(PRICES[a.coin] * (a.side === 'short' ? 1.151 : 0.849))); mk('next price'); await kit.wait(1500); } if (!/^late/.test(s.fault.how)) await traps[0].go(); else if (s.back === 'stay') { await kit.wait(2500); await traps[0].go(); } } else await kit.wait(s.gap ?? 0);
     rec.pressed = await pressed; if (p2) rec.pressed2 = await pressed2; mk('gone ' + s.back);
     if (s.back === 'reload') await p.reload().catch(() => {});
     else if (s.back === 'crash') { p.__dead = true; const c = await p.context().newCDPSession(p); c.send('Page.crash').catch(() => {}); await kit.wait(300); p.close().catch(() => {}); p = me.pg = await tab(w); await p.goto(`${kit.PUBLIC}/trade/futures?symbol=${a.coin}-PERP`); }
@@ -166,7 +164,8 @@ const journey = async (me, s) => {
     else if (s.back === 'back key') { await p.goBack().catch(() => {}); await kit.wait(500); await p.goForward().catch(() => {}); }
     else if (s.back === 'sleep') { await life(p, 'frozen'); await kit.wait(2500); await life(p, 'active'); }
     else if (s.back === 'offline') { await net(p, true); await kit.wait(2500); await net(p, false); }
-    mk('looks');
+    mk('looks'); if (s.fault && /^late/.test(s.fault.how)) await traps[0].go();
+    if (s.control === 'planted denial') await p.evaluate(() => { const d = document.createElement('p'); d.textContent = 'Your order has not been sent. You can send it again.'; document.body.prepend(d); });
     // First what the room says where they came back, before anything else is pressed.
     const text = await quiet(p, 7000); rec.sees = { at: Date.now(), path: new URL(p.url()).pathname, fresh: fresh(text, was).slice(0, 2500), believes: believes(fresh(text, was)) }; if (ROOM[s.back]) { rec.room = text.slice(0, 6000); rec.roomTruth = await truthOf(me.user); }
     if (rec.sees.believes === 'unsure') { for (let i = 0; i < 24 && believes(fresh(await words(p), was)) === 'unsure'; i++) await kit.wait(500); const x = fresh(await words(p), was); rec.later = { ms: Date.now() - rec.sees.at, fresh: x.slice(0, 2000), believes: believes(x) }; }
@@ -178,6 +177,7 @@ const journey = async (me, s) => {
     let thinks = all.includes('done') && !all.includes('not done') ? 'done' : all.includes('not done') && !all.includes('done') ? 'not done' : sees === null ? 'cannot tell' : sees ? 'done' : 'not done';
     rec.thinks = { all, sees, thinks };
     if (thinks === 'not done' && !s.world && !s.control) { const again = await plain(p, a).catch((e) => ({ sends: false, words: kit.why(e).slice(0, 300) })); rec.again = { ...again, words: String(again.words).slice(0, 600) }; await front.windowsAway(p).catch(() => {}); rec.last = await look(p, me.user); rec.count2 = await count(me.user); }
+    if (s.control === 'duplicate') { const again = await plain(p, a); rec.again = { ...again, words: String(again.words).slice(0, 400) }; await front.windowsAway(p).catch(() => {}); rec.last = await look(p, me.user); rec.count2 = await count(me.user); }
     if (s.world) { await mark(a.coin, PRICES[a.coin]); }
     rec.end = 'ok';
   } catch (e) { rec.end = 'broke: ' + kit.why(e).slice(0, 400); rec.screen = p && !p.isClosed() ? (await words(p)).slice(0, 1500) : null; if (p) { p.__dead = true; p.close().catch(() => {}); me.pg = null; } if (s.world) await mark(a.coin, PRICES[a.coin]).catch(() => {}); }
@@ -197,11 +197,11 @@ const moneyJourney = async (me, s) => {
     if (s.fault) tr = await trap(p, s.fault);
     if (s.back === 'offline before') await net(p, true);
     mk('press'); const h = holdOf(p, /^Hold to (withdraw|move)/); const pressed = h.click({ delay: 1300, timeout: 6000 }).then(() => 'pressed', (e) => 'not pressable: ' + kit.why(e).slice(0, 100));
-    rec.pressed = await pressed; if (s.fault) { rec.hit = await tr.there; await tr.go(); } else await kit.wait(s.gap ?? 0); mk('gone ' + s.back);
+    rec.pressed = await pressed; if (s.fault) { rec.hit = await tr.there; if (!/^late/.test(s.fault.how)) await tr.go(); else if (s.back === 'stay') { await kit.wait(2500); await tr.go(); } } else await kit.wait(s.gap ?? 0); mk('gone ' + s.back);
     if (s.back === 'offline before') { await kit.wait(1500); await net(p, false); }
     if (s.back === 'reload') await p.reload().catch(() => {}); else if (ROOM[s.back]) await p.goto(kit.PUBLIC + ROOM[s.back]); else if (s.back === 'sleep') { await life(p, 'frozen'); await kit.wait(2500); await life(p, 'active'); } else if (s.back === 'offline') { await net(p, true); await kit.wait(2500); await net(p, false); }
     else if (s.back === 'new tab') { q = await tab(w); await p.goto('about:blank'); await q.goto(kit.PUBLIC + '/money'); } else if (s.back === 'desk') await p.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
-    mk('looks'); const text = await quiet(q, 5000); const st = await truthOf(me.user); rec.sees = { at: Date.now(), path: new URL(q.url()).pathname, fresh: fresh(text, was).slice(0, 2600), room: text.slice(0, 5000), truth: st };
+    mk('looks'); if (tr) await tr.go(); const text = await quiet(q, 5000); const st = await truthOf(me.user); rec.sees = { at: Date.now(), path: new URL(q.url()).pathname, fresh: fresh(text, was).slice(0, 2600), room: text.slice(0, 5000), truth: st };
     // They look at Money for a while: what is on its way comes in about ten seconds.
     if (new URL(q.url()).pathname !== '/money') { await q.goto(kit.PUBLIC + '/money'); await settle(q); }
     const gone = (v) => Math.round(Number(rec.before.free) * 1e6 - Number(v.free) * 1e6) / 1e6; const wallet = (v) => (Number(v.usd) - Number(rec.before.usd)) / 1e6;
@@ -229,10 +229,10 @@ const phoneJourney = async (me, s) => {
     rec.review = String(await open()).slice(0, 900); const was = await words(p); const h = () => holdOf(p, /^Hold to (long|short|close|sell|buy)/i);
     if (s.world) { await life(p, 'frozen'); await mark(a.coin, px(PRICES[a.coin] * 0.87)); await kit.wait(700); await life(p, 'active'); mk('awake'); }
     if (s.back === 'offline before') await net(p, true); if (s.fault) tr = await trap(p, s.fault); mk('press');
-    rec.pressed = await h().click({ delay: 1300, timeout: 5000 }).then(() => 'pressed', (e) => 'not pressable: ' + kit.why(e).slice(0, 100)); if (s.fault) { rec.hit = await tr.there; await tr.go(); } else await kit.wait(s.gap ?? 0); mk('gone ' + s.back);
+    rec.pressed = await h().click({ delay: 1300, timeout: 5000 }).then(() => 'pressed', (e) => 'not pressable: ' + kit.why(e).slice(0, 100)); if (s.fault) { rec.hit = await tr.there; if (!/^late/.test(s.fault.how)) await tr.go(); else if (s.back === 'stay') { await kit.wait(2500); await tr.go(); } } else await kit.wait(s.gap ?? 0); mk('gone ' + s.back);
     if (s.back === 'offline before') { await kit.wait(1500); await net(p, false); }
     if (s.back === 'reload') await p.reload().catch(() => {}); else if (ROOM[s.back]) await p.goto(kit.PUBLIC + ROOM[s.back]); else if (s.back === 'sleep') { await life(p, 'frozen'); await kit.wait(2500); await life(p, 'active'); } else if (s.back === 'offline') { await net(p, true); await kit.wait(2500); await net(p, false); }
-    mk('looks'); const text = await quiet(p, 6000); rec.sees = { at: Date.now(), path: new URL(p.url()).pathname, fresh: fresh(text, was).slice(0, 2600), believes: believes(fresh(text, was)), truth: await truthOf(me.user) };
+    mk('looks'); if (tr) await tr.go(); const text = await quiet(p, 6000); rec.sees = { at: Date.now(), path: new URL(p.url()).pathname, fresh: fresh(text, was).slice(0, 2600), believes: believes(fresh(text, was)), truth: await truthOf(me.user) };
     if (rec.sees.believes === 'unsure') { for (let i = 0; i < 24 && believes(fresh(await words(p), was)) === 'unsure'; i++) await kit.wait(500); const x = fresh(await words(p), was); rec.later = { ms: Date.now() - rec.sees.at, fresh: x.slice(0, 2000), believes: believes(x) }; }
     rec.after = await page_(); rec.count1 = await count(me.user); const b0 = of(rec.before.now), g = rec.after.g; const sees = a.do === 'entry' ? g.size > b0.size : a.do === 'half' ? g.size < b0.size : !g.size; const b = (rec.later ?? rec.sees).believes;
     const thinks = b === 'done' ? 'done' : b === 'not done' ? 'not done' : sees ? 'done' : 'not done'; rec.thinks = { all: [b], sees, thinks };
