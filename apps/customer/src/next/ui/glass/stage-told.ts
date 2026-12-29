@@ -1701,7 +1701,7 @@ const rowOf = (plug: Plug, a: Asset) => known(plug.daily?.board?.read())?.rows[a
 /** Nobody knows what comes. What is usual is known. */
 function comes(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (
-    ((a || !asksAhead(t)) &&
+    ((a || !asksAhead(t) || /\b(costs?|charged?|commissions?|pay)\b/.test(t)) &&
       !/\bshould (i|we)\b|\bis (it|now|this) (a )?(good|bad|right|best)?\s*(time|moment|worth|safe|smart|too late|late)\b|\b(will|gonna|going to)\b|\bhow (high|low|far) (can|could|will|might)\b|\b(predict\w*|forecast|prediction|outlook|bottom(ed)?|worth (buying|it|getting)|good (buy|investment|entry)|(best|good|which|what)\b.*\bto (buy|invest in|sell|get)|buy or sell|bull(ish)?|bear(ish)?|where is .* (going|headed|heading)|next (week|month|year)|tomorrow)\b/.test(
         t,
       )) ||
