@@ -104,7 +104,9 @@ export function counter(
       !s.coinsUnread &&
       !s.coins.some((c) => baseOf(c.market) === base) &&
       COINS.test(figured.replace(SO_MANY, ' ')) &&
-      kindSaid(all, sentence, base) === 'coin'
+      kindSaid(all, sentence, base) === 'coin' &&
+      // "Half of Nvidia and all of my Link coins": the coins are the other one's, and are sold beside it.
+      !(shut!.includes(':') && lines.some((o) => o !== l && /^close (?:\S+ )*?\S+-USDC(?: |$)/.test(o)))
     )
       return { words: `You have no ${base} coins. Close the ${base} trade instead?`, next: [l] };
     // "A bit more of the ether trade, 80 dollars": of the trade, and no coins.

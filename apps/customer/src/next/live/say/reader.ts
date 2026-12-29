@@ -24,7 +24,21 @@ import { deedless, asSaid, sure } from './cover-sure';
 import { lost, missing } from './cover-missing';
 import { CAREFUL, COUNTS } from './cover-careful';
 import { LATELY } from './cover-lately';
-import { beside, boughtBack, farOff, grown, leftOver, looser, partLeft, rather, runsAt, sized, spare } from './cover-sized';
+import {
+  beside,
+  boughtBack,
+  eitherEnd,
+  farOff,
+  grown,
+  leftOver,
+  looser,
+  partLeft,
+  rather,
+  runsAt,
+  sized,
+  spare,
+  theRest,
+} from './cover-sized';
 import { whole } from './cover-answers';
 import { grounds, heldHow, HELD_HOW } from './cover-grounds';
 import { takenBack, theOneMeant, unmeant } from './cover-meant';
@@ -669,6 +683,8 @@ function talkedOnce(s: Mine, look: Look, all: readonly Market[], asTyped: string
         (x: string) => rather(s, all, x),
         (x: string) => runsAt(s, all, x),
         (x: string) => partLeft(s, all, x),
+        (x: string) => theRest(s, all, x),
+        (x: string) => eitherEnd(s, look, all, x),
         (x: string) => byName(s, all, x),
         (x: string) => many(s, all, x),
         (x: string) => chosen(s, look, all, x),

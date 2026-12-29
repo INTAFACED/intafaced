@@ -7,7 +7,7 @@ import { NAMES } from './cover-lists';
 import { saysBeside } from './cover-sized';
 import { compileSpokenNumbers } from './numbers-spoken';
 import { patterned } from './patterns';
-import { ONE, parse, text, ZERO, type Mine } from './seen';
+import { ONE, parse, round, text, ZERO, type Mine } from './seen';
 
 export interface Tally {
   readonly words: string;
@@ -81,7 +81,7 @@ const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`
     'giu',
   ),
   PARTED = w(
-    'split|spread|scale|verteil\\p{L}*|aufgeteilt|aufteilen|equal(?:ly)?|(?:gleiche|gleich große)n? (?:teile|orders?|aufträge)|in (?:zwei|drei|vier) teilen?|(?:into|in|over|across) (?:two|three|four|2|3|4) (?:\\p{L}+ )?(?:orders?|bids|buys|parts|steps|lots|tranches|entries)',
+    'across|between|zwischen|altogether|in total|total|zusammen|insgesamt|gesamt|split|spread|scale|verteil\\p{L}*|aufgeteilt|aufteilen|equal(?:ly)?|(?:gleiche|gleich große)n? (?:teile|orders?|aufträge)|in (?:zwei|drei|vier) teilen?|(?:into|in|over|across) (?:two|three|four|2|3|4) (?:\\p{L}+ )?(?:orders?|bids|buys|parts|steps|lots|tranches|entries)',
   ),
   EACH = w('each|apiece|je|jeweils|every|jede[rsnm]?|pro'),
   NOT_WAITING = w(
@@ -91,6 +91,43 @@ const w = (body: string): RegExp => patterned(`(?<!\\p{L})(?:${body})(?!\\p{L})`
     `(?<!\\p{L})(?<!(?:keep|leave|lass|lasse|behalt|behalte|hold|not|nicht) )(?:the|die|my|meine|den|all|alle) (?:others|rest|(?:other|anderen|übrigen|restlichen) (?:longs|shorts|trades|positions|positionen|ones|two|three|four|five|zwei|drei|vier|fünf)|(?:anderen|übrigen|restlichen)(?! (?:long|short|trade|position)(?!\\p{L})))(?! (?:one|can|could|may|stays?|bleib\\p{L}*|lauf\\p{L}*|läuft|alone|open|offen|running|behalten|stehen|untouched|in ruhe|darf|dürfen|sollen? (?:bleiben|laufen)))(?!\\p{L})`,
     'iu',
   ),
+  BUT_SOME = w(
+    `(?:but(?: for)?|except(?: for)?|apart from|bis auf|außer|minus) (?:(?:the|my|die|meine) )?(?:last |letzten )?(one|eine?n?|\\d+(?:[.,]\\d+)?)(?! ?(?:%|percent|prozent|x|dollars?|bucks|\\$)|[\\d.,])(?! (?:long|short|trade|position|that|which|with|who|die|mit|having))`,
+  ),
+  MY_ORDER = w(
+    '(?:my|the|mein(?:e[nmrs]?)?|de[nmr]) (?:\\p{L}+[- ]){0,2}?(?:orders?|bids?|(?:(?:ver)?kaufs?-?)?auftrag|auftrags?|kauforders?|kaufaufträge)(?! (?:book|size))',
+  ),
+  THE_REMAINS = w('rest|remainder|remaining|restlichen?|übrigen?|others?|anderen?'),
+  ENDS_ON = w(
+    `(?:good|valid|open|leave it|keep it|lasting|expir\\p{L}*|gültig|offen|läuft ab|gilt)(?: (?:only|nur|order|on|am|in))* ?(?:till|until|til|for|through|bis|für)? (?:the |end of |ende |den |zum |diesen? |this |next |nächsten? |\\d+ |one |eine[nr]? |a )*(?:today|tonight|tomorrow|mondays?|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|week|month|day|days|hours?|midnight|heute|morgen|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|wochenende|woche|monat|tage?|stunden?|mitternacht)|(?:only |nur )(?:for |für )(?:today|heute|this week|diese woche)|day order|gtd`,
+  ),
+  ONLY_SO = w(
+    '(?:only|just|nur(?: noch)?) (?:want|need|hold|have|keep|will|möchte|brauche|halten|haben) (?:to (?:have|hold|keep) )?\\$?\\d|(?:want|will|möchte|need|brauche) (?:only|just|nur(?: noch)?) \\$?\\d[^,;]* (?:in|on|haben|halten)',
+  ),
+  NO_SLOT = w(
+    '(?:nee?|no|nein|halt|wait|oh|ah),? stopp?|(?:take|remove|drop|kill|cancel|scrap|lift|nimm|lösch\\p{L}*) (?:\\p{L}+ ){0,3}(?:stopp?|sl|target|tp)|(?:stopp?|sl|target|tp) (?:off|away|weg|raus)|(?:no|without|with no|ohne|kein(?:en)?|skip the|forget the) (?:\\p{L}+ ){0,2}?(?:stopp?|sl|target|tp|take ?profit|kursziel)|(?:can[’\\x27]?t|won[’\\x27]?t|don[’\\x27]?t|didn[’\\x27]?t) stop|stop (?:\\p{L}+ing|the)|has (?:a|no) stop|(?:have|got|had) (?:a |no )?stops?|mit stopp?|mein(?:e[nmrs]?)? stopp?',
+  ),
+  ORDER_SIZED = w(
+    `(?:double|halve|half|halbier\\p{L}*|verdop\\p{L}*|cut|shrink|reduce|verkleiner\\p{L}*) (?:my |the |mein(?:e[nmrs]?)? |de[nmr] |die )?(?:${NAMES}[- ]?)?(?:(?:buy|sell|limit)[- ])?(?:orders?|bids?|auftr[aä]g\\p{L}*|kauforders?)`,
+  ),
+  LEFT_IN = w(
+    '(?:only|just|nur) (?:\\p{L}+ ){0,2}?(?:profits?|gains?|gewinne?)|(?:leave|keep|let|lass\\p{L}*|behalt\\p{L}*) (?:\\p{L}+ ){0,3}?(?:position|trade|rest|it|long|short|run|running|laufen|drin|offen|stehen|einsatz|stake)|(?:position|trade|rest) (?:\\p{L}+ ){0,2}?(?:läuft|laufen|bleibt|stays?|lassen|behalten)',
+  ),
+  IN_PLACE_OF = patterned('(?<!\\p{L})(?:statt|anstatt|instead of|rather than) (?:at |bei |für |for )?\\$?(\\d+(?:\\.\\d+)?)', 'giu'),
+  ONLY_PART = w(
+    '(?:only|just|nur) (?:with |mit |for |für )?\\$?\\d[\\d.,]*(?! ?(?:x|fach))|(?:half|hälfte|a third|a quarter|\\d+ ?(?:%|percent|prozent)) of',
+  ),
+  BACK_IN = w(
+    '(?:wieder|zurück|nochmal|erneut) (?:rein|einsteigen|kaufen|reingehen|einkaufen|long|short)|back in(?: again)?|re-?enter|re-?buy|buy (?:it|them) back|zurückkaufen',
+  ),
+  FOR_THAT = w('(?:for|to pay for|to fund|to cover) (?:it|that|this)|dafür|aus dem [^,;]{0,20}verkauf|from the [^,;]{0,20}sale'),
+  THERE = w(
+    '(?:sell|close|take|out|off|verkauf\\p{L}*|schließ\\p{L}*|raus|zu) (?:[^,;]{0,24} )?(?:there|at that (?:price|level|point)|at this (?:price|level)|dort|da|zu dem (?:preis|kurs)|bei dem (?:preis|kurs))|(?:there|dort|da) (?:[^,;]{0,24} )?(?:raus|zu|verkaufen|schließen|sell|close|out)',
+  ),
+  MAKE_IT = w(
+    `(?:make|keep|get|protect|secure|cover|mach\\p{L}*|halt\\p{L}*|sicher\\p{L}*|schütz\\p{L}*) (?:my|the|mein(?:e[nmrs]?)?|de[nmr]|die) ${NAMES}(?:[- ](?:long|short|trade|position|bet))?`,
+  ),
+  MORE = w('more|mehr|add|bigger|larger|double|twice|triple|größer|doppelt|dreifach|another|noch|nochmal|again|size|half|hälfte'),
   TWICE = w('double|twice|doppelt\\p{L}*|verdoppel\\p{L}*|two times|zweifach\\p{L}*');
 
 /** How many a list of closings comes to, "everything except" worked out; all of them can be one too many or few where coins are among them. */
@@ -98,6 +135,51 @@ const endsFor = (s: Mine, ends: readonly string[]): readonly number[] => {
   const except = ends.length === 1 ? /^close (?:[\d.]+% of )?everything(?: except (.+))?$/.exec(ends[0]!) : null;
   if (ends.length === 1 && ends[0] === 'cancel all') return [s.orders.length];
   return [except ? s.pos.length - (except[1]?.split(' ').length ?? 0) : ends.length];
+};
+
+/** What a clause begins with, and what has to stand in the order for it. */
+const DEEDS: readonly (readonly [RegExp, RegExp, string])[] = [
+    [/^(?:double|halve|verdop\p{L}*|halbier\p{L}*)(?!\p{L})/iu, /size |exactly |%|\$|\d+x|ounces|shares/, 'double or halve'],
+    [/^(?:cancel|delete|scrap|storn\p{L}*|lösch\p{L}*)(?!\p{L})/iu, /cancel|none|close|stop|target/, 'cancel'],
+    [/^(?:flip|reverse|drehe?)(?!\p{L})(?!.*(?:hebel|leverage))/iu, /flip|close|long|short/, 'turn round'],
+    [/^(?:close|exit|flatten|schließ\p{L}*)(?!\p{L})/iu, /close|flip|stop|target|cancel/, 'close'],
+    [/^(?:buy|kauf\p{L}*)(?!\p{L})/iu, /buy|long|short|close|flip|move|size|rises|falls/, 'buy'],
+    [/^(?:sell|dump|verkauf\p{L}*)(?!\p{L})/iu, /close|short|sell|stop|target|flip|move|size|cancel|everything|rises|falls/, 'sell'],
+  ],
+  TAKEN =
+    /(?<!\p{L})(?:instead|actually|scratch|wait|warte|doch|lieber|stattdessen|quatsch|sorry|nein|nah|no|nope|meant|meine|not|don[’']?t|nicht|forget|vergiss|rather|statt)(?!\p{L})/iu,
+  CLAUSE = /[,;.!?](?!\d)|(?<!\p{L})(?:and|und|then|dann|also|plus)(?!\p{L})/iu,
+  SOFT = /^(?:\s|(?:please|bitte|now|jetzt|just|mal|afterwards|danach|auch|again|to)(?!\p{L}))+/iu;
+/** A clause that begins with something to do, and nothing in the order does it. */
+const undone = (sentence: string, lines: readonly string[]): string | undefined => {
+  // What was taken back needn't be there.
+  if (TAKEN.test(sentence)) return undefined;
+  const all = lines.join(' & ');
+  return sentence
+    .split(CLAUSE)
+    .map((one) => one.replace(SOFT, ''))
+    .flatMap((one) =>
+      DEEDS.filter(
+        ([says, there]) => says.test(one) && !there.test(all) && !all.toLowerCase().includes(says.exec(one)![0].toLowerCase()),
+      ).map(([, , name]) => name),
+    )[0];
+};
+const SELLING = /^(?:sell|dump|offload|close|verkauf)/iu,
+  EITHER_WAY = patterned(
+    '(?<!\\p{L})(?:sell(?:ing)?|dump|offload|close|verkauf\\p{L}*|buy(?:ing)?|kauf\\p{L}*|hol\\p{L}*|get|grab|put|add|into|in|for|für|to|with|mit|gegen|on|auf|long|short|then|dann|take|nimm|want|möchte)(?!\\p{L})',
+    'giu',
+  );
+const PART_WORD = patterned(
+  '(?<!\\p{L})(?:half|hälfte|halb\\p{L}*|third|drittel|quarter|viertel|\\d+ ?(?:%|percent|prozent))(?!\\p{L})',
+  'giu',
+);
+/** The parts of one thing come to exactly what they have of it. */
+const worksOut = (s: Mine, parts: readonly { much: string; of: string }[]): boolean => {
+  const of = parts[0]?.of,
+    has = s.pos.find((p) => p.market === of)?.size ?? s.coins.find((c) => c.market === of)?.amount;
+  return (
+    parts.every((x) => x.of === of && x.much.startsWith('exactly ')) && has === parts.reduce((sum, x) => sum + parse(x.much.slice(8)), ZERO)
+  );
 };
 
 export function tallied(s: Mine, all: readonly Market[], sentence: string, lines: readonly string[]): Tally | null {
@@ -326,6 +408,125 @@ export function tallied(s: Mine, all: readonly Market[], sentence: string, lines
     )
   )
     return { words: `${apiece[1]!} coins of each, or $${apiece[1]!} each?` };
+  // "Sell the Hype coins except two": two of them stay, and all of them would go.
+  const stays = BUT_SOME.exec(figures)?.[1];
+  if (stays && ends.some((l) => /^close \S+(?: at [\d.]+)?$/.test(l) || l.startsWith(`close exactly ${stays.replace(',', '.')} `)))
+    return { words: 'How many should stay, and of which?' };
+  // A stop or a target was spoken of, and none stands there.
+  const slot =
+    lines.length && !TAKEN.test(sentence)
+      ? /(?<!\p{L})(?:(?<s>stopp?|sl|stop ?loss)|(?<t>target|tp|take ?profit|kursziel))(?!\p{L})/iu.exec(sentence)?.groups
+      : undefined;
+  if (
+    slot &&
+    !NO_SLOT.test(sentence) &&
+    !lines.some((l) => /(?:^| )(?:stop|target|entry|protect|risk|at|to|hits|sl|tp|ziel|stopp)(?=[ ,.:]|$)|^if /i.test(l))
+  )
+    return { words: `Where should the ${slot['s'] ? 'stop' : 'target'} be?` };
+  // "I only want 0.02 Bitcoin in that long": how many are to be there, and no more of them.
+  const asMany = lines.map((l) => /^(?:buy|long|short) (?:exactly |\S+ \$)([\d.]+)(?: (\S+))?/.exec(l)).find((x) => x);
+  if (asMany && ONLY_SO.test(figures) && [...s.pos, ...s.coins].some((x) => lines.some((l) => l.includes(x.market))))
+    return { words: `${asMany[1]!} in all, or ${asMany[1]!} more?` };
+  // "Good till Friday", "only for today": an order here waits until it is cancelled, and that has to be said.
+  if (lines.some((l) => /^(?:buy|long|short|close|move|size) .* (?:at|to) [\d.]+/.test(l)) && ENDS_ON.test(sentence))
+    return {
+      words: 'An order here waits until it fills or you cancel it. It can’t end by itself. All right like that?',
+      next: lines.slice(0, 4),
+    };
+  // "A target of 80 for Hype and sell half there": there, and not now.
+  const level = lines.flatMap((l) => / (?:target|stop|at) ([\d.]+)$/.exec(l)?.[1] ?? [])[0],
+    atOnce = lines.find((l) => /^close (?:[\d.]+% |exactly [\d.]+ |\$[\d.]+ )?\S+$/.test(l));
+  if (level && atOnce && THERE.test(sentence))
+    return { words: `Now, or once the price is at ${level}?`, next: [`${atOnce} at ${level}`, atOnce] };
+  // "Double my Link order and move it to 6.80": both of them, or none.
+  const left = lines.length ? undone(sentence, lines) : undefined;
+  if (left) return { words: `What should I ${left}? Say it on its own.`, next: lines.slice(0, 4) };
+  // "Five at 80 and the rest at 90": the rest is seldom as many again.
+  const parts = lines.flatMap((l) => {
+    const m = /^close (exactly [\d.]+|[\d.]+%|\$[\d.]+) (\S+)/.exec(l);
+    return m ? [{ much: m[1]!, of: m[2]! }] : [];
+  });
+  if (
+    THE_REMAINS.test(sentence) &&
+    !worksOut(s, parts) &&
+    parts.some((a, i) => a.much !== '50%' && parts.some((b, j) => j > i && b.of === a.of && b.much === a.much))
+  )
+    return { words: 'How much is the rest? Say it as a number.' };
+  // "Half of the long and all of the coins": the half belongs to one of them.
+  const shares = lines.flatMap((l) => /^close ([\d.]+)% /.exec(l)?.[1] ?? []);
+  if (
+    shares.length > 1 &&
+    new Set(shares).size === 1 &&
+    [...sentence.matchAll(PART_WORD)].length === 1 &&
+    w('all(?: of)? (?:the|my)|whole|entire(?:ly)?|ganze[nrs]?|komplett\\p{L}*|alle').test(
+      /(?:,| and | und )(.*)$/iu.exec(sentence)?.[1] ?? '',
+    )
+  )
+    return { words: 'How much of each? Say it once for each of them.' };
+  // "Everything of Tesla, the order too": and the trade there is.
+  const only = lines.length && lines.every((l) => l.startsWith('cancel ')) ? s.pos.find((p) => lines.some((l) => l.includes(baseOf(p.market)))) : undefined; // prettier-ignore
+  if (only && w('alles|everything').test(sentence))
+    return { words: `Your ${baseOf(only.market)} trade as well, or only the order?`, next: [...lines, `close ${only.market}`].slice(0, 4) };
+  // "Sell 100 of Hype and 100 of Link", and Link would be bought.
+  for (const l of lines) {
+    const base = /^buy (?:exactly [\d.]+ )?(\S+)-USDC/.exec(l)?.[1],
+      m = base && all.find((k) => k.base === base),
+      at = m ? Math.max(...[m.base, m.name ?? m.base].map((n) => figures.toLowerCase().lastIndexOf(n.toLowerCase()))) : -1;
+    if (at <= 0) continue;
+    const before = figures.slice(0, at),
+      verb = [...before.matchAll(EITHER_WAY)].at(-1)?.[0];
+    if (verb && SELLING.test(verb) && /(?:\d|\$|dollars?|bucks|of|worth|and|und|von) (?:my |the )?$/iu.test(before))
+      return { words: `Sell ${base!} too, or buy it?` };
+  }
+  // "Halve my Tesla order": the order, and nothing of the trade.
+  if (ORDER_SIZED.test(sentence) && lines.length && !lines.some((l) => l.startsWith('size ')))
+    return { words: 'The order that waits, or the trade? Say what should happen with it.' };
+  // "Cash out the Bitcoin profit and leave the position": what it has made, and the rest stays.
+  const wholly = /^close (\S+)$/.exec(one)?.[1];
+  if (wholly && w('profits?|gains?|gewinne?|winnings').test(sentence) && LEFT_IN.test(sentence)) {
+    const made = s.pos.find((p) => p.market === wholly)?.profit;
+    return {
+      words: `All of ${baseOf(wholly)}, or only what it has made?`,
+      next: [...(made && made > ZERO ? [`close $${text(round(made, 2))} ${wholly}`] : []), one],
+    };
+  }
+  // "Hype sell at 80 instead of 78, 5 of them": the one at 78 goes there, and no second one beside it.
+  const was = [...figures.matchAll(IN_PLACE_OF)].map((m) => parse(m[1]!)),
+    waiting = s.orders.find((o) => o.price && was.includes(parse(o.price)));
+  if (waiting && lines.length && !lines.some((l) => /^(?:move|size|cancel) /.test(l)))
+    return { words: `Your order for ${baseOf(waiting.market)} at ${text(parse(waiting.price!))}: what should it be now?` };
+  // "A hundred on Bitcoin long and close the old one": it is one trade, so closing it takes the new part along.
+  for (const [i, l] of lines.entries()) {
+    const id = /^(?:long|short) .*?(\S+-PERP)/.exec(l)?.[1];
+    if (id && s.pos.some((p) => p.market === id) && lines.slice(i + 1).includes(`close ${id}`))
+      return { words: `That would close all of ${baseOf(id)}, the new part too. Close it first?`, next: [`close ${id}`] };
+  }
+  // "Turn Bitcoin round, but only 0.02 of it": a turn takes all of it.
+  if (/^flip \S+$/.test(one) && ONLY_PART.test(figures))
+    return { words: 'Turning round takes all of it. All right like that?', next: [one] };
+  // "Out of Bitcoin, and back in at 47,000": the way back in has to stand there too.
+  if (
+    lines.length &&
+    BACK_IN.test(sentence) &&
+    !w('(?:before|bevor|until|ehe) (?:i|we|ich|wir)').test(sentence) &&
+    !lines.some((l) => /^(?:buy|long|short|flip) /.test(l))
+  )
+    return { words: 'Close it now, and how much should go back in, at which price? Say it one after the other.' };
+  // "200 of Cardano, sell Link for it": as much of it as that takes, or all of it?
+  const pays = lines.length > 1 ? lines.find((l) => /^close \S+-USDC$/.test(l)) : undefined,
+    costs = pays && lines.map((l) => /^buy \S+ \$([\d.]+)$/.exec(l)?.[1]).find((x) => x);
+  if (pays && costs && FOR_THAT.test(sentence) && figures.includes(costs))
+    return {
+      words: `Sell all of your ${baseOf(pays.slice(6))}, or $${costs} of it?`,
+      next: [`close $${costs} ${pays.slice(6)}`, pays],
+    };
+  // "Double my Bitcoin order": the one that waits, and no more of the trade.
+  const bigger = lines.find((l) => /^(?:buy|long|short) /.test(l) && !/ at [\d.]+/.test(l));
+  if (bigger && s.orders.length && MY_ORDER.test(sentence) && !lines.some((l) => /^(?:cancel|move|size) /.test(l)))
+    return { words: 'The order that waits, or the trade? Say what should happen with it.' };
+  // "Make my Ether short bulletproof": the trade they have, and nothing says that more of it is wanted.
+  if (bigger && MAKE_IT.test(sentence) && !/\d/.test(figures) && !MORE.test(sentence) && s.pos.some((p) => bigger.includes(p.market)))
+    return { words: 'What should change about that trade: its stop, its target, its size?' };
   // "Leave a quarter, close the rest": a part was said, and all of it would go.
   const entire = /^close (\S+)$/.exec(one)?.[1];
   if (entire && entire !== 'everything' && A_PART.test(sentence)) return { words: `How much of ${baseOf(entire)}?` };
@@ -347,20 +548,27 @@ export function tallied(s: Mine, all: readonly Market[], sentence: string, lines
   if (both && lines.some((l) => /^buy \S+-USDC /.test(l)))
     return { words: `Say it once for each of them, with “${/^sho/i.test(both[1]!) ? 'short' : 'long'}” beside each name.` };
   // "Buy another 0.01 at 47,000", with the coins and the trade: more of which?
-  const again = /^buy (?:exactly ([\d.]+) )?(\S+)-USDC(?: \$([\d.]+))?(.*)$/.exec(one);
+  const again = lines.map((l) => /^buy (?:exactly ([\d.]+) )?(\S+)-USDC(?: \$([\d.]+))?(.*)$/.exec(l)).find((x) => x);
   if (
     again &&
     w('another|more|mehr|noch|nochmal|weitere').test(sentence) &&
     !w('coins?|spot|münzen?|tokens?|real|actual|echte\\p{L}*|richtige\\p{L}*').test(sentence) &&
-    s.coins.some((c) => c.market === `${again[2]!}-USDC` && c.amount > ZERO) &&
     s.pos.some((p) => p.market === `${again[2]!}-PERP`)
   )
     return {
-      words: `More ${again[2]!} coins, or more of the trade?`,
-      next: [
-        one,
-        one.replace(/^buy /, s.pos.find((p) => p.market === `${again[2]!}-PERP`)!.dir === 1 ? 'long ' : 'short ').replace('-USDC', '-PERP'),
-      ],
+      words: s.coins.some((c) => c.market === `${again[2]!}-USDC` && c.amount > ZERO)
+        ? `More ${again[2]!} coins, or more of the trade?`
+        : `More of your ${again[2]!} trade, or the coin itself?`,
+      ...(one
+        ? {
+            next: [
+              one,
+              one
+                .replace(/^buy /, s.pos.find((p) => p.market === `${again[2]!}-PERP`)!.dir === 1 ? 'long ' : 'short ')
+                .replace('-USDC', '-PERP'),
+            ],
+          }
+        : {}),
     };
   // "Stop Ether at 1640, 1700 for Sol": nothing here says buy, so the second figure is a stop too.
   if (lines.some((l) => /^\S+ (?:stop|target) [\d.]+$/.test(l)) && lines.some((l) => /^(?:buy|long|short) /.test(l)) && !OPENS.test(sentence))

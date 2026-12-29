@@ -117,9 +117,11 @@ export function boughtBack(s: Mine, all: readonly Market[], sentence: string): s
 const REST = '(?:shares?|coins?|aktien?|münzen|stück|units?|contracts?|ounces?|barrels?|unzen?)',
   SO_MANY = `(?<n>one|eine?n?|\\d[\\d.,]*\\d|\\d) (?:${REST} )?(?:of )?(?:my |the |meiner? )?${X}(?:[- ]${REST})?`,
   SOLD = '(?:sell|close|dump|shut|exit|cash out|get rid of|offload|verkauf(?:e|en)?|schließ(?:e|en)?|mach(?:e)?|weg mit)',
+  LESS = '(?:but(?: for)?|except(?: for)?|apart from|bis auf|außer|minus)',
   LEFT_OVER: readonly RegExp[] = [
     `${FRONT}(?:keep|hold|leave|behalt(?:e)?|lass(?:e)?) ${ONLY}${SO_MANY},? (?:(?:and|und|but|aber) )?(?:${SOLD} )?(?:(?:the|den|der|die) )?(?:rest|others?|remainder)(?: (?:weg|goes|can go|kann weg|raus|zu|verkaufen|schließen|sell))?${BACK}`,
     `${FRONT}(?:${SOLD} )?(?:all|everything|alle?s?) (?:but|except(?: for)?|bis auf|außer) ${SO_MANY}(?: (?:verkaufen|weg|schließen))?${BACK}`,
+    `${FRONT}${SOLD} (?:(?:all|alle?) )?(?:of )?(?:(?:my|the|meine[nr]?|die|den) )?${X}(?:[- ](?:${REST}|trade|position|long|short))? ${LESS} (?<n>one|eine?n?|zwei|\\d[\\d.,]*\\d|\\d)(?: (?:${REST}|of (?:them|those)|davon))?(?: (?:verkaufen|weg|schließen))?${BACK}`,
     `${FRONT}(?:i |ich )?(?:only want to|just want to|only|will|möchte|want to)? ?(?:only |just |nur (?:noch )?)?(?:hold|keep|have|own|behalten|halten|haben) ${ONLY}${SO_MANY}${BACK}`,
     `${FRONT}(?:ich )?(?:nur(?: noch)?) ${SO_MANY} (?:behalten|halten|haben)${BACK}`,
   ].map((one) => patterned(one, 'iu'));
@@ -127,7 +129,13 @@ export function leftOver(s: Mine, all: readonly Market[], sentence: string): str
   if (sentence.length > 120 || s.unread || s.coinsUnread) return sentence;
   const said = compileSpokenNumbers(sentence),
     g = LEFT_OVER.map((one) => one.exec(said)?.groups).find((x) => x);
-  if (!g || !/(?<!\p{L})(?:only|just|nur|all|alles?|everything|rest|others?|remainder)(?!\p{L})/iu.test(said)) return sentence;
+  if (
+    !g ||
+    !/(?<!\p{L})(?:only|just|nur|all|alles?|everything|rest|others?|remainder|but|except|apart from|bis auf|außer|minus)(?!\p{L})/iu.test(
+      said,
+    )
+  )
+    return sentence;
   const base = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
     ids = new Set(take(`my ${g['x']!}`, all).coins.flatMap((c) => c.ms.map((m) => base(m.id)))),
     // Which of the two it is, where they have both, is in the words.
@@ -323,12 +331,76 @@ export function partLeft(s: Mine, all: readonly Market[], sentence: string): str
     left = of ? null : BigInt(g['n'] ?? '0'),
     share = of === 3n ? '66.67' : String(of ? 100n - 100n / of : 100n - left!),
     name = g['x'] ?? g['y'],
-    ids = name ? new Set(take(name, all).coins.flatMap((c) => c.ms.map((m) => plainBase(m.id)))) : null,
+    ids = name ? new Set(take(`my ${name}`, all).coins.flatMap((c) => c.ms.map((m) => plainBase(m.id)))) : null,
     p = ids ? s.pos.find((one) => ids.has(plainBase(one.market))) : s.pos.length === 1 ? s.pos[0] : undefined,
     c = ids ? s.coins.find((one) => ids.has(plainBase(one.market)) && one.amount > ZERO) : undefined;
   if (left === 0n || (!p && !c)) return sentence;
   if (p && c && !g['k']) return `close ${share}% of ${plainBase(p.market)}`;
   return p ? `close ${share}% of my ${plainBase(p.market)} trade` : `sell ${share}% of my ${plainBase(c!.market)} coins`;
+}
+
+/** "Sell five Hype coins at 80 and the rest at 90": the rest is what is left of all there are, worked out here and never the same number twice. */
+const SO_MUCH = (n: string): string =>
+    `(?:(?:an? |ein |die |one )?(?<f${n}>quarter|viertel|third|drittel|half|hälfte|fifth|fünftel)|(?<p${n}>\\d{1,2}) ?(?:%|percent|prozent)|(?<n${n}>\\d[\\d.,]*))`,
+  WHERE = (n: string): string =>
+    `(?:(?:at|for|bei|zu|für) \\$?(?<l${n}>\\d[\\d.,]*\\d|\\d)(?: ?(?:dollars?|bucks))?|(?<j${n}>now|jetzt|sofort|at market))`,
+  REMAINS = patterned(
+    `^(?:please |bitte )?${GO} ${SO_MUCH('1')} (?:(?:of|von|vom) )?${MINE}(?<x>${NAMES})(?<k>[- ](?:coins?|münzen|shares?|aktien?|trade|position|long|short))? ${WHERE('1')}(?:,? (?:(?:and|und) )?(?:(?:another|noch) )?${SO_MUCH('2')} ${WHERE('2')})?,? (?:(?:and|und|then|dann) )*${THE_REST} ${WHERE('3')}[\\s.!]*$`,
+    'iu',
+  );
+export function theRest(s: Mine, all: readonly Market[], sentence: string): string {
+  if (sentence.length > 130 || s.unread || s.coinsUnread) return sentence;
+  const g = REMAINS.exec(compileSpokenNumbers(sentence))?.groups;
+  if (!g) return sentence;
+  const ids = new Set(take(`my ${g['x']!}`, all).coins.flatMap((c) => c.ms.map((m) => plainBase(m.id)))),
+    asCoins = /coin|münze/iu.test(g['k'] ?? ''),
+    asTrade = /trade|position|long|short/iu.test(g['k'] ?? ''),
+    p = asCoins ? undefined : s.pos.find((one) => ids.has(plainBase(one.market))),
+    c = asTrade ? undefined : s.coins.find((one) => ids.has(plainBase(one.market)) && one.amount > ZERO),
+    has = p && !c ? p.size : c && !p ? c.amount : null;
+  // Both of the same name: then it is asked which.
+  if (has === null) return sentence;
+  const part = (n: string): bigint | null => {
+    const f = PART[(g[`f${n}`] ?? '').toLowerCase()],
+      share = g[`p${n}`],
+      many = g[`n${n}`];
+    // Rounded down, so that the parts never come to more than there is.
+    return f ? has / f : share ? (has * BigInt(share)) / 100n : many ? parse(many.replace(/[.,]$/, '').replace(',', '.')) : null;
+  };
+  const one = part('1'),
+    two = part('2'),
+    left = has - (one ?? ZERO) - (two ?? ZERO);
+  // Half now and the rest later is read as it stands.
+  if (!one || left <= ZERO || (!two && !g['n1'])) return sentence;
+  const name = `my ${plainBase((p ?? c)!.market)} ${p ? 'trade' : 'coins'}`,
+    say = (much: bigint, n: string): string => `close ${text(much)} of ${name}${g[`l${n}`] ? ` at ${g[`l${n}`]!}` : ' now'}`;
+  return [say(one, '1'), ...(two ? [say(two, '2')] : []), say(left, '3')].join(' and ');
+}
+
+/** "Get out of Nvidia at 155 or if it drops to 135": the one is the target and the other the stop, and which is which the side of the trade says. */
+const EITHER_END = patterned(
+  `^(?:please |bitte )?(?:(?:get (?:me )?out of|exit|close|sell|schließ(?:e)?|raus aus) ${MINE}(?<x>${NAMES})(?<k>${SORT})|${MINE}(?<y>${NAMES})(?<k2>${SORT})[:,]? (?:raus|zu|out|exit|close)) (?:at|bei|wenn|if it (?:hits|reaches)) \\$?(?<a>\\d[\\d.,]*),? (?:or|oder|and|und) (?:(?:at|bei|if it (?:falls|drops|goes|rises|climbs|gets)(?: back)?(?: up| down)? to|when it (?:falls|drops|goes|rises|climbs|gets)(?: back)?(?: up| down)? to) )?\\$?(?<b>\\d[\\d.,]*)[\\s.!]*$`,
+  'iu',
+);
+export function eitherEnd(s: Mine, look: Look, all: readonly Market[], sentence: string): string {
+  const g = sentence.length > 110 || s.unread || s.coinsUnread ? undefined : EITHER_END.exec(compileSpokenNumbers(sentence))?.groups;
+  if (!g) return sentence;
+  const ids = new Set(take(`my ${(g['x'] ?? g['y'])!}`, all).coins.flatMap((c) => c.ms.map((m) => plainBase(m.id)))),
+    p = s.pos.find((one) => ids.has(plainBase(one.market))),
+    mark = p && look.mark(p.market),
+    of = (x: string): bigint =>
+      parse(
+        x
+          .replace(/[.,]$/, '')
+          .replace(/[.,](?=\d{3}(?!\d))/g, '')
+          .replace(',', '.'),
+      );
+  if (!p || !mark || (!(g['k'] ?? g['k2']) && s.coins.some((c) => ids.has(plainBase(c.market)) && c.amount > ZERO))) return sentence;
+  const [a, b] = [of(g['a']!), of(g['b']!)],
+    [low, high] = a < b ? [a, b] : [b, a];
+  // One on each side of the price there is, and neither of them half a world away.
+  if (!(low < mark && mark < high) || low * 2n < mark || high > mark * 2n) return sentence;
+  return `my ${plainBase(p.market)} trade stop ${text(p.dir === 1 ? low : high)} target ${text(p.dir === 1 ? high : low)}`;
 }
 
 /** "A 10 percent stop on my 10x Bitcoin long": the leverage says which one, and is nothing to set. */
@@ -339,7 +411,7 @@ const RUNS_AT = patterned(
 export function runsAt(s: Mine, all: readonly Market[], sentence: string): string {
   const g = RUNS_AT.exec(sentence)?.groups;
   if (!g || s.unread) return sentence;
-  const ids = new Set(take(g['x']!, all).coins.flatMap((c) => c.ms.map((m) => plainBase(m.id)))),
+  const ids = new Set(take(`my ${g['x']!}`, all).coins.flatMap((c) => c.ms.map((m) => plainBase(m.id)))),
     p = s.pos.find((one) => ids.has(plainBase(one.market)));
   return p && p.lev === BigInt(g['n']!) * ONE ? sentence.replace(RUNS_AT, '') : sentence;
 }

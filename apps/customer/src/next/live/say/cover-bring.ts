@@ -53,6 +53,9 @@ const ORDER_TIMES = [
     `${FRONT}(?:(?<t>double|halve|verdoppel\\p{L}*|verdopple|halbier\\p{L}*) ${X}(?: (?:buy|sell|limit))?[- ](?:order|auftrag)|(?:make|cut|mach(?:e)?) ${X.replace('<x>', '<x2>')}(?: (?:buy|sell|limit))?[- ](?:order|auftrag) (?:(?:to|in|by|auf) )?(?<t2>half|double|doppelt|twice)(?: (?:as|so) (?:big|large|groß)| the size| the amount| its size| of it)?)${BACK}`,
   ),
   re(`${FRONT}${X}(?: (?:buy|sell|limit))?[- ](?:order|auftrag) (?<t>double|halve|verdoppeln|halbieren)${BACK}`),
+  re(
+    `${FRONT}(?<t>double|halve|verdoppel\\p{L}*|verdopple|halbier\\p{L}*) (?:my |the |mein(?:e[nmrs]?)? |de[nmr] |die )?(?:(?:waiting|open|wartenden?|offenen?) )?(?:(?:buy|sell|limit)[- ]?)?(?:(?:ver)?kaufs?-?)?(?:order|auftrag|bid) (?:for|on|in|bei|für|auf|zu) ${X}${BACK}`,
+  ),
 ];
 const baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
   figure = (x: string): bigint => parse(/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(x) ? x.replace(/,/g, '') : x.replace(',', '.')),

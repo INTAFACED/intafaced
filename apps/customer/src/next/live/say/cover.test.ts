@@ -667,6 +667,16 @@ describe('which side, how big and whose money is held against the order', () => 
     ['cut all my losing trades and move my btc stop up to 49000', 'close SOL-PERP', 'close xyz:TSLA-PERP', 'BTC-PERP stop 49000'],
     ['if link drops, buy 100 of it', '?'],
     ['sell all but 10 of my link coins', 'close exactly 40 LINK-USDC'],
+    ['sell my link coins except ten', 'close exactly 40 LINK-USDC'],
+    ['all my link coins but 10 can go, sell', '?'],
+    ['sell 20 of my link coins at 9 and the rest at 10', 'close exactly 20 LINK-USDC at 9', 'close exactly 30 LINK-USDC at 10'],
+    ['200 across ada and sui', '?'],
+    ['set a target of 300 for tesla and sell half there', '?'],
+    ['buy eth for 100 at 1500 good till friday', '?'],
+    ['make 20 bucks on tesla and then stop', 'xyz:TSLA-PERP target 450'],
+    ['close half of tesla and all of the link coins', 'close 50% xyz:TSLA-PERP', 'close LINK-USDC'],
+    ['sell 5 dollars worth of link and 10 dollars worth of tesla', 'close $5 LINK-USDC', 'close $10 xyz:TSLA-PERP'],
+    ['buy 100 of apple with a stop', '?'],
   ])('%s', (sentence, ...lines) => {
     const got = stands(sentence, true, paid);
     if (lines[0] === '?') expect(got.some((l) => l.startsWith('? ')) ? '?' : got).toBe('?');
