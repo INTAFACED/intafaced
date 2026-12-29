@@ -298,8 +298,9 @@ export default function last(frame: Frame): void {
     if (goes) down.add(e.code);
     else if (e.key === 'Meta') down.clear();
     else down.delete(e.code);
-    // Until the real desk is there only its search listens (`base/desk-entry.ts`).
-    if (real()) {
+    // Until the real desk is there only its search listens (`base/desk-entry.ts`), and what they write in a field stays theirs: who writes fast has the next
+    // key down before the one before it is up.
+    if (real() && !(document.activeElement instanceof HTMLInputElement)) {
       e.preventDefault();
       e.stopImmediatePropagation();
     }
