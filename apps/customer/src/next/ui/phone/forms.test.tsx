@@ -355,6 +355,7 @@ test.each(['form', 'review'] as const)('the %s of a withdrawal tells what is in 
         review: async () => partial<MoneyReviewed>({ id: 'm', until: Date.now() + 60_000, preview, words: 'TEST', steps: [], must: [] }),
       }),
       account: live(partial<Account>({})),
+      who: live(partial<Who>({ as: 'person' })),
       markets: live([]),
       holdings,
     }),

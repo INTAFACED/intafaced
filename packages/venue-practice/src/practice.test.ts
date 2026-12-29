@@ -1310,6 +1310,48 @@ describe('a position', () => {
     expect(await money(w, ben)).toBe('0');
   });
 
+  // Catches: a trade taken over with all its margin while two thirds of what keeps it open are still there, or sold with a fee when they are not.
+  // Isolated, 495.5 dollars stand behind 0.1 BTC after the fee. On cross 9,964 stand behind 0.8.
+  it.each([
+    // 83.8 left where 79.9025 are two thirds: sold for a fee of 4.314735, and the rest comes back to the other 9,500.
+    ['isolated', '0.1', '95883', '4.314735', '9579.485265'],
+    // 71.4 left where 79.799166 are two thirds.
+    ['isolated', '0.1', '95759', '0', '9500'],
+    // 604 left where 588.666666 are two thirds, less a fee of 31.788.
+    ['cross', '0.8', '88300', '31.788', '572.212'],
+    // 524 left where 588 are two thirds.
+    ['cross', '0.8', '88200', '0', '0'],
+  ] as const)('is taken over below two thirds of what keeps it open: %s, %s BTC at %s', async (mode, amount, price, fee, left) => {
+    const w = world();
+    w.live('BTC', { bid: '100000', ask: '100000' });
+    await leverage(w, ann, mode === 'cross' ? 40 : 20, mode);
+    await send(w, ann, market('buy', { amount, price: '101000' }));
+    w.live('BTC', { bid: price, ask: price });
+    const last = (await fillsOf(w, ann)).at(-1)!;
+    expect([f(last.price), f(last.amount), f(last.venueFee)]).toEqual([price, amount, fee]);
+    expect([await money(w, ann), await positionOf(w, ann)]).toEqual([left, null]);
+  });
+
+  // Catches: a large position sold whole at once, by another part than a fifth, or its rest before or after the half minute.
+  it('above 100,000 dollars is sold by a fifth first, and whole half a minute later', async () => {
+    const w = world({ start: '20000' });
+    w.live('BTC', { bid: '100000', ask: '100000' });
+    await leverage(w, ann, 40);
+    await send(w, ann, market('buy', { amount: '2', price: '101000' }));
+    // 19,910 less 18,200: 1,710 where 2,272.5 have to be. After the fifth 1,693.638 where 1,818 have to be.
+    const falls = () => w.live('BTC', { bid: '90900', ask: '90900' });
+    falls();
+    const began = w.now;
+    const held = async () => f((await positionOf(w, ann))?.size ?? ZERO);
+    expect([await held(), await money(w, ann)]).toEqual(['1.6', '16253.638']);
+    // A new book comes a thousandth of a second after the time set here.
+    w.now = began + 29_998;
+    falls();
+    expect(await held()).toBe('1.6');
+    falls();
+    expect([await held(), await money(w, ann)]).toEqual(['0', '1628.19']);
+  });
+
   // Catches: funding paid twice, never, at our own rate, or lost over a restart (OPERATOR's point 4).
   it('pays the real hourly funding exactly once, also over a restart', async () => {
     const w = btc();

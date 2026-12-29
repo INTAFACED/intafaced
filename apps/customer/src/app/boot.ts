@@ -249,6 +249,8 @@ export const bootScript = (
 const APP = /\/src\/next\/boot\.tsx$/;
 const PAGE = /\/src\/main\.tsx$/;
 const DOOR = /\/src\/app\/next-door\.ts$/;
+/** What others wrote. It changes only when one of their versions does, or when the app begins to use another piece of it. */
+const PACKAGE = /\/node_modules\//;
 
 const NEXT_PAGE: Readonly<Record<NextPage, RegExp>> = {
   desk: /\/src\/next\/ui\/desk\/index\.tsx$/,
@@ -392,10 +394,12 @@ function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
 }
 
 /** More than the parts that the app fetches later. */
-const RANKS = 20;
+const RANKS = 21;
 
 /**
- * One file for what says that another one didn't come, one for the door that asks who this is, and one for what every page of the app starts with. What its pages need beside that is one file for
+ * One file for what says that another one didn't come, one for the door that asks who this is, and one for what every page of the app starts with. The
+ * packages that every page starts with (React, zod) have a file of their own, the door's too: it keeps its name from one version of the app to the next, so
+ * a browser that has it neither loads nor compiles it again. It is taken before the door and the start file, so it never needs one of them. What its pages need beside that is one file for
  * each set of parts that shares it, so nothing comes along that a page doesn't use. Cut by the bundler alone, a page came in a hundred files, most of
  * them tiny.
  */
@@ -406,8 +410,9 @@ export function appChunks(): Rolldown.CodeSplittingGroup[] {
     parts ??= partsOf(id, ctx);
     if (!parts) return null;
     if (parts.page.has(id)) return { name: 'first', rank: RANKS - 1 };
-    if (parts.door.has(id)) return { name: 'door', rank: RANKS - 2 };
-    if (parts.start.has(id)) return { name: 'start', rank: RANKS - 3 };
+    if (parts.start.has(id) && PACKAGE.test(id)) return { name: 'vendor', rank: RANKS - 2 };
+    if (parts.door.has(id)) return { name: 'door', rank: RANKS - 3 };
+    if (parts.start.has(id)) return { name: 'start', rank: RANKS - 4 };
     const eager = [...parts.pages].filter(([, all]) => all.has(id)).map(([name]) => name);
     if (eager.length === 0) return null;
     const eagerSet = new Set<NextPage>(eager);
@@ -417,7 +422,7 @@ export function appChunks(): Rolldown.CodeSplittingGroup[] {
       if (one.owners && [...one.owners].every((p) => eagerSet.has(p))) continue;
       by.add(one.name);
     }
-    return { name: `page-${[...by].sort().join('-')}`, rank: Math.min(by.size, RANKS - 4) };
+    return { name: `page-${[...by].sort().join('-')}`, rank: Math.min(by.size, RANKS - 5) };
   };
   // A group takes along what its modules import. Whatever more parts lean on is therefore taken first, into its own file.
   return Array.from({ length: RANKS }, (_, rank) => ({
