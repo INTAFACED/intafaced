@@ -1,5 +1,3 @@
-const i = page.getByLabel('You pay'); await i.fill('9998.57'); await page.waitForTimeout(1500);
-const form = async () => (await page.locator('body').innerText()).match(/You pay[\s\S]{0,700}/)?.[0];
-print('--9998.57', await form()); await t.snap('typed-57');
-await i.fill('9998.56'); await page.waitForTimeout(1500);
-print('--9998.56', await form()); await t.snap('typed-56');
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(2000);
+await t.snap('review'); const a = await page.locator('body').innerText(); print(a.match(/You pay[\s\S]{0,900}|Review[\s\S]{0,900}/)?.[0] ?? a.slice(-900));
+print(await page.getByRole('button',{name:/Buy|Confirm/}).allInnerTexts());
