@@ -1,5 +1,6 @@
-await t.go('/home'); await page.waitForTimeout(800);
-const bs = page.getByRole('button',{name:/^Buy/}); print(await bs.count(), await bs.allInnerTexts());
-await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await page.waitForTimeout(1500);
-await t.snap('buy-clicked');
-const a = await page.locator('body').innerText(); print(page.url()); print(a.match(/[\s\S]{0,200}(You can use|you can use)[\s\S]{0,300}/)?.[0] ?? a.slice(-900));
+const d = page.locator('.lists').first();
+print((await d.innerText()).slice(0,300)); await t.snap('coin-list');
+await page.getByRole('button',{name:/^BitcoinBTC/}).last().click(); await page.waitForTimeout(1500);
+await t.snap('buy-form');
+const a = await page.locator('body').innerText(); print(a.match(/[\s\S]{0,400}(can use|to buy with)[\s\S]{0,300}/)?.[0] ?? a.slice(-900));
+print(await page.locator('input:visible').evaluateAll(e=>e.map(i=>[i.ariaLabel, i.placeholder, i.value, i.labels?.[0]?.innerText])));
