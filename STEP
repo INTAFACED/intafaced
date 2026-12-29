@@ -2,7 +2,7 @@ page = t.page;
 await page.keyboard.press('Escape'); await kit.wait(800);
 await t.go('/home'); await kit.wait(2000);
 const cents = (s) => Math.round(Number(s.replace(/[$,]/g,'')) * 100) * (/^[−-]/.test(s) ? -1 : 1);
-for (const q of ['long eth $1000 5x', 'close half btc', 'close btc', 'long btc $1000']) {
+for (const q of ['long eth $1000 5x no stop', 'long btc $1000 no stop', 'short sol $500 3x no stop']) {
   await page.keyboard.press('Control+k'); await kit.wait(800);
   const c = page.getByRole('combobox').first(); await c.fill(q); await kit.wait(1500); await c.press('Enter'); await kit.wait(5000);
   const s = await kit.squash(page.getByRole('dialog').last());
