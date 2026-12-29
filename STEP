@@ -1,21 +1,20 @@
-await t.go('/money');
-await page.waitForTimeout(3000);
-const rows = page.getByRole('button',{name:/^(Futures|Spot|Coins)/}).filter({visible:true});
-const all = page.locator('button[aria-expanded]').filter({visible:true});
-print((await all.allInnerTexts()).map(x=>x.replace(/\s+/g,' ')));
 const f = page.getByRole('button',{name:/^Futures/}).filter({visible:true});
-const n = await f.count(); print('futures rows', n);
+await f.nth(0).scrollIntoViewIfNeeded(); await f.nth(0).click(); await page.waitForTimeout(500);
 const section = f.first().locator('xpath=ancestor::section[1]');
+const txt = await section.evaluate(el=>[...el.querySelectorAll('*')].filter(e=>/^0G, /.test(e.textContent)&&!e.children.length).map(e=>e.textContent));
+for (const s of txt) { const a=s.split(', '); print('count', a.length, 'unique', new Set(a).size, 'sorted', JSON.stringify(a)===JSON.stringify([...a].sort((x,y)=>x.localeCompare(y,'en')))); }
+await page.mouse.move(1240,800); await page.mouse.wheel(0,2000); await page.waitForTimeout(800);
+print(await t.snap('19911-row0-scrolled'));
+await f.nth(0).click(); await page.waitForTimeout(300);
+print('closed', await f.nth(0).getAttribute('aria-expanded'));
+await page.setViewportSize({width:810,height:1080}); await page.waitForTimeout(1500);
+await f.nth(0).scrollIntoViewIfNeeded(); await f.nth(2).click(); await page.waitForTimeout(500);
+await f.nth(2).scrollIntoViewIfNeeded(); await page.mouse.move(400,800); await page.mouse.wheel(0,600); await page.waitForTimeout(800);
 print((await section.innerText()).replace(/\s+/g,' '));
-for (let i=0;i<n;i++){
-  const b=f.nth(i); await b.scrollIntoViewIfNeeded(); await b.click(); await page.waitForTimeout(600);
-  const text=(await section.innerText());
-  print('ROW',i,'expanded',await b.getAttribute('aria-expanded'), (await b.innerText()).replace(/\s+/g,' '));
-  print(await t.snap('19911-row'+i));
-  globalThis.x=0;
-  const id = await b.getAttribute('aria-controls');
-  const list = id ? page.locator('#'+CSS_ESC(id)) : null;
-  print(await b.evaluate(el=>{ let p=el.parentElement; let s=el.nextElementSibling || p.nextElementSibling; return (s?.textContent||'').slice(0,3000)}));
-  await b.click(); await page.waitForTimeout(300);
-  function CSS_ESC(s){return s.replace(/:/g,'\\:')}
-}
+print(await t.snap('19911-810'));
+await page.setViewportSize({width:1440,height:900});
+const ph = await home('phone');
+await ph.go('/money'); await ph.page.waitForTimeout(2000);
+const pf = ph.page.getByRole('button',{name:/^Futures/}).filter({visible:true});
+print('phone futures rows', await pf.count(), 'headline', await ph.page.getByText('What trading costs you').count());
+print(await ph.snap('19911-phone'));
