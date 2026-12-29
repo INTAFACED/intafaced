@@ -1,10 +1,5 @@
 t = await home('phone'); page = t.page;
-await t.go('/money'); await page.waitForTimeout(8000);
-await page.evaluate(() => {
-  clearInterval(window.__iv); window.__seen = []; let last = ''; const t0 = performance.now();
-  window.__iv = setInterval(() => { const s = document.body.innerText.replace(/\n+/g, '|').replace(/0x[0-9a-fA-F…]+/g, 'addr'); const i = s.indexOf('$'); const now = s.slice(Math.max(0, i - 60), i + 200); if (now !== last) { window.__seen.push(Math.round(performance.now() - t0) + 'ms ' + now); last = now; } }, 50);
-});
-print(await t.back(10));
-await page.waitForTimeout(40000);
-print((await page.evaluate(() => window.__seen ?? ['(page reloaded)'])).join('\n'));
-await t.snap('money-phone-after');
+await t.go('/money'); await page.waitForTimeout(5000);
+const read = async () => (await page.evaluate(() => document.body.innerText.replace(/\n+/g, '|').replace(/0x[0-9a-fA-F…]+/g, 'addr'))).slice(0, 700);
+print(await read());
+await t.snap('money-phone');
