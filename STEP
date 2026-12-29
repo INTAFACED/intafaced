@@ -1,0 +1,7 @@
+print(await t.long('BTC', 1000));
+const p = await here.open('phone');
+print('PHONE REVIEW', await p.long('ETH', 500, { send: false }));
+await p.snap('phone-review');
+await p.go('/money');
+print('PHONE MONEY', (await squash(p.page.locator('.money').first())).slice(0, 400));
+await p.snap('phone-money');
