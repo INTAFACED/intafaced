@@ -1,0 +1,4 @@
+print(await t.out(500));
+print(await t.back());
+await t.both('/money');
+await t.both('/activity');
