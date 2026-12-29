@@ -396,7 +396,7 @@ export class Candles {
       this.flush({ charts: SAVE_CHARTS_PER_TICK, bars: SAVE_BARS_PER_TICK });
     }
     this.readForSearches(coins);
-    this.heal();
+    this.heal(coins);
     if (this.readingAhead) return;
     this.readingAhead = true;
     void this.readAhead(coins).finally(() => {
@@ -771,20 +771,25 @@ export class Candles {
   }
 
   /**
-   * Reads one chart anew that was kept before gaps were checked, the one somebody looked at last first. What is right comes back the same, and it is
-   * kept as checked, so this happens once.
+   * Reads one chart anew that was kept before gaps were checked, the one somebody looked at last first, then those of the most traded market: one
+   * whose stream was confirmed late isn't last for it. A market without a place in `coins` comes after those that have one. What is right comes back
+   * the same, and it is kept as checked, so this happens once.
    */
-  private heal(): void {
+  private heal(coins: readonly string[]): void {
     const now = this.clock();
     if (now - this.healedAtMs < HEAL_EVERY_MS) return;
-    let next: { readonly market: Market; readonly chart: Chart } | null = null;
+    const places = new Map(coins.map((coin, at) => [coin, at]));
+    let next: { readonly market: Market; readonly chart: Chart; readonly place: number } | null = null;
     for (const market of this.markets.values()) {
       if (market.heardSinceMs === null) continue;
+      const place = places.get(market.coin) ?? coins.length;
       for (const chart of market.charts.values()) {
         if (chart.healFromMs === null || now < chart.healFromMs || (!chart.live && chart.barMs <= LONGEST_LIVE_MS)) continue;
         // the newest longer bar is joined from the days, so those come first
         if (chart.barMs > DAY_MS && (market.charts.get('1d')?.healFromMs ?? null) !== null) continue;
-        if (next === null || chart.lookedMs > next.chart.lookedMs) next = { market, chart };
+        const { lookedMs } = chart;
+        if (next === null || lookedMs > next.chart.lookedMs || (lookedMs === next.chart.lookedMs && place < next.place))
+          next = { market, chart, place };
       }
     }
     if (next === null) return;
