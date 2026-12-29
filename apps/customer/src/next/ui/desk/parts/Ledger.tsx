@@ -21,7 +21,7 @@ import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import { recordedOffered } from '../../../base/recorded';
 import { TakeOver, useGuest } from './TakeOver';
-import { Decide } from '../recorded/Decide';
+import { Decide } from '../recorded/decide-later';
 import { useRecorded } from '../recorded/now';
 import {
   base,
