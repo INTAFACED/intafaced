@@ -38,14 +38,12 @@ const submits = async (p, how) => {
   return { n: () => n, there, go, off: () => p.unroute('**/api/v1/venue/submit', h) };
 };
 const clean = async () => { for (const w of page.context().pages()) if (w !== page) await w.close(); await desk(page); for (const p of await ex('/positions')) await t.close(p.symbol.split('-')[0]); };
-// Two tabs hold a review of the same thing and both confirm at the same moment.
-await desk(page); const two = await page.context().newPage(); await desk(two);
-const both = async (name, act) => { const [a, b] = [await front.review(act(page)), await front.review(act(two))]; print(`${name} reviews ${a.sends} ${b.sends}`);
-  await Promise.all([yes(page).dblclick().catch((e) => print('p1 ' + kit.why(e))), yes(two).dblclick().catch((e) => print('p2 ' + kit.why(e)))]);
-  const got = await Promise.all([front.answer({ page }), front.answer({ page: two })].map((x) => x.catch((e) => ({ result: 'none', words: kit.why(e) }))));
-  got.forEach((g, i) => print(`${name} tab ${i + 1}: ${g.result}. ${g.words.replace(/\s+/g, ' ').slice(0, 260)}`)); await kit.wait(1500); await say(name);
-  await front.windowsAway(page).catch(() => {}); await front.windowsAway(two).catch(() => {}); await agree(page, name + ' tab 1'); await agree(two, name + ' tab 2'); };
-await fill(page, { stop: 57000 }); await fill(two, { stop: 57000 });
-await both('B1 same entry in two tabs', front.theTrade);
-await both('B2 half close in two tabs', (p) => front.closeHalf(p, 'BTC-PERP'));
-await both('B3 full close in two tabs', (p) => front.closeAll(p, 'BTC-PERP'));
+// The stop fires while this tab is offline and another holds an old "close" review: nothing may open the other way, nothing old may stand.
+await clean(); await kit.price('BTC', 60000); await desk(page); const two = await page.context().newPage();
+await fill(page, { stop: 57000 }); await front.review(front.theTrade(page)); await yes(page).click(); await front.answer({ page }); await front.windowsAway(page);
+await desk(two); await agree(two, 'D0 second tab'); const r = await front.review(front.closeAll(two, 'BTC-PERP')); print('D1 close review open in tab 2: ' + r.sends);
+const cdp = await page.context().newCDPSession(page); await cdp.send('Network.enable'); await cdp.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+await kit.price('BTC', 56900); await say('D2 stop fired'); await yes(two).dblclick().catch((e) => print('confirm gone: ' + kit.why(e)));
+await kit.wait(4000); print('D3 tab 2 says: ' + (await said(two))); await say('D3 after an old close'); print('D4 offline tab shows: ' + (await list(page)) + ' ' + (await kit.squash(page.locator('header'))).slice(0, 200));
+await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); await agree(page, 'D5 back online'); print('D5 ' + (await list(page))); await agree(two, 'D5 tab 2');
+const s = await ex('/account-summary'); print('D6 exchange ' + JSON.stringify(s)); print('D6 desk ' + JSON.stringify(await front.accountShown(page))); await kit.price('BTC', 60000);
