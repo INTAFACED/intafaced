@@ -227,6 +227,25 @@ test('the moving end stays on the left through the first field', async () => {
   quiet();
 });
 
+// Catches: "$100.05" that becomes ".05$100" in Safari, which forgets where somebody writes when the window opens after that was said.
+test.each([
+  ['at the end', '', [4, 4]],
+  ['with two of it marked', 'ArrowLeft', [2, 4]],
+])('they go on writing where they were when the window opens, %s', async (_where, key, at) => {
+  const opens = vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+    this.querySelector<HTMLInputElement>('input[role=combobox]')?.setSelectionRange(0, 0);
+  });
+  const entry = listenForSearch('$100');
+  if (key) for (let i = 0; i < 2; i += 1) press(key, { shiftKey: true });
+  await show(entry);
+  const el = field()!;
+  expect(opens).toHaveBeenCalled();
+  expect([el.value, el.selectionStart, el.selectionEnd]).toEqual(['$100', ...at]);
+  opens.mockRestore();
+  quiet();
+});
+
 // Catches: a search that opens behind the way around, which has its own line for what was typed.
 test('leaves what was typed to the way around while that stands over it, and takes it if that is gone', async () => {
   const entry = listenForSearch();
