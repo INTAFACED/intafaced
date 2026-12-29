@@ -30,20 +30,24 @@ const yes = (p) => p.locator('dialog.review .confirmFoot').getByRole('button', {
 const said = async (p) => (await p.locator('dialog.review').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 420);
 const list = async (p) => { const out = {}; for (const [k, f] of [['pos', front.positionsShown], ['ord', front.ordersShown]]) out[k] = await f(p).catch((e) => 'ERR ' + e.message.slice(0, 80)); return JSON.stringify(out); };
 const agree = async (p, what) => { const ms = await until(`${what}: page equals exchange`, async () => { const a = await front.positionsShown(p).catch(() => null); const b = await ex('/positions'); const n = Array.isArray(a) ? a : a === 'none' ? [] : null; return n && n.length === b.length && b.every((x) => n.some((y) => y.market === x.symbol && y.side === x.side && kit.units(y.size) === kit.units(x.size))); }, 20000); print(`${what}: page equals exchange after ${ms} ms`); };
-/** How the answer to a submit is treated. 'cut': reached, answer lost. 'never': lost before it reached. 'hold': reached, answer kept until go(). */
+/** At the browser's own network layer. 'never': fails before it leaves. 'cut': the exchange answered, the page never hears it. 'hold': kept until go(). */
 const submits = async (p, how) => {
-  let n = 0, reached, go; const there = new Promise((r) => (reached = r)); const gate = new Promise((r) => (go = r));
-  const h = async (route) => { n++; if (how === 'never') { reached(); return route.abort('connectionreset'); } const res = await route.fetch(); reached(); if (how === 'cut') return route.abort('connectionreset'); await gate; return route.fulfill({ response: res }).catch(() => {}); };
-  await p.route('**/api/v1/venue/submit', h);
-  return { n: () => n, there, go, off: () => p.unroute('**/api/v1/venue/submit', h) };
+  const cdp = await p.context().newCDPSession(p); let n = 0, reached; const there = new Promise((r) => (reached = r)); const held = [];
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/venue/submit*', requestStage: how === 'never' ? 'Request' : 'Response' }] });
+  cdp.on('Fetch.requestPaused', async (e) => { n++;
+    if (how === 'hold') { held.push(e.requestId); return reached(); }
+    await cdp.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' }).catch(() => {}); reached(); });
+  return { n: () => n, there: kit.within(20000, there, 'no submit came within 20 s'), go: async () => { for (const requestId of held.splice(0)) await cdp.send('Fetch.continueRequest', { requestId }).catch(() => {}); }, off: () => cdp.detach().catch(() => {}) };
 };
+/** Each part ends by itself and says where it stood. */
+const part = async (name, run, ms = 45000) => { try { await kit.within(ms, run(), `STUCK after ${ms / 1000} s`); } catch (e) { print(`${name} FAILED: ${kit.why(e)}`); } };
 const clean = async () => { for (const w of page.context().pages()) if (w !== page) await w.close(); await desk(page); for (const p of await ex('/positions')) await t.close(p.symbol.split('-')[0]); };
-// The stop fires while this tab is offline and another holds an old "close" review: nothing may open the other way, nothing old may stand.
-await clean(); await kit.price('BTC', 60000); await desk(page); const two = await page.context().newPage();
-await fill(page, { stop: 57000 }); await front.review(front.theTrade(page)); await yes(page).click(); await front.answer({ page }); await front.windowsAway(page);
-await desk(two); await agree(two, 'D0 second tab'); const r = await front.review(front.closeAll(two, 'BTC-PERP')); print('D1 close review open in tab 2: ' + r.sends);
-const cdp = await page.context().newCDPSession(page); await cdp.send('Network.enable'); await cdp.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-await kit.price('BTC', 56900); await say('D2 stop fired'); await yes(two).dblclick().catch((e) => print('confirm gone: ' + kit.why(e)));
-await kit.wait(4000); print('D3 tab 2 says: ' + (await said(two))); await say('D3 after an old close'); print('D4 offline tab shows: ' + (await list(page)) + ' ' + (await kit.squash(page.locator('header'))).slice(0, 200));
-await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); await agree(page, 'D5 back online'); print('D5 ' + (await list(page))); await agree(two, 'D5 tab 2');
-const s = await ex('/account-summary'); print('D6 exchange ' + JSON.stringify(s)); print('D6 desk ' + JSON.stringify(await front.accountShown(page))); await kit.price('BTC', 60000);
+// Answer lost with the page still open; answer held while a second tab tries; stop moved with its answer lost.
+await clean(); let h = await hist(); const h0 = h.entries; let s; const two = await page.context().newPage(); await desk(two);
+await part('E1', async () => { await fill(page, { stop: 57000 }); await fill(two, { stop: 57000 }); await front.review(front.theTrade(page)); s = await submits(page, 'hold'); await yes(page).click(); await s.there;
+  await say('E1 exchange has it, answer held'); print('E1 tab 1 says ' + (await said(page)));
+  const r = await front.review(front.theTrade(two)); print(`E1 tab 2 review sends=${r.sends} ${r.words.replace(/\s+/g, ' ').slice(0, 260)}`); if (r.sends) { await yes(two).click(); await kit.wait(3000); print('E1 tab 2 says ' + (await said(two))); }
+  print(`E1 entries added ${(await hist()).entries - h0}`); await s.go(); await s.off(); await kit.wait(2500); print('E1 after the answer: ' + (await said(page))); await say('E1 end'); });
+await part('E2', async () => { await front.windowsAway(page); const r = await front.review(await front.anotherStop(page, 'BTC-PERP', '58000')); print('E2 ' + r.sends); s = await submits(page, 'cut'); await yes(page).click(); await s.there; await page.reload(); await s.off();
+  await agree(page, 'E2'); await kit.wait(4000); await say('E2 stop moved, answer cut, reload'); print('E2 shown ' + (await list(page)) + ' ' + (await said(page))); });
+await part('E3', async () => { await front.windowsAway(two).catch(() => {}); await agree(two, 'E3 other tab'); print('E3 other tab shown ' + (await list(two))); });
