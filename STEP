@@ -1,2 +1,5 @@
-await page.getByRole('button',{name:/^Review/}).last().click(); await t.draws(30); await page.waitForTimeout(2000);
-await t.snap('review-limit2');
+await page.getByRole('button',{name:/^Set it/}).click(); await page.waitForTimeout(5000);
+await t.snap('set');
+print((await page.locator('body').innerText()).slice(0,900));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+print(await t.long('BTC', 100, { stop: false }));
