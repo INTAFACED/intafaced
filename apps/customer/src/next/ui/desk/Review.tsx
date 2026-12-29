@@ -1544,9 +1544,11 @@ export function Review({
   function instead(change: Exits) {
     const now = meant.current.is;
     if (!opening(now) || lock.current || out) return;
-    // The size that was read, in coins: dollars, a share or a risk would each become another one at the next look.
+    // The size that was read, in coins: a share or a risk would each become another one at the next look. Dollars stay dollars: in coins the
+    // order would forget what it may cost at its highest price.
     const read = sealed && !('refused' in sealed) ? sealed.preview : null;
-    const next: Draft = { ...now, ...(now.do === 'open' && read?.size ? { size: { in: 'base', amount: read.size } } : {}), ...change };
+    const keeps = now.do === 'open' && now.size.in !== 'quote' && read?.size;
+    const next: Draft = { ...now, ...(keeps ? { size: { in: 'base', amount: keeps } } : {}), ...change };
     if (change.stop && change.stop !== 'none') delete next.cover;
     if (next.do === 'ladder' && read) {
       const step = val(p.markets.read())?.find((one) => one.id === next.market)?.sizeStep ?? '0';
