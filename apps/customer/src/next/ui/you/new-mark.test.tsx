@@ -2,7 +2,7 @@
 import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Known, Live, Plug } from '../../plug.ts';
+import type { Account, Known, Plug, Position } from '../../plug.ts';
 import type { Inbox, Message } from '../../plug/markets.ts';
 import type { Standing } from '../../plug/person.ts';
 import { HouseIs } from '../columns/kit.tsx';
@@ -30,14 +30,14 @@ const LOADING = { is: 'loading' } as const,
   news = (weight: Message['weight']): Known<Inbox> =>
     known(partial<Inbox>({ unread: 2, list: [partial<Message>({ read: false, weight })] }));
 function house() {
-  const account = cell<unknown>(LOADING),
-    positions = cell<unknown>(LOADING),
+  const account = cell<Account>(LOADING),
+    positions = cell<readonly Position[]>(LOADING),
     standing = cell<Standing>(frozen),
     inbox = cell<Inbox>(news('urgent')),
     plug = partial<Plug>({
-      account: account as unknown as Plug['account'],
-      positions: positions as unknown as Plug['positions'],
-      person: partial<NonNullable<Plug['person']>>({ standing: standing as Live<Standing> }),
+      account,
+      positions,
+      person: partial<NonNullable<Plug['person']>>({ standing }),
       daily: partial<NonNullable<Plug['daily']>>({ inbox: partial<NonNullable<Plug['daily']>['inbox']>(inbox) }),
     });
   return { plug, account, positions, standing, inbox };
@@ -45,7 +45,8 @@ function house() {
 let root: Root;
 const draw = (plug: Plug, what = <NewMark />): Promise<void> =>
     act(async () => root.render(<HouseIs value={partial<ComponentProps<typeof HouseIs>['value']>({ plug })}>{what}</HouseIs>)),
-  wait = (ms: number): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms))),
+  /** Moves the test's own clock on: nothing really waits. */ passes = (ms: number): Promise<void> =>
+    act(async () => void (await vi.advanceTimersByTimeAsync(ms))),
   words = (): (string | null)[] => [
     document.querySelector('.y-frozen')?.textContent ?? null,
     document.querySelector('.y-new')?.getAttribute('aria-label') ?? null,
@@ -67,13 +68,13 @@ afterEach(async () => {
 it('asks for what the signs say only once the page stands, and then shows both', async () => {
   const { plug, account, positions, standing, inbox } = house();
   await draw(plug);
-  await wait(1_000);
-  await act(async () => account.say(known({})));
-  await wait(1_000);
+  await passes(1_000);
+  await act(async () => account.say(known(partial<Account>({}))));
+  await passes(1_000);
   expect(standing.watch).not.toHaveBeenCalled();
   expect(inbox.watch).not.toHaveBeenCalled();
   await act(async () => positions.say(known([])));
-  await wait(500);
+  await passes(500);
   expect(words()).toEqual(BOTH);
 });
 
@@ -81,9 +82,9 @@ it('asks for what the signs say only once the page stands, and then shows both',
 it('says that the account is frozen although the account’s figures never come', async () => {
   const { plug } = house();
   await draw(plug);
-  await wait(2_900);
+  await passes(2_900);
   expect(words()).toEqual([null, null]);
-  await wait(200);
+  await passes(200);
   expect(words()).toEqual(BOTH);
 });
 
@@ -91,12 +92,12 @@ it('shows the sign at once in the next room, and asks nothing for a page that wa
   const left = house();
   await draw(left.plug);
   await act(async () => left.positions.say(known([])));
-  await act(async () => left.account.say(known({})));
+  await act(async () => left.account.say(known(partial<Account>({}))));
   await draw(left.plug, <p />);
-  await wait(10_000);
+  await passes(10_000);
   expect(left.inbox.watch).not.toHaveBeenCalled();
   await draw(left.plug);
-  await wait(500);
+  await passes(500);
   expect(words()).toEqual(BOTH);
   await draw(left.plug, <p />);
   expect(left.inbox.heard.size + left.standing.heard.size).toBe(0);
@@ -107,10 +108,10 @@ it('shows the sign at once in the next room, and asks nothing for a page that wa
 // Catches: the last person's sign standing at the next one's name.
 it('takes both away as soon as they belong to somebody else', async () => {
   const { plug, account, positions, standing, inbox } = house();
-  account.say(known({}));
+  account.say(known(partial<Account>({})));
   positions.say(known([]));
   await draw(plug);
-  await wait(500);
+  await passes(500);
   expect(words()).toEqual(BOTH);
   await act(async () => {
     standing.say(LOADING);
