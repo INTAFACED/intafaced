@@ -417,6 +417,56 @@ const walks = {
   async editsDeskSlow(me) {
     await walks.editsDesk(me);
   },
+  /** Home's own first picture. Its line always lies on the page, so it stands once it has the keyboard. Never Enter. */
+  async home(me) {
+    const p = me.page,
+      sent = [];
+    p.on('request', (r) => r.method() === 'POST' && /submit|prepare|order/i.test(new URL(r.url()).pathname) && sent.push(r.url()));
+    await p.goto(`${front}/?around`);
+    await p.evaluate(() => localStorage.setItem('intafaced.next.around', 'seen'));
+    const line = () =>
+        p.evaluate(() => {
+          const one = document.querySelector('input[role="combobox"]');
+          return !one ? 'no line' : one === document.activeElement ? one.value : `shut${one.value && `, holding ${one.value}`}`;
+        }),
+      stands = () =>
+        p
+          .waitForFunction(() => document.activeElement?.matches('input[role="combobox"]'), null, { polling: 20, timeout: 15_000 })
+          .catch(() => {});
+    for (const round of [1, 2])
+      for (const at of ['/home', '/'])
+        for (const [keys, whole] of [
+          [['$100.05 ETH'], '$100.05 ETH'],
+          [['$100', 'once it is visible', '.05 ETH'], '$100.05 ETH'],
+          [['$100', 'ArrowLeft', '5'], '$1050'],
+          [['$100', 'Control+a', '$25'], '$25'],
+          [['$1005', 'ArrowLeft', 'Delete'], '$100'],
+          [['$100', 'Shift+ArrowLeft', 'once it is visible', 'Shift+ArrowLeft', '5'], '$15'],
+          [['$100', 'Escape'], 'shut'],
+          [['$100', 'Escape', 'Control+k', '$25'], '$25'],
+        ]) {
+          await p.goto(`${front}${at}`, { waitUntil: 'commit' });
+          await p.waitForFunction(() => document.body?.childElementCount, null, { polling: 10, timeout: 60_000 });
+          const early = (await line()) === 'no line';
+          await p.keyboard.press('Control+k');
+          for (const one of keys)
+            await (one === 'once it is visible' ? stands() : /^[$.\d]/.test(one) ? p.keyboard.type(one) : p.keyboard.press(one));
+          if (whole === 'shut') await p.waitForSelector('input[role="combobox"]', { timeout: 15_000 }).catch(() => {});
+          else await stands();
+          await wait(2500);
+          const got = await line();
+          me.is(
+            `Home's first picture at ${at}, Ctrl K, ${keys.join(' ')}: ${whole}`,
+            got === whole,
+            `${JSON.stringify(got)}, round ${round}, ${early ? 'before the line was there' : 'the line was there already'}, ${me.at()}`,
+          );
+          await me.shot('home');
+        }
+    me.is('nothing was sent', sent.length === 0, sent.length);
+  },
+  async homeSlow(me) {
+    await walks.home(me);
+  },
   async earlySlow(me) {
     await walks.early(me);
   },
@@ -598,6 +648,8 @@ const who = {
   earlySlow: { slow: 4, line: { latency: 150, downloadThroughput: 200_000, uploadThroughput: 90_000 } },
   edits: {},
   editsSlow: { slow: 4 },
+  home: {},
+  homeSlow: { slow: 4 },
   editsDesk: {},
   editsDeskSlow: { slow: 4 },
   allow: {},

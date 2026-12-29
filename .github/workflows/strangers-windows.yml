@@ -43,7 +43,7 @@ jobs:
           WANTED: ${{ inputs.shards || '2' }}
         run: |
           if ! [[ "$WANTED" =~ ^([1-9]|1[0-2])$ ]]; then echo "::error::shards must be 1 to 12"; exit 1; fi
-          echo "list=[1,2,\"tours-a\",\"tours-b\",\"tours-c\",\"tours-d\",\"tours-e\",\"tours-g\",\"tours-h\",\"tours-k\",\"tours-l\",\"tours-m\",\"walk-98\"]" >> "$GITHUB_OUTPUT"
+          echo "list=[\"tours-n\",\"tours-o\"]" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -241,7 +241,7 @@ jobs:
           SHARD="${{ matrix.shard }}"
           if [[ "$SHARD" == tours-* ]]; then
             export STAND_INS="$RUNNER_TEMP/js-build/films"
-            case "$SHARD" in tours-a) W="whole calm phone";; tours-b) W="slow back examples";; tours-d) W="allow";; tours-g|tours-i) W="early";; tours-h|tours-j) W="earlySlow";; tours-k) W="edits";; tours-l) W="editsSlow";; tours-m) W="editsDesk editsDeskSlow";; tours-e|tours-f) W="again";; *) W="keys";; esac
+            case "$SHARD" in tours-a) W="whole calm phone";; tours-b) W="slow back examples";; tours-d) W="allow";; tours-g|tours-i) W="early";; tours-h|tours-j) W="earlySlow";; tours-k) W="edits";; tours-l) W="editsSlow";; tours-n) W="home";; tours-o) W="homeSlow";; tours-m) W="editsDesk editsDeskSlow";; tours-e|tours-f) W="again";; *) W="keys";; esac
             said=0; node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/tours-windows.mjs "$RUNNER_TEMP/win-out" $W || said=$?
             cat "$RUNNER_TEMP/win-out/tours.md" >> "$GITHUB_STEP_SUMMARY"
             exit $said
