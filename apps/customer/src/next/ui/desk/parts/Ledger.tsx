@@ -1,3 +1,4 @@
+import { guestTitle } from './guest-title';
 import { madeInCents } from '../../../base/total.ts';
 import { coverAll, coverOf } from '../../../base/cover.ts';
 import { stopNoun } from '../../../base/stop-words.ts';
@@ -368,7 +369,9 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
         <Head
           name={
             <>
-              <b>{type}</b>
+              <b>
+                {guest && online && !(isPositions ? ps : os) ? guestTitle(isPositions ? 'positions' : 'orders', recordedOffered()) : type}
+              </b>
               <small className="tally">
                 {type === 'Positions'
                   ? visible.is === 'known'

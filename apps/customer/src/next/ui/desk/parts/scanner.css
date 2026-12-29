@@ -48,15 +48,14 @@
   & tbody tr + tr {
     scroll-snap-align: start;
   }
-  /* The columns stand still while their figures change. */
+  /* The column widths reserve space. A longer quote may expand its column, never lose digits. */
   & table {
-    table-layout: fixed;
+    table-layout: auto;
     text-align: end;
   }
   & :is(th, td) {
-    padding: 0 7px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    padding: 0 5px;
+    white-space: nowrap;
   }
   & :is(th, td):first-child {
     padding-inline-start: 12px;
@@ -84,12 +83,8 @@
     font-weight: 500;
   }
   & td:first-child button {
-    max-width: 100%;
+    width: max-content;
     justify-content: flex-start;
-  }
-  & td:first-child b {
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   & td:first-child small {
     font-size: 9px;

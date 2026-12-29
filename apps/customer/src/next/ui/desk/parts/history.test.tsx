@@ -530,6 +530,7 @@ test('a visitor’s History tells the day of the markets and not their funding a
       </Engine.Provider>,
     ),
   );
+  expect(document.body.textContent).not.toMatch(/Fills|Closed trades|Activity/);
   expect([...document.querySelectorAll('tbody tr')].map((row) => [...row.children].map((one) => one.textContent))).toEqual([
     ['BTC', '48,641', '50,273', '$2.18B', '$2.47B'],
     ['ETH', '1,546.0', '1,604.0', '$2.18B', '$2.47B'],
