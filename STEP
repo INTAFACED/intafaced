@@ -1,3 +1,11 @@
-print(await t.long('ETH', 1000, { stop: '3%', leverage: 5 }));
-await t.snap('long');
-print((await page.locator('body').innerText()).slice(-1500));
+print(await t.long('ETH', 1000, { stop: 1500, leverage: 5 }));
+await page.waitForTimeout(1500);
+const row=()=>page.locator('.openPositions tr[data-market]').allInnerTexts();
+print('ROW', JSON.stringify(await row()));
+await page.evaluate(()=>document.activeElement?.blur?.());
+await page.keyboard.press('m'); await page.waitForTimeout(400);
+for(let i=0;i<5;i++) await page.keyboard.press('ArrowUp');
+await page.keyboard.press('Shift+ArrowUp'); await page.waitForTimeout(300);
+print('MOVING', JSON.stringify(await row())); await t.snap('moving');
+await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+print('REVIEW', (await page.locator('dialog[open]').allInnerTexts()).join('\n').slice(0,900)); await t.snap('review');
