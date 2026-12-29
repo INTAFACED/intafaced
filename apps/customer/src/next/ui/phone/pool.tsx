@@ -142,17 +142,21 @@ export function Pool({
         const now = performance.now(),
           due = now - last >= 1000;
         if (now > until.current && !more && !due) return false;
-        const go = movers(long),
-          moved = [...go, ...went],
-          every = changed.current || due || moved.includes(null),
-          asks = [...looks.current].filter(([el]) => every || moved.some((x) => x!.contains(el)));
-        went = go;
+        // Asking what moves makes the browser work out every style. Where all of them are asked anyway, that waits until their places were read, which needs the same work.
+        const whole = changed.current || due,
+          before = whole ? null : movers(long),
+          moved = before ? [...before, ...went] : [],
+          every = whole || moved.includes(null),
+          asks = every ? [...looks.current] : [...looks.current].filter(([el]) => moved.some((x) => x!.contains(el)));
         more = false;
         if (every) {
           last = now;
           changed.current = false;
         }
-        if (!asks.length) return now < until.current;
+        if (!asks.length) {
+          went = before ?? movers(long);
+          return now < until.current;
+        }
         // Every place is read before the first one is written down.
         const at = long.getBoundingClientRect(),
           z = at.width ? long.offsetWidth / at.width : 1,
@@ -162,6 +166,7 @@ export function Pool({
             b: el.getBoundingClientRect(),
             on: now - since > RISES ? 1 : Number(getComputedStyle(el).getPropertyValue('--on') || 1),
           }));
+        const go = (went = before ?? movers(long));
         for (const { el, k, b, on } of seen) {
           const was = l.panes.get(el),
             next: Glass = { x: (b.x - at.x) * z, y: (b.y - at.y) * z, w: b.width * z, h: b.height * z, on, ...k };
