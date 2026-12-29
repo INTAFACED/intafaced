@@ -259,24 +259,82 @@ export function isolatedMarginLimits(p: PositionRisk): { minimumMargin: Amount; 
 export const marketsIn = ({ positions, orders }: AccountState): ReadonlySet<string> =>
   new Set([...positions.keys(), ...[...orders.values()].map((o) => tradedAs(o.order.symbol))]);
 
-const levelsOf = (side: readonly RealLevel[]): Level[] => side.map((l) => ({ price: parseAmount(l.px), size: parseAmount(l.sz) }));
+function parseSide(
+  next: readonly RealLevel[],
+  prevRaw: readonly RealLevel[] | undefined,
+  prevParsed: readonly Level[] | undefined,
+): readonly Level[] {
+  if (prevRaw === next && prevParsed !== undefined) return prevParsed;
+  const len = next.length;
+  const out: Level[] = [];
+  if (prevRaw !== undefined && prevParsed !== undefined) {
+    const prevLen = prevRaw.length;
+    if (prevLen === len) {
+      for (let i = 0; i < len; i += 1) {
+        const l = next[i];
+        const prevL = prevParsed[i];
+        if (l === undefined) continue;
+        out.push(l === prevRaw[i] && prevL !== undefined ? prevL : { price: parseAmount(l.px), size: parseAmount(l.sz) });
+      }
+      return out;
+    }
+    let pi = 0;
+    for (let i = 0; i < len; i += 1) {
+      const l = next[i];
+      if (l === undefined) continue;
+      const p0 = prevParsed[pi];
+      const p1 = prevParsed[pi + 1];
+      if (pi < prevLen && prevRaw[pi] === l && p0 !== undefined) {
+        out.push(p0);
+        pi += 1;
+      } else if (pi + 1 < prevLen && prevRaw[pi + 1] === l && p1 !== undefined) {
+        out.push(p1);
+        pi += 2;
+      } else {
+        out.push({ price: parseAmount(l.px), size: parseAmount(l.sz) });
+      }
+    }
+    return out;
+  }
+  for (const l of next) out.push({ price: parseAmount(l.px), size: parseAmount(l.sz) });
+  return out;
+}
+const levelsOf = (side: readonly RealLevel[]): readonly Level[] => parseSide(side, undefined, undefined);
 const topPrice = (parsed: readonly Level[] | undefined, raw: readonly RealLevel[]): Amount | null => {
   if (parsed) return parsed[0]?.price ?? null;
   const first = raw[0];
   return first ? parseAmount(first.px) : null;
 };
+interface CachedBook extends NonNullable<Market['book']> {
+  readonly rawBids?: readonly RealLevel[];
+  readonly rawAsks?: readonly RealLevel[];
+  readonly parsedBids?: readonly Level[];
+  readonly parsedAsks?: readonly Level[];
+}
 /** Read when somebody first asks for it: hundreds of books come every second, and most of them nobody looks at. */
-function bookOf({ bids, asks, timeMs }: RealBook, sequence: number): NonNullable<Market['book']> {
+function bookOf({ bids, asks, timeMs }: RealBook, sequence: number, prev?: CachedBook | null): CachedBook {
   let bid: readonly Level[] | undefined;
   let ask: readonly Level[] | undefined;
   let topBid: Amount | null | undefined;
   let topAsk: Amount | null | undefined;
+  const prevRawBids = prev?.rawBids;
+  const prevParsedBids = prev?.parsedBids;
+  const prevRawAsks = prev?.rawAsks;
+  const prevParsedAsks = prev?.parsedAsks;
   return {
+    rawBids: bids,
+    rawAsks: asks,
+    get parsedBids() {
+      return bid;
+    },
+    get parsedAsks() {
+      return ask;
+    },
     get bids() {
-      return (bid ??= levelsOf(bids));
+      return (bid ??= parseSide(bids, prevRawBids, prevParsedBids));
     },
     get asks() {
-      return (ask ??= levelsOf(asks));
+      return (ask ??= parseSide(asks, prevRawAsks, prevParsedAsks));
     },
     get bestBid() {
       if (topBid === undefined) topBid = topPrice(bid, bids);
@@ -290,6 +348,18 @@ function bookOf({ bids, asks, timeMs }: RealBook, sequence: number): NonNullable
     sequence,
   };
 }
+const tradeAmounts = new Map<string, Amount>();
+const parseTradeAmount = (text: string): Amount => {
+  const hit = tradeAmounts.get(text);
+  if (hit !== undefined) return hit;
+  const val = parseAmount(text);
+  if (text.length <= 32) {
+    if (tradeAmounts.size >= 4_096) tradeAmounts.clear();
+    tradeAmounts.set(text, val);
+  }
+  return val;
+};
+
 const maybe = (value: string | null): Amount | null => (value === null ? null : parseAmount(value));
 
 /**
@@ -298,6 +368,8 @@ const maybe = (value: string | null): Amount | null => (value === null ? null : 
  */
 export class PracticeEngine {
   protected readonly traded = new Map<string, Market>();
+  private readonly prevRawPrices = new Map<Market, RealPrices>();
+  private readonly cachedBooks = new Map<Market, CachedBook>();
   private readonly accounts = new Map<number, AccountState>();
   private readonly byOwner = new Map<string, number>();
   private readonly bySymbol = new Map<string, Set<number>>();
@@ -721,8 +793,11 @@ export class PracticeEngine {
     if (!m || m.followedSince === null || book.timeMs < m.newestBook) return;
     m.sequence = Math.max(m.sequence + 1, book.timeMs * 1_000);
     // Without a book no price was judged, so the last one still is.
+    const prevBook = m.book === null ? null : (this.cachedBooks.get(m) ?? null);
     const none = m.book === null;
-    m.book = bookOf(book, m.sequence);
+    const nextBook = bookOf(book, m.sequence, prevBook);
+    this.cachedBooks.set(m, nextBook);
+    m.book = nextBook;
     if (book.timeMs > m.newestBook) this.taken.delete(m.symbol);
     else this.keepTaken(m.symbol, m.book);
     m.newestBook = Math.min(book.timeMs, this.clock().getTime() + CLOCKS_APART_MS);
@@ -750,17 +825,32 @@ export class PracticeEngine {
     if (!m) return;
     this.turnDay();
     const at = this.clock();
-    const first = m.prices === null;
-    m.prices = {
-      mark: parseAmount(p.mark),
-      oracle: parseAmount(p.oracle),
-      dayOpen: maybe(p.dayOpen),
-      funding: maybe(p.funding),
-      openInterest: maybe(p.openInterest),
-      dayBaseVolume: maybe(p.dayBaseVolume),
-      dayVolume: maybe(p.dayVolume),
-      at,
-    };
+    const prev = m.prices;
+    const prevRaw = this.prevRawPrices.get(m);
+    const first = prev === null;
+    m.prices =
+      prev !== null && prevRaw !== undefined
+        ? {
+            mark: p.mark === prevRaw.mark ? prev.mark : parseAmount(p.mark),
+            oracle: p.oracle === prevRaw.oracle ? prev.oracle : parseAmount(p.oracle),
+            dayOpen: p.dayOpen === prevRaw.dayOpen ? prev.dayOpen : maybe(p.dayOpen),
+            funding: p.funding === prevRaw.funding ? prev.funding : maybe(p.funding),
+            openInterest: p.openInterest === prevRaw.openInterest ? prev.openInterest : maybe(p.openInterest),
+            dayBaseVolume: p.dayBaseVolume === prevRaw.dayBaseVolume ? prev.dayBaseVolume : maybe(p.dayBaseVolume),
+            dayVolume: p.dayVolume === prevRaw.dayVolume ? prev.dayVolume : maybe(p.dayVolume),
+            at,
+          }
+        : {
+            mark: parseAmount(p.mark),
+            oracle: parseAmount(p.oracle),
+            dayOpen: maybe(p.dayOpen),
+            funding: maybe(p.funding),
+            openInterest: maybe(p.openInterest),
+            dayBaseVolume: maybe(p.dayBaseVolume),
+            dayVolume: maybe(p.dayVolume),
+            at,
+          };
+    this.prevRawPrices.set(m, p);
     const sample = (list: VenuePriceSample[], price: Amount) => {
       const last = list.at(-1);
       if (last && Math.floor(last.sampledAt.getTime() / SAMPLE_GAP_MS) === Math.floor(at.getTime() / SAMPLE_GAP_MS)) list.pop();
@@ -791,8 +881,17 @@ export class PracticeEngine {
 
   onTrades(coin: string, trades: readonly RealTrade[]): void {
     const m = this.traded.get(symbolOf(coin));
-    if (!m) return;
-    const sorted = [...trades].sort((a, b) => a.timeMs - b.timeMs);
+    if (!m || trades.length === 0) return;
+    let inOrder = true;
+    let prevTime = Number.NEGATIVE_INFINITY;
+    for (const t of trades) {
+      if (t.timeMs < prevTime) {
+        inOrder = false;
+        break;
+      }
+      prevTime = t.timeMs;
+    }
+    const sorted = inOrder ? trades : [...trades].sort((a, b) => a.timeMs - b.timeMs);
     const prints: VenuePrint[] = [];
     for (const t of sorted) {
       // A trade can also repeat within this very message.
@@ -801,16 +900,18 @@ export class PracticeEngine {
       prints.push({
         tradeId: t.id,
         symbol: m.symbol,
-        price: parseAmount(t.px),
-        amount: parseAmount(t.sz),
+        price: parseTradeAmount(t.px),
+        amount: parseTradeAmount(t.sz),
         takerSide: t.takerSide,
         tradedAt: new Date(t.timeMs),
       });
     }
     if (prints.length === 0) return;
-    for (const id of m.seen) {
-      if (m.seen.size <= SEEN_KEPT) break;
-      m.seen.delete(id);
+    if (m.seen.size > SEEN_KEPT) {
+      for (const id of m.seen) {
+        if (m.seen.size <= SEEN_KEPT) break;
+        m.seen.delete(id);
+      }
     }
     m.prints.push(...prints);
     if (m.prints.length > PRINTS_KEPT) m.prints.splice(0, m.prints.length - PRINTS_KEPT);
