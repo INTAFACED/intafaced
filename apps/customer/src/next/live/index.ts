@@ -21,13 +21,14 @@ import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
-import { createReplay } from './replay';
 import { copyHistory } from './copy/line';
 import { standingOf } from './copy/standing';
 import { forVisitors } from './copy/visitor';
 import { whileLooking } from './copy/while-looking';
 import { createDaily } from './daily';
 import { lazyDeals } from './deal/lazy';
+import { lazyLasts, lazyReplay, lazyShared, lazyWaits } from './lazy-extras';
+import { lazyOrders } from './lazy-orders';
 import { accountScope, keeper } from './kept';
 import { createLists, readLists } from './lists';
 import { createSaid } from './lines/said';
@@ -41,7 +42,7 @@ import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
-import { createLasts, type Counted } from './lasts';
+import type { Counted } from './lasts';
 import { createLines, createSoldLine, createStopSold, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
 import type { AtDoor, DoorDeps } from './door';
 import { takeFromMail } from './door/from-mail';
@@ -51,7 +52,6 @@ import { withFailed } from './moves/owned';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { stays } from './moves/sending/ways';
-import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
 import { createRest } from './rest';
 import { startCandlesKept } from './candles-kept';
@@ -78,12 +78,10 @@ import {
   walletNow,
   type Reading,
 } from './services';
-import { createShared } from './shared';
 import { derive, has, lazyLive, LOADING, map, perKey, type Answer, type Get } from './store';
 import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
-import { createWaits } from './waits';
 import { asksThem, connect, connected, ownWallets, pick, sign, startWallet, suggested } from './wallet';
 import { walletFirst } from './wallet-first';
 import { createInbox, createPerson } from './you';
@@ -107,40 +105,44 @@ const lacks = (one: Allow): boolean => {
   const now = access.now.read();
   return 'value' in now && now.value.wallet === connected() && now.value.missing.some(({ what }) => what === one);
 };
-const orders = createOrders({
-  api: () => api.read(),
-  venue: () => venueApi(api.read()),
-  status: access.status,
-  acting: access.acting,
-  watchActing: walletNow.watch,
-  moved(market) {
-    lastPicture.moved();
-    account.orderSent(market);
-    reloadAfterOrder(market);
-  },
-  standing,
-  whole: account.whole,
-  ownRule: () => {
-    const now = ownRules.rules.read();
-    return now.is === 'known' ? now.value.met : null;
-  },
-  speaks: speaksForNow,
-  onLookAgain,
-  depth: market.depth,
-  offer: (what) => offer(what),
-  turnedDown: (what) => turnedDown(what),
-  tradingFirst: async () => (await access.mayTrade()) === false,
-  feeFirst: () => lacks('fee'),
-  feeAgreed: access.feeAgreed,
-  asksThem,
-  shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
-  lists: derive((get) => ({ open: account.openOrders(get), placed: account.placed(get) })),
-  soFar: (one) => {
-    const now = account.soFars.read();
-    return 'value' in now ? (now.value.get(one) ?? null) : null;
-  },
-  atMost: (draft, then) => risk.atMost(draft, then),
-});
+const orders = lazyOrders(() =>
+  import('./orders/engine').then(({ createOrders }) =>
+    createOrders({
+      api: () => api.read(),
+      venue: () => venueApi(api.read()),
+      status: access.status,
+      acting: access.acting,
+      watchActing: walletNow.watch,
+      moved(market) {
+        lastPicture.moved();
+        account.orderSent(market);
+        reloadAfterOrder(market);
+      },
+      standing,
+      whole: account.whole,
+      ownRule: () => {
+        const now = ownRules.rules.read();
+        return now.is === 'known' ? now.value.met : null;
+      },
+      speaks: speaksForNow,
+      onLookAgain,
+      depth: market.depth,
+      offer: (what) => offer(what),
+      turnedDown: (what) => turnedDown(what),
+      tradingFirst: async () => (await access.mayTrade()) === false,
+      feeFirst: () => lacks('fee'),
+      feeAgreed: access.feeAgreed,
+      asksThem,
+      shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
+      lists: derive((get) => ({ open: account.openOrders(get), placed: account.placed(get) })),
+      soFar: (one) => {
+        const now = account.soFars.read();
+        return 'value' in now ? (now.value.get(one) ?? null) : null;
+      },
+      atMost: (draft, then) => risk.atMost(draft, then),
+    }),
+  ),
+);
 
 // ---------------------------------------------------------------- who, and the one step that comes next
 
@@ -359,23 +361,31 @@ const counted = derive((get): Counted | null => {
   if (!address || !positions || !openOrders || !markets || !now?.crossAvailable?.known) return null;
   return { owner: address, positions, openOrders, markets, crossAvailable: now.crossAvailable.value };
 });
-const lasting = createLasts({
-  venue: () => venue.read(),
-  account: () => counted.read(),
-  preview: orders.preview,
-  setting: orders.terms,
-  front: market.inFront,
-});
-const shared = createShared({
-  step: firstStep,
-  venue: () => venueApi(api.read()),
-  venueId: derive((get) => get(venueStatus).up?.venue.id ?? null),
-  owner,
-  markets: (get) => get(account.ownListing),
-  positions: account.heldPositions,
-  best: market.best,
-  read,
-});
+const lasting = lazyLasts(() =>
+  import('./lasts').then(({ createLasts }) =>
+    createLasts({
+      venue: () => venue.read(),
+      account: () => counted.read(),
+      preview: orders.preview,
+      setting: orders.terms,
+      front: market.inFront,
+    }),
+  ),
+);
+const shared = lazyShared(() =>
+  import('./shared').then(({ createShared }) =>
+    createShared({
+      step: firstStep,
+      venue: () => venueApi(api.read()),
+      venueId: derive((get) => get(venueStatus).up?.venue.id ?? null),
+      owner,
+      markets: (get) => get(account.ownListing),
+      positions: account.heldPositions,
+      best: market.best,
+      read,
+    }),
+  ),
+);
 
 /** What our service watches for this person: price alerts, and orders that wait. Both are one list, read once. */
 const WATCHED_MS = 10_000;
@@ -442,24 +452,31 @@ const openTrades: Plug['positions'] = reader.firstBy(
   account.positions,
   (now) => 'value' in now && now.value.length === 0 && visitAt(location).room === 'home',
 );
-const waiting = createWaits({
-  api: () => api.read(),
-  venue: () => venue.read(),
-  userId: () => userId.read(),
-  owner: () => owner.read().address,
-  whose: account.whose,
-  kept: derive((get) => map(get(watched.now), ({ items }) => items)),
-  again: watched.again,
-  seen: () => seenNow(typed),
-  read: reader.wait,
-  positions: account.positions,
-  holds: (id) => orders.seen(id)?.positions.map(({ symbol, side, size }) => ({ market: symbol, side, size })),
-  preview: orders.preview,
-  previewAt: orders.previewAt,
-  review: orders.review,
-  send: (...one) => lastPicture.sends(() => orders.send(...one)),
-  from: [orders.looks],
-});
+const waiting = lazyWaits(
+  () =>
+    import('./waits').then(({ createWaits }) =>
+      createWaits({
+        api: () => api.read(),
+        venue: () => venue.read(),
+        userId: () => userId.read(),
+        owner: () => owner.read().address,
+        whose: account.whose,
+        kept: derive((get) => map(get(watched.now), ({ items }) => items)),
+        again: watched.again,
+        seen: () => seenNow(typed),
+        read: reader.wait,
+        positions: account.positions,
+        holds: (id) => orders.seen(id)?.positions.map(({ symbol, side, size }) => ({ market: symbol, side, size })),
+        preview: orders.preview,
+        previewAt: orders.previewAt,
+        review: orders.review,
+        send: (...one) => lastPicture.sends(() => orders.send(...one)),
+        from: [orders.looks],
+      }),
+    ),
+  orders.review,
+  (reviewed, underway) => lastPicture.sends(() => orders.send(reviewed, undefined, undefined, underway)),
+);
 const ownRules = createRules({
   whose: account.whose,
   loss: keptRules.loss,
@@ -839,7 +856,7 @@ const plug: Plug = {
     ...day.part,
   }),
   person,
-  replay: createReplay(() => api.read(), owner),
+  replay: lazyReplay(() => import('./replay').then(({ createReplay }) => createReplay(() => api.read(), owner)), owner),
   rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }), ...ownRules },
   ...whileLooking(withVisitors.now, {
     preview(draft) {
