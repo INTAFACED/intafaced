@@ -475,6 +475,23 @@ describe.each(PAGES)('a press on it, on the %s', (page) => {
     await comes();
     expect(did).toEqual(['Prices SOL']);
   });
+  // Catches: a press that waits for the next look at the page, up to 50 ms, though what it opens stands there already (#19963).
+  it('opens it in the very change that brings the control, before any clock goes on', async () => {
+    await open(page, 'over a page that is still coming');
+    press(0.35, 0.25);
+    await passes(300);
+    const more = document.createElement('section');
+    more.setAttribute('aria-label', 'Prices');
+    more.innerHTML = '<button data-goes="coin SOL">SOL</button>';
+    more.querySelector('button')!.onclick = () => void did.push('Prices SOL');
+    const heard = new Promise<void>((go) =>
+      new MutationObserver(() => go()).observe(document.getElementById('root')!, { childList: true, subtree: true }),
+    );
+    vi.stubGlobal('setTimeout', () => 0);
+    document.querySelector('.summit, .home')!.append(more);
+    await heard;
+    expect(did).toEqual(['Prices SOL']);
+  });
   it('puts whoever pressed the search into it', async () => {
     await open(page, 'just shown');
     press(0.35, 0.82);
