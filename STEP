@@ -1,8 +1,5 @@
-const tl = await home('laptop'); const p = tl.page;
-await p.getByRole('tab', { name: 'Activity' }).click(); await p.waitForTimeout(5000); await tl.draws(30);
-const sum = () => p.evaluate(() => ({ days: document.querySelector('.a-days')?.className, c: [...document.querySelectorAll('.a-blocks.crowd canvas')].map(c=>{const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data; let n=0,s=0; const al={}; for(let i=3;i<a.length;i+=4) if(a[i]){n++; s+=a[i];} return `${c.width}x${c.height} inked ${n} alpha ${n?Math.round(s/n):0}`;}), coins: document.querySelectorAll('.a-blocks.crowd canvas, .a-blocks.crowd img').length, parts: document.querySelector('.a-blocks.crowd')?.querySelectorAll('*').length, title: document.querySelector('.a-blocks.crowd canvas')?.title }));
-print('rest', await sum());
-const line = p.locator('button.item[data-line]').filter({hasText:'−$3.02'}).first(); await line.focus(); await p.waitForTimeout(1000); await tl.draws(60); await p.waitForTimeout(500); print('lit by list', await sum()); await tl.snap('lit-list-1440');
-await p.setViewportSize({width:5120,height:1440}); await p.waitForTimeout(4000); await line.focus(); await p.waitForTimeout(1000); await tl.draws(60); await p.waitForTimeout(500); print('wide lit', await sum()); await tl.snap('lit-list-5120');
-await line.evaluate(e=>e.blur()); await p.waitForTimeout(800); await tl.draws(60); print('wide rest', await sum());
-await p.setViewportSize({width:1440,height:900});
+const tp = await home('phone'); const p = tp.page;
+const x = p.getByRole('button', { name: 'Close this page' }); if (await x.isVisible().catch(()=>false)) await x.click();
+await p.getByRole('button', { name: 'Activity', exact:true }).click(); await p.waitForTimeout(5000); await tp.draws(30);
+print(new URL(p.url()).pathname, (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900)); await tp.snap('activity');
+print('crowd canvases', await p.locator('.a-blocks.crowd canvas').count());
