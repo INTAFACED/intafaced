@@ -28,10 +28,14 @@ function answerOf(p: Plug, text: string): Told | null {
   if (text.length < 6 || !p.rest || !OWN.test(text)) return null;
   const told = p.rest.told(text);
   if (!told || !(told.lines.length || told.title.startsWith('No ')) || told.title === 'I can’t answer that yet') return null;
-  // about one coin, an answer that doesn't name it is the sum of all of them
+  // about one coin, an answer that doesn't name it is the sum of all of them, and one that says it is that sum is too
   const about = namedIn(p, text)[0];
-  return !about || JSON.stringify([told.title, told.lines]).includes(about.symbol) ? told : null;
+  return !about || (!told.everyCoin && JSON.stringify([told.title, told.lines]).includes(about.symbol)) ? told : null;
 }
+
+/** The account's answer would be the sum of every coin, and the words name one: how that one went is Home's to say. */
+const asksOneCoin = (p: Plug, text: string): boolean =>
+  OWN.test(text) && namedIn(p, text).length > 0 && p.rest?.told(text)?.everyCoin === true;
 
 type Home = { toldOf: typeof toldOf } | 'missing' | null;
 /** Home's own answers. They come when somebody asks, so that the desk opens without them. */
@@ -123,7 +127,7 @@ function MyTrades({ asked, clear }: { asked: string; clear: () => void }) {
     { go, connected } = useShell(),
     home = useHome(),
     deal = dealNamed(p, asked),
-    all = tradesNamed(p, asked) !== null;
+    all = !deal && !lastNamed(p, asked) && namedIn(p, asked).length > 0;
   useAll(deal?.lists ?? [], deal?.key ?? '');
   for (const feed of [p.money?.trades ?? p.trades ?? NEVER, p.money?.untold ?? NEVER, p.money?.cut ?? NEVER, p.positions, p.markets])
     useFeed<unknown>(feed);
@@ -250,7 +254,7 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
   if (asksTradeCost(asked)) return <Costs asked={asked} clear={clear} />;
   if (asksNext(asked)) return <Next asked={asked} clear={clear} />;
   if (LAST_TRADE.test(asked.toLowerCase().replace(/[?!.\s]+$/, ''))) return <MyTrades asked={asked} clear={clear} />;
-  if (tradesNamed(p, asked)) return <MyTrades asked={asked} clear={clear} />;
+  if (tradesNamed(p, asked) || asksOneCoin(p, asked)) return <MyTrades asked={asked} clear={clear} />;
   if (asksSafe(asked)) return <Safe asked={asked} clear={clear} />;
   // Of an account somebody only looks at, nobody knows when they left it.
   return asksMissed(asked) && val(p.who.read())?.as === 'person' && p.mode !== 'watching' ? (

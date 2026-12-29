@@ -256,12 +256,19 @@ function closed(reads: ToldReads, span: Span, asked: string): Told | null {
     .map((one): Line => ({ words: `${coinOf(one.market)}, ${day(one.at, true)}, opened over a week ago`, text: 'Not known', bad: true }));
   if (mine.length === 0 && missing.length > 0) {
     const what = missing.length === 1 ? 'An older trade' : `${missing.length} older trades`;
-    return { title: `${what} closed ${span.words}, result not known`, lines: notKnown, go: DESK, topic: null, about: NOTHING };
+    return {
+      title: `${what} closed ${span.words}, result not known`,
+      lines: notKnown,
+      everyCoin: true,
+      go: DESK,
+      topic: null,
+      about: NOTHING,
+    };
   }
   if (mine.length === 0) {
     const open = (valueOf(reads.positions) ?? []).slice(0, 3);
     const lines = open.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, still open`, amount: cent(one.profit) }));
-    return { title: `No trade of yours closed ${span.words}`, lines, go: DESK, topic: null, about: NOTHING };
+    return { title: `No trade of yours closed ${span.words}`, lines, everyCoin: true, go: DESK, topic: null, about: NOTHING };
   }
   const days: { words: string; amount: Dec | null }[] = [];
   for (let from = span.from; from < span.to;) {
@@ -287,6 +294,7 @@ function closed(reads: ToldReads, span: Span, asked: string): Told | null {
       ...notKnown,
       ...says.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, ${day(one.closedAt, true)}`, amount: cent(one.result) })),
     ],
+    everyCoin: true,
     go: DESK,
     topic: null,
     about: NOTHING,
@@ -309,7 +317,7 @@ function today(reads: ToldReads): Told | null {
     : isUnknown
       ? 'What changed in 24 hours isn’t known'
       : 'Checking what changed in 24 hours…';
-  return { title, lines: [...laid(lines), ...without], go: DESK, topic: null, about: NOTHING };
+  return { title, lines: [...laid(lines), ...without], everyCoin: true, go: DESK, topic: null, about: NOTHING };
 }
 
 /** For somebody with nothing open: the same question, asked of a trade of 100 dollars at the price and the fees of now. Nothing is sent. */

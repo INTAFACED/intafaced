@@ -382,6 +382,50 @@ test('"how did my ETH trades go" is answered on the desk with Home’s own sum, 
   }
 });
 
+// Catches: "Your 72 trades lost $569.97 in the last 7 days" for "what did I lose on SOL", because one line below that sum names SOL (#20069).
+test('what one coin lost is never answered with the sum of all of them, also where a line of it names that coin', async () => {
+  await import('../glass/stage-told');
+  const now = Date.now(),
+    day = new Date(now).setHours(0, 0, 0, 0),
+    ended = (id: string, market: string, result: string) =>
+      partial<Trade>({ id, market, side: 'long', result, openedAt: now - 7_200_000, closedAt: now - 60_000 }),
+    trades = live([ended('one', 'ETH-PERP', '-1.01'), ended('two', 'BTC-PERP', '-40')]),
+    reads = partial<Parameters<typeof answered>[0]>({
+      now: () => now,
+      reach: 0,
+      who: live(partial<Who>({ as: 'person', name: null, blocked: null })),
+      trades,
+      untold: live([]),
+      positions: live([]),
+    });
+  const own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    { money } = plug,
+    before = told.getMockImplementation()!,
+    markets = [
+      { market: 'ETH-PERP', booked: '-1.01' },
+      { market: 'BTC-PERP', booked: '-40' },
+    ];
+  told.mockImplementation((words) => answered(reads, words));
+  Object.assign(own, { money: { ...money, days: () => live([partial<Day>({ at: day, booked: '-41.01', cents: '-41.01', markets })]) } });
+  try {
+    for (const [words, says_] of [
+      ['what did I lose on ETH', 'Your ETH trades lost $1.01 in all'],
+      ['how much did I lose on Ethereum?', 'Your ETH trades lost $1.01 in all'],
+      ['how am I doing on ETH', 'Your ETH trades lost $1.01 in all'],
+      ['what did I lose on ETH this week', 'Your ETH trades lost $1.01 this week'],
+    ] as const) {
+      await type(words);
+      await vi.waitFor(() => expect(says(), words).toContain(says_), { interval: 1 });
+      expect(says(), words).not.toContain('41.01');
+    }
+    await type('what did I lose');
+    expect(says()).toContain('Your 2 trades lost $41.01 in the last 7 days');
+  } finally {
+    told.mockImplementation(before);
+    Object.assign(own, { money });
+  }
+});
+
 const PAST = [
   'What did I earn this week?',
   'How much did I make this week?',
