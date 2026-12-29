@@ -22,6 +22,8 @@ export interface MarketReads {
   candles(market: MarketId): Store<Known<readonly Candle[]>>;
   /** One market's days of the past year, with their highest and lowest prices. */
   year(market: MarketId): Store<Answer<Parameters<typeof farthestDays>[0]>>;
+  /** The account scope of the portfolio readings. */
+  whose(get: Get): string;
   positions: Store<Known<readonly Position[]>>;
   trades: Store<Known<readonly Trade[]>>;
   untold: Store<Known<readonly Untold[]>>;
@@ -183,9 +185,10 @@ export function createMarkets(reads: MarketReads): MarketPart {
     ),
   );
 
+  // Market data is shared. The result belongs to the current portfolio.
   const did = perKey((id) =>
     live(
-      () => id,
+      (get) => `${id} ${reads.whose(get)}`,
       (get) => {
         const one = asKnown(get(asset(id)));
         const mine = [

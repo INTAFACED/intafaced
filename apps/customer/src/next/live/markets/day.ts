@@ -53,7 +53,19 @@ export function createDay({
     }),
   );
   const pasts = { days: usualDays, slices: usualSlices, candles, year };
-  const part = createMarkets({ markets, quotes, prices, ...pasts, positions, trades, untold, sold, words, now: Date.now });
+  const part = createMarkets({
+    markets,
+    quotes,
+    prices,
+    ...pasts,
+    whose: account.whose,
+    positions,
+    trades,
+    untold,
+    sold,
+    words,
+    now: Date.now,
+  });
   const { away, start } = createAway({
     userId,
     assets: part.assets,

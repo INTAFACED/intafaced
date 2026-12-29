@@ -5,7 +5,7 @@ import { encodeCompactMarketDays, type MarketDays } from '@intafaced/contracts/t
 import type { Candle, Known, Market, MarketId, Position, Quote, Trade } from '../../plug';
 import { cell } from '../cell';
 import { asKnown } from '../market';
-import { derive, type Answer } from '../store';
+import { derive, type Answer, type Get } from '../store';
 import type { Untold } from '../trades-of';
 import { createMarkets } from './index';
 import * as said from './said';
@@ -72,6 +72,8 @@ function shelf(
     slices: { read: (): Answer<Pasts['slices']> => ({ value: lines, at: NOW }), watch: () => () => undefined },
     candles: () => cell<readonly Candle[]>({ is: 'unknown', why: 'No candles.' }),
     year: () => ({ read: (): Answer<readonly DailyPriceBar[]> => ({ value: year, at: NOW }), watch: () => () => undefined }),
+    person: cell<string>(known('first')),
+    whose: (get: Get) => valueOf(get(reads.person)),
     positions: cell<readonly Position[]>(known([])),
     trades: cell<readonly Trade[]>(known([])),
     untold: cell<readonly Untold[]>(known([])),
@@ -455,6 +457,28 @@ describe('what one asset did for a person', () => {
     expect(valueOf(did.read())).not.toHaveProperty('sold');
     reads.positions.set({ is: 'unknown', why: 'Sign in to see it.' });
     expect(part().did('BTC').read()).toEqual({ is: 'unknown', why: 'Sign in to see it.' });
+  });
+
+  // Catches: a market result outlasting the readings it came from.
+  it('the market result follows the portfolio and keeps its value through a refresh', () => {
+    const { reads, part } = shelf(THREE, { 'BTC-PERP': quote('110') });
+    const did = part().did('BTC');
+    const fails = { is: 'unknown', why: 'The exchange isn’t answering right now.' } as const;
+    reads.trades.set(known([trade('724.61')]));
+    expect(valueOf(did.read())?.closed).toBe('724.61');
+    reads.trades.set(fails);
+    expect(did.read()).toMatchObject({ is: 'old', value: { closed: '724.61' } });
+    // The next portfolio has a different sequence of readings.
+    reads.person.set(known('second'));
+    expect(did.read()).toEqual(fails);
+    reads.trades.set({ is: 'loading' });
+    expect(did.read()).toEqual({ is: 'loading' });
+    reads.trades.set(known([trade('1')]));
+    expect(valueOf(did.read())?.closed).toBe('1');
+    // signed out
+    reads.person.set(known(''));
+    reads.trades.set({ is: 'unknown', why: 'Sign in to see it.' });
+    expect(did.read()).toEqual({ is: 'unknown', why: 'Sign in to see it.' });
   });
 
   // Catches: compact marketDays replies losing null days or tiny decimals when decoded on the client.
