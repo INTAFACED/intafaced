@@ -1,0 +1,8 @@
+print(await t.long('SOL', 1000, { stop: false }));
+print(await t.close('SOL'));
+print(await t.long('BTC', 2000, { stop: false }));
+print(await t.close('BTC'));
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP');
+await page.waitForTimeout(5000);
+print(`desk: how am I doing on SOL -> ${await t.ask('how am I doing on SOL')}`);
+await t.snap('doing');
