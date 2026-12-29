@@ -15,7 +15,7 @@ import {
 import { flushSync } from 'react-dom';
 import { isZero } from '../../base/dec.ts';
 import type { Dec, Known, Trade } from '../../plug.ts';
-import type { Activity, ActivityAsk, Day, Drawn, Line } from '../../plug/money.ts';
+import type { ActivityAsk, Day, Drawn, Line } from '../../plug/money.ts';
 import { booked, listed, madeIn } from '../columns/cents.ts';
 import { paidOn, rowsOf, type Gathered } from '../columns/happened.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
@@ -104,14 +104,12 @@ export function List({
       [look.kind, look.span, look.market, text],
     ),
     live = useMemo(() => plug.money?.activity(ask), [plug, ask]);
-  const now = useKnown(live),
-    was = useRef<Activity | null>(null);
-  // Being read from the beginning is another account in the place of the one before: its lines go at once.
-  if (now || live?.read().is === 'loading') was.current = now;
+  // The live reading already carries the last good value during a refresh.
+  const now = useKnown(live);
   const narrowed = !!(look.span || look.market || text || look.kind !== 'all'),
     /** Only the list with everything: what fits a question isn't known from the few lines that are kept. */
     kept = narrowed || !seen || !('value' in seen) ? undefined : seen,
-    a = useMemo(() => withKept(now ?? was.current, kept?.value ?? null), [now, kept]),
+    a = useMemo(() => withKept(now, kept?.value ?? null), [now, kept]),
     sums = a?.sums,
     /** What the picked days made is what the calendar says of them, to the cent. */
     made = useMemo(() => {
