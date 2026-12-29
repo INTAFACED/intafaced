@@ -1,2 +1,3 @@
-await page.getByRole('button',{name:'Look at Bitcoin'}).click(); await page.waitForTimeout(2000);
-await t.snap('btc-owned'); print((await page.getByRole('button').allInnerTexts()).filter(x=>/sell|Sell|All|Max/i.test(x)));
+await page.getByRole('button',{name:'Sell',exact:true}).click(); await page.waitForTimeout(1500);
+await t.snap('sell-form'); const a = await page.locator('body').innerText(); print(a.match(/Sell BTC[\s\S]{0,700}|You sell[\s\S]{0,700}|Sell a coin[\s\S]{0,700}/)?.[0] ?? a.slice(-900));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/all|Max|Review|%/i.test(x)));
