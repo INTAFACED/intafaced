@@ -42,12 +42,26 @@ const submits = async (p, how) => {
 /** Each part ends by itself and says where it stood. */
 const part = async (name, run, ms = 45000) => { try { await kit.within(ms, run(), `STUCK after ${ms / 1000} s`); } catch (e) { print(`${name} FAILED: ${kit.why(e)}`); } };
 const clean = async () => { for (const w of page.context().pages()) if (w !== page) await w.close(); await desk(page); for (const p of await ex('/positions')) await t.close(p.symbol.split('-')[0]); };
-// Answer lost with the page still open; answer held while a second tab tries; stop moved with its answer lost.
-await clean(); let h = await hist(); const h0 = h.entries; let s; const two = await page.context().newPage(); await desk(two);
-await part('E1', async () => { await fill(page, { stop: 57000 }); await fill(two, { stop: 57000 }); await front.review(front.theTrade(page)); s = await submits(page, 'hold'); await yes(page).click(); await s.there;
-  await say('E1 exchange has it, answer held'); print('E1 tab 1 says ' + (await said(page)));
-  const r = await front.review(front.theTrade(two)); print(`E1 tab 2 review sends=${r.sends} ${r.words.replace(/\s+/g, ' ').slice(0, 260)}`); if (r.sends) { await yes(two).click(); await kit.wait(3000); print('E1 tab 2 says ' + (await said(two))); }
-  print(`E1 entries added ${(await hist()).entries - h0}`); await s.go(); await s.off(); await kit.wait(2500); print('E1 after the answer: ' + (await said(page))); await say('E1 end'); });
-await part('E2', async () => { await front.windowsAway(page); const r = await front.review(await front.anotherStop(page, 'BTC-PERP', '58000')); print('E2 ' + r.sends); s = await submits(page, 'cut'); await yes(page).click(); await s.there; await page.reload(); await s.off();
-  await agree(page, 'E2'); await kit.wait(4000); await say('E2 stop moved, answer cut, reload'); print('E2 shown ' + (await list(page)) + ' ' + (await said(page))); });
-await part('E3', async () => { await front.windowsAway(two).catch(() => {}); await agree(two, 'E3 other tab'); print('E3 other tab shown ' + (await list(two))); });
+// Isolated SOL, shared BTC, a waiting ETH order. What each room shows against an own sum in whole integers from the exchange's fills, at one standing price.
+const S = 10n ** 18n; const u = (x) => { const s = String(x).replace(/−/g, '-').replace(/[+$,\s]/g, ''); const n = s.startsWith('-'); const v = kit.units(s.replace('-', '')); return v === null ? null : n ? -v : v; };
+const f = (v, d = 6) => { const n = v < 0n, a = n ? -v : v; return (n ? '-' : '') + a / S + '.' + String(a % S).padStart(18, '0').slice(0, d); };
+const mul = (a, b) => (a * b) / S; const q = async (route, more) => { const r = await fetch(EX + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId, owner: user, subAccount: null }, ...more }) }); if (!r.ok) throw new Error(route + r.status + (await r.text()).slice(0, 200)); return (await r.json()).value; };
+await clean(); for (const [c, p] of [['BTC', 60000], ['SOL', 150], ['ETH', 3000]]) await kit.price(c, p);
+await part('F1', async () => { await desk(page, 'SOL'); const panel = await front.marginPanel(page); await panel.getByText('Isolated', { exact: true }).first().click(); await panel.getByRole('textbox', { name: 'Leverage', exact: true }).fill('5'); await page.keyboard.press('Enter'); await kit.wait(700);
+  print('F1 ' + (await t.long('SOL', 298, { stop: 130 })).slice(0, 260)); });
+await part('F2', async () => { print('F2 ' + (await t.long('BTC', 1500, { stop: 55000 })).slice(0, 200)); await front.windowsAway(page); print('F2 ' + (await t.long('ETH', 700, { limit: 2700, stop: false })).slice(0, 200)); });
+await kit.price('SOL', 153.37); await kit.price('BTC', 59321); await kit.wait(1500);
+const rows = async () => { const [sum, pos, fills, bal, ord] = await Promise.all([q('/account-summary'), q('/positions'), q('/fills', { since: new Date(Date.now() - 3600e3 * 3).toISOString() }), q('/balances'), q('/open-orders')]); return { sum, pos, fills, bal, ord }; };
+const x = await rows(); const marks = { 'BTC-PERP': u('59321'), 'SOL-PERP': u('153.37'), 'ETH-PERP': u('3000') };
+print('F3 fill keys ' + Object.keys(x.fills[0]).join(',')); print('F3 pos ' + JSON.stringify(x.pos).slice(0, 1500)); print('F3 summary ' + JSON.stringify(x.sum));
+// own sum: start + every fill's cash effect + what is open at its mark, less every fee
+let cash = u('10000'); const held = {}; for (const i of x.fills) { const v = mul(u(i.size), u(i.price)); const m = (held[i.symbol] ??= 0n); if (i.side === 'buy') { cash -= v; held[i.symbol] = m + u(i.size); } else { cash += v; held[i.symbol] = m - u(i.size); } cash -= u(i.fee ?? i.fees ?? '0') + u(i.builderFee ?? '0'); }
+let own = cash; for (const [s, n] of Object.entries(held)) own += mul(n, marks[s] ?? 0n);
+print(`F4 own total ${f(own)} exchange ${x.sum.equity} differ ${f(own - u(x.sum.equity), 12)}; held ${Object.entries(held).map(([k, v]) => k + ' ' + f(v)).join(' ')}`);
+const amounts = async (p, sel = 'body') => (await kit.squash(p.locator(sel).first()));
+await part('F5 desk', async () => { await desk(page, 'SOL'); await agree(page, 'F5'); print('F5 desk ' + JSON.stringify(await front.accountShown(page)) + ' ' + (await amounts(page, 'section.wallet')).slice(0, 500)); print('F5 rows ' + (await page.locator('table.openPositions:visible').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 600)); await t.snap('f-desk'); });
+await part('F6 home', async () => { await t.go('/home'); await kit.wait(2500); print('F6 ' + (await amounts(page)).slice(0, 1700)); await t.snap('f-home'); });
+await part('F7 money', async () => { await t.go('/money'); await kit.wait(2500); print('F7 ' + (await amounts(page)).slice(0, 2600)); await t.snap('f-money'); });
+await part('F8 activity', async () => { await t.go('/money/activity'); await kit.wait(2500); print('F8 ' + (await amounts(page)).slice(0, 2200)); await t.snap('f-activity'); });
+const y = await rows(); print('F9 still ' + (JSON.stringify(y.sum) === JSON.stringify(x.sum)) + ' ' + JSON.stringify(x.bal));
+print('F10 fills ' + JSON.stringify(x.fills.map((i) => [i.symbol, i.side, i.size, i.price, i.fee ?? i.fees, i.builderFee, i.realizedPnl ?? i.pnl])));
