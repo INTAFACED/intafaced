@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../../../live/cell';
 import type { Book as Depth, Live, Market, Order, Plug, Position, Quote } from '../../../plug';
-import { Stage, type Ears } from '../chart/stage';
+import { Stage } from '../chart/stage';
 import { Engine, Shell } from '../core';
 import { TicketLink } from '../Link';
 import { Book } from './Book';
@@ -207,7 +207,7 @@ test('four charts show their own market’s orders and read the list once', () =
     const s = new Stage(document.createElement('div'), [canvas(), canvas(), canvas()], plug, m, setup, {
       hands: { held: known(null) },
       still: true,
-    } as unknown as Ears);
+    } as never);
     seen.push(looks);
     return s;
   });
