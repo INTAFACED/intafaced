@@ -1,4 +1,5 @@
 /** What everything was worth and what changed it, for the screens: `worth`, `change`, `changeUntil` and `changeSince`. */
+import { coinName } from '@intafaced/contracts/coin-name';
 import { missedIn, missedWords } from '../../base/made';
 import type { Counted, MarketId, Change, Dec, Holding, Known, Live, Missed, Point, Range, Time } from '../../plug';
 import { add, dec, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
@@ -356,6 +357,9 @@ interface Ground {
 }
 /** Nearer together than this, a price moves by cents between two reads. */
 const AT_ONCE = 1_000;
+/** Whether these moments lie closer together than the ones that would be counted between them. */
+const isClose = (at: readonly Time[], range: Range): boolean =>
+  at.length > 1 && at.every((one, i) => i === 0 || one - at[i - 1]! <= 1.5 * STEPS[range][1]);
 const pnlOf = ({ pnl }: VenueAccountHistory) => (pnl.known ? pnl.value : []);
 /** What was made between the end of one record and the end of `whole`, as the account's own worth tells it. */
 function aheadOf(one: VenueAccountHistory, whole: VenueAccountHistory, moved: readonly Moved[]): Scaled {
@@ -521,7 +525,10 @@ function groundNow(key: string, firstOnly: boolean) {
         lists: lists.value,
         holdings: lying,
         records,
-        dense: inside.length > 1 && inside.every((one, i) => i === 0 || one.at - inside[i - 1]!.at <= 1.5 * STEPS[range][1]),
+        dense: isClose(
+          inside.map((one) => one.at),
+          range,
+        ),
         trades,
         together: held.value.length === 0 || Math.abs(now.at - held.at) <= AT_ONCE,
         end: dec(all.value.pnl.value.at(-1)?.value) ?? ZERO,
@@ -575,6 +582,22 @@ type Visit = ReturnType<typeof seenBy>;
 const seenPrice = (visit: Visit, asset: string): Scaled | null =>
   visit ? marketsOf(asset).reduce<Scaled | null>((found, one) => found ?? visit.price(one) ?? null, null) : null;
 
+/**
+ * Asks for the candles of every coin that a range needs, as soon as the exchange has said what lies there and what was traded lately, and gives the coins.
+ * Without them nothing of the range is known, and asked for only after the slowest of the lists and the wallet they were one more answer to wait for on
+ * every return to Home (#20025). It asks for nothing that isn't asked for then anyway, and nothing is counted before everything else is here.
+ */
+function askCoins(get: Get, range: Range): ReadonlySet<string> {
+  const [cash, lately] = [account.balances(get), account.readFills(get)];
+  if (!has(cash) || !has(lately)) return new Set();
+  const lie = cash.value.flatMap((one) => (dec(one.total) === ZERO ? [] : [coinName(one.asset)]));
+  const moved = lately.value.flatMap(({ symbol, filledAt }) =>
+    symbol.endsWith('-USDC') && Date.parse(filledAt) > beganBy(range) ? [symbol.slice(0, -'-USDC'.length)] : [],
+  );
+  const coins = new Set([...lie, ...moved].filter((one) => !isDollar(one)));
+  pricesAt(get, coins, STEPS[range]);
+  return coins;
+}
 /** Every moment of a range, for its line. The price of each coin all along it is a read of the exchange for each. */
 export const pastFor = perKey((key) => {
   const range = key.split(' ')[0] as Range;
@@ -594,7 +617,10 @@ export const pastFor = perKey((key) => {
   );
   return live<Past>(whichOne, (get): Answer<Past> => {
     const on = get(ground(key));
-    if (!has(on)) return on;
+    if (!has(on)) {
+      if (on.missing === 'loading' && key !== `${range} trading`) askCoins(get, range);
+      return on;
+    }
     const { time, lists, records, dense, trades, together, end, of, in: all } = on.value;
     const { drift, has: counts, moved } = all;
     const coins = [...new Set([...counts.map((one) => one.asset), ...assetsIn(moved)])].filter((one) => !isDollar(one));
@@ -857,13 +883,38 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
     value: rows.value.map((one) => (!one.sold && count.get(at(one)) === 1 && made.has(at(one)) ? { ...one, ...made.get(at(one))! } : one)),
   };
 });
+/**
+ * The same for the last 24 hours, where their two ends won't tell (`ends`): the exchange's record has nothing near their beginning, as on somebody's first
+ * day, and what a coin cost at its first moment is only in the candles. Then the whole line is worked out, and that needs those of the open trades too.
+ */
+function askDay(get: Get): void {
+  const [day, held, lately] = [account.historyOf(get, 'day'), account.heldPositions(get), account.readFills(get)];
+  if (!has(day) || !has(held) || !has(lately)) return;
+  const from = Date.now() - LONG['1D'];
+  const recorded = pnlOf(day.value).map((one) => Date.parse(one.at));
+  const start = recorded.findLast((at) => at <= from) ?? recorded[0];
+  if (start === undefined || Math.abs(start - from) <= HOLE['1D']) return;
+  // without a coin a younger record is enough by itself
+  if (askCoins(get, '1D').size === 0 && start > from) return;
+  const inside = recorded.filter((at) => at > from);
+  // where the exchange's own record is close enough, the open trades need no candles
+  if (isClose(inside, '1D')) return;
+  const open = held.value.map((one) => one.symbol);
+  const traded = lately.value.filter((one) => one.symbol.endsWith('-PERP') && Date.parse(one.filledAt) > beganBy('1D'));
+  const all = [...new Set([...open, ...traded.map((one) => one.symbol)])];
+  // of more than that only some get their own, and which ones only the whole list says
+  for (const market of all.length > MOST_OWN ? open.slice(0, MOST_OWN) : all) ownCloses(get, market, STEPS['1D']);
+}
 const changes = perKey((key) =>
   live<Change>(whichOne, (get): Answer<Change> => {
     const range = key.split(' ')[0] as Range;
     if (!isHere(get, beganBy(range))) return LOADING;
     if (key === '1D everything' || key === '1D place') {
       const day = get(lastDay(key.slice(3)));
-      if (!has(day)) return day;
+      if (!has(day)) {
+        if (day.missing === 'loading') askDay(get);
+        return day;
+      }
       if (day.value) return { ...day, value: day.value };
     }
     const now = answer(get(pastFor(key)));
