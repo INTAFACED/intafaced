@@ -8,8 +8,12 @@ const ask = async (q) => {
   print('Q ' + q + ' @' + new URL(page.url()).pathname); print('  first: ' + seen[0].slice(0,250)); print('  settled: ' + seen[2]);
 };
 await t.go('/trade/futures').catch(async()=>{await page.getByRole('button',{name:'Desk',exact:true}).first().click()}); await page.waitForTimeout(4000);
-await ask('What did I earn this week?'); await t.snap('desk-earn');
-await ask('How did I do in the last 7 days?'); await t.snap('desk-7days');
-await page.keyboard.press('Escape'); await t.go('/'); await page.waitForTimeout(3000);
-let i=0;
-for (const q of ['What did I earn this week?', 'How did I do in the last 3 days?', 'How did I do in the last 7 days?']) { await ask(q); await t.snap('home-q'+(++i)); }
+for (let i=0;i<3;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+await ask('How did I do in the last 7 days?'); await t.snap('desk-7days-b');
+for (let i=0;i<3;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+await ask('How was my last 7 days?'); await t.snap('desk-7days-c');
+for (let i=0;i<3;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+t = await home('phone'); page = t.page; await page.waitForTimeout(3000);
+await t.snap('phone-home');
+print(await page.getByRole('button').allInnerTexts().then(a=>a.join(' | ').slice(0,400)));
+print(await page.locator('input,textarea,[role=combobox],[role=search]').evaluateAll(a=>a.map(e=>e.tagName+' '+(e.getAttribute('placeholder')||e.getAttribute('aria-label')))));
