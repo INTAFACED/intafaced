@@ -1,9 +1,7 @@
 const count=()=>page.getByText('Still getting ready to read this.').filter({visible:true}).count();
-await page.getByText('Am I safe?').last().click();
+await page.getByRole('combobox',{name:'Search or say what to do'}).filter({visible:true}).first().click();
 await page.waitForTimeout(800);
 await page.keyboard.type('buy 50 of btc',{delay:40}); await page.waitForTimeout(800);
 await page.keyboard.press('Enter'); await page.waitForTimeout(800);
 print('waiting lines',await count()); await t.snap('p-waiting');
-let_go(); await page.waitForTimeout(3000);
-print('after release lines',await count(),'review',await page.getByRole('button',{name:/Review/}).count()); await t.snap('p-read');
-await page.unroute(/\/whole-[\w-]+\.js/);
+let_go?.(); 
