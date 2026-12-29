@@ -34,7 +34,7 @@ export function useDots(ink: RefObject<HTMLCanvasElement | null>, sized: (is: Do
       o.observe(ink.current!);
     }
     return () => o.disconnect();
-  }, []);
+  }, [ink]);
 }
 
 /** The logos that were asked for, and whether each one came. */
