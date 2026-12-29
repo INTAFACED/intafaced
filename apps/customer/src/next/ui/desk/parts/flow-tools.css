@@ -153,3 +153,97 @@
     gap: 6px;
   }
 }
+
+.summit .pulseBox {
+  & .recentRows {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding: 0 0 5px;
+    font-variant-numeric: tabular-nums;
+    min-height: 0;
+    overflow: auto;
+  }
+  & .recentRows.before {
+    opacity: 0.6;
+    filter: grayscale(1);
+  }
+  & .recentRows > div {
+    display: grid;
+    align-items: center;
+    padding: 0 12px;
+    gap: 12px;
+    text-align: right;
+    white-space: nowrap;
+  }
+  &.largeTrades .recentRows > div {
+    grid-template-columns: 60px 44px 1fr 1fr 2fr 1fr;
+  }
+  &.byPrice .recentRows > div {
+    grid-template-columns: minmax(110px, 30%) 1fr minmax(86px, 20%);
+  }
+  & .recentRows > div > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .recentRows > div > :first-child,
+  &.largeTrades .recentRows > div > :nth-child(2),
+  &.byPrice .recentRows > div > :nth-child(2),
+  &.largeTrades .recentRows > div > :nth-child(5) {
+    text-align: left;
+  }
+  & .recentLabels {
+    height: 22px;
+    flex: none;
+    font-size: var(--sm);
+    color: var(--dim);
+    border-bottom: 1px solid var(--line);
+  }
+  & .recentLine {
+    flex: 1;
+    min-height: 17px;
+    max-height: 30px;
+    color: var(--text);
+  }
+  & .recentLine.busiest {
+    background: var(--quiet);
+    color: var(--fg);
+  }
+  & .recentLine:hover {
+    background: var(--hover);
+  }
+  & .recentLine b {
+    font-weight: 540;
+  }
+  & .recentBar {
+    display: flex;
+    height: 8px;
+    background: var(--quiet);
+    color: var(--soft);
+  }
+  & .recentBar i {
+    background: currentColor;
+    opacity: 0.8;
+  }
+  &.byPrice .recentLine {
+    max-height: none;
+  }
+  & .recentTotal {
+    flex: none;
+    height: 25px;
+    border-top: 1px solid var(--line);
+    color: var(--soft);
+  }
+  &.byPrice .recentBar {
+    height: min(60%, 23px);
+  }
+}
+@container (max-width: 535px) {
+  .summit .pulseBox.largeTrades .recentRows > div {
+    grid-template-columns: 58px 32px 1fr 1fr 1fr;
+    gap: 7px;
+  }
+  .summit .pulseBox.largeTrades .recentRows > div > :nth-child(5) {
+    display: none;
+  }
+}
