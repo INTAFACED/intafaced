@@ -1,4 +1,7 @@
-await t.go('/activity'); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,2500).replace(/\n+/g,' | '));
-print(await page.locator('input,textarea').evaluateAll(a=>a.map(e=>e.tagName+' '+(e.getAttribute('placeholder')||e.getAttribute('aria-label')))));
+await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Activity', exact: true }).first().or(page.getByRole('link', {name:'Activity', exact:true}).first()).click(); await page.waitForTimeout(3000);
+print(new URL(page.url()).pathname);
 await t.snap('activity');
+const f = page.getByRole('textbox', { name: 'Filter activity' }).or(page.locator('input[aria-label="Filter activity"], input[placeholder="Filter activity"]')).first();
+const main = async () => (await page.locator('main').last().innerText().catch(async()=>page.locator('body').innerText())).replace(/\n+/g,' | ');
+print(await main());
