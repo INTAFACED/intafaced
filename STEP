@@ -1,4 +1,10 @@
 const form = () => page.getByRole('form', { name: /^Order for /}).filter({visible:true});
-for (const w of [500, 520, 480]) print(await t.long('BTC', w));
+print(await t.out(2000));
+await page.getByRole('button',{name:'Markets',exact:true}).or(page.getByRole('link',{name:'Markets',exact:true})).filter({visible:true}).first().click();
+await page.getByRole('button',{name:'Open the desk'}).filter({visible:true}).first().click();
+await form().waitFor();
+await page.waitForTimeout(3000);
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
 print((await form().innerText()).replace(/\s+/g,' '));
 print('size box:', await form().getByRole('textbox',{name:'Size'}).inputValue());
+print(await t.snap('19910-first-return'));
