@@ -59,7 +59,8 @@ export function WhileAway({
     m = useMemory(),
     { go } = useShell(),
     play = usePlayed();
-  const made = m.made(to, useFeed<Dec | null>(useMemo(() => p.since?.(from) ?? nothing, [p, from])));
+  const since = useFeed<Dec | null>(useMemo(() => p.since?.(from) ?? nothing, [p, from]));
+  const made = m.made(to, since, useFeed(p.who));
   const list = useMissed(from, to);
   if (!list.length) return head ? null : <LastTrade open={open} win={win} sold={sold} />;
   return (
