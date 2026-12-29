@@ -798,6 +798,9 @@ it('takes no side from words that say none', () => {
   const btc = (more: Partial<SayOrder>): SayOrder => buy({ markets: ['BTC'], size: '500', size_is: 'position', ...more });
   expect(lines('i want 500 dollars on bitcoin with 5x, gotta be back in two minutes', btc({ leverage: '5' }))).toBe('ask');
   expect(lines('setz mal 500 dollar auf bitcoin', btc({}))).toBe('ask');
+  expect(lines('mach mir nen trade auf bitcoin für 500 dollar dreifach', btc({ leverage: '3' }))).toBe('ask');
+  expect(lines('start me a trade in bitcoin, 500 dollars at 3x', btc({ leverage: '3' }))).toBe('ask');
+  expect(lines('bitcoin 500 dollars mit hebel fünf bitte', btc({ leverage: '5' }))).toBe('ask');
   expect(lines('put 500 dollars into bitcoin with 5x', btc({ leverage: '5' }))).toEqual(['long BTC-PERP $500 5x']);
   expect(lines('put 500 dollars on bitcoin going up', btc({}))).toEqual(['long BTC-PERP $500']);
   expect(lines('500 dollar short auf bitcoin', btc({ side: 'short' }))).toEqual(['short BTC-PERP $500']);

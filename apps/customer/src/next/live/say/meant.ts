@@ -789,7 +789,11 @@ function opens(r: Reading, o: SayOrder): HeardOrder[] {
     if (
       !coin &&
       has?.dir !== dir &&
-      callsOf(m).some((c) => new RegExp(` (?:on|auf) (?:the |den |die |das |some )?${plain(c)} `).test(` ${words.said} `)) &&
+      callsOf(m).some((c) =>
+        new RegExp(` (?:on|auf|(?:trade|position|bet|wette) (?:in|mit|with)) (?:the |den |die |das |some )?${plain(c)} `).test(
+          ` ${words.said} `,
+        ),
+      ) &&
       !/\b(?:up|auf) (?:from|above|over|uber)\b/.test(words.said) &&
       ![o.stop, o.target].some((x) => /^\d+(?:\.\d+)?$/.test(x ?? ''))
     ) {
