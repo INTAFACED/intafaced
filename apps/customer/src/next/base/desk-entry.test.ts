@@ -81,6 +81,43 @@ describe('what is typed for the search before its field is here', () => {
       vi.unstubAllGlobals();
     },
   );
+  // Catches: moving left while the page still has the keyboard appends the digit instead.
+  it('edits at the cursor and hands its place to the field', () => {
+    const entry = listenForSearch('$100');
+    expect(press('ArrowLeft')).toBe(false);
+    types('5');
+    expect(entry.selection()).toEqual([4, 4]);
+    expect(entry.words()).toBe('$1050');
+    const change = listenForSearch('$120');
+    press('ArrowLeft');
+    press('Backspace');
+    expect(change.words()).toBe('$10');
+    const range = listenForSearch('ETH 🚀10');
+    press('Home');
+    press('ArrowRight', { ctrlKey: true });
+    press('ArrowRight');
+    press('ArrowRight', { shiftKey: true });
+    expect(range.selection()).toEqual([4, 6]);
+    press('Delete');
+    press('End');
+    press('ArrowLeft', { shiftKey: true });
+    types('5');
+    expect(range.words()).toBe('ETH 15');
+  });
+  it.each([{ ctrlKey: true }, { metaKey: true }])('replaces what was selected before the line opens with %o', (modifier) => {
+    const entry = listenForSearch('$100');
+    expect(press('a', modifier)).toBe(false);
+    expect(entry.selection()).toEqual([0, 4]);
+    types('$25');
+    expect(entry.words()).toBe('$25');
+    const pasted = listenForSearch('$100');
+    press('a', modifier);
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text', ' $25 ');
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    expect(pasted.pasted()).toBe(true);
+    expect(pasted.words()).toBe('$25');
+  });
   it('takes a letter, a word or all of it back, as a field does', () => {
     const entry = listenForSearch('');
     types('risk 🚀');

@@ -33,10 +33,9 @@ function hands(at: HTMLInputElement, { words, at: place, pasted }: Typed): void 
   if (!words) return;
   if (pasted) {
     if (since) puts(at, '');
-    return pastes(at, words + since);
-  }
-  puts(at, words + since);
-  if (!since) at.setSelectionRange(...place);
+    pastes(at, words + since);
+  } else puts(at, words + since);
+  if (!since && at.value === words) at.setSelectionRange(...place);
 }
 
 /** One at a time: what an earlier press began is over. */
