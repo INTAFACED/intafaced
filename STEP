@@ -1,8 +1,12 @@
-print(page.url());
 const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
 const g = await ctx.newPage();
+const seen = [];
+g.on('request', (r) => { if (/\.js(\?|$)/.test(r.url())) seen.push(r.url().split('/').pop()); });
 await g.goto(new URL('/', page.url()).href, { waitUntil: 'load' });
 await g.waitForTimeout(3000);
-print((await g.locator('body').innerText()).slice(0, 1500));
-print(await g.evaluate(() => [...document.querySelectorAll('button,a[href],input')].slice(0, 40).map((e) => e.tagName + ':' + (e.getAttribute('aria-label') || e.innerText || e.placeholder || '').replace(/\s+/g, ' ').slice(0, 40) + (e.getAttribute('href') ? ' ' + e.getAttribute('href') : ''))));
+print('LOAD', seen.join(' '));
+const n = seen.length;
+await g.keyboard.press('Control+k');
+await g.waitForTimeout(2000);
+print('SEARCH', seen.slice(n).join(' '));
 await ctx.close();
