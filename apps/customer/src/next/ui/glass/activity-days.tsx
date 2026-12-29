@@ -1,7 +1,8 @@
 /** The month as a calendar of glass. The tint of a day is what it made; the blocks in it are its trades, each as large as what it brought: up is won, down is lost. */
 import { madeInCents } from '../../base/total.ts';
 import { dateWords } from '../columns/locale.ts';
-import { memo, useMemo, useState, type ComponentProps, type CSSProperties, type JSX } from 'react';
+import { memo, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type JSX } from 'react';
+import { useBlank } from '../../base/blank.ts';
 import { cutTo, largestFirst } from '../../base/all-of-it.ts';
 import { abs, cmp, mul, round } from '../../base/dec.ts';
 import type { Dec, Trade } from '../../plug.ts';
@@ -11,7 +12,8 @@ import { baseOf, coinOf } from '../columns/trail.ts';
 import { ENDED, daySpan, keyDay, longDay, plusDays, useLamp, useRoom, type Lit } from './activity-look.ts';
 import { Fits } from './parts.tsx';
 import { Pane } from './pool.tsx';
-import { useKept } from '../columns/kept.ts';
+import { look as shades } from './tone.ts';
+import { useKept, useOnLayout } from '../columns/kept.ts';
 
 type Tint = readonly [number, number, number, number];
 const tints = new Map<string, Tint>(),
@@ -50,10 +52,151 @@ function Shade({ children, ...rest }: ComponentProps<'div'>): JSX.Element {
   );
 }
 
-const Blocks = memo(function Blocks({ of, k, base }: { of: readonly Trade[]; k: number; base(m: string): string }): JSX.Element {
+interface Placed {
+  of: readonly Trade[];
+  k: number;
+  base(m: string): string;
+}
+/** From this many trades on they stand side by side without a gap, and are drawn: as parts of the page, thousands of them were laid out anew at every look. */
+const CROWD = 40,
+  /** The same as in the styles of a day that isn't crowded. */ STEPS_BACK = 0.18,
+  SHINES = 1.14,
+  TURNS_MS = 200;
+const calm = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** The browser's own count of the dots, unless it plainly forgot how sharp the screen is. */
+const dots = (said: number | undefined, px: number): number => {
+  const n = px * devicePixelRatio;
+  return said !== undefined && Math.abs(said - n) < 2 ? said : Math.round(n);
+};
+/** What one trade looks like while another one shines, or nothing does. */
+interface Glow {
+  seen: number;
+  bright: number;
+}
+/** All blocks of a crowded day in one picture. `zero`: how far down the line lies on which nothing was won and nothing lost, 0 to 1. */
+const Crowd = memo(function Crowd({ of, k, base, zero }: Placed & { zero: number }): JSX.Element {
+  const ink = useRef<HTMLCanvasElement>(null),
+    lit = useLamp(shining(of)),
+    dim = useLamp((x) => x !== null),
+    blank = useBlank(ink),
+    size = useRef({ w: 0, h: 0, W: 0, H: 0 }),
+    drawn = useRef<{ of: readonly Trade[]; glow: readonly Glow[] } | null>(null),
+    frame = useRef(0);
+  const { bars, wide, up, down } = useMemo(() => {
+    let wide = 0,
+      up = 0,
+      down = 0;
+    const bars = of.map((t) => {
+      const v = Number(t.result),
+        { width, height } = block(v, k),
+        from = wide;
+      wide += width;
+      if (v >= 0) up = Math.max(up, height);
+      else down = Math.max(down, height);
+      return { won: v >= 0, from, to: wide, height };
+    });
+    return { bars, wide, up, down };
+  }, [of, k]);
+  /** Px on the page for one px of a block: they all get thinner together until they fit. */
+  const thin = (): number => Math.min(1, size.current.w / wide);
+  const paint = (glow: readonly Glow[]): void => {
+    drawn.current = { of, glow };
+    const { w, h, W, H } = size.current,
+      g = W && H ? ink.current?.getContext('2d') : null;
+    if (!g) return;
+    const x = (W / w) * thin(),
+      y = H / h,
+      line = Math.min(Math.max(zero * h, up), h - down),
+      { '--u': won, '--d': lost } = shades.read().css,
+      rgb = [lost!, won!].map((c) => c.split(',').map(Number));
+    g.clearRect(0, 0, W, H);
+    bars.forEach((b, i) => {
+      const { seen, bright } = glow[i]!,
+        left = Math.round(b.from * x),
+        right = Math.round(b.to * x),
+        top = Math.round((b.won ? line - b.height : line) * y),
+        foot = Math.round((b.won ? line : line + b.height) * y),
+        // none is ever too thin to be seen: it has a dot of the screen to itself, or shares one
+        across = Math.max(1, right - left);
+      const fill = g.createLinearGradient(0, top, 0, foot),
+        color = rgb[Number(b.won)]!.map((c) => Math.min(255, c * bright)).join();
+      fill.addColorStop(0, `rgba(${color},${(b.won ? 0.88 : 0.7) * seen})`);
+      fill.addColorStop(1, `rgba(${color},${(b.won ? 0.66 : 0.88) * seen})`);
+      g.fillStyle = fill;
+      g.beginPath();
+      g.roundRect(Math.min(left, W - across), top, across, foot - top, 2.5 * y);
+      g.fill();
+    });
+  };
+  useOnLayout([bars, zero, dim, lit, blank], () => {
+    const to = of.map((t): Glow =>
+        !dim ? { seen: 1, bright: 1 } : lit?.has(t.id) ? { seen: 1, bright: SHINES } : { seen: STEPS_BACK, bright: 1 },
+      ),
+      was = drawn.current,
+      began = performance.now();
+    cancelAnimationFrame(frame.current);
+    if (was?.of !== of || calm()) return paint(to);
+    const from = was.glow;
+    if (to.every((t, i) => t.seen === from[i]!.seen && t.bright === from[i]!.bright)) return paint(to);
+    const turn = (): void => {
+      const left = (1 - Math.min(1, (performance.now() - began) / TURNS_MS)) ** 3,
+        between = (a: number, b: number): number => b + (a - b) * left;
+      paint(to.map((t, i) => ({ seen: between(from[i]!.seen, t.seen), bright: between(from[i]!.bright, t.bright) })));
+      if (left) frame.current = requestAnimationFrame(turn);
+    };
+    frame.current = requestAnimationFrame(turn);
+  });
+  const measured = useEffectEvent((e: ResizeObserverEntry) => {
+    const el = ink.current,
+      box = e.devicePixelContentBoxSize?.[0],
+      { width: w, height: h } = e.contentRect;
+    if (!el) return;
+    size.current = { w, h, W: dots(box?.inlineSize, w), H: dots(box?.blockSize, h) };
+    el.width = size.current.W;
+    el.height = size.current.H;
+    if (drawn.current) paint(drawn.current.glow);
+  });
+  useEffect(() => {
+    const o = new ResizeObserver(([e]) => measured(e!));
+    try {
+      o.observe(ink.current!, { box: 'device-pixel-content-box' });
+    } catch {
+      o.observe(ink.current!);
+    }
+    return () => {
+      o.disconnect();
+      cancelAnimationFrame(frame.current);
+    };
+  }, []);
+  // On a small window the tallest are taller than their place, and reach out of it as every other block does.
+  const over = `max(0px, ${up}px - var(--zero))`,
+    under = `max(0px, ${down}px - (100% - var(--zero)))`;
+  return (
+    <canvas
+      ref={ink}
+      // Its place may begin within a dot of the screen: its own dots stay sharp there.
+      style={{
+        position: 'absolute',
+        imageRendering: 'pixelated',
+        left: 0,
+        top: `calc(-1 * ${over})`,
+        width: '100%',
+        height: `calc(100% + ${over} + ${under})`,
+      }}
+      onPointerMove={(e) => {
+        const at = e.nativeEvent.offsetX / thin(),
+          t = of[bars.findIndex((b) => at >= b.from && at < b.to)],
+          says = t ? said(t, base(t.market)) : '';
+        if (e.currentTarget.title !== says) e.currentTarget.title = says;
+      }}
+    />
+  );
+});
+
+const Blocks = memo(function Blocks({ of, k, base }: Placed): JSX.Element {
   const lit = useLamp(shining(of));
   return (
-    <span className={`a-blocks${of.length > 40 ? ' crowd' : ''}`} style={of.length > 16 ? { gap: 1 } : undefined}>
+    <span className="a-blocks" style={of.length > 16 ? { gap: 1 } : undefined}>
       {of.map((t) => {
         const v = Number(t.result),
           s = block(v, k);
@@ -266,7 +409,11 @@ export function Days({
               </span>
               <span className={`a-fig ${tone(d.cents)}`}>{v ? <Amount of={d.cents} /> : '–'}</span>
             </span>
-            {wide > 330 && counts ? (
+            {ended > CROWD ? (
+              <span className="a-blocks crowd">
+                <Crowd of={s.trades.get(key)!} k={k} base={base} zero={won / (won + lost)} />
+              </span>
+            ) : wide > 330 && counts ? (
               <Hours of={s.trades.get(key) ?? []} k={k} base={base} at={at} w={wide - 24} />
             ) : (
               <Blocks of={s.trades.get(key) ?? []} k={k} base={base} />
