@@ -25,7 +25,7 @@ import type { Asset } from '../../plug/markets.ts';
 import type { Line as ActivityLine } from '../../plug/money.ts';
 import type { Asked } from './asked.tsx';
 import { asksTradeCost, tradeCostSize } from '../../base/command/our-words.ts';
-import { booked, costs as estimatedCost, sumDigits } from '../columns/cents.ts';
+import { booked, costs as estimatedCost, gets, sumDigits } from '../columns/cents.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import {
   cash,
@@ -416,7 +416,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     if (no) return no;
     const { free } = wholeOf(account);
     return say(
-      free === null ? 'What you can use in trading isn’t known right now' : `You can use ${usd(free, false)} in trading`,
+      free === null ? 'What you can use in trading isn’t known right now' : `You can use ${gets(free)} in trading`,
       places.map((p) => {
         const may = leavesOf(p, known(plug.money?.gaps.read()) ?? []);
         return says(

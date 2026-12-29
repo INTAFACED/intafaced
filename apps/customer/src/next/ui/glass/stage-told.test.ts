@@ -139,6 +139,10 @@ it('answers with the same last tenth as Home and never offers a remembered balan
   expect(title({ ...plug, holdings: staleRows([]) }, 'how much cash do i have')).toContain('being checked');
   expect(title({ ...plug, account: staleRows(account) }, 'how much can i spend')).toContain('being checked');
   expect(title(plug, 'how much can i spend')).toBe('You can use $100.00 in trading');
+  // rounded down, as in the form: a cent too many would be refused there
+  expect(title({ ...plug, account: live({ ...account, free: '1308.849325' }) }, 'how much can i spend')).toBe(
+    'You can use $1,308.84 in trading',
+  );
   // the last total stays, with its time, and never as what there is now
   expect(title({ ...plug, account: staleRows(account) }, 'how much money do i have')).toMatch(/^What you had (at|on) .+: \$3\.00$/);
   expect(title(plug, 'how much money do i have')).toBe('You have $3.00');

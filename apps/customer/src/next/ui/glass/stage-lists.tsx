@@ -11,7 +11,7 @@ import { inCents } from '../../base/total.ts';
 import { pressedEnter } from '../columns/meant.ts';
 import { buysWith } from '../../base/free-in.ts';
 import { NOT_SAID, usePlaces, useLeaves } from '../columns/leaves.ts';
-import { booked, listed } from '../columns/cents.ts';
+import { booked, gets, listed } from '../columns/cents.ts';
 import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
 import {
   Away,
@@ -719,7 +719,7 @@ export function Buy(): JSX.Element {
     );
   return (
     <div className="lists">
-      <Head name="Buy a coin" more={can ? `You can use ${cash(can)}` : 'Pick one, then say how much'} />
+      <Head name="Buy a coin" more={can ? `You can use ${gets(can)}` : 'Pick one, then say how much'} />
       <label className="small-field wide l-find">
         <Sign of="find" />
         <input
