@@ -1,0 +1,18 @@
+const look = async (where, x, name) => {
+  await x.page.waitForTimeout(3500);
+  const file = await x.snap(name);
+  const words = await x.page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+  const at = words.search(/Too small|smallest order/i);
+  print(`${where} ${name}: ${at < 0 ? 'NO small words: ' + words.slice(-500) : words.slice(Math.max(0, at - 150), at + 350)} ${file ?? ''}`);
+};
+for (const one of ['phone', 'laptop']) {
+  const other = await open(one);
+  await other.go('/');
+  for (const amount of ['10', '11']) {
+    const words = await other.ask(`buy $${amount} of BTC`);
+    print(`${one} $${amount} search: ${words}`);
+    await other.page.keyboard.press('Enter');
+    await look(one, other, `buy-${amount}`);
+    await other.go('/');
+  }
+}
