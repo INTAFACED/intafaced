@@ -1,4 +1,4 @@
 const p = await home('phone');
+await p.page.getByRole('button', { name: /^BTC1×/ }).first().click(); await p.page.waitForTimeout(3000);
 await p.page.getByRole('button', { name: 'Move auto-sell' }).click(); await p.page.waitForTimeout(3000); await p.snap('ph-move');
 print(JSON.stringify(await p.page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-500));
-print(await p.page.getByRole('textbox').filter({visible:true}).evaluateAll(e=>e.map(x=>[x.getAttribute('aria-label'),x.value])));
