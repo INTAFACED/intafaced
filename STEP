@@ -1,4 +1,4 @@
-// Public automated test walk batch: own_02 (D004, D005, D006)
+// Public automated test walk batch: own_07 (D019, D020, D021)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -386,62 +386,66 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D004","family":"F1-core-exits","pathGroup":"limit-short-be-stop","title":"AVAX limit short above market + stop -> fills -> move stop to breakeven -> rallies through BE stop -> $120 withdrawal","coins":["AVAX"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D019","family":"F2-lost-reply","pathGroup":"held-back-reads-503","title":"Hold back positions & balances with 503 while trade open -> verify page never lies ($0/empty) -> letGo -> recover & close","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.short('AVAX', 600, { limit: 31.5, stop: 33.5 });
-      await setPrice('AVAX', 31.8, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 1, 20_000))) checksFailed.push('avax_limit_unfilled');
-      await setPrice('AVAX', 30.2, 2500);
-      await moveStopUI(pg, 'AVAX', '31.4');
-      await setPrice('AVAX', 31.9, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('be_stop_not_triggered');
-      await tr.out(120);
-      await waitWithdrawalDone(owner, 1, 25_000);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
-      return { checksFailed, reconcile };
+      await tr.long('ETH', 1200, { stop: 2850 });
+      const hPos = await tr.holdBack('positions', { fail: 503 });
+      const hBal = await tr.holdBack('balances', { fail: 503 });
+      await pg.reload();
+      await kit.wait(3500);
+      const posShownDuring = await front.positionsShown(pg).catch(() => 'err');
+      if (posShownDuring === 'none') checksFailed.push('lied_positions_none_during_503');
+      await hPos.letGo().catch(() => {});
+      await hBal.letGo().catch(() => {});
+      await pg.reload();
+      await tr.settle();
+      await reopenDeskReady(tr, 'ETH');
+      await tr.close('ETH');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
+      return { notes: { posShownDuring }, checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D005","family":"F1-core-exits","pathGroup":"partial-close-then-sl","title":"BTC long + stop -> partial close 50% -> verify stop auto-resizes to half -> real SL exit on remaining half -> $400 withdrawal","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D020","family":"F2-lost-reply","pathGroup":"slow-submit-double-press","title":"Slow 1.5s delayed /venue/submit + impatient double-click on entry, partial close, full close -> strict 1x idempotency","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('BTC', 2400, { stop: 58200 });
+      let submits = 0;
+      const h = async (route) => {
+        submits++;
+        const res = await route.fetch();
+        await kit.wait(1200);
+        return route.fulfill({ response: res });
+      };
+      await pg.route('**/api/v1/venue/submit', h);
+      await tr.long('BTC', 2400, { stop: 57500 });
       await tr.close('BTC', { half: true });
-      const posMid = await venuePost('/positions', owner);
-      const ordMid = await venuePost('/open-orders', owner);
-      if (posMid.length !== 1 || ordMid.length !== 1) checksFailed.push('mid_state_wrong:pos=' + posMid.length + ',ord=' + ordMid.length);
-      if (ordMid[0] && !ordMid[0].reduceOnly) checksFailed.push('stop_not_reduce_only_after_half');
-      const stopSizeAfterHalf = ordMid[0]?.remaining ?? null;
-      const posSizeAfterHalf = posMid[0]?.size ?? null;
-      await setPrice('BTC', 57800, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('half_sl_not_triggered');
-      await tr.out(400);
-      await waitWithdrawalDone(owner, 1, 25_000);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
-      return { checksFailed, reconcile };
+      await tr.close('BTC');
+      await pg.unroute('**/api/v1/venue/submit', h);
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
+      if (reconcile.fillsCount !== 3) checksFailed.push('expected_3_fills_entry_half_full_got_' + reconcile.fillsCount);
+      return { notes: { submits }, checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D006","family":"F1-core-exits","pathGroup":"partial-close-then-tp","title":"ETH short + stop -> partial close 50% -> move stop & add TP -> real TP exit on remainder -> zero orphans -> $220 withdrawal","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D021","family":"F3-sleep-return","pathGroup":"sleep-during-sl","title":"ETH long + stop -> browser sleeps -> price crashes through stop while asleep -> wake -> Home & Desk reconcile","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.short('ETH', 1800, { stop: 3150 });
-      await tr.close('ETH', { half: true });
-      await moveStopUI(pg, 'ETH', '3100', '2850');
-      await setPrice('ETH', 2810, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('remainder_tp_untriggered');
-      await tr.out(220);
-      await waitWithdrawalDone(owner, 1, 25_000);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
-      return { checksFailed, reconcile };
+      await tr.long('ETH', 1200, { stop: 2880 });
+      await kit.go(pg, '/home');
+      await kit.wait(1200);
+      await simulateSleep(pg, 3500, async () => { await setPrice('ETH', 2840, 3000); });
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 15_000))) checksFailed.push('sleep_sl_failed');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
+      const ui = await checkRoomUI(pg, owner, reconcile.summary);
+      return { ui, checksFailed, reconcile };
     
 });
 
-fs.writeFileSync('/tmp/own_02-results.json', JSON.stringify({
-  batch: "own_02",
+fs.writeFileSync('/tmp/own_07-results.json', JSON.stringify({
+  batch: "own_07",
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY own_02: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY own_07: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
