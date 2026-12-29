@@ -199,7 +199,7 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
       total.sent = (total.sent ?? 0) + 1;
       let answer: string;
       try {
-        const outcome = await sendTimes(w, who, intent, times);
+        const outcome = await sendTimes(w, who, { intent, times });
         answer = !outcome.definite ? outcome.reason : outcome.accepted ? 'done' : outcome.refusal.code;
       } catch (error) {
         if (!(error instanceof Error && error.name === 'VenueRefusalError')) throw error;
@@ -421,7 +421,7 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
         w.trade(c.coin, { px, sz: say(size), takerSide: taker });
         for (const { books, story } of people) {
           if (books.orders.size > 0) story.push(`${c.coin} trades ${say(size)} at ${px}`);
-          books.trade(c.symbol, millionths(px), size, taker);
+          books.trade(c.symbol, { px: millionths(px), size, taker });
         }
       }
     } else if (roll < 0.94) await strikes();

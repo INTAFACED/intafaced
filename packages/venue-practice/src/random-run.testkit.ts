@@ -21,10 +21,15 @@ function inMemory(): string {
 }
 
 type WorldOver = Omit<NonNullable<Parameters<typeof Practice.world>[0]>, 'path'>;
+/** `times`: the same signed action arrives so often, as when an answer got lost. The answer is the last one's. */
+interface SentTimes {
+  readonly intent: VenueIntent;
+  readonly times: number;
+}
 type RandomRuns = Omit<typeof Practice, 'world' | 'send'> & {
   readonly world: (over?: WorldOver) => Practice.World;
   readonly send: (w: Practice.World, who: Practice.Person, intent: VenueIntent) => Promise<VenueSubmitOutcome>;
-  readonly sendTimes: (w: Practice.World, who: Practice.Person, intent: VenueIntent, times: number) => Promise<VenueSubmitOutcome>;
+  readonly sendTimes: (w: Practice.World, who: Practice.Person, sent: SentTimes) => Promise<VenueSubmitOutcome>;
 };
 
 /**
@@ -83,8 +88,7 @@ export async function practiceForRandomRuns(): Promise<RandomRuns> {
     return kit.world({ ...over, path: join(dir, 'accounts.sqlite') });
   };
 
-  /** `times`: the same signed action arrives so often, as when an answer got lost. The answer is the last one's. */
-  const sendTimes = async (w: Practice.World, who: Practice.Person, intent: VenueIntent, times: number): Promise<VenueSubmitOutcome> => {
+  const sendTimes = async (w: Practice.World, who: Practice.Person, { intent, times }: SentTimes): Promise<VenueSubmitOutcome> => {
     const prepared = await w.venue.prepare(who.account, who.signer, intent);
     // What the wallet is shown is built here once more: the venue takes the signature only if it is what it prepared.
     const digest = signing.digestOf(signing.practiceTypedData(w.venue.venue.id, CHAIN_ID, prepared));
@@ -96,6 +100,6 @@ export async function practiceForRandomRuns(): Promise<RandomRuns> {
     for (let n = 1; n < times; n++) await arrive();
     return arrive();
   };
-  const send = (w: Practice.World, who: Practice.Person, intent: VenueIntent) => sendTimes(w, who, intent, 1);
+  const send = (w: Practice.World, who: Practice.Person, intent: VenueIntent) => sendTimes(w, who, { intent, times: 1 });
   return { ...kit, world, send, sendTimes };
 }

@@ -156,7 +156,7 @@ export class SecondBooks {
     if (!(o.closesOnly && asked >= most) && this.small(o, asked)) return 'order_below_venue_min';
     const against = this.against(o.symbol, o.side);
     if (how === 'rest only' && against[0] && this.reaches(o.side, against[0].px, o.px)) return 'venue_rejected';
-    const takes = how === 'rest only' ? [] : this.walk(o.symbol, o.side, o.px, want);
+    const takes = how === 'rest only' ? [] : this.walk(o, want);
     if (how === 'now' && takes.length === 0) return 'venue_rejected';
     this.stepAside(o, want, takes);
     const own = this.keep({ ...o, waits: null, left: want, filled: 0n, entry: null, seq: ++this.seq });
@@ -196,7 +196,7 @@ export class SecondBooks {
     };
     for (const o of this.resting(symbol, met)) {
       if (!this.orders.has(o.key)) continue;
-      const takes = this.walk(symbol, o.side, o.px, this.fillable(o));
+      const takes = this.walk(o, this.fillable(o));
       const whole = takes.reduce((sum, t) => sum + t.size, 0n);
       if (whole === 0n) continue;
       this.fill(o, { px: o.px, size: whole }, 'maker');
@@ -205,7 +205,7 @@ export class SecondBooks {
   }
 
   /** A real trade beyond an order's own price: that order was before it in the line. */
-  trade(symbol: string, px: bigint, amount: bigint, taker: Side): void {
+  trade(symbol: string, { px, size: amount, taker }: Step & { readonly taker: Side }): void {
     let left = amount;
     for (const o of this.resting(symbol, (each) => each.side !== taker && each.px !== px && this.reaches(each.side, px, each.px))) {
       const part = this.orders.has(o.key) ? least(left, this.fillable(o)) : 0n;
@@ -232,7 +232,7 @@ export class SecondBooks {
       if (o.waits?.role === 'stop_loss') this.stopsFired += 1;
       else this.targetsFired += 1;
       o.left = part;
-      this.take(o, this.walk(symbol, o.side, o.px, part));
+      this.take(o, this.walk(o, part));
       if (this.orders.has(o.key)) throw new Error('the tests show a book that no stop can use up');
     }
   }
@@ -308,7 +308,7 @@ export class SecondBooks {
   }
 
   /** What the book still has for this account up to a price. */
-  private walk(symbol: string, side: Side, limit: bigint, amount: bigint): Step[] {
+  private walk({ symbol, side, px: limit }: Pick<HandOrder, 'symbol' | 'side' | 'px'>, amount: bigint): Step[] {
     const takes: Step[] = [];
     let left = amount;
     for (const { px, size: there } of this.against(symbol, side)) {
