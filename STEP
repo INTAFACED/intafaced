@@ -1,4 +1,7 @@
-const p = page.locator('[data-box="positions1"]');
-print(await p.evaluate(b=>{const s=[...b.querySelectorAll('span')].find(x=>x.textContent==='Open orders'); return {html:s?.parentElement.outerHTML.slice(0,300), head: b.firstElementChild.innerHTML.slice(0,900)}}));
-print((await p.innerText()).replace(/\n/g,' | ').slice(0,200));
-await t.snap('pos-now');
+const o = page.locator('[data-box="orders1"]');
+print((await o.innerText()).replace(/\n/g,' | ').slice(0,300));
+await o.locator('button',{hasText:/^cancel/i}).first().click(); await page.waitForTimeout(5000);
+const d = page.getByRole('dialog').filter({visible:true});
+print('dialogs', await d.count(), (await d.first().innerText().catch(()=>'')).replace(/\n/g,' | ').slice(0,300));
+print((await o.innerText()).replace(/\n/g,' | ').slice(0,300));
+await t.snap('cancel');
