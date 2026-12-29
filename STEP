@@ -1,0 +1,559 @@
+// Public automated test walk round 3 batch: r3_live_01 (D092, D098)
+
+const fs = await import('node:fs');
+const path = await import('node:path');
+const https = await import('node:https');
+const front = await import(path.join(process.cwd(), 'apps/customer/tests/real-app/next-front.mjs'));
+
+/**
+ * Forwards an intercepted Playwright route directly to kit.here.door (127.0.0.1:<port>)
+ * with the original Host header, bypassing Node DNS / self-signed cert issues on *.local-test.invalid.
+ * Returns { status, headers, body } AFTER the real backend + exchange have processed it.
+ */
+async function forwardToDoor(route) {
+  const req = route.request();
+  const u = new URL(req.url());
+  const [host, portStr] = String(kit.here.door).split(':');
+  const rawHeaders = await req.allHeaders();
+  const headers = {};
+  for (const [k, v] of Object.entries(rawHeaders)) {
+    if (!k.startsWith(':') && k.toLowerCase() !== 'content-length' && k.toLowerCase() !== 'accept-encoding') {
+      headers[k] = v;
+    }
+  }
+  headers.host = u.host;
+  const bodyBuf = req.postDataBuffer();
+  if (bodyBuf) headers['content-length'] = String(bodyBuf.length);
+  return new Promise((resolve, reject) => {
+    const out = https.request(
+      { host, port: Number(portStr), method: req.method(), path: u.pathname + u.search, headers, rejectUnauthorized: false, timeout: 30_000 },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 200, headers: res.headers, body: Buffer.concat(chunks) }));
+      },
+    );
+    out.on('error', reject);
+    out.on('timeout', () => { out.destroy(new Error('forwardToDoor timeout')); });
+    if (bodyBuf) out.write(bodyBuf);
+    out.end();
+  });
+}
+
+/**
+ * Intercepts /api/v1/venue/submit, forwards to the real server so the exchange executes it,
+ * then aborts the matching request's reply with connectionreset (true post-execution lost reply).
+ * Optional predicate(res, req) decides whether to drop this submit (default: first submit).
+ */
+function makeLostReplyHandler(state, predicate = null) {
+  return async (route) => {
+    try {
+      const res = await forwardToDoor(route);
+      state.intercepted = (state.intercepted ?? 0) + 1;
+      const shouldDrop = state.dropped === 0 && (!predicate || (await predicate(res, route.request())));
+      if (shouldDrop) {
+        state.dropped++;
+        state.droppedStatus = res.status;
+        return route.abort('connectionreset');
+      }
+      return route.fulfill({ status: res.status, headers: Object.fromEntries(Object.entries(res.headers).filter(([, v]) => typeof v === 'string')), body: res.body });
+    } catch (e) {
+      state.routeErr = String(e?.message ?? e).slice(0, 160);
+      return route.fallback();
+    }
+  };
+}
+let pageDiag = null;
+try {
+  pageDiag = await import(path.join(process.cwd(), 'tooling/strangers/page-diagnostics.mjs'));
+} catch {}
+
+const BASE_PRICES = {
+  BTC: 60000, ETH: 3000, SOL: 150, XRP: 2.1, DOGE: 0.2, BNB: 600, ADA: 0.7,
+  AVAX: 30, LINK: 20, SUI: 3.5, LTC: 90, AAVE: 250, NEAR: 5, APT: 9,
+  ARB: 0.8, OP: 1.7, INJ: 22, TIA: 5.5, WLD: 2.2, DOT: 7, ATOM: 8,
+  'xyz:TSLA': 400, 'xyz:NVDA': 140,
+};
+
+const SCALE = 10n ** 18n;
+const CENT = 10n ** 16n;
+const toU = (x) => {
+  const s = String(x ?? '0').trim().replace(/,/g, '').replace(/\$/g, '').replace(/−/g, '-');
+  if (!s || s === 'null' || s === 'undefined') return 0n;
+  const neg = s.startsWith('-');
+  const clean = neg ? s.slice(1) : s;
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(clean);
+  if (!m) return 0n;
+  const v = BigInt(m[1]) * SCALE + BigInt((m[2] ?? '').slice(0, 18).padEnd(18, '0'));
+  return neg ? -v : v;
+};
+const fmtU = (u) => {
+  const neg = u < 0n;
+  const a = neg ? -u : u;
+  const w = a / SCALE;
+  const f = String(a % SCALE).padStart(18, '0').replace(/0+$/, '');
+  return (neg ? '-' : '') + w.toString() + (f ? '.' + f : '');
+};
+const fmtUsd = (u) => {
+  const neg = u < 0n;
+  const a = (neg ? -u : u) + CENT / 2n;
+  const cents = a / CENT;
+  return (neg ? '-' : '') + '$' + (cents / 100n).toLocaleString('en-US') + '.' + String(cents % 100n).padStart(2, '0');
+};
+const absU = (u) => (u < 0n ? -u : u);
+
+let cachedVenueId = null;
+async function venuePost(route, owner, extra = {}) {
+  if (!cachedVenueId) {
+    const r = await fetch(kit.here.exchange + '/venue', { signal: AbortSignal.timeout(30_000) });
+    if (!r.ok) throw new Error('/venue HTTP ' + r.status);
+    cachedVenueId = (await r.json()).venue.id;
+  }
+  const r = await fetch(kit.here.exchange + route, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      account: { venueId: cachedVenueId, owner: String(owner).toLowerCase(), subAccount: null },
+      ...extra,
+    }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!r.ok) throw new Error('venue ' + route + ' HTTP ' + r.status);
+  return (await r.json()).value;
+}
+
+async function getLiveMark(coin, owner) {
+  const list = await venuePost('/markets', owner);
+  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
+  const m = (Array.isArray(list) ? list : []).find((x) => x.symbol === sym);
+  if (!m) throw new Error('market not found: ' + sym);
+  const px = m.mark?.value ?? m.mid?.value ?? m.oracle?.value;
+  if (!px) throw new Error('no mark price for ' + sym);
+  return Number(px);
+}
+
+function roundPx(px) {
+  if (px >= 10000) return String(Math.round(px));
+  if (px >= 100) return String(Number(px.toFixed(1)));
+  if (px >= 1) return String(Number(px.toFixed(2)));
+  return String(Number(px.toFixed(4)));
+}
+
+async function setPrice(coin, to, waitMs = 3000) {
+  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
+  const r = await fetch(kit.here.exchange + '/test/set-mark', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ symbol: sym, price: String(to) }),
+  });
+  if (!r.ok) throw new Error('set-mark ' + sym + '=' + to + ' HTTP ' + r.status);
+  if (waitMs > 0) await kit.wait(waitMs);
+}
+
+async function cutLine(seconds) {
+  const r = await fetch(kit.here.exchange + '/test/cut-line', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ seconds }),
+  });
+  if (!r.ok) throw new Error('cut-line ' + seconds + 's HTTP ' + r.status);
+}
+
+async function resetPrices(coins, ownPrices = true) {
+  if (!ownPrices || !coins?.length) return;
+  for (const c of coins) {
+    if (BASE_PRICES[c] !== undefined) await setPrice(c, BASE_PRICES[c], 250).catch(() => {});
+  }
+  await kit.wait(800);
+}
+
+async function pollUntil(fn, timeoutMs = 30_000, stepMs = 400) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    const val = await fn().catch(() => null);
+    if (val) return val;
+    await kit.wait(stepMs);
+  }
+  return null;
+}
+
+async function openStockDeskOrder(pg, coin, side, sizeCoins, stop, target) {
+  const sym = coin + '-PERP';
+  const baseName = coin.replace(/^[^:]+:/, '');
+  await pg.goto(kit.PUBLIC + '/trade/futures?symbol=' + encodeURIComponent(sym));
+  await kit.settlePage(pg);
+  // Desk Ticket.tsx uses aria-label={'Order for ' + called(m.id)} where called('xyz:TSLA-PERP') === 'TSLA'
+  const form = pg
+    .getByRole('form', { name: 'Order for ' + baseName, exact: true })
+    .or(pg.getByRole('form', { name: 'Order for ' + baseName + '-PERP', exact: true }))
+    .or(pg.getByRole('form', { name: 'Order for ' + sym, exact: true }))
+    .first();
+  await form.waitFor({ timeout: 20_000 });
+  await front.windowsAway(pg);
+  await form.getByRole('button', { name: side === 'long' ? 'Buy / Long' : 'Sell / Short', exact: true }).click();
+  await form.getByRole('button', { name: 'market', exact: true }).click();
+  await front.sizeIn(form, 'base');
+  await form.getByRole('textbox', { name: 'Size' }).fill(String(sizeCoins));
+  if (stop) {
+    await form.getByRole('checkbox', { name: /^Auto-(sell|close)$/ }).setChecked(true);
+    await form.getByRole('textbox', { name: /^Auto-(sell|close) price$/ }).fill(String(stop));
+  }
+  if (target) {
+    await form.getByRole('button', { name: '+ Target', exact: true }).click();
+    await form.getByRole('textbox', { name: 'Target price', exact: true }).fill(String(target));
+  }
+  const act = front.theTrade(pg);
+  const rev = await front.review(act);
+  if (!rev.sends) throw new Error('stock order refused: ' + rev.words);
+  await front.send(act);
+  const ans = await front.answer(act);
+  if (ans.result !== 'accepted') throw new Error('stock order answer=' + ans.result + ': ' + ans.words);
+  await front.windowsAway(pg);
+  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 140);
+}
+
+async function waitHoldClearedAndClose(tr, coin, timeoutMs = 35_000) {
+  const t0 = Date.now();
+  let lastRefusal = null;
+  while (Date.now() - t0 < timeoutMs) {
+    try {
+      const res = await tr.close(coin);
+      return { closed: true, holdClearMs: Date.now() - t0, lastRefusal, res };
+    } catch (e) {
+      const msg = String(e?.message ?? e);
+      if (/has no answer yet/i.test(msg)) {
+        lastRefusal = msg.slice(0, 160);
+        await front.windowsAway(tr.page).catch(() => {});
+        await kit.wait(2500);
+        continue;
+      }
+      throw e;
+    }
+  }
+  return { closed: false, holdClearMs: Date.now() - t0, lastRefusal };
+}
+
+async function moveStopUI(pg, coin, newStop, newTarget) {
+  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
+  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
+  const act = await front.anotherStop(pg, sym, newStop, newTarget);
+  const rev = await front.review(act);
+  if (!rev.sends) throw new Error('moveStop refused: ' + rev.words);
+  await front.send(act);
+  const ans = await front.answer(act);
+  if (ans.result !== 'accepted') throw new Error('moveStop answer=' + ans.result + ': ' + ans.words);
+  await front.windowsAway(pg);
+  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
+}
+
+async function cancelOrderUI(pg, priceStr) {
+  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
+  const act = front.cancel(pg, String(priceStr));
+  const rev = await front.review(act);
+  if (!rev.sends) throw new Error('cancel refused: ' + rev.words);
+  await front.send(act);
+  const ans = await front.answer(act);
+  if (ans.result !== 'accepted') throw new Error('cancel answer=' + ans.result + ': ' + ans.words);
+  await front.windowsAway(pg);
+  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
+}
+
+async function moveLimitPriceUI(pg, fromPrice, toPrice) {
+  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
+  const act = await front.anotherPrice(pg, String(fromPrice), String(toPrice));
+  const rev = await front.review(act);
+  if (!rev.sends) throw new Error('movePrice refused: ' + rev.words);
+  await front.send(act);
+  const ans = await front.answer(act);
+  if (ans.result !== 'accepted') throw new Error('movePrice answer=' + ans.result + ': ' + ans.words);
+  await front.windowsAway(pg);
+  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
+}
+
+async function reversePositionUI(pg, coin) {
+  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
+  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
+  const act = front.reverse(pg, sym);
+  const rev = await front.review(act);
+  if (!rev.sends) throw new Error('reverse refused: ' + rev.words);
+  await front.send(act);
+  const ans = await front.answer(act);
+  if (ans.result !== 'accepted') throw new Error('reverse answer=' + ans.result + ': ' + ans.words);
+  await front.windowsAway(pg);
+  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
+}
+
+async function closeAllOnHome(pg) {
+  await kit.go(pg, '/home');
+  await kit.wait(800);
+  const btn = pg.getByRole('button', { name: 'Close all', exact: true });
+  await btn.waitFor({ timeout: 15_000 });
+  await btn.click();
+  const hold = pg.getByRole('button', { name: /^Hold to close everything/i });
+  await hold.waitFor({ timeout: 15_000 });
+  await hold.click({ delay: 1200 });
+  const doneHeading = pg.getByRole('heading', { name: 'Every trade is closed' });
+  await doneHeading.waitFor({ timeout: 30_000 });
+  return 'Every trade is closed';
+}
+
+async function simulateSleep(pg, ms, duringFn) {
+  await pg.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('blur'));
+  });
+  if (duringFn) await duringFn();
+  await kit.wait(ms);
+  await pg.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+  });
+  await kit.wait(1500);
+}
+
+async function waitWithdrawalDone(owner, expectedCount = 1, timeoutMs = 35_000) {
+  return pollUntil(async () => {
+    const deps = await venuePost('/departures', owner).catch(() => []);
+    const list = (Array.isArray(deps) ? deps : []).filter((d) => d.kind === 'withdrawal');
+    if (list.length < expectedCount) return null;
+    const states = await Promise.all(
+      list.map((d) => venuePost('/withdrawal', owner, { nonce: d.nonce }).catch(() => null)),
+    );
+    const done = states.filter((w) => w && w.status === 'done');
+    return done.length >= expectedCount ? done : null;
+  }, timeoutMs, 600);
+}
+
+async function reopenDeskReady(tr, coin = 'BTC') {
+  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
+  await tr.page.goto(kit.PUBLIC + '/trade/futures?symbol=' + sym);
+  await tr.settle();
+  const form = tr.page.getByRole('form', { name: 'Order for ' + sym, exact: true });
+  await form.waitFor({ timeout: 25_000 }).catch(() => {});
+  const ask = form.getByRole('button', { name: /^(Open your wallet|Choose your wallet|Allow|Agree to the fee)/ }).first();
+  for (let i = 0; i < 40; i++) {
+    if (await kit.vis(ask)) {
+      await ask.click({ timeout: 2000 }).catch(() => {});
+      await kit.wait(600);
+    } else {
+      await kit.wait(300);
+      if (!(await kit.vis(ask))) break;
+    }
+  }
+  // Wait for account wallet/positions to finish initial read after reload or new tab
+  await pollUntil(async () => {
+    const body = await tr.page.locator('body').innerText().catch(() => '');
+    return !/Waiting for your wallet|Allowing /.test(body);
+  }, 15_000, 300);
+  await tr.settle();
+}
+
+async function checkRoomUI(pg, owner, summary) {
+  const obs = {};
+  const expectedEqU = toU(summary.equity);
+  const expectedUsd = fmtUsd(expectedEqU);
+
+  // Check Home
+  await kit.go(pg, '/home');
+  await kit.wait(1200);
+  const homeBody = await pg.locator('body').innerText().catch(() => '');
+  const homeClean = homeBody.replace(/\s+/g, ' ');
+  const homeMatch = homeClean.match(/\$[\d,]+\.\d{2}/);
+  obs.homeDollar = homeMatch ? homeMatch[0] : null;
+  obs.homeHasChecking = /Checking…/.test(homeClean);
+  obs.homeMatchesEquity = obs.homeDollar ? absU(toU(obs.homeDollar) - expectedEqU) <= CENT : false;
+
+  // Check Money
+  await kit.go(pg, '/money');
+  await kit.wait(1000);
+  const moneyBody = (await pg.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
+  const moneyMatch = moneyBody.match(/\$[\d,]+\.\d{2}/);
+  obs.moneyDollar = moneyMatch ? moneyMatch[0] : null;
+
+  // Check Activity
+  await kit.go(pg, '/money/activity');
+  await kit.wait(1000);
+  const actBody = (await pg.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
+  obs.activitySnippet = actBody.slice(0, 220);
+  obs.expectedUsd = expectedUsd;
+  return obs;
+}
+
+async function reconcileAccount(owner, expectOpts = {}) {
+  const [summary, balances, positions, openOrders, fills, history, departures, arrivals, funding] = await Promise.all([
+    venuePost('/account-summary', owner),
+    venuePost('/balances', owner),
+    venuePost('/positions', owner),
+    venuePost('/open-orders', owner),
+    venuePost('/fills', owner, { since: new Date(0).toISOString() }),
+    venuePost('/order-history', owner),
+    venuePost('/departures', owner).catch(() => []),
+    venuePost('/arrivals', owner).catch(() => []),
+    venuePost('/funding-payments', owner, { since: new Date(0).toISOString() }).catch(() => []),
+  ]);
+
+  const startU = toU(expectOpts.start ?? '10000');
+  // Use settledPnl (exact cost basis) when present; track any display-entry truncation delta separately.
+  const realisedDisplayU = fills.reduce((s, f) => s + toU(f.realisedPnl ?? '0'), 0n);
+  const realisedU = fills.reduce((s, f) => s + toU(f.settledPnl ?? f.realisedPnl ?? '0'), 0n);
+  const displayVsSettledDeltaU = realisedDisplayU - realisedU;
+  const venueFeeU = fills.reduce((s, f) => s + toU(f.venueFee ?? '0'), 0n);
+  const builderFeeU = fills.reduce((s, f) => s + toU(f.builderFee ?? '0'), 0n);
+  const unrealisedU = positions.reduce((s, p) => s + toU(p.unrealisedPnl ?? '0'), 0n);
+  const fundingU = (Array.isArray(funding) ? funding : []).reduce((s, f) => s + toU(f.amount ?? f.payment ?? '0'), 0n);
+  const withdrawnList = (Array.isArray(departures) ? departures : []).filter((d) => d.kind === 'withdrawal' && d.status !== 'failed');
+  // venue-practice departures return amount (= what arrived) + accountFee (= network fee deducted from account)
+  const withdrawnU = withdrawnList.reduce((s, d) => s + toU(d.amount ?? '0') + toU(d.accountFee ?? '0'), 0n);
+  const withdrawnFeesU = withdrawnList.reduce((s, d) => s + toU(d.accountFee ?? '0'), 0n);
+  const depositedList = (Array.isArray(arrivals) ? arrivals : []).filter((a) => a.kind === 'deposit');
+  const depositedU = depositedList.reduce((s, a) => s + toU(a.amount ?? '0'), 0n);
+
+  const expectedEquityU = startU + realisedU - venueFeeU - builderFeeU + fundingU + unrealisedU - withdrawnU + depositedU;
+  const actualEquityU = toU(summary.equity);
+  const bankruptcyFloorAbsorbedU = expectOpts.allowBankruptcyFloor && expectedEquityU < 0n && actualEquityU === 0n ? -expectedEquityU : 0n;
+  const diffU = actualEquityU - (bankruptcyFloorAbsorbedU > 0n ? 0n : expectedEquityU);
+
+  const issues = [];
+  if (diffU !== 0n) issues.push('equity_mismatch:actual=' + fmtU(actualEquityU) + ',expected=' + fmtU(expectedEquityU) + ',diff=' + fmtU(diffU));
+  if (actualEquityU < 0n) issues.push('negative_equity:' + fmtU(actualEquityU));
+  if (expectOpts.flat && positions.length !== 0) issues.push('expected_flat_got_' + positions.length);
+  if (expectOpts.noOpenOrders && openOrders.length !== 0) issues.push('expected_0_orders_got_' + openOrders.length);
+  if (expectOpts.flat && openOrders.some((o) => o.trigger && !o.waitsForEntry)) {
+    issues.push('orphan_trigger_while_flat');
+  }
+  // Check protection integrity on any open position: every active trigger must be reduceOnly
+  for (const pos of positions) {
+    const posStops = openOrders.filter((o) => o.symbol === pos.symbol && o.trigger && !o.waitsForEntry);
+    for (const st of posStops) {
+      if (!st.reduceOnly) {
+        issues.push('non_reduce_only_trigger:' + pos.symbol + ':' + st.venueOrderId);
+      }
+    }
+  }
+  const entryOrders = history.filter((h) => !h.order.trigger && !h.order.reduceOnly && h.order.status !== 'rejected' && h.order.status !== 'canceled');
+  if (expectOpts.maxEntries !== undefined && entryOrders.length > expectOpts.maxEntries) {
+    issues.push('duplicate_entries:' + entryOrders.length + '>' + expectOpts.maxEntries);
+  }
+  if (expectOpts.minEntries !== undefined && entryOrders.length < expectOpts.minEntries) {
+    issues.push('missing_entries:' + entryOrders.length + '<' + expectOpts.minEntries);
+  }
+  if (expectOpts.expectedWithdrawals !== undefined && withdrawnList.length !== expectOpts.expectedWithdrawals) {
+    issues.push('withdrawals_count:' + withdrawnList.length + '!=' + expectOpts.expectedWithdrawals);
+  }
+  const orderIds = history.map((h) => h.order.venueOrderId).filter(Boolean);
+  if (new Set(orderIds).size !== orderIds.length) issues.push('duplicate_venue_order_ids');
+
+  return {
+    ok: issues.length === 0,
+    issues,
+    equity: summary.equity,
+    expectedEquity: fmtU(expectedEquityU),
+    diff: fmtU(diffU),
+    free: summary.free,
+    withdrawable: summary.withdrawable,
+    positionsCount: positions.length,
+    openOrdersCount: openOrders.length,
+    fillsCount: fills.length,
+    entriesCount: entryOrders.length,
+    realisedPnl: fmtU(realisedU),
+    displayVsSettledDelta: fmtU(displayVsSettledDeltaU),
+    bankruptcyFloorAbsorbed: fmtU(bankruptcyFloorAbsorbedU),
+    fees: fmtU(venueFeeU + builderFeeU),
+    funding: fmtU(fundingU),
+    withdrawn: fmtU(withdrawnU),
+    withdrawnFees: fmtU(withdrawnFeesU),
+    deposited: fmtU(depositedU),
+    withdrawalsCount: withdrawnList.length,
+    depositsCount: depositedList.length,
+    summary,
+  };
+}
+
+const results = [];
+async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = true, size = 'laptop', useInitial = false }, fn) {
+  const t0 = Date.now();
+  const extraCtxs = [];
+  const track = (tr) => { extraCtxs.push(tr); return tr; };
+  try {
+    await resetPrices(coins, ownPrices);
+    const trader = useInitial ? Object.assign(t, { user }) : track(await kit.another(size, id.toLowerCase()));
+    const detail = await fn({ tr: trader, pg: trader.page, owner: trader.user, track });
+    const ms = Date.now() - t0;
+    const checksFailed = detail?.checksFailed ?? [];
+    const recOk = detail?.reconcile?.ok !== false;
+    const passed = recOk && checksFailed.length === 0;
+    const cleanRec = detail?.reconcile ? { ...detail.reconcile, summary: undefined } : null;
+    const record = { id, family, pathGroup, title, ok: passed, ms, checksFailed, reconcile: cleanRec, notes: detail?.notes ?? null, ui: detail?.ui ?? null };
+    results.push(record);
+    print((passed ? 'PASS' : 'FAIL') + ' ' + id + ' [' + family + '] (' + Math.round(ms / 1000) + 's) eq=' + (cleanRec?.equity ?? '?') + ' diff=' + (cleanRec?.diff ?? '?') + ' fills=' + (cleanRec?.fillsCount ?? 0) + ' issues=' + JSON.stringify(cleanRec?.issues ?? []) + ' checksFailed=' + JSON.stringify(checksFailed));
+  } catch (e) {
+    const ms = Date.now() - t0;
+    results.push({ id, family, pathGroup, title, ok: false, ms, error: String(e?.message ?? e).slice(0, 600) });
+    print('ERROR ' + id + ' [' + family + '] (' + Math.round(ms / 1000) + 's): ' + String(e?.message ?? e).slice(0, 350));
+  } finally {
+    for (const tr of extraCtxs) await tr.ctx?.close().catch(() => {});
+    await resetPrices(coins, ownPrices).catch(() => {});
+  }
+}
+
+
+await runDay({"id":"D092","family":"F10-live-market","pathGroup":"live-eth-lost-reply","title":"LIVE market ETH short + stop & TP -> lost reply on submit -> reload -> single entry -> full close","coins":[],"ownPrices":false,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      const mark = await getLiveMark('ETH', owner);
+      const lr = { dropped: 0, intercepted: 0 };
+      const h = makeLostReplyHandler(lr, async () => {
+        const hist = await venuePost('/order-history', owner);
+        return hist.some((x) => !x.order.trigger && !x.order.reduceOnly);
+      });
+      await pg.route('**/api/v1/venue/submit', h);
+      await pg.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP');
+      await tr.settle();
+      const sz = String(Math.max(0.05, Number((600 / mark).toFixed(2))));
+      await front.fillTicket(pg, { market: 'ETH-PERP', side: 'short', size: sz, stop: roundPx(mark * 1.06), target: roundPx(mark * 0.92) });
+      const act = front.theTrade(pg);
+      if (!(await front.review(act)).sends) throw new Error('live review refused');
+      await front.send(act);
+      if (!(await pollUntil(async () => lr.dropped === 1, 20_000, 250))) checksFailed.push('drop_count_' + lr.dropped);
+      await kit.wait(800);
+      await pg.unroute('**/api/v1/venue/submit', h);
+      await pg.reload();
+      await tr.settle();
+      await reopenDeskReady(tr, 'ETH');
+      const closeOut = await waitHoldClearedAndClose(tr, 'ETH', 35_000);
+      if (!closeOut.closed) checksFailed.push('live_unresolved_hold_stuck:' + closeOut.lastRefusal);
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
+      return { notes: { liveMark: mark, ...lr, holdClearMs: closeOut.holdClearMs, lastRefusal: closeOut.lastRefusal }, checksFailed, reconcile };
+    
+});
+
+await runDay({"id":"D098","family":"F10-live-market","pathGroup":"live-cmd-withdraw-back","title":"LIVE market Command bar + tight stop move + full close + $200 withdrawal + $100 deposit back -> reconcile","coins":[],"ownPrices":false,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      const mark = await getLiveMark('ETH', owner);
+      await tr.long('ETH', 900, { stop: roundPx(mark * 0.93) });
+      await kit.go(pg, '/home');
+      await kit.wait(2000);
+      const ans = await tr.ask('what needs me');
+      await moveStopUI(pg, 'ETH', roundPx(mark * 0.95));
+      await tr.close('ETH');
+      await tr.out(200);
+      await waitWithdrawalDone(owner, 1, 25_000);
+      await tr.back(100);
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
+      return { notes: { askAns: ans.slice(0, 120) }, checksFailed, reconcile };
+    
+});
+
+fs.writeFileSync('/tmp/r3_live_01-results.json', JSON.stringify({
+  batch: "r3_live_01",
+  round: 3,
+  sha: kit.here.sha,
+  at: new Date().toISOString(),
+  results,
+}, null, 2));
+print('BATCH_SUMMARY r3_live_01: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
