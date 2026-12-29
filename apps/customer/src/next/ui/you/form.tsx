@@ -35,12 +35,19 @@ export function AccountForm({ act: asked, phone, back, go }: FormProps): JSX.Ele
     devices = useKnown(p?.devices),
     me = useKnown(p?.me),
     keys = useKnown(act.do === 'end key' || act.do === 'end all keys' ? p?.keys : undefined),
-    why = useWhy('Your account', p?.security, ...(act.do === 'end key' || act.do === 'end all keys' ? [p?.keys] : []));
+    needsActs = !!p?.ready && act.do !== 'sign out',
+    actsHere = useKnown(needsActs ? p?.ready : undefined),
+    why = useWhy(
+      'Your account',
+      p?.security,
+      ...(act.do === 'end key' || act.do === 'end all keys' ? [p?.keys] : []),
+      ...(needsActs ? [p?.ready] : []),
+    );
   // What the form is about stays, also when the list it came from changes under it.
   const deed = useRef<Deed | null>(null),
     // An end of keys names them first, so it waits until they are read.
     named = !p?.keys || !!keys || (act.do !== 'end key' && act.do !== 'end all keys'),
-    ready = !!p && named && (!!safe || !!deedOf(act, null, null, null)?.always);
+    ready = !!p && named && (!needsActs || actsHere === true) && (!!safe || !!deedOf(act, null, null, null)?.always);
   if (ready && !deed.current) deed.current = deedOf(act, safe, devices, me?.handle ?? null);
   if (!p || !ready) return <p className="y-say">{why ?? 'This can’t be done here.'}</p>;
   if (!deed.current) return <p className="y-say">This can’t be done here.</p>;
