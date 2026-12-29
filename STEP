@@ -1,8 +1,7 @@
-await page.getByRole('button',{name:'Skip'}).last().click(); await page.waitForTimeout(2500);
 await page.evaluate(() => { sessionStorage.removeItem('intafaced.next.around.at'); });
 await page.goto('https://app.local-test.invalid/home'); await t.settle();
 print('reload', page.url(), await page.locator('.ar').count());
-await page.keyboard.press('Control+k'); await page.waitForTimeout(1500); await t.snap('box');
+await page.keyboard.press('Control+k'); await page.waitForTimeout(1500);
 const st = () => page.evaluate(() => { const a = document.activeElement; return [a.tagName, a.getAttribute('role'), a.value].join('|'); });
 print(await st());
 for (const k of 'what needs me') { await page.keyboard.type(k); await page.waitForTimeout(500); print(JSON.stringify(k), page.url().slice(33), await page.locator('.ar').count(), await st(), (await page.locator('.found, .inkbody').allInnerTexts()).join('|').replace(/\s+/g,' ').slice(0,160)); }
