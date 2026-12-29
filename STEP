@@ -1,4 +1,7 @@
-await page.getByRole('button',{name:/^ETH 1,/}).first().click(); await page.waitForTimeout(2500);
-const mark = Number((await page.getByRole('button',{name:/^ETH 1,/}).first().innerText()).match(/1,\d{3}\.\d/)[0].replace(',',''));
-const px = Math.floor(mark)-8; print('mark',mark,'limit',px);
-print(await t.long('ETH',100,{limit:px}));
+await page.waitForTimeout(3000);
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+if (!/trade\/futures/.test(page.url())) { await page.getByRole('button',{name:'Desk',exact:true}).click(); await page.waitForTimeout(4000); }
+await page.getByRole('button',{name:/^ETH 1,/}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('tab',{name:/Open orders/}).click().catch(e=>print('tab',e.message.slice(0,80)));
+await page.waitForTimeout(2000);
+await t.snap('desk-eth');
