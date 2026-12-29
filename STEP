@@ -1,9 +1,7 @@
-page = t.page; const d = () => page.getByRole('dialog').last();
-await d().getByRole('button',{name:/^Agree to the fee/}).click(); await kit.wait(8000);
-print('AFTER AGREE:', (await kit.squash(d())).slice(-500), await d().getByRole('button').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).trim())));
-const hold = d().getByRole('button',{name:/^Hold to/}).first();
-await hold.click({delay:1600}); await kit.wait(8000);
-print('AFTER HOLD:', (await kit.squash(d())).slice(-600)); await t.snap('tsla-bought');
-await page.keyboard.press('Escape'); await kit.wait(1500);
-await t.go('/home'); await kit.wait(3000);
-print('HOME:', (await kit.squash(page.locator('main, body').first())).slice(0,1500)); await t.snap('home-after-tsla');
+page = t.page;
+const body = await kit.squash(page.locator('body'));
+for (const re of [/.{0,200}auto-sell on drops.{0,200}/i, /.{0,200}(worst|falls|bad move|costing).{0,200}/ig, /.{0,100}(You’ve lost|Lost \$).{0,120}/]) print((body.match(re)||[]).join(' || '));
+await t.snap('home-tsla');
+await page.getByRole('button',{name:'Your account'}).first().click(); await kit.wait(3000);
+const d = page.getByRole('dialog').last();
+print('ACCOUNT:', (await kit.squash(d)).slice(0,1500)); await t.snap('account-tsla');
