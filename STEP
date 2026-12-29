@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:/^Set it/}).click(); await page.waitForTimeout(5000);
-await t.snap('set');
-print((await page.locator('body').innerText()).slice(0,900));
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-print(await t.long('BTC', 100, { stop: false }));
+print(await t.close('BTC'));
+await t.go('/trade').catch(e=>print(e.message.slice(0,200)));
+await page.waitForTimeout(4000);
+await t.snap('desk');
+const txt = await page.locator('body').innerText();
+print(txt.split('\n').filter(l=>/limit|tomorrow/i.test(l)).join(' / ') || 'no limit text on the desk');
