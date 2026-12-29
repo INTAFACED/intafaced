@@ -1,12 +1,15 @@
 // HOLD: '' natural | 'wallet' hold wallet balance answers (list first) | 'list' hold the list (wallet first)
 const HOLD = 'wallet';
 const TO = '0x' + '5a17'.repeat(10);
-const rpc = {}; let holding = false; const waits = [];
+const rpc = {}; let holding = false, armed = false, rows = 0, told = 0; const mark = (w) => page.evaluate((x) => window.__s?.push([Math.round(performance.now() - window.__z), x]), w).catch(() => {});
+const seeList = async (r) => { if (!/explorer\.address\.txs/.test(r.url())) return; const b = await r.text().catch(() => ''); const n = (b.match(/"hash"/g) ?? []).length; if (armed && n > rows && !told) { told = Date.now(); mark('THE LIST TELLS IT (' + rows + ' to ' + n + ')'); } if (!armed) rows = Math.max(rows, n); };
+page.on('response', seeList); const waits = [];
 const onList = (u) => /explorer\.address\.txs/.test(u);
 const onRpc = (r) => r.method() === 'POST' && /\/client\/rpc|\/rpc(\b|\/)/.test(r.url());
 const handler = async (route) => {
   const r = route.request(); let m = '';
   if (onRpc(r)) { try { const b = JSON.parse(r.postData()); m = JSON.stringify(b).match(/"(eth_[A-Za-z]+|wallet_[A-Za-z]+)"/g)?.join(',') ?? 'other'; } catch {} rpc[m] = (rpc[m] ?? 0) + 1; }
+  if (HOLD === 'wallet' && armed && /eth_getTransactionCount/.test(m) && !holding) { holding = true; mark('wallet answers held from here'); }
   const hit = holding && ((HOLD === 'wallet' && /eth_(call|getBalance)/.test(m) && !/send/i.test(m)) || (HOLD === 'list' && onList(r.url())));
   if (hit) await new Promise((ok) => waits.push(ok));
   return route.fallback().catch(() => {});
@@ -21,7 +24,7 @@ await toBox.fill(TO);
 await page.locator('label:has-text("Amount") input').first().fill('1');
 await page.waitForTimeout(800);
 await page.evaluate(() => {
-  const s = (window.__s = []); let last = ''; const z = performance.now();
+  const s = (window.__s = []); let last = ''; const z = (window.__z = performance.now());
   clearInterval(window.__i);
   window.__i = setInterval(() => {
     const m = document.querySelector('[aria-label="Month by month"]');
@@ -39,13 +42,16 @@ if (await four.isVisible().catch(() => false)) { const said = await page.locator
 for (const c of await page.locator('label.m-check input').all()) await c.check();
 const hold = page.getByRole('button', { name: /^Hold to send/ }).last();
 if (!(await hold.isVisible().catch(() => false))) { print('no hold button:', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500)); await t.snap('no-hold'); await page.unroute('**/*', handler); return; }
+await page.waitForTimeout(HOLD === 'wallet' ? 14000 : 0);
+mark('rows before: ' + rows);
+armed = true;
 await hold.click({ delay: 2500 });
 const at = await page.evaluate(() => { window.__s.push([-1, 'HELD']); return 1; });
 await page.waitForTimeout(1500);
-holding = HOLD !== '';
-await page.waitForTimeout(HOLD ? 24000 : 34000);
-if (HOLD) { await t.snap('held-' + HOLD); await page.evaluate(() => window.__s.push([-1, 'LET GO'])); holding = false; print('answers held:', waits.length); waits.splice(0).forEach((ok) => ok()); await page.waitForTimeout(16000); }
+if (HOLD === 'list') holding = true;
+if (HOLD === 'wallet') { for (let i = 0; i < 120 && !told; i++) await page.waitForTimeout(250); await page.waitForTimeout(6000); } else await page.waitForTimeout(HOLD ? 24000 : 34000);
+if (HOLD) { await t.snap('held-' + HOLD); await mark('LET GO'); holding = false; print('answers held:', waits.length); waits.splice(0).forEach((ok) => ok()); await page.waitForTimeout(16000); }
 await t.snap('after-send-' + (HOLD || 'natural'));
 for (const x of await page.evaluate(() => window.__s)) print(x[0], x[1]);
 print('rpc', JSON.stringify(rpc));
-await page.unroute('**/*', handler);
+await page.unroute('**/*', handler); page.off('response', seeList);
