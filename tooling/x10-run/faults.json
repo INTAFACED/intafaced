@@ -1,0 +1,98 @@
+[
+  {
+    "name": "owed hour not counted when money leaves",
+    "file": "engine.ts",
+    "find": "    return state.owed.length === 0 ? leaves : min(leaves, this.riskSure(state)?.leaves ?? leaves);",
+    "put": "    return this.riskPaid(state)?.leaves ?? leaves;"
+  },
+  {
+    "name": "money an hour may bring can leave early",
+    "file": "engine.ts",
+    "find": "return terms && owed.size > ZERO === terms.rate < ZERO ? { ...terms, rate: ZERO } : terms;",
+    "put": "return terms;"
+  },
+  {
+    "name": "late hour paid on the size of now",
+    "file": "engine.ts",
+    "find": "const { amount, rest } = settleOwed(s, owed, terms);",
+    "put": "const { amount, rest } = settleOwed(s, owed, { ...terms, price: s.positions.has(symbol) ? terms.price : ZERO });"
+  },
+  {
+    "name": "a long is paid what it owes",
+    "file": "owed.ts",
+    "find": "const due = toMoney(-mul(mul(size, price), rate));",
+    "put": "const due = toMoney(mul(mul(size, price), rate));"
+  },
+  {
+    "name": "maker pays the taker fee",
+    "file": "engine.ts",
+    "find": "role === 'taker' ? tier.taker : tier.maker }",
+    "put": "role === 'taker' ? tier.taker : tier.taker }"
+  },
+  {
+    "name": "fee rounded up",
+    "file": "fees.ts",
+    "find": "  return (div(mul(notional, bps), BPS) / unit) * unit;",
+    "put": "  return ((div(mul(notional, bps), BPS) + unit - 1n) / unit) * unit;"
+  },
+  {
+    "name": "target stays after its stop filled",
+    "file": "engine.ts",
+    "find": "      if (o.parent) this.cancelExits(tx, (exit) => exit.parent?.cloid === o.parent?.cloid, 'linked');",
+    "put": ""
+  },
+  {
+    "name": "exits stay after the position closed",
+    "file": "engine.ts",
+    "find": "    if (booked.before !== ZERO && (now === ZERO || now > ZERO !== booked.before > ZERO))",
+    "put": "    if (booked.before === -1n && now === ZERO)"
+  },
+  {
+    "name": "stop goes off only beyond its price",
+    "file": "engine.ts",
+    "find": "(trigger.role === 'take_profit') === (side === 'sell') ? compare(price, trigger.price) >= 0 : compare(price, trigger.price) <= 0;",
+    "put": "(trigger.role === 'take_profit') === (side === 'sell') ? compare(price, trigger.price) > 0 : compare(price, trigger.price) < 0;"
+  },
+  {
+    "name": "reduce-only turns the position round",
+    "file": "engine.ts",
+    "find": "    const amount = intent.reduceOnly ? min(intent.amount, closable) : intent.amount;",
+    "put": "    const amount = intent.amount;"
+  },
+  {
+    "name": "same key is taken twice",
+    "file": "engine.ts",
+    "find": "    if (before) throw new DuplicateClientOrderIdError(this.options.id);",
+    "put": ""
+  },
+  {
+    "name": "the same book is used twice by one account",
+    "file": "engine.ts",
+    "find": "      tx.taken.push({ symbol, key: takenKey(o.order.side, take.price), size: take.size });",
+    "put": ""
+  },
+  {
+    "name": "part of a stop closes the wrong share of cost",
+    "file": "account.ts",
+    "find": "const cost = cutTo((p.cost * sub(held, closes)) / held, MILLIONTH);\n    // The money stays exact: what the cut takes off the cost that stays is counted in what this part made, so nothing is lost or gained.\n    made = sub(before > ZERO ? value : -value, sub(p.cost, cost));",
+    "put": "const cost = cutTo((p.cost * sub(held, closes)) / held, MILLIONTH);\n    made = sub(before > ZERO ? value : -value, (p.cost * closes) / held);"
+  },
+  {
+    "name": "resting fill at the book's price, not its own",
+    "file": "engine.ts",
+    "find": "this.deal(tx, mine, { price: mine.order.price, size, role: 'maker' })",
+    "put": "this.deal(tx, mine, { price: this.shownBy(mine.order.symbol).book?.bestBid ?? mine.order.price, size, role: 'maker' })"
+  },
+  {
+    "name": "fee tier never falls with volume",
+    "file": "fees.ts",
+    "find": "  const at = TIERS.findLast((t) => compare(volume, t.from) >= 0);",
+    "put": "  const at = TIERS[0];"
+  },
+  {
+    "name": "a failed withdrawal is not given back",
+    "file": "moves.ts",
+    "find": "  if (outcome === 'failed') tx.put('returned', `returned:${w.nonce}`, w.amount);",
+    "put": ""
+  }
+]

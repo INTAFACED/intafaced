@@ -1,0 +1,54 @@
+name: Practice cases, one run
+on:
+  push:
+    branches: [x10/practice-10000-run]
+permissions:
+  contents: read
+jobs:
+  days:
+    name: days ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - run: BOOKS_DAYS=30 BOOKS_FIRST_DAY=$((1 + PART * 30)) BOOKS_OUT=$RUNNER_TEMP/$PART.json node_modules/.bin/vitest run src/second-books.property.test.ts
+        working-directory: packages/venue-practice
+        env:
+          PART: ${{ matrix.part }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: days-${{ matrix.part }}
+          path: ${{ runner.temp }}/${{ matrix.part }}.json
+  faults:
+    name: faults ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - run: node tooling/x10-run/plant.mjs ${{ matrix.part }} 4
+  sum:
+    needs: days
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: out
+      - run: node tooling/x10-run/sum.mjs
