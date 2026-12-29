@@ -1,10 +1,3 @@
 t = await home('laptop'); page = t.page;
-await page.keyboard.press('Escape'); await t.go('/home'); await page.waitForTimeout(2000);
-await page.getByRole('row').filter({hasText:'Bitcoin'}).first().click().catch(async()=>{ await page.getByText('Bitcoin', {exact:true}).first().click(); });
-await page.waitForTimeout(3000); print(page.url());
-await page.getByRole('button', { name: 'Long', exact: true }).first().click(); await page.waitForTimeout(2500);
-await t.snap('c-col-form');
-const f = page.getByRole('textbox').filter({ visible: true }); print(await f.count());
-await page.keyboard.type('500'); await page.waitForTimeout(2000); await t.snap('c-col-form2');
-await page.keyboard.press('Enter'); await page.waitForTimeout(4000); await t.snap('c-col-review');
-print((await page.locator('body').innerText()).split('\n').filter(x=>/\$9,\d{3}\.\d\d|\$0\.0|Free|Set aside|Trading account/i.test(x)).join(' | ').slice(0,600));
+await page.getByRole('button', { name: /^Bitcoin/ }).first().click(); await page.waitForTimeout(3500); print(page.url()); await t.snap('c-col-coin');
+await page.getByRole('button', { name: 'Long', exact: true }).first().click(); await page.waitForTimeout(3000); await t.snap('c-col-form');
