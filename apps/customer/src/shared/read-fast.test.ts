@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z, type ZodType } from 'zod';
 import { signedAmountSchema, unsignedAmountSchema } from '../../../../packages/contracts/src/wire-amount.ts';
+import { venueMarketStateSchema, venueUpcomingMaintenanceSchema } from '../../../../packages/contracts/src/trade-venue-door.ts';
 import { readFast } from './read-fast.ts';
 
 const fill = z.object({
@@ -120,6 +121,197 @@ describe('an answer read by the short way', () => {
     const s = z.object({ a: z.string() });
     same(s, JSON.parse('{"a":"1","__proto__":{"b":1}}'));
     same(z.object({ toString: z.string().optional(), a: z.string() }), { a: '1' });
+  });
+
+  const isoTime = z.string().datetime({ offset: true }),
+    maybe = <T extends ZodType>(value: T) => z.union([z.object({ known: z.literal(true), value }), z.object({ known: z.literal(false) })]);
+
+  it('answers each rule on a word, a number or a list as zod does, at its edges too', () => {
+    const texts = ['', 'a', 'ab', 'abc', 'abcd', 'abcde', '😀', '😀😀', 'a😀', '😀😀😀', '\ud83d', 'ABC', ' a ', '0x1', '2026-12-24', '2026-02-30', '2026-02-29T10:00:00Z', '2028-02-29T10:00:00Z', '2026-12-24T10:00:00Z', '2026-12-24T10:00:00+08:00', '2026-12-24T10:00:00', '2026-12-24T10:00:00.123Z\n', '10:00:00', 'P1D', 'https://a.b/\n', 'a@b.co', '::1', 'YWJj', 'YWJ', '123e4567-e89b-12d3-a456-426614174000']; // prettier-ignore
+    for (const s of [
+      z.string().min(0),
+      z.string().min(1),
+      z.string().min(2),
+      z.string().min(3),
+      z.string().max(0),
+      z.string().max(1),
+      z.string().max(2),
+      z.string().min(2).max(3),
+      z.string().length(2),
+      z.string().nonempty(),
+      z.string().regex(/^a/),
+      z.string().regex(/a/g),
+      z.string().regex(/a/y),
+      z
+        .string()
+        .regex(/^[A-Z]+$/i)
+        .min(2),
+      z.string().trim().min(1).regex(/^a$/),
+      z.string().regex(/^ a $/).trim().max(1),
+      z.string().includes('b'),
+      z.string().startsWith('a'),
+      z.string().lowercase(),
+      isoTime,
+      z.string().datetime(),
+      z.string().datetime({ local: true }),
+      z.iso.date(),
+      z.iso.time(),
+      z.iso.duration(),
+      z.string().date(),
+      z.url(),
+      z.string().url(),
+      z.email(),
+      z.uuid(),
+      z.ipv6(),
+      z.base64(),
+      z.string().check(z.gt(1 as never)),
+    ] as ZodType[])
+      // prettier-ignore
+      for (const v of [...texts, null, 1, ['a']]) for (let again = 0; again < 2; again++) same(s, v);
+    const numbers = [
+      0,
+      -0,
+      1,
+      -1,
+      2,
+      5,
+      5.5,
+      0.1,
+      1e21,
+      NaN,
+      Infinity,
+      -Infinity,
+      2 ** 31,
+      2 ** 53,
+      2 ** 53 - 1,
+      -(2 ** 53),
+      -(2 ** 53) + 1,
+      '1',
+      null,
+      1n,
+    ];
+    for (const s of [
+      z.number().int(),
+      z.int(),
+      z.int32(),
+      z.uint32(),
+      z.float32(),
+      z.number().int().positive(),
+      z.number().int().nonnegative(),
+      z.number().negative(),
+      z.number().nonpositive(),
+      z.number().min(0).max(5),
+      z.number().gt(0).lt(5),
+      z.number().multipleOf(0.5),
+      z.number().int().min(2).multipleOf(5),
+      z.bigint().min(1n),
+    ] as ZodType[])
+      // prettier-ignore
+      for (const v of numbers) same(s, v);
+    for (const s of [
+      z.array(z.string()).min(1),
+      z.array(z.string()).min(2).max(3),
+      z.array(z.string()).length(2),
+      z.array(z.string()).nonempty(),
+    ])
+      for (const v of [[], ['a'], ['a', 'b'], ['a', 'b', 'c'], ['a', 'b', 'c', 'd'], [1, 2], 'ab', { length: 2 }]) same(s, v);
+    // A rule with a condition of its own.
+    const late = z.string().refine((v) => v !== 'ab', { when: (p) => p.value !== 'ab' });
+    for (const v of texts) same(late.min(1), v);
+  });
+
+  it('goes by the field that says which way an object is, and reads the same as trying them all', () => {
+    const two = z.union([
+        z.object({ on: z.literal(false) }),
+        z.object({ on: z.literal(true), to: z.literal(false), why: z.string() }),
+        z.object({ on: z.literal(true), to: z.literal(true) }),
+      ]),
+      loose = z.union([z.object({ is: z.literal('a').optional(), n: z.string() }), z.object({ is: z.literal('b') })]),
+      mixed = z.union([z.object({ is: z.literal('a') }), z.string(), z.null()]),
+      odd = z.union([z.object({ is: z.literal(['a', null, 0]) }), z.strictObject({ is: z.enum(['a', 'b']) })]),
+      ruled = z.union([z.object({ is: z.literal('a'), n: z.string() }).refine((v) => v.n !== 'x'), z.object({ is: z.enum(['a', 'b']) })]),
+      back = z.discriminatedUnion('is', [z.object({ is: z.literal('a') }), z.object({ is: z.literal('b') })], { unionFallback: true }),
+      nested = z.discriminatedUnion('is', [z.discriminatedUnion('n', [z.object({ is: z.literal('a'), n: z.literal('x') }), z.object({ is: z.literal('b'), n: z.literal('y') })]), z.object({ is: z.literal('c') })]), // prettier-ignore
+      proto = z.union([z.object({ toString: z.literal('a') }), z.object({ toString: z.literal('b'), n: z.string() })]);
+    const all: unknown[] = [null, undefined, 1, 'a', [], ['a'], {}, { is: undefined }, { toString: 'b', n: 'x' }, JSON.parse('{"__proto__":{"is":"a"}}'), Object.create({ is: 'a', n: 'x', on: false })]; // prettier-ignore
+    for (const on of [true, false, 'true', 1, null, 'toString', 'constructor', '__proto__'])
+      for (const to of [true, false, undefined]) all.push({ on, to, why: 'x' }, { on, to }, { on });
+    for (const is of ['a', 'b', 'c', null, 0, -0, NaN, '__proto__', 'constructor'])
+      for (const n of ['x', 'y', 1, undefined]) all.push({ is, n }, { n, is, more: 1 }, { is });
+    for (const s of [two, loose, mixed, odd, ruled, back, nested, proto, maybe(two).nullish()] as ZodType[]) for (const v of all) same(s, v); // prettier-ignore
+
+    const row = { status: 'scheduled', noticeId: 'n', title: 't', startsAt: null, endsAt: 'x' };
+    for (const v of [
+      ...all,
+      row,
+      { ...row, status: 'in_progress' },
+      { ...row, status: 'none' },
+      { status: 'none' },
+      { status: 'scheduled' },
+      { status: 'gone' },
+      { ...row, endsAt: undefined },
+    ])
+      // prettier-ignore
+      same(venueUpcomingMaintenanceSchema, v);
+  });
+
+  it('reads a type that holds itself', () => {
+    const tree = z.object({
+      name: z.string(),
+      get under() {
+        return z.array(tree).optional();
+      },
+    });
+    for (const v of [{ name: 'a' }, { name: 'a', under: [{ name: 'b', under: [] }] }, { name: 'a', under: [{ name: 1 }] }]) same(tree, v);
+  });
+
+  const market = {
+    symbol: 'BTC', kind: 'perpetual', baseAsset: 'BTC', quoteAsset: 'USDC', tickSize: '1', priceSignificantFigures: 5, lotSize: '0.00001', status: 'trading',
+    session: { known: true, value: { state: 'open', homeMarket: 'New York', offHoursMode: { known: false }, offHoursBand: { known: true, value: 'x' }, offHoursMaxLeverageBps: 1000, reopensAt: null, offHoursRule: { known: false } } },
+    listing: { opensAt: '2026-12-24T10:00:00Z', delistsAt: null, routing: 'show', open: true, delisted: false },
+    zone: null, feeTerms: { known: false }, upcomingMaintenance: { status: 'none' }, marginModes: ['cross', 'isolated'], funding1h: '-0.0001',
+    funding: { rate: '0.0001', intervalSeconds: 3600, nextFundingAt: '2026-12-24T11:00:00.000Z' }, openInterest: '1.5',
+  }; // prettier-ignore
+
+  it('reads a market as zod does, whatever stands in any of its fields', () => {
+    same(venueMarketStateSchema, market);
+    const odd = [undefined, null, '', '1', '-1', 0, 1.5, -1, true, [], {}, { known: true }, { known: false }, { known: true, value: '1' }, { known: 'true' }, { status: 'x' }, '2026-12-24T10:00:00Z']; // prettier-ignore
+    const change = (from: unknown, put: (v: unknown) => void): void => {
+      if (typeof from !== 'object' || from === null) return;
+      for (const [key, was] of Object.entries(from)) {
+        const { [key as never]: _, ...less } = from as Record<string, unknown>;
+        if (!Array.isArray(from)) put(less);
+        for (const v of odd) put(Array.isArray(from) ? from.with(Number(key), v) : { ...from, [key]: v });
+        change(was, (v) => put(Array.isArray(from) ? from.with(Number(key), v) : { ...from, [key]: v }));
+      }
+    };
+    let tried = 0;
+    change(market, (v) => (tried++, same(venueMarketStateSchema, v)));
+    expect(tried).toBeGreaterThan(500);
+  });
+
+  it('asks zod nothing about times, whole numbers, patterns and ways that are right', () => {
+    const at = z.string().datetime({ offset: true }),
+      count = z.number().int().positive(),
+      id = z
+        .string()
+        .min(1)
+        .max(4)
+        .regex(/^[a-z]+$/),
+      way = z.discriminatedUnion('is', [z.object({ is: z.literal('a') }), z.object({ is: z.literal('b') })]),
+      asked: string[] = [];
+    for (const [name, one] of Object.entries({ at, count, id, way })) {
+      const { _zod } = one as ZodType,
+        run = _zod.run;
+      _zod.run = (...given) => (asked.push(name), run(...given));
+      for (const rule of [_zod as { check?: (p: never) => unknown }, ...(_zod.def.checks ?? []).map((c) => c._zod)]) {
+        const check = rule.check;
+        if (check) rule.check = (p: never) => (asked.push(`${name}'s rule`), check(p));
+      }
+    }
+    const right = { at: '2026-12-24T10:00:00Z', count: 3, id: 'abc', way: { is: 'b' } };
+    expect(readFast(z.object({ at, count, id, way }), right)).toStrictEqual({ success: true, data: right });
+    expect(asked).toEqual([]);
   });
 
   it('is what zod reads for a thousand answers made by chance', () => {
