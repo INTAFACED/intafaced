@@ -1,4 +1,0 @@
-for (const c of ['BTC','ADA','ETH','DOGE','XRP','SOL']) {
-  t = await home('laptop'); page = t.page;
-  try { print(c, String(await t.close(c)).slice(-250)); } catch (e) { print(c, e.message.slice(0,150)); }
-}
