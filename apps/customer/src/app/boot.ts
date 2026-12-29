@@ -106,7 +106,8 @@ export const bootScript = (
     isNew = isNew || ((narrow ? /^[/](home|trade([/]futures)?)?$/ : /^[/](home|trade[/]futures)?$/).test(path) && sessionStorage.getItem('intafaced.next.around.at') !== null);
   } catch (e) {}
   if (isNew && !narrow) page = 'desk';
-  if (asked && page === 'desk' && !narrow) asked.begins = ${askAhead};
+  var is = page !== 'door' && narrow ? 'phone' : page, own = files[is], lettered;
+  if (asked && is !== 'door' && !isNew) asked.begins = ${askAhead};
   if ((path === '/' || page === 'desk') && /[?&]from=film(&|$)/.test(location.search)) {
     // Read now: the app takes the film's words out of the address as soon as it starts.
     var seat = (${SEAT})(location.search), held = document.createElement('link');
@@ -192,7 +193,6 @@ export const bootScript = (
       line.append(again);
     });
   }
-  var is = page !== 'door' && narrow ? 'phone' : page, own = files[is], lettered;
   var letters = own.find(function (href) { return /[.]woff2$/.test(href); });
   // Until the files are here a frame of that page stands (\`next/frame/\`), for everybody who doesn't come from the film. The desk's asks for its other half
   // itself, and on a first visit for its letters. The name of this script is the version: it holds the names of all files.
@@ -407,7 +407,8 @@ export function appChunks(): Rolldown.CodeSplittingGroup[] {
     if (!parts) return null;
     if (parts.page.has(id)) return { name: 'first', rank: RANKS - 1 };
     if (parts.door.has(id)) return { name: 'door', rank: RANKS - 2 };
-    if (parts.start.has(id)) return { name: 'start', rank: RANKS - 3 };
+    if (parts.start.has(id))
+      return { name: id.includes('/node_modules/') ? 'vendor' : 'start', rank: id.includes('/node_modules/') ? RANKS - 3 : RANKS - 4 };
     const eager = [...parts.pages].filter(([, all]) => all.has(id)).map(([name]) => name);
     if (eager.length === 0) return null;
     const eagerSet = new Set<NextPage>(eager);
@@ -417,7 +418,7 @@ export function appChunks(): Rolldown.CodeSplittingGroup[] {
       if (one.owners && [...one.owners].every((p) => eagerSet.has(p))) continue;
       by.add(one.name);
     }
-    return { name: `page-${[...by].sort().join('-')}`, rank: Math.min(by.size, RANKS - 4) };
+    return { name: `page-${[...by].sort().join('-')}`, rank: Math.min(by.size, RANKS - 5) };
   };
   // A group takes along what its modules import. Whatever more parts lean on is therefore taken first, into its own file.
   return Array.from({ length: RANKS }, (_, rank) => ({
@@ -484,7 +485,10 @@ export function pageBoot(small: (script: string) => string = (script) => script,
           ? `<link rel="modulepreload" crossorigin href="${name}">`
           : `<link rel="preload" as="style" crossorigin href="${name}">`,
       );
-      html.source = html.source.replace('</title>', ['</title>', `<script src="${base}${fileName}"></script>`, ...links].join('\n    '));
+      html.source = html.source.replace(
+        '</title>',
+        ['</title>', `<script fetchpriority="high" src="${base}${fileName}"></script>`, ...links].join('\n    '),
+      );
     },
   };
 }
