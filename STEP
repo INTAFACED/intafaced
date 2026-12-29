@@ -1,4 +1,4 @@
-for (let i=0;i<3;i++){ print('money', String((await kit.venueMoney(user))/10n**12n)); await page.waitForTimeout(3000); }
 await t.go('/home'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/0\.04136/}).first().click(); await page.waitForTimeout(2000);
-await t.snap('position'); print((await page.getByRole('button').allInnerTexts()).filter(x=>/margin|add|take/i.test(x)));
+await page.getByRole('button',{name:/^BTC Long 5/}).first().click(); await page.waitForTimeout(2000);
+await t.snap('position'); print((await page.getByRole('button').allInnerTexts()).filter(x=>/margin|add|take|behind|lever/i.test(x)));
+print((await page.locator('body').innerText()).match(/Liquidation[\s\S]{0,300}/)?.[0]);
