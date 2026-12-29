@@ -1,3 +1,5 @@
 const p = await open('phone');
-await p.page.getByRole('button', { name: 'Review', exact: true }).click(); await p.page.waitForTimeout(4000); await p.snap('ph-rev');
-print(JSON.stringify(await p.page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-200));
+await p.snap('ph-rev2');
+await p.page.getByRole('button', { name: 'Hold to set the stop' }).click({ delay: 2500 }); await p.page.waitForTimeout(12000); await p.snap('ph-lost');
+print(globalThis.pl.join('\n'));
+print('cut ' + globalThis.cut + ' ' + JSON.stringify((await kit.venueBook(user)).orders.map(o=>[o.trigger?.price, o.trigger?.state])));
