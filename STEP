@@ -1,9 +1,8 @@
-await page.route('**/assets/page-desk-BdJkIny2.js', r=>r.abort());
-await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(8000);
-let s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-print('1', s.slice(0,300));
-await page.getByText('−$1.06').last().click().catch(e=>print(e.message.slice(0,150)));
+const b=page.getByRole('button',{name:/ETH long.*its target.*1\.06/}).or(page.getByRole('link',{name:/ETH long.*1\.06/}));
+print('n', await b.count());
+if(await b.count()) await b.first().click(); else await page.getByText('ETH long').nth(1).click();
 await page.waitForTimeout(3000);
-s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-print('2', page.url().replace(/^https?:\/\/[^/]+/,''), s.slice(0,1000));
+let s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+print('2', page.url().replace(/^https?:\/\/[^/]+/,''), s.slice(-900));
+print('whatif', await page.getByText('What if I’d done it differently?').count(), await page.getByRole('button',{name:/What if/}).count());
 await t.snap('trade');
