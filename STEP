@@ -1,4 +1,4 @@
-print(await t.long('BTC', 150000, { stop: false, leverage: 40 }));
-const p = await home('phone');
-const need = async () => (await p.page.locator('body').innerText()).split('\n').filter(l=>/you’ve lost|limit|^later|auto-sell|forced|closed/i.test(l)).join(' / ') || '(nothing)';
-await p.page.waitForTimeout(6000); print('NEED', await need()); await p.snap('phone-btc');
+await t.go('/'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(3000);
+await t.snap('account');
+print((await page.locator('body').innerText()).slice(0,1200));
