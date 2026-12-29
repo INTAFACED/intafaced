@@ -1,9 +1,5 @@
-page.setDefaultTimeout(8000);
-const form = page.getByRole('form', { name: 'Order for TSLA' });
-await form.locator('.orderAction button').last().click(); await kit.wait(2500);
-const d = page.getByRole('dialog');
-for (const x of await d.all()) print('dialog', (await x.innerText()).slice(0,500));
-for (const r of await d.getByRole('checkbox').all()) await r.check().catch(()=>{});
-const c = d.getByRole('button', { name: /^(Confirm|Hold|Allow)/ }).last(); print(await c.innerText()); await c.click(); await kit.wait(6000);
-print(new Date().toISOString()); for (const x of await d.all()) print('dialog', (await x.innerText()).slice(0,400));
+page.setDefaultTimeout(15000);
+t = await home(); page = t.page;
+print('BTC', await t.long('BTC', 500, { stop: false }).catch((e) => String(e.message).slice(0,300)));
+print(new Date().toISOString(), page.url());
 print(await t.snap('bought'));
