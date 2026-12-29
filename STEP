@@ -1,4 +1,5 @@
-await page.goto(kit.PUBLIC+'/activity').catch(async e=>print(e.message)); await page.waitForTimeout(6000);
-await t.snap('12-activity');
-print((await page.locator('main').first().innerText()).replace(/\n+/g,' / ').slice(0,4000));
-print('buttons', (await page.getByRole('button').filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\n/g,' ')));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.getByText('Activity',{exact:true}).first().click(); await page.waitForTimeout(6000);
+print(page.url().replace(/^https:\/\/[^/]+/,''));
+await t.snap('13-activity');
+print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,3500));
