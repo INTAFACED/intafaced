@@ -1,0 +1,22 @@
+const { open } = kit.here;
+for (const size of ['laptop', 'phone']) {
+  const one = await open(size);
+  const tour = one.page.getByRole('dialog', { name: 'A short look around', exact: true });
+  for (const words of ['wh', 'what needs me', 'tour', 'welcome']) {
+    await one.go('/home');
+    const from = new URL(one.page.url()).pathname;
+    const said = await one.ask(words);
+    await one.page.waitForTimeout(1500);
+    const at = new URL(one.page.url()).pathname;
+    const typed = await one.page.getByRole('combobox').filter({ visible: true }).last().inputValue();
+    print(`${size} "${words}": ${from} -> ${at}, tour open: ${await tour.isVisible()}, in the box: "${typed}", says: ${said.slice(0, 200)}`);
+    await one.snap(words.replaceAll(' ', '-'));
+    if (at !== from || (await tour.isVisible()) || typed !== words) throw new Error(`${size}: typing "${words}" did something`);
+    if (size === 'laptop' && words === 'welcome') {
+      await one.page.locator('.found, .inkbody').filter({ visible: true }).last().getByText('Show me around', { exact: true }).first().click();
+      await tour.waitFor({ timeout: 15000 });
+      print(`laptop: chose "Show me around", tour open: ${await tour.isVisible()}, at ${new URL(one.page.url()).pathname}`);
+      await one.snap('chosen');
+    } else await one.page.keyboard.press('Escape');
+  }
+}
