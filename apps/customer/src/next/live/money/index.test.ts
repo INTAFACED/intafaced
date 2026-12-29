@@ -889,6 +889,41 @@ describe('whose money it is', () => {
     expect(moved().map((one) => one.more)).toEqual(expect.arrayContaining(['0.3 at 2000', '0.2 at 2000']));
     expect(moved()).toHaveLength(4);
   });
+  // Catches: "Reading what changed…" as the last thing on a returning Home, because the candles it needs were asked for only after the slowest list (#20025).
+  it.each([
+    ['on their first day', [0.2, 0.1, 0], ['HYPE-USDC 15m', 'ETH-PERP 15m', 'SOL-PERP 15m']],
+    ['with a record as old as the day, whose ends tell it', [1.01, 0.5, 0], []],
+  ])('asks for the candles of the day beside the lists, %s', async (_who, moments, asked) => {
+    account('0xann', 'ann', '500');
+    history('0xann');
+    w.tickers = { 'HYPE-USDC': { mark: '50', change24h: '0.1' }, 'ETH-PERP': { mark: '2000', change24h: '0' } };
+    const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const record = ok({
+      pnl: { known: true, value: moments.map((days) => ({ at: at(days), value: '0' })) },
+      accountValue: { known: false },
+    });
+    for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
+    const lies = (asset: string, total: string) => ({ asset, free: total, locked: '0', total });
+    w.answers.set('b:0xann', ok([lies('USDC', '500'), lies('HYPE', '10'), lies('SOL', '0')]));
+    w.answers.set('p:0xann:true', ok([{ symbol: 'ETH-PERP', side: 'long', size: '0.1', markPrice: '2000', unrealisedPnl: '0' }]));
+    const fill = {
+      side: 'buy',
+      price: '1',
+      amount: '1',
+      role: 'taker',
+      venueFee: '0',
+      builderFee: '0',
+      feeAsset: 'USDC',
+      realisedPnl: null,
+    };
+    w.answers.set('f:0xann:origins', ok([{ ...fill, fillId: 'a', symbol: 'SOL-PERP', filledAt: at(0.1) }]));
+    // what moved in the wallet is still being read
+    w.answers.delete('passage');
+    const { change } = await import('./then');
+    expect(change('1D', 'everything').read()).toEqual({ is: 'loading' });
+    const past = [...w.readings.keys()].flatMap((key) => (key.startsWith('next-past:') ? [key.slice('next-past:'.length)] : []));
+    expect(past.sort()).toEqual([...asked].sort());
+  });
   // Catches: a coin's own day that is another figure than its line under the sum of the day, where nothing of it was sold.
   it('gives a coin that was only bought the same day, to the cent, as the sum does', async () => {
     account('0xann', 'ann', '8828.74');
