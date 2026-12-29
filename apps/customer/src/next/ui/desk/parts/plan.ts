@@ -8,6 +8,7 @@ import { useMargins } from '../margins';
 import { coverage } from '../protection';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
 import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug';
+import { useFrozen } from '../../../base/frozen';
 import { freeAt, freeIn, modeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
 import { beginReview } from '../../../base/warm-review';
@@ -105,6 +106,8 @@ function useWays(p: Plug, m: Market, mark: Dec | undefined, ready: boolean): Way
   return known;
 }
 
+const FROZEN = 'Your account is frozen, so no new order can be sent. You can open it again in your account.',
+  FROZEN_HERE = 'Your account is frozen, so trading can’t be allowed in this browser. You can open it again in your account.';
 export function usePlan(m: Market) {
   const p = usePlug(),
     online = useOnline(),
@@ -113,7 +116,8 @@ export function usePlan(m: Market) {
     q = useQuote(m.id),
     account = useFeed(p.account),
     who = useFeed(p.who),
-    holds = useFeed(p.holds);
+    holds = useFeed(p.holds),
+    frozen = useFrozen(p);
   const quote = val(q),
     a = val(account),
     pos = usePosition(m.id);
@@ -472,7 +476,10 @@ export function usePlan(m: Market) {
   const hold = val(holds)?.find((h) => h.market === m.id);
   const overdue = useOverdue(val(holds));
   const waits = q.is !== 'known' ? 'Waiting for fresh prices' : account.is !== 'known' ? 'Waiting for account' : null;
-  const barred = val(who)?.blocked;
+  // Our service places nothing new for a frozen account, and allows no browser to trade. A close it still takes, where this browser may trade already.
+  const step = val(who)?.next,
+    stopped = !frozen ? null : !selected ? FROZEN : step?.allows ? FROZEN_HERE : null;
+  const barred = stopped ?? val(who)?.blocked;
   const blocked =
     !online && !selected
       ? 'Offline · Reconnect to trade'
@@ -510,7 +517,7 @@ export function usePlan(m: Market) {
     a,
     pos,
     /** What is missing before anything goes, or before this order does: a stop on an order that waits needs a permission of its own. */
-    next: val(who)?.next ?? (blocked || invalid || wrong?.weight !== 'stops' ? undefined : wrong.next),
+    next: stopped ? undefined : (step ?? (blocked || invalid || wrong?.weight !== 'stops' ? undefined : wrong.next)),
     side,
     sideChange,
     kind,

@@ -5,7 +5,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { NOT_YET } from '../../base/known';
-import type { Known, Live, Plug } from '../../plug';
+import type { Account, Known, Live, Plug } from '../../plug';
+import type { Standing } from '../../plug/person';
 import Desktop from './index';
 
 // What stands around the menu: its boxes, its lines and its notices.
@@ -31,7 +32,7 @@ beforeEach(() => {
   root = createRoot(document.getElementById('root')!);
 });
 afterEach(() => act(async () => root.unmount()));
-async function openMenu(mode: Plug['mode'], away?: typeof leave, as: 'person' | 'visitor' = 'person') {
+async function openMenu(mode: Plug['mode'], away?: typeof leave, as: 'person' | 'visitor' = 'person', more: Partial<Plug> = {}) {
   const plug = partial<Plug>({
     mode,
     who: live(as === 'visitor' ? { as, name: null, blocked: null } : { as, name: 'TEST', blocked: null }),
@@ -45,6 +46,7 @@ async function openMenu(mode: Plug['mode'], away?: typeof leave, as: 'person' | 
     events: live([]),
     quote: () => NOT_YET,
     quotes: NOT_YET,
+    ...more,
   });
   await act(async () => root.render(<Desktop plug={plug} version={1} {...(away ? { leave: away } : {})} />));
   await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Trading account"]')!.click());
@@ -93,4 +95,24 @@ test('a visitor who asks what can hurt them gets the door too', async () => {
   expect(document.querySelector('dialog')?.textContent).toContain('you have no account open');
   await act(async () => line('Sign in')!.click());
   expect(leave.mock.calls).toEqual([[{ room: 'door' }]]);
+});
+
+// Catches: a frozen account whose owner sees nothing of it on the desk, while every other room says so at their name (#20077).
+test('the desk says at the name that the account is frozen, and leads to the account', async () => {
+  const standing = (is: Standing['is']) => ({
+    account: live(partial<Account>({ equity: '100', free: '100', marginUsed: '0' })),
+    person: partial<NonNullable<Plug['person']>>({ standing: live(partial<Standing>({ is })) }),
+  });
+  const sign = () => document.querySelector<HTMLButtonElement>('.topbar .frozenHere');
+  await openMenu('test', leave, 'person', standing('frozen'));
+  // It is asked for at the first free moment. Each turn is an act of its own, or nothing is drawn.
+  await vi.waitFor(async () => {
+    await act(async () => new Promise((done) => setTimeout(done, 20)));
+    expect(sign()?.textContent).toBe('Frozen');
+  }, 4_000);
+  await act(async () => sign()!.click());
+  expect(leave.mock.calls).toEqual([[{ room: 'account' }]]);
+  await openMenu('test', leave, 'person', standing('open'));
+  await act(async () => new Promise((done) => setTimeout(done, 600)));
+  expect(sign()).toBeNull();
 });
