@@ -1,7 +1,5 @@
-print(await t.close('BTC'));
-const show = async () => String(await kit.venueMoney(user));
-let v = await show(); print('exact ' + v);
-// add small trades until the part of a cent would round up
-for (let i = 0; i < 5 && !(/^\d*?(\d{18})$/.test(v) && (BigInt(v) % 10000000000000000n) * 2n >= 10000000000000000n); i++) {
-  await t.long('BTC', 100 + i * 7, { stop: false }); await t.close('BTC'); v = await show(); print('exact ' + v);
-}
+const money = async () => [...new Set((await page.locator('body').innerText()).match(/\$9,9\d\d\.\d\d|\$8,\d{3}\.\d\d/g) || [])].join(' ');
+print('desk ' + await money()); await t.snap('c-desk');
+for (const q of ['free', 'can I withdraw', 'buying power']) { await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.type(q); await page.waitForTimeout(2500); await t.snap('c-ask-' + q.replace(/ /g,'-')); print(q + ' -> ' + await money()); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
+await t.go('/money'); await page.waitForTimeout(4000); print('money ' + await money()); await t.snap('c-money');
+print((await page.locator('main').innerText().catch(async()=>await page.locator('body').innerText())).replace(/\n+/g,' | ').slice(0,900));
