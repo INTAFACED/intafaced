@@ -1,1 +1,3 @@
-const p = await browserPhone();
+const p = await open('phone');
+await p.page.getByRole('button', { name: 'Review', exact: true }).click(); await p.page.waitForTimeout(4000); await p.snap('ph-rev');
+print(JSON.stringify(await p.page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-200));
