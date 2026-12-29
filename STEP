@@ -1,5 +1,0 @@
-t = await open('laptop'); page = t.page; await page.evaluate(() => { window.__cut = false; });
-await page.keyboard.press('Control+k'); await page.waitForTimeout(1500);
-await page.keyboard.type('buy $10 of BTC'); await page.waitForTimeout(3000); print(await t.snap('l-search'));
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000); print(await t.snap('l-enter'));
-await page.keyboard.press('Escape');
