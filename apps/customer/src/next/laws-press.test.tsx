@@ -57,6 +57,8 @@ import './ui/glass/stage-told.ts';
 import './ui/you/room.tsx';
 import './ui/desk/Commands.tsx';
 import './ui/desk/parts/History.tsx';
+import './ui/desk/parts/Scanner.tsx';
+import './ui/desk/parts/PortfolioRisk.tsx';
 import './ui/desk/parts/Shared.tsx';
 
 // The app as people get it: React without the checks it has for whoever writes the app, which would take half of the time here.
