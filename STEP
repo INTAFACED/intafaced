@@ -1,0 +1,23 @@
+// A first day: buys a coin, opens a trade, sees Home, comes back to it. "In the last 24 hours" has to say what the coin did, on both sizes.
+print(await t.long('ETH', 500, { stop: false }));
+await page.goto(`${kit.PUBLIC}/trade`); await t.settle();
+await page.getByRole('tab', { name: 'Markets', exact: true }).click();
+await page.getByRole('listbox', { name: 'Markets' }).getByRole('option', { name: /\bBTC\b/ }).first().click();
+await page.getByRole('navigation', { name: 'What you can do' }).getByRole('button', { name: 'Buy', exact: true }).click();
+await page.getByRole('textbox', { name: /^You pay/ }).fill('200');
+const check = page.getByRole('button', { name: /^Review\b/, disabled: false }).last();
+try { await check.click({ timeout: 20000 }); await page.getByRole('button', { name: /^Hold to buy .*BTC/i }).last().click({ delay: 1300, timeout: 20000 }); }
+catch (e) { print('buying stopped:', String(e).slice(0, 300), (await page.evaluate(() => document.body.innerText)).slice(0, 2500)); }
+await kit.wait(6000);
+const phone = await home('phone');
+for (const [size, one] of [['laptop', page], ['phone', phone.page]]) {
+  await one.goto(`${kit.PUBLIC}/home`); await kit.wait(20000);
+  const asked = []; let t0 = Date.now();
+  one.on('request', (q) => { const u = decodeURIComponent(q.url()); for (const w of ['facts.pastPrices', 'own-moves', 'explorer.address.txs', 'account-history']) if (u.includes(w)) asked.push(`${Date.now() - t0} ${w} ${(/"every":"\w+"|range=\w+/.exec(u) ?? [''])[0]}`); });
+  await one.addInitScript(() => { window.__w = []; let last; const look = () => { const x = (document.body?.innerText.match(/[^\n]*…/g) ?? []).join(' | '); if (x !== last) { last = x; window.__w.push(`${Math.round(performance.now())}: ${x}`); } requestAnimationFrame(look); }; requestAnimationFrame(look); });
+  t0 = Date.now(); await one.goto(`${kit.PUBLIC}/home`, { waitUntil: 'commit' }); await kit.wait(6000);
+  print(size, 'asked', asked.join(' ; ')); print(size, 'words', (await one.evaluate(() => window.__w)).join('\n'));
+  const text = await one.evaluate(() => document.body.innerText); const i = text.search(/In the last 24 hours|Since you/i);
+  print(size, 'card', text.slice(i, i + 260).replace(/\n+/g, ' / '));
+  await one.screenshot({ path: `${kit.here.out}/${size}-back.png` });
+}
