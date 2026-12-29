@@ -274,9 +274,9 @@ function rawObjectPatchJson(baseRow: unknown, curRow: unknown): string | null {
 function rawDeltaPatchJson(
   meta: EtagMeta,
   rawAnswer: object,
-  opts: { readonly ifNoneMatch: string | readonly string[] | undefined; readonly fieldPatch: boolean },
+  opts: { readonly scope: string; readonly ifNoneMatch: string | readonly string[] | undefined; readonly fieldPatch: boolean },
 ): { readonly baseEtag: string; readonly body: string } | null {
-  const { ifNoneMatch, fieldPatch } = opts;
+  const { scope, ifNoneMatch, fieldPatch } = opts;
   const cur = meta.rows;
   if (!cur || cur.length < 4 || ifNoneMatch === undefined) return null;
   const raw = typeof ifNoneMatch === 'string' ? ifNoneMatch : ifNoneMatch.join(',');
@@ -285,7 +285,7 @@ function rawDeltaPatchJson(
   for (const part of raw.split(',')) {
     const candidate = part.trim();
     const found = deltaBases.get(candidate);
-    if (found && found.scope === meta.scope && found.rows.length === cur.length) {
+    if (found && found.scope === scope && found.rows.length === cur.length) {
       baseEtag = candidate;
       baseRows = found.rows;
       break;
@@ -550,6 +550,9 @@ function serveEvents(req: http.IncomingMessage, res: http.ServerResponse, watch:
   res.once('close', done);
 }
 
+/** Market-list read paths eligible for row-delta retention and encoding. */
+const DELTA_ROW_PATHS: ReadonlySet<string> = new Set(['/markets', '/perpetual-prices', '/spot-now', '/spot-days']);
+
 const EMPTY_BODY: Readonly<Record<string, unknown>> = Object.freeze({});
 
 export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): http.RequestListener {
@@ -663,6 +666,7 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
       const path = url === null ? reqUrl : url.pathname;
       if (!UNDROPPABLE_PATHS.has(path) && (left.signal.aborted || res.destroyed)) return;
       const isEtagRead = method === 'POST' && READ_BY_PATH.has(path) && !ETAG_EXCLUDED_PATHS.has(path);
+      const isDeltaRead = isEtagRead && DELTA_ROW_PATHS.has(path);
       const rawBody =
         chunks.length === 0
           ? ''
@@ -677,7 +681,8 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
           .then(([status, rawPayload, isRawRead]) => {
             if (res.writableEnded || res.destroyed) return;
             const meta = status === 200 && isEtagRead && isRawRead ? rawEtagMetaOf(rawPayload) : null;
-            if (meta?.rows) rememberDeltaBase(meta.etag, meta.scope, meta.rows);
+            const deltaScope = meta && isDeltaRead ? `${path}\u0000${meta.scope}` : null;
+            if (meta?.rows && deltaScope !== null) rememberDeltaBase(meta.etag, deltaScope, meta.rows);
             if (meta && matchesIfNoneMatch(req.headers['if-none-match'], meta.etag)) {
               res.writeHead(304, {
                 etag: meta.etag,
@@ -689,11 +694,13 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
             }
             if (
               meta &&
+              deltaScope !== null &&
               (req.headers['x-venue-rows-delta'] === '1' || req.headers['x-venue-rows-delta'] === '2') &&
               rawPayload !== null &&
               typeof rawPayload === 'object'
             ) {
               const delta = rawDeltaPatchJson(meta, rawPayload, {
+                scope: deltaScope,
                 ifNoneMatch: req.headers['if-none-match'],
                 fieldPatch: req.headers['x-venue-rows-delta'] === '2',
               });

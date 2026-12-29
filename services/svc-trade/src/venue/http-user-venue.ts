@@ -621,7 +621,8 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     const etagKey = reads ? `${path}\u0000${bodyJson}` : null;
     const startEpoch = accountKey === null ? 0 : (this.accountEpochs.get(accountKey) ?? 0);
     const cached = etagKey === null || noDelta ? undefined : this.etagReads.get(etagKey);
-    const wantDelta = cached !== undefined && MARKET_LISTS_KEPT.has(path) && Array.isArray(cached.value);
+    const canDelta = MARKET_LISTS_KEPT.has(path) && !noDelta;
+    const wantDelta = canDelta && cached !== undefined && Array.isArray(cached.value);
     let res: ReadAnswer;
     try {
       res = await f(this.urlFor(path), {
@@ -663,12 +664,16 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     let parsed: unknown;
     const rowsBase = res.status === 200 ? res.headers.get('x-venue-rows-base') : null;
     if (reused === null && rowsBase !== null) {
+      if (!wantDelta || !cached || !Array.isArray(cached.value)) {
+        if (res.body) await res.body.cancel().catch(() => {});
+        return { ok: false, failure: { kind: 'error_after_send', detail: 'unexpected HTTP 200 row delta response' } };
+      }
       const recoverFull = (detail: string) => {
         if (etagKey !== null) this.dropEtagRead(etagKey);
-        if (!noDelta) return this.post<T>({ ...req, noDelta: true });
+        if (canDelta) return this.post<T>({ ...req, noDelta: true });
         return Promise.resolve({ ok: false as const, failure: { kind: 'error_after_send' as const, detail } });
       };
-      if (!cached || rowsBase !== cached.etag || !Array.isArray(cached.value)) {
+      if (rowsBase !== cached.etag) {
         return recoverFull('HTTP 200 row delta base mismatch');
       }
       try {
