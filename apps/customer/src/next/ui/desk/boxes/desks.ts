@@ -232,9 +232,10 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds): Desk {
           own = Math.round(focus * 0.56),
           historyWidth = Math.round(compares * 0.55),
           boxAt = (kind: string) => tabs(kind, use(kind + '1')),
-          detail = col([boxAt('depth'), 36], [boxAt('flow'), 32], [boxAt('pulse'), 32]),
+          discovery = col([scan, 66], [boxAt('blocks'), 34]),
+          detail = col([boxAt('depth'), 36], [boxAt('flow'), 32], [boxAt('profile'), 32]),
           panels = row(
-            [scan, radar],
+            [discovery, radar],
             [active, focus],
             [book, size.book],
             [tape, size.tape],

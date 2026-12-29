@@ -5,8 +5,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Book, Known, Live, Market, Plug, Print } from '../../../plug';
 import { Engine, Shell } from '../core';
-import { barsOf, curveOf, flowOf, grow, lasting } from './flow-tools';
-import { DepthCurve, TradeFlow } from './FlowTools';
+import { barsOf, curveOf, flowOf, grow, largestOf, lasting, volumeAtPrice } from './flow-tools';
+import { DepthCurve, LargeTrades, TradeFlow, VolumeProfile } from './FlowTools';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -134,4 +134,37 @@ test('trade flow says its sums and what they rest on, and nothing where nothing 
   const none = await show(TradeFlow, { is: 'loading' }, { is: 'known', value: [], at: 0 });
   expect(none.said).toContain('Waiting for trades');
   expect(none.said).not.toContain('$');
+});
+
+// A large price can outweigh a larger number of units. Ties keep the newest first.
+test('large trades are ranked by exact value without reordering the tape', () => {
+  const hits = grow([], [print(3, 'buy', '1', '200'), print(2, 'sell', '2'), print(1, 'buy', '1', '200.000000000000001')]);
+  expect(largestOf(hits, 2).map((t) => t.id)).toEqual(['1', '3']);
+  expect(hits.map((t) => t.id)).toEqual(['3', '2', '1']);
+});
+// Counting a trade of unknown side as a sell changes the balance. Dropping it understates volume.
+test('price bands preserve exact units by side, including trades without a side', () => {
+  const hits = grow(
+    [],
+    [
+      print(4, 'buy', '0.1', '100.1'),
+      print(3, 'sell', '0.2', '100'),
+      { ...print(2, 'sell', '0.3', '100'), unsided: true },
+      print(1, 'sell', '0.4', '100.3'),
+    ],
+  );
+  expect(volumeAtPrice(hits, '0.1', 2)).toEqual([
+    { low: '100.3', high: '100.3', buy: '0', sell: '0.4', unknown: '0', total: '0.4' },
+    { low: '100', high: '100.1', buy: '0.1', sell: '0.2', unknown: '0.3', total: '0.6' },
+  ]);
+  expect(volumeAtPrice([], '0.1', 10)).toEqual([]);
+});
+test('the two views label their actual sample and show only executed trades', async () => {
+  const prints: Known<readonly Print[]> = { is: 'known', at: T0, value: [print(4, 'buy', '1'), print(1, 'sell', '2')] };
+  for (const view of [LargeTrades, VolumeProfile]) {
+    const { said, askBook } = await show(view, { is: 'loading' }, prints);
+    expect(said).toContain('2 trades · 3 s');
+    expect(said).toContain(view === LargeTrades ? 'Large trades' : 'Volume by price');
+    expect(askBook).not.toHaveBeenCalled();
+  }
 });

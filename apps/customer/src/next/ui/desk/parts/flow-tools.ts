@@ -1,5 +1,5 @@
 /** What the depth curve and the trade flow say, worked out from the book and the trades the desk already reads. Sums are exact; only places on the screen are floats. */
-import { add, apportion, cmp, div, max, min, mul, sub, toPixel } from '../../../base/dec';
+import { add, apportion, cmp, div, max, min, mul, sub, toPixel, toStep } from '../../../base/dec';
 import type { Book, Dec, Level, Print } from '../../../plug';
 
 /** One price of the curve: how far from the middle it lies, what waits there, and all that waits up to it. Worth is in the quote currency. */
@@ -158,4 +158,57 @@ export function lasting(ms: number): string {
   if (s < 3600) return two(Math.floor(s / 60), 'min', s % 60, 's');
   if (s < 86_400) return two(Math.floor(s / 3600), 'h', Math.floor((s % 3600) / 60), 'min');
   return two(Math.floor(s / 86_400), 'd', Math.floor((s % 86_400) / 3600), 'h');
+}
+
+/** Rank by traded value. Keep the most recent first on ties, without moving the source tape. */
+export function largestOf(hits: readonly Hit[], rows: number): Hit[] {
+  // A comparison against the smallest displayed trade usually suffices. No need to sort the whole window.
+  if (rows < 1) return [];
+  const top: Hit[] = [];
+  for (const hit of hits) {
+    if (top.length >= rows && cmp(hit.worth, top[top.length - 1]!.worth) <= 0) continue;
+    let i = top.length;
+    while (i && cmp(hit.worth, top[i - 1]!.worth) > 0) i--;
+    top.splice(i, 0, hit);
+    if (top.length > rows) top.pop();
+  }
+  return top;
+}
+
+interface Band {
+  low: Dec;
+  high: Dec;
+  buy: Dec;
+  sell: Dec;
+  unknown: Dec;
+  total: Dec;
+}
+
+/** Actual base units traded, never resting liquidity or inferred candle volume. Partition the observed
+ * range into equal multiples of a tick, high prices first. Keep unknown sides in the total, in grey. */
+export function volumeAtPrice(hits: readonly Hit[], tick: Dec, rows: number): Band[] {
+  const first = hits[0];
+  if (!first || rows < 1 || cmp(tick, '0') <= 0) return [];
+  let low = first.price,
+    high = first.price;
+  for (const hit of hits) {
+    low = min(low, hit.price);
+    high = max(high, hit.price);
+  }
+  const width = toStep(div(add(sub(high, low), tick), String(rows), 'ceil'), tick, 'ceil');
+  const bands = new Map<Dec, Band>();
+  for (const hit of hits) {
+    const start = add(low, toStep(sub(hit.price, low), width, 'floor'));
+    let band = bands.get(start);
+    if (!band) {
+      band = { low: hit.price, high: hit.price, buy: '0', sell: '0', unknown: '0', total: '0' };
+      bands.set(start, band);
+    }
+    band.low = min(band.low, hit.price);
+    band.high = max(band.high, hit.price);
+    const side = hit.unsided ? 'unknown' : hit.side;
+    band[side] = add(band[side], hit.size);
+    band.total = add(band.total, hit.size);
+  }
+  return [...bands.values()].sort((a, b) => cmp(b.high, a.high));
 }

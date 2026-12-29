@@ -20,6 +20,8 @@ export const parts: Part[] = [
   panel('scanner'),
   panel('depth'),
   panel('flow'),
+  panel('blocks'),
+  panel('profile'),
   panel('pulse'),
   panel('turnover'),
   panel('relative'),

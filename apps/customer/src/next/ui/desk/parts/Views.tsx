@@ -18,6 +18,8 @@ export const exposure = later<BoxProps>(() => import('./PortfolioRisk').then((m)
 export const scanner = later<BoxProps<import('./Scanner').ScannerChosen>>(() => import('./Scanner').then((m) => m.Scanner));
 export const depth = later<BoxProps>(() => import('./FlowTools').then((m) => m.DepthCurve));
 export const flow = later<BoxProps>(() => import('./FlowTools').then((m) => m.TradeFlow));
+export const blocks = later<BoxProps>(() => import('./FlowTools').then((m) => m.LargeTrades));
+export const profile = later<BoxProps>(() => import('./FlowTools').then((m) => m.VolumeProfile));
 export const pulse = later<BoxProps>(() => import('./ContextPanels').then((m) => m.Technicals));
 export const turnover = later<BoxProps>(() => import('./ContextPanels').then((m) => m.HourlyVolume));
 export const relative = later<BoxProps>(() => import('./ContextPanels').then((m) => m.Performance));

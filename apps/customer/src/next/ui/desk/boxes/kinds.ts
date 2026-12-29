@@ -24,6 +24,8 @@ export const KINDS = {
   scanner: kind('Scanner', false, 390, 160, 980, 240),
   depth: kind('Depth', true, 340, 180, 550, 310),
   flow: kind('Trade flow', true, 340, 180, 550, 310),
+  blocks: kind('Large trades', true, 380, 160, 715, 340),
+  profile: kind('Volume by price', true, 355, 180, 540, 315),
   pulse: kind('Technicals', true, 355, 180, 540, 315),
   turnover: kind('Hourly volume', true, 320, 168, 570, 260),
   relative: kind('Performance', false, 360, 168, 735, 260),
