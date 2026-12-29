@@ -1,4 +1,6 @@
 const row=async()=>JSON.stringify((await page.locator('.openPositions tr[data-market]').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')));
-print(await t.long('SOL', 600, { leverage: 5, stop: 56 }));
-const r=page.locator('.openPositions tr[data-market="ETH-PERP"], .openPositions tr[data-market="ETH"]').first(); await r.focus(); await page.keyboard.press('s'); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(300); print('S', await row()); await page.keyboard.press('Escape');
-print('ESC', await row());
+await page.getByRole('button',{name:/^ZEC /}).first().click(); await page.waitForTimeout(1500);
+await page.evaluate(()=>document.activeElement?.blur?.());
+let ok=false; for(let i=0;i<22&&!ok;i++){ await page.keyboard.press('e'); await page.waitForTimeout(300); ok=await page.locator('.openPositions tr[data-moving]').count()>0; if(!ok) await page.waitForTimeout(1700);}
+print('moving', ok, await row()); 
+if(ok){ await t.snap('entry'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); print('REVIEW',(await page.locator('dialog[open]').allInnerTexts()).join(' ').slice(0,350)); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); print('AFTER',(await page.locator('dialog[open]').allInnerTexts()).join(' ').slice(0,300)); await page.keyboard.press('Escape'); await page.waitForTimeout(400); print('ROW', await row());}
