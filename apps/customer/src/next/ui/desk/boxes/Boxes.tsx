@@ -29,7 +29,7 @@ import { type Box, kinds, type Link } from './desks';
 import { KINDS } from './kinds';
 import { type Group, groups, type Id, ids, type Rect, stand } from './layout';
 import { Hand } from './hand';
-import { roomOf } from '../../../base/size';
+import { roomOf, sharpOf } from '../../../base/size';
 import { boxOf, type Now, Store } from './store';
 import { BoxMenu, Mark } from './BoxMenu';
 import { Pop } from './Pop';
@@ -86,7 +86,10 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
   const p = usePlug(),
     came = useContext(DeskSeat),
     size = useContext(DeskSize),
-    seat = p.borrowed ? null : came;
+    seat = p.borrowed ? null : came,
+    { market } = useShell(),
+    front = useRef(market);
+  front.current = market;
   const initialOn = useRef(bolder ? 'open' : undefined),
     opens = useRef(size);
   const bench = useMemo<Bench>(() => {
@@ -119,11 +122,14 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
       second: (on) => make(new Store(kinds, kept, undefined, top, { desks: store.read().desks, on })),
     });
     const room = typeof window !== 'undefined' ? roomOf(window, opens.current ?? undefined) : null;
+    // The bars above and below, as `desk.css` puts them on whole dots. One point off, and the whole desk is drawn and laid out twice as it opens.
+    const sharp = !room ? 1 : opens.current === null ? sharpOf() : (devicePixelRatio || 1) * opens.current,
+      on = (v: number): number => Math.round(v * sharp) / sharp;
     const initialArea =
       room && room.w > 8 && room.h > 62
-        ? { w: Math.max(300, Math.round(room.w - 8)), h: Math.max(200, Math.round(room.h - 62)) }
+        ? { w: Math.max(300, Math.round(room.w - 8)), h: Math.max(200, Math.round(room.h - on(39) - on(23))) }
         : undefined;
-    return make(
+    const main = make(
       new Store(
         kinds,
         kept,
@@ -142,9 +148,11 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
           : undefined,
       ),
     );
+    // A desk that is built behind Home draws its boxes for this market at once, and not all of them again in the press that opens it.
+    main.store.face(front.current, !!p.borrowed);
+    return main;
   }, [p, seat]);
   // The small charts are drawn one picture after the rest and would ask for their candles only then. They stood last, in a wide window half a second.
-  const { market } = useShell();
   useAskAtHand(p, () =>
     bench.store
       .soon(market)
@@ -254,6 +262,8 @@ function Tab({ id, g }: { id: Id; g: Group }) {
 function TabRow({ g }: { g: Group }) {
   const { store, hand } = useBench(),
     ref = useRef<HTMLDivElement>(null),
+    /** The tabs that were measured already. */
+    known = useRef<Group | null>(null),
     [rest, setRest] = useState<readonly Id[]>([]);
   useLayoutEffect(() => {
     const row = ref.current!,
@@ -280,7 +290,10 @@ function TabRow({ g }: { g: Group }) {
       }
       setRest((was) => (was.join() === out.join() ? was : out));
     };
-    measure();
+    // Asked here, the page is laid out in the middle of the press. A row that only comes back stands as it was left, and the observer looks at it
+    // again before the next picture, once everything is laid out anyway.
+    if (known.current !== g) measure();
+    known.current = g;
     const eye = new (row.ownerDocument.defaultView ?? window).ResizeObserver(measure);
     for (const el of [row, row.parentElement!, ...tabs]) eye.observe(el);
     return () => eye.disconnect();
@@ -485,6 +498,7 @@ function Slot({
   shown,
   full,
   host,
+  leaves,
 }: {
   id: Id;
   kind: string;
@@ -492,18 +506,22 @@ function Slot({
   shown: boolean;
   full: boolean;
   host: HTMLElement;
+  /** The whole desk goes, and not only this box. */
+  leaves: { readonly current: boolean };
 }) {
   const { hand } = useBench(),
     ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
-    el.append(host);
+    // A desk that comes back finds everything in its place. Put there once more, all of it would be styled anew and lose how far it was scrolled.
+    if (host.parentElement !== el) el.append(host);
     hand.slots.set(id, el);
     return () => {
       hand.slots.delete(id);
-      hand.glide.drop(id, el, host);
+      // What a box showed fades only where the desk stays. For one that goes as a whole nobody asks how far each list was scrolled: that lays the page out.
+      hand.glide.drop(id, el, leaves.current ? host.ownerDocument.createElement('div') : host);
     };
-  }, [host, hand, id]);
+  }, [host, hand, id, leaves]);
   // The four numbers are the place; the object around them is new at every draw.
   const { x, y, w, h } = rect;
   useLayoutEffect(() => {
@@ -587,6 +605,12 @@ export function Desk() {
   useLayoutEffect(() => {
     store.measure(w, h);
   }, [store, w, h]);
+  // React ends the effects of a parent before those of what stands in it, so every box can ask this as it goes.
+  const leaves = useRef(false);
+  useLayoutEffect(() => {
+    leaves.current = false;
+    return () => void (leaves.current = true);
+  }, []);
   useLayoutEffect(() => {
     hand.root = ref.current;
     hand.layer = layer.current;
@@ -675,6 +699,7 @@ export function Desk() {
                   id={id}
                   kind={desk.boxes[id]!.kind}
                   host={host(id)}
+                  leaves={leaves}
                   full={fills}
                   shown={now.full ? fills : g.on === id}
                   rect={fills ? { x: 0, y: 0, w: area.w, h: area.h } : rects.groups.get(g.g)!}

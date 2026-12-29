@@ -29,7 +29,7 @@ export interface Seat {
   gotUp(): void;
 }
 export const DeskSeat = createContext<Seat | null>(null);
-/** The size a desk will be drawn at that is built before anybody sees it. Null: it stands, and the page has that size already. */
+/** The size the desk is drawn at, also while it is hidden and the page has the size of another room. Null: nobody says so, and the page's own size counts. */
 export const DeskSize = createContext<number | null>(null);
 
 export const isSearchKey = (e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>): boolean =>
