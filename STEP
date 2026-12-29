@@ -1,1 +1,8 @@
-print(await t.short('BTC', 3960, { leverage: 1 }));
+await page.getByRole('button',{name:/^Done/}).click({timeout:8000}).catch(()=>{}); 
+const ask = async (name) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(1200); await page.keyboard.press('Control+a'); await page.keyboard.type('Am I safe?',{delay:25}); await page.waitForTimeout(6000); await t.snap(name); const s = await page.locator('body').innerText(); const i = s.search(/(No|Yes)\b[.,]/); print(name, '\n', s.slice(i, i+520)); await page.keyboard.press('Escape'); await page.waitForTimeout(500); await page.keyboard.press('Escape'); await page.waitForTimeout(500); };
+await t.go('/home'); await page.waitForTimeout(5000);
+await ask('safe-with-autoclose');
+await page.locator('button, a').filter({hasText:/^Desk$/}).filter({visible:true}).first().click(); await page.waitForTimeout(6000);
+await page.getByText(/^Open orders/).filter({visible:true}).first().click(); await page.waitForTimeout(2000);
+await t.snap('open-orders');
+print(await page.locator('button').filter({visible:true}).evaluateAll(a=>a.map(b=>(b.getAttribute('aria-label')||b.innerText||'').replace(/\s+/g,' ').trim()).filter(x=>/cancel/i.test(x))));
