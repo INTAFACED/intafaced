@@ -1,10 +1,3 @@
-await page.getByRole('button',{name:'1M',exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(1500); await t.snap('sp500-1month');
+await page.getByRole('tab',{name:'1M',exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(1500); await t.snap('sp500-1month');
 const ph = await home('phone');
-await ph.page.getByRole('tab',{name:'Markets',exact:true}).or(ph.page.getByRole('button',{name:'Markets',exact:true})).first().click();
-await ph.page.getByRole('tab',{name:'Indexes'}).filter({visible:true}).first().click();
-await ph.page.getByText('S&P 500',{exact:true}).filter({visible:true}).first().click();
-await ph.page.waitForTimeout(4000); await ph.snap('sp500');
-await t.page.getByRole('button',{name:'Open the desk'}).or(t.page.getByText('Desk',{exact:true})).first().click();
-await t.page.waitForTimeout(4000); await t.snap('desk');
-print(await t.page.evaluate(()=>({url:location.pathname+location.search, boxes:[...document.querySelectorAll('[data-box]')].map(b=>b.dataset.box+':'+(b.hidden?'hidden':'shown')+':'+b.innerText.slice(0,40).replace(/\n/g,' '))})));
-print(await t.page.getByRole('button').filter({visible:true}).evaluateAll(x=>x.map(b=>(b.ariaLabel||b.innerText||b.title).replace(/\n/g,' ').slice(0,30))));
+print(await ph.page.getByRole('tab').or(ph.page.getByRole('button')).filter({visible:true}).evaluateAll(x=>x.map(b=>b.getAttribute('role')+':'+(b.ariaLabel||b.innerText).replace(/\n/g,' ').slice(0,30))));
