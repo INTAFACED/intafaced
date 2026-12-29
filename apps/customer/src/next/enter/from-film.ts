@@ -37,7 +37,12 @@ const PLACES: ReadonlyMap<string, Press> = new Map<string, Press>([
   ['history', { box: 'history' }],
 ]);
 /** Of the film's three desks this one is ours too. Whoever sat at another one gets the desk that everybody begins on. */
-const DESKS: ReadonlyMap<string, string> = new Map([['2', 'flow']]);
+const DESKS: ReadonlyMap<string, string> = new Map([
+  ['2', 'flow'],
+  ['execution', 'execution'],
+  ['scan', 'scan'],
+  ['portfolio', 'portfolio'],
+]);
 /** The film's charts: Bitcoin, two below it, four beside the order. */
 const CHARTS: Seat['charts'] = [
   { coin: 'BTC', step: '1m' },
@@ -47,6 +52,13 @@ const CHARTS: Seat['charts'] = [
   { coin: 'ZEC', step: '1h' },
   { coin: 'XRP', step: '5m' },
   { coin: 'GOLD', step: '4h' },
+];
+// The execution workspace keeps two more clocks on the active market. Compare the others over the same interval.
+const EXECUTION: Seat['charts'] = [
+  { coin: 'BTC', step: '1m' },
+  { coin: 'BTC', step: '15m' },
+  { coin: 'BTC', step: '4h' },
+  ...CHARTS.slice(1).map(({ coin }) => ({ coin, step: '15m' as const })),
 ];
 /** The film is about Bitcoin. On a phone its page is where they arrive, with Home behind it. */
 const COIN: Visit = { room: 'coin', part: 'BTC' };
@@ -75,7 +87,7 @@ function seatAt(desk: string | null, box: string | null, take: Seat['take'], sit
   return {
     desk,
     box,
-    charts: desk === 'flow' ? CHARTS : [],
+    charts: desk === 'flow' ? CHARTS : desk === 'execution' ? EXECUTION : [],
     take,
     sits: () => sits,
     gotUp() {

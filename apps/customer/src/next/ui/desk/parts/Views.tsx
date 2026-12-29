@@ -9,6 +9,8 @@ import { Wallet, Watch } from './Markets';
 import { Ticket } from './Ticket';
 import { Ledger } from './Ledger';
 import { AfterLine } from '../after';
+export { PortfolioRisk as exposure } from './PortfolioRisk';
+export { Scanner as scanner } from './Scanner';
 import { Linked } from './linked';
 
 const Activity = later<{ funding?: boolean }>(() => import('./History').then((m) => m.Activity));

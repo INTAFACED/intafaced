@@ -20,6 +20,8 @@ export const KINDS = {
   orders: kind('Open orders', false, 280, 98, 780, 236),
   history: kind('History', false, 240, 90, 560, 236),
   funding: kind('Funding', false, 240, 90, 490, 236),
+  exposure: kind('Exposure', false, 340, 150, 760, 240),
+  scanner: kind('Scanner', false, 390, 160, 980, 240),
   strip: kind('Market bar', true, 300, 46, 900, 46),
 };
 export type Kind = keyof typeof KINDS;

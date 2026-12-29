@@ -3,7 +3,7 @@ import { useContext, useState } from 'react';
 import { DeskSeat } from '../../../base/desk-entry';
 import { base, Icon, useShell } from '../core';
 import { parts, useBench, useDesk } from './Boxes';
-import { asItCame, charts, COUNTS, drop, keepAs, READY, rename, TOLD, touched, type Box, type SetUp } from './desks';
+import { asItCame, charts, COUNTS, drop, keepAs, pinned, PRESETS, rename, TOLD, touched, type Box, type SetUp } from './desks';
 import { Glimpse, WHY } from './Glimpse';
 import { Pop } from './Pop';
 import { keys } from '../../../base/keys';
@@ -201,7 +201,7 @@ function SetUps({ close }: { close: () => void }) {
   return (
     <>
       <small className="popName">Ready made</small>
-      {READY.map((r) => now.desks.all.find((s) => s.made === r)).map((s) => s && <Row key={s.id} s={s} close={close} />)}
+      {PRESETS.map((r) => now.desks.all.find((s) => s.made === r)).map((s) => s && <Row key={s.id} s={s} close={close} />)}
       {!!own.length && <small className="popName">Yours</small>}
       {own.map((s) => (
         <Row key={s.id} s={s} close={close} />
@@ -270,7 +270,7 @@ export function DeskBar({ alone = false }: { alone?: boolean }) {
     n = charts(now.desk).length,
     // Whoever came from the film finds its desk again beside the others, also after they looked at another one.
     film = useContext(DeskSeat)?.desk ?? null;
-  const shown = now.desks.all.filter((s) => s.id === on.id || (!alone && (s.made === 'trading' || s.made === 'focus' || s.id === film)));
+  const shown = alone ? [on] : pinned(now.desks, film, now.width === 'ultra');
   return (
     <>
       {shown.map((s) => (
