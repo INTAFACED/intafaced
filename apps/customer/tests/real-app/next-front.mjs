@@ -191,8 +191,6 @@ function wholeOf(one) {
 }
 /** What can be used or can leave, as it is written: a part of a cent that nobody can use is left out, never rounded up. */
 export const wholeCents = (units) => (units / toUnits('0.01')) * toUnits('0.01');
-/** What is set aside, as it is written: with what is free it comes to all of the account in whole cents. */
-export const asideWritten = (aside, free) => wholeCents(aside + free + toUnits('0.005')) - wholeCents(free);
 /** Read in one look: what is counted first can be gone before it is read. */
 const amountIn = async (place) =>
   wholeOf((await place.evaluateAll((all) => all.map((one) => ({ whole: one.value, words: one.innerText }))))[0]);

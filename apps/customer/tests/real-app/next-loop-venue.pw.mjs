@@ -10,7 +10,7 @@ import { totp } from './person-door.mjs';
 import { chainRpc, chainTransfers, chainUsd, mineBlocks } from './chain-node.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { venueForThisFile, venueRecord } from './venue.mjs';
-import { asideWritten, expectFront, wholeCents, openWalletOnMoney } from './next-front.mjs';
+import { expectFront, wholeCents, openWalletOnMoney } from './next-front.mjs';
 import { toUnits, api, restartService } from './stack.mjs';
 
 venueForThisFile(test);
@@ -149,7 +149,7 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
   await expect(room.getByRole('button', { name: /^Can leave now/ })).toContainText(cash(wholeCents(withdrawable)), wait);
   await expect(money.getByRole('button', { name: /^Free in trading/ })).toContainText(cash(wholeCents(withdrawable)), wait);
   await expect(money.getByRole('button', { name: /^Kept back/ })).toContainText(
-    cash(asideWritten(equity - withdrawable, withdrawable)),
+    cash(wholeCents(equity + toUnits('0.005')) - wholeCents(withdrawable)),
     wait,
   );
   expect(walletInPage.sends.length).toBe(1);

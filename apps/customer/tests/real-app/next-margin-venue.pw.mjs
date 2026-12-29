@@ -4,18 +4,7 @@ import { nextVenue, wallet } from './next-venue.mjs';
 import { venueRecord } from './venue.mjs';
 import { doorCalls } from './venue-door.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
-import {
-  answer,
-  asideWritten,
-  numbersIn,
-  fillTicket,
-  openToTrade,
-  review,
-  send,
-  theTrade,
-  windowsAway,
-  ticketLeverage,
-} from './next-front.mjs';
+import { answer, numbersIn, fillTicket, openToTrade, review, send, theTrade, windowsAway, ticketLeverage } from './next-front.mjs';
 
 const run = nextVenue('margin');
 const wait = { timeout: 30_000 };
@@ -92,10 +81,7 @@ test('J-derivatives-06 #2 and #3 add margin, refuse a cent too much and take out
     await expect(confirmButton).toBeEnabled(wait);
     await reviewBox.getByText('Order details', { exact: true }).click();
     const delta = toUnits(amount) * (adding ? 1n : -1n);
-    await expect(label('Set aside')).toHaveText(
-      cash(asideWritten(aside, toUnits(before.free))) + ' → ' + cash(asideWritten(aside + delta, toUnits(before.free) - delta)),
-      wait,
-    );
+    await expect(label('Set aside')).toHaveText(cash(aside) + ' → ' + cash(aside + delta), wait);
     await expect(label('Liquidation')).toContainText('→');
     expect(await own()).toEqual(before);
     expect(sent()).toHaveLength(n);
