@@ -1,11 +1,17 @@
-const sel = '.desk [data-box="positions1"] .scroll';
-print(await page.locator(sel).count(), await page.locator(sel).first().evaluate(e => [e.className, e.scrollHeight, e.clientHeight, e.parentElement.className, e.innerText.slice(0,80)]));
-await page.locator(sel).first().evaluate(e => { e.scrollTop = 40; window.__el = e; window.__log = []; new MutationObserver(ms => ms.forEach(m => window.__log.push(m.type + ' ' + (m.target.className||m.target.nodeName) + ' ' + (m.attributeName||'') + ' +' + m.addedNodes.length + ' -' + m.removedNodes.length))).observe(e.closest('[data-box]'), { childList: true, attributes: true, subtree: true }); });
-await kit.wait(2500);
-print('before', await page.locator(sel).first().evaluate(e => e.scrollTop));
-await page.evaluate(() => window.__log.length = 0);
+await page.locator('.desk [data-box="book1"] [data-tab]').filter({hasText:'Trades'}).click(); 
+await page.locator('.desk [data-box="watchlist1"]').getByText('ETH', { exact: true }).first().click(); await kit.wait(3000);
+const state = () => page.evaluate(() => ({ tabs: [...document.querySelectorAll('.desk [data-box] [data-tab].active, .desk .boxTabs [data-tab].active')].map(e=>e.textContent.trim()), market: document.querySelector('.desk [data-box="strip1"]')?.innerText.split('\n').slice(0,3).join(' '), ticket: document.querySelector('.desk [data-box="ticket1"]')?.innerText.split('\n').slice(0,3).join(' ') }));
+print(await state());
+// Home, a smaller window there, then back
 await page.getByText('Home', { exact: true }).first().click(); await kit.wait(2500);
-print('while home', await page.evaluate(() => [window.__el.isConnected, window.__el.scrollTop]));
-await page.getByText('Desk', { exact: true }).last().click(); await kit.wait(3500);
-print('after', await page.evaluate(sel => { const e = document.querySelector(sel); return [e === window.__el, e.scrollTop, window.__el.isConnected, e.scrollHeight, e.clientHeight]; }, sel));
-print((await page.evaluate(() => window.__log.filter(x => x.startsWith('childList') && !/ \+1 -1$/.test(x)).slice(0, 15))));
+await page.setViewportSize({ width: 1180, height: 760 }); await kit.wait(2500);
+print(await t.snap('home-small'));
+await page.getByText('Desk', { exact: true }).last().click(); await kit.wait(4000);
+print(await state()); print(await boxes());
+print(await page.evaluate(() => { const d = document.querySelector('.desk'), r = d.getBoundingClientRect(); return [r.width, r.height, d.dataset.width, document.scrollingElement.scrollWidth, document.scrollingElement.scrollHeight, [...d.querySelectorAll('.boxTabs')].map(x => `${x.closest('[data-box]')?.dataset.box ?? ''}:${x.scrollWidth}/${x.clientWidth}`)]; }));
+print(await t.snap('desk-small'));
+await page.getByText('Home', { exact: true }).first().click(); await kit.wait(2500);
+await page.setViewportSize({ width: 1440, height: 900 }); await kit.wait(2000);
+await page.getByText('Desk', { exact: true }).last().click(); await kit.wait(4000);
+print(await state()); print(await boxes());
+print(await t.snap('desk-big-again'));
