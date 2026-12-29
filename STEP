@@ -1,8 +1,11 @@
-await t.go('/money'); await page.waitForTimeout(2000);
-print((await t.out('9967.326561')));
-await page.waitForTimeout(20000);
-await page.goto(new URL('/coin/BTC', page.url()).href); await page.waitForTimeout(7000);
-await page.getByRole('dialog').last().getByRole('button', { name: 'Buy', exact: true }).first().click().catch(e=>print('no buy')); await page.waitForTimeout(3000);
-await page.getByRole('dialog').last().getByRole('button', { name: '$1,000', exact: true }).click().catch(e=>print('no 1000')); await page.waitForTimeout(3000);
-await t.snap('laptop-empty');
-print((await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').match(/Buy BTC[\s\S]{0,600}/)?.[0]);
+for (const size of ['laptop','phone']) {
+  if (size === 'phone') { t = await home('phone'); page = t.page; }
+  await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(5000);
+  for (const q of ['Corning','GLW']) {
+    const c = page.getByRole('combobox', { name: 'Search or say what to do' });
+    await c.click(); await c.fill(''); await c.fill(q); await page.waitForTimeout(4000);
+    await t.snap('logo-'+q);
+    print(size, q, await page.locator('img[src*="share-glw"], image[href*="share-glw"]').evaluateAll(a=>a.map(i=>[i.getAttribute('src'), i.getBoundingClientRect().width, i.complete, i.naturalWidth, getComputedStyle(i).filter])));
+    print((await page.locator('body').innerText()).includes('Corning'));
+  }
+}
