@@ -1,0 +1,249 @@
+/* The depth curve and the trade flow: two readings of one market in the same grammar. Bought and bid on one side, sold and asked on the other. The names begin with pulse: `flowBox` is a window of the desk. */
+.summit .pulseBox {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  & .head small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & > .pending {
+    flex: 1;
+    min-height: 0;
+    padding: 0 12px;
+    text-align: center;
+  }
+  & .pulseBody {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0 12px 6px;
+  }
+  & .pulseSides,
+  & .pulseNotes,
+  & .pulseAxis {
+    flex: none;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    white-space: nowrap;
+  }
+  & .pulseSides {
+    height: 20px;
+    font-size: var(--heading);
+  }
+  & .pulseSides > span:first-child,
+  & .pulseSides > span:last-child {
+    flex: 1;
+  }
+  & .pulseSides > span:last-child {
+    text-align: end;
+  }
+  & .pulseSides .pos {
+    color: var(--up);
+  }
+  & .pulseSides .neg {
+    color: var(--down);
+  }
+  & .pulseRatio {
+    flex: none;
+    height: 3px;
+    margin: 2px 0 4px;
+  }
+  & .pulseNotes {
+    height: 17px;
+    font-size: var(--sm);
+    color: var(--soft);
+  }
+  & .pulseNotes > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .pulseNotes b {
+    font-weight: 510;
+  }
+  & .pulsePlot {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    margin-top: 4px;
+    overflow: hidden;
+  }
+  & .pulsePlot > svg {
+    position: absolute;
+    inset: 0;
+    display: block;
+  }
+  & .bid {
+    color: var(--up);
+  }
+  & .ask {
+    color: var(--down);
+  }
+  & rect {
+    fill: currentColor;
+    opacity: 0.82;
+  }
+  & .pulseLine {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+  & .pulseWall {
+    stroke: currentColor;
+    stroke-width: 3.5;
+  }
+  & .pulseGrid,
+  & .pulseMid,
+  & .pulseCross {
+    fill: none;
+    stroke: var(--line);
+    shape-rendering: crispEdges;
+  }
+  & .pulseMid {
+    stroke: var(--edge);
+  }
+  & .pulseCross {
+    stroke: currentColor;
+    stroke-dasharray: 2 3;
+    opacity: 0.7;
+  }
+  /* The curve is lowest in the middle, so that is where words have room. */
+  & .pulseSays {
+    position: absolute;
+    inset: 0 0 auto;
+    display: grid;
+    justify-items: center;
+    gap: 1px;
+    font-size: var(--sm);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  & .pulseSays > * {
+    padding: 0 5px;
+    background: var(--panel);
+    border-radius: var(--edge-corner);
+  }
+  & .pulseName {
+    position: absolute;
+    inset: 0 auto auto 0;
+    pointer-events: none;
+  }
+  & .pulseAxis {
+    height: 16px;
+    margin-top: 2px;
+    font-size: var(--sm);
+    color: var(--dim);
+  }
+  & .before :is(svg, .pulseRatio) {
+    filter: grayscale(1);
+    opacity: 0.6;
+  }
+  & .before :is(.pulseSides, .pulseNotes, .pulseSays) :is(.pos, .neg) {
+    color: var(--soft);
+  }
+}
+@container (max-width: 400px) {
+  .summit .pulseBox .pulseSides {
+    font-size: var(--body);
+    gap: 6px;
+  }
+}
+
+.summit .pulseBox {
+  & .recentRows {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding: 0 0 5px;
+    font-variant-numeric: tabular-nums;
+    min-height: 0;
+    overflow: auto;
+  }
+  & .recentRows.before {
+    opacity: 0.6;
+    filter: grayscale(1);
+  }
+  & .recentRows > div {
+    display: grid;
+    align-items: center;
+    padding: 0 12px;
+    gap: 12px;
+    text-align: right;
+    white-space: nowrap;
+  }
+  &.largeTrades .recentRows > div {
+    grid-template-columns: 60px 44px 1fr 1fr 2fr 1fr;
+  }
+  &.byPrice .recentRows > div {
+    grid-template-columns: minmax(110px, 30%) 1fr minmax(86px, 20%);
+  }
+  & .recentRows > div > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .recentRows > div > :first-child,
+  &.largeTrades .recentRows > div > :nth-child(2),
+  &.byPrice .recentRows > div > :nth-child(2),
+  &.largeTrades .recentRows > div > :nth-child(5) {
+    text-align: left;
+  }
+  & .recentLabels {
+    height: 22px;
+    flex: none;
+    font-size: var(--sm);
+    color: var(--dim);
+    border-bottom: 1px solid var(--line);
+  }
+  & .recentLine {
+    flex: 1;
+    min-height: 17px;
+    max-height: 30px;
+    color: var(--text);
+  }
+  & .recentLine.busiest {
+    background: var(--quiet);
+    color: var(--fg);
+  }
+  & .recentLine:hover {
+    background: var(--hover);
+  }
+  & .recentLine b {
+    font-weight: 540;
+  }
+  & .recentBar {
+    display: flex;
+    height: 8px;
+    background: var(--quiet);
+    color: var(--soft);
+  }
+  & .recentBar i {
+    background: currentColor;
+    opacity: 0.8;
+  }
+  &.byPrice .recentLine {
+    max-height: none;
+  }
+  & .recentTotal {
+    flex: none;
+    height: 25px;
+    border-top: 1px solid var(--line);
+    color: var(--soft);
+  }
+  &.byPrice .recentBar {
+    height: min(60%, 23px);
+  }
+}
+@container (max-width: 535px) {
+  .summit .pulseBox.largeTrades .recentRows > div {
+    grid-template-columns: 58px 32px 1fr 1fr 1fr;
+    gap: 7px;
+  }
+  .summit .pulseBox.largeTrades .recentRows > div > :nth-child(5) {
+    display: none;
+  }
+}

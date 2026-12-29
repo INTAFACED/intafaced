@@ -41,6 +41,15 @@ it.each([
   ['somebody who was here', '/', '', 1440, { kept: BEEN_HERE }, false, 'home'],
   ['somebody who has seen it', '/', '', 1440, { kept: 'intafaced.next.around' }, false, 'home'],
   ['somebody whose link asks for it', '/', '?around', 1440, { kept: BEEN_HERE, at: '2' }, true, 'desk'],
+  [
+    'a returning ultrawide visitor opening the tour over Pro',
+    '/trade/futures',
+    '?try=desk&from=film&layout=pro&around',
+    5120,
+    { kept: BEEN_HERE },
+    true,
+    'desk',
+  ],
   ['somebody whose link asks for it on a phone', '/', '?around', 393, { kept: BEEN_HERE, at: '2' }, true, 'phone'],
   ['somebody in the middle of it', '/trade/futures', '', 1440, { kept: 'intafaced.next.around', at: '2' }, true, 'desk'],
 ] as [string, string, string, number, { kept?: string; at?: string }, boolean, keyof typeof FILES][])(
@@ -60,6 +69,7 @@ it.each([
     const comes = [...document.head.querySelectorAll('script')].map((one) => one.getAttribute('src'));
     // Only the desktop desk asks for the markets' lists ahead of its code, and never during the welcome.
     expect('begins' in Reflect.get(globalThis, '__ifcAsked')).toBe(!welcomed && own === 'desk');
+    if (welcomed) expect(document.getElementById('film-held')).toBeNull();
     expect(comes).toEqual(welcomed ? [own === 'phone' ? '/welcome-phone.js' : '/welcome.js'] : []);
     // The film's link has its own first picture.
     expect(draw).toHaveBeenCalledTimes(welcomed || search.includes('from=film') ? 0 : 1);

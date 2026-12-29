@@ -50,6 +50,26 @@
   background: url('./behind.webp') center / cover no-repeat;
   transform: scale(1.03);
 }
+/* No magnified bitmap, moving full-screen layer or sharp-to-soft canvas stack on wide displays.
+   Keep the same ground from the early welcome through the last film, including on resize. */
+@media (min-width: 2560px) {
+  .ar .ar-behind {
+    inset: 0;
+    transform: none;
+    animation: none;
+    will-change: auto;
+    background:
+      linear-gradient(90deg, #adcfbe08 1px, transparent 1px) center / 88px 100%,
+      linear-gradient(#adcfbe08 1px, transparent 1px) center / 100% 56px,
+      linear-gradient(180deg, #171c1b, #101413 51%, #090b0b);
+  }
+  .ar .en-ground {
+    display: none;
+  }
+  .ar .en-ground ~ .ar-behind {
+    display: block;
+  }
+}
 /* Where the entrance left their desk soft, it stays. */
 .en-ground ~ .ar-behind {
   display: none;

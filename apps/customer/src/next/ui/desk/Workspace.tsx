@@ -4,25 +4,9 @@ import { pageSize } from '../../base/size';
 import { base, Icon, Pair, useFeed, usePlug, useShell, useStored, val } from './core';
 import { Card, Window } from './card';
 import { HELD, keys as sign, listed, saved as asSaved } from '../../base/keys';
+import { useStopMove } from './parts/StopKeys';
+import { defaults, keysOf, shortcut } from './shortcuts';
 
-const defaults: Record<string, string> = {
-  'Buy at market': 'B',
-  'Sell at market': 'S',
-  'Buy at limit': 'Shift+B',
-  'Sell at limit': 'Shift+S',
-  'Focus size': 'Shift+Q',
-  'Close market': 'F',
-  'Close half': 'Shift+H',
-  'Reverse position': 'Shift+R',
-  'Close all': 'Shift+F',
-  Settings: ',',
-  Shortcuts: HELD + '/',
-  ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['Size ' + (i + 1) * 10 + '%', String(i + 1)])),
-};
-function shortcut(e: KeyboardEvent) {
-  if (e.isComposing || ['Shift', 'Alt', 'Meta', 'Control'].includes(e.key)) return '';
-  return (e.metaKey || e.ctrlKey ? HELD : '') + (e.shiftKey ? 'Shift+' : '') + (e.altKey ? 'Alt+' : '') + e.key.toUpperCase();
-}
 /** Something lies over the desk, also while its files are still on their way: then no key belongs to the desk. */
 const OVER = '.summit dialog[open], .summit .workArea[inert], .summit :popover-open, .summit [role=menu]';
 function editing(e: KeyboardEvent) {
@@ -37,7 +21,7 @@ function editing(e: KeyboardEvent) {
 export function Keys() {
   const [enabled, on] = useStored('keys-enabled', true);
   const [saved, set] = useStored('keys', defaults),
-    keys = { ...defaults, ...saved };
+    keys = keysOf(saved);
   const [rebind, listen] = useState(''),
     [problem, tell] = useState('');
   return (
@@ -84,7 +68,7 @@ export function Keys() {
                 tell('');
               }}
             >
-              <kbd>{rebind === action ? 'Press a key' : asSaved(key)}</kbd>
+              <kbd>{rebind === action ? 'Press a key' : key ? asSaved(key) : 'None'}</kbd>
             </button>
           </Pair>
         ))}
@@ -96,12 +80,13 @@ export function Keys() {
   );
 }
 export function DeskKeys() {
-  const { market, review, popup, prepare } = useShell(),
+  const { market, review, popup, prepare, tell } = useShell(),
     p = usePlug(),
     positions = useFeed(p.positions);
   const [enabled] = useStored('keys-enabled', true),
     [saved] = useStored('keys', defaults),
-    keys = { ...defaults, ...saved };
+    keys = keysOf(saved),
+    { takers } = useStopMove();
   const timer = useRef<number | null>(null),
     [holding, set] = useState<string | null>(null);
   const stop = useCallback(() => {
@@ -126,7 +111,7 @@ export function DeskKeys() {
   const down = useEffectEvent((e: KeyboardEvent) => {
     if (editing(e) || !enabled) return;
     const chord = shortcut(e),
-      action = Object.keys(keys).find((k) => keys[k] === chord);
+      action = chord && Object.keys(keys).find((k) => keys[k] === chord);
     if (!action || (action !== 'Shortcuts' && (e.ctrlKey || e.altKey || e.metaKey))) return;
     const id =
       document.querySelector<HTMLElement>('.summit .chart:hover')?.dataset.market ??
@@ -149,6 +134,15 @@ export function DeskKeys() {
     if (action === 'Close half' || action === 'Reverse position') {
       if (!val(p.positions.read())?.some((r) => r.market === id)) return;
       review(action === 'Close half' ? { do: 'close', share: '0.5', kind: 'market', market: id } : { do: 'flip', market: id });
+      return;
+    }
+    if (action === 'Move stop' || action === 'Stop to entry with fees') {
+      const position = val(p.positions.read())?.find((r) => r.market === id),
+        to = action === 'Move stop' ? 'stop' : 'entry';
+      if (!position) tell('No open ' + base(id) + ' position.', true);
+      // Where no list of positions stands on the desk, the window for its exits has the same review behind it.
+      else if (![...takers].some((take) => take(id, to)))
+        popup({ edit: position, ...(to === 'entry' && position.breakEven ? { stop: position.breakEven } : {}) });
       return;
     }
     prepare({ action, market: id });
@@ -205,7 +199,7 @@ export function KeyGuide() {
     sized = useSyncExternalStore(pageSize.watch, pageSize.read) !== null;
   const [enabled] = useStored('keys-enabled', true),
     [saved] = useStored('keys', defaults);
-  const keys = { ...defaults, ...saved };
+  const keys = keysOf(saved);
   const row = (label: string, chord: string) => (
     <Pair name={label} key={label}>
       <kbd>{listed(chord)}</kbd>
@@ -240,17 +234,16 @@ export function KeyGuide() {
         <section>
           <b>Trading {enabled ? '' : '· Off'}</b>
           {Object.entries(keys)
-            .filter(([name]) => !name.startsWith('Size '))
+            .filter(([name, k]) => k && !name.startsWith('Size '))
             .map(([name, k]) => row(name, name === 'Close market' ? 'Hold ' + k : k))}
           {row('Move stop on focused position', 'S')}
-          {row('Stop to break-even', 'E')}
           {row('Review order', 'Enter')}
           <small>Each order opens for review.</small>
         </section>
         <section>
           <b>Size {enabled ? '' : '· Off'}</b>
           {Object.entries(keys)
-            .filter(([name]) => name.startsWith('Size '))
+            .filter(([name, k]) => k && name.startsWith('Size '))
             .map(([name, k]) => row(name, k))}
           <button className="minor" onClick={() => popup('keys')}>
             Change keys <Icon name="right" size={12} />

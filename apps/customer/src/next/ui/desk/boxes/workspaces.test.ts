@@ -73,3 +73,60 @@ it('remembers independent edits without replacing a saved desk', () => {
   expect(deskAt(desksOn(desks), 1702, 918, kinds).boxes['chart1']!.chosen).toEqual({ step: '1h' });
   expect(pinned(desks, null, true).map((s) => s.id)).toEqual(['trading', 'focus', ...WORKSPACES]);
 });
+
+// A wider layout must not stretch the primary candles, hide the ticket, or open two copies of the same comparison.
+it.each([
+  [6087, 1652],
+  [5112, 1378],
+  [5112, 1228],
+  [4200, 970],
+])('shows the whole Pro desk at %i × %i', (w, h) => {
+  const d = ready('pro', w, h, kinds),
+    g = groups(d.tree),
+    places = stand(d.tree, { x: 0, y: 0, w, h }, knows(d.boxes, kinds)).groups;
+  expect(g).toHaveLength(30);
+  expect(places.has('pulse')).toBe(false);
+  const scan = places.get('scan')!,
+    trades = places.get('blocks')!;
+  expect(trades.y).toBeGreaterThanOrEqual(scan.y + scan.h);
+  expect(trades.w).toEqual(scan.w);
+  expect(trades.x).toEqual(scan.x);
+  expect(trades.h).toBeGreaterThanOrEqual(160);
+  for (const id of ['profile1', 'blocks1']) expect(d.boxes[id]?.link).toBe(1);
+  expect(places.has('heatmap')).toBe(false);
+  expect(places.size).toBe(g.length);
+  expect(charts(d)).toHaveLength(12);
+  expect(places.get('chart')!.w).toBeLessThan(w * 0.29);
+  expect(places.get('ticket')!.x).toBeGreaterThan(w * 0.46);
+  expect(places.get('ticket')!.x).toBeLessThan(w * 0.6);
+  for (const name of ['depth', 'flow', 'profile', 'blocks', 'relative', 'turnover', 'risk', 'scan', 'trades', 'orders', 'past', 'funding'])
+    expect(places.has(name), name).toBe(true);
+  const active = charts(d).filter((id) => d.boxes[id]!.link === 1);
+  expect(active.map((id) => d.boxes[id]!.chosen)).toMatchObject([
+    {
+      step: '1m',
+      studies: [
+        { id: 'ema', p: [9] },
+        { id: 'ema', p: [21] },
+        { id: 'rsi', p: [14] },
+      ],
+    },
+    { step: '15m', studies: [{ id: 'vwap' }, { id: 'ema', p: [21] }] },
+    {
+      step: '4h',
+      studies: [
+        { id: 'ema', p: [50] },
+        { id: 'ema', p: [200] },
+      ],
+    },
+  ]);
+  const top = Array.from({ length: 10 }, (_, n) => 'coin' + n);
+  const live = filled(d, { main: 'coin0', top });
+  expect(
+    new Set(
+      charts(d)
+        .filter((id) => d.boxes[id]!.link === 0)
+        .map((id) => live.boxes[id]!.market),
+    ),
+  ).toEqual(new Set(top.slice(1)));
+});

@@ -113,7 +113,7 @@ export class Interest {
       const q = quotes[id]!,
         told = q.openInterest,
         mark = positive(q.mark);
-      if (told === null || mark === null) {
+      if (told == null || mark === null) {
         this.now.delete(id);
         continue;
       }
