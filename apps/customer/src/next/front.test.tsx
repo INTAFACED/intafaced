@@ -112,6 +112,15 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
+// Each arrival is a page of its own. What one of them hears with goes with it, or the next one's keys would end there.
+type Hears = [string, EventListenerOrEventListenerObject, (boolean | AddEventListenerOptions)?];
+const heard: Hears[] = [],
+  hears = window.addEventListener as (...one: Hears) => void;
+window.addEventListener = (...one: Hears) => {
+  if (one[0] === 'keydown') heard.push(one);
+  hears.apply(window, one);
+};
+afterEach(() => heard.splice(0).forEach((one) => window.removeEventListener(...one)));
 afterEach(async () => {
   await act(async () => root.unmount());
   localStorage.clear();
@@ -225,6 +234,23 @@ it('whoever comes from the film sits at the desk, and the words are gone from th
   sessionStorage.clear();
   await arrive(DESK, 'a visitor');
   expect(stands()?.dataset['seat']).toBeUndefined();
+});
+
+// Catches: "$100" that arrives as "$1" before the desk stands, and a page that changes its size meanwhile.
+it('leaves digits and signs to a search that is on its way, on the page as it really begins', async () => {
+  await arrive('/?from=film&place=search&layout=2', 'a visitor');
+  const { pageSize } = await import('./base/size'),
+    { searchHeld } = await import('./base/desk-entry'),
+    was = pageSize.read(),
+    hits = (key: string) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  expect([was === null, searchHeld()]).toEqual([false, true]);
+  for (const key of '-+-0-') hits(key);
+  expect(pageSize.read()).toBe(was);
+  hits('Escape');
+  hits('-');
+  expect(pageSize.read()).toBeLessThan(was!);
+  hits('0');
+  expect(pageSize.read()).toBe(was);
 });
 
 it('"Search" in the film is the search from the press on, and "Me" is the door for a visitor and the account for whoever has one', async () => {

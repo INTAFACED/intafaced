@@ -138,12 +138,13 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
   }
   // By now the window has the keyboard, so nothing falls between the two.
   useEffect(() => {
+    if (entry?.pasted()) reader.pasted.current = true;
     const held = entry?.words();
     if (!held) return;
     // In the field at once: the next letter may come before React has drawn these.
     if (field.current) field.current.value += held;
     type((was) => (was === AGAIN ? '' : was) + held);
-  }, [entry]);
+  }, [entry, reader]);
   if (way.is) return createElement(way.is, { shut, props: { initial: words, ...reader } });
   return (
     <Window title="Search" kind="ink" close={shut}>
@@ -848,9 +849,11 @@ function WorkspaceApp({
   // After the desk's own keys listen: whoever asked for the search before the desk stood gets it now, with every letter since.
   const entry = useContext(DeskEntry);
   useEffect(() => {
+    // The way around stands over it: what they typed is for the line that it opens (`ui/around/`), or for this one if it doesn't come.
+    if (under) return;
     if (entry?.searching()) popup('search');
     else entry?.cancel();
-  }, [entry, popup]);
+  }, [entry, popup, under]);
   // How the desk looks now, for the first moment of their next visit.
   const front = useRef(place.market);
   front.current = place.market;

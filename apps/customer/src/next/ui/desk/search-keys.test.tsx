@@ -112,11 +112,11 @@ const plug = partial<Plug>({
 });
 
 let root: Root;
-const show = (entry: ReturnType<typeof listenForSearch> | null = null) =>
+const show = (entry: ReturnType<typeof listenForSearch> | null = null, under = false) =>
   act(async () =>
     root.render(
       <DeskEntry.Provider value={entry}>
-        <Desktop plug={plug} version={1} at={{ room: 'desk', market: 'BTC-PERP' }} />
+        <Desktop plug={plug} version={1} at={{ room: 'desk', market: 'BTC-PERP' }} under={under} />
       </DeskEntry.Provider>,
     ),
   );
@@ -204,6 +204,19 @@ test('what was asked before the desk stood waits for its search', async () => {
   expect(field()?.value).toBe('los');
   await type('ses');
   expect(field()?.value).toBe('losses');
+  quiet();
+});
+
+// Catches: a search that opens behind the way around, which has its own line for what was typed.
+test('leaves what was typed to the way around while that stands over it, and takes it if that is gone', async () => {
+  const entry = listenForSearch();
+  press('k', { ctrlKey: true });
+  for (const c of '$100') press(c);
+  await show(entry, true);
+  expect(field()).toBeNull();
+  press('0');
+  await show(entry);
+  expect(field()?.value).toBe('$1000');
   quiet();
 });
 

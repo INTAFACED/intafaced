@@ -27,7 +27,17 @@ import { around } from './base/around';
 import { phoneAround } from './base/phone-around';
 import type { Visit } from './base/house';
 import { useBorrowed } from './base/borrowed';
-import { DeskEntry, DeskSeat, DeskSize, listenForSearch, listenForSide, searchLine, type Entry, type Seat } from './base/desk-entry';
+import {
+  DeskEntry,
+  DeskSeat,
+  DeskSize,
+  listenForSearch,
+  listenForSide,
+  searchHeld,
+  searchLine,
+  type Entry,
+  type Seat,
+} from './base/desk-entry';
 import { framed, letSee } from './base/first-picture';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
@@ -143,7 +153,9 @@ function setUp(is: Product): void {
   const phone = is === 'phone',
     size = is === 'desk' ? 'desk' : 'home';
   document.documentElement.toggleAttribute('data-phone', phone);
-  standing = { is, end: phone ? holdViewport(PHONE_PAGE) : openSize(size, FIRST[size], is === 'home' ? typing : undefined) };
+  // The digits and signs of what they type for a search on its way belong to that, whoever listens first.
+  const busy = (): boolean => searchHeld() || (is === 'home' && typing());
+  standing = { is, end: phone ? holdViewport(PHONE_PAGE) : openSize(size, FIRST[size], busy) };
 }
 
 // ---------------------------------------------------------------- the page

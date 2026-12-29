@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { around } from '../../base/around.ts';
-import { isSearchKey } from '../../base/desk-entry.ts';
+import { isSearchKey, listenForSearch } from '../../base/desk-entry.ts';
 import first, { largest } from './first.ts';
 import { asksFor } from './held.ts';
 import Around, { large } from './index.tsx';
@@ -33,6 +33,7 @@ afterEach(async () => {
   localStorage.clear();
   sessionStorage.clear();
   delete window.__ifcAroundTaken;
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -87,6 +88,86 @@ it('takes along what was typed after Ctrl K before the app is here', async () =>
   const now = document.activeElement as HTMLInputElement;
   expect([now.className, now.value, now.selectionStart]).toEqual(['ar-held', '10 charts', 9]);
   expect(now.closest('.ar')).not.toBeNull();
+});
+/** The desk, whose own button opens its search. */
+const deskStands = () => {
+  document.body.insertAdjacentHTML(
+    'beforeend',
+    '<div class="summit"><div class="topbar"><button class="search" data-goes="search"></button></div><div class="box"></div></div>',
+  );
+  const desk = document.querySelector('.summit')!;
+  desk.getClientRects = () => partial<DOMRectList>({ length: 1 });
+  desk.querySelector('button')!.addEventListener('click', () => {
+    desk.insertAdjacentHTML('beforeend', '<dialog open><input role="combobox"></dialog>');
+    desk.querySelector('input')!.focus();
+  });
+};
+const inLine = () => document.querySelector<HTMLInputElement>('dialog[open] input')?.value;
+const asks = () => {
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+  (document.activeElement as HTMLInputElement).value = '10 charts';
+};
+// Catches: Ctrl K in the first moment of the picture, and a search line that never comes (real Chrome on Windows, 29 Dec 2026).
+it('opens the line with it although the page was asked for while the window was only being drawn', async () => {
+  deskStands();
+  await first();
+  asks();
+  await stands();
+  await vi.waitFor(() => act(async () => expect(inLine()).toBe('10 charts')), { timeout: 4_000 });
+});
+// Catches: what the app itself held, because it was sooner than the picture, opened behind the window or lost.
+it('takes what the app has held, and what of it was pasted', async () => {
+  const entry = listenForSearch(''),
+    pasted = vi.fn();
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true, cancelable: true }));
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true, cancelable: true }));
+  const clipboardData = new DataTransfer();
+  clipboardData.setData('text', ' charts');
+  document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  deskStands();
+  document.addEventListener('paste', pasted);
+  const at = document.body.appendChild(document.createElement('div'));
+  around.show();
+  root = createRoot(at);
+  await act(async () => root!.render(<Around entry={entry} />));
+  await vi.waitFor(() => act(async () => expect(inLine()).toBe('10 charts')), { timeout: 4_000 });
+  document.removeEventListener('paste', pasted);
+  expect(pasted).toHaveBeenCalledOnce();
+});
+// Catches: what was typed thrown away because the desk's own files come later than the window's.
+it.each(['stays', 'has pressed Skip'])(
+  'keeps it until the desk is here, for whoever %s',
+  async (who) => {
+    await first();
+    if (who !== 'stays') ahead()!.querySelector<HTMLElement>('.ar-quiet')!.click();
+    asks();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    await stands();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(12_000)));
+    expect(document.querySelector<HTMLInputElement>('.ar .ar-held')?.value).toBe('10 charts');
+    deskStands();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_500)));
+    expect(inLine()).toBe('10 charts');
+  },
+  12_000,
+);
+// Catches: a key that goes past the picture and the window in the moment between them.
+it('hears Escape in the very moment the window stands', async () => {
+  await first();
+  asks();
+  const at = document.body.appendChild(document.createElement('div')),
+    e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  const took = around.takesOver;
+  vi.spyOn(around, 'takesOver').mockImplementationOnce(() => {
+    const pressed = took();
+    queueMicrotask(() => document.body.dispatchEvent(e));
+    return pressed;
+  });
+  around.show();
+  root = createRoot(at);
+  await act(async () => root!.render(<Around />));
+  expect(e.defaultPrevented).toBe(true);
+  expect(document.querySelector('.ar-held')).toBeNull();
 });
 it('asks for the search with the very keys of the desk', () => {
   for (const key of ['k', 'K', 'j'])
