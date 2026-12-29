@@ -81,9 +81,16 @@
     font-size: var(--ap-small);
     font-weight: 560;
     color: var(--ap-ink);
+    white-space: nowrap;
   }
   @container part (max-width: 30px) {
     & b {
+      display: none;
+    }
+  }
+  /* "Your BTC" is longer, and stands under the bar with its amount. */
+  @container part (max-width: 72px) {
+    &[data-own] b {
       display: none;
     }
   }

@@ -115,6 +115,7 @@ function Strip({ x, now, ink }: { x: AccountPicture; now: Dec; ink: Ink }): JSX.
             className="ap-part"
             data-at={p.at ?? undefined}
             data-way={sign(p.makes) > 0 ? 'up' : 'down'}
+            data-own={p.own}
             style={{ insetInlineStart: at(p.from), width: `max(3px, ${at(p.wide)})` }}
           >
             <b>{p.name}</b>
