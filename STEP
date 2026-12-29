@@ -1,6 +1,10 @@
 t = await open('phone'); page = t.page;
-const c = page.getByRole('combobox').first(); await c.tap(); await c.fill('buy $10 of BTC'); await kit.wait(1500); await c.press('Enter'); await kit.wait(4000);
-const d = page.getByRole('dialog').last();
-print('REVIEW10:', (await kit.squash(d)).slice(-500));
-print('BUTTONS:', await d.getByRole('button').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).trim()+(e.disabled||e.getAttribute('aria-disabled')==='true'?' [off]':''))));
-await t.snap('phone-review10');
+const d = () => page.getByRole('dialog').last();
+await d().getByRole('button',{name:'Close this page'}).tap(); await kit.wait(1000);
+const c = page.getByRole('combobox').first(); await c.tap(); await c.fill('buy $11 of BTC'); await kit.wait(1500); await c.press('Enter'); await kit.wait(5000);
+print('REVIEW11:', (await kit.squash(d())).slice(-500));
+const allow = d().getByRole('button',{name:/^(Allow|Agree)/});
+if (await allow.count()) { print('allow:', await allow.first().innerText()); await allow.first().tap(); await kit.wait(8000); }
+print('NOW:', (await kit.squash(d())).slice(-500)); await t.snap('phone-allowed11');
+await d().getByRole('button',{name:/^Hold to buy/}).click({delay:1600}); await kit.wait(8000);
+print('AFTER HOLD:', (await kit.squash(d())).slice(-500)); await t.snap('phone-bought11');
