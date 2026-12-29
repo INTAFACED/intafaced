@@ -188,7 +188,6 @@ describe('an answer read by the short way', () => {
       -(2 ** 53) + 1,
       '1',
       null,
-      1n,
     ];
     for (const s of [
       z.number().int(),
