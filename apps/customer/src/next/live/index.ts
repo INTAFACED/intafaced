@@ -446,7 +446,7 @@ const alerts: AlertsDeps = {
  * has asked for them yet: a search looks through those too, and hears only of the reader.
  */
 const reader = createComing(async () => {
-  const [whole] = await Promise.all([import('./say/whole'), ...[around, person].map((one) => one.get().catch(() => null))]);
+  const [whole] = await Promise.all([import('./say/whole'), ...[around, acts].map((one) => one.get().catch(() => null))]);
   return whole;
 });
 /** Home shows somebody with nothing open a sentence and what it would do, without a letter from them. As soon as Home reads that, the reader is on its way. */
@@ -715,8 +715,6 @@ const person = later(() =>
       api: () => api.read(),
       userId,
       own,
-      settings,
-      changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
       said: derive((get) => {
         const user = get(userId);
         const now = user === null ? null : get(madeWallet(user));
@@ -728,7 +726,17 @@ const person = later(() =>
     }),
   ),
 );
-const you = personLater(person, { api: () => api.read(), userId, own, settings });
+const acts = later(async () => {
+  const [{ createActs }, now] = await Promise.all([import('./you/acts'), person.get()]);
+  return createActs({
+    api: () => api.read(),
+    userId,
+    changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
+    settings: settings.set,
+    person: now,
+  });
+});
+const you = personLater(person, acts, { api: () => api.read(), userId, own, settings });
 /** How the desk looked last, for the first moment of the next visit. */
 const lastPicture = createLastPicture({
   userId,
