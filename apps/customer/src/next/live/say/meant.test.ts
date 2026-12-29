@@ -910,3 +910,34 @@ it('does not ask for what was said in other words', () => {
     ),
   ).toEqual(['buy LINK-USDC $500', 'sell LINK-USDC at 9']);
 });
+
+// Catches: pieces taken for dollars, the stake for the whole trade, and money for a trade in trouble taken for a bigger one.
+it('asks where a few words can mean two orders, and only there', () => {
+  const link = (size: string): SayOrder => ({ do: 'close', markets: ['LINK'], what: 'coin', size, size_is: 'units' });
+  expect(lines('sell 20 vom link bitte, brauch a bissl luft', link('20'))).toBe('ask');
+  expect(lines('sell 20 of the link coins', link('20'))).toEqual(['sell exactly 20 LINK-USDC']);
+  expect(lines('sell 20 of my link', link('20'))).toEqual(['sell exactly 20 LINK-USDC']);
+  const btc = (more: Partial<SayOrder>): SayOrder => buy({ markets: ['BTC'], leverage: '10', ...more });
+  expect(lines('bitcoin long mit dreihundert dollar marsch zehnfach', btc({ size: '300', size_is: 'position' }))).toBe('ask');
+  expect(lines('bitcoin long mit dreihundert dollar marsch zehnfach', btc({ size: '300', size_is: 'margin', own: 'marsch' }))).toEqual([
+    'long BTC-PERP $3000 10x',
+  ]);
+  expect(lines('get me in bitcoin for 1200 long at for times leverage', btc({ size: '1200', size_is: 'position', leverage: '4' }))).toEqual(
+    ['long BTC-PERP $1200 4x'],
+  );
+  const ether = buy({ size: '200', size_is: 'position' });
+  expect(lines('schieb mal 200 dollar extra in den ether long rein, der drückt mich', ether)).toBe('ask');
+  expect(lines('schieb mal 200 dollar extra in den ether long rein, der drückt mich, make the long bigger', ether)).toEqual([
+    'long ETH-PERP $200',
+  ]);
+  expect(lines('schieb mal 200 dollar extra in den ether long rein, der läuft', ether)).toEqual(['long ETH-PERP $200']);
+  const text = 'long bitcoin for seven hundred, no, nine, or was seven better',
+    h = heardOf(SEEN, factsOf(SEEN, text, null, new Map()), text, null, {
+      kind: 'ask',
+      orders: [],
+      say: 'Is it 700 or 900 dollars?',
+      replies: ['700 dollars', '900 dollars'],
+      aside: [],
+    });
+  expect(h).toMatchObject({ is: 'ask', say: 'Is it 700 or 900 dollars?', replies: ['700 dollars', '900 dollars'] });
+});

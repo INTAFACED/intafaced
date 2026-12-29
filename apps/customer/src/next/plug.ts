@@ -739,7 +739,7 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
     }
   /** Its stop and target turn round with it, as far from the price as they were. `bare`: they don't, and the new side has neither. */
   | { do: 'flip'; market: MarketId; bare?: true }
-  /** `share` "0.5" closes half of each matched position and leaves stops and resting orders in place. Absent or "1" closes all of each and cancels its resting orders. */
+  /** `share` "0.5" closes half of each matched position and leaves stops and resting orders in place. Absent or "1" closes all of each and cancels its resting orders, but not where `only` names the trades. */
   | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[]; share?: Dec }
   /** `nearer`: never further away. Where a stop for this trade stands nearer to the price already, it stays, and that is said. */
   | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep'; nearer?: true }

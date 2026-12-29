@@ -306,6 +306,7 @@ describe('beside a trade with its own margin, free and set aside come to what th
       open(ETH, 'long', '1', '2000'),
       { do: 'close', market: BTC, share: '0.5', kind: 'market' },
       { do: 'close', market: BTC, share: '1', kind: 'market' },
+      { do: 'flip', market: BTC, bare: true },
     ];
     for (const draft of drafts) {
       const { before, after } = (await reviewed(tab, draft)).preview;

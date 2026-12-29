@@ -463,7 +463,12 @@ function sized(r: Reading, o: SayOrder, v: Amount): void {
       dear = mark !== null && mark > ONE && mul(v, mark) >= 1000n * ONE;
     if (
       one &&
-      (dear || callsOf((one.perp ?? one.coin)!).some((c) => [' of ', ' of the '].some((x) => follows.startsWith(`${x}${plain(c)} `))))
+      (dear ||
+        callsOf((one.perp ?? one.coin)!).some((c) => {
+          const by = [' of ', ' of the ', ' von ', ' vom ', ' von der ', ' von dem '].find((x) => follows.startsWith(`${x}${plain(c)} `));
+          // "100 of the avax coins".
+          return by !== undefined && COUNTS.exec(follows.slice(by.length + plain(c).length))?.index !== 1;
+        }))
     )
       ask(...dollarsOrPieces(v, one.name));
     return;
@@ -1355,7 +1360,7 @@ function answerOf(r: Reading, say: string, asks = false): string | null {
       r.words.figures.has(v) ||
       r.known.has(v) ||
       // "Dreitausend, ach ne fünf": a question may say five thousand. Whoever picks it says it.
-      (asks && v % 1000n === ZERO && r.words.figures.has(v / 1000n)) ||
+      (asks && [100n, 1000n].some((x) => v % x === ZERO && r.words.figures.has(v / x))) ||
       // "250 euros are about 268 dollars", by a price of the list.
       (asks && [...r.words.figures].some((x) => x > ZERO && [...r.known].some((k) => abs(mul(x, k) - v) * 2n <= ONE))),
     /** "26.12.", "08:00": the days and the times that went along. */

@@ -6,7 +6,7 @@ import type { ExitLeg, VenuePosition } from '../../../features/trade/plain';
 import type { Preview } from '../../plug';
 import { stopNoun } from '../../base/stop-words';
 import { add, dec, str, sub, times, ZERO } from './amounts';
-import type { Money } from './aside';
+import { bareMargin, type Money } from './aside';
 import type { Depth } from './cost';
 import { positionIn, withMoreFree, type Facts } from './facts';
 import { CHANGED, first, MOVED, no, pastHalf, planClose, planOpen, settingMoved, unchanged, type Planned } from './plan';
@@ -42,8 +42,10 @@ function onceClosed(f: Facts, { position, brings, result }: CloseOrder): Facts {
   const got = dec(brings ?? result)!;
   // What it stands at now is in the account's worth already: closing only adds the spread and the fee.
   const more = sub(got, dec(position.unrealisedPnl) ?? ZERO);
-  // An isolated margin may or may not hold the open result already, so the smaller of the two counts.
-  const back = add(margin, isolated && got < more ? got : more);
+  // Its own margin comes back with all it made, as after a close. Where nobody can tell whether that margin holds the open result already, the smaller of the two counts.
+  const bare = isolated ? bareMargin(position, f) : null;
+  const own = bare === null ? add(margin, isolated && got < more ? got : more) : add(bare, got);
+  const back = isolated && own < ZERO ? ZERO : own;
   const kept = position.maintenanceMargin?.known ? (dec(position.maintenanceMargin.value) ?? ZERO) : ZERO;
   const cross = summary?.crossAvailable;
   return {

@@ -92,6 +92,10 @@ const SOME =
 /** "Lieber Gold, oder halt warte, ne": what they had settled on is open again. What stands behind a comma afterwards is their answer to the question. */
 const UNSETTLED =
   /\b(?:or|oder)[ ,.]+(?:(?:halt|hm+|ach|äh|uh|um|eh|doch)[ ,.]+)*(?:wait|warte?|hm+|nee?|nein|no|nah)\b(?! (?:stop|leverage|lever|target|hebel|ziel|limit)\b)(?!.*, ?\S+(?: \S+){0,3}$)/i;
+/** They speak of a trade in trouble: money put into it is there to hold it, or to buy more. */
+const TROUBLE =
+    /\b(?:druck\w*|zwick\w*|luft|squeez\w*|liqui\w*|hurt\w*|breath\w*|under ?water|rett\w*|rescue|stutz\w*|absicher\w*|bleed\w*|blut\w*)\b/,
+  BIGGER = /\b(?:bigger|larger|buy\w*|kauf\w*|nachkauf\w*|gro(?:ss|ß)er|vergro\w*|average|size|coins?|stuck)\b/;
 /** Null: nothing speaks against the orders. */
 export function doubtOf(d: Doubted): Doubt | null {
   const { words, orders, aside, used, named, markets, held, open } = d,
@@ -119,6 +123,13 @@ export function doubtOf(d: Doubted): Doubt | null {
       return doubt('Which one is the stop, and which one the target?');
   }
   if (!only) return null;
+  const more = only.do === 'open' && open.find((p) => only.markets?.[0] === p.name && p.dir === (only.side === 'long' ? 1 : -1));
+  if (more && only.size_is === 'position' && TROUBLE.test(said) && !BIGGER.test(said))
+    return doubt(
+      `More margin for your ${more.name} ${only.side}, or a bigger ${only.side}?`,
+      'add it as margin',
+      `make the ${only.side} bigger`,
+    );
   if (only.do === 'open' && only.side) {
     const long = LONG.test(said) || BUYS.test(said),
       short = SHORT.test(said);

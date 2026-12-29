@@ -87,7 +87,8 @@ export function onesOf(draft: Wide, { positions, orders, listed }: Whole): reado
   const partial = shareScaled < SCALE;
   const markets = held.map((one) => one.symbol).filter((one) => (!draft.only || draft.only.includes(one)) && !draft.except?.includes(one));
   if (markets.length === 0) return refusal('next.nothing_open', held.length > 0 ? 'Nothing else is open.' : 'You have no open position.');
-  return markets.map((market) => ({ do: 'close', market, share, kind: 'market', orders: partial ? 'keep' : 'cancel' }));
+  // Whoever names the trades to close said nothing of an order that waits to open one: it stays, as when one trade is closed.
+  return markets.map((market) => ({ do: 'close', market, share, kind: 'market', orders: partial || draft.only ? 'keep' : 'cancel' }));
 }
 
 export interface Turned {
@@ -235,7 +236,7 @@ export function together(
             : `At the prices now that ${earned.startsWith('-') ? 'loses' : 'makes'} about ${cents(earned).replace('-', '')} ${quote}, ${whole ? 'fees included' : 'the fees of closing included'}.`,
           ...(resting > 0
             ? [
-                partial
+                partial || draft.only
                   ? `${some(resting, 'resting order')} ${resting === 1 ? 'stays' : 'stay'}, and can open a new position.`
                   : `${some(resting, 'resting order')} ${resting === 1 ? 'is' : 'are'} cancelled too.`,
               ]

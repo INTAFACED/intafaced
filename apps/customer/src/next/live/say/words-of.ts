@@ -55,7 +55,7 @@ const DOLLARS = /\$\s?#|#\s?(?:k\s)?(?:\$|dollars?\b|usd|bucks)/i,
 const SPENT =
   /(?:\b(?:mit|with|use|using|nimm|nehme|für|fuer|for|at|in|into|auf|um|bet|bets?|put|throw|stick|setze?|leg|steck|pack|spend|noch ?mal|another|more|margin|einsatz|eigenkapital)\s(?:(?:nur|just|only|about|around|etwa|rund|so|noch|another|nochmal|of|a|an|je)\s)*#)|,\s?#\s?(?:,|$)|#\s?(?:k\s)?(?:into|in|of|worth|margin|einsatz|own|eigen\w*|more|mehr|rein|drauf|auf|on|each|je)\b/i;
 const OWN =
-  /\b(?:margin|einsatz|eigenkapital|collateral)\s(?:(?:von|of|is|sind|nur|only)\s)?\$?#|#\s?(?:k\s)?(?:\$|€)?(?:dollars?|bucks|usd|euros?)?\s?(?:(?:of|von|aus)\s)?(?:my\s|mein\w*\s)?(?:own|margin|einsatz|eigen\w*|collateral)\b/i;
+  /\b(?:margin|einsatz|eigenkapital|collateral)\s(?:(?:von|of|is|sind|nur|only)\s)?\$?#|#\s?(?:k\s)?(?:\$|€)?(?:dollars?|bucks|usd|euros?)?\s?(?:(?:of|von|aus)\s)?(?:my\s|mein\w*\s)?(?:own|margin|marge|marsch|marsh|march|mar[dt]?schin|einsatz|eigen\w*|collateral)\b/i;
 const PERCENT = /^\s?(?:%|percent|per cent|prozent|pct)/i,
   UNITS =
     /^\s?(?:k\s)?(?:[\p{L}.]+\s)?(?:coins?|st(?:ü|ue)ck|shares?|aktien?|anteile|ounces?|oz|unzen?|barrels?|fass|f(?:ä|ae)sser|tokens?)(?![\p{L}])/iu;
@@ -221,6 +221,10 @@ export const asWritten = (name: string): RegExp => new RegExp(`${name.replace(/[
 export function wordsOf(written: string, names: readonly string[] = []): Words {
   const text = written
     .replace(/fuffz(?=ig|ehn)/gi, 'fünfz')
+    // "At for times leverage".
+    .replace(/\b(for|to|too) (?=(?:times|x)\b(?! (?:like|when|to come|of)\b))/gi, (_, one: string) =>
+      one.toLowerCase() === 'for' ? 'four ' : 'two ',
+    )
     // "48 komma 5k".
     .replace(/(\d) (?:komma|punkt|point) (?=\d)/gi, '$1.')
     // "54tausend".

@@ -190,6 +190,30 @@ describe('close everything', () => {
     const almostAll = await reviewed(tab, { do: 'close all', only: [BTC], share: '0.999999999999999999' });
     expect(almostAll.preview.closes).toEqual([{ market: BTC, size: '0.199', brings: expect.any(String) }]);
   });
+
+  // Catches: an order that waits to open a trade cancelled by somebody who only named the trades to close.
+  it('leaves an order that waits where the trades to close were named', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await evening(tab);
+    await press(tab, {
+      do: 'open',
+      market: BTC,
+      side: 'long',
+      size: { in: 'base', amount: '0.1' },
+      kind: 'limit',
+      price: '47000',
+      stop: 'none',
+      target: 'none',
+    });
+    const entries = () => x.resting(BTC).filter((o) => !o.reduceOnly && !o.trigger);
+    expect(entries()).toHaveLength(1);
+    const made = await reviewed(tab, { do: 'close all', only: [BTC, ETH] });
+    expect(made.words).toContain('1 resting order stays, and can open a new position.');
+    await running(tab.send(made));
+    expect([x.held(BTC), x.held(ETH)]).toEqual(['0', '0']);
+    expect(entries()).toHaveLength(1);
+  });
 });
 
 // Catches: a close that was reviewed on the person's own account sent to the copy that another tab put in its place since, or the other way round.
