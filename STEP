@@ -1,4 +1,4 @@
-// Public automated test walk round 2 batch: r2_own_02 (D011, D012, D014)
+// Public automated test walk round 2 batch: r2_own_04 (D056, D059, D074)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -436,136 +436,67 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D011","family":"F2-lost-reply","pathGroup":"lost-reply-long-entry","title":"Lost reply (connectionreset) on market LONG submit after server accepts -> Unconfirmed dialog -> reload -> 1 entry only -> close","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D056","family":"F6-order-edits","pathGroup":"scale-in-weighted-entry","title":"Scale-in day: open ETH long $600 -> move price +2% -> add second ETH long $600 -> verify combined size & stop covers all -> close","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      let dropped = 0;
-      const h = async (route) => {
-        const res = await route.fetch();
-        const hist = await venuePost('/order-history', owner);
-        if (hist.some((x) => !x.order.trigger && !x.order.reduceOnly) && dropped === 0) {
-          dropped++;
-          return route.abort('connectionreset');
-        }
-        return route.fulfill({ response: res });
-      };
-      await pg.route('**/api/v1/venue/submit', h);
+      await tr.long('ETH', 600, { stop: 2800 });
+      const size1 = toU((await venuePost('/positions', owner))[0].size);
+      await setPrice('ETH', 3060, 2000);
+      await tr.long('ETH', 600, { stop: 2850 });
+      const pos2 = await venuePost('/positions', owner);
+      if (pos2.length !== 1 || toU(pos2[0].size) <= size1) checksFailed.push('scale_in_did_not_increase_size');
+      await tr.close('ETH');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
+      return { checksFailed, reconcile };
+    
+});
+
+await runDay({"id":"D059","family":"F6-order-edits","pathGroup":"invalid-order-refusal-guards","title":"Invalid order guards: wrong-side stop & wrong-side TP refused BEFORE /submit (0 submits sent) -> then valid order + close","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      let submits = 0;
+      const watch = (req) => { if (req.method() === 'POST' && req.url().endsWith('/venue/submit')) submits++; };
+      pg.on('request', watch);
       await pg.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
       await tr.settle();
-      await front.fillTicket(pg, { market: 'BTC-PERP', side: 'long', size: '0.02', stop: '58000' });
-      const act = front.theTrade(pg);
-      if (!(await front.review(act)).sends) throw new Error('review refused');
-      await front.send(act);
-      const gotDrop = await pollUntil(async () => dropped === 1, 20_000, 250);
-      await kit.wait(1000);
-      await pg.unroute('**/api/v1/venue/submit', h);
-      if (!gotDrop) checksFailed.push('drop_count_' + dropped);
-      const posAfterDrop = await venuePost('/positions', owner);
-      if (posAfterDrop.length !== 1) checksFailed.push('pos_missing_after_drop:' + posAfterDrop.length);
-      const dialogSeen = await pg.getByRole('dialog').count();
-      await pg.reload();
-      await tr.settle();
+      await front.fillTicket(pg, { market: 'BTC-PERP', side: 'long', size: '0.02', stop: '62000' });
+      const bad1 = await front.review(front.theTrade(pg));
+      if (bad1.sends) checksFailed.push('allowed_wrong_side_stop_on_long');
+      await front.windowsAway(pg);
+      await front.fillTicket(pg, { market: 'BTC-PERP', side: 'long', size: '0.02', stop: '58000', target: '59000' });
+      const bad2 = await front.review(front.theTrade(pg));
+      if (bad2.sends) checksFailed.push('allowed_wrong_side_tp_on_long');
+      await front.windowsAway(pg);
+      pg.off('request', watch);
+      if (submits !== 0) checksFailed.push('bad_orders_triggered_' + submits + '_submits');
+      // Reload clean ticket so leftover invalid target input is cleared
       await reopenDeskReady(tr, 'BTC');
-      const closeOut = await waitHoldClearedAndClose(tr, 'BTC', 35_000);
-      if (!closeOut.closed) checksFailed.push('unresolved_hold_stuck_after_reload:' + closeOut.lastRefusal);
+      await tr.long('BTC', 1200, { stop: 58000 });
+      await tr.close('BTC');
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { notes: { dropped, dialogSeen, holdClearMs: closeOut.holdClearMs, lastRefusal: closeOut.lastRefusal }, checksFailed, reconcile };
+      return { notes: { bad1Words: bad1.words.slice(0, 80), bad2Words: bad2.words.slice(0, 80) }, checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D012","family":"F2-lost-reply","pathGroup":"lost-reply-short-to-exit","title":"Lost reply on SHORT with stop+TP submit -> reload -> move stop -> real SL exit -> verify single entry & 0 duplicates","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D074","family":"F8-stress-markets","pathGroup":"stock-plus-crypto-mixed","title":"Mixed stock-perp (xyz:NVDA long) + crypto (BTC short) -> NVDA SL fires -> BTC manual close -> $100 withdrawal","coins":["xyz:NVDA","BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      let dropped = 0;
-      const h = async (route) => {
-        const res = await route.fetch();
-        const hist = await venuePost('/order-history', owner);
-        if (hist.some((x) => !x.order.trigger && !x.order.reduceOnly) && dropped === 0) {
-          dropped++;
-          return route.abort('connectionreset');
-        }
-        return route.fulfill({ response: res });
-      };
-      await pg.route('**/api/v1/venue/submit', h);
-      await pg.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP');
-      await tr.settle();
-      await front.fillTicket(pg, { market: 'ETH-PERP', side: 'short', size: '0.4', stop: '3150', target: '2800' });
-      const act = front.theTrade(pg);
-      if (!(await front.review(act)).sends) throw new Error('review refused');
-      await front.send(act);
-      const gotDrop = await pollUntil(async () => dropped === 1, 20_000, 250);
-      await kit.wait(1000);
-      await pg.unroute('**/api/v1/venue/submit', h);
-      if (!gotDrop) checksFailed.push('drop_count_' + dropped);
-      await pg.reload();
-      await tr.settle();
-      await reopenDeskReady(tr, 'ETH');
-      // Wait for any unresolved hold to clear, then move stop
-      let moved = false;
-      let lastRefusal = null;
-      const tWait = Date.now();
-      while (Date.now() - tWait < 35_000) {
-        try {
-          await moveStopUI(pg, 'ETH', '3100', '2800');
-          moved = true;
-          break;
-        } catch (e) {
-          if (/has no answer yet/i.test(String(e?.message ?? e))) {
-            lastRefusal = String(e?.message ?? e).slice(0, 140);
-            await front.windowsAway(pg).catch(() => {});
-            await kit.wait(2500);
-            continue;
-          }
-          throw e;
-        }
-      }
-      if (!moved) checksFailed.push('move_stop_stuck_after_lost_reply:' + lastRefusal);
-      await setPrice('ETH', 3130, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('moved_sl_untriggered');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { notes: { dropped, holdClearMs: Date.now() - tWait, lastRefusal }, checksFailed, reconcile };
+      const stockRec = await openStockDeskOrder(pg, 'xyz:NVDA', 'long', '5', '132', null);
+      await tr.short('BTC', 1200, { stop: 62000 });
+      await setPrice('xyz:NVDA', 130, 3500);
+      await tr.close('BTC');
+      await tr.out(100);
+      await waitWithdrawalDone(owner, 1, 25_000);
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 1 });
+      return { notes: { stockRec }, checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D014","family":"F2-lost-reply","pathGroup":"lost-reply-partial-close","title":"Lost reply on PARTIAL CLOSE (half) -> reload -> verify ONLY half closed (not full!) & stop resized -> full close","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      await tr.long('BTC', 2400, { stop: 57500 });
-      const origSize = toU((await venuePost('/positions', owner))[0].size);
-      let dropped = 0;
-      const h = async (route) => {
-        const res = await route.fetch();
-        if (dropped === 0) {
-          dropped++;
-          return route.abort('connectionreset');
-        }
-        return route.fulfill({ response: res });
-      };
-      await pg.route('**/api/v1/venue/submit', h);
-      const act = front.closeHalf(pg, 'BTC-PERP');
-      if (!(await front.review(act)).sends) throw new Error('closeHalf refused');
-      await front.send(act);
-      const gotDrop = await pollUntil(async () => dropped === 1, 20_000, 250);
-      await kit.wait(1000);
-      await pg.unroute('**/api/v1/venue/submit', h);
-      if (!gotDrop) checksFailed.push('drop_count_' + dropped);
-      await pg.reload();
-      await tr.settle();
-      const pos = await venuePost('/positions', owner);
-      if (pos.length !== 1 || toU(pos[0].size) >= origSize) checksFailed.push('partial_close_wrong_size');
-      await reopenDeskReady(tr, 'BTC');
-      const closeOut = await waitHoldClearedAndClose(tr, 'BTC', 35_000);
-      if (!closeOut.closed) checksFailed.push('unresolved_hold_stuck_after_partial_lost_reply:' + closeOut.lastRefusal);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { notes: { dropped, holdClearMs: closeOut.holdClearMs, lastRefusal: closeOut.lastRefusal }, checksFailed, reconcile };
-    
-});
-
-fs.writeFileSync('/tmp/r2_own_02-results.json', JSON.stringify({
-  batch: "r2_own_02",
+fs.writeFileSync('/tmp/r2_own_04-results.json', JSON.stringify({
+  batch: "r2_own_04",
   round: 2,
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY r2_own_02: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY r2_own_04: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
