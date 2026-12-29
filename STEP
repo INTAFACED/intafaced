@@ -1,22 +1,14 @@
-t = await home('laptop'); page = t.page;
-await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(2500);
-await page.getByRole('combobox', { name: 'Search or say what to do' }).click();
-await page.keyboard.type('buy $10 of BTC', { delay: 30 });
-await page.waitForTimeout(1500);
-await page.keyboard.press('Enter');
-await page.waitForTimeout(3500);
-let txt = (await page.locator('body').innerText()).replace(/\n+/g,' | ').replace(/trader_\w+/g,'t');
-print('laptop count', (txt.match(/Allow trading in this tab first/g)||[]).length);
-await t.snap('laptop-buy10');
-t = await home('phone'); page = t.page;
-await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(2500);
-await page.getByRole('combobox', { name: 'Search or say what to do' }).click();
-await page.keyboard.type('buy $10 of BTC', { delay: 30 });
-await page.waitForTimeout(1500);
-await page.keyboard.press('Enter');
-await page.waitForTimeout(3500);
-await page.getByRole('button', { name: 'Allow trading', exact: true }).last().click();
-await page.waitForTimeout(6000);
-txt = (await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ');
-print('after allowing =>', txt.slice(0,600), '|| count', (txt.match(/Allow trading/g)||[]).length);
-await t.snap('phone-allowed');
+for (const [size, q] of [['phone','buy $10 of BTC'],['laptop','buy $10 of BTC'],['phone','buy $20 of BTC']]) {
+  t = await home(size); page = t.page;
+  await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(3000);
+  await page.getByRole('combobox', { name: 'Search or say what to do' }).click();
+  await page.keyboard.type(q, { delay: 30 });
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(4000);
+  const d = page.getByRole('dialog').last();
+  const txt = ((await d.count()) ? await d.innerText() : await page.locator('body').innerText()).replace(/\n+/g,' | ').replace(/trader_\w+/g,'t');
+  const m = txt.search(/Buy BTC|Too small|Allow trading/);
+  print(size, q, '=>', txt.slice(Math.max(0,m), Math.max(0,m)+500));
+  await t.snap('again-'+size+'-'+q.replace(/[^a-z0-9]+/gi,'-'));
+}
