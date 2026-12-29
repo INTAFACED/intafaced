@@ -1,2 +1,4 @@
-const ph = await home('phone'), p = ph.page;
-await p.getByRole('button',{name:/^S&P 500 /}).filter({visible:true}).first().click(); await p.waitForTimeout(5000); await ph.snap('sp500');
+await page.getByRole('button',{name:'Open the desk'}).click();
+await page.waitForTimeout(5000); await t.snap('desk');
+print(await page.evaluate(()=>[...document.querySelectorAll('[data-box]')].map(b=>b.dataset.box+':'+(b.hidden?'hidden':'shown')+':'+b.innerText.slice(0,60).replace(/\n/g,' '))));
+print(await page.getByRole('button').or(page.getByRole('tab')).filter({visible:true}).evaluateAll(x=>x.map(b=>(b.getAttribute('aria-label')||b.innerText||b.title).replace(/\n/g,' ').slice(0,28))));
