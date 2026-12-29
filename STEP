@@ -1,9 +1,25 @@
-t = await home('laptop'); await page.setViewportSize({ width: 1440, height: 900 });
-await t.go('/home');
-await t.close('BTC'); await t.close('ETH');
-const t0 = Date.now();
-let n = 0;
-while (Date.now() - t0 < 6 * 60_000 && n < 22) {
-  try { await t.long('BTC', 50); await t.close('BTC'); n++; } catch (e) { print('ERR', String(e.message).slice(0, 200)); break; }
-}
-print('round trips', n, 'in', Math.round((Date.now() - t0) / 1000), 's');
+await t.go('/activity'); await page.waitForTimeout(4000);
+const look = async (W, H) => {
+  await page.setViewportSize({ width: W, height: H }); await page.waitForTimeout(3000);
+  const s = await page.evaluate(() => {
+    const out = [];
+    for (const d of document.querySelectorAll('.a-blocks')) {
+      const day = d.closest('button'); const r = day.getBoundingClientRect(), b = d.getBoundingClientRect();
+      if (!d.childElementCount && !d.querySelector('canvas')) continue;
+      const kids = [...d.children].filter((c) => !c.matches('canvas')).map((c) => c.getBoundingClientRect()).filter((c) => c.width);
+      if (!/won/.test(day.innerText) && kids.length < 2) continue;
+      let over = 0; const xs = kids.map((c) => [c.left, c.right]).sort((a, b) => a[0] - b[0]);
+      for (let i = 1; i < xs.length; i++) if (d.classList.contains('hours') && xs[i][0] < xs[i - 1][1] - 0.5) over++;
+      out.push({ cls: d.className, day: Math.round(r.width) + 'x' + Math.round(r.height), parts: d.childElementCount, over, outside: kids.filter((c) => c.left < r.left - 1 || c.right > r.right + 1).length, text: day.innerText.replace(/\s+/g, ' ').slice(0, 60) });
+    }
+    return out;
+  });
+  print(W + 'x' + H, JSON.stringify(s));
+};
+await look(1440, 900); await t.snap('c2-1440');
+await look(3840, 2160); await t.snap('c2-3840');
+await look(5120, 1440); await t.snap('c2-5120x1440');
+await look(5120, 1100); await t.snap('c2-5120x1100');
+await look(5600, 1600); await t.snap('c2-5600');
+await look(7000, 2000); await t.snap('c2-7000');
+await look(5120, 1440);
