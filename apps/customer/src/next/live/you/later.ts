@@ -79,7 +79,7 @@ export function personLater(
     before(what) {
       const now = acts.here();
       if (now) return now.before(what);
-      if (what.do === 'sign out' || what.do === 'set') return { takes: [] };
+      if (what.do === 'sign out' || what.do === 'set') return { refused: null, takes: [] };
       void acts.get().catch(() => undefined);
       return { refused: COMES, takes: [] };
     },

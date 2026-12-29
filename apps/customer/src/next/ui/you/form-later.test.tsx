@@ -35,14 +35,15 @@ function makeForm(actAsked: Parameters<typeof AccountForm>[0]['act']) {
   const acts = deferred<Acts>();
   const security = cell(
     known({
-      password: true,
-      passkeys: [],
-      authenticator: false,
-      backupCodes: 0,
-      email: { shown: 'a@b.c', proved: true },
-      phone: null,
-      idleMinutes: 30,
-      locked: null,
+      ways: [],
+      recoveryCodesLeft: null,
+      mailWord: null,
+      asksForPasskey: false,
+      knowsDevices: false,
+      lock: { on: false, until: null },
+      idle: { seconds: 1800, range: { from: 300, to: 3600 } },
+      reset: null,
+      open: [],
     }),
   );
   const standing = cell(known({ is: 'open' as const }));
@@ -57,7 +58,7 @@ function makeForm(actAsked: Parameters<typeof AccountForm>[0]['act']) {
       ...you,
       standing: standing as never,
       security: security as never,
-      devices: cell(known({ here: 'd1', list: [] })) as never,
+      devices: cell(known({ list: [], waiting: [] })) as never,
       me: cell(known({ id: 'u1', handle: 'u1', handleChanges: null, findable: false, name: null, email: null, phone: null, invitedBy: null, since: 1 })) as never,
     },
   });
@@ -95,7 +96,7 @@ it('waits for the actions file before mounting an auto-sending form, then sends 
     await act(async () => {
       acts.go(
         partial<Acts>({
-          before: () => ({ takes: [] }),
+          before: () => ({ refused: null, takes: [] }),
           do: send,
           over: () => undefined,
         }),
