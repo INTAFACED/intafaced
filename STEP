@@ -1,7 +1,9 @@
 t = await home('phone'); page = t.page;
 const d = page.getByRole('dialog').last();
-if (await d.count()) { await d.getByRole('button', { name: /^Bitcoin/ }).first().click(); } else { await page.getByRole('button', { name: 'Buy', exact: true }).first().click(); await page.waitForTimeout(2000); await page.getByRole('dialog').last().getByRole('button', { name: /^Bitcoin/ }).first().click(); }
-await page.waitForTimeout(3500);
-await t.snap('phone-buy-btc');
-print((await page.getByRole('dialog').last().innerText()).slice(-900));
-print(await page.getByRole('dialog').last().getByRole('button').allInnerTexts());
+const inp = d.getByRole('textbox').first();
+await d.getByRole('button', { name: '50%', exact: true }).click(); await page.waitForTimeout(1500);
+print('after 50%', await inp.inputValue().catch(()=>'?'));
+await inp.fill('1000'); await page.waitForTimeout(3000);
+await t.snap('phone-1000-held');
+print((await d.innerText()).slice(-600));
+print(await d.getByRole('button', { name: /Review/ }).evaluate(b=>b.outerHTML));
