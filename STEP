@@ -1,7 +1,2 @@
-for (const s of ['SKHX','CXMT','UNITREE','kPEPE','SPCX']) {
-  try { print(s, String(await t.long(s, 200, { leverage: 3 })).slice(0,400)); } catch (e) { print(s, e.message.slice(0,300)); continue; }
-  break;
-}
-await page.waitForTimeout(2000);
-await t.go('/home'); await page.waitForTimeout(1500);
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/Long|Short/.test(x)));
+const b = await kit.venueBook(user); print(b.positions.map(p=>[p.symbol,p.marginMode,p.margin]));
+print(Object.keys(t));
