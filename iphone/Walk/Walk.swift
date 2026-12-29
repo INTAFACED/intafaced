@@ -163,18 +163,20 @@ final class Walk: XCTestCase {
     say("Continue", button("Continue")); XCTAssertTrue(button("Continue").isHittable, "Continue can't be reached sideways"); XCUIDevice.shared.orientation = .portrait; sleep(3); shot("r3-upright"); XCTAssertTrue(button("Continue").isHittable, "Continue can't be reached upright"); print("LATE sideways: ok")
   }
 
-  /// The tall form for a trade, with the keyboard open: as it is now (4173), and with the measurement from before (4174).
+  /// The tall form for a trade, with the keyboard open: as it is now (4173), and with the measurement from before (4174). The field has to lie where the keyboard comes, or Safari leaves the page where it is.
+  func keys(_ e: XCUIElement) -> Bool { for _ in 0..<6 { if e.exists && e.isHittable { e.tap() }; if safari.keyboards.firstMatch.waitForExistence(timeout: 4) { return true } }; return false }
   func testTallForm() {
     continueAfterFailure = true
-    for (port, name) in [(4173, "now"), (4174, "old")] {
+    for (port, name) in [(4173, "now"), (4174, "old"), (4173, "now2")] {
       open(port, "/coin/BTC"); let long = safari.webViews.buttons.matching(NSPredicate(format: "label == 'Long'")).firstMatch
-      if !long.waitForExistence(timeout: 90) { shot("k-\(name)-0-no-long"); print("LATE \(name): no Long"); print(safari.webViews.buttons.allElementsBoundByIndex.map { $0.label.prefix(24) }); continue }
-      sleep(3); shot("k-\(name)-1-coin"); long.tap(); sleep(3); shot("k-\(name)-2-form")
-      for (n, f) in ["Target, a price", "Auto-sell, a price", "Worth"].enumerated() {
-        let e = safari.webViews.textFields[f]; say("\(name) \(f)", e)
-        if e.exists && e.isHittable { e.tap(); sleep(3); say("\(name) keyboard", safari.keyboards.firstMatch); say("\(name) \(f) then", e); say("\(name) Review", button("Review")); say("\(name) Close", button("Close this page")); shot("k-\(name)-\(3 + n)-\(f.prefix(6))") } else { print("LATE \(name) \(f): can't be touched") }
-      }
-      let w = safari.webViews.textFields["Worth"]; if w.exists && safari.keyboards.firstMatch.exists { w.typeText("5"); sleep(2); shot("k-\(name)-6-typed") }
+      if !long.waitForExistence(timeout: 90) { shot("k-\(name)-0-no-long"); print("LATE \(name): no Long"); continue }
+      sleep(3); let at = button("At a price"); for _ in 0..<5 { if at.exists { break }; long.tap(); _ = at.waitForExistence(timeout: 5) }
+      sleep(1); let price = safari.webViews.textFields["Price"]; for _ in 0..<4 { if at.isHittable { at.tap() }; sleep(2); if price.exists { break } }
+      if safari.keyboards.firstMatch.exists { print("LATE \(name): keyboard before the field"); safari.webViews.staticTexts["Leverage"].firstMatch.tap(); sleep(3) }
+      print("LATE \(name) fields", safari.webViews.textFields.allElementsBoundByIndex.map { "\($0.label) \($0.frame)" }); shot("k-\(name)-2-form")
+      let e = safari.webViews.textFields["Target, a price"]; let ok = keys(e); sleep(3); print("LATE \(name): keyboard \(ok)")
+      say("\(name) keyboard", safari.keyboards.firstMatch); say("\(name) Target", e); say("\(name) Review", button("Review")); say("\(name) Close", button("Close this page")); say("\(name) title", safari.webViews.staticTexts["Long Bitcoin"].firstMatch); shot("k-\(name)-3-target")
+      if ok { e.typeText("9"); sleep(2); shot("k-\(name)-4-typed") }
     }
   }
 }

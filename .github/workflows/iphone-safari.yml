@@ -30,7 +30,7 @@ jobs:
     needs: build
     runs-on: macos-26
     strategy:
-      { fail-fast: false, matrix: { walk: [testTallForm] } }
+      { fail-fast: false, matrix: { walk: [testTallForm], phone: ['iPhone-(16e|17e|14)', 'iPhone-SE-3rd-generation'] } }
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,7 +41,7 @@ jobs:
         run: |
           set -eu
           xcodebuild -version; xcrun simctl list runtimes | grep iOS
-          kind=$(xcrun simctl list devicetypes | grep -oE 'com.apple.CoreSimulator.SimDeviceType.iPhone-(16e|17e|14)\b' | sort | tail -1)
+          kind=$(xcrun simctl list devicetypes | grep -oE 'com.apple.CoreSimulator.SimDeviceType.${{ matrix.phone }}\b' | sort | tail -1)
           run=$(xcrun simctl list runtimes | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+' | sort -V | tail -1)
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           id=$(xcrun simctl create look "$kind" "$run"); echo "ID=$id" >> "$GITHUB_ENV"; echo "$kind $run"
@@ -63,7 +63,7 @@ jobs:
         if: always()
         with:
           {
-            name: 'iphone-${{ matrix.walk }}',
+            name: "iphone-${{ contains(matrix.phone, 'SE') && 'small' || 'big' }}",
             path: "iphone/shots\niphone/film.mp4",
             retention-days: 3,
           }
