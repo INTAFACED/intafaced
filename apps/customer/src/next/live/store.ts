@@ -9,30 +9,98 @@ export interface Store<T> {
 
 export type Get = <U>(one: Store<U>) => U;
 
-function unchanged(from: ReadonlyMap<Store<unknown>, unknown>): boolean {
+function unchangedMap(from: ReadonlyMap<Store<unknown>, unknown>): boolean {
   for (const [one, seen] of from) if (one.read() !== seen) return false;
   return true;
 }
 
-type Sources = ReadonlyMap<Store<unknown>, unknown>;
+/** Flat interleaved [store0, seen0, store1, seen1, ...] for zero-allocation iteration in hot read() paths. */
+type Sources = readonly unknown[];
+function unchangedFlat(sources: Sources): boolean {
+  for (let i = 0; i < sources.length; i += 2) {
+    if ((sources[i] as Store<unknown>).read() !== sources[i + 1]) return false;
+  }
+  return true;
+}
+
 /** For the `read` of each value that is worked out: the sources below it, and what they said when it came out as `seen`. Null: that isn't known. */
 const restsOn = new WeakMap<() => unknown, (seen: unknown) => Sources | null>();
+/** Depth of a derived store in the DAG (0 for leaf sources), used to flush diamonds in topological order. */
+const depthOf = new WeakMap<() => unknown, () => number>();
+/** Internal derive changed callbacks, queued by depth during a wave instead of recursing depth-first. */
+interface DeriveTask {
+  readonly depth: () => number;
+  readonly run: () => void;
+}
+const deriveTaskOf = new WeakMap<() => void, DeriveTask>();
+let flushing = false;
+const queuedDerives = new Set<DeriveTask>();
+const queuedExternals = new Set<() => void>();
+
+function flushWave(): void {
+  if (flushing) return;
+  flushing = true;
+  try {
+    while (queuedDerives.size > 0 || queuedExternals.size > 0) {
+      if (queuedDerives.size > 0) {
+        let pick: DeriveTask | null = null;
+        let best = Infinity;
+        for (const task of queuedDerives) {
+          const d = task.depth();
+          if (d < best) {
+            best = d;
+            pick = task;
+          }
+        }
+        queuedDerives.delete(pick!);
+        pick!.run();
+      } else {
+        const ext = [...queuedExternals];
+        queuedExternals.clear();
+        for (const fn of ext) fn();
+      }
+    }
+  } finally {
+    flushing = false;
+  }
+}
+
 /**
  * The sources below all of these. A figure of the account rests on a few of them along hundreds of ways, and at each new price every way was walked to
  * see whether anything had changed. Now each source is asked once. Null: one of them changed in between, so only the whole way can tell.
  */
-function sourcesOf(from: Sources): Sources | null {
-  const all = new Map<Store<unknown>, unknown>();
-  for (const [one, seen] of from) {
-    const below = restsOn.get(one.read);
-    const its = below ? below(seen) : new Map([[one, seen]]);
-    if (!its) return null;
-    for (const [source, said] of its) {
-      if (all.has(source) && all.get(source) !== said) return null;
-      all.set(source, said);
+function sourcesOf(from: ReadonlyMap<Store<unknown>, unknown>): Sources | null {
+  if (from.size === 1) {
+    for (const [one, seen] of from) {
+      const below = restsOn.get(one.read);
+      if (!below) return [one, seen];
+      return below(seen);
     }
   }
-  return all;
+  const seenMap = new Map<Store<unknown>, unknown>();
+  for (const [one, seen] of from) {
+    const below = restsOn.get(one.read);
+    if (!below) {
+      if (seenMap.has(one) && seenMap.get(one) !== seen) return null;
+      seenMap.set(one, seen);
+      continue;
+    }
+    const its = below(seen);
+    if (!its) return null;
+    for (let i = 0; i < its.length; i += 2) {
+      const source = its[i] as Store<unknown>;
+      const said = its[i + 1];
+      if (seenMap.has(source) && seenMap.get(source) !== said) return null;
+      seenMap.set(source, said);
+    }
+  }
+  const flat: unknown[] = new Array(seenMap.size * 2);
+  let idx = 0;
+  for (const [source, said] of seenMap) {
+    flat[idx++] = source;
+    flat[idx++] = said;
+  }
+  return flat;
 }
 
 /**
@@ -51,6 +119,7 @@ export interface Pace {
  */
 export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
   let made: { value: T; from: Map<Store<unknown>, unknown>; sources: Sources | null } | null = null;
+  let depth = 1;
   /** The value changed and its watchers haven't heard yet: somebody else can read it first, so `made` can't tell. */
   let owed = false;
   const watchers = new Set<() => void>();
@@ -69,18 +138,24 @@ export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
   const read = (): T => {
     if (made && stands() > 0) return made.value;
     if (made) {
-      if (made.sources && unchanged(made.sources)) return made.value;
-      if (unchanged(made.from)) {
+      if (made.sources && unchangedFlat(made.sources)) return made.value;
+      if (unchangedMap(made.from)) {
         // a source says something else, and what stands on it came out the same
         made.sources = sourcesOf(made.from);
         return made.value;
       }
     }
     const from = new Map<Store<unknown>, unknown>();
+    let maxDep = 0;
     const value = work((one) => {
-      if (!from.has(one)) from.set(one, one.read());
+      if (!from.has(one)) {
+        from.set(one, one.read());
+        const d = depthOf.get(one.read)?.() ?? 0;
+        if (d > maxDep) maxDep = d;
+      }
       return from.get(one) as ReturnType<typeof one.read>;
     });
+    depth = maxDep + 1;
     const next = made ? (share(made.value, value) as T) : value;
     owed ||= made !== null && next !== made.value;
     made = { value: next, from, sources: sourcesOf(from) };
@@ -97,7 +172,7 @@ export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
         unlink();
       }
   };
-  const changed = () => {
+  const step = () => {
     if (watchers.size === 0) return;
     const left = stands();
     if (left > 0) {
@@ -110,15 +185,28 @@ export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
     read();
     if (!owed) return;
     owed = false;
-    for (const watcher of watchers) watcher();
+    for (const watcher of watchers) {
+      const task = deriveTaskOf.get(watcher);
+      if (task) queuedDerives.add(task);
+      else queuedExternals.add(watcher);
+    }
   };
+  const selfTask: DeriveTask = { depth: () => depth, run: step };
+  const changed = () => {
+    queuedDerives.add(selfTask);
+    flushWave();
+  };
+  deriveTaskOf.set(changed, selfTask);
 
+  depthOf.set(read, () => depth);
   // one with a pace of its own can say something else than its sources, so whoever stands on it asks it itself
   if (!pace) restsOn.set(read, (seen) => (made && made.value === seen ? made.sources : null));
   return {
     read,
     watch(onChange) {
+      const task = deriveTaskOf.get(onChange);
       const own = () => onChange();
+      if (task) deriveTaskOf.set(own, task);
       watchers.add(own);
       if (watchers.size === 1) {
         read();
