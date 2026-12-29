@@ -1,0 +1,23 @@
+const one = await home('laptop'), p = one.page;
+await p.route(/\/assets\/book-/, (r) => r.abort());
+for (let i = 0; i < 6 && !(await p.getByText('This page didn’t come').count()); i++) {
+  await p.getByRole('button', { name: /Borrow a public account/ }).first().click({ timeout: 5000 }).catch(() => {});
+  await p.waitForTimeout(12000);
+}
+print('failed says', (await p.locator('.ft-opening').innerText()).replace(/
+/g, ' | '));
+await one.snap('3-failed');
+await p.unroute(/\/assets\/book-/);
+await p.getByRole('button', { name: 'Open it again' }).first().click();
+await p.locator('.ft-read').first().waitFor({ timeout: 30000 });
+await p.waitForTimeout(2500);
+await one.snap('4-after');
+let go2; const held2 = new Promise((r) => (go2 = r));
+await p.route(/\/assets\/book-/, async (r) => { await held2; await r.continue(); });
+await p.reload();
+await p.locator('.ft-opening').first().waitFor({ timeout: 30000 });
+await one.snap('5-back-waits');
+go2();
+await p.locator('.ft-read').first().waitFor({ timeout: 30000 });
+await p.waitForTimeout(2500);
+await one.snap('6-back-there');
