@@ -42,12 +42,9 @@ const submits = async (p, how) => {
 /** Each part ends by itself and says where it stood. */
 const part = async (name, run, ms = 45000) => { try { await kit.within(ms, run(), `STUCK after ${ms / 1000} s`); } catch (e) { print(`${name} FAILED: ${kit.why(e)}`); } };
 const clean = async () => { await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {}); for (const w of page.context().pages()) if (w !== page) await w.close(); await desk(page); for (const p of await ex('/positions')) await t.close(p.symbol.split('-')[0]); };
-// A review is open, then the person behind the page changes: signed out in another tab, somebody else signed in there. The old review may send nothing, the old figures may not stay.
-await clean(); await kit.price('BTC', 60000); await desk(page);
-const first = user, two = await page.context().newPage(); await two.goto(kit.PUBLIC + '/home'); await kit.settlePage(two);
-const at = async (owner) => { const r = await fetch(EX + '/positions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId, owner, subAccount: null } }) }); return (await r.json()).value.map((p) => p.side + ' ' + p.size + ' ' + p.symbol).join(';') || 'none'; };
-await part('G1', async () => { await fill(page, { stop: 57000 }); const r = await front.review(front.theTrade(page)); print('G1 review open ' + r.sends + ', total shown ' + JSON.stringify(await front.accountShown(page)));
-  const out = await two.evaluate(async () => { const keys = Object.keys(localStorage).filter((k) => /picture|last-account|intafaced/.test(k)); return keys.join(' ').slice(0, 900); }); print('G1 kept here: ' + out);
-  await front.signOutThere(two); print('G1 signed out in tab 2'); await kit.wait(1500); const can = await yes(page).isVisible().catch(() => false); print('G1 tab 1 still offers to send: ' + can); if (can) { await yes(page).click({ timeout: 4000 }).catch((e) => print('G1 press: ' + kit.why(e))); await kit.wait(4000); }
-  print('G1 tab 1: ' + new URL(page.url()).pathname + ' ' + (await said(page)) + ' || ' + (await kit.squash(page.locator('body'))).slice(0, 420)); print('G1 exchange, first person: ' + (await at(first)));
-  print('G1 kept after: ' + (await two.evaluate(() => Object.keys(localStorage).filter((k) => /picture|last-account/.test(k)).join(' ')))); await page.screenshot({ path: kit.here.out + '/g1.webp', type: 'webp', quality: 70 }).catch(() => {}); });
+// Somebody else signs in in another tab while the first person's desk stands open with a review: whose account, whose order?
+const show = async (p) => { const a = await front.accountShown(p).catch((e) => 'no account: ' + kit.why(e).slice(0, 60)); return JSON.stringify(a) + ' ' + new URL(p.url()).pathname + ' review ' + (await p.locator('dialog.review').count()); };
+const of = async (owner) => { const r = await fetch(EX + '/positions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId, owner, subAccount: null } }) }); return JSON.stringify((await r.json()).value.map((x) => x.side + ' ' + x.size + ' ' + x.symbol)); };
+print('keys ' + typeof another + ' ' + typeof kit.another + ' ' + Object.keys(kit).filter((k) => /sign|other|come|who|tester/i.test(k)).join(' '));
+const make = typeof another === 'function' ? another : kit.another; const o = await make('laptop'); print('second person ready'); print('second trades ' + (await o.long?.('ETH', 700, { stop: false }).catch((e) => kit.why(e)))?.slice(0, 160));
+globalThis.x10second = { who: o.who, user: o.user };
