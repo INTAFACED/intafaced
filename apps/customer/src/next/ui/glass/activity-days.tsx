@@ -9,6 +9,8 @@ import type { Dec, Trade } from '../../plug.ts';
 import type { Day, Drawn } from '../../plug/money.ts';
 import { Face, cash, tone, useKnown, useOpen, usePlug, useSize } from '../columns/kit.tsx';
 import { baseOf, coinOf } from '../columns/trail.ts';
+import { APART, FACE, block, clockHolds, coinsOn, markedAt, onClock, type Mark, type Spot } from './activity-clock.ts';
+import { stampOf, useDots, whenCoinsCome, type Dots } from './activity-ink.ts';
 import { ENDED, daySpan, keyDay, longDay, plusDays, useLamp, useRoom, type Lit } from './activity-look.ts';
 import { Fits } from './parts.tsx';
 import { Pane } from './pool.tsx';
@@ -30,11 +32,6 @@ function tintOf(v: number, most: number): Tint {
   }
   return t;
 }
-/** An area for an amount: the widths and heights of all blocks are on one scale. */
-const block = (v: number, k: number): { width: number; height: number } => {
-  const a = Math.sqrt(Math.abs(v) * k);
-  return { width: Math.max(3, a * 0.8), height: Math.max(2, a * 1.25) };
-};
 export const said = (t: Trade, base: string): string => `${base} ${t.side} ${cash(t.result, true)}, ${ENDED[t.ended]}`;
 
 /** Those of a day's trades that shine, or null. */
@@ -56,47 +53,64 @@ interface Placed {
   of: readonly Trade[];
   k: number;
   base(m: string): string;
+  /** On a wide day: where each of them stands by its time, in the same order. Else they stand side by side. */ marks?: readonly Mark[];
 }
 /** From this many trades on, where the clock has no room for them, they stand side by side without a gap, and are drawn: as parts of the page, thousands of them were laid out anew at every look. */
 const CROWD = 40,
   /** The same as in the styles of a day that isn't crowded. */ STEPS_BACK = 0.18,
   SHINES = 1.14,
   TURNS_MS = 200;
+/** Which trade the hand means: that of the coin it is on, else the foremost mark there, else the nearest a few px away. -1: none. */
+function meant(marks: readonly Mark[], coins: ReadonlyMap<number, Spot>, x: number, y: number, line: number): number {
+  for (const [i, c] of coins) if (x >= c.x && x < c.x + FACE && y >= c.y && y < c.y + FACE) return i;
+  let best = -1,
+    far = 4;
+  marks.forEach((m, i) => {
+    const aside = Math.max(0, m.left - x, x - m.left - m.width),
+      up = m.won ? line - y : y - line,
+      // beyond its end or across the line it is still meant, but only where no other one stands
+      off = aside + (up < 0 ? 2 : up > m.height ? 1 : 0);
+    if (off < far || (off === far && m.front > (marks[best]?.front ?? -1))) {
+      far = off;
+      best = i;
+    }
+  });
+  return best;
+}
 const calm = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** The browser's own count of the dots, unless it plainly forgot how sharp the screen is. */
-const dots = (said: number | undefined, px: number): number => {
-  const n = px * devicePixelRatio;
-  return said !== undefined && Math.abs(said - n) < 2 ? said : Math.round(n);
-};
 /** What one trade looks like while another one shines, or nothing does. */
 interface Glow {
   seen: number;
   bright: number;
 }
 /** All blocks of a crowded day in one picture. `zero`: how far down the line lies on which nothing was won and nothing lost, 0 to 1. */
-const Crowd = memo(function Crowd({ of, k, base, zero }: Placed & { zero: number }): JSX.Element {
+const Crowd = memo(function Crowd({ of, k, base, zero, marks }: Placed & { zero: number }): JSX.Element {
   const ink = useRef<HTMLCanvasElement>(null),
     lit = useLamp(shining(of)),
     dim = useLamp((x) => x !== null),
     blank = useBlank(ink),
-    size = useRef({ w: 0, h: 0, W: 0, H: 0 }),
+    size = useRef<Dots>({ w: 0, h: 0, W: 0, H: 0 }),
     drawn = useRef<{ of: readonly Trade[]; glow: readonly Glow[] } | null>(null),
     frame = useRef(0);
-  const { bars, wide, up, down } = useMemo(() => {
+  const { bars, order, wide, up, down } = useMemo(() => {
     let wide = 0,
       up = 0,
       down = 0;
-    const bars = of.map((t) => {
+    const bars = of.map((t, i) => {
       const v = Number(t.result),
-        { width, height } = block(v, k),
-        from = wide;
-      wide += width;
+        m = marks?.[i],
+        { width, height } = m ?? block(v, k),
+        from = m ? m.left : wide;
+      wide = Math.max(wide, from + width);
       if (v >= 0) up = Math.max(up, height);
       else down = Math.max(down, height);
-      return { won: v >= 0, from, to: wide, height };
+      return { won: v >= 0, from, to: from + width, height };
     });
-    return { bars, wide, up, down };
-  }, [of, k]);
+    // By the clock they may lie on one another: the smaller one in front, so that none is hidden behind a larger one.
+    const order = bars.map((_, i) => i);
+    if (marks) order.sort((a, b) => marks[a]!.front - marks[b]!.front);
+    return { bars, order, wide, up, down };
+  }, [of, k, marks]);
   /** Px on the page for one px of a block: they all get thinner together until they fit. */
   const thin = (): number => Math.min(1, size.current.w / wide);
   const paint = (glow: readonly Glow[]): void => {
@@ -110,8 +124,11 @@ const Crowd = memo(function Crowd({ of, k, base, zero }: Placed & { zero: number
       { '--u': won, '--d': lost } = shades.read().css,
       rgb = [lost!, won!].map((c) => c.split(',').map(Number));
     g.clearRect(0, 0, W, H);
-    bars.forEach((b, i) => {
-      const { seen, bright } = glow[i]!,
+    // what shines stands in front of all
+    const last = marks && lit ? [...order].sort((a, b) => Number(lit.has(of[a]!.id)) - Number(lit.has(of[b]!.id))) : order;
+    for (const i of last) {
+      const b = bars[i]!,
+        { seen, bright } = glow[i]!,
         left = Math.round(b.from * x),
         right = Math.round(b.to * x),
         top = Math.round((b.won ? line - b.height : line) * y),
@@ -122,11 +139,21 @@ const Crowd = memo(function Crowd({ of, k, base, zero }: Placed & { zero: number
         color = rgb[Number(b.won)]!.map((c) => Math.min(255, c * bright)).join();
       fill.addColorStop(0, `rgba(${color},${(b.won ? 0.88 : 0.7) * seen})`);
       fill.addColorStop(1, `rgba(${color},${(b.won ? 0.66 : 0.88) * seen})`);
+      const from = Math.min(left, W - across);
+      if (marks) {
+        // a hair of the day itself parts it from the one behind
+        g.globalCompositeOperation = 'destination-out';
+        g.fillStyle = '#000';
+        g.beginPath();
+        g.roundRect(from - 1, top - Number(b.won), across + 2, foot - top + 1, 2.5 * y);
+        g.fill();
+        g.globalCompositeOperation = 'source-over';
+      }
       g.fillStyle = fill;
       g.beginPath();
-      g.roundRect(Math.min(left, W - across), top, across, foot - top, 2.5 * y);
+      g.roundRect(from, top, across, foot - top, 2.5 * y);
       g.fill();
-    });
+    }
   };
   useOnLayout([bars, zero, dim, lit, blank], () => {
     const to = of.map((t): Glow =>
@@ -146,28 +173,11 @@ const Crowd = memo(function Crowd({ of, k, base, zero }: Placed & { zero: number
     };
     frame.current = requestAnimationFrame(turn);
   });
-  const measured = useEffectEvent((e: ResizeObserverEntry) => {
-    const el = ink.current,
-      box = e.devicePixelContentBoxSize?.[0],
-      { width: w, height: h } = e.contentRect;
-    if (!el) return;
-    size.current = { w, h, W: dots(box?.inlineSize, w), H: dots(box?.blockSize, h) };
-    el.width = size.current.W;
-    el.height = size.current.H;
+  useDots(ink, (is) => {
+    size.current = is;
     if (drawn.current) paint(drawn.current.glow);
   });
-  useEffect(() => {
-    const o = new ResizeObserver(([e]) => measured(e!));
-    try {
-      o.observe(ink.current!, { box: 'device-pixel-content-box' });
-    } catch {
-      o.observe(ink.current!);
-    }
-    return () => {
-      o.disconnect();
-      cancelAnimationFrame(frame.current);
-    };
-  }, []);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
   // On a small window the tallest are taller than their place, and reach out of it as every other block does.
   const over = `max(0px, ${up}px - var(--zero))`,
     under = `max(0px, ${down}px - (100% - var(--zero)))`;
@@ -184,6 +194,8 @@ const Crowd = memo(function Crowd({ of, k, base, zero }: Placed & { zero: number
         height: `calc(100% + ${over} + ${under})`,
       }}
       onPointerMove={(e) => {
+        // on a clock the whole day answers
+        if (marks) return;
         const at = e.nativeEvent.offsetX / thin(),
           t = of[bars.findIndex((b) => at >= b.from && at < b.to)],
           says = t ? said(t, base(t.market)) : '';
@@ -193,37 +205,41 @@ const Crowd = memo(function Crowd({ of, k, base, zero }: Placed & { zero: number
   );
 });
 
-const Blocks = memo(function Blocks({ of, k, base }: Placed): JSX.Element {
+const Blocks = memo(function Blocks({ of, k, base, marks }: Placed): JSX.Element {
   const lit = useLamp(shining(of));
-  return (
+  const blocks = of.map((t, i) => {
+    const v = Number(t.result),
+      m = marks?.[i],
+      s = m ?? block(v, k);
+    return (
+      <i
+        key={t.id}
+        className={`${v >= 0 ? 'up' : 'down'}${lit?.has(t.id) ? ' on' : ''}`}
+        title={m ? undefined : said(t, base(t.market))}
+        style={m ? { left: m.left, width: m.width, zIndex: lit?.has(t.id) ? of.length : m.front } : { width: s.width }}
+      >
+        <b style={{ height: s.height }} />
+      </i>
+    );
+  });
+  return marks ? (
+    <>{blocks}</>
+  ) : (
     <span className="a-blocks" style={of.length > 16 ? { gap: 1 } : undefined}>
-      {of.map((t) => {
-        const v = Number(t.result),
-          s = block(v, k);
-        return (
-          <i
-            key={t.id}
-            className={`${v >= 0 ? 'up' : 'down'}${lit?.has(t.id) ? ' on' : ''}`}
-            title={said(t, base(t.market))}
-            style={{ width: s.width }}
-          >
-            <b style={{ height: s.height }} />
-          </i>
-        );
-      })}
+      {blocks}
     </span>
   );
 });
 
-/** On the clock a trade is never narrower than its coin, and stands this far from the next one. */
-const COIN = 17,
-  APART = 5;
-const onClock = (t: Trade, k: number): number => Math.max(block(Number(t.result), k).width, COIN);
-/** Whether all of them can stand on a clock this wide, none on top of another. It stops at the first one too many, however many there are. */
-function clockHolds(of: readonly Trade[], k: number, w: number): boolean {
-  let end = -APART;
-  return of.every((t) => (end += APART + onClock(t, k)) <= w);
-}
+const HourMarks = (): JSX.Element => (
+  <>
+    {[6, 12, 18].map((h) => (
+      <u key={h} style={{ left: `${(h / 24) * 100}%` }}>
+        <small>{h}:00</small>
+      </u>
+    ))}
+  </>
+);
 /** A wide day is a clock from midnight to midnight: every trade stands at the hour it ended, with the coin it was. It is for days that `clockHolds`. */
 const Hours = memo(function Hours({
   of,
@@ -258,11 +274,7 @@ const Hours = memo(function Hours({
   }
   return (
     <span className="a-blocks hours">
-      {[6, 12, 18].map((h) => (
-        <u key={h} style={{ left: `${(h / 24) * 100}%` }}>
-          <small>{h}:00</small>
-        </u>
-      ))}
+      <HourMarks />
       {set.map(({ t, s, room, x }) => {
         const v = Number(t.result);
         return (
@@ -280,6 +292,105 @@ const Hours = memo(function Hours({
     </span>
   );
 });
+
+/** The same clock on a day with more trades than have room side by side: each stands at its own time, and as many coins as fit stand at theirs. */
+const Dense = memo(function Dense({
+  of,
+  k,
+  base,
+  w,
+  h,
+  zero,
+  low,
+}: Placed & { w: number; h: number; zero: number; low: boolean }): JSX.Element {
+  const marks = useMemo(() => markedAt(of, k, w), [of, k, w]),
+    room = useMemo(() => ({ w, h, line: zero * h }), [w, h, zero]),
+    coins = useMemo(() => coinsOn(marks, room), [marks, room]);
+  return (
+    <span
+      className={`a-blocks dense${of.length > CROWD ? ' crowd' : ''}${low ? ' low' : ''}`}
+      onPointerMove={(e) => {
+        const box = e.currentTarget.getBoundingClientRect(),
+          t = of[meant(marks, coins, e.clientX - box.left, e.clientY - box.top, room.line)],
+          says = t ? said(t, base(t.market)) : '';
+        if (e.currentTarget.title !== says) e.currentTarget.title = says;
+      }}
+    >
+      <HourMarks />
+      {of.length > CROWD ? (
+        <Crowd of={of} k={k} base={base} zero={zero} marks={marks} />
+      ) : (
+        <Blocks of={of} k={k} base={base} marks={marks} />
+      )}
+      <Coins of={of} base={base} at={coins} />
+      <Shining of={of} base={base} marks={marks} room={room} stand={coins} />
+    </span>
+  );
+});
+/** The coins of a dense day in one picture: as parts of the page they were a quarter more work for the whole room. */
+const Coins = memo(function Coins({
+  of,
+  base,
+  at,
+}: {
+  of: readonly Trade[];
+  base(m: string): string;
+  at: ReadonlyMap<number, Spot>;
+}): JSX.Element {
+  const ink = useRef<HTMLCanvasElement>(null),
+    size = useRef<Dots>({ w: 0, h: 0, W: 0, H: 0 }),
+    blank = useBlank(ink);
+  const paint = useEffectEvent((): void => {
+    const { w, W, H } = size.current,
+      el = ink.current,
+      g = el && W && H ? el.getContext('2d') : null;
+    if (!g) return;
+    const px = W / w,
+      style = getComputedStyle(el!);
+    g.clearRect(0, 0, W, H);
+    for (const [i, { x, y }] of at) {
+      const { market } = of[i]!;
+      g.drawImage(stampOf(base(market), market.includes(':'), Math.round(FACE * px), style), Math.round(x * px), Math.round(y * px));
+    }
+  });
+  useDots(ink, (is) => {
+    size.current = is;
+    paint();
+  });
+  useOnLayout([of, at, blank], () => paint());
+  useEffect(() => whenCoinsCome(() => paint()), []);
+  return <canvas ref={ink} className="coins" aria-hidden />;
+});
+/** The coins of the trades that shine. One alone always has its own, also where there was no room for it among the others. */
+function Shining({
+  of,
+  base,
+  marks,
+  room,
+  stand,
+}: {
+  of: readonly Trade[];
+  base(m: string): string;
+  marks: readonly Mark[];
+  room: { w: number; h: number; line: number };
+  stand: ReadonlyMap<number, Spot>;
+}): JSX.Element | null {
+  const lit = useLamp(shining(of)),
+    spots = useMemo(() => lit && coinsOn(marks, room, { shine: (i) => lit.has(of[i]!.id), stand }), [of, marks, room, stand, lit]);
+  if (!spots) return null;
+  return (
+    <span className="shining">
+      {[...spots].map(([i, { x, y }]) => {
+        const { id, market } = of[i]!;
+        return (
+          <span key={id} style={{ left: x, top: y }}>
+            <Face of={base(market)} share={market.includes(':')} />
+          </span>
+        );
+      })}
+    </span>
+  );
+}
 
 /** In whole dollars, and it says when that is only near the amount. */
 export function nearly(of: Dec): string {
@@ -422,6 +533,17 @@ export function Days({
             </span>
             {wide > 330 && counts && clockHolds(of, k, wide - 24) ? (
               <Hours of={of} k={k} base={base} at={at} w={wide - 24} />
+            ) : wide > 330 && counts ? (
+              <Dense
+                of={of}
+                k={k}
+                base={base}
+                w={wide - 24}
+                h={tall - 60}
+                zero={won / (won + lost)}
+                // so long that it would run into "6:00" beside it
+                low={tally(d, partial, ended).length * 6 > (wide - 24) / 4 - 16}
+              />
             ) : ended > CROWD ? (
               <span className="a-blocks crowd">
                 <Crowd of={of} k={k} base={base} zero={won / (won + lost)} />
