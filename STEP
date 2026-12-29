@@ -1,0 +1,6 @@
+print(await t.long('BTC', 1000));
+print('GLASS REVIEW', await t.close('BTC', { half: true, hold: true, send: false }));
+await t.snap('glass-review');
+print(await t.both('/money'));
+print('ASK', await t.ask('how much can i withdraw'));
+await t.snap('ask');
