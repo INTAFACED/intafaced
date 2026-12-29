@@ -9,7 +9,7 @@ import type { Dec, Trade } from '../../plug.ts';
 import type { Day, Drawn } from '../../plug/money.ts';
 import { Face, cash, tone, useKnown, useOpen, usePlug, useSize } from '../columns/kit.tsx';
 import { baseOf, coinOf } from '../columns/trail.ts';
-import { APART, FACE, block, clockHolds, coinsOn, markedAt, onClock, type Mark, type Spot } from './activity-clock.ts';
+import { APART, AROUND, FACE, block, clockHolds, coinsOn, markedAt, onClock, scaleOf, type Mark, type Spot } from './activity-clock.ts';
 import { stampOf, useDots, whenCoinsCome, type Dots } from './activity-ink.ts';
 import { ENDED, daySpan, keyDay, longDay, plusDays, useLamp, useRoom, type Lit } from './activity-look.ts';
 import { Fits } from './parts.tsx';
@@ -450,9 +450,9 @@ export function Days({
     vs = [...s.trades.values()].flat().map((t) => Number(t.result)),
     won = Math.sqrt(Math.max(1, ...vs)),
     lost = Math.sqrt(Math.max(1, ...vs.map((v) => -v)));
-  const room = Math.max(12, tall - (counts ? 66 : 42)),
-    k = Math.min(room / 1.25 / (won + lost), (wide * 0.22) / Math.max(won, lost)) ** 2,
-    zero = `${((won / (won + lost)) * 100).toFixed(1)}%`;
+  /** Such a day is a clock from midnight to midnight. */
+  const clock = wide > 330 && counts,
+    { k, zero } = scaleOf([...s.trades.values()], { wide, tall, words: counts ? 66 : 42, won, lost, clock });
   const missing = useMemo(() => new Set(left.map((t) => keyDay(t.at))), [left]);
   const tally = (d: Day, incomplete: boolean, ended: number): string =>
     ended
@@ -531,22 +531,22 @@ export function Days({
               </span>
               <span className={`a-fig ${tone(d.cents)}`}>{v ? <Amount of={d.cents} /> : '–'}</span>
             </span>
-            {wide > 330 && counts && clockHolds(of, k, wide - 24) ? (
+            {clock && clockHolds(of, k, wide - 24) ? (
               <Hours of={of} k={k} base={base} at={at} w={wide - 24} />
-            ) : wide > 330 && counts ? (
+            ) : clock ? (
               <Dense
                 of={of}
                 k={k}
                 base={base}
                 w={wide - 24}
-                h={tall - 60}
-                zero={won / (won + lost)}
+                h={tall - AROUND}
+                zero={zero}
                 // so long that it would run into "6:00" beside it
                 low={tally(d, partial, ended).length * 6 > (wide - 24) / 4 - 16}
               />
             ) : ended > CROWD ? (
               <span className="a-blocks crowd">
-                <Crowd of={of} k={k} base={base} zero={won / (won + lost)} />
+                <Crowd of={of} k={k} base={base} zero={zero} />
               </span>
             ) : (
               <Blocks of={of} k={k} base={base} />
@@ -556,17 +556,7 @@ export function Days({
         </Pane>,
       );
     }
-    if (ahead)
-      cells.push(
-        <Ahead
-          key={`a${mon}`}
-          days={ahead}
-          k={k}
-          wide={wide}
-          up={((tall - 58) * won) / (won + lost)}
-          down={((tall - 58) * lost) / (won + lost)}
-        />,
-      );
+    if (ahead) cells.push(<Ahead key={`a${mon}`} days={ahead} k={k} wide={wide} up={(tall - 58) * zero} down={(tall - 58) * (1 - zero)} />);
     const to = plusDays(mon, 7),
       on = look.span?.from === mon && look.span.to === to;
     cells.push(
@@ -607,7 +597,7 @@ export function Days({
       </div>
       <Shade
         ref={box}
-        style={{ gridTemplateRows: `repeat(${s.rows},minmax(0,1fr))`, '--zero': zero } as CSSProperties}
+        style={{ gridTemplateRows: `repeat(${s.rows},minmax(0,1fr))`, '--zero': `${(zero * 100).toFixed(1)}%` } as CSSProperties}
         onKeyDown={(e) => {
           const n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key],
             at = Number((e.target as HTMLElement).dataset['day']);

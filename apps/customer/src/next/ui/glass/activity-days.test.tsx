@@ -16,7 +16,8 @@ const W = 160,
   H = 80,
   FROM = new Date(2026, 10, 30).getTime();
 /** How strong each block was laid down since the canvas was last wiped, in the order of the trades. */
-const pictures = new Map<HTMLCanvasElement, number[]>();
+const pictures = new Map<HTMLCanvasElement, number[]>(),
+  /** Where the coins of a picture were laid since then. */ faces = new Map<HTMLCanvasElement, [x: number, y: number][]>();
 let root: Root, box: HTMLElement;
 /** How large the calendar is on the page, and what tells it when that changes. */
 let page = { w: 0, h: 0 },
@@ -49,9 +50,9 @@ beforeEach(() => {
     const laid: number[] = [];
     let strength = 0;
     return {
-      clearRect: () => void pictures.set(this, ((laid.length = 0), laid)),
+      clearRect: () => (faces.set(this, []), void pictures.set(this, ((laid.length = 0), laid))),
       createLinearGradient: () => ({ addColorStop: (_: number, c: string) => (strength = Number(/,([\d.]+)\)$/.exec(c)![1])) }),
-      drawImage() {},
+      drawImage: (_: unknown, x: number, y: number) => void faces.get(this)?.push([x, y]),
       arc() {},
       stroke() {},
       fillText() {},
@@ -68,6 +69,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   pictures.clear();
+  faces.clear();
   page = { w: 0, h: 0 };
   resized = [];
   vi.restoreAllMocks();
@@ -236,4 +238,17 @@ test.each([
   expect(day.querySelector('.dense')).toBeNull();
   widen(414);
   expect(day.querySelector('.dense')).not.toBeNull();
+});
+
+// Catches: a wide day 200 px tall without a single coin, because its blocks took all the room there was (#20028).
+test.each([
+  ['spread over the day', (i: number) => (i * (24 * HOUR - 1000)) / 97, 10],
+  ['all at noon', () => 12 * HOUR, 2],
+])('98 mixed trades on a short wide day show coins at rest, %s', (_, when, least) => {
+  calendar(98, ['-4', '9', '9'], when);
+  widen(414);
+  const at = faces.get(box.querySelector<HTMLCanvasElement>('.a-day canvas.coins')!)!;
+  expect(at.length).toBeGreaterThanOrEqual(least);
+  // the clock is 140 px of those 200, and a coin 15
+  for (const [, y] of at) expect(y >= 0 && y + 15 <= 140).toBe(true);
 });
