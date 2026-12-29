@@ -1,2 +1,3 @@
-print(await page.evaluate(()=>[...document.querySelectorAll('[data-box]')].map(b=>({id:b.dataset.box, hidden:b.hidden, waits:b.hasAttribute('data-waits'), btns:/ticket/.test(b.dataset.box)?[...b.querySelectorAll('button,[role=tab],[role=radio]')].map(x=>(x.getAttribute('role')||x.tagName)+':'+(x.ariaLabel||x.innerText).replace(/\n/g,' ')+':'+(x.getAttribute('aria-selected')??x.getAttribute('aria-checked')??x.getAttribute('aria-pressed'))):undefined}))));
-await t.snap('now');
+const tk = page.locator('[data-box="ticket1"]');
+print(await tk.count(), await tk.isVisible(), await tk.getByRole('button',{name:'Limit'}).count(), await tk.locator('button',{hasText:'Limit'}).count());
+print(await tk.locator('button',{hasText:'Limit'}).first().evaluate(b=>({html:b.outerHTML.slice(0,300), text:b.textContent, hid:!!b.closest('[aria-hidden="true"]'), inert: !!b.closest('[inert]'), r:b.getBoundingClientRect().toJSON()})));
