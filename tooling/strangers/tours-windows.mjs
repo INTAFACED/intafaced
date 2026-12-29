@@ -136,6 +136,12 @@ async function person(name, { calm = false, slow = 0, phone = null, line = null 
 }
 const fits = (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
+/** They have been here before: they met the welcome, pressed Skip and stood on their desk. */
+async function knows(p) {
+  await p.goto(`${front}/`);
+  await p.locator(`${DESK} .ar-hello .ar-quiet`).first().click({ timeout: 60_000 });
+  await p.locator(DESK).first().waitFor({ state: 'detached', timeout: 60_000 });
+}
 const walks = {
   /** All five pages with their films, then the desk. */
   async whole(me, how = {}) {
@@ -407,8 +413,7 @@ const walks = {
   },
   /** The same for whoever knows the desk already: Ctrl K on its own first picture, before any of its files is here. */
   async editsDesk(me) {
-    await me.page.goto(`${front}/?around`);
-    await me.page.evaluate(() => localStorage.setItem('intafaced.next.around', 'seen'));
+    await knows(me.page);
     await walks.edits(me, [
       ["the desk's first picture, Ctrl K", `${front}/trade/futures?symbol=BTC-PERP`, () => document.body?.childElementCount, true],
     ]);
@@ -422,8 +427,7 @@ const walks = {
     const p = me.page,
       sent = [];
     p.on('request', (r) => r.method() === 'POST' && /submit|prepare|order/i.test(new URL(r.url()).pathname) && sent.push(r.url()));
-    await p.goto(`${front}/?around`);
-    await p.evaluate(() => localStorage.setItem('intafaced.next.around', 'seen'));
+    await knows(p);
     const line = () =>
         p.evaluate(() => {
           const one = document.querySelector('input[role="combobox"]');
