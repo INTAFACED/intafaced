@@ -1,9 +1,5 @@
-const url=page.url(); await page.waitForTimeout(6000);
-await page.goto('about:blank'); await page.waitForTimeout(1000);
-const p = await home('phone'); p.page.setDefaultTimeout(20000);
-const r = await p.close('BTC').catch(e=>'ERR '+e.message.slice(0,300)); print(r);
-await p.page.goto('about:blank');
-const when=new Date(Date.now()+45*60000); await kit.clock(when.toISOString());
-await page.goto(url); await page.waitForTimeout(8000);
-await t.snap('41-away');
-print((await page.locator('body').innerText()).split('\n').join(' ').match(/.{0,100}away.{0,200}/gi));
+const p = await home('phone'); await p.page.goto(page.url().replace(/\/trade[^]*$/,'/home')); await p.page.waitForTimeout(6000);
+print('dots on home', await p.page.locator('.y-new').count());
+await p.page.getByRole('tab',{name:'Markets'}).click(); await p.page.waitForTimeout(3000);
+await p.snap('42-markets'); print('dot at Home tab', await p.page.locator('.ph .rooms button > .y-new').count());
+await p.page.goto(p.page.url().replace(/\/[^/]*$/,'/uc/account')); await p.page.waitForTimeout(6000); await p.snap('43-account'); print(p.page.url().replace(/^https?:\/\/[^/]+/,''));
