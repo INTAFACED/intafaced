@@ -1,8 +1,6 @@
-print('money', String((await kit.venueMoney(user))/10n**12n));
-for (const name of ['Send','Withdraw','Add']) {
+for (const name of ['Withdraw','Send','Add money']) {
   await t.go('/money'); await page.waitForTimeout(1000);
-  await page.getByRole('button',{name,exact:true}).first().click(); await page.waitForTimeout(2000);
-  await t.snap('money-'+name); const a = await page.locator('body').innerText(); print('=== '+name, (a.match(/[^\n]*\$9,9\d\d\.\d\d[^\n]*/g)||[]).join(' | '));
-  print(a.slice(-500));
-  await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+  await page.getByRole('tab',{name,exact:true}).first().click(); await page.waitForTimeout(2000);
+  await t.snap('money-'+name.replace(' ','')); const a = await page.locator('body').innerText(); print('=== '+name, (a.match(/[^\n]*\$9,9\d\d\.\d\d[^\n]*/g)||[]).join(' | '));
 }
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/wallet|Somebody|anybody|\$/.test(x)));
