@@ -184,6 +184,32 @@ test.each([
   expect(sent).toHaveLength(1);
 });
 
+const withWho = (who: Live<unknown>) => ({ ...plug, who: who as never });
+const person = withWho(live({ as: 'person', name: null, blocked: null }));
+const visitor = withWho(live({ as: 'visitor', name: null, blocked: 'Sign in to trade.' }));
+// Catches: a review with what somebody has, still open after they signed out in another tab.
+test('signing out takes an unsent review away, and a sign-in that is only being checked does not', async () => {
+  const dismiss = vi.fn();
+  await show(close, person, dismiss);
+  await pass(1000);
+  for (const next of [withWho(loading), withWho(unknown), person]) {
+    await show(close, next, dismiss);
+    await pass(500);
+    expect(dismiss).not.toHaveBeenCalled();
+  }
+  await show(close, visitor, dismiss);
+  expect(dismiss).toHaveBeenCalled();
+  expect(sent).toHaveLength(0);
+});
+test('signing in keeps the review that was open', async () => {
+  const dismiss = vi.fn();
+  await show(close, visitor, dismiss);
+  await pass(1000);
+  await show(close, person, dismiss);
+  await pass(500);
+  expect(dismiss).not.toHaveBeenCalled();
+});
+
 test('a different account cannot take away an order receipt after submission', async () => {
   const dismiss = vi.fn();
   await show(close, withCopy(live({ at: 'none' })), dismiss);

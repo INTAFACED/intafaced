@@ -20,6 +20,18 @@ function inMemory(): string {
   }
 }
 
+type WorldOver = Omit<NonNullable<Parameters<typeof Practice.world>[0]>, 'path'>;
+/** `times`: the same signed action arrives so often, as when an answer got lost. The answer is the last one's. */
+interface SentTimes {
+  readonly intent: VenueIntent;
+  readonly times: number;
+}
+type RandomRuns = Omit<typeof Practice, 'world' | 'send'> & {
+  readonly world: (over?: WorldOver) => Practice.World;
+  readonly send: (w: Practice.World, who: Practice.Person, intent: VenueIntent) => Promise<VenueSubmitOutcome>;
+  readonly sendTimes: (w: Practice.World, who: Practice.Person, sent: SentTimes) => Promise<VenueSubmitOutcome>;
+};
+
 /**
  * The practice testkit for a random run: the same worlds and the same steps, without what is not the exchange's own work.
  *
@@ -32,7 +44,7 @@ function inMemory(): string {
  *   this very digest the answer is known: that wallet. So the first signature of each wallet, and every one that no wallet of the test made
  *   (another digest, one changed character), goes through the exchange's real check. The others get its answer.
  */
-export async function practiceForRandomRuns(): Promise<typeof Practice> {
+export async function practiceForRandomRuns(): Promise<RandomRuns> {
   const digests = new Map<string, Hex>();
   /** By the wallet and the digest. */
   const signatures = new Map<string, Hex>();
@@ -70,13 +82,13 @@ export async function practiceForRandomRuns(): Promise<typeof Practice> {
   }
 
   /** For the test that is running now: its file goes when that test ends. */
-  const world = (): Practice.World => {
+  const world = (over: WorldOver = {}): Practice.World => {
     const dir = mkdtempSync(join(inMemory(), 'practice-'));
     onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
-    return kit.world({ path: join(dir, 'accounts.sqlite') });
+    return kit.world({ ...over, path: join(dir, 'accounts.sqlite') });
   };
 
-  const send = async (w: Practice.World, who: Practice.Person, intent: VenueIntent): Promise<VenueSubmitOutcome> => {
+  const sendTimes = async (w: Practice.World, who: Practice.Person, { intent, times }: SentTimes): Promise<VenueSubmitOutcome> => {
     const prepared = await w.venue.prepare(who.account, who.signer, intent);
     // What the wallet is shown is built here once more: the venue takes the signature only if it is what it prepared.
     const digest = signing.digestOf(signing.practiceTypedData(w.venue.venue.id, CHAIN_ID, prepared));
@@ -84,7 +96,10 @@ export async function practiceForRandomRuns(): Promise<typeof Practice> {
     const signature = signatures.get(`${address} ${digest}`) ?? (await who.wallet.sign({ hash: digest }));
     signatures.set(`${address} ${digest}`, signature);
     madeBy.set(`${digest} ${signature}`, address.toLowerCase());
-    return w.venue.submit(prepared, { digest: prepared.digest, signature, signedBy: address });
+    const arrive = () => w.venue.submit(prepared, { digest: prepared.digest, signature, signedBy: address });
+    for (let n = 1; n < times; n++) await arrive();
+    return arrive();
   };
-  return { ...kit, world, send };
+  const send = (w: Practice.World, who: Practice.Person, intent: VenueIntent) => sendTimes(w, who, { intent, times: 1 });
+  return { ...kit, world, send, sendTimes };
 }

@@ -1130,8 +1130,8 @@ describe('the exchange’s record after a new fill', () => {
     owner: string,
     record = vi.fn(async () => ({ ok: true as const, data: { value: 'record', asOf: String(Date.now()) } })),
     whose = owner,
+    ids = ['1'],
   ) => {
-    let ids = ['1'];
     const fills = async () => ({ ok: true as const, data: { value: ids.map((fillId) => ({ fillId })), asOf: String(Date.now()) } });
     const stops = [
       venueRead(`f:${owner}:origins`, fills, VENUE_POLL_MS).subscribe(() => undefined),
@@ -1139,7 +1139,13 @@ describe('the exchange’s record after a new fill', () => {
     ];
     await flush();
     const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-    return { record, pass, fill: (id: string) => void (ids = [id, ...ids]), stop: () => stops.forEach((one) => one()) };
+    return {
+      record,
+      pass,
+      fill: (id: string) => void (ids = [id, ...ids]),
+      change: (to: (was: string[]) => string[]) => void (ids = to(ids)),
+      stop: () => stops.forEach((one) => one()),
+    };
   };
 
   // Catches: Home saying "Checking…" for up to 59 s after a stop, because the record was only read once a minute (#19868).
@@ -1176,6 +1182,55 @@ describe('the exchange’s record after a new fill', () => {
     expect(t.record).toHaveBeenCalledTimes(asked);
     t.stop();
     other.stop();
+  });
+
+  // Catches: a fill missed because it doesn't stand on top, or the record asked for though every fill was known.
+  it.each<[string, (ids: string[]) => string[], boolean]>([
+    ['the same ones', (ids) => ids, false],
+    ['one on top', (ids) => ['new', ...ids], true],
+    ['one on top while the oldest leaves', (ids) => ['new', ...ids.slice(0, -1)], true],
+    ['one in the middle', (ids) => ids.toSpliced(5_000, 0, 'new'), true],
+    ['one in the place of another', (ids) => ids.with(5_000, 'new'), true],
+    ['one at the end', (ids) => [...ids, 'new'], true],
+    ['fewer', (ids) => ids.toSpliced(5_000, 3), false],
+    ['none', () => [], false],
+    ['another order', (ids) => ids.toReversed(), false],
+    ['one of them twice', (ids) => [ids[7_000]!, ...ids], false],
+  ])('of 10,000 fills, then %s', async (name, change, asks) => {
+    const owner = `0xlong-${name.replaceAll(' ', '-')}`;
+    const t = await setUp(
+      owner,
+      undefined,
+      owner,
+      Array.from({ length: 10_000 }, (_, at) => `f${at}`),
+    );
+    await t.pass(15_000);
+    expect(t.record).toHaveBeenCalledTimes(1);
+    t.change(change);
+    await t.pass(VENUE_POLL_MS + 1_000);
+    expect(t.record).toHaveBeenCalledTimes(asks ? 2 : 1);
+    t.stop();
+  });
+
+  it('looks at no fill when the list itself is the same one', async () => {
+    let looked = 0;
+    const value = Array.from({ length: 10_000 }, (_, at) => ({
+      get fillId() {
+        looked += 1;
+        return `f${at}`;
+      },
+    }));
+    let part = 'first';
+    const heard = vi.fn();
+    const stop = venueRead('f:0xsame:origins', async () => ({ ok: true as const, data: { value, part } }), VENUE_POLL_MS).subscribe(heard);
+    await flush();
+    heard.mockClear();
+    looked = 0;
+    part = 'second';
+    await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS + 1_000)));
+    expect(heard).toHaveBeenCalled();
+    expect(looked).toBe(0);
+    stop();
   });
 });
 
