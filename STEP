@@ -1,9 +1,3 @@
-print(await t.long('ETH',100,{limit:1500}));
-print(await t.long('ETH',100,{limit:1520}));
-print(await t.long('BTC',100,{limit:47000}));
-await page.getByRole('button',{name:'Desk',exact:true}).click().catch(e=>print(e.message.slice(0,200)));
-await page.waitForTimeout(5000);
-await page.getByRole('tab',{name:/Open orders/}).click();
-await page.waitForTimeout(1500);
-print(await page.locator('table').last().ariaSnapshot());
-await t.snap('desk-three-orders');
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+print(await page.locator('body').ariaSnapshot().then(s=>s.slice(0,1500)));
+await t.snap('after-orders');
