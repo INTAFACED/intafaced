@@ -1,329 +1,311 @@
-const { spawnSync } = await import('node:child_process');
-const { X509Certificate, createHash } = await import('node:crypto');
+// Matched SAME-RUNNER Three-Way A (4d6aaa7d01) vs B (62c5b8b0b5) vs C (HEAD) Mission #4 benchmark.
+// Tests BOTH:
+//   (1) VALID MATCHED heavy account: 10,000 fills forming 5,000 real buy->sell round trips within each of 10 markets + 1,000 waiting open orders.
+//   (2) Legacy comparability stress fixture (original bench47.js 5 open-only / 5 close-only markets) on B vs C.
+// Uses exact time.mjs EventTiming (`event` durationThreshold 16) for press response + longtask/frame probes.
 const fs = await import('node:fs');
-const http2 = await import('node:http2');
+const os = await import('node:os');
 const path = await import('node:path');
+const { spawnSync } = await import('node:child_process');
 const { pathToFileURL } = await import('node:url');
-const zlib = await import('node:zlib');
-
-const B_SHA = '62c5b8b0b5b0341424c89467bd19e421c95c89fb';
-const REPO_URL = 'https://github.com/INTAFACED/intafaced.git';
-const TMP_BUILD = process.env.RUNNER_TEMP || '/var/tmp';
-const DIST_P = path.join(TMP_BUILD, 'dist-P');
-const DIST_B = path.join(TMP_BUILD, 'dist-B');
-
-function sh(cmd, args, opts = {}) {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 120_000, ...opts });
-  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}):\n${(r.stderr || r.stdout || '').slice(-1500)}`);
-  return r.stdout;
-}
-
-const cleanEnv = { ...process.env };
-delete cleanEnv.LOCAL_STACK_FAST_FRONT;
-delete cleanEnv.VITE_LOCAL_TEST;
-delete cleanEnv.INTAFACED_LOCAL_STACK_BUILD;
-
-const cpuModel = fs.readFileSync('/proc/cpuinfo', 'utf8').match(/^model name\s*:\s*(.+)$/m)?.[1]?.trim() ?? 'unknown';
-const headSha = sh('git', ['rev-parse', 'HEAD']).trim();
-print('CPU:', cpuModel, 'HEAD(P):', headSha.slice(0, 10));
-
-// Build P
-sh('pnpm', ['--filter', '@intafaced/customer', 'build'], { env: cleanEnv });
-fs.rmSync(DIST_P, { recursive: true, force: true });
-fs.cpSync('apps/customer/dist', DIST_P, { recursive: true });
-
-// Build B
-sh('git', ['fetch', '-q', '--depth=1', REPO_URL, B_SHA]);
-sh('git', ['checkout', '-q', '-f', 'FETCH_HEAD', '--', 'apps/customer', 'packages/ui']);
-sh('pnpm', ['--filter', '@intafaced/customer', 'build'], { env: cleanEnv });
-fs.rmSync(DIST_B, { recursive: true, force: true });
-fs.cpSync('apps/customer/dist', DIST_B, { recursive: true });
-sh('git', ['checkout', '-q', '-f', 'HEAD', '--', 'apps/customer', 'packages/ui']);
-
 const { chromium } = await import('@playwright/test');
-const { livePrices, openBrowser, readRecording, questionsOf, fresh } = await import(pathToFileURL(path.resolve('apps/customer/speed/replay.mjs')).href);
-const { SCREENS, SIZES } = await import(pathToFileURL(path.resolve('apps/customer/speed/screens.mjs')).href);
-const { keepOlderFiles, olderFiles } = await import(pathToFileURL(path.resolve('tooling/scripts/older-files.mjs')).href);
-const { encodedFiles, hasAtHand, nextVersions } = await import(pathToFileURL(path.resolve('tooling/scripts/static-encoding.mjs')).href);
-const recording = readRecording(path.resolve('apps/customer/speed/recording.txt'));
+const { believes, openBrowser, readRecording, replay } = await import(pathToFileURL(path.resolve('apps/customer/speed/replay.mjs')).href);
+const { press, SIZES } = await import(pathToFileURL(path.resolve('apps/customer/speed/screens.mjs')).href);
 
-const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
-const stat = (arr) => arr.length ? { med: Math.round(med(arr)), min: Math.round(Math.min(...arr)), max: Math.round(Math.max(...arr)), raw: arr.map(Math.round) } : null;
+const outDir = kit.here.out;
+const shaC = kit.here.sha;
+const shaB = '62c5b8b0b5b0341424c89467bd19e421c95c89fb';
+const shaA = '4d6aaa7d016a01bfde6f32490663e543bbb3e991';
+const cpu = os.cpus()[0]?.model ?? 'unknown';
+const dist = path.resolve('apps/customer/dist');
+print(`ABC_M4_HOST C=${shaC.slice(0, 10)} B=${shaB.slice(0, 10)} A=${shaA.slice(0, 10)} cpu="${cpu}" cores=${os.cpus().length}`);
 
-function unlit() {
-  for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
-    if (kind)
-      for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
-}
-function watch(words) {
-  const all = words.map((one) => new RegExp(one));
-  let changed = true;
-  new MutationObserver(() => (changed = true)).observe(document, { childList: true, characterData: true, attributes: true, subtree: true });
-  const look = () => {
-    const text = changed ? (document.body?.innerText ?? '') : '';
-    if (changed && !window.__stands && all.every((one) => one.test(text))) window.__stands = performance.now();
-    if (changed && window.__stands && !/Loading|Opening/.test(text)) window.__there = performance.now();
-    else requestAnimationFrame(look);
-    changed = false;
-  };
-  requestAnimationFrame(look);
+function runSync(cmd, args) {
+  const r = spawnSync(cmd, args, { stdio: 'pipe', encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}): ${(r.stderr || '').slice(-500)}`);
 }
 
-const kf = path.join(TMP_BUILD, 'tls-k.pem');
-const cf = path.join(TMP_BUILD, 'tls-c.pem');
-sh('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', kf, '-out', cf, '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost']);
-const ownKey = {
-  cert: fs.readFileSync(cf, 'utf8'),
-  key: fs.readFileSync(kf, 'utf8'),
-  spki: createHash('sha256').update(new X509Certificate(fs.readFileSync(cf, 'utf8')).publicKey.export({ type: 'spki', format: 'der' })).digest('base64'),
-};
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
-
-async function startDeltaServer({ initialDist, olderDir, enableDelta }) {
-  let activeDist = initialDist;
-  const encoder = encodedFiles();
-  const older = olderFiles(olderDir);
-  const stats = { requests: [] };
-  const answerTo = (part) => recording.answers[part] ?? { status: 404, body: { error: { code: 'not_recorded' } } };
-
-  const server = http2.createSecureServer({ key: ownKey.key, cert: ownKey.cert, allowHTTP1: true }, (req, res) => {
-    const url = new URL(req.url, 'http://x');
-    const chunks = [];
-    req.on('data', (c) => chunks.push(c));
-    req.on('end', async () => {
-      try {
-        if (/^\/(api|__test-wallet-provider)\//.test(url.pathname)) {
-          const { how, parts } = questionsOf(req.method, req.url, Buffer.concat(chunks).toString());
-          setTimeout(() => {
-            if (res.destroyed || res.writableEnded) return;
-            const all = parts.map(answerTo);
-            const bodies = all.map((o) => (o.at ? fresh(o.body, o.at, Date.now()) : o.body));
-            const body = how === 'together' ? { answers: all.map((o, i) => ({ status: o.status, body: bodies[i] })) } : how === 'batch' ? bodies : bodies[0];
-            const status = how === 'together' ? 200 : how === 'batch' ? (new Set(all.map((x) => x.status)).size > 1 ? 207 : all[0].status) : all[0].status;
-            const raw = Buffer.from(JSON.stringify(body));
-            const br = zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } });
-            stats.requests.push({ kind: 'api', path: url.pathname, wire: br.length, raw: raw.length, enc: 'br' });
-            res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-encoding': 'br', 'content-length': br.length });
-            res.end(br);
-          }, 40);
-          return;
-        }
-        const rel = url.pathname === '/' ? '/index.html' : url.pathname;
-        let file = path.join(activeDist, rel.slice(1));
-        if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-          const oldPath = rel.startsWith('/assets/') ? older.file(rel.slice('/assets/'.length)) : null;
-          if (oldPath) file = oldPath;
-          else if (!path.extname(rel)) file = path.join(activeDist, 'index.html');
-          else return void res.writeHead(404).end();
-        }
-        const ext = path.extname(file);
-        const ae = String(req.headers['accept-encoding'] ?? '');
-        const whole = await encoder.read(file, ae);
-        let body = whole.body;
-        let enc = whole.encoding;
-        let isDelta = false;
-        const print = enableDelta ? hasAtHand(req.headers) : null;
-        if (print && (ext === '.js' || ext === '.css')) {
-          const diff = await encoder.difference(file, print, older.body, whole.body);
-          if (diff) { body = diff; enc = 'dcz'; isDelta = true; }
-        }
-        const lasting = /^\/(assets|coins|brand|voice)\//.test(rel);
-        const dict = enableDelta ? nextVersions(rel) : null;
-        const hdrs = {
-          'content-type': TYPES[ext] ?? 'application/octet-stream',
-          'content-length': body.length,
-          'cache-control': isDelta ? 'private, max-age=31536000, immutable' : lasting ? 'public, max-age=31536000, immutable' : 'no-store',
-          ...(enc ? { 'content-encoding': enc } : {}),
-          ...(dict ? { 'use-as-dictionary': dict } : {}),
-          ...(whole.vary || dict ? { vary: [whole.vary && 'Accept-Encoding', dict && 'Available-Dictionary'].filter(Boolean).join(', ') } : {}),
-        };
-        stats.requests.push({ kind: 'file', path: rel, wire: body.length, enc: enc || 'plain', delta: isDelta });
-        if (!res.destroyed && !res.writableEnded) {
-          res.writeHead(200, hdrs);
-          res.end(body);
-        }
-      } catch {
-        if (!res.destroyed && !res.writableEnded) res.writeHead(500).end();
-      }
-    });
-  });
-  const sessions = new Set();
-  server.on('session', (s) => sessions.add(s.on('close', () => sessions.delete(s))));
-  await new Promise((up) => server.listen(0, '127.0.0.1', up));
-  return {
-    origin: `https://localhost:${server.address().port}`,
-    stats,
-    swap(nextDist) { activeDist = nextDist; },
-    close: () =>
-      new Promise((done) => {
-        const t = setTimeout(done, 250);
-        server.close(() => { clearTimeout(t); done(); });
-        for (const s of sessions) try { s.destroy(); } catch {}
-        try { server.closeAllConnections?.(); } catch {}
-      }),
-  };
+const distC = '/tmp/abc4-dist-C';
+const distB = '/tmp/abc4-dist-B';
+const distA = '/tmp/abc4-dist-A';
+for (const d of [distC, distB, distA]) fs.rmSync(d, { recursive: true, force: true });
+fs.cpSync(dist, distC, { recursive: true });
+for (const [label, sha, target] of [['B', shaB, distB], ['A', shaA, distA]]) {
+  const t0 = Date.now();
+  runSync('git', ['fetch', '--depth=1', 'origin', sha]);
+  runSync('git', ['checkout', '-f', sha]);
+  runSync('pnpm', ['--filter', '@intafaced/customer', 'build']);
+  fs.cpSync(dist, target, { recursive: true });
+  print(`Built ${label} (${sha.slice(0, 10)}) in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 }
 
-const olderDirBP = path.join(TMP_BUILD, 'older-files-BP');
-fs.rmSync(olderDirBP, { recursive: true, force: true });
-keepOlderFiles(olderDirBP, DIST_B, DIST_P);
+function buildHeavyRecording(validRoundTrips) {
+  const rec = readRecording();
+  const baseAt = rec.at;
+  const markets = [
+    ['BTC-PERP', 49300, '0.02'],
+    ['ETH-PERP', 1580, '0.5'],
+    ['SOL-PERP', 60.2, '8'],
+    ['HYPE-PERP', 24.5, '6'],
+    ['XRP-PERP', 2.15, '120'],
+    ['S-PERP', 0.55, '200'],
+    ['NEAR-PERP', 4.1, '50'],
+    ['TAO-PERP', 380, '0.4'],
+    ['ZEC-PERP', 48, '4'],
+    ['ARB-PERP', 0.72, '150'],
+  ];
 
-async function measureOne({ size, screenName, line, slow, dark, startDist, nextDist, enableDelta, clickSpec }) {
-  const screen = SCREENS[size].find((s) => s.name === screenName);
-  const srv = await startDeltaServer({ initialDist: startDist, olderDir: olderDirBP, enableDelta });
-  const browser = await openBrowser(chromium, { args: [`--ignore-certificate-errors-spki-list=${ownKey.spki}`] });
-  try {
-    const storageState = { cookies: [], origins: [{ origin: srv.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
-    const context = await browser.newContext({ ...SIZES[size], baseURL: srv.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
-    const page = await context.newPage();
-    const prices = livePrices(page, recording, Date.now);
-    await prices.ready;
-    const cdp = await context.newCDPSession(page);
-    await cdp.send('Network.enable');
-    if (dark) await page.addInitScript(unlit);
-    await page.addInitScript(watch, screen.stands.map((r) => r.source));
-
-    await page.goto(screen.path, { waitUntil: 'commit' });
-    await page.waitForFunction(() => window.__stands, undefined, { timeout: 25_000 });
-    await page.waitForTimeout(4_600);
-    await page.evaluate(() => {
-      try {
-        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
-        document.dispatchEvent(new Event('visibilitychange'));
-      } catch {}
-    });
-    const picKeySuffix = screenName === 'desk' ? '.last-picture' : '.home-picture';
-    const picSaved = await page.waitForFunction(
-      (sfx) => Object.keys(localStorage).some((k) => k.endsWith(sfx)),
-      picKeySuffix,
-      { timeout: 6_000 },
-    ).then(() => true, () => false);
-
-    let targetCoords = null;
-    if (clickSpec) {
-      const loc = page.getByRole(clickSpec.role, { name: clickSpec.name, exact: typeof clickSpec.name === 'string' }).first();
-      const box = await loc.boundingBox().catch(() => null);
-      if (box) targetCoords = { x: box.x + Math.min(box.width / 2, 40), y: box.y + box.height / 2 };
+  const fillsKey = Object.keys(rec.answers).find((k) => k.startsWith('GET /api/v1/venue/fills?'));
+  if (fillsKey) {
+    const template = rec.answers[fillsKey];
+    const fills = [];
+    const spanMs = 30 * 24 * 3600 * 1000; // 30 days so all 5,000 trades land inside the 5-week Activity calendar
+    for (let i = 0; i < 10_000; i++) {
+      // validRoundTrips: consecutive pairs (2k, 2k+1) share the SAME market: 2k opens 0 -> amt, 2k+1 closes amt -> 0
+      const mIdx = validRoundTrips ? Math.floor(i / 2) % markets.length : i % markets.length;
+      const [symbol, basePx, amt] = markets[mIdx];
+      const isClose = i % 2 === 1;
+      const t = baseAt - spanMs + Math.floor((i / 10_000) * (spanMs - 60_000));
+      const px = (basePx * (1 + (((i * 37) % 100) - 50) * 0.0004)).toFixed(basePx < 10 ? 4 : 2);
+      const pnl = isClose ? ((((i * 19) % 200) - 95) * 0.35).toFixed(4) : null;
+      fills.push({
+        fillId: `heavy:${validRoundTrips ? 'rt' : 'leg'}:${i + 1}`,
+        venueClientOrderId: `0x30000000000000000000000000${String(i + 1).padStart(6, '0')}`,
+        symbol,
+        side: isClose ? 'sell' : 'buy',
+        price: px,
+        amount: amt,
+        role: i % 3 === 0 ? 'maker' : 'taker',
+        venueFee: '0.125000',
+        builderFee: '0.015000',
+        feeAsset: 'USDC',
+        realisedPnl: pnl,
+        filledAt: new Date(t).toISOString(),
+        positionBefore: isClose ? amt : '0',
+        origin: isClose && i % 7 === 0 ? 'stop' : 'user',
+      });
     }
-
-    await page.goto('about:blank');
-    if (nextDist) srv.swap(nextDist);
-    srv.stats.requests.length = 0;
-
-    const [speed, latency] = line;
-    await cdp.send('Network.emulateNetworkConditions', {
-      offline: false,
-      latency,
-      downloadThroughput: (speed * 1e6) / 8,
-      uploadThroughput: (speed * 1e6) / 16,
-    });
-    if (slow > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
-
-    await page.goto(screen.path, { waitUntil: 'commit' });
-
-    const getMarks = () => page.evaluate(() => {
-      const marks = performance.getEntriesByType('mark');
-      const last = marks.find((m) => /-last$/.test(m.name));
-      const over = marks.find((m) => /-last-over$/.test(m.name));
-      return { picAt: last ? last.startTime : null, picGoneAt: over ? over.startTime : null };
-    });
-
-    let clickResult = null;
-    if (clickSpec && targetCoords) {
-      await page.waitForFunction(() => performance.getEntriesByType('mark').some((m) => /-last$/.test(m.name)) || window.__stands, undefined, { timeout: 20_000 });
-      const { picAt } = await getMarks();
-      if (picAt !== null) await page.waitForTimeout(80);
-      const clickAt = await page.evaluate(() => performance.now());
-      if (size === 'phone') await page.touchscreen.tap(targetCoords.x, targetCoords.y);
-      else await page.mouse.click(targetCoords.x, targetCoords.y);
-      const landed = await page.waitForFunction(
-        (rx) => new RegExp(rx, 'i').test(document.body?.innerText ?? ''),
-        clickSpec.expect.source,
-        { timeout: 5_000 },
-      ).then(() => true, () => false);
-      const landedAt = landed ? await page.evaluate(() => performance.now()) : null;
-      clickResult = {
-        picSaved,
-        picAt: picAt !== null ? Math.round(picAt) : null,
-        clickAt: Math.round(clickAt),
-        landed,
-        landedAt: landedAt !== null ? Math.round(landedAt) : null,
-        clickToLand: landedAt !== null ? Math.round(landedAt - clickAt) : null,
-      };
-    } else {
-      await page.waitForFunction(() => window.__stands, undefined, { timeout: 25_000 });
-      await page.waitForFunction(() => {
-        const ms = performance.getEntriesByType('mark');
-        const hasLast = ms.some((m) => /-last$/.test(m.name));
-        const hasOver = ms.some((m) => /-last-over$/.test(m.name));
-        return !hasLast || hasOver;
-      }, undefined, { timeout: 4_000 }).catch(() => {});
-    }
-
-    const stands = await page.evaluate(() => window.__stands ?? null);
-    const marks = await getMarks();
-    const files = srv.stats.requests.filter((r) => r.kind === 'file');
-    const apis = srv.stats.requests.filter((r) => r.kind === 'api');
-    return {
-      picSaved,
-      stands,
-      picAt: marks.picAt,
-      picGoneAt: marks.picGoneAt,
-      holdMs: marks.picGoneAt && stands ? Math.round(marks.picGoneAt - stands) : null,
-      fileCount: files.length,
-      deltaCount: files.filter((f) => f.delta).length,
-      fileWireKB: Math.round(files.reduce((s, f) => s + f.wire, 0) / 102.4) / 10,
-      apiCount: apis.length,
-      apiWireKB: Math.round(apis.reduce((s, f) => s + f.wire, 0) / 102.4) / 10,
-      clickResult,
-    };
-  } finally {
-    await browser.close().catch(() => {});
-    await srv.close().catch(() => {});
+    template.body = { ...template.body, value: fills };
   }
+
+  const openKey = Object.keys(rec.answers).find((k) => k.startsWith('GET /api/v1/venue/orders/open?'));
+  if (openKey) {
+    const template = rec.answers[openKey];
+    const orders = [];
+    for (let i = 0; i < 1_000; i++) {
+      const [symbol, basePx, amt] = markets[i % markets.length];
+      const isStop = i % 3 === 0;
+      const isTp = i % 3 === 1;
+      const side = isStop || isTp ? 'sell' : i % 2 === 0 ? 'buy' : 'sell';
+      const factor = side === 'buy' ? 0.85 - (i % 50) * 0.002 : 1.05 + (i % 50) * 0.002;
+      const px = (basePx * factor).toFixed(basePx < 10 ? 4 : 2);
+      orders.push({
+        venueOrderId: `heavy-ord-1-${i + 1}`,
+        venueClientOrderId: `0x40000000000000000000000000${String(i + 1).padStart(6, '0')}`,
+        symbol,
+        side,
+        type: isStop || isTp ? 'market' : 'limit',
+        timeInForce: isStop || isTp ? 'IOC' : 'GTC',
+        price: px,
+        amount: amt,
+        filled: '0',
+        remaining: amt,
+        averagePrice: null,
+        status: 'open',
+        locked: isStop || isTp ? '0' : '5.00',
+        lockedAsset: 'USDC',
+        reduceOnly: isStop || isTp,
+        cancelReason: null,
+        origin: isStop ? 'stop' : isTp ? 'take_profit' : 'user',
+        originRef: null,
+        trigger: isStop || isTp ? { price: px, source: 'mark', role: isStop ? 'stop_loss' : 'take_profit', state: 'waiting', triggeredAt: null, failure: null } : null,
+        parentClientOrderId: null,
+        label: null,
+      });
+    }
+    template.body = { ...template.body, value: orders };
+  }
+  return rec;
 }
 
-const results = { cpuModel, headSha, B_SHA, returns: {}, clicks: {} };
-for (const [label, cfg] of [
-  ['laptop_home_cached_B', { size: 'laptop', screenName: 'home', line: [50, 20], slow: 1, dark: false, startDist: DIST_B, nextDist: null, enableDelta: false }],
-  ['laptop_home_cached_P', { size: 'laptop', screenName: 'home', line: [50, 20], slow: 1, dark: false, startDist: DIST_P, nextDist: null, enableDelta: false }],
-  ['laptop_desk_cached_B', { size: 'laptop', screenName: 'desk', line: [50, 20], slow: 1, dark: false, startDist: DIST_B, nextDist: null, enableDelta: false }],
-  ['laptop_desk_cached_P', { size: 'laptop', screenName: 'desk', line: [50, 20], slow: 1, dark: false, startDist: DIST_P, nextDist: null, enableDelta: false }],
-  ['phone_home_cached_B', { size: 'phone', screenName: 'home', line: [10, 90], slow: 3, dark: true, startDist: DIST_B, nextDist: null, enableDelta: false }],
-  ['phone_home_cached_P', { size: 'phone', screenName: 'home', line: [10, 90], slow: 3, dark: true, startDist: DIST_P, nextDist: null, enableDelta: false }],
-  ['laptop_home_update_B_to_P_delta', { size: 'laptop', screenName: 'home', line: [10, 90], slow: 1, dark: false, startDist: DIST_B, nextDist: DIST_P, enableDelta: true }],
-  ['phone_home_update_B_to_P_delta', { size: 'phone', screenName: 'home', line: [10, 90], slow: 3, dark: true, startDist: DIST_B, nextDist: DIST_P, enableDelta: true }],
-]) {
-  const runs = [];
-  for (let i = 0; i < 3; i++) runs.push(await measureOne(cfg));
-  results.returns[label] = {
-    picSaved: runs.filter((r) => r.picSaved).length,
-    stands: stat(runs.map((r) => r.stands).filter(Boolean)),
-    picAt: stat(runs.map((r) => r.picAt).filter(Boolean)),
-    picGoneAt: stat(runs.map((r) => r.picGoneAt).filter(Boolean)),
-    holdMs: stat(runs.map((r) => r.holdMs).filter((v) => v !== null)),
-    fileCount: med(runs.map((r) => r.fileCount)),
-    deltaCount: med(runs.map((r) => r.deltaCount)),
-    fileWireKB: med(runs.map((r) => r.fileWireKB)),
-    apiCount: med(runs.map((r) => r.apiCount)),
-    apiWireKB: med(runs.map((r) => r.apiWireKB)),
+function initProbe() {
+  for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
+    if (kind) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
+  const p = (window.__m4 = { active: false, last: 0, maxFrame: 0, longTasks: [], at: null, answered: 0, rafAfter: null, changed: [] });
+  const loop = (now) => {
+    if (p.active && p.last > 0) p.maxFrame = Math.max(p.maxFrame, now - p.last);
+    if (p.at !== null && p.rafAfter === null && now >= p.at) p.rafAfter = now - p.at;
+    p.last = now;
+    requestAnimationFrame(loop);
   };
-  const x = results.returns[label];
-  print(`RETURN ${label}: saved=${x.picSaved}/3 stands=${x.stands?.med ?? '-'}ms pic=${x.picAt?.med ?? '-'}->${x.picGoneAt?.med ?? '-'}ms (hold=${x.holdMs?.med ?? '-'}ms) files=${x.fileCount}(dcz=${x.deltaCount}) apis=${x.apiCount} wire=${x.fileWireKB}kB+${x.apiWireKB}kB`);
+  requestAnimationFrame(loop);
+  for (const kind of ['pointerdown', 'keydown'])
+    addEventListener(kind, (e) => { if (p.active && p.at === null) p.at = e.timeStamp; }, true);
+  try {
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) if (p.active && p.at !== null && e.startTime >= p.at) p.answered = Math.max(p.answered, e.duration);
+    }).observe({ type: 'event', durationThreshold: 16 });
+  } catch {}
+  try {
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) if (p.active) p.longTasks.push(Math.round(e.duration));
+    }).observe({ type: 'longtask' });
+  } catch {}
+  new MutationObserver(() => { if (p.active && p.at !== null) p.changed.push(performance.now()); }).observe(document, { childList: true, characterData: true, subtree: true });
 }
 
-for (const [label, cfg] of [
-  ['laptop_home_click_markets_B', { size: 'laptop', screenName: 'home', line: [40, 40], slow: 1, dark: false, startDist: DIST_B, nextDist: null, enableDelta: false, clickSpec: { role: 'tab', name: 'Markets', expect: /Indexes/ } }],
-  ['laptop_home_click_markets_P', { size: 'laptop', screenName: 'home', line: [40, 40], slow: 1, dark: false, startDist: DIST_P, nextDist: null, enableDelta: false, clickSpec: { role: 'tab', name: 'Markets', expect: /Indexes/ } }],
-  ['phone_home_click_markets_B', { size: 'phone', screenName: 'home', line: [10, 90], slow: 3, dark: true, startDist: DIST_B, nextDist: null, enableDelta: false, clickSpec: { role: 'button', name: 'Markets', expect: /Most traded/ } }],
-  ['phone_home_click_markets_P', { size: 'phone', screenName: 'home', line: [10, 90], slow: 3, dark: true, startDist: DIST_P, nextDist: null, enableDelta: false, clickSpec: { role: 'button', name: 'Markets', expect: /Most traded/ } }],
-  ['laptop_desk_click_eth_P', { size: 'laptop', screenName: 'desk', line: [50, 20], slow: 1, dark: false, startDist: DIST_P, nextDist: null, enableDelta: false, clickSpec: { role: 'button', name: /ETH/, expect: /ETH-PERP/ } }],
-]) {
-  const runs = [];
-  for (let i = 0; i < 3; i++) runs.push((await measureOne(cfg)).clickResult);
-  results.clicks[label] = runs;
-  print(`CLICK ${label}: ${runs.filter((r) => r?.landed).length}/3 | ${JSON.stringify(runs)}`);
+const recValid = buildHeavyRecording(true);
+const recLegacy = buildHeavyRecording(false);
+const browser = await openBrowser(chromium, { args: believes() });
+
+async function measureHeavy(distDir, recObj, label) {
+  const out = {};
+  const server = await replay({ dist: distDir, recording: recObj, now: Date.now, wait: 10 });
+  const storageState = { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
+  try {
+    // 1. Laptop Desk (10k fills + 1k orders)
+    {
+      const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+      const page = await ctx.newPage();
+      const cdp = await ctx.newCDPSession(page);
+      await cdp.send('Performance.enable');
+      await page.addInitScript(initProbe);
+
+      const m0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+      await page.goto('/trade/futures', { waitUntil: 'commit' });
+      await page.evaluate(() => Object.assign(window.__m4, { active: true, last: 0, maxFrame: 0, longTasks: [] }));
+      await page.waitForSelector('.summit .panel', { timeout: 25_000 });
+      await page.waitForTimeout(1800);
+      const m1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+      const d = await page.evaluate(() => window.__m4);
+      out.deskLoad = {
+        cpuMs: Math.round((m1.TaskDuration - m0.TaskDuration) * 1000),
+        frameMs: Math.round(d.maxFrame),
+        ltMaxMs: d.longTasks.length ? Math.max(...d.longTasks) : 0,
+        ltSumMs: d.longTasks.reduce((a, b) => a + b, 0),
+        nodes: Math.round(m1.Nodes),
+      };
+
+      const act = async (name, step) => {
+        await page.waitForTimeout(200);
+        const a0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+        await page.evaluate(() => Object.assign(window.__m4, { active: true, last: 0, maxFrame: 0, longTasks: [], at: null, answered: 0, rafAfter: null, changed: [] }));
+        await press(page, step, 'laptop');
+        await page.waitForTimeout(700);
+        const a1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+        const p = await page.evaluate(() => window.__m4);
+        const respMs = p.answered > 0 ? Math.round(p.answered) : Math.round(p.rafAfter ?? 0);
+        out[name] = {
+          respMs,
+          cpuMs: Math.round((a1.TaskDuration - a0.TaskDuration) * 1000),
+          frameMs: Math.round(p.maxFrame),
+          ltMaxMs: p.longTasks.length ? Math.max(...p.longTasks) : 0,
+          ltSumMs: p.longTasks.reduce((a, b) => a + b, 0),
+          nodes: Math.round(a1.Nodes),
+        };
+      };
+
+      await act('deskOpenOrders', ['Open orders', { role: 'tab', name: /^Open orders/ }]);
+      await act('deskHistory', ['History', { role: 'tab', name: /^History/ }]);
+      await act('deskPositions', ['Positions', { role: 'tab', name: /^Positions/ }]);
+      await act('deskSwitchEth', ['ETH', { role: 'button', name: /^ETH\s+1,5/ }]);
+      await act('deskSwitchBtc', ['BTC', { role: 'button', name: /^BTC\s+4/ }]);
+      await act('deskType50', ['an amount', { fill: { role: 'textbox', name: /./, within: 'form' }, text: '50' }]);
+      await ctx.close();
+    }
+
+    // 2. Laptop Activity cold load (10k fills)
+    {
+      const ctx = await browser.newContext({ ...SIZES.laptop, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+      const page = await ctx.newPage();
+      const cdp = await ctx.newCDPSession(page);
+      await cdp.send('Performance.enable');
+      await page.addInitScript(initProbe);
+      const m0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+      await page.goto('/activity', { waitUntil: 'commit' });
+      await page.evaluate(() => Object.assign(window.__m4, { active: true, last: 0, maxFrame: 0, longTasks: [] }));
+      await page.waitForTimeout(2400);
+      const m1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+      const d = await page.evaluate(() => window.__m4);
+      out.laptopActivityLoad = {
+        cpuMs: Math.round((m1.TaskDuration - m0.TaskDuration) * 1000),
+        layoutMs: Math.round((m1.LayoutDuration - m0.LayoutDuration) * 1000),
+        frameMs: Math.round(d.maxFrame),
+        ltMaxMs: d.longTasks.length ? Math.max(...d.longTasks) : 0,
+        ltSumMs: d.longTasks.reduce((a, b) => a + b, 0),
+        nodes: Math.round(m1.Nodes),
+      };
+      await ctx.close();
+    }
+
+    // 3. Phone Activity cold load (10k fills)
+    {
+      const ctx = await browser.newContext({ ...SIZES.phone, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+      const page = await ctx.newPage();
+      const cdp = await ctx.newCDPSession(page);
+      await cdp.send('Performance.enable');
+      await page.addInitScript(initProbe);
+      const m0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+      await page.goto('/activity', { waitUntil: 'commit' });
+      await page.evaluate(() => Object.assign(window.__m4, { active: true, last: 0, maxFrame: 0, longTasks: [] }));
+      await page.waitForTimeout(2400);
+      const m1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+      const d = await page.evaluate(() => window.__m4);
+      out.phoneActivityLoad = {
+        cpuMs: Math.round((m1.TaskDuration - m0.TaskDuration) * 1000),
+        layoutMs: Math.round((m1.LayoutDuration - m0.LayoutDuration) * 1000),
+        frameMs: Math.round(d.maxFrame),
+        ltMaxMs: d.longTasks.length ? Math.max(...d.longTasks) : 0,
+        ltSumMs: d.longTasks.reduce((a, b) => a + b, 0),
+        nodes: Math.round(m1.Nodes),
+      };
+      await ctx.close();
+    }
+  } finally {
+    await server.close();
+  }
+  print(`[${label}] ${JSON.stringify(out)}`);
+  return out;
 }
 
-fs.writeFileSync('/tmp/proto1-return.json', JSON.stringify(results, null, 2));
-print('DONE bench-proto1-return');
+const medObj = (runs) => {
+  const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+  const keys = Object.keys(runs[0]);
+  const res = {};
+  for (const k of keys) {
+    res[k] = {};
+    for (const field of Object.keys(runs[0][k])) res[k][field] = med(runs.map((r) => r[k][field]));
+  }
+  return res;
+};
+
+// 3 interleaved runs on VALID 5,000-round-trip heavy fixture across A, B, C
+const validRuns = { A: [], B: [], C: [] };
+const dirs = { A: distA, B: distB, C: distC };
+const orders = [['A', 'B', 'C'], ['B', 'C', 'A'], ['C', 'A', 'B']];
+for (let r = 0; r < 3; r++) {
+  for (const tag of orders[r]) validRuns[tag].push(await measureHeavy(dirs[tag], recValid, `VALID-r${r + 1}-${tag}`));
+}
+
+// 1 comparability run on legacy stress fixture (B vs C)
+const legacy = {
+  B: await measureHeavy(distB, recLegacy, 'LEGACY-B'),
+  C: await measureHeavy(distC, recLegacy, 'LEGACY-C'),
+};
+
+await browser.close();
+
+const summary = {
+  cpu,
+  shas: { A: shaA, B: shaB, C: shaC },
+  validMedian: { A: medObj(validRuns.A), B: medObj(validRuns.B), C: medObj(validRuns.C) },
+  legacy,
+};
+print('\n=== MATCHED SAME-RUNNER THREE-WAY MISSION #4 (VALID 5,000 ROUND-TRIP / 10k FILLS + 1k ORDERS, MEDIAN OF 3) ===');
+for (const op of Object.keys(summary.validMedian.C)) {
+  const a = summary.validMedian.A[op], b = summary.validMedian.B[op], c = summary.validMedian.C[op];
+  print(`  ${op.padEnd(20)} A: cpu=${a.cpuMs} ltMax=${a.ltMaxMs} frame=${a.frameMs} nodes=${a.nodes}${a.respMs !== undefined ? ` resp=${a.respMs}` : ''} | B: cpu=${b.cpuMs} ltMax=${b.ltMaxMs} frame=${b.frameMs} nodes=${b.nodes}${b.respMs !== undefined ? ` resp=${b.respMs}` : ''} | C: cpu=${c.cpuMs} ltMax=${c.ltMaxMs} frame=${c.frameMs} nodes=${c.nodes}${c.respMs !== undefined ? ` resp=${c.respMs}` : ''}`);
+}
+
+fs.writeFileSync(path.join(outDir, 'abc-m4.json'), JSON.stringify({ summary, validRuns }, null, 2));
+print('DONE abc-m4.json');
