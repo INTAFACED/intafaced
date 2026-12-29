@@ -7,7 +7,7 @@ for (const size of ['laptop','phone']) {
   await p.goto(origin + '/'); await p.waitForTimeout(5000);
   const text = async () => (await p.locator('body').innerText()).replace(/\s+/g,' ');
   const a = await text();
-  await p.screenshot({ path: `/tmp/look19990/gh/visitor-${size}.png` });
+  await p.bringToFront(); await p.screenshot({ path: `/tmp/look19990/gh/visitor-${size}.png`, timeout: 60000 }).catch(e=>print('shot failed', String(e).slice(0,80)));
   print(size, 'url', new URL(p.url()).pathname, 'first5s', seen.slice(), 'TEXT', a.slice(0,500));
   await p.waitForTimeout(40000);
   const b = await text();
