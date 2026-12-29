@@ -1,11 +1,21 @@
-const form = () => page.getByRole('form', { name: /^Order for /}).filter({visible:true});
-const read = async (tag) => print(tag, (await form().innerText()).replace(/\s+/g,' ').split('Available')[0], '| size box:', await form().getByRole('textbox',{name:'Size'}).inputValue());
-await page.goto(page.url().replace(/\/money.*$/,'/trade/futures?symbol=BTC-PERP').replace(/\/trade\/futures.*$/,'/trade/futures?symbol=BTC-PERP'));
-await form().waitFor(); await page.waitForTimeout(5000);
-await read('desk before money leaves:');
-print(await t.out(2100));
-await page.getByRole('tab',{name:'Markets'}).click();
-await page.getByRole('button',{name:'Open the desk'}).filter({visible:true}).first().click();
-await form().waitFor(); await page.waitForTimeout(3000);
-await read('first return:');
-print(await t.snap('19910-first-return-filled'));
+await t.go('/money');
+await page.waitForTimeout(3000);
+const rows = page.getByRole('button',{name:/^(Futures|Spot|Coins)/}).filter({visible:true});
+const all = page.locator('button[aria-expanded]').filter({visible:true});
+print((await all.allInnerTexts()).map(x=>x.replace(/\s+/g,' ')));
+const f = page.getByRole('button',{name:/^Futures/}).filter({visible:true});
+const n = await f.count(); print('futures rows', n);
+const section = f.first().locator('xpath=ancestor::section[1]');
+print((await section.innerText()).replace(/\s+/g,' '));
+for (let i=0;i<n;i++){
+  const b=f.nth(i); await b.scrollIntoViewIfNeeded(); await b.click(); await page.waitForTimeout(600);
+  const text=(await section.innerText());
+  print('ROW',i,'expanded',await b.getAttribute('aria-expanded'), (await b.innerText()).replace(/\s+/g,' '));
+  print(await t.snap('19911-row'+i));
+  globalThis.x=0;
+  const id = await b.getAttribute('aria-controls');
+  const list = id ? page.locator('#'+CSS_ESC(id)) : null;
+  print(await b.evaluate(el=>{ let p=el.parentElement; let s=el.nextElementSibling || p.nextElementSibling; return (s?.textContent||'').slice(0,3000)}));
+  await b.click(); await page.waitForTimeout(300);
+  function CSS_ESC(s){return s.replace(/:/g,'\\:')}
+}
