@@ -1,7 +1,4 @@
-// remove the ETH chart and look at what stays for a moment as a picture
-await page.evaluate(()=>{ window.__f=[]; new MutationObserver(ms=>{ for (const m of ms) for (const n of m.addedNodes) if (n.classList?.contains('went')) window.__f.push({hidden:n.getAttribute('aria-hidden'), inert: !!n.querySelector('[inert]'), names:[...n.querySelectorAll('[aria-label]')].map(e=>e.getAttribute('aria-label')).filter(a=>/chart/i.test(a))}); }).observe(document.body,{subtree:true,childList:true}); });
-print(await page.locator('[data-box="chart2"] [aria-label]').evaluateAll(x=>x.map(e=>e.getAttribute('aria-label'))));
-await page.getByRole('button',{name:'ETH 15m box'}).click(); await page.getByRole('button',{name:'Close Alt W'}).click();
-print('named right after:', await page.getByRole('img',{name:/ETH chart/}).count(), await page.getByRole('figure',{name:/ETH chart/}).count(), await page.getByRole('group',{name:/ETH chart/}).count());
-await page.waitForTimeout(1500);
-print(await page.evaluate(()=>window.__f));
+const tk = page.locator('[data-box="ticket1"]');
+print(await tk.locator('input').evaluateAll(x=>x.map(i=>(i.ariaLabel||i.placeholder||i.name||i.id)+'='+i.value)));
+await t.snap('limit-form');
+print((await tk.innerText()).replace(/\n/g,' | '));
