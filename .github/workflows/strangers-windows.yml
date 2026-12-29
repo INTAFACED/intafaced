@@ -105,7 +105,7 @@ jobs:
           for one in desk:24.1 search:23.4 home:13 markets:12.9 trades:10.2; do
             n=${one%:*}; long=${one#*:}
             ffmpeg -v error -loop 1 -framerate 60 -i "$n.first.webp" -loop 1 -framerate 60 -i "$n.last.webp" -filter_complex \
-              "[0]scale=2080:1224,setsar=1[a];[1]scale=2080:1224,setsar=1[b];[a][b]blend=all_expr='if(lte(X,W*T/$long),B,A)',format=yuv420p" \
+              "[0]scale=2080:1224,setsar=1[a];[1]scale=2080:1224,setsar=1[b];[a][b]overlay=x='-W+W*t/$long':shortest=1,format=yuv420p" \
               -t "$long" -c:v libx264 -profile:v high -preset veryfast -b:v 900k -movflags +faststart "$RUNNER_TEMP/js-build/films/$n.mp4" &
           done
           wait; ls -la "$RUNNER_TEMP/js-build/films"
