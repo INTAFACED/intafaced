@@ -1,7 +1,7 @@
-await t.go('/money');
-print('out:', await t.out(500));
-await page.waitForTimeout(4000);
+globalThis.seenReq = {};
+page.on('response', r => { const u = new URL(r.url()); const k = r.request().method() + ' ' + u.host + u.pathname.replace(/0x[0-9a-fA-F]{8,}/g, '0x…'); globalThis.seenReq[k] = (globalThis.seenReq[k] ?? 0) + 1; });
+await page.waitForTimeout(32000);
 const m = page.getByLabel('Month by month').first();
-print('month:', (await m.innerText().catch(e => 'none ' + e.message)).replace(/\s+/g, ' ').slice(0, 700));
-print('buttons:', (await page.getByRole('button').allInnerTexts()).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 80).join(' | '));
-print(await t.snap('money-after-out'));
+print('month:', (await m.innerText().catch(e => 'none')).replace(/\s+/g, ' ').slice(0, 700));
+print('wallet:', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+print(JSON.stringify(globalThis.seenReq));
