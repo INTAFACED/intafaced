@@ -374,7 +374,7 @@ it.each(['open', 'dismissed'])('keeps the right pages under a sale receipt when 
     money = partial<Money>({
       sale: { look: () => sale, review: async () => ({ id: 'TEST', ask, sale, words: 'TEST', until: Date.now() + 60_000 }), send },
     }),
-    plug = partial<Plug>({ markets: NOT_YET, money }),
+    plug = partial<Plug>({ markets: NOT_YET, who: NOT_YET, money }),
     make = (page: Any): StackSheet => ({ id: ++id, page, out: false, line: null }),
     review = make({ k: 'suresell', ask });
   let stack: readonly StackSheet[] = [review];
