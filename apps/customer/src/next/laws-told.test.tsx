@@ -4565,6 +4565,7 @@ Aave @ phone money → 0.3%
 Aave @ phone place → 0.31 | $46.10 | +3.12%
 Aave @ phone worth → 0.3%
 Add # of margin to your SOL long. The exchange then closes it by force → $50 169.98 167.86
+After reserve @ desk whole → $7,432.10
 Alert · SOL rose to # → 149.50
 All it costs, fees included → $0.05
 All of it now → +$329.61
@@ -4606,6 +4607,7 @@ Available @ desk account → $7,432.10
 Available @ desk holding → $7,011.11
 Available @ desk market → $7,209.04
 Available @ desk sure → $7,432.10 | $7,382.10
+Available @ desk whole → $5,520.10
 Available after @ desk ticket → $7,334.93
 Available now # → $7,432.10
 Avalanche @ asked how → $89.67
@@ -5392,10 +5394,11 @@ const TRUE_CALM = `
 # # won @ asked how → 1, 1 | 2, 1
 # # won @ asked my → 2, 1 | 1, 1 | 1, 0
 # # won @ asked what → 1, 0 | 2, 1
-# BTC @ desk whole → 0.00841
+# BTC @ desk whole → 0.00101 | $50.75
 # BTC @ glass deal → 0.02
 # BTC @ phone deal → 0.02
 # BTC already waiting → 0.02 | 0.0697
+# BTC already waiting @ desk whole → 0.02 | 0.04101
 # BTC at # @ glass stories → 0.01 49,050 | 0.01 50,550
 # BTC at # @ phone home → 0.01 49,050 | 0.01 50,550
 # BTC at # or better → 0.03 49,050
@@ -5452,7 +5455,7 @@ const TRUE_CALM = `
 # if it falls # → $100.50 10%
 # if it only fills at # @ desk a → −$153.59 3,221.7
 # if it only fills at # @ desk ticket → −$1.82 155.87
-# if it only fills at # @ desk whole → −$15.17 48,753
+# if it only fills at # @ desk whole → −$1.83 48,753
 # in fees in the last ~ → −$3.29
 # in funding in the last ~ → $0.00
 # in funding this week → $0.00
@@ -5468,7 +5471,7 @@ const TRUE_CALM = `
 # open trade, # together → 1 +$9.00
 # opened at # @ desk a → −$89.43 3,127.3
 # opened at # @ desk ticket → −$1.06 151.29
-# opened at # @ desk whole → −$8.93 50,251
+# opened at # @ desk whole → −$1.08 50,251
 # to # → 141.07 155.99 | 46,852 51,807 | 2,915.9 3,224.3
 # usual @ phone coin → 1.1× | 0.7×
 # went out → $41.50
@@ -5504,6 +5507,7 @@ Ask @ desk ticket → 151.31
 At auto-close @ desk a → −$110.53
 At auto-close @ desk ticket → −$1.31
 At auto-sell → −$11.04
+At auto-sell @ desk whole → −$1.33
 At auto-sell from now · est. after fees → −$20.65
 At auto-sell · after fees → −$52.00
 At or above @ phone swap → +1.0% | +1% | +2% | +3% | +5%
@@ -5517,13 +5521,14 @@ Auto-close price: # → 3,221.2 | 155.84
 Auto-close set at # → 152.20
 Auto-sell @ phone trade → −2.2%
 Auto-sell covers → 0.00841
+Auto-sell covers @ desk whole → 0.00101
 Auto-sell, a price: # → 2996.7
 Available @ desk account → $4,256.40
 Available @ desk market → $4,186.40
 Available @ desk sure → $4,256.40 | $4,758.61 | $4,081.87 | $4,096.40 | $2,763.12 | $4,031.43
 Available after @ desk a → $21.31
 Available after @ desk ticket → $4,206.46
-Available after @ desk whole → $3,833.55
+Available after @ desk whole → $4,205.61
 Available now # → $4,256.40
 Avalanche @ glass home → +2.15% | 0.8×
 Avalanche @ glass markets → +2.15%
@@ -5792,7 +5797,7 @@ Lost # since ~, past the # limit you set. Closing still works. → $31.45 $25
 Made by your trades since ~ → −$20.63 | 1
 Margin + fee @ desk a → $4,232.76 | $2.33
 Margin + fee @ desk ticket → $49.91 | $0.03
-Margin + fee @ desk whole → $422.61 | $0.24
+Margin + fee @ desk whole → $50.76 | $0.03
 Margin used @ desk account → 19.1%
 Mark @ desk ticket → +5% | 151.30
 Mark @ desk whole → 50,250 | +5% | +$7.99
@@ -6069,7 +6074,7 @@ long @ phone place → +$17.62
 no trade ended @ glass activity → 30 | 1 | 7 | 8 | 9 | 10 | −$42.42
 no trade ended @ glass home → 30 | 1 | 7 | 8 | 9 | 10 | −$42.42 | 11 | 12 | 13
 now → $5,648.23
-of @ desk whole → 0.02841
+of @ desk whole → 0.02101
 of @ glass activity → 2 | −$24.80
 of @ glass home → 1 | −$42.42 | +$17.62
 of what you trade with → −$52.61
@@ -6163,6 +6168,7 @@ Auto-close @ desk ticket → 154.33
 Auto-close @ phone trade → −0.1% | +2.6%
 Auto-close price: # → 3,221.2 | 51,758 | 155.84
 Auto-sell # away → 1% | 2% | 5% | 10%
+Auto-sell @ desk whole → 49,245
 Auto-sell @ phone trade → −2.2%
 Auto-sell, a price: # → 2996.7
 Available @ desk a → $0.00
