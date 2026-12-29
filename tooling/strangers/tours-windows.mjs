@@ -356,6 +356,43 @@ const walks = {
       await me.shot('early');
     }
   },
+  /** A sum changed while the line is still on its way, in one burst. What stands there in the end has to be what a field would hold. Never Enter. */
+  async edits(me) {
+    const p = me.page;
+    for (const round of [1, 2])
+      for (const [place, comes, asks] of [
+        [`${front}/?around`, () => document.querySelector('#around-ahead')?.getClientRects().length, true],
+        [`${front}/trade/perps?from=film&place=search`, () => !/[?&]from=/.test(location.search), false],
+      ])
+        for (const [keys, whole] of [
+          [['$100', 'ArrowLeft', '5'], '$1050'],
+          [['$100', 'Control+a', '$25'], '$25'],
+          [['$1005', 'ArrowLeft', 'Delete'], '$100'],
+          [['$100', 'Shift+ArrowLeft', '5'], '$105'],
+        ]) {
+          await p.goto(place, { waitUntil: 'commit' });
+          await p.waitForFunction(comes, null, { polling: 10, timeout: 60_000 });
+          const early = await p.evaluate(() => !document.querySelector('dialog[open] input[role=combobox]'));
+          if (asks) await p.keyboard.press('Control+k');
+          for (const one of keys) await (/^[$\d]/.test(one) ? p.keyboard.type(one) : p.keyboard.press(one));
+          await me.comes(LINE, 15_000);
+          await wait(2500);
+          const got = await p
+            .locator(LINE)
+            .first()
+            .inputValue({ timeout: 1000 })
+            .catch(() => null);
+          me.is(
+            `${asks ? 'first picture, Ctrl K' : 'from the film'}, ${keys.join(' ')}: ${whole}`,
+            got === whole,
+            `${JSON.stringify(got)}, round ${round}, ${early ? 'before the line stood' : 'the line stood already'}`,
+          );
+          await me.shot('edit');
+        }
+  },
+  async editsSlow(me) {
+    await walks.edits(me);
+  },
   async earlySlow(me) {
     await walks.early(me);
   },
@@ -535,6 +572,8 @@ const who = {
   keys: {},
   early: {},
   earlySlow: { slow: 4, line: { latency: 150, downloadThroughput: 200_000, uploadThroughput: 90_000 } },
+  edits: {},
+  editsSlow: { slow: 4 },
   allow: {},
   again: {},
   phone: { phone: { width: 390, height: 844 } },
