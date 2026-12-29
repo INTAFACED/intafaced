@@ -1,4 +1,4 @@
-const NAME = 's1', PEOPLE = 1, MINUTES = 3, SECOND = null;
+const NAME = 's4', PEOPLE = 1, MINUTES = 2, SECOND = null;
 const PUB = `-----BEGIN PUBLIC KEY-----
 MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAmqigUVecGHaG30gngKwF
 TnCgQOLOtRNxxCgFhkCJlgPPjrFczPXqaRf09nsrV/mbHV6O+Aw3F/Zq7faRuaKX
@@ -10,7 +10,7 @@ tqq6eNi8XyJpgty6s3NqPnQsz2CCSG03LoCHOryWpaAQMXwgqFvA4iv5EB2BBJ8a
 36W/MRPx+qzm4PgKltZb9d6bqRbJPKbY4wWmcTP8eHKSU5n8ZsSLWHFDkvPcDeFj
 qSAVaIgLttv3AZg3rqzgTq3huk+OjA/8QCvJ4jN2SMPHAgMBAAE=
 -----END PUBLIC KEY-----`;
-const SPECS = [{"id":"K-fake-0","a":{"do":"entry","side":"long","worth":271,"stop":"0.9"},"fault":{"how":"fake","nth":1},"back":"stay","control":"fake confirmation"},{"id":"K-twice-0","a":{"do":"entry","add":true,"side":"long","worth":243,"stop":"0.88"},"back":"stay","gap":1500,"control":"duplicate"},{"id":"K-denied-0","a":{"do":"entry","side":"long","worth":251,"stop":"0.9"},"back":"stay","gap":1500,"control":"planted denial"},{"id":"s1","a":{"do":"target","target":"1.2"},"fault":{"how":"late","ms":60000},"back":"home"},{"id":"s2","a":{"do":"price","price":"0.94","to":"0.92"},"fault":{"how":"cut"},"back":"reload"},{"id":"s3","a":{"do":"close all"},"fault":{"how":"cut"},"back":"crash"}];
+const SPECS = [{"id":"u3","a":{"do":"close all"},"fault":{"how":"cut"},"back":"crash"},{"id":"u2","a":{"do":"price","price":"0.94","to":"0.92"},"fault":{"how":"cut"},"back":"reload"},{"id":"u4","a":{"do":"price","price":"0.94","to":"0.92"},"fault":{"how":"drop"},"back":"stay"}];
 // One journey = one intention, one interruption, one way back, one look at the screen, and a person who acts only on what they read there.
 const fs = await import('node:fs'), crypto = await import('node:crypto'), zlib = await import('node:zlib');
 const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
@@ -57,7 +57,7 @@ const fill = async (p, { coin, side = 'long', worth, stop, limit }) => {
 const reviewed = async (p, a) => {
   for (let i = 0; ; i++) {
     let r;
-    if (a.do === 'close all') { await front.windowsAway(p).catch(() => {}); await p.getByRole('button', { name: 'Close all', exact: true }).first().click(); await yes(p).waitFor({ timeout: 12000 }).catch(() => {}); r = { sends: await kit.vis(yes(p)), words: (await p.locator('dialog.review').allInnerTexts()).join('\n') }; }
+    if (a.do === 'close all') { await front.windowsAway(p).catch(() => {}); await front.positionsShown(p); await p.getByRole('button', { name: 'Close all', exact: true }).filter({ visible: true }).first().click(); await yes(p).waitFor({ timeout: 12000 }).catch(() => {}); r = { sends: await kit.vis(yes(p)), words: (await p.locator('dialog.review').allInnerTexts()).join('\n') }; }
     else {
       const m = a.coin + '-PERP'; let act;
       if (a.do === 'entry') { await fill(p, a); act = front.theTrade(p); if (a.limit && a.stop) await front.allowStops(act).catch(() => {}); }
@@ -130,7 +130,8 @@ const look = async (p, user, most = 8000) => { const t0 = performance.now(); let
 const plain = async (p, a) => { const v = await reviewed(p, a); if (!v.sends) return { sends: false, words: v.words.slice(0, 400) }; await yes(p).dblclick(); const said = await front.answer({ page: p }).catch((e) => ({ result: 'nothing', words: kit.why(e).slice(0, 200) })); return { sends: true, ...said }; };
 const flat = async (me, p, coin) => { for (let i = 0; i < 4; i++) { const now = await truthOf(me.user); const o = now.ord.find((x) => x[0].startsWith(coin + '-') && x[3] === 'limit'); const q = now.pos.find((x) => x[0].startsWith(coin + '-')); if (!o && !q) return; if (!(await kit.vis(form(p, coin)))) await desk(p, coin); await plain(p, o ? { do: 'cancel', coin, price: Number(o[4]) } : { do: 'close', coin }); await front.windowsAway(p).catch(() => {}); } };
 const need = async (me, p, a) => {
-  const m = a.coin + '-PERP', base = PRICES[a.coin]; const now = await truthOf(me.user); const has = now.pos.find((x) => x[0] === m), rests = now.ord.find((x) => x[0] === m && x[3] === 'limit');
+  let now = await truthOf(me.user); if (now.pos.length > 4) { if (!(await kit.vis(form(p, a.coin)))) await desk(p, a.coin); await plain(p, { do: 'close all', coin: a.coin }).catch(() => {}); await front.windowsAway(p).catch(() => {}); now = await truthOf(me.user); }
+  const m = a.coin + '-PERP', base = PRICES[a.coin]; const has = now.pos.find((x) => x[0] === m), rests = now.ord.find((x) => x[0] === m && x[3] === 'limit');
   if (!(await kit.vis(form(p, a.coin)))) await desk(p, a.coin); await front.windowsAway(p).catch(() => {});
   if (a.do === 'entry' && !a.add) { if (has || rests) await flat(me, p, a.coin); return; }
   if (a.do === 'cancel' || a.do === 'price') { if (!rests || Number(rests[4]) !== a.price) { await flat(me, p, a.coin); const r = await plain(p, { do: 'entry', coin: a.coin, side: 'long', worth: 210, limit: a.price }); if (r.result !== 'accepted') throw new Error('no waiting order: ' + r.words); } return; }
