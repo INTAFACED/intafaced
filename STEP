@@ -1,6 +1,20 @@
 const tl = await home('laptop'); const p = tl.page;
-await p.getByRole('tab', { name: 'Activity' }).click(); await p.waitForTimeout(6000);
-const look = async () => p.evaluate(() => ({ url: location.pathname, canvases: document.querySelectorAll('main canvas, canvas').length, nodes: document.getElementsByTagName('*').length, text: document.body.innerText.replace(/\s+/g,' ').slice(0,900) }));
-print(await look()); await tl.snap('activity-1440');
-await p.setViewportSize({width:5120,height:1440}); await p.waitForTimeout(5000); print(await look()); await tl.snap('activity-5120');
-await p.setViewportSize({width:1440,height:900}); await p.waitForTimeout(3000);
+await p.getByRole('tab', { name: 'Activity' }).click(); await p.waitForTimeout(5000);
+for (const [w,h] of [[1440,900],[5120,1440]]) {
+  await p.setViewportSize({width:w,height:h}); await p.waitForTimeout(4000);
+  // the crowded day: the largest canvas with its parent
+  const box = await p.evaluate(() => { const c=[...document.querySelectorAll('canvas')].map(c=>({c,r:c.getBoundingClientRect()})).filter(o=>o.r.width>40&&o.r.height>30&&o.r.height<800&&o.r.width<700); return c.map(o=>({x:o.r.x,y:o.r.y,w:o.r.width,h:o.r.height, cls:o.c.parentElement.className.toString().slice(0,40)})).slice(0,6); });
+  print(w, 'canvases', box);
+  const day = box[0]; if (!day) continue;
+  const names = new Set(); let tip='';
+  const before = await p.evaluate(()=>document.body.innerText);
+  for (let i=1;i<60;i++) { await p.mouse.move(day.x + day.w*i/60, day.y + day.h*(w>2000?0.60:0.6)); await p.waitForTimeout(40);
+    const said = await p.evaluate(({x,y})=>{ const e=document.elementFromPoint(x,y); const t = e && (e.closest('[title]')?.getAttribute('title')); const tips=[...document.querySelectorAll('[role=tooltip]')].map(n=>n.textContent); return t || tips.join('|') || null; }, {x:day.x + day.w*i/60, y:day.y+day.h*0.6});
+    if (said) names.add(said); }
+  print(w,'hover names', names.size, [...names].slice(0,5));
+  // pick a trade in the list beside it
+  const row = p.getByText('−$3.02').last(); await row.hover().catch(e=>print('hover',String(e).slice(0,60))); await p.waitForTimeout(1200); await tl.snap(`lit-${w}`);
+  await row.click().catch(()=>{}); await p.waitForTimeout(1200); print('after press', new URL(p.url()).pathname); await tl.snap(`picked-${w}`);
+  const c = p.getByRole('button',{name:'Close this page'}); if (await c.isVisible().catch(()=>false)) await c.click(); await p.keyboard.press('Escape'); await p.waitForTimeout(800);
+}
+await p.setViewportSize({width:1440,height:900});
