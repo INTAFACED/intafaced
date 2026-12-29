@@ -1,2 +1,12 @@
-print(await t.long('SOL', 300, { leverage: 20, stop: false, send: false }));
-await t.snap('review');
+const form = page.getByRole('form', { name: 'Order for SOL-PERP', exact: true });
+await page.getByRole('button', { name: 'Margin mode and leverage' }).click();
+await page.waitForTimeout(800);
+print((await page.locator('.marginPop').innerText()).replace(/\n+/g,' | '));
+await page.locator('.marginPop').getByText('Isolated', { exact: true }).click();
+await page.waitForTimeout(500);
+await page.keyboard.press('Escape');
+print(await t.long('SOL', 300, { leverage: 20, stop: false }));
+await page.waitForTimeout(3000);
+print((await form.innerText()).replace(/\n+/g,' | '));
+await t.snap('after-buy');
+print(new Date().toISOString());
