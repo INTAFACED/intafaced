@@ -1,4 +1,4 @@
-const origin = new URL('/', page.url()).href;
+const origin = new URL('/trade/futures?symbol=BTC-PERP', page.url()).href;
 const field = 'dialog[open] input';
 const run = async (label, { slow, early, steps }) => {
   const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
