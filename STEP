@@ -1,3 +1,4 @@
-await page.waitForTimeout(2000);
-print(await page.evaluate(() => [...document.querySelectorAll('[data-rest]')].filter((m) => m.parentElement.checkVisibility()).map((m) => { const r = m.parentElement; return { vw: innerWidth, hidden: m.hidden, text: m.textContent, sw: r.scrollWidth, cw: r.clientWidth, x: Math.round(r.getBoundingClientRect().x), tabs: [...r.querySelectorAll('[data-tab]')].map((t) => t.textContent.trim() + (t.hidden ? '(hidden)' : '')) }; })));
-await t.snap('desk-wide-again');
+const state = () => page.evaluate(() => { const m = [...document.querySelectorAll('[data-rest]')].find((m) => m.parentElement.checkVisibility() && [...m.parentElement.querySelectorAll('[data-tab]')].some((t) => /Order book/.test(t.textContent))); const r = m.parentElement; const head = r.parentElement; return { vw: innerWidth, rest: m.hidden ? '' : m.textContent, row: r.clientWidth, head: Math.round(head.getBoundingClientRect().width), sib: [...head.children].map((c) => Math.round(c.getBoundingClientRect().width)), flex: getComputedStyle(r).flex }; });
+const go = async (w) => { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(2000); print(w, await state()); };
+print('now', await state());
+for (const w of [1600, 1440, 1180, 1440, 1180, 1600, 1440, 1024, 1440]) await go(w);
