@@ -1,4 +1,4 @@
-globalThis.P='/trade/futures';
+globalThis.P='/home';
 const errs=[]; page.on('pageerror', e=>errs.push(String(e.message).slice(0,200)));
 const writes=[]; page.on('request', r=>{ if(r.method()!=='GET' && /order/i.test(r.url()+(r.postData()||'')) && !/preview|quote/i.test(r.url())) writes.push(r.method()+' '+new URL(r.url()).pathname); });
 const base = new URL(page.url()).origin;
@@ -28,3 +28,10 @@ for (const d of [200,900,1800,3000]) await run('160 digits after '+d, P, async()
 await run('no key', P, async()=>held(), false);
 print({errs, writes});
 await slow(1);
+for (const path of ['/','/market','/money']) {
+  await run('at once '+path, path, async()=>{ await k.type('$100.05 ETH'); return held(); });
+}
+await run('no key /', '/', async()=>held(), false);
+await run('front page Search link', '/?from=film&place=search', async()=>{ await k.type('$100.05 ETH'); return held(); });
+await slow(4); await page.goto(base+'/?from=film&place=search',{waitUntil:'commit'}); await page.waitForFunction(()=>window.__ifcKeys!==undefined,null,{timeout:60000,polling:50}).catch(()=>print('no holder on film link')); await k.type('$100.05 ETH'); await settle(); print('film link, no Ctrl K', await state(), new URL(page.url()).pathname); await t.snap('film-search'); await slow(1);
+print({errs, writes});
