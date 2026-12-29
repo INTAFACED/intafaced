@@ -7,4 +7,9 @@ const ask = async (q) => {
   for (const ms of [150, 700, 5000]) { await page.waitForTimeout(ms); seen.push(await top()); }
   print('Q ' + q + ' @' + new URL(page.url()).pathname); print('  first: ' + seen[0].slice(0,250)); print('  settled: ' + seen[2]);
 };
-await t.go('/'); await page.waitForTimeout(3000); await ask('How was my week?'); await t.snap('home-week'); await page.keyboard.press('Escape'); await t.go('/trade/futures').catch(async()=>{await page.getByRole('button',{name:'Desk',exact:true}).first().click()}); await page.waitForTimeout(5000); await ask('How was my week?'); await t.snap('desk-week');
+const short = async (q) => { await ask(q); };
+for (const q of ['What did I earn this week?', 'How did I do in the last 3 days?', 'How did I do in the last 7 days?']) await ask(q);
+await t.snap('desk-7days');
+await page.keyboard.press('Escape'); await t.go('/'); await page.waitForTimeout(3000);
+for (const q of ['What did I earn this week?', 'How did I do in the last 3 days?', 'How did I do in the last 7 days?']) await ask(q);
+await t.snap('home-7days');
