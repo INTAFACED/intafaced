@@ -1,5 +1,5 @@
-await page.keyboard.press('Control+k');
-await page.keyboard.type('long tsla $1000 no stop');
-await t.draws(30); await page.waitForTimeout(1500);
-await t.snap('cmd');
-print((await page.locator('[role=dialog]').allInnerTexts()).join('\n').slice(0,1200));
+await page.keyboard.press('Enter');
+await t.draws(30); await page.waitForTimeout(2000);
+await t.snap('review-tsla');
+print((await page.locator('[role=dialog]').allInnerTexts()).join('\n').slice(0,1500));
+print((await page.locator('button:visible').allInnerTexts()).filter(x=>/long|short|place|confirm|send/i.test(x)).join(' | '));
