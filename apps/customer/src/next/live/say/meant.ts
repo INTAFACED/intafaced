@@ -1100,7 +1100,13 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
           !(o.size_is === 'units' && r.all.some((x) => x.do === 'open' && x.size === o.size && x.size_is === 'units'))
         )
           ask('How much of it?');
-        return [{ line: `sell ${fresh.coin!.id} at ${text(at)}`, after: true as const, title: `Sell ${fresh.name} at ${num(at)}` }];
+        return [
+          {
+            line: `sell ${fresh.coin!.id} at ${text(at)}`,
+            after: true as const,
+            title: `Sell all the ${fresh.name} it buys, at ${num(at)}`,
+          },
+        ];
       }
       const all = held(r, o),
         first = all[0]!,
