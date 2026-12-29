@@ -1,0 +1,7 @@
+await t.long('SOL', 2000, { stop: false });
+await t.out(500);
+await t.back();
+await t.go('/money');
+await page.waitForTimeout(20000);
+print(await page.locator('body').innerText());
+await t.snap('money-after-moves');
