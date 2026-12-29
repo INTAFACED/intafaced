@@ -1,4 +1,2 @@
-const b = page.getByRole('button',{name:/Hold to buy/}); const bb = await b.boundingBox();
-await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(5000);
-await t.snap('bought'); const a = await page.locator('body').innerText(); print(a.match(/Receipt[\s\S]{0,700}|Buy a coin[\s\S]{0,700}/)?.[0] ?? a.slice(-900));
-print('money', String(await kit.venueMoney(user)));
+await page.getByRole('button',{name:'Look at Bitcoin'}).click(); await page.waitForTimeout(2000);
+await t.snap('btc-owned'); print((await page.getByRole('button').allInnerTexts()).filter(x=>/sell|Sell|All|Max/i.test(x)));
