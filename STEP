@@ -1,0 +1,13 @@
+const QS = ['How much am I likely to earn this week?','How much could I potentially earn this week?','How much might I realistically make this week?','Can I end up profitable this week?','What are my likely fees this week?','What did I earn this week?','Could you tell me what I made this week?','Will you tell me how much I made this week?','How much did I pay in fees this week?','How much would a trade cost me?','How much can I lose?'];
+await t.long('BTC', 500);
+await t.close('BTC');
+const all = async (one, size) => {
+  for (const [i, q] of QS.entries()) {
+    print(`${size} | ${q} | ${(await one.ask(q).catch((e) => 'NO ANSWER ' + e.message)).slice(0, 130)}`);
+    if (i === 0 || i === 7) await one.snap(`${size}-${i}`);
+  }
+};
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href);
+await kit.settle?.();
+print(page.url());
+await all(t, 'desk');
