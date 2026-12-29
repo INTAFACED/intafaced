@@ -1,25 +1,30 @@
+globalThis.P='/trade/futures';
 const errs=[]; page.on('pageerror', e=>errs.push(String(e.message).slice(0,200)));
-const orderish=[]; page.on('request', r=>{ if(r.method()!=='GET' && /order/i.test(r.url()) && !/preview|quote/i.test(r.url())) orderish.push(r.method()+' '+new URL(r.url()).pathname); });
+const writes=[]; page.on('request', r=>{ if(r.method()!=='GET' && /order/i.test(r.url()+(r.postData()||'')) && !/preview|quote/i.test(r.url())) writes.push(r.method()+' '+new URL(r.url()).pathname); });
 const base = new URL(page.url()).origin;
 const cdp = await page.context().newCDPSession(page);
 const slow = (rate)=>cdp.send('Emulation.setCPUThrottlingRate',{rate});
-const words='$100.05 ETH';
-const read = async()=>page.evaluate(()=>({held: document.querySelector('.ar-held')?.value ?? null, fields:[...document.querySelectorAll('input,textarea')].filter(i=>i.offsetParent!==null || i.getBoundingClientRect().width>0).map(i=>({c:i.className,v:i.value,f:document.activeElement===i,at:[i.selectionStart,i.selectionEnd]}))}));
-print({base, url: new URL(page.url()).pathname});
-for (const path of ['/trade','/home']) {
-  for (let k=0;k<2;k++){
-    await slow(4);
-    await page.goto(base+path,{waitUntil:'commit'});
-    await page.waitForFunction(()=>window.__ifcKeys!==undefined,null,{timeout:60000}).catch(e=>print('no holder: '+e.message.slice(0,80)));
-    await page.keyboard.press('Control+k');
-    await page.keyboard.type(words);
-    const early = await read();
-    await page.waitForTimeout(9000);
-    const late = await read();
-    print(path, k, {early: early.held, late, url: new URL(page.url()).pathname});
-    if(k===0) await t.snap('ctrlk'+path.replace('/','-'));
-    await page.keyboard.press('Escape');
-    await slow(1);
-  }
-}
-print({errs, orderish});
+const k = page.keyboard;
+const state = ()=>page.evaluate(()=>{const a=document.activeElement; return {holder: !!document.querySelector('.ar-held'), v: a&&a.tagName==='INPUT'? a.value : null, at: a&&a.tagName==='INPUT'?[a.selectionStart,a.selectionEnd]:null};});
+const open = async(path, first=true)=>{ await slow(4); await page.goto(base+path,{waitUntil:'commit'}); await page.waitForFunction(()=>window.__ifcKeys!==undefined,null,{timeout:60000,polling:50}); if(first) await k.press('Control+k'); };
+const settle = async()=>{ await page.waitForFunction(()=>window.__ifcKeys===undefined && !document.querySelector('.ar-held'),null,{timeout:60000}).catch(()=>{}); await page.waitForTimeout(2500); };
+const run = async(name, path, fn, first=true)=>{ try{ await open(path,first); const early = await fn(); await settle(); const s=await state(); print(name, {heldBeforeApp: early??null, after: s.v, at: s.at, holderLeft: s.holder, url:new URL(page.url()).pathname}); }catch(e){ print(name,'ERROR '+String(e.message).slice(0,200)); } await slow(1); };
+const held = async()=>(await state()).holder;
+const P = globalThis.P;
+await run('at once', P, async()=>{ await k.type('$100.05 ETH'); return held(); });
+await run('cursor Left x3 + Home', P, async()=>{ await k.type('100.05 ETH'); for(let i=0;i<3;i++) await k.press('ArrowLeft'); await k.type('X'); await k.press('Home'); await k.type('$'); return held(); });
+await run('mark all, retype', P, async()=>{ await k.type('buy 5000'); await k.press('Control+a'); await k.type('50 SOL'); return held(); });
+await run('undo', P, async()=>{ await k.type('250'); await k.press('Control+a'); await k.press('Backspace'); await k.press('Control+z'); return held(); });
+await run('ctrl backspace', P, async()=>{ await k.type('long 25 bitcoin'); await k.press('Control+Backspace'); await k.type('eth'); return held(); });
+await run('enter tab arrows', P, async()=>{ await k.type('long eth 25'); await k.press('Enter'); await k.press('Tab'); await k.press('ArrowDown'); await k.press('ArrowUp'); await k.press('Enter'); return held(); });
+await run('overlapping', P, async()=>{ for (const [a,b] of [['1','2'],['3','4'],['5','6']]) { await k.down(a); await k.down(b); await k.up(a); await k.up(b);} return held(); });
+await run('escape ends', P, async()=>{ await k.type('123'); await k.press('Escape'); return held(); });
+await run('escape, again', P, async()=>{ await k.type('123'); await k.press('Escape'); await k.press('Control+k'); await k.type('77.5'); return held(); });
+await run('japanese', P, async()=>{ await k.type('100 '); await cdp.send('Input.imeSetComposition',{text:'びっと',selectionStart:3,selectionEnd:3}); await cdp.send('Input.imeSetComposition',{text:'ビット',selectionStart:3,selectionEnd:3}); await cdp.send('Input.insertText',{text:'ビット'}); await k.type(' 5'); return held(); });
+await page.context().grantPermissions(['clipboard-read','clipboard-write']).catch(()=>{});
+await run('paste', P, async()=>{ await page.evaluate(()=>navigator.clipboard.writeText('1234.5678 SOL')); await k.press('Control+v'); return held(); });
+const digits='1234567890'.repeat(16);
+for (const d of [200,900,1800,3000]) await run('160 digits after '+d, P, async()=>{ await page.waitForTimeout(d); const h=await held(); await k.type(digits,{delay:8}); return h; });
+await run('no key', P, async()=>held(), false);
+print({errs, writes});
+await slow(1);
