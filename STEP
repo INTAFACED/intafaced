@@ -1,10 +1,4 @@
-print(kit.bookLine(await kit.venueBook(user)));
-print(await t.out(500));
-await page.waitForTimeout(15000);
-print(await t.back(200));
-await page.waitForTimeout(5000);
-await t.go('/money'); await page.waitForTimeout(4000);
-await t.snap('11-money');
-print((await page.locator('main, .summit').first().innerText()).replace(/\s+/g,' ').slice(0,3000));
-print('buttons', await page.getByRole('button').filter({visible:true}).allInnerTexts());
-print('links', await page.getByRole('link').filter({visible:true}).allInnerTexts());
+await page.goto(kit.PUBLIC+'/activity').catch(async e=>print(e.message)); await page.waitForTimeout(6000);
+await t.snap('12-activity');
+print((await page.locator('main').first().innerText()).replace(/\n+/g,' / ').slice(0,4000));
+print('buttons', (await page.getByRole('button').filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\n/g,' ')));
