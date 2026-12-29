@@ -31,7 +31,10 @@ function pastes(at: HTMLInputElement, words: string): void {
 function hands(at: HTMLInputElement, { words, at: place, pasted }: Typed): void {
   const since = at.value;
   if (!words) return;
-  if (pasted && !since) return pastes(at, words);
+  if (pasted) {
+    if (since) puts(at, '');
+    return pastes(at, words + since);
+  }
   puts(at, words + since);
   if (!since) at.setSelectionRange(...place);
 }

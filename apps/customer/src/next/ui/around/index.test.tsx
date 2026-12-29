@@ -743,6 +743,22 @@ it('gives the line what they pasted on the way as one piece', async () => {
   expect(inLine()).toBe('LONG $ETH SL 2%');
 });
 
+// Catches: a pasted idea read as typed words, because the line had already heard a letter itself.
+it('gives it as one piece also where the line has heard the letter after it', async () => {
+  document.body.innerHTML = '<dialog open><input role="combobox" value="0"></dialog>';
+  const pasted = vi.fn();
+  document.querySelector('input')!.addEventListener('paste', pasted);
+  says(
+    '',
+    () => undefined,
+    false,
+    () => ({ words: 'LONG $ETH risk $10', at: [18, 18], pasted: true }),
+  );
+  await passes(50);
+  expect(pasted.mock.calls[0]![0].clipboardData.getData('text/plain')).toBe('LONG $ETH risk $100');
+  expect(inLine()).toBe('LONG $ETH risk $100');
+});
+
 // Catches: Enter pressed while an example is still being typed, which asked for half of it.
 it.each(['ten charts of the majors', 'pasted'])(
   'reads the whole sentence when Enter comes while it is still being written: %s',
