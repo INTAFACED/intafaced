@@ -1,5 +1,6 @@
-await page.route('**/assets/page-desk-*.js', r=>r.abort());
+await page.unroute('**/assets/page-desk-*.js');
 await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(6000);
 let s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
 print(s.slice(0,900));
-await t.snap('activity');
+const loaded=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name.split('/').pop()).filter(n=>/^page-/.test(n)));
+print('page files loaded', loaded);
