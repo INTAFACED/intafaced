@@ -21,7 +21,7 @@ const NEVER: Live<never> = { read: () => LOADING, watch: () => () => undefined }
 const OWN = /\b(i|my|me|mine|we|our)\b/i;
 const COSTS = /\b(fees?|funding)\b/i;
 /** What Home answers about one coin without telling what it made so far: what it will do, and what can be lost on it. */
-const COMING = /\b(will|gonna|going to|(can|could|might|would) i (still )?lose)\b/i;
+const COMING = /\b(will|gonna|going to|(can|could|might|would) (i|my [\w-]+( \w+)?) (still |\w+ly )?lose)\b/i;
 
 /** The account's own answer, the same as the rest of the app gives. Null: it has none to these words. */
 function answerOf(p: Plug, text: string): Told | null {

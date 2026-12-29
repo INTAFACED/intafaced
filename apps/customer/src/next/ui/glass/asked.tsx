@@ -10,6 +10,7 @@ import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
 import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
+import { asksNoPast } from '../../base/command/question-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { useAll, useLive, usePart } from '../../base/use-live.ts';
@@ -92,7 +93,7 @@ const LATER =
   /\b(trad\w+|funding|stops?|liquidat\w+|yesterday|last|ever|total|overall|all[- ]time|since|\d|(sun|mon|tues|wednes|thurs|fri|satur)day|weekend|ago|between|quarter|year|january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
 /** The time that a question is about when the answer is what changed in it: what was paid, or what they made. Null: it is another question. */
 const feesIn = (plug: Plug, t: string): keyof typeof SPANS | null =>
-  !/\b(fees?|commissions?)\b/i.test(t) || !/\b(did|have|paid|spent)\b/i.test(t) || LATER.test(t) || namedIn(plug, t).length
+  asksNoPast(t) || !/\b(fees?|commissions?)\b/i.test(t) || !/\b(did|have|paid|spent)\b/i.test(t) || LATER.test(t) || namedIn(plug, t).length
     ? null
     : /\b(today|24 hours)\b/i.test(t) || /\bweek\b/i.test(t)
       ? spanIn(t)
@@ -102,6 +103,7 @@ const madeIn = (plug: Plug, t: string): keyof typeof SPANS | null =>
     t,
   ) ||
   /\bfees?\b/i.test(t) ||
+  asksNoPast(t) ||
   LATER.test(t) ||
   namedIn(plug, t).length
     ? null

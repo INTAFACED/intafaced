@@ -1123,7 +1123,7 @@ function riskOfCoins(plug: Plug, lying: readonly Holding[]) {
 }
 
 export const asksRisk = (text: string): boolean =>
-  /\b(how much|what)\b.*\b(can|could|might|would|do) i (still )?(lose|risk)\b(?!.*\bif\b)|\b(my|total|at) risk\b|\bam i risking\b|\bworst case\b|\bif (all |every |my )+stops? (fires?|hits?|get hit)\b|\bmax(imum)? loss\b|\bhow (risky|safe|much risk)\b/i.test(
+  /\b(how much|what)\b.*\b((can|could|might|would|do) i|(can|could|might|would) my [\w-]+( (trades?|positions?|long|short))?) (still |\w+ly )?(lose|risk)\b(?!.*\bif\b)|\b(my|total|at) risk\b|\bam i risking\b|\bworst case\b|\bif (all |every |my )+stops? (fires?|hits?|get hit)\b|\bmax(imum)? loss\b|\bhow (risky|safe|much risk)\b/i.test(
     text,
   );
 /** "How much can I lose": from now on, to every stop. */
@@ -1701,8 +1701,8 @@ const rowOf = (plug: Plug, a: Asset) => known(plug.daily?.board?.read())?.rows[a
 /** Nobody knows what comes. What is usual is known. */
 function comes(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (
-    ((a || !asksAhead(t) || /\b(costs?|charged?|commissions?|pay)\b/.test(t)) &&
-      !/\bshould (i|we)\b|\bis (it|now|this) (a )?(good|bad|right|best)?\s*(time|moment|worth|safe|smart|too late|late)\b|\b(will|gonna|going to)\b|\bhow (high|low|far) (can|could|will|might)\b|\b(predict\w*|forecast|prediction|outlook|bottom(ed)?|worth (buying|it|getting)|good (buy|investment|entry)|(best|good|which|what)\b.*\bto (buy|invest in|sell|get)|buy or sell|bull(ish)?|bear(ish)?|where is .* (going|headed|heading)|next (week|month|year)|tomorrow)\b/.test(
+    ((!asksAhead(t) || /\b(costs?|charged?|commissions?|pay)\b/.test(t)) &&
+      !/\bshould (i|we)\b|\bis (it|now|this) (a )?(good|bad|right|best)?\s*(time|moment|worth|safe|smart|too late|late)\b|\b(will(?! you\b.*\b(?:i|my|we|our)\b)|gonna|going to)\b|\bhow (high|low|far) (can|could|will|might)\b|\b(predict\w*|forecast|prediction|outlook|bottom(ed)?|worth (buying|it|getting)|good (buy|investment|entry)|(best|good|which|what)\b.*\bto (buy|invest in|sell|get)|buy or sell|bull(ish)?|bear(ish)?|where is .* (going|headed|heading)|next (week|month|year)|tomorrow)\b/.test(
         t,
       )) ||
     /\b(liquidat\w*|deposit|withdraw\w*|arrive\w*|funding|stops?|fees?|order|alert|undo|my (money|transfer))\b/.test(t)

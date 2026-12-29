@@ -382,6 +382,48 @@ test('"how did my ETH trades go" is answered on the desk with Home’s own sum, 
   }
 });
 
+const PAST = [
+  'What did I earn this week?',
+  'How much did I make this week?',
+  'Could you tell me what I made this week?',
+  'Will you tell me how much I made this week?',
+  'Can I see what I made this week?',
+  'Can you show me my profit this week?',
+  'I want to see my profit this week',
+  'Let me know if I made money this week',
+  'Did I do better than expected this week?',
+  'Did I end up profitable this week?',
+  'Am I profitable this week?',
+  'How much am I making this week?',
+  'How was my week?',
+  'my trades this week',
+];
+const NOT_PAST = [
+  'How much am I likely to earn this week?',
+  'How much could I potentially earn this week?',
+  'How much might I realistically make this week?',
+  'Can I end up profitable this week?',
+  'How much could I, realistically, make this week?',
+  'What is my likely profit this week?',
+  'How much do I stand to make this week?',
+  'What are my chances of making money this week?',
+  'Is it possible for me to make a profit this week?',
+  'What might my PnL be this week?',
+  'How much do I hope to earn this week?',
+  'How much could I’ve made this week?',
+  'Could you tell me what I might make this week?',
+  'How are my trades likely to do this week?',
+  'What’s my target profit this week?',
+  'What do I earn this week if ETH rises 10%?',
+  'Could this be a winning week for me?',
+  'How well could I do this week?',
+  'How much might I realistically pay in fees this week?',
+  'How much am I likely to pay in funding this week?',
+  'What are my likely fees this week?',
+  'Can I trade today?',
+  'What should I buy this week?',
+  'Is my card working today?',
+];
 // Catches: "Your trade lost $0.53 this week" for "How much will I earn this week?": the past told for what nobody knows yet (#19961).
 test('a question about the future is never answered with what was, and one about the past still is', async () => {
   const NOW = new Date(2026, 11, 30, 12).getTime(),
@@ -427,10 +469,17 @@ test('a question about the future is never answered with what was, and one about
     }
     await type('How much will I earn this week?');
     await vi.waitFor(() => expect(says()).toContain('Nobody can tell you that'), { interval: 1 });
-    for (const words of ['What did I earn this week?', 'How much did I make this week?', 'Could you tell me what I made this week?']) {
+    for (const words of PAST) {
       await type(words);
       expect(says(), words).toContain('Your trade lost $0.53 this week');
     }
+    for (const words of ['How much did I pay in fees this week?', 'Can I see how much I paid in fees this week?', 'my fees this week']) {
+      await type(words);
+      expect(says(), words).toContain('−$0.05 in fees this week');
+    }
+    // a time that is named is no question about what was: neither a sum of trades nor one of fees answers these, whoever draws the answer (#20017)
+    expect(answered(reads, 'my week')?.title).toBe('Your trade lost $0.53 this week');
+    for (const words of NOT_PAST) expect(answered(reads, words), words).toBeNull();
   } finally {
     told.mockImplementation(before);
   }
