@@ -14,29 +14,21 @@ const get = async (name, before, delay = 0) => {
   return v;
 };
 const btnAr = (n) => page.locator('#root .ar').getByRole('button', { name: n }).first();
-// before the app: the picture alone
-for (const tryNo of [1, 2]) {
-  await page.evaluate(() => sessionStorage.removeItem('intafaced.next.around.at'));
-  let release; const gate = new Promise((ok) => (release = ok));
-  await page.route(/\/assets\/.*(around|index).*\.js/, async (r) => { await gate; await r.continue().catch(() => {}); });
-  const nav = page.goto(base + '/?around', { waitUntil: 'commit' });
-  await nav;
-  const seen = await page.waitForSelector('#around-ahead', { timeout: 8000 }).then(() => true, () => false);
-  if (seen) { await page.keyboard.press('Control+k'); await page.keyboard.type(WORDS); }
-  release(); await page.unroute(/\/assets\/.*(around|index).*\.js/);
-  await page.waitForTimeout(6000);
-  print('picture before the app, try', tryNo, 'seen', seen, '->', JSON.stringify(await line()));
-}
-// the first letter on the page where the line can be tried
-await open(); await btnAr('Get started').click(); await page.waitForTimeout(1500);
-for (let i = 0; i < 8; i++) {
-  const tries = await page.evaluate(() => [...document.querySelectorAll('#root .ar .ar-bar button, #root .ar .ar-try, #root .ar button')].map((b) => b.innerText).filter(Boolean));
-  const txt = await page.evaluate(() => document.querySelector('#root .ar').innerText.replace(/\s+/g, ' ').slice(0, 260));
-  print('page', i + 1, txt);
-  if (/Ctrl K|⌘ ?K|press it anywhere/i.test(txt) || /15m|charts/i.test(txt)) break;
-  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(2500);
-}
-await t.snap('k5-searchpage');
-await page.keyboard.type(WORDS); await page.waitForTimeout(3000);
-print('first letter on the search page ->', JSON.stringify(await line()));
+const toSearch = async () => { await btnAr('Get started').click(); await page.waitForTimeout(2500); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(4000); };
+const dialogs = () => page.evaluate(() => [...document.querySelectorAll('dialog[open]')].length);
+// first letter on the search page
+await open(); await toSearch(); await t.snap('k5-searchpage');
+await page.keyboard.type(WORDS); await page.waitForTimeout(3500);
+print('first letter on search page ->', JSON.stringify(await line()));
 await t.snap('k5-searchpage-typed');
+// Ctrl K on the search page, typed at once
+await get('search page', toSearch);
+// Enter before the line stands, then Escape, on the welcome
+await open(); await page.keyboard.press('Control+k'); await page.keyboard.type('buy 1 btc'); await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+print('typed+Enter at once ->', JSON.stringify(await line()), 'dialogs', await dialogs(), 'path', new URL(page.url()).pathname);
+await t.snap('k5-enter');
+await open(); await page.keyboard.press('Control+k'); await page.keyboard.type('gold'); await page.keyboard.press('Escape'); await page.waitForTimeout(4000);
+print('Escape at once -> line', JSON.stringify(await line()), 'around still', await page.locator('#root .ar').count());
+// letters taken back and a paste
+await open(); await page.keyboard.press('Control+k'); await page.keyboard.type('goldx'); await page.keyboard.press('Backspace'); await page.keyboard.type(' 15m'); await page.waitForTimeout(3500);
+print('backspace ->', JSON.stringify(await line()));
