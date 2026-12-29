@@ -5,7 +5,7 @@ import { sleep } from '@intafaced/contracts/sleep';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Hold, Known, Live, Order, Outcome, Plug, Position, Refused, Reviewed, Told } from '../../plug';
+import type { Draft, Hold, Known, Live, Order, OrderRecord, Outcome, Plug, Position, Refused, Reviewed, Told } from '../../plug';
 import { still } from '../../base/known';
 import { cell } from '../../live/cell';
 import { isHeard } from '../columns/left';
@@ -442,6 +442,51 @@ test('a stop is not sent where nobody can say what stood there before', async ()
 });
 
 const armed = { orderId: 's', kind: 'stop', trigger: '49000', covers: '0.001', state: 'armed', rests: 'exchange' } as const;
+// Catches a resting or partly filled limit still reporting the original answer after its last fill.
+test.each(['0', '0.0002'])('an open limit receipt follows its own later fill from %s and checks the live stop', async (filled) => {
+  const records = cell<readonly OrderRecord[]>();
+  const account: Plug = {
+    ...plug,
+    records,
+    send: async () => ({ result: 'accepted', filled, price: filled === '0' ? null : '50000', orders: ['a', 's'], protected: false }),
+  };
+  await show({ ...buy, kind: 'limit', price: '50000', stop: '49000' } as Draft, account);
+  await pass(1000);
+  await press();
+  await pass(6000);
+  const first = filled === '0' ? 'No fill confirmed' : 'Partly filled';
+  expect(said()).toContain(first);
+  const done = partial<OrderRecord>({
+    id: 'a',
+    market: 'BTC-PERP',
+    side: 'buy',
+    did: 'opened',
+    size: '0.001',
+    price: '49990',
+    at: Date.now(),
+  });
+  await act(async () => {
+    read('known', { guards: [armed], guardsRead: 'known' });
+    records.set({
+      is: 'known',
+      at: Date.now(),
+      value: [
+        { ...done, id: 'other' },
+        { ...done, id: 's', side: 'sell', did: 'closed' },
+      ],
+    });
+  });
+  expect(said()).toContain(first);
+  await act(async () => records.set({ is: 'known', at: Date.now(), value: [done] }));
+  expect(said()).toContain('Trade filled');
+  expect(said()).toContain('0.001 BTC at 49,990');
+  expect(said()).toContain('49,000 · Active');
+  expect(said()).not.toContain('Set auto-sell');
+  expect(said()).not.toContain('Remainder unconfirmed');
+  await act(async () => read('known', { guards: [], guardsRead: 'old' }));
+  expect(said()).not.toContain('Active');
+});
+
 // Catches: an amber "Stop · Unconfirmed" or "Check exits" for a moment on every order that went well, because the answer is there before the account was read again.
 test.each([
   ['an order', { ...buy, stop: '49000' } as Draft, 'Trade filled'],
