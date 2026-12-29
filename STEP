@@ -1,4 +1,4 @@
-await page.locator(".a-cal .a-day > button").first().waitFor({ timeout: 20000 }).catch(() => print("no days yet")); print(page.url());
+await page.goto("https://app.local-test.invalid/activity"); await page.locator(".a-course,.a-few.done").first().waitFor({timeout:20000}); await page.locator(".a-cal .a-day > button").first().waitFor({ timeout: 20000 }).catch(() => print("no days yet")); print(page.url());
 const days = page.locator('.a-cal .a-day > button');
 print('days', await days.count());
 const crosses = () => page.evaluate(() => {
@@ -9,7 +9,7 @@ const crosses = () => page.evaluate(() => {
   return `${tip.innerText.replace(/\s+/g, ' ')}: line points inside the words ${hits}; words ${Math.round(r.left - box.left)}..${Math.round(r.right - box.left)} of ${Math.round(box.width)}`;
 });
 for (let i = 0; i < await days.count(); i++) {
-  await days.nth(i).click(); await page.mouse.move(700, 895); await kit.wait?.(300);
+  await days.nth(i).click({ timeout: 6000 }); await page.mouse.move(700, 895); await kit.wait?.(300);
   print(i, await crosses()); await t.snap('day-' + i);
-  await days.nth(i).click(); 
+  await days.nth(i).click({ timeout: 6000 }); 
 }
