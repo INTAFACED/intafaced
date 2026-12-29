@@ -1,13 +1,4 @@
-t = await home('phone'); page = t.page;
-const rec = () => { clearInterval(window.__iv); window.__iv = setInterval(() => { if (!document.body) return; const s = document.body.innerText.replace(/\n+/g, '|').replace(/0x[0-9a-fA-F…]+/g, 'addr'); if (!/Can leave now/.test(s)) return; const now = s.slice(s.indexOf('Can leave now'), s.indexOf('Safe money')); if (/on (its|the) way/i.test(now) && !sessionStorage.getItem('__mid')) sessionStorage.setItem('__mid', s.slice(0, 700)); }, 100); };
-await page.addInitScript(rec);
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.evaluate(() => sessionStorage.clear());
-await page.evaluate(rec);
-let midShot = null;
-const shoot = (async () => { for (let i = 0; i < 200 && !midShot; i++) { await page.waitForTimeout(500); if (await page.evaluate(() => /on its way/i.test(document.body.innerText) && /Can leave now/.test(document.body.innerText)).catch(() => false)) midShot = await t.snap('money-phone-on-way'); } })();
-print(await t.back(13));
-await page.waitForTimeout(3000);
-await shoot.catch(() => {});
-print(await page.evaluate(() => sessionStorage.getItem('__mid')));
-print(midShot);
+await t.go('/home');
+print(await t.long('BTC', 1000, { stop: 59000, send: false }));
+await t.snap('review');
+print(await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.innerText.replace(/\n+/g,' ')).filter(Boolean).slice(-20)));
