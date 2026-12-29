@@ -1,6 +1,3 @@
-await page.getByRole('button',{name:'Home'}).first().click();
-await page.waitForTimeout(4000);
-await page.getByRole('tab',{name:'Money'}).click();
+print(await t.close('ETH').catch(e=>'ERR '+e.message));
 await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).slice(0,1500));
-print(await t.snap('g-money'));
+print((await page.locator('body').innerText()).slice(0,500));
