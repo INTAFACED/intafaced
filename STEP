@@ -1,4 +1,9 @@
-await page.keyboard.press('Escape');
-try { print(String(await t.long('ETH', 300, { leverage: 5 })).slice(0,300)); } catch (e) { print(e.message.slice(0,300)); }
-const b = await kit.venueBook(user); print(b.positions.map(p=>[p.symbol,p.marginMode,p.margin]));
-await t.snap('after-eth');
+await t.go('/home'); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:/^ETH\s+Long/}).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/Its own margin/}).first().click(); await page.waitForTimeout(2000);
+const read = async () => (await page.locator('body').innerText()).match(/Add margin[\s\S]{0,600}/)?.[0];
+print('money', String((await kit.venueMoney(user))/10n**12n));
+await t.snap('margin-add'); print('--ADD', await read());
+await page.getByRole('button',{name:/Take out/}).first().click(); await page.waitForTimeout(1500);
+await t.snap('margin-take'); print('--TAKE', await read());
+print('money', String((await kit.venueMoney(user))/10n**12n));
