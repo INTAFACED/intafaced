@@ -1,5 +1,6 @@
 const tl = await home('laptop'); const p = tl.page;
 const tab = n => p.getByRole('tab',{name:n, exact:true});
+await p.getByRole('tab', { name: 'Markets' }).click(); await tab('Shares').waitFor();
 const st = async () => p.evaluate(() => ({ url: location.pathname, sel: [...document.querySelectorAll('[role=tab][aria-selected=true]')].map(e=>e.textContent).slice(1,2) }));
 await tab('Shares').click(); await p.waitForTimeout(2000); await tab('All').click(); await p.waitForTimeout(2000); print('Shares then All keeps', await st());
 // group then a row at once
