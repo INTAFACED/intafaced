@@ -1,5 +1,5 @@
-await page.getByText('Money',{exact:true}).first().click(); await page.waitForTimeout(5000);
-await page.mouse.wheel(0,5000); await page.waitForTimeout(1500);
+await kit.clock('2027-01-02T03:00:00Z'); await page.waitForTimeout(5000);
+await page.reload(); await page.waitForTimeout(9000);
 const txt = (await page.locator('body').innerText()).replace(/\n+/g,' / ');
-print(txt.slice(txt.search(/What moved lately/i)-100));
-await t.snap('14-money-lower', {fullPage:true});
+const i = txt.search(/What moved lately/i); print(txt.slice(i-50, i+1400));
+await t.snap('15-money-jan', {fullPage:true});
