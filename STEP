@@ -1,0 +1,14 @@
+// An open trade makes the free money a broken figure. Then: the desk, a review on each, and Money.
+print(await t.long('BTC', 1000));
+print('DESK REVIEW', await t.long('ETH', 500, { send: false }));
+await t.snap('desk-review');
+await page.keyboard.press('Escape');
+await wait(500);
+await t.snap('desk');
+print('DESK', (await squash(page.locator('body'))).match(/.{0,60}Available.{0,60}/g));
+print(await t.both('/money'));
+print(await t.ask('how much can i withdraw'));
+await t.snap('ask');
+const p = await here.open('phone');
+await p.go('/coin/ETH');
+await p.snap('phone-coin');
