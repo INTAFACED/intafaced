@@ -1,0 +1,24 @@
+const desk = async (tt, name) => {
+  await tt.page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
+  await tt.page.getByRole('form', { name: 'Order for BTC-PERP' }).waitFor({ timeout: 30000 });
+  await new Promise((r) => setTimeout(r, 6000));
+  print(name, '| action:', await kit.squash(tt.page.locator('.orderAction')), '| sign:', await tt.page.locator('.topbar .frozenHere').allInnerTexts());
+  await tt.snap(name);
+};
+await desk(t, '1-before');
+await page.goto(kit.PUBLIC + '/uc/account');
+await page.getByRole('button', { name: /^Freeze everything/ }).click({ timeout: 30000 });
+const secret = page.locator('input[type=password]').last();
+const hold = page.getByRole('button', { name: /^Hold to freeze/ });
+await hold.or(secret).first().waitFor({ timeout: 15000 });
+await t.snap('2-freeze');
+if (await hold.isVisible()) await hold.click({ delay: 2000 });
+await page.waitForURL(/login|door|^[^?]*\/$/, { timeout: 20000 }).catch(() => print('still at', page.url()));
+await new Promise((r) => setTimeout(r, 3000));
+print('after the hold:', page.url(), (await kit.squash(page.locator('body'))).slice(0, 400));
+await home();
+await new Promise((r) => setTimeout(r, 5000));
+print('home sign:', await page.locator('.y-frozen').allInnerTexts());
+await t.snap('3-home');
+await desk(t, '4-desk-frozen');
+await t.both('/home');
