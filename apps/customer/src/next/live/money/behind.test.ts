@@ -74,8 +74,7 @@ describe('a wallet that is read more often than the list of what moved in it', (
     const other = createBehind(dec('1')!);
     other('ann', lies('123'), came, undefined, readAt);
     const older = [...came, of('USDC', '40', readAt - 86_400_000)];
-    expect(other('ann', lies('123'), older, undefined, readAt, true)).toBe(true);
-    later(61);
+    // it moved before the wallet was read, so it is in what lies there, and there is nothing to wait for
     expect(other('ann', lies('123'), older, undefined, readAt, true)).toBe(false);
   });
   it('waits a minute at most, and for nobody else', () => {
