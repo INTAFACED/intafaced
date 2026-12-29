@@ -1,0 +1,20 @@
+await page.goto(kit.PUBLIC + '/trade/futures');
+const door = page.getByRole('button', { name: 'Home', exact: true }).filter({ visible: true }).first();
+await door.waitFor();
+await page.waitForTimeout(6000);
+await t.snap('desk-before');
+const look = () => page.evaluate(() => { const d = document.querySelector('.summit'); return d && { inert: d.inert, cls: d.className, style: d.getAttribute('style'), zoom: document.documentElement.style.zoom, home: !!document.querySelector('.glass .door')?.getClientRects().length }; });
+const out = [];
+for (let i = 1; i <= 3; i++) {
+  await door.click();
+  out.push(['on the way Home', await look()]);
+  await page.waitForTimeout(1500);
+  out.push(['Home', await look()]);
+  await t.snap(`home-${i}`);
+  await page.getByRole('button', { name: 'Open the desk' }).filter({ visible: true }).first().click();
+  await page.waitForTimeout(1500);
+  out.push(['desk again', await look()]);
+  await t.snap(`desk-${i}`);
+}
+await t.both('/home');
+return out;
