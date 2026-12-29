@@ -1,6 +1,8 @@
+const c=page.locator('dialog[open]').getByRole('button',{name:'Close'}); print('dialogs', await page.locator('dialog[open]').count()); if(await c.count()) await c.first().click(); else await page.getByRole('button',{name:'Close',exact:true}).first().click();
+await page.waitForTimeout(800);
+const near = () => page.evaluate(() => { const out=[]; const w=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while(w.nextNode()){const x=w.currentNode.textContent.trim(), p=w.currentNode.parentElement; if(/^NY$|New York|NY close/.test(x)) out.push(x+' :: '+(p.getAttribute('aria-label')||p.title||'')+' :: '+(p.closest('tr,li,a,button')??p.parentElement)?.innerText.replace(/\n/g,' ').slice(0,110))} return out.slice(0,8)});
 await t.go('/markets'); await page.waitForTimeout(3000);
-const near = () => page.evaluate(() => { const out=[]; const w=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while(w.nextNode()){const x=w.currentNode.textContent.trim(); if(/^NY$|New York|NY close/.test(x)) out.push(x+' :: '+((w.currentNode.parentElement.getAttribute('aria-label')||''))+' :: '+w.currentNode.parentElement.closest('tr,li,a,button,section,div')?.innerText.replace(/\n/g,' ').slice(0,110))} return out.slice(0,8)});
-print('MARKETS', page.url(), JSON.stringify(await near(),null,1)); await t.snap('markets2');
+print('MARKETS', page.url(), JSON.stringify(await near(),null,1)); await t.snap('markets3');
 await t.go('/desk'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^NVDA /}).first().click(); await page.waitForTimeout(2500);
+await page.getByRole('button',{name:/^NVDA /}).first().click({timeout:8000}); await page.waitForTimeout(2500);
 print('DESK', page.url(), JSON.stringify(await near(),null,1)); await t.snap('desk-nvda');
