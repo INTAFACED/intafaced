@@ -1,11 +1,4 @@
-await page.getByRole('tab',{name:'Markets'}).click();
-await page.waitForTimeout(6000);
-print(page.url());
-const a = await page.locator('body').innerText();
-print(a.slice(0,2000));
-print(await t.snap('g-markets3'));
-await page.waitForTimeout(15000);
-const b = await page.locator('body').innerText();
-const A=a.split('\n'), B=b.split('\n'); let d=0; const ex=[];
-for (let i=0;i<Math.min(A.length,B.length);i++) if (A[i]!==B[i]) { d++; if (ex.length<20) ex.push(`${A[i]} -> ${B[i]}`); }
-print('lines', A.length, B.length, 'changed', d, ex);
+print(await t.long('ETH', 200, {}).catch(e=>'ERR '+e.message));
+await page.waitForTimeout(4000);
+print((await page.locator('body').innerText()).slice(0,900));
+print(await t.snap('g-long'));
