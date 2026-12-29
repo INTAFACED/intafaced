@@ -1,0 +1,32 @@
+print(await t.long('BTC', 1000));
+print(await t.long('ETH', 500));
+await t.go('/home'); await page.waitForTimeout(12000);
+print(await page.evaluate(() => ({ path: location.pathname, keys: Object.keys(localStorage).filter((k) => /picture/.test(k)).map((k) => k.replace(/did:[^.]+|user[^.]*/i, 'U').slice(-30)) })));
+const api = [];
+const on = (r) => { if (['fetch', 'xhr'].includes(r.request().resourceType())) api.push(new URL(r.url()).pathname.slice(0, 60)); };
+page.on('response', on);
+await page.context().addInitScript(() => {
+  const log = (window.__pic = []);
+  const at = () => Math.round(performance.now());
+  const watch = new MutationObserver(() => {
+    const host = document.getElementById('desk-frame');
+    if (!host || host.__seen || !host.shadowRoot) return;
+    host.__seen = 1;
+    let had = false, clip = '';
+    const look = () => {
+      const img = host.shadowRoot.querySelector('img');
+      if (img && !had) { had = true; log.push([at(), 'picture up']); }
+      if (img) { const c = img.style.clipPath + '|' + img.style.opacity; if (c !== clip) { clip = c; log.push([at(), 'clip', (img.style.clipPath.match(/,/g) || []).length + 1, 'op', img.style.opacity, img.style.clipPath.slice(0, 500)]); } }
+      else if (had) { had = false; log.push([at(), 'picture gone']); }
+    };
+    new MutationObserver(look).observe(host.shadowRoot, { subtree: true, childList: true, attributes: true });
+    look();
+  });
+  watch.observe(document, { subtree: true, childList: true });
+});
+await page.reload(); await page.waitForTimeout(6000);
+page.off('response', on);
+print([...new Set(api)].join(' '));
+print(await page.evaluate(() => window.__pic.map((a) => a.slice(0, 5).join(' ')).join('\n')));
+print(await page.evaluate(() => performance.getEntriesByType('mark').filter((m) => m.name.startsWith('desk-frame')).map((m) => m.name + ' ' + Math.round(m.startTime)).join(', ')));
+await t.snap('p1-home-laptop');
