@@ -4,7 +4,7 @@ import '../no-owner-stacks.testkit.ts';
 import { Activity, act, useContext, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Known, Live, Plug } from '../../../plug.ts';
+import type { Known, Live, Market, Plug, Quote } from '../../../plug.ts';
 import { DeskSize } from '../../../base/desk-entry.ts';
 import { Engine, Shell } from '../core.tsx';
 import { FrameContext } from '../parts';
@@ -30,13 +30,16 @@ vi.mock('../parts/index', async () => {
 });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const partial = <T,>(some: Partial<T>): T => some as T;
 const live = <T,>(value: T): Live<T> => {
   const now: Known<T> = { is: 'known', value, at: 0 };
   return { read: () => now, watch: () => () => {} };
 };
-const markets = ['BTC', 'ETH', 'SOL'].map((coin) => ({ id: `${coin}-PERP`, base: coin, open: true, kind: 'perp', group: 'crypto' })),
-  quotes = Object.fromEntries(markets.map((m, i) => [m.id, { volume24h: String(9_000 - i) }])),
-  plug = {
+const markets = ['BTC', 'ETH', 'SOL'].map((coin) =>
+    partial<Market>({ id: `${coin}-PERP`, base: coin, open: true, kind: 'perp', group: 'crypto' }),
+  ),
+  quotes = Object.fromEntries(markets.map((m, i) => [m.id, partial<Quote>({ volume24h: String(9_000 - i) })])),
+  plug = partial<Plug>({
     mode: 'test',
     who: live({ as: 'person', name: 'TEST', blocked: null }),
     markets: live(markets),
@@ -45,7 +48,7 @@ const markets = ['BTC', 'ETH', 'SOL'].map((coin) => ({ id: `${coin}-PERP`, base:
     positions: live([]),
     orders: live([]),
     candles: () => live([]),
-  } as unknown as Plug,
+  }),
   shell = { page: 'desk', market: 'BTC-PERP', popup() {}, go() {}, tell() {} } as never;
 
 let root: Root;
