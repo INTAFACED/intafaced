@@ -686,6 +686,18 @@ test.each(['Home', 'desk', 'phone'])(
   },
 );
 
+// Catches: "Nobody can tell you that" for "how much would it cost me to trade", whose fees are known: a cost is no question about the future (#19961).
+test.each(['Home', 'desk', 'phone'])('on the %s what it would cost to trade is answered with the fees', async (screen) => {
+  withTrade();
+  const type = on(screen);
+  // the desk answers only what somebody asks about themselves
+  for (const text of ['how much would it cost me to trade', ...(screen === 'desk' ? [] : ['what would it cost to trade'])]) {
+    type(text);
+    await homeAnswers();
+    expect(says(), text).toContain('What things cost here');
+  }
+});
+
 // Catches: "what would a $5,000 trade cost me" answered with what $1,000 costs, or one size named beside another one's fee (#19855).
 test.each(['Home', 'desk', 'phone'])('on the %s a trade costs what the preview says for the size that was typed', async (screen) => {
   withTrade();
