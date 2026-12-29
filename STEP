@@ -1,4 +1,7 @@
-await t.go('/home').catch(e=>print(e.message));
-await t.draws(10);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
-await t.snap('home0');
+await page.evaluate(() => { window.__log=[]; const t0=Date.now(); let last='';
+ const read=()=>{const s=document.body.innerText.replace(/\n+/g,' | '); const i=s.indexOf('Your money'); const v=s.slice(i, s.indexOf('Comes next')>i?s.indexOf('Comes next'):i+400); if(v!==last){last=v; window.__log.push([Date.now(), v]);}};
+ new MutationObserver(read).observe(document.body,{subtree:true,childList:true,characterData:true}); read(); });
+const body=await page.locator('body').innerText();
+const m=body.replace(/\n+/g,' ').match(/ETH (1,\d{3}\.\d)/); print('mark', m?.[1]);
+const px=Number(m[1].replace(',',''));
+print(await t.long('ETH', 1000, { stop: +(px*0.9997).toFixed(1), target: +(px*1.0003).toFixed(1) }));
