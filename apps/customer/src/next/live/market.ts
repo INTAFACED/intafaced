@@ -33,7 +33,7 @@ import { cell } from './cell';
 import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
 import { readNoAnswer } from './orders/words';
-import { derive, has, live, map, perKey, toldOnce, type Answer, type Get } from './store';
+import { derive, has, LOADING, live, map, perKey, toldOnce, type Answer, type Get } from './store';
 import { standingSince } from './standing';
 import { together } from './together';
 
@@ -47,11 +47,6 @@ const states = keptList('markets', polled(venueMarketStatesSource, 'The list of 
   const now = venueMarketStatesSchema.safeParse(was);
   return now.success ? now.data : null;
 });
-const tickers = keptList('prices', polled(venueTickersSource, 'The prices could not be read.'), (was) => {
-  const now = venueTickersReadSchema.safeParse(was);
-  return now.success ? now.data : null;
-});
-
 /** Marks into the public prices, digit for digit. One from before the list says nothing about it, and a market that the line dropped has none. */
 export const publicMarks: LiveRead<VenueTickersRead> = {
   channel: { ch: 'marks' },
@@ -72,22 +67,43 @@ export const publicMarks: LiveRead<VenueTickersRead> = {
     return { ...read, asOf: new Date(update.at).toISOString(), ...(next === null ? {} : { value: next }) };
   },
 };
+const PRICES_AWAY = 'The prices could not be read.';
+const PRICES_MS = 30_000;
+/** For somebody confirmed: the live marks come with their own listing. */
+const listedPrices = polled(venueTickersSource, PRICES_AWAY);
 /** Whoever isn't signed in has no listing of their own, so the exchange's live marks go into the prices that anybody may read. */
-const movingPrices = read(
+const movingRead = read(
   'next-public-prices',
   (signal) => api.read().rest('/venue/tickers', venueTickersReadSchema, { signal }),
-  30_000,
+  PRICES_MS,
   publicMarks,
-  undefined,
+  4_000,
   true,
 );
-function dayPrices(get: Get): Answer<VenueTickersRead> {
-  // Read for everybody, so that whoever signs in goes on from the prices of now and not from those of when they came.
-  const listed = get(tickers);
-  if (get(firstStep) === null) return listed;
-  const { data, failure, at } = get(movingPrices);
-  return data && !failure ? { value: data, at } : listed;
-}
+const movingPrices = derive((get): Answer<VenueTickersRead> => {
+  const { data, failure, at } = get(movingRead);
+  if (data) return { value: data, at, ...(failure ? { late: true } : {}) };
+  return failure ? { missing: 'unread', why: PRICES_AWAY } : LOADING;
+});
+/**
+ * Both read the same address, so only the one that this person needs is asked. When somebody signs in or out, the last answer of the other one stands until
+ * the first of their own is here, as long as it is no older than the wait between two reads.
+ */
+const dayPrices = keptList(
+  'prices',
+  derive((get): Answer<VenueTickersRead> => {
+    const [own, other] = get(firstStep) === null ? [listedPrices, movingPrices] : [movingPrices, listedPrices];
+    const now = get(own);
+    if (has(now) || now.missing !== 'loading') return now;
+    // looked at and not watched: watching it would ask for the same prices a second time
+    const last = other.read();
+    return has(last) && !last.late && Date.now() - last.at < PRICES_MS ? last : now;
+  }),
+  (was) => {
+    const now = venueTickersReadSchema.safeParse(was);
+    return now.success ? now.data : null;
+  },
+);
 
 /** The person's own listing, or an answer that says it isn't theirs to read yet. */
 const ownListing = (get: Get): Answer<readonly VenueMarket[]> =>
@@ -258,7 +274,7 @@ let previousQuotes:
  */
 export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, (get) => {
   const own = ownListing(get);
-  const day = dayPrices(get);
+  const day = get(dayPrices);
   const now = get(states);
   const prior = previousQuotes;
   previousQuotes = undefined;

@@ -196,3 +196,92 @@ describe('a chart whose candles did not come', () => {
     for (const end of [...ends, stopForm, stopDesk]) end();
   });
 });
+
+describe('the prices of all markets', () => {
+  afterEach(() => {
+    vi.doUnmock('./services');
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  async function asked(answer: (nth: number) => Response | Promise<Response>) {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
+    localStorage.clear();
+    let times = 0;
+    vi.stubGlobal('fetch', (url: unknown) =>
+      String(url).includes('/venue/tickers') ? Promise.resolve(answer((times += 1))) : new Promise(() => undefined),
+    );
+    vi.resetModules();
+    const watchers = new Set<() => void>();
+    let step: 'sign-in' | 'verify' | null = 'sign-in';
+    const firstStep = {
+      read: () => step,
+      watch: (tell: () => void) => {
+        watchers.add(tell);
+        return () => void watchers.delete(tell);
+      },
+    };
+    vi.doMock('./services', async (actual) => ({ ...(await actual<typeof import('./services')>()), firstStep }));
+    const { quotes } = await import('./market');
+    const seen: string[] = [];
+    const note = () => seen.push(quotes.read().is);
+    const end = quotes.watch(note);
+    note();
+    const become = (next: typeof step) => {
+      step = next;
+      for (const tell of [...watchers]) tell();
+    };
+    const mark = () => {
+      const now = quotes.read();
+      return 'value' in now ? now.value['AAA-PERP']?.mark : undefined;
+    };
+    return { times: () => times, seen, become, mark, quotes, end };
+  }
+  const row = {
+    symbol: 'AAA-PERP',
+    last: '100',
+    bid: '99',
+    ask: '101',
+    spread: '2',
+    high: '110',
+    low: '90',
+    open: '95',
+    baseVolume: '1',
+    quoteVolume: '100',
+  };
+  const priced = (mark: string) =>
+    reply(200, { venueId: 'TEST', asOf: new Date().toISOString(), test: true, value: { 'AAA-PERP': { ...row, mark, index: '100' } } });
+
+  // Catches: 250 prices loaded and read through twice, 4 ms apart, at every first visit (intafaced#19981).
+  it('are asked for once by a visitor, and once more by whoever signs in, with the prices standing all the while', async () => {
+    let late: (one: Response) => void = () => undefined;
+    const page = await asked((nth) => (nth === 1 ? priced('100') : new Promise((done) => (late = done))));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect({ times: page.times(), mark: page.mark(), is: page.quotes.read().is }).toEqual({ times: 1, mark: '100', is: 'known' });
+
+    page.seen.length = 0;
+    page.become(null);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect({ times: page.times(), mark: page.mark(), is: page.quotes.read().is }).toEqual({ times: 2, mark: '100', is: 'known' });
+    late(priced('102'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect({ times: page.times(), mark: page.mark(), is: page.quotes.read().is }).toEqual({ times: 2, mark: '102', is: 'known' });
+    expect(new Set(page.seen)).toEqual(new Set(['known']));
+    page.end();
+  });
+
+  it('come within seconds after a first read that failed, and say so when a later one fails', async () => {
+    let away = true;
+    const page = await asked(() => (away ? reply(503, { code: 'edge.authority_unavailable', message: '' }) : priced('100')));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(page.quotes.read()).toEqual({ is: 'unknown', why: 'The prices could not be read.' });
+    away = false;
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(page.mark()).toBe('100');
+    away = true;
+    await vi.advanceTimersByTimeAsync(35_000);
+    expect({ mark: page.mark(), is: page.quotes.read().is }).toEqual({ mark: '100', is: 'old' });
+    page.end();
+  });
+});
