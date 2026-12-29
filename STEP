@@ -1,0 +1,6 @@
+const logs=[]; page.on('console',m=>{if(m.type()==='error')logs.push(m.text().slice(0,200))}); page.on('pageerror',e=>logs.push('PAGEERR '+e.message.slice(0,200)));
+globalThis.__logs=logs;
+print(await t.long('BTC', 1000, { leverage: 2 }));
+print('url', page.url());
+await t.snap('01-long');
+print(logs);
