@@ -14,6 +14,7 @@ import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
 import { copyReadAt } from './copied';
+import type { Have } from './have';
 import { coinsBehind, have, holdings as own } from './index';
 import { listed, type Listed } from './lists';
 import { pinnedIn, type Pins } from './months';
@@ -386,12 +387,18 @@ const turns = derive((get): number => {
   if (turn.whose !== whose) turn = { whose, count: turn.count + 1 };
   return turn.count;
 });
+const walletIn = ({ places }: Pick<Have, 'places'>) => places.find((one) => one.where === 'wallet');
+/** The wallet had answered and doesn't now, so what lies there is what it said last. */
+const isOld = (one: Pick<Have, 'places'>): boolean => walletIn(one)?.read === 'old';
 /** The wallet and the lists of what moved in it don't agree yet: one of them knows of a move before the other. */
 const behind = derive((get): boolean => {
   const [lists, seen] = [get(listed), answer(get(have))];
   if (!has(lists) || !has(seen) || seen.value.copied) return false;
-  // a wallet that doesn't answer hasn't changed
-  if (seen.value.gaps.some((one) => one.where === 'wallet' && one.amount === null && !one.id.startsWith('leaves-'))) return false;
+  // a part of the wallet that isn't in the total can't be compared. One that had answered still stands there with what it said (`stands.ts`)
+  const { gaps, stands } = seen.value;
+  const isLeftOut = ({ id, where, amount }: (typeof gaps)[number]) =>
+    where === 'wallet' && amount === null && !id.startsWith('leaves-') && !stands?.without.includes(id);
+  if (gaps.some(isLeftOut)) return false;
   const lies = seen.value.holdings.flatMap(({ where, asset, amount, value }) => {
     const [much, worth] = [dec(amount) ?? ZERO, dec(value)];
     if (where !== 'wallet' || worth === null) return [];
@@ -399,8 +406,14 @@ const behind = derive((get): boolean => {
   });
   // a list that answers for the first time brings its whole past along, and that is no move
   const silent = lists.value.gaps.map((one) => one.words);
-  const seenAt = Math.min(...wallet(get).flatMap(({ coins }) => (has(coins) ? [coins.at] : [])));
-  return isBehind([get(turns), ...silent].join('\n'), lies, inWallet(lists.value.moved), undefined, seenAt);
+  return isBehind(
+    [get(turns), ...silent].join('\n'),
+    lies,
+    inWallet(lists.value.moved),
+    undefined,
+    walletIn(seen.value)?.at,
+    isOld(seen.value),
+  );
 });
 /**
  * Everything the lists tell has to explain the dollars that lie in the trading account now: what nothing explains of them, and null when a move is missing.
@@ -559,6 +572,7 @@ function groundNow(key: string, firstOnly: boolean) {
   });
 }
 const OLDER = 'What moved at the exchange was read before your balance changed, so what changed it isn’t known.';
+const SILENT = 'Your wallet couldn’t be read after money moved in it, so what changed it isn’t known.';
 function groundFor(key: string, firstOnly = false) {
   const [now, of] = [groundNow(key, firstOnly), key.split(' ')[1] as Of];
   if (of === 'trading') return now;
@@ -570,8 +584,12 @@ function groundFor(key: string, firstOnly = false) {
     const lags = has(is) && !atExchange(of) && get(behind);
     const waits = has(is) && (coins || lags);
     if (waits && coins === 'over') return { missing: 'unread', why: OLDER, over: true };
+    // the next read may be minutes away, so nobody is told that it is on its way
+    const seen = lags ? answer(get(have)) : LOADING;
+    const isSilent = has(seen) && isOld(seen.value);
     // what was known before something moved is still true of every moment before it
-    if (waits) return last?.whose !== whose ? LOADING : coins === 'late' ? { ...last.is, late: true } : last.is;
+    if (waits && last?.whose !== whose) return isSilent ? { missing: 'unread', why: SILENT } : LOADING;
+    if (waits) return coins === 'late' || isSilent ? { ...last!.is, late: true } : last!.is;
     last = has(is) ? { whose, is } : null;
     return is;
   });
