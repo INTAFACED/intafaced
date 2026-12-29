@@ -1,474 +1,329 @@
-// Public automated test walk round 2 batch: r2_own_05 (D078)
-
+const { spawnSync } = await import('node:child_process');
+const { X509Certificate, createHash } = await import('node:crypto');
 const fs = await import('node:fs');
+const http2 = await import('node:http2');
 const path = await import('node:path');
-const front = await import(path.join(process.cwd(), 'apps/customer/tests/real-app/next-front.mjs'));
-let pageDiag = null;
-try {
-  pageDiag = await import(path.join(process.cwd(), 'tooling/strangers/page-diagnostics.mjs'));
-} catch {}
+const { pathToFileURL } = await import('node:url');
+const zlib = await import('node:zlib');
 
-const BASE_PRICES = {
-  BTC: 60000, ETH: 3000, SOL: 150, XRP: 2.1, DOGE: 0.2, BNB: 600, ADA: 0.7,
-  AVAX: 30, LINK: 20, SUI: 3.5, LTC: 90, AAVE: 250, NEAR: 5, APT: 9,
-  ARB: 0.8, OP: 1.7, INJ: 22, TIA: 5.5, WLD: 2.2, DOT: 7, ATOM: 8,
-  'xyz:TSLA': 400, 'xyz:NVDA': 140,
+const B_SHA = '62c5b8b0b5b0341424c89467bd19e421c95c89fb';
+const REPO_URL = 'https://github.com/INTAFACED/intafaced.git';
+const TMP_BUILD = process.env.RUNNER_TEMP || '/var/tmp';
+const DIST_P = path.join(TMP_BUILD, 'dist-P');
+const DIST_B = path.join(TMP_BUILD, 'dist-B');
+
+function sh(cmd, args, opts = {}) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 120_000, ...opts });
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}):\n${(r.stderr || r.stdout || '').slice(-1500)}`);
+  return r.stdout;
+}
+
+const cleanEnv = { ...process.env };
+delete cleanEnv.LOCAL_STACK_FAST_FRONT;
+delete cleanEnv.VITE_LOCAL_TEST;
+delete cleanEnv.INTAFACED_LOCAL_STACK_BUILD;
+
+const cpuModel = fs.readFileSync('/proc/cpuinfo', 'utf8').match(/^model name\s*:\s*(.+)$/m)?.[1]?.trim() ?? 'unknown';
+const headSha = sh('git', ['rev-parse', 'HEAD']).trim();
+print('CPU:', cpuModel, 'HEAD(P):', headSha.slice(0, 10));
+
+// Build P
+sh('pnpm', ['--filter', '@intafaced/customer', 'build'], { env: cleanEnv });
+fs.rmSync(DIST_P, { recursive: true, force: true });
+fs.cpSync('apps/customer/dist', DIST_P, { recursive: true });
+
+// Build B
+sh('git', ['fetch', '-q', '--depth=1', REPO_URL, B_SHA]);
+sh('git', ['checkout', '-q', '-f', 'FETCH_HEAD', '--', 'apps/customer', 'packages/ui']);
+sh('pnpm', ['--filter', '@intafaced/customer', 'build'], { env: cleanEnv });
+fs.rmSync(DIST_B, { recursive: true, force: true });
+fs.cpSync('apps/customer/dist', DIST_B, { recursive: true });
+sh('git', ['checkout', '-q', '-f', 'HEAD', '--', 'apps/customer', 'packages/ui']);
+
+const { chromium } = await import('@playwright/test');
+const { livePrices, openBrowser, readRecording, questionsOf, fresh } = await import(pathToFileURL(path.resolve('apps/customer/speed/replay.mjs')).href);
+const { SCREENS, SIZES } = await import(pathToFileURL(path.resolve('apps/customer/speed/screens.mjs')).href);
+const { keepOlderFiles, olderFiles } = await import(pathToFileURL(path.resolve('tooling/scripts/older-files.mjs')).href);
+const { encodedFiles, hasAtHand, nextVersions } = await import(pathToFileURL(path.resolve('tooling/scripts/static-encoding.mjs')).href);
+const recording = readRecording(path.resolve('apps/customer/speed/recording.txt'));
+
+const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+const stat = (arr) => arr.length ? { med: Math.round(med(arr)), min: Math.round(Math.min(...arr)), max: Math.round(Math.max(...arr)), raw: arr.map(Math.round) } : null;
+
+function unlit() {
+  for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
+    if (kind)
+      for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
+}
+function watch(words) {
+  const all = words.map((one) => new RegExp(one));
+  let changed = true;
+  new MutationObserver(() => (changed = true)).observe(document, { childList: true, characterData: true, attributes: true, subtree: true });
+  const look = () => {
+    const text = changed ? (document.body?.innerText ?? '') : '';
+    if (changed && !window.__stands && all.every((one) => one.test(text))) window.__stands = performance.now();
+    if (changed && window.__stands && !/Loading|Opening/.test(text)) window.__there = performance.now();
+    else requestAnimationFrame(look);
+    changed = false;
+  };
+  requestAnimationFrame(look);
+}
+
+const kf = path.join(TMP_BUILD, 'tls-k.pem');
+const cf = path.join(TMP_BUILD, 'tls-c.pem');
+sh('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', kf, '-out', cf, '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost']);
+const ownKey = {
+  cert: fs.readFileSync(cf, 'utf8'),
+  key: fs.readFileSync(kf, 'utf8'),
+  spki: createHash('sha256').update(new X509Certificate(fs.readFileSync(cf, 'utf8')).publicKey.export({ type: 'spki', format: 'der' })).digest('base64'),
 };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 
-const SCALE = 10n ** 18n;
-const CENT = 10n ** 16n;
-const toU = (x) => {
-  const s = String(x ?? '0').trim().replace(/,/g, '').replace(/\$/g, '').replace(/−/g, '-');
-  if (!s || s === 'null' || s === 'undefined') return 0n;
-  const neg = s.startsWith('-');
-  const clean = neg ? s.slice(1) : s;
-  const m = /^(\d+)(?:\.(\d+))?$/.exec(clean);
-  if (!m) return 0n;
-  const v = BigInt(m[1]) * SCALE + BigInt((m[2] ?? '').slice(0, 18).padEnd(18, '0'));
-  return neg ? -v : v;
-};
-const fmtU = (u) => {
-  const neg = u < 0n;
-  const a = neg ? -u : u;
-  const w = a / SCALE;
-  const f = String(a % SCALE).padStart(18, '0').replace(/0+$/, '');
-  return (neg ? '-' : '') + w.toString() + (f ? '.' + f : '');
-};
-const fmtUsd = (u) => {
-  const neg = u < 0n;
-  const a = (neg ? -u : u) + CENT / 2n;
-  const cents = a / CENT;
-  return (neg ? '-' : '') + '$' + (cents / 100n).toLocaleString('en-US') + '.' + String(cents % 100n).padStart(2, '0');
-};
-const absU = (u) => (u < 0n ? -u : u);
+async function startDeltaServer({ initialDist, olderDir, enableDelta }) {
+  let activeDist = initialDist;
+  const encoder = encodedFiles();
+  const older = olderFiles(olderDir);
+  const stats = { requests: [] };
+  const answerTo = (part) => recording.answers[part] ?? { status: 404, body: { error: { code: 'not_recorded' } } };
 
-let cachedVenueId = null;
-async function venuePost(route, owner, extra = {}) {
-  if (!cachedVenueId) {
-    const r = await fetch(kit.here.exchange + '/venue', { signal: AbortSignal.timeout(30_000) });
-    if (!r.ok) throw new Error('/venue HTTP ' + r.status);
-    cachedVenueId = (await r.json()).venue.id;
-  }
-  const r = await fetch(kit.here.exchange + route, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      account: { venueId: cachedVenueId, owner: String(owner).toLowerCase(), subAccount: null },
-      ...extra,
-    }),
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!r.ok) throw new Error('venue ' + route + ' HTTP ' + r.status);
-  return (await r.json()).value;
-}
-
-async function getLiveMark(coin, owner) {
-  const list = await venuePost('/markets', owner);
-  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
-  const m = (Array.isArray(list) ? list : []).find((x) => x.symbol === sym);
-  if (!m) throw new Error('market not found: ' + sym);
-  const px = m.mark?.value ?? m.mid?.value ?? m.oracle?.value;
-  if (!px) throw new Error('no mark price for ' + sym);
-  return Number(px);
-}
-
-function roundPx(px) {
-  if (px >= 10000) return String(Math.round(px));
-  if (px >= 100) return String(Number(px.toFixed(1)));
-  if (px >= 1) return String(Number(px.toFixed(2)));
-  return String(Number(px.toFixed(4)));
-}
-
-async function setPrice(coin, to, waitMs = 3000) {
-  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
-  const r = await fetch(kit.here.exchange + '/test/set-mark', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ symbol: sym, price: String(to) }),
-  });
-  if (!r.ok) throw new Error('set-mark ' + sym + '=' + to + ' HTTP ' + r.status);
-  if (waitMs > 0) await kit.wait(waitMs);
-}
-
-async function cutLine(seconds) {
-  const r = await fetch(kit.here.exchange + '/test/cut-line', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ seconds }),
-  });
-  if (!r.ok) throw new Error('cut-line ' + seconds + 's HTTP ' + r.status);
-}
-
-async function resetPrices(coins, ownPrices = true) {
-  if (!ownPrices || !coins?.length) return;
-  for (const c of coins) {
-    if (BASE_PRICES[c] !== undefined) await setPrice(c, BASE_PRICES[c], 250).catch(() => {});
-  }
-  await kit.wait(800);
-}
-
-async function pollUntil(fn, timeoutMs = 30_000, stepMs = 400) {
-  const end = Date.now() + timeoutMs;
-  while (Date.now() < end) {
-    const val = await fn().catch(() => null);
-    if (val) return val;
-    await kit.wait(stepMs);
-  }
-  return null;
-}
-
-async function openStockDeskOrder(pg, coin, side, sizeCoins, stop, target) {
-  const sym = coin + '-PERP';
-  const shortSym = coin.replace(/^[^:]+:/, '') + '-PERP';
-  await pg.goto(kit.PUBLIC + '/trade/futures?symbol=' + encodeURIComponent(sym));
-  await kit.settlePage(pg);
-  const form = pg.getByRole('form', { name: 'Order for ' + shortSym, exact: true }).or(pg.getByRole('form', { name: 'Order for ' + sym, exact: true })).first();
-  await form.waitFor({ timeout: 20_000 });
-  await front.windowsAway(pg);
-  await form.getByRole('button', { name: side === 'long' ? 'Buy / Long' : 'Sell / Short', exact: true }).click();
-  await form.getByRole('button', { name: 'market', exact: true }).click();
-  await front.sizeIn(form, 'base');
-  await form.getByRole('textbox', { name: 'Size' }).fill(String(sizeCoins));
-  if (stop) {
-    await form.getByRole('checkbox', { name: /^Auto-(sell|close)$/ }).setChecked(true);
-    await form.getByRole('textbox', { name: /^Auto-(sell|close) price$/ }).fill(String(stop));
-  }
-  if (target) {
-    await form.getByRole('button', { name: '+ Target', exact: true }).click();
-    await form.getByRole('textbox', { name: 'Target price', exact: true }).fill(String(target));
-  }
-  const act = front.theTrade(pg);
-  const rev = await front.review(act);
-  if (!rev.sends) throw new Error('stock order refused: ' + rev.words);
-  await front.send(act);
-  const ans = await front.answer(act);
-  if (ans.result !== 'accepted') throw new Error('stock order answer=' + ans.result + ': ' + ans.words);
-  await front.windowsAway(pg);
-  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 140);
-}
-
-async function waitHoldClearedAndClose(tr, coin, timeoutMs = 35_000) {
-  const t0 = Date.now();
-  let lastRefusal = null;
-  while (Date.now() - t0 < timeoutMs) {
-    try {
-      const res = await tr.close(coin);
-      return { closed: true, holdClearMs: Date.now() - t0, lastRefusal, res };
-    } catch (e) {
-      const msg = String(e?.message ?? e);
-      if (/has no answer yet/i.test(msg)) {
-        lastRefusal = msg.slice(0, 160);
-        await front.windowsAway(tr.page).catch(() => {});
-        await kit.wait(2500);
-        continue;
+  const server = http2.createSecureServer({ key: ownKey.key, cert: ownKey.cert, allowHTTP1: true }, (req, res) => {
+    const url = new URL(req.url, 'http://x');
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', async () => {
+      try {
+        if (/^\/(api|__test-wallet-provider)\//.test(url.pathname)) {
+          const { how, parts } = questionsOf(req.method, req.url, Buffer.concat(chunks).toString());
+          setTimeout(() => {
+            if (res.destroyed || res.writableEnded) return;
+            const all = parts.map(answerTo);
+            const bodies = all.map((o) => (o.at ? fresh(o.body, o.at, Date.now()) : o.body));
+            const body = how === 'together' ? { answers: all.map((o, i) => ({ status: o.status, body: bodies[i] })) } : how === 'batch' ? bodies : bodies[0];
+            const status = how === 'together' ? 200 : how === 'batch' ? (new Set(all.map((x) => x.status)).size > 1 ? 207 : all[0].status) : all[0].status;
+            const raw = Buffer.from(JSON.stringify(body));
+            const br = zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } });
+            stats.requests.push({ kind: 'api', path: url.pathname, wire: br.length, raw: raw.length, enc: 'br' });
+            res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-encoding': 'br', 'content-length': br.length });
+            res.end(br);
+          }, 40);
+          return;
+        }
+        const rel = url.pathname === '/' ? '/index.html' : url.pathname;
+        let file = path.join(activeDist, rel.slice(1));
+        if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+          const oldPath = rel.startsWith('/assets/') ? older.file(rel.slice('/assets/'.length)) : null;
+          if (oldPath) file = oldPath;
+          else if (!path.extname(rel)) file = path.join(activeDist, 'index.html');
+          else return void res.writeHead(404).end();
+        }
+        const ext = path.extname(file);
+        const ae = String(req.headers['accept-encoding'] ?? '');
+        const whole = await encoder.read(file, ae);
+        let body = whole.body;
+        let enc = whole.encoding;
+        let isDelta = false;
+        const print = enableDelta ? hasAtHand(req.headers) : null;
+        if (print && (ext === '.js' || ext === '.css')) {
+          const diff = await encoder.difference(file, print, older.body, whole.body);
+          if (diff) { body = diff; enc = 'dcz'; isDelta = true; }
+        }
+        const lasting = /^\/(assets|coins|brand|voice)\//.test(rel);
+        const dict = enableDelta ? nextVersions(rel) : null;
+        const hdrs = {
+          'content-type': TYPES[ext] ?? 'application/octet-stream',
+          'content-length': body.length,
+          'cache-control': isDelta ? 'private, max-age=31536000, immutable' : lasting ? 'public, max-age=31536000, immutable' : 'no-store',
+          ...(enc ? { 'content-encoding': enc } : {}),
+          ...(dict ? { 'use-as-dictionary': dict } : {}),
+          ...(whole.vary || dict ? { vary: [whole.vary && 'Accept-Encoding', dict && 'Available-Dictionary'].filter(Boolean).join(', ') } : {}),
+        };
+        stats.requests.push({ kind: 'file', path: rel, wire: body.length, enc: enc || 'plain', delta: isDelta });
+        if (!res.destroyed && !res.writableEnded) {
+          res.writeHead(200, hdrs);
+          res.end(body);
+        }
+      } catch {
+        if (!res.destroyed && !res.writableEnded) res.writeHead(500).end();
       }
-      throw e;
-    }
-  }
-  return { closed: false, holdClearMs: Date.now() - t0, lastRefusal };
-}
-
-async function moveStopUI(pg, coin, newStop, newTarget) {
-  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
-  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
-  const act = await front.anotherStop(pg, sym, newStop, newTarget);
-  const rev = await front.review(act);
-  if (!rev.sends) throw new Error('moveStop refused: ' + rev.words);
-  await front.send(act);
-  const ans = await front.answer(act);
-  if (ans.result !== 'accepted') throw new Error('moveStop answer=' + ans.result + ': ' + ans.words);
-  await front.windowsAway(pg);
-  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
-}
-
-async function cancelOrderUI(pg, priceStr) {
-  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
-  const act = front.cancel(pg, String(priceStr));
-  const rev = await front.review(act);
-  if (!rev.sends) throw new Error('cancel refused: ' + rev.words);
-  await front.send(act);
-  const ans = await front.answer(act);
-  if (ans.result !== 'accepted') throw new Error('cancel answer=' + ans.result + ': ' + ans.words);
-  await front.windowsAway(pg);
-  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
-}
-
-async function moveLimitPriceUI(pg, fromPrice, toPrice) {
-  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
-  const act = await front.anotherPrice(pg, String(fromPrice), String(toPrice));
-  const rev = await front.review(act);
-  if (!rev.sends) throw new Error('movePrice refused: ' + rev.words);
-  await front.send(act);
-  const ans = await front.answer(act);
-  if (ans.result !== 'accepted') throw new Error('movePrice answer=' + ans.result + ': ' + ans.words);
-  await front.windowsAway(pg);
-  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
-}
-
-async function reversePositionUI(pg, coin) {
-  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
-  if (new URL(pg.url()).pathname !== '/trade/futures') await kit.go(pg, '/trade/futures');
-  const act = front.reverse(pg, sym);
-  const rev = await front.review(act);
-  if (!rev.sends) throw new Error('reverse refused: ' + rev.words);
-  await front.send(act);
-  const ans = await front.answer(act);
-  if (ans.result !== 'accepted') throw new Error('reverse answer=' + ans.result + ': ' + ans.words);
-  await front.windowsAway(pg);
-  return ans.words.replace(/\s+/g, ' ').trim().slice(0, 160);
-}
-
-async function closeAllOnHome(pg) {
-  await kit.go(pg, '/home');
-  await kit.wait(800);
-  const btn = pg.getByRole('button', { name: 'Close all', exact: true });
-  await btn.waitFor({ timeout: 15_000 });
-  await btn.click();
-  const hold = pg.getByRole('button', { name: /^Hold to close everything/i });
-  await hold.waitFor({ timeout: 15_000 });
-  await hold.click({ delay: 1200 });
-  const doneHeading = pg.getByRole('heading', { name: 'Every trade is closed' });
-  await doneHeading.waitFor({ timeout: 30_000 });
-  return 'Every trade is closed';
-}
-
-async function simulateSleep(pg, ms, duringFn) {
-  await pg.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
-    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-    window.dispatchEvent(new Event('blur'));
+    });
   });
-  if (duringFn) await duringFn();
-  await kit.wait(ms);
-  await pg.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
-    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-    window.dispatchEvent(new Event('focus'));
-  });
-  await kit.wait(1500);
-}
-
-async function waitWithdrawalDone(owner, expectedCount = 1, timeoutMs = 35_000) {
-  return pollUntil(async () => {
-    const deps = await venuePost('/departures', owner).catch(() => []);
-    const list = (Array.isArray(deps) ? deps : []).filter((d) => d.kind === 'withdrawal');
-    if (list.length < expectedCount) return null;
-    const states = await Promise.all(
-      list.map((d) => venuePost('/withdrawal', owner, { nonce: d.nonce }).catch(() => null)),
-    );
-    const done = states.filter((w) => w && w.status === 'done');
-    return done.length >= expectedCount ? done : null;
-  }, timeoutMs, 600);
-}
-
-async function reopenDeskReady(tr, coin = 'BTC') {
-  const sym = coin.endsWith('-PERP') ? coin : coin + '-PERP';
-  await tr.page.goto(kit.PUBLIC + '/trade/futures?symbol=' + sym);
-  await tr.settle();
-  const form = tr.page.getByRole('form', { name: 'Order for ' + sym, exact: true });
-  await form.waitFor({ timeout: 25_000 }).catch(() => {});
-  const ask = form.getByRole('button', { name: /^(Open your wallet|Choose your wallet|Allow|Agree to the fee)/ }).first();
-  for (let i = 0; i < 40; i++) {
-    if (await kit.vis(ask)) {
-      await ask.click({ timeout: 2000 }).catch(() => {});
-      await kit.wait(600);
-    } else {
-      await kit.wait(300);
-      if (!(await kit.vis(ask))) break;
-    }
-  }
-  // Wait for account wallet/positions to finish initial read after reload or new tab
-  await pollUntil(async () => {
-    const body = await tr.page.locator('body').innerText().catch(() => '');
-    return !/Waiting for your wallet|Allowing /.test(body);
-  }, 15_000, 300);
-  await tr.settle();
-}
-
-async function checkRoomUI(pg, owner, summary) {
-  const obs = {};
-  const expectedEqU = toU(summary.equity);
-  const expectedUsd = fmtUsd(expectedEqU);
-
-  // Check Home
-  await kit.go(pg, '/home');
-  await kit.wait(1200);
-  const homeBody = await pg.locator('body').innerText().catch(() => '');
-  const homeClean = homeBody.replace(/\s+/g, ' ');
-  const homeMatch = homeClean.match(/\$[\d,]+\.\d{2}/);
-  obs.homeDollar = homeMatch ? homeMatch[0] : null;
-  obs.homeHasChecking = /Checking…/.test(homeClean);
-  obs.homeMatchesEquity = obs.homeDollar ? absU(toU(obs.homeDollar) - expectedEqU) <= CENT : false;
-
-  // Check Money
-  await kit.go(pg, '/money');
-  await kit.wait(1000);
-  const moneyBody = (await pg.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
-  const moneyMatch = moneyBody.match(/\$[\d,]+\.\d{2}/);
-  obs.moneyDollar = moneyMatch ? moneyMatch[0] : null;
-
-  // Check Activity
-  await kit.go(pg, '/money/activity');
-  await kit.wait(1000);
-  const actBody = (await pg.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
-  obs.activitySnippet = actBody.slice(0, 220);
-  obs.expectedUsd = expectedUsd;
-  return obs;
-}
-
-async function reconcileAccount(owner, expectOpts = {}) {
-  const [summary, balances, positions, openOrders, fills, history, departures, arrivals, funding] = await Promise.all([
-    venuePost('/account-summary', owner),
-    venuePost('/balances', owner),
-    venuePost('/positions', owner),
-    venuePost('/open-orders', owner),
-    venuePost('/fills', owner, { since: new Date(0).toISOString() }),
-    venuePost('/order-history', owner),
-    venuePost('/departures', owner).catch(() => []),
-    venuePost('/arrivals', owner).catch(() => []),
-    venuePost('/funding-payments', owner, { since: new Date(0).toISOString() }).catch(() => []),
-  ]);
-
-  const startU = toU(expectOpts.start ?? '10000');
-  // Use settledPnl (exact cost basis) when present; track any display-entry truncation delta separately.
-  const realisedDisplayU = fills.reduce((s, f) => s + toU(f.realisedPnl ?? '0'), 0n);
-  const realisedU = fills.reduce((s, f) => s + toU(f.settledPnl ?? f.realisedPnl ?? '0'), 0n);
-  const displayVsSettledDeltaU = realisedDisplayU - realisedU;
-  const venueFeeU = fills.reduce((s, f) => s + toU(f.venueFee ?? '0'), 0n);
-  const builderFeeU = fills.reduce((s, f) => s + toU(f.builderFee ?? '0'), 0n);
-  const unrealisedU = positions.reduce((s, p) => s + toU(p.unrealisedPnl ?? '0'), 0n);
-  const fundingU = (Array.isArray(funding) ? funding : []).reduce((s, f) => s + toU(f.amount ?? f.payment ?? '0'), 0n);
-  const withdrawnList = (Array.isArray(departures) ? departures : []).filter((d) => d.kind === 'withdrawal' && d.status !== 'failed');
-  // venue-practice departures return amount (= what arrived) + accountFee (= network fee deducted from account)
-  const withdrawnU = withdrawnList.reduce((s, d) => s + toU(d.amount ?? '0') + toU(d.accountFee ?? '0'), 0n);
-  const withdrawnFeesU = withdrawnList.reduce((s, d) => s + toU(d.accountFee ?? '0'), 0n);
-  const depositedList = (Array.isArray(arrivals) ? arrivals : []).filter((a) => a.kind === 'deposit');
-  const depositedU = depositedList.reduce((s, a) => s + toU(a.amount ?? '0'), 0n);
-
-  const expectedEquityU = startU + realisedU - venueFeeU - builderFeeU + fundingU + unrealisedU - withdrawnU + depositedU;
-  const actualEquityU = toU(summary.equity);
-  const bankruptcyFloorAbsorbedU = expectOpts.allowBankruptcyFloor && expectedEquityU < 0n && actualEquityU === 0n ? -expectedEquityU : 0n;
-  const diffU = actualEquityU - (bankruptcyFloorAbsorbedU > 0n ? 0n : expectedEquityU);
-
-  const issues = [];
-  if (diffU !== 0n) issues.push('equity_mismatch:actual=' + fmtU(actualEquityU) + ',expected=' + fmtU(expectedEquityU) + ',diff=' + fmtU(diffU));
-  if (actualEquityU < 0n) issues.push('negative_equity:' + fmtU(actualEquityU));
-  if (expectOpts.flat && positions.length !== 0) issues.push('expected_flat_got_' + positions.length);
-  if (expectOpts.noOpenOrders && openOrders.length !== 0) issues.push('expected_0_orders_got_' + openOrders.length);
-  if (expectOpts.flat && openOrders.some((o) => o.trigger && !o.waitsForEntry)) {
-    issues.push('orphan_trigger_while_flat');
-  }
-  // Check protection integrity on any open position: every active trigger must be reduceOnly
-  for (const pos of positions) {
-    const posStops = openOrders.filter((o) => o.symbol === pos.symbol && o.trigger && !o.waitsForEntry);
-    for (const st of posStops) {
-      if (!st.reduceOnly) {
-        issues.push('non_reduce_only_trigger:' + pos.symbol + ':' + st.venueOrderId);
-      }
-    }
-  }
-  const entryOrders = history.filter((h) => !h.order.trigger && !h.order.reduceOnly && h.order.status !== 'rejected' && h.order.status !== 'canceled');
-  if (expectOpts.maxEntries !== undefined && entryOrders.length > expectOpts.maxEntries) {
-    issues.push('duplicate_entries:' + entryOrders.length + '>' + expectOpts.maxEntries);
-  }
-  if (expectOpts.minEntries !== undefined && entryOrders.length < expectOpts.minEntries) {
-    issues.push('missing_entries:' + entryOrders.length + '<' + expectOpts.minEntries);
-  }
-  if (expectOpts.expectedWithdrawals !== undefined && withdrawnList.length !== expectOpts.expectedWithdrawals) {
-    issues.push('withdrawals_count:' + withdrawnList.length + '!=' + expectOpts.expectedWithdrawals);
-  }
-  const orderIds = history.map((h) => h.order.venueOrderId).filter(Boolean);
-  if (new Set(orderIds).size !== orderIds.length) issues.push('duplicate_venue_order_ids');
-
+  const sessions = new Set();
+  server.on('session', (s) => sessions.add(s.on('close', () => sessions.delete(s))));
+  await new Promise((up) => server.listen(0, '127.0.0.1', up));
   return {
-    ok: issues.length === 0,
-    issues,
-    equity: summary.equity,
-    expectedEquity: fmtU(expectedEquityU),
-    diff: fmtU(diffU),
-    free: summary.free,
-    withdrawable: summary.withdrawable,
-    positionsCount: positions.length,
-    openOrdersCount: openOrders.length,
-    fillsCount: fills.length,
-    entriesCount: entryOrders.length,
-    realisedPnl: fmtU(realisedU),
-    displayVsSettledDelta: fmtU(displayVsSettledDeltaU),
-    bankruptcyFloorAbsorbed: fmtU(bankruptcyFloorAbsorbedU),
-    fees: fmtU(venueFeeU + builderFeeU),
-    funding: fmtU(fundingU),
-    withdrawn: fmtU(withdrawnU),
-    withdrawnFees: fmtU(withdrawnFeesU),
-    deposited: fmtU(depositedU),
-    withdrawalsCount: withdrawnList.length,
-    depositsCount: depositedList.length,
-    summary,
+    origin: `https://localhost:${server.address().port}`,
+    stats,
+    swap(nextDist) { activeDist = nextDist; },
+    close: () =>
+      new Promise((done) => {
+        const t = setTimeout(done, 250);
+        server.close(() => { clearTimeout(t); done(); });
+        for (const s of sessions) try { s.destroy(); } catch {}
+        try { server.closeAllConnections?.(); } catch {}
+      }),
   };
 }
 
-const results = [];
-async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = true, size = 'laptop', useInitial = false }, fn) {
-  const t0 = Date.now();
-  const extraCtxs = [];
-  const track = (tr) => { extraCtxs.push(tr); return tr; };
+const olderDirBP = path.join(TMP_BUILD, 'older-files-BP');
+fs.rmSync(olderDirBP, { recursive: true, force: true });
+keepOlderFiles(olderDirBP, DIST_B, DIST_P);
+
+async function measureOne({ size, screenName, line, slow, dark, startDist, nextDist, enableDelta, clickSpec }) {
+  const screen = SCREENS[size].find((s) => s.name === screenName);
+  const srv = await startDeltaServer({ initialDist: startDist, olderDir: olderDirBP, enableDelta });
+  const browser = await openBrowser(chromium, { args: [`--ignore-certificate-errors-spki-list=${ownKey.spki}`] });
   try {
-    await resetPrices(coins, ownPrices);
-    const trader = useInitial ? Object.assign(t, { user }) : track(await kit.another(size, id.toLowerCase()));
-    const detail = await fn({ tr: trader, pg: trader.page, owner: trader.user, track });
-    const ms = Date.now() - t0;
-    const checksFailed = detail?.checksFailed ?? [];
-    const recOk = detail?.reconcile?.ok !== false;
-    const passed = recOk && checksFailed.length === 0;
-    const cleanRec = detail?.reconcile ? { ...detail.reconcile, summary: undefined } : null;
-    const record = { id, family, pathGroup, title, ok: passed, ms, checksFailed, reconcile: cleanRec, notes: detail?.notes ?? null, ui: detail?.ui ?? null };
-    results.push(record);
-    print((passed ? 'PASS' : 'FAIL') + ' ' + id + ' [' + family + '] (' + Math.round(ms / 1000) + 's) eq=' + (cleanRec?.equity ?? '?') + ' diff=' + (cleanRec?.diff ?? '?') + ' fills=' + (cleanRec?.fillsCount ?? 0) + ' issues=' + JSON.stringify(cleanRec?.issues ?? []) + ' checksFailed=' + JSON.stringify(checksFailed));
-  } catch (e) {
-    const ms = Date.now() - t0;
-    results.push({ id, family, pathGroup, title, ok: false, ms, error: String(e?.message ?? e).slice(0, 600) });
-    print('ERROR ' + id + ' [' + family + '] (' + Math.round(ms / 1000) + 's): ' + String(e?.message ?? e).slice(0, 350));
+    const storageState = { cookies: [], origins: [{ origin: srv.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] };
+    const context = await browser.newContext({ ...SIZES[size], baseURL: srv.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
+    const page = await context.newPage();
+    const prices = livePrices(page, recording, Date.now);
+    await prices.ready;
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Network.enable');
+    if (dark) await page.addInitScript(unlit);
+    await page.addInitScript(watch, screen.stands.map((r) => r.source));
+
+    await page.goto(screen.path, { waitUntil: 'commit' });
+    await page.waitForFunction(() => window.__stands, undefined, { timeout: 25_000 });
+    await page.waitForTimeout(4_600);
+    await page.evaluate(() => {
+      try {
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      } catch {}
+    });
+    const picKeySuffix = screenName === 'desk' ? '.last-picture' : '.home-picture';
+    const picSaved = await page.waitForFunction(
+      (sfx) => Object.keys(localStorage).some((k) => k.endsWith(sfx)),
+      picKeySuffix,
+      { timeout: 6_000 },
+    ).then(() => true, () => false);
+
+    let targetCoords = null;
+    if (clickSpec) {
+      const loc = page.getByRole(clickSpec.role, { name: clickSpec.name, exact: typeof clickSpec.name === 'string' }).first();
+      const box = await loc.boundingBox().catch(() => null);
+      if (box) targetCoords = { x: box.x + Math.min(box.width / 2, 40), y: box.y + box.height / 2 };
+    }
+
+    await page.goto('about:blank');
+    if (nextDist) srv.swap(nextDist);
+    srv.stats.requests.length = 0;
+
+    const [speed, latency] = line;
+    await cdp.send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency,
+      downloadThroughput: (speed * 1e6) / 8,
+      uploadThroughput: (speed * 1e6) / 16,
+    });
+    if (slow > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
+
+    await page.goto(screen.path, { waitUntil: 'commit' });
+
+    const getMarks = () => page.evaluate(() => {
+      const marks = performance.getEntriesByType('mark');
+      const last = marks.find((m) => /-last$/.test(m.name));
+      const over = marks.find((m) => /-last-over$/.test(m.name));
+      return { picAt: last ? last.startTime : null, picGoneAt: over ? over.startTime : null };
+    });
+
+    let clickResult = null;
+    if (clickSpec && targetCoords) {
+      await page.waitForFunction(() => performance.getEntriesByType('mark').some((m) => /-last$/.test(m.name)) || window.__stands, undefined, { timeout: 20_000 });
+      const { picAt } = await getMarks();
+      if (picAt !== null) await page.waitForTimeout(80);
+      const clickAt = await page.evaluate(() => performance.now());
+      if (size === 'phone') await page.touchscreen.tap(targetCoords.x, targetCoords.y);
+      else await page.mouse.click(targetCoords.x, targetCoords.y);
+      const landed = await page.waitForFunction(
+        (rx) => new RegExp(rx, 'i').test(document.body?.innerText ?? ''),
+        clickSpec.expect.source,
+        { timeout: 5_000 },
+      ).then(() => true, () => false);
+      const landedAt = landed ? await page.evaluate(() => performance.now()) : null;
+      clickResult = {
+        picSaved,
+        picAt: picAt !== null ? Math.round(picAt) : null,
+        clickAt: Math.round(clickAt),
+        landed,
+        landedAt: landedAt !== null ? Math.round(landedAt) : null,
+        clickToLand: landedAt !== null ? Math.round(landedAt - clickAt) : null,
+      };
+    } else {
+      await page.waitForFunction(() => window.__stands, undefined, { timeout: 25_000 });
+      await page.waitForFunction(() => {
+        const ms = performance.getEntriesByType('mark');
+        const hasLast = ms.some((m) => /-last$/.test(m.name));
+        const hasOver = ms.some((m) => /-last-over$/.test(m.name));
+        return !hasLast || hasOver;
+      }, undefined, { timeout: 4_000 }).catch(() => {});
+    }
+
+    const stands = await page.evaluate(() => window.__stands ?? null);
+    const marks = await getMarks();
+    const files = srv.stats.requests.filter((r) => r.kind === 'file');
+    const apis = srv.stats.requests.filter((r) => r.kind === 'api');
+    return {
+      picSaved,
+      stands,
+      picAt: marks.picAt,
+      picGoneAt: marks.picGoneAt,
+      holdMs: marks.picGoneAt && stands ? Math.round(marks.picGoneAt - stands) : null,
+      fileCount: files.length,
+      deltaCount: files.filter((f) => f.delta).length,
+      fileWireKB: Math.round(files.reduce((s, f) => s + f.wire, 0) / 102.4) / 10,
+      apiCount: apis.length,
+      apiWireKB: Math.round(apis.reduce((s, f) => s + f.wire, 0) / 102.4) / 10,
+      clickResult,
+    };
   } finally {
-    for (const tr of extraCtxs) await tr.ctx?.close().catch(() => {});
-    await resetPrices(coins, ownPrices).catch(() => {});
+    await browser.close().catch(() => {});
+    await srv.close().catch(() => {});
   }
 }
 
+const results = { cpuModel, headSha, B_SHA, returns: {}, clicks: {} };
+for (const [label, cfg] of [
+  ['laptop_home_cached_B', { size: 'laptop', screenName: 'home', line: [50, 20], slow: 1, dark: false, startDist: DIST_B, nextDist: null, enableDelta: false }],
+  ['laptop_home_cached_P', { size: 'laptop', screenName: 'home', line: [50, 20], slow: 1, dark: false, startDist: DIST_P, nextDist: null, enableDelta: false }],
+  ['laptop_desk_cached_B', { size: 'laptop', screenName: 'desk', line: [50, 20], slow: 1, dark: false, startDist: DIST_B, nextDist: null, enableDelta: false }],
+  ['laptop_desk_cached_P', { size: 'laptop', screenName: 'desk', line: [50, 20], slow: 1, dark: false, startDist: DIST_P, nextDist: null, enableDelta: false }],
+  ['phone_home_cached_B', { size: 'phone', screenName: 'home', line: [10, 90], slow: 3, dark: true, startDist: DIST_B, nextDist: null, enableDelta: false }],
+  ['phone_home_cached_P', { size: 'phone', screenName: 'home', line: [10, 90], slow: 3, dark: true, startDist: DIST_P, nextDist: null, enableDelta: false }],
+  ['laptop_home_update_B_to_P_delta', { size: 'laptop', screenName: 'home', line: [10, 90], slow: 1, dark: false, startDist: DIST_B, nextDist: DIST_P, enableDelta: true }],
+  ['phone_home_update_B_to_P_delta', { size: 'phone', screenName: 'home', line: [10, 90], slow: 3, dark: true, startDist: DIST_B, nextDist: DIST_P, enableDelta: true }],
+]) {
+  const runs = [];
+  for (let i = 0; i < 3; i++) runs.push(await measureOne(cfg));
+  results.returns[label] = {
+    picSaved: runs.filter((r) => r.picSaved).length,
+    stands: stat(runs.map((r) => r.stands).filter(Boolean)),
+    picAt: stat(runs.map((r) => r.picAt).filter(Boolean)),
+    picGoneAt: stat(runs.map((r) => r.picGoneAt).filter(Boolean)),
+    holdMs: stat(runs.map((r) => r.holdMs).filter((v) => v !== null)),
+    fileCount: med(runs.map((r) => r.fileCount)),
+    deltaCount: med(runs.map((r) => r.deltaCount)),
+    fileWireKB: med(runs.map((r) => r.fileWireKB)),
+    apiCount: med(runs.map((r) => r.apiCount)),
+    apiWireKB: med(runs.map((r) => r.apiWireKB)),
+  };
+  const x = results.returns[label];
+  print(`RETURN ${label}: saved=${x.picSaved}/3 stands=${x.stands?.med ?? '-'}ms pic=${x.picAt?.med ?? '-'}->${x.picGoneAt?.med ?? '-'}ms (hold=${x.holdMs?.med ?? '-'}ms) files=${x.fileCount}(dcz=${x.deltaCount}) apis=${x.apiCount} wire=${x.fileWireKB}kB+${x.apiWireKB}kB`);
+}
 
-await runDay({"id":"D078","family":"F8-stress-markets","pathGroup":"flash-crash-gap-sl","title":"Gap & flash-crash day: BTC -6% gap (within slippage collar -> fills SL cleanly) vs ETH -15% gap (past collar -> trigger.state=failed + No auto-sell warning + manual recovery)","coins":["BTC","ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+for (const [label, cfg] of [
+  ['laptop_home_click_markets_B', { size: 'laptop', screenName: 'home', line: [40, 40], slow: 1, dark: false, startDist: DIST_B, nextDist: null, enableDelta: false, clickSpec: { role: 'tab', name: 'Markets', expect: /Indexes/ } }],
+  ['laptop_home_click_markets_P', { size: 'laptop', screenName: 'home', line: [40, 40], slow: 1, dark: false, startDist: DIST_P, nextDist: null, enableDelta: false, clickSpec: { role: 'tab', name: 'Markets', expect: /Indexes/ } }],
+  ['phone_home_click_markets_B', { size: 'phone', screenName: 'home', line: [10, 90], slow: 3, dark: true, startDist: DIST_B, nextDist: null, enableDelta: false, clickSpec: { role: 'button', name: 'Markets', expect: /Most traded/ } }],
+  ['phone_home_click_markets_P', { size: 'phone', screenName: 'home', line: [10, 90], slow: 3, dark: true, startDist: DIST_P, nextDist: null, enableDelta: false, clickSpec: { role: 'button', name: 'Markets', expect: /Most traded/ } }],
+  ['laptop_desk_click_eth_P', { size: 'laptop', screenName: 'desk', line: [50, 20], slow: 1, dark: false, startDist: DIST_P, nextDist: null, enableDelta: false, clickSpec: { role: 'button', name: /ETH/, expect: /ETH-PERP/ } }],
+]) {
+  const runs = [];
+  for (let i = 0; i < 3; i++) runs.push((await measureOne(cfg)).clickResult);
+  results.clicks[label] = runs;
+  print(`CLICK ${label}: ${runs.filter((r) => r?.landed).length}/3 | ${JSON.stringify(runs)}`);
+}
 
-      const checksFailed = [];
-      await tr.long('BTC', 1800, { leverage: 5, stop: 57500 });
-      await tr.long('ETH', 1500, { leverage: 5, stop: 2850 });
-      // BTC moderate -6% gap (56400, within 8% slippage collar of 57500) MUST trigger and fill cleanly
-      await setPrice('BTC', 56400, 3500);
-      // ETH extreme -15% single-tick gap (2550, >10% below stop 2850) exceeds slippage collar -> honest trigger failure
-      await setPrice('ETH', 2550, 3500);
-      const posAfter = await venuePost('/positions', owner);
-      if (posAfter.some((p) => p.symbol === 'BTC-PERP')) checksFailed.push('moderate_6pct_gap_btc_sl_missed');
-      const hist = await venuePost('/order-history', owner);
-      const ethFailedStop = hist.find((h) => h.order.symbol === 'ETH-PERP' && h.order.trigger?.state === 'failed');
-      const ethStillOpen = posAfter.some((p) => p.symbol === 'ETH-PERP');
-      let homeWarnsUnprotected = null;
-      if (ethStillOpen) {
-        if (!ethFailedStop) checksFailed.push('eth_extreme_gap_stop_missing_failed_state');
-        await kit.go(pg, '/home');
-        await kit.wait(1500);
-        homeWarnsUnprotected = /No auto-(?:sell|close)/i.test(await pg.locator('body').innerText());
-        if (!homeWarnsUnprotected) checksFailed.push('home_failed_to_warn_after_stop_slippage_failure');
-        await tr.close('ETH');
-      }
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
-      return { notes: { ethStillOpen, ethStopFailure: ethFailedStop?.order?.trigger?.failure ?? null, homeWarnsUnprotected }, checksFailed, reconcile };
-    
-});
-
-fs.writeFileSync('/tmp/r2_own_05-results.json', JSON.stringify({
-  batch: "r2_own_05",
-  round: 2,
-  sha: kit.here.sha,
-  at: new Date().toISOString(),
-  results,
-}, null, 2));
-print('BATCH_SUMMARY r2_own_05: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+fs.writeFileSync('/tmp/proto1-return.json', JSON.stringify(results, null, 2));
+print('DONE bench-proto1-return');
