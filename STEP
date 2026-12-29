@@ -1,6 +1,6 @@
 for (const size of ['laptop','phone']) {
   t = await home(size); page=t.page; await page.reload(); await page.waitForTimeout(3000);
-  await page.getByRole(size==='phone'?'tab':'button',{name:'Markets'}).or(page.getByRole('link',{name:'Markets'})).filter({visible:true}).first().click();
-  await page.waitForTimeout(6000); await t.snap('markets2');
-  print(size, page.url().split('.invalid')[1], (await page.locator('body').innerText()).match(/(Median[^\n]*|rose[^\n]*|usual[^\n]*)/gi)?.slice(0,8).join(' | '));
+  await page.getByRole('tab',{name:'Markets'}).filter({visible:true}).first().click();
+  await page.waitForTimeout(6000); await t.snap('markets3');
+  print(size, page.url().split('.invalid')[1], (await page.locator('body').innerText()).match(/[^\n]*(Median|rose|usual)[^\n]*/gi)?.slice(0,8).join(' | '));
 }
