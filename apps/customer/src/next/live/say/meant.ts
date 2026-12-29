@@ -787,11 +787,36 @@ function held(r: Reading, o: SayOrder): readonly { n: Named; p: Pos | null; coin
     return { n, p: o.what === 'coin' ? null : p, coin: o.what === 'coin' ? coin : null };
   });
   for (const { p, n } of all) if (p) alone(r, p, n.name);
+  if (all.length === 1 && !isNamed(all[0]!.n, r.words)) extreme(r, all[0]!.p !== null);
   return all.length ? all : ask('Which one?');
+}
+const BEST = /\b(?:best|beste[nmrs]?|(?:biggest|gro(?:ss|ß)te[nmrs]?) (?:winner|gewinner\w*))\b/,
+  WORST = /\b(?:worst|schlechteste[nmrs]?|(?:biggest|gro(?:ss|ß)te[nmrs]?) (?:loser|verlierer\w*))\b/;
+/** "My worst coin" may be one in dollars and another in percent: then nobody knows which. */
+function extreme(r: Reading, trades: boolean): void {
+  const { said } = r.words,
+    way = BEST.test(said) ? 1n : WORST.test(said) ? -1n : null;
+  if (way === null || /\b(?:dollar\w*|percent\w*|prozent\w*|bucks)\b/.test(said)) return;
+  const { mine, beside, look } = r.s,
+    list = trades
+      ? mine.pos.flatMap((p) => (p.profit === undefined ? [] : [{ id: p.market, made: p.profit, put: marginOf(p) }]))
+      : mine.coins.flatMap((c) => {
+          const paid = beside.bought.get(look.market(c.market)!.base),
+            mark = look.mark(c.market);
+          return paid && mark !== null
+            ? [{ id: c.market, made: mul(c.amount, mark - parse(paid.price)), put: mul(c.amount, parse(paid.price)) }]
+            : [];
+        }),
+    top = (of: (x: (typeof list)[number]) => Amount): MarketId | undefined =>
+      list.reduce<(typeof list)[number] | null>((a, x) => (a && (of(x) - of(a)) * way <= ZERO ? a : x), null)?.id,
+    [dollars, percent] = [top((x) => x.made), top((x) => (x.put > ZERO ? div(x.made, x.put) : ZERO))];
+  if (!dollars || !percent || dollars === percent) return;
+  const names = [nameOf(r, dollars), nameOf(r, percent)] as const;
+  ask(`In dollars that is ${names[0]}, in percent ${names[1]}. Which one?`, ...names);
 }
 /** What tells one open trade from another without its name. */
 const TELLS =
-  /\b(?:old\w*|new\w*|big\w*|small\w*|last|first|latest|los\w*|win\w*|red|green|plus|minus|profit\w*|alt\w*|neu\w*|gross\w*|klein\w*|letzt\w*|erst\w*|jungst\w*|gewinn\w*|verl\w*|rot\w*|grun\w*|\d+ ?x)\b/;
+  /\b(?:old\w*|new\w*|big\w*|small\w*|last|first|latest|los\w*|win\w*|red|green|plus|minus|profit\w*|alt\w*|neu\w*|gro(?:ss|ß)\w*|klein\w*|letzt\w*|erst\w*|jungst\w*|gewinn\w*|verl\w*|rot\w*|grun\w*|\d+ ?x)\b/;
 /** "Close my oil" with two kinds of oil open: the word fits both, so nobody knows which. */
 function alone(r: Reading, p: Pos, name: string): void {
   const { said } = r.words,
@@ -992,12 +1017,12 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
         mark = s.look.mark(order.market),
         price = o.limit === undefined ? null : (priceSaid(r, o.limit, nameOf(r, order.market), mark) ?? ask('At what price?')),
         size = o.size === undefined ? null : (figure(r, o.size) ?? ask('How much?'));
-      if (price === null && size === null) ask('What should be different?');
       if (o.stop !== undefined || o.target !== undefined)
         ask(
           'A stop can’t be put on an order that waits. Cancel it, and place it again with the stop?',
           'yes, cancel it and place it again',
         );
+      if (price === null && size === null) ask('What should be different?');
       if (price !== null && mark !== null && (order.side === 'buy' ? price > mark : price < mark))
         ask(`${nameOf(r, order.market)} is at ${num(mark)}, so that would fill at once. At what price?`);
       const units =

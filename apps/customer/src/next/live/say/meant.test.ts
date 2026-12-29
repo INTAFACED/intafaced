@@ -416,3 +416,23 @@ it('counts what the wishes before it set free as free', () => {
     'buy LINK-USDC $6366.55',
   );
 });
+
+// Catches: "sell my worst coin" sold the one that lost the most dollars, where another lost the bigger part of itself.
+it('asks which one is the worst where dollars and percent disagree', () => {
+  const seen: Seen = {
+      ...SEEN,
+      mine: { ...SEEN.mine, coins: [...SEEN.mine.coins, { where: 'trading', market: 'ETH-USDC', amount: parse('1') }] },
+      // Link lost 90 of 441 dollars, ether 120 of 1700.
+      beside: {
+        ...SEEN.beside,
+        bought: new Map([
+          ['LINK', { price: '9.8', at: 0 }],
+          ['ETH', { price: '1700', at: 0 }],
+        ]),
+      },
+    },
+    sells = (text: string) =>
+      heardOf(seen, factsOf(seen, text, null, new Map()), text, null, read({ do: 'close', markets: ['ETH'], what: 'coin' }));
+  expect(sells('sell my worst coin')).toMatchObject({ is: 'ask', replies: ['ETH', 'LINK'] });
+  expect(sells('sell my worst coin in dollars')).toMatchObject({ is: 'orders' });
+});
