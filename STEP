@@ -1,4 +1,8 @@
 await t.go('/money'); await page.waitForTimeout(1000);
 await page.getByRole('tab',{name:'Withdraw',exact:true}).first().click(); await page.waitForTimeout(2000);
-print(await page.locator('input:visible').evaluateAll(e=>e.map(i=>[i.ariaLabel, i.value, i.labels?.[0]?.innerText])));
-const a = await page.locator('body').innerText(); print(a.match(/[\s\S]{0,400}can go[\s\S]{0,400}/)?.[0]);
+const i = page.getByLabel(/^Amount/).first();
+const read = async () => (await page.locator('body').innerText()).match(/From\s+Trading[\s\S]{0,400}/)?.[0];
+const u = await kit.venueMoney(user), floor = Number(u/10n**16n)/100;
+await i.fill((floor+0.01).toFixed(2)); await page.waitForTimeout(1500); print('--over', (floor+0.01).toFixed(2), await read()); await t.snap('withdraw-over');
+await i.fill(floor.toFixed(2)); await page.waitForTimeout(1500); print('--exact', floor.toFixed(2), await read()); await t.snap('withdraw-exact');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/Review|Allow|Withdraw|Send/.test(x)));
