@@ -1,5 +1,11 @@
 const act = ()=>kit.squash(page.locator('.orderAction'));
-print('window', (await kit.squash(page.locator('dialog[open]'))).slice(0,900));
-print('user', typeof user, 'steps', Object.keys(t).join(' '));
-print('book', kit.bookLine(await kit.venueBook(user)));
+const book = async()=>{const b=await kit.venueBook(user);return kit.bookLine(b)};
+const win = async()=>(await kit.squash(page.locator('.summit [role=dialog], dialog[open], .window'))).slice(0,600);
+const seen = async()=>JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('dialog,[role=dialog]')].filter(e=>e.checkVisibility()).map(e=>e.className+'|'+e.innerText.slice(0,500))));
+print('ticket', await act()); print('open now', await seen());
+const cta = page.locator('.orderAction .cta');
+if (!(await seen()).includes('Confirm')) { await cta.click(); await kit.wait(2500); }
+print('window', await seen());
 await t.snap('2-first-order-reviews');
+print('buttons', JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('dialog button,[role=dialog] button')].filter(e=>e.checkVisibility()).map(e=>e.innerText))));
+print('book', await book());
