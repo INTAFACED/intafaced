@@ -53,6 +53,12 @@ const DAY = 86_400_000,
   RESULT = w(
     '(?:how much|what|wie ?viel|was) (?:\\S+ ){0,4}?(?:lose|loose|loss|make|earn|gain|win|profit|verlier\\w*|verlust\\w*|verdien\\w*|gewinn\\w*)',
   ),
+  HAPPENS = w(
+    'what happens|what would happen|was passiert|was wäre|where (?:am|would) i|how (?:am i|would i be) doing|wo stehe? ich|wie stehe? ich',
+  ),
+  /** A price in the question, where the market gets to. */
+  GETS_TO =
+    /(?<!\p{L})(?:if|when|wenn|falls|at|bei|sobald) (?:\S+ ){0,6}?(?:\$ ?)?(?<n>\d[\d.,]*\d|\d)(?: ?(?:\$|dollars?|usd))?(?! ?(?:x|%|percent|prozent|fach)(?!\p{L}))(?:(?: \S+){0,3})?[\s.?!]*$/iu,
   AT_STOP = w('(?:if|when|wenn|falls|at|beim|bei) (?:\\S+ ){0,5}?stopp?(?:s|loss)?'),
   AT_TARGET = w('(?:if|when|wenn|falls|at|beim|bei) (?:\\S+ ){0,5}?(?:target|ziel|take profit)s?'),
   HOW_MUCH = w('how much|what|wie ?viel|was');
@@ -126,6 +132,35 @@ export function theirFact(s: Mine, look: Look, all: readonly Market[], sentence:
         : `At the ${AT_STOP.test(t) ? 'stop' : 'target'} of ${price(x, goal.price)} your ${trade(x, held)} ends about ${sum} ${made < ZERO ? 'down' : 'up'}, counted from where you got in and before fees.`,
       statusOf(x, held),
     );
+  }
+  // "What do I make if Gold hits 3,900?"
+  const said = held && one && (RESULT.test(t) || HAPPENS.test(t)) ? GETS_TO.exec(sentence)?.groups?.['n'] : undefined;
+  if (held && said && (sentence.match(/\d[\d.,]*/g) ?? []).length === 1) {
+    const mark = look.mark(held.market),
+      at = parse(
+        /^\d{1,3}(?:[.,]\d{3})+$/.test(said) && !(mark && mark < parse('100')) ? said.replace(/[.,]/g, '') : said.replace(',', '.'),
+      );
+    if (mark && at > ZERO) {
+      const reached = mul(held.size, at),
+        made = held.dir === 1 ? reached - held.cost : held.cost - reached,
+        sum = cash(x, made < ZERO ? -made : made),
+        comes = (one: bigint | null | undefined): boolean => !!one && (at > mark ? one > mark && one < at : one < mark && one > at),
+        first = [
+          comes(held.stop?.price) ? { at: held.stop!.price, de: 'der Stopp', en: 'the stop' } : null,
+          comes(held.target?.price) ? { at: held.target!.price, de: 'das Ziel', en: 'the target' } : null,
+          comes(held.liquidation) ? { at: held.liquidation!, de: 'die Liquidation', en: 'liquidation' } : null,
+        ]
+          .filter((y) => y !== null)
+          .sort((a, b) => ((at > mark ? a.at < b.at : a.at > b.at) ? -1 : 1))[0];
+      return own(
+        de
+          ? `Bei ${price(x, at)} stünde dein ${trade(x, held)} rund ${sum} im ${made < ZERO ? 'Minus' : 'Plus'}, vom Einstieg gerechnet und vor Gebühren.`
+          : `At ${price(x, at)} your ${trade(x, held)} would be about ${sum} ${made < ZERO ? 'down' : 'up'}, counted from where you got in and before fees.`,
+        first &&
+          (de ? `Vorher kommt aber ${first.de} bei ${price(x, first.at)}.` : `But ${first.en} at ${price(x, first.at)} comes before that.`),
+        statusOf(x, held),
+      );
+    }
   }
   if (one && NOT_THE_TRADE.test(t) && !s.coinsUnread) return own(owned(x, named));
   if (one && BOTH.test(t) && !s.coinsUnread && (held || s.coins.some((c) => baseOf(c.market) === one.base)))

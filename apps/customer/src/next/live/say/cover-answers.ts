@@ -7,6 +7,7 @@ import type { Heard } from '../../plug/heard';
 import type { Draft } from '../../plug';
 import { unplaced } from './cover-proof';
 import { text, type Look, type Mine } from './seen';
+import { take } from './talk-words';
 
 type Strict = (line: string) => { readonly draft: Draft | null };
 /** Questions that ask which one is meant. In others an answer is a first step and says so. */
@@ -40,5 +41,12 @@ export function whole(s: Mine, look: Look, all: readonly Market[], sentence: str
       return put && left(put) === null ? [put] : [];
     };
   if (!heard.wants.some((w) => w.is === 'ask' && WHICH.test(w.words) && w.next.length)) return heard;
+  // "Move 300 from Solana to Hype": an answer that only sells the Solana is half of it.
+  const kept = JSON.stringify(heard.wants.map((w) => (w.is === 'ask' ? w.next : w.line))),
+    baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
+    forgot = take(sentence, all).coins.some(
+      (c) => c.ms.length > 0 && !c.ms.some((m) => new RegExp(`(?<![A-Z\\d])${baseOf(m.id)}(?![A-Z\\d])`, 'i').test(kept)),
+    );
+  if (forgot) return { ...heard, wants: heard.wants.map((w) => (w.is === 'ask' && WHICH.test(w.words) ? { ...w, next: [] } : w)) };
   return { ...heard, wants: heard.wants.map((w) => (w.is === 'ask' && WHICH.test(w.words) ? { ...w, next: w.next.flatMap(fitted) } : w)) };
 }

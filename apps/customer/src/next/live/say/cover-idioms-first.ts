@@ -199,6 +199,7 @@ export const FIRST: readonly (readonly [RegExp, To])[] = [
   ],
   [re('(?:den |meinen )?letzten trade,? den ich (?:aufgemacht|eröffnet|geöffnet|gemacht|gestartet) habe?,?'), 'meinen neuesten trade'],
   [re('(?:my |the )?(?:very )?first (?:open )?trade(?: i opened)?'), 'my oldest trade'],
+  [re('(?:my |the )?first (?<n>two|three|four|[2-5]) (?:open )?trades(?: i opened)?'), 'my $<n> oldest trades'],
   [re('(?<=^)(?<x>(?:my |the |mein\\p{L}* |den )[^,.;:!?–—\\d]{2,30}?),? (?:cut|chop) it in half(?=\\s*[.!]*$)'), 'close half of $<x>'],
   [
     re(

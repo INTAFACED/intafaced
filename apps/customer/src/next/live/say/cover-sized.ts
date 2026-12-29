@@ -138,6 +138,25 @@ export function leftOver(s: Mine, all: readonly Market[], sentence: string): str
   return p ? `close ${text(has - left)} of my ${base(p.market)} trade` : `sell ${text(has - left)} of my ${base(c!.market)} coins`;
 }
 
+/** "Leave 500 in cash and buy Solana with the rest", "spend all but 500 on Bitcoin": what is free, without that much. */
+const CASH = '(?:of )?(?:(?:my|the|mein(?:e[mnrs]?)?|das|dem) )?(?:free |freie[nms]? )?(?:cash|money|dollars|geld|bargeld|guthaben)',
+  SUM = `(?:${N}|(?<c>\\d[\\d.,]*\\d))`,
+  BUT = '(?:but|except(?: for)?|bis auf|außer)',
+  SPARE: readonly RegExp[] = [
+    `${FRONT}(?:leave|keep|lass(?:e)?|behalt(?:e)?) ${ONLY}${SUM}(?: (?:(?:in|as|als|an) )?(?:cash|free|bargeld|frei|übrig|aside|left))*,? (?:(?:and|und|then|dann) )*(?:buy|kauf(?:e)?|get|hol(?:e)?|put|steck(?:e)?|pack(?:e)?) (?:(?:me|mir) )?(?:${X} (?:with|for|für|mit) (?:the|dem|den) rest|(?:with|mit) (?:the|dem) rest ${X.replace('<x>', '<x2>')}|(?:the|den) rest (?:into|in|on) ${X.replace('<x>', '<x3>')})${BACK}`,
+    `${FRONT}(?:spend|use|put|invest|buy|kauf(?:e)?|steck(?:e)?) (?:all|everything|alles)(?: ${CASH})? ${BUT} ${SUM} (?:on|in|into|for) ${X}${BACK}`,
+    `${FRONT}(?:buy|get|kauf(?:e)?|hol(?:e)?) ${X} (?:with|for|mit|für) (?:all|everything|alles)(?: ${CASH})? ${BUT} ${SUM}${BACK}`,
+  ].map((one) => new RegExp(one, 'iu'));
+export function spare(s: Mine, sentence: string): string {
+  if (sentence.length > 120) return sentence;
+  const said = compileSpokenNumbers(sentence),
+    g = SPARE.map((one) => one.exec(said)?.groups).find((x) => x),
+    cash = s.money?.cash;
+  if (!g || cash === undefined || cash === null) return sentence;
+  const left = parse((g['a'] ?? g['b'] ?? g['c'])!.replace(/[.,](?=\d{3}(?!\d))/g, '').replace(',', '.'));
+  return left > ZERO && left < cash ? `buy ${(g['x'] ?? g['x2'] ?? g['x3'])!} for $${text(cash - left)}` : sentence;
+}
+
 /** "Sell my Solana coins 10% higher", "buy 200 of Bitcoin 1,000 dollars below the market": at that price. */
 const FAR_OFF = new RegExp(
   `^(?<f>(?:(?:please|bitte|now|jetzt|then|dann) )*(?:sell|buy|long|short|get|close|verkauf(?:e)?|kauf(?:e)?|schließ(?:e)?)(?!\\p{L})[^;?!]*?),? (?:at |bei |limit |with a limit )?(?:(?<p>\\d+(?:[.,]\\d+)?) ?(?:%|percent|prozent)|${N}) (?<d>higher|above|over|höher|über|drüber|darüber|teurer|lower|below|under|unter|tiefer|drunter|darunter|billiger|cheaper)(?: (?:than )?(?:now|here|(?:the |dem )?(?:current |aktuellen )?(?:market|price|markt|kurs|preis)|jetzt|als jetzt|than now))?${BACK}`,

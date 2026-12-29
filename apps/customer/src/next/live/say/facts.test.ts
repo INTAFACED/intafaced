@@ -141,6 +141,15 @@ describe('answers from the account as it is', () => {
     );
     expect(theirFact(near, look, listed, 'liquidate my tesla')).toBeNull();
   });
+  it('counts what a trade stands at when its market gets to a price, and names the stop that comes first', () => {
+    expect(theirFact(mine, look, listed, 'what do I make if bitcoin hits 55000')?.words).toMatch(
+      /^At \$55,000 your BTC long would be about \$140\.00 up, counted from where you got in and before fees\. Your BTC long/,
+    );
+    expect(theirFact(mine, look, listed, 'was passiert wenn bitcoin auf 45.000 fällt')?.words).toMatch(
+      /^Bei 45\.000 USD stünde dein BTC Long rund 60,00 USD im Minus, .* Vorher kommt aber der Stopp bei 47\.000 USD\./,
+    );
+    expect(theirFact(mine, look, listed, 'if bitcoin hits 55000 close it')).toBeNull();
+  });
   it('counts what a trade ends with at its stop, and invents no stop', () => {
     expect(theirFact(mine, look, listed, 'what do I lose if my bitcoin stop hits')?.words).toMatch(
       /^At the stop of \$47,000 your BTC long ends about \$20\.00 down/,

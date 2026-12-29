@@ -31,6 +31,16 @@ const BARE: Readonly<Record<string, string>> = {
 
 /** What was said first and taken back: that figure may go. */
 export const CORRECTED: readonly Way[] = [
+  // "Bitcoin looks weak today, I want to bet 80 dollars on that".
+  way(
+    `^(?:(?:so|hey|i think|ich glaube|ich finde|ich denke) )*(?<x>${NAMES}) (?:looks|look|is|seems|feels|sieht|ist|wirkt|scheint)(?: \\p{L}+){0,3}? (?:(?<d>weak|tired|overpriced|overvalued|expensive|toppy|bearish|shaky|schwach|müde|überteuert|überbewertet|teuer|wackelig)|(?<u>strong|cheap|undervalued|bullish|stark|billig|günstig|unterbewertet))(?: (?:today|heute|right now|now|gerade|aus|to me|again|wieder))*(?:,| ?[–—.]| -)(?: (?:so|and|und|also))? (?:(?:i|ich|let[’\\x27]?s|lass)(?: (?:want to|would like to|will|möchte|uns|mal))? )?(?:bet|put|stake|wager|setz(?:e|en)?|wett(?:e|en)?) (?<n>${MONEY}) (?:on (?:that|it|this)|darauf|drauf)(?: (?:setzen|wetten))?${END}`,
+    (g) => `${g['d'] ? 'short' : 'long'} ${g['x']!} with ${money(g['n']!)}`,
+  ),
+  // "Stop for Bitcoin 48,000, I mean target".
+  way(
+    `^(?<f>[^;?\\d]*?)(?<!\\p{L})(?:stopp?|target|ziel)(?!\\p{L})(?<m>[^;?\\d]*\\$?\\d[\\d.,]*\\d),? (?:(?:sorry|no|nein|nee|ach|oh)[, ]+)*(?:i mean|i meant|ich meine|ich mein|meinte|meine)(?: natürlich| the| den| das)? (?<w>stopp?|target|ziel)${END}`,
+    (g) => `${g['f']!}${g['w']!}${g['m']!}`,
+  ),
   // "Close Tesla if the loss gets bigger than 30 dollars".
   way(
     `^(?:please |bitte )?(?:close|sell|shut|exit|get (?:me )?out of|schließ|verkauf|mach)?(?:e)? ?${MY}${X}${T}(?: (?:zu|schließen|zumachen|verkaufen|raus|dicht))?,? (?:if|when|once|as soon as|wenn|falls|sobald) (?:the |my |der |mein |ich )?(?:loss|verlust|down|minus)(?: (?:gets|is|goes|becomes|grows|wird|ist))? ?(?:bigger|larger|more|greater|higher|over|above|größer|höher|mehr|über)?(?: (?:than|als|as))? (?<n>${MONEY})(?: (?:wird|ist|überschreitet|beträgt))?${END}`,
@@ -167,6 +177,35 @@ export const CORRECTED: readonly Way[] = [
 ];
 
 export const DAILY: readonly Way[] = [
+  // "Only keep Bitcoin and Nvidia".
+  way(
+    `^(?:please |bitte )?(?:only keep|keep only|just keep|behalt(?:e)? nur|nur) (?:my |the |meine[nr]? )?(?<x>${LISTED})(?: (?:open|offen|behalten))?${END}`,
+    (g) => `close everything except ${g['x']!}`,
+  ),
+  // "Put stops everywhere at 5 percent".
+  way(
+    `(?:put|set|setz(?:e)?|mach(?:e)?) (?:a |einen? )?stopp?s? (?:everywhere|überall|on everything|auf alles|bei allem)(?: hin)? (?:at |bei |auf |mit |with )?(?<n>\\d+(?:[.,]\\d+)?) ?(?:%|percent|prozent)(?: (?:below|away|abstand))?${END}`,
+    (g) => `put a ${g['n']!}% stop on every trade`,
+  ),
+  // "Bitcoin, Ether and Solana for 300 in total".
+  way(
+    `^(?:(?:please |bitte )?(?:buy |kauf(?:e)? |get |hol(?:e)? ))?(?<x>${NAMES}(?:(?:, ?| and | und | & |, and | plus | )${NAMES}){1,3}) (?:for|für) (?:(?:a total of |insgesamt |zusammen )(?<n>${MONEY})|(?<m>${MONEY}) (?:in )?(?:total|all|together|altogether|insgesamt|zusammen|gesamt))${END}`,
+    (g) => `buy ${(g['n'] ?? g['m'])!} split across ${g['x']!}`,
+  ),
+  // "All my Solana into Bitcoin".
+  way(
+    `^(?:(?:please |bitte )?(?:put|move|turn|roll|steck(?:e)?|pack(?:e)?) )?(?:all(?: of)?|alle?|mein(?:e|en)? (?:ganze[ns]?|gesamte[ns]?)) (?:my |the |meine[nr]? )?(?<x>${NAMES})(?<c> coins| münzen)? (?:into|to|in) (?<y>${NAMES})${END}`,
+    (g) => `swap my ${g['x']!}${g['c'] ?? ''} for ${g['y']!}`,
+  ),
+  // "Move 300 from Solana to Hype".
+  way(
+    `^(?:please |bitte )?(?:move|shift|roll|verschieb(?:e)?|schieb(?:e)?|pack(?:e)?|steck(?:e)?) (?<n>${MONEY}) (?:from|out of|von|aus) ${MY}(?<x>${NAMES})(?<c> coins| münzen)? (?:to|into|nach|in|zu) ${MY}(?<y>${NAMES})${END}`,
+    (g) => `sell ${money(g['n']!)} of my ${g['x']!}${g['c'] ?? ''} and buy ${g['y']!} with it`,
+  ),
+  way(
+    `(?<!\\p{L})(?<n>\\d+(?:[.,]\\d+)? ?(?:%|percent|prozent)|half|a third|a quarter) of my (?:money|funds|balance|capital)(?!\\p{L})`,
+    (g) => `${g['n']!} of my account`,
+  ),
   way(
     `^(?:please |bitte )?(?:only keep|keep only|behalt(?:e)? nur|nur) ${MY}${X}${T}(?: (?:open|offen|behalten))?${END}`,
     (g) => `close everything except ${g['x']!}`,

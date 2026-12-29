@@ -524,3 +524,33 @@ it('an answer under a question holds the whole sentence', () => {
   // Coins can't have a stop here, so only the trade is offered.
   expect(next('bitcoin raus wenn 45000 bricht')).toEqual(['BTC-PERP stop 45000']);
 });
+
+// Catches: an order made of what somebody else did, of what wasn't done, or of the half of a correction.
+describe('what nobody asked for is no order', () => {
+  it.each<[sentence: string, ...lines: string[]]>([
+    ['my friend bought bitcoin for 1000'],
+    ['i should have closed tesla'],
+    ["next time i'd buy ether for 200"],
+    ['close tesla. actually leave it.'],
+    ['ask me before closing tesla'],
+    ['my brother bought apple, put 100 on it long', 'long xyz:AAPL-PERP $100'],
+    ['thinking about buying ether for 200'],
+    ['buy bitcoin for 100 and ether for 200, sorry the first one 150', 'buy BTC-USDC $150', 'buy ETH-USDC $200'],
+    ['long apple 100 and long tesla 200, stop 5 percent on the first', '? Which of the two should that change?'],
+    ['buy ether for a few hundred', '? How much exactly?'],
+    ['only keep tesla and solana', 'close BTC-PERP', 'close ETH-PERP'],
+    ['double my link coins', 'buy exactly 50 LINK-USDC'],
+    ['double my bitcoin', '? Your BTC coins or the trade?'],
+    ['50 more on every long', 'long BTC-PERP $50', 'long xyz:TSLA-PERP $50'],
+  ])('%s', (sentence, ...lines) => expect(stands(sentence)).toEqual(lines));
+});
+
+it('spends what is free but for so much, and only where that figure is known', () => {
+  const sentence = 'leave 500 in cash and buy ether with the rest',
+    order = (who: Mine) => say(who, look, listed, sentence, null, { talk: true, owns: true }).draft;
+  expect(order({ ...mine, money: { ...mine.money!, cash: parse('6000') } })).toMatchObject({
+    market: 'ETH-USDC',
+    size: { in: 'quote', amount: '5500' },
+  });
+  expect(order({ ...mine, money: { ...mine.money!, cash: null } })).toBeNull();
+});

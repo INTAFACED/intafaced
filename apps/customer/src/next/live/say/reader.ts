@@ -7,6 +7,7 @@
 import { literal } from './cover-idioms';
 import { turned } from './cover-turns';
 import { CHANGED, covered } from './cover';
+import { brought } from './cover-bring';
 import { chosen, theOnly } from './cover-chosen';
 import { CORRECTED } from './cover-daily';
 import { ways } from './cover-telegram';
@@ -21,9 +22,10 @@ import { takenForMoney } from './cover-limits';
 import { deedless, asSaid, sure } from './cover-sure';
 import { lost, missing } from './cover-missing';
 import { CAREFUL, COUNTS } from './cover-careful';
-import { boughtBack, farOff, leftOver, looser, sized } from './cover-sized';
+import { boughtBack, farOff, leftOver, looser, sized, spare } from './cover-sized';
 import { whole } from './cover-answers';
-import { grounds, undecided } from './cover-grounds';
+import { grounds } from './cover-grounds';
+import { takenBack, theOneMeant, unmeant } from './cover-meant';
 import { clash, itself, proven, trusted, unplaced, vouched } from './cover-proof';
 import type { Hows } from './talk';
 import type { Heard } from '../../plug/heard';
@@ -596,6 +598,8 @@ const lineOf = (d: Draft | null, line: string): string =>
 function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, here: MarketId | null, owns: boolean): Said {
   const now = talkedOnce(s, look, all, asTyped, here, owns);
   if (now.heard?.fact) return now;
+  if (takenBack(asTyped)) return standing({ wants: [], sure: 2 });
+  if (unmeant(asTyped)) return standing({ wants: [], sure: 0 });
   if (now.heard?.wants.some((x) => x.is === 'ask'))
     return { ...now, heard: whole(s, look, all, asTyped, now.heard, (one) => sayCore(s, look, all, one, null, owns ? { owns } : {})) };
   const lines = now.heard
@@ -604,20 +608,21 @@ function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, he
       ? [lineOf(now.draft, asTyped.trim())]
       : [];
   if (!lines.length) return now;
-  if (undecided(asTyped)) return standing({ wants: [], sure: 0 });
   const speaks = grounds(s, all, asTyped, spelled(asTyped), lines);
   return speaks ? standing({ wants: [{ is: 'ask', words: speaks.words, next: speaks.next ?? [] }], sure: 2 }) : now;
 }
 function talkedOnce(s: Mine, look: Look, all: readonly Market[], asTyped: string, here: MarketId | null, owns: boolean): Said {
   const line = namesOnly(asTyped);
   // "Would you mind closing …?": the order in it, where one comes of it. Otherwise it is the question it was.
-  const typed = withoutReason(ways(CORRECTED, spelled(line))),
+  const typed = withoutReason(ways(CORRECTED, spelled(theOneMeant(line)))),
     // "Whichever of my two losers is older": which one that is, and then every word of it has had its place.
     picks = aside((one: string): string =>
       [
         (x: string) => theOnly(s, ways(CORRECTED, x)),
         (x: string) => boughtBack(s, all, x),
         (x: string) => leftOver(s, all, x),
+        (x: string) => spare(s, x),
+        (x: string) => brought(s, look, all, x),
         (x: string) => sized(s, look, all, x),
         (x: string) => looser(s, all, x),
         (x: string) => farOff(look, all, x),
