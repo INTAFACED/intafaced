@@ -1,4 +1,24 @@
-await page.goto(new URL('/?around', page.url()).href);
-await page.waitForTimeout(6000);
-print(page.url(), await page.evaluate(()=>({ar: !!document.querySelector('#root .ar'), txt: document.querySelector('.ar')?.innerText.slice(0,300)})));
-await t.snap('around-welcome');
+const base = new URL(page.url()).origin;
+const line = () => page.evaluate(() => { const f = document.querySelector('dialog[open] input[role="combobox"]'); return f ? f.value : null; });
+const open = async () => {
+  await page.evaluate(() => { try { sessionStorage.removeItem('intafaced.next.around.at'); } catch {} });
+  await page.goto(base + '/?around'); await page.waitForSelector('#root .ar', { timeout: 30000 }); await page.waitForTimeout(3500);
+};
+const WORDS = '10 charts majors 15m';
+const get = async (name, before, delay = 0) => {
+  await open(); await before();
+  await page.keyboard.press('Control+k'); await page.keyboard.type(WORDS, { delay });
+  await page.waitForTimeout(3500);
+  const v = await line();
+  print(name, 'delay', delay, '->', JSON.stringify(v), v === WORDS ? 'WHOLE' : 'NOT WHOLE');
+  return v;
+};
+const btnAr = (n) => page.locator('#root .ar').getByRole('button', { name: n }).first();
+await get('welcome', async () => {});
+await t.snap('k5-welcome');
+await get('welcome', async () => {}, 25);
+await get('page 1', async () => { await btnAr('Get started').click(); await page.waitForTimeout(2500); });
+await get('while the window opens', async () => { await btnAr('Get started').click(); });
+await get('page 1 turning', async () => { await btnAr('Get started').click(); await page.waitForTimeout(2500); await page.keyboard.press('ArrowRight'); });
+await get('after Skip, desk opening', async () => { await btnAr('Skip').click(); });
+await get('welcome, slow typing', async () => {}, 260);
