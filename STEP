@@ -1,3 +1,0 @@
-await page.keyboard.press('Escape'); await t.draws(10); await page.keyboard.press('Escape'); await t.draws(10);
-const c = page.getByRole('combobox',{name:'Search or say what to do'}); await c.click(); await c.fill('can I walk away'); await t.draws(90); await t.snap('walk-away-typed');
-print((await page.getByRole('listbox').last().innerText().catch(e=>'no list')).slice(0,1500));
