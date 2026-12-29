@@ -28,6 +28,8 @@ const partial = <T,>(some: Partial<T>): T => some as T,
     return { read: () => now, watch: () => () => undefined };
   };
 
+const signedIn = live(partial<Who>({ as: 'person' }));
+
 // Catches: a big "$25.00" over the review while it is sent, of which "$24.00" then arrives (seen on the Mac, 25 Dec 2026); and a review or a
 // card that rounds what was typed, so that "$25.01" is confirmed and $25.005 leaves; the same on the phone's page of it, the line that is left and the badges (#18159).
 test.each([
@@ -79,7 +81,7 @@ test.each([
         gaps: live([]),
         review: async () => partial<MoneyReviewed>({ id: 'm', until: Date.now() + 60_000, preview, words: 'TEST', steps: [], must: [] }),
       }),
-      plug = partial<Plug>({ money, markets: live([]), holdings: live([]) }),
+      plug = partial<Plug>({ who: signedIn, money, markets: live([]), holdings: live([]) }),
       box = document.createElement('div'),
       root = createRoot(box),
       draft: MoneyDraft = { do: 'move', asset: 'USDC', amount, from: 'trading', to: 'wallet' };
@@ -128,7 +130,7 @@ test('adding money distinguishes a slow route list, an unreadable list and no ro
   const box = document.createElement('div'),
     root = createRoot(box);
   const show = (ways: Money['ways']) => {
-    const plug = partial<Plug>({ money: partial<Money>({ ways }), holdings: live([]), account: live({}) as never });
+    const plug = partial<Plug>({ who: signedIn, money: partial<Money>({ ways }), holdings: live([]), account: live({}) as never });
     act(() =>
       root.render(
         <HouseIs.Provider value={partial<House>({ plug })}>
@@ -169,6 +171,7 @@ test('only a wallet that was read and holds nothing begins with adding money, an
         gaps: live(gaps),
       }),
       plug = partial<Plug>({
+        who: signedIn,
         money,
         markets: live([]),
         holdings: live([]),
@@ -223,6 +226,7 @@ test('pasting a complete address moves Send to Amount and the stranger can still
     activity = Object.assign(live(partial<Activity>({ lines: [] })), { older: async () => false }),
     money = partial<Money>({ ways: live([]), people: live([]), moves: live([]), gaps: live([]), activity: () => activity }),
     plug = partial<Plug>({
+      who: signedIn,
       money,
       markets: live([]),
       holdings: live([]),
@@ -414,7 +418,7 @@ test('the file of a month has a row of its own under the figures', () => {
       fees: '0',
       note: 'TEST',
     }),
-    plug = partial<Plug>({ money: partial<Money>({ statements: live([month]) }) }),
+    plug = partial<Plug>({ who: signedIn, money: partial<Money>({ statements: live([month]) }) }),
     box = document.createElement('div'),
     root = createRoot(box);
   act(() =>
@@ -499,6 +503,7 @@ test('the shares of all the money add up to 100.0%, and what isn’t counted has
     }),
     shares = (...places: Place[]): string[] => {
       const plug = partial<Plug>({
+        who: signedIn,
         money: partial<Money>({
           activity: () => Object.assign(live(partial<Activity>({ lines: [] })), { older: async () => false }),
           ways: live([]),
