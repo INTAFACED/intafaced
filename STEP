@@ -1,6 +1,12 @@
-const rowsNow = async () => (await page.locator('tr').allInnerTexts()).map(r=>r.replace(/\s+/g,' ').trim()).filter(r=>/(Limit|Stop ·)/.test(r));
-print('buttons', await page.getByRole('button',{name:/Confirm|Cancel/}).allInnerTexts().then(a=>a.filter(Boolean)));
-if (!(await page.getByRole('button',{name:/Confirm cancel/}).count())) { await page.getByRole('button',{name:'Select',exact:true}).click().catch(()=>{}); const row = page.locator('tr',{hasText:'1,520.0'}).first(); const box=row.getByRole('checkbox'); if(!(await box.isChecked())) await box.click(); await page.getByRole('button',{name:'Cancel selected (1)'}).click(); await page.waitForTimeout(800); }
-await page.getByRole('button',{name:/Confirm cancel/}).first().click(); await page.waitForTimeout(6000);
-print((await rowsNow()).join('\n'));
-await t.snap('desk-cancelled');
+await page.getByRole('button',{name:'Done',exact:true}).click().catch(()=>{});
+print(await t.long('ETH',100,{stop:1500}));
+await page.waitForTimeout(3000);
+await page.getByRole('tab',{name:/Positions/}).click(); await page.waitForTimeout(2000);
+await t.snap('desk-position');
+await page.getByRole('button',{name:/^BTC [0-9]/}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('tab',{name:/Open orders/}).click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Cancel BTC'}).click(); await page.waitForTimeout(800);
+const c = page.getByRole('button',{name:/Confirm/}); if (await c.count()) { print(await c.allInnerTexts()); await c.first().click(); }
+await page.waitForTimeout(5000);
+print((await page.locator('tr').allInnerTexts()).map(r=>r.replace(/\s+/g,' ').trim()).filter(r=>/(Limit|Stop ·)/.test(r)).join('\n'));
+await t.snap('desk-btc');
