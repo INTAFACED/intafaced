@@ -50,7 +50,8 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
 - **Money adds up.** An account is a chain of entries in one SQLite file. A change is worked out on a copy, written whole, and
   only then true, so a stop at any moment loses nothing. `src/adds-up.property.test.ts` replays random days and restarts.
   `src/second-books.property.test.ts` lets many people trade through a day and compares each account with books kept by hand, which take
-  nothing from the exchange. `BOOKS_DAYS` and `BOOKS_FIRST_DAY` choose how many days of forty people, and from which on.
+  nothing from the exchange. Some of them trade at their limit or with next to nothing left, so orders are refused, debts are covered and
+  positions are closed by the exchange itself. `BOOKS_DAYS` and `BOOKS_FIRST_DAY` choose how many days of forty people, and from which on.
 - **A full hour's funding is owed from the hour on, and comes to the same whenever it is paid** (`src/owed.ts`). What it rests on is written
   down as the hour strikes: the size, the price, and on isolated margin what the position has. Until the published rate is read, every figure
   and every decision counts it with the rate the exchange expected. What closed a part of the position meanwhile is worked out again with the
