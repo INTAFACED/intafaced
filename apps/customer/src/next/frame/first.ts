@@ -337,7 +337,11 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
     // This hears of its own classes too, so it says that once.
     if (!host.matches('.edged') && (is === 'phone' || root.querySelector('[data-css-rim]'))) host.classList.add('edged');
     const glass = glassOf(root);
-    if (glass && !glazed) drawn(glass, () => leave(desk));
+    if (glass && !glazed) {
+      // When the returning picture already covers the viewport, start per-box unmasking after one frame instead of stalling on WebGL fenceSync.
+      if (frame.shown) requestAnimationFrame(() => leave(desk));
+      else drawn(glass, () => leave(desk));
+    }
     glazed ||= !!glass;
   });
   eye.observe(page, { childList: true, subtree: true, ...(room < 0 ? {} : { attributeFilter: ['width', 'class', 'data-css-rim'] }) });

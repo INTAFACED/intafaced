@@ -130,7 +130,9 @@ export default function last(frame: Frame): void {
     timer: ReturnType<typeof setTimeout> | undefined,
     /** What they pressed to open it, until the real one is there. It looks pressed so long. */
     aim: { readonly name: string; readonly who: Who; readonly x: number; readonly y: number; readonly mark: HTMLElement } | null = null,
-    looks: ReturnType<typeof setTimeout> | undefined;
+    looks: ReturnType<typeof setTimeout> | undefined,
+    carryEye: MutationObserver | null = null,
+    stayEye: MutationObserver | null = null;
   /** Somebody signed out, changed the account, the desk or the window, or hid their amounts, here or in another tab. */
   const stale = (): boolean => !one || frame.note(one.who) !== one.note || one.is.sign !== frame.sign(one.who) || hides();
 
@@ -138,6 +140,8 @@ export default function last(frame: Frame): void {
   const drop = (): void => {
     if (!aim) return;
     clearTimeout(looks);
+    carryEye?.disconnect();
+    carryEye = null;
     aim.mark.remove();
     aim = null;
     if (frame.over && !up) end();
@@ -167,7 +171,16 @@ export default function last(frame: Frame): void {
       );
     if (who !== frame.who || now > until) return drop();
     if (!it || real()?.querySelector(OPEN)) {
-      looks = setTimeout(carry, LOOKS_MS, until === Infinity && frame.over ? now + MOST_MS : until);
+      const endAt = until === Infinity && frame.over ? now + MOST_MS : until;
+      if (!carryEye) {
+        const root = document.getElementById('root');
+        if (root) {
+          carryEye = new MutationObserver(() => carry(endAt));
+          carryEye.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'inert', 'data-goes'] });
+        }
+      }
+      clearTimeout(looks);
+      looks = setTimeout(carry, LOOKS_MS, endAt);
       return;
     }
     frame.touched = true;
@@ -182,6 +195,8 @@ export default function last(frame: Frame): void {
   const away = (): void => {
     if (!up) return;
     clearTimeout(timer);
+    stayEye?.disconnect();
+    stayEye = null;
     seen = frame.shown = false;
     up.style.opacity = '0';
     aim?.mark.remove();
@@ -303,15 +318,23 @@ export default function last(frame: Frame): void {
     }
     const { is } = one!,
       until = performance.now() + MOST_MS;
-    let left: (Part & { box: Element })[] = [];
+    let left: (Part & { box: Element })[] = [],
+      queued = false;
     const look = (): void => {
+      queued = false;
       if (!seen) return;
       left = left.filter((part) => !full(part.box, part));
       if (!left.length || !desk.isConnected || performance.now() > until || desk.querySelector(OPEN)) return away();
       const what = shape([...left.map(({ at }) => at), is.foot]);
       up!.style.clipPath = what;
       if (aim) aim.mark.style.clipPath = what;
+      clearTimeout(timer);
       timer = setTimeout(look, LOOKS_MS);
+    };
+    const poke = (): void => {
+      if (!seen || queued) return;
+      queued = true;
+      queueMicrotask(look);
     };
     // A page out of sight draws nothing, so it never comes that far.
     timer = setTimeout(away, MOST_MS);
@@ -323,8 +346,11 @@ export default function last(frame: Frame): void {
         const box = desk.querySelector(one.is);
         return box && (one.long || near(box.getBoundingClientRect(), one.at)) ? [{ ...one, box }] : [];
       });
-      // The desk is drawn first, under the picture. Cutting that anew is work for the drawing after it.
-      timer = setTimeout(look);
+      if (left.length) {
+        stayEye = new MutationObserver(poke);
+        stayEye.observe(desk, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['width', 'class'] });
+      }
+      look();
     });
     return true;
   };

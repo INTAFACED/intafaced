@@ -17,7 +17,7 @@ import {
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { askMoney } from '../../base/ask-ahead.ts';
 import { phoneAround } from '../../base/phone-around.ts';
-import { buildNext, thinLine } from '../../base/free.ts';
+import { afterNextPicture, buildNext, thinLine } from '../../base/free.ts';
 import { recordedAt, recordedOnPhone } from '../../base/recorded.ts';
 import { isOwn } from '../../places.ts';
 import type { MarketId, Plug } from '../../plug.ts';
@@ -463,6 +463,12 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   useEffect(() => {
     cameAt.current = performance.now();
   }, [room]);
+  // Prefetch MarketsRoom JS as soon as Phone Home has painted its account figures so tapping Markets is instant without hurting initial load.
+  const homeReady = usePart(plug.seen?.account ?? plug.account, () => 1);
+  useEffect(() => {
+    if (room !== 'home' || under || homeReady.is !== 'known' || thinLine()) return;
+    afterNextPicture(() => MarketsRoom.near());
+  }, [room, under, homeReady.is]);
   // The sheet and the rooms beside this one are made ready before anybody presses, as on the desktop. A hidden room asks for nothing and hears of nothing.
   useEffect(() => {
     if (bare(room) || under) return;

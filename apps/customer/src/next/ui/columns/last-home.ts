@@ -70,12 +70,28 @@ function says(room: HTMLElement): Shown['foot'] {
 function parts(room: HTMLElement): Shown['boxes'] {
   const home = room.querySelector<HTMLElement>('.home')!;
   if (room.matches('.ph')) {
-    // One page that is pushed: what lies between its head and the dock. Its parts come one after the other and move each other down.
     const { bottom } = room.querySelector('.top')!.getBoundingClientRect(),
       { top } = room.querySelector('.dock')!.getBoundingClientRect();
-    return [
-      { is: '.home', at: share(0, bottom, innerWidth, top - bottom), words: home.textContent!.length, inks: inksOf(home), long: true },
-    ];
+    const cards: Shown['boxes'][number][] = [];
+    const kids = [...home.children].filter((el): el is HTMLElement => el instanceof HTMLElement && el.offsetWidth > 0);
+    for (let i = 0; i < kids.length; i++) {
+      const el = kids[i]!;
+      const r = el.getBoundingClientRect();
+      if (r.bottom <= bottom || r.top >= top) continue;
+      const y1 = Math.max(bottom, r.top),
+        y2 = Math.min(top, r.bottom);
+      if (y2 <= y1) continue;
+      cards.push({
+        is: `.home > :nth-child(${i + 1})`,
+        at: share(Math.max(0, r.left), y1, Math.min(innerWidth, r.right) - Math.max(0, r.left), y2 - y1),
+        words: wordsOf(el),
+        inks: inksOf(el),
+        long: true,
+      });
+    }
+    return cards.length
+      ? cards
+      : [{ is: '.home', at: share(0, bottom, innerWidth, top - bottom), words: home.textContent!.length, inks: inksOf(home), long: true }];
   }
   return ['.hero', '.aside', '.mid', '.own'].flatMap((name) => {
     const one = home.querySelector<HTMLElement>(`:scope > ${name}`);

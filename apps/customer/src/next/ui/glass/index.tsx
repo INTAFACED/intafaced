@@ -3,7 +3,7 @@
 import './veil.css';
 import { Activity, memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { askDesk, askMoney } from '../../base/ask-ahead.ts';
-import { buildNext, thinLine } from '../../base/free.ts';
+import { afterNextPicture, buildNext, thinLine } from '../../base/free.ts';
 import { onceItRests } from '../../base/press.ts';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
@@ -128,6 +128,12 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
   useEffect(() => {
     cameAt.current = performance.now();
   }, [room]);
+  // Prefetch MarketsRoom JS as soon as Home has painted its account figures so clicking Markets is instant without hurting initial load.
+  const homeReady = usePart(seenOf(plug).account, () => 1);
+  useEffect(() => {
+    if (room !== 'home' || under || homeReady.is !== 'known' || thinLine()) return;
+    afterNextPicture(() => MarketsRoom.near());
+  }, [room, under, homeReady.is]);
   // The rooms beside this one are built before anybody goes there. A hidden room asks for nothing and hears of nothing.
   useEffect(() => {
     if (room === 'replay' || room === 'account' || under) return;
