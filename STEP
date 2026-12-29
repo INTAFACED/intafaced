@@ -1,14 +1,11 @@
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP').catch(e=>print(String(e).slice(0,200)));
-await page.waitForSelector('.orderForm .cta',{timeout:40000});
-await kit.wait(2500);
-const tk=()=>page.locator('.orderAction').innerText();
-print('before', await tk(), page.url());
-await page.keyboard.press('Control+k'); await page.keyboard.type('one-click trading',{delay:20}); await kit.wait(900);
-print('search', (await page.locator('.cmdPanel').innerText()).slice(0,300));
-await page.keyboard.press('Enter'); await kit.wait(700);
-print('card', await kit.squash(page.locator('dialog[open], .summit [role=dialog]')));
-await t.snap('1-switch-on-asks');
-await kit.btn(page,'Turn it on').click(); await kit.wait(600);
-print('notice', await kit.squash(page.locator('.notices')));
-print('after', await tk());
-print('form', (await page.locator('form.orderForm').first().innerText()).slice(0,1500));
+// earlier default is "loss" unit: a limit order in dollars, no exit. The first in this market.
+const px = async()=> Number((await page.evaluate(()=>document.body.innerText.match(/\b4\d,\d{3}\b/)?.[0]||'')).replace(/,/g,''));
+const near = await px(); print('price', near);
+globalThis.lim = Math.round(near*0.9/10)*10;
+const form = page.getByRole('form',{name:'Order for BTC-PERP',exact:true});
+const front = await t.constructor && null;
+await form.getByRole('button',{name:'limit',exact:true}).or(form.getByRole('button',{name:'Limit',exact:true})).filter({visible:true}).last().click();
+await kit.wait(500);
+print('form', (await form.innerText()).slice(0,700));
+print('units', JSON.stringify(await form.locator('select,button[aria-label],input').evaluateAll(els=>els.map(e=>[e.tagName,e.type,e.getAttribute('aria-label'),e.name,e.value]))));
+await t.snap('try-limit-form');
