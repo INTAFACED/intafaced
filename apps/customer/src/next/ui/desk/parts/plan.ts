@@ -20,6 +20,9 @@ import { useOverdue } from '../overdue';
 /** Every order that opens asks about the part it adds to a trade that has a stop: that part gets it too, unless somebody says no. */
 export const asMeant = (d: Draft): Draft =>
   ((d.do === 'open' && !d.closesOnly) || d.do === 'ladder') && !d.cover ? { ...d, cover: 'as meant' } : d;
+/** Typed or said, "no stop" is that no: the review shows the added part without it, and offers it. */
+export const asSaid = (d: Draft): Draft =>
+  ((d.do === 'open' && !d.closesOnly) || d.do === 'ladder') && !d.cover && d.stop === 'none' ? { ...d, cover: 'no' } : d;
 export const valid = (v: string) => isDec(v) && cmp(v, '0') > 0;
 export const times = (a: Dec, b: Dec) => mul(a, b, 'half-up');
 export const shifted = (m: Market, mark: Dec, factor: Dec) => {

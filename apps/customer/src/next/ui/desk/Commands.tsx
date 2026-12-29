@@ -36,7 +36,7 @@ import {
   useShell,
   val,
 } from './core';
-import { asMeant } from './parts/plan';
+import { asMeant, asSaid } from './parts/plan';
 import { Answer } from './Answer';
 import { asksNext } from '../glass/stage-ask.ts';
 import { Picture, type Ink } from '../safe/picture.tsx';
@@ -110,7 +110,7 @@ function Effect({ draft }: { draft: Draft }) {
   // Nobody is signed in, so no balance will come. The foot says what to do.
   if (s.is !== 'known' && who.is === 'known' && who.value.as !== 'person') return null;
   if (s.is !== 'known' || q.is !== 'known') return <small className="warn">Waiting for prices and balances.</small>;
-  const v = p.preview(asMeant(draft)),
+  const v = p.preview(asMeant(asSaid(draft))),
     problem = v.problems.find((x) => x.weight === 'stops') ?? v.problems[0],
     stop = stopOf(v),
     ahead = aheadAt(v, 'stop') !== null,
@@ -664,7 +664,7 @@ export function Commands({
     places,
     says,
     beside,
-    review,
+    review: (d) => review(asSaid(d)),
     prepareStop: (line) => runDeskLinePress(line, p, shell, val(p.positions.read()) ?? undefined),
     told: shell.tell,
     visit: (to) => go(to.room, to.market, to.part),

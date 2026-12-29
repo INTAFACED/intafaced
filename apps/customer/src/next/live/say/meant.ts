@@ -725,7 +725,11 @@ function opens(r: Reading, o: SayOrder): HeardOrder[] {
       ]
         .filter(Boolean)
         .join(' ');
-    return { line: when === null ? line : waits(r, whenOn, when, line), ...(!coin && stop === null ? { lacks: 'stop' as const } : {}) };
+    return {
+      line: when === null ? line : waits(r, whenOn, when, line),
+      ...(!coin && stop === null ? { lacks: 'stop' as const } : {}),
+      ...(needs !== null && free !== null && needs > free ? { after: true as const } : {}),
+    };
   });
 }
 /** One market holds one trade: what goes the other way makes it smaller first, and that is an order of its own here. */
@@ -879,7 +883,7 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
         return [{ do: 'close all', only: all.map((x) => x.p!.market), ...(part < HUNDRED ? { share: text(part / 100n) } : {}) }];
       }
       if (all.length > 1 && o.size_is !== '% of it' && o.size !== undefined) ask('How much of each?');
-      return all.flatMap(({ n, p, coin }) => {
+      return all.flatMap(({ n, p, coin }): readonly (string | HeardOrder)[] => {
         const id = (p ?? coin)!.market,
           mark = s.look.mark(id) ?? ask(`The price of ${n.name} isn’t known right now.`),
           dir = p?.dir ?? 1;
@@ -914,6 +918,7 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
         // "Half off, stop to entry" is one order here.
         if (p && part && stop !== null && !/%|none/.test(stop) && target === null && limit === null && when === null)
           return [`${line} stop ${stop}`];
+        if (gone > free) return [{ line: when === null ? line : waits(r, whenOn, when, line), after: true as const }];
         return [
           when === null ? line : waits(r, whenOn, when, line),
           ...(stop !== null || target !== null

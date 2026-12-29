@@ -432,7 +432,8 @@ it('counts the coins of a sale that is taken back as free', () => {
   expect(said('sell all my link', all)).toMatchObject({ is: 'ask' });
   expect(said('cancel the link sale and sell all my link', { do: 'cancel', markets: ['LINK'], order: 1 }, all)).toMatchObject({
     is: 'orders',
-    orders: [{}, { line: 'sell exactly 45 LINK-USDC' }],
+    // Both can't go at once, and the row says so.
+    orders: [{}, { line: 'sell exactly 45 LINK-USDC', after: true }],
   });
 });
 

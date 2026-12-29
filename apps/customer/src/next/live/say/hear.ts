@@ -109,7 +109,10 @@ export function createHeard({ userId, seen, volume, open, read, now = Date.now }
           kept.set(keyOf(answered(text, answer), here), { is, at: now() });
         if (what.is === 'orders' && what.orders.some((o) => o.lacks))
           kept.set(keyOf(answered(text, NO_STOP), here), {
-            is: { is: 'orders', orders: what.orders.map((o) => (o.lacks ? { line: `${o.line} ${NO_STOP}` } : o)) },
+            is: {
+              is: 'orders',
+              orders: what.orders.map((o) => (o.lacks ? { line: `${o.line} ${NO_STOP}`, ...(o.after ? { after: o.after } : {}) } : o)),
+            },
             at: now(),
           });
         tell();

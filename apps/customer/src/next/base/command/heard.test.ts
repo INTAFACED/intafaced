@@ -98,6 +98,17 @@ it('goes on with the second order of a sentence when the box opens again', () =>
   vi.useRealTimers();
 });
 
+// Catches: "close it, then all that is free into …": the second one is refused for want of money, and nobody says that the first brings it.
+it('says of an order that it goes after the ones before it', () => {
+  const { c, came } = box();
+  c.open();
+  c.type(SENTENCE);
+  came({ is: 'orders', orders: [{ line: 'close 50% ETH-PERP' }, { line: 'ETH-PERP stop entry', after: true }] });
+  const notes = c.read().rows.map((r) => r.note ?? '');
+  expect(notes[0]).not.toContain('once the ones before it are done');
+  expect(notes[1]).toContain('once the ones before it are done');
+});
+
 // Catches: a question answered by the Enter that asked it: which answer they mean is the one thing nobody knows yet.
 it('chooses no answer to a question', () => {
   vi.useFakeTimers();

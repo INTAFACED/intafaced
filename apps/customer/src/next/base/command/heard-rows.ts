@@ -39,6 +39,8 @@ const acts = (r: Row): boolean =>
   r.thing.is === 'line' || r.thing.is === 'more' || !!r.typed || /^(?:line|question|act|step|spoken)(?::|$)/.test(r.id);
 
 const TITLE = 'What you mean';
+/** Its own review refuses it until then, for the money or the coins that aren't there yet. */
+const AFTER = 'can go once the ones before it are done';
 const stands = (id: string, title: string, note: string, off: string | null): Row => ({
   id,
   title,
@@ -86,6 +88,7 @@ export function heardRows(heard: HeardSentence | null, usual: readonly Group[], 
         ...rest,
         ...(soundAlike && heard.orders.length === 1 ? { soundAlike } : {}),
         id: i ? `${row.id}:${i + 1}` : row.id,
+        ...(o.after ? { note: [row.note, AFTER].filter(Boolean).join(' · ') } : {}),
         heard: true as const,
       },
     ];

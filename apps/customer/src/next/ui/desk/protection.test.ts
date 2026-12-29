@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Draft, Position, Reviewed } from '../../plug';
+import { asMeant, asSaid } from './parts/plan';
 import { aged, asRead, coverage, sameReduction } from './protection';
 
 // Holding Close or Half on a position's row sends that close without the review. This is the gate
@@ -132,4 +133,20 @@ describe('holding Close or Half', () => {
           }
     expect(sent).toBeGreaterThan(12);
   });
+});
+
+// Catches: somebody who adds to a trade and says "no stop" gets the old stop put on the added part; a press without a word still asks for it.
+it('a typed "no stop" is a no for the added part', () => {
+  const adds: Draft = {
+    do: 'open',
+    market: 'SUI-PERP',
+    side: 'long',
+    size: { in: 'quote', amount: '40' },
+    kind: 'market',
+    stop: 'none',
+    target: 'none',
+  };
+  expect(asMeant(asSaid(adds))).toMatchObject({ stop: 'none', cover: 'no' });
+  expect(asMeant(asSaid({ ...adds, stop: '0.49' }))).toMatchObject({ stop: '0.49', cover: 'as meant' });
+  expect(asMeant(adds)).toMatchObject({ cover: 'as meant' });
 });

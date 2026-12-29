@@ -4,6 +4,7 @@ import { shrinkButton, tightenButton } from '../../../base/command/shared-words.
 import { aheadAt, atStop, atTarget } from '../../../base/exits.ts';
 import { canOfferFix, coversRest, currentPosition } from '../../../base/cover.ts';
 import { draftExitSide, stopAction, stopNoun, type ExitSide } from '../../../base/stop-words.ts';
+import { ownIn } from '../../../base/own-in.ts';
 import { still } from '../../../base/still';
 import { whileAway } from '../../../base/waits.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -126,7 +127,8 @@ function Closes({ at, wide }: { at: number; wide?: boolean }) {
 function Does({ does, market, side }: { does: Preview; market: string; side?: ExitSide | undefined }) {
   const m = useMarket(market),
     out = does.effect === 'closes' || does.effect === 'shrinks',
-    guard = stopNoun(side);
+    guard = stopNoun(side),
+    own = ownIn(does, cash);
   return (
     <>
       {does.size && (
@@ -140,6 +142,7 @@ function Does({ does, market, side }: { does: Preview; market: string; side?: Ex
         </Pair>
       ) : null}
       {!out && does.value && <Pair name="Value">{cash(does.value)}</Pair>}
+      {!out && own && <Pair name={own[0]}>{own[1]}</Pair>}
       {!out && atStop(does) != null && (
         <Pair
           name={
