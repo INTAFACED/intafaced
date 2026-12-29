@@ -349,44 +349,69 @@ function lastingText(value: object): string {
   return text;
 }
 
-/** What each row of a lasting value reads as. The next list often holds most of the same rows, and only the others are written. */
+/** What the rows of a lasting value read as, where a row isn't marked as lasting itself. The next list often holds most of the same rows. */
 const rowTexts = new WeakMap<object, string>();
 
 const textOf = (value: unknown): string | undefined => JSON.stringify(encodeVenueWire(value));
-const isRow = (value: unknown): value is object => value !== null && typeof value === 'object' && !(value instanceof Date);
+const lasts = (row: unknown): row is object => typeof row === 'object' && row !== null && lasting.has(row);
 
+/** A row that lasts, written once. */
+function lastingRowText(row: object): string {
+  const text = lasting.get(row) ?? textOf(row) ?? 'null';
+  lasting.set(row, text);
+  return text;
+}
+
+/** A row of a value that lasts, which therefore lasts too. */
 function rowText(row: unknown): string | undefined {
-  if (!isRow(row)) return textOf(row);
-  const before = rowTexts.get(row);
-  if (before !== undefined) return before;
-  const text = textOf(row);
+  if (row === null || typeof row !== 'object' || row instanceof Date) return textOf(row);
+  if (lasting.has(row)) return lastingRowText(row);
+  const text = rowTexts.get(row) ?? textOf(row);
   if (text !== undefined) rowTexts.set(row, text);
   return text;
 }
 
-/** The same text as `JSON.stringify(encodeVenueWire(value))`, put together from its rows: those of a list, of a list in a field, or the fields themselves. */
+/** A list put together from what its rows read as: only a row that wasn't written yet costs anything. */
+function rowsText(rows: readonly unknown[], textOfRow: (row: unknown) => string | undefined): string {
+  // Put one behind the other and never joined, as in `venueWireText`. A loop, because `map` leaves a hole where JSON says null.
+  let texts = '';
+  for (const row of rows) {
+    const text = textOfRow(row) ?? 'null';
+    texts += texts === '' ? text : `,${text}`;
+  }
+  return `[${texts}]`;
+}
+
+/** A lasting value put together from its rows: those of a list, of a list in a field, or the fields themselves. */
 function textByRows(value: object): string {
-  if (Array.isArray(value)) return `[${value.map((row: unknown) => rowText(row) ?? 'null').join()}]`;
-  const texts: string[] = [];
+  if (Array.isArray(value)) return rowsText(value, rowText);
+  let texts = '';
   for (const [key, inner] of Object.entries(value)) {
     // `encodeByKey` leaves this one out too.
     if (key === '__proto__') continue;
-    const text = OPAQUE_FIELDS.has(key) ? JSON.stringify(inner) : Array.isArray(inner) ? textByRows(inner) : rowText(inner);
-    if (text !== undefined) texts.push(`${JSON.stringify(key)}:${text}`);
+    const text = OPAQUE_FIELDS.has(key) ? JSON.stringify(inner) : Array.isArray(inner) ? rowsText(inner, rowText) : rowText(inner);
+    if (text !== undefined) texts += `${texts === '' ? '' : ','}${JSON.stringify(key)}:${text}`;
   }
-  return `{${texts.join()}}`;
+  return `{${texts}}`;
 }
 
-/** The same text as `JSON.stringify(encodeVenueWire(answer))`. What stands under `value` and lasts is not written again for each reader. */
+/** The text of a value of which something lasts, or null. The first row speaks for its list: no other list is searched for nothing. */
+function keptText(value: unknown): string | null {
+  if (lasts(value)) return lastingText(value);
+  return Array.isArray(value) && lasts(value[0]) ? rowsText(value, (row) => (lasts(row) ? lastingRowText(row) : textOf(row))) : null;
+}
+
+/**
+ * The same text as `JSON.stringify(encodeVenueWire(answer))`. What stands under `value` and lasts, or a row of it that does, is not
+ * written again for each reader.
+ */
 export function venueWireText(answer: unknown): string {
-  const written = () => JSON.stringify(encodeVenueWire(answer));
-  if (answer === null || typeof answer !== 'object' || !('value' in answer)) return written();
-  const { value } = answer;
-  if (value === null || typeof value !== 'object' || !lasting.has(value)) return written();
+  const kept = answer !== null && typeof answer === 'object' && 'value' in answer ? keptText(answer.value) : null;
+  if (answer === null || typeof answer !== 'object' || kept === null) return JSON.stringify(encodeVenueWire(answer));
   // Put one behind the other and never joined: a join would copy the whole kept text for each reader.
   let fields = '';
   for (const [key, inner] of Object.entries(answer)) {
-    const text = key === 'value' ? `"value":${lastingText(value)}` : JSON.stringify(encodeVenueWire({ [key]: inner })).slice(1, -1);
+    const text = key === 'value' ? `"value":${kept}` : JSON.stringify(encodeVenueWire({ [key]: inner })).slice(1, -1);
     if (text !== '') fields += fields === '' ? text : `,${text}`;
   }
   return `{${fields}}`;

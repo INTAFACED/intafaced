@@ -87,6 +87,7 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
 }
 
 import { AGAIN, useDeskReader, useLook } from './look-up';
+import './commands.css';
 export { AGAIN, useDeskReader, useLook };
 function Shortcut({ keys }: { keys: string }) {
   return (

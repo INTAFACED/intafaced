@@ -2004,7 +2004,8 @@ export class UserVenueDoor {
       const upcoming = this.deps.maintenanceBoard ? (forAll ?? upcomingMaintenanceFor(m.symbol, board, now)) : undefined;
       let listed = this.listedMarkets.get(m);
       if (!listed || !sameListing(listed.listing, listing) || !sameMaintenance(listed.upcomingMaintenance, upcoming)) {
-        listed = { ...m, listing, ...(upcoming ? { upcomingMaintenance: upcoming } : {}) };
+        // It lasts, so its text is written once and not for each reader of the list.
+        listed = lastingWire({ ...m, listing, ...(upcoming ? { upcomingMaintenance: upcoming } : {}) });
         this.listedMarkets.set(m, listed);
       }
       each.push(listed);
