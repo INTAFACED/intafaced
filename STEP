@@ -1,3 +1,0 @@
-const p = await open('phone'); await p.snap('q-end');
-page.__cut.on = false;
-await t.close('BTC').then(print).catch(e=>print('close', e.message.slice(0,300)));
