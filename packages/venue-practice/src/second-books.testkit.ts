@@ -117,16 +117,21 @@ export class SecondBooks {
   private traded = 0n;
   private seq = 0;
 
-  constructor(
-    /** Dollars, with every open position still counted at nothing. */
-    private dollars: bigint,
-    /** By how much its margin is smaller than what it trades. */
-    readonly x: bigint,
-    /** Its trades share the whole account as their margin. Otherwise each has its own. */
-    readonly cross: boolean,
-    /** The step of each market's prices. */
-    private readonly ticks: ReadonlyMap<string, bigint>,
-  ) {}
+  /** Dollars, with every open position still counted at nothing. */
+  private dollars: bigint;
+  /** By how much its margin is smaller than what it trades. */
+  readonly x: bigint;
+  /** Its trades share the whole account as their margin. Otherwise each has its own. */
+  readonly cross: boolean;
+  /** The step of each market's prices. */
+  private readonly ticks: ReadonlyMap<string, bigint>;
+
+  constructor(own: { readonly start: bigint; readonly x: bigint; readonly cross: boolean; readonly ticks: ReadonlyMap<string, bigint> }) {
+    this.dollars = own.start;
+    this.x = own.x;
+    this.cross = own.cross;
+    this.ticks = own.ticks;
+  }
 
   size(symbol: string): bigint {
     return this.held.get(symbol) ?? 0n;

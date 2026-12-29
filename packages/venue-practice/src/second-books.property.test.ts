@@ -110,7 +110,7 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     const only = d.up(coins.length);
     return {
       who: person(`books ${seed} ${n}`),
-      books: new SecondBooks(millionths(start), BigInt(x), cross, TICKS),
+      books: new SecondBooks({ start: millionths(start), x: BigInt(x), cross, ticks: TICKS }),
       coins: d.next() < 0.6 ? [coins[only]!] : coins,
       builder: d.next() < 0.3,
       name: `day ${seed}, person ${n}`,
