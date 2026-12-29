@@ -1,13 +1,3 @@
-await page.mouse.move(720, 700); await page.mouse.wheel(0, 5000); await page.waitForTimeout(1500);
-const last = page.getByText(/ETH bought/).last();
-await last.click(); await page.waitForTimeout(1500);
-let b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Everything that happened')));
-await t.snap('activity-last-open');
-await page.keyboard.press('ArrowUp'); await page.waitForTimeout(800);
-print('focus:', await page.evaluate(()=>document.activeElement.innerText.replace(/\s+/g,' ').slice(0,100)));
-await t.snap('activity-arrow');
-const dl = page.waitForEvent('download', { timeout: 15000 });
-await page.getByRole('button', { name: 'Save this list as a file' }).click();
-const d = await dl; const s = await d.createReadStream(); let txt=''; for await (const c of s) txt+=c;
-print('file lines:', txt.trim().split('\n').length, txt.split('\n')[0]);
-for (const q of ['Funding','Trades','All']) { await page.getByRole('button', { name: q, exact: true }).or(page.getByRole('tab', { name: q, exact: true })).first().click(); await page.waitForTimeout(800); b = await page.locator('body').innerText(); print(q, b.slice(b.indexOf('Everything that happened')).replace(/\s+/g,' ').slice(0,250)); }
+const tabs = page.getByRole('button', { name: /^(Trades|Funding|All|Money)$/ }).or(page.getByRole('tab', { name: /^(Trades|Funding|All|Money)$/ }));
+for (const q of ['Trades','Funding','All']) { await tabs.filter({ hasText: q }).last().click(); await page.waitForTimeout(800); const b = await page.locator('body').innerText(); print(q, '::', b.slice(Math.max(0,b.indexOf('Money\nFunding')-20)).replace(/\s+/g,' ').slice(0,350)); }
+print(await page.locator('input, [role=searchbox], [role=textbox]').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.placeholder)));
