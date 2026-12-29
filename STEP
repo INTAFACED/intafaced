@@ -1,1 +1,15 @@
-print(await page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => /desk:(boxes|stood|here)/.test(k)).map(([k, v]) => [k.split('.').pop(), v.slice(0, 900)]))));
+const p = await home('phone');
+await p.go('/').catch((e) => print('go', e.message.slice(0, 120)));
+await p.page.waitForTimeout(2000);
+await p.snap('pool-1-first');
+await p.page.mouse.move(195, 500);
+await p.page.mouse.wheel(0, 420); await p.page.waitForTimeout(150); await p.snap('pool-2-scrolled-at-once');
+await p.page.waitForTimeout(1500); await p.snap('pool-3-scrolled');
+await p.page.mouse.wheel(0, -420); await p.page.waitForTimeout(1500);
+await p.go('/coin/BTC').catch((e) => print('go', e.message.slice(0, 120)));
+await p.page.waitForTimeout(1500);
+await p.page.getByRole('button', { name: 'Close' }).filter({ visible: true }).first().click().catch((e) => print('close', e.message.split('\n')[0]));
+await p.page.waitForTimeout(1500);
+await p.snap('pool-4-back');
+await p.go('/money').catch((e) => print('go', e.message.slice(0, 120))); await p.page.waitForTimeout(1500); await p.snap('pool-5-money');
+await p.go('/').catch((e) => print('go', e.message.slice(0, 120))); await p.page.waitForTimeout(1500); await p.snap('pool-6-home-again');
