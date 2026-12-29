@@ -1,6 +1,11 @@
-page.setDefaultTimeout(8000);
-const say = async (c) => { const row = page.getByRole('button', { name: 'Close', exact: true }); const n = await row.count(); await row.nth(n - 1).click(); await kit.wait(1800); const d = page.getByRole('dialog').last(); print('REVIEW', (await d.innerText()).slice(0,260)); await d.getByRole('button', { name: /^Confirm/ }).last().click(); await kit.wait(4000); const x = page.getByRole('button', { name: /^Done/ }); if (await x.count()) await x.click(); await kit.wait(800); };
-const x = page.getByRole('button', { name: /^Done/ }); if (await x.count()) await x.click(); await kit.wait(500);
-await say(); await say();
-print(new Date().toISOString(), 'left', await page.getByRole('button', { name: 'Close', exact: true }).count());
-print(await t.snap('closed'));
+page.setDefaultTimeout(9000);
+await t.go('/money/activity'); await kit.wait(1500);
+const all = page.getByRole('button', { name: /^(TSLA|BTC|Bitcoin)[^]*(sold|bought)/ }); await all.first().waitFor(); print(JSON.stringify(await all.allInnerTexts()));
+await page.getByRole('button', { name: /^TSLA sold/ }).first().click();
+await page.getByText(/done it differently/).first().click(); await kit.wait(8000);
+let b = await page.innerText('body'); print(b.slice(b.indexOf('Your TSLA'), b.indexOf('Your TSLA') + 200).replace(/\n/g,' | '));
+print(JSON.stringify(b.match(/TSLA\n▲[\s\S]{0,260}/)?.[0])); print(await t.snap('replay'));
+await page.getByRole('button', { name: 'Close', exact: true }).last().click(); await kit.wait(1500);
+const d = page.getByRole('dialog').last(); print('REVIEW', (await d.innerText()).slice(0,400)); print(await t.snap('review'));
+await d.getByRole('button', { name: /^Confirm/ }).last().click(); await kit.wait(13000);
+b = await page.innerText('body'); print(b.slice(b.indexOf('Your TSLA trade'), b.indexOf('Your TSLA trade')+2300).replace(/\n/g,' | ')); print(await t.snap('result'));
