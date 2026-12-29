@@ -33,6 +33,7 @@ afterEach(async () => {
   localStorage.clear();
   sessionStorage.clear();
   delete window.__ifcAroundTaken;
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -140,11 +141,13 @@ it.each(['stays', 'has pressed Skip'])(
     await first();
     if (who !== 'stays') ahead()!.querySelector<HTMLElement>('.ar-quiet')!.click();
     asks();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     await stands();
-    await act(async () => void (await new Promise((ok) => setTimeout(ok, 2_300))));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(12_000)));
     expect(document.querySelector<HTMLInputElement>('.ar .ar-held')?.value).toBe('10 charts');
     deskStands();
-    await vi.waitFor(() => act(async () => expect(inLine()).toBe('10 charts')), { timeout: 4_000 });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_500)));
+    expect(inLine()).toBe('10 charts');
   },
   12_000,
 );
