@@ -3,7 +3,7 @@
  * we were given. Every test here from 1 to 8 failed before the repairs.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { DeskView, Terms } from '@intafaced/partner-desk-contract';
+import type { ApprovalRequest, DeskView, Terms } from '@intafaced/partner-desk-contract';
 import { splitSignature } from '@intafaced/venue-hyperliquid';
 import { type ApiError, type Person, addressOf, call, newWallet, signTyped, SO_FAR } from '../support/client.js';
 import { throughout, until } from '@intafaced/feature-test-kit';
@@ -121,8 +121,16 @@ describe('5. closing a day', () => {
     const [before, after] = [await leader.statementAsLeader(desk.id, `${query}&version=1`), await leader.statementAsLeader(desk.id, query)];
     expect([before.earned, before.words.includes('rounded sums'), after.earned]).toEqual(['0.25', true, '0.5']);
     expect(after.words).toMatch(/^Version 2: something turned up at Hyperliquid after this had closed/);
-    for (const name of [hidden.id, hidden.cloid, other.address.slice(2, 12), right.fills[1]!.tradeId, right.fills[1]!.at.slice(11, 19)])
+    for (const name of [hidden.id, hidden.cloid, other.address.slice(2, 12), right.fills[1]!.tradeId])
       expect(JSON.stringify([before, after])).not.toContain(name);
+    // The day's two ends and `closedAt` are full hours by right, and so can be the trade's own second. They are checked by themselves, and that second is looked for in all the rest.
+    const [from, to] = [midnight, midnight + DAY].map((ms) => new Date(ms).toISOString());
+    for (const { versions, ...said } of [before, after]) {
+      expect(said).toMatchObject({ from, to, period: `${from}/${to}` });
+      for (const { closedAt } of versions) expect(closedAt).toMatch(/T\d\d:00:00\.000Z$/);
+      const rest = { ...said, from: '', to: '', period: '', versions: versions.map((v) => ({ ...v, closedAt: '' })) };
+      expect(JSON.stringify(rest)).not.toContain(right.fills[1]!.at.slice(11, 19));
+    }
     expect((await leader.desk(desk.id)).earned).toMatchObject({ total: '0.5', closedDays: 1 });
   });
 });
@@ -181,6 +189,91 @@ describe('7. a changed split needs the member’s yes', () => {
     await expect(member.prepare('k')).rejects.toEqual(refusedWith('approval.too_low'));
     expect((await member.approve(desk.id, approval!)).state).toBe('confirmed');
     expect((await member.trade('k')).appFee).toBe('0.6');
+  });
+});
+
+describe('the address that receives the fee has changed', () => {
+  /** A member who signed for the old address, in a desk whose newest terms name another one. */
+  async function moved() {
+    world = await World.open();
+    const { leader, desk, member } = await world.desk();
+    const [old, next] = [world.builder, addressOf(newWallet())];
+    await world.give(next, '1000');
+    world.settings.PARTNER_DESK_BUILDER_ADDRESS = next;
+    await world.restart();
+    await leader.newSplit(desk.id, [{ address: leader.address, share: 50_000 }]);
+    const held = async () =>
+      Promise.all(
+        [old, next].map((builder) =>
+          call<number>(world.venueUrl, 'POST', '/info', { type: 'maxBuilderFee', user: member.address, builder }),
+        ),
+      );
+    const end = async () => {
+      const { approval } = await member.leave(desk.id);
+      expect((await member.approve(desk.id, approval!)).state).toBe('confirmed');
+      return approval!.builder;
+    };
+    return { desk, member, old, next, held, end };
+  }
+
+  it('whoever leaves without a yes to it ends the permission they gave, not one they never gave', async () => {
+    const { held, end, old } = await moved();
+    expect(await held()).toEqual([50, 0]);
+    expect(await end()).toBe(old);
+    expect(await held()).toEqual([0, 0]);
+  });
+
+  it('the same after a yes that they never signed', async () => {
+    const { desk, member, held, end, old } = await moved();
+    expect((await member.acceptSplit(desk.id, 2)).approval).not.toBeNull();
+    expect(await end()).toBe(old);
+    expect(await held()).toEqual([0, 0]);
+  });
+
+  /** The same member after they signed for the new address too, so that both hold one. */
+  async function both() {
+    const all = await moved();
+    const { approval } = await all.member.acceptSplit(all.desk.id, 2);
+    expect((await all.member.approve(all.desk.id, approval!)).state).toBe('confirmed');
+    expect(await all.held()).toEqual([50, 50]);
+    const waits = async () => (await all.member.get<{ approvalStillToSign: ApprovalRequest | null }>('/v1/me')).approvalStillToSign;
+    return { ...all, waits };
+  }
+
+  it('after a signed yes both hold one: the newer ends first, and asking again ends the older', async () => {
+    const { held, end, old, next } = await both();
+    expect([await end(), await end()]).toEqual([next, old]);
+    expect(await held()).toEqual([0, 0]);
+  });
+
+  it('the end of the older one waits for a signature by itself, until it is done', async () => {
+    const { desk, member, held, end, old, waits } = await both();
+    await end();
+    expect(await waits()).toMatchObject({ kind: 'withdraw', builder: old, deskId: desk.id, maximumFeePercent: '0%' });
+    // The page asks for a fresh one when somebody presses its button.
+    expect(await end()).toBe(old);
+    expect(await waits()).toBeNull();
+    expect(await held()).toEqual([0, 0]);
+    expect((await member.get<{ memberOf: unknown }>('/v1/me')).memberOf).toBeNull();
+  });
+
+  it('it can be signed as it waits', async () => {
+    const { desk, member, held, end, waits } = await both();
+    await end();
+    expect((await member.approve(desk.id, (await waits())!)).state).toBe('confirmed');
+    expect(await held()).toEqual([0, 0]);
+    expect(await waits()).toBeNull();
+  });
+
+  it('whoever joins again first signs for the new address alone, and ends both when they leave', async () => {
+    const { desk, member, held, end, old, next, waits } = await both();
+    await end();
+    const { approval } = await member.join(desk.id, desk.inviteCode);
+    expect(await waits()).toMatchObject({ kind: 'approve', builder: next });
+    expect((await member.approve(desk.id, approval!)).state).toBe('confirmed');
+    expect(await waits()).toBeNull();
+    expect([await end(), await end()]).toEqual([next, old]);
+    expect(await held()).toEqual([0, 0]);
   });
 });
 

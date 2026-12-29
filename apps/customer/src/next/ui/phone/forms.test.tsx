@@ -3,12 +3,12 @@ import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import type { Account, Draft, Holding, Known, Live, Market, OrderRecord, Plug, Preview, Quote, UsualKept, Who } from '../../plug.ts';
-import type { Asset, Swap } from '../../plug/markets.ts';
+import type { Alert, Alerts, Asset, Done, Swap } from '../../plug/markets.ts';
 import type { Gap, Money, MoneyPreview, MoneyReviewed, Move, Way } from '../../plug/money.ts';
 import { HouseIs, useStepOf, type House } from '../columns/kit.tsx';
 import { SEEN } from '../columns/meant.ts';
 import { Opens } from './opens.ts';
-import { Amount, End, GoBar, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
+import { AlertForm, Amount, End, GoBar, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 import { PhoneSureMoney } from './sure.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -355,6 +355,7 @@ test.each(['form', 'review'] as const)('the %s of a withdrawal tells what is in 
         review: async () => partial<MoneyReviewed>({ id: 'm', until: Date.now() + 60_000, preview, words: 'TEST', steps: [], must: [] }),
       }),
       account: live(partial<Account>({})),
+      who: live(partial<Who>({ as: 'person' })),
       markets: live([]),
       holdings,
     }),
@@ -708,6 +709,79 @@ test('while money is away from trading the usual size made smaller stands under 
     act(() => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Review')!.click());
     // the review learns what stood beside it, so that a larger order counts once it went out
     expect(opened).toHaveBeenCalledWith(expect.objectContaining({ k: 'sure', beside: '497' }), 0);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    localStorage.clear();
+  }
+});
+
+type Bells = NonNullable<NonNullable<Plug['daily']>['alerts']>;
+// Catches: a refused removal of an alert whose words stay after the next one went through, and which keeps "Set it" off meanwhile (#19912).
+test('an alert that could not be taken away leaves the form usable, and its words go with the next try', async () => {
+  const partial = <T,>(some: Partial<T>): T => some as T,
+    live = <T,>(value: T): Live<T> => {
+      const now = { is: 'known', value, at: 1 } as const;
+      return { read: () => now, watch: () => () => undefined };
+    },
+    none = live([]),
+    words = 'Our service didn’t take it, so nothing changed.',
+    alert = (id: string, price: string) => partial<Alert>({ id, market: 'BTC-PERP', price, way: 'up', state: 'watching' }),
+    make = vi.fn(async () => ({ refused: 'TEST', words: 'No room for another alert.' })),
+    remove = vi.fn<Bells['remove']>().mockResolvedValueOnce({ refused: 'TEST', words }),
+    plug = partial<Plug>({
+      mode: 'test',
+      who: live(partial<Who>({ as: 'person', blocked: null })),
+      positions: none,
+      orders: none,
+      holdings: none,
+      fills: none,
+      markets: live([partial<Market>({ id: 'BTC-PERP', base: 'BTC', quote: 'USDC', kind: 'perp', open: true, priceStep: () => '1' })]),
+      quote: () => live(partial<Quote>({ mark: '100000', high24h: '101000', low24h: '99000', change24h: '0' })),
+      quotes: live({}),
+      candles: () => Object.assign(live([]), { older: async () => false }),
+      kept: <T,>(_: string, first: T) => ({ ...live(first), set: () => undefined }),
+      daily: partial<NonNullable<Plug['daily']>>({
+        asset: () => live(partial<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', markets: ['BTC-PERP'], future: 'BTC-PERP' })),
+        assets: none,
+        alerts: partial<Bells>({
+          ...live<Alerts>({ list: [alert('a', '110000'), alert('b', '120000')], watched: 'always', room: null }),
+          look: () => ({ way: 'up', away: '0.05', problem: null }),
+          make,
+          remove,
+        }),
+      }),
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    set = () => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Set it')!,
+    off = () => set().getAttribute('aria-disabled') === 'true',
+    cross = () => box.querySelector<HTMLButtonElement>('[aria-label="Take this alert away"]')!;
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <AlertForm id="BTC" market="BTC-PERP" at={0} />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(off()).toBe(false);
+    await act(async () => cross().click());
+    expect(box.textContent).toContain(words);
+    expect(off()).toBe(false);
+    // the next try is on its way: what the last one said is over
+    let answer: (done: Done) => void = () => undefined;
+    remove.mockReturnValueOnce(new Promise((ok) => (answer = ok)));
+    await act(async () => cross().click());
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(box.textContent).not.toContain(words);
+    await act(async () => answer({ done: true }));
+    expect(box.textContent).not.toContain(words);
+    // a refusal of the alert itself still holds the button
+    await act(async () => set().click());
+    expect(make).toHaveBeenCalledTimes(1);
+    expect(box.textContent).toContain('No room for another alert.');
+    expect(off()).toBe(true);
   } finally {
     act(() => root.unmount());
     box.remove();

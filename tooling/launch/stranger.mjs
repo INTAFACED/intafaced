@@ -16,9 +16,11 @@ const wait = { timeout: 30_000 };
 
 async function signUp(page, person) {
   await page.goto(`${SITE}/`);
+  // Whoever is new meets the welcome over the desk first. This walk is about their account, so they skip it.
+  await page.getByRole('button', { name: 'Skip', exact: true }).first().click(wait);
   const join = page
-    .getByRole('button', { name: /create (an |your )?account|join|sign up|get started/i })
-    .or(page.getByRole('link', { name: /create (an |your )?account|join|sign up|get started/i }));
+    .getByRole('button', { name: /create (an |your )?account|join|sign up/i })
+    .or(page.getByRole('link', { name: /create (an |your )?account|join|sign up/i }));
   await join
     .first()
     .click({ timeout: 15_000 })

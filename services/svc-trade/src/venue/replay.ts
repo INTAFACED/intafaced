@@ -141,6 +141,8 @@ const scenarioOf = (s: ReplayScenarioPublic) => ({
     markPrice: formatAmount(m.markPrice),
     bid: formatAmount(m.bid),
     ask: formatAmount(m.ask),
+    ...(m.makerFeeBps === undefined ? {} : { makerFeeBps: formatAmount(m.makerFeeBps) }),
+    ...(m.takerFeeBps === undefined ? {} : { takerFeeBps: formatAmount(m.takerFeeBps) }),
   })),
   leadCandles: s.leadCandles.map(seriesOf),
   startEquity: formatAmount(s.startEquity),
@@ -161,6 +163,7 @@ const scenarioOf = (s: ReplayScenarioPublic) => ({
     size: formatAmount(o.size),
     reduceOnly: o.reduceOnly,
   })),
+  ...(s.ordersWhole === undefined ? {} : { ordersWhole: s.ordersWhole }),
   gaps: [...s.gaps],
 });
 

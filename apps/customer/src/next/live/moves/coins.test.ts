@@ -427,6 +427,24 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     expect(await refusedBy(tab, buying('0.002'))).toBe('next.not_enough');
   });
 
+  // Catches: "You have no USDC" beside $10,000 that stand behind an open trade, and what a coin costs gone with the dollars for it.
+  it('dollars held behind an open trade are named as held, and what the coin would cost is still told', () => {
+    const tab = w.tab();
+    const ask = { from: 'USDC', to: 'BTC', give: '100' } as const;
+    const before = tab.coins.swap(ask);
+    w.state.dollars = ZERO;
+    w.state.held = dec('1000')!;
+    const now = tab.coins.swap(ask);
+    expect(now.problems.map((one) => one.words)).toEqual([
+      'Your USDC in trading is held behind your open trades and orders, so it can’t buy a coin right now.',
+    ]);
+    expect(now).toMatchObject({ draft: null, gets: before.gets, cost: before.cost, fee: before.fee });
+    expect(before.fee).not.toBeNull();
+    expect(tab.coins.swap({ ...ask, give: 'all' })).toMatchObject({ draft: null, gives: null, problems: now.problems });
+    w.state.held = ZERO;
+    expect(tab.coins.swap(ask).problems[0]!.words).toBe('You have no USDC to buy with in trading.');
+  });
+
   it('a wallet that isn’t there, trading that isn’t allowed, and a fee nobody agreed to', async () => {
     const tab = w.tab();
     w.state.agreed = '9';

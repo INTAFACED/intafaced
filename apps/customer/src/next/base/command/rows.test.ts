@@ -1,5 +1,5 @@
 /** Command rows, negation safety, and throw resilience in Command.list() / refresh() / tick() / repeat(). */
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   Account,
   Danger,
@@ -18,6 +18,7 @@ import type {
   Trade,
 } from '../../plug.ts';
 import type { CopyNow, Found } from '../../plug/copy.ts';
+import type { Activity, ActivityAsk, Sums } from '../../plug/money.ts';
 import type { Devices, Keys, Me, Security, Standing, Trader } from '../../plug/person.ts';
 import type { PromiseNow } from '../../plug/promise.ts';
 import type { Rules } from '../../plug/rest.ts';
@@ -74,7 +75,7 @@ const basePlug = (more: Partial<Plug> = {}): Plug =>
     }),
     watchlist: { ...live([]), set: () => undefined },
     quotes: live({}),
-    account: live(partial<Account>({})),
+    account: live(partial<Account>({ equity: '10000000' })),
     who: live({ as: 'person', name: null, blocked: null }),
     quote: () => live(partial<Quote>({ mark: '1500' })),
     book: () => live({ bids: [], asks: [] }),
@@ -970,6 +971,93 @@ it('answers for the account on screen while somebody only looks at it, says whos
   expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
 });
 
+// Catches: "I don’t understand that question" for "How much did I earn today?", while "How much did I make today?" is answered (#19948).
+describe('what somebody earned, in other words than "make"', () => {
+  const now = new Date(2026, 11, 30, 12).getTime(), // a Wednesday
+    sums = (earned: Dec) => partial<Sums>({ earned });
+  const asked = (line: string, of: (ask: ActivityAsk) => Partial<Activity>) => {
+    vi.useFakeTimers({ now });
+    const activity = vi.fn((ask: ActivityAsk) => ({
+        ...live(partial<Activity>({ lines: [], gaps: [], more: false, ...of(ask) })),
+        older: async () => false,
+      })),
+      review = vi.fn(),
+      base = basePlug();
+    const plug = {
+      ...base,
+      review,
+      positions: live([]),
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+      money: { ...base.money!, activity },
+    };
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined });
+    box.open();
+    box.type(line);
+    const rows = box.read().rows.map(({ id, title, acts }) => ({ id, title, acts }));
+    box.close();
+    expect(review).not.toHaveBeenCalled();
+    return { rows, asks: activity.mock.calls.map(([ask]) => ask) };
+  };
+  afterEach(() => vi.useRealTimers());
+  const forms = ['What did I earn', 'How much did I earn', 'What was my result'];
+
+  it.each([
+    ['today', '120.5', 'made $120.50'],
+    ['yesterday', '-40.25', 'lost $40.25'],
+    ['this week', '-7', 'lost $7.00'],
+    ['last week', '300', 'made $300.00'],
+  ])('answers %s as it answers "make"', (when, earned, said) => {
+    const make = asked(`How much did I make ${when}?`, () => ({ sums: sums(earned) }));
+    expect(make.rows).toHaveLength(1);
+    expect(make.rows[0]).toMatchObject({ id: 'question', acts: [] });
+    expect(make.rows[0]!.title).toContain(`You ${said} `);
+    expect(make.asks.length).toBeGreaterThan(0);
+    for (const form of forms)
+      expect(
+        asked(`${form} ${when}?`, () => ({ sums: sums(earned) })),
+        form,
+      ).toEqual(make);
+  });
+
+  it('gives no sum where one is missing', () => {
+    for (const missing of [{ sums: null }, { sums: sums('120.5'), gaps: ['a network'] }, { sums: { ...sums('120.5'), blind: ['HYPE'] } }])
+      for (const form of ['How much did I make', ...forms]) {
+        const { rows } = asked(`${form} today?`, () => missing);
+        expect(rows, form).toHaveLength(1);
+        expect(rows[0]!.title, form).not.toMatch(/\d|even/);
+        expect(rows[0]!.acts, form).toEqual([]);
+      }
+  });
+
+  it.each([
+    'How much did I earn on ETH today?',
+    'What was my result on ETH last week?',
+    'How much would I earn today?',
+    'How much can I earn this week?',
+    'How much will I earn this week?',
+    'What will my result be this week?',
+    'How much am I going to make this week?',
+    'How much can I make this week?',
+    'Will I be up this week?',
+    'How much might I realistically make this week?',
+    'Can I end up profitable this week?',
+    'What is my likely profit this week?',
+    'What’s my target profit this week?',
+    'How much do I make this week if I trade less?',
+    'Wie viel könnte ich diese Woche verdienen?',
+    'Wie viel werde ich diese Woche verdienen?',
+    'What did I earn on my savings today?',
+    'How much did I earn from referrals this week?',
+    'How much did you earn today?',
+    'What was my test result last week?',
+  ])('leaves “%s” alone', (line) => {
+    const { rows, asks } = asked(line, () => ({ sums: sums('120.5') }));
+    expect(asks).toEqual([]);
+    expect(rows.map((r) => r.title).join()).not.toMatch(/120|You (made|lost)/);
+    expect(questionOf(line)?.intent).not.toBe('result');
+  });
+});
+
 // Catches: "You lost $0.19" over a borrowed account that is $8,419 down, from the person's own account and without a word of it (seen on a walk).
 it('says that an answer is about the own account while somebody else’s stands on the page', () => {
   const on = (as: 'person' | 'visitor', theirs: boolean) => (question: string) => {
@@ -1050,8 +1138,10 @@ it('answers a move for the account that somebody looks at, says whose it is, and
 
 // Catches: "Sign in to see your positions and orders." under an answer about seven positions that stand right there (seen on the beta).
 it('says of an account that somebody only looks at that it is one, and asks nobody to sign in for it', () => {
-  const seen = (more: Partial<Plug>) => missing(basePlug({ who: live(partial<import('../../plug.ts').Who>({ as: 'visitor' })), ...more }));
+  const seen = (more: Partial<Plug>, typed?: string) =>
+    missing(basePlug({ who: live(partial<import('../../plug.ts').Who>({ as: 'visitor' })), ...more }), typed);
   expect(seen({})).toEqual(['Sign in to see your positions and orders.']);
+  expect(seen({}, ` 0x${'4f'.repeat(20)}`)).toEqual([]);
   expect(seen({ mode: 'watching', borrowed: partial<NonNullable<Plug['borrowed']>>({ address: null }) })).toEqual([
     'This is a borrowed account. You can look at it, not trade it.',
   ]);
@@ -1410,6 +1500,7 @@ it('names the trade without a stop that would cost most, whatever the exchange l
     dangers: [danger('BTC-PERP', '47530'), danger('ETH-PERP', '1528.8')],
     walk: partial<Walk>({ is: 'not yet', line: 'BTC has no stop. One more thing is missing.', fix: stopAt('BTC-PERP', '47530') }),
     equity: '1250000',
+    backingEquity: { 'BTC-PERP': '1250000', 'ETH-PERP': '1250000' },
     worstDay: { 'BTC-PERP': { down: '0.2106', up: null }, 'ETH-PERP': { down: '0.1865', up: null } },
   };
   const first = answerQuestion(questionOf('Am I safe?')!, facts);
@@ -1465,6 +1556,7 @@ it('still reports a bare trade and its worst-day cost to "Am I safe?" when proac
       fix: { do: 'protect', market: 'BTC-PERP', stop: '87300', target: 'keep' },
     }),
     equity: '10000',
+    backingEquity: { 'BTC-PERP': '10000' },
     worstDay: { 'BTC-PERP': { down: '0.14', up: '0.12' } },
   });
   expect(reply.is).toBe('no');
@@ -2026,9 +2118,16 @@ it('offers day limits that fit the account and leave something of today', () => 
   expect(says('day limit 500', '28000')).toMatchObject({ is: 'you lost 28,000 USDC today, so new trades would stop now' });
   expect(says('day limit 500', '28000').next).toHaveLength(2);
   expect(says('day limit 40000', '28000')).toEqual({ is: '12,000 USDC left today · 3.1% of your account', next: [] });
+  // Where the button of the sentence about such a day leads.
+  for (const line of ['day limit 500 from tomorrow', 'day limit 500 tomorrow'])
+    expect(says(line, '28000')).toEqual({
+      is: expect.stringMatching(/^counts from .*, nothing changes today · under 0\.1% of your account$/),
+      next: [],
+    });
+  expect(says('day limit tomorrow', '28000').is).toMatch(/^I don’t know/);
   // Nobody guesses from an account, or from safe money, that can't be read.
   const unread = { is: 'How much may a day lose? Such as 500.', next: [] };
-  expect(says('daily limit', '0', { account: live(partial<Account>({ equity: '0', unread: ['equity'] })) })).toEqual(unread);
+  expect(says('daily limit', '0', { account: live(partial<Account>({ equity: null })) })).toEqual(unread);
   const blind = live(partial<SafeMoneyStatus>({ configured: true, target: null }));
   expect(says('daily limit', '0', { safeMoney: partial<NonNullable<Plug['safeMoney']>>({ status: blind }) })).toEqual(unread);
 });
@@ -2109,6 +2208,35 @@ it.each(['last trade', 'my last trade', 'Last Trade', 'letzter Trade', 'mein let
     expect(foundFor(line, NO_TRADE)).toEqual(['place:activity']);
     expect(foundFor(line, { read: () => ({ is: 'loading' }), watch: () => () => undefined })).toEqual(['place:activity']);
     expect(foundFor(line, TWO, true)[0]).toBe('trade:newer');
+  },
+);
+// Catches: "last trade" opening an older trade, because the newest was open for longer than the week that `plug.trades` holds (#19920).
+it('“last trade” is the one that closed last, however long it was open, and never an older one while the whole list is read', () => {
+  const visit = vi.fn(),
+    heard = new Set<() => void>();
+  let all: Known<readonly Trade[]> = { is: 'loading' };
+  const trades: Live<readonly Trade[]> = { read: () => all, watch: (tell) => (heard.add(tell), () => heard.delete(tell)) },
+    plug = takesAway(TWO),
+    box = new Command({ ...plug, money: { ...plug.money!, trades } }, { here: () => null, open: () => undefined, visit, owns: true }),
+    ids = () => box.read().rows.map((r) => r.id);
+  box.open();
+  box.type('last trade');
+  expect(ids()).not.toContain('trade:newer');
+  all = { is: 'known', value: [ended('held long', 10), ended('newer', 9), ended('older', 8)], at: 0 };
+  for (const tell of heard) tell();
+  box.type('my trades');
+  expect(ids().slice(0, 3)).toEqual(['trade:held long', 'trade:newer', 'trade:older']);
+  box.type('last trade');
+  expect(ids()[0]).toBe('trade:held long');
+  box.key({ key: 'Enter' });
+  expect(visit).toHaveBeenCalledWith({ room: 'deal', part: 'held long', market: ETH.id });
+});
+// Catches: "what's next" answered with "New trade", because without "what's" the rest is one letter away from it (#19919).
+it.each(["what's next", 'whats next', 'what is next?', 'what’s next', "what's new", 'whats new'])(
+  '“%s” is no search for “New trade”',
+  (line) => {
+    expect(foundFor(line)).toEqual([]);
+    expect(foundFor('new trade')).toContain('step:trade');
   },
 );
 it('“last trade” opens that trade’s own page', () => {

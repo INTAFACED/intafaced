@@ -1,0 +1,166 @@
+/* The first two seconds. What it needs beyond the window's own look; every class begins with "en-". */
+
+/* The desk, sharp to soft, one picture on the other. */
+.en-ground,
+.en-holds,
+.en-holds > canvas {
+  position: absolute;
+  inset: 0;
+}
+.en-ground {
+  pointer-events: none;
+}
+.en-holds {
+  will-change: scale;
+}
+/* The same behind the glass, as the glass shows it: worked out once, where a filter would do it for every picture. */
+.en-behind,
+.en-behind > u,
+.en-copy,
+.en-copy > .en-holds {
+  position: absolute;
+  inset: 0;
+}
+.en-behind {
+  overflow: hidden;
+  border-radius: inherit;
+  & > span {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+  }
+}
+.ar-window[data-lit] > :is(.pane, .edge) {
+  backdrop-filter: none;
+  background: none;
+}
+.en-holds > canvas {
+  width: 100%;
+  height: 100%;
+  will-change: opacity;
+}
+/* It starts from where the entrance left it and never jumps. */
+.en-drifts > .en-holds {
+  animation: en-drifts 44s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+@keyframes en-drifts {
+  25% {
+    transform: translate(13px, -8px);
+  }
+  75% {
+    transform: translate(-13px, 8px);
+  }
+}
+
+/* The pane, soft to sharp. The pictures share one light: what one gives up the next one takes. */
+.en-comes {
+  box-shadow: none !important;
+}
+.en-comes > .en-cast,
+.en-comes > .en-stack,
+.en-stack > canvas {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.en-stack {
+  isolation: isolate;
+  border-radius: 0;
+}
+/* The words, soft to sharp. */
+.en-words {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  pointer-events: none;
+}
+.en-words > * {
+  mix-blend-mode: plus-lighter;
+  transition: none !important;
+}
+.en-stack > canvas {
+  width: 100%;
+  height: 100%;
+  mix-blend-mode: plus-lighter;
+  will-change: opacity;
+}
+
+/* The light on the edge while the pane comes to rest. */
+.en-glint {
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+/* Three times as wide as the pane, so that the light never ends at an edge of its own. */
+.en-glint > u {
+  position: absolute;
+  inset: 0 -100%;
+  background: radial-gradient(190px 60px at 41.333% 0, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0));
+}
+.en-glint > u + u {
+  background: radial-gradient(150px 50px at 60% 100%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
+}
+
+/* The button: the light comes from where the pointer is and lies on the edge that is nearest to it. */
+.en-answers {
+  position: relative;
+  scale: 1;
+  transition: scale 0.32s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.en-answers.en-down {
+  scale: 0.972;
+  transition-duration: 0.07s;
+}
+.en-light {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  opacity: var(--near, 0);
+  pointer-events: none;
+  background: radial-gradient(74px 46px at var(--x, 50%) var(--y, 50%), rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.045) 100%);
+}
+.en-light > u {
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: radial-gradient(58px 34px at var(--x, 50%) var(--y, 50%), rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.2) 100%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+/* The page's desk before it is sharp. */
+.en-veil,
+.en-veil > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .en-drifts > .en-holds {
+    animation: none;
+  }
+  .en-answers {
+    transition: none;
+  }
+}

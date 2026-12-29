@@ -5,7 +5,6 @@
 export const IN_MS = 460;
 const OUT_MS = 320,
   EASE = 'cubic-bezier(.22,.78,.18,1)';
-export const calm = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export interface Sweep {
   /** Goes on to where it is wanted now, also in the middle of the way. */

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { Dec, Draft, Known, Plug, UsualKept } from '../plug.ts';
 import { abs, cmp, mul, sub } from './dec.ts';
 import { NOT_YET } from './known.ts';
@@ -72,12 +72,12 @@ export function sentBeside(p: Plug, next: Dec, d: Draft, worth: Dec | null): voi
 /**
  * `wanted`: somebody is about to open something. `waits`: for a moment nobody knows yet with which size to begin. Once it began without a smaller one,
  * none takes its place while they look at it: an amount doesn't change by itself. `place`: its line has its room, also while it is still empty, so that
- * nothing below it moves when the answer comes.
+ * nothing below it moves when the answer comes. `equity`: null where the exchange doesn't say what the account is worth, and then there is no smaller size.
  */
 export function useSmallerNext(
   p: Plug,
   dollar: string,
-  equity: Dec | undefined,
+  equity: Dec | null | undefined,
   wanted: boolean,
 ): { readonly smaller: Smaller | null; readonly waits: boolean; readonly place: boolean } {
   const { kept, waits: asks, holds } = useUsualKept(p, dollar, wanted);
@@ -89,7 +89,13 @@ export function useSmallerNext(
     without || !found ? null : held && held.usual === found.usual && held.less === found.less && near(held.next, found.next) ? held : found;
   useEffect(() => hold(smaller), [smaller]);
   const waits = asks && !without;
-  const begun = wanted && equity !== undefined && !waits && !smaller;
+  // A form that was hidden comes back with the effects of its last picture, from before the money left. It decides only once it was drawn anew.
+  const [here, stand] = useState(false);
+  useLayoutEffect(() => {
+    stand(true);
+    return () => stand(false);
+  }, []);
+  const begun = here && wanted && equity !== undefined && !waits && !smaller;
   useEffect(() => {
     if (begun) goOn(true);
     if (!waits) return;

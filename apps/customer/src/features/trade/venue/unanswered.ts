@@ -36,6 +36,8 @@ const heldSchema = z.object({
   gone: z.boolean().optional(),
   /** What was still to be sent after it, each as the sentence that says it wasn't. Absent: nobody wrote down whether there was anything. */
   after: z.array(z.string()).optional(),
+  /** This is a step in front of an order of that kind, which was still to come. */
+  before: doesSchema.optional(),
   /** The account it was sent from, where another one can come to stand behind the same address. Absent: the exchange said no such thing. */
   account: z.string().optional(),
 });
@@ -67,6 +69,10 @@ const toldSchema = z.object({
     .optional(),
   /** The old stop or target that still rested beside it then, and the end of `words` that says so. */
   beside: z.object({ id: z.string(), words: z.string() }).optional(),
+  /** An order of that kind surely never did anything, so `words` call for another one. */
+  again: doesSchema.optional(),
+  /** That other one is at the exchange since. It is told no more, or somebody sends a third, and it still counts for whoever asks what was sent. */
+  over: z.boolean().optional(),
   said: z.array(z.string()),
   account: z.string().optional(),
 });
@@ -126,7 +132,8 @@ export function holdBook(owner: string, box: Box = localStorage) {
   const list = () => all().filter((one) => isHere(one) !== false);
   const ended = (): Told[] => parsed(box.getItem(toldKey) ?? '[]', z.array(toldSchema)) ?? [];
   /** One without an account is from before it was noted. Where the exchange names one now, nobody can say whose it was, so it isn't told on either. */
-  const told = () => ended().filter((one) => isHere(one) === true && (one.account !== undefined || accountStanding(owner) === null));
+  const told = () =>
+    ended().filter((one) => !one.over && isHere(one) === true && (one.account !== undefined || accountStanding(owner) === null));
   const tell = (next: Told[]) => box.setItem(toldKey, JSON.stringify(next.slice(0, 20)));
   const drop = (review: string) => box.removeItem(`${heldKey}${review}`);
   return {
@@ -159,7 +166,7 @@ export function holdBook(owner: string, box: Box = localStorage) {
     settle: (
       held: Held,
       by: Front | null,
-      { reached, words, whole, order, beside }: Pick<Told, 'reached' | 'words' | 'whole' | 'order' | 'beside'>,
+      { reached, words, whole, order, beside, again }: Pick<Told, 'reached' | 'words' | 'whole' | 'order' | 'beside' | 'again'>,
     ) => {
       const { review, market, does, since } = held;
       const said = by ? [by] : [];
@@ -175,12 +182,19 @@ export function holdBook(owner: string, box: Box = localStorage) {
           ...(whole ? { whole } : {}),
           ...(order ? { order } : {}),
           ...(beside ? { beside } : {}),
+          ...(again ? { again } : {}),
           said,
           account: accountOf(held),
         },
         ...ended(),
       ]);
       drop(review);
+    },
+    /** An order pressed at `since` is at the exchange: whatever still calls for one like it from before that has been answered by it. */
+    sentAgain: ({ market, does, since }: Pick<Held, 'market' | 'does' | 'since'>) => {
+      const every = ended();
+      const calls = (t: Told) => !t.over && t.market === market && t.again === does && t.since < since && isHere(t) === true;
+      if (every.some(calls)) tell(every.map((t) => (calls(t) ? { ...t, over: true } : t)));
     },
     /** A lost order that did arrive, and that this front hasn't said yet. Asking for it is saying it. */
     unsaid: (front: Front, { market, does, review }: Pick<Held, 'market' | 'does' | 'review'>): Told | null => {

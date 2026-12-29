@@ -69,8 +69,8 @@ export interface Frame {
   known?: () => void;
   /** The real desk is whole, or something else stands there. True when their last picture goes on lying there for a moment and leaves by itself. */
   stays?: (desk?: Element | null) => boolean;
-  /** Takes their last picture out of sight at once, for whatever reason (`last.ts`). */
-  away?: () => void;
+  /** Takes their last picture out of sight at once, for whatever reason (`last.ts`). `moved`: it is still theirs, and what they pressed on it to open still opens. */
+  away?: (moved?: true) => void;
   /** Hears of every key before anything else on the page. */
   key?: (e: KeyboardEvent) => void;
 }

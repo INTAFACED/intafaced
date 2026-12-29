@@ -43,6 +43,7 @@ import type { Allow, Offered } from '../access';
 import { cell } from '../cell';
 import type { Store } from '../store';
 import { add, compare, dec, SCALE, str, sub, ZERO, type Scaled } from './amounts';
+import { behindMarket } from './aside';
 import { openAfter, positionIn, readFacts, readResults, readSoFar, shifted, type Facts } from './facts';
 import { guardsOf } from './guards';
 import {
@@ -143,8 +144,8 @@ export interface OrdersDeps {
   readonly locks?: Pick<LockManager, 'request'>;
   /** Called when something of ours may have changed the account, and in which market, so that what is on the screen is read again. */
   readonly moved?: (market: string) => void;
-  /** What the account stands at, for the moment before a market was read. */
-  readonly standing?: () => Short;
+  /** What the account stands at in front of this market, or of several, for the moment before one was read. */
+  readonly standing?: (market: string | null) => Short;
   /** Everything that is open or rests, in every market, as the screen shows it. Null: not read yet. */
   readonly whole?: () => Standing | null;
   /** The person's own rule met now, as the rest of the screen already shows it. Null: unread or none. */
@@ -708,8 +709,8 @@ export function createOrders(deps: OrdersDeps) {
   };
   const newest = (): Facts | null => [...known.keys()].map(lastOf).reduce((a, b) => (a && (!b || a.at >= b.at) ? a : b), null);
 
-  const unread = (): Preview => {
-    const now = standing?.() ?? NOTHING;
+  const unread = (market: string | null = null): Preview => {
+    const now = standing?.(market) ?? NOTHING;
     return { ...EMPTY, before: now, after: now };
   };
   const stopped = (from: Preview, { words }: Refusal): Preview => ({
@@ -745,11 +746,11 @@ export function createOrders(deps: OrdersDeps) {
     const last = market ? withAgreed(glanceAt(market)) : null;
     if (!last || !market) {
       const now = whole?.();
-      if (market || draft.do !== 'change order' || !now?.orders) return unread();
+      if (market || draft.do !== 'change order' || !now?.orders) return unread(market);
       return now.at === null ? doubted(unread(), null) : stopped(unread(), refusal('next.no_such_order', 'That order is no longer open.'));
     }
     const sameSummary = whole?.()?.summary ?? null;
-    const synced = withRule(sameSummary ? { ...last, summary: sameSummary } : last);
+    const synced = withRule(sameSummary ? { ...last, summary: behindMarket(sameSummary, market) } : last);
     if (!ABOUT_OPEN.has(draft.do)) return previewOf(draft, market, synced);
     const { facts, sure } = openNow(market, synced);
     if (!sure) return doubted(previewOf(draft, market, facts), market);
@@ -1453,6 +1454,7 @@ export function createOrders(deps: OrdersDeps) {
         asked: [...hold.asked, ...asked],
         // Written down with it: after a reload nobody else knows that more was to come.
         after: neverSent(steps.slice(at + 1), market),
+        before: beside && steps.slice(at + 1).some((one) => one.do === 'order') ? does : undefined,
       };
       // Written down first. If that fails it throws, and the signature never leaves this browser.
       holdsHere.put(next);
@@ -1691,6 +1693,7 @@ export function createOrders(deps: OrdersDeps) {
     }
     try {
       holdsHere.drop(mine.id);
+      if (ordered) holdsHere.sentAgain({ market, does, since: hold.since });
     } catch {
       // It stays on the list, where it is asked about again: it can hold an order back, never send one twice.
     }
@@ -2302,12 +2305,16 @@ export function createOrders(deps: OrdersDeps) {
     const bare = found.is === 'reached' && came.length > 0 ? await lacks(owner, held, came) : { entry: null, lines: [] };
     if (!bare || stands(owner) !== stood || !mine.list().some((one) => one.review === held.review)) return;
     const end = found.is === 'reached' ? { ...found, order: found.order ?? bare.entry } : found;
+    const reached = (end.is === 'reached' && !didNothing(end.order)) || someArrived(held);
     // Nobody pressed for this answer, so whoever wants the same again hears it first, in either front.
     mine.settle(held, null, {
-      reached: (end.is === 'reached' && !didNothing(end.order)) || someArrived(held),
+      reached,
       ...became(held, end, stays, bare.lines),
+      // At an exchange we left it may be there: that stays said, whatever is sent here.
+      again: end.is === 'elsewhere' ? undefined : (held.before ?? (reached || held.does === 'other' ? undefined : held.does)),
       whole: bare.lines.length === 0 && nothingLeft(held, end, stays),
     });
+    if (end.is === 'reached' && end.order && !didNothing(end.order)) mine.sentAgain(held);
     tellHolds();
     moved?.(held.market);
     void read(held.market);
@@ -2326,7 +2333,11 @@ export function createOrders(deps: OrdersDeps) {
           const mine = holdBook(owner, box);
           // One that did leave is on the other list, and is asked about there.
           if (!mine.list().some((held) => held.review === review))
-            mine.settle({ ...one, words: '', sent: [], asked: [], lost: false }, null, { reached: false, words: unsentWords(one) });
+            mine.settle({ ...one, words: '', sent: [], asked: [], lost: false }, null, {
+              reached: false,
+              words: unsentWords(one),
+              again: one.does,
+            });
           checks.drop(review);
           tellHolds();
         }),

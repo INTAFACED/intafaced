@@ -17,11 +17,10 @@ import { aged, asRead, coverage, urgency, useNearLiquidation } from '../protecti
 import { Head } from '../look';
 import { pressRow } from '../look/walk';
 import { AfterLine } from '../after';
-import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
+import { UsualLine, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import { recordedOffered } from '../../../base/recorded';
 import { TakeOver, useGuest } from './TakeOver';
-import { Decide } from '../recorded/Decide';
 import { useRecorded } from '../recorded/now';
 import {
   base,
@@ -107,7 +106,7 @@ const PositionRow = memo(function PositionRow({
         className={market === r.market ? 'selected' : ''}
       >
         <td>
-          <button className="marketLink" onClick={() => go('desk', r.market)}>
+          <button className="marketLink" data-goes={`coin ${r.market}`} onClick={() => go('desk', r.market)}>
             <b>{base(r.market)}</b>
             <small className={r.side === 'long' ? 'pos' : 'neg'}>
               {r.side === 'long' ? '▲ Long' : '▼ Short'} {r.leverage}×
@@ -233,7 +232,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
             onChange={() => toggle(r.id)}
           />
         )}
-        <button onClick={() => go('desk', r.market)}>
+        <button data-goes={`coin ${r.market}`} onClick={() => go('desk', r.market)}>
           <b>{base(r.market)}</b>
         </button>
       </td>
@@ -266,6 +265,16 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
     </tr>
   );
 });
+/** The markets where a stop is on its way, as `onItsWay` tells it for one: here for all of them at once, without a look at every order for each. */
+function marketsComing(orders: readonly Order[]): ReadonlySet<string> {
+  const waiting = orders.filter((o) => o.role === 'stop' && o.waitsFor),
+    awaited = new Set(waiting.map((o) => o.waitsFor));
+  // Nothing of the order it waits for is filled yet: then it isn't on its way.
+  const untouched = new Set<string | undefined>();
+  if (awaited.size)
+    for (const o of orders) if (awaited.has(o.id) && typeof o.filled === 'string' && cmp(o.filled, '0') <= 0) untouched.add(o.id);
+  return new Set(waiting.filter((o) => !untouched.has(o.waitsFor)).map((o) => o.market));
+}
 const NO_POSITIONS: Live<readonly Position[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 const NO_ACCOUNT: Live<Account> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /** Positions or open orders. Which of them share a place is up to the boxes around them. */
@@ -317,17 +326,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
   const os = val(orders);
   // What stands in an empty table comes in files of its own, and a hidden desk runs no effects: asked for only once somebody saw the desk, it stood last.
   if (isPositions && !ps?.length) FirstSteps.near();
-  const comingMarkets = useMemo(() => {
-    if (!isPositions || !os?.length) return null;
-    const set = new Set<string>();
-    const checked = new Set<string>();
-    for (const o of os) {
-      if (checked.has(o.market)) continue;
-      checked.add(o.market);
-      if (onItsWay(os, o.market)) set.add(o.market);
-    }
-    return set;
-  }, [isPositions, os]);
+  const comingMarkets = useMemo(() => (isPositions && os?.length ? marketsComing(os) : null), [isPositions, os]);
   const against = useAgainst(isPositions ? ps : undefined);
   const stopKeys = useStopKeys(isPositions ? ps : undefined, online && visible.is === 'known');
   const missing = ps?.find((r) => urgency(r) === -1)?.market;
@@ -343,7 +342,12 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
     scroll.current?.scrollTo(0, 0);
   });
   useLayoutEffect(() => toTop(), [isPositions, missing]);
-  const choice = picks?.filter((id) => os?.some((o) => o.id === id));
+  const choice = useMemo(() => {
+      if (!picks) return undefined;
+      const open = new Set(os?.map((o) => o.id));
+      return picks.filter((id) => open.has(id));
+    }, [picks, os]),
+    chosen = useMemo(() => choice && new Set(choice), [choice]);
   const marketOrders = os?.some((o) => o.market === market && !o.closesOnly && !o.waitsFor);
   const account = useDisplay(useFeed(isPositions ? p.account : NO_ACCOUNT)),
     pnl = val(account)?.openProfit;
@@ -534,7 +538,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <WaitRow key={w.id} wait={w} />
                       ))}
                       {os.slice(0, rows).map((r) => (
-                        <OrderRow key={r.id} row={r} selected={choice?.includes(r.id)} toggle={toggleOrder} />
+                        <OrderRow key={r.id} row={r} selected={chosen?.has(r.id)} toggle={toggleOrder} />
                       ))}
                     </tbody>
                   </table>
@@ -543,7 +547,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
             )
           ) : null}
         </div>
-        {recorded && isPositions && !!ps?.length && <Decide />}
+        {recorded && isPositions && !!ps?.length && <recorded.Decide />}
         {remainder && !recorded && (
           <div className="scroll remainder">
             <FirstSteps orders={false} held={remainder} />

@@ -1,0 +1,35 @@
+/** How we may reach this person. The start asks too: whose messages this browser may show depends on it (`telling.ts`). */
+import { NOTIFY_TELEGRAM_STATUS } from '@intafaced/contracts/notify-telegram-procedures';
+import type { ApiClient } from '../../../shared/api';
+import type { Live } from '../../plug';
+import type { Telling } from '../../plug/person';
+import { all, derive, live, map, type Store } from '../store';
+import type { MakeOwn, Own } from './reads';
+import { localPushBrave, localPushEndpoint, readNotifyChannels, tellingOf, type Told } from './telling';
+
+const SLOW_MS = 60_000;
+const WHY = 'What we tell you can’t be read right now.';
+
+export function createTold(own: MakeOwn, api: () => ApiClient): Own<Told> {
+  const channels = own('alert-ways', (signal) => readNotifyChannels(api(), signal), SLOW_MS, WHY);
+  const telegram = own('telegram', (signal) => api().call(NOTIFY_TELEGRAM_STATUS, undefined, { signal }), SLOW_MS, WHY);
+  return {
+    now: derive((get) => all([get(channels.now), get(telegram.now)] as const, (c, tg): Told => ({ ...c, telegram: tg }))),
+    again() {
+      channels.again();
+      telegram.again();
+    },
+  };
+}
+
+export const createTelling = (told: Own<Told>, userId: Store<string | null>): Live<Telling> =>
+  live<Telling>(
+    (get) => get(userId) ?? '',
+    (get) => {
+      const local = get(localPushEndpoint);
+      const endpoint = 'value' in local ? local.value : null;
+      const braveFeed = get(localPushBrave);
+      const brave = 'value' in braveFeed ? braveFeed.value : false;
+      return map(get(told.now), (t) => tellingOf(t, endpoint, undefined, brave));
+    },
+  );

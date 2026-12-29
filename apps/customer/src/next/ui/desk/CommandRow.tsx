@@ -53,7 +53,7 @@ function Own({ words, is }: { words: string; is: RegExp }): ReactNode {
   );
 }
 function titleOf(row: Row): ReactNode {
-  const title = said(row.title);
+  const title = row.exact ? row.title : said(row.title);
   if (row.id === 'answer') return <Own words={title} is={COUNTED} />;
   return row.thing.is === 'more' ? <Own words={title} is={LIMIT} /> : title;
 }

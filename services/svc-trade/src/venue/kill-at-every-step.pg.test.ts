@@ -157,7 +157,7 @@ async function runSvcTradeChild(): Promise<void> {
   const userId = process.env.KILL_TEST_USER_ID ?? USER_ID;
   if (!pgUrl || !venueUrl) throw new Error('KILL_TEST_PG_URL and KILL_TEST_VENUE_URL are required');
   const now = clockOf(process.env.KILL_TEST_CLOCK_FILE);
-  const sql = postgres(pgUrl, { max: 4, onnotice: () => undefined });
+  const sql = postgres(pgUrl, { infer: true, max: 4, onnotice: () => undefined });
   const store = new SqlPreparedActionStore(sql);
   const door = new UserVenueDoor({
     connect: () => HttpUserVenue.connect({ baseUrl: venueUrl, timeoutMs: 5000, submitTimeoutMs: 5000 }),
@@ -1097,7 +1097,7 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
       const clock = clockOf(clockFile);
       const [leases] = await db.sql<{ end: Date }[]>`
         SELECT max(sending_until) AS end FROM trade.user_venue_actions
-        WHERE user_id = ${USER_ID} AND business_key = ANY(${db.sql.array([step3Key, step4bActionKey])})`;
+        WHERE user_id = ${USER_ID} AND business_key = ANY(${[step3Key, step4bActionKey]})`;
       writeFileSync(clockFile, String(Math.max(0, leases!.end.getTime() - Date.now())));
       await expect
         .poll(
@@ -1105,7 +1105,7 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
             const [row] = await db.sql<{ expired: boolean }[]>`
               SELECT bool_and(sending_until <= ${clock()}) AS expired
               FROM trade.user_venue_actions
-              WHERE user_id = ${USER_ID} AND business_key = ANY(${db.sql.array([step3Key, step4bActionKey])})`;
+              WHERE user_id = ${USER_ID} AND business_key = ANY(${[step3Key, step4bActionKey]})`;
             return row?.expired === true;
           },
           { timeout: 45_000, interval: 250 },

@@ -1,6 +1,6 @@
 /** What the trades without a stop can lose together: never more than the account holds, and what they share counted once. Every sum is worked out by hand. */
 import { describe, expect, it } from 'vitest';
-import type { Account, Position } from '../plug.ts';
+import type { Account, Position, Short } from '../plug.ts';
 import { behindEach } from './aside.ts';
 import { bareTradesLine, bareTradesOf } from './bare-trades.ts';
 
@@ -79,11 +79,57 @@ describe('trades without a stop, a 10% move against each', () => {
     expect(cost('1000', isolated(btc), cross(tsla, short))).toBe('1000');
   });
 
+  // Catches: 150 of another coin taken off a balance of dollars that they never lay in.
+  it('an isolated trade that counts in another coin takes nothing off the one balance', () => {
+    const covered = isolated('flx:GOLD-PERP', { dollar: 'USDH', stop: { orderId: 's', trigger: '95', result: null, open: null } });
+    expect(cost('1000', cross(btc), covered)).toBe('1000');
+    expect(cost('1000', cross(btc), { ...covered, dollar: null })).toBe('1000');
+  });
+
   it('says no sum where the figures don’t fit together: 150 set aside in an account worth 100', () => {
     const open = [cross(btc), isolated(eth)];
     expect(bareTradesLine(bareTradesOf(open, { backingEquity: behindEach(worth('100'), open) }))).toEqual({
       words: 'BTC and ETH have no auto-sell. What a bad day would cost can’t be read right now.',
       cost: null,
     });
+  });
+});
+
+/** The exchange keeps the money of each list of markets by itself. */
+const three = (equity: string | null): Short => ({ equity, marginUsed: '0', free: equity });
+const lists = (main: string | null, stocks: string | null, all: string | null): Account => ({
+  ...worth(main ?? '0'),
+  equity: main,
+  together: {
+    ...three(all),
+    lists: [
+      { list: '', rate: '1', ...three(main) },
+      { list: 'xyz', rate: '1', ...three(stocks) },
+    ],
+  },
+});
+describe('trades without a stop on two lists of markets with money of their own', () => {
+  const open = [cross(btc), cross(tsla, { side: 'short' })];
+  const said = (a: Account | null, trades = open) =>
+    bareTradesLine(bareTradesOf(trades, { backingEquity: behindEach(a, trades), apart: !!a?.together }));
+
+  it('lose each its own money: 1,000 + 500', () => {
+    expect(said(lists('1000', '500', '1500'))?.cost).toBe('1500');
+  });
+
+  // Catches: what is set aside for a stock taken off the money that crypto has, and a loss that is more than either list holds.
+  it('share only what the isolated ones of the same list leave', () => {
+    // BTC all of its 1,000, and TSLA its own 150
+    expect(said(lists('1000', '500', '1500'), [cross(btc), isolated(tsla)])?.cost).toBe('1150');
+    // 1,000 − 150 = 850 for BTC and 150 for ETH; 500 for TSLA
+    expect(said(lists('1000', '500', '1500'), [cross(btc), isolated(eth), cross(tsla)])?.cost).toBe('1500');
+  });
+
+  it('have no sum while nobody knows what stands behind one of them', () => {
+    for (const a of [null, { ...worth('0'), equity: null }, lists('1000', null, null)])
+      expect(said(a)).toEqual({
+        words: 'BTC and TSLA have no auto-sell or auto-close. What a bad day would cost can’t be read right now.',
+        cost: null,
+      });
   });
 });

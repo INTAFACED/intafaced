@@ -3,14 +3,11 @@
  * rules. Its glass is drawn by the graphics chip, and no copy of the page has that, so in the picture it is flat, as in a browser that can't draw it.
  */
 import { photo } from '../../base/photo';
-import type { Shown } from '../../frame/last';
+import { FLAT } from '../../frame/flat';
+import type { Card, Shown } from '../../frame/last';
 import { size } from '../../frame/sign';
-import { asOf, blanked, OPEN, placeOf, share, wordsOf } from '../desk/last-picture';
+import { asOf, blanked, OPEN, placeOf, pressesOf, share, wordsOf } from '../desk/last-picture';
 
-const FLAT = `
-.glass { background: rgb(var(--g0)); }
-.glass .pane, .ph .page.bare .pane { background: rgb(var(--g1)); box-shadow: inset 0 1px rgba(var(--t1), .19), inset 0 0 0 1px rgba(var(--t1), .06); }
-.ph .page.bare { background: rgb(var(--g0)); }`;
 /** These two are the ones of `frame/last.ts`, which the page asks for alone. The test holds them alike. */
 export function reads(box: Element): boolean {
   const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
@@ -67,14 +64,31 @@ function says(room: HTMLElement): Shown['foot'] {
   const { right } = box('.bar .palette');
   return share(right, 0, box('.who > .live').right - right, box('.bar').bottom);
 }
-function parts(room: HTMLElement): Shown['boxes'] {
+export function parts(room: HTMLElement): Shown['boxes'] {
   const home = room.querySelector<HTMLElement>('.home')!;
   if (room.matches('.ph')) {
-    // One page that is pushed: what lies between its head and the dock. Its parts come one after the other and move each other down.
+    // One page that is pushed: what lies between its head and the dock. Its cards come one after the other and move each other down, so each is seen by
+    // itself only where it stood, and otherwise all of them together. The strips lie edge to edge: between two cards nothing of the page behind shows.
     const { bottom } = room.querySelector('.top')!.getBoundingClientRect(),
       { top } = room.querySelector('.dock')!.getBoundingClientRect();
+    let from = bottom;
+    const cards = [...home.children].flatMap((one, i): Card[] => {
+      const stood = one.getBoundingClientRect(),
+        to = Math.min(stood.bottom, top);
+      if (one.matches('.top, .home-end') || !(one as HTMLElement).offsetWidth || stood.top >= top || to <= from) return [];
+      const at = share(0, from, innerWidth, to - from);
+      from = to;
+      return [{ is: `.home > :nth-child(${i + 1})`, at, stood: placeOf(one), words: wordsOf(one), inks: inksOf(one) }];
+    });
     return [
-      { is: '.home', at: share(0, bottom, innerWidth, top - bottom), words: home.textContent!.length, inks: inksOf(home), long: true },
+      {
+        is: '.home',
+        at: share(0, bottom, innerWidth, top - bottom),
+        words: home.textContent!.length,
+        inks: inksOf(home),
+        long: true,
+        cards,
+      },
     ];
   }
   return ['.hero', '.aside', '.mid', '.own'].flatMap((name) => {
@@ -91,7 +105,7 @@ export async function take(now: () => boolean): Promise<(Omit<Shown, 'in'> & { r
   if (phone && room.querySelector('.room')?.scrollTop) return null;
   const at = Date.now(),
     sign = (): string => `${phone ? 'phone' : 'home'} ${size()}`,
-    is = { at, sign: sign(), boxes: parts(room), foot: says(room) },
+    is = { at, sign: sign(), boxes: parts(room), foot: says(room), presses: pressesOf(room) },
     picture = await photo(room, (copy) => asOld(copy, at), FLAT);
   return is.sign === sign() ? { ...is, picture } : null;
 }

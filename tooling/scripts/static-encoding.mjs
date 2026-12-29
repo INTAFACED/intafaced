@@ -7,6 +7,7 @@ import zlib from 'node:zlib';
 const brotli = promisify(zlib.brotliCompress);
 const unpack = promisify(zlib.brotliDecompress);
 const gzip = promisify(zlib.gzip);
+const zstd = promisify(zlib.zstdCompress);
 
 const TEXT = new Set(['.js', '.mjs', '.css', '.json', '.svg', '.txt', '.html', '.webmanifest', '.wasm']);
 const MIN_BYTES = 1024;
@@ -14,6 +15,10 @@ const BROTLI_STATIC = 5;
 const GZIP_STATIC = 6;
 const DEFAULT_MAX_CACHE_BYTES = 16 * 1024 * 1024;
 const LARGE_SCRIPT = 64 * 1024;
+/** Level 19 makes the start file's difference an eighth smaller and takes thirty times as long; this one takes about 20 ms, so none is made ahead. */
+const DIFFERENCE = { [zlib.constants.ZSTD_c_compressionLevel]: 9, [zlib.constants.ZSTD_c_windowLog]: 23 };
+/** RFC 9842: what a zstd difference begins with, before the print of the file it is a difference from. */
+const DCZ = Buffer.from([0x5e, 0x2a, 0x4d, 0x18, 0x20, 0, 0, 0]);
 
 /** The runner packs the large scripts once, alongside the originals in the beta build. */
 export async function packScripts(dir) {
@@ -50,6 +55,18 @@ async function packedScript(file, raw) {
 
 function compressible(file, size) {
   return TEXT.has(path.extname(file).toLowerCase()) && size >= MIN_BYTES;
+}
+
+/** The files a page may keep at hand for its own next version: `start-1a2b3c4d.js` is good for every `start-*.js`. Null: nothing that has versions. */
+export function nextVersions(pathname) {
+  const all = /^(\/assets\/[\w.-]+)-(?:[\w-]{8}|[0-9a-f]{10})(\.(?:js|css))$/.exec(pathname);
+  return all && `match="${all[1]}-*${all[2]}"`;
+}
+
+/** Which content this browser says it has, when it also understands a difference from it. */
+export function hasAtHand(headers) {
+  const print = /^:([A-Za-z0-9+/]{43}=):$/.exec(String(headers['available-dictionary'] ?? ''))?.[1];
+  return print && /(?:^|,)\s*dcz\s*(?:,|$)/.test(String(headers['accept-encoding'] ?? '')) ? print : null;
 }
 
 function pickEncoding(header) {
@@ -168,6 +185,38 @@ export function encodedFiles({ maxCacheBytes = DEFAULT_MAX_CACHE_BYTES } = {}) {
     }
   }
 
+  /** What changed in a file since the older one with this print, where that is less than the `whole`. Null: send the whole. */
+  async function difference(file, print, older, whole) {
+    const stat = fs.statSync(file);
+    const key = `dcz:${print}:${file}`;
+    const sig = `${stat.size}:${stat.mtimeMs}`;
+    let entry = kept.get(key);
+    if (entry?.sig !== sig) {
+      drop(key);
+      const old = older(print);
+      if (!old) return null;
+      entry = { sig, body: zstd(fs.readFileSync(file), { params: DIFFERENCE, dictionary: old }), bytes: 0 };
+      kept.set(key, entry);
+      entry.body.then(
+        (buf) => {
+          if (kept.get(key) !== entry) return;
+          entry.bytes = buf.length;
+          cachedBytes += buf.length;
+          trim(key);
+        },
+        () => {
+          if (kept.get(key) === entry) drop(key);
+        },
+      );
+    }
+    try {
+      const body = Buffer.concat([DCZ, Buffer.from(print, 'base64'), await entry.body]);
+      return body.length < whole.length ? body : null;
+    } catch {
+      return null;
+    }
+  }
+
   // Static assets compress lazily on first request at fast Brotli quality and stay in the bounded LRU cache.
   // Eager startup warming of whole asset folders burned 18-180 CPU-s and 100+ MB RSS on idle stacks, so it only runs when opted in.
   async function warm(dir, { eager = false, since = 0 } = {}) {
@@ -193,6 +242,7 @@ export function encodedFiles({ maxCacheBytes = DEFAULT_MAX_CACHE_BYTES } = {}) {
 
   return {
     read,
+    difference,
     warm,
     stats: () => ({ entries: kept.size, bytes: cachedBytes }),
   };

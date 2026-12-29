@@ -7,7 +7,7 @@ import type { ProductProps } from '../../base/house.ts';
 import { chosenName } from '../../base/named.ts';
 import { Eye } from '../you/eye.tsx';
 import { NewMark } from '../you/new-mark.tsx';
-import '../you/you.css';
+import '../you/mark.css';
 import './me.css';
 
 export function Me({
@@ -55,6 +55,7 @@ export function Me({
         <Eye />
         <button
           type="button"
+          data-goes="account"
           onPointerEnter={near}
           onFocus={near}
           onPointerLeave={() => {

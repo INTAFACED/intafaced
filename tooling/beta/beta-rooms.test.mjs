@@ -155,6 +155,86 @@ test('a room whose built files are gone starts again by itself, once, and not wh
   await one.stop();
 });
 
+test('a room starts again by itself after an update that moves a library its start needs', async () => {
+  const paths = roomPaths(folder('moved'));
+  const repo = folder('moved-repo');
+  const { service } = ROOMS[0];
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), text);
+  };
+  const used = () => fs.readFileSync(path.join(repo, 'used'), 'utf8').trim().split('\n').sort();
+  const note = (what) => `require('node:fs').appendFileSync(${JSON.stringify(path.join(repo, 'used'))}, ${JSON.stringify(`${what}\n`)});`;
+  /** As pnpm does it: each version in a folder of its own, a link to the one that counts, and the old folder gone. */
+  const install = (version, before) => {
+    const libraries = {
+      postgres: [
+        'packages/db',
+        `module.exports = () => { ${note(`postgres ${version}`)} return Object.assign(async () => [], { unsafe: async () => [], end: async () => {} }); };`,
+      ],
+      esbuild: ['.', `exports.build = async () => { ${note(`esbuild ${version}`)} };`],
+    };
+    for (const [name, [dir, text]] of Object.entries(libraries)) {
+      const at = (v) => path.join('node_modules/.pnpm', `${name}@${v}`, 'node_modules', name);
+      write(path.join(at(version), `index-${version}.js`), text);
+      write(path.join(at(version), 'package.json'), JSON.stringify({ name, main: `index-${version}.js` }));
+      const link = path.join(repo, dir, 'node_modules', name);
+      fs.mkdirSync(path.dirname(link), { recursive: true });
+      fs.rmSync(link, { force: true });
+      fs.symlinkSync(path.join(repo, at(version)), link);
+      if (before) fs.rmSync(path.join(repo, 'node_modules/.pnpm', `${name}@${before}`), { recursive: true });
+    }
+    fs.rmSync(path.join(repo, 'used'), { force: true });
+  };
+  const needsDb = { type: 'module', scripts: { build: 'tsc' }, dependencies: { '@intafaced/db': 'workspace:*' } };
+  write('package.json', '{}');
+  write('apps/one/package.json', JSON.stringify(needsDb));
+  write(`services/${service}/package.json`, JSON.stringify(needsDb));
+  write(`services/${service}/src/index.ts`, '');
+  write('packages/db/package.json', JSON.stringify({ type: 'module' }));
+  write('packages/db/dist/index.js', "import postgres from 'postgres';\nexport const applyMigrations = async () => void postgres();\n");
+  fs.mkdirSync(path.dirname(paths.stackSecrets), { recursive: true });
+  fs.writeFileSync(paths.stackSecrets, JSON.stringify({ pgAdmin: 'x' }));
+
+  let version = 'v1';
+  let started = 0;
+  install('v1');
+  const one = keep(room('moved'), {
+    paths,
+    repo,
+    dbPort: 1,
+    say: () => undefined,
+    sleep: noNextTry,
+    version: () => version,
+    served: () => version,
+    start: () => {
+      const runs = child();
+      runs.kill = () => setImmediate(() => runs.emit('exit', 0, null));
+      started += 1;
+      return runs;
+    },
+  });
+  const stands = (times) => until(() => started === times || one.state.last.startsWith('not started:'));
+  await stands(1);
+  assert.match(one.state.last, /^runs on/);
+  assert.deepEqual([...new Set(used())], ['esbuild v1', 'postgres v1']);
+
+  install('v2', 'v1');
+  version = 'v2';
+  one.look();
+  await stands(2);
+  assert.match(one.state.last, /^runs on/);
+  assert.deepEqual([...new Set(used())], ['esbuild v2', 'postgres v2']);
+
+  // What stops a step is what the room says, in the step's own words.
+  fs.writeFileSync(paths.stackSecrets, '{}');
+  version = 'v3';
+  one.look();
+  await until(() => one.state.last.startsWith('not started:'));
+  assert.equal(one.state.last, 'not started: the beta has no database yet');
+  await one.stop();
+});
+
 test("a room gets nothing of the beta's own, and nobody can point it anywhere else", () => {
   const paths = roomPaths(folder('env'));
   const env = { PATH: '/bin', HOME: '/home/x', TURNKEY_API_PRIVATE_KEY: 'k', DATABASE_URL: 'postgres://admin:p@127.0.0.1/x' };

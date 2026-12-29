@@ -13,14 +13,15 @@ import { useDeskEvents, useShell } from './core.tsx';
 const files = vi.hoisted(() => {
   let come = () => {};
   const here = new Promise<void>((ok) => (come = ok));
-  return { here, come: () => come(), opened: [] as string[] };
+  return { here, come: () => come(), opened: [] as string[], pasted: [] as boolean[] };
 });
 vi.mock('./Commands', async () => {
   await files.here;
   const { Window } = await import('./card.tsx');
   return {
-    Commands: ({ initial }: { initial: string }) => {
+    Commands: ({ initial, pasted }: { initial: string; pasted: { current: boolean } }) => {
       files.opened.push(initial);
+      files.pasted.push(pasted.current);
       return (
         <Window title="Search" kind="ink" close={() => {}}>
           <input role="combobox" defaultValue={initial} />
@@ -111,11 +112,11 @@ const plug = partial<Plug>({
 });
 
 let root: Root;
-const show = (entry: ReturnType<typeof listenForSearch> | null = null) =>
+const show = (entry: ReturnType<typeof listenForSearch> | null = null, under = false) =>
   act(async () =>
     root.render(
       <DeskEntry.Provider value={entry}>
-        <Desktop plug={plug} version={1} at={{ room: 'desk', market: 'BTC-PERP' }} />
+        <Desktop plug={plug} version={1} at={{ room: 'desk', market: 'BTC-PERP' }} under={under} />
       </DeskEntry.Provider>,
     ),
   );
@@ -138,6 +139,7 @@ beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
   files.opened.length = 0;
+  files.pasted.length = 0;
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
@@ -205,13 +207,49 @@ test('what was asked before the desk stood waits for its search', async () => {
   quiet();
 });
 
+// Catches: select all between the landing button and the opening field, then replacing appends instead.
+test('the first field keeps a selection made before the desk stands', async () => {
+  const entry = listenForSearch('$100');
+  press('a', { ctrlKey: true });
+  await show(entry);
+  const el = field()!;
+  expect([el.value, el.selectionStart, el.selectionEnd]).toEqual(['$100', 0, 4]);
+  quiet();
+});
+
+// Catches: Shift+Left after the field appears shrinking a selection started with Shift+Left before it appeared.
+test('the moving end stays on the left through the first field', async () => {
+  const entry = listenForSearch('$100');
+  press('ArrowLeft', { shiftKey: true });
+  await show(entry);
+  const el = field()!;
+  expect([el.selectionStart, el.selectionEnd, el.selectionDirection]).toEqual([3, 4, 'backward']);
+  quiet();
+});
+
+// Catches: a search that opens behind the way around, which has its own line for what was typed.
+test('leaves what was typed to the way around while that stands over it, and takes it if that is gone', async () => {
+  const entry = listenForSearch();
+  press('k', { ctrlKey: true });
+  for (const c of '$100') press(c);
+  await show(entry, true);
+  expect(field()).toBeNull();
+  press('0');
+  await show(entry);
+  expect(field()?.value).toBe('$1000');
+  quiet();
+});
+
 // Catches: the letters getting lost when the search's own window takes the place of the first one.
 test('its own window takes over what was typed', async () => {
   await show();
   await act(async () => void press('k', { ctrlKey: true }));
   await type('sol');
+  // Some of it came out of a chat, and is read as one idea there too.
+  await act(async () => void field()!.dispatchEvent(new Event('paste', { bubbles: true })));
   files.come();
   await vi.waitFor(() => act(async () => expect(files.opened).toContain('sol')));
+  expect(files.pasted).not.toContain(false);
   await type(' s');
   expect(field()?.value).toBe('sol s');
   quiet();

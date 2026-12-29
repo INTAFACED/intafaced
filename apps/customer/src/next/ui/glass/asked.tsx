@@ -10,6 +10,7 @@ import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
 import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
+import { asksNoPast } from '../../base/command/question-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { useAll, useLive, usePart } from '../../base/use-live.ts';
@@ -46,6 +47,7 @@ export type Asked = Told & {
   /** What stands small under it, when it isn't the usual words. */ foot?: string;
   /** Its lines come by themselves while the account is being read. */ reads?: true;
   /** The account behind the sentence, drawn. */ picture?: AccountPicture;
+  /** Its title is written to the last digit already. */ exact?: true;
 };
 /** What answers it isn't here yet: that it is being read, or that it didn't come and is asked for again. */
 function comes(plug: Plug): Asked | null {
@@ -91,7 +93,7 @@ const LATER =
   /\b(trad\w+|funding|stops?|liquidat\w+|yesterday|last|ever|total|overall|all[- ]time|since|\d|(sun|mon|tues|wednes|thurs|fri|satur)day|weekend|ago|between|quarter|year|january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
 /** The time that a question is about when the answer is what changed in it: what was paid, or what they made. Null: it is another question. */
 const feesIn = (plug: Plug, t: string): keyof typeof SPANS | null =>
-  !/\b(fees?|commissions?)\b/i.test(t) || !/\b(did|have|paid|spent)\b/i.test(t) || LATER.test(t) || namedIn(plug, t).length
+  asksNoPast(t) || !/\b(fees?|commissions?)\b/i.test(t) || !/\b(did|have|paid|spent)\b/i.test(t) || LATER.test(t) || namedIn(plug, t).length
     ? null
     : /\b(today|24 hours)\b/i.test(t) || /\bweek\b/i.test(t)
       ? spanIn(t)
@@ -101,6 +103,7 @@ const madeIn = (plug: Plug, t: string): keyof typeof SPANS | null =>
     t,
   ) ||
   /\bfees?\b/i.test(t) ||
+  asksNoPast(t) ||
   LATER.test(t) ||
   namedIn(plug, t).length
     ? null
@@ -345,7 +348,15 @@ function whichMoved(plug: Plug, t: string): Asked | null {
 const BRINGS = /^(?:use|copy|import|bring)\b.*\b(?:trades?|positions?|account|0x[0-9a-f]*)\b/i;
 export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Asked | null {
   if (row?.id === 'question')
-    return { ...NOTHING, title: row.title, lines: [], go: null, foot: '', ...(row.picture && { picture: row.picture }) };
+    return {
+      ...NOTHING,
+      title: row.title,
+      ...(row.exact && { exact: row.exact }),
+      lines: [],
+      go: null,
+      foot: '',
+      ...(row.picture && { picture: row.picture }),
+    };
   // "Nvidia and gold" is the list of the two, and not which of them did better.
   if (row?.named) return null;
   const t = inOurWords(text).trim();
@@ -536,7 +547,7 @@ function Lines({ x }: { x: Asked }): JSX.Element {
     </div>
   );
 }
-export const titleOf = (x: Told): string => easy(x.title);
+export const titleOf = (x: Asked): string => (x.exact ? x.title : easy(x.title));
 export const footOf = (x: Asked): string =>
   x.foot ??
   (x.common ? 'Of everything that trades enough here.' : x.lines.length || x.days?.length ? OWN : x.coin ? '' : 'The same for everybody.');

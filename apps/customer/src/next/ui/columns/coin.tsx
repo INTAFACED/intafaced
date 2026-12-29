@@ -1,5 +1,6 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
 import { makes } from './cents.ts';
+import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import { coverOf, several, shareCovered } from '../../base/cover.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
@@ -54,6 +55,8 @@ const SPANS = [
   ['1Y', 'Year'],
 ] as const;
 export const spans = SPANS;
+/** Before what a long makes of the funding: which way that money goes, so that no figure stands beside the opposite word. `carry` is what it pays. */
+export const longOf = (carry: Dec): string => `A long of $1,000 ${cmp(carry, '0') < 0 ? 'gets' : 'pays'}`;
 /** Everything of yours that has a price, for the chart. */
 const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /** What the line of its stop is called: "Stop, 6% of it" where that is all it closes. */
@@ -485,7 +488,11 @@ export function Moves({
           {one('Past 90 days', r?.quarter)}
           {r?.usual ? (
             <Fact
-              name={r.times && Number(r.times) >= 1.5 ? `A usual day. The last 24h: ${Number(r.times).toFixed(1)}×` : 'A usual day'}
+              name={
+                r.times && Number(r.times) >= 1.5
+                  ? `A usual day. ${dayIn(r).closed === null ? 'The last 24h' : NY_CLOSE.replace('s', 'S')}: ${Number(r.times).toFixed(1)}×`
+                  : 'A usual day'
+              }
               b=""
               c={`±${pct(r.usual, 1, false)}`}
             />
@@ -499,12 +506,7 @@ export function Moves({
           ) : null}
           {r?.volume ? <Fact name="Traded in a day" b={<span data-open>${short(r.volume)}</span>} c="" /> : null}
           {r?.carry ? (
-            <Fact
-              open
-              name="A long of $1,000 costs a day"
-              b={<span className={tone(neg(r.carry))}>{cash(neg(r.carry), true)}</span>}
-              c=""
-            />
+            <Fact open name={`${longOf(r.carry)} a day`} b={<span className={tone(neg(r.carry))}>{cash(neg(r.carry), true)}</span>} c="" />
           ) : null}
         </>
       )}

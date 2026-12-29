@@ -114,6 +114,7 @@ function Row({ s, close }: { s: SetUp; close: () => void }) {
           <input
             autoFocus
             aria-label="Name"
+            spellCheck={false}
             maxLength={32}
             value={naming}
             onFocus={(e) => e.target.select()}
@@ -218,6 +219,7 @@ function SetUps({ close }: { close: () => void }) {
           <input
             aria-label="Name for this desk"
             placeholder="Save this desk as"
+            spellCheck={false}
             maxLength={32}
             value={text}
             onChange={(e) => type(e.target.value)}

@@ -2,7 +2,7 @@
 /** The Mac's receipt after an answer that was lost, and what the engine finds out about it later. TEST figures. */
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type {
   Account,
   Change,
@@ -25,7 +25,8 @@ import type {
   Trade,
 } from '../../plug.ts';
 import type { Copied, CopyNow, CopyPart, Found } from '../../plug/copy.ts';
-import { FirstHome, ReadLine } from '../first/book.tsx';
+import { ReadLine } from '../first/book.tsx';
+import { FirstHome, Reading } from '../first/reading.tsx';
 import { useExample, useFirst, type First } from '../first/entry.ts';
 import { openVeil } from '../../base/veil.ts';
 import type { Deal, DealOrder } from '../../plug/deal.ts';
@@ -54,6 +55,8 @@ import { Done } from '../columns/sure.tsx';
 import type { ReplayPart } from '../../plug/replay.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// What shows a read account comes with the first one. These tests are about what stands there then.
+beforeAll(() => Reading.prefetch());
 
 const partial = <T,>(some: Partial<T>): T => some as T;
 function cell<T>(value: T): Live<T> & { set(next: T): void } {

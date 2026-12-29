@@ -6,7 +6,7 @@ import type { VenueOrder, VenuePosition, VenueUp } from '../../../features/trade
 import type { Draft, Outcome, Preview, Problem } from '../../plug';
 import { roundScaled } from '../../../data/decimal';
 import { add, dec, SCALE, str, times, ZERO, type Scaled } from './amounts';
-import { kept, once } from './aside';
+import { kept, once, partOf } from './aside';
 import { planChange } from './change';
 import { ofCoin, planCoin } from './coin';
 import type { Depth } from './cost';
@@ -20,6 +20,11 @@ import { planFlip } from './turn';
 import { cents, coinOf, shown, tradesCoins, type Refusal } from './words';
 
 export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Planned {
+  const planned = planIn(draft, f, depth);
+  const { part, asset = '' } = f.summary ?? {};
+  return planned.ok && part !== undefined ? { ...planned, plan: { ...planned.plan, behind: { part, asset } } } : planned;
+}
+function planIn(draft: Draft, f: Facts, depth: Depth | null): Planned {
   const coin = ofCoin(draft, f);
   if (coin) return planCoin(coin, f);
   if (draft.do === 'flip') return planFlip(f, depth);
@@ -99,12 +104,13 @@ const total = (amounts: readonly (string | null | undefined)[]): string | null =
   return each.some((one) => one === null) ? null : str(each.reduce<bigint>((sum, one) => add(sum, one!), ZERO));
 };
 
+type Figure = 'equity' | 'free' | 'marginUsed';
 /**
  * The account once all of them are done: what each of them changes, added up. Null as soon as one of them isn't known. `rest`: nothing stays
  * open, and this is what orders in other markets keep.
  */
 function afterAll(plans: readonly Plan[], rest: Scaled | null = null): Preview['after'] {
-  const of = (key: keyof Preview['after']): string | null => {
+  const of = (key: Figure): string | null => {
     const each = plans.map(({ preview: { before, after } }) => [dec(before[key]), dec(after[key])] as const);
     if (each.some(([was, is]) => was === null || is === null)) return null;
     const began = each[0]![0]!;
@@ -116,12 +122,30 @@ function afterAll(plans: readonly Plan[], rest: Scaled | null = null): Preview['
   // What each of them says is free stops at zero, so their figures don't add up where more was kept than there is.
   const frees = plans.flatMap((one) => (one.frees ? [one.frees] : []));
   const free = frees.length === plans.length ? freeAfter(frees) : of('free');
-  return { equity: of('equity'), free, marginUsed: of('marginUsed') };
+  return { equity: of('equity'), free, marginUsed: of('marginUsed'), ...(plans[0]?.behind ? { apart: true } : {}) };
+}
+type Behind = Plan['behind'];
+/** The account before and after all of them. Where money lies apart, each part is reckoned by itself, and these are the parts that they touch. */
+function accountIn(plans: readonly Plan[], rest: (behind: Behind) => Scaled | null): Pick<Preview, 'before' | 'after'> {
+  const parts = [...new Set(plans.map((one) => one.behind?.part))].map((part) => {
+    const own = plans.filter((one) => one.behind?.part === part);
+    return { before: own[0]!.preview.before, after: afterAll(own, rest(own[0]!.behind)) };
+  });
+  if (parts.length === 1) return parts[0]!;
+  // Two kinds of dollars are no sum.
+  const same = new Set(plans.map((one) => one.behind?.asset.replace(/-PERP$/, ''))).size === 1;
+  const all = (at: 'before' | 'after'): Preview['after'] => {
+    const of = (key: Figure) => (same ? total(parts.map((one) => one[at][key])) : null);
+    return { equity: of('equity'), free: of('free'), marginUsed: of('marginUsed'), apart: true };
+  };
+  return { before: all('before'), after: all('after') };
 }
 
-/** What the orders in every other market keep. */
-const restOf = (orders: Whole['orders'], going: readonly string[], status: VenueUp | undefined): Scaled | null =>
-  orders && status ? kept({ summary: null, orders: orders.filter((o) => !going.includes(o.symbol)), positions: [], status }) : null;
+/** What the orders in every other market keep of the same money. */
+const restOf = (orders: Whole['orders'], going: readonly string[], status: VenueUp | undefined, behind: Behind): Scaled | null => {
+  const others = orders?.filter((o) => !going.includes(o.symbol) && (!behind || partOf(o.symbol) === behind.part));
+  return others && status ? kept({ summary: null, orders: others, positions: [], status }) : null;
+};
 
 /** An order for a coin opens no position. */
 const opensOne = (o: VenueOrder): boolean => !o.reduceOnly && !tradesCoins(o.symbol);
@@ -273,7 +297,9 @@ export function together(
       ifTarget: null,
       earns: earned === null || !closing ? undefined : { amount: earned, whole },
       fromEntry: undefined,
-      after: afterAll(plans, closing && !partial && stays.length === 0 && turned.length === 0 ? restOf(orders, going, status) : null),
+      ...accountIn(plans, (behind) =>
+        closing && !partial && stays.length === 0 && turned.length === 0 ? restOf(orders, going, status, behind) : null,
+      ),
     },
   };
 }

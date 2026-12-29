@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { venueFundingHistorySchema, venueMarketStatesSchema } from '@intafaced/contracts/trade-venue-door';
+import { venueFundingHistorySchema, venueMarketStatesSchema, venueTickersReadSchema } from '@intafaced/contracts/trade-venue-door';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { encodeVenueWire, type UserVenueMarket } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
@@ -21,7 +21,8 @@ beforeAll(async () => {
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
 const GOLD = 'xyz:GOLD-PERP',
-  AT = new Date('2026-12-27T08:00:00.000Z');
+  AT = new Date('2026-12-27T08:00:00.000Z'),
+  GOLD_CUT_OFF = new Date('2026-12-27T07:58:00.000Z');
 /** The exchange with a second market on the same asset, whose name says whose market it is. TEST figures. */
 const door = (limits: { slippageCapBps: number | null; closeSlippageBps: number | null }) =>
   new UserVenueDoor({
@@ -40,6 +41,15 @@ const door = (limits: { slippageCapBps: number | null; closeSlippageBps: number 
           asOf: AT,
           reportedAt: AT,
           value: [{ fundingAt: AT, rate: parseAmount(symbol === GOLD ? '-0.00002' : '0.0000125') }],
+        }),
+        perpetualPrices: async () => ({
+          venueId: venue.venue.id,
+          asOf: AT,
+          reportedAt: AT,
+          value: [
+            { symbol: 'BTC-PERP', markPrice: parseAmount('100000') },
+            { symbol: GOLD, markPrice: parseAmount('4500'), pricesOf: GOLD_CUT_OFF },
+          ],
         }),
       });
     },
@@ -72,4 +82,12 @@ it('past funding is told for the one market that was named, and refused for one 
   const btc = venueFundingHistorySchema.parse(sent(await d.fundingHistory({ base: 'btc' }, AT)));
   expect([btc.symbol, btc.value.map((one) => one.rate)]).toEqual(['BTC-PERP', ['0.0000125']]);
   await expect(d.fundingHistory({ symbol: 'NONE-PERP' }, AT)).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
+});
+
+// Catches: the last price of a market that is cut off, passed on in the list of all prices as the price of now.
+it('the public prices say of when the price of a market is that is cut off, and nothing about the others', async () => {
+  const { value } = venueTickersReadSchema.parse(sent(await door({ slippageCapBps: null, closeSlippageBps: null }).publicTickers()));
+  expect(value[GOLD]).toMatchObject({ mark: '4500', pricesOf: GOLD_CUT_OFF.toISOString() });
+  expect(value['BTC-PERP']).toMatchObject({ mark: '100000' });
+  expect(value['BTC-PERP']).not.toHaveProperty('pricesOf');
 });

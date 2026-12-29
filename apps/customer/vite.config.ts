@@ -212,7 +212,13 @@ export default defineConfig(({ mode }) => {
       assetsInlineLimit,
       rolldownOptions: {
         // The rest of that picture, and what shows a returning person their own last one: the page asks for them by itself, without waiting for the app.
-        input: { index: 'index.html', frame: 'src/next/frame/run.ts', last: 'src/next/frame/last-run.ts' },
+        input: {
+          index: 'index.html',
+          frame: 'src/next/frame/run.ts',
+          last: 'src/next/frame/last-run.ts',
+          around: 'src/next/ui/around/first-run.ts',
+          aroundPhone: 'src/next/ui/phone-around/run.ts',
+        },
         output: {
           codeSplitting: {
             groups: appChunks(),

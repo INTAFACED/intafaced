@@ -2,7 +2,7 @@
 import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, reviewStop, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
-import { missingSays } from '../../base/aside.ts';
+import { missingSays, worthName } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
@@ -169,11 +169,14 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         </p>
       ))}
       {takesAway(v) ? <p className="note warn">{takesAway(v)}</p> : null}
-      {v?.problems.map((p) => (
-        <p key={p.words} className="note warn">
-          {plain(p.words)}
-        </p>
-      ))}
+      {v?.problems
+        // The refusal above has said this one already.
+        .filter((p) => !no?.includes(p.words))
+        .map((p) => (
+          <p key={p.words} className="note warn">
+            {plain(p.words)}
+          </p>
+        ))}
       {danger ? (
         <DangerWords
           of={danger}
@@ -255,7 +258,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
               </div>
               {(
                 [
-                  ['Trading account', v.before.equity, sums.equityAfter],
+                  [worthName(v, 'Trading account'), v.before.equity, sums.equityAfter],
                   ['Free to use', v.before.free, sums.freeAfter],
                   ['Set aside', v.before.marginUsed, sums.marginUsedAfter],
                 ] as const

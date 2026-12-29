@@ -93,22 +93,26 @@ const GAP = 23;
 const LANDS = 950;
 const wordWidth = new Map<string, number>();
 const val = <T>(k: { is: string; value?: T }): T | undefined => (k.is === 'known' || k.is === 'old' ? k.value : undefined);
-/** Index immutable fills arrays once by market so mounting 3–4 charts never scans 10,000 fills per chart. */
-const fillsIndex = new WeakMap<readonly Fill[], Map<MarketId, Fill[]>>();
-function fillsForMarket(all: readonly Fill[] | undefined, market: MarketId): readonly Fill[] {
-  if (!all || all.length === 0) return [];
-  let byMarket = fillsIndex.get(all);
-  if (!byMarket) {
-    byMarket = new Map();
-    for (const f of all) {
-      const list = byMarket.get(f.market);
-      if (list) list.push(f);
-      else byMarket.set(f.market, [f]);
+/** Reads an immutable list once and keeps it by market, so that 3–4 charts never scan 10,000 fills or 1,000 orders each. */
+function indexByMarket<T extends { market: MarketId }>(): (all: readonly T[] | undefined, market: MarketId) => readonly T[] {
+  const index = new WeakMap<readonly T[], Map<MarketId, T[]>>();
+  return (all, market) => {
+    if (!all || all.length === 0) return [];
+    let byMarket = index.get(all);
+    if (!byMarket) {
+      byMarket = new Map();
+      for (const one of all) {
+        const list = byMarket.get(one.market);
+        if (list) list.push(one);
+        else byMarket.set(one.market, [one]);
+      }
+      index.set(all, byMarket);
     }
-    fillsIndex.set(all, byMarket);
-  }
-  return byMarket.get(market) ?? [];
+    return byMarket.get(market) ?? [];
+  };
 }
+const fillsForMarket = indexByMarket<Fill>(),
+  ordersForMarket = indexByMarket<Order>();
 const feedState = (is: Feed['state'], at: Time, why: string): Known<null> =>
   is === 'known' || is === 'old' ? { is, value: null, at } : is === 'unknown' ? { is, why } : { is: 'loading' };
 interface Shown extends Mark {
@@ -286,7 +290,7 @@ export class Stage implements Drawn {
     follow(plug.positions, mine);
     this.ends.push(onAwake(mine));
     follow(plug.orders, () => {
-      this.mine = { ...this.mine, orders: (val(plug.orders.read()) ?? []).filter((o) => o.market === market.id) };
+      this.mine = { ...this.mine, orders: ordersForMarket(val(plug.orders.read()), market.id) };
       this.remark();
     });
     follow(plug.fills, () => {
@@ -717,10 +721,11 @@ export class Stage implements Drawn {
     this.last = now;
     const dpr = sharpOf(this.host.ownerDocument.defaultView ?? window);
     if (this.needMeasure || dpr !== this.dpr) {
-      // Measured until its box stands: a glide ends without a word from the ResizeObserver.
+      // Its box stands nowhere yet: a glide ends without a word from the ResizeObserver, so it is measured once now and again when the box stands.
       const glides = !!this.host.closest('.box')?.getAnimations?.().length;
-      this.needMeasure = glides;
-      this.measure(glides);
+      if (!glides || !this.glides || this.host.clientWidth !== this.w || this.host.clientHeight !== this.h || dpr !== this.dpr)
+        this.measure(glides);
+      this.needMeasure = this.glides = glides;
     } else {
       this.updateGutter();
     }
@@ -735,8 +740,8 @@ export class Stage implements Drawn {
       else more = true;
       this.back = this.live = this.over = true;
     }
-    // Before somebody sees the page nothing walks to its place: it stands there.
-    const still = this.ears.still || opensAhead();
+    // Before somebody sees the page nothing walks to its place: it stands there. Nor while its box is on the way: one thing moves, and is drawn once.
+    const still = this.ears.still || this.glides || opensAhead();
     const near = (ms: number) => (still ? 1 : 1 - Math.exp(-passed / ms));
     if (this.bar !== this.barTo) {
       const next = this.bar * (this.barTo / this.bar) ** near(45);
@@ -828,6 +833,8 @@ export class Stage implements Drawn {
   private dx = 0;
   private dy = 0;
   private needMeasure = true;
+  /** Its box was on the way at the last picture. */
+  private glides = false;
   private gutterKey = '';
   private updateGutter(): void {
     const last = this.stands?.at ?? (this.feed.list.length ? this.exact(this.feed.list.at(-1)?.c ?? 1) : '1');
@@ -842,7 +849,17 @@ export class Stage implements Drawn {
     );
   }
   /** `glides`: its box is on the way to its place (`glide`), and the browser shows it moved and stretched. Only its own pixels say its size. */
-  private measure(glides: boolean): void {
+  private measure(moves: boolean): void {
+    // The same where the whole desk is shown smaller, or grows out of that (`ui/around/grow.ts`). Nobody says when it stands, so the next picture asks again.
+    const desk = this.host.closest('.summit'),
+      small = !!desk && (desk.classList.contains('in-around') || !!desk.getAnimations?.().length),
+      glides = moves || small;
+    if (small)
+      this.win.requestAnimationFrame(() => {
+        if (!this.attached) return;
+        this.needMeasure = true;
+        wake(this, this.win);
+      });
     const w = this.host.clientWidth,
       h = this.host.clientHeight,
       d = sharpOf(this.host.ownerDocument.defaultView ?? window);

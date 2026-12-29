@@ -128,7 +128,12 @@ async function visit({ chromium, dist, recording, size, screen, line, wait, slow
   const server = await replay({ dist, recording, now: Date.now, wait });
   const browser = await openBrowser(chromium, { args: believes() });
   try {
-    const context = await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
+    // They have seen the way around, so what is measured is the page itself.
+    const storageState = {
+      cookies: [],
+      origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }],
+    };
+    const context = await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
     const page = await context.newPage();
     server.asVisitor(screen.visitor === true);
     const prices = livePrices(page, recording, Date.now);

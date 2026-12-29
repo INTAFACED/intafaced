@@ -1,3 +1,4 @@
+import type { SearchSelection } from '../../base/desk-entry.ts';
 import { dayOf } from '../../base/day';
 import { DaySpan } from '../../base/day-words';
 import { runDeskLinePress } from './one-line.tsx';
@@ -87,6 +88,7 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
 }
 
 import { AGAIN, useDeskReader, useLook } from './look-up';
+import './commands.css';
 export { AGAIN, useDeskReader, useLook };
 function Shortcut({ keys }: { keys: string }) {
   return (
@@ -366,7 +368,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
         )}
         {alone ? (
           <div className="inkAnswer" id={box.row(alone, 0).id} role="option" aria-selected="true" aria-live="polite">
-            <b data-tone={alone.tone}>{dollars(alone.title)}</b>
+            <b data-tone={alone.tone}>{alone.exact ? alone.title : dollars(alone.title)}</b>
             {alone.note ? <span className="inkWhy">{dollars(alone.note)}</span> : null}
             {alone.picture ? (
               <Picture
@@ -514,7 +516,15 @@ const ROOMS = [
   ['activity', 'Activity', ['profit'], 'history trades orders results journal pnl loss what happened'],
   ['account', 'Account', ['profile'], 'security devices password notices notifications settings'],
 ] as const;
-export function Commands({ initial, reader, pasted }: { initial: string } & ReturnType<typeof useDeskReader>) {
+export function Commands({
+  initial,
+  reader,
+  pasted,
+  opening,
+}: {
+  initial: string;
+  opening?: { current: { text: string; at: SearchSelection } | null };
+} & ReturnType<typeof useDeskReader>) {
   const shell = useShell(),
     { market, popup, go, out, review } = shell,
     p = usePlug();
@@ -682,6 +692,14 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
     } else command.open(initial);
     if (!command.read().text) pasted.current = false;
   }, [initial, command, pasted]);
+  // Only the opening handoff. Later edits belong entirely to the visible input.
+  useLayoutEffect(() => {
+    const saved = opening?.current,
+      el = box.field.ref.current;
+    if (!saved || !el || saved.text !== initial || el.value !== initial) return;
+    el.setSelectionRange(...saved.at);
+    opening.current = null;
+  }, [opening, initial, state.open, state.text, box.field.ref]);
   // Before the next key: who presses Esc and ⌘K quickly gets a new window, not a closing one.
   useLayoutEffect(() => {
     if (!state.open && !command.read().open) popup(null);

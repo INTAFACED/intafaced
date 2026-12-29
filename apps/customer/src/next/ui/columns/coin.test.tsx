@@ -6,8 +6,9 @@ import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 import { still } from '../../base/known.ts';
 import type { Exit, Holding, Plug, Position, Quote } from '../../plug.ts';
-import type { Asset } from '../../plug/markets.ts';
-import { Yours } from './coin.tsx';
+import type { Asset, Board, Facts, Figures, MarketsPart } from '../../plug/markets.ts';
+import { Own } from '../glass/stage-own.tsx';
+import { Moves, Yours } from './coin.tsx';
 import { HouseIs, type House } from './kit.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -116,4 +117,51 @@ it('puts no result under a wrong starting point, and a distance between prices o
   // What is no price stands under no heading for one, and says itself what it is.
   for (const name of ['So far, from entry', 'Size and worth', 'Next funding', 'Fees and funding so far'])
     expect(line(name).heads, name).toEqual(['', '', '']);
+});
+
+/** The line of the funding, on the coin's page of the computer and in the list of how it moves. */
+function funding(carry: string): (string | null | undefined)[] {
+  const known = <T,>(value: T) => still<T>({ is: 'known', value, at: 0 }),
+    quote = known(partial<Quote>({ mark: '6900' }));
+  const index = partial<Asset>({
+    id: 'SP500',
+    symbol: 'SP500',
+    name: 'S&P 500',
+    group: 'index',
+    main: 'SP500-PERP',
+    markets: ['SP500-PERP'],
+  });
+  const plug = partial<Plug>({
+    who: known({ as: 'person', name: 'TEST', blocked: null } as const),
+    holdings: known([]),
+    positions: known([]),
+    orders: known([]),
+    trades: known([]),
+    markets: known([]),
+    quote: () => quote,
+    daily: partial<MarketsPart>({
+      asset: () => known(index),
+      board: known(partial<Board>({ groups: [], rows: { SP500: partial<Figures>({ carry }) } })),
+      facts: () => known(partial<Facts>({ alike: [], against: [], usual: [], best: null, worst: null })),
+    }),
+  });
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug })}>
+        <Own id="SP500" />
+        <Moves a={index} bare />
+      </HouseIs.Provider>,
+    ),
+  );
+  const lines = [...box.querySelectorAll('.past > *, .fact')].map((x) => x.textContent).filter((x) => x?.includes('$1,000'));
+  act(() => root.unmount());
+  return lines;
+}
+
+// Catches: "A long of $1,000 pays +$0.32" of a market whose funding is below zero, where the long is the one being paid (#19894).
+it('says that a long pays funding, or gets it, by the way that money goes', () => {
+  expect(funding('-0.32')).toEqual(['A long of $1,000 getsa day+$0.32', 'A long of $1,000 gets a day+$0.32']);
+  expect(funding('0.30')).toEqual(['A long of $1,000 paysa day−$0.30', 'A long of $1,000 pays a day−$0.30']);
 });

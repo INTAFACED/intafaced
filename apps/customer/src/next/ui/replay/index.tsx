@@ -17,6 +17,7 @@ import {
   standOn,
   type Outcome,
 } from '../../base/recorded';
+import { endReplay, type AskedSource } from '../../base/replay-of';
 import { useLive } from '../../base/use-live';
 import type { Live, Plug } from '../../plug';
 import type { CopyNow } from '../../plug/copy';
@@ -73,6 +74,7 @@ export function ReplayRoom({
   leave,
   onDeskOpen,
   trade = null,
+  source = null,
 }: {
   readonly plug: Plug;
   readonly back: () => void;
@@ -82,6 +84,8 @@ export function ReplayRoom({
   readonly leave?: ProductProps['leave'];
   readonly onDeskOpen?: (open: boolean) => void;
   readonly trade?: ReplayTrade | null;
+  /** The account their copy was made of. Without it a copy is replayed as their own account, by what they did on it. */
+  readonly source?: AskedSource | null;
 }) {
   const replay = plug.replay;
   // Beside the search, not after it. The phone has a ticket of its own and never needs the desk.
@@ -127,13 +131,15 @@ export function ReplayRoom({
       if (now.at === 'read')
         return now.found.address ? { kind: 'read', address: now.found.address } : { kind: 'borrowed', book: now.found.book ?? null };
       if (now.at === 'copied') {
+        if (source?.copied === now.made.copied)
+          return 'book' in source.from ? { kind: 'borrowed', book: source.from.book } : { kind: 'read', address: source.from.address };
         return { kind: 'copied', owner: ownAddress, address: now.made.address, copiedAt: now.made.copied };
       }
     }
     if (ownOwner.unknown) return { kind: 'waiting' };
     if (ownAddress) return { kind: 'own', owner: ownAddress };
     return null;
-  }, [copyState, ownOwner.unknown, ownAddress]);
+  }, [copyState, ownOwner.unknown, ownAddress, source]);
   const accountKey = !accountTarget
     ? 'none'
     : accountTarget.kind === 'waiting'
@@ -888,6 +894,8 @@ export function ReplayRoom({
                   className="press"
                   onClick={() => {
                     setClearedTradeKey(propTradeKey);
+                    // Also when this room breaks and opens again.
+                    endReplay();
                   }}
                 >
                   Open your costliest ten minutes

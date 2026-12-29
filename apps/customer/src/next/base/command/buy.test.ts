@@ -506,8 +506,17 @@ it('answers every sentence that the empty search suggests to a visitor, and says
     return box.read().rows;
   };
   const suggested = search('').flatMap((r) => (r.thing.is === 'more' ? [r.thing.line] : []));
-  expect(suggested).toEqual(['btc 1m 15m 4h with book']);
-  expect(suggested.map((line) => search(line)[0])).toMatchObject([{ id: 'said', title: 'BTC 1m 15m 4h', off: null }]);
+  // What somebody new can do comes first, and the door after it.
+  expect(suggested).toEqual(['10 charts majors 15m', 'btc 1m 15m 4h with book', 'long btc risk $100 stop 2%']);
+  expect(search('').findIndex((r) => r.thing.is === 'more')).toBe(0);
+  expect(suggested.map((line) => search(line)[0])).toMatchObject([
+    { id: 'said', off: null },
+    { id: 'said', title: 'BTC 1m 15m 4h', off: null },
+    { id: 'line', off: null },
+  ]);
+  // The way around offers these two with distances while the market's price isn't known.
+  for (const line of ['LONG $BTC SL 1.5% TP 3.2% risk $100', 'long btc risk $100 stop 3% target 3.2%'])
+    expect(search(line)[0], line).toMatchObject({ id: 'line', off: null });
   expect(search('if btc closes the hour below 47500, buy $500 stop 2%')[0]).toMatchObject({
     id: 'do:in',
     note: 'This needs your account.',

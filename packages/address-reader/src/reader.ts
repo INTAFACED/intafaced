@@ -37,6 +37,7 @@ import {
   type RealMarginMove,
   type RealMoney,
   type RealMove,
+  type RealPastOrder,
   type RealRecord,
   type RealRole,
   type RealSubAccount,
@@ -483,6 +484,22 @@ export class AddressReader {
     for (const list of told) for (const f of list.lines) seen.set(`${f.id}:${f.side}`, f);
     const lines = orderSameMsFills([...seen.values()]);
     return { fromMs, lines, truncated };
+  }
+
+  /**
+   * The orders that stand now in these market lists, and all others the exchange still tells of. What stands is asked first: an order that ends
+   * between the two answers is then in both. One that was placed long ago and still stands is only in the first.
+   */
+  async orders(
+    address: string,
+    dexes: readonly string[],
+    opts?: ReadOptions & { readonly turn?: Turn },
+  ): Promise<{ readonly standing: readonly RealPastOrder[]; readonly past: RealLines<RealPastOrder> }> {
+    const turn = opts?.turn ?? 'past';
+    const standing = await Promise.all(
+      dexes.map((dex) => this.parsed(this.ask({ of: 'open', address, ...(dex === '' ? {} : { dex }) }, turn, opts), read.standingOf)),
+    );
+    return { standing: standing.flat(), past: await this.parsed(this.ask({ of: 'past', address }, turn, opts), read.pastOrdersOf) };
   }
 
   /** What the exchange counts for the address in all, now and over time. */

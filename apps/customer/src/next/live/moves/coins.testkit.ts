@@ -56,6 +56,8 @@ export function world() {
     dollars: dec('1000')! as Scaled,
     coin: dec('0.5')! as Scaled,
     aside: ZERO as Scaled,
+    /** Dollars that open trades and orders keep. */
+    held: ZERO as Scaled,
     /** What another order keeps of the coin. */
     kept: ZERO as Scaled,
     /** What the wallet said the last time it was asked for something. */
@@ -355,7 +357,7 @@ export function world() {
     session: () => ({ tradesSignedBy: state.session === 'needed' ? 'session_key' : 'owner_wallet', live: null }),
     say: (words: string) => words,
   });
-  const have = () => ({ dollars: state.dollars, coin: state.coin, kept: state.kept, aside: state.aside });
+  const have = () => ({ dollars: state.dollars, coin: state.coin, kept: state.kept, aside: state.aside, held: state.held });
   const standing = () => ({ equity: '1000', free: '1000', marginUsed: '0' });
 
   /** Another tab, or the same one after a reload: nothing is shared but what the browser keeps and its locks. */

@@ -3,6 +3,7 @@
  * What a move did is written in amounts, so that going back from today's balance through these moves gives the balance of an earlier day.
  */
 import { coinName } from '@intafaced/contracts/coin-name';
+import type { VenueOwnMoves } from '@intafaced/contracts/protocol-venue-account';
 import { add, dec, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec, Event, MarketId, Time } from '../../plug';
 import type { Move, Where } from '../../plug/money';
@@ -22,9 +23,9 @@ export interface Moved {
   readonly id: string;
   readonly at: Time;
   /**
-   * `own`: between the person's own places. `apart`: to or from a sub-account, a vault or their stake, which is theirs and counted in no total.
-   * `perp`: a futures trade or funding, whose result the exchange counts itself. `gas`: a transaction of the wallet that moved nothing listed here,
-   * such as one that failed, and still cost something.
+   * `own`: between the person's own places. `apart`: to or from a sub-account, a vault, their stake or a loan, which is counted in no total.
+   * `perp`: a futures trade or funding, whose result the exchange counts itself. `gas`: what a network took where nothing else moved: for a
+   * transaction of the wallet such as one that failed, or for opening the account at the exchange.
    */
   readonly kind: 'in' | 'out' | 'own' | 'apart' | 'swap' | 'spot' | 'perp' | 'funding' | 'gas';
   readonly what: Event['what'];
@@ -67,6 +68,8 @@ export interface Moved {
   readonly elsewhere?: true;
   /** No list has it yet, and not every list that could is read. Nobody can say that it is still on its way. */
   readonly unread?: true;
+  /** `apart`: what it went to or came from. */
+  readonly beside?: Apart['with'];
 }
 
 type Known = { known: true; value: string } | { known: false };
@@ -113,10 +116,10 @@ export interface Departed {
   readonly accountFeeAsset?: string | undefined;
   readonly nonce?: string | undefined;
 }
-/** To or from a sub-account, a vault or their stake. `in`: it came back into the trading account. */
+/** To or from a sub-account, a vault, their stake or a loan, or the exchange itself. `in`: it came into the trading account. */
 export interface Apart {
   readonly moveId: string;
-  readonly with: 'sub_account' | 'vault' | 'staking';
+  readonly with: VenueOwnMoves['value'][number]['with'];
   readonly direction: 'in' | 'out';
   readonly asset: string;
   readonly amount: string;
@@ -215,47 +218,85 @@ const EXIT = /^0x(20{31}[0-9a-f]{8}|2{40})$/;
 const [MADE_ANEW, EXIT_COSTS] = [`0x${'0'.repeat(40)}`, dec('2')!];
 /** A leg for each amount that isn't zero. */
 const legs = (...all: readonly Leg[]): Leg[] => all.filter((one) => one.amount !== ZERO);
+/** What went to a place beside the trading account, or came back from it. */
+const besideWords = (place: Apart['with'], back: boolean, asset: string): string => {
+  if (place === 'loan') return `${asset} ${back ? 'borrowed' : 'paid back'}`;
+  if (place === 'lending') return `${asset} ${back ? 'back from lending' : 'lent out'}`;
+  return `${asset} moved ${back ? 'from' : 'to'} ${place === 'vault' ? 'a vault' : place === 'staking' ? 'staking' : 'a sub-account'}`;
+};
 
 /** The coin a future's result came in. External: Hyperliquid takes the fee in the coin that market settles in, which is another dollar (`USDH`) on some. */
 const settledIn = ({ feeAsset }: VenueFill): string => (feeAsset.startsWith('USD') ? coinName(feeAsset) : 'USDC');
 
 // What one row of the exchange says never changes, so it is worked out once for that row: months of trades are thousands of them.
 const tradeOf = perObject((one: VenueFill): Moved => {
-  const [size, price, cost] = [of(one.amount), of(one.price), add(of(one.venueFee), of(one.builderFee))];
+  const amount = dec(one.amount);
+  const each = dec(one.price);
+  const venueFee = dec(one.venueFee);
+  const builderFee = dec(one.builderFee);
+  const size = amount ?? ZERO;
+  const price = each ?? ZERO;
+  const cost = add(venueFee ?? ZERO, builderFee ?? ZERO);
   const fee: Leg | null = cost === ZERO ? null : { where: 'trading', asset: coinName(one.feeAsset), amount: cost };
+  const buys = one.side === 'buy';
+  const worth = times(size, price);
+  const got = buys ? size : -size;
+  const gave = buys ? -worth : worth;
   const perp = isPerp(one.symbol);
-  const [base = one.symbol, quote = 'USDC'] = one.symbol.split('-');
-  const [got, gave] = one.side === 'buy' ? [size, -times(size, price)] : [-size, times(size, price)];
-  const held = one.positionBefore === undefined ? null : dec(one.positionBefore);
-  const [came, into] = one.side === 'buy' ? [got, coinName(base)] : [gave, coinName(quote)];
+  const words = `${one.symbol} ${buys ? 'bought' : 'sold'}`;
+  const more = `${one.amount} at ${one.price}`;
+  if (perp) {
+    const before = dec(one.positionBefore);
+    const paid = -gave;
+    return {
+      id: one.fillId,
+      at: Date.parse(one.filledAt),
+      kind: 'perp',
+      what: 'trade',
+      state: 'done',
+      words,
+      more,
+      market: one.symbol,
+      asset: settledIn(one),
+      amount: one.realisedPnl,
+      where: 'trading',
+      legs: [],
+      fee,
+      closed: of(one.realisedPnl),
+      funding: ZERO,
+      traded: before === null ? { market: one.symbol, size: got, paid } : { market: one.symbol, size: got, paid, before },
+      other: null,
+      to: null,
+    };
+  }
+  const [first = one.symbol, second = 'USDC'] = one.symbol.split('-');
+  const [base, quote] = [coinName(first), coinName(second)];
+  const [came, into] = buys ? [got, base] : [gave, quote];
   // A fee in another asset leaves what arrived as it is. An unread figure is no zero here: it would tell more than arrived.
-  const whole = ![one.amount, one.price, one.venueFee, one.builderFee].some((part) => dec(part) === null);
+  const whole = amount !== null && each !== null && venueFee !== null && builderFee !== null;
   return {
     id: one.fillId,
     at: Date.parse(one.filledAt),
-    kind: perp ? 'perp' : 'spot',
+    kind: 'spot',
     what: 'trade',
     state: 'done',
-    words: `${one.symbol} ${one.side === 'buy' ? 'bought' : 'sold'}`,
-    more: `${one.amount} at ${one.price}`,
+    words,
+    more,
     market: one.symbol,
-    asset: perp ? settledIn(one) : coinName(base),
+    asset: base,
     amount: one.realisedPnl,
     where: 'trading',
-    legs: perp
-      ? []
-      : legs(
-          { where: 'trading', asset: coinName(base), amount: got },
-          { where: 'trading', asset: coinName(quote), amount: gave },
-          ...(fee ? [{ ...fee, amount: -fee.amount }] : []),
-        ),
+    legs: legs(
+      { where: 'trading', asset: base, amount: got },
+      { where: 'trading', asset: quote, amount: gave },
+      ...(fee ? [{ ...fee, amount: -fee.amount }] : []),
+    ),
     fee,
-    ...(!perp && whole ? { arrives: { asset: into, amount: fee?.asset === into ? sub(came, cost) : came } } : {}),
-    ...(!perp && isDollar(coinName(quote)) && price > ZERO ? { each: { asset: coinName(base), price } } : {}),
+    ...(whole ? { arrives: { asset: into, amount: fee?.asset === into ? sub(came, cost) : came } } : {}),
+    ...(isDollar(quote) && price > ZERO ? { each: { asset: base, price } } : {}),
     // what a coin made by its price is told by the coins, not a second time by the trade
-    closed: perp ? of(one.realisedPnl) : ZERO,
+    closed: ZERO,
     funding: ZERO,
-    ...(perp ? { traded: { market: one.symbol, size: got, paid: -gave, ...(held === null ? {} : { before: held }) } } : {}),
     other: null,
     to: null,
   };
@@ -552,22 +593,54 @@ export function movedOf(all: Lists): Moved[] {
   for (const one of all.apart) {
     const [asset, amount, paid] = [coinName(one.asset), of(one.amount), of(one.accountFee)];
     const back = one.direction === 'in';
-    const beside = { sub_account: 'a sub-account', vault: 'a vault', staking: 'staking' }[one.with];
     const did = back ? amount : -amount;
-    out.push({
+    const line = {
       ...plain,
       id: one.moveId,
       at: Date.parse(one.movedAt),
-      kind: 'apart',
-      what: 'transfer',
-      state: 'done',
-      words: `${asset} moved ${back ? 'from' : 'to'} ${beside}`,
-      more: one.with === 'staking' ? null : `${one.with === 'vault' ? 'Vault' : 'Sub-account'} ${short(one.place)}`,
+      state: 'done' as const,
       asset,
       amount: str(did),
-      where: 'trading',
+      where: 'trading' as const,
+    };
+    if (one.with === 'opening' || one.with === 'auction') {
+      // a cost and nothing else, like the network's fee of a wallet
+      const [words, more] =
+        one.with === 'opening' ? ['Fee for opening your account', 'Taken once'] : ['Paid at an auction', 'To the exchange'];
+      const took: Leg = { where: 'trading', asset, amount, gas: true };
+      out.push({ ...line, kind: 'gas', what: 'fee', words, more, legs: [{ ...took, amount: did }], fee: took });
+      continue;
+    }
+    if (one.with === 'reward' || one.with === 'airdrop') {
+      const [words, more] =
+        one.with === 'reward'
+          ? [`${asset} reward claimed`, 'From the exchange']
+          : back
+            ? [`${asset} airdrop received`, 'Given out before anybody could trade it']
+            : [`${asset} put into a new coin`, 'When the coin started'];
+      out.push({
+        ...line,
+        kind: back ? 'in' : 'out',
+        what: back ? 'deposit' : 'withdrawal',
+        words,
+        more,
+        legs: legs({ where: 'trading', asset, amount: did }),
+        fee: null,
+        // External: Hyperliquid counts it for nothing at that moment too, and all that it is worth later as what it made
+        ...(one.with === 'airdrop' && !isDollar(asset) ? { each: { asset, price: ZERO } } : {}),
+      });
+      continue;
+    }
+    out.push({
+      ...line,
+      kind: 'apart',
+      what: 'transfer',
+      words: besideWords(one.with, back, asset),
+      more:
+        one.with === 'vault' || one.with === 'sub_account' ? `${one.with === 'vault' ? 'Vault' : 'Sub-account'} ${short(one.place)}` : null,
       legs: legs({ where: 'trading', asset, amount: did }, { where: 'trading', asset, amount: -paid }),
       fee: paid === ZERO ? null : { where: 'trading', asset, amount: paid },
+      beside: one.with,
     });
   }
 

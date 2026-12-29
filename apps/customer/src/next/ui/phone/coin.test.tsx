@@ -2,11 +2,12 @@
 /** Phone coin trade card fails closed on stale ('old') and unknown stop/target guard reads. TEST figures. */
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { still } from '../../base/known.ts';
-import type { Market, Plug, Position, Quote } from '../../plug.ts';
+import type { Market, Plug, Position, Preview, Quote } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { CloseHalf } from '../columns/close-half.tsx';
 import { Mine } from './coin.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -84,4 +85,33 @@ it('fails closed on both unknown and old guard reads instead of showing "Set aut
     const shortFired = renderMine({ side: 'short', guardsRead, fired: { trigger: '91000', done: '0.2', left: '0.8' } });
     expect(shortFired.buttons[0], guardsRead).toBe('Auto-close fired');
   }
+});
+
+// Catches: "Close half" coming to the bar only once its size was read, so that "Close" moved away under the finger and the half was pressed instead (#19866).
+it('keeps the place of "Close half" while its size is not known, and opens nothing then', () => {
+  const go = vi.fn(),
+    box = document.createElement('div'),
+    root = createRoot(box);
+  const press = (size: string | null): string => {
+    const plug = partial<Plug>({
+      positions: still({ is: 'known', value: [partial<Position>({ market: 'BTC-PERP', size: '1' })], at: 0 }),
+      preview: () => partial<Preview>({ size }),
+    });
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <CloseHalf market="BTC-PERP" symbol="BTC" go={go} />
+        </HouseIs.Provider>,
+      ),
+    );
+    const button = box.querySelector('button')!;
+    act(() => button.click());
+    return `${button.textContent}|${button.getAttribute('aria-disabled')}`;
+  };
+  expect(press(null)).toBe('Close halfreading…|true');
+  expect(press('0')).toBe('Close halftoo small|true');
+  expect(go).not.toHaveBeenCalled();
+  expect(press('0.5')).toBe('Close half0.5 BTC|null');
+  expect(go).toHaveBeenCalledExactlyOnceWith({ k: 'sure', draft: { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market' } });
+  act(() => root.unmount());
 });

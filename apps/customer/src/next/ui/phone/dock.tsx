@@ -177,7 +177,7 @@ export function Dock({
           </div>
         ) : null}
         {way.is ? createElement(way.is, { plug, open, under, covered, here, room, visit, line, field, veil, list, up, suggestion }) : null}
-        <label className="say" onPointerDown={Finds.near}>
+        <label className="say" data-goes="search" onPointerDown={Finds.near}>
           <Sign of="find" />
           <span className="type">
             <input
@@ -233,6 +233,7 @@ export function Dock({
               key={r}
               type="button"
               aria-current={r === room ? 'page' : undefined}
+              data-goes={r === room ? undefined : r}
               style={{ '--i': i } as CSSProperties}
               onPointerEnter={near ? () => near(r) : undefined}
               onPointerDown={near ? () => near(r) : undefined}

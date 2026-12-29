@@ -2,13 +2,15 @@ import { dayIn } from '../../base/day.ts';
 import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { useFirst } from '../first/entry.ts';
 import { useScenario, cashThere, exitWord } from '../first/scenario.tsx';
-import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
+import { FirstHome, useCopiedAt, useReading } from '../first/reading.tsx';
 import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
 import { memo, useContext, useEffect, useMemo, useState, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { heldOnly } from '../../base/if-moved.ts';
+import { opens } from '../../base/opens.ts';
 import { leadsAtOnce } from '../../base/press.ts';
+import { limitAsked } from '../../base/day-limit.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { coverOf } from '../../base/cover.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
@@ -17,7 +19,7 @@ import type { Line } from '../../plug/lines.ts';
 import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, useRoomCard, type PushOfferState } from '../columns/one-line.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
-import { asSeen, useLastTrades } from '../columns/last-trades.ts';
+import { asSeen, useLastVisit } from '../columns/last-trades.ts';
 import { TINY, countedIn, inCents, madeInCents } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
@@ -69,6 +71,7 @@ import { hasTrades, told, useSince } from './since.ts';
 import { Small, SmallOf } from './small.tsx';
 import { brief, type RoomProps } from './stage-keys.ts';
 import { Guard } from '../columns/guard.tsx';
+import { byItsStop } from '../columns/trade-line.ts';
 import { later, Waits } from '../columns/later.tsx';
 import { Tiles } from './tiles.tsx';
 import { shadeOf, useLook } from './tone.ts';
@@ -119,6 +122,7 @@ export const Item = ({
       className={`item ${className}`}
       title={title}
       aria-pressed={chosen}
+      data-goes={opens(to)}
       {...(to ? leadsAtOnce(() => open('', to)) : { onClick: press })}
     >
       {children}
@@ -179,8 +183,10 @@ function GlassBody({
   const [own, { h: room }] = useSize<HTMLDivElement>('observed', 'own');
   const scenario = useScenario();
   const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own';
-  const lastTrades = useLastTrades(),
-    last = reading ? null : lastTrades,
+  const lastVisit = useLastVisit(),
+    /** Also where nothing was open at the last visit: what stands under the trades is then known just as well (#19886). */
+    before = reading ? null : lastVisit,
+    last = before?.all.length ? before : null,
     expected = useExpected() || last !== null,
     unsure = useUnsure(plug);
   const has = known(seenOf(plug).holdings.read()),
@@ -199,7 +205,7 @@ function GlassBody({
     { room: lineRoom, quiet: unsaid } = useLineRoom(plug, oneLine, { on: oneLineMode && laterId === null && !pushOffer.open, card: true }),
     /** A trade without its whole protection of which nothing was said last time: then no card stands here, and none is drawn while it is read again. */
     bare = unsaid && !!last?.all.some((p) => coverOf(p).is !== 'whole'),
-    next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug);
+    next = reading?.snapshot ? [] : soon(before ? asSeen(plug) : plug);
   // The next trade in the same coin has the same `id`: what was put off here is forgotten as soon as that sentence has left.
   useEffect(() => {
     if (laterId !== null && rawOneLine?.id !== laterId) setLaterId(null);
@@ -232,7 +238,7 @@ function GlassBody({
     above = 166 + 11 + 52 + 30 * (innerHeight > 1300 ? 10 : 5) + 11,
     quiet =
       waits ||
-      ((positions !== null || last !== null) && (rows < 5 || (innerWidth > 1020 && size.h >= above + 52 + 30 * rows + 11 + 52 + 3 * 30)));
+      ((positions !== null || before !== null) && (rows < 5 || (innerWidth > 1020 && size.h >= above + 52 + 30 * rows + 11 + 52 + 3 * 30)));
   // Keep every holding at its full height. Only use the remainder if the volume list
   // has room for its title and at least three rows, and isn't already on the right.
   const listFrame = 42 + 10;
@@ -256,7 +262,7 @@ function GlassBody({
         </Pane>
       ) : reading ? (
         <Pane className="hero" label="Account value" edge={20}>
-          <ReadLine />
+          <reading.parts.ReadLine />
           <Vial hideDollars />
         </Pane>
       ) : first.visible && !scenario ? (
@@ -327,8 +333,8 @@ function GlassBody({
                 <While />
                 {reading ? (
                   <Pane className="ft-ways" label="This account">
-                    <CostliestTenMinutes />
-                    <Tonight />
+                    <reading.parts.CostliestTenMinutes />
+                    <reading.parts.Tonight />
                   </Pane>
                 ) : null}
               </>
@@ -336,7 +342,7 @@ function GlassBody({
               <>
                 {reading ? (
                   <Pane className="ft-focus" label="What needs you">
-                    <Finding />
+                    <reading.parts.Finding />
                   </Pane>
                 ) : first.visible && !trades.length && !need.length ? (
                   <Pane label="Your money">
@@ -358,7 +364,7 @@ function GlassBody({
                 ) : null}
               </>
             )}
-            {!reading?.snapshot ? <Coming all={next} short={quiet} from={last?.from} /> : null}
+            {!reading?.snapshot ? <Coming all={next} short={quiet} from={before?.from} /> : null}
           </>
         )}
         {quiet && !(vast && few && reading) ? <Movers busy={vast} /> : null}
@@ -423,6 +429,7 @@ function GlassBody({
                 </span>
               }
               press={reading?.snapshot ? undefined : () => open('', { k: 'worth' })}
+              opens="worth"
             >
               {holdingsTitle}
             </Title>
@@ -481,7 +488,12 @@ const Vial = memo(function Vial({ hideDollars = false }: { hideDollars?: boolean
       </div>
       <div className="keys">
         {big.map((x) => (
-          <button key={x.id} type="button" {...leadsAtOnce(() => open('', x.id === 'USDC' ? { k: 'worth' } : { k: 'coin', id: x.id }))}>
+          <button
+            key={x.id}
+            type="button"
+            data-goes={x.id === 'USDC' ? 'worth' : `coin ${x.id}`}
+            {...leadsAtOnce(() => open('', x.id === 'USDC' ? { k: 'worth' } : { k: 'coin', id: x.id }))}
+          >
             <i style={{ background: shadeOf(x.id, all) }} />
             {x.name}
             <b>
@@ -588,7 +600,7 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => v
       return;
     }
     if (isOpen(line.press) && line.press.open === 'day-limit') {
-      house.finds.say(line.press.most ? `day limit ${line.press.most}` : 'day limit ');
+      house.finds.say(limitAsked(line.press));
     }
   };
   const sold = line.moment === 'sold',
@@ -770,6 +782,7 @@ function Coming({
       style={{ '--rows': all.length } as CSSProperties}
     >
       <Title
+        opens="next"
         press={() => open('', { k: 'next' })}
         more={<span className="dim">{from ?? (h && all.length > fit ? `the next ${fit} of ${all.length}` : 'by itself, from now')}</span>}
       >
@@ -805,6 +818,7 @@ export function While(): JSX.Element {
     open = useOpen(),
     { from, away, came, is, checking, blank, without, last, why, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
+    ended = useKnown(plug.trades),
     big = innerHeight > 1300,
     slim = innerWidth < 1300,
     t = is ? told(is, big ? 5 : 3) : null;
@@ -819,6 +833,7 @@ export function While(): JSX.Element {
   return (
     <Pane className="while" label="Since you left">
       <Title
+        opens={away ? 'away' : 'activity'}
         press={() => open('', away ? { k: 'away' } : { k: 'activity' })}
         more={
           is ? (
@@ -875,7 +890,7 @@ export function While(): JSX.Element {
             {did.map((e) => (
               <Item key={e.id} to={{ k: 'line', id: e.id }} className="soon">
                 <Face of={baseOf(plug, e.market!)} share={share(plug, e.market!)} />
-                <span className="name dim">{swapped(plug, e) ?? plain(e.words)}</span>
+                <span className="name dim">{swapped(plug, e) ?? byItsStop(e, ended, baseOf(plug, e.market!)) ?? plain(e.words)}</span>
                 <span className="n far">{when(e.at)}</span>
               </Item>
             ))}
@@ -1009,7 +1024,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
     </Item>
   );
 });
-/** One of the last visit (`useLastTrades`). It opens its coin and does nothing else. */
+/** One of the last visit (`useLastVisit`). It opens its coin and does nothing else. */
 function LastTrade({ p }: { p: Position }): JSX.Element {
   const plug = usePlug(),
     b = baseOf(plug, p.market);
@@ -1217,8 +1232,9 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
   return (
     <Pane className="movers" label={busy ? 'Traded most' : 'Moving most'}>
       <Title
+        opens="markets"
         press={() => open('', { k: 'markets' })}
-        more={<span className="dim">{busy ? 'in 24 hours' : '24 hours against a usual day'}</span>}
+        more={<span className="dim">{busy ? 'in 24 hours' : 'today against a usual day'}</span>}
       >
         {busy ? 'Traded most' : 'Moving most'}
       </Title>
