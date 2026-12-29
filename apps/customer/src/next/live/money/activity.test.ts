@@ -39,6 +39,38 @@ const sum = (all: readonly string[]) => str(sumOf(all.map((one) => dec(one)!)));
 const ask = (of: Parameters<typeof activityOf>[1], all: readonly Row[] = rows) => activityOf(all, of, 100, [], NOW);
 
 describe('the list of what happened', () => {
+  // Catches: warnings counted from just the visible page, or kept when a different reading replaces it.
+  it('counts a missing amount separately from unknown coin costs across pages', () => {
+    const all = ['SOL', null, 'ETH', 'SOL'].map((blind, i): Row => ({
+      ...rows[0]!,
+      id: String(i),
+      order: String(i),
+      group: 'trades',
+      effect: null,
+      sold: null,
+      blind,
+    }));
+    const first = activityOf(all, {}, 1, [], NOW);
+    const next = activityOf(all, {}, 3, ['Older lines'], NOW);
+    expect(first.lines).toHaveLength(1);
+    expect(first.sums.blind).toEqual(['SOL', 'ETH']);
+    expect(first.gaps).toEqual([
+      'What one line did to your total isn’t known, so the sums leave it out',
+      'What you made on the SOL, ETH you sold isn’t known: some of it wasn’t bought here. Only the fees are counted',
+    ]);
+    expect(next.sums).toBe(first.sums);
+    expect(next.gaps).toEqual(['Older lines', ...first.gaps]);
+    const current = activityOf(
+      all.map((row) => ({ ...row, effect: '0', blind: null })),
+      {},
+      1,
+      [],
+      NOW,
+    );
+    expect(current.gaps).toEqual([]);
+    expect(current.sums.blind).toBeUndefined();
+  });
+
   // Catches: a fill opening the other trade's result when both trades ended together.
   it('links each closing fill to its own trade', () => {
     const first = { ...trade, closingFillId: 'first' };
