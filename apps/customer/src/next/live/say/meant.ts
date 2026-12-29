@@ -137,7 +137,7 @@ const ONTO =
 const MORE = /\b(?:more|another|new|add\w*|extra|mehr|noch|neue\w*|weitere\w*|nach\w*|dazu)\b/;
 /** Words that point at something of their own, and at what stands on the screen. */
 const THEIRS =
-    /\b(?:my|mine|mein\w*|the (?:one|trade|position|coins?|winners?|losers?|long|short)|same|again|wieder|noch ?mals?|gleiche\w*|(?:d\w\w)?selbe\w*|last|letzte\w*|yesterday\w*|gestern\w*|\w+est|\w+ste[nmrs]?|previous|back in|back into|zuruck|more|mehr|add\w*|nach\w*|dazu|double|verdoppel\w*)\b/,
+    /\b(?:my|mine|mein\w*|(?:the|that|those|den|dem|der) (?:one|trade|position|coins?|winners?|losers?|long|short|andere\w*)|same|again|wieder|noch ?mals?|gleiche\w*|(?:d\w\w)?selbe\w*|last|letzte\w*|yesterday\w*|gestern\w*|\w+est|\w+ste[nmrs]?|previous|back in|back into|zuruck|more|mehr|add\w*|nach\w*|dazu|double|verdoppel\w*)\b/,
   POINTS = /\b(?:this|that|it|here|dies\w*|das|den|hier|davon|es)\b/;
 /** What a trade has made. */
 const GAINED = /\b(?:profits?|gains?|winnings|gewinn\w*|made|makes|earned|gemacht|verdient|eingebracht|abgeworfen)\b/;
@@ -211,6 +211,9 @@ export function factsOf(s: Seen, sentence: string, here: MarketId | null, volume
             all: cent(allOf(s)!),
             trading: cent(mine.money.equity),
             free: short(freeOf(s) ?? ZERO),
+            ...(mine.pos.length && mine.pos.every((p) => p.profit !== undefined)
+              ? { profit: cent(mine.pos.reduce<Amount>((sum, p) => sum + p.profit!, ZERO)) }
+              : {}),
             ...(held !== null ? { waiting: cent(held) } : {}),
           },
         }
@@ -445,7 +448,8 @@ function sized(r: Reading, o: SayOrder, v: Amount): void {
   const [t, ...others] = words.counted.filter((x) => x.means.includes(v)),
     from = sumOf(o.size!)!.of;
   if (!t && !part && from.length === 1 && FRACTIONS.some(([re, is]) => re.test(words.said) && is.split(' ').some((x) => parse(x) === v)))
-    ask(how);
+    // "Half of one" is half a piece.
+    if (!(o.size_is === 'units' && v < ONE && /\b(?:of (?:one|a|an)|vo[nm] (?:einem|einer))\b/.test(words.said))) ask(how);
   // A sum of the account is no amount they named, unless they speak of what they have.
   if (!SAME.test(words.said) && !from.some((x) => told(r, x)) && !gained(r, v)) ask(how);
   if (!t || others.length || !o.size_is || part || t.of === 'percent') return part || t?.of !== 'percent' ? undefined : ask(how);
@@ -529,7 +533,8 @@ function things(r: Reading, o: SayOrder): readonly Named[] {
       ask(`“${said}” can’t be traded here.`),
   );
 }
-const nameOf = (r: Reading, id: MarketId): string => namesOf(r.s.all).find((n) => n.perp?.id === id || n.coin?.id === id)?.name ?? id;
+const nameOfMarket = (s: Seen, id: MarketId): string => namesOf(s.all).find((n) => n.perp?.id === id || n.coin?.id === id)?.name ?? id;
+const nameOf = (r: Reading, id: MarketId): string => nameOfMarket(r.s, id);
 
 /** What a stop or a target comes to, as our own reader takes it. */
 function level(
@@ -1521,7 +1526,21 @@ export function heardOf(
         o.do === 'close' && o.size_is === '% of it' && o.size === '100' && !words.figures.has(HUNDRED)
           ? { ...o, size: undefined, size_is: undefined }
           : o,
-      ),
+      )
+      // "Buy link, then sell those if it gets to 9": the target of coins that only this sentence buys is an order to sell them.
+      .map((o, i, list): SayOrder => {
+        const name = o.markets?.length === 1 ? o.markets[0]! : null,
+          coin = namesOf(s.all).find((n) => n.name === name)?.coin;
+        return o.do === 'protect' &&
+          coin &&
+          o.stop === undefined &&
+          /^[\d.]+$/.test(o.target ?? '') &&
+          !s.mine.coins.some((c) => c.market === coin.id) &&
+          !s.mine.pos.some((p) => nameOfMarket(s, p.market) === name) &&
+          list.slice(0, i).some((x) => x.do === 'open' && x.what === 'coin' && x.markets?.includes(name!))
+          ? { do: 'close', markets: [name!], what: 'coin', limit: o.target }
+          : o;
+      }),
     r: Reading = {
       s,
       facts,

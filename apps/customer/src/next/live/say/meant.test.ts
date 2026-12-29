@@ -875,3 +875,38 @@ it('takes a figure as it was written, and the size or the own money of the trade
   const facts = factsOf(SEEN, 'wie viel hebel geht bei bitcoin', null, new Map());
   expect(facts.markets.flatMap((m) => (m.most ? [`${m.market} ${m.most}`] : []))).toEqual(['BTC 40']);
 });
+
+// Catches: a question about something that the sentence or the account did say.
+it('does not ask for what was said in other words', () => {
+  // The one short they have, without its name.
+  const short: Seen = { ...SEEN, mine: { ...SEEN.mine, pos: [{ ...SEEN.mine.pos[0]!, dir: -1 }] } },
+    said = (s: Seen, text: string, ...orders: SayOrder[]) => {
+      const h = heardOf(s, factsOf(s, text, null, new Map()), text, null, read(...orders));
+      return h.is === 'orders' ? h.orders.map((o) => o.line) : h.is;
+    };
+  expect(
+    said(short, 'put another hundred on that short i have got running', buy({ side: 'short', size: '100', size_is: 'position' })),
+  ).toEqual(['short ETH-PERP $100']);
+  const btc = (more: Partial<SayOrder>): SayOrder => buy({ markets: ['BTC'], side: 'short', ...more });
+  expect(
+    lines('can you short bitcoin for me, half of one, twenty times leverage', btc({ size: '0.5', size_is: 'units', leverage: '20' })),
+  ).toEqual(['short exactly 0.5 BTC-PERP 20x']);
+  expect(lines('short half my money on bitcoin', btc({ size: '0.5', size_is: 'units' }))).toBe('ask');
+  expect(
+    lines(
+      'bitcoin short mit zweihundertfuffzig dollar eigenem geld hebel zwei',
+      btc({ size: '250', size_is: 'margin', own: 'eigenem geld', leverage: '2' }),
+    ),
+  ).toEqual(['short BTC-PERP $500 2x']);
+  expect(wordsOf('short tessler').names('Tesla') && !wordsOf('short tessler').names('Tether')).toBe(true);
+  // The coins that the sentence itself buys are sold at a price, and not looked for in the account.
+  const none: Seen = { ...SEEN, mine: { ...SEEN.mine, coins: [] } };
+  expect(
+    said(
+      none,
+      'buy 500 worth of link coins now, then sell those again if link gets to 9',
+      buy({ markets: ['LINK'], what: 'coin', size: '500', size_is: 'position' }),
+      { do: 'protect', markets: ['LINK'], what: 'coin', target: '9' },
+    ),
+  ).toEqual(['buy LINK-USDC $500', 'sell LINK-USDC at 9']);
+});

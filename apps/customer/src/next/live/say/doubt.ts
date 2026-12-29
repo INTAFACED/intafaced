@@ -39,7 +39,7 @@ const LONG = /\blong\w*\b/,
   SELLS = /\b(?:sell\w*|sold|verkauf\w*|close\w*|dump\w*)\b/,
   /** Something of the kind is named to be left alone, or picked out of all. */
   PICKED =
-    /\b(?:plus|minus|green|red|grun\w*|rot\w*|win\w*|los\w*|gewinn\w*|verl\w*|profit\w*|crypto\w*|krypto\w*|stocks?|shares?|aktien\w*|metals?|metall\w*|with|mit|that|die|over|under|uber|unter|except|but|ausser|bis auf|not|nicht)\b/;
+    /\b(?:plus|minus|green|red|grun\w*|rot\w*|win\w*|los\w*|gewinn\w*|verl\w*|profit\w*|crypto\w*|krypto\w*|stocks?|shares?|aktien\w*|metals?|metall\w*|with|mit|that|die|over|under|uber|unter|except|but|ausser|bis auf|not|nicht|alt\w*|old\w*|neu\w*|new\w*|first|last|erst\w*|letzt\w*|big\w*|small\w*|gro(?:ss|ß)\w*|klein\w*|one of|eine[nmrs]? (?:von|der|meiner))\b/;
 
 export interface Doubt {
   readonly say: string;

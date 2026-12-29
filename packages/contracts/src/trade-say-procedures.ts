@@ -31,8 +31,8 @@ export const sayFactsSchema = z.object({
   /** The market they are looking at. */
   here: name.optional(),
   now: moment.optional(),
-  /** `all`: everything they have, their coins too. `trading`: the trading account alone. Absent: it couldn't be read. */
-  money: z.object({ all: figure, trading: figure, free: figure, waiting: figure.optional() }).optional(),
+  /** `all`: everything they have, their coins too. `trading`: the trading account alone. `profit`: of all open trades. Absent: it couldn't be read. */
+  money: z.object({ all: figure, trading: figure, free: figure, waiting: figure.optional(), profit: figure.optional() }).optional(),
   trades: z
     .array(
       z.object({

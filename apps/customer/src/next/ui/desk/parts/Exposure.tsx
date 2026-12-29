@@ -12,7 +12,7 @@ export function Exposure({ draft: d, preview: v, id, busy }: { draft: Draft | nu
     m = useMarket(id),
     orders = useFeed(p.orders),
     positions = useFeed(p.positions),
-    { review, popup } = useShell();
+    { go, popup } = useShell();
   const session = newYork(useNow(30000));
   const stock = m?.group === 'stock',
     known = stock && usListed.has(m.base) && !!session.next;
@@ -64,14 +64,14 @@ export function Exposure({ draft: d, preview: v, id, busy }: { draft: Draft | nu
           <button
             type="button"
             disabled={busy}
-            className="dangerAction"
+            className="minor"
             onClick={() => {
-              // A cancellation gets a separate ordinary review. Never send the addition with it.
+              // Nobody asked to cancel them: this shows them, and each has its own way out there.
               popup(null);
-              review({ do: 'cancel', orders: pending.map((o) => o.id) });
+              go('activity', undefined, 'next');
             }}
           >
-            Cancel those
+            See those
           </button>
         </>
       )}

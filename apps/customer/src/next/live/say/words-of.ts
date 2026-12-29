@@ -220,7 +220,7 @@ export const asWritten = (name: string): RegExp => new RegExp(`${name.replace(/[
 /** `names` are those of the markets that have a figure in them, such as S&P 500: there it is no figure. */
 export function wordsOf(written: string, names: readonly string[] = []): Words {
   const text = written
-    .replace(/\bfuffz(?=ig|ehn)/gi, 'fünfz')
+    .replace(/fuffz(?=ig|ehn)/gi, 'fünfz')
     // "48 komma 5k".
     .replace(/(\d) (?:komma|punkt|point) (?=\d)/gi, '$1.')
     // "54tausend".
@@ -269,6 +269,8 @@ export function wordsOf(written: string, names: readonly string[] = []): Words {
           (n.length > 2 && w.startsWith(n)) ||
           (n.length > 3 && w.includes(n)) ||
           (n.length > 3 && w.length > 3 && sound(w) === sound(n)) ||
+          // "Tessler", "solaner".
+          (n.length > 3 && n.endsWith('a') && w.length > 4 && sound(w.replace(/er$/, 'a')) === sound(n)) ||
           // "Pallentier", "pal and tier", "naß deck".
           (n.length > 5 && w.length > 6 && apart(sound(w), sound(n), 1) <= 1) ||
           (most > 0 && w.length > 2 && apart(w, n, most) <= most),

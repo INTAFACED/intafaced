@@ -84,7 +84,7 @@ export function accountOf(facts: SayFacts): string {
     ...(facts.now ? [`NOW: ${on(facts.now)}`] : []),
     `PRICES: ${facts.markets.flatMap((m) => (m.price ? [`${m.market} ${m.price}${m.most ? ` (highest leverage ${m.most}x)` : ''}`] : [])).join(', ')}`,
     money
-      ? `MONEY in dollars: ${line([`everything they have ${money.all}`, `trading account without the coins ${money.trading}`, `free money ${money.free}`, money.waiting && `held back by waiting orders ${money.waiting}`])}`
+      ? `MONEY in dollars: ${line([`everything they have ${money.all}`, `trading account without the coins ${money.trading}`, `free money ${money.free}`, money.waiting && `held back by waiting orders ${money.waiting}`, money.profit && `profit of all open trades together ${money.profit}`])}`
       : 'MONEY: could not be read',
     list('OPEN TRADES, oldest first', facts.trades, (t) =>
       line([
