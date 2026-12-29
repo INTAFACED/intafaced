@@ -1,0 +1,9 @@
+await t.go('/trade'); await page.waitForTimeout(3000);
+await page.getByText('Bitcoin',{exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(3000);
+const i = page.locator('input[placeholder="0"], input[aria-label="0"]').filter({visible:true}).first(); await i.click(); await i.pressSequentially('4000',{delay:50}); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/Allow trading/}).filter({visible:true}).last().click({timeout:10000}).catch(e=>print('allow: none')); await page.waitForTimeout(8000);
+await page.getByRole('button',{name:/^Review/}).filter({visible:true}).last().click(); await page.waitForTimeout(4000);
+const b = page.getByRole('button',{name:/Hold to buy/}).filter({visible:true}).last(); const bb = await b.boundingBox();
+await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(8000);
+await t.snap('bought'); print((await page.locator('body').innerText()).slice(-300));
