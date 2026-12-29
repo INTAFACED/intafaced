@@ -18,6 +18,47 @@ export function clockHolds(of: readonly Trade[], k: number, w: number): boolean 
   return of.every((t) => (end += APART + onClock(t, k)) <= w);
 }
 
+/** So much room a coin needs beyond the end of a block, or across the line from it. */
+const BESIDE = FACE + 6;
+/** What is around the blocks of a wide day, from the top of the day to its foot. */
+export const AROUND = 60;
+/**
+ * The one scale of all days, and how far down the line lies on which nothing was won and nothing lost, 0 to 1.
+ * `won`, `lost`: the roots of the largest win and the largest loss. `words`: how much of a day's height isn't for amounts.
+ * Clocks have coins too. Where all trades of a day fit side by side, these stand across the line from their blocks; where they don't, beyond
+ * the ends. So the line moves until both have room, and only where that isn't enough do all amounts stand smaller.
+ */
+export function scaleOf(
+  days: readonly (readonly Trade[])[],
+  { wide, tall, words, won, lost, clock }: { wide: number; tall: number; words: number; won: number; lost: number; clock: boolean },
+): { k: number; zero: number } {
+  const zero = won / (won + lost),
+    h = tall - AROUND,
+    /** What has to fit above the line and under it: a block of this root, and so many px beyond it. */
+    above: [number, number][] = [[won, 0]],
+    under: [number, number][] = [[lost, 0]];
+  let c = Math.min(Math.max(12, tall - words) / 1.25 / (won + lost), (wide * 0.22) / Math.max(won, lost));
+  if (!clock) return { k: c ** 2, zero };
+  const tops = days.map((of) => {
+    const vs = of.map((t) => Number(t.result)),
+      wins = vs.filter((v) => v >= 0),
+      losses = vs.filter((v) => v < 0);
+    return { of, won: wins.length ? Math.sqrt(Math.max(...wins)) : null, lost: losses.length ? Math.sqrt(-Math.min(...losses)) : null };
+  });
+  // On a smaller scale another day may fit side by side, and its coins change place. So it is asked again, until no amount gets smaller.
+  for (let was = Infinity; c < was;) {
+    was = c;
+    for (const d of tops) {
+      const full = clockHolds(d.of, c ** 2, wide - 24);
+      if (d.won !== null) (full ? under : above).push([full ? 0 : d.won, BESIDE]);
+      if (d.lost !== null) (full ? above : under).push([full ? 0 : d.lost, BESIDE]);
+    }
+    for (const [a, x] of above) for (const [u, y] of under) if (a + u) c = Math.min(c, (h - x - y) / 1.25 / (a + u));
+  }
+  const need = (side: readonly [number, number][]): number => Math.max(...side.map(([root, px]) => root * c * 1.25 + px));
+  return { k: c ** 2, zero: Math.max(need(above), Math.min(h - need(under), zero * h)) / h };
+}
+
 /** `mid`: its time, where its coin belongs. `front`: the higher, the further in front. */
 export interface Mark {
   won: boolean;
