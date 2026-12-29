@@ -1,7 +1,11 @@
-await page.getByRole('button',{name:'Close'}).first().click().catch(e=>print('noclose'));
-await page.getByText('Markets',{exact:true}).first().click();
-await page.waitForTimeout(5000);
+await page.getByRole('tab',{name:'Markets'}).click();
+await page.waitForTimeout(6000);
 print(page.url());
 const a = await page.locator('body').innerText();
-print(a.slice(0,2200));
-print(await t.snap('g-markets2'));
+print(a.slice(0,2000));
+print(await t.snap('g-markets3'));
+await page.waitForTimeout(15000);
+const b = await page.locator('body').innerText();
+const A=a.split('\n'), B=b.split('\n'); let d=0; const ex=[];
+for (let i=0;i<Math.min(A.length,B.length);i++) if (A[i]!==B[i]) { d++; if (ex.length<20) ex.push(`${A[i]} -> ${B[i]}`); }
+print('lines', A.length, B.length, 'changed', d, ex);
