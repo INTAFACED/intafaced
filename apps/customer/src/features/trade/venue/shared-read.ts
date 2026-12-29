@@ -500,8 +500,25 @@ const RECORD_AFTER_MS = 500;
 const RECORD_GAP_MS = 10_000;
 const recordAsks = new Map<string, { readonly timer: ReturnType<typeof setTimeout> | undefined; readonly at: number }>();
 
-const fillIds = (data: unknown): readonly unknown[] =>
-  plain(data) && Array.isArray(data.value) ? data.value.map((row) => (plain(row) ? row.fillId : undefined)) : [];
+const rowsOf = (data: unknown): readonly unknown[] => (plain(data) && Array.isArray(data.value) ? data.value : []);
+const fillIdOf = (row: unknown): unknown => (plain(row) ? row.fillId : undefined);
+const sameFill = (a: unknown, b: unknown): boolean => a === b || fillIdOf(a) === fillIdOf(b);
+
+/** Whether `now` names a fill that `before` doesn't, wherever it stands. An account can have thousands: only the rows between the common top and end are looked up. */
+function bringsFill(before: readonly unknown[], now: readonly unknown[]): boolean {
+  if (before === now) return false;
+  let top = 0;
+  while (top < now.length && top < before.length && sameFill(before[top], now[top])) top += 1;
+  let end = now.length;
+  const gone = before.length - now.length;
+  while (end > top && end + gone > 0 && sameFill(before[end + gone - 1], now[end - 1])) end -= 1;
+  if (end === top) return false;
+  const fresh = new Set<unknown>();
+  for (let at = top; at < end; at += 1) fresh.add(fillIdOf(now[at]));
+  fresh.delete(undefined);
+  for (let at = 0; at < before.length && fresh.size > 0; at += 1) fresh.delete(fillIdOf(before[at]));
+  return fresh.size > 0;
+}
 
 /**
  * A new fill changes what the account made, and that also needs the exchange's own record, which is dear and otherwise read once a minute. Until it was
@@ -509,8 +526,7 @@ const fillIds = (data: unknown): readonly unknown[] =>
  */
 function askRecordAfterFill(key: string, before: unknown, now: unknown) {
   if (!key.startsWith('f:') || before === null || now === null) return;
-  const known = new Set(fillIds(before));
-  if (!fillIds(now).some((id) => id !== undefined && !known.has(id))) return;
+  if (before === now || !bringsFill(rowsOf(before), rowsOf(now))) return;
   const owner = key.split(':')[1]?.toLowerCase();
   const last = owner ? recordAsks.get(owner) : undefined;
   if (!owner || last?.timer !== undefined) return;
