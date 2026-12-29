@@ -139,6 +139,16 @@ function stripContractsSource(id, code, options = {}) {
     for (const prop of arg.properties) {
       const key = propKeyName(prop);
       if (key === null) continue;
+      if (key === 'output' && prop.value && hasTopLevelCall(prop.value) && !hasTopLevelAwait(prop.value)) {
+        const expr = code.slice(prop.value.start, prop.value.end);
+        edits.push({
+          start: prop.start,
+          end: prop.end,
+          text: `get output() { const __v = (${expr}); Object.defineProperty(this, 'output', { value: __v, enumerable: true, configurable: true }); return __v; }`,
+          order: 1,
+        });
+        continue;
+      }
       if (!STRIPPED_METADATA.has(key) && !(stripInput && key === 'input')) continue;
       edits.push({ start: prop.start, end: endWithTrailingComma(code, prop.end), text: '', order: 1 });
     }
