@@ -1,9 +1,11 @@
-await t.go('/trade/futures').catch(e=>print(e.message));
-for (const q of ['How much am I likely to earn this week?','How much could I potentially earn this week?','How much might I realistically make this week?','Can I end up profitable this week?','What are my likely fees this week?','What did I earn this week?','Could you tell me what I made this week?','Will you tell me how much I made this week?','How much did I pay in fees this week?','How much would a trade cost me?','How much can I lose?','How much might I realistically lose?','How much can my ETH lose?','my week','Can I trade today?']) {
-  const a = await t.ask(q).catch(e=>'ERR '+e.message);
-  print(q, ' => ', a.slice(0,220));
-  if (q==='How much am I likely to earn this week?') await t.snap('desk-likely');
-  if (q==='What did I earn this week?') await t.snap('desk-past');
-  if (q==='How much can my ETH lose?') await t.snap('desk-eth-lose');
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-}
+await t.go('/').catch(e=>print(e.message));
+const qs=['How much am I likely to earn this week?','How much could I potentially earn this week?','How much might I realistically make this week?','Can I end up profitable this week?','What are my likely fees this week?','What did I earn this week?','Could you tell me what I made this week?','Will you tell me how much I made this week?','How much did I pay in fees this week?','How much might I realistically lose?','How much can my ETH lose?','my week','Can I trade today?'];
+const run = async (tt, tag) => { for (const q of qs) {
+  const a = await tt.ask(q).catch(e=>'ERR '+e.message);
+  print(tag, q, ' => ', a.slice(0,200));
+  if (q==='How much am I likely to earn this week?') await tt.snap(tag+'-likely');
+  if (q==='What did I earn this week?') await tt.snap(tag+'-past');
+  await tt.page.keyboard.press('Escape'); await tt.page.keyboard.press('Escape');
+}};
+await run(t,'laptop-home');
+const p = await home('phone'); await run(p,'phone');
