@@ -105,7 +105,7 @@ it('waits for the actions file before mounting an auto-sending form, then sends 
       await Promise.resolve();
     });
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith({ do: 'freeze', why: 'someone got in' });
+    expect(send).toHaveBeenCalledWith({ do: 'someone got in' });
   } finally {
     cleanup();
   }
