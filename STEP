@@ -1,0 +1,16 @@
+const origin = new URL(page.url()).origin;
+for (const size of ['laptop','phone']) {
+  const ctx = await page.context().browser().newContext(size==='laptop'?{viewport:{width:1440,height:900}}:{viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3});
+  const p = await ctx.newPage(); const seen = []; const errs=[]; const t0 = Date.now();
+  p.on('request', r => { const u = new URL(r.url()); if (/tickers|together/.test(u.pathname)) seen.push(`${Date.now()-t0}ms ${u.pathname}${/together/.test(u.pathname)?decodeURIComponent(u.search).slice(0,300):u.search}`); });
+  p.on('pageerror', e => errs.push(String(e).slice(0,200)));
+  await p.goto(origin + '/'); await p.waitForTimeout(5000);
+  const text = async () => (await p.locator('body').innerText()).replace(/\s+/g,' ');
+  const a = await text();
+  await p.screenshot({ path: `/tmp/look19990/gh/visitor-${size}.png` });
+  print(size, 'url', new URL(p.url()).pathname, 'first5s', seen.slice(), 'TEXT', a.slice(0,500));
+  await p.waitForTimeout(40000);
+  const b = await text();
+  print(size, 'after45s', seen, 'changed', a!==b, 'old?', /\bold\b|stale|delayed/i.test(b), 'errs', errs);
+  await ctx.close();
+}
