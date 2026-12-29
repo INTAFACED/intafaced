@@ -1,7 +1,5 @@
-globalThis.seenReq = {};
-page.on('response', r => { const u = new URL(r.url()); const k = r.request().method() + ' ' + u.host + u.pathname.replace(/0x[0-9a-fA-F]{8,}/g, '0x…'); globalThis.seenReq[k] = (globalThis.seenReq[k] ?? 0) + 1; });
-await page.waitForTimeout(32000);
-const m = page.getByLabel('Month by month').first();
-print('month:', (await m.innerText().catch(e => 'none')).replace(/\s+/g, ' ').slice(0, 700));
-print('wallet:', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
-print(JSON.stringify(globalThis.seenReq));
+await page.getByRole('button', { name: /Somebody new/ }).first().click();
+await page.waitForTimeout(1200);
+const dump = async (w) => print(w, JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('input,textarea,[role=dialog] button,form button,dialog button')].filter(e => e.offsetParent).map(e => [e.tagName, e.type, e.getAttribute('aria-label') || e.labels?.[0]?.innerText || e.placeholder || '', (e.innerText || '').replace(/\s+/g, ' ').slice(0, 60), e.disabled]))));
+await dump('open');
+await t.snap('send-open');
