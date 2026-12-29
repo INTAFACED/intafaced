@@ -184,6 +184,9 @@ export default function last(frame: Frame): void {
     mark.append(lit);
     shade.append(mark);
     aim = { name: at[4], who: frame.who, x, y, mark };
+    // Speculatively preload a phone room chunk on pointerdown so it downloads before pointerup.
+    const roomMatch = /^(markets|money|activity)\b/.exec(at[4]);
+    if (roomMatch) frame.preloadRoom?.(roomMatch[1]!);
     return true;
   };
   /** The finger is up. Now the real control does it, once, as soon as it stands there and nothing lies over it. */
@@ -266,6 +269,8 @@ export default function last(frame: Frame): void {
     } else if (type === 'wheel' && real()) touch();
     else if (aim && its && held) {
       if (type === 'pointerup') {
+        const roomMatch = /^(markets|money|activity)\b/.exec(aim.name);
+        if (roomMatch && !real()) window.__ifcIntent = { room: roomMatch[1] as 'markets' | 'money' | 'activity', at: performance.now() };
         const root = document.getElementById('root');
         if (root) comes.observe(root, CHANGES);
         carry();
@@ -316,6 +321,8 @@ export default function last(frame: Frame): void {
       () => {
         // Meanwhile the desk may have come, or it isn't theirs to see any more. The app's own words may stand in front of the frame already (`first.ts`).
         if (frame.over || up || host.matches('.behind') || frame.who !== who || stale()) return;
+        const earlyRoom = window.__ifcIntent?.room;
+        if (earlyRoom && earlyRoom !== 'home' && earlyRoom !== 'search') return;
         up = now.image;
         up.draggable = false;
         // From here on a press on an old figure goes to the picture. One that is quick is here before the empty frame is drawn, and lies over that too.

@@ -1,5 +1,8 @@
+import { batch, batchRun, LEAF_DEPTH, scheduleBatch } from '../../shared/batch';
 import { share } from '../../shared/same-answer';
 import type { Known, Live, Time } from '../plug';
+
+export { batch };
 
 /** Something that has a value now and says when it changes. `read` returns the same object until then. */
 export interface Store<T> {
@@ -25,6 +28,11 @@ function stillSay({ ones, said }: Sources): boolean {
 }
 /** For the `read` of each value that is worked out: the sources below it, and what they said when it came out as `seen`. Null: that isn't known. */
 const restsOn = new WeakMap<() => unknown, (seen: unknown) => Sources | null>();
+/** Topological depth of each derived store's `read` function (base stores = 0). */
+const nodeDepth = new WeakMap<() => unknown, number>();
+/** Marks `derive`'s internal `changed` callbacks so they schedule at their topological depth rather than leaf depth. */
+const deriveListeners = new WeakSet<() => void>();
+const deriveWatchers = new WeakSet<() => void>();
 /**
  * The sources below all of these. A figure of the account rests on a few of them along hundreds of ways, and at each new price every way was walked to
  * see whether anything had changed. Now each source is asked once. Null: one of them changed in between, so only the whole way can tell.
@@ -70,6 +78,7 @@ export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
   let made: { value: T; from: Map<Store<unknown>, unknown>; sources: Sources | null } | null = null;
   /** The value changed and its watchers haven't heard yet: somebody else can read it first, so `made` can't tell. */
   let owed = false;
+  let myDepth = 1;
   const watchers = new Set<() => void>();
   const links = new Map<Store<unknown>, () => void>();
 
@@ -94,10 +103,17 @@ export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
       }
     }
     const from = new Map<Store<unknown>, unknown>();
+    let maxParent = 0;
     const value = work((one) => {
-      if (!from.has(one)) from.set(one, one.read());
+      if (!from.has(one)) {
+        const d = nodeDepth.get(one.read) ?? 0;
+        if (d > maxParent) maxParent = d;
+        from.set(one, one.read());
+      }
       return from.get(one) as ReturnType<typeof one.read>;
     });
+    myDepth = maxParent + 1;
+    nodeDepth.set(read, myDepth);
     const next = made ? (share(made.value, value) as T) : value;
     owed ||= made !== null && next !== made.value;
     made = { value: next, from, sources: sourcesOf(from) };
@@ -114,7 +130,7 @@ export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
         unlink();
       }
   };
-  const changed = () => {
+  const flush = () => {
     if (watchers.size === 0) return;
     const left = stands();
     if (left > 0) {
@@ -127,15 +143,26 @@ export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
     read();
     if (!owed) return;
     owed = false;
-    for (const watcher of watchers) watcher();
+    for (const watcher of watchers) {
+      if (deriveWatchers.has(watcher)) watcher();
+      else scheduleBatch(LEAF_DEPTH, watcher);
+    }
   };
+  const changed = () => {
+    if (watchers.size === 0) return;
+    batchRun(myDepth, flush);
+  };
+  deriveListeners.add(changed);
 
   // one with a pace of its own can say something else than its sources, so whoever stands on it asks it itself
   if (!pace) restsOn.set(read, (seen) => (made && made.value === seen ? made.sources : null));
   return {
     read,
     watch(onChange) {
-      const own = () => onChange();
+      const own = () => {
+        if (watchers.has(own)) onChange();
+      };
+      if (deriveListeners.has(onChange)) deriveWatchers.add(own);
       watchers.add(own);
       if (watchers.size === 1) {
         read();

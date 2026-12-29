@@ -38,6 +38,8 @@ interface Given {
   version?: string | undefined;
   /** Whoever the head script asked. It tells who this is as soon as the server has said so, unless the app asked first (`Frame.tell`). */
   asked: Told | undefined;
+  /** Lazy phone room chunks for 0 ms speculative preload when a dock tab is tapped before the app boots. */
+  roomFiles?: Readonly<Record<string, readonly string[]>> | undefined;
 }
 /**
  * A real page that isn't whole after this long is seen as it is. Behind the words of Home the frame does no harm, however long a machine without a graphics
@@ -96,7 +98,7 @@ const drawn = (glass: HTMLCanvasElement, go: () => void): void => {
 };
 
 /** True when it asks for the letters of that page itself. */
-export default function first({ page: is = 'desk', sheets, letters, rest, last, version, asked }: Given): boolean {
+export default function first({ page: is = 'desk', sheets, letters, rest, last, version, asked, roomFiles }: Given): boolean {
   const inRoom = (): number => roomAt(location.pathname.replace(/(.)\/+$/, '$1')),
     room = is === 'desk' ? -1 : inRoom();
   // Another address of theirs opens something of its own.
@@ -128,6 +130,18 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
           h('script', { type: 'module', crossorigin: 'anonymous', src: src!, fetchpriority: src === last ? 'high' : '' }),
         );
       files.add(src);
+    },
+    preloaded = new Set<string>(),
+    preloadRoom = (name: string): void => {
+      for (const href of roomFiles?.[name] ?? []) {
+        if (preloaded.has(href)) continue;
+        preloaded.add(href);
+        document.head.append(
+          href.endsWith('.js')
+            ? h('link', { rel: 'modulepreload', crossorigin: 'anonymous', href, fetchpriority: 'high' })
+            : h('link', { rel: 'preload', as: 'style', crossorigin: 'anonymous', href }),
+        );
+      }
     },
     more = (): void => load(rest),
     // The app's own start keeps the page busy for a good while. A picture that is ready before stands there as soon as the server has said who this is.
@@ -184,6 +198,7 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
     film,
     rest,
     place,
+    preloadRoom,
     area: { w: 0, h: 0 },
     drawn: '',
     size,
@@ -282,8 +297,49 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
   window.__ifcFrame = frame;
   // Nobody can listen for a key or a finger before this script does.
   for (const what of ['keydown', 'keyup']) addEventListener(what, (e) => frame.key?.(e as KeyboardEvent), true);
-  for (const what of ['pointerdown', 'pointerup', 'pointercancel'])
-    addEventListener(what, (e) => (frame.finger = what === 'pointerdown' ? (e as PointerEvent).pointerId : undefined), true);
+  // Capture 0 ms phone dock/search taps on the static shell before last.js or React even load.
+  let earlyTap: { id: number; room: 'home' | 'markets' | 'money' | 'activity' | 'search'; x: number; y: number } | null = null;
+  const hitRoom = (x: number, y: number): 'home' | 'markets' | 'money' | 'activity' | 'search' | null => {
+    for (const el of shade.querySelectorAll<HTMLElement>('[data-room]')) {
+      const b = el.getBoundingClientRect();
+      if (b.width > 0 && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) {
+        const r = el.dataset['room'];
+        if (r === 'home' || r === 'markets' || r === 'money' || r === 'activity' || r === 'search') return r;
+      }
+    }
+    return null;
+  };
+  const onPointer = (e: Event): void => {
+    const pe = e as PointerEvent;
+    if (e.type === 'pointerdown') {
+      if (is === 'phone' && !frame.over && !frame.shown && !pe.button && !document.getElementById('root')?.firstElementChild) {
+        const hit = hitRoom(pe.clientX, pe.clientY);
+        if (hit) {
+          earlyTap = { id: pe.pointerId, room: hit, x: pe.clientX, y: pe.clientY };
+          for (const p of shade.querySelectorAll('nav p[data-room]')) p.classList.toggle('on', p.getAttribute('data-room') === hit);
+          preloadRoom(hit);
+          return;
+        }
+      }
+      frame.finger = pe.pointerId;
+      return;
+    }
+    if (e.type === 'pointermove') {
+      if (earlyTap && pe.pointerId === earlyTap.id && Math.hypot(pe.clientX - earlyTap.x, pe.clientY - earlyTap.y) > 10) earlyTap = null;
+      return;
+    }
+    if (earlyTap && pe.pointerId === earlyTap.id) {
+      const tap = earlyTap;
+      earlyTap = null;
+      if (e.type === 'pointerup') {
+        window.__ifcIntent = { room: tap.room, at: performance.now() };
+        if (tap.room !== 'home' && tap.room !== 'search') frame.away?.(true);
+      }
+      return;
+    }
+    frame.finger = undefined;
+  };
+  for (const what of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) addEventListener(what, onPointer, true);
   // Right before the page's first picture is painted. Until then the head script is out of the way, and the question who this is leaves first.
   requestAnimationFrame(frame.begin);
   if (known) {
@@ -307,6 +363,8 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
   const leave = (desk?: Element | null): void => {
     if (frame.over) return;
     frame.over = true;
+    earlyTap = null;
+    for (const what of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) removeEventListener(what, onPointer, true);
     clearTimeout(soon);
     if (!flat) lift();
     // Their last picture goes box by box.

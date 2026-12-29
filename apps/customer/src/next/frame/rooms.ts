@@ -51,6 +51,6 @@ function door(): string {
 }
 /** Everything in it is written here: no word of an address or of a person ever comes into it. */
 export function rooms(phone: boolean, on: number, who: Who): string {
-  const all = ROOMS.map(([, name, d], i) => `<p${i === on ? ' class="on"' : ''}>${drawn(d)}<small>${name}</small></p>`).join('');
-  return `<style>${sheet}</style><div class="${phone ? 'phone' : 'home'}"><img src="/brand/mark-small.svg" alt=""><nav>${all}</nav><div class="line">${drawn(FIND, 16)}</div>${phone ? '' : door()}<main>${on ? '' : cards(phone, who)}</main></div>`;
+  const all = ROOMS.map(([id, name, d], i) => `<p data-room="${id}"${i === on ? ' class="on"' : ''}>${drawn(d)}<small>${name}</small></p>`).join('');
+  return `<style>${sheet}</style><div class="${phone ? 'phone' : 'home'}"><img src="/brand/mark-small.svg" alt=""><nav>${all}</nav><div class="line" data-room="search">${drawn(FIND, 16)}</div>${phone ? '' : door()}<main>${on ? '' : cards(phone, who)}</main></div>`;
 }

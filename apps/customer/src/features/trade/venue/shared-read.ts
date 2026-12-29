@@ -1,4 +1,5 @@
 import { isVerifyFirst, type ApiResult } from '../../../shared/api';
+import { batch } from '../../../shared/batch';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
 import { pageAway } from '../../../data/page-away';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
@@ -886,17 +887,21 @@ function watchTheLink(): () => void {
       return;
     }
     // shorter than the wait between two reads, nothing was missed
-    if (hiddenAt !== null && Date.now() - hiddenAt >= VENUE_POLL_MS) lookAgain();
-    hiddenAt = null;
-    resumeHidden();
-    catchUp();
+    batch(() => {
+      if (hiddenAt !== null && Date.now() - hiddenAt >= VENUE_POLL_MS) lookAgain();
+      hiddenAt = null;
+      resumeHidden();
+      catchUp();
+    });
   };
   const page = typeof document === 'undefined' ? null : document;
   page?.addEventListener('visibilitychange', visibilityChanged);
   const stopLink = watchLink((event) => {
     if (event !== 'woke' && event !== 'online') return;
-    lookAgain();
-    catchUp();
+    batch(() => {
+      lookAgain();
+      catchUp();
+    });
   });
   const stopMoves = watchAccountMoves(readMoved);
   return () => {

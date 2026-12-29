@@ -73,9 +73,16 @@ export interface Frame {
   away?: (moved?: true) => void;
   /** Hears of every key before anything else on the page. */
   key?: (e: KeyboardEvent) => void;
+  /** Speculatively preloads a lazy phone room's chunks as soon as early tap intent is captured. */
+  preloadRoom?: (room: string) => void;
+}
+export interface EarlyIntent {
+  readonly room: 'home' | 'markets' | 'money' | 'activity' | 'search';
+  readonly at: number;
 }
 declare global {
   interface Window {
     __ifcFrame?: Frame;
+    __ifcIntent?: EarlyIntent;
   }
 }

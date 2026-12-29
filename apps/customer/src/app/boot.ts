@@ -90,6 +90,7 @@ export const bootScript = (
   around: readonly string[] = [],
   aroundPhone?: string,
   keys = '',
+  roomFiles: Readonly<Record<string, readonly string[]>> = {},
 ) => `(function () {
   try {${askEarly}
   } catch (e) {}
@@ -227,6 +228,7 @@ export const bootScript = (
       last: ${JSON.stringify(last)},
       version: (document.currentScript || {}).src,
       asked: asked,
+      roomFiles: is === 'phone' ? ${JSON.stringify(roomFiles)} : undefined,
     });
   } catch (e) {}
   // The film's link leads to the desk too, and one of them to its search. The welcome hears its own keys.
@@ -480,6 +482,12 @@ export function pageBoot(
         return this.error(`page-boot: the way around on a phone needs ${phones.join(', ')}, so it would come a step later`);
       // In the order in which the desk loads them: those of every page first.
       const sheets = [...start, ...pages.desk].filter((name) => name.endsWith('.css'));
+      const roomFiles = Object.fromEntries(
+        (['markets', 'money', 'activity'] as const).map((r) => {
+          const found = filesOf(bundle, new RegExp(`/src/next/ui/phone/room-${r}\\.tsx$`));
+          return [r, [...found.scripts, ...found.sheets].map((name) => base + name)];
+        }),
+      );
       const source = small(
         bootScript(
           pages,
@@ -490,6 +498,7 @@ export function pageBoot(
           firsts.map((name) => base + name),
           phones[0] && base + phones[0],
           await keys(),
+          roomFiles,
         ),
       );
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;

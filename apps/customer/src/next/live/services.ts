@@ -15,7 +15,7 @@ import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api'
 import { chosenOf } from './chosen';
 import { keeper } from './kept';
 import { EXCHANGE_AWAY } from './orders/words';
-import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from './store';
+import { batch, derive, has, LOADING, perKey, type Answer, type Get, type Store } from './store';
 
 // ---------------------------------------------------------------- who
 
@@ -79,31 +79,43 @@ const heard = new Set<() => void>();
 /** At most this long, whatever the last telling took. */
 const REST_MS = 100;
 let tellingHeard: ReturnType<typeof setTimeout> | undefined;
+let tellingUrgent = false;
 let restsUntil = -Infinity;
 function tellHeard() {
   tellingHeard = undefined;
+  const wasUrgent = tellingUrgent;
+  tellingUrgent = false;
   const from = performance.now();
   try {
-    for (const tell of heard) {
-      heard.delete(tell);
-      tell();
-    }
+    batch(() => {
+      for (const tell of heard) {
+        heard.delete(tell);
+        tell();
+      }
+    });
   } finally {
     const now = performance.now();
-    restsUntil = now + Math.min(REST_MS, now - from);
+    // Initial arrivals and wake-from-sleep authoritative recoveries do not artificially sleep before delivering the next batch.
+    restsUntil = wasUrgent ? -Infinity : now + Math.min(REST_MS, now - from);
     // one that failed keeps nobody else from hearing it
-    if (heard.size > 0) tellSoon();
+    if (heard.size > 0) tellSoon(tellingUrgent);
   }
 }
-const tellSoon = () => void (tellingHeard ??= setTimeout(tellHeard, Math.max(0, restsUntil - performance.now())));
+const tellSoon = (urgent = false) => {
+  if (urgent && tellingHeard !== undefined && !tellingUrgent) {
+    clearTimeout(tellingHeard);
+    tellingHeard = undefined;
+  }
+  if (urgent) tellingUrgent = true;
+  tellingHeard ??= setTimeout(tellHeard, urgent ? 0 : Math.max(0, restsUntil - performance.now()));
+};
 /**
  * One message often brings several answers: what an account is worth, its trades and its coins. The first of them that was told had everything counted that
- * stands on any of them, and so did the second and the third. Now they are told together, and that counts once. After a telling the page has as long for
- * itself as that took, so what comes one right after the other is heard as one too. The first after a quiet moment is told at once.
+ * stands on any of them, and so did the second and the third. Now they are told together in one glitch-free batch, and that counts once.
  */
-function tellTogether(tell: () => void) {
+function tellTogether(tell: () => void, urgent = false) {
   heard.add(tell);
-  tellSoon();
+  tellSoon(urgent);
 }
 
 /**
@@ -215,7 +227,9 @@ export function read<T>(
         told = readingNow();
         activeStop = one.subscribe(() => {
           follow();
-          tellTogether(tell);
+          const snap = one.getSnapshot();
+          const urgent = (told.data === null && snap.data !== null) || (told.unsure === true && !snap.unsure);
+          tellTogether(tell, urgent);
         });
         follow();
       }

@@ -108,6 +108,18 @@ function begin(
   }
   // The address of a recorded trade is the desk's own, so a link opens the same one on both.
   if (at?.room === 'desk' && recordedOnPhone() && recordedAt()) return { room: 'ten', page: null, first: 'ten', have: 0 };
+  // Consume any 0 ms dock tap captured by the boot frame before React mounted so Phone boots directly into the chosen room without mounting PhoneHome.
+  const early = typeof window !== 'undefined' ? window.__ifcIntent : undefined;
+  if (early && (early.room === 'markets' || early.room === 'money' || early.room === 'activity')) {
+    const read = plug.who.read(),
+      who = 'value' in read ? read.value : null;
+    if (!(who?.as === 'visitor' && !who.next && isOwn({ room: early.room }))) {
+      delete window.__ifcIntent;
+      nearRoom(early.room);
+      window.__ifcFrame?.away?.();
+      return { room: early.room, page: null, first: early.room, have: 0 };
+    }
+  }
   const room: PhoneRoom =
     at?.room === 'markets' || at?.room === 'money' || at?.room === 'activity' || at?.room === 'replay' ? at.room : 'home';
   // The desk needs a big screen: a link to a market of it, as notices carry, opens that coin's page here, or its stop sheet when `stop=1`.
@@ -288,6 +300,11 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     return () => removeEventListener('popstate', pop);
   }, [even, shut]);
   useEffect(() => light(box.current!), []);
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.__ifcIntent?.room !== 'search') return;
+    delete window.__ifcIntent;
+    box.current?.querySelector<HTMLInputElement>('.dock input')?.focus();
+  }, []);
   useLayoutEffect(() => {
     if (room !== 'home') box.current!.dataset['met'] = '';
   }, [room]);

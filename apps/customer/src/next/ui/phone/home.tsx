@@ -18,6 +18,7 @@ import { numberWords } from '../columns/locale.ts';
 import {
   Fragment,
   memo,
+  startTransition,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -290,7 +291,6 @@ const useSaid = <T,>(live: Live<T>, said: (v: T) => string): T | null => {
 };
 /** What the page draws again for: another line, never another price. */
 export const useLines = (plug: Plug): void => {
-  useSoonLines(plug);
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
   usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
   usePart(plug.became ?? (NONE as never), toldLines);
@@ -352,8 +352,15 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   const plug = usePlug(),
     open = useOpens(),
     [all, show] = useState(false),
+    [belowFold, setBelowFold] = useState(false),
     draft = useFresh(),
     fresh = reading ? null : draft;
+
+  useEffect(() => {
+    if (belowFold) return;
+    const raf = requestAnimationFrame(() => startTransition(() => setBelowFold(true)));
+    return () => cancelAnimationFrame(raf);
+  }, [belowFold]);
 
   useLines(plug);
   useLeft();
@@ -367,7 +374,6 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
     standing = need.filter(isStanding),
     who = known(plug.who.read()),
-    next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug),
     stranger = useVisits(under),
     visits = stranger && !reading,
     recorded = useTen(plug, visits && !scenario),
@@ -538,7 +544,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <p className="words">They can’t be read right now. They may still be open.</p>
         </Pane>
       ) : null}
-      {!reading?.snapshot && !first.previewing && holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
+      {belowFold && !reading?.snapshot && !first.previewing && holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
       {reading && oneLineMode ? (
         <Pane className="ft-ways" label="This account">
           <reading.parts.CostliestTenMinutes />
@@ -581,38 +587,49 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {reading?.snapshot ? null : <Beside press={() => open({ k: 'money' })} />}
         </Pane>
       ) : null}
-      <Watch mine={mine} />
-      {visits ? firstCoins : null}
-      {recorded.again && recorded.ten ? <Again ten={recorded.ten} /> : null}
-      {next.length ? (
-        <Pane className="coming" label="Comes next">
-          <Title to={{ k: 'next' }} more={<span className="dim">{last?.from ?? 'by itself, from now'}</span>}>
-            Comes next
-          </Title>
-          {next.slice(0, 7).map((x) => (
-            <Line
-              key={x.id}
-              className={`thin${x.until ? ' timed' : ''}`}
-              to={x.page}
-              face={x.face}
-              name={
-                <>
-                  {x.name}
-                  {x.at && x.market ? (
-                    <em>
-                      <WaitsAt market={x.market} at={x.at} unread={numberWords(Number(x.at), { maximumFractionDigits: 6 })} />
-                    </em>
-                  ) : null}
-                </>
-              }
-              mid={<Brings x={x} className="lm" />}
-              b={x.late ? 'late' : x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
-            />
-          ))}
-        </Pane>
+      {belowFold ? (
+        <>
+          <Watch mine={mine} />
+          {visits ? firstCoins : null}
+          {recorded.again && recorded.ten ? <Again ten={recorded.ten} /> : null}
+          {!reading?.snapshot ? <ComesNext plug={plug} last={last} /> : null}
+        </>
       ) : null}
       <div className="home-end" />
     </div>
+  );
+}
+
+function ComesNext({ plug, last }: { plug: Plug; last: ReturnType<typeof useLastTrades> }): JSX.Element | null {
+  useSoonLines(plug);
+  const next = soon(last ? asSeen(plug) : plug);
+  if (!next.length) return null;
+  return (
+    <Pane className="coming" label="Comes next">
+      <Title to={{ k: 'next' }} more={<span className="dim">{last?.from ?? 'by itself, from now'}</span>}>
+        Comes next
+      </Title>
+      {next.slice(0, 7).map((x) => (
+        <Line
+          key={x.id}
+          className={`thin${x.until ? ' timed' : ''}`}
+          to={x.page}
+          face={x.face}
+          name={
+            <>
+              {x.name}
+              {x.at && x.market ? (
+                <em>
+                  <WaitsAt market={x.market} at={x.at} unread={numberWords(Number(x.at), { maximumFractionDigits: 6 })} />
+                </em>
+              ) : null}
+            </>
+          }
+          mid={<Brings x={x} className="lm" />}
+          b={x.late ? 'late' : x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
+        />
+      ))}
+    </Pane>
   );
 }
 

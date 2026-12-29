@@ -63,12 +63,30 @@ export function Pool({
     hear = useRef(over),
     heldRef = useRef(held),
     [bare, setBare] = useState<'unavailable' | 'stalled' | null>(null),
-    [seen, setSeen] = useState(!held);
+    // Defer WebGL2 context/shader compile and full-DOM MutationObserver until after first interactive paint in real browsers.
+    [seen, setSeen] = useState(() => !held && typeof requestIdleCallback !== 'function');
   hear.current = over;
   heldRef.current = held;
   useEffect(() => {
-    if (!held) setSeen(true);
-  }, [held]);
+    if (held || seen) return;
+    if (typeof requestIdleCallback !== 'function') {
+      setSeen(true);
+      return;
+    }
+    let raf1 = 0,
+      raf2 = 0,
+      idleId = 0;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        idleId = requestIdleCallback(() => setSeen(true), { timeout: 450 });
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      if (idleId) cancelIdleCallback(idleId);
+    };
+  }, [held, seen]);
   const pool = useMemo<Pool>(() => {
     const stir = (ms = 700): void => {
       until.current = Math.max(until.current, performance.now() + ms);

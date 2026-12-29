@@ -329,6 +329,14 @@ export function createLiveMarket(
       if (askedAt !== null && now() - askedAt >= ANSWER_MS) reopen();
       else if (now() - heardAt >= SILENT_MS) ask();
     }, LISTEN_MS);
+    const onVis = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (subs.size === 0) return;
+      if (now() - heardAt >= SILENT_MS) reopen();
+      else if (now() - heardAt >= 3_000) ask();
+    };
+    const doc = typeof document !== 'undefined' ? document : null;
+    doc?.addEventListener('visibilitychange', onVis);
     const unlink = (options.link ?? watchLink)((event) => {
       // Reopen on wake only when the socket has been silent for at least SILENT_MS (e.g. half-open after sleep); otherwise probe a healthy socket without dropping it.
       if (event === 'woke') {
@@ -341,6 +349,7 @@ export function createLiveMarket(
     stop = () => {
       onStale = null;
       clearInterval(listen);
+      doc?.removeEventListener('visibilitychange', onVis);
       unlink();
       close();
     };
