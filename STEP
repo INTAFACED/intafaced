@@ -1,30 +1,151 @@
-const p = await open('phone');
-const pg = p.page;
-const seen = async () => pg.evaluate(() => [...document.querySelectorAll('.sh.on')].map((s) => `${s.getAttribute('aria-label')}${[...s.querySelectorAll('[aria-pressed=true],[aria-checked=true]')].map((x) => ` [${x.textContent.trim()}]`).join('')} fields: ${[...s.querySelectorAll('input')].map((x) => x.value || '-').join(',')} focus: ${s.contains(document.activeElement) && document.activeElement.matches('input')}`));
-const twice = async (room, name, gap) => {
-  await p.go(room);
-  const b = pg.getByRole('button', { name, exact: true }).filter({ visible: true }).last();
-  await b.waitFor({ timeout: 10000 });
-  const r = await b.boundingBox();
-  const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
-  const first = pg.touchscreen.tap(x, y);
-  await wait(gap);
-  await Promise.all([first, pg.touchscreen.tap(x, y)]);
-  await wait(1200);
-  print(`${room} ${name} ${gap} ms: ${JSON.stringify(await seen())}`);
-};
-for (const gap of [120, 200, 260, 320]) await twice('/home', 'Buy', gap);
-await p.snap('home-buy-twice');
-for (const gap of [120, 200, 260, 320]) await twice('/coin/ETH', 'Buy', gap);
-await p.snap('coin-buy-twice');
-for (const gap of [160, 260]) await twice('/coin/ETH', 'Long', gap);
-// once it stands everything presses as before
-await pg.getByRole('button', { name: 'Close this page' }).last().tap();
-await wait(900);
-print(`after the cross: ${JSON.stringify(await seen())}`);
-await p.go('/home');
-await pg.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).last().tap();
-await wait(1200);
-await pg.locator('.sh.on').last().getByRole('button', { name: /Ethereum/ }).first().tap();
-await wait(1200);
-print(`one tap, then a coin: ${JSON.stringify(await seen())}`);
+const { spawnSync } = await import('node:child_process');
+const fs = await import('node:fs');
+const path = await import('node:path');
+const zlib = await import('node:zlib');
+
+const B_SHA = '667924be681e69e1add1b04970765710ec7e56a7';
+const M_SHA = '09d9b527635ee1c26e24b310d83fa1ec7edb7ce7';
+const A_SHA = '4d6aaa7d016a01bfde6f32490663e543bbb3e991';
+const REPO_URL = 'https://github.com/INTAFACED/intafaced.git';
+
+function sh(cmd, args, opts = {}) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, ...opts });
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}):\n${(r.stderr || r.stdout || '').slice(-1500)}`);
+  return r.stdout;
+}
+
+const cleanEnv = { ...process.env };
+delete cleanEnv.LOCAL_STACK_FAST_FRONT;
+delete cleanEnv.VITE_LOCAL_TEST;
+delete cleanEnv.INTAFACED_LOCAL_STACK_BUILD;
+
+const cpuModel = fs.readFileSync('/proc/cpuinfo', 'utf8').match(/^model name\s*:\s*(.+)$/m)?.[1]?.trim() ?? 'unknown';
+print('CPU:', cpuModel);
+
+function buildCommit(sha, outDir) {
+  if (sha !== B_SHA) {
+    sh('git', ['fetch', '-q', '--depth=1', REPO_URL, sha]);
+    sh('git', ['checkout', '-q', '-f', 'FETCH_HEAD', '--', 'apps/customer', 'packages/ui']);
+  } else {
+    sh('git', ['checkout', '-q', '-f', 'HEAD', '--', 'apps/customer', 'packages/ui']);
+  }
+  // Remove untracked files from onboarding-phone when building older commits
+  if (sha !== B_SHA) {
+    sh('git', ['clean', '-fdq', 'apps/customer/src/next/ui/around', 'apps/customer/src/next/ui/phone-around', 'apps/customer/src/app/comes-new.ts']);
+  }
+  sh('pnpm', ['--filter', '@intafaced/customer', 'build'], { env: cleanEnv });
+  fs.rmSync(outDir, { recursive: true, force: true });
+  fs.cpSync('apps/customer/dist', outDir, { recursive: true });
+}
+
+print('Building B, M, A...');
+buildCommit(B_SHA, '/tmp/dist-B');
+buildCommit(M_SHA, '/tmp/dist-M');
+buildCommit(A_SHA, '/tmp/dist-A');
+// Restore HEAD (B) so speed/ruler.mjs & speed/time.mjs have storageState for around=seen
+sh('git', ['checkout', '-q', '-f', 'HEAD', '--', 'apps/customer', 'packages/ui']);
+
+function inspectDist(dir) {
+  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  const assetsDir = path.join(dir, 'assets');
+  const files = fs.readdirSync(assetsDir).filter((f) => !/\.(map|br|gz)$/.test(f));
+  const list = files.map((name) => {
+    const rawBuf = fs.readFileSync(path.join(assetsDir, name));
+    const brBuf = /\.(js|css|svg|json|html|webmanifest)$/.test(name)
+      ? zlib.brotliCompressSync(rawBuf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } })
+      : null;
+    return { name, raw: rawBuf.length, br: brBuf ? brBuf.length : rawBuf.length };
+  }).sort((a, b) => b.br - a.br);
+  const bootMatch = html.match(/src="(\/assets\/boot-[^"]+\.js)"/);
+  let bootInfo = null;
+  if (bootMatch) {
+    const bootSrc = fs.readFileSync(path.join(dir, bootMatch[1].slice(1)), 'utf8');
+    const filesJson = bootSrc.match(/files=(\{[^;]+\})/) || bootSrc.match(/files = (\{[^;]+\})/);
+    bootInfo = { file: bootMatch[1], raw: bootSrc.length, br: zlib.brotliCompressSync(Buffer.from(bootSrc), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }).length, pages: filesJson?.[1]?.slice(0, 2500) ?? null };
+  }
+  const preloads = [...html.matchAll(/<link[^>]+href="([^"]+)"/g)].map((m) => m[1]);
+  return { totalFiles: list.length, totalRaw: list.reduce((s, f) => s + f.raw, 0), totalBr: list.reduce((s, f) => s + f.br, 0), top40: list.slice(0, 40), bootInfo, preloads };
+}
+
+const assetsB = inspectDist('/tmp/dist-B');
+const assetsM = inspectDist('/tmp/dist-M');
+const assetsA = inspectDist('/tmp/dist-A');
+
+const needles = ['zod', 'viem', '@noble', 'ml_kem', 'shake', 'jsqr', 'react-dom', 'lightweight', 'recharts', 'createOrders', 'createReplay', 'createCopy', 'createSafeMoney', 'createAlerts', 'createWaits', 'createRules', 'createInbox', 'last-picture', 'WebGL', 'liquid', 'secp256k1', 'keccak', 'eip712', 'mnemonic', 'bip39', 'hyperliquid', 'around'];
+const chunkAudit = {};
+for (const f of assetsB.top40.filter((x) => x.name.endsWith('.js')).slice(0, 20)) {
+  const txt = fs.readFileSync(path.join('/tmp/dist-B/assets', f.name), 'utf8');
+  const hits = {};
+  for (const n of needles) {
+    const count = (txt.match(new RegExp(n, 'gi')) || []).length;
+    if (count > 0) hits[n] = count;
+  }
+  chunkAudit[f.name] = { raw: f.raw, br: f.br, hits };
+}
+
+fs.writeFileSync('/tmp/assets-audit.json', JSON.stringify({ cpuModel, assetsA, assetsM, assetsB, chunkAudit }, null, 2));
+print('Top 20 dist-B assets (br / raw):');
+for (const f of assetsB.top40.slice(0, 20)) {
+  print(`  ${f.name.padEnd(42)} br=${(f.br / 1024).toFixed(1).padStart(7)}kB  raw=${(f.raw / 1024).toFixed(1).padStart(8)}kB`);
+}
+
+// Deterministic ruler comparison: A -> M -> B
+print('\nRunning ruler.mjs on A, M, B...');
+sh('node', ['apps/customer/speed/ruler.mjs', '--dist', '/tmp/dist-A', '--json', '/tmp/ruler-A.json']);
+const rulerAM = sh('node', ['apps/customer/speed/ruler.mjs', '--dist', '/tmp/dist-M', '--against', '/tmp/ruler-A.json', '--json', '/tmp/ruler-M.json']);
+const rulerAB = sh('node', ['apps/customer/speed/ruler.mjs', '--dist', '/tmp/dist-B', '--against', '/tmp/ruler-A.json', '--json', '/tmp/ruler-B.json', '--most', '8']);
+fs.writeFileSync('/tmp/ruler-A-vs-M.txt', rulerAM);
+fs.writeFileSync('/tmp/ruler-A-vs-B.txt', rulerAB);
+print('=== A vs B ruler (first 55 lines) ===');
+print(rulerAB.split('\n').slice(0, 55).join('\n'));
+
+// Waterfalls on B
+const waterfalls = {};
+for (const [label, args] of [
+  ['laptop-first-visit-50-20', ['--dist', '/tmp/dist-B', '--only', 'laptop first visit', '--runs', '3', '--line', '50,20', '--files']],
+  ['laptop-desk-50-20', ['--dist', '/tmp/dist-B', '--only', 'laptop desk', '--runs', '3', '--line', '50,20', '--files']],
+  ['laptop-home-50-20', ['--dist', '/tmp/dist-B', '--only', 'laptop home', '--runs', '3', '--line', '50,20', '--files']],
+  ['phone-home-10-90-3x', ['--dist', '/tmp/dist-B', '--only', 'phone home', '--runs', '3', '--line', '10,90', '--slow', '3', '--unlit', '--files']],
+]) {
+  waterfalls[label] = sh('node', ['apps/customer/speed/time.mjs', ...args]);
+  print(`\n=== Waterfall ${label} ===`);
+  print(waterfalls[label].split('\n').slice(0, 35).join('\n'));
+}
+fs.writeFileSync('/tmp/waterfalls.json', JSON.stringify(waterfalls, null, 2));
+
+// CPU profiles on B
+fs.mkdirSync('/tmp/prof', { recursive: true });
+sh('node', ['apps/customer/speed/time.mjs', '--dist', '/tmp/dist-B', '--only', 'laptop desk', '--runs', '1', '--line', '50,20', '--profile', '/tmp/prof']);
+sh('node', ['apps/customer/speed/time.mjs', '--dist', '/tmp/dist-B', '--only', 'laptop home', '--runs', '1', '--line', '50,20', '--profile', '/tmp/prof']);
+sh('node', ['apps/customer/speed/time.mjs', '--dist', '/tmp/dist-B', '--only', 'phone home', '--runs', '1', '--line', '10,90', '--slow', '3', '--unlit', '--profile', '/tmp/prof']);
+
+function summarizeProfile(file) {
+  const prof = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const nodes = new Map(prof.nodes.map((n) => [n.id, n]));
+  const selfTime = new Map();
+  const samples = prof.samples || [];
+  const deltas = prof.timeDeltas || [];
+  for (let i = 0; i < samples.length; i++) {
+    const n = nodes.get(samples[i]);
+    if (!n) continue;
+    const cf = n.callFrame;
+    const url = cf.url ? cf.url.split('/').pop() : '(native)';
+    const key = `${cf.functionName || '(anon)'}@${url}:${cf.lineNumber}`;
+    selfTime.set(key, (selfTime.get(key) || 0) + (deltas[i] || 0));
+  }
+  const totalUs = deltas.reduce((s, d) => s + d, 0);
+  const top = [...selfTime.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, us]) => ({ fn: k, ms: Math.round(us / 100) / 10, pct: Math.round((us / (totalUs || 1)) * 1000) / 10 }));
+  return { totalMs: Math.round(totalUs / 100) / 10, top };
+}
+
+const profSummary = {};
+for (const f of fs.readdirSync('/tmp/prof').filter((x) => x.endsWith('.cpuprofile'))) {
+  profSummary[f] = summarizeProfile(path.join('/tmp/prof', f));
+  print(`\nProfile ${f} (total ${profSummary[f].totalMs}ms):`);
+  for (const row of profSummary[f].top.slice(0, 12)) {
+    print(`  ${String(row.ms).padStart(7)}ms (${String(row.pct).padStart(5)}%)  ${row.fn}`);
+  }
+}
+fs.writeFileSync('/tmp/profile-summary.json', JSON.stringify(profSummary, null, 2));
+fs.rmSync('/tmp/prof', { recursive: true, force: true });
+print('\nDONE bench-1');
