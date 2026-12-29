@@ -38,14 +38,13 @@ const submits = async (p, how) => {
   return { n: () => n, there, go, off: () => p.unroute('**/api/v1/venue/submit', h) };
 };
 const clean = async () => { for (const w of page.context().pages()) if (w !== page) await w.close(); await desk(page); for (const p of await ex('/positions')) await t.close(p.symbol.split('-')[0]); };
-// Two tabs hold a review of the same thing and both confirm at the same moment.
-await desk(page); const two = await page.context().newPage(); await desk(two);
-const both = async (name, act) => { const [a, b] = [await front.review(act(page)), await front.review(act(two))]; print(`${name} reviews ${a.sends} ${b.sends}`);
-  await Promise.all([yes(page).dblclick().catch((e) => print('p1 ' + kit.why(e))), yes(two).dblclick().catch((e) => print('p2 ' + kit.why(e)))]);
-  const got = await Promise.all([front.answer({ page }), front.answer({ page: two })].map((x) => x.catch((e) => ({ result: 'none', words: kit.why(e) }))));
-  got.forEach((g, i) => print(`${name} tab ${i + 1}: ${g.result}. ${g.words.replace(/\s+/g, ' ').slice(0, 260)}`)); await kit.wait(1500); await say(name);
-  await front.windowsAway(page).catch(() => {}); await front.windowsAway(two).catch(() => {}); await agree(page, name + ' tab 1'); await agree(two, name + ' tab 2'); };
+// What does the tab that lost the race say, moment by moment?
+await clean(); const two = await page.context().newPage(); await desk(two);
 await fill(page, { stop: 57000 }); await fill(two, { stop: 57000 });
-await both('B1 same entry in two tabs', front.theTrade);
-await both('B2 half close in two tabs', (p) => front.closeHalf(p, 'BTC-PERP'));
-await both('B3 full close in two tabs', (p) => front.closeAll(p, 'BTC-PERP'));
+await front.review(front.theTrade(page)); await front.review(front.theTrade(two));
+const t0 = performance.now(); const log = [page, two].map(() => []); const last = ['', ''];
+await Promise.all([yes(page).click(), yes(two).click()]);
+for (; performance.now() - t0 < 25000; await kit.wait(200)) for (const [i, p] of [page, two].entries()) {
+  const w = (await p.locator('dialog.review, [role=status], [role=alert]').allInnerTexts()).join(' ~ ').replace(/\s+/g, ' ').slice(0, 330);
+  if (w !== last[i]) { last[i] = w; log[i].push(`${Math.round(performance.now() - t0)} ms: ${w}`); } }
+log.forEach((l, i) => l.slice(0, 12).forEach((x) => print(`tab ${i + 1} ${x}`))); await say('end'); await two.screenshot({ path: kit.here.out + '/race-two.webp', type: 'webp', quality: 70 }).catch((e) => print(kit.why(e)));
