@@ -1,4 +1,20 @@
-await t.go('/money'); await page.waitForTimeout(2000);
-const s = await page.evaluate(() => document.body.innerText.replace(/\n+/g,'|'));
-print(s.replace(/0x[0-9a-fA-F…]+/g,'addr').slice(0, 2500));
-print(await page.evaluate(() => [...document.querySelectorAll('main')].map(m => m.className + ' :: ' + m.innerText.replace(/\n+/g,'|').slice(0,120))));
+const record = () => page.evaluate(() => {
+  clearInterval(window.__iv);
+  window.__seen = []; let last = '';
+  const t0 = performance.now();
+  window.__iv = setInterval(() => {
+    const s = document.body.innerText.replace(/\n+/g, '|');
+    const g = (re) => (s.match(re) || [])[1] || '-';
+    const now = ['total ' + g(/All your money\|(\$[\d,.]+)/), 'trading ' + g(/Free in trading\|(\$[\d,.]+)/), 'wallet ' + g(/\|Your wallet\|(\$[\d,.]+)\|[\d.<]+%/), 'onway ' + g(/On its way\|(\$[\d,.]+)/)].join(' ');
+    if (now !== last) { window.__seen.push(Math.round(performance.now() - t0) + 'ms ' + now); last = now; }
+  }, 50);
+});
+await t.go('/money'); await page.waitForTimeout(1000);
+await record();
+const calls = [];
+page.on('response', (r) => { const u = new URL(r.url()); if (/\/(api|trpc)\//.test(u.pathname)) calls.push(u.pathname.replace(/0x[0-9a-fA-F]+/g,'addr')); });
+print(await t.back(10));
+await page.waitForTimeout(40000);
+print((await page.evaluate(() => window.__seen ?? ['(page reloaded)'])).join('\n'));
+print([...new Set(calls)].join(' '));
+await t.snap('money-after-back2');
