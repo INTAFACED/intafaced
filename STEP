@@ -1,8 +1,4 @@
-await page.getByText('Home', { exact: true }).first().click(); await kit.wait(2500); print('home', page.url().replace(/^https?:\/\/[^/]+/,''));
-await page.getByText('Desk', { exact: true }).last().click(); await kit.wait(3000); print('desk', page.url().replace(/^https?:\/\/[^/]+/,''));
 const tk = page.locator('.desk [data-box="ticket1"]');
-await tk.getByPlaceholder('How much can you lose?').fill('20').catch(async()=> tk.locator('input').first().fill('20'));
-await kit.wait(3000);
-print((await tk.innerText()).replace(/\n/g,' ').slice(0,500));
-print(await t.snap('ticket'));
-print((await tk.locator('button').allInnerTexts()).join(' | '));
+await tk.getByRole('button', { name: /^Review/ }).click(); await kit.wait(3000);
+print(await t.snap('confirm'));
+print((await page.locator('button:visible').allInnerTexts()).filter(s=>/buy|long|confirm|place|back|edit|cancel/i.test(s)).join(' | ').replace(/\n/g,' '));
