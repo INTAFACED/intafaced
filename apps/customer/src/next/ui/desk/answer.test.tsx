@@ -8,6 +8,7 @@ import type { Account, Change, Danger, Event, Known, Live, Market, Order, Plug, 
 import type { Asset, MarketsPart } from '../../plug/markets';
 import type { Activity, Day, Line, Sums } from '../../plug/money';
 import type { Paid, Rest, Told } from '../../plug/rest';
+import { told as answered } from '../../live/rest/told';
 import { pageAt } from '../columns/trail';
 import { Commands, useDeskReader } from './Commands';
 import { Engine, Shell } from './core';
@@ -378,5 +379,59 @@ test('"how did my ETH trades go" is answered on the desk with Home’s own sum, 
     expect(pageAt({ room: 'coin', part: 'ETH' })).toEqual({ k: 'coin', id: 'ETH' });
   } finally {
     Object.assign(own, { money });
+  }
+});
+
+// Catches: "Your trade lost $0.53 this week" for "How much will I earn this week?": the past told for what nobody knows yet (#19961).
+test('a question about the future is never answered with what was, and one about the past still is', async () => {
+  const NOW = new Date(2026, 11, 30, 12).getTime(),
+    lost = partial<Trade>({
+      id: 'one',
+      market: 'ETH-PERP',
+      side: 'long',
+      closedAt: NOW - 3_600_000,
+      openedAt: NOW - 7_200_000,
+      result: '-0.53',
+    });
+  const reads = {
+    now: () => NOW,
+    reach: 0,
+    who: live({ as: 'person', name: null, blocked: null }),
+    trades: live([lost]),
+    untold: live([]),
+    positions: live([]),
+    paid: live([{ at: NOW - 3_600_000, fee: '0.05', why: null, for: 'trading' }]),
+    events: live([]),
+  } as unknown as Parameters<typeof answered>[0];
+  const before = told.getMockImplementation()!;
+  told.mockImplementation((words) => answered(reads, words));
+  try {
+    for (const words of [
+      'How much will I earn this week?',
+      'how much will I make this week',
+      'What am I going to earn this week?',
+      'How much can I earn this week?',
+      'What could I make this week?',
+      'How much will I lose next week?',
+      'Will I be up this week?',
+      'How much will my trades make this week?',
+      'How much will I make on ETH this week?',
+      'How much can I make on ETH this week?',
+      'What will I pay in fees this week?',
+    ]) {
+      await type(words);
+      await vi.waitFor(() => expect(says(), words).toMatch(/Nobody (can tell you that|knows what Ethereum will do)|No matches/), {
+        interval: 1,
+      });
+      expect(says(), words).not.toMatch(/0\.53|lost|made|in fees/);
+    }
+    await type('How much will I earn this week?');
+    await vi.waitFor(() => expect(says()).toContain('Nobody can tell you that'), { interval: 1 });
+    for (const words of ['What did I earn this week?', 'How much did I make this week?', 'Could you tell me what I made this week?']) {
+      await type(words);
+      expect(says(), words).toContain('Your trade lost $0.53 this week');
+    }
+  } finally {
+    told.mockImplementation(before);
   }
 });

@@ -10,6 +10,22 @@ export const asksNext = (text: string): boolean =>
     text.trim(),
   );
 
+const SUM = String.raw`(?:earn|make|lose|win|gain|pay|owe|cost|be (?:up|down|charged)|have (?:earned|made|lost|won|paid))`;
+const WHOSE = String.raw`(?:i|we|it|this|that|my [\w-]+|(?:a|the|this|that) (?:trade|order))`;
+const MAY = String.raw`(?:would|could|might|can|may|should)`;
+/** "How much will I earn this week?": what isn't there yet. No sum of what was made or paid answers it. "Could you tell me what I made?" asks for the past. */
+const AHEAD = new RegExp(
+  [
+    String.raw`\b(?:will|shall)\b(?! you\b)|\b(?:i|we|it|that)['’]ll\b|\bwon['’]t\b|\b(?:gonna|going to|about to|expect(?:ed)? to)\b`,
+    String.raw`\b${MAY} ${WHOSE} (?:(?:still|possibly|really|even) )?${SUM}\b`,
+    String.raw`\b${WHOSE} ${MAY} (?:(?:still|possibly|really|even) )?${SUM}\b`,
+    String.raw`\b(?:tomorrow|next (?:week|month|year)|predict\w*|forecast\w*)\b`,
+    String.raw`\b(?:werden?|wirst|wird|würden?|nächste\w* (?:woche|monat|jahr))\b`,
+  ].join('|'),
+  'i',
+);
+export const asksAhead = (text: string): boolean => AHEAD.test(text.normalize('NFC').replace(/\s+/g, ' '));
+
 export type Intent =
   | 'safety'
   | 'sleep'
@@ -218,6 +234,7 @@ export function questionOf(text: string): Question | null {
     return null;
   const intent = RULES.find(([, re]) => re.test(t))?.[0];
   if (!intent) return de && asking ? q('unknown') : null;
+  if ((intent === 'result' || intent === 'fees' || intent === 'funding') && asksAhead(text)) return asking || de ? q('unknown') : null;
   if (
     /\b(?:buy|sell|long|short|withdraw|send|close|cancel|kaufen|verkaufen|schliessen)\b/.test(t) &&
     /\b(?:should we|recommend|if i|wenn ich|soll ich|sollte ich)\b/.test(t)
