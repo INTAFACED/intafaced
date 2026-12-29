@@ -9,4 +9,4 @@ for (const one of all) {
   one.stories.forEach((s) => stories.add(s));
 }
 console.log(`RESULT ${JSON.stringify({ machines: all.length, distinct: stories.size, ...total })}`);
-if (all.length !== 16 || stories.size < 10_000 || stories.size !== total.cases) process.exit(1);
+if (all.length !== 20 || stories.size < 50_000 || stories.size !== total.cases) process.exit(1);
