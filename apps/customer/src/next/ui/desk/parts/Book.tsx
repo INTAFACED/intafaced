@@ -31,7 +31,6 @@ import { Head } from '../look';
 import { fit, useFinish, whole } from '../look/finish';
 import { useFrame } from '../parts';
 import { Spark, useBox, useBars } from '../chart';
-import { Rungs } from '../recorded/Rungs';
 import { useRecorded } from '../recorded/now';
 
 /** Every size of a market with the same number of decimals: the points stand under each other. */
@@ -540,7 +539,8 @@ function LiveBook({ m }: { m: Market }) {
 }
 export function BookBox({ m }: { m: Market }) {
   // Nobody recorded a book: in the recorded hour its place says what the position is worth at each price.
-  return useRecorded() ? <Rungs m={m} /> : <LiveBook m={m} />;
+  const recorded = useRecorded();
+  return recorded ? <recorded.Rungs m={m} /> : <LiveBook m={m} />;
 }
 export function Flow({ m, wide }: { m: Market; wide: boolean }) {
   const [tab, setTab] = useState('Order book');

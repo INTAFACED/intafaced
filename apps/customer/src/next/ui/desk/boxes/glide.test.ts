@@ -13,7 +13,7 @@ let now = T0,
   calm = false,
   page: HTMLElement,
   glide: Glide,
-  runs: { el: Element; state: AnimationPlayState; from: number; at: number; long: number; frames: Keyframe[] }[] = [];
+  runs: { el: Element; state: AnimationPlayState; hangs?: boolean; from: number; at: number; long: number; frames: Keyframe[] }[] = [];
 const box = (id: string): HTMLElement => page.querySelector<HTMLElement>(`[data-box="${id}"]`)!;
 const seen = (id: string): Rect => {
   const { left, top, width, height } = box(id).style;
@@ -27,7 +27,7 @@ let asked: FrameRequestCallback[] = [];
 /** One picture, which took so long. */
 const draw = (ms = 0): void => {
   now += ms;
-  for (const r of runs) if (r.state === 'running') r.at = Math.min(r.long, r.at + ms);
+  for (const r of runs) if (r.state === 'running' && !r.hangs) r.at = Math.min(r.long, r.at + ms);
   for (const r of runs) if (r.state === 'running' && r.at >= r.long) r.state = 'finished';
   for (const f of asked.splice(0)) f(now);
 };
@@ -93,7 +93,20 @@ beforeEach(() => {
         return run.state;
       },
       pause: () => void (run.state = 'paused'),
-      play: () => void (run.state = 'running'),
+      // Chromium at its worst: it says it runs, and never names a start for what was stopped before its first picture.
+      play: () => void Object.assign(run, { state: 'running', hangs: true }),
+      get timeline() {
+        return partial<AnimationTimeline>({ currentTime: now });
+      },
+      get currentTime() {
+        return run.at;
+      },
+      set currentTime(at) {
+        run.at = Number(at);
+      },
+      set startTime(from: number) {
+        Object.assign(run, { state: 'running', at: now - from });
+      },
       cancel: () => void (run.state = 'idle'),
       effect: partial<AnimationEffect>({ getComputedTiming: () => ({ progress: run.at < run.long ? run.at / run.long : null }) }),
     });
@@ -133,6 +146,25 @@ it('takes no press in the order box while it is on its way, nor one that was mea
   // The page was busy and hears late of a press from before.
   pass(100);
   expect(press('ticket1', { early: 200 })).toEqual(['pointerup']);
+});
+
+// Catches: an order box that hangs half way after quick presses and takes no press again until the page is loaded anew.
+it('takes presses again after a finger that came down before the first picture of the way', () => {
+  first();
+  stand({ chart1: WIDE, ticket1: SMALL }, true, false, false);
+  const finger = (type: string) =>
+    box('chart1')
+      .querySelector('button')!
+      .dispatchEvent(new PointerEvent(type, { bubbles: true }));
+  for (let i = 0; i < 3; i++) {
+    finger('pointerdown');
+    draw(5);
+    finger('pointerup');
+    draw(5);
+  }
+  pass(GLIDE + MEANT);
+  expect([wayOf('chart1'), box('ticket1').hasAttribute('data-waits')]).toEqual([undefined, false]);
+  expect(press('ticket1')).toEqual(ALL);
 });
 
 // Catches: a press that is lost without a sign, and a box that says it waits when it doesn't, or goes on saying so.

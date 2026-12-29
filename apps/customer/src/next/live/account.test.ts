@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dec } from '../../data/decimal';
 import type { VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
-import type { VenueArrival, VenueMarket, VenuePosition } from '../../features/trade/venue-api';
+import type { VenueArrival, VenueFill, VenueFundingPayment, VenueMarket, VenuePosition } from '../../features/trade/venue-api';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 
 const w = vi.hoisted(() => {
@@ -52,7 +52,7 @@ vi.mock('./services', async (importOriginal) => {
 
 import { waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
 import { untilBeat } from '../../shared/together';
-import { eventsOf, mode, MOVES_MS, openOrders, orderSent, positionOf, risked } from './account';
+import { eventsOf, fillsOf, mode, MOVES_MS, openOrders, orderSent, ordersOf, positionOf, risked } from './account';
 import { totalOf } from './moves/owned';
 import { derive, has } from './store';
 
@@ -181,6 +181,103 @@ describe('eventsOf', () => {
     expect(out[0]).toMatchObject({ id: 'first', what: 'trade', amount: '10' });
     expect(out[0]).not.toHaveProperty('effect');
     expect(out[1]).toMatchObject({ id: 'other', what: 'trade', amount: '10', effect: '9.5' });
+  });
+});
+
+describe('an account with ten thousand fills and a thousand open orders', () => {
+  const START = Date.parse('2026-12-20T00:00:00.000Z');
+  const when = (minute: number) => new Date(START + minute * 60_000).toISOString();
+  /** Newest first, as the exchange sends them, and two fills to an order. */
+  const traded = Array.from({ length: 10_000 }, (_, i): VenueFill => {
+    const n = 9_999 - i;
+    return {
+      fillId: `f${n}`,
+      venueClientOrderId: `o${n >> 1}`,
+      symbol: n % 4 < 2 ? 'BTC-PERP' : 'ETH-PERP',
+      side: n % 4 < 2 ? 'buy' : 'sell',
+      role: 'taker',
+      amount: '0.01',
+      price: `${60_000 + n}.5`,
+      positionBefore: '1',
+      realisedPnl: n % 8 < 2 ? null : `${(n % 90) - 45}.123456`,
+      venueFee: '0.0123',
+      builderFee: '0.001',
+      feeAsset: n % 50 === 0 ? 'HYPE' : 'USDC',
+      filledAt: when(n >> 1),
+    };
+  });
+  const paid = Array.from({ length: 160 }, (_, i): VenueFundingPayment => {
+    return { paymentId: `p${i}`, symbol: 'BTC-PERP', amount: '-0.25', periodAt: when(i * 60) } as VenueFundingPayment;
+  });
+  const open = Array.from({ length: 1_000 }, (_, i) =>
+    waitingOrder({ symbol: 'BTC-PERP', side: 'buy', venueOrderId: `${i}`, venueClientOrderId: `c${i}`, price: `${50_000 + i}` }),
+  );
+  const last = open.slice(0, 100).map((order, i) => ({ order, placedAt: when(i) }));
+  /** The same said by objects nobody has seen, so that nothing kept can answer for it. */
+  const anew = <T>(one: T): T => structuredClone(one);
+
+  // Catches: past trades, fills or orders that keep an earlier amount, time or fill because a kept row answered for one that changed; types and
+  // schemas allow any of them, and the other tests ask only once. It also holds that an unchanged row isn't worked out again (#19978).
+  it('says exactly what it would say from nothing after every kind of news, and keeps every row that the news is not about', () => {
+    const fromNothing = (...of: Parameters<typeof eventsOf>) => eventsOf(...anew(of));
+    const first = eventsOf([arrival()], [withdrawal()], traded, paid);
+    const trades = new Set(first.filter((one) => one.what === 'trade'));
+    expect(trades.size).toBe(5_000);
+
+    const funded = [{ ...paid[0]!, paymentId: 'new', amount: '-1' }, ...paid];
+    const came = [arrival({ arrivalId: 'a2', amount: '7' }), arrival()];
+    for (const news of [
+      [[arrival()], [withdrawal()], traded, funded],
+      [came, [withdrawal()], traded, paid],
+      [[arrival()], [withdrawal({ status: 'pending' })], traded, paid],
+    ] satisfies Parameters<typeof eventsOf>[]) {
+      const next = eventsOf(...news);
+      expect(next).toStrictEqual(fromNothing(...news));
+      expect(next.filter((one) => trades.has(one))).toHaveLength(5_000);
+    }
+
+    // one more fill of the last order, a corrected one in the middle, and one that is gone
+    const more = { ...traded[0]!, fillId: 'more', realisedPnl: '9', filledAt: when(5_000) };
+    const corrected = traded.map((one, i) => (i === 5_000 ? { ...one, realisedPnl: '777' } : one));
+    for (const rows of [[more, ...traded], corrected, traded.slice(1)]) {
+      const next = eventsOf([], [], rows, paid);
+      expect(next).toStrictEqual(fromNothing([], [], rows, paid));
+      // the order it is about, and the one the news before was about
+      expect(next.filter((one) => trades.has(one)).length).toBeGreaterThanOrEqual(4_998);
+      expect(fillsOf(rows)).toStrictEqual(fillsOf(anew(rows)));
+    }
+    expect(fillsOf(traded)).toBe(fillsOf(traded));
+
+    const waits = ordersOf(open, 1, last);
+    const same = (now: typeof waits) => now.filter((one, i) => one === waits[i]).length;
+    expect(waits).toStrictEqual(ordersOf(anew(open), 1, anew(last)));
+    expect(same(ordersOf(open, 1, anew(last)))).toBe(1_000);
+    const changed = open.map((one, i) => (i === 3 ? { ...one, filled: '0.5', remaining: '0.5' } : one));
+    // each with how many orders the news leaves alone: a later read moves the time of those nobody has a time for
+    for (const [rows, at, placed, kept] of [
+      [changed, 1, last, 999],
+      [open, 2, last, 100],
+      [open, 2, last.slice(1), 99],
+      [open, 2, null, 0],
+      [open, 1, last.map((one, i) => (i === 0 ? { ...one, placedAt: when(9) } : one)), 999],
+    ] as const) {
+      ordersOf(open, 1, last).forEach((one, i) => (waits[i] = one));
+      const next = ordersOf(rows, at, placed);
+      expect(next).toStrictEqual(ordersOf(anew(rows), at, anew(placed)));
+      expect(same(next)).toBe(kept);
+    }
+
+    // three runs each: the same funding news over fills it has seen, and over ones it hasn't
+    const timed = (work: () => unknown): number => {
+      const from = performance.now();
+      work();
+      return performance.now() - from;
+    };
+    for (const run of [1, 2, 3]) {
+      const [unseen, news] = [anew(traded), [{ ...paid[0]!, paymentId: `run${run}` }, ...paid]];
+      const whole = timed(() => eventsOf([], [], unseen, news));
+      expect(timed(() => eventsOf([], [], traded, anew(news)))).toBeLessThan(whole);
+    }
   });
 });
 

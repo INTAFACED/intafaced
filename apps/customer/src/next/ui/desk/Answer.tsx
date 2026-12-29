@@ -11,7 +11,7 @@ import { notHere, notPaid, paidThen } from '../../base/paid-then.ts';
 import { LAST_TRADE, asksMissed, asksNext, asksSafe, dealNamed, lastNamed, namedIn, tradesNamed } from '../glass/stage-ask.ts';
 import { useAll } from '../../base/use-live.ts';
 import type { toldOf } from '../glass/stage-told.ts';
-import { useMissed } from './after/Line';
+import { useMissed } from './after/Away';
 import { cash, Pair, tone, useFeed, usePlug, useShell, val } from './core';
 
 const LOADING = { is: 'loading' } as const;
