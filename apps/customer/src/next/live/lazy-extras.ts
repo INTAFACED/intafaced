@@ -110,7 +110,7 @@ export function lazyWaits(
 
   const list: Live<readonly Wait[]> = derive((get) => {
     const m = get(ready);
-    return m ? get(m.waits) : { is: 'known', value: [], at: 0 };
+    return 'value' in m && m.value ? get(m.value.waits) : { is: 'known', value: [], at: 0 };
   });
 
   const waits: Waits = {

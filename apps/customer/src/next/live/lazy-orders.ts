@@ -46,10 +46,10 @@ const EMPTY: Preview = {
 
 const EMPTY_LIST: Known<readonly never[]> = { is: 'known', value: [], at: 0 };
 
-function forwardLive<T>(ready: Store<Orders | null>, pick: (o: Orders) => Live<T>, fallback: Known<T>): Live<T> {
+function forwardLive<T>(ready: Store<Known<Orders | null>>, pick: (o: Orders) => Live<T>, fallback: Known<T>): Live<T> {
   return derive((get) => {
     const o = get(ready);
-    return o ? get(pick(o)) : fallback;
+    return 'value' in o && o.value ? get(pick(o.value)) : fallback;
   });
 }
 
