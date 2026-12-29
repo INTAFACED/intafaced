@@ -1,7 +1,6 @@
-await page.unroute('**/assets/page-desk-BdJkIny2.js');
-await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(3000);
-const b=page.getByRole('button',{name:/ETH long.*its target.*0\.41/});
-await b.first().click(); await page.waitForTimeout(3000);
-print('whatif', await page.locator('.s-again').count(), await page.getByRole('button',{name:/What if I.d done it differently/}).count());
-await t.snap('trade2');
-print(await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name.split('/').pop()+'@'+Math.round(r.startTime)).filter(n=>/^page-desk-.{8}\.js|replay/.test(n))));
+await page.evaluate(()=>performance.setResourceTimingBufferSize(1000));
+const names=()=>page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name.split('/').pop()).filter(n=>/\.js$/.test(n)));
+const before=new Set(await names());
+await page.getByRole('button',{name:/What if I.d done it differently/}).first().click(); await page.waitForTimeout(7000);
+print('new', (await names()).filter(n=>!before.has(n)));
+let s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print(s.slice(0,500)); await t.snap('replay-normal');
