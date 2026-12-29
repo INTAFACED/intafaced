@@ -102,8 +102,12 @@ function exitsOf({ market, stop, target }: Extract<Draft, { do: 'protect' }>) {
   if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : 'Set'} ${coin} stop and target`;
   return stop === 'none' ? `Remove ${coin} stop, set target` : `Remove ${coin} target, set stop`;
 }
-function headline(d: Draft) {
+/** `coin`: it is held, and no trade. */
+function headline(d: Draft, coin = false) {
   if (d.do === 'protect' && !(d.stop === 'keep' && d.target === 'keep')) return exitsOf(d);
+  // Its share is counted of what no waiting sale holds, and says so: "20 percent" of all of it can be 30 of those.
+  if (d.do === 'close' && coin && cmp(d.share, '1') < 0)
+    return `Sell ${d.share === '0.5' ? 'half' : pct(d.share, 2, false).replace('.00%', '%')} of your free ${base(d.market)}`;
   if (d.do === 'close' && d.share === '0.5') return 'Close half';
   // A part is never called the whole position: a waiting close keeps its amount when the position grows.
   if (d.do === 'close' && cmp(d.share, '1') < 0) return 'Close ' + pct(d.share, 2, false).replace('.00%', '%');
@@ -126,7 +130,7 @@ function headline(d: Draft) {
   return names[d.do];
 }
 /** On the button there is room for a number, not for every name: those stand in the title. */
-function pressed(d: Draft) {
+function pressed(d: Draft, coin = false) {
   if (d.do === 'close all') {
     const part =
       d.share && cmp(d.share, '1') < 0
@@ -138,7 +142,7 @@ function pressed(d: Draft) {
     if (d.except?.length)
       return `Close ${part}all but ` + (d.except.length > 1 || base(d.except[0]!).length > 5 ? d.except.length : base(d.except[0]!));
   }
-  return headline(d);
+  return headline(d, coin);
 }
 /** "Confirm buy": of an order that opens, the word that says which way it goes stands in the colour of its side. */
 function Confirms({ what, side }: { what: string; side: boolean }) {
@@ -756,7 +760,11 @@ function Confirm({
             'Sending…'
           ) : (
             <>
-              {d.do === 'protect' || d.do === 'protect all' ? pressed(whatGoes(d, v)) : <Confirms what={pressed(d)} side={!!opens} />}{' '}
+              {d.do === 'protect' || d.do === 'protect all' ? (
+                pressed(whatGoes(d, v))
+              ) : (
+                <Confirms what={pressed(d, m?.kind === 'spot')} side={!!opens} />
+              )}{' '}
               <kbd>{ENTER}</kbd>
             </>
           )}
@@ -1486,6 +1494,7 @@ export function Review({
   close: () => void;
   accepted: (draft: Draft) => void;
 }) {
+  const about = useMarket('market' in draft ? (draft.market ?? '') : '');
   const [options] = useTicketOptions();
   const p = usePlug(),
     { tell, popup } = useShell(),
@@ -1752,7 +1761,7 @@ export function Review({
             ? 'Not sent'
             : 'Declined'
           : 'Unconfirmed'
-      : 'Review · ' + headline(sealed && !('refused' in sealed) ? whatGoes(sealed.draft, sealed.preview) : draft);
+      : 'Review · ' + headline(sealed && !('refused' in sealed) ? whatGoes(sealed.draft, sealed.preview) : draft, about?.kind === 'spot');
   if (dismiss) return null;
   /** There is nothing left to decide or to find out. */
   const final = late ? late.reached : out?.result === 'accepted' && (out.parts ?? []).every((x) => x.state === 'done');

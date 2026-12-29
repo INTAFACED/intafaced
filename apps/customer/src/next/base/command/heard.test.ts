@@ -231,3 +231,14 @@ it('has a wish read that only begins like a question', () => {
   expect(isClear([], 'what if everything falls 10 percent from here until tomorrow')).toBe(true);
   expect(isClear([], 'what if we run microsoft on 10x instead of 5, go ahead and change that')).toBe(false);
 });
+
+// Catches: money for a trade of their own taken for money that is sent to somebody, and a payment to a person going to the reader.
+it('has money for a trade of theirs read, and keeps a payment to somebody here', () => {
+  const sends = [
+    { title: 'Do', rows: [{ id: 'send', title: 'Send $50', note: '', word: null, thing: { is: 'step' }, off: null }] },
+  ] as never;
+  expect(isClear(sends, 'move 5,000 from my free cash into the BNB trade as extra cushion')).toBe(false);
+  expect(isClear(sends, 'send 50 dollars to anna for the trade fair tickets')).toBe(true);
+  expect(isClear(sends, 'send 50 dollars to my trade partner please')).toBe(true);
+  expect(isClear(sends, 'move fifty dollars over to my brother please')).toBe(true);
+});

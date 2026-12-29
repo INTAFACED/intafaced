@@ -11,6 +11,9 @@ import { asksMissed, asksNext } from './question-words.ts';
 const TWO_WAYS = /(?<![\d.,])[1-9]\d{0,2}\.\d{3}(?![\d.,])/;
 /** Money that moves, by a name or to an own place. Whom somebody sends money to is nobody else's business. */
 const MOVES = /^(?:money|sale|move|send)/;
+/** "Move 5,000 from my free cash into the BNB trade": it goes to nobody. */
+const INTO_TRADE =
+  /\b(?:in|into|to|auf) (?:the|my|den|die|das|meinen?) (?:[\p{L}\d&]+ ){0,2}(?:trade|position)\b(?! \p{L}*(?:partner|fair|buddy))/iu;
 /** What the app says of these itself holds more than words: a picture, or what happened meanwhile. */
 const OWN_ANSWER = (text: string): boolean =>
   // "What if it falls to my stop" names no figure, and a picture of twenty percent would be an answer to something else.
@@ -32,7 +35,7 @@ export function isClear(groups: readonly Group[], text: string): boolean {
     rows = groups.flatMap((g) => g.rows),
     first = rows[0];
   if (words < 3 || OWN_ANSWER(said)) return true;
-  if (rows.some((r) => MOVES.test(r.id) || r.named) || isSpokenChoice(rows)) return true;
+  if (rows.some((r) => (MOVES.test(r.id) && !INTO_TRADE.test(said)) || r.named) || isSpokenChoice(rows)) return true;
   if (IN_SHORT.test(said) && / \S+-[A-Z]+(?: |$)/.test(said)) return rows.some((r) => r.thing.is === 'line' || !!r.typed);
   if (words > SHORT || TWO_WAYS.test(said)) return false;
   return !!first?.picture || (!!first?.typed && !first.off) || rows.some((r) => r.id === 'said' || r.thing.is === 'look');

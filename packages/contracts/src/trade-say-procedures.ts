@@ -13,8 +13,21 @@ export const SAY_MAX_ORDERS = 8;
 
 /** Never who somebody is: no name, address, wallet or id goes along. */
 export const sayFactsSchema = z.object({
-  /** Everything that can be traded. `also`: what people call it. `coin`: it can be bought itself, not only traded. `price`: for those this can be about. */
-  markets: z.array(z.object({ market: name, also: name.optional(), coin: z.literal(true).optional(), price: figure.optional() })).max(1000),
+  /**
+   * Everything that can be traded. `also`: what people call it. `coin`: it can be bought itself, not only traded. `price`: for those this can be about.
+   * `most`: the highest leverage, for those they named.
+   */
+  markets: z
+    .array(
+      z.object({
+        market: name,
+        also: name.optional(),
+        coin: z.literal(true).optional(),
+        price: figure.optional(),
+        most: figure.optional(),
+      }),
+    )
+    .max(1000),
   /** The market they are looking at. */
   here: name.optional(),
   now: moment.optional(),

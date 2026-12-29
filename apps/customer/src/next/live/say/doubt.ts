@@ -26,9 +26,9 @@ export interface Doubted {
 
 /** They speak of what they had before, or of what they have. */
 export const SAME =
-  /\b(?:same|again|wieder|noch ?mals?|gleiche?\w*|selbe\w*|dasselbe|like|wie|as much|soviel|so viel|last|letzte\w*|before|vorher|my|mein\w*|all|alles|ganz\w*|rest|remaining|back|zuruck|doubl\w*|verdoppel\w*|tripl\w*|verdreifach\w*|half|halb\w*|halft\w*)\b/;
+  /\b(?:same|again|wieder|noch ?mals?|gleiche?\w*|(?:d\w\w)?selbe\w*|like|wie|as much|soviel|so viel|last|letzte\w*|before|vorher|my|mein\w*|all|alles|ganz\w*|rest|remaining|back|zuruck|doubl\w*|verdoppel\w*|tripl\w*|verdreifach\w*|half|halb\w*|halft\w*)\b/;
 /** What they do now is to be as something was. */
-export const LIKE = /\b(?:same|again|wieder|noch ?mals?|gleiche?\w*|selbe\w*|dasselbe|like|wie|last|letzte\w*|before|vorher)\b/;
+export const LIKE = /\b(?:same|again|wieder|noch ?mals?|gleiche?\w*|(?:d\w\w)?selbe\w*|like|wie|last|letzte\w*|before|vorher)\b/;
 /** A leverage that no digit says: "fünffach", "tenfold". */
 const TIMES = /\b(?:(?!ein|mehr|viel|manch)\w+fach(?:e[mnrs]?)?|\w+fold)\b/,
   STOP = /\b(?:stop\w*|sl|auto ?sell|loss|verlust|out if|raus wenn)\b/i,
@@ -89,12 +89,16 @@ const CLOCK =
 /** A part that isn't counted. "Ein bisschen spät" is none. */
 const SOME =
   /\b(?:(?:a|just a) (?:(?:little )?bit|little|few|chunk|slice|part) (?:of|off)|some of (?:my|the|it|that|them)|part of (?:my|the|it|that|them)|(?:ein(?:en)? (?:bisschen|wenig|teil|stuck)|bissl|etwas|ein paar)(?: was)? (?:vo[nm]|davon|der|des|meine[nmrs]?|raus|runter))\b/;
+/** "Lieber Gold, oder halt warte, ne": what they had settled on is open again. What stands behind a comma afterwards is their answer to the question. */
+const UNSETTLED =
+  /\b(?:or|oder)[ ,.]+(?:(?:halt|hm+|ach|äh|uh|um|eh|doch)[ ,.]+)*(?:wait|warte?|hm+|nee?|nein|no|nah)\b(?! (?:stop|leverage|lever|target|hebel|ziel|limit)\b)(?!.*, ?\S+(?: \S+){0,3}$)/i;
 /** Null: nothing speaks against the orders. */
 export function doubtOf(d: Doubted): Doubt | null {
   const { words, orders, aside, used, named, markets, held, open } = d,
     { said } = words,
     only = orders.length === 1 ? orders[0]! : null,
     lost = lostOf(d);
+  if (UNSETTLED.test(words.bare) && aside.said) return doubt('It isn’t clear which one you settled on. Which market is it, and how much?');
   if (lost) return doubt(`What is the ${lost} for?`);
   // As figures: "half a grand" is 500, and no half is left of it.
   const rest = plain(words.spoken).replace(CLOCK, ' ');

@@ -221,6 +221,8 @@ export const asWritten = (name: string): RegExp => new RegExp(`${name.replace(/[
 export function wordsOf(written: string, names: readonly string[] = []): Words {
   const text = written
     .replace(/\bfuffz(?=ig|ehn)/gi, 'fünfz')
+    // "48 komma 5k".
+    .replace(/(\d) (?:komma|punkt|point) (?=\d)/gi, '$1.')
     // "54tausend".
     .replace(/(\d)(tausend|hundert)\b/gi, '$1 $2')
     // "Fifteen hundred four x": the last word is how many times.

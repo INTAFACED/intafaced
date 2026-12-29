@@ -137,7 +137,7 @@ const ONTO =
 const MORE = /\b(?:more|another|new|add\w*|extra|mehr|noch|neue\w*|weitere\w*|nach\w*|dazu)\b/;
 /** Words that point at something of their own, and at what stands on the screen. */
 const THEIRS =
-    /\b(?:my|mine|mein\w*|the (?:one|trade|position|coins?|winners?|losers?|long|short)|same|again|wieder|noch ?mals?|gleiche\w*|selbe\w*|dasselbe|last|letzte\w*|yesterday\w*|gestern\w*|\w+est|\w+ste[nmrs]?|previous|back in|back into|zuruck|more|mehr|add\w*|nach\w*|dazu|double|verdoppel\w*)\b/,
+    /\b(?:my|mine|mein\w*|the (?:one|trade|position|coins?|winners?|losers?|long|short)|same|again|wieder|noch ?mals?|gleiche\w*|(?:d\w\w)?selbe\w*|last|letzte\w*|yesterday\w*|gestern\w*|\w+est|\w+ste[nmrs]?|previous|back in|back into|zuruck|more|mehr|add\w*|nach\w*|dazu|double|verdoppel\w*)\b/,
   POINTS = /\b(?:this|that|it|here|dies\w*|das|den|hier|davon|es)\b/;
 /** What a trade has made. */
 const GAINED = /\b(?:profits?|gains?|winnings|gewinn\w*|made|makes|earned|gemacht|verdient|eingebracht|abgeworfen)\b/;
@@ -200,6 +200,7 @@ export function factsOf(s: Seen, sentence: string, here: MarketId | null, volume
         ...(also && also !== n.name ? { also: also.slice(0, 40) } : {}),
         ...(n.coin ? { coin: true as const } : {}),
         ...(price !== null ? { price: text(price) } : {}),
+        ...(called.has(n.name) && n.perp?.maxLeverage ? { most: String(n.perp.maxLeverage) } : {}),
       };
     }),
     ...(here && of(here) ? { here: of(here)! } : {}),
@@ -426,6 +427,9 @@ const isOwn = (r: Reading, o: SayOrder): boolean => {
   );
 };
 
+/** They count things, and no money. */
+const COUNTS =
+  /\b(?:coins?|munzen?|stuck\w*|shares?|pieces?|aktien?|anteile|unzen?|ounces?|oz|barrels?|fass|fasser|tokens?|units?|of (?:them|those|it)|davon|as many|so ?viele?|genauso viele?)\b/;
 /** Whether the figure is taken for what it was said of: "20 percent" is no 20 dollars, and "200 of my own" not the whole trade. */
 function sized(r: Reading, o: SayOrder, v: Amount): void {
   const { words } = r,
@@ -449,8 +453,14 @@ function sized(r: Reading, o: SayOrder, v: Amount): void {
     if (t.money === 'dollars') ask(how);
     // "1200 of chainlink": nobody said pieces, and it is eight times the money if they aren't meant.
     const one = t.of !== 'units' && v >= 10n * ONE && o.markets?.length === 1 ? things(r, o)[0]! : null,
-      follows = ` ${plain(words.spoken.slice(t.at)).replace(/^[\d. ]+/, '')} `;
-    if (one && callsOf((one.perp ?? one.coin)!).some((c) => [' of ', ' of the '].some((x) => follows.startsWith(`${x}${plain(c)} `))))
+      follows = ` ${plain(words.spoken.slice(t.at)).replace(/^[\d. ]+/, '')} `,
+      // "Hol mir 2000 solana": as pieces 120,000 dollars, and a sum that people do put in. "20 link" and "1500 doge" are no such thing.
+      mark = one && o.do === 'open' && v >= HUNDRED && !COUNTS.test(words.said) ? r.s.look.mark((one.perp ?? one.coin)!.id) : null,
+      dear = mark !== null && mark > ONE && mul(v, mark) >= 1000n * ONE;
+    if (
+      one &&
+      (dear || callsOf((one.perp ?? one.coin)!).some((c) => [' of ', ' of the '].some((x) => follows.startsWith(`${x}${plain(c)} `))))
+    )
       ask(...dollarsOrPieces(v, one.name));
     return;
   }
@@ -491,14 +501,19 @@ function payable(r: Reading, o: SayOrder, n: Named, pieces: Amount): boolean {
 const gained = (r: Reading, v: Amount): boolean =>
   // "Cancel it, and the money that comes free into link".
   r.all.some((x) => x.do === 'cancel' && pointed(r, x).length > 0 && abs(freedBy(r, x) - v) * 100n <= ONE) ||
-  (GAINED.test(r.words.said) &&
-    r.all.some(
-      (x) =>
-        x.do === 'close' &&
-        x.what !== 'coin' &&
-        x.size === undefined &&
-        r.facts.trades?.some((t) => x.markets?.includes(t.market) && t.profit !== undefined && parse(t.profit) === v),
-    ));
+  r.all.some(
+    (x) =>
+      x.do === 'close' &&
+      x.what !== 'coin' &&
+      x.size === undefined &&
+      r.facts.trades?.some(
+        (t) =>
+          x.markets?.includes(t.market) &&
+          ((GAINED.test(r.words.said) && t.profit !== undefined && parse(t.profit) === v) ||
+            // "Close gold, and with the own money that was in it": as long as closing it brings that much back.
+            (PUT_IN.test(r.words.said) && parse(t.margin) === v && parse(t.profit ?? '-1') >= ZERO)),
+      ),
+  );
 const dollarsOrPieces = (v: Amount, name: string): [string, string, string] => [
   `${num(v)} dollars, or ${num(v)} ${name}?`,
   `${num(v)} dollars`,
@@ -1129,7 +1144,8 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
         // "Half off, stop to entry" is one order here.
         if (p && part && stop !== null && !/%|none/.test(stop) && target === null && limit === null && when === null)
           return [`${line} stop ${stop}`];
-        if (gone > free) return [{ line, after: true as const, title: `Sell ${num(gone)} ${n.name}` }];
+        if (gone > free)
+          return [{ line, after: true as const, title: `Sell ${num(gone)} ${n.name}${limit === null ? '' : ` at ${num(limit)}`}` }];
         return [
           when === null ? line : waits(r, whenOn, when, line),
           ...(stop !== null || target !== null
@@ -1464,8 +1480,16 @@ const COINS = /\b(?:coins?|munzen?)\b/;
 /** Everyday words that are also what a market is called: they name it only where an order is about it. */
 const WORDS: ReadonlySet<string> = new Set(['near', 'coin', 'coins', 'one', 'move', 'order', 'not', 'safe', 'people', 'super']);
 
+/** "5k" and "48.5k", written as they were said. */
+const inFull = (typed: string): string =>
+  typed.replace(/(\d+)(?:\.(\d{1,3}))?\s?k\b/gi, (_, whole: string, part = '') => `${whole}${(part as string).padEnd(3, '0')}`);
 /** A field that was left empty says nothing. */
-const filled = (o: SayOrder): SayOrder => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '')) as SayOrder;
+const filled = (o: SayOrder): SayOrder =>
+  Object.fromEntries(
+    Object.entries(o).flatMap(([k, v]) =>
+      v === '' ? [] : [[k, typeof v === 'string' && /^(?:size|leverage|stop|target|limit|when_price)$/.test(k) ? inFull(v) : v]],
+    ),
+  ) as SayOrder;
 /** What the model asks, without a sentence whose figures come from nowhere: "How many do you want to sell?" stands without what it worked out. */
 const questionOf = (r: Reading, say: string): string | null =>
   answerOf(r, say, true) ||

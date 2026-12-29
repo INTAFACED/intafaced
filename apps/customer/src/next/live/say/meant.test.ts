@@ -839,3 +839,36 @@ it('keeps a profit with a stop above where they got in, and only where the price
     'ask',
   );
 });
+
+// Catches: a version of the sentence ready to confirm after it was taken back, and two thousand coins where two thousand dollars may be meant.
+it('asks where the last version was taken back, and where a bare number can be money', () => {
+  const silver = (text: string) =>
+    heardOf(SEEN, factsOf(SEEN, text, null, new Map()), text, null, {
+      ...read(buy({ markets: ['BTC'], side: 'short', size: '700', size_is: 'position' })),
+      aside: ['ether', '400'],
+    }).is;
+  expect(silver('ether short für 400 ach ne doch lieber bitcoin oder halt warte ne siebenhundert')).toBe('ask');
+  expect(silver('ether short für 400 ach ne doch lieber bitcoin oder halt warte ne siebenhundert, bitcoin 700')).toBe('orders');
+  expect(silver('ether short für 400, ach ne, doch lieber bitcoin, siebenhundert')).toBe('orders');
+  const link = (size: string): SayOrder => buy({ markets: ['LINK'], what: 'coin', size, size_is: 'units' });
+  expect(lines('hol mir mal 700 link, is for the long run', link('700'))).toBe('ask');
+  expect(lines('hol mir mal 700 link coins', link('700'))).toEqual(['buy exactly 700 LINK-USDC']);
+  expect(lines('hol mir mal 100 link', link('100'))).toEqual(['buy exactly 100 LINK-USDC']);
+});
+
+// Catches: figures and words that were understood and then asked for once more.
+it('takes a figure as it was written, and the size or the own money of the trade that is closed', () => {
+  const btc = (more: Partial<SayOrder>): SayOrder => buy({ markets: ['BTC'], size: '5k', size_is: 'position', ...more });
+  expect(lines('put 5k on bitcoin going up, stop at 48 komma 5k', btc({ stop: '48.5k' }))).toEqual(['long BTC-PERP $5000 stop 48500']);
+  const ether: SayOrder = { do: 'close', markets: ['ETH'], what: 'trade' };
+  // 1.2 at 1580.
+  expect(
+    lines(
+      'close den ether und geh dafür in derselben größe short auf bitcoin, hebel 5',
+      ether,
+      btc({ side: 'short', size: '1896', leverage: '5' }),
+    ),
+  ).toEqual(['close ETH-PERP', 'short BTC-PERP $1896 5x']);
+  const facts = factsOf(SEEN, 'wie viel hebel geht bei bitcoin', null, new Map());
+  expect(facts.markets.flatMap((m) => (m.most ? [`${m.market} ${m.most}`] : []))).toEqual(['BTC 40']);
+});
