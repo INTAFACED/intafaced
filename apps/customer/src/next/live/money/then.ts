@@ -376,9 +376,13 @@ interface Records {
   readonly moved: readonly Moved[];
   readonly one: boolean;
 }
-const inWallet = perObject((moved: readonly Moved[]) =>
-  moved.flatMap(({ at, legs }) => legs.flatMap((leg) => (leg.where === 'wallet' ? [{ ...leg, at }] : []))),
-);
+const inWallet = perObject((moved: readonly Moved[]) => {
+  const lines: (Leg & { at: Time })[] = [];
+  for (const { at, legs } of moved) {
+    for (const leg of legs) if (leg.where === 'wallet') lines.push({ ...leg, at });
+  }
+  return lines;
+});
 const isBehind = createBehind(ONE);
 let turn = { whose: '', count: 0 };
 /** Another person stands here, also one whose past nobody can read: what was remembered of the wallet goes, even when the one before comes back. */

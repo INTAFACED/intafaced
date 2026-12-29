@@ -132,7 +132,8 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
   const last = kept.months.at(-1);
   const opening = kept.opening ?? { at: new Date(first.t).toISOString(), value: str(inCents(first.worth)), ...countedWith(past, first) };
   const from = last ? { at: last.to, value: last.end } : opening;
-  let a = moments.find((one) => one.t === Date.parse(from.at));
+  const at = Date.parse(from.at);
+  let a = moments.find((one) => one.t === at);
   if (!a) {
     // No month was told with that beginning yet, and it can't be counted any more: this one begins where everything is known. The first stays kept.
     if (!last && stopped !== null && !partial && !past.unpriced) return { ...monthsOf(past, NONE_KEPT), next: null };
@@ -145,9 +146,12 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
   if (partial && corrected !== ZERO) return keptAlone(kept, note ?? MISSING);
   const late = str(corrected);
   const [found, over]: [Statement[], KeptMonth[]] = [[], []];
+  // Moments run from oldest to newest, so each month picks up where the last one closed.
+  let cursor = 0;
   for (let begins = last ? nextOf(beginOf(last.id)) : monthOf(a.t); begins <= now.t; begins = nextOf(begins)) {
     const ends = nextOf(begins);
-    const closing: Moment = moments.findLast((one) => one.t <= ends)!;
+    while (cursor + 1 < moments.length && moments[cursor + 1]!.t <= ends) cursor++;
+    const closing: Moment = moments[cursor]!;
     const running = now.t < ends + (closing.t === ends ? CLOSES_AFTER : WAITS_FOR_MIDNIGHT);
     const b: Moment = running ? now : closing;
     // nothing was recorded in that month, so it stands in the next one
