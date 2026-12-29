@@ -292,6 +292,23 @@ const walks = {
     const p = me.page;
     await p.addInitScript(() => {
       window.__k = [];
+      const t0 = Date.now();
+      window.__log = [];
+      let was = '';
+      setInterval(() => {
+        const one = document.querySelector('.ar-held'),
+          tour = document.querySelector('.ar'),
+          now = [
+            document.querySelector('#around-ahead') ? 'picture' : tour ? 'window' : 'no tour',
+            one ? `held ${one.value.length}` : 'held none',
+            document.querySelector('[data-theirs]') ? 'their desk in it' : '',
+            document.querySelector('.topbar .search') ? 'desk there' : 'no desk',
+            document.querySelector('dialog[open] input[role=combobox]') ? 'LINE' : '',
+          ]
+            .filter(Boolean)
+            .join(', ');
+        if (now !== was) window.__log.push(`${Date.now() - t0} ${(was = now)}`);
+      }, 15);
       addEventListener('keydown', (e) => e.key === 'k' && e.ctrlKey && setTimeout(() => window.__k.push(e.defaultPrevented)), true);
     });
     for (const [where, before, gap, delay] of [
@@ -312,7 +329,7 @@ const walks = {
       await p.keyboard.press('Control+k');
       await wait(gap);
       await p.keyboard.type(TEN, { delay });
-      await me.comes(LINE, 40_000);
+      await me.comes(LINE, 15_000);
       await wait(3000);
       const got = await p
         .locator(LINE)
@@ -321,6 +338,18 @@ const walks = {
         .catch(() => null);
       me.is(`Ctrl K ${where}, on ${on}: the line holds every letter`, got === TEN, JSON.stringify(got));
       me.is(`Ctrl K ${where}: Chrome doesn't get it`, (await p.evaluate(() => window.__k[0])) === true);
+      me.say(`     ${await p.evaluate(() => window.__log.join(' > '))}`);
+      if (got !== TEN) {
+        await p.keyboard.press('Control+k');
+        await p.keyboard.type(TEN, { delay: 60 });
+        await wait(4000);
+        const again = await p
+          .locator(LINE)
+          .first()
+          .inputValue({ timeout: 1000 })
+          .catch(() => null);
+        me.is(`     pressed once more, the line holds every letter`, again === TEN, JSON.stringify(again));
+      }
       await me.shot('early');
     }
   },
