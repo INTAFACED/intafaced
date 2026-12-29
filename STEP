@@ -1,20 +1,5 @@
-await page.waitForTimeout(500);
-const look = async (W, H) => {
-  await page.setViewportSize({ width: W, height: H }); await page.waitForTimeout(3000);
-  const s = await page.evaluate(() => {
-    const out = [];
-    for (const d of document.querySelectorAll('.a-blocks')) {
-      const day = d.closest('button'); const r = day.getBoundingClientRect(), b = d.getBoundingClientRect();
-      if (!d.childElementCount && !d.querySelector('canvas')) continue;
-      const kids = [...d.children].filter((c) => !c.matches('canvas')).map((c) => c.getBoundingClientRect()).filter((c) => c.width);
-      if (!/won/.test(day.innerText) && kids.length < 2) continue;
-      let over = 0; const xs = kids.map((c) => [c.left, c.right]).sort((a, b) => a[0] - b[0]);
-      for (let i = 1; i < xs.length; i++) if (d.classList.contains('hours') && xs[i][0] < xs[i - 1][1] - 0.5) over++;
-      out.push({ cls: d.className, day: Math.round(r.width) + 'x' + Math.round(r.height), parts: d.childElementCount, over, outside: kids.filter((c) => c.left < r.left - 1 || c.right > r.right + 1).length, text: day.innerText.replace(/\s+/g, ' ').slice(0, 60) });
-    }
-    return out;
-  });
-  print(W + 'x' + H, JSON.stringify(s));
-};
-for (const W of [9000, 11000, 12000, 12600, 14000]) await look(W, 1440);
-await t.snap('c3-14000');
+await page.setViewportSize({ width: 9000, height: 1440 }); await page.waitForTimeout(3000);
+print(await page.evaluate(() => {
+  const d = document.querySelector('.a-blocks.hours'), o = d.getBoundingClientRect();
+  return JSON.stringify([...d.children].map((c) => { const r = c.getBoundingClientRect(); return [c.tagName, c.className, Math.round(r.left - o.left), Math.round(r.width), Math.round(r.top - o.top), Math.round(r.height), c.title || c.textContent]; })) + ' clock width ' + o.width;
+}));
