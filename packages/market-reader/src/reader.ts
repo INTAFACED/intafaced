@@ -70,8 +70,9 @@ const RENEW_MAX_MS = 60_000;
 const WARN_AGAIN_MS = 600_000;
 /** External: one address may hold 1,000 subscriptions and send 2,000 messages a minute. */
 const MOST_SUBSCRIPTIONS = 900;
-/** External: one market's own prices come every second, so the busiest markets ask for them beside their list's. */
-const MOST_OWN_PRICES = 150;
+/** External: one market's own prices come every second. With `fastAssetCtxs` carrying 1s mark+oracle for all markets, only the top 60 by volume need 1s full context (keeps total subs ~424 so two overlapping reconnects stay under Hyperliquid's 1,000-channel IP cap); falls back to 150 if `fastAssetCtxs` breaks. */
+const MOST_OWN_PRICES = 60;
+const MOST_OWN_PRICES_FALLBACK = 150;
 const OWN_PRICES_MS = 5_000;
 /** A price that has not changed is told again this often, so a quiet market is never taken for one whose prices stopped. */
 const SAME_PRICES_AGAIN_MS = 15_000;
@@ -124,6 +125,8 @@ interface Coin {
   prices: RealPrices | null;
   /** When its own prices last came, beside its list's. */
   ownPricesMs: number;
+  /** The last raw `activeAssetCtx` wire frame accepted for this coin on the current link. */
+  lastOwnRaw: string | null;
   /** When the consumer last heard its prices. */
   toldPricesMs: number;
   /** The consumer knows that this coin has no real price. */
@@ -173,6 +176,8 @@ interface Link {
   readonly ending: Map<string, number>;
   fastPricesBroken: boolean;
   readonly pricesMs: Map<string, number>;
+  /** Unchanged raw `activeAssetCtx` frames keyed by wire text -> coin (bounded to active own-price subscriptions). */
+  readonly ownRaw: Map<string, Coin>;
 }
 
 const NEVER = Number.POSITIVE_INFINITY;
@@ -304,6 +309,7 @@ export class MarketReader {
         told: null,
         prices: null,
         ownPricesMs: Number.NEGATIVE_INFINITY,
+        lastOwnRaw: null,
         toldPricesMs: Number.NEGATIVE_INFINITY,
         toldAway: false,
         trades: new NewTrades(),
@@ -582,6 +588,7 @@ export class MarketReader {
       ending: new Map(),
       fastPricesBroken: false,
       pricesMs: new Map(),
+      ownRaw: new Map(),
     };
     this.link = link;
     const ours = (what: string, run: () => void) => () => {
@@ -631,7 +638,9 @@ export class MarketReader {
     this.queues.first.length = this.queues.rest.length = 0;
     for (const wanted of this.asked.values()) if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
     this.asked.clear();
+    for (const coin of this.coins.values()) coin.lastOwnRaw = null;
     if (link === null) return;
+    link.ownRaw.clear();
     link.socket.onopen = link.socket.onmessage = link.socket.onclose = null;
     link.socket.onerror = () => {};
     try {
@@ -674,6 +683,10 @@ export class MarketReader {
       coin.told = null;
       coin.prices = null;
       coin.ownPricesMs = Number.NEGATIVE_INFINITY;
+      if (coin.lastOwnRaw !== null) {
+        this.link?.ownRaw.delete(coin.lastOwnRaw);
+        coin.lastOwnRaw = null;
+      }
       coin.renewAtMs = NEVER;
       coin.opens = false;
       const news = !coin.toldAway;
@@ -729,6 +742,10 @@ export class MarketReader {
 
   private forget(coin: Coin): void {
     this.coins.delete(coin.name);
+    if (coin.lastOwnRaw !== null) {
+      this.link?.ownRaw.delete(coin.lastOwnRaw);
+      coin.lastOwnRaw = null;
+    }
     this.unask({ type: 'l2', coin: coin.name });
     this.unask({ type: 'activeAssetCtx', coin: coin.name });
     this.unask({ type: 'trades', coin: coin.name });
@@ -804,9 +821,11 @@ export class MarketReader {
     const byVolume = [...followed].sort((a, b) => (volumeOf(a) === volumeOf(b) ? 0 : volumeOf(a) > volumeOf(b) ? -1 : 1));
     this.mostTraded = byVolume.map((coin) => coin.name);
     const spare = MOST_SUBSCRIPTIONS - fixed - followed.length - followed.filter((coin) => this.hasBook(coin)).length;
+    const ownLimit = link.fastPricesBroken ? MOST_OWN_PRICES_FALLBACK : MOST_OWN_PRICES;
+    const ownCap = Math.min(spare, ownLimit);
     byVolume.forEach((coin, at) => {
       const own = { type: 'activeAssetCtx', coin: coin.name } as const;
-      if (at < Math.min(spare, MOST_OWN_PRICES)) this.ask(own);
+      if (at < ownCap) this.ask(own);
       else this.unask(own);
     });
     for (const coin of followed) this.ask({ type: 'trades', coin: coin.name });
@@ -854,6 +873,7 @@ export class MarketReader {
 
   /** What a subscription brings shows as well as an answer that the exchange has taken it, unless an older one about the same thing may still bring it. */
   private brings(link: Link, key: string): void {
+    if (link.sent.length === 0) return;
     const at = link.sent.findIndex(({ message }) => keyOf(message.wanted) === key);
     const sent = link.sent[at];
     if (sent?.message.method !== 'subscribe') return;
@@ -957,10 +977,24 @@ export class MarketReader {
     const now = this.clock();
     link.heardMs = this.lastHeardMs = now;
     this.messages += 1;
+    const text = typeof data === 'string' ? data : String(data);
+    // Fast-path unchanged `activeAssetCtx` frames before JSON.parse (skip hashing l2/trades/fastAssetCtxs).
+    const sameOwn = text.charCodeAt(12) === 97 && text.charCodeAt(13) === 99 ? link.ownRaw.get(text) : undefined;
+    if (sameOwn !== undefined) {
+      if (!this.asked.has(`activeAssetCtx:${sameOwn.name}`) || sameOwn.prices === null) {
+        link.ownRaw.delete(text);
+        sameOwn.lastOwnRaw = null;
+      } else {
+        if (link.sent.length > 0) this.brings(link, `activeAssetCtx:${sameOwn.name}`);
+        sameOwn.ownPricesMs = now;
+        if (now - sameOwn.toldPricesMs >= SAME_PRICES_AGAIN_MS) this.emitPrices(sameOwn, sameOwn.prices, now);
+        return;
+      }
+    }
     let channel: Json | undefined;
     let payload: Json | undefined;
     try {
-      const parsed: Json = JSON.parse(String(data));
+      const parsed: Json = JSON.parse(text);
       const message = obj(parsed, 'message');
       channel = message.channel;
       payload = message.data;
@@ -972,7 +1006,7 @@ export class MarketReader {
     if (channel === 'l2') this.onL2(link, payload ?? null, now);
     else if (channel === 'trades') this.onTrades(link, payload ?? null);
     else if (channel === 'assetCtxs') this.onPrices(link, payload ?? null, now);
-    else if (channel === 'activeAssetCtx') this.onOwnPrices(link, payload ?? null, now);
+    else if (channel === 'activeAssetCtx') this.onOwnPrices(link, { payload: payload ?? null, rawText: text }, now);
     else if (channel === 'fastAssetCtxs') this.onFastPrices(link, payload ?? null, now);
     else if (channel === 'subscriptionResponse') this.answered(link, payload ?? null);
     else if (channel === 'error') {
@@ -1038,8 +1072,11 @@ export class MarketReader {
   }
 
   private onTrades(link: Link, payload: Json): void {
-    const byCoin = new Map<Coin, Json[]>();
     const rows = Array.isArray(payload) ? payload : [payload];
+    if (rows.length === 0) return;
+    let singleCoin: Coin | null = null;
+    let singleRows: Json[] | null = null;
+    let byCoin: Map<Coin, Json[]> | null = null;
     for (const row of rows) {
       const name = row !== null && typeof row === 'object' && !Array.isArray(row) && typeof row.coin === 'string' ? row.coin : null;
       if (name === null) {
@@ -1048,23 +1085,43 @@ export class MarketReader {
         return;
       }
       const coin = this.coins.get(name);
-      if (coin) byCoin.set(coin, [...(byCoin.get(coin) ?? []), row]);
+      if (!coin) continue;
+      if (byCoin !== null) {
+        const list = byCoin.get(coin);
+        if (list) list.push(row);
+        else byCoin.set(coin, [row]);
+      } else if (singleCoin === null) {
+        singleCoin = coin;
+        singleRows = [row];
+      } else if (singleCoin === coin && singleRows !== null) {
+        singleRows.push(row);
+      } else if (singleRows !== null) {
+        byCoin = new Map<Coin, Json[]>([
+          [singleCoin, singleRows],
+          [coin, [row]],
+        ]);
+      }
     }
-    for (const [coin, raw] of byCoin) {
-      this.brings(link, `trades:${coin.name}`);
+    const handle = (coin: Coin, raw: Json[]) => {
+      if (link.sent.length > 0) this.brings(link, `trades:${coin.name}`);
       let trades;
       try {
         trades = coin.trades.of(raw.map(tradeOf));
       } catch (error) {
         this.charts.hears(coin.name, this.clock());
         this.loseOne(coin, messageOf(error));
-        continue;
+        return;
       }
-      if (trades.length === 0) continue;
+      if (trades.length === 0) return;
       this.charts.grow(coin.name, trades);
       // A trade made while the coin has no real price is not passed on.
-      if (coin.prices === null || (coin.book === null && this.hasBook(coin) && !coin.opens)) continue;
+      if (coin.prices === null || (coin.book === null && this.hasBook(coin) && !coin.opens)) return;
       this.tell('onTrades', () => this.events.onTrades(coin.name, trades));
+    };
+    if (byCoin !== null) {
+      for (const [coin, raw] of byCoin) handle(coin, raw);
+    } else if (singleCoin !== null && singleRows !== null) {
+      handle(singleCoin, singleRows);
     }
   }
 
@@ -1094,7 +1151,8 @@ export class MarketReader {
     }
   }
 
-  private onOwnPrices(link: Link, payload: Json, now: number): void {
+  private onOwnPrices(link: Link, frame: { readonly payload: Json; readonly rawText?: string }, now: number): void {
+    const { payload, rawText } = frame;
     const name = payload !== null && typeof payload === 'object' && !Array.isArray(payload) ? payload.coin : null;
     if (typeof name !== 'string') {
       this.warnOnce('prices', "market reader: prices that name no market can't be read");
@@ -1103,9 +1161,14 @@ export class MarketReader {
     }
     const coin = this.coins.get(name);
     if (!coin || !this.asked.has(`activeAssetCtx:${name}`)) return;
-    this.brings(link, `activeAssetCtx:${name}`);
+    if (link.sent.length > 0) this.brings(link, `activeAssetCtx:${name}`);
     coin.ownPricesMs = now;
-    this.takePrices(coin, obj(payload, 'prices').ctx, now);
+    const ok = this.takePrices(coin, obj(payload, 'prices').ctx, now);
+    if (ok && rawText !== undefined && this.link === link && coin.prices !== null) {
+      if (coin.lastOwnRaw !== null && coin.lastOwnRaw !== rawText) link.ownRaw.delete(coin.lastOwnRaw);
+      coin.lastOwnRaw = rawText;
+      link.ownRaw.set(rawText, coin);
+    }
   }
 
   private onFastPrices(link: Link, payload: Json, now: number): void {
@@ -1117,48 +1180,68 @@ export class MarketReader {
       this.warnOnce('fastPrices', `market reader: fast prices can't be read; keeping list prices: ${messageOf(error)}`);
       link.fastPricesBroken = true;
       this.unask({ type: 'fastAssetCtxs' });
+      this.place();
       this.flush();
       return;
     }
-    this.brings(link, 'fastAssetCtxs');
-    for (const [name, raw] of Object.entries(pushed)) {
+    if (link.sent.length > 0) this.brings(link, 'fastAssetCtxs');
+    for (const name in pushed) {
       const coin = this.coins.get(name);
       if (!coin || coin.place === null || coin.prices === null || now - coin.ownPricesMs < OWN_PRICES_MS) continue;
+      const raw = pushed[name];
       if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) continue;
       const markPx = raw.markPx;
       if (typeof markPx !== 'string') continue;
-      let mark: string;
-      try {
-        if (amt(markPx, 'mark price') <= ZERO) continue;
-        mark = markPx;
-      } catch {
+      const prev = coin.prices;
+      const rawOracle = raw.oraclePx;
+      const sameMark = markPx === prev.mark;
+      const sameOracle = typeof rawOracle !== 'string' || rawOracle === prev.oracle;
+      if (sameMark && sameOracle) {
+        if (now - coin.toldPricesMs >= SAME_PRICES_AGAIN_MS) this.emitPrices(coin, prev, now);
         continue;
       }
-      let oracle = coin.prices.oracle;
-      if (typeof raw.oraclePx === 'string') {
+      let mark: string;
+      if (sameMark) {
+        mark = prev.mark;
+      } else {
         try {
-          if (amt(raw.oraclePx, 'oracle price') > ZERO) oracle = raw.oraclePx;
+          if (amt(markPx, 'mark price') <= ZERO) continue;
+          mark = markPx;
+        } catch {
+          continue;
+        }
+      }
+      let oracle = prev.oracle;
+      if (!sameOracle && typeof rawOracle === 'string') {
+        try {
+          if (amt(rawOracle, 'oracle price') > ZERO) oracle = rawOracle;
         } catch {}
       }
-      this.emitPrices(coin, { ...coin.prices, mark, oracle }, now);
+      this.emitPrices(coin, mark === prev.mark && oracle === prev.oracle ? prev : { ...prev, mark, oracle }, now);
       if (this.link !== link) return;
     }
   }
 
-  private takePrices(coin: Coin, raw: Json | undefined, now: number): void {
+  private takePrices(coin: Coin, raw: Json | undefined, now: number): boolean {
     let prices: RealPrices;
     try {
-      prices = pricesOf(coin.name, raw);
+      prices = pricesOf(coin.name, raw, coin.prices);
     } catch (error) {
       const known = coin.prices === null && coin.toldAway;
       if (!known) this.loseOne(coin, messageOf(error));
-      return;
+      return false;
     }
     this.emitPrices(coin, prices, now);
+    return true;
   }
 
   private emitPrices(coin: Coin, prices: RealPrices, now: number): void {
-    if (coin.prices !== null && samePrices(coin.prices, prices) && now - coin.toldPricesMs < SAME_PRICES_AGAIN_MS) return;
+    if (
+      coin.prices !== null &&
+      (coin.prices === prices || samePrices(coin.prices, prices)) &&
+      now - coin.toldPricesMs < SAME_PRICES_AGAIN_MS
+    )
+      return;
     coin.prices = prices;
     coin.toldPricesMs = now;
     coin.toldAway = false;

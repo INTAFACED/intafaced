@@ -294,7 +294,7 @@ const termsOf = (m: Market) =>
     feeTerms: lasting(m.feeTerms),
   });
 
-interface MarketParts extends Pick<UserVenueMarket, 'openInterest' | 'funding'> {
+interface MarketParts extends Pick<UserVenueMarket, 'openInterest' | 'funding' | 'mark' | 'index' | 'feed'> {
   readonly prices: Market['prices'];
   readonly live: boolean;
   readonly nextFundingAt: number;
@@ -319,6 +319,37 @@ function same(a: unknown, b: unknown): boolean {
 }
 const times = (x: number): Amount => parseAmount(String(x));
 
+interface ShownBookCache {
+  bids: readonly Level[];
+  asks: readonly Level[];
+  depth: number;
+  shownBids: readonly VenueBookLevel[];
+  shownAsks: readonly VenueBookLevel[];
+}
+function mapShownSide(
+  levels: readonly Level[],
+  depth: number,
+  prev?: { readonly levels: readonly Level[]; readonly shown: readonly VenueBookLevel[] },
+): readonly VenueBookLevel[] {
+  const n = Math.min(depth, levels.length);
+  if (prev !== undefined && prev.levels === levels && prev.shown.length === n) return prev.shown;
+  const out: VenueBookLevel[] = [];
+  if (prev !== undefined && prev.shown.length === n) {
+    for (let i = 0; i < n; i += 1) {
+      const l = levels[i];
+      const ps = prev.shown[i];
+      if (l === undefined) continue;
+      out.push(l === prev.levels[i] && ps !== undefined ? ps : { price: l.price, amount: l.size });
+    }
+    return out;
+  }
+  for (let i = 0; i < n; i += 1) {
+    const l = levels[i];
+    if (l !== undefined) out.push({ price: l.price, amount: l.size });
+  }
+  return out;
+}
+
 export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenueSubAccountReads, ChainAccounts {
   readonly venue: UserVenueDescriptor;
   readonly chainId: number;
@@ -326,7 +357,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private lastNonce = 0;
   private listings: Map<string, AsOf<readonly UserVenueMarket[]>> | null = null;
   /** What each market's rows were last made of, for as long as the market is here. */
-  private readonly parts = new WeakMap<Market, MarketParts>();
+  private readonly parts = new Map<Market, MarketParts>();
   private home: {
     readonly minute: number;
     readonly worked: ReadonlyMap<string, HomeTerms>;
@@ -335,6 +366,29 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private spotDaysCache: AsOf<readonly VenueSpotDay[]> | null = null;
   private spotNowCache: AsOf<readonly VenueSpotNow[]> | null = null;
   private perpetualPricesCache: AsOf<readonly VenuePerpetualPrice[]> | null = null;
+  private sortedPerps: readonly Market[] | null = null;
+  private readonly shownBooks = new Map<Market, ShownBookCache>();
+  private readonly perpPriceRows = new Map<
+    Market,
+    {
+      readonly mark: Amount;
+      readonly oracle: Amount;
+      readonly dayOpen: Amount | null;
+      readonly dayBaseVolume: Amount | null;
+      readonly dayVolume: Amount | null;
+      readonly away: boolean;
+      readonly at: Date;
+      readonly row: VenuePerpetualPrice;
+    }
+  >();
+  private readonly spotDayRows = new Map<Market, { readonly dayOpen: Amount | null | undefined; readonly row: VenueSpotDay }>();
+  private readonly spotNowRows = new Map<
+    Market,
+    { readonly bid: Amount | null; readonly ask: Amount | null; readonly newest: VenuePrint | undefined; readonly row: VenueSpotNow }
+  >();
+  private prevPerpPrices: readonly VenuePerpetualPrice[] | null = null;
+  private prevSpotDays: readonly VenueSpotDay[] | null = null;
+  private prevSpotNow: readonly VenueSpotNow[] | null = null;
   private readonly joinFills = joiner<UserVenueFill>();
   private readonly joinFundings = joiner<UserVenueFundingPayment>();
   private readonly copies: AccountCopies | null;
@@ -466,9 +520,15 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   override onBook(book: RealBook): void {
+    const ownable = this.spotNowCache !== null && isOwnable(book.coin);
+    const m = ownable ? this.traded.get(symbolOf(book.coin)) : undefined;
+    const prevBid = m && !m.away ? (m.book?.bestBid ?? null) : null;
+    const prevAsk = m && !m.away ? (m.book?.bestAsk ?? null) : null;
     super.onBook(book);
-    if (this.spotNowCache !== null && isOwnable(book.coin) && this.traded.has(symbolOf(book.coin))) {
-      this.spotNowCache = null;
+    if (m) {
+      const nextBid = !m.away ? (m.book?.bestBid ?? null) : null;
+      const nextAsk = !m.away ? (m.book?.bestAsk ?? null) : null;
+      if (nextBid !== prevBid || nextAsk !== prevAsk) this.spotNowCache = null;
     }
   }
 
@@ -571,6 +631,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     this.spotDaysCache = null;
     this.spotNowCache = null;
     this.perpetualPricesCache = null;
+    this.sortedPerps = null;
   }
 
   /** Everybody's pages ask for this list, and it is long: for a moment they all get the same one per fee tier, which says when it was made. */
@@ -671,14 +732,35 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
                   : null,
               ),
             ),
+      mark:
+        kept && kept.prices?.mark === p?.mark ? kept.mark : p !== null ? Object.freeze({ known: true as const, value: p.mark }) : UNKNOWN,
+      index:
+        kept && kept.prices?.oracle === p?.oracle
+          ? kept.index
+          : p !== null
+            ? Object.freeze({ known: true as const, value: p.oracle })
+            : UNKNOWN,
+      feed:
+        kept && kept.live === live && kept.prices?.at === p?.at
+          ? kept.feed
+          : p !== null
+            ? Object.freeze({
+                known: true as const,
+                value: Object.freeze({
+                  state: live ? ('live' as const) : ('stale' as const),
+                  lastOracleUpdateAt: p.at,
+                  staleRule: STALE_RULE_KNOWN,
+                }),
+              })
+            : UNKNOWN,
       rows: new Map(),
     };
     this.parts.set(m, parts);
     return parts;
   }
 
-  private futureMarket(m: Market, { prices: p, live, terms, home, ...parts }: MarketParts, fees: VenueFeeRates): UserVenueMarket {
-    return lasting({
+  private futureMarket(m: Market, { live, terms, home, ...parts }: MarketParts, fees: VenueFeeRates): UserVenueMarket {
+    return Object.freeze({
       symbol: m.symbol,
       kind: 'perpetual',
       baseAsset: m.coin,
@@ -706,13 +788,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       listedBy: terms.listedBy,
       oracleRule: UNKNOWN,
       markRule: FUTURE_MARK_RULE,
-      feed: known(p && { state: live ? 'live' : 'stale', lastOracleUpdateAt: p.at, staleRule: STALE_RULE_KNOWN }),
+      feed: parts.feed,
       marginAccount: UNKNOWN,
       openInterest: parts.openInterest,
       lastEvent: UNKNOWN,
       contractSize: ONE_EACH,
-      mark: known(p?.mark),
-      index: known(p?.oracle),
+      mark: parts.mark,
+      index: parts.index,
       funding: parts.funding,
       triggerSources: TRIGGERED_BY,
       selfTrade: SELF_TRADE,
@@ -723,7 +805,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   /** A coin is sold and bought where its future trades, so it has that market's steps and price. What only a future has, it hasn't. */
   private coinMarket(m: Market, future: UserVenueMarket, fees: VenueFeeRates): UserVenueMarket {
-    return lasting({
+    return Object.freeze({
       ...future,
       symbol: coinSymbol(m.coin),
       kind: 'spot',
@@ -750,8 +832,22 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private bookOf(m: Market, depth: number, symbol: string): AsOf<VenueBook> {
     const book = m.book;
     if (!book || m.away) throw new VenueRefusalError(this.away(m));
-    const side = (levels: readonly Level[]): VenueBookLevel[] => levels.slice(0, depth).map((l) => ({ price: l.price, amount: l.size }));
-    return this.asOf({ symbol, bids: side(book.bids), asks: side(book.asks), sequence: book.sequence }, book.at);
+    const bids = book.bids;
+    const asks = book.asks;
+    const prev = this.shownBooks.get(m);
+    const sameDepth = prev !== undefined && prev.depth === depth;
+    const shownBids = mapShownSide(bids, depth, sameDepth ? { levels: prev.bids, shown: prev.shownBids } : undefined);
+    const shownAsks = mapShownSide(asks, depth, sameDepth ? { levels: prev.asks, shown: prev.shownAsks } : undefined);
+    if (prev !== undefined) {
+      prev.bids = bids;
+      prev.asks = asks;
+      prev.depth = depth;
+      prev.shownBids = shownBids;
+      prev.shownAsks = shownAsks;
+    } else {
+      this.shownBooks.set(m, { bids, asks, depth, shownBids, shownAsks });
+    }
+    return this.asOf({ symbol, bids: shownBids, asks: shownAsks, sequence: book.sequence }, book.at);
   }
 
   async book(symbol: string, depth: number): Promise<AsOf<VenueBook>> {
@@ -946,9 +1042,18 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     for (const m of this.traded.values()) {
       if (!isOwnable(m.coin)) continue;
       const openPrice = m.prices?.dayOpen;
-      list.push({ symbol: coinSymbol(m.coin), ...(openPrice ? { openPrice } : {}) });
+      let kept = this.spotDayRows.get(m);
+      if (!kept || kept.dayOpen !== openPrice) {
+        kept = { dayOpen: openPrice, row: Object.freeze({ symbol: coinSymbol(m.coin), ...(openPrice ? { openPrice } : {}) }) };
+        this.spotDayRows.set(m, kept);
+      }
+      list.push(kept.row);
     }
-    this.spotDaysCache = Object.freeze(this.asOf(Object.freeze(list)));
+    const prev = this.prevSpotDays;
+    const unmoved = prev !== null && prev.length === list.length && list.every((row, i) => row === prev[i]);
+    const value = unmoved ? prev : Object.freeze(list);
+    this.prevSpotDays = value;
+    this.spotDaysCache = Object.freeze(this.asOf(value));
     return this.spotDaysCache;
   }
 
@@ -957,17 +1062,33 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const list: VenueSpotNow[] = [];
     for (const m of this.traded.values()) {
       if (!isOwnable(m.coin)) continue;
-      const symbol = coinSymbol(m.coin);
       const book = m.away ? null : m.book;
+      const bid = book ? book.bestBid : null;
+      const ask = book ? book.bestAsk : null;
       const last = m.prints.at(-1);
-      list.push({
-        symbol,
-        bid: book ? book.bestBid : null,
-        ask: book ? book.bestAsk : null,
-        newest: last ? { ...last, symbol } : null,
-      });
+      let kept = this.spotNowRows.get(m);
+      if (!kept || kept.bid !== bid || kept.ask !== ask || kept.newest !== last) {
+        const symbol = coinSymbol(m.coin);
+        kept = {
+          bid,
+          ask,
+          newest: last,
+          row: Object.freeze({
+            symbol,
+            bid,
+            ask,
+            newest: last ? Object.freeze({ ...last, symbol }) : null,
+          }),
+        };
+        this.spotNowRows.set(m, kept);
+      }
+      list.push(kept.row);
     }
-    this.spotNowCache = Object.freeze(this.asOf(Object.freeze(list)));
+    const prev = this.prevSpotNow;
+    const unmoved = prev !== null && prev.length === list.length && list.every((row, i) => row === prev[i]);
+    const value = unmoved ? prev : Object.freeze(list);
+    this.prevSpotNow = value;
+    this.spotNowCache = Object.freeze(this.asOf(value));
     return this.spotNowCache;
   }
 
@@ -985,27 +1106,57 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async perpetualPrices(): Promise<AsOf<readonly VenuePerpetualPrice[]>> {
     if (this.perpetualPricesCache !== null) return this.perpetualPricesCache;
+    if (this.sortedPerps === null) {
+      this.sortedPerps = [...this.traded.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
+    }
     const list: VenuePerpetualPrice[] = [];
     let live = false;
     let last: Date | undefined;
-    for (const m of this.traded.values()) {
+    for (const m of this.sortedPerps) {
       const p = m.prices;
       if (!p) continue;
-      if (!m.away) live = true;
+      const away = m.away !== null;
+      if (!away) live = true;
       if (!last || p.at > last) last = p.at;
-      list.push({
-        symbol: m.symbol,
-        markPrice: p.mark,
-        indexPrice: p.oracle,
-        ...(p.dayOpen === null ? {} : { openPrice: p.dayOpen }),
-        ...(p.dayBaseVolume === null ? {} : { baseVolume: p.dayBaseVolume }),
-        ...(p.dayVolume === null ? {} : { volume: p.dayVolume }),
-        ...(m.away ? { pricesOf: p.at } : {}),
-      });
+      let kept = this.perpPriceRows.get(m);
+      if (
+        !kept ||
+        kept.away !== away ||
+        (away && kept.at !== p.at) ||
+        kept.mark !== p.mark ||
+        kept.oracle !== p.oracle ||
+        kept.dayOpen !== p.dayOpen ||
+        kept.dayBaseVolume !== p.dayBaseVolume ||
+        kept.dayVolume !== p.dayVolume
+      ) {
+        kept = {
+          mark: p.mark,
+          oracle: p.oracle,
+          dayOpen: p.dayOpen,
+          dayBaseVolume: p.dayBaseVolume,
+          dayVolume: p.dayVolume,
+          away,
+          at: p.at,
+          row: Object.freeze({
+            symbol: m.symbol,
+            markPrice: p.mark,
+            indexPrice: p.oracle,
+            ...(p.dayOpen === null ? {} : { openPrice: p.dayOpen }),
+            ...(p.dayBaseVolume === null ? {} : { baseVolume: p.dayBaseVolume }),
+            ...(p.dayVolume === null ? {} : { volume: p.dayVolume }),
+            ...(away ? { pricesOf: p.at } : {}),
+          }),
+        };
+        this.perpPriceRows.set(m, kept);
+      }
+      list.push(kept.row);
     }
     if (list.length === 0) this.refuse('feed_stale', 'The live prices have not arrived yet.');
-    list.sort((a, b) => a.symbol.localeCompare(b.symbol));
-    this.perpetualPricesCache = Object.freeze(this.asOf(Object.freeze(list), live ? undefined : last));
+    const prev = this.prevPerpPrices;
+    const unmoved = prev !== null && prev.length === list.length && list.every((row, i) => row === prev[i]);
+    const value = unmoved ? prev : Object.freeze(list);
+    this.prevPerpPrices = value;
+    this.perpetualPricesCache = Object.freeze(this.asOf(value, live ? undefined : last));
     return this.perpetualPricesCache;
   }
 
@@ -1795,7 +1946,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>> {
     const s = this.of(account);
-    if (s.positions.size === 0) return this.about(s, []);
+    if (s.positions.size === 0) return this.about(s, NONE);
     return this.priced(
       s,
       this.risk(s)
@@ -1806,6 +1957,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>> {
     const s = this.of(account);
+    if (s.orders.size === 0) return this.about(s, NONE);
     const holds = this.holdsIn(s);
     return this.about(
       s,

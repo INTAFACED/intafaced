@@ -78,8 +78,39 @@ function maybe(value: Json | undefined): string | null {
 }
 
 /** Throws when there is no mark or oracle price. Any other figure that can't be read is null. */
-export function pricesOf(coin: string, raw: Json | undefined): RealPrices {
+export function pricesOf(coin: string, raw: Json | undefined, prev?: RealPrices | null): RealPrices {
   const ctx = obj(raw, 'asset context');
+  if (prev) {
+    const rawMark = ctx.markPx;
+    const rawOracle = ctx.oraclePx;
+    const rawDayOpen = ctx.prevDayPx;
+    const rawFunding = ctx.funding;
+    const rawOi = ctx.openInterest;
+    const rawBaseVol = ctx.dayBaseVlm;
+    const rawVol = ctx.dayNtlVlm;
+    const sameOpt = (v: Json | undefined, p: string | null): boolean => (p === null ? typeof v !== 'string' : v === p);
+    if (
+      rawMark === prev.mark &&
+      rawOracle === prev.oracle &&
+      sameOpt(rawDayOpen, prev.dayOpen) &&
+      sameOpt(rawFunding, prev.funding) &&
+      sameOpt(rawOi, prev.openInterest) &&
+      sameOpt(rawBaseVol, prev.dayBaseVolume) &&
+      sameOpt(rawVol, prev.dayVolume)
+    ) {
+      return prev;
+    }
+    return {
+      coin,
+      mark: rawMark === prev.mark ? prev.mark : price(rawMark, 'mark price'),
+      oracle: rawOracle === prev.oracle ? prev.oracle : price(rawOracle, 'oracle price'),
+      dayOpen: sameOpt(rawDayOpen, prev.dayOpen) ? prev.dayOpen : maybe(rawDayOpen),
+      funding: sameOpt(rawFunding, prev.funding) ? prev.funding : maybe(rawFunding),
+      openInterest: sameOpt(rawOi, prev.openInterest) ? prev.openInterest : maybe(rawOi),
+      dayBaseVolume: sameOpt(rawBaseVol, prev.dayBaseVolume) ? prev.dayBaseVolume : maybe(rawBaseVol),
+      dayVolume: sameOpt(rawVol, prev.dayVolume) ? prev.dayVolume : maybe(rawVol),
+    };
+  }
   return {
     coin,
     mark: price(ctx.markPx, 'mark price'),

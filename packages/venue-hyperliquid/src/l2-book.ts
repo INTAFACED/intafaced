@@ -144,6 +144,20 @@ export function l2Changed(before: L2Book, change: { [key: string]: Json }): L2Bo
     for (const at of gone) if (held[Number(at)] === undefined) throw new Error('an l2 change removes a level the book does not hold');
     const rows = arr(put[i], 'l2 side levels');
     if (gone.length === 0 && rows.length === 0 && !before.asSent) return held;
+    // Common case: single existing price updated in place with no removals -> clone once and replace directly.
+    if (gone.length === 0 && rows.length === 1 && !before.asSent) {
+      const row = obj(rows[0], 'l2 level');
+      for (let at = 0; at < held.length; at += 1) {
+        const known = held[at];
+        if (known !== undefined && known.px === row.p) {
+          const next = levelOf(row.p, row.s, known);
+          if (next === known) return held;
+          const copy = held.slice();
+          copy[at] = next;
+          return copy;
+        }
+      }
+    }
     // The exchange names them in order, so the search for a held price goes on where the last one was found.
     let from = 0;
     const levels = rows.map((raw) => {

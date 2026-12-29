@@ -771,4 +771,90 @@ describe('O(1) frozen-object ETag and 304 Not Modified (userVenueHandler)', () =
       await new Promise((resolve) => server.close(resolve));
     }
   });
+
+  // Catches: field-level row deltas corrupting unchanged fields, leaking rows across account scopes, or omitting full-row fallback when most fields change.
+  it('emits opt-in field-level row deltas with x-venue-rows-delta: 2 and falls back cleanly on major row changes or scope mismatch', async () => {
+    let now = new Date('2026-12-29T00:00:00.000Z');
+    const rule = Object.freeze({ known: true as const, value: 'stale rule' });
+    const row = (symbol: string, mark: string, at: Date, status = 'trading') =>
+      Object.freeze({
+        symbol,
+        kind: 'perpetual',
+        status,
+        mark: Object.freeze({ known: true as const, value: parseAmount(mark) }),
+        index: Object.freeze({ known: true as const, value: parseAmount(mark) }),
+        feed: Object.freeze({ known: true as const, value: Object.freeze({ state: 'live', lastOracleUpdateAt: at, staleRule: rule }) }),
+      });
+    let rows = Object.freeze([
+      row('BTC-PERP', '100', now),
+      row('ETH-PERP', '200', now),
+      row('SOL-PERP', '300', now),
+      row('ARB-PERP', '400', now),
+    ]);
+    let accountTag: string | undefined;
+    const base = recorded();
+    const stubVenue = Object.assign(base, {
+      markets: async () =>
+        Object.freeze({
+          venueId: base.venue.id,
+          ...(accountTag ? { account: accountTag } : {}),
+          value: rows,
+          asOf: now,
+          reportedAt: now,
+        }),
+    });
+    const server = http.createServer(userVenueHandler(stubVenue, { chainId: HL_TESTNET_WALLET_CHAIN_ID, deposit: null }));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const { port } = server.address() as { port: number };
+    const postDelta = (ifNoneMatch?: string) =>
+      globalThis.fetch(`http://127.0.0.1:${port}/markets`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(ifNoneMatch ? { 'if-none-match': ifNoneMatch, 'x-venue-rows-delta': '2' } : {}),
+        },
+        body: JSON.stringify({ account: null }),
+      });
+    try {
+      const r1 = await postDelta();
+      expect(r1.status).toBe(200);
+      const tag1 = r1.headers.get('etag')!;
+      expect(r1.headers.get('x-venue-rows-base')).toBeNull();
+
+      // Mutate only 1 row's mark + feed timestamp (<=50% of keys): expect kind=1 field-level patch.
+      now = new Date('2026-12-29T00:00:03.000Z');
+      rows = Object.freeze([row('BTC-PERP', '101.5', now), rows[1]!, rows[2]!, rows[3]!]);
+      const r2 = await postDelta(tag1);
+      expect(r2.status).toBe(200);
+      expect(r2.headers.get('x-venue-rows-base')).toBe(tag1);
+      const tag2 = r2.headers.get('etag')!;
+      const body2 = (await r2.json()) as { patch: [number, number, Record<string, unknown>][] };
+      expect(body2.patch).toHaveLength(1);
+      expect(body2.patch[0]![0]).toBe(0);
+      expect(body2.patch[0]![1]).toBe(1);
+      expect(Object.keys(body2.patch[0]![2]).sort()).toEqual(['feed', 'index', 'mark']);
+      expect(body2.patch[0]![2].mark).toEqual({ known: true, value: '101.5' });
+
+      // Mutate >50% of keys on row 1: falls back to kind=0 full row replacement.
+      now = new Date('2026-12-29T00:00:06.000Z');
+      rows = Object.freeze([rows[0]!, row('ETH-PERP', '205', now, 'cancel_only'), rows[2]!, rows[3]!]);
+      const r3 = await postDelta(tag2);
+      expect(r3.status).toBe(200);
+      expect(r3.headers.get('x-venue-rows-base')).toBe(tag2);
+      const body3 = (await r3.json()) as { patch: [number, number, Record<string, unknown>][] };
+      expect(body3.patch).toHaveLength(1);
+      expect(body3.patch[0]![0]).toBe(1);
+      expect(body3.patch[0]![1]).toBe(0);
+      expect(body3.patch[0]![2].symbol).toBe('ETH-PERP');
+
+      // Different account scope never applies another scope's delta base.
+      accountTag = 'acct-2';
+      const r4 = await postDelta(tag2);
+      expect(r4.status).toBe(200);
+      expect(r4.headers.get('x-venue-rows-base')).toBeNull();
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
 });

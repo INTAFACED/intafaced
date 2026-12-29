@@ -641,3 +641,53 @@ it('has every minute that passed while its question waited for its turn', async 
   expect(real).toHaveLength(31);
   expect(rows).toEqual(real);
 });
+
+// Catches: deferred open-tail candle updates dropping volume, high/low/close, or failing to materialize on rows(), soFar(), save(), or bar rollover.
+it('materializes deferred open-tail bar updates accurately across reads, saves, and bar rollovers', async () => {
+  const MINUTE_MS = 60_000;
+  const saved = new Map<string, KeptChart>();
+  const kept: KeptCandles = {
+    load: (coin) => [...saved.values()].filter((c) => c.coin === coin),
+    save: (charts) => {
+      for (const c of charts) saved.set(`${c.coin} ${c.interval}`, c);
+    },
+  };
+  const candles = new Candles(instantSource(), Date.now, kept);
+  candles.hears('BTC', Date.now());
+  await candles.rows({ coin: 'BTC', interval: '1m', startMs: TODAY, endMs: Date.now(), turn: 'later' });
+  await vi.advanceTimersByTimeAsync(MINUTE_MS);
+  const bar0 = Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS;
+  await vi.advanceTimersByTimeAsync(10_000);
+  candles.grow('BTC', [
+    { id: 't1', takerSide: 'buy', px: '105', sz: '1.5', timeMs: bar0 + 5_000 },
+    { id: 't2', takerSide: 'sell', px: '112', sz: '2.25', timeMs: bar0 + 6_000 },
+    { id: 't3', takerSide: 'buy', px: '98.5', sz: '0.75', timeMs: bar0 + 7_000 },
+    { id: 't4', takerSide: 'buy', px: '109', sz: '3.5', timeMs: bar0 + 8_000 },
+  ]);
+  const r1 = await candles.rows({ coin: 'BTC', interval: '1m', startMs: bar0, endMs: Date.now(), turn: 'later' });
+  expect(r1.at(-1)).toEqual({ openMs: bar0, open: '105', high: '112', low: '98.5', close: '109', volume: '8' });
+
+  // Roll into the next minute and confirm both the closed bar and new open tail materialize cleanly on soFar() and save().
+  await vi.advanceTimersByTimeAsync(MINUTE_MS);
+  const bar1 = bar0 + MINUTE_MS;
+  candles.grow('BTC', [
+    { id: 't5', takerSide: 'buy', px: '110', sz: '2', timeMs: bar1 + 1_000 },
+    { id: 't6', takerSide: 'sell', px: '115', sz: '4.5', timeMs: bar1 + 2_000 },
+  ]);
+  const sf = await candles.soFar({ coin: 'BTC', interval: '1m', startMs: bar0, endMs: Date.now(), turn: 'later' });
+  expect(sf.rows.slice(-2)).toEqual([
+    { openMs: bar0, open: '105', high: '112', low: '98.5', close: '109', volume: '8' },
+    { openMs: bar1, open: '110', high: '115', low: '110', close: '115', volume: '6.5' },
+  ]);
+  await vi.advanceTimersByTimeAsync(MINUTE_MS);
+  candles.save();
+  const persisted = saved.get('BTC 1m')?.rows ?? [];
+  expect(persisted.find((b) => b.openMs === bar1)).toEqual({
+    openMs: bar1,
+    open: '110',
+    high: '115',
+    low: '110',
+    close: '115',
+    volume: '6.5',
+  });
+});

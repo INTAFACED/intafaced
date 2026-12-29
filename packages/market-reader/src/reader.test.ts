@@ -743,3 +743,38 @@ it('fastAssetCtxs updates mark prices between assetCtxs ticks without inventing 
   last().say('assetCtxs', { dex: '', ctxs: OWN_CTXS });
   expect(heard()).toEqual(['prices BTC 100.0']);
 });
+
+// Catches: subscribing to 150 activeAssetCtx channels while fastAssetCtxs is healthy (pushing reconnect overlap past the 1,000-channel IP cap), or failing to restore higher activeAssetCtx coverage if fastAssetCtxs breaks.
+it('caps activeAssetCtx at 60 while fastAssetCtxs is healthy and expands up to 150 when fastAssetCtxs breaks', async () => {
+  const coins = Array.from({ length: 100 }, (_, i) => `C${i}`);
+  const universe = coins.map((name) => ({ name, szDecimals: 4, maxLeverage: 20, marginTableId: 20 }));
+  const ctxs = coins.map((_, i) => ({ ...OWN_CTXS[0], dayNtlVlm: String(1_000_000 - i * 1_000) }));
+  const { last, reader } = await following(coins, [], (body) =>
+    body.type === 'metaAndAssetCtxs' ? [{ universe, marginTables: [] }, ctxs] : undefined,
+  );
+  reader.followBooks([]);
+  // Drain subscription queue
+  for (let i = 0; i < 15; i += 1) {
+    last().confirms(25);
+    await vi.advanceTimersByTimeAsync(1_000);
+    last().say('assetCtxs', { dex: '', ctxs });
+  }
+  const ownBefore = last()
+    .subscribed()
+    .filter((s) => s.startsWith('subscribe activeAssetCtx:'));
+  expect(ownBefore).toHaveLength(60);
+
+  // If fastAssetCtxs breaks, reader automatically expands activeAssetCtx coverage up to 150 (all 100 here).
+  last().say('fastAssetCtxs', 'not-valid-deflate');
+  for (let i = 0; i < 6; i += 1) {
+    last().confirms(25);
+    await vi.advanceTimersByTimeAsync(1_000);
+    last().say('assetCtxs', { dex: '', ctxs });
+  }
+  const ownAfter = new Set(
+    last()
+      .subscribed()
+      .filter((s) => s.startsWith('subscribe activeAssetCtx:')),
+  );
+  expect(ownAfter.size).toBe(100);
+});

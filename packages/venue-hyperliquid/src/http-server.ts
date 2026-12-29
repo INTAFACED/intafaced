@@ -159,36 +159,187 @@ function etagOf(of: object, scope: string): string {
 
 interface EtagMeta {
   readonly etag: string;
+  readonly scope: string;
   readonly asOf: string;
   readonly reportedAt: string | null | undefined;
+  readonly rows: readonly unknown[] | null;
+}
+
+const MAX_DELTA_BASES = 64;
+const deltaBases = new Map<string, { readonly scope: string; readonly rows: readonly unknown[] }>();
+
+function rememberDeltaBase(etag: string, scope: string, rows: readonly unknown[]): void {
+  deltaBases.delete(etag);
+  deltaBases.set(etag, { scope, rows });
+  if (deltaBases.size > MAX_DELTA_BASES) {
+    const oldest = deltaBases.keys().next().value;
+    if (oldest !== undefined) deltaBases.delete(oldest);
+  }
+}
+
+const fastFeedRuleCache = new WeakMap<object, string>();
+
+/** Fast inline wire JSON for common changed values in field-level deltas without WeakMap/Object.freeze churn. */
+function fastWireValueJson(key: string, cv: unknown): string {
+  if (cv === null) return 'null';
+  const t = typeof cv;
+  if (t === 'string') return JSON.stringify(cv);
+  if (t === 'number' || t === 'boolean') return String(cv);
+  if (t === 'bigint') return `"${String(encodeVenueWire(cv))}"`;
+  if (cv instanceof Date) return `"${cv.toISOString()}"`;
+  if (typeof cv === 'object' && !Array.isArray(cv) && !passesAsItIs(key)) {
+    const known: unknown = Reflect.get(cv, 'known');
+    if (known === true) {
+      const inner: unknown = Reflect.get(cv, 'value');
+      if (typeof inner === 'bigint') {
+        let count = 0;
+        for (const _ in cv) count += 1;
+        if (count === 2) return `{"known":true,"value":"${String(encodeVenueWire(inner))}"}`;
+      } else if (key === 'feed' && inner !== null && typeof inner === 'object' && !Array.isArray(inner)) {
+        const state: unknown = Reflect.get(inner, 'state');
+        const lastOracleUpdateAt: unknown = Reflect.get(inner, 'lastOracleUpdateAt');
+        const staleRule: unknown = Reflect.get(inner, 'staleRule');
+        if (
+          typeof state === 'string' &&
+          lastOracleUpdateAt instanceof Date &&
+          staleRule !== null &&
+          typeof staleRule === 'object' &&
+          Object.isFrozen(staleRule)
+        ) {
+          let fCount = 0;
+          for (const _ in inner) fCount += 1;
+          let rCount = 0;
+          for (const _ in cv) rCount += 1;
+          if (fCount === 3 && rCount === 2) {
+            let sr = fastFeedRuleCache.get(staleRule);
+            if (sr === undefined) {
+              sr = JSON.stringify(encodeVenueWire(staleRule));
+              fastFeedRuleCache.set(staleRule, sr);
+            }
+            return `{"known":true,"value":{"state":${JSON.stringify(state)},"lastOracleUpdateAt":"${lastOracleUpdateAt.toISOString()}","staleRule":${sr}}}`;
+          }
+        }
+      }
+    }
+  }
+  const wv = t === 'object' && !passesAsItIs(key) ? wireOf(cv) : cv;
+  return (isLasting(wv) ? madeOnce(texts, wv, () => written(wv)) : written(wv)) ?? 'null';
+}
+
+/** Field-level patch between two frozen raw objects with the same keys, encoding ONLY changed values to wire JSON. */
+function rawObjectPatchJson(baseRow: unknown, curRow: unknown): string | null {
+  if (
+    baseRow === null ||
+    curRow === null ||
+    typeof baseRow !== 'object' ||
+    typeof curRow !== 'object' ||
+    Array.isArray(baseRow) ||
+    Array.isArray(curRow)
+  )
+    return null;
+  let total = 0;
+  let changed = 0;
+  const parts: string[] = [];
+  for (const k in curRow) {
+    const bv: unknown = Reflect.get(baseRow, k);
+    if (bv === undefined && !Object.hasOwn(baseRow, k)) return null;
+    total += 1;
+    const cv: unknown = Reflect.get(curRow, k);
+    if (cv === bv) continue;
+    changed += 1;
+    parts.push(`"${k}":${fastWireValueJson(k, cv)}`);
+  }
+  if (total < 4 || changed * 2 > total) return null;
+  let bCount = 0;
+  for (const k in baseRow) {
+    if (Reflect.get(baseRow, k) !== undefined) bCount += 1;
+  }
+  if (bCount !== total) return null;
+  return `{${parts.join(',')}}`;
+}
+
+function rawDeltaPatchJson(
+  meta: EtagMeta,
+  rawAnswer: object,
+  opts: { readonly ifNoneMatch: string | readonly string[] | undefined; readonly fieldPatch: boolean },
+): { readonly baseEtag: string; readonly body: string } | null {
+  const { ifNoneMatch, fieldPatch } = opts;
+  const cur = meta.rows;
+  if (!cur || cur.length < 4 || ifNoneMatch === undefined) return null;
+  const raw = typeof ifNoneMatch === 'string' ? ifNoneMatch : ifNoneMatch.join(',');
+  let baseEtag: string | null = null;
+  let baseRows: readonly unknown[] | null = null;
+  for (const part of raw.split(',')) {
+    const candidate = part.trim();
+    const found = deltaBases.get(candidate);
+    if (found && found.scope === meta.scope && found.rows.length === cur.length) {
+      baseEtag = candidate;
+      baseRows = found.rows;
+      break;
+    }
+  }
+  if (!baseEtag || !baseRows) return null;
+  const patches: string[] = [];
+  for (let i = 0; i < cur.length; i += 1) {
+    const row = cur[i];
+    const prev = baseRows[i];
+    if (row === prev) continue;
+    if (fieldPatch) {
+      const fp = rawObjectPatchJson(prev, row);
+      if (fp !== null) {
+        patches.push(`[${i},1,${fp}]`);
+        continue;
+      }
+    }
+    const wRow = wireOf(row);
+    const rowJson = (isLasting(wRow) ? madeOnce(texts, wRow, () => written(wRow)) : written(wRow)) ?? 'null';
+    patches.push(`[${i},0,${rowJson}]`);
+  }
+  if (patches.length > cur.length >> 1 && !fieldPatch) return null;
+  const envelope: string[] = [];
+  const venueId: unknown = Reflect.get(rawAnswer, 'venueId');
+  const account: unknown = Reflect.get(rawAnswer, 'account');
+  if (typeof venueId === 'string') envelope.push(`"venueId":${JSON.stringify(venueId)}`);
+  if (typeof account === 'string') envelope.push(`"account":${JSON.stringify(account)}`);
+  envelope.push(`"asOf":${JSON.stringify(meta.asOf)}`);
+  if (meta.reportedAt !== undefined) envelope.push(`"reportedAt":${meta.reportedAt === null ? 'null' : JSON.stringify(meta.reportedAt)}`);
+  envelope.push(`"patch":[${patches.join(',')}]`);
+  return { baseEtag, body: `{${envelope.join(',')}}` };
+}
+
+function rawEtagMetaOf(rawAnswer: unknown): EtagMeta | null {
+  if (rawAnswer === null || typeof rawAnswer !== 'object' || Array.isArray(rawAnswer) || !('value' in rawAnswer)) return null;
+  const { value } = rawAnswer;
+  if (value === null || typeof value !== 'object') return null;
+  const payloadFrozen = Object.isFrozen(rawAnswer);
+  const valueFrozen = Object.isFrozen(value);
+  if (!payloadFrozen && !valueFrozen) return null;
+  for (const [key, inner] of Object.entries(rawAnswer)) {
+    if (inner === undefined) continue;
+    if (!AS_OF_KEYS.has(key)) return null;
+  }
+  const rawAsOf: unknown = Reflect.get(rawAnswer, 'asOf');
+  const asOf =
+    rawAsOf instanceof Date && !Number.isNaN(rawAsOf.getTime()) ? rawAsOf.toISOString() : isIsoDateString(rawAsOf) ? rawAsOf : null;
+  if (asOf === null) return null;
+  const venueId: unknown = Reflect.get(rawAnswer, 'venueId');
+  if (venueId !== undefined && typeof venueId !== 'string') return null;
+  const account: unknown = Reflect.get(rawAnswer, 'account');
+  if (account !== undefined && typeof account !== 'string') return null;
+  const rawRep: unknown = Object.hasOwn(rawAnswer, 'reportedAt') ? Reflect.get(rawAnswer, 'reportedAt') : undefined;
+  let reportedAt: string | null | undefined;
+  if (rawRep === undefined || rawRep === null) reportedAt = rawRep;
+  else if (rawRep instanceof Date && !Number.isNaN(rawRep.getTime())) reportedAt = rawRep.toISOString();
+  else if (isIsoDateString(rawRep)) reportedAt = rawRep;
+  else return null;
+  const target: object = valueFrozen ? value : rawAnswer;
+  const scope = `${venueId === undefined ? '0' : `1:${venueId}`}\u0000${account === undefined ? '0' : `1:${account}`}`;
+  const rows = valueFrozen && Array.isArray(value) ? value : null;
+  return { etag: etagOf(target, scope), scope, asOf, reportedAt, rows };
 }
 
 function isIsoDateString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && !Number.isNaN(Date.parse(value));
-}
-
-function etagMetaOf(payload: unknown): EtagMeta | null {
-  if (payload === null || typeof payload !== 'object' || Array.isArray(payload) || !('value' in payload)) return null;
-  const { value } = payload;
-  if (value === null || typeof value !== 'object') return null;
-  const payloadFrozen = Object.isFrozen(payload);
-  const valueFrozen = Object.isFrozen(value);
-  if (!payloadFrozen && !valueFrozen) return null;
-  for (const [key, inner] of Object.entries(payload)) {
-    if (inner === undefined) continue;
-    if (!AS_OF_KEYS.has(key)) return null;
-  }
-  const asOf: unknown = Reflect.get(payload, 'asOf');
-  if (!isIsoDateString(asOf)) return null;
-  const venueId: unknown = Reflect.get(payload, 'venueId');
-  if (venueId !== undefined && typeof venueId !== 'string') return null;
-  const account: unknown = Reflect.get(payload, 'account');
-  if (account !== undefined && typeof account !== 'string') return null;
-  const rawReportedAt: unknown = Object.hasOwn(payload, 'reportedAt') ? Reflect.get(payload, 'reportedAt') : undefined;
-  if (rawReportedAt !== undefined && rawReportedAt !== null && !isIsoDateString(rawReportedAt)) return null;
-  const target: object = valueFrozen ? value : payload;
-  const scope = `${venueId === undefined ? '0' : `1:${venueId}`}\u0000${account === undefined ? '0' : `1:${account}`}`;
-  return { etag: etagOf(target, scope), asOf, reportedAt: rawReportedAt };
 }
 
 function matchesIfNoneMatch(header: string | readonly string[] | undefined, etag: string): boolean {
@@ -262,16 +413,16 @@ export function userVenueAnswerJson(payload: unknown): string {
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-export async function answerUserVenue(
+async function answerUserVenueRaw(
   venue: UserVenue,
   info: UserVenueServerInfo,
   { method, path, rawBody }: UserVenueRequest,
-): Promise<Answer> {
+): Promise<readonly [number, unknown, boolean]> {
   if (method === 'GET' && path === '/health') {
     const source = info.source ? { kind: info.source.kind, recording: info.source.recording, trader: info.source.trader } : null;
-    return [200, { ok: true, label: 'TEST', venue: venue.venue.id, chainId: info.chainId, ...(source ? { source } : {}) }];
+    return [200, { ok: true, label: 'TEST', venue: venue.venue.id, chainId: info.chainId, ...(source ? { source } : {}) }, false];
   }
-  if (method === 'GET' && path === '/replay/misses') return [200, { misses: info.source?.misses() ?? [] }];
+  if (method === 'GET' && path === '/replay/misses') return [200, { misses: info.source?.misses() ?? [] }, false];
   if (method === 'GET' && path === '/venue')
     return [
       200,
@@ -282,25 +433,27 @@ export async function answerUserVenue(
         deposit: info.deposit,
         ...(info.walletReads ? { walletReads: info.walletReads } : {}),
       },
+      false,
     ];
-  if (method !== 'POST') return [405, { error: 'POST only' }];
+  if (method !== 'POST') return [405, { error: 'POST only' }, false];
   if (path === '/recording/save')
-    return info.source?.save ? [200, { saved: info.source.save() }] : [404, { error: 'this venue records nothing' }];
+    return info.source?.save ? [200, { saved: info.source.save() }, false] : [404, { error: 'this venue records nothing' }, false];
   let parsed: unknown;
   try {
     parsed = rawBody.trim() === '' ? {} : JSON.parse(rawBody);
   } catch (err) {
-    return [400, { error: messageOf(err) }];
+    return [400, { error: messageOf(err) }, false];
   }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return [400, { error: 'the body must be a JSON object' }];
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))
+    return [400, { error: 'the body must be a JSON object' }, false];
   try {
     if (path === '/submit') {
       const { prepared, signature } = decodeVenueWire<{ prepared: PreparedVenueAction; signature: VenueSignature }>(parsed);
-      return [200, encodeVenueWire(await venue.submit(prepared, signature))];
+      return [200, encodeVenueWire(await venue.submit(prepared, signature)), false];
     }
     const body = decodeVenueWire<Record<string, unknown>>(parsed);
     const read = READ_BY_PATH.get(path);
-    if (!read) return [404, { error: `no route ${path}` }];
+    if (!read) return [404, { error: `no route ${path}` }, false];
     const fn: unknown = Reflect.get(venue, read.name);
     if (typeof fn !== 'function') {
       throw new VenueRefusalError({
@@ -314,12 +467,17 @@ export async function answerUserVenue(
       venue,
       read.args.map((name) => body[name]),
     );
-    return [200, answerWire(value)];
+    return [200, value, true];
   } catch (err) {
-    if (err instanceof VenueRefusalError) return [422, { refusal: err.refusal }];
-    if (err instanceof VenueWireError) return [400, { error: err.message }];
-    return [500, { error: messageOf(err) }];
+    if (err instanceof VenueRefusalError) return [422, { refusal: err.refusal }, false];
+    if (err instanceof VenueWireError) return [400, { error: err.message }, false];
+    return [500, { error: messageOf(err) }, false];
   }
+}
+
+export async function answerUserVenue(venue: UserVenue, info: UserVenueServerInfo, req: UserVenueRequest): Promise<Answer> {
+  const [status, payload, isRawRead] = await answerUserVenueRaw(venue, info, req);
+  return [status, isRawRead ? answerWire(payload) : payload];
 }
 
 const BOOK_STREAM_KEEPALIVE_MS = 15_000;
@@ -483,14 +641,15 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
       const path = url.pathname;
       if (!UNDROPPABLE_PATHS.has(path) && (left.signal.aborted || res.destroyed)) return;
       const isEtagRead = method === 'POST' && READ_BY_PATH.has(path) && !ETAG_EXCLUDED_PATHS.has(path);
-      const answer = () => answerUserVenue(venue, info, { method, path, rawBody: Buffer.concat(chunks).toString('utf8') });
+      const answer = () => answerUserVenueRaw(venue, info, { method, path, rawBody: Buffer.concat(chunks).toString('utf8') });
       // An order on its way is never dropped: whoever sent it asks later what became of it.
       const forCaller = path === '/submit' ? answer : () => callers.run(left.signal, answer);
       lanes.run(lane, () =>
         (req.headers[JOURNEY_READ_HEADER] === '1' ? journeyRead.run(true, forCaller) : forCaller())
-          .then(([status, payload]) => {
+          .then(([status, rawPayload, isRawRead]) => {
             if (res.writableEnded || res.destroyed) return;
-            const meta = status === 200 && isEtagRead ? etagMetaOf(payload) : null;
+            const meta = status === 200 && isEtagRead && isRawRead ? rawEtagMetaOf(rawPayload) : null;
+            if (meta?.rows) rememberDeltaBase(meta.etag, meta.scope, meta.rows);
             if (meta && matchesIfNoneMatch(req.headers['if-none-match'], meta.etag)) {
               res.writeHead(304, {
                 etag: meta.etag,
@@ -500,6 +659,27 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
               res.end();
               return;
             }
+            if (
+              meta &&
+              (req.headers['x-venue-rows-delta'] === '1' || req.headers['x-venue-rows-delta'] === '2') &&
+              rawPayload !== null &&
+              typeof rawPayload === 'object'
+            ) {
+              const delta = rawDeltaPatchJson(meta, rawPayload, {
+                ifNoneMatch: req.headers['if-none-match'],
+                fieldPatch: req.headers['x-venue-rows-delta'] === '2',
+              });
+              if (delta) {
+                res.writeHead(200, {
+                  'content-type': 'application/json',
+                  etag: meta.etag,
+                  'x-venue-rows-base': delta.baseEtag,
+                });
+                res.end(delta.body);
+                return;
+              }
+            }
+            const payload = isRawRead ? answerWire(rawPayload) : rawPayload;
             res.writeHead(status, { 'content-type': 'application/json', ...(meta ? { etag: meta.etag } : {}) });
             res.end(userVenueAnswerJson(payload));
           })

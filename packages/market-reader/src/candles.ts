@@ -1,5 +1,6 @@
-import { compare, parseAmount } from '@intafaced/ledger-client/money';
-import { DAY_MS, growBars, joinBars, openOfBars } from './bars.js';
+import { compare, parseAmount, type Amount } from '@intafaced/ledger-client/money';
+import { DAY_MS, growBarsTail, joinBars, materializeOpenTail, openOfBars, type OpenOf, type OpenTail, type TailHolder } from './bars.js';
+import { parsedTradeAmounts } from './trades.js';
 import { intervalMsOf } from './door.js';
 import { CANDLES_PER_READ } from './info.js';
 import { MarketReaderError, type KeptCandles, type KeptChart, type ReadTurn, type RealCandle, type RealTrade } from './types.js';
@@ -79,6 +80,8 @@ interface Chart {
   readonly interval: string;
   readonly barMs: number;
   rows: RealCandle[];
+  openOf: OpenOf;
+  tail: OpenTail | null;
   fromMs: number;
   /** Every trade up to here is in the rows. */
   wholeToMs: number;
@@ -122,10 +125,12 @@ interface PendingSave {
 interface Market {
   readonly coin: string;
   readonly charts: Map<string, Chart>;
+  liveCharts: Chart[];
   /** Live trades are heard from here on without a gap; null while they are not. */
   heardSinceMs: number | null;
   /** The newest minutes, made from the heard trades alone. */
   own: RealCandle[];
+  readonly ownHolder: TailHolder;
   recent: { readonly trade: RealTrade; readonly atMs: number }[];
   aheadAgainMs: number;
   /** What is kept of its charts has been taken in. */
@@ -199,7 +204,25 @@ function between(rows: readonly RealCandle[], startMs: number, endMs: number): R
 }
 const isBusy = (error: unknown): boolean => error instanceof MarketReaderError && error.code === 'busy';
 const isAborted = (error: unknown): boolean => error instanceof MarketReaderError && error.code === 'aborted';
-const openOf = (chart: Chart) => openOfBars(chart.barMs, chart.rows[0]?.openMs);
+const openOf = (chart: Chart) => chart.openOf;
+const flushChart = (chart: Chart): void => {
+  if (chart.tail !== null && chart.tail.dirty) materializeOpenTail(chart.rows, chart.tail);
+};
+const setRows = (chart: Chart, rows: RealCandle[]): void => {
+  chart.rows = rows;
+  chart.tail = null;
+  chart.openOf = openOfBars(chart.barMs, rows[0]?.openMs);
+};
+const setLive = (market: Market, chart: Chart, live: boolean): void => {
+  if (chart.live === live) return;
+  chart.live = live;
+  if (live) {
+    market.liveCharts.push(chart);
+  } else {
+    const idx = market.liveCharts.indexOf(chart);
+    if (idx >= 0) market.liveCharts.splice(idx, 1);
+  }
+};
 /** Up to here a chart can be kept for good. */
 const sureToOf = (chart: Chart): number =>
   chart.unsure ? Math.min(chart.wholeToMs, chart.lateFromMs ?? chart.readAtMs - HEARD_LATE_MS) : chart.wholeToMs;
@@ -207,7 +230,10 @@ const volumeOf = (row: RealCandle | undefined) => parseAmount(row?.volume ?? '0'
 /** The day from which a chart is read again. */
 const againFromMs = (chart: Chart): number => dayOf(sureToOf(chart));
 /** The minutes heard before the one in which a read was asked for. */
-const heardBefore = (market: Market, askedMs: number): RealCandle[] => before(market.own, minuteOf(askedMs));
+const heardBefore = (market: Market, askedMs: number): RealCandle[] => {
+  if (market.ownHolder.tail !== null && market.ownHolder.tail.dirty) materializeOpenTail(market.own, market.ownHolder.tail);
+  return before(market.own, minuteOf(askedMs));
+};
 
 /**
  * What the exchange lists, with those of the newest bars that are held with more volume. Its list can be minutes late and then shows them empty, and
@@ -315,6 +341,7 @@ export class Candles {
     }
     if (ask.turn !== 'later' && ask.turn !== 'replay') chart.usedMs = chart.lookedMs = this.clock();
     job?.want(goodEnough ? 'later' : ask.turn);
+    flushChart(chart);
     return { rows: between(chart.rows, ask.startMs, endMs), wholeToMs };
   }
 
@@ -367,12 +394,15 @@ export class Candles {
   hears(coin: string, sinceMs: number | null): void {
     const market = this.market(coin);
     const heardToMs = Math.min(this.clock() - HEARD_LATE_MS, sinceMs ?? Number.POSITIVE_INFINITY);
-    for (const chart of market.charts.values()) {
-      if (chart.live) chart.wholeToMs = Math.max(chart.wholeToMs, heardToMs);
+    for (const chart of market.liveCharts) {
+      chart.wholeToMs = Math.max(chart.wholeToMs, heardToMs);
       chart.live = false;
     }
+    market.liveCharts = [];
     market.heardSinceMs = sinceMs;
     market.own = [];
+    market.ownHolder.tail = null;
+    market.ownHolder.rows = market.own;
     market.recent = [];
   }
 
@@ -381,13 +411,34 @@ export class Candles {
     const market = this.markets.get(coin);
     if (!market || market.heardSinceMs === null) return;
     const atMs = this.clock();
-    market.recent = market.recent.filter((heard) => atMs - heard.atMs < RECENT_MS);
-    for (const trade of trades) {
-      market.recent.push({ trade, atMs });
-      growBars(market.own, trade, { barMs: MINUTE_MS, openOf: minuteOf, counts: true });
-      for (const chart of market.charts.values()) if (chart.live) this.take(chart, trade);
+    const recent = market.recent;
+    let drop = 0;
+    while (drop < recent.length) {
+      const entry = recent[drop];
+      if (!entry || atMs - entry.atMs < RECENT_MS) break;
+      drop += 1;
     }
-    market.own = market.own.slice(-OWN_MINUTES);
+    if (drop > 0) recent.splice(0, drop);
+    const live = market.liveCharts;
+    const ownHolder = market.ownHolder;
+    for (const trade of trades) {
+      recent.push({ trade, atMs });
+      const parsed = parsedTradeAmounts.get(trade);
+      const price = parsed ? parsed.price : parseAmount(trade.px);
+      const size = parsed ? parsed.size : parseAmount(trade.sz);
+      const stepTrue = { counts: true, price, size };
+      growBarsTail(ownHolder, trade, stepTrue);
+      for (const chart of live) {
+        const counts = trade.timeMs > chart.answeredMs;
+        if (!counts) chart.unsure = true;
+        growBarsTail(chart, trade, counts ? stepTrue : { counts: false, price, size });
+      }
+    }
+    if (market.own.length > OWN_MINUTES) {
+      if (ownHolder.tail !== null && ownHolder.tail.dirty) materializeOpenTail(market.own, ownHolder.tail);
+      market.own.splice(0, market.own.length - OWN_MINUTES);
+      ownHolder.tail = null;
+    }
   }
 
   /** Once a second. `coins` are the markets the reader follows, the most traded first. */
@@ -428,7 +479,8 @@ export class Candles {
       for (const chart of charts.values()) {
         if (chart.live) chart.wholeToMs = Math.max(chart.wholeToMs, now - HEARD_LATE_MS);
         if (chart.rows.length > MOST_BARS && now - chart.pagedMs >= PAGED_BACK_MS) {
-          chart.rows = chart.rows.slice(-KEPT_BARS);
+          flushChart(chart);
+          setRows(chart, chart.rows.slice(-KEPT_BARS));
           chart.fromMs = chart.rows[0]?.openMs ?? chart.fromMs;
         }
         all.push({ coin, chart });
@@ -474,6 +526,7 @@ export class Candles {
       if (this.kept && [...market.charts.values()].some((chart) => this.isDirty(chart))) continue;
       for (const chart of market.charts.values()) rows -= chart.rows.length;
       market.charts.clear();
+      market.liveCharts = [];
       market.loaded = false;
     }
   }
@@ -486,6 +539,7 @@ export class Candles {
     const hasOlder = dirtyOlderToMs > Number.NEGATIVE_INFINITY;
     if (!hasForward && !hasOlder) return null;
     const nextSavedMs = Math.max(savedMs, wholeToMs);
+    flushChart(chart);
     const rows = chart.rows.filter((row) => {
       // the newest ones of a chart that isn't sure go in for whoever looks right after a restart: `wholeToMs` says that they are read again
       if (!chart.unsure && row.openMs > nextSavedMs) return false;
@@ -502,11 +556,14 @@ export class Candles {
   private market(coin: string): Market {
     const known = this.markets.get(coin);
     if (known) return known;
-    const market = {
+    const own: RealCandle[] = [];
+    const market: Market = {
       coin,
       charts: new Map(),
+      liveCharts: [],
       heardSinceMs: null,
-      own: [],
+      own,
+      ownHolder: { rows: own, barMs: MINUTE_MS, openOf: minuteOf, tail: null },
       recent: [],
       aheadAgainMs: Number.NEGATIVE_INFINITY,
       loaded: false,
@@ -525,6 +582,7 @@ export class Candles {
     const held = charts.get(interval);
     if (!held || (held.live && !held.unsure) || this.clock() - sureToOf(held) <= held.barMs * (OLDEST_BARS - MOST_BARS))
       return held ?? null;
+    setLive(market, held, false);
     charts.delete(interval);
     return null;
   }
@@ -535,10 +593,14 @@ export class Candles {
     from: Pick<Chart, 'fromMs' | 'wholeToMs' | 'savedMs'> & Pick<KeptChart, 'rows' | 'doubted'>,
   ): Chart {
     const never = Number.NEGATIVE_INFINITY;
+    const barMs = intervalMsOf(interval);
+    const rows = [...from.rows];
     const chart: Chart = {
       interval,
-      barMs: intervalMsOf(interval),
-      rows: [...from.rows],
+      barMs,
+      rows,
+      openOf: openOfBars(barMs, rows[0]?.openMs),
+      tail: null,
       fromMs: from.fromMs,
       wholeToMs: from.wholeToMs,
       savedMs: from.savedMs,
@@ -557,10 +619,13 @@ export class Candles {
     return chart;
   }
 
-  private take(chart: Chart, trade: RealTrade): void {
+  private take(chart: Chart, trade: RealTrade, parsed?: { readonly price: Amount; readonly size: Amount }): void {
     const counts = trade.timeMs > chart.answeredMs;
     if (!counts) chart.unsure = true;
-    growBars(chart.rows, trade, { barMs: chart.barMs, openOf: openOf(chart), counts });
+    const p = parsed ?? parsedTradeAmounts.get(trade);
+    const price = p ? p.price : parseAmount(trade.px);
+    const size = p ? p.size : parseAmount(trade.sz);
+    growBarsTail(chart, trade, { counts, price, size });
   }
 
   private async until(ask: CandleAsk, giveUpMs: number): Promise<readonly RealCandle[]> {
@@ -576,7 +641,10 @@ export class Candles {
       if (chart && ask.turn !== 'later') chart.usedMs = chart.lookedMs = now;
       if (chart && startMs < chart.fromMs) chart.pagedMs = now;
       const job = this.missing(market, chart, { ...ask, endMs });
-      if (job === null) return (chart?.rows ?? []).filter((row) => row.openMs >= startMs && row.openMs <= endMs);
+      if (job === null) {
+        if (chart) flushChart(chart);
+        return (chart?.rows ?? []).filter((row) => row.openMs >= startMs && row.openMs <= endMs);
+      }
       job.want(ask.turn);
       const detach = job.attach(ask.turn, ask.signal);
       try {
@@ -612,7 +680,7 @@ export class Candles {
         (chart.live && market.heardSinceMs !== null && chart.barMs <= LONGEST_LIVE_MS) ||
         ((market.heardSinceMs === null || chart.barMs > LONGEST_LIVE_MS) && now - chart.readAtMs < UNHEARD_FRESH_MS))
     ) {
-      return chart.rows.filter(inAsk);
+      return (flushChart(chart), chart.rows.filter(inAsk));
     }
     if (endMs < sliceStart) return [];
     const startMs = held ? held.toMs + 1 : sliceStart;
@@ -686,7 +754,8 @@ export class Candles {
           chart.fromMs <= oldestMs ? [] : await read({ coin, interval, startMs: Math.max(startMs, oldestMs), endMs: chart.fromMs - 1 });
         const prevFromMs = chart.fromMs;
         const firstOpenMs = chart.rows[0]?.openMs ?? prevFromMs;
-        chart.rows = [...before(older, firstOpenMs), ...chart.rows];
+        flushChart(chart);
+        setRows(chart, [...before(older, firstOpenMs), ...chart.rows]);
         chart.fromMs = Math.min(chart.fromMs, startMs);
         chart.dirtyOlderToMs = Math.max(chart.dirtyOlderToMs, prevFromMs, firstOpenMs);
       });
@@ -706,6 +775,7 @@ export class Candles {
     const { coin } = market;
     const { interval } = chart;
     return this.job(`${coin} ${interval}`, async (read) => {
+      flushChart(chart);
       const sureMs = chart.rows.findLast((row) => row.openMs + chart.barMs <= sureToOf(chart))?.openMs ?? chart.fromMs;
       const { rows: newest, askedMs } = await read.toNow({ coin, interval, startMs: sureMs });
       this.put(market, chart, { rows: [...before(chart.rows, sureMs), ...newest], askedMs });
@@ -715,13 +785,14 @@ export class Candles {
   /** Takes what was just read. Unless it is exact up to now, what was heard while it was on its way still has to come in. */
   private put(market: Market, chart: Chart, { rows, askedMs, exact = false, late = false, minutes }: Taken): void {
     const { barMs, fromMs } = chart;
+    flushChart(chart);
     const heard = joinBars(heardBefore(market, askedMs), barMs, openOf(chart));
     const whole = fuller(rows, [chart.rows, heard], { barMs, fromMs, askedMs });
     const isLate = late || whole !== rows;
     const isHeard = barMs <= LONGEST_LIVE_MS;
     const gapFromMs = gapOf(isHeard ? market.heardSinceMs : null, sureToOf(chart), minutes ? { askedMs, minutes } : { askedMs });
-    chart.rows = whole;
-    chart.live = market.heardSinceMs !== null && market.heardSinceMs <= askedMs && chart.barMs <= LONGEST_LIVE_MS;
+    setRows(chart, whole);
+    setLive(market, chart, market.heardSinceMs !== null && market.heardSinceMs <= askedMs && chart.barMs <= LONGEST_LIVE_MS);
     chart.unsure = isLate || gapFromMs !== null;
     chart.lateFromMs = isLate ? askedMs - SETTLED_MS : gapFromMs;
     chart.readAtMs = askedMs;
@@ -752,13 +823,18 @@ export class Candles {
       // A minute that was heard from its first moment is exact: from there on the heard ones count, and nothing is on its way.
       const minuteMs = minuteOf(askedMs);
       const exact = market.heardSinceMs <= minuteMs;
-      const minutesHeld = [before(market.charts.get('1m')?.rows ?? [], minuteMs), heardBefore(market, askedMs)];
+      const oneMin = market.charts.get('1m');
+      if (oneMin) flushChart(oneMin);
+      if (market.ownHolder.tail !== null && market.ownHolder.tail.dirty) materializeOpenTail(market.own, market.ownHolder.tail);
+      const minutesHeld = [before(oneMin?.rows ?? [], minuteMs), heardBefore(market, askedMs)];
       const known = fuller(listed, minutesHeld, { barMs: MINUTE_MS, fromMs, askedMs });
       const late = known !== listed;
       const minutes = exact ? [...before(known, minuteMs), ...market.own.filter((row) => row.openMs >= minuteMs)] : known;
       for (const chart of [...market.charts.values()].sort((a, b) => a.barMs - b.barMs)) {
         if (!this.repairable(market, chart) || againFromMs(chart) < fromMs) continue;
         const days = chart.barMs > DAY_MS ? this.chart(market, '1d') : null;
+        if (days) flushChart(days);
+        flushChart(chart);
         const firstMs = chart.fromMs > fromMs ? (chart.rows[0]?.openMs ?? chart.fromMs) : fromMs;
         const startMs = days ? (openOf(chart)(againFromMs(chart)) ?? firstMs) : firstMs;
         const parts = (days?.rows ?? minutes).filter((row) => row.openMs >= startMs);
@@ -787,11 +863,11 @@ export class Candles {
         if (next === null || chart.lookedMs > next.chart.lookedMs) next = { market, chart };
       }
     }
+    this.healedAtMs = now;
     if (next === null) return;
     const { market, chart } = next;
     const { coin } = market;
     const { interval, barMs } = chart;
-    this.healedAtMs = now;
     chart.healFromMs = now + HEAL_AGAIN_MS;
     const startMs = Math.max(chart.fromMs, now - barMs * OLDEST_BARS);
     this.job(`${coin} ${interval} heal`, async (read) => {
@@ -802,6 +878,7 @@ export class Candles {
 
   /** Every bar that closed long enough ago is as the exchange lists it. Of a newer one the version with more volume lacks less. */
   private healWith(chart: Chart, startMs: number, { rows: listed, askedMs }: Taken): void {
+    flushChart(chart);
     const held = new Map(chart.rows.map((row) => [row.openMs, row]));
     const lastMs = listed.at(-1)?.openMs ?? startMs;
     let lacked = false;
@@ -812,8 +889,11 @@ export class Candles {
       lacked = true;
       return row;
     });
-    chart.rows = [...before(chart.rows, startMs), ...healed, ...chart.rows.filter((row) => row.openMs > lastMs)].filter(
-      (row) => row.openMs >= chart.fromMs,
+    setRows(
+      chart,
+      [...before(chart.rows, startMs), ...healed, ...chart.rows.filter((row) => row.openMs > lastMs)].filter(
+        (row) => row.openMs >= chart.fromMs,
+      ),
     );
     if (lacked && !chart.unsure) {
       // what was traded while the answer was on its way may not be in it
