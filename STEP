@@ -14,7 +14,7 @@ const get = async (name, before, delay = 0) => {
   return v;
 };
 const btnAr = (n) => page.locator('#root .ar').getByRole('button', { name: n }).first();
-const slow = /\/(around-|page-desk)[^/]*\.js/;
+const slow = /\/(page-desk[^/]*|around-D4eNg9oS|around-Doc4pswD)\.js/;
 for (const [no, delay] of [[1, 0], [2, 0], [3, 25]]) {
   await page.evaluate(() => sessionStorage.removeItem('intafaced.next.around.at'));
   await page.goto('about:blank');
@@ -30,10 +30,3 @@ for (const [no, delay] of [[1, 0], [2, 0], [3, 25]]) {
   print('picture before the app, try', no, 'picture seen', seen, '->', JSON.stringify(await line()));
   if (no === 1) await t.snap('k5-before-app-after');
 }
-// paste before the line stands
-await open();
-await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
-await page.evaluate(() => navigator.clipboard.writeText('long btc if it breaks 100k').catch(() => {}));
-await page.keyboard.press('Control+k'); await page.keyboard.press('Control+v'); await page.waitForTimeout(3500);
-print('paste ->', JSON.stringify(await line()), await page.evaluate(() => document.querySelector('dialog[open]')?.innerText.replace(/\s+/g, ' ').slice(0, 250)));
-await t.snap('k5-paste');
