@@ -1,4 +1,4 @@
-// Public automated test walk batch: own_15 (D043, D044, D045)
+// Public automated test walk batch: own_20 (D058, D059, D060)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -386,61 +386,64 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D043","family":"F5-phone-days","pathGroup":"phone-limit-fill-withdraw-back","title":"Phone SOL limit long below market + stop -> price fills limit -> rallies -> Phone close -> Phone $200 withdraw -> Phone $100 back","coins":["SOL"],"ownPrices":true,"size":"phone"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D058","family":"F6-order-edits","pathGroup":"leverage-10x-to-3x-switch","title":"Leverage change day: open 10x SOL long with stop -> close -> switch to 3x ETH short with stop & TP -> TP fires -> reconcile","coins":["SOL","ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('SOL', 900, { limit: 145, stop: 137 });
-      await setPrice('SOL', 144, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 1, 20_000))) checksFailed.push('phone_limit_unfilled');
-      await setPrice('SOL', 153, 2500);
+      await tr.long('SOL', 1500, { leverage: 10, stop: 144 });
       await tr.close('SOL');
-      await tr.out(200);
-      await waitWithdrawalDone(owner, 1, 25_000);
-      await tr.back(100);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
+      await tr.short('ETH', 1200, { leverage: 3, stop: 3150, target: 2880 });
+      await setPrice('ETH', 2840, 3500);
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('3x_eth_tp_untriggered');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
       return { checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D044","family":"F5-phone-days","pathGroup":"phone-integer-coin-doge","title":"Phone DOGE (0 decimals, $0.20) long with stop -> real SL exit -> verify integer sizing & exact reconciliation","coins":["DOGE"],"ownPrices":true,"size":"phone"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D059","family":"F6-order-edits","pathGroup":"invalid-order-refusal-guards","title":"Invalid order guards: wrong-side stop & wrong-side TP refused BEFORE /submit (0 submits sent) -> then valid order + close","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('DOGE', 400, { stop: 0.185 });
-      await setPrice('DOGE', 0.18, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('doge_sl_untriggered');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D045","family":"F5-phone-days","pathGroup":"phone-lost-reply-close","title":"Phone BTC long with stop -> lost reply on Phone Close hold -> reload Phone -> verify closed once & 0 orphans","coins":["BTC"],"ownPrices":true,"size":"phone"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      await tr.long('BTC', 1200, { stop: 57500 });
-      let dropped = 0;
-      const h = async (route) => {
-        const res = await route.fetch();
-        if (dropped === 0) {
-          dropped++;
-          return route.abort('connectionreset');
-        }
-        return route.fulfill({ response: res });
-      };
-      await pg.route('**/api/v1/venue/submit', h);
-      await tr.close('BTC').catch(() => {});
-      await pg.unroute('**/api/v1/venue/submit', h);
-      await pg.reload();
+      let submits = 0;
+      const watch = (req) => { if (req.method() === 'POST' && req.url().endsWith('/venue/submit')) submits++; };
+      pg.on('request', watch);
+      await pg.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
       await tr.settle();
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 15_000))) checksFailed.push('phone_lost_close_not_flat');
+      await front.fillTicket(pg, { market: 'BTC-PERP', side: 'long', size: '0.02', stop: '62000' });
+      const bad1 = await front.review(front.theTrade(pg));
+      if (bad1.sends) checksFailed.push('allowed_wrong_side_stop_on_long');
+      await front.windowsAway(pg);
+      await front.fillTicket(pg, { market: 'BTC-PERP', side: 'long', size: '0.02', stop: '58000', target: '59000' });
+      const bad2 = await front.review(front.theTrade(pg));
+      if (bad2.sends) checksFailed.push('allowed_wrong_side_tp_on_long');
+      await front.windowsAway(pg);
+      pg.off('request', watch);
+      if (submits !== 0) checksFailed.push('bad_orders_triggered_' + submits + '_submits');
+      await tr.long('BTC', 1200, { stop: 58000 });
+      await tr.close('BTC');
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { notes: { dropped }, checksFailed, reconcile };
+      return { notes: { bad1Words: bad1.words.slice(0, 80), bad2Words: bad2.words.slice(0, 80) }, checksFailed, reconcile };
     
 });
 
-fs.writeFileSync('/tmp/own_15-results.json', JSON.stringify({
-  batch: "own_15",
+await runDay({"id":"D060","family":"F6-order-edits","pathGroup":"command-bar-risk-day","title":"Command bar (Ctrl+K) risk checks during active trade -> check \"am I safe\" with & without stop -> close -> reconcile","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      await tr.long('BTC', 1200, { stop: 58000 });
+      await kit.go(pg, '/home');
+      const withStop = await tr.ask('Am I safe?');
+      await moveStopUI(pg, 'BTC', '', '');
+      await kit.go(pg, '/home');
+      const noStop = await tr.ask('Am I safe?');
+      if (!/no auto-(?:sell|close)|no stop/i.test(noStop)) checksFailed.push('cmd_missed_unprotected_trade:' + noStop.slice(0, 100));
+      await tr.close('BTC');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
+      return { notes: { withStop: withStop.slice(0, 100), noStop: noStop.slice(0, 100) }, checksFailed, reconcile };
+    
+});
+
+fs.writeFileSync('/tmp/own_20-results.json', JSON.stringify({
+  batch: "own_20",
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY own_15: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY own_20: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
