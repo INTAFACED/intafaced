@@ -1,0 +1,17 @@
+await t.long('BTC', 1000, { stop: false });
+await t.close('BTC');
+await t.long('ETH', 1000, { stop: false });
+await t.go('/');
+await new Promise((r) => setTimeout(r, 8000));
+print('HOME: ' + (await t.ask('How was my week?')));
+await t.snap('home-week');
+await t.go('/trade/futures');
+print('DESK: ' + (await t.ask('How was my week?')));
+await t.snap('desk-week');
+print('DESK EARN: ' + (await t.ask('What did I earn this week?')));
+print('DESK TRADES: ' + (await t.ask('my trades this week')));
+await t.snap('desk-trades');
+const phone = await here.open('phone');
+await phone.go('/');
+print('PHONE: ' + (await phone.ask('How was my week?').catch((e) => 'no search there: ' + e.message)));
+await phone.snap('phone-week');
