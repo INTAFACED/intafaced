@@ -1,1 +1,11 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.snap('c-col-review3');
+t = await home('laptop'); page = t.page; await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+print(await t.long('BTC', 600));
+await page.getByRole('button', { name: 'Desk' }).or(page.getByRole('link', { name: 'Desk' })).first().click(); await page.waitForTimeout(4000);
+const log = []; const on = (r) => { if (r.method() !== 'GET' && /venue|trade|trpc|submit|prepare|move|action/i.test(r.url())) log.push(r.method() + ' ' + r.url().replace(/0x[0-9a-fA-F]{20,}/g,'0x…') + ' ' + (r.postData()||'').slice(0,60).replace(/0x[0-9a-fA-F]{20,}/g,'0x…')); };
+page.on('request', on);
+await t.snap('s-desk');
+await page.keyboard.press('m'); for (let i=0;i<5;i++) await page.keyboard.press('ArrowUp'); await page.waitForTimeout(500); await t.snap('s-moving');
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await t.snap('s-review'); await page.keyboard.press('Enter'); await page.waitForTimeout(6000); await t.snap('s-after');
+page.off('request', on);
+print(log.join('\n'));
+print(JSON.stringify((await kit.venueBook(user)).orders).slice(0,600));
