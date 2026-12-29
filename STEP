@@ -1,4 +1,4 @@
-// Public automated test walk round 2 batch: r2_own_03 (D020, D045, D051)
+// Public automated test walk round 2 batch: r2_own_05 (D078)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -436,78 +436,39 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D020","family":"F2-lost-reply","pathGroup":"slow-submit-double-press","title":"Slow 1.5s delayed /venue/submit + impatient double-click on entry, partial close, full close -> strict 1x idempotency","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D078","family":"F8-stress-markets","pathGroup":"flash-crash-gap-sl","title":"Gap & flash-crash day: BTC -6% gap (within slippage collar -> fills SL cleanly) vs ETH -15% gap (past collar -> trigger.state=failed + No auto-sell warning + manual recovery)","coins":["BTC","ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      // Open first so leverage is already configured; then apply slow 1.2s delay to closeHalf and closeAll submits
-      await tr.long('BTC', 2400, { stop: 57500 });
-      let submits = 0;
-      const h = async (route) => {
-        submits++;
-        const res = await route.fetch();
-        await kit.wait(1200);
-        return route.fulfill({ response: res });
-      };
-      await pg.route('**/api/v1/venue/submit', h);
-      await tr.close('BTC', { half: true });
-      await tr.close('BTC');
-      await pg.unroute('**/api/v1/venue/submit', h);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      if (reconcile.fillsCount !== 3) checksFailed.push('expected_3_fills_entry_half_full_got_' + reconcile.fillsCount);
-      return { notes: { submits }, checksFailed, reconcile };
+      await tr.long('BTC', 1800, { leverage: 5, stop: 57500 });
+      await tr.long('ETH', 1500, { leverage: 5, stop: 2850 });
+      // BTC moderate -6% gap (56400, within 8% slippage collar of 57500) MUST trigger and fill cleanly
+      await setPrice('BTC', 56400, 3500);
+      // ETH extreme -15% single-tick gap (2550, >10% below stop 2850) exceeds slippage collar -> honest trigger failure
+      await setPrice('ETH', 2550, 3500);
+      const posAfter = await venuePost('/positions', owner);
+      if (posAfter.some((p) => p.symbol === 'BTC-PERP')) checksFailed.push('moderate_6pct_gap_btc_sl_missed');
+      const hist = await venuePost('/order-history', owner);
+      const ethFailedStop = hist.find((h) => h.order.symbol === 'ETH-PERP' && h.order.trigger?.state === 'failed');
+      const ethStillOpen = posAfter.some((p) => p.symbol === 'ETH-PERP');
+      let homeWarnsUnprotected = null;
+      if (ethStillOpen) {
+        if (!ethFailedStop) checksFailed.push('eth_extreme_gap_stop_missing_failed_state');
+        await kit.go(pg, '/home');
+        await kit.wait(1500);
+        homeWarnsUnprotected = /No auto-(?:sell|close)/i.test(await pg.locator('body').innerText());
+        if (!homeWarnsUnprotected) checksFailed.push('home_failed_to_warn_after_stop_slippage_failure');
+        await tr.close('ETH');
+      }
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
+      return { notes: { ethStillOpen, ethStopFailure: ethFailedStop?.order?.trigger?.failure ?? null, homeWarnsUnprotected }, checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D045","family":"F5-phone-days","pathGroup":"phone-lost-reply-close","title":"Phone BTC long with stop -> lost reply on Phone Close hold -> reload Phone -> verify closed once & 0 orphans","coins":["BTC"],"ownPrices":true,"size":"phone"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      await tr.long('BTC', 1200, { stop: 57500 });
-      let dropped = 0;
-      let closeErr = null;
-      const h = async (route) => {
-        const res = await route.fetch();
-        if (dropped === 0) {
-          dropped++;
-          return route.abort('connectionreset');
-        }
-        return route.fulfill({ response: res });
-      };
-      await pg.route('**/api/v1/venue/submit', h);
-      // Race close with drop detection so we don't sit 45s after aborting the reply
-      const closeP = tr.close('BTC').catch((e) => { closeErr = String(e?.message ?? e).slice(0, 160); });
-      const gotDrop = await pollUntil(async () => dropped === 1, 25_000, 300);
-      await kit.wait(1500);
-      await pg.unroute('**/api/v1/venue/submit', h);
-      await Promise.race([closeP, kit.wait(2000)]);
-      await pg.reload();
-      await tr.settle();
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 15_000))) checksFailed.push('phone_lost_close_not_flat');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { notes: { dropped, gotDrop, closeErr }, checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D051","family":"F6-order-edits","pathGroup":"move-limit-keep-stop-to-sl","title":"Limit BTC long + stop -> move limit price closer -> verify stop stays attached -> limit fills -> SL triggers","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      await tr.long('BTC', 1200, { limit: 58000, stop: 56500 });
-      await moveLimitPriceUI(pg, '58000', '58800');
-      const ordMid = await venuePost('/open-orders', owner);
-      if (ordMid.length !== 2) checksFailed.push('expected_2_after_move_got_' + ordMid.length);
-      await setPrice('BTC', 58600, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 1, 20_000))) checksFailed.push('moved_limit_unfilled');
-      await setPrice('BTC', 56200, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('attached_sl_untriggered');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
-      return { checksFailed, reconcile };
-    
-});
-
-fs.writeFileSync('/tmp/r2_own_03-results.json', JSON.stringify({
-  batch: "r2_own_03",
+fs.writeFileSync('/tmp/r2_own_05-results.json', JSON.stringify({
+  batch: "r2_own_05",
   round: 2,
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY r2_own_03: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY r2_own_05: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
