@@ -1,0 +1,10 @@
+await t.long('BTC', 1000, { stop: false });
+await t.close('BTC');
+await t.long('ETH', 1000, { stop: false });
+await t.go('/trade/futures');
+for (const [i, words] of ['How was my week?', 'How did my trades do in the last 3 days?', 'How did my trades do in the last 7 days?'].entries()) {
+  print(`DESK ${words}: ` + (await t.ask(words)));
+  await t.snap('desk-' + i);
+}
+await t.go('/');
+print('HOME 3 days: ' + (await t.ask('How did my trades do in the last 3 days?')));
