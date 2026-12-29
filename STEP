@@ -8,6 +8,7 @@ const look = () => g.evaluate(() => ({ dlg: document.querySelector('dialog[open]
 print('before', await look());
 await g.keyboard.press('Control+k');
 await g.keyboard.type('$100');
-for (const ms of [500, 3000, 12000, 15000]) { await g.waitForTimeout(ms); print(ms, await look()); }
+for (const ms of [500, 3000, 6000]) { await g.waitForTimeout(ms); print(ms, await look()); }
+await g.screenshot({ path: '/tmp/look-20035/guest-held.png' });
 print(fails.slice(0, 20));
 await ctx.close();
