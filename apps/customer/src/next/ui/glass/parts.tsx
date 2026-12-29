@@ -3,6 +3,7 @@ import { coverOf, several, shareCovered } from '../../base/cover.ts';
 import { noStopStatus, stopCap } from '../../base/stop-words.ts';
 import { toPixel } from '../../base/dec.ts';
 import { memo, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { afterNextPicture } from '../../base/free.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, MarketId, Position } from '../../plug.ts';
@@ -97,6 +98,7 @@ export function Lens<T extends string>({
 }): JSX.Element {
   const box = useRef<HTMLDivElement>(null),
     [at, put] = useState<{ x: number; y: number; w: number; h: number } | null>(null),
+    /** What was put last. */ lies = useRef(at),
     was = useRef<number | null>(null),
     took = useRef<T | null>(null),
     [soon, say] = useState<T | null>(null),
@@ -115,18 +117,21 @@ export function Lens<T extends string>({
       last.current(k);
     });
   };
+  // The observer is told once by itself, after the page was laid out and before it is painted: asked there, the place costs no layout of its own, and the plate lies right in that very picture.
   useLayoutEffect(() => {
-    const read = (): void => {
-      const b = box.current!,
-        el = b.querySelector<HTMLElement>('[aria-selected=true]'),
-        B = b.getBoundingClientRect(),
-        k = B.width / (parseFloat(getComputedStyle(b).width) || B.width) || 1,
-        r = el?.getBoundingClientRect();
-      put(r ? { x: (r.x - B.x) / k, y: (r.y - B.y) / k, w: r.width / k, h: r.height / k } : null);
-    };
-    read();
-    const o = new ResizeObserver(read);
-    o.observe(box.current!);
+    const b = box.current!,
+      o = new (b.ownerDocument.defaultView ?? window).ResizeObserver(() => {
+        const el = b.querySelector<HTMLElement>('[aria-selected=true]'),
+          B = b.getBoundingClientRect(),
+          k = B.width / (parseFloat(getComputedStyle(b).width) || B.width) || 1,
+          r = el?.getBoundingClientRect(),
+          to = r ? { x: (r.x - B.x) / k, y: (r.y - B.y) / k, w: r.width / k, h: r.height / k } : null,
+          is = lies.current;
+        if (is === to || (is && to && is.x === to.x && is.y === to.y && is.w === to.w && is.h === to.h)) return;
+        lies.current = to;
+        flushSync(() => put(to));
+      });
+    o.observe(b);
     return () => o.disconnect();
   }, [on, of.length]);
   const first = was.current === null;
