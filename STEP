@@ -1,3 +1,3 @@
-const tl = await home('laptop');
-const x = tl.page.getByRole('button', { name: 'Close this page' }); if (await x.isVisible().catch(()=>false)) await x.click();
-const t0 = Date.now(); const a = await tl.long('BTC', 100, { stop:false }); print(a); const b = await tl.close('BTC'); print(b, 'ms', Date.now()-t0);
+const tl = await home('laptop'); let done = 0; const t0 = Date.now();
+while (done < 22 && Date.now()-t0 < 280000) { const s = done%3===2 ? 'short' : 'long'; try { await tl[s]('BTC', [100,300,900,2500][done%4], { stop:false }); await tl.close('BTC'); done++; } catch (e) { print('stop at', done, String(e).slice(0,200)); break; } }
+print('round trips', done, 'ms', Date.now()-t0);
