@@ -12,6 +12,7 @@ import { News } from './news.tsx';
 import { In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
 import { Telling } from './telling.tsx';
 import { midway, titleOfAct } from './words.ts';
+import './mark.css';
 import './you.css';
 
 export function AccountSheet({ act, at }: { act: Act | undefined; at: number }): JSX.Element {
