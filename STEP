@@ -1,0 +1,11 @@
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href);
+await page.waitForTimeout(6000);
+const seen = [];
+const step = async (key) => { await page.keyboard.press(key); await page.waitForTimeout(700); seen.push(new URL(page.url()).search); };
+for (let i = 0; i < 26; i++) await step('ArrowDown');
+await page.waitForTimeout(1500);
+await t.snap('far');
+for (let i = 0; i < 26; i++) await step('ArrowUp');
+await page.waitForTimeout(2000);
+await t.snap('back');
+print('markets', new Set(seen).size, seen.join(' '));
