@@ -1,7 +1,9 @@
-await page.keyboard.press('Escape'); await kit.wait(800);
-await page.keyboard.press('Control+k'); await kit.wait(800);
-const c = page.getByRole('combobox').first(); await c.fill('buy $11 of BTC'); await kit.wait(1200); await c.press('Enter'); await kit.wait(4000);
-const d = page.getByRole('dialog').last();
-print('REVIEW11:', (await kit.squash(d)).slice(-600));
-print('BUTTONS:', await d.getByRole('button').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).trim()+(e.disabled||e.getAttribute('aria-disabled')==='true'?' [off]':''))));
-await t.snap('review11');
+const d = () => page.getByRole('dialog').last();
+await d().getByRole('button',{name:/^Allow trading/}).click(); await kit.wait(8000);
+print('AFTER ALLOW:', (await kit.squash(d())).slice(-600));
+const hold = d().getByRole('button',{name:/^Hold to buy/});
+print(await hold.count(), await hold.first().isDisabled().catch(()=>null));
+await t.snap('allowed11');
+await hold.first().click({delay:1600}); await kit.wait(8000);
+print('AFTER HOLD:', (await kit.squash(d())).slice(-600));
+await t.snap('bought11');
