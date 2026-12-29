@@ -316,15 +316,24 @@ export function understood(typed: string, now: Time): Asked {
 }
 const ONE = dec('1')!;
 /** "250" finds 250, 250.37 and −250: what stands before the point, or all of it when somebody types the cents. */
-function fits(row: Row, { way, than, cents }: Asked['amounts'][number]): boolean {
-  return [row.amount, row.coin, row.effect].some((value) => {
+function matchesAmount({ way, than, cents }: Asked['amounts'][number]): (one: Row) => boolean {
+  const whole = str(than).split('.')[0]!;
+  const fits = (value: Dec | null | undefined) => {
+    if (value == null) return false;
+    // Rule out only impossible matches before parsing. A sign or leading zeros can lengthen the whole part, never shorten it.
+    if (way === '=' && !value.includes(whole)) return false;
+    if (way === '>') {
+      const point = value.indexOf('.');
+      if ((point < 0 ? value.length : point) < whole.length) return false;
+    }
     const signed = dec(value);
     if (signed === null) return false;
     const size = signed < ZERO ? -signed : signed;
     if (way === '>') return size > than;
     if (way === '<') return size < than && size > ZERO;
     return cents ? size === than : size - (size % ONE) === than;
-  });
+  };
+  return (one) => fits(one.amount) || fits(one.coin) || fits(one.effect);
 }
 
 /**
@@ -381,7 +390,7 @@ export function activityOf(
   now: Time,
 ): Activity & { readonly sums: Sums } {
   const { from, to, amounts, words } = understood(ask.text ?? '', now);
-  const matches = words.map(matchesWord);
+  const matches = [...words.map(matchesWord), ...amounts.map(matchesAmount)];
   const minFrom = Math.max(from, ask.from ?? -Infinity);
   const maxTo = Math.min(to, ask.to ?? Infinity);
   const what = ask.what && ask.what !== 'all' ? ask.what : undefined;
@@ -415,13 +424,15 @@ export function activityOf(
     grouped = byOrder(inside);
   }
   const hits =
-    !ask.id && words.length === 0 && amounts.length === 0
+    !ask.id && matches.length === 0
       ? grouped
-      : grouped.filter((one) => {
-          if (ask.id && one.id !== ask.id && !one.parts?.includes(ask.id)) return false;
-          if (matches.length && !matches.every((match) => match(one))) return false;
-          return amounts.every((amount) => fits(one, amount));
-        });
+      : !ask.id && matches.length === 1
+        ? grouped.filter(matches[0]!)
+        : grouped.filter((one) => {
+            if (ask.id && one.id !== ask.id && !one.parts?.includes(ask.id)) return false;
+            for (const match of matches) if (!match(one)) return false;
+            return true;
+          });
   const { sums, unread } = tallyOnce(hits);
   const blind = sums.blind ?? [];
   const page = pageOf(hits, many, ask.what === 'funding');
