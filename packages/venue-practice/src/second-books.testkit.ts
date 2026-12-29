@@ -47,11 +47,26 @@ export interface HandFill {
   readonly fee: bigint;
   readonly builderFee: bigint;
   readonly before: bigint;
+  /** What the part it closed made at its exact cost, and by the entry price that is shown. Null: it closed nothing. */
+  readonly made: bigint | null;
+  readonly told: bigint | null;
+}
+/** What an open position was traded for, and on isolated margin its own money, finer than a millionth because a fee is shared out in it. */
+interface Stake {
+  cost: bigint;
+  margin: bigint;
+  /** A part was closed while an hour was owed: what of that hour stays with the rest is worked out in `owed.test.ts` and not here. */
+  shared: boolean;
 }
 interface OwedHour {
   readonly symbol: string;
   readonly hour: number;
   readonly size: bigint;
+  /** Null: nobody was there as it struck. Until it is paid the price and the rate of now stand for it. */
+  readonly seen: Terms | null;
+  readonly stake: Stake | undefined;
+}
+export interface Terms {
   readonly oracle: bigint;
   readonly expected: bigint;
 }
@@ -82,6 +97,8 @@ const OTHER_LIST = 'xyz:';
 /** What the tests' builder asks: two basis points. */
 const BUILDER = 200n;
 const SMALLEST = 10n * ONE;
+/** So many parts of a millionth a position's own margin is kept in. */
+export const FINE = 1_000_000_000_000n;
 
 export class SecondBooks {
   readonly held = new Map<string, bigint>();
@@ -89,12 +106,14 @@ export class SecondBooks {
   readonly ended = new Map<string, { readonly status: 'filled' | 'canceled' | 'rejected'; readonly filled: bigint }>();
   readonly fills: HandFill[] = [];
   readonly hours: HandHour[] = [];
+  readonly stakes = new Map<string, Stake>();
   owed: OwedHour[] = [];
   covered = 0n;
   stopsFired = 0;
   targetsFired = 0;
   private readonly books = new Map<string, { shown: Shown; readonly had: Map<string, bigint> }>();
   private readonly marks = new Map<string, bigint>();
+  private readonly live = new Map<string, Terms>();
   private traded = 0n;
   private seq = 0;
 
@@ -105,6 +124,8 @@ export class SecondBooks {
     readonly x: bigint,
     /** Its trades share the whole account as their margin. Otherwise each has its own. */
     readonly cross: boolean,
+    /** The step of each market's prices. */
+    private readonly ticks: ReadonlyMap<string, bigint>,
   ) {}
 
   size(symbol: string): bigint {
@@ -117,7 +138,7 @@ export class SecondBooks {
 
   /** What the account is worth, with every hour it owes counted as the exchange expected it. */
   worth(): bigint {
-    return this.bare() + this.owed.reduce((sum, one) => sum + SecondBooks.hourly(one, one.expected), 0n);
+    return this.bare() + this.owed.reduce((sum, one) => sum + this.expects(one), 0n);
   }
 
   /** What may be taken out, or null when that rests on a margin these books don't keep: nothing that an owed hour may only bring, and behind open trades their margin or a tenth of them stays. */
@@ -139,9 +160,41 @@ export class SecondBooks {
       if (closes > 0n) closing.set(o.symbol, (closing.get(o.symbol) ?? 0n) - closes);
       kept += upTo((o.left - closes) * o.px * ONE, x);
     }
-    const costs = this.owed.reduce((sum, one) => sum + least(0n, SecondBooks.hourly(one, one.expected)), 0n);
+    const costs = this.owed.reduce((sum, one) => sum + least(0n, this.expects(one)), 0n);
     const may = this.bare() + costs - upTo(kept, ONE * ONE);
     return may > 0n ? may : 0n;
+  }
+
+  /** What a position shows: its entry cut to the market's price step, its result so far, and its margin in fine parts (null: not kept here). */
+  shows(symbol: string, tick: bigint): { readonly entry: bigint; readonly result: bigint; readonly margin: bigint | null } {
+    const [held, { cost, margin, shared }] = [this.size(symbol), there(this.stakes.get(symbol), `stake in ${symbol}`)];
+    const value = this.value(size(held), this.markOf(symbol));
+    const own = this.owed.filter((one) => one.symbol === symbol && one.stake === this.stakes.get(symbol));
+    return {
+      entry: this.entry(symbol, tick),
+      result: held > 0n ? value - cost : cost - value,
+      margin: this.cross
+        ? upTo(value * FINE, this.x)
+        : shared
+          ? null
+          : margin + own.reduce((sum, one) => sum + this.expects(one), 0n) * FINE,
+    };
+  }
+
+  /** What may be taken out of a position's own margin: never open profit, and a tenth of its value or what its size asks for stays. */
+  removable(symbol: string): bigint | null {
+    const stake = this.stakes.get(symbol);
+    if (this.cross || !stake || stake.shared || this.owed.some((one) => one.symbol === symbol)) return null;
+    const { result } = this.shows(symbol, 1n);
+    const value = this.value(size(this.size(symbol)), this.markOf(symbol)) * FINE;
+    const [asks, tenth] = [upTo(value, this.x), upTo(value, 10n)];
+    const may = least(stake.margin, stake.margin + result * FINE - (asks > tenth ? asks : tenth));
+    return may > 0n ? may / FINE : 0n;
+  }
+
+  /** Between the account and one position: what it is worth stays the same. */
+  give(symbol: string, by: bigint): void {
+    there(this.stakes.get(symbol), `stake in ${symbol}`).margin += by * FINE;
   }
 
   move(by: bigint): void {
@@ -215,8 +268,14 @@ export class SecondBooks {
     }
   }
 
-  mark(symbol: string, px: bigint): void {
+  /** The price of now, before anything is judged by it. */
+  sees(symbol: string, px: bigint, live: Terms): void {
     this.marks.set(symbol, px);
+    this.live.set(symbol, live);
+  }
+
+  mark(symbol: string, px: bigint, live: Terms): void {
+    this.sees(symbol, px, live);
     const due = [...this.orders.values()].filter((o) => {
       if (o.symbol !== symbol || !o.waits || o.entry?.open) return false;
       return (o.waits.role === 'take_profit') === (o.side === 'sell') ? px >= o.waits.at : px <= o.waits.at;
@@ -237,17 +296,25 @@ export class SecondBooks {
     }
   }
 
-  strikes(hour: number, terms: ReadonlyMap<string, { readonly oracle: bigint; readonly expected: bigint }>): void {
+  /** `seen` null: the exchange was away as this hour struck. */
+  strikes(hour: number, seen: ReadonlyMap<string, Terms> | null): void {
     for (const [symbol, held] of this.held)
-      this.owed.push({ symbol, hour, size: held, ...there(terms.get(symbol), `price of ${symbol} at the hour`) });
+      this.owed.push({
+        symbol,
+        hour,
+        size: held,
+        seen: seen && there(seen.get(symbol), `price of ${symbol}`),
+        stake: this.stakes.get(symbol),
+      });
   }
 
-  published(symbol: string, hour: number, rate: bigint): void {
+  published(symbol: string, hour: number, { rate, open }: { readonly rate: bigint; readonly open: bigint }): void {
     const one = this.owed.find((each) => each.symbol === symbol && each.hour === hour);
     if (!one) return;
     this.owed = this.owed.filter((each) => each !== one);
-    const amount = SecondBooks.hourly(one, rate);
+    const amount = SecondBooks.hourly(one.size, one.seen?.oracle ?? open, rate);
     this.dollars += amount;
+    if (!this.cross && one.stake) one.stake.margin += amount * FINE;
     this.hours.push({ symbol, hour, amount });
   }
 
@@ -261,8 +328,17 @@ export class SecondBooks {
   // How it is counted
 
   /** A long pays a rate above zero and a short gets it. Cut to a millionth, toward zero. */
-  private static hourly({ size: held, oracle }: OwedHour, rate: bigint): bigint {
+  private static hourly(held: bigint, oracle: bigint, rate: bigint): bigint {
     return (-held * oracle * rate) / (ONE * RATE);
+  }
+
+  private expects({ symbol, size: held, seen }: OwedHour): bigint {
+    const { oracle, expected } = seen ?? there(this.live.get(symbol), `price of ${symbol}`);
+    return SecondBooks.hourly(held, oracle, expected);
+  }
+
+  private entry(symbol: string, tick: bigint): bigint {
+    return ((there(this.stakes.get(symbol), `stake in ${symbol}`).cost * ONE) / size(this.size(symbol)) / tick) * tick;
   }
 
   private bare(): bigint {
@@ -370,9 +446,10 @@ export class SecondBooks {
     const before = this.size(o.symbol);
     const now = o.side === 'buy' ? before + part : before - part;
     this.dollars += (o.side === 'buy' ? -notional : notional) - fee - builderFee;
+    const { made, told } = this.stake(o, { px, size: part, fees: fee + builderFee });
     if (now === 0n) this.held.delete(o.symbol);
     else this.held.set(o.symbol, now);
-    this.fills.push({ key: o.key, symbol: o.symbol, side: o.side, px, size: part, role, fee, builderFee, before });
+    this.fills.push({ key: o.key, symbol: o.symbol, side: o.side, px, size: part, role, fee, builderFee, before, made, told });
     o.left -= part;
     o.filled += part;
     if (o.left === 0n) {
@@ -384,6 +461,43 @@ export class SecondBooks {
     if (before !== 0n && (now === 0n || now > 0n !== before > 0n))
       this.endAll((each) => each.closesOnly && each.symbol === o.symbol && !each.entry?.open);
     this.fit(o.symbol);
+  }
+
+  /** The cost and the margin of what stays open, and what the part that closes made. */
+  private stake({ symbol, side }: HandOrder, { px, size: part, fees }: Step & { readonly fees: bigint }): Pick<HandFill, 'made' | 'told'> {
+    const before = this.size(symbol);
+    const [held, long] = [size(before), before > 0n];
+    const closes = before !== 0n && long === (side === 'sell') ? least(held, part) : 0n;
+    const opens = part - closes;
+    const openFee = (fees * FINE * opens) / part;
+    let stake = this.stakes.get(symbol);
+    let made: bigint | null = null;
+    let told: bigint | null = null;
+    if (closes > 0n && stake) {
+      const value = this.value(closes, px);
+      const stays = (stake.cost * (held - closes)) / held;
+      const shown = this.value(closes, this.entry(symbol, there(this.ticks.get(symbol), `price step of ${symbol}`)));
+      made = long ? value - (stake.cost - stays) : stake.cost - stays - value;
+      told = long ? value - shown : shown - value;
+      const left = stake.margin - (fees * FINE - openFee);
+      stake.cost = stays;
+      stake.margin = left > 0n ? ((left * (held - closes)) / held / FINE) * FINE : 0n;
+      stake.shared ||= this.owed.some((one) => one.stake === stake);
+      if (closes === held) {
+        this.stakes.delete(symbol);
+        stake = undefined;
+      }
+    }
+    if (opens > 0n) {
+      const [value, worth] = [this.value(opens, px), this.value(opens, this.markOf(symbol))];
+      stake ??= { cost: 0n, margin: 0n, shared: false };
+      this.stakes.set(symbol, stake);
+      stake.cost += value;
+      // Given what its value at the mark price asks for, less what the fill is ahead of that price. The fee comes out of it.
+      const posted = ((worth * FINE) / this.x - (side === 'buy' ? worth - value : value - worth) * FINE) / FINE;
+      if (!this.cross) stake.margin += (posted > 0n ? posted * FINE : 0n) - openFee;
+    }
+    return { made, told };
   }
 
   /** Resting orders that only close are never more than the position together. The newest keeps its size. */

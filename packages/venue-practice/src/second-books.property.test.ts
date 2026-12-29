@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { venueClientOrderId, withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
 import type { Person } from './practice.testkit.js';
 import { practiceForRandomRuns } from './random-run.testkit.js';
-import { ONE, RATE, SecondBooks, type Answer, type HandOrder, type Shown, type Side } from './second-books.testkit.js';
+import { FINE, ONE, RATE, SecondBooks, type Answer, type HandOrder, type Shown, type Side } from './second-books.testkit.js';
 
 const { a, f, market, order, person, send, sendTimes, world } = await practiceForRandomRuns();
 
@@ -21,11 +21,12 @@ function dice(seed: number) {
 }
 
 const COINS = [
-  { coin: 'BTC', symbol: 'BTC-PERP', from: 100_000, lot: 10n },
-  { coin: 'HYPE', symbol: 'HYPE-PERP', from: 60, lot: 10_000n },
-  { coin: 'xyz:TSLA', symbol: 'xyz:TSLA-PERP', from: 400, lot: 1_000n },
+  { coin: 'BTC', symbol: 'BTC-PERP', from: 100_000, lot: 10n, tick: 100_000n },
+  { coin: 'HYPE', symbol: 'HYPE-PERP', from: 60, lot: 10_000n, tick: 100n },
+  { coin: 'xyz:TSLA', symbol: 'xyz:TSLA-PERP', from: 400, lot: 1_000n, tick: 1_000n },
 ] as const;
 type Coin = (typeof COINS)[number];
+const TICKS = new Map<string, bigint>(COINS.map((c) => [c.symbol, c.tick]));
 const HOUR = 3_600_000;
 const clientId = (key: string): string => venueClientOrderId('practice', key);
 /** What an ordinary hour costs, and one dear hour in some days: half a percent. */
@@ -47,6 +48,13 @@ const say = (n: bigint): string => {
     .replace(/0+$/, '');
   return `${n < 0n ? '-' : ''}${abs / ONE}${part ? `.${part}` : ''}`;
 };
+/** The same for a margin, which is kept finer. */
+const sayFine = (n: bigint): string => {
+  const part = String(n % (ONE * FINE))
+    .padStart(18, '0')
+    .replace(/0+$/, '');
+  return `${n / (ONE * FINE)}${part ? `.${part}` : ''}`;
+};
 const rateOf = (text: string): bigint => {
   const [, part = ''] = text.split('.');
   return (text.startsWith('-') ? -1n : 1n) * (BigInt(text.replace('-', '').split('.')[0]!) * RATE + BigInt(part.padEnd(10, '0')));
@@ -63,6 +71,11 @@ interface Trader {
   moves: number;
 }
 
+const there = <T>(value: T | undefined): T => {
+  if (value === undefined) throw new Error('a market of these tests is missing');
+  return value;
+};
+
 const DAY_STEPS = 34;
 const PEOPLE = 40;
 
@@ -76,11 +89,16 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     history: {
       fundingHistory: async ({ coin, startMs }) =>
         published.filter((r) => r.coin === coin && r.timeMs >= startMs).map((r) => ({ ...r, premium: null })),
+      candles: async ({ coin, startMs }) =>
+        opened
+          .filter((one) => one.coin === coin && one.openMs >= startMs)
+          .map((one) => ({ ...one, high: one.open, low: one.open, close: one.open, volume: '1' })),
     },
   });
   const at = new Map<string, number>(COINS.map((c) => [c.coin, c.from * (0.97 + d.next() * 0.06)]));
   const rates = new Map<string, string>(COINS.map((c) => [c.coin, d.pick(RATES)]));
-  const waiting: { c: Coin; hour: number; rate: string }[] = [];
+  const waiting: { c: Coin; hour: number; rate: string; open: string }[] = [];
+  const opened: { coin: string; openMs: number; open: string }[] = [];
   let dear = d.next() < 0.3;
   const price = (c: Coin, away: number): string => Number((at.get(c.coin)! * (1 + away)).toPrecision(5)).toString();
   const lots = (c: Coin, dollars: number): bigint => (BigInt(Math.floor((dollars / at.get(c.coin)!) * 1e6)) / c.lot) * c.lot;
@@ -92,7 +110,7 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     const only = d.up(coins.length);
     return {
       who: person(`books ${seed} ${n}`),
-      books: new SecondBooks(millionths(start), BigInt(x), cross),
+      books: new SecondBooks(millionths(start), BigInt(x), cross, TICKS),
       coins: d.next() < 0.6 ? [coins[only]!] : coins,
       builder: d.next() < 0.3,
       name: `day ${seed}, person ${n}`,
@@ -101,7 +119,7 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     };
   });
 
-  const show = (c: Coin, tell = true): void => {
+  const show = (c: Coin, how: 'first' | 'live' | 'back' = 'live'): void => {
     const [near, deep] = [lots(c, Number(start) * (0.02 + d.next() * 0.5)), lots(c, Number(start) * 200)];
     const level = (px: string, size: bigint) => ({ px, sz: say(size) });
     const [bids, asks] = [
@@ -113,12 +131,15 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     const mark = price(c, 0);
     const [oracle, funding] = [price(c, 0.0001), rates.get(c.coin)!];
     w.venue.onPrices({ coin: c.coin, mark, oracle, funding, dayOpen: null, openInterest: null, dayBaseVolume: null, dayVolume: null });
+    const live = { oracle: millionths(oracle), expected: rateOf(funding) };
     const side = (all: typeof bids) => all.map((l) => ({ px: millionths(l.px), size: millionths(l.sz) }));
     const shown: Shown = { bids: side(bids), asks: side(asks) };
     for (const { books, story } of people) {
+      // After a start the first book is judged only once its market has a price too.
+      if (how === 'back') books.sees(c.symbol, millionths(mark), live);
       books.book(c.symbol, shown);
-      books.mark(c.symbol, millionths(mark));
-      if (tell && (books.size(c.symbol) !== 0n || books.orders.size > 0)) story.push(`${c.coin} ${mark} ${bids[0]!.sz}`);
+      books.mark(c.symbol, millionths(mark), live);
+      if (how !== 'first' && (books.size(c.symbol) !== 0n || books.orders.size > 0)) story.push(`${c.coin} ${mark} ${bids[0]!.sz}`);
     }
   };
 
@@ -126,7 +147,10 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
   const agree = async ({ who, books, name }: Trader, when: string): Promise<void> => {
     const where = `${name}, ${when}`;
     const { equity, withdrawable } = (await w.venue.accountSummary(who.account)).value;
-    const held = (await w.venue.positions(who.account)).value.map((p) => [p.symbol, p.side, f(p.size)]);
+    const held = (await w.venue.positions(who.account)).value.map((p) => {
+      const kept = books.shows(p.symbol, there(TICKS.get(p.symbol))).margin !== null;
+      return [p.symbol, p.side, f(p.size), f(p.entryPrice), f(p.unrealisedPnl), kept ? f(p.margin) : null];
+    });
     const open = (await w.venue.openOrders(who.account)).value.map((o) => [
       o.side,
       f(o.price),
@@ -137,7 +161,13 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     expect({ worth: f(equity), leaves: may === null ? null : f(withdrawable!), held: held.sort(), open }, where).toEqual({
       worth: say(books.worth()),
       leaves: may === null ? null : say(may),
-      held: [...books.held].map(([symbol, size]) => [symbol, size > 0n ? 'long' : 'short', say(size > 0n ? size : -size)]).sort(),
+      held: [...books.held]
+        .map(([symbol, size]) => {
+          const { entry, result, margin } = books.shows(symbol, there(TICKS.get(symbol)));
+          const own = margin === null ? null : sayFine(margin);
+          return [symbol, size > 0n ? 'long' : 'short', say(size > 0n ? size : -size), say(entry), say(result), own];
+        })
+        .sort(),
       open: [...books.orders.values()].map((o) => [o.side, say(o.px), say(o.left), o.waits ? say(o.waits.at) : null]),
     });
   };
@@ -153,7 +183,7 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
         marginMode: books.cross ? 'cross' : 'isolated',
       });
   }
-  COINS.forEach((c) => show(c, false));
+  COINS.forEach((c) => show(c, 'first'));
 
   const act = async (t: Trader): Promise<void> => {
     const { who, books, builder } = t;
@@ -334,6 +364,26 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
       withdrawalKey,
     });
 
+    const margins = async (): Promise<void> => {
+      const changesBy = (direction: 'add' | 'remove', amount: bigint, changeKey: string): VenueIntent => ({
+        kind: 'update_isolated_margin',
+        symbol,
+        direction,
+        amount: a(say(amount)),
+        changeKey,
+      });
+      const may = books.removable(symbol);
+      if (may === null || may === 0n || d.next() < 0.5) {
+        const amount = BigInt(Math.floor(worth * 0.01)) * ONE + 3n;
+        books.give(symbol, amount);
+        return does(`${say(amount)} more margin for ${c.coin}`, changesBy('add', amount, key), 'done');
+      }
+      await does('a millionth too much out of a margin', changesBy('remove', may + 1n, `${key}:more`), 'venue_rejected');
+      books.give(symbol, -may);
+      total.freed = (total.freed ?? 0) + 1;
+      return does(`${say(may)} out of the margin for ${c.coin}`, changesBy('remove', may, key), 'done');
+    };
+
     const roll = d.next();
     if (roll < 0.03) {
       const amount = BigInt(5 + d.up(Number(start) / 4)) * ONE + BigInt(d.up(1_000_000));
@@ -354,7 +404,9 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     else if (roll < 0.76) await places(out, (size / BigInt(2 + d.up(3)) / c.lot) * c.lot + c.lot, 'now', worst(out), true);
     else if (roll < 0.82) await places(out, size, d.next() < 0.5 ? 'rest' : 'rest only', away(out, 0.001 + d.next() * 0.01), true);
     else if (roll < 0.86 && room > worth * 0.2) await places(out, size + lots(c, room * 0.5), 'now', worst(out));
-    else await places(out, size, 'now', worst(out), true);
+    else if (roll < 0.92 && !books.cross) await margins();
+    // Whoever closes with more than is held closes what is held.
+    else await places(out, d.next() < 0.25 ? size + lots(c, worth * 0.3) : size, 'now', worst(out), true);
     await agree(t, t.story.at(-1)!);
   };
 
@@ -365,13 +417,26 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
       published.push({ coin: one.c.coin, timeMs: one.hour + 36, rate: one.rate });
       for (const { books, story } of people) {
         if (books.owed.some((o) => o.symbol === one.c.symbol && o.hour === one.hour)) story.push(`${one.c.coin} hour ${one.rate}`);
-        books.published(one.c.symbol, one.hour, rateOf(one.rate));
+        books.published(one.c.symbol, one.hour, { rate: rateOf(one.rate), open: millionths(one.open) });
       }
     }
     for (const { books } of people) books.cover();
     await w.venue.settleFunding();
     await w.venue.settleFunding();
     for (const t of people) await agree(t, `after the hours of ${coins.join()} were paid`);
+  };
+  /** An hour of every market that is owed from now on. Mostly it costs what the exchange expected, sometimes a little beside it, or the other way round. */
+  const owes = (hour: number, open: (c: Coin) => string): void => {
+    for (const c of COINS) {
+      const [expected, roll] = [rates.get(c.coin)!, d.next()];
+      const rate = roll < 0.5 ? expected : roll < 0.85 ? (Number(expected) * (0.9 + d.next() * 0.2)).toFixed(10) : d.pick(RATES);
+      waiting.push({ c, hour, rate, open: open(c) });
+    }
+  };
+  const counts = async (): Promise<void> => {
+    w.venue.tick();
+    await w.venue.settleFunding();
+    await w.venue.settleFunding();
   };
   const strikes = async (): Promise<void> => {
     const hour = Math.floor(w.now / HOUR) * HOUR + HOUR;
@@ -382,21 +447,33 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     }
     COINS.forEach((c) => show(c));
     w.now = hour;
-    const terms = new Map(COINS.map((c) => [c.symbol, { oracle: millionths(price(c, 0.0001)), expected: rateOf(rates.get(c.coin)!) }]));
-    for (const { books } of people) books.strikes(hour, terms);
-    for (const c of COINS) {
-      // Mostly what the exchange expected, sometimes a little beside it, and now and then the other way round.
-      const [expected, roll] = [rates.get(c.coin)!, d.next()];
-      waiting.push({
-        c,
-        hour,
-        rate: roll < 0.5 ? expected : roll < 0.85 ? (Number(expected) * (0.9 + d.next() * 0.2)).toFixed(10) : d.pick(RATES),
+    const seen = new Map(COINS.map((c) => [c.symbol, { oracle: millionths(price(c, 0.0001)), expected: rateOf(rates.get(c.coin)!) }]));
+    for (const { books } of people) books.strikes(hour, seen);
+    owes(hour, (c) => price(c, 0));
+    for (const c of COINS) rates.set(c.coin, d.pick(RATES));
+    await counts();
+  };
+  const moves = (c: Coin, by: number): void => {
+    at.set(c.coin, Math.min(c.from * 1.06, Math.max(c.from * 0.94, at.get(c.coin)! * (1 + by))));
+  };
+  /** The exchange is away while one or more hours strike, and back at other prices. Each hour then costs what its own candle opened at. */
+  const missesHours = async (): Promise<void> => {
+    const first = Math.floor(w.now / HOUR) * HOUR + HOUR;
+    const hours = Array.from({ length: 1 + d.up(3) }, (_, n) => first + n * HOUR);
+    for (const hour of hours) {
+      for (const { books } of people) books.strikes(hour, null);
+      owes(hour, (c) => {
+        moves(c, (d.next() - 0.5) * 0.02);
+        const open = price(c, 0);
+        opened.push({ coin: c.coin, openMs: hour, open });
+        return open;
       });
-      rates.set(c.coin, d.pick(RATES));
     }
-    w.venue.tick();
-    await w.venue.settleFunding();
-    await w.venue.settleFunding();
+    w.now = hours.at(-1)! + (10 + d.up(40)) * 60_000;
+    w.restart();
+    COINS.forEach((c) => show(c, 'back'));
+    total.away = (total.away ?? 0) + hours.length;
+    await counts();
   };
 
   for (let step = 0; step < DAY_STEPS; step++) {
@@ -404,8 +481,13 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
     const roll = d.next();
     const c = d.pick(COINS);
     if (roll < 0.62) {
-      const now = at.get(c.coin)! * (1 + (d.next() - 0.5) * 0.03);
-      at.set(c.coin, Math.min(c.from * 1.06, Math.max(c.from * 0.94, now)));
+      moves(c, (d.next() - 0.5) * 0.03);
+      // Now and then the price stops right on somebody's stop or target.
+      const near = people.flatMap(({ books }) =>
+        [...books.orders.values()].flatMap((o) => (o.symbol === c.symbol && o.waits ? [o.waits.at] : [])),
+      );
+      const on = near.length > 0 && d.next() < 0.2 ? Number(d.pick(near)) / 1e6 : 0;
+      if (on > c.from * 0.94 && on < c.from * 1.06) at.set(c.coin, on);
       show(c);
     } else if (roll < 0.76) {
       const [px, size, taker] = [
@@ -425,9 +507,10 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
         }
       }
     } else if (roll < 0.94) await strikes();
+    else if (d.next() < 0.5) await missesHours();
     else {
       w.restart();
-      COINS.forEach((one) => show(one));
+      COINS.forEach((one) => show(one, 'back'));
     }
     for (const out of d.next() < 0.3 ? w.venue.pendingWithdrawals() : []) {
       const how = d.next() < 0.85 ? 'done' : 'failed';
@@ -472,10 +555,24 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
         f(o.venueFee),
         f(o.builderFee),
         f(o.positionBefore!),
+        o.realisedPnl === null ? null : f(o.realisedPnl),
+        o.realisedPnl === null ? null : f(o.settledPnl ?? o.realisedPnl),
       ]),
       `${name}: every fill`,
     ).toEqual(
-      books.fills.map((o) => [told(o), o.symbol, o.side, say(o.px), say(o.size), o.role, say(o.fee), say(o.builderFee), say(o.before)]),
+      books.fills.map((o) => [
+        told(o),
+        o.symbol,
+        o.side,
+        say(o.px),
+        say(o.size),
+        o.role,
+        say(o.fee),
+        say(o.builderFee),
+        say(o.before),
+        o.told === null ? null : say(o.told),
+        o.made === null ? null : say(o.made),
+      ]),
     );
     const hours = (await w.venue.fundingPayments(who.account, new Date(0))).value.map(
       (p) => `${p.symbol} ${p.periodAt.getTime()} ${f(p.amount)}`,
@@ -505,7 +602,7 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
   w.close();
 }
 
-const DAYS = Number(process.env.BOOKS_DAYS ?? 10);
+const DAYS = Number(process.env.BOOKS_DAYS ?? 6);
 const FIRST_DAY = Number(process.env.BOOKS_FIRST_DAY ?? 1);
 
 // Catches: a fill, a fee, a stop, an hour of funding or a withdrawal that comes to anything but what the order, the price and the published rate
@@ -518,5 +615,7 @@ describe('every account ends as books kept by hand say it must', () => {
   it('and the days held enough of each to prove it', () => {
     if (process.env.BOOKS_OUT) writeFileSync(process.env.BOOKS_OUT, JSON.stringify({ total, stories: [...stories] }));
     expect(stories.size, 'no case counts twice').toBe(total.cases);
+    const few = { cases: 30, fills: 200, makers: 15, hours: 100, stops: 6, targets: 4, emptiedOwing: 1, away: 1 };
+    for (const [what, least] of Object.entries(few)) expect(total[what] ?? 0, what).toBeGreaterThanOrEqual(least * DAYS);
   });
 });

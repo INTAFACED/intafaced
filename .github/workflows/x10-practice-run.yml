@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3]
+        part: [0, 1, 2, 3, 4, 5]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -39,7 +39,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/node-modules
-      - run: node tooling/x10-run/plant.mjs ${{ matrix.part }} 4
+      - run: node tooling/x10-run/plant.mjs ${{ matrix.part }} 6
   sum:
     needs: days
     runs-on: ubuntu-24.04

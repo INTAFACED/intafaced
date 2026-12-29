@@ -94,5 +94,41 @@
     "file": "moves.ts",
     "find": "  if (outcome === 'failed') tx.put('returned', `returned:${w.nonce}`, w.amount);",
     "put": ""
+  },
+  {
+    "name": "entry price rounded up",
+    "file": "account.ts",
+    "find": "cutTo(div(abs(p.cost), abs(p.size)), tick);",
+    "put": "add(cutTo(div(abs(p.cost), abs(p.size)), tick), tick);"
+  },
+  {
+    "name": "a missed hour is paid at the price of now",
+    "file": "engine.ts",
+    "find": "price: price ?? prices.get(hour) ?? null })",
+    "put": "price: price ?? this.traded.get(symbol)?.prices?.oracle ?? null })"
+  },
+  {
+    "name": "margin ignores what the fill is ahead of the mark",
+    "file": "account.ts",
+    "find": "const ahead = bought ? sub(worth, value) : sub(value, worth);",
+    "put": "const ahead = ZERO;"
+  },
+  {
+    "name": "open profit leaves a position's margin",
+    "file": "engine.ts",
+    "find": "toMoney(atLeastZero(min(margin, excess)))",
+    "put": "toMoney(atLeastZero(add(margin, excess)))"
+  },
+  {
+    "name": "orders that only close add up to more than the position",
+    "file": "engine.ts",
+    "find": "      if (keeps === ZERO) this.cancel(tx, o, 'reduce_only');\n      else if (keeps !== o.order.remaining) this.cutTo(tx, o, keeps);",
+    "put": ""
+  },
+  {
+    "name": "a moved stop stays where it was",
+    "file": "venue.ts",
+    "find": "const moved = { ...trigger, price: intent.triggerPrice };",
+    "put": "const moved = { ...trigger };"
   }
 ]
