@@ -51,6 +51,10 @@ beforeEach(() => {
     return {
       clearRect: () => void pictures.set(this, ((laid.length = 0), laid)),
       createLinearGradient: () => ({ addColorStop: (_: number, c: string) => (strength = Number(/,([\d.]+)\)$/.exec(c)![1])) }),
+      drawImage() {},
+      arc() {},
+      stroke() {},
+      fillText() {},
       beginPath() {},
       roundRect() {},
       fill: () => void laid.push(strength),
@@ -72,7 +76,7 @@ afterEach(() => {
 });
 
 /** Five weeks with so many trades on each day, every third of them lost. */
-function calendar(each: number, results = ['9', '9', '-4']) {
+function calendar(each: number, results = ['9', '9', '-4'], when = (i: number): number => i * 1000) {
   const days = new Map<string, Day>(),
     trades = new Map<string, Trade[]>(),
     lamp = openLamp(),
@@ -88,7 +92,7 @@ function calendar(each: number, results = ['9', '9', '-4']) {
           market: 'ETH-PERP',
           side: 'long',
           result: results[i % results.length]!,
-          closedAt: at + i * 1000,
+          closedAt: at + when(i),
           ended: 'by hand',
         }),
       ),
@@ -185,4 +189,51 @@ test.each([
   widen(fits + 0.2);
   expect(drawnAs()).toBe('clock');
   expect(box.querySelectorAll('.a-day .hours > i.on')).toHaveLength(1);
+});
+
+/** What the hand rests on at this place of the first day's clock. */
+const under = (x: number, y: number): string => {
+  const of = box.querySelector<HTMLElement>('.a-day .dense')!;
+  act(() => void of.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y })));
+  return of.title;
+};
+const HOUR = 3_600_000;
+// Catches: a busy day on a wide screen losing its hours and coins, or its trades lying together at the left edge instead of at their times (#20016).
+test.each([
+  ['30', 'blocks'],
+  ['98', 'crowd'],
+])('a wide day of %s trades keeps its hours, and each trade its time, its words and its own coin when it shines', (many, below) => {
+  const each = Number(many),
+    // the last twenty ended in one moment, at 18:00
+    { lamp, won } = calendar(each, ['9', '9', '-4'], (i) => (i < each - 20 ? (i * 17 * HOUR) / (each - 20) : 18 * HOUR));
+  widen(414);
+  const day = box.querySelector('.a-day')!;
+  expect(day.querySelectorAll('.dense')).toHaveLength(1);
+  expect(drawnAs()).toBe(below);
+  expect([...day.querySelectorAll('.dense small')].map((h) => h.textContent)).toEqual(['6:00', '12:00', '18:00']);
+  expect(day.querySelectorAll('canvas.coins')).toHaveLength(1);
+  expect(said()[0]).toContain(`+$12.50, ${won} of ${each} won`);
+  // 390 px are the day: 18:00 is at 292.5, and nothing ended after it
+  const line = Number(/^([\d.]+)%$/.exec(box.querySelector<HTMLElement>('.a-days')!.style.getPropertyValue('--zero'))![1]) * 1.4;
+  expect(under(292.5, line - 2)).toBe('ETH long +$9.00, by hand');
+  expect(under(292.5, line + 2)).toBe('ETH long −$4.00, by hand');
+  expect(under(360, line)).toBe('');
+
+  for (const i of [0, each - 20, each - 1]) {
+    act(() => lamp.light({ key: 'one', ids: new Set([`0-${i}`]) }, true));
+    const coin = [...day.querySelectorAll<HTMLElement>('.shining > span')];
+    expect(coin).toHaveLength(1);
+    expect(coin[0]!.querySelectorAll('.face')).toHaveLength(1);
+    const mid = parseFloat(coin[0]!.style.left) + 7.5;
+    if (i) expect(Math.abs(mid - 292.5)).toBeLessThan(5);
+    else expect(mid).toBe(7.5);
+  }
+  act(() => lamp.light(null, true));
+  expect(box.querySelectorAll('.shining')).toHaveLength(0);
+  expect(box.querySelectorAll('.a-days *').length).toBeLessThan(each > 40 ? 1000 : 35 * (each * 2 + 25));
+
+  widen(200);
+  expect(day.querySelector('.dense')).toBeNull();
+  widen(414);
+  expect(day.querySelector('.dense')).not.toBeNull();
 });
