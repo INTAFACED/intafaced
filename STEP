@@ -1,15 +1,8 @@
-await page.getByRole("tab", { name: "Activity", exact: true }).click({ timeout: 8000 }); await page.locator(".a-course").first().waitFor({ timeout: 8000 }); print(page.url());
-const days = page.locator('.a-cal .a-day > button');
-print('days', await days.count());
-const crosses = () => page.evaluate(() => {
-  const tip = document.querySelector('.a-tip'), line = document.querySelector('.a-course .l'), box = document.querySelector('.a-course').getBoundingClientRect();
-  if (!tip || !line) return 'no tip or line';
-  const r = tip.getBoundingClientRect(), n = line.getTotalLength(), m = line.getScreenCTM(); let hits = 0;
-  for (let i = 0; i <= n; i++) { const p = line.getPointAtLength(i).matrixTransform(m); if (p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom) hits++; }
-  return `${tip.innerText.replace(/\s+/g, ' ')}: line points inside the words ${hits}; words ${Math.round(r.left - box.left)}..${Math.round(r.right - box.left)} of ${Math.round(box.width)}`;
-});
-for (let i = 0; i < await days.count(); i++) {
-  await days.nth(i).click({ timeout: 6000 }); await page.mouse.move(700, 895); await kit.wait?.(300);
-  print(i, await crosses()); await t.snap('day-' + i);
-  await days.nth(i).click({ timeout: 6000 }); 
+await page.locator('.a-cal .a-day > button').nth(1).click({ timeout: 6000 });
+for (const [width, height] of [[1000, 700], [1200, 800], [1710, 980], [2560, 1300]]) {
+  await page.setViewportSize({ width, height }); await kit.wait?.(500);
+  print(width, await page.evaluate(() => { const t = document.querySelector('.a-tip').getBoundingClientRect(), b = document.querySelector('.a-course').getBoundingClientRect(), l = document.querySelector('.a-course .l').getBoundingClientRect(); return JSON.stringify({ tip: [t.left - b.left, t.right - b.left, t.top - b.top, t.bottom - b.top].map(Math.round), box: [b.width, b.height].map(Math.round), lineTop: l.top - b.top }); }));
+  await t.snap('w' + width);
 }
+await page.setViewportSize({ width: 1440, height: 900 });
+t = await home('phone'); await t.go('/money/activity'); await t.snap('phone');
