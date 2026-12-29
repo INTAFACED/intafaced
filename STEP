@@ -1,3 +1,4 @@
+t = await home('phone'); page = t.page; await page.waitForTimeout(1500);
 await page.getByRole('button',{name:'Buy',exact:true}).first().click(); await page.waitForTimeout(2000);
 await t.snap('phone-buy-list'); print((await page.locator('body').innerText()).match(/[\s\S]{0,100}You can use[\s\S]{0,200}/)?.[0] ?? (await page.locator('body').innerText()).slice(-700));
 print((await page.getByRole('button').allInnerTexts()).slice(0,30));
