@@ -471,7 +471,7 @@ function level(
     /** The order with this level in it, for what the engine says it comes to. */
     aim?: (price: Dec) => Draft;
     /** The price it waits for: what it comes to is counted from there. */
-    then?: Dec;
+    reached?: Dec;
   },
 ): string {
   const t = typed.trim().toLowerCase(),
@@ -493,9 +493,9 @@ function level(
     const bare = at.units && at.units > ZERO ? away(div(lost, at.units, 'floor')) : ask('How much do you want to put in?');
     // The price alone comes to that much there. The fees and a worse fill belong to it too.
     const { look } = r.s,
-      { then } = at,
+      { reached } = at,
       { previewAt } = look,
-      engine = then === undefined ? look : previewAt && { ...look, preview: (d: Draft) => previewAt(d, at.market.id, then) };
+      engine = reached === undefined ? look : previewAt && { ...look, preview: (d: Draft) => previewAt(d, at.market.id, reached) };
     return (at.aim && engine && levelFor(engine, at.market, { at: parse(bare), up: at.dir === 1, sum: lost, what, aim: at.aim })) || bare;
   }
   const ofMargin = /^(.+?)\s*%\s*of margin$/.exec(t);
@@ -717,7 +717,7 @@ function opens(r: Reading, o: SayOrder): HeardOrder[] {
         total === null || (when !== null && whenOn !== n)
           ? {}
           : {
-              ...(when === null || limit !== null ? {} : { then: text(from) }),
+              ...(when === null || limit !== null ? {} : { reached: text(from) }),
               aim: (price: Dec): Draft => ({
                 do: 'open',
                 market: m.id,
