@@ -43,6 +43,9 @@ const MULTIPLY = [re(`${FRONT}${TIMES} ${X}${COINS}${BACK}`), re(`${FRONT}${X}${
   HALVES = re(
     `${FRONT}(?:sell|verkauf(?:e)?) ${X}(?<c>[- ](?:coins?|münzen))? (?:in (?:two )?(?:halves|parts)|half and half|halb und halb|in zwei (?:hälften|teilen)),? (?:at|bei|zu) (?<a>[\\d.,]*\\d) (?:and|und|&|,) (?:at |bei )?(?<b>[\\d.,]*\\d)${BACK}`,
   );
+const STOPS_TO_ENTRY = re(
+  `${FRONT}(?:(?:move|set|put|bring|pull|take|zieh(?:e)?|setz(?:e)?|schieb(?:e)?) )?(?:all|alle)(?: of)?(?: (?:my|the|meine|die))? stopp?s (?:(?:up|down|over|nach) )?(?:to|at|auf|zum) (?:the |my |den |dem )?(?:entr(?:y|ies)|break[- ]?even|einst(?:and|ieg)|entry prices?)(?: (?:ziehen|setzen|schieben|nachziehen))?${BACK}`,
+);
 /** "Double the Bitcoin order", "make the XRP order half": as many as wait there, times that. */
 const ORDER_TIMES = [
   re(
@@ -67,6 +70,10 @@ export function brought(s: Mine, look: Look, all: readonly Market[], sentence: s
         c: s.coinsUnread ? undefined : s.coins.find((one) => those.has(baseOf(one.market)) && one.amount > ZERO),
       };
     };
+  // "All stops to entry": the ones there are, and no new one on the others.
+  const stopped = s.pos.filter((p) => p.stop);
+  if (STOPS_TO_ENTRY.test(sentence) && stopped.length && stopped.length < s.pos.length)
+    return joined(stopped.map((p) => `move the stop of my ${baseOf(p.market)} ${side(p)} to entry`));
   const waits = s.ordersUnread ? undefined : find(ORDER_TIMES);
   if (waits) {
     const those = ids((waits['x'] ?? waits['x2'])!),

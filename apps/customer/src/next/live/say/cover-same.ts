@@ -139,6 +139,8 @@ const FRONT =
     /(?<!\p{L})(?:ich|mein\p{L}*|wie|wieviel|ist|der|die|das|hat|im|beim?|aller|alle|zeig|steckt|übersicht|bestand|checken|ausgeben|durchzählen)(?!\p{L})/iu.test(
       x,
     );
+/** "Link" is an ordinary word too, and LINK is the coin. */
+const asCoin = (x: string): string => (/^[a-z]{2,5}$/iu.test(x) ? x.toUpperCase() : x);
 const QUESTIONS: readonly Way[] = [
   // "Can you check how much …", "kannst du mal nachsehen, wie viel …".
   way(
@@ -250,5 +252,58 @@ const QUESTIONS: readonly Way[] = [
   ),
   way('(?<=did .*(?:trade|long|short|position)) end up (?:making|earning|bringing(?: in)?|losing)', () => ' make'),
   way('(?<=(?:is|are|steht|liegt|ist) [\\p{L}&\\d ]{2,20}) gerade(?= |$|[?.!])', () => ''),
+  // "What can I trade here" asks for the markets, and not for what is open.
+  way(
+    '^\\W*(?:what|was) (?:can|kann) (?:i|ich|you|man) (?:trade|buy|handeln|traden|kaufen)(?: (?:here|hier|all|alles|on this|in this app))*[\\s.?!]*$',
+    () => 'which markets are there',
+  ),
+  // "Entry price Nvidia", "average entry of my Bitcoin trade", "Einstieg bei Bitcoin": where they got in.
+  way(
+    `^\\W*(?:(?:what[’\\x27]?s|what is|what was|was ist|wo ist|wo war|where is) )?(?:(?:my|the|mein|der) )?(?:average |avg |durchschnittliche[rn]? )?(?:entry(?: price)?|buy[- ]?in(?: price)?|einstieg(?:spreis|skurs)?)(?: (?:of|for|on|in|bei|beim|von|vom|für))?(?: (?:my|the|meine[mnr]?|de[mnr]))? (?<x>${NAMES})(?:[- ](?:trade|position|long|short))?[\\s.?!]*$`,
+    (g, all) =>
+      /(?<!\p{L})(?:einstieg\p{L}*|mein\p{L}*)(?!\p{L})/iu.test(all)
+        ? `wie läuft mein ${g['x']!} trade`
+        : `how is my ${g['x']!} trade doing`,
+  ),
+  // "How much do I get if I close Nvidia?"
+  way(
+    `^\\W*(?:how much|what) (?:do|would|will|can) i (?:get|make|lose|have|earn)(?: out| back| left)? (?:if|when) i (?:close|sell|get out of|exit) (?:my |the )?(?<x>${NAMES})(?<k>[- ](?:trade|position|long|short|coins?))?(?: (?:now|today|right now))*[\\s.?!]*$`,
+    (g) => (/coin/iu.test(g['k'] ?? '') ? `what are my ${g['x']!} coins worth` : `how is my ${g['x']!} trade doing`),
+  ),
+  way(
+    `^\\W*(?:was|wie ?viel) (?:krieg(?:e)?|bekomm(?:e)?|mach(?:e)?|hab(?:e)?|verlier(?:e)?) ich(?: raus)?,? wenn ich (?:meine?n? |den |die )?(?<x>${NAMES})(?<k>[- ](?:trade|position|long|short|coins?|münzen))? (?:jetzt )?(?:schließe?|verkaufe?|zumache?)[\\s.?!]*$`,
+    (g) => (/coin|münz/iu.test(g['k'] ?? '') ? `was sind meine ${g['x']!} coins wert` : `wie läuft mein ${g['x']!} trade`),
+  ),
+  // "Zeig mir meine letzten Trades", "my last trades": the ones that ended.
+  way(
+    '^\\W*(?:(?:show|zeig(?:e)?|list|give)(?: me| mir)? )?(?:my |the |meine |die )?(?:last|recent|past|previous|closed|letzten|vergangenen|geschlossenen|beendeten) (?:trades|positions|positionen)[\\s.?!]*$',
+    (_, all) =>
+      /(?<!\p{L})(?:letzten|vergangenen|geschlossenen|beendeten)(?!\p{L})/iu.test(all)
+        ? 'welche Trades gingen diese Woche zu Ende'
+        : 'which trades ended this week',
+  ),
+  // "Price of one ounce of Gold", "was kostet Link grad".
+  way(
+    `^\\W*(?:(?:and|so|und|also|ok|hey) )*(?:(?:(?:what[’\\x27]?s|what is|tell me|show me) )?(?:the )?(?:current )?(?:price|cost) (?:of|for)|how (?:much is|much are|much does|expensive is|pricey is)|what does|was kostet|wie ?viel kostet|wie teuer ist|was kosten|(?:der )?(?:aktuelle[rn]? )?(?:preis|kurs) (?:von|für)) (?:(?:an?|one|eine?|1|the|die|der|das) )?(?:(?:single|whole|einzelne|ganze) )?(?:(?:ounce|share|coin|barrel|unze|aktie|stück|münze) )?(?:of |von )?(?<x>${NAMES})(?:[- ]?(?:shares?|coins?|aktien?|münzen?|unzen?|stock))?(?: (?:cost|trading at|going for|worth|right now|now|at the moment|today|currently|per ounce|per share|grade?|gerade|jetzt|aktuell|momentan|im moment|heute|denn|wert|so))*[\\s.?!]*$`,
+    (g, all) =>
+      /(?<!\p{L})(?:was|wie|kurs|preis)(?!\p{L})/iu.test(all) ? `Wo steht ${asCoin(g['x']!)}?` : `what is ${asCoin(g['x']!)} trading at`,
+  ),
+  way(
+    `^\\W*(?:what[’\\x27]?s|what is) (?<x>${NAMES}) (?:trading|going|standing|sitting) (?:at|for)(?: (?:right now|now|today))*[\\s.?!]*$`,
+    (g) => `what is ${asCoin(g['x']!)} trading at`,
+  ),
+  way(
+    `^\\W*(?:wo steht (?:der |die )?(?<x>${NAMES})(?:[- ](?:kurs|preis))?|(?:der )?(?<x2>${NAMES})[- ]?(?:kurs|preis))(?: (?:grade?|gerade|jetzt|aktuell|heute))*[\\s.?!]*$`,
+    (g) => `Wo steht ${asCoin((g['x'] ?? g['x2'])!)}?`,
+  ),
+  way(`^\\W*(?<x>${NAMES})[- ]price(?: (?:now|right now|today))*[\\s.?!]*$`, (g) => `what is ${asCoin(g['x']!)} trading at`),
+  way(
+    `^\\W*(?:(?:na|so|und|also|ok|hey) )*wie (?:steht[’\\x27]?s|steht es|läuft[’\\x27]?s|läuft es|schaut[’\\x27]?s|sieht[’\\x27]?s)(?: (?:denn|so|grade?|gerade))* (?:um|mit|bei|beim|aus mit) (?:de[mnr] |meine[mnr]? |das |die )?(?<x>${NAMES})(?: aus)?[\\s.?!]*$`,
+    (g) => `was macht ${g['x']!}?`,
+  ),
+  way(
+    '^\\W*(?:(?:na|so|und|also|ok|hey) )*wie (?:läuft|steht|schaut|sieht)[’\\x27]?s(?: (?:denn|so|grade?|gerade|bei mir|aus))*[\\s.?!]*$',
+    () => 'wie läuft es',
+  ),
 ];
 export const sameQuestion = (sentence: string): string => ways(QUESTIONS, sentence);

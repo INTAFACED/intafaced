@@ -30,7 +30,9 @@ export function whole(s: Mine, look: Look, all: readonly Market[], sentence: str
     },
     fitted = (line: string): string[] => {
       const lost = left(line);
-      if (!lost) return waitsFor(sentence, line) ? [line] : [];
+      // "Reduce Solana by half, stop to entry": an answer without the stop is half of it.
+      if (!lost)
+        return waitsFor(sentence, line) && (/ stop /.test(kept) || !/(?<!\p{L})(?:stopp?|sl)(?!\p{L})/iu.test(sentence)) ? [line] : [];
       if (lost.is !== 'N' && lost.is !== 'D') return [];
       const id = /^close (?:(?:exactly |\$)?[\d.]+%? )?(\S+-(?:PERP|USDC))$/.exec(line)?.[1],
         mark = id ? look.mark(id) : null,

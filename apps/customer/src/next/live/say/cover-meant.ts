@@ -51,8 +51,14 @@ const FRONT =
     'i might|we might|i may|thinking (?:about|of)|i[’\\x27]?m considering|considering|toying with|tempted to|ich überlege?|überlege (?:gerade |ob )?|ich könnte|mit dem gedanken|denke (?:darüber|drüber) nach|ich denk drüber nach|not sure (?:if|whether)|bin (?:mir )?(?:nicht|un)\\s?sicher',
   );
 
+/** "Price of one ounce of Gold": a question about a price, with nothing in it that is to be done. */
+const WHAT_PRICE = new RegExp(
+  `${FRONT}(?:(?:what[’\\x27]?s|what is|tell me|show me|zeig(?:e)? mir|sag(?:e)? mir) )?(?:the |de[nr] )?(?:current |aktuelle[rn]? )?(?:price|cost|preis|kurs) (?:of|for|von|für)(?!\\p{L})(?!.*(?<!\\p{L})(?:buy|sell|long|short|close|\\p{L}*kauf\\p{L}*|schließ\\p{L}*)(?!\\p{L}))|${FRONT}(?:was kostet|was kosten|wie ?viel kostet|wie teuer)(?!\\p{L})`,
+  'iu',
+);
 /** It names a deed, and none is wanted. */
 export const unmeant = (sentence: string): boolean =>
+  WHAT_PRICE.test(sentence) ||
   ASKS_LAST.test(sentence) ||
   (UNDECIDED.test(sentence) && !/[.!?;–—]\s*\p{L}+.*\p{L}/u.test(sentence.replace(/(?<=\d)[.,](?=\d)/g, ''))) ||
   (NOT_DONE.test(sentence) && !NOW_DO.test(sentence)) ||

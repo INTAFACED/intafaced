@@ -203,6 +203,16 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
     lines.every((l) => l.startsWith('close ') && !l.includes('-USDC'))
   )
     return { words: 'Only your trades, or your coins too?', next: lines.length === 1 ? [lines[0]!] : [] };
+  // "Stop to entry", and the trade is in the red: it would go off at once.
+  const under = lines.flatMap((l) => {
+    const id = /^(\S+-PERP) stop entry(?: |$)/.exec(l)?.[1],
+      p = id && s.pos.find((one) => one.market === id);
+    return p && p.profit !== undefined && p.profit < ZERO ? [baseOf(p.market)] : [];
+  });
+  if (under.length && lines.length === 1)
+    return {
+      words: `${under.join(' and ')} ${under.length === 1 ? 'is' : 'are'} in the red, so a stop at the entry would close ${under.length === 1 ? 'it' : 'them'} at once. Where should ${under.length === 1 ? 'the stop' : 'those stops'} go?`,
+    };
   // "Take 30 off Tesla if I'm up", and nothing in the order waits for anything.
   if (lines.every((l) => !waitsFor(sentence, l)))
     return { words: 'Now, or only once that is so?', next: lines.length === 1 ? [lines[0]!] : [] };

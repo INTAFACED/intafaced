@@ -1106,7 +1106,11 @@ function consumeTrailingExtensions(
       val = addDecStr(val, '0.5');
       j = a2!.nextIdx + 1;
       changed = true;
-    } else if (w1 === 'half') {
+      // "Target 350 and half off now": half of the trade, and no 350.5.
+    } else if (
+      w1 === 'half' &&
+      !/^(?:off|of|out|now|the|my|it|them|at|is|goes|away|weg|raus|sofort|jetzt|gone|on|in|to|close|closed|sell|sold)$/.test(w2 ?? '')
+    ) {
       val = addDecStr(val, '0.5');
       j = a1!.nextIdx + 1;
       changed = true;

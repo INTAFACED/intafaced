@@ -188,6 +188,11 @@ export const DAILY: readonly Way[] = [
     `^(?:(?:please|bitte|place|put|set|make|open|leg(?:e)?|setz(?:e)?) )*(?:an? |eine? )?(?:sell(?:ing)?|verkaufs?)[- ]?(?:order|auftrag|limit)(?: in)? (?:for|on|of|für|über|auf) (?:my |the |meine )?(?:(?<x>${NAMES})[,:]? (?<n>\\d[\\d.,]*)|(?<n2>\\d[\\d.,]*) (?<x2>${NAMES}))(?<c> coins| münzen| shares| aktien)? (?:at|bei|zu) (?<p>\\$?\\d[\\d.,]*)${END}`,
     (g) => `sell ${(g['n'] ?? g['n2'])!} ${(g['x'] ?? g['x2'])!}${g['c'] ?? ''} at ${g['p']!}`,
   ),
+  // "Half Nvidia out at 150, the rest at 160".
+  way(
+    `^(?:please |bitte )?(?:(?:close|sell|take|verkauf(?:e)?|schließ(?:e)?) )?(?:die |the )?(?:half|hälfte)(?: of| von| vom| der)? ${MY}(?<x>${NAMES})(?<k>[- ](?:trade|position|long|short|coins?|münzen))?(?: out| raus)? (?:at|bei) (?<a>\\$?\\d[\\d.,]*\\d)(?: out| raus| verkaufen| off)?,? (?:(?:and|und|then|dann) )?(?:(?:the|den|der) )?(?:rest|other half|andere hälfte) (?:out )?(?:at|bei) (?<b>\\$?\\d[\\d.,]*\\d)(?: raus| out)?${END}`,
+    (g) => `close half of ${g['x']!}${g['k'] ?? ''} at ${g['a']!} rest at ${g['b']!}`,
+  ),
   // "Only keep Bitcoin and Nvidia".
   way(
     `^(?:please |bitte )?(?:only keep|keep only|just keep|behalt(?:e)? nur|nur) (?:my |the |meine[nr]? )?(?<x>${LISTED})(?: (?:open|offen|behalten))?${END}`,

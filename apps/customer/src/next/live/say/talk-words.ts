@@ -842,7 +842,9 @@ function numberAt(all: readonly Word[], from: number): Read | null {
       halfAt &&
       (cur !== null || total > 0n) &&
       whole &&
-      !/^(?:at|bei|of|on|now|my|the|jetzt|when|if|wenn|later|spaeter)$/.test(at(i + halfAt))
+      !/^(?:at|bei|of|off|out|on|now|my|the|it|them|is|goes|gone|away|weg|raus|sofort|in|to|jetzt|when|if|wenn|later|spaeter|close|closed|sell|sold)$/.test(
+        at(i + halfAt),
+      )
     ) {
       whole = false;
       // "A thousand and a half" is fifteen hundred.
