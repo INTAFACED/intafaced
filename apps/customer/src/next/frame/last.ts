@@ -18,6 +18,12 @@ interface Part {
   readonly inks?: number;
   /** The live one goes on beyond its place: a page that is scrolled. */
   readonly long?: true;
+  /** The cards of such a page, each with the strip of the picture that it lies in. */
+  readonly cards?: readonly Card[];
+}
+export interface Card extends Omit<Part, 'long' | 'cards'> {
+  /** All of it, also what lies under the dock. Only a live one that stands exactly there is seen by itself: the cards of a page move each other. */
+  readonly stood: Place;
 }
 /** What could be pressed there, the uppermost last. One without a name sends or changes something, or leads to a form for that. */
 type Press = readonly [...Place, name?: string];
@@ -39,7 +45,15 @@ export interface Shown {
 export const TOO_OLD_MS = 7 * 24 * 3_600_000;
 /** What isn't full by then has something of its own to say. */
 const MOST_MS = 2_000;
+/** Every change of the page is looked at as it comes. This is for what changes without one, such as the candles of a chart. */
 const LOOKS_MS = 50;
+/** What of the page can change so that something is full, or can be pressed. */
+const CHANGES: MutationObserverInit = {
+  subtree: true,
+  childList: true,
+  characterData: true,
+  attributeFilter: ['width', 'class', 'open', 'hidden', 'inert', 'disabled', 'data-goes'],
+};
 /** A finger that was lifted has pressed by then, also when it pressed twice. */
 const PRESSED_MS = 500;
 /** Something of its own is open over the desk. Its little menus always lie there, closed. This and the next stand in `ui/desk/last-picture.ts` too, because this file comes alone. */
@@ -73,15 +87,26 @@ export const inksOf = (box: Element): number =>
   [...box.querySelectorAll<HTMLElement>('canvas[width]:not(.pool)')].filter(
     (one) => one.offsetWidth && one.getBoundingClientRect().top < innerHeight,
   ).length;
+/** So much of what was written in it, by which it may have less to say today. */
+const MOST_OF = 0.7;
+/**
+ * And so much where a part of Home goes ahead of the others: a sentence or a curve that is still to come says nowhere that it is being read. One that has
+ * less to say today goes with the last of them.
+ */
+const NEARLY_ALL = 0.95;
 /** As much is written in it as there was, as many small charts are drawn, and a large one has its candles. */
-function full(box: Element, { words, inks }: Part): boolean {
-  if ((box.textContent?.length ?? 0) < words * 0.7 || waits(box)) return false;
+function full(box: Element, { words, inks }: Pick<Part, 'words' | 'inks'>, share = MOST_OF): boolean {
+  if ((box.textContent?.length ?? 0) < words * share || waits(box)) return false;
   if (inks !== undefined && (inksOf(box) < inks * 0.7 || reads(box))) return false;
   const all = [...box.querySelectorAll<Drawn>('canvas')];
   return !all.length || !box.querySelector('.chart') || all.some((one) => one.candles);
 }
 const near = (a: DOMRect, [x, y, w, h]: Place): boolean =>
   [a.x - x * innerWidth, a.y - y * innerHeight, a.width - w * innerWidth, a.height - h * innerHeight].every((by) => Math.abs(by) < 1);
+/** A card comes up from below when the page opens. Behind the picture nobody sees that, and until its end it would stand somewhere else. */
+function arrive(page: Element): void {
+  for (const one of page.getAnimations?.({ subtree: true }) ?? []) if ('animationName' in one && one.animationName === 'rise') one.finish();
+}
 /** The places that stay, as one shape. Between two of them it goes through a corner, without any width. */
 export const shape = (places: readonly Place[]): string =>
   `polygon(${places
@@ -130,7 +155,9 @@ export default function last(frame: Frame): void {
     timer: ReturnType<typeof setTimeout> | undefined,
     /** What they pressed to open it, until the real one is there. It looks pressed so long. */
     aim: { readonly name: string; readonly who: Who; readonly x: number; readonly y: number; readonly mark: HTMLElement } | null = null,
-    looks: ReturnType<typeof setTimeout> | undefined;
+    looks: ReturnType<typeof setTimeout> | undefined,
+    /** After this the real one isn't coming any more. */
+    most = Infinity;
   /** Somebody signed out, changed the account, the desk or the window, or hid their amounts, here or in another tab. */
   const stale = (): boolean => !one || frame.note(one.who) !== one.note || one.is.sign !== frame.sign(one.who) || hides();
 
@@ -138,6 +165,8 @@ export default function last(frame: Frame): void {
   const drop = (): void => {
     if (!aim) return;
     clearTimeout(looks);
+    comes.disconnect();
+    most = Infinity;
     aim.mark.remove();
     aim = null;
     if (frame.over && !up) end();
@@ -158,16 +187,18 @@ export default function last(frame: Frame): void {
     return true;
   };
   /** The finger is up. Now the real control does it, once, as soon as it stands there and nothing lies over it. */
-  const carry = (until = Infinity): void => {
+  const carry = (): void => {
     if (!aim) return;
     const { name, who } = aim,
       now = performance.now(),
       it = [...document.querySelectorAll<HTMLElement>('#root [data-goes]')].find(
-        (el) => el.offsetWidth && nameOf(el) === name && !el.closest('[inert],[hidden],:disabled'),
+        (el) => nameOf(el) === name && el.offsetWidth && !el.closest('[inert],[hidden],:disabled'),
       );
-    if (who !== frame.who || now > until) return drop();
+    if (who !== frame.who || now > most) return drop();
     if (!it || real()?.querySelector(OPEN)) {
-      looks = setTimeout(carry, LOOKS_MS, until === Infinity && frame.over ? now + MOST_MS : until);
+      if (most === Infinity && frame.over) most = now + MOST_MS;
+      clearTimeout(looks);
+      looks = setTimeout(carry, LOOKS_MS);
       return;
     }
     frame.touched = true;
@@ -177,11 +208,25 @@ export default function last(frame: Frame): void {
     if (field) field.focus();
     else it.click();
   };
+  /** Hears of the real control before it is even drawn. */
+  const comes = new MutationObserver(carry);
 
+  /** Looks once more at what is left of the picture, before the page's next drawing and once for each. */
+  let look = (): void => {},
+    asked = false;
+  const fills = new MutationObserver(() => {
+    if (asked) return;
+    asked = true;
+    requestAnimationFrame(() => {
+      asked = false;
+      look();
+    });
+  });
   /** The only way out, whatever the reason: out of sight at once, and off the page when nothing that was meant for it can reach the desk any more. */
   const away = (): void => {
     if (!up) return;
     clearTimeout(timer);
+    fills.disconnect();
     seen = frame.shown = false;
     up.style.opacity = '0';
     aim?.mark.remove();
@@ -220,7 +265,11 @@ export default function last(frame: Frame): void {
       if (!seen || e.target !== host || (e as PointerEvent).button || !take(e as PointerEvent)) touch();
     } else if (type === 'wheel' && real()) touch();
     else if (aim && its && held) {
-      if (type === 'pointerup') carry();
+      if (type === 'pointerup') {
+        const root = document.getElementById('root');
+        if (root) comes.observe(root, CHANGES);
+        carry();
+      }
       // A push, and no press. Or nobody heard its end.
       else if (!pressed || Math.hypot((e as PointerEvent).clientX - aim.x, (e as PointerEvent).clientY - aim.y) > STILL_PX) touch();
     }
@@ -304,15 +353,28 @@ export default function last(frame: Frame): void {
     const { is } = one!,
       until = performance.now() + MOST_MS;
     let left: (Part & { box: Element })[] = [];
-    const look = (): void => {
+    const there = (card: Card): boolean => {
+      const one = desk.querySelector(card.is);
+      return !!one && near(one.getBoundingClientRect(), card.stood) && full(one, card, NEARLY_ALL);
+    };
+    look = () => {
       if (!seen) return;
-      left = left.filter((part) => !full(part.box, part));
+      if (left.some(({ cards }) => cards)) arrive(desk);
+      if (left.every((part) => full(part.box, part))) return away();
+      left = left.flatMap((part) => {
+        if (!part.cards) return full(part.box, part, part.inks === undefined ? MOST_OF : NEARLY_ALL) ? [] : [part];
+        const cards = part.cards.filter((card) => !there(card));
+        return cards.length ? [{ ...part, cards }] : [];
+      });
       if (!left.length || !desk.isConnected || performance.now() > until || desk.querySelector(OPEN)) return away();
-      const what = shape([...left.map(({ at }) => at), is.foot]);
+      const what = shape([...left.flatMap(({ at, cards }) => cards?.map((card) => card.at) ?? [at]), is.foot]);
       up!.style.clipPath = what;
       if (aim) aim.mark.style.clipPath = what;
+      clearTimeout(timer);
       timer = setTimeout(look, LOOKS_MS);
     };
+    // Ahead of the first look of the glass, which would lie beside them.
+    if (is.boxes.some(({ cards }) => cards)) arrive(desk);
     // A page out of sight draws nothing, so it never comes that far.
     timer = setTimeout(away, MOST_MS);
     // Where the boxes stand is worked out for the next drawing. To ask now would have the browser do it twice, while the desk still comes.
@@ -324,7 +386,10 @@ export default function last(frame: Frame): void {
         return box && (one.long || near(box.getBoundingClientRect(), one.at)) ? [{ ...one, box }] : [];
       });
       // The desk is drawn first, under the picture. Cutting that anew is work for the drawing after it.
-      timer = setTimeout(look);
+      timer = setTimeout(() => {
+        look();
+        if (seen) fills.observe(desk, CHANGES);
+      });
     });
     return true;
   };

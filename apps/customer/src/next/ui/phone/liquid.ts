@@ -364,8 +364,6 @@ export class Liquid {
       return;
     }
     this.top = top;
-    this.canvas.style.height = `${high}px`;
-    this.canvas.style.transform = `translate3d(0,${top}px,0)`;
     this.fresh = false;
     this.touch();
   }
@@ -470,6 +468,9 @@ export class Liquid {
       k = Math.min(FINE, devicePixelRatio || 1) * sharp,
       W = Math.round(this.wide * k),
       H = Math.round(this.high * k);
+    // Together with what is drawn for that place: before that, the last picture would be stretched, and the glass would lie beside its cards.
+    canvas.style.height = `${this.high}px`;
+    canvas.style.transform = `translate3d(0,${this.top}px,0)`;
     if (canvas.width !== W || canvas.height !== H) {
       canvas.width = W;
       canvas.height = H;

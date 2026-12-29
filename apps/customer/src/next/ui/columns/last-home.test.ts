@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as shown from '../../frame/last';
-import { asOld, inksOf, reads, stands } from './last-home';
+import { asOld, inksOf, parts, reads, stands } from './last-home';
 
 const AT = Date.UTC(2026, 11, 27, 6, 2);
 const LIVE = '<span class="live"><i></i>Live</span>';
@@ -94,4 +94,28 @@ it('says how old it is, and has no name, address, window or other room in it', (
   expect(small.querySelector('.top')!.textContent).toMatch(/^As of 27 Dec, \d\d:02/);
   expect(small.textContent).not.toContain('12,400');
   expect(small.textContent).toContain('49,312.40');
+});
+
+// Catches: a card that is cut by the dock and so never found where it stood, a gap between two of them through which the page behind is seen, and one below
+// the dock that nobody sees and that holds the others up.
+it('notes each card of the phone that is seen, edge to edge from its head to the dock', () => {
+  const room =
+    put(`<div class="ph"><div class="home"><header class="top"></header><section>Hero</section><i hidden></i><section>Trades</section>
+    <section>Below</section><div class="home-end"></div></div><nav class="dock"></nav></div>`);
+  const [w, h] = [innerWidth, innerHeight];
+  const places: [string, number, number][] = [
+    ['.top', 0, 0.1],
+    ['section:nth-of-type(1)', 0.12, 0.3],
+    ['section:nth-of-type(2)', 0.44, 0.5],
+    ['section:nth-of-type(3)', 0.96, 0.2],
+    ['.dock', 0.8, 0.2],
+  ];
+  for (const [is, y, tall] of places) room.querySelector(is)!.getBoundingClientRect = () => new DOMRect(0, y * h, w, tall * h);
+  const [home, ...none] = parts(room),
+    round = (all: readonly number[]) => all.map((n) => Math.round(n * 100) / 100);
+  expect([none.length, home!.is, home!.long]).toEqual([0, '.home', true]);
+  expect(home!.cards!.map((one) => [one.is, round(one.at), round(one.stood)])).toEqual([
+    ['.home > :nth-child(2)', [0, 0.1, 1, 0.32], [0, 0.12, 1, 0.3]],
+    ['.home > :nth-child(4)', [0, 0.42, 1, 0.38], [0, 0.44, 1, 0.5]],
+  ]);
 });
