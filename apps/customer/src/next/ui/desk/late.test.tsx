@@ -408,6 +408,31 @@ test('a stop that moves further away is still accepted first, by the one that th
   await pass(40_000);
   expect(go().disabled).toBe(false);
 });
+// Catches: a stream sending new but delayed quotes unlocking a trade before the price catches up.
+test('a delayed price stays blocked and explains the device clock until the price catches up', async () => {
+  let late: Known<never> = { is: 'known', value: {} as never, at: Date.now() - 30_000 };
+  const subs = new Set<() => void>();
+  const feed: Live<never> = { read: () => late, watch: (f) => (subs.add(f), () => void subs.delete(f)) };
+  const arrive = (lag: number) =>
+    act(async () => {
+      late = { is: 'known', value: {} as never, at: Date.now() - lag };
+      for (const f of subs) f();
+    });
+  await show(buy, { ...plug, quote: () => feed });
+  await pass(1000);
+  await arrive(30_000);
+  await pass(1000);
+  expect(go().disabled).toBe(true);
+  await press();
+  expect(sent).toEqual([]);
+  expect(said()).toContain('Check your connection and device time');
+  await arrive(0);
+  await pass(1000);
+  expect(said()).not.toContain('Check your connection and device time');
+  expect(go().disabled).toBe(false);
+  expect(sent).toEqual([]);
+});
+
 test('a stop is not sent where nobody can say what stood there before', async () => {
   stood = undefined;
   await show(stop);
@@ -434,6 +459,58 @@ test.each([
   await pass(1000);
   expect(said()).toContain(title);
   expect(said()).toContain('49,000 · Active');
+});
+// Catches: "Auto-sell 19.800 · Active" on the receipt for up to 1.7 seconds with the price at 18.70, while the stop was selling.
+test('the receipt calls no stop active that the price has reached', async () => {
+  reads = { after: 100, shows: { guards: [armed], guardsRead: 'known', mark: '49001' } };
+  await show({ ...buy, stop: '49000' } as Draft);
+  await pass(1000);
+  await press();
+  await pass(1000);
+  expect(said()).toContain('49,000 · Active');
+  await act(async () => read('known', { guards: [armed], guardsRead: 'known', mark: '49000' }));
+  expect(said()).toContain('Auto-sellChecking');
+  expect(said()).not.toContain('Active');
+});
+// Catches: "Auto-sell · Unconfirmed" for good on the receipt of an order whose stop sold it a second later, while the desk says it was stopped.
+test('the receipt says that the position closed since, once it was open and is gone', async () => {
+  reads = { after: 100, shows: { guards: [armed], guardsRead: 'known' } };
+  await show({ ...buy, stop: '49000' } as Draft);
+  await pass(1000);
+  await press();
+  await pass(1000);
+  expect(said()).toContain('49,000 · Active');
+  await act(async () => {
+    kept = { is: 'known', value: [], at: Date.now() };
+    for (const tell of readers) tell();
+  });
+  await pass(6000);
+  expect(said()).toContain('Trade filled');
+  expect(said()).toContain('PositionClosed since');
+  // the line drops: what was read stays said
+  await act(async () => {
+    kept = { is: 'old', value: [], at: Date.now() };
+    for (const tell of readers) tell();
+  });
+  await pass(6000);
+  expect(said()).toContain('PositionClosed since');
+  expect(document.querySelector('.receipt .warn')).toBeNull();
+  await act(async () => read('known', { openedAt: Date.now(), guards: [armed], guardsRead: 'known' }));
+  expect(said()).toContain('PositionClosed since this order');
+  expect(said()).not.toContain('Active');
+});
+test('the live price reaches a short stop before the position refreshes', async () => {
+  const guard = { ...armed, trigger: '51000' };
+  reads = { after: 100, shows: { side: 'short', guards: [guard], guardsRead: 'known', mark: '50999' } };
+  await show({ ...buy, side: 'short', stop: '51000' } as Draft);
+  await pass(1000);
+  await press();
+  await pass(1000);
+  expect(said()).toContain('51,000 · Active');
+  price = { is: 'known', value: { mark: '51001' } as never, at: Date.now() };
+  await act(async () => read('known', reads!.shows));
+  expect(said()).toContain('Auto-closeChecking');
+  expect(said()).not.toContain('Active');
 });
 // Catches: reversing a long into a short (or protecting a short) showing "Auto-sell" on the receipt before or after the fresh position read.
 test.each([
