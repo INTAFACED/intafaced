@@ -1,0 +1,3 @@
+const t0 = Date.now(); let n = 0;
+while (n < 43 && Date.now() - t0 < 7 * 60_000) { try { await t.long('BTC', 50); await t.close('BTC'); n++; } catch (e) { print('ERR', String(e.message).slice(0, 200)); break; } }
+print('round trips', n, 'in', Math.round((Date.now() - t0) / 1000), 's');
