@@ -722,7 +722,7 @@ test('Desk ticket lines add up to the exact cent at rest and while typing, inclu
       after: {
         equity: (4146.18 - spread - feeAtAsk).toFixed(8),
         free: freeAfter.toFixed(8),
-        marginUsed: (1958.09 + markMargin + spread - feeAtAsk).toFixed(8),
+        marginUsed: (1958.09 + markMargin - feeAtAsk).toFixed(8),
       },
       impact: {
         status: short > 0 ? 'danger' : 'safe',

@@ -36,7 +36,7 @@ import {
 } from '../../../features/trade/plain';
 import type { Draft, Preview, Problem, Short } from '../../plug';
 import type { Offered } from '../access';
-import { bareMargin, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
+import { bareMargin, behindTrade, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
 import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
 import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, type Facts, type Frees } from './facts';
@@ -1065,7 +1065,8 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
 /**
  * The account once an order for a future is in. One that waits keeps its margin and pays nothing until it fills. One that trades at once is
  * counted as the exchange does it: its margin from the mark price, and what it pays above that price is lost at once. With margin of its own
- * that loss is laid in beside it, and the fee comes out of it (Hyperliquid's test network, 25 Dec 2026).
+ * that loss is laid in beside it, and the fee comes out of it (Hyperliquid's test network, 25 Dec 2026). What was laid in for the loss is lost
+ * already, so it is no longer set aside: what is free and what is set aside come to what the account is worth.
  */
 export function afterOpen(
   f: Facts,
@@ -1114,7 +1115,7 @@ export function afterOpen(
   return {
     equity,
     free: less(now.free, str(add(behind, alone ? above : lost))),
-    marginUsed: more(now.marginUsed, str(alone ? sub(add(behind, above), paid) : behind)),
+    marginUsed: more(now.marginUsed, str(alone ? sub(behind, paid) : behind)),
   };
 }
 
@@ -1152,7 +1153,7 @@ function afterClose(
     return { after: { equity: now.equity, free: freeAfter([frees]), marginUsed: less(now.marginUsed, swept) }, frees };
   }
   const [all, part] = [dec(position.size)!, dec(size)!];
-  const [margin, paid, open] = [dec(position.margin), dec(fee), dec(position.unrealisedPnl)];
+  const [margin, paid, open] = [behindTrade(position, f), dec(fee), dec(position.unrealisedPnl)];
   const change = brings === null || open === null ? null : sub(brings, (open * part) / all);
   const alone = position.marginMode === 'isolated';
   // With margin of its own the fee comes out of that first, and what stays open keeps its share of what is left.

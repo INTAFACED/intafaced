@@ -43,6 +43,9 @@ function usd(amount: Dec): string {
   return `$${money(up, { places: whole ? 0 : 2 })}`;
 }
 
+/** What was lost has happened, so it is rounded the ordinary way (`base/dollars.ts`), as "in 24h" beside it is. Only a limit is rounded up. */
+const cents = (lost: Dec): Dec => round(abs(lost), 2, 'half-up');
+
 /** Closing, protecting, or cancelling always works and is never slowed or scolded by a daily limit line. */
 const isWayOut = (draft: Draft | null | undefined): boolean =>
   draft !== null &&
@@ -135,13 +138,13 @@ export function day(facts: Facts): Line | null {
     if (sign(shownLoss) <= 0) return null;
 
     const words = reachedByLoss
-      ? cmp(lost, limit.most) === 0
+      ? cmp(cents(lost), limit.most) <= 0
         ? limit.hard
-          ? `Lost ${usd(lost)} ${when}, the limit you set. No new trades until tomorrow.`
-          : `Lost ${usd(lost)} ${when}, the limit you set. Closing still works.`
+          ? `Lost ${usd(cents(lost))} ${when}, the limit you set. No new trades until tomorrow.`
+          : `Lost ${usd(cents(lost))} ${when}, the limit you set. Closing still works.`
         : limit.hard
-          ? `Lost ${usd(lost)} ${when}, past the ${usd(limit.most)} limit you set. No new trades until tomorrow.`
-          : `Lost ${usd(lost)} ${when}, past the ${usd(limit.most)} limit you set. Closing still works.`
+          ? `Lost ${usd(cents(lost))} ${when}, past the ${usd(limit.most)} limit you set. No new trades until tomorrow.`
+          : `Lost ${usd(cents(lost))} ${when}, past the ${usd(limit.most)} limit you set. Closing still works.`
       : `Reached the ${usd(limit.most)} limit you set today. No new trades until tomorrow.`;
 
     return {
@@ -190,7 +193,7 @@ export function day(facts: Facts): Line | null {
     id: passed ? `day:lost:${dayKey}` : 'day:offer',
     moment: 'day',
     urgency: 'day-limit',
-    words: `You’ve lost ${usd(lostToday)} ${sinceOf(rules.today, facts.now)} with no daily limit.`,
+    words: `You’ve lost ${usd(cents(lostToday))} ${sinceOf(rules.today, facts.now)} with no daily limit.`,
     button: `Set ${usd(suggested)} limit${passed ? ' from tomorrow' : ''}`,
     press: { open: 'day-limit', most: suggested, ...(passed ? { from: 'tomorrow' as const } : {}) },
     stake: lostToday,
