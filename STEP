@@ -1,6 +1,39 @@
-const seen = [];
-const on = (r) => { if (/\.js(\?|$)/.test(r.url())) seen.push(r.url().split('/').pop()); };
-page.on('request', on);
-await page.goto(new URL('/?around', page.url()).href); await page.waitForTimeout(6000);
-page.off('request', on);
-print(seen.slice(0, 60).join(' '));
+const base = new URL(page.url()).origin;
+const line = () => page.evaluate(() => { const f = document.querySelector('dialog[open] input[role="combobox"]'); return f ? f.value : null; });
+const open = async () => {
+  await page.evaluate(() => { try { sessionStorage.removeItem('intafaced.next.around.at'); } catch {} });
+  await page.goto(base + '/?around'); await page.waitForSelector('#root .ar', { timeout: 30000 }); await page.waitForTimeout(3500);
+};
+const WORDS = '10 charts majors 15m';
+const get = async (name, before, delay = 0) => {
+  await open(); await before();
+  await page.keyboard.press('Control+k'); await page.keyboard.type(WORDS, { delay });
+  await page.waitForTimeout(3500);
+  const v = await line();
+  print(name, 'delay', delay, '->', JSON.stringify(v), v === WORDS ? 'WHOLE' : 'NOT WHOLE');
+  return v;
+};
+const btnAr = (n) => page.locator('#root .ar').getByRole('button', { name: n }).first();
+const slow = /\/(around-|page-desk)[^/]*\.js/;
+for (const [no, delay] of [[1, 0], [2, 0], [3, 25]]) {
+  await page.evaluate(() => sessionStorage.removeItem('intafaced.next.around.at'));
+  await page.goto('about:blank');
+  let release; const gate = new Promise((ok) => (release = ok));
+  const hold = async (r) => { await gate; await r.continue().catch(() => {}); };
+  await page.route(slow, hold);
+  await page.goto(base + '/?around', { waitUntil: 'commit' });
+  const seen = await page.waitForSelector('#around-ahead', { timeout: 15000 }).then(() => true, () => false);
+  await page.waitForTimeout(1200);
+  if (seen) { await page.keyboard.press('Control+k'); await page.keyboard.type(WORDS, { delay }); }
+  if (no === 1) await t.snap('k5-before-app');
+  release(); await page.waitForTimeout(6000); await page.unroute(slow, hold);
+  print('picture before the app, try', no, 'picture seen', seen, '->', JSON.stringify(await line()));
+  if (no === 1) await t.snap('k5-before-app-after');
+}
+// paste before the line stands
+await open();
+await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+await page.evaluate(() => navigator.clipboard.writeText('long btc if it breaks 100k').catch(() => {}));
+await page.keyboard.press('Control+k'); await page.keyboard.press('Control+v'); await page.waitForTimeout(3500);
+print('paste ->', JSON.stringify(await line()), await page.evaluate(() => document.querySelector('dialog[open]')?.innerText.replace(/\s+/g, ' ').slice(0, 250)));
+await t.snap('k5-paste');
