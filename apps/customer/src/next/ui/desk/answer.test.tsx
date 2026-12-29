@@ -393,16 +393,16 @@ test('a question about the future is never answered with what was, and one about
       openedAt: NOW - 7_200_000,
       result: '-0.53',
     });
-  const reads = {
+  const reads = partial<Parameters<typeof answered>[0]>({
     now: () => NOW,
     reach: 0,
-    who: live({ as: 'person', name: null, blocked: null }),
+    who: live(partial<Who>({ as: 'person', name: null, blocked: null })),
     trades: live([lost]),
     untold: live([]),
     positions: live([]),
     paid: live([{ at: NOW - 3_600_000, fee: '0.05', why: null, for: 'trading' }]),
     events: live([]),
-  } as unknown as Parameters<typeof answered>[0];
+  });
   const before = told.getMockImplementation()!;
   told.mockImplementation((words) => answered(reads, words));
   try {
