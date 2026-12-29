@@ -107,18 +107,13 @@ function tellHeard() {
   }
 }
 let worksAhead = false;
-/** With a long list what takes long is worked out first, and at once: a picture that is drawn while the page rests would otherwise wait for all of it. */
-const workAhead = () =>
-  aheadThen(() => {
-    const rests = restsUntil - performance.now();
-    if (rests > 0) tellingHeard = setTimeout(() => aheadThen(tellHeard), rests);
-    else tellHeard();
-  });
+/** With a long list what takes long is worked out first, and at once: a picture that is drawn before that would wait for all of it. */
 function tellSoon() {
   if (longWaits && !worksAhead) {
     worksAhead = true;
     clearTimeout(tellingHeard);
-    tellingHeard = setTimeout(workAhead);
+    // the page answers between the parts, so it needs no rest before this one
+    tellingHeard = setTimeout(() => aheadThen(tellHeard));
   } else tellingHeard ??= setTimeout(tellHeard, Math.max(0, restsUntil - performance.now()));
 }
 /**

@@ -20,9 +20,13 @@ jobs:
       - run: |
           pnpm exec turbo run build --filter=@intafaced/customer
           mkdir -p dists && cp -r apps/customer/dist dists/after
-          for one in trades-of money/lists money/rooms; do cp tooling/x10-activity/lean/$(basename $one).ts.txt apps/customer/src/next/live/$one.ts; done
+          cp tooling/x10-activity/events/trades.ts.txt apps/customer/src/next/live/trades.ts
           pnpm exec turbo run build --filter=@intafaced/customer
-          cp -r apps/customer/dist dists/lean
+          cp -r apps/customer/dist dists/events
+          git checkout -q -- apps/customer/src
+          for one in trades-of money/lists money/rooms; do cp tooling/x10-activity/full/$(basename $one).ts.txt apps/customer/src/next/live/$one.ts; done
+          pnpm exec turbo run build --filter=@intafaced/customer
+          cp -r apps/customer/dist dists/full
           git checkout -q -- apps/customer/src
           git diff 3f162a8987a68926b3206a1453bd7ca4eb6acd22 HEAD -- apps/customer/src | git apply -R
           pnpm exec turbo run build --filter=@intafaced/customer
@@ -63,7 +67,7 @@ jobs:
           name: dists
           path: dists
       - run: timeout 400 node_modules/.bin/playwright install --with-deps ${{ matrix.browser }}
-      - run: X10_SHOT=$RUNNER_TEMP/shot node tooling/x10-activity/use.mjs dists/before,dists/after,dists/lean ${{ matrix.rounds }} ${{ matrix.size }} ${{ matrix.kind }} ${{ matrix.browser }}
+      - run: X10_SHOT=$RUNNER_TEMP/shot node tooling/x10-activity/use.mjs dists/before,dists/after,dists/events,dists/full ${{ matrix.rounds }} ${{ matrix.size }} ${{ matrix.kind }} ${{ matrix.browser }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

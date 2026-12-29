@@ -269,11 +269,10 @@ const NONE: readonly never[] = [];
 const SIDES = 2;
 /** The whole list, with what the read of its last week says of the same rows. */
 const newest = <T>(id: (one: T) => string) =>
-  kept(({ all, fresh }: { all: readonly T[]; fresh: readonly T[] }): readonly T[] => {
-    const rows = [...new Map([...all, ...fresh].map((one) => [id(one), one])).values()];
-    // all of it happened within the week: then it is that very list, and what was worked out from it is known
-    return rows.length === fresh.length && rows.every((one, at) => one === fresh[at]) ? fresh : rows;
-  }, SIDES);
+  kept(
+    ({ all, fresh }: { all: readonly T[]; fresh: readonly T[] }) => [...new Map([...all, ...fresh].map((one) => [id(one), one])).values()],
+    SIDES,
+  );
 const newestFills = newest<VenueFill>((one) => one.fillId);
 const newestFunding = newest<VenueFundingPayment>((one) => one.paymentId);
 const inWallet = kept((all: readonly (readonly Passed[])[]) => all.flat(), SIDES);

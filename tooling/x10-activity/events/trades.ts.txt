@@ -1,0 +1,14 @@
+import type { Live, Trade } from '../plug';
+import { events, fills, funding, readFills, whose } from './account';
+import { ahead, all, live } from './store';
+import { tradesOf, untoldOf, type Untold } from './trades-of';
+
+/** Without the funding there is no result: while it can't be read, neither can these. */
+const ended: Live<readonly Trade[]> = live(whose, (get) => all([readFills(get), funding(get)], tradesOf));
+// the picture of everything asks for the last two at its next frame, whoever else watches them
+export const trades: Live<readonly Trade[]> = [() => void ended.read(), () => void events.read(), () => void fills.read()].reduceRight(
+  ahead,
+  ended,
+);
+/** Those that ended in the same time and aren't in `trades`, because they began before it or nobody can say what they paid in funding. */
+export const untold: Live<readonly Untold[]> = live(whose, (get) => all([readFills(get), funding(get)], untoldOf));
