@@ -1,0 +1,1 @@
+for (const at of ['/home', '/trade', '/money', '/trade/futures']) await t.both(at);
