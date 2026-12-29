@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'Buy',exact:true}).first().tap(); await kit.wait(1500);
-print(await page.getByRole('combobox').count(), await page.getByRole('textbox').count(), (await kit.squash(page.getByRole('dialog').last())).slice(0,400));
-await t.snap('phone-buy');
+t = await open('phone'); page = t.page;
+await page.keyboard.press('Escape'); await kit.wait(800);
+print(await page.getByRole('combobox').count(), (await page.getByRole('button').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).trim()).filter(Boolean))).slice(0,8), await page.getByPlaceholder(/./).count());
+await t.snap('phone-home');
