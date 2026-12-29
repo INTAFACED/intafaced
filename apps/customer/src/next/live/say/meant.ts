@@ -751,6 +751,12 @@ const freed = (r: Reading, o: SayOrder): Amount =>
     if (x.do === 'close' && x.limit === undefined && x.when_price === undefined) return sum + proceeds(r, x);
     return x.do === 'cancel' ? pointed(r, x).reduce((all, w) => all + (holdsOf(r.s, w) ?? ask(UNREAD)), sum) : sum;
   }, ZERO);
+/** The coins that lay in waiting sales the wishes before this one take back. */
+const freedCoins = (r: Reading, o: SayOrder, coin: MarketId): Amount =>
+  r.all
+    .slice(0, r.all.indexOf(o))
+    .flatMap((x) => (x.do === 'cancel' ? pointed(r, x) : []))
+    .reduce((sum, w) => (w.market === coin && w.side === 'sell' ? sum + parse(w.size) : sum), ZERO);
 /** The waiting orders a wish is about. */
 function pointed(r: Reading, o: SayOrder): readonly Waits[] {
   const open = waiting(r.s),
@@ -882,7 +888,9 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
         const size = p ? p.size : coin!.amount,
           now = p && { from: mark, dir, units: size, lev: p.lev, market: s.look.market(id)!, entry: div(p.cost, p.size) };
         const gone = closes(r, o, size, limit ?? mark),
-          lies = coin?.free ?? size;
+          free = coin?.free ?? size,
+          // A sale that an earlier wish takes back leaves its coins free: the order says how many, and can go once that is done.
+          lies = free + (coin ? freedCoins(r, o, id) : ZERO);
         if (gone > lies)
           ask(
             `${num(size - lies)} of your ${num(size)} ${n.name} lie in an order that waits. Sell the other ${num(lies)}?`,
@@ -891,7 +899,7 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
         const v = o.size === undefined ? null : figure(r, o.size)!,
           part =
             // A part is counted of all they have, and the order counts what is free.
-            lies < size && o.size_is === '% of it'
+            gone > free || (free < size && o.size_is === '% of it')
               ? `exactly ${text(gone)} `
               : v === null || (o.size_is === '% of it' && v === HUNDRED)
                 ? ''

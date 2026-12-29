@@ -417,6 +417,25 @@ it('counts what the wishes before it set free as free', () => {
   );
 });
 
+// Catches: "take the waiting sale back, then sell all of it" asked about the part that is free now, or sold only that.
+it('counts the coins of a sale that is taken back as free', () => {
+  const seen: Seen = {
+      ...SEEN,
+      mine: { ...SEEN.mine, coins: [{ where: 'trading', market: 'LINK-USDC', amount: parse('45'), free: parse('30') }] },
+      beside: {
+        ...SEEN.beside,
+        orders: [{ id: 'c', market: 'LINK-USDC', side: 'sell', size: '15', price: '9', role: null, stop: null, target: null, at: null }],
+      },
+    },
+    all: SayOrder = { do: 'close', markets: ['LINK'], what: 'coin' },
+    said = (text: string, ...orders: SayOrder[]) => heardOf(seen, factsOf(seen, text, null, new Map()), text, null, read(...orders));
+  expect(said('sell all my link', all)).toMatchObject({ is: 'ask' });
+  expect(said('cancel the link sale and sell all my link', { do: 'cancel', markets: ['LINK'], order: 1 }, all)).toMatchObject({
+    is: 'orders',
+    orders: [{}, { line: 'sell exactly 45 LINK-USDC' }],
+  });
+});
+
 // Catches: "sell my worst coin" sold the one that lost the most dollars, where another lost the bigger part of itself.
 it('asks which one is the worst where dollars and percent disagree', () => {
   const seen: Seen = {
