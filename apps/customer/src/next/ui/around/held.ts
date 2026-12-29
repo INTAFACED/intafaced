@@ -1,3 +1,5 @@
+import type { SearchSelection } from '../../base/desk-entry.ts';
+
 /**
  * From Ctrl K on, every key belongs to the search line, also while that is still on its way: the page turns to it, or the desk isn't here yet. A field of its
  * own, unseen, has the keyboard until then. So the browser itself writes, deletes, pastes and puts letters together, on every keyboard, and nothing of it
@@ -6,7 +8,7 @@
 export interface Typed {
   readonly words: string;
   /** What is marked in it, or twice the place they write at. */
-  readonly at: readonly [number, number];
+  readonly at: SearchSelection;
   /** Some of it came out of a chat. The line reads that as one idea. */
   readonly pasted: boolean;
 }
@@ -36,7 +38,7 @@ const NAME = 'ar-held',
   ]);
 const readIn = (field: HTMLInputElement): Typed => ({
   words: field.value,
-  at: [field.selectionStart ?? field.value.length, field.selectionEnd ?? field.value.length],
+  at: [field.selectionStart ?? field.value.length, field.selectionEnd ?? field.value.length, field.selectionDirection ?? 'none'],
   pasted: 'pasted' in field.dataset && field.value !== '',
 });
 /** What is held in there. Null: they didn't ask for the line. */

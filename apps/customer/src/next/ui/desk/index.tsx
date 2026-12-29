@@ -95,7 +95,7 @@ import { clockTime, dayDate } from '../../base/shared';
 import { prices, TRADES_LATE, usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
-import { DeskEntry, DeskSeat, isSearchKey } from '../../base/desk-entry';
+import { DeskEntry, DeskSeat, isSearchKey, type SearchSelection } from '../../base/desk-entry';
 
 function modalLater<P extends object>(load: () => Promise<ComponentType<P>>) {
   return later<{ shut: () => void; props: P }>(
@@ -132,12 +132,12 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
     [words, type] = useState(first),
     [meant, mean] = useState(first),
     field = useRef<HTMLInputElement>(null),
-    opening = useRef<{ text: string; from: number; to: number } | null>(null);
+    opening = useRef<{ text: string; at: SearchSelection } | null>(null);
   // Read the actual selection as the temporary search field leaves. It may have moved since the last letter.
   const waiting = useCallback((el: HTMLInputElement | null) => {
     const last = field.current;
     if (last && last.selectionStart !== null && last.selectionEnd !== null)
-      opening.current = { text: last.value, from: last.selectionStart, to: last.selectionEnd };
+      opening.current = { text: last.value, at: [last.selectionStart, last.selectionEnd, last.selectionDirection ?? 'none'] };
     field.current = el;
   }, []);
   if (first !== meant) {
@@ -148,16 +148,17 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
   useLayoutEffect(() => {
     if (!entry?.searching()) return;
     if (entry.pasted()) reader.pasted.current = true;
-    const [from, to] = entry.selection(),
+    const [from, to, direction = 'none'] = entry.selection(),
       held = entry.words();
     if (!held) return;
     const el = field.current,
       prefix = el?.value ?? (first === AGAIN ? '' : first),
-      text = prefix + held;
+      text = prefix + held,
+      at: SearchSelection = [prefix.length + from, prefix.length + to, direction];
     if (el) {
       el.value = text;
-      el.setSelectionRange(prefix.length + from, prefix.length + to);
-    } else opening.current = { text, from: prefix.length + from, to: prefix.length + to };
+      el.setSelectionRange(...at);
+    } else opening.current = { text, at };
     type(text);
   }, [entry, first, reader]);
   if (way.is) return createElement(way.is, { shut, props: { initial: words, opening, ...reader } });
