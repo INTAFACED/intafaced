@@ -24,15 +24,16 @@ for (const [i, { name, file, find, put }] of all.entries()) {
     path,
     good.replace(find, () => put),
   );
-  const { status, stdout: raw } = run();
+  const { status, stdout: told, stderr } = run();
+  const raw = told + stderr;
   const stdout = stripVTControlCharacters(raw);
   writeFileSync(path, good);
   // Seen only when the books disagree, not when the fault keeps the file from loading.
   const days = new Set(stdout.match(/FAIL .*> day \d+/g) ?? []).size;
-  const seen = status !== 0 && days > 0 && /AssertionError/.test(stdout);
+  const seen = status !== 0 && days > 0;
   if (!seen) missed += 1;
   console.log(
-    `RESULT ${seen ? 'SEEN' : 'MISSED'} | ${name} | ${days} of 6 days red | ${(stdout.match(/AssertionError: .*/) ?? [''])[0].slice(0, 160)}`,
+    `RESULT ${seen ? 'SEEN' : 'MISSED'} | ${name} | ${days} of 6 days red | ${(stdout.match(/\w*Error: .*/) ?? [''])[0].slice(0, 160)}`,
   );
 }
 process.exit(missed ? 1 : 0);

@@ -395,6 +395,9 @@ async function day(seed: number, total: Record<string, number>, stories: Set<str
         false,
       ]);
     } else if (roll < 0.06 || (books.flat && books.owed.length > 0 && roll < 0.5)) await takesOut();
+    // Who took everything out trades again once new money is in. What happens to one who goes on with cents while an hour is owed (a debt that is
+    // covered, an order that can't be carried, a liquidation) rests on margin rules these books don't keep: `owed.test.ts` works it out by hand.
+    else if (worth < Number(start) * 0.05) return;
     else if (roll < 0.08) await places(d.pick(['buy', 'sell']), lots(c, 6), 'now', worst('buy'), false);
     else if (roll < 0.1 && size === 0n) await places(d.pick(['buy', 'sell']), lots(c, 50), 'now', price(c, 0), true);
     else if (roll < 0.32 && mine.length > 0) await changes();
