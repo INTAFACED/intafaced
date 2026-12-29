@@ -1,0 +1,3 @@
+await t.snap('home');
+print((await page.locator('body').innerText()).slice(0,1500));
+print(Object.keys(t), typeof user, user);
