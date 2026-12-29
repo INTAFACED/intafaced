@@ -1,6 +1,7 @@
 /** Markets: what is moving, and is it unusual? One picture answers that, the list under it holds every figure, and the one you picked stands beside them. */
 import { dayIn } from '../../base/day.ts';
 import { median, neg, toPixel } from '../../base/dec.ts';
+import { afterNextPicture } from '../../base/free.ts';
 import { lastPress } from '../../base/last-press.ts';
 import { leadsAtOnce } from '../../base/press.ts';
 import {
@@ -358,9 +359,18 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
     stood.current = on;
     // "Yours" still waits for their list: its first market opens once that is there.
     if (next === 'wait' || (next === null && !held && listUnread)) return;
+    if (next !== null && next !== 'all') {
+      // The coin and its chart are most of the work of this press, so the group is drawn first. It stays due until then: whatever is opened meanwhile leads.
+      let off = false;
+      afterNextPicture(() => {
+        if (off) return;
+        chosen.current = false;
+        pick(next.open);
+      });
+      return () => void (off = true);
+    }
     chosen.current = false;
     if (next === 'all') show('all');
-    else if (next) pick(next.open);
   });
   // The arrows walk through the list from anywhere on the page, as long as nobody types and no form is open.
   useEffect(() => {
