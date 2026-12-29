@@ -1,8 +1,4 @@
-print('money', String((await kit.venueMoney(user))/10n**12n));
 await t.go('/home'); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:/^EthereumETH/}).first().click(); await page.waitForTimeout(2000);
 await page.getByRole('button',{name:'Long',exact:true}).first().click(); await page.waitForTimeout(2500);
-await t.snap('long-form'); let a = await page.locator('body').innerText(); print(a.match(/[\s\S]{0,200}You can use[\s\S]{0,200}/)?.[0] ?? a.slice(0,600));
-t = await home('phone'); page = t.page; await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Ethereum\s+1,5/}).first().click(); await page.waitForTimeout(2000);
-await t.snap('phone-eth'); print((await page.getByRole('button').allInnerTexts()).filter(x=>/Long|Short|Buy|Sell|Trade/.test(x)));
-const L = page.getByRole('button',{name:/^Long/}).last(); if (await L.count()) { await L.click(); await page.waitForTimeout(2500); await t.snap('phone-long'); a = await page.locator('body').innerText(); print(a.match(/[\s\S]{0,300}You can use[\s\S]{0,200}/)?.[0] ?? a.slice(-700)); }
+await t.snap('long-form'); const a = await page.locator('body').innerText(); print((a.match(/[^\n]*can use[^\n]*/g)||[]).join('|')); print(a.match(/Put in[\s\S]{0,300}|You pay[\s\S]{0,300}/)?.[0]);
