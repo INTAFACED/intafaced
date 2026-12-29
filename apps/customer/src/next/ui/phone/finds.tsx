@@ -82,9 +82,11 @@ export function Finds({
     let command!: Command;
     // Whatever the line opens, the words are gone from it, and they don't come back when it is touched again.
     const clear = (): void => {
+      late.drop();
+      // An alert was set, and the same sentence holds another order: its words come back for that one.
+      if (!command.read().open && command.goesOn()) return;
       if (!command.read().open) command.open();
       command.type('');
-      late.drop();
     };
     const made = createRoomCommand({
       plug,

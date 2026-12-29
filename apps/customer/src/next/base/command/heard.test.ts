@@ -14,7 +14,7 @@ const ETH = {
   group: 'crypto',
   open: true,
   priceStep: () => '0.1',
-} as unknown as Market;
+} as Market;
 const DRAFTS: Record<string, Draft> = {
   'close 50% ETH-PERP': { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' },
   'ETH-PERP stop entry': { do: 'protect', market: 'ETH-PERP', stop: 'entry', target: 'keep' },
