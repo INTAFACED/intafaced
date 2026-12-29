@@ -1595,13 +1595,12 @@ test('a frozen account hears why nothing can be sent before any press, and still
       ),
     position = partial<Position>({ market: market.id, side: 'long', size: '1', guardsRead: 'known', entry: '100', mark: '100' });
   left = { person: partial<NonNullable<Plug['person']>>({ standing: live(partial<Standing>({ is: 'frozen' })) }) };
+  vi.useFakeTimers();
   try {
     await showTicket([position], [], { words: 'Allow trading', allows: true, start });
-    // It is asked for at the first free moment. Each turn is an act of its own, or nothing is drawn.
-    await vi.waitFor(async () => {
-      await act(async () => new Promise((done) => setTimeout(done, 20)));
-      expect(line()).toContain('Your account is frozen');
-    }, 4_000);
+    // It is asked for at the first free moment.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(line()).toContain('Your account is frozen');
     expect(line()).toContain('no new order can be sent');
     expect(action().textContent).toContain('Review');
     expect(action().disabled).toBe(true);
@@ -1614,6 +1613,7 @@ test('a frozen account hears why nothing can be sent before any press, and still
     expect(action().disabled).toBe(false);
     expect(start).not.toHaveBeenCalled();
   } finally {
+    vi.useRealTimers();
     left = {};
   }
 });

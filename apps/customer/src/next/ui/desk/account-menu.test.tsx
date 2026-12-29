@@ -31,7 +31,10 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
-afterEach(() => act(async () => root.unmount()));
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.useRealTimers();
+});
 async function openMenu(mode: Plug['mode'], away?: typeof leave, as: 'person' | 'visitor' = 'person', more: Partial<Plug> = {}) {
   const plug = partial<Plug>({
     mode,
@@ -103,16 +106,16 @@ test('the desk says at the name that the account is frozen, and leads to the acc
     account: live(partial<Account>({ equity: '100', free: '100', marginUsed: '0' })),
     person: partial<NonNullable<Plug['person']>>({ standing: live(partial<Standing>({ is })) }),
   });
+  /** It is asked for at the first free moment. */
+  const rests = () => act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
   const sign = () => document.querySelector<HTMLButtonElement>('.topbar .frozenHere');
+  vi.useFakeTimers();
   await openMenu('test', leave, 'person', standing('frozen'));
-  // It is asked for at the first free moment. Each turn is an act of its own, or nothing is drawn.
-  await vi.waitFor(async () => {
-    await act(async () => new Promise((done) => setTimeout(done, 20)));
-    expect(sign()?.textContent).toBe('Frozen');
-  }, 4_000);
+  await rests();
+  expect(sign()?.textContent).toBe('Frozen');
   await act(async () => sign()!.click());
   expect(leave.mock.calls).toEqual([[{ room: 'account' }]]);
   await openMenu('test', leave, 'person', standing('open'));
-  await act(async () => new Promise((done) => setTimeout(done, 600)));
+  await rests();
   expect(sign()).toBeNull();
 });
