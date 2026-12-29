@@ -24,7 +24,7 @@ jobs:
           git worktree add --detach /tmp/wt-http cce7e6252a4f130a8c023299fb1266ffd3cbedfc
           for wt in /tmp/wt-main /tmp/wt-http; do
             pnpm -C "$wt" install --frozen-lockfile --prefer-offline
-            pnpm -C "$wt" --filter @intafaced/ledger-client --filter @intafaced/contracts --filter @intafaced/venue-contracts --filter @intafaced/service-kit --filter @intafaced/market-reader --filter @intafaced/venue-practice --filter @intafaced/venue-hyperliquid build
+            pnpm -C "$wt" --filter @intafaced/svc-trade^... --filter @intafaced/venue-practice... --filter @intafaced/venue-hyperliquid... build
           done
       - name: Run 3x interleaved paired benchmark (120 ticks, 10 readers)
         run: |
