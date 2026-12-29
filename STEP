@@ -1,2 +1,2 @@
-await page.getByText(/Cross · \d+×/).first().click(); await page.waitForTimeout(1500);
-await t.snap('margin-mode'); print(await page.locator('select:visible').evaluateAll(s=>s.map(x=>[x.ariaLabel, x.value, [...x.options].map(o=>o.text)])), (await page.getByRole('button').allInnerTexts()).filter(x=>/cross|isolated|review|set|lever/i.test(x)));
+await page.getByRole('button',{name:'Isolated',exact:true}).first().click(); await page.waitForTimeout(1500);
+await t.snap('iso-chosen'); print((await page.getByRole('button').allInnerTexts()).filter(x=>/cross|isolated|review|set|confirm|hold|save|×/i.test(x)));
