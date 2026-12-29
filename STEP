@@ -1,3 +1,7 @@
-await page.getByRole('button',{name:'What happened'}).first().click().catch(()=>{}); await page.waitForTimeout(800);
-await page.getByRole('button',{name:'Add a passkey'}).first().click(); await page.waitForTimeout(5000);
-await t.snap('21-passkey');
+await page.getByRole('button',{name:'Make my passkey'}).click(); await page.waitForTimeout(8000);
+await t.snap('22-passkey-made');
+await page.getByRole('button',{name:/Freeze everything/}).first().click(); await page.waitForTimeout(3000);
+await t.snap('23-freeze-ask');
+const hold=page.getByRole('button',{name:'Hold to freeze'}); print(await hold.count());
+await hold.hover(); await page.mouse.down(); await page.waitForTimeout(4000); await page.mouse.up(); await page.waitForTimeout(6000);
+await t.snap('24-after-freeze'); print(page.url().replace(/^https?:\/\/[^/]+/,''));
