@@ -1,8 +1,8 @@
-print(await t.out(9967.33));
+await t.go('/money'); await page.waitForTimeout(2000);
+print((await t.out('9967.326561')));
 await page.waitForTimeout(20000);
 await page.goto(new URL('/coin/BTC', page.url()).href); await page.waitForTimeout(7000);
-const dl = page.getByRole('dialog').last();
-await dl.getByRole('button', { name: 'Buy', exact: true }).first().click().catch(e=>print('no buy')); await page.waitForTimeout(3000);
+await page.getByRole('dialog').last().getByRole('button', { name: 'Buy', exact: true }).first().click().catch(e=>print('no buy')); await page.waitForTimeout(3000);
 await page.getByRole('dialog').last().getByRole('button', { name: '$1,000', exact: true }).click().catch(e=>print('no 1000')); await page.waitForTimeout(3000);
 await t.snap('laptop-empty');
 print((await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').match(/Buy BTC[\s\S]{0,600}/)?.[0]);
