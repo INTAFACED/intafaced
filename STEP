@@ -1,8 +1,5 @@
-await page.getByRole('button', { name: /^Done|^Close$/ }).first().click().catch(() => {});
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: 'Buy', exact: true }).first().click();
-await page.waitForTimeout(5000);
+await page.getByRole('button', { name: /^Bitcoin.*Buy$/ }).first().click();
+await page.waitForTimeout(6000);
 print(page.url().replace(/^https?:\/\/[^/]+/, ''));
 await t.snap('coin-buy');
-print(await page.evaluate(() => { const d = document.querySelector('[role=dialog]'); return (d ?? document.body).innerText.replace(/\n+/g, '|').slice(0, 900); }));
-print(await page.evaluate(() => [...document.querySelectorAll('button,input')].filter((b) => b.offsetParent).map((b) => (b.innerText || b.getAttribute('aria-label') || b.name || b.type).replace(/\n+/g,' ')).slice(-40)));
+print(await page.evaluate(() => [...document.querySelectorAll('button,input')].filter((b) => b.offsetParent).map((b) => (b.innerText || b.getAttribute('aria-label') || b.name || b.type).replace(/\n+/g,' ')).slice(-30)));
