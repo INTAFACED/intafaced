@@ -1,0 +1,7 @@
+const other = await open('phone');
+await other.go('/');
+print(await other.ask('buy $10 of BTC'));
+await other.page.keyboard.press('Enter');
+await other.page.waitForTimeout(3500);
+print(await other.page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(-400)));
+await other.snap('before-10');
