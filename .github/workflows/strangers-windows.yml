@@ -216,6 +216,19 @@ jobs:
           $chrome = (Get-Item "C:\Program Files\Google\Chrome\Application\chrome.exe" -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
           Write-Host "Real Windows Google Chrome version: $chrome"
           Write-Host "PostgreSQL bin: $pgBin"
+      - name: Prepare pinned Brave for the optional desktop comparison
+        if: startsWith(github.ref_name, 'strangers-windows/brave-')
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'brave.zip'
+          $dest = Join-Path $env:RUNNER_TEMP 'brave'
+          Invoke-WebRequest 'https://github.com/brave/brave-browser/releases/download/v1.101.68/brave-v1.101.68-win32-x64.zip' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne '3b0d195a71f5264e5bd22195adc22cd7d97ec1189b217d6e9c1a7b1dab6db891') { throw 'Incorrect Brave archive' }
+          Expand-Archive -Path $archive -DestinationPath $dest
+          $browser = Get-ChildItem $dest -Recurse -Filter brave.exe | Select-Object -First 1
+          if (!$browser) { throw 'Brave executable missing' }
+          Write-Host "Brave $($browser.VersionInfo.ProductVersion)"
+          "WINDOWS_BRAVE=$($browser.FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Run Real Windows Chrome replay against local practice exchange
         env:
           INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}

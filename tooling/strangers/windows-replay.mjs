@@ -538,6 +538,16 @@ async function main() {
   fs.writeFileSync(path.join(outDir, 'windows-results.json'), `${JSON.stringify(board, null, 2)}\n`, 'utf8');
   fs.writeFileSync(path.join(outDir, 'windows-scoreboard.md'), renderScoreboardMarkdown(board), 'utf8');
   console.log(renderScoreboardMarkdown(board));
+
+  if (process.env.WINDOWS_BRAVE && process.platform === 'win32') {
+    const { checkBrave } = await import('./brave-desk.mjs');
+    await checkBrave(
+      chromium,
+      ready,
+      files.map((file) => path.join(tapesDir, file)),
+      replayOneTape,
+    );
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
