@@ -1,2 +1,1 @@
-t = await home('laptop'); page = t.page;
-await page.goto(new URL('/money', 'https://'+'app.local-test.invalid').href).catch(()=>{});
+print(await t.close('ETH').catch(e=>e.message));
