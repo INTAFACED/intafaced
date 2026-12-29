@@ -17,16 +17,21 @@ function said(x: Dec, rounding: 'ceil' | 'floor', de = false): string {
 const lossOf = (cost: Dec, have: Dec | null | undefined): string =>
   `about ${said(cost, 'ceil')}${known(have) && cmp(cost, have) <= 0 ? ` of your ${said(have, 'floor')}` : ''}`;
 
+/** "BTC, ETH and SOL" */
+const listed = (names: readonly string[], and: string): string =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${and} ${names.at(-1)!}`;
 /**
  * "If both stops are hit, your account drops by about $212 from here". From here: a trade that made something loses this too, and may still
  * end with a gain. Null: a trade has no figure for its stop, and then none is said for all of them. `open`: how many trades are open, null
- * where that isn't known.
+ * where that isn't known. `coins`: what they own of what they trade. It moves with the same price, so the sentence is then about the trades alone and says
+ * so. Null: nobody knows whether there is any.
  */
 export function atStake(
   dangers: readonly Danger[] | null | undefined,
   open: number | null,
   de = false,
   sides?: readonly Side[] | null,
+  coins: readonly string[] | null = [],
 ): string | null {
   const stopDangers = (dangers ?? []).filter(({ kind }) => kind === 'stop');
   const costs = stopDangers.map(({ cost }) => cost);
@@ -42,14 +47,21 @@ export function atStake(
   const allShort = inferred.every((s) => s === 'short');
   const hasShort = inferred.some((s) => s === 'short');
   const drop = said(add(...costs), 'ceil', de);
+  const alone = coins !== null && coins.length === 0;
   if (de) {
     const sg = hasShort ? 'Auto-Ausstieg' : 'Auto-Verkauf';
     const pl = hasShort ? 'Auto-Ausstiege' : 'Auto-Verkäufe';
-    return `Wenn ${open === 1 ? `dein ${sg} greift` : open === 2 ? `beide ${pl} greifen` : `alle ${open} ${pl} greifen`}, sinkt dein Kontowert von jetzt an um etwa ${drop}`;
+    const when = `Wenn ${open === 1 ? `dein ${sg} greift` : open === 2 ? `beide ${pl} greifen` : `alle ${open} ${pl} greifen`}`;
+    if (alone) return `${when}, sinkt dein Kontowert von jetzt an um etwa ${drop}`;
+    const lose = open === 1 ? 'verliert dein Trade' : 'verlieren deine Trades';
+    return `${when}, ${lose} von jetzt an etwa ${drop}${coins?.length ? `, deine eigenen ${listed(coins, 'und')} nicht mitgezählt` : ''}`;
   }
   const sg = allShort ? 'auto-close' : hasShort ? 'auto-exit' : 'auto-sell';
   const pl = allShort ? 'auto-closes' : hasShort ? 'auto-exits' : 'auto-sells';
-  return `If ${open === 1 ? `your ${sg} is` : open === 2 ? `both ${pl} are` : `all ${open} ${pl} are`} hit, your account drops by about ${drop} from here`;
+  const when = `If ${open === 1 ? `your ${sg} is` : open === 2 ? `both ${pl} are` : `all ${open} ${pl} are`} hit`;
+  if (alone) return `${when}, your account drops by about ${drop} from here`;
+  const lose = open === 1 ? 'your trade loses' : 'your trades lose';
+  return `${when}, ${lose} about ${drop} from here${coins?.length ? `, not counting the ${listed(coins, 'and')} you own` : ''}`;
 }
 
 /** "falls 3.4%", "halves" */

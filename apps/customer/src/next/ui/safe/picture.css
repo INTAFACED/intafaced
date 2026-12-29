@@ -104,6 +104,24 @@
     color: var(--ap-up);
   }
 }
+/* What the coins beside the trades make: no line below says it, and the sum above has it in. */
+.ap .ap-own {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px 14px;
+  margin-top: 2px;
+  font-size: var(--ap-small);
+  color: var(--ap-dim);
+  text-align: end;
+  & b {
+    font-weight: 560;
+    color: var(--ap-down);
+  }
+  & [data-way='up'] b {
+    color: var(--ap-up);
+  }
+}
 /* The head of the column says it. Only where there is no head does it stand here. */
 .ap .ap-fees {
   display: none;
