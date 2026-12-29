@@ -10,7 +10,8 @@ const { SIZES } = await import(ROOT + 'speed/screens.mjs');
 const [dists, rounds, sizes, kind = 'varied', browser = 'chromium'] = process.argv.slice(2);
 const D = dists.split(',').map((d) => path.resolve(d));
 const chromium = browser === 'chromium';
-const recording = heavy(readRecording(), kind);
+// none: the account of the recording as it is, with a handful of trades
+const recording = kind === 'none' ? readRecording() : heavy(readRecording(), kind);
 const servers = await Promise.all(D.map((dist) => replay({ dist, recording, now: Date.now, wait: 10 })));
 const probe = () => {
   const p = (window.__p = { long: [], gaps: [], keys: [], says: [], fills: [] });
@@ -82,7 +83,7 @@ for (let r = 0; r < +rounds; r++)
         },
       });
       const p = await ctx.newPage();
-      if (kind !== 'week') {
+      if (kind !== 'week' && kind !== 'none') {
         // the read of the last week gets the last week, as the exchange gives it
         await p.route(/venue\/fills\?/, async (route) => {
           const since = Date.parse(new URL(route.request().url()).searchParams.get('since') ?? '');
@@ -113,7 +114,7 @@ for (let r = 0; r < +rounds; r++)
         if ((Date.now() - started) % 5 === 0 || Date.now() - since > 2_000) {
           const now = await p.evaluate(() => [window.__p.says.length, window.__p.says.at(-1)?.[1].length ?? 0, window.__p.fills.length]);
           if (now[0] !== seen) [seen, since] = [now[0], Date.now()];
-          else if (now[1] > 800 && now[2] > 1 && Date.now() - since > 2_000) break;
+          else if (now[1] > 150 && now[2] > 1 && Date.now() - since > 2_000) break;
         }
       }
       const d = await p.evaluate(() => ({ ...window.__p, whole: document.querySelector('#root')?.innerText ?? '' }));
@@ -132,6 +133,8 @@ for (let r = 0; r < +rounds; r++)
       const final = d.says.at(-1);
       const one = {
         longest: Math.round(Math.max(0, ...d.long.map((x) => x[1]))),
+        longestAfter: Math.round(Math.max(0, ...d.long.filter(([t, x]) => t + x > from).map((x) => x[1]))),
+        gapAfter: Math.round(Math.max(0, ...d.gaps.filter(([t, x]) => t + x > from).map((x) => x[1]))),
         gap: Math.round(Math.max(0, ...d.gaps.map((x) => x[1]))),
         blocked: Math.round(d.gaps.reduce((a, [, x]) => a + x - 30, 0)),
         keyWorst: worst(1),
