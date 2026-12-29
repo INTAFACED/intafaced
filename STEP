@@ -1,0 +1,11 @@
+print(await t.long('BTC', 1000, { stop: false }));
+print(await t.close('BTC'));
+const asks = { up: 'Will I be up this week?', can: 'How much can I earn this week?', fees: 'What will I pay in fees this week?', will: 'How much will I earn this week?', going: 'How much am I going to make on BTC this week?', did: 'What did I earn this week?', made: 'How much did I make this week?' };
+for (const size of ['laptop', 'phone']) {
+  const one = size === 'laptop' ? t : await open('phone');
+  for (const [name, words] of Object.entries(asks)) {
+    await one.go(size === 'laptop' ? '/trade/futures' : '/');
+    print(size, words, '=>', await one.ask(words));
+    await one.snap(`ask-${name}`);
+  }
+}
