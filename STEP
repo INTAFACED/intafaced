@@ -42,9 +42,6 @@ const submits = async (p, how) => {
 /** Each part ends by itself and says where it stood. */
 const part = async (name, run, ms = 45000) => { try { await kit.within(ms, run(), `STUCK after ${ms / 1000} s`); } catch (e) { print(`${name} FAILED: ${kit.why(e)}`); } };
 const clean = async () => { await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {}); for (const w of page.context().pages()) if (w !== page) await w.close(); await desk(page); for (const p of await ex('/positions')) await t.close(p.symbol.split('-')[0]); };
-// Real prices. A long on its own margin, closed after a full minute: what the exchange had set aside stands beside it, for the replay later.
-const q = async (route, more) => { const r = await fetch(EX + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId, owner: user, subAccount: null }, ...more }) }); if (!r.ok) return 'HTTP ' + r.status + (await r.text()).slice(0, 200); return (await r.json()).value; };
-await part('K1', async () => { await desk(page, 'SOL'); const panel = await front.marginPanel(page); await panel.getByText('Isolated', { exact: true }).first().click(); await panel.getByRole('textbox', { name: 'Leverage', exact: true }).fill('20'); await page.keyboard.press('Enter'); await kit.wait(700);
-  print('K1 ' + (await t.long('SOL', 298, { stop: false })).slice(0, 260)); });
-print('K2 open ' + new Date().toISOString() + ' ' + JSON.stringify(await q('/positions')) + ' ' + JSON.stringify(await q('/isolated-margin', { symbol: 'SOL-PERP' })) + ' ' + JSON.stringify(await q('/account-summary')));
-print('K3 fills ' + JSON.stringify(await q('/fills', { since: new Date(Date.now() - 3600e3).toISOString() })));
+// Closes the isolated trade once its first full minute is over.
+for (; new Date().getUTCMinutes() < 11 && new Date().getUTCHours() === 2; ) await kit.wait(500); await kit.wait(1500);
+await part('K4', async () => { await front.windowsAway(page).catch(() => {}); print('K4 ' + (await t.close('SOL')).slice(0, 260)); }); print('K5 ' + new Date().toISOString() + ' ' + JSON.stringify(await ex('/account-summary')));
