@@ -312,7 +312,8 @@ const past = (plug: Plug, s: Span | null): Booked =>
   (known(pastOf(plug)?.read()) ?? []).filter((d) => !s || (d.at >= s.from && d.at < s.to));
 const tot = (all: readonly Dec[]): Dec => all.reduce<Dec>((n, v) => add(n, v), '0');
 const LISTED = 7 * DAY;
-const BOOKED = 'What you closed and sold, with funding and fees. What you still hold isn’t in it.';
+/** Under every answer that adds up what was booked. */
+export const BOOKED = 'What you closed and sold, with funding and fees. What you still hold isn’t in it.';
 /** Coins sold in that time of which some weren't bought here: nobody knows what they cost, so what they made is in no sum. */
 const blindIn = (of: Booked): string[] => [...new Set(of.flatMap((d) => d.blind ?? []))];
 /** How many trades ended, and apart from that what closing brought: a part that was closed brings something while its trade goes on. */

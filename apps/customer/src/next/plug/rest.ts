@@ -346,6 +346,8 @@ export interface Told {
   days?: readonly { words: string; amount: Dec | null }[];
   /** The title is one sum of every coin, so it answers no question about one of them, also where a line names that coin. */
   everyCoin?: true;
+  /** It tells only of trades that ended in this time ("this week"), and `counts` says so. What was booked then can be another sum. */
+  ended?: { when: string; counts: string };
   go: Topic['go'];
   /** The general answer beside it. */
   topic: Topic | null;

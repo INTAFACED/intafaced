@@ -426,6 +426,50 @@ test('what one coin lost is never answered with the sum of all of them, also whe
   }
 });
 
+// Catches: "Your trades lost $363.84 this week" on the desk and $366.29 on Home, which counts what open trades have cost as well (#20078).
+test('"How was my week?" gives Home’s own sum on the desk, and a sum of only the trades that ended says so', async () => {
+  const { toldOf } = await import('../glass/stage-told');
+  const now = Date.now(),
+    day = new Date(now).setHours(0, 0, 0, 0),
+    reads = partial<Parameters<typeof answered>[0]>({
+      now: () => now,
+      reach: 0,
+      who: live(partial<Who>({ as: 'person', name: null, blocked: null })),
+      trades: live([partial<Trade>({ id: 'one', market: 'ETH-PERP', side: 'long', result: '-1.01', openedAt: day, closedAt: day + 1 })]),
+      untold: live([]),
+      positions: live([]),
+    }),
+    booked = partial<Day>({ at: day, closed: '-0.75', funding: '0', fees: '-0.51', booked: '-1.26', cents: '-1.26', won: 0, lost: 1 });
+  const own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    { money } = plug,
+    before = told.getMockImplementation()!;
+  let days: Known<readonly Day[]> = { is: 'loading' };
+  const tell = new Set<() => void>(),
+    feed: Live<readonly Day[]> = { read: () => days, watch: (one) => (tell.add(one), () => tell.delete(one)) };
+  told.mockImplementation((words) => answered(reads, words));
+  Object.assign(own, { money: { ...money, days: () => feed } });
+  try {
+    await type('How was my week?');
+    // while Home's sum is being read, no other one stands in for it
+    expect(says()).toContain('Reading your account…');
+    expect(says()).not.toContain('1.01');
+    await act(async () => {
+      days = { is: 'known', value: [booked], at: now };
+      for (const one of tell) one();
+    });
+    await vi.waitFor(() => expect(says()).toContain('Your trades lost $1.26 this week, costs inside'), { interval: 1 });
+    expect(says()).toContain(toldOf(plug, 'How was my week?')!.title);
+    expect(says()).not.toContain('1.01');
+    // Home has no sum to these words, so both tell of the trades that ended, and say what isn't in it
+    await type('my trades this week');
+    expect(says()).toContain('Your trade lost $1.01 this week');
+    expect(says()).toContain('Only trades that ended');
+  } finally {
+    told.mockImplementation(before);
+    Object.assign(own, { money });
+  }
+});
+
 const PAST = [
   'What did I earn this week?',
   'How much did I make this week?',
