@@ -1,0 +1,8 @@
+print(await t.long('BTC', 1000));
+const rows = () => page.evaluate(() => [...document.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.trim() === 'Available').map((e) => { const p = e.closest('div,p,li') ?? e.parentElement; return p.textContent + ' exact=' + (p.querySelector('data')?.value ?? '-'); }));
+await page.waitForTimeout(500);
+print('DESK', JSON.stringify(await rows()));
+await t.snap('desk');
+print('REVIEW', (await t.long('ETH', 500, { send: false })).match(/Available[^A-Z]*/));
+print('BEHIND', JSON.stringify(await rows()));
+await t.snap('desk-review');
