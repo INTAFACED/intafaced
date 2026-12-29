@@ -1,0 +1,4 @@
+print(await t.out(60));
+await t.go('/money'); await page.waitForTimeout(4000);
+print((await page.locator('main').innerText()).replace(/\n+/g,' | ').slice(0,1500));
+await t.snap('money-after-out');
