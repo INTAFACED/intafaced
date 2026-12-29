@@ -1,0 +1,21 @@
+// The three wordings beside the supported one, on the laptop and the phone.
+await t.long('ETH', 500);
+await t.close('ETH');
+for (const one of ['laptop', 'phone']) {
+  const at = await open(one);
+  await at.go('/');
+  for (const words of [
+    'How much did I make today?',
+    'What did I earn today?',
+    'How much did I earn yesterday?',
+    'How much did I make yesterday?',
+    'What was my result last week?',
+    'How much did I make last week?',
+    'What did I earn this week?',
+    'How much would I earn tomorrow?',
+    'How much did I earn on ETH today?',
+  ]) {
+    print(one, '|', words, '|', await at.ask(words));
+    if (/earn today|earn yesterday|result last|make today/.test(words)) print(await at.snap(words.replace(/\W+/g, '-').toLowerCase()));
+  }
+}
