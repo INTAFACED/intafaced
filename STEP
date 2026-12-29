@@ -1,19 +1,17 @@
-const show = async (label) => {
+await t.go('/home'); await page.waitForTimeout(20000);
+const clicks = () => page.evaluate(() => (window.__clicks || []).join(' | '));
+await page.context().addInitScript(() => { window.__clicks = []; addEventListener('click', (e) => { const g = e.target.closest?.('[data-goes], button'); if (g) window.__clicks.push((g.getAttribute('data-goes') || g.textContent).slice(0, 20)); }, true); });
+for (const slowIt of [false, true]) {
+  const slow = /\/assets\/(page-desk-home|page-desk-door-home|index-)[^/]*\.js|\/api\/v1\/together/;
+  const hold = async (r) => { await new Promise((ok) => setTimeout(ok, 700)); await r.continue().catch(() => {}); };
+  if (slowIt) await page.route(slow, hold);
+  await page.reload({ waitUntil: 'commit' });
+  await page.waitForFunction(() => window.__pic?.some((a) => a[1] === 'picture up'), null, { timeout: 8000 }).catch(() => print('no picture'));
+  const at = await page.evaluate(() => Math.round(performance.now()));
+  await page.mouse.click(42, 145);
   await page.waitForTimeout(4000);
-  const log = await page.evaluate(() => window.__pic.map((a) => a.slice(0, 5).join(' ')));
-  const marks = await page.evaluate(() => performance.getEntriesByType('mark').filter((m) => m.name.startsWith('desk-frame')).map((m) => m.name + ' ' + Math.round(m.startTime)).join(', '));
-  print(label, log.join(' ; '), '|', marks);
-};
-await page.reload(); await show('plain reload');
-await page.waitForTimeout(16000);
-// late answers: the positions come late
-const slow = /\/api\/(v1\/together|v1\/venue\/(positions|spot-orders)|indexer)/;
-const hold = async (r) => { await new Promise((ok) => setTimeout(ok, 1200)); await r.continue().catch(() => {}); };
-await page.route(slow, hold);
-const nav = page.reload({ waitUntil: 'commit' }); await nav;
-await page.waitForFunction(() => window.__pic && window.__pic.some((a) => a[1] === 'picture up'), null, { timeout: 8000 }).catch(() => print('no picture seen'));
-await page.waitForTimeout(500); await t.snap('p3-mid');
-await page.waitForTimeout(400); await t.snap('p3-mid2');
-await show('slow answers');
-await t.snap('p3-after');
-await page.unroute(slow, hold);
+  if (slowIt) await page.unroute(slow, hold);
+  print(slowIt ? 'slow' : 'plain', 'pressed at', at, 'path', new URL(page.url()).pathname, 'clicks', await clicks(), await page.evaluate(() => window.__pic.map((a) => a.slice(0, 2).join(' ')).filter((s) => !s.includes('clip')).join(', ')));
+  await t.snap('p4-markets-' + (slowIt ? 'slow' : 'plain'));
+  await t.go('/home'); await page.waitForTimeout(22000);
+}
