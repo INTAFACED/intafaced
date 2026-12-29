@@ -1,4 +1,6 @@
 t = await open('phone'); page = t.page;
-await page.keyboard.press('Escape'); await kit.wait(800);
-print(await page.getByRole('combobox').count(), (await page.getByRole('button').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).trim()).filter(Boolean))).slice(0,8), await page.getByPlaceholder(/./).count());
-await t.snap('phone-home');
+const c = page.getByRole('combobox').first(); await c.tap(); await c.fill('buy $10 of BTC'); await kit.wait(1500); await c.press('Enter'); await kit.wait(4000);
+const d = page.getByRole('dialog').last();
+print('REVIEW10:', (await kit.squash(d)).slice(-500));
+print('BUTTONS:', await d.getByRole('button').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).trim()+(e.disabled||e.getAttribute('aria-disabled')==='true'?' [off]':''))));
+await t.snap('phone-review10');
