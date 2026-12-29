@@ -14,6 +14,7 @@ import { inspectPage } from './page-diagnostics.mjs';
 import { assertTapeCleanForPublicGit, detectLeaks, scrubText } from './scrub.mjs';
 import { gradeStrangerRun, renderScoreboardMarkdown, summarizeScoreboard } from './scoreboard.mjs';
 import { StepStopped, runStep, waitWhileBusy } from './tape-steps.mjs';
+import { NOTABLE_WAIT_MS, OPENING_PAUSE_MS, STEP_PAUSE_MS, addTimes, scriptedStepMs, splitTime } from './walk-clock.mjs';
 
 const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -179,6 +180,13 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
   const failedCalls = [];
   let stoppedAt = null;
   const waits = [];
+  /** Every moment of the walk, divided by what it was spent on. The tool's own looking and pictures aren't in it. */
+  const times = [];
+  const quiet = async (timeoutMs) => {
+    const from = Date.now();
+    await page.waitForLoadState('networkidle', { timeout: timeoutMs }).catch(() => {});
+    return Date.now() - from;
+  };
   const pictures = [];
   const layoutHistory = [];
   let lastMailCode = null;
@@ -225,9 +233,11 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
 
   const tStart = Date.now();
   await page.goto(`${customerUrl}/`, { waitUntil: 'domcontentloaded' });
-  await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
-  await waitMs(700);
-  waits.push({ step: 0, stage: 'signIn', reason: 'initial load on Windows Chrome', ms: Date.now() - tStart });
+  const openingSyncMs = await quiet(10_000);
+  await waitMs(OPENING_PAUSE_MS);
+  const opening = { ms: Date.now() - tStart, pauseMs: OPENING_PAUSE_MS, syncMs: openingSyncMs };
+  times.push(splitTime(opening.ms, opening));
+  waits.push({ step: 0, stage: 'signIn', reason: 'initial load on Windows Chrome', ...opening });
 
   const d0 = await inspectPage(page, { foreignIdentifiers: others(), secretValues: domSecrets, inspectFonts: true });
   layoutHistory.push(d0);
@@ -236,8 +246,19 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
   pictures.push(p0);
 
   for (const step of tape.steps ?? []) {
-    await waitWhileBusy(page);
+    const loadingMs = await waitWhileBusy(page);
+    if (loadingMs > 0) times.push(splitTime(loadingMs, { appMs: loadingMs }));
+    if (loadingMs > NOTABLE_WAIT_MS) {
+      waits.push({
+        step: step.step,
+        stage: step.stage ?? 'unknown',
+        reason: 'the app was still loading before this step on Windows',
+        ms: loadingMs,
+        appMs: loadingMs,
+      });
+    }
     const t0 = Date.now();
+    let scriptedMs = STEP_PAUSE_MS;
     try {
       const findings = await runStep(page, step, {
         locale: tape.profile.locale,
@@ -246,6 +267,7 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
         credential,
       });
       recordingFindings.push(...findings.map((words) => outOfDate(step, words)));
+      scriptedMs += scriptedStepMs(step);
     } catch (err) {
       const words = scrubText(String(err?.message ?? err).split('\n')[0], hidden).slice(0, 600);
       if (err instanceof StepStopped && err.blames === 'recording') recordingFindings.push(outOfDate(step, words));
@@ -254,18 +276,21 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
     }
     failedCalls.length = 0;
 
-    await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+    const syncMs = await quiet(4000);
     // Match realistic human reading pause (> 700 ms ASLEEP guard on Allow trading / Review)
-    await waitMs(800);
+    await waitMs(STEP_PAUSE_MS);
     const dt = Date.now() - t0;
+    times.push(splitTime(dt, { pauseMs: scriptedMs, syncMs }));
     const diag = await inspectPage(page, { foreignIdentifiers: others(), secretValues: domSecrets, inspectFonts: step.step % 5 === 0 });
     layoutHistory.push(diag);
-    if (diag.loadingSignals.length > 0 || dt > 1800) {
+    if (diag.loadingSignals.length > 0 || dt > NOTABLE_WAIT_MS) {
       waits.push({
         step: step.step,
         stage: step.stage ?? 'unknown',
         reason: diag.loadingSignals[0] ?? `${step.action} on Windows`,
         ms: dt,
+        pauseMs: scriptedMs,
+        syncMs,
       });
     }
     const eq = await page
@@ -392,6 +417,8 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
       closeTrade: stage(entryOrderCount >= 1 && openPositionsCount === 0 && openOrdersCount === 0),
       withdraw: stage(withdrawalsCount >= 1),
     },
+    // Nobody watches a replay: these three stay empty because nothing looks for them, and `walks` says so.
+    walks: [{ by: 'replay', time: addTimes(times) }],
     hesitations: [],
     wrongPresses: [],
     misreadSentences: [],

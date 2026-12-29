@@ -181,6 +181,19 @@ describe('a recording that is out of date', () => {
     const run = runs.get('still-right');
     assert.deepEqual([run.recording.findings, run.windows.replayDivergences], [[], []]);
   });
+
+  it('a replay says that nobody watched it, and takes off exactly the pauses it made', () => {
+    const paused = (slug) => {
+      const [{ by, time }, ...more] = runs.get(slug).walks;
+      assert.deepEqual([by, more], ['replay', []]);
+      assert.equal(time.pauseMs + time.syncMs + time.appMs + time.unknownMs, time.elapsedMs);
+      assert.ok(time.syncMs > 0, 'the wait for a quiet network was measured');
+      return time.pauseMs;
+    };
+    assert.equal(paused('still-right'), 700 + 2 * 800);
+    assert.equal(paused('holds-late'), 700 + 3 * 800 + 800, 'and the 800ms the button is held');
+    assert.equal(paused('field-gone'), 700 + 800, 'it stopped at its first step');
+  });
 });
 
 describe('the scoreboard', () => {

@@ -5,6 +5,7 @@
 // steps later. Two kinds of stop, never mixed up: `recording` (the app's words or steps moved on) and `app` (it
 // complained, failed, or took nothing).
 import { computeRelativePrice, readVisibleMarkPrice } from './mark-price.mjs';
+import { holdStepMs, waitStepMs } from './walk-clock.mjs';
 
 const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -165,10 +166,15 @@ const listed = (names) => (names.length ? names.map((n) => `"${n}"`).join(', ') 
 
 const isBusy = (page) => page.evaluate((re) => new RegExp(re, 'i').test(document.body?.innerText ?? ''), BUSY.source).catch(() => false);
 
-/** Waits out a load that a person would wait out too. */
+/** Waits out a load that a person would wait out too. Resolves with how long the app said it was loading. */
 export async function waitWhileBusy(page, timeoutMs = 12_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline && (await isBusy(page))) await waitMs(200);
+  const from = Date.now();
+  let loading = false;
+  while (Date.now() < from + timeoutMs && (await isBusy(page))) {
+    loading = true;
+    await waitMs(200);
+  }
+  return loading ? Date.now() - from : 0;
 }
 
 /**
@@ -326,7 +332,7 @@ export async function runStep(page, step, { locale = 'en-US', timeoutMs = 12_000
       }
       await page.mouse.move(at.x, at.y);
       await page.mouse.down();
-      await waitMs(step.durationMs ?? 1400);
+      await waitMs(holdStepMs(step));
       // A person holds until it is full, however long a busy machine takes to draw it.
       const taken = step.action === 'hold_xy' || (await waitFor(async () => !(await button(false)), 6_000));
       await page.mouse.up();
@@ -389,7 +395,7 @@ export async function runStep(page, step, { locale = 'en-US', timeoutMs = 12_000
       await page.goBack({ waitUntil: 'domcontentloaded' });
       return [];
     case 'wait':
-      await waitMs(Math.min(10, Number(step.seconds ?? 2)) * 1000);
+      await waitMs(waitStepMs(step));
       return [];
     default:
       throw new StepStopped('recording', `nobody knows how to do "${step.action}"`);
