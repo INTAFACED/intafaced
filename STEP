@@ -46,6 +46,10 @@ const clean = async () => { await page.unrouteAll({ behavior: "ignoreErrors" }).
 const S = 10n ** 18n; const u = (x) => { const s = String(x).replace(/−/g, '-').replace(/[+$,\s]/g, ''); const n = s.startsWith('-'); const v = kit.units(s.replace('-', '')); return v === null ? null : n ? -v : v; };
 const f = (v, d = 6) => { const n = v < 0n, a = n ? -v : v; return (n ? '-' : '') + a / S + '.' + String(a % S).padStart(18, '0').slice(0, d); };
 const mul = (a, b) => (a * b) / S; const q = async (route, more) => { const r = await fetch(EX + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId, owner: user, subAccount: null }, ...more }) }); if (!r.ok) throw new Error(route + r.status + (await r.text()).slice(0, 200)); return (await r.json()).value; };
+await clean(); for (const [c, p] of [['BTC', 60000], ['SOL', 150], ['ETH', 3000]]) await kit.price(c, p);
+await part('F1', async () => { await desk(page, 'SOL'); const panel = await front.marginPanel(page); await panel.getByText('Isolated', { exact: true }).first().click(); await panel.getByRole('textbox', { name: 'Leverage', exact: true }).fill('5'); await page.keyboard.press('Enter'); await kit.wait(700);
+  print('F1 ' + (await t.long('SOL', 298, { stop: 130 })).slice(0, 260)); });
+await part('F2', async () => { print('F2 ' + (await t.long('BTC', 1500, { stop: 55000 })).slice(0, 200)); await front.windowsAway(page); print('F2 ' + (await t.long('ETH', 700, { limit: 2700, stop: false })).slice(0, 200)); });
 await kit.price('SOL', 153.37); await kit.price('BTC', 59321); await kit.wait(1500);
 const rows = async () => { const [sum, pos, fills, bal, ord] = await Promise.all([q('/account-summary'), q('/positions'), q('/fills', { since: new Date(Date.now() - 3600e3 * 3).toISOString() }), q('/balances'), q('/open-orders')]); return { sum, pos, fills, bal, ord }; };
 const x = await rows(); const marks = { 'BTC-PERP': u('59321'), 'SOL-PERP': u('153.37'), 'ETH-PERP': u('3000') };
