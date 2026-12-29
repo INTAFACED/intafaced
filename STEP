@@ -1,1 +1,57 @@
-print(new Date().toISOString().slice(11,19)+" "+page.url())
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+const EX = kit.here.exchange;
+const venueId = (await (await fetch(EX + '/venue')).json()).venue.id;
+const ex = async (route) => {
+  const r = await fetch(EX + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId, owner: user, subAccount: null } }) });
+  if (!r.ok) throw new Error(`${route} ${r.status}`);
+  return (await r.json()).value;
+};
+const hist = async () => {
+  const all = await ex('/order-history');
+  return { all, entries: all.filter(({ order: o }) => !o.reduceOnly && !o.trigger).length, reduces: all.filter(({ order: o }) => o.reduceOnly && !o.trigger).length };
+};
+const state = async () => {
+  const [p, o, h] = await Promise.all([ex('/positions'), ex('/open-orders'), hist()]);
+  return `pos[${p.map((x) => `${x.side} ${x.size} ${x.symbol}`).join('; ')}] orders[${o.map((x) => `${x.side} ${x.remaining} ${x.trigger ? x.trigger.role + '@' + x.trigger.price : 'limit@' + x.price}${x.reduceOnly ? ' ro' : ''}`).join('; ')}] ever: ${h.entries} entries, ${h.reduces} plain closes`;
+};
+const until = async (what, ask, ms = 30000) => { const s = performance.now(); for (;;) { const v = await ask(); if (v) return Math.round(performance.now() - s); if (performance.now() - s > ms) { print(`TIMEOUT ${what}`); return null; } await kit.wait(150); } };
+const say = async (n) => print(`${n}: ${await state()}`);
+const desk = async (p, coin = 'BTC') => { await p.goto(`${kit.PUBLIC}/trade/futures?symbol=${coin}-PERP`); await kit.settlePage(p); await front.windowsAway(p).catch(() => {}); };
+const form = (p, coin = 'BTC') => p.getByRole('form', { name: `Order for ${coin}-PERP`, exact: true });
+const fill = async (p, { coin = 'BTC', side = 'long', worth = 600, stop } = {}) => {
+  const f = form(p, coin); await f.waitFor();
+  await f.getByRole('button', { name: side === 'long' ? 'Buy / Long' : 'Sell / Short', exact: true }).click();
+  await f.getByRole('button', { name: 'market', exact: true }).click();
+  await front.sizeIn(f, 'quote'); await f.getByRole('textbox', { name: 'Size' }).fill(String(worth));
+  await f.getByRole('checkbox', { name: /^Auto-(sell|close)$/ }).setChecked(Boolean(stop));
+  if (stop) await f.getByRole('textbox', { name: /^Auto-(sell|close) price$/ }).fill(String(stop));
+};
+const yes = (p) => p.locator('dialog.review .confirmFoot').getByRole('button', { name: /^(Confirm|Set|Remove) / });
+const said = async (p) => (await p.locator('dialog.review').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 420);
+const list = async (p) => { const out = {}; for (const [k, f] of [['pos', front.positionsShown], ['ord', front.ordersShown]]) out[k] = await f(p).catch((e) => 'ERR ' + e.message.slice(0, 80)); return JSON.stringify(out); };
+const agree = async (p, what) => { const ms = await until(`${what}: page equals exchange`, async () => { const a = await front.positionsShown(p).catch(() => null); const b = await ex('/positions'); const n = Array.isArray(a) ? a : a === 'none' ? [] : null; return n && n.length === b.length && b.every((x) => n.some((y) => y.market === x.symbol && y.side === x.side && kit.units(y.size) === kit.units(x.size))); }, 20000); print(`${what}: page equals exchange after ${ms} ms`); };
+/** At the browser's own network layer. 'never': fails before it leaves. 'cut': the exchange answered, the page never hears it. 'hold': kept until go(). */
+const submits = async (p, how) => {
+  const cdp = await p.context().newCDPSession(p); let n = 0, reached; const there = new Promise((r) => (reached = r)); const held = [];
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/venue/submit*', requestStage: how === 'never' ? 'Request' : 'Response' }] });
+  cdp.on('Fetch.requestPaused', async (e) => { n++;
+    if (how === 'hold') { held.push(e.requestId); return reached(); }
+    await cdp.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' }).catch(() => {}); reached(); });
+  return { n: () => n, there: kit.within(20000, there, 'no submit came within 20 s'), go: async () => { for (const requestId of held.splice(0)) await cdp.send('Fetch.continueRequest', { requestId }).catch(() => {}); }, off: () => cdp.detach().catch(() => {}) };
+};
+/** Each part ends by itself and says where it stood. */
+const part = async (name, run, ms = 45000) => { try { await kit.within(ms, run(), `STUCK after ${ms / 1000} s`); } catch (e) { print(`${name} FAILED: ${kit.why(e)}`); } };
+const clean = async () => { await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {}); for (const w of page.context().pages()) if (w !== page) await w.close(); await desk(page); for (const p of await ex('/positions')) await t.close(p.symbol.split('-')[0]); };
+// A waiting order, its new price and its cancel, each cut with the page gone.
+for (const w of page.context().pages()) if (w !== page) await w.close(); await page.goto('about:blank'); const one = await page.context().newPage();
+const told = async () => ((await kit.squash(one.locator('body'))).match(/(?:The (?:new leverage|stop|target|order|cancel)|Your (?:order|cancel|close)|Nothing was sent|Not sent)[^.]{0,140}\.[^.]{0,80}\.?/g) ?? []).join(' | ').slice(0, 420);
+/** Every submit passes, only the answer of number k is lost, and then the page goes. */
+const cutAt = async (k) => { const cdp = await one.context().newCDPSession(one); let n = 0, hit; const there = new Promise((r) => (hit = r)); await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/venue/submit*', requestStage: 'Response' }] });
+  cdp.on('Fetch.requestPaused', async (e) => { if (++n === k) { await cdp.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' }).catch(() => {}); hit(); } else if (n < k) await cdp.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {}); });
+  return { there: kit.within(12000, there, `no submit number ${k}`), off: () => cdp.detach().catch(() => {}), n: () => n }; };
+const cut = async (name, act, k) => { const r = await front.review(act); if (!r.sends) return print(`${name} no review: ${r.words.slice(0, 200)}`); const c = await cutAt(k); await yes(one).dblclick(); const miss = await c.there.then(() => '', (e) => kit.why(e)); await one.reload(); await c.off(); await kit.settlePage(one); await kit.wait(2500); print(`${name} cut at step ${k} ${miss} (${c.n()} sent): ${await state()}`); print(`${name} told: ${await told()}`); await agree(one, name); await front.windowsAway(one).catch(() => {}); };
+const limit = async (coin, price, worth) => { await desk(one, coin); const f = form(one, coin); await f.waitFor(); await f.getByRole('button', { name: 'Buy / Long', exact: true }).click(); await f.getByRole('button', { name: 'limit', exact: true }).click(); await front.sizeIn(f, 'quote'); await f.getByRole('textbox', { name: 'Size' }).fill(String(worth)); await f.getByRole('checkbox', { name: /^Auto-(sell|close)$/ }).setChecked(false); await f.getByRole('textbox', { name: /^(Limit price|Price)/ }).first().fill(String(price)); };
+const waits = async (what) => print(`${what} waiting: ${JSON.stringify((await ex('/open-orders')).filter((o) => !o.trigger).map((o) => o.side + ' ' + o.remaining + '@' + o.price))}`);
+await part('X1', async () => { await limit('ADA', 0.6, 200); await cut('X1 limit', front.theTrade(one), 1); await waits('X1'); if (!(await ex('/open-orders')).some((o) => o.symbol === 'ADA-PERP')) { await limit('ADA', 0.6, 200); await cut('X1 again', front.theTrade(one), 1); await waits('X1 again'); } }, 60000);
+await part('X2', async () => { await cut('X2 new price', await front.anotherPrice(one, '0.6', '0.61'), 1); await waits('X2'); });
+await part('X3', async () => { const o = (await ex('/open-orders')).find((x) => x.symbol === 'ADA-PERP'); if (!o) return print('X3 nothing waits'); await cut('X3 cancel', front.cancel(one, o.price), 1); await waits('X3'); });
