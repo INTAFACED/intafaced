@@ -1,0 +1,19 @@
+// Each question in a search opened anew, on the laptop's desk and Home.
+await t.long('ETH', 500);
+await t.close('ETH');
+const at = await open('laptop');
+const search = () => at.page.getByRole('combobox').filter({ visible: true }).last();
+for (const room of ['/', '/home']) {
+  for (const when of ['today', 'yesterday', 'this week', 'last week'])
+    for (const form of ['How much did I make', 'What did I earn', 'How much did I earn', 'What was my result']) await one(room, `${form} ${when}?`);
+  for (const words of ['How much would I earn tomorrow?', 'How much will I earn this week?', 'What did I earn on my savings today?', 'How much did I earn on ETH today?']) await one(room, words);
+}
+async function one(room, words) {
+  await at.go(room);
+  const skip = at.page.getByRole('button', { name: 'Skip', exact: true });
+  if (await skip.isVisible()) await skip.click();
+  const said = await at.ask(words);
+  const typed = await search().inputValue();
+  print(new URL(at.page.url()).pathname, '|', words, '|', typed === words ? said : `NOT TYPED THERE: ${typed}`);
+  if (/^What did I earn today|^What was my result last|^How much did I earn yest/.test(words)) print(await at.snap(`${room === '/' ? 'desk' : 'home'}-${words.replace(/\W+/g, '-').toLowerCase()}`));
+}
