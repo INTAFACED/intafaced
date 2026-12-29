@@ -118,7 +118,7 @@ async function preCreateLocalAccount(browser, customerUrl, venueUrl, outboxPath,
   }
 }
 
-async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath, outDir, everyone, runUrl }) {
+async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath, outDir, everyone, runUrl, enter }) {
   const tapeClean = assertTapeCleanForPublicGit(tape);
   if (!tapeClean.ok) throw new Error(`Refused dirty tape ${tape.slug}: ${JSON.stringify(tapeClean.leaks)}`);
 
@@ -235,6 +235,7 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
   await page.goto(`${customerUrl}/`, { waitUntil: 'domcontentloaded' });
   const openingSyncMs = await quiet(10_000);
   await waitMs(OPENING_PAUSE_MS);
+  if (enter) await enter(page);
   const opening = { ms: Date.now() - tStart, pauseMs: OPENING_PAUSE_MS, syncMs: openingSyncMs };
   times.push(splitTime(opening.ms, opening));
   waits.push({ step: 0, stage: 'signIn', reason: 'initial load on Windows Chrome', ...opening });

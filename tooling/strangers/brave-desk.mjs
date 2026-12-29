@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
+// These recordings predate the Welcome tour. Take its visible Skip action, then replay the original actions and assertions verbatim.
+async function enter(page) {
+  const tour = page.getByRole('dialog', { name: 'A short look around' });
+  const skip = tour.locator('section:not([inert])').getByRole('button', { name: 'Skip', exact: true });
+  if (await tour.isVisible()) {
+    await skip.click();
+    await tour.waitFor({ state: 'hidden' });
+    console.log('[Brave] Welcome skipped');
+  }
+}
+
 async function desk(browser, url, width, height) {
   const page = await browser.newPage({ viewport: { width, height } });
   try {
@@ -20,9 +31,12 @@ async function desk(browser, url, width, height) {
       assert.ok(await page.locator('.largeTrades').count());
       assert.ok(await page.locator('.byPrice').count());
     }
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    await page.waitForFunction(() => !!document.querySelector('.plot .ohlc b')?.textContent?.match(/[0-9]/));
     for (const label of ['Scan', 'Portfolio', 'Execution', 'Pro desk']) {
       const at = Date.now();
       await page.locator('.topbar').getByRole('button', { name: label, exact: true }).first().click();
+      console.log('[Brave] pressed', width, label, 'current', await active.getAttribute('aria-label'));
       await page.waitForFunction((name) => document.querySelector('.topbar .active')?.ariaLabel === name, label);
       console.log('[Brave]', width, label, 'ms', Date.now() - at);
     }
@@ -72,7 +86,7 @@ export async function checkBrave(chromium, ready, files, replay) {
     // Windows machine-local test accounts only. Output contains aggregate outcomes, never user inputs.
     for (const file of files) {
       const tape = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const result = await replay(browser, tape, { ...ready, outDir, everyone, runUrl: null });
+      const result = await replay(browser, tape, { ...ready, outDir, everyone, runUrl: null, enter });
       console.log(
         '[Brave]',
         tape.slug,
