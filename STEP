@@ -3,5 +3,9 @@ const body=async()=>clean(await page.locator('body').innerText());
 const from=async(s,n=700)=>{const y=await body(); const i=y.indexOf(s); return i<0?'['+s+' not found] '+y.slice(0,400):y.slice(i,i+n);};
 const z=(s)=>page.waitForTimeout(s*1000);
 const hold=async(re)=>{const h=page.getByRole('button',{name:re}); await h.hover(); await page.mouse.down(); await z(2.6); await page.mouse.up();};
-await page.keyboard.press('Enter'); await z(40); await t.snap('replay-outcome');
-print((await body()).slice(0,1800));
+t = await home('phone'); page = t.page; await z(4);
+await page.getByRole('tab',{name:'Activity'}).or(page.getByRole('button',{name:'Activity'})).first().click(); await z(4);
+await page.getByText('TSLA sold',{exact:false}).last().click(); await z(3); await t.snap('phone-tsla-row');
+const q=page.getByRole('button',{name:'What if I’d done it differently?'}); print('question buttons', await q.count());
+if (await q.count()) { await q.first().click(); await z(12); await t.snap('phone-replay'); print((await body()).slice(0,900));
+ await page.getByRole('button',{name:/Change|stop|Stop/i}).first().click().catch(()=>{}); await z(2); await t.snap('phone-change'); print((await body()).slice(0,900)); }
