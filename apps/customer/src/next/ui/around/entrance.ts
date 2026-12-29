@@ -559,6 +559,10 @@ function leans(grounds: readonly HTMLElement[]): () => void {
   };
 }
 
+// At this width even the sharpest opening frame would be stretched at least threefold.
+// The early welcome and React share the static, resolution-independent background in first.css.
+export const wideWelcome = (): boolean => innerWidth >= 2560;
+
 export interface Enters {
   /** What fills the window. The desk's pictures go in as its first child. */
   readonly root: HTMLElement;

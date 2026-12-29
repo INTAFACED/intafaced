@@ -26,7 +26,7 @@ import { fresh, type Prices } from './fresh.ts';
 import { heldIn, holds, types, type Held, type Typed } from './held.ts';
 import { says } from './says.ts';
 import { again, comes, fails, film, forget, offered, only } from './film.ts';
-import { ahead, answers, carries, enters, grows as opensWide, type Ahead as Soft, type Way } from './entrance.ts';
+import { ahead, answers, carries, enters, grows as opensWide, wideWelcome, type Ahead as Soft, type Way } from './entrance.ts';
 import desk from './desk.webp?url';
 import type { Ahead } from './first.ts';
 import { PAGES, type Film as Reel, type Page, type Try } from './pages.ts';
@@ -908,6 +908,7 @@ export default function Around({ own = false, prices, entry }: { own?: boolean; 
         });
       } else stands();
     } else if (at) begins();
+    else if (wideWelcome()) stands();
     else {
       all.style.visibility = 'hidden';
       const from = new Image();

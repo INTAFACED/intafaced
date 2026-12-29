@@ -63,6 +63,20 @@ it.each([
   expect(largest()).toBeCloseTo(large(), 9);
 });
 
+// Catches: a small desk screenshot being decoded and stretched across the ultrawide before Welcome can appear.
+it('opens the wide welcome without a desk bitmap and keeps the early press', async () => {
+  vi.stubGlobal('innerWidth', 5120);
+  vi.stubGlobal('innerHeight', 1290);
+  const image = vi.fn();
+  vi.stubGlobal('Image', image);
+  await first();
+  expect(image).not.toHaveBeenCalled();
+  ahead()!.querySelector<HTMLButtonElement>('.ar-button')!.click();
+  await stands();
+  expect(document.querySelector('.ar-hello.on')).toBeNull();
+  expect(document.querySelector('.en-ground')).toBeNull();
+});
+
 // Catches: a press on the welcome before the app is here that goes lost.
 it.each([
   ['Get started', 'Your desk, your way'],
