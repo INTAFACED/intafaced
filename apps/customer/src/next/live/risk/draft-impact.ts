@@ -658,6 +658,82 @@ function parsedMarket(m: ImpactMarket): ParsedMarket {
   return made;
 }
 
+interface ReadOrder {
+  /** Null: its size or price can't be read, and then it counts for nothing but the reason. */
+  readonly order: ParsedOrder | null;
+  readonly unreadable: string | null;
+}
+
+const readOrders = new WeakMap<ImpactOrder, ReadOrder>();
+/** The figures of an order, read once for as long as it is the same order. */
+function readOrder(o: ImpactOrder): ReadOrder {
+  const had = readOrders.get(o);
+  if (had) return had;
+  const remParsed = parseDec(o.remaining);
+  const pxParsed = parseDec(o.price);
+  const lockParsed = o.lockedMargin !== null ? parseDec(o.lockedMargin) : null;
+  const noFigures = remParsed === null || remParsed < 0n || pxParsed === null || pxParsed < 0n;
+  const noLock = o.lockedMargin !== null && (lockParsed === null || lockParsed < 0n);
+  let made: ReadOrder;
+  if (!o.waitsForEntry && noFigures) {
+    made = { order: null, unreadable: `Working order ${o.id} on ${o.symbol} has unreadable size or price.` };
+  } else {
+    made = {
+      order: {
+        id: o.id,
+        symbol: o.symbol,
+        side: o.side,
+        kind: o.kind,
+        remaining: remParsed !== null && remParsed >= 0n ? remParsed : 0n,
+        price: pxParsed !== null && pxParsed >= 0n ? pxParsed : 0n,
+        triggerPrice: o.triggerPrice !== null ? parseDec(o.triggerPrice) : null,
+        reduceOnly: o.reduceOnly,
+        reliability: o.reliability,
+        lockedMargin: lockParsed !== null && lockParsed >= 0n ? lockParsed : null,
+        waitsForEntry: o.waitsForEntry === true,
+      },
+      unreadable: !o.waitsForEntry && noLock ? `Working order ${o.id} on ${o.symbol} has unreadable locked margin.` : null,
+    };
+  }
+  readOrders.set(o, made);
+  return made;
+}
+
+interface ParsedOrders {
+  readonly orders: readonly ParsedOrder[];
+  readonly bySymbol: ReadonlyMap<string, readonly ParsedOrder[]>;
+  /** What the resting orders of each market keep locked together. */
+  readonly lockedBySymbol: ReadonlyMap<string, bigint>;
+  readonly unreadable: readonly string[];
+}
+
+const parsedOrders = new WeakMap<readonly ImpactOrder[], ParsedOrders>();
+/** All orders of an account, sorted out once: a trial in another market, at another fee or after a price move asks about the same ones. */
+function parsedOrdersOf(from: readonly ImpactOrder[]): ParsedOrders {
+  const had = parsedOrders.get(from);
+  if (had) return had;
+  const orders: ParsedOrder[] = [];
+  const bySymbol = new Map<string, ParsedOrder[]>();
+  const lockedBySymbol = new Map<string, bigint>();
+  const unreadable: string[] = [];
+  for (const o of from) {
+    const read = readOrder(o);
+    if (read.unreadable !== null) unreadable.push(read.unreadable);
+    const po = read.order;
+    if (!po) continue;
+    orders.push(po);
+    const list = bySymbol.get(po.symbol);
+    if (list) list.push(po);
+    else bySymbol.set(po.symbol, [po]);
+    if (!po.waitsForEntry && po.lockedMargin !== null && po.lockedMargin > 0n) {
+      lockedBySymbol.set(po.symbol, (lockedBySymbol.get(po.symbol) ?? 0n) + po.lockedMargin);
+    }
+  }
+  const made: ParsedOrders = { orders, bySymbol, lockedBySymbol, unreadable };
+  parsedOrders.set(from, made);
+  return made;
+}
+
 const prepCache = new WeakMap<ImpactAccount, AccountPrep>();
 
 function prepareAccount(account: ImpactAccount): AccountPrep {
@@ -672,43 +748,8 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
   const marketsBySymbol = new Map<string, ParsedMarket>();
   for (const m of account.markets) marketsBySymbol.set(m.symbol, parsedMarket(m));
 
-  const orders: ParsedOrder[] = [];
-  const ordersBySymbolMut = new Map<string, ParsedOrder[]>();
-  for (const o of account.orders) {
-    const remParsed = parseDec(o.remaining);
-    const pxParsed = parseDec(o.price);
-    const trigParsed = o.triggerPrice !== null ? parseDec(o.triggerPrice) : null;
-    const lockParsed = o.lockedMargin !== null ? parseDec(o.lockedMargin) : null;
-    if (!o.waitsForEntry) {
-      if (remParsed === null || remParsed < 0n || pxParsed === null || pxParsed < 0n) {
-        inputUnknownReasons.push(`Working order ${o.id} on ${o.symbol} has unreadable size or price.`);
-        continue;
-      }
-      if (o.lockedMargin !== null && (lockParsed === null || lockParsed < 0n)) {
-        inputUnknownReasons.push(`Working order ${o.id} on ${o.symbol} has unreadable locked margin.`);
-      }
-    }
-    const po: ParsedOrder = {
-      id: o.id,
-      symbol: o.symbol,
-      side: o.side,
-      kind: o.kind,
-      remaining: remParsed !== null && remParsed >= 0n ? remParsed : 0n,
-      price: pxParsed !== null && pxParsed >= 0n ? pxParsed : 0n,
-      triggerPrice: trigParsed,
-      reduceOnly: o.reduceOnly,
-      reliability: o.reliability,
-      lockedMargin: lockParsed !== null && lockParsed >= 0n ? lockParsed : null,
-      waitsForEntry: o.waitsForEntry === true,
-    };
-    orders.push(po);
-    let list = ordersBySymbolMut.get(o.symbol);
-    if (!list) {
-      list = [];
-      ordersBySymbolMut.set(o.symbol, list);
-    }
-    list.push(po);
-  }
+  const { orders, bySymbol: ordersBySymbol, lockedBySymbol, unreadable } = parsedOrdersOf(account.orders);
+  inputUnknownReasons.push(...unreadable);
 
   const positions: ParsedPosition[] = [];
   const posBySymbol = new Map<string, ParsedPosition>();
@@ -755,7 +796,7 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
     if (upnlParsed === null) upnlParsed = 0n;
 
     // Collect valid-side armed reliable stops for this position
-    const symOrders = ordersBySymbolMut.get(p.symbol) ?? [];
+    const symOrders = ordersBySymbol.get(p.symbol) ?? [];
     const closingSide = p.side === 'long' ? 'sell' : 'buy';
     const reliableStops: bigint[] = [];
     if (mark !== null && mark > 0n) {
@@ -930,10 +971,9 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
     }
   }
   let sumOrderLocks = 0n;
-  for (const o of orders) {
-    if (o.waitsForEntry || o.lockedMargin === null || o.lockedMargin <= 0n) continue;
-    const m = marketsBySymbol.get(o.symbol);
-    if (m && affectsMainUsdcWithdrawable(account.mode, m)) sumOrderLocks += o.lockedMargin;
+  for (const [symbol, locked] of lockedBySymbol) {
+    const m = marketsBySymbol.get(symbol);
+    if (m && affectsMainUsdcWithdrawable(account.mode, m)) sumOrderLocks += locked;
   }
   let orderHold = sumOrderLocks;
   if (account.openOrdersMarginHold !== undefined && account.openOrdersMarginHold !== null) {
@@ -1040,7 +1080,7 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
     positions,
     posBySymbol,
     orders,
-    ordersBySymbol: ordersBySymbolMut,
+    ordersBySymbol,
     bills,
     reserve,
     safeOutsideCash,
