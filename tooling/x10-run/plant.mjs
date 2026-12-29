@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { stripVTControlCharacters } from 'node:util';
 const [part, parts] = process.argv.slice(2).map(Number);
 const all = JSON.parse(readFileSync(new URL('./faults.json', import.meta.url), 'utf8'));
 let missed = 0;
@@ -24,7 +25,7 @@ for (const [i, { name, file, find, put }] of all.entries()) {
     good.replace(find, () => put),
   );
   const { status, stdout: raw } = run();
-  const stdout = raw.replace(/\u001b\[[0-9;]*m/g, '');
+  const stdout = stripVTControlCharacters(raw);
   writeFileSync(path, good);
   // Seen only when the books disagree, not when the fault keeps the file from loading.
   const days = new Set(stdout.match(/FAIL .*> day \d+/g) ?? []).size;
