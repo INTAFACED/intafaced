@@ -498,7 +498,7 @@ function Slot({
   shown,
   full,
   host,
-  leaves,
+  goes,
 }: {
   id: Id;
   kind: string;
@@ -507,7 +507,7 @@ function Slot({
   full: boolean;
   host: HTMLElement;
   /** The whole desk goes, and not only this box. */
-  leaves: { readonly current: boolean };
+  goes: { readonly all: boolean };
 }) {
   const { hand } = useBench(),
     ref = useRef<HTMLDivElement>(null);
@@ -519,9 +519,9 @@ function Slot({
     return () => {
       hand.slots.delete(id);
       // What a box showed fades only where the desk stays. For one that goes as a whole nobody asks how far each list was scrolled: that lays the page out.
-      hand.glide.drop(id, el, leaves.current ? host.ownerDocument.createElement('div') : host);
+      hand.glide.drop(id, el, goes.all ? host.ownerDocument.createElement('div') : host);
     };
-  }, [host, hand, id, leaves]);
+  }, [host, hand, id, goes]);
   // The four numbers are the place; the object around them is new at every draw.
   const { x, y, w, h } = rect;
   useLayoutEffect(() => {
@@ -606,11 +606,11 @@ export function Desk() {
     store.measure(w, h);
   }, [store, w, h]);
   // React ends the effects of a parent before those of what stands in it, so every box can ask this as it goes.
-  const leaves = useRef(false);
+  const goes = useRef({ all: false }).current;
   useLayoutEffect(() => {
-    leaves.current = false;
-    return () => void (leaves.current = true);
-  }, []);
+    goes.all = false;
+    return () => void (goes.all = true);
+  }, [goes]);
   useLayoutEffect(() => {
     hand.root = ref.current;
     hand.layer = layer.current;
@@ -699,7 +699,7 @@ export function Desk() {
                   id={id}
                   kind={desk.boxes[id]!.kind}
                   host={host(id)}
-                  leaves={leaves}
+                  goes={goes}
                   full={fills}
                   shown={now.full ? fills : g.on === id}
                   rect={fills ? { x: 0, y: 0, w: area.w, h: area.h } : rects.groups.get(g.g)!}
