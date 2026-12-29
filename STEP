@@ -1,33 +1,20 @@
-t = await home('phone'); page = t.page;
-const bar = () => page.evaluate(() => {
-  const dots = [...document.querySelectorAll('button[aria-label="More"]')].find((b) => b.offsetParent);
-  if (!dots) return 'no bar';
-  return [...dots.parentElement.children].map((c) => { const r = c.getBoundingClientRect(); return `${(c.getAttribute('aria-label') || c.textContent).trim()} ${Math.round(r.left)}+${Math.round(r.width)}`; }).join(', ');
+t = await home('laptop'); page = t.page;
+const row = () => page.evaluate(() => {
+  const nav = [...document.querySelectorAll('nav[aria-label="What you can do"]')].find((n) => n.offsetParent);
+  if (!nav) return 'no row';
+  return [...nav.children].map((c) => { const r = c.getBoundingClientRect(); return `${c.textContent.trim() || '(empty ' + c.tagName + ')'} ${Math.round(r.left)}+${Math.round(r.width)}${c.disabled ? ' off' : ''}`; }).join(', ');
 });
-const list = () => page.evaluate(() => {
-  const dots = [...document.querySelectorAll('button[aria-label="More"]')].find((b) => b.offsetParent);
-  const top = dots.parentElement.getBoundingClientRect().top;
-  return [...document.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); return b.offsetParent && /^(Set auto-sell|Auto-sell|Target|Sell|Alert|Share|Buy|Long|Short)$/.test(b.textContent.trim()) && r.bottom <= top; }).map((b) => { const r = b.getBoundingClientRect(); return `${b.textContent.trim()} ${Math.round(r.left)},${Math.round(r.top)}`; }).join('; ');
-});
+const log = []; const from = Date.now();
+const watch = async (ms, tag) => { for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(200)) { const s = await row().catch(() => 'loading'); if (log.at(-1)?.s !== s) log.push({ at: Date.now() - from, tag, s }); } };
 const origin = new URL(page.url()).origin;
-let h = await t.holdBack('balances');
-await page.goto(origin + '/coin/BTC');
-await page.waitForTimeout(20000);
-print('phone failed', await bar());
-await page.getByRole('button', { name: 'More' }).click(); await page.waitForTimeout(1200);
-print('list opened while failed', await list());
-try { print(await h.letGo()); } catch (e) { print(e.message); }
-await page.waitForTimeout(20000);
-print('same list after the answer', await list(), '| bar', await bar());
-await t.snap('g-list-kept');
-await page.getByRole('button', { name: 'More' }).click(); await page.waitForTimeout(800);
-await page.getByRole('button', { name: 'More' }).click(); await page.waitForTimeout(1200);
-print('list opened again', await list());
-await page.goto(origin + '/coin/BTC'); await page.waitForTimeout(8000);
-print('page opened anew', await bar());
-h = await t.holdBack('balances');
-await page.goto(origin + '/coin/SOL'); await page.waitForTimeout(20000);
-print('SOL none owned, failed', await bar());
-try { print(await h.letGo()); } catch (e) { print(e.message); }
-await page.waitForTimeout(20000);
-print('SOL none owned, after', await bar());
+for (const coin of ['BTC', 'SOL']) {
+  log.length = 0;
+  const h = await t.holdBack('balances');
+  await page.goto(origin + '/coin/' + coin);
+  await watch(30000, 'failing');
+  await t.snap(`g-row-failed-${coin}`);
+  try { print(await h.letGo()); } catch (e) { print(e.message); }
+  await watch(20000, 'answering');
+  await t.snap(`g-row-after-${coin}`);
+  print(coin, '\n' + log.map((x) => `${x.at} ${x.tag}: ${x.s}`).join('\n'));
+}
