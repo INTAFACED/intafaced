@@ -1,4 +1,9 @@
-await page.goto('https://desks.local-test.invalid/');
-await page.waitForTimeout(5000);
-await t.snap('g-desks');
-print((await page.locator('body').innerText()).slice(0,2500));
+await page.getByRole('button', { name: /Make your link/ }).first().click().catch(()=>{});
+const box = (re) => page.getByRole('textbox', { name: re });
+await box(/Name of your group/).fill('Walk group');
+await box(/Your name or handle/).fill('walker');
+await page.getByRole('button', { name: 'Make the link' }).click();
+await page.waitForTimeout(8000);
+await t.snap('g-desk-made');
+print(page.url());
+print((await page.locator('body').innerText()).slice(0,2000));
