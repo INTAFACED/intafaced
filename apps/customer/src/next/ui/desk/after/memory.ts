@@ -138,8 +138,8 @@ function remember(p: Plug): Memory {
     bare: p.kept?.<Bare | null>('desk:bare', null) ?? { ...nothing, set() {} },
     gap: gap.live,
     made(to, since) {
-      // Being read from the beginning is another account in the place of the one before.
-      if (since.is === 'loading') last = null;
+      // An old reading has a value through a refresh. An absent reading ends the settled amount.
+      if (!('value' in since)) last = null;
       const now = 'value' in since ? since.value : null;
       if (now !== null && (last?.to !== to || Date.now() < to + SETTLED)) last = { to, made: now };
       return last?.to === to ? last.made : null;
