@@ -1,4 +1,4 @@
-// Public automated test walk batch: own_16 (D046, D047, D048)
+// Public automated test walk batch: own_21 (D061, D062, D063)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -386,56 +386,56 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D046","family":"F5-phone-days","pathGroup":"phone-sleep-sl-checking","title":"Phone ETH long + stop -> phone sleeps -> SL fires while asleep -> wake -> measure Phone Home Checking lag & total accuracy","coins":["ETH"],"ownPrices":true,"size":"phone"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D061","family":"F7-cash-flows","pathGroup":"multi-withdrawal-after-profit","title":"Real TP win on BTC -> withdrawal #1 ($100) -> settles -> withdrawal #2 ($250) -> settles -> exact 2-withdrawal ledger match","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('ETH', 1200, { stop: 2880 });
-      await kit.go(pg, '/home');
-      await kit.wait(1200);
-      await simulateSleep(pg, 3500, async () => { await setPrice('ETH', 2840, 3000); });
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 15_000))) checksFailed.push('phone_sleep_sl_failed');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
+      await tr.long('BTC', 1800, { stop: 58000, target: 61800 });
+      await setPrice('BTC', 62100, 3500);
+      await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000);
+      await tr.out(100);
+      if (!(await waitWithdrawalDone(owner, 1, 25_000))) checksFailed.push('wd1_not_done');
+      await tr.out(250);
+      if (!(await waitWithdrawalDone(owner, 2, 25_000))) checksFailed.push('wd2_not_done');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 2 });
+      if (toU(reconcile.withdrawn) !== toU('350')) checksFailed.push('total_withdrawn_mismatch:' + reconcile.withdrawn);
+      return { checksFailed, reconcile };
+    
+});
+
+await runDay({"id":"D062","family":"F7-cash-flows","pathGroup":"withdraw-then-deposit-back-trade","title":"Withdraw $500 -> settles -> deposit $200 back -> trade ETH with stop -> close -> exact cash + trading equation","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      await tr.out(500);
+      if (!(await waitWithdrawalDone(owner, 1, 25_000))) checksFailed.push('wd500_not_done');
+      await tr.back(200);
+      await tr.long('ETH', 1200, { stop: 2850 });
+      await tr.close('ETH');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 1 });
+      if (toU(reconcile.withdrawn) !== toU('500') || toU(reconcile.deposited) !== toU('200')) checksFailed.push('cash_legs_mismatch');
       const ui = await checkRoomUI(pg, owner, reconcile.summary);
       return { ui, checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D047","family":"F5-phone-days","pathGroup":"phone-close-button-stability","title":"Phone BTC long -> inspect Close vs Close half button geometry on coin page -> close half -> open SOL short -> close both","coins":["BTC","SOL"],"ownPrices":true,"size":"phone"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D063","family":"F7-cash-flows","pathGroup":"withdraw-beside-open-position","title":"BTC long $2,000 at 5x with stop -> withdraw $300 beside open trade (risk checkbox) -> verify stop intact -> SL fires","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.long('BTC', 1800, { stop: 57500 });
-      await pg.goto(kit.PUBLIC + '/coin/BTC');
-      await kit.wait(300);
-      const b1 = await pg.getByRole('button', { name: 'Close', exact: true }).boundingBox().catch(() => null);
-      await kit.wait(1200);
-      const b2 = await pg.getByRole('button', { name: 'Close', exact: true }).boundingBox().catch(() => null);
-      const shiftedPx = b1 && b2 ? Math.round(Math.abs(b2.x - b1.x)) : null;
-      await tr.close('BTC', { half: true });
-      await tr.short('SOL', 600, { stop: 160 });
-      await tr.close('BTC');
-      await tr.close('SOL');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true });
-      return { notes: { b1, b2, shiftedPx }, checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D048","family":"F5-phone-days","pathGroup":"phone-safe-money-guard","title":"Phone Safe Money $5,000 + trade within free + Phone $100 withdrawal -> reconcile exact balances","coins":["ETH"],"ownPrices":true,"size":"phone"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      const safeText = await tr.safe(5000);
-      await tr.long('ETH', 900, { stop: 2850 });
-      await tr.close('ETH');
-      await tr.out(100);
+      await tr.long('BTC', 2000, { leverage: 5, stop: 58200 });
+      await tr.out(300);
       await waitWithdrawalDone(owner, 1, 25_000);
+      const ordMid = await venuePost('/open-orders', owner);
+      if (ordMid.length !== 1) checksFailed.push('stop_disturbed_by_withdrawal');
+      await setPrice('BTC', 57800, 3500);
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('sl_after_wd_failed');
       const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
-      return { notes: { safeText: safeText.slice(0, 100) }, checksFailed, reconcile };
+      return { checksFailed, reconcile };
     
 });
 
-fs.writeFileSync('/tmp/own_16-results.json', JSON.stringify({
-  batch: "own_16",
+fs.writeFileSync('/tmp/own_21-results.json', JSON.stringify({
+  batch: "own_21",
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY own_16: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY own_21: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
