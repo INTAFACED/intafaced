@@ -78,6 +78,8 @@ export interface Look {
   best(id: MarketId): { readonly bid: Amount | null; readonly ask: Amount | null };
   /** What a draft would do, by the engine that reviews it. Missing: a target in R is then as many times the way to the stop, before fees. */
   preview?(draft: Draft): Pick<Preview, 'ifStop' | 'ifTarget' | 'ownIfStop' | 'ownIfTarget' | 'filled' | 'fee'>;
+  /** The same once this market stands at this price: for an order that waits for it. */
+  previewAt?(draft: Draft, market: MarketId, price: Dec): ReturnType<NonNullable<Look['preview']>>;
   /** Its first answer about this market is on its way. */
   reads?(id: MarketId): boolean;
   /** Start reading closed trade history when a history-relative line arrives before it has loaded. */

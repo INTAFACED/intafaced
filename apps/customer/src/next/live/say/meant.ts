@@ -129,7 +129,7 @@ const SPENDS = /\b(?:dollars?|dollar\w*|usd\w*|bucks|worth|margin|einsatz|eigen\
 const NOBODYS =
   /\b(?:\d+|x|dollars?|dollar\w*|usd\w*|bucks|with|for|put|in|into|on|at|a|an|the|of|mit|fur|rein|auf|setz\w*|steck\w*|von|die|den|das|um|hundred|thousand|hundert|tausend|und|and|times|fach|leverage|hebel|long|short|buy|kauf\w*)\b/g;
 /** They say that it goes in as their own money, and isn't the whole trade. */
-const AS_MARGIN = /\b(?:margin\w*|einsatz\w*|eigen\w*|collateral|own money|my own)\b/;
+const AS_MARGIN = /\b(?:margin\w*|marge\w*|einsatz\w*|eigen\w*|collateral|own money|my own)\b/;
 /** More of the same. */
 const MORE = /\b(?:more|another|new|add\w*|extra|mehr|noch|neue\w*|weitere\w*|nach\w*|dazu)\b/;
 /** Words that point at something of their own, and at what stands on the screen. */
@@ -470,6 +470,8 @@ function level(
     entry: Amount | null;
     /** The order with this level in it, for what the engine says it comes to. */
     aim?: (price: Dec) => Draft;
+    /** The price it waits for: what it comes to is counted from there. */
+    then?: Dec;
   },
 ): string {
   const t = typed.trim().toLowerCase(),
@@ -490,7 +492,11 @@ function level(
     const lost = toldOnly(r, dollars[1]) ?? ask(say);
     const bare = at.units && at.units > ZERO ? away(div(lost, at.units, 'floor')) : ask('How much do you want to put in?');
     // The price alone comes to that much there. The fees and a worse fill belong to it too.
-    return (at.aim && levelFor(r.s.look, at.market, { at: parse(bare), up: at.dir === 1, sum: lost, what, aim: at.aim })) || bare;
+    const { look } = r.s,
+      { then } = at,
+      { previewAt } = look,
+      engine = then === undefined ? look : previewAt && { ...look, preview: (d: Draft) => previewAt(d, at.market.id, then) };
+    return (at.aim && engine && levelFor(engine, at.market, { at: parse(bare), up: at.dir === 1, sum: lost, what, aim: at.aim })) || bare;
   }
   const ofMargin = /^(.+?)\s*%\s*of margin$/.exec(t);
   if (ofMargin) {
@@ -585,8 +591,8 @@ function sizeOf(
     };
   if (o.size_is === 'proceeds') {
     const source = r.all[(o.from ?? 0) - 1];
-    if (!source || source === o || source.do !== 'close') return ask('Which money do you want to use?');
-    return is(whole(share(proceeds(r, source), figure(r, o.size) ?? HUNDRED)));
+    if (!source || source === o || (source.do !== 'close' && source.do !== 'cancel')) return ask('Which money do you want to use?');
+    return is(whole(share(source.do === 'cancel' ? freedBy(r, source) : proceeds(r, source), figure(r, o.size) ?? HUNDRED)));
   }
   const v = figure(r, o.size) ?? ask('How much?');
   sized(r, o, v);
@@ -616,7 +622,11 @@ function sizeOf(
     case 'margin':
       return isOwn(r, o) ? is(whole(v)) : ask(`Is ${num(v)} your own money, or the whole trade?`, 'my own money', 'the whole trade');
     default: {
-      const [bare, ...others] = words.counted.filter((x) => x.means.includes(v));
+      const [bare, ...others] = words.counted.filter((x) => x.means.includes(v)),
+        has =
+          (o.what === 'coin'
+            ? s.mine.coins.find((c) => c.market === n.coin?.id)?.amount
+            : s.mine.pos.find((p) => p.market === n.perp?.id)?.size) ?? ZERO;
       // "XRP long 50": nothing says whether that is dollars or coins, and both could be.
       if (
         bare &&
@@ -626,7 +636,9 @@ function sizeOf(
         !SPENDS.test(words.said) &&
         !words.counted.some((x) => x.spent || x.money !== null) &&
         free !== null &&
-        div(mul(v, from, 'ceil'), lev ?? ONE, 'ceil') <= free
+        div(mul(v, from, 'ceil'), lev ?? ONE, 'ceil') <= free &&
+        // "Add 500 to silver" beside 25 ounces of it are dollars.
+        !(has > ZERO && v > 4n * has)
       )
         ask(...dollarsOrPieces(v, n.name));
       return is(v);
@@ -700,11 +712,12 @@ function opens(r: Reading, o: SayOrder): HeardOrder[] {
       ask(`That needs ${dollars(needs)} and you have ${dollars(free)} free. How much should it be?`);
     const pieces = size.startsWith('exactly'),
       at = { from, dir: dir as 1 | -1, units: total && div(total, from, 'floor'), lev, market: m, entry: null },
-      /** Only where it goes in now or at its own price: nobody knows yet what one that waits will get. */
+      /** Another market's price says nothing about where this one stands then. */
       aims = (key: 'stop' | 'target') =>
-        total === null || when !== null
+        total === null || (when !== null && whenOn !== n)
           ? {}
           : {
+              ...(when === null || limit !== null ? {} : { then: text(from) }),
               aim: (price: Dec): Draft => ({
                 do: 'open',
                 market: m.id,
@@ -760,8 +773,10 @@ const brought = (r: Reading, o: SayOrder): Amount =>
 const freed = (r: Reading, o: SayOrder): Amount =>
   r.all.slice(0, r.all.indexOf(o)).reduce((sum, x) => {
     if (x.do === 'close' && x.limit === undefined && x.when_price === undefined) return sum + proceeds(r, x);
-    return x.do === 'cancel' ? pointed(r, x).reduce((all, w) => all + (holdsOf(r.s, w) ?? ask(UNREAD)), sum) : sum;
+    return x.do === 'cancel' ? sum + freedBy(r, x) : sum;
   }, ZERO);
+/** The money that lay in the waiting orders a wish takes back. */
+const freedBy = (r: Reading, o: SayOrder): Amount => pointed(r, o).reduce((sum, w) => sum + (holdsOf(r.s, w) ?? ask(UNREAD)), ZERO);
 /** The coins that lay in waiting sales the wishes before this one take back. */
 const freedCoins = (r: Reading, o: SayOrder, coin: MarketId): Amount =>
   r.all
@@ -870,6 +885,50 @@ function asItIs(r: Reading, o: SayOrder, p: Pos): boolean {
   return o.size_is === 'units' ? v === p.size : o.size_is === 'position' && abs(v - worth) * 100n <= worth;
 }
 
+/** They hold it as a coin, and there is no open trade in it. */
+const ownsOnly = (s: Seen, n: Named): boolean =>
+  s.mine.coins.some((c) => c.market === n.coin?.id) && !s.mine.pos.some((p) => p.market === n.perp?.id);
+/** A coin has a stop too: our service watches the price, and sells all of it there. Its target is an order to sell that waits. */
+function guarded(r: Reading, o: SayOrder, n: Named, coin: Mine['coins'][number]): readonly string[] {
+  const m = r.s.look.market(coin.market)!,
+    from = r.s.look.mark(m.id) ?? ask(`The price of ${n.name} isn’t known right now.`),
+    cost = r.s.beside.bought.get(m.base)?.price,
+    entry = cost === undefined ? null : parse(cost),
+    at = (typed: string, key: 'stop' | 'target'): string => {
+      if (entry === null && /entry|even|loss|gain|profit/i.test(typed)) ask(`What your ${n.name} cost isn’t known here. At what price?`);
+      return level(r, n.name, typed, key, {
+        from: /loss|gain|profit/i.test(typed) ? entry! : from,
+        dir: 1,
+        units: coin.amount,
+        lev: null,
+        market: m,
+        entry,
+        ...(key === 'stop' ? { aim: (stop: Dec): Draft => ({ do: 'protect', market: m.id, stop, target: 'keep' }) } : {}),
+      });
+    },
+    stop = o.stop === undefined ? null : at(o.stop, 'stop'),
+    target = o.target === undefined ? null : at(o.target, 'target');
+  return [
+    ...(stop === null ? [] : [`${m.id} ${stop === 'none' ? 'no stop' : `stop ${stop}`}`]),
+    ...(target === null
+      ? []
+      : [target === 'none' ? ask('Its target is an order that waits. Cancel that one?') : `sell ${m.id} at ${target}`]),
+  ];
+}
+/** Coins that are sold once a price is reached: below the price of now that is their stop, above it an order that waits. */
+function soldAt(
+  r: Reading,
+  o: SayOrder,
+  { n, whenOn, when, mark, all }: { n: Named; whenOn: Named; when: Amount; mark: Amount; all: Amount },
+): readonly string[] {
+  if (whenOn !== n) ask(`Your ${n.name} coins can only wait for a price of ${n.name}. Which one?`);
+  const part = closes(r, o, all, when),
+    id = n.coin!.id;
+  if (when >= mark) return [`sell ${part < all ? `exactly ${text(part)} ` : ''}${id} at ${text(when)}`];
+  if (part < all) ask(`A stop on coins sells all of them. Sell all your ${n.name} at ${num(when)}?`, 'yes, sell all of it there');
+  return [`${id} stop ${text(when)}`];
+}
+
 /** One wish as lines for our own reader, or as a draft where no line can say it exactly. */
 function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] {
   const { s } = r;
@@ -898,6 +957,7 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
           ask(`${n.name} is at ${num(mark)}, so ${num(limit)} would close it at once. Is ${num(limit)} meant as a stop?`);
         const size = p ? p.size : coin!.amount,
           now = p && { from: mark, dir, units: size, lev: p.lev, market: s.look.market(id)!, entry: div(p.cost, p.size) };
+        if (coin && when !== null) return soldAt(r, o, { n, whenOn, when, mark, all: size });
         const gone = closes(r, o, size, limit ?? mark),
           free = coin?.free ?? size,
           // A sale that an earlier wish takes back leaves its coins free: the order says how many, and can go once that is done.
@@ -948,8 +1008,10 @@ function one(r: Reading, o: SayOrder): readonly (string | Draft | HeardOrder)[] 
         return { do: 'flip' as const, market: p!.market, ...((p!.stop || p!.target) && !r.along ? { bare: true as const } : {}) };
       });
     case 'protect': {
-      const all = held(r, { ...o, what: 'trade' });
       if (o.stop === undefined && o.target === undefined) ask('Where is the stop?');
+      const coins = o.what === 'coin' || (o.markets?.length && things(r, o).every((n) => ownsOnly(s, n)));
+      if (coins) return held(r, { ...o, what: 'coin' }).flatMap(({ n, coin }) => guarded(r, o, n, coin!));
+      const all = held(r, { ...o, what: 'trade' });
       const lines = all.map(({ p, n }) => {
         const m = s.look.market(p!.market)!,
           // "Turn it round and put a stop at 370": by then it runs the other way.
@@ -1291,16 +1353,23 @@ export function heardOf(
       ]),
       mine = [...s.mine.pos, ...s.mine.coins, ...waiting(s), ...s.beside.ended].map((x) => x.market),
       line = ` ${words.said} `,
+      aside = wordsOf(given.aside.join(' ; ')),
       taken = new Set(namesOf(s.all).flatMap((n) => (about.has(n.name) ? callsOf((n.perp ?? n.coin)!).map(plain) : []))),
       doubt = doubtOf({
         words,
         orders: all,
-        aside: wordsOf(given.aside.join(' ; ')),
+        aside,
         used: r.used,
         named: [...new Set(mine.map(by))].filter((n) =>
           callsOf(s.look.market(mine.find((id) => by(id) === n)!)!).some(
             // "The oil short" is one of two kinds of oil: the word is taken by the one an order is about.
-            (c) => c.length > 2 && !WORDS.has(plain(c)) && line.includes(` ${plain(c)} `) && !taken.has(plain(c)),
+            // "Sorry, I meant meta, not microsoft": that one is taken back under any of its names.
+            (c) =>
+              c.length > 2 &&
+              !WORDS.has(plain(c)) &&
+              line.includes(` ${plain(c)} `) &&
+              !taken.has(plain(c)) &&
+              !` ${aside.said} `.includes(` ${plain(c)} `),
           ),
         ),
         markets: about,

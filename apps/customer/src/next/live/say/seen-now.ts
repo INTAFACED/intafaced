@@ -32,6 +32,7 @@ export interface SayDeps {
   readonly lastRisk: () => string | null;
   /** The engine's own answer to a draft: a target in R is measured by it. */
   readonly preview?: Look['preview'];
+  readonly previewAt?: Look['previewAt'];
   readonly reads?: Look['reads'];
 }
 
@@ -182,6 +183,7 @@ export function seenNow(deps: SayDeps): { readonly mine: Mine; readonly look: Lo
     mark: (id) => dec(quotes[id]?.mark ?? null),
     best: (id) => ({ bid: dec(quotes[id]?.bid ?? null), ask: dec(quotes[id]?.ask ?? null) }),
     ...(deps.preview ? { preview: deps.preview } : {}),
+    ...(deps.previewAt ? { previewAt: deps.previewAt } : {}),
     ...(deps.reads ? { reads: deps.reads } : {}),
     ...(readTrades ? { readTrades } : {}),
   };

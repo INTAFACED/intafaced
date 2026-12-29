@@ -280,6 +280,41 @@ it('puts a stop that was said as a loss where no more than that is lost, fees an
   expect(stop).toBe(1503.4);
 });
 
+// Catches: "if it breaks 1700 go long, out if I'm down 10" that loses 12: what it comes to was counted without the fees, or from the price of now.
+it('counts a loss from the price an order waits for', () => {
+  const seen: Seen = {
+      ...SEEN,
+      look: {
+        ...SEEN.look,
+        preview: () => ({ ifStop: null }) as never,
+        previewAt: (d, _, price) =>
+          ({ ifStop: 'stop' in d && d.stop ? String((Number(d.stop) - Number(price)) * (200 / Number(price)) - 0.3) : null }) as never,
+      },
+    },
+    text = 'if btc breaks 50000 long 200 dollars, out if i am down 10',
+    h = heardOf(
+      seen,
+      factsOf(seen, text, null, new Map()),
+      text,
+      null,
+      read(buy({ markets: ['BTC'], size: '200', size_is: 'position', stop: 'loss 10', when_market: 'BTC', when_price: '50000' })),
+    ),
+    stop = Number(/stop (\S+)$/.exec(h.is === 'orders' ? h.orders[0]!.line : '')?.[1]);
+  // (10 − 0.30) × 250 = 2425 below 50000, on the next step above
+  expect(stop).toBe(47575.1);
+});
+
+// Catches: "sorry, I meant meta, not apple" asked what about apple, which they hold.
+it('asks about no market that was taken back', () => {
+  const text = 'long ether 5x with 250 dollars, no wait, bitcoin, not ethereum';
+  expect(
+    heardOf(SEEN, factsOf(SEEN, text, null, new Map()), text, null, {
+      ...read(buy({ markets: ['BTC'], size: '250', size_is: 'position', leverage: '5' })),
+      aside: ['ether', 'ethereum'],
+    }),
+  ).toMatchObject({ is: 'orders' });
+});
+
 // Catches: a figure begun in words asked about as one nobody took up: "4 and a half cents".
 it('takes a figure that begins in digits and goes on in words', () => {
   expect(hear('long 200 dollars of eth, stop at 15 hundred', buy({ size: '200', size_is: 'position', stop: '1500' })).is).toBe('orders');
@@ -499,6 +534,41 @@ it('may ask for a thousand that was said in short', () => {
       aside: [],
     }),
   ).toEqual({ is: 'ask', say: 'Sollen es 3000 oder 5000 Dollar sein?', replies: ['3000 Dollar', '5000 Dollar'] });
+});
+
+// Catches: "get my link out if it falls to 7", which our service can watch, answered with "a stop is only for open trades".
+it('gives a coin its stop, and never a part of it', () => {
+  const stop = (more: Partial<SayOrder>): SayOrder => ({ do: 'protect', markets: ['LINK'], what: 'coin', ...more }),
+    sell = (more: Partial<SayOrder>): SayOrder => ({ do: 'close', markets: ['LINK'], what: 'coin', when_market: 'LINK', ...more });
+  expect(lines('put a stop at 7 under my link', stop({ stop: '7' }))).toEqual(['LINK-USDC stop 7']);
+  // It has no open trade there, so nothing else can be meant.
+  expect(lines('link stop to 7', { do: 'protect', markets: ['LINK'], stop: '7' })).toEqual(['LINK-USDC stop 7']);
+  expect(lines('all my link out if it falls to 7', sell({ when_price: '7' }))).toEqual(['LINK-USDC stop 7']);
+  expect(lines('all my link out once it is at 9', sell({ when_price: '9' }))).toEqual(['sell LINK-USDC at 9']);
+  expect(lines('half my link out once it is at 9', sell({ when_price: '9', size: '50', size_is: '% of it' }))).toEqual([
+    'sell exactly 22.5 LINK-USDC at 9',
+  ]);
+  expect(lines('half my link out if it falls to 7', sell({ when_price: '7', size: '50', size_is: '% of it' }))).toBe('ask');
+  // What it cost isn't known here.
+  expect(lines('my link stop to where I got in', stop({ stop: 'entry' }))).toBe('ask');
+});
+
+// Catches: "10 percent of my free cash as margin, 3x" opened for a third of what was said.
+it('takes a share of the money that is called the stake times the leverage', () => {
+  const tenth = buy({ markets: ['BTC'], size: '10', size_is: '% of free', leverage: '3' });
+  expect(lines('long btc, zehn prozent vom freien geld als marge, hebel 3', tenth)).toEqual(['long BTC-PERP $1854.16 3x']);
+  expect(lines('long btc, zehn prozent vom freien geld, hebel 3', tenth)).toEqual(['long BTC-PERP $618.05 3x']);
+});
+
+// Catches: "cancel that one and put the money into …" asked which money.
+it('counts what a cancelled order held back as its money', () => {
+  expect(
+    lines(
+      'cancel the btc order and put what that frees into link',
+      { do: 'cancel', markets: ['BTC'], order: 1 },
+      buy({ markets: ['LINK'], what: 'coin', size: '100', size_is: 'proceeds', from: 1 }),
+    )[1],
+  ).toBe('buy LINK-USDC $186');
 });
 
 // Catches: "sell my worst coin" sold the one that lost the most dollars, where another lost the bigger part of itself.

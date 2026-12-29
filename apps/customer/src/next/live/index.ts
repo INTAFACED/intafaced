@@ -319,7 +319,9 @@ const typed: SayDeps = {
     const now = lastRisk.read();
     return 'value' in now ? now.value : null;
   },
-  preview: (draft) => (coins.isMine(draft) ? coins.preview(draft) : orders.preview(draft)),
+  preview: (draft) =>
+    coinStops.isMine(draft) ? coinStops.preview(draft) : coins.isMine(draft) ? coins.preview(draft) : orders.preview(draft),
+  previewAt: orders.previewAt,
   reads: orders.reads,
 };
 const liveWorstDay = worstDaysOf(account.positions);
