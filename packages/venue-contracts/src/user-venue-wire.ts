@@ -349,16 +349,35 @@ function lastingText(value: object): string {
   return text;
 }
 
-/** The same text as `JSON.stringify(encodeVenueWire(answer))`. What stands under `value` and lasts is not written again for each reader. */
+/** A list made anew for each reader out of rows that last, such as the markets: only a row that wasn't written yet costs anything. */
+function rowsText(rows: readonly unknown[]): string {
+  // Put one behind the other and never joined, as in `venueWireText`. A loop, because `map` leaves a hole where JSON says null.
+  let texts = '';
+  for (const row of rows) {
+    const text = lasts(row) ? lastingText(row) : (JSON.stringify(encodeVenueWire(row)) ?? 'null');
+    texts += texts === '' ? text : `,${text}`;
+  }
+  return `[${texts}]`;
+}
+const lasts = (row: unknown): row is object => typeof row === 'object' && row !== null && lasting.has(row);
+
+/** The text of a value of which something lasts, or null. The first row speaks for its list: no other list is searched for nothing. */
+function keptText(value: unknown): string | null {
+  if (lasts(value)) return lastingText(value);
+  return Array.isArray(value) && lasts(value[0]) ? rowsText(value) : null;
+}
+
+/**
+ * The same text as `JSON.stringify(encodeVenueWire(answer))`. What stands under `value` and lasts, or a row of it that does, is not
+ * written again for each reader.
+ */
 export function venueWireText(answer: unknown): string {
-  const written = () => JSON.stringify(encodeVenueWire(answer));
-  if (answer === null || typeof answer !== 'object' || !('value' in answer)) return written();
-  const { value } = answer;
-  if (value === null || typeof value !== 'object' || !lasting.has(value)) return written();
+  const kept = answer !== null && typeof answer === 'object' && 'value' in answer ? keptText(answer.value) : null;
+  if (answer === null || typeof answer !== 'object' || kept === null) return JSON.stringify(encodeVenueWire(answer));
   // Put one behind the other and never joined: a join would copy the whole kept text for each reader.
   let fields = '';
   for (const [key, inner] of Object.entries(answer)) {
-    const text = key === 'value' ? `"value":${lastingText(value)}` : JSON.stringify(encodeVenueWire({ [key]: inner })).slice(1, -1);
+    const text = key === 'value' ? `"value":${kept}` : JSON.stringify(encodeVenueWire({ [key]: inner })).slice(1, -1);
     if (text !== '') fields += fields === '' ? text : `,${text}`;
   }
   return `{${fields}}`;
