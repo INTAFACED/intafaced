@@ -3612,7 +3612,7 @@ You add to your short → 151.30 | −3.07%
 You added → +$2,814.40
 You are up # in ~ → $73.49
 You can use # @ glass swap → $7,011.11 | $25 | $100 | $500 | $1,000 | $5,000
-You can use # @ glass trade → $6,829.86 | $100 | $500 | $1,000 | $5,000 | $7,011.11 | $7,313.19
+You can use # @ glass trade → $6,829.86 | $100 | $500 | $1,000 | $5,000 | $7,011.11 | $7,313.18
 You can use # @ phone swap → $7,011.11
 You can use # @ phone trade → $6,829.86 | $7,011.11
 You can use # in trading → $7,011.11
