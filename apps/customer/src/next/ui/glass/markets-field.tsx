@@ -4,6 +4,7 @@ import { spanWords } from '../../base/day.ts';
 import { NyMark } from '../../base/day-words.tsx';
 import type { Time } from '../../plug.ts';
 import type { Asset, PathPoint, Paths } from '../../plug/markets.ts';
+import { useKept } from '../columns/kept.ts';
 import { Face, Moved, Price, pct, useSize } from '../columns/kit.tsx';
 import { SmallOf } from './small.tsx';
 import { brief } from './stage.tsx';
@@ -36,8 +37,13 @@ const FOOT = 22,
 const WORDS = { from: 14, to: 104, over: 17, under: 1 } as const;
 const name = (a: Asset): string => (a.name && a.name.length < 12 ? a.name : a.symbol);
 
-/** Where each drop lies: at its true place, moved aside only as far as its neighbours need. Independent of `on` so selecting a coin never re-runs physics. */
-function pack(dots: readonly Dot[], w: number, h: number) {
+/** What of a market says where its drop lies. `placed` compares exactly these, so `pack` can read nothing else. */
+type Place = Pick<Dot, 'day' | 'times' | 'volume'> & { id: string };
+const placeOf = (d: Dot): Place => ({ id: d.a.id, day: d.day, times: d.times, volume: d.volume });
+const placed = (dots: readonly Dot[], w: number, h: number): unknown[] => [w, h, ...dots.flatMap((d) => Object.values(placeOf(d)))];
+
+/** Where each drop lies: at its true place, moved aside only as far as its neighbours need. `i`: which of `dots` it is. */
+function pack(dots: readonly Place[], w: number, h: number) {
   const cx = w / 2,
     half = cx - SIDE - 16,
     base = h - FOOT,
@@ -53,11 +59,12 @@ function pack(dots: readonly Dot[], w: number, h: number) {
     over: marks.find((m) => m.t > times)?.y ?? -Infinity,
     under: marks.findLast((m) => m.t <= times)?.y ?? Infinity,
   });
-  const all = [...dots]
-    .sort((a, b) => b.volume - a.volume || (a.a.id < b.a.id ? -1 : 1))
-    .map((d) => {
+  const all = dots
+    .map((d, i) => ({ d, i }))
+    .sort(({ d: a }, { d: b }) => b.volume - a.volume || (a.id < b.id ? -1 : 1))
+    .map(({ d, i }) => {
       const r = (4 + 17 * (d.volume / most) ** 0.38) * big;
-      return { d, r, tx: X(d.day), ty: Math.min(base - r - 1, Y(d.times)), x: 0, y: 0, ...between(d.times) };
+      return { i, r, tx: X(d.day), ty: Math.min(base - r - 1, Y(d.times)), x: 0, y: 0, ...between(d.times) };
     });
   for (const p of all) {
     p.x = p.tx;
@@ -115,8 +122,8 @@ function pack(dots: readonly Dot[], w: number, h: number) {
   return { all, base, cx, levels, sides };
 }
 
-/** Places labels for the most unusual and selected drops without re-running circle packing. */
-function label(packed: ReturnType<typeof pack>, w: number, on: string | null) {
+/** Places labels for the most unusual and selected drops of the shown group without re-running circle packing. */
+function label(packed: ReturnType<typeof pack>, dots: readonly Dot[], w: number, on: string | null) {
   const { all, base, cx, levels, sides } = packed,
     boxes: [number, number, number, number][] = levels.map((l) => [
       l.end ? w - WORDS.to : WORDS.from,
@@ -124,7 +131,7 @@ function label(packed: ReturnType<typeof pack>, w: number, on: string | null) {
       l.end ? w - WORDS.from : WORDS.to,
       l.y + WORDS.under,
     ]),
-    out: Laid[] = all.map((p) => ({ d: p.d, x: p.x, y: p.y, r: p.r, say: null }));
+    out: Laid[] = all.map((p) => ({ d: dots[p.i]!, x: p.x, y: p.y, r: p.r, say: null }));
   const free = (b: [number, number, number, number], own: Laid): boolean =>
     b[0] > 4 &&
     b[2] < w - 4 &&
@@ -174,8 +181,9 @@ export const Field = memo(function Field({
   paths: Paths | null;
 }): JSX.Element {
   const [box, { w, h }] = useSize<HTMLDivElement>(),
-    packed = useMemo(() => (w > 60 && h > 60 && dots.length ? pack(dots, w, h) : null), [dots, w, h]),
-    all = useMemo(() => (packed ? label(packed, w, on) : null), [packed, w, on]),
+    // Another group, a new holding or a beat of the same figures makes new `dots` and moves none of them.
+    packed = useKept(placed(dots, w, h), () => (w > 60 && h > 60 && dots.length ? pack(dots.map(placeOf), w, h) : null)),
+    all = useMemo(() => (packed ? label(packed, dots, w, on) : null), [packed, dots, w, on]),
     seen = all?.drops.find((l) => l.d.a.id === over),
     [mine, touch] = useState(false);
   return (
