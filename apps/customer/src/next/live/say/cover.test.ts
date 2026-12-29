@@ -576,6 +576,13 @@ describe('no order goes the other way from a word that was said', () => {
     ['tesla minus 10 percent then out', 'xyz:TSLA-PERP stop 360'],
     ['keep the longs close the shorts', 'close ETH-PERP', 'close SOL-PERP'],
     ['sell my bitcoin but keep the trade', 'close BTC-USDC'],
+    ['i need 30 dollars from my bitcoin coins', 'close $30 BTC-USDC'],
+    ['buy some sol coins, twenty of the little guys', '?'],
+    ['throw some cash at ether', '?'],
+    ['close my winner', '?'],
+    ['scale 600 into ether coins in three equal bids at 1500, 1450 and 1400', '?'],
+    ['tesla is my core, but the other longs, kill them', '?'],
+    ['sell half my bitcoin coins to buy a new guitar', 'close 50% BTC-USDC'],
   ])('%s', (sentence, ...lines) => expect(stands(sentence).map((l) => (lines[0] === '?' ? l.slice(0, 1) : l))).toEqual(lines)); // prettier-ignore
   it('takes no half of a trade for half a dollar', () => {
     expect(compileSpokenNumbers('tesla stop 380 and half off now')).toContain('380 and half off');
