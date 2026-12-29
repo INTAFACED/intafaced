@@ -1,0 +1,24 @@
+for (const size of ['laptop', 'phone']) {
+  const v = await kit.openTester({ size, shotName: (x) => `visitor-${size}-${x}.webp` });
+  const asked = [];
+  v.page.on('request', (r) => /tickers/.test(r.url()) && asked.push(new URL(r.url()).pathname));
+  await v.page.goto(kit.PUBLIC + '/trade/futures');
+  await v.settle();
+  await v.snap('1-first-visit');
+  print(size, 'prices asked for on the first visit:', asked.length, asked.join(' '));
+  const words = async () => (await v.page.locator('body').innerText()).replace(/\s+/g, ' ');
+  const seen = new Set();
+  for (let i = 0; i < 24; i++) { seen.add((await words()).slice(0, 1500)); await kit.wait(500); }
+  print(size, 'different screens in 12 s:', seen.size, '; says live:', /Live prices/.test(await words()), '; in all asked', asked.length);
+  await kit.wait(30_000);
+  print(size, 'after 42 s asked', asked.length);
+  asked.length = 0;
+  const who = kit.freshTester();
+  await kit.signUp(v, who);
+  await v.settle();
+  await v.snap('2-signed-in');
+  await v.go('/trade');
+  await v.snap('3-markets-signed-in');
+  print(size, 'after signing up asked', asked.length, '; words:', (await words()).slice(0, 500));
+  await v.ctx.close();
+}
