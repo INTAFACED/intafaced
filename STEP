@@ -1,7 +1,15 @@
-await t.snap('home-copy-line');
-await page.getByRole('button', { name: /ten costly minutes/ }).click();
-for (const s of [8, 20]) {
-  await page.waitForTimeout(s*1000);
-  print('--- +' + s, page.url(), (await page.locator('body').innerText()).slice(0, 1200));
-}
-await t.snap('replay-copy');
+await t.go('/home');
+await page.waitForTimeout(4000);
+print('line now:', (await page.getByRole('button', { name: /ten costly minutes|ten minutes/ }).allInnerTexts()));
+await t.ask('costliest ten minutes');
+await page.waitForTimeout(1500);
+print((await page.locator('[role=dialog]').last().innerText()).slice(0, 500));
+await page.keyboard.press('Enter');
+await page.waitForTimeout(8000);
+print(page.url(), (await page.locator('main, body').first().innerText()).slice(0, 500));
+await t.snap('replay-from-search');
+const p = await home('phone');
+await p.page.waitForTimeout(30000);
+print('phone:', (await p.page.locator('body').innerText()).slice(0, 900));
+print('phone line:', await p.page.getByRole('button', { name: /ten costly minutes|ten minutes/ }).allInnerTexts());
+await p.snap('home-copy');
