@@ -1,3 +1,4 @@
+await page.getByRole('button',{name:'Close',exact:true}).last().click(); await page.waitForTimeout(800);
 const buy = async (coin, name, usd) => {
   await t.go('/money');
   await page.getByRole('button', { name: new RegExp(name + '.*Buy', 's') }).first().click();
