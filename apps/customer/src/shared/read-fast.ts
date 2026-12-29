@@ -59,8 +59,7 @@ const byZod =
 
 /** What a type says about a value, before its own checks. Null: this reader doesn't know the type. */
 function typeOf(schema: $ZodType): Read | null {
-  const { traits } = schema._zod,
-    values: ReadonlySet<unknown> | undefined = schema._zod.values,
+  const values: ReadonlySet<unknown> | undefined = schema._zod.values,
     def = defOf(schema);
   if (def.coerce) return null;
   switch (def.type) {
@@ -101,7 +100,7 @@ function typeOf(schema: $ZodType): Read | null {
         const ways = waysBy(options, key);
         // A value that two ways claim is zod's to refuse where the union names its field.
         if (ways && ways.size > 1 && (named === undefined || [...ways.values()].every((of) => of.length === 1)))
-          return (v) => (isObject(v) ? firstOf(ways.get(v[key]), v) : NOT);
+          return (v) => firstOf(ways.get((v as Record<string, unknown> | null | undefined)?.[key]), v);
       }
       if (named !== undefined) return null;
       const ways = options.map(readerOf);
@@ -152,7 +151,6 @@ function waysBy(options: readonly $ZodType[], key: string): Map<unknown, Read[]>
   return ways;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** An object as text brings it, with nothing on it that a list of its names would not show. */
 const isPlain = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && Object.getPrototypeOf(v) === Object.prototype && !Object.getOwnPropertySymbols(v).length;
@@ -201,18 +199,19 @@ function objectOf(shape: Readonly<Record<string, $ZodType>>, catchall: $ZodType 
     fields.push({ key, may, ...fieldOf(shape[key]!) });
   }
   return (v) => {
-    if (!isObject(v)) return NOT;
-    const out: Record<string, unknown> = {};
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return NOT;
+    const from = v as Record<string, unknown>,
+      out: Record<string, unknown> = {};
     for (const { key, may, empty, nil, plain, values, read } of fields) {
-      const is = v[key];
-      if (is === undefined && !(key in v)) {
+      const is = from[key];
+      if (is === undefined && !(key in from)) {
         if (may) continue;
         return NOT;
       }
       if (typeof is === plain || (is === null && nil) || (is === undefined && empty) || values?.has(is)) out[key] = is;
       else if ((out[key] = read(is)) === NOT) return NOT;
     }
-    if (strict) for (const key in v) if (!known.has(key)) return NOT;
+    if (strict) for (const key in from) if (!known.has(key)) return NOT;
     return out;
   };
 }
