@@ -1,5 +1,4 @@
-await t.long('ETH', 2000, { stop: false }); await kit.price('ETH', 2990); await t.close('ETH');
-await t.go('/activity');
+await page.locator(".a-cal .a-day > button").first().waitFor({ timeout: 20000 }).catch(() => print("no days yet")); print(page.url());
 const days = page.locator('.a-cal .a-day > button');
 print('days', await days.count());
 const crosses = () => page.evaluate(() => {
