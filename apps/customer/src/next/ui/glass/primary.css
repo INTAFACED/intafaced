@@ -13,7 +13,7 @@
   inherits: false;
   initial-value: 0;
 }
-/* The desk's last press is of the same material: its side is in its word and along its edge (`desk.css`), never a filled plate. */
+/* Order reviews and directional confirmations use the desk's flat side controls. */
 :is(.glass, .ph)
   :is(button, em):is(
     .press:not(.quiet, em),
@@ -31,8 +31,7 @@
     .hold,
     .hold-it
   ),
-.summit button.primary,
-.summit .orderAction button.cta {
+.summit button.primary:not(.long, .short) {
   --light: 240, 247, 247;
   --main-rim: linear-gradient(
     100deg,

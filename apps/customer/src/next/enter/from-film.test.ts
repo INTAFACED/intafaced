@@ -122,12 +122,12 @@ it('the desk stays the film’s one after a reload, and in this browser for whoe
 });
 
 // A bookmarked workspace opens on the desk, with no order fields, and survives a refresh in this tab.
-it.each(['execution', 'scan', 'portfolio'])('opens the %s workspace from a direct link', (layout) => {
+it.each(['execution', 'scan', 'portfolio', 'pro'])('opens the %s workspace from a direct link', (layout) => {
   const { film, left } = arrive(DESK + '?from=film&layout=' + layout + '&place=positions&symbol=SOL-PERP&size=100');
   expect(left).toEqual([DESK]);
   expect(film?.seat).toMatchObject({ desk: layout, box: 'positions' });
   expect(film?.seat.take()).toBeNull();
   const again = seatAgain();
   expect(again?.desk).toBe(layout);
-  if (layout === 'execution') expect(again?.charts.slice(0, 3).map((c) => c.step)).toEqual(['1m', '15m', '4h']);
+  if (layout === 'execution' || layout === 'pro') expect(again?.charts.slice(0, 3).map((c) => c.step)).toEqual(['1m', '15m', '4h']);
 });

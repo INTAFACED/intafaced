@@ -221,7 +221,7 @@ export class Store {
     if (on === came.on)
       came.steps.forEach((step, i) => {
         const chart = boxes[`chart${i + 1}`];
-        if (chart) boxes[`chart${i + 1}`] = { ...chart, chosen: { step } };
+        if (chart) boxes[`chart${i + 1}`] = { ...chart, chosen: { ...(chart.chosen as object), step } };
       });
     return { tree: id ? show(desk.tree, id) : desk.tree, boxes };
   }
