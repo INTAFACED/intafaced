@@ -1,5 +1,4 @@
 const p = await home('phone'); 
-await p.page.getByRole('button',{name:'Markets',exact:true}).click(); await p.page.waitForTimeout(3000);
-await p.snap('42-markets'); print('dot at Home tab', await p.page.locator('.ph .rooms button > .y-new').count());
-await p.page.getByRole('button',{name:'Home',exact:true}).click(); await p.page.waitForTimeout(2000);
-await p.page.getByRole('button',{name:'Your account'}).click(); await p.page.waitForTimeout(6000); await p.snap('43-account'); print(p.page.url().replace(/^https?:\/\/[^/]+/,''));
+await p.page.goto(p.page.url().replace(/\/[^/]*$/,'/home').replace(/\/trade\/home$/,'/home')); await p.page.waitForTimeout(4000); print(p.page.url().replace(/^https?:\/\/[^/]+/,''));
+await p.page.getByRole('button',{name:'Your account'}).click(); await p.page.waitForTimeout(7000); await p.snap('43-account'); print(p.page.url().replace(/^https?:\/\/[^/]+/,''));
+print(__logs.filter(x=>!/412|401|403/.test(x)).slice(0,5));
