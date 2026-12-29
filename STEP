@@ -1,9 +1,10 @@
-page = t.page;
-const got = [];
-const on = async (r) => { try { if (!/\/api\//.test(r.url())) return; const s = await r.text(); if (/"loss/.test(s)) got.push(new URL(r.url()).pathname + ' ' + (s.match(/.{0,120}"loss.{0,120}/g)||[]).join(' | ')); } catch {} };
-page.on('response', on);
-await page.reload(); await kit.wait(12000);
-page.off('response', on);
-print(got.slice(-3).join('\n'));
-const h = await kit.squash(page.locator('body'));
-print((h.match(/You’ve lost \$\S+/)||['no line'])[0], '|', (h.match(/In the last 24 hours \S+ Bitcoin \S+ \S+ Your trades and other fees \S+/)||[''])[0]);
+t = await open('phone'); page = t.page;
+const d = () => page.getByRole('dialog').last();
+const closeSheet = async () => { const x = page.getByRole('button',{name:'Close this page'}); if (await x.count()) await x.last().tap(); else await page.keyboard.press('Escape'); await kit.wait(1500); };
+const cents = (s) => Math.round(Number(s.replace(/[$,]/g,'')) * 100);
+const run = async (q) => { await page.goto('https://app.local-test.invalid/home'); await kit.wait(5000); const c = page.getByRole('combobox').first(); await c.tap(); await c.fill(q); await kit.wait(1500); await c.press('Enter'); await kit.wait(5000); };
+const sums = async (q) => { const s = await kit.squash(d()); const m = s.match(/All of it (\S+) (\S+) Free to use (\S+) (\S+) Set aside (\S+) (\S+)/); const n = s.match(/Free to use (\S+) (\S+) Set aside (\S+) (\S+)/); if (m) { const [,a0,a1,f0,f1,s0,s1]=m; print(q,'| now',a0,'=',f0,'+',s0,cents(a0)-cents(f0)-cents(s0),'| after',a1,'=',f1,'+',s1,cents(a1)-cents(f1)-cents(s1)); } else print(q, 'FIGURES:', s.slice(-450)); await t.snap('phone-sum-'+q.replace(/\W+/g,'-')); };
+await run('long btc $3000 no stop'); await sums('open btc');
+await d().getByRole('button',{name:/^Hold to/}).first().click({delay:1600}); await kit.wait(7000);
+print(kit.bookLine(await kit.venueBook(user)));
+for (const q of ['close half btc','close btc','long eth $1000 5x no stop']) { await run(q); await sums(q); }
