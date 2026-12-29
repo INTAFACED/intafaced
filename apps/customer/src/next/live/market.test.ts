@@ -196,3 +196,60 @@ describe('a chart whose candles did not come', () => {
     for (const end of [...ends, stopForm, stopDesk]) end();
   });
 });
+
+// Catches: an app that is open all day and keeps the candles, the book and the trades of every market somebody ever looked at.
+describe('fifty markets, one after the other', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('leave only the last few behind, and what somebody still watches stays', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
+    vi.stubGlobal('fetch', () => Promise.resolve(drawn(Date.now())));
+    vi.resetModules();
+    const { best, book, candles, pastPrices, prints, publicState, quote } = await import('./market');
+    const kinds: Record<string, (market: string) => { read(): unknown; watch(tell: () => void): () => void }> = {
+      best,
+      // before the one in front, which stands on it
+      'book beside': (market) => book(market, undefined, true),
+      book: (market) => book(market),
+      candles: (market) => candles(market, '1h'),
+      prints,
+      publicState,
+      quote,
+    };
+    const open = (market: string) => Object.values(kinds).map((of) => of(market));
+    const stay = open('STAY-PERP');
+    const heard = vi.fn();
+    const stops = stay.map((one) => one.watch(heard));
+
+    const seen: [string, ReturnType<typeof open>][] = [];
+    for (let at = 0; at < 50; at += 1) {
+      const market = `M${at}-PERP`;
+      const all = open(market);
+      seen.push([market, all]);
+      const ends = all.map((one) => one.watch(() => undefined));
+      await vi.advanceTimersByTimeAsync(1);
+      for (const end of ends) end();
+      await vi.advanceTimersByTimeAsync(400);
+    }
+
+    expect(open('STAY-PERP').map((one, at) => one === stay[at])).toEqual(stay.map(() => true));
+    expect(candles('STAY-PERP', '1h').read().is).toBe('known');
+    Object.keys(kinds).forEach((kind, at) => {
+      // the newest first: to ask for one that has gone makes it anew, and that takes the place of another
+      const kept = [...seen].reverse().filter(([market, all]) => kinds[kind]!(market) === all[at]);
+      expect(kept.length, kind).toBeGreaterThan(0);
+      expect(kept.length, kind).toBeLessThanOrEqual(20);
+    });
+
+    // a sum over the past asks for many at once, so more of those stay, and they end too
+    const past = pastPrices('M0-PERP 1d');
+    for (let at = 1; at < 100; at += 1) pastPrices(`M${at}-PERP 1d`);
+    expect(pastPrices('M0-PERP 1d')).toBe(past);
+    for (let at = 100; at < 201; at += 1) pastPrices(`M${at}-PERP 1d`);
+    expect(pastPrices('M0-PERP 1d')).not.toBe(past);
+    for (const stop of stops) stop();
+  });
+});

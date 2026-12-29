@@ -43,7 +43,10 @@ export interface Reading<T> {
   up?: true;
 }
 
+/** The reads that somebody watches, or left less than `HANDOVER_MS` ago, and the newest of those that nobody watched yet. */
 const readings = new Map<string, Store<Reading<unknown>>>();
+const unwatched = new Set<string>();
+const MOST_UNWATCHED = 40;
 /** Short handover window so Home <-> Desk and Room <-> Room switches never drop shared live subscriptions 1 -> 0 -> 1. */
 const HANDOVER_MS = 350;
 const handovers = new Set<() => void>();
@@ -180,12 +183,18 @@ export function read<T>(
     clock();
     clock = () => undefined;
     trackedData = undefined;
+    // whoever still holds this one doesn't hold its last answer with it
+    told = readingNow();
+    if (readings.get(key) === store) readings.delete(key);
   };
   const store: Store<Reading<T>> = {
     read: readingNow,
     watch(onChange) {
       const own = () => onChange();
       watchers.add(own);
+      // one that was let go and is watched again is shared again
+      if (!readings.has(key)) readings.set(key, store);
+      if (readings.get(key) === store) unwatched.delete(key);
       watchScope = scopeVersion;
       if (lingerTimer !== null) {
         clearTimeout(lingerTimer);
@@ -222,6 +231,12 @@ export function read<T>(
     },
   };
   readings.set(key, store);
+  unwatched.add(key);
+  for (const oldest of unwatched) {
+    if (unwatched.size <= MOST_UNWATCHED) break;
+    unwatched.delete(oldest);
+    readings.delete(oldest);
+  }
   return store;
 }
 
