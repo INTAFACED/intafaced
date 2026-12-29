@@ -841,9 +841,10 @@ function doubt(entry: Entry) {
 const justStarted = (entry: Entry, now: number): boolean =>
   entry.inFlight && now >= entry.startedAt && now - entry.startedAt < WAKE_COALESCE_MS;
 
-/** Critical authoritative account & live market keys refreshed immediately at 0 ms on wake from sleep. */
-const isCriticalWakeKey = (key: string): boolean =>
-  /^(?:p:|b:|o:|perps-account-summary:|markets|tickers|marks|venue-markets|venue-tickers)/i.test(key);
+/** Slow non-critical background reads (everyMs >= 10s, e.g. history/funding/spaces/notify/transfers) stagger slightly on wake so critical money/price reads and 0 ms taps get full CPU & bandwidth first. */
+const isCriticalWakeEntry = (entry: Entry): boolean =>
+  every(entry, 'everyMs') < 10_000 ||
+  /^(?:p:|b:|o:|perps-account-summary:|markets|tickers|marks|venue-markets|venue-tickers)/i.test(entry.key);
 const WAKE_STAGGER_MS = 350;
 let wakeStaggerTimer: ReturnType<typeof setTimeout> | undefined;
 const wakeDeferred = new Set<Entry>();
@@ -865,7 +866,7 @@ const flushWakeDeferred = () => {
 };
 const wakeRestart = (entry: Entry, now: number, defer: boolean) => {
   if (justStarted(entry, now)) return;
-  if (!defer || isCriticalWakeKey(entry.key)) {
+  if (!defer || isCriticalWakeEntry(entry)) {
     wakeDeferred.delete(entry);
     restart(entry);
     return;
