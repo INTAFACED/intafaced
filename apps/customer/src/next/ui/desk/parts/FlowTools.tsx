@@ -1,6 +1,6 @@
 /** Panels that read the market itself: what waits around the price, and who has been pressing on it. Both draw what the desk's book and trades already bring. */
 import { useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { abs, cmp, div, sign, toPixel } from '../../../base/dec';
+import { abs, cmp, div, mul, sign, toPixel } from '../../../base/dec';
 import { short } from '../../../base/format';
 import type { Dec, Market, Print } from '../../../plug';
 import { useBox } from '../chart';
@@ -406,7 +406,7 @@ function Recent({ m, h, ranked = false }: { m: Market; h: number; ranked?: boole
   );
 }
 
-const spanOf = (v: Dec, peak: Dec) => ({ width: (sign(peak) > 0 ? (100 * toPixel(v)) / toPixel(peak) : 0) + '%' });
+const spanOf = (v: Dec, peak: Dec) => ({ width: (sign(peak) > 0 ? div(mul(v, '100', 'half-up'), peak, 'half-up') : '0') + '%' });
 function Largest({ m, hits, rows }: { m: Market; hits: readonly Hit[]; rows: number }) {
   const trades = useMemo(() => largestOf(hits, rows), [hits, rows]),
     peak = trades[0]?.worth ?? '0';
