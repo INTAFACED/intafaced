@@ -1,4 +1,4 @@
-// Public automated test walk batch: own_22 (D064, D065, D066)
+// Public automated test walk batch: own_27 (D079, D080, D081)
 
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -386,52 +386,85 @@ async function runDay({ id, family, pathGroup, title, coins = [], ownPrices = tr
 }
 
 
-await runDay({"id":"D064","family":"F7-cash-flows","pathGroup":"withdraw-all-then-deposit-all","title":"Withdraw nearly full balance ($9,500) -> settles -> deposit all back -> trade SOL with stop -> close -> exact conservation","coins":["SOL"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D079","family":"F8-stress-markets","pathGroup":"whipsaw-near-miss-then-hit","title":"Whipsaw day: BTC long stop=58000 TP=63000 -> dips to 58100 (must NOT fire) -> rallies to 62800 (must NOT fire) -> drops to 57800 (MUST fire)","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      await tr.out(9500);
-      if (!(await waitWithdrawalDone(owner, 1, 25_000))) checksFailed.push('wd9500_not_done');
-      await tr.back('all');
-      await tr.long('SOL', 900, { stop: 140 });
-      await tr.close('SOL');
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 1 });
+      await tr.long('BTC', 1200, { stop: 58000, target: 63000 });
+      await setPrice('BTC', 58150, 2500);
+      if ((await venuePost('/positions', owner)).length !== 1) checksFailed.push('premature_sl_at_58150');
+      await setPrice('BTC', 62850, 2500);
+      if ((await venuePost('/positions', owner)).length !== 1) checksFailed.push('premature_tp_at_62850');
+      await setPrice('BTC', 57700, 3500);
+      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('actual_sl_57700_missed');
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1 });
       return { checksFailed, reconcile };
     
 });
 
-await runDay({"id":"D065","family":"F7-cash-flows","pathGroup":"safe-money-desktop-day","title":"Set Safe Money $8,000 on laptop Money room -> trade within remaining $2,000 -> close -> withdraw $100 -> reconcile","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+await runDay({"id":"D080","family":"F8-stress-markets","pathGroup":"two-day-carryover-same-account","title":"Two-day carryover on SAME account: Day 1 opens BTC long + ETH limit + withdraws $200 -> overnight sleep & drift -> Day 2 closes half, triggers SL, cancels ETH, withdraws $150","coins":["BTC","ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
 
       const checksFailed = [];
-      const safeMsg = await tr.safe(8000);
-      await tr.long('ETH', 900, { stop: 2850 });
-      await tr.close('ETH');
-      await tr.out(100);
+      // Day 1
+      await tr.long('BTC', 2400, { stop: 57500 });
+      await tr.long('ETH', 900, { limit: 2700, stop: 2550 });
+      await tr.out(200);
       await waitWithdrawalDone(owner, 1, 25_000);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
-      return { notes: { safeMsg: safeMsg.slice(0, 100) }, checksFailed, reconcile };
-    
-});
-
-await runDay({"id":"D066","family":"F7-cash-flows","pathGroup":"withdraw-after-8pct-loss","title":"ETH long + stop -> -8% sharp loss hitting stop -> verify withdrawable dropped by exact loss+fees -> withdraw $100 -> Activity/Money/Home match","coins":["ETH"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
-
-      const checksFailed = [];
-      await tr.long('ETH', 1500, { stop: 2760 });
-      await setPrice('ETH', 2740, 3500);
-      if (!(await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000))) checksFailed.push('8pct_sl_untriggered');
-      const sumAfterLoss = await venuePost('/account-summary', owner);
-      if (toU(sumAfterLoss.withdrawable) >= toU('9950')) checksFailed.push('withdrawable_did_not_drop_after_loss');
-      await tr.out(100);
-      await waitWithdrawalDone(owner, 1, 25_000);
-      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
+      // Overnight sleep + market move
+      await simulateSleep(pg, 3000, async () => { await setPrice('BTC', 61000, 2500); });
+      // Day 2
+      await tr.close('BTC', { half: true });
+      await moveStopUI(pg, 'BTC', '59500');
+      await cancelOrderUI(pg, '2700');
+      await setPrice('BTC', 59100, 3500);
+      await pollUntil(async () => (await venuePost('/positions', owner)).length === 0, 20_000);
+      await tr.out(150);
+      await waitWithdrawalDone(owner, 2, 25_000);
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, expectedWithdrawals: 2 });
       const ui = await checkRoomUI(pg, owner, reconcile.summary);
       return { ui, checksFailed, reconcile };
     
 });
 
-fs.writeFileSync('/tmp/own_22-results.json', JSON.stringify({
-  batch: "own_22",
+await runDay({"id":"D081","family":"F9-combined-chaos","pathGroup":"chaos-lost-tab-sleep-wd","title":"Chaos 1: Lost reply on BTC entry + Tab2 Home verifies + sleep during SL exit + wake + $150 withdrawal","coins":["BTC"],"ownPrices":true,"size":"laptop"}, async ({ tr, pg, owner, track }) => {
+
+      const checksFailed = [];
+      let dropped = 0;
+      const h = async (route) => {
+        const res = await route.fetch();
+        const hist = await venuePost('/order-history', owner);
+        if (hist.some((x) => !x.order.trigger && !x.order.reduceOnly) && dropped === 0) {
+          dropped++;
+          return route.abort('connectionreset');
+        }
+        return route.fulfill({ response: res });
+      };
+      await pg.route('**/api/v1/venue/submit', h);
+      await pg.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
+      await tr.settle();
+      await front.fillTicket(pg, { market: 'BTC-PERP', side: 'long', size: '0.02', stop: '58200' });
+      const act = front.theTrade(pg);
+      if (!(await front.review(act)).sends) throw new Error('review refused');
+      await front.send(act);
+      await kit.wait(2500);
+      await pg.unroute('**/api/v1/venue/submit', h);
+      const tab2 = await tr.ctx.newPage();
+      await tab2.goto(kit.PUBLIC + '/home');
+      await kit.settlePage(tab2);
+      await simulateSleep(tab2, 3000, async () => { await setPrice('BTC', 57800, 3000); });
+      await tab2.close();
+      await pg.reload();
+      await tr.settle();
+      await tr.out(150);
+      await waitWithdrawalDone(owner, 1, 25_000);
+      const reconcile = await reconcileAccount(owner, { flat: true, noOpenOrders: true, maxEntries: 1, expectedWithdrawals: 1 });
+      return { notes: { dropped }, checksFailed, reconcile };
+    
+});
+
+fs.writeFileSync('/tmp/own_27-results.json', JSON.stringify({
+  batch: "own_27",
   sha: kit.here.sha,
   at: new Date().toISOString(),
   results,
 }, null, 2));
-print('BATCH_SUMMARY own_22: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
+print('BATCH_SUMMARY own_27: ' + results.filter((r) => r.ok).length + '/' + results.length + ' passed');
