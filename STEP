@@ -1,0 +1,18 @@
+const coins = ['BTC','ETH','SOL','XRP','DOGE','ADA','AVAX','LINK','LTC','BNB','SUI','APT','ARB','OP','DOT','NEAR','ATOM','UNI','AAVE','TRX','BCH','INJ','TIA','SEI','WLD','HYPE'];
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href);
+await page.waitForTimeout(6000);
+await t.snap('first');
+for (const coin of [...coins, 'BTC']) {
+  await page.evaluate((to) => { history.pushState({}, '', to); dispatchEvent(new PopStateEvent('popstate', { state: {} })); }, `/trade/futures?symbol=${coin}-PERP`);
+  await page.waitForTimeout(1200);
+  print(coin, await page.title(), page.url());
+  if (coin === 'HYPE') await t.snap('last-market');
+}
+await page.waitForTimeout(3000);
+await t.snap('back-at-first');
+await page.context().setOffline(true); await page.waitForTimeout(3000); await page.context().setOffline(false);
+await page.waitForTimeout(6000);
+await t.snap('after-a-break');
+const phone = await home('phone');
+for (const coin of ['BTC','ETH','SOL','BTC']) { await phone.page.goto(new URL(`/coin/${coin}`, page.url()).href); await phone.page.waitForTimeout(3000); }
+await phone.snap('phone-coin');
