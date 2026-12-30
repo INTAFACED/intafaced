@@ -1,3 +1,1 @@
-t = PHT; page = PH; await asks();
-await D().getByRole('button', { name: /^Send back/ }).last().click(tm); await S(1500); await page.getByLabel(/How much/).last().fill('80', tm); await S(800); await b('Look at it once more').click(tm); await S(3500); print((await dlg(1800))[0].slice(100, 800));
-await hold2(/^Hold to/); await watch(30, /(goes out|Stop it|waits|can go)/); await S(3000); print('END ASKS', await asks(), count()); await shot('protect-11'); print((await dlg(1500))[0].slice(0, 700), (await btns()).slice(-14));
+t = PHT; page = PH; print((await dlg(1500))[0].slice(0, 500)); print(await page.locator('input:visible').evaluateAll((e) => e.map((x) => x.placeholder + '|' + x.value)));
