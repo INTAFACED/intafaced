@@ -1,8 +1,11 @@
 const r = third.page;
-await r.evaluate(() => { window.cut = 0; });
-await r.goto(kit.PUBLIC + '/lab');
-await r.waitForTimeout(5000);
-await r.locator('.alone-list .lab-idea').first().click();
+await r.getByRole('button', { name: 'Go on', exact: true }).click();
 await r.waitForTimeout(3000);
-print('WAITING ' + (await r.locator('main.lab').innerText()).replace(/\n+/g, ' | ').slice(0, 1500));
-await third.snap('n-third-run', { type: 'png' });
+print('PRESSED ' + (await r.locator('main.lab').innerText()).replace(/\n+/g, ' | ').slice(0, 500));
+const sub = r.locator('.alone-start button[type=submit]');
+if (await sub.count()) { await sub.click(); await r.waitForTimeout(8000); }
+await r.waitForTimeout(4000);
+print('THEN ' + (await r.locator('.lab-answer').first().innerText()).replace(/\n+/g, ' | '));
+await r.goto(kit.PUBLIC + '/money');
+await r.waitForTimeout(5000);
+print('MONEY ' + (await r.locator('body').innerText()).replace(/\n+/g, ' | ').slice(80, 330));
