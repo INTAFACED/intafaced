@@ -1802,7 +1802,7 @@ const repaired = but((p) => ({
 const dipping = but((p) => ({
   safeMoney: {
     ...worried(p).safeMoney!,
-    checkMove: () => ({ is: 'dip', dipAmount: '50', outsideBefore: '200', outsideAfter: '150', afterLoss: false, holdMs: 650, line: { words: 'That leaves less than your bills.', button: 'Move it to your wallet instead' }, why: null }) as never,
+    checkMove: () => ({ is: 'dip', dipAmount: '50', outsideBefore: '200', outsideAfter: '150', afterLoss: false, holdMs: 650, line: { words: 'That leaves less than your bills.', button: 'Move it to your wallet' }, why: null }) as never,
   },
 }));
 /** What an answer of before says of each kind of order. */
@@ -2632,13 +2632,12 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       }
     }
     // A press that puts the keyboard somewhere did something too.
-    const went = (): boolean => ![b, document.body, null].includes(document.activeElement as HTMLElement) && wordsOf(document.activeElement!) !== says,
+    const from = document.activeElement as HTMLElement,
+      went = (): boolean => ![b, from, document.body, null].includes(document.activeElement as HTMLElement) && wordsOf(document.activeElement!) !== says,
       wait = (ms: number) => changes(() => act(async () => void vi.advanceTimersByTime(ms))),
       // What changes by itself as time goes says nothing about the press.
       later = async (ms: number) => (await wait(ms)) && !(await wait(ms)),
-      pr = await press(b),
-      l1 = !pr && (await later(100)),
-      changed = pr || l1 || (await later(100)) || went() || (!opened.length && !calls.length && ((await later(400)) || went()));
+      changed = (await press(b)) || (await later(100)) || went() || (!opened.length && !calls.length && (await wait(400), went()));
     if (/^\S+ Change stop at /.test(says) && !/price\b/i.test(document.activeElement?.closest('[data-label]')?.getAttribute('data-label') ?? document.activeElement?.getAttribute('aria-label') ?? '')) wrong.push(`“${says}” leaves the keyboard elsewhere`);
     // What comes only through a press is held to the laws of a page as well.
     if (!opened.length && !calls.length) {
@@ -2729,7 +2728,6 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     // One that can be chosen is chosen after its press. The phone's picks for a margin aren't yet: #20302.
     if (chosen === 'false' && !opened.length && !calls.length && b.isConnected && !isAway(b) && chosenOf(b) === 'false' && wordsOf(b) === says && !QUIET.test(says) && !/^Most Most, take out/.test(says))
       wrong.push(`“${says}” was pressed and isn’t chosen, with “${typed()}” in the fields`);
-    if (/Trade with it|Sort by traded|bills|Cancel move|instead/.test(says)) wrong.push(`DBG ${says} press ${pr} l1 ${l1} went ${went()} ${b.isConnected} ${document.activeElement?.outerHTML.slice(0, 120)}`);
     // A plus never says that it takes away, nor a minus that it adds.
     const sign = b.textContent;
     if ((sign === '+' && /\b(Lower|Less|Fewer|Smaller|Down)\b/i.test(says)) || (/^[−–-]$/.test(sign) && /\b(Raise|More|Higher|Bigger|Up)\b/i.test(says))) wrong.push(`“${says}” stands on “${sign}”`);
