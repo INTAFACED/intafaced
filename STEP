@@ -1,6 +1,9 @@
-await page.keyboard.press('Escape');
-await page.getByRole('button', { name: 'Edit exits' }).click(); await page.waitForTimeout(1500);
-await t.snap('exits-open');
 const dlg = page.getByRole('dialog').last();
-print(await dlg.innerText().catch(e => e.message));
-print(await dlg.locator('input,button').evaluateAll(es => es.map(e => `${e.tagName} ${e.getAttribute('aria-label') || e.labels?.[0]?.innerText || e.innerText} =${e.value || ''}`)));
+await dlg.getByLabel('Auto-sell (stop loss)').fill('47000');
+await dlg.getByLabel('Take profit').fill('50000');
+await page.waitForTimeout(1200);
+await t.snap('exits-typed');
+print(await dlg.innerText());
+await dlg.getByRole('button', { name: 'Review exits' }).click(); await page.waitForTimeout(2000);
+await t.snap('exits-review');
+print('---REVIEW', await page.getByRole('dialog').last().innerText());
