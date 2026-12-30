@@ -1,4 +1,4 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button',{name:'Add',exact:true}).tap(); await page.waitForTimeout(2500); await t.draws(3);
-print(await t.snap('add-phone'));
+await page.getByRole('button',{name:/Add \$100 or more to this account/}).tap(); await page.waitForTimeout(2500); await t.draws(3);
 print((await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,700));
+print(await t.snap('begin-phone'));
