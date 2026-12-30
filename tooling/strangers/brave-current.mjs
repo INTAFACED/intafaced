@@ -160,7 +160,7 @@ async function cycle(page) {
   }
   report('Scan Portfolio Execution Pro ms', ms.join(' '), JSON.stringify(await page.evaluate(() => window.scanClick)));
 }
-async function nativeShortcut(page, query) {
+async function nativeShortcut(page, query, newTab = false) {
   assert.ok(!query || ['eth', 'sol'].includes(query));
   await page.bringToFront();
   await page.evaluate(() => {
@@ -205,6 +205,10 @@ async function nativeShortcut(page, query) {
       Start-Sleep -Milliseconds 350
     }
     if (!(Test-BraveForeground)) {exit 3}
+    if (${newTab ? '$true' : '$false'}) {
+      [System.Windows.Forms.SendKeys]::SendWait('^t')
+      exit 0
+    }
     [System.Windows.Forms.SendKeys]::SendWait('^k')
     Start-Sleep -Milliseconds 1200
     if (!(Test-BraveForeground)) {exit 6}
@@ -216,6 +220,10 @@ async function nativeShortcut(page, query) {
   const [status] = await once(ps, 'exit');
   const attempt = { status };
   await wait(1000);
+  if (newTab) {
+    assert.equal(status, 0);
+    return;
+  }
   const result = await page.evaluate(() => ({
     received: window.ctrlSeen,
     focused: document.hasFocus(),
@@ -484,6 +492,87 @@ async function quote(page, price, timeout = 12000) {
     );
 }
 
+async function checkReturn(page, feed) {
+  await load(page);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  await page.evaluate(() => {
+    window.deskVisibility = [];
+    document.addEventListener('visibilitychange', () => window.deskVisibility.push([document.visibilityState, Date.now()]));
+  });
+  const origin = await page.evaluate(() => performance.timeOrigin);
+  const verifyMark = async (price, prior = 0) => {
+    const start = Date.now();
+    while (Date.now() - start < 25000 && !(feed.lastSocket > prior && feed.lastBTC === price)) await wait(50);
+    const socketMs = Date.now() - start;
+    const seen = await quote(page, price, 7000);
+    const correct = feed.lastSocket > prior && feed.lastBTC === price;
+    report('return price', JSON.stringify({ price, prior, socketMs, seen, correct, ms: Date.now() - start, ...feed }));
+    if (!correct || !seen) failures.push('stream and view ' + price);
+  };
+  await mark('60100');
+  await verifyMark('60100');
+  const { interruptTestStream } = await import('./brave-marks.mjs');
+  for (const [n, hiddenPrice, resumePrice, cutPrice, nextPrice] of [
+    [1, '60200', '60300', '60400', '60500'],
+    [2, '59800', '59900', '60100', '60200'],
+  ]) {
+    const before = feed.marks;
+    const open = page.context().pages();
+    await nativeShortcut(page, undefined, true);
+    const added = page
+      .context()
+      .pages()
+      .filter((t) => !open.includes(t));
+    const state = () => page.evaluate(() => [document.visibilityState, document.hasFocus()]);
+    const hidden = await state();
+    report('tab switch', JSON.stringify({ n, hidden, newTabs: added.length }));
+    const start = Date.now();
+    await mark(hiddenPrice);
+    await wait(33000);
+    await mark(resumePrice);
+    await wait(32000);
+    const still = await state();
+    const delta = feed.marks - before;
+    const back = Date.now();
+    await page.bringToFront();
+    const seen = await quote(page, resumePrice);
+    const ms = Date.now() - back;
+    const returned = await state();
+    const transitions = await page.evaluate(() => window.deskVisibility.slice(-2));
+    report('tab return', JSON.stringify({ n, still, returned, delta, ms, seen, transitions, away: back - start }));
+    if (
+      hidden[0] !== 'hidden' ||
+      still[0] !== 'hidden' ||
+      returned[0] !== 'visible' ||
+      !seen ||
+      transitions[0]?.[0] !== 'hidden' ||
+      transitions[1]?.[0] !== 'visible' ||
+      transitions[1]?.[1] - transitions[0]?.[1] < 65000
+    )
+      failures.push('background ' + n);
+    for (const tab of added) await tab.close();
+    await measureSearch(page, n, false);
+    const last = feed.lastSocket;
+    const closed = feed.closed;
+    const connections = await interruptTestStream(() => mark(cutPrice));
+    const at = Date.now();
+    const view = quote(page, cutPrice).then((seen) => ({ seen, ms: Date.now() - at }));
+    await verifyMark(cutPrice, last);
+    report(
+      'recovery',
+      JSON.stringify({ n, connections, last, now: feed.lastSocket, closed: feed.closed - closed, view: await view, ms: Date.now() - at }),
+    );
+    if (!connections || feed.closed <= closed || !(await view).seen) failures.push('line ' + n);
+    await mark(nextPrice);
+    await verifyMark(nextPrice, last);
+    await measureSearch(page, n + 2, false);
+    await chart(page);
+    if (!(await page.evaluate((t) => t === performance.timeOrigin, origin))) failures.push('reload ' + n);
+  }
+  report('return complete', JSON.stringify(feed));
+}
+
 async function session(page, minutes) {
   let errors = 0,
     frames = 0;
@@ -511,6 +600,11 @@ async function session(page, minutes) {
   });
   await timing(page);
   await monitor(page);
+  if (minutes === 'return') {
+    await checkReturn(page, feed);
+    assert.equal(errors, 0);
+    return;
+  }
   const attempt = async (name, fn) => {
     try {
       await fn();
@@ -859,7 +953,8 @@ async function run(test, dimensions) {
           await page.bringToFront();
           assert.ok(parseMoneyUnits((await ask('/balances')).find((b) => b.asset.startsWith('USDC')).free) > 0n);
           if (test === 'soak') {
-            await session(page, 120);
+            if (process.argv[3] === 'return') await session(page, 'return');
+            else await session(page, 120);
             for (const path of ['/positions', '/open-orders', '/order-history']) assert.equal((await ask(path)).length, 0);
             report('zero positions, open orders and order history');
           } else if (test === 'native') {
