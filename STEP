@@ -1,4 +1,6 @@
-const p = await open('phone'); p.page.setDefaultTimeout(5000);
-let d = await p.page.locator('body').innerText(); print(d.split('\n').filter(x=>/nothing was|Other orders|can still trade|Nothing was|press again/i.test(x)));
-print((d.match(/On our own network:[^\n]*/)||[''])[0]);
-await p.page.getByRole('button',{name:'Bring it back to my wallet'}).first().scrollIntoViewIfNeeded(); await p.snap('moved-phone');
+const p = await open('phone'); p.page.setDefaultTimeout(5000); t.page.setDefaultTimeout(5000);
+const msg = async (pg) => (await pg.locator('body').innerText()).split('\n').filter(x=>/nothing was|Other orders|can still trade|Nothing was|also ends|lies in your/i.test(x));
+await p.page.getByRole('button',{name:'Bring it back to my wallet'}).first().click(); await p.page.waitForTimeout(8000); print('PHONE', await msg(p.page)); await p.snap('second-phone');
+const b = t.page.getByRole('button',{name:'Bring it back to my wallet'}).first();
+print('laptop button', await b.count(), await msg(t.page));
+if (await b.count()) { await b.click(); await t.page.waitForTimeout(8000); print('LAPTOP', await msg(t.page)); await b.scrollIntoViewIfNeeded(); await t.snap('second-laptop'); }
