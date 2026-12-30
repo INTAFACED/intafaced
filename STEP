@@ -1,6 +1,4 @@
-globalThis.hold = async (pg) => { const h = pg.getByRole('button',{name:/Hold to/}).last(); const box = await h.boundingBox({timeout:8000}); await pg.mouse.move(box.x+box.width/2, box.y+box.height/2); await pg.mouse.down(); await pg.waitForTimeout(3000); await pg.mouse.up(); };
-globalThis.signs=[];
-await hold(page);
-await page.waitForTimeout(25000);
-print(globalThis.signs);
-await t.snap('a-repeat-on');
+await page.getByRole('button',{name:'Stop',exact:true}).click();
+await page.waitForTimeout(5000);
+await t.snap('a-repeat-stop-ask');
+print(await page.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent && x.getBoundingClientRect().x>1040).map(x=>x.innerText.replace(/\s+/g,' ').trim()).join(' | ')));
