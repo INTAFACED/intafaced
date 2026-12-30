@@ -1,8 +1,0 @@
-await kit.price('BTC', 40000);
-print(await t.long('BTC', 800, { stop: false }));
-print(await t.long('BTC', 4000, { limit: 40000, stop: 38000 }));
-await page.waitForTimeout(8000);
-await t.snap('position-and-orders');
-await kit.price('BTC', 37900);
-await page.waitForTimeout(8000);
-await t.snap('after-the-move');
