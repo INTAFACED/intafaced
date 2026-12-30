@@ -1,5 +1,6 @@
 t = await home('phone'); page=t.page;
 await page.getByRole('button',{name:/Protected money|Protect your money/}).first().click(); await page.waitForTimeout(8000);
-await page.getByRole('button',{name:/A day out of it/}).click(); await page.waitForTimeout(3000); await t.snap('limit');
-let b=await page.locator('body').innerText(); print(b.slice(-900));
-print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-8).join(' | '));
+await page.getByRole('button',{name:/A day out of it/}).click(); await page.waitForTimeout(2000);
+const box = page.locator('input:visible').filter({hasNot: page.locator('x')}); const names = await page.locator('input:visible').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.placeholder||x.labels?.[0]?.innerText||x.type)); print(names);
+await page.locator('input:visible').last().fill('200'); await page.getByRole('button',{name:'Look at it once more'}).click(); await page.waitForTimeout(5000); await t.snap('limit-review');
+let b=await page.locator('body').innerText(); const i=b.lastIndexOf('Protected money'); print(b.slice(i, i+1100));
