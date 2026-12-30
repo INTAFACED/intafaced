@@ -409,6 +409,7 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
         testChain,
         CUSTOMER_ORIGIN: 'http://127.0.0.1:3210',
         CUSTOMER_LOCALHOST_ORIGIN: 'http://localhost:3210',
+        PUBLIC_ORIGIN: stack.LOCAL_STACK_PUBLIC_ORIGIN,
       }).env();
     } finally {
       for (const k of Object.keys(stack)) if (prev[k] === undefined) delete process.env[k];
@@ -425,6 +426,18 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
     undefined,
     'nobody switched the protected account on for the beta',
   );
+  // Catches: the switch opening the contract and nobody having the coins for its fee, or the coins without the contract.
+  const beside = { LOCAL_STACK_PUBLIC_ORIGIN: 'https://beta.intafaced.com' };
+  const keeper = () => ({ rpcUrl: 'http://127.0.0.1:8545', accountKeeper: '0x00000000000000000000000000000000000A11cE' });
+  const kept = ({ PROTOCOL_ACCOUNT_KEEPERS, PROTOCOL_ACCOUNT_KEEPER_PRACTICE }) => [
+    PROTOCOL_ACCOUNT_KEEPERS,
+    PROTOCOL_ACCOUNT_KEEPER_PRACTICE,
+  ];
+  assert.deepEqual(kept(protocolEnv(beside, keeper)), [undefined, undefined]);
+  assert.deepEqual(kept(protocolEnv({ ...beside, LOCAL_STACK_PROTECTED_ACCOUNT: 'on' }, keeper)), [
+    '{"84532":"0x00000000000000000000000000000000000A11cE"}',
+    'on',
+  ]);
   const onChain = protocolEnv({ LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' }, () => ({ rpcUrl: 'http://127.0.0.1:8545' }));
   assert.deepEqual(
     JSON.parse(onChain.PROTOCOL_WALLET_NODE_URLS),
