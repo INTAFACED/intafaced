@@ -1,0 +1,5 @@
+if(kit.readStatus().sha!=='09aeb13a19fc0e24e15c4132304509356f24b511'||new URL(page.url()).origin!==kit.PUBLIC||kit.HOST!=='app.local-test.invalid')throw Error('unexpected build or host');
+const ledger=async()=>{const x=await kit.venueBook(user);print('positions',x.positions.map(p=>[p.symbol,p.side,p.size,p.entryPrice,p.leverageBps]),'orders',x.orders.map(o=>[o.symbol,o.side,o.remaining,o.reduceOnly,o.trigger?.price]));return x};
+const x=await ledger();if(x.positions.length||x.orders.length)throw Error('not flat');
+await page.setViewportSize({width:5120,height:1440});await page.goto(kit.PUBLIC+'/trade/futures?from=film&layout=pro&place=positions');await kit.settlePage(page);await kit.wait(2400);
+print(String(await t.long('BTC',601,{stop:58800,leverage:1})).slice(0,120));await kit.wait(1400);await ledger();
