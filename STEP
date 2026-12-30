@@ -1,6 +1,17 @@
-const names = () => page.evaluate(() => [...document.querySelectorAll('.watch > .tile')].map((e) => ({ name: e.querySelector('.t-top b')?.innerText.split('\n')[0], seen: e.offsetParent !== null })));
-globalThis.x = 1;
-await t.go('/home'); await page.getByRole('tab', { name: 'Markets' }).click(); await page.waitForTimeout(2500);
-const row = page.getByRole('row').filter({ hasText: 'Hyperliquid' }).or(page.locator('li, div').filter({ hasText: /^Hyperliquid\s*HYPE/ })).first();
-await row.hover();
-print(await page.getByRole('button', { name: /follow|yours|watch/i }).evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label') || b.innerText).slice(0, 30)));
+const names = () => page.evaluate(() => [...document.querySelectorAll('.watch > .tile')].map((e) => [e.querySelector('.t-top b')?.innerText.split('\n')[0], e.getClientRects().length > 0]).filter((x) => x[1]).map((x) => x[0]));
+const follow = async (label) => { await t.go('/home'); await page.getByRole('tab', { name: 'Markets' }).click(); await page.waitForTimeout(2000); await page.getByRole('button', { name: label, exact: true }).click(); await page.waitForTimeout(1500); };
+const homeTab = async () => { await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(4000); };
+await follow('Follow HYPE');
+await homeTab();
+print('before Skip', await names());
+await page.evaluate(() => sessionStorage.setItem('intafaced.next.around.at', '0'));
+await page.goto(page.url()); await page.waitForTimeout(6000);
+const skip = page.locator('.ar-hello.on').getByRole('button', { name: 'Skip' });
+print('welcome shown', await skip.isVisible(), await t.snap('welcome'));
+await skip.click(); await page.waitForTimeout(5000);
+if (!new URL(page.url()).pathname.startsWith('/home')) { print('after skip at', new URL(page.url()).pathname); await t.go('/home'); await page.waitForTimeout(4000); }
+print('after Skip', await names(), await t.snap('tiles-after-skip'));
+await page.goto(page.url()); await page.waitForTimeout(8000);
+print('after reload', await names(), await t.snap('tiles-after-reload'));
+await page.waitForTimeout(20000); print('20 s later', await names());
+await page.goto(page.url()); await page.waitForTimeout(8000); print('second reload', await names());
