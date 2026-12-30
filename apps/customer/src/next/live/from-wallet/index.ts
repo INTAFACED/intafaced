@@ -472,6 +472,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       return last.done && Date.now() < g.at + LATE_MS ? item('getting ready', null) : item('unsure', null, ['go on']);
     return over ? item('ended', null, ['drop']) : item('half way', halfWay(g.steps.some((x) => x.done)), ['go on', 'drop']);
   };
+  /** What was gone on with afresh, from its new number to the one it had. */
+  const formerly = new Map<string, string>();
   const items = live(whose, (get): Answer<readonly WalletOrder[]> => {
     const [d, m, open] = [desk(get), mine(get), goings(get), get(busyNow)];
     const own = open.map((g) => itemOfGoing(get, g, has(d) ? d.value : null));
@@ -493,7 +495,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         known.has(b.id.toLowerCase()) || awayHere.has(b.id.toLowerCase()) ? [] : ofBegun(d.value, v.value, b),
       );
     return {
-      value: sorted([...mine_, ...left, ...listed]),
+      value: sorted([...mine_, ...left, ...listed]).map((x) => {
+        const was = formerly.get(x.id.toLowerCase());
+        return was === undefined ? x : { ...x, was };
+      }),
       at: v.at,
       ...(v.late || v.value.late ? { late: true } : {}),
     };
@@ -1392,6 +1397,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         }
         if (left()) return refuse(OTHER);
         const { instead: _, ...clean } = g;
+        formerly.set(g.id.toLowerCase(), instead);
         g = keep(clean);
       }
       for (const [i, one] of g.steps.entries()) {

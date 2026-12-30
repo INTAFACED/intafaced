@@ -456,6 +456,10 @@ test('one that isn’t finished was begun, and once it is put away the way to it
     expect(allows()).toBe(true);
     await show(plugOf(wallet({ items: live([order({ id: 'w' })]) })), face);
     expect(box.textContent).toContain('Ordered');
+    // Gone on with afresh, it has another number, and the page that is open stays with it.
+    await show(plugOf(wallet({ items: live([order({ id: 'new', was: 'w' }), order({ id: 'other', coin: 'BTC' })]) })), face);
+    expect(box.textContent).toContain('Ordered');
+    expect(box.textContent).not.toContain('This isn’t here any more.');
   }
 });
 

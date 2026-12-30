@@ -64,7 +64,7 @@ export function coinIn(plug: Plug, p: Page | undefined): string | null {
     case 'order':
       return of(known(plug.orders.read())?.find((o) => o.id === p.id)?.market);
     case 'fromwallet': {
-      const coin = known(plug.fromWallet?.items.read())?.find((x) => x.id === p.id)?.coin;
+      const coin = known(plug.fromWallet?.items.read())?.find((x) => x.id === p.id || x.was === p.id)?.coin;
       return coin ? (known(plug.daily?.asset(coin).read())?.id ?? null) : null;
     }
     case 'lost':

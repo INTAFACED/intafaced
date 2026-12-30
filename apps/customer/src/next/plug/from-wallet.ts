@@ -132,6 +132,8 @@ export type Stuck = { is: 'money' | 'permission'; has: Dec; needs: Dec } | { is:
 export interface WalletOrder {
   id: string;
   do: WalletWay;
+  /** The number it had until it was gone on with afresh. Whoever still has that one open sees this one. */
+  was?: string;
   side: 'buy' | 'sell';
   coin: string;
   /** All of it, together. */
