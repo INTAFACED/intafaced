@@ -1,6 +1,7 @@
 import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
-import type { PreparedVenueAction } from '@intafaced/venue-contracts';
+import type { PreparedVenueAction, VenueIntentKind } from '@intafaced/venue-contracts';
+import type { Decision } from './by-itself.js';
 
 type Db = Sql | TransactionSql;
 
@@ -9,7 +10,8 @@ export const FUND_PREFIX = 'algo:fund:';
 export const HOME_PREFIX = 'own:move:back:';
 /** An order of theirs that closes what a run left open. It can still arrive for a while, so it has its account like a move. */
 export const CLOSE_PREFIX = 'run-close:';
-/** The permissions of strategies. All of them have one name, so a new one takes the place of whichever stands on the account. */
+/** All permissions of strategies have this one name at the exchange, so a new one takes the place of whichever stands on the account. */
+export const STRATEGY_AGENT = 'strategy';
 const PERMISSION_PREFIX = 'algo:deploy:signals:';
 
 /** A start that was given an account this long ago and went no further is gone, and its process with it. */
@@ -39,7 +41,7 @@ export class AccountInUse extends Error {
   constructor(readonly by: AccountUse | null) {
     super(
       by === null
-        ? 'the run that this money is for is over, so nothing was sent'
+        ? 'the run that this is for is over, so nothing was sent'
         : `the account belongs to a ${by.is} right now, so nothing was sent`,
     );
     this.name = 'AccountInUse';
@@ -99,32 +101,104 @@ export async function aloneWith(tx: TransactionSql, account: AccountBeside): Pro
   await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.signal_run:${accountName(account)}`}, 0))`;
 }
 
+interface Signing {
+  readonly businessKey: string;
+  readonly prepared: PreparedVenueAction;
+}
+
 /**
- * The last question before a move is signed for: asked in the step that stores its signature, so that of two that want the same account only one
- * goes out. Money for a run goes to its own account while it waits for that, money home leaves an account that is nobody's, and what a run left open
- * there is closed under the same rule. What somebody moves by
- * hand is theirs to decide, and counts for the others from its signature on.
+ * Everything that is signed for a run or for what it left, by the beginning of its key. `runs`: only while no other run has the account, or is being
+ * given it. `trades`: that, and the run itself isn't over. `gets`: money for a run, only while it waits for that and nothing else is on its way there.
+ * `nobodys`: money home, or an order that closes what is left, only while the account is nobody's.
  */
-export async function assertMayMove(
+export const OF_A_RUN = {
+  [FUND_PREFIX]: { only: 'gets', runOf: (key: string) => key.split(':').at(-2) },
+  'algo:deploy:': { only: 'trades', runOf: (key: string) => /:([^:]+):approve(?::\d+)?$/.exec(key)?.[1] },
+  'algo:order:': { only: 'runs', runOf: (key: string) => key.split(':')[2] },
+  'algo:liquidate:': { only: 'runs', runOf: (key: string) => key.split(':')[2] },
+  'algo:stop:': { only: 'runs', runOf: (key: string) => key.split(':')[2] },
+  [HOME_PREFIX]: { only: 'nobodys', runOf: () => undefined },
+  [CLOSE_PREFIX]: { only: 'nobodys', runOf: () => undefined },
+} as const satisfies Readonly<
+  Record<string, { readonly only: 'gets' | 'trades' | 'runs' | 'nobodys'; readonly runOf: (key: string) => string | undefined }>
+>;
+
+type Harmless = string | ((signing: Signing, sentBy: Decision | null) => string | null);
+const byHand: Harmless = (_signing, sentBy) => (sentBy === null ? 'its person pressed for just this, or it only closes' : null);
+const ELSEWHERE = 'it is about the main account, and no run has that one';
+/**
+ * Everything else that can be signed, and why it does a run no harm on the account it has. Null: it could, so it isn't signed there. A new kind has to be
+ * written down here before it can be sent at all.
+ */
+export const HARMLESS: Readonly<Record<VenueIntentKind, Harmless>> = {
+  place_order: byHand,
+  place_orders: byHand,
+  amend_order: byHand,
+  replace_order: byHand,
+  move_trigger: byHand,
+  cancel_order: 'it takes back one order by its own name',
+  cancel_orders: 'it takes back orders by their own names',
+  schedule_cancel: byHand,
+  update_leverage: byHand,
+  update_isolated_margin: byHand,
+  set_position_mode: byHand,
+  // The exchange puts a permission in the place of the one with the same name.
+  approve_agent: ({ prepared: { intent } }) =>
+    intent.kind === 'approve_agent' && intent.agentName !== STRATEGY_AGENT ? 'it stands beside the one of a run, under another name' : null,
+  revoke_agent: 'its person takes a permission away, and the run notices',
+  // From its signature on it counts for the others as a move that is on its way.
+  sub_account_transfer: byHand,
+  move_position: byHand,
+  create_sub_account: ELSEWHERE,
+  approve_builder_fee: ELSEWHERE,
+  withdraw: ELSEWHERE,
+  usd_send: ELSEWHERE,
+  market_margin_transfer: ELSEWHERE,
+  spot_perps_transfer: ELSEWHERE,
+  set_account_mode: ELSEWHERE,
+  vault_transfer: ELSEWHERE,
+  staking_transfer: ELSEWHERE,
+  staking_delegate: ELSEWHERE,
+};
+
+const sameAccount = (one: string, other: string): boolean => one.toLowerCase() === other.toLowerCase();
+
+/**
+ * The last question before anything is signed for an account beside the main one: asked in the step that stores the signature, so that of two that want
+ * the same account only one goes out. Whatever is signed for a run goes to its own account and to no other run's; whatever else is signed passes only by
+ * its reason in `HARMLESS`. What nobody wrote down isn't signed.
+ */
+export async function assertMayTouch(
   tx: TransactionSql,
-  {
-    businessKey: key,
-    prepared: { intent, venueId, account: from },
-  }: { readonly businessKey: string; readonly prepared: PreparedVenueAction },
-  at: Date,
+  signing: Signing,
+  { at, sentBy }: { readonly at: Date; readonly sentBy: Decision | null },
 ): Promise<void> {
-  const subAccount = key.startsWith(CLOSE_PREFIX) ? from.subAccount : intent.kind === 'sub_account_transfer' ? intent.subAccount : null;
+  const { businessKey: key, prepared } = signing;
+  const { intent, venueId, account: from } = prepared;
+  const subAccount = 'subAccount' in intent ? intent.subAccount : from.subAccount;
   if (subAccount === null) return;
-  const isFund = key.startsWith(FUND_PREFIX);
-  if (!isFund && !key.startsWith(HOME_PREFIX) && !key.startsWith(CLOSE_PREFIX)) return;
-  // algo:fund:<strategy>:<run>:<n>
-  const ofRun = isFund ? (key.split(':').at(-2) ?? '') : null;
-  // A run of saved orders has its account by other means.
-  if (ofRun !== null && (await tx`SELECT run_id FROM trade.quant_signal_runs WHERE run_id::text = ${ofRun}`).length === 0) return;
+  const ofRun = Object.entries(OF_A_RUN).find(([prefix]) => key.startsWith(prefix))?.[1] ?? null;
+  const reason = HARMLESS[intent.kind];
+  if (ofRun === null && (typeof reason === 'string' ? reason : (reason?.(signing, sentBy) ?? null)) !== null) return;
   const account = { venueId, subAccount };
   await aloneWith(tx, account);
   const uses = (await usesOf(tx, account, at)).filter(({ is, who }) => is !== 'permission' && !(is === 'move' && who === key));
-  const other = uses.find(({ is, who }) => !(is === 'run' && who === ofRun));
+  const run = ofRun?.runOf(key) ?? null;
+  const isOwn = ({ is, who }: AccountUse) => run !== null && ((is === 'run' && who === run) || (is === 'start' && who === `start:${run}`));
+  const others = uses.filter((use) => !isOwn(use));
+  const isEveryone = ofRun?.only === 'nobodys' || ofRun?.only === 'gets';
+  const other = others.find(({ is }) => isEveryone || is !== 'move');
   if (other) throw new AccountInUse(other);
-  if (ofRun !== null && uses.length === 0) throw new AccountInUse(null);
+  if (run === null || (ofRun?.only !== 'gets' && ofRun?.only !== 'trades')) return;
+  // A run of saved orders has its account by other means.
+  const [its] = StandRow.array().parse(
+    await tx`
+      SELECT r.state, r.sub_account FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id) WHERE s.run_id::text = ${run}`,
+  );
+  if (!its) return;
+  const isThere = ofRun.only === 'gets' ? uses.length > 0 : CAN_TRADE.has(its.state);
+  if (!isThere || !sameAccount(its.sub_account, subAccount)) throw new AccountInUse(null);
 }
+const StandRow = z.object({ state: z.string(), sub_account: z.string() });
+/** A run that was stopped can still have something to close. */
+const CAN_TRADE: ReadonlySet<string> = new Set(['signing', 'running', 'unknown', 'stopped']);
