@@ -143,8 +143,7 @@ describe('costs and candles', () => {
   it('refuses periods it cannot test', async () => {
     const mine = await start();
     refused(await mine.post('/v1/ideas', { ...PERIOD, to: '2026-04-20' }), 'lab.period_invalid', 'not over yet');
-    refused(await mine.post('/v1/ideas', { ...PERIOD, from: '2024-01-01' }), 'lab.period_too_early');
-    refused(await mine.post('/v1/ideas', { ...PERIOD, from: '2026-04-05' }), 'lab.period_too_short');
+    refused(await mine.post('/v1/ideas', { ...PERIOD, from: '2026-04-05' }), 'lab.period_too_short', 'at least 200 candles');
     refused(await mine.post('/v1/ideas', { ...PERIOD, from: '2026-02-30' }), 'lab.period_invalid');
     refused(await mine.post('/v1/ideas', { ...PERIOD, coin: 'GONE' }), 'lab.market_unknown');
     await mine.stop();

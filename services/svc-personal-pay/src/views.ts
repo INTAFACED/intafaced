@@ -160,6 +160,7 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
     state,
     final: l.outcome !== null,
     goes: state === 'leaving' ? (back ? 'back' : 'to_collector') : null,
+    arrived: state !== 'unclear' && (l.seen === 'collected' || l.seen === 'returned'),
     amount: toAmount(BigInt(l.units)),
     note: l.note,
     from: personOf(l.owner_now, l.owner_handle, mine),

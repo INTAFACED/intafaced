@@ -108,7 +108,7 @@ export function registerApi(
       head: head && { block: head.number.toString(), time: Number(head.time) },
       countedTo: cursor?.number.toString() ?? null,
       relay: settings.relay ? ('on' as const) : ('off' as const),
-      practice: null,
+      practice: app.practice && { gives: [...app.practice.gives] },
     };
   });
 
@@ -122,6 +122,10 @@ export function registerApi(
   serve(calls.WALLET_PROVE, ({ who, params, input }) =>
     prove(app, { person: who.id, text: params('wallet'), input: { at: input.at, signature: hexOf(input.signature) } }),
   );
+  serve(calls.PRACTICE_MONEY, async ({ who, params }) => {
+    if (app.practice === null) throw new Refusal('onchain_desk.not_practice', 'Test coins are given only on our practice network.');
+    return { given: await app.practice.fill(await ownWallet(app, who.id, params('wallet'))) };
+  });
   serve(calls.QUOTES_CREATE, async ({ who, input }) => quote(app, await own(who, input)));
   serve(calls.ORDERS_DRAFT, async ({ who, input }) => draftOrder(app, await own(who, input)));
   serve(calls.ORDERS_SUBMIT, async ({ who, input }) => submitOrder(app, { ...(await own(who, input)), signature: hexOf(input.signature) }));

@@ -159,6 +159,7 @@ import * as m_trade_rfq_procedures from './trade-rfq-procedures.js';
 import * as m_trade_risk_alerts_procedures from './trade-risk-alerts-procedures.js';
 import * as m_trade_shared_trades_procedures from './trade-shared-trades-procedures.js';
 import * as m_trade_staff_access_procedures from './trade-staff-access-procedures.js';
+import * as m_trade_strategy_runs_procedures from './trade-strategy-runs-procedures.js';
 import * as m_trade_venue_action_procedures from './trade-venue-action-procedures.js';
 import * as m_trade_venue_convert_procedures from './trade-venue-convert-procedures.js';
 import * as m_trade_venue_demo_procedures from './trade-venue-demo-procedures.js';
@@ -1269,6 +1270,18 @@ const part_trade_shared_trades_procedures: readonly ProcedureRecord[] = [
 
 const part_trade_staff_access_procedures: readonly ProcedureRecord[] = [m_trade_staff_access_procedures.TRADE_STAFF_ACCESS_MINE];
 
+const part_trade_strategy_runs_procedures: readonly ProcedureRecord[] = [
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_START,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_LIST,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_GET,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_RESULT,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_STOP,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_LIMITS,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_NOW,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_STOP_ALL,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_BRING_BACK,
+];
+
 const part_trade_venue_action_procedures: readonly ProcedureRecord[] = [
   m_trade_venue_action_procedures.VENUE_ACTION_SETTLE,
   m_trade_venue_action_procedures.VENUE_ACTION_RELEASE,
@@ -1446,6 +1459,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_risk_alerts_procedures,
   ...part_trade_shared_trades_procedures,
   ...part_trade_staff_access_procedures,
+  ...part_trade_strategy_runs_procedures,
   ...part_trade_venue_action_procedures,
   ...part_trade_venue_convert_procedures,
   ...part_trade_venue_demo_procedures,

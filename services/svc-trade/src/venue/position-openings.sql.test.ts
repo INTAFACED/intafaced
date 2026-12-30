@@ -8,9 +8,7 @@ import { createTradeDatabase } from '../trade-database.testkit.js';
 
 let db: TestDatabase;
 beforeAll(async () => {
-  const url = process.env.TEST_DATABASE_URL?.trim();
-  if (!url) throw new Error('TEST_DATABASE_URL is unset. This test does not start Docker.');
-  db = await createTradeDatabase(url);
+  db = await createTradeDatabase();
 });
 afterAll(() => db?.drop());
 

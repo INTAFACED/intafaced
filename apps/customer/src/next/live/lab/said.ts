@@ -56,10 +56,13 @@ const isCode = (code: string | undefined): code is RefusalCode => code !== undef
 
 export const wordsOf = (code: string | undefined): string | null => (isCode(code) ? SAID[code] : null);
 
-/** Why a test that began has no result. The lab gives a fault of its own the code of broken code, and somebody who wrote no code isn't to blame for it. */
-export const failedWords = (code: string | undefined, isTheirCode: boolean): string =>
-  (code === 'lab.code_failed' && !isTheirCode ? null : wordsOf(code)) ??
-  'Something broke on our side while it was tested. It isn’t your idea. The same test would stop here again, so change a number and test that.';
+/** Why a test that began has no result. A code that isn't about the idea is a fault of ours: the lab tests the same again when it is asked, and counts one try. */
+export function failedAs(code: string | undefined): { readonly words: string; readonly ours: boolean } {
+  const words = wordsOf(code);
+  return words
+    ? { words, ours: false }
+    : { words: 'Something broke on our side while it was tested. It isn’t your idea, and it doesn’t count as a try.', ours: true };
+}
 
 export function noOf(failure: Failure): LabNo {
   const { code, problems } = failure;

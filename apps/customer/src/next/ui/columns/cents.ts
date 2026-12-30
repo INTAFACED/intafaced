@@ -3,13 +3,14 @@
  * better than it is, and what something costs never smaller.
  */
 import { abs, add, cmp, isDec, isZero, places, round, sub } from '../../base/dec.ts';
+import { cut } from '../../base/activity-amounts.ts';
 import { noBetter, noLess } from '../../base/dollars.ts';
 import { money } from '../../base/format.ts';
 import { centsTo } from '../../base/total.ts';
 import type { Dec } from '../../plug.ts';
 import { cash } from './kit.tsx';
 
-export { centsTo };
+export { centsTo, cut };
 type Of = Dec | null | undefined;
 export const makes = (of: Of): string => cash(of && noBetter(of), true);
 export const gets = (of: Of): string => cash(of && noBetter(of));
@@ -29,9 +30,6 @@ export const listed = (what: string, x: Dec, plus = false): string =>
 /** Beside what it is now, what it is once this went through. Where only the exchange can say that, such as with orders on the other side, it says so. */
 export const afterwards = (now: Of, after: Of): string => (now != null && after == null ? 'known once done' : cash(after));
 
-/** To the nearest cent; under a dime to more digits, so that a small fee is neither doubled by rounding nor shown as none. */
-export const cut = (v: Dec, least: number): Dec =>
-  round(v, Math.max(least, cmp(abs(v), '0.1') >= 0 ? 2 : cmp(abs(v), '0.001') >= 0 ? 4 : 6), 'half-up');
 /** What was booked: a fee that was paid, what a trade made. Rounded the ordinary way: only what something can still cost is rounded up. */
 export const booked = (of: Of, plus = false, least = 2): string => {
   if (!of || !isDec(of)) return cash(of, plus);

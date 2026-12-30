@@ -41,7 +41,7 @@ import { price, size } from '../format.ts';
 import { lastPress } from '../last-press.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
-import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
+import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
 import { inOurWords } from './our-words.ts';
@@ -61,7 +61,8 @@ import { keys } from '../keys.ts';
 export interface Place {
   id: string;
   title: string;
-  kind: 'room' | 'setting' | 'help';
+  /** `scan`: one the person saved. Its title is their own word for it, so it never comes before a market or an order of the same name. */
+  kind: 'room' | 'setting' | 'help' | 'scan';
   /** What people call it besides its title. Typed whole, any of these is this place, before whatever else has the word in it. */
   called?: readonly string[];
   /** Other words that lead here. */
@@ -433,8 +434,13 @@ function unreadRow(s: Seen, names: Shelf, id = UNREAD): Row {
     `${id}|unread`,
   );
 }
-const placeRow = (s: Seen, p: Place): Row =>
-  row(s, `place:${p.id}`, p.title, p.now?.() ?? '', { is: 'place', place: p }, `place:${p.id}`, p.off ?? null);
+const placeRow = (s: Seen, p: Place): Row => {
+  const id = `place:${p.id}`,
+    note = p.now?.() ?? '';
+  if (p.kind !== 'scan') return row(s, id, p.title, note, { is: 'place', place: p }, id, p.off ?? null);
+  // Under the same id it may have been given another name or other conditions since it was drawn, and then the press doesn't count.
+  return { ...row(s, id, p.title, note, { is: 'place', place: p }, `${id}|${p.title}|${note}`, p.off ?? null), exact: true };
+};
 const wordRow = (s: Seen, w: Word): Row => ({
   ...row(s, `word:${w.word}`, w.word, 'line' in w ? w.line.replace(/\{(\w+)\}/g, (_, b: string) => w.first[b] ?? '…') : w.title, {
     is: 'word',
@@ -447,7 +453,7 @@ const wordRow = (s: Seen, w: Word): Row => ({
 export const COMES_ALONG = 'A new account starts with a copy of this one.';
 const ORDERS =
   /\b(?:buy|sell|long|short|close|flatten|exit|flip|reverse|cancel|stops?|auto-?(?:sell|close)|targets?|limit|alert|withdraw|send|move|leverage)\b/;
-const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help how what' } as const;
+const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help how what', scan: 'scan scans my saved' } as const;
 const GONE = 'Not there any more.';
 
 /** Everything of the box itself that isn't about one thing. */
@@ -465,7 +471,7 @@ function steps(s: Seen): { row: Row; also: string }[] {
   if (undo && (undo.still?.() ?? true)) add('take back revert mistake', 'undo', `Undo ${undo.words}`, '', undo.do);
   if (last) out.push({ row: last, also: 'again repeat last same' });
   // While they look at somebody else's account there is nothing of their own to get ready.
-  if (who?.next && !(plug.borrowed && who.as === 'person')) {
+  if (who?.next && !(plug.borrowed && who.as === 'person') && !(who.next.allows && val(plug.person?.standing.read())?.is === 'frozen')) {
     const next = who.next;
     add('sign in start session connect wallet', 'next', next.words, who.blocked ?? '', { to: 'go', run: () => void next.start() });
   }
@@ -775,6 +781,7 @@ const TITLES = {
   markets: 'Markets',
   do: 'Do',
   go: 'Go to',
+  scans: 'Your scans',
   help: 'Help',
   past: 'Past trades',
 } as const;
@@ -792,6 +799,7 @@ const MOST: Record<Part, number> = {
   markets: 8,
   do: 8,
   go: 7,
+  scans: 8,
   help: 3,
   past: 4,
 };
@@ -808,6 +816,7 @@ const ORDER: readonly Part[] = [
   'markets',
   'do',
   'go',
+  'scans',
   'past',
   'help',
 ];
@@ -956,7 +965,35 @@ function ownTrades(s: Seen, names: Shelf, text: string): Group | null {
     : answer('You have no open trade.', 'no trades', [{ id: 'past', title: 'See what happened', do: room(s, 'activity') }]);
 }
 
+/** "scan btc", "open my scan long eth": who says the word means a scan, whatever else its name could be read as. */
+const SCAN = /^(?:(?:please|open|show|run|see|find|start|me|my|the)\s+)*scans?\s+(?=\S)/i;
+/** "my scans": every one of them. */
+const SCANS = /^(?:(?:please|all|open|show|see|list|me|my|the|saved)\s+)*scans$/i;
+/** The scans a person saved, by the letters of their names. */
+function scansCalled(s: Seen, text: string, atMost: Tier): Hit[] {
+  const q = typedOf(text);
+  return s
+    .places()
+    .flatMap((p): Hit[] => {
+      const f = p.kind === 'scan' ? fits(q, namedOnce(p.title)) : null;
+      return f === null || f > atMost ? [] : [{ part: 'scans', row: placeRow(s, p), tier: f, weight: s.mine.points(`place:${p.id}`) }];
+    })
+    .sort((a, b) => a.tier - b.tier || b.weight - a.weight);
+}
 export function find(s: Seen, words: string): readonly Group[] {
+  const text = words.trim(),
+    asked = text.replace(SCAN, ''),
+    meant = asked === text ? [] : scansCalled(s, asked, NEAR);
+  if (meant.length) return [{ title: TITLES.scans, rows: meant.map((h) => h.row) }];
+  const every = SCANS.test(text) ? s.places().filter((p) => p.kind === 'scan') : [];
+  if (every.length) return [{ title: TITLES.scans, rows: every.map((p) => placeRow(s, p)) }];
+  const found = search(s, words),
+    there = new Set(found.flatMap((g) => g.rows.map((r) => r.id))),
+    // A name can also be a question or several markets, which have the list to themselves. Typed whole, the scan stands there too.
+    left = scansCalled(s, text, EXACT).filter((h) => !there.has(h.row.id));
+  return left.length ? [...found, { title: TITLES.scans, rows: left.map((h) => h.row) }] : found;
+}
+function search(s: Seen, words: string): readonly Group[] {
   const raw = inOurWords(ownMoney(words)),
     text = reads(s, raw),
     names = marketsOf(s.plug),
@@ -1255,7 +1292,7 @@ export function find(s: Seen, words: string): readonly Group[] {
     const f = fits(q, namedOnce(p.title, `${p.also ?? ''} ${PLACES[p.kind]}`, p.called));
     // The page of all of them stands under them, and in their place while there are none.
     const all = p.id === 'activity' && (asWhole || asksLast);
-    if (f !== null || all || wanted(`place:${p.id}`)) hit('go', placeRow(s, p), all ? BEGUN : f);
+    if (f !== null || all || wanted(`place:${p.id}`)) hit(p.kind === 'scan' ? 'scans' : 'go', placeRow(s, p), all ? BEGUN : f);
   }
   // Pasting an address needs one: for the same words, a public account that is ready to look at comes first.
   for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)), x.row.id === 'step:look' ? -1 : 0);
@@ -1279,11 +1316,14 @@ export function find(s: Seen, words: string): readonly Group[] {
   // A line that is no trade but names something else, "sign out" or "stop all agents", is that other thing.
   // Never splice out a refused negated line in favor of a fuzzy-matched action.
   const risk = line?.off && /^(risks?|dangers?)$/.test(typed),
-    lost = !NEGATED.test(typed) && (risk || (line?.off && !(line!.thing as Line).word && !about && !/\d/.test(typed)));
+    // "Top 10 longs" is the whole name of a scan and no trade: it names no market.
+    scan = line?.off && !(line.thing as Line).word && !about && hits.some((h) => h.part === 'scans' && h.tier === -1),
+    lost = scan || (!NEGATED.test(typed) && (risk || (line?.off && !(line!.thing as Line).word && !about && !/\d/.test(typed))));
   // One of our own places that can't be opened now was understood all the same: it says why itself.
   const stands = (r: Row): boolean => !r.off || r.id.startsWith('place:');
   const other = (h: Hit): boolean =>
     (risk && h.part === 'now') ||
+    (h.part === 'scans' && h.tier === -1) ||
     (h.part === 'past' && (asWhole || newest)) ||
     ((h.part === 'do' || h.part === 'go') && stands(h.row) && (h.tier === -1 || h.tier === -2 || (h.tier <= WORDS && typed.includes(' '))));
   const elsewhere = !!lost && hits.some(other);

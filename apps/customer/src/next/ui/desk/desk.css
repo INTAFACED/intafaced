@@ -539,6 +539,9 @@
       inset-inline-start: 0;
     }
   }
+  & .foot > [data-goes='comparison'] {
+    color: var(--text);
+  }
   & .foot > .warn {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1458,6 +1461,11 @@
     background: var(--lift);
     margin-top: 8px;
   }
+  & .inkBoth {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
   & .signOut {
     padding: 5px 10px;
     background: var(--lift);
@@ -1494,6 +1502,11 @@
   }
   & .counts > .primary {
     margin-left: auto;
+  }
+  & .counts > .primary[data-opening] {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   & .review {
     margin-right: 20px;
@@ -1919,6 +1932,10 @@
   }
   & .method > button.active {
     color: var(--accent);
+  }
+  & .keptDraft .minor {
+    margin: 0;
+    padding: 3px 8px;
   }
   & .expires {
     font-size: var(--sm);

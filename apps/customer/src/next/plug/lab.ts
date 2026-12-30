@@ -174,7 +174,10 @@ export interface LabTest {
   readonly madeUp: boolean;
   readonly notAPromise: string;
   readonly state:
-    { readonly is: 'running' } | { readonly is: 'failed'; readonly words: string } | { readonly is: 'done'; readonly result: LabResult };
+    | { readonly is: 'running' }
+    /** `ours`: it broke here and is no try, so the same can be tested again. */
+    | { readonly is: 'failed'; readonly words: string; readonly ours: boolean }
+    | { readonly is: 'done'; readonly result: LabResult };
 }
 /** The days that nobody has looked at. They can be opened once. `spoiled`: another idea has shown some of them since. */
 export interface LabKept {

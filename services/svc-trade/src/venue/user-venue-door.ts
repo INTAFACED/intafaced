@@ -2294,7 +2294,15 @@ export class UserVenueDoor {
     if (requestLane() === 'person') this.lookedAt.set(read.symbol, this.deps.now().getTime());
     const { symbol: _, interval: _interval, ...wish } = read;
     const query = wish.since || wish.openBefore || wish.soFar ? wish : wish.limit;
-    return { ...(await venue.candles(read.symbol, read.interval, query)), test: isTestVenue(venue.venue) };
+    const askedAt = this.deps.now();
+    const answer = await venue.candles(read.symbol, read.interval, query);
+    // The chart uses asOf for its clock. A reply about an earlier window must not move it to the time the reply arrived.
+    const held = wish.soFar && answer.reportedAt && answer.reportedAt < askedAt ? answer.reportedAt : null;
+    return {
+      ...answer,
+      ...(held ? { asOf: held, catchingUp: true as const } : {}),
+      test: isTestVenue(venue.venue),
+    };
   }
 
   /**
@@ -2346,7 +2354,9 @@ export class UserVenueDoor {
 
   async chartCandles(read: { symbol: string; interval: VenueCandleInterval; limit: number; since?: Date; openBefore?: Date }) {
     const { symbol } = await this.resolveListedSymbol(read.symbol);
-    return { ...(await this.marketCandles({ ...read, symbol })), depth: UserVenueDoor.CHART_CANDLE_DEPTH };
+    // Like a signed-in chart, the latest page refreshes by itself. A range (including alerts and the stream) needs every bar.
+    const soFar = !read.since && !read.openBefore;
+    return { ...(await this.marketCandles({ ...read, symbol, soFar })), depth: UserVenueDoor.CHART_CANDLE_DEPTH };
   }
 
   async publicBook(rawSymbol: string, depth: number) {

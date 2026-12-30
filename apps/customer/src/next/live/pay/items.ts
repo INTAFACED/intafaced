@@ -122,7 +122,10 @@ const LINK: Record<Exclude<Link['state'], 'to_sign' | 'leaving'>, PayState> = {
 export function ofLink(l: Link, url: string | null): PayItem | null {
   if (l.state === 'to_sign') return null;
   const mine = l.from.me,
-    state: PayState = l.state === 'leaving' ? (l.goes === 'back' ? 'going back' : 'collecting') : LINK[l.state];
+    back = l.goes === 'back',
+    // In a wallet already: then it is there, and `final` says whether the network could still undo it.
+    state: PayState =
+      l.state !== 'leaving' ? LINK[l.state] : l.arrived ? (back ? 'back' : 'collected') : back ? 'going back' : 'collecting';
   return {
     id: l.id,
     kind: 'link',

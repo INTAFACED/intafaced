@@ -295,9 +295,11 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
 
   /** What a new test changes in what is already on the page. */
   function began(user: string, t: TestReply, coin: string): LabAnswer<LabStarted> {
+    // One that broke on our side runs again under its own number: what was kept of it isn't so any more.
+    over.delete(`${user} ${t.testId}`);
     came(user, t);
     elsewhereCoin.set(t.testId, coin);
-    again(keyOf(user, 'ideas'), keyOf(user, 'tests', t.ideaId), keyOf(user, 'strategies'));
+    again(keyOf(user, 'test', t.testId), keyOf(user, 'ideas'), keyOf(user, 'tests', t.ideaId), keyOf(user, 'strategies'));
     return { ok: true, value: { test: t.testId, idea: t.ideaId, repeated: t.repeated } };
   }
   async function say(user: string, kept: Kept): Promise<LabAnswer<StrategyReply>> {

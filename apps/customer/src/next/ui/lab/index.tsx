@@ -153,7 +153,7 @@ function Answered({ lab }: { lab: Lab }): JSX.Element {
         {t && r ? (
           <Answer test={t} result={r} name={name} />
         ) : t?.state.is === 'failed' ? (
-          <Failed words={t.state.words} lab={lab} />
+          <Failed words={t.state.words} ours={t.state.ours} lab={lab} />
         ) : (
           <Waiting test={t} lab={lab} />
         )}

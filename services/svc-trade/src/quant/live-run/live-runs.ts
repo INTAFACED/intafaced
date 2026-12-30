@@ -82,7 +82,12 @@ export type LiveRunCode =
   | 'quant.strategy_halted'
   | 'quant.halt_unavailable'
   | 'quant.live_test_only'
-  | 'quant.live_fund_refused';
+  | 'quant.live_fund_refused'
+  | 'quant.test_without_real_costs'
+  | 'quant.test_not_named'
+  | 'quant.test_differs'
+  | 'quant.test_unfinished'
+  | 'quant.test_unread';
 
 export class LiveRunError extends Error {
   constructor(
@@ -610,17 +615,32 @@ export class LiveRuns {
       } else {
         const approveKey = liveApproveKey(r.strategyId, r.runId);
         const stored = await this.deps.door.stored(principal, approveKey);
+        const isSignals = Boolean(await this.deps.signals?.store.terms(r));
+        const said = stored?.lastOutcome;
+        // The same permission can't be asked for twice, so a run whose permission was refused would wait for ever.
+        if (isSignals && said?.definite && !said.accepted) {
+          const ended = await this.deps.store.move(r.userId, r.runId, ['signing'], { state: 'abandoned' });
+          if (ended.moved)
+            await this.log(
+              ended.run,
+              'permission_refused',
+              `The exchange did not take your permission: ${said.refusal.detail}. This run is over and sent nothing. Start it again.`,
+            );
+          return { ...this.view(ended.run, null, await this.isTest()), funding: funded.funding };
+        }
         const validUntil =
           stored?.prepared.intent.kind === 'approve_agent' && stored.prepared.intent.validUntil !== null
             ? stored.prepared.intent.validUntil
             : agentValidUntil(r.createdAt, venue.venue.agentValidityMaxMs);
+        // One name for every strategy on an account: the permission of the next one takes the place of the last one's, so they never add up.
+        const agentName = isSignals ? 'strategy' : `algo-${r.runId.slice(0, 8)}`;
         const answer = await this.deps.door.prepare(
           principal,
           {
             owner: r.owner,
             subAccount: r.subAccount,
             signer: { role: 'owner', address: r.owner },
-            intent: { kind: 'approve_agent', agentAddress: r.agentAddress, agentName: `algo-${r.runId.slice(0, 8)}`, validUntil },
+            intent: { kind: 'approve_agent', agentAddress: r.agentAddress, agentName, validUntil },
             actionKey: approveKey,
           },
           { liveRun: true },
@@ -1109,7 +1129,7 @@ export class LiveRuns {
   }
 
   /** Every run of this person as it stands. `closes`: stop them all first, and close what they hold. Null: change nothing. */
-  async all(principal: Principal, stops: { readonly closes: boolean } | null): Promise<readonly RunNow[]> {
+  async all(principal: Principal, stops: { readonly closes: boolean } | null, only?: string): Promise<readonly RunNow[]> {
     const runs = await this.deps.store.listForUser(principal.userId);
     // One that is over is looked at for what may still stand on its account, and there the newest speaks for all before it.
     const seen = new Set<string>();
@@ -1119,7 +1139,8 @@ export class LiveRuns {
       seen.add(r.subAccount);
       return r.state !== 'stopped' || isFirst;
     });
-    return Promise.all(matters.map((r) => this.oneOfAll(principal, r, stops)));
+    const asked = matters.filter((r) => only === undefined || r.runId === only);
+    return Promise.all(asked.map((r) => this.oneOfAll(principal, r, stops)));
   }
 
   private async oneOfAll(principal: Principal, r: LiveRunRecord, stops: { readonly closes: boolean } | null): Promise<RunNow> {

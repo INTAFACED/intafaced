@@ -9,7 +9,7 @@ import { ids } from '../boxes/layout';
 import { Store } from '../boxes/store';
 import { Engine, Shell } from '../core';
 import { Scanner } from './Scanner';
-import { HOUR, rowsOf } from './scanner';
+import { HOUR, rowsOf } from './scanner-rules';
 import {
   matchOf,
   opened,

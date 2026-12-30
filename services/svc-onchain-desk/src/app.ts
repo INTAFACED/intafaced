@@ -2,6 +2,7 @@ import type { Address } from 'viem';
 import type { Chain } from './chain/chain.js';
 import type { OrderBook } from './cow/order-book.js';
 import type { Fee } from './cow/order.js';
+import type { Practice } from './practice.js';
 import type { Sql } from './store/db.js';
 
 /** Our contract for repeated orders, as it says itself. */
@@ -37,5 +38,7 @@ export interface App {
   readonly chain: Chain;
   readonly book: OrderBook;
   readonly settings: Settings;
+  /** Null: a public test network. */
+  readonly practice: Practice | null;
   readonly log: Log;
 }

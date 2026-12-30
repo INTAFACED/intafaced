@@ -148,6 +148,7 @@ export class MemoryDesk {
     });
     this.app = {
       sql,
+      practice: null,
       chain: asked,
       book: partial<OrderBook>(this.book),
       settings: {

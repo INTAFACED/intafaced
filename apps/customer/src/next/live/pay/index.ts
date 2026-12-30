@@ -51,7 +51,7 @@ import type {
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { itemsOf, ofBill, ofLink, ofPayment, ofRepeat, payee, peopleOf, unsignedOf } from './items';
-import { tellBetween } from './whose-payment';
+import { tellBetween, tellLinksAt } from './whose-payment';
 import { addressOfSecret, cameLink, forgetLink, makeSecret, signClaim, urlOf, type Secrets } from './link';
 import { AWAY, refusalOf } from './words';
 
@@ -439,16 +439,19 @@ export function createPay(deps: PayDeps): Pay {
       ends: Date.parse(r.payments.at(-1)!.payment.payBefore),
       times: r.payments.map((p) => Date.parse(p.startsAt)),
     }),
-    link: ({ link: l, toSign }: { link: Link; toSign: ToSign[] }): Made => ({
-      kind: 'links',
-      at: l.code,
-      id: l.id,
-      toSign,
-      amount: l.amount,
-      to: null,
-      note: l.note || null,
-      ends: Date.parse(l.openUntil),
-    }),
+    link: ({ link: l, toSign }: { link: Link; toSign: ToSign[] }): Made => (
+      tellLinksAt(toSign[0]?.typedData.message.to),
+      {
+        kind: 'links',
+        at: l.code,
+        id: l.id,
+        toSign,
+        amount: l.amount,
+        to: null,
+        note: l.note || null,
+        ends: Date.parse(l.openUntil),
+      }
+    ),
   };
   const mapped = <T, R>(r: ApiResult<T>, f: (x: T) => R): ApiResult<R> => (r.ok ? { ok: true, data: f(r.data) } : r);
   /** Makes it. Nothing leaves for it before it is signed. */

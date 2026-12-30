@@ -43,6 +43,7 @@ export type Asked = Told & {
   market?: MarketId;
   symbol?: string;
   /** Where its one press leads. */ page?: readonly [string, Page];
+  /** Where two were compared: the other one. */ also?: readonly [string, Page];
   /** The same for everybody. */ common?: boolean;
   /** What stands small under it, when it isn't the usual words. */ foot?: string;
   /** Its lines come by themselves while the account is being read. */ reads?: true;

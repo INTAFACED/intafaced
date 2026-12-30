@@ -18,7 +18,7 @@ import { chartValue } from '../../../shared/chart-value';
 import { dec, ratio, roundScaled, str, times } from '../../../data/decimal';
 import { utcDay } from '../../../shared/time';
 import { apart, numbersOf } from './numbers';
-import { failedWords } from './said';
+import { failedAs } from './said';
 import type {
   LabDraft,
   LabElsewhere,
@@ -255,12 +255,7 @@ export function testOf(
     },
     madeUp: isPretend(t.data),
     notAPromise: t.notAPromise,
-    state:
-      t.state === 'running'
-        ? { is: 'running' }
-        : result
-          ? { is: 'done', result }
-          : { is: 'failed', words: failedWords(t.failure?.code, of.strategy.signal.kind === 'code') },
+    state: t.state === 'running' ? { is: 'running' } : result ? { is: 'done', result } : { is: 'failed', ...failedAs(t.failure?.code) },
   };
 }
 export const elsewhereOf = (m: MarketsReply): LabElsewhere => ({

@@ -1,0 +1,468 @@
+// @vitest-environment happy-dom
+/** A price of another market asks before it takes the ticket, and each market keeps its one unsent order. TEST figures. */
+import './no-owner-stacks.testkit.ts';
+import { act, useSyncExternalStore, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
+import { cell } from '../../live/cell.ts';
+import type { Account, Draft, Fill, Hold, Known, Market, Order, Plug, Position, Preview, Quote, Who } from '../../plug.ts';
+import type { RunsNow } from '../../plug/runs.ts';
+import { useShell } from './core.tsx';
+import { useHands } from './parts.ts';
+
+/** Which markets have a ticket of their own beside the one of the desk, and how often the desk was arranged anew. */
+const desk = vi.hoisted(() => {
+  const watchers = new Set<() => void>();
+  let now = { beside: [] as string[], arranged: 0 };
+  return {
+    read: () => now,
+    watch: (f: () => void) => (watchers.add(f), () => void watchers.delete(f)),
+    set: (next: Partial<typeof now>) => {
+      now = { ...now, ...next };
+      for (const f of watchers) f();
+    },
+  };
+});
+vi.mock('./parts/Levels', () => ({ AtLevels: () => null, Profile: () => null }));
+vi.mock('./parts/DepthCost', () => ({ DepthCost: () => null }));
+vi.mock('./parts/Snapshot', () => ({ LastWeek: () => null, Snapshot: () => null }));
+vi.mock('./parts/PriceStudy', () => ({ StopHistory: () => null }));
+vi.mock('./parts/Exposure', () => ({ Exposure: () => null }));
+vi.mock('./boxes/Boxes', async () => {
+  const { ticket: Ticket } = await import('./parts/Views');
+  const box = { show: () => {}, w: 300, h: 700, chosen: {}, choose: () => {} };
+  return {
+    Bench: ({ children }: { children: ReactNode }) => <>{children}</>,
+    Bolder: () => null,
+    Desk: () => {
+      const shell = useShell(),
+        hands = useHands(),
+        now = useSyncExternalStore(desk.watch, desk.read);
+      return (
+        <div>
+          <div data-main={shell.market} key={now.arranged}>
+            <Ticket id="ticket" market={shell.market} {...box} />
+          </div>
+          {now.beside.map((id) => (
+            <div key={id} data-beside={id}>
+              <Ticket id={'t' + id} market={id} {...box} />
+            </div>
+          ))}
+          {['BTC', 'ETH'].map((coin) => (
+            <button key={coin} type="button" data-list={coin} onClick={() => shell.go('desk', coin + '-PERP')} />
+          ))}
+          <button type="button" data-press="ETH" onClick={() => hands.press('ETH-PERP', '3050')} />
+          <button type="button" data-press="ETH short" onClick={() => hands.press('ETH-PERP', '3060', 'short')} />
+          <button type="button" data-press="BTC" onClick={() => hands.press('BTC-PERP', '59000')} />
+          <button type="button" data-key="buy ETH" onClick={() => shell.prepare({ action: 'Buy at market', market: 'ETH-PERP' })} />
+        </div>
+      );
+    },
+  };
+});
+vi.mock('./Review', () => ({
+  Review: ({ draft, accepted, refused, close }: { draft: Draft; accepted(d: Draft): void; refused(d: Draft): void; close(): void }) => (
+    <div data-review={JSON.stringify(draft)}>
+      <button type="button" data-exchange="yes" onClick={() => (accepted(draft), close())} />
+      <button type="button" data-exchange="no" onClick={() => (refused(draft), close())} />
+    </div>
+  ),
+}));
+vi.mock('./boxes/DeskBar', () => ({ DeskBar: () => null }));
+vi.mock('./boxes/Rooms', () => ({ Rooms: () => null }));
+vi.mock('./Commands', () => ({ Commands: () => null }));
+vi.mock('./Workspace', () => ({ KeyGuide: () => null, Keys: () => null, DeskKeys: () => null }));
+vi.mock('./after', () => ({ Pulse: () => null, AfterLine: () => null }));
+vi.mock('./Moved', () => ({ LeftToday: () => null }));
+vi.mock('./parts/ActivityNotice', () => ({ ActivityNotice: () => null }));
+vi.mock('../../base/command/use-suggestion.ts', () => ({ useSuggestion: () => null }));
+vi.mock('../glass/wake.ts', () => ({ useWake: () => {} }));
+
+import Desktop from './index.tsx';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(some: Partial<T>): T => some as T;
+const known = <T,>(value: T): Known<T> => ({ is: 'known', at: Date.now(), value });
+const market = (coin: string): Market =>
+  partial<Market>({
+    id: `${coin}-PERP`,
+    base: coin,
+    name: coin,
+    kind: 'perp',
+    open: true,
+    closed: null,
+    group: 'crypto',
+    quote: 'USDC',
+    maxLeverage: 40,
+    minValue: '10',
+    priceStep: () => '1',
+    sizeStep: '0.0001',
+  });
+const MARK: Record<string, string> = { 'BTC-PERP': '60000', 'ETH-PERP': '3000' };
+const answer = partial<Preview>({
+  problems: [],
+  effect: 'opens',
+  size: '1',
+  value: '100',
+  margin: '10',
+  price: '100',
+  slippage: null,
+  worst: '100',
+  fee: '0.1',
+  liquidation: { before: null, after: null },
+  ifStop: '-1',
+  ifTarget: null,
+  before: { equity: '10000', free: '9000', marginUsed: '0' },
+  after: { equity: '10000', free: '8900', marginUsed: '100' },
+});
+const sent = vi.fn();
+let holds = cell<readonly Hold[]>(known([])),
+  positions = cell<readonly Position[]>(known([])),
+  runs = cell<RunsNow | null>(),
+  who = cell<Who>();
+function makePlug(): Plug {
+  const quotes = Object.fromEntries(
+    Object.entries(MARK).map(([id, mark]) => [
+      id,
+      cell<Quote>(known(partial<Quote>({ mark, last: mark, bid: String(+mark - 1), ask: String(+mark + 1) }))),
+    ]),
+  );
+  return partial<Plug>({
+    mode: 'practice',
+    who,
+    markets: cell<readonly Market[]>(known([market('BTC'), market('ETH')])),
+    quotes: cell<Readonly<Record<string, Quote>>>(known({})),
+    account: cell<Account>(known(partial<Account>({ equity: '10000', free: '9000', marginUsed: '0' }))),
+    positions,
+    orders: cell<readonly Order[]>(known([])),
+    holds,
+    fills: cell<readonly Fill[]>(known([])),
+    holdings: cell(known([])),
+    watchlist: { ...cell<readonly string[]>(known([])), set: () => {} },
+    quote: (id: string) => quotes[id]!,
+    book: () => cell(),
+    trades: cell(known([])),
+    runs: partial<NonNullable<Plug['runs']>>({ now: runs }),
+    preview: (() => answer) as Plug['preview'],
+    send: sent,
+  });
+}
+let root: Root;
+const at = (sel: string) => document.querySelector<HTMLElement>(sel);
+const main = () => at('[data-main]')!;
+const turn = () => act(async () => {});
+const click = (el: Element | null | undefined) => act(async () => (el as HTMLElement).click());
+const button = (words: string | RegExp, where: ParentNode = document) =>
+  [...where.querySelectorAll('button')].find((b) =>
+    typeof words === 'string' ? b.textContent === words : words.test(b.textContent ?? ''),
+  );
+const field = (label: string, where: ParentNode = main()) => where.querySelector<HTMLInputElement>(`[data-label="${label}"] input`);
+const type = (label: string, value: string, where: ParentNode = main()) =>
+  act(async () => {
+    const el = field(label, where)!;
+    el.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+const tick = (words: string) => [...main().querySelectorAll('label')].find((l) => l.textContent === words)!.querySelector('input')!;
+const list = (coin: string) => click(at(`[data-list="${coin}"]`));
+const press = (what: string) => click(at(`[data-press="${what}"]`));
+const ask = () => at('dialog[aria-label^="Order is on"]');
+/** Long enough to have read the question. */
+const read = () => act(async () => void vi.advanceTimersByTime(450));
+const side = () => main().querySelector('.side [aria-pressed=true]')!.textContent;
+let plug: Plug;
+const render = (p: Plug) => act(async () => root.render(<Desktop plug={p} version={1} at={{ room: 'desk', market: 'BTC-PERP' }} />));
+/** Something went out in BTC, and its answer came. `orderId`: it was an order. */
+const waits = async (orderId?: string) => {
+  await act(async () =>
+    holds.set(known([partial<Hold>({ market: 'BTC-PERP', since: 1, words: 'Waiting', ...(orderId ? { orderId } : {}) })])),
+  );
+  await act(async () => holds.set(known([])));
+};
+/** A half-written BTC order with a price, a size, a stop and Post only. */
+async function halfWritten() {
+  await click(button('limit', main()));
+  await click(button('Sell / Short', main()));
+  await type('Limit price', '61000');
+  await type('Size', '37');
+  await type('Auto-close price', '62500');
+  await click(tick('Post only'));
+}
+function expectHalfWritten() {
+  expect(main().dataset.main).toBe('BTC-PERP');
+  expect(side()).toBe('Sell / Short');
+  expect(field('Limit price')!.value).toBe('61000');
+  expect(field('Size')!.value).toBe('37');
+  expect(field('Auto-close price')!.value).toBe('62500');
+  expect(tick('Post only').checked).toBe(true);
+}
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  desk.set({ beside: [] });
+  holds = cell<readonly Hold[]>(known([]));
+  positions = cell<readonly Position[]>(known([]));
+  runs = cell<RunsNow | null>(known(partial<RunsNow>({ now: partial<RunsNow['now']>({ id: 'run 1' }) })));
+  who = cell<Who>(known(partial<Who>({ as: 'person', name: 'TEST', blocked: null })));
+  sent.mockClear();
+  localStorage.clear();
+  document.body.innerHTML = '<div id="root"></div>';
+  root = createRoot(document.getElementById('root')!);
+  plug = makePlug();
+  await render(plug);
+  await turn();
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.useRealTimers();
+  expect(sent).not.toHaveBeenCalled();
+});
+
+describe('a price of another market', () => {
+  // Catches: a price pressed in a research group moving the BTC ticket to that market without a word.
+  it('names both markets and the price, and changes nothing until somebody says yes', async () => {
+    await halfWritten();
+    await press('ETH');
+    expectHalfWritten();
+    expect(ask()!.getAttribute('aria-label')).toBe('Order is on BTC');
+    expect(ask()!.textContent).toContain('You pressed ETH at 3,050');
+    expect(ask()!.textContent).toContain('Sell / Short · $37.00 · limit 61,000 · stop 62,500 · post only');
+    expect(document.activeElement?.textContent).toMatch(/^Keep BTC/);
+  });
+
+  // Catches: Escape that takes the price or loses what was typed.
+  it.each(['Escape', 'Keep'])('%s leaves the BTC order exactly as it was', async (way) => {
+    await halfWritten();
+    await press('ETH');
+    if (way === 'Escape') await act(async () => void ask()!.dispatchEvent(new Event('cancel', { cancelable: true })));
+    else await click(button(/^Keep BTC/, ask()!));
+    expect(ask()).toBeNull();
+    expectHalfWritten();
+  });
+
+  // Catches: the size, the side, the stop or Post only of the BTC order in the ETH order, or the BTC order gone afterwards.
+  it('takes only the price along, and the BTC order is there again afterwards', async () => {
+    await halfWritten();
+    await press('ETH');
+    await read();
+    await click(button('Change order to ETH', ask()!));
+    expect(ask()).toBeNull();
+    expect(main().dataset.main).toBe('ETH-PERP');
+    expect(field('Limit price')!.value).toBe('3050');
+    expect(side()).toBe('Buy / Long');
+    expect(field('Size')!.value).not.toBe('37');
+    expect(field('Auto-sell price')!.value).not.toBe('62500');
+    expect(tick('Post only').checked).toBe(false);
+    expect(document.activeElement).toBe(field('Size'));
+    await list('BTC');
+    expectHalfWritten();
+  });
+
+  // Catches: the second press of a double click answering a question that nobody has read.
+  it('doesn’t take an answer in the moment it opens', async () => {
+    await press('ETH');
+    await click(button('Change order to ETH', ask()!));
+    expect(main().dataset.main).toBe('BTC-PERP');
+    expect(ask()).not.toBeNull();
+  });
+
+  it('a price of the ticket’s own market is taken at once', async () => {
+    await press('BTC');
+    expect(ask()).toBeNull();
+    expect(field('Limit price')!.value).toBe('59000');
+  });
+
+  // Catches: the desk's own ticket leaving its market although that group has a ticket of its own.
+  it('goes to that market’s own ticket where the desk has one, and the BTC order stays', async () => {
+    await act(async () => desk.set({ beside: ['ETH-PERP'] }));
+    await halfWritten();
+    await press('ETH');
+    expect(ask()).toBeNull();
+    expectHalfWritten();
+    expect(field('Limit price', at('[data-beside="ETH-PERP"]')!)!.value).toBe('3050');
+  });
+
+  it('says which unsent ETH order the price goes into, and changes only its limit', async () => {
+    await list('ETH');
+    await click(button('limit', main()));
+    await type('Limit price', '2900');
+    await type('Size', '250');
+    await click(tick('Post only'));
+    await list('BTC');
+    await press('ETH');
+    expect(ask()!.textContent).toMatch(/unsent ETH order.*\$250.*post only/i);
+    await read();
+    await click(button('Change order to ETH', ask()!));
+    expect(field('Limit price')!.value).toBe('3050');
+    expect(field('Size')!.value).toBe('250');
+    expect(tick('Post only').checked).toBe(true);
+  });
+});
+
+describe('one unsent order for each market', () => {
+  // Catches: a look at ETH in a list throwing away a half-written BTC order (the map's case 1).
+  it('is there again after a look at another market, and says since when', async () => {
+    await halfWritten();
+    await list('ETH');
+    expect(field('Size')!.value).not.toBe('37');
+    await list('BTC');
+    expectHalfWritten();
+    expect(main().querySelector('.keptDraft')!.textContent).toMatch(/^Unsent order from/);
+    await click(button('Start again', main()));
+    expect(main().querySelector('.keptDraft')).toBeNull();
+    expect(side()).toBe('Buy / Long');
+    await list('ETH');
+    await list('BTC');
+    expect(main().querySelector('.keptDraft')).toBeNull();
+    expect(field('Size')!.value).not.toBe('37');
+  });
+
+  // Catches: the short form of a loss hiding the stop and Post only that came back with it.
+  it('shows every part of it, also where the ticket is its short form', async () => {
+    // Where the ticket asks how much somebody can lose.
+    await act(async () => root.unmount());
+    localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+    root = createRoot(document.getElementById('root')!);
+    await render(makePlug());
+    await halfWritten();
+    await act(async () => void at('[aria-label="Size in"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    await click([...document.querySelectorAll<HTMLElement>('[data-unit-menu] [role=option]')].find((o) => o.textContent === 'Loss'));
+    expect(main().querySelector('form')!.dataset.loss).toBe('simple');
+    await list('ETH');
+    await list('BTC');
+    expect(main().querySelector('form')!.dataset.loss).toBe('details');
+  });
+
+  it('an order nobody touched isn’t kept, so its proposed prices are never old ones', async () => {
+    await list('ETH');
+    await list('BTC');
+    expect(main().querySelector('.keptDraft')).toBeNull();
+  });
+
+  // Catches: another arrangement of the desk losing the order, or an old press on a price or a key done once more over it.
+  it('stays through another arrangement of the desk, and an old press isn’t carried out again', async () => {
+    await press('BTC');
+    await type('Limit price', '58000');
+    await type('Size', '37');
+    // The same desk with its ticket in another place: a new ticket for the same market, and the press on the price is still the last one.
+    await act(async () => desk.set({ arranged: 1 }));
+    expect(field('Limit price')!.value).toBe('58000');
+    expect(field('Size')!.value).toBe('37');
+  });
+
+  // Catches: "Buy at market" for ETH finding an old trigger, stop or share to close in the ETH order.
+  it('a key that names a whole new order for another market starts from nothing there', async () => {
+    await list('ETH');
+    await click(button('limit', main()));
+    await click(button('Sell / Short', main()));
+    await type('Size', '250');
+    await list('BTC');
+    await halfWritten();
+    await click(at('[data-key="buy ETH"]'));
+    expect(side()).toBe('Buy / Long');
+    expect(field('Limit price')).toBeNull();
+    expect(field('Size')!.value).not.toBe('250');
+    await list('BTC');
+    expectHalfWritten();
+  });
+
+  // Catches: an order that may be on its way standing there again as if it had never been sent.
+  it('is gone once an order in that market waits for its answer', async () => {
+    await halfWritten();
+    await list('ETH');
+    await waits('order 1');
+    await list('BTC');
+    expect(field('Size')!.value).not.toBe('37');
+    expect(main().querySelector('.keptDraft')).toBeNull();
+  });
+
+  it('an order that waits for its answer is not kept when the desk leaves it', async () => {
+    await halfWritten();
+    await waits('order 1');
+    await list('ETH');
+    await list('BTC');
+    expect(main().querySelector('.keptDraft')).toBeNull();
+  });
+
+  // Catches: an accepted order offered once more after a look at another market, or one the exchange turned down lost by it.
+  it('is gone once it was accepted, and still there once the exchange said no', async () => {
+    const answer = async (says: 'yes' | 'no') => {
+      await act(async () => main().querySelector('form')!.requestSubmit());
+      await act(async () => vi.waitFor(() => expect(at('[data-review]')).not.toBeNull()));
+      expect(JSON.parse(at('[data-review]')!.dataset.review!)).toMatchObject({ market: 'BTC-PERP', side: 'short', lasts: 'maker only' });
+      await waits('order 1');
+      await click(at(`[data-exchange="${says}"]`));
+      await list('ETH');
+      await list('BTC');
+    };
+    await halfWritten();
+    await answer('no');
+    expectHalfWritten();
+    await answer('yes');
+    expect(main().querySelector('.keptDraft')).toBeNull();
+    expect(field('Size')!.value).not.toBe('37');
+  });
+
+  // Catches: a new leverage or a cancelled order in that market taking the unsent order with it.
+  it('stays when something that is no order went out there', async () => {
+    await halfWritten();
+    await waits();
+    await list('ETH');
+    await waits();
+    await list('BTC');
+    expectHalfWritten();
+  });
+
+  // Catches: "close 50%" of a trade that has gone meant for the next one.
+  it('a share to close is only for the trade it was typed for', async () => {
+    const trade = (openedAt: number) =>
+      partial<Position>({ market: 'BTC-PERP', side: 'long', size: '1', openedAt, guards: [], leverage: '2' });
+    await act(async () => positions.set(known([trade(1)])));
+    await click(tick('Reduce only'));
+    await type('Close', '80');
+    await list('ETH');
+    await list('BTC');
+    expect(field('Close')!.value).toBe('80');
+    await list('ETH');
+    await act(async () => positions.set(known([trade(2)])));
+    await list('BTC');
+    expect(field('Close')).toBeNull();
+    expect(tick('Reduce only').checked).toBe(false);
+    await list('ETH');
+    await list('BTC');
+    expect(field('Close')).toBeNull();
+    expect(tick('Reduce only').checked).toBe(false);
+    // A replacement can also arrive while the same market is still visible.
+    await click(tick('Reduce only'));
+    await type('Close', '60');
+    await act(async () => positions.set(known([trade(3)])));
+    expect(field('Close')).toBeNull();
+    await list('ETH');
+    await list('BTC');
+    expect(tick('Reduce only').checked).toBe(false);
+  });
+
+  // Catches: what was typed on one account standing in the ticket of another, or of a fresh practice run behind the same wallet.
+  it.each([
+    ['practice run', () => runs.set(known(partial<RunsNow>({ now: partial<RunsNow['now']>({ id: 'run 2' }) })))],
+    ['person', () => who.set(known(partial<Who>({ as: 'person', name: 'OTHER TEST', blocked: null })))],
+  ] as const)('another %s finds nothing of it, in the ticket or kept', async (_, change) => {
+    await list('ETH');
+    await type('Size', '250');
+    await list('BTC');
+    await halfWritten();
+    await act(async () => change());
+    await turn();
+    expect(field('Size')!.value).not.toBe('37');
+    expect(side()).toBe('Buy / Long');
+    await list('ETH');
+    expect(field('Size')!.value).not.toBe('250');
+  });
+
+  it('never reaches what the browser stores', async () => {
+    await halfWritten();
+    await list('ETH');
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toMatch(/61000|62500/);
+  });
+});

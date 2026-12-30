@@ -491,11 +491,22 @@ export function Waiting({ test, lab }: { test: LabTest | null; lab: Lab }): JSX.
     </div>
   );
 }
-export const Failed = ({ words, lab }: { words: string; lab: Lab }): JSX.Element => (
+export const Failed = ({ words, ours, lab }: { words: string; ours: boolean; lab: Lab }): JSX.Element => (
   <div className="lab-answer" role="alert">
     <h2>There is no answer.</h2>
     <p>{words}</p>
-    <p>
+    <p className="picks">
+      {ours ? (
+        <button
+          type="button"
+          className="press"
+          disabled={lab.busy !== null}
+          aria-busy={lab.busy !== null}
+          onClick={() => (lab.now?.kind === 'final' ? lab.final() : lab.again({}))}
+        >
+          {lab.busy ? 'Starting the test' : 'Test it again'}
+        </button>
+      ) : null}
       <button type="button" className="press quiet" onClick={() => lab.fresh(lab.now?.words ?? lab.text, lab.now?.idea ?? null)}>
         Change the words
       </button>

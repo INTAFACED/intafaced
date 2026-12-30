@@ -1,0 +1,328 @@
+// @vitest-environment happy-dom
+/** A saved scan opened from the desk's Search. The desk, its boxes, Search, the reader of orders and what is kept are the real ones. TEST figures. */
+import './no-owner-stacks.testkit.ts';
+import { act, useState, type JSX } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { keeper } from '../../live/kept';
+import { createSay, type SayDeps } from '../../live/say/index.ts';
+import type { Account, Known, Live, Market, Plug, Preview, Quote, Who } from '../../plug';
+import { Bench, Desk, useBench } from './boxes/Boxes';
+import { DeskBar } from './boxes/DeskBar';
+import { WHY } from './boxes/Glimpse';
+import { KINDS } from './boxes/kinds';
+import { Commands, useDeskReader } from './Commands';
+import { Engine, Shell } from './core';
+import { settled, STARTS, useScans, type Scan, type ScannerChosen } from './parts/scans';
+
+vi.mock('./parts/index', async () => {
+  const { KINDS } = await import('./boxes/kinds.ts');
+  /** Like the real one: another market is another form. */
+  const Form = (): JSX.Element => {
+    const [size, type] = useState('');
+    return <input aria-label="Size" value={size} onChange={(e) => type(e.target.value)} />;
+  };
+  const View = ({ id, market, chosen }: { id: string; market: string; chosen: ScannerChosen | undefined }): JSX.Element => (
+    <section data-panel={id} data-shows={market} data-scan={chosen?.scan} data-asks={JSON.stringify(chosen?.when)}>
+      {id.startsWith('ticket') ? <Form key={market} /> : <button>{id}</button>}
+    </section>
+  );
+  return {
+    default: Object.entries(KINDS)
+      .filter(([kind]) => kind !== 'strip')
+      .map(([kind, one]) => ({ kind, ...one, first: undefined, view: View })),
+  };
+});
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const partial = <T,>(some: Partial<T>): T => some as T;
+const live = <T,>(value: T): Live<T> => {
+  const now: Known<T> = { is: 'known', value, at: 0 };
+  return { read: () => now, watch: () => () => {} };
+};
+const markets = live(
+  ['BTC', 'ETH', 'SOL', 'LINK'].map((coin) =>
+    partial<Market>({
+      id: `${coin}-PERP`,
+      base: coin,
+      name: null,
+      quote: 'USDC',
+      open: true,
+      closed: null,
+      kind: 'perp',
+      group: 'crypto',
+      maxLeverage: 20,
+      sizeStep: '0.001',
+      priceStep: () => '0.01',
+      minValue: '10',
+    }),
+  ),
+);
+const quotes = live(
+  Object.fromEntries(
+    markets.read().is === 'known'
+      ? ['BTC', 'ETH', 'SOL', 'LINK'].map((c) => [`${c}-PERP`, partial<Quote>({ mark: '100', volume24h: '9000' })])
+      : [],
+  ),
+);
+/** Who is signed in on this page. */
+let user = 'ann';
+const changed = new Set<() => void>(),
+  scope = { read: () => user, watch: (f: () => void) => (changed.add(f), () => void changed.delete(f)) };
+const people = Object.fromEntries(['ann', 'bob'].map((name) => [name, live<Who>({ as: 'person', name, blocked: null }).read()]));
+const switchTo = (next: string) =>
+  act(async () => {
+    user = next;
+    for (const f of Array.from(changed)) f();
+  });
+const plugOf = (): Plug =>
+  partial<Plug>({
+    mode: 'test',
+    who: { read: () => people[user]!, watch: scope.watch },
+    markets,
+    quotes,
+    quote: () => live(partial<Quote>({ mark: '100' })),
+    book: () => live({ bids: [], asks: [] }),
+    watchlist: { ...live([]), set: () => {} },
+    account: live(partial<Account>({ equity: '10000', free: '10000' })),
+    positions: live([]),
+    orders: live([]),
+    dangers: live([]),
+    holdings: live([]),
+    trades: live([]),
+    holds: live([]),
+    events: live([]),
+    candles: () => ({ ...live([]), older: async () => false }),
+    preview: () => partial<Preview>({ price: '100', problems: [] }),
+    say: createSay({
+      markets,
+      quotes,
+      account: live({ equity: '10000', free: '10000' }),
+      positions: live([]),
+      orders: live([]),
+      holdings: live([]),
+      watchlist: live([]),
+      setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+      lastRisk: () => null,
+    } as SayDeps),
+    kept: keeper(scope) as never,
+  });
+
+let root: Root | undefined,
+  bench: ReturnType<typeof useBench>,
+  told: string[] = [],
+  went: string[] = [],
+  look: (text: string | null) => void = () => {};
+/** The scans as the panels of this page know them. */
+let known: readonly Scan[] = [];
+const Hold = (): null => ((bench = useBench()), (known = useScans().scans), null);
+const Search = ({ text }: { text: string }) => <Commands initial={text} {...useDeskReader()} />;
+function Page({ plug }: { plug: Plug }): JSX.Element {
+  const [market, turn] = useState('BTC-PERP'),
+    [text, open] = useState<string | null>(null);
+  look = open;
+  const go = (page: string, id?: string): void => {
+    went.push(`${page} ${id}`);
+    if (id) turn(id);
+  };
+  const shell = {
+    page: 'desk',
+    market,
+    popup: (next: unknown) => next === null && open(null),
+    go,
+    review: () => went.push('review'),
+    tell: (words: string) => told.push(words),
+  };
+  return (
+    <Engine.Provider value={plug}>
+      <Shell.Provider value={shell as never}>
+        <Bench>
+          <Hold />
+          <DeskBar />
+          <Desk />
+          {text !== null && <Search key={text} text={text} />}
+        </Bench>
+      </Shell.Provider>
+    </Engine.Provider>
+  );
+}
+const KEY = (who: string) => `intafaced.next.${who}.desk:scans`;
+const save = (who: string, ...all: Scan[]) => localStorage.setItem(KEY(who), JSON.stringify(all));
+const scan = (id: string, name: string, set: ScannerChosen = {}): Scan => ({ id, name, set: settled(set) });
+const breakout = STARTS[0].set;
+
+const panels = (kind: string) => [...document.querySelectorAll<HTMLElement>(`[data-panel^="${kind}"]`)];
+const rows = () => [...document.querySelectorAll<HTMLElement>('[role=option]')];
+const said = () =>
+  rows().map((r) => r.querySelector('.k-title')?.textContent + (r.querySelector('.k-end')?.textContent === 'Scan' ? ' [scan]' : ''));
+const field = () => document.querySelector<HTMLInputElement>('input[role=combobox]')!;
+const asks = (text: string) => act(async () => look(text));
+/** A frame for the desk to put the cursor into the panel. */
+const settle = () => act(async () => void (await new Promise(requestAnimationFrame)));
+const enter = async () => {
+  await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+  await settle();
+};
+
+beforeEach(async () => {
+  vi.stubGlobal('reportError', (e: unknown) => {
+    throw e;
+  });
+  localStorage.clear();
+  [user, told, went] = ['ann', [], []];
+  Object.defineProperty(HTMLElement.prototype, 'hidePopover', { value() {}, configurable: true });
+  HTMLElement.prototype.scrollIntoView ??= () => {};
+  vi.spyOn(window, 'matchMedia').mockImplementation(() =>
+    partial<MediaQueryList>({ matches: true, addEventListener() {}, removeEventListener() {} }),
+  );
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(2400);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(1200);
+  document.body.innerHTML = '<div id="root"></div>';
+  root = createRoot(document.getElementById('root')!);
+  await act(async () => root!.render(<Page plug={plugOf()} />));
+});
+afterEach(async () => {
+  await act(async () => root!.unmount());
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+// Catches: a scan opened from Search that takes the market, the size or the group of a half-written order away, or leaves the cursor in the order's field.
+it('opens by key and by press, with the cursor in the scanner and the order as it was typed', async () => {
+  save('ann', scan('1', 'Morning Breakouts', breakout), scan('2', 'Top 10 longs', { sort: 'funding' }));
+  const size = panels('ticket')[0]!.querySelector('input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(size, '37');
+    size.dispatchEvent(new Event('input', { bubbles: true }));
+    size.focus();
+  });
+  const links = bench.store.read().desks.links,
+    still = () => {
+      expect([size.isConnected, size.value, panels('ticket')[0]!.dataset['shows'], went]).toEqual([true, '37', 'BTC-PERP', []]);
+      expect(bench.store.read().desks.links).toEqual(links);
+    };
+  await asks('morning');
+  expect(said()[0]).toBe('Morning Breakouts [scan]');
+  await enter();
+  const [panel] = panels('scanner');
+  expect(panels('scanner')).toHaveLength(1);
+  expect(panel!.dataset['scan']).toBe('1');
+  expect(field()).toBeNull();
+  expect(panel!.contains(document.activeElement)).toBe(true);
+  still();
+
+  // Its name reads like an order without a market. It is no order.
+  await asks('top 10 longs');
+  await act(async () => rows()[0]!.click());
+  await settle();
+  expect(panels('scanner').map((one) => one.dataset['scan'])).toEqual(['2']);
+  expect(panels('scanner')[0]!.contains(document.activeElement)).toBe(true);
+  still();
+});
+
+// Catches: Enter on a coin's name or on an order that opens a scan called the same, or a scan of that name that Search never shows.
+it('a scan called like a coin or an order comes after it, and stands alone when it is asked for as a scan', async () => {
+  save('ann', scan('1', 'BTC'), scan('2', 'Long ETH $500'), scan('3', 'BTC and ETH'), scan('4', 'Funding'), scan('5', 'Desks'));
+  for (const name of ['BTC', 'Long ETH $500', 'BTC and ETH', 'Desks']) {
+    await asks(name.toLowerCase());
+    expect(said()[0], name).not.toContain('[scan]');
+    expect(said(), name).toContain(`${name} [scan]`);
+    await asks(`scan ${name.toLowerCase()}`);
+    expect(said()[0], name).toBe(`${name} [scan]`);
+    expect(
+      said().every((one) => one.endsWith('[scan]')),
+      name,
+    ).toBe(true);
+  }
+  // More of them than one part of the list holds: none is left out without a word.
+  save('ann', ...Array.from({ length: 12 }, (_, i) => scan(`${i}`, `Scan ${i}`)));
+  await asks('my scans');
+  expect(said()).toHaveLength(12);
+});
+
+// Catches: two scans of one name that look the same, so that a person opens the wrong conditions.
+it('two scans of one name say first what tells them apart', async () => {
+  const other = { ...breakout, when: breakout.when.map((one) => (one.of === 'range' ? { ...one, than: 75 } : one)) };
+  save('ann', scan('1', 'Morning', breakout), scan('2', 'morning', other), scan('3', 'Morning', breakout));
+  await asks('scan morning');
+  const notes = rows().map((r) => r.querySelector('.k-note')!.textContent!);
+  expect(notes).toHaveLength(2);
+  expect(notes.map((one) => one.split(' · ')[0])).toEqual(['24h range ≥90%', '24h range ≥75%']);
+  await act(async () => rows()[1]!.click());
+  expect(panels('scanner')[0]!.dataset['asks']).toContain('"than":75');
+  // Another tab saved them after this page had read its scans, and the scanner's own list has to know the one that is open now.
+  expect(known.map((one) => one.id)).toContain('2');
+});
+
+// Catches: the scans of whoever was signed in before, shown or opened for the next person on this page.
+it('after another person signs in, nothing of the one before is shown or opened', async () => {
+  save('ann', scan('1', 'Anns secret'));
+  save('bob', scan('9', 'Bobs own'));
+  await asks('anns');
+  expect(said()).toEqual(['Anns secret [scan]']);
+  await switchTo('bob');
+  expect(
+    rows()
+      .map((r) => r.textContent)
+      .join(),
+  ).not.toContain('Anns');
+  await enter();
+  expect(panels('scanner').filter((one) => one.dataset['scan'])).toEqual([]);
+  await act(async () => look(null));
+  await asks('scan');
+  expect(said()).toContain('Bobs own [scan]');
+  expect(document.body.textContent).not.toContain('Anns');
+});
+
+// Catches: a scan that another tab removed or changed since Search drew it, opened with what it was.
+it('a scan that another tab removed or changed isn’t opened as it was', async () => {
+  save('ann', scan('1', 'Morning', breakout));
+  await asks('morning');
+  save('ann', scan('1', 'Morning', { ...breakout, when: [] }));
+  await enter();
+  expect(panels('scanner').some((one) => one.dataset['scan'])).toBe(false);
+  expect(document.querySelector('.commandFoot [role=status]')!.textContent).toContain('just changed');
+  save('ann');
+  await enter();
+  expect(panels('scanner').some((one) => one.dataset['scan'])).toBe(false);
+  expect(document.querySelector('.commandFoot [role=status]')!.textContent).toContain('isn’t there any more');
+});
+
+// Catches: asking to link panels selecting LINK, or asking for an unspecified widget adding an arbitrary box.
+it('keeps panel help separate from markets and adds only the requested panel', async () => {
+  const add = vi.spyOn(document.querySelector<HTMLButtonElement>('[data-add]')!, 'click'),
+    desk = bench.store.read().desk,
+    size = panels('ticket')[0]!.querySelector('input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(size, '123');
+    size.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  for (const text of ['widget', 'add widget', 'panel', 'add a panel']) {
+    await asks(text);
+    expect(said()[0], text).toBe('Add a panel');
+  }
+  await enter();
+  await vi.waitFor(() => expect(add).toHaveBeenCalledOnce());
+  for (const text of ['link panels', 'link widgets']) {
+    await asks(text);
+    expect(said()[0], text).toBe('Link panels');
+    expect(rows()[0]?.textContent).toContain('same group number');
+    await enter();
+    expect(told.at(-1)).toContain('Group 1');
+  }
+  expect(bench.store.read().desk).toBe(desk);
+  for (const coin of ['BTC', 'LINK']) {
+    await asks(coin.toLowerCase());
+    expect(rows()[0]?.dataset['is']).toBe('market');
+    expect(said()[0]).toContain(coin);
+    if (coin === 'LINK') expect(said()).toContain('Link panels');
+  }
+  await asks('add depth');
+  expect(said()[0]).toBe('Add Depth');
+  await enter();
+  expect(panels('depth')).toHaveLength(1);
+  expect([size.isConnected, size.value, panels('ticket')[0]!.dataset['shows']]).toEqual([true, '123', 'BTC-PERP']);
+  expect(went).toEqual([]);
+  expect(Object.keys(WHY).sort()).toEqual(Object.keys(KINDS).sort());
+  for (const note of Object.values(WHY)) expect(note.trim()).not.toBe('');
+});

@@ -537,7 +537,12 @@ export class Command {
         if (was.gone) return was;
         same = false;
         this.changed.set(was.id, now);
-        return { ...was, gone: true };
+        // The scan may be of whoever was signed in a moment ago, and its name is their own word.
+        return {
+          ...was,
+          gone: true,
+          ...(was.thing.is === 'place' && was.thing.place.kind === 'scan' ? { title: 'Saved scan', note: '' } : {}),
+        };
       }
       const other = turnedInto(was, r);
       if (

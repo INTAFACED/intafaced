@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** Orders from somebody's own wallet: nobody signs something else than they read, nothing goes out twice whatever becomes of an answer, and what waits is told as it is. */
-import { EXAMPLES, type OrderView, type Step, type WalletView } from '@intafaced/onchain-desk-contract';
+import { EXAMPLES, ONCHAIN_DESK_PROCEDURES, type OrderView, type Step, type WalletView } from '@intafaced/onchain-desk-contract';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
@@ -89,6 +89,15 @@ function draftOf(body: Record<string, unknown>) {
     steps: [approve(body['sellToken'] as string, desk.contracts.vaultRelayer, BigInt(order['sellAmount'] as string))],
   };
 }
+/** Whether the service would read what is sent, by its own record of that call. It refuses an empty `{}` where a call takes nothing. */
+const taken = (path: string, body: unknown): boolean =>
+  ONCHAIN_DESK_PROCEDURES.some(
+    (one) =>
+      one.transport === 'http' &&
+      one.method === 'POST' &&
+      new RegExp(`^${one.path.replace(/:\w+/g, '[^/]+')}$`).test(path) &&
+      one.input.safeParse(body).success,
+  );
 type Call = { method: string; path: string; body: Record<string, unknown> };
 /** The service, the network and the wallet, each of which can lose an answer. */
 function stand(
@@ -161,6 +170,7 @@ function stand(
         scopedRest: async <T>(_module: string, path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
           const call = { method: opts.method ?? 'GET', path, body: (opts.body ?? {}) as Record<string, unknown> };
           calls.push(call);
+          if (call.method === 'POST') expect(taken(path, opts.body), `${path} takes what is sent`).toBe(true);
           return (answer(call, calls.filter((c) => c.path === path).length) ?? usual(call)) as ApiResult<T>;
         },
       }),
@@ -242,6 +252,40 @@ describe('before anybody signs', () => {
     expect(s.calls.at(-1)?.body).toMatchObject({ atLeast: '0.832504' });
   });
   // Catches: an order that can’t be paid, and a network fee spent on it.
+  // Catches: "Body: Invalid input: expected undefined, received object" under the first press, so nobody could show that a wallet is theirs (seen on a walk).
+  it('proves the wallet and fetches practice coins with calls the service can read', async () => {
+    const s = stand({
+      answer: ({ path }) =>
+        path.endsWith('/proof')
+          ? {
+              ok: true,
+              data: {
+                at: 1,
+                typedData: {
+                  domain: { name: 'TEST', version: '1', chainId: desk.chainId },
+                  types: { Mine: [] },
+                  primaryType: 'Mine',
+                  message: { wallet: ME },
+                },
+              },
+            }
+          : path.endsWith('/prove') || path.endsWith('/practice-money')
+            ? {
+                ok: false,
+                reason: 'error',
+                status: 400,
+                code: 'onchain_desk.input_invalid',
+                message: 'Body: Invalid input: expected undefined',
+              }
+            : null,
+    });
+    await s.it.prove();
+    expect(await s.it.gift()).toMatchObject({ words: expect.not.stringContaining('Invalid') });
+    expect(s.calls.filter((c) => c.method === 'POST').map((c) => c.path.split('/').at(-1))).toEqual(
+      expect.arrayContaining(['proof', 'practice-money']),
+    );
+  });
+
   it('orders nothing without a proven wallet, without enough of it, or without anything to pay the network with', async () => {
     const s = stand();
     s.linked.set({ wallets: [] });

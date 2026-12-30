@@ -1,7 +1,8 @@
 /** What each payment between people was, by its transaction, so that the list of what moved can say a name where the network only knows an address. */
 import type { Link, Overview, Payment } from '@intafaced/personal-pay-contract';
 import { cell } from '../cell';
-import { YOUR_LINK, type Between } from '../money/moved';
+import { YOUR_LINK } from '../../base/pay-said';
+import type { Between } from '../money/moved';
 import { userId } from '../services';
 import { derive } from '../store';
 
@@ -29,7 +30,33 @@ export function tellBetween(user: string, o: Overview): void {
     before = 'value' in was && was.value.user === user ? was.value.by : NONE;
   read.set({ is: 'known', value: { user, by: { ...before, ...betweenOf(o) } }, at: 0 });
 }
+/**
+ * The contract that holds the money of every link, as the service names it when one is made or opened. It is the same for everybody and says nothing
+ * about anybody, so it stays in this browser: a link that is collected says a transaction that isn't in its maker's own list.
+ */
+const LINKS_AT = 'intafaced.next.links-at';
+const linksAt = cell<string | null>({ is: 'known', value: stands(), at: 0 });
+function stands(): string | null {
+  try {
+    const at = localStorage.getItem(LINKS_AT);
+    return at && /^0x[0-9a-f]{40}$/.test(at) ? at : null;
+  } catch {
+    return null;
+  }
+}
+export function tellLinksAt(address: string | undefined): void {
+  const at = address?.toLowerCase();
+  if (!at || !/^0x[0-9a-f]{40}$/.test(at) || stands() === at) return;
+  linksAt.set({ is: 'known', value: at, at: 0 });
+  try {
+    localStorage.setItem(LINKS_AT, at);
+  } catch {
+    // Known for as long as the page is open.
+  }
+}
 export const between = derive((get): Between => {
-  const now = get(read);
-  return 'value' in now && now.value.user === get(userId) ? now.value.by : NONE;
+  const now = get(read),
+    links = get(linksAt),
+    by = 'value' in now && now.value.user === get(userId) ? now.value.by : NONE;
+  return 'value' in links && links.value ? { ...by, [links.value]: YOUR_LINK } : by;
 });

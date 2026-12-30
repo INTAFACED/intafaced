@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { comparison, hoursOf, readings } from './market-context';
-import { HOUR } from './scanner';
+import { HOUR } from './scanner-rules';
 const bars = Array.from({ length: 26 }, (_, i) => ({ t: i * HOUR, o: 100 + i, h: 101 + i, l: 100 + i, c: 101 + i, v: 2 }));
 
 // The live candle can reverse. The last close and trend readings must remain unchanged until the next boundary.

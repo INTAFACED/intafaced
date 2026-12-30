@@ -20,7 +20,22 @@ import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, rangeOf, spanOf, stamp, dayWord, timeWord, type Moment, type Span } from '../sheet/moment.ts';
 import { ifEach, readNow, uncountedWords, useAhead } from '../sheet/rows.ts';
-import { besideOf, FOOT, GAP, TOP, drawLeft, drawRight, even, gutOf, pen, scaleOf, wrapped, type Mark, type Scale } from './hero-ink.ts';
+import {
+  besideOf,
+  FOOT,
+  GAP,
+  TOP,
+  drawLeft,
+  drawRight,
+  even,
+  exposureOf,
+  gutOf,
+  pen,
+  scaleOf,
+  wrapped,
+  type Mark,
+  type Scale,
+} from './hero-ink.ts';
 import type { Bend } from './gains.ts';
 import { useLean } from './lean.ts';
 import { Lens } from './parts.tsx';
@@ -254,19 +269,19 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       { plug, only, on: sure, now: m.is === 'if' },
       [base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
       (n) => {
-        const stops = [...n.positions.values()]
-            .filter((p) => !only || only.markets.includes(p.market))
-            .flatMap((p) =>
-              (
-                [
-                  [p.stop, false],
-                  [p.target, true],
-                ] as const
-              ).flatMap(([e, good]) => {
-                const v = e ? toPixel(e.trigger) / toPixel(p.mark) - 1 : 9;
-                return Math.abs(v) <= REACH ? [{ move: v, good }] : [];
-              }),
-            ),
+        const positions = [...n.positions.values()].filter((p) => !only || only.markets.includes(p.market)),
+          coins = [...n.coins.values()].some((c) => (!only || c.asset === only.symbol) && sign(c.amount) !== 0),
+          stops = positions.flatMap((p) =>
+            (
+              [
+                [p.stop, false],
+                [p.target, true],
+              ] as const
+            ).flatMap(([e, good]) => {
+              const v = e ? toPixel(e.trigger) / toPixel(p.mark) - 1 : 9;
+              return Math.abs(v) <= REACH ? [{ move: v, good }] : [];
+            }),
+          ),
           // A coin that is owned bends it where its stop or its order waits.
           waits = n.lying
             .filter((c) => !only || c.asset === only.symbol)
@@ -283,7 +298,11 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
           ]
             .filter((v) => Math.abs(v) <= REACH + 1e-9)
             .sort((a, b) => a - b);
-        return { stops: met, flat: ifEach(plug, n, at, only).map(({ move, change }): Bend => ({ move, change })) };
+        return {
+          exposure: only && !positions.length && !coins ? 'small' : exposureOf(positions, coins),
+          stops: met,
+          flat: ifEach(plug, n, at, only).map(({ move, change }): Bend => ({ move, change })),
+        } as const;
       },
     );
   const l = useLook(),
@@ -325,7 +344,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       now = Date.now();
     step.current = Math.max(0.01, ((s.hi - s.lo) / Math.max(1, bottom - TOP - 8)) * 0.5);
     drawLeft(p, { pts: past, from: now - ms, now, gut, nowX: then, marks }, s, total);
-    if (right) drawRight(p, { flat, bent: leaning ? bent : null, stops: right.stops, x0, x1, edge: w }, s);
+    if (right) drawRight(p, { exposure: right.exposure, flat, bent: leaning ? bent : null, stops: right.stops, x0, x1, edge: w }, s);
     else if (!sure) {
       g.font = '500 11px Glass, sans-serif';
       g.textAlign = 'left';

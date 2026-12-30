@@ -5,7 +5,7 @@ import { NO_DAYS } from '../chart';
 import { usePart } from '../../../base/use-live';
 import { Head } from '../look';
 import { comparison, hoursOf, intervals, periods, readings } from './market-context';
-import { HOUR } from './scanner';
+import { HOUR } from './scanner-rules';
 import './context-panels.css';
 
 function useStudy(id: string, step: (typeof intervals)[number]) {

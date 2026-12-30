@@ -276,8 +276,11 @@ export class SignalStore {
     });
   }
 
+  /** Once its account went to a later run, whatever is open there is that one's, and this one has nothing left to close. */
   async wantFlat({ userId, runId }: RunKey, wants: boolean): Promise<void> {
-    await this.sql`UPDATE trade.quant_signal_runs SET wants_flat = ${wants} WHERE user_id = ${userId} AND run_id = ${runId}`;
+    await this.sql`
+      UPDATE trade.quant_signal_runs SET wants_flat = ${wants}
+      WHERE user_id = ${userId} AND run_id = ${runId} AND (NOT ${wants} OR holds_account IS NOT NULL)`;
   }
 
   /** Stopped runs with something left to do: a position to close, or an order whose end nobody has read. */
@@ -288,6 +291,16 @@ export class SignalStore {
         SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL))
       ORDER BY s.created_at`;
     return rows.map((r) => ({ userId: r.user_id, runId: r.run_id }));
+  }
+
+  /** The accounts of a person on which a run trades, waits for a signature or still closes something. */
+  async busyAccounts({ userId, venueId, owner }: PersonKey): Promise<ReadonlySet<string>> {
+    const rows = await this.sql<{ sub_account: string }[]>`
+      SELECT r.sub_account FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+      WHERE r.user_id = ${userId} AND r.venue_id = ${venueId} AND lower(r.owner) = lower(${owner})
+        AND (r.state IN ('signing', 'running', 'unknown') OR s.wants_flat OR EXISTS (
+          SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL))`;
+    return new Set(rows.map((one) => one.sub_account.toLowerCase()));
   }
 
   /** How many of a person's runs may still send something: they trade, or close what they held, or wait for the end of an order. */
@@ -390,6 +403,13 @@ export class SignalStore {
       SELECT candle, target, received_at, acted_at, outcome FROM trade.quant_run_signals
       WHERE user_id = ${userId} AND run_id = ${runId} ORDER BY candle DESC LIMIT ${most}`;
     return SignalRow.array().parse(rows).map(signalOf);
+  }
+
+  /** Why signals led to nothing, each reason once. */
+  async skipped({ userId, runId }: RunKey): Promise<readonly { readonly why: string; readonly times: number }[]> {
+    return this.sql<{ why: string; times: number }[]>`
+      SELECT outcome AS why, count(*)::int AS times FROM trade.quant_run_signals
+      WHERE user_id = ${userId} AND run_id = ${runId} AND outcome LIKE 'not opened:%' GROUP BY outcome ORDER BY times DESC, outcome LIMIT 50`;
   }
 
   async acted({ userId, runId }: RunKey, candle: Date, { at, outcome }: { readonly at: Date; readonly outcome: string }): Promise<void> {

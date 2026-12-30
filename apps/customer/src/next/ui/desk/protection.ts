@@ -16,6 +16,7 @@ export interface Cover {
   trigger?: Dec | undefined;
   all?: boolean;
   none?: boolean;
+  uncovered?: Dec;
 }
 const partOf = (p: Position, covered: Dec): string => `Partial · ${covered} of ${p.size}`;
 /** The existence of an exit instruction does not tell us whether it is working. */
@@ -33,7 +34,7 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   if (!orders && kind === 'stop' && exit && tooLate(p, exit.trigger))
     return { status: 'After liquidation', full: false, trigger: exit.trigger };
   if (!orders && exit?.covers != null && cmp(exit.covers, '1') < 0) {
-    return { status: partOf(p, sub(p.size, bareOf(exit, p.size))), full: false, trigger };
+    return { status: partOf(p, sub(p.size, bareOf(exit, p.size))), uncovered: bareOf(exit, p.size), full: false, trigger };
   }
   if (trigger && kind === 'stop' && tooLate(p, trigger)) return { status: 'After liquidation', full: false, trigger };
   if (trigger) return { status: 'Active', full: true, trigger };
@@ -45,6 +46,7 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
     if (working.length > 1 && cmp(covers, p.size) >= 0) return { status: several(p, kind) + ' ' + kind + 's', full: false, all: true };
     return {
       status: partOf(p, covers),
+      uncovered: sub(p.size, covers),
       full: false,
       trigger: working.every((g) => cmp(g.trigger, working[0]!.trigger) === 0) ? working[0]!.trigger : undefined,
     };
