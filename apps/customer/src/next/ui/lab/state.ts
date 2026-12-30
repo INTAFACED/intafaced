@@ -136,10 +136,10 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
     door();
   }
   function read(words = text, chosen = settings): void {
-    // Not stopped by `away`: that is known half a minute late, so a press asks the lab itself.
-    if (!words.trim()) return;
+    // Before anything is typed, the button is a way in as well: a visitor can do nothing else here.
     if (who?.as === 'visitor') return signIn();
-    if (busy) return;
+    // Not stopped by `away`: that is known half a minute late, so a press asks the lab itself.
+    if (busy || !words.trim()) return;
     const named = coinIn(words, coins),
       taken = (stop.current = new AbortController());
     void ask(
@@ -224,6 +224,13 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
       if (open.length && no) return setNo({ ...no, asks: open });
       setNo(null);
       read(next, chosen);
+    },
+    /** An idea the lab offers in place of theirs: it goes into the field, where they can read it, and is read back like their own. */
+    take(words: string): void {
+      if (busy) return;
+      setText(words);
+      setDraft(null);
+      read(words);
     },
     yes: (nothingKept?: true): void => {
       if (!draft || busy) return;
