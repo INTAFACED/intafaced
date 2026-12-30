@@ -1,2 +1,4 @@
-const tab = async (name) => { await page.getByRole('button',{name,exact:true}).or(page.getByRole('tab',{name,exact:true})).first().click(); await new Promise(r=>setTimeout(r,2500)); for (const tb of await page.locator('table').all()) { const x = await tb.innerText(); if (!/Try long|Est\./.test(x) && x.length>80) print('## '+name+'\n'+x.slice(0,2600)); } await t.snap(name.replace(/ /g,'-')); };
-await tab('Orders'); await tab('Closed trades'); await tab('Activity');
+await t.go('/activity'); await new Promise(r=>setTimeout(r,2500));
+print((await page.locator('main').innerText()).slice(0,3000));
+print('BUTTONS', (await page.locator('main button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | ').slice(0,1500));
+await t.snap('activity');
