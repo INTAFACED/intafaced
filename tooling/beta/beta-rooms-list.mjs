@@ -295,6 +295,9 @@ const EVERY_ROOM = [
       FOLLOW_SOURCE_URL: here(stack['test-venue']),
       // 0.025%, the beta's TEST fee.
       FOLLOW_APP_FEE_BPS: '2.5',
+      // Where svc-notify hears that somebody's answer is ready (`tooling/scripts/local-test-stack.mjs`).
+      NATS_URL: `nats://127.0.0.1:${stack.nats}`,
+      NATS_STREAM_PREFIX: 'LOCAL_TEST',
     },
   },
 ];

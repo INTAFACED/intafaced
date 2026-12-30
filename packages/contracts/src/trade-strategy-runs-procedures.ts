@@ -72,6 +72,8 @@ const standing = {
   isClosing: z.boolean(),
   /** Null: could not be read just now, which doesn't mean that nothing is open. */
   open: z.array(held).nullable(),
+  /** It is over and holds something that it can't close any more, because its permission is gone. They close it themselves: `bringBack` with `closes`. */
+  needsThem: z.boolean().optional(),
 };
 
 export const STRATEGY_RUN_ENDS = [
@@ -494,7 +496,10 @@ export const STRATEGY_RUNS_STOP_ALL = defineProcedure({
   ],
 });
 
-/** Brings the money of a run that is over back to their own account: what to sign, and with `signed` it goes. Null: nothing is there any more. */
+/**
+ * Brings the money of a run that is over back to their own account: what to sign, and with `signed` it goes. Null: nothing is there any more. With
+ * `closes`, what is still open there comes first: `closing` names the one position that this signature closes, and the same question then goes on.
+ */
 export const STRATEGY_RUNS_BRING_BACK = defineProcedure({
   ...base,
   name: 'trade.strategyRuns.bringBack',
@@ -502,8 +507,8 @@ export const STRATEGY_RUNS_BRING_BACK = defineProcedure({
   path: 'strategyRuns.bringBack',
   access: WRITE,
   refusals,
-  input: z.object({ runId, signed: strategyRunSignedSchema.nullable().default(null) }),
-  output: z.object({ amount: amount.nullable(), sign: toSign.omit({ step: true }).nullable() }),
+  input: z.object({ runId, signed: strategyRunSignedSchema.nullable().default(null), closes: z.boolean().default(false) }),
+  output: z.object({ amount: amount.nullable(), sign: toSign.omit({ step: true }).nullable(), closing: held.optional() }),
   samples: [
     { verdict: 'accept', input: { runId: RUN } },
     { verdict: 'refuse', input: { signed: null } },
