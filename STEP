@@ -1,0 +1,25 @@
+try{
+const f=t.f=await import(process.cwd()+'/apps/customer/tests/real-app/next-front.mjs')
+const venueId=(await (await fetch(kit.here.exchange+'/venue')).json()).venue.id
+t.read=async path=>{
+const r=await fetch(kit.here.exchange+'/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:{venueId,owner:user,subAccount:null},...(['fills','funding-payments'].includes(path)?{since:new Date(0).toISOString()}:{})})})
+if(!r.ok) throw Error('read '+path+' '+r.status)
+return (await r.json()).value
+}
+t.state=async()=>{
+const {positions,orders}=await kit.venueBook(user)
+const fills=await t.read('fills'), rates=await t.read('funding-payments')
+return {free:String(await kit.venueMoney(user)),positions:positions.map(({side,symbol,size,entryPrice,margin,leverageBps,marginMode})=>({side,symbol,size,entryPrice,margin,leverageBps,marginMode})),orders:orders.map(({side,symbol,remaining,price,trigger,status,waitsForEntry,reduceOnly,parentClientOrderId})=>({side,symbol,remaining,price,trigger:trigger?.triggerPrice??trigger?.price,role:trigger?.role,status,waitsForEntry,reduceOnly,linked:!!parentClientOrderId&&orders.some(x=>x.venueClientOrderId===parentClientOrderId)})),fills:fills.map(({side,amount,price,venueFee,builderFee,realisedPnl})=>[side,amount,price,venueFee,builderFee,realisedPnl]),funding:rates.map(p=>p.amount)}
+}
+t.desk='/trade/futures?from=film&layout=pro&place=positions'
+print(kit.here.sha,page.viewportSize(),await page.evaluate(()=>navigator.userAgent),await t.state())
+const start=Date.now()
+await page.goto(t.desk,{waitUntil:'domcontentloaded'})
+await f.expectFront(page,'next')
+const form=t.form=page.getByRole('form',{name:/^Order for /})
+const allow=t.allow=form.getByRole('button',{name:/^(Allow|Agree)/}).first()
+await allow.waitFor({timeout:12000})
+print('ms',Date.now()-start,'prompt',await kit.squash(allow),await form.getAttribute('aria-label'),await page.evaluate(()=>!!document.documentElement.dataset.try))
+print("selected",await f.positionsShown(page),await f.ordersShown(page))
+print("save", (await t.ask('save as')).slice(0,160))
+}catch(e){print('step',e.message.split('\n')[0].slice(0,130))}
