@@ -13,6 +13,7 @@ import { Order } from './order.tsx';
 import { MainKey, TakeOver } from './main-key.tsx';
 import { Friends, NotCovered, short, Square } from './protect.tsx';
 import { at, Letters, sum } from './rescue.tsx';
+import { SendIn } from './send-in.tsx';
 import { alarmed, calledOf, comesHere, requestFor, Which, type Picked } from './which.tsx';
 
 type Go = (act: Act) => void;
@@ -327,7 +328,8 @@ function Change({
   if (what === 'Send in')
     return (
       <>
-        <p className="y-lead">Send it here from any wallet, on {account.network} only.</p>
+        <SendIn account={account} offer={offer} phone={phone} />
+        <p className="y-lead">Or send it here from any wallet, on {account.network} only.</p>
         {phone ? null : <Square of={account.address} label="The address as a code" />}
         <p className="k-address">{account.address}</p>
         <Press quiet press={() => void navigator.clipboard.writeText(account.address)}>
