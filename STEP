@@ -1,8 +1,8 @@
 const lap = globalThis.lap20507; const p = lap.page; p.setDefaultTimeout(15000);
-print(await lap.out(500)); 
-await p.goto(globalThis.at20507); await p.getByRole('button', { name: /Nothing is protected yet/ }).first().click();
-await p.getByRole('button', { name: /^Send in/ }).first().click(); await p.waitForTimeout(3000);
-print((await p.locator('body').innerText()).slice(-1500));
-print((await p.getByRole('button').allInnerTexts()).slice(-16).join(' | '));
-for (const i of await p.locator('input:visible').all()) print('INPUT', await i.getAttribute('aria-label'), await i.getAttribute('placeholder'));
-await lap.snap('send-in');
+const f = p.getByLabel('How much to send in');
+await f.waitFor({ timeout: 40000 }).catch(() => print('no field'));
+if (await f.count()) {
+  await f.fill('300'); await f.press('Enter'); await p.waitForTimeout(4000);
+  for (const c of await p.locator('.k-check input').all()) await c.check();
+}
+print((await p.locator('.y-act').innerText()).slice(0, 900));
