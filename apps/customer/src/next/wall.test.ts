@@ -89,9 +89,15 @@ interface Links {
 /** Read from the printed code, where each import stands on one line. Null where a path can't be read from it: globs, escapes, built paths. */
 function linksIn(text: string): Links | null {
   if (/\bglob\b|\bimport\s*(?:\.(?!\s*meta\b)|\((?!\s*(['"])[^'"\\\n]*\1\s*[),]))/.test(text)) return null;
-  if (/^\s*(?:import\b|export\b[^=\n]*\bfrom\b).*\\/m.test(text)) return null;
-  const paths = (code: string) => [...code.matchAll(/\b(?:from|import)\s*\(?\s*(['"])((?:(?!\1).)*)\1/g)].map((one) => one[2]!);
-  return { runtime: paths(text.replace(/^(?:import|export) type (?!from\b).* from (['"]).*\1;$/gm, '')), all: paths(text) };
+  if (text.includes('\\') && /^\s*(?:import\b|export\b[^=\n]*\bfrom\b).*\\/m.test(text)) return null;
+  const runtime: string[] = [];
+  const all: string[] = [];
+  for (const { index, 1: word, 3: from } of text.matchAll(/\b(from|import)\s*\(?\s*(['"])((?:(?!\2).)*)\2/g)) {
+    all.push(from!);
+    const line = text.slice(text.lastIndexOf('\n', index) + 1, index);
+    if (word === 'import' || !/^(?:import|export) type (?!from\b)/.test(`${line}from`)) runtime.push(from!);
+  }
+  return { runtime, all };
 }
 
 interface Imports {
@@ -138,7 +144,11 @@ const within = (dir: string, file: string) => file.slice(dir.endsWith(sep) ? dir
 const filesIn = (dir: string) =>
   (dir.startsWith(SRC) ? [...own()].filter((one) => one.startsWith(dir)) : listed(dir)).map((one) => within(dir, one));
 const isFile = (path: string) => (path.startsWith(SRC) ? own().has(path) : existsSync(path) && statSync(path).isFile());
-const fileOf = (path: string) => ['', '.ts', '.tsx', `${sep}index.ts`, `${sep}index.tsx`].map((end) => path + end).find(isFile);
+const ENDS = ['', '.ts', '.tsx', `${sep}index.ts`, `${sep}index.tsx`];
+const fileOf = (path: string) => {
+  const end = ENDS.find((one) => isFile(path + one));
+  return end === undefined ? undefined : path + end;
+};
 
 type Reads = (file: string, includeTypes?: boolean) => Imports;
 /** The links that were read with the production files. A file whose links can't be read that way is read exactly. */
@@ -327,7 +337,7 @@ function productionScan(): Scan {
 
 /** The text a `May` reads: the printed code, and what an escape still hides in a template (`\x50ractice`) once more in plain letters below it. */
 function lookedAt(text: string): string {
-  if (!/\\(?:[ac-eg-mo-qsuw-z A-Z\r\n]|[bfnrtv0][a-z])/i.test(text)) return text;
+  if (!text.includes('\\') || !/\\(?:[ac-eg-mo-qsuw-z A-Z\r\n]|[bfnrtv0][a-z])/i.test(text)) return text;
   const plain = text.replace(/\\(?:u\{([\da-f]+)\}|u([\da-f]{4})|x([\da-f]{2})|\r?\n|([^]))/gi, (_, long, four, two, one) => {
     const hex = long ?? four ?? two;
     if (hex) return parseInt(hex, 16) <= 0x10ffff ? String.fromCodePoint(parseInt(hex, 16)) : ' ';
@@ -415,27 +425,8 @@ const fileOfTree = (fileName: string, rel: string, code: string, { program }: Pa
   rel,
   program,
   lineAt: (at) => code.slice(0, at).split('\n').length,
-  walk: fileWalk(program),
+  walk: (visit) => walkAst(program, visit),
 });
-
-/** Record preorder once per file. Each synchronous visitor sees the same parent stack as walkAst. */
-function fileWalk(program: unknown) {
-  const nodes: Syntax[] = [];
-  const depths: number[] = [];
-  walkAst(program, (one, ancestors) => {
-    nodes.push(one);
-    depths.push(ancestors.length);
-  });
-  return (visit: Visitor) => {
-    const ancestors: Syntax[] = [];
-    for (let i = 0; i < nodes.length; i += 1) {
-      ancestors.length = depths[i]!;
-      const one = nodes[i]!;
-      visit(one, ancestors);
-      ancestors.push(one);
-    }
-  };
-}
 
 function plant(files: Readonly<Record<string, string>>): string {
   const dir = mkdtempSync(join(tmpdir(), 'next-wall-'));
@@ -529,12 +520,10 @@ const TRIAL = /play money|\bin practice\b|\btestnet\b|\bpractice (account|build|
 const BADGE = /^\W*(Practice|TEST|Sandbox|Preview)\b(?! of)/;
 /** A badge has to start its text, so a quote, a tag (never the `>` of `=>`) or a value stands before it. */
 const BADGE_IN_CODE = /(?:['"`}]|(?<!=)>)\W*(?:Practice|TEST|Sandbox|Preview)\b(?! of)/;
-/** Each pattern needs one of its words, and looking for a plain word is many times quicker. */
-const mayBeTrial: May = (text) => {
-  const small = text.toLowerCase();
-  if (['play money', 'practice', 'testnet'].some((word) => small.includes(word)) && TRIAL.test(text)) return true;
-  return ['Practice', 'TEST', 'Sandbox', 'Preview'].some((word) => text.includes(word)) && BADGE_IN_CODE.test(text);
-};
+/** The bare words come first: looking for them is several times quicker. */
+const mayBeTrial: May = (text) =>
+  (/play money|practice|testnet/i.test(text) && TRIAL.test(text)) ||
+  (/Practice|TEST|Sandbox|Preview/.test(text) && BADGE_IN_CODE.test(text));
 /** Every text a file of the new front can show that has such a word in it. Comments and tests show nothing. */
 const trialWords = wall(mayBeTrial, ({ fileName, walk }, found) => {
   walk(({ type, value }) => {
@@ -546,7 +535,7 @@ const trialWords = wall(mayBeTrial, ({ fileName, walk }, found) => {
 
 /** Every `<dialog>` in production TSX must wire `onClose` so native Escape dismissal cannot leave React open state stuck. */
 const dialogsWithoutClose = wall(
-  (text) => /<\s*dialog\b/.test(text),
+  (text) => text.includes('dialog') && /<\s*dialog\b/.test(text),
   ({ fileName, walk, lineAt }, found) => {
     if (!fileName.endsWith('.tsx')) return;
     walk((el) => {
@@ -593,14 +582,15 @@ const UNMASKED_KNOWN = new Set(['known', 'unknown', 'old']);
 const READS_FRESH = new RegExp(
   /(?<!\.\s*)\bread\b['"]?\s*/.source +
     `(?:${[
-      /:(?!\s*(?!function\b|async\b|\w+\s*=>)[\w'"`![{])(?!\s*\([^()]*\)\s*=>[\s(]*(?:[\w'"`![]|\{\s*is:\s*'loading'\s*\}))/.source,
+      /:(?!\s*(?!function\b|async\b|\w+\s*=>)[\w'"`![{])(?!\s*\([^()]*\)\s*=>[\s(]*(?:[\w'"`![]|\{\s*is:\s*(?:'loading'|"loading")\s*\}))/
+        .source,
       /\((?:[^;]|;(?=[^{}]*\}))*?\)\s*(?:\{\s*return\b[\s(]*[{<]|:(?!\s*[\w.<>[\]| ]+;))/.source,
     ].join('|')})`,
 );
 const SAYS_KNOWN = /\bis\b['"]?\s*:[\s(]*(?:<|(['"])(?:known|unknown|old)\1)/;
 /** No inline fresh-object `Live<T>` stand-ins returning non-loading `Known<T>` literals anywhere in `next/`; must use `still(...)`. */
 const freshLiveStandIns = wall(
-  (text) => /\bwatch\b/.test(text) && SAYS_KNOWN.test(text) && READS_FRESH.test(text),
+  (text) => text.includes('watch') && SAYS_KNOWN.test(text) && READS_FRESH.test(text),
   ({ rel, walk, lineAt }, found) => {
     walk((one) => {
       if (one.type !== 'ObjectExpression') return;
@@ -643,7 +633,7 @@ const RAW_ORDER_STATUSES = new Set(['open', 'partially_filled']);
 const ORDER_COMPARED = compared('status', 'open|partially_filled');
 /** No raw `.status === 'open'` / `'partially_filled'` comparisons in `next/`; must use `isVenueOrderWorking` / `isVenueOrderFinal`. */
 const rawVenueOrderStatus = wall(
-  (text) => ORDER_COMPARED.test(text),
+  (text) => text.includes('status') && ORDER_COMPARED.test(text),
   ({ rel, walk, lineAt }, found) => {
     walk((one) => {
       if (one.type !== 'BinaryExpression' || !['===', '!==', '==', '!='].includes(one.operator ?? '')) return;
@@ -685,7 +675,7 @@ const LIQUIDATION_ASKED =
   /\.\s*liquidation\b(?:(?:[^{};'"`?]|\?(?:\.(?!\d)|[?:])|'[^'\n]*'|"[^"\n]*")*(?:[{`]|\(\s*\/|\?(?!\.(?!\d)|[?:]))|[^]*?\}[\s)\]]*\)[^;{}]*\?(?!\.(?!\d)|[?:]))/;
 /** No unguarded `*.liquidation ? ... : ...none...` in `next/ui/` without checking `noLiquidation` or using `liquidationOf`. */
 const unguardedLiquidationNone = wall(
-  (text, rel) => rel.startsWith('ui/') && LIQUIDATION_ASKED.test(text) && NONE_TEXT.test(text),
+  (text, rel) => rel.startsWith('ui/') && text.includes('liquidation') && LIQUIDATION_ASKED.test(text) && NONE_TEXT.test(text),
   ({ rel, walk, lineAt }, found) => {
     if (!rel.startsWith('ui/')) return;
     walk((one) => {
@@ -720,7 +710,7 @@ const isGuardsReadCompare = (one: Syntax, target: string): boolean => {
 const GUARDS_COMPARED = compared('guardsRead', 'unknown');
 /** No `guardsRead === 'unknown'` / `!== 'unknown'` omitting `'old'` anywhere in `next/`. */
 const guardsReadOmittingOld = wall(
-  (text) => /\bguardsRead\b/.test(text) && GUARDS_COMPARED.test(text),
+  (text) => text.includes('guardsRead') && GUARDS_COMPARED.test(text),
   ({ rel, walk, lineAt }, found) => {
     walk((one, ancestors) => {
       if (!isGuardsReadCompare(one, 'unknown')) return;
@@ -752,7 +742,7 @@ const NEGATED_FIRST =
   /(?:\bString\s*(?:\?\.\s*)?\(|\$\{)[\s(]*[-<]|\bString\s*(?:[!<]|as\b|satisfies\b|\)[\s)]*(?:[(!<]|\?\.|as\b|satisfies\b))/;
 /** TRUTH WINS Family #4: no `String(-Number(...))` or `` `${-Number(...)}` `` float negation coerced to string anywhere in `next/`. */
 const floatCarryNegation = wall(
-  (text) => /\bNumber\b/.test(text) && NEGATED_FIRST.test(text),
+  (text) => text.includes('Number') && NEGATED_FIRST.test(text),
   ({ rel, walk, lineAt }, found) => {
     walk((one) => {
       if (one.type === 'CallExpression' && identName(one.callee) === 'String' && isNegatedNumber(one.arguments?.[0]))
@@ -894,7 +884,9 @@ const binaryAlertStateCollapse = wall(
 
 /** No `dangerouslySetInnerHTML`, `eval()`, or `new Function()` anywhere in `next/`. */
 const unsafeDomExecution = wall(
-  (text) => /\b(?:dangerouslySetInnerHTML|eval|Function)\b/.test(text),
+  (text) =>
+    ['dangerouslySetInnerHTML', 'eval', 'Function'].some((word) => text.includes(word)) &&
+    /\b(?:dangerouslySetInnerHTML|eval|Function)\b/.test(text),
   ({ rel, walk, lineAt }, found) => {
     walk((one) => {
       if (
