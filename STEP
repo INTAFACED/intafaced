@@ -1,9 +1,7 @@
-const l = await open('laptop'); const ps = l.page.context().pages();
-if (ps.length > 2) await ps[1].close();
-const [p,q] = l.page.context().pages();
-for (const s of [p,q]) {
-  await s.bringToFront();
-  await s.getByRole('button',{name:'Send back 150 USDC'}).click({timeout:12000}); await s.waitForTimeout(3000);
-  await s.getByLabel('How much',{exact:true}).fill('20'); await s.getByRole('button',{name:'Look at it once more'}).last().click({timeout:12000}); await s.waitForTimeout(6000);
-  print(await s.getByRole('button',{name:'Hold to send it back'}).count());
-}
+const l = await open('laptop'); const [p,q] = l.page.context().pages();
+const spot = [];
+for (const s of [p,q]) { await s.bringToFront(); const x = s.getByRole('button',{name:'Hold to send it back'}); await x.scrollIntoViewIfNeeded({timeout:12000}); const r = await x.boundingBox(); spot.push([s, r.x+r.width/2, r.y+r.height/2]); }
+await Promise.all(spot.map(async ([s,x,y]) => { await s.mouse.move(x,y); await s.mouse.down(); await s.waitForTimeout(2600); await s.mouse.up(); }));
+await p.waitForTimeout(25000);
+for (const [i,s] of [p,q].entries()) print(i, (await s.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,80}(It is sent|Another tab|Something went out|left today).{0,120}/g));
+await p.bringToFront(); await l.snap('laptop-after-two');
