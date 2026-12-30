@@ -98,6 +98,7 @@ beforeEach(() => {
   set = undefined;
   kept = new Map();
   rules = {};
+  left = {};
   refuses = () => false;
   copies = 1;
   review.mockClear();
