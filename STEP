@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'Buy ETH for $200 at $1,404 Its permission is missing'}).click({timeout:5000}); await page.waitForTimeout(3000);
-const d = page.getByRole('dialog').last(); print((await d.innerText()).replace(/\n+/g,' | ').slice(-900));
-print(await t.snap('stuckB'));
+await page.getByRole('button',{name:'Allow $200'}).click({timeout:5000});
+const d = page.getByRole('dialog').last(); let tx='';
+for (let i=0;i<20;i++){ await page.waitForTimeout(1000); tx=(await d.innerText()).replace(/\n+/g,' | '); if (!/permission is missing|Look at your wallet/i.test(tx) && /Waits/.test(tx)) { print('done after ~'+(i+1)+'s'); break; } }
+print(tx.slice(tx.indexOf('From your wallet')).slice(0,600)); print(await t.snap('allowed'));
