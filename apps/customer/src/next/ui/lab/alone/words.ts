@@ -170,6 +170,15 @@ export function isFar({ money, each }: Pick<AloneAsk, 'money' | 'each'>, tested:
   const most = mul(tested.each, FAR, 'floor');
   return cmp(each, most) > 0 || cmp(mul(each, tested.money, 'ceil'), mul(most, money, 'floor')) > 0;
 }
+/** The service asked about one size. Whatever is as large as that, in dollars or against the money, is asked about as well. */
+export const isAsBig = (one: Pick<AloneAsk, 'money' | 'each'>, asked: Pick<AloneAsk, 'money' | 'each'>): boolean =>
+  cmp(one.each, asked.each) >= 0 || cmp(mul(one.each, asked.money, 'ceil'), mul(asked.each, one.money, 'floor')) >= 0;
+/** What they typed next. A yes to a size was for the amounts it stood beside, so it goes with the first other number, also when the old one comes back. */
+export function typedIn(form: Form, what: Field, value: string): Form {
+  const isSame = (amountIn(form.typed[what]) ?? form.typed[what]) === (amountIn(value) ?? value),
+    keeps = isSame || (what !== 'money' && what !== 'each');
+  return { ...form, typed: { ...form.typed, [what]: value }, bigger: keeps ? form.bigger : null };
+}
 /** What that means for them, beside the yes to it. */
 export const bigWords = ({ money, each }: Pick<AloneAsk, 'money' | 'each'>, tested: Tested): string =>
   `One trade would be ${exact(each, false)} of ${exact(money, false)}. ${
@@ -263,7 +272,7 @@ export const signWords = (step: AloneStep, money: string | null): string =>
       ? 'Our fee on its trades, as on yours'
       : step === 'move_money'
         ? `${money ?? 'Its money'} goes into that account`
-        : 'It may trade there, and can never take money out';
+        : 'It may trade there for 90 days at most, and can never take money out';
 
 // ---------------------------------------------------------------- how it does
 
@@ -354,7 +363,8 @@ export function madeOf(total: Dec, closed: number | null, isOver: boolean): { re
   const tone = toneOf(total),
     begins = isOver ? 'It' : 'It has';
   if (tone !== 'up') return { tone, begins };
-  if (closed === null) return { tone: '', begins };
+  // Nobody can say yet how many trades stand behind it, so nobody can call it sure either.
+  if (closed === null) return { tone: '', begins: isOver ? 'Too early to say: it' : 'Too early to say: it has' };
   return closed < ENOUGH ? { tone: '', begins: isOver ? 'Too few trades to tell: it' : 'Too early to say: it has' } : { tone, begins };
 }
 /** How many trades its test made in as much time. */
@@ -519,8 +529,16 @@ export function headOf(now: AloneNow, runs: readonly AloneRun[] = []): string {
   if (now.unread.length || !now.acts.length) return 'Not everything can be checked right now.';
   return now.acts.some((one) => one.state === 'leaving') ? 'Stopped, and one order is still under way.' : 'Stopped, and still closing.';
 }
-/** Whether there is anything left for the one press: something of ours acts, or a part of ours couldn't be read. */
+/**
+ * Whether the one press stands there: something of ours may still trade, or something couldn't be read. An order that left before the first press counts
+ * too, because whoever said "keep" then can still say "close". What is being closed already needs no press.
+ */
 export const mayStop = (now: AloneNow): boolean =>
-  now.acts.some((one) => one.wallet === null && one.state !== 'closing' && one.state !== 'leaving') ||
-  (!now.tradesNothing && now.acts.every((one) => one.wallet !== null) && now.unread.length > 0);
+  now.acts.some((one) => one.wallet === null && one.state !== 'closing') || (!now.tradesNothing && now.unread.length > 0);
+/** All that is left of ours is stopped, with an order still under way. Null: more than that. `closes`: whatever it opens is closed at once. */
+export function onlyLeaving(now: AloneNow, runs: readonly AloneRun[]): { readonly closes: boolean } | null {
+  const left = now.acts.filter((one) => one.wallet === null && one.state !== 'closing');
+  if (!left.length || now.unread.length || left.some((one) => one.state !== 'leaving')) return null;
+  return { closes: left.every((one) => runs.find((r) => r.id === one.id)?.closing === true) };
+}
 export const madeZero = (of: Dec): boolean => isZero(round(of, 2, 'half-up'));

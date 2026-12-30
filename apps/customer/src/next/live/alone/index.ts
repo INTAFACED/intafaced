@@ -25,7 +25,7 @@ import type { AloneAnswer, AloneAsk, AlonePart, AloneStarted, AloneStep } from '
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { wrongWith, type Allowed } from './may-sign';
-import { AWAY, isLost, isSaid, OTHER, OVER, SILENT, wordsAtStart, wordsOf } from './said';
+import { AWAY, isLost, isSaid, OFF_HERE, OTHER, OVER, SILENT, wordsAtStart, wordsOf } from './said';
 import { moneyOf, nowOf, resultOf, runOf } from './shape';
 
 type Signature = z.input<typeof strategyRunSignedSchema>;
@@ -389,9 +389,20 @@ export function createAlone(deps: AloneDeps): AlonePart {
       };
     }),
     runs: mine((get, user) =>
-      map(kept(get(listRead(user))), ({ runs }) => runs.map(runOf).sort((a, b) => (b.began ?? Infinity) - (a.began ?? Infinity))),
+      map(kept(get(listRead(user))), ({ runs }) =>
+        runs.map((one) => runOf(one, runs)).sort((a, b) => (b.began ?? Infinity) - (a.began ?? Infinity)),
+      ),
     ),
-    money: mine((get, user) => map(kept(get(moneyRead(user))), ({ runs }) => moneyOf(runs))),
+    money: live(
+      (get) => get(userId) ?? '',
+      (get) => {
+        const user = get(userId),
+          one = user === null ? null : get(moneyRead(user));
+        // Nobody is signed in, or no idea can trade by itself here at all: that is nothing, and not something nobody could read.
+        if (one === null || (!one.data && OFF_HERE.has(one.failure?.code ?? ''))) return { value: null, at: Date.now() };
+        return map(kept(one), ({ runs }) => moneyOf(runs));
+      },
+    ),
     result: perKey((id) => mine((get, user) => map(kept(get(resultRead(`${user} ${id}`))), resultOf))),
     begun: (test) => (userId.read() === null ? null : (asks().find((one) => one.test === test) ?? null)),
     start,

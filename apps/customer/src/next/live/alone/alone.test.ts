@@ -485,6 +485,46 @@ it('brings the money back with one signature, also with a second press after an 
   expect(one.signs).toHaveLength(1);
 });
 
+// Catches: money in an idea's account that no line names, because what can't be read was taken for nothing.
+it('never calls money that can’t be read nothing', async () => {
+  const money = async (runs: readonly unknown[], refused?: ApiResult<never>) => {
+    const one = tradesOf();
+    one.world.ours = { runs };
+    one.world.answers = () => refused;
+    const stop = one.alone.money.watch(() => undefined);
+    await vi.waitFor(() => expect(one.alone.money.read().is).not.toBe('loading'));
+    stop();
+    return one.alone.money.read();
+  };
+  const waits = { ...ENDED, state: 'waiting', trades: true, startedAt: null, stoppedAt: null };
+  expect(await money([{ ...waits, made: null }])).toMatchObject({ is: 'known', value: { worth: null } });
+  expect(await money([{ ...waits, made: { ...ENDED.made, worth: '0' } }])).toMatchObject({ value: null });
+  expect(await money([ENDED])).toMatchObject({ value: { worth: '412.5', trades: false } });
+  expect(await money([], lost)).toMatchObject({ is: 'unknown' });
+  // Where no idea can trade by itself at all, there is no such money either.
+  expect(await money([], { ok: false, reason: 'error', status: 409, message: '', code: 'quant.signal_runs_off' })).toMatchObject({
+    value: null,
+  });
+
+  // Of several on one account only the one that speaks for it says that its money can't be read.
+  const one = tradesOf();
+  one.world.ours = {
+    runs: [
+      { ...ENDED, runId: 'new', made: null },
+      { ...ENDED, runId: 'old', made: null, startedAt: '2026-12-01T10:00:00.000Z' },
+    ],
+  };
+  one.alone.runs.watch(() => undefined);
+  await vi.waitFor(() =>
+    expect(one.alone.runs.read()).toMatchObject({
+      value: [
+        { id: 'new', unread: true },
+        { id: 'old', unread: false },
+      ],
+    }),
+  );
+});
+
 // Catches: a signature that moves more than they typed, another account's permission, or anything that a real exchange would take.
 it('signs nothing but what was read, and only for play money', async () => {
   const [open, fee, , trade] = STEPS as [(typeof STEPS)[0], (typeof STEPS)[0], (typeof STEPS)[0], (typeof STEPS)[0]];
