@@ -1,5 +1,7 @@
-const room = globalThis.__room; await globalThis.__two.close(); await page.bringToFront();
-const before = await page.evaluate(() => Date.now()); await kit.clock(new Date(before + 3600e3).toISOString()); await kit.wait(8000);
-print('browser moved min ' + Math.round((await page.evaluate(() => Date.now()) - before)/60000));
-await page.reload(); await kit.wait(12000);
-print((await page.locator('body').innerText()).slice(0,300).replace(/\n+/g,' / '));
+const room = globalThis.__room, st = globalThis.__st;
+await globalThis.__form();
+if (!(await page.getByRole('button',{name:/Choose somebody else/}).count())) { await page.getByPlaceholder('Their @handle').or(page.getByLabel('Their @handle')).first().fill(globalThis.__bh); await kit.wait(1200); await page.getByRole('button',{name:/^T? ?@trader_2d5afdc6ae4f/}).first().click(); await kit.wait(800); }
+await page.getByRole('textbox',{name:/^They get/}).fill('5'); await page.getByRole('button',{name:'Once',exact:true}).click(); await kit.wait(500);
+await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(6000); print('REVIEW LATER: ' + await room(page)); await t.snap('runs-later');
+print((await page.locator('button:visible').allInnerTexts()).filter(x=>/pay|again|hold|check/i.test(x)).join(' | ').replace(/\s+/g,' '));
+print(await page.locator('input[type=checkbox]:visible').count() + ' boxes');
