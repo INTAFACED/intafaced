@@ -1,4 +1,2 @@
-t = await open('phone'); page = t.page;
-await t.go('/money').catch(async()=>{ await page.getByRole('button',{name:'← Back'}).click(); });
-await page.waitForTimeout(2000);
-print((await page.locator('body').innerText()).slice(0,900));
+await t.go('/money'); await page.waitForTimeout(2000);
+print((await page.locator('body').innerText()).slice(0,700));
