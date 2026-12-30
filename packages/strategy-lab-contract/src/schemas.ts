@@ -1,0 +1,340 @@
+import { z } from 'zod';
+import { MAX_SOURCE, coinSchema, decimalSchema, figureSchema, hashSchema, intervalSchema, sizeSchema, strategySchema } from './format.js';
+
+const id = z.string();
+const time = z.string();
+const count = z.number().int().nonnegative();
+
+// ---- from an idea to a confirmed strategy ----
+
+/** For what Pine and code cannot say themselves. When the text says something else, the draft is refused. */
+export const settingsSchema = z.strictObject({
+  coin: coinSchema.optional(),
+  interval: intervalSchema.optional(),
+  size: sizeSchema.optional(),
+  stopPercent: decimalSchema.optional(),
+  takeProfitPercent: decimalSchema.optional(),
+});
+export type Settings = z.infer<typeof settingsSchema>;
+
+export const WAYS_IN = ['words', 'pine', 'code', 'format'] as const;
+export type WayIn = (typeof WAYS_IN)[number];
+
+export const draftRequestSchema = z.strictObject({
+  from: z.enum(WAYS_IN),
+  name: z.string().min(1).max(80).optional(),
+  text: z.string().min(1).max(MAX_SOURCE),
+  settings: settingsSchema.optional(),
+});
+export type DraftRequest = z.infer<typeof draftRequestSchema>;
+
+/** One place in the text and what the lab has to say about it. `line` counts from 1. */
+export const problemSchema = z.strictObject({ line: count.nullable(), text: z.string(), why: z.string() });
+export type Problem = z.infer<typeof problemSchema>;
+
+export const draftReplySchema = z.strictObject({
+  draftId: id,
+  strategy: strategySchema,
+  /** The format in plain sentences, written from the format and not from the text. */
+  readBack: z.array(z.string()),
+  /** Lines that change nothing here, such as drawings, and differences a trader should know. */
+  notes: z.array(problemSchema),
+  /** Confirming means sending this back. */
+  hash: hashSchema,
+});
+export type DraftReply = z.infer<typeof draftReplySchema>;
+export const confirmRequestSchema = z.strictObject({ hash: hashSchema });
+export const strategyReplySchema = z.strictObject({
+  strategyId: id,
+  hash: hashSchema,
+  from: z.enum(WAYS_IN),
+  strategy: strategySchema,
+  readBack: z.array(z.string()),
+  confirmedAt: time,
+});
+export type StrategyReply = z.infer<typeof strategyReplySchema>;
+export const strategiesReplySchema = z.strictObject({ strategies: z.array(strategyReplySchema) });
+
+// ---- the period ----
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a UTC day, as 2026-06-01');
+export const ideaRequestSchema = z.strictObject({
+  name: z.string().min(1).max(80),
+  coin: coinSchema,
+  interval: intervalSchema,
+  /** UTC days. `from` is the first day, `to` the day after the last. */
+  from: day,
+  to: day,
+  /** Tries of this idea made anywhere else. They count too. */
+  triesElsewhere: z.number().int().min(0).max(1_000_000).optional(),
+  /** Test the whole period and hold nothing back. For days this account has already seen. */
+  withoutHeldBack: z.boolean().optional(),
+});
+export type IdeaRequest = z.infer<typeof ideaRequestSchema>;
+export const candleSourceSchema = z.strictObject({
+  source: z.literal('hyperliquid public history'),
+  /** `pretend`: made-up prices of a test stack. A screen has to say so. */
+  network: z.enum(['mainnet', 'pretend']),
+  candles: count,
+  sha256: hashSchema,
+});
+export type CandleSource = z.infer<typeof candleSourceSchema>;
+export const ideaReplySchema = z.strictObject({
+  ideaId: id,
+  name: z.string(),
+  coin: coinSchema,
+  interval: intervalSchema,
+  test: z.strictObject({ from: time, to: time, data: candleSourceSchema }),
+  heldBack: z.strictObject({
+    from: time,
+    to: time,
+    /** `spoiled`: this account has seen some of these days in another idea since, so they prove nothing any more. */
+    state: z.enum(['closed', 'opened', 'spoiled', 'none']),
+    openedAt: time.nullable(),
+  }),
+  tries: z.strictObject({
+    thisIdea: count,
+    /** All ideas of this account on this market. The luck check uses this, plus `elsewhere`. */
+    thisMarket: count,
+    elsewhere: count,
+  }),
+});
+export type IdeaReply = z.infer<typeof ideaReplySchema>;
+export const ideasReplySchema = z.strictObject({ ideas: z.array(ideaReplySchema) });
+
+// ---- a test ----
+
+/** All of them are needed. A blank one is refused by name. The app fee is not here: it is INTAFACED's to set. */
+export const costsSchema = z.strictObject({
+  venueFeeBps: decimalSchema.optional(),
+  spreadBps: decimalSchema.optional(),
+  slippageBps: decimalSchema.optional(),
+  delayMs: z.number().int().min(0).max(86_400_000).optional(),
+});
+export type CostsRequest = z.infer<typeof costsSchema>;
+
+export const testRequestSchema = z.strictObject({
+  strategyId: id,
+  /** The money the test starts with, in dollars. */
+  money: decimalSchema,
+  costs: costsSchema,
+});
+export type TestRequest = z.infer<typeof testRequestSchema>;
+
+export const VERDICTS = [
+  'broken',
+  'lost_money',
+  'too_little',
+  'maybe_luck',
+  'fragile',
+  'failed_held_back',
+  'not_known',
+  'nothing_against_it',
+] as const;
+export type Verdict = (typeof VERDICTS)[number];
+export const checkSchema = z.strictObject({
+  name: z.string(),
+  state: z.enum(['good', 'watch', 'bad', 'not_known']),
+  says: z.string(),
+});
+export type Check = z.infer<typeof checkSchema>;
+export const trustSchema = z.strictObject({ verdict: z.enum(VERDICTS), says: z.string(), checks: z.array(checkSchema) });
+export type Trust = z.infer<typeof trustSchema>;
+
+export const moneySchema = z.strictObject({
+  start: figureSchema,
+  end: figureSchema,
+  /** gross - venueFees - appFees - spread - slippage - delay - funding = net, to the last digit. */
+  gross: figureSchema,
+  venueFees: figureSchema,
+  appFees: figureSchema,
+  spread: figureSchema,
+  slippage: figureSchema,
+  delay: figureSchema,
+  /** Positive: paid. Negative: received. */
+  funding: figureSchema,
+  net: figureSchema,
+  netPercent: figureSchema,
+  deepestFallPercent: figureSchema,
+  trades: count,
+  won: count,
+  /** The coin itself from the first candle to the last, without costs. */
+  coinPercent: figureSchema,
+});
+export type MoneyReport = z.infer<typeof moneySchema>;
+
+const lostSchema = z.strictObject({ usd: figureSchema, percent: figureSchema });
+/** Statistics, rounded to cents, or to the first digit that is not 0. */
+const shuffledSchema = z.strictObject({
+  histories: count,
+  candles: count,
+  /** In 1 of 2, 1 of 20 and 1 of 100 histories the deepest fall was this or more. */
+  oneIn2: lostSchema,
+  oneIn20: lostSchema,
+  oneIn100: lostSchema,
+  endedBelowStartPercent: figureSchema,
+});
+/** How much can be lost. Every figure is a loss, as a positive number. */
+export const lossSchema = z.strictObject({
+  /** The answer in at most five plain sentences. */
+  says: z.array(z.string()),
+  /** What the test itself saw, at candle closes. */
+  seen: z.strictObject({
+    deepestFall: lostSchema,
+    longestUnderMs: count,
+    stillUnder: z.boolean(),
+    worstTrade: lostSchema.nullable(),
+    longestLosingRow: z.strictObject({ trades: count, usd: figureSchema }),
+  }),
+  /** The first trade, at its stop and past it. Null: the lab would not send it. */
+  oneTrade: z
+    .strictObject({
+      side: z.enum(['long', 'short']),
+      usd: figureSchema,
+      atStop: lostSchema,
+      gapPercent: figureSchema,
+      atGap: lostSchema,
+      atTwice: lostSchema,
+      atFiveTimes: lostSchema,
+    })
+    .nullable(),
+  /** The test's candles shuffled in pieces. Null: too little to tell. */
+  wholeTest: shuffledSchema.nullable(),
+  days30: shuffledSchema.nullable(),
+});
+export type Loss = z.infer<typeof lossSchema>;
+
+export const EXIT_KINDS = ['signal', 'stop', 'target', 'turned', 'end'] as const;
+export type ExitKind = (typeof EXIT_KINDS)[number];
+export const tradeSchema = z.strictObject({
+  n: count,
+  side: z.enum(['long', 'short']),
+  size: figureSchema,
+  decidedAt: time,
+  openedAt: time,
+  openPrice: figureSchema,
+  closedAt: time,
+  closePrice: figureSchema,
+  exit: z.enum(EXIT_KINDS),
+  fees: figureSchema,
+  funding: figureSchema,
+  net: figureSchema,
+});
+export type Trade = z.infer<typeof tradeSchema>;
+
+export const testReplySchema = z.strictObject({
+  testId: id,
+  ideaId: id,
+  strategyId: id,
+  /** `final`: the held-back period. */
+  kind: z.enum(['try', 'final']),
+  /** True: this exact test was made before. It is not a new try. */
+  repeated: z.boolean(),
+  state: z.enum(['running', 'done', 'failed']),
+  failure: z.strictObject({ code: z.string(), detail: z.string() }).nullable(),
+  /** This was the account's n-th try on this market. */
+  tryNumber: count,
+  from: time,
+  to: time,
+  data: candleSourceSchema,
+  costs: z.strictObject({
+    venueFeeBps: figureSchema,
+    appFeeBps: figureSchema,
+    appFeeLabel: z.string(),
+    spreadBps: figureSchema,
+    slippageBps: figureSchema,
+    delayMs: count,
+    funding: z.string(),
+  }),
+  money: moneySchema.nullable(),
+  trust: trustSchema.nullable(),
+  loss: lossSchema.nullable(),
+  /** The first 200 entries that did not happen, such as too little money, and how many there were in all. */
+  skipped: z.array(z.strictObject({ at: time, why: z.string() })),
+  skippedCount: count,
+  trades: z.array(tradeSchema),
+  /** For a picture only: the money at a candle's close, at most 500 points, with the lowest and the highest of each stretch. */
+  curve: z.array(z.strictObject({ at: time, money: figureSchema })),
+  notAPromise: z.string(),
+});
+export type TestReply = z.infer<typeof testReplySchema>;
+export const testsReplySchema = z.strictObject({
+  tests: z.array(
+    z.strictObject({
+      testId: id,
+      strategyId: id,
+      strategyName: z.string(),
+      kind: z.enum(['try', 'final']),
+      state: z.enum(['running', 'done', 'failed']),
+      tryNumber: count,
+      startedAt: time,
+      netPercent: figureSchema.nullable(),
+      trades: count.nullable(),
+      verdict: z.enum(VERDICTS).nullable(),
+    }),
+  ),
+});
+
+// ---- the same strategy on other markets ----
+
+export const elsewhereRequestSchema = z.strictObject({
+  coin: coinSchema,
+  /** That market's own costs: a smaller market has a wider spread. */
+  costs: costsSchema,
+});
+export type ElsewhereRequest = z.infer<typeof elsewhereRequestSchema>;
+export const marketsReplySchema = z.strictObject({
+  from: time,
+  to: time,
+  /** Every market the strategy was tried on over these days with this money. The first is where it was tried first. */
+  markets: z.array(
+    z.strictObject({
+      testId: id,
+      coin: coinSchema,
+      net: figureSchema,
+      netPercent: figureSchema,
+      deepestFallPercent: figureSchema,
+      trades: count,
+      coinPercent: figureSchema,
+      verdict: z.enum(VERDICTS),
+    }),
+  ),
+  /** Markets it was tried on without a result: their tests failed or still run. */
+  withoutResult: z.array(coinSchema),
+  together: z.strictObject({
+    start: figureSchema,
+    net: figureSchema,
+    /** Null: not known, because a market's money was not kept for every candle. */
+    deepestFallPercent: figureSchema.nullable(),
+    /** As many separate markets would tell as much. Null: one market, results that never move, or not known. */
+    likeSeparate: figureSchema.nullable(),
+    /**
+     * The best of as many worthless strategies would look worse this many times in 100, by the tries on every market here, and never more
+     * than on the best single market. Null: not known or too little to tell, as fewer than 30 trades that are not the same trade again.
+     */
+    worseIn100: count.nullable(),
+  }),
+  says: z.array(z.string()),
+  notAPromise: z.string(),
+});
+export type MarketsReply = z.infer<typeof marketsReplySchema>;
+
+// ---- help with the costs ----
+
+export const marketReplySchema = z.strictObject({
+  coin: coinSchema,
+  /** Decimals the venue allows in a size. */
+  sizeDecimals: count,
+  spreadBps: figureSchema.nullable(),
+  spreadFrom: z.string(),
+  venueFeeBps: figureSchema,
+  venueFeeFrom: z.string(),
+  appFeeBps: figureSchema.nullable(),
+  appFeeLabel: z.string().nullable(),
+  /** The first day a new idea can start on, for each candle length. */
+  earliest: z.array(z.strictObject({ interval: intervalSchema, day: z.string() })),
+});
+
+export const refusalSchema = z.strictObject({ error: z.string(), detail: z.string(), problems: z.array(problemSchema).optional() });
+
+export const NOT_A_PROMISE = 'This is a calculation over the past. It does not say what will happen, and it is not advice.';
