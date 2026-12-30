@@ -1,2 +1,2 @@
-globalThis.PR = print; const { l, h } = W; print('form', await W.said(h)); print(await W.keys(h)); print('money', await W.pane(h)); await h.snap('p-in-again');
-const b = await W.rpc('eth_getBlockByNumber', ['latest', false]); print(Number(b.number), new Date(Number(b.timestamp) * 1000).toISOString(), new Date().toISOString(), Number(b.gasLimit), await W.rpc('txpool_status', []));
+globalThis.PR = print; const { l, h } = W; print('late mac', await W.page(l, 'What it allows')); await l.snap('m-late-place'); print('late phone', await W.page(h, 'What it allows')); await h.snap('p-late-place'); await W.now('true');
+await W.hold(false); for (let i = 0; i < 30; i++) { await kit.wait(2000); if ((await W.rpc('txpool_status', [])).pending === '0x0') { print('through after', i * 2); break; } } await kit.wait(14000); print('phone later', await W.said(h)); print('phone money', await W.pane(h));
