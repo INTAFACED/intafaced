@@ -16,7 +16,9 @@ export function Friend({ id, phone }: { id: string | undefined; phone: boolean }
     known = useKnown(part?.helps)?.find((one) => one.who.address.toLowerCase() === request?.account.toLowerCase())?.who.name,
     [heard, hear] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
-    [said, say] = useState<ProtectedOutcome | null>(null);
+    [answer, say] = useState<{ to: string | undefined; is: ProtectedOutcome } | null>(null),
+    // What one link was answered with is said of no other one.
+    said = answer?.to === id ? (answer?.is ?? null) : null;
   if (!part || !request) return <p className="y-say">This link isn’t whole. Ask your friend to send it again.</p>;
   if (!asked) return <p className="y-say">Reading what they ask…</p>;
   /** What they heard was for this, and for nothing that takes its place while the page is open. */
@@ -24,7 +26,7 @@ export function Friend({ id, phone }: { id: string | undefined; phone: boolean }
   const sign = async (): Promise<void> => {
     setBusy(true);
     say(null);
-    say(await part.vouch(asked));
+    say({ to: id, is: await part.vouch(asked) });
     setBusy(false);
   };
   return (
@@ -57,7 +59,12 @@ export function Friend({ id, phone }: { id: string | undefined; phone: boolean }
       {asked.over ? (
         <p className="y-say">{asked.over === 'too late' ? 'This ran out. Your friend can ask again.' : 'This was answered already.'}</p>
       ) : asked.me === 'signed' ? (
-        <p className="y-done">You signed. Your friend sees it now.</p>
+        // The outcome also says whether they hear what becomes of it.
+        said?.result === 'done' ? (
+          <Heard of={said} />
+        ) : (
+          <p className="y-done">You signed. Your friend sees it now.</p>
+        )
       ) : asked.me === 'no wallet' ? (
         <p className="y-say">Open the wallet your friend named you with. It signs, and nothing leaves it.</p>
       ) : asked.me === 'not one' ? (

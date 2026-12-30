@@ -53,7 +53,7 @@ const account = (more: Partial<Account> = {}): Account =>
 const some = (...all: Account[]) => is<readonly Account[]>(all);
 const show = async (
   part: Partial<Protected>,
-  what: 'protect' | 'key lost' | 'key taken' | 'kept money' | 'helped' | 'hand over' | 'trouble',
+  what: 'protect' | 'key lost' | 'key taken' | 'kept money' | 'helped' | 'help friend' | 'hand over' | 'trouble',
   go = vi.fn(),
   id?: string,
 ): Promise<string> => {
@@ -118,6 +118,30 @@ it('says "protected" only about an amount that is in there', async () => {
   expect((await lines('3000', { whole: false }))[1]).toBe('At least $3,000 is protected');
   expect(document.body.textContent).toContain('can be missing here');
   for (const line of await lines(null)) expect(line).toMatch(/^What is protected can’t be read right now/);
+});
+// Catches: somebody who believes that we watch their account, because its page took the place of the words that said we don't yet (#20759).
+it('says at the account that nobody watches it yet, and only while that is so', async () => {
+  const mine = account({ key: 'main' });
+  expect(await show({ accounts: some({ ...mine, unwarned: true }) }, 'kept money')).toContain('Our warnings about it aren’t on yet');
+  expect(await show({ accounts: some(mine) }, 'kept money')).not.toContain('warnings');
+});
+// Catches: a friend who counts on our warnings after they signed, because the page dropped the words that said they didn't start.
+it('leaves the outcome with the friend who signed', async () => {
+  const link = { chainId: 8453, account: `0x${'a'.repeat(40)}`, newKey: `0x${'b'.repeat(40)}`, overrules: false, until: 1_800_000_000 },
+    [id, other] = [link, { ...link, until: link.until + 86_400 }].map((one) => new URL(linkTo(one)).searchParams.get('of')!),
+    page = (me: Asked['me']): Partial<Protected> => ({
+      helps: is([]),
+      asked: () => is(partial<Asked>({ request: link, for: 'bring back', letters: 'ABCDEFGHJKLM', signed: [], need: 3, me, over: null })),
+      vouch: async () => ({ result: 'done', words: 'Signed. Our own warnings didn’t start for you.' }),
+    }),
+    button = (words: string) => [...document.querySelectorAll('button')].find((one) => one.textContent?.includes(words))!;
+  await show(page('can sign'), 'help friend', vi.fn(), id);
+  await act(async () => button('I heard them').click());
+  await act(async () => button('Hold to give').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+  await vi.waitFor(() => expect(document.body.textContent).toContain('didn’t start for you'), 5_000);
+  expect(await show(page('signed'), 'help friend', vi.fn(), id)).toContain('didn’t start for you');
+  // Another friend's link, in the same open page.
+  expect(await show(page('signed'), 'help friend', vi.fn(), other)).not.toContain('didn’t start for you');
 });
 // Catches: "13 Jan 2027 at the latest" beside waits of one to three minutes.
 it('says of a claim when it counts, and apart from that when a forgotten one lapses', async () => {
