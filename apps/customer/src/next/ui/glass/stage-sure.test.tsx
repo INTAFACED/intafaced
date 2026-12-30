@@ -35,9 +35,11 @@ import type { Activity, Day, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
 import { Brings, MadeOf, soon, type Soon } from '../columns/home.tsx';
 import { HouseIs, usePlug, type House } from '../columns/kit.tsx';
+import { LateHere } from '../columns/late-here.tsx';
 import { leftFor } from '../columns/left.ts';
 import { received, type Page } from '../columns/trail.ts';
 import { useLines as phoneLines } from '../phone/home.tsx';
+import { ROOMS } from '../phone/dock-rooms.ts';
 import { PhoneSure } from '../phone/sure.tsx';
 import { useKept } from '../columns/kept.ts';
 import { SEEN } from '../columns/meant.ts';
@@ -49,6 +51,7 @@ import { Big, Press } from './stage-parts.tsx';
 import { Ends, LostIs, Receipt, Review } from './stage-sure.tsx';
 import { ENTER } from '../../base/keys.ts';
 import { still } from '../../base/known.ts';
+import { LOOK_FROM_HOME, LOOK_ON_DESK } from '../../base/where-orders.ts';
 import { AGAIN } from '../../base/again.ts';
 import { askedReplay, endReplay } from '../../base/replay-of.ts';
 import { Done } from '../columns/sure.tsx';
@@ -358,6 +361,34 @@ test('the page behind that line on Home never says that an order without an answ
   expect(box.textContent).toContain('There is an answer now');
   expect(box.textContent).toContain('It did arrive.');
   expect(box.textContent).not.toContain('Another one.');
+});
+
+// Catches: "Check Open orders and History" on the phone and on the Mac's Home, where nothing has those names (#20602).
+test('a cancellation that never arrived names the places that the phone and Home have', () => {
+  // Home and the coin's page tell it for a day.
+  const market = 'ETH-PERP',
+    at = Date.now(),
+    lost: Told = { market, at, reached: false, words: `Your cancellation in ETH at 15:15 never reached the exchange. ${LOOK_ON_DESK}` },
+    out: Outcome = { result: 'unanswered', words: 'No answer came back.', presses: ['mine'] },
+    draft: Draft = { do: 'cancel', market, orders: ['one'] };
+  told.set([{ ...lost, review: 'mine' }]);
+  // The coin's page tells it only until it was read, so it comes first.
+  const pages = {
+    'the page of the coin': <LateHere markets={[market]} />,
+    'the receipt on the Mac': <Receipt draft={draft} out={out} words="TEST" since={SENT} />,
+    'the receipt on the phone': <Done draft={draft} out={out} words="TEST" since={SENT} />,
+    'its line on Home': <LostIs market={market} since={at} words="" only />,
+  };
+  for (const [name, page] of Object.entries(pages)) {
+    draw(<div key={name}>{page}</div>, { became: told });
+    expect(box.textContent, name).toContain(`never reached the exchange. ${LOOK_FROM_HOME}`);
+    expect(box.textContent, name).not.toMatch(/Open orders|History/);
+  }
+  const rooms = ROOMS.map(([, name]) => name);
+  for (const room of ['Home', 'Activity']) {
+    expect(LOOK_FROM_HOME).toContain(room);
+    expect(rooms, 'a button at the foot of the phone').toContain(room);
+  }
 });
 
 // Catches: "See" beside "3 SOL at 52" that opened with what became of "4 SOL at 51", and took both off Home as read.

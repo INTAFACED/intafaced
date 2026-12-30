@@ -4,7 +4,7 @@ import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import type { Dec, Market } from '../../plug.ts';
 import type { Deal, DealAsk, DealExit, DealOrder, DealStep } from '../../plug/deal.ts';
 import { booked, cut, digitsOf } from './cents.ts';
-import { cash, day, hour, long, many, priced } from './kit.tsx';
+import { cash, day, hour, long, many, plain, priced } from './kit.tsx';
 
 export interface Said {
   /** The step's own id, for the list. */
@@ -164,7 +164,14 @@ export function saidOf(s: DealStep, d: Deal, b: string, m: Market | null): Said 
       };
     }
     case 'words':
-      return { ...own, sign: s.state === 'unanswered' ? 'clock' : 'warn', words: sentence(s.words), more: '', figure: null, warn: true };
+      return {
+        ...own,
+        sign: s.state === 'unanswered' ? 'clock' : 'warn',
+        words: sentence(plain(s.words)),
+        more: '',
+        figure: null,
+        warn: true,
+      };
   }
 }
 

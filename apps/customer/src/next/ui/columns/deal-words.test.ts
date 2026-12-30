@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { add } from '../../base/dec.ts';
+import { LOOK_ON_DESK } from '../../base/where-orders.ts';
 import type { Market } from '../../plug.ts';
 import type { Deal, DealOrder } from '../../plug/deal.ts';
 import { saidOf, sumOf } from './deal-words.ts';
@@ -56,6 +57,15 @@ it('adds up, open and closed', () => {
     expect(rows.at(-1)!.whole).toBe(true);
     expect(add('0', ...rows.slice(0, -1).map((x) => x.value ?? 'not known'))).toBe(rows.at(-1)!.value);
   }
+});
+
+// Catches: "Check Open orders and History" on the phone and on Home, which have no places of those names (#20602).
+it('sends whoever reads of a lost cancellation to places that are there', () => {
+  const words = `Your cancellation in SOL at 15:15 never reached the exchange. ${LOOK_ON_DESK}`;
+  const said = saidOf({ id: 'told:1', what: 'words', at: 1, state: 'nothing', words }, deal({}), 'SOL', m).words;
+  expect(said).toBe(
+    'Your cancellation in SOL at 15:15 never reached the exchange. Look for the order under “Comes next” on Home, and for fills in Activity',
+  );
 });
 
 // Catches: the time an order was sent looking like the time it was taken away or refused.
