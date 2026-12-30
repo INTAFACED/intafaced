@@ -1,4 +1,5 @@
-await page.getByRole('tab',{name:'Activity'}).first().click({timeout:8000}).catch(async e=>{ print(e.message.split('\n')[0]); await page.getByRole('button',{name:/Activity/}).first().click({timeout:8000}); });
-await page.waitForTimeout(5000);
+t = await home('phone'); page = t.page; await page.waitForTimeout(2000);
+await page.getByRole('tab',{name:'Activity'}).first().click({timeout:8000}).catch(e=>print(e.message.split('\n')[0]));
+await page.waitForTimeout(6000);
 await t.snap('phone-activity');
 print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1600));
