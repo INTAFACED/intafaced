@@ -1,4 +1,4 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
 await page.getByRole('button',{name:'Margin mode and leverage'}).click();
 const d = page.getByRole('dialog',{name:'Margin mode and leverage'});
 await d.getByRole('button',{name:'Isolated'}).click();
@@ -7,11 +7,8 @@ await d.getByRole('button',{name:'Apply now'}).click();
 await page.getByRole('button',{name:/Confirm change leverage/}).click();
 await page.waitForTimeout(6000);
 print(await t.snap('lev-confirmed'));
-const look = async (name) => {
-  await page.keyboard.press('Control+k'); await page.waitForTimeout(1000);
-  await page.keyboard.type('if btc rises to 52k, long btc 0.01 stop 48000', { delay: 20 });
-  await page.waitForTimeout(3000);
-  print(await t.snap(name));
-  print((await page.locator('body').innerText()).split('\n').filter(l=>/Currently|Current leverage/i.test(l)));
-};
-await look('search-5iso-after');
+await page.keyboard.press('Control+k'); await page.waitForTimeout(1000);
+await page.keyboard.type('if btc rises to 52k, long btc 0.01 stop 48000', { delay: 20 });
+await page.waitForTimeout(3000);
+print(await t.snap('search-5iso-after'));
+print((await page.locator('body').innerText()).split('\n').filter(l=>/Currently|Current leverage/i.test(l)));
