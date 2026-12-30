@@ -2263,6 +2263,8 @@ function readOnce(
           'this market trades a thousand coins at a time, so its price is 1,000 times higher. Name the coin as the exchange does, with a "k" before it, and its price',
         );
       const day = allDay(lookedAtThen(said.rules), { s, interval, notes: said.notes });
+      const [justAfter] = JUST_AFTER.exec(s) ?? [];
+      if (justAfter !== undefined) throw new Doubt(justAfter, 'say how long after that, as "when it is down 2% in 1 hour at 01:00 UTC"');
       if (leavesADayLate(day.rules, interval))
         throw new Doubt(
           '',
@@ -2317,6 +2319,9 @@ function readOnce(
   heldAgainst(heard, said);
   return said;
 }
+/** "Drops 2% right after midnight": the fall comes after that time, and the lab would look at the day before it. */
+const JUST_AFTER =
+  /\d %(?: \w+){0,4} (?:right|just|shortly|soon|directly|straight) after (?:(?:the|at) )*(?:midnight|noon|\d|ny_|london_|new york|open)/;
 /** What a line is called, and what stands in the rules where it was read. */
 const NAMED: readonly (readonly [RegExp, RegExp])[] = [
   [/\brsi\b/, /"rsi"/],
