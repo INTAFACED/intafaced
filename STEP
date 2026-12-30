@@ -1,8 +1,4 @@
-const two = globalThis.__two, room = globalThis.__room; await two.bringToFront();
-await two.getByRole('button',{name:/^Look at it again/}).click(); await kit.wait(5000);
-print('TAB2: ' + await room(two));
-print((await two.locator('button:visible').allInnerTexts()).filter(x=>/pay|again|look|anyway|hold/i.test(x)).join(' | ').replace(/\s+/g,' '));
-print(await two.locator('input[type=checkbox]:visible').count() + ' boxes');
-await two.screenshot({ path: '/tmp/x.png' }).catch(()=>{});
-let i = await two.locator('body').innerText(); print((i.match(/came in|came up|\$20\.00 [^\n]*/g)||[]).join(' ; '));
-const m = i.indexOf('What moved lately'); print(i.slice(m, m+260).replace(/\n+/g,' / '));
+const room = globalThis.__room, st = globalThis.__st; await globalThis.__two.close(); await page.bringToFront();
+await page.getByRole('button',{name:'Back',exact:true}).first().click().catch(()=>{}); await kit.wait(1500);
+const form = async () => { if (!(await page.getByPlaceholder('Their @handle').or(page.getByLabel('Their @handle')).count())) await page.getByRole('button',{name:'Pay somebody'}).click(); await kit.wait(1500); };
+globalThis.__form = form; await form(); print((await st(page)).slice(0,600));
