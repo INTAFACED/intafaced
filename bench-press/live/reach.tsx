@@ -3328,7 +3328,8 @@ const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, again: 0, no
 /** What the laws beside `pressAll` are about, each by its words without what they name. */
 const controls = (): string[] =>
   here('button[aria-expanded],button[aria-selected],button[aria-checked],button[aria-pressed],input,select,textarea,[role=slider]').map(
-    (x) => `${x.localName} ${x.getAttribute('role') ?? ''} ${x.className} ${plainly(wordsOf(x))}`,
+    (x) =>
+      `${x.localName} ${x.getAttribute('role') ?? ''} ${x.className} ${/input|select|textarea/.test(x.localName) ? `${wordsOf(x)} ${x.closest('label')?.textContent} ${x.getAttribute('aria-label')} ${x.textContent} ${x.parentElement!.className}` : plainly(wordsOf(x))}`,
   );
 const held = new Map<string, Set<string>>();
 it.each(SCREENS)(
@@ -3356,7 +3357,6 @@ it.each(SCREENS)(
     const holds = controls(),
       had = held.get(_name.split(' ')[0]!) ?? new Set();
     held.set(_name.split(' ')[0]!, new Set([...had, ...holds]));
-    if (/^phone exit BTC|^desk book$/.test(_name)) wrong.push('DBG ' + _name + holds.filter((x) => !had.has(x)).join(';') + '//' + holds.join(';'));
     const all = [clears, keys, ends, saysDone, toNow, calendar, points];
     if (holds.some((x) => !had.has(x))) {
       all.push(folds, choices, again, fields, pairs, arrows, sets);
@@ -3373,7 +3373,7 @@ it.each(SCREENS)(
     await act(async () => answer());
     await show(draw(plug));
     expect(shown()).toEqual(late);
-    expect([...wrong, ...(/^phone exit BTC|^desk book$/.test(_name) ? ['DEAF ' + [...deaf].length] : []), ...(await pressAll(page, _name))]).toEqual([]);
+    expect([...wrong, ...(await pressAll(page, _name))]).toEqual([]);
     met.screens++;
   },
 );
