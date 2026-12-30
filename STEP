@@ -1,6 +1,6 @@
 const p=t.page;
 const ae=()=>p.evaluate(()=>{const e=document.activeElement;return e?`${e.tagName}.${e.className} tab=${e.getAttribute('tabindex')} role=${e.getAttribute('role')} :: ${(e.innerText||'').slice(0,150).replace(/\n/g,' / ')}`:'none'});
-await p.waitForTimeout(8000); await t.draws(30);
-print('SAID', await p.locator('.alone-said').allInnerTexts(), 'AE', await ae());
-print((await p.locator('main, body').first().innerText()).slice(0,600));
-print('holdBack keys', Object.keys(t), String(t.holdBack).slice(0,600));
+const key=async(name,w=3000)=>{const b=p.getByRole('button',{name}).first(); await b.focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(w); await t.draws(30);};
+await key('See its test');
+print('TEST PAGE AE', await ae());
+print('BUTTONS', (await p.locator('main button').allInnerTexts()).filter(Boolean).slice(0,14));
