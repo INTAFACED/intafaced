@@ -30,6 +30,6 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-// the totals and the four questions, both faces
-g.four = async (label) => { for (const x of [t,g.ph]) { await g.money(label, x, ['/home','/money'],14); await x.go('/home'); for (const q of ['how much money do i have','what do i have open','what can i lose today','am i safe']) { print(x.size+' Q '+q+' -> '+g.oneLine(String(await x.ask(q).catch(kit.why)), 420)); await x.page.keyboard.press('Escape'); await x.page.keyboard.press('Escape'); } } };
-await g.four('s2');
+for (const [l,tt] of [['laptop',t],['phone',g.ph]]) { await tt.go('/activity'); await kit.wait(3500); print('ACT '+l, (await g.see(tt.page)).split('\n').join(' | ').slice(0,2600)); await tt.snap('s4-activity'); }
+await g.ticket(t,'Buy'); await kit.wait(1000); await t.snap('s4-ticket'); print('TICKET', (await g.dlg(page,900)).slice(200));
+await t.go('/trade/futures'); await kit.wait(4000); print('DESK', (await g.see(page)).split('\n').filter(x=>/\$|account|Account/.test(x)).join(' | ').slice(0,900)); await t.snap('s4-desk');
