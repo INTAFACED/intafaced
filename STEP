@@ -28,40 +28,16 @@ const d = page.locator('dialog.review'), yes = d.locator('.confirmFoot').getByRo
 const leverFace = () => kit.squash(page.getByRole('button', { name: 'Margin mode and leverage', exact: true }));
 const book = async () => { const x = await state(); return { free: x.free, equity: x.summary.equity, positions: x.positions, orders: x.orders, fills: x.fills }; };
 const F=await import((await import('node:path')).join(process.cwd(),'apps/customer/tests/real-app/next-front.mjs'));
-const reviewLine = async (line, first) => {
-  await search(line); const top = (await options())[0] ?? '';
-  if (!first.test(top)) throw Error(`Search offers "${top}" first for "${line}"`);
-  await page.keyboard.press('Enter');
-  const allow = d.getByRole('button', { name: /^Allow trading/ }); await yes.or(allow).first().waitFor({ timeout: 20000 });
-  return kit.squash(d);
-};
-// G6: compare two markets, check holdings, draft, read the costs, back out. No order may leave.
-await page.setViewportSize({width:5120,height:1440});await kit.wait(1100);print(kit.readStatus().sha,page.viewportSize());
-await search('btc 1m 15m 4h with depth');const title=(await options())[0]??'';print('first',title.slice(0,160));if(!/BTC.*1m.*15m.*4h/i.test(title))throw Error('no matching desk');await page.keyboard.press('Enter');await kit.wait(2300);
-const depth=page.locator('[aria-label^="Waiting around "]:visible').first();await depth.waitFor({timeout:8500});print('depth',await depth.getAttribute('aria-label'));
-const b0 = await book(); await esc();
-await search(`${COIN} ${OTHER} 15m`.toLowerCase()); const two = (await options())[0] ?? '';
-check('Search offers the two charts', two.startsWith(`${COIN} ${OTHER} 15m`), two);
-await page.keyboard.press('Enter'); await kit.wait(2000);
-check(`${COIN} is the ticket's market`, await marketNow() === `Order for ${COIN}-PERP`, await marketNow());
-print('charts',await page.locator('[role=application][aria-label*="chart"]').evaluateAll(a=>a.map(x=>x.ariaLabel).slice(0,8)),show(await state())); const lever = await leverFace(); globalThis.__sent.length = 0;
-const words = await reviewLine(`long ${COIN} $${DOLLARS} stop ${STOP}`.toLowerCase(), new RegExp(`^Long ${COIN}, \\$${DOLLARS}`));
-const prepared = sent(); await d.getByText('Order details').first().click(); await kit.wait(400); const all = await kit.squash(d);
-const figures = text => text.match(/(?:Order value|Set aside|Margin|Your leverage|Leverage|Price|Order size|Auto-sell at)[^$]{0,10}\$?[\d.,]+(?: → \$[\d.,]+)?|.{0,20}×.{0,30}/g);
-print('ticket',lever,'Search review',all);
-await page.keyboard.press('Escape');await kit.wait(900);
-check('unchanged',same(b0,await book()));
-const ticket=form();
-if(await marketNow()!=='Order for SOL-PERP')throw Error('check market');
-await ticket.getByRole('button',{name:'Buy / Long',exact:true}).click({timeout:5000});
-await ticket.getByRole('button',{name:'market',exact:true}).click({timeout:5000});
-await ticket.getByRole('combobox',{name:'Size in'}).click({timeout:4500});
-await ticket.getByRole('listbox',{name:'Size in'}).locator('[data-unit="quote"]').click({timeout:4500});
-const put=async(name,val)=>ticket.locator('.field[data-label="'+name+'"] input').fill(val,{timeout:4000});
-await put('Size','300');await put('Auto-sell price','146.5');await kit.wait(850);
-const button=ticket.locator('.orderAction button.cta:visible');
-if(!/Review/i.test(await button.innerText({timeout:4500})))throw Error('review required');
-await button.click({timeout:4500});await yes.waitFor({timeout:7500});await kit.wait(600);
-const detail=d.getByText('Order details').first(); if(await detail.isVisible())await detail.click(); await kit.wait(400);
-print('ticket review',await kit.squash(d));await page.keyboard.press('Escape');await kit.wait(800);check('unchanged again',same(b0,await book()));
-
+await esc();const ticket=form();
+if(await marketNow()!=='Order for SOL-PERP'||(await state()).fills.length)throw Error("fresh SOL only");
+await F.ticketLeverage(page,10);
+await ticket.getByRole('button',{name:'limit',exact:true}).click();
+await F.sizeIn(ticket,'base');
+const put=async (name,val)=>ticket.locator('.field[data-label="'+name+'"] input').fill(val);
+await put('Size','400');await put('Limit price','150.01');await put('Auto-sell price','146.5');await kit.wait(1100);
+print('ticket',await kit.squash(ticket));
+if(!/Review/i.test(await ticket.locator('.orderAction button.cta:visible').innerText()))return;
+const act=F.theTrade(page);const r=await F.review({...act,stops:null});print(r);if(!r.sends||!r.words.includes('400 SOL')||!r.words.includes('146.5'))return;
+await yes.click();let prior='';const start=Date.now();
+for(let i=0;i<100;i++){const st=await state(),receipt=(await d.count()?await kit.squash(d):'').slice(0,240); const line=JSON.stringify([st.positions.map(p=>p.size),st.orders.map(o=>[o.side,o.remaining,o.trigger?.price,o.waitsForEntry]),st.fills.length,receipt]);if(prior!==line){print(Date.now()-start,line);prior=line;}await kit.wait(80);}
+print(show(await state()));
