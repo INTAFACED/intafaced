@@ -1,3 +1,7 @@
-await page.keyboard.press('Control+k'); await page.waitForTimeout(300); await page.keyboard.type('am I safe');
-for (const s of [10,20,35]) { await page.waitForTimeout(s===10?10000:s===20?10000:15000); const x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print(s+'s =>', x.split(/ \/ Live \/| \/ Checking your account| \/ Your account \/| \/ Prices /)[0].slice(0,400)); }
-await t.snap('a-safe-long');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); for (const w of ['Before you leave','Nothing needs you','You can leave']) { const i=x.indexOf(w); if(i>=0) print('HOME '+x.slice(i,i+300)); }
+await page.getByRole('tab',{name:'Activity'}).or(page.getByRole('button',{name:'Activity',exact:true})).first().click({timeout:5000}).catch(()=>{}); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:'Home',exact:true}).or(page.getByRole('tab',{name:'Home'})).first().click({timeout:5000}).catch(()=>{}); await page.waitForTimeout(1000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(300); await page.keyboard.type('am I safe'); await page.waitForTimeout(12000); print('again', (await page.locator('body').innerText()).replace(/\n+/g,' / ').split(/ \/ Live \/| \/ Checking your account| \/ Your account \/| \/ Prices /)[0].slice(0,400)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+print(await t.go('/lab').catch(()=>'') ?? ''); await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/buy BTC on 15 minute candles.*/}).first().click({timeout:5000}).catch(()=>{}); await page.waitForTimeout(2500); const y=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print('IDEA '+y.slice(y.indexOf('See its test'),y.indexOf('See its test')+300));
