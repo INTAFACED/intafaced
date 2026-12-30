@@ -1,5 +1,6 @@
-const p = two.page;
-await p.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(3000);
-const h = p.getByRole('button', { name: /^Hold to/ }).last(); print(await h.innerText()); await h.click({ delay: 1300 }); await p.waitForTimeout(12000);
-await two.snap('two-paid');
-print((await p.locator('body').innerText()).slice(-400).replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').replace(/\n+/g,' | '));
+const p = two.page; await kit.go(p, '/'); await p.waitForTimeout(3000);
+await p.getByRole('button', { name: 'Pay', exact: true }).first().click(); await p.waitForTimeout(2000);
+await p.getByRole('button', { name: 'To an address' }).click(); await p.waitForTimeout(2000);
+await two.snap('two-addr');
+print((await p.getByRole('textbox').filter({visible:true}).evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')||e.placeholder||e.name))).join(' | '));
+print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-14).join(' || ').replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').replace(/\n/g,' '));
