@@ -3188,7 +3188,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         beside = stepOf(says) ? [nearby(b)].filter((x) => x !== null) : null;
       // A button that shows Enter is what Enter in its field does.
       let led = '';
-      if (!entered && (/^Review\b.*\bEnter$/.test(says) || b.matches('.form button.press:not(.quiet)'))) {
+      if (!entered && /^Review\b.*\bEnter$/.test(says)) {
         entered = true;
         let near: Element | null = b;
         while (near && !texts().some((f) => near!.contains(f))) near = near.parentElement;
@@ -4910,6 +4910,39 @@ it.each(WALKS)('%s: arrow down goes to the next row and arrow up to the one befo
   expect(up).toEqual(order.slice(0, -1).reverse());
 });
 // Catches: a word of the account’s window or of the line over the chart that opens another window; inside another window each is held to nothing but its own test.
+// Catches: Enter in one field of a form that sends another thing than its button, or nothing; a form has up to five fields, and each has its own code for the key.
+it('the Mac: Enter in every field of a form does what its button does', async () => {
+  const wrong: string[] = [];
+  let fields = 0;
+  for (const page of [
+    { k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long' },
+    { k: 'swap', id: 'SOL', way: 'buy' },
+    { k: 'swap', id: 'SOL', way: 'sell' },
+    { k: 'alert', id: 'BTC', market: 'BTC-PERP' },
+  ] as Page[]) {
+    await show(mac(<Stage key={JSON.stringify(page)} trail={[page]} {...way0} />, plugOf()));
+    await typeIn(box.querySelector<HTMLInputElement>('.form input')!, page.k === 'alert' ? '55000' : '50');
+    await settle();
+    const main = (): HTMLElement => box.querySelector<HTMLElement>('.form button.press:not(.quiet)')!;
+    if (!main()) {wrong.push(`no button ${JSON.stringify(page)} ${here('button').map(wordsOf).join('/')}`);continue;}
+    const does = async (how: () => Promise<unknown>): Promise<string> => {
+      opened.length = calls.length = 0;
+      await how();
+      await settle();
+      return JSON.stringify([opened, calls]);
+    };
+    const led = await does(() => press(main()));
+    if (led === '[[],[]]') wrong.push(`“${wordsOf(main())}” does nothing`);
+    for (const f of box.querySelectorAll<HTMLInputElement>('.form input')) {
+      if (f.type !== 'text' || isAway(f)) continue;
+      fields++;
+      const by = await does(() => key(f, 'Enter'));
+      if (by !== led) wrong.push(`Enter in “${f.getAttribute('aria-label') ?? wordsOf(f.closest('label') ?? f)}” does ${by}, and “${wordsOf(main())}” ${led}`);
+    }
+  }
+  expect(wrong).toEqual([]);
+  expect(fields).toBeGreaterThan(5);
+});
 // Catches: a line between two places that opens another move, and a day of the line of days that opens nothing; none of them is a button.
 it('the Mac: a press on a day of the line shows that day, and one on the way in or between two places opens it', async () => {
   await show(mac(<MoneyRoom trail={[]} {...way0} />, plugOf()));
