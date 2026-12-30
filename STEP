@@ -1,0 +1,6 @@
+print(await page.viewportSize(), page.url());
+await page.setViewportSize({ width: 1366, height: 768 });
+await page.goto(new URL('/trade/futures?from=film&layout=pro&place=positions', page.url()).href);
+await page.waitForTimeout(6000);
+print(page.url(), await page.evaluate(() => [document.referrer, [...document.querySelectorAll('button,[role=tab]')].filter(e => /^(Execution|Scan|Portfolio|Pro|Home)\b/.test(e.textContent.trim()) && e.getBoundingClientRect().width).map(e => [e.tagName, e.getAttribute('role'), e.textContent.trim().slice(0,30), e.getAttribute('aria-selected'), e.getAttribute('aria-pressed'), e.getAttribute('aria-current')])]));
+await t.snap('direct-pro-1366');
