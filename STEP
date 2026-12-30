@@ -1,8 +1,7 @@
-await page.getByRole('button',{name:'Stop it',exact:true}).click();
-await page.waitForTimeout(9000);
-await t.snap('limit-stopped');
-const tx=await page.getByRole('dialog').last().innerText(); print(tx.slice(tx.indexOf('Buy ETH for')));
-await page.getByRole('button',{name:/What your wallet allows/}).click().catch(e=>print('no',String(e).slice(0,100)));
-await page.waitForTimeout(4000);
-await t.snap('allows');
-print((await page.locator('body').innerText()).split('From your wallet').slice(1).join('From your wallet').slice(0,900));
+await page.getByRole('button',{name:/Buy ETH for \$1,000 at \$1,200/}).last().click().catch(e=>print('open',String(e).slice(0,100)));
+await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/Make certain/}).click();
+await page.waitForTimeout(15000);
+await t.snap('certain');
+const tx=await page.getByRole('dialog').last().innerText(); print(tx.slice(Math.max(0,tx.indexOf('Buy ETH for'))).slice(0,700));
+print(await page.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).slice(-20)));
