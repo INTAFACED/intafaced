@@ -554,6 +554,7 @@ function plugOf(): Plug {
   const fields: Partial<Plug> = {
     who: live({ as: 'person', name: 'Ada', blocked: null }),
     markets: live(markets),
+    noticeScope: live("mine"),
     quotes: live(quotes),
     positions: live(positions),
     orders: live(orders),
