@@ -1,5 +1,6 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+await page.keyboard.press('Control+a'); await page.keyboard.type('ETH 5x isolated'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(2000);
 await t.snap('p-isoreview');
-const body = async()=>(await page.locator('body').innerText());
-print((await page.getByRole('button').allInnerTexts()).slice(0,12));
-print((await body()).slice(0,300));
+const txt=await page.locator('body').innerText(); print(txt.slice(-900));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-10));
