@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
+import { connect, createServer as createLine } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -227,6 +228,36 @@ export class World {
     await new Promise<void>((ready) => line.listen(port, '127.0.0.1', ready));
     return (who: Human, record: ProcedureRecord, more: Parameters<World['ask']>[2]) =>
       this.ask(who, record, { ...more, by: `http://127.0.0.1:${port}` });
+  }
+  /** The service starts anew with a line to its database that can break after the database did what it was told, before it can say so. */
+  async losingTheDatabase() {
+    const real = new URL(this.env.DATABASE_URL ?? '');
+    let after: RegExp | null = null;
+    const line = createLine((client) => {
+      const database = connect(Number(real.port), real.hostname);
+      let [heard, broken] = [false, false];
+      client.on('data', (asked) => {
+        // Postgres is shown a statement first and told to run it in the next message. `commit` is both at once.
+        if (heard) broken = true;
+        if (after?.test(asked.toString('latin1'))) [after, heard, broken] = [null, true, /commit/i.test(after.source)];
+        database.write(asked);
+      });
+      database.on('data', (said) => void (broken ? client.destroy() : client.write(said)));
+      for (const [one, other] of [
+        [client, database],
+        [database, client],
+      ] as const)
+        one.on('error', () => other.destroy()).on('close', () => other.destroy());
+    });
+    const port = await freePort();
+    await new Promise<void>((ready) => line.listen(port, '127.0.0.1', ready));
+    await this.running?.close();
+    this.env.DATABASE_URL = Object.assign(new URL(real), { port: String(port) }).href;
+    await this.start();
+    return {
+      breakAfter: (what: RegExp) => void (after = what),
+      broke: () => after === null,
+    };
   }
   /** Asks by a line that keeps every question to itself until it lets go. */
   async lateLine() {
