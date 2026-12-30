@@ -1,7 +1,3 @@
-await page.getByRole('button', { name: /^Bring its .* back/ }).click(); await page.waitForTimeout(500);
-await t.go('/'); const seen=[];
-for (let i=0;i<14;i++){ const b = await page.locator('body').innerText(); const m=b.match(/Everything you have\s+(\$[\d,.]+)/); const o=b.match(/Your ideas\s+(\$[\d,.]+)/); const d=b.match(/Dollars in trading\s+(\$[\d,.]+)/); seen.push(`${m?.[1]} d=${d?.[1]} i=${o?.[1]??'-'}`); await page.waitForTimeout(2500); }
-print([...new Set(seen)].join(' ; '));
-await t.go('/money'); await page.waitForTimeout(2000); const b = await page.locator('body').innerText();
-print(b.slice(b.indexOf('Everything you have'), b.indexOf('Trading\nKept')).replace(/\n+/g,' | '), '|| LATELY', b.slice(b.indexOf('What moved lately'), b.indexOf('For your taxes')).replace(/\n+/g,' | '));
-await t.snap('g-laptop-money-back');
+await t.go('/'); await page.getByRole('button', { name: /^Order from your own wallet/ }).first().click(); await page.waitForTimeout(10000);
+await t.snap('g-laptop-fromwallet');
+const b = await page.locator('body').innerText(); print(page.url().replace(/.*invalid/,''), b.replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').slice(60,1500).replace(/\n+/g,' | '));
