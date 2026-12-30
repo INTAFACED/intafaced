@@ -1,10 +1,10 @@
-const popup=page.context().waitForEvent('page',{timeout:15000});
-await page.locator('[data-box="ticket2"] button[aria-label="Order box"]').or(page.locator('[data-box="ticket2"] button[aria-label="BTC, change market or group"]')).first().click();
-print((await page.locator('[role=menu], :popover-open').allInnerTexts()).join('|').slice(0,200));
+await page.keyboard.press('Escape');
+await page.locator('[data-box="ticket2"] button[aria-label="Order box"]').click();
+const popup=page.context().waitForEvent('page',{timeout:15000}); popup.catch(()=>{});
 await page.getByRole('button',{name:'Own window Alt O'}).click();
-const w=await popup; globalThis.win=w;
+const w=await popup;
 await page.waitForTimeout(1500);
 print('windows', page.context().pages().length);
 const read=async pg=>pg.evaluate(()=>[...document.querySelectorAll('form.orderForm')].map(f=>f.dataset.seat+': '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')));
-print('main',await read(page),'out',await read(w));
+print('main',await read(page),'out',await read(w), w.viewportSize());
 await w.screenshot({path:'/tmp/w20544/gh/popup.png'}).catch(e=>print('shot',e.message));
