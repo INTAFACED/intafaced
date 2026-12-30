@@ -1,2 +1,6 @@
 t = await open('phone'); page = t.page;
-await t.snap('p-trade'); 
+for (let i=0;i<4;i++){ const c=page.getByRole('button',{name:/^Close$|^×$/}).first(); await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+const s = page.getByRole('combobox').first(); await s.click(); await page.waitForTimeout(600);
+await page.keyboard.press('Control+a'); await page.keyboard.type('add margin ETH'); await page.waitForTimeout(1500);
+await t.snap('p-search-margin');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,8));
