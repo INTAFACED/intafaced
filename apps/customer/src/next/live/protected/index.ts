@@ -56,6 +56,7 @@ import {
   nobodyOf,
   MOVED_ON,
   NOT_SHOWN,
+  ONLY_SIGNS,
   DEARER,
   OTHER_NAME,
   UNLIKE,
@@ -123,6 +124,8 @@ export interface ProtectedDeps {
   readonly everyday: Store<string | null>;
   /** The one that is open in this tab, in lower case. */
   readonly wallet: Store<string | null>;
+  /** Whether that one can send, and not only sign. */
+  readonly sends: Store<boolean>;
   readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
   readonly pay: Pay;
   /** Who answers for that network, after the wallet was asked to go there. */
@@ -224,7 +227,11 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     sealed = new WeakMap<ProtectedReviewed, Sealed>(),
     paying = cell<readonly Paying[]>({ is: 'known', value: [], at: 0 }),
     /** The new account of this moment. Null as its address: our service is still being told. Else it took it, whatever its last list says. */
-    newest = cell<{ readonly user: string; readonly account: string | null } | null>({ is: 'known', value: null, at: 0 }),
+    newest = cell<{ readonly user: string; readonly account: string | null } | null>({
+      is: 'known',
+      value: null,
+      at: 0,
+    }),
     goesOut = (one: Sealed, tx: string): void => {
       one.tx = tx;
       if (one.pays) paying.set({ is: 'known', value: [{ ...one.pays, tx }, ...(valueOf(paying.read()) ?? [])].slice(0, 8), at: 0 });
@@ -353,8 +360,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       addresses = [...new Map([...own.value, ...follows.map((one) => one.account), ...said(get)].map((one) => [low(one), one])).values()];
     const network = networkLabel(chainId).name,
       young = valueOf(get(newest)),
-      isUnwarned = ({ key, address }: Account): boolean =>
-        key === 'main' &&
+      isUnwarned = ({ key, address, everyday }: Account): boolean =>
+        ((key !== null && key !== 'other') || wallets(get).some((x) => same(everyday, x))) &&
         !follows.some((x) => same(x.account, address)) &&
         !(young?.user === user && (young.account === null || same(young.account, address)));
     return map(
@@ -419,12 +426,12 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   const shown = (one: MainKeyHere): MainKey => ({ address: one.address, copied: one.copied, made: one.made });
 
   /** Our service warns them by the key they showed, whatever becomes of their wallets, and their other devices know by it whose the account is. */
-  async function warnMe(account: string): Promise<void> {
+  async function warnMe(account: string): Promise<boolean> {
     const get: Get = (one) => one.read(),
       [at, shown, now] = [place.read(), shownHere(get), every.read()];
-    if (!shown || !has(at) || !at.value) return;
-    if (has(now) && oneOf(now.value, account)?.keys.some((one) => same(one, shown.key))) return;
-    await api().follow({ chainId: at.value.chainId, account, shown });
+    if (!shown || !has(at) || !at.value) return false;
+    if (has(now) && oneOf(now.value, account)?.keys.some((one) => same(one, shown.key))) return true;
+    return (await api().follow({ chainId: at.value.chainId, account, shown })).ok;
   }
   /**
    * Follows an account that names the wallet which is open here. A wallet that somebody only connected in this browser is unknown to our service, so it
@@ -575,11 +582,12 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     );
   };
   type Good = Extract<ProtectedAccountCheck, { is: 'good' }>;
+  const gives = (): boolean => wallet.read() !== null && deps.sends.read();
   /** What the main key gets for the fee. With too little it needs that first. With enough for this one it is filled up after it, and never waited for. */
   const giftOf = ({ has: now, costs }: Good): { readonly much: bigint; readonly first: boolean } => {
     const [got, one] = [BigInt(now), BigInt(costs)],
       first = got < one;
-    return { much: first || (got < one * SPARE && wallet.read() !== null) ? one * SPARE - got : 0n, first };
+    return { much: first || (got < one * SPARE && gives()) ? one * SPARE - got : 0n, first };
   };
   /** Worked out here. What our service says it costs isn't what is signed. */
   const feeOf = ({ gas, maxFeePerGas }: Good): bigint => BigInt(gas) * BigInt(maxFeePerGas);
@@ -622,6 +630,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       said = within(now, s.most);
     if (!said) return refuse(DEARER);
     const { good, much, first } = said;
+    // Before anybody is asked for their face.
+    if (first && !gives()) return refuse(wallet.read() === null ? NO_WALLET : ONLY_SIGNS);
     const urgent = isUrgent(s),
       next = (now: Good): Next => ({ from: s.from, chainId, data: s.data, nonce: now.nonce, ahead: now.ahead, urgent });
     const stop = await before(next(good));
@@ -671,7 +681,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     const became = settled(s.from, await landing(chainId, hash, handIn, gone)),
       from = wallet.read();
     // What was asked for is done. A wallet that is empty or says no changes nothing about it.
-    if (became === null && much > 0n && !first && from !== null && !gone()) {
+    if (became === null && much > 0n && !first && from !== null && gives() && !gone()) {
       step('It went through. Your everyday wallet fills up the main key for the next time.');
       await give(from).catch(() => null);
     }
@@ -739,7 +749,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       return account.next?.by === 'main key' && same(account.next.key, key?.address ?? null)
         ? { call: { do: 'accept', safe }, by: 'main key', waits: null }
         : NOT_HERE;
-    if (order.do === 'pay' && !order.slowly && account.everydayHere)
+    // The main key can pay it too, where the wallet can't.
+    if (order.do === 'pay' && !order.slowly && account.everydayHere && (deps.sends.read() || account.key !== 'main'))
       return paid('pay', order, mineOf.view, safe, { by: 'everyday wallet', waits: null }, reads(get, at.chainId));
     if (account.key !== 'main' && account.key !== 'wallet') return NOT_HERE;
     if (order.do === 'alive') return { call: { do: 'alive', safe }, by, waits: null };
@@ -888,6 +899,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     }
     const from = told.by === 'main key' ? (key?.address ?? null) : wallet.read();
     if (from === null) return told.by === 'main key' ? NOT_HERE : NO_WALLET;
+    if (told.by === 'everyday wallet' && !deps.sends.read()) return ONLY_SIGNS;
     if (order.do === 'protect') {
       // Somebody who made one already gets that one, and never a second one beside it.
       const has_ = await api().held(ready.chainId, from);
@@ -914,14 +926,20 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         signs: told.by,
         fee: { asset: gas, amount: ofUnits(fee, 18) },
         gift: gift > 0n ? { asset: gas, amount: ofUnits(gift, 18), first } : null,
-        means: order.do === 'protect' || order.do === 'take' || order.do === 'guardians' ? meaning(order, ready.waits.slow) : null,
+        means:
+          order.do === 'protect' || order.do === 'take'
+            ? meaning(order, ready.waits.slow)
+            : // also when what waited is finished: that is when it begins to hold
+              told.call.do === 'guardians'
+              ? meaning({ ...told.call, need: told.call.threshold }, ready.waits.slow)
+              : null,
         waits: waitedAlready(order, data) ? null : told.waits,
         until: Date.now() + REVIEW_MS,
       } satisfies Omit<ProtectedReviewed, symbol>);
-    if (gift > 0n && wallet.read() === null)
+    if (gift > 0n && !gives())
       return no(
         'protected.no_fee',
-        `The main key has nothing to pay the network with. Open your everyday wallet here, or send ${ofUnits(gift, 18)} ${gas} to ${from} on ${networkLabel(ready.chainId).name}.`,
+        `The main key has nothing to pay the network with. ${wallet.read() === null ? 'Open your everyday wallet here' : 'Your wallet can’t send yet: connect another one that can'}, or send ${ofUnits(gift, 18)} ${gas} to ${from} on ${networkLabel(ready.chainId).name}.`,
       );
     sealed.set(reviewed, {
       order,
@@ -1025,6 +1043,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       out = 'result' in good ? good : await byKey(key, s, good, step, gone);
     } else {
       if (!same(wallet.read(), s.from)) return refuse(NO_WALLET);
+      if (!deps.sends.read()) return refuse(ONLY_SIGNS);
       step('Your everyday wallet signs it.');
       const turn = await deps.alone(s.from, async () => {
         const good = await asNow(s);
@@ -1047,19 +1066,30 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         refresh();
       }
     if (out) return out;
+    const heard = (words: string): ProtectedOutcome => ({
+      result: 'done',
+      words: warned ? words : `${words} ${UNWARNED} Switch them on in “Protected money”.`,
+    });
     if (order.do === 'bring back')
-      return {
-        result: 'done',
-        words: 'Your new key is named. Nothing leaves the account any more, and after the wait the key can take it.',
-      };
+      return heard('Your new key is named. Nothing leaves the account any more, and after the wait the key can take it.');
     if (order.do === 'inherit') return { result: 'done', words: DONE.inherit };
     if (order.do !== 'protect' && TWICE.has(order.do) && (order.do !== 'pay' || order.slowly)) {
       const asked = await askedOnly(s, order.account);
-      if (asked !== false) return { result: 'done', words: asked === null ? UNSEEN : order.do === 'finish' ? ANEW : ASKED };
+      if (asked !== false) return heard(asked === null ? UNSEEN : order.do === 'finish' ? ANEW : ASKED);
     }
-    return { result: 'done', words: warned ? DONE[order.do] : `${DONE[order.do]} ${UNWARNED}` };
+    return heard(DONE[order.do]);
   }
-  /** What stays with the person, and that they are warned from the first minute. False: our service doesn't watch their new account yet. */
+  /** Our service has just taken it. Until its list says so too nobody reads that it isn't watched, and from then on the list alone counts. */
+  async function untilListed(user: string, account: string): Promise<void> {
+    const list = deps.read(followedKey(user), (signal) => api().followed(signal), FOLLOWED_MS);
+    for (let n = 0; n < 8; n += 1) {
+      if (list.read().data?.accounts.some((one) => same(one.account, account))) break;
+      await wait(STEP_MS);
+    }
+    const now = valueOf(newest.read());
+    if (now?.user === user && same(now.account, account)) newest.set({ is: 'known', value: null, at: 0 });
+  }
+  /** What stays with the person, and that they are warned from the first minute. False: our service doesn't watch the account for them. */
   async function after(order: ProtectedOrder, s: Sealed): Promise<boolean> {
     const gone = () => userId.read() !== s.user;
     if (gone()) return true;
@@ -1082,14 +1112,14 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     const { chainId } = s.at,
       shown = shownHere((one) => one.read()) ?? undefined;
     if (order.do !== 'protect') {
-      if (same(shown?.key ?? null, s.from) && order.do !== 'leave') await warnMe(order.account);
-      return true;
+      return same(shown?.key ?? null, s.from) && order.do !== 'leave' ? (await warnMe(order.account)) || gone() : true;
     }
     for (let n = 0; n < 5 && !gone(); n += 1) {
       const now = await api().held(chainId, s.from),
         account = now.ok ? now.data.accounts[0] : undefined;
       if (account && (await api().follow({ chainId, account, shown })).ok) {
         newest.set({ is: 'known', value: { user: s.user, account }, at: 0 });
+        void untilListed(s.user, account);
         return true;
       }
       await wait(STEP_MS);
@@ -1189,6 +1219,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
           dollar: tokens.find((one) => one.dollar && once(one.coin))?.coin ?? null,
           everyday,
           everydayHere: same(everyday, get(wallet)),
+          ...(get(wallet) !== null && !get(deps.sends) ? { onlySigns: true as const } : {}),
           device: canHoldMainKey() ? 'can hold it' : 'can’t',
           byName: get(deps.byName),
         },
@@ -1311,6 +1342,28 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       deps.theirs.set([to.address, ...said.filter((one) => !same(one, to.address))].slice(0, 8));
       // Our service warns them only if the account names a wallet or a key of theirs. That it doesn't is no reason not to bring them back.
       await api().follow({ chainId: at.value.chainId, account: to.address, shown: shownHere((one) => one.read()) ?? undefined });
+      refresh();
+      return true;
+    },
+    async warn(address) {
+      const at = place.read(),
+        user = userId.read(),
+        list = every.read(),
+        get: Get = (one) => one.read();
+      if (user === null) return OTHER;
+      if (!has(at) || !at.value || !has(list)) return UNREAD;
+      const account = oneOf(list.value, address)?.account;
+      if (!account) return no('protected.none', 'There is no protected account here.');
+      const byKey = account.key === 'main' || account.key === 'next';
+      if (byKey && !shownHere(get)) {
+        const found = await keep(findMainKey);
+        if ('refused' in found) return found;
+      }
+      const kept = byKey
+        ? await api().follow({ chainId: at.value.chainId, account: account.address, shown: shownHere(get) ?? undefined })
+        : await followAs(user, at.value, account.address);
+      if (userId.read() !== user) return OTHER;
+      if (!kept.ok) return kept.code === 'protocol.protected_account_not_in_it' ? NOT_SHOWN : refusalOf(kept);
       refresh();
       return true;
     },

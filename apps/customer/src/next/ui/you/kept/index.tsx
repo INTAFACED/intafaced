@@ -90,7 +90,7 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
           ) : has ? (
             <Kept picked={picked} phone={false} go={go} />
           ) : (
-            <OnPhone link={linkOf('protect', choice)} />
+            <OnPhone link={linkOf('protect', choice)} offer={offer} />
           )}
         </div>
       </Pane>

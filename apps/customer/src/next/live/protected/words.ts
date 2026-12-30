@@ -3,9 +3,9 @@ import type { ProtectedAccountCheck } from '@intafaced/contracts/protocol-protec
 import type { MainKeyFailure } from '../../../features/protocol/protected-account/main-key';
 import type { ApiResult } from '../../../shared/api';
 import { clockTime, dayDate } from '../../../shared/time';
-import { restsWords } from '../../base/protected-said';
+import { CANT_SEND, long, restsWords } from '../../base/protected-said';
 import type { Refused } from '../../plug';
-import type { Account, ProtectedOrder, Settings } from '../../plug/protected';
+import type { Account, ProtectedOrder } from '../../plug/protected';
 import { said } from '../orders/words';
 
 type No = Extract<ApiResult<unknown>, { ok: false }>;
@@ -56,6 +56,7 @@ export const OTHER = no('next.other_account', 'Another account is open now. Noth
 export const LATE = no('next.too_late', 'This stood open for too long. Look at it again.');
 export const UNREAD = no('next.unread', 'The network can’t be read right now. Nothing was sent. Try again in a moment.');
 export const NOT_HERE = no('next.not_here', 'The main key isn’t on this device. Open INTAFACED on the one that holds it.');
+export const ONLY_SIGNS = no('protected.only_signs', CANT_SEND);
 export const NO_WALLET = no('next.no_wallet', 'Open your everyday wallet first: it signs.');
 export const SENDING = no('next.still_sending', 'Something you confirmed is still on its way. Wait until it is through.');
 export const CLAIMED = no(
@@ -107,7 +108,10 @@ export const overruled = (needed: number | null): Refused =>
     `So many of your friends say this together that the main key alone can’t stop it. ${needed === null ? 'Ask the others' : needed === 1 ? 'Ask one of them' : `Ask ${needed} of them`} to stand with your key. Then you can.`,
   );
 /** What a choice of guardians can do for the person and against them. It has to be true for every number of them. */
-export function meaning({ guardians, need, overrule }: Pick<Settings, 'guardians' | 'need' | 'overrule'>, slow: number): string {
+export function meaning(
+  { guardians, need, overrule }: { readonly guardians: readonly unknown[]; readonly need: number; readonly overrule: number },
+  slow: number,
+): string {
   const all = guardians.length,
     stand = all - overrule + 1;
   if (all === 0) return 'Nobody can bring you back. If you lose your main key it stays lost, and whoever steals it can take everything.';
@@ -116,11 +120,8 @@ export function meaning({ guardians, need, overrule }: Pick<Settings, 'guardians
     return `Your friends help only when your main key is lost: ${need} of ${all} bring you back. If somebody steals it, they can take everything. If somebody copies it, neither of you gets the money out. ${apart}`;
   const [who, same_] =
     overrule === all ? [`all ${all} of your friends`, 'Together they'] : [`${overrule} of your ${all} friends`, `The same ${overrule}`];
-  const [much, unit] = slow >= 86_400 ? [slow / 86_400, 'day'] : slow >= 3600 ? [slow / 3600, 'hour'] : [slow / 60, 'minute'],
-    // Never longer than it is.
-    time = Math.max(1, Math.floor(much)),
-    help = stand === 1 ? 'one of your friends' : `${stand} of your friends`;
-  return `If you lose your main key, ${need} of your ${all} friends bring you back. If somebody steals it, ${who} together do, and that key can’t stop them. They have ${time === 1 ? `one ${unit}` : `${time} ${unit}s`} for it: after that everything can be gone. ${same_} could also take your account. If they were fooled, you and ${help} stop it. ${apart}`;
+  const help = stand === 1 ? 'one of your friends' : `${stand} of your friends`;
+  return `If you lose your main key, ${need} of your ${all} friends bring you back. If somebody steals it, ${who} together do, and that key can’t stop them. They have ${long(slow)} for it: after that everything can be gone. ${same_} could also take your account. If they were fooled, you and ${help} stop it. ${apart}`;
 }
 
 export function whyNot(

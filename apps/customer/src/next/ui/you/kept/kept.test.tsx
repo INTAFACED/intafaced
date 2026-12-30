@@ -123,8 +123,65 @@ it('says "protected" only about an amount that is in there', async () => {
 // Catches: somebody who believes that we watch their account, because its page took the place of the words that said we don't yet (#20759).
 it('says at the account that nobody watches it yet, and only while that is so', async () => {
   const mine = account({ key: 'main' });
-  expect(await show({ accounts: some({ ...mine, unwarned: true }) }, 'kept money')).toContain('Our warnings about it aren’t on yet');
   expect(await show({ accounts: some(mine) }, 'kept money')).not.toContain('warnings');
+  const warn = vi.fn(async () => ({ refused: 'x', words: 'Our service is away.' })),
+    off = await show({ accounts: some({ ...mine, unwarned: true }), warn }, 'kept money');
+  expect(off).toContain('Our warnings about it aren’t on yet');
+  await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Switch them on')!.click());
+  expect(warn).toHaveBeenCalledWith('0xacc');
+  expect(document.body.textContent).toContain('Our service is away.');
+});
+const CLOSED = 'While it is closed nothing reaches you yet';
+// Catches: somebody who protects their money, or whose friend does, and counts on a warning that reaches a closed app (31 Dec 2026).
+it('says how far a warning reaches, wherever somebody would count on one', async () => {
+  const offer = is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true, byName: false })),
+    address = `0x${'a'.repeat(40)}`,
+    heir = { who: friends[0]!, from: 0, silence: 60, opens: null },
+    helps = is([{ guardian: true, heir: true, who: { address, name: 'Nora' }, account: account({ address, heir, now: 1 }) }]);
+  // Before the press that protects it, and at the account.
+  const said = await show({ accounts: some(), offer, key: is({ address: '0xkey', copied: false, made: 0 }), draft: is(null) }, 'protect');
+  expect(said.indexOf(CLOSED)).toBeGreaterThan(0);
+  expect(said.indexOf(CLOSED)).toBeLessThan(said.indexOf('Look at it once more'));
+  expect(await show({ accounts: some(account({ key: 'main' })), offer }, 'kept money')).toContain(CLOSED);
+  // For whoever helps, before they say yes and after, and for the heir.
+  expect(await show({ helps: is([]) }, 'helped', vi.fn(), address)).toContain(CLOSED);
+  const helped = await show({ helps }, 'helped');
+  expect(helped).toContain(CLOSED);
+  expect(helped).toContain('we can tell them only while their app is open');
+});
+// Catches: five steps, a face and a signature, and only then "your wallet can't send this" (31 Dec 2026).
+it('says before the first step that a wallet which only signs can’t do it yet', async () => {
+  const CANT = 'Your wallet can’t send this yet',
+    offer = (more: object = {}) =>
+      is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true, byName: false, ...more })),
+    only = offer({ onlySigns: true }),
+    address = `0x${'a'.repeat(40)}`,
+    helps = (opens: number | null) => {
+      const heir = { who: friends[0]!, from: 0, silence: 60, opens };
+      return is([{ guardian: false, heir: true, who: { address, name: 'Nora' }, account: account({ address, heir, now: 9 }) }]);
+    };
+  const protect = await show({ accounts: some(), offer: only, draft: is(null) }, 'protect');
+  expect(protect).toContain(CANT);
+  expect(protect).not.toContain('Make my main key');
+  expect(await show({ accounts: some(), offer: offer(), draft: is(null) }, 'protect')).toContain('Make my main key');
+  for (const opens of [null, 5]) {
+    const said = await show({ helps: helps(opens), offer: only }, 'helped');
+    expect(said).toContain(CANT);
+    expect(said).not.toMatch(/Ask for the account|Hold to take it back/);
+  }
+  expect(await show({ accounts: some(account()), offer: only }, 'key lost')).toContain('Your wallet can’t send that yet');
+  const [open, press] = [
+    async (name: string) =>
+      act(async () =>
+        [...document.querySelectorAll<HTMLButtonElement>('.k-list .y-row')].find((one) => one.textContent!.startsWith(name))!.click(),
+      ),
+    () => document.querySelector('.k-in')!.textContent,
+  ];
+  await show({ accounts: some(account({ key: null, everyday: '0xday', everydayHere: true })), offer: only }, 'kept money');
+  for (const name of ['Send in', 'Send back']) {
+    await open(name);
+    expect(press()).toContain(CANT);
+  }
 });
 // Catches: a friend who counts on our warnings after they signed, because the page dropped the words that said they didn't start.
 it('leaves the outcome with the friend who signed', async () => {

@@ -71,7 +71,7 @@ let nextCheck: ProtectedAccountCheck | null;
 let landed: 'unseen' | 'waiting' | 'done' | 'failed';
 let gas: bigint;
 /** The wallets of the person: the one that is open, and the one this device remembers. */
-let wallets: { open: string | null; known: string | null };
+let wallets: { open: string | null; known: string | null; sends?: false };
 let plug: Protected;
 let engine: ReturnType<typeof createProtected>;
 let user: string;
@@ -294,6 +294,7 @@ beforeEach(() => {
     byName: still(true),
     everyday: { read: () => wallets.known, watch: () => () => undefined },
     wallet: { read: () => wallets.open, watch: () => () => undefined },
+    sends: { read: () => wallets.sends !== false, watch: () => () => undefined },
     sign: async (request) => {
       if (request.kind !== 'typedData') throw new Error('only a friend signs here');
       const { primaryType, message } = request.typedData;
@@ -461,6 +462,18 @@ describe('what is signed is what the page said', () => {
     await mine();
     expect(await press(finish)).toMatchObject({ result: 'done' });
     expect(sent.map((one) => parseTransaction(one as `0x02${string}`).data)).toEqual([callData(calls[what])]);
+  });
+
+  // Catches: a second press that ends the friends' say over a stolen key, with no word of that beside it (31 Dec 2026).
+  it('says at the second press too what the friends it sets can and can’t do', async () => {
+    waiting({ ...asks.guardians, overrule: 0 }, callData({ ...calls.guardians, overrule: 0 }));
+    await mine();
+    expect(await plug.review(finish)).toMatchObject({
+      means: expect.stringContaining('If somebody steals it, they can take everything') as string,
+    });
+    waiting(limit, callData(calls.limit));
+    await mine();
+    expect(await plug.review(finish)).toMatchObject({ means: null });
   });
 
   // Catches: "1,000 a day can leave" on the page, and a wallet of somebody else for every day in what the main key signs.
@@ -636,6 +649,32 @@ describe('one press is one transaction', () => {
     expect([sent.length, paid().length]).toEqual([2, 1]);
   });
 
+  // Catches: "confirm it with your face" and then "the wallet can't send this", for whoever has a wallet that only signs (31 Dec 2026).
+  it('says before anybody signs that the wallet only signs, and asks nothing of it', async () => {
+    wallets = { ...wallets, sends: false };
+    await alone();
+    expect(await known(plug.offer)).toMatchObject({ onlySigns: true });
+    const lacks = { refused: 'protected.no_fee', words: expect.stringContaining('connect another one that can') as string };
+    expect(await plug.review({ do: 'stop', account: SAFE })).toMatchObject(lacks);
+    // With enough for this one the main key does it all, also what the everyday wallet would have paid out, and nothing is promised to it.
+    nextCheck = { ...good, has: good.costs };
+    expect(await plug.review({ do: 'stop', account: SAFE })).toMatchObject({ signs: 'main key', gift: null });
+    expect(await press({ do: 'pay', account: SAFE, asset: 'ETH', amount: '0.1', to: WALLET })).toMatchObject({ result: 'done' });
+    expect([sent.length, paid().length]).toEqual([1, 0]);
+    // Another wallet took its place between the look and the press.
+    wallets = { open: WALLET, known: WALLET };
+    nextCheck = null;
+    const [byKey, byWallet] = [
+      await plug.review(slowly),
+      await plug.review({ ...slowly, amount: '0.1', slowly: undefined } as ProtectedOrder),
+    ];
+    if ('refused' in byKey || 'refused' in byWallet) throw new Error('nothing to press');
+    expect([byKey.signs, byWallet.signs]).toEqual(['main key', 'everyday wallet']);
+    wallets = { ...wallets, sends: false };
+    for (const one of [byKey, byWallet]) expect(await plug.send(one)).toMatchObject({ result: 'refused', code: 'protected.only_signs' });
+    expect([sent.length, paid().length]).toEqual([1, 0]);
+  });
+
   it('says what is missing when the everyday wallet can’t pay the fee, and sends nothing', async () => {
     await alone();
     gas = 0n;
@@ -730,6 +769,8 @@ describe('whose account it is', () => {
     expect(sent).toEqual([]);
     expect(left.filter((one) => one.startsWith('paid '))).toHaveLength(1);
     expect(await press({ do: 'take', as: 'new key', account: SAFE, ...settings, everyday: null })).toHaveProperty('refused');
+    wallets = { ...wallets, sends: false };
+    expect(await plug.review({ do: 'inherit', account: SAFE })).toMatchObject({ refused: 'protected.only_signs' });
   });
 });
 
@@ -898,6 +939,27 @@ describe('whose key and whose claim it is', () => {
     await vi.waitFor(async () => expect((await known(plug.accounts))[0]).toMatchObject({ key: 'main', unwarned: true }));
     watches = true;
     expect(await press({ do: 'alive', account: SAFE })).toMatchObject({ result: 'done' });
+    expect(follows.at(-1)).toMatchObject({ account: SAFE, shown: { key: key.address } });
+    await vi.waitFor(async () => expect((await known(plug.accounts))[0]).not.toHaveProperty('unwarned'));
+  });
+  // Catches: "nobody watches it" that is never said again once a new account was watched for a moment, and a try to switch it on that fails unheard.
+  it('says it again when the warnings are off, and one press switches them on or says why not', async () => {
+    await known(plug.offer);
+    const key = await plug.makeKey();
+    if ('refused' in key) throw new Error(key.words);
+    const reviewed = await plug.review({ do: 'protect', ...settings });
+    if ('refused' in reviewed) throw new Error(reviewed.words);
+    state = stateOf(key.address, WALLET, []);
+    expect(await plug.send(reviewed)).toEqual({ result: 'done', words: 'Your protected account is there.' });
+    await vi.waitFor(async () => expect((await known(plug.accounts))[0]).toMatchObject({ key: 'main' }));
+    expect((await known(plug.accounts))[0]).not.toHaveProperty('unwarned');
+    watches = false;
+    engine.again();
+    await vi.waitFor(async () => expect((await known(plug.accounts))[0]).toMatchObject({ unwarned: true }));
+    expect(await plug.warn(SAFE)).toHaveProperty('refused');
+    expect(await press({ do: 'alive', account: SAFE })).toMatchObject({ words: expect.stringContaining('aren’t on yet') as string });
+    watches = true;
+    expect(await plug.warn(SAFE)).toBe(true);
     expect(follows.at(-1)).toMatchObject({ account: SAFE, shown: { key: key.address } });
     await vi.waitFor(async () => expect((await known(plug.accounts))[0]).not.toHaveProperty('unwarned'));
   });

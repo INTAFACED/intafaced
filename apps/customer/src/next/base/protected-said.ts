@@ -15,7 +15,36 @@ export const protectedWords = (
 };
 
 /** Said where the account is made, and at the account for as long as it is so. */
-export const UNWARNED = 'Our warnings about it aren’t on yet. They come on with the next thing your main key signs here, so do one soon.';
+export const UNWARNED = 'Our warnings about it aren’t on yet, not even while the app is open.';
+/** How far a warning reaches, said wherever somebody would count on one. */
+export const ONLY_OPEN =
+  'We can warn you only while the app is open. While it is closed nothing reaches you yet, and nothing reaches your friends or your heir.';
+/** The same for whoever helps, or inherits. */
+export const ONLY_OPEN_FRIEND =
+  'We can tell you of it only while the app is open. While it is closed nothing reaches you yet, so your friend has to call you.';
+/** Before the first step, where the wallet that is open here only signs. */
+export const CANT_SEND = 'Your wallet can’t send this yet. Another wallet that you connect can.';
+
+const UNITS = [
+  [86_400, 'day'],
+  [3600, 'hour'],
+  [60, 'minute'],
+  [1, 'second'],
+] as const;
+const count = (n: number, unit: string): string => `${n} ${unit}${n === 1 ? '' : 's'}`;
+/** A wait as it is, never rounded: the same one is said in several places, and somebody plans by it. */
+export function long(seconds: number): string {
+  const whole = Math.ceil(seconds),
+    [size, unit] = UNITS.find(([one]) => whole >= one && whole % one === 0 && whole / one < 300) ?? [0, ''];
+  if (size > 0) return count(whole / size, unit);
+  let left = whole;
+  const parts = UNITS.flatMap(([one, name]) => {
+    const n = Math.floor(left / one);
+    left -= n * one;
+    return n > 0 ? [count(n, name)] : [];
+  });
+  return parts.join(' ') || count(0, 'second');
+}
 
 /** Why nothing should be sent into it now: whoever gets the account gets that too. Null: nothing speaks against it. */
 export function closedWords({
