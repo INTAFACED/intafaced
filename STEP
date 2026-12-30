@@ -1,6 +1,6 @@
-const l = await home('laptop'); const p = l.page;
-const tx = await p.locator('body').innerText();
+await page.goto('/coin/ETH').catch(async()=>{await page.goto(new URL('/coin/ETH',page.url()).href)}); await page.waitForTimeout(6000);
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+const tx = await page.locator('body').innerText();
 print(tx.slice(tx.indexOf('Traded in 24h')).replace(/\n+/g,' | ').slice(0,1500));
-print((await p.getByRole('button').allInnerTexts()).filter(x=>/wallet|own|buy|sell|swap/i.test(x)));
-print(await p.getByRole('tab').allInnerTexts(), await p.getByRole('radio').allInnerTexts());
-await l.snap('21-eth-b');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).map(x=>x.replace(/\n/g,' ')).slice(0,60));
+await t.snap('22-coin');
