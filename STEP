@@ -1,8 +1,8 @@
 const b = await kit.openTester({ size: 'laptop' });
-const who = kit.freshTester();
-await kit.signUp(b, who);
-await b.page.getByRole('button', { name: 'Money', exact: true }).or(b.page.getByRole('tab', { name: 'Money', exact: true })).first().click().catch(e=>print(e.message.slice(0,200)));
-await b.page.waitForTimeout(6000);
-const s = await b.page.locator('body').innerText();
-const h = s.match(/You are\s+@([a-z0-9_]+)/i)?.[1];
-globalThis.h = h; print('their handle', h ?? s.replace(/\n+/g,' | ').slice(0,600));
+await kit.signUp(b, kit.freshTester());
+await b.page.getByRole('button', { name: 'Money', exact: true }).or(b.page.getByRole('tab', { name: 'Money', exact: true })).first().click();
+let h;
+for (let i = 0; i < 20 && !h; i++) { await b.page.waitForTimeout(1000); h = (await b.page.locator('body').innerText()).match(/You are\s+@([a-z0-9_]+)/i)?.[1]; }
+print('their handle', h);
+globalThis.h = h;
+if (!h) print((await b.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900));
