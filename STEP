@@ -1,8 +1,8 @@
 const p = await open('phone'); page = p.page; page.setDefaultTimeout(8000);
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(9000);
 const body = async()=> (await page.locator('body').innerText());
-print('HOME', (await body()).slice(0, 900));
-await page.getByRole('tab', { name: 'Money' }).click(); await page.waitForTimeout(5000);
-print('MONEY', (await body()).slice(0, 1400));
-await page.getByRole('button', { name: /Protected money/ }).first().click(); await page.waitForTimeout(4000);
-print('PRESS', (await body()).slice(-700));
+await page.getByRole('button', { name: /^Protected money/ }).click(); await page.waitForTimeout(5000);
+print('PRESS FROM HOME', (await body()).slice(-700));
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(9000);
+print('MONEY', (await body()).slice(0, 1500));
+await page.getByRole('button', { name: /^Protected money/ }).first().click(); await page.waitForTimeout(5000);
+print('PRESS FROM MONEY', (await body()).slice(-500));
