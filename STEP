@@ -1,9 +1,8 @@
-const { bee: b, cee: c } = P.all; 
-const ph = P.ph ??= await home('phone'); const p = ph.page;
-P.phSays = async () => (await kit.squash(p.locator('.pay-form, .pay-sure, .pay-item').last())).slice(0, 700);
-P.phTill = async (re, ms = 40000) => { let y = ''; for (const end = Date.now() + ms; Date.now() < end; await kit.wait(300)) { y = await P.phSays(); if (re.test(y)) return y; } throw new Error(`phone never ${re}: ${y}`); };
-P.phHold = async () => { const h = p.getByRole('button', { name: /^Hold to/ }).last(); await h.waitFor({ timeout: 15000 }); for (let i = 0; i < 40 && (await h.getAttribute('aria-disabled')) === 'true'; i++) await kit.wait(250); await h.click({ delay: 1300, timeout: 8000 }); };
-await ph.go('/home'); await ph.go('/money'); await p.locator('.pay-line.need:visible').first().click(); print('phone 2 asked:', await P.phTill(/bus/)); await ph.snap('2-asked');
-await p.locator('.pay-item .go').first().click(); print('phone 2 review:', await P.phTill(/Hold to pay/)); await ph.snap('2-review'); await P.phHold(); print('phone 2:', await P.phTill(/It is there|Arrived/)); await ph.snap('2-paid');
-print('cee reads:', await P.till(c, /Paid|Arrived/i));
-const n = await P.bal(); print(P.show(n), 'exact:', n.bee - P.at0.bee === 11_100_000n, n.cee - P.at0.cee === 6_400_000n, P.at0.ana - n.ana === 17_500_000n);
+const before = await P.bal(), at = new URL(t.page.url()).origin;
+const p2 = await t.page.context().newPage(); const two = { page: p2, go: (x) => p2.goto(at + x) };
+await P.form(t, { amount: '4.20', to: ['dee'] }); print('tab 1 reads:', await P.till(t, /Hold to pay/));
+await P.form(two, { amount: '4.20', to: ['dee'] }); await P.till(two, /Hold to pay/); await P.hold(two); print('tab 2 paid:', await P.till(two, /It is there|Arrived/));
+await P.hold(t); print('tab 1 then:', await P.till(t, /Nothing was sent|Arrived/)); await t.snap('tab1-no');
+const mid = await P.bal(); print('went once:', before.ana - mid.ana === 4_200_000n);
+await t.page.getByRole('button', { name: /Look at it again/ }).click(); print('tab 1 looks again:', await P.till(t, /just now|Pay again anyway|Hold to pay/)); await t.snap('tab1-again');
+await kit.wait(4000); const end = await P.bal(); print(P.show(end), 'still once:', before.ana - end.ana === 4_200_000n, end.dee - before.dee === 4_200_000n); await p2.close();
