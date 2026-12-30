@@ -15,7 +15,15 @@ const run = async (coin, how, buy) => {
   if (buy) { await pg.getByRole('button',{name:'Buy',exact:true}).last().tap(); await kit.wait(2000); await buy(); }
   await closeBy(how); print(coin, how, 'after close', await state());
 };
-for (const [c,how] of [['ETH','esc'],['BTC','esc'],['ETH','drag'],['BTC','drag']]) await run(c,how);
-await ask(); await pg.getByRole('button',{name:'Open Ethereum'}).tap(); await kit.wait(2500);
-await pg.getByRole('button',{name:'Buy',exact:true}).last().tap(); await kit.wait(2500);
-await h.snap('buy'); print(await state());
+const toReview = async (coin) => {
+  await ask(); await (coin==='ETH' ? pg.getByRole('button',{name:'Open Ethereum'}) : pg.locator('button[data-other]')).tap(); await kit.wait(2500);
+  await pg.getByRole('button',{name:'Buy',exact:true}).last().tap(); await kit.wait(2000);
+  await pg.getByRole('button',{name:'25%'}).tap(); await kit.wait(2500);
+  await pg.getByRole('button',{name:'Review',exact:true}).tap(); await kit.wait(3000);
+};
+const money = () => pg.evaluate(()=>(document.body.innerText.match(/You can use \$[0-9,.]+|Dollars in trading\s*\$[0-9,.]+/g)||[]).join(' / ').replace(/\s+/g,' '));
+for (const [c,how] of [['ETH','back'],['BTC','x'],['ETH','esc'],['BTC','drag']]) {
+  await toReview(c); if (how==='back' ) await h.snap('review-'+c);
+  print(c,how,'at review', (await state()).heads.map(s=>s.slice(0,30)));
+  for (let i=1;i<=4;i++) { await closeBy(how); const s = await state(); print(c,how,'step',i,{p:s.path,q:s.q,focus:s.focus,answer:s.answer,heads:s.heads.map(x=>x.slice(0,30)), m: await money()}); if (!s.heads.length) break; }
+}
