@@ -1,3 +1,4 @@
-t=await home('laptop'); const p=t.page; await t.go('/money'); await t.draws(10);
-await p.getByRole('button',{name:/Order from your own wallet|Wallet orders/}).first().click({timeout:8000}).catch(e=>print(e.message.slice(0,100))); await p.waitForTimeout(5000);
-const bs=(await p.locator('button:visible,[role=tab]:visible').allInnerTexts()).filter(Boolean); print(bs.slice(-25).join(' | ').replace(/\n/g,' '));
+t=await home('laptop'); const p=t.page; await t.go('/home'); await t.draws(10);
+await p.getByRole('button',{name:'Buy',exact:true}).first().click({timeout:8000}); await p.waitForTimeout(3000);
+const names=await p.locator('button:visible,[role=tab]:visible,[role=option]:visible').allInnerTexts(); print(names.filter(Boolean).slice(-30).join(' | ').replace(/\n/g,' '));
+await t.snap('buy');
