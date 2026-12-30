@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Open the desk'}).click();
-await page.waitForTimeout(6000);
-print(await t.snap('desk2'));
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,80));
+await page.getByText('Cross · 1×').first().click();
+await page.waitForTimeout(1500);
+print(await t.snap('lev-menu'));
+print((await page.locator('body').ariaSnapshot()).match(/.*(leverage|Isolated|Cross|slider|spinbutton).*/gi)?.slice(0,30));
