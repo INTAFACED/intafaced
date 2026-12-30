@@ -1,13 +1,12 @@
-await page.getByRole('button', { name: 'Go on where you stopped' }).click();
-const f = page.locator('form.alone-start');
-print('BEFORE ' + (await kit.squash(f.locator('footer'))));
+const f = page.locator('form.alone-start'); const t0 = Date.now(); let last = '', shot = false;
+const s = () => Math.round((Date.now() - t0) / 1000) + 's ';
+page.on('response', async (r) => { const u = r.url(); if (/strategy/i.test(u) && r.request().method() === 'POST') print(s() + 'NET ' + new URL(u).pathname + ' ' + r.status() + ' ' + (await r.text().catch(() => '')).replace(/"typedData".*/, '').slice(0, 420)); });
+page.on('requestfailed', (r) => { if (/strategy/i.test(r.url())) print(s() + 'FAILED ' + new URL(r.url()).pathname); });
 await f.getByRole('button', { name: 'Go on', exact: true }).click();
-const t0 = Date.now(); let last = '', shot = false;
-while (Date.now() - t0 < 75000) {
-  const now = (await kit.vis(f)) ? 'FORM ' + (await kit.squash(f.locator('footer'))) + ' || ALERT: ' + (await kit.squash(f.getByRole('alert'))) : 'NO FORM ' + (await kit.squash(page.locator('.lab-hero'))).slice(0, 200);
-  if (now !== last) { print(Math.round((Date.now() - t0) / 1000) + 's ' + now); last = now; }
-  if (!shot && (await f.getByRole('alert').count())) { shot = true; await t.snap('said'); }
-  await kit.wait(500);
+while (Date.now() - t0 < 110000) {
+  const now = (await kit.vis(f)) ? 'FORM ' + (await kit.squash(f.locator('footer'))) : 'NO FORM ' + (await kit.squash(page.locator('.lab-hero'))).slice(0, 200);
+  if (now !== last) { print(s() + now); last = now; }
+  if (!shot && /over for good/.test(now)) { shot = true; await t.snap('over'); }
+  await kit.wait(400);
 }
-await f.locator('footer').scrollIntoViewIfNeeded().catch(() => {});
-await t.snap('later');
+await t.snap('later2');
