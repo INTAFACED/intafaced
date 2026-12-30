@@ -8,7 +8,7 @@ import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
-import { badNumberIn, numbersIn, priceWord } from '../../base/command/numbers.ts';
+import { badNumberIn, numbersIn, priceWord, unclearDollars } from '../../base/command/numbers.ts';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
@@ -317,11 +317,13 @@ function payOf(plug: Plug, words: string): Opens | null {
  * carry at different prices, isn't guessed: each of them stands there, and he picks.
  */
 export function formsOf(plug: Plug, words: string): readonly Opens[] {
+  if (unclearDollars(words)) return [];
   const paid = payOf(plug, words);
   if (paid) return [paid];
   const typed = inOurWords(ownMoney(words));
   // The line reads a sentence first, so that "buy 500, no wait, 300 of eth" is 300 here as well. What was taken back, or can mean two things, opens nothing.
-  const line = plug.say?.(typed, null, { owns: true }),
+  // Read grouped amounts before the spoken reader can turn the decimal comma in "1.000,50" into a second point.
+  const line = plug.say?.(numbersIn(typed), null, { owns: true }),
     meant = line?.meant;
   if (meant === null) return [];
   // As it was typed: its capitals are what tells a typing mistake.

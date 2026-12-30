@@ -43,7 +43,7 @@ import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, b
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
-import { badNumberIn, numbersIn } from './numbers.ts';
+import { badNumberIn, numbersIn, unclearDollars } from './numbers.ts';
 import { inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksWhatLeaves } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
@@ -1055,8 +1055,9 @@ function search(s: Seen, words: string): readonly Group[] {
     ];
   const used = s.plug.copy && usedIn(text);
   if (s.plug.copy && used) return [{ title: 'Account', rows: [useRow(s, s.plug.copy, used)] }];
-  if (badNumberIn(s.host.owns ? text : numbersIn(text))) {
-    const why = 'Use a decimal number with at most 18 places after the point.';
+  const unclear = unclearDollars(raw);
+  if (unclear || badNumberIn(s.host.owns ? text : numbersIn(text))) {
+    const why = unclear ?? 'Use a decimal number with at most 18 places after the point.';
     return [{ title: 'Check', rows: [row(s, 'step:none', 'Check the number', '', { is: 'step' }, 'bad-number', why)] }];
   }
   if (!q.all) return text.trim() ? [] : start(s, names);
