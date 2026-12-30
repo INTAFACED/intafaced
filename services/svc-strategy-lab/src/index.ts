@@ -1,5 +1,6 @@
 import { readSettings } from './env.js';
 import { Tests } from './lab/tests.js';
+import { Wants } from './lab/wants.js';
 import { Ahead } from './market/ahead.js';
 import { Coins } from './market/coins.js';
 import { History } from './market/history.js';
@@ -19,7 +20,7 @@ const venue = new Venue(settings.historyUrl);
 const history = new History(sql, venue);
 const coins = new Coins(venue, log);
 const tests = new Tests({ sql, appFee: settings.appFee, perHour: env.LAB_TESTS_PER_HOUR, log });
-const app = buildApp({ sql, settings, history, coins, tests });
+const app = buildApp({ sql, settings, history, coins, tests, wants: new Wants(venue) });
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 
