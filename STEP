@@ -1,15 +1,8 @@
 t = await open('phone'); page = t.page;
-const add = async (who, addr, name) => {
-  const input = page.getByRole('textbox', { name: new RegExp('^' + who + ':') });
-  await input.scrollIntoViewIfNeeded(); await input.fill(addr);
-  await page.getByRole('textbox', { name: who === 'Your heir' ? 'What you call your heir' : 'What you call them' }).first().fill(name);
-  await input.press('Enter'); await page.waitForTimeout(3500);
-  const odd = page.getByRole('button', { name: new RegExp('^Add ' + name) });
-  if (await odd.count()) { await odd.click(); await page.waitForTimeout(1000); }
-};
-for (const [d, n] of [['1', 'Friend One'], ['2', 'Friend Two'], ['3', 'Friend Three']]) await add('A friend', '0x' + d.repeat(40), n);
-await add('Your heir', '0x' + '4'.repeat(40), 'Heir Person');
-await t.snap('protect-set');
-await page.getByRole('button', { name: 'Look at it once more' }).click(); await page.waitForTimeout(6000);
-await t.snap('protect-review');
+const b = page.getByRole('button', { name: /Hold to protect/ });
+await b.scrollIntoViewIfNeeded();
+const box = await b.boundingBox();
+await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(25000);
+await t.snap('protect-done');
 print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-1500));
