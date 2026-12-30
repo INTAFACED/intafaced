@@ -1,89 +1,30 @@
-const btn=(p,name)=>p.getByRole('button',{name,exact:true}).filter({visible:true}).last();
-const flat=async()=>{const b=await kit.venueBook(user); if(b.positions.length||b.orders.length) throw Error(await t.book())};
-await flat()
-const clean=await t.ask('long eth $300 stop 2930')
-print('New profile Home',clean.slice(0,295))
-if(!/1× (cross|isolated)/i.test(clean))throw Error('Clean profile default')
-await flat()
-await page.keyboard.press('Escape')
-await t.go('/trade/futures?symbol=ETH-PERP')
-await btn(page,'Margin mode and leverage').click()
-const panel=page.getByRole('dialog',{name:'Margin mode and leverage',exact:true})
-await btn(panel,'Cross').click()
-const f=panel.getByRole('textbox',{name:'Leverage',exact:true})
-await f.fill('4')
-await f.press('Enter')
-const review=await t.long('ETH',300,{stop:2930,send:false})
-print('Desk review',review.slice(0,400))
-await page.keyboard.press('Escape')
-await page.reload()
-await btn(page,'Margin mode and leverage').filter({hasText:'4×'}).waitFor()
-const search=await t.ask('long eth $300 stop 2930')
-print('Desk Search',search.slice(0,170))
-await page.keyboard.press('Escape')
-if(!search.includes('4× cross')) throw Error('Desk Search')
-for(const size of ['laptop','phone']){
- const v=await home(size)
- const words=await v.ask('long eth $300 stop 2930')
- print(size,words.slice(0,300))
- await v.snap(size+'-suggestion')
- if(!/4×\s*cross/i.test(words)) throw Error(size+' terms missing')
- await flat()
- await btn(v.page,/^Review/).click()
- const hold=v.page.getByRole('button',{name:/^Hold to /i}).last()
- const grant=v.page.getByRole('button',{name:/^(Allow|Agree to the fee)/}).last()
- for(let i=0;i<70;i++){
-   if(await hold.isVisible())break
-   if(await grant.isVisible()){await grant.click(); await kit.wait(1300)}
-   await kit.wait(250)
- }
- await hold.waitFor({timeout:16000})
- const text=await kit.squash(v.page.locator('.sure, .statement, .stage, [role="dialog"]').filter({visible:true}))
- print(size+' review',text.slice(-750))
- await v.snap(size+'-review')
- await hold.click({delay:120})
- await kit.wait(1800)
- await flat()
- print(size,'early release leaves no position or order')
- await hold.click({delay:1300})
- let b;
- for(let i=0;i<60;i++){b=await kit.venueBook(user); if(b.positions.length&&b.orders.length)break;await kit.wait(250)}
- if(!(await v.book()).includes('sell 0.0994 ETH-PERP at 2930'))throw Error('Different stop or size')
- print(size,await v.book(),b.positions[0]?.leverageBps,b.positions[0]?.marginMode)
- if(b.positions.length!==1 || b.orders.length!==1 || b.positions[0].leverageBps!==40000 || b.positions[0].marginMode!=='cross')throw Error('Position terms')
- print(await v.close('ETH'))
- await flat()
-}
-
-{
-const v=await home('phone')
-const flat=async()=>{const b=await kit.venueBook(user); if(b.positions.length||b.orders.length)throw Error(await v.book())}
-await flat()
-const money=await v.long('ETH',300,{stop:2930,send:false})
-print('Phone form review',money.slice(0,700))
-await v.snap('manual-eth')
-if(!/4×,? cross/i.test(money))throw Error('Saved margin or leverage')
-const hold=v.page.getByRole('button',{name:/^Hold to long/i}).last()
-await hold.click({delay:100})
-await kit.wait(1800)
-await flat()
-await hold.click({delay:1300})
-let b;
-for(let i=0;i<70;i++){b=await kit.venueBook(user);if(b.positions.length&&b.orders.length)break;await kit.wait(250)}
-print(await v.book(),b.positions[0]?.leverageBps,b.positions[0]?.marginMode)
-if(b.positions.length!==1 || b.orders.length!==1 || b.positions[0].leverageBps!==40000 || b.positions[0].marginMode!=='cross')throw Error('Phone form position terms')
-print(await v.close('ETH'))
-await flat()
-const desk=await t.long('BTC',600,{send:false})
-print('Desk BTC',desk.slice(0,350))
-await page.keyboard.press('Escape')
-const phone=await v.long('BTC',600,{send:false})
-print('Phone BTC',phone.slice(0,450))
-if(!/58,800/.test(desk)||!/58,800/.test(phone))throw Error('BTC stop distance')
-await flat()
-const limit=await v.long('BTC',600,{limit:57000,send:false})
-print('Phone limit BTC',limit.slice(0,450))
-if(!/55,860/.test(limit))throw Error('BTC limit stop')
-await flat()
-
+const btn=(p,name)=>p.getByRole('button',{name,exact:true}).filter({visible:true}).last()
+for(const size of ['phone','laptop']){
+ const v=await kit.openTester({size})
+ const p=v.page
+ try {
+  await p.goto('/home')
+  await v.settle()
+  const text=await v.ask('long eth $300 stop 2930')
+  print('Visitor',size,text.slice(0,250))
+  if(/(checking|waiting for) (your )?open trades/i.test(text))throw Error('Visitor cannot open account')
+  await btn(p,/^Review/).click({timeout:5000})
+  await kit.wait(1200)
+  const words=await kit.squash(p.locator('body'))
+  print('Visitor review',size,words.slice(-420))
+  if(!/sign in/i.test(words)) throw Error('Sign-in missing')
+  if(size==='phone'){
+   await p.goto('/coin/ETH')
+   await v.settle()
+   await btn(p,'Long').tap()
+   const sheet=p.getByRole('dialog',{name:/^Long /}).last()
+   await btn(sheet,'Worth').tap()
+   await sheet.getByRole('textbox',{name:'Worth'}).fill('300')
+   await kit.wait(600)
+   const see=await kit.squash(sheet)
+   print('Visitor phone form',see.slice(-450))
+   if(!/Sign in/i.test(see)||/checking your open trades/i.test(see))throw Error('Wrong setup')
+   await v.snap('visitor-form')
+  }
+ } finally {await v.ctx.close()}
 }
