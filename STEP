@@ -1,2 +1,1 @@
-const { execSync } = await import('node:child_process');
-print(execSync("find / -name 'practice.log' -o -name 'service.log' -o -name '*venue*.log' -o -name '*follow*.log' 2>/dev/null | head -20; ls -d /home/runner/work/*/*/.local* 2>/dev/null | head").toString());
+const fs = await import('node:fs'); const d = process.env.LOCAL_STACK_STATE ?? ''; print('state', d, fs.existsSync(d) ? fs.readdirSync(d).join(' ') : 'none');
