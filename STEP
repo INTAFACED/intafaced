@@ -1,5 +1,6 @@
 const p = await home('phone'), pg = p.page;
-await pg.getByRole('tab',{name:'Money'}).click().catch(async()=>pg.getByRole('button',{name:'Money'}).click()); await pg.waitForTimeout(3000);
-print((await pg.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
-print((await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/dollar|again|begin|search|say|more|money/i.test(x)).join(' | '));
-await p.snap('phone-money');
+const add = pg.getByRole('button',{name:/^Add$/}).first();
+await pg.getByRole('tab',{name:'Money'}).click().catch(()=>{}); await pg.waitForTimeout(2000);
+await add.click(); await pg.waitForTimeout(2500);
+print((await pg.getByRole('dialog').last().innerText().catch(()=>'nodialog')).replace(/\s+/g,' ').slice(0,900));
+await p.snap('phone-add');
