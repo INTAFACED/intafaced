@@ -1,9 +1,7 @@
-await page.getByRole('textbox', { name: 'Auto-sell (stop loss)' }).fill('58500');
-await page.keyboard.press('Tab');
-await page.waitForTimeout(1500);
-const bs = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.innerText.replace(/\n+/g, ' ')).filter((x) => /review|confirm|save|set/i.test(x)));
-print(bs);
-await page.getByRole('button', { name: /^Review/ }).last().click();
-await page.waitForTimeout(4000);
-print(await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.innerText.replace(/\n+/g, ' ')).filter((x) => /confirm/i.test(x))));
-await t.snap('edit-review');
+if (!(await page.getByRole('checkbox', { name: /Accept wider stop/ }).isVisible().catch(() => false))) await page.getByRole('button', { name: /^Review exits/ }).click();
+await page.getByRole('checkbox', { name: /Accept wider stop/ }).check();
+await page.waitForTimeout(500);
+await page.getByRole('button', { name: /^Set BTC stop to 58,500/ }).click();
+await page.waitForTimeout(10000);
+print(await page.evaluate(() => [localStorage.getItem('__cutlog'), (document.querySelector('.receipt')?.closest('section,[role=dialog]') ?? document.querySelector('.receipt'))?.innerText.replace(/\n+/g, '|') ?? '']));
+await t.snap('stop-unanswered');
