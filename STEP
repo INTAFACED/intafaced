@@ -1,4 +1,11 @@
 t = await home('phone'); page=t.page;
-await page.getByRole('button',{name:'Look at it once more'}).click(); await page.waitForTimeout(6000); await t.snap('protect-review');
-let b=await page.locator('body').innerText(); print(b.slice(b.search(/Look at it|Read it|Your account is|You are|The account/), ).slice(-1800));
-print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-10).join(' | '));
+await page.getByRole('button',{name:/Protect your money/}).first().click(); await page.waitForTimeout(6000);
+let b=await page.locator('body').innerText(); print('state:', b.slice(b.lastIndexOf('Protect your money')).slice(0,500));
+const box = page.getByPlaceholder(/A friend/).or(page.getByRole('textbox',{name:/A friend/})).first();
+if (await box.count()) {
+  await page.getByRole('button',{name:'$500'}).click().catch(()=>{});
+  for (const d of ['1','2','3']) { if ((await page.locator('body').innerText()).includes('0x'+d.repeat(4)+'…')) continue; await box.fill('0x'+d.repeat(40)); await page.getByRole('button',{name:'Add'}).filter({visible:true}).filter({hasText:/^Add$/}).nth(1).click(); await page.waitForTimeout(2000); }
+  await page.getByRole('button',{name:'Look at it once more'}).click(); await page.waitForTimeout(6000); await t.snap('protect-review');
+  b=await page.locator('body').innerText(); print('review:', b.slice(b.lastIndexOf('Protect your money')).slice(0,2200));
+  print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-8).join(' | '));
+}
