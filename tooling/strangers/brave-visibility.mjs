@@ -24,7 +24,7 @@ if (process.argv[2] === 'freeze-pair') {
   }
   process.exit(failed ? 1 : 0);
 }
-const delayMs = Number(process.argv[3] ?? 0);
+let delayMs = Number(process.argv[3] ?? 0);
 assert.ok([0, 650].includes(delayMs));
 let catchingUp = false;
 const timings = [];
@@ -175,6 +175,7 @@ async function nativeSwitch(next) {
     { timeout: 20000, windowsHide: true, stdio: 'ignore' },
   );
   const [status] = await once(ps, 'exit');
+  report('foreground check', { status });
   assert.equal(status, 0);
 }
 async function mark(price) {
@@ -343,6 +344,8 @@ function observe() {
     collected: () => ({ trace, tracing, currentFrames, frame }),
     ready: () => sequence > 0 && !tracing && trace.at(-1)?.kind === 'task' && trace.at(-1).n === frame,
     expect(price) {
+      trace.length = 0;
+      frame = sequence = currentFrames = 0;
       expected = price;
       previous = false;
       firstVisibleFrame = null;
@@ -415,11 +418,15 @@ try {
   report('baseline', baseline ?? (await state()));
   assert.ok(baseline);
   report('baseline labels', await read('window.deskObservation.status()'));
-  for (const [mode, first, last, next] of [
-    ['ordinary', '60200', '60300', '60400'],
-    ['freeze', '60500', '59800', '59900'],
+  for (const [mode, first, last, next, delay] of [
+    ['ordinary', '60200', '60300', '60400', 0],
+    ['freeze', '60500', '59800', '59900', 0],
+    ['freeze', '60100', '60200', '60300', 650],
   ]) {
-    if (mode !== process.argv[2]) continue;
+    if (process.argv[2] !== 'series' && (mode !== process.argv[2] || delay !== delayMs)) continue;
+    delayMs = delay;
+    timings.length = 0;
+    report('case', { mode, delay });
     stage = mode + ' switch';
     const start = await state();
     await expect(last);

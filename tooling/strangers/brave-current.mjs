@@ -21,7 +21,8 @@ for (const url of [customerUrl, venueUrl]) assert.ok(['localhost', '127.0.0.1'].
 const pro = customerUrl + '/trade/futures?from=film&layout=pro&place=positions';
 const report = (...args) => console.log('[current]', ...args);
 const failures = [];
-const production = process.argv[2] === 'soak' && process.argv[3] === 'production';
+const investigate = process.argv[3] === 'investigate';
+const production = process.argv[2] === 'soak' && (process.argv[3] === 'production' || investigate);
 const trace = (e) => [
   e.name,
   e.stack
@@ -374,7 +375,9 @@ async function measureSearch(page, turn, native, label) {
         const el = document.querySelector(input);
         m.lastFrame = performance.now();
         let exact = false;
+        const sampleStart = performance.now();
         if (shown(el)) {
+          m.checkStart ??= sampleStart - m.open;
           m.focus ??= performance.now() - m.open;
           if (m.key && el.value.length) m.feedback ??= performance.now() - m.key;
           if (el.value === query && m.key) {
@@ -387,6 +390,21 @@ async function measureSearch(page, turn, native, label) {
               shown(card) &&
               shown(symbol) &&
               shown(quote);
+            const reason = exact
+              ? 'ok'
+              : !card
+                ? 'no card'
+                : symbol?.textContent.trim() !== query.toUpperCase()
+                  ? 'ticker'
+                  : !/\d/.test(quote?.firstChild?.textContent ?? '')
+                    ? 'no quote'
+                    : !shown(card)
+                      ? 'card hidden'
+                      : !shown(symbol)
+                        ? 'ticker hidden'
+                        : 'quote hidden';
+            m.states ??= [];
+            if (reason !== m.states.at(-1)?.[0] && m.states.length < 10) m.states.push([reason, performance.now() - m.key]);
             if (exact) {
               const now = performance.now();
               m.first ??= now - m.key;
@@ -490,7 +508,7 @@ async function measureSearch(page, turn, native, label) {
       failures.push('key or answer ' + turn);
     for (let n = 0; n < 2 && (await page.locator('dialog[open] .cmdPanel').isVisible()); n++) await page.keyboard.press('Escape');
     await page.locator('dialog[open] .cmdPanel').waitFor({ state: 'hidden', timeout: 3000 });
-    if (production && (sample.focus > 100 || sample.after > 100 || label?.phase === 'diagnostic')) {
+    if (production && (investigate || sample.focus > 100 || sample.after > 100 || label?.phase === 'diagnostic')) {
       const frames = await page.evaluate(() =>
         window.slowFrames.filter((f) => f.at + f.duration >= window.searchTrial.open && f.at <= window.searchTrial.lastFrame),
       );
@@ -825,6 +843,25 @@ async function session(page, minutes) {
   });
   await timing(page);
   await monitor(page);
+  if (investigate) {
+    await load(page);
+    await chart(page);
+    await wait(2000);
+    await measureSearch(page, 1, false, { phase: 'initial' });
+    for (const [i, seconds] of [5, 15, 30, 60, 120, 300].entries()) {
+      await cycle(page);
+      await chart(page);
+      await wait(seconds * 1000);
+      const change = mark(i % 2 ? '60300' : '59900');
+      await measureSearch(page, 2 * i + 2, false, { phase: 'idle', seconds });
+      await change;
+      await wait(350);
+      await measureSearch(page, 2 * i + 3, false, { phase: 'immediate', seconds });
+      report('practice stream', JSON.stringify({ errors, ...feed }));
+    }
+    assert.equal(errors, 0);
+    return;
+  }
   if (minutes === 'lifecycle') {
     await lifecycle(page, feed);
     assert.equal(errors, 0);
@@ -1237,8 +1274,13 @@ if (process.argv[2] === 'search') await run('search', [5120, 1440, 1]);
 else if (process.argv[2] === 'soak') {
   const { withLine } = await import('./brave-marks.mjs');
   await withLine(async () => {
+    if (investigate) {
+      const child = spawn(process.execPath, ['tooling/strangers/brave-visibility.mjs', 'series'], { stdio: 'inherit', timeout: 360000 });
+      const [code] = await once(child, 'exit');
+      if (code !== 0) failures.push('return checks');
+    }
     await run('soak', [5120, 1440, 1]);
-    if (production) {
+    if (production && !investigate) {
       for (const [mode, delay] of [
         ['ordinary', 0],
         ['freeze', 0],
