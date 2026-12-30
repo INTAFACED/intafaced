@@ -196,12 +196,14 @@ it('tells what is certain of the trader as soon as their trades are read, and th
     answer: null,
     soFar: { trader: EXAMPLES.holder.answer?.trader, from: EXAMPLES.holder.answer?.from },
   });
-  expect(early.soFar?.trades).toBe(holder().reading.fills.length);
+  const since = Date.parse(EXAMPLES.holder.answer?.from ?? '');
+  expect(early.soFar?.trades).toBe(holder().reading.fills.filter(({ atMs }) => atMs >= since).length);
   exchange.letGo();
   const done = await ready('anna', id);
   expect(done.soFar).toBeNull();
-  const [listed] = ((await ask('anna', 'GET', '/v1/looks')).body as unknown as { looks: { short: unknown }[] }).looks;
-  expect(listed?.short).toEqual({ verdict: 'more', money: '1000', between: EXAMPLES.holder.answer?.between });
+  expect((await ask('anna', 'GET', '/v1/looks')).body).toMatchObject({
+    looks: [{ short: { verdict: 'more', money: '1000', between: EXAMPLES.holder.answer?.between } }],
+  });
 });
 
 // Catches: a look that hangs for ever after a stop, and a trader read twice for it.
