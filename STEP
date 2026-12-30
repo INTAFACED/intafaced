@@ -1,4 +1,7 @@
-await page.waitForTimeout(40000);
-await t.snap('wallet-refused');
-const s = await page.locator('body').innerText(); print(s.slice(s.indexOf('ETH, coin')).slice(400, 2200));
-print((await page.locator('button:visible').allInnerTexts()).slice(-6));
+const seen = [];
+const on = async (r) => { const u = r.url(); if (/onchain|rpc|11155111|wallet|turnkey|6262|8545|order/i.test(u)) { let body = r.request().postData() ?? ''; let res = ''; try { res = (await r.text()).slice(0,160); } catch {} seen.push(`${r.status()} ${u.replace(/^https?:\/\/[^/]+/,'').slice(0,90)} ${body.slice(0,100)} => ${res}`); } };
+page.on('response', on);
+await page.waitForTimeout(12000);
+page.off('response', on);
+print(seen.length, seen.slice(0,30).join('\n'));
+print((await page.locator('button:visible').allInnerTexts()).slice(-3));
