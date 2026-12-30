@@ -1,13 +1,14 @@
-await page.getByRole('button', { name: /^Review\b/ }).filter({ visible: true }).last().click();
-await page.waitForTimeout(1500);
-const hold = page.getByRole('button', { name: /^Hold to buy/i }).last();
-if (!(await hold.count())) print((await page.locator('body').innerText()).slice(-900));
-await hold.click({ delay: 1200 });
-await page.waitForTimeout(6000);
-await t.snap('bought');
-for (const [q, n] of [['what did I make on BTC today', 'today'], ['how much did I make on BTC', 'ever'], ['what did I make on BTC this week', 'week']]) {
+await page.goto('https://app.local-test.invalid/');
+await page.waitForTimeout(3000);
+for (const [q, n] of [['what did I make on BTC today', 'today2'], ['how much did I make on BTC', 'ever2'], ['what did I make on BTC this week', 'week2']]) {
   await t.ask(q);
   await page.waitForTimeout(2500);
-  print(q, (await page.getByRole('dialog').last().innerText().catch(() => page.locator('body').innerText())).slice(0, 900));
+  const all = await page.locator('body').innerText();
+  const i = all.search(/Your BTC trades/);
+  print(q, i < 0 ? all.slice(0, 500) : all.slice(i, i + 420));
   await t.snap(n);
 }
+t = await home('phone');
+await t.ask('what did I make on BTC today');
+await t.page.waitForTimeout(2500);
+await t.snap('phone');
