@@ -1,7 +1,2 @@
-await global.two.close();
-const btns = () => page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)).filter(Boolean).join(' | '));
-await page.getByRole('button',{name:'Stop it',exact:true}).click(); await page.waitForTimeout(1500);
-print(await btns());
-const s = page.getByRole('button',{name:/^Stop it( and close)?$|^Yes, stop|^Stop and close/}).filter({visible:true}).last(); await s.click(); await page.waitForTimeout(8000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(100,1500)); print(await btns());
-await t.snap('over-notrade');
+for (const [n,p] of [['laptop',page],['phone',global.ph.page]]) { await p.waitForTimeout(3000); const x=(await p.locator('body').innerText()).replace(/\s+/g,' '); print(n, x.slice(n==='laptop'?100:0, 700)); print(n, x.match(/It made no trade[^.]*\.|It closed no trade\.|No trade yet\.|Too (early|few)[^.]*\./g)); }
+await t.snap('over-notrade'); await global.ph.snap('phone-over');
