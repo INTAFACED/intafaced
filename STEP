@@ -1,6 +1,9 @@
-await t.snap('start');
-await page.goto(new URL('/pro', page.url()).href);
-await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,200).replace(/\s+/g,' '));
-print(await page.getByRole('link').allInnerTexts().then(a=>a.join('|')));
-print((await page.getByRole('button').allInnerTexts()).join('|').slice(0,600));
+await page.setViewportSize({width:1710,height:980});
+await page.getByRole('link',{name:'Desk'}).click().catch(async()=>page.getByText('Desk',{exact:true}).first().click());
+await page.waitForTimeout(8000);
+print(page.url().replace(/https?:\/\/[^/]+/,''));
+await t.snap('desk1710');
+const open=async(q)=>{await page.keyboard.press('Control+k'); await page.waitForTimeout(700); await page.keyboard.press('Control+a'); await page.keyboard.type(q); await page.waitForTimeout(1500);};
+await open('widget');
+await t.snap('s-widget');
+print(await page.evaluate(()=>{const d=[...document.querySelectorAll('[role=dialog],[role=listbox]')]; return d.map(e=>e.innerText.slice(0,500).replace(/\n/g,' | ')).join('\n---\n')}));
