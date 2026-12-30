@@ -1,5 +1,5 @@
-await page.keyboard.press('Escape'); await t.go('/home').catch(()=>{});
-await page.getByRole('button', { name: /Follow a trader/ }).first().click(); await page.waitForTimeout(8000);
-const s = (await page.locator('main').last().innerText()).replace(/\s+/g,' '); print(s.slice(0,1500));
-print(await page.evaluate(()=>[...document.querySelectorAll('main button')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,60)).join(' | ')));
-await t.snap('u-follow');
+const main = () => page.locator('main').last().innerText().then(s=>s.replace(/\s+/g,' '));
+for (const n of ['3 more','11 more']) { const b = page.getByRole('button', { name: new RegExp(n) }); while (await b.count()) { await b.first().click(); await page.waitForTimeout(800); break; } }
+let s = await main();
+for (const k of ['At most all','At most 1 times','holding cost','What holding cost','trades of theirs','orders only','no longer tells']) { const i = s.indexOf(k); print(k, '->', i<0?'absent':s.slice(Math.max(0,i-60), i+260)); }
+await t.snap('v-follow-more');
