@@ -1,6 +1,7 @@
-await page.keyboard.press('Escape');
-await page.getByRole('button',{name:'Trading',exact:true}).first().click();
-await page.waitForTimeout(2000);
-const r = await t.long('ETH', 2000, {limit: 1600, stop: 1480, send:false});
-print(r);
-await t.snap('05-review');
+const d = page.getByRole('dialog').last();
+print(await d.count(), await d.getByRole('button').allInnerTexts().catch(e=>String(e)));
+const c = d.getByRole('button',{name:/^(Confirm|Hold|Buy)/}).last();
+print(await c.innerText());
+await c.click();
+for (const ms of [500,1500,3000,6000]) { await page.waitForTimeout(ms); print(ms, (await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ')); }
+await t.snap('06-receipt');
