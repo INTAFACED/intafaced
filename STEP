@@ -1,6 +1,4 @@
-await page.waitForTimeout(800);
+await page.getByRole('button', { name: /Allow stops/ }).click(); await page.waitForTimeout(4000);
+print((await page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0,600));
+await t.snap('allow-stops');
 let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Buy / Long'), x.indexOf('Slippage')));
-print(x.slice(x.indexOf('At each level'), x.indexOf('At each level') + 200));
-await page.getByRole('button', { name: /^Review · / }).click(); await page.waitForTimeout(1500);
-await t.snap('limit-review');
-print('---REVIEW', await page.getByRole('dialog').last().innerText());
