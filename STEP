@@ -1,5 +1,0 @@
-await page.getByText(/^Positions/).first().click(); await kit.wait(2500);
-await t.snap('wiped-positions');
-const link=page.getByText(/Add money/).first();
-print('desk:', (await page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,60}(Too little|Add money).{0,40}/)?.[0]);
-if(await link.count()){ await link.click(); await kit.wait(3500); await t.snap('wiped-addmoney'); print(page.url(), (await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/from us|Add money|Copy|Move|Send|wallet/i.test(x))); }
