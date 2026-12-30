@@ -1,6 +1,2 @@
-globalThis.SAID = [];
-page.on('response', async (r) => { const u = r.url(); if (/embeddedWallet\.(open|close|send)/.test(u)) SAID.push(u.split('.').pop().split('?')[0] + ' ' + r.status() + ' ' + (await r.text().catch(() => '?')).slice(0, 160)); });
-await page.goto(page.url()); await page.waitForTimeout(2000);
-await page.evaluate(() => { const real = window.fetch; let cuts = 1; window.CUTS = []; window.fetch = async (...a) => { const u = String(a[0]?.url ?? a[0]); const r = await real(...a); if (/embeddedWallet\.send/.test(u) && cuts-- > 0) { window.CUTS.push([r.status, (await r.text()).slice(0, 90)]); throw new TypeError('Failed to fetch'); } return r; }; });
-try { print('back', String(await Promise.race([t.back(30), new Promise((r) => setTimeout(() => r('no end after 45s'), 45000))])).slice(0, 200)); } catch (e) { print('back', String(e).slice(0, 200)); }
-print('CUT', await page.evaluate(() => window.CUTS)); print(SAID.splice(0)); await t.snap('lost');
+print(page.url()); const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); print(w.slice(-1200)); await t.snap('stuck');
+print(await page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter((x) => /^Hold to/.test(x.innerText)); return b.map((x) => [x.innerText, x.disabled, x.getAttribute('aria-disabled'), JSON.stringify(x.getBoundingClientRect()), document.elementFromPoint(x.getBoundingClientRect().x + 20, x.getBoundingClientRect().y + 20)?.outerHTML.slice(0, 200)]); }));
