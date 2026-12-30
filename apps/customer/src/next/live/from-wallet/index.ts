@@ -61,6 +61,7 @@ import type {
 import type { Node, Paid } from '../moves/sending/send';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
+import { wayHomeFile } from './home';
 import { notesOf } from './notes';
 import {
   asideOf,
@@ -1835,6 +1836,11 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (changed(r)) return OTHER;
       return trades ?? run(r, d.steps, { does: 'bring home' });
     }, asIs);
+  async function wayHome(): ReturnType<FromWallet['wayHome']> {
+    const r = await ready();
+    if ('refused' in r) return r;
+    return { name: 'way-home.txt', type: 'text/plain', text: wayHomeFile({ ...r, at: new Date() }) };
+  }
   const endAll = (elsewhere: boolean) =>
     alone<{ ok: true } | Refused>(
       async () => {
@@ -1891,5 +1897,5 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     return !g.ok ? refusalOf(g) : g.data.given ? { ok: true } : no('next.given', 'You got it today already.');
   }
 
-  return { here, now, items, permits, aside, prove, gift, look, quote, review, send, act, allow, raise, cut, bringBack, endAll };
+  return { here, now, items, permits, aside, prove, gift, look, quote, review, send, act, allow, raise, cut, bringBack, wayHome, endAll };
 }

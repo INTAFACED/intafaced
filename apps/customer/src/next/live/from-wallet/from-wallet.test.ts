@@ -24,6 +24,7 @@ import {
   encodeStop,
   fundingCall,
   homeCall,
+  homeStep,
   orderAppData,
   orderOf,
   orderToSign,
@@ -37,6 +38,8 @@ import {
   startCalls,
   throughAccount,
   transferCall,
+  wayHome,
+  wayHomeOf,
   type Call as Call_,
 } from '@intafaced/onchain-desk-contract/signed';
 import { formatUnits, parseUnits } from 'viem';
@@ -949,6 +952,35 @@ describe('before anybody signs', () => {
     }
   });
   // Catches: a stop that still protects a coin, ended by "bring it back" because the service called it stopped, or let nobody know that it ends too.
+  // Catches: a file that somebody keeps for the day we are gone, with an address in it that a service wrote, an order left out or an amount that isn't there.
+  it('saves the whole way home, made here and not by the service', async () => {
+    const { running } = EXAMPLES.wallet,
+      made = madeWallet({
+        ...running,
+        balances: running.balances.map((b) => (b.token === WETH ? { ...b, account: '0.5' } : { ...b, account: '0' })),
+      }),
+      theirs = '9'.repeat(40),
+      lies = wayHome(`0x${theirs}`, []),
+      file = async (view: WalletView): Promise<string> => {
+        const said = await stand({ view }).it.wayHome();
+        if ('refused' in said) throw new Error(said.words);
+        return said.text;
+      },
+      text = await file(made),
+      { end, home } = wayHomeOf(ME as Address, made);
+    for (const s of end) expect(text).toContain(`Address: ${s.to}\nData: ${s.data}`);
+    for (const p of made.plans.filter((x) => x.canStop)) expect(text).toContain(p.id.slice(2));
+    expect(text).toContain(`Bring 0.5 WETH back to your wallet`);
+    expect(text).toContain(
+      homeStep({ address: WETH as Address, symbol: 'WETH' }, { to: ME as Address, units: 5n * 10n ** 17n, text: '' }).data,
+    );
+    expect(text).not.toContain('Bring 0 ');
+    for (const h of home) expect(text).toContain(`First text: ${h.before}\nLast text: ${h.after}`);
+    expect(await file({ ...made, withoutUs: lies })).toBe(text);
+    expect(await file({ ...made, withoutUs: { end: [{ ...end[0]!, to: `0x${theirs}` }], home: [] } })).toBe(text);
+    // Our service being behind is when somebody wants it most.
+    expect(await file({ ...made, late: true, balances: [] })).toContain('may be missing by name');
+  });
   it('brings money home only with the ends that were read, and only of what can’t trade any more', async () => {
     const { running } = EXAMPLES.wallet,
       stop = running.plans.find((p) => p.kind === 'stop')!,
