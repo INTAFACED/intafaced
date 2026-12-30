@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:new RegExp(globalThis.bh)}).first().click().catch(async e=>{print(kit.why(e)); await page.getByText(globalThis.bh,{exact:true}).last().click();});
-await page.waitForTimeout(3000);
-print(await page.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent).map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\s+/g,' ').trim()+(x.disabled?'[off]':'')).filter(s=>/Pay|Send|Say|Review|\$12/.test(s)).join(' | ')));
-await t.snap('a-picked');
+await page.getByRole('button',{name:/^Review/}).click();
+await page.waitForTimeout(6000);
+await t.snap('a-review');
+print((await kit.squash(page.locator('body'))).match(/(Review|They get|Back).{0,500}(Send|Pay|Confirm).{0,150}/)?.[0]?.slice(-700));
+print(await page.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent).map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\s+/g,' ').trim()+(x.disabled?'[off]':'')).filter(s=>/Pay|Send|Confirm|Back|Enter|\$12/.test(s)).join(' | ')));
