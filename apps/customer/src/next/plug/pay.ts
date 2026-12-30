@@ -136,6 +136,8 @@ export interface PayItem {
   final: boolean;
   /** Why it isn't on its way although it is signed. */
   waits: 'money' | 'service' | null;
+  /** While it stops: how many minutes that usually takes on this network, from the network itself. Not known: it isn't there. */
+  settles?: number;
   /** Until when: an ask can be paid, a link can be collected. */
   ends: Time | null;
   /** What this person can do about it now. A screen offers these and works out nothing itself. */
@@ -158,6 +160,8 @@ export interface PayItem {
 export interface PayNow {
   /** In dollars, what can go now. Null: it couldn't be read. */
   most: Dec | null;
+  /** The network its dollars lie on. Those on another one can't be paid by name. */
+  chainId?: number;
   /** Why nothing can go now. Null: it can. */
   off: string | null;
   /** Its links aren't switched on, so the screen doesn't offer one. */
@@ -170,6 +174,8 @@ export interface PayCame {
   from: Payee | null;
   words: string | null;
   can: boolean;
+  /** Nothing is left to do with it here, so it is shown once: `Pay.shown`. */
+  over?: true;
 }
 export interface Pay {
   /** Whether its service runs. Until it does a screen looks complete without it: no empty place, no press that leads nowhere. */
@@ -189,6 +195,8 @@ export interface Pay {
   /** What is wrong with it from what is known this moment. Cheap: ask on every key press. */
   look(draft: PayDraft): readonly PayProblem[];
   review(draft: PayDraft): Promise<PayReviewed | Refused>;
+  /** They went back from that review. What nobody confirmed is dropped at the service too, and what may have been confirmed stays. */
+  leave(draft: PayDraft): void;
   send(reviewed: PayReviewed, agreed: readonly string[]): Promise<PayOutcome>;
   /** For what isn't there: the same request once more, with the signature it already has. It asks what became of the first one before it goes out. */
   again(item: string): Promise<PayOutcome>;
@@ -199,4 +207,6 @@ export interface Pay {
   collect(): Promise<PayOutcome>;
   /** Puts the link away. */
   forget(): void;
+  /** It was read, and nothing is left to do with it: it stays for this page, and another page load doesn't open it again. */
+  shown(): void;
 }

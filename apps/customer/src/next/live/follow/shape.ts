@@ -44,8 +44,8 @@ export function answerOf(a: Wire, { mostLoss }: Pick<Look['terms'], 'mostLoss'>)
     forcedAt: when(a.forcedAt),
     guessed: a.guessed?.positions ?? 0,
     mostLoss,
-    delays: a.delays.map(({ seconds, left, least }) => ({ seconds, between: { least, most: left } })),
-    starts: a.starts.map((one) => ({ from: at(one.from), left: one.left, least: one.least })),
+    delays: a.delays.map(({ seconds, left, least, gain }) => ({ seconds, between: { least, most: left }, gain })),
+    starts: a.starts.map((one) => ({ from: at(one.from), left: one.left, least: one.least, gain: one.gain })),
     few: a.unknown.some((one) => one.what === 'few_trades'),
     enough: a.enough,
     worth: a.worth.map((one) => ({ at: at(one.at), dollars: one.dollars, bitcoin: one.bitcoin ?? null })),
@@ -59,6 +59,7 @@ const soFarOf = (s: NonNullable<Look['soFar']>): FollowSoFar => ({
   markets: s.markets,
   lastTradeAt: when(s.lastTradeAt),
   trader: s.trader,
+  madeSince: at(s.madeSince),
 });
 /** Its trades are read up to the first part of the whole, the prices up to the second, and then it is worked out (`services/svc-follow/src/looks.ts`). */
 const PRICES = { from: 40, until: 95 };

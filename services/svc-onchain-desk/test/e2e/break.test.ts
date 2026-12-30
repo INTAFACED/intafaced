@@ -273,12 +273,15 @@ describe('a stop whose price feed fails for a while', () => {
   it.each([
     ['zero', 0n],
     ['negative', -100n],
-  ])('sells within seconds after a price of %s, once the real price is below the trigger', async (_what, answer) => {
+    ['one unit more than the contract takes', 2n ** 64n],
+  ])('sells within seconds after a price that is %s, once the real price is below the trigger', async (_what, answer) => {
     w.cow.solving = true;
     const c = await w.customer({ weth: 2 });
     const stop = await c.stop({ sellAmount: '1', trigger: '1800' });
     await c.untilPlan(stop.planId, 'the stop', () => true);
     await w.chain.send(WETH.feed, 'push', [answer]);
+    // The contract sells nothing by it, so the page may not say that all is well.
+    await c.untilPlan(stop.planId, 'that it can’t sell', (p) => p.note?.startsWith('There is no price now that is new enough') ?? false);
     await w.rounds();
     expect(await c.units(WETH)).toBe(eth(2));
     await w.chain.setPrice(1_790);
@@ -413,8 +416,9 @@ describe('what a customer took away', () => {
     await c.untilPlan(second.planId, 'both', () => true);
     await c.do([{ label: '', to: USDC.address, data: approve(USDC.address, COW.poller.address, 0n).callData, value: '0', onlyIf: null }]);
     expect(await stopSteps(c, first.planId)).toHaveLength(1);
-    const { steps } = await w.ok<{ steps: Step[] }>('POST', `/v1/wallets/${c.address}/approval`, { to: 'needed' });
-    expect(steps.map((s) => s.data)).toEqual([approve(USDC.address, COW.poller.address, usdc(60)).callData]);
+    // Nor does "take away what nothing needs". The page says what is short, and more is allowed only by whoever reads how much.
+    expect((await w.ok('POST', `/v1/wallets/${c.address}/approval`, { to: 'needed' })).steps).toEqual([]);
+    expect((await c.view()).balances[0]).toMatchObject({ allowedForPlans: '0', neededForPlans: '60', planApproval: 'low' });
   });
 
   it('an open order is shown before a hundred newer ones that are over', async () => {
@@ -819,5 +823,22 @@ describe('orders that this desk could not have made, and orders that were cancel
     expect(await c.view()).toMatchObject({ elsewhere: [], balances: [{ home: 'free' }, {}] });
     await c.do((await withdrawal(c)).body.steps);
     expect(await c.units(USDC)).toBe(usdc(1_005));
+  });
+});
+
+describe('a price feed that falls silent', () => {
+  // Catches: numbers of rounds, or a refusal, that a real feed has and our model of one doesn't.
+  it('the waiting stop says that it can’t sell, and afterwards from when to when that was', async () => {
+    await w.start();
+    const c = await w.customer();
+    await w.chain.setPrice(2_000);
+    const stop = await c.stop({ sellAmount: '1', trigger: '1800' });
+    await c.untilPlan(stop.planId, 'the stop', (p) => p.note === null);
+    await w.chain.goTo((await w.chain.now()) + 7_300);
+    await c.untilPlan(stop.planId, 'the old price', (p) => p.note?.startsWith('There is no price now that is new enough') ?? false);
+    await w.chain.setPrice(2_000);
+    const { state } = await c.untilPlan(stop.planId, 'the new price', (p) => p.note?.startsWith('This stop works again. From ') ?? false);
+    expect(state).toBe('active');
+    await w.kill();
   });
 });

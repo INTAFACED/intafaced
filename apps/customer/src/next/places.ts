@@ -98,7 +98,7 @@ const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) =>
   [/^\/(?:support|help|helplist|helpdetail)(?:\/|$)/, { room: 'account', part: 'support' }],
   [/^\/fees(?:\/|$)/, nowhere('fees')],
 ];
-const KEPT: ReadonlySet<string> = new Set(['protect', 'key lost', 'key taken', 'help friend', 'helped']);
+const KEPT: ReadonlySet<string> = new Set(['protect', 'key lost', 'key taken', 'help friend', 'helped', 'hand over']);
 /** What this address asks for. */
 export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'search'>): Visit {
   const path = pathname.replace(/(.)\/+$/, '$1');

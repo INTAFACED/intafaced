@@ -25,7 +25,7 @@ import {
   roomPaths,
   settingsOf,
 } from './beta-rooms.mjs';
-import { ROOMS, edgeRooms, onBeta, pagesBeside, roomsIn, walletNodesWith } from './beta-rooms-list.mjs';
+import { PARTS, ROOMS, edgeRooms, onBeta, pagesBeside, partSettings, roomsIn, walletNodesWith } from './beta-rooms-list.mjs';
 import { pgTuningFlags } from '../scripts/local-test-db-state.mjs';
 import { ownTemp } from '../scripts/own-temp.test-util.mjs';
 
@@ -372,6 +372,19 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   const page = [{ name: 'x', host: 'x.intafaced.com', port: 1, waitsOnBeta: 'why' }];
   assert.equal(pagesBeside('https://beta.intafaced.com', 'on', page), '');
   assert.equal(pagesBeside('https://app.local-test.invalid', 'all', page), 'https://app.local-test.invalid,x=http://127.0.0.1:1');
+});
+
+// Catches: money behind two keys opening on the beta before it passed on a machine for a walk, and a part that never opens once its word is gone.
+test('a part inside a service that waits is shut on the beta, and open on a machine for a walk', () => {
+  assert.deepEqual(
+    PARTS.map(({ name, service, waitsOnBeta }) => [name, service, !!waitsOnBeta]),
+    [['protected-money', 'svc-protocol', true]],
+  );
+  assert.deepEqual(partSettings('on'), {}, 'nothing of it on the beta');
+  assert.deepEqual(partSettings(undefined), {}, 'nor on an ordinary stack');
+  assert.deepEqual(partSettings('all'), { LOCAL_STACK_PROTECTED_ACCOUNT: 'on' });
+  const free = PARTS.map((part) => ({ ...part, waitsOnBeta: undefined }));
+  assert.deepEqual(partSettings('on', free), { LOCAL_STACK_PROTECTED_ACCOUNT: 'on' }, 'the word is all there is to it');
 });
 
 // Catches: another room that can speak to the beta's services, and a room that doesn't start because that one word isn't there yet.

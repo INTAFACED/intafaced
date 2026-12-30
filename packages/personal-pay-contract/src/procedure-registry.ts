@@ -5,6 +5,7 @@ import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 
 const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.PEOPLE_LOOKUP,
+  m_procedures.PEOPLE_WALLET,
   m_procedures.SENDS_CREATE,
   m_procedures.ASKS_CREATE,
   m_procedures.BILLS_CREATE,
@@ -29,6 +30,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.LINK_BACK_WORDS,
   m_procedures.LINK_TAKE_BACK,
   m_procedures.OUTCOME_READ,
+  m_procedures.REVIEW_LEAVE,
   m_procedures.OVERVIEW_READ,
 ];
 

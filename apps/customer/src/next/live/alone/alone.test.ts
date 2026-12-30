@@ -1,0 +1,393 @@
+/** An idea that trades by itself: what a wallet signs for it, that one press makes one of it, and that "off" is said only when both services say so. */
+import { expect, it, vi } from 'vitest';
+import type { SignRequest, SignResult } from '../../../features/protocol/plain';
+import type { ApiResult } from '../../../shared/api';
+import type { Known } from '../../plug';
+import type { AloneAsk, AloneNow } from '../../plug/alone';
+import type { Reading } from '../services';
+import type { Store } from '../store';
+import { createAlone, type AloneDeps } from '.';
+
+const partial = <T>(one: Partial<T>): T => one as T;
+const USER = '11111111-1111-4111-8111-111111111111',
+  RUN = '7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d',
+  OWNER = `0x${'1'.repeat(40)}`,
+  ACCOUNT = `0x${'2'.repeat(40)}`,
+  AGENT = `0x${'3'.repeat(40)}`,
+  FEE = `0x${'4'.repeat(40)}`;
+const ASK: AloneAsk = {
+  id: RUN,
+  test: 'test-1',
+  name: 'Buy the dip',
+  coin: 'BTC',
+  candleMs: 3_600_000,
+  stop: '4',
+  money: '500',
+  each: '250',
+  named: ['candle', 'size'],
+  accepts: null,
+  bigger: false,
+  limits: { open: '250', times: '0.7', day: '25', total: '100' },
+};
+const cell = <T>(first: T) => {
+  let now = first;
+  const told = new Set<() => void>();
+  return {
+    read: () => now,
+    watch: (tell: () => void) => (told.add(tell), () => void told.delete(tell)),
+    set(next: T): void {
+      now = next;
+      for (const tell of told) tell();
+    },
+  };
+};
+const known = <T>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
+const TYPES = {
+  Action: ['venue', 'owner', 'subAccount', 'signer', 'signerRole', 'kind', 'payload', 'nonce'].map((name) => ({ name, type: 'string' })),
+};
+const toSign = (step: string, on: string, intent: { kind: string } & Record<string, unknown>, name = 'INTAFACED Practice') => ({
+  step,
+  actionKey: `key:${step}`,
+  digest: `0x${'a'.repeat(64)}`,
+  typedData: {
+    domain: { name, version: '1', chainId: 1337 },
+    types: TYPES,
+    primaryType: 'Action',
+    message: {
+      venue: 'practice',
+      owner: OWNER,
+      subAccount: on,
+      signer: OWNER,
+      signerRole: 'owner',
+      kind: intent.kind,
+      payload: JSON.stringify(intent),
+      nonce: '1',
+    },
+  },
+});
+const MOVE = {
+  kind: 'sub_account_transfer',
+  subAccount: ACCOUNT,
+  direction: 'into_sub_account',
+  asset: 'USDC',
+  amount: '500',
+  moveKey: 'k',
+};
+const STEPS = [
+  toSign('open_account', '', { kind: 'create_sub_account', name: 'run 7b1e4c2a', subAccountKey: 'k' }),
+  toSign('app_fee', ACCOUNT, { kind: 'approve_builder_fee', builder: FEE, maxFeeBps: '2.5' }),
+  toSign('move_money', '', MOVE),
+  toSign('let_it_trade', ACCOUNT, {
+    kind: 'approve_agent',
+    agentAddress: AGENT,
+    agentName: 'strategy',
+    validUntil: '2027-01-30T00:00:00.000Z',
+  }),
+];
+const OFF = { canStart: true, largestOrder: '5000', isOff: true, tradesNothing: true, runs: [], others: [], unread: [], stillActs: [] };
+type Wallet = { wallet: string; known: boolean; runs: { id: string; kind: string }[]; stays: []; elsewhere: string[]; settled: boolean };
+const walletWith = (runs: number): { isOff: boolean; wallets: Wallet[] } => ({
+  isOff: runs === 0,
+  wallets: [
+    {
+      wallet: OWNER,
+      known: true,
+      runs: Array.from({ length: runs }, (_, i) => ({ id: `0x${String(i).repeat(64)}`, kind: 'repeat' })),
+      stays: [],
+      elsewhere: [],
+      settled: false,
+    },
+  ],
+});
+const lost: ApiResult<never> = { ok: false, reason: 'uncertain', message: 'lost' };
+
+function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS) {
+  const calls: { path: string; input: Record<string, unknown> }[] = [],
+    signs: string[] = [],
+    reads = new Map<string, { cell: ReturnType<typeof cell<Reading<unknown>>>; load: () => Promise<void> }>(),
+    world = {
+      at: 0,
+      ours: OFF as unknown,
+      wallets: walletWith(0) as unknown,
+      answers: null as null | ((path: string, nth: number) => ApiResult<unknown> | undefined),
+    },
+    /** What the wallet answers to its nth question, and whether the exchange can be asked. */
+    say = { sign: (_nth: number): SignResult | null => null, venue: true },
+    address = cell<string | null>(OWNER),
+    rooms = cell<boolean | null>(true),
+    acts = cell<Known<boolean>>(known(false)),
+    asks = cell<Known<readonly AloneAsk[]>>(known([]));
+  const view = (state: string) => ({ runId: RUN, state, account: ACCOUNT, ended: null });
+  const call = async (record: { path: string }, input: Record<string, unknown>): Promise<ApiResult<unknown>> => {
+    calls.push({ path: record.path, input });
+    if (record.path === 'strategyRuns.start') {
+      const signed = input['signed'] as { actionKey: string } | null;
+      if (signed && steps[world.at]?.actionKey === signed.actionKey) world.at += 1;
+    }
+    const other = world.answers?.(record.path, calls.filter((one) => one.path === record.path).length);
+    if (other) return other;
+    if (record.path === 'strategyRuns.start') {
+      const sign = steps[world.at] ?? null;
+      return { ok: true, data: { run: world.at === 0 ? null : view(sign ? 'waiting' : 'running'), sign } };
+    }
+    return { ok: true, data: world.ours };
+  };
+  const alone = createAlone({
+    api: () =>
+      partial<ReturnType<AloneDeps['api']>>({ call: call as never, scopedRest: async () => ({ ok: true, data: world.wallets as never }) }),
+    userId: cell<string | null>(USER),
+    address,
+    venue: () => (say.venue ? { id: 'practice', chainId: 1337, fee: { to: FEE, mostBps: '2.5' } } : null),
+    sign: async (request: SignRequest): Promise<SignResult> => {
+      signs.push(JSON.stringify(request));
+      return say.sign(signs.length) ?? { status: 'signed', signature: '0xabcd' };
+    },
+    read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>): Store<Reading<T>> => {
+      const it = cell<Reading<unknown>>({ data: null, failure: null, at: 0 });
+      const go = async (): Promise<void> => {
+        const answer = await load(new AbortController().signal),
+          was = it.read();
+        it.set({ data: answer.ok ? answer.data : was.data, failure: answer.ok ? null : answer, at: 1 });
+      };
+      reads.set(key, { cell: it, load: go });
+      void go();
+      return it as Store<Reading<unknown>> as Store<Reading<T>>;
+    },
+    again: (...keys) => {
+      for (const key of keys) void reads.get(key)?.load();
+    },
+    wallets: rooms,
+    walletActs: { ...acts, set: (next: boolean) => acts.set(known(next)) },
+    asks: { ...asks, set: (next: readonly AloneAsk[]) => asks.set(known(next)) },
+    endWallet: async () => {
+      world.wallets = walletWith(0);
+      return { ok: true };
+    },
+    wait: async () => undefined,
+  });
+  return { alone, calls, signs, world, rooms, say, address };
+}
+const now = (one: ReturnType<typeof tradesOf>): AloneNow | null => {
+  const k = one.alone.now.read();
+  return 'value' in k ? k.value : null;
+};
+
+// Catches: "Everything is off" while the person's own wallet still buys every week, because only one of the two services was asked.
+it('says that everything is off only when the wallet has ended its own buys too', async () => {
+  const one = tradesOf();
+  one.world.wallets = walletWith(1);
+  const stop = one.alone.now.watch(() => undefined);
+  await vi.waitFor(() => expect(now(one)?.wallets).toEqual([{ wallet: OWNER, here: true, count: 1, elsewhere: 0 }]));
+  expect(await one.alone.stopAll(true)).toEqual({ ok: true });
+  await vi.waitFor(() => expect(one.calls.at(-1)!.path).toBe('strategyRuns.now'));
+  expect(now(one)?.off).toBe(false);
+  // Its service falls silent: the front door names it no more, and the wallet goes on buying.
+  one.rooms.set(false);
+  expect(now(one)).toMatchObject({ off: false, unread: ['What your own wallet does by itself'] });
+  one.rooms.set(true);
+  expect(await one.alone.endWallet(false)).toEqual({ ok: true });
+  await vi.waitFor(() => expect(now(one)?.off).toBe(true));
+  stop();
+});
+
+// Catches: "Everything is off" while a payment goes out every week, a strategy still closes what it holds, or our service couldn't ask the wallets.
+it('names a payment that repeats and what is still being closed, and says off to neither', async () => {
+  const pays = { kind: 'payment', id: 'p', to: 'ada', amount: '25', every: 'week', isStopping: false },
+    closing = { runId: RUN, name: 'Buy the dip', trades: false, isOnItsWay: false, isClosing: true, open: [], isCertain: true },
+    bought = { kind: 'wallet_orders', wallet: OWNER, orders: ['0x1'], ofOtherApps: [] };
+  for (const [ours, says] of [
+    [
+      { ...OFF, isOff: false, stillActs: [pays] },
+      { off: false, tradesNothing: true, pays: [{ to: 'ada', amount: '25' }] },
+    ],
+    [
+      { ...OFF, isOff: false, unread: ['payment'] },
+      { off: false, tradesNothing: true, unread: ['Payments that repeat'] },
+    ],
+    [
+      { ...OFF, runs: [closing] },
+      { off: false, tradesNothing: false, acts: [{ state: 'closing' }] },
+    ],
+    [
+      { ...OFF, isOff: false, others: [{ kind: 'recurring_buy', id: 'b', trades: false, isOnItsWay: true }] },
+      { off: false, tradesNothing: false, acts: [{ kind: 'recurring_buy', state: 'leaving' }] },
+    ],
+    [
+      { ...OFF, isOff: false, tradesNothing: false, unread: ['wallet_orders'] },
+      { off: false, tradesNothing: false, unread: ['What your own wallet does by itself'] },
+    ],
+  ] as const) {
+    const one = tradesOf();
+    one.world.ours = ours;
+    const stop = one.alone.now.watch(() => undefined);
+    await vi.waitFor(() => expect(now(one)).toMatchObject(says));
+    stop();
+  }
+  // The app itself can't ask about the wallets, and our service could.
+  const heard = tradesOf();
+  heard.rooms.set(false);
+  heard.world.ours = { ...OFF, isOff: false, tradesNothing: false, stillActs: [bought] };
+  const stop = heard.alone.now.watch(() => undefined);
+  await vi.waitFor(() => expect(now(heard)).toMatchObject({ off: false, wallets: [{ wallet: OWNER, count: 1 }] }));
+  stop();
+});
+
+// Catches: a second account and a second strategy, because the answer to one of the signatures got lost and the next press began anew.
+it('makes one of it, however often an answer gets lost', async () => {
+  const one = tradesOf(),
+    steps: string[] = [];
+  one.world.answers = (path, nth) => (path === 'strategyRuns.start' && nth % 2 === 0 ? lost : undefined);
+  expect(await one.alone.start(ASK, (step) => steps.push(step))).toEqual({ is: 'trades', id: RUN });
+  expect(steps).toEqual(['open_account', 'app_fee', 'move_money', 'let_it_trade']);
+  expect(one.signs).toHaveLength(4);
+  expect(new Set(one.calls.map(({ input }) => input['runId']))).toEqual(new Set([RUN]));
+  expect(one.alone.begun('test-1')).toBeNull();
+
+  const silent = tradesOf();
+  silent.world.answers = () => lost;
+  expect(await silent.alone.start(ASK, () => undefined)).toMatchObject({ is: 'unanswered' });
+  // What they said is kept, so the same press goes on with the same one.
+  expect(silent.alone.begun('test-1')).toEqual(ASK);
+});
+
+// Catches: the money moved a second time, because "Go on" couldn't ask anybody for a moment and the press after it began with a number of its own.
+it('keeps what was begun until our service says that it is over', async () => {
+  const one = tradesOf();
+  // The last signature is the one they turn down.
+  one.say.sign = (nth) => (nth === 4 ? { status: 'rejected' } : null);
+  expect(await one.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun: true });
+  const goOn = () => one.alone.start(ASK, () => undefined);
+  one.address.set(null);
+  expect(await goOn()).toMatchObject({ is: 'no', begun: true });
+  one.address.set(OWNER);
+  one.say.venue = false;
+  expect(await goOn()).toMatchObject({ is: 'no', begun: true });
+  one.say.venue = true;
+  one.world.answers = () => ({ ok: false, reason: 'error', status: 503, message: '', code: 'quant.strategy_unavailable' });
+  expect(await goOn()).toMatchObject({ is: 'no', begun: true });
+  expect(one.alone.begun('test-1')).toEqual(ASK);
+  one.world.answers = null;
+  expect(await goOn()).toEqual({ is: 'trades', id: RUN });
+  expect(one.signs).toHaveLength(5);
+  expect(new Set(one.calls.map(({ input }) => input['runId']))).toEqual(new Set([RUN]));
+});
+
+// Catches: an idea that lost money and never starts although they said yes to that, or one that starts on a yes to something else the lab said before.
+it('starts what needs a yes only after a yes to just that', async () => {
+  const one = tradesOf(),
+    test = {
+      verdict: 'lost_money',
+      says: 'It lost money.',
+      needsYes: true,
+      isSizeFar: true,
+      money: '1000',
+      orderValue: '50',
+      takeProfitPercent: null,
+    },
+    yes = { testId: 'test-1', verdict: 'lost_money', size: { money: '500', orderValue: '250' } };
+  one.world.answers = (path) => {
+    const said = one.calls.at(-1)!.input['yes'];
+    return path === 'strategyRuns.start' && JSON.stringify(said) !== JSON.stringify(yes)
+      ? { ok: true, data: { run: null, sign: null, test } }
+      : undefined;
+  };
+  for (const said of [{}, { accepts: 'maybe_luck', bigger: true }, { accepts: 'lost_money' }, { bigger: true }])
+    expect(await one.alone.start({ ...ASK, ...said }, () => undefined)).toEqual({
+      is: 'asks',
+      verdict: 'lost_money',
+      says: 'It lost money.',
+      big: true,
+      begun: false,
+    });
+  expect(one.calls.map(({ input }) => input['yes'])).toEqual([
+    null,
+    { ...yes, verdict: 'maybe_luck' },
+    { ...yes, size: null },
+    { ...yes, verdict: null },
+  ]);
+  expect(one.signs).toEqual([]);
+  expect(one.alone.begun('test-1')).toBeNull();
+  expect(await one.alone.start({ ...ASK, accepts: 'lost_money', bigger: true }, () => undefined)).toEqual({ is: 'trades', id: RUN });
+});
+
+// Catches: a page that gives up, or asks for one more signature, because the exchange hasn't said yet what became of the last one.
+it('asks again by itself while the exchange has not said yet what became of a signature', async () => {
+  const one = tradesOf();
+  let silent = 2;
+  one.world.answers = (path) => {
+    const { signed } = one.calls.at(-1)!.input as { signed: { actionKey: string } | null };
+    if (path !== 'strategyRuns.start' || signed === null || one.signs.length < 4 || silent === 0) return undefined;
+    silent -= 1;
+    return { ok: false, reason: 'error', status: 503, message: 'not yet', code: 'quant.live_plan_unavailable' };
+  };
+  expect(await one.alone.start(ASK, () => undefined)).toEqual({ is: 'trades', id: RUN });
+  expect(silent).toBe(0);
+  expect(one.signs).toHaveLength(4);
+});
+
+// Catches: the wallet asked for the same money a second time, because the first signature never got through while the exchange was away.
+it('brings a signature that never got through again with the next press, and asks the wallet for no second one', async () => {
+  const one = tradesOf();
+  let away = true;
+  one.world.answers = (path) => {
+    const { signed } = one.calls.at(-1)!.input as { signed: { actionKey: string } | null };
+    if (path !== 'strategyRuns.start' || signed?.actionKey !== 'key:move_money' || !away) return undefined;
+    one.world.at = 2;
+    return { ok: false, reason: 'error', status: 503, message: 'away', code: 'quant.strategy_unavailable' };
+  };
+  expect(await one.alone.start(ASK, () => undefined)).toMatchObject({ is: 'unanswered' });
+  expect(one.signs).toHaveLength(3);
+  away = false;
+  expect(await one.alone.start(ASK, () => undefined)).toEqual({ is: 'trades', id: RUN });
+  expect(one.signs).toHaveLength(4);
+  expect(new Set(one.calls.map(({ input }) => input['runId']))).toEqual(new Set([RUN]));
+});
+
+// Catches: the money moved a second time under a new number, because the account was frozen for a while after it had moved.
+it('goes on with the same start after a refusal that lifts, and lets go of it only once it is over', async () => {
+  const one = tradesOf(),
+    start = () => one.alone.start(ASK, () => undefined);
+  let frozen = true;
+  one.world.answers = (path) =>
+    path === 'strategyRuns.start' && one.world.at === 3 && frozen
+      ? { ok: false, reason: 'error', status: 400, message: 'you froze this account', code: 'quant.strategy_refused' }
+      : undefined;
+  expect(await start()).toEqual({ is: 'no', words: 'You froze this account.', begun: true });
+  expect(one.alone.begun('test-1')).toEqual(ASK);
+  frozen = false;
+  expect(await start()).toEqual({ is: 'trades', id: RUN });
+  expect(one.signs).toHaveLength(4);
+  expect(new Set(one.calls.map(({ input }) => input['runId']))).toEqual(new Set([RUN]));
+
+  const ended = tradesOf();
+  ended.world.at = 3;
+  ended.world.answers = () => ({
+    ok: true,
+    data: { run: { runId: RUN, state: 'over', account: ACCOUNT, ended: null }, sign: null, test: null },
+  });
+  expect(await ended.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun: false });
+  expect(ended.alone.begun('test-1')).toBeNull();
+});
+
+// Catches: a signature that moves more than they typed, another account's permission, or anything that a real exchange would take.
+it('signs nothing but what was read, and only for play money', async () => {
+  const [open, fee, , trade] = STEPS as [(typeof STEPS)[0], (typeof STEPS)[0], (typeof STEPS)[0], (typeof STEPS)[0]];
+  const agent = { kind: 'approve_agent', agentAddress: AGENT, agentName: 'strategy', validUntil: '2027-01-30T00:00:00.000Z' };
+  const wrong = [
+    toSign('move_money', '', { ...MOVE, amount: '500.01' }),
+    toSign('move_money', '', { ...MOVE, subAccount: AGENT }),
+    toSign('move_money', '', { ...MOVE, direction: 'out_of_sub_account' }),
+    toSign('move_money', '', { kind: 'usd_send', destination: AGENT, asset: 'USDC', amount: '1', sendKey: 'k' }),
+    toSign('let_it_trade', '', agent),
+    toSign('let_it_trade', ACCOUNT, { ...agent, agentName: 'main' }),
+    toSign('move_money', '', MOVE, 'HyperliquidSignTransaction'),
+  ];
+  for (const bad of wrong) {
+    const one = tradesOf([open, fee, bad, trade]);
+    expect(await one.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun: true });
+    expect(one.signs).toHaveLength(2);
+  }
+  const dear = tradesOf([open, toSign('app_fee', ACCOUNT, { kind: 'approve_builder_fee', builder: FEE, maxFeeBps: '9' })]);
+  expect(await dear.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no' });
+  expect(dear.signs).toHaveLength(1);
+});

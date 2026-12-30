@@ -1,12 +1,12 @@
 /** Setting it up. On the Mac somebody tries it out and takes it along to their phone. There the main key is made, and there it stays. */
-import { useMemo, useState, type JSX } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Dec, Refused } from '../../../plug.ts';
-import type { Account, MainKey, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
+import type { Account, Found, MainKey, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { Mark, Press } from '../bits.tsx';
 import { squareCode } from '../qr.ts';
 import { Ends } from './ends.tsx';
-import { long, proposed, type Choice } from './ends.ts';
+import { DAY, long, proposed, type Choice } from './ends.ts';
 import { Heard, Order } from './order.tsx';
 
 export const DAILY: readonly Dec[] = ['200', '500', '2000'],
@@ -52,9 +52,14 @@ function Chips<T extends string | number>({
     </span>
   );
 }
-/** What it doesn't cover stands beside what it does, always. */
-export const NotCovered = (): JSX.Element => (
+/** What it doesn't cover stands beside what it does, always, and that the waits are short where they are. */
+export const NotCovered = ({ waits }: { waits: Offer['waits'] | undefined }): JSX.Element => (
   <ul className="k-not">
+    {waits && waits.slow < DAY ? (
+      <li>
+        <b>Shorter than for real:</b> every wait here is minutes. With real money it will be days.
+      </li>
+    ) : null}
     <li>
       <b>Not covered:</b> money in trading, and what lies in your everyday wallet itself.
     </li>
@@ -98,7 +103,7 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
         </label>
       </div>
       <Ends of={choice} waits={offer.waits} />
-      <NotCovered />
+      <NotCovered waits={offer.waits} />
     </div>
   );
 }
@@ -144,22 +149,25 @@ export const startFrom = (account: Account, { dollar }: Offer): Begins => ({
 export function Setting({
   offer,
   start,
-  as,
-  heirOf,
+  take,
   phone,
   done,
 }: {
   offer: Offer;
   start: Begins;
-  as: 'protect' | 'take';
-  /** The account they inherit. The wallet that is open here owns it from then on, so there is no main key to make and no everyday wallet yet. */ heirOf?: string;
+  /**
+   * Null: a new account. Else the one that becomes theirs. For an heir the wallet that is open here owns it from then on, so there is no main key to make
+   * and no everyday wallet yet.
+   */
+  take: { readonly account: string; readonly as: 'new key' | 'heir' } | null;
   phone: boolean;
   /** It is there, or theirs again: now they see it. */ done(): void;
 }): JSX.Element {
   const part = usePlug().protected,
     key = useKnown(part?.key) ?? null,
     draft = useKnown(part?.draft) ?? null,
-    typed = as === 'protect' ? draft : null,
+    typed = take ? null : draft,
+    heirOf = take?.as === 'heir',
     [people, setPeople] = useState(typed?.guardians ?? start.people),
     [dollarsADay, setDollars] = useState(typed?.aDay ?? start.dollarsADay),
     [heir, setHeir] = useState<readonly Someone[]>(typed?.heir ? [typed.heir] : []),
@@ -172,12 +180,12 @@ export function Setting({
     setPeople(all.people);
     setDollars(all.dollarsADay);
     setHeir(all.heir);
-    if (as === 'protect') part?.keep({ aDay: all.dollarsADay, guardians: all.people, heir: all.heir[0] ?? null });
+    if (!take) part?.keep({ aDay: all.dollarsADay, guardians: all.people, heir: all.heir[0] ?? null });
   };
   if (!part) return <p className="y-say">It isn’t offered here.</p>;
   if (!key && !heirOf) return <KeyFirst />;
   const order: ProtectedOrder = {
-    ...(heirOf ? { do: 'take' as const, account: heirOf } : { do: as }),
+    ...(take ? { do: 'take' as const, ...take } : { do: 'protect' as const }),
     everyday: heirOf ? null : (offer.everyday ?? ''),
     limits: dollar ? [{ asset: dollar, aDay: dollarsADay, perPayee: dollarsADay }] : [],
     guardians: people,
@@ -235,12 +243,12 @@ export function Setting({
       {dollar ? null : <p className="y-say">This network has no dollar coin we know, so no limit can be set in dollars.</p>}
       <Order
         order={order}
-        hold={as === 'take' ? 'Hold to take it back' : 'Hold to protect'}
+        hold={take ? 'Hold to take it back' : 'Hold to protect'}
         phone={phone}
         done={done}
         off={people.length < 3 || (heirOf ? !offer.everydayHere : !offer.everyday) || !dollar}
       />
-      <NotCovered />
+      <NotCovered waits={offer.waits} />
     </div>
   );
 }
@@ -286,7 +294,10 @@ function KeyFirst(): JSX.Element {
     </div>
   );
 }
-/** Who they are. An address is long, so a name stands before it. It is kept with the person's account, and nobody else sees it. */
+/**
+ * Who they are: found by the @name everybody pays them by, or by an address typed by hand. The address stands beside the name, because the account goes by
+ * it. A name of one's own for an address is kept with the person's account, and nobody else sees it.
+ */
 export function Friends({
   all,
   set,
@@ -296,14 +307,51 @@ export function Friends({
   set(to: readonly Someone[]): void;
   most?: number;
 }): JSX.Element {
-  const [name, setName] = useState(''),
-    [address, setAddress] = useState('');
-  const add = (): void => {
-    const to = address.trim();
-    if (!to || all.some((one) => one.address.toLowerCase() === to.toLowerCase())) return;
-    set([...all, { address: to, name: name.trim() || null }]);
+  const plug = usePlug(),
+    part = plug.protected,
+    byName = useKnown(part?.offer)?.byName === true,
+    known = useKnown(byName ? plug.pay?.people : undefined) ?? [],
+    [typed, setTyped] = useState(''),
+    [name, setName] = useState(''),
+    [busy, setBusy] = useState(false),
+    [said, say] = useState<Refused | null>(null),
+    [odd, ask] = useState<Found | null>(null),
+    list = useRef(all),
+    byHand = !byName || /^0x/i.test(typed.trim()),
+    bare = typed.trim().replace(/^@/, '').toLowerCase(),
+    near =
+      byHand || !bare
+        ? []
+        : known
+            .filter(
+              ({ handle, noWallet }) => !noWallet && handle.toLowerCase().startsWith(bare) && !all.some((one) => one.name === `@${handle}`),
+            )
+            .slice(0, 3);
+  useEffect(() => void (list.current = all));
+  const type = (text: string): void => {
+    setTyped(text);
+    say(null);
+    ask(null);
+  };
+  const put = ({ who }: Found): void => {
+    // Whatever was taken off or added while the name was looked up stays so.
+    const now = list.current;
+    if (now.some((one) => one.address.toLowerCase() === who.address.toLowerCase()))
+      return say({ refused: 'next.twice', words: `${who.name ?? short(who.address)} stands here already.` });
+    if (now.length >= most) return;
+    set([...now, { address: who.address, name: name.trim() || who.name }]);
+    type('');
     setName('');
-    setAddress('');
+  };
+  const add = async (text = typed): Promise<void> => {
+    if (!part || busy || !text.trim()) return;
+    setBusy(true);
+    say(null);
+    const out = await part.find(text);
+    setBusy(false);
+    if ('refused' in out) say(out);
+    else if (out.odd) ask(out);
+    else put(out);
   };
   return (
     <div className="y-rows k-friends">
@@ -312,7 +360,7 @@ export function Friends({
           <Mark of="person" />
           <span className="name">
             {one.name ?? 'No name'}
-            <small>{short(one.address)}</small>
+            <small title={one.address}>{short(one.address)}</small>
           </span>
           <button
             type="button"
@@ -325,34 +373,59 @@ export function Friends({
         </div>
       ))}
       {all.length >= most ? null : (
-        <form
-          className="k-add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
-          }}
-        >
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Name"
-            aria-label={most === 1 ? 'Your heir’s name' : 'Their name'}
-            maxLength={40}
-          />
-          <input
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder="Their wallet, 0x…"
-            aria-label={most === 1 ? 'The address of your heir’s wallet' : 'The address of their wallet'}
-            autoCapitalize="none"
-            spellCheck={false}
-          />
-          <Press quiet small press={add}>
-            Add
-          </Press>
-          {/* Without one the phone's own Go key does nothing. */}
-          <input type="submit" hidden />
-        </form>
+        <>
+          <form
+            className="k-add"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void add();
+            }}
+          >
+            <input
+              value={typed}
+              onChange={(e) => type(e.target.value)}
+              placeholder={byName ? '@name, or 0x…' : 'Their wallet, 0x…'}
+              aria-label={`${most === 1 ? 'Your heir' : 'A friend'}: ${byName ? 'their @name or ' : ''}the address of their wallet`}
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {byHand ? (
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="What you call them"
+                aria-label={most === 1 ? 'What you call your heir' : 'What you call them'}
+                maxLength={40}
+              />
+            ) : null}
+            <Press quiet small off={busy} press={() => void add()}>
+              {busy ? 'Looking…' : 'Add'}
+            </Press>
+            {/* Without one the phone's own Go key does nothing. */}
+            <input type="submit" hidden />
+          </form>
+          {near.length ? (
+            <div className="k-near">
+              {near.map(({ handle }) => (
+                <Press key={handle} quiet small off={busy} press={() => void add(`@${handle}`)}>
+                  @{handle}
+                </Press>
+              ))}
+            </div>
+          ) : null}
+          {said ? <Heard of={said} /> : null}
+          {odd ? (
+            <>
+              <p className="y-wrong" role="alert">
+                {odd.odd} Their wallet is {short(odd.who.address)}.
+              </p>
+              <Press quiet small press={() => put(odd)}>
+                Add {odd.who.name}
+              </Press>
+            </>
+          ) : null}
+        </>
       )}
     </div>
   );

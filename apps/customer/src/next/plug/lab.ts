@@ -31,8 +31,11 @@ export interface LabNo {
 export interface LabOffer {
   readonly words: string;
   readonly changed: readonly string[];
-  /** Nothing in their words was a rule, so this one has nothing of theirs. */
-  readonly common: boolean;
+  /**
+   * How much of it is theirs. `almost`: their own idea, with something left out or decided. `like_it`: a rule of ours stands where theirs couldn't be
+   * read. `to_start`: nothing in their words was a rule, so it has nothing of theirs.
+   */
+  readonly kind: 'almost' | 'like_it' | 'to_start';
 }
 export type LabAnswer<T> = { readonly ok: true; readonly value: T } | LabNo;
 
@@ -97,7 +100,10 @@ export interface LabTrade {
   readonly exit: Dec;
   /** After its own costs. */
   readonly net: Dec;
-  readonly ended: 'rule' | 'stop' | 'target' | 'turned' | 'end';
+  /** The same in percent of what the trade was worth. Null: it can't be said. */
+  readonly percent: Dec | null;
+  /** `broke`: hardly any money was left behind it, so an exchange would have closed it. That is no stop of theirs. */
+  readonly ended: 'rule' | 'stop' | 'target' | 'turned' | 'end' | 'broke';
 }
 export type LabVerdict =
   'broken' | 'lost_money' | 'too_little' | 'maybe_luck' | 'fragile' | 'failed_held_back' | 'not_known' | 'nothing_against_it';
@@ -178,6 +184,18 @@ export interface LabTest {
   readonly from: Time;
   readonly until: Time;
   readonly rates: LabRates;
+  /**
+   * What it takes to let exactly this trade by itself. `open`: what they never said, so the test filled it in, and nothing starts before they chose it.
+   * Null: it was tried on another coin than the one it names, and stands for that coin only once their words name it.
+   */
+  readonly asRun: {
+    readonly stop: Dec;
+    /** Where the test took its profit, in percent, looked at when a candle closed. What trades by itself does the same. Null: nowhere. */
+    readonly target: Dec | null;
+    readonly open: readonly ('candle' | 'size')[];
+    /** What its first trade was worth, in dollars. Null: not known. */
+    readonly each: Dec | null;
+  } | null;
   /** The prices are made up. The page says so. */
   readonly madeUp: boolean;
   readonly notAPromise: string;
@@ -246,8 +264,8 @@ export interface LabStarted {
 export interface LabWait {
   readonly since: Time;
   readonly for: 'past' | 'lab';
-  /** Roughly when it is over. Null: nobody knows. */
-  readonly until: Time | null;
+  /** How many seconds the lab reckoned with when it began to wait. A guess and no promise, so nothing counts down from it. Null: nobody knows. */
+  readonly guess: number | null;
 }
 /** An idea somebody said yes to that was never tested, because the app was closed while the first prices of its coin were fetched. */
 export interface LabUnfinished {
@@ -256,6 +274,11 @@ export interface LabUnfinished {
 }
 
 export interface LabPart {
+  /** Another number each time the person who was in leaves: then nothing of theirs may stay in the room. Signing in changes nothing. */
+  readonly turn: Live<number>;
+  /** What a visitor typed before they went to sign in. It belongs to whoever comes in next, and to nobody after them. */
+  carry(words: string): void;
+  carried(): string;
   /** What was pressed takes longer than an answer does. Null: nothing waits. */
   readonly waits: Live<LabWait | null>;
   /** This person's own, the newest first. */
@@ -289,6 +312,4 @@ export interface LabPart {
   also(test: string, coin: LabCoin): Promise<LabAnswer<LabStarted>>;
   /** Deletes an idea for good, with its words, tests and results. How often somebody tried stays, and the answer says so. */
   forget(idea: string): Promise<LabAnswer<{ readonly says: string }>>;
-  /** Lets it trade by itself. Absent until there is an engine for it, and then no screen offers it. */
-  run?(test: string): Promise<LabAnswer<{ readonly id: string }>>;
 }

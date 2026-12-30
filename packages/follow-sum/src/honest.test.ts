@@ -2,9 +2,9 @@ import { expect, it } from 'vitest';
 import type { Amount } from '@intafaced/ledger-client/money';
 import { answer, madeOf } from './answer.js';
 import { HOUR_MS as HOUR, DAY_MS as DAY, ready, run } from './run.js';
-import { TheirMoney } from './their-money.js';
+import { Counted } from './their-money.js';
 import type { Bar, Fill, Move, Order, Tape, Terms, Worth } from './types.js';
-import { $, STEPS_20, TERMS } from './world.testkit.js';
+import { $, apart, STEPS_20, TERMS } from './world.testkit.js';
 
 const { fromMs: START, untilMs: END } = TERMS;
 const NOW: Terms = { ...TERMS, delayMs: 0 };
@@ -43,7 +43,8 @@ const tape = ({
   funding: [],
   worth,
   moves,
-  markets: new Map([['AAA', { coin: 'AAA', lotDecimals, exchangeFeeBps: $('4.5'), gapBps: 0n, steps: STEPS_20 }]]),
+  purse: apart(worth, moves),
+  markets: new Map([['AAA', { coin: 'AAA', lotDecimals, exchangeFeeBps: $('4.5'), gapBps: 0n, steps: STEPS_20, margin: 'shared' }]]),
   rates: new Map(),
   gone: new Set(),
   bars: new Map([
@@ -61,7 +62,7 @@ const tape = ({
     ],
   ]),
 });
-const orders = (made: Made, terms = NOW, theirs: 'most' | 'least' = 'most'): Order[] => {
+const orders = (made: Made, terms = NOW, theirs: 'most' | 'least' = 'least'): Order[] => {
   const all: Order[] = [];
   run(ready(tape(made)), terms, { tell: (order) => all.push(order), theirs });
   return all;
@@ -107,7 +108,7 @@ it('money that came later does not shrink what was copied before it, however few
   // It came before the trade: then the copy is the smaller one.
   expect(size({ worth: later, moves: [{ atMs: START + 30_000, worth: $('6000') }] })).toBe($('0.5'));
   // Nobody says when: both are possible, and the answer has to say so.
-  expect([size({ worth: later }), size({ worth: later }, 'least')]).toEqual([$('0.5'), $('2')]);
+  expect([size({ worth: later }, 'most'), size({ worth: later })]).toEqual([$('0.5'), $('2')]);
 });
 
 it('says how many copies rest on a guess, and what the other size would have left', async () => {
@@ -115,11 +116,13 @@ it('says how many copies rest on a guess, and what the other size would have lef
   const later = [point(START, '2000'), point(START + 5 * DAY, '8000'), point(END, '8000')];
   const told = await answer(tape({ fills, worth: later }), NOW, { delaysMs: [] });
   expect(told.guessed?.positions).toBe(1);
-  expect(told.guessed!.otherLeft).toBeGreaterThan(told.follower.left);
-  expect(told.between.most).toBe(told.guessed!.otherLeft);
+  // Told first is the larger copy, and the other one wins less.
+  expect(told.guessed!.otherLeft).toBeLessThan(told.follower.left);
+  expect(told.between.most).toBe(told.follower.left);
+  expect(told.unsure).toContain('their_money');
   const known = await answer(tape({ fills, worth: later, moves: [{ atMs: START + 4 * DAY, worth: $('6000') }] }), NOW, { delaysMs: [] });
   expect(known.guessed).toBeNull();
-  expect(known.follower.left).toBe(told.guessed!.otherLeft);
+  expect(known.follower.left).toBe(told.follower.left);
 });
 
 // Catches: "ten seconds later: $820" between "five seconds later: $1,040" and "thirty seconds later: $1,030", because only one of them knew of the guess.
@@ -162,14 +165,13 @@ it('nothing after the end counts toward what they made, and of the days before t
 
 it('knows how much they had between two points of the record', () => {
   const worth = [point(0, '1000'), point(10 * DAY, '3100', '100'), point(20 * DAY, '3100', '100')];
-  const money = new TheirMoney(worth, [
+  const money = new Counted(worth, [
     { atMs: 5 * DAY, worth: $('2000') },
     { atMs: 21 * DAY, worth: $('-3000') },
   ]);
-  expect([0, 4, 5, 20, 21].map((day) => money.at(day * DAY))).toEqual([$('1000'), $('1040'), $('3050'), $('3100'), $('100')]);
-  expect([0, 4, 5, 20, 21].every((day) => money.sure(day * DAY))).toBe(true);
-  const silent = new TheirMoney(worth, []);
-  expect([silent.at(5 * DAY, 'most'), silent.at(5 * DAY, 'least'), silent.sure(5 * DAY)]).toEqual([$('3050'), $('1050'), false]);
+  const one = (text: string) => ({ least: $(text), most: $(text), sure: true });
+  expect([0, 4, 5, 20, 21].map((day) => money.at(day * DAY))).toEqual(['1000', '1040', '3050', '3100', '100'].map(one));
+  expect(new Counted(worth, []).at(5 * DAY)).toEqual({ least: $('1050'), most: $('3050'), sure: false });
 });
 
 // Catches: 13,799,996 percent (a real trader, 30 Dec 2026), out of a gain divided by the cents that stayed behind between two points of the record.
@@ -189,9 +191,9 @@ it('somebody who takes everything out between their trades made what they made o
 it('a position nobody can hold with so little is not copied by guess, and the answer says so', async () => {
   const fills = [fill(START + 60_000, 'buy', '40', '100'), fill(START + 600_000, 'sell', '40', '130')];
   const made = { fills, worth: [point(START, '0.14'), point(END, '0.14')] };
-  expect(orders(made)).toEqual([]);
-  expect(orders(made, NOW, 'least')).toHaveLength(2);
+  expect(orders(made, NOW, 'most')).toEqual([]);
+  expect(orders(made)).toHaveLength(2);
   const told = await answer(tape({ ...made, fills: [...fills, fill(END - DAY, 'buy', '0.0001', '100')] }), NOW, { delaysMs: [] });
-  expect(told.guessed?.positions).toBe(1);
-  expect(told.guessed!.otherLeft).toBeGreaterThan(told.follower.left);
+  expect(told.unsure).toContain('their_money');
+  expect(told.guessed!.otherLeft).toBeLessThan(told.follower.left);
 });

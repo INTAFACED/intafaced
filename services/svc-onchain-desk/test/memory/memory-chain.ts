@@ -13,11 +13,14 @@ import {
   type Hex,
 } from 'viem';
 import {
+  counts,
+  gapsIn,
   readFilled,
   type Asked,
   type ChainEvent,
   type CowOrderOnChain,
   type Filled,
+  type Gap,
   type Header,
   type Price,
 } from '../../src/chain/chain.js';
@@ -557,8 +560,10 @@ export class MemoryChain {
   isFunded = (schedule: Hex, digest: Hex): boolean => this.head.state.funded.has(`${schedule}:${digest}`);
   priced = async (token: Token, now: bigint, at?: Hex): Promise<Price | null> => {
     const round = this.knownAt(at).state.rounds.get(lower(token.feed))!.at(-1);
-    return round && round.answer > 0n && now - round.at <= BigInt(token.maxPriceAge) ? round : null;
+    return round && counts(round, now, token.maxPriceAge) ? round : null;
   };
+  gaps = async (token: Token, now: bigint, at?: Hex): Promise<readonly Gap[]> =>
+    gapsIn([...this.knownAt(at).state.rounds.get(lower(token.feed))!].reverse(), BigInt(token.maxPriceAge), now);
   price = async (token: Token, now: bigint, at?: Hex): Promise<bigint | null> => (await this.priced(token, now, at))?.answer ?? null;
   wouldPass = async (from: Address, to: Address, data: Hex): Promise<boolean> => {
     try {

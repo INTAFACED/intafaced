@@ -17,14 +17,20 @@ const files = vi.hoisted(() => {
 });
 vi.mock('./Commands', async () => {
   await files.here;
+  const { useLayoutEffect, useRef } = await import('react');
   const { Window } = await import('./card.tsx');
   return {
-    Commands: ({ initial, pasted }: { initial: string; pasted: { current: boolean } }) => {
+    Commands: ({ initial, pasted, dismiss }: { initial: string; pasted: { current: boolean }; dismiss?: unknown }) => {
       files.opened.push(initial);
       files.pasted.push(pasted.current);
-      return (
+      const input = useRef<HTMLInputElement>(null);
+      useLayoutEffect(() => input.current?.focus(), []);
+      const field = <input ref={input} role="combobox" defaultValue={initial} />;
+      return dismiss ? (
+        field
+      ) : (
         <Window title="Search" kind="ink" close={() => {}}>
-          <input role="combobox" defaultValue={initial} />
+          {field}
         </Window>
       );
     },
@@ -259,16 +265,20 @@ test('leaves what was typed to the way around while that stands over it, and tak
   quiet();
 });
 
-// Catches: the letters getting lost when the search's own window takes the place of the first one.
-test('its own window takes over what was typed', async () => {
+// Catches: a second native dialog taking focus and laying out the desk again when Search loads.
+test('the same window keeps the typed text and focus while Search loads', async () => {
   await show();
   await act(async () => void press('k', { ctrlKey: true }));
   await type('sol');
   // Some of it came out of a chat, and is read as one idea there too.
   await act(async () => void field()!.dispatchEvent(new Event('paste', { bubbles: true })));
+  const waiting = field()!.closest('dialog');
   files.come();
   await vi.waitFor(() => act(async () => expect(files.opened).toContain('sol')));
   expect(files.pasted).not.toContain(false);
+  expect(field()!.closest('dialog')).toBe(waiting);
+  expect(document.activeElement).toBe(field());
+  expect(document.querySelector('.workArea')?.hasAttribute('inert')).toBe(true);
   await type(' s');
   expect(field()?.value).toBe('sol s');
   quiet();

@@ -99,6 +99,7 @@ export function useWalletAct() {
         (words) => (what === 'go on' && words ? undefined : end({ id: x.id, state: x.state, what })),
       ),
     allow: (to: 'needed' | 'nothing') => run(to, () => it!.allow(to)),
+    raise: ({ id, raise }: WalletOrder) => (raise ? run('raise', () => it!.raise(id, raise.to)) : undefined),
     bringBack: () => run('back', () => it!.bringBack()),
   };
 }

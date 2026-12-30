@@ -125,8 +125,13 @@ const testBehind = z.object({
   /** The lab's verdict by its name (`VERDICTS` of the lab), and its own sentence about it. */
   verdict: z.string(),
   says: z.string(),
-  /** Something speaks against it, such as a loss or luck, and `acceptsVerdict` didn't name it. Nothing was started, signed or stored. */
+  /**
+   * Something needs a yes first, and `yes` didn't name just that: what the lab holds against it, such as a loss or luck, or trades far larger than its
+   * own (`isSizeFar`). Nothing was started, signed or stored.
+   */
   needsYes: z.boolean(),
+  /** One trade is worth more than twice what it was in the test, in dollars or against the money. So the test says little about trades that large. */
+  isSizeFar: z.boolean(),
   /** What the test began with and what its first trade was worth, in dollars. They belong beside what the person chose for the run. */
   money: amount,
   orderValue: amount,
@@ -303,8 +308,18 @@ export const STRATEGY_RUNS_START = defineProcedure({
       .array(z.enum(['interval', 'size']))
       .max(2)
       .default([]),
-    /** The verdict of the lab that they were shown (`test.verdict` of an answer before) and said yes to. Null: they said yes to none. */
-    acceptsVerdict: z.string().max(40).nullable().default(null),
+    /**
+     * What they were shown and said yes to. It counts for this test alone, and so for its idea, which never changes once it was tested. `verdict`: what
+     * the lab holds against it. `size`: the amounts they want although they are far larger than the tested ones. Null: they said yes to nothing.
+     */
+    yes: z
+      .strictObject({
+        testId: z.string().max(100),
+        verdict: z.string().max(40).nullable(),
+        size: z.strictObject({ money: typed, orderValue: typed }).nullable(),
+      })
+      .nullable()
+      .default(null),
     limits: strategyRunLimitsSchema,
     signed: strategyRunSignedSchema.nullable().default(null),
   }),
@@ -313,6 +328,7 @@ export const STRATEGY_RUNS_START = defineProcedure({
     { verdict: 'accept', input: START },
     { verdict: 'refuse', input: { ...START, money: 1000 } },
     { verdict: 'refuse', input: { ...START, orderValue: undefined } },
+    { verdict: 'refuse', input: { ...START, yes: { verdict: 'lost_money', size: null } } },
     { verdict: 'refuse', input: { ...START, limits: { ...LIMITS, dailyLoss: undefined } } },
   ],
 });

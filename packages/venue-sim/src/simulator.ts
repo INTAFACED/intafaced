@@ -1404,6 +1404,19 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           baseVolume: p.amount,
         });
     }
+    // As at the real exchange, a time in which nobody traded has a candle too, at the last price before it.
+    const [quiet, last] = [beforeMs === undefined ? null : Math.ceil(beforeMs / stepMs) * stepMs - stepMs, out.at(-1)];
+    if (quiet !== null && last && last.openAt.getTime() < quiet) {
+      const { closePrice } = last;
+      out.push({
+        openAt: new Date(quiet),
+        openPrice: closePrice,
+        highPrice: closePrice,
+        lowPrice: closePrice,
+        closePrice,
+        baseVolume: ZERO,
+      });
+    }
     return this.asOf(out.slice(-Math.min(limit, CANDLE_READ_MAX)));
   }
 

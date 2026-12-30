@@ -651,6 +651,7 @@ const ownAgentsDoor: OwnAgentsDoor | null =
           store: ownAgentPlanStore,
           events: ownAgentPlanStore,
           trading: ownAgentTrading,
+          door: userVenue,
           rebalance: ownAgentRebalance,
           protections: venueProtections,
           venue: () => userVenue.venue(),
@@ -675,6 +676,7 @@ const strategyDoor =
         runs: new SqlLiveRunStore(sql),
         signals: strategyRuns,
         everything: new EverythingOff({
+          byItself: userVenue.byItself,
           runs: liveRuns,
           others: otherSenders({
             buys: recurringBuys,

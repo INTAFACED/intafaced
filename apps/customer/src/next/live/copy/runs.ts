@@ -63,7 +63,14 @@ const no = (why: No, { least, most }: { readonly least: Dec; readonly most: Dec 
       ? 'That account can’t be brought back any more.'
       : HOLDS[why];
 
-const runOf = ({ run, startedAt, ...one }: View['now']): Run => ({ id: run, began: Date.parse(startedAt), ...one });
+/** What ideas that trade by themselves hold is theirs too, so what is said of an account is said of both together. */
+const runOf = ({ run, startedAt, strategies, ...one }: View['now']): Run => ({
+  id: run,
+  began: Date.parse(startedAt),
+  ...one,
+  ...strategies?.whole,
+  ...(strategies ? { withIdeas: { worth: strategies.worth } } : {}),
+});
 const nowOf = ({ now, kept, add, least, most, holds }: View): RunsNow => ({
   now: runOf(now),
   aside: kept.map(({ keptAt, ...one }) => ({ ...runOf(one), since: Date.parse(keptAt) })),

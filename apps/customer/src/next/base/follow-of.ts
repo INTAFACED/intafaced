@@ -11,5 +11,5 @@ export function followRuns({ follow, nextDoor }: Pick<Plug, 'follow' | 'nextDoor
   return !follow ? false : now?.is === 'known' ? now.value.some((one) => one.name === 'follow') : null;
 }
 
-/** People paste a whole line, or the link of a page about a trader. The address is what counts. */
-export const addressIn = (text: string): string | null => /(?<![0-9a-z])0x[0-9a-f]{40}(?![0-9a-f])/i.exec(text)?.[0].toLowerCase() ?? null;
+/** People paste a whole line, or the link of a page about a trader. The address is what counts, and one letter too many makes it no address. */
+export const addressIn = (text: string): string | null => /(?<![0-9a-z])0x[0-9a-f]{40}(?![0-9a-z])/i.exec(text)?.[0].toLowerCase() ?? null;

@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import type { CowOrderWire, OrderView, Step, TypedData, WalletView } from '@intafaced/onchain-desk-contract';
+import { NETWORK, type CowOrderWire, type OrderView, type Step, type TypedData, type WalletView } from '@intafaced/onchain-desk-contract';
+import { lowerHex } from '@intafaced/feature-kit';
 import { partial } from '@intafaced/service-kit/testing';
-import { placesRepeat, placesStop, wrongIn, type Act } from '@intafaced/onchain-desk-contract/signed';
+import { permissionStep, placesRepeat, placesStop, wrongIn, type Act } from '@intafaced/onchain-desk-contract/signed';
 import { decodeFunctionData, encodeFunctionData, getAddress, keccak256, parseUnits, toHex, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { App } from '../../src/app.js';
@@ -118,7 +119,7 @@ export const invalidate = (uid: Hex): Call => ({
   callData: encodeFunctionData({ abi: SETTLEMENT_ABI, functionName: 'invalidateOrder', args: [uid] }),
 });
 
-const AT_A_BLOCK = new Set(['balance', 'allowance', 'filled', 'planAgreed', 'root', 'schedule', 'ask', 'priced', 'price']);
+const AT_A_BLOCK = new Set(['balance', 'allowance', 'filled', 'planAgreed', 'root', 'schedule', 'ask', 'priced', 'price', 'gaps']);
 
 /** A person with a wallet of their own, for these tests alone: whoever reads this can sign for it, on a chain that is only in memory. */
 export const PERSON = privateKeyToAccount(keccak256(toHex('a person in memory')));
@@ -205,7 +206,7 @@ export class MemoryDesk {
       chain: asked,
       book: partial<OrderBook>(this.book),
       settings: {
-        fee: { bps: 10, recipient: '0x00000000000000000000000000000000000000fe', label: 'TEST' },
+        fee: { bps: NETWORK.fee.mostBps, recipient: lowerHex(NETWORK.fee.recipient), label: 'TEST' },
         repeat: LIMITS,
         stops: true,
         repeatOrders: [LIMITS],
@@ -353,6 +354,30 @@ export class MemoryDesk {
   };
   approvals = (wallet: Address, to: 'needed' | 'nothing' = 'needed') =>
     this.opened(wallet, setApprovals(this.app, wallet, { to }), () => ({ does: 'allow', to }));
+  /** The page makes this step itself, out of the two figures it shows: what is allowed now, and what the open orders need. */
+  raises = (view: WalletView): Step[] =>
+    view.balances.flatMap((b) => {
+      const token = TOKENS.find((t) => t.address === b.token)!;
+      const one = (of: 'orders' | 'plans', how: string, now: string, needed: string): Step[] => {
+        if (how !== 'low') return [];
+        const units = parseUnits(needed, token.decimals);
+        const spender = of === 'orders' ? COW.vaultRelayer.address : COW.poller.address;
+        const step = permissionStep(token.address, {
+          wallet: view.wallet as Address,
+          spender,
+          now: parseUnits(now, token.decimals),
+          units,
+          label: '',
+        });
+        const wrong = wrongIn([step], { does: 'raise', token: token.address, of, units }, { wallet: view.wallet as Address, view });
+        if (wrong) throw new Error(`the screen would refuse its own step as ${wrong}`);
+        return [step];
+      };
+      return [
+        ...one('orders', b.orderApproval, b.allowedForOrders, b.neededForOrders),
+        ...one('plans', b.planApproval, b.allowedForPlans, b.neededForPlans),
+      ];
+    });
   home = (wallet: Address, othersAreDone = false) =>
     this.opened(wallet, withdraw(this.app, wallet, { othersAreDone }), () => ({ does: 'bring home' }));
 

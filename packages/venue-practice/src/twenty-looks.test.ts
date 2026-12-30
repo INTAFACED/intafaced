@@ -33,6 +33,8 @@ const ANSWERS: Readonly<Record<string, unknown>> = {
   userFills: trades(2_000),
   userTwapSliceFills: trades(2_000).map((fill, twapId) => ({ twapId, fill: { ...fill, tid: 10_000 + twapId } })),
   userRole: { role: 'user' },
+  userAbstraction: 'default',
+  spotClearinghouseState: { balances: [] },
   portfolio: ['day', 'week', 'month', 'allTime', 'perpDay', 'perpWeek', 'perpMonth', 'perpAllTime'].map((name) => [name, drawn]),
 };
 

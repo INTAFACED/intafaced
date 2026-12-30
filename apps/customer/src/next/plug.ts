@@ -1421,6 +1421,8 @@ export interface Plug {
   lab?: LabPart;
   /** What following a public trader would have left: `plug/follow.ts`. It reads, and sends no order. */
   follow?: FollowPart;
+  /** What trades without them, such as a tested idea, and the press that stops all of it: `plug/alone.ts`. Absent where nothing can. */
+  alone?: import('./plug/alone.ts').AlonePart;
   /** Historical clock for an isolated desk. Quote delivery can be recent while the price is historical. */
   replayAt?: Time;
   /** Until when the minutes after `replayAt` are hidden from whoever looks. With it a chart shows all of that time and keeps the room of what is still to come. */

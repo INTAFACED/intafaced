@@ -391,17 +391,15 @@ export function recordOf(data: Json): RealRecord {
     const now = made.at(-1)?.[1] ?? ZERO;
     return made.map(([atMs, so]) => ({ atMs, made: so - now }));
   };
-  return {
-    now: totalOf(data),
-    points: over(SPANS, (span) => {
+  const points = (names: readonly string[]) =>
+    over(names, (span) => {
       const made = new Map(madeIn(span).map((one) => [one.atMs, one.made]));
       return line(obj(span, 'a time of the portfolio').accountValueHistory).flatMap(([atMs, worth]) => {
         const so = made.get(atMs);
         return so === undefined ? [] : [{ atMs, worth, made: so }];
       });
-    }),
-    futures: over(FUTURES_SPANS, madeIn),
-  };
+    });
+  return { now: totalOf(data), points: points(SPANS), futures: points(FUTURES_SPANS) };
 }
 
 export interface MoveRow {

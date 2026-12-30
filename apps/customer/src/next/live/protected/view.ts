@@ -81,6 +81,8 @@ export interface Mine {
   readonly key: string | null;
   /** The wallet that is open here. */
   readonly wallet: string | null;
+  /** Their wallets, also those that aren't open. */
+  readonly wallets: readonly (string | null)[];
 }
 export function accountOf(
   { chainId, account, network }: { chainId: number; account: string; network: string },
@@ -96,41 +98,46 @@ export function accountOf(
     deed = (of: ProtectedAccountAsk | ProtectedAccountChange): Deed => deedOf(of, coins, who),
     rests = state.disputedUntil !== null;
   const listed = view.tokens.map((one) => coinOf(one, coins, reads, who));
-  const canTake =
-    state.daily === null || rests
-      ? '0'
-      : sum(
-          view.tokens.map((one, i) => {
-            const left = BigInt(one.left);
-            if (left === 0n || one.holds === '0') return '0';
-            const at = coins.get(low(one.token)),
-              coin = listed[i];
-            if (one.holds === null || !at || at.decimals === null || !coin) return null;
-            const most = BigInt(one.holds) < left ? BigInt(one.holds) : left;
-            return worthOf(coin.asset, ofUnits(most, at.decimals), reads, true);
-          }),
-        );
+  /** Of every coin so much, or all there is of it where that is less, in dollars. */
+  const worth = (most: (one: ProtectedAccountToken) => string): Dec | null =>
+      sum(
+        view.tokens.map((one, i) => {
+          const upTo = BigInt(most(one));
+          if (upTo === 0n || one.holds === '0') return '0';
+          const at = coins.get(low(one.token)),
+            coin = listed[i];
+          if (one.holds === null || !at || at.decimals === null || !coin) return null;
+          const much = BigInt(one.holds) < upTo ? BigInt(one.holds) : upTo;
+          return worthOf(coin.asset, ofUnits(much, at.decimals), reads, true);
+        }),
+      ),
+    today = rests ? '0' : worth((one) => one.left);
   return {
     address: account,
+    name: reads.names.get(low(account)) ?? null,
     network,
     chainId,
     now: ms(view.now),
     key: same(state.owner, mine.wallet)
       ? 'wallet'
-      : mine.key === null
-        ? null
-        : same(state.owner, mine.key)
-          ? 'main'
-          : state.next && same(state.next.owner, mine.key)
-            ? 'next'
-            : 'other',
+      : same(state.owner, mine.key)
+        ? 'main'
+        : state.next && same(state.next.owner, mine.key)
+          ? 'next'
+          : mine.wallets.some((one) => same(state.owner, one))
+            ? 'wallet, closed'
+            : mine.key === null
+              ? null
+              : 'other',
+    owner: state.owner,
     everydayHere: same(state.daily, mine.wallet),
     everyday: state.daily,
     restsUntil: state.disputedUntil === null ? null : ms(state.disputedUntil),
     // The app asks for a few coins by itself. Those that aren't there and have no limit say nothing.
     coins: listed.filter((one, i) => view.tokens[i]?.holds !== '0' || one.caps.length > 0 || one.aDay !== '0'),
     inside: sum(listed.map((one) => one.worth)),
-    canTake,
+    canTake: state.daily === null ? '0' : today,
+    byMainKey: { today, aDay: worth((one) => one.perDay) },
     guardians: state.guardians.map(who),
     need: state.threshold,
     overrule: state.overrule,
@@ -156,6 +163,20 @@ export function accountOf(
     happened: view.changes.map((one) => happenedOf(one, deed)),
     whole: view.whole,
   };
+}
+
+/**
+ * Whether the account ever named one of these wallets to help it or to inherit it, and didn't become theirs by that. Its owner can name any wallet for
+ * every day, so for somebody who came as a friend that shows nothing.
+ */
+export function cameToHelp({ changes }: ProtectedAccountView, wallets: readonly (string | null)[]): boolean {
+  const theirs = (address: string | null): boolean => wallets.some((one) => same(address, one));
+  let helps = false;
+  for (const one of changes.toReversed()) {
+    if ((one.what === 'guardians' && one.guardians.some(theirs)) || (one.what === 'heir' && theirs(one.heir))) helps = true;
+    if (one.what === 'taken' && theirs(one.owner)) helps = false;
+  }
+  return helps;
 }
 
 type Coins = ReturnType<typeof coinsBy>;

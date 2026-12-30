@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Orders from somebody's own wallet: nobody signs something else than they read, nothing goes out twice whatever becomes of an answer, and what waits is told as it is. */
+import { timeWords } from '../../base/locale';
 import {
   type CowOrderWire,
   EXAMPLES,
@@ -13,6 +14,7 @@ import {
   allowanceCall,
   approve as approveCall,
   cancellationToSign,
+  invalidateCall,
   encodeRepeat,
   encodeStop,
   fundingCall,
@@ -34,10 +36,11 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
-import type { Known, Plug } from '../../plug';
+import type { Known, Live, Plug } from '../../plug';
 import type { WalletAsk, WalletReviewed } from '../../plug/from-wallet';
 import { walletHas, walletSells } from '../../ui/columns/can';
 import { cell } from '../cell';
+import { alone, type Locks } from '../moves/sending/alone';
 import type { Paid } from '../moves/sending/send';
 import { keeper } from '../kept';
 import { watchPayLinks } from '../pay/link';
@@ -64,9 +67,9 @@ const box = <T>(first: T): Store<T> & { set(x: T): void } => {
   const c = cell<{ v: T }>({ is: 'known', value: { v: first }, at: 0 });
   return { ...derive((get) => known(get(c)).v), set: (v) => c.set({ is: 'known', value: { v }, at: Date.now() }) };
 };
-const keptOf = <T>(first: T) => {
+const keptOf = <T>(first: T): Live<T> & { set(value: T): void; look(): void } => {
   const c = cell<T>({ is: 'known', value: first, at: 0 });
-  return { read: c.read, watch: c.watch, set: (value: T) => c.set({ is: 'known', value, at: Date.now() }) };
+  return { read: c.read, watch: c.watch, set: (value: T) => c.set({ is: 'known', value, at: Date.now() }), look: () => undefined };
 };
 const NOT_YET = `0x${hex(0n)}`,
   IS_THERE = `0x${hex(1n)}`;
@@ -86,11 +89,12 @@ const { poller, vaultRelayer } = desk.contracts,
   THEIRS: Address = `0x${'9'.repeat(40)}`,
   SALT: Address = `0x${'77'.repeat(32)}`;
 /** What the service answers to an honest draft of a repeated order or a stop. `change`: one thing in the rule itself that nobody typed. */
-function planOf(body: Record<string, unknown>, change: { rule?: object; calls?: readonly Call_[] } = {}) {
+function planOf(body: Record<string, unknown>, change: { rule?: object; calls?: readonly Call_[]; salt?: Address } = {}) {
   const [seconds, stops] = [Math.floor(Date.now() / 1000), body['trigger'] !== undefined],
     token = body['sellToken'] as Address,
     handler = desk.contracts[stops ? 'stopOrder' : 'repeatOrder'] as Address,
-    schedule = scheduleId({ funder: ME as Address, handler, account: ACCOUNT, salt: SALT }),
+    salt = change.salt ?? SALT,
+    schedule = scheduleId({ funder: ME as Address, handler, account: ACCOUNT, salt }),
     both = {
       sellToken: token,
       buyToken: body['buyToken'] as Address,
@@ -123,14 +127,21 @@ function planOf(body: Record<string, unknown>, change: { rule?: object; calls?: 
           toleranceBps: body['toleranceBps'] as number,
           ...change.rule,
         }),
-    params = { handler, salt: SALT, staticInput },
+    params = { handler, salt, staticInput },
     calls = [
       ...startCalls({ params, epoch: 0n, wallet: ME as Address, account: ACCOUNT, sellToken: token, allow: units }),
       ...(change.calls ?? []),
     ];
   return {
     planId: planId(params),
-    terms: { ...(stops ? EXAMPLES.before.stop : EXAMPLES.before.weekly), endsAt },
+    terms: stops
+      ? { ...EXAMPLES.before.stop, endsAt }
+      : {
+          ...EXAMPLES.before.weekly,
+          sells: ofUnits(units, 6),
+          atLeast: ofUnits(unitsOf(least, 18)! * BigInt(parts), 18),
+          endsAt,
+        },
     ...(stops ? {} : { leastPerPart: least, firstAt: seconds }),
     steps: [
       approve(token, poller, units),
@@ -202,6 +213,7 @@ function stand(
     read: real,
     each = () => undefined,
     again = () => undefined,
+    alone = async (_wallet, work) => ({ done: await work() }),
   }: {
     answer?: (call: Call, nth: number) => ApiResult<unknown> | null;
     goings?: ReturnType<typeof keptOf<readonly Going[]>>;
@@ -223,6 +235,8 @@ function stand(
     /** Told before each thing that the page asks of the service, the network or the wallet, and before each wait. */
     each?: () => void;
     again?: FromWalletDeps['again'];
+    /** One for all tabs of a browser. */
+    alone?: FromWalletDeps['alone'];
   } = {},
   /** `waiting`: transactions that are in no block yet. `block`: the newest one. */
   chain: { nonce: number; there: Set<string>; gas: bigint | null; waiting?: number; block?: number } = {
@@ -275,10 +289,12 @@ function stand(
     if (path === '/v1/orders/draft') return { ok: true, data: draftOf(body) };
     if (path === '/v1/plans/repeat' || path === '/v1/plans/stop') return { ok: true, data: planOf(body) };
     if (path === '/v1/orders') return { ok: true, data: EXAMPLES.orders.limit };
-    if (path === `/v1/wallets/${ME}`) return { ok: true, data: mine.read() };
+    // It has counted up to the newest block. A test in which it hasn't says so itself.
+    if (path === `/v1/wallets/${ME}`) return { ok: true, data: { ...mine.read(), countedTo: chain.block ?? 0x1a0 } };
     return { ok: false, reason: 'error', status: 404, message: '', code: 'onchain_desk.order_not_found' };
   };
-  let asked = 0,
+  let looks: () => Promise<unknown> = async () => undefined,
+    asked = 0,
     quietly = 0,
     went = 0;
   const deps: FromWalletDeps = {
@@ -300,6 +316,7 @@ function stand(
     quiet: () => quiet,
     pay,
     read: <T>(key: string, ...how: [(signal: AbortSignal) => Promise<ApiResult<T>>, number, number?]) => {
+      if (key.startsWith('next-from-wallet-view:')) looks = () => how[0](new AbortController().signal);
       if (real && key.startsWith('next-from-wallet-one:')) return real(key, ...how);
       return derive((get) => {
         const of = get(user);
@@ -320,11 +337,28 @@ function stand(
     },
     again,
     goings,
+    alone,
     runs,
     price: () => '2000',
     wait: async () => each(),
   };
-  return { it: createFromWallet(deps), calls, user, address, mine, away, linked, sign, pay, runs, one, goings, chain, went: () => went };
+  return {
+    it: createFromWallet(deps),
+    calls,
+    user,
+    address,
+    mine,
+    away,
+    linked,
+    sign,
+    pay,
+    runs,
+    one,
+    goings,
+    chain,
+    went: () => went,
+    /** The page reads its list once more. */ reads: () => looks(),
+  };
 }
 const swap = (more: Partial<Extract<WalletAsk, { do: 'now' }>> = {}): WalletAsk => ({
   do: 'now',
@@ -335,6 +369,8 @@ const swap = (more: Partial<Extract<WalletAsk, { do: 'now' }>> = {}): WalletAsk 
   ...more,
 });
 const weekly: WalletAsk = { do: 'repeat', side: 'buy', coin: 'ETH', give: '100', every: 'week', times: 12, opened: 1 };
+const dip: WalletAsk = { do: 'at price', side: 'buy', coin: 'ETH', give: '100', price: '1700', days: 30, opened: 1 };
+const guard: WalletAsk = { do: 'stop', side: 'sell', coin: 'ETH', give: '1', price: '1800', days: 30, opened: 1 };
 const reviewed = async (s: ReturnType<typeof stand>, ask = swap()): Promise<WalletReviewed> => {
   const r = await s.it.review(ask);
   if ('refused' in r) throw new Error(`${r.refused}: ${r.words}`);
@@ -379,9 +415,10 @@ describe('before anybody signs', () => {
   it('waits for exactly the price that was typed, and rounds it to the person’s side', async () => {
     const s = stand();
     await reviewed(s, { do: 'at price', side: 'buy', coin: 'ETH', give: '100', price: '1700', days: 30, opened: 1 });
-    expect(s.calls.at(-1)?.body).toMatchObject({ atLeast: '0.058823529411764706', validForSeconds: 2_592_000 });
+    const drafted = () => s.calls.findLast((c) => c.path === '/v1/orders/draft')?.body;
+    expect(drafted()).toMatchObject({ atLeast: '0.058823529411764706', validForSeconds: 2_592_000 });
     await reviewed(s, { do: 'at price', side: 'sell', coin: 'ETH', give: '0.000333', price: '2500.01', days: 1, opened: 1 });
-    expect(s.calls.at(-1)?.body).toMatchObject({ atLeast: '0.832504' });
+    expect(drafted()).toMatchObject({ atLeast: '0.832504' });
   });
   // Catches: an order that can’t be paid, and a network fee spent on it.
   // Catches: "Body: Invalid input: expected undefined, received object" under the first press, so nobody could show that a wallet is theirs (seen on a walk).
@@ -606,6 +643,82 @@ describe('before anybody signs', () => {
       expect(await press()).toHaveProperty('refused', 'next.order_differs');
     expect(s.pay).not.toHaveBeenCalled();
   });
+  // Catches: a button that takes away and lets more be taken instead, and a permission nobody read the size of.
+  it('allows more again only by the figure that was read, made here from the orders on the page', async () => {
+    const { running } = EXAMPLES.wallet,
+      low = {
+        ...running,
+        balances: running.balances.map((b) => (b.token === USDC ? { ...b, allowedForPlans: '5', planApproval: 'low' as const } : b)),
+      },
+      weekly = running.plans.find((p) => p.kind === 'repeat')!,
+      raised = approve(USDC, poller, unitsOf(weekly.stillTakes, 6)!);
+    const page = (view: WalletView, there = '5') => {
+      const s = stand({ view });
+      s.chain.there.add(`${USDC} ${approve(USDC, poller, unitsOf(there, 6)!).data}`);
+      return { ...s, item: known(s.it.items.read()).find((x) => x.id === weekly.id)! };
+    };
+    const s = page(low);
+    expect(s.item.raise).toEqual({ now: '5', to: weekly.stillTakes });
+    expect(await s.it.raise(weekly.id, '900')).toMatchObject({ refused: 'next.order_old' });
+    expect(s.pay).not.toHaveBeenCalled();
+    expect(await s.it.raise(weekly.id, weekly.stillTakes)).toEqual({ ok: true });
+    expect(s.pay.mock.calls.map(([sent]) => sent.data)).toEqual([raised.data]);
+    expect(s.calls.filter((c) => c.method === 'POST')).toEqual([]);
+    // The wallet allows something else by now. Then the figure they read as "instead of" isn't true any more.
+    const moved = page(low, '50');
+    expect(await moved.it.raise(weekly.id, weekly.stillTakes)).toMatchObject({ refused: 'next.order_old' });
+    expect(moved.pay).not.toHaveBeenCalled();
+    // A figure that the orders on the page don't come to isn't offered, and neither is one where enough is allowed.
+    const named = { ...low, balances: low.balances.map((b) => ({ ...b, neededForPlans: '9000' })) };
+    for (const view of [named, running, { ...low, late: true }]) {
+      const other = page(view);
+      expect(other.item.raise).toBeUndefined();
+      expect(await other.it.raise(weekly.id, '9000')).toMatchObject({ refused: expect.any(String) });
+      expect(other.pay).not.toHaveBeenCalled();
+    }
+    // "Take away what nothing needs" never does it, whatever comes back for it.
+    const away = stand({
+      view: low,
+      answer: ({ path }) =>
+        path.endsWith('/approval')
+          ? { ok: true, data: { steps: [{ ...raised, onlyIf: { ...raised.onlyIf, result: `0x${hex(5_000_000n)}` } }] } }
+          : null,
+    });
+    expect(await away.it.allow('needed')).toMatchObject({ refused: 'next.order_differs' });
+    expect(away.pay).not.toHaveBeenCalled();
+  });
+  // Catches: "stop everything" that takes away a stop which protects a coin, or moves one.
+  it('ends with one transaction what buys by itself, and never a stop that protects', async () => {
+    const running = EXAMPLES.wallet.running,
+      rule = { handler: desk.contracts.repeatOrder as Address, salt: SALT },
+      buys = {
+        ...running.plans.find((p) => p.kind === 'repeat')!,
+        schedule: scheduleId({ funder: ME as Address, account: ACCOUNT, ...rule }),
+        canStop: true,
+      },
+      protects = running.plans.find((p) => p.kind === 'stop')!,
+      // One that is over is still listed, and nothing can end it any more.
+      gone = { ...buys, id: `0x${'9'.repeat(64)}`, state: 'finished' as const, canStop: false },
+      theirs = { id: `0x${'8'.repeat(64)}`, handler: null, transaction: null },
+      view: WalletView = { ...running, plans: [buys, gone, protects], elsewhere: [theirs] },
+      press = async (elsewhere: boolean, calls: Call_[]) => {
+        const steps = [{ label: 'TEST', to: desk.contracts.accounts, data: throughAccount(calls), value: '0', onlyIf: null }],
+          s = stand({ view, answer: (c) => (c.path.endsWith('/acting/end') ? { ok: true, data: { ends: [], steps, tidy: [] } } : null) });
+        return { said: await s.it.endAll(elsewhere), sent: s.pay.mock.calls.length };
+      },
+      pressed = (...calls: Call_[]) => press(false, calls),
+      ends = (p: { id: string }) => removeCall(p.id as `0x${string}`),
+      revoke = revokeCall(rule, { epoch: 0n, wallet: ME as Address, account: ACCOUNT });
+    expect(await pressed(ends(buys), revoke)).toEqual({ said: { ok: true }, sent: 1 });
+    for (const more of [ends(protects), transferCall(USDC as Address, { to: THEIRS, units: 1n })])
+      expect(await pressed(ends(buys), revoke, more)).toMatchObject({ said: { refused: 'next.order_differs' }, sent: 0 });
+    // It could start again: only half of its end came back.
+    expect(await pressed(ends(buys))).toMatchObject({ said: { refused: 'next.not_stopped' }, sent: 0 });
+    // An order of another app goes only where somebody said so.
+    const both = [ends(buys), revoke, ends(theirs)];
+    expect(await press(false, both)).toMatchObject({ said: { refused: 'next.order_differs' }, sent: 0 });
+    expect(await press(true, both)).toEqual({ said: { ok: true }, sent: 1 });
+  });
   // Catches: a signature for something else, under a name that isn’t on a list of what is forbidden.
   it('signs only whose wallet it is, and the end of the one order that was pressed', async () => {
     const mine = proofToSign({ person: 'sam', wallet: ME as Address, at: 7 }),
@@ -759,7 +872,8 @@ describe('sending', () => {
   it('shows the one from before first when the same is ordered afresh', async () => {
     const s = stand({ answer: (c) => (c.path.startsWith('/v1/orders') && c.path !== '/v1/orders/draft' ? LOST : null) });
     await s.it.send(await reviewed(s), []);
-    s.goings.set(known(s.goings.read()).map((g) => ({ ...g, id: g.id.replace(/^0x../, '0x66') })));
+    // An order's name comes out of its time, so any two digits it begins with have to become others.
+    s.goings.set(known(s.goings.read()).map((g) => ({ ...g, id: g.id.replace(/^0x(..)/, (_, two) => (two === '66' ? '0x77' : '0x66')) })));
     const again = await reviewed(s, swap({ opened: 2 }));
     expect(again.open).toHaveLength(1);
     expect(await s.it.send(again, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
@@ -980,6 +1094,42 @@ describe('signing out', () => {
     expect(left()).not.toContain(SIG);
     s.off();
   });
+  // Catches: an order that was signed and turned down gone from the page without a trace, with no way to be certain that nobody else can use it.
+  it('keeps the number of an order that was turned down, and rules it out for whoever wants that', async () => {
+    const user = box<string | null>('sam'),
+      s = page(user, {
+        answer: (c) =>
+          c.path === '/v1/orders' ? { ok: false, reason: 'error', status: 409, message: '', code: 'onchain_desk.price_off_market' } : null,
+      }),
+      r = await reviewed(s, dip),
+      out = await s.it.send(r, []);
+    expect(out).toMatchObject({ result: 'refused', code: 'onchain_desk.price_off_market', item: r.id });
+    const it = () => known(s.it.items.read()).find((x) => x.id === r.id);
+    expect(it()).toMatchObject({
+      state: 'refused',
+      final: true,
+      may: ['rule out', 'drop'],
+      words: expect.stringContaining('too far from'),
+    });
+    // Its signature is gone, and no press sends it again: neither this one nor the page after it was opened anew.
+    expect(JSON.stringify(known(s.goings.read()))).not.toContain(SIG.slice(2));
+    expect(await s.it.send(r, [])).toMatchObject({ result: 'refused', item: r.id });
+    expect(orders(s)).toHaveLength(1);
+    // It keeps nobody from ordering the same once more.
+    const again = await reviewed(s, dip);
+    expect(again.open).toEqual([]);
+    const paid = s.pay.mock.calls.length;
+    expect(await s.it.act(r.id, 'rule out')).toEqual({ ok: true });
+    const { target, callData } = invalidateCall(r.id as Address);
+    expect(s.pay.mock.calls.slice(paid).map(([sent]) => [sent.to, sent.data])).toEqual([[target, callData]]);
+    // The network can still take that back for some minutes, and until then it isn't called certain.
+    expect(it()).toMatchObject({ state: 'stopping', final: false, may: ['drop'] });
+    s.goings.set(known(s.goings.read()).map((g) => ({ ...g, ruledOut: Date.now() - 21 * 60_000 })));
+    expect(it()).toMatchObject({ state: 'stopped', final: true });
+    expect(await s.it.act(r.id, 'drop')).toEqual({ ok: true });
+    expect(it()).toBeUndefined();
+    s.off();
+  });
   // Catches: the order sent once more for somebody who left in the second before the next try.
   it('tries nothing again for somebody who left while it waited', async () => {
     const user = box<string | null>('sam');
@@ -997,8 +1147,58 @@ describe('signing out', () => {
     expect(orders(s)).toHaveLength(1);
     s.off();
   });
-  // Catches: a second weekly buy, because the first is on its way to the network and in no list yet.
-  it('orders nothing by transaction while another one of that wallet is still on its way', async () => {
+  // Catches: a cancellation that still goes out for somebody who left while their wallet was asked for it.
+  it('sends no end of an order for somebody who left before their wallet had signed it', async () => {
+    const open = { ...EXAMPLES.orders.limit, state: 'open' as const, wallet: ME },
+      s = stand({
+        view: { ...EXAMPLES.wallet.empty, orders: [open] },
+        answer: (c) =>
+          c.path.endsWith('/cancellation')
+            ? { ok: true, data: { typedData: cancellationToSign(open.uid as Address), onChain: approve(USDC, poller, 0n) } }
+            : c.path.endsWith('/cancel')
+              ? { ok: true, data: { ...open, state: 'cancelling' } }
+              : null,
+      }),
+      ends = () => s.calls.filter((c) => c.path.endsWith('/cancel')).length;
+    expect(await s.it.act(open.uid, 'stop')).toEqual({ ok: true });
+    expect(ends()).toBe(1);
+    s.sign.mockImplementation(async () => (s.user.set(null), { status: 'signed', signature: SIG }));
+    expect(await s.it.act(open.uid, 'stop')).toMatchObject({ refused: 'next.other_account' });
+    expect(ends()).toBe(1);
+  });
+  // Catches: a dozen questions in the name of somebody who has signed out, or about a wallet that isn't open any more.
+  it('asks nothing again for somebody who left while it was still being counted', async () => {
+    for (const leaves of [(s: ReturnType<typeof stand>) => s.user.set(null), (s: ReturnType<typeof stand>) => s.address.set(THEIRS)])
+      for (const ask of [weekly, dip]) {
+        let left = 0;
+        const s = stand({
+          answer: (c) => {
+            if (c.method !== 'POST') return null;
+            if (left) left += 1;
+            else [left] = [1, leaves(s)];
+            return { ok: false, reason: 'error', status: 409, message: '', code: 'onchain_desk.still_counting' };
+          },
+        });
+        expect(await s.it.review(ask)).toMatchObject({ refused: 'next.other_account' });
+        expect(left).toBe(1);
+      }
+  });
+  // Catches: the same limit order twice after a sign-out, though the first one stands in the list.
+  it('says first that the same signed order waits already', async () => {
+    const waits = { ...EXAMPLES.orders.limit, state: 'open' as const, wallet: ME },
+      s = stand({ view: { ...EXAMPLES.wallet.empty, orders: [waits] } }),
+      [mine] = known(s.it.items.read()),
+      same: WalletAsk = { ...dip, side: mine!.side, coin: mine!.coin, give: mine!.gives.amount, price: mine!.price! };
+    const r = await s.it.review(same);
+    if ('refused' in r) throw new Error(r.words);
+    expect(r.open.map((x) => x.id)).toEqual([waits.uid]);
+    expect(await s.it.send(r, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
+    expect(s.sign).not.toHaveBeenCalled();
+    const other = await s.it.review({ ...same, price: `${Number(mine!.price) - 1}` });
+    expect('refused' in other ? other : other.open).toEqual([]);
+  });
+  // Catches: a second order, because the first or its permission is on its way to the network and in no list yet.
+  it('orders nothing while another one of that wallet is still on its way', async () => {
     const s = stand();
     s.chain.waiting = 1;
     const no = await s.it.review(weekly);
@@ -1006,13 +1206,13 @@ describe('signing out', () => {
     // Whoever signed in again finds it in no list. So it says that nothing was ordered now, what may be there, where that will stand, and when.
     for (const words of ['Nothing was ordered just now', 'this very order', 'in Money', 'in a minute'])
       expect(no).toHaveProperty('words', expect.stringContaining(words));
-    // Not so an order that is only signed: the service has that one or nobody does.
-    expect(await s.it.review(swap())).not.toHaveProperty('refused');
+    // So with one that is signed: what is on its way may be the permission of the very same one.
+    for (const ask of [swap(), dip]) expect(await s.it.review(ask)).toHaveProperty('refused', 'next.on_its_way');
     s.chain.waiting = 0;
-    expect(await s.it.review(weekly)).not.toHaveProperty('refused');
+    for (const ask of [weekly, swap(), dip]) expect(await s.it.review(ask)).not.toHaveProperty('refused');
   });
   // Catches: a second weekly buy right behind the first, because the wallet or the network couldn’t be asked and that was taken for a no.
-  it('orders nothing by transaction either while nobody can say whether one is on its way', async () => {
+  it('orders nothing either while nobody can say whether one is on its way', async () => {
     const nobody = stand({ opens: 99, reach: async () => null });
     expect(await nobody.it.review(weekly)).toMatchObject({
       refused: 'next.unread',
@@ -1029,7 +1229,10 @@ describe('signing out', () => {
       const s = stand({ silent: { method: silent, times: 99 } });
       expect(await s.it.review(weekly), silent).toHaveProperty('refused', 'next.unread');
       expect(await stand({ silent: { method: silent, times: 1 } }).it.review(weekly), silent).not.toHaveProperty('refused');
-      expect(await s.it.review(swap()), silent).not.toHaveProperty('refused');
+      // Looking at one that is signed asks nobody to change their network. Its press does, and then it is as with the others.
+      const seen = await reviewed(s);
+      expect(await s.it.send(seen, []), silent).toMatchObject({ result: 'refused', code: 'next.unread' });
+      expect(s.sign).not.toHaveBeenCalled();
     }
   });
   // Catches: every weekly buy and every stop refused with “the network doesn’t answer”, because nobody asked the wallet to go to it.
@@ -1058,6 +1261,193 @@ describe('signing out', () => {
     // Once it stands in their list, another one is their own decision.
     come.mine.set({ ...w.empty, plans: [p.weekly] });
     expect(await come.it.review(weekly)).not.toHaveProperty('refused');
+  });
+});
+
+/** The browser's own locks, as far as the app uses them. */
+const locksOf = (): Locks => {
+  const last = new Map<string, Promise<unknown>>();
+  const request = (name: string, { ifAvailable }: LockOptions, work: (lock: Lock | null) => Promise<unknown>): Promise<unknown> => {
+    const [before, lock] = [last.get(name), { name, mode: 'exclusive' } as const];
+    if (before && ifAvailable) return work(null);
+    const mine = (before ?? Promise.resolve()).then(() => work(lock));
+    const over: Promise<unknown> = mine.then(
+      () => (last.get(name) === over ? last.delete(name) : null),
+      () => (last.get(name) === over ? last.delete(name) : null),
+    );
+    last.set(name, over);
+    return mine;
+  };
+  return { request: request as Locks['request'] };
+};
+/** One browser and one network. Each tab has read for itself what the browser keeps, and the service lists what arrived. */
+const browser = ({ waits = true, lists = true, luck = () => 1 }: { waits?: boolean; lists?: boolean; luck?: () => number } = {}) => {
+  const chain = { nonce: 5, there: new Set<string>(), gas: 10n ** 18n, waiting: 0, block: 100 },
+    locks = locksOf(),
+    came: { plans: WalletView['plans']; orders: OrderView[] } = { plans: [], orders: [] };
+  const tab = (n: number, each: () => void = () => undefined) => {
+    const user = box<string | null>('sam'),
+      s = stand(
+        {
+          user,
+          each,
+          goings: keeper(user)<readonly Going[]>('from-wallet-goings', []),
+          alone: (wallet, work) => alone(locks, wallet, work, waits),
+          answer: (c) => {
+            if (c.path.startsWith('/v1/plans/') && c.method === 'POST')
+              return { ok: true, data: planOf(c.body, { salt: `0x${`${n}`.repeat(64)}` }) };
+            // Each was drafted at its own second.
+            if (c.path === '/v1/orders/draft')
+              return { ok: true, data: draftOf({ ...c.body, validForSeconds: Number(c.body['validForSeconds']) + n }) };
+            if (c.path === `/v1/wallets/${ME}`)
+              return { ok: true, data: { ...EXAMPLES.wallet.empty, ...(lists ? came : {}), countedTo: chain.block } };
+            if (c.path !== '/v1/orders') return null;
+            const uid = orderUid((c.body as { order: CowOrderWire }).order, ME as Address);
+            // Its answer may get lost, and it may have got there all the same.
+            if (luck() < 0.2) return LOST;
+            if (!came.orders.some((o) => o.uid === uid)) came.orders = [...came.orders, { ...EXAMPLES.orders.limit, uid, wallet: ME }];
+            return luck() < 0.2 ? LOST : { ok: true, data: EXAMPLES.orders.limit };
+          },
+        },
+        chain,
+      );
+    s.pay.mockImplementation(async (tx) => {
+      each();
+      if (luck() < 0.1) return { is: 'lost' };
+      chain.nonce += 1;
+      chain.block += 1;
+      chain.there.add(`${tx.to} ${tx.data}`);
+      if (isAt(desk.contracts.accounts, tx.to))
+        came.plans = [...came.plans, { ...EXAMPLES.plans.weekly, id: `0x${hex(BigInt(came.plans.length + 1))}` }];
+      return luck() < 0.2 ? { is: 'lost' } : { is: 'sent', hash: `0x${'ab'.repeat(32)}` };
+    });
+    return s;
+  };
+  return { chain, came, tab, listed: (is: boolean) => void (lists = is), all: () => came.plans.length + came.orders.length };
+};
+
+describe('two tabs of one browser', () => {
+  beforeEach(() => localStorage.clear());
+
+  // Catches: two weekly buys, two stops or two swaps, because each tab only knew what it had sent itself.
+  it.each([
+    ['a weekly buy', weekly],
+    ['a stop', guard],
+    ['a swap', swap()],
+    ['one at a price', dip],
+  ])('order %s once, though both were reviewed before', async (_what, ask) => {
+    for (const lists of [true, false]) {
+      localStorage.clear();
+      const b = browser({ lists }),
+        [one, two] = [b.tab(1), b.tab(2)],
+        [first, second] = [await reviewed(one, ask), await reviewed(two, ask)];
+      expect([first.open, second.open]).toEqual([[], []]);
+      const said = await Promise.all([one.it.send(first, []), two.it.send(second, [])]);
+      expect(said).toEqual([
+        { result: 'accepted', item: first.id },
+        { result: 'refused', code: 'next.on_its_way', words: expect.stringContaining('just arrived') },
+      ]);
+      expect(b.all()).toBe(1);
+      expect([two.sign.mock.calls.length, two.pay.mock.calls.length]).toEqual([0, 0]);
+      // It stands in their list now, so another one is their own decision.
+      if (lists) two.mine.set({ ...EXAMPLES.wallet.empty, ...b.came });
+      expect(known(two.it.items.read())).not.toEqual([]);
+      await reviewed(two, ask);
+    }
+  });
+  // Catches: the same from a phone and a laptop, which share no browser: only the service and the network know of both.
+  it('or two devices', async () => {
+    for (const ask of [weekly, guard, swap(), dip]) {
+      const b = browser(),
+        [phone, laptop] = [b.tab(1), b.tab(2)],
+        [first, second] = [await reviewed(phone, ask), await reviewed(laptop, ask)];
+      await phone.it.send(first, []);
+      localStorage.clear();
+      expect(await laptop.it.send(second, []), ask.do).toMatchObject({ result: 'refused', code: 'next.on_its_way' });
+      expect(b.all()).toBe(1);
+      // Still in no block, or in one that isn't counted: nobody can say what it is.
+      const other = browser({ lists: false }),
+        page = other.tab(1),
+        seen = await reviewed(page, ask);
+      other.chain.waiting = 1;
+      expect(await page.it.send(seen, []), ask.do).toMatchObject({ result: 'refused', words: expect.stringContaining('still on its way') });
+      expect(other.all()).toBe(0);
+    }
+    const counts = stand({
+      answer: (c) => (c.path === `/v1/wallets/${ME}` ? { ok: true, data: { ...EXAMPLES.wallet.empty, countedTo: behind } } : null),
+    });
+    let behind = 0x1a0;
+    const seen = await reviewed(counts, weekly);
+    behind = 0x19f;
+    expect(await counts.it.send(seen, [])).toMatchObject({ result: 'refused', words: expect.stringContaining('half a minute') });
+    expect(counts.pay).not.toHaveBeenCalled();
+  });
+  // Catches: an order without an answer that is forgotten, because another tab wrote down what it knew without looking.
+  it('forget nothing that the other one wrote down', async () => {
+    const b = browser({ lists: false }),
+      [one, two] = [b.tab(1), b.tab(2)],
+      first = await reviewed(two, swap());
+    await two.it.send(first, []);
+    const third = await reviewed(one, guard);
+    expect(await one.it.send(third, [])).toMatchObject({ result: 'accepted' });
+    expect(known(two.it.items.read()).map((x) => x.id)).toEqual([first.id]);
+    b.came.orders = b.came.orders.filter((o) => o.uid === first.id);
+    b.listed(true);
+    await two.reads();
+    expect(JSON.stringify({ ...localStorage })).toContain(third.id);
+    expect(JSON.stringify({ ...localStorage })).not.toContain(first.id);
+  });
+  // Catches: two transactions that want the same number, and a press that does nothing without a word.
+  it('take turns with one wallet, and say so', async () => {
+    const b = browser({ waits: false }),
+      [one, two] = [b.tab(1), b.tab(2)],
+      [first, second] = [await reviewed(one, weekly), await reviewed(two, guard)];
+    let sent: ((paid: Paid) => void) | undefined;
+    one.pay.mockImplementationOnce(() => new Promise((go) => (sent = go)));
+    const goes = one.it.send(first, []);
+    await vi.waitFor(() => expect(one.pay).toHaveBeenCalled());
+    const busy = { words: expect.stringContaining('another tab') };
+    expect(await two.it.send(second, [])).toMatchObject({ result: 'refused', code: 'next.busy', ...busy });
+    for (const press of [() => two.it.allow('nothing'), () => two.it.bringBack(), () => two.it.endAll(false)])
+      expect(await press()).toMatchObject({ refused: 'next.busy', ...busy });
+    expect(two.pay).not.toHaveBeenCalled();
+    // In the tab itself it is the same as ever.
+    expect(await one.it.allow('nothing')).toMatchObject({ refused: 'next.busy', words: expect.stringContaining('the thing before this') });
+    sent?.({ is: 'no', refused: 'next.wallet_rejected', words: 'no' });
+    await goes;
+    expect(await two.it.send(second, [])).toMatchObject({ result: 'accepted' });
+  });
+});
+
+describe('the first press on a page that has just been opened', () => {
+  // Catches: "can't be reached" about a service that is well, while its answer is on the way.
+  it('waits for what is still being read, and goes on', async () => {
+    for (const ask of [weekly, guard, swap(), dip]) {
+      let waited = 0;
+      const s = stand({
+        each: () => void ((waited += 1) === 3 && s.mine.set(EXAMPLES.wallet.empty)),
+      });
+      s.mine.set(null);
+      expect(known(s.it.now.read())).toMatchObject({ reading: true, off: null });
+      expect(await s.it.send(await reviewed(s, ask), []), ask.do).toMatchObject({ result: 'accepted' });
+    }
+  });
+  it('says so when that takes too long, and what is true when nobody answers or somebody else is here', async () => {
+    const slow = stand();
+    slow.mine.set(null);
+    expect(await slow.it.review(weekly)).toMatchObject({
+      refused: 'next.still_reading',
+      words: expect.stringContaining('still being read'),
+    });
+    expect(slow.calls).toEqual([]);
+    const away = stand();
+    away.mine.set(null);
+    away.away.set(true);
+    expect(await away.it.review(weekly)).toMatchObject({ refused: 'next.from_wallet_away' });
+    const left = stand({ each: () => (left.user.set('kim'), left.mine.set(EXAMPLES.wallet.empty)) });
+    left.mine.set(null);
+    expect(await left.it.review(weekly)).toMatchObject({ refused: 'next.other_account' });
+    expect(left.calls).toEqual([]);
   });
 });
 
@@ -1137,14 +1527,22 @@ describe('what is said of it', () => {
       one = (more: Partial<OrderView>) => all({ ...w.running, plans: [], orders: [{ ...o.refusedNow, ...more }] })[0]!;
     const may = one({});
     expect(may).toMatchObject({ state: 'stopping', final: false, may: ['rule out'], stopping: 'transaction' });
-    expect(may.words).toContain('turned it down (“UnsupportedToken”), but they have your signature');
+    expect(may.turnedDown).toBe(true);
+    expect(all({ ...w.running, plans: [], orders: [o.cancelled] })[0]!.turnedDown).toBeUndefined();
+    expect(may.words).toContain('turned it down: they don’t trade this coin. But they have your signature');
+    // One that nobody here knows is shown as it came.
+    const why = (note: string | null) => one({ note }).words;
+    expect(why('CoW refused it: InsufficientValidTo')).toContain('turned it down: its time was nearly over. But they');
+    expect(why('CoW refused it: UnsupportedToken: 0x00')).toContain('turned it down: they don’t trade this coin. But they');
+    expect(why('CoW refused it: SomethingNew')).toContain('turned it down (“SomethingNew”). But they');
+    expect(why(null)).toContain('turned it down. But they');
     expect(may.words).toContain('its money counts as needed. Make certain that it can’t trade');
     const soon = one({ mayStillTrade: false });
     expect(soon).toMatchObject({
       state: 'refused',
       final: false,
       may: [],
-      words: expect.stringContaining('In a few minutes it is certain'),
+      words: expect.stringContaining('in a few minutes it is certain'),
     });
     const over = one({ mayStillTrade: false, settled: true });
     expect(over).toMatchObject({
@@ -1232,6 +1630,63 @@ describe('what is said of it', () => {
     expect(notes[2]).toContain('Another app');
     expect(notes[3]).toContain('0.25 ETH is put aside for an order that still runs');
   });
+  // Catches: a stop that somebody relies on and that sells nothing, while the page says that it waits.
+  it('says that a stop has no price young enough to go by, and afterwards from when to when that was', () => {
+    const { running } = EXAMPLES.wallet,
+      of = (note: string | null) => {
+        const s = stand({ view: { ...running, plans: running.plans.map((p) => (p.kind === 'stop' ? { ...p, note } : p)) } });
+        return { said: note, notes: known(s.it.now.read()).notes ?? [], stop: known(s.it.items.read()).find((x) => x.do === 'stop')! };
+      };
+    const old = of(
+      'There is no price now that is new enough to go by, so this stop cannot sell, however far the market falls. It works again by itself with the next price.',
+    );
+    expect(old.stop).toMatchObject({ state: 'waits', stuck: { is: 'other' }, words: expect.stringContaining('sells nothing') });
+    expect(old.notes).toEqual([expect.stringMatching(/^Your stop can’t sell right now/)]);
+    const two = stand({
+      view: {
+        ...running,
+        plans: running.plans.flatMap((p) =>
+          p.kind === 'stop'
+            ? [
+                { ...p, note: old.said },
+                { ...p, id: `0x${'44'.repeat(32)}` },
+              ]
+            : [p],
+        ),
+      },
+    });
+    // Both go by the same two prices. One whose own sentence names something else can't sell either.
+    expect(known(two.it.now.read()).notes).toEqual([expect.stringMatching(/^Your stops can’t sell right now/)]);
+    // Whatever else is in its way comes behind it, and neither hides the other.
+    const short = of(
+      `${old.said} CoW Protocol may take 1 WETH, and your running orders need 2. The last parts cannot trade. Set the approval right below your balances, or stop an order.`,
+    );
+    expect(short.stop).toMatchObject({
+      stuck: { is: 'other' },
+      words: expect.stringMatching(/^The price it goes by is too old right now.*Your permission isn’t enough/),
+    });
+    expect(short.notes).toEqual([expect.stringMatching(/^Your stop can’t sell right now/)]);
+    const again = of(
+      'This stop works again. From 2026-12-30 09:12 UTC to 2026-12-30 11:03 UTC there was no price new enough to go by, so it could not sell.',
+    );
+    const minute = (when: string) => timeWords(Date.parse(when), { hour: '2-digit', minute: '2-digit' });
+    expect(again.stop.stuck).toBeUndefined();
+    expect(again.stop.words).toContain('It works again');
+    for (const text of [again.stop.words, again.notes[0]])
+      for (const when of ['2026-12-30T09:12Z', '2026-12-30T11:03Z']) expect(text).toContain(minute(when));
+    expect(again.notes).toHaveLength(1);
+    // Over midnight both days are said, within one day only once.
+    expect(again.stop.words!.match(/30 Dec|Dec 30/g)).toHaveLength(1);
+    expect(of(null)).toMatchObject({ notes: [], stop: { words: null } });
+    // Each of several times is said, by the clock of whoever reads it.
+    const twice = of(
+      'This stop works again. From 2026-12-30 01:00 UTC to 2026-12-30 02:05 UTC and from 2026-12-30 09:12 UTC to 2026-12-30 11:03 UTC there was no price new enough to go by, so it could not sell.',
+    );
+    for (const text of [twice.stop.words, twice.notes[0]]) {
+      for (const when of ['01:00Z', '02:05Z', '09:12Z', '11:03Z']) expect(text).toContain(minute(`2026-12-30T${when}`));
+      expect(text).not.toContain('UTC');
+    }
+  });
   // Catches: “all is right” for two orders that live on the same money, and money of a running order offered as free.
   it('says when orders share too little money, and offers only what no order needs', () => {
     const { running } = EXAMPLES.wallet,
@@ -1250,6 +1705,28 @@ describe('what is said of it', () => {
     const partly = of({ home: 'free', account: '150', free: '50' });
     expect(partly.aside).toEqual([{ asset: 'USDC', amount: '50' }]);
     expect(partly.notes).toEqual([expect.stringContaining('$100 is put aside for an order that still runs')]);
+  });
+  // Catches: an order that ends together with money that comes home, by the rule of the service, and the page doesn't know it.
+  it('knows every order that ends when money is brought back', () => {
+    const { running } = EXAMPLES.wallet,
+      { plans } = EXAMPLES,
+      ends = (allowedFromAccount: string, all: WalletView['plans']) =>
+        known(
+          stand({
+            view: {
+              ...running,
+              plans: all,
+              balances: running.balances.map((b) =>
+                b.token === USDC ? { ...b, home: 'free' as const, account: '50', free: '50', allowedFromAccount } : b,
+              ),
+            },
+          }).it.aside.read(),
+        )[0]!.ends;
+    // The weekly buy goes on by itself. Only where its money can't be taken any more does it end with this. The stop sells another coin.
+    expect(ends('1000000', [plans.weekly, plans.stop])).toBeUndefined();
+    expect(ends('0', [plans.weekly, plans.stop])).toEqual([plans.weekly.id]);
+    // One that was stopped, but not in a final block, is ended once more.
+    expect(ends('1000000', [plans.weekly, plans.weeklyEndedNow])).toEqual([plans.weeklyEndedNow.id]);
   });
   // Catches: the coin sold that a stop is there to protect, and nobody told that the stop sells nothing from then on.
   it('says before the press that something else waits for the same money', () => {
@@ -1400,6 +1877,36 @@ describe(`${ROUNDS} random rounds from seed ${SEED}`, () => {
     expect(Math.min(refused, agreed)).toBeGreaterThan(ROUNDS / 20 - 1);
   });
 
+  // Catches: the same thing ordered in two tabs, whenever the second one is pressed and whatever answer gets lost.
+  it('order once from two tabs that were both reviewed before', async () => {
+    let [ordered, lost] = [0, 0];
+    await rounds(async (r) => {
+      localStorage.clear();
+      const b = browser({ luck: r.next, lists: r.next() < 0.7 }),
+        ask = anyAsk(r),
+        starts = r.whole(1, 30);
+      let [moment, begun] = [0, null as Promise<unknown> | null];
+      const two = b.tab(2),
+        one = b.tab(1, () => {
+          moment += 1;
+          if (ready && moment === starts) begun = two.it.send(second, []);
+        });
+      let ready = false;
+      const [first, second] = [await reviewed(one, ask), await reviewed(two, ask)];
+      [ready, moment] = [true, 0];
+      const said = await one.it.send(first, []);
+      await (begun ?? two.it.send(second, []));
+      expect(b.all(), 'orders after both were pressed').toBeLessThan(2);
+      // Pressed again, and tried again where the page offers it.
+      for (const s of [two, one]) for (const x of known(s.it.items.read())) if (x.may.includes('go on')) await s.it.act(x.id, 'go on');
+      await Promise.all([two.it.send(second, []), one.it.send(first, [])]);
+      expect(b.all(), 'orders after both were pressed again').toBeLessThan(2);
+      ordered += b.all();
+      if (said.result === 'unanswered') lost += 1;
+    });
+    expect(ordered).toBeGreaterThan(ROUNDS / 2);
+    expect(lost).toBeGreaterThan(ROUNDS / 40 - 1);
+  });
   // Catches: at whatever moment somebody signs out, a signature that stays, something that still goes out, or a second order after they are back.
   it('leave nothing behind and order nothing twice, at whatever moment somebody signs out', async () => {
     let [twice, placedOnce] = [0, 0];

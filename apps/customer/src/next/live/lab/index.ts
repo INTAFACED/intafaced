@@ -144,17 +144,21 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
     let answer = await once(record, ids, body),
       why = waitsFor(isPatient, answer),
       mine: LabWait | null = null;
-    const show = (next: LabWait | null): void => {
+    const show = (wanted: LabWait | null): void => {
+      // Somebody else is in: what the one before them waited for is none of theirs.
+      const next = userId.read() === user ? wanted : null;
       setWaiting([...waiting.all.filter((one) => one !== mine), ...(next ? [next] : [])]);
       mine = next;
     };
+    /** The first one stays. A newer one is shorter only because time went by, and it would count down to an answer nobody promised. */
+    let guess: number | null = null;
     // Taken back is over at once for whoever looks, also while the last question is still on its way.
     const takenBack = (): void => show(null);
     stop?.addEventListener('abort', takenBack, { once: true });
     try {
       for (let asked = 0, stumbled = 0; why && !stop?.aborted && asked < MOST_ASKED[why]; asked++) {
-        const left = !answer.ok && why === 'past' ? answer.waitSeconds : undefined;
-        show({ since, for: why, until: left === undefined ? null : Date.now() + left * 1000 });
+        guess ??= (!answer.ok && why === 'past' && answer.waitSeconds) || null;
+        show({ since, for: why, guess });
         await sleep(AGAIN_MS);
         if (userId.read() !== user || stop?.aborted) break;
         const now = await once(record, ids, body);
@@ -280,6 +284,26 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
 
   // ---- what is done, each by a press
   const drafts = new Map<string, Kept>();
+  let carried = '';
+  /** Whoever was in has left: signed out, their sign-in ran out, or somebody else came in. What the page knew of them goes at that moment. */
+  const turns = { now: 0, tell: new Set<() => void>() };
+  let last = userId.read();
+  userId.watch(() => {
+    const now = userId.read();
+    if (now === last) return;
+    const hasLeft = last !== null;
+    last = now;
+    if (!hasLeft) return;
+    for (const all of [drafts, over, pending, elsewhereCoin]) all.clear();
+    carried = '';
+    setWaiting([]);
+    turns.now++;
+    for (const tell of turns.tell) tell();
+  });
+  const turn: Store<number> = {
+    read: () => turns.now,
+    watch: (tell) => (turns.tell.add(tell), () => void turns.tell.delete(tell)),
+  };
   /** Somebody else is signed in than when it was asked: what came back isn't theirs. */
   const isOther = (user: string): boolean => userId.read() !== user;
   const door: LabNo = { ok: false, words: DOOR, door: true };
@@ -370,6 +394,12 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
   });
 
   return {
+    turn: live(
+      () => '',
+      (get) => ({ value: get(turn), at: Date.now() }),
+    ),
+    carry: (words) => void (carried = words),
+    carried: () => carried,
     waits: live(
       () => '',
       (get) => ({ value: get(waits), at: Date.now() }),

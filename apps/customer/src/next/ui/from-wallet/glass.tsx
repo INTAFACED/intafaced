@@ -30,12 +30,15 @@ import {
   DOES,
   eachWords,
   endsHow,
+  endsToo,
   factsOf,
   fullDay,
   isOver,
+  liesApart,
   meansOf,
   nameOf,
   orderFacts,
+  raises,
   short,
   stateOf,
   sum,
@@ -362,7 +365,8 @@ export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
     a = useWalletAct();
   if (!x) return <Say>{x === null ? 'This isn’t here any more.' : 'Reading it.'}</Say>;
   const [state, tone] = stateOf(x),
-    means = meansOf(x);
+    means = meansOf(x),
+    more = raises(x);
   return (
     <div className="form fw-item">
       <header className="r-lead">
@@ -393,12 +397,15 @@ export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
         </Group>
       ) : null}
       {a.bad ? <Say warn>{a.bad}</Say> : null}
-      {x.stuck?.is === 'permission' ? (
-        <div className="fw-acts">
-          <button type="button" disabled={!!a.busy} onClick={() => a.allow('needed')}>
-            {a.busy === 'needed' ? 'Look at your wallet' : 'Allow it again'}
-          </button>
-        </div>
+      {more ? (
+        <>
+          <Say>{more.says}</Say>
+          <div className="fw-acts">
+            <button type="button" disabled={!!a.busy} onClick={() => a.raise(x)}>
+              {a.busy === 'raise' ? 'Look at your wallet' : more.press}
+            </button>
+          </div>
+        </>
       ) : null}
       {x.may.includes('go on') ? (
         <Hold off={!!a.busy} go={() => a.act(x, 'go on')}>
@@ -486,7 +493,8 @@ export function GlassWalletPlace(): JSX.Element {
     a = useWalletAct(),
     none = useNothingThere();
   if (!p) return <Say>{none}</Say>;
-  const spare = p.permits?.some((x) => x.needed !== null && cmp(x.needed, x.most) < 0);
+  const spare = p.permits?.some((x) => x.needed !== null && cmp(x.needed, x.most) < 0),
+    too = endsToo(p.aside, p.items);
   return (
     <div className="form fw-place">
       <header className="r-lead">
@@ -546,8 +554,16 @@ export function GlassWalletPlace(): JSX.Element {
         </>
       ) : null}
       {p.aside.length ? (
-        <Group name="Put aside for an order that is over">
-          <Say>{p.aside.map(sum).join(' and ')} lies in your order account. Only you can take it back.</Say>
+        <Group name="Can come back to your wallet">
+          <Say>{liesApart(p.aside)}</Say>
+          {too ? (
+            <div className="fw-ends">
+              <Say warn>{too.words}</Say>
+              <div className="fw-list">
+                <Orders of={too.shown} />
+              </div>
+            </div>
+          ) : null}
           <div className="fw-acts">
             <button type="button" disabled={!!a.busy} onClick={a.bringBack}>
               {a.busy === 'back' ? 'Look at your wallet' : 'Bring it back to my wallet'}

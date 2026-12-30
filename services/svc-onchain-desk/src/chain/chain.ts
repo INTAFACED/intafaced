@@ -2,6 +2,7 @@ import { fieldOf, messageOf } from '@intafaced/feature-kit';
 import { NETWORK } from '@intafaced/onchain-desk-contract';
 import {
   BaseError,
+  ContractFunctionZeroDataError,
   BlockNotFoundError,
   createPublicClient,
   decodeErrorResult,
@@ -13,6 +14,7 @@ import {
   isHex,
   keccak256,
   maxUint256,
+  maxUint64,
   toEventSelector,
   type Abi,
   type Address,
@@ -147,8 +149,13 @@ const headerOf = (block: { number: bigint; hash: Hex; timestamp: bigint; parentH
 };
 const FEED_DECIMALS = 8;
 const MOST_ACCOUNTS = 10_000;
-/** Seconds between two readings of ours that belong together. */
-const AHEAD = 120n;
+/**
+ * Whether our contracts go by this price at `now`, the time of a block: the rule of `_priceNow` in StopOrder.sol and RepeatOrder.sol, word for word. Whoever
+ * says that a price is good uses this one, or a stop would be called fit while the contract sells nothing.
+ */
+export const counts = ({ answer, at }: Price, now: bigint, maxAge: number): boolean =>
+  at <= now && now - at <= BigInt(maxAge) && isPrice(answer);
+const isPrice = (answer: bigint): boolean => answer > 0n && answer <= maxUint64;
 
 function readEvent(data: Hex, [first, ...more]: readonly Hex[]): What | null {
   if (first === undefined) return null;
@@ -205,6 +212,49 @@ function refusalIn(err: unknown) {
     return null;
   }
 }
+
+/** A contract said no. Anything else means that nobody was asked. */
+const reverted = (err: unknown): boolean => err instanceof BaseError && err.walk((e) => /revert/i.test(messageOf(e))) !== null;
+
+/** A contract that says no, or doesn't know the question, has nothing to say. Anything else means that nobody was asked. */
+const silence = (err: unknown): null => {
+  if (reverted(err) || (err instanceof BaseError && err.walk((e) => e instanceof ContractFunctionZeroDataError) !== null)) return null;
+  throw err;
+};
+
+/** From when to when there was no price for our contracts to go by. */
+export interface Gap {
+  readonly from: bigint;
+  readonly to: bigint;
+}
+const DAY = 86_400n;
+/** So many rounds of a feed are asked for at once, and so often: far more than a feed has in a day on which its price runs. */
+const ROUNDS = 24;
+const PAGES = 30;
+/** What is older than this is in a final block, and a round never changes after that. */
+const ROUND_FINAL = 3_600n;
+/** Above it, the number of a round says which of its contracts the feed asked then. Each of them counts from one. */
+const PHASE = 1n << 64n;
+/**
+ * All the times between these rounds of a feed, the newest first, at which our contracts had no price to go by, and that ended less than a day ago. A round
+ * holds until the next one comes, but only as long as it may be old, and not at all when it says no price that they take.
+ */
+export function gapsIn(rounds: readonly Price[], maxAge: bigint, now: bigint): readonly Gap[] {
+  const gaps: Gap[] = [];
+  const old = [...rounds].reverse();
+  for (const [i, { answer, at }] of old.entries()) {
+    const to = old[i + 1]?.at;
+    if (to === undefined) break;
+    const from = isPrice(answer) ? at + maxAge : at,
+      last = gaps.at(-1);
+    if (from >= to) continue;
+    if (last?.to === from) gaps[gaps.length - 1] = { from: last.from, to };
+    else gaps.push({ from, to });
+  }
+  return gaps.filter(({ to }) => now - to <= DAY);
+}
+
+const least = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 
 /** The newest block is so old that the node, or the whole network, must have stopped. */
 const OLDEST_HEAD = 300;
@@ -477,19 +527,77 @@ export class Chain {
   }
 
   /**
-   * The newest Chainlink price with 8 decimals and when it was made, or null when it is too old at `now`, makes no sense, or the feed
-   * counts in other units than it did. A price may be a little newer than the block we work with, but not from the future.
+   * The newest Chainlink price with 8 decimals and when it was made, or null when our contracts wouldn't go by it at `now` (`counts`), or the feed counts in
+   * other units than it did.
    */
   priced(token: Token, now: bigint, block?: Hex): Promise<Price | null> {
     return this.reading(async () => {
       const feed = { address: token.feed, abi: FEED_ABI, ...from(block) } as const;
-      const [[, answer, , at], decimals] = await Promise.all([
+      const read = await Promise.all([
         this.client.readContract({ ...feed, functionName: 'latestRoundData' }),
         this.client.readContract({ ...feed, functionName: 'decimals' }),
-      ]);
-      if (decimals !== FEED_DECIMALS || answer <= 0n || at <= 0n || at > now + AHEAD) return null;
-      return now - at <= BigInt(token.maxPriceAge) ? { answer, at } : null;
+      ]).catch((err: unknown) => {
+        // A feed that refuses to say has no price, for our contracts as well.
+        if (reverted(err)) return null;
+        throw err;
+      });
+      if (read === null) return null;
+      const [[, answer, , at], decimals] = read;
+      return decimals === FEED_DECIMALS && counts({ answer, at }, now, token.maxPriceAge) ? { answer, at } : null;
     }, block);
+  }
+  /**
+   * When there was no price of this token for our contracts, as far as that ended less than a day ago (`gapsIn`). A round that the feed doesn't know ends
+   * the search, and what was found up to there is said.
+   */
+  gaps(token: Token, now: bigint, block?: Hex): Promise<readonly Gap[]> {
+    return this.reading(async () => {
+      const feed = { address: token.feed, abi: FEED_ABI, ...from(block) } as const;
+      const [newest, answer, , at] = await this.client.readContract({ ...feed, functionName: 'latestRoundData' });
+      const rounds: Price[] = [{ answer, at }];
+      const found = () => gapsIn(rounds, BigInt(token.maxPriceAge), now);
+      let last = newest;
+      for (let page = 0; page < PAGES; page += 1) {
+        const next = last % PHASE > 1n ? last - 1n : await this.lastBefore(token.feed, last / PHASE, block);
+        if (next === null) break;
+        const ids = Array.from({ length: Number(least(BigInt(ROUNDS), next % PHASE)) }, (_, i) => next - BigInt(i));
+        for (const round of await Promise.all(ids.map((id) => this.round(token.feed, id, { now, block })))) {
+          if (round === null) return found();
+          // The contract before went on by itself after the feed had left it. Nobody asked for those.
+          if (round.at > must(rounds.at(-1), 'a round').at) continue;
+          rounds.push(round);
+          if (now - round.at > DAY && isPrice(round.answer)) return found();
+        }
+        last = must(ids.at(-1), 'a round');
+      }
+      return found();
+    }, block);
+  }
+  private readonly rounds = new Map<string, Price>();
+  private async round(feed: Address, id: bigint, { now, block }: { now: bigint; block: Hex | undefined }): Promise<Price | null> {
+    const name = `${feed}:${id}`,
+      known = this.rounds.get(name);
+    if (known !== undefined) return known;
+    const read = await this.many
+      .readContract({ address: feed, abi: FEED_ABI, functionName: 'getRoundData', args: [id], ...from(block) })
+      .then(([, answer, , at]) => (at === 0n ? null : { answer, at }), silence);
+    if (read !== null && now - read.at > ROUND_FINAL) {
+      if (this.rounds.size >= PAGES * ROUNDS * TOKENS.length) this.rounds.clear();
+      this.rounds.set(name, read);
+    }
+    return read;
+  }
+  /** The last round of the contract that the feed asked before this one. */
+  private async lastBefore(feed: Address, phase: bigint, block: Hex | undefined): Promise<bigint | null> {
+    if (phase <= 1n) return null;
+    const before = await this.client
+      .readContract({ address: feed, abi: FEED_ABI, functionName: 'phaseAggregators', args: [Number(phase - 1n)], ...from(block) })
+      .catch(silence);
+    if (before === null || BigInt(before) === 0n) return null;
+    const count = await this.client
+      .readContract({ address: before, abi: FEED_ABI, functionName: 'latestRound', ...from(block) })
+      .catch(silence);
+    return count === null || count % PHASE === 0n ? null : (phase - 1n) * PHASE + (count % PHASE);
   }
   price = async (token: Token, now: bigint, block?: Hex): Promise<bigint | null> => (await this.priced(token, now, block))?.answer ?? null;
 
@@ -499,7 +607,7 @@ export class Chain {
       await this.client.call({ account: from, to, data });
       return true;
     } catch (err) {
-      if (err instanceof BaseError && err.walk((e) => /revert/i.test(messageOf(e))) !== null) return false;
+      if (reverted(err)) return false;
       throw chainUnavailable(err);
     }
   }

@@ -33,6 +33,8 @@ import { createCopy } from './copy';
 import { createRuns } from './copy/runs';
 import { later } from './later';
 import { followLater } from './follow-later';
+import type { AloneAsk } from '../plug/alone';
+import { aloneLater } from './alone/later';
 import { labLater } from './lab-later';
 import { nextDoor } from './next-door';
 import { replayLater } from './replay-later';
@@ -53,7 +55,7 @@ import { drawn, moneyWith } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
 import { depositCoin } from '../../features/protocol/plain';
-import { depositRoute, intoSpending } from './money/reads';
+import { askWallet, depositRoute, intoSpending } from './money/reads';
 import { pastComes, standsAnew } from './money/settled';
 import * as called from './money/named';
 import * as then from './money/then';
@@ -65,7 +67,6 @@ import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { withFailed } from './moves/owned';
-import { tokenBalance } from './moves/sending/balance';
 import { nodeFor, pay as payFrom, paysItself } from './moves/sending/pay';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
@@ -435,7 +436,7 @@ const pay = payLater(
         asksThem,
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         again: reloadVenueReads,
-        balance: tokenBalance,
+        moved: askWallet,
         secrets: kept<Readonly<Record<string, `0x${string}`>>>('pay-links', {}),
         waits: payWaits,
         made: kept<readonly MadeHere[]>('pay-made', []),
@@ -465,6 +466,7 @@ const fromWallet = fromWalletLater(
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         again: reloadVenueReads,
         goings,
+        alone: (address, work) => alone(navigator.locks, address, work, true),
         runs: walletRuns,
         price: (coin) => {
           const now = market.quotes.read();
@@ -513,14 +515,15 @@ const protectedMoney = protectedLater(
         key: kept('main-key', null),
         names: derive(called.names),
         call: called.call,
+        byName: payRuns,
         draft: kept('protected-draft', null),
         theirs: kept('protected-theirs', []),
-        request: kept('protected-request', null),
+        requests: kept('protected-requests', []),
         flights: kept('protected-flights', []),
       }),
     ),
   ),
-  derive((get) => get(userId) !== null && get(walletRuns)),
+  derive((get) => get(userId) !== null),
 );
 
 /** What our service watches for this person: price alerts, and orders that wait. Both are one list, read once. */
@@ -1040,6 +1043,31 @@ const plug: Plug = {
     later(() => import('./replay').then(({ createReplay }) => createReplay(() => api.read(), owner))),
     owner,
   ),
+  alone: aloneLater(
+    later(async () => {
+      const { createAlone } = await import('./alone');
+      return createAlone({
+        api: () => api.read(),
+        userId,
+        address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+        venue: () => {
+          const up = access.status();
+          if (!up || up.chainId === null) return null;
+          return { id: up.venue.id, chainId: up.chainId, fee: up.builder && { to: up.builder.address, mostBps: up.builder.feeBps } };
+        },
+        sign,
+        read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
+        again: reloadVenueReads,
+        wallets: derive((get) => {
+          const rooms = get(nextDoor);
+          return rooms.is === 'known' ? rooms.value.some((one) => one.name === 'onchain') : null;
+        }),
+        walletActs: kept<boolean>('alone-wallet-acts', false),
+        asks: kept<readonly AloneAsk[]>('alone-asks', []),
+        endWallet: (elsewhere) => fromWallet.endAll(elsewhere),
+      });
+    }),
+  ),
   lab: labLater(
     later(async () => {
       const { createLab } = await import('./lab');
@@ -1064,7 +1092,7 @@ const plug: Plug = {
       });
     }),
   ),
-  rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }), ...ownRules },
+  rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }, pay.now), ...ownRules },
   ...whileLooking(withVisitors.now, {
     preview(draft) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));

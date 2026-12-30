@@ -23,6 +23,8 @@ export type Whose = Store<string | null | undefined>;
 /** `by`: who had it open while signed in. From then on it is theirs, and it leaves this browser with them. */
 interface Held extends CameLink {
   readonly by: string | null;
+  /** It was shown and nothing is left to do with it: it stays for this page, and the next one doesn't open it again. */
+  readonly shown?: true;
 }
 const listeners = new Set<() => void>(),
   tellAll = (): void => listeners.forEach((tell) => tell());
@@ -31,7 +33,7 @@ let held: Held | null = null,
 function keep(next: Held | null): void {
   held = next;
   try {
-    if (next === null) sessionStorage.removeItem(KEPT);
+    if (next === null || next.shown) sessionStorage.removeItem(KEPT);
     else sessionStorage.setItem(KEPT, `${next.code}.${next.secret}${next.by === null ? '' : ` ${next.by}`}`);
   } catch {
     // A browser that keeps nothing still shows the link in this page.
@@ -109,6 +111,10 @@ export const cameLink: Store<CameLink | null> = {
 export const forgetLink = (): void => {
   keep(null);
   tellAll();
+};
+
+export const letLinkGo = (): void => {
+  if (held && !held.shown) keep({ ...held, shown: true });
 };
 
 /** A new secret, and the address that says who may collect. */

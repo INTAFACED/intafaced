@@ -587,6 +587,16 @@
   & .k-bitcoin.k-bitcoin::before {
     border-top: 1px solid var(--w3);
   }
+  & .k-ends::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 9px;
+    margin-right: 6px;
+    vertical-align: -1px;
+    border: 1.5px solid var(--w1);
+    border-left: 0;
+  }
   & .k-fell::before {
     content: '';
     display: inline-block;
@@ -714,6 +724,31 @@
   }
   & li + li {
     border-top: 1px solid var(--hair);
+  }
+}
+/* The sentences that don't fit are not there, and the last line says how many. */
+.glass .fo-fit {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  &.list {
+    overflow: hidden auto;
+  }
+  & .off {
+    visibility: hidden;
+  }
+  & .fo-rest {
+    position: absolute;
+    inset: auto 0 0;
+    height: 32px;
+    padding: 0 10px;
+    text-align: start;
+    font-weight: 560;
+    color: var(--w1);
+    &:hover {
+      background: rgba(var(--t3), 0.1);
+    }
   }
 }
 :is(.glass, .ph) .fo-looks {

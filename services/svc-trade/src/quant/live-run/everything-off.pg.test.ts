@@ -34,7 +34,7 @@ describe('everything that trades for a person by itself, stopped at once', () =>
   afterAll(async () => db?.drop(), 30_000);
 
   const off = (w: SignalWorld, others: readonly Other[] = [], still: readonly AsksStill[] = []) => {
-    const everything = new EverythingOff({ runs: w.first.runs, others, still });
+    const everything = new EverythingOff({ byItself: w.first.door.byItself, runs: w.first.runs, others, still });
     return {
       now: (who: Principal) => everything.now(who, AS_PERSON),
       stop: (who: Principal, how: { readonly closes: boolean }) => everything.stop(who, how, AS_PERSON),
@@ -163,6 +163,55 @@ describe('everything that trades for a person by itself, stopped at once', () =>
     },
   );
 
+  // Catches: a "close" that is forgotten because nothing is open yet or because nobody can say what is, so that what fills later stays open.
+  it.each(['nothing is open yet', 'nobody can read what is open'])('remembers "close" after a "keep" while %s', async (when) => {
+    const w = world();
+    const run = await w.start();
+    await w.signal(run, 'long');
+    const [left, arrives] = [moment(), moment()];
+    w.wire.submit = async (_prepared, forward) => {
+      left.now();
+      await arrives.is;
+      return forward();
+    };
+    const looking = w.first.runs.tick();
+    await left.is;
+    expect((await off(w).stop(w.person, { closes: false })).runs).toMatchObject([{ isOnItsWay: true, isClosing: false }]);
+    if (when !== 'nothing is open yet') vi.spyOn(w.venue, 'positions').mockRejectedValueOnce(new Error('TEST: no answer'));
+    const pressed = await off(w).stop(w.person, { closes: true });
+    expect(pressed).toMatchObject({ isOff: false, runs: [{ isOnItsWay: true, isClosing: true }] });
+    w.wire.submit = null;
+    arrives.now();
+    await looking;
+    await tick(w);
+    expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [], fills: [{ side: 'buy' }, { side: 'sell' }] });
+    expect(await off(w).now(w.person)).toMatchObject({ isOff: true, runs: [{ isClosing: false, open: [] }] });
+  });
+
+  // Catches: a position of a run that was stopped before, left open because the exchange was silent when its person pressed "close".
+  it('closes later what it could not see at the press, and says so until then', async () => {
+    const w = world();
+    const run = await holding(w);
+    await off(w).stop(w.person, { closes: false });
+    const silent = vi.spyOn(w.venue, 'positions').mockRejectedValue(new Error('TEST: no answer'));
+    expect((await off(w).stop(w.person, { closes: true })).runs).toMatchObject([{ isClosing: true, open: null }]);
+    await tick(w);
+    silent.mockRestore();
+    expect((await off(w).now(w.person)).runs).toMatchObject([{ isClosing: true, open: [{ side: 'long' }] }]);
+    await tick(w);
+    expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [] });
+  });
+
+  // Catches: "certain" for a press that could not be written down, so that nobody presses again.
+  it('is not certain of a "close" that could not be written down', async () => {
+    const w = world();
+    await holding(w);
+    await off(w).stop(w.person, { closes: false });
+    vi.spyOn(w.first.store, 'wantFlat').mockRejectedValueOnce(new Error('TEST: no database'));
+    expect(await off(w).stop(w.person, { closes: true })).toMatchObject({ isOff: false, runs: [{ isCertain: false }] });
+    expect(await off(w).stop(w.person, { closes: true })).toMatchObject({ isOff: true, runs: [{ isCertain: true, isClosing: true }] });
+  });
+
   // Catches: "off" for an order whose answer was lost, which may stand at the exchange.
   it('names an order whose answer was lost, until somebody reads what became of it', async () => {
     const w = world();
@@ -185,7 +234,7 @@ describe('everything that trades for a person by itself, stopped at once', () =>
     const w = world();
     const run = await holding(w);
     vi.spyOn(w.venue, 'positions').mockRejectedValue(new Error('TEST: no answer'));
-    expect((await off(w).stop(w.person, { closes: true })).runs).toMatchObject([{ trades: false, open: null, isClosing: false }]);
+    expect((await off(w).stop(w.person, { closes: true })).runs).toMatchObject([{ trades: false, open: null, isClosing: true }]);
     vi.restoreAllMocks();
     await tick(w);
     expect((await w.look(run.subAccount)).positions).toEqual([]);

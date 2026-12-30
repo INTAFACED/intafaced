@@ -8,7 +8,7 @@ import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
 import { veil } from '../../base/veil.ts';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { feesPlace } from '../../base/nowhere';
@@ -536,8 +536,11 @@ export function Commands({
   reader,
   pasted,
   opening,
+  dismiss,
 }: {
   initial: string;
+  /** The waiting field already opened the window. Route its Escape and outside press through this command. */
+  dismiss?: { current: (() => void) | null };
   opening?: { current: { text: string; at: SearchSelection } | null };
 } & ReturnType<typeof useDeskReader>) {
   const shell = useShell(),
@@ -739,6 +742,7 @@ export function Commands({
       : p.look && (() => void p.look!(null).then(() => toOwnTrades(p, () => go('home'), false))),
   });
   const { command, state } = box;
+  useImperativeHandle(dismiss, () => () => command.close(), [command]);
   const markets = val(useFeed(p.markets)) ?? [];
   const voice = useVoice({
     open: state.open && state.step === 'list',
@@ -775,8 +779,8 @@ export function Commands({
   const preview =
     item && ['market', 'position', 'order', 'trade', 'danger'].includes(item.is) && 'market' in item ? item.market : undefined;
   if (!state.open) return null;
-  return (
-    <Window title="Search" kind="ink" close={box.close}>
+  const contents = (
+    <>
       {state.step === 'list' && <ChartPreview market={preview ?? undefined} />}
       <div
         {...box.window}
@@ -807,6 +811,13 @@ export function Commands({
       >
         {state.step === 'list' ? <List box={box} pasted={pasted} voice={voice} /> : <Ask box={box} />}
       </div>
+    </>
+  );
+  return dismiss ? (
+    contents
+  ) : (
+    <Window title="Search" kind="ink" close={box.close}>
+      {contents}
     </Window>
   );
 }

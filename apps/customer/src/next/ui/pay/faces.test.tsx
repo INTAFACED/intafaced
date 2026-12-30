@@ -17,7 +17,7 @@ import { useCollects } from './here.ts';
 import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
 import { BetweenYou } from './between.tsx';
 import { PhoneAsks } from './lines.tsx';
-import { fullDay, openSays } from './words.ts';
+import { fullDay, meansOf, openSays } from './words.ts';
 import { PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -67,6 +67,8 @@ const payOf = (some: Partial<Pay>): Pay =>
     look: () => [],
     find: async () => null,
     forget: () => undefined,
+    leave: () => undefined,
+    shown: () => undefined,
     ...some,
   });
 const plugOf = (pay: Pay | undefined): Plug =>
@@ -258,6 +260,58 @@ test.each(FACES)('whoever asked reads that the name is somebody else’s now, on
   expect(box.textContent).toContain('You asked @test_ana');
   expect(box.textContent).toContain('@test_old is called @test_ana now. It is the same person.');
   expect(box.textContent).not.toContain('somebody else');
+});
+
+// Catches: a used link that opens its dialog at every page load.
+test('a link with nothing left to do is shown once, and one that can be collected stays', async () => {
+  for (const over of [true, undefined]) {
+    const shown = vi.fn(),
+      came = partial<PayCame>({ item: null, from: ana, words: 'TEST', can: !over, ...(over ? { over } : {}) }),
+      plug = plugOf(payOf({ came: live(came), shown }));
+    opened = [];
+    const Opener = ({ stands }: { stands: boolean }): null => (useCollects(plug, stands, () => opened.push({ k: 'collect' })), null);
+    await show(plug, <Opener key={String(over)} stands={false} />);
+    expect(opened).toEqual([{ k: 'collect' }]);
+    expect(shown).not.toHaveBeenCalled();
+    await show(plug, <Opener key={String(over)} stands />);
+    expect(shown).toHaveBeenCalledTimes(over ? 1 : 0);
+  }
+});
+
+// Catches: a review that somebody only looked at, still open on their other device an hour later.
+test.each([
+  ['the phone', PhoneSurePay],
+  ['the Mac', GlassSurePay],
+] as const)('going back from a review lets go of it once on %s, and standing on it doesn’t', async (_face, Sure) => {
+  const draft = { do: 'pay', to: ana, amount: '20', opened: 1 } as const,
+    leave = vi.fn(),
+    r = partial<PayReviewed>({
+      draft,
+      to: ana,
+      amount: '20',
+      note: null,
+      fee: '0',
+      have: null,
+      must: [],
+      open: [],
+      ends: Date.now() + 1e6,
+      asks: 0,
+      until: Date.now() + 60_000,
+    }),
+    plug = plugOf(payOf({ review: async () => r, leave }));
+  await show(plug, <Sure draft={draft} at={0} />);
+  await vi.waitFor(() => expect(box.textContent).toContain('You allow one payment of $20.00 to @test_ana'));
+  await show(plug, <Sure draft={{ ...draft }} at={0} />);
+  expect(leave).not.toHaveBeenCalled();
+  await show(plug, <p>TEST back in the form</p>);
+  expect(leave.mock.calls).toEqual([[draft]]);
+});
+
+test('stopping says how long it usually takes, and never that it is done', () => {
+  const stops = (settles?: number) => meansOf(item({ kind: 'repeat', state: 'stopping', ...(settles ? { settles } : {}) }));
+  expect(stops(6)).toBe('Usually settled within 6 minutes. Until the network confirms the stop, it can still be paid.');
+  expect(stops(1)).toBe('Usually settled within a minute. Until the network confirms the stop, it can still be paid.');
+  expect(stops()).toBe('Until the network confirms the stop, it can still be paid.');
 });
 
 // Catches: "aside for whoever opens the link first" over the money that a friend asked for.

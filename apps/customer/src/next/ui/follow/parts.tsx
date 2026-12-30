@@ -1,7 +1,9 @@
 /** The pieces of the room that the desktop and the phone share: the field, the wait, the answer, and what stands beside it. */
 import { useEffect, useId, useRef, useState, type CSSProperties, type JSX } from 'react';
-import { cmp, sub, toPixel } from '../../base/dec.ts';
+import { sub, toPixel } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
+import { useOnLayout } from '../columns/kept.ts';
+import { useSize } from '../columns/kit.tsx';
 import type { FollowAnswer, FollowCannot, FollowExample, FollowLook, FollowSoFar, FollowState } from '../../plug/follow.ts';
 import { moneyWrong, type Follow } from './state.ts';
 import {
@@ -34,6 +36,7 @@ import {
   toneIn,
   tookWords,
   usedUp,
+  isGreen,
   isLuck,
   wonOf,
   verdictWords,
@@ -397,12 +400,12 @@ export function Reading({ look, state: s }: { look: FollowLook; state: Extract<F
           'The prices of those moments',
           trades ? 'next' : sums ? 'done' : 'now',
           s.at === 'prices'
-            ? `${Math.floor(((s.percent - 40) / 55) * 100)}% read`
+            ? 'Market by market, back to the first day'
             : `What you would have paid ${lateWords(look.terms.delaySeconds).toLowerCase()}`,
         )}
         {step('Your result', sums ? 'now' : 'next', 'After every cost, from the worst to the best')}
-        <li className="fo-clock n" aria-label="Time so far">
-          {clockOf(went)}
+        <li className="fo-clock n" aria-label="How much is read, and the time so far">
+          <b>{s.percent}%</b> {clockOf(went)}
         </li>
       </ol>
       {s.soFar ? (
@@ -448,9 +451,7 @@ export function Starts({ answer: a }: { answer: FollowAnswer }): JSX.Element {
     span = up - Math.min(0, ...drawn) || 1,
     /** Where nothing gained and nothing lost lies, from the top. */ zero = (up / span) * 100,
     won = wonOf(a),
-    /** A colour only where the worst price says the same. */ tones = a.starts.map((one, i) =>
-      cmp(one.left, a.money) > 0 && cmp(one.least, a.money) <= 0 ? '' : toneIn(a, made[i]!),
-    ),
+    /** A colour only where it is sure. */ tones = a.starts.map((one, i) => toneIn(a, made[i]!, one.gain)),
     p = on === null ? null : a.starts[on];
   if (!a.starts.length) return <p className="words">Too few days for another beginning.</p>;
   return (
@@ -495,15 +496,16 @@ export function Starts({ answer: a }: { answer: FollowAnswer }): JSX.Element {
 /** What being later costs, each at its worst: one figure for each, and never the better one. */
 export function Costs({ look, answer: a }: { look: FollowLook; answer: FollowAnswer }): JSX.Element {
   const mine = look.terms.delaySeconds,
-    rows = [...a.delays.filter((one) => one.seconds !== mine), ...(a.between ? [{ seconds: mine, between: a.between }] : [])].sort(
-      (x, y) => x.seconds - y.seconds,
-    );
+    rows = [
+      ...a.delays.filter((one) => one.seconds !== mine),
+      ...(a.between ? [{ seconds: mine, between: a.between, gain: isGreen(a) }] : []),
+    ].sort((x, y) => x.seconds - y.seconds);
   return (
     <dl className="fo-list">
-      {rows.map(({ seconds, between }) => (
+      {rows.map(({ seconds, between, gain }) => (
         <div key={seconds} className={seconds === mine ? 'on' : ''}>
           <dt>{lateWords(seconds)}</dt>
-          <dd className={`n ${toneIn(a, sub(between.least, a.money))}`}>{dollars(between.least)}</dd>
+          <dd className={`n ${toneIn(a, sub(between.least, a.money), gain)}`}>{dollars(between.least)}</dd>
         </div>
       ))}
     </dl>
@@ -512,8 +514,8 @@ export function Costs({ look, answer: a }: { look: FollowLook; answer: FollowAns
 export function Paid({ answer: a }: { answer: FollowAnswer }): JSX.Element | null {
   if (!a.paid || !a.orders) return null;
   const all: readonly (readonly [string, string])[] = [
-    ['The exchange’s fees', dollars(a.paid.exchange)],
-    ['INTAFACED’s fees', dollars(a.paid.app)],
+    ['Paid to the exchange', dollars(a.paid.exchange)],
+    ['Paid to INTAFACED', dollars(a.paid.app)],
     heldWords(a.paid.funding, !a.unsure.includes('funding')),
     ['Your orders', count(a.orders.sent)],
     ['Bought and sold in all', dollars(a.orders.dollars)],
@@ -538,6 +540,38 @@ export const Lines = ({ of }: { of: readonly string[] }): JSX.Element => (
     ))}
   </ul>
 );
+
+/** What `Fit` keeps free for its last line. */
+const REST = 32;
+/** As many sentences as fit, each of them whole, and the number of the others: a sentence cut in half can say the opposite. */
+export function Fit({ of }: { of: readonly string[] }): JSX.Element {
+  const [box, { w, h }] = useSize<HTMLDivElement>('before paint'),
+    [fits, setFits] = useState(of.length),
+    [all, setAll] = useState(false);
+  useOnLayout([w, h, of, all], () => {
+    const rows = [...(box.current?.querySelectorAll('li') ?? [])],
+      ends = rows.map((one) => one.offsetTop + one.offsetHeight);
+    if (!h || (ends.at(-1) ?? 0) <= h) return setFits(rows.length);
+    setFits(ends.filter((end) => end <= h - REST).length);
+  });
+  const rest = of.length - fits;
+  return (
+    <div className={`fo-fit${all ? ' list' : ''}`} ref={box}>
+      <ul className="fo-lines">
+        {of.map((one, i) => (
+          <li key={one} className={!all && i >= fits ? 'off' : undefined}>
+            {one}
+          </li>
+        ))}
+      </ul>
+      {rest > 0 && !all ? (
+        <button type="button" className="fo-rest" onClick={() => setAll(true)}>
+          {rest} more
+        </button>
+      ) : null}
+    </div>
+  );
+}
 
 /** Whom they looked at, the newest first. What is still being read says how far it is, so whoever comes back finds it. */
 export function Looks({ follow: f }: { follow: Follow }): JSX.Element {

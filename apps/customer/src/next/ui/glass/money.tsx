@@ -4,7 +4,7 @@
  */
 import { leads } from '../columns/can.ts';
 import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
-import { add, apportion, toPixel } from '../../base/dec.ts';
+import { add, apportion, cmp, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
 import { useLive } from '../../base/use-live.ts';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
@@ -12,7 +12,7 @@ import type { Dec, Live } from '../../plug.ts';
 import type { Gap, Place, Where } from '../../plug/money.ts';
 import { inCents, placesRead, pricesRead, tenthsText } from '../../base/total.ts';
 import { Guard } from '../columns/guard.tsx';
-import { freePart, heldName, leavesOf, useAllLeaves } from '../columns/leaves.ts';
+import { freePart, heldName, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
 import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
@@ -250,6 +250,7 @@ interface Slice {
   name: string;
   amount: Dec;
   is: 'free' | 'held' | 'way';
+  /** It can be paid to somebody by name, and nowhere else before the network's own coin is there. */ byName?: true;
   /** What may leave of it, where that is a cent less than it is worth: it is said, and nobody is promised that cent. */ leaves?: Dec;
   /** What could leave when its place was last read: nobody promises it now. */ was?: true;
   /** The whole sentence, where the name is shorter. */ words?: string;
@@ -273,6 +274,7 @@ function useSlices(): readonly Slice[] {
     holdings = useKnown(plug.holdings) ?? [],
     moves = useKnown(plug.money?.moves) ?? [],
     gaps = useKnown(plug.money?.gaps) ?? [],
+    byName = useByName(places.find((p) => p.where === 'wallet')),
     /** While a place or a price is missing there is no sum for the parts to come to. */ even =
       places.every((p) => p.aside || p.read !== 'unknown') && pricesRead(gaps),
     all: Slice[] = [];
@@ -288,12 +290,24 @@ function useSlices(): readonly Slice[] {
       ...(p.aside ? { aside: p.aside } : {}),
       to: p.where === 'trading' ? { k: 'shift', from: 'trading', to: 'wallet' } : { k: 'place', where: p.where },
     });
+    if (byName && p.where === 'wallet')
+      all.push({
+        id: 'wallet-by-name',
+        name: cmp(p.mayLeave, '0') > 0 ? 'Paid by name' : FREE.wallet,
+        amount: byName.part,
+        ...(byName.part === byName.amount ? {} : { leaves: byName.amount }),
+        is: 'free',
+        byName: true,
+        ...(p.aside ? { aside: p.aside } : {}),
+        words: `You can pay it to somebody by name. ${byName.needs}`,
+        to: { k: 'pay' },
+      });
   }
   for (const p of places)
-    for (const x of p.stuck)
+    for (const x of byName && p.where === 'wallet' ? byName.stuck : p.stuck)
       all.push({
         id: `${p.where}-${x.why}-${x.words}`,
-        name: heldName(p, x.why) ?? ALL[p.where],
+        name: heldName(byName && p.where === 'wallet' ? { mayLeave: byName.amount } : p, x.why) ?? ALL[p.where],
         amount: x.amount,
         is: 'held',
         ...(p.aside ? { aside: p.aside } : {}),
@@ -317,14 +331,20 @@ function useSlices(): readonly Slice[] {
   return all.filter((x) => toPixel(x.amount) >= CENT);
 }
 const SAYS = { held: 'held', way: 'coming' } as const,
-  says = ({ is, was, leaves }: Slice, brief: boolean): string =>
-    is !== 'free' ? SAYS[is] : `${leaves ? `${cash(leaves)} ` : ''}${was ? 'could' : 'can'} ${brief ? 'go' : 'leave'}`;
+  says = ({ is, was, leaves, byName }: Slice, brief: boolean): string =>
+    is !== 'free'
+      ? SAYS[is]
+      : byName
+        ? `${leaves ? `${cash(leaves)} ` : ''}${brief ? 'by name' : 'can be paid by name'}`
+        : `${leaves ? `${cash(leaves)} ` : ''}${was ? 'could' : 'can'} ${brief ? 'go' : 'leave'}`;
 /** The sum, and one bar of all of it: first what can leave now, then what is held and by what. */
 function Total(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
     a = useKnown(seenOf(plug).account),
     may = useAllLeaves(),
+    wallet = useKnown(plug.money?.places)?.find((p) => p.where === 'wallet' && !p.aside),
+    byName = useByName(wallet),
     gaps = useKnown(plug.money?.gaps) ?? [],
     unread = useUnread(),
     /** One calm line for all places that don't answer. What may leave one of them isn't said a second time. */ others = gaps.filter(
@@ -366,7 +386,11 @@ function Total(): JSX.Element {
               ? ' '
               : may
                 ? may.now
-                  ? `${cash(may.amount)} of it can leave now`
+                  ? byName
+                    ? cmp(may.amount, '0') > 0
+                      ? `${cash(may.amount)} can leave now, ${cash(byName.amount)} more by name`
+                      : `${cash(byName.amount)} of it can be paid by name now`
+                    : `${cash(may.amount)} of it can leave now`
                   : `${may.label}: ${cash(may.amount)}`
                 : a && !a.everything
                   ? 'The sum can’t be shown here yet.'

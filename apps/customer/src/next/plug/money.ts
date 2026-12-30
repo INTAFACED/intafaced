@@ -48,6 +48,8 @@ export interface StuckPart {
   amount: Dec;
   /** What would free it, one step before its own review: "Close it", "Cancel it". */
   free: { words: string; draft: Draft } | null;
+  /** Of a wallet: only the network's own coin is missing there. `dollars`: what of it is dollars, which can be paid by name without that coin (`base/by-name.ts`). */
+  lacks?: { coin: string; network: string; chainId: number; dollars: Dec };
 }
 /**
  * One place, in dollars and whole cents as they are written. `value` = `mayLeave` + the sum of `stuck`, and the places come to `account.everything`
@@ -345,8 +347,11 @@ export interface Day {
   soFar: Dec;
   won: number;
   lost: number;
-  /** Which market it came from: the part of `booked` that has one. `sold`: coins themselves were sold there that day. */
-  markets?: readonly { market: MarketId; booked: Dec; sold?: true }[];
+  /**
+   * Which market it came from: the part of `booked` that has one. `sold`: coins themselves were sold there that day. `bought`: when coins were last
+   * bought there that day for a fee. That fee is in `booked`, and in what a coin still held has gained as well.
+   */
+  markets?: readonly { market: MarketId; booked: Dec; sold?: true; bought?: Time }[];
 }
 
 // ---------------------------------------------------------------- what happened

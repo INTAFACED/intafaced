@@ -31,7 +31,18 @@ export type FollowCannot =
   | 'too_many_markets'
   | 'source_wrong';
 /** Why nobody is told for sure that it would have been a gain. */
-export type FollowUnsure = 'forced' | 'funding' | 'market_gone' | 'missing_trades' | 'no_price' | 'prices_end' | 'sub_accounts';
+export type FollowUnsure =
+  | 'forced'
+  | 'funding'
+  | 'market_gone'
+  | 'markets_left_out'
+  | 'own_margin'
+  | 'missing_trades'
+  | 'no_price'
+  | 'prices_end'
+  | 'their_money'
+  | 'sub_accounts'
+  | 'few_trades';
 export interface FollowRange {
   readonly least: Dec;
   readonly most: Dec;
@@ -44,7 +55,10 @@ export interface FollowTrader {
 export interface FollowAnswer {
   readonly from: Time;
   readonly until: Time;
-  /** `more` and `less` hold at the best and at the worst price alike. `unclear`: how late they are decides it, or one of `unsure`. `cannot`: nobody can say. */
+  /**
+   * `more`: a gain at the worst price too, and everything it rests on is known. Only then anything in the room may look like a gain. `less`: a loss at
+   * the best price too. `unclear`: neither of them. `cannot`: nobody can say.
+   */
   readonly verdict: 'more' | 'less' | 'unclear' | 'cannot';
   readonly cannot: FollowCannot | null;
   /** Never beside `more`. */
@@ -79,8 +93,9 @@ export interface FollowAnswer {
   readonly guessed: number;
   /** The part of their money they were ready to lose: "0.5". */
   readonly mostLoss: Dec;
-  readonly delays: readonly { readonly seconds: number; readonly between: FollowRange }[];
-  readonly starts: readonly { readonly from: Time; readonly left: Dec; readonly least: Dec }[];
+  /** `gain`: a sure one, as in `verdict`. */
+  readonly delays: readonly { readonly seconds: number; readonly between: FollowRange; readonly gain: boolean }[];
+  readonly starts: readonly { readonly from: Time; readonly left: Dec; readonly least: Dec; readonly gain: boolean }[];
   /** So few finished trades that it may just as well be luck. */
   readonly few: boolean;
   /** With this much nine of ten of the trades could have been copied. */
@@ -96,6 +111,8 @@ export interface FollowSoFar {
   readonly markets: number;
   readonly lastTradeAt: Time | null;
   readonly trader: FollowTrader;
+  /** Since when that counts: before `from` where too few of their trades are known. */
+  readonly madeSince: Time;
 }
 export type FollowState =
   | {

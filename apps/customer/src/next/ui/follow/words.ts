@@ -68,13 +68,15 @@ export const daysOf = ({ from, until }: Pick<FollowAnswer, 'from' | 'until'>): n
 /** A gain on a handful of trades is no news. That there are so few is, and it comes first. */
 export const isLuck = ({ few, money, between }: Pick<FollowAnswer, 'few' | 'money' | 'between'>): boolean =>
   few && between !== null && cmp(between.least, money) > 0;
-/** Green only where nobody has a doubt left. A loss is told as one, also on few trades. */
-export const toneFor = (a: Pick<FollowAnswer, 'few' | 'verdict'>): '' | 'up' | 'down' =>
-  a.verdict === 'more' && !a.few ? 'up' : a.verdict === 'less' ? 'down' : '';
-/** The same for one figure out of it. */
-export const toneIn = (a: Pick<FollowAnswer, 'few' | 'verdict'>, made: Dec): '' | 'up' | 'down' => {
+/** Green only where the service says that everything a gain rests on is known. A loss is told as one. */
+export const toneFor = (a: Pick<FollowAnswer, 'verdict'>): '' | 'up' | 'down' =>
+  a.verdict === 'more' ? 'up' : a.verdict === 'less' ? 'down' : '';
+/** The one question every figure, bar and line of an answer asks before it is green: is all of it a sure gain? */
+export const isGreen = (a: Pick<FollowAnswer, 'verdict'>): boolean => toneFor(a) === 'up';
+/** A figure out of it. `gain`: whether this one is a sure gain by itself. */
+export const toneIn = (a: Pick<FollowAnswer, 'verdict'>, made: Dec, gain = true): '' | 'up' | 'down' => {
   const tone = toneOf(made);
-  return tone === 'up' && toneFor(a) !== 'up' ? '' : tone;
+  return tone === 'up' && !(gain && isGreen(a)) ? '' : tone;
 };
 
 /** The first line in three pieces, so that both ends in it can be lit: "Your $1,000 would have become", "$1,014.03 to $1,067.26". */
@@ -102,17 +104,22 @@ const UNSURE: Readonly<Record<FollowUnsure, string>> = {
   no_price: 'for some orders no price of that moment is left',
   prices_end: 'the last prices are missing',
   sub_accounts: 'they trade with other accounts beside this one',
+  markets_left_out: 'a part of what they traded can’t be followed here',
+  own_margin: 'on some of their markets one position alone can be closed by force',
+  their_money: 'nobody knows how much money stood behind their trades',
+  few_trades: 'so few finished trades may just as well be luck',
 };
 /** Why nobody can be sure of it. What happened for certain has its own sentence. */
-const whyUnsure = ({ unsure, forcedAt }: FollowAnswer): string =>
-  unsure
-    .filter((one) => one !== 'forced' || forcedAt === null)
-    .map((one) => UNSURE[one])
-    .join(', and ');
+const whyUnsure = ({ unsure, forcedAt }: FollowAnswer, isSaid: (one: FollowUnsure) => boolean = () => false): string =>
+  listed(unsure.filter((one) => !isSaid(one) && (one !== 'forced' || forcedAt === null)).map((one) => UNSURE[one]));
+/** The two that weigh most, and how many more there are: all of them stand under "What nobody can know". */
+const listed = (all: readonly string[]): string =>
+  all.length > 2 ? `${all.slice(0, 2).join(', ')}, and for ${many(all.length - 2, 'more reason')}` : all.join(', and ');
 /** Whether it was worth it, in one sentence, with what the same money in Bitcoin did. */
 export function verdictWords(a: FollowAnswer): string {
   if (!a.between) return '';
-  const why = whyUnsure(a);
+  // Few trades are the headline already, or have their own sentence beside this one.
+  const why = whyUnsure(a, (one) => one === 'few_trades');
   if (isLuck(a))
     return `${a.orders ? many(a.orders.closed, 'finished trade') : 'So few trades'} may just as well be luck. By ${a.orders?.closed === 1 ? 'it' : 'them'} your ${dollars(a.money)} would have become ${rangeWords(a.between)}${why ? `, and not even that is sure: ${why}` : ''}.`;
   if (why) {
@@ -151,12 +158,15 @@ export function endedWords({ forcedAt, stoppedAt, mostLoss }: FollowAnswer): str
   return stoppedAt === null ? '' : `Your loss limit of ${percent(mostLoss)} ended it on ${shortDay(stoppedAt)}.`;
 }
 /** Why the two ends are apart. */
-export const apartWords = ({ delaySeconds }: Pick<FollowTerms, 'delaySeconds'>, { guessed }: Pick<FollowAnswer, 'guessed'>): string =>
+export const apartWords = (
+  { delaySeconds }: Pick<FollowTerms, 'delaySeconds'>,
+  { guessed, unsure }: Pick<FollowAnswer, 'guessed' | 'unsure'>,
+): string =>
   `${
     delaySeconds === 0
       ? 'At once means at the trader’s own price, and nobody gets a better one.'
       : 'The two ends are the best and the worst price that is known around each of your orders: of its minute in the last days, of its quarter of an hour or its whole hour before that.'
-  }${guessed ? ` They also count both sizes that ${many(guessed, 'position')} can have had: money came or left there, and nothing says when.` : ''}`;
+  }${guessed ? ` They also count both sizes that ${many(guessed, 'position')} can have had, because two amounts of money can have stood behind ${guessed === 1 ? 'it' : 'them'}.` : ''}${unsure.includes('funding') ? ' And the most that unknown hours can have cost or brought.' : ''}`;
 export const theirsWords = ({ made, onYourMoney }: FollowTrader): string =>
   made === null || onYourMoney === null
     ? 'What they made themselves isn’t in the exchange’s record.'
@@ -178,7 +188,7 @@ const TOOK: Readonly<Record<FollowStep, string>> = {
   later: 'the price moving before your order',
   gap: 'the gap between buyers and sellers',
   exchange_fee: 'the exchange’s fee, higher than theirs',
-  app_fee: 'INTAFACED’s fee',
+  app_fee: 'what INTAFACED’s fee changed',
 };
 /** Where it was a loss of theirs that you didn't share. A cost spares nobody anything, so it isn't here. */
 const SPARED: Readonly<Partial<Record<FollowStep, string>>> = {
@@ -275,8 +285,8 @@ export interface Fact {
   /** It speaks against believing the answer. */
   readonly heed?: boolean;
 }
-/** On how many of the days somebody would have ended above what they began with, at the worst price too. */
-export const wonOf = ({ starts, money }: FollowAnswer): number => starts.filter((one) => cmp(one.least, money) > 0).length;
+/** On how many of the days somebody would surely have ended above what they began with. */
+export const wonOf = ({ starts }: Pick<FollowAnswer, 'starts'>): number => starts.filter((one) => one.gain).length;
 export function factsOf(a: FollowAnswer): readonly Fact[] {
   if (!a.between) return [];
   const won = wonOf(a);
@@ -293,8 +303,8 @@ export function factsOf(a: FollowAnswer): readonly Fact[] {
       ? {
           name: 'Begun on another day',
           value: `${won} of ${a.starts.length}`,
-          more: `days surely ended above ${dollars(a.money)}${a.few && won > 0 ? ', by the same few trades' : ''}`,
-          heed: a.few || won * 2 < a.starts.length,
+          more: `days surely ended above ${dollars(a.money)}`,
+          heed: won * 2 < a.starts.length,
         }
       : { name: 'Begun on another day', value: 'Unknown', more: 'too few days to compare' },
     ...(a.fall
@@ -343,7 +353,8 @@ const STEP = (terms: Pick<FollowTerms, 'delaySeconds'>): Readonly<Record<FollowS
   later: terms.delaySeconds === 0 ? 'The price of the same moment' : `Being ${late(terms.delaySeconds)} later`,
   gap: 'Gap between buy and sell',
   exchange_fee: 'Exchange fee above theirs',
-  app_fee: 'INTAFACED’s fee',
+  /** Paid a little each time, so less was left to grow or to lose: this isn't the amount that was paid. */ app_fee:
+    'What INTAFACED’s fee changed',
 });
 export const STEPS: readonly FollowStep[] = ['not_followed', 'start', 'small', 'limits', 'later', 'gap', 'exchange_fee', 'app_fee'];
 /** From what they made, through all that comes off, to what you would have had, and Bitcoin beside it. */
@@ -358,7 +369,7 @@ export function wayOf(a: FollowAnswer, terms: Pick<FollowTerms, 'delaySeconds'>)
         from: '0',
         to: begins,
         says: signed(begins),
-        tone: toneOf(begins),
+        tone: toneIn(a, begins),
       },
     ];
   let at = begins;
@@ -373,7 +384,7 @@ export function wayOf(a: FollowAnswer, terms: Pick<FollowTerms, 'delaySeconds'>)
         from,
         to: at,
         says: signed(amount),
-        tone: toneOf(amount),
+        tone: toneIn(a, amount),
       });
     }
   const mine = gainOf(a.between, a.money);
@@ -388,7 +399,7 @@ export function wayOf(a: FollowAnswer, terms: Pick<FollowTerms, 'delaySeconds'>)
   });
   if (a.inBitcoin !== null) {
     const made = sub(a.inBitcoin, a.money);
-    rows.push({ key: 'bitcoin', name: 'Bitcoin instead', from: '0', to: made, says: dollars(made, true), tone: toneOf(made) });
+    rows.push({ key: 'bitcoin', name: 'Bitcoin instead', from: '0', to: made, says: dollars(made, true), tone: toneIn(a, made) });
   }
   return rows;
 }
@@ -461,7 +472,10 @@ export function knownOf(s: FollowSoFar, why: FollowCannot | null, now: number): 
     {
       name: 'They made themselves',
       value: made === null ? 'Unknown' : percent(made, { plus: true }),
-      more: onYourMoney === null ? 'the exchange’s record doesn’t say' : `${signed(onYourMoney)} on your money`,
+      more:
+        onYourMoney === null
+          ? 'the exchange’s record doesn’t say'
+          : `${signed(onYourMoney)} on your money${s.madeSince < s.from ? `, since ${day(s.madeSince)}` : ''}`,
     },
     {
       name: why === 'too_little_known' ? 'Their newest trades' : 'Trades still told of',

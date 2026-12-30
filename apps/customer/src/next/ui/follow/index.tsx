@@ -19,7 +19,7 @@ import {
   Examples,
   Facts,
   Failed,
-  Lines,
+  Fit,
   Looks,
   Paid,
   Quiet,
@@ -47,7 +47,10 @@ export function FollowRoom({ plug, door }: FollowProps): JSX.Element {
   );
 }
 
-/** While there is no answer, one about a made-up trader stands under it: the picture on a laptop, all of it on a very wide screen. Nobody waits for a surprise. */
+/**
+ * While somebody waits, an answer about a made-up trader stands under it: the picture on a laptop, all of it on a very wide screen. Nobody waits for a
+ * surprise. Never under an answer: beside "nobody can say" a gain of somebody who doesn't exist would be the only figure in sight.
+ */
 function Sample({ follow: f, part }: { follow: Follow; part: FollowPart }): JSX.Element | null {
   const look = known(useLive(part.example('holder'))),
     a = look?.state.is === 'ready' ? look.state.answer : null,
@@ -113,7 +116,7 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
           </>
         ) : null}
       </Pane>
-      {now && !whole && !f.begins ? <Sample follow={f} part={part} /> : null}
+      {now && s?.is === 'reading' && !f.begins ? <Sample follow={f} part={part} /> : null}
       {whole && now ? (
         <>
           <Pane className="fo-days">
@@ -150,17 +153,13 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
         {a ? (
           <Pane className="fo-unknown">
             <Title>What nobody can know</Title>
-            <div className="list">
-              <Lines of={a.unknown} />
-            </div>
+            <Fit of={a.unknown} />
           </Pane>
         ) : null}
         {a?.assumed.length ? (
           <Pane className="fo-given">
             <Title>What this rests on</Title>
-            <div className="list">
-              <Lines of={a.assumed} />
-            </div>
+            <Fit of={a.assumed} />
           </Pane>
         ) : null}
         <Quiet />

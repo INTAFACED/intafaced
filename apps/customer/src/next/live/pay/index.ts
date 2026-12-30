@@ -33,6 +33,7 @@ import { keccak256Text } from '../../../features/protocol/wallet/address';
 import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import { dateWords, timeWords } from '../../base/locale';
 import type { Dec, Known, Refused } from '../../plug';
 import type {
   AskDraft,
@@ -57,7 +58,6 @@ import { tellBetween, tellLinksAt } from './whose-payment';
 import {
   linksAt,
   numberOfLink,
-  ofUnits,
   wrongAnswer,
   wrongClaim,
   wrongEnd,
@@ -67,7 +67,7 @@ import {
   wrongWith,
   wrongWithLink,
 } from './may-sign';
-import { addressOfSecret, cameLink, forgetLink, makeSecret, signClaim, urlOf, type Secrets } from './link';
+import { addressOfSecret, cameLink, forgetLink, letLinkGo, makeSecret, signClaim, urlOf, type Secrets } from './link';
 import { AWAY, refusalOf } from './words';
 
 const PATH = 'people-pay';
@@ -75,7 +75,6 @@ const ASK_DAYS = 7;
 const OVERVIEW_MS = 12_000;
 /** A service that isn't there is asked again now and then. */
 const AWAY_MS = 60_000;
-const BALANCE_MS = 15_000;
 /** A review is of the moment: what is in the wallet changes. */
 const REVIEW_MS = 240_000;
 /** The same amount to the same person within this time is asked about, also when the first one is there for good. */
@@ -101,8 +100,8 @@ export interface PayDeps {
     retryMs?: number,
   ) => Store<Reading<T>>;
   readonly again: (...keys: string[]) => void;
-  /** What an address has of a token, in its smallest units. Null: nobody could say. */
-  readonly balance: (address: string, chainId: number, token: string) => Promise<bigint | null>;
+  /** Money of theirs arrived somewhere or left, so what shows the wallet reads it now and not at its next turn. */
+  readonly moved?: () => void;
   readonly secrets: Keeps<Secrets>;
   /** What was confirmed here and has no answer yet. */
   readonly waits: Keeps<readonly Waiting[]>;
@@ -187,7 +186,7 @@ export function createPay(deps: PayDeps): Pay {
       async (signal) => {
         const o = await call(overviewSchema, 'GET', '/v1/overview', undefined, signal);
         if (o.ok && userId.read() === user) {
-          tellBetween(user, o.data);
+          if (tellBetween(user, o.data)) deps.moved?.();
           settle(itemsOf(o.data, () => null));
         }
         return o;
@@ -388,31 +387,24 @@ export function createPay(deps: PayDeps): Pay {
   const people = live(whose, (get): Answer<readonly Payee[]> => map(overview(get), (o) => peopleOf(itemsOf(o, () => null))));
 
   // ---- what there is to pay with
-  const balances = perKey((key) => {
-    const [address, chainId, token] = key.split(' ') as [string, string, string];
-    return deps.read(
-      `next-people-pay-balance:${key}`,
-      async (): Promise<ApiResult<{ units: string }>> => {
-        const n = await deps.balance(address, Number(chainId), token).catch(() => null);
-        return n === null ? { ok: false, reason: 'unreachable', message: '' } : { ok: true, data: { units: String(n) } };
-      },
-      BALANCE_MS,
-    );
-  });
-  /** What is there and isn't signed away yet. */
+  /**
+   * What is there and isn't signed away yet, as the service says it of one block: two answers of two moments would take a payment off twice, or not at all.
+   * What was confirmed here and stands in no answer yet may be on its way, so it is taken off as well.
+   */
   const free = (get: Get): Dec | null => {
-    const o = overview(get),
-      address = get(deps.address);
-    if (!has(o) || address === null) return null;
-    const { chainId, token } = o.value.standing,
-      n = get(balances(`${address} ${chainId} ${token.toLowerCase()}`)).data;
-    if (!n) return null;
-    const left = sub(dec(ofUnits(BigInt(n.units)))!, dec(o.value.held) ?? ZERO);
+    const o = overview(get);
+    if (!has(o) || get(deps.address) === null) return null;
+    const there = dec(o.value.free ?? null);
+    if (there === null) return null;
+    const signed = new Set(itemsOf(o.value, () => null).flatMap((x) => (signedIn(x) ? [x.id] : []))),
+      out = waiting(get).filter((w) => !signed.has(w.id) && !['not there', 'never left'].includes(itemOfWaiting(get, w).state)),
+      left = out.reduce((sum, w) => sub(sum, dec(w.amount) ?? ZERO), there);
     return str(left < ZERO ? ZERO : left);
   };
   const now = live(whose, (get): Answer<PayNow> =>
     map(overview(get), ({ standing: s }) => ({
       most: free(get),
+      chainId: s.chainId,
       off: !get(deps.runs)
         ? AWAY
         : s.service === 'off'
@@ -527,19 +519,22 @@ export function createPay(deps: PayDeps): Pay {
     }),
   };
   const mapped = <T, R>(r: ApiResult<T>, f: (x: T) => R): ApiResult<R> => (r.ok ? { ok: true, data: f(r.data) } : r);
+  /** One form is one payment, however often it is reviewed. */
+  const idFor = (user: string, d: Exclude<PayDraft, { do: 'answer' }>): string =>
+    idOf(
+      user,
+      d.opened,
+      d.do,
+      d.amount,
+      d.note ?? '',
+      ...(d.do === 'link' ? [d.days] : [d.to.handle.toLowerCase()]),
+      ...(d.do === 'repeat' ? [d.every, d.times] : []),
+    );
   /** Makes it. Nothing leaves for it before it is signed. */
   async function make(user: string, d: PayDraft, saw: string | undefined): Promise<ApiResult<Made>> {
     if (d.do === 'answer')
       return mapped(await post(paymentToSignSchema, `/v1/payments/${d.item}/words`, saw ? { sawChange: saw } : {}), made.payment);
-    const id = idOf(
-        user,
-        d.opened,
-        d.do,
-        d.amount,
-        d.note ?? '',
-        ...(d.do === 'link' ? [d.days] : [d.to.handle.toLowerCase()]),
-        ...(d.do === 'repeat' ? [d.every, d.times] : []),
-      ),
+    const id = idFor(user, d),
       base = { id, amount: d.amount, note: d.note ?? '' };
     if (d.do === 'link') {
       const kept = valueOf(deps.secrets.read())?.[id];
@@ -567,7 +562,53 @@ export function createPay(deps: PayDeps): Pay {
     const all = (valueOf(deps.made.read()) ?? []).filter((x) => x.id !== one.id && x.ends > Date.now());
     deps.made.set([...all, one]);
   };
+  /** By the id of what it would send: the reviews that stand in front of somebody, those that are being made, the holds, and those that are being dropped. */
+  const shown = new Set<string>(),
+    making = new Map<string, Promise<unknown>>(),
+    holding = new Map<string, Promise<unknown>>(),
+    leaving = new Map<string, Promise<unknown>>();
+  const during = async <T>(all: Map<string, Promise<unknown>>, id: string, what: Promise<T>): Promise<T> => {
+    all.set(id, what);
+    try {
+      return await what;
+    } finally {
+      if (all.get(id) === what) all.delete(id);
+    }
+  };
   async function review(d: PayDraft): Promise<PayReviewed | Refused> {
+    const user = userId.read();
+    if (user === null || d.do === 'answer') return reviewOf(d);
+    const id = idFor(user, d);
+    shown.add(id);
+    // It was left a moment ago and is dropped just now. Made anew before that is over, it would go with the old one.
+    await leaving.get(id);
+    return during(making, id, reviewOf(d));
+  }
+  /**
+   * They went back without confirming it. Nobody signed it, so the service drops it, and no other device of theirs takes it for one that may still go out.
+   * What may have been signed stays: a hold that isn't over, one without an answer, and whatever was made elsewhere or asked for by somebody else.
+   */
+  function leave(d: PayDraft): void {
+    const user = userId.read();
+    if (user === null || d.do === 'answer') return;
+    const id = idFor(user, d);
+    if (!shown.delete(id)) return;
+    const drops = async (): Promise<void> => {
+      await making.get(id)?.catch(() => undefined);
+      await holding.get(id)?.catch(() => undefined);
+      if (shown.has(id) || userId.read() !== user) return;
+      lookInBrowser();
+      if (waitingFor(id)) return;
+      const r = await post(outcomeSchema, `/v1/reviews/${id}/leave`);
+      if (r.ok) again();
+    };
+    void during(
+      leaving,
+      id,
+      drops().catch(() => undefined),
+    );
+  }
+  async function reviewOf(d: PayDraft): Promise<PayReviewed | Refused> {
     const user = userId.read(),
       address = deps.address.read(),
       stands = valueOf(standing.read());
@@ -674,6 +715,7 @@ export function createPay(deps: PayDeps): Pay {
       // By now it is kept with its signature, or it was turned down.
       if (pressing.delete(r.id) && userId.read() === s.user) keepMade({ id: r.id, ends: r.ends });
     });
+    void during(holding, r.id, s.going).catch(() => undefined);
     return s.going;
   }
   async function go(r: PayReviewed, s: Sealed, agreed: readonly string[]): Promise<PayOutcome> {
@@ -967,7 +1009,13 @@ export function createPay(deps: PayDeps): Pay {
       const gone = one.failure.code === 'personal_pay.not_found';
       return {
         is: 'known',
-        value: { item: null, from: null, words: gone ? 'This link isn’t there. Ask whoever sent it for a new one.' : AWAY, can: false },
+        value: {
+          item: null,
+          from: null,
+          words: gone ? 'This link isn’t there. Ask whoever sent it for a new one.' : AWAY,
+          can: false,
+          ...(gone ? { over: true as const } : {}),
+        },
         at: 0,
       };
     }
@@ -979,6 +1027,7 @@ export function createPay(deps: PayDeps): Pay {
         from: payee(l.from),
         words: l.from.me ? 'This is your own link.' : cameWords(l),
         can: l.can.includes('collect') && claim !== null,
+        ...(isOver(l) ? { over: true as const } : {}),
       },
       at: one.at,
     };
@@ -1034,6 +1083,7 @@ export function createPay(deps: PayDeps): Pay {
     find: lookUp,
     look,
     review,
+    leave,
     send,
     again: tryAgain,
     ask,
@@ -1041,15 +1091,24 @@ export function createPay(deps: PayDeps): Pay {
     came,
     collect: () => (collecting ??= collectNow().finally(() => (collecting = null))),
     forget: forgetLink,
+    shown: letLinkGo,
   };
 }
+/** Nothing is left to do with it for whoever opened it: it is their own, they have its money, or nobody can collect it any more. */
+const isOver = (l: Link): boolean =>
+  l.from.me || isBack(l) || l.state === 'collected' || (l.state === 'leaving' && (l.arrived || !l.collectedBy?.me));
+/** "at 18:24" today, "on 30 Dec" later. */
+const whenOf = (at: number): string =>
+  new Date(at).toDateString() === new Date().toDateString()
+    ? `at ${timeWords(at, { hour: '2-digit', minute: '2-digit' })}`
+    : `on ${dateWords(at, { day: 'numeric', month: 'short' })}`;
 /** Why a link that came can't be collected now. Null: it can, or the service hasn't said why not. */
 const cameWords = (l: Link): string | null =>
   l.state === 'open'
     ? null
     : l.collectedBy?.me && !isBack(l)
-      ? l.state === 'collected'
-        ? 'You collected it. It is in your wallet.'
+      ? l.state === 'collected' || (l.state === 'leaving' && l.arrived)
+        ? `You collected it${l.collectedAt ? ` ${whenOf(Date.parse(l.collectedAt))}` : ''}. It is in your wallet.`
         : 'It is on its way to your wallet.'
       : l.state === 'sending'
         ? 'It isn’t ready yet. This page says so once it is.'

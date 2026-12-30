@@ -1,8 +1,11 @@
 /** What the service says of orders from a wallet, as the screens know it. */
 import type { DeskView, OrderView, PlanView, WalletView } from '@intafaced/onchain-desk-contract';
+import { endsWithHome, takenBy } from '@intafaced/onchain-desk-contract/signed';
+import { NETWORK } from '@intafaced/onchain-desk-contract';
+import { parseUnits } from 'viem';
 import { add, compare, dec, ratio, roundScaled, str, ZERO } from '../../../data/decimal';
 import type { Dec } from '../../plug';
-import type { Permit, Sum, WalletOrder, WalletState } from '../../plug/from-wallet';
+import type { Permit, Put, Sum, WalletOrder, WalletState } from '../../plug/from-wallet';
 import { COUNTING, ofOrderNote, ofPlanNote } from './notes';
 
 /** The app calls a coin by its own name: wrapped ETH is the ETH that a wallet can trade with. */
@@ -10,6 +13,7 @@ export const coinOf = (symbol: string): string => (symbol === 'WETH' ? 'ETH' : s
 export const DOLLARS = 'USDC';
 export const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 export const tokenAt = (desk: DeskView, address: string) => desk.tokens.find((t) => same(t.address, address)) ?? null;
+const tokenKnown = (address: string) => NETWORK.tokens.find((t) => same(t.address, address));
 export const tokenOf = (desk: DeskView, coin: string) => desk.tokens.find((t) => coinOf(t.symbol) === coin) ?? null;
 /** The coins that trade against dollars there. */
 export const coinsOf = (desk: DeskView): string[] =>
@@ -42,14 +46,14 @@ const ORDER: Record<OrderView['state'], WalletState> = {
 };
 const CALLED_BACK =
   'It was called back, but somebody who had it already could still trade it until its time is over. Until then its money counts as needed. Make certain that it can’t trade, and that ends too.';
-const TAKES_BACK = 'It can’t trade any more, but for a few minutes the network can still take that back.';
+export const TAKES_BACK = 'It can’t trade any more, but for a few minutes the network can still take that back.';
 /**
  * Whether the network can't take it back any more. A service that doesn't say so yet leaves an end open, for as long as the order could have lasted and
  * some minutes more: nobody reads "stopped" about one that still trades.
  */
-const SETTLES_MS = 20 * 60_000;
+export const FINAL_MS = 20 * 60_000;
 const settled = (x: OrderView | PlanView, ends: number, now: number): boolean =>
-  'settled' in x && typeof x.settled === 'boolean' ? x.settled : now > ends + SETTLES_MS;
+  'settled' in x && typeof x.settled === 'boolean' ? x.settled : now > ends + FINAL_MS;
 /** `v`: the wallet it leaves from, to say what keeps it from trading. */
 export function ofOrder(desk: DeskView, o: OrderView, now: number, v: WalletView | null = null): WalletOrder {
   const buys = tokenAt(desk, o.sellToken)?.symbol === DOLLARS,
@@ -82,6 +86,7 @@ export function ofOrder(desk: DeskView, o: OrderView, now: number, v: WalletView
           ? 'Its time is over. In a few minutes it is certain that it didn’t trade.'
           : says.words,
     ...(state === 'waits' && says.stuck ? { stuck: says.stuck } : {}),
+    ...(may && o.state === 'refused' ? { turnedDown: true as const } : {}),
     got: o.fill ? named(desk, o.buyToken, o.fill.bought) : null,
     may: may ? ['rule out'] : state === 'waits' ? ['stop'] : [],
     stopping: may ? 'transaction' : 'signature',
@@ -170,7 +175,22 @@ const RANK = (x: WalletOrder): number =>
           ? 3
           : 2;
 export const itemsOf = (desk: DeskView, w: WalletView, now: number): WalletOrder[] =>
-  sorted([...w.orders.map((o) => ofOrder(desk, o, now, w)), ...w.plans.map((p) => ofPlan(desk, p, now, w))]);
+  sorted([
+    ...w.orders.map((o) => ({
+      ...ofOrder(desk, o, now, w),
+      ...(o.state === 'stored' || o.state === 'open' ? raiseOf(w, o.sellToken, 'orders') : {}),
+    })),
+    ...w.plans.map((p) => ({ ...ofPlan(desk, p, now, w), ...(p.state === 'active' ? raiseOf(w, p.sellToken, 'plans') : {}) })),
+  ]);
+/** Only where the service says that it's too little, and its figure is what the orders on this page come to. */
+function raiseOf(w: WalletView, token: string, of: 'orders' | 'plans'): Pick<WalletOrder, 'raise'> {
+  const b = w.late ? undefined : w.balances.find((x) => same(x.token, token)),
+    coin = tokenKnown(token),
+    all = takenBy(w, token, of);
+  if (!b || !coin || all === null || (of === 'orders' ? b.orderApproval : b.planApproval) !== 'low') return {};
+  const [now, needs] = of === 'orders' ? [b.allowedForOrders, b.neededForOrders] : [b.allowedForPlans, b.neededForPlans];
+  return parseUnits(needs, coin.decimals) === all && parseUnits(now, coin.decimals) < all ? { raise: { now, to: needs } } : {};
+}
 export const sorted = (all: readonly WalletOrder[]): WalletOrder[] =>
   [...all].sort((a, b) => RANK(a) - RANK(b) || (b.at ?? b.ends) - (a.at ?? a.ends));
 
@@ -190,5 +210,15 @@ export function permitsOf(desk: DeskView, w: WalletView): Permit[] {
     );
   });
 }
-export const asideOf = (desk: DeskView, w: WalletView): Sum[] =>
-  w.balances.flatMap((b) => (b.home === 'free' && compare(dec(b.free) ?? ZERO, ZERO) > 0 ? [named(desk, b.token, b.free)] : []));
+/** What can come home, and by the service's own rule what ends with it. The check before it is signed goes by the same one. */
+export const asideOf = (desk: DeskView, w: WalletView): Put[] =>
+  w.balances.flatMap((b) => {
+    if (b.home !== 'free' || compare(dec(b.free) ?? ZERO, ZERO) <= 0) return [];
+    const coin = tokenAt(desk, b.token),
+      ends = coin
+        ? w.plans
+            .filter((p) => same(p.sellToken, b.token) && endsWithHome(p, parseUnits(b.allowedFromAccount, coin.decimals)))
+            .map((p) => p.id)
+        : [];
+    return [{ ...named(desk, b.token, b.free), ...(ends.length ? { ends } : {}) }];
+  });

@@ -158,11 +158,11 @@ export class Network {
   /** What a wallet has, and at which block. */
   async purse(of: Address): Promise<{ readonly has: bigint; readonly block: bigint }> {
     const block = await this.client.getBlockNumber({ cacheTime: 0 });
-    const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of], blockNumber: block } as const;
-    return { has: await this.client.readContract(asked), block };
+    return { has: await this.balance(of, block), block };
   }
-  balance(of: Address): Promise<bigint> {
-    return this.client.readContract({ address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of] });
+  balance(of: Address, block?: bigint): Promise<bigint> {
+    const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of] } as const;
+    return this.client.readContract(block === undefined ? asked : { ...asked, blockNumber: block });
   }
 
   /** Who used the number of a signed payment up, and how. `null`: nobody. */

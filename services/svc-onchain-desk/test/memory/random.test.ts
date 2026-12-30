@@ -346,8 +346,11 @@ class Run {
     }
     if (at < 0.89) {
       await desk.settle();
+      const view = await desk.view(WALLET);
+      const raise = view.late ? undefined : r.one(desk.raises(view));
+      if (raise && r.next() < 0.5) return void (await this.nowOrLate([raise], 'allows it again'));
       const draft = await answer(desk.approvals(WALLET));
-      if (typeof draft !== 'string') await this.nowOrLate(draft.steps, 'sets the approval');
+      if (typeof draft !== 'string') await this.nowOrLate(draft.steps, 'takes away what nothing needs');
       return;
     }
     if (at < 0.905) {

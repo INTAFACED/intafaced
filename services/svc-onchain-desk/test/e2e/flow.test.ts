@@ -21,9 +21,9 @@ describe('a swap', () => {
       sellAmount: '500',
       slippageBps: 50,
     });
-    // 500 USDC at 2000 is 0.25 WETH, less CoW's 0.02%, our 0.10% and 5 cents for the network.
+    // 500 USDC at 2000 is 0.25 WETH, less CoW's 0.02%, our 0.02% and 5 cents for the network.
     expect(quote.marketValue).toBe('0.25');
-    expect(Number(quote.expected)).toBeCloseTo(0.25 * 0.9988 - 0.000025, 6);
+    expect(Number(quote.expected)).toBeCloseTo(0.25 * 0.9996 - 0.000025, 6);
     expect(quote.belowMarketBps).toBeGreaterThan(0);
     expect(quote.belowMarketBps).toBeLessThan(20);
 
@@ -128,7 +128,7 @@ describe('a repeated order', () => {
     const end = `/v1/wallets/${c.address}/acting/end`;
     expect(await w.call('POST', end, {}, theirs)).toMatchObject({ status: 403, body: { code: 'onchain_desk.wallet_not_yours' } });
 
-    const { steps, tidy } = (await w.call('POST', end, {}, mine)).body;
+    const { steps, tidy } = await w.ok('POST', end, {});
     expect([steps.length, tidy.length]).toEqual([1, 1]);
     await c.do(steps);
     const off = await w.until('the wallet to be off', async () => {

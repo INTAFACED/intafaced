@@ -4,7 +4,16 @@ import { fileURLToPath } from 'node:url';
 import { sleep } from '@intafaced/contracts/sleep';
 import { hexOf } from '@intafaced/feature-kit';
 import { freePort, pretendFrontDoor } from '@intafaced/feature-test-kit';
-import type { CowOrderWire, OrderTerms, OrderView, PlanView, Step, TypedData, WalletView } from '@intafaced/onchain-desk-contract';
+import {
+  NETWORK,
+  type CowOrderWire,
+  type OrderTerms,
+  type OrderView,
+  type PlanView,
+  type Step,
+  type TypedData,
+  type WalletView,
+} from '@intafaced/onchain-desk-contract';
 import postgres from 'postgres';
 import { createWalletClient, http, parseAbi, parseEther, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -13,15 +22,15 @@ import { ACCOUNTS_ABI } from '../../src/cow/abi.js';
 import type { StopPoint } from '../../src/stop-point.js';
 import { ownDatabase } from './database.js';
 import { FakeCow } from './fake-cow.js';
-import { LocalChain, localAccount, LOOK_MS, USDC, WETH } from './local-chain.js';
+import { LocalChain, LOOK_MS, USDC, WETH } from './local-chain.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const TRANSFER = parseAbi(['event Transfer(address indexed from, address indexed to, uint256 value)']);
 const WETH_TRANSFER = parseAbi(['event Transfer(address indexed src, address indexed dst, uint256 wad)']);
 
 /** TEST values. The real ones are the owner's. */
-export const FEE_BPS = 10;
-export const FEE_RECIPIENT = localAccount(7).address;
+export const FEE_BPS = NETWORK.fee.mostBps;
+export const FEE_RECIPIENT = NETWORK.fee.recipient;
 export const MAX_OFF_MARKET_BPS = 500;
 export const usdc = (whole: number): bigint => BigInt(Math.round(whole * 1e6));
 export const eth = (whole: number): bigint => parseEther(String(whole));
@@ -301,6 +310,14 @@ export class World {
     const until = await this.chain.client.getBlockNumber();
     await this.chain.client.mine({ blocks: 15 });
     await this.until('everything to be counted', async () => BigInt((await this.ok('GET', '/v1/desk')).countedTo) >= until + 12n);
+  }
+
+  /** Does `work` while the server goes on answering but counts no block: it waits for the row that every count starts with. */
+  async whileNothingIsCounted(work: () => Promise<void>): Promise<void> {
+    await this.sql.begin(async (tx) => {
+      await tx`SELECT 1 FROM scan_cursor FOR UPDATE`;
+      await work();
+    });
   }
 
   /**

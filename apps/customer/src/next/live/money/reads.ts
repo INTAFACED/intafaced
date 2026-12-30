@@ -19,6 +19,7 @@ import {
   networkLabel,
   type VenueDepositRoute,
 } from '../../../features/protocol/plain';
+import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { ANY_COINS } from '../../base/total';
 import type { Coin, Network, Spending } from './have';
@@ -178,6 +179,12 @@ function balancesOn(user: string, address: string, chainId: number, via: string,
   kept.set(key, made);
   return made;
 }
+
+/** Reads the wallet now and not at its next turn: something in it has just moved. */
+export const askWallet = (): void => {
+  const user = userId.read();
+  if (user !== null) reloadVenueReads(...[...kept.keys()].filter((key) => key.startsWith(`next-wallet:${user}:`)));
+};
 
 const same = (a: string | null, b: string | null | undefined) => a !== null && a.toLowerCase() === b?.toLowerCase();
 

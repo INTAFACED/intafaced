@@ -125,6 +125,8 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
     coming = useComing(),
     most = useKnown(pay.now)?.most ?? null,
     ready = !!r && awake && !missing && !before.length && lack === null;
+  // Gone back without a hold, by whatever way: nothing of it stays anywhere.
+  useOn([JSON.stringify(draft), pay], () => () => pay.leave(draft));
   // What was missing is there now: the refusal of a moment ago is over.
   useOn([lack === null], () => {
     if (lack === null && no) look.again();

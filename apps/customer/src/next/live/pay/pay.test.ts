@@ -33,7 +33,7 @@ import { read, type Reading } from '../services';
 import { derive, type Store } from '../store';
 import { createPay, idOf, type PayDeps, type Waiting } from './index';
 import { itemsOf, peopleOf } from './items';
-import { cameLink, forgetLink, linkUrl, readLink, watchPayLinks } from './link';
+import { cameLink, forgetLink, letLinkGo, linkUrl, readLink, watchPayLinks } from './link';
 
 const ME = '0x1111111111111111111111111111111111111111',
   SIG = `0x${'11'.repeat(65)}`,
@@ -82,6 +82,7 @@ function stand(
     one = box<ApiResult<Outcome> | null>(null),
     /** The link this page was opened with, as the service reads it. */
     came = box<LinkOpened | null>(null),
+    moved = vi.fn(),
     secrets = keptOf<Readonly<Record<string, `0x${string}`>>>({});
   const usual = ({ path, body }: Call): ApiResult<unknown> => {
     if (path === '/v1/sends')
@@ -121,7 +122,6 @@ function stand(
     read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) =>
       (key.startsWith('next-people-pay-one:') ? reads?.(key, load, everyMs) : undefined) ??
       (derive((get) => {
-        if (key.startsWith('next-people-pay-balance')) return { data: { units: '100000000' }, failure: null, at: 1 };
         if (key.startsWith('next-people-pay-one:sam')) {
           const now = get(one);
           return { data: now?.ok ? now.data : null, failure: now && !now.ok ? now : null, at: Date.now() };
@@ -130,14 +130,14 @@ function stand(
         return { data, failure: null, at: 1 };
       }) as Store<Reading<T>>),
     again: () => undefined,
-    balance: async () => 100_000_000n,
+    moved,
     secrets,
     waits,
     made,
     runs,
     wait: async () => undefined,
   };
-  return { pay: createPay(deps), calls, user, list, sign, secrets, waits, made, runs, one, came };
+  return { pay: createPay(deps), calls, user, list, sign, secrets, waits, made, runs, one, came, moved };
 }
 const draftTo = { handle: 'nina', was: null, lastPaid: null };
 const draft = (more: Partial<Extract<PayDraft, { do: 'pay' }>> = {}): PayDraft => ({
@@ -316,6 +316,121 @@ describe('paying somebody', () => {
       expect(signs(after)).toHaveLength(other ? 1 : 2);
       expect(after.sign).not.toHaveBeenCalled();
     }
+  });
+
+  /** Nothing in here takes time, so after this many turns whatever was going to happen has. */
+  const settled = async (): Promise<void> => {
+    for (let i = 0; i < 100; i++) await Promise.resolve();
+  };
+  const left = (s: ReturnType<typeof stand>) => s.calls.filter((c) => c.path.endsWith('/leave')).map((c) => c.path.split('/')[3]);
+  // Catches: "it may still go out" on every other device for an hour, about a payment that somebody only looked at.
+  it('drops what was only looked at, also when they went back before it was read, and makes it anew when they come again', async () => {
+    let letGo: () => void = () => undefined;
+    const slow = new Promise<void>((go) => (letGo = go)),
+      s = stand((c) =>
+        c.path.endsWith('/leave')
+          ? slow.then((): ApiResult<unknown> => ({ ok: true, data: { ...outcomes.never_came, id: c.path.split('/')[3]! } }))
+          : null,
+      ),
+      r = await reviewed(s);
+    s.pay.leave(draft());
+    await vi.waitFor(() => expect(left(s)).toEqual([r.id]));
+    // Back in the form and on again: it waits until the old one is dropped, or the new one would go with it.
+    const anew = s.pay.review(draft());
+    await Promise.resolve();
+    expect(s.calls.filter((c) => c.path === '/v1/sends')).toHaveLength(1);
+    letGo();
+    expect(await anew).toMatchObject({ id: r.id });
+    expect(s.calls.filter((c) => c.path === '/v1/sends')).toHaveLength(2);
+    // Gone before there was an answer.
+    s.pay.leave(draft());
+    const early = s.pay.review(draft({ amount: '3' }));
+    s.pay.leave(draft({ amount: '3' }));
+    const other = await early;
+    await vi.waitFor(() => expect(left(s)).toEqual([r.id, r.id, (other as PayReviewed).id]));
+    // Left twice is once, and what nobody reviewed here is nobody's to drop.
+    s.pay.leave(draft());
+    s.pay.leave(draft({ amount: '9' }));
+    await settled();
+    expect(left(s)).toHaveLength(3);
+    expect(s.sign).not.toHaveBeenCalled();
+  });
+  // Catches: a payment that was signed, dropped by the page that closes after the hold, so that no list knows of what is on its way.
+  it('never drops what may have been signed, nor what somebody else asked for or another device made', async () => {
+    for (const answer of ['taken', 'lost'] as const) {
+      let signs_: (x: SignResult) => void = () => undefined;
+      const s = stand((c) => (answer === 'lost' && (c.path.endsWith('/sign') || c.path.startsWith('/v1/outcomes/')) ? LOST : null)),
+        r = await reviewed(s);
+      s.sign.mockImplementationOnce(() => new Promise((go) => (signs_ = go)));
+      const sent = s.pay.send(r, []);
+      await vi.waitFor(() => expect(s.sign).toHaveBeenCalled());
+      // In the middle of the hold.
+      s.pay.leave(draft());
+      await settled();
+      expect(left(s)).toEqual([]);
+      signs_({ status: 'signed', signature: SIG });
+      expect((await sent).result).toBe(answer === 'lost' ? 'unanswered' : 'accepted');
+      await settled();
+      expect(left(s)).toEqual([]);
+      expect(known(s.waits.read())).toMatchObject([{ id: r.id }]);
+    }
+    const s = stand(undefined, { ...emptyOverview, sent: [payment(1, 'to_sign')] });
+    await s.pay.review({ do: 'answer', item: payment(1, 'to_sign').id });
+    s.pay.leave({ do: 'answer', item: payment(1, 'to_sign').id });
+    await settled();
+    expect(left(s)).toEqual([]);
+  });
+  it('drops it when the wallet was asked and they said no, and went back', async () => {
+    const s = stand(),
+      r = await reviewed(s);
+    s.sign.mockResolvedValueOnce({ status: 'rejected' } as SignResult);
+    expect((await s.pay.send(r, [])).result).toBe('refused');
+    s.pay.leave(draft());
+    await vi.waitFor(() => expect(left(s)).toEqual([r.id]));
+  });
+
+  // Catches: a payment taken off twice, or not at all, because the wallet and what is signed away were read at two moments (#20440).
+  it('has one figure for what can be paid with, and takes off what was confirmed a moment ago', async () => {
+    const s = stand((c) => (c.path.endsWith('/sign') || c.path.startsWith('/v1/outcomes/') ? LOST : null)),
+      most = () => known(s.pay.now.read()).most;
+    s.list.set({ ...emptyOverview, held: '3', free: '97' });
+    expect(most()).toBe('97');
+    // and where those dollars lie: on another network nobody is paid by name (#20463)
+    expect(known(s.pay.now.read()).chainId).toBe(emptyOverview.standing.chainId);
+    s.list.set({ ...emptyOverview, held: '0', free: null });
+    expect(most()).toBeNull();
+    s.list.set({ ...emptyOverview, held: '0', free: '100' });
+    const r = await reviewed(s);
+    expect(r.have).toEqual({ before: '100', after: '80' });
+    // Only looked at: all of it is there.
+    expect(most()).toBe('100');
+    await s.pay.send(r, []);
+    // Confirmed, and the service hasn't said anything of it yet.
+    expect(most()).toBe('80');
+    s.list.set({ ...emptyOverview, held: '20', free: '80', sent: [payment(1, 'sending', { id: r.id, amount: '20' })] });
+    expect(most()).toBe('80');
+    // It hasn't got it, so the money is there, and trying again is the same payment.
+    s.list.set({ ...emptyOverview, held: '0', free: '100' });
+    s.waits.set(known(s.waits.read()).map((w) => ({ ...w, sentAt: w.sentAt - 60_000 })));
+    s.one.set({ ok: true, data: outcomes.unsigned });
+    expect(most()).toBe('100');
+  });
+
+  // Catches: "Stopping" for minutes without a word of how long that is, and a promise of a time where the network stood still.
+  it('says how long stopping usually takes on this network, and nothing where nobody can say', () => {
+    const stops = (settlesIn: number | null | undefined) =>
+      itemsOf(
+        { ...emptyOverview, repeats: [repeats[2]!, repeats[1]!], standing: { ...emptyOverview.standing, settlesIn } },
+        () => null,
+      ).map((x) => [x.state, x.settles]);
+    const both = (settles?: number) =>
+      expect.arrayContaining([
+        ['stopping', settles],
+        ['runs', undefined],
+      ]);
+    expect(stops(320)).toEqual(both(6));
+    expect(stops(12)).toEqual(both(1));
+    for (const unknown of [null, undefined, -5, 90_000]) expect(stops(unknown)).toEqual(both());
   });
 
   // Catches: 5 to Nina twice, because the answer got lost and the person started afresh, here or on another device of theirs.
@@ -929,6 +1044,16 @@ describe('paying somebody', () => {
     ]);
   });
 
+  // Catches: a limit that only time lifts, with words that send somebody to wait for something else, or for a day instead of a minute (#20467).
+  it.each([
+    ['personal_pay.asked_often', 'You asked the same person too often in one day. You can ask them again tomorrow.'],
+    ['personal_pay.lookups_used_up', 'You looked up many names just now. Try again in a minute.'],
+  ])('says when it works again after %s', async (code, words) => {
+    const s = stand((c) => (c.path === '/v1/asks' ? { ok: false, reason: 'error', message: '', code } : null)),
+      nina = { handle: 'nina', was: null, lastPaid: null };
+    expect(await s.pay.ask({ from: [{ who: nina, amount: '20' }], total: '20', opened: 1 })).toEqual({ result: 'refused', code, words });
+  });
+
   it('counts out what is signed away already', async () => {
     // 100 in the wallet, 60 on their way
     const s = stand(undefined, overview);
@@ -1209,6 +1334,61 @@ describe('a link', () => {
       forgetLink();
       stop();
     }
+  });
+  // Catches: "it is on its way to your wallet" for good, about money that has long been there.
+  it('that was used says who has it and since when, and that nothing is left to do', () => {
+    const stop = open('sam').stop,
+      sam = { handle: 'sam', handleThen: null, me: true },
+      s = stand(),
+      came = (some: Partial<Link>) => {
+        s.came.set({ link: { ...linkForMe, can: [], ...some }, claim: null });
+        return known(s.pay.came.read())!;
+      },
+      mine = { goes: 'to_collector', collectedBy: sam } as const,
+      today = new Date(NOW - 60_000),
+      time = today.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    try {
+      // On its way it stays open, because it can still fail.
+      expect(came({ state: 'leaving', ...mine })).toMatchObject({ words: 'It is on its way to your wallet.', can: false });
+      expect(came({ state: 'leaving', ...mine }).over).toBeUndefined();
+      for (const state of ['leaving', 'collected'] as const) {
+        expect(came({ state, arrived: true, ...mine, collectedAt: today.toISOString() })).toMatchObject({
+          words: `You collected it at ${time}. It is in your wallet.`,
+          over: true,
+        });
+        expect(came({ state, arrived: true, ...mine }).words).toBe('You collected it. It is in your wallet.');
+      }
+      expect(came({ state: 'collected', arrived: true, ...mine, collectedAt: new Date(NOW - 3 * 86_400_000).toISOString() }).words).toMatch(
+        /^You collected it on .*\d+.*\. It is in your wallet\.$/,
+      );
+      expect(came({ state: 'collected', arrived: true })).toMatchObject({ words: expect.stringContaining('somebody has it'), over: true });
+      expect(came({ state: 'returned' }).over).toBe(true);
+      for (const some of [{ state: 'open', can: ['collect'] }, { state: 'sending' }, { state: 'unclear' }] as const)
+        expect(came(some as Partial<Link>).over).toBeUndefined();
+    } finally {
+      forgetLink();
+      stop();
+    }
+  });
+  // Catches: Home with the same dialog at every page load, from any room, until somebody closes it.
+  it('that was used stays for the page that showed it, and the next one opens without it', () => {
+    const { stop } = open('sam');
+    expect(left()).toContain('ab'.repeat(8));
+    letLinkGo();
+    expect(cameLink.read()?.secret).toBe(secret);
+    expect(left()).not.toContain('ab'.repeat(8));
+    stop();
+    // A page load.
+    forgetLink();
+    const next = watchPayLinks(box<string | null | undefined>('sam'));
+    expect(cameLink.read()).toBeNull();
+    next();
+    // Opened again on purpose, it is there again.
+    const again = open('sam');
+    expect(cameLink.read()?.secret).toBe(secret);
+    expect(left()).toContain('ab'.repeat(8));
+    again.stop();
+    forgetLink();
   });
   it('leaves the address at once, and its secret goes to nobody', async () => {
     history.replaceState(null, '', new URL(linkUrl(location.origin, linkForMe.code, secret)).pathname + `#pay=${linkForMe.code}.${secret}`);

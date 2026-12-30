@@ -20,6 +20,7 @@ import type {
   Who,
 } from '../../plug';
 import type { Move, Place } from '../../plug/money';
+import type { PayNow } from '../../plug/pay';
 import type { Paid } from '../../plug/rest';
 import type { Untold } from '../trades-of';
 
@@ -41,6 +42,8 @@ export interface ToldReads {
   moves: Live<readonly Move[]>;
   places: Live<readonly Place[]>;
   mayLeave: Live<Dec>;
+  /** What can be paid to somebody by name. Not there: nobody can be paid that way here. */
+  payable?: Live<PayNow>;
   markets: Live<readonly Market[]>;
   quote(market: MarketId): Live<Quote>;
   preview: Plug['preview'];

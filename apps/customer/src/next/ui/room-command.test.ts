@@ -7,7 +7,7 @@ import { FIRST } from '../base/recorded.ts';
 import type { Account, Live, Market, Plug, Position } from '../plug.ts';
 import type { CopyNow, CopyPart } from '../plug/copy.ts';
 import type { Money, MoneyPreview, Somebody } from '../plug/money.ts';
-import { understood } from './glass/asked.tsx';
+import { asked, understood } from './glass/asked.tsx';
 import { createRoomCommand } from './room-command.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -382,3 +382,43 @@ it.each([false, true])('a trade can reach sign-in and wallet setup without guess
     c.close();
   }
 });
+
+// Catches: "eth orders down" answered with Ethereum's price, so that nobody read what the line still needs (#20451).
+it.each([false, true])(
+  'a line that moves waiting orders says what is wrong with it, and never the price of its coin (phone: %s)',
+  (phone) => {
+    const none = 'No ETH orders are waiting.',
+      asset = { id: 'ETH', symbol: 'ETH', name: 'Ethereum', group: 'crypto', main: 'ETH-PERP', future: 'ETH-PERP', about: null, own: true },
+      { c, plug } = boxOf('person', phone, {
+        markets: live([
+          partial<Market>({ id: 'ETH-PERP', base: 'ETH', name: 'Ethereum', kind: 'perp', open: true, priceStep: () => '0.1' }),
+        ]),
+        preview: () => ({ problems: [{ field: 'market', weight: 'stops', words: none }] }) as never,
+        daily: {
+          alerts: { ...live({ list: [] }), ways: live([]) },
+          lists: live([]),
+          inbox: live({ unread: 0, list: [] }),
+          find: () => [],
+          asset: () => live(asset),
+          assets: live([asset]),
+          board: live({ groups: [], rows: { ETH: { day: '0.02', counts: true } } }),
+        } as never,
+      }),
+      answers = (line: string) => {
+        c.type(line);
+        const { rows } = c.read();
+        return [asked(plug, line, understood(rows), rows[0])?.title ?? null, rows[0]?.off ?? null];
+      };
+    for (const [line, wrong] of [
+      ['eth bids down +10', 'Two directions in one line. Which one?'],
+      ['eth bids down 10 20', 'Two steps in one line. Which one?'],
+      ['eth orders down', 'By how much?'],
+      ['move my eth orders up', 'By how much?'],
+      ['eth orders down 10', none],
+    ] as const)
+      expect(answers(line), line).toEqual([null, wrong]);
+    // A question about the coin, or about those orders, stays one.
+    for (const line of ['is eth down', 'how are eth orders down']) expect(answers(line)[0], line).toBe('Ethereum is up 2.00% in 24 hours');
+    c.close();
+  },
+);

@@ -107,6 +107,8 @@ export const linkOf = (what: 'protect', of: Choice): string => link(what, `${of.
 export const linkBad = (what: 'key lost' | 'key taken', account = ''): string => link(what, account);
 /** For the friends and the heir, once it is set up: they see that it is the right wallet, and keep the address for the person's bad day. */
 export const linkHelp = (account: string): string => link('helped', account);
+/** What the old phone opens: the main key that the new one has just made. */
+export const linkHandOver = (key: string): string => link('hand over', key);
 export const addressIn = (id: string | undefined): string | null => (/^0x[0-9a-fA-F]{40}$/.test(id ?? '') ? id! : null);
 /** What they chose on the Mac, for the phone. Anything else than what we offer is what we propose. */
 export function choiceOf(id: string | undefined, first: Choice, daily: readonly Dec[], many: readonly number[]): Choice {

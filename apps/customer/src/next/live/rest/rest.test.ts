@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Account, Change, Event, Known, Live, Market, Order, Past, Plug, Position, Quote, Trade, Who } from '../../plug';
 import type { Move, Place } from '../../plug/money';
+import type { PayNow } from '../../plug/pay';
 import { cell, type Cell } from '../cell';
 import { movedOf, type Landing } from '../money/moved';
 import { movesOf } from '../money/moves';
@@ -194,6 +195,27 @@ describe('questions about the own account', () => {
     reads.places.set(known([]));
     reads.mayLeave.set(known('0'));
     expect(told(why)).toMatchObject({ title: '$0.00 can leave now', lines: [{ words: 'Can leave now', amount: '0' }] });
+  });
+
+  // Catches: "$0.00 can leave now", held by the network's fee, over dollars that can be paid to somebody by name right away (#20463).
+  it('says what can be paid by name where the wallet has dollars and none of the network’s own coin', () => {
+    const { reads } = world();
+    const lacks = { coin: 'ETH', network: 'TEST net', chainId: 5, dollars: '300' };
+    const part = { id: 'gas', words: 'TEST', market: null, amount: '360', free: null, lacks };
+    const stuck = [{ why: 'other', words: 'Waiting for the network’s fee', amount: '360', until: null, parts: [part] }] as const;
+    reads.mayLeave.set(known('0'));
+    reads.places.set(known([partial<Place>({ where: 'wallet', name: 'Your wallet', read: 'known', at: NOW, mayLeave: '0', stuck })]));
+    const payable = cell<PayNow>(known({ most: '300', off: null, links: true, chainId: 5 }));
+    const { told } = answersFrom({ ...reads, payable }, () => whole);
+    expect(told('Why can’t I withdraw?')).toMatchObject({
+      title: '$300.00 can be paid by name now',
+      lines: [
+        { words: 'To pay somebody by name', amount: '300' },
+        { words: 'Waiting for the network’s fee', amount: '60' },
+      ],
+    });
+    payable.set({ is: 'loading' });
+    expect(told('Why can’t I withdraw?')).toMatchObject({ title: '$0.00 can leave now', lines: [{ amount: '360' }] });
   });
 
   // Catches: "BTC long, still open −$3.00" told as of now while nobody can read whether it is.

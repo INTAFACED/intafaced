@@ -21,6 +21,7 @@ import {
   subAccountTransferAssetOf,
 } from '@intafaced/venue-contracts';
 import { isExplicitDevOrTest } from '@intafaced/config';
+import { strategySwitch as switchOf, type Decision } from '../../venue/by-itself.js';
 import { assertPlaceEligible } from '../../spot/place-eligibility.js';
 import { agentAddressFor, agentKeyFor } from '../../venue/agent-key.js';
 import { mayStillLand } from '../../venue/may-still-land.js';
@@ -990,13 +991,26 @@ export class LiveRuns {
         );
       throw error;
     }
-    return this.send(principal, r, order, signature);
+    const isOn = async () => states.includes((await this.run(r.userId, r.runId)).state);
+    const decision = order.reduceOnly ? undefined : await this.deps.door.byItself.decide(r.userId, switchOf(r), isOn);
+    if (decision !== null) return this.send(principal, r, order, { signature, decision });
+    await this.deps.door.abandon(principal, order.actionKey);
+    await this.deps.store.setOrderState(r.userId, r.runId, order.seq, 'refused');
+    return fail('quant.run_not_running', `run ${r.runId} was stopped before this order left; nothing was sent`, 409);
   }
 
-  private async send(principal: Principal, r: LiveRunRecord, order: LiveOrderRecord, signature: VenueSignature): Promise<LiveOrderRecord> {
+  /** `decision`: of an opening that is signed for the first time. */
+  private async send(
+    principal: Principal,
+    r: LiveRunRecord,
+    order: LiveOrderRecord,
+    { signature, decision }: { readonly signature: VenueSignature; readonly decision?: Decision },
+  ): Promise<LiveOrderRecord> {
     let outcome;
     try {
-      outcome = (await this.deps.door.submit(principal, order.actionKey, signature, { liveRun: true })).outcome;
+      outcome = (
+        await this.deps.door.submit(principal, order.actionKey, signature, { liveRun: true, ...(decision && { sentBy: decision }) })
+      ).outcome;
     } catch (error) {
       if (error instanceof VenueRefusalError && error.refusal.code === 'venue_down') {
         await this.deps.store.setOrderState(r.userId, r.runId, order.seq, 'unknown');
@@ -1027,7 +1041,7 @@ export class LiveRuns {
       if (state === 'refused') fail('quant.order_rejected', `the venue refused the order under sequence ${o.seq}`, 422);
       return { ...o, state };
     }
-    return this.send(principal, r, o, signature);
+    return this.send(principal, r, o, { signature });
   }
 
   private named(error: unknown): unknown {
@@ -1148,6 +1162,7 @@ export class LiveRuns {
           stoppedAt: this.deps.now(),
           stopSeq: seq,
         });
+        await this.deps.door.byItself.off(r.userId, switchOf(r));
         if (moved.moved)
           await this.log(moved.run, 'stopped', `Stopped by you: ${n} open order${n === 1 ? '' : 's'} cancelled; the position is kept.`);
         return this.view(moved.run, null, await this.isTest());
@@ -1199,31 +1214,41 @@ export class LiveRuns {
         else await this.stop(principal, runId, { seq: 1 });
         now = await this.run(userId, runId);
       }
+      // Also for one that is over: an earlier press may have ended before this was written.
+      if (stops) await this.deps.door.byItself.off(userId, switchOf(r));
     } catch (error) {
       isCertain = false;
       this.unsaid(runId, error);
     }
     const isOver = !STOPPABLE.includes(now.state) && now.state !== 'signing';
-    let open: RunNow['open'] = null;
-    let isClosing = false;
+    let wantsFlat = false;
+    if (isSignals && now.state === 'stopped') {
+      try {
+        // Written down before anything is read: whatever is open, or fills later, is closed also when nobody can say now what that is.
+        if (stops?.closes) await signals.store.wantFlat(now, true);
+        wantsFlat = (await signals.store.terms(now))?.wantsFlat === true;
+      } catch (error) {
+        isCertain = false;
+        this.unsaid(runId, error);
+      }
+    }
     // Asked before what is open: whatever has its answer by then is seen there.
     const isOnItsWay = isOver && (await this.isOnItsWay(now));
+    let open: RunNow['open'] = null;
     try {
       open = signals ? await signals.holds(now) : null;
-      if (isSignals && now.state === 'stopped') {
-        if (stops?.closes && open && open.length > 0) await signals.store.wantFlat(now, true);
-        isClosing = (await signals.store.terms(now))?.wantsFlat === true;
-      }
     } catch (error) {
-      open = null;
       this.unsaid(runId, error);
     }
+    const isClosing = wantsFlat && (isOnItsWay || open === null || open.length > 0);
     return { runId, name: r.strategyName, state: now.state, trades: !isOver || isOnItsWay, isOnItsWay, isCertain, isClosing, open };
   }
 
   /** Whether an opening of a run that is over had left before that, and may still fill. What can't be read may. */
   async isOnItsWay({ userId, runId }: Pick<LiveRunRecord, 'userId' | 'runId'>): Promise<boolean> {
     try {
+      const signed = await this.deps.door.byItself.left(userId);
+      if (signed.some(({ sender, id }) => sender === 'strategy' && id === runId)) return true;
       const left = (await this.deps.store.orders(userId, runId)).filter((one) => !one.reduceOnly && one.state === 'unknown');
       const may = await Promise.all(left.map((one) => mayStillLand(this.deps.door, userId, one.actionKey)));
       return may.includes(true);

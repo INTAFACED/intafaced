@@ -17,6 +17,7 @@ import type { z } from 'zod';
 import { chartValue } from '../../../shared/chart-value';
 import { dec, ratio, roundScaled, str, times } from '../../../data/decimal';
 import { utcDay } from '../../../shared/time';
+import { tradePercent } from '../trade-percent';
 import { apart, numbersOf } from './numbers';
 import { failedAs } from './said';
 import type {
@@ -168,8 +169,17 @@ const tradeOf = (one: TestReply['trades'][number]): LabTrade => ({
   entry: fig(one.openPrice),
   exit: fig(one.closePrice),
   net: fig(one.net),
+  percent: tradePercent(fig(one.net), fig(one.size), fig(one.openPrice)),
   ended: ENDED[one.exit],
 });
+/**
+ * A trade whose money ran out comes as one that ended at its stop, and only a check of the lab says on which day it was. After it hardly anything is left
+ * to trade with, so it is the last stop of that day.
+ */
+function brokeIn(t: TestReply): number | null {
+  const on = /\d{4}-\d\d-\d\d/.exec(t.trust?.checks.find((one) => one.name === 'money_ran_out')?.says ?? '')?.[0];
+  return on ? (t.trades.filter((one) => one.exit === 'stop' && utcDay(one.closedAt) === on).at(-1)?.n ?? null) : null;
+}
 /** What the coin's own percent makes of the money, to the cent. A half goes up, as the service's own cents do. */
 export function heldOf(start: string, coinPercent: string): string {
   const share = ratio(dec(coinPercent)!, HUNDRED)!;
@@ -178,7 +188,8 @@ export function heldOf(start: string, coinPercent: string): string {
 function resultOf(t: TestReply): LabResult | null {
   if (!t.money) return null;
   const m = Object.fromEntries(Object.entries(t.money).map(([k, v]) => [k, typeof v === 'string' ? fig(v) : v])) as typeof t.money;
-  const row = t.loss?.seen.longestLosingRow,
+  const broke = brokeIn(t),
+    row = t.loss?.seen.longestLosingRow,
     line = (of: (p: TestReply['curve'][number]) => string | undefined): LabPoint[] =>
       t.curve.flatMap((p) => {
         const v = of(p);
@@ -217,7 +228,7 @@ function resultOf(t: TestReply): LabResult | null {
     line: line((p) => p.money),
     // A line to look at. Its end is written from the service's own figure.
     hold: hold.length > 1 ? hold : null,
-    list: t.trades.map(tradeOf),
+    list: t.trades.map((one) => (one.n === broke ? { ...tradeOf(one), ended: 'broke' } : tradeOf(one))),
   };
 }
 /** What a person wrote for it, every letter. */
@@ -226,7 +237,7 @@ export const textOf = ({ from, text }: Pick<StrategyReply, 'from' | 'text'>): st
 export const isPretend = (data: CandleSource): boolean => data.network === 'pretend';
 export function testOf(
   t: TestReply,
-  of: Pick<StrategyReply, 'strategy' | 'readBack' | 'from' | 'text'>,
+  of: Pick<StrategyReply, 'strategy' | 'readBack' | 'from' | 'text' | 'notNamed'>,
   coin: string,
   /** What the idea was when somebody first said it in these words. */ first: StrategyReply | null,
 ): LabTest {
@@ -253,6 +264,16 @@ export function testOf(
       slips: t.costs.slippageBps,
       lateMs: t.costs.delayMs,
     },
+    asRun:
+      coin === of.strategy.coin
+        ? {
+            stop: of.strategy.stopPercent,
+            target: of.strategy.takeProfitPercent ?? null,
+            // An answer that doesn't say what was named is taken as one that named nothing.
+            open: (of.notNamed ?? ['interval', 'size']).map((one) => (one === 'interval' ? 'candle' : 'size')),
+            each: t.loss?.oneTrade ? fig(t.loss.oneTrade.usd) : null,
+          }
+        : null,
     madeUp: isPretend(t.data),
     notAPromise: t.notAPromise,
     state: t.state === 'running' ? { is: 'running' } : result ? { is: 'done', result } : { is: 'failed', ...failedAs(t.failure?.code) },

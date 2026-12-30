@@ -24,12 +24,17 @@ export interface ProtectedAccounts {
   readonly places: () => Promise<ProtectedAccountPlace[]>;
   readonly warnings: ProtectedAccountWarnings;
   readonly use: ReturnType<typeof protectedAccountUse>;
+  /** They opened it. Only on a practice network is anything done about that. */
+  readonly opened?: (userId: string) => void;
 }
 
-export function createProtectedAccountRouter({ places, warnings, use }: ProtectedAccounts) {
+export function createProtectedAccountRouter({ places, warnings, use, opened }: ProtectedAccounts) {
   return router({
     where: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_WHERE, async () => ({ places: await places() })),
-    followed: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED, ({ ctx }) => warnings.followed(ctx.principal.userId)),
+    followed: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED, ({ ctx }) => {
+      opened?.(ctx.principal.userId);
+      return warnings.followed(ctx.principal.userId);
+    }),
     follow: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_FOLLOW, async ({ ctx, input }) => {
       await warnings.follow(ctx.principal.userId, input.chainId, getAddress(input.account));
       return warnings.followed(ctx.principal.userId);

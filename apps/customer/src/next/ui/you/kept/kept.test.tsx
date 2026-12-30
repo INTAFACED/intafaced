@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import type { Account, Asked, Offer, Protected, Request } from '../../../plug/protected.ts';
 import type { Plug } from '../../../plug.ts';
+import type { Money, MoneyDraft, MoneyReviewed, Move, Way } from '../../../plug/money.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { KeptSheet, KeptTrouble } from './index.tsx';
+import { SendIn } from './send-in.tsx';
 import { visitAt } from '../../../places.ts';
 import { pageAt } from '../../columns/trail.ts';
 import { endsOf, linkHelp, linkTo, proposed, requestOf } from './ends.ts';
@@ -29,10 +31,14 @@ afterEach(async () => {
 });
 const account = (more: Partial<Account> = {}): Account =>
   partial<Account>({
+    address: '0xacc',
+    owner: '0xold',
+    name: null,
     now: 0,
     key: null,
     inside: '1000',
     canTake: '500',
+    byMainKey: { today: '500', aDay: '500' },
     coins: [],
     guardians: friends,
     need: 3,
@@ -42,14 +48,15 @@ const account = (more: Partial<Account> = {}): Account =>
     waiting: [],
     ...more,
   });
+const some = (...all: Account[]) => is<readonly Account[]>(all);
 const show = async (
   part: Partial<Protected>,
-  what: 'protect' | 'key lost' | 'key taken' | 'kept money' | 'helped' | 'trouble',
+  what: 'protect' | 'key lost' | 'key taken' | 'kept money' | 'helped' | 'hand over' | 'trouble',
   go = vi.fn(),
   id?: string,
 ): Promise<string> => {
   const plug = partial<Plug>({
-    protected: partial<Protected>({ here: is(true), offer: is(partial<Offer>({ waits })), key: is(null), mine: is(null), ...part }),
+    protected: partial<Protected>({ here: is(true), offer: is(partial<Offer>({ waits })), key: is(null), mine: is([]), ...part }),
   });
   await act(async () =>
     root.render(
@@ -63,32 +70,44 @@ const show = async (
 
 // Catches: a screen that lets somebody believe a stolen main key is only worth a day's limit.
 it('says at once what a stolen main key can take, and by when', async () => {
-  const said = await show({ account: is(account()) }, 'key taken');
+  const said = await show({ accounts: some(account()) }, 'key taken');
   expect(said).toContain('$500');
   expect(said).toContain('3 days');
   expect(said).toContain('everything can leave');
   expect(endsOf({ dollarsADay: '500', friends: 5, ...proposed(5) }, waits).find((one) => one.id === 'taken')?.all).toBe(waits.slow);
 });
+// Catches: somebody who learns here that a stolen key is stopped in minutes, or a real network that says its days are shorter than for real.
+it('says that the waits are shorter than for real, and only where they are', async () => {
+  const money = { accounts: some(account()) },
+    short = { ...waits, slow: 60 };
+  expect(await show(money, 'kept money')).not.toContain('Shorter than for real');
+  expect(await show({ ...money, offer: is(partial<Offer>({ waits: short })) }, 'kept money')).toContain('every wait here is minutes');
+});
+// Catches: "$0 a day can leave" on the day the limit was used up, or when no everyday wallet is named, although the main key pays the next day.
+it('says what leaves every day, also when nothing more can today', async () => {
+  const said = await show({ accounts: some(account({ canTake: '0', byMainKey: { today: '0', aDay: '500' } })) }, 'key taken');
+  expect(said).toContain('$0can leave today, and $500 every day after');
+});
 it('hands nothing in before enough friends have signed, and shows the letters until then', async () => {
   const asked = (many: number) => () => is(partial<Asked>({ letters: 'ABCDEFGHJKLM', signed: friends.slice(0, many) }));
-  expect(await show({ account: is(account()), mine: is(request), asked: asked(2) }, 'key lost')).toContain('ABCDEFGHJKLM');
+  expect(await show({ accounts: some(account()), mine: is([request]), asked: asked(2) }, 'key lost')).toContain('ABCDEFGHJKLM');
   expect(document.body.textContent).not.toContain('Hand it in');
-  expect(await show({ account: is(account()), mine: is(request), asked: asked(3) }, 'key lost')).toContain('Hand it in now.');
+  expect(await show({ accounts: some(account()), mine: is([request]), asked: asked(3) }, 'key lost')).toContain('Hand it in now.');
 });
 // Catches: somebody who has just got their account back reading "none of your friends has signed", as at the start of the bad day.
 it.each(['key lost', 'key taken'] as const)('goes on to the money once the new key has the account (%s)', async (what) => {
   const go = vi.fn(),
     next = { key: '0xnew', by: 'guardians' as const, from: 5, until: 99, overrules: false },
-    held = { mine: is(request), asked: () => is(partial<Asked>({ letters: '', signed: [] })) };
-  await show({ ...held, account: is(account({ key: 'next', now: 6, next })) }, what, go);
+    held = { mine: is([request]), asked: () => is(partial<Asked>({ letters: '', signed: [] })) };
+  await show({ ...held, accounts: some(account({ key: 'next', now: 6, next })) }, what, go);
   expect(go).not.toHaveBeenCalled();
-  await show({ ...held, account: is(account({ key: 'main' })) }, what, go);
-  expect(go).toHaveBeenCalledWith({ do: 'kept money' });
+  await show({ ...held, accounts: some(account({ key: 'main' })) }, what, go);
+  expect(go).toHaveBeenCalledWith({ do: 'kept money', id: '0xacc' });
 });
 // Catches: a payment above the limit that nobody can ever make, because after its wait there is nothing to press.
 it('offers what waited once its time has come, and only on the main key', async () => {
   const one = { id: '0x1', deed: { what: 'unknown' as const }, from: 100, until: 900 },
-    say = (now: number, key: 'main' | null) => show({ account: is(account({ now, key, waiting: [one] })) }, 'kept money');
+    say = (now: number, key: 'main' | null) => show({ accounts: some(account({ now, key, waiting: [one] })) }, 'kept money');
   expect(await say(50, 'main')).not.toContain('do it now');
   expect(await say(100, null)).not.toContain('do it now');
   expect(await say(100, 'main')).toContain('It was me, do it now');
@@ -98,7 +117,7 @@ it('still has the friends somebody typed when the page starts anew', async () =>
   const keep = vi.fn(),
     key = is({ address: '0xkey', copied: false, made: 0 }),
     draft = is({ aDay: '200', guardians: friends.slice(0, 2), heir: null });
-  const said = await show({ account: is(null), key, draft, keep }, 'protect');
+  const said = await show({ accounts: is([]), key, draft, keep }, 'protect');
   expect(said).toContain('Friend 1');
   expect(said).toContain('2 so far');
   expect(keep).not.toHaveBeenCalled();
@@ -107,12 +126,12 @@ it('still has the friends somebody typed when the page starts anew', async () =>
 });
 // Catches: an inherited account that says a thief gets $0 today, while the wallet that is open here is itself the key to all of it.
 it('says what the wallet can take that owns an account itself', async () => {
-  const said = await show({ account: is(account({ key: 'wallet', everyday: null, canTake: '0' })) }, 'kept money');
+  const said = await show({ accounts: some(account({ key: 'wallet', everyday: null, canTake: '0' })) }, 'kept money');
   expect(said).not.toContain('could take $0');
   expect(said).toContain('all of it after 3 days');
 });
 it('shows nothing of it where it is switched off', async () => {
-  expect(await show({ here: is(false), account: is(account()) }, 'trouble')).toBe('');
+  expect(await show({ here: is(false), accounts: some(account()) }, 'trouble')).toBe('');
 });
 // The contract refuses any other: as many as overrule the key, and the rest too few to come first.
 it('proposes only numbers the contract takes', () => {
@@ -138,6 +157,29 @@ it('opens a friend’s page only from a link that is whole', () => {
   expect(pageAt(visitAt(new URL(linkTo(whole))))).toEqual({ k: 'account', act: { do: 'help friend', id: of } });
 });
 
+// Catches: a link from a stranger that hands the whole account to their key as if it were one's own new phone.
+it('warns before the account goes to another key, and hands over only where the main key is', async () => {
+  const to = `0x${'d'.repeat(40)}`,
+    say = (key: 'main' | null, more: Partial<Account> = {}) =>
+      show({ accounts: some(account({ key, everyday: null, heir: null, ...more })) }, 'hand over', vi.fn(), to);
+  expect(await say(null)).not.toContain('It is my new phone');
+  const said = await say('main');
+  expect(said).toContain('gets everything');
+  expect(said).toContain('It is my new phone');
+  expect(await say('main', { waiting: [{ id: '0x1', deed: { what: 'main key', to }, from: 9, until: 99 }] })).not.toContain(
+    'It is my new phone',
+  );
+});
+it('lets the new phone take over what the old one handed to it, and no other', async () => {
+  const next = { key: '0xNEW', by: 'main key' as const, from: 0, until: 99, overrules: false },
+    say = (address: string) =>
+      show(
+        { accounts: some(account({ key: 'next', next, everyday: null, heir: null })), key: is({ address, copied: false, made: 0 }) },
+        'kept money',
+      );
+  expect(await say('0xnew')).toContain('Take it over here');
+  expect(await say('0xother')).not.toContain('Take it over here');
+});
 describe('whom one helps', () => {
   const address = `0x${'e'.repeat(40)}`,
     friend = (more: Partial<Account>, as: { guardian: boolean; heir: boolean }) =>
@@ -167,15 +209,171 @@ describe('whom one helps', () => {
     // Another friend, who may know that they are only on a long journey.
     expect(await say(150, false, 200)).toContain('The heir of Nora asked for the account');
   });
+  // Catches: a friend who opens the link that is meant for somebody else, says it is theirs, and hears nothing.
+  it('says to a friend that the page of the bad day isn’t for them', async () => {
+    const said = await show({ accounts: is([]), helps: friend({}, { guardian: true, heir: false }) }, 'key lost', vi.fn(), address);
+    expect(said).toContain('This is the account of Nora, whom you help');
+  });
   it('goes on to the money once the heir has it', async () => {
     const go = vi.fn();
-    await show(
-      { account: is(null), helps: friend({ heir: { ...heir, opens: 1 }, now: 2 }, { guardian: false, heir: true }) },
-      'helped',
-      go,
-    );
+    await show({ accounts: is([]), helps: friend({ heir: { ...heir, opens: 1 }, now: 2 }, { guardian: false, heir: true }) }, 'helped', go);
     expect(go).not.toHaveBeenCalled();
-    await show({ account: is(account({ address, key: 'wallet' })), helps: is([]) }, 'helped', go);
-    expect(go).toHaveBeenCalledWith({ do: 'kept money' });
+    await show({ accounts: some(account({ address, key: 'wallet' })), helps: is([]) }, 'helped', go);
+    expect(go).toHaveBeenCalledWith({ do: 'kept money', id: address });
+  });
+});
+
+describe('several accounts', () => {
+  const [mine, hers] = [`0x${'a'.repeat(40)}`, `0x${'b'.repeat(40)}`],
+    all = (more: Partial<Account> = {}) =>
+      some(account({ address: mine, inside: '1000' }), account({ address: hers, name: 'Nora', inside: '4500', ...more }));
+  // Catches: a page that shows one account and gives its orders to another, or a link that opens the wrong one.
+  it('opens the one that is named and shows which it is', async () => {
+    const said = await show({ accounts: all() }, 'kept money', vi.fn(), hers);
+    expect(document.querySelector('.k-now h1')?.textContent).toBe('$4,500');
+    expect(document.querySelector('.k-which .on')?.textContent).toContain('Nora');
+    expect(said).toContain('$1,000');
+    await act(async () => document.querySelector<HTMLButtonElement>('.k-which button')!.click());
+    expect(document.querySelector('.k-now h1')?.textContent).toBe('$1,000');
+  });
+  it('never answers for one it doesn’t know with another one', async () => {
+    const said = await show({ accounts: all() }, 'key lost', vi.fn(), `0x${'c'.repeat(40)}`);
+    expect(said).toContain('the account your link names');
+    expect(said).not.toContain('friends have to sign');
+  });
+  // Catches: a second account that waits to be taken over, or that somebody is taking, behind the first one's quiet page.
+  it('says beside the first one that something waits at the other', async () => {
+    const waiting = [{ id: '0x1', deed: { what: 'unknown' as const }, from: 9, until: 99 }];
+    await show({ accounts: all({ waiting }) }, 'kept money');
+    expect(document.querySelector('.k-which')?.textContent).toContain('something waits');
+  });
+  // Catches: somebody who brings back one account and leaves the other one to whoever has the same key.
+  it('says on the bad day which other accounts that key holds', async () => {
+    expect(await show({ accounts: all() }, 'key taken', vi.fn(), mine)).toContain('That key holds Nora too');
+    expect(await show({ accounts: all({ owner: '0xher' }) }, 'key taken', vi.fn(), mine)).not.toContain('That key holds');
+  });
+  it('hands over every account the old phone holds', async () => {
+    await show({ accounts: all({ key: 'main', heir: null }) }, 'hand over', vi.fn(), `0x${'d'.repeat(40)}`);
+    expect(document.querySelectorAll('.k-part')).toHaveLength(1);
+    await show(
+      {
+        accounts: some(
+          account({ address: mine, key: 'main', heir: null }),
+          account({ address: hers, name: 'Nora', key: 'main', heir: null }),
+        ),
+      },
+      'hand over',
+      vi.fn(),
+      `0x${'d'.repeat(40)}`,
+    );
+    expect(document.querySelectorAll('.k-part')).toHaveLength(2);
+  });
+});
+
+describe('friends by name', () => {
+  const key = is({ address: '0xkey', copied: false, made: 0 }),
+    offer = is(partial<Offer>({ waits, byName: true, assets: [], dollar: 'USDC' })),
+    ana = { address: `0x${'a'.repeat(40)}`, name: '@ana' },
+    typeName = async (text: string): Promise<string> => {
+      const field = document.querySelector<HTMLInputElement>('.k-add input')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => document.querySelector<HTMLButtonElement>('.k-add button')!.click());
+      return document.querySelector('.k-friends')?.textContent ?? '';
+    };
+  it('adds the one a name leads to, with the address beside it, and each once', async () => {
+    const find = vi.fn(async () => ({ who: ana, odd: null }));
+    await show({ accounts: is([]), key, offer, find, draft: is(null), keep: vi.fn() }, 'protect');
+    const said = await typeName('@ana');
+    expect(find).toHaveBeenCalledWith('@ana');
+    expect(said).toContain('@ana0xaaaa…aaaa');
+    expect(await typeName('ana')).toContain('stands here already');
+    expect(document.querySelectorAll('.k-friends .k-off')).toHaveLength(1);
+  });
+  // Catches: a name that somebody else has now, taken for the friend it was.
+  it('adds nobody under a name that is odd before the person said yes', async () => {
+    const find = async () => ({ who: ana, odd: 'It belongs to somebody else.' });
+    await show({ accounts: is([]), key, offer, find, draft: is(null), keep: vi.fn() }, 'protect');
+    expect(await typeName('ana')).toContain('It belongs to somebody else.');
+    expect(document.querySelectorAll('.k-off')).toHaveLength(0);
+    await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Add @ana')!.click());
+    expect(document.querySelectorAll('.k-off')).toHaveLength(1);
+  });
+});
+
+describe('dollars from the wallet into the account', () => {
+  const way = partial<Way>({ id: 'out', from: 'wallet', to: 'somebody', asset: 'USDC', most: '900', network: 'Base Sepolia', off: null }),
+    offer = partial<Offer>({ waits, dollar: 'USDC' }),
+    mine = (more: Partial<Account> = {}) => account({ address: `0x${'9'.repeat(36)}acc1`, network: 'Base Sepolia', key: 'main', ...more }),
+    reviewed = (network: string) =>
+      Object.assign({} as MoneyReviewed, {
+        preview: partial<MoneyReviewed['preview']>({ arrives: '250', way: { ...way, network } }),
+        must: [
+          { must: 'last four', words: 'Type its last four characters.' },
+          { must: 'accept', id: 'contract', words: 'This address is a contract.' },
+          { must: 'accept', id: 'terms', words: 'I am not in a region without this service.' },
+        ],
+      });
+  const open = async (of: Account, network = 'Base Sepolia') => {
+    const review = vi.fn<(draft: MoneyDraft) => Promise<MoneyReviewed>>(async () => reviewed(network)),
+      send = vi.fn<Money['send']>(async () => ({ result: 'accepted', move: 'm1' })),
+      money = partial<Money>({ ways: is([way]), review, send, move: () => is(partial<Move>({ state: 'arrived' })) }),
+      plug = partial<Plug>({
+        money,
+        protected: partial<Protected>({ here: is(true), offer: is(offer), key: is(null), mine: is([]), accounts: some(of) }),
+      });
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <SendIn account={of} offer={offer} phone={false} />
+        </HouseIs.Provider>,
+      ),
+    );
+    return { review, send };
+  };
+  const type = async (text: string) => {
+    const field = document.querySelector<HTMLInputElement>('input.k-field')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  const press = () => act(async () => document.querySelector<HTMLButtonElement>('button')!.click());
+  const hold = () => document.querySelector<HTMLButtonElement>('button')!;
+
+  // Catches: dollars that go to another address than this account, and a rule somebody has to agree to that they never see.
+  it('goes to this account and no other, and still asks for what everybody is asked for', async () => {
+    const { review, send } = await open(mine());
+    await type('250');
+    await press();
+    expect(review).toHaveBeenCalledWith({ do: 'send', asset: 'USDC', amount: '250', from: 'wallet', to: mine().address });
+    expect(document.body.textContent).toContain('I am not in a region');
+    expect(document.body.textContent).not.toContain('is a contract');
+    expect(hold().disabled || hold().getAttribute('aria-disabled') === 'true').toBe(true);
+    await act(async () => document.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
+    await act(async () => hold().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1), 5_000);
+    expect(send.mock.calls[0]![1]).toEqual({ lastFour: 'acc1', accept: ['contract', 'terms'] });
+    expect(document.body.textContent).toContain('It is in, and protected.');
+  });
+  // Catches: dollars sent on a network where this account doesn’t stand, where they are lost.
+  it('sends nothing on another network', async () => {
+    const { send } = await open(mine(), 'Arbitrum');
+    await type('250');
+    await press();
+    expect(document.body.textContent).toContain('on Base Sepolia only');
+    expect(hold().textContent).toBe('Look at it once more');
+    expect(send).not.toHaveBeenCalled();
+  });
+  // Catches: somebody filling an account up for whoever is taking it, or sending more than they have.
+  it('offers nothing while somebody is to take the account, and no more than there is', async () => {
+    await open(mine());
+    await type('901');
+    expect(hold().disabled || hold().getAttribute('aria-disabled') === 'true').toBe(true);
+    await open(mine({ next: partial<NonNullable<Account['next']>>({ by: 'guardians' }) }));
+    expect(document.querySelector('input.k-field')).toBeNull();
+    expect(document.body.textContent).toContain('Send nothing in');
   });
 });

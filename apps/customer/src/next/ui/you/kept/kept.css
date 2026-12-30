@@ -96,6 +96,48 @@
   }
 }
 
+/* ---- which account, where somebody has several */
+.k-which {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: calc(9px * var(--k, 1));
+  background: rgba(var(--g0), 0.34);
+  box-shadow: 0 0 0 0.7px rgba(var(--t3), 0.18);
+  & button {
+    min-width: 0;
+    padding: 8px 12px 9px;
+    border-radius: calc(7px * var(--k, 1));
+    text-align: start;
+    overflow-wrap: anywhere;
+    &:hover b,
+    &.on b {
+      color: var(--w1);
+    }
+    &.on {
+      background: rgba(var(--t3), 0.17);
+      box-shadow: inset 0 0.7px rgba(var(--t3), 0.3);
+    }
+  }
+  & b {
+    display: block;
+    font-size: 13.5px;
+    line-height: 18px;
+    font-weight: 560;
+    color: var(--w2);
+  }
+  & small {
+    font-size: 11.5px;
+    line-height: 15px;
+    font-variant-numeric: tabular-nums;
+    color: var(--w3);
+  }
+}
+.you.phone .k-which button {
+  min-height: 52px;
+}
+
 /* ---- how each bad day ends */
 .you.room .k-ends {
   flex: 1;
@@ -284,6 +326,23 @@
   }
 }
 
+.k-check {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--w2);
+  & input {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 1px 0 0;
+    accent-color: var(--up);
+  }
+}
+
 /* ---- on the phone goes on */
 .k-square {
   display: block;
@@ -397,6 +456,12 @@
   margin-inline-end: -14px;
   display: grid;
   place-items: center;
+}
+.k-near {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 8px;
 }
 .k-add {
   display: flex;
@@ -861,6 +926,7 @@
 .you.phone .k-helped .k-set {
   padding: 0;
 }
+.k-takes,
 .k-helped .k-part {
   display: flex;
   flex-direction: column;
@@ -939,5 +1005,48 @@
     text-align: end;
     color: var(--w1);
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* The wide screen: picture and hand stay one thing in the middle, as wide as somebody reads without turning their head. */
+@media (min-width: 2500px) and (min-height: 900px) {
+  .you.room.kept {
+    grid-template: minmax(0, 1fr) / minmax(0, 1840px) 480px;
+    grid-template-areas: 'room hand';
+    justify-content: center;
+    & .k-room {
+      padding: 48px 56px 40px;
+    }
+    & .k-say {
+      max-width: 980px;
+      & h1 {
+        font-size: 44px;
+        line-height: 50px;
+      }
+      & p {
+        margin-top: 12px;
+        font-size: 16px;
+        line-height: 24px;
+      }
+    }
+    & .k-ends {
+      --name: 400px;
+      max-height: 760px;
+      & .name {
+        font-size: 16px;
+        line-height: 22px;
+      }
+      & .name small {
+        font-size: 13px;
+        line-height: 18px;
+      }
+    }
+    & .k-road {
+      max-height: 560px;
+    }
+    & .k-facts li {
+      font-size: 14px;
+      line-height: 20px;
+    }
   }
 }

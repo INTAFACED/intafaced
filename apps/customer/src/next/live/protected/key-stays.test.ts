@@ -61,6 +61,9 @@ let device: ReturnType<typeof passkeyDevice>;
 let left: string[];
 let sent: string[];
 let state: ProtectedAccountView['state'];
+/** Other accounts this person follows, by address, and what happened to each. */
+let more: Record<string, { state: ProtectedAccountView['state']; changes?: ProtectedAccountView['changes'] }>;
+let changes: ProtectedAccountView['changes'];
 let nextCheck: ProtectedAccountCheck | null;
 /** What the network says of what was handed in, and what the everyday wallet has for its fee. */
 let landed: 'unseen' | 'waiting' | 'done' | 'failed';
@@ -94,13 +97,17 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
       };
     case 'protectedAccount.followed':
     case 'protectedAccount.follow':
-      return { accounts: state ? [{ chainId: CHAIN, account: SAFE }] : [] };
+      return { accounts: [...(state ? [SAFE] : []), ...Object.keys(more)].map((account) => ({ chainId: CHAIN, account })) };
     case 'protectedAccount.held':
-      return { accounts: state && state.owner.toLowerCase() === String(input?.owner).toLowerCase() ? [SAFE] : [] };
+      return {
+        accounts: [[SAFE, state] as const, ...Object.entries(more).map(([at, one]) => [at, one.state] as const)].flatMap(([at, one]) =>
+          one?.owner.toLowerCase() === String(input?.owner).toLowerCase() ? [at] : [],
+        ),
+      };
     case 'protectedAccount.look':
       return {
         now: NOW,
-        state,
+        state: input?.account === SAFE ? state : (more[String(input?.account)]?.state ?? null),
         tokens: [
           {
             token: `0x${'0'.repeat(40)}`,
@@ -114,7 +121,7 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
           },
         ],
         waiting: [],
-        changes: [],
+        changes: input?.account === SAFE ? changes : (more[String(input?.account)]?.changes ?? []),
         whole: true,
       } satisfies ProtectedAccountView;
     case 'protectedAccount.check':
@@ -129,6 +136,14 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
   }
 }
 
+const walletBy = (name: string): Response => {
+  const no = (code: string) => Response.json({ code, error: 'as the service says it' }, { status: 409 }),
+    is = (handle: string, changed: unknown = null) => Response.json({ handle, address: SHOP, changed });
+  if (name === 'nora') return is('nora');
+  if (name === 'lee') return is('lee_two', { what: 'renamed', typed: 'lee', sawChange: 'x' });
+  if (name === 'tom') return is('tom', { what: 'other_person', typed: 'tom', sawChange: 'x' });
+  return no(name === 'joe' ? 'personal_pay.they_have_no_wallet' : 'personal_pay.nobody');
+};
 const record = (value: unknown): Record<string, unknown> => ({ ...(typeof value === 'object' ? value : {}) });
 
 /** It is asked for when somebody looks, and again when it is told to. */
@@ -177,6 +192,7 @@ beforeEach(() => {
   device = passkeyDevice();
   device.use();
   wallets = { open: WALLET, known: WALLET };
+  [more, changes] = [{}, []];
   [left, sent, state, nextCheck, landed, gas] = [[], [], null, null, 'done', 10n ** 18n];
   const storage = {
     getItem: () => null,
@@ -195,8 +211,10 @@ beforeEach(() => {
   /** The app's own client, so that an address, a header or a body with the key in it would be seen. */
   const client = createApiClient({
     async fetch(to, how) {
-      const url = new URL(String(to), 'https://app.intafaced.test'),
-        batch = url.searchParams.has('batch'),
+      const url = new URL(String(to), 'https://app.intafaced.test');
+      const person = /people-pay.*\/people\/(\w+)\/wallet$/.exec(url.pathname)?.[1];
+      if (person) return walletBy(person);
+      const batch = url.searchParams.has('batch'),
         said: unknown = JSON.parse(how?.body ? String(how.body) : (url.searchParams.get('input') ?? 'null'));
       left.push(`asked ${decodeURIComponent(url.href)} ${textOf(how)} ${textOf(said)}`);
       const answers = decodeURIComponent(url.pathname.split('/trpc/')[1] ?? '')
@@ -208,6 +226,7 @@ beforeEach(() => {
   const deps: ProtectedDeps = {
     api: () => client,
     userId: still('somebody'),
+    byName: still(true),
     everyday: { read: () => wallets.known, watch: () => () => undefined },
     wallet: { read: () => wallets.open, watch: () => () => undefined },
     sign: () => Promise.reject(new Error('the wallet signs nothing here')),
@@ -226,7 +245,7 @@ beforeEach(() => {
     call: async (address, name) => void left.push(`called ${address} ${name}`),
     draft: keeps(null),
     theirs: keeps([]),
-    request: keeps(null),
+    requests: keeps([]),
     flights: keeps([]),
     wait: () => new Promise((done) => setImmediate(done)),
   };
@@ -281,7 +300,7 @@ async function owns(owner: string): Promise<void> {
     friends.map((one) => one.address),
   );
   expect(await plug.follow(SAFE)).toBe(true);
-  await vi.waitFor(async () => expect((await known(plug.account))?.key).toBe('main'));
+  await vi.waitFor(async () => expect((await known(plug.accounts))[0]?.key).toBe('main'));
 }
 
 describe('the main key stays where it is worked out', () => {
@@ -292,14 +311,14 @@ describe('the main key stays where it is worked out', () => {
     left.push(`shown ${textOf(key)}`);
     expect(await press({ do: 'protect', ...settings })).toMatchObject({ result: 'done' });
     await owns(key.address);
-    expect(await press({ do: 'pay', asset: 'ETH', amount: '2', to: SHOP, slowly: true })).toMatchObject({ result: 'done' });
-    expect(await press({ do: 'stop' })).toMatchObject({ result: 'done' });
+    expect(await press({ do: 'pay', account: SAFE, asset: 'ETH', amount: '2', to: SHOP, slowly: true })).toMatchObject({ result: 'done' });
+    expect(await press({ do: 'stop', account: SAFE })).toMatchObject({ result: 'done' });
     // Ways that end early: the passkey says no, and a passkey that gives another key than before.
     device.device.says = false;
-    expect(await press({ do: 'alive' })).toMatchObject({ result: 'refused' });
+    expect(await press({ do: 'alive', account: SAFE })).toMatchObject({ result: 'refused' });
     device.device.says = true;
     device.device.changes = true;
-    expect(await press({ do: 'alive' })).toMatchObject({ result: 'refused' });
+    expect(await press({ do: 'alive', account: SAFE })).toMatchObject({ result: 'refused' });
     device.device.changes = false;
 
     // It really was used: three transactions, each signed by the key whose address this device shows.
@@ -338,7 +357,7 @@ describe('one press is one transaction', () => {
     await owns(key.address);
   };
   const paid = () => left.filter((one) => one.startsWith('paid '));
-  const slowly: ProtectedOrder = { do: 'pay', asset: 'ETH', amount: '2', to: SHOP, slowly: true };
+  const slowly = { do: 'pay', account: SAFE, asset: 'ETH', amount: '2', to: SHOP, slowly: true } satisfies ProtectedOrder;
 
   it('is handed in once, however often the same review is pressed', async () => {
     await alone();
@@ -371,10 +390,10 @@ describe('one press is one transaction', () => {
     nextCheck = { ...good, has: good.costs };
     await alone();
     gas = 0n;
-    expect(await press({ do: 'stop' })).toMatchObject({ result: 'done' });
+    expect(await press({ do: 'stop', account: SAFE })).toMatchObject({ result: 'done' });
     expect([sent.length, paid().length]).toEqual([1, 0]);
     gas = 10n ** 18n;
-    expect(await press({ do: 'stop' })).toMatchObject({ result: 'done' });
+    expect(await press({ do: 'stop', account: SAFE })).toMatchObject({ result: 'done' });
     expect([sent.length, paid().length]).toEqual([2, 1]);
   });
 
@@ -392,7 +411,7 @@ describe('whose account it is', () => {
     shown = async () => {
       await known(plug.helps);
       return {
-        own: (await known(plug.account))?.address ?? null,
+        own: (await known(plug.accounts))[0]?.address ?? null,
         helps: (await known(plug.helps)).map((one) => (one.guardian ? 'guardian' : 'heir')),
       };
     };
@@ -438,9 +457,118 @@ describe('whose account it is', () => {
     const theirs = stateOf(other, other, [SHOP, friends[0]!.address, friends[1]!.address])!;
     state = { ...theirs, heir: WALLET, silence: 1, heirFrom: NOW - 1 };
     expect((await known(plug.helps)).map((one) => one.heir)).toEqual([true]);
-    expect(await press({ do: 'take', account: SAFE, ...settings, everyday: null })).toMatchObject({ result: 'done' });
+    expect(await press({ do: 'take', as: 'heir', account: SAFE, ...settings, everyday: null })).toMatchObject({ result: 'done' });
     expect(sent).toEqual([]);
     expect(left.filter((one) => one.startsWith('paid '))).toHaveLength(1);
-    expect(await press({ do: 'take', ...settings, everyday: null })).toHaveProperty('refused');
+    expect(await press({ do: 'take', as: 'new key', account: SAFE, ...settings, everyday: null })).toHaveProperty('refused');
+  });
+});
+
+describe('several accounts of one person', () => {
+  const [HERS, NORA] = [`0x${'8'.repeat(40)}`, `0x${'9'.repeat(40)}`],
+    all = friends.map((one) => one.address),
+    hashOf = (one: string) => `0x${one.repeat(64)}`,
+    list = async () => (await known(plug.accounts)).map((one) => [one.address, one.key]),
+    /** They have one of their own, held by the main key on this device, and inherited Nora's with the wallet. */
+    both = async () => {
+      await known(plug.offer);
+      const key = await plug.makeKey();
+      if ('refused' in key) throw new Error(key.words);
+      more = {
+        [HERS]: {
+          state: { ...stateOf(WALLET, SHOP, all)!, daily: null },
+          changes: [
+            { what: 'taken', before: NORA, owner: WALLET, at: 2, tx: hashOf('2') },
+            { what: 'heir', heir: WALLET, silence: 1, at: 1, tx: hashOf('1') },
+          ],
+        },
+      };
+      await owns(key.address);
+      return key.address;
+    },
+    calls = () => [
+      ...sent.map((one) => parseTransaction(one as `0x02${string}`).data ?? ''),
+      ...left.filter((one) => one.startsWith('paid ')),
+    ];
+
+  // Catches: an heir with an account of their own who never sees the one they inherited.
+  it('shows the inherited one beside the one they made', async () => {
+    await both();
+    await vi.waitFor(async () =>
+      expect(await list()).toEqual([
+        [SAFE, 'main'],
+        [HERS, 'wallet'],
+      ]),
+    );
+  });
+  // Catches: the wallet that owns an account is closed or was never followed on, and the account is gone from the page.
+  it('still knows the inherited one while its wallet is closed', async () => {
+    await both();
+    wallets = { open: null, known: WALLET };
+    expect(await plug.follow(SAFE)).toBe(true);
+    await vi.waitFor(async () => expect(await list()).toContainEqual([HERS, 'wallet, closed']));
+  });
+  // Catches: an order that was looked at for one account and goes to the other.
+  it('gives each order to the account it names, signed by whoever owns that one', async () => {
+    const key = await both();
+    await vi.waitFor(async () => expect(await list()).toHaveLength(2));
+    expect(await press({ do: 'move key', account: HERS, to: key })).toMatchObject({ result: 'done' });
+    expect(sent).toEqual([]);
+    expect(await press({ do: 'stop', account: SAFE })).toMatchObject({ result: 'done' });
+    const [stop = '', move = ''] = calls();
+    expect([stop.includes(SAFE.slice(2)), stop.includes(HERS.slice(2))]).toEqual([true, false]);
+    expect([move.includes(SAFE.slice(2)), move.includes(HERS.slice(2))]).toEqual([false, true]);
+    // One that is nobody's here gets no order at all.
+    expect(await press({ do: 'stop', account: NORA })).toHaveProperty('refused', 'protected.none');
+  });
+  // Catches: the friends of one account asked for the other, or one request that takes the place of the other's.
+  it('asks the friends of each account on its own', async () => {
+    await both();
+    const other = `0x${'e'.repeat(40)}`;
+    [state, more] = [stateOf(other, WALLET, all), { [HERS]: { state: stateOf(NORA, WALLET, all) } }];
+    expect(await plug.follow(SAFE)).toBe(true);
+    await vi.waitFor(async () =>
+      expect(await list()).toEqual([
+        [SAFE, 'other'],
+        [HERS, 'other'],
+      ]),
+    );
+    const [one, two] = [await plug.ask(SAFE, 'lost'), await plug.ask(HERS, 'taken')];
+    expect([one, two]).toMatchObject([
+      { account: SAFE, overrules: false },
+      { account: HERS, overrules: true },
+    ]);
+    expect(await known(plug.mine)).toEqual(expect.arrayContaining([one, two]));
+    expect(await plug.ask(SAFE, 'lost')).toEqual(one);
+  });
+  // Catches: somebody who came as a friend, and whose wallet the owner then names for every day: the owner's account would stand among theirs.
+  it('never counts one they only came to help as theirs, whatever its owner names', async () => {
+    await known(plug.offer);
+    state = stateOf(NORA, WALLET, all);
+    changes = [
+      { what: 'daily', daily: WALLET, at: 3, tx: hashOf('3') },
+      { what: 'guardians', guardians: all, threshold: 2, overrule: 3, at: 2, tx: hashOf('2') },
+      { what: 'guardians', guardians: [WALLET, SHOP, NORA], threshold: 2, overrule: 3, at: 1, tx: hashOf('1') },
+    ];
+    await known(plug.helps);
+    expect(await list()).toEqual([]);
+  });
+});
+
+// Catches: a friend who is kept by a name that somebody else can have tomorrow, or an address nobody said was missing.
+describe('whom a name is', () => {
+  it('is the address of their wallet, with the name beside it', async () => {
+    expect(await plug.find('@nora')).toEqual({ who: { address: SHOP, name: '@nora' }, odd: null });
+    expect(await plug.find(` ${SHOP} `)).toEqual({ who: { address: SHOP, name: null }, odd: null });
+    expect(await plug.find('0x7777')).toHaveProperty('refused', 'protected.address');
+  });
+  it('says it first when the name isn’t what it was', async () => {
+    expect(await plug.find('lee')).toMatchObject({ who: { name: '@lee_two' }, odd: '@lee is called @lee_two now.' });
+    expect(await plug.find('tom')).toMatchObject({ odd: expect.stringContaining('somebody else') as string });
+  });
+  it('says why there is no wallet', async () => {
+    expect(await plug.find('joe')).toMatchObject({ words: expect.stringContaining('has no wallet here yet') as string });
+    expect(await plug.find('zoe')).toMatchObject({ words: expect.stringContaining('Nobody here is called @zoe') as string });
+    expect(await plug.find('no way')).toHaveProperty('refused', 'protected.name');
   });
 });

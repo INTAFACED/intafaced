@@ -1,5 +1,5 @@
 import { mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { DAY_MS, HOUR_MS, untoldDays, type Bars, type Funding, type Fill, type Market, type Tape, type Terms } from '@intafaced/follow-sum';
+import { DAY_MS, HOUR_MS, type Bars, type Funding, type Fill, type Market, type Run, type Tape, type Terms } from '@intafaced/follow-sum';
 import type { AccountReading, BarReading, MarketReading } from './source.js';
 
 const MINUTE_MS = 60_000;
@@ -96,22 +96,16 @@ export function barsFor(reading: AccountReading, coins: readonly string[], { fro
 }
 
 /** So many reads of the exchange's hourly rates one trader may cost. What they don't reach stays unknown. */
-const RATE_READS = 12;
+const RATE_READS = 24;
 /** One read tells 500 hours. */
 const RATE_DAYS = 20;
-/** Holding a coin itself costs nothing, and neither does one side of a prediction. */
-const isHeldForFree = (coin: string): boolean => !coin.includes(':') && /[@/#+]/.test(coin);
-
-/** Which of the exchange's hourly rates stand in for what the trader's own payments don't tell. The stretches with the most such hours come first. */
+/** Which of the exchange's hourly rates tell what the trader's own payments don't (`untoldDays`). The stretches with the most such hours come first. */
 export function ratesFor(
-  { fills, open, funding }: Pick<AccountReading, 'fills' | 'open' | 'funding'>,
-  { fromMs, untilMs }: Span,
+  untold: Run['untold'],
+  { untilMs }: Pick<Span, 'untilMs'>,
 ): readonly { readonly coin: string; readonly startMs: number; readonly endMs: number }[] {
-  if (funding === null) return [];
-  const untold = untoldDays({ fills: fillsOf(fills), open: openOf(open), funding: fundingOf(funding) }, { fromMs, untilMs });
   const reads: { coin: string; startMs: number; endMs: number; hours: number }[] = [];
   for (const { coin, dayMs, hours } of untold) {
-    if (isHeldForFree(coin)) continue;
     const last = reads.at(-1);
     const isSame = last !== undefined && last.coin === coin && dayMs - last.startMs < RATE_DAYS * DAY_MS;
     const read = isSame ? last : { coin, startMs: dayMs, endMs: 0, hours: 0 };
@@ -147,6 +141,7 @@ function ratesOf(rates: AccountReading['rates']): Map<string, Map<number, Amount
   return by;
 }
 
+const amountOrNull = (text: string | null): Amount | null => (text === null ? null : parseAmount(text));
 /** What was read, as the sum takes it. `gapsUnknown`: markets without a live book just now, which get the widest gap of the others. */
 export function tapeOf(
   reading: AccountReading,
@@ -156,13 +151,14 @@ export function tapeOf(
   const gaps = markets.flatMap(({ gapBps }) => (gapBps === null ? [] : [parseAmount(gapBps)]));
   const widest = gaps.reduce((a, b) => (a > b ? a : b), ZERO);
   const known = new Map<string, Market>();
-  for (const { coin, lotDecimals, exchangeFeeBps, gapBps, steps } of markets)
+  for (const { coin, lotDecimals, exchangeFeeBps, gapBps, margin, steps } of markets)
     if (exchangeFeeBps !== null && steps.length > 0)
       known.set(coin, {
         coin,
         lotDecimals,
         exchangeFeeBps: parseAmount(exchangeFeeBps),
         gapBps: gapBps === null ? widest : parseAmount(gapBps),
+        margin,
         steps: steps.map(({ from, mostLeverage, keep, less }) => ({
           from: parseAmount(from),
           mostLeverage: parseAmount(mostLeverage),
@@ -181,6 +177,17 @@ export function tapeOf(
       rates: ratesOf(reading.rates),
       worth: reading.worth.map(({ atMs, worth, made }) => ({ atMs, worth: parseAmount(worth), made: parseAmount(made) })),
       moves: reading.moves.map(({ atMs, worth }) => ({ atMs, worth: parseAmount(worth) })),
+      purse: {
+        kept: reading.purse.kept,
+        dollars: amountOrNull(reading.purse.dollars),
+        futures: reading.purse.futures.map(({ atMs, worth, made }) => ({ atMs, worth: parseAmount(worth), made: parseAmount(made) })),
+        moves:
+          reading.purse.moves?.map(({ atMs, futures, dollars }) => ({
+            atMs,
+            futures: amountOrNull(futures),
+            dollars: amountOrNull(dollars),
+          })) ?? null,
+      },
       markets: known,
       gone: new Set(markets.filter(({ gone }) => gone).map(({ coin }) => coin)),
       bars: new Map(

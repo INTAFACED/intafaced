@@ -330,6 +330,7 @@ export function titleOfAct(act: Act | undefined, security: Security | null): str
   if (act.do === 'kept money') return 'Protected money';
   if (act.do === 'help friend') return 'A friend asks you';
   if (act.do === 'helped') return 'People you help';
+  if (act.do === 'hand over') return 'Your new phone';
   if (act.do === 'key lost') return 'I lost my main key';
   if (act.do === 'key taken') return 'Somebody else has my main key';
   return deedOf(act, security, null, null)?.title ?? 'Your account';

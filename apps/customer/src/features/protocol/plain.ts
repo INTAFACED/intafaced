@@ -15,7 +15,7 @@ export {
 } from './embedded-wallet/trading-session';
 export { answerSessionKeyAsks, heldKey, keepKey, type HeldKey } from './embedded-wallet/session-key-channel';
 export { APP_CHAIN_ID, runSignRequest, type SignRequest, type SignResult, type TypedDataDocument } from './wallet/eip1193';
-export { matchesOwnerActionTypedData, type ExpectedOwnerAction } from './embedded-wallet/owner-action';
+export { isPlayMoneyDomain, matchesOwnerActionTypedData, type ExpectedOwnerAction } from './embedded-wallet/owner-action';
 export { nativeCurrency, transferCalldata } from './wallet/transfer';
 export { connectWallet, type WalletConnected } from './venue-wallet/open-connection';
 export { createVenueWalletApi } from './venue-wallet/venue-wallet-api';

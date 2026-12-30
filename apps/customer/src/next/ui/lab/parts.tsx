@@ -9,6 +9,7 @@ import { known } from '../columns/trail.ts';
 import type { Lab } from './state.ts';
 import {
   answerOf,
+  brokeWords,
   CHECK,
   costRows,
   costsOf,
@@ -32,16 +33,22 @@ import {
   apartWords,
   KEPT,
   lastDay,
+  lineTone,
+  NEAR,
+  openWords,
   pct,
   rateRows,
   minus,
   offerIn,
+  resultTone,
   shortDay,
   STEP,
   toldWords,
+  toneIn,
   toneOf,
   triesWords,
   VERDICT,
+  waitWords,
   whyWords,
 } from './words.ts';
 
@@ -187,15 +194,29 @@ export function Asks({ no, lab }: { no: LabNo; lab: Lab }): JSX.Element {
       ))}
       {no.offers?.length ? (
         <section className="lab-near">
-          <h3>{no.offers.every((one) => one.common) ? 'Or begin with one of these' : 'Or take one of these, close to yours'}</h3>
-          {no.offers.map((one) => (
-            <button key={one.words} type="button" disabled={lab.busy !== null} onClick={() => lab.take(one.words)}>
-              <span>
-                <Lit of={one.words} />
-              </span>
-              <small>{one.changed.join(' ')}</small>
-            </button>
-          ))}
+          <h3>
+            {no.offers.every((one) => one.kind === 'to_start')
+              ? 'Or begin with one of these'
+              : 'Or take one of these. None is exactly what you wrote.'}
+          </h3>
+          {no.offers.map((one) => {
+            const [sign, name, why] = NEAR[one.kind];
+            return (
+              <button key={one.words} type="button" className={one.kind} disabled={lab.busy !== null} onClick={() => lab.take(one.words)}>
+                <strong>
+                  <i aria-hidden>{sign}</i>
+                  {name}
+                </strong>
+                <span>
+                  <Lit of={one.words} />
+                </span>
+                <em>{why}</em>
+                <span>
+                  <Lit of={one.changed.join(' ')} />
+                </span>
+              </button>
+            );
+          })}
         </section>
       ) : null}
       {no.seen && lab.draft ? (
@@ -208,6 +229,18 @@ export function Asks({ no, lab }: { no: LabNo; lab: Lab }): JSX.Element {
     </div>
   );
 }
+/** An idea of the lab's stands in the field, so theirs stands under it: to compare the two, and to go back in one press. */
+export const Wrote = ({ lab }: { lab: Lab }): JSX.Element | null =>
+  lab.wrote === null ? null : (
+    <p className="lab-wrote">
+      <span>
+        You wrote <q>{lab.wrote}</q>
+      </span>
+      <button type="button" className="press quiet" onClick={lab.own}>
+        Back to my words
+      </button>
+    </p>
+  );
 function Ask({
   lab,
   about,
@@ -274,7 +307,7 @@ function Ask({
 export const Lit = ({ of }: { of: string }): JSX.Element => (
   <>
     {minus(of)
-      .split(/(−?\$?\d[\d.,]*\d%?|−?\$?\d%?)/g)
+      .split(/([−+]?\$?\d[\d.,]*\d%?|[−+]?\$?\d%?)/g)
       .map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x))}
   </>
 );
@@ -286,18 +319,8 @@ const Elapsed = ({ since }: { since: Time }): JSX.Element => {
     </span>
   );
 };
-/** In whole minutes, so that who hears the page is told when it changes and not every second. */
-const Left = ({ until }: { until: Time | null }): JSX.Element => {
-  const now = useNow(5_000),
-    /** What was said first. Long after it the newest guess is no better, and "nearly done" for minutes would be a lie. */
-    [first, setFirst] = useState(until),
-    s = until === null ? null : (until - now) / 1000;
-  if (first === null && until !== null) setFirst(until);
-  if (first !== null && now > first + 20_000) return <>takes longer than expected.</>;
-  return (
-    <>{s === null ? 'takes a few minutes.' : s < 45 ? 'is nearly done.' : `takes about ${countOf(Math.ceil(s / 60), 'more minute')}.`}</>
-  );
-};
+/** The clock beside it counts up. Who hears the page is told once, and once more when it takes longer than it usually does. */
+const Usual = ({ wait }: { wait: LabWait }): JSX.Element => <>{waitWords(wait.guess, (useNow(5_000) - wait.since) / 1000)}</>;
 /** The past of a coin comes once, and whoever asked first waits minutes for it. They see that it goes on, may leave, and lose nothing by it. */
 export function Longer({
   wait,
@@ -316,13 +339,14 @@ export function Longer({
       <p role="status">
         {reads ? (
           <>
-            <b>Looking up how long {name} has been traded.</b> That happens only once, and <Left until={wait.until} /> Nothing is tested
-            yet. You can look around the app meanwhile: your words wait here.
+            <b>Looking up how long {name} has been traded.</b> That happens only once, and <Usual wait={wait} /> Nothing is tested yet. You
+            can look around the app meanwhile: your words wait here.
           </>
         ) : wait.for === 'past' ? (
           <>
-            <b>Fetching the past prices of {name}.</b> That happens only once, and <Left until={wait.until} /> You can look around the app
-            meanwhile: the test goes on by itself, and its answer waits here.
+            <b>Fetching the past prices of {name}.</b> That happens only once, and <Usual wait={wait} /> It depends on how long the coin has
+            traded and how many others wait too. You can look around the app meanwhile: the test goes on by itself, and its answer waits
+            here.
           </>
         ) : (
           <>
@@ -505,16 +529,21 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
 export function Answer({ test, result: r, name }: { test: LabTest; result: LabResult; name: string }): JSX.Element {
   const [a, b, c] = answerOf(r),
     why = whyWords(r),
-    luck = luckWords(r),
+    open = openWords(r),
+    broke = brokeWords(r),
+    // Where there are too few trades, that stands above already.
+    luck = r.trust?.verdict === 'too_little' ? null : luckWords(r),
     rest = restWords(r),
     missed = missedWords(r);
   return (
     <div className="lab-answer">
       {test.kind === 'final' ? <small>The final check, on the days nobody had looked at</small> : null}
       <h2>
-        {a} <b className={r.trades && isReal(r) ? toneOf(r.net) : ''}>{b}</b> {c}
+        {a} <b className={resultTone(r)}>{b}</b> {c}
       </h2>
       {isReal(r) ? null : <p className="lab-heed">{UNREAL}</p>}
+      {open ? <p className="lab-heed">{open}</p> : null}
+      {broke ? <p className="lab-heed">{broke}</p> : null}
       {missed ? <p className="lab-heed">{missed}</p> : null}
       <p>
         {heldWords(r.held, name)} {why}
@@ -622,21 +651,21 @@ export function Costs({ result: r, test }: { result: LabResult; test: LabTest })
       const [p, q] = [toPixel(a), toPixel(b)].sort((x, y) => x - y) as [number, number];
       return { left: `${((p - lo) / span) * 100}%`, width: `max(1.5px, ${((q - p) / span) * 100}%)` };
     },
-    line = (key: string, name: string, of: Dec, from: Dec, to: Dec, className = '', says = of): JSX.Element => (
+    line = (key: string, name: string, of: Dec, from: Dec, to: Dec, className = '', says = of, tone = toneOf(of)): JSX.Element => (
       <li key={key} className={className}>
         <span className="name">{name}</span>
         <i aria-hidden>
           <u style={{ left: `${(-lo / span) * 100}%` }} />
-          <s className={toneOf(of)} style={bar(from, to)} />
+          <s className={tone} style={bar(from, to)} />
         </i>
-        <span className={`n ${className ? toneOf(of) : ''}`}>{exact(says)}</span>
+        <span className={`n ${className ? tone : ''}`}>{exact(says)}</span>
       </li>
     );
   return (
     <ul className="lab-costs">
-      {line('gross', 'Before any cost', r.gross, '0', r.gross, 'sum')}
+      {line('gross', 'Before any cost', r.gross, '0', r.gross, 'sum', undefined, toneIn(r, r.gross))}
       {rows.map((one, i) => line(one.key, one.name, one.adds, runs[i]!.from, runs[i]!.to, '', one.says))}
-      {line('net', 'What is left', r.net, '0', r.net, 'sum')}
+      {line('net', 'What is left', r.net, '0', r.net, 'sum', undefined, resultTone(r))}
     </ul>
   );
 }
@@ -751,7 +780,7 @@ export function Kept({ lab, idea, test, row }: { lab: Lab; idea: LabIdea; test: 
         <span>
           {shortDay(kept.from)} to {day(kept.until - 1)}
         </span>
-        {row?.netPercent ? <strong className={toneOf(row.netPercent)}>{pct(row.netPercent)}</strong> : null}
+        {row?.netPercent ? <strong className={lineTone(row.netPercent, row.verdict)}>{pct(row.netPercent)}</strong> : null}
         {row ? (
           <button type="button" className="press quiet" onClick={() => lab.open(row.id)}>
             See it
@@ -860,7 +889,7 @@ export function Tries({ lab, rows }: { lab: Lab; rows: readonly LabRow[] }): JSX
               {one.state === 'running' ? (
                 'Testing'
               ) : one.netPercent ? (
-                <b className={toneOf(one.netPercent)}>{pct(one.netPercent)}</b>
+                <b className={lineTone(one.netPercent, one.verdict)}>{pct(one.netPercent)}</b>
               ) : (
                 'No answer'
               )}
@@ -916,11 +945,7 @@ export function Versus({ tests: [x, y], a, b }: { tests: readonly [LabTest, LabT
             <td>{withUnit(other)}</td>
           </tr>
         ))}
-        {row(
-          'After costs',
-          (r) => exact(r.net),
-          (r) => toneOf(r.net),
-        )}
+        {row('After costs', (r) => exact(r.net), resultTone)}
         {row('Before costs', (r) => exact(r.gross))}
         {row('Costs', (r) => exact(costsOf(r), false))}
         {row('Just holding', (r) => exact(r.held))}
@@ -1057,7 +1082,7 @@ function IdeaLine({ lab, one, on }: { lab: Lab; one: LabIdea; on: boolean }): JS
         </small>
       </span>
       <span className="n">
-        {last?.netPercent ? <b className={toneOf(last.netPercent)}>{pct(last.netPercent)}</b> : null}
+        {last?.netPercent ? <b className={lineTone(last.netPercent, last.verdict)}>{pct(last.netPercent)}</b> : null}
         <small>{last?.verdict ? VERDICT[last.verdict] : newest?.state === 'running' ? 'Testing' : ''}</small>
       </span>
     </button>
@@ -1087,7 +1112,7 @@ export function Elsewhere({ lab, test }: { lab: Lab; test: LabTest }): JSX.Eleme
                 <Face of={one.coin} />
                 <span className="name">{one.coin}</span>
                 <span className="n">
-                  <b className={toneOf(one.netPercent)}>{pct(one.netPercent)}</b>
+                  <b className={lineTone(one.netPercent, one.verdict)}>{pct(one.netPercent)}</b>
                 </span>
                 <span className="n dim">held {pct(one.coinPercent)}</span>
                 <span className="lab-told">{VERDICT[one.verdict]}</span>

@@ -16,7 +16,7 @@ import {
 } from '../../src/cow/plan.js';
 import type { Held } from '../support/fake-cow.js';
 import { USDC, WETH } from '../support/local-chain.js';
-import { DAY, eth, HOUR, usdc, World, type Customer } from '../support/world.js';
+import { DAY, eth, FEE_BPS, HOUR, usdc, World, type Customer } from '../support/world.js';
 
 /**
  * Every way we could think of to take a customer's money, tried against CoW's real contracts and ours. `services/svc-onchain-desk/
@@ -199,12 +199,18 @@ describe('a stranger', () => {
     await c.untilPlan(plan.planId, 'the missed part', (p) => p.parts[1]!.state === 'missed' && p.parts[1]!.funded);
     // The network could still take the first part back, and then this could be its money. So it stays until that is final.
     expect((await c.view()).balances[0]).toMatchObject({ wallet: '800', account: '100', home: 'order' });
-    expect(await w.call('POST', `/v1/wallets/${c.address}/withdrawal`, {})).toMatchObject({ status: 409 });
+    expect(await w.counted('POST', `/v1/wallets/${c.address}/withdrawal`, {})).toMatchObject({
+      status: 409,
+      body: { error: { message: expect.stringContaining('Stop it first') } },
+    });
     await w.chain.client.mine({ blocks: 70, interval: 12 });
     await c.untilPlan(plan.planId, 'the final block', (p) => p.state === 'finished');
     await c.do((await w.ok('POST', `/v1/wallets/${c.address}/withdrawal`, {})).steps);
     expect(await c.units(USDC)).toBe(usdc(900));
-    expect(await w.call('POST', `/v1/wallets/${c.address}/withdrawal`, {})).toMatchObject({ status: 409 });
+    expect(await w.counted('POST', `/v1/wallets/${c.address}/withdrawal`, {})).toMatchObject({
+      status: 409,
+      body: { error: { message: 'Nothing waits in your order account.' } },
+    });
   });
 
   it('cannot make a customer’s approval pay for an order of their own', async () => {
@@ -292,9 +298,11 @@ describe('a stranger', () => {
       functionName: 'register',
       args: [{ ...params, authEpoch: 0n, funder: thief.address, owner: await c.orderAccount() }],
     });
-    expect((await thief.send(COW.poller.address, register)).status).toBe('success');
-    // Asked at once, while that block is not counted yet.
-    expect((await w.call('POST', `/v1/plans/${plan.planId}/stop`, { wallet: c.address })).status).toBe(200);
+    // Asked while that block is not counted yet, and only once: asking again would hide that a stranger can hold the customer up.
+    await w.whileNothingIsCounted(async () => {
+      expect((await thief.send(COW.poller.address, register)).status).toBe('success');
+      expect(await w.call('POST', `/v1/plans/${plan.planId}/stop`, { wallet: c.address })).toMatchObject({ status: 200 });
+    });
   });
 
   it('cannot make the customer end a stop by moving its money into the order account', async () => {
@@ -310,7 +318,7 @@ describe('a stranger', () => {
     await c.untilPlan(stop.planId, 'the money to be seen', (p) => p.parts[0]!.funded);
 
     // Everything our page offers leaves that money alone.
-    expect(await w.call('POST', `/v1/wallets/${c.address}/withdrawal`, {})).toMatchObject({
+    expect(await w.counted('POST', `/v1/wallets/${c.address}/withdrawal`, {})).toMatchObject({
       status: 409,
       body: { error: { message: expect.stringContaining('Stop it first') } },
     });
@@ -535,7 +543,8 @@ describe('what the server refuses to take', () => {
       { firstAt: 5 },
     ])
       expect(await repeat(change)).toMatchObject(refused(400, 'schedule_invalid'));
-    expect(await repeat({ toleranceBps: 19 })).toMatchObject(refused(400, 'schedule_invalid'));
+    // CoW's own costs come to 0.1%, and our fee stands on top of that.
+    expect(await repeat({ toleranceBps: FEE_BPS + 9 })).toMatchObject(refused(400, 'schedule_invalid'));
     expect(await repeat({ after: 1_000_000 }, 'call')).toMatchObject(refused(409, 'still_counting'));
     expect(await repeat({ parts: 1_001 })).toMatchObject(refused(400, 'input_invalid'));
     const stop = {
@@ -551,7 +560,7 @@ describe('what the server refuses to take', () => {
     expect(await w.counted('POST', '/v1/plans/stop', { ...stop, trigger: '0' })).toMatchObject(refused(400, 'schedule_invalid'));
     expect(await w.call('GET', '/v1/wallets/nobody')).toMatchObject(refused(400, 'wallet_invalid'));
     expect(await w.call('GET', '/v1/orders/0x12')).toMatchObject(refused(404, 'order_not_found'));
-    expect(await w.call('POST', '/v1/plans/0x12/stop', { wallet: c.address })).toMatchObject(refused(404, 'plan_not_found'));
+    expect(await w.counted('POST', '/v1/plans/0x12/stop', { wallet: c.address })).toMatchObject(refused(404, 'plan_not_found'));
   });
 
   it('an eleventh open order, and a contract as a wallet', async () => {

@@ -1,8 +1,8 @@
 /** The words and figures of "Test an idea". */
 import { expect, it } from 'vitest';
 import { add, round, sub } from '../../base/dec.ts';
-import type { LabRates, LabResult } from '../../plug/lab.ts';
-import { answerOf, chartIn, coinIn, costRows, costsOf, offerIn, whyWords } from './words.ts';
+import type { LabCheck, LabRates, LabResult, LabVerdict } from '../../plug/lab.ts';
+import { answerOf, chartIn, coinIn, costRows, costsOf, lineTone, offerIn, openWords, resultTone, waitWords, whyWords } from './words.ts';
 
 const RATES: LabRates = { fee: '4.5', app: '2.5', spread: '0.5', slips: '1', lateMs: 1000 };
 type Money = Pick<LabResult, 'gross' | 'net' | 'costs'>;
@@ -66,6 +66,58 @@ it('writes amounts in one answer that come to each other', () => {
       seen++;
     }
   expect(seen).toBeGreaterThan(1_000);
+});
+
+// Catches: "After costs this would have made $132" in green over 13 trades, with the doubt only in the line below it.
+it('begins with the doubt wherever the lab isn’t sure of a gain, and only a sure gain is green', () => {
+  const known = { name: 'enough_trades', state: 'good', says: '' } as const,
+    funding = { name: 'funding', state: 'not_known', says: 'For 12 hours the exchange does not say what holding cost.' } as const,
+    of = (verdict: LabVerdict, checks: readonly LabCheck[], trades = 30, net = '90') => ({
+      gross: '100',
+      net,
+      start: '1000',
+      trades,
+      trust: { verdict, says: '', checks, luckIn100: null, realCosts: true },
+    });
+  const headline = (r: ReturnType<typeof of>): string => answerOf(r).join(' ');
+  // Thirty trades with every cost known keep their colour, and so does a loss, however few its trades are.
+  const sure = of('nothing_against_it', [known]),
+    loss = of('lost_money', [known], 14, '-90');
+  expect([resultTone(sure), openWords(sure), headline(sure)]).toEqual(['up', null, 'After costs this would have made $90 on $1,000.']);
+  expect([resultTone(loss), headline(loss)]).toEqual(['down', 'After costs this would have lost $90 of $1,000.']);
+
+  const few = of('too_little', [known], 14);
+  expect(headline(few)).toBe('Too few trades to tell: it would have made $90 on $1,000 after costs.');
+  expect([resultTone(few), openWords(few)]).toEqual(['', 'Only 14 trades: too few to tell skill from luck.']);
+  for (const [verdict, begins] of [
+    ['maybe_luck', 'It may be plain luck: it would have made'],
+    ['fragile', 'It falls apart easily: it would have made'],
+    ['failed_held_back', 'It failed its final check: it would have made'],
+    ['not_known', 'Nobody can say yet: it would have made'],
+    ['broken', 'This can’t be trusted: it would have made'],
+  ] as const) {
+    const one = of(verdict, [known]);
+    expect([resultTone(one), headline(one).startsWith(begins)], verdict).toEqual(['', true]);
+    expect([lineTone('9', verdict), lineTone('-9', verdict)], verdict).toEqual(['', 'down']);
+  }
+  expect([lineTone('9', 'too_little'), lineTone('9', null), lineTone('9', 'nothing_against_it')]).toEqual(['', '', 'up']);
+
+  // A cost that nobody knows: the amount isn't the last word, neither for a gain nor for a loss.
+  for (const one of [of('not_known', [known, funding]), of('nothing_against_it', [funding]), of('lost_money', [funding], 14, '-90')]) {
+    expect(resultTone(one)).toBe('');
+    expect(openWords(one)).toContain('does not say what holding cost');
+    expect(headline(one).toLowerCase()).toContain('after the costs we know');
+  }
+  expect(headline(of('nothing_against_it', [funding]))).toMatch(/^A cost is missing: /);
+});
+
+// Catches: a wait that says "nearly done" for minutes, or that promises less than the lab does.
+it('says how long a wait usually is and never counts down', () => {
+  expect(waitWords(266, 0)).toBe('usually takes 1 to 8 minutes.');
+  expect(waitWords(266, 470)).toBe('usually takes 1 to 8 minutes.');
+  expect(waitWords(266, 500)).toBe('usually takes 1 to 8 minutes. This one takes longer.');
+  expect(waitWords(20, 10)).toBe('usually takes up to a minute.');
+  expect(waitWords(null, 900)).toBe('usually takes a few minutes.');
 });
 
 // Catches: a press that takes up the lab's own proposal and leaves two lengths of candle in the sentence, which the lab then asks about again.

@@ -371,6 +371,8 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   // "Nvidia and gold" is the list of the two, and not which of them did better.
   if (row?.named) return null;
   const t = inOurWords(text).trim();
+  // "Eth orders down" moves them, and the line asks what it still needs. Ethereum's price would stand in place of that question.
+  if (row?.id === 'moves' && row.off && !ASKS.test(t)) return null;
   // While another account is on screen, a move is asked of that one: its picture and its line answer, never a sum of the person's own coins.
   if (WHAT_IF.test(t) && borrowedNow(plug)) return null;
   // With a trade open the big line and its card answer that one. Who only owns coins is answered here.

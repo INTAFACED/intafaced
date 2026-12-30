@@ -345,6 +345,14 @@ const leverageTitle = (v: Dec, held: Dec): string => {
 const LISTED = 7 * DAY;
 /** Under every answer that adds up what was booked. */
 export const BOOKED = 'What you closed and sold, with funding and fees. What you still hold isn’t in it.';
+/**
+ * The same where a coin still held was bought in that time. Its fee was booked then, and what the coin did counts from its price with that fee. The
+ * laptop shows one line of this and cuts the rest, so each stays under a hundred signs.
+ */
+const bookedWith = (a: Asset, both: boolean): string =>
+  both
+    ? `What you closed and sold, with funding and fees. The fee of buying your ${a.symbol} is in both figures.`
+    : `What you closed and sold, with funding and fees, also the fee of buying the ${a.symbol} you still hold.`;
 /** Coins sold in that time of which some weren't bought here: nobody knows what they cost, so what they made is in no sum. */
 const blindIn = (of: Booked): string[] => [...new Set(of.flatMap((d) => d.blind ?? []))];
 /** How many trades ended, and apart from that what closing brought: a part that was closed brings something while its trade goes on. */
@@ -541,7 +549,15 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (s === 'lost')
     return say(`I can’t tell you that time for ${nameOf(a)}`, own, coin(a), 'Ask for today, this week, last week, a month or all of it.');
   const its = (of: Booked) =>
-      of.flatMap((d) => (d.markets ?? []).filter((m) => a.markets.includes(m.market)).map((m) => ({ at: d.at, booked: m.booked }))),
+      of.flatMap((d) =>
+        (d.markets ?? []).filter((m) => a.markets.includes(m.market)).map((m) => ({ at: d.at, booked: m.booked, bought: m.bought })),
+      ),
+    /** A fee of buying the coins that are held since then was booked in these days. */
+    feeSince = (of: ReturnType<typeof its>, from: Time): boolean => of.some((y) => y.bought !== undefined && y.bought >= from),
+    /** The same of the coins that are there now, whenever they were bought. */
+    feeOfHeld = (of: ReturnType<typeof its>): boolean => x.all.some((h) => h.bought && feeSince(of, h.bought.at)),
+    /** The change of a day counts what was bought in it from what was paid. */
+    feeInDay = (of: ReturnType<typeof its>): boolean => own.length > 0 && feeSince(of, Date.now() - DAY),
     dark = (of: Booked): Asked | null =>
       blindIn(of).includes(a.symbol)
         ? say(
@@ -556,7 +572,8 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     if (gone) return gone;
     const no = dark(past(plug, s));
     if (no) return no;
-    const of = its(past(plug, s));
+    const of = its(past(plug, s)),
+      both = s.back === 'day' && feeInDay(of);
     return say(
       of.length
         ? `Your ${a.symbol} trades ${made(tot(of.map((y) => y.booked)))} ${s.words}, costs inside`
@@ -568,7 +585,7 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ...(s.back === 'day' ? own : []),
       ],
       coin(a),
-      BOOKED,
+      both || feeOfHeld(of) ? bookedWith(a, both) : BOOKED,
     );
   }
   if (/\bcosts?\b/.test(t) && held.length && held.every((p) => p.paid)) {
@@ -612,7 +629,9 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ...(bought.length ? bought : own),
     ],
     coin(a),
-    'Fees and funding inside. Coins you own are counted by themselves.',
+    (bought.length ? feeOfHeld(of) : feeInDay(of))
+      ? 'Fees and funding inside. Coins you own stand apart, but the fee of buying them is in both.'
+      : 'Fees and funding inside. Coins you own are counted by themselves.',
   );
 }
 const sided = (x: { side: string }): string => (x.side === 'long' ? 'long' : 'short');

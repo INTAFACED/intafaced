@@ -9,7 +9,7 @@ import type { FollowAnswer } from '../../plug/follow.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { useSize } from '../columns/kit.tsx';
 import { tint, useLook } from '../glass/tone.ts';
-import { count, day, dollars, rangeWords, shortDay } from './words.ts';
+import { count, day, dollars, isGreen, rangeWords, shortDay } from './words.ts';
 
 const DAY = 86_400_000;
 /** Round steps for the lines behind it: 100, 200, 250, 500. */
@@ -53,7 +53,8 @@ export function Worth({ answer: a, phone = false }: { answer: FollowAnswer; phon
       hi: hi + pad,
     };
   }, [a]);
-  const over = a.forcedAt ?? a.stoppedAt;
+  const over = a.forcedAt ?? a.stoppedAt,
+    /** What went up is green only under a sure gain. */ rise = isGreen(a) ? 'u' : 't3';
   const left = phone ? 42 : 48,
     right = Math.max(left + 1, w - (phone ? 6 : 10)),
     foot = 18,
@@ -104,14 +105,14 @@ export function Worth({ answer: a, phone = false }: { answer: FollowAnswer; phon
     area.lineTo(x(line.all.at(-1)?.t ?? a.until), base);
     area.closePath();
     for (const [name, from, to] of [
-      ['u', top, base],
+      [rise, top, base],
       ['d', base, top + high],
     ] as const) {
       g.save();
       g.beginPath();
       g.rect(left, from, right - left, to - from);
       g.clip();
-      const fade = g.createLinearGradient(0, name === 'u' ? top : top + high, 0, base);
+      const fade = g.createLinearGradient(0, name === 'd' ? top + high : top, 0, base);
       fade.addColorStop(0, tint(name, 0.22));
       fade.addColorStop(1, tint(name, 0.02));
       g.fillStyle = fade;
@@ -150,6 +151,7 @@ export function Worth({ answer: a, phone = false }: { answer: FollowAnswer; phon
     if (least !== undefined && most !== undefined) {
       g.fillStyle = tint('t1', 0.9);
       g.fillRect(right - 1, y(most), 2.5, Math.max(2, y(least) - y(most)));
+      for (const end of [least, most]) g.fillRect(right - 6, y(end) - 0.75, 7.5, 1.5);
     }
     if (over !== null) {
       g.fillStyle = tint('d', 0.7);
@@ -161,7 +163,7 @@ export function Worth({ answer: a, phone = false }: { answer: FollowAnswer; phon
       slim = Math.max(1, ((right - left) / Math.max(1, line.all.length)) * 0.62);
     line.moves.forEach((v, i) => {
       const tall = Math.max(0.75, (Math.abs(v) / biggest) * (strip / 2 - 2));
-      g.fillStyle = tint(v < 0 ? 'd' : v > 0 ? 'u' : 't3', on === null || on === i ? 0.85 : 0.35);
+      g.fillStyle = tint(v < 0 ? 'd' : v > 0 ? rise : 't3', on === null || on === i ? 0.85 : 0.35);
       g.fillRect(x(line.all[i]!.t) - slim, v < 0 ? mid : mid - tall, slim, tall);
     });
     const p = on === null ? null : line.all[on];
@@ -205,7 +207,8 @@ export function Worth({ answer: a, phone = false }: { answer: FollowAnswer; phon
           </>
         ) : (
           <>
-            <span className="k-you">You</span>
+            <span className="k-you">You, most likely</span>
+            {a.between && a.between.least !== a.between.most ? <span className="k-ends">Where it can have ended</span> : null}
             {line.hasBitcoin ? <span className="k-bitcoin">Bitcoin</span> : null}
             {line.fell ? <span className="k-fell">Deepest fall</span> : null}
             <span className="k-days">

@@ -1,3 +1,4 @@
+import type { Decision } from './by-itself.js';
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
@@ -201,11 +202,11 @@ export class OwnAgentRebalance {
     return r;
   }
 
-  /** `mayGoOn`: asked before each order, and once it says no none of the rest is sent. */
+  /** `decide`: asked before each order where a plan sends them, and once it says no none of the rest is sent. Without it the person pressed. */
   async approve(
     principal: Principal,
     agentIdRaw: string,
-    { proposalId: proposalIdRaw, mayGoOn }: { readonly proposalId: string; readonly mayGoOn?: () => Promise<boolean> },
+    { proposalId: proposalIdRaw, decide }: { readonly proposalId: string; readonly decide?: () => Promise<Decision | null> },
   ): Promise<{ proposal: RebalanceView; orders: readonly OwnAgentOrderView[] }> {
     const room = await this.deps.trading.rebalanceRoom(principal, agentIdRaw);
     let r = await this.own(principal, room.agentId, proposalIdRaw);
@@ -228,16 +229,10 @@ export class OwnAgentRebalance {
     }
     const placed: OwnAgentOrderView[] = [];
     for (const o of r.orders) {
-      if (mayGoOn && !(await mayGoOn())) break;
-      placed.push(
-        await this.deps.trading.place(principal, room.agentId, {
-          orderId: o.orderId,
-          side: o.side,
-          base: o.base,
-          size: formatAmount(o.size),
-          type: 'market',
-        }),
-      );
+      const sentBy = decide ? await decide() : 'hand';
+      if (sentBy === null) break;
+      const order = { orderId: o.orderId, side: o.side, base: o.base, size: formatAmount(o.size), type: 'market' };
+      placed.push(await this.deps.trading.place(principal, room.agentId, order, sentBy));
     }
     return { proposal: { ...r, test: isTestVenue(room.venue.venue) }, orders: placed };
   }

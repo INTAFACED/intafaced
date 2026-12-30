@@ -11,6 +11,7 @@ import {
   linkSchema,
   linkToSignSchema,
   lookupSchema,
+  peopleWalletSchema,
   MOST_SHARES,
   MOST_TIMES,
   noteSchema,
@@ -79,6 +80,18 @@ export const PEOPLE_LOOKUP = defineProcedure({
   access,
   refusals: { ...WHO, 'personal_pay.lookups_used_up': 'TOO_MANY_REQUESTS' },
   output: lookupSchema,
+});
+
+/** The address of the wallet that a payment to this person would go to, for what a wallet signs elsewhere. It counts as a lookup of the name. */
+export const PEOPLE_WALLET = defineProcedure({
+  ...base,
+  name: 'personal_pay.people.wallet',
+  method: 'GET',
+  path: '/v1/people/:handle/wallet',
+  params: z.object({ handle: z.string() }),
+  access,
+  refusals: { ...WHO, ...PEOPLE },
+  output: peopleWalletSchema,
 });
 
 /** Makes a payment to a person. Nothing leaves before it is signed. The same call again gives the same answer. */
@@ -452,6 +465,21 @@ export const OUTCOME_READ = defineProcedure({
   params: byId,
   access,
   refusals: { ...WHO, 'personal_pay.input_invalid': 'BAD_REQUEST' },
+  output: outcomeSchema,
+});
+
+/**
+ * They went back from a review without confirming it, so what was made for it is dropped. Only while nobody has signed it: what is signed, or was asked for
+ * by somebody else, stays as it is. The answer says what stands under this id now, as `OUTCOME_READ` does.
+ */
+export const REVIEW_LEAVE = defineProcedure({
+  ...base,
+  name: 'personal_pay.reviews.leave',
+  method: 'POST',
+  path: '/v1/reviews/:id/leave',
+  params: byId,
+  access,
+  refusals: CALL,
   output: outcomeSchema,
 });
 

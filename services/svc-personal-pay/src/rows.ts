@@ -76,6 +76,7 @@ export interface LinkRow {
   readonly outcome: 'collected' | 'returned' | 'missed' | null;
   readonly sent_at: Date | null;
   readonly problem: string | null;
+  readonly collected_at: Date | null;
   readonly created_at: Date;
 }
 export interface LinkView extends LinkRow {

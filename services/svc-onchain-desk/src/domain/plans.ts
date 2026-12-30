@@ -1,11 +1,11 @@
 import type { Step, WalletView } from '@intafaced/onchain-desk-contract';
-import { endsWithHome } from '@intafaced/onchain-desk-contract/signed';
+import { endsWithHome, permissionStep } from '@intafaced/onchain-desk-contract/signed';
 import { parseUnboundedAmount } from '@intafaced/money-math';
 import { hexOf } from '@intafaced/feature-kit';
 import { getAddress, isAddress, toHex, type Address, type Hex } from 'viem';
 import { randomBytes } from 'node:crypto';
 import type { App } from '../app.js';
-import { behind, lower, type Block, type Header } from '../chain/chain.js';
+import { behind, lower, type Block, type Gap, type Header } from '../chain/chain.js';
 import { COW, TOKENS, type Token } from '../chain/network.js';
 import { eventsOn, readCursor, wayUp, type Cursor } from '../chain/scanner.js';
 import { planAppData } from '../cow/order.js';
@@ -59,7 +59,7 @@ import {
   type Plan,
 } from '../store/views.js';
 import { marketValue, pairOf } from './market.js';
-import { approvalStep, mayTradeAt, neededForOrders, needs, NO_LIMIT, termsOf } from './orders.js';
+import { mayTradeAt, neededForOrders, needs, NO_LIMIT, termsOf } from './orders.js';
 
 /** Time for a person to look, and to send two transactions, before the first part opens. */
 const HEAD_START = 600;
@@ -204,7 +204,7 @@ async function start(
 
   if (allowed >= NO_LIMIT) return { planId: planId(params), steps: [step] };
   const label = `Allow CoW Protocol to take ${wire(sell, needed)} ${sell.symbol} ${input.what}`;
-  const approval = approvalStep(sell, { wallet, spender: COW.poller.address, now: allowed, units: needed, label });
+  const approval = permissionStep(sell.address, { wallet, spender: COW.poller.address, now: allowed, units: needed, label });
   const steps = [
     ...(allowed === needed ? [] : [approval]),
     { ...step, onlyIf: { ...must(approval.onlyIf, 'what the approval was made for'), result: toHex(needed, { size: 32 }) } },
@@ -410,7 +410,7 @@ export async function endOf(
     const target = elsewhere ? most(needed, allowed - neededForPlans(of, sell)) : needed;
     if (allowed < NO_LIMIT && target < allowed)
       lowered.push(
-        approvalStep(sell, {
+        permissionStep(sell.address, {
           wallet,
           spender: COW.poller.address,
           now: allowed,
@@ -472,8 +472,8 @@ function accountApprovalOf({ plans, others, more }: AccountOrders, token: Token,
 }
 
 /**
- * Sets every approval of this wallet to exactly what its open orders need, or takes them all away. What another app may need is left alone in
- * the first case. In the second the person has said "nothing", so nothing is what stays.
+ * Takes away what this wallet allows and none of its open orders needs, or all of it. What another app may need is left alone in the first case. In the
+ * second the person has said "nothing", so nothing is what stays. Nothing goes up here: whoever wants more to be taken again reads how much, on the page.
  */
 export async function setApprovals(
   app: App,
@@ -501,12 +501,12 @@ export async function setApprovals(
       { allowed, needed, shared, what }: { allowed: bigint; needed: bigint; shared: boolean; what: string },
     ) => {
       const target = to === 'nothing' ? 0n : needed;
-      if (allowed === target || (to === 'needed' && shared)) return;
+      if (allowed <= target || (to === 'needed' && shared)) return;
       const label =
         target === 0n
           ? `Take away what CoW Protocol may take: ${token.symbol}, ${what}`
-          : `Let CoW Protocol take ${wire(token, target)} ${token.symbol}, ${what}, and no more`;
-      steps.push(approvalStep(token, { wallet, spender, now: allowed, units: target, label }));
+          : `Lower what CoW Protocol may take to ${wire(token, target)} ${token.symbol}, ${what}`;
+      steps.push(permissionStep(token.address, { wallet, spender, now: allowed, units: target, label }));
     };
     change(COW.vaultRelayer.address, {
       allowed: forOrders,
@@ -523,7 +523,7 @@ export async function setApprovals(
     });
     const ofOrders = accountApprovalOf(orders, token, ofAccount);
     const target = to === 'nothing' ? 0n : inUseBy(plans, token);
-    if (ofAccount !== target && (to === 'nothing' || ofOrders !== 'shared'))
+    if (ofAccount > target && (to === 'nothing' || ofOrders !== 'shared'))
       inAccount.push(approve(token.address, COW.vaultRelayer.address, target));
   }
   if (inAccount.length > 0)
@@ -698,6 +698,67 @@ export async function readWallet(app: App, text: string): Promise<WalletView> {
   return viewAt(app, { wallet, account, head: cursor, cursor, at: 'stored', newer: null });
 }
 
+/** More of them than this are counted, and not each named. */
+const MOST_GAPS = 3;
+/**
+ * What there is to say about the prices that each waiting stop goes by. The contract sells nothing while one of them is too old, however far the market
+ * falls. Whoever relies on a stop has to know that, and also that it was so while they were away.
+ */
+async function pricesFor(
+  app: App,
+  { plans, time, at }: { plans: readonly Plan[]; time: bigint; at: Hex },
+): Promise<(plan: Plan) => { readonly words: string; readonly old: boolean } | null> {
+  const stops = plans.filter((p) => p.terms.kind === 'stop' && p.canTrade);
+  const of = new Map(
+    await Promise.all(
+      TOKENS.filter((t) => stops.some((p) => p.sell === t || p.buy === t)).map(async (token) => {
+        const fresh = (await app.chain.price(token, time, at)) !== null;
+        // Only what it is now has to be known. The rest is said when somebody can tell.
+        return [token, { fresh, gaps: fresh ? await app.chain.gaps(token, time, at).catch(() => null) : null }] as const;
+      }),
+    ),
+  );
+  const began = new Map(
+    [...of.values()].every(({ gaps }) => !gaps?.length)
+      ? []
+      : await app.chain.headers(stops.map((p) => p.block)).then(
+          (all) => stops.flatMap((p, i) => (all[i] ? [[p, all[i].time] as const] : [])),
+          () => [],
+        ),
+  );
+  return (plan) => {
+    if (!stops.includes(plan)) return null;
+    const both = [of.get(plan.sell), of.get(plan.buy)];
+    if (both.some((x) => x?.fresh === false))
+      return {
+        old: true,
+        words:
+          'There is no price now that is new enough to go by, so this stop cannot sell, however far the market falls. It works again by itself with the next price.',
+      };
+    const since = began.get(plan);
+    if (since === undefined) return null;
+    // It needs both prices. So a time without the one goes on where the other is missing after it.
+    const gaps: Gap[] = [];
+    for (const { from, to } of both
+      .flatMap((x) => x?.gaps ?? [])
+      .filter((gap) => since < gap.to)
+      .sort((a, b) => Number(a.from - b.from))) {
+      const last = gaps.at(-1);
+      if (last !== undefined && from <= last.to) gaps[gaps.length - 1] = { from: last.from, to: most(last.to, to) };
+      else gaps.push({ from: most(from, since), to });
+    }
+    const [first, last] = [gaps[0], gaps.at(-1)];
+    if (first === undefined || last === undefined) return null;
+    const said = (from: bigint, to: bigint) => `from ${day(Number(from))} to ${day(Number(to))}`,
+      times =
+        gaps.length > MOST_GAPS ? `${gaps.length} times ${said(first.from, last.to)}` : gaps.map((g) => said(g.from, g.to)).join(' and ');
+    return {
+      old: false,
+      words: `This stop works again. ${times.charAt(0).toUpperCase()}${times.slice(1)} there was no price new enough to go by, so it could not sell.`,
+    };
+  };
+}
+
 /** `newer`: the blocks after our copy up to the newest one, when that is linked to it. */
 async function viewAt(
   app: App,
@@ -746,7 +807,8 @@ async function viewAt(
   const all =
     judged.every((is) => is.plans === 'right' && is.account === 'right') ||
     (!late && newer !== null && (await nothingIn(app, { wallet, account, blocks: newer }).catch(() => false)));
-  const note = (plan: Plan): string | null => {
+  const prices = at === 'stored' ? null : await pricesFor(app, { plans, time, at });
+  const reason = (plan: Plan): string | null => {
     if (at === 'stored') {
       if (plan.unsure) return 'We cannot tell yet whether it traded. Do not place it again before we have caught up.';
       if (!plan.agreed && !plan.parts.every(isOver))
@@ -780,6 +842,12 @@ async function viewAt(
     if (b.forPlans < b.neededPlans)
       return `CoW Protocol may take ${wire(plan.sell, b.forPlans)} ${plan.sell.symbol}, and your running orders need ${wire(plan.sell, b.neededPlans)}. The last parts cannot trade. Set the approval right below your balances, or stop an order.`;
     return null;
+  };
+  /** An old price keeps a stop from selling whatever else is wrong with it, so it is said first and hides nothing. That it is over is no news then. */
+  const note = (plan: Plan): string | null => {
+    const [why, price] = [reason(plan), prices?.(plan) ?? null];
+    if (price === null) return why;
+    return why === null ? price.words : price.old ? `${price.words} ${why}` : why;
   };
   const notes = strays.map(
     (t) => `${t.sold} ${t.symbol} were sold from your order account by an order we cannot name. Transaction ${t.tx}.`,

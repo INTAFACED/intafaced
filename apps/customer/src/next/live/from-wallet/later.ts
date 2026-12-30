@@ -37,7 +37,9 @@ export function fromWalletLater(part: Later<FromWallet>, may: Store<boolean>): F
     review: (ask) => work((now) => now.review(ask)),
     act: (item, what) => work((now) => now.act(item, what)),
     allow: (to) => work((now) => now.allow(to)),
+    raise: (item, to) => work((now) => now.raise(item, to)),
     bringBack: () => work((now) => now.bringBack()),
+    endAll: (elsewhere) => work((now) => now.endAll(elsewhere)),
     async send(reviewed, agreed, step): Promise<WalletOutcome> {
       const o = await work((now) => now.send(reviewed, agreed, step));
       return 'refused' in o ? { result: 'refused', code: o.refused, words: o.words } : o;

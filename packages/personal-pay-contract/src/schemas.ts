@@ -70,6 +70,9 @@ export const lookupSchema = z.discriminatedUnion('found', [
   }),
 ]);
 export type Lookup = z.infer<typeof lookupSchema>;
+/** Where somebody's wallet is. Whatever is built on it goes by `address`, because a name can become another person's. */
+export const peopleWalletSchema = z.object({ handle: z.string(), address: addressSchema, changed: changeSchema.nullable() });
+export type PeopleWallet = z.infer<typeof peopleWalletSchema>;
 
 /**
  * What has become of one payment. Everything about money comes from the network itself, read at its newest block.
@@ -199,6 +202,8 @@ export const linkSchema = z.object({
   from: personSchema,
   /** For the sender and the collector alone. Null again once it goes back: then it is the sender's as if nobody had opened it. */
   collectedBy: personSchema.nullable(),
+  /** When we first saw it in that wallet, for the same two. */
+  collectedAt: instantSchema.nullish(),
   /** For its sender: the address of its key. Its number follows from it, so the app can hold what takes it back against this very link. */
   claimKey: addressSchema.nullable(),
   waitsFor: waitsForSchema.nullable(),
@@ -245,6 +250,8 @@ export const standingSchema = z.object({
   /** We can see the newest blocks. False: whatever isn't final is `unclear`. */
   seesNetwork: z.boolean(),
   asOf: instantSchema.nullable(),
+  /** In seconds, how far the newest block that nothing can change lies behind the newest one. So long it usually takes until something is `final`. */
+  settlesIn: z.number().int().nullish(),
 });
 
 export const overviewSchema = z.object({
@@ -259,5 +266,7 @@ export const overviewSchema = z.object({
   links: z.array(linkSchema),
   /** Dollars that are signed away and haven't left yet, so a screen doesn't offer them a second time. */
   held: sumSchema,
+  /** What their wallet can pay with now: what it has without what is signed away, both at one and the same block. Null: nobody can say right now. */
+  free: sumSchema.nullish(),
 });
 export type Overview = z.infer<typeof overviewSchema>;
