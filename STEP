@@ -1,9 +1,9 @@
-await page.getByRole('button',{name:/^Done/}).first().click().catch(()=>{});
-// keeps the request, throws away only the reply
-await page.evaluate(()=>{ const real=window.__real??=window.fetch.bind(window); window.__sent=[]; window.__drop=1; window.fetch=async(...a)=>{ const u=String(a[0]?.url??a[0]); if(/\/venue\/submit/.test(u)){ const r=await real(...a); await r.clone().text(); window.__sent.push(r.status); if(window.__drop>0){ window.__drop--; throw new TypeError('Failed to fetch'); } return r; } return real(...a); }; });
-print(await t.long('BTC', 100, { limit: 40500, stop: false, send: false }));
+await page.addInitScript(()=>{ const real=window.fetch.bind(window); window.__sent=[]; window.__drop=Number(sessionStorage.getItem('drop')||0); window.__hold=0; window.fetch=async(...a)=>{ const u=String(a[0]?.url??a[0]); if(/\/venue\/submit/.test(u)){ if(window.__hold>0){ window.__hold--; window.__sent.push('never left'); throw new TypeError('Failed to fetch'); } const r=await real(...a); await r.clone().text(); window.__sent.push(r.status); if(window.__drop>0){ window.__drop--; throw new TypeError('Failed to fetch'); } return r; } return real(...a); }; });
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(6000);
+await page.evaluate(()=>{window.__drop=1});
+print(await t.long('BTC', 100, { limit: 40600, stop: false, send: false }));
 const dlg=()=>page.getByRole('dialog').allInnerTexts().then(a=>a.join(' | ').replace(/\s+/g,' ').slice(0,900));
 await page.getByRole('button',{name:/^Confirm buy/}).click();
-let last=''; for(let i=0;i<50;i++){ await page.waitForTimeout(500); const x=await dlg(); const k=x.replace(/· \d+s/,''); if(k!==last){ last=k; print((i*0.5)+'s: '+x.slice(x.indexOf('Order details')>0?x.indexOf('Order details'):0)); await t.snap('drop-'+i).catch(()=>{}); } if(/Exchange answered|Declined/.test(x)) break; }
+let last=''; for(let i=0;i<60;i++){ await page.waitForTimeout(500); const x=await dlg(); const k=x.replace(/· \d+s/,''); if(k!==last){ last=k; print((i*0.5)+'s: '+x.slice(Math.max(0,x.indexOf('Order details')))); await t.snap('drop-'+i).catch(()=>{}); } if(/Exchange answered|Declined|placed/.test(x)) break; }
 print('sent', await page.evaluate(()=>window.__sent));
 print(kit.bookLine(await kit.venueBook(user)));
