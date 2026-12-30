@@ -1,3 +1,8 @@
-const P = ph.page; const rows = async () => (await P.locator('body').innerText());
-await kit.wait(30000); await ph.draws(90);
-let a = await rows(); print(a.slice(a.indexOf('You are @'), a.indexOf('You are @')+420)); await ph.snap('sender-later');
+const P = ph.page;
+await P.getByRole('button', {name:'Pay', exact:true}).first().click(); await ph.draws(60); await kit.wait(1500);
+const person = P.getByText('By link', {exact:true}); if (!(await person.last().isVisible().catch(()=>false))) await P.getByText('Choose a person').last().click(); await ph.draws(20);
+await P.getByText(/They get/).last().click(); await P.keyboard.type('3.03'); await ph.draws(20);
+await P.getByRole('button', {name:/trader_74cf5a3dde37/}).last().click(); await ph.draws(30);
+await P.getByRole('button', {name:'Every month'}).last().click(); await ph.draws(30);
+await P.getByRole('button', {name:/^Review/}).last().click(); await ph.draws(60); await kit.wait(5000);
+print(await end(ph,600)); await ph.snap('month-review');
