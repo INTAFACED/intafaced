@@ -230,6 +230,10 @@ it('a scan called like a coin or an order comes after it, and stands alone when 
       name,
     ).toBe(true);
   }
+  // More of them than one part of the list holds: none is left out without a word.
+  save('ann', ...Array.from({ length: 12 }, (_, i) => scan(`${i}`, `Scan ${i}`)));
+  await asks('my scans');
+  expect(said()).toHaveLength(12);
 });
 
 // Catches: two scans of one name that look the same, so that a person opens the wrong conditions.

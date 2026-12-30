@@ -925,6 +925,8 @@ function ownTrades(s: Seen, names: Shelf, text: string): Group | null {
 
 /** "scan btc", "open my scan long eth": who says the word means a scan, whatever else its name could be read as. */
 const SCAN = /^(?:(?:please|open|show|run|see|find|start|me|my|the)\s+)*scans?\s+(?=\S)/i;
+/** "my scans": every one of them. */
+const SCANS = /^(?:(?:please|all|open|show|see|list|me|my|the|saved)\s+)*scans$/i;
 /** The scans a person saved, by the letters of their names. */
 function scansCalled(s: Seen, text: string, atMost: Tier): Hit[] {
   const q = typedOf(text);
@@ -934,14 +936,15 @@ function scansCalled(s: Seen, text: string, atMost: Tier): Hit[] {
       const f = p.kind === 'scan' ? fits(q, namedOnce(p.title)) : null;
       return f === null || f > atMost ? [] : [{ part: 'scans', row: placeRow(s, p), tier: f, weight: s.mine.points(`place:${p.id}`) }];
     })
-    .sort((a, b) => a.tier - b.tier || b.weight - a.weight)
-    .slice(0, MOST.scans);
+    .sort((a, b) => a.tier - b.tier || b.weight - a.weight);
 }
 export function find(s: Seen, words: string): readonly Group[] {
   const text = words.trim(),
     asked = text.replace(SCAN, ''),
     meant = asked === text ? [] : scansCalled(s, asked, NEAR);
   if (meant.length) return [{ title: TITLES.scans, rows: meant.map((h) => h.row) }];
+  const every = SCANS.test(text) ? s.places().filter((p) => p.kind === 'scan') : [];
+  if (every.length) return [{ title: TITLES.scans, rows: every.map((p) => placeRow(s, p)) }];
   const found = search(s, words),
     there = new Set(found.flatMap((g) => g.rows.map((r) => r.id))),
     // A name can also be a question or several markets, which have the list to themselves. Typed whole, the scan stands there too.
