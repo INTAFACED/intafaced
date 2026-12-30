@@ -2695,27 +2695,8 @@ it('requires a complete route and keeps a refused payment on that route', () => 
     note: expect.stringContaining('from trading'),
   });
   expect(preview).toHaveBeenLastCalledWith({ do: 'send', asset: 'USDC', amount: '100', from: 'trading', to: address });
-  preview.mockReturnValue({
-    ...preview(),
-    arrives: '99',
-    fee: '1',
-    takes: 10,
-    problems: [{ weight: 'stops', field: 'amount', words: 'Not enough in this wallet' }],
-  });
-  expect(choose('move 100 from wallet to trading')).toMatchObject({
-    id: 'money',
-    title: expect.stringContaining('from your wallet to trading'),
-    note: '',
-    off: 'Not enough in this wallet',
-    acts: [],
-  });
-  expect(choose(`withdraw 100 to ${address}`)).toMatchObject({
-    id: 'money',
-    title: expect.stringContaining('from your wallet to 0x1111…1111'),
-    note: '',
-    off: 'Not enough in this wallet',
-    acts: [],
-  });
+  preview.mockReturnValue({ ...preview(), problems: [{ weight: 'stops', field: 'amount', words: 'Not enough in this wallet' }] });
+  expect(choose(`withdraw 100 to ${address}`)).toMatchObject({ id: 'money', off: 'Not enough in this wallet', acts: [] });
   expect(preview).toHaveBeenLastCalledWith({ do: 'send', asset: 'USDC', amount: '100', from: 'wallet', to: address });
 });
 

@@ -21,12 +21,11 @@ export interface UseDeps extends LookDeps {
   readonly mayHandIn?: (userId: string) => boolean;
 }
 type On = { chainId: number };
-type Asked = On & { account: string; newOwner: string; overrules: boolean; deadline: number };
-const askedOf = ({ chainId, account, newOwner, overrules, deadline }: Asked) => ({
+type Asked = On & { account: string; newOwner: string; deadline: number };
+const askedOf = ({ chainId, account, newOwner, deadline }: Asked) => ({
   chainId,
   account: getAddress(account),
   newOwner: getAddress(newOwner),
-  overrules,
   deadline,
 });
 

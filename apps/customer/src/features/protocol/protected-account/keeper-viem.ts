@@ -17,8 +17,9 @@ const abi = parseAbi([
   'function setOwner(address safe, address newOwner)',
   'function leave(address safe, address to)',
   'function alive(address safe)',
-  'function stop(address safe, address[] signers, bytes[] signatures)',
-  'function recover(address safe, address newOwner, bool overrules, uint256 deadline, address[] signers, bytes[] signatures)',
+  'function stop(address safe)',
+  'function recover(address safe, address newOwner, uint256 deadline, address[] signers, bytes[] signatures)',
+  'function stand(address safe, address[] signers, bytes[] signatures)',
   'function take(address safe, Start s)',
   'function accept(address safe)',
   'function inherit(address safe)',
@@ -63,14 +64,12 @@ export type KeeperCall =
   | { readonly do: 'heir'; readonly safe: string; readonly heir: string | null; readonly silence: number }
   | { readonly do: 'owner'; readonly safe: string; readonly owner: string }
   | { readonly do: 'leave'; readonly safe: string; readonly to: string }
-  | { readonly do: 'alive' | 'accept' | 'inherit'; readonly safe: string }
-  /** The words of guardians count only against a claim that overrules the main key. Otherwise it takes none. */
-  | { readonly do: 'stop'; readonly safe: string; readonly signatures: readonly Signed[] }
+  | { readonly do: 'alive' | 'stop' | 'accept' | 'inherit'; readonly safe: string }
+  | { readonly do: 'stand'; readonly safe: string; readonly signatures: readonly Signed[] }
   | {
       readonly do: 'recover';
       readonly safe: string;
       readonly newOwner: string;
-      readonly overrules: boolean;
       readonly deadline: number;
       readonly signatures: readonly Signed[];
     };
@@ -91,10 +90,10 @@ const startOf = ({ daily, heir, silence, guardians, threshold, overrule, limits 
   tokens: limits.map((one) => getAddress(one.token)),
   limits: limits.map(({ perDay, perPayee }) => ({ perDay, perPayee })),
 });
-const signedBy = (all: readonly Signed[]) => {
-  const inOrder = [...all].sort((a, b) => (a.signer.toLowerCase() < b.signer.toLowerCase() ? -1 : 1));
-  return { signers: inOrder.map((one) => getAddress(one.signer)), signatures: inOrder.map((one) => hexOf(one.signature)) };
-};
+const signedBy = (all: readonly Signed[]) => ({
+  signers: all.map((one) => getAddress(one.signer)),
+  signatures: all.map((one) => hexOf(one.signature)),
+});
 
 export function callData(call: KeeperCall): `0x${string}` {
   const at = getAddress;
@@ -129,17 +128,18 @@ export function callData(call: KeeperCall): `0x${string}` {
     case 'leave':
       return encodeFunctionData({ abi, functionName: 'leave', args: [at(call.safe), at(call.to)] });
     case 'alive':
+    case 'stop':
     case 'accept':
     case 'inherit':
       return encodeFunctionData({ abi, functionName: call.do, args: [at(call.safe)] });
     case 'recover': {
       const { signers, signatures } = signedBy(call.signatures);
-      const args = [at(call.safe), at(call.newOwner), call.overrules, BigInt(call.deadline), signers, signatures] as const;
+      const args = [at(call.safe), at(call.newOwner), BigInt(call.deadline), signers, signatures] as const;
       return encodeFunctionData({ abi, functionName: 'recover', args });
     }
-    case 'stop': {
+    case 'stand': {
       const { signers, signatures } = signedBy(call.signatures);
-      return encodeFunctionData({ abi, functionName: 'stop', args: [at(call.safe), signers, signatures] });
+      return encodeFunctionData({ abi, functionName: 'stand', args: [at(call.safe), signers, signatures] });
     }
   }
 }
@@ -149,8 +149,6 @@ export interface Recovery {
   readonly keeper: string;
   readonly account: string;
   readonly newOwner: string;
-  /** They want to overrule the main key, so that it can't stop this alone. */
-  readonly overrules: boolean;
   readonly claim: string;
   readonly deadline: number;
 }
@@ -167,23 +165,22 @@ const domainOf = ({ chainId, keeper }: Pick<Recovery, 'chainId' | 'keeper'>) => 
   verifyingContract: getAddress(keeper),
 });
 /** What a guardian signs to bring somebody back, as their wallet shows it. */
-export const recoveryTyped = ({ account, newOwner, overrules, claim, deadline, ...at }: Recovery) => ({
+export const recoveryTyped = ({ account, newOwner, claim, deadline, ...at }: Recovery) => ({
   domain: domainOf(at),
   types: {
     EIP712Domain: DOMAIN,
     Recover: [
       { name: 'account', type: 'address' },
       { name: 'newOwner', type: 'address' },
-      { name: 'overrules', type: 'bool' },
       { name: 'claim', type: 'uint256' },
       { name: 'deadline', type: 'uint256' },
     ],
   },
   primaryType: 'Recover',
-  message: { account: getAddress(account), newOwner: getAddress(newOwner), overrules, claim, deadline: String(deadline) },
+  message: { account: getAddress(account), newOwner: getAddress(newOwner), claim, deadline: String(deadline) },
 });
-/** What a guardian signs to say that the account is in the right hands, about the claim that runs now. */
-export const standingTyped = ({ account, claim, ...at }: Omit<Recovery, 'newOwner' | 'overrules' | 'deadline'>) => ({
+/** What a guardian signs to say that the account is in the right hands. */
+export const standingTyped = ({ account, claim, ...at }: Omit<Recovery, 'newOwner' | 'deadline'>) => ({
   domain: domainOf(at),
   types: {
     EIP712Domain: DOMAIN,
@@ -202,8 +199,8 @@ const LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
  * Twelve letters that two people read to each other, to hear that both have the same request before them. Sixty bits: somebody who wants a key of
  * their own with the same twelve has to try for longer than such a request is good.
  */
-export function wordOf({ chainId, account, newOwner, overrules, deadline }: Omit<Recovery, 'claim' | 'keeper'>): string {
-  const hash = BigInt(keccak256(toHex(`${chainId}:${account}:${newOwner}:${overrules}:${deadline}`.toLowerCase())));
+export function wordOf({ chainId, account, newOwner, deadline }: Omit<Recovery, 'claim' | 'keeper'>): string {
+  const hash = BigInt(keccak256(toHex(`${chainId}:${account}:${newOwner}:${deadline}`.toLowerCase())));
   const letters = Array.from({ length: 12 }, (_, i) => LETTERS[Number((hash >> BigInt(i * 5)) & 31n)]);
   return [0, 3, 6, 9].map((from) => letters.slice(from, from + 3).join('')).join('-');
 }

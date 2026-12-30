@@ -88,6 +88,7 @@ describe('what each event says', () => {
     expect(named(true)).toEqual({ warning: 'owner_overruled', from: time });
     expect(warningOf({ name: 'Stopped', args: { until: BigInt(from) } })).toEqual({ warning: 'claim_stopped', from: time });
     expect(warningOf({ name: 'Stopped', args: { until: 0n } })).toBeNull();
+    expect(warningOf({ name: 'Stood', args: {} })).toEqual({ warning: 'guardian_stood', from: null });
   });
 
   it('speaks up three times on the way through a silence, and starts over after a sign of life', () => {

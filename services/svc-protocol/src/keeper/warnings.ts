@@ -65,7 +65,7 @@ const BLOCKS = 2_000n;
 const MADE_READS = 5;
 const MADE = parseAbiItem('event Made(address indexed safe, address indexed owner)');
 const { abi } = loadArtifact('AccountKeeper');
-const TOLD = ['Asked', 'DailySet', 'OwnerNamed', 'Stopped', 'OwnerChanged', 'HeirWaits'];
+const TOLD = ['Asked', 'DailySet', 'OwnerNamed', 'Stopped', 'Stood', 'OwnerChanged', 'HeirWaits'];
 const events = abi.filter((one) => one.type === 'event' && TOLD.includes(one.name));
 
 export function watchedChain(url: string): WatchedChain {
@@ -121,6 +121,8 @@ export function warningOf({ name, args: told }: Pick<KeeperLog, 'name' | 'args'>
     case 'Stopped':
       // Only while it is open whose the account is. Otherwise a stop is the end of the matter.
       return Number(told.until) > 0 ? { warning: 'claim_stopped', from: at(told.until) } : null;
+    case 'Stood':
+      return { warning: 'guardian_stood', from: null };
     case 'HeirWaits':
       return { warning: 'heir_waits', from: from() };
     case 'OwnerChanged':

@@ -40,10 +40,8 @@ contract KeeperCrowd is KeeperKit {
     /// Since when it has been disputed without a break. Zero: it isn't.
     uint256 private _disputedSince;
     uint256 public disputes;
-    /// Everybody's word for one side or the other, given during this dispute. Each one more may prolong it.
-    uint256 private _words;
-    /// The longest that a dispute lasts after the last such word: nobody takes it. Then the owner stops it, and there is the time to appeal.
-    uint256 private constant LONGEST = 28 days + 7 days;
+    /// The longest that a dispute can last if nobody ever takes the account: two friends, a stop, and three times all of them with a stop.
+    uint256 private constant LONGEST = 17 days + 7 days + 3 * (28 days + 7 days);
 
     function theSafe() external view returns (address) {
         return safe;
@@ -68,8 +66,7 @@ contract KeeperCrowd is KeeperKit {
         if (before && now_ && _state() != was) _wrong("something was set or paid in a dispute");
         if (!now_) _disputedSince = 0;
         else if (_disputedSince == 0) (_disputedSince, disputes) = (block.timestamp, disputes + 1);
-        else if (block.timestamp - _disputedSince > _words * LONGEST) _wrong("a dispute without an end");
-        if (!now_) _words = 0;
+        else if (block.timestamp - _disputedSince > LONGEST) _wrong("a dispute without an end");
     }
 
     // ── Acts ────────────────────────────────────────────────────────────────
@@ -126,7 +123,7 @@ contract KeeperCrowd is KeeperKit {
 
     function stop() external watched {
         AccountKeeper.Account memory a = keeper.accountOf(safe);
-        bool strong = _byFriends && keeper.disputed(safe) && a.next != address(0) && _wait == 14 days;
+        bool strong = _byFriends && keeper.disputed(safe) && a.next != address(0) && _wait == 14 days && a.turned == 0;
         if (_as(_ownerNow(), _stopCall()) == strong) return _wrong(strong ? "one key stopped all friends" : "the owner could not stop it");
         if (strong) return;
         _ownerWasHere();
@@ -142,25 +139,21 @@ contract KeeperCrowd is KeeperKit {
         address newOwner = to % 2 == 0 ? fresh : thief;
         uint256 deadline = block.timestamp + 1 days;
         (uint256 a, uint256 b) = leftOut % 3 == 0 ? (1, 2) : leftOut % 3 == 1 ? (0, 2) : (0, 1);
-        if (_as(shop, _friendsSay(a, b, newOwner, deadline, keeper.recoverDigest(safe, newOwner, false, deadline)))) _claimedFor(3 days);
+        if (_as(shop, _friendsSay(a, b, newOwner, deadline, keeper.recoverDigest(safe, newOwner, deadline)))) _claimedFor(3 days);
     }
 
     function friends3(uint8 to) external watched {
         if (_as(shop, _recoverAll(to % 2 == 0 ? fresh : thief))) _claimedFor(14 days);
     }
 
-    /// With a friend's word the owner stops whatever there is.
-    function stopWithFriend(uint8 which) external watched {
-        if (!_as(_ownerNow(), _stopWithFriend(which % 3))) return _wrong("the owner and a friend could not stop it");
-        _ownerWasHere();
-        _nothingWaits();
-        _namedAt = 0;
+    function stand(uint8 which) external watched {
+        _as(shop, _stand(which % 3));
     }
 
     function friendAlone(uint8 which, uint256 deadline) external watched {
         uint256 i = which % 3;
         deadline = block.timestamp + (deadline % 7 days);
-        if (_as(friends[i], _friendsSay(i, i, thief, deadline, keeper.recoverDigest(safe, thief, false, deadline)))) _wrong("one friend was enough");
+        if (_as(friends[i], _friendsSay(i, i, thief, deadline, keeper.recoverDigest(safe, thief, deadline)))) _wrong("one friend was enough");
     }
 
     /// Whoever takes it after the friends or the heir begins with the settings of the beginning, and nothing else.
@@ -230,7 +223,6 @@ contract KeeperCrowd is KeeperKit {
     }
 
     function _claimedFor(uint256 time) private {
-        ++_words;
         _nothingWaits();
         (_namedAt, _byFriends, _wait) = (block.timestamp, true, time);
     }
@@ -268,7 +260,7 @@ contract AccountKeeperInvariantTest {
         (s[3], s[4], s[5]) = (KeeperCrowd.askSlowly.selector, KeeperCrowd.askSlowly.selector, KeeperCrowd.stop.selector);
         (s[6], s[7], s[8]) = (KeeperCrowd.setDaily.selector, KeeperCrowd.friends2.selector, KeeperCrowd.friendAlone.selector);
         (s[9], s[10], s[11]) = (KeeperCrowd.take.selector, KeeperCrowd.notice.selector, KeeperCrowd.wait_.selector);
-        (s[12], s[13], s[14]) = (KeeperCrowd.wait_.selector, KeeperCrowd.friends3.selector, KeeperCrowd.stopWithFriend.selector);
+        (s[12], s[13], s[14]) = (KeeperCrowd.wait_.selector, KeeperCrowd.friends3.selector, KeeperCrowd.stand.selector);
         all = new KeeperFuzzSelector[](1);
         all[0] = KeeperFuzzSelector(address(_crowd), s);
     }
@@ -306,7 +298,8 @@ contract AccountKeeperInvariantTest {
         _crowd.take(3, false);
         _crowd.friends3(0);
         _crowd.stop();
-        _crowd.stopWithFriend(1);
+        _crowd.stand(1);
+        _crowd.stop();
         require(_crowd.fast() == 2 && _crowd.slow() == 1 && _crowd.recovered() == 1 && _crowd.inherited() == 1, "it didn't");
         require(_crowd.disputes() == 2 && _crowd.moved() == 2, "no disputes");
         require(bytes(_crowd.broken()).length == 0, _crowd.broken());

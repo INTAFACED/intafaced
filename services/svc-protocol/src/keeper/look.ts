@@ -51,6 +51,8 @@ const accountSchema = z.object({
   guardians: z.array(address),
   threshold: z.number(),
   overrule: z.number(),
+  turned: z.number(),
+  behind: z.number(),
   frozenUntil: seconds,
   heir: maybe,
   silence: seconds,
@@ -59,7 +61,6 @@ const accountSchema = z.object({
   next: maybe,
   nextFrom: seconds,
   byGuardians: z.boolean(),
-  overrules: z.boolean(),
   claims: units,
 });
 const limitSchema = z.tuple([z.bigint(), z.bigint()]);
@@ -110,6 +111,7 @@ const EVENTS = {
   OwnerNamed: z
     .object({ newOwner: address, from: seconds, byGuardians: z.boolean(), overrules: z.boolean() })
     .transform(({ newOwner: owner, ...e }) => ({ what: 'named' as const, owner, ...e })),
+  Stood: z.object({ guardian: address }).transform((e) => ({ what: 'stood' as const, ...e })),
   Cleared: z.object({}).transform(() => ({ what: 'cleared' as const })),
   HeirWaits: z.object({ heir: address, from: seconds }).transform((e) => ({ what: 'heir waits' as const, ...e })),
   OwnerChanged: z
@@ -208,10 +210,6 @@ const spentSlot = (safe: Address, token: Address, piece: bigint): Hex => {
   return under(word(piece), under(by(zeroAddress), under(by(token), under(by(safe), word(SPENT_SLOT)))));
 };
 
-/** So many guardians stop a claim to overrule the main key together with it: the rest are too few then. Zero: none can be made. */
-export const standsNeeded = ({ guardians, overrule }: { readonly guardians: readonly unknown[]; readonly overrule: number }): number =>
-  overrule === 0 ? 0 : guardians.length - overrule + 1;
-
 export interface LookDeps {
   readonly open: (chainId: number) => KeeperClient;
   /** The first block that can hold something about this account. Null: nobody says, and then older changes may be missing. */
@@ -296,8 +294,10 @@ export function protectedAccountLook({ open, since }: LookDeps) {
     );
     if (raw.owner === zeroAddress) return { now, state: null, tokens: [], waiting: [], changes, whole };
 
-    const { heirFrom, next, nextFrom, byGuardians, overrules, frozenUntil, claims, ...state } = raw;
+    const { heirFrom, next, nextFrom, byGuardians, turned, behind, frozenUntil, claims, ...state } = raw;
     const until = nextFrom + OPEN;
+    const firm = state.guardians.filter((_, i) => (behind & ~turned & (1 << i)) !== 0).length;
+    const overrules = state.overrule > 0 && firm >= state.overrule;
     const waiting = (
       await Promise.all(
         stillAsked(all)
@@ -306,7 +306,7 @@ export function protectedAccountLook({ open, since }: LookDeps) {
             if (!asked) return [];
             const from = Number(await read('readyAt', [asked.id]));
             // Done already, it is zero there, and that is long over.
-            return now >= from + OPEN ? [] : [{ id: asked.id, from, until: from + OPEN, call: asked.call, asked: askOf(asked.call) }];
+            return now > from + OPEN ? [] : [{ id: asked.id, from, until: from + OPEN, call: asked.call, asked: askOf(asked.call) }];
           }),
       )
     ).flat();
@@ -357,8 +357,8 @@ export function protectedAccountLook({ open, since }: LookDeps) {
       state: {
         ...state,
         heirFrom: heirFrom === 0 ? null : heirFrom,
-        next: next && now < until ? { owner: next, from: nextFrom, until, byGuardians, overrules } : null,
-        stand: standsNeeded(state),
+        next: next && now <= until ? { owner: next, from: nextFrom, until, byGuardians, overrules: byGuardians && overrules } : null,
+        standing: state.guardians.filter((_, i) => (turned & (1 << i)) !== 0),
         disputedUntil: now < frozenUntil ? frozenUntil : null,
         claim: claims,
       },

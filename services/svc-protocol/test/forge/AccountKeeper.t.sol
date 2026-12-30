@@ -79,7 +79,7 @@ contract AccountKeeperTest is KeeperKit {
         _yes(owner, theft);
         _yes(daily, _payCall(shop, 100));
         uint256 deadline = block.timestamp + 5 days;
-        bytes memory otherVote = _friendsSay(1, 2, thief, deadline, keeper.recoverDigest(safe, thief, false, deadline));
+        bytes memory otherVote = _friendsSay(1, 2, thief, deadline, keeper.recoverDigest(safe, thief, deadline));
 
         _yes(thief, _recover(fresh)); // anybody may hand the signatures in
         _later(1 days);
@@ -352,29 +352,29 @@ contract AccountKeeperTest is KeeperKit {
     // Catches: one friend taking the account alone, by signing twice or by naming someone who never signed.
     function test_one_friend_alone_takes_nothing() public {
         uint256 deadline = block.timestamp + 1 days;
-        bytes32 digest = keeper.recoverDigest(safe, thief, false, deadline);
+        bytes32 digest = keeper.recoverDigest(safe, thief, deadline);
         address[] memory one = new address[](1);
         bytes[] memory said = new bytes[](1);
         (one[0], said[0]) = (friends[0], _signed(friendKey[0], digest));
-        _no(friends[0], abi.encodeCall(AccountKeeper.recover, (safe, thief, false, deadline, one, said)), NOT_ALLOWED);
+        _no(friends[0], abi.encodeCall(AccountKeeper.recover, (safe, thief, deadline, one, said)), NOT_ALLOWED);
         _no(friends[0], _friendsSay(0, 0, thief, deadline, digest), NOT_ALLOWED);
         address[] memory two = new address[](2);
         bytes[] memory both = new bytes[](2);
         (two[0], two[1], both[0], both[1]) = (friends[0], friends[1], said[0], said[0]);
-        _no(friends[0], abi.encodeCall(AccountKeeper.recover, (safe, thief, false, deadline, two, both)), NOT_ALLOWED);
+        _no(friends[0], abi.encodeCall(AccountKeeper.recover, (safe, thief, deadline, two, both)), NOT_ALLOWED);
         _no(friends[0], _stopCall(), NOT_YOURS);
     }
 
     // Catches: a stranger's own good signature counting as a friend's.
     function test_a_strangers_signature_counts_for_nothing() public {
         uint256 deadline = block.timestamp + 1 days;
-        bytes32 digest = keeper.recoverDigest(safe, thief, false, deadline);
+        bytes32 digest = keeper.recoverDigest(safe, thief, deadline);
         address[] memory two = new address[](2);
         bytes[] memory both = new bytes[](2);
         bool first = thief < friends[0];
         (two[first ? 0 : 1], both[first ? 0 : 1]) = (thief, _signed(thiefKey, digest));
         (two[first ? 1 : 0], both[first ? 1 : 0]) = (friends[0], _signed(friendKey[0], digest));
-        _no(thief, abi.encodeCall(AccountKeeper.recover, (safe, thief, false, deadline, two, both)), NOT_ALLOWED);
+        _no(thief, abi.encodeCall(AccountKeeper.recover, (safe, thief, deadline, two, both)), NOT_ALLOWED);
     }
 
     // Catches: one friend who refuses being able to block the others.
@@ -382,7 +382,7 @@ contract AccountKeeperTest is KeeperKit {
         uint256 deadline = block.timestamp + 1 days;
         for (uint256 i; i < 3; ++i) {
             safe = _make(keeper, owner);
-            _yes(shop, _friendsSay(i, (i + 1) % 3, fresh, deadline, keeper.recoverDigest(safe, fresh, false, deadline)));
+            _yes(shop, _friendsSay(i, (i + 1) % 3, fresh, deadline, keeper.recoverDigest(safe, fresh, deadline)));
             require(keeper.accountOf(safe).next == fresh, "not named");
         }
     }
@@ -416,21 +416,6 @@ contract AccountKeeperTest is KeeperKit {
         // Control
         _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, new address[](0), 0, 0)));
         _no(thief, _recover(fresh), NOT_ALLOWED);
-    }
-
-    // Catches: a set in which two groups without anybody in common can both overrule the key, and take the account from each other for ever.
-    function test_it_takes_more_than_half_to_overrule_the_key() public {
-        for (uint256 many = 4; many <= 10; ++many) {
-            address[] memory crowd = new address[](many);
-            for (uint160 i; i < many; ++i) crowd[i] = address(0x1000 + i);
-            for (uint8 overrule = 3; overrule <= many; ++overrule) {
-                bytes memory call = abi.encodeCall(AccountKeeper.setGuardians, (safe, crowd, 2, overrule));
-                _yes(owner, call);
-                _later(1 days);
-                if (overrule > many - overrule) _yes(owner, call);
-                else _no(owner, call, NOT_ALLOWED);
-            }
-        }
     }
 
     // Catches: friends who agree on a lie, with an owner who is there but can't stop them.
@@ -468,7 +453,7 @@ contract AccountKeeperTest is KeeperKit {
         _later(2 days);
         _no(shop, _recover(fresh), TOO_SOON);
         _yes(shop, _recoverAll(fresh));
-        _no(shop, _recover(thief), TOO_SOON);
+        _no(shop, _recoverAll(thief), TOO_SOON);
         _later(14 days - 1);
         _no(thief, _takeCall(), NOT_YOURS);
         _no(fresh, _takeCall(), TOO_SOON);
@@ -479,64 +464,41 @@ contract AccountKeeperTest is KeeperKit {
     // Catches: a friend's signature counting for another account, another network, another keeper, another owner, a later time, or a purpose it wasn't made for.
     function test_a_signature_is_good_for_one_thing() public {
         uint256 deadline = block.timestamp + 1 days;
-        bytes32 good = keeper.recoverDigest(safe, fresh, false, deadline);
+        bytes32 good = keeper.recoverDigest(safe, fresh, deadline);
         address other = _make(keeper, thief);
         AccountKeeper second = new AccountKeeper(address(keeper.factory()), keeper.singleton(), keeper.fallbackHandler(), _waits());
         bytes32[6] memory wrong = [
             keeper.standDigest(safe),
-            keeper.recoverDigest(other, fresh, false, deadline),
-            second.recoverDigest(safe, fresh, false, deadline),
-            keeper.recoverDigest(safe, thief, false, deadline),
-            keeper.recoverDigest(safe, fresh, false, deadline + 1),
+            keeper.recoverDigest(other, fresh, deadline),
+            second.recoverDigest(safe, fresh, deadline),
+            keeper.recoverDigest(safe, thief, deadline),
+            keeper.recoverDigest(safe, fresh, deadline + 1),
             keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", good))
         ];
         for (uint256 i; i < wrong.length; ++i) _no(shop, _friendsSay(0, 1, fresh, deadline, wrong[i]), NOT_ALLOWED);
         kvm.chainId(4_217);
-        bytes32 elsewhere = keeper.recoverDigest(safe, fresh, false, deadline);
+        bytes32 elsewhere = keeper.recoverDigest(safe, fresh, deadline);
         _no(shop, _friendsSay(0, 1, fresh, deadline, good), NOT_ALLOWED);
         kvm.chainId(31_337);
         _no(shop, _friendsSay(0, 1, fresh, deadline, elsewhere), NOT_ALLOWED);
         uint256 far = block.timestamp + 7 days + 1;
-        _no(shop, _friendsSay(0, 1, fresh, far, keeper.recoverDigest(safe, fresh, false, far)), NOT_ALLOWED);
+        _no(shop, _friendsSay(0, 1, fresh, far, keeper.recoverDigest(safe, fresh, far)), NOT_ALLOWED);
         _later(1 days + 1);
         _no(shop, _friendsSay(0, 1, fresh, deadline, good), NOT_ALLOWED);
         // Control
-        kvm.warp(deadline - 1);
+        kvm.warp(deadline);
         _yes(shop, _friendsSay(0, 1, fresh, deadline, good));
-    }
-
-    // Catches: a digest that leaves out the account, the contract, the network, the number of the claim or what kind it is. A guardian's wallet shows these.
-    function test_what_a_guardian_signs_is_exactly_this() public {
-        _yes(shop, _recover(fresh)); // so that the number isn't the one of an account that nobody made
-        uint256 claims = keeper.accountOf(safe).claims;
-        require(claims == 2, "the number of the claim");
-        bytes32 kind = keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
-        bytes32 domain = keccak256(abi.encode(kind, keccak256("INTAFACED protected account"), keccak256("1"), block.chainid, address(keeper)));
-        kind = keccak256("Recover(address account,address newOwner,bool overrules,uint256 claim,uint256 deadline)");
-        for (uint256 i; i < 2; ++i) {
-            bytes32 said = keccak256(abi.encode(kind, safe, thief, i == 1, claims, uint256(77)));
-            require(keeper.recoverDigest(safe, thief, i == 1, 77) == keccak256(abi.encodePacked("\x19\x01", domain, said)), "claim");
-        }
-        bytes32 stands = keccak256(abi.encode(keccak256("StandWithOwner(address account,uint256 claim)"), safe, claims));
-        require(keeper.standDigest(safe) == keccak256(abi.encodePacked("\x19\x01", domain, stands)), "stand");
-    }
-
-    // Catches: a word for the owner that was meant for another account or another keeper, or a signature for a claim taken as one.
-    function test_a_word_for_the_owner_is_good_for_one_thing() public {
-        address other = _make(keeper, thief);
-        AccountKeeper second = new AccountKeeper(address(keeper.factory()), keeper.singleton(), keeper.fallbackHandler(), _waits());
-        uint256 deadline = block.timestamp + 1 days;
-        _yes(shop, _recover(fresh));
+        // To stand with the owner is another word than to claim it, and it is good for this claim.
         (address[] memory one, bytes[] memory said) = (new address[](1), new bytes[](1));
         one[0] = friends[0];
         bytes32[3] memory never = [
-            keeper.recoverDigest(safe, fresh, false, deadline), keeper.standDigest(other), second.standDigest(safe)
+            keeper.recoverDigest(safe, fresh, block.timestamp), keeper.standDigest(other), second.standDigest(safe)
         ];
         for (uint256 i; i < never.length; ++i) {
             said[0] = _signed(friendKey[0], never[i]);
-            _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, one, said)), NOT_ALLOWED);
+            _no(shop, abi.encodeCall(AccountKeeper.stand, (safe, one, said)), NOT_ALLOWED);
         }
-        _yes(owner, _stopWithFriend(0));
+        _yes(shop, _stand(0));
     }
 
     // Catches: a second device that signs as a contract (a passkey) not counting as a guardian, or counting for whatever it is shown.
@@ -551,13 +513,13 @@ contract AccountKeeperTest is KeeperKit {
         bytes[] memory said = new bytes[](2);
         bool first = passkey < friends[0];
         (signers[0], signers[1]) = first ? (passkey, friends[0]) : (friends[0], passkey);
-        bytes32 bad = keeper.recoverDigest(safe, thief, false, deadline);
+        bytes32 bad = keeper.recoverDigest(safe, thief, deadline);
         said[first ? 0 : 1] = _signed(friendKey[2], bad);
-        bytes32 good = keeper.recoverDigest(safe, fresh, false, deadline);
+        bytes32 good = keeper.recoverDigest(safe, fresh, deadline);
         said[first ? 1 : 0] = _signed(friendKey[0], good);
-        _no(shop, abi.encodeCall(AccountKeeper.recover, (safe, fresh, false, deadline, signers, said)), NOT_ALLOWED);
+        _no(shop, abi.encodeCall(AccountKeeper.recover, (safe, fresh, deadline, signers, said)), NOT_ALLOWED);
         said[first ? 0 : 1] = _signed(friendKey[2], good);
-        _yes(shop, abi.encodeCall(AccountKeeper.recover, (safe, fresh, false, deadline, signers, said)));
+        _yes(shop, abi.encodeCall(AccountKeeper.recover, (safe, fresh, deadline, signers, said)));
     }
 
     // ── The heir ────────────────────────────────────────────────────────────
@@ -670,7 +632,7 @@ contract AccountKeeperTest is KeeperKit {
         if (nobodys != safe) {
             _no(who, abi.encodeCall(AccountKeeper.alive, (nobodys)), NOT_YOURS);
             _no(who, abi.encodeCall(AccountKeeper.pay, (nobodys, address(usd), a, 0)), NOT_YOURS);
-            _no(who, abi.encodeCall(AccountKeeper.recover, (nobodys, who, false, block.timestamp, new address[](0), new bytes[](0))), NOT_ALLOWED);
+            _no(who, abi.encodeCall(AccountKeeper.recover, (nobodys, who, block.timestamp, new address[](0), new bytes[](0))), NOT_ALLOWED);
         }
         require(before == keccak256(abi.encode(keeper.accountOf(safe), usd.balanceOf(safe), safe.balance)), "something changed");
     }

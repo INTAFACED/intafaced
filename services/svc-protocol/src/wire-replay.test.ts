@@ -329,7 +329,7 @@ function digestOf(v: unknown): string {
 }
 
 const EXPECTED_CALLERS_SHA256 = '8b0a728f3c33d3d492521956a9bb6476772ab231c8a70e809f092272a90d4e44';
-const EXPECTED_INPUTS_SHA256 = 'ed5dab0e3b61bafb8d0efd3a3d195bdc5213782516965e09866515d1698cc268';
+const EXPECTED_INPUTS_SHA256 = '624d3c60d9059b1efeb774592a7050d3427f7ef57c362d27f1d3d3e53169b3f9';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'amm.pairs': '7c31eb100f7966230e736fc8e284ccbbb402d142b7629a3e8bd4988269c65e60',
   buildSessionGrant: '0b1641097fea5ffe5cb64daae37d83320053f57b1eef4fb195c464b781e8f36b',
@@ -371,8 +371,8 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'protectedAccount.look': '41796b493685b41a03e6112a0250729a4471c362e0c59215c2ad1a5e3dcdc2dd',
   'protectedAccount.send': 'd488a4ad75c05a2b7c181565c3c4555bf585bc03a28d178357b558fe880d089f',
   'protectedAccount.unfollow': 'c149c53dc7212698e6693204913dc56bd839b05918f0e5107450f517bdb49eb7',
-  'protectedAccount.vouch': '0af7c9adba49256aa71280233c1c32d2feb4626423fd3e876b96d3ccec51cb88',
-  'protectedAccount.vouched': '83fd02dc5274a9f1700abbf169fbc7dcd3880af61ade6c0c9fecf0e35cfd867c',
+  'protectedAccount.vouch': '2bb5f32375ead50aca1510a8e1f4665d3d3d566be9c4f5e57fabe664f6455c13',
+  'protectedAccount.vouched': 'cdeaab1b11aacea3b2f3f5748c4f549ca157d7156ca7b1502ee9ceba1f513f0e',
   'protectedAccount.where': '2e8d0b6579c0d72bca94494d2739f5cba956e7b7e8cdff63137c084bad894dd6',
   'representation.accept': '87fd15739ee19fc96c2889ce588acfaa22c2ec8a9ba6fa580a2453f20b679bde',
   'representation.status': 'e3b60bdc8baaf188aae1c8414808e0d05a8c7b3ce0e211d74c48834366315b7e',

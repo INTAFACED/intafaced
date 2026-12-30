@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { handInLimit } from './hand-in.js';
-import { askOf, standsNeeded, stillAsked, type KeeperEvent } from './look.js';
+import { askOf, stillAsked, type KeeperEvent } from './look.js';
 
 describe('how much one person may hand in', () => {
   // Catches: one signed-in person using up the node that everybody's accounts are read from.
@@ -65,10 +65,4 @@ describe('what still waits', () => {
   it('names a call it doesn’t know, and never calls it nothing', () => {
     expect(askOf('0xdeadbeef')).toEqual({ what: 'unknown' });
   });
-});
-
-// Catches: a person told that one friend is enough to stop the others when it takes two, or that some are enough where no claim can overrule them.
-it('says with how many guardians the main key stops the others', () => {
-  const stand = (all: number, overrule: number) => standsNeeded({ guardians: Array.from({ length: all }), overrule });
-  expect([stand(3, 3), stand(4, 3), stand(5, 4), stand(5, 3), stand(5, 0), stand(0, 0)]).toEqual([1, 2, 2, 3, 0, 0]);
 });

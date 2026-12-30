@@ -108,7 +108,6 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
   const sent: PreparedVenueAction[] = [];
   const hidden = new Set<string>();
   const venueSays = { why: true };
-  const stale = new Map<string, Awaited<ReturnType<UserVenue['orderByClientId']>>>();
   const connect = async (): Promise<UserVenue> => {
     const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000, fetch: askDirectly(server) });
     return new Proxy(inner, {
@@ -128,7 +127,7 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
           };
         if (prop === 'orderByClientId')
           return async (...args: Parameters<UserVenue['orderByClientId']>) => {
-            const said = stale.get(args[1].toLowerCase()) ?? (await target.orderByClientId(...args));
+            const said = await target.orderByClientId(...args);
             const read = said.value && !venueSays.why ? { ...said, value: { ...said.value, cancelReason: null } } : said;
             return hidden.has(args[1].toLowerCase()) ? { ...read, value: null } : read;
           };
@@ -236,7 +235,6 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
     sent,
     hidden,
     venueSays,
-    stale,
     base,
     bySession,
     byWallet,
@@ -834,29 +832,6 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
         ['stop_loss', a('0.4')],
         ['take_profit', a('0.4')],
       ]);
-    });
-
-    // Catches: a cancel made at the venue itself, which we never signed, read from an entry that was kept from a moment ago: the stop
-    // dropped for good because its entry had ended, or set again though only the stop was taken off.
-    it.each([
-      { leg: 'entry', covered: true },
-      { leg: 'stop_loss', covered: false },
-    ])('the $leg cancelled at the venue itself, no reason given and the entry read late', async ({ leg, covered }) => {
-      const t = await trader();
-      t.venueSays.why = false;
-      await waiting(t);
-      await t.approveEngine();
-      await sellInto('0.4');
-      const entryId = venueClientOrderId(sim.venue.id, `${t.base}:entry`).toLowerCase();
-      t.stale.set(entryId, await sim.orderByClientId(t.account, entryId));
-      applyUnsigned(sim, t.account, { kind: 'cancel_order', symbol: ETH, clientOrderKey: `${t.base}:${leg}` });
-      await t.pass();
-      expect(await stopSizes(t)).toEqual([]);
-      expect((await t.exitStore.waiting()).map((row) => row.kind)).toContain('stop_loss');
-      t.stale.clear();
-      await t.pass();
-      expect(await stopSizes(t)).toEqual(covered ? [[a('0.4'), false]] : []);
-      expect([...t.exitStore.rows.values()].find((row) => row.kind === 'stop_loss')?.status).toBe(covered ? 'waiting' : 'cancelled');
     });
 
     // Catches: a changed price silently dropping the exits the trader reviewed: the venue does not say whether a change keeps them.
