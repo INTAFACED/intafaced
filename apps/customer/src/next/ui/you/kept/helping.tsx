@@ -42,16 +42,17 @@ export function helpedNow({ who, account, heir }: Helped): { readonly head: stri
 export function Helping({ id, phone, go }: { id: string | undefined; phone: boolean; go(act: Act): void }): JSX.Element {
   const part = usePlug().protected,
     all = useKnown(part?.helps),
-    own = useKnown(part?.account)?.address.toLowerCase(),
+    own = (useKnown(part?.accounts) ?? []).map((one) => one.address.toLowerCase()),
     asked = addressIn(id),
     /** Whose heir they were a moment ago. */ heirOf = useRef<readonly string[]>([]);
   // It has just become theirs: from here on they see it, and not a list that it has left.
   useEffect(() => {
-    if (own && heirOf.current.includes(own)) go({ do: 'kept money' });
+    const got = own.find((one) => heirOf.current.includes(one));
+    if (got) go({ do: 'kept money', id: got });
     heirOf.current = (all ?? []).flatMap((one) => (one.heir ? [one.who.address.toLowerCase()] : []));
   });
   if (!part || !all) return <p className="y-say">The network can’t be read right now.</p>;
-  if (asked && asked.toLowerCase() === own)
+  if (asked && own.includes(asked.toLowerCase()))
     return <p className="y-say">This is your own account. Send the link to your friends: it opens on their devices, with their wallets.</p>;
   if (asked && !all.some((one) => one.who.address.toLowerCase() === asked.toLowerCase())) return <Named account={asked} />;
   if (!all.length) return <p className="y-say">Nobody has named you yet. When a friend does, they send you a link, and it opens here.</p>;
@@ -146,10 +147,9 @@ function Heir({ of: { account }, phone, go }: { of: Helped; phone: boolean; go(a
     <Setting
       offer={offer}
       start={{ ...startFrom(account, offer), friends: 5, people: [] }}
-      as="take"
-      heirOf={account.address}
+      take={{ account: account.address, as: 'heir' }}
       phone={phone}
-      done={() => go({ do: 'kept money' })}
+      done={() => go({ do: 'kept money', id: account.address })}
     />
   );
 }

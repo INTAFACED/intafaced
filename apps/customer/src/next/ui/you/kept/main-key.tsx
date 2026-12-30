@@ -18,15 +18,18 @@ export function TakeOver({ account, phone }: { account: Account; phone: boolean 
       <p className="y-lead">
         Your account can come to this device now. Its friends, heir and limits stay. Name your everyday wallet again after it.
       </p>
-      <Order order={{ do: 'accept' }} look="Take it over here" hold="Hold to take it over" phone={phone} />
+      <Order order={{ do: 'accept', account: account.address }} look="Take it over here" hold="Hold to take it over" phone={phone} />
     </div>
   );
 }
 export function MainKey({ account, phone }: { account: Account; phone: boolean }): JSX.Element {
   const part = usePlug().protected,
     key = useKnown(part?.key) ?? null,
+    more = (useKnown(part?.accounts) ?? []).some((one) => one.key === 'main' && one.address !== account.address),
     [busy, setBusy] = useState(false),
     [said, say] = useState<Refused | null>(null);
+  if (account.key === 'wallet, closed')
+    return <p className="y-say">A wallet of yours owns this account. Open it here first, then give the account a main key of its own.</p>;
   // A computer that somebody trades on is the last place for it, so there it is only said where it goes on.
   if (account.key === 'main' || (!phone && account.key !== 'wallet'))
     return (
@@ -67,8 +70,11 @@ export function MainKey({ account, phone }: { account: Account; phone: boolean }
     return (
       <>
         <KeyLine of={key} both />
+        {more ? (
+          <p className="y-say">It holds another account of yours too. If you lose it, the friends of each account bring back that one.</p>
+        ) : null}
         <Order
-          order={{ do: 'move key', to: key.address }}
+          order={{ do: 'move key', account: account.address, to: key.address }}
           look="Make it the main key of this account"
           hold="Hold to ask for it"
           phone={phone}
