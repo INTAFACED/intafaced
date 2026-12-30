@@ -280,6 +280,12 @@ export class StrategyDoor {
       return refuse('quant.signal_runs_off', 'strategies that trade by themselves are switched off here; nothing was stored', 409);
     const runId = input.runId.toLowerCase();
     let run = await this.deps.runs.find(principal.userId, runId);
+    // One press on two devices is one start. What decides is the step that stores it; this only saves a signature.
+    const stands =
+      run || input.another || input.testId === null
+        ? null
+        : await signals.store.ofTest({ userId: principal.userId, runId, testId: input.testId });
+    if (stands !== null) return { run: await this.get(principal, stands), sign: null, test: null };
     const { source } = input;
     // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
     const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
@@ -305,12 +311,13 @@ export class StrategyDoor {
       : await this.accountFor(principal, { venue, main, runId, money: parseAmount(input.money), held });
     if ('sign' in place) return { run: null, sign: place.sign, test };
     const { subAccount } = place;
-    const { asked, view } = await this.begin(principal, { ...input, runId, owner, subAccount }, { region, venue }).catch(
-      async (error: unknown) => {
-        await signals.store.letGo({ venueId: main.venueId, subAccount }, held);
-        throw error;
-      },
-    );
+    const begun = await this.begin(principal, { ...input, runId, owner, subAccount }, { region, venue }).catch(async (error: unknown) => {
+      await signals.store.letGo({ venueId: main.venueId, subAccount }, held);
+      if (error instanceof LiveRunError && error.code === 'quant.test_already_runs') return String(error.detail.runId);
+      throw error;
+    });
+    if (typeof begun === 'string') return { run: await this.get(principal, begun), sign: null, test };
+    const { asked, view } = begun;
     if (strategy !== null) await signals.store.keepStrategy({ userId: principal.userId, runId }, strategy);
     const waits = view.next && !view.next.signed ? view.next : null;
     if (waits) {
@@ -538,7 +545,7 @@ export class StrategyDoor {
     asked: Omit<StartInput, 'signed'> & { readonly subAccount: string },
     { region, venue }: { readonly region: string; readonly venue: UserVenue },
   ) {
-    const { runId, owner, subAccount, money, name, symbol, intervalMs, orderValue, stopPercent, source, testId, limits } = asked;
+    const { runId, owner, subAccount, money, name, symbol, intervalMs, orderValue, stopPercent, source, testId, another, limits } = asked;
     const view = await this.deps.live.start(
       principal,
       {},
@@ -556,7 +563,7 @@ export class StrategyDoor {
           account: { venueId: venue.venue.id, owner, subAccount },
           money: parseAmount(money),
         }),
-        signal: { name, symbol, intervalMs, orderValue, stopPercent, source, testId, limits },
+        signal: { name, symbol, intervalMs, orderValue, stopPercent, source, testId, another, limits },
       },
       region,
     );
@@ -712,7 +719,8 @@ export class StrategyDoor {
     const isMine = (at: Date) => at >= from && (until === null || at < until);
     if (!venue.fundingPayments || !venue.ownMoves)
       return refuse('quant.live_plan_unavailable', 'the exchange does not say what was paid', 503);
-    const [fills, funding, moves, skipped, positions] = await Promise.all([
+    const [baseline, fills, funding, moves, skipped, positions] = await Promise.all([
+      signals.baselineOf(r, later),
       venue.fills(account, from),
       venue.fundingPayments(account, from),
       venue.ownMoves(account),
@@ -727,7 +735,7 @@ export class StrategyDoor {
     // With what the account had made before it, so that the start is what stood there when the run began.
     const money = moves.value
       .filter((one) => one.movedAt <= from)
-      .reduce((sum, one) => (one.direction === 'in' ? add(sum, one.amount) : sub(sum, one.amount)), terms.baseline ?? ZERO);
+      .reduce((sum, one) => (one.direction === 'in' ? add(sum, one.amount) : sub(sum, one.amount)), baseline);
     return {
       runId: r.runId,
       testId: terms.testId,
@@ -863,7 +871,10 @@ export class StrategyDoor {
   ): Promise<z.input<(typeof STRATEGY_RUNS_BRING_BACK)['output']>> {
     const { signals, door, asset } = this.deps;
     const r = await this.deps.runs.find(principal.userId, runId.toLowerCase());
-    if (!signals || !asset || !r || !(await signals.store.terms(r))) return refuse('quant.run_not_found', 'you have no such run', 404);
+    const terms = r && signals ? await signals.store.terms(r) : null;
+    if (!signals || !asset || !r || !terms) return refuse('quant.run_not_found', 'you have no such run', 404);
+    // It was told to close and can't. That is noted on its next look, and until then the account would still be its own.
+    if (closes && terms.wantsFlat && !holdsPermission(r, this.deps.now())) await this.deps.live.finishOne(r);
     const venue = await door.venue();
     const account = { venueId: r.venueId, owner: r.owner, subAccount: r.subAccount };
     if (signed && !(await this.askedOf(principal, account)).some(({ businessKey }) => businessKey === signed.actionKey))
