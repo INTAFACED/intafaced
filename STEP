@@ -1,4 +1,2 @@
-t = await home('phone'); page = t.page; await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Activity',exact:true}).or(page.getByRole('link',{name:'Activity',exact:true})).last().click(); await page.waitForTimeout(3000);
-print(page.url().replace(/https:\/\/[^/]+/,''), (await page.locator('body').innerText()).replace(/\n+/g,' | ').split('Back to the top')[0].slice(-900));
-await t.snap('phone-activity');
+await page.keyboard.press('Escape'); await t.go('/trade/futures').catch(()=>{}); await page.waitForTimeout(2000);
+print(await page.locator('body').innerText().then(x=>(x.match(/Positions\s*\n?\s*\d+[\s\S]{0,40}Open orders\s*\n?\s*\d+/)||['?'])[0].replace(/\s+/g,' ')));
