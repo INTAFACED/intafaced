@@ -151,6 +151,8 @@ export interface ProtectedDeps {
 /** `paying`: what is on its way out of an account to the person's own wallet, for whoever counts all their money. */
 export interface ProtectedEngine extends Protected {
   readonly paying: Live<readonly Paying[]>;
+  /** Asks now which accounts there are and what lies in them. */
+  again(): void;
 }
 interface Sealed {
   readonly order: ProtectedOrder;
@@ -1172,6 +1174,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
               : `The name @${handle} belongs to somebody else than when you last had to do with it. Ask them first.`,
       };
     },
+    again: refresh,
     makeKey: () => keep(makeMainKey),
     findKey: () => keep(findMainKey),
     review,
