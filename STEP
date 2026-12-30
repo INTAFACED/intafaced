@@ -1,2 +1,4 @@
-const p=t.page; await p.locator('.fo-looks button').nth(2).click(); await p.mouse.move(5,5); await kit.wait(1500); await t.snap('H-worse'); print(secs(), await txt(p,'.fo-looks'), await txt(p,'.fo-hero'),'\n',await txt(p,'.fo-cost'),'\n',await txt(p,'.fo-given'),'\n',await txt(p,'.fo-begun'));
-await ph.page.locator('.fo-looks button').nth(2).click(); await kit.wait(1500); await ph.snap('H-worse');
+const p=t.page; await p.goto(new URL('/', p.url()).href); await kit.wait(2500); const away = new URL(p.url()).pathname; await p.keyboard.press('Control+K'); await kit.wait(700); await p.keyboard.type('follow a trader',{delay:25}); await kit.wait(2000); await p.keyboard.press('Enter'); await kit.wait(3500);
+print('away at', away, 'back at', new URL(p.url()).pathname, await txt(p,'.fo-looks'), (await txt(p,'.fo-hero')).slice(0,160));
+const paste1 = people.worse.slice(0,-1)+'g'; await paste(p, paste1); await kit.wait(1500); print('wrong last letter:', (await txt(p,'.fo-top')).slice(0,400), '| looks', (await txt(p,'.fo-looks')).split('$1,000').length-1);
+const green = await p.evaluate(()=>{const up=getComputedStyle(document.querySelector('.glass')).getPropertyValue('--up').trim(); return up+' | '+[...document.querySelectorAll('.fo *')].filter(e=>/(^| )up( |$)/.test(e.className?.baseVal??e.className??'')).length}); print('green marks', green);
