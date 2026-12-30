@@ -1,5 +1,13 @@
-const { b, c } = P; const h = await home('phone');
-const go = h.page.getByRole('button', { name: /^Ask 2 people/ });
-print('there', await go.count());
-await go.tap(); await kit.wait(3500); await h.snap('asked'); print(await kit.squash(h.page.getByRole('dialog').last()).catch(()=>'')); 
+const { b, c } = P; const h = await open('phone');
+await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page);
+const began = Date.now();
+await h.page.getByRole('button', { name: 'Split', exact: true }).tap();
+const d = h.page.getByRole('dialog').last();
+await d.getByRole('textbox', { name: 'The whole bill' }).fill('120');
+const wth = d.getByRole('textbox', { name: 'With' });
+for (const n of [P.n2, P.n3]) { await wth.fill(n); await d.getByRole('button', { name: new RegExp('@' + n) }).first().waitFor(); await wth.press('Enter'); await d.getByRole('button', { name: `Leave @${n} out` }).waitFor(); }
+await d.getByRole('textbox', { name: 'For' }).fill('Dinner');
+await d.getByRole('button', { name: /^Ask 2 people/ }).tap();
+print('asked after', Date.now() - began, 'ms');
+await kit.wait(3500); await h.snap('asked'); print(await kit.squash(h.page.getByRole('dialog').last()).catch(()=>'')); 
 for (const [x, n] of [[b, 'b'], [c, 'c']]) { await x.page.goto(kit.PUBLIC + '/home'); await kit.settlePage(x.page); await kit.wait(1500); await x.snap(n + '-home'); print(n, await kit.pressable(x.page)); }
