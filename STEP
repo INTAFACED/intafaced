@@ -30,12 +30,6 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-// other people, a weekly payment, protected money
-print('out', String(await t.out(300).catch(e=>kit.why(e))).slice(0,120));
-g.b = await kit.another('laptop','second'); g.c = await kit.another('laptop','third'); g.d = await kit.another('laptop','fourth');
-for (const x of [g.b,g.c,g.d]) { await x.go('/uc/account'); await x.settle(); x.handle=(await g.see(x.page)).match(/trader_[0-9a-f]+/)?.[0]; }
-await g.until(async()=>Number(await g.usdc(user))>250,90); print('wallet', await g.usdc(user));
-await t.go('/home'); await kit.wait(1000); await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(1500);
-await page.getByRole('textbox',{name:'They get $'}).fill('5'); const to=page.getByRole('textbox',{name:'To',exact:true}); await to.fill('@'+g.b.handle); await kit.wait(2500); await g.d1(page).getByRole('button',{name:new RegExp('^\\S*\\s*@?'+g.b.handle)}).first().click(); await kit.wait(800); await page.getByRole('textbox',{name:'For'}).fill('milk'); await page.getByRole('button',{name:'Every week'}).click(); await kit.wait(1200);
-await page.getByRole('button',{name:/^Review/}).filter({visible:true}).last().click(); await kit.wait(2500); await g.hold(page,/^Hold to/); await kit.wait(8000); print('weekly', await g.dlg(page,400));
-await g.protect(g.ph,[g.b.handle,g.c.handle,g.d.handle],print); await g.sendIn(g.ph,70,print);
+// the totals and the four questions, both faces
+g.four = async (label) => { for (const x of [t,g.ph]) { await g.money(label, x, ['/home','/money'],14); await x.go('/home'); for (const q of ['how much money do i have','what do i have open','what can i lose today','am i safe']) { print(x.size+' Q '+q+' -> '+g.oneLine(String(await x.ask(q).catch(kit.why)), 420)); await x.page.keyboard.press('Escape'); await x.page.keyboard.press('Escape'); } } };
+await g.four('s2');
