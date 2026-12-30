@@ -1,5 +1,3 @@
-const body=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' / ');
-let shape;
-await page.route('**/api/onchain/v1/wallets/**', async (route)=>{ const res=await route.fetch(); const j=await res.json(); shape=Object.keys(j.data??j).join(','); const v=j.data??j; v.late=true; v.balances=[]; await route.fulfill({response:res, body:JSON.stringify(j)}); });
-await page.reload(); await page.waitForTimeout(12000);
-print('shape',shape); let s=await body(); const i=s.indexOf('From your wallet'); print(s.slice(Math.max(0,i-100),i+1500)); await t.snap('behind');
+await page.unroute('**/api/onchain/v1/wallets/**');
+const [r]=await Promise.all([page.waitForResponse(x=>x.url().includes('/api/onchain/v1/wallets/'),{timeout:30000}), page.reload()]);
+print(r.status(), (await r.text()).slice(0,900));
