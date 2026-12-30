@@ -1,5 +1,6 @@
-// #20529 laptop: the add entrance and the amount field
-await t.go('/money'); await t.draws(3);
-const link = page.getByRole('button',{name:/from us|to this account/i}).or(page.getByRole('link',{name:/from us|to this account/i}));
-print('entries', await link.allInnerTexts());
-const btns = await page.getByRole('button').allInnerTexts(); print(btns.join(' | ').slice(0,900));
+await t.go('/money');
+const add = page.getByRole('button',{name:'Add money',exact:true}).or(page.getByRole('link',{name:'Add money',exact:true}));
+print('count', await add.count(), 'main buttons', (await page.getByRole('button').or(page.getByRole('link')).allInnerTexts()).filter(x=>/add|move|with/i.test(x)));
+await page.getByRole('tab',{name:'Add money'}).or(page.getByRole('radio',{name:'Add money'})).or(add).first().click({timeout:8000}).catch(e=>print('no add', e.message.slice(0,200)));
+await t.draws(5);
+print(await t.snap('add-laptop'));
