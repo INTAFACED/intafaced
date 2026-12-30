@@ -28,6 +28,7 @@ describe('who is new here', () => {
     '/?anything=else',
     '/#trade',
     '/replay',
+    '/follow',
     '/lab',
     // At the film's end they pressed one certain thing.
     '/?from=film&place=search',

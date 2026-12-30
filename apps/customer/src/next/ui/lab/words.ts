@@ -39,6 +39,9 @@ export const lastDay = (until: Time): string => day(until - 1);
 /** "5 Jun to 29 Dec 2026", and both years when there are two. */
 export const daysWords = (from: Time, until: Time): string =>
   `${yearOf(from, 'UTC') === yearOf(until - 1, 'UTC') ? shortDay(from) : day(from)} to ${lastDay(until)}`;
+/** How one of the days from `first` to `last` is written: with its year where they lie in two. */
+export const dayAmong = (first: Time, last: Time): ((at: Time) => string) =>
+  yearOf(first, 'UTC') === yearOf(last, 'UTC') ? shortDay : day;
 
 /**
  * How the amounts of one answer are written: what it made, what costs took and what is left. In whole dollars as long as those come to each other for

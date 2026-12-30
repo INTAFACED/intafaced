@@ -289,10 +289,18 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
 export const stillOf = (one: SoFar | null | undefined, position: VenuePosition): SoFar | null =>
   one && compare(dec(one.size)!, dec(position.size)!) === 0 && compare(dec(one.entry)!, dec(position.entryPrice)!) === 0 ? one : null;
 
+/** Our fee on a way out, in hundredths of a percent: never more than they agreed to, because our door sends it at that and asks for nothing first. */
+export function ourWayOut({ status, feeAgreed }: { status: Pick<VenueUp, 'builder'>; feeAgreed?: Facts['feeAgreed'] }): string | null {
+  const [asked, agreed] = [status.builder?.feeBps ?? null, dec(feeAgreed ?? null)];
+  return asked !== null && agreed !== null && compare(agreed, dec(asked) ?? ZERO) < 0 ? feeAgreed! : asked;
+}
 /** What leaving at the market costs, ours included, in hundredths of a percent. Null: the exchange's fee isn't known. */
-export function wayOutBps({ market, status }: { market: Pick<Facts['market'], 'takerFeeBps'>; status: Pick<VenueUp, 'builder'> }) {
+export function wayOutBps({
+  market,
+  ...own
+}: { market: Pick<Facts['market'], 'takerFeeBps'> } & Parameters<typeof ourWayOut>[0]): ReturnType<typeof add> | null {
   const taker = market.takerFeeBps.known ? dec(market.takerFeeBps.value) : null;
-  const ours = dec(status.builder?.feeBps ?? '0');
+  const ours = dec(ourWayOut(own) ?? '0');
   return taker === null || ours === null ? null : add(taker, ours);
 }
 

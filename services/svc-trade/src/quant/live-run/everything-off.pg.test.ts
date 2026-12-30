@@ -71,6 +71,7 @@ describe('everything that trades for a person by itself, stopped at once', () =>
       isOnItsWay: false,
       isCertain: true,
       isClosing: true,
+      needsThem: false,
       open: [{ symbol: 'BTC-PERP', side: 'long', size: expect.any(BigInt), stop: { at: expect.any(BigInt), loss: expect.any(BigInt) } }],
     });
     expect(of(waits.runId)).toMatchObject({ trades: false, open: [] });

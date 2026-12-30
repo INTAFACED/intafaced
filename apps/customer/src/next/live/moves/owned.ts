@@ -56,7 +56,10 @@ export interface Read {
   readonly stops: readonly StopRow[] | null;
   readonly orders: readonly VenueOrder[] | null;
   readonly allowed: boolean | null;
+  /** Whether they agreed to a fee of ours at all: a sale goes at that one. Null: that can't be read. */
   readonly agreed: boolean | null;
+  /** The most of it they agreed to, where that is known. */
+  readonly feeAgreed?: string | undefined;
 }
 /** What was read about one coin, as the stop needs it. */
 export function nowOf(row: VenueMarket, up: VenueUp | null, read: Read): CoinNow {
@@ -69,7 +72,14 @@ export function nowOf(row: VenueMarket, up: VenueUp | null, read: Read): CoinNow
     step: (at) => priceStepOf(row, at),
     bid: read.bid,
     has: read.has,
-    bps: up && read.fee !== null ? wayOutBps({ market: { takerFeeBps: { known: true, value: read.fee } }, status: up }) : null,
+    bps:
+      up && read.fee !== null
+        ? wayOutBps({
+            market: { takerFeeBps: { known: true, value: read.fee } },
+            status: up,
+            feeAgreed: read.agreed ? read.feeAgreed : undefined,
+          })
+        : null,
     cost: read.cost,
     stops: read.stops?.filter((one) => one.symbol === row.symbol) ?? null,
     target: target ? canonical(target) : null,
@@ -80,7 +90,7 @@ export function nowOf(row: VenueMarket, up: VenueUp | null, read: Read): CoinNow
 
 /** What `glance` rests on for one market. */
 export const coinRead =
-  (holdings: Live<readonly Holding[]>, may: (get: Get, what: 'stops' | 'fee') => boolean | null) =>
+  (holdings: Live<readonly Holding[]>, may: (get: Get, what: 'stops' | 'fee') => boolean | null, most: () => string | null = () => null) =>
   (get: Get, symbol: string): { row: VenueMarket; up: VenueUp | null; read: Omit<Read, 'bid'> } | { why: string } => {
     const row = get(listing).data?.value.find((one) => one.symbol === symbol);
     if (!row) return { why: 'What can be traded here is still being read.' };
@@ -100,6 +110,7 @@ export const coinRead =
         orders: account.orNull(account.openOrders(get)),
         allowed: may(get, 'stops'),
         agreed: may(get, 'fee'),
+        feeAgreed: most() ?? undefined,
         fee: coinFee(row, tier(get)),
       },
     };

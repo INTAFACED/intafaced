@@ -15,6 +15,7 @@ import {
   costsOf,
   countOf,
   day,
+  dayAmong,
   daysWords,
   dollars,
   ENDED,
@@ -41,7 +42,6 @@ import {
   minus,
   offerIn,
   resultTone,
-  shortDay,
   STEP,
   toldWords,
   toneIn,
@@ -781,9 +781,7 @@ export function Kept({ lab, idea, test, row }: { lab: Lab; idea: LabIdea; test: 
     return (
       <div className="lab-seal open">
         <b>Final check used</b>
-        <span>
-          {shortDay(kept.from)} to {day(kept.until - 1)}
-        </span>
+        <span>{daysWords(kept.from, kept.until)}</span>
         {row?.netPercent ? <strong className={lineTone(row.netPercent, row.verdict)}>{pct(row.netPercent)}</strong> : null}
         {row ? (
           <button type="button" className="press quiet" onClick={() => lab.open(row.id)}>
@@ -807,9 +805,7 @@ export function Kept({ lab, idea, test, row }: { lab: Lab; idea: LabIdea; test: 
         </svg>
         Kept back
       </b>
-      <span>
-        {shortDay(kept.from)} to {day(kept.until - 1)}
-      </span>
+      <span>{daysWords(kept.from, kept.until)}</span>
       {sure ? (
         <>
           <span>
@@ -967,8 +963,7 @@ export function Versus({ tests: [x, y], a, b }: { tests: readonly [LabTest, LabT
 
 export function Trades({ result: r, most = Infinity }: { result: LabResult; most?: number }): JSX.Element {
   if (!r.list.length) return <p className="words">It never bought or sold anything.</p>;
-  const year = (at: number): number => new Date(at).getUTCFullYear(),
-    oneYear = year(r.list[0]!.inAt) === year(r.list.at(-1)!.inAt);
+  const dayOf = dayAmong(r.list[0]!.inAt, r.list.at(-1)!.inAt);
   return (
     <table className="lab-trades">
       <thead>
@@ -986,7 +981,7 @@ export function Trades({ result: r, most = Infinity }: { result: LabResult; most
           .map((one) => (
             <tr key={one.n}>
               <td>
-                {oneYear ? shortDay(one.inAt) : day(one.inAt)} {one.side === 'short' ? 'short' : ''}
+                {dayOf(one.inAt)} {one.side === 'short' ? 'short' : ''}
               </td>
               <td>{heldFor(one.outAt - one.inAt)}</td>
               <td>{ENDED[one.ended]}</td>

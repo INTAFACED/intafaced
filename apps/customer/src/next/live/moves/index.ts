@@ -3,13 +3,14 @@ import { slippageLimit, venueApi } from '../../../features/trade/plain';
 import { venueConvertApi, type ConvertPair } from '../../../features/trade/venue-convert-api';
 import { reloadAllVenueReads } from '../../../features/trade/venue/venue-reads';
 import type { Draft, Holding, Live, Preview, Problem } from '../../plug';
-import { ALLOW, type Offered, type createAccess } from '../access';
+import { ALLOW, type Allow, type Offered, type createAccess } from '../access';
 import * as account from '../account';
 import { standing } from '../act';
 import * as market from '../market';
 import { PRICE_LIVES_MS } from '../orders/facts';
+import { ourWayOut } from '../orders/so-far';
 import { feeFirst, feeWords, refusedAs, type Refusal } from '../orders/words';
-import { compare, dec, ZERO } from '../../../data/decimal';
+import { dec, ZERO } from '../../../data/decimal';
 import { api, listing, read, userId, type Reading } from '../services';
 import { derive, has, type Answer, type Get, type Store } from '../store';
 import { createCoinStops, type CoinNow } from './coin-stops';
@@ -114,12 +115,18 @@ export function createMoves({
     if (!owner) return { missing: [], unread: [] };
     return 'value' in now && now.value.wallet === owner ? now.value : null;
   };
+  /** The most of our fee they agreed to. A coin is sold at that while we ask more, so only who never agreed to any is asked for a yes first. */
+  const most = () => {
+    const { owner } = access.acting();
+    return owner ? access.feeMost(owner) : null;
+  };
+  const lacksFor = (what: Allow): boolean => what !== 'fee' || (dec(most()) ?? ZERO) <= ZERO;
   const coins = createCoins({
     convert: () => venueConvertApi(api.read()),
     venue: () => venueApi(api.read()),
     status: access.status,
     acting: access.acting,
-    missing: () => permissions()?.missing.map((one) => one.what) ?? null,
+    missing: () => permissions()?.missing.flatMap(({ what }) => (lacksFor(what) ? [what] : [])) ?? null,
     unread: () => permissions()?.unread ?? null,
     mayTrade: access.mayTrade,
     asksThem,
@@ -173,17 +180,21 @@ export function createMoves({
         if (!has(now.balances)) return { why: why(now.balances) };
         return has(now.mode) ? sidesOf(now.balances.value, now.mode.value, pair) : { why: why(now.mode) };
       },
-      around: (pair, side) => around(pair, side, access.status() ? (access.status()?.builder?.feeBps ?? '0') : null),
+      around(pair, side) {
+        const [up, agreed] = [access.status(), most() ?? undefined];
+        const ours = up && (ourWayOut({ status: up, feeAgreed: lacksFor('fee') ? undefined : agreed }) ?? '0');
+        return around(pair, side, ours);
+      },
       isCoin,
     },
   });
   const may = (get: Get, what: 'stops' | 'fee'): boolean | null => {
     const now = get(access.now);
     if (!('value' in now) || now.value.wallet !== access.acting().owner) return null;
-    if (now.value.missing.some((one) => one.what === what)) return false;
+    if (now.value.missing.some((one) => one.what === what && lacksFor(what))) return false;
     return now.value.unsure ? null : true;
   };
-  const readOf = coinRead(holdings, may);
+  const readOf = coinRead(holdings, may, most);
   const reads = new Map<string, () => ReturnType<typeof readOf>>();
   const readNow = (symbol: string) => {
     let one = reads.get(symbol);
@@ -236,7 +247,8 @@ export function createMoves({
         stops: rows.data.orders,
         orders: open.ok ? open.data.value : null,
         allowed: agent.data.approved,
-        agreed: !up?.builder ? true : fee?.ok ? compare(dec(fee.data.value) ?? ZERO, dec(up.builder.feeBps) ?? ZERO) >= 0 : null,
+        agreed: (dec(up?.builder?.feeBps ?? null) ?? ZERO) <= ZERO ? true : fee?.ok ? (dec(fee.data.value) ?? ZERO) > ZERO : null,
+        feeAgreed: fee?.ok ? fee.data.value : undefined,
         fee: coinFee(row, own().tier),
       });
     },

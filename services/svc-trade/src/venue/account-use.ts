@@ -7,6 +7,8 @@ type Db = Sql | TransactionSql;
 /** The keys of the two moves that the service itself asks somebody to sign: money for a run, and its money home. */
 export const FUND_PREFIX = 'algo:fund:';
 export const HOME_PREFIX = 'own:move:back:';
+/** An order of theirs that closes what a run left open. It can still arrive for a while, so it has its account like a move. */
+export const CLOSE_PREFIX = 'run-close:';
 
 /** A start that was given an account this long ago and went no further is gone, and its process with it. */
 const GIVEN_FOR_MS = 60_000;
@@ -19,7 +21,7 @@ export interface AccountBeside {
 
 /**
  * Whose an account is right now. `run`: a run trades on it, waits for a signature, or has something left to close or to hear about. `move`: money for
- * it or from it was signed for, and nobody knows yet what became of that. `start`: it is being given to a run that doesn't stand yet.
+ * it or from it was signed for, or an order that closes what is left there, and nobody knows yet what became of that. `start`: it is being given to a run that doesn't stand yet.
  */
 export interface AccountUse {
   readonly subAccount: string;
@@ -68,6 +70,11 @@ export async function usesOf(
         WHERE kind = 'sub_account_transfer' AND venue_id = ${venueId} AND ${one === null ? db`user_id = ${person}` : db`lower(prepared #>> '{intent,subAccount}') = ${one}`}
           AND signature IS NOT NULL AND (last_outcome ->> 'definite') IS DISTINCT FROM 'true'
         UNION ALL
+        SELECT lower(prepared #>> '{account,subAccount}'), 'move', business_key FROM trade.user_venue_actions
+        WHERE kind = 'place_order' AND starts_with(business_key, 'run-close:') AND venue_id = ${venueId}
+          AND ${one === null ? db`user_id = ${person}` : db`lower(prepared #>> '{account,subAccount}') = ${one}`}
+          AND signature IS NOT NULL AND (last_outcome ->> 'definite') IS DISTINCT FROM 'true'
+        UNION ALL
         SELECT substr(account, length(${there}) + 1), 'start', taken_by FROM trade.quant_account_holds
         WHERE starts_with(account, ${there}) AND ${one === null ? db`user_id = ${person}` : db`account = ${there + one}`}
           AND NOT moves_money AND since >= ${new Date(at.getTime() - GIVEN_FOR_MS)}`;
@@ -85,22 +92,27 @@ export async function aloneWith(tx: TransactionSql, account: AccountBeside): Pro
 
 /**
  * The last question before a move is signed for: asked in the step that stores its signature, so that of two that want the same account only one
- * goes out. Money for a run goes to its own account while it waits for that, money home leaves an account that is nobody's. What somebody moves by
+ * goes out. Money for a run goes to its own account while it waits for that, money home leaves an account that is nobody's, and what a run left open
+ * there is closed under the same rule. What somebody moves by
  * hand is theirs to decide, and counts for the others from its signature on.
  */
 export async function assertMayMove(
   tx: TransactionSql,
-  { businessKey: key, prepared: { intent, venueId } }: { readonly businessKey: string; readonly prepared: PreparedVenueAction },
+  {
+    businessKey: key,
+    prepared: { intent, venueId, account: from },
+  }: { readonly businessKey: string; readonly prepared: PreparedVenueAction },
   at: Date,
 ): Promise<void> {
-  if (intent.kind !== 'sub_account_transfer') return;
+  const subAccount = key.startsWith(CLOSE_PREFIX) ? from.subAccount : intent.kind === 'sub_account_transfer' ? intent.subAccount : null;
+  if (subAccount === null) return;
   const isFund = key.startsWith(FUND_PREFIX);
-  if (!isFund && !key.startsWith(HOME_PREFIX)) return;
+  if (!isFund && !key.startsWith(HOME_PREFIX) && !key.startsWith(CLOSE_PREFIX)) return;
   // algo:fund:<strategy>:<run>:<n>
   const ofRun = isFund ? (key.split(':').at(-2) ?? '') : null;
   // A run of saved orders has its account by other means.
   if (ofRun !== null && (await tx`SELECT run_id FROM trade.quant_signal_runs WHERE run_id::text = ${ofRun}`).length === 0) return;
-  const account = { venueId, subAccount: intent.subAccount };
+  const account = { venueId, subAccount };
   await aloneWith(tx, account);
   const uses = (await usesOf(tx, account, at)).filter(({ is, who }) => !(is === 'move' && who === key));
   const other = uses.find(({ is, who }) => !(is === 'run' && who === ofRun));

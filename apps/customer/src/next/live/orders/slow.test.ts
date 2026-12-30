@@ -126,8 +126,8 @@ it('goes out when it was held near the end of its review, and not when that was 
   expect(x.state.submits).toBe(1);
 });
 
-// Catches: a quick refusal hidden by a slow, unrelated read. A close can still leave when it is the fee answer itself that is missing.
-it.each(['protectionAgent', 'builderFeeApproval'] as const)('uses the fee answer that is already in when %s hangs', async (waits) => {
+// Catches: a close that waits for a slow answer about permissions, or stays behind for a yes to our fee.
+it.each(['protectionAgent', 'builderFeeApproval'] as const)('closes at once when %s hangs, whatever they agreed to', async (waits) => {
   const { x, tab, quiet, speaks } = slow();
   await soon(tab.send(await reviewed(tab, buy)));
   const made = await reviewed(tab, half);
@@ -136,10 +136,9 @@ it.each(['protectionAgent', 'builderFeeApproval'] as const)('uses the fee answer
   x.state.feeAgreed = '0';
   const one = pressed(tab, made);
   await vi.advanceTimersByTimeAsync(1_000);
-  const known = waits === 'protectionAgent';
-  expect(one.answer).toMatchObject(known ? { result: 'refused', code: 'next.fee_not_allowed' } : { result: 'accepted' });
+  expect(one.answer).toMatchObject({ result: 'accepted' });
   await speaks();
-  expect(x.state.submits).toBe(sent + (known ? 0 : 1));
+  expect(x.state.submits).toBe(sent + 1);
 });
 
 // Catches: "Hold to long BTC" beside two blanks, because one question of ten hung until its time was up.

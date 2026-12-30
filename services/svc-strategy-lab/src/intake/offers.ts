@@ -161,7 +161,8 @@ class Search {
     this.better = notes.length === 0 ? null : { words: wordsIn(better, asked.names), changed: notes.map((n) => `${n.why}.`) };
     const [mine, theirs] = [partsOf(this.words, asked.names), partsOf(this.better?.words ?? [], asked.names)];
     this.wrote = { ...theirs.settings, ...mine.settings };
-    this.settings = { ...this.wrote, ...asked.form };
+    // The coin they wrote is the one they mean, whatever stands beside the words.
+    this.settings = { ...this.wrote, ...asked.form, ...(this.wrote.coin === undefined ? {} : { coin: this.wrote.coin }) };
     this.kept = new Set([...mine.said, ...theirs.said]);
     const text = textOf(this.words);
     this.namesStop = /\b(stop|loss|sl)\b/.test(

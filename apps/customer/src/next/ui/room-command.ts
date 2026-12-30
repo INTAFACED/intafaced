@@ -3,6 +3,7 @@ import { pageForLine } from './columns/one-line.ts';
 import { Command, type Ask, type Place, type Row as Found } from '../base/command/index.ts';
 import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
+import { FOLLOW_ALSO, FOLLOW_CALLED, FOLLOW_TITLE, followRuns } from '../base/follow-of.ts';
 import { asTicket, marginStore, needsAccount, ticketOptions } from '../base/ticket-terms.ts';
 import { borrowedNow } from '../base/borrowed.ts';
 import { placesNextDoor } from '../base/next-door.ts';
@@ -95,6 +96,16 @@ export function createRoomCommand({
     kind: 'room',
     go: () => visit({ room: 'replay' }, to, looking),
   });
+  if (plug.follow)
+    places.push({
+      id: 'follow',
+      title: FOLLOW_TITLE,
+      called: FOLLOW_CALLED,
+      also: FOLLOW_ALSO,
+      now: () => 'Paste a trader’s address, and see what following them would really have left you.',
+      kind: 'room',
+      go: () => visit({ room: 'follow' }, to, looking),
+    });
   // The desk and the phone each have a screen of their own for it, at the same address.
   if (plug.replay && (phone ? recordedOnPhone() : recordedOn()))
     places.push({
@@ -133,7 +144,11 @@ export function createRoomCommand({
     here,
     open: (m: MarketId) => to(coinOf(plug, m)),
     // A room of another service is offered while that service answers, and not a moment longer.
-    places: () => [...places, ...labPlaces(plug, { here, visit: (v) => visit(v, to, looking) }), ...placesNextDoor(plug.nextDoor)],
+    places: () => [
+      ...places.filter((one) => one.id !== 'follow' || followRuns(plug)),
+      ...labPlaces(plug, { here, visit: (v) => visit(v, to, looking) }),
+      ...placesNextDoor(plug.nextDoor),
+    ],
     prepareStop: (line) => {
       const page = pageForLine(plug, line);
       if (page) to(page);
