@@ -462,7 +462,6 @@ it('what is looked up ahead doesn’t fill the minute between two pieces of a tr
     while (isReading) {
       await line.room(104, 'follow');
       months += 104;
-      await new Promise((go) => setTimeout(go, 300));
     }
   })().catch(() => undefined);
   await vi.advanceTimersByTimeAsync(60_000);
@@ -474,7 +473,6 @@ it('what is looked up ahead doesn’t fill the minute between two pieces of a tr
   isReading = false;
   clearInterval(looking);
   line.close();
-  await vi.advanceTimersByTimeAsync(1_000);
   await reading;
 });
 
