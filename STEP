@@ -1,0 +1,8 @@
+const p = t.page; await p.setViewportSize({ width: 1710, height: 980 });
+await p.goto(new URL('/follow', p.url()).href); await kit.wait(5000); await p.addStyleTag({ content: '.fo-top input{caret-color:transparent}' }); await p.mouse.move(5,5);
+await t.snap('N-new'); print((await p.evaluate(()=>document.querySelector('.fo-mine').innerText)).replace(/\n+/g,' / '));
+const n = await p.locator('.fo-mine button').count();
+for (let i=1;i<n;i++){ await p.locator('.fo-mine button').nth(i).click(); await p.mouse.move(5,5); await kit.wait(900); await t.snap('N-ex'+i); }
+await p.setViewportSize({ width: 5120, height: 1440 }); await kit.wait(1200); await t.snap('N-wide-cannot'); await p.locator('.fo-mine button').nth(0).click(); await kit.wait(1200); await t.snap('N-wide');
+await p.setViewportSize({ width: 1440, height: 800 }); await kit.wait(900); await t.snap('N-low'); await p.setViewportSize({ width: 1710, height: 980 });
+globalThis.ph = await home('phone'); await ph.page.goto(new URL('/follow', ph.page.url()).href); await kit.wait(5000); await ph.snap('N-new');
