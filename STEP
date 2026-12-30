@@ -51,27 +51,11 @@ const selectedETH=async()=>{await one.and(page.getByRole('form',{name:'Order for
 const reviewETH=async name=>{await page.locator('dialog[open] .confirmFoot button:enabled').waitFor({timeout:4000});await W(85);const words=await txt(dial);print(name,words,await inspected());check(/Buy ETH futures/.test(words)&&/0.0816 ETH at 2,901/.test(words)&&/2,803/.test(words)&&!/BTC/.test(words),'correct ETH review with retained stop');await t.snap(name)};
 const leave=async name=>{await K('Escape',360);print('first Escape',await inspected());await selectedETH();await K('Escape',350);await repeat();await values('BTC','731','51234','53789');check(await one.getByLabel('Post only').isChecked(),'BTC post only retained');print('second Escape',await inspected());await snapshot(name)};
 try{
-await repeat();await trace('baseline');
-for(let i=0;i<3;i++){
-await values('BTC','731','51234','53789');await page.keyboard.press('Enter');
-await page.getByRole('form',{name:'Order for ETH-PERP'}).waitFor();const s=await inspected();
-check(s.forms.length===1&&s.forms[0]==='Order for ETH-PERP'&&s.focus[0]==='BODY'&&!s.dialog,'one ETH ticket and neutral focus');
-check(s.charts.length===2&&s.charts.every(c=>c[1]==='ETH-PERP'),'both charts on ETH');
-await values('ETH','237','2901','2803');
-if(i===1){
-await page.keyboard.press('Shift+q');const fieldState=await inspected();print('selection',fieldState);check(equal(fieldState.focus,['INPUT','Size','Order for ETH-PERP',0,3]),'ETH size text selected');
-await page.keyboard.type('319');await values('ETH','319','2901','2803');
-}
-await page.keyboard.press('Enter');
-await page.locator('dialog[open] .confirmFoot button:enabled').waitFor({timeout:4500});await W(125);
-const words=await txt(dial);print('review',i,words.slice(0,145),await inspected());check(words.includes('Buy ETH futures')&&words.includes('at 2,901')&&words.includes('2,803')&&!words.includes('BTC')&&words.includes(i===1?'0.1099 ETH':'0.0816 ETH'),'right ETH review with correct quantity');
-const events=await trace('selection to review '+i);check(events.filter(([,v])=>v.startsWith('form submit')).length===1,'one form submitted to review');await page.keyboard.press('Escape');await W(240);print('after Escape',await inspected());
-if(i===1){
-await values('ETH','319','2901','2803');check(await field('Size').evaluate(e=>e===document.activeElement),'focus back on Size');await page.keyboard.press('Control+a');await page.keyboard.type('237');await values('ETH','237','2901','2803');
-}
-await page.keyboard.press('Escape');await repeat();await values('BTC','731','51234','53789');
-const r=await inspected();check(equal(r.charts.map(c=>c[1]),['BTC-PERP','ETH-PERP']),'BTC and ETH charts restored');
-await trace('return '+i);
-}
+await repeat();await K('Escape',300);await K('Escape',450);check(!await dial.isVisible(),'closed comparison');await K('Control+k');await page.keyboard.type('eth btc 15m',{delay:25});await W(1200);
+const top=await txt(page.getByRole('option').filter({visible:true}).first());print('top',top);check(/^ETH BTC 15m/i.test(top),'reverse layout offered');await K('Enter',1700);
+const charts=async(name,want)=>{const s=await inspected();print(name,s);check(equal(s.charts.map(c=>c[1]),want.map(c=>c+'-PERP')),'expected charts '+want.join('/'));await snapshot(name)};
+await charts('11-reverse',['ETH','BTC']);await values('ETH','237','2901','2803');await compare();await K('Control+Enter',650);await values('BTC','731','51234','53789');await charts('12-both-btc',['BTC','BTC']);
+await K('Escape',500);await repeat();await values('ETH','237','2901','2803');await charts('13-back-pair',['ETH','BTC']);
+print('last check',kit.readStatus().sha,await page.evaluate(()=>({platform:navigator.platform,width:innerWidth,height:innerHeight,dpr:devicePixelRatio})));check(kit.readStatus().sha===sha&&kit.HOST==='app.local-test.invalid','isolated build unchanged');
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
