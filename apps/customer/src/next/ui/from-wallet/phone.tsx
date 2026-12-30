@@ -24,6 +24,8 @@ import {
   allows,
   asksOf,
   calledThere,
+  emptyWords,
+  liesOn,
   costsOf,
   cuts,
   DOES,
@@ -239,10 +241,11 @@ function WalletForm({
           {f.way === 'now' ? <Fact name="You get at least">{f.least ? about(f.least) : '–'}</Fact> : null}
         </div>
         <p className="f-say">{f.said ?? f.trouble?.words ?? f.noQuote ?? COSTS[f.way]}</p>
+        {f.elsewhere && f.now?.network ? <p className="f-say">{liesOn(f.elsewhere, f.now.network)}</p> : null}
         {buys ? null : <p className="f-say">{calledThere(a.symbol, f.now)}</p>}
         {f.gift ? (
           <p className="f-say fw-gift">
-            This wallet is still empty, and the money here isn’t real.{' '}
+            {emptyWords(f.now?.network)}{' '}
             <button type="button" className="press" disabled={f.busy} onClick={f.takeGift}>
               Put {f.gift.map(short).join(' and ')} in it
             </button>

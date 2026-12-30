@@ -7301,10 +7301,10 @@ ui/from-wallet/form.ts
   .prices → abs#0:n
   .setTimes → max·2 | min#0:most | min#1:n
   .together → mul·floor | mul#0:give
-  =amount → have
+  =amount → have | add#0:n | add#1:amount
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark | mul#1:div·half-up
   =have → have
-  =here → here ×2
+  =here → here ×2 | have
   =key → give
   =mark → mark
   =typed → round·floor | round#0:mul·floor | mul#0:have | mul#1:part
