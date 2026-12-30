@@ -2015,20 +2015,20 @@ const longer = but((p) => {
           now = was.read();
         return {
           ...was,
-          ...live({ ...(now.is === 'known' ? now.value : {}), lines: many, rows: many, more: true }),
+          ...live({ gaps: [], ...(now.is === 'known' ? now.value : {}), lines: many, rows: many, more: true }),
           older: async () => void calls.push('older'),
         };
       }) as never,
     },
   };
 });
-/** Whose trades are over and whose account asks for nothing. */
+/** Whose one trade has all its protection, and whose account asks for nothing. */
 const atRest = but((p) => ({
-  positions: live([]),
+  positions: live([position('ETH', 'long', { stop: exit('s1', '2700', '-60'), target: exit('t1', '3600', '120') })]),
   orders: live([]),
   dangers: live([]) as never,
+  safeMoney: undefined as never,
   daily: { ...p.daily!, todo: live([]) } as never,
-  lines: { ...p.lines!, now: live(null), soon: live('no') } as never,
 }));
 /** Who said what a day may lose at most, or that it is enough for today. */
 const limited = (more: object) =>
@@ -2461,13 +2461,15 @@ const SCREENS: Screen[] = [
     `phone price ${price} held`,
     'ETH',
     (p) => {
-      const spot = makeSpot(),
-        of = { a: assetOf(COINS[1]), market: 'ETH-PERP', spot };
-      spot.set(price);
+      const of = (): Parameters<typeof There>[0] => {
+        const spot = makeSpot();
+        spot.set(price);
+        return { a: assetOf(COINS[1]), market: 'ETH-PERP', spot };
+      };
       return mac(
         <>
-          <There {...of} />
-          <ThereActs {...of} at={0} or={null} />
+          <There {...of()} />
+          <ThereActs {...of()} at={0} or={null} />
         </>,
         p,
       );
@@ -2817,6 +2819,7 @@ const QUIET = /^(Copied|Paste$|Hold |It is set|Press a key|Last$)/;
  * whole desk what is in a box is left out: each box is a screen of its own. */
 const DRAWN = '.swatches,.studies,.plot,[aria-label^="Zoom"],[aria-label$=" charts"],.boxMenu,.addGrid,.pick,.summit .boxHost';
 /** The words without what they are about, and where they led on each screen. */
+const UNE = new Set<string>();
 const LEDS = new Map<string, Map<string, string>>();
 const plainly = (says: string): string =>
   says
@@ -2996,6 +2999,7 @@ const AS: Record<string, string> = {
   ),
   'phone home at rest': 'phone home',
   'phone activity that goes on': 'phone activity',
+  'mac activity that goes on': 'mac activity',
   'desk after a trade that lost': 'desk',
   'desk ticket after money left': 'desk ticket',
   'phone trade after money left': 'phone trade BTC BTC-PERP long',
@@ -3204,6 +3208,14 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
           });
           led = JSON.stringify(opened);
           if (!opened.length && !did) wrong.push(`Enter in the field of “${says}” does nothing`);
+          for (const other of texts().filter((x) => x !== f && near?.contains(x)))
+            if (b.isConnected && wordsOf(b) === says) {
+              opened.length = calls.length = 0;
+              await key(other, 'Enter');
+              if (opened.length && JSON.stringify(opened) !== led)
+                wrong.push(`Enter in “${other.getAttribute('aria-label') ?? wordsOf(other.closest('label') ?? other)}” opens ${JSON.stringify(opened)}, and “${says}” ${led}`);
+              if (!opened.length) UNE.add(`${screen}: ${other.getAttribute('aria-label') ?? wordsOf(other.closest('label') ?? other)} beside ${says}`);
+            }
           opened.length = calls.length = 0;
           if (!b.isConnected || wordsOf(b) !== says) {
             done.delete(last!);
@@ -4906,6 +4918,22 @@ it.each(WALKS)('%s: arrow down goes to the next row and arrow up to the one befo
   expect(up).toEqual(order.slice(0, -1).reverse());
 });
 // Catches: a word of the account’s window or of the line over the chart that opens another window; inside another window each is held to nothing but its own test.
+it('the Mac: a press on a day of the line shows that day, and one on the way in or between two places opens it', async () => {
+  await show(mac(<MoneyRoom trail={[]} {...way0} />, plugOf()));
+  const led = new Map<string, string>();
+  for (const x of box.querySelectorAll('path[data-route],.o-in[data-end=outside]')) {
+    opened.length = 0;
+    await act(async () => void x.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    const d = opened.find((y) => y instanceof Object) as Dest | undefined;
+    led.set(x.getAttribute('data-route') ?? 'outside', d ? `${d.k} ${String(d['from'] ?? '')} ${d.to ?? ''}` : '');
+  }
+  expect([...led]).toEqual([]);
+  await show(mac(<ActivityRoom trail={[]} {...way0} />, plugOf()));
+  const was = box.textContent;
+  await act(async () => box.querySelector<HTMLElement>('.a-course')!.click());
+  await settle();
+  expect(box.textContent).not.toBe(was);
+});
 it('the desk: what hurts, and the trade over the chart, open what they say', async () => {
   await show(desktop(plugOf()));
   await press(button('Trading account'));
@@ -5963,6 +5991,8 @@ it('the laws met what they are about', () => {
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(3);
 });
+
+it('une', () => { expect([...UNE]).toEqual([]); });
 
 beforeEach(({ task }) => void ((globalThis as any).__test = task.name));
 it('writes down what was reached', async () => {
