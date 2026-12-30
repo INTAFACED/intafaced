@@ -1,6 +1,6 @@
 const l = await open('laptop'); const ps = l.page.context().pages(); const p = ps[0], q = ps.at(-1);
-const box = q.getByRole('combobox', { name: 'Search or say what to do' });
-await box.click({timeout:8000}); await box.fill('protected money'); await q.waitForTimeout(3000); await box.press('Enter'); await q.waitForTimeout(6000);
-print((await q.locator('body').innerText()).includes('$150 is protected'));
-await q.getByText('$150 is protected').last().click({timeout:8000}).catch(e=>print('row', e.message.slice(0,200))); await q.waitForTimeout(6000);
-for (const s of [p,q]) print(await s.getByRole('button',{name:/Send back/}).count(), await s.getByRole('button',{name:'Send back 150 USDC'}).count());
+for (const s of [p,q]) {
+  await s.getByRole('button',{name:'Send back 150 USDC'}).click({timeout:8000}); await s.waitForTimeout(3000);
+  await s.getByLabel('How much',{exact:true}).fill('20'); await s.getByRole('button',{name:'Look at it once more'}).last().click({timeout:8000}); await s.waitForTimeout(6000);
+  print(await s.getByRole('button',{name:'Hold to send it back'}).count());
+}
