@@ -5,7 +5,7 @@ const plan = JSON.parse(readFileSync('.bench/bench-press/plan.json', 'utf8')), m
 const LAWS = 'src/next/laws-press.test.tsx', APP = 'apps/customer';
 mkdirSync('out', { recursive: true });
 const lawsOf = {};
-for (const p of plan.passes ?? []) lawsOf[p.name] = existsSync(`.bench/bench-press/${p.laws}`) ? readFileSync(`.bench/bench-press/${p.laws}`, 'utf8') : readFileSync(`${APP}/${LAWS}`, 'utf8');
+for (const p of plan.passes ?? []) lawsOf[p.name] = p.laws && existsSync(`.bench/bench-press/${p.laws}`) ? readFileSync(`.bench/bench-press/${p.laws}`, 'utf8') : readFileSync(`${APP}/${LAWS}`, 'utf8');
 function vitest(app, args, name) {
   const json = `${process.cwd()}/out/.${name}.json`, began = Date.now();
   rmSync(json, { force: true });
