@@ -33,6 +33,8 @@ export interface Coin {
   readonly holds: Dec | null;
   /** In dollars. Null: no price, or nobody could read how much there is. */
   readonly worth: Dec | null;
+  /** Our service counts one of it as one dollar. */
+  readonly dollar?: true;
   /** The most a day out of it, all together and to any one address. */
   readonly aDay: Dec;
   readonly perPayee: Dec;

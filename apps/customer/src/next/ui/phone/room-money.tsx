@@ -18,7 +18,7 @@ import { plainly } from '../columns/number.ts';
 import { NOT_SAID, freePart, heldName, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
 import { Unread, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf } from '../columns/outcome.ts';
-import { known } from '../columns/trail.ts';
+import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { useCountedOn } from '../from-wallet/form.ts';
 import { PhoneFromWallet } from '../from-wallet/phone.tsx';
@@ -34,9 +34,15 @@ const WHERE: Record<Where, readonly [string, string]> = {
   trading: ['Trading', 'chart'],
   wallet: ['Your wallet', 'wallet'],
   spending: ['Spending', 'card'],
+  protected: ['Protected money', 'shield'],
 };
-const USABLE: Record<Where, string> = { wallet: 'in wallet', trading: 'in trading', spending: 'to spend' };
-const HELD_IN: Record<Where, string> = { wallet: 'held in wallet', trading: 'held in trading', spending: 'held in Spending' };
+const USABLE: Record<Where, string> = { wallet: 'in wallet', trading: 'in trading', spending: 'to spend', protected: 'in protected money' };
+const HELD_IN: Record<Where, string> = {
+  wallet: 'held in wallet',
+  trading: 'held in trading',
+  spending: 'held in Spending',
+  protected: 'in protected money',
+};
 const lower = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
 const FaceOf = ({ m }: { m: Move }): JSX.Element => (
   <Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />
@@ -605,7 +611,7 @@ export function MoneyRoom(): JSX.Element {
           <Line
             key={p.where}
             className="place"
-            to={{ k: 'place', where: p.where }}
+            to={placePage(p.where)}
             face={<Sign of={WHERE[p.where][1]} />}
             name={WHERE[p.where][0]}
             sub={p.where === 'wallet' ? (on ? `On ${on}` : 'Only you') : p.keptBy}

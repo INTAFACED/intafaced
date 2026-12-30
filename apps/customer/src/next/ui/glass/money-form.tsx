@@ -52,9 +52,14 @@ import { useOn, useStill } from '../columns/kept.ts';
 import { pressedEnter, useMeant } from '../columns/meant.ts';
 import { ENTER } from '../../base/keys.ts';
 
-export const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending' };
-export const SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card' };
-const AT: Record<Where, string> = { wallet: 'your wallet', trading: 'trading', spending: 'spending' };
+export const NAME: Record<Where, string> = {
+  trading: 'Trading',
+  wallet: 'Your wallet',
+  spending: 'Spending',
+  protected: 'Protected money',
+};
+export const SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card', protected: 'shield' };
+const AT: Record<Where, string> = { wallet: 'your wallet', trading: 'trading', spending: 'spending', protected: 'protected money' };
 export type Mode = 'move' | 'send' | 'add';
 export interface Till {
   mode: Mode;

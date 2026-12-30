@@ -3044,3 +3044,293 @@ describe('whose money it is', () => {
     }
   });
 });
+
+describe('protected money', () => {
+  const [SAFE, SHOP] = ['0x5afe', '0x5409'];
+  const day = 86_400_000;
+  type Kept = Record<string, unknown>;
+  const kept = (more: Kept = {}, holds: string | null = '300'): Kept => ({
+    address: SAFE,
+    network: 'Test',
+    chainId: 1,
+    now: Date.now(),
+    key: 'main',
+    owner: '0xkey',
+    everyday: '0xAnn',
+    coins: [{ asset: 'USDC', holds, worth: holds, dollar: true, aDay: '100', perPayee: '100', left: '100', caps: [] }],
+    happened: [],
+    ...more,
+  });
+  beforeEach(() => {
+    w.answers.set('wallet', ok({ rows: [], unread: [] }));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+  });
+  /** What the engine of these accounts says. The page is put together by whoever opens it, as in `live/index.ts`. */
+  async function joins(first: unknown) {
+    const [accounts, paying] = [w.store(first), w.store<unknown[]>([])];
+    (await load('./protected')).asksProtected({ accounts, paying } as never);
+    return { accounts, paying };
+  }
+  const says = (...all: Kept[]) => ({ value: all, at: Date.now() });
+  const moved = (more: Kept): Kept => ({
+    hash: '0xin',
+    id: 'wallet:0xin:0',
+    asset: 'USDC',
+    amount: '300',
+    at: Date.now() - day / 2,
+    network: 'Test',
+    failed: false,
+    link: null,
+    way: 'out',
+    with: SAFE,
+    sure: true,
+    ...more,
+  });
+  function listsOf(...rows: Kept[]) {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    w.answers.set('passage', ok({ network: 'Test', chainId: 1, from: 0, coins: null, rows, costs: [] }));
+  }
+  const value = <T>(one: { read(): unknown }): T => (one.read() as { value: T }).value;
+
+  // Catches: "All your money" $3,000 lower after somebody moved $3,000 to where nobody can take it (main, 30 Dec 2026).
+  it('counts in the total, as a place of its own from which nothing leaves by a form', async () => {
+    account('0xann', 'ann', '1000');
+    await joins(says(kept(), kept({ address: '0x5afe2' }, '20.5')));
+    const money = await load('./index');
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1320.5' } });
+    expect(value<unknown[]>(money.places)).toContainEqual(
+      expect.objectContaining({ where: 'protected', value: '320.5', mayLeave: '0', read: 'known' }),
+    );
+    expect(value(money.holdings)).toContainEqual(expect.objectContaining({ asset: 'USDC', where: 'protected', amount: '320.5' }));
+    expect(money.mayLeave.read()).toMatchObject({ value: '1000' });
+  });
+
+  // Catches: "went out −$3,000" for money that only changed its place, a line of the total that falls on that day, and a day that lost $3,000.
+  it('is a move when it goes there and when it comes back, and the line of the total stays where it was', async () => {
+    const back = moved({ hash: '0xout', id: 'wallet:0xout:0', way: 'in', amount: '100', at: Date.now() - day / 4 });
+    listsOf(moved({}), back, moved({ hash: '0xshop', id: 'wallet:0xshop:0', with: SHOP, amount: '7', at: Date.now() - day / 8 }));
+    const paid = { what: 'pay', asset: 'USDC', amount: '100', to: { address: '0xANN', name: null }, at: Date.now() - day / 4, tx: '0xOUT' };
+    await joins(says(kept({ happened: [paid] }, '200')));
+    const { listed } = await load('./lists');
+    const rows = value<{ moved: { kind: string; what: string; words: string; more: string; to: string | null; other: string | null }[] }>(
+      listed,
+    );
+    expect(rows.moved.filter((one) => one.kind !== 'in').map(({ kind, what, words, more, to }) => [kind, what, words, more, to])).toEqual([
+      ['out', 'withdrawal', 'USDC sent', `To ${SHOP}`, null],
+      ['own', 'transfer', 'USDC moved to your wallet', 'From protected money', 'wallet'],
+      ['own', 'transfer', 'USDC moved to protected money', 'From your wallet', 'protected'],
+    ]);
+    // 207 lay in the wallet before: 200 of it lie in the account now, and 7 went to the shop
+    const { change, worth } = await load('./then');
+    const now = value<{ deposits: string; withdrawals: string; note?: string }>(change('1W', 'everything'));
+    expect(now).toMatchObject({ deposits: '1000', withdrawals: '-7' });
+    expect(now.note ?? '').not.toContain('protected');
+    expect(value<{ v: number }[]>(worth('1W', 'everything')).map((one) => one.v)).toEqual([207, 1207, 1220.5]);
+  });
+
+  // Catches: a withdrawal straight to it as money that left, the coins for its key's fees as a payment to somebody, and a list that calls the address a
+  // stranger's until its engine answers.
+  it('knows its address and its main key wherever something goes to them', async () => {
+    listsOf(moved({}), moved({ hash: '0xfee', id: 'wallet:0xfee:0', with: '0xKEY', asset: 'ETH', amount: '0.01' }));
+    const row = { nonce: '7', asset: 'USDC', amount: '50', destination: '0x5AFE', status: 'done', askedAt: new Date().toISOString() };
+    const free = { fee: { known: true, value: '0' }, networkFee: { known: true, value: '0' } };
+    w.answers.set('next-withdrawals:0xann', ok([{ ...row, ...free }]));
+    const { accounts } = await joins({ missing: 'loading' });
+    const { listed } = await load('./lists');
+    expect(listed.read()).toMatchObject({ missing: 'loading' });
+    accounts.set(says(kept({}, '350')));
+    const { moved: all } = value<{ moved: { words: string; kind: string; other: string | null; amount: string }[] }>(listed);
+    expect(all).toContainEqual(expect.objectContaining({ kind: 'own', words: expect.stringMatching(/protected money/), amount: '50' }));
+    expect(all).toContainEqual(expect.objectContaining({ words: 'ETH sent to your main key', other: null }));
+    expect(all.some((one) => one.other === SAFE)).toBe(false);
+  });
+
+  // Catches: the total that falls for the minute between the wallet's answer and the account's, and "Sent to 0x5afe…" about their own money.
+  it('follows what this browser sends in from the wallet until it lies there', async () => {
+    account('0xann', 'ann', '1000');
+    const token = '0xdollar';
+    const deposit = { chainId: 84532, token, asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+    w.answers.set('wallet', ok({ block: '1', rows: [{ symbol: 'USDC', token, amount: '305' }], unread: [] }));
+    const sent = {
+      id: 'm',
+      kind: 'send',
+      to: '0x5AFE',
+      owner: '0xann',
+      asset: 'USDC',
+      coin: 'USDC',
+      amount: '300',
+      fee: '0',
+      signed: '300',
+      takes: 10,
+      network: 'Test',
+      way: null,
+      door: null,
+      gas: null,
+      key: 'k',
+      at: Date.now(),
+      is: 'left',
+      code: false,
+      approval: null,
+      confirmedAt: null,
+      sentAt: Date.now(),
+      endedAt: null,
+      nonce: null,
+      count: 1,
+      tx: '0xin',
+      why: null,
+      back: false,
+      doubt: false,
+    };
+    const box = new Map([['if.next.money.0xann.m', JSON.stringify(sent)]]);
+    vi.stubGlobal('localStorage', {
+      get length() {
+        return box.size;
+      },
+      key: (i: number) => [...box.keys()][i] ?? null,
+      getItem: (key: string) => box.get(key) ?? null,
+      setItem: (key: string, text: string) => void box.set(key, text),
+      removeItem: (key: string) => void box.delete(key),
+    });
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const { accounts } = await joins(says(kept({}, '20')));
+    const money = await load('./index');
+    const total = () => value<{ everything: string }>(money.ownAccount).everything;
+    expect(total()).toBe('1325');
+    const wallet = [...w.readings].find(([key]) => key.startsWith('next-wallet:'))![1];
+    wallet.set(ok({ block: '2', rows: [{ symbol: 'USDC', token, amount: '5' }], unread: [] }));
+    expect(total()).toBe('1325');
+    expect(value(money.holdings)).toContainEqual(expect.objectContaining({ where: 'protected', amount: '300', onItsWay: true }));
+    const { joinSending } = await load('../moves/sending');
+    const idle = { acting: () => null, status: () => null, whileAsked: () => () => null };
+    const { rows } = joinSending(idle as never);
+    const own = value<{ move: { kind: string; to: unknown; words: string } }[]>(rows)[0]!.move;
+    expect(own).toMatchObject({ kind: 'move', words: 'Moving 300 USDC to protected money', to: { where: 'protected' } });
+    accounts.set(says(kept({}, '320')));
+    expect(total()).toBe('1325');
+    expect(value<{ onItsWay?: true }[]>(money.holdings).some((one) => one.onItsWay)).toBe(false);
+  });
+
+  // Catches: a payment from there to a shop that no list tells, and the past of the total too low by it.
+  it('tells what went out of there to somebody else, once, and says when it can’t follow the rest back', async () => {
+    listsOf(moved({}));
+    const paid = { what: 'pay', asset: 'USDC', amount: '50', to: { address: SHOP, name: null }, at: Date.now() - day / 4, tx: '0xpaid' };
+    const { accounts } = await joins(says(kept({ happened: [paid] }, '250')));
+    const [{ listed }, { change }] = [await load('./lists'), await load('./then')];
+    expect(value<{ moved: unknown[] }>(listed).moved).toContainEqual(
+      expect.objectContaining({ kind: 'out', words: 'USDC sent', where: 'protected', amount: '-50', other: SHOP }),
+    );
+    expect(value(change('1W', 'everything'))).toMatchObject({ withdrawals: '-50' });
+    expect(value(change('1W', 'everything'))).not.toMatchObject({ note: expect.stringContaining('protected money') });
+    // a friend sent 40 there, which stands in no list
+    accounts.set(says(kept({ happened: [paid] }, '290')));
+    expect(value(change('1W', 'everything'))).toMatchObject({ withdrawals: '-50', note: expect.stringContaining('protected money') });
+  });
+
+  // Catches: the total that falls by $3,000 because the network didn't answer, as if somebody had taken it.
+  it('keeps the last whole total and names what is missing while it can’t be read', async () => {
+    account('0xann', 'ann', '1000');
+    const { accounts } = await joins(says(kept()));
+    const money = await load('./index');
+    expect(money.drawnAccount.read()).toMatchObject({ is: 'known', value: { everything: '1300' } });
+    const named = () =>
+      value<{ where: string; words: string }[]>(money.gaps).flatMap((one) => (one.where === 'protected' ? [one.words] : []));
+    for (const silent of [
+      { missing: 'unread', why: 'No answer.' },
+      says(kept({}, null)),
+      { ...says(kept()), at: Date.now() - 60_000, late: true },
+    ]) {
+      accounts.set(silent);
+      expect(money.drawnAccount.read()).toMatchObject({ is: 'old', value: { everything: '1300' } });
+      expect(named()).toEqual(['Your protected money couldn’t be read']);
+      accounts.set(says(kept()));
+      expect([money.drawnAccount.read().is, named()]).toEqual(['known', []]);
+    }
+
+    // a page that opens and never hears of it says so beside the rest
+    reload();
+    await joins({ missing: 'unread', why: 'No answer.' });
+    const next = await load('./index');
+    expect(next.ownAccount.read()).toMatchObject({ value: { everything: '1000' } });
+    expect(value(next.gaps)).toMatchObject([{ id: 'protected', where: 'protected' }]);
+    const { lacksPlace } = await import('./have');
+    expect(lacksPlace(value(next.have))).toBe(true);
+  });
+
+  // Catches: everybody without such an account waiting for its engine at each visit, or reading that something of theirs is missing.
+  it('is waited for only by somebody who may have some', async () => {
+    const box = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      get length() {
+        return box.size;
+      },
+      key: (i: number) => [...box.keys()][i] ?? null,
+      getItem: (key: string) => box.get(key) ?? null,
+      setItem: (key: string, text: string) => void box.set(key, text),
+      removeItem: (key: string) => void box.delete(key),
+    });
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const opened = async (first: unknown) => {
+      account('0xann', 'ann', '1000');
+      reload();
+      const { accounts } = await joins(first);
+      const { ownAccount, gaps } = await load('./index');
+      return { accounts, total: () => (ownAccount.read() as { value: { everything?: string } }).value.everything, gaps };
+    };
+    const LOADING = { missing: 'loading' };
+    const first = await opened(LOADING);
+    expect(first.total()).toBeUndefined();
+    first.accounts.set({ value: null, at: 1 });
+    expect(first.total()).toBe('1000');
+    for (const silent of [LOADING, { missing: 'unread', why: 'No answer.' }]) {
+      const none = await opened(silent);
+      expect([none.total(), value(none.gaps)]).toEqual(['1000', []]);
+    }
+    // it knows of one from now on, so the next page waits for it
+    const has = await opened(says(kept()));
+    expect(has.total()).toBe('1300');
+    expect((await opened(LOADING)).total()).toBeUndefined();
+  });
+
+  // Catches: $1,000,000 in "All your money" because somebody typed the address of an account that isn't theirs.
+  it('leaves out an account that they only said is theirs, by name', async () => {
+    account('0xann', 'ann', '1000');
+    await joins(says(kept({ key: 'other', everyday: '0xsomebody' }, '1000000')));
+    const money = await load('./index');
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1000' } });
+    expect(value(money.gaps)).toMatchObject([{ where: 'protected', words: expect.stringContaining('isn’t counted until a key of yours') }]);
+    expect(value<{ where: string }[]>(money.places).some((one) => one.where === 'protected')).toBe(false);
+  });
+
+  // Catches: the dollars that went back to the wallet counted there and in the account they had left.
+  it('counts what it sends back once, before the wallet and after it', async () => {
+    account('0xann', 'ann', '1000');
+    const token = '0xdollar';
+    const deposit = { chainId: 84532, token, asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+    w.answers.set('wallet', ok({ block: '1', rows: [{ symbol: 'USDC', token, amount: '5' }], unread: [] }));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const { accounts, paying } = await joins(says(kept()));
+    const money = await load('./index');
+    const total = () => value<{ everything: string }>(money.ownAccount).everything;
+    expect(total()).toBe('1305');
+    paying.set([{ tx: '0xBACK', account: SAFE, asset: 'USDC', amount: '100' }]);
+    expect(total()).toBe('1305');
+    // the wallet has it first
+    const wallet = [...w.readings].find(([key]) => key.startsWith('next-wallet:'))![1];
+    wallet.set(ok({ block: '2', rows: [{ symbol: 'USDC', token, amount: '105' }], unread: [] }));
+    expect(total()).toBe('1305');
+    const paid = { what: 'pay', asset: 'USDC', amount: '100', to: { address: '0xann', name: null }, at: Date.now(), tx: '0xback' };
+    accounts.set(says(kept({ happened: [paid] }, '200')));
+    expect(total()).toBe('1305');
+    // the second time the account says it first
+    const again = { ...paid, amount: '50', tx: '0xmore' };
+    accounts.set(says(kept({ happened: [again, paid] }, '150')));
+    expect(total()).toBe('1305');
+    expect(value(money.holdings)).toContainEqual(expect.objectContaining({ where: 'wallet', amount: '50', onItsWay: true }));
+    wallet.set(ok({ block: '3', rows: [{ symbol: 'USDC', token, amount: '155' }], unread: [] }));
+    expect(total()).toBe('1305');
+    expect(value<{ onItsWay?: true }[]>(money.holdings).some((one) => one.onItsWay)).toBe(false);
+  });
+});

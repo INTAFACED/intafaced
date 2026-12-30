@@ -16,7 +16,7 @@ import { freePart, heldName, leavesOf, useAllLeaves, useByName } from '../column
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
 import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
-import { keyOf, known, type Page } from '../columns/trail.ts';
+import { keyOf, known, placePage, type Page } from '../columns/trail.ts';
 import { Form, MoveCard, NAME, Review, Waits, draftOf, isEmpty, paysPeople, planOf, useTill } from './money-form.tsx';
 import { BillsPane } from './money-bills.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
@@ -266,7 +266,12 @@ const SHORT: Readonly<Record<string, string>> = {
   'Behind your orders': 'Orders',
 };
 /** What can leave. "Dollars in trading" is the name of all that lies there, on Home too, with what is behind the open trades. */
-const FREE: Record<Where, string> = { trading: 'Free in trading', wallet: 'Your wallet', spending: 'Spending' },
+const FREE: Record<Where, string> = {
+    trading: 'Free in trading',
+    wallet: 'Your wallet',
+    spending: 'Spending',
+    protected: 'Protected money',
+  },
   ALL: Record<Where, string> = { ...FREE, trading: 'Dollars in trading' };
 function useSlices(): readonly Slice[] {
   const plug = usePlug(),
@@ -288,7 +293,7 @@ function useSlices(): readonly Slice[] {
       is: 'free',
       ...(leavesOf(p, gaps).now ? {} : { was: true as const }),
       ...(p.aside ? { aside: p.aside } : {}),
-      to: p.where === 'trading' ? { k: 'shift', from: 'trading', to: 'wallet' } : { k: 'place', where: p.where },
+      to: p.where === 'trading' ? { k: 'shift', from: 'trading', to: 'wallet' } : placePage(p.where),
     });
     if (byName && p.where === 'wallet')
       all.push({
@@ -312,7 +317,7 @@ function useSlices(): readonly Slice[] {
         is: 'held',
         ...(p.aside ? { aside: p.aside } : {}),
         words: x.words,
-        to: { k: 'place', where: p.where },
+        to: placePage(p.where),
       });
   holdings
     .filter((h) => h.onItsWay && h.value)

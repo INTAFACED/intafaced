@@ -251,3 +251,42 @@ describe('money on its way is counted once', () => {
       expect(once('ben', lies, { value: [{ ...out, there: true }], at: 1 })).toMatchObject({ value: [], flying: [] });
   });
 });
+
+describe('money between the wallet and a protected account is counted once', () => {
+  const HAD = 3000;
+  /** The wallet is read every ten seconds and the account every eight. In between nobody knows, whichever comes first, that the other has changed. */
+  function shown(to: 'wallet' | 'protected', phase: { wallet: number; protected: number }, said: number): number[] {
+    const [once, from] = [createOnce(), to === 'wallet' ? 'protected' : 'wallet'] as const;
+    const way: Way = { id: '0xtx', from, to, asset: 'USDC', amount: String(HAD), takes: String(HAD) };
+    const lastRead = (t: number, every: number, first: number) => first + Math.floor((t - first) / every) * every;
+    let whole = NaN;
+    return TICKS.map((t) => {
+      vi.setSystemTime(1_800_000_000_000 + t * 1000);
+      const places = (
+        [
+          ['wallet', 10],
+          ['protected', 8],
+        ] as const
+      ).map(([where, every]): Lying => {
+        const read = lastRead(t, every, phase[where]);
+        // the network has it two seconds after it was signed
+        const there = read >= 2 === (where === to);
+        return { id: where, where, coins: there ? [{ asset: 'USDC', amount: String(HAD) }] : [], at: 1_800_000_000_000 + read * 1000 };
+      });
+      const ways: Way[] = t < 0 ? [] : [{ ...way, ...(t < said ? { unsaid: true } : { there: true }) }];
+      const now = once('ann', places, { value: ways, at: Date.now() });
+      const on = 'value' in now ? now.value.reduce((sum, one) => sum + Number(one.amount), 0) : NaN;
+      if (!now.apart) whole = places.reduce((sum, one) => sum + Number(one.coins?.[0]?.amount ?? 0), on);
+      return whole;
+    });
+  }
+
+  // Catches: $3,000 told twice, or not at all, for the seconds between the read of the wallet and the read of the account.
+  it.each(['protected', 'wallet'] as const)('on its way into the %s one, however the reads fall', (to) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    for (let wallet = -20; wallet > -30; wallet--)
+      for (let kept = -20; kept > -28; kept--)
+        for (const said of [3, 6, 12])
+          expect(new Set(shown(to, { wallet, protected: kept }, said)), JSON.stringify({ wallet, kept, said })).toEqual(new Set([HAD]));
+  });
+});

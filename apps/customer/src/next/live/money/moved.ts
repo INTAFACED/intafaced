@@ -12,6 +12,7 @@ import type { VenueFill, VenueFundingPayment } from '../../../features/trade/ven
 import { settledOf } from '../fill-result';
 import { perObject } from '../store';
 import { calledHere, isDollar } from './past';
+import type { ProtectedMoves } from './protected';
 
 export interface Leg {
   readonly where: Where;
@@ -199,6 +200,8 @@ export interface Lists {
   readonly elsewhere?: ReadonlySet<string>;
   /** Not everything is read that would say whether a payment into trading arrived. */
   readonly unread?: true;
+  /** Where their protected money lies, and what went out of there. */
+  readonly protected?: ProtectedMoves;
 }
 
 const of = (value: string | null | undefined): Scaled => dec(value) ?? ZERO;
@@ -251,6 +254,13 @@ const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: nul
 const EXIT = /^0x(20{31}[0-9a-f]{8}|2{40})$/;
 /** Dollars that come out of an exit are made anew on the network, and come from nobody. A bigger gap than this isn't its fee. */
 const [MADE_ANEW, EXIT_COSTS] = [`0x${'0'.repeat(40)}`, dec('2')!];
+/** Each place as a move says that something went there. */
+const NAMED: Readonly<Record<Where, string>> = {
+  trading: 'trading',
+  wallet: 'your wallet',
+  spending: 'Spending',
+  protected: 'protected money',
+};
 /** A leg for each amount that isn't zero. */
 const legs = (...all: readonly Leg[]): Leg[] => all.filter((one) => one.amount !== ZERO);
 /** What went to a place beside the trading account, or came back from it. */
@@ -358,6 +368,7 @@ const fundingOf = perObject((one: VenueFundingPayment): Moved => ({
 export function movedOf(all: Lists): Moved[] {
   const out: Moved[] = [...all.fills.map(tradeOf), ...all.funding.map(fundingOf)];
   const used = new Set<string>();
+  const isProtected = (address: string | null): boolean => all.protected?.at.includes(low(address)) === true;
   const wallet = all.passed.filter((one) => !one.failed);
   // A wallet can hold thousands of transfers. Index them only if we need to trace a payment.
   let walletByHash: Map<string, Passed[]> | undefined;
@@ -580,8 +591,9 @@ export function movedOf(all: Lists): Moved[] {
   for (const one of both) {
     const came = arrived.get(one);
     const spent = !!all.till && low(one.to) === low(all.till);
-    const own = spent || came !== undefined || low(one.to) === all.address;
-    const end: Where = spent ? 'spending' : 'wallet';
+    const behind = isProtected(one.to);
+    const own = spent || behind || came !== undefined || low(one.to) === all.address;
+    const end: Where = spent ? 'spending' : behind ? 'protected' : 'wallet';
     const never = one.state === 'failed' || one.asking;
     const paid = add(
       add(one.fee.inside, one.fee.beside),
@@ -595,7 +607,7 @@ export function movedOf(all: Lists): Moved[] {
           (one.state === 'pending' && !came) || (spent && waiting.has(low(one.ref)))
           ? 'on its way'
           : 'done';
-    const place = spent ? 'Spending' : 'your wallet';
+    const place = NAMED[end];
     out.push({
       ...plain,
       id: one.id,
@@ -729,6 +741,32 @@ export function movedOf(all: Lists): Moved[] {
     });
   }
 
+  // ---- out of a protected account. What went to the wallet stands in the wallet's own list too, if that one is read
+  for (const one of all.protected?.paid ?? []) {
+    const toWallet = one.to === all.address;
+    if (toWallet && all.passed.some((row) => row.hash === one.tx && row.way === 'in')) continue;
+    const [amount, own] = [of(one.amount), toWallet || isProtected(one.to)];
+    const end: Where = toWallet ? 'wallet' : 'protected';
+    out.push({
+      ...plain,
+      id: `protected:${one.tx}`,
+      at: one.at,
+      kind: own ? 'own' : 'out',
+      to: own ? end : null,
+      what: own ? 'transfer' : 'withdrawal',
+      state: 'done',
+      words: own ? `${one.asset} moved to ${NAMED[end]}` : `${one.asset} sent`,
+      more: own ? 'From protected money' : `To ${short(one.to)}`,
+      asset: one.asset,
+      amount: str(own ? amount : -amount),
+      where: 'protected',
+      legs: legs({ where: 'protected', asset: one.asset, amount: -amount }, ...(own ? [{ where: end, asset: one.asset, amount }] : [])),
+      other: own ? null : one.to,
+      on: one.network,
+      proof: { words: `On ${one.network}`, value: one.tx, link: null },
+    });
+  }
+
   // ---- what is left happened in the wallet alone
   const alone = new Map<string, Passed[]>();
   for (const one of all.passed) {
@@ -743,9 +781,20 @@ export function movedOf(all: Lists): Moved[] {
     for (const one of rows) {
       const [asset, amount] = [calledHere(one.asset, one.sure), one.way === 'in' ? of(one.amount) : -of(one.amount)];
       const leads = (address: string | null | undefined) => one.way === 'out' && !!address && low(one.with) === low(address);
-      const to: Where | null = leads(all.door) ? 'trading' : leads(all.till) && one.sure ? 'spending' : null;
+      const behind = !swap && one.sure && isProtected(one.with);
+      const back = behind && one.way === 'in';
+      const to: Where | null = leads(all.door)
+        ? 'trading'
+        : leads(all.till) && one.sure
+          ? 'spending'
+          : behind
+            ? back
+              ? 'wallet'
+              : 'protected'
+            : null;
       const door = to !== null;
-      const place = to === 'trading' ? 'trading' : 'Spending';
+      const place = NAMED[to ?? 'wallet'];
+      const forFees = one.way === 'out' && all.protected?.keys.includes(low(one.with)) === true;
       const elsewhere = to === 'trading' && all.elsewhere?.has(low(one.hash)) === true;
       const flies = to === 'trading' ? !elsewhere && !credited.has(low(one.hash)) : door && waiting.has(one.hash);
       out.push({
@@ -758,7 +807,7 @@ export function movedOf(all: Lists): Moved[] {
         state: one.failed ? 'failed' : flies ? 'on its way' : 'done',
         words: one.failed
           ? `${one.amount} ${asset} didn’t leave your wallet`
-          : `${asset} ${flies ? 'on its way' : door ? `moved to ${place}` : swap ? (one.way === 'in' ? 'got' : 'given') : one.way === 'in' ? 'received' : 'sent'}`,
+          : `${asset} ${flies ? 'on its way' : door ? `moved to ${place}` : swap ? (one.way === 'in' ? 'got' : 'given') : one.way === 'in' ? 'received' : 'sent'}${forFees ? ' to your main key' : ''}`,
         more: !one.sure
           ? 'It has no price, so it isn’t in your total'
           : swap
@@ -768,20 +817,24 @@ export function movedOf(all: Lists): Moved[] {
                 ? `To ${place}`
                 : elsewhere
                   ? 'To the account you had then'
-                  : 'From your wallet'
-              : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
+                  : back
+                    ? 'From protected money'
+                    : 'From your wallet'
+              : forFees
+                ? 'It pays the network’s fees there'
+                : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
         asset,
         // a move between one's own places takes nothing away, so it has no minus
         amount: str(door && !swap && amount < ZERO ? -amount : amount),
-        where: 'wallet',
-        other: door || swap ? null : one.with,
+        where: back ? 'protected' : 'wallet',
+        other: door || swap || forFees ? null : one.with,
         // a deposit the exchange hasn't seen yet is still the person's, and is counted as on its way
         legs:
           one.failed || !one.sure
             ? []
             : legs(
                 { where: 'wallet', asset: one.asset, amount },
-                ...(to && !elsewhere ? [{ where: to, asset: one.asset, amount: -amount }] : []),
+                ...(to && !elsewhere ? [{ where: back ? ('protected' as const) : to, asset: one.asset, amount: -amount }] : []),
               ),
         ...(elsewhere ? { elsewhere } : {}),
         ...(flies && to === 'trading' && all.unread ? { unread: true as const } : {}),

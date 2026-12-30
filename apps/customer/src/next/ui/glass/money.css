@@ -294,8 +294,11 @@
   flex: 0 1 auto;
   min-height: 122px;
 }
-.money .vessel.spending {
+.money .vessel:is(.spending, .protected) {
   flex: none;
+}
+.money .vessel.protected {
+  margin-top: 11px;
 }
 .money .offers {
   flex: 1 1 0;

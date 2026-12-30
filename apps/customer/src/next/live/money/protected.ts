@@ -1,0 +1,172 @@
+/**
+ * What lies in a person's protected accounts, for their total and for the list of what moved. It is theirs: money that goes there only changes its place.
+ * The engine that reads those accounts comes in a file of its own (`live/protected`), so it is joined where the page is put together (`live/index.ts`).
+ */
+import { dec, ZERO } from '../../../data/decimal';
+import type { Dec } from '../../plug';
+import type { Account } from '../../plug/protected';
+import { owner, userId } from '../services';
+import { derive, has, type Answer, type Get, type Store } from '../store';
+import type { Coin } from './have';
+import type { Way } from './once';
+import { isDollar } from './past';
+
+/** Something this browser sends out of a protected account to the person's own wallet. */
+export interface Paying {
+  readonly tx: string;
+  readonly account: string;
+  readonly asset: string;
+  readonly amount: Dec;
+}
+interface Joined {
+  /** Null: none can be had here. */
+  readonly accounts: Store<Answer<readonly Account[] | null>>;
+  readonly paying: Store<readonly Paying[]>;
+}
+let joined: Joined | null = null;
+/** Said once, where the page is put together (`live/index.ts`). */
+export const asksProtected = (one: Joined): void => void (joined = one);
+
+const low = (address: string | null): string => (address ?? '').toLowerCase();
+const NOTHING: Answer<null> = { value: null, at: 0 };
+/**
+ * The addresses of the accounts this browser last knew of. Somebody without one must not wait for this read, nor hear that it failed. Null: it never knew.
+ */
+const known = new Map<string, readonly string[]>();
+const nameOf = (user: string): string => `if.next.protected-at.${user}`;
+function lastKnown(user: string): readonly string[] | null {
+  const said = known.get(user);
+  if (said) return said;
+  try {
+    const all: unknown = JSON.parse(localStorage.getItem(nameOf(user)) ?? 'null');
+    return Array.isArray(all) ? all.filter((one): one is string => typeof one === 'string') : null;
+  } catch {
+    return null;
+  }
+}
+function keep(user: string, all: readonly string[]): void {
+  if (lastKnown(user)?.join() === all.join()) return;
+  known.set(user, all);
+  try {
+    localStorage.setItem(nameOf(user), JSON.stringify(all));
+  } catch {
+    // Known for as long as the page is open.
+  }
+}
+
+/** Every protected account of theirs. Null: they have none. */
+const accounts = derive((get): Answer<readonly Account[] | null> => {
+  const user = get(userId);
+  if (!joined || user === null) return NOTHING;
+  const now = get(joined.accounts);
+  if (!has(now)) return lastKnown(user)?.length === 0 ? NOTHING : now;
+  const all = now.value ?? [];
+  keep(
+    user,
+    all.map((one) => low(one.address)),
+  );
+  return all.length > 0 ? now : NOTHING;
+});
+/** A key of theirs opens it, or it names their everyday wallet. That they only said so is no proof, and what lies there is then in no sum. */
+const isProven = ({ key, everyday }: Account, wallet: string | null): boolean =>
+  (key !== null && key !== 'other') || (wallet !== null && low(everyday) === low(wallet));
+const proven = (get: Get): Answer<readonly Account[]> | null => {
+  const [now, { address }] = [get(accounts), get(owner)];
+  if (!has(now)) return now;
+  return now.value === null ? null : { ...now, value: now.value.filter((one) => isProven(one, address)) };
+};
+
+export interface InProtected {
+  /** Where it lies. None: there is only what they said is theirs. */
+  readonly at: readonly string[];
+  readonly coins: readonly Coin[];
+  /** Coins without a price that didn't answer. */
+  readonly unread: readonly string[];
+  /** Accounts they said are theirs, and nothing on this device shows it. */
+  readonly unproven: readonly string[];
+}
+/** The last answer stands for as long as the page is open. After this long it is one of before, and the total has to say so (`stands.ts`). */
+const OLD_MS = 45_000;
+const AWAY = { missing: 'unread', why: 'Your protected money can’t be read right now.' } as const;
+/** `hasPrice`: one of those that doesn't answer makes the sum wrong, so then nobody knows it. Null: they have no such account. */
+export function inProtected(get: Get, hasPrice: (asset: string) => boolean): Answer<InProtected> | null {
+  const [all, now, { address }] = [get(accounts), proven(get), get(owner)];
+  if (now === null || !has(now) || !has(all)) return now as Answer<never> | null;
+  if (now.late && Date.now() - now.at > OLD_MS) return AWAY;
+  const coins = now.value.flatMap((one) => one.coins);
+  if (coins.some((one) => one.holds === null && (one.dollar || hasPrice(one.asset)))) return AWAY;
+  return {
+    ...now,
+    value: {
+      at: now.value.map((one) => one.address),
+      coins: coins.flatMap(({ asset, holds, dollar }): Coin[] =>
+        holds === null || dec(holds) === ZERO
+          ? []
+          : [{ asset, amount: holds, sure: true, ...(dollar && !isDollar(asset) ? { each: '1' } : {}) }],
+      ),
+      unread: [...new Set(coins.flatMap((one) => (one.holds === null ? [one.asset] : [])))],
+      unproven: (all.value ?? []).filter((one) => !isProven(one, address)).map((one) => one.address),
+    },
+  };
+}
+
+/** Something that went out of a protected account, as its contract wrote it down. */
+export interface PaidOut {
+  readonly tx: string;
+  readonly at: number;
+  readonly account: string;
+  readonly to: string;
+  readonly asset: string;
+  readonly amount: Dec;
+  readonly network: string;
+}
+export interface ProtectedMoves {
+  /** Where their protected money lies, in small letters. */
+  readonly at: readonly string[];
+  /** Their main keys, in small letters. The coins for the network's fee that go there are no payment to anybody. */
+  readonly keys: readonly string[];
+  readonly paid: readonly PaidOut[];
+}
+const NO_MOVES: ProtectedMoves = { at: [], keys: [], paid: [] };
+/** For the list of what moved. While the accounts don't answer, what they were last is enough to know that money went to one of them. */
+export const protectedMoves: Store<ProtectedMoves> = derive((get) => {
+  const [user, now] = [get(userId), proven(get)];
+  if (user === null || now === null) return NO_MOVES;
+  if (!has(now)) return { ...NO_MOVES, at: lastKnown(user) ?? [] };
+  return {
+    at: now.value.map((one) => low(one.address)),
+    keys: now.value.flatMap((one) => (one.key === 'main' ? [low(one.owner)] : [])),
+    paid: now.value.flatMap(({ address, network, happened }) =>
+      happened.flatMap((one) =>
+        one.what === 'pay'
+          ? [{ tx: low(one.tx), at: one.at, account: low(address), to: low(one.to.address), asset: one.asset, amount: one.amount, network }]
+          : [],
+      ),
+    ),
+  };
+});
+/** Whether it is still read where their protected money lies, and nobody knows it from before. */
+export const asksWhere = (get: Get): boolean => {
+  const [user, now] = [get(userId), get(accounts)];
+  return !has(now) && now.missing === 'loading' && (user === null || lastKnown(user) === null);
+};
+
+/** So long after it left, the wallet it went to can still be read as it was before. */
+const LATELY_MS = 2 * 60_000;
+/** What goes out of a protected account to the person's own wallet, from the moment it is signed until the wallet surely shows it. */
+export function outOfProtected(get: Get, wallet: string | null): Way[] {
+  const now = proven(get);
+  if (!joined || wallet === null || now === null || !has(now)) return [];
+  const { paid } = get(protectedMoves);
+  const way = ({ tx, asset, amount }: Pick<Paying, 'tx' | 'asset' | 'amount'>) =>
+    ({ id: tx, from: 'protected', to: 'wallet', asset, amount, takes: amount }) as const;
+  const clock = new Map(now.value.map((one) => [low(one.address), one.now]));
+  const said = paid.filter((one) => one.to === low(wallet));
+  return [
+    // the network counts by its own clock
+    ...said.filter((one) => one.at > (clock.get(one.account) ?? 0) - LATELY_MS).map((one): Way => ({ ...way(one), there: true })),
+    ...get(joined.paying)
+      .filter((one) => clock.has(low(one.account)) && !said.some(({ tx }) => tx === low(one.tx)))
+      .map((one): Way => ({ ...way(one), id: low(one.tx), unsaid: true })),
+  ];
+}
