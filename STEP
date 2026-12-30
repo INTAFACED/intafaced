@@ -1,7 +1,3 @@
-await page.__two.evaluate(()=>window.__free()).catch(()=>{}); await page.__two.close();
-await kit.clock('2026-12-31T20:20:00Z'); await page.waitForTimeout(4000);
-await page.reload(); await page.waitForTimeout(8000);
-await page.getByText('Order from your own wallet').click({timeout:4000}).catch(()=>print('no home link'));
-await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
-print(await t.snap('later'));
+await page.getByRole('button',{name:'Look at it'}).or(page.getByText('Look at it')).first().click({timeout:5000}); await page.waitForTimeout(5000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1100));
+print(await t.snap('stuck'));
