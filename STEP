@@ -1,0 +1,12 @@
+await page.goto(new URL('/follow', page.url()).href);
+const box = page.getByLabel('A trader’s public address'); await box.waitFor({ timeout: 30000 });
+await box.fill('0x010461c14e146ac35fe42271bdc1134ee31c703a');
+const t0 = Date.now(); await page.getByRole('button', { name: /^(Look|Asking)$/ }).click();
+let last = '';
+for (let i = 0; i < 20; i++) {
+  await page.waitForTimeout(2000);
+  const now = (await page.locator('main, body').first().innerText()).replace(/0x[0-9a-fA-F]{6,}/g, '0x…').replace(/\s+/g, ' ').slice(0, 700);
+  if (now !== last) { print(`+${Math.round((Date.now() - t0) / 1000)}s ${now}`); last = now; }
+  if (i === 4) await t.snap('first-asked-10s');
+}
+await t.snap('first-asked-40s');
