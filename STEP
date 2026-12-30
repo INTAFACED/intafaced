@@ -1,4 +1,4 @@
-await page.waitForFunction(()=>/See every trade|Test it again|Let it trade|made|lost/.test(document.body.innerText),null,{timeout:30000}).catch(()=>{});
-await page.waitForTimeout(2000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,900));
+await page.getByRole('button',{name:'Let it trade anyway'}).click(); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,1200));
+print(await page.locator('input,select').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>[e.type,e.getAttribute('aria-label')||e.labels?.[0]?.innerText,e.value].join(':')).join(' | ')));
 print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)).filter(Boolean).join(' | ')));
