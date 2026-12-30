@@ -1,9 +1,0 @@
-const p2=await page.context().newPage(); await p2.setViewportSize({width:1440,height:900});
-for (const p of [page,p2]) { await p.goto('https://app.local-test.invalid/uc/account'); await kit.wait(5000); await p.getByText('The money here').first().click(); await kit.wait(2500); }
-const txt=async p=>(await p.locator('.y-form').first().innerText()).replace(/\s+/g,' ').split('$1,000 $10,000')[0].replace('It came from us, to trade with at real prices. It isn’t real money. ','');
-await page.getByLabel('Another amount',{exact:true}).fill('777');
-await p2.getByLabel('Another amount',{exact:true}).fill('20000'); await p2.getByRole('button',{name:/^Begin again with \$20,000/}).click();
-await p2.getByText('You begin again with').waitFor({timeout:15000});
-await page.getByRole('button',{name:'Add $777'}).click(); await kit.wait(7000);
-print('stale window:', await txt(page)); print('new account:', String(await kit.venueMoney(user)));
-await p2.close();
