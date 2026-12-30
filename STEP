@@ -1,5 +1,6 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(12000);
-await t.snap('10-result');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(200,2000));
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(4).join(' || ').slice(0,600));
+await page.getByRole('button',{name:'Let it trade by itself'}).click(); await t.draws(8);
+await t.snap('11-alone');
+const d = page.getByRole('dialog'); const s = await d.count() ? d : page.locator('body');
+print((await s.allInnerTexts()).join(' ').replace(/\n+/g,' | ').slice(-1500));
+print(await s.locator('input').evaluateAll(e=>e.map(i=>[i.getAttribute('aria-label')||i.labels?.[0]?.innerText, i.value])));
