@@ -1,1 +1,1 @@
-{"n": 1798627157.6543233, "ref": "872be011a7ca721e8d7a36b88f4ba1661551360d", "shards": 3, "lanes": 2, "passes": [{"name": "press", "laws": "laws.tsx", "args": ["src/next/laws-press.test.tsx"]}], "faults": [], "time": 3, "profile": true, "timeLaws": "laws.tsx"}
+{"n": 1798627519.2256289, "ref": "872be011a7ca721e8d7a36b88f4ba1661551360d", "shards": 3, "lanes": 2, "passes": [{"name": "press", "laws": "laws.tsx", "args": ["src/next/laws-press.test.tsx"]}], "faults": [], "time": 3, "profile": true, "timeLaws": "laws.tsx"}
