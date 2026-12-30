@@ -707,6 +707,39 @@ describe('before anybody signs', () => {
     expect(await away.it.allow('needed')).toMatchObject({ refused: 'next.order_differs' });
     expect(away.pay).not.toHaveBeenCalled();
   });
+  // Catches: another app's permission cut on the way, or one that nobody can take back because it may be another app's.
+  it('takes back what no order here needs where another app may use it, by the figure that was read', async () => {
+    const { running } = EXAMPLES.wallet,
+      weekly = running.plans.find((p) => p.kind === 'repeat')!,
+      of = (more: object, there = '1600') => {
+        const s = stand({
+          view: {
+            ...running,
+            balances: running.balances.map((b) =>
+              b.token === USDC ? { ...b, allowedForPlans: '1600', planApproval: 'shared' as const, ...more } : b,
+            ),
+          },
+        });
+        s.chain.there.add(`${USDC} ${approve(USDC, poller, unitsOf(there, 6)!).data}`);
+        return { ...s, permit: known(s.it.permits.read()).find((x) => x.asset === 'USDC' && x.for === 'plans')! };
+      };
+    const s = of({});
+    expect(s.permit).toMatchObject({ most: '1600', needed: null, others: { cut: weekly.stillTakes } });
+    expect(await s.it.cut(s.permit, '0')).toMatchObject({ refused: 'next.order_old' });
+    expect(s.pay).not.toHaveBeenCalled();
+    expect(await s.it.cut(s.permit, weekly.stillTakes)).toEqual({ ok: true });
+    expect(s.pay.mock.calls.map(([sent]) => sent.data)).toEqual([approve(USDC, poller, unitsOf(weekly.stillTakes, 6)!).data]);
+    expect(s.calls.filter((c) => c.method === 'POST')).toEqual([]);
+    // Somebody else has set it meanwhile, or the service names a need that the orders on the page don't come to, or knows of no other app.
+    const moved = of({}, '700');
+    expect(await moved.it.cut(moved.permit, weekly.stillTakes)).toMatchObject({ refused: 'next.order_old' });
+    for (const other of [of({ neededForPlans: '10' }), of({ planApproval: 'high' })]) {
+      expect(other.permit.others?.cut ?? null).toBeNull();
+      expect(await other.it.cut(other.permit, '10')).toMatchObject({ refused: expect.any(String) });
+      expect(other.pay).not.toHaveBeenCalled();
+    }
+    expect(moved.pay).not.toHaveBeenCalled();
+  });
   // Catches: "stop everything" that takes away a stop which protects a coin, or moves one.
   it('ends with one transaction what buys by itself, and never a stop that protects', async () => {
     const running = EXAMPLES.wallet.running,
@@ -1001,7 +1034,7 @@ describe('sending', () => {
     // It never becomes right: nobody hears that all is done, and nothing else is signed.
     for (const fresh of [lower(1_000_000_000n), approve(USDC, THEIRS, 0n)])
       expect(await pressed(fresh)).toMatchObject({
-        said: { ok: true, words: expect.stringContaining('take away what nothing needs') },
+        said: { ok: true, words: expect.stringContaining('there you can take it back') },
         sent: [[ends.to, ends.data]],
       });
     // Its permission is taken away, and the order itself isn't ended: that is no stop, and neither is nothing at all.

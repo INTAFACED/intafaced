@@ -154,6 +154,17 @@ export function factsOf(r: WalletReviewed, fuelPrice: Dec | null): readonly (rea
   ];
 }
 /** What the wallet is about to ask, one line each, so that nobody meets a window they don't understand. */
+function permission(p: Permit, gives: string): string {
+  const coin = p.asset === 'USDC' ? 'dollars' : p.asset,
+    fee = 'Takes a network fee.';
+  // Not all of it is for orders from here then, so nobody promises that.
+  if (p.before !== undefined)
+    return `Your wallet allows ${short({ asset: p.asset, amount: p.before })} of it already, and another app may use that too. ${
+      cmp(p.most, p.before) > 0 ? 'The rest comes on top, for orders you confirmed here. ' : ''
+    }${fee}`;
+  const others = cmp(p.most, gives) > 0 ? 'For this one and your others that still wait. ' : '';
+  return `${others}Up to that much of your ${coin} may be taken, and only for orders you confirmed. ${fee}`;
+}
 export function asksOf(r: WalletReviewed): readonly (readonly [string, string])[] {
   const p = r.permits[0],
     signs = r.asks - r.transactions,
@@ -161,14 +172,7 @@ export function asksOf(r: WalletReviewed): readonly (readonly [string, string])[
     plan = r.ask.do === 'repeat' || r.ask.do === 'stop';
   return [
     ...(signs > 0 ? ([['Sign the order', 'Free. It says exactly this trade, and nothing else.']] as const) : []),
-    ...(p
-      ? ([
-          [
-            `Permission for ${short({ asset: p.asset, amount: p.most })}`,
-            `${cmp(p.most, r.gives.amount) > 0 ? 'For this one and your others that still wait. ' : ''}Up to that much of your ${p.asset === 'USDC' ? 'dollars' : p.asset} may be taken, and only for orders you confirmed. Takes a network fee.`,
-          ],
-        ] as const)
-      : []),
+    ...(p ? ([[`Permission for ${short({ asset: p.asset, amount: p.most })}`, permission(p, r.gives.amount)]] as const) : []),
     ...(others > 0
       ? ([
           [
@@ -313,7 +317,13 @@ export const allows = (p: Permit): readonly [string, string] => [
   `Up to ${short({ asset: p.asset, amount: p.most })}`,
   `${p.for === 'orders' ? 'For orders you signed' : 'For what repeats, and for stops'}${
     p.needed === null
-      ? ''
+      ? !p.others
+        ? ''
+        : p.others.cut === null
+          ? '. Another app may use it too'
+          : cmp(p.others.cut, '0') === 0
+            ? '. No order here needs it, but another app may'
+            : `. Orders here need ${short({ asset: p.asset, amount: p.others.cut })} of it, and another app may use the rest`
       : cmp(p.needed, '0') === 0
         ? '. Nothing needs it now'
         : cmp(p.needed, p.most) > 0
@@ -330,6 +340,16 @@ export const raises = (x: WalletOrder): { press: string; says: string } | null =
     says: `Your wallet then allows ${to} to be taken instead of ${now}. That is all the ${coins(x)} your ${x.times || x.do === 'stop' ? 'repeated orders and stops' : 'waiting orders'} still need, and no more. It costs a network fee.`,
   };
 };
+/** The press that takes back what no order here needs. Whether another app does is known only to whoever uses it. */
+export const cuts = (all: readonly Permit[]) => ({
+  each: all.flatMap((p) => {
+    const to = p.others?.cut;
+    if (to == null) return [];
+    const [now, only] = [p.most, to].map((amount) => short({ asset: p.asset, amount }));
+    return [{ p, to, press: cmp(to, '0') === 0 ? `Take back the ${now}` : `Allow only ${only} instead of ${now}` }];
+  }),
+  says: 'You can set it to just what your orders here need. Do that only if no other app of yours still needs the rest: an order there could not trade any more.',
+});
 /** After a press that ends something, until the list has it. */
 export const WENT = 'It went out. The network is counting it, and this page says so in a moment. No second press needed.';
 /** Under the ways to take permissions away. */

@@ -25,6 +25,7 @@ import {
   asksOf,
   calledThere,
   costsOf,
+  cuts,
   DOES,
   eachWords,
   endsHow,
@@ -475,6 +476,7 @@ export function PhoneWalletPlace(): JSX.Element {
     none = useNothingThere();
   if (!p) return <p className="words">{none}</p>;
   const spare = p.permits?.some((x) => x.needed !== null && cmp(x.needed, x.most) < 0),
+    others = cuts(p.permits ?? []),
     too = endsToo(p.aside, p.items);
   return (
     <div className="sure fw-place">
@@ -530,6 +532,18 @@ export function PhoneWalletPlace(): JSX.Element {
             </button>
           </div>
           <p className="note">{TAKES_AWAY}</p>
+          {others.each.length ? (
+            <>
+              <p className="note">{others.says}</p>
+              <div className="fw-acts nodrag">
+                {others.each.map(({ p: x, to, press }) => (
+                  <button key={press} type="button" className="press" disabled={!!a.busy} onClick={() => a.cut(x, to)}>
+                    {a.busy === `cut ${x.asset} ${x.for}` ? 'Look at your wallet' : press}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
         </>
       ) : null}
       {p.aside.length ? (
