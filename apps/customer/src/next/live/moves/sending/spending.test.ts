@@ -229,6 +229,26 @@ describe('out of Spending', () => {
     },
   );
 
+  // Catches: the same after they confirmed it once more: that try was turned away, and the money that had left Spending was called "over".
+  it('goes on with one that Spending has begun when the try after the confirmation is turned away', async () => {
+    const w = start();
+    const tab = w.tab();
+    w.state.bank = 'cut halfway';
+    await tab.send(await reviewed(tab, go('spending', 'wallet')));
+    w.state.bank = 'asks who';
+    await tab.look();
+    const { id } = w.row().move;
+    expect(w.row().move).toMatchObject({ state: 'needs you' });
+    w.state.bank = 'locked';
+    await tab.reply(id, 'go on');
+    expect(w.row().move).toMatchObject({ state: 'asking' });
+    w.state.bank = 'open';
+    await tab.look();
+    await tab.look();
+    expect(w.row().move.state).toBe('arrived');
+    expect([w.bank.paid.size, lies(w)]).toEqual([1, ['1000', '500', '2200']]);
+  });
+
   it('lets no other move take the place of one that Spending has begun', async () => {
     const w = start();
     w.state.bank = 'cut halfway';

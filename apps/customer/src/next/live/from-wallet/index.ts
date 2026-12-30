@@ -1018,7 +1018,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         return { result: 'accepted', item: g.id };
       }
       say?.('Your order goes out.');
-      const { never: _, ...clean } = g;
+      const { never: _, ...clean } = g,
+        isSecond = g.sentAt !== null && !g.never;
       g = keep({ ...clean, sentAt: Date.now() });
       const go = () => post(deskSchemas.order, '/v1/orders', { wallet, order: g.order!.body, signature: g.order!.signature });
       let answer = await go();
@@ -1032,7 +1033,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         again();
         return { result: 'accepted', item: g.id };
       }
-      if (lost(answer)) {
+      // After one that has no answer, what the door says is about this try alone.
+      if (lost(answer) || (isSecond && !answer.code?.startsWith('onchain_desk.'))) {
         // It isn't sent a second time. What became of it is asked by its own number, here for a moment and then by its own page.
         for (const ms of WAITS_MS) {
           await wait(ms);

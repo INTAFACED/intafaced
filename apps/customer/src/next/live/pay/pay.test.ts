@@ -23,7 +23,7 @@ import {
   vaultAddress,
 } from '@intafaced/personal-pay-vault';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ApiResult } from '../../../shared/api';
+import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
 import type { Known } from '../../plug';
 import type { PayDraft, PayItem, PayReviewed } from '../../plug/pay';
@@ -70,6 +70,8 @@ function stand(
   first: Overview = emptyOverview,
   waits = keptOf<readonly Waiting[]>([]),
   made = keptOf<readonly { readonly id: string; readonly ends: number }[]>([]),
+  /** Set: the app's own client, with this door behind it. */
+  door: typeof fetch | null = null,
 ) {
   const calls: Call[] = [],
     user = box<string | null>('sam'),
@@ -101,8 +103,10 @@ function stand(
     if (path === '/v1/asks') return { ok: true, data: payment(2, 'asked', { id: body['id'] as string, kind: 'ask' }) };
     return { ok: false, reason: 'error', message: '', code: 'personal_pay.not_found' };
   };
+  const client = door && createApiClient({ fetch: door });
   const deps: PayDeps = {
     api: () =>
+      client ??
       partial<ReturnType<PayDeps['api']>>({
         scopedRest: async <T>(_module: string, path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
           const call = { method: opts.method ?? 'GET', path, body: (opts.body ?? {}) as Record<string, unknown> };
@@ -942,6 +946,51 @@ describe('asking', () => {
     await s.pay.ask(ask);
     expect(new Set(s.calls.map((c) => c.body['id'])).size).toBe(1);
     expect(idOf('sam', 1, 'a')).not.toBe(idOf('kim', 1, 'a'));
+  });
+});
+
+describe('a try that the door turns away', () => {
+  const AWAY = { code: 'edge.upstream_unavailable', error: 'TEST away', message: 'TEST away', sent: false },
+    LOST_THERE = { code: 'edge.unanswered', error: 'TEST lost', message: 'TEST lost' };
+  const asks = (...says: readonly (object | 'done')[]) => {
+    const bodies: string[] = [];
+    const s = stand(undefined, undefined, undefined, undefined, async (url, init) => {
+      expect(String(url)).toBe('/api/people-pay/v1/asks');
+      bodies.push(String(init!.body));
+      const said = says[Math.min(bodies.length, says.length) - 1]!;
+      return said === 'done'
+        ? new Response(JSON.stringify(payment(2, 'asked', { id: JSON.parse(bodies[0]!).id, kind: 'ask' })))
+        : new Response(JSON.stringify(said), { status: 502 });
+    });
+    return { bodies, press: () => s.pay.ask({ from: [{ who: draftTo, amount: '5' }], total: '5', opened: 1 }) };
+  };
+  // Catches: "This is not available right now" over a request that may have been made, because the service was down when it was asked for again (#20448).
+  it('leaves the one before it without an answer, and the next press is the same one', async () => {
+    const down = asks(LOST_THERE, AWAY);
+    expect(await down.press()).toMatchObject({ result: 'unanswered' });
+    expect(await down.press()).toMatchObject({ result: 'unanswered' });
+    const back = asks(LOST_THERE, AWAY, 'done');
+    expect(await back.press()).toMatchObject({ result: 'accepted' });
+    for (const { bodies } of [down, back]) expect(new Set(bodies).size).toBe(1);
+  });
+  it('is a plain no when nothing went out before it', async () => {
+    const { bodies, press } = asks(AWAY);
+    expect(await press()).toMatchObject({ result: 'refused', code: 'edge.upstream_unavailable' });
+    expect(bodies).toHaveLength(1);
+  });
+  // Catches: "It never arrived, so nothing left" about a payment whose first try, before a reload, can still come in.
+  it.each([
+    ['is away', { reason: 'error', status: 502, code: 'edge.upstream_unavailable' }],
+    ['has had enough for now', { reason: 'error', status: 429, code: 'edge.rate_limited' }],
+  ] as const)('says nothing about a payment sent before a reload, when it %s', async (_, no) => {
+    const s = stand((c) => (c.path.endsWith('/sign') || c.path.startsWith('/v1/outcomes/') ? LOST : null)),
+      r = await reviewed(s);
+    await s.pay.send(r, []);
+    s.waits.set(known(s.waits.read()).map((w) => ({ ...w, sentAt: w.sentAt - 60_000 })));
+    const after = stand((c) => (c.path.endsWith('/sign') ? { ok: false, message: 'TEST', sent: false, ...no } : null), overview, s.waits);
+    expect(await after.pay.again(r.id)).toMatchObject({ result: 'unanswered', item: r.id });
+    expect(known(after.waits.read())).toMatchObject([{ id: r.id }]);
+    expect(known(after.waits.read())[0]).not.toHaveProperty('never');
   });
 });
 
