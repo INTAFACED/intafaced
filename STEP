@@ -1,12 +1,6 @@
-page.__side = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/(Buy|Sell) \| (It lands|It goes|From).{0,800}|(Buy|Sell) ETH.{0,700}/)?.[0]?.slice(0,600) ?? '?';
-
-await page.getByRole('button',{name:'Buy',exact:true}).last().click({timeout:5000}); await page.waitForTimeout(1500);
-const from = page.getByRole('button',{name:'From my wallet'}).or(page.getByRole('radio',{name:'From my wallet'})).or(page.getByRole('tab',{name:'From my wallet'}));
-if (await from.count()) await from.first().click({timeout:4000}).catch(()=>{});
-await page.getByRole('textbox',{name:/You pay/}).fill('101',{timeout:5000}); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:'Review'}).click({timeout:5000}); await page.waitForTimeout(3000);
-print(await page.__side());
-const b = page.getByRole('button',{name:/Hold to/}); const box = await b.boundingBox({timeout:5000});
-await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(12000);
-print(await t.snap('second'));
+await page.getByRole('button',{name:'Close'}).last().click({timeout:4000}).catch(()=>{}); await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(5000);
+await page.getByText('Order from your own wallet').click({timeout:8000}); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:'Buy',exact:true}).last().click({timeout:5000}).catch(()=>{}); await page.waitForTimeout(1500);
+await page.getByText('At a price',{exact:true}).last().click({timeout:5000}); await page.waitForTimeout(2000);
+const tx = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(tx.slice(tx.lastIndexOf('From my wallet')-100, tx.lastIndexOf('From my wallet')+900));
+print(await page.locator('input:visible,select:visible').evaluateAll(els=>els.map(e=>(e.labels?.[0]?.innerText||e.getAttribute('aria-label')||e.tagName)+'='+e.value+(e.tagName==='SELECT'?' ['+[...e.options].map(o=>o.text)+']':''))));
