@@ -1,9 +1,10 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(600);
 const vals = async()=>page.getByLabel('Limit price').filter({visible:true}).evaluateAll(a=>a.map(x=>x.value));
-const says = async()=>page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].map(e=>e.textContent.trim()).filter(x=>/ticket/i.test(x)).join(' || '));
-print(await page.evaluate(()=>{const e=document.elementFromPoint(1290,300); return e.tagName+' '+(e.closest('button')?.textContent||e.textContent).slice(0,60)}));
-await page.mouse.click(1290, 300); await page.waitForTimeout(800);
-print('after: '+await vals()+' | '+await says());
-await page.mouse.click(1290, 360); await page.waitForTimeout(800);
-print('after2: '+await vals()+' | '+await says());
-await t.snap('precedence3');
+for (const y of [300, 345, 130]) {
+ await page.getByLabel('Limit price').filter({visible:true}).fill('40000');
+ await page.getByLabel('How much can you lose?').filter({visible:true}).click(); await page.waitForTimeout(700);
+ await page.mouse.click(1290, y); await page.waitForTimeout(1000);
+ print('y'+y+' after: '+await vals()+' focus '+await page.evaluate(()=>document.activeElement?.labels?.[0]?.textContent||document.activeElement?.tagName));
+}
+await page.getByText('+1', {exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(700);
+await t.snap('tabmenu');
+print((await page.locator(':popover-open').allInnerTexts()).join(' | ').slice(0,300));
