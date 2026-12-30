@@ -1,0 +1,263 @@
+// @vitest-environment happy-dom
+/** Paying people on both faces, with a service that is held in the hand. TEST people and TEST figures. */
+import { act, type JSX } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { Known, Live, Plug } from '../../plug.ts';
+import type { Money } from '../../plug/money.ts';
+import type { AskDraft, Pay, PayCame, Payee, PayItem, PayOutcome, PayReviewed } from '../../plug/pay.ts';
+import { HouseIs, type House } from '../columns/kit.tsx';
+import type { Page } from '../columns/trail.ts';
+import { formsOf } from '../glass/stage-ask.ts';
+import { Presses } from '../phone/home.tsx';
+import { Opens } from '../phone/opens.ts';
+import { useCollects } from './here.ts';
+import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
+import { PhoneAsks } from './lines.tsx';
+import { PhoneCollect, PhonePaid, PhonePay, PhoneSurePay } from './phone.tsx';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(some: Partial<T>): T => some as T,
+  live = <T,>(value: T): Live<T> => {
+    const now: Known<T> = { is: 'known', value, at: 0 };
+    return { read: () => now, watch: () => () => undefined };
+  },
+  ana: Payee = { handle: 'test_ana', was: null, lastPaid: 1 },
+  ben: Payee = { handle: 'test_ben', was: null, lastPaid: 1 },
+  item = (some: Partial<PayItem>): PayItem => ({
+    id: 'a1',
+    kind: 'ask',
+    way: 'in',
+    who: ana,
+    amount: '18.50',
+    note: 'Taxi',
+    at: 0,
+    state: 'asked',
+    final: false,
+    waits: null,
+    ends: null,
+    may: ['yes', 'no', 'no for good'],
+    proof: null,
+    ...some,
+  });
+
+let box: HTMLElement, root: Root, opened: (Page | null)[];
+beforeEach(() => {
+  box = document.body.appendChild(document.createElement('div'));
+  root = createRoot(box);
+  opened = [];
+});
+afterEach(() => {
+  act(() => root.unmount());
+  box.remove();
+  vi.useRealTimers();
+});
+const payOf = (some: Partial<Pay>): Pay =>
+  partial<Pay>({
+    here: live(true),
+    now: live({ most: '620.40', off: null, links: true }),
+    people: live([ana, ben]),
+    items: live([]),
+    came: live(null),
+    look: () => [],
+    find: async () => null,
+    forget: () => undefined,
+    ...some,
+  });
+const plugOf = (pay: Pay | undefined): Plug =>
+  partial<Plug>({
+    markets: live([]),
+    holdings: live([]),
+    positions: live([]),
+    who: live({ as: 'person', name: 'TEST', next: null } as never),
+    account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+    money: partial<Money>({ ways: live([]), people: live([]), preview: () => partial<ReturnType<Money['preview']>>({ problems: [] }) }),
+    ...(pay ? { pay } : {}),
+  });
+async function show(plug: Plug, what: JSX.Element): Promise<void> {
+  const house = partial<House>({ plug, open: (_lane, _at, _id, page) => void opened.push(page) });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={house}>
+        <Opens.Provider value={(page) => void opened.push(page as Page | null)}>{what}</Opens.Provider>
+      </HouseIs.Provider>,
+    ),
+  );
+}
+const button = (words: string | RegExp): HTMLButtonElement => {
+  const all = [...box.querySelectorAll('button')],
+    one = all.find((b) => (typeof words === 'string' ? b.textContent!.startsWith(words) : words.test(b.textContent!)));
+  if (!one) throw new Error(`no button ${String(words)} among ${all.map((b) => b.textContent).join(' | ')}`);
+  return one;
+};
+const press = (words: string | RegExp): Promise<void> => act(async () => button(words).click());
+const FACES = [
+  [
+    'the phone',
+    (asked: object) => <PhonePay asked={asked} at={0} />,
+    (id: string) => <PhonePaid id={id} at={0} />,
+    () => <PhoneCollect at={0} />,
+  ],
+  [
+    'the Mac',
+    (asked: object) => <GlassPay asked={asked} address={() => undefined} flows={() => undefined} />,
+    (id: string) => <GlassPaid id={id} />,
+    () => <GlassCollect />,
+  ],
+] as const;
+
+// Catches: a press that leads nowhere, or an empty place, while its service is off.
+test('nothing of it stands anywhere while its service does not run', async () => {
+  for (const pay of [undefined, payOf({ here: live(false), items: live([item({})]) })]) {
+    const plug = plugOf(pay);
+    await show(
+      plug,
+      <>
+        <Presses />
+        <PhoneAsks />
+      </>,
+    );
+    expect(box.textContent).not.toMatch(/Pay|asks you/);
+    expect(formsOf(plug, 'split 120 with ana and ben').some((f) => f.page.k === 'pay')).toBe(false);
+  }
+});
+
+test.each(FACES)('a bill is asked for once on %s, and after a lost answer as the same bill', async (_face, form) => {
+  const asked: AskDraft[] = [],
+    answers: ((o: PayOutcome) => void)[] = [];
+  const pay = payOf({ ask: (d) => (asked.push(d), new Promise<PayOutcome>((ok) => answers.push(ok))) });
+  await show(plugOf(pay), form({ way: 'split', amount: '90', who: [ana, ben], note: 'Dinner' }));
+  const go = button('Ask 2 people for $30 each');
+  await act(async () => {
+    go.click();
+    go.click();
+  });
+  expect(asked).toHaveLength(1);
+  expect(asked[0]!.from.map((x) => x.amount)).toEqual(['30', '30']);
+  // No answer: nothing opens, the form stays, and the next press says the very same.
+  await act(async () => answers[0]!({ result: 'unanswered', item: 'b1', words: 'TEST no answer' }));
+  expect(box.textContent).toContain('TEST no answer');
+  expect(opened).toEqual([]);
+  await press('Ask 2 people');
+  expect(asked[1]).toEqual(asked[0]);
+  await act(async () => answers[1]!({ result: 'accepted', item: 'b1' }));
+  await vi.waitFor(() => expect(opened).toEqual([{ k: 'paid', id: 'b1' }]));
+});
+
+test.each(FACES)('whoever is asked can say no on %s, and nothing is paid by looking', async (_face, _form, page) => {
+  const act_ = vi.fn(async () => ({ ok: true as const })),
+    send = vi.fn();
+  await show(plugOf(payOf({ items: live([item({})]), act: act_, send })), page('a1'));
+  await press('Say no');
+  expect(act_).not.toHaveBeenCalled();
+  expect(box.textContent).toContain('You don’t have to say why');
+  await press('Say no');
+  expect(act_.mock.calls).toEqual([['a1', 'no']]);
+  await press('Pay $18.50');
+  expect(opened).toEqual([{ k: 'surepay', draft: { do: 'answer', item: 'a1' } }]);
+  expect(send).not.toHaveBeenCalled();
+});
+
+// Catches: a link that takes the money, or answers for somebody, because it was opened.
+test.each(FACES)('a link that came opens its page on %s, and collects only when it is pressed', async (_face, _form, _page, link) => {
+  const collect = vi.fn(async (): Promise<PayOutcome> => ({ result: 'accepted', item: 'c1' })),
+    came: PayCame = { item: item({ id: 'c1', kind: 'link', state: 'waits', amount: '20', may: [] }), from: ana, words: null, can: true },
+    plug = plugOf(payOf({ came: live(came), collect })),
+    Opener = (): null => (useCollects(plug, false, () => opened.push({ k: 'collect' })), null);
+  await show(
+    plug,
+    <>
+      <Opener />
+      {link()}
+    </>,
+  );
+  expect(opened).toEqual([{ k: 'collect' }]);
+  expect(collect).not.toHaveBeenCalled();
+  await press('Take $20');
+  expect(collect).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(opened.at(-1)).toEqual({ k: 'paid', id: 'c1' }));
+});
+
+// Catches: a payment to a name that means somebody else by now, sent before that was read.
+test.each([
+  ['the phone', PhoneSurePay],
+  ['the Mac', GlassSurePay],
+] as const)('a name that changed is agreed to before the payment can be held on %s', async (_face, Sure) => {
+  const to: Payee = { ...ana, was: 'test_old' },
+    draft = { do: 'pay', to, amount: '20', opened: 1 } as const,
+    r = partial<PayReviewed>({
+      draft,
+      to,
+      amount: '20',
+      note: null,
+      fee: null,
+      have: null,
+      must: [{ id: 'name', words: 'TEST I mean this person' }],
+      open: [],
+      ends: Date.now() + 1e6,
+      asks: 0,
+      until: Date.now() + 60_000,
+    });
+  await show(plugOf(payOf({ review: async () => r })), <Sure draft={draft} at={0} />);
+  await vi.waitFor(() => expect(box.textContent).toContain('You allow one payment of $20.00 to @test_ana'));
+  // What nobody knows says so, and is no zero.
+  expect(box.textContent).toContain('Not known');
+  expect(box.textContent).toContain('Not read right now');
+  expect(button('Hold to pay').getAttribute('aria-disabled')).toBe('true');
+  await act(async () => box.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
+  expect(button('Hold to pay').getAttribute('aria-disabled')).toBeNull();
+});
+
+// Catches: the same 5 paid twice, because the first one gave no answer and somebody started over.
+test.each([
+  ['the phone', PhoneSurePay],
+  ['the Mac', GlassSurePay],
+] as const)('a payment to the same person that may still go out stands before the press on %s', async (_face, Sure) => {
+  const draft = { do: 'pay', to: ana, amount: '20', opened: 1 } as const,
+    first = partial<PayItem>({
+      id: 'first',
+      kind: 'payment',
+      way: 'out',
+      who: ana,
+      amount: '5',
+      state: 'not there',
+      ends: Date.now() + 1e6,
+      may: ['finish'],
+    }),
+    r = partial<PayReviewed>({
+      draft,
+      to: ana,
+      amount: '20',
+      note: null,
+      fee: '0',
+      have: null,
+      must: [],
+      open: [first],
+      ends: Date.now() + 1e6,
+      asks: 0,
+      until: Date.now() + 60_000,
+    });
+  await show(plugOf(payOf({ review: async () => r })), <Sure draft={draft} at={0} />);
+  await vi.waitFor(() => expect(box.querySelector('[role=alert]')?.textContent).toMatch(/^\$5\.00 to @test_ana may still go out, until /));
+  const says = (): string[] => [...box.querySelectorAll('button')].map((b) => b.textContent ?? '');
+  expect(says().map((w) => w.replace(/Enter$/, ''))).toEqual(['Check it', 'Pay again anyway']);
+  await act(async () => button('Pay again anyway').click());
+  expect(says()).toHaveLength(1);
+  expect(says()[0]).toMatch(/^Hold to pay/);
+});
+
+test('a sentence opens the filled-in form, and an address or a place of their own stays what it was', () => {
+  const plug = plugOf(payOf({}));
+  expect(formsOf(plug, 'split 120 with ana, ben and leo')).toMatchObject([
+    {
+      title: 'Split $120 with @ana, @ben and @leo',
+      page: { k: 'pay', way: 'split', amount: '120', names: ['ana', 'ben', 'leo'], me: true },
+    },
+  ]);
+  expect(formsOf(plug, 'please pay leo 50 every month')[0]?.page).toMatchObject({ k: 'pay', way: 'pay', names: ['leo'], every: 'month' });
+  for (const other of ['pay trading 50', 'send 20 to 0x00000000000000000000000000000000000000aa', 'buy 50 of eth'])
+    expect(
+      formsOf(plug, other).some((f) => f.page.k === 'pay'),
+      other,
+    ).toBe(false);
+});

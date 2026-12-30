@@ -96,7 +96,7 @@ function useCoin(trail: readonly Page[], always: boolean): string | null {
 }
 
 /** The pages where something is held. */
-const HELD: ReadonlySet<string> = new Set(['sure', 'suresell', 'suremoney']);
+const HELD: ReadonlySet<string> = new Set(['sure', 'suresell', 'suremoney', 'surepay']);
 /** A panel that opens with a review comes without its rise: what is held stands where it stays. */
 const useStill = (trail: readonly Page[]): string => useState(() => (HELD.has(trail.at(-1)!.k) ? ' still' : ''))[0];
 export function Stage(p: Props): JSX.Element {

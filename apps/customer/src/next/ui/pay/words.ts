@@ -1,0 +1,164 @@
+/** What is said of a payment, an ask, a bill, a link: the same words on the phone and on the Mac. Never "sent" for what nobody saw arrive. */
+import { sub } from '../../base/dec.ts';
+import { dateWords, timeWords } from '../../base/locale.ts';
+import type { Dec } from '../../plug.ts';
+import type { Every, Payee, PayItem, PayState } from '../../plug/pay.ts';
+import { exact } from '../columns/cents.ts';
+
+export const at = (p: Pick<Payee, 'handle'> | null): string => (p ? `@${p.handle}` : 'Somebody');
+export const letterOf = (p: Pick<Payee, 'handle'>): string => [...p.handle][0]!.toUpperCase();
+export const keyOf = (p: Pick<Payee, 'handle'>): string => p.handle.toLowerCase();
+/** "@ana, @ben and @leo". */
+export const listOf = (names: readonly string[]): string =>
+  names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`;
+/** Who is behind the name has to be looked at before the press. Null: nothing changed. */
+export const changedOf = (p: Payee): string | null =>
+  p.other
+    ? `@${p.handle} is somebody else now. When you last paid that name, it was another person’s.`
+    : p.was
+      ? `@${p.was} is called @${p.handle} now. It is the same person.`
+      : null;
+export const EVERY: Record<Every, string> = { day: 'every day', week: 'every week', month: 'every month' };
+export const sum = (x: Dec): string => exact(x);
+/** 20 stands as $20 where it is said in a sentence or on a button, $20.50 stays. */
+export const short = (x: Dec): string => sum(x).replace(/\.00$/, '');
+export const dayOf = (when: number): string =>
+  new Date(when).toDateString() === new Date().toDateString()
+    ? timeWords(when, { hour: '2-digit', minute: '2-digit' })
+    : dateWords(when, { day: 'numeric', month: 'short' });
+export const fullDay = (when: number): string => dateWords(when, { weekday: 'short', day: 'numeric', month: 'short' });
+
+/** `good`: over and well. `wait`: something is still to come. `doubt`: nobody can be sure, or it failed. `over`: over, and nothing came of it. */
+export type Tone = 'good' | 'wait' | 'doubt' | 'over';
+export const STATE: Record<PayState, readonly [string, Tone]> = {
+  planned: ['Not due yet', 'wait'],
+  'on its way': ['On its way', 'wait'],
+  arrived: ['Arrived', 'good'],
+  unsure: ['Not certain yet', 'doubt'],
+  stopping: ['Stopping, not certain yet', 'doubt'],
+  stopped: ['Stopped, nothing left', 'over'],
+  'never left': ['Didn’t go, nothing left', 'over'],
+  'not there': ['Nothing left so far', 'doubt'],
+  asked: ['No answer yet', 'wait'],
+  'said no': ['Said no', 'over'],
+  'taken back': ['Taken back', 'over'],
+  waits: ['Not collected yet', 'wait'],
+  collecting: ['Being collected', 'wait'],
+  'going back': ['On its way back', 'wait'],
+  collected: ['Collected', 'good'],
+  back: ['Back with you', 'over'],
+  runs: ['Goes on', 'wait'],
+  ended: ['Over', 'over'],
+};
+const untilOf = (x: PayItem): string =>
+  x.ends ? `, until ${new Date(x.ends).toDateString() === new Date().toDateString() ? dayOf(x.ends) : fullDay(x.ends)}` : '';
+/** Before somebody is paid a second time: what is still open towards them. */
+export function openSays(x: PayItem): string {
+  const what = `${sum(x.amount)} to ${at(x.who)}`;
+  return x.state === 'on its way'
+    ? `${what} is on its way already.`
+    : x.state === 'unsure'
+      ? `${what} may be on its way. Nobody can say yet.`
+      : x.ends
+        ? `${what} may still go out${untilOf(x)}.`
+        : `${what} didn’t get through. You can try that one again.`;
+}
+/** Under the state on its own page: what it means for the person who reads it. */
+export function meansOf(x: PayItem): string | null {
+  if (x.waits === 'money') return 'There isn’t enough in the wallet it comes from. It goes by itself once there is, or not at all.';
+  if (x.waits === 'service') return 'Payments go out a little later than usual right now. It goes by itself, and only once.';
+  switch (x.state) {
+    case 'on its way':
+      return 'Usually under a minute. It isn’t there yet.';
+    case 'arrived':
+      return x.final ? null : 'It is there. For a few more minutes the network could still undo it.';
+    case 'unsure':
+      return 'Nobody can say yet whether it arrived. Don’t pay it a second time: this page asks again by itself, and says so as soon as it is known.';
+    case 'not there':
+      return x.may.includes('finish')
+        ? `You opened it on another device. If you confirmed it there, it may still go out${untilOf(x)}. Finish this one instead of a new one: it can never go twice.`
+        : `The connection broke. ${x.ends ? `It may still go out${untilOf(x)}. ` : 'It never got through. '}If you try it again, it is the very same one, so it can never go twice.`;
+    case 'stopping':
+      return 'Until the network confirms the stop, it can still be paid.';
+    case 'asked':
+      return x.way === 'in' ? null : x.ends ? `They can pay until ${fullDay(x.ends)}.` : null;
+    case 'waits':
+      return x.ends ? `Whoever has the link can collect it until ${fullDay(x.ends)}. After that it comes back to you.` : null;
+    case 'collecting':
+      return 'It can’t be taken back any more.';
+    default:
+      return null;
+  }
+}
+/** Of a bill: who paid. A payment that is still on its way hasn't. */
+export const hasPaid = (x: Pick<PayItem, 'state'>): boolean => x.state === 'arrived';
+export const isOpen = (x: Pick<PayItem, 'state'>): boolean => ['asked', 'on its way', 'unsure', 'planned'].includes(x.state);
+/** The state of one part of a bill, or of an ask, from the side of whoever asked. */
+export const answerOf = (x: PayItem): readonly [string, Tone] => (x.state === 'arrived' ? ['Paid', 'good'] : STATE[x.state]);
+
+export interface Said {
+  title: string;
+  /** What stands under it. */
+  under: string;
+  tone: Tone;
+}
+/** One line of a list, and the head of its own page. */
+export function saysOf(x: PayItem): Said {
+  const [state, tone] = STATE[x.state],
+    who = at(x.who),
+    about = x.note ? ` · ${x.note}` : '';
+  switch (x.kind) {
+    case 'payment':
+      return { title: x.way === 'in' ? `${who} paid you` : `To ${who}`, under: `${state}${about}`, tone };
+    case 'ask': {
+      if (x.way === 'out') return { title: `You asked ${who}`, under: `${answerOf(x)[0]}${about}`, tone };
+      const open = x.may.includes('yes');
+      return {
+        title: open ? `${who} asks you` : `${who} asked you`,
+        under: open ? (x.note ?? 'No reason given') : `${answerOf(x)[0]}${about}`,
+        tone,
+      };
+    }
+    case 'bill': {
+      const parts = x.parts ?? [],
+        paid = parts.filter(hasPaid).length,
+        open = parts.some(isOpen);
+      return {
+        title: x.note ?? 'Shared bill',
+        under: paid === parts.length ? 'Everybody paid' : `${paid} of ${parts.length} paid`,
+        tone: open ? 'wait' : paid === parts.length ? 'good' : 'over',
+      };
+    }
+    case 'repeat': {
+      const next = x.each?.find((e) => e.state === 'planned' || e.state === 'on its way');
+      return {
+        title: `${who}, ${x.every ? EVERY[x.every] : 'again and again'}`,
+        under: x.state === 'runs' && next ? `Next ${fullDay(next.at)}${about}` : `${state}${about}`,
+        tone,
+      };
+    }
+    case 'link':
+      return {
+        title:
+          x.way === 'in'
+            ? `A link from ${who}`
+            : x.who
+              ? `${who} ${x.state === 'collected' ? 'collected' : 'collects'} your link`
+              : 'Your link',
+        under: x.state === 'waits' && x.ends ? `${state} · until ${fullDay(x.ends)}` : `${state}${about}`,
+        tone,
+      };
+  }
+}
+export const needsMe = (x: PayItem): boolean => x.may.includes('yes');
+export const goesOn = (x: PayItem): boolean =>
+  x.kind === 'bill'
+    ? (x.parts ?? []).some(isOpen)
+    : isOpen(x) || ['stopping', 'waits', 'collecting', 'going back', 'runs'].includes(x.state);
+/** A label for a face that has no picture. */
+export const moneyOf = (x: PayItem): string =>
+  x.kind === 'bill' && x.got !== undefined
+    ? `${short(x.got)} of ${short(owedOf(x))}`
+    : `${x.way === 'in' && !x.may.includes('yes') && x.state === 'arrived' && x.kind !== 'ask' ? '+' : ''}${sum(x.amount)}`;
+/** What the others owe of a bill in all. */
+export const owedOf = (x: PayItem): Dec => sub(x.amount, x.mine ?? '0');

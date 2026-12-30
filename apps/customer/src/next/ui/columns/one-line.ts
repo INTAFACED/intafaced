@@ -10,7 +10,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Live, Plug } from '../../plug.ts';
 import type { Line, Soon } from '../../plug/lines.ts';
 import type { Telling } from '../../plug/person.ts';
-import { aloneBut, aloneTitle, staysWords, useAlone, useSafeNote } from './alone.ts';
+import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote } from './alone.ts';
 import { useKnown } from './kit.tsx';
 import { useWhy } from './state.tsx';
 import { coinOf, idOf, leadsTo, type Page } from './trail.ts';
@@ -83,8 +83,10 @@ export function useRoomCard(
     comes = !('value' in follows) || follows.value !== 'no',
     walk = useAlone(plug, trades && !why && !comes),
     safe = useSafeNote(plug),
+    asked = useAsked(plug),
     words =
-      (leaving && staysWords(leaving, walk)) ?? (!calm ? null : plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.');
+      (leaving && staysWords(leaving, walk)) ??
+      (!calm ? null : plug.money ? `Nothing ${asked ? 'else' : 'of yours'} waits.` : 'None of your trades needs you.');
   if (why || comes || !words)
     return {
       title: 'What needs you',
@@ -93,7 +95,7 @@ export function useRoomCard(
       speaks: !!why && !/^(Still r|R)eading /.test(why),
     };
   return {
-    title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk, safe) : 'What needs you',
+    title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk, safe, asked) : 'What needs you',
     words: safe.words + words + aloneBut(walk),
     read: true,
     speaks: (!safe.clear && !safe.reading) || (calm && !!aloneBut(walk)),

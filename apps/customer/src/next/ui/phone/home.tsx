@@ -41,7 +41,7 @@ import type { Dec, Holding, Live, MarketId, Plug, Position } from '../../plug.ts
 import type { Back } from '../../plug/markets.ts';
 import type { Walk } from '../../plug/waits.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
-import { aloneBut, aloneTitle, staysWords, useAlone, useSafeNote, type SafeNote } from '../columns/alone.ts';
+import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, type SafeNote } from '../columns/alone.ts';
 import { leads, sells, sendable } from '../columns/can.ts';
 import {
   Away,
@@ -79,6 +79,8 @@ import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/time
 import { baseOf, coinOf, idOf, isStanding, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { hasTrades, told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
+import { usePay } from '../pay/here.ts';
+import { PhoneAsks } from '../pay/lines.tsx';
 import { Me } from '../glass/me.tsx';
 import { Track } from '../glass/parts.tsx';
 import { Small, useSinceTone } from '../glass/small.tsx';
@@ -100,6 +102,8 @@ export const PRESSES: readonly (readonly [string, string, Page])[] = [
   ['Withdraw', 'out', { k: 'shift', from: 'trading', to: 'wallet' }],
   ['Buy', 'wallet', { k: 'markets', buy: true }],
 ];
+/** Where people pay each other by name, that comes first. An address is one press further. */
+const PAY: (typeof PRESSES)[number] = ['Pay', 'person', { k: 'pay' }];
 
 /** One line for a thumb: a mark, a name with a line under it, a drawn way, and two figures at the right. */
 export function Line({
@@ -466,6 +470,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         <>
           <Scrub />
           {!first.previewing ? <Presses /> : null}
+          <PhoneAsks />
         </>
       )}
       {/* Above everything else, also while a sentence stands under it or was put off. */}
@@ -665,18 +670,22 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
     </header>
   );
 }
-export function Presses(): JSX.Element {
+/** `people`: they have a pane of their own on the same page. */
+export function Presses({ people = false }: { people?: boolean }): JSX.Element {
   const open = useOpens(),
     plug = usePlug();
   useKnown(plug.money?.ways);
+  const pay = usePay();
   return (
     <Pane as="div" className="presses" label="Your money" r={9} edge={12} lift={10}>
-      {PRESSES.filter(([, , p]) => leads(plug, p)).map(([w, s, p]) => (
-        <button key={w} type="button" onClick={() => open(p, -1)}>
-          <Sign of={s} />
-          <span>{w}</span>
-        </button>
-      ))}
+      {PRESSES.filter(([, , p]) => leads(plug, p) && !(people && p.k === 'people'))
+        .map((one) => (one[2].k === 'people' && pay ? PAY : one))
+        .map(([w, s, p]) => (
+          <button key={w} type="button" onClick={() => open(p, -1)}>
+            <Sign of={s} />
+            <span>{w}</span>
+          </button>
+        ))}
     </Pane>
   );
 }
@@ -763,11 +772,13 @@ function Quiet(of: { trades: boolean; calm: boolean }): JSX.Element {
 }
 function CalmLeaving({ walk, safe }: { walk: Walk | null; safe: SafeNote }): JSX.Element {
   const plug = usePlug(),
-    leaving = useKnown(plug.leaving);
+    leaving = useKnown(plug.leaving),
+    asked = useAsked(plug);
   return (
     <p className="words">
       {safe.words +
-        ((leaving && staysWords(leaving, walk)) ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) +
+        ((leaving && staysWords(leaving, walk)) ??
+          (plug.money ? `Nothing ${asked ? 'else' : 'of yours'} waits.` : 'None of your trades needs you.')) +
         aloneBut(walk)}
     </p>
   );
@@ -934,7 +945,8 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
     who = useKnown(plug.who),
     why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
     walk = useAlone(plug, trades && !all.length && !why && !!who?.next?.wallet),
-    safe = useSafeNote(plug);
+    safe = useSafeNote(plug),
+    asked = useAsked(plug);
   if (all.length)
     return (
       <Pane className="needs warm" needs label="Needs you">
@@ -971,7 +983,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
   if (trades || !todo.length)
     return (
       <Pane className="needs calm" label="What needs you">
-        <Title to={{ k: 'next' }}>{aloneTitle(trades, walk, safe)}</Title>
+        <Title to={{ k: 'next' }}>{aloneTitle(trades, walk, safe, asked)}</Title>
         <CalmLeaving walk={walk} safe={safe} />
         {signIn}
       </Pane>

@@ -2,6 +2,8 @@
  * A sentence that says what to do and leaves something out: "buy btc", "send", "short eth 500". The line at the top opens the form where the rest is
  * typed, with everything that was said already in it. What it didn't say stays empty; nothing is guessed and nothing is sent.
  */
+import { readPay } from '../pay/say.ts';
+import { EVERY, listOf, short as briefly } from '../pay/words.ts';
 import { add, cmp, isDec, mul, places, toPixel } from '../../base/dec.ts';
 import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
@@ -256,11 +258,53 @@ const BESIDE =
   /^(?:[$\d].*|x|everything|anything|something|them|worst|best|losing|losers?|winning|winners?|red|green|stop|sl|target|tp|limit|leverage|percent|profit|loss|below|above|under|over|about|hits?|reaches|gets|goes|falls?|drops?|rises?|around|near)$/;
 /** "Close my account" ends no trade: the line that closes the account answers it. */
 const ACCOUNT = /^close (?:my |the |this )?account(?: (?:please|now))*$/;
+/** "Pay trading 50" is about a place of their own, and no person. */
+const PLACES = /^(?:trading|wallet|spending|futures|spot|account|desk|bank|card|cash|fees?|everyone|everybody|them|him|her)$/i;
+/** A sentence about paying people. An address or a name they gave one stays with the form for addresses. */
+function payOf(plug: Plug, words: string): Opens | null {
+  if (known(plug.pay?.here.read()) !== true) return null;
+  const said = readPay(words.trim().replace(new RegExp(POLITE.source, 'i'), ''));
+  if (!said || said.names.some((n) => PLACES.test(n))) return null;
+  const { way, amount, names, note, every, link, me } = said,
+    calls = new Set((known(plug.money?.people.read()) ?? []).flatMap((p) => (p.name ? [p.name.toLowerCase()] : [])));
+  if (way === 'pay' && !names.length && !link) return null;
+  if (way === 'pay' && names.length === 1 && calls.has(names[0]!.toLowerCase())) return null;
+  if (names.length > 1 && way === 'pay') return null;
+  const who = listOf(names.map((n) => `@${n}`)),
+    much = amount ? briefly(amount) : null;
+  return {
+    deed: 'send',
+    title:
+      way === 'split'
+        ? [names.length || !note ? 'Split' : `Split the ${note}:`, much ?? 'a bill', who && `with ${who}`].filter(Boolean).join(' ')
+        : way === 'ask'
+          ? `Ask ${who} for ${much ?? 'money'}`
+          : link
+            ? `A link with ${much ?? 'money'} in it`
+            : `Pay ${who}${much ? ` ${much}` : ''}${every ? ` ${EVERY[every]}` : ''}`,
+    note: way === 'pay' ? 'fills in the form, and pays nothing yet' : 'fills in the form, and asks nobody yet',
+    page: {
+      k: 'pay',
+      way,
+      names,
+      me,
+      link,
+      ...(amount ? { amount } : {}),
+      ...(note ? { note } : {}),
+      ...(every ? { every } : {}),
+    },
+    asset: null,
+    sign: way === 'split' ? 'people' : link ? 'link' : 'person',
+    verb: 'Open the form',
+  };
+}
 /**
  * Its form, and what else could be meant. An empty list: the sentence isn't one of these. A name that only begins several ("pen"), or that two things
  * carry at different prices, isn't guessed: each of them stands there, and he picks.
  */
 export function formsOf(plug: Plug, words: string): readonly Opens[] {
+  const paid = payOf(plug, words);
+  if (paid) return [paid];
   const typed = inOurWords(ownMoney(words));
   // The line reads a sentence first, so that "buy 500, no wait, 300 of eth" is 300 here as well. What was taken back, or can mean two things, opens nothing.
   const line = plug.say?.(typed, null, { owns: true }),
