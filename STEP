@@ -1,5 +1,7 @@
 const zone = async (one) => (await one.page.context().newCDPSession(one.page)).send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Makassar' });
 const needs = async (one) => (await one.page.locator('.one-line-pane, .needs').allInnerTexts()).join(' | ').replace(/\s+/g, ' ');
-const p = await home('phone'); await zone(p); await p.page.reload(); await p.page.waitForTimeout(6000);
-print('phone: ' + await needs(p)); await p.snap('home-reached');
-print('desk: ' + (await (async () => { await t.go('/trade/futures'); await t.page.waitForTimeout(3000); return (await t.page.getByRole('form', { name: /^Order for / }).innerText()).replace(/\s+/g, ' '); })()).slice(-500));
+const o = await kit.another('laptop', 'offer'); await kit.allowTrading(o);
+await zone(o); print(await o.long('BTC', 20000, { stop: false, leverage: 5 }));
+await kit.price('BTC', 57500); await o.page.waitForTimeout(7000);
+await o.close('BTC'); await o.go('/home'); await o.page.waitForTimeout(8000);
+print('offer: ' + await needs(o)); await o.snap('home');
