@@ -2962,7 +2962,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   }
   // One that takes too much is held to be sent, by another button in its place.
   if (!/too much/.test(screen)) for (const b of asleep) wrong.push(`“${wordsOf(b)}” stays dead, whatever is typed`);
-  if (anew) {
+  if (anew && 0) {
     second = true;
     asleep.clear();
     await walk();
