@@ -1,0 +1,3 @@
+await t.snap('home');
+print((await page.locator('body').innerText()).slice(0,1500));
+print(await page.locator('button:visible, a:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean).join(' | ')));
