@@ -269,7 +269,15 @@ export function createPay(deps: PayDeps): Pay {
   const hasIt = (o: Outcome): boolean => o.what !== null && o.answer !== 'not_paid';
   const became = perKey((key) => {
     const [, id] = key.split(' ') as [string, string];
-    return deps.read(`next-people-pay-one:${key}`, (signal) => outcomeOf(id, signal), ASKED_MS);
+    // What counts is whether it was asked long enough after the press, and the same answer again would tell no newer time. So that goes along.
+    return deps.read(
+      `next-people-pay-one:${key}`,
+      async (signal) => {
+        const asOf = new Date().toISOString();
+        return mapped(await outcomeOf(id, signal), (is) => ({ ...is, asOf }));
+      },
+      ASKED_MS,
+    );
   });
   const itemOfWaiting = (get: Get, w: Waiting): PayItem => {
     const one = get(became(`${whose(get)} ${w.id}`)),

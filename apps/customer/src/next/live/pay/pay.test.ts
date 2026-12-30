@@ -29,7 +29,7 @@ import type { Known } from '../../plug';
 import type { PayDraft, PayItem, PayReviewed } from '../../plug/pay';
 import { cell } from '../cell';
 import { keeper } from '../kept';
-import type { Reading } from '../services';
+import { read, type Reading } from '../services';
 import { derive, type Store } from '../store';
 import { createPay, idOf, type PayDeps, type Waiting } from './index';
 import { itemsOf, peopleOf } from './items';
@@ -43,6 +43,9 @@ const NOW = Date.parse(payment(1, 'to_sign').createdAt) + 1_000;
 beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: NOW }));
 afterEach(() => void vi.useRealTimers());
 const partial = <T>(some: Partial<T>): T => some as T;
+/** Set: what became of a payment is asked for as the app asks, and not told by hand. */
+let reads: PayDeps['read'] | null = null;
+afterEach(() => void (reads = null));
 const known = <T>(k: Known<T>): T => {
   if (!('value' in k)) throw new Error(`not known: ${JSON.stringify(k)}`);
   return k.value;
@@ -111,8 +114,9 @@ function stand(
     address: box<string | null>(ME),
     sign,
     asksThem: () => false,
-    read: <T>(key: string) =>
-      derive((get) => {
+    read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) =>
+      (key.startsWith('next-people-pay-one:') ? reads?.(key, load, everyMs) : undefined) ??
+      (derive((get) => {
         if (key.startsWith('next-people-pay-balance')) return { data: { units: '100000000' }, failure: null, at: 1 };
         if (key.startsWith('next-people-pay-one:sam')) {
           const now = get(one);
@@ -120,7 +124,7 @@ function stand(
         }
         const data = key === 'next-people-pay:sam' ? get(list) : key.startsWith('next-people-pay-link:') ? get(came) : null;
         return { data, failure: null, at: 1 };
-      }) as Store<Reading<T>>,
+      }) as Store<Reading<T>>),
     again: () => undefined,
     balance: async () => 100_000_000n,
     secrets,
@@ -205,6 +209,30 @@ describe('paying somebody', () => {
     // Somebody else at this browser sees nothing of it.
     after.user.set('kim');
     expect(after.pay.items.read().is).toBe('loading');
+  });
+
+  // Catches: "nobody can say yet" for an hour about a payment that the service says it hasn't got, because the same answer again tells no newer time.
+  it('offers it again as soon as the service has said, a while after the press, that it hasn’t got it', async () => {
+    const s = stand((c) => (c.path.endsWith('/sign') || c.path.startsWith('/v1/outcomes/') ? LOST : null)),
+      r = await reviewed(s);
+    await s.pay.send(r, []);
+    vi.useFakeTimers({ now: NOW });
+    reads = (key, load, everyMs) => read(key, load, everyMs);
+    const after = stand(undefined, overview, s.waits),
+      it = () => known(after.pay.items.read()).find((x) => x.id === r.id),
+      stop = after.pay.items.watch(() => undefined),
+      asked = () => after.calls.filter((c) => c.path.startsWith('/v1/outcomes/')).length;
+    await vi.advanceTimersByTimeAsync(12_000);
+    // It has said so, but the first one can still be on its way to it.
+    expect(asked()).toBeGreaterThan(1);
+    expect(it()).toMatchObject({ state: 'unsure', may: [] });
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(it()).toMatchObject({ state: 'not there', may: ['again'], final: false });
+    stop();
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    expect(await after.pay.again(r.id)).toMatchObject({ result: 'accepted' });
+    expect(signs(after)).toHaveLength(1);
+    expect(after.sign).not.toHaveBeenCalled();
   });
 
   it('says that it never arrived where the door says so, and the next hold sends the same signature', async () => {
