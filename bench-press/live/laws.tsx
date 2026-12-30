@@ -4305,7 +4305,7 @@ it('the desk: the arrows go from trade to trade in the picture of an answer', as
     await key(field, k);
     went.push(lit());
   }
-  await key(field, 'ArrowDown'); expect([modal()!.querySelectorAll('[role=option]').length, [...modal()!.querySelectorAll('[role=option]')].map((x) => x.textContent!.slice(0, 90)), field.value, field === document.activeElement]).toEqual(0);
+  await key(field, 'ArrowDown'); expect([modal()!.querySelectorAll('[role=option]').length, [...modal()!.querySelectorAll('[role=option]')].map((x) => x.textContent!.slice(0, 90)), field.value, field === document.activeElement]).toEqual(["none"]);
   expect(went).toEqual([0, 1, 0, -1, end]);
   await leaveSearch('desk');
 });
@@ -4323,7 +4323,7 @@ it('the desk: a stop is picked up with S, goes with the arrows, and Escape, Tab 
       await settle();
       return at();
     };
-  expect([...document.querySelectorAll('tr')].map((x) => x.outerHTML.slice(0, 160)).slice(0, 12)).toEqual(0);
+  expect([...document.querySelectorAll('tr')].map((x) => x.outerHTML.slice(0, 160)).slice(0, 12)).toEqual(["none"]);
   const from = await does('s'),
     up = await does('ArrowUp'),
     same = await does('ArrowDown'),
