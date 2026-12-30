@@ -17,7 +17,7 @@ import {
   type Address,
   type Hex,
 } from 'viem';
-import { mnemonicToAccount } from 'viem/accounts';
+import { mnemonicToAccount, type HDAccount } from 'viem/accounts';
 import { CHAIN, COW, TOKENS } from '../../src/chain/network.js';
 import { ONE } from '../../src/money.js';
 import { must } from '../../src/must.js';
@@ -67,7 +67,7 @@ export const localAccount = (index: number) => mnemonicToAccount(PHRASE, { addre
 export const SOLVER = 8;
 /** How long to wait before looking again. */
 export const LOOK_MS = 100;
-const ADMIN = 9;
+export const ADMIN = 9;
 
 const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.5.1';
 /** The program of this computer, or null where it isn't installed. */
@@ -79,12 +79,13 @@ function anvilPath(): string | null {
 }
 const clear = (container: string) => void spawnSync('docker', ['rm', '--force', container], { stdio: 'ignore', timeout: 30_000 });
 
-export function chainClient(url: string, account = ADMIN) {
+/** `account`: one of ours by its number, or a whole one. */
+export function chainClient(url: string, account: number | HDAccount = ADMIN) {
   return createTestClient({
     mode: 'anvil',
     chain: CHAIN,
     transport: http(url, { retryCount: 0, timeout: 30_000 }),
-    account: localAccount(account),
+    account: typeof account === 'number' ? localAccount(account) : account,
     pollingInterval: 50,
   })
     .extend(publicActions)

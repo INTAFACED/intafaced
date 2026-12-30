@@ -54,7 +54,7 @@ const practiceExchange = await (async () => {
  * `practice`, if a room has it, is a program of ours beside it that plays the network it would trade or pay on, with money that isn't real, so
  * that a guest without a wallet can do all of it. While its `setting` says `on`, the room starts with it, on `settings`, and on a database of
  * its own: what people really did on a test network stays where it is, and comes back when the box's own file leaves that setting blank.
- * `tells` names the settings that only that program knows, and `files` are secrets of practice alone.
+ * `tells` names the settings that only that program knows, `beside` its other ports, and `files` are secrets of practice alone.
  * `walletNodes`, if a room has it, says for a network by its number where the app's own TEST wallet finds it, so that a person can send there.
  */
 const EVERY_ROOM = [
@@ -245,7 +245,41 @@ const EVERY_ROOM = [
     reaches: [],
     // Its practice network has the number of Ethereum's own test network, because the contracts there are the same.
     walletNodes: { 11155111: here(6262) },
-    settings: {},
+    settings: {
+      ONCHAIN_DESK_PRACTICE: 'on',
+      // Our fee on every trade. The app's is 0.025%, and CoW takes whole hundredths of a percent, so 0.02% and never more.
+      ONCHAIN_DESK_FEE_BPS: '2',
+      ONCHAIN_DESK_FEE_RECIPIENT: testValue('trade', 'TRADE_USER_VENUE_BUILDER_ADDRESS'),
+      // An order 5% below Chainlink's price is refused.
+      ONCHAIN_DESK_MAX_OFF_MARKET_BPS: '500',
+      // Both blank: on the public test network no contract of ours stands yet, and it isn't read from anywhere.
+      ONCHAIN_DESK_REPEAT_ORDER: '',
+      ONCHAIN_DESK_START_BLOCK: '',
+    },
+    // Anvil with the real code of CoW, WETH and Circle's USDC, and beside it an order book and a solver that pay what the live book of the
+    // practice exchange gives. Our contract for repeated orders has an address of its own there, which it tells.
+    practice: {
+      setting: 'ONCHAIN_DESK_PRACTICE',
+      port: 6262,
+      beside: [6263],
+      run: ['--import', 'tsx', 'test/practice-chain/server.ts'],
+      told: ({ port, keep, anvil }) => ({
+        PRACTICE_PORT: String(port),
+        PRACTICE_BOOK_PORT: '6263',
+        PRACTICE_KEEP: keep,
+        PRACTICE_PRICES_URL: here(stack['test-venue']),
+        PRACTICE_ANVIL_IMAGE: anvil,
+      }),
+      tells: ['ONCHAIN_DESK_REPEAT_ORDER'],
+      settings: {
+        // packages/config lets only this one stand on a chain of this machine. It opens nothing here: a room is told what is in this list alone.
+        APP_ENV: 'dev',
+        ONCHAIN_DESK_RPC_URL: here(6262),
+        ONCHAIN_DESK_ORDER_BOOK_URL: here(6263),
+        ONCHAIN_DESK_START_BLOCK: '0',
+        ONCHAIN_DESK_POLL_MS: '1000',
+      },
+    },
   },
   {
     name: 'follow',

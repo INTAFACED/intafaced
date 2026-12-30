@@ -52,6 +52,8 @@ const schema = baseEnvSchema
       /** The same for reading a wallet and for ending an order. The page reads every three seconds. */
       ONCHAIN_DESK_READS_PER_MINUTE: blankable(z.coerce.number().int().min(1).max(100_000).default(120)),
       ONCHAIN_DESK_READS_PER_MINUTE_IN_ALL: blankable(z.coerce.number().int().min(1).max(1_000_000).default(6_000)),
+      /** `on`: the node and the order book are the practice network of ours, on this machine, and it has test coins to give. */
+      ONCHAIN_DESK_PRACTICE: blankable(z.enum(['on', 'off']).default('off')),
       ONCHAIN_DESK_STOP_AT: blankable(z.string().optional()),
     }),
   );
@@ -72,6 +74,9 @@ export function readSettings() {
   if (bps === undefined) throw new Error('onchain_desk.fee_unset: set ONCHAIN_DESK_FEE_BPS (0 for no fee)');
   const paid = bps === 0 || recipient === undefined ? null : lowerHex(recipient);
   if (bps > 0 && paid === null) throw new Error('onchain_desk.fee_unset: a fee needs ONCHAIN_DESK_FEE_RECIPIENT');
+  const practice = env.ONCHAIN_DESK_PRACTICE === 'on';
+  if (practice && ![env.ONCHAIN_DESK_RPC_URL, env.ONCHAIN_DESK_ORDER_BOOK_URL].every((url) => LOCAL.includes(new URL(url).hostname)))
+    throw new Error('onchain_desk.practice_refused: practice needs a node and an order book on this machine');
   if (maxOffMarketBps === undefined) throw new Error('onchain_desk.price_limit_unset: set ONCHAIN_DESK_MAX_OFF_MARKET_BPS');
   return {
     env,
@@ -81,5 +86,6 @@ export function readSettings() {
     oldRepeatOrders: (env.ONCHAIN_DESK_OLD_REPEAT_ORDERS ?? []).map(lowerHex),
     fee: { bps, recipient: paid, label: 'TEST' },
     maxOffMarketBps,
+    practice,
   };
 }
