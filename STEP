@@ -1,5 +1,5 @@
 const f=page.getByRole('textbox',{name:'Filter activity'}).first();
-const run=async q=>{await f.fill(q); await page.waitForTimeout(1500); const rows=await page.getByRole('button').evaluateAll(a=>a.map(e=>e.innerText.replace(/\n+/g,' ')).filter(s=>/\d\d:\d\d$/.test(s)||/\d\d:\d$/.test(s))); const none=await page.getByText('Nothing fits').count(); print(q+' => '+(none?'NOTHING FITS ':'')+rows.length+': '+rows.join(' || '));};
-for (const q of ['3,977.52','$3,977.52','3977','3,979.88','4.49','-4.49','−$4.49','$0.0081','0.0081','1.99','$1.99','0.19','-$0.19','+$0.19','0.15','$0.15','48,799','999']) await run(q);
-await run('4.49'); await t.snap('filter-449');
+const head=async()=>{const x=await page.locator('body').innerText(); const i=x.indexOf('What fits'); return x.slice(i,i+200).replace(/\n+/g,' | ')};
+for (const q of ['0.19','4.49','BTC bought','1.99']) { await f.fill(q); await page.waitForTimeout(1500); print(q+' => '+await head()); }
+await f.fill('0.19'); await page.waitForTimeout(1500); await t.snap('filter-019');
 await f.fill('');
