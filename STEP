@@ -1,5 +1,6 @@
-const s = page.locator('.scanner').first();
-print(JSON.stringify(await page.evaluate(() => [window.__lines, window.__codes?.slice(0, 5)])));
-print(await kit.squash(s.locator('.whyLine')));
-print((await kit.squash(s.locator('.scroll'))).slice(0, 900));
-await t.snap('real');
+const got = []; const f = (r) => { if (/dayLines/i.test(decodeURIComponent(r.url()))) got.push([r.resourceType(), !!r.serviceWorker(), r.url().length, r.url().slice(-260)]); };
+page.on('request', f);
+await page.reload(); await kit.settlePage(page); await kit.wait(6000);
+page.off('request', f);
+print(JSON.stringify(got));
+print(await page.evaluate(() => [String(window.fetch).slice(0, 80), !!navigator.serviceWorker?.controller, typeof window.__lines].join(' # ')));
