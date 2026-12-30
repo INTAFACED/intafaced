@@ -1,8 +1,4 @@
-const loss = page.locator('.workArea form.orderForm input').first();
-await loss.fill('15');
-await page.evaluate(()=>document.activeElement?.blur());
-await kit.wait(1500);
-await page.keyboard.press('Enter');
-await kit.wait(3000);
-await t.snap('review-eth');
-print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].filter(d=>d.getClientRects().length).map(d=>d.innerText.replace(/\s+/g,' ').slice(0,400))));
+await page.keyboard.press('Escape');
+await kit.wait(2500);
+await t.snap('after-esc');
+print(await page.evaluate(() => { const t=document.querySelector('.workArea .ticket'); return {text:t.innerText.replace(/\s+/g,' ').slice(0,500), inputs:[...t.querySelectorAll('input,select')].map(i=>[i.getAttribute('aria-label')||i.placeholder||i.name||i.type, i.value])}; }));
