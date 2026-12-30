@@ -1,5 +1,7 @@
-await page.setViewportSize({width:1000, height:560}); await page.waitForTimeout(1500);
-for (let i=0;i<2;i++) { await page.getByRole('button', {name:/Order box/}).first().click(); await page.waitForTimeout(500);
-await page.getByRole('button', {name:/Duplicate/}).filter({hasText:'Duplicate'}).last().click(); await page.waitForTimeout(2000); }
-await t.snap('dup'); print(await page.locator('[role=tab]:visible').allInnerTexts());
-print(await page.getByRole('button', {name:/Order box/}).count());
+await page.setViewportSize({width:1440, height:900}); await page.waitForTimeout(1500);
+for (let i=0;i<3;i++) { await page.getByRole('button', {name:/Order box/}).last().click(); await page.waitForTimeout(500);
+await page.getByRole('button', {name:/^Close/}).filter({hasText:'Close'}).last().click(); await page.waitForTimeout(1200); }
+await page.getByRole('tab', {name:'Trades'}).click().catch(async()=>page.getByText('Trades',{exact:true}).filter({visible:true}).first().click()); await page.waitForTimeout(800);
+await page.getByRole('button', {name:/Trades box/}).first().click(); await page.waitForTimeout(600);
+await page.locator('.kindGrid button:visible').filter({hasText:/^Order$/}).click(); await page.waitForTimeout(1500);
+await t.snap('shared'); print(await page.getByRole('button', {name:/box$/}).evaluateAll(a=>a.map(x=>x.getAttribute('aria-label'))));
