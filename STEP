@@ -1,6 +1,5 @@
-await PH.page.getByRole('button',{name:'Close this page'}).last().click().catch(()=>{});
-const l = await home('laptop'); const p = l.page;
-await l.go('/money'); await p.waitForTimeout(4000);
-print('BEFORE sign-out', (await p.locator('body').innerText()).match(/Between you and others[\s\S]{0,500}/)?.[0]);
-await p.getByRole('button',{name:'Your account'}).first().click(); await p.waitForTimeout(2000);
-print((await p.locator('button:visible, a:visible').allInnerTexts()).filter(x=>/sign|log|out/i.test(x)));
+await page.getByRole('button',{name:'Sign out',exact:true}).last().click(); await page.waitForTimeout(8000);
+print(page.url().replace(/.*intafaced.test|.*invalid/,''), (await page.locator('body').innerText()).slice(0,300));
+const l = await home('laptop'); await l.go('/money'); await l.page.waitForTimeout(6000);
+print('AFTER', (await l.page.locator('body').innerText()).match(/Between you and others[\s\S]{0,500}/)?.[0]);
+print(await l.snap('laptop-after-signin'));
