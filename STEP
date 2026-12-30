@@ -1,23 +1,10 @@
-const base = new URL(page.url()).origin;
-await page.addInitScript(() => {
-  window.__m = { seen: null, press: null };
-  const look = () => { if (window.__m.seen === null && [...document.querySelectorAll('button[aria-pressed="true"]')].some(b => /Execution|Scan|Portfolio|Pro desk/.test(b.textContent))) window.__m.seen = performance.now(); };
-  new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true });
-  addEventListener('pointerdown', (e) => { window.__m.press = performance.now(); setTimeout(() => (window.__m.prevented = e.defaultPrevented), 0); }, true);
-});
-for (const [w, h] of [[1366, 768], [1920, 1080]]) {
-  await page.setViewportSize({ width: w, height: h });
-  for (const [layout, next] of [['pro', 'Scan'], ['pro', 'Portfolio'], ['execution', 'Scan'], ['scan', 'Portfolio'], ['portfolio', 'Pro desk'], ['pro', 'Execution']]) {
-    await page.goto(base + '/money');
-    await page.goto(`${base}/trade/futures?from=film&layout=${layout}&place=positions`, { waitUntil: 'commit' });
-    const box = await (await page.waitForFunction((n) => {
-      if (!window.__m || window.__m.seen === null) return null;
-      const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === n && x.getBoundingClientRect().width);
-      if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-    }, next, { polling: 'raf', timeout: 30000 })).jsonValue();
-    await page.mouse.click(box.x, box.y);
-    await page.waitForTimeout(2500);
-    const m = await page.evaluate(() => [Math.round(window.__m.press - window.__m.seen), [...document.querySelectorAll('button[aria-pressed="true"]')].map(b => b.textContent.trim()).filter(s => /Execution|Scan|Portfolio|Pro desk/.test(s)).join(',')]);
-    print(w, layout, '->', next, `pressed ${m[0]}ms after it appeared`, 'now:', m[1]);
-  }
+const p = await home('phone'); const pg = p.page; const base = new URL(pg.url()).origin;
+const errs = []; pg.on('pageerror', e => errs.push(e.message));
+for (const layout of ['pro','scan']) {
+  await pg.goto(base + '/money');
+  await pg.goto(`${base}/trade/futures?from=film&layout=${layout}&place=positions`);
+  await pg.waitForTimeout(5000);
+  print(layout, pg.url(), pg.viewportSize(), (await pg.locator('body').innerText()).replace(/\s+/g,' ').slice(0,400));
+  await p.snap('phone-direct-'+layout);
 }
+print('errors', errs);
