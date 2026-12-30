@@ -1,9 +1,7 @@
-await page.getByRole('button', { name: /Pay somebody/ }).first().click();
+const box = page.getByRole('textbox', { name: /They get/ }).first();
+await box.click(); await box.fill(''); await box.pressSequentially('2', { delay: 80 });
 await t.draws(20);
-await page.getByRole('button', { name: /@trader_.*last/s }).first().click().catch(()=>{});
-await t.draws(10);
-await page.getByRole('textbox', { name: /They get/ }).first().fill('2');
-await t.draws(20);
+print(await box.inputValue(), (await page.getByRole('button').allInnerTexts()).filter(x=>/Review|Say/.test(x)));
 await page.getByRole('button', { name: /^Review/ }).last().click();
 await t.draws(30);
 const log = []; let pressed;
@@ -15,7 +13,7 @@ let last;
 for (let i = 0; i < 60; i++) {
   const s = (await page.locator('body').innerText()).match(/Back\n[\s\S]{0,450}|(Not certain yet|Nobody can say|Nothing left|connection broke)[\s\S]{0,200}/)?.[0]?.replace(/\n/g,' / ').slice(0,330);
   if (s !== last) { print(Math.round((Date.now()-pressed)/1000), s); last = s; await t.snap('again-'+i); }
-  if (/Hold to try|try it again/.test(s ?? '') && /try it again/i.test((await page.getByRole('button').allInnerTexts()).join('|'))) break;
+  if (/try it again/i.test((await page.getByRole('button').allInnerTexts()).join('|'))) break;
   await page.waitForTimeout(2000);
 }
 print(log);
