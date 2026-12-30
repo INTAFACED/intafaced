@@ -1,7 +1,5 @@
-const {raw,dl,note,act}=globalThis; const n=async()=>(await raw()).slice(0,24);
-const form = page.getByRole('form',{name:'Order for ETH-PERP',exact:true}), cta=page.locator('.orderAction .cta'), size=form.getByRole('textbox',{name:'Size'}), lim=form.getByRole('textbox',{name:'Limit price'}), st=form.getByRole('checkbox',{name:/^Auto-(sell|close)$/});
-if(!(await lim.isVisible())) await form.getByRole('button',{name:/^limit$/i}).filter({visible:true}).last().click(); await kit.wait(300);
-await st.setChecked(true); await size.fill('300'); await lim.fill('1400'); await kit.wait(1400); print('11 with a stop', await act()); await cta.click(); await kit.wait(1800); print('11 press', (await dl()).slice(0,130), await n()); await page.keyboard.press('Escape'); await kit.wait(500);
-await st.setChecked(false); await size.fill('12000'); await kit.wait(1500); print('12 over 10,000', await act()); await t.snap('4-over-10000-reviews');
-await cta.click(); await kit.wait(2000); print('12 press', (await dl()).slice(0,200), await n()); await page.keyboard.press('Escape'); await kit.wait(500);
-await size.fill('9900'); await kit.wait(1500); print('13 9,900', await act());
+const {dl,note}=globalThis; await page.keyboard.press('Escape'); await kit.wait(400);
+const f=()=>page.evaluate(()=>{const a=document.activeElement;return a.tagName+'.'+a.className+' '+(a.getAttribute('aria-label')??'')+' | '+(a.innerText??'').slice(0,40)});
+print(page.url(), 'focus', await f(), await dl()); print('stopResult', await page.locator('.stopResult').count());
+await page.keyboard.press('m'); await kit.wait(700); print('M', await page.locator('.stopResult').count(), await note(), await f(), (await kit.squash(page.locator('.stopResult'))));
+await page.keyboard.press('ArrowUp'); await kit.wait(500); print('up', page.url(), await kit.squash(page.locator('.stopResult')), await note()); await t.snap('look-m'); await page.keyboard.press('Escape');
