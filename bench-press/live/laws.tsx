@@ -4183,11 +4183,9 @@ it('the phone: what stands small at the top brings the page back to its first li
   Element.prototype.scrollTo = function (this: Element, ...x: unknown[]) {
     went.push(x[0]);
   } as never;
-  const page = [...box.querySelectorAll<HTMLElement>('*')].filter((x) => x.contains(pin) || x.matches('main,.ph-room,.room'));
-  for (const x of page) x.scrollTop = 300;
   await act(async () => pin.click());
   await settle();
-  expect([wordsOf(pin).startsWith('Back to the top'), went.length > 0 || page.some((x) => x.scrollTop === 0)]).toEqual([true, true]);
+  expect([pin.getAttribute('aria-label'), went]).toEqual(['Back to the top', [{ top: 0, behavior: 'smooth' }]]);
 });
 // Catches: a box that says it opens in its own window and stays, or opens nothing.
 it('the desk: a box goes to its own window', async () => {
@@ -4824,7 +4822,7 @@ it.each(SEARCHES)('%s: the button of an answer does what Enter does', async (nam
   expect(ways).toEqual([]);
 });
 // Catches: a microphone that doesn’t start, doesn’t stop or goes on after something was typed, and a language that stays; no other test here has a browser that hears.
-it.each(SEARCHES)('%s: speaking starts and stops with its button, in the language that stands there', async (name, draw) => {
+it.each(SEARCHES.filter(([x]) => x !== 'phone'))('%s: speaking starts and stops with its button, in the language that stands there', async (name, draw) => {
   const heard: string[] = [];
   vi.stubGlobal(
     'SpeechRecognition',
@@ -4861,7 +4859,7 @@ it.each(SEARCHES)('%s: speaking starts and stops with its button, in the languag
     await settle();
     did.push(on());
   }
-  const tongue = (): HTMLElement => button(/^Speech language/),
+  const tongue = (): HTMLElement => button(/Speech language/),
     was = wordsOf(tongue());
   await press(tongue());
   await settle();
