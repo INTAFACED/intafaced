@@ -1,7 +1,7 @@
+t = await open('phone'); page = t.page;
 await page.getByText('Buy 0.00097 BTC', { exact: true }).last().tap();
 await page.waitForTimeout(2500);
 await t.snap('phone-order-tapped');
 print(page.url().replace(/^https?:\/\/[^/]+/, ''));
-const d = page.getByRole('dialog').last();
-print((await (await d.count() ? d : page.locator('body')).innerText()).split('\n').filter(Boolean).join(' / ').slice(0, 900));
+print((await page.locator('body').innerText()).split('\n').filter(Boolean).join(' / ').slice(-900));
 print((await page.getByRole('button').filter({ visible: true }).evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || x.textContent).trim()).filter((s) => /cancel/i.test(s)))).join(' | '));
