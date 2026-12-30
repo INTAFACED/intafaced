@@ -2915,6 +2915,21 @@
     }
   }
 }
+/* The form, what is between people and what their wallet has going can be taller than a laptop's window. Then the column scrolls and each of them stays
+   whole: what is between people was the only one that gave way, and its rows lay under the next box, where nobody could press them. */
+.money .hand:has(> .pay-between) {
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  & > :is(.m-hand, .pay-between) {
+    flex: none;
+  }
+  & > .pay-between .pay-list {
+    overflow: visible;
+    padding-bottom: 0;
+    mask: none;
+  }
+}
 .money .m-safe-dip {
   display: grid;
   gap: 10px;
