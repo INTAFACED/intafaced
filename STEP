@@ -1,93 +1,50 @@
-const wanted='08f3b367159f9356904fe32d4c96320b0062f133';
-if(kit.HOST!=='app.local-test.invalid'||kit.readStatus().sha!==wanted)throw Error("isolated tester only");
-await page.setViewportSize({width:1440,height:900});
-await page.goto(kit.PUBLIC+'/trade/futures?symbol=ETH-PERP');await t.settle();await kit.price('ETH',3000);await kit.wait(4500);
-const canvases = await page.evaluate(() =>
-  [...document.querySelectorAll('canvas')]
-    .filter((c) => c.checkVisibility())
-    .map((c, idx) => {
-      const r = c.getBoundingClientRect();
-      return { idx, x: r.x, y: r.y, w: r.width, h: r.height, area: r.width * r.height };
-    })
-    .sort((a, b) => b.area - a.area),
-);
-const mainCanvas = canvases[0];
-let p1 = null;
-let menuText = null;
-let clickedCoords = null;
-for (const yFrac of [0.14, 0.16, 0.20, 0.10]) {
-  const cx = mainCanvas.x + mainCanvas.w * 0.45;
-  const cy = mainCanvas.y + mainCanvas.h * yFrac;
-  await page.mouse.click(cx, cy, { button: 'right' });
-  await kit.wait(400);
-  const menu = page.locator('[role=menu]').filter({ visible: true }).last();
-  if (await kit.vis(menu)) {
-    const hdr = await menu.locator('h4').first().innerText().catch(() => '');
-    const m = /ETH at ([\d,]+(?:\.\d+)?)/.exec(hdr);
-    if (m) {
-      const val = Number(m[1].replace(/,/g, ''));
-      if (val > 3002) {
-        p1 = val;
-        menuText = await menu.innerText();
-        clickedCoords = { cx: Math.round(cx), cy: Math.round(cy), yFrac, hdr };
-        break;
-      }
-    }
-    await page.keyboard.press('Escape');
-    await kit.wait(200);
-  }
-}
-if (!p1) throw new Error('Could not open ETH chart context menu above 3002');
-
-const alertMenuItem = page.getByRole('menuitem', { name: /Alert me here/i }).last();
-const alertMenuLabel = await alertMenuItem.innerText();
-await alertMenuItem.click();
-await kit.wait(1500);
-
-const beforeBadge=await page.locator('#desk-new').getAttribute('aria-label').catch(()=>null);
-const at=Date.now();
-await kit.price('ETH',p1+15);
-let popup=null,badge=null,chart=null;
-for(let n=0;n<70;n++){
- await kit.wait(200);
- const state=await page.evaluate(()=>({
-  toast:[...document.querySelectorAll('.notice')].some(el=>/Alert\s*·|rose to/i.test(el.innerText)),
-  badge:document.querySelector('#desk-new')?.getAttribute('aria-label'),
-  chart:[...document.querySelectorAll('button')].some(el=>/Alert.*rang/i.test(el.ariaLabel||el.innerText))
- }));
- const elapsed=Date.now()-at;
- if(state.toast) popup??=elapsed;
- if(state.badge&&state.badge!==beforeBadge) badge??=elapsed;
- if(state.chart)chart??=elapsed;
- if(popup&&badge&&chart)break;
-}
-print('Cross to toast, badge, chart in ms',popup,badge,chart);
-await page.keyboard.press('Control+k');
-const sBox = page.getByRole('combobox').filter({ visible: true }).last();
-await sBox.fill('ETH alert');
-await kit.wait(700);
-const firedAlertOpts = await page.evaluate(() => {
-  const dlg = [...document.querySelectorAll('[role=dialog], dialog[open]')].filter((e) => e.checkVisibility()).at(-1);
-  return dlg ? [...dlg.querySelectorAll('[role=option]')].filter((e) => e.checkVisibility()).map((e) => e.innerText.replace(/\s+/g, ' ').trim()) : [];
-});
-// Highlight first fired ETH alert row
-const opts = page.locator('[role=option]').filter({ visible: true });
-let firedIdx = -1;
-for (let i = 0; i < (await opts.count()); i++) {
-  const txt = (await opts.nth(i).innerText()).replace(/\s+/g, ' ').trim();
-  if (/ETH alert at.*rang/i.test(txt)) {
-    firedIdx = i;
-    break;
-  }
-}
-let pauseFiredMsg = null;
-let rearmAfterMove = null;
-if (firedIdx >= 0) {
-  for (let i = 0; i < firedIdx; i++) await page.keyboard.press('ArrowDown');
-await kit.wait(500);const pause=await page.getByRole('button',{name:/^Pause it/i}).count();
-const book=await kit.venueBook(user);
-print('rang',firedAlertOpts.filter(x=>x.includes('rang')),'pause controls',pause,'orders',book.orders.length,'positions',book.positions.length);
-if(pause||book.orders.length||book.positions.length)throw Error('alert control mismatch');
-} else {print(firedAlertOpts.slice(0,4));throw Error('alert not shown as fired')}
-
-if(kit.readStatus().sha!==wanted)throw Error('build changed');
+page.setDefaultTimeout(10000);
+await t.long('BTC', 300, { stop: false });
+const editor = async () => {
+  await page.getByRole('button',{name:'Desk keys'}).click();
+  await page.getByRole('button',{name:/Change keys/}).click();
+};
+const away = async () => {
+  await page.keyboard.press('Escape');
+  await page.locator('button.shortcut').first().waitFor({state:'hidden'});
+};
+const row = page.locator('.openPositions tr[data-market="BTC-PERP"]').first();
+const moving = page.locator('.openPositions tr[data-moving]').first();
+const checkKey = async (good, old) => {
+  await row.focus();
+  await page.locator('.stopHint kbd').filter({hasText:new RegExp('^'+good+'$','i')}).first().waitFor();
+  await page.keyboard.press(old);
+  if (await moving.isVisible()) throw Error('Old key still active: '+old);
+  await page.keyboard.press(good);
+  await moving.waitFor();
+  print('Focused row shows and accepts', good, 'and ignores',old);
+  await t.snap('moving-'+good);
+  await page.keyboard.press('Escape');
+  await moving.waitFor({state:'hidden'});
+};
+await editor();
+const move = page.locator('button.shortcut').filter({hasText:/^M$/});
+await move.click();
+await page.keyboard.press('g');
+await away();
+await checkKey('g','m');
+await editor();
+await page.getByRole('checkbox',{name:/Enable trading keys/}).uncheck();
+await away();
+await row.focus();
+await page.keyboard.press('g');
+if (await moving.isVisible()) throw Error('switched off key active');
+print('Disabled G ignored');
+await editor();
+await page.getByRole('checkbox',{name:/Enable trading keys/}).check();
+await page.getByRole('button',{name:'Restore defaults'}).click();
+await away();
+await checkKey('m','g');
+await t.close('BTC');
+await t.long('BTC',100,{stop:false,send:false});
+await page.getByText('Order details',{exact:true}).last().click();
+const aside = page.getByText('Set aside',{exact:true}).last().locator('..');
+const words = await aside.innerText();
+print(words);
+await t.snap('empty-reserve');
+if (!/Set aside\s*\$0\.00/.test(words)) throw Error('Expected zero reserved');
