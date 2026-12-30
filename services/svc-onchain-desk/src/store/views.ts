@@ -547,6 +547,7 @@ export function planView(plan: Plan, note: string | null): PlanView {
   const shown = plan.canTrade || over ? parts : parts.filter((p) => isOver(p) || p.funded);
   return {
     id: plan.id,
+    schedule: plan.schedule,
     kind: terms.kind,
     wallet: getAddress(plan.wallet),
     account: getAddress(plan.account),

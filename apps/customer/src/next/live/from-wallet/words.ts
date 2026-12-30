@@ -30,6 +30,7 @@ const WORDS: Readonly<Record<string, string>> = {
   order_closed: 'It is over already.',
   plan_not_found: 'This isn’t here any more.',
   repeat_unavailable: 'Buying again and again isn’t possible from your wallet yet.',
+  stop_unavailable: 'A stop isn’t possible from your wallet yet.',
   schedule_invalid: 'It can’t repeat like that. Choose fewer times or a shorter time.',
   nothing_waiting: 'There is nothing to bring back.',
   other_app: 'Another app may still use this money, so it stays there for now.',

@@ -81,6 +81,11 @@ interface Covered {
 
 type Protected = 'done' | 'closed' | 'unapproved';
 
+interface VenueAt {
+  readonly venue: UserVenue;
+  readonly account: UserVenueAccount;
+}
+
 /** The engine's cover of the parts an entry fills in, kept before the entry leaves so that a fill always finds it. */
 export interface PartsCover {
   readonly save: (prepared: PreparedVenueAction, actionKey?: string) => Promise<void>;
@@ -147,10 +152,11 @@ export class VenueEntryExits {
         const prepared = cached ?? (await this.deps.door.stored(principal, actionKey))?.prepared;
         if (!prepared) return;
         if (
-          this.deps.watchPractice &&
-          (prepared.intent.kind === 'cancel_orders' || prepared.intent.kind === 'cancel_order' || prepared.intent.kind === 'replace_order')
+          prepared.intent.kind === 'cancel_orders' ||
+          prepared.intent.kind === 'cancel_order' ||
+          (this.deps.watchPractice && prepared.intent.kind === 'replace_order')
         ) {
-          if ((await this.deps.door.venue()).venue.practice) await this.afterCancel(principal.userId, prepared);
+          await this.afterCancel(principal.userId, prepared);
           return;
         }
         const planned = rows(prepared);
@@ -170,20 +176,23 @@ export class VenueEntryExits {
     };
   }
 
-  /** The last fill may have raced the cancel. The old entry keeps its own cover even if a new one follows immediately. */
-  private async afterCancel(userId: string, { intent, account }: PreparedVenueAction) {
-    const ids = new Set(
-      intent.kind === 'cancel_orders'
-        ? intent.orders.map((o) => o.venueClientOrderId.toLowerCase())
-        : intent.kind === 'cancel_order'
-          ? [venueClientOrderId(account.venueId, intent.clientOrderKey).toLowerCase()]
-          : intent.kind === 'replace_order'
-            ? [intent.venueClientOrderId.toLowerCase()]
-            : [],
-    );
-    const rows = await this.deps.store.listForOwner({ userId, ...account }, this.deps.now());
+  /**
+   * An exit cancelled alone ends its own row and leaves the other. The last fill may have raced the cancel of an entry: that entry
+   * keeps its own cover even if a new one follows immediately.
+   */
+  private async afterCancel(userId: string, prepared: PreparedVenueAction) {
+    const { intent, account } = prepared;
+    const ids = new Set(intent.kind === 'replace_order' ? [intent.venueClientOrderId.toLowerCase()] : cancelledIds(prepared));
+    const rows = (await this.deps.store.listForOwner({ userId, ...account }, this.deps.now())).filter((row) => row.status === 'waiting');
+    const venue = await this.deps.door.venue();
     for (const row of rows) {
-      if (row.status === 'waiting' && ids.delete(venueClientOrderId(row.venueId, row.entryKey).toLowerCase())) await this.check(row);
+      const exitId = ownExitId(row);
+      if (exitId === null || !ids.has(exitId)) continue;
+      await this.endIfTakenOff(row, { venue, account });
+    }
+    if (!this.deps.watchPractice || !venue.venue.practice) return;
+    for (const row of rows) {
+      if (ids.delete(venueClientOrderId(row.venueId, row.entryKey).toLowerCase())) await this.check(row);
     }
   }
 
@@ -343,14 +352,27 @@ export class VenueEntryExits {
     if (practice && restsStill(entry) && entry.filled === ZERO) return true;
     const parts = new Map<EntryExit, Covered>();
     const closed: ClosedPart[] = [];
+    const read = new Set<EntryExit['kind']>();
     for (const row of rows) {
-      const part = await this.covered(row, venue.venue.practice === true);
+      const part = await this.covered(row, { venue, account });
       if (part === 'closing') return true;
-      if (part === 'sending') continue;
+      if (part !== 'taken_off') read.add(row.kind);
+      if (part === 'sending' || part === 'taken_off') continue;
       closed.push(...part.closed);
+      if (entry.status === 'filled' && (await this.endIfTakenOff(row, { venue, account }))) continue;
       if (entry.status === 'filled' && (await this.venueHoldsExit(row, { venue, account }))) {
         if (await this.takeBackParts(row, { venue, account })) await this.deps.store.end(row.id, this.deps.now(), { status: 'set' });
       } else parts.set(row, part);
+    }
+    // What an exit closed before it was taken off is closed for the other one too, or that would be sized on top of it.
+    if ([...parts.values()].some((part) => compare(entry.filled, part.covered) > 0)) {
+      for (const kind of ['stop_loss', 'take_profit'] as const) {
+        if (read.has(kind) || ownExitId(first) === null) continue;
+        const ended = { ...first, kind, clientKey: clientKeyBeside(venueId, entryKey, kind) };
+        const part = await this.covered(ended, { venue, account }, true);
+        if (part === 'closing') return true;
+        if (typeof part === 'object') closed.push(...part.closed);
+      }
     }
     closed.sort((x, y) => compare(x.from, y.from));
     const open: { row: EntryExit; part: Covered; due: Amount }[] = [];
@@ -390,7 +412,45 @@ export class VenueEntryExits {
     const key = exitKeyBesideEntry(row.entryKey, row.kind);
     if (key === null) return false;
     const exit = (await at.venue.orderByClientId(at.account, venueClientOrderId(row.venueId, key))).value;
+    // An exit set later beside the same entry is not the one that was cancelled.
+    if (exit?.status === 'canceled' && ownExitId(row) === null) return false;
     return exit !== null && exit.status !== 'rejected' && exit.waitsForEntry !== true;
+  }
+
+  /**
+   * The person took this exit off while it waited, so nothing may set it again. The venue's own order decides, never the answer to
+   * the cancel, which may be lost. The stops already set on parts are orders of their own and stay.
+   */
+  private async endIfTakenOff(row: EntryExit, at: VenueAt): Promise<boolean> {
+    if (!(await this.takenOff(row, at))) return false;
+    await this.deps.store.end(row.id, this.deps.now(), { status: 'cancelled' });
+    return true;
+  }
+
+  private async takenOff(row: EntryExit, { venue, account }: VenueAt): Promise<boolean> {
+    const exitId = ownExitId(row);
+    if (exitId === null) return false;
+    const exit = (await venue.orderByClientId(account, exitId)).value;
+    if (exit?.status !== 'canceled' || exit.filled !== ZERO || exit.trigger?.state === 'triggered') return false;
+    const reason = exit.cancelReason ?? null;
+    if (reason !== null && reason !== 'entry_ended') return false;
+    // An entry that ends takes its exits with it, and not every venue says so on them. Then only a cancel that named the exit counts.
+    // The entry is read after its exit: one read before may have ended since.
+    const entryId = venueClientOrderId(row.venueId, row.entryKey).toLowerCase();
+    const entry = (await venue.orderByClientId(account, entryId)).value;
+    if (reason === null && entry && (restsStill(entry) || entry.status === 'filled')) return true;
+    const names = new Set([exitId, exit.venueOrderId?.toLowerCase()]);
+    const signed = await this.deps.door.signedCancels({ userId: row.userId, account, symbol: row.symbol, since: row.createdAt });
+    return signed.some(({ prepared, lastOutcome }) => {
+      const ids = cancelledIds(prepared);
+      const which = ids.findIndex((id) => names.has(id));
+      if (which < 0) return false;
+      const withEntry = ids.findIndex((id) => id === entryId || id === entry?.venueOrderId?.toLowerCase());
+      if (!lastOutcome?.definite) return reason === null || withEntry >= 0;
+      if (!lastOutcome.accepted) return false;
+      const took = (leg: number) => lastOutcome.legs?.[leg]?.accepted ?? true;
+      return took(which) || (withEntry >= 0 && took(withEntry));
+    });
   }
 
   private async takeBackParts(row: EntryExit, { venue, account }: { venue: UserVenue; account: UserVenueAccount }): Promise<boolean> {
@@ -462,7 +522,8 @@ export class VenueEntryExits {
     return true;
   }
 
-  private async covered(row: EntryExit, practice: boolean): Promise<Covered | 'sending' | 'closing'> {
+  private async covered(row: EntryExit, at: VenueAt, ended = false): Promise<Covered | 'sending' | 'closing' | 'taken_off'> {
+    const practice = at.venue.venue.practice === true;
     const actor = engineActor(row.userId, 'none');
     const stored = await this.deps.door.storedByPrefix(actor, `${partPrefix(row)}:`);
     const numberOf = (key: string) => Number(key.slice(partPrefix(row).length + 1).split(':')[0]);
@@ -475,8 +536,14 @@ export class VenueEntryExits {
       const { intent } = part.prepared;
       if (!part.signature || intent.kind !== 'place_order') continue;
       let outcome = part.lastOutcome;
-      if (!outcome?.definite) {
+      if (ended && !outcome?.definite) {
+        // Nothing of an exit that has ended is sent again: its orders are only read.
+        const order = intent.trigger ? null : (await this.deps.door.orderByKey(actor, intent.clientOrderKey)).order;
+        if (!order) continue;
+        outcome = { definite: true, accepted: true, venueRef: null, order, asOf: this.deps.now() };
+      } else if (!outcome?.definite) {
         const { signature } = part;
+        if (await this.endIfTakenOff(row, at)) return 'taken_off';
         const recovered = await inOrderLane(() => this.deps.door.submit(actor, part.businessKey, signature, { protectionEngine: true }));
         if (!intent.trigger) return 'closing';
         if (!practice || !recovered.outcome.definite) return 'sending';
@@ -546,6 +613,7 @@ export class VenueEntryExits {
     },
   ): Promise<Protected> {
     const { venue, account, entry, due, n, refused } = at;
+    if (await this.endIfTakenOff(row, at)) return 'done';
     const fail = async (why: string) => {
       await this.deps.store.end(row.id, this.deps.now(), { status: 'failed', failure: why });
       return 'done' as const;
@@ -614,6 +682,8 @@ export class VenueEntryExits {
       clientOrderKey: `${partPrefix(row)}:${n}:${formatAmount(through)}`,
       builderFee: null,
     };
+    // Reading and admitting took a while: it may have been cancelled meanwhile.
+    if (await this.endIfTakenOff(row, at)) return 'done';
     let refusal: string;
     try {
       const { actionKey, prepared } = await this.deps.door.prepare(
@@ -648,6 +718,20 @@ export class VenueEntryExits {
   }
 }
 
+function cancelledIds({ intent, venueId }: PreparedVenueAction): string[] {
+  if (intent.kind === 'cancel_orders') return intent.orders.map((o) => o.venueClientOrderId.toLowerCase());
+  return intent.kind === 'cancel_order' ? [venueClientOrderId(venueId, intent.clientOrderKey).toLowerCase()] : [];
+}
+
+const clientKeyBeside = (venueId: string, entryKey: string, kind: EntryExit['kind']) => `${venueClientOrderId(venueId, entryKey)}-${kind}`;
+
+/** The id of the exit that left with this entry and that this row stands for. None: the row was set later and has no order of its own. */
+function ownExitId(row: EntryExit): string | null {
+  const key = exitKeyBesideEntry(row.entryKey, row.kind);
+  if (key === null || row.clientKey !== clientKeyBeside(row.venueId, row.entryKey, row.kind)) return null;
+  return venueClientOrderId(row.venueId, key).toLowerCase();
+}
+
 function waitingExitsOf(prepared: PreparedVenueAction): Omit<EntryExit, 'id' | 'userId' | 'region' | Kept>[] {
   const group = prepared.intent.kind === 'place_orders' ? entryWithExitsOf(prepared.intent.orders) : null;
   if (!group || group.entry.timeInForce === 'IOC') return [];
@@ -658,7 +742,7 @@ function waitingExitsOf(prepared: PreparedVenueAction): Omit<EntryExit, 'id' | '
           {
             venueId: prepared.venueId,
             owner: prepared.account.owner,
-            clientKey: `${venueClientOrderId(prepared.venueId, entryKey)}-${trigger.role}`,
+            clientKey: clientKeyBeside(prepared.venueId, entryKey, trigger.role),
             entryKey,
             symbol,
             kind: trigger.role,

@@ -108,6 +108,7 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
   const sent: PreparedVenueAction[] = [];
   const hidden = new Set<string>();
   const venueSays = { why: true };
+  const stale = new Map<string, Awaited<ReturnType<UserVenue['orderByClientId']>>>();
   const connect = async (): Promise<UserVenue> => {
     const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000, fetch: askDirectly(server) });
     return new Proxy(inner, {
@@ -127,7 +128,7 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
           };
         if (prop === 'orderByClientId')
           return async (...args: Parameters<UserVenue['orderByClientId']>) => {
-            const said = await target.orderByClientId(...args);
+            const said = stale.get(args[1].toLowerCase()) ?? (await target.orderByClientId(...args));
             const read = said.value && !venueSays.why ? { ...said, value: { ...said.value, cancelReason: null } } : said;
             return hidden.has(args[1].toLowerCase()) ? { ...read, value: null } : read;
           };
@@ -235,6 +236,7 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
     sent,
     hidden,
     venueSays,
+    stale,
     base,
     bySession,
     byWallet,
@@ -744,7 +746,7 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
         (['said', 'lost'] as const).flatMap((answer) => [false, true].map((afterPart) => ({ role, answer, afterPart }))),
       ),
     )(
-      '$role taken off alone, answer $answer, after a part filled: $afterPart. Nothing sets it again',
+      '$role taken off alone, answer $answer, after a part filled $afterPart: nothing sets it again',
       async ({ role, answer, afterPart }) => {
         const t = await trader();
         await waiting(t);
@@ -809,6 +811,52 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       await t.pass();
       expect(await stopSizes(t)).toEqual(covered ? [[a('0.4'), false]] : []);
       expect((await t.resting()).filter((o) => o.trigger?.role === 'take_profit').map((o) => o.amount)).toEqual([a('0.4')]);
+    });
+
+    // Catches: a part left with no stop because its entry was cancelled while our engine was setting that stop: the exits that left with
+    // it read as cancelled, and the entry as read before still rests.
+    it('an entry cancelled while the stop of its part is being set, no reason given: the stop is still set', async () => {
+      const t = await trader();
+      t.venueSays.why = false;
+      await waiting(t);
+      await t.approveEngine();
+      await sellInto('0.4');
+      const kept = t.exitStore.setUnprotected.bind(t.exitStore);
+      vi.spyOn(t.exitStore, 'setUnprotected').mockImplementationOnce(async (id, amount) => {
+        await t.send({ kind: 'cancel_order', symbol: ETH, clientOrderKey: `${t.base}:entry` });
+        await kept(id, amount);
+      });
+      await t.pass();
+      expect(await t.orderOf(`${t.base}:entry`)).toMatchObject({ status: 'canceled', filled: a('0.4') });
+      expect(await stopSizes(t)).toEqual([[a('0.4'), false]]);
+      await t.pass();
+      expect((await t.resting()).map((o) => [o.trigger?.role, o.amount]).sort()).toEqual([
+        ['stop_loss', a('0.4')],
+        ['take_profit', a('0.4')],
+      ]);
+    });
+
+    // Catches: a cancel made at the venue itself, which we never signed, read from an entry that was kept from a moment ago: the stop
+    // dropped for good because its entry had ended, or set again though only the stop was taken off.
+    it.each([
+      { leg: 'entry', covered: true },
+      { leg: 'stop_loss', covered: false },
+    ])('the $leg cancelled at the venue itself, no reason given and the entry read late', async ({ leg, covered }) => {
+      const t = await trader();
+      t.venueSays.why = false;
+      await waiting(t);
+      await t.approveEngine();
+      await sellInto('0.4');
+      const entryId = venueClientOrderId(sim.venue.id, `${t.base}:entry`).toLowerCase();
+      t.stale.set(entryId, await sim.orderByClientId(t.account, entryId));
+      applyUnsigned(sim, t.account, { kind: 'cancel_order', symbol: ETH, clientOrderKey: `${t.base}:${leg}` });
+      await t.pass();
+      expect(await stopSizes(t)).toEqual([]);
+      expect((await t.exitStore.waiting()).map((row) => row.kind)).toContain('stop_loss');
+      t.stale.clear();
+      await t.pass();
+      expect(await stopSizes(t)).toEqual(covered ? [[a('0.4'), false]] : []);
+      expect([...t.exitStore.rows.values()].find((row) => row.kind === 'stop_loss')?.status).toBe(covered ? 'waiting' : 'cancelled');
     });
 
     // Catches: a changed price silently dropping the exits the trader reviewed: the venue does not say whether a change keeps them.

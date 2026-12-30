@@ -699,6 +699,16 @@ async function read(entry: Entry, signal: AbortSignal) {
       entry.startedFromKept = false;
       arm(entry);
       if (wasSilent) answeredAgain();
+      if (entry.live?.read.refreshMs !== undefined && overtook?.ch === 'marks') {
+        // Merge against the actual HTTP timestamp, before sharing can reuse a listing with an older stamp.
+        // A subscriber must never see the cached price between the refresh and the newer live mark.
+        const merged = entry.live.read.apply(reconciled.data, overtook);
+        if (merged !== undefined) {
+          entry.live.up = true;
+          entry.live.heardAt = now;
+        }
+        return publish(entry, merged ?? reconciled.data, null);
+      }
       publish(entry, reconciled.data, null);
       if (entry.live && overtook) {
         if (entry.live.read.refreshMs === undefined) entry.live.sinceRead = null;
@@ -806,7 +816,13 @@ function takeLive(entry: Entry, live: NonNullable<Entry['live']>, update: LiveUp
     // Never let an older cached replay replace a newer kept or live book (same browser clock: goodAt vs update.at).
     if (entry.goodAt !== null && (entry.startedFromKept ? update.at <= entry.goodAt : update.at < entry.goodAt)) return;
   }
-  const next = live.read.apply(newest, update);
+  // When only the timestamp changed, publish kept the same object. A delayed mark must still
+  // compete with the new timestamp. An unpainted update already carries its own time.
+  const base =
+    update.ch === 'marks' && newest === entry.snapshot.data && entry.asOf !== null && plain(newest) && newest.asOf !== entry.asOf
+      ? { ...newest, asOf: entry.asOf }
+      : newest;
+  const next = live.read.apply(base, update);
   if (next === undefined) return;
   const at = seeded ? Math.min(update.at, now) : now;
   live.up = true;

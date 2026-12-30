@@ -202,6 +202,7 @@ const refusals: Refusals = Object.freeze({
   'quant.signal_account_in_use': 'CONFLICT',
   /** The lab gave a cost of this test as lower than anybody really pays, so it promises what no trade can keep. */
   'quant.test_without_real_costs': 'CONFLICT',
+  'quant.test_without_trades': 'CONFLICT',
   /** They never named the candle or the size, and the test filled it in. Ask them, and say in `named` that they chose. */
   'quant.test_not_named': 'CONFLICT',
   /** The run is on another market, candle or stop than the test it says it takes over. */
