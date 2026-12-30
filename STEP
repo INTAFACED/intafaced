@@ -1,6 +1,2 @@
-await page.locator('[role=status] button, button[aria-label=Close], button[aria-label=Dismiss]').first().click().catch(()=>{});
-await page.mouse.move(1350,89); await page.waitForTimeout(800); await t.snap('h-bookhover');
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&(()=>{const r=b.getBoundingClientRect(); return r.y<110&&r.y>75})()).map(b=>(b.getAttribute('aria-label')||b.innerText||b.title).replace(/\n/g,' ')+'@'+Math.round(b.getBoundingClientRect().x)).join(' | ')));
-await page.getByRole('button',{name:/ZEC, change market or group/}).first().click(); await page.waitForTimeout(800); await t.snap('h-chip');
-print((await page.locator('[role=dialog]:visible,[role=menu]:visible').allInnerTexts()).join(' // ').replace(/\n+/g,' | ').slice(0,500));
-await page.keyboard.press('Escape');
+for (const n of ['BTC box','ZEC 15m box','Order book box']) { await page.getByRole('button',{name:n,exact:true}).first().click({timeout:5000}).catch(e=>print(e.message.slice(0,80))); await page.waitForTimeout(700); await t.snap('m-'+n.split(' ')[0]);
+print(n,'=>',(await page.locator('[role=dialog]:visible,[role=menu]:visible').allInnerTexts()).join(' // ').replace(/\n+/g,' | ').slice(0,300)); await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
