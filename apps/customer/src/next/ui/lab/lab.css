@@ -355,6 +355,37 @@
     }
   }
 }
+/* Ideas near theirs. What was changed stands under each one, because none is what they said. */
+:is(.glass, .ph) .lab-near {
+  margin-top: 6px;
+  & h3 {
+    padding-bottom: 6px;
+  }
+  & button {
+    display: grid;
+    gap: 3px;
+    width: 100%;
+    padding: 9px 8px;
+    border-top: 1px solid var(--hair);
+    text-align: start;
+    text-wrap: pretty;
+    line-height: 18px;
+    color: var(--w1);
+    & b {
+      font-weight: 600;
+    }
+    &:hover,
+    &:focus-visible {
+      background: rgba(var(--t3), 0.07);
+    }
+  }
+  & small {
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--w3);
+    max-width: 96ch;
+  }
+}
 :is(.glass, .ph) .lab-back {
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   column-gap: 48px;
