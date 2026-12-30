@@ -1,7 +1,4 @@
-const press = (n) => page.getByRole('button',{name:n,exact:true}).or(page.getByRole('tab',{name:n,exact:true})).or(page.getByRole('radio',{name:n,exact:true})).last().click({timeout:5000});
-await press('To an address'); await page.waitForTimeout(700); await press('Every week'); await page.waitForTimeout(500);
-await page.getByRole('textbox',{name:/They get/}).last().fill('5',{timeout:5000});
-const inputs = await page.evaluate(()=>[...document.querySelectorAll('input,textarea')].filter(e=>e.offsetWidth).map(e=>(e.closest('label')?.innerText||e.getAttribute('aria-label')||'').replace(/\n/g,' ')+'|'+e.placeholder)); print(inputs);
-const addr = page.getByRole('textbox',{name:/^(To|Address)/}).last(); await addr.fill('0x000000000000000000000000000000000000dEaD',{timeout:5000}); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'New address'}).click({timeout:5000}); await page.waitForTimeout(700);
+await page.getByRole('textbox',{name:'To'}).last().fill('0x000000000000000000000000000000000000dEaD',{timeout:5000}); await page.getByRole('textbox',{name:'Amount $'}).last().fill('5'); await page.waitForTimeout(1500);
 await t.snap('pay-2');
-const x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print(x.slice(x.indexOf('To an address')).slice(0,700));
+const d=page.getByRole('dialog').last(); print((await d.innerText()).replace(/\n+/g,' / ').slice(0,900));
