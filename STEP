@@ -30,7 +30,7 @@ const panel = async (x) => {
   return { begin: b, told: async () => (await x.page.locator('.y-done, .y-wrong').allTextContents()).join(' | '), back: x.page.getByRole('button', { name: /^Bring back/ }) };
 };
 const words = async (x) => (await kit.squash(x.page.locator('.m-form').first())).replace(/0x[0-9a-fA-F…]{4,}/g, '0x[hidden]').slice(0, 400);
-// Nothing held: the first browser only has a slow line, 300 ms each way of waiting, and both people's presses overlap
+// Nothing held, a slow line of 300 ms in the first browser. The second person's press falls just after the last look at the account.
 const cdp = await p.page.context().newCDPSession(p.page);
 await cdp.send('Network.enable');
 const line = (latency) => cdp.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 });
@@ -38,20 +38,17 @@ const s0 = await look('before');
 const s = await panel(q);
 await line(300);
 const r = await review(p, 40);
-const ev = []; let armed = false, pressed = null;
-const onReq = (x) => { if (/sendtx$/.test(x.url())) ev.push(['wallet asked', Date.now()]); };
-const onRes = (x) => { const u = decodeURIComponent(x.url()); if (/sendtx$/.test(u)) ev.push(['wallet answered', Date.now()]); else if (armed && /deposits/.test(u)) ev.push(['account read answered', Date.now()]); };
+const ev = []; let pressed = null, looked = false;
+const onReq = (x) => { const u = decodeURIComponent(x.url()), b = x.postData() ?? ''; const n = /sendtx$/.test(u) ? 'wallet asked' : /eth_getTransactionCount/.test(u + b) ? 'nonce asked' : null; if (!n) return; ev.push([n, Date.now()]); if (n === 'nonce asked' && looked && !pressed) { ev.push(['second pressed', Date.now()]); pressed = s.begin.click(); } };
+const onRes = (x) => { const u = decodeURIComponent(x.url()); if (/sendtx$/.test(u)) ev.push(['wallet answered', Date.now()]); else if (/deposits/.test(u)) { looked = true; ev.push(['account read answered', Date.now()]); } };
 p.page.on('request', onReq); p.page.on('response', onRes);
-armed = true;
-const holding = r.hold();
-// the second person presses 1.2 s after the first one began to hold: the moment the button is full
-await kit.wait(1250);
-const press = Date.now(); await s.begin.click(); ev.push(['second pressed', press]);
-await holding;
+await r.hold();
+await until('the second press', async () => pressed !== null, 10); await pressed;
 await until('an answer in the second browser', async () => await s.told(), 15); ev.push(['second told', Date.now()]);
 print('second browser says:', await s.told());
-await until('the first is through', async () => ev.some(([n]) => n === 'wallet answered') || /changed|nothing left/i.test(await words(p)), 15);
-await until('credited', async () => { const v = await ask('/practice-runs'); return [v.now, ...v.kept].some((k) => { const o = [s0.now, ...s0.kept].find((y) => y.run === k.run); return o ? k.worth !== o.worth : Number(k.worth) !== 10000; }); }, 20);
-await look('after');
-print('ms from the second press', ev.map(([n, t]) => `${n} ${t - press}`)); print('first browser says:', await words(p));
+await until('credited or refused', async () => { const v = await ask('/practice-runs'); return [v.now, ...v.kept].some((k) => { const o = [s0.now, ...s0.kept].find((y) => y.run === k.run); return o ? k.worth !== o.worth : Number(k.worth) !== 10000; }) || /changed|Nothing left/.test(await words(p)); }, 25);
+await kit.wait(1000); await look('after');
+const t0 = ev.find(([n]) => n === 'second pressed')?.[1] ?? 0; print('ms from the second press', ev.map(([n, t]) => `${n} ${t - t0}`)); print('first browser says:', await words(p));
 await line(0); p.page.off('request', onReq); p.page.off('response', onRes); await cdp.detach();
+await p.go('/money/activity'); await q.go('/money/activity');
+for (const [who, x] of [['first', p], ['second', q]]) { print(who, 'activity:', (await kit.squash(x.page.locator('body'))).replace(/0x[0-9a-fA-F…]{4,}/g, '0x[hidden]').slice(200, 900)); await x.snap('activity-' + who); }
