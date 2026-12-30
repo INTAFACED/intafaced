@@ -18,43 +18,88 @@ export const readLink = (text: string | null): CameLink | null => {
 };
 export const linkUrl = (origin: string, code: string, secret: string): string => `${origin}/money${MARK}${code}.${secret}`;
 
-const listeners = new Set<() => void>();
-let shown: CameLink | null = null;
-function keep(next: CameLink | null): void {
-  shown = next;
+/** Who is signed in. Null: nobody is. Undefined: nobody has said yet. */
+export type Whose = Store<string | null | undefined>;
+/** `by`: who had it open while signed in. From then on it is theirs, and it leaves this browser with them. */
+interface Held extends CameLink {
+  readonly by: string | null;
+}
+const listeners = new Set<() => void>(),
+  tellAll = (): void => listeners.forEach((tell) => tell());
+let held: Held | null = null,
+  whose: Whose = { read: () => undefined, watch: () => () => undefined };
+function keep(next: Held | null): void {
+  held = next;
   try {
     if (next === null) sessionStorage.removeItem(KEPT);
-    else sessionStorage.setItem(KEPT, `${next.code}.${next.secret}`);
+    else sessionStorage.setItem(KEPT, `${next.code}.${next.secret}${next.by === null ? '' : ` ${next.by}`}`);
   } catch {
     // A browser that keeps nothing still shows the link in this page.
   }
-  for (const tell of listeners) tell();
+}
+function wasKept(): Held | null {
+  try {
+    const [link = null, by] = sessionStorage.getItem(KEPT)?.split(' ') ?? [],
+      one = readLink(link);
+    return one && { ...one, by: by ?? null };
+  } catch {
+    return null;
+  }
+}
+/** The keys of links that were made here, of everybody but `who`: whoever has such a key can collect that money. */
+function sweep(who: string | null): void {
+  try {
+    for (const key of Object.keys(localStorage))
+      if (/^intafaced\.next\..+\.pay-links$/.test(key) && key !== `intafaced.next.${who}.pay-links`) localStorage.removeItem(key);
+  } catch {
+    // Nothing is kept here at all.
+  }
+}
+function settle(): void {
+  const who = whose.read();
+  if (who === undefined) return;
+  sweep(who);
+  if (held && held.by === null && who !== null) keep({ ...held, by: who });
+  else if (held && held.by !== who) keep(null);
 }
 function catchIt(): boolean {
   if (!location.hash.startsWith(MARK)) return false;
-  const text = location.hash.slice(MARK.length);
+  const link = readLink(location.hash.slice(MARK.length));
   history.replaceState(history.state, '', location.pathname + location.search);
-  keep(readLink(text));
+  keep(link && { ...link, by: null });
   return true;
 }
-/** Runs before the first screen is drawn. */
-export function watchPayLinks(): void {
-  window.addEventListener('hashchange', catchIt);
-  if (catchIt()) return;
-  try {
-    shown = readLink(sessionStorage.getItem(KEPT));
-  } catch {
-    shown = null;
-  }
+/** Runs before the first screen is drawn. Whoever holds a link may collect it, so one that is opened signed out waits for whoever signs in. */
+export function watchPayLinks(who: Whose): () => void {
+  const look = (): void => {
+      settle();
+      tellAll();
+    },
+    came = (): void => {
+      if (catchIt()) look();
+    };
+  whose = who;
+  if (!catchIt()) held = wasKept();
+  settle();
+  window.addEventListener('hashchange', came);
+  const off = who.watch(look);
+  return () => {
+    window.removeEventListener('hashchange', came);
+    off();
+  };
 }
 export const cameLink: Store<CameLink | null> = {
-  read: () => shown,
+  // Asked before `settle` has heard of a change, it already is nobody else's.
+  read: () => (held && (held.by === null || held.by === whose.read()) ? held : null),
   watch(tell) {
     listeners.add(tell);
     return () => void listeners.delete(tell);
   },
 };
-export const forgetLink = (): void => keep(null);
+export const forgetLink = (): void => {
+  keep(null);
+  tellAll();
+};
 
 /** A new secret, and the address that says who may collect. */
 export async function makeSecret(): Promise<{ secret: `0x${string}`; address: string }> {
