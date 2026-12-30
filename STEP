@@ -3,16 +3,11 @@ const state = () => pg.evaluate(() => {
   const shown = (s) => [...document.querySelectorAll(s)].map((e) => getComputedStyle(e).display !== 'none');
   return { projecting: !!document.querySelector('.home[data-projecting]'), pin: shown('.ph .pin'), feed: shown('.ph .feed'), ftB: !!document.querySelector('.ft-scale b'), wide: document.documentElement.scrollWidth > innerWidth };
 });
-await pg.waitForTimeout(2000); print('home', await state()); await p.snap('home');
-for (const tab of ['Markets', 'Money', 'Activity', 'Home']) {
-  const a = pg.getByRole('tab', { name: tab }).or(pg.getByRole('button', { name: tab, exact: true })).filter({ visible: true }).first();
-  await a.tap(); await pg.waitForTimeout(1500); print(tab, pg.url().replace(/^https?:\/\/[^/]+/, ''), (await pg.locator('.ph').first().innerText()).replace(/\s+/g, ' ').slice(0, 160)); await p.snap(tab);
-}
-const box = pg.getByRole('combobox', { name: 'Search or say what to do' }).or(pg.getByRole('button', { name: /Search/ })).filter({ visible: true }).first();
-await box.tap(); await pg.waitForTimeout(800);
-const c = pg.getByRole('combobox').filter({ visible: true }).first(); await c.fill('what if bitcoin falls 5%'); await pg.waitForTimeout(1500);
-await p.snap('asked');
-await c.press('Enter'); await pg.waitForTimeout(1500);
-print('projected', await state()); await p.snap('projected');
+const tab = pg.getByRole('button', { name: /^Home/ }).or(pg.getByRole('tab', { name: /^Home/ })).filter({ visible: true }).last();
+if (await tab.count()) await tab.tap(); await pg.waitForTimeout(1500); print('home again', await state(), pg.url().replace(/^https?:\/\/[^/]+/, ''));
+const c = pg.getByRole('combobox').filter({ visible: true }).first(); await c.tap(); await pg.waitForTimeout(600);
+const c2 = pg.getByRole('combobox').filter({ visible: true }).first(); await c2.fill('what if bitcoin falls 5%'); await pg.waitForTimeout(1500);
+await c2.press('Enter'); await pg.waitForTimeout(1800);
+print('projected', await state(), (await pg.locator('.ph').first().innerText()).replace(/\s+/g, ' ').slice(0, 200)); await p.snap('projected');
 const back = pg.getByRole('button', { name: 'Back to now' }).filter({ visible: true }).first();
-if (await back.count()) { await back.tap(); await pg.waitForTimeout(1200); print('back', await state()); await p.snap('back'); } else print('no Back to now');
+if (await back.count()) { await back.tap(); await pg.waitForTimeout(1500); print('back', await state()); await p.snap('back'); } else print('no Back to now', await pg.getByRole('button').filter({ visible: true }).allInnerTexts());
