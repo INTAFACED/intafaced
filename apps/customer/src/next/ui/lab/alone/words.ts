@@ -535,10 +535,22 @@ export function headOf(now: AloneNow, runs: readonly AloneRun[] = []): string {
  */
 export const mayStop = (now: AloneNow): boolean =>
   now.acts.some((one) => one.wallet === null && one.state !== 'closing') || (!now.tradesNothing && now.unread.length > 0);
-/** All that is left of ours is stopped, with an order still under way. Null: more than that. `closes`: whatever it opens is closed at once. */
-export function onlyLeaving(now: AloneNow, runs: readonly AloneRun[]): { readonly closes: boolean } | null {
+/**
+ * All that is left of ours is stopped, with an order still under way. Null: more than that. `says` is true of every one of them: only an idea closes
+ * what it opened, a repeated buy or a plan doesn't. `closes`: one more press can close something.
+ */
+export function onlyLeaving(now: AloneNow, runs: readonly AloneRun[]): { readonly says: string; readonly closes: boolean } | null {
   const left = now.acts.filter((one) => one.wallet === null && one.state !== 'closing');
   if (!left.length || now.unread.length || left.some((one) => one.state !== 'leaving')) return null;
-  return { closes: left.every((one) => runs.find((r) => r.id === one.id)?.closing === true) };
+  const ideas = left.map((one) => (one.kind === 'strategy' ? runs.find((r) => r.id === one.id) : undefined)),
+    all = (closing: boolean): boolean => ideas.every((one) => one?.closing === closing);
+  return {
+    says: all(true)
+      ? 'That order left before it was stopped. Whatever it still opens is closed at once.'
+      : all(false)
+        ? 'That order left before it was stopped, so it may still open something, and that would stay open. One press closes it too.'
+        : 'That order left before it was stopped, so it may still go through.',
+    closes: left.some((one) => one.kind === 'strategy'),
+  };
 }
 export const madeZero = (of: Dec): boolean => isZero(round(of, 2, 'half-up'));

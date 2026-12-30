@@ -783,9 +783,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
                 : now.unread.length
                   ? 'Something of yours may still trade where nothing could be read. We keep asking.'
                   : leaving
-                    ? leaving.closes
-                      ? 'That order left before you pressed. Whatever it still opens is closed at once.'
-                      : 'That order left before you pressed, so it may still open something. You kept what is open. One press closes that too.'
+                    ? leaving.says
                     : may
                       ? 'One press stops all that we can stop. It ends for good and doesn’t come back by itself.'
                       : now.wallets.length
@@ -793,7 +791,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
                         : 'It opens nothing any more. This page says so as soon as the last of it is closed.'}
         </p>
         {may ? (
-          stops(holds || leaving !== null, holds && !leaving)
+          stops(holds || leaving?.closes === true, holds && !leaving)
         ) : kept.length ? (
           <p className="picks">
             <button type="button" className="press" disabled={alone.busy !== null} aria-busy={busy} onClick={() => stopAll(true)}>
