@@ -1,1 +1,6 @@
-await d_close?.();
+const t2 = await home('phone');
+await t2.page.waitForTimeout(3000);
+await t2.snap('phone-home');
+const x = await t2.page.locator('body').innerText();
+print(x.slice(0,1200));
+print(await t2.page.getByRole('button').allInnerTexts().then(a=>a.filter(s=>/idea|test|lab/i.test(s))));
