@@ -1,7 +1,8 @@
-globalThis.form = async (tab, who, amount, note) => {
-  await page.reload(); await page.waitForTimeout(8000);
-  await page.getByRole('button',{name:'People',exact:true}).or(page.getByRole('tab',{name:'People'})).first().click();
-  await page.waitForTimeout(1500);
+globalThis.form = async (tab) => {
+  await page.getByRole('button',{name:/^Back/}).first().click({timeout:4000}).catch(()=>{});
+  await t.go('/money'); await page.waitForTimeout(3000);
+  await page.getByRole('button',{name:'Pay somebody'}).first().click();
+  await page.waitForTimeout(2500);
   if (tab!=='Pay') await page.getByRole('button',{name:tab,exact:true}).or(page.getByRole('tab',{name:tab,exact:true})).last().click();
   await page.waitForTimeout(1500);
 };
@@ -9,8 +10,9 @@ await form('Pay');
 await page.getByRole('textbox',{name:/^To/}).first().fill(globalThis.bh);
 await page.getByRole('textbox',{name:/They get|Amount/}).first().fill('12.34').catch(e=>print('amt',kit.why(e)));
 await page.waitForTimeout(1500);
-await page.getByRole('button',{name:new RegExp(globalThis.bh)}).last().click().catch(e=>print('pick',kit.why(e)));
+await t.snap('a-again-form');
+await page.getByRole('button',{name:new RegExp(globalThis.bh)}).last().click({timeout:5000}).catch(e=>print('pick',kit.why(e)));
 await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Review/}).click().catch(e=>print('rev',kit.why(e)));
+await page.getByRole('button',{name:/^Review/}).click({timeout:5000}).catch(e=>print('rev',kit.why(e)));
 await page.waitForTimeout(5000);
 await t.snap('a-again');
