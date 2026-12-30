@@ -86,6 +86,8 @@ export interface FiguresRead {
 export type Admitted =
   | { readonly is: 'admitted'; readonly order: SignalOrder }
   | { readonly is: 'existing'; readonly order: SignalOrder }
+  /** Something newer came in after its signal, so what it wants is not what is wanted any more. */
+  | { readonly is: 'overtaken' }
   /** Something was let through, or a limit changed, since the figures were read. They are read again. */
   | { readonly is: 'stale' }
   | { readonly is: 'not_running' }
@@ -202,6 +204,16 @@ const SCALE = parseAmount('1');
 const notionalOf = ({ size, price }: Pick<SignalOrder, 'size' | 'price'>): Amount => (size * price + SCALE - 1n) / SCALE;
 
 type Db = Sql | TransactionSql;
+
+/** Every order of a run is named after the run, the candle and the step, so whoever comes to the same step finds the same order. */
+export const signalOrderKey = (runId: string, candle: Date, step: 'open' | 'close'): string =>
+  `algo:order:${runId}:${candle.getTime()}:${step}`;
+/** Of a signal `s`: the name of the order that opens for it, as `signalOrderKey` says it. */
+const entryOf = (db: Db) => db`'algo:order:' || s.run_id || ':' || (extract(epoch FROM s.candle) * 1000)::bigint || ':open'`;
+/** Of a signal `s`: something newer was heard, or a way out came in after it or at the same moment, though it is about an earlier time. */
+const hasNewer = (db: Db) => db`EXISTS (
+  SELECT 1 FROM trade.quant_run_signals f WHERE f.user_id = s.user_id AND f.run_id = s.run_id
+    AND (f.candle > s.candle OR (f.target = 'flat' AND f.candle < s.candle AND f.received_at >= s.received_at)))`;
 
 export const startOf = (runId: string): string => `start:${runId}`;
 
@@ -320,6 +332,7 @@ export class SignalStore {
       await tx`
         UPDATE trade.quant_live_run_orders SET state = 'refused', settled_at = ${stop.at}
         WHERE user_id = ${userId} AND run_id = ${runId} AND state = 'admitted' AND NOT reduce_only`;
+      await this.answerSignals({ userId, runId }, { at: stop.at, isOver: true }, tx);
       return true;
     });
   }
@@ -428,13 +441,17 @@ export class SignalStore {
       mayBeOld = false,
     }: Pick<RunSignal, 'candle' | 'target'> & { readonly held?: Target | null; readonly mayBeOld?: boolean },
     now: Date,
-  ): Promise<'new' | 'same' | 'different' | 'overtaken'> {
+  ): Promise<'new' | 'same' | 'different' | 'overtaken' | 'over'> {
     const stays = held === target;
     return this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.signal_run:signals:${userId}:${runId}`}, 0))`;
       const [there] = await tx<{ target: string }[]>`
         SELECT target FROM trade.quant_run_signals WHERE user_id = ${userId} AND run_id = ${runId} AND candle = ${candle}`;
       if (there) return there.target === target ? 'same' : 'different';
+      // Shared with `stop`: a run that ends in this moment takes no more, or it ends with this one answered.
+      const [run] = await tx<{ state: string }[]>`
+        SELECT state FROM trade.quant_live_runs WHERE user_id = ${userId} AND run_id = ${runId} FOR SHARE`;
+      if (run?.state === 'stopped' || run?.state === 'abandoned') return 'over';
       const [last] = await tx<{ candle: Date | null; received_at: Date | null }[]>`
         SELECT max(candle) AS candle, max(received_at) AS received_at FROM trade.quant_run_signals WHERE user_id = ${userId} AND run_id = ${runId}`;
       if (mayBeOld && target !== 'flat' && last?.candle && last.candle > candle) return 'overtaken';
@@ -472,6 +489,32 @@ export class SignalStore {
       ORDER BY s.target = 'flat' DESC, s.candle LIMIT 1`;
     const [next] = NextSignalRow.array().parse(rows);
     return next ? { ...signalOf(next), isOvertaken: next.is_overtaken } : null;
+  }
+
+  /**
+   * Says what became of every signal that nothing will be done for any more: what is older than another one, and all of them once the run is over.
+   * One whose order has no end yet waits for that.
+   */
+  async answerSignals(
+    { userId, runId }: RunKey,
+    { at, isOver }: { readonly at: Date; readonly isOver: boolean },
+    db: Db = this.sql,
+  ): Promise<void> {
+    await db`
+      UPDATE trade.quant_run_signals t SET acted_at = ${at}, outcome = became.outcome
+      FROM (
+        SELECT s.candle, o.seq IS NOT NULL AND o.settled_at IS NULL AS is_open, CASE
+          WHEN o.state = 'accepted' THEN 'opened'
+          WHEN o.state = 'refused' THEN 'not opened: its order was taken back or refused'
+          WHEN ${isOver} THEN CASE WHEN s.target = 'flat' THEN 'the run was over' ELSE 'not opened: the run was over' END
+          ELSE 'not opened: something newer came in after it' END AS outcome
+        FROM trade.quant_run_signals s
+        LEFT JOIN trade.quant_live_run_orders o ON o.user_id = s.user_id AND o.run_id = s.run_id AND o.action_key = ${entryOf(db)}
+        WHERE s.user_id = ${userId} AND s.run_id = ${runId} AND s.acted_at IS NULL
+          AND (${isOver} OR (s.target <> 'flat' AND s.candle < (
+            SELECT max(candle) FROM trade.quant_run_signals WHERE user_id = ${userId} AND run_id = ${runId})))
+      ) became
+      WHERE t.user_id = ${userId} AND t.run_id = ${runId} AND t.candle = became.candle AND NOT became.is_open AND t.acted_at IS NULL`;
   }
 
   async signals({ userId, runId }: RunKey, most: number): Promise<readonly RunSignal[]> {
@@ -562,9 +605,13 @@ export class SignalStore {
   /**
    * One step: whatever is reserved is counted, the order is judged on it, and its own part is reserved, all while the person's row is held. The
    * figures come from the exchange, so they are read before it. They count only while nothing was let through for this person since.
+   *
+   * What the person does by hand in the same moment is not reserved here: a trade by hand is their own word, one second later it is allowed all the
+   * same, and it counts from the next look on.
    */
   async admitOpening(order: NewOrder, person: PersonKey, read: FiguresRead): Promise<Admitted> {
     const judged = async (tx: TransactionSql, { revision, reached_at }: z.infer<typeof PersonRow>): Promise<Admitted | null> => {
+      if (await this.isOvertaken(tx, order)) return { is: 'overtaken' };
       const now = read.now();
       if (revision !== read.revision || now.getTime() - read.at.getTime() > FIGURES_LAST_MS) return { is: 'stale' };
       if ((await this.limitsIn(tx, order, now))?.version !== read.limitsVersion) return { is: 'stale' };
@@ -681,12 +728,24 @@ export class SignalStore {
       WHERE p.user_id = r.user_id AND p.venue_id = r.venue_id AND p.owner = r.owner`;
   }
 
-  /** The last word before an order is sent. False: it was called off, or its run trades no more, and it must not leave. A close still may. */
+  private async isOvertaken(db: Db, { userId, runId, actionKey }: Pick<SignalOrder, 'userId' | 'runId' | 'actionKey'>): Promise<boolean> {
+    const rows = await db`
+      SELECT s.candle FROM trade.quant_run_signals s
+      WHERE s.user_id = ${userId} AND s.run_id = ${runId} AND ${entryOf(db)} = ${actionKey} AND ${hasNewer(db)}`;
+    return rows.length > 0;
+  }
+
+  /**
+   * The last word before an order is sent. False: it was called off, its run trades no more, or something newer came in after its signal, and it must
+   * not leave. A close still may.
+   */
   async mayLeave({ userId, runId, seq }: OrderKey): Promise<boolean> {
     const leaves = await this.sql`
       UPDATE trade.quant_live_run_orders o SET state = 'unknown'
       WHERE o.user_id = ${userId} AND o.run_id = ${runId} AND o.seq = ${seq} AND o.state = 'admitted' AND (o.reduce_only OR EXISTS (
-        SELECT 1 FROM trade.quant_live_runs r WHERE r.user_id = o.user_id AND r.run_id = o.run_id AND r.state IN ('running', 'unknown')))
+        SELECT 1 FROM trade.quant_live_runs r WHERE r.user_id = o.user_id AND r.run_id = o.run_id AND r.state IN ('running', 'unknown'))
+        AND NOT EXISTS (SELECT 1 FROM trade.quant_run_signals s
+          WHERE s.user_id = o.user_id AND s.run_id = o.run_id AND ${entryOf(this.sql)} = o.action_key AND ${hasNewer(this.sql)}))
       RETURNING o.seq`;
     return leaves.length > 0;
   }
