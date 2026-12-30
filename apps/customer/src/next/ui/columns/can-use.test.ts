@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import type { Account } from '../../plug.ts';
+import type { Account, Holding, Plug } from '../../plug.ts';
 import { buysWith } from '../../base/free-in.ts';
-import { youCanUse } from './can.ts';
+import { staysInWallet, youCanUse } from './can.ts';
 
 const account = (free: string | null) => ({ equity: '100', free }) as Account;
 
@@ -16,4 +16,26 @@ test('what somebody can use is an amount only where it is known', () => {
 test('what somebody can use is never a cent more than there is', () => {
   expect(youCanUse(account('1308.849325'), '1308.849325')).toBe('You can use $1,308.84');
   expect(youCanUse(account('0.009'), '0.009')).toBe('You can use $0.00');
+});
+
+// Catches: "Your ETH lies in your own wallet. It can't be sold from here" beside a ticket that sells ETH from the wallet for orders (beta, 31 Dec 2026).
+test('says which part of a coin can’t be sold, and where the same coin can', () => {
+  const known = (value: unknown) => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
+  const lies = (...where: Holding['where'][]) => where.map((one) => ({ asset: 'ETH', where: one, amount: '2' }) as Holding);
+  const plug = (have: string, more: object = {}) =>
+    ({
+      money: { places: known([{ where: 'wallet', on: ['Base Sepolia'] }]) },
+      fromWallet: { here: known(true), now: known({ wallet: 'ready', coins: ['ETH'], have: { ETH: have }, network: 'our own network' }) },
+      ...more,
+    }) as unknown as Plug;
+  const eth = { symbol: 'ETH', own: 'ETH-USDC' };
+  const words = 'Your ETH on Base Sepolia can’t be sold from here. ETH in trading or on our own network can.';
+  expect(staysInWallet(plug('2'), eth, lies('wallet', 'orders'))).toBe(words);
+  expect(staysInWallet(plug('0'), eth, lies('wallet'))).toBe(words);
+  // the wallet that trades it is the one that is counted
+  expect(staysInWallet(plug('2'), eth, lies('wallet'))).toBeNull();
+  expect(staysInWallet(plug('2'), eth, lies('orders', 'trading'))).toBeNull();
+  expect(staysInWallet(plug('2', { fromWallet: undefined }), { symbol: 'ETH', own: null }, lies('wallet'))).toBe(
+    'Your ETH on Base Sepolia can’t be sold from here.',
+  );
 });

@@ -15,7 +15,7 @@ import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, perObject, reached, type Answer, type Get, type Store } from '../store';
 import { createBehind, SOON_MS, WAIT_MS } from './behind';
 import { behindOf, written } from './cents';
-import { boughtOf, dayOf, soldInADay } from './coins';
+import { AS_NOW, boughtOf, dayOf, soldInADay, unexplained } from './coins';
 import { copyStands } from './copied';
 import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
 import { coinsReadAt, landedIn, listed, passages } from './lists';
@@ -393,6 +393,7 @@ const standing = createStands();
 export const have: Live<Have> = live(account.whose, (get) => standing(account.whose(get), seenNow(get)));
 const part = <T>(pick: (all: Have) => T): Live<T> => live(account.whose, (get) => map(asAnswer(get(have)), pick));
 
+const DAY = 86_400_000;
 const CENT = dec('0.01')!;
 const isBehind = createBehind(CENT);
 let waiting: { readonly whose: string; readonly since: Time } | null = null;
@@ -432,11 +433,25 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
   return map(there, (all) => {
     const rows = written(all).holdings;
     const whole = has(lists) && lists.value.gaps.length === 0 && !waits ? lists.value.moved : null;
+    const now = Date.now();
+    /** Since when all of it lies there is told by a list, or that it was there a day ago. A coin that came a minute ago made nothing in its day. */
+    const isTold = ({ where, asset }: Holding): boolean => {
+      if (isDollar(asset) || !has(lists) || (where !== 'wallet' && !AS_NOW.has(where))) return true;
+      if ((unexplained(where, all.holdings, lists.value.moved).get(asset) ?? ZERO) === ZERO) return true;
+      return (
+        where === 'wallet' &&
+        lists.value.passages.every(({ from, coins }) => from !== null && from <= now - DAY && (!coins || coins.includes(asset)))
+      );
+    };
     return rows.map((one) => {
       if (whole === null) return { ...one, day: null };
       const bought = boughtOf(one, whole);
-      const now = Date.now();
-      return { ...one, day: dayOf(one, whole, now), ...(soldInADay(one, whole, now) ? { sold: true } : {}), ...(bought ? { bought } : {}) };
+      return {
+        ...one,
+        day: isTold(one) ? dayOf(one, whole, now) : null,
+        ...(soldInADay(one, whole, now) ? { sold: true } : {}),
+        ...(bought ? { bought } : {}),
+      };
     });
   });
 });
