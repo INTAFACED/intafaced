@@ -8,10 +8,12 @@ const open = async (side, way) => {
   await page.getByText('From my wallet', {exact:true}).last().click(); await page.waitForTimeout(4000);
   if (way) { await page.getByText(way, {exact:true}).last().click(); await page.waitForTimeout(2000); }
 };
-await dlg().locator('input:visible').last().fill('60'); await page.waitForTimeout(7000);
+await open('Buy', 'At a price');
+const inputs = dlg().locator('input:visible'); const n = await inputs.count(); await inputs.nth(n-2).fill('70');
+await page.getByText('−3%', {exact:true}).last().click(); await page.waitForTimeout(5000);
 await page.getByRole('button', { name: /^Review/ }).last().click(); await page.waitForTimeout(12000);
-await t.snap('p-swap-review');
-print(await said(1100, 'Buy ETH for $60'));
-await hold(); await page.waitForTimeout(25000);
-await t.snap('p-swap-sent');
-print('--- SENT ' + await said(600, 'Buy ETH for $60'));
+await t.snap('p-limit-review');
+print(await said(800, 'Buy ETH for $70'));
+await hold(); await page.waitForTimeout(18000);
+await t.snap('p-limit-sent');
+print('--- SENT ' + await said(500, 'Buy ETH for $70'));
