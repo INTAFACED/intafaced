@@ -1,9 +1,9 @@
 /** What the house says about its prices: one thing, true and the same in every room. */
 import { clockTime, dayDate, dayIn } from './shared.ts';
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import type { Known, Live, Plug, Time } from '../plug.ts';
 import { still } from './known.ts';
-import { usePart } from './use-live.ts';
+import { usePart, whileSeen } from './use-live.ts';
 
 /** What they are called while they come in: `word` in the line at the foot, `short` within a sentence. A page that plays a recording
  * again changes both before anything is drawn. No screen writes this itself. */
@@ -85,10 +85,16 @@ export function usePrices(q: Known<unknown>, unsure = false, tradesLate = false)
     quiet: (quiet && online) || checks,
   };
 }
-const STATUS = (): number => 0;
-/** The same from the prices themselves. It draws again when they stop or come back, not at every price, and says when the last one came, not the first. */
+/**
+ * The same from the prices themselves. It draws again only when the words change, not at every price: when the prices stop or come back, and once they
+ * aren't of now with each minute that a last one still brings.
+ */
 export function usePricesOf(live: Live<unknown>, unsure = false): ReturnType<typeof usePrices> {
-  usePart(live, STATUS);
+  const read = useCallback((): string => {
+    const now = live.read();
+    return 'at' in now && (now.is === 'old' || !navigator.onLine) ? `${now.is} ${Math.floor(now.at / 60_000)}` : now.is;
+  }, [live]);
+  useSyncExternalStore(whileSeen(live.watch), read, read);
   return usePrices(live.read(), unsure);
 }
 /** Beside one price: the same words, and only once it isn't of now. Null while it moves or comes in, and online also where there is none: the page says that itself. */
