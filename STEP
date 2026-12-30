@@ -1,9 +1,12 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-print((await page.locator('[role=dialog]:visible, [role=status]:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').slice(0,300)));
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(4000);
-const hits = () => page.evaluate(()=>[...document.body.innerText.split('\n')].filter(l=>/alert|rose|rang|reached|crossed|121/i.test(l)).slice(0,10));
-print('before', await hits());
-const start = Date.now(); await kit.price('SOL', 122);
-let seen=null; while (Date.now()-start < 40000) { const h = await hits(); if (h.some(l=>/rose|rang|reached|crossed|triggered|is at|went/i.test(l))) { seen = h; break; } await page.waitForTimeout(500); }
-print('after ms', Date.now()-start, seen ?? await hits());
-await t.snap('alert-rang');
+const hits = () => page.evaluate(()=>document.body.innerText.split('\n').filter(l=>/^Alert · /.test(l)));
+const out=[];
+for (const [w,to,wait] of [['alert me when sol falls to 118',117,4000],['alert me when sol rises to 120',121,7000],['alert me when eth rises to 2950',2960,9000],['alert me when sol falls to 116',115,2000]]) {
+  await page.keyboard.press('Control+K'); await page.waitForTimeout(600); await page.keyboard.press('Control+A'); await page.keyboard.type(w); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
+  for(let i=0;i<3;i++) await page.keyboard.press('Escape'); await page.waitForTimeout(wait);
+  const sym = /eth/.test(w)?'ETH':'SOL'; const before = (await hits()).join('§');
+  const start = Date.now(); await kit.price(sym, to); const moved = Date.now()-start;
+  let now=before; while (Date.now()-start < 40000) { now=(await hits()).join('§'); if (now!==before) break; await page.waitForTimeout(250); }
+  out.push({w, ms: Date.now()-start, moved, now});
+}
+print(out);
+await t.snap('alerts-rang');
