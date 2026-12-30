@@ -1,3 +1,4 @@
-await page.getByText('Sell 1.25 ETH if it falls to $2,700').first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Sell 1\.25 ETH if it falls/}).click(); await page.waitForTimeout(4000);
 await t.snap('stale-stop');
-let body=await page.locator('body').innerText(); print(body.split('\n').filter(l=>/too old|can’t sell|works again|Can’t/i.test(l)));
+let body=await page.locator('body').innerText(); print(body.split('\n').filter(l=>/too old|can’t sell|works again|Can’t trade/i.test(l)));
+const i=body.lastIndexOf('if it falls'); print(body.slice(i-200,i+900));
