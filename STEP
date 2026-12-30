@@ -30,5 +30,7 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-print(String(await t.long('BTC',1000,{stop:47600}).catch(e=>kit.why(e))).slice(-150));
-await g.w('w2-hand');
+await g.ticket(t,'Buy','At a price').catch(e=>print(kit.why(e)));
+await page.getByRole('button',{name:/^Show that it’s your wallet/}).click(); await kit.wait(5000); const gi=page.getByRole('button',{name:/Put \$10,000 and 5 ETH/}); if(await gi.count()){ await gi.click(); await kit.wait(6000);} 
+await page.getByRole('textbox',{name:/You pay/}).fill('100'); await page.getByRole('textbox',{name:/At or below/}).fill('1500'); await kit.wait(1500); await page.getByRole('button',{name:/^Review/}).filter({visible:true}).last().click(); await kit.wait(3500); await g.hold(page,/^Hold to/); await kit.wait(12000); print('ORDER', (await g.dlg(page,900)).slice(330,600)); 
+await g.w('w3-order');
