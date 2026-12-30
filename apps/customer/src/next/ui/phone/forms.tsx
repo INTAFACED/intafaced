@@ -684,7 +684,11 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     sums = shownOpenSums(v),
     hidden = useSyncExternalStore(veil.watch, veil.on),
     trouble = worst(v?.problems),
-    asks = useStepOf(waiting || access ? preview?.problems.find((p) => p.field === 'account' && p.weight === 'stops') : trouble),
+    wallet = useStep('wallet'),
+    door = useDoor(),
+    asked = useStepOf(waiting || access ? preview?.problems.find((p) => p.field === 'account' && p.weight === 'stops') : trouble),
+    /** Without an amount nothing is previewed, and the sheet still says what is missing: its button does that. */
+    asks = asked ?? (access ? (door ?? wallet) : undefined),
     ready = !!draft && trouble?.weight !== 'stops',
     hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),

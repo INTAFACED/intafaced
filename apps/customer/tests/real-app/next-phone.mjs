@@ -111,3 +111,46 @@ export async function openReview(sheet, review, asked, browserWallet) {
     if (i === 5) throw new Error(`"Review" never opened; the last prompt in its place was "${came}"`);
   }
 }
+
+/**
+ * Fills in a form that is still coming up, and holds that each entry stays. Twice an amount was gone while the prices typed after it stood
+ * (#17954, and main at 6ae423bbd4), and the saved page couldn't say when it went. This says it, with what happened to the fields until then.
+ * Call `heard` before the page opens.
+ */
+export async function heard(page) {
+  const broke = [];
+  page.on('pageerror', (e) => broke.push(`the page broke: ${e.message}`));
+  await page.addInitScript(() => {
+    const all = (window.__heard = []);
+    const name = (e) => e?.getAttribute?.('aria-label') ?? e?.tagName ?? 'nothing';
+    const put = (what) => all.push(`${Math.round(performance.now())} ${what}`) > 400 && all.shift();
+    for (const k of ['focusin', 'focusout', 'input', 'click'])
+      addEventListener(k, (e) => put(`${k} ${name(e.target)}${k === 'input' ? ` "${e.target.value}"` : ''}`), true);
+    const fields = (nodes) =>
+      [...nodes].flatMap((n) => (n.nodeType === 1 ? [n, ...n.querySelectorAll('input')] : [])).filter((n) => n.matches('input'));
+    new MutationObserver((changes) => {
+      for (const { addedNodes, removedNodes } of changes) {
+        for (const one of fields(removedNodes)) put(`gone: ${name(one)}`);
+        for (const one of fields(addedNodes)) put(`came: ${name(one)}`);
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  return async (entries) => {
+    const stands = async (upTo) => {
+      for (const [field, value] of entries.slice(0, upTo)) {
+        const is = await field.inputValue();
+        if (is === value) continue;
+        const log = await page.evaluate(() => window.__heard.slice(-60));
+        throw new Error(
+          `After ${upTo} of ${entries.length} entries ${field} holds "${is}", not "${value}".\n${[...broke, ...log].join('\n')}`,
+        );
+      }
+    };
+    for (const [i, [field, value]] of entries.entries()) {
+      await field.fill(value);
+      await stands(i + 1);
+    }
+    await entries.at(-1)[0].blur();
+    await stands(entries.length);
+  };
+}

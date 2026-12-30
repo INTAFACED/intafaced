@@ -892,3 +892,60 @@ test('a pick of margin stands in the amount and stays marked while the price mov
     box.remove();
   }
 });
+
+// Catches: a sheet without an amount says "Say which wallet you trade with." and has no button that does it.
+test.each([
+  ['a person', 'Choose your wallet'],
+  ['a visitor', 'Sign in'],
+] as const)('a long without an amount already offers %s the way on that it asks for', (as, words) => {
+  const partial = <T,>(some: Partial<T>): T => some as T,
+    live = <T,>(value: T): Live<T> => {
+      const now = { is: 'known', value, at: 1 } as const;
+      return { read: () => now, watch: () => () => undefined };
+    },
+    none = live([]),
+    start = vi.fn(async () => {}),
+    leave = vi.fn(),
+    who = partial<Who>(
+      as === 'a visitor'
+        ? { as: 'visitor', name: null, blocked: 'Sign in to trade.' }
+        : { as: 'person', blocked: 'Say which wallet you trade with.', next: { words: 'Choose your wallet', wallet: true, start } },
+    ),
+    plug = partial<Plug>({
+      mode: 'test',
+      who: live(who),
+      positions: none,
+      orders: none,
+      holdings: none,
+      fills: none,
+      markets: live([partial<Market>({ id: 'BTC-PERP', base: 'BTC', quote: 'USDC', kind: 'perp', maxLeverage: 40, priceStep: () => '1' })]),
+      quote: () => live(partial<Quote>({ mark: '100000', change24h: '0' })),
+      book: () => live({ bids: [], asks: [] }),
+      candles: () => Object.assign(live([]), { older: async () => false }),
+      preview: () => partial<Preview>({ problems: [], liquidation: { before: null, after: null } }),
+      daily: partial<NonNullable<Plug['daily']>>({
+        asset: () => live(partial<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', main: 'BTC-PERP', markets: ['BTC-PERP'] })),
+        assets: none,
+      }),
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box);
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, leave })}>
+          <TradeForm page={{ k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long' }} at={0} />
+        </HouseIs.Provider>,
+      ),
+    );
+    const go = box.querySelector<HTMLButtonElement>('button.go')!;
+    expect(box.querySelector('.f-note')!.textContent).toBe(who.blocked);
+    expect(go.textContent).toBe(words);
+    expect(go.getAttribute('aria-disabled')).toBeNull();
+    act(() => go.click());
+    expect(as === 'a visitor' ? leave : start).toHaveBeenCalledTimes(1);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
