@@ -1,4 +1,8 @@
-await page.getByRole('button', { name: 'Orders', exact: true }).filter({ visible: true }).last().click().catch(async () => { await page.getByText('Orders', { exact: true }).filter({ visible: true }).last().click(); });
-await page.waitForTimeout(3000);
-await t.snap('history-orders');
-const body = (await page.locator('body').innerText()).split('\n').filter(Boolean); const k = body.findIndex((x) => x === 'History'); print(body.slice(k, k + 30).join(' / '));
+t = await home('phone'); page = t.page;
+await t.snap('phone-home-before');
+print(await t.long('BTC', 42, { limit: 43000, stop: false }));
+await page.waitForTimeout(2000);
+await t.go('/').catch(async () => { await page.goto(kit.PUBLIC + '/'); });
+await kit.settlePage(page);
+await t.snap('phone-home-resting');
+print((await page.locator('body').innerText()).split('\n').filter(Boolean).join(' / ').slice(0, 900));
