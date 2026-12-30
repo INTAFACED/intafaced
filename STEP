@@ -1,2 +1,4 @@
-for (const [w,h] of [[860,900],[800,560]]) { await page.setViewportSize({width:w, height:h}); await page.waitForTimeout(2000); await t.snap('narrow'+w);
- print(w+' '+await page.locator('[role=tab]:visible').allInnerTexts()); }
+await page.setViewportSize({width:1000, height:640}); await page.waitForTimeout(2000);
+await page.getByRole('button', {name:/Order box/}).first().click(); await page.waitForTimeout(500);
+await page.getByRole('button', {name:/Duplicate/}).filter({hasText:'Duplicate'}).last().click(); await page.waitForTimeout(2000);
+await t.snap('dup'); print(await page.locator('[role=tab]:visible').allInnerTexts());
