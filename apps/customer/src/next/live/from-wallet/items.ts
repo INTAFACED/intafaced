@@ -172,4 +172,4 @@ export function permitsOf(desk: DeskView, w: WalletView): Permit[] {
   });
 }
 export const asideOf = (desk: DeskView, w: WalletView): Sum[] =>
-  w.balances.flatMap((b) => (b.home === 'free' && compare(dec(b.account) ?? ZERO, ZERO) > 0 ? [named(desk, b.token, b.account)] : []));
+  w.balances.flatMap((b) => (b.home === 'free' && compare(dec(b.free) ?? ZERO, ZERO) > 0 ? [named(desk, b.token, b.free)] : []));

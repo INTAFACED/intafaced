@@ -427,8 +427,10 @@ class Run {
       if (accountApproval === 'low') expect(ofAccount < inAccount).toBe(true);
       if (this.orders.every((o) => o.ours)) expect(ofAccount < 1n << 255n, 'an approval without a limit').toBe(true);
       const is = allowed < needs.get(token)! ? 'low' : allowed === needs.get(token)! ? 'right' : 'high';
+      const inWallet = await chain.balance(token.address, WALLET);
+      if (planApproval === 'short') expect(inWallet < needs.get(token)!, 'the wallet holds enough').toBe(true);
       expect(
-        planApproval === 'shared' ? 'high' : planApproval,
+        planApproval === 'shared' ? 'high' : planApproval === 'short' ? 'right' : planApproval,
         `${token.symbol}: CoW may take ${allowed}, needed ${needs.get(token)}`,
       ).toBe(is);
       if ((await this.missing(token)) > 0n)

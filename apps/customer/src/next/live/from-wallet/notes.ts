@@ -3,7 +3,7 @@
  * it sells nothing. It is said again here in words for somebody who never used a wallet, and one that nobody here knows is shown as it came.
  */
 import type { DeskView, OrderView, PlanView, WalletView } from '@intafaced/onchain-desk-contract';
-import { compare, dec, ZERO } from '../../../data/decimal';
+import { add, compare, dec, str, sub, ZERO } from '../../../data/decimal';
 import type { WalletOrder } from '../../plug/from-wallet';
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
@@ -97,7 +97,19 @@ export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
 /** What belongs to no single order. The one about being away stands in `late`. */
 export function notesOf(desk: DeskView, v: WalletView): string[] {
   const sold = /^([\d.]+) (\w+) were sold from your order account by an order we cannot name\. Transaction (0x[0-9a-f]+)/i,
-    used = v.balances.filter((b) => (b.home === 'order' || b.home === 'other_app') && less('0', b.account));
+    // What can come home has a line of its own. The rest lies there for an order.
+    used = v.balances
+      .map((b) => ({ ...b, account: b.home === 'free' ? str(sub(dec(b.account) ?? ZERO, dec(b.free) ?? ZERO)) : b.account }))
+      .filter((b) => b.home !== 'nothing' && less('0', b.account)),
+    sellers = (token: string): number =>
+      v.orders.filter((o) => same(o.sellToken, token) && (o.state === 'stored' || o.state === 'open' || o.mayStillTrade)).length +
+      v.plans.filter((p) => same(p.sellToken, token) && p.state === 'active').length,
+    named = (token: string, amount: string): string => {
+      const symbol = desk.tokens.find((t) => same(t.address, token))?.symbol ?? '?';
+      return symbol === 'USDC' ? `$${amount}` : `${amount} ${tidy(symbol)}`;
+    },
+    // One alone says itself what it lacks.
+    shared = v.balances.filter((b) => (b.orderApproval === 'short' || b.planApproval === 'short') && sellers(b.token) > 1);
   return [
     ...v.notes.flatMap((note) => {
       const [, amount, symbol, tx] = sold.exec(note) ?? [];
@@ -114,9 +126,13 @@ export function notesOf(desk: DeskView, v: WalletView): string[] {
           `Another app set ${v.elsewhere.length === 1 ? 'an order' : `${v.elsewhere.length} orders`} that can use the money put aside for yours. Nobody here knows what ${v.elsewhere.length === 1 ? 'it does' : 'they do'}.`,
         ]
       : []),
-    ...used.map((b) => {
-      const symbol = desk.tokens.find((t) => same(t.address, b.token))?.symbol ?? '?';
-      return `${symbol === 'USDC' ? `$${b.account}` : `${b.account} ${tidy(symbol)}`} is put aside for ${b.home === 'order' ? 'an order that still runs' : 'an order of another app'}, and isn’t counted in what your wallet holds.`;
+    ...shared.map((b) => {
+      const all = str(add(dec(b.neededForOrders) ?? ZERO, dec(b.neededForPlans) ?? ZERO));
+      return `What waits needs ${named(b.token, all)} together, and your wallet holds ${named(b.token, b.wallet)}. Whichever trades first takes it, and what comes in later goes to the others.`;
     }),
+    ...used.map(
+      (b) =>
+        `${named(b.token, b.account)} is put aside for ${b.home === 'other_app' ? 'an order of another app' : 'an order that still runs'}, and isn’t counted in what your wallet holds.`,
+    ),
   ];
 }

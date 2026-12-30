@@ -21,6 +21,8 @@ import {
   STOP_ORDER,
   worthAt,
   fundingCall,
+  homeCall,
+  homeId,
   MOST_PARTS,
   planId,
   removeCall,
@@ -39,6 +41,7 @@ import { stopPoint } from '../stop-point.js';
 import {
   committed,
   committedIn,
+  heldIn,
   fetchesElsewhere,
   inUseBy,
   isOver,
@@ -535,13 +538,19 @@ export async function setApprovals(
 }
 
 /**
- * Whether one token that waits in the account can come home: only when no order there can trade it any more. A sale or a cancelling counts
- * once the network can't take it back. An order that its owner stopped counts at once, because the homecoming ends it once more (`notForGood`).
+ * How much of one token that waits in the account can come home: all but what was fetched for an order that can still trade it. A sale or a
+ * cancelling counts once the network can't take it back. An order that its owner stopped counts at once, because the homecoming ends it once more
+ * (`notForGood`). A running order whose next part isn't fetched yet needs nothing of it: CoW fetches that from the wallet when it trades.
  */
-function homeOf(orders: AccountOrders, token: Token, waiting: bigint): 'nothing' | 'free' | 'order' | 'other_app' {
-  if (waiting === 0n) return 'nothing';
-  if (orders.plans.some((p) => p.holds && p.sell === token)) return 'order';
-  return orders.others.length > 0 || orders.more ? 'other_app' : 'free';
+function homeOf(
+  orders: AccountOrders,
+  token: Token,
+  waiting: bigint,
+): { readonly home: 'nothing' | 'free' | 'order' | 'other_app'; readonly free: bigint } {
+  if (waiting === 0n) return { home: 'nothing', free: 0n };
+  const held = heldIn(orders.plans, token);
+  if (held >= waiting) return { home: 'order', free: 0n };
+  return { home: orders.others.length > 0 || orders.more ? 'other_app' : 'free', free: waiting - held };
 }
 
 /**
@@ -554,7 +563,7 @@ async function notForGood(
 ): Promise<readonly Plan[]> {
   const final = (await readCursor(app.sql))?.final ?? 0n;
   const block = (await hashesOf(app.sql, [final])).get(final);
-  const some = plans.filter((p) => p.sell === token && (p.agreed || !p.parts.every(isOver)));
+  const some = plans.filter((p) => p.sell === token && !p.holds && (p.agreed || !p.parts.every(isOver)));
   const running = await Promise.all(
     some.map(
       (p) =>
@@ -566,8 +575,9 @@ async function notForGood(
 }
 
 /**
- * Brings home what waits in the order account. The contract checks in the same transaction that the account still holds just that: if
- * an order made in the meantime has fetched its money, nothing moves.
+ * Brings home what waits in the order account and no order needs. The contract checks in the same transaction that the account still holds just as
+ * much as when this was drafted: if an order has fetched its money in the meantime, or traded, nothing moves. And each draft counts once
+ * (`homeCall`): after another one brought money home, the same amount can be the money of an order.
  */
 export async function withdraw(
   app: App,
@@ -580,10 +590,10 @@ export async function withdraw(
   const waiting = await Promise.all(TOKENS.map((t) => app.chain.balance(t.address, account, head.hash)));
   const all = TOKENS.map((token, i) => {
     const units = must(waiting[i], 'a balance');
-    return { token, units, home: homeOf(orders, token, units) };
+    return { token, units, ...homeOf(orders, token, units) };
   });
-  const free = all.filter((x) => x.home === 'free' || (x.home === 'other_app' && input.othersAreDone === true));
-  if (free.length === 0) {
+  const coming = all.filter((x) => x.home === 'free' || (x.home === 'other_app' && input.othersAreDone === true));
+  if (coming.length === 0) {
     if (all.some((x) => x.home === 'order'))
       throw new Refusal(
         'onchain_desk.nothing_waiting',
@@ -597,14 +607,15 @@ export async function withdraw(
     throw new Refusal('onchain_desk.nothing_waiting', 'Nothing waits in your order account.');
   }
   const check = app.settings.repeat?.address;
-  const again = await Promise.all(free.map(({ token }) => notForGood(app, { account, plans: orders.plans, token })));
-  const calls = free.flatMap(({ token, units }, i) => [
+  const again = await Promise.all(coming.map(({ token }) => notForGood(app, { account, plans: orders.plans, token })));
+  const { epoch } = await app.chain.schedule(homeId(wallet, account), head.hash);
+  const moves = coming.flatMap(({ token, units, free }, i) => [
     ...(check ? [balanceCheck(check, { token: token.address, account, units })] : []),
     ...must(again[i], 'the orders that end with it').map((plan) => removeCall(plan.id)),
-    transferCall(token.address, { to: wallet, units }),
+    transferCall(token.address, { to: wallet, units: free }),
   ]);
-  const list = free.map(({ token, units }) => `${wire(token, units)} ${token.symbol}`).join(' and ');
-  return { steps: [accountStep(`Bring ${list} back to your wallet`, calls)] };
+  const list = coming.map(({ token, free }) => `${wire(token, free)} ${token.symbol}`).join(' and ');
+  return { steps: [accountStep(`Bring ${list} back to your wallet`, [homeCall({ epoch, wallet, account }), ...moves])] };
 }
 
 /** An amount that no real one can be, so that its place in the data can be found. */
@@ -788,22 +799,30 @@ async function viewAt(
     asOf: Number(cursor?.time ?? 0n),
     countedTo: Number(cursor?.number ?? 0n),
     late,
-    balances: balances.map((b, i) => ({
-      token: b.token.address,
-      wallet: wire(b.token, b.mine),
-      account: wire(b.token, b.waiting),
-      home: homeOf(accountOrders, b.token, b.waiting),
-      allowedForOrders: wire(b.token, b.forOrders),
-      neededForOrders: wire(b.token, b.neededOrders),
-      allowedForPlans: wire(b.token, b.forPlans),
-      neededForPlans: wire(b.token, b.neededPlans),
-      orderApproval:
-        b.forOrders === b.neededOrders ? 'right' : b.forOrders < b.neededOrders ? 'low' : b.forOrders >= NO_LIMIT ? 'shared' : 'high',
-      allowedFromAccount: wire(b.token, b.ofAccount),
-      neededFromAccount: wire(b.token, inUseBy(plans, b.token)),
-      planApproval: all ? (judged[i]?.plans ?? 'unknown') : 'unknown',
-      accountApproval: all ? (judged[i]?.account ?? 'unknown') : 'unknown',
-    })),
+    balances: balances.map((b, i) => {
+      const { home, free } = homeOf(accountOrders, b.token, b.waiting);
+      // What its orders sell comes from the same money in the wallet, whichever trades first.
+      const backed = (is: 'right' | 'low' | 'high' | 'shared', needed: bigint) =>
+        is === 'right' && needed > 0n && b.mine < b.neededOrders + b.neededPlans ? 'short' : is;
+      const orderApproval =
+        b.forOrders === b.neededOrders ? 'right' : b.forOrders < b.neededOrders ? 'low' : b.forOrders >= NO_LIMIT ? 'shared' : 'high';
+      return {
+        token: b.token.address,
+        wallet: wire(b.token, b.mine),
+        account: wire(b.token, b.waiting),
+        home,
+        free: wire(b.token, free),
+        allowedForOrders: wire(b.token, b.forOrders),
+        neededForOrders: wire(b.token, b.neededOrders),
+        allowedForPlans: wire(b.token, b.forPlans),
+        neededForPlans: wire(b.token, b.neededPlans),
+        orderApproval: backed(orderApproval, b.neededOrders),
+        allowedFromAccount: wire(b.token, b.ofAccount),
+        neededFromAccount: wire(b.token, inUseBy(plans, b.token)),
+        planApproval: all && judged[i] ? backed(judged[i].plans, b.neededPlans) : 'unknown',
+        accountApproval: all ? (judged[i]?.account ?? 'unknown') : 'unknown',
+      };
+    }),
     orders,
     plans: plans.map((plan) => planView(plan, note(plan))),
     elsewhere: shown.map((o) => ({ id: o.id, handler: o.params && getAddress(o.params.handler), transaction: o.tx })),
