@@ -388,7 +388,7 @@ function Total(): JSX.Element {
                 ? may.now
                   ? byName
                     ? cmp(may.amount, '0') > 0
-                      ? `${cash(may.amount)} of it can leave now, and ${cash(byName.amount)} more can be paid by name`
+                      ? `${cash(may.amount)} can leave now, ${cash(byName.amount)} more by name`
                       : `${cash(byName.amount)} of it can be paid by name now`
                     : `${cash(may.amount)} of it can leave now`
                   : `${may.label}: ${cash(may.amount)}`

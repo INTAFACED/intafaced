@@ -334,6 +334,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
       <nav className="s-do" aria-label="What you can do">
         {where === 'wallet' ? act('Add money', { k: 'add' }) : null}
         {others.map((o) => act(o === 'wallet' ? 'To your wallet' : `To ${o}`, { k: 'shift', from: where, to: o }))}
+        {byName ? act('Pay by name', { k: 'pay' }) : null}
         {ways.some((w) => w.from === where && w.to === 'somebody') ? act('Send', { k: 'people' }) : null}
       </nav>
       {byName ? (

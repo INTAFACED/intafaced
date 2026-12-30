@@ -4,10 +4,11 @@ import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Holding, Known, Live, Plug } from '../../plug.ts';
-import type { Activity, Gap, Money, Place, Stuck } from '../../plug/money.ts';
+import type { Activity, Gap, Money, Place, Stuck, Way } from '../../plug/money.ts';
 import type { Pay, PayNow } from '../../plug/pay.ts';
 import { cover } from '../../base/veil.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { PlaceIs } from '../columns/money.tsx';
 import { MoneyRoom as LaptopMoney } from '../glass/money.tsx';
 import type { RoomProps } from '../glass/stage.tsx';
 import { MoneyRoom as PhoneMoney } from './room-money.tsx';
@@ -242,5 +243,19 @@ test('beside money that can leave it is said as well, and a cent of rounding is 
     ['Free in trading', '$500.00'],
     ['Your wallet', '$300.01'],
   ]);
-  expect(under()).toBe('$500.00 of it can leave now, and $300.00 more can be paid by name');
+  expect(under()).toBe('$500.00 can leave now, $300.00 more by name');
+});
+
+// Catches: the wallet's own page with "Can leave now $0.00", and "Send to somebody" as its only way, which asks for the network's coin first (#20463).
+test('the wallet’s own page offers paying by name first and names the coin only for an address', () => {
+  const bare = plugOf({ places: [place('wallet', '300', '0', [noCoin('300')])], mayLeave: '0', everything: '300' }),
+    way = partial<Way>({ asset: 'USDC', from: 'wallet', to: 'somebody', off: { words: 'TEST no coin', until: null } }),
+    ways = { ...bare, money: { ...bare.money!, ways: live([way]) } };
+  show(paying(ways, { most: '300' }), <PlaceIs where="wallet" />);
+  expect(box.textContent).toContain('Can be paid by name now, free$300.00');
+  expect(box.textContent).toContain('Sending to an address, or moving it, needs ETH on TEST net.');
+  expect(box.textContent).not.toMatch(/Can leave now|Waiting for/);
+  expect(box.textContent).toMatch(/Pay somebody by name.*Send to an address/);
+  show(ways, <PlaceIs where="wallet" />);
+  expect(box.textContent).toMatch(/Can leave now\$0\.00.*Waiting for the network’s fee.*Send to somebody/);
 });

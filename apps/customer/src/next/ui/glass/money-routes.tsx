@@ -24,8 +24,13 @@ const NAMES: Record<End, string> = {
 };
 const cap = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1),
   still = (): boolean => matchMedia('(prefers-reduced-motion:reduce)').matches;
-const pageOf = (from: End, to: End): Page =>
-  from === 'outside' ? { k: 'add' } : to === 'somebody' ? { k: 'people' } : ({ k: 'shift', from, to } as Page);
+/** `named`: people are paid by name there, and the line says so, so it leads to that and never to the form for an address. */
+const pageOf = (from: End, to: End, named: boolean): Page =>
+  from === 'outside'
+    ? { k: 'add' }
+    : to === 'somebody'
+      ? { k: named && from === 'wallet' ? 'pay' : 'people' }
+      : ({ k: 'shift', from, to } as Page);
 /** Money that arrived stays at its end for a moment, so that nobody has to wonder where it went. */
 const STAYS = 4000;
 
@@ -245,7 +250,7 @@ export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
                   className={`rt${picked ? ' picked' : ''}${asked || aimed ? ' lit' : ''}${pull && !aimed ? (pull.from === t.from && t.to !== 'outside' ? ' may' : ' cannot') : ''}${runs ? ' runs' : ''}${road?.off ? (shut(road) ? ' shut' : ' empty') : ''}${moves.length ? ` busy${moves[0]!.needs ? ' held' : ''}` : ''}`}
                 >
                   <Line t={t} takes={road?.takes ?? null} who={one} moves={moves} />
-                  {road ? <path className="r-hit" d={t.d} data-route={t.id} onClick={() => open('', pageOf(t.from, t.to))} /> : null}
+                  {road ? <path className="r-hit" d={t.d} data-route={t.id} onClick={() => open('', pageOf(t.from, t.to, named))} /> : null}
                 </g>
               );
             })}
@@ -263,7 +268,7 @@ export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
                 picked={plan.from === t.from && plan.to === t.to}
                 lit={hot?.id === t.id}
                 runs={gone?.from.where === t.from && gone.to.where === t.to}
-                press={() => open('', pageOf(t.from, t.to))}
+                press={() => open('', pageOf(t.from, t.to, named))}
                 look={(id) => open('', { k: 'move', id })}
               />
             ) : null;
