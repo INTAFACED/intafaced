@@ -1,9 +1,0 @@
-t = await open('phone'); page = t.page;
-const h = page.getByText('What happened', { exact: true }).last(); await h.scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
-await t.snap('phone-what-happened');
-await page.getByRole('button', { name: /^All of it/ }).last().click(); await page.waitForTimeout(2500);
-await t.snap('phone-all');
-print('tabs: ' + (await page.getByRole('tab').allInnerTexts()).join('|'));
-const tab = page.getByRole('tab', { name: 'Account' }).last();
-if (await tab.count()) { await tab.click(); await page.waitForTimeout(1500); await t.snap('phone-all-account'); }
-const b = await page.locator('body').innerText(); print('protected=' + (b.match(/protected account/g) || []).length + ' full=' + (b.match(/protected account 0x[0-9a-fA-F]{40}/g) || []).length);
