@@ -1,2 +1,5 @@
-for (let i=0;i<100;i++){ await page.waitForTimeout(5000); const x=await page.locator('main.lab').innerText(); if (/this would have|it would have|never traded/.test(x)) break; }
-print((await page.locator('main.lab').innerText()).slice(0,3500)); await t.snap('result');
+await page.getByRole('button',{name:'New idea'}).click(); await page.waitForTimeout(1500);
+const box = page.getByRole('textbox',{name:'Your idea, in your own words or as Pine code'});
+await box.fill('Buy DOGE when the price is above 0.001, stop at 50%');
+await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(6000);
+print((await page.locator('main.lab').innerText()).slice(0,1500));
