@@ -1,4 +1,7 @@
 t = await open('phone'); page = t.page;
 const list=async()=>print(await page.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(a=>a.filter(e=>!e.closest('[inert]')).map(e=>(e.innerText||e.placeholder||e.value||'').replace(/\n/g,' ').slice(0,30)).join(' | ')));
-await page.getByRole('button',{name:'What my wallet allows'}).last().click(); await page.waitForTimeout(6000);
-await t.snap('ph-allows'); const b=await page.locator('body').innerText(); print(b.slice(b.lastIndexOf('What it allows')>0? b.lastIndexOf('What it allows'):-900).slice(0,900)); print(b.slice(-700)); await list();
+for (let i=0;i<3;i++){ const c=page.getByRole('button',{name:/^Close/}); if(await c.count()){ await c.last().click().catch(()=>{}); await page.waitForTimeout(2000);} }
+await list();
+await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await page.waitForTimeout(4000);
+await page.getByText('From my wallet',{exact:true}).last().click(); await page.waitForTimeout(3000);
+await list(); await t.snap('ph-buy-wallet');
