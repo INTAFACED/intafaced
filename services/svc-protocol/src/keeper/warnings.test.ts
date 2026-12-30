@@ -20,7 +20,7 @@ const [KEEPER, MINE, THEIRS, HEIR] = [at(1), at(2), at(3), at(4)];
 const CHAIN = 84_532;
 const DAY = 86_400;
 const T0 = 1_800_000_000;
-const waits = { slow: DAY, recovery: 3 * DAY, silence: 90 * DAY, notice: 30 * DAY };
+const waits = { slow: DAY, recovery: 3 * DAY, appeal: 7 * DAY, overrule: 14 * DAY, silence: 90 * DAY, notice: 30 * DAY };
 
 function setup() {
   const world = {
