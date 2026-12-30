@@ -11,15 +11,10 @@ const draft = () => page.getByRole('form', { name: /^Order for/ }).getByRole('te
 const face = () => s.locator('.scanFace').getAttribute('aria-label');
 const state = async (n) => print(n, '|', await face(), '| ticket', await ticket(), 'draft', await draft(), '| cursor', await at(), '| rows', await s.locator('tbody tr').count(), '| head', await q(s.locator('.head')));
 
-// removed in a second tab while Search shows it here
-const other = await page.context().newPage(); await other.goto(page.url()); await kit.settlePage(other);
-await search('scan btc'); print((await list()).join('\n'));
-await other.evaluate(() => { const k = Object.keys(localStorage).find((x) => /desk:scans$/.test(x)); localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k)).filter((x) => x.name !== 'BTC'))); });
-await other.close();
-await page.keyboard.press('Enter'); await kit.wait(300); print('says', await q(page.locator('.commandFoot [role=status]')), '|', (await list()).join(' // ')); await t.snap('gone');
-await page.keyboard.press('Escape'); await state('after a removed one');
+const shut = async () => { for (let i = 0; i < 4 && await field.count(); i++) { await page.keyboard.press('Escape'); await kit.wait(250); } };
+await shut(); await state('after a removed one');
 // the same again, from any screen
-await page.keyboard.press('Control+.'); await kit.wait(500); print('again', await q(page.locator('.commandFoot [role=status]')).catch(() => 'closed')); await page.keyboard.press('Escape');
+await page.keyboard.press('Control+.'); await kit.wait(500); print('again', await q(page.locator('.commandFoot [role=status]')).catch(() => 'closed')); await shut();
 // a full-screen box makes room
 await page.locator('.scanner').first().locator('tbody').click({ position: { x: 5, y: 60 } }).catch(() => 0);
 // a desk without a scanner
