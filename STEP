@@ -1,7 +1,4 @@
-await page.locator('.window.review').getByRole('button',{name:'Done'}).click().catch(()=>{});
-const p=await home('phone'), ph=p.page; await ph.reload(); await ph.waitForTimeout(2500);
-print(await p.long('BTC',1000,{stop:45000}).catch(e=>e.message));
-await ph.waitForTimeout(2000);
-print('rev buttons '+await ph.getByRole('button',{name:/Reverse/}).count());
-print(JSON.stringify((await ph.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,30)));
-await p.snap('after-long');
+const p=await open('phone'), ph=p.page;
+await ph.getByRole('button',{name:/^BTC1× Long/}).click(); await ph.waitForTimeout(3000);
+print(ph.url().replace(/^https?:\/\/[^/]+/,'')); print(JSON.stringify((await ph.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,30)));
+await p.snap('phone-position');
