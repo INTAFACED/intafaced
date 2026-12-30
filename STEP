@@ -1,5 +1,5 @@
-await kit.wait(40000);
-const row = page.getByRole('button',{name:/^Buy ETH for \$10/}).first();
-print(await row.innerText().catch(()=>'no row'));
-if (await row.count()) { await row.click(); await kit.wait(4000); print((await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,500)); }
-await t.snap('lost-card');
+const got={};
+page.on('response', async (r)=>{ if(!/rpc/.test(r.url()) || r.request().method()!=='POST') return; let q,a; try { q=JSON.parse(r.request().postData()); a=await r.json(); } catch { return; } const m=q.method??q.body?.method; if(/getTransaction(ByHash|Count|Receipt)/.test(m)) got[m]=[new URL(r.url()).pathname, (got[m]?.[1]??0)+1, JSON.stringify(a).replace(/0x[0-9a-fA-F]{20,}/g,'0x…').slice(0,160)]; });
+await kit.wait(45000);
+print(got);
+const s=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(s.match(/Buy ETH for \$10.{0,200}/)?.[0]);
