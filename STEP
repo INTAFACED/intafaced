@@ -1,6 +1,5 @@
 const G = globalThis.__proof;
-print(JSON.stringify(await G.ask('/api/rooms')).slice(0, 300));
-print((await fetch('http://127.0.0.1:4061/ready').then((r) => r.text())).slice(0, 300));
-print(await page.locator('.fo-ask').innerText().then((x) => x.slice(-120)));
-await page.reload(); await G.wait(6000);
-print(await page.locator('.fo-ask').innerText().then((x) => x.slice(-120)));
+await page.locator('.fo-field input').fill(G.WHO); await page.locator('.fo-ask button[type=submit]').click();
+for (let n = 0; n < 36; n += 1) { await G.wait(2500); if (await page.locator('.fo-offer').count()) break; }
+print('answer:', (await G.say(page, '.fo-hero')).slice(0, 900));
+await t.snap('r-answer');
