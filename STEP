@@ -1,10 +1,6 @@
-const urls=new Set();
-page.on('response', r=>{const u=new URL(r.url()); if(/venue|trade/.test(u.pathname)) urls.add(r.request().method()+' '+u.pathname+(u.pathname.endsWith('together')?'?'+u.searchParams.getAll('ask').map(a=>a.split('?')[0].split('/').slice(-1)[0]).join(','):''));});
-await page.getByRole('option',{name:/^Bitcoin BTC/}).first().click({timeout:4000});
-await t.draws(10);
 await page.getByRole('button',{name:'Long',exact:true}).first().click({timeout:4000});
 await new Promise(r=>setTimeout(r,1500));
-if(!(await page.getByRole('textbox',{name:'Worth'}).count())) await page.getByRole('button',{name:'Worth',exact:true}).click({timeout:3000});
+if(!(await page.getByRole('textbox',{name:'Worth'}).count())) await page.getByRole('button',{name:'Worth',exact:true}).or(page.getByRole('tab',{name:'Worth',exact:true})).first().click({timeout:3000});
 await page.getByRole('textbox',{name:'Worth'}).fill('300',{timeout:4000});
 await new Promise(r=>setTimeout(r,2500));
 await page.getByRole('button',{name:'Review',exact:true}).last().click({timeout:5000});
@@ -12,4 +8,3 @@ await new Promise(r=>setTimeout(r,5000));
 await t.snap('open-review-untouched');
 print((await page.locator('body').innerText()).split('Look once').pop().slice(0,900));
 print((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-3));
-print([...urls].join('\n'));
