@@ -1,9 +1,6 @@
-await page.reload(); await page.waitForTimeout(3500);
-await page.addStyleTag({ content: `@container order (max-width:340px){ .summit .ticket .orderForm[data-loss] .field:has(.unitNow){flex-wrap:wrap;height:auto;padding-block:5px;gap:3px 8px} .summit .ticket .orderForm[data-loss] .field:has(.unitNow) label{flex:1 0 100%} }` });
-if (!(await page.locator('.orderForm[data-loss]').count())) { await page.locator('.orderForm .unitNow').first().click(); await page.locator('[data-unit="loss"]').click(); }
-const input = page.locator('.orderForm .field:has(.unitNow) input');
-for (const [w, v] of [[1140, ''], [1140, '12345.67'], [820, '12345.67'], [1280, '12345.67'], [1440, ''], [1920, '12345.67'], [2560, '12345.67']]) {
-  await page.setViewportSize({ width: w, height: 800 }); await input.fill(v); await page.waitForTimeout(500);
-  print(await page.evaluate(() => { const f = document.querySelector('.orderForm .field:has(.unitNow)'); const T = (c) => { const r = document.createRange(); r.selectNodeContents(c); return r.getBoundingClientRect(); }; const [l, i, s, p] = f.children; const o = document.querySelector('.orderForm'); const a = T(l), d = T(s), b = i.getBoundingClientRect(), e = p.getBoundingClientRect(), F = f.getBoundingClientRect(); return [innerWidth, 'field', f.clientWidth + 'x' + f.clientHeight, 'label', Math.round(a.right), 'y', Math.round(a.top - F.top), Math.round(a.bottom - F.top), 'input', Math.round(b.width), 'needs', i.scrollWidth, '$ y', Math.round(d.top - F.top), 'x', Math.round(d.left), 'pick', Math.round(e.right), 'edge', Math.round(F.right), 'scrolls', o.scrollHeight - o.clientHeight].join(' '); }));
-  if (w === 1140 || w === 1440) await t.snap('line' + w + (v ? 'typed' : ''));
-}
+const read = () => page.evaluate(() => { const f = document.querySelector('.orderForm .field:has(.unitNow)'); if (!f) return innerWidth + ' no field'; const T = (c) => { const r = document.createRange(); r.selectNodeContents(c); return r.getBoundingClientRect(); }; const [l, i, s] = f.children; const a = T(l), d = T(s), b = i.getBoundingClientRect(), p = document.querySelector('.ticket').getBoundingClientRect(); return [innerWidth, 'ticket', Math.round(p.width) + 'x' + Math.round(p.height), 'field', f.clientWidth + 'x' + f.clientHeight, 'label', Math.round(a.right), Math.round(a.bottom), 'input', Math.round(b.width), '$', Math.round(d.left), Math.round(d.top)].join(' '); });
+for (const w of [820, 860, 900, 980]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(400); print(await read()); if (w === 820) await t.snap('w820'); }
+for (const h of [600, 1100]) { await page.setViewportSize({ width: 1140, height: h }); await page.waitForTimeout(500); print(h, await read()); await t.snap('h' + h); }
+await page.setViewportSize({ width: 1140, height: 800 }); await page.waitForTimeout(300);
+await page.locator('.orderForm .unitNow').first().click(); await page.waitForTimeout(300); await t.snap('menu'); await page.keyboard.press('Escape');
+await page.locator('.lossDetails').click(); await page.waitForTimeout(500); await t.snap('details');
