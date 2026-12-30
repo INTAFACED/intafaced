@@ -1,31 +1,25 @@
 const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-print(await t.long('ETH', 1000, { stop: 2900 }));
-print('review: ' + (await t.long('ETH', 600, { stop: 2850, send: false })).replace(/\s+/g, ' ').slice(0, 200));
-let held = null;
-let sentNow;
-const failing = new Promise((ok) => (sentNow = ok));
-await page.route('**/submit', async (route) => {
-  if (!held) { held = await t.holdBack('orders/open', { fail: 503 }); sentNow(); }
-  await route.fallback();
-});
-const act = front.theTrade(page);
-await front.send(act);
-await failing;
-const got = await front.answer(act);
-print('answer: ' + got.words.replace(/\s+/g, ' '));
+print('long: ' + (await t.long('BTC', 100, { stop: 54000 })));
 const dialog = page.getByRole('dialog').last();
-const words = async () => (await dialog.innerText()).replace(/\s+/g, ' ');
-const over = async (ms, name) => {
-  let last = '';
-  for (const start = Date.now(); Date.now() - start < ms; await page.waitForTimeout(250)) {
-    const now = await words().catch(() => 'gone');
-    if (now !== last) print(`${name} +${Date.now() - start}ms: ${(last = now)}`);
-  }
+const words = async () => (await dialog.innerText({ timeout: 1000 }).catch(() => 'gone')).replace(/\s+/g, ' ');
+let hold = null;
+const sentOne = (q) => { if (!hold && new URL(q.url()).pathname.endsWith('/submit')) hold = t.holdBack('orders/open', { fail: 503 }); };
+const act = front.reverse(page, 'BTC-PERP');
+const r = await front.review(act); print('review: ' + r.words.replace(/\s+/g, ' ').slice(0, 300));
+page.on('request', sentOne);
+const from = Date.now();
+await front.send(act);
+let last = '', open = '';
+const says = async (name) => {
+  const now = await words();
+  if (now !== last) print(`${name} +${Date.now() - from}ms: ${(last = now).slice(-420)}`);
+  const held = await t.book();
+  if (held !== open) print(`${name} +${Date.now() - from}ms exchange: ${(open = held)}`);
 };
-await over(7000, 'failing');
-await t.snap('failing');
-print(await held.letGo());
-await over(9000, 'back');
-print('button: ' + (await dialog.getByRole('button', { name: 'Set auto-sell' }).count()));
-await t.snap('after');
-print(await t.book());
+while (Date.now() - from < 80000 && !/^Receipt/.test(last)) { await says('failing'); await page.waitForTimeout(250); }
+for (const s = Date.now(); Date.now() - s < 3000; await page.waitForTimeout(250)) await says('failing');
+print(await (await hold).letGo());
+for (const s = Date.now(); Date.now() - s < 25000; await page.waitForTimeout(250)) await says('back');
+print('END: ' + (await words()));
+print(await t.snap('half'));
+print('exchange: ' + (await t.book()));
