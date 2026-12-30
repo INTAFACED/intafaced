@@ -1,5 +1,0 @@
-const l = await open('laptop'); const [p] = l.page.context().pages();
-await p.waitForTimeout(8000);
-const s = await p.locator('body').innerText(); print((s.split('What moved lately')[1]??'').replace(/\n+/g,' | ').slice(0,200));
-await p.reload(); await p.waitForTimeout(12000);
-const s2 = await p.locator('body').innerText(); print('after reload', (s2.split('What moved lately')[1]??'').replace(/\n+/g,' | ').slice(0,200));
