@@ -1,11 +1,7 @@
 const tk = page.locator('.boxHost').filter({has: page.getByRole('button',{name:'Buy / Long'})}).first();
-const state = async () => ({ fields: await tk.evaluate(e=>[...e.querySelectorAll('input,select')].map(x=>(x.getAttribute('aria-label')||x.closest('[data-label]')?.getAttribute('data-label')||x.closest('label')?.innerText)+'='+(x.type==='checkbox'?x.checked:x.value)).join(' | ')), ladder: await tk.getByRole('button',{name:'− Ladder'}).count(), note: await page.evaluate(()=>(document.body.innerText.match(/Ladder unchanged[^\n]*/)||[])[0]||null), focus: await page.evaluate(()=>{const a=document.activeElement; return a?.closest('[data-label]')?.getAttribute('data-label')||a?.getAttribute('aria-label')||a?.innerText?.slice(0,30)}) });
-await page.waitForTimeout(8000); print('note gone?', (await state()).note);
-await page.mouse.click(500,520); await page.waitForTimeout(900);
-print('chart click', await state()); print(await t.snap('ladder-chart'));
-await page.mouse.click(837,400); await page.waitForTimeout(900);
-print('chart axis click', await state());
-await tk.getByRole('button',{name:'− Ladder'}).click(); await page.waitForTimeout(800);
-print('ladder off', await state());
-await page.getByTitle(/^Bid · Limit at/).nth(5).click(); await page.waitForTimeout(900);
-print('single', (await page.getByTitle(/^Bid · Limit at/).nth(5).getAttribute('title')), await state()); print(await t.snap('single'));
+const state = async () => ({ fields: await tk.evaluate(e=>[...e.querySelectorAll('input,select')].map(x=>(x.getAttribute('aria-label')||x.closest('[data-label]')?.getAttribute('data-label')||x.closest('label')?.innerText)+'='+(x.type==='checkbox'?x.checked:x.value)).join(' | ')), ladder: await tk.getByRole('button',{name:'− Ladder'}).count(), note: await page.evaluate(()=>(document.body.innerText.match(/Ladder unchanged[^\n]*/)||[])[0]||null) });
+await tk.getByRole('button',{name:'+ Ladder'}).click(); await tk.locator('[data-label="From"] input').fill('48000'); await tk.locator('[data-label="To"] input').fill('47000'); await tk.getByRole('combobox',{name:'Orders'}).selectOption('4');
+await page.waitForTimeout(8000); print('before', await state());
+const chart = page.getByLabel(/^BTC chart, 1h\. Arrows/).first();
+await chart.focus(); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+print('chart enter', await state()); print(await t.snap('ladder-chart-enter'));
