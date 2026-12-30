@@ -1,0 +1,5 @@
+await t.go('/lab').catch(async e=>{print(e.message); await page.goto('https://app.local-test.invalid/lab')});
+await page.waitForTimeout(4000);
+print(page.url());
+print((await page.locator('main.lab').innerText()).slice(0,2500));
+await t.snap('lab-empty');
