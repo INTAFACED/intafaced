@@ -1,4 +1,2 @@
-const p=t.page;
-await p.getByRole('button',{name:/^Review/}).click({timeout:8000}); await p.waitForTimeout(6000); await t.draws(30);
-let x=await p.locator('body').innerText(); print(x.slice(x.lastIndexOf('From its top')).slice(0,700));
-await t.snap('stop-refused-low');
+t=await home('phone'); const p=t.page; await t.go('/home').catch(e=>print(e.message.slice(0,100))); await t.draws(20); await p.waitForTimeout(2000);
+print((await p.locator('button:visible').allInnerTexts()).filter(x=>/wallet|order|Home|ETH|Ethereum/i.test(x)).join(' | ').replace(/\n/g,' '));
