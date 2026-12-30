@@ -1,3 +1,4 @@
 globalThis.PR = print; const { l, h } = W;
-const again = h.page.getByRole('button', { name: /^Hold to try/ }); await h.snap('phone-notthere'); await again.last().click({ delay: 1300 }); await W.follow(h, 'phone-lost-again', 14); print(W.posts); await W.now('T1');
-print(await W.pane(l)); await l.page.locator('.fw-between button', { hasText: '4 times' }).first().click(); await kit.wait(1500); await l.snap('mac-weekly-later'); print('weekly', new Date().toISOString(), await kit.squash(l.page.locator('.fw-item').last()));
+W.page = async (x, words) => { await x.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(x.page); await kit.wait(2500); if (x === l) { const c = x.page.getByRole('button', { name: 'Close', exact: true }); if (await c.count()) { await c.first().click(); await kit.wait(1000); } } const b = x.page.locator((x === h ? '.from-wallet' : '.fw-between') + ' button', { hasText: words }).first(); await (x === h ? b.tap() : b.click()); await kit.wait(1500); return x === h ? W.top(x) : kit.squash(x.page.locator('.fw-item, .fw-place').last()); };
+print(new Date().toISOString(), await W.page(l, '4 times')); await l.snap('mac-weekly-later'); await W.now('weekly later');
+await W.page(h, 'What it allows'); await h.snap('phone-allows'); print('allows', await W.top(h));
