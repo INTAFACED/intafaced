@@ -1,0 +1,4 @@
+await page.setViewportSize({width:1710,height:980});
+print(page.url());
+print((await page.locator('body').innerText()).slice(0,1500));
+await t.snap('start');
