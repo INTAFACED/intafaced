@@ -1,51 +1,83 @@
-var G = globalThis.__proof; const part = G.part; const { createRequire } = process.getBuiltinModule('node:module'); G.out = print;
-await part('yes', async () => {
-let asked = 0;
-for (let n = 0; n < 300; n += 1) { await G.wait(1000); const ten = page.locator('.fo-offer').getByRole('button', { name: 'Stop 10% away' }); if (!asked && (await ten.count())) { await ten.click(); asked = 1; } if (await page.locator('.fo-offer').getByRole('button', { name: 'Follow them' }).count()) break; }
-print('offer:', await G.say(page, '.fo-offer'));
-await page.locator('.fo-offer').getByRole('button', { name: 'Follow them' }).click(); await G.wait(600);
-print('form:', await G.say(page, 'form.fo-copy')); await t.snap('2-yes');
-const knows = page.locator('form.fo-copy .picks button'); if (await knows.count()) await knows.first().click();
-const began = Date.now(); await page.locator('form.fo-copy button[type=submit]').click();
-let last = '';
-while (Date.now() < began + 45_000) {
-  const now = (await page.locator('form.fo-copy li[aria-current=step]').innerText({ timeout: 200 }).catch(() => '')) + ' | ' + (await page.locator('form.fo-copy footer').innerText({ timeout: 200 }).catch(() => '')).replace(/\n+/g, ' / ');
-  if (now !== last) print(Date.now() - began, 'ms', now); last = now;
-  if (await page.locator('.fo-copy h3', { hasText: 'Your copy' }).count()) break;
-  if (/said|Go on/.test(now) && Date.now() > began + 25_000) break;
-  await G.wait(150);
-}
-await G.wait(1500);
-print('after', Date.now() - began, 'ms:', await G.say(page, '.fo-copy')); await t.snap('3-begun');
-
-});
-await part('trades', async () => {
-const now = await G.trade('now', {}, true); const list = await G.trade('list', {}, true).catch(() => null);
-G.runId = (now.runs[0] ?? {}).runId; const run = await G.trade('get', { runId: G.runId }, true); G.run = run; G.followId = run.followId;
-G.of = { venueId: (await (await fetch(`${kit.here.exchange}/venue`)).json()).venue.id, owner: user, subAccount: run.account };
-G.held = async () => Object.fromEntries((await G.exchange('/positions', { account: G.of })).map((p) => [p.symbol.replace('-PERP', ''), `${p.side} ${p.size}`]));
-G.fills = async () => G.exchange('/fills', { account: G.of, since: new Date(Date.now() - 86_400_000).toISOString() });
-G.does = async (coin, side, size, most = 40_000) => {
-  const before = (await G.fills()).length, theirs = await G.made('/make', { coin, side, size });
-  while (Date.now() < theirs.atMs + most) {
-    const all = await G.fills();
-    if (all.length > before) { const mine = all.toSorted((a, b) => (a.filledAt < b.filledAt ? 1 : -1))[0]; G.out(`${coin} ${side} ${size} at ${theirs.price}: copy ${mine.side} ${mine.amount} at ${mine.price}, ${new Date(mine.filledAt).getTime() - theirs.atMs} ms later`); return; }
-    await G.wait(150);
-  }
-  const r = await G.trade('get', { runId: G.runId }, true); G.out(`${coin} ${side} ${size}: nothing within ${most} ms; ${JSON.stringify(r.log.slice(0, 3))}`);
-};
-
-});
-print('BEGUN', G.runId);
-G.money = await import(createRequire(process.cwd() + '/services/svc-trade/package.json').resolve('@intafaced/ledger-client/money'));
+const SEED = 9001, MINUTES = 5, RESTART = true;
+// Some minutes of a copy that lasts for hours: they trade now and then in many markets, and everything is held against the exchange's own record.
+var G = globalThis.__proof; G.out = print;
+var fs = process.getBuiltinModule('node:fs'), cp = process.getBuiltinModule('node:child_process');
 var { parseAmount: a, formatAmount: f, add, sub, mul, ZERO } = G.money;
-/** The run's own page beside what the exchange itself has for the account, worked out from its fills. */
-G.sum = async () => {
-  const [result, summary, fills, run] = await Promise.all([G.trade('result', { runId: G.runId }, true), G.exchange('/account-summary', { account: G.of }), G.fills(), G.trade('get', { runId: G.runId }, true)]);
-  const { copied } = result; const flow = (o) => { const x = mul(a(o.price), a(o.size ?? o.amount)); return o.side === 'buy' ? sub(ZERO, x) : x; };
-  const cash = copied.orders.reduce((s, o) => sub(add(s, flow(o)), a(o.fee)), copied.funding.reduce((s, x) => add(s, a(x.amount)), a(copied.money)));
-  const beside = await G.follow(`/follows/${G.followId}/beside`, { money: copied.money, orders: copied.orders, funding: copied.funding, unsent: copied.unsent.map((u) => u.id) });
-  const why = beside.reasons.reduce((s, r) => add(s, a(r.amount)), ZERO);
-  G.out(JSON.stringify({ state: run.state, orders: copied.orders.length, exchangeFills: fills.length, byItsOrders: f(cash), worth: run.worth, exchange: summary.equity, page: beside.page, copy: beside.copy, apart: beside.copy && f(sub(a(beside.copy), a(beside.page))), reasons: f(why), each: beside.reasons.map((r) => r.amount), words: beside.words, until: beside.until }));
+const abs = (x) => (x < ZERO ? sub(ZERO, x) : x);
+G.long ??= (() => {
+  let s = SEED;
+  const r = () => ((s = (s * 48271) % 2147483647) / 2147483647);
+  return { r, n: 0, told: new Map(), restarts: [], down: [], hours: new Set(), lots: false, fromMs: Date.parse(G.run.startedAt ?? G.run.createdAt ?? new Date().toISOString()) };
+})();
+const L = G.long, one = (list) => list[Math.floor(L.r() * list.length)];
+const LOT = { BTC: 5, ETH: 4, SOL: 2, XRP: 0, DOGE: 0, kPEPE: 0, HYPE: 2 };
+if (!L.lots) {
+  for (const [coin, lot] of Object.entries(LOT)) { const { price } = await G.made('/lot', { coin, lot }); print(`${coin}: ${price}, sizes with ${lot} decimals`); }
+  await G.made('/lot', { coin: 'NOPE', lot: 0, price: 5 }); L.lots = true; L.fromMs = Date.now();
+}
+const LISTENS = { follow: 4061, trade: null };
+const procs = () => JSON.parse(fs.readFileSync(`${kit.here.state}/run/processes.json`, "utf8"));
+G.tradePid = () => procs().trade?.pid ?? null;
+const run = (file, args) => new Promise((go) => cp.execFile(file, args, { env: process.env, maxBuffer: 1 << 24 }, (e, out, err) => go({ e, out: String(out) + String(err) })));
+const upAgain = async (pid) => { for (let n = 0; n < 240; n += 1) { const now = G.pidOf(4061); if (now && now !== pid) { const up = await fetch('http://127.0.0.1:4061/ready').then((x) => x.json(), () => null); if (up?.ready) return; } await G.wait(250); } throw new Error('follow does not come back'); };
+const RESTARTS = {
+  follow: async (sig) => { const pid = G.pidOf(4061); process.kill(pid, sig); await upAgain(pid); },
+  trade: async (sig) => { const pid = G.tradePid(); if (sig === 'SIGKILL' && pid) process.kill(pid, sig); const { e, out } = await run('node', ['tooling/scripts/local-test-stack.mjs', 'restart', 'trade', '--no-admin']); if (e) throw new Error(`trade: ${out.slice(-400)}`); if (G.tradePid() === pid) throw new Error('trade was not restarted'); },
+  both: async (sig) => { await Promise.all([RESTARTS.follow(sig), RESTARTS.trade(sig)]); },
+  // Nobody hears them for longer than a trade of theirs may be copied.
+  silent: async () => { const pid = G.pidOf(4061); process.kill(pid, 'SIGSTOP'); await G.wait(80_000); process.kill(pid, 'SIGCONT'); process.kill(pid, 'SIGKILL'); await upAgain(pid); },
 };
-
+const tell = async () => { const show = await G.follow(`/follows/${G.followId}`); for (const t1 of show.trades) L.told.set(t1.id, t1); return show; };
+const retry = async (what) => { for (let n = 0; ; n += 1) try { return await what(); } catch (x) { if (n > 40) throw x; await G.wait(1500); } };
+G.check = async (why) => {
+  const [show, theirs, result, held, summary, state] = await retry(() => Promise.all([tell(), G.made('/all', { fromMs: L.fromMs }), G.trade('result', { runId: G.runId }, true), G.exchange('/positions', { account: G.of }), G.exchange('/account-summary', { account: G.of }), G.trade('get', { runId: G.runId }, true)]));
+  const { copied } = result, wrong = [];
+  const key = (t1) => [t1.coin ?? t1.market, t1.side, f(a(t1.size)), t1.atMs ?? Date.parse(t1.tradedAt)].join(' ');
+  const made = theirs.map(key), heard = [...L.told.values()].map(key);
+  for (const k of made) { const n = heard.filter((x) => x === k).length; if (n !== 1) wrong.push(`theirs ${k} is heard ${n} times`); }
+  for (const k of heard) if (!made.includes(k)) wrong.push(`${k} was never made`);
+  const by = new Map(); for (const o of copied.orders) if (o.id) by.set(o.id, [...(by.get(o.id) ?? []), o]);
+  const unsent = new Map([...copied.unsent, ...copied.smaller].map((u) => [u.id, u.why]));
+  const at = new Map(), last = new Map(), count = { copied: 0, late: 0, small: 0, noMarket: 0, left: 0, unsent: 0 };
+  for (const t1 of [...L.told.values()].sort((x, y) => Number(x.id.split(':').at(-1)) - Number(y.id.split(':').at(-1)))) {
+    const mine = by.get(t1.id) ?? [], coin = t1.market;
+    const same = mine.reduce((s, o) => ((s[o.side] = (s[o.side] ?? 0) + 1), s), {});
+    const turns = mine.length > 1;
+    if (Object.keys(same).length > 1) wrong.push(`${t1.id} was bought and sold`);
+    if (mine.length > 2) wrong.push(`${t1.id} has ${mine.length} orders`);
+    const before = at.get(coin) ?? ZERO, after = mine.reduce((s, o) => (o.side === 'buy' ? add(s, a(o.size)) : sub(s, a(o.size))), before);
+    if (turns && !(before !== ZERO && after !== ZERO && before < ZERO !== after < ZERO)) wrong.push(`${t1.id}: two orders and no turn, ${f(before)} to ${f(after)}`);
+    if (mine.length && t1.hold !== null && !unsent.has(t1.id) && after !== a(t1.hold)) wrong.push(`${t1.id} ${coin}: holds ${f(after)} and was meant to hold ${t1.hold}`);
+    at.set(coin, after); last.set(coin, t1);
+    if (mine.length) count.copied += 1; else if (t1.why === 'too_late') count.late += 1; else if (t1.why === 'too_small') count.small += 1; else if (t1.why === 'no_market') count.noMarket += 1; else if (unsent.has(t1.id)) count.unsent += 1; else if (t1.why) count.left += 1; else if (t1.hold !== null && a(t1.hold) !== before && Date.now() - Date.parse(t1.tradedAt) > 90_000) wrong.push(`${t1.id} ${coin} ${t1.side} ${t1.size}: not copied and no reason, held ${f(before)}, meant ${t1.hold}`);
+  }
+  for (const o of copied.orders) if (!o.id) at.set(o.market, o.side === 'buy' ? add(at.get(o.market) ?? ZERO, a(o.size)) : sub(at.get(o.market) ?? ZERO, a(o.size)));
+  const real = new Map(held.map((p) => [p.symbol.replace('-PERP', ''), p.side === 'long' ? a(p.size) : sub(ZERO, a(p.size))]));
+  for (const coin of new Set([...at.keys(), ...real.keys()])) if ((at.get(coin) ?? ZERO) !== (real.get(coin) ?? ZERO)) wrong.push(`${coin}: its orders say ${f(at.get(coin) ?? ZERO)}, the exchange ${f(real.get(coin) ?? ZERO)}`);
+  if (state.worth !== null && summary.equity !== state.worth) { const again = await G.trade('get', { runId: G.runId }, true), eq = (await G.exchange('/account-summary', { account: G.of })).equity; if (abs(sub(a(again.worth ?? '0'), a(eq))) > a('0.5')) wrong.push(`worth ${again.worth} and the exchange says ${eq}`); }
+  if (state.state !== 'running') wrong.push(`it is ${state.state}: ${JSON.stringify(state.ended)}`);
+  print(`${why} ${G.at()} made ${made.length} heard ${heard.length} ${JSON.stringify(count)} orders ${copied.orders.length} worth ${state.worth} holds ${JSON.stringify(Object.fromEntries([...real].map(([c, x]) => [c, f(x)])))} restarts ${L.restarts.length} WRONG ${wrong.length} ${JSON.stringify(wrong.slice(0, 8))}`);
+  return { wrong, show, copied };
+};
+const end = Date.now() + MINUTES * 60_000;
+while (Date.now() < end) {
+  const hour = Math.floor(Date.now() / 3_600_000);
+  if (!L.hours.has(hour) && Date.now() % 3_600_000 > 150_000 && hour * 3_600_000 > L.fromMs) { L.hours.add(hour); await retry(G.sum); await page.reload().catch(() => {}); await page.waitForSelector('.fo-copy', { timeout: 20_000 }).catch(() => {}); await G.wait(4000); print('HOUR', (await G.box(page)).slice(0, 1500)); await t.snap(`hour-${L.hours.size}`); }
+  const coin = one(['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'kPEPE', 'HYPE', 'XRP', 'DOGE', 'kPEPE', ...(L.n % 9 === 4 ? ['NOPE', 'NOPE', 'NOPE'] : [])]);
+  const { price } = await G.made('/lot', { coin, lot: LOT[coin] ?? 0, ...(coin === 'NOPE' ? { price: 5 } : {}) });
+  const dollars = L.r() < 0.25 ? 200 + 600 * L.r() : 3000 + 40_000 * L.r();
+  const lot = LOT[coin] ?? 0, size = Number((dollars / price).toFixed(lot)), side = one(['buy', 'sell']);
+  const make = async () => { if (size > 0) { const x = await G.made('/make', { coin, side, size }); L.n += 1; return x; } };
+  if (RESTART && L.n % 4 === 3) {
+    // The second one falls exactly between a trade and its copy, as every third after it does.
+    const kind = ['follow', 'follow', 'trade', 'both', 'follow', 'silent', 'both', 'trade'][L.restarts.length % 8], sig = L.restarts.length % 3 === 2 ? 'SIGKILL' : 'SIGTERM';
+    const when = ['before', 'between', 'between'][L.restarts.length % 3], wait = Math.floor(L.r() * 1600), began = Date.now();
+    if (when === 'between') { await make(); await G.wait(wait); }
+    const back = RESTARTS[kind](sig);
+    if (when === 'before') { await G.wait(300); await make(); }
+    await back; L.restarts.push(kind); print(`RESTART ${L.restarts.length} ${kind} ${sig} ${when}${when === 'between' ? ` ${wait} ms after` : ''} their ${coin} ${side} ${size}, back after ${Date.now() - began} ms`);
+    await G.wait(75_000); await G.check('AFTER RESTART');
+  } else { await make(); await G.wait(4000 + 26_000 * L.r()); }
+  await retry(tell);
+}
+await G.wait(5000); await G.check('STEP');
