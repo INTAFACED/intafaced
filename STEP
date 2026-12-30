@@ -1,14 +1,3 @@
-await page.getByRole('button', { name: /Look at it again/ }).click(); await t.draws(40); await kit.wait(2000); await t.draws(20);
-print(await side()); await t.snap('laptop-look-again');
-globalThis.askFrom = async (amount, note) => {
-  await B.go('/activity'); await B.draws(10); await B.go('/money'); await B.draws(10);
-  await B.page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await B.draws(15);
-  await B.page.getByRole('tab', { name: 'Ask', exact: true }).click(); await B.draws(10);
-  await B.page.getByRole('textbox', { name: /ask for/ }).click(); await B.page.keyboard.type(amount);
-  await B.page.getByRole('textbox', { name: 'From', exact: true }).fill(HA); await B.draws(20);
-  await B.page.locator('.pay-found button').first().click(); await B.draws(20);
-  await B.page.getByRole('textbox', { name: 'For' }).fill(note); await B.draws(20);
-  await B.page.getByRole('textbox', { name: 'For' }).press('Enter'); await B.draws(40); await kit.wait(1500); await B.draws(20);
-  return (await B.page.locator('body').innerText()).split(/\nSave it as a file\n/).slice(-1)[0].slice(0, 600);
-};
-print('--- B asks'); print(await askFrom('11', 'Lunch')); await B.snap('b-ask');
+await B.page.getByRole('textbox', { name: 'For', exact: true }).fill('Lunch'); await B.draws(20);
+await B.page.getByRole('button', { name: /^Ask @.* for \$11/ }).click(); await B.draws(40); await kit.wait(3000); await B.draws(20);
+print((await B.page.locator('body').innerText()).split(/\nSave it as a file\n/).slice(-1)[0].slice(0, 600)); await B.snap('b-asked');
