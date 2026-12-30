@@ -1,18 +1,26 @@
-// signs in as the app does: takes the header of the app's own next question, on this machine only
-const auth = async () => {
-  const [r] = await Promise.all([
-    page.waitForRequest((q) => q.url().includes('/api/') && q.headers().authorization, { timeout: 60000 }),
-    page.reload(),
-  ]);
-  return r.headers().authorization;
-};
-const A = await auth();
-const api = (method, path, body, extra) => page.evaluate(async ([m, p, b, a, x]) => {
-  const r = await fetch('/api' + p, { method: m, headers: { authorization: a, ...(b === undefined ? {} : { 'content-type': 'application/json' }), ...(x ?? {}) }, ...(b === undefined ? {} : { body: JSON.stringify(b) }) });
+// The app's own next questions carry the header and the wallet; both stay on this machine.
+const seen = {};
+const onReq = (q) => { if (q.url().includes('/api/') && q.headers().authorization) seen.auth = q.headers().authorization; };
+const onRes = async (r) => { if (r.url().includes('embeddedWallet.status')) { const t = await r.text().catch(() => ''); const m = /"wallet":(\{[^{}]*\})/.exec(t); if (m) seen.wallet = JSON.parse(m[1]); seen.raw = t.replace(/"signerTicket":"[^"]*"/g, '"signerTicket":"…"').slice(0, 900); } };
+page.on('request', onReq); page.on('response', onRes);
+await page.reload();
+for (let i = 0; i < 60 && !(seen.auth && seen.wallet); i++) await page.waitForTimeout(500);
+const inPage = (method, path, body, headers) => page.evaluate(async ([m, p, b, h]) => {
+  const r = await fetch(p, { method: m, headers: { ...h, ...(b === undefined ? {} : { 'content-type': 'application/json' }) }, ...(b === undefined ? {} : { body: JSON.stringify(b) }) });
   const t = await r.text(); let j; try { j = JSON.parse(t) } catch { j = t.slice(0, 400) }
   return { s: r.status, b: j };
-}, [method, path, body, A, extra]);
-await kit.room('onchain')
-const d = await api('GET', '/onchain/v1/desk')
-print(d)
-print(await api('GET', '/onchain/v1/wallets'))
+}, [method, path, body, headers ?? {}]);
+const api = (method, path, body) => inPage(method, '/api/onchain' + path, body, { authorization: seen.auth });
+const W = seen.wallet?.address;
+const prov = (what, body) => inPage('POST', '/__test-wallet-provider/client/' + what, body);
+const act = (what, payload) => prov(what, { walletId: seen.wallet.providerWalletId, payload, ticket: seen.wallet.signerTicket });
+const rpc = async (method, params) => (await prov('rpc', { method, params, chainId: 11155111 })).b?.result ?? null;
+print({ wallet: W, keys: Object.keys(seen.wallet ?? {}), raw: seen.wallet ? undefined : seen.raw, auth: !!seen.auth });
+print({ chain: await rpc('eth_chainId', []), block: await rpc('eth_blockNumber', []) });
+const pr = await api('POST', `/v1/wallets/${W}/proof`, {});
+print(pr);
+const sg = await act('signtyped', { typedData: pr.b.typedData });
+print({ s: sg.s, keys: Object.keys(sg.b ?? {}), b: sg.s === 200 ? undefined : sg.b });
+if (sg.s === 200) print(await api('POST', `/v1/wallets/${W}/prove`, { at: pr.b.at, signature: sg.b.signature }));
+print(await api('POST', `/v1/wallets/${W}/practice-money`, {}));
+print(await api('POST', `/v1/wallets/${W}/practice-money`, {}));
