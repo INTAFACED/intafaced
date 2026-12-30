@@ -1,6 +1,5 @@
-await btn0();
-async function btn0(){ await page.getByRole('button',{name:'Desk',exact:true}).first().click(); }
-await page.waitForTimeout(4000);
+await page.getByRole('button',{name:'Open the desk'}).click();
+await page.waitForTimeout(5000);
 print(page.url());
 await t.snap('desk1710');
-print(await page.evaluate(()=>({charts:document.querySelectorAll('.chart').length, boxes:[...document.querySelectorAll('.box')].map(b=>b.dataset.box)})));
+print(await page.evaluate(()=>({charts:document.querySelectorAll('.chart').length, boxes:[...document.querySelectorAll('.box')].map(b=>b.dataset.box), tools:document.querySelectorAll('.chart .tools').length, legend:document.querySelectorAll('.legend').length, vol:document.querySelectorAll('.volBins').length})));
