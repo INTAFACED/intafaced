@@ -1,7 +1,7 @@
-await page.unrouteAll({behavior:'ignoreErrors'});
-if (await page.getByRole('button',{name:/^Done/}).count()) await page.getByRole('button',{name:/^Done/}).click();
-await page.goto('https://app.local-test.invalid/coin/ETH').catch(async e=>{ print(e.message.slice(0,100)); });
-await kit.wait(5000);
+await page.getByRole('button',{name:/^Order from your own wallet/}).click().catch(e=>print(e.message.slice(0,200)));
+await kit.wait(6000);
 print(page.url());
 print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
-print(JSON.stringify((await page.getByRole('button').allInnerTexts()).filter(x=>/wallet|buy|sell|swap/i.test(x))));
+print(JSON.stringify(await page.getByRole('button').allInnerTexts()).slice(0,900));
+print('boxes', JSON.stringify(await page.getByRole('textbox').evaluateAll(a=>a.map(x=>[x.getAttribute('aria-label')||x.labels?.[0]?.innerText, x.value]))));
+await t.snap('fw-ticket');
