@@ -208,7 +208,7 @@ export const lookSchema = z.object({
   state: z.enum(['reading', 'ready', 'failed']),
   /** While it is being read: how much of it is there, in parts of a hundred, and how many looks go first. */
   progress: z.object({ percent: z.number().int().min(0).max(100), before: count, words: z.string() }).nullable(),
-  /** Only while it is being read, and only once their trades are there. */
+  /** Once their trades are there: while the rest is being read, and beside an answer that nobody can say more. */
   soFar: soFarSchema.nullable(),
   /** Why it failed, in words. */
   why: z.string().nullable(),
