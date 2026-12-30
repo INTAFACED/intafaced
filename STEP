@@ -1,1 +1,1 @@
-print('now:', (await pane()).slice(-330)); print(count(), 'number', await num(), 'tries', await page.evaluate(() => Object.entries(localStorage).filter(([k]) => /embedded-wallet.sent/.test(k)).map(([k, v]) => [k.slice(0, 26), v.slice(0, 200)]))); await t.snap('taken2');
+await S(25000); print("now:", (await pane()).slice(-330)); print(count(), 'number', await num(), 'tries', await page.evaluate(() => Object.entries(localStorage).filter(([k]) => /embedded-wallet.sent/.test(k)).map(([k, v]) => [k.slice(0, 26), v.slice(0, 200)]))); await t.snap('taken2');
