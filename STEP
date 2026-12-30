@@ -1,5 +1,7 @@
 const p=t.page;
-await p.getByRole('button',{name:'Yes, test this'}).click();
-for(let i=0;i<50;i++){await p.waitForTimeout(8000); const s=await p.locator('body').innerText(); if(!/waits|Testing|Fetching|Running/i.test(s.slice(0,800))&&/trades/i.test(s)) break;}
-print((await p.locator('body').innerText()).slice(0,4500));
-await t.snap('tested');
+await p.getByRole('button',{name:'Let it trade by itself'}).click();
+await p.waitForTimeout(5000);
+const d=p.getByRole('dialog'); const s=(await d.count())?await d.first().innerText():await p.locator('body').innerText();
+print(s.slice(0,3000));
+print('inputs', await p.locator('input').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>[e.getAttribute('aria-label')||e.labels?.[0]?.innerText,e.value])));
+await t.snap('how-much');
