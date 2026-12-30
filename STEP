@@ -1,2 +1,19 @@
-print(page.url().replace(/^https?:..[^/]+/,''), await page.locator('[data-box=ticket1]').count(), await page.locator('[data-box="ticket1"] button').count());
-print(await page.locator('[data-box="ticket1"] button').evaluateAll(a=>a.slice(0,9).map(x=>JSON.stringify(x.innerText)+x.getAttribute('role')+x.checkVisibility())));
+const B=(id)=>page.locator(`[data-box="${id}"]`);
+const state=async(w)=>print(w+' :: '+await page.evaluate(()=>{const q=(b)=>document.querySelector(`[data-box="${b}"]`);const tk=q('ticket1');return [...document.querySelectorAll('.box:not([hidden])')].filter(b=>b.querySelector('.boxMark')&&!/^chart[4-7]/.test(b.dataset.box)).map(b=>b.dataset.box+'='+b.querySelector('.boxMark').innerText.replace(/\s+/g,' ').trim()).join(', ')+' || DRAFT '+[...tk.querySelectorAll('input')].filter(e=>e.checkVisibility()).map(e=>(e.ariaLabel||'')+'='+e.value).join(', ')+' || SAID '+document.querySelector('.deskSaid').innerText.replace(/\s+/g,' ')+' || URL '+location.search}));
+const aim=async(box,g)=>{await B(box).locator('[data-menu]').first().click(); const pop=page.locator('.deskPop:popover-open'); print('menu '+box+': '+(await pop.innerText()).replace(/\s+/g,' ').slice(0,60)+' / '+await pop.locator('.linkRow button').evaluateAll(a=>a.map(x=>x.title||x.innerText).join('; '))); await pop.getByRole('button',{name:new RegExp('^'+g)}).click(); await page.keyboard.press('Escape'); await kit.wait(500);};
+// draft
+print(await B('ticket1').locator('button').nth(5).evaluate(e=>e.outerHTML)); await B('ticket1').locator('button').nth(5).click();
+for (const [n,v] of [['Size','1234'],['Auto-sell price','57777']]) { const f=B('ticket1').getByLabel(n,{exact:true}).first(); await f.fill(v); await f.press('Tab'); }
+await kit.wait(800);
+await state('draft typed');
+// chart2 into group 2 by its own mark
+await B('chart2').locator('.boxMark').click();
+await page.locator('.deskPop:popover-open').getByRole('button',{name:/^Group 2/}).click(); await page.keyboard.press('Escape'); await kit.wait(500);
+await state('chart2 in group 2');
+await aim('watchlist1','Group 2'); await state('watchlist aimed');
+await B('watchlist1').locator('button.watchrow',{hasText:'SOL'}).first().click(); await kit.wait(900); await state('watchlist SOL');
+await B('watchlist1').locator('button.watchrow',{hasText:'ETH'}).first().click(); await kit.wait(900); await state('watchlist ETH');
+await t.snap('watchlist-group2');
+await aim('orders1','Group 2');
+await B('orders1').locator('.openOrders button[data-goes]',{hasText:'SOL'}).first().click(); await kit.wait(900); await state('open orders SOL');
+await B('orders1').locator('.boxMark').click(); await kit.wait(500); await t.snap('orders-mark-open'); await page.keyboard.press('Escape');
