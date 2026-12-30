@@ -1,17 +1,20 @@
 const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
 const origin = new URL(page.url()).origin;
+let rules = [];
+for (const pid of fs.readdirSync('/proc').filter(x => /^\d+$/.test(x))) { try { const a = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); const r = a.filter(x => /^--(host-resolver-rules|ignore-certificate-errors)/.test(x)); if (r.length) { rules = r; break; } } catch {} }
+print('found rules', rules.length);
 const bt = page.context().browser().browserType();
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nodata-'));
 fs.mkdirSync(path.join(dir, 'Default'));
 fs.writeFileSync(path.join(dir, 'Default', 'Preferences'), JSON.stringify({ profile: { default_content_setting_values: { cookies: 2 } } }));
-let ctx;
-try {
-  ctx = await bt.launchPersistentContext(dir, { channel: 'chromium', headless: true, ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, args: ['--host-resolver-rules=MAP app.local-test.invalid 127.0.0.1','--ignore-certificate-errors'] });
-  const p = ctx.pages()[0] ?? await ctx.newPage(); const reqs = [], errs = [];
-  p.on('request', r => { if (['document','fetch','xhr','websocket'].includes(r.resourceType())) reqs.push(r.method()+' '+new URL(r.url()).pathname); });
-  p.on('pageerror', e => errs.push(e.message.slice(0,150)));
-  await p.goto(origin + '/trade/futures'); await p.waitForTimeout(8000);
-  print('real block', await p.evaluate(() => { let l; try { window.localStorage.length; l='open'; } catch (e) { l=e.name; } return { storage:l, h: document.querySelector('#stopped h1')?.textContent ?? document.body.innerText.slice(0,200), focus: document.activeElement?.textContent?.slice(0,20), root: document.getElementById('root')?.childElementCount }; }), reqs, errs);
-} catch (e) { print('ERR', e.message.slice(0,600)); } finally { await ctx?.close(); }
-const ph = await home('phone');
-await ph.page.goto(origin + '/trade/futures'); await ph.page.waitForTimeout(6000); print('phone normal /trade/futures ->', ph.page.url());
+for (const size of ['laptop','phone']) {
+  let ctx;
+  try {
+    ctx = await bt.launchPersistentContext(dir, { channel: 'chromium', ...(size === 'phone' ? { viewport:{width:390,height:844}, isMobile:true, hasTouch:true } : { viewport: { width: 1440, height: 900 } }), args: rules });
+    const p = await ctx.newPage(); const reqs = [], errs = [];
+    p.on('request', r => { if (['document','fetch','xhr','websocket'].includes(r.resourceType())) reqs.push(r.method()+' '+new URL(r.url()).pathname); });
+    p.on('pageerror', e => errs.push(e.message.slice(0,150)));
+    await p.goto(origin + '/trade/futures'); await p.waitForTimeout(8000);
+    print(size, 'real block', await p.evaluate(() => { let l, s; try { window.localStorage.length; l='open'; } catch (e) { l=e.name; } try { window.sessionStorage.length; s='open'; } catch (e) { s=e.name; } return { local:l, session:s, h: document.querySelector('#stopped h1')?.textContent ?? document.body.innerText.slice(0,200), focus: document.activeElement?.textContent?.slice(0,20), root: document.getElementById('root')?.childElementCount }; }), reqs, errs);
+  } catch (e) { print(size, 'ERR', e.message.slice(0,400)); } finally { await ctx?.close(); }
+}
