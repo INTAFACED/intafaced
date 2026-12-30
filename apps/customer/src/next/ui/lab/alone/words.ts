@@ -525,8 +525,10 @@ export const namedOf = (now: AloneNow, runs: readonly AloneRun[]): readonly { id
   });
 /** The first line of the page. "Off" stands here only when everybody who knows a part of it said so, and nothing is still on its way out. */
 export function headOf(now: AloneNow, runs: readonly AloneRun[] = []): string {
-  if (now.off) return 'Everything is off.';
-  if (now.tradesNothing) return 'Nothing trades for you any more.';
+  // An order at a price, or a stop in their own wallet, was signed and stays. It trades with nobody there, so the line says so.
+  const but = now.stays.length ? ', except what stays below' : '';
+  if (now.off) return `Everything is off${but}.`;
+  if (now.tradesNothing) return `Nothing trades for you any more${but}.`;
   const left = now.acts.filter((one) => one.state !== 'closing' && one.state !== 'leaving'),
     on = left.filter((one) => !waits(runs, one)).length;
   if (on) return on === 1 ? 'One thing still trades by itself.' : `${on} things still trade by themselves.`;
