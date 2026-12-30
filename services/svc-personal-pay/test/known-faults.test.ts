@@ -297,3 +297,83 @@ it('somebody who only has a new name is still found under the old one, and it is
   const ivo = await w.person('ivo');
   expect(await w.ok(ivo, call.PEOPLE_LOOKUP, { at: { handle: 'hana' } })).toEqual({ found: false });
 });
+
+// Catches: a request, with what it says, for whoever has a friend's old name now. What was asked before stays with the person it was for.
+it('what was asked for stays with the person, and nobody else gets a new one before the change was seen', async () => {
+  const [ada, ben, cem] = [await w.person('ada'), await w.person('ben', { dollars: 50 }), await w.person('cem')];
+  const ask = (of: string, note: string) => ({ id: randomUUID(), of, amount: '7', note, payWithinDays: 7 });
+  const bill = (...shares: { of: string; sawChange?: string }[]) => ({
+    id: randomUUID(),
+    title: 'Ours alone',
+    total: '30',
+    includeMe: true,
+    shares,
+    payWithinDays: 7,
+  });
+  const [mine, ours] = [ask('ben', 'From Ada'), bill({ of: 'ben' }, { of: 'cem' })];
+  await w.ok(ada, call.ASKS_CREATE, { body: mine });
+  await w.ok(ada, call.BILLS_CREATE, { body: ours });
+  const share = (await w.ok(ada, call.BILL_READ, { at: { id: ours.id } })).shares[0]?.id ?? '';
+  // Ben has only paid Cem so far. Cem never paid or asked him.
+  await w.send(ben, { to: 'cem', amount: '1' });
+
+  w.rename(ben, 'ben_two');
+  const mallory = await w.person('ben', { dollars: 50 });
+  await w.ok(mallory, call.OVERVIEW_READ);
+  const sees = async () => {
+    const { toAnswer, asked, sent, received } = await w.ok(mallory, call.OVERVIEW_READ);
+    return [...toAnswer, ...asked, ...sent, ...received].map((p) => p.note);
+  };
+  expect(await sees()).toEqual([]);
+  const row = (await w.app.sql<{ id: string }[]>`SELECT id FROM payments WHERE given = ${mine.id}`)[0]?.id ?? '';
+  for (const id of [mine.id, row, share])
+    for (const what of [call.PAYMENT_READ, call.PAYMENT_WORDS, call.PAYMENT_REMIND, call.PAYMENT_WITHDRAW])
+      expect(await w.no(mallory, what, { at: { id } })).toBe('404 personal_pay.not_found');
+  // Whoever asked reads that nobody they know has this name now.
+  for (const id of [mine.id, share]) expect((await w.payment(ada, id)).from).toEqual({ handle: null, handleThen: 'ben', me: false });
+
+  // A new one under the same name is for somebody else. Nothing of it is written down until that was seen.
+  expect(await w.no(ada, call.ASKS_CREATE, { body: ask('BEN', 'From Ada') })).toBe('409 personal_pay.name_changed');
+  expect(await w.no(ada, call.BILLS_CREATE, { body: bill({ of: 'cem' }, { of: 'ben' }) })).toBe('409 personal_pay.name_changed');
+  // Also for whoever was only ever paid by the one they knew, and also once the new one has written to them first.
+  await w.ok(mallory, call.ASKS_CREATE, { body: ask('cem', 'From the new one') });
+  await w.ok(mallory, call.ASKS_CREATE, { body: ask('ada', 'From the new one') });
+  for (const one of [ada, cem])
+    expect(await w.no(one, call.ASKS_CREATE, { body: ask('ben', 'From somebody') })).toBe('409 personal_pay.name_changed');
+  expect(await w.no(ada, call.SENDS_CREATE, { body: { id: randomUUID(), to: 'ben', amount: '1', note: '' } })).toMatch(/^409 /);
+  expect(await sees()).toEqual(['From the new one', 'From the new one']);
+
+  // Whoever saw it can, for a bill too, and isn't asked about the same person again.
+  const seen = await w.ok(ada, call.PEOPLE_LOOKUP, { at: { handle: 'ben' } });
+  expect(seen).toMatchObject({ found: true, changed: { what: 'other_person', typed: 'ben' } });
+  const sawChange = seen.found ? (seen.changed?.sawChange ?? '') : '';
+  const theirs = bill({ of: 'cem' }, { of: 'ben', sawChange });
+  await w.ok(ada, call.BILLS_CREATE, { body: theirs });
+  await w.ok(ada, call.BILLS_CREATE, { body: theirs });
+  await w.ok(ada, call.ASKS_CREATE, { body: ask('ben', 'From Ada') });
+  expect(await sees()).toHaveLength(4);
+
+  // What was asked before is still for the one it was for: reminded, shown and paid.
+  await w.app.sql`UPDATE payments SET created_at = now() - interval '25 hours' WHERE id = ${row}`;
+  await w.ok(ada, call.PAYMENT_REMIND, { at: { id: mine.id } });
+  expect((await w.ok(ben, call.OVERVIEW_READ)).toAnswer.map((p) => p.id).sort()).toEqual([row, share].sort());
+  expect((await w.payment(ada, mine.id)).from).toMatchObject({ handle: 'ben_two', handleThen: 'ben' });
+  const { toSign } = await w.ok(ben, call.PAYMENT_WORDS, { at: { id: row } });
+  await w.ok(ben, call.PAYMENT_SIGN, { at: { id: row }, body: await w.sign(ben, toSign) });
+  await until('it to arrive', () => w.balance(ada), { good: (x) => x === usd(7) });
+  expect(await w.balance(mallory)).toBe(usd(50));
+});
+
+// The other side of it: nothing is in the way of somebody who only has a new name.
+it('somebody who only changed their own name is asked as before', async () => {
+  const [ida, jan] = [await w.person('ida'), await w.person('jan')];
+  const ask = (of: string) => ({ body: { id: randomUUID(), of, amount: '3', note: 'Tea', payWithinDays: 7 } });
+  await w.ok(ida, call.ASKS_CREATE, ask('jan'));
+  w.rename(jan, 'jan_two');
+  await w.ok(jan, call.OVERVIEW_READ);
+  expect(await w.ok(ida, call.PEOPLE_LOOKUP, { at: { handle: 'jan_two' } })).toMatchObject({ found: true, changed: null });
+  await w.ok(ida, call.ASKS_CREATE, ask('jan_two'));
+  expect(await w.no(ida, call.ASKS_CREATE, ask('jan'))).toBe('404 personal_pay.nobody');
+  const { toAnswer } = await w.ok(jan, call.OVERVIEW_READ);
+  expect(toAnswer).toHaveLength(2);
+});

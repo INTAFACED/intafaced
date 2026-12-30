@@ -105,11 +105,12 @@ export const ASKS_CREATE = defineProcedure({
   method: 'POST',
   path: '/v1/asks',
   access,
-  refusals: { ...CALL, ...MAKE, ...PEOPLE, ...ASKING },
-  input: z.object({ id: idSchema, of: handleSchema, amount: amountSchema, note: noteSchema, payWithinDays }).strict(),
+  refusals: { ...CALL, ...MAKE, ...PEOPLE, ...CHANGED, ...ASKING },
+  input: z.object({ id: idSchema, of: handleSchema, amount: amountSchema, note: noteSchema, payWithinDays, sawChange }).strict(),
   output: paymentSchema,
   samples: [
     { verdict: 'accept', input: { id: ID, of: 'nina', amount: '12', note: 'Tickets', payWithinDays: 7 } },
+    { verdict: 'accept', input: { id: ID, of: 'nina', amount: '12', note: '', payWithinDays: 7, sawChange: 'as the lookup gave it' } },
     { verdict: 'refuse', input: { id: ID, of: 'nina', amount: '-12', note: 'Tickets', payWithinDays: 7 } },
   ],
 });
@@ -128,6 +129,7 @@ export const BILLS_CREATE = defineProcedure({
     ...CALL,
     ...MAKE,
     ...PEOPLE,
+    ...CHANGED,
     ...ASKING,
     'personal_pay.shares_do_not_add_up': 'BAD_REQUEST',
     'personal_pay.person_twice': 'BAD_REQUEST',
@@ -139,7 +141,7 @@ export const BILLS_CREATE = defineProcedure({
       total: amountSchema,
       includeMe: z.boolean(),
       shares: z
-        .array(z.object({ of: handleSchema, amount: amountSchema.optional() }).strict())
+        .array(z.object({ of: handleSchema, amount: amountSchema.optional(), sawChange }).strict())
         .min(1)
         .max(MOST_SHARES),
       payWithinDays,
