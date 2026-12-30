@@ -1,6 +1,5 @@
-await page.getByRole('textbox',{name:'You pay $'}).fill('100'); await kit.wait(2500);
+await page.getByRole('button',{name:'Review Enter'}).click(); await kit.wait(2500);
 print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-3));
-const b=page.locator('button:visible').filter({hasText:/^(Hold|Buy \$)/}).last();
-await b.hover(); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(6000);
+const b=page.locator('button:visible').last(); await b.hover(); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(6000);
 await t.snap('bought');
-print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-6));
+print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-8));
