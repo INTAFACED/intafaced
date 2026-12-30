@@ -1,6 +1,0 @@
-const p = globalThis.__p;
-await p.page.getByRole('button',{name:/^Ask 2 people/}).tap(); await p.page.waitForTimeout(10000);
-await p.snap('split-sent-phone');
-print(await globalThis.__body(p, 700));
-await globalThis.__payRoom(t,'Ask');
-print('LIST:', await globalThis.__body(t, 800));
