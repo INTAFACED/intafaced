@@ -1,9 +1,8 @@
-await page.keyboard.press('Control+k'); await page.waitForTimeout(800);
-await page.keyboard.type('sell all my ethereum'); await page.waitForTimeout(1500);
-await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
-print((await page.locator('body').innerText()).slice(-700));
-await t.snap('selleth');
-const b=page.getByText(/^Hold to sell/).first(); if(await b.count()){ const box=await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up(); await page.waitForTimeout(6000);} 
-await t.snap('soldeth');
-await t.go('/home'); await page.waitForTimeout(6000);
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await t.go('/home');
+await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click(); await page.waitForTimeout(5000);
+print(await t.short('BTC', 16.2));
+await page.waitForTimeout(4000);
+const s=page.getByRole('button',{name:'Cancel BTC stop'}); if(await s.count()){ await s.first().click(); await page.waitForTimeout(2500); await page.keyboard.press('Enter'); await page.waitForTimeout(5000);} 
+await t.go('/home'); await page.waitForTimeout(7000);
 await t.snap('offset-home');
