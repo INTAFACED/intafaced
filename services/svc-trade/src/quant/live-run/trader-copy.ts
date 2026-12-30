@@ -69,6 +69,12 @@ export class TraderCopy {
     },
   ) {}
 
+  /** Nobody asks about the trader now, because the run may do nothing. That is no silence of theirs: once it may again, the five minutes begin then. */
+  rests({ runId }: Pick<LiveRunRecord, 'runId'>): void {
+    this.told.delete(runId);
+    this.since.delete(runId);
+  }
+
   async step(r: LiveRunRecord, terms: TraderTerms, hands: CopyHands): Promise<void> {
     this.since.set(r.runId, this.since.get(r.runId) ?? this.deps.now().getTime());
     let open = await hands.open();
