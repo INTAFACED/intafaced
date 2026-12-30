@@ -161,6 +161,10 @@ describe('its limits', () => {
         Object.fromEntries(picksFor(what, typed, TEST, ROOM, tested).map((one) => [one.name, one.value]));
     expect(of('money', form('', '', '', ''))).toEqual({ 'A tenth': '90', 'A quarter': '225', Half: '450' });
     expect(of('each', form('500', '', '', ''))).toEqual({ 'A quarter': '125', Half: '250', 'As in its test': '500' });
+    expect(picksFor('each', form('500', '', '', ''), TEST, ROOM, { money: '1000', each: '250' }).map((one) => one.name)).toEqual([
+      'Half',
+      'As in its test',
+    ]);
     expect(of('day', form('500', '200', '', ''))).toEqual({
       '1 losing trade': '8.88',
       '2 losing trades': '17.76',

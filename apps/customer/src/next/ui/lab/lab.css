@@ -1440,6 +1440,9 @@
     flex: 1;
     min-width: 0;
   }
+  & .lab-keeper .lab-idea {
+    padding-block: 9px;
+  }
   & .lab-idea {
     min-height: 52px;
     & .name {
