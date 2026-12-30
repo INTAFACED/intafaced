@@ -833,6 +833,7 @@ const seenAt = <K, V>(all: { get(k: K): [number, V] | undefined; set(k: K, v: [n
 };
 /** The offer line isn’t switched on. Said outright, because the app else looks for it in the whole page at every draw. */
 const forget = (): void => {
+  Object.assign(window, { innerWidth: 1024, innerHeight: 768 });
   localStorage.clear();
   sessionStorage.clear();
   askAgain();
@@ -1818,13 +1819,37 @@ const twice = but((p) => {
 const longer = but((p) => {
   const many = Array.from({ length: 70 }, (_, i) => ({ ...lines[0]!, id: `x${i}`, at: NOW - (i + 1) * HOUR }));
   return {
-    activity: ((...x: Parameters<NonNullable<Plug['activity']>>) => {
-      const was = p.activity!(...x),
+    money: {
+      ...p.money!,
+      activity: ((...x: Parameters<NonNullable<Plug['money']>['activity']>) => {
+      const was = p.money!.activity(...x),
         now = was.read();
       return { ...was, ...live({ ...(now.is === 'known' ? now.value : {}), lines: many, rows: many, more: true }), older: async () => void calls.push('older') };
-    }) as never,
+      }) as never,
+    },
   };
 });
+/** Whose safe money can’t be read just now. */
+const unreadable = but((p) => ({
+  safeMoney: { ...worried(p).safeMoney!, status: cell<never>({ is: 'unknown', why: 'Your safe money can’t be read.' } as never), retry: () => void calls.push('retry') },
+}));
+/** Who may only look at a public account. */
+const watcher = but((p) => ({ look: async (x: string) => (calls.push(`look ${x}`), null) as never, examples: [{ name: 'An example', address: G }] as never }));
+/** Whose order is larger than what is free. */
+const tight = but((p) => ({
+  preview: (d: Draft) => ({ ...p.preview(d), problems: [{ weight: 'stops', words: 'That is more than is free.', fits: '12' }] }) as never,
+}));
+/** A day in which every market moved, hour by hour. */
+const lively = but(() => {
+  const now = Math.floor(NOW / HOUR) * HOUR,
+    hours = Array.from({ length: 26 }, (_, i) => ({ t: now - (25 - i) * HOUR, o: 100 + i, h: 103 + i, l: 99 + i, c: 101 + i, v: 5 }));
+  return { lately: live(Object.fromEntries(markets.map((m) => [m.id, hours]))) as never };
+});
+/** The widest screen, where everything of a room stands side by side. */
+const wide = (el: JSX.Element): JSX.Element => {
+  Object.assign(window, { innerWidth: 5120, innerHeight: 1440 });
+  return el;
+};
 /** Whose move would leave less than their bills outside trading. */
 const dipping = but((p) => ({
   safeMoney: {
@@ -2161,6 +2186,13 @@ const SCREENS: Screen[] = [
   ['desk scans of one’s own', null, (p) => desk(<>{parts.filter((x) => x.kind === 'scanner').map(boxed)}</>, scanning(p))],
   ['desk of a frozen account', null, (p) => desktop(frozen(p))],
   ['mac markets side by side', null, (p) => mac(<MarketsRoom trail={[]} {...way0} />, crossed(p))],
+  ['mac money on the widest screen', null, (p) => wide(mac(<MoneyRoom trail={[]} {...way0} />, p))],
+  ['mac money that can’t be read', null, (p) => mac(<MoneyRoom trail={[]} {...way0} />, switched(unreadable(p)))],
+  ['phone money that can’t be read', null, (p) => mac(<PhoneMoney />, switched(unreadable(p)))],
+  ['desk account of a visitor who may look', null, (p) => desk(<>{parts.filter((x) => x.kind === 'account').map(boxed)}</>, watcher(visitor(p)))],
+  ['desk ticket of an order that is too large', 'ETH', (p) => desk(<>{parts.filter((x) => x.kind === 'ticket').map(boxed)}</>, tight(p))],
+  ['desk markets beside each other', null, (p) => desk(boxed({ kind: 'relative' } as never), lively(p))],
+  ['desk after a long night', null, (p) => desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, absent(but(() => ({ trades: live(['a', 'b', 'c', 'd', 'e'].map((x, i) => trade(x, ['SOL', 'ETH', 'BTC', 'DOGE', 'ARB'][i]!, i + 1, String(20 + i)))) }))(p)))],
   ['desk markets, many', null, (p) => desk(<>{parts.filter((x) => ['markets', 'exposure', 'watchlist'].includes(x.kind)).map(boxed)}</>, crowd(p))],
 ];
 
@@ -2553,6 +2585,11 @@ const AS: Record<string, string> = {
   'mac trade after money left': 'mac trade BTC BTC-PERP long',
   'phone trade after money left': 'phone trade BTC BTC-PERP long',
   'desk markets, many': 'desk markets',
+  'mac money on the widest screen': 'mac money',
+  'mac money that can’t be read': 'mac money',
+  'phone money that can’t be read': 'phone money',
+  'desk ticket of an order that is too large': 'desk ticket',
+  'desk after a long night': 'desk after a night',
   ...Object.fromEntries(
     ['mac', 'phone'].flatMap((x) => [
       ...['ETH', 'BTC', 'SOL'].map((id) => [`${x} coin ${id} in danger`, `${x} coin ${id}`]),
@@ -4834,4 +4871,14 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
+});
+
+it('DBG', async () => {
+  const out: unknown[] = [];
+  for (const [n, , d] of SCREENS.filter(([x]) => /^desk (account of a visitor who|ticket of an order that|markets beside|after a long)|widest|can’t be read|activity that goes/.test(x))) {
+    await show(<b />);
+    await show(d(plugOf()));
+    out.push(n + ' :: ' + [...pressable('').keys()].join(' ; ').slice(-700));
+  }
+  expect(out).toEqual(['none']);
 });
