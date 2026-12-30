@@ -1,6 +1,6 @@
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(5000);
-let x=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(x.slice(x.indexOf('Trading by itself'), x.indexOf('Trading by itself')+520));
-await t.snap('list-after-reuse');
-await page.getByRole('button',{name:/^Buy BTC on the 1 minute chart/}).filter({visible:true}).first().click(); await page.waitForTimeout(5000);
-let y=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(y.slice(150,520));
-await t.snap('run1-reused');
+const got = page.waitForResponse(r=>/together|strategyRuns\.list/.test(r.url()) , {timeout:15000});
+await page.getByRole('button',{name:'Back',exact:true}).click().catch(()=>{});
+let out=null; const t0=Date.now();
+page.on('response', async r=>{ const x=await r.text().catch(()=>''); if (!out && x.includes('"madeInAll"')) { const seen=[]; const find=(o)=>{ if (!o||typeof o!=='object') return; if (Array.isArray(o.runs) && o.runs[0]?.account) out=o.runs.map(z=>{ if(!seen.includes(z.account)) seen.push(z.account); return [z.name.slice(14,22), z.state, 'account '+seen.indexOf(z.account), z.made?.total??null, z.madeInAll??null]; }); else Object.values(o).forEach(find); }; try{find(JSON.parse(x))}catch{} } });
+while(!out && Date.now()-t0<12000) await page.waitForTimeout(500);
+print(JSON.stringify(out));
