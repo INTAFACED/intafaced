@@ -300,20 +300,25 @@ export class SignalRuns {
     return sub(await madeSinceOpened(await this.deps.door.venue(), accountOf(r)), began);
   }
 
+  /** Notes what its account has made until now, right before it may trade. */
+  async beginsWith(r: LiveRunRecord): Promise<void> {
+    await this.store.noteBegin(r, await madeSinceOpened(await this.deps.door.venue(), accountOf(r)));
+  }
+
   /**
-   * What its account had made before it began. Before its first look it has traded nothing, so that is all the account has made until now. One that never
-   * began left the account as the next one found it.
+   * What its account had made before it began. Where that wasn't noted it traded nothing, and left the account as the next one found it. What the account
+   * has made by now is its own figure only while it has the account: anybody can trade there afterwards, so then it is told and never noted.
    */
   async baselineOf(r: LiveRunRecord, later: readonly LiveRunRecord[]): Promise<Amount> {
     const venue = await this.deps.door.venue();
     const terms = await this.store.terms(r);
     if (terms && terms.baseline !== null) return terms.baseline;
-    if (r.startedAt !== null) return this.noted(r, await madeSinceOpened(venue, accountOf(r)));
-    for (const one of later) {
+    for (const one of later.toSorted((x, y) => +x.createdAt - +y.createdAt)) {
       const next = (await this.store.terms(one))?.baseline ?? null;
       if (next !== null) return next;
     }
-    return madeSinceOpened(venue, accountOf(r));
+    const made = await madeSinceOpened(venue, accountOf(r));
+    return later.length === 0 && (r.state === 'running' || r.state === 'unknown') ? this.noted(r, made) : made;
   }
 
   /** Its account can have had another run before it on the same day. What that one made or lost is nothing of its own, so its day is all it made. */
