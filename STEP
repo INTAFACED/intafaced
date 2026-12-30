@@ -1,2 +1,3 @@
-print(page.url()); const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); print(w.slice(-1200)); await t.snap('stuck');
-print(await page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter((x) => /^Hold to/.test(x.innerText)); return b.map((x) => [x.innerText, x.disabled, x.getAttribute('aria-disabled'), JSON.stringify(x.getBoundingClientRect()), document.elementFromPoint(x.getBoundingClientRect().x + 20, x.getBoundingClientRect().y + 20)?.outerHTML.slice(0, 200)]); }));
+SAID.splice(0);
+try { print('back', String(await Promise.race([t.back(41), new Promise((r) => setTimeout(() => r('no end after 45s'), 45000))])).slice(0, 200)); } catch (e) { print('back', String(e).slice(0, 200)); }
+print('CUT', await page.evaluate(() => window.CUTS)); print(SAID.splice(0)); const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); print(w.slice(w.search(/What moved lately/)).slice(0, 300)); await t.snap('lost');
