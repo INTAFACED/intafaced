@@ -1,15 +1,7 @@
-globalThis.net=[];
-page.on('response', async r=>{ const u=r.url(); if(r.request().method()==='POST' && /strategy|lab|idea|draft|test|markets/i.test(u)){ let b=''; try{b=await r.text()}catch{}; net.push(r.status()+' '+new URL(u).pathname+' '+(r.status()>=400?b.slice(0,250):'')); } });
-const btn=(n)=>page.getByRole('button',{name:n});
-const t0=Date.now(); let made=1;
-for (let x=6; x<=30 && made<20 && Date.now()-t0<470000; x++) {
-  await btn('New idea').first().click();
-  const box=page.locator('textarea, input[placeholder^="Buy BTC"]').first();
-  await box.fill(`Buy BTC when it falls ${x}% in a day, sell when it's up 3%, stop at 4%`);
-  await btn('Read it back to me').click();
-  await btn('Yes, test this').click({timeout:60000});
-  await btn('ETH').first().waitFor({timeout:90000});
-  made++;
-}
-print('made',made,'secs',(Date.now()-t0)/1000);
-print(net.slice(-8).join('\n'));
+await page.getByRole('button',{name:'ETH'}).first().scrollIntoViewIfNeeded();
+await page.getByRole('button',{name:'ETH'}).first().click();
+await page.waitForTimeout(6000);
+print(net.slice(-4).join('\n'));
+print(await page.evaluate(()=>{const e=document.querySelector('.lab-no'); if(!e) return 'no .lab-no: '+document.body.innerText.slice(0,600); const r=e.getBoundingClientRect(); return e.innerText+' | top='+Math.round(r.top)+' bottom='+Math.round(r.bottom)+' of '+innerHeight}));
+print(new Date().toISOString());
+await t.snap('hour-full-laptop');
