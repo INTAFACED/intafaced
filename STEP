@@ -1,8 +1,3 @@
 await page.goto('https://app.local-test.invalid/home'); await kit.wait(5000);
-print(await t.long('ETH', 249600, {stop:false}).catch(e=>String(e).slice(0,300)));
-let b=await kit.venueBook(user); print(b.positions[0]?.margin, String(await kit.venueMoney(user)));
-await kit.price('ETH',2500); await kit.wait(6000);
-print('free', String(await kit.venueMoney(user)));
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await kit.wait(9000);
-await t.snap('wiped-desk');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,80}(Too little|Add money).{0,80}/)?.[0]);
+print(await t.long('ETH', 246900, {stop:false}).catch(e=>String(e).slice(0,300)));
+let b=await kit.venueBook(user); print(b.positions[0]?.size, b.positions[0]?.margin, String(await kit.venueMoney(user)));
