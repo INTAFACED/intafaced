@@ -1,6 +1,6 @@
-const p = globalThis.__pg;
-await p.getByRole('button',{name:'Your account'}).first().click(); await p.waitForTimeout(5000);
-const row = p.getByRole('button',{name:/is protected/}).first();
-print(await row.count());
-if (await row.count()) { await row.scrollIntoViewIfNeeded(); print(JSON.stringify(await row.innerText())); await p.screenshot({path:'/tmp/bl203/gh/row-phone-account.png'}); }
-else print((await p.locator('body').innerText()).slice(-1500));
+await page.goto(new URL('/home',page.url()).href); await page.waitForTimeout(10000);
+const box = page.getByRole('combobox').first();
+const say = async (line) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await box.fill(line); await page.waitForTimeout(700); await page.keyboard.press('Escape'); await page.waitForTimeout(300); if (await box.inputValue()) { await page.keyboard.press('Escape'); await page.waitForTimeout(300);} };
+await say('share the btc chart');
+await say('split the dinner bill with zzqcz');
+print(await page.evaluate(()=>Object.entries(localStorage).filter(([k,v])=>/btc chart|zzqcz/.test(v)).map(([k,v])=>[k.replace(/[0-9a-f]{8,}[-0-9a-f]*/g,'#'),v.slice(0,300)])));
