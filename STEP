@@ -1,4 +1,8 @@
 var t=await home(); page=t.page; page.setDefaultTimeout(9000);
-await page.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(5000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,2500)); await t.snap('a6');
-var b=page.getByRole('button',{name:/trades? by itself|without you|RSI/i}).filter({visible:true}).filter({hasNotText:'Not your idea'}); for(const x of await b.all()) print('B '+(await x.innerText()).replace(/\s+/g,' ').slice(0,150));
+var T=async(p)=>(await p.locator('body').innerText()).replace(/\s+/g,' ');
+print('HOME '+(await T(page)).slice(0,900));
+await page.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(3500);
+await page.getByRole('button',{name:/Trades by itself since/}).filter({visible:true}).first().click(); await kit.wait(2500);
+print('RUN '+(await T(page)).slice(60,3500)); await t.snap('a7run');
+await page.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(3500); print('MONEY '+(await T(page)).slice(0,1500)); await t.snap('a7money');
+await page.goto(kit.PUBLIC+'/activity',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(3000); print('ACT '+(await T(page)).slice(0,1500));
