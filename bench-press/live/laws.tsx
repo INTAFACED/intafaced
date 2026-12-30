@@ -1673,7 +1673,7 @@ const crowd = but((p) => {
     markets: live([...markets, ...all]),
     quotes: live({ ...quotes, ...Object.fromEntries(all.map((m) => [m.id, quotes['ARB-PERP']!])) }),
     quote: once((m) => live(quotes[m] ?? quotes['ARB-PERP']!)),
-    positions: live(all.filter((m) => m.kind === 'perp').slice(0, 30).map((m) => position(m.base, 'long'))),
+    positions: live(all.filter((m) => m.kind === 'perp').slice(0, 45).map((m) => position(m.base, 'long'))),
     daily: p.daily!,
   };
 });
@@ -1789,6 +1789,35 @@ const repaired = but((p) => ({
     { kind: 'funding', market: 'BTC-PERP', words: 'BTC costs a lot to hold', cost: null, title: 'BTC costs a lot', fix: null },
   ] as never),
 }));
+/** Who closed a trade with a win while their safe money is whole: the rest may go there too. */
+const winner = but((p) => {
+  const safe = worried(p).safeMoney!,
+    status = safe.status.read();
+  return {
+    safeMoney: {
+      ...safe,
+      status: live({ ...(status.is === 'known' ? status.value : {}), covered: true, shortfall: '0', moveOffer: null } as never),
+      line: live({ moment: 'win', words: 'You made $50.00. Keep some of it?', button: 'Move $130 to your wallet', press: SAFE_MOVE } as never),
+    },
+  };
+});
+/** Whose coin lies in the wallet and in trading. */
+const twice = but((p) => {
+  const plug = seller(p),
+    all = plug.holdings!.read();
+  return { ...plug, holdings: live([...(all.is === 'known' ? all.value : []), ...(all.is === 'known' ? all.value.filter((h) => h.asset === 'DOGE').map((h) => ({ ...h, where: 'trading' })) : [])] as never) };
+});
+/** Whose list of what happened is longer than one page, and has more behind it. */
+const longer = but((p) => {
+  const many = Array.from({ length: 70 }, (_, i) => ({ ...lines[0]!, id: `x${i}`, at: NOW - (i + 1) * HOUR }));
+  return {
+    activity: ((...x: Parameters<NonNullable<Plug['activity']>>) => {
+      const was = p.activity!(...x),
+        now = was.read();
+      return { ...was, ...live({ ...(now.is === 'known' ? now.value : {}), lines: many, rows: many, more: true }), older: async () => void calls.push('older') };
+    }) as never,
+  };
+});
 /** Whose move would leave less than their bills outside trading. */
 const dipping = but((p) => ({
   safeMoney: {
@@ -2060,6 +2089,23 @@ const SCREENS: Screen[] = [
     [`mac coin ${id} in danger`, id, (p) => mac(<Stage trail={[{ k: 'coin', id }]} {...way0} />, repaired(p))],
     [`phone coin ${id} in danger`, id, (p) => mac(sheet({ k: 'coin', id }), repaired(p))],
   ]),
+  ...(['mac', 'phone'] as const).flatMap((where): Screen[] => {
+    const at = (x: Page, p: Plug): JSX.Element => mac(where === 'mac' ? <Stage trail={[x]} {...way0} /> : sheet(x), p);
+    return [
+      [`${where} sale of what lies in two places`, 'DOGE', (p) => at({ k: 'swap', id: 'DOGE', way: 'sell' }, twice(p))],
+      [`${where} money after a win`, null, (p) => mac(where === 'mac' ? <MoneyRoom trail={[]} {...way0} /> : <PhoneMoney />, switched(winner(p)))],
+      [`${where} activity that goes on`, null, (p) => mac(where === 'mac' ? <ActivityRoom trail={[]} {...way0} /> : <PhoneActivity />, longer(p))],
+    ];
+  }),
+  ...(
+    [
+      ['of a borrowed account', borrower],
+      ['of somebody else', onlooker],
+      ['that can look', looker],
+      ['of a frozen account', frozen],
+    ] as [string, (p: Plug) => Plug][]
+  ).map(([whose, plug]): Screen => [`desk boxes ${whose}`, null, (p) => desk(<>{parts.filter((x) => x.kind !== 'chart').map(boxed)}</>, plug(p))]),
+  ['desk after a trade that lost', null, (p) => desktop(replayed(but(() => ({ trades: live([trade('c8', 'BTC', 0, '-25'), ...trades]) }))(p)))],
   ['mac trade that is open', 'BTC', (p) => mac(<Stage trail={[{ k: 'deal', market: 'BTC-PERP', id: null } as never]} {...way0} />, p)],
   ['phone trade that is open', 'BTC', (p) => mac(sheet({ k: 'deal', market: 'BTC-PERP', id: null } as never), p)],
   ['mac money in trading and what holds it', null, (p) => mac(<MoneyRoom trail={[{ k: 'place', where: 'trading' }]} {...way0} />, priceless(p))],
@@ -2456,6 +2502,15 @@ const AS: Record<string, string> = {
   'desk of an old receipt': 'desk positions',
   'desk without its stop': 'desk positions',
   'desk after a night': 'desk positions',
+  ...Object.fromEntries(
+    ['mac', 'phone'].flatMap((x) => [
+      [`${x} sale of what lies in two places`, `${x} sale out of the wallet`],
+      [`${x} money after a win`, `${x} money that isn’t safe`],
+      [`${x} activity that goes on`, `${x} activity`],
+    ]),
+  ),
+  ...Object.fromEntries(['of a borrowed account', 'of somebody else', 'that can look', 'of a frozen account'].map((x) => [`desk boxes ${x}`, 'desk boxes'])),
+  'desk after a trade that lost': 'desk',
   'desk ticket after money left': 'desk ticket',
   'mac trade after money left': 'mac trade BTC BTC-PERP long',
   'phone trade after money left': 'phone trade BTC BTC-PERP long',
@@ -2525,7 +2580,10 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   const wrong: string[] = [],
     reopen = REOPEN[screen],
     /** What was pressed in the state this one is another of, with the part of the screen it stood in. */
-    knew = pressed.get(AS[screen] ?? screen.replace(/^columns/, 'mac')),
+    knew =
+      AS[screen] === 'desk boxes'
+        ? new Set([...pressed].flatMap(([k, v]) => (k.startsWith('desk ') ? [...v] : [])))
+        : pressed.get(AS[screen] ?? screen.replace(/^columns/, 'mac')),
     known = new Set([...(knew ?? [])].filter((k) => !reopen?.test(k.split('|').slice(1).join(' ').trim()))),
     placed = new Set<string>(knew ?? []),
     done = new Set<string>(),
@@ -3031,6 +3089,7 @@ async function sets(): Promise<string[]> {
       const before = new Set([...pressable('').keys()].flatMap((k) => [k, kindOfRow(k)]));
       // The first one comes last, so that everything stands as before.
       for (const v of [...all.slice(1, 4), all[0]!]) {
+        if (!it()) break;
         await put(it(), v);
         await settle();
         const now = pressable('');
@@ -4225,13 +4284,65 @@ const SEARCHES: [string, (p: Plug) => JSX.Element][] = [
 ];
 /** Questions about one's own account, and what can be done about each. */
 const QUESTIONS = ['how did my last sol trade go?', 'how did my btc trades go?', 'what comes next?', 'how did my week go?', 'btc or eth?', 'is my money safe?', 'what did i pay in fees?', 'eth'];
+// Catches: “How am I trading?” that asks something else or nothing; on a page alone nobody listens to it.
+it.each([
+  ['Mac', (p: Plug) => <Glass plug={p} at={{ room: 'activity' }} leave={(v) => void opened.push(v)} href={address} />],
+  ['phone', (p: Plug) => <Phone plug={p} at={{ room: 'activity' }} leave={(v) => void opened.push(v)} href={address} />],
+] as [string, Draw][])('%s: “How am I trading?” is asked in the search', async (_name, draw) => {
+  wayBack();
+  const plug = plugOf(),
+    more = Array.from({ length: 6 }, (_, i) => trade(`d${i}`, 'BTC', i + 1, '5'));
+  await show(draw({ ...plug, trades: live(more), money: { ...plug.money!, trades: live(more) }, ...{ reading: worried(plug).reading } } as Plug));
+  const b = here('button').find((x) => /^How am I trading\?$/.test(wordsOf(x)));
+  expect(b).toBeDefined();
+  await press(b!);
+  await settle();
+  expect([...document.querySelectorAll('input')].map((x) => x.value)).toContain('How am I trading?');
+});
+// Catches: a look at what a sentence would do that Escape, “Back” or Enter leaves another way than it says.
+it.each(SEARCHES.filter(([x]) => x !== 'desk'))('%s: what a sentence asks for is done by its button and by Enter, and left by “Back” and Escape', async (name, draw) => {
+  const seen: string[] = [];
+  for (const how of ['Back', 'Escape', 'Enter', 'button']) {
+    wayBack();
+    await show(<b />);
+    await show(draw(switched(teller()(plugOf()))));
+    const field = await ask(name, 'day limit 100');
+    await key(field, 'Enter');
+    await settle();
+    const go = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>('.main-do,.a-top button')][0];
+    if (!go()) {
+      seen.push(`${how}: nothing is asked: ${wordsOf(lies() ?? box).slice(0, 200)}`);
+      continue;
+    }
+    calls.length = 0;
+    if (how === 'Back') await press([...document.querySelectorAll<HTMLElement>('.a-more button')].at(-1)!);
+    else if (how === 'button') await press(go()!);
+    else await key(document.activeElement ?? field, how);
+    await settle();
+    seen.push(`${how}: ${go() ? 'stays' : 'goes'} ${calls.length ? 'done' : ''}`);
+  }
+  expect(seen).toEqual(['Back: goes ', 'Escape: goes ', 'Enter: goes done', 'button: goes done']);
+});
+// Catches: a press beside an open page that doesn't shut it, although the page says nothing.
+it.each(PRODUCTS)('%s: a press beside an open page shuts it', async (_name, draw) => {
+  wayBack();
+  await show(draw(plugOf()));
+  await press(find(box, 'Add')!);
+  await settle();
+  const was = !!lies(),
+    veil = [...document.querySelectorAll<HTMLElement>('.veil,.sh-veil')].at(-1)!;
+  await act(async () => veil.click());
+  await settle();
+  await act(async () => void vi.advanceTimersByTime(600));
+  expect([was, !!lies()]).toEqual([true, false]);
+});
 // Catches: an answer to a question whose buttons lead to another page than they name, or nowhere; the search's other laws take only its first button.
 it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what it names', async (name, draw) => {
   wayBack();
   await show(draw(plugOf()));
   const wrong: string[] = [],
     seen = new Set<string>(),
-    all = (): HTMLElement[] => here(name === 'desk' ? '.inkAnswer button' : '.a-more button,.a-read button,.look-do button').filter((x) => name !== 'desk' || modal()?.contains(x));
+    all = (): HTMLElement[] => here(name === 'desk' ? '.inkAnswer button,.pricecard' : '.a-more button,.a-read button,.look-do button').filter((x) => name !== 'desk' || modal()?.contains(x));
   for (const words of QUESTIONS) {
     await ask(name, words);
     const many = all().length;
