@@ -6,7 +6,7 @@ await page.goto(kit.PUBLIC + '/trade', { waitUntil:'domcontentloaded' });
 await page.getByText('Ethereum',{exact:true}).first().click(tm);
 await page.getByRole('button',{name:'Buy',exact:true}).last().click(tm);
 await page.getByText('From my wallet',{exact:true}).last().click(tm); st('wallet');
-await page.getByRole('button',{name:'Regularly',exact:true}).last().click(tm); st('regularly');
+await page.getByText('Regularly',{exact:true}).last().click(tm); st('regularly');
 await page.locator('input[aria-label="0"]:visible, input[placeholder="0"]:visible').last().fill('50',tm);
 const key=()=>page.locator('button:visible').last(); st('key: '+await key().innerText());
 await key().click(tm); await new Promise(k=>setTimeout(k,600)); st('pressed'); print(await say()); await t.snap('w4-waits');
