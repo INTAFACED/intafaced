@@ -1,5 +1,5 @@
 /** What the depth curve and the trade flow say, worked out from the book and the trades the desk already reads. Sums are exact; only places on the screen are floats. */
-import { add, apportion, cmp, div, max, min, mul, sub, toPixel, toStep } from '../../../base/dec';
+import { add, apportion, cmp, div, fromAtoms, max, min, mul, sub, toAtoms, toPixel, toStep } from '../../../base/dec';
 import type { Book, Dec, Level, Print } from '../../../plug';
 
 /** One price of the curve: how far from the middle it lies, what waits there, and all that waits up to it. Worth is in the quote currency. */
@@ -105,11 +105,20 @@ export function flowOf(hits: readonly Hit[]): Flow | null {
   const sided = hits.filter((one) => !one.unsided),
     [last, first] = [sided[0], sided.at(-1)];
   if (!last || !first) return null;
-  const buys = add('0', ...sided.filter((one) => one.side === 'buy').map((one) => one.worth)),
-    sells = add('0', ...sided.filter((one) => one.side === 'sell').map((one) => one.worth)),
-    [bought = 0n, sold = 0n] = apportion([buys, sells], 100) ?? [];
+  const totals = { buy: 0n, sell: 0n };
   let largest = last;
-  for (const one of sided) if (toPixel(one.worth) > toPixel(largest.worth)) largest = one;
+  let peak: bigint | undefined;
+  for (const hit of sided) {
+    const worth = toAtoms(hit.worth);
+    totals[hit.side] += worth;
+    if (peak === undefined || worth > peak) {
+      peak = worth;
+      largest = hit;
+    }
+  }
+  const buys = fromAtoms(totals.buy),
+    sells = fromAtoms(totals.sell),
+    [bought = 0n, sold = 0n] = apportion([buys, sells], 100) ?? [];
   return {
     buys,
     sells,
@@ -164,15 +173,16 @@ export function lasting(ms: number): string {
 export function largestOf(hits: readonly Hit[], rows: number): Hit[] {
   // A comparison against the smallest displayed trade usually suffices. No need to sort the whole window.
   if (rows < 1) return [];
-  const top: Hit[] = [];
+  const top: { hit: Hit; worth: bigint }[] = [];
   for (const hit of hits) {
-    if (top.length >= rows && cmp(hit.worth, top[top.length - 1]!.worth) <= 0) continue;
+    const worth = toAtoms(hit.worth);
+    if (top.length >= rows && worth <= top[top.length - 1]!.worth) continue;
     let i = top.length;
-    while (i && cmp(hit.worth, top[i - 1]!.worth) > 0) i--;
-    top.splice(i, 0, hit);
+    while (i && worth > top[i - 1]!.worth) i--;
+    top.splice(i, 0, { hit, worth });
     if (top.length > rows) top.pop();
   }
-  return top;
+  return top.map((entry) => entry.hit);
 }
 
 interface Band {
@@ -189,26 +199,39 @@ interface Band {
 export function volumeAtPrice(hits: readonly Hit[], tick: Dec, rows: number): Band[] {
   const first = hits[0];
   if (!first || rows < 1 || cmp(tick, '0') <= 0) return [];
-  let low = first.price,
-    high = first.price;
-  for (const hit of hits) {
-    low = min(low, hit.price);
-    high = max(high, hit.price);
+  // One conversion per price and size, even on a full five-minute tape. Keep the
+  // original prices for display and round the band width up to a whole tick.
+  const trades = hits.map((hit) => ({ hit, price: toAtoms(hit.price) }));
+  let low = trades[0]!,
+    high = low;
+  for (const trade of trades) {
+    if (trade.price < low.price) low = trade;
+    if (trade.price > high.price) high = trade;
   }
-  const width = toStep(div(add(sub(high, low), tick), String(rows), 'ceil'), tick, 'ceil');
-  const bands = new Map<Dec, Band>();
-  for (const hit of hits) {
-    const start = add(low, toStep(sub(hit.price, low), width, 'floor'));
-    let band = bands.get(start);
+  const width = toAtoms(toStep(div(add(fromAtoms(high.price - low.price), tick), String(rows), 'ceil'), tick, 'ceil'));
+  type Trade = (typeof trades)[number];
+  const bands = new Map<bigint, { low: Trade; high: Trade; buy: bigint; sell: bigint; unknown: bigint }>();
+  for (const trade of trades) {
+    // The distance from the minimum is nonnegative, so integer division rounds down.
+    const index = (trade.price - low.price) / width;
+    let band = bands.get(index);
     if (!band) {
-      band = { low: hit.price, high: hit.price, buy: '0', sell: '0', unknown: '0', total: '0' };
-      bands.set(start, band);
+      band = { low: trade, high: trade, buy: 0n, sell: 0n, unknown: 0n };
+      bands.set(index, band);
     }
-    band.low = min(band.low, hit.price);
-    band.high = max(band.high, hit.price);
-    const side = hit.unsided ? 'unknown' : hit.side;
-    band[side] = add(band[side], hit.size);
-    band.total = add(band.total, hit.size);
+    if (trade.price < band.low.price) band.low = trade;
+    if (trade.price > band.high.price) band.high = trade;
+    const { hit } = trade;
+    band[hit.unsided ? 'unknown' : hit.side] += toAtoms(hit.size);
   }
-  return [...bands.values()].sort((a, b) => cmp(b.high, a.high));
+  return [...bands.values()]
+    .sort((a, b) => (a.high.price > b.high.price ? -1 : a.high.price < b.high.price ? 1 : 0))
+    .map((b) => ({
+      low: b.low.hit.price,
+      high: b.high.hit.price,
+      buy: fromAtoms(b.buy),
+      sell: fromAtoms(b.sell),
+      unknown: fromAtoms(b.unknown),
+      total: fromAtoms(b.buy + b.sell + b.unknown),
+    }));
 }
