@@ -1,14 +1,14 @@
 const w = page.context().pages().find(p=>p!==page && !p.isClosed()); if(!w) return 'no window';
-const order = page.locator('form.orderForm').first().getByRole('textbox').first();
-const state = async()=>[await page.locator('.ticket').first().getAttribute('data-market'), await order.inputValue()];
+const state = async()=>await page.locator('.ticket').first().getAttribute('data-market');
 const d = w.locator('dialog[open]');
-await w.getByText(/^BTC$/).first().click(); await w.waitForTimeout(800);
-print('back to BTC asks:', await d.count()); if(await d.count()){ await w.getByRole('button',{name:/Change order to/}).click(); await w.waitForTimeout(1500);} 
-print('state back', await state());
-// the market picker in the list head
-await w.getByRole('button',{name:'Find a market'}).first().click(); await w.waitForTimeout(1000);
-print('picker here', await d.count(), 'picker main', await page.locator('dialog[open]').count());
-const where = (await d.count()) ? w : page;
-await where.locator('dialog[open] input').first().fill('SOL'); await where.waitForTimeout(800);
-await where.keyboard.press('Enter'); await where.waitForTimeout(1500);
-print('after head picker: state', await state(), 'ask here', await d.count(), 'ask main', await page.locator('dialog[open]').count(), (await d.count())? await d.first().innerText():'');
+// head chip of the list: "Order · X" opens its own market picker
+await w.getByText(/Order · /).first().click(); await w.waitForTimeout(700);
+const f = w.getByRole('textbox',{name:'Find market'});
+print('chip picker', await f.count()); await f.fill('ETH'); await f.press('Enter'); await w.waitForTimeout(700);
+print('chip pick asks', await d.count(), await state(), (await d.count())? (await d.first().innerText()).replace(/\s+/g,' '):'');
+if(await d.count()){await w.keyboard.press('Escape'); await w.waitForTimeout(500);}
+// expiry: order moves on while the question is open
+await w.getByText(/^ETH$/).first().click(); await w.waitForTimeout(600);
+print('asking', await d.count());
+await page.getByText(/^XRP/).first().click(); await page.waitForTimeout(1200);
+print('order moved to', await state(), 'question left', await d.count());
