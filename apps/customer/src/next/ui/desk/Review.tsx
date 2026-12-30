@@ -11,7 +11,7 @@ import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
-import { coverage, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
+import { coverage, type Cover, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
 import {
   useCallback,
   useEffect,
@@ -23,7 +23,22 @@ import {
   type ReactNode,
 } from 'react';
 import { NOT_YET } from '../../base/known';
-import type { Dec, Draft, Live, Market, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused, Side } from '../../plug';
+import type {
+  Dec,
+  Draft,
+  Live,
+  Market,
+  Order,
+  OrderRecord,
+  Outcome,
+  Plug,
+  Position,
+  Preview,
+  Quote,
+  Reviewed,
+  Refused,
+  Side,
+} from '../../plug';
 import {
   base,
   called,
@@ -902,6 +917,16 @@ const UNREAD = /^(Unknown|Check|Unconfirmed|Waiting)/;
 /** So long an answer may be there before the account was read again. Whoever is still waiting then is told to look. */
 const READ_AGAIN_MS = 5000;
 type Part = NonNullable<Extract<Outcome, { result: 'accepted' }>['parts']>[number];
+/** What an order did that leaves a position on its own side. */
+const ENTERS: ReadonlySet<OrderRecord['did']> = new Set(['opened', 'added', 'turned']);
+/** This position is the one the order filled into. One from before everything that was read has no beginning, and an order that added to it proves it. */
+const startedBy = (pos: Position, fill: OrderRecord): boolean => (pos.openedAt === null ? fill.did === 'added' : pos.openedAt <= fill.at);
+/** A changed stop is there once it is read at the price that was asked for, over the whole position. One at another price says nothing about it. */
+function exitStands(d: Draft, asked: Dec | null | undefined, pos: Position, status: Cover, before: Side | undefined): boolean {
+  if (d.do === 'protect' && d.stop === 'keep') return status.full || !!status.all;
+  if (d.do !== 'protect' && (d.do !== 'flip' || !before || pos.side === before)) return false;
+  return status.full && !!status.trigger && !!asked && cmp(status.trigger, asked) === 0;
+}
 function Receipt({
   out: answer,
   accountUnread = false,
@@ -976,7 +1001,9 @@ function Receipt({
           exit.at >= record.at &&
           answer.orders.some((id) => id.toLowerCase() === exit.id.toLowerCase()),
       );
-    if (closedByExit || (d.kind === 'limit' && cmp(record.size, later?.size ?? answer.filled) > 0)) advance(record);
+    // The first look for the stop can fail. The order's own fill then dates the read that has to show it: an older one can lack what was added.
+    const unseen = !later && !answer.protected && ENTERS.has(record.did) && cmp(record.size, answer.filled) === 0;
+    if (closedByExit || unseen || (d.kind === 'limit' && cmp(record.size, later?.size ?? answer.filled) > 0)) advance(record);
   }
   const fresh = positions.is === 'known' && positions.at >= since && (!later || positions.at >= later.at);
   const pos = fresh && !over ? positions.value.find((r) => r.market === market) : null;
@@ -994,15 +1021,29 @@ function Receipt({
       ? pos.side
       : draftExitSide(d, beforeSide ?? (fresh ? undefined : staleSide), false);
   const status = pos && (!later || (d.do === 'open' && pos.side === d.side)) ? coverage(pos) : null;
+  const asked =
+    answer.result !== 'accepted'
+      ? null
+      : d.do === 'open' || d.do === 'ladder' || d.do === 'protect'
+        ? valid(d.stop)
+          ? d.stop
+          : sealed.preview.cover?.taken
+            ? sealed.preview.cover.stop
+            : sealed.preview.exits?.stop
+        : d.do === 'flip'
+          ? sealed.preview.exits?.stop
+          : null;
   const out =
     later && answer.result === 'accepted' && d.do === 'open'
       ? {
           ...answer,
           filled: later.size,
           price: later.price,
-          protected: !!pos && pos.side === d.side && pos.openedAt !== null && pos.openedAt <= later.at && !!(status?.full || status?.all),
+          protected: !!pos && pos.side === d.side && startedBy(pos, later) && !!(status?.full || status?.all),
         }
-      : answer;
+      : answer.result === 'accepted' && !answer.protected && pos && status && exitStands(d, asked, pos, status, beforeSide)
+        ? { ...answer, protected: true }
+        : answer;
   const watch = out.result === 'accepted' && out.protected && (status?.full || status?.all) ? market : null;
   const quote = useFeed(useMemo<Live<Quote>>(() => (watch ? p.quote(watch) : NOT_YET), [p, watch]));
   // The answer is there before the account was read again. For a moment that is no alarm: nothing is said about the stop until it was read.
@@ -1011,7 +1052,8 @@ function Receipt({
     const t = setTimeout(() => waits(false), READ_AGAIN_MS);
     return () => clearTimeout(t);
   }, []);
-  const reads = early && (!status || UNREAD.test(status.status));
+  const covers = !!(status?.full || status?.all);
+  const reads = early && (!status || UNREAD.test(status.status) || (covers && out.result === 'accepted' && !out.protected));
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
     [stepped] = useState(() => out.result === 'refused' && !!again && !!step),
@@ -1130,16 +1172,6 @@ function Receipt({
     : status?.all && pos?.guards?.some((g) => g.kind === 'stop' && g.state === 'armed' && reached(g.trigger));
   const checked = out.protected && status?.full,
     parted = out.protected && status?.all;
-  const asked =
-    d.do === 'open' || d.do === 'ladder' || d.do === 'protect'
-      ? valid(d.stop)
-        ? d.stop
-        : sealed.preview.cover?.taken
-          ? sealed.preview.cover.stop
-          : sealed.preview.exits?.stop
-      : d.do === 'flip'
-        ? sealed.preview.exits?.stop
-        : null;
   const missing =
     ((opening(d) && filled) || (d.do === 'protect' && !coinStop) || d.do === 'flip') &&
     !checked &&
@@ -1252,7 +1284,7 @@ function Receipt({
           )}
           {pos && d.do === 'flip' && <Pair name="Entry">{price(pos.entry)}</Pair>}
           {pos?.room && <Pair name="To liquidation">{pct(pos.room, 1, false)}</Pair>}
-          {missing && status && pos && !reads && pos.guardsRead === 'known' && (
+          {missing && status && !covers && pos && !reads && pos.guardsRead === 'known' && (
             <button className="minor" onClick={() => popup({ edit: pos })}>
               {stopAction(false, pos.side)}
             </button>
