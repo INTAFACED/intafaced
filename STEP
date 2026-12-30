@@ -1,4 +1,14 @@
-await page.getByRole('button',{name:'Go back'}).click(); await page.waitForTimeout(1500);
 const form=page.getByRole('form',{name:'Order for BTC-PERP'});
-print((await form.innerText()).replace(/\s+/g,' ').slice(0,900));
-print(await form.getByRole('button').allInnerTexts()); print(await form.getByRole('checkbox').count());
+await form.getByRole('button',{name:'Allow stops'}).click(); await page.waitForTimeout(2500);
+await t.snap('allow');
+print((await page.getByRole('dialog').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,600));
+const c=page.getByRole('dialog').getByRole('button',{name:/^(Allow|Confirm)/}); if(await c.count()){ await c.first().click(); await page.waitForTimeout(4000); }
+print((await page.getByRole('dialog').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,600));
+await page.getByRole('button',{name:/^Done/}).first().click({timeout:3000}).catch(()=>{});
+const txt=(await page.locator('body').innerText()).replace(/\s+/g,' '); const s=txt.slice(txt.indexOf('Price Size Total')+17); const [ask,size]=s.split(' '); print('best ask', ask, size);
+const price=Number(ask.replace(/,/g,'')), want=Math.min(230000, Math.max(20000, Math.round((Number(size.replace(/,/g,''))+1)*price)));
+print('want', want);
+print(await t.long('BTC', want, { limit: price, leverage: 25, stop: price-600 }).catch(e=>'ERR '+String(e).slice(0,600)));
+await t.snap('partial-receipt2');
+print((await page.getByRole('dialog').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,900));
+print(kit.bookLine(await kit.venueBook(user)));
