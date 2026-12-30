@@ -4,7 +4,7 @@
  * `live/say/whole` and never with the first files.
  */
 import { carried } from '../../base/carried';
-import { asksNoPast } from '../../base/command/question-words';
+import { asksNoPast, asksPastWithdrawal } from '../../base/command/question-words';
 import { coverOf, openPart } from '../../base/cover';
 import { stillGoes } from '../../base/fired';
 import { madeBy, madeSince, missedIn, missedWords, sinceWords } from '../../base/made';
@@ -486,6 +486,15 @@ export function told(reads: ToldReads, asked: string): Told | null {
         about: NOTHING,
       };
     case 'leave':
+      if (asksPastWithdrawal(asked))
+        return {
+          title: 'Past withdrawals',
+          lines: [{ words: 'Open Activity', text: 'Choose Money to see each transfer.' }],
+          before: 'Check the amount and status of each withdrawal there.',
+          go: { words: 'Open Activity', to: 'journal' },
+          topic: null,
+          about: NOTHING,
+        };
       return leave(reads, topic);
     case 'moves':
       return /\border/i.test(asked) && !/deposit|withdraw|transfer/i.test(asked) ? refused(reads, topic, asked) : moves(reads, topic);

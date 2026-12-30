@@ -10,7 +10,7 @@ import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
 import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
-import { asksLeverage, asksNoPast, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
+import { asksLeverage, asksNoPast, asksPastWithdrawal, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { useAll, useLive, usePart } from '../../base/use-live.ts';
@@ -377,7 +377,7 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   const paid = known_ ? null : shortly(plug, t);
   if (paid) return paid;
   // "Why can’t I withdraw my money" is no question about what that money made.
-  const leaves = !known_ && asksWhatLeaves(t) && !namedIn(plug, t).length ? plug.rest?.told(t) : null;
+  const leaves = !known_ && (asksWhatLeaves(t) || asksPastWithdrawal(t)) && !namedIn(plug, t).length ? plug.rest?.told(t) : null;
   if (leaves) return { ...leaves, foot: leaves.before ?? OWN };
   if (plug.reading && readsTrading(t))
     return { ...NOTHING, title: 'Your trading', lines: [], go: null, page: ['Open Activity', { k: 'activity' }], foot: '', reads: true };

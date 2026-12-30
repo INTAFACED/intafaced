@@ -673,6 +673,20 @@ test.each([
   }
 });
 
+// Catches: today's available cash presented as the amount withdrawn earlier.
+test('past withdrawals lead to Activity on Home and the desk, never to an available amount or an order', async () => {
+  await import('../glass/stage-told');
+  await withAccount(async (_, own) => {
+    for (const text of ['How much did I withdraw?', 'What have I withdrawn this week?', 'Show my last withdrawal']) {
+      await type(text);
+      await vi.waitFor(() => expect(says()).toMatch(/Past withdrawals.*Open Activity.*Money/));
+      expect(says()).not.toMatch(/600|can leave/);
+      expect(asked(own, text, false)).toMatchObject({ title: 'Past withdrawals', go: { to: 'journal' } });
+      expect(document.querySelectorAll('.inkbody [role=option]')).toHaveLength(0);
+    }
+  });
+});
+
 // Catches: "Your trades are worth 2.0 times what lies in trading" told of somebody else's account, on the desk that shows it.
 test('neither question is answered on the desk of an account that is only looked at', async () => {
   await import('../glass/stage-told');

@@ -62,6 +62,12 @@ export const asksNoPast = (text: string): boolean => {
   return asksAhead(text) || (!WAS.test(t) && ((LEAVE.test(t) && !TO_SEE.test(t)) || SUPPOSED.test(t) || GUESS.test(t)));
 };
 
+/** A past withdrawal is a transfer record, never today's available balance. */
+export const asksPastWithdrawal = (text: string): boolean =>
+  /^(?:(?:how much|what|when) (?:did (?:i|we) (?:withdraw|cash out|take out)|have (?:i|we) (?:withdrawn|cashed out|taken out))|(?:show(?: me)? )?my (?:last |past |previous )?withdrawals?)(?: (?:today|yesterday|(?:this|last) (?:week|month|year)))?[?!. ]*$/i.test(
+    evenly(text).trim(),
+  );
+
 /** About what may leave now, and what is held back. */
 export const asksToLeave = (text: string): boolean => /\b(withdraw\w*|take .*out|cash ?out|pay ?out|held|locked in)\b/i.test(text);
 const HELD =
