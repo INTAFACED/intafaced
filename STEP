@@ -1,17 +1,11 @@
-const p = C.page;
-await p.reload(); await p.waitForTimeout(4000);
-globalThis.cOld = await p.evaluate(()=>{ const o={}; for (const k of Object.keys(localStorage)) if (/main-key/.test(k)) { o[k]=localStorage.getItem(k); localStorage.removeItem(k); } return o; });
-await p.reload(); await p.waitForTimeout(4000);
-const make = p.getByRole('button',{name:'Make a new main key'});
-if (!(await make.isVisible())) { const lost = p.getByRole('button',{name:'I lost my main key'}).first(); if (!(await p.getByRole('button',{name:'Close this page'}).isVisible())) await p.getByRole('button',{name:/Protected money/}).first().click({timeout:8000}); await lost.click({timeout:8000}); }
-await make.click({timeout:12000});
-const send = p.getByRole('button',{name:/Send my link|Copy my link/}); await send.waitFor({timeout:30000});
-await p.evaluate(()=>{ navigator.share=(o)=>{window.__shared=o.url;return Promise.resolve();}; navigator.clipboard.writeText=(s)=>{window.__shared=s;return Promise.resolve();}; });
-await send.click(); await p.waitForTimeout(800);
-globalThis.LINK2 = await p.evaluate(()=>window.__shared); print('link', !!LINK2);
-globalThis.cNew = await p.evaluate(()=>{ const o={}; for (const k of Object.keys(localStorage)) if (/main-key/.test(k)) o[k]=localStorage.getItem(k); return o; });
-print('keys differ', JSON.stringify(cOld)!==JSON.stringify(cNew));
 t = await home('phone'); page = t.page;
-const urls = []; page.on('request', r=>{ if (/protected/i.test(r.url()+(r.postData()||''))) urls.push(r.method()+' '+new URL(r.url()).pathname); });
+let bent = 0, sample = '';
+const bend = async (route) => { const r = await route.fetch(); let s = await r.text(); sample = s.replace(/0x[0-9a-fA-F]{8,}/g,'0x…').slice(0,300); s = s.replace(/("claim\\?":\\?")(\d+)/g,(m,a,n)=>{ bent++; return a+(BigInt(n)+1n); }); await route.fulfill({response:r, body:s}); };
+const tail = async () => { const b=await page.locator('body').innerText(); return b.slice(b.lastIndexOf('Signed so far')).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'); };
 await page.goto(LINK2); await page.getByText('A friend of yours lost their main key').waitFor({timeout:30000});
-print([...new Set(urls)].join('\n'));
+await page.getByRole('button',{name:'I heard them read the same letters'}).click({timeout:10000});
+await page.getByRole('button',{name:'Hold to give your word'}).waitFor();
+await page.route(/protectedAccount\.[^?]*vouched/, bend);
+await holdIt(page,'Hold to give your word'); await page.waitForTimeout(6000);
+print('answers changed', bent, sample); await t.snap('friendA-changed'); print(await tail());
+await page.unroute(/protectedAccount\.[^?]*vouched/, bend);
