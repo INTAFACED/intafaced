@@ -1,5 +1,10 @@
 const t0=Date.now();
-for (let i=0;i<110;i++){ const s=await page.locator('body').innerText(); if(!/Fetching the past prices|This is what is being tested/.test(s)) break; if(Date.now()-t0>400000) break; await page.waitForTimeout(4000); }
-print('waited in this step', Math.round((Date.now()-t0)/1000)+'s');
-await t.snap('result');
-print((await page.locator('body').innerText()).replace(/\n/g,' | ').slice(0,1200));
+await page.getByRole('button',{name:'New idea'}).click().catch(e=>print('no new idea'));
+await page.waitForTimeout(1500);
+await page.locator('textarea').first().fill('Buy CASHCAT when it falls 5% in a day, sell when it is up 3%, stop at 4%');
+await page.getByRole('button',{name:'Read it back to me'}).click();
+const yes=page.getByRole('button',{name:'Yes, test this'});
+for(let i=0;i<20;i++){ await page.waitForTimeout(1000); if(await yes.count() && await yes.isEnabled()) break; }
+const s=await page.locator('body').innerText();
+print('enabled', await yes.count()? await yes.isEnabled():'none', s.includes('can’t be tested honestly'), (s.match(/Between buyer and seller\s*\n[^\n]*/)||[''])[0], (s.match(/Not all past prices[^\n]*/)||[''])[0]);
+if(await yes.count() && await yes.isEnabled()){ const t1=Date.now(); await yes.click(); for (let i=0;i<110;i++){ await page.waitForTimeout(4000); const b=await page.locator('body').innerText(); if(!/Fetching the past prices|This is what is being tested|Yes, test this/.test(b)) break; if(Date.now()-t1>420000) break; } print('answer after', Math.round((Date.now()-t1)/1000)+'s'); await t.snap('cashcat'); print((await page.locator('body').innerText()).replace(/\n/g,' | ').slice(0,700)); }
