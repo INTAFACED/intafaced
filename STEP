@@ -1,7 +1,8 @@
 const h = H; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
-await h.page.getByRole('button', { name: 'Show that it’s your wallet' }).tap(); await kit.wait(4000); await h.snap('proved'); print('proved', await top(h));
-const g = h.page.getByRole('button', { name: /^Put .* in it/ }); print('gift', await g.count());
-if (await g.count()) { await g.tap(); await kit.wait(9000); await h.snap('gift'); print('gift', await top(h)); }
-await h.page.getByRole('textbox', { name: 'You pay' }).fill('1000'); await kit.wait(3500); await h.snap('form'); print('form', await top(h));
-await h.page.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(4000); await h.snap('sure'); print('sure', await top(h));
-await h.page.getByRole('button', { name: /^Hold to buy/ }).last().click({ delay: 1300 }); await kit.wait(2500); await h.snap('sent'); print('sent', await top(h)); await kit.wait(12000); await h.snap('done'); print('done', await top(h)); await kit.wait(20000); print("later", await top(h)); await h.snap("later");
+await h.page.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(h.page); await kit.wait(2500);
+await h.page.getByRole('button', { name: 'Sell', exact: true }).first().tap(); await kit.wait(2000);
+await h.page.getByRole('button', { name: 'From my wallet' }).tap(); await kit.wait(1000);
+await h.page.getByRole('button', { name: 'If it falls' }).tap(); await kit.wait(1000);
+await h.page.getByRole('textbox', { name: /You sell/ }).fill('5'); await kit.wait(2500); print('stop form', await top(h)); await h.snap('stopform');
+await h.page.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(4000); print('stop sure', await top(h)); await h.snap('stopsure');
+await h.page.getByRole('button', { name: /^Hold to sell/ }).last().click({ delay: 1300 }); await kit.wait(22000); print('stop set', await top(h)); await h.snap('stopset');
