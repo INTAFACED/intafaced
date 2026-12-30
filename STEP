@@ -15,16 +15,18 @@ const run = async (coin, how, buy) => {
   if (buy) { await pg.getByRole('button',{name:'Buy',exact:true}).last().tap(); await kit.wait(2000); await buy(); }
   await closeBy(how); print(coin, how, 'after close', await state());
 };
-const toReview = async (coin) => {
-  await ask(); await (coin==='ETH' ? pg.getByRole('button',{name:'Open Ethereum'}) : pg.locator('button[data-other]')).tap(); await kit.wait(2500);
-  await pg.getByRole('button',{name:'Buy',exact:true}).last().tap(); await kit.wait(2000);
-  await pg.getByRole('button',{name:'25%, you pay'}).tap(); await kit.wait(2500);
-  const al = pg.getByRole('button',{name:'Allow trading'}); if (await vis(al)) { print('allow trading asked'); await al.tap(); await kit.wait(8000); }
-  await pg.getByRole('button',{name:'Review',exact:true}).tap(); await kit.wait(3000);
-};
-const money = () => pg.evaluate(()=>(document.body.innerText.match(/You can use \$[0-9,.]+|Dollars in trading\s*\$[0-9,.]+/g)||[]).join(' / ').replace(/\s+/g,' '));
-for (const [c,how] of [['BTC','drag'],['ETH','drag']]) {
-  await toReview(c); if (how==='back' ) await h.snap('review-'+c);
-  print(c,how,'at review', (await state()).heads.map(s=>s.slice(0,30)));
-  for (let i=1;i<=4;i++) { await closeBy(how); const s = await state(); print(c,how,'step',i,{p:s.path,q:s.q,focus:s.focus,answer:s.answer,heads:s.heads.map(x=>x.slice(0,30)), m: await money()}); if (!s.heads.length) break; }
-}
+const nav = async (name) => { await pg.locator('button, a').filter({hasText:new RegExp('^'+name+'$')}).last().tap(); await kit.wait(2000); };
+await nav('Markets');
+for (const [c,how] of [['ETH','x'],['BTC','back'],['BTC','drag']]) await run(c,how);
+await h.snap('markets-returned');
+// walking to a room drops the way back
+await ask(); await pg.getByRole('button',{name:'Open Ethereum'}).tap(); await kit.wait(2500);
+await nav('Money').catch(async e=>{print('no tab over sheet'); await closeBy('x'); await nav('Money');});
+print('walked', await state());
+await nav('Markets'); print('back in markets', await state());
+// reload on the coin
+await ask(); await pg.getByRole('button',{name:'Open Ethereum'}).tap(); await kit.wait(2500);
+await pg.reload(); await kit.wait(6000); print('reloaded', await state());
+await closeBy('x'); print('reloaded then closed', await state());
+// a second asking of the same words
+await ask(); print('asked again', await state());
