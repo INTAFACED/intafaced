@@ -1,9 +1,6 @@
-t = await open('phone'); page = t.page;
-await page.getByRole('textbox', { name: 'How much a day' }).fill('900'); await page.waitForTimeout(800);
-await page.getByRole('button', { name: 'Look at it once more' }).last().click(); await page.waitForTimeout(5000);
-const b = page.getByRole('button', { name: /^Hold to/ }).last(); print('hold: ' + await b.textContent()); await b.scrollIntoViewIfNeeded();
-const box = await b.boundingBox();
-await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(30000);
-await t.snap('limit-asked');
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-1100));
+t = await home('phone'); page = t.page; await page.waitForTimeout(45000);
+await t.snap('home-after');
+await page.getByRole('button', { name: 'Activity' }).last().click(); await page.waitForTimeout(5000);
+await t.snap('activity');
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+print('tabs: ' + (await page.getByRole('tab').allInnerTexts()).join(' | '));
