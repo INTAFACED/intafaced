@@ -1,8 +1,2 @@
 t = await open('phone'); page = t.page;
-let own = page.getByRole('button',{name:/^Its own margin/});
-if (!(await own.count())) {
-  const more = (await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-8); print('before', more);
-  await page.getByRole('button',{name:/^In your wallet/}).click(); await page.waitForTimeout(2000);
-}
-print('own', await own.count(), (await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-10));
-await t.snap('p-coin3');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x));
