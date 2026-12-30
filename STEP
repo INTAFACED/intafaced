@@ -1,5 +1,2 @@
-await page.getByRole('button',{name:'Back',exact:true}).first().click(); await kit.wait(1000); await globalThis.__form(); await page.getByRole('tab',{name:'Pay'}).click(); await kit.wait(1000);
-const x = page.getByRole('button',{name:/Choose somebody else/}); if (await x.count()) await x.click(); await kit.wait(500);
-await page.getByRole('textbox',{name:/^They get/}).fill('2'); await page.getByRole('button',{name:'By link'}).click(); await kit.wait(800);
-const i = await page.locator('body').innerText(); print(i.slice(i.indexOf('\nPay\nAsk'), i.indexOf('Between you and others')).replace(/\n+/g,' / '));
-await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(4000); print('REVIEW: ' + await globalThis.__room(page));
+const h = page.getByRole('button',{name:/^Hold to make/}); await h.hover(); await page.mouse.down(); await kit.wait(2300); await page.mouse.up(); await kit.wait(14000); print('MADE: ' + await globalThis.__room(page));
+print((await page.locator('button:visible').allInnerTexts()).filter(x=>/take|copy|stop|back/i.test(x)).join(' | ').replace(/\s+/g,' '));
