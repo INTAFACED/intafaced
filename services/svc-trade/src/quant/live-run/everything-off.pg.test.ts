@@ -61,7 +61,8 @@ describe('everything that trades for a person by itself, stopped at once', () =>
 
     const presses = await Promise.all([1, 2, 3, 4, 5].map(() => off(w).stop(w.person, { closes: true })));
     const last = await off(w).stop(w.person, { closes: true });
-    for (const seen of [...presses, last]) expect(seen.isOff).toBe(true);
+    // Nothing trades from the first press on. "Off" is said once what was told to close is closed.
+    for (const seen of [...presses, last]) expect(seen).toMatchObject({ isOff: false, tradesNothing: true });
     const of = (id: string) => last.runs.find((one) => one.runId === id);
     expect(of(holds.runId)).toEqual({
       runId: holds.runId,
@@ -71,6 +72,7 @@ describe('everything that trades for a person by itself, stopped at once', () =>
       isOnItsWay: false,
       isCertain: true,
       isClosing: true,
+      isLeft: true,
       needsThem: false,
       open: [{ symbol: 'BTC-PERP', side: 'long', size: expect.any(BigInt), stop: { at: expect.any(BigInt), loss: expect.any(BigInt) } }],
     });
@@ -203,6 +205,32 @@ describe('everything that trades for a person by itself, stopped at once', () =>
     expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [] });
   });
 
+  // Catches: "everything is off" over a position that is still open, because nobody could read it at that moment.
+  it.each([
+    { closes: true, hasPermission: true, isOff: false },
+    { closes: true, hasPermission: false, isOff: false },
+    { closes: false, hasPermission: false, isOff: false },
+    // What its person keeps has its stop at the exchange, and nothing is left to be done.
+    { closes: false, hasPermission: true, isOff: true },
+  ])(
+    'says "off" while the exchange is silent: $isOff (closes: $closes, may still trade: $hasPermission)',
+    async ({ closes, hasPermission, isOff }) => {
+      const w = world();
+      const run = await holding(w);
+      if (!hasPermission) await w.first.live.move(run.userId, run.runId, ['running'], { permission: 'revoked' });
+      const silent = vi.spyOn(w.venue, 'positions').mockRejectedValue(new Error('TEST: no answer'));
+      expect(await off(w).stop(w.person, { closes })).toMatchObject({ isOff, tradesNothing: true, runs: [{ open: null }] });
+      expect(await off(w).now(w.person)).toMatchObject({ isOff, tradesNothing: true });
+      silent.mockRestore();
+      await tick(w);
+      // Closed by it, or named as something that only its person can close.
+      expect(await off(w).now(w.person)).toMatchObject({
+        isOff: hasPermission,
+        runs: [{ needsThem: !hasPermission, open: { length: closes && hasPermission ? 0 : 1 } }],
+      });
+    },
+  );
+
   // Catches: "certain" for a press that could not be written down, so that nobody presses again.
   it('is not certain of a "close" that could not be written down', async () => {
     const w = world();
@@ -210,7 +238,9 @@ describe('everything that trades for a person by itself, stopped at once', () =>
     await off(w).stop(w.person, { closes: false });
     vi.spyOn(w.first.store, 'wantFlat').mockRejectedValueOnce(new Error('TEST: no database'));
     expect(await off(w).stop(w.person, { closes: true })).toMatchObject({ isOff: false, runs: [{ isCertain: false }] });
-    expect(await off(w).stop(w.person, { closes: true })).toMatchObject({ isOff: true, runs: [{ isCertain: true, isClosing: true }] });
+    expect(await off(w).stop(w.person, { closes: true })).toMatchObject({ isOff: false, runs: [{ isCertain: true, isClosing: true }] });
+    await tick(w);
+    expect(await off(w).now(w.person)).toMatchObject({ isOff: true, runs: [{ isClosing: false, open: [] }] });
   });
 
   // Catches: "off" for an order whose answer was lost, which may stand at the exchange.
