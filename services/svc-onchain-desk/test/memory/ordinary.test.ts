@@ -3,7 +3,7 @@ import type { Address, Hex } from 'viem';
 import { scheduleId, type PlanParams } from '../../src/cow/plan.js';
 import { scanOnce } from '../../src/chain/scanner.js';
 import type { Sql } from '../../src/store/db.js';
-import { answer, eth, invalidate, MemoryDesk, migrated, WETH } from './desk.js';
+import { answer, eth, invalidate, MemoryDesk, migrated, USDC, usdc, WETH } from './desk.js';
 import { accountOf, MemoryChain, uidOnChain } from './memory-chain.js';
 
 /** What happens with ordinary nodes, that answer late, twice, or not at all. */
@@ -186,6 +186,37 @@ describe('an order that was stopped', () => {
     await ends();
     await desk.pass(1_000, 60);
     expect((await desk.view(WALLET)).plans).toMatchObject([{ state: 'stopped', settled: true, note: null }]);
+  });
+
+  // Catches: a repeated order called over because one of its numbers was cancelled. The contract gives another number at the next price.
+  it('and a repeated one is not over when only the order of its last part was cancelled on the chain', async () => {
+    chain.give(USDC, WALLET, usdc(100));
+    const { steps, planId, firstAt } = await desk.repeat({
+      wallet: WALLET,
+      sellPerPart: '100',
+      parts: 1,
+      everySeconds: 7_200,
+      openForSeconds: 3_600,
+      toleranceBps: 100,
+      firstAt: null,
+      leastPerPart: null,
+    });
+    for (const s of steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    await desk.settle();
+    chain.goTo(firstAt + 10);
+    await desk.pass(120);
+    const [uid] = desk.book.held.keys();
+    expect(desk.asAccount(WALLET, [invalidate(uid as Hex)]).ok).toBe(true);
+    await desk.pass(1_000, 60);
+    const plan = async () => (await desk.view(WALLET)).plans.find((p) => p.id === planId);
+    expect(await plan()).toMatchObject({ settled: false, canStop: true, note: expect.stringContaining('gives a new one') });
+    desk.setPrice(1_900);
+    await desk.pass(200);
+    expect(await plan()).toMatchObject({ state: 'active', settled: false });
+    expect(desk.book.held.size).toBe(2);
+    for (const s of (await desk.end(WALLET, planId)).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    await desk.pass(1_000, 60);
+    expect(await plan()).toMatchObject({ settled: true, canStop: false });
   });
 
   it('or that sold, or whose time ran out, is over only then as well', async () => {
