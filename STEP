@@ -1,7 +1,9 @@
 page.setDefaultTimeout(6000);
 const d = () => page.getByRole('dialog').last();
 const txt = async (n=900) => (await d().innerText()).replace(/\n+/g,' | ').split('From its top | – | ').pop().slice(-n);
-await d().getByRole('button', { name: /Make certain/ }).click(); await page.waitForTimeout(14000);
-print(await txt(500));
-await d().getByRole('button', { name: /What your wallet allows/ }).click(); await page.waitForTimeout(3000);
-print(await txt(900)); await t.snap('after-stop1');
+await d().getByRole('button', { name: /Take away what nothing needs/ }).click(); await page.waitForTimeout(3000);
+print('ASK: ' + await txt(500));
+const go = d().getByRole('button', { name: /^(Take .* away|Take it away|Take away|Hold to take)/ }).first();
+if (await go.count() && !(await d().innerText()).includes('Nothing needs it now')===false) {}
+await t.snap('take-unneeded');
+print((await d().getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | ').slice(-300));
