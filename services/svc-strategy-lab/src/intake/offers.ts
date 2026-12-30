@@ -161,7 +161,13 @@ class Search {
     this.better = notes.length === 0 ? null : { words: wordsIn(better, asked.names), changed: notes.map((n) => `${n.why}.`) };
     const [mine, theirs] = [partsOf(this.words, asked.names), partsOf(this.better?.words ?? [], asked.names)];
     this.wrote = { ...theirs.settings, ...mine.settings };
-    this.settings = { ...this.wrote, ...asked.form };
+    // What is risked is no size, and here it would be taken for one.
+    if (/\brisk/.test(textOf(this.words)) && !/\brisk reward\b/.test(textOf(this.words))) {
+      const { size: _, ...others } = this.wrote;
+      this.wrote = others;
+    }
+    // The coin they wrote is the one they mean, whatever stands beside the words.
+    this.settings = { ...this.wrote, ...asked.form, ...(this.wrote.coin === undefined ? {} : { coin: this.wrote.coin }) };
     this.kept = new Set([...mine.said, ...theirs.said]);
     const text = textOf(this.words);
     this.namesStop = /\b(stop|loss|sl)\b/.test(
@@ -468,9 +474,33 @@ class Search {
     const isNew = ({ why }: { readonly why: string }): boolean =>
       state.ours === null && !isTold.has(why) && !/\busual\b|^You named no length/.test(why);
     const taken = draft.notes.filter(isNew).map((n) => (n.text === '' ? n.why : `“${n.text}” is ${n.why}.`));
-    const changed = [...this.said(state, draft, kind), ...state.changed, ...taken];
+    const said = [...this.said(state, draft, kind), ...state.changed, ...taken];
+    const changed = [...said, ...this.notSoHere(said, draft)];
     if (changed.length === 0) changed.push(`It is written in the lab's own words. Check that it is what you mean.`);
     this.found.set(draft.hash, { offer: { kind, text, changed }, out: leftOut(state).join(' ').split(' ').length });
+  }
+
+  /** What their stop, their size or their buying was, and here is not. */
+  private notSoHere(said: readonly string[], draft: Draft): string[] {
+    const text = textOf(this.words);
+    const { stopPercent } = draft.strategy;
+    const isSaid = (what: RegExp): boolean => said.some((one) => what.test(one));
+    return [
+      ...(/\btrail/.test(text) && !isSaid(/trailing/)
+        ? [`Your stop follows the price. Here it stays where it is, ${stopPercent}% from the entry.`]
+        : /\bstop\b[^.;]{0,40}? percent (?:above|below|under|over|past|beyond) (?!(?:(?:the|my|our|where|what) )*(?:entry|entered|price|buy|bought|fill|it|i|we)\b)/.test(
+              text,
+            )
+          ? [`Your stop is measured from a line. Here it is ${stopPercent}% from the entry.`]
+          : []),
+      ...(/\brisk(?:ing|s)?\b/.test(text) && !/\brisk reward\b/.test(text) && !isSaid(/risk/)
+        ? ['What you want to risk is not worked into it.']
+        : []),
+      ...(/\b(?:average (?:price|entry|cost)|dca|add (?:another|more)|adding|another \d+ (?:percent|usd)|buy more)\b/.test(text) &&
+      !isSaid(/one trade runs/)
+        ? ['Here one trade runs at a time, and nothing is added to it.']
+        : []),
+    ];
   }
 
   /** What became of their words. */

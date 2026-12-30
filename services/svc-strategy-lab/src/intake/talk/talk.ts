@@ -36,7 +36,7 @@ type Item =
   | { readonly is: 'then' };
 
 const WORDS =
-  '(?: (?:it|them|all|everything|my|the|a|an|this|that|some|one|more|position|trade|long|short|<coin>|order|coins?|contract|bag|full|whole|back(?! (?:up |down )?to)|out|again|here|there|another|new|small|market|(?:on|in|with|for|of)(?= (?:<coin>|it|my|the (?:position|trade)))|next day(?: open)?|the next day(?: open)?|(?:at )?the open of the next (?:day|candle)|the next days open|the open of the (?:next|following) (?:day|candle)|the close of (?:the|that) (?:day|candle)|next morning|at market|at the close|the close|at close|on the close|right there|right away|immediately|straight away|at (?:the )?(?:next )?(?:candle )?(?:open|close)|next (?:candle )?open|on (?:the )?next (?:candle|bar)(?: open)?|at next open|the next open|the next candle|as well|too|perp|perps|perpetual|spot|now|then|just|off))*';
+  '(?: (?:it|them|all|everything|my|the|a|an|this|that|some|one|more|position|trade|long|short|<coin>|order|coins?|contract|bag|full|whole|back(?! (?:up |down )?to)|out|again|here|there|another|new|small|market|both|both sides|(?:on |at )?(?:the )?(?:close|open|end) of (?:the |that |this )?(?:<n>(?:st|nd|rd|th)?|last|final|next|same) (?:candle|day|one)|(?:on|in|with|for|of)(?= (?:<coin>|it|my|the (?:position|trade)))|next day(?: open)?|the next day(?: open)?|(?:at )?the open of the next (?:day|candle)|the next days open|the open of the (?:next|following) (?:day|candle)|the close of (?:the|that) (?:day|candle)|next morning|at market|at the close|the close|at close|on the close|right there|right away|immediately|straight away|at (?:the )?(?:next )?(?:candle )?(?:open|close)|next (?:candle )?open|on (?:the )?next (?:candle|bar)(?: open)?|at next open|the next open|the next candle|as well|too|perp|perps|perpetual|spot|now|then|just|off))*';
 
 /** "Cover next day" says when, and "buy next day" only that nobody can buy sooner. */
 const OUT = WORDS.replace('next day(?: open)?|the next day(?: open)?|', '').replace('the next days open|', '').replace('next morning|', '');
@@ -73,7 +73,11 @@ class Talk extends Phrases {
   readonly sells: boolean;
   private readonly puts: boolean;
 
-  constructor(s: string, interval: Interval) {
+  constructor(
+    s: string,
+    interval: Interval,
+    private readonly withStories = false,
+  ) {
     super(s, interval);
     const buys =
       /(?<!to )\b(?:buy|buying|bought|long|longs|purchase|get in|accumulate|enter)\b(?! (?:back|it back|them back|again|to cover))/.test(s);
@@ -91,7 +95,8 @@ class Talk extends Phrases {
         this.bareFrame() ||
         this.declared() ||
         this.filler() ||
-        this.remark()
+        this.remark() ||
+        this.story()
       )
         continue;
       this.fail(this.why ?? 'the lab does not know these words here');
@@ -124,7 +129,9 @@ class Talk extends Phrases {
   }
   private setting(): boolean {
     const { lastAct } = this;
-    const isOut = this.attempt(() => (this.stops() || this.targets() || this.others() ? true : null)) ?? false;
+    const isOut = [() => this.stops(), () => this.targets(), () => this.others()].some(
+      (read) => this.attempt(() => (read() ? true : null)) ?? false,
+    );
     // "Sell at +5%": when to sell is said by the target.
     if (isOut && lastAct?.at !== undefined) this.said.add(lastAct.at);
     return isOut || (this.attempt(() => (this.coin() || this.sizes() ? true : null)) ?? this.timeframe() !== null);
@@ -270,6 +277,27 @@ class Talk extends Phrases {
           this.stopAt = this.once(this.stopAt, { level: over }, 'stops');
           return true;
         }
+        const byPart = this.attempt(() => {
+          const got = this.take(
+            `${PRE}(?:stop loss|stop|stops)(?: (?:is|at|of|=|:|to|a|goes|placed|sits))* <n> % (above|over|below|under|beyond|past) (?!(?:my |the |our )?(?:entry|fill|buy|price|where|what|it|i|we)(?= ))`,
+            '',
+          );
+          if (got === null) return null;
+          const from = this.lineOfCandle() ?? this.value();
+          if (from === null || from.is !== 'price' || 'num' in from.e) return null;
+          const word = need(got[2]);
+          const up = /above|over/.test(word)
+            ? true
+            : /below|under/.test(word)
+              ? false
+              : (from.side ?? (this.sides.short && !this.sides.long));
+          this.stopSides.add(up);
+          return { e: line.times(from.e, share(need(got[1]), up)), is: 'price' as const };
+        });
+        if (byPart !== null) {
+          this.stopAt = this.once(this.stopAt, { level: byPart }, 'stops');
+          return true;
+        }
         const atr =
           this.take(
             `${PRE}(?:stop loss|stop|stops|invalidation)(?: (?:is|at|of|=|:|distance|sits|goes|placed|set|to|a))* <n> (?:times )?(?:(?:the|daily|\\*) )*atrs?(?: \\( <n> \\)| <n>)?(?: (?:below|under|above|from|away|the|my|entry|entry price|price|fill|of|stop|away from))*`,
@@ -282,12 +310,17 @@ class Talk extends Phrases {
           return true;
         }
         const said = this.take(
-          `${PRE}(?:stop loss|stop|stops|invalidation)(?: (?:is|at|=|:|goes|placed|sits|set|just|right|in|it|on|to|if|when|price|closes|breaks|loses|a|the|tick|one|1|touch|slightly|beyond|past|gets back to|goes))*(?: (?:below|under|above|beneath|over|underneath))? (?=(?:the|its|that|this|entry|signal|recent|last|swing|previous|\\d|low|high|upper|lower|other|opposite|candle))`,
+          `${PRE}(?:stop loss|stop|stops|invalidation|(?:bail|cut|exit|out|get out|abort)(?: out)?(?= (?:below|under|beneath|above|over) (?:(?:the|that|its) )*(?:entry|signal|green|red|breakout|trigger|same|setup|engulfing|hammer)))(?: (?:is|at|=|:|goes|placed|sits|set|just|right|in|it|on|to|if|when|price|closes|breaks|loses|a|the|tick|one|1|touch|slightly|beyond|past|gets back to|goes))*(?: (?:below|under|above|beneath|over|underneath))? (?=(?:the|its|that|this|entry|signal|recent|last|swing|previous|\\d|low|high|upper|lower|other|opposite|candle))`,
           '',
         );
         if (said === null) return null;
+        const middle = this.lineOfCandle();
+        if (middle !== null) {
+          this.stopAt = this.once(this.stopAt, { level: middle }, 'stops');
+          return true;
+        }
         const isLow = this.take(
-          '(?:(?:the|its|that|this|recent|last|entry|signal|breakout|same|previous|current|trigger|of|days|day|wick|rejection|bar|candle|engulfing|pattern) )*(?:(?:swing|pivot|local|recent) )*(low|high|lows|highs|wick|bottom)(?: (?:of|the|that|signal|entry|candle|bar|day|wick|same|breakout|point))*',
+          '(?:(?:the|its|that|this|recent|last|entry|signal|breakout|same|previous|current|trigger|of|days|day|wick|rejection|bar|candle|engulfing|pattern|green|red|hammer|setup|reversal) )*(?:(?:swing|pivot|local|recent) )*(low|high|lows|highs|wick|bottom)(?: (?:of|the|that|signal|entry|candle|bar|day|wick|same|breakout|point))*',
         );
         let level: Value | null = null;
         if (isLow !== null) {
@@ -314,6 +347,15 @@ class Talk extends Phrases {
         return true;
       }) ?? false
     );
+  }
+  /** "The midpoint of the breakout candle". */
+  private lineOfCandle(): Value | null {
+    const got = this.take(
+      '(?:(?:the|a|half|at) )*(?:midpoint|mid|middle|50 %|half) (?:of |point of )?(?:(?:the|that|this) )*(?:(?:entry|signal|breakout|trigger|same|engulfing|green|red) )*(?:candle|bar|body)',
+    );
+    if (got === null) return null;
+    if (need(got[0]).endsWith('body ')) return { e: line.by(line.plus(line.price('open'), line.CLOSE), line.num(2)), is: 'price' };
+    return { e: line.midOf('1'), is: 'price' };
   }
   private get sides(): { readonly long: boolean; readonly short: boolean } {
     return { long: /\b(buy|buying|long|bought)\b/.test(this.s), short: /\b(short|shorting)\b/.test(this.s) };
@@ -355,7 +397,7 @@ class Talk extends Phrases {
       this.take(
         `${PRE}(?:${NAME})(?: (?:is|at|of|for|=|:|a|the))* <n> times (?:(?:my|the|that|of|initial) )*(?:risk|stop|stop loss|r|distance|stop distance|risked amount|loss)(?: distance| size)?`,
       ) ??
-      this.take(`${PRE}(?:${NAME}) (?:is |at |for |= |: )*1:<n>`);
+      this.take(`${PRE}(?:${NAME}) (?:is |at |for |= |: )*1:<n>(?: risk reward| r)?`);
     if (r !== null) {
       const n = r.slice(1).find((x) => x !== '');
       this.reward = this.once(this.reward, need(n), 'targets');
@@ -378,12 +420,13 @@ class Talk extends Phrases {
     }
     const at = this.take(`${PRE}${NAME}${MID}(?: (plus|minus))? <n> %${TAIL}`);
     if (at !== null) {
-      if (this.sees('(?:of|in|within|risk)')) return false;
+      // "Take 5% of my money" is no target.
+      if (this.sees('(?:of|in|within|risk)') || /% (?:profit |gains? )*(?:of|in|on) (?:my |the )*$/.test(need(at[0]))) return false;
       this.target = this.once(this.target, { n: need(at[2]), sign: signIn(need(at[0]), at[1]) }, 'targets');
       return true;
     }
     const before = this.take(
-      `${PRE}(?:(?:at|of|around|once|up) )*(?:(plus|minus) )?<n> % (?:(?:fixed|quick|up) )*(?:take profit|target|profit|profits|in profit|gain)(?! (?:in|over|within))${TAIL}`,
+      `${PRE}(?:(?:at|of|around|once|up|quick|scalp|simple|easy|modest|nice) )*(?:(plus|minus) )?<n> % (?:(?:fixed|quick|up|scalp|final|single|simple|gross|net|clean) )*(?:take profit|target|profit|profits|in profit|gain)(?! (?:in|over|within))${TAIL}`,
     );
     if (before !== null) {
       this.target = this.once(this.target, { n: need(before[2]), sign: before[1] ? before[1] === 'plus' : null }, 'targets');
@@ -430,7 +473,7 @@ class Talk extends Phrases {
   }
   private sizes(): boolean {
     const MONEY =
-      '(?:account|money|cash|savings|total|net worth|position size|total account|trading account|account value|account money|stake|budget|pot)';
+      '(?:account account|\\d+ usd account|account|money|cash|savings|total|net worth|position size|total account|trading account|account value|account money|stake|budget|pot)';
     const risk =
       this.take(
         `(?:(?:i|we|only|with|and|a|to|want|would|normally|always|use|size|sized|position|so|that|for|max) )*(?:risk|risking|risks|risked)(?: (?:of|is|only|about|=|:|no more than|just|max|at most|exactly|size|a))* <n> %(?: (?:of|my|the|a) )*(?: ?(?:of |my |the |a |total )*${MONEY})?(?: (?:per|on each|on every|each|every|a|on the|for each|for every) (?:trade|position|idea|time|entry|shot|setup))?`,
@@ -512,7 +555,23 @@ class Talk extends Phrases {
     }
     return false;
   }
+  /** Costs, days and money of the test are set beside the words. Saying so keeps nobody in the dark. */
+  private asides(): boolean {
+    const costs = this.has(
+      '(?:(?:with|and|plus|include|including|incl|assume|fees|fee|costs|slippage|commission|commissions|:|=|,|trading|taker|maker|of) )*(?:<n> % (?:(?:taker|maker|trading|round trip|exchange) )*(?:fee|fees|slippage|commission|commissions|costs)|(?:fees|fee|costs|slippage|commission|commissions)(?: (?::|=|of|is|at|are))* <n> %|(?:fees|slippage|costs) (?:incl|included|including))(?: (?:per|each|a|every|side|trade|way|order|taker|maker|both|sides))*',
+    );
+    if (costs) {
+      this.note('Fees and slippage are not taken from the words: the test takes those of the exchange.');
+      return true;
+    }
+    const days = this.has(
+      '(?:(?:test|run|check|try|backtest|date range|dates|period|from|over|for|in|during|:|=|it|this|on|data|since) )*(?:\\d{4}-\\d\\d-\\d\\d (?:to|until|;|through|and) (?:\\d{4}-\\d\\d-\\d\\d|today|now)|(?:since|from) 20\\d\\d(?: (?:onwards?|on|until now|to now|to 20\\d\\d|until 20\\d\\d))?|(?:the )?(?:last|past) (?:<n> )?years?)(?= [.,;|?!)])',
+    );
+    if (days) this.note('The days tested are not taken from the words: they are set beside them.');
+    return days;
+  }
   private others(): boolean {
+    if (this.asides()) return true;
     const side = this.take('side (?:: |= )?(both|long only|long|short only|short)(?= [.,;|])');
     if (side !== null) {
       if (side[1] === 'both') this.both = true;
@@ -540,7 +599,7 @@ class Talk extends Phrases {
       return (this.onlyShort = true);
     if (
       this.has(
-        '(?:(?:trade|trading|go|do|play|it|in|for|and|the|works|test|take|with|on|please|strategy) )*(?:both ways|both directions|both sides|both long and short|long and short|long / short|short and long|either way|either direction|long or short|always in the market|in both directions|reverse on (?:the )?(?:opposite|opposing) (?:signal|cross)|flip on (?:the )?opposite (?:signal|cross)|flip strategy|flip|stop and reverse|always in)(?: (?:please|strategy|trades|test|allowed))?(?! (?:when|if|to|it))',
+        '(?:(?:trade|trading|go|do|play|it|in|for|and|the|works|test|take|with|on|please|strategy) )*(?:both ways|both directions|both sides|both long and short|long and short|long / short|short and long|either way|either direction|long or short|always in the market|in both directions|reverse on (?:the )?(?:opposite|opposing) (?:signal|cross)|flip on (?:the )?opposite (?:signal|cross)|flip on (?:the )?close|flip strategy|flip|stop and reverse|always in)(?: (?:please|strategy|trades|test|allowed))?(?! (?:when|if|to|it|red|green|bullish|bearish|up|down|long|short))',
       )
     )
       return (this.both = true);
@@ -552,7 +611,7 @@ class Talk extends Phrases {
       return (this.mirrored = true);
     if (
       this.has(
-        '(?:(?:,|and|or|just) )*(?:otherwise|else|if not|when not)(?: (?:,|i|we|sit|stay|stays|be|go|just|am|hold|holding|in|to|into|out|is|its|then|keep|remain))* (?:cash|flat|out|usd|usdc|usdt|nothing|stables|sidelines|on the sidelines)',
+        '(?:(?:,|and|or|just) )*(?:otherwise|else|if not|when not)(?: (?:,|i|we|sit|stay|stays|be|go|just|am|hold|holding|in|to|into|out|is|its|then|keep|remain))* (?:cash|flat|out|usd|usdc|usdt|nothing|stables|sidelines|on the sidelines)|(?:(?:,|and|or|just|sit|stay|go|be|hold) )*(?:in |to )?(?:cash|flat|out|usdc?|stables) (?:the rest of the time|the rest|otherwise|the remaining time|when not)',
       )
     )
       return (this.otherwiseOut = true);
@@ -582,7 +641,7 @@ class Talk extends Phrases {
     }
     if (
       this.has(
-        '(?:(?:and|with|just|only|the|there is|have|keep|max|maximum|high|a|of) )*(?:no pyramiding|pyramiding (?:off|0|none)|one (?:position|trade)(?: open)? at a time|1 (?:position|trade)(?: open)? at a time|(?:concurrent |open )*positions?(?: :| =)? ?1|1 (?:concurrent |open )*positions?|never (?:average|averaging|add|adding)(?: down| to (?:it|a loser|losers|the position))?|no averaging(?: down)?|no adding(?: to it)?|dont add(?: to it| while long)?|one position max|one at a time|single position|no re entry until flat|max 1)(?: (?:open|only|max|at a time|on each side))*',
+        '(?:(?:and|with|just|only|the|there is|have|keep|max|maximum|high|a|of) )*(?:1 trades? (?:max|at once)|one trade max|no overlapping trades?|no overlap|no pyramiding|pyramiding (?:off|0|none)|one (?:position|trade)(?: open)? at a time|1 (?:position|trade)(?: open)? at a time|(?:concurrent |open )*positions?(?: :| =)? ?1|1 (?:concurrent |open )*positions?|never (?:average|averaging|add|adding)(?: down| to (?:it|a loser|losers|the position))?|no averaging(?: down)?|no adding(?: to it)?|dont add(?: to it| while long)?|one position max|one at a time|single position|no re entry until flat|max 1)(?: (?:open|only|max|at a time|on each side))*',
       )
     )
       return true;
@@ -681,6 +740,10 @@ class Talk extends Phrases {
       `${I}(?:short|shorting|shorted|sell short|short sell|sell <coin> short|selling short|sell it short|go short|flip to short|flip short|switch to short|go to short|open (?:a )?short|bet against|short selling)(?: (?:the|a|an|this))*(?: (?:open|close))?${WORDS}${ENTRY}`,
     );
     if (short !== null) return this.made({ enter: true, long: false });
+    const isOne = this.take(
+      '(?:is|thats|that is|means|equals|=)(?: (?:a|my|the|an))* (?:(short|sell)|(buy|long))(?: (?:signal|entry|trade|setup|for me|to me|here))*(?= [.,;|)])',
+    );
+    if (isOne !== null) return this.lastItem?.is === 'cond' ? this.made({ enter: true, long: (isOne[1] ?? '') === '' }) : null;
     const fade = this.take(
       `${I}(?:fade|fading|trade (?:the opposite way|against it|the other way)|go the opposite way|go against it)${WORDS}`,
     );
@@ -698,7 +761,7 @@ class Talk extends Phrases {
     );
     if (until !== null) return this.lastAct === undefined ? null : this.made({ enter: false, long: null });
     const sell = this.take(
-      `${I}(?:sell|selling|sold|sells|exit|exits|exiting|get out|getting out|go out|gtfo|out|close|closing|closed|flatten|flat|abort|liquidate|dump it|dump|unload|offload|cash out|take it out|leave|bail(?: out)?|step aside|go to cash|move to cash|back to cash|exit to cash|to cash|cash|off|scratch|sit in cash|stay in cash|be in cash|hold cash|sit out|book it|take profits?|get rid|done|im done|i am done|get flat|go flat|be flat|get me out|trade out|quit|cut|end|get stopped out|im out|pull out|take off)(?: (?:the|a|an|this|some|more|of))*${OUT}${ENTRY}(?: (?:for (?:a )?(?:profit|gain|win)|once|as soon as|out of it|to cash|and go flat|and go to cash|into cash|position|and take profits?|and take the profit|and wait|and repeat|for cash))*`,
+      `${I}(?:sell|selling|sold|sells|exit|exits|exiting|get out|getting out|go out|gtfo|out|(?<!\\b(?:on|a|the|daily|hour|minute|at|candle|its|every|each|any) )close(?! (?:is|above|below|over|under|crosses|falls|returns|gets|goes|>|<|of|price|near|in the|up|down|higher|lower|back))|closing(?! (?:price|above|below|over|under|high|low|in|up|down))|closed|flatten|flat|abort|liquidate|dump it|dump|unload|offload|cash out|take it out|leave|bail(?: out)?|step aside|go to cash|move to cash|back to cash|exit to cash|to cash|cash|off|scratch|sit in cash|stay in cash|be in cash|hold cash|sit out|book it|take profits?|get rid|done|im done|i am done|get flat|go flat|be flat|get me out|trade out|quit|cut|end|get stopped out|im out|pull out|take off)(?: (?:the|a|an|this|some|more|of))*${OUT}${ENTRY}(?: (?:for (?:a )?(?:profit|gain|win)|once|as soon as|out of it|to cash|and go flat|and go to cash|into cash|position|and take profits?|and take the profit|and wait|and repeat|for cash))*`,
     );
     if (sell !== null) {
       const words = need(sell[0]);
@@ -738,6 +801,9 @@ class Talk extends Phrases {
       const when = this.take(
         '(?:(?:and|but|then|,|or|so|only|also|just|like|say|the|every|each|at|on) )*(?:when|whenever|if|once|as soon as|as|after|every time|each time|the moment|the minute|the day|the first time|at any|on any|on every|on each|on|upon|at|wait for|waiting for|wait until|wait|provided|because|following|given|assuming|suppose|for|with|in case|where|while|as long as|only if|only when|say|unless)(?: (?:that|when|if|then|there is|we have|we see|i see|we get|a|the|to|for|like|also|every|each|ever|is|both|all|only|for|say))*(?= )',
       );
+      // "Closes at its high on high volume": those words only go on with the rule before them.
+      const isMore =
+        this.lastItem?.is === 'cond' && when !== null && /^(?:(?:on|with|at|in|for|and|the|a|every|each) )+$/.test(need(when[0]));
       const only = when !== null && /only|provided|as long as|while/.test(need(when[0]));
       if (when !== null && /unless|because/.test(need(when[0]))) return null;
       this.lead('(?:(?:it is|its|price is|there is|is|the) )+(?=(?:after|down|up|below|above))');
@@ -753,7 +819,7 @@ class Talk extends Phrases {
         cond = this.group();
       }
       cond ??= when === null || need(when[0]).endsWith(' at ') ? this.bareLevel() : null;
-      return cond === null ? null : { is: 'cond' as const, cond, when: when !== null, only, end: this.at };
+      return cond === null ? null : { is: 'cond' as const, cond, when: when !== null && !isMore, only, end: this.at };
     });
     if (got === null) return false;
     this.linked(from, got.cond);
@@ -769,6 +835,8 @@ class Talk extends Phrases {
     const between = [...this.s.slice(lastItem.end, from).split(' '), ...words.slice(0, 3)];
     if (lastAct?.enter !== false && (cond.is === 'any' || lastItem.cond.is === 'any'))
       this.fail('with "and" and "or" in one rule it is not clear what belongs together. Say it in two sentences');
+    if (between.includes('again') && lastAct?.enter !== false)
+      this.fail('it is not clear whether this is one more condition or another way in. Say "and" or "or"');
     if (between.includes('or') && lastAct?.enter !== false) this.fail('it is not clear what belongs together with this "or"');
     if (/^(?:and|but|also|plus|\()$/.test(between.find((w) => w !== '') ?? '') && lastAct?.enter === false)
       this.fail('it is not clear what belongs together with this "and"');
@@ -812,8 +880,13 @@ class Talk extends Phrases {
           'it is not clear whether you hold it that long, or whether the rule has to be so that long. Say "hold it for ..." or "stays above ... for ..."',
         );
       const holds =
-        /\b(?:hold|holding|keep|give it|held|stay in|ride|for)\b(?: \w+){0,4} $/.test(this.s.slice(0, this.at)) ||
-        this.sees('(?:(?:and|then|to|i|just|it|also) )*(?:hold|holding|keep|give it|held|ride it)');
+        /\b(?:hold|holding|keep|give it|held|stay in|ride|for|holding the short|holding the long)\b(?: \w+){0,4} $/.test(
+          this.s.slice(0, this.at),
+        ) || this.sees('(?:(?:and|then|to|i|just|it|also) )*(?:hold|holding|keep|give it|held|ride it)');
+      const waits = this.take(
+        '(?:(?:and|then|,|just) )*wait(?:ing)? (?:for )?(?:(?:a|an|one|exactly|about|only|another) )*(?:<n> )?(candle|minute|hour|day|week|month)(?= (?:(?:and|to|then|before|,|i|until) )*(?:sell|selling|close|exit|get out|cover|out|sold))',
+      );
+      if (waits !== null) return { is: 'held', candles: Number(this.candles(waits[1] || '1', need(waits[2]))) };
       const later =
         lastAct.enter && !holds && (this.s.slice(0, this.at).endsWith(' after ') || this.sees('(?:(?:and|then|,) )*after'))
           ? this.take(
@@ -823,7 +896,7 @@ class Talk extends Phrases {
       if (later !== null) return { is: 'held', candles: Number(this.candles(later[1] || '1', need(later[2]))) };
       if (lastAct.enter && !holds) return null;
       const got = this.take(
-        '(?:(?:and|then|to|i|just|it|also|or) )*(?:(?:hold|holding|keep|keeping|give|giving|held|ride|riding|let)(?: (?:it|the|position|trade|on|them|that|on to it|run|ride|onto it|this|for|coin))* )?(?:(?:after|for|in|within|about|exactly|only|around|a|an|one|full|max|at most|just|another|the|up to|no longer than|like|maybe|by|roughly|time|time stop|=|:|of|high|maximum|more|next) )*(?:<n> )?(candle|minute|hour|day|week|month|fortnight|close|open)(?: (?:later|after|on|max|maximum|high|or so|at most|no matter what|at the latest|latest|from then|from entry|after entry|after that|afterwards|total|straight|have passed|pass|passed|elapsed|and then|then|and|sell|exit|close|out|it|i|hold|holding|if nothing|if neither hit|regardless|each time|at the close|at close|on the close|open|close|later at|in the trade|more|before|selling|before i get out|before selling))*',
+        '(?:(?:and|then|to|i|just|it|also|or) )*(?:(?:hold|holding|keep|keeping|give|giving|held|ride|riding|let)(?: (?:it|the|the short|the long|short|long|each|position|trade|on|them|that|on to it|run|ride|onto it|this|for|coin))* )?(?:(?:after|for|in|within|about|exactly|only|around|a|an|one|full|max|at most|just|another|the|up to|no longer than|like|maybe|by|roughly|time|time stop|=|:|of|high|maximum|more|next) )*(?:<n> )?(candle|minute|hour|day|week|month|fortnight|close|open)(?: (?:later|after|on|max|maximum|high|or so|at most|no matter what|at the latest|latest|from then|from entry|after entry|after that|afterwards|total|straight|have passed|pass|passed|elapsed|and then|then|and|sell|exit|close|out|it|i|hold|holding|if nothing|if neither hit|regardless|each time|at the close|at close|on the close|open|close|later at|in the trade|more|before|selling|before i get out|before selling))*',
       );
       if (got === null) return null;
       const words = need(got[0]);
@@ -845,10 +918,49 @@ class Talk extends Phrases {
     return this.has(FILLER);
   }
   /** A whole sentence, or what stands behind a "because", without anything in it that could be a rule. It is named and left. */
+  /** Where an idea comes from, told before it. Only tried where the text cannot be read otherwise, and named in the notes. */
+  private story(): boolean {
+    const last = this.lastItem;
+    if (!this.withStories) return false;
+    const inBrackets = /^\( ([^()]*) \) /.exec(this.rest);
+    if (
+      inBrackets !== null &&
+      !/\d/.test(need(inBrackets[1])) &&
+      !OPERATIVE.test(need(inBrackets[1])) &&
+      !SIDES.test(need(inBrackets[1]))
+    ) {
+      this.aside(need(inBrackets[0]).trim());
+      return true;
+    }
+    if (last !== undefined && !(last.is === 'mark' && last.strong)) return false;
+    const [clause = ''] = /^.*?(?= (?:[.;|?!]|, (?:so|but|say|lets|and so|then)) )/.exec(this.rest) ?? [];
+    const opener = this.sees(STORY) ? '' : (new RegExp(`^${WONDER} `).exec(clause)?.[0] ?? null);
+    if (clause === '' || opener === null) return false;
+    const said = clause.slice(opener.length);
+    // "I noticed that it dumps on Sundays before the open. I want to test ...": the idea only begins behind it.
+    const begins =
+      this.rest
+        .slice(clause.length)
+        .search(
+          /^ [.;|?!] (?:(?:so|okay|now|and|well) )*(?:i want to|i would like to|id like to|lets|let us|can you|please|what if|test|my idea)\b/,
+        ) === 0;
+    if (
+      /\d/.test(said.replace(/coin_\w+/g, '')) ||
+      (OPERATIVE.test(said) && !(begins && !/\b(?:never|not|dont|only|unless|without|except|instead|stop)\b/.test(said)))
+    )
+      return false;
+    for (const [, coin = ''] of clause.matchAll(/coin_(\w+)/g)) this.coins.set(coin, coin);
+    this.aside(clause);
+    return true;
+  }
+  private aside(words: string): void {
+    this.note(`Taken as a remark that changes nothing: "${asWritten(words.replace(/coin_/g, ''))}".`);
+    this.at += words.length + 1;
+  }
   private remark(): boolean {
     const last = this.lastItem;
     const isBecause = this.sees(
-      '(?:because|cause|cuz|since|as|in case) (?:its|it|they|that|i|the|this|people|crypto|everyone|he|she|my|there)|so (?:(?:that|i|we|it|you) )+(?:dont|do not|can|cant|wont|never|get|doesnt|am|is)|to (?:avoid|catch|filter|capture|prevent|protect)|for (?:a|the) (?:continuation|bounce|gap fill|reversal|quick)',
+      '(?:because|cause|cuz|since|as|in case) (?:its|it|they|that|i|the|this|people|crypto|everyone|he|she|my|there)|so (?:(?:that|i|we|it|you) )+(?:dont|do not|can|cant|wont|never|get|doesnt|am|is)|to (?:avoid|catch|filter|capture|prevent|protect|keep it simple|let it breathe)|for (?:a|the) (?:continuation|bounce|gap fill|reversal|quick)',
     );
     const isStory = this.sees(STORY) || this.sees('(?:is|does|do|would|will|how|what|can|could|which|did|has) [^.|;]*?[?]');
     if (!isBecause && last !== undefined && last.is !== 'mark') return false;
@@ -862,7 +974,12 @@ class Talk extends Phrases {
     });
     if (
       /\d/.test(small) ||
-      ((isBecause ? /\b(only|not|if|when|unless|buy|sell|stop)\b/ : SIGNIFICANT).test(small.replace(/\ball day\b/g, '')) &&
+      ((isBecause
+        ? /^so (?:that )?i (?:dont|do not|wont|cant) (?:get|lose|end up|blow|miss|panic)\b/.test(clause)
+          ? /\b(only|when|unless|buy|sell|stop|enter|trade)\b/
+          : /\b(only|not|if|when|unless|buy|sell|stop)\b/
+        : SIGNIFICANT
+      ).test(small.replace(/\ball day\b/g, '')) &&
         !(isStory && !/\b(?:if|when|whenever|once|unless|stop|only)\b/.test(small)))
     )
       return false;
@@ -875,9 +992,15 @@ class Talk extends Phrases {
   private found: string | null = null;
 }
 
+/** With one of these a sentence can be a rule. */
+const OPERATIVE =
+  /\b(?:when|whenever|if|once|unless|only|never|not|dont|stop|exit|target|until|while|after|before|above|below|over|under|crosses|cross|without|except|instead|divergence|every|each)\b/;
+const SIDES = /\b(?:buy|sell|long|short|bullish|bearish|cover)\b/;
+const WONDER =
+  '(?:(?:so|okay|hey|um|well|honestly|right|,|and|but|like) )*(?:(?:im|i am|i was|been|id like to|i want to|i want|want|can you|could you|can we|could we|lets|let us|help me|trying to|curious to|please|just|always) )*(?:figure out|find out|see|know|check|wonder|wondering|tell me|understand|curious|test) (?:if|whether|how|what|why)';
 /** How somebody begins to tell where an idea comes from. The idea itself comes after it. */
 const STORY =
-  '(?:(?:so|well|okay|honestly|look|,|and|but) )*(?:(?:ive|i have|i) (?:always |often |just |keep |kept )*(?:noticed|hear|heard|read|seen|seeing|hearing|see people|think that|feel like|hate|love|like|got|missed|lost)|my (?:friends?|brother|cousin|dad|uncle|boss|guys?|mate|wife|husband|thinking|theory|coworker|neighbou?r)|(?:some )?people|everyone|everybody|they|theres|there is this|sometimes i|this guy|a friend|someone)';
+  '(?:(?:so|well|okay|honestly|look|,|and|but) )*(?:(?:ive|i have|i) (?:always |often |just |keep |kept )*(?:noticed|hear|heard|read|seen|seeing|hearing|see people|think that|feel like|hate|love|like|got|missed|lost)|my (?:friends?|brother|cousin|dad|uncle|boss|guys?|mate|wife|husband|thinking|theory|coworker|neighbou?r)|(?:some )?people|everyone|everybody|they|i dont|i am|im|looking to|sometimes|theres|there is this|sometimes i|this guy|a friend|someone)';
 
 const signIn = (words: string, sign: string | undefined): boolean | null =>
   sign !== undefined && sign !== ''
@@ -1017,8 +1140,11 @@ class Builder {
           !this.belongsToNext(items, i) &&
           !(!next.when && later[1]?.is === 'act');
         if (waiting !== null) {
-          if (hasOwn && act.enter && acts.length === 0 && open === null) this.fail('it is not clear which rule belongs to which order');
-          act.conds.push(waiting);
+          if (hasOwn && act.enter && acts.length === 0 && open === null) {
+            // "Golden cross: buy when ...": a title, if the rule says the same.
+            if (!apart) this.fail('it is not clear which rule belongs to which order');
+            titles.push(waiting);
+          } else act.conds.push(waiting);
           waiting = null;
         }
         behind = false;
@@ -1062,6 +1188,17 @@ class Builder {
       apart = false;
       strong = false;
     });
+    // "Long on A, exit on B, short on C, exit on D": each way out belongs to the way in before it.
+    const [firstIn, lastIn] = [acts.find((a) => a.enter), acts.findLast((a) => a.enter)];
+    if (firstIn !== undefined && lastIn !== undefined && firstIn.long !== lastIn.long) {
+      const between = acts.slice(acts.indexOf(firstIn), acts.indexOf(lastIn));
+      if (between.some((a) => !a.enter))
+        for (const [i, a] of acts.entries())
+          if (!a.enter && a.long === null) {
+            const own = acts.slice(0, i).findLast((x) => x.enter)?.long;
+            if (own !== undefined) acts[i] = { ...a, long: own, sells: false };
+          }
+    }
     const alone = waiting ?? titles[0] ?? null;
     if (alone !== null && !acts.some((a) => a.enter)) {
       // "20/50 EMA cross, long only": who goes in is said by the side.
@@ -1484,9 +1621,9 @@ class Builder {
     const { risk, size } = this.t;
     if (risk === null) return size === null ? {} : { size };
     if (size !== null) return this.fail('say either the size of a trade or what is risked in it');
-    if (this.t.stopAt !== null)
-      return this.fail(
-        'with a stop that is a line on the chart, the lab cannot work out the size from the risk yet. Say the size, as "$500 per trade"',
+    if (this.t.stopAt !== null && this.stop !== null)
+      this.note(
+        `Your stop is a line, so how far away it is differs each time. The size is worked out from the furthest it can be, ${this.stop}%: a trade never loses more than you said, and often less.`,
       );
     if (this.stop === null) return {};
     const stop = parseAmount(this.stop);
@@ -1556,6 +1693,7 @@ const floorTo = (amount: bigint): string => formatAmount((amount / 10n ** 16n) *
 const joined = (a: Cond, b: Cond): Cond => ({ is: 'all', of: [...(a.is === 'all' ? a.of : [a]), ...(b.is === 'all' ? b.of : [b])] });
 const either = (a: Cond, b: Cond): Cond => ({ is: 'any', of: [...(a.is === 'any' ? a.of : [a]), ...(b.is === 'any' ? b.of : [b])] });
 
+const THOUSAND = 'is traded here a thousand at a time, as';
 const FRAMES: Readonly<Record<string, Interval>> = {
   '1 minute': '1m',
   '5 minute': '5m',
@@ -1564,6 +1702,26 @@ const FRAMES: Readonly<Record<string, Interval>> = {
   '4 hour': '4h',
   '24 hour': '1d',
 };
+/** Whether a rule holds a price against a number: that number is wrong where the market trades a thousand coins at a time. */
+function namesPrice(e: unknown): boolean {
+  if (typeof e !== 'object' || e === null) return false;
+  if ('args' in e && Array.isArray(e.args) && 'fn' in e && (e.fn === 'crossover' || e.fn === 'crossunder')) {
+    const [a, b]: readonly unknown[] = e.args;
+    return isLevel(a, b);
+  }
+  if ('op' in e && 'a' in e && 'b' in e && typeof e.op === 'string' && /^[<>]/.test(e.op)) return isLevel(e.a, e.b);
+  return Object.values(e).some(namesPrice);
+}
+const isNumber = (e: unknown): boolean => typeof e === 'object' && e !== null && 'num' in e;
+const isPriced = (e: unknown): boolean =>
+  typeof e === 'object' &&
+  e !== null &&
+  (('price' in e && e.price !== 'volume') ||
+    'held' in e ||
+    'day' in e ||
+    ('fn' in e && 'args' in e && Array.isArray(e.args) && /^(?:sma|ema|wma|highest|lowest)$/.test(String(e.fn)) && isPriced(e.args[0])));
+const isLevel = (a: unknown, b: unknown): boolean => (isNumber(a) && isPriced(b)) || (isPriced(a) && isNumber(b));
+
 /** Each word that is a coin, by the name the exchange has for it. */
 function withCoins(s: string, names: CoinNames, notes: string[]): string {
   return s
@@ -1573,7 +1731,7 @@ function withCoins(s: string, names: CoinNames, notes: string[]): string {
       if (found === null) return word;
       if ('coin' in found) return `coin_${found.coin}`;
       if (!/^k[A-Z]/.test(found.name)) return word;
-      notes.push(`${found.name.slice(1)} is traded here a thousand at a time, as ${found.name}.`);
+      notes.push(`${found.name.slice(1)} ${THOUSAND} ${found.name}, so its price is 1,000 times higher.`);
       return `coin_${found.name}`;
     })
     .join(' ');
@@ -1581,23 +1739,41 @@ function withCoins(s: string, names: CoinNames, notes: string[]): string {
 
 /** As it stands, and where that cannot be read, with the slips of the finger put right. */
 export function readTalk(text: string, given: Settings, names: CoinNames): Said {
-  try {
-    return readOnce(text, given, names);
-  } catch (error) {
-    if (!(error instanceof Unclear) || error instanceof Doubt) throw error;
-    const right = spelled(text, names.all);
-    if (right.notes.length === 0) throw error;
-    const said = readOnce(right.text, given, names);
-    return { ...said, notes: [...right.notes.map((n) => `${n.why}.`), ...said.notes] };
-  }
+  let first: Unclear | null = null;
+  const tried = (said: string, withStories: boolean): Said | null => {
+    try {
+      return readOnce(said, given, { names, withStories });
+    } catch (error) {
+      if (!(error instanceof Unclear)) throw error;
+      if (error instanceof Doubt && first === null) throw error;
+      first ??= error;
+      return null;
+    }
+  };
+  const asItStands = tried(text, false) ?? tried(text, true);
+  if (asItStands !== null) return asItStands;
+  const right = spelled(text, names.all);
+  const said = right.notes.length === 0 ? null : (tried(right.text, false) ?? tried(right.text, true));
+  if (said === null) throw need(first);
+  return { ...said, notes: [...right.notes.map((n) => `${n.why}.`), ...said.notes] };
 }
-function readOnce(text: string, given: Settings, names: CoinNames): Said {
+function readOnce(
+  text: string,
+  given: Settings,
+  { names, withStories }: { readonly names: CoinNames; readonly withStories: boolean },
+): Said {
   const notes: string[] = [];
   const plain = plainText(text, names).replace(/(?<= )(\d+(?:\.\d+)?)(?: %)? or (\d+(?:\.\d+)?) %/g, (_, a: string, b: string) => {
     notes.push(`"${a} or ${b}%" is read as ${a}%.`);
     return `${a} %`;
   });
   const s = `${withCoins(plain, names, notes)} | `;
+  // "Buy people when ...": a coin that is also an ordinary word, and nothing else that could be the coin.
+  if (given.coin === undefined && !s.includes('coin_'))
+    for (const [, word = ''] of s.matchAll(/(?<=^| )(?:buy|buying|long|short|shorting|sell|trade) (\S+)/g)) {
+      const found = names.find(word);
+      if (found !== null && 'ask' in found) throw new Unclear(word, found.ask);
+    }
   if (
     /(?:falls?|drops?|dips?|rises?|jumps?|gains?|pumps?|dumps?|loses?|moves?|up|down|by|target|profit|stop) (?:by |of |at )?0+(?:\.0+)? %/.test(
       s,
@@ -1627,9 +1803,14 @@ function readOnce(text: string, given: Settings, names: CoinNames): Said {
   } => {
     let t: Talk | undefined;
     try {
-      t = new Talk(s, interval);
+      t = new Talk(s, interval, withStories);
       t.run();
       const said = new Builder(t).build();
+      if (notes.some((n) => n.includes(THOUSAND)) && namesPrice(said.rules))
+        throw new Doubt(
+          '',
+          'this market trades a thousand coins at a time, so its price is 1,000 times higher. Name the coin as the exchange does, with a "k" before it, and its price',
+        );
       return { said: { ...said, notes: [...notes, ...said.notes] }, named: [...t.named], days: t.speaksOfDays, finer: null };
     } catch (error) {
       if (!(error instanceof Unclear)) throw error;

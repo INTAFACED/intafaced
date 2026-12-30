@@ -81,6 +81,14 @@ const SAME: readonly (readonly [string, string])[] = [
   ['hull ma|hull moving average|hull', 'hma'],
   ['abv|abve|abvoe|abov', 'above'],
   ['blw|belw|belwo|bellow', 'below'],
+  ['clodu|cluod', 'cloud'],
+  ['biu|buyy|bui', 'buy'],
+  ['huors?|horus|huor', 'hour'],
+  ['dorps?|drpos|dropps', 'drops'],
+  ['dya|dyas|dys', 'day'],
+  ['twice(?= (?:the|its|as|a|normal|average|usual))', '2 times'],
+  ['trading days?|sessions?', 'day'],
+  ['capital', 'account'],
   ['ovr', 'over'],
   ['undr', 'under'],
   ['pls|plz', 'please'],
@@ -108,19 +116,33 @@ const SAME: readonly (readonly [string, string])[] = [
   ['rr|r:r|r/r|risk:reward|risk/reward|risk reward ratio|risk to reward|risk-reward|risk-to-reward', 'risk reward'],
   ['reward:risk|reward/risk|reward-to-risk|reward to risk', 'reward risk'],
   ['nxt', 'next'],
+  ['any close that is', 'when the close is'],
+  ['bars held|bars_held|candles held|candle held', 'held for'],
   ['donchianhigh', 'donchian high'],
   ['donchianlow', 'donchian low'],
   ['taking profits?', 'take profit'],
   ['rate of change', 'roc'],
   ['yesterday was', 'previous day was'],
   ['ichi', 'ichimoku'],
-  ['kumo', 'cloud'],
+  ['kumo cloud|kumo', 'cloud'],
+  ['bnc|bnce', 'bounce'],
+  ['nav', 'account'],
+  ['re ?sell', 'sell'],
+  ['byu|buuy', 'buy'],
+  ['stp', 'stop'],
+  ['lon', 'long'],
+  ['dayli|daliy|dialy|dayly', 'daily'],
+  ['cros|crosss|corss', 'cross'],
+  ['reds', 'red'],
+  ['greens', 'green'],
+  ['alot', 'a lot'],
+  ['whats', 'what is'],
   ['conversion line|tenkan sen', 'tenkan'],
   ['base line|baseline|kijun sen', 'kijun'],
   ['xup|x up', 'crosses up'],
   ['xdown|xdn|x down', 'crosses down'],
   ['st(?= \\(? ?\\d)|super trend', 'supertrend'],
-  ['mondays?|mon', 'monday'],
+  ['mondays?|(?<=(?:on|every|each|until|till|next|by|from|to|through|this) )mon', 'monday'],
   ['tuesdays?|tues?', 'tuesday'],
   ['wednesdays?|weds?', 'wednesday'],
   ['thursdays?|thurs?', 'thursday'],
@@ -168,15 +190,18 @@ export function plainText(text: string, names: CoinNames): string {
     .replace(/\b(?:per ?cents?|pct|precents?|percents?|percnet|procents?|perc)\b/g, ' % ')
     .replace(/%/g, ' % ');
   s = withNumbers(s)
+    .replace(/(?<=% )eq\b/g, 'account')
     .replace(/(\d(?:\.\d+)?)k\b/g, (_, n: string) => `${n}k`)
     .replace(/\b(\d+(?:\.\d{1,6})?)k\b/g, (_, n: string) => formatAmount(parseAmount(n) * 1_000n))
     // "$500", "500$", "500 bucks".
     .replace(/\$ ?(\d+(?:\.\d+)?)/g, ' $1 usd ')
-    .replace(/(\d)\s?(?:\$|dollars?\b|bucks?\b|usd[ct]?\b|quid\b)(?: usd)?/g, '$1 usd ')
+    .replace(/(\d)\s?(?:\$|dollars?\b|dolars?\b|bucks?\b|usd[ct]?\b|quid\b)(?: usd)?/g, '$1 usd ')
     // Signs: "+3%" and "-2%". Beside words "+" is "and".
     .replace(/(^|[^\d\w.%)]|[^\d.%)] ) ?- ?(?=\d+(?:\.\d+)? ?(?:%|usd))/g, '$1 minus ')
     .replace(/((?:below|above|under|over|than|at|to|hits|reaches|[<>=]) ?)-(?=\d)/g, '$1 minus ')
     .replace(/\+ ?(?=\d+(?:\.\d+)? ?(?:%|usd))/g, ' plus ')
+    .replace(/(?<=\b(?:out|exit|sell|close|cover|sold|or) (?:at )?)\+ ?(?=\d)/g, ' plus ')
+    .replace(/((?:above|over|at|to|than|below|under|reaches|hits|[<>=]) ?)\+ ?(?=\d)/g, '$1 ')
     .replace(/\+/g, ' and ')
     // Every length of time in one form.
     .replace(/\b([hmdw])(1|2|3|4|5|6|8|12|15|30)\b/g, '$2$1');
@@ -226,6 +251,15 @@ export function plainText(text: string, names: CoinNames): string {
   s = s.replace(
     /\b(?:any|a|some|whatever|which|what) (?:big |random |alt |meme )?(?:coin|altcoin|alt|token)s?(?: [a-z]+){0,4} [;,] (?:lets (?:say|use|take|do)|say|maybe|try|like|for example|eg|yeah)(?: lets (?:do|say|use))? ([\uE000a-z0-9]+)(?: [;,])?(?= )/g,
     '$1',
+  );
+  // "Close < entry * 0.97" is a stop of 3%, and "entry * 1.09" a target of 9%.
+  s = s.replace(
+    /(?:(?:the )?(?:close|price) )?(?:< |> |at |= |: )*entry(?: price)? times (0|1)\.(\d{1,4})(?!\d)/g,
+    (_, whole: string, part: string) => {
+      const size = parseAmount(`0.${part}`);
+    const off = whole === '1' ? size : parseAmount('1') - size;
+    return `${whole === '1' ? 'profit' : 'loss'} ${formatAmount(off * 100n)} %`;
+    },
   );
   // "By BTC when ..."
   s = s.replace(/(^|[.,;|:] )by (?=\uE000|bitcoin|solana|ether|the (?:dip|breakout)|xrp|doge|btc|eth|sol)/g, '$1buy ');

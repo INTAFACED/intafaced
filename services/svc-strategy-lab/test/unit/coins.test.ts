@@ -51,10 +51,15 @@ describe('every coin the exchange lists can be named', () => {
   });
 
   it('what trades a thousand at a time is said, because its price is another one', () => {
-    const how = said(() => read('PEPE'));
-    expect(how).toContain('kPEPE');
-    expect(how).toContain('1,000');
+    const pepe = read('PEPE');
+    expect(pepe.strategy.coin).toBe('kPEPE');
+    expect(pepe.notes.map((n) => n.why)).toContain(
+      'PEPE is traded here a thousand at a time, as kPEPE, so its price is 1,000 times higher.',
+    );
     expect(read('kpepe').strategy.coin).toBe('kPEPE');
+    // A price somebody names for one PEPE would be a thousand times too low.
+    expect(said(() => all('Buy PEPE when it falls below 0.00001, sell at 0.00002, 5% stop'))).toContain('1,000');
+    expect(all('Buy kPEPE when it falls below 0.01, sell at 0.02, 5% stop').strategy.coin).toBe('kPEPE');
   });
 
   it('a coin that is not listed is not understood, and without the list the best known ones still are', () => {
