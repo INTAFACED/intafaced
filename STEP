@@ -1,6 +1,6 @@
 globalThis.say = (name, v) => page.getByLabel(name, { exact: true }).fill(v);
 globalThis.txt = async (sel) => (await page.locator(sel).first().innerText({ timeout: 1500 }).catch(() => 'none')).replace(/\n+/g, ' | ');
-await test('On 5 minute candles, buy SOL with half my money when it falls 0.1%, sell when it is up 0.15%, stop at 1%', 120000);
+await test('On 5 minute candles, buy SOL with half my money when it falls 0.1% in 10 minutes, sell when it is up 0.15%, stop at 1%', 120000);
 await t.snap('loss-answer', { type: 'png' });
 await page.locator('.alone-offer button').click({ timeout: 5000 }).catch((e) => print(e.message.slice(0, 200)));
 await page.waitForTimeout(500);
