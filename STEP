@@ -1,4 +1,4 @@
-const ph=await browser? null : null; const p=(await open('phone')).page;
+const ph=await open('phone'), p=ph.page;
 const b=globalThis.__b; await b.bringToFront(); await b.goto(kit.PUBLIC+'/money'); await b.waitForTimeout(3000);
 await b.getByRole('button',{name:'Your account',exact:true}).click(); await b.waitForTimeout(1500);
 await b.getByRole('button',{name:/^The money here/}).click(); await b.waitForTimeout(1500);
@@ -10,6 +10,6 @@ print('other device:', (await b.locator('body').innerText()).match(/You begin ag
 await p.bringToFront();
 await p.getByRole('button',{name:/^Hold to buy/}).click({delay:1200}); await p.waitForTimeout(6000);
 print('phone after hold:', (await p.getByRole('dialog').last().innerText()).slice(-260));
-await (await open('phone')).snap('eth-stale');
+await ph.snap('eth-stale');
 release(); await p.unroute('**/api/**', only);
 print('book:', await t.book());
