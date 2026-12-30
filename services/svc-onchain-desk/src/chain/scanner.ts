@@ -145,8 +145,8 @@ async function apply(app: App, tx: Db, e: ChainEvent): Promise<void> {
       return;
     case 'invalidated':
       await tx`
-        INSERT INTO invalidated (uid, block_number)
-        SELECT ${e.uid}, ${e.block} WHERE EXISTS (SELECT 1 FROM signed_orders WHERE uid = ${e.uid})
+        INSERT INTO invalidated (uid, block_number, block_time)
+        SELECT ${e.uid}, ${e.block}, ${e.time} WHERE EXISTS (SELECT 1 FROM signed_orders WHERE uid = ${e.uid})
         ON CONFLICT DO NOTHING`;
   }
 }
@@ -169,7 +169,7 @@ async function goBack(app: App, cursor: Cursor, to: bigint): Promise<void> {
       await tx`UPDATE schedules SET revoked_block = NULL WHERE revoked_block > ${to}`;
       // An order that had run out may have time left again.
       await tx`UPDATE signed_orders SET state = 'open', note = NULL, next_try_at = now() WHERE state = 'expired' AND valid_to >= ${keep.time}`;
-      await tx`UPDATE signed_orders SET next_try_at = now() WHERE state IN ('stored', 'open', 'cancelling') AND valid_to >= ${keep.time}`;
+      await tx`UPDATE signed_orders SET untraded = false, next_try_at = now() WHERE valid_to >= ${keep.time}`;
     },
   });
 }
@@ -297,7 +297,7 @@ export async function scanOnce(app: App, startBlock: bigint | null): Promise<voi
         // An order whose time ran out in these blocks is looked at now, not when its turn comes.
         await tx`
         UPDATE signed_orders SET next_try_at = now()
-        WHERE state IN ('stored', 'open', 'cancelling') AND valid_to >= ${from.time} AND valid_to < ${to.time}`;
+        WHERE valid_to >= ${from.time} AND valid_to < ${to.time}`;
         if (events.length > 0) stopPoint('scan.written');
       },
     });
