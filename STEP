@@ -1,0 +1,16 @@
+const log = [], t0 = Date.now(), sec = () => Math.round((Date.now() - t0) / 100) / 10;
+page.on('request', (r) => { if (/\/api\/follow\//.test(r.url())) log.push([sec(), r.method(), r.url().replace(/^.*\/api\/follow/, '').replace(/[0-9a-f-]{36}/, ':id')]); });
+page.on('response', async (r) => { if (/\/api\/follow\/v1\/looks\/[0-9a-f-]{36}$/.test(r.url())) { const j = await r.json().catch(() => null); log.push([sec(), 'got', r.status(), j?.state ?? j?.look?.state ?? '']); } });
+await t.go('/home'); await page.getByRole('button', { name: /^Follow a trader/ }).first().click(); await page.waitForTimeout(2000);
+await page.getByLabel(/trader.s public address/i).or(page.getByRole('textbox', { name: /address/i })).first().fill('0x31ca8395cf837de08b24da3f660e77761dfb974b');
+await page.getByRole('button', { name: 'Look', exact: true }).click();
+const at = Date.now();
+await page.waitForTimeout(3000);
+while (Date.now() - at < 75000 && /Reading their trades/.test(await page.locator('main').last().innerText())) await page.waitForTimeout(1000);
+print('watched', Math.round((Date.now() - at) / 1000), 's', await page.evaluate(() => document.visibilityState), /Reading their trades/.test(await page.locator('main').last().innerText()) ? 'still reading' : 'ready');
+await page.waitForTimeout(5000);
+print(log.length, log.slice(0, 8), log.slice(-8));
+let max = 0, prev = null; for (const x of log) if (x[1] === 'GET' && x[2] === '/v1/looks/:id') { if (prev !== null) max = Math.max(max, x[0] - prev); prev = x[0]; }
+print('longest gap between asks, s', max);
+await page.getByRole('button', { name: 'Your account' }).first().click(); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).match(/(Your answer about a trader is ready|A trader couldn.t be read)\n[^\n]*/g));
