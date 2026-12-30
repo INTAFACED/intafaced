@@ -102,6 +102,11 @@ export function ofPlanNote(p: PlanView, v: WalletView | null): Said {
   return lack ?? (p.note === null ? NOTHING : { words: tidy(p.note) });
 }
 
+/** Why an order was turned down, by the word that comes back for it. What isn't here is shown as it came. */
+const TURNED_DOWN: Readonly<Record<string, string>> = {
+  InsufficientValidTo: 'its time was nearly over',
+  UnsupportedToken: 'they don’t trade this coin',
+};
 export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
   switch (o.state) {
     case 'stored':
@@ -121,12 +126,14 @@ export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
     case 'filled':
       return o.fill ? NOTHING : { words: COUNTING };
     case 'refused': {
-      const why = `Those who trade such orders turned it down${o.note ? ` (“${tidy(o.note).replace(/^CoW refused it: /, '')}”)` : ''}`;
+      const said = o.note === null ? null : tidy(o.note).replace(/^CoW refused it: /, ''),
+        known = said === null ? undefined : TURNED_DOWN[/^\w+/.exec(said)?.[0] ?? ''],
+        why = `Those who trade such orders turned it down${known ? `: ${known}` : said ? ` (“${said}”)` : ''}`;
       return {
         words: o.mayStillTrade
-          ? `${why}, but they have your signature, so it could still trade until its time is over. Until then its money counts as needed. Make certain that it can’t trade, and that ends too.`
+          ? `${why}. But they have your signature, so it could still trade until its time is over. Until then its money counts as needed. Make certain that it can’t trade, and that ends too.`
           : 'settled' in o && o.settled === false
-            ? `${why}, and its time is over. In a few minutes it is certain that it didn’t trade.`
+            ? `${why}. Its time is over, and in a few minutes it is certain that it didn’t trade.`
             : `${why}. It didn’t trade, and your money never left your wallet.`,
       };
     }

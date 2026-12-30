@@ -1140,14 +1140,20 @@ describe('what is said of it', () => {
     expect(may).toMatchObject({ state: 'stopping', final: false, may: ['rule out'], stopping: 'transaction' });
     expect(may.turnedDown).toBe(true);
     expect(all({ ...w.running, plans: [], orders: [o.cancelled] })[0]!.turnedDown).toBeUndefined();
-    expect(may.words).toContain('turned it down (“UnsupportedToken”), but they have your signature');
+    expect(may.words).toContain('turned it down: they don’t trade this coin. But they have your signature');
+    // One that nobody here knows is shown as it came.
+    const why = (note: string | null) => one({ note }).words;
+    expect(why('CoW refused it: InsufficientValidTo')).toContain('turned it down: its time was nearly over. But they');
+    expect(why('CoW refused it: UnsupportedToken: 0x00')).toContain('turned it down: they don’t trade this coin. But they');
+    expect(why('CoW refused it: SomethingNew')).toContain('turned it down (“SomethingNew”). But they');
+    expect(why(null)).toContain('turned it down. But they');
     expect(may.words).toContain('its money counts as needed. Make certain that it can’t trade');
     const soon = one({ mayStillTrade: false });
     expect(soon).toMatchObject({
       state: 'refused',
       final: false,
       may: [],
-      words: expect.stringContaining('In a few minutes it is certain'),
+      words: expect.stringContaining('in a few minutes it is certain'),
     });
     const over = one({ mayStillTrade: false, settled: true });
     expect(over).toMatchObject({
