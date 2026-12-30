@@ -1,7 +1,7 @@
 const seen=[];
-const f=async r=>{ const u=r.url(); if(/lab|ideas|tests|markets/.test(u) && r.request().resourceType()!=='document'){ let b=''; try{b=(await r.text()).slice(0,300)}catch{}; seen.push(r.request().method()+' '+u.replace(/https?:\/\/[^/]+/,'')+' '+r.status()+' '+b); } };
+const f=async r=>{ if(r.request().method()==='POST'){ let b=''; try{b=(await r.text()).slice(0,300)}catch{}; seen.push(r.url().replace(/https?:\/\/[^/]+/,'')+' '+r.status()+' '+b); } };
 page.on('response',f);
 const g=page.getByRole('group',{name:'Try it on another coin'});
-await g.getByRole('button',{name:'ETH',exact:true}).click(); await page.waitForTimeout(8000);
+for (const c of ['ETH','TAO']){ await g.getByRole('button',{name:c,exact:true}).click(); await page.waitForTimeout(8000); }
 page.off('response',f);
-print(seen.filter(x=>!/\/assets|\.js |\.css /.test(x)).slice(0,8).join('\n'));
+print(seen.filter(x=>/lab/.test(x)).join('\n'));
