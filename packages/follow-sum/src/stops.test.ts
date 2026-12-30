@@ -1,7 +1,7 @@
 import { div, mul, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { expect, it } from 'vitest';
 import { answer } from './answer.js';
-import { DAY_MS, HOUR_MS, ready, run } from './run.js';
+import { DAY_MS, holdsStop, HOUR_MS, ready, run } from './run.js';
 import { ALL, type Bar, type Fill, type Order, type Tape, type Terms } from './types.js';
 import { $, apart, STEPS_20, TERMS, world } from './world.testkit.js';
 
@@ -187,4 +187,24 @@ it('never lets all stops together take more than the person allowed', () => {
     expect(least, `seed ${seed}`).toBeGreaterThanOrEqual(TERMS.money - mul(TERMS.money, terms.mostLoss) - $('0.01'));
   }
   expect(met).toBeGreaterThan(100);
+});
+
+// Catches: an answer, and a copy, with a stop that never comes because the exchange closed the trade by force before it.
+it('a wide stop holds only where all of the money stands behind a trade, or little is borrowed', () => {
+  const alone = (mostLeverage: string, keep: string) => ({
+    margin: 'own' as const,
+    steps: [{ from: 0n, mostLeverage: $(mostLeverage), keep: $(keep), less: 0n }],
+  });
+  expect(holdsStop({ ...alone('10', '0.05'), margin: 'shared' }, $('0.25'))).toBe(true);
+  expect(holdsStop(alone('10', '0.05'), $('0.1'))).toBe(false);
+  // The exchange closes such a trade about 4.5% away.
+  expect([holdsStop(alone('10', '0.05'), $('0.029')), holdsStop(alone('10', '0.05'), $('0.031'))]).toEqual([true, false]);
+  expect(holdsStop(alone('5', '0.1'), $('0.1'))).toBe(false);
+  expect([holdsStop(alone('3', '0.166666666666666667'), $('0.08')), holdsStop(alone('3', '0.166666666666666667'), $('0.25'))]).toEqual([
+    true,
+    false,
+  ]);
+  // Without a setting of their own nobody gets more than ten times, also where forty are allowed.
+  expect([holdsStop(alone('40', '0.0125'), $('0.05')), holdsStop(alone('40', '0.0125'), $('0.06'))]).toEqual([true, false]);
+  expect(holdsStop(alone('10', '0.05'), null)).toBe(true);
 });

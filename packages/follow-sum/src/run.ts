@@ -225,6 +225,20 @@ const BPS = 10_000n;
  */
 export const atStake = ({ stop, appFeeBps }: { readonly stop: Amount; readonly appFeeBps: Amount }, { exchangeFeeBps }: Market): Amount =>
   stop + ENTRY_OFF + divCeil(mul(exchangeFeeBps + appFeeBps, 2n * SCALE + ENTRY_OFF + stop, 'ceil'), BPS);
+/** The most times its money a trade gets at an exchange where nobody has set anything. */
+const FIRST_SETTING = 10n * SCALE;
+/**
+ * Whether a stop so far away is met before the exchange closes the trade by force. Where all of somebody's money stands behind a trade, it is. Where only
+ * its own does, svc-trade opens nothing unless the forced close lies one and a half times as far away as the stop (`isStopFirst` in venue-contracts).
+ */
+export function holdsStop({ margin, steps }: Pick<Market, 'margin' | 'steps'>, stop: Amount | null): boolean {
+  if (margin === 'shared' || stop === null) return true;
+  const keep = steps[0]?.keep ?? SCALE;
+  const behind = div(SCALE, min(FIRST_SETTING, mostTimes({ steps }, ZERO)), 'floor');
+  const long = SCALE - div(SCALE + ENTRY_OFF - behind, SCALE - keep, 'ceil');
+  const short = div(SCALE - ENTRY_OFF + behind, SCALE + keep, 'floor') - SCALE;
+  return 2n * min(long, short) >= 3n * stop;
+}
 const grows = (held: Amount, to: Amount): boolean => abs(to) > abs(held) || isTurn(held, to);
 /**
  * What of a copied size may be held: the person's limits and the exchange's stop what is new, and never close what is there. An order below the

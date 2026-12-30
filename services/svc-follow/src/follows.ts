@@ -1,5 +1,5 @@
 import type { Follow, FollowStands, Look, Terms, Wants, WantsAsked } from '@intafaced/follow-contract';
-import { atStake, decided, isTurn, type Copied, type Market } from '@intafaced/follow-sum';
+import { atStake, decided, holdsStop, isTurn, type Copied, type Market } from '@intafaced/follow-sum';
 import { abs, formatAmount, mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type postgres from 'postgres';
 import { SMALLEST_ORDER } from './answer.js';
@@ -70,6 +70,14 @@ export interface Followed {
   /** The exchange's number of each trade of theirs since then, by the number it has here, and why it wasn't copied as it was. */
   readonly fills: ReadonlyMap<string, { readonly fill: string; readonly why: HeardRow['why'] }>;
 }
+/**
+ * So many different traders can be followed at once, by everybody together. External: the exchange lets one address listen to ten accounts, so they take
+ * turns, and with more of them a trade would come later than a copy may be (packages/address-reader, `sees each of twenty`).
+ */
+export const TRADERS_MOST = 20;
+/** Whoever was read for a copy, or begun, within so long is held to be followed. A copy goes on after a pause, and must find its place. */
+const FOLLOWED_MS = 15 * 60_000;
+export const FULL = 'So many traders are followed here right now that a copy of one more would come too late. Try again later.';
 /** Without the zeros the table fills up with. */
 const exact = (text: string): string => formatAmount(parseAmount(text));
 /** Whether it rests on so few finished trades that it may be luck. */
@@ -126,8 +134,17 @@ export class Follows {
     return look.terms.stop === undefined ? 'This answer counts without a stop. A copy always has one, so ask for that first.' : null;
   }
 
-  /** The same `id` again changes nothing. `different`: it stands for another answer or person. */
-  async make(person: string, id: string, look: Look): Promise<Follow | 'different' | 'too_many'> {
+  /** Whether nobody can be added right now without somebody being seen too late. Whoever is followed already isn't one more. */
+  async isFull(address: string, sql: Sql | postgres.TransactionSql = this.options.sql): Promise<boolean> {
+    const [now] = await sql<{ others: number; is_there: boolean | null }[]>`
+      SELECT count(DISTINCT address)::int AS others, bool_or(address = ${address}) AS is_there FROM follows
+      WHERE over IS NULL
+        AND (made_at > now() - ${FOLLOWED_MS / 1_000} * interval '1 second' OR (live ->> 'readMs')::numeric > ${this.now() - FOLLOWED_MS})`;
+    return !!now && !now.is_there && now.others >= TRADERS_MOST;
+  }
+
+  /** The same `id` again changes nothing. `different`: it stands for another answer or person. `full`: `isFull`. */
+  async make(person: string, id: string, look: Look): Promise<Follow | 'different' | 'too_many' | 'full'> {
     const { sql } = this.options;
     const { answer } = look;
     if (!answer) throw new Error('a look without an answer can’t be followed');
@@ -139,11 +156,14 @@ export class Follows {
       const [{ many } = { many: 0 }] = await tx<{ many: number }[]>`
         SELECT count(*)::int AS many FROM follows WHERE person = ${person} AND made_at > now() - interval '1 day'`;
       if (many >= MOST_A_DAY) return 'too_many';
+      // One after the other for everybody, so that two at once can't both take the last place.
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended('follow:traders', 0))`;
+      if (await this.isFull(look.address, tx)) return 'full';
       await tx`INSERT INTO follows (id, person, address, look, terms, verdict, few, says)
         VALUES (${id}, ${person}, ${look.address}, ${look.id}, ${tx.json(plain(look.terms))}, ${answer.verdict}, ${isFew(look)}, ${answer.says[0] ?? ''})`;
       return true;
     });
-    if (made === 'too_many') return made;
+    if (made === 'too_many' || made === 'full') return made;
     return (made && (await this.show(person, id))) || 'different';
   }
 
@@ -277,11 +297,13 @@ export class Follows {
       readonly terms: Terms;
     },
   ) {
+    const market = this.markets.get(coin)?.market ?? null;
     return {
       held: size.get(coin) ?? ZERO,
       have,
       left,
-      market: this.markets.get(coin)?.market ?? null,
+      // Nothing opens where the exchange would close it by force before its stop.
+      market: market && holdsStop(market, terms.stop === undefined ? null : parseAmount(terms.stop)) ? market : null,
       mayOpen: this.now() < this.untilMs(one, terms),
       others: [...meant].flatMap(([other, held]) => {
         const market = this.markets.get(other)?.market;

@@ -131,7 +131,7 @@ const NOT_COPIED: Record<NotCopied, string> = {
   too_late: 'left alone, it was seen too late',
   closed_here: 'left alone, yours was closed already',
   missed: 'left alone, something they did in between couldn’t be seen',
-  no_market: 'left alone, it can’t be traded here',
+  no_market: 'left alone, it can’t be traded here, or not with a stop that far away',
 };
 export const theirRow = (one: TheirTrade, now: Time): { readonly name: string; readonly more: string } => ({
   name: `${when(one.at)} ${one.side === 'buy' ? 'bought' : 'sold'} ${one.size} ${one.coin} at ${price(one.price, one.price)}`,

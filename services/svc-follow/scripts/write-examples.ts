@@ -20,7 +20,7 @@ async function look(past: Past, n: number): Promise<Look> {
     const lengths = bars.get(coin) ?? new Map<BarName, readonly BarReading[]>();
     bars.set(coin, lengths.set(bar, past.bars(coin, { barMs: BAR_MS[bar], startMs: fromMs, endMs: untilMs })));
   }
-  const { tape, gapsUnknown } = tapeOf(past.reading, markets, bars);
+  const { tape, gapsUnknown, stopFails } = tapeOf(past.reading, markets, bars, sum.stop);
   const bitcoin = holder().bars('BTC', { barMs: BAR_MS['1h'], startMs: sum.fromMs - BAR_MS['1h'], endMs: UNTIL });
   const got = await answer(tape, sum, { delaysMs: DELAYS_MS, isWhole: true });
   return {
@@ -31,7 +31,7 @@ async function look(past: Past, n: number): Promise<Look> {
     progress: null,
     soFar: got.cannot === null ? null : soFarOf(past.reading, sum),
     why: null,
-    answer: answerOf(got, { tape, reading: past.reading, terms, sum, gapsUnknown, bitcoin }),
+    answer: answerOf(got, { tape, reading: past.reading, terms, sum, gapsUnknown, stopFails, bitcoin }),
     askedAt: new Date(NOW).toISOString(),
     readAt: new Date(NOW).toISOString(),
   };
