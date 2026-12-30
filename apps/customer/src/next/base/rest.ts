@@ -95,7 +95,11 @@ export function restHidden(): void {
     for (const el of sized(room)) el.setAttribute(RESTS, '');
     stand();
     // The app goes on working on what it has hidden, and hides it once more.
-    const again = new MutationObserver(stand);
+    const again = new MutationObserver(() => {
+      stand();
+      // What it just did itself is no news.
+      again.takeRecords();
+    });
     again.observe(room, { attributes: true, attributeFilter: ['style'], subtree: true });
     resting.set(room, again);
   }

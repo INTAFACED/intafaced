@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Known, Live, Market, Plug, Quote } from '../../../plug.ts';
 import { DeskSize } from '../../../base/desk-entry.ts';
+import { layOutHidden, wake } from '../../../base/rest.ts';
 import { Engine, Shell } from '../core.tsx';
 import { FrameContext } from '../parts';
 import { Bench, Desk } from './Boxes.tsx';
@@ -60,7 +61,9 @@ const show = (mode: 'visible' | 'hidden'): Promise<void> =>
           <Engine.Provider value={plug}>
             <Shell.Provider value={shell}>
               <Bench>
-                <Desk />
+                <div className="summit">
+                  <Desk />
+                </div>
               </Bench>
             </Shell.Provider>
           </Engine.Provider>
@@ -104,6 +107,25 @@ it('finds every box in its place when the desk is opened again', async () => {
   expect(moved).toEqual([]);
   see.disconnect();
   expect([...document.querySelectorAll('.box > .boxHost')]).toEqual(hosts);
+});
+
+// Catches: behind Home every box of the desk stood empty and without a place, so all that was made ready of it was laid out on the first way there after all.
+it('a desk built behind Home has what its boxes hold in them, where it will stand', async () => {
+  vi.stubGlobal('CSS', { ...CSS, supports: () => true });
+  await show('hidden');
+  const boxes = (): string[] =>
+    [...document.querySelectorAll<HTMLElement>('.box')].map(
+      (el) => `${el.dataset.box} ${el.style.width} ${el.querySelectorAll('.boxHost > .panel').length}`,
+    );
+  expect(document.querySelector('.box > .boxHost')).toBeNull();
+  layOutHidden(0.8);
+  const ahead = boxes();
+  expect(ahead.length).toBeGreaterThan(4);
+  expect(document.querySelector('.box:not(:has(> .boxHost > .panel))')).toBeNull();
+  await show('visible');
+  wake();
+  expect(boxes()).toEqual(ahead);
+  vi.unstubAllGlobals();
 });
 
 // Catches: each box that went asked how far its lists were scrolled, so the press on Home laid out the desk that was leaving.
