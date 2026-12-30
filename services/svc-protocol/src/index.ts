@@ -153,10 +153,20 @@ const protectedAccountUses = protectedAccountUse({
   since: (chainId, account) => followStore.since(chainId, account),
   vouches: postgresVouchStore(db.sql),
 });
+/** Every wallet this person is known to hold: the one we made for them, a second one, and each they connected with a signature. */
+const heldWallets = async (userId: string): Promise<string[]> => {
+  const [made, second, connected] = await Promise.all([
+    embeddedWalletStore.find(userId),
+    secondWallets?.find(userId),
+    venueConnectionStore.list(userId, venueWalletDeps.chainId()),
+  ]);
+  return [...(made ? [made.address] : []), ...(second ? [second.address] : []), ...connected.map((one) => one.address)];
+};
 const protectedAccountWarnings = new ProtectedAccountWarnings({
   places: protectedAccountPlaces,
   store: followStore,
   open: (chainId) => watchedChain(keeperNode(chainId)),
+  walletsOf: heldWallets,
   publish: async (warning) => {
     await bus.publish('protocolProtectedAccountWarned', warning, { idempotencyKey: warning.warningKey });
   },

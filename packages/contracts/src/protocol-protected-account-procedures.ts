@@ -61,7 +61,10 @@ export const PROTOCOL_PROTECTED_ACCOUNT_WHERE = defineProcedure({
 export const PROTECTED_ACCOUNTS_FOLLOWED = 20;
 const account = z.object({ chainId: z.number().int().positive(), account: address });
 const ACCOUNT = { chainId: 84_532, account: '0x00000000000000000000000000000000000a11ce' };
-const followed = z.object({ accounts: z.array(account) });
+const followed = z.object({
+  /** `keys`: those this person showed they hold. One of them owns the account, or did: that tells their other devices that it is theirs. */
+  accounts: z.array(account.extend({ keys: z.array(address) })),
+});
 
 /** The accounts this person is warned about: a payment that waits, a recovery, the heir, a long silence. */
 export const PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED = defineProcedure({
@@ -75,7 +78,11 @@ export const PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** It gives no right over the account: everything it tells is public on the chain. Asked twice, it is followed once. */
+/**
+ * It gives no right over the account, and everything it tells is public on the chain. Being told of it is all the same only for those it names, by a wallet
+ * of theirs that is known here or by a key they show: `shown.signature` is what that key signed for this person (`Warn`, `keeper/warnings.ts`).
+ * Asked twice, it is followed once.
+ */
 export const PROTOCOL_PROTECTED_ACCOUNT_FOLLOW = defineProcedure({
   ...base,
   name: 'protocol.protectedAccount.follow',
@@ -84,12 +91,15 @@ export const PROTOCOL_PROTECTED_ACCOUNT_FOLLOW = defineProcedure({
   refusals: {
     'protocol.protected_account_unavailable': 'PRECONDITION_FAILED',
     'protocol.protected_account_unknown': 'NOT_FOUND',
+    'protocol.protected_account_not_in_it': 'FORBIDDEN',
     'protocol.protected_accounts_full': 'PRECONDITION_FAILED',
   },
-  input: account,
+  input: account.extend({ shown: z.object({ key: address, signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/) }).optional() }),
   output: followed,
   samples: [
     { verdict: 'accept', input: ACCOUNT },
+    { verdict: 'accept', input: { ...ACCOUNT, shown: { key: ACCOUNT.account, signature: `0x${'0b'.repeat(65)}` } } },
+    { verdict: 'refuse', input: { ...ACCOUNT, shown: { key: ACCOUNT.account, signature: '0x' } } },
     { verdict: 'refuse', input: { ...ACCOUNT, account: '0x12' } },
   ],
 });

@@ -1,7 +1,17 @@
 import { PROTECTED_ACCOUNTS_FOLLOWED, type ProtectedAccountPlace } from '@intafaced/contracts/protocol-protected-account-procedures';
 import { TRPCError } from '@intafaced/contracts/trpc';
 import type { Payload } from '@intafaced/events';
-import { createPublicClient, decodeFunctionData, getAddress, http, parseAbiItem, zeroAddress, type Address, type Hex } from 'viem';
+import {
+  createPublicClient,
+  decodeFunctionData,
+  getAddress,
+  http,
+  parseAbiItem,
+  recoverTypedDataAddress,
+  zeroAddress,
+  type Address,
+  type Hex,
+} from 'viem';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
 
@@ -16,12 +26,14 @@ export interface Followed {
   readonly seenBlock: bigint;
   readonly silenceSaid: string | null;
   readonly createdAt: Date;
+  /** Keys that this person showed they hold, by a signature. A main key stands nowhere else with them. */
+  readonly keys: readonly Address[];
 }
 
 export interface FollowStore {
-  /** False when the person follows as many as they may. Followed already: true, and nothing changes. */
+  /** False when the person follows as many as they may. Followed already: true, and only a key they hadn't shown yet is added. */
   add(
-    row: Pick<Followed, 'userId' | 'chainId' | 'account' | 'seenBlock'> & { readonly sinceBlock: bigint },
+    row: Pick<Followed, 'userId' | 'chainId' | 'account' | 'seenBlock'> & { readonly sinceBlock: bigint; readonly key: Address | null },
     most: number,
   ): Promise<boolean>;
   /** The first block that anybody who follows this account knows of. */
@@ -44,6 +56,9 @@ const isHexText = (value: unknown): value is Hex => typeof value === 'string' &&
 const address = z.string().transform((value) => getAddress(value));
 const accountState = z.object({
   owner: address,
+  daily: address,
+  next: address,
+  guardians: z.array(address),
   heir: address,
   lastSeen: z.coerce.number().int(),
   silence: z.coerce.number().int(),
@@ -54,7 +69,8 @@ const args = z.record(z.string(), z.unknown());
 export interface WatchedChain {
   head(): Promise<{ block: bigint; at: number }>;
   logs(keeper: Address, from: bigint, to: bigint): Promise<readonly KeeperLog[]>;
-  account(keeper: Address, account: Address): Promise<AccountState>;
+  /** `block`: as it was then. Without one, as it is now. */
+  account(keeper: Address, account: Address, block?: bigint): Promise<AccountState>;
   /** In which of the newest blocks it was made. Null: it is older. */
   madeIn(keeper: Address, account: Address): Promise<bigint | null>;
 }
@@ -66,7 +82,28 @@ const MADE_READS = 5;
 const MADE = parseAbiItem('event Made(address indexed safe, address indexed owner)');
 const { abi } = loadArtifact('AccountKeeper');
 const TOLD = ['Asked', 'DailySet', 'OwnerNamed', 'Stopped', 'OwnerChanged', 'HeirWaits'];
-const events = abi.filter((one) => one.type === 'event' && TOLD.includes(one.name));
+/** Nothing is said about these, but they end that somebody is in it. */
+const CHANGES_WHO = ['GuardiansSet', 'HeirSet', 'Cleared', 'Left'];
+const events = abi.filter((one) => one.type === 'event' && [...TOLD, ...CHANGES_WHO].includes(one.name));
+
+/** Whether an account names one of these: its key, the next one, the wallet for every day, a friend or the heir. */
+export function isIn({ owner, daily, next, heir, guardians }: AccountState, who: readonly string[]): boolean {
+  const named = new Set([owner, daily, next, heir, ...guardians].filter((one) => one !== zeroAddress).map((one) => one.toLowerCase()));
+  return who.some((one) => named.has(one.toLowerCase()));
+}
+
+/** What a key signs so that whoever is signed in as this person hears about its accounts. It can do nothing else, and for nobody else. */
+export const keyIsTyped = ({ chainId, keeper, person }: { chainId: number; keeper: Address; person: string }) =>
+  ({
+    domain: { name: 'INTAFACED protected account', version: '1', chainId, verifyingContract: keeper },
+    types: { Warn: [{ name: 'person', type: 'string' }] },
+    primaryType: 'Warn',
+    message: { person },
+  }) as const;
+export interface KeyShown {
+  readonly key: string;
+  readonly signature: string;
+}
 
 export function watchedChain(url: string): WatchedChain {
   const client = createPublicClient({ transport: http(url, { timeout: 10_000, retryCount: 1 }) });
@@ -84,8 +121,16 @@ export function watchedChain(url: string): WatchedChain {
         key: `${log.transactionHash}:${log.logIndex}`,
       }));
     },
-    account: async (at, account) =>
-      accountState.parse(await client.readContract({ address: at, abi, functionName: 'accountOf', args: [account] })),
+    account: async (at, account, blockNumber) =>
+      accountState.parse(
+        await client.readContract({
+          address: at,
+          abi,
+          functionName: 'accountOf',
+          args: [account],
+          ...(blockNumber === undefined ? {} : { blockNumber }),
+        }),
+      ),
     async madeIn(at, account) {
       let toBlock = await client.getBlockNumber();
       for (let read = 0; read < MADE_READS; read++) {
@@ -136,7 +181,10 @@ export function warningOf({ name, args: told }: Pick<KeeperLog, 'name' | 'args'>
 const SILENCE_WORDS = [90, 75, 50];
 
 /** What to say about a silence, named by when it began, so that the same word is said once and a new silence starts over. */
-export function silenceWord(state: AccountState, now: number): { said: string; from: string } | null {
+export function silenceWord(
+  state: Pick<AccountState, 'heir' | 'silence' | 'lastSeen' | 'heirFrom'>,
+  now: number,
+): { said: string; from: string } | null {
   const { heir, silence, lastSeen, heirFrom } = state;
   if (heir === zeroAddress || silence === 0 || heirFrom !== 0) return null;
   const percent = SILENCE_WORDS.find((part) => (now - lastSeen) * 100 >= silence * part);
@@ -149,6 +197,8 @@ export interface WarningDeps {
   readonly places: () => Promise<readonly ProtectedAccountPlace[]>;
   readonly store: FollowStore;
   readonly open: (chainId: number) => WatchedChain;
+  /** The wallets this person is known to hold here. */
+  readonly walletsOf: (userId: string) => Promise<readonly string[]>;
   /** Has to throw when the word wasn't taken: then it is said again. */
   readonly publish: (warning: Warning) => Promise<void>;
   readonly onError: (err: unknown, chainId: number) => void;
@@ -162,6 +212,8 @@ const HOUR = 3_600;
 
 export class ProtectedAccountWarnings {
   private readonly silenceAt = new Map<number, number>();
+  /** Accounts to which something happened, on each network, until everybody who follows them was looked at. Absent at first: it is all of them. */
+  private readonly unchecked = new Map<number, Set<string>>();
 
   constructor(private readonly deps: WarningDeps) {}
 
@@ -189,11 +241,25 @@ export class ProtectedAccountWarnings {
     if (rows.length === 0) return;
     const chain = this.deps.open(chainId);
     const head = await chain.head();
-    await this.events(rows, head.block - (this.deps.behind ?? 0n), (from, to) => chain.logs(keeper, from, to));
+    const last = head.block - (this.deps.behind ?? 0n);
+    const changed = this.unchecked.get(chainId) ?? new Set(rows.map((row) => row.account.toLowerCase()));
+    this.unchecked.set(chainId, changed);
+    await this.events({ rows, changed }, last, (from, to) => chain.logs(keeper, from, to));
+
+    // Whoever an event took out of the account has just heard of it, and hears no more. As it was at that block, so that nobody goes before their last word.
+    const out = new Set<Followed>();
+    for (const account of new Set(rows.map((row) => row.account))) {
+      if (!changed.has(account.toLowerCase())) continue;
+      const state = await chain.account(keeper, account, last);
+      for (const row of rows) if (row.account === account && !isIn(state, await this.held(row))) out.add(row);
+    }
+    for (const row of out) await this.deps.store.remove(row);
+    changed.clear();
 
     // A silence lasts months on a real account and minutes on a test one: look often enough for either.
     if (head.at < (this.silenceAt.get(chainId) ?? 0)) return;
     for (const row of rows) {
+      if (out.has(row)) continue;
       const word = silenceWord(await chain.account(keeper, row.account), head.at);
       if (!word || word.said === row.silenceSaid) continue;
       await this.say(row, word.said, { warning: 'silence', from: word.from });
@@ -202,11 +268,22 @@ export class ProtectedAccountWarnings {
     this.silenceAt.set(chainId, head.at + Math.min(HOUR, Math.floor(waits.silence / 20)));
   }
 
-  private async events(rows: readonly Followed[], last: bigint, logs: (from: bigint, to: bigint) => Promise<readonly KeeperLog[]>) {
+  private held = async ({ userId, keys }: Pick<Followed, 'userId' | 'keys'>): Promise<readonly string[]> => [
+    ...keys,
+    ...(await this.deps.walletsOf(userId)),
+  ];
+
+  /** `changed` gets every account to which something happened, in small letters. */
+  private async events(
+    { rows, changed }: { readonly rows: readonly Followed[]; readonly changed: Set<string> },
+    last: bigint,
+    logs: (from: bigint, to: bigint) => Promise<readonly KeeperLog[]>,
+  ) {
     let from = rows.reduce((least, row) => (row.seenBlock < least ? row.seenBlock : least), rows[0]?.seenBlock ?? last) + 1n;
     for (let read = 0; read < READS && from <= last; read++) {
       const to = from + BLOCKS - 1n < last ? from + BLOCKS - 1n : last;
       for (const log of await logs(from, to)) {
+        changed.add(String(log.args.safe).toLowerCase());
         const word = warningOf(log);
         if (!word) continue;
         for (const row of rows)
@@ -220,10 +297,14 @@ export class ProtectedAccountWarnings {
   }
 
   followed = async (userId: string) => ({
-    accounts: (await this.deps.store.of(userId)).map(({ chainId, account }) => ({ chainId, account })),
+    accounts: (await this.deps.store.of(userId)).map(({ chainId, account, keys }) => ({ chainId, account, keys: [...keys] })),
   });
 
-  async follow(userId: string, chainId: number, account: Address): Promise<void> {
+  /** `shown`: a key of theirs that nothing else here knows of, such as the main key. What it signed names this person, so nobody else can bring it. */
+  async follow(
+    userId: string,
+    { chainId, account, shown = null }: { chainId: number; account: Address; shown?: KeyShown | null },
+  ): Promise<void> {
     const place = (await this.deps.places()).find((one): one is Ready => one.chainId === chainId && one.state === 'ready');
     if (!place)
       throw refusal('PRECONDITION_FAILED', 'protocol.protected_account_unavailable', 'protected accounts can’t be read there now.');
@@ -236,8 +317,13 @@ export class ProtectedAccountWarnings {
     );
     if (state.owner === zeroAddress)
       throw refusal('NOT_FOUND', 'protocol.protected_account_unknown', 'no protected account has that address.');
+    const key = shown && (await keyOf(shown, { chainId, keeper, person: userId }));
+    const known = (await this.deps.store.of(userId)).find((one) => one.chainId === chainId && one.account === account)?.keys ?? [];
+    // Everybody may read what stands on the chain. Being warned of it, day by day, is for those whose account it is and for those it names.
+    if (!isIn(state, await this.held({ userId, keys: key ? [...known, key] : known })))
+      throw refusal('FORBIDDEN', 'protocol.protected_account_not_in_it', 'this account names no wallet and no key of theirs.');
     // From now on: what happened before is on the account itself.
-    const row = { userId, chainId, account, seenBlock: head.block, sinceBlock: made ?? head.block };
+    const row = { userId, chainId, account, seenBlock: head.block, sinceBlock: made ?? head.block, key };
     if (!(await this.deps.store.add(row, PROTECTED_ACCOUNTS_FOLLOWED)))
       throw refusal('PRECONDITION_FAILED', 'protocol.protected_accounts_full', 'you follow as many accounts as one person can.');
   }
@@ -248,6 +334,12 @@ export class ProtectedAccountWarnings {
     await this.say(row, `unfollowed:${row.createdAt.getTime()}`, { warning: 'unfollowed', from: null });
     await this.deps.store.remove(row);
   }
+}
+
+async function keyOf({ key, signature }: KeyShown, of: Parameters<typeof keyIsTyped>[0]): Promise<Address | null> {
+  if (!isHexText(signature)) return null;
+  const by = await recoverTypedDataAddress({ ...keyIsTyped(of), signature }).catch(() => null);
+  return by !== null && by.toLowerCase() === key.toLowerCase() ? by : null;
 }
 
 export const refusal = (code: TRPCError['code'], name: string, message: string) =>

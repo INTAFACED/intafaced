@@ -36,7 +36,8 @@ export function createProtectedAccountRouter({ places, warnings, use, opened }: 
       return warnings.followed(ctx.principal.userId);
     }),
     follow: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_FOLLOW, async ({ ctx, input }) => {
-      await warnings.follow(ctx.principal.userId, input.chainId, getAddress(input.account));
+      const { chainId, account, shown = null } = input;
+      await warnings.follow(ctx.principal.userId, { chainId, account: getAddress(account), shown });
       return warnings.followed(ctx.principal.userId);
     }),
     unfollow: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_UNFOLLOW, async ({ ctx, input }) => {
@@ -69,6 +70,7 @@ export const NO_PROTECTED_ACCOUNTS: ProtectedAccounts = {
     places: async () => [],
     store: nobody,
     open: () => watchedChain('http://127.0.0.1:1'),
+    walletsOf: async () => [],
     publish: async () => undefined,
     onError: () => undefined,
   }),

@@ -198,12 +198,17 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       places: keeperPlaces({ keepers: new Map([[chain.id, keeper]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() }),
       store,
       open: () => watchedChain(rpcUrl),
+      walletsOf: async () => [daily.address, fresh.address],
       publish: async (warning) => void said.push(warning),
       onError: (err) => {
         throw err;
       },
     });
-    await warnings.follow(ALICE, chain.id, safe);
+    await warnings.follow(ALICE, { chainId: chain.id, account: safe });
+    // What ends somebody's part in it is read too, though nothing is said of it.
+    const { block } = await watchedChain(rpcUrl).head();
+    const names = (await watchedChain(rpcUrl).logs(keeper, 0n, block)).map((one) => one.name);
+    expect(names).toEqual(expect.arrayContaining(['GuardiansSet', 'HeirSet', 'DailySet']));
 
     // The thief has the daily key.
     expect(await send(daily, pay(thief, 61n))).toBe(false);
@@ -463,6 +468,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       places: keeperPlaces({ keepers: new Map([[chain.id, keeper]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() }),
       store,
       open: () => watchedChain(rpcUrl),
+      walletsOf: async () => [fresh.address],
       publish: async ({ warning }) => void said.push(warning),
       onError: (err) => {
         throw err;

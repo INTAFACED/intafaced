@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { encodeFunctionData, zeroAddress, type Address } from 'viem';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact } from '../chain/artifacts.js';
 import {
+  keyIsTyped,
   ProtectedAccountWarnings,
   silenceWord,
   warningOf,
@@ -27,12 +29,23 @@ function setup() {
     block: 100n,
     now: T0,
     logs: [] as KeeperLog[],
-    state: { owner: at(9), heir: zeroAddress, lastSeen: T0, silence: 0, heirFrom: 0 } as AccountState,
+    state: {
+      owner: at(9),
+      daily: at(8),
+      next: zeroAddress,
+      guardians: [at(21), at(22), at(23)],
+      heir: zeroAddress,
+      lastSeen: T0,
+      silence: 0,
+      heirFrom: 0,
+    } as AccountState,
     down: false,
+    /** Only what stands in the account can't be read. */ away: false,
     refuse: false,
     said: [] as Warning[],
     errors: [] as number[],
     reads: [] as string[],
+    wallets: { [ALICE]: [at(21)], [BOB]: [at(22)] } as Record<string, Address[]>,
   };
   const store = new MemoryFollowStore();
   const chain: WatchedChain = {
@@ -45,7 +58,10 @@ function setup() {
       return world.logs.filter((log) => log.block >= from && log.block <= to);
     },
     madeIn: async () => 90n,
-    account: async (_, account) => (account === MINE || account === THEIRS ? world.state : { ...world.state, owner: zeroAddress }),
+    account: async (_, account) => {
+      if (world.away) throw new Error('away');
+      return account === MINE || account === THEIRS ? world.state : { ...world.state, owner: zeroAddress };
+    },
   };
   const warnings = () =>
     new ProtectedAccountWarnings({
@@ -55,6 +71,7 @@ function setup() {
       ],
       store,
       open: () => chain,
+      walletsOf: async (userId) => world.wallets[userId] ?? [],
       publish: async (warning) => {
         if (world.refuse) throw new Error('the bus is down');
         world.said.push(warning);
@@ -114,9 +131,9 @@ describe('who is told', () => {
   it('tells everybody who follows the account, once each, and nobody else', async () => {
     const { world, warnings, happens } = setup();
     const w = warnings();
-    await w.follow(ALICE, CHAIN, MINE);
-    await w.follow(BOB, CHAIN, MINE);
-    await w.follow(BOB, CHAIN, THEIRS);
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    await w.follow(BOB, { chainId: CHAIN, account: MINE });
+    await w.follow(BOB, { chainId: CHAIN, account: THEIRS });
     happens('OwnerNamed', { safe: MINE, from: T0 + 3 * DAY }, 101n);
     world.block = 101n;
     await w.tick();
@@ -130,7 +147,7 @@ describe('who is told', () => {
 
   it('misses nothing while it was stopped, and says it again when the word was not taken', async () => {
     const { world, warnings, happens } = setup();
-    await warnings().follow(ALICE, CHAIN, MINE);
+    await warnings().follow(ALICE, { chainId: CHAIN, account: MINE });
     happens('Asked', { safe: MINE, from: T0 + DAY, call: '0x' }, 101n);
     happens('HeirWaits', { safe: MINE, from: T0 + DAY }, 4_500n);
     world.block = 5_000n;
@@ -150,7 +167,7 @@ describe('who is told', () => {
   it('says nothing about what happened before somebody began to follow', async () => {
     const { world, store, warnings, happens } = setup();
     happens('DailySet', { safe: MINE }, 100n);
-    await warnings().follow(ALICE, CHAIN, MINE);
+    await warnings().follow(ALICE, { chainId: CHAIN, account: MINE });
     world.block = 200n;
     await warnings().tick();
     expect(world.said).toEqual([]);
@@ -160,7 +177,7 @@ describe('who is told', () => {
   it('says each word about a silence once, also after a restart', async () => {
     const { world, warnings } = setup();
     world.state = { ...world.state, heir: HEIR, silence: 100 * DAY };
-    await warnings().follow(ALICE, CHAIN, MINE);
+    await warnings().follow(ALICE, { chainId: CHAIN, account: MINE });
     for (const days of [10, 50, 51, 76, 91, 92]) {
       world.now = T0 + days * DAY;
       await warnings().tick();
@@ -173,7 +190,7 @@ describe('who is told', () => {
 
   it('can’t be switched off in silence', async () => {
     const { world, store, warnings } = setup();
-    await warnings().follow(ALICE, CHAIN, MINE);
+    await warnings().follow(ALICE, { chainId: CHAIN, account: MINE });
     world.refuse = true;
     await expect(warnings().unfollow(ALICE, CHAIN, MINE)).rejects.toThrow();
     expect(await store.of(ALICE)).toHaveLength(1);
@@ -193,14 +210,138 @@ describe('who is told', () => {
         () => 'followed',
         (err: { cause?: { code?: string } }) => err.cause?.code,
       );
-    expect(await code(w.follow(ALICE, CHAIN, at(77)))).toBe('protocol.protected_account_unknown');
-    expect(await code(w.follow(ALICE, 421_614, MINE))).toBe('protocol.protected_account_unavailable');
-    expect(await code(w.follow(ALICE, 1, MINE))).toBe('protocol.protected_account_unavailable');
+    expect(await code(w.follow(ALICE, { chainId: CHAIN, account: at(77) }))).toBe('protocol.protected_account_unknown');
+    expect(await code(w.follow(ALICE, { chainId: 421_614, account: MINE }))).toBe('protocol.protected_account_unavailable');
+    expect(await code(w.follow(ALICE, { chainId: 1, account: MINE }))).toBe('protocol.protected_account_unavailable');
     world.down = true;
-    expect(await code(w.follow(ALICE, CHAIN, MINE))).toBe('protocol.protected_account_unavailable');
+    expect(await code(w.follow(ALICE, { chainId: CHAIN, account: MINE }))).toBe('protocol.protected_account_unavailable');
     world.down = false;
-    expect(await code(w.follow(ALICE, CHAIN, MINE))).toBe('followed');
-    expect(await code(w.follow(ALICE, CHAIN, MINE))).toBe('followed');
-    expect(await w.followed(ALICE)).toEqual({ accounts: [{ chainId: CHAIN, account: MINE }] });
+    expect(await code(w.follow(ALICE, { chainId: CHAIN, account: MINE }))).toBe('followed');
+    expect(await code(w.follow(ALICE, { chainId: CHAIN, account: MINE }))).toBe('followed');
+    expect(await w.followed(ALICE)).toEqual({ accounts: [{ chainId: CHAIN, account: MINE, keys: [] }] });
+  });
+});
+
+describe('who may hear of an account', () => {
+  const code = (done: Promise<void>) =>
+    done.then(
+      () => 'followed',
+      (err: { cause?: { code?: string } }) => err.cause?.code,
+    );
+  const NOT_IN_IT = 'protocol.protected_account_not_in_it';
+
+  // Catches: anybody who is signed in being told of every payment and every silence of somebody else, whose address is public.
+  it('is whoever it names, and nobody else', async () => {
+    const { world, store, warnings } = setup();
+    world.wallets[ALICE] = [at(77)];
+    expect(await code(warnings().follow(ALICE, { chainId: CHAIN, account: MINE }))).toBe(NOT_IN_IT);
+    // Somebody without a wallet has nothing in common with an account that names no heir and no next key.
+    world.wallets[ALICE] = [zeroAddress];
+    expect(await code(warnings().follow(ALICE, { chainId: CHAIN, account: MINE }))).toBe(NOT_IN_IT);
+    expect(await store.of(ALICE)).toEqual([]);
+    world.wallets[ALICE] = [at(77)];
+    const plain = world.state;
+    for (const named of [{ owner: at(77) }, { daily: at(77) }, { next: at(77) }, { heir: at(77) }, { guardians: [at(77)] }]) {
+      world.state = { ...plain, ...named };
+      const w = warnings();
+      expect(await code(w.follow(ALICE, { chainId: CHAIN, account: MINE }))).toBe('followed');
+      await store.remove({ userId: ALICE, chainId: CHAIN, account: MINE });
+    }
+  });
+
+  // Catches: somebody who shows a signature that the key gave for another person, another contract or another network, or an address without one.
+  it('is whoever shows its main key, by a signature that names this person', async () => {
+    const { world, warnings } = setup();
+    world.wallets[BOB] = [];
+    const main = privateKeyToAccount(generatePrivateKey());
+    world.state = { ...world.state, owner: main.address };
+    const shown = async (of = { chainId: CHAIN, keeper: KEEPER, person: BOB }) => ({
+      key: main.address,
+      signature: await main.signTypedData(keyIsTyped(of)),
+    });
+    const w = warnings();
+    for (const wrong of [
+      await shown({ chainId: CHAIN, keeper: KEEPER, person: ALICE }),
+      await shown({ chainId: 1, keeper: KEEPER, person: BOB }),
+      await shown({ chainId: CHAIN, keeper: MINE, person: BOB }),
+      { ...(await shown()), key: at(9) },
+      { key: main.address, signature: '0x00' },
+    ])
+      expect(await code(w.follow(BOB, { chainId: CHAIN, account: MINE, shown: wrong }))).toBe(NOT_IN_IT);
+    expect(await code(w.follow(BOB, { chainId: CHAIN, account: MINE, shown: await shown() }))).toBe('followed');
+    expect((await w.followed(BOB)).accounts).toEqual([{ chainId: CHAIN, account: MINE, keys: [main.address] }]);
+    // Their other device asks without the key, and what was shown once stays.
+    expect(await code(w.follow(BOB, { chainId: CHAIN, account: MINE }))).toBe('followed');
+    expect((await w.followed(BOB)).accounts[0]?.keys).toEqual([main.address]);
+  });
+
+  // Catches: a thief who has the everyday wallet switched off, or the main key, after which the owner hears nothing more.
+  it('hears on by the key it showed once its wallet is no longer named', async () => {
+    const { world, warnings, happens } = setup();
+    const main = privateKeyToAccount(generatePrivateKey());
+    world.wallets[ALICE] = [at(8)];
+    world.state = { ...world.state, owner: main.address };
+    const w = warnings();
+    const signature = await main.signTypedData(keyIsTyped({ chainId: CHAIN, keeper: KEEPER, person: ALICE }));
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: { key: main.address, signature } });
+    world.state = { ...world.state, daily: zeroAddress };
+    happens('DailySet', { safe: MINE }, 101n);
+    world.block = 101n;
+    await w.tick();
+    happens('Asked', { safe: MINE, from: T0 + DAY, call: '0x' }, 102n);
+    world.block = 102n;
+    await w.tick();
+    expect(world.said.map((one) => one.warning)).toEqual(['daily_changed', 'change_asked']);
+  });
+
+  // Catches: a former friend who is told of a life they left long ago, and an owner who isn't told that somebody else has the account now.
+  it('hears what ends their part in it, and nothing after that', async () => {
+    const { world, store, warnings, happens } = setup();
+    world.wallets[BOB] = [at(9)];
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    await w.follow(BOB, { chainId: CHAIN, account: MINE });
+    await w.tick();
+    // Bob was its owner until now, and Alice stays a friend.
+    world.state = { ...world.state, owner: at(66) };
+    happens('OwnerChanged', { safe: MINE, from: at(9), to: at(66) }, 101n);
+    world.block = 101n;
+    await w.tick();
+    expect(world.said.map((one) => [one.userId, one.warning])).toEqual([
+      [ALICE, 'owner_changed'],
+      [BOB, 'owner_changed'],
+    ]);
+    expect(await store.of(BOB)).toEqual([]);
+    world.state = { ...world.state, guardians: [] };
+    happens('GuardiansSet', { safe: MINE }, 102n);
+    world.block = 102n;
+    await w.tick();
+    happens('Asked', { safe: MINE, from: T0 + DAY, call: '0x' }, 103n);
+    world.block = 103n;
+    await w.tick();
+    expect(world.said).toHaveLength(2);
+    expect(await store.of(ALICE)).toEqual([]);
+  });
+
+  // Catches: a network that didn't answer in between, after which nobody looks any more at who is still in it.
+  it('is looked at again when the network was away, and after a restart', async () => {
+    const { world, store, warnings, happens } = setup();
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    await w.tick();
+    happens('GuardiansSet', { safe: MINE }, 101n);
+    world.block = 101n;
+    world.away = true;
+    await w.tick();
+    world.away = false;
+    expect(await store.of(ALICE)).toHaveLength(1);
+    world.state = { ...world.state, guardians: [] };
+    await w.tick();
+    expect(await store.of(ALICE)).toEqual([]);
+    world.state = { ...world.state, guardians: [at(21)] };
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    world.state = { ...world.state, guardians: [] };
+    await warnings().tick();
+    expect(await store.of(ALICE)).toEqual([]);
   });
 });

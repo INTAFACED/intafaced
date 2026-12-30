@@ -65,7 +65,7 @@ describe('who follows which protected account (Postgres)', () => {
 
   it('keeps each person’s own list, follows once, and stops at the most', async () => {
     const add = (userId: string, n: number) =>
-      store.add({ userId, chainId: CHAIN, account: at(n), seenBlock: 10n, sinceBlock: BigInt(n) }, 2);
+      store.add({ userId, chainId: CHAIN, account: at(n), seenBlock: 10n, sinceBlock: BigInt(n), key: null }, 2);
     expect([await add(ALICE, 1), await add(ALICE, 1), await add(ALICE, 2), await add(ALICE, 3), await add(BOB, 1)]).toEqual([
       true,
       true,
@@ -94,5 +94,18 @@ describe('who follows which protected account (Postgres)', () => {
     await store.remove(alice[0]!);
     expect((await store.of(ALICE)).map((row) => row.account)).toEqual([at(2)]);
     expect(await store.of(BOB)).toHaveLength(1);
+  });
+
+  // Catches: the old key forgotten when a new one is shown, so that whoever lost it hears nothing once the claim for the new one is stopped.
+  it('keeps the newest five keys a person showed, each once', async () => {
+    const add = (key: Address | null) => store.add({ userId: BOB, chainId: CHAIN, account: at(5), seenBlock: 10n, sinceBlock: 1n, key }, 9);
+    const keys = async () => (await store.of(BOB)).find((one) => one.account === at(5))?.keys;
+    await add(null);
+    expect(await keys()).toEqual([]);
+    for (const n of [31, 32, 31, 33]) await add(at(n));
+    await add(null);
+    expect(await keys()).toEqual([at(32), at(31), at(33)]);
+    for (const n of [34, 35, 36]) await add(at(n));
+    expect(await keys()).toEqual([at(31), at(33), at(34), at(35), at(36)]);
   });
 });
