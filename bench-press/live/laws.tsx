@@ -4296,7 +4296,7 @@ it.each(SCREENS.filter(([x]) => /^(desk|phone).*after money left$/.test(x)))('%s
 // Catches: arrows that go the wrong way through the trades an answer draws; the answer stands alone there, so no list of the search is walked.
 it('the desk: the arrows go from trade to trade in the picture of an answer', async () => {
   await show(SEARCHES.find(([x]) => x === 'desk')![1](plugOf()));
-  const field = await ask('desk', 'what if btc falls 10%?'),
+  const field = await ask('desk', 'what if everything falls 10%?'),
     lit = (): number => [...modal()!.querySelectorAll('[role=row][data-leads],.ap-row')].findIndex((x) => x.hasAttribute('data-on')),
     end = modal()!.querySelectorAll('.ap-row').length - 1,
     went: number[] = [];
@@ -4305,13 +4305,12 @@ it('the desk: the arrows go from trade to trade in the picture of an answer', as
     await key(field, k);
     went.push(lit());
   }
-  await key(field, 'ArrowDown'); expect([modal()!.querySelectorAll('[role=option]').length, [...modal()!.querySelectorAll('[role=option]')].map((x) => x.textContent!.slice(0, 90)), field.value, field === document.activeElement]).toEqual(["none"]);
   expect(went).toEqual([0, 1, 0, -1, end]);
   await leaveSearch('desk');
 });
 // Catches: a stop that is picked up by its key and doesn't go with the arrows, isn't let go by Escape or Tab, or whose Enter reviews nothing; only the keyboard gets there.
 it('the desk: a stop is picked up with S, goes with the arrows, and Escape, Tab and Enter do what they say', async () => {
-  await show(desktop(plugOf()));
+  await show(desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, plugOf()));
   const row = (): HTMLElement => document.querySelector<HTMLElement>('tr[data-market="BTC-PERP"]')!,
     at = (): number | null => {
       const x = document.querySelector('.stopResult b')?.textContent.replace(/[^\d.]/g, '');
@@ -4323,7 +4322,6 @@ it('the desk: a stop is picked up with S, goes with the arrows, and Escape, Tab 
       await settle();
       return at();
     };
-  expect([...document.querySelectorAll('tr')].map((x) => x.outerHTML.slice(0, 160)).slice(0, 12)).toEqual(["none"]);
   const from = await does('s'),
     up = await does('ArrowUp'),
     same = await does('ArrowDown'),
