@@ -6,15 +6,5 @@ let latest;page.on('response',async r=>{try{if(!r.ok()||!r.url().includes('daily
 const badge=async()=>print((await page.getByRole('button').allTextContents()).filter(x=>/Day limit|left today|opens tomorrow/.test(x)).slice(0,4));
 const reload=async()=>{await page.reload();await kit.settlePage(page);await wait(1300);await badge();await rule();await state()};
 
-const draft=async(coin,size,lev,stop,mode='Isolated')=>{
-const ticket=page.getByRole('form',{name:'Order for '+coin+'-PERP',exact:true});if(!await ticket.isVisible())await go('/trade/futures?symbol='+coin+'-PERP&layout=pro&place=positions');
-await ticket.waitFor();await b('Buy / Long',ticket).click();await b('market',ticket).click();
-await b('Margin mode and leverage').click();
-const panel=page.getByRole('dialog',{name:'Margin mode and leverage'});await b(mode,panel).click();await panel.getByRole('textbox',{name:'Leverage',exact:true}).fill(String(lev));await page.keyboard.press('Enter');await panel.waitFor({state:'hidden'});
-if(!(await s(b('Margin mode and leverage'))).includes(mode))throw Error('mode');
-await ticket.getByRole('combobox',{name:'Size in'}).click();await ticket.locator('[role=option][data-unit=base]').click();await ticket.getByRole('textbox',{name:'Size',exact:true}).fill(size);
-const check=ticket.getByRole('checkbox',{name:/^Auto-(sell|close)$/});await check.setChecked(!!stop);if(stop)await ticket.getByRole('textbox',{name:/^Auto-(sell|close) price$/}).fill(String(stop));
-await wait(650);print((await s(ticket)).slice(0,720));
-const review=ticket.getByRole('button',{name:/^Review/});if(await review.isVisible()&&await review.isEnabled()){await review.click();await wait(800);print(await s(d))}};
-const send=async(name)=>{const button=d.getByRole('button',{name:new RegExp('^'+name)});if(!await button.isVisible()||!await button.isEnabled()){print(await s(d));return false}await button.click();await wait(1800);print(await s(d));await state();await rule();return true};
-await reload();if((await s(page.getByRole('button',{name:/^Day limit ·/}))).includes('$70.00 left')&&(await read('fills',past)).length===0){await draft('ETH','0.1',5,false);const words=await s(d),mode=await s(page.locator('.marginFace'));print(mode);if(mode.includes('Isolated')&&mode.includes('5×')&&words.includes('0.1 ETH')&&words.includes('no auto-sell'))await send('Confirm buy ETH')}else{await badge();print(await s(d))}
+
+const p=await read('positions');await badge();if(p.length===1&&p[0].symbol==='ETH-PERP'&&p[0].marginMode==='isolated'&&p[0].size==='0.1'&&p[0].leverageBps===50000&&p[0].entryPrice==='3000.1'&&(await read('open-orders')).length===0&&(await read('fills',past)).length===1){await page.keyboard.press('Escape');await kit.price('ETH',2200);await badge();await rule();await state();const fills=await read('fills',past);print((await read('liquidations',past)).map(l=>[l.symbol,l.state,l.parts.map(part=>[part.size,part.price,part.fee,fills.some(f=>f.fillId===part.partId)])]));await reload();print((await page.locator('section').allInnerTexts()).filter(x=>/9,939/.test(x)&&x.length<660).slice(0,4));print((await s(form)).slice(0,620))}else{await state();print(await s(d))}
