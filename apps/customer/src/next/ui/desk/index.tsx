@@ -631,8 +631,22 @@ function WorkspaceApp({
   });
   // The desk leads here; what the address says is read in the effect above.
   useEffect(() => follow(), [place.market]);
-  const [notice, say] = useState({ words: '', good: false }),
-    tell = useCallback((words: string, good = false) => say({ words, good }), []);
+  const [notice, say] = useState<{ words: string; good: boolean; hint?: 'ticket' | undefined }>({ words: '', good: false }),
+    tell = useCallback((words: string, good = false, hint?: 'ticket') => say({ words, good, hint }), []);
+  // A ticket hint answers one shortcut. A new choice or layout makes that answer obsolete.
+  useEffect(() => {
+    if (notice.hint !== 'ticket') return;
+    const dismiss = (event: Event) => {
+      if (event instanceof KeyboardEvent && (event.repeat || event.isComposing)) return;
+      if (event.type === 'focusin' && !(event.target instanceof Element && event.target.closest('.orderForm'))) return;
+      say((now) => (now === notice ? { words: '', good: false } : now));
+    };
+    const changes = ['pointerdown', 'keydown', 'focusin', 'resize'] as const;
+    for (const name of changes) window.addEventListener(name, dismiss, true);
+    return () => {
+      for (const name of changes) window.removeEventListener(name, dismiss, true);
+    };
+  }, [notice]);
   // Settled before anything below is drawn, so no box begins with a market that doesn't exist.
   const meant = useMeant(unread === place.market ? unread : null);
   if (meant) {
@@ -719,11 +733,11 @@ function WorkspaceApp({
       // Do not publish a shortcut that could focus or edit two orders, even after one tab is hidden.
       const { visible, matching } = visibleTickets(intent.market);
       if (!intent.example && matching.length > 1) {
-        tell(`Choose the ${called(intent.market)} ticket you want to edit.`);
+        tell(`Choose the ${called(intent.market)} ticket you want to edit.`, false, 'ticket');
         return;
       }
       if (!intent.example && intent.market === place.market && visible.length && !matching.length) {
-        tell(`Open the ${called(intent.market)} ticket to edit this order.`);
+        tell(`Open the ${called(intent.market)} ticket to edit this order.`, false, 'ticket');
         return;
       }
       const ticket = matching[0]?.closest<HTMLElement>('[data-box]')?.dataset.box;
@@ -939,8 +953,8 @@ function WorkspaceApp({
         if (visible.length) {
           e.preventDefault();
           if (matching.length === 1) matching[0]!.requestSubmit();
-          else if (matching.length) tell(`Choose the ${called(place.market)} ticket you want to review.`);
-          else tell(`Open the ${called(place.market)} ticket to review this order.`);
+          else if (matching.length) tell(`Choose the ${called(place.market)} ticket you want to review.`, false, 'ticket');
+          else tell(`Open the ${called(place.market)} ticket to review this order.`, false, 'ticket');
         }
         return;
       }
