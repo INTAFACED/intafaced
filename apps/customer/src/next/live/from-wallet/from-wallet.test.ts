@@ -858,10 +858,15 @@ describe('what is said of it', () => {
     expect(of(w.ended, o.filled.uid)).toMatchObject({ state: 'traded', final: true });
     // It was called back, and somebody who had it could still trade it.
     expect(of(w.ended, o.cancelled.uid)).toMatchObject({ state: 'stopping', final: false, may: ['rule out'] });
-    expect(itemsOf(desk, w.ended, o.cancelled.validTo * 1000).find((x) => x.id === o.cancelled.uid)).toMatchObject({
-      state: 'stopping',
-      final: false,
-      may: [],
+    // Only the network's clock says that its time is over. This one may be ahead of it.
+    const ahead = (more: Partial<OrderView>) =>
+      itemsOf(desk, { ...w.ended, orders: [{ ...o.cancelled, ...more }], plans: [] }, (o.cancelled.validTo + 60) * 1000)[0];
+    expect(ahead({})).toMatchObject({ state: 'stopping', final: false, may: ['rule out'] });
+    expect(ahead({ mayStillTrade: false })).toMatchObject({ state: 'stopping', final: false, may: [] });
+    // Nobody can say about this one, and that is what it says.
+    expect(ahead({ state: 'cancelling', note: 'It may be trading at this moment. Only the chain can tell.' })).toMatchObject({
+      may: ['rule out'],
+      words: 'It may be trading at this moment. Only the network can tell.',
     });
     // It sold, so there is nothing to stop, and until its amounts are read it says that they are still to come.
     expect(of(w.ended, p.stopSold.id)).toMatchObject({ state: 'traded', final: false, may: [], got: { amount: '1788.41' } });
@@ -888,6 +893,44 @@ describe('what is said of it', () => {
       ['stopped', true],
       ['stopped', true],
     ]);
+  });
+  // Catches: “it didn’t trade” about an order whose signature is out, with its money called free and no way to end it.
+  it('says of one that was turned down that it can still trade, why its money counts, and how that ends', () => {
+    const { orders: o, wallet: w } = EXAMPLES,
+      one = (more: Partial<OrderView>) => all({ ...w.running, plans: [], orders: [{ ...o.refusedNow, ...more }] })[0]!;
+    const may = one({});
+    expect(may).toMatchObject({ state: 'stopping', final: false, may: ['rule out'], stopping: 'transaction' });
+    expect(may.words).toContain('turned it down (“UnsupportedToken”), but they have your signature');
+    expect(may.words).toContain('its money counts as needed. Make certain that it can’t trade');
+    const soon = one({ mayStillTrade: false });
+    expect(soon).toMatchObject({
+      state: 'refused',
+      final: false,
+      may: [],
+      words: expect.stringContaining('In a few minutes it is certain'),
+    });
+    const over = one({ mayStillTrade: false, settled: true });
+    expect(over).toMatchObject({
+      state: 'refused',
+      final: true,
+      may: [],
+      words: expect.stringContaining('It didn’t trade, and your money'),
+    });
+  });
+  // Catches: a repeated order that money is still taken for, shown as over and with nothing to press; and one said to be done while it can go on.
+  it('lets a repeated order be stopped for as long as money can be taken for it', () => {
+    const { plans: p, wallet: w } = EXAMPLES,
+      one = (more: Partial<typeof p.weeklyEnded>) => all({ ...w.running, orders: [], plans: [{ ...p.weeklyEnded, ...more }] })[0]!,
+      note = 'You cancelled it on the chain, so nothing more of it can trade. CoW can still fetch its money into your order account.';
+    expect(one({ canStop: true, note })).toMatchObject({
+      state: 'stopping',
+      final: false,
+      may: ['stop'],
+      words: expect.stringContaining('Stop it here'),
+    });
+    expect(one({ canStop: false })).toMatchObject({ state: 'stopped', final: true, may: [] });
+    const last = one({ state: 'settling', settled: false, canStop: true, note: 'It traded, but not in a final block yet.' });
+    expect(last).toMatchObject({ state: 'runs', final: false, may: ['stop'], words: expect.stringContaining('still take a trade back') });
   });
   // Catches: somebody who thinks that a stop protects them, or that a weekly buy goes on, while the wallet has nothing left for it.
   it('says of everything that waits what keeps it from trading, and puts that first', () => {
@@ -964,6 +1007,9 @@ describe('what is said of it', () => {
       short = { wallet: '50', neededForOrders: '900', neededForPlans: '1000', planApproval: 'short', orderApproval: 'short' } as const;
     expect(of({}).notes).toEqual([]);
     expect(of(short).notes).toEqual([expect.stringContaining('needs $1900 together, and your wallet holds $50')]);
+    // More is allowed than all of them need. That puts no money into the wallet.
+    expect(of({ ...short, planApproval: 'high', orderApproval: 'shared' }).notes).toEqual([expect.stringContaining('holds $50')]);
+    expect(of({ ...short, wallet: '1900' }).notes).toEqual([]);
     const partly = of({ home: 'free', account: '150', free: '50' });
     expect(partly.aside).toEqual([{ asset: 'USDC', amount: '50' }]);
     expect(partly.notes).toEqual([expect.stringContaining('$100 is put aside for an order that still runs')]);

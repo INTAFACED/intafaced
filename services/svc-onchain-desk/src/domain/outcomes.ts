@@ -28,8 +28,9 @@ async function signedOutcome(app: App, key: Hex): Promise<OutcomeView> {
     throw err;
   });
   if (order === null) return { key, outcome: onItsWay ? 'not_certain' : 'not_placed', order };
-  // We have it and hand it to CoW until CoW says yes or no. It never has to be sent to us again.
-  const outcome = order.state === 'stored' ? 'not_certain' : order.state === 'refused' ? 'not_placed' : 'placed';
+  // We have it and hand it to CoW until CoW says yes or no. It never has to be sent to us again. One that CoW refused can still trade for as long as
+  // its signature counts, so until then it is there like any other.
+  const outcome = order.state === 'stored' ? 'not_certain' : order.state === 'refused' && !order.mayStillTrade ? 'not_placed' : 'placed';
   return { key, outcome, order };
 }
 

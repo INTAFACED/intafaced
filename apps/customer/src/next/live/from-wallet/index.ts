@@ -408,7 +408,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (give !== null && free !== null && dec(is!.needed![from]!) && compare(give, dec(have!) ?? ZERO) <= 0 && compare(give, free) > 0)
       all.push({
         field: 'amount',
-        words: `What already waits in this wallet needs ${from === DOLLARS ? 'these dollars' : `this ${ask.coin}`} too. Whichever trades first takes ${from === DOLLARS ? 'them' : 'it'}, and the other one can’t trade any more.`,
+        words: `What already waits in this wallet needs ${from === DOLLARS ? 'these dollars' : `this ${ask.coin}`} too. Whichever trades first takes ${from === DOLLARS ? 'them' : 'it'}, and the other one waits until enough is back.`,
         weight: 'warns',
       });
     if (ask.do === 'at price' || ask.do === 'stop') {
