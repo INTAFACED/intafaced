@@ -44,7 +44,7 @@ test('every helper the ready steps take from the recorded walks is there', () =>
 });
 
 test('every page beside the app on the beta opens in a walk too', () => {
-  assert.deepEqual(ROOMS.map((room) => room.host).sort(), BESIDE.map((name) => `${name}.intafaced.com`).sort());
+  assert.deepEqual(ROOMS.flatMap((room) => room.host ?? []).sort(), BESIDE.map((name) => `${name}.intafaced.com`).sort());
 });
 
 // Two chats on one computer: the first's machine ended, the second got its number, and the first then stopped the second's machine.
