@@ -8268,7 +8268,7 @@ ui/glass/money.tsx
   =total → add#0:n | add#1:amount
   =waits → needs
   =worth → mayLeave
-  All your money → amount
+  Everything you have → amount
   Total() cash#0 → everything
   onClick=<button → to
   useSlices() filter#0 → value

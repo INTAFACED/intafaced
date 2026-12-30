@@ -2349,7 +2349,6 @@ Alert not sure if saved: ETH → 3,400.0 | 8.7%
 All it costs, fees included → $0.19 | $0.06 | $0.12 | $0.15 | $0.91 | $0.07 | $0.59 | $3.77 | $0.25 | $1.06 | $0.24 | $2.30 | $0.01 | $0.05
 All of it → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | $12,345.26 | $12,344.82
 All of it now → +$259.32 | −$49.91
-All your money → $14,168.73
 All your places together → $14,168.73
 Amount @ glass add → $100 | $500 | $1,000 | $5,000
 Amount @ glass home → $100 | $500 | $1,000 | $5,000
@@ -2845,6 +2844,7 @@ Ethereum is up # in a month → 3.81%
 Ethereum sold → $62.51
 Ethereum, future → 3,127.4 | +2.00%
 Everything you have @ glass home → $14,168.73 | +$73.49 | +0.52%
+Everything you have @ glass money → $14,168.73
 Everything you have @ glass own → $14,168.73 | +$73.49 | +0.52%
 Everything you have @ phone home → $14,168 | 73 | +$73.49 | +0.52%
 Everything you have @ phone own → $14,168 | 73 | +$73.49 | +0.52%
@@ -4572,7 +4572,6 @@ Add # of margin to your SOL long. The exchange then closes it by force → $50 1
 Alert · SOL rose to # → 149.50
 All it costs, fees included → $0.05
 All of it now → +$329.61
-All your money → $13,894.30
 All your places together → $13,894.30
 Amount @ glass people → $100 | $500 | $1,000 | $5,000
 Amount @ glass stories → $73.40 | −$147.25
@@ -4831,6 +4830,7 @@ Everything # lower: at worst → 20% | −$1,376
 Everything # lower: at worst about −⁠# # of equity. That liquidates yo → 20% $1,376, 12%
 Everything you have @ glass home → $13,894.30
 Everything you have @ glass if → $13,894.30
+Everything you have @ glass money → $13,894.30
 Everything you have @ glass own → $13,894.30
 Everything you have @ phone home → $13,894 | 30
 Everything you have @ phone own → $13,894 | 30
@@ -5492,7 +5492,6 @@ Aave @ glass markets → +3.12%
 Alert · SOL rose to # → 149.50
 All it costs, fees included → $0.05
 All of it now → +$8.55
-All your money → $5,648.23
 All your places together → $5,648.23
 Amount @ glass people → $100 | $500 | $1,000 | $5,000
 Amount @ glass stories → −$42.50
@@ -5683,6 +5682,7 @@ Ethereum @ phone markets → 3,127.4 | +3.81% | +2.0%
 Ethereum @ phone own → 3,127.4 | +2.00%
 Ethereum fell # or more within a day on none of the last ~. @ phone trade → 2.2%
 Everything you have @ glass home → $5,648.23
+Everything you have @ glass money → $5,648.23
 Everything you have @ glass own → $5,648.23
 Everything you have @ phone home → $5,648 | 23
 Everything you have @ phone own → $5,648 | 23
@@ -6145,7 +6145,6 @@ Aave @ glass markets → +3.12%
 After reserve → $0.00
 Alert · SOL rose to # → 149.50
 All it costs, fees included → $0.05
-All your money → $0.00
 All your places together → $0.00
 Amount @ glass people → $100 | $500 | $1,000 | $5,000
 Arrives @ glass add → $6,542.21
@@ -6220,6 +6219,7 @@ Ethereum @ phone own → 3,127.4 | +2.00%
 Ethereum fell # or more within a day on none of the last ~. @ phone trade → 2.2%
 Everything you have @ glass home → $0.00
 Everything you have @ glass if → $0.00
+Everything you have @ glass money → $0.00
 Everything you have @ glass own → $0.00
 Everything you have @ phone home → $0 | 00
 Everything you have @ phone own → $0 | 00
