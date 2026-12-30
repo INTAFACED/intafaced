@@ -1,4 +1,6 @@
 t = await open('phone'); page = t.page;
-await t.snap('p-now');
-print((await page.locator('body').innerText()).slice(0,900));
-print(await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/lab/i.test(k)).map(([k,v])=>v.match(/"name":"[^"]{0,30}/g))));
+const look=async()=>(await page.locator('body').innerText()).split('\n').filter(l=>/on its way|On LINK|On AVAX|Not tested/.test(l));
+const t0=Date.now(); let s=[];
+while(Date.now()-t0<60000){ s=await look(); if(!s.some(l=>/on its way|is on its way/.test(l))) break; await page.waitForTimeout(3000); }
+await page.waitForTimeout(3000);
+print(((Date.now()-t0)/1000).toFixed(0), await look()); await t.snap('p-landed');
