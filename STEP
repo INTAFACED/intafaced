@@ -1,5 +1,5 @@
 const d = page.locator('[role=dialog]:visible').last();
-await d.getByText('From my wallet',{exact:true}).click(); await page.waitForTimeout(3500);
-print((await d.innerText()).replace(/\n+/g,' | ').slice(0,1500));
-print((await d.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(Boolean));
-await t.snap('24-wallet');
+const say = async (label) => print(label, (await d.innerText()).replace(/\n+/g,' | ').split('| Week | – | Month | – | 3 months | – |')[1]?.slice(0,900) ?? (await d.innerText()).replace(/\n+/g,' | ').slice(0,900));
+await d.getByRole('button',{name:/Show that it.s your wallet/}).click(); await page.waitForTimeout(8000);
+await say('proved'); print((await d.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(Boolean));
+await t.snap('25-proved');
