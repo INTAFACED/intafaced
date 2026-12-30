@@ -1,16 +1,12 @@
+t = await home('laptop');
+await t.go('/trade/futures');
+await page.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href).catch(() => {});
 t = await home('phone');
-await t.go('/money/activity');
-await t.page.locator('.told').first().waitFor();
-await kit.wait(2500);
-print('PHONE LINES', JSON.stringify(await t.page.locator('.told').allInnerTexts()));
-print(await t.snap('activity'));
-await t.page.locator('.told').first().tap();
-await kit.wait(2500);
-print('PHONE SHEET', (await t.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 700));
-print(await t.snap('sheet'));
-const l = await home('laptop');
-await l.go('/money/activity');
-await l.page.locator('[data-line] .name').first().waitFor();
-await kit.wait(2000);
-print('LAPTOP LINES', JSON.stringify(await l.page.locator('[data-line] .name').allInnerTexts()));
-print(await l.snap('activity'));
+await t.page.keyboard.press('Escape');
+const p = t.page;
+// the longest a coin's name gets here, and large text: does the line still say it?
+const line = p.locator('.told').first();
+print(JSON.stringify(await line.evaluate((row) => [...row.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent).map((e) => [e.className, e.textContent, getComputedStyle(e).textOverflow, getComputedStyle(e).whiteSpace, e.scrollWidth, e.clientWidth]))));
+const name = await line.evaluate((row) => { const w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (n.data.includes('Liquidation')) { n.data = 'FARTCOIN sold · Liquidation'; const e = n.parentElement; return [e.className, e.scrollWidth, e.clientWidth, getComputedStyle(e).textOverflow, getComputedStyle(e).whiteSpace]; } });
+print(JSON.stringify(name));
+print(await t.snap('long-name'));
