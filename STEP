@@ -1,6 +1,6 @@
-print(page.url());
-await t.snap('start-laptop');
-print(await t.long('BTC', 600, { stop: 58000 }));
-print(await t.long('SOL', 200, { limit: 135, stop: 125 }));
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP').catch(e=>print(e.message));
-await t.snap('desk-laptop');
+await t.go('/home');
+for (const q of ['how much can i withdraw?',"why can't i withdraw?",'what is my leverage?','how much did i withdraw today','my withdrawals','am i safe?','what can hurt me?','will i get liquidated?','do i have a stop?','can i walk away?','losing trades','what happens if btc drops 10%']) {
+  print('>> '+q); print((await t.ask(q)).slice(0,500));
+  await t.snap('home-on-'+q.replace(/[^a-z0-9]+/gi,'-'));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
