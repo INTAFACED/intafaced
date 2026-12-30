@@ -192,10 +192,23 @@ describe('what ends a strategy is looked at every time', () => {
       await w.setPersonLimit('100');
       expect(await ends(w, run)).toEqual({ state: 'stopped', endReason: 'day_unread', holds: 0 });
     });
+    // Catches: one that began today closed for a figure that its own day doesn't need: all it made since it began is its day.
+    it('goes on under its own limit on the day it began, and still stops there', async () => {
+      const w = world();
+      const run = await holding(w, WIDE);
+      vi.spyOn(w.venue, 'fundingPayments').mockRejectedValue(new Error('TEST: no answer'));
+      await tick(w);
+      w.wait(10 * 60_000);
+      expect(await ends(w, run)).toEqual({ state: 'running', endReason: null, holds: 1 });
+      await tighten(w, run, { dailyLoss: '20' });
+      w.price(58_000);
+      expect(await ends(w, run)).toEqual({ state: 'stopped', endReason: 'daily_loss', holds: 0 });
+    });
     // Catches: one figure of the day that fails for a while, or for one look, taken for a price that never comes.
     it('gives any other figure of the day minutes to come back', async () => {
       const w = world();
       const run = await holding(w, WIDE);
+      await w.setPersonLimit('5000');
       const { venue } = w;
       const paid = vi.spyOn(venue, 'fundingPayments').mockRejectedValue(new Error('TEST: no answer'));
       await tick(w);

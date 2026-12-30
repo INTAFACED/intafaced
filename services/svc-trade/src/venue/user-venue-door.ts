@@ -168,7 +168,7 @@ import {
   type ReviewCode,
   type TargetNow,
 } from './action-guard.js';
-import { AccountInUse, type AccountUse } from './account-use.js';
+import { AccountInUse, CLOSE_PREFIX, type AccountUse } from './account-use.js';
 import {
   blockingHolder,
   claimedOrders,
@@ -4086,9 +4086,14 @@ export class UserVenueDoor {
   async answerOfMove(principal: Principal, actionKey: string): Promise<'made' | 'refused' | 'open'> {
     const { store, now } = this.deps;
     const row = await store.find(principal.userId, actionKey);
-    if (row?.prepared.intent.kind !== 'sub_account_transfer' || !row.signature) return 'open';
+    if (!row?.signature) return 'open';
     const known = row.lastOutcome;
     if (known?.definite) return known.accepted ? 'made' : 'refused';
+    if (actionKey.startsWith(CLOSE_PREFIX)) {
+      const { state } = await this.orderState(principal.userId, row);
+      return state === 'accepted' ? 'made' : state === 'refused' ? 'refused' : 'open';
+    }
+    if (row.prepared.intent.kind !== 'sub_account_transfer') return 'open';
     const { venueId, account, nonce } = row.prepared;
     const asked = now();
     try {
