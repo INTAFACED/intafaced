@@ -5,26 +5,17 @@ const state = async () => page.evaluate(() => {
   const a=document.activeElement;
   return {desk:new URL(location.href).searchParams.get('symbol'), focus: a?.closest('.chart')?.dataset.market ?? (a===document.body?'body':a?.tagName+' '+(a?.getAttribute('aria-label')??a?.textContent??'').slice(0,30)), tickets:tk, dialogs:d, close:document.querySelector('footer .dangerAction')?.textContent};
 });
-await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-print('after escape', await state());
 const b = await boxes();
 const focus = async m => { await page.locator('.summit .chart[data-market="'+m+'"] canvas[tabindex]').focus(); };
 const blur = async () => page.evaluate(()=>document.activeElement?.blur());
-const out = {};
-const run = async (label, key, focusOn, hoverOn, hold) => {
-  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+const run = async (label, key, focusOn, hoverOn) => {
   if (focusOn) await focus(focusOn); else await blur();
   const h = b.find(x=>x.m===hoverOn); await page.mouse.move(h.x,h.y); await page.waitForTimeout(300);
   const before = await state();
-  if (hold) { await page.keyboard.down(key); await page.waitForTimeout(350); const mid=await page.evaluate(()=>document.querySelector('footer .dangerAction')?.textContent); await page.waitForTimeout(700); await page.keyboard.up(key); print(label,'held button said:',mid); }
-  else await page.keyboard.press(key);
-  await page.waitForTimeout(1500);
+  await page.keyboard.press(key); await page.waitForTimeout(1500);
   print(label, key, 'focus='+before.focus, 'desk before='+before.desk, 'hover='+hoverOn, JSON.stringify(await state()));
 };
-// pointer rests on ETH, focus nowhere: the desk's BTC must be taken
-await run('A-half','Shift+H',null,'ETH-PERP');
-await t.snap('half-pointer-on-eth');
-// focus ETH chart, pointer rests on HYPE: ETH
-await run('B-half','Shift+H','ETH-PERP','HYPE-PERP');
-await t.snap('half-focus-eth');
+await run('A','s',null,'ETH-PERP');
 await page.keyboard.press('Escape');
+await run('B','s','ETH-PERP','HYPE-PERP');
+await t.snap('sell-focus-eth');
