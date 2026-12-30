@@ -259,7 +259,7 @@ export class RunsJudge {
     this.changedAt = this.now;
   }
 
-  /** Once it stands written that they reached their own limit, nothing more is let through on that day, also when a price comes back. */
+  /** Once it stands written that they reached their own limit, or an idea was ended because of it, nothing more is let through on that day, also when a price comes back. */
   async looks(): Promise<void> {
     const { userId } = this.of.world;
     const day = dayOf(this.now);
@@ -267,7 +267,8 @@ export class RunsJudge {
     const [seen] = await this.of.sql<{ at: Date | null }[]>`
       SELECT max(reached_at) AS at FROM (
         SELECT reached_at FROM trade.quant_run_people WHERE user_id = ${userId}
-        UNION ALL SELECT reached_at FROM trade.user_venue_daily_loss_limits WHERE user_id = ${userId}) both_of_them`;
+        UNION ALL SELECT reached_at FROM trade.user_venue_daily_loss_limits WHERE user_id = ${userId}
+        UNION ALL SELECT stopped_at FROM trade.quant_live_runs WHERE user_id = ${userId} AND end_reason = 'person_daily_loss') all_of_them`;
     if (seen?.at) await this.reached(seen.at.getTime());
   }
   private async reached(at: number): Promise<void> {
@@ -519,12 +520,6 @@ export class RunsJudge {
           `goes on after they lost ${formatAmount(lostToday)} of ${formatAmount(this.limit)} today`,
         );
     }
-    // It was looked at while something of theirs traded, so it is known from now on, also when a price comes back.
-    const traded = all.some(
-      (one) => one.started_at !== null && one.started_at.getTime() <= since && (one.stopped_at?.getTime() ?? now) >= since,
-    );
-    const isCounted = this.night?.at !== dayOf(now) || this.night.isPriceKnown || this.night.held?.size === 0;
-    if (this.limit !== null && traded && isCounted && compare(lostToday, add(this.limit, CENT)) >= 0) await this.reached(now);
   }
 
   /** They were told that everything is off. `unread`: the answer says of some that nobody could look at what they hold. */

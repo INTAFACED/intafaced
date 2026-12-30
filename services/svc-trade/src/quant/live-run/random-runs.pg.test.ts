@@ -155,8 +155,8 @@ class Story {
   /** Who had a permission before the last change, for an answer from a moment ago. */
   private readonly agentsBefore = new Map<string, { readonly value: readonly UserVenueAgent[]; readonly at: number }>();
   private isStale = false;
-  /** The next opening leaves, and the exchange says nothing of it for a while. */
-  private isNextLate = false;
+  /** The next opening, or the next move of money, leaves, and the exchange says nothing of it for a while. */
+  private nextLate: 'opening' | 'move' | null = null;
   /** What our strategies said, on its way into the database. */
   private readonly words: Promise<unknown>[] = [];
   private isLabDown = false;
@@ -181,7 +181,7 @@ class Story {
     this.exchange = exchangeOf(this.w);
     this.judge = new RunsJudge({ world: this.w, exchange: this.exchange, sql, mayArrive: (one) => this.mayArrive(one) });
     this.on = this.heard(this.w.first);
-    this.months = r.is(0.25) ? r.whole(12, STEPS - 8) : Infinity;
+    this.months = r.is(0.35) ? r.whole(12, STEPS - 8) : Infinity;
     this.unreliable();
     this.w.wire.submit = (prepared, forward) => this.sends(prepared, forward);
   }
@@ -272,8 +272,9 @@ class Story {
     const arrive = () => this.arrives(prepared, forward);
     // Moves of money are few, and what can go wrong with them matters most.
     const trouble = prepared.intent.kind === 'sub_account_transfer' ? Math.min(1.6 * this.trouble, 0.6) : this.trouble;
-    const isLate = this.isNextLate && openingOf(prepared) !== null;
-    if (isLate) this.isNextLate = false;
+    const is = openingOf(prepared) ? 'opening' : prepared.intent.kind === 'sub_account_transfer' ? 'move' : null;
+    const isLate = is !== null && this.nextLate === is;
+    if (isLate) this.nextLate = null;
     const fate = isLate
       ? 'late'
       : this.r.is(trouble)
@@ -716,7 +717,7 @@ class Story {
     if (this.r.is(0.6)) for (const one of trades()) await this.alert(one);
     await this.tick();
     this.trouble = trouble;
-    const days = this.r.one([77, 85, 89, 90, 91])!;
+    const days = this.r.one([77, 89, 90, 91])!;
     this.say(`${days} days go by`);
     this.count('months');
     await this.pass(days * DAY - this.r.whole(0, 30) * MINUTE);
@@ -726,7 +727,7 @@ class Story {
     await this.sql`UPDATE trade.quant_live_runs SET heartbeat_at = ${seen} WHERE user_id = ${this.w.userId} AND state = 'running'`;
     for (const one of trades())
       this.next.push(
-        () => this.alert(one),
+        () => this.hears(one, this.r.one(['long', 'short'] as const)!),
         () => this.renews(one, this.r.is(0.2)),
         () => this.alert(one),
         () => this.renews(one),
@@ -880,6 +881,7 @@ class Story {
     () => this.heldUp(),
     () => this.orderIsLate(),
     () => this.losesItsDay(),
+    () => this.moneyIsLate(),
   ];
 
   /** Each of them comes once before one comes again, in another order each time. */
@@ -1098,10 +1100,10 @@ class Story {
     await this.tick(2);
     const risk = riskOfOne(ROOMY.orderValue, ROOMY.stopPercent);
     if (other) await this.limitsThemselves(formatAmount(add(await this.judge.lostToday(), mul(risk, a('1.6')))));
-    this.isNextLate = true;
+    this.nextLate = 'opening';
     await this.hears(run, way());
     await this.tick(2);
-    this.isNextLate = false;
+    this.nextLate = null;
     const late = this.late.find(({ prepared }) => openingOf(prepared)?.run === run.asked.runId)?.prepared;
     if (!late) return;
     this.count('an order is late');
@@ -1113,6 +1115,28 @@ class Story {
     await says?.();
     await this.tick(r.whole(0, 2));
     await this.arrive(late);
+    await this.quiet();
+  }
+
+  /** The money of one that is over is on its way home, and nobody hears of it. Meanwhile another idea looks for an account. */
+  private async moneyIsLate() {
+    const { caller } = this;
+    const run = await this.startWhole({ ...ROOMY, money: '500' });
+    if (run.key === null) return;
+    await this.stop(run, 'close');
+    await this.tick(2);
+    const { runId } = run.asked;
+    const answer = await this.asks(`bring back ${short(runId)}`, () => caller.bringBack({ runId }));
+    if ('no' in answer || !answer.is.sign) return;
+    this.nextLate = 'move';
+    await this.sendsHome({ runId, sign: answer.is.sign });
+    this.nextLate = null;
+    const late = this.late.find(({ prepared }) => keyOf(prepared) === answer.is.sign?.actionKey)?.prepared;
+    if (!late) return;
+    this.count('money is late');
+    const next = await this.startWhole({ ...ROOMY, money: '2000' });
+    if (next.key !== null && this.r.is(0.5)) await this.hears(next, 'long');
+    if (this.r.is(0.8)) await this.arrive(late);
     await this.quiet();
   }
 
