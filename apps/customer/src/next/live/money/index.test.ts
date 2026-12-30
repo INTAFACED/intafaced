@@ -3037,3 +3037,40 @@ describe('whose money it is', () => {
     }
   });
 });
+
+// --- measuring only, never for main
+import { Session } from 'node:inspector';
+import { afterAll as afterAllM, beforeAll as beforeAllM } from 'vitest';
+const sessionM = new Session();
+const postM = (m: string, p?: object) => new Promise<any>((ok, no) => sessionM.post(m as never, p as never, ((e: unknown, r: unknown) => (e ? no(e) : ok(r))) as never));
+beforeAllM(async () => {
+  sessionM.connect();
+  await postM('Profiler.enable');
+  await postM('Profiler.setSamplingInterval', { interval: 500 });
+  await postM('Profiler.start');
+});
+afterAllM(async () => {
+  const { profile: p } = await postM('Profiler.stop');
+  const by = new Map<number, any>(p.nodes.map((n: any) => [n.id, n]));
+  const parent = new Map<number, number>();
+  for (const n of p.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+  const [self, files, incl] = [new Map<string, number>(), new Map<string, number>(), new Map<string, number>()];
+  const plus = (m: Map<string, number>, k: string, t: number) => m.set(k, (m.get(k) ?? 0) + t);
+  const name = (c: any) => `${c.functionName || '(anon)'} ${c.url.split('/').slice(-3).join('/')}:${c.lineNumber + 1}`;
+  let total = 0;
+  p.samples.forEach((s: number, i: number) => {
+    const t = p.timeDeltas[i] / 1000;
+    total += t;
+    const c = by.get(s).callFrame;
+    plus(self, name(c), t);
+    plus(files, c.url.split('/').slice(-4).join('/'), t);
+    const seen = new Set<string>();
+    for (let x: number | undefined = s; x; x = parent.get(x)) {
+      const q = name(by.get(x).callFrame);
+      if (!seen.has(q)) { seen.add(q); plus(incl, q, t); }
+    }
+  });
+  const top = (what: string, m: Map<string, number>, n: number) =>
+    [what, ...[...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${v.toFixed(0).padStart(6)} ${k}`)].join('\nPROF ');
+  console.log(`PROF total ${total.toFixed(0)}\nPROF ${top('self', self, 35)}\nPROF ${top('files', files, 30)}\nPROF ${top('inclusive', incl, 70)}`);
+});
