@@ -2,7 +2,7 @@ import { sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { UserVenueMarket, UserVenuePosition } from '@intafaced/venue-contracts';
 import { allowsMarket, EVERY_MARKET, type RunLimits } from './run-limits.js';
 import { copyOrderKey, type SignalStore, type TraderTerms } from './signal-store.js';
-import type { LiveRunRecord } from './store.js';
+import type { LiveRunEndReason, LiveRunRecord } from './store.js';
 import { fitting, stepWords, traderSteps, type TraderStep, type TraderWants } from './trader-runs.js';
 import type { AskTrader } from './trader-wants.js';
 import { Unreadable } from './whole-day.js';
@@ -27,7 +27,7 @@ const heldIn = (open: readonly UserVenuePosition[]): ReadonlyMap<string, Amount>
 /** What became of an opening. `not`: nothing was sent, or the exchange took nothing. `unsure`: nobody knows yet, and the next look goes on. */
 export type CopyOpened =
   | { readonly is: 'opened'; /** Why it is smaller than was wanted. */ readonly cut: string | null }
-  | { readonly is: 'not'; readonly why: string }
+  | { readonly is: 'not'; readonly why: string; /** With that the run is over. */ readonly reached: LiveRunEndReason | null }
   | { readonly is: 'unsure' };
 type Opens = Extract<TraderStep, { does: 'open' }>;
 type Ends = Extract<TraderStep, { does: 'end' }>;
@@ -44,7 +44,7 @@ export interface CopyHands {
   readonly closes: (position: UserVenuePosition, actionKey: string) => Promise<void>;
   /** Null: the run may open nothing right now. */
   readonly opens: ((step: Opens, actionKey: string) => Promise<CopyOpened>) | null;
-  readonly ends: (step: Ends) => Promise<unknown>;
+  readonly ends: (why: Ends | LiveRunEndReason) => Promise<unknown>;
   readonly log: (kind: string, words: string) => Promise<void>;
   /** Told once, until it answers again. */
   readonly noAnswer: (error: unknown) => Promise<void>;
@@ -102,8 +102,12 @@ export class TraderCopy {
     }
     const became = (await hands.opens?.(step, actionKey)) ?? { is: 'unsure' };
     if (became.is === 'unsure') return false;
-    if (became.is === 'not') await this.note(r, step, { isSent: false, why: became.why, hands });
-    else if (became.cut === null) await hands.log('copied', stepWords(step));
+    if (became.is === 'not') {
+      await this.note(r, step, { isSent: false, why: became.why, hands });
+      if (became.reached !== null) await hands.ends(became.reached);
+      return became.reached === null;
+    }
+    if (became.cut === null) await hands.log('copied', stepWords(step));
     else await this.note(r, step, { isSent: true, why: became.cut, hands });
     return true;
   }
