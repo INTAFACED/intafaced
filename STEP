@@ -1,1 +1,8 @@
-print('laptop:', await news(t.page));
+const p=t.page; const rows=(pg)=>pg.evaluate(()=>[...document.querySelectorAll('.fo-looks button')].map(b=>b.innerText.replace(/0x[0-9a-fA-F…]+/g,'0x').replace(/\n+/g,' ')+(b.getAttribute('aria-current')||b.getAttribute('aria-pressed')==='true'?' <-- open':'')).join(' | '));
+await t.snap('w-news');
+await p.locator('.y-news button.y-one').first().click(); await kit.wait(2500);
+print('laptop at', new URL(p.url()).pathname, new URL(p.url()).search?'with a look':''); print(await rows(p)); print((await txt(p,'.fo-hero')).slice(0,260)); await t.snap('w-landed');
+const q=ph.page; await q.getByRole('button',{name:'Your account'}).first().click({timeout:4000}).catch(e=>print('no account button', e.message.slice(0,60))); await kit.wait(1500);
+print('phone news', await news(q)); await ph.snap('w-news');
+await q.locator('.y-news button.y-one').first().click({timeout:4000}).catch(e=>print('no press', e.message.slice(0,80))); await kit.wait(2500);
+print('phone at', new URL(q.url()).pathname, (await txt(q,'.fo-answer')).slice(0,260)); await ph.snap('w-landed');
