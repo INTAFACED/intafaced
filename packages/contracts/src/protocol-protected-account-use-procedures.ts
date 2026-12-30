@@ -126,10 +126,12 @@ export const protectedAccountCheckSchema = z.discriminatedUnion('is', [
     has: units,
     costs: units,
   }),
-  z.object({ is: z.literal('refused'), why: z.enum(['not yours', 'not allowed', 'not paid', 'unknown']) }),
-  z.object({ is: z.literal('refused'), why: z.literal('too soon'), from: time }),
-  z.object({ is: z.literal('refused'), why: z.literal('disputed'), until: time }),
-  z.object({ is: z.literal('refused'), why: z.literal('over limit'), left: units }),
+  z.discriminatedUnion('why', [
+    z.object({ is: z.literal('refused'), why: z.enum(['not yours', 'not allowed', 'not paid', 'unknown']) }),
+    z.object({ is: z.literal('refused'), why: z.literal('too soon'), from: time }),
+    z.object({ is: z.literal('refused'), why: z.literal('disputed'), until: time }),
+    z.object({ is: z.literal('refused'), why: z.literal('over limit'), left: units }),
+  ]),
 ]);
 export type ProtectedAccountCheck = z.infer<typeof protectedAccountCheckSchema>;
 
