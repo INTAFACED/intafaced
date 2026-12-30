@@ -706,6 +706,24 @@ describe('sending', () => {
     expect(after.sign).not.toHaveBeenCalled();
     expect(after.pay).not.toHaveBeenCalled();
   });
+  // Catches: "It never got there, so nothing was ordered" about an order whose first try, before a reload, may have been taken.
+  it('says nothing about the first try when the door turns the second away', async () => {
+    const s = stand({ answer: (c) => (c.path.startsWith('/v1/orders') && c.path !== '/v1/orders/draft' ? LOST : null) }),
+      o = await s.it.send(await reviewed(s), []);
+    later(s);
+    const away = { ok: false, reason: 'error', status: 502, message: 'TEST', code: 'edge.upstream_unavailable', sent: false } as const,
+      after = stand({ goings: s.goings, answer: (c) => (c.path === '/v1/orders' ? away : null) });
+    after.one.set({ ok: true, data: { order: null } });
+    expect(await after.it.act('item' in o ? o.item! : '', 'go on')).toMatchObject({
+      ok: true,
+      words: expect.stringContaining('No answer yet'),
+    });
+    expect(orders(after)).toEqual(orders(s));
+    expect(known(after.goings.read())[0]).not.toHaveProperty('never');
+    // Control: one that never went out before says so.
+    const first = stand({ answer: (c) => (c.path === '/v1/orders' ? away : null) });
+    expect(await first.it.send(await reviewed(first), [])).toMatchObject({ result: 'refused', code: 'next.never_arrived' });
+  });
   // Catches: "Not certain yet" for hours. Its page asks every few seconds and hears the same each time, and that answer never counted as a newer one.
   it('says after a while that nobody has it, though every answer is the same', async () => {
     const { read } = await import('../services');

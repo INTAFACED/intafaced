@@ -2,7 +2,7 @@ import { encodeFunctionData, formatUnits, maxUint256, parseAbi, parseUnits, toHe
 import { describe, expect, it } from 'vitest';
 import { EXAMPLES } from '../examples.js';
 import { NETWORK } from '../network.js';
-import type { Step, WalletView } from '../schemas.js';
+import type { PlanView, Step, WalletView } from '../schemas.js';
 import { ACCOUNTS_ABI, TOKEN_ABI } from './abi.js';
 import { knownDesk, placesRepeat, placesStop, wrongIn, type Act } from './check.js';
 import { orderAppData, orderOf, orderUid, planAppData } from './orders.js';
@@ -454,53 +454,86 @@ describe('bringing money home', () => {
   const units = usdc('50');
   const inWallet = balanceCheck(NETWORK.ours.repeatOrder, { token: USDC.address, account: wallet, units: usdc('9400') });
   const check = [balanceCheck(NETWORK.ours.repeatOrder, { token: USDC.address, account, units }), inWallet];
+  const ends = removeCall(ended.id as Hex);
   const home = transferCall(USDC.address, { to: wallet, units });
   const once = homeCall({ epoch: 3n, wallet, account });
   const act: Act = { does: 'bring home' };
 
   // Catches: "bring it back" that sends it somewhere else.
   it('goes to the wallet itself, all that waits, with the orders that ended', () => {
-    expect(wrong([viaAccount([once, ...check, home])], act, view)).toBeNull();
-    expect(wrong([viaAccount([once, ...check, removeCall(ended.id as Hex), home])], act, view)).toBeNull();
+    expect(wrong([viaAccount([once, ...check, ends, home])], act, view)).toBeNull();
     const active = running.plans.find((p) => p.state === 'active' && p.sellToken === USDC.address)!;
     const all: [Call[], 'other' | 'changed'][] = [
-      [[...check, transferCall(USDC.address, { to: NOBODY, units })], 'other'],
-      [[...check, transferCall(USDC.address, { to: wallet, units: units - 1n })], 'changed'],
-      [[...check, transferCall(USDC.address, { to: wallet, units: units + 1n })], 'changed'],
-      [[...check, { ...home, callData: `${home.callData}00` }], 'other'],
+      [[...check, ends, transferCall(USDC.address, { to: NOBODY, units })], 'other'],
+      [[...check, ends, transferCall(USDC.address, { to: wallet, units: units - 1n })], 'changed'],
+      [[...check, ends, transferCall(USDC.address, { to: wallet, units: units + 1n })], 'changed'],
+      [[...check, ends, { ...home, callData: `${home.callData}00` }], 'other'],
       [
         [
           balanceCheck(NETWORK.ours.repeatOrder, { token: USDC.address, account, units: 1n }),
           inWallet,
+          ends,
           transferCall(USDC.address, { to: wallet, units: 1n }),
         ],
         'changed',
       ],
-      [[home], 'other'],
-      [[...check, home, ...check, home], 'other'],
-      [[...check, home, transferCall(WETH.address, { to: NOBODY, units: 1n })], 'other'],
-      [[...check, removeCall(active.id as Hex), home], 'other'],
-      [[...check, approve(USDC.address, NOBODY, units), home], 'other'],
-      [[...check, home, { target: NOBODY, callData: '0x12345678' }], 'other'],
-      [[...check], 'other'],
-      [[check[0]!, home], 'other'],
-      [[check[1]!, home], 'other'],
-      [[check[1]!, check[0]!, home], 'other'],
+      [[ends, home], 'other'],
+      [[...check, ends, home, ...check, ends, home], 'other'],
+      [[...check, ends, home, transferCall(WETH.address, { to: NOBODY, units: 1n })], 'other'],
+      [[...check, ends, removeCall(active.id as Hex), home], 'other'],
+      [[...check, ends, approve(USDC.address, NOBODY, units), home], 'other'],
+      [[...check, ends, home, { target: NOBODY, callData: '0x12345678' }], 'other'],
+      [[...check, ends], 'other'],
+      [[check[0]!, ends, home], 'other'],
+      [[check[1]!, ends, home], 'other'],
+      [[check[1]!, check[0]!, ends, home], 'other'],
     ];
     for (const [i, [calls, how]] of all.entries()) expect(wrong([viaAccount([once, ...calls])], act, view), `${i}`).toBe(how);
-    expect(wrong([viaAccount([once, ...check, home]), viaAccount([once, ...check, home])], act, view)).toBe('other');
+    expect(wrong([viaAccount([once, ...check, ends, home]), viaAccount([once, ...check, ends, home])], act, view)).toBe('other');
     // Without the number that makes it good for one time, or with one of an order.
     const ofAnOrder = revokeCall({ handler: NETWORK.ours.stopOrder, salt: word(1n) }, { epoch: 3n, wallet, account });
-    for (const calls of [[...check, home], [...check, once, home], [ofAnOrder, ...check, home], [once, once, ...check, home], [once]])
+    for (const calls of [
+      [...check, ends, home],
+      [...check, once, ends, home],
+      [ofAnOrder, ...check, ends, home],
+      [once, once, ...check, ends, home],
+      [once],
+    ])
       expect(wrong([viaAccount(calls)], act, view)).toBe('other');
     // Another order still needs some of it. That part stays, and the page has said how much comes.
     const partly = { ...view, balances: view.balances.map((b) => (b.token === USDC.address ? { ...b, free: '20' } : b)) };
     const some = transferCall(USDC.address, { to: wallet, units: usdc('20') });
-    expect(wrong([viaAccount([once, ...check, some])], act, partly)).toBeNull();
-    expect(wrong([viaAccount([once, ...check, home])], act, partly)).toBe('changed');
+    expect(wrong([viaAccount([once, ...check, ends, some])], act, partly)).toBeNull();
+    expect(wrong([viaAccount([once, ...check, ends, home])], act, partly)).toBe('changed');
     // Once the account lets CoW take less than one part, that order can't trade, and the page says so. It ends with the way home.
     const dead = { ...view, balances: view.balances.map((b) => ({ ...b, allowedFromAccount: '0' })) };
-    expect(wrong([viaAccount([once, ...check, removeCall(active.id as Hex), home])], act, dead)).toBeNull();
+    expect(wrong([viaAccount([once, ...check, ends, removeCall(active.id as Hex), home])], act, dead)).toBeNull();
+    expect(wrong([viaAccount([once, ...check, ends, home])], act, dead)).toBe('missing');
+  });
+
+  // Catches: money that goes home without ending the orders it was for, so that one of them wakes when the network takes a block back.
+  it('ends by name the orders that could still wake, and no other', () => {
+    const states: [Partial<PlanView>, boolean][] = [
+      [{ state: 'stopped', settled: false, canStop: false }, true],
+      [{ state: 'stopped', settled: false, canStop: true }, true],
+      [{ state: 'stopped', settled: true, canStop: true }, true],
+      [{ state: 'finished', settled: true, canStop: true }, true],
+      [{ state: 'stopped', settled: true, canStop: false }, false],
+      [{ state: 'finished', settled: false, canStop: false }, false],
+      [{ state: 'settling', settled: false, canStop: true }, false],
+      [{ state: 'active', settled: false, canStop: true }, false],
+    ];
+    for (const [is, has] of states) {
+      const now = { ...view, plans: [...running.plans, { ...ended, ...is }] };
+      expect(wrong([viaAccount([once, ...check, ends, home])], act, now), JSON.stringify(is)).toBe(has ? null : 'other');
+      expect(wrong([viaAccount([once, ...check, home])], act, now), JSON.stringify(is)).toBe(has ? 'missing' : null);
+    }
+    expect(wrong([viaAccount([once, ...check, ends, ends, home])], act, view)).toBe('other');
+    const other = { ...ended, id: word(8n) };
+    const both = { ...view, plans: [...view.plans, other] };
+    expect(wrong([viaAccount([once, ...check, removeCall(other.id), ends, home])], act, both)).toBeNull();
+    expect(wrong([viaAccount([once, ...check, ends, home])], act, both)).toBe('missing');
+    expect(wrong([viaAccount([once, ...check, ends, ends, home])], act, both)).toBe('missing');
   });
 
   it('brings all of it that the page offers', () => {
@@ -510,7 +543,7 @@ describe('bringing money home', () => {
         b.token === WETH.address ? { ...b, account: '1', free: '1', home: 'free' as const } : { ...b, home: 'free' as const },
       ),
     };
-    expect(wrong([viaAccount([once, ...check, home])], act, two)).toBe('missing');
+    expect(wrong([viaAccount([once, ...check, ends, home])], act, two)).toBe('missing');
     const ether = [account, wallet].map((of) =>
       balanceCheck(NETWORK.ours.repeatOrder, {
         token: WETH.address,
@@ -519,7 +552,7 @@ describe('bringing money home', () => {
       }),
     );
     expect(
-      wrong([viaAccount([once, ...check, home, ...ether, transferCall(WETH.address, { to: wallet, units: eth('1') })])], act, two),
+      wrong([viaAccount([once, ...check, ends, home, ...ether, transferCall(WETH.address, { to: wallet, units: eth('1') })])], act, two),
     ).toBeNull();
   });
 

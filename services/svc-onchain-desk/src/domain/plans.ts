@@ -1,4 +1,5 @@
 import type { Step, WalletView } from '@intafaced/onchain-desk-contract';
+import { endsWithHome } from '@intafaced/onchain-desk-contract/signed';
 import { parseUnboundedAmount } from '@intafaced/money-math';
 import { hexOf } from '@intafaced/feature-kit';
 import { getAddress, isAddress, toHex, type Address, type Hex } from 'viem';
@@ -6,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import type { App } from '../app.js';
 import { behind, lower, type Block, type Header } from '../chain/chain.js';
 import { COW, TOKENS, type Token } from '../chain/network.js';
-import { eventsOn, hashesOf, readCursor, wayUp, type Cursor } from '../chain/scanner.js';
+import { eventsOn, readCursor, wayUp, type Cursor } from '../chain/scanner.js';
 import { planAppData } from '../cow/order.js';
 import {
   approve,
@@ -540,7 +541,7 @@ export async function setApprovals(
 /**
  * How much of one token that waits in the account can come home: all but what was fetched for an order that can still trade it. A sale or a
  * cancelling counts once the network can't take it back. An order that its owner stopped counts at once, because the homecoming ends it once more
- * (`notForGood`). A running order whose next part isn't fetched yet needs nothing of it: CoW fetches that from the wallet when it trades.
+ * (`endsWithHome`). A running order whose next part isn't fetched yet needs nothing of it: CoW fetches that from the wallet when it trades.
  */
 function homeOf(
   orders: AccountOrders,
@@ -554,31 +555,13 @@ function homeOf(
 }
 
 /**
- * The orders for one token that were ended in a block which the network can still replace. Then they would run again, on money that has gone
- * home. So the transaction that brings it home ends them once more, and the one never comes without the other.
- */
-async function notForGood(
-  app: App,
-  { account, plans, token }: { account: Address; plans: readonly Plan[]; token: Token },
-): Promise<readonly Plan[]> {
-  const final = (await readCursor(app.sql))?.final ?? 0n;
-  const block = (await hashesOf(app.sql, [final])).get(final);
-  const some = plans.filter((p) => p.sell === token && !p.holds && (p.agreed || !p.parts.every(isOver)));
-  const running = await Promise.all(
-    some.map(
-      (p) =>
-        // When nobody can say, it is ended once more. That costs a little gas and changes nothing.
-        p.agreed || p.block > final || block === undefined || app.chain.planAgreed(account, p.id, block).catch(() => true),
-    ),
-  );
-  return some.filter((_, i) => running[i]);
-}
-
-/**
  * Brings home what waits in the order account and no order needs. The contract checks in the same transaction that the account still holds just as
  * much as when this was drafted, and the wallet too: if an order has fetched its money in the meantime, or traded, nothing moves. The account alone
  * wouldn't tell, once one order traded what waited and another fetched as much. And each draft counts once (`homeCall`): after another one brought
  * money home, the same amount can be the money of an order.
+ *
+ * An order that was ended in a block which the network can still replace would run again then, on money that has gone home. So it is ended once more in
+ * the same transaction, and the one never comes without the other. The page demands just these, by the same rule.
  */
 export async function withdraw(
   app: App,
@@ -608,7 +591,12 @@ export async function withdraw(
     throw new Refusal('onchain_desk.nothing_waiting', 'Nothing waits in your order account.');
   }
   const check = app.settings.repeat?.address;
-  const again = await Promise.all(coming.map(({ token }) => notForGood(app, { account, plans: orders.plans, token })));
+  const again = await Promise.all(
+    coming.map(async ({ token }) => {
+      const allowed = await app.chain.allowance(token.address, { owner: account, spender: COW.vaultRelayer.address }, head.hash);
+      return orders.plans.filter((p) => p.sell === token && endsWithHome(planView(p, null), allowed));
+    }),
+  );
   const inWallet = await Promise.all(coming.map(({ token }) => app.chain.balance(token.address, wallet, head.hash)));
   const { epoch } = await app.chain.schedule(homeId(wallet, account), head.hash);
   const moves = coming.flatMap(({ token, units, free }, i) => [

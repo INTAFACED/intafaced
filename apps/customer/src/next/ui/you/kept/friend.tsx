@@ -13,6 +13,7 @@ export function Friend({ id, phone }: { id: string | undefined; phone: boolean }
   const part = usePlug().protected,
     request = requestOf(id),
     asked = useKnown(request ? part?.asked(request) : undefined) ?? null,
+    known = useKnown(part?.helps)?.find((one) => one.who.address.toLowerCase() === request?.account.toLowerCase())?.who.name,
     [heard, hear] = useState(false),
     [busy, setBusy] = useState(false),
     [said, say] = useState<ProtectedOutcome | null>(null);
@@ -39,7 +40,7 @@ export function Friend({ id, phone }: { id: string | undefined; phone: boolean }
       </p>
       <dl className="k-what">
         <dt>The account</dt>
-        <dd>{short(request.account)}</dd>
+        <dd>{known ? `${known}, ${short(request.account)}` : short(request.account)}</dd>
         <dt>Signed so far</dt>
         <dd>
           {asked.signed.length} of {asked.need}

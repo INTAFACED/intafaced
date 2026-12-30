@@ -34,6 +34,8 @@ export function long(seconds: number): string {
 }
 /** The network's fee, for somebody to read: two digits that count, and never less than it can be. */
 export const atMost = (fee: Dec): Dec => round(fee, (/^0\.(0*)/.exec(fee)?.[1]?.length ?? 0) + 2, 'ceil');
+/** The same for what somebody has: never more than it is. */
+export const atLeast = (has: Dec): Dec => round(has, (/^0\.(0*)/.exec(has)?.[1]?.length ?? 0) + 2, 'floor');
 /** The limit of the coin that is a dollar, whatever was used of it today. Without one, what can still be taken. */
 export const limitOf = (account: Account, { dollar }: Offer): Dec | null =>
   account.coins.find((one) => one.asset === dollar)?.aDay ?? account.canTake;
@@ -100,8 +102,12 @@ export function endsOf({ friends, need, overrule }: Choice, waits: Offer['waits'
 const link = (what: string, of = ''): string =>
   `${location.origin}/uc/account?${new URLSearchParams({ kept: what, ...(of ? { of } : {}) }).toString()}`;
 /** What a phone opens after its camera saw the code. It holds what they chose, and nothing that has to stay with them. */
-export const linkOf = (what: 'protect' | 'key lost' | 'key taken', of?: Choice): string =>
-  link(what, of ? `${of.dollarsADay}-${of.friends}` : '');
+export const linkOf = (what: 'protect', of: Choice): string => link(what, `${of.dollarsADay}-${of.friends}`);
+/** On a bad day the new phone may not know which account it is, so the link says it. */
+export const linkBad = (what: 'key lost' | 'key taken', account = ''): string => link(what, account);
+/** For the friends and the heir, once it is set up: they see that it is the right wallet, and keep the address for the person's bad day. */
+export const linkHelp = (account: string): string => link('helped', account);
+export const addressIn = (id: string | undefined): string | null => (/^0x[0-9a-fA-F]{40}$/.test(id ?? '') ? id! : null);
 /** What they chose on the Mac, for the phone. Anything else than what we offer is what we propose. */
 export function choiceOf(id: string | undefined, first: Choice, daily: readonly Dec[], many: readonly number[]): Choice {
   const [dollarsADay = '', friends = ''] = (id ?? '').split('-'),

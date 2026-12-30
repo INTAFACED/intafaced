@@ -405,7 +405,19 @@ function ofPlan(steps: readonly Step[], act: Extract<Act, { does: 'plan' }>, { w
   return grows(allows.units, is.account, act) ? null : 'changed';
 }
 
-/** Of each coin all that waits and no running order needs, to the wallet itself, with the orders for it that ended or can't trade any more. */
+/**
+ * Whether bringing a coin home has to end this order for it too. The account lets CoW take less than one part of it, so it can't trade, but would once
+ * more may be taken. Or it was stopped or is over, and the account still agrees to it or the network can still take that back. One that traded and
+ * isn't in a final block keeps its money instead. `allowed`: what CoW may take of that coin out of the order account.
+ */
+export function endsWithHome(p: Pick<PlanView, 'state' | 'settled' | 'canStop' | 'sellToken' | 'sellPerPart'>, allowed: bigint): boolean {
+  if (p.state === 'settling') return false;
+  if (p.state !== 'active') return p.canStop || (p.state === 'stopped' && !p.settled);
+  const coin = tokenAt(p.sellToken);
+  return coin !== undefined && allowed < parseUnits(p.sellPerPart, coin.decimals);
+}
+
+/** Of each coin all that waits and no running order needs, to the wallet itself, and by name every order for it that has to end with that, no other. */
 function ofHome(steps: readonly Step[], { wallet, view }: Asked): Wrong | null {
   const account = view.account;
   const [step] = steps.length === 1 ? steps : [];
@@ -413,12 +425,6 @@ function ofHome(steps: readonly Step[], { wallet, view }: Asked): Wrong | null {
   if (once === undefined || !same(once.target, poller)) return 'other';
   const { functionName: counts, args: counted } = decodeFunctionData({ abi: POLLER_ABI, data: once.callData });
   if (counts !== 'revokeFromShed' || !exact(once, homeCall({ epoch: counted[4], wallet, account }))) return 'other';
-  // It ended, or the account lets CoW take less than one part of it, so it can't trade and the page says so.
-  const over = (token: string) => {
-    const [is, coin] = [figuresOf(view, token), tokenAt(token)];
-    const dead = (part: string) => is !== null && coin !== undefined && is.account.allowed < parseUnits(part, coin.decimals);
-    return view.plans.filter((p) => same(p.sellToken, token) && (p.state !== 'active' || dead(p.sellPerPart)));
-  };
   const home = new Set<string>();
   /** The amounts that have to be there still, in the order account and in the wallet: whatever an order fetched meanwhile has left the wallet. */
   const checked: { token: Address; of: Address; units: bigint }[] = [];
@@ -442,8 +448,14 @@ function ofHome(steps: readonly Step[], { wallet, view }: Asked): Wrong | null {
     if (checked.length !== 2 || checked.some((c) => !same(c.token, token)) || home.has(token)) return 'other';
     const { functionName, args } = decodeFunctionData({ abi: TOKEN_ABI, data: call.callData });
     if (functionName !== 'transfer' || !exact(call, transferCall(token, { to: wallet, units: args[1] }))) return 'other';
-    if (!ended.every((c) => over(token).some((p) => exact(c, removeCall(hexOf(p.id)))))) return 'other';
-    if (checked[0]?.units !== is?.waits || checked[1]?.units !== is?.holds || args[1] !== is?.free) return 'changed';
+    if (is === null) return 'changed';
+    const ends = view.plans
+      .filter((p) => same(p.sellToken, token) && endsWithHome(p, is.account.allowed))
+      .map((p) => removeCall(hexOf(p.id)));
+    if (!ended.every((c) => ends.some((e) => exact(c, e)))) return 'other';
+    if (ended.length > ends.length) return 'other';
+    if (!ends.every((e) => ended.some((c) => exact(c, e)))) return 'missing';
+    if (checked[0]?.units !== is.waits || checked[1]?.units !== is.holds || args[1] !== is.free) return 'changed';
     home.add(token);
     ended.length = 0;
     checked.length = 0;

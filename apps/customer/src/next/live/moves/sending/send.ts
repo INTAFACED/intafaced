@@ -1286,7 +1286,8 @@ export function createSending(deps: SendingDeps) {
     // from here on it may be out
     kept.change(one.id, { is: 'going', sentAt: now(), why: null });
     handed.add(one.id);
-    return askFor(kept, kept.of(one.id)!);
+    // it was asked for before and only had to hear once more who asks: what stops this try says nothing about that
+    return askFor(kept, kept.of(one.id)!, one.sentAt !== null);
   }
   /** Asks Spending for a payment, for the first time or once more: under the same id and signature it is always the same one. `asked`: it is on its list already. */
   async function askFor(kept: Book, one: Entry, asked = false): Promise<Refusal | null> {

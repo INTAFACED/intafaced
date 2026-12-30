@@ -46,6 +46,8 @@ export type ApiResult<T> =
       offers?: TextOffer[];
       /** Roughly how much longer what was asked for takes, when it is on its way. */
       waitSeconds?: number;
+      /** The door in front of the services turned this try of a write away. That says nothing about an earlier one: `uncertain` beside it means that one is still without an answer. */
+      sent?: false;
     };
 
 export type DeviceAuthorisation = z.infer<typeof deviceAuthorisationSchema>;
@@ -72,6 +74,9 @@ export type RestOptions = RequestOptions & {
 export const NOT_SENT = 'edge.not_sent';
 /** This call went nowhere. It says nothing about an earlier one for the same thing. */
 export const wentNowhere = (result: ApiResult<unknown>): boolean => !result.ok && result.code === NOT_SENT;
+/** What the door says of a try that it never passed on. A service that says `sent: false` itself has looked at what it was asked, so that one is an answer. */
+const turnedAway = (status: number, code: string | undefined, sent: false | undefined): boolean =>
+  code === NOT_SENT || code === 'edge.rate_limited' || (status >= 500 && sent === false && !!code?.startsWith('edge.'));
 /** The writes of this page that nobody answered, by their exact words. What signs somebody in isn't kept. */
 const unanswered = new Set<string>();
 
@@ -148,9 +153,10 @@ export function createApiClient(
     const result = await ask(url, method, schema, input, ...rest);
     if (method === 'GET' || url.startsWith('/api/identity/')) return result;
     const words = `${method} ${url} ${JSON.stringify(input)}`;
-    if (wentNowhere(result)) return unanswered.has(words) ? authoredRefusal('uncertain', { key: 'gatewayUncertain' }) : result;
+    if (!result.ok && result.sent === false)
+      return unanswered.has(words) ? { ...authoredRefusal('uncertain', { key: 'gatewayUncertain' }), sent: false } : result;
     if (!result.ok && result.reason === 'uncertain') unanswered.add(words);
-    else if (result.ok || result.reason !== 'aborted') unanswered.delete(words);
+    else if (result.ok || (result.reason !== 'aborted' && result.reason !== 'unauthorized')) unanswered.delete(words);
     return result;
   };
   async function ask<T>(
@@ -294,6 +300,7 @@ export function createApiClient(
                 )
               : { ok: false as const, reason, message, status: response.status }),
           ...(code ? { code } : {}),
+          ...(method !== 'GET' && turnedAway(response.status, code, data?.sent) ? { sent: false as const } : {}),
           ...(requestId ? { requestId } : {}),
           ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
           ...(code === 'auth.account_frozen' && error?.data?.accountState ? { accountState: error.data.accountState } : {}),
