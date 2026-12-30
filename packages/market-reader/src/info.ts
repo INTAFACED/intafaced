@@ -15,6 +15,7 @@ const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = {
   owed: 1_000,
   replay: 880,
   follow: 880,
+  ahead: 560,
   later: 400,
 };
 /**
@@ -24,7 +25,8 @@ const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = {
 const REPLAY_WEIGHT = 720;
 /**
  * Months of a trader's past take 500 to 2,000. Whoever asks for them is told that it takes some minutes, and has the answer at once the next time.
- * They have the ceiling of the replay lookups, which read forty markets ahead for some minutes after every start: below it nobody's months would begin.
+ * What is looked up ahead (`ahead`) stops at 560, so that all of this share is always left above it. On 30 Dec 2026 it went before them as if somebody
+ * waited for it: 2,600 after every start, and for four to five minutes nobody's months moved.
  */
 const FOLLOW_WEIGHT = 300;
 /** While nobody has opened a chart or an account for two minutes. All turns together still stop at `MOST_WEIGHT.follow` for them. */
@@ -66,7 +68,7 @@ const BESIDE_WEIGHT = 560;
 const BESIDE_PAST_WEIGHT = 120;
 /** A chart that nobody asked for again in this time has been passed by: it is not read any more. */
 const WANTED_MS = 15_000;
-const TURNS: readonly ReadTurn[] = ['first', 'person', 'past', 'owed', 'replay', 'follow', 'later'];
+const TURNS: readonly ReadTurn[] = ['first', 'person', 'past', 'owed', 'replay', 'follow', 'ahead', 'later'];
 
 /** External: the exchange answers at most this many rows to one read. */
 export const CANDLES_PER_READ = 5_000;
@@ -124,6 +126,7 @@ const nothingYet = (): Record<ReadTurn, Went> => ({
   owed: nothing(),
   replay: nothing(),
   follow: nothing(),
+  ahead: nothing(),
   later: nothing(),
 });
 
@@ -166,13 +169,15 @@ export class InfoLine {
    * all of them (`first`): it counts, and never waits for the past of somebody else's. Replay lookups (`replay`) stay strictly behind live traffic
    * on their own small budget and never jump ahead or borrow from `beside`.
    *
+   * A lookup nobody asked for yet (`ahead`) comes after both, and doesn't count as somebody's account.
+   *
    * What an answer costs is known only once it is there. A trader's months (`follow`) take the most it can be, and give back what it wasn't.
    */
   async room(weight: number, turn: ReadTurn, signal?: AbortSignal): Promise<((unused: number) => void) | undefined> {
     if (signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
     const askedMs = this.clock();
     if (turn === 'replay' || turn === 'person') this.accountMs = askedMs;
-    if (turn === 'replay' || turn === 'follow') {
+    if (turn === 'replay' || turn === 'follow' || turn === 'ahead') {
       const asked = this.queue({ request: null, weight, askedMs, signal }, turn);
       await asked.answer;
       return (unused) => asked.giveBack(unused);
@@ -279,14 +284,17 @@ export class InfoLine {
     const now = this.clock();
     const held = Math.max(0, this.heldUntilMs - now);
     if (this.unpaced) return held;
-    const lineWait = Math.max(
-      held,
-      this.budget.waitMs(weight, turn === 'later' ? this.mostLater(now) : turn === 'follow' ? this.mostFollow(now) : MOST_WEIGHT[turn]),
-    );
+    const lineWait = Math.max(held, this.budget.waitMs(weight, this.mostNow(turn, now)));
     if (turn === 'owed') return Math.max(lineWait, this.owedBudget.waitMs(weight, OWED_WEIGHT));
     if (turn === 'replay') return Math.max(lineWait, this.replayBudget.waitMs(weight, REPLAY_WEIGHT));
     if (turn === 'follow') return Math.max(lineWait, this.followBudget.waitMs(weight, this.shareOfFollow(now)));
     return turn === 'person' && this.shouldPacePerson(weight) ? Math.max(lineWait, this.nextPacedMs - now) : lineWait;
+  }
+
+  private mostNow(turn: ReadTurn, now: number): number {
+    if (turn === 'later') return this.mostLater(now);
+    if (turn === 'follow') return this.mostFollow(now);
+    return turn === 'ahead' && now - this.accountMs < ACCOUNT_LEFT_MS ? LATER_BESIDE_ACCOUNT : MOST_WEIGHT[turn];
   }
 
   private mostLater(now: number): number {
@@ -311,7 +319,7 @@ export class InfoLine {
   /** The best of each turn, the first turn first. */
   private next(): Waiting[] {
     const before = (a: Waiting, b: Waiting): boolean =>
-      a.turn === 'later' || a.turn === 'past' || a.turn === 'owed' || a.turn === 'replay' || a.turn === 'follow'
+      a.turn === 'later' || a.turn === 'past' || a.turn === 'owed' || a.turn === 'replay' || a.turn === 'follow' || a.turn === 'ahead'
         ? a.wantedMs < b.wantedMs
         : a.wantedMs > b.wantedMs;
     const best = new Map<ReadTurn, Waiting>();
@@ -380,6 +388,7 @@ export class InfoLine {
       replay: this.replayBudget,
       follow: this.followBudget,
       owed: this.owedBudget,
+      ahead: null,
       later: null,
     };
     const beside = own[one.turn] === undefined ? this.liveBudget : own[one.turn];

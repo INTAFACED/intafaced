@@ -2,7 +2,7 @@ import { compare, parseAmount } from '@intafaced/ledger-client/money';
 import { DAY_MS, growBars, joinBars, openOfBars } from './bars.js';
 import { intervalMsOf } from './door.js';
 import { CANDLES_PER_READ } from './info.js';
-import { MarketReaderError, type KeptCandles, type KeptChart, type ReadTurn, type RealCandle, type RealTrade } from './types.js';
+import { isLookup, MarketReaderError, type KeptCandles, type KeptChart, type ReadTurn, type RealCandle, type RealTrade } from './types.js';
 
 const MINUTE_MS = 60_000;
 /** External: the exchange has no candle older than this many bars. */
@@ -16,6 +16,8 @@ const MONEY_WAITS_MS = 15_000;
 const OWED_WAITS_MS = 120_000;
 /** Replay lookups run on their own low-priority budget (60s window rollover) and cancel cooperatively via signal instead of cutting off early. */
 const REPLAY_WAITS_MS = 75_000;
+/** Nobody waits for it, and it lets everybody go first. */
+const AHEAD_WAITS_MS = 300_000;
 /**
  * What a lookup read of the past stays in memory, so the next one asks only for what came since. It is read whole again after a day. Only what the
  * exchange itself answered is kept here: our own chart of a quiet market ends with its last trade, and a lookup would leave out the ten minutes after it.
@@ -281,7 +283,12 @@ export class Candles {
 
   /** Oldest first. */
   rows(ask: CandleAsk): Promise<readonly RealCandle[]> {
-    const waits: Partial<Record<ReadTurn, number>> = { first: MONEY_WAITS_MS, owed: OWED_WAITS_MS, replay: REPLAY_WAITS_MS };
+    const waits: Partial<Record<ReadTurn, number>> = {
+      first: MONEY_WAITS_MS,
+      owed: OWED_WAITS_MS,
+      replay: REPLAY_WAITS_MS,
+      ahead: AHEAD_WAITS_MS,
+    };
     const budgetMs = waits[ask.turn] ?? PERSON_WAITS_MS;
     return this.until(ask, this.clock() + budgetMs);
   }
@@ -299,7 +306,7 @@ export class Candles {
     const { chart, job, endMs } = this.heldFor(market, ask);
     const isList = patienceMs > 0 && goodForMs > 0;
     if (!chart) {
-      if (ask.turn === 'replay') throw new MarketReaderError('busy', 'this chart is on its way', this.source.waitMs());
+      if (isLookup(ask.turn)) throw new MarketReaderError('busy', 'this chart is on its way', this.source.waitMs());
       const whole = this.rows(ask);
       if (isList) await this.inTime(market, ask, { whole, patienceMs });
       return { rows: await whole, wholeToMs: endMs };
@@ -313,7 +320,7 @@ export class Candles {
       if (!isList || !(await this.isTooLate(job, patienceMs))) return later;
       later.catch(() => {});
     }
-    if (ask.turn !== 'later' && ask.turn !== 'replay') chart.usedMs = chart.lookedMs = this.clock();
+    if (ask.turn !== 'later' && !isLookup(ask.turn)) chart.usedMs = chart.lookedMs = this.clock();
     job?.want(goodEnough ? 'later' : ask.turn);
     return { rows: between(chart.rows, ask.startMs, endMs), wholeToMs };
   }
@@ -564,7 +571,7 @@ export class Candles {
   }
 
   private async until(ask: CandleAsk, giveUpMs: number): Promise<readonly RealCandle[]> {
-    if (ask.turn === 'replay') return this.replaySlice(ask, giveUpMs);
+    if (isLookup(ask.turn)) return this.replaySlice(ask, giveUpMs);
     const market = this.market(ask.coin);
     const { startMs } = ask;
     for (;;) {
@@ -859,7 +866,7 @@ export class Candles {
       try {
         // Whoever asks says first whose turn it is.
         await Promise.resolve();
-        if (!pinnedByLive && turn === 'replay' && replayWaiters === 0) {
+        if (!pinnedByLive && isLookup(turn) && replayWaiters === 0) {
           throw new MarketReaderError('aborted', 'the read was cancelled');
         }
         await run(read);
@@ -874,13 +881,13 @@ export class Candles {
     const done = work();
     done.catch(() => {});
     const want = (again: ReadTurn) => {
-      if (again !== 'replay') pinnedByLive = true;
+      if (!isLookup(again)) pinnedByLive = true;
       if (asked) asked.want(again);
       // `later` never takes back that somebody waits for it
       else if (again !== 'later') turn = again;
     };
     const attach = (waiterTurn: ReadTurn, signal?: AbortSignal): (() => void) => {
-      if (waiterTurn !== 'replay') {
+      if (!isLookup(waiterTurn)) {
         pinnedByLive = true;
         return () => {};
       }

@@ -54,6 +54,8 @@ async function unseen(work: () => Promise<unknown>): Promise<void> {
   await w.chain.client.mine({ blocks: 25 });
   await w.until('the service to count past it', async () => BigInt((await w.ok('GET', '/v1/desk')).countedTo) >= upTo);
   leavesOut = false;
+  // It asks for them again within a minute, and nobody waits for that here.
+  await w.sql`UPDATE doubtful_blocks SET next_ask_at = now()`;
 }
 const waiting = async (c: Customer, validForSeconds: number) => {
   w.cow.solving = false;

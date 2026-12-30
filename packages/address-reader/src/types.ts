@@ -242,7 +242,7 @@ export interface Allowance {
    * It may answer with a way to give back what wasn't needed. */
   room(
     weight: number,
-    turn: 'first' | 'person' | 'past' | 'replay' | 'follow',
+    turn: 'first' | 'person' | 'past' | 'replay' | 'follow' | 'ahead',
     signal?: AbortSignal,
   ): Promise<((unused: number) => void) | undefined | void>;
   /** The exchange said that it was asked too often. */
