@@ -11,6 +11,7 @@ import {
   startTransition,
   useContext,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -31,6 +32,7 @@ import { madeOf, useBox } from '../chart';
 import { type Box, kinds, type Link } from './desks';
 import { KINDS, marks, sends } from './kinds';
 import { type Group, groups, type Id, ids, type Rect, stand } from './layout';
+import { place } from './place';
 import { Hand } from './hand';
 import { roomOf, sharpOf } from '../../../base/size';
 import { boxOf, type Now, Store } from './store';
@@ -43,6 +45,7 @@ import './narrow.css';
 import { DeskSeat, DeskSize } from '../../../base/desk-entry';
 import { keys } from '../../../base/keys';
 import { nextFrame } from '../../../base/windows';
+import { whenLaidOut } from '../../../base/rest';
 import { useAskAtHand } from '../../../base/ask-ahead';
 
 function MarketBar({ market }: { market: string }) {
@@ -696,6 +699,19 @@ export function Desk() {
     }
     return el;
   };
+  // A desk that is built behind Home has no layout effects yet, so its boxes stood empty and all they hold was laid out on the first way there.
+  useInsertionEffect(() =>
+    whenLaidOut((room) => {
+      if (ref.current || !w) return;
+      const slots = new Map([...room.querySelectorAll<HTMLElement>('.boxes > .box')].map((el) => [el.dataset.box, el]));
+      for (const g of all)
+        for (const id of g.tabs) {
+          const slot = slots.get(id);
+          slot?.append(host(id));
+          if (slot && g.on === id) place(slot, rects.groups.get(g.g)!);
+        }
+    }),
+  );
   // Only a change of the desk glides. A window that changes its size doesn't.
   const stood = area.w + 'x' + area.h,
     gliding = settled.current === stood;

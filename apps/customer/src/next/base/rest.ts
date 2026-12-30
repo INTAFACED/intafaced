@@ -100,13 +100,23 @@ export function restHidden(): void {
     resting.set(room, again);
   }
 }
+const ahead = new Set<(room: HTMLElement) => void>();
+/** Whoever puts something of a room in its place by hand, once it stands, does so here for one that is only laid out. Returns what ends it. */
+export function whenLaidOut(f: (room: HTMLElement) => void): () => void {
+  ahead.add(f);
+  return () => void ahead.delete(f);
+}
 /**
  * A room that was built behind the other one and has never stood: it is styled and laid out once, as large as it will be, and rests. Otherwise the first way
  * there pays for all of that. It takes the page 30 to 100 ms at a stroke, so call it when nobody needs the page.
  */
 export function layOutHidden(size: number): void {
   if (!able()) return;
-  for (const room of roomsHere()) if (isHidden(room) && !resting.has(room)) for (const el of sized(room)) keepSize(el, size);
+  for (const room of roomsHere()) {
+    if (!isHidden(room) || resting.has(room)) continue;
+    for (const f of ahead) f(room);
+    for (const el of sized(room)) keepSize(el, size);
+  }
   restHidden();
   // Asking where one of its parts is makes the browser find out for all of them. What it finds, it keeps.
   for (const room of resting.keys()) for (const el of sized(room)) el.firstElementChild?.getBoundingClientRect();
