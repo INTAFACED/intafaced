@@ -1,4 +1,7 @@
+await page.getByRole('button',{name:/Nothing is protected yet/}).click(); await page.waitForTimeout(4000);
 const txt = (await page.locator('body').innerText()).replace(/\s+/g,' ');
-const i = txt.indexOf('Your account'); 
-print(txt.match(/.{0,150}protected.{0,150}/gi));
-await t.snap('l-account-empty2');
+print(page.url()); print(txt.match(/(Nothing is protected yet|is protected|can’t be read).{0,700}/)?.[0]);
+await t.snap('l-kept-empty');
+const ph = await home('phone'); const p = ph.page;
+await p.getByRole('button',{name:'Your account'}).first().click(); await p.waitForTimeout(5000);
+print((await p.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,100}protected.{0,120}/gi));
