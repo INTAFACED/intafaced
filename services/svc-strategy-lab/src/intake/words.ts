@@ -406,7 +406,10 @@ class Parser {
         const next = afterRun(this.r.at);
         return isEnd(next) || [...STARTS, 'it', 'with', 'stop'].includes(at(next));
       });
-    const isNext = (i: number): boolean => !isNot && (isJoint(i) ? isRule(i + 1) : NEW_PART.includes(at(i)) && isOrder(i));
+    // "Everyone is short", "whales are buying": where others stand is no order.
+    const isState = (i: number): boolean =>
+      i > from && /^(is|are|was|were|be|been|being|s|still|already|all|net|heavily|mostly)$/.test(at(i - 1));
+    const isNext = (i: number): boolean => !isNot && (isJoint(i) ? isRule(i + 1) : NEW_PART.includes(at(i)) && !isState(i) && isOrder(i));
     let to = isEnd(from) ? from : Math.max(from + 1, afterRun(from));
     while (!isEnd(to) && to - from < MOST_QUOTED && !isSetting(to) && !isNext(to)) to += 1;
     while (to > from + 1 && /^(and|or|but|then|with|on|at|in|for|of|a|an|the|my|use|using|when|if|while)$/.test(at(to - 1))) to -= 1;

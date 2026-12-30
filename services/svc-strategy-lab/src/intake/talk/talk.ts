@@ -8,7 +8,7 @@ import type { CoinNames } from '../coins.js';
 import { spelled } from '../spelling.js';
 import { asWritten, plainText } from './plain-text.js';
 import { Doubt, Phrases, Unclear, share, type Asking, type Cond, type Value } from './phrases.js';
-import { FILLER, SIGNIFICANT } from './harmless.js';
+import { FILLER, SIGNIFICANT, claims, speaksOfOthers } from './harmless.js';
 
 /**
  * Reads an idea the way people talk about one: the coin, the candles, the stop and the size wherever they stand, and around them who buys and
@@ -32,6 +32,8 @@ interface Act {
   /** Said with "sell", which speaks of what was bought. */
   readonly sells?: boolean;
 }
+const remarkOf = (words: string): string => `Taken as a remark that changes nothing: "${asWritten(words.replace(/coin_/g, ''))}".`;
+const UNKNOWN = 'the lab does not know these words here';
 type Item =
   | Act
   | { readonly is: 'cond'; readonly cond: Cond; readonly when: boolean; readonly only: boolean; readonly end: number }
@@ -106,13 +108,15 @@ class Talk extends Phrases {
         this.act() ||
         this.rule() ||
         this.bareFrame() ||
-        this.declared() ||
+        // "... and it is low" names no line.
+        (!(this.small.to === this.at && this.sees('is')) && this.declared()) ||
+        this.claim() ||
         this.filler() ||
         this.remark() ||
         this.story()
       )
         continue;
-      this.fail(this.why ?? 'the lab does not know these words here');
+      this.fail(this.why ?? UNKNOWN);
     }
   }
   private why: string | null = null;
@@ -127,6 +131,10 @@ class Talk extends Phrases {
   }
   protected override get behindOrder(): boolean {
     return this.lastItem?.is === 'act';
+  }
+  /** What came last in this sentence, whatever comma or "then" stands behind it. */
+  private get itemBefore(): Item | undefined {
+    return this.items.findLast((i) => i.is !== 'then' && !(i.is === 'mark' && !i.strong));
   }
   private get lastItem(): Item | undefined {
     return this.items.at(-1);
@@ -798,6 +806,10 @@ class Talk extends Phrases {
       return act !== null && act.conds.length === 0 && /\d candle/.test(this.s.slice(from, this.at)) ? null : act;
     });
     if (did === null) return false;
+    // "RSI below 30 and the trend is bullish" is one more condition, and no second order.
+    const [, joint, bullish] = /^(and |but )?(.*\bbullish)\b/.exec(this.s.slice(from, this.at)) ?? [];
+    const isMore = this.lastAct?.enter === true || (joint !== undefined && this.itemBefore?.is === 'cond');
+    if (bullish !== undefined && did.enter && isMore) throw new Unclear(asWritten(bullish), UNKNOWN);
     this.coinsSince(from);
     this.items.push({ ...did, at: from });
     return true;
@@ -974,9 +986,22 @@ class Talk extends Phrases {
     if (got === null) return false;
     this.linked(from, got.cond);
     this.coinsSince(from);
+    this.saidBefore(from, got.when);
     this.items.push(got);
     return true;
   }
+  /** "There is momentum and the RSI is below 30": small talk that is joined to the condition from the front. */
+  private saidBefore(from: number, isWhen: boolean): void {
+    const { small } = this;
+    const isFirst = this.lastItem === undefined || (this.lastItem.is === 'mark' && this.lastItem.strong);
+    if (isWhen || !isFirst || small.to !== from || !/(?:^|[.|;?!] )$/.test(this.s.slice(0, small.from))) return;
+    const before = this.s.slice(small.from, from);
+    const isJoined = /^(?:and|or|but|with|plus) /.test(this.s.slice(from));
+    const words = isJoined ? before.trim() : (/^(.*) (?:and|or|but|with|plus) (?:(?:the|a|an) )?$/.exec(before)?.[1] ?? '');
+    if (claims(words)) throw new Unclear(asWritten(words), UNKNOWN);
+  }
+  /** The last run of words that change nothing. */
+  private small = { from: 0, to: -1 };
   /** An "or" between two rules that were not read together would be lost here, and an "and" between two ways out. */
   private linked(from: number, cond: Cond): void {
     const { lastItem, lastAct } = this;
@@ -1091,12 +1116,40 @@ class Talk extends Phrases {
 
   // ---- what changes nothing ----
 
+  /**
+   * "... and everyone is long": small talk that is joined to a condition is meant as one, so it is refused by name. Behind a comma, or behind
+   * a stop, it is named and left.
+   */
+  private claim(): boolean {
+    const isMark = this.lastItem?.is === 'mark' || this.lastItem?.is === 'then';
+    const before = this.itemBefore;
+    if (before?.is !== 'cond') return false;
+    const [lead = '', joint] = /^(?:(and|or|but|with|plus) )?/.exec(this.rest) ?? [];
+    if (joint === undefined && !isMark) return false;
+    const [words = ''] = /^.*?(?= (?:[.,;:|?!()]|and|or|but|then) )/.exec(this.rest.slice(lead.length)) ?? [];
+    const from = this.at;
+    this.at += lead.length;
+    const end = this.at + words.length + 1;
+    while (this.at < end && this.has(FILLER));
+    const left = this.s.slice(this.at, end).trim();
+    this.at = from;
+    if (!claims(words) || !(left === '' || speaksOfOthers(words))) return false;
+    const isBehindRule = !/\d|\bstop\b/.test(this.s.slice(before.end, from));
+    if (speaksOfOthers(words) || (joint !== undefined && isBehindRule)) throw new Unclear(asWritten(words), UNKNOWN);
+    this.at += lead.length;
+    this.aside(words);
+    return true;
+  }
+
   private filler(): boolean {
     // "So I don't get wiped out" goes as a whole, before its "so I" is taken for nothing.
     if (this.sees('so (?:that )?(?:i|we|it|you) (?:dont|do not|wont|cant|doesnt)') && this.remark()) return true;
     // A remark in brackets goes as a whole, before its first bracket is taken for nothing.
     if (this.withStories && this.rest.startsWith('( ') && this.story()) return true;
-    return this.has(FILLER);
+    const from = this.at;
+    if (!this.has(FILLER)) return false;
+    this.small = { from: this.small.to === from ? this.small.from : from, to: this.at };
+    return true;
   }
   /** A whole sentence, or what stands behind a "because", without anything in it that could be a rule. It is named and left. */
   /** Where an idea comes from, told before it. Only tried where the text cannot be read otherwise, and named in the notes. */
@@ -1136,7 +1189,7 @@ class Talk extends Phrases {
     return true;
   }
   private aside(words: string): void {
-    this.note(`Taken as a remark that changes nothing: "${asWritten(words.replace(/coin_/g, ''))}".`);
+    this.note(remarkOf(words));
     this.at += words.length + 1;
   }
   /** "Opening range breakout: buy when ...": the name of an idea, which is said behind it. */
@@ -1179,7 +1232,7 @@ class Talk extends Phrases {
       return false;
     if (this.found !== null) this.coins.set(this.found, this.found);
     this.found = null;
-    this.note(`Taken as a remark that changes nothing: "${asWritten(clause.replace(/coin_/g, ''))}".`);
+    this.note(remarkOf(clause));
     this.at += clause.length + 1;
     return true;
   }
@@ -2121,8 +2174,8 @@ function readOnce(
     },
   );
   const heard = `${withCoins(plain, names, notes)} | `;
-  const s = isGist === false ? heard : gistOf(heard, isGist !== true);
-  if (s === null) throw new Unclear('', 'the lab does not know these words here');
+  const s = isGist === false ? heard : gistOf(heard, isGist !== true, (words) => notes.push(remarkOf(words)));
+  if (s === null) throw new Unclear('', UNKNOWN);
   // "Buy people when ...": a coin that is also an ordinary word, and nothing else that could be the coin.
   if (given.coin === undefined && !s.includes('coin_'))
     for (const [, word = ''] of heard.matchAll(/(?<=^| )(?:buy|buying|long|short|shorting|sell|trade) (\S+)/g)) {

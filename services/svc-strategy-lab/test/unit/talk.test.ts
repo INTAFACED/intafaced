@@ -491,6 +491,54 @@ describe('what was not said is filled in openly, or asked for', () => {
     });
     expect(() => words('yo i wanna buy sol whenever it dumps 5% in a day, stop 4%', { stopPercent: '3' })).toThrow(Refusal);
   });
+  // #20713: small talk where a condition stands was left out without a word, and somebody would think it was tested.
+  it.each([
+    ['Buy SOL when the RSI is below 30 and everyone is long, stop 4%', 'everyone is long'],
+    ['Buy SOL when the RSI is below 30 and it feels right to me, stop 4%', 'it feels right to me'],
+    ['Buy SOL when the RSI is below 30 or everyone is long, stop 4%', 'everyone is long'],
+    ['Buy SOL when the RSI is below 30 while everyone is long, stop 4%', 'everyone is long'],
+    ['Buy SOL when the RSI is below 30, everyone is long, stop 4%', 'everyone is long'],
+    ['Buy SOL when the RSI is below 30 and everyone is short, stop 4%', 'everyone is short'],
+    ['Buy SOL when everyone is long and the RSI is below 30, stop 4%', 'everyone is long'],
+    ['There is momentum and the RSI is below 30, then buy SOL, stop 4%', 'There is momentum'],
+    ['Buy SOL when the RSI is below 30 with momentum, stop 4%', 'momentum'],
+    ['Buy SOL when the RSI is below 30 and the futures are popular, stop 4%', 'the futures are popular'],
+    ['Buy SOL when the RSI is below 30 and the trend is bullish, stop 4%', 'the trend is bullish'],
+    ['Buy SOL when the RSI is below 30 and it is low, stop 4%', 'it is low'],
+    ['Buy SOL when the RSI is below 30, stop 4%, sell when the RSI is above 70 and everyone loves it', 'everyone loves it'],
+  ])('%s: refused, and the words are quoted', (text, quoted) => {
+    const problems = (): readonly { readonly text: string }[] => {
+      try {
+        words(text);
+      } catch (error) {
+        if (error instanceof Refusal) return error.more.problems ?? [];
+        throw error;
+      }
+      return [];
+    };
+    expect(problems()).toEqual([expect.objectContaining({ text: expect.stringContaining(quoted) })]);
+  });
+  it.each([
+    ['Buy SOL when the RSI is below 30, my friend swears by it, stop 4%', 'my friend swears by it'],
+    ['Buy SOL when the RSI is below 30, stop 4% and everyone loves it', 'everyone loves it'],
+  ])('%s: a remark beside the idea is named and left', (text, remark) => {
+    const { notes, readBack: lines } = words(text);
+    expect(notes.map((n) => n.why)).toContain(`Taken as a remark that changes nothing: "${remark}".`);
+    expect(lines.join(' ')).toContain('Buy (go long) when the RSI of the closing price over 14 candles is below 30.');
+  });
+  it.each([
+    'and see what happens',
+    'and tell me how much I would make',
+    'and keep it simple',
+    'and please test it',
+    'or so',
+    'with default settings',
+    'and nothing else',
+  ])('"%s" behind a condition asks for nothing more', (tail) => {
+    const plain = words('Buy SOL when the RSI is below 30, stop 4%');
+    const { strategy, notes } = words(`Buy SOL when the RSI is below 30 ${tail}, stop 4%`);
+    expect({ strategy, notes }).toEqual({ strategy: plain.strategy, notes: plain.notes });
+  });
   it('a long story is read or refused within a moment', () => {
     for (const text of [
       `buy BTC when ${'the price is above 3 and '.repeat(40)}RSI is below 30, stop 5%`,
