@@ -1,11 +1,10 @@
-const cut = (r) => r.abort('internetdisconnected');
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(3000);
-await page.evaluate(() => { const f = window.fetch; window.__got = []; window.__t0 = 0; window.fetch = async (...a) => { const r = await f(...a); if (window.__t0) window.__got.push(Math.round((Date.now() - window.__t0) / 1000) + 's ' + r.status + ' ' + String(a[0]?.url ?? a[0]).replace(/^https?:\/\/[^/]+/, '').slice(0, 60)); return r; }; });
-const socks = () => page.evaluate(() => window.__ws.map((r, i) => ({ i, state: r.ws.readyState, data: r.data })).filter((r) => r.state !== 3 || r.data).map((r) => r.i + ':' + r.state + ':' + r.data).join(' '));
-print('before', await socks());
-await page.route('**/*', cut); await page.context().setOffline(true);
-await page.evaluate(() => { window.__t0 = Date.now(); window.__down = true; window.__ws.at(-1).ws.close(); });
-const read = () => page.evaluate(() => { const txt = document.body.innerText; return { head: (txt.match(/BTC-PERP\s*\n+\s*[\d,.]+[^\n]*(\n[^\n]*){0,3}/) || [''])[0].replace(/\s+/g, ' '), old: (txt.match(/\d+ (s|min) old/g) || []).length, online: navigator.onLine, got: window.__got.slice(0, 12) }; });
-let at = 0; for (const s of [5, 25, 40, 60]) { await page.waitForTimeout((s - at) * 1000); at = s; print('+' + s, await read(), await socks()); }
-await page.unroute('**/*', cut); await page.context().setOffline(false); await page.evaluate(() => { window.__down = false; });
-await page.waitForTimeout(10000); print('back', await read(), await socks());
+const stat = () => page.evaluate(() => { const live = window.__ws.at(-1); return { st: live.ws.readyState, on: live.active.size, max: Math.max(...window.__ws.map(r => r.max)), ok: live.ok, no: live.no, codes: live.codes.slice(0, 5), sub: live.sub, unsub: live.unsub }; });
+for (let c = 1; c <= 3; c++) for (const name of ['Pro desk', 'Trading', 'Open charts']) { await page.getByRole('button', { name, exact: true }).or(page.getByRole('tab', { name, exact: true })).first().click(); await page.waitForTimeout(3500); print(c, name, await stat()); }
+await page.waitForTimeout(5000);
+await page.evaluate(() => window.__ws.at(-1).ws.close());
+await page.waitForTimeout(12000);
+const a = await stat(); const h1 = await page.evaluate(() => document.body.innerText.match(/BTC-PERP\s*\n+\s*([\d,.]+)/)?.[1]); const n1 = await page.evaluate(() => window.__ws.at(-1).data);
+await page.waitForTimeout(15000);
+const h2 = await page.evaluate(() => document.body.innerText.match(/BTC-PERP\s*\n+\s*([\d,.]+)/)?.[1]); const n2 = await page.evaluate(() => window.__ws.at(-1).data);
+print('after cycles + drop', a, 'data', n1, '->', n2, 'BTC', h1, '->', h2);
+await t.snap('cycled');
