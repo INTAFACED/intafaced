@@ -1,4 +1,6 @@
+await page.keyboard.press('Escape');
+t = await home('phone'); page = t.page; await page.waitForTimeout(3000);
 await page.getByText('Am I safe?').first().click(); await page.waitForTimeout(1500);
 await page.keyboard.type('scan Morning Breakouts'); await page.waitForTimeout(2500);
-print((await page.getByRole('option').allInnerTexts()).map(s=>s.replace(/\n/g,' | ')));
-await t.snap('phone-search2');
+print(page.viewportSize(), (await page.getByRole('option').allInnerTexts()).map(s=>s.replace(/\n/g,' | ')));
+await t.snap('search3');
