@@ -32,8 +32,8 @@ export interface TraderRunNow {
   readonly held: ReadonlyMap<string, Amount>;
   /** The last answer that fitted. Null: there was none yet. */
   readonly says: TraderWants | null;
-  /** When the run began. Until the first answer the silence counts from here. */
-  readonly beganMs: number;
+  /** The first question that nobody has answered with anything new. The silence counts from here: before it nobody had asked. 0: there is none. */
+  readonly askedMs: number;
   /** The trades of theirs that were answered already: something was opened for them, or a reason was noted why not. */
   readonly answered: ReadonlySet<string>;
   readonly markets: readonly string[];
@@ -90,7 +90,8 @@ export function traderSteps(run: TraderRunNow): readonly TraderStep[] {
   const { says, held, nowMs, answered } = run;
   const isOpen = [...held.values()].some((size) => size !== ZERO);
   if (says?.over) return [{ does: 'end', why: 'trader_over', words: says.over }];
-  if (isOpen && nowMs - (says?.asOfMs ?? run.beganMs) >= UNREAD_MS) return [{ does: 'end', why: 'trader_unread', words: UNREAD_WORDS }];
+  if (isOpen && nowMs - Math.max(says?.asOfMs ?? 0, run.askedMs) >= UNREAD_MS)
+    return [{ does: 'end', why: 'trader_unread', words: UNREAD_WORDS }];
   if (!says) return [];
   const [out, less, more]: [TraderStep[], TraderStep[], { readonly untilMs: number; readonly step: TraderStep }[]] = [[], [], []];
   for (const { symbol, size: want, id, opensUntilMs } of says.wants) {
