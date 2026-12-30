@@ -4322,7 +4322,7 @@ it.each(SEARCHES.filter(([x]) => x !== 'desk'))('%s: what a sentence asks for is
     const field = await ask(name, 'day limit 100');
     await key(field, 'Enter');
     await settle();
-    if (how === 'Back') seen.push([...document.querySelectorAll('.a-top,.a-more')].map((x) => x.outerHTML).join().slice(0, 700));
+seen.push([...document.querySelectorAll('.palette,.finds,.sh,.ph-finds')].map((x) => x.className + ':' + x.textContent!.slice(0, 260)).join(' ## ') + [...document.querySelectorAll('.main-do')].map((x) => x.outerHTML).join().slice(0, 300) + field.isConnected + field.value);
     const go = (): HTMLElement | undefined => document.querySelector<HTMLElement>('.main-do') ?? undefined;
     if (!go()) {
       seen.push(`${how}: nothing is asked: ${calls.join()} ${JSON.stringify(opened).slice(0, 200)} ${document.querySelectorAll('.palette,.finds').length}`);
