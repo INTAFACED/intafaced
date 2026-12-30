@@ -1,6 +1,4 @@
-const sheet=page.locator('[role=dialog]').last();
-print(await page.locator('[role=dialog]').count());
-const main=page.locator('body');
-const txt=await main.innerText();
-const i=txt.indexOf('From my wallet'); print(txt.slice(i-200,i+1500));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).join(' | ').slice(-900));
+await page.getByRole('button',{name:/Show that it.s your wallet/}).first().click();
+await page.waitForTimeout(15000);
+const dump=async()=>{const txt=await page.locator('body').innerText(); const i=txt.indexOf('From my wallet'); print(txt.slice(i,i+1200));};
+await dump(); await t.snap('shown');
