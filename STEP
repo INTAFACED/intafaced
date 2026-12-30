@@ -1,8 +1,7 @@
 t = await open('phone'); page = t.page;
 const vis = (name) => page.getByText(name,{exact:true}).filter({visible:true}).first();
-print(await page.getByRole('textbox').filter({visible:true}).count());
-const input = page.getByRole('textbox',{name:/You sell/i}).or(page.locator('input:visible').first()).first();
-await input.fill('3'); await page.waitForTimeout(1000); await vis('−5%').click(); await page.waitForTimeout(3000);
+await vis('You sell').click(); await page.waitForTimeout(800); await page.keyboard.type('3'); await page.waitForTimeout(1500);
+await vis('−5%').click(); await page.waitForTimeout(4000);
 await t.snap('stop-typed');
 await page.getByRole('button',{name:/^Review/}).filter({visible:true}).first().click(); await page.waitForTimeout(6000);
 await t.snap('stop-review');
