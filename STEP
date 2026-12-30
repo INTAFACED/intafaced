@@ -35,16 +35,17 @@ const reconcile = async () => { const st = await state(); let c = u('10000'), fe
   for (const x of st.fills) { const n = u(x.price) * u(x.amount) / D; const v = n * (x.role === 'maker' ? 15n : 45n) / 100000n / M * M; const b = u(x.builderFee); if (u(x.venueFee) !== v) print('FEE DIFFERS', drop(x), s(v)); c += (x.side === 'sell' ? n : -n) - v - b; fees += v + b; }
   const net = st.fills.reduce((n, x) => n + (x.side === 'buy' ? 1n : -1n) * u(x.amount), 0n);
   print('RECONCILE fills', st.fills.length, 'net size', s(net), 'fees', s(fees), 'by hand', s(c), 'exchange free', st.free, 'equity', st.summary.equity ?? st.summary.accountValue ?? '?', 'positions', st.positions.length, 'orders', st.orders.length, 'funding', st.funding.length); return st; };
-await page.addInitScript(() => { const real = window.fetch.bind(window); window.__lost = []; window.__gate = null; window.fetch = async (...a) => { const p = new URL(String(a[0]?.url ?? a[0]), location.href).pathname; const mine = /\/venue\/submit$/.test(p); if (mine && window.__gate) await window.__gate; const r = await real(...a); if (mine && window.__lose) { window.__lost.push(r.status); throw new TypeError('Failed to fetch'); } return r; }; });
-await mark('150.02'); await page.reload(); await kit.settlePage?.(page).catch(() => {}); await kit.wait(1500);
-const r = await crossing({ cross: '150.01', back: '151', act: () => t.long('SOL', 175000, { limit: 150.03, stop: 150.01, leverage: 20 }) });
-print(r.got); r.seen.forEach((x) => print(x)); const st = await reconcile(); 
+print('lost answer, now', await receipt()); await esc(); await mark('150.02'); await kit.wait(300);
+print('review', await t.long('SOL', 170000, { limit: 150.03, stop: 150.01, leverage: 20, send: false }));
+const press = page.getByRole('dialog').filter({ visible: true }).getByRole('button', { name: /^(Confirm|Buy|Long)/ }).last(); print('button', await press.innerText());
+let rs = []; const tR = Date.now(); let stop = false; const eyes = (async () => { let l = ''; while (!stop) { const x = JSON.stringify(await receipt().catch(() => '')); if (x !== l) rs.push(`${Date.now() - tR} ms ${x}`); l = x; await kit.wait(60); } })();
+const r = await crossing({ cross: '150.01', back: '151', act: async () => { await press.click(); await kit.wait(9000); return 'pressed'; } }); stop = true; await eyes;
+r.seen.forEach((x) => print(x)); rs.forEach((x) => print('receipt', x)); await t.snap('receipt-after-cross'); const st = await reconcile(); await esc();
 if (st.orders.length === 2 && !st.positions.length) {
-  await page.getByRole('button', { name: 'Cancel SOL limit', exact: true }).filter({ visible: true }).first().click(); const yes = page.getByRole('dialog').getByRole('button', { name: /^Confirm/ }); await yes.waitFor({ timeout: 10000 }); print('review', await receipt());
-  await page.evaluate(() => { window.__lose = true; }); const s0 = __sent.filter((x) => x === 'submit').length; await yes.click();
-  for (let i = 0; i < 100 && !(await page.evaluate(() => window.__lost.length)); i++) await kit.wait(30);
-  await page.context().setOffline(true); print('answers lost', await page.evaluate(() => window.__lost)); 
-  let last = ''; const look = async (word, n) => { for (let i = 0; i < n; i++) { const now = JSON.stringify(await receipt()); if (now !== last) print(word, i * 0.5, 's', now); last = now; await kit.wait(500); } };
-  await look('offline', 10); await reconcile(); await t.snap('lost-answer'); await page.evaluate(() => { window.__lose = false; }); await page.context().setOffline(false); await look('online', 24);
-  print('submits', __sent.filter((x) => x === 'submit').length - s0); await t.snap('lost-answer-online'); await reconcile();
+  await page.getByRole('button', { name: 'Cancel SOL limit', exact: true }).filter({ visible: true }).first().click(); const yes = page.getByRole('dialog').getByRole('button', { name: /^Confirm/ }); await yes.waitFor({ timeout: 10000 });
+  await page.evaluate(() => { window.__gate = new Promise((go) => { window.__go = go; }); }); await yes.click(); await kit.wait(200);
+  await mark('150.02'); await kit.wait(150); let b = await state(); for (let i = 0; i < 20 && b.orders.some((o) => !o.reduceOnly); i++) { await kit.wait(200); b = await state(); }
+  print('filled under the cancel:', b.positions.map((p) => p.side + ' ' + p.size), b.orders.map((o) => `${o.reduceOnly ? 'stop' : 'entry'} ${o.remaining} waits ${o.waitsForEntry === true}`));
+  await page.evaluate(() => { window.__go(); window.__gate = null; }); let l = ''; for (let i = 0; i < 12; i++) { await kit.wait(400); const x = JSON.stringify(await receipt()); if (x !== l) print('cancel answer', x); l = x; }
+  b = await state(); print('after the refused cancel:', b.positions.map((p) => p.side + ' ' + p.size), b.orders.map((o) => `${o.reduceOnly ? 'stop' : 'entry'} ${o.remaining} waits ${o.waitsForEntry === true}`)); await t.snap('race'); await reconcile();
 }
