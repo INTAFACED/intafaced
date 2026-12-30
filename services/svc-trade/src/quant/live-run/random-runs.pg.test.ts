@@ -337,10 +337,10 @@ class Story {
           `money for ${short(forRun)} arrived on an account that ${holders.map(short).join()} has`,
         );
       else if (key.startsWith('own:move:back:')) {
-        // One that is over and is stopped once more while its own money goes home has nothing there to close.
-        const others = holders.filter(
-          (one) => !(key.includes(one) && this.runs.some(({ asked, over }) => asked.runId === one && over !== null)),
-        );
+        // One that is over and is stopped once more in this moment has nothing to close, as long as nothing is open there.
+        const isEmpty = (await this.judge.open(place)).length === 0;
+        const isOver = (id: string) => this.runs.some(({ asked, over }) => asked.runId === id && over !== null);
+        const others = holders.filter((one) => !(isEmpty && isOver(one)));
         this.must(others.length === 0, `money left an account that ${others.map(short).join()} has`);
       } else this.byHand.add(place);
     }
