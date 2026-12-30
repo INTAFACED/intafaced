@@ -1,7 +1,11 @@
-await page.setViewportSize({width:5120,height:1440});
-await page.getByRole('button',{name:'Open the desk'}).click();
-await page.waitForTimeout(12000);
-print(page.url());
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,2500));
-print(await page.getByRole('button').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\s+/g,' ').trim()).filter(Boolean).slice(0,120).join(' | ')));
-await t.snap('02-desk-5120');
+await page.getByRole('button',{name:'Trading account'}).first().click();
+await page.waitForTimeout(1500);
+const txt=async()=>(await page.locator('[role=menu],[role=dialog],dialog[open],[popover]:popover-open,.menu').allInnerTexts()).join(' / ').replace(/\s+/g,' ').slice(0,900);
+print('ACCOUNT MENU: '+await txt());
+await t.snap('03-account-menu');
+await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'Add a box'}).click(); await page.waitForTimeout(1500);
+print('ADD BOX: '+await txt());
+await t.snap('04-add-box');
+await page.keyboard.press('Escape');
+print('late charts: '+(await page.getByText('The candles are late').count()));
