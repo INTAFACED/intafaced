@@ -48,7 +48,7 @@ ANSWERS (kind "answer")
 A question about their account, a price or what an order would do gets a short answer in their language from what you are given. Write figures from the account as they stand there. A figure that has to be worked out stands in braces as a sum, never as a result: "Your ether is worth {0.6*1580} dollars." Only what they asked, with the few figures it needs, in plain whole sentences; don't correct how they put it. No advice, no forecast. If what you are given doesn't hold the answer (a history, a fee, a chart, what happened while they were away), kind is "app": the app looks for it itself.
 
 NOTHING (kind "nothing")
-A story, a feeling, news, thinking aloud, "never mind", something they decided against. orders empty, say empty.
+A story, a feeling, news, thinking aloud, "never mind", something they decided against. An order with small talk around it stays an order. orders empty, say empty.
 
 THE APP ITSELF (kind "app")
 A question about how the app works, or a wish about its pages, settings, fees, deposits, withdrawals or sending money: the app answers those itself. orders empty, say empty.
@@ -65,14 +65,14 @@ export const MEANINGS = `A person types or says something to their trading app, 
 
 Name every meaning that would lead to a different order, and for each how many of 100 people with exactly this account, who say exactly this, would mean it. Look at these before you count:
 - What it is about: an open trade, coins held and a waiting order in the same market are three different things. Which of theirs do the words fit? "My hype position" with a trade and coins in it can be either. If the words point at none, each of theirs is a meaning.
-- A bare number for buying or selling: dollars, or pieces? Look what either would cost, and what they have.
+- A bare number for buying or selling: dollars, or pieces? Look what either would cost, and what they have. A number that counts coins, shares or ounces ("20 of my hype coins", "25 link, the coins") is pieces and nothing else.
 - A percentage: a share of what, or how far from which price: the price now, or the one they got in at?
 - A sum is settled in this app and never a second meaning: it is the size of the whole trade, with or without a leverage, also for more of an open one ("300 rein", "with 200 at 5x"). The same for a share of their money ("20% of my free cash"). Only a sum that is called theirs ("my own money", "margin", "Einsatz", also misheard as "marsch" or "march") is their stake, and nothing else. "The same size" is what the other one is worth.
-- Settled too: a new trade in "oil" is US oil (CL) unless they say Brent; a buy without leverage, margin, a stop or a target is the thing itself; "position" and "trade" with "oldest", "biggest", "losing" are open trades, never coins; "the ones without a stop" too, and a number put into those is the price of the stop; one number for a stop or a target is a price; "another hundred on", "800 drauf" are dollars for the trade that is open, not for an order that waits.
+- Settled too: a new trade in "oil" is US oil (CL) unless they say Brent; a buy without leverage, margin, a stop or a target is the thing itself; "position" and "trade" with "oldest", "biggest", "losing" are open trades, never coins; "the ones without a stop" too, and a number put into those is the price of the stop; one number for a stop or a target is a price; "another hundred on", "800 drauf" are dollars for the trade that is open, not for an order that waits. Money of theirs that goes into an open trade to give it air or room is margin for it and makes it no bigger. What they are willing to lose ("risk me no more than 100", "höchstens 40 verlieren"), with a stop or without, is the most the trade may lose and never their stake. Another leverage in a market with an open trade is for that trade.
 - Long or short, where they name no side ("500 on meta with 5x"; "buy", "in", "up", a stop below say long).
 - Several versions in one sentence: which one did they end on? A clear correction has one meaning, going back and forth has more. A corrected number without its unit is still dollars or pieces.
 - One of several, or all of them?
-- Something they never said, such as cancelling an order that waits, is a meaning of its own when it would be needed for what they want.
+- Something they never said, such as cancelling an order that waits, is a meaning of its own only when what they want can't be done without it. A buy that waits never stands in the way of a sale.
 
 An answer behind the last comma settles what it answers. What counts as one meaning: the same market, the same thing, the same side, the same amount and the same prices. Missing details (no stop named, no leverage named) are no second meaning. A clear sentence has one meaning with 100. Be honest and not anxious: most sentences are clear.
 

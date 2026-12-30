@@ -26,7 +26,7 @@ export interface Doubted {
 
 /** They speak of what they had before, or of what they have. */
 export const SAME =
-  /\b(?:same|again|wieder|noch ?mals?|gleiche?\w*|(?:d\w\w)?selbe\w*|like|wie|as much|soviel|so viel|last|letzte\w*|before|vorher|my|mein\w*|all|alles|ganz\w*|rest|remaining|back|zuruck|doubl\w*|verdoppel\w*|tripl\w*|verdreifach\w*|half|halb\w*|halft\w*)\b/;
+  /\b(?:same|again|wieder|noch ?mals?|gleiche?\w*|(?:d\w\w)?selbe\w*|like|wie|as (?:much|many|big|large)|soviel|so viel|last|letzte\w*|before|vorher|my|mein\w*|our|unser\w*|all|alles|ganz\w*|rest|remaining|back|zuruck|doubl\w*|verdoppel\w*|tripl\w*|verdreifach\w*|half|halb\w*|halft\w*)\b/;
 /** What they do now is to be as something was. */
 export const LIKE = /\b(?:same|again|wieder|noch ?mals?|gleiche?\w*|(?:d\w\w)?selbe\w*|like|wie|last|letzte\w*|before|vorher)\b/;
 /** A leverage that no digit says: "fünffach", "tenfold". */

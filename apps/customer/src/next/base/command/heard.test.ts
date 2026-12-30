@@ -3,7 +3,8 @@ import { expect, it, vi } from 'vitest';
 import type { Draft, Live, Market } from '../../plug.ts';
 import type { HeardSentence } from '../../plug/heard.ts';
 import { Command, PAUSE, UNSEEN } from './command.ts';
-import { isClear } from './heard-rows.ts';
+import { heardRows, isClear } from './heard-rows.ts';
+import { GO_ON, type Group } from './rows.ts';
 
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
 const ETH: Market = {
@@ -249,4 +250,26 @@ it('has a wish about one waiting order read, and keeps the short command that is
     [{ title: 'Do', rows: [{ id: 'moves', title: 'Move bids down', note: '', word: null, thing: { is: 'step' }, off }] }] as never;
   expect(isClear(moves('I don’t know “to same amount”.'), 'move my bnb bid down to 430, same amount')).toBe(false);
   expect(isClear(moves(null), 'move my btc bids down by 0.1 percent')).toBe(true);
+});
+
+// Catches: "short 0.05 btc with 10x and the stop two percent above", that nobody could read in time, with a target and a price under it that nobody named.
+it('adds nothing to an order that our own reader read alone', () => {
+  const row = (id: string, is: string, off: string | null) => ({
+      id,
+      title: id,
+      note: '',
+      word: null,
+      thing: { is, missing: null },
+      off,
+      means: id,
+    }),
+    list = (off: string | null) =>
+      [
+        { title: 'Trade', rows: [row('line', 'line', off)] },
+        { title: GO_ON, rows: [row('more:short btc target 2r', 'more', null)] },
+      ] as never as readonly Group[],
+    of = (off: string | null) => heardRows({ is: 'off' }, list(off), SENTENCE, {} as never);
+  expect(of(null)?.map((g) => g.title)).toEqual(['Trade']);
+  // An order that still lacks something keeps what it can go on with.
+  expect(of('Where is the stop?')).toBeNull();
 });

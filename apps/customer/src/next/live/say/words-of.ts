@@ -241,8 +241,10 @@ export function wordsOf(written: string, names: readonly string[] = []): Words {
     .replace(/(\d)(tausend|hundert)\b/gi, '$1 $2')
     // "Fifteen hundred four x": the last word is how many times.
     .replace(/\b(hundred|thousand|grand|hundert|tausend) (\w+) (x|times|fach)\b/gi, '$1, $2 $3')
+    // "Es und pe fünfhundert", as it is heard.
+    .replace(/\bes (?:(?:&|and|und|n) )?pee? (?=500|five ?hundred|f(?:ü|ue)nf ?hundert)/gi, 's und p ')
     // The figure belongs to the name.
-    .replace(/\b(s ?(?:&|and|und|n) ?p) (?:five ?hundred|f(?:ü|ue)nfhundert)\b/gi, '$1');
+    .replace(/\b(s ?(?:&|and|und|n) ?p) (?:500|five ?hundred|f(?:ü|ue)nf ?hundert)\b/gi, '$1');
   const bare = names.reduce((t, n) => t.replace(asWritten(n), (x) => x.replace(/\d/g, ' ')), text),
     said = plain(text),
     list = said.split(' ').filter(Boolean),

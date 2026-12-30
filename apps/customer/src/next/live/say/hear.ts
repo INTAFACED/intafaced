@@ -20,8 +20,11 @@ export interface HearDeps {
 
 /** The orders were worked out with the money and the prices of that moment. After this they are asked for anew. */
 const KEEP_MS = 3 * 60_000;
-/** Who asks and hears nothing for this long reads what the app makes of the words itself. */
-export const PATIENCE_MS = 12_000;
+/**
+ * Who asks and hears nothing for this long reads what the app makes of the words itself. Counted from when it is asked, and longer than our server waits for
+ * the model (`TRADE_SAY_TIMEOUT_MS`): an answer that was still on its way would be read for nobody.
+ */
+export const PATIENCE_MS = 14_000;
 /** After so many failures in a row nobody waits for it for a while. */
 const FAILS = 3,
   REST_MS = 2 * 60_000;
@@ -123,18 +126,20 @@ export function createHeard({ userId, seen, volume, open, read, now = Date.now }
         if (fails >= FAILS) [fails, rests] = [0, now() + REST_MS];
         came(OFF);
       };
-      const late = setTimeout(() => {
-        mine.end.abort();
-        if (under === mine) failed();
-      }, PATIENCE_MS);
+      let late: ReturnType<typeof setTimeout> | undefined;
       kept.set(key, { is: READING, at: now() });
       until(unreadOrders)
         .then(async (then) => {
           if (under !== mine) return;
           if (!then) return failed();
           const facts = factsOf(then, text, here, volume()),
-            numbered = waitingIds(then),
-            answer = await read({ text: text.trim(), facts }, mine.end.signal);
+            numbered = waitingIds(then);
+          late = setTimeout(() => {
+            mine.end.abort();
+            if (under === mine) failed();
+          }, PATIENCE_MS);
+          const answer = await read({ text: text.trim(), facts }, mine.end.signal);
+          clearTimeout(late);
           if (under !== mine) return;
           if (!answer.ok) {
             if (answer.code === 'trade.say_unset') is = false;

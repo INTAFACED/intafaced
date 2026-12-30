@@ -1,5 +1,5 @@
 /** What a model said was meant is never believed: every figure, market and direction is held against the words and the account. */
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { SayOrder, SayRead } from '@intafaced/contracts/trade-say-procedures';
 import type { Market } from '../../plug';
 import { createHeard } from './hear';
@@ -292,6 +292,26 @@ it('steps aside where nobody reads', async () => {
   fails.ask('put 20 dollars in ether', null);
   await settle();
   expect(fails.of('put 20 dollars in ether', null)).toEqual({ is: 'off' });
+});
+
+// Catches: an answer that came while our server was still allowed to wait for it, thrown away because the prices had taken their time before.
+it('waits for an answer as long as our server does, and no longer than a little more', async () => {
+  vi.useFakeTimers();
+  const text = 'put 20 dollars in ether',
+    after = (ms: number) => () =>
+      new Promise((is) => setTimeout(() => is({ ok: true, data: twice(buy({ what: 'coin', size: '20', size_is: 'position' })) }), ms));
+  for (const [ms, is] of [
+    [13_000, 'orders'],
+    [15_000, 'off'],
+  ] as const) {
+    const heard = heardBy({ id: 'one' }, after(ms));
+    heard.on();
+    await vi.advanceTimersByTimeAsync(1);
+    heard.ask(text, null);
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(heard.of(text, null)?.is).toBe(is);
+  }
+  vi.useRealTimers();
 });
 
 // Catches: an order without a stop that nobody was asked about, and the answer to that question read by the model a second time, as something else.
@@ -1063,4 +1083,21 @@ it('takes half a piece, a price before a comma and a third in decimals for what 
   expect(lines('that trade, sell a third of it', third)).toEqual(lines('that trade, sell a third of it', { ...third, size: '100/3' }));
   expect(lines('that trade, sell some of it', third)).toBe('ask');
   expect(lines('stock ether um 200 dollar auf', buy({ size: '200', size_is: 'position' }))).toEqual(['long ETH-PERP $200']);
+  // The 500 belongs to the name, also as somebody hears it.
+  const heard = wordsOf('nimm 400 dollar und geh long auf den es und pe fünfhundert', ['S und P 500']);
+  expect(heard.told.map((x) => x.means[0])).toEqual([parse('400')]);
+  expect(heard.counted.some((x) => x.means.includes(parse('500')))).toBe(false);
+  expect(heard.names('sundp')).toBe(true);
+  // As many pieces as they have, when they say so, and a figure of the account that nobody speaks of isn't taken.
+  const mine = { ...SEEN.mine, pos: [], coins: [{ where: 'trading', market: 'ETH-USDC', amount: parse('0.4') }] } as Seen['mine'],
+    short = (text: string) =>
+      heardOf(
+        { ...SEEN, mine },
+        factsOf({ ...SEEN, mine }, text, null, new Map()),
+        text,
+        null,
+        read(buy({ side: 'short', size: '0.4', size_is: 'units' })),
+      );
+  expect(short('open an ether short, exactly as big as what we own')).toMatchObject({ orders: [{ line: 'short exactly 0.4 ETH-PERP' }] });
+  expect(short('open an ether short').is).toBe('ask');
 });

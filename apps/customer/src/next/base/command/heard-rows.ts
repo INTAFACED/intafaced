@@ -4,7 +4,7 @@
  */
 import type { Said } from '../../plug.ts';
 import { answered, NO_STOP, type HeardOrder, type HeardSentence } from '../../plug/heard.ts';
-import { isSpokenChoice, type Group, type Row } from './rows.ts';
+import { GO_ON, isSpokenChoice, type Group, type Row } from './rows.ts';
 import { asksMissed, asksNext } from './question-words.ts';
 
 /** "3.600": thirty-six hundred to one half of the world, three and a bit to the other. */
@@ -77,7 +77,12 @@ export interface Made {
 
 /** Null: the list stays as it is without all this. */
 export function heardRows(heard: HeardSentence | null, usual: readonly Group[], text: string, make: Made): readonly Group[] | null {
-  if (heard?.is === 'nothing' || heard?.is === 'off') return null;
+  if (heard?.is === 'nothing') return null;
+  // Our own reader's list, without what it would add to an order that says it all: a target or a price that nobody named.
+  if (heard?.is === 'off')
+    return usual.some((g) => g.rows.some((r) => r.thing.is === 'line' && !r.off && !r.thing.missing))
+      ? usual.filter((g) => g.title !== GO_ON)
+      : null;
   const beside = usual.flatMap((g) => {
     const rows = g.rows.filter((r) => !acts(r));
     return rows.length ? [{ title: g.title, rows }] : [];
