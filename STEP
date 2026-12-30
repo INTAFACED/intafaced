@@ -1,14 +1,7 @@
 t = await home('phone'); page = t.page;
-await page.waitForTimeout(8000);
-await t.snap('p-allowed');
-await t.go('/'); await page.waitForTimeout(1500);
-const need = page.locator('button.need');
-const list = async () => (await need.allInnerTexts()).map((x) => x.replace(/\n+/g, ' '));
-print('buttons before', await list());
-await page.route('**/api/v1/venue/submit', (r) => { print('held back one submit'); return r.abort(); });
-print(String(await t.long('BTC', 100, { stop: false }).catch((e) => e.message)).slice(0,500));
-print(String(await t.long('BTC', 300, { stop: false }).catch((e) => e.message)).slice(0,500));
-await t.go('/'); await page.waitForTimeout(800);
-print('buttons', await list());
-await t.snap('p-home-pending');
-if (await need.count()) { print('click', (await list())[0]); await need.first().click(); await page.waitForTimeout(1500); const txt=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print(txt.match(/(There is an answer now|No answer yet|Unconfirmed|Sent at|Buy 0\.).{0,240}/i)?.[0] ?? txt.slice(-600)); await t.snap('p-opened-first'); }
+await t.long('BTC', 100, { stop: false }).catch(() => {});
+const allow = page.getByRole('button', { name: /Allow trading/ });
+print('allow', await allow.count());
+if (await allow.count()) await allow.last().click();
+for (let i = 0; i < 20; i++) { await page.waitForTimeout(3000); const names = (await page.getByRole('button').allInnerTexts()).map((x)=>x.replace(/\n+/g,' ')).filter((x)=>/Allow|Hold|Retry|again/i.test(x)); if (!names.some((x)=>/Allowing/.test(x))) { print('after', (i+1)*3, 's', names); break; } }
+await t.snap('p-allow2');
