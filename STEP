@@ -1,7 +1,3 @@
-page.setDefaultTimeout(8000);
-await page.waitForTimeout(15000);
-await t.snap('14-starting');
-const u = await page.evaluate(() => performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/strategyRuns|strategy/i.test(n)).length);
-print('strategy requests', u, seen.log);
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(x=>/trade|Take|Again|Go on|Start|Sign|Yes|Allow/i.test(x)).slice(0,12));
-print(await page.getByRole('dialog').allInnerTexts().then(x=>x.join(' ').replace(/\n+/g,' | ').slice(0,400)));
+print(seen.n, !!seen.dropped, seen.log);
+const u = await page.evaluate(() => performance.getEntriesByType('resource').filter(e=>/strategyRuns|strategy/i.test(e.name)).map(e=>[e.name.replace(/0x[0-9a-fA-F]{8,}/g,'0x..').replace(/input=.*/,'').slice(-70), Math.round(e.startTime/1000), Math.round(e.duration), e.responseStatus]));
+print(u, Math.round(await page.evaluate(()=>performance.now()/1000)));
