@@ -1,9 +1,3 @@
-await page.waitForTimeout(3000);
-const txt = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const i = txt.indexOf('Order book'); const sec = txt.slice(i, i+900); print(sec);
-const ask = Number(sec.split('Total | ')[1].split(' | ')[0]);
-print('best ask', ask);
-const r = await t.long('LIT', 12000, { limit: ask, stop: 2.05, leverage: 3 }).catch(e=>'ERR '+e.message);
-print(r);
-print(await kit.venueBook(user));
-await t.snap('lit-placed');
+for (let i=0;i<16;i++){ const b = await kit.venueBook(user); const e=b.orders.find(o=>o.side==='buy'); const txt=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const m=txt.match(/Mark \| ([\d.]+)/)?.[1];
+ print(i*10+'s mark='+m+' filled='+e?.filled+' status='+e?.status+' stops='+b.orders.filter(o=>o.trigger).map(o=>o.amount+'/'+o.remaining+' '+o.trigger.state).join(';')+' pos='+b.positions.map(p=>p.size));
+ if (e && Number(e.filled)>0) break; if(!e) break; await page.waitForTimeout(10000); }
