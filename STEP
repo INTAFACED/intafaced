@@ -1,2 +1,1 @@
-const p=t.page; print(secs(), await p.evaluate(()=>{const q=(s)=>[...document.querySelectorAll(s)].slice(0,3).map(e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return s+' x'+Math.round(r.left)+' y'+Math.round(r.top)+'-'+Math.round(r.bottom)+' pad '+c.padding}).join('\n'); return ['.fo-unknown','.fo-unknown h2','.fo-unknown .title','.fo-fit','.fo-fit > *','.fo-mine .list','.fo-mine button','.fo-quiet'].map(q).join('\n')}));
-await p.addStyleTag({content:`.glass main.fo:not(.whole):not(:has(> .fo-sample)) .fo-hero:has(> .fo-ahead){align-self:start;max-height:100%} .glass main.fo:not(.whole) .fo-unknown{flex:0 1 auto} .glass .fo-fit{padding-inline:18px !important}`}); await kit.wait(500); await t.snap('H-try');
+print(secs(), await txt(t.page, '.fo-looks'));
