@@ -1,4 +1,1 @@
-await page.keyboard.press('Control+k'); await page.keyboard.type('stop everything'); await t.draws?.(10); await page.keyboard.press('Enter'); await t.draws?.(30); await page.waitForTimeout(6000);
-const s=await page.locator('body').innerText(); print(page.url()); print(s.slice(s.search(/Stop what|Stop everything|trades by itself/), s.search(/Stop what|Stop everything|trades by itself/)+1200));
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean));
-await t.snap('stop-page');
+print((await page.locator('body').innerText()).slice(0,1800));
