@@ -1,3 +1,4 @@
 page.setDefaultTimeout(8000);
-await t.draws(5); await t.snap('27-third-state');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,700));
+await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(14000);
+await t.snap('28-third-result');
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,40)).slice(4,14));
