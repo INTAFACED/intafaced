@@ -1,18 +1,5 @@
 t = await open('phone'); page = t.page;
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:/^Ethereum 0\.01/}).first().click(); await page.waitForTimeout(2500);
-await page.getByRole('button',{name:'More'}).last().click(); await page.waitForTimeout(1200);
-await page.getByRole('button',{name:/^Margin/}).last().click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Take out',exact:true}).click(); await page.waitForTimeout(1500);
 const field = page.getByRole('textbox').last();
-const state = async (label) => {
-  const s = await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^(20%|30%|50%|Most)$/.test(b.textContent)).map(b=>b.textContent+(b.getAttribute('aria-pressed')==='true'?'*':'')));
-  print(label, '| amount=', await field.inputValue().catch(()=>'?'), '|', s.join(' '));
-};
-await state('take out');
-const names = await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^(20%|30%|50%|Most)$/.test(b.textContent)).map(b=>b.getAttribute('aria-label')));
-print(names);
-for (const n of names) { await page.getByRole('button',{name:n,exact:true}).click(); await page.waitForTimeout(900); await state('pressed '+n.split(',')[0]); }
-await t.snap('p-take-most');
-await page.waitForTimeout(15000); await state('15 s later');
-print((await page.locator('body').innerText()).slice(-330));
+const info = async (label) => print(label, await field.inputValue(), await page.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>x.textContent==='Review').pop(); const most=[...document.querySelectorAll('button')].find(x=>x.textContent==='Most'); const s=document.body.innerText; return {review: b? (b.disabled||b.getAttribute('aria-disabled')): 'none', most: most?.getAttribute('aria-pressed'), line:(s.match(/At most[^\n]*|\$[\d.,]+ can come out/g)||[]).join(' / ')};}));
+if (!(await page.getByRole('button',{name:'Most, take out of this trade'}).count())) { print('sheet closed'); return; }
+for (let i=0;i<5;i++){ await page.getByRole('button',{name:'Most, take out of this trade'}).click(); await page.waitForTimeout(150); await info('press '+i+' +0.15s'); await page.waitForTimeout(4000); await info('press '+i+' +4s'); }
