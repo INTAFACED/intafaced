@@ -1,4 +1,6 @@
 const t2 = await open('phone'); const p = t2.page;
-print(await t2.snap('phone-review2'));
+await p.getByRole('button', { name: 'Order it again anyway' }).click({ timeout: 6000 });
+await p.waitForTimeout(5000);
 let x = await p.locator('body').innerText();
-print(x.match(/[^\n]*(allows|Permission|Hold to|another app)[^\n]*/g));
+print('allowed', await allowed(), x.match(/[^\n]*(allows|Permission for|another app)[^\n]*/g), (await p.getByRole('button').allInnerTexts()).filter(s=>/hold|buy|change/i.test(s)).slice(-4));
+await t2.snap('phone-review3');
