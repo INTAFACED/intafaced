@@ -1,7 +1,9 @@
+const rpc = async (method, params=[]) => (await (await fetch('http://127.0.0.1:17531', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
 const say = async (pg) => (await pg.locator('body').innerText()).replace(/\n+/g,' | ').replace(/0x[0-9a-fA-F]{3,}…[0-9a-fA-F]{3,}/g,'0x…');
-t = await home(); page = t.page; await t.go('/money');
-print(await t.out(9498.97));
-await page.waitForTimeout(30000); await t.go('/'); await t.go('/money'); await page.waitForTimeout(8000);
-print('laptop ->', (await say(page)).slice(0,1500)); await t.snap('laptop-all-wallet');
-const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(6000);
-print('phone ->', (await say(p.page)).slice(0,700)); await p.snap('phone-all-wallet');
+await rpc('anvil_setBalance', [user, '0x0']);
+t = await home(); page = t.page; await t.go('/'); await t.go('/money'); await page.waitForTimeout(30000);
+print('eth', await rpc('eth_getBalance',[user,'latest']));
+print('laptop ->', (await say(page)).slice(0,1100)); await t.snap('laptop-all-wallet-no-eth');
+const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(8000);
+print('phone ->', (await say(p.page)).slice(0,700)); await p.snap('phone-all-wallet-no-eth');
+print('held?', /held/i.test(await say(p.page)), /held/i.test(await say(page)));
