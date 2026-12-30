@@ -1,1 +1,2 @@
-print(secs(), await txt(t.page, '.fo-looks'));
+const p = t.page; let last=''; for (let i=0;i<15;i++){ const x = await txt(p, '.fo-looks'); if (x!==last) {print(secs(), x); last=x;} await kit.wait(5000);} 
+await p.locator('.fo-mine button').nth(1).click(); await kit.wait(1500); print((await txt(p, '.fo-hero')).slice(60, 460)); await t.snap('s3-wait');
