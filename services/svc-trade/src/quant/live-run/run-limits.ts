@@ -1,4 +1,5 @@
 import { add, compare, div, formatAmount, isNegative, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { isStopFirst } from '@intafaced/venue-contracts';
 
 /** What a run may do at most. Every one of them is set before it trades, and only the person can raise one. */
 export interface RunLimits {
@@ -74,6 +75,8 @@ export interface Reserved {
 export interface Opening extends Exposure {
   /** The largest leverage the exchange offers on this market. A stop beyond the exchange's own closing price protects nothing. */
   readonly marketLeverage: Amount;
+  /** Only its own money would stand behind it: the price at which the exchange then closes it by force (`forcedCloseAlone`). Null: all of the account does. */
+  readonly alone: { readonly reference: Amount; readonly stop: Amount; readonly forcedAt: Amount | null } | null;
 }
 
 export type LimitCode =
@@ -109,8 +112,14 @@ export function openingRefusal(
   const leverage = div(notional, run.equity, 'ceil');
   if (compare(leverage, limits.maxLeverage) > 0)
     return refuse('leverage', `leverage would be ${formatAmount(leverage)}x, and you allowed ${formatAmount(limits.maxLeverage)}x`);
+  const { alone } = order;
+  if (alone && !isStopFirst(alone))
+    return refuse(
+      'margin',
+      `in ${order.symbol} only the money set aside for a trade stands behind it, and the exchange would close it by force ${alone.forcedAt === null ? 'at a price nobody can say' : `at ${dollars(alone.forcedAt)}`}, too close to its stop at ${dollars(alone.stop)}: use a closer stop, or less leverage there`,
+    );
   const atRisk = add(totalOf(open, 'lossAtStop'), order.lossAtStop);
-  if (compare(sub(run.equity, atRisk), div(notional, order.marketLeverage, 'ceil')) < 0)
+  if (!alone && compare(sub(run.equity, atRisk), div(notional, order.marketLeverage, 'ceil')) < 0)
     return refuse('margin', 'the exchange could close this position before its stop does: use less leverage or a closer stop');
   for (const [code, limit, result, word] of [
     ['daily_loss', limits.dailyLoss, run.day, 'today'],

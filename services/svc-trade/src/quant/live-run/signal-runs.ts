@@ -2,6 +2,8 @@ import type { Principal } from '@intafaced/auth';
 import { add, compare, div, formatAmount, isNegative, max, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   AgentCapError,
+  forcedCloseAlone,
+  RUN_ENTRY_BPS,
   VenueRefusalError,
   type PlaceUserOrderIntent,
   type PlaceUserOrdersIntent,
@@ -47,7 +49,7 @@ import {
 } from './whole-day.js';
 
 /** So far from the middle an opening may fill. A trade that costs more than this to get into isn't the one that was tested. */
-const ENTRY_BPS = parseAmount('30');
+const ENTRY_BPS = RUN_ENTRY_BPS;
 /** An entry is only good right after its candle. An exit is good at any time. */
 const ENTRY_LASTS_MS = 60_000;
 /** An order that isn't signed after this long belongs to a process that is gone. The door frees its market after 15 seconds. */
@@ -669,7 +671,13 @@ export class SignalRuns {
           openingRefusal(
             held.limits,
             { run: { equity: own.equity, day: isNew ? made : own.day, total: made, open: own.open }, person: personFigures, reserved },
-            { symbol: terms.symbol, notional: plan.notional, lossAtStop: plan.lossAtStop, marketLeverage: plan.marketLeverage },
+            {
+              symbol: terms.symbol,
+              notional: plan.notional,
+              lossAtStop: plan.lossAtStop,
+              marketLeverage: plan.marketLeverage,
+              alone: plan.alone,
+            },
           ),
       });
       if (admitted.is === 'stale') continue;
@@ -719,10 +727,14 @@ export class SignalRuns {
       this.feeBps(venue, account)(terms.symbol, side),
       this.feeBps(venue, account)(terms.symbol, exitSide),
     ]);
+    const setting = (await venue.leverage(account, terms.symbol, { fresh: true })).value;
+    if (!setting) throw new Unreadable(`the exchange does not say what stands behind a trade in ${terms.symbol} right now`);
+    const forcedAt = forcedCloseAlone(market, { side, size, price, reference: mid, leverageBps: setting.leverageBps });
     return {
       size,
       price,
       stop,
+      alone: setting.marginMode === 'cross' ? null : { reference: mid, stop, forcedAt },
       notional,
       exitSide,
       exitPrice: stopWorstPrice(exitSide, { from: stop, tick: market.tickSize, closeSlippageBps: this.deps.closeSlippageBps }),

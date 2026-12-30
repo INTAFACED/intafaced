@@ -155,6 +155,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
     read: () => waiting.all[0] ?? null,
     watch: (tell) => (waiting.tell.add(tell), () => void waiting.tell.delete(tell)),
   };
+  const ranOut = (answer: ApiResult<unknown>): boolean => !answer.ok && answer.reason === 'unauthorized';
   const waitsFor = (isPatient: boolean, answer: ApiResult<unknown>): LabWait['for'] | null => {
     if (answer.ok) return null;
     if (answer.code === COLLECTING) return 'past';
@@ -170,8 +171,13 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
   ): Promise<ApiResult<Out<R>>> {
     const user = userId.read(),
       since = Date.now();
-    let answer = await once(record, ids, body),
-      why = waitsFor(isPatient, answer),
+    let answer = await once(record, ids, body);
+    // The sign-in ran out: the door let nothing through, and the app gets the next one by itself. Asked once more, and only then they are sent to sign in.
+    if (ranOut(answer)) {
+      await sleep(AGAIN_MS);
+      if (userId.read() === user && !stop?.aborted) answer = await once(record, ids, body);
+    }
+    let why = waitsFor(isPatient, answer),
       mine: LabWait | null = null;
     const show = (wanted: LabWait | null): void => {
       // Somebody else is in: what the one before them waited for is none of theirs.
@@ -191,11 +197,15 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
         await sleep(AGAIN_MS);
         if (userId.read() !== user || stop?.aborted) break;
         const now = await once(record, ids, body);
-        // A connection that was away sent nothing, a front door that finds the lab gone passed nothing on, and one that stumbled lost nothing: none of
-        // them ends a wait.
+        // A connection that was away sent nothing, a front door that finds the lab gone or the sign-in just run out passed nothing on, and one that
+        // stumbled lost nothing: none of them ends a wait.
         const isNothing =
           !now.ok &&
-          (now.sent === false || wentNowhere(now) || STUMBLES.has(now.code) || (now.reason === 'error' && (now.status ?? 0) >= 500));
+          (now.sent === false ||
+            ranOut(now) ||
+            wentNowhere(now) ||
+            STUMBLES.has(now.code) ||
+            (now.reason === 'error' && (now.status ?? 0) >= 500));
         if (isNothing && ++stumbled <= MOST_STUMBLES) continue;
         [answer, why, stumbled] = [now, waitsFor(isPatient, now), 0];
       }
@@ -457,9 +467,9 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
   ): Promise<LabAnswer<LabStarted>> {
     const { name, coin, interval, days, costs } = one,
       before = new Set(one.had);
-    const over = <T>(out: T): T => {
-      // What the browser breaks off because the page goes is no answer: the next page goes on with it.
-      if (!isOther(user) && !pageGoes()) keepGoing(one, false);
+    const over = (out: LabAnswer<LabStarted>): LabAnswer<LabStarted> => {
+      // What the browser breaks off because the page goes is no answer, and neither is "sign in first": the next page goes on with it.
+      if (!isOther(user) && !pageGoes() && (out.ok || !out.door)) keepGoing(one, false);
       return out;
     };
     keepGoing(one, true);

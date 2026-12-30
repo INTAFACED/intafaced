@@ -119,6 +119,8 @@ function pattern(source: string, end = ' '): RegExp {
   return made;
 }
 
+/** "At or above" is not "above". */
+const orEqualOf = (op: { readonly orEqual?: boolean }): { readonly orEqual?: true } => (op.orEqual === true ? { orEqual: true } : {});
 const PRICE: Value = { e: line.CLOSE, is: 'price' };
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const TF: Readonly<Record<string, Interval>> = {
@@ -1076,7 +1078,9 @@ export class Phrases {
       const got = this.take('<n> on (?:the |its )?(?=(?:(?:\\d+ (?:minute|hour)|daily|hourly) )?(?:rsi|adx|stoch))', '');
       if (got === null) return null;
       const left = this.oscillator();
-      return left === null ? null : this.keep({ left, right: { e: line.num(need(got[1])), is: 'number' }, up: op.up, crosses: op.crosses });
+      return left === null
+        ? null
+        : this.keep({ left, right: { e: line.num(need(got[1])), is: 'number' }, up: op.up, crosses: op.crosses, ...orEqualOf(op) });
     });
   }
   /** "A weekly close above 70,000": the close of the day a week ends with, on candles of a day. */
@@ -1096,7 +1100,10 @@ export class Phrases {
       if (this.interval !== '1d') return this.fail('a week is counted in candles of one day');
       this.note('A week ends on Monday at 00:00 UTC, with the close of Sunday.');
       const end: Expr = { op: '==', a: { clock: 'weekday' }, b: line.num(1) };
-      return { is: 'all', of: [this.keep({ left: PRICE, right, up: op.up, crosses: false }), { is: 'so', e: end, mirror: end }] };
+      return {
+        is: 'all',
+        of: [this.keep({ left: PRICE, right, up: op.up, crosses: false, ...orEqualOf(op) }), { is: 'so', e: end, mirror: end }],
+      };
     });
   }
   private compared(): Cond | null {
@@ -1127,7 +1134,7 @@ export class Phrases {
         return {
           is: 'all',
           of: [...(more === '' ? [] : [[more, its || unit || other]]), [a, unit || other], [b, other || unit]].map(([n = '', u]) =>
-            this.keep({ left, right: this.average(kind, this.length(n, u)), up: isAbove, crosses }),
+            this.keep({ left, right: this.average(kind, this.length(n, u)), up: isAbove, crosses, ...orEqualOf(op) }),
           ),
         };
       }
@@ -1179,7 +1186,7 @@ export class Phrases {
         const { up: isAbove, crosses } = op;
         const other = this.has('and(?: the)?') ? this.value() : null;
         if (other === null) return null;
-        return { is: 'all', of: [right, other].map((v) => this.keep({ left, right: v, up: isAbove, crosses })) };
+        return { is: 'all', of: [right, other].map((v) => this.keep({ left, right: v, up: isAbove, crosses, ...orEqualOf(op) })) };
       }
       if (right === null) return this.comparedAgain({ left, op, spoken, it, from: from0 });
       if (this.sees('%') && left.is !== 'percent') return null;
@@ -1221,7 +1228,13 @@ export class Phrases {
           return this.fail(`say whether ${num} is a price, as "${num} dollars", or the length of an average`);
         this.note(`"${num}" is read as the average of ${num} candles, and not as a price.`);
         return this.chain(
-          this.keep({ left, right: { e: line.over(left.e.fn, line.CLOSE, this.length(num)), is: 'price' }, up, crosses: op.crosses }),
+          this.keep({
+            left,
+            right: { e: line.over(left.e.fn, line.CLOSE, this.length(num)), is: 'price' },
+            up,
+            crosses: op.crosses,
+            ...orEqualOf(op),
+          }),
         );
       }
       const further = up === null ? null : this.further(right, up, who);
@@ -1240,7 +1253,10 @@ export class Phrases {
       if (also !== null)
         return {
           is: 'all',
-          of: [one, ...also.map((other) => this.keep({ left: who, right: other, up, crosses: op.crosses || from !== null }))],
+          of: [
+            one,
+            ...also.map((other) => this.keep({ left: who, right: other, up, crosses: op.crosses || from !== null, ...orEqualOf(op) })),
+          ],
         };
       return this.chain(one);
     });
@@ -1301,14 +1317,14 @@ export class Phrases {
       left.e !== line.CLOSE &&
       this.has('(?:it|the price|price)(?= (?:[.,;|)]|and|or|then|buy|sell|enter|go|long|short))')
     )
-      return this.keep({ left, right: PRICE, up: op.up, crosses: op.crosses });
+      return this.keep({ left, right: PRICE, up: op.up, crosses: op.crosses, ...orEqualOf(op) });
     if (last === null) return null;
     // "The 9 EMA crosses the 21 EMA and price is above both".
     if (/\bboth (?:the )?$/.test(this.s.slice(0, this.at))) {
       if (left.e !== line.CLOSE || last.left.is !== 'price' || last.right.is !== 'price' || 'num' in last.right.e || op.up === null)
         return null;
       const { up, crosses } = op;
-      return { is: 'all', of: [last.left, last.right].map((right) => this.keep({ left, right, up, crosses })) };
+      return { is: 'all', of: [last.left, last.right].map((right) => this.keep({ left, right, up, crosses, ...orEqualOf(op) })) };
     }
     if ('inside' in op && last.right.side === undefined) return null;
     const isNamed = this.has(
@@ -1325,7 +1341,7 @@ export class Phrases {
     const right =
       last.right.other !== undefined && up !== last.up ? { ...last.right, e: last.right.other, other: last.right.e } : last.right;
     const its = spoken !== null && last.left.is === 'price' ? spoken : last.left;
-    return this.keep({ ...last, left: its, right, up, crosses: op.crosses || last.crosses, again: true });
+    return this.keep({ ...last, left: its, right, up, crosses: op.crosses || last.crosses, ...orEqualOf(op), again: true });
   }
   /** Whether a line from 0 to 100 was compared, as the RSI is. */
   private spokeOfPercent = false;

@@ -580,6 +580,34 @@ describe('one kind of number never becomes another', () => {
     expect(() => read(text)).toThrow(Refusal);
     for (const offer of offersFor(text)) expect(offer.text).not.toMatch(/(?:11|15|35|38|42|45)%/);
   });
+  it.each([
+    'sell xrp short when it loses the 200 ema on the 1h, stop half a percent above it',
+    'buy tao each time it drops another 5 percent, stop 30 percent',
+  ])('what "it" and "another" count from is asked about: %s', (text) => expect(() => read(text)).toThrow(Refusal));
+  it.each([
+    [
+      'long near protocol while it stays above its 20 day average, stop 8 percent',
+      'Leave the long position when the closing price is at or below',
+    ],
+    ['short btc as long as it stays below the 50 ema, stop 5%', 'Leave the short position when the closing price is at or above'],
+  ])('a while has an end: %s', (text, part) => expect(said(text)).toContain(part));
+  it('"A and B or C" has two meanings, and both are offered with their brackets', () => {
+    const text = 'buy BTC when RSI is below 30 and volume is above average or price is above the 200 EMA, stop 3%';
+    expect(refusal(text).message).toContain('belongs together');
+    const [first, second, ...more] = offersFor(text).map((o) => o.text);
+    expect(first).toContain('(the 14 RSI is below 30 and the volume is above the average volume over 20 bars) or the price');
+    expect(second).toContain('the 14 RSI is below 30 and (the volume is above the average volume over 20 bars or the price');
+    expect(more).toEqual([]);
+  });
+  it.each([
+    ['Buy BTC when the 5 ema is at or below the price, stop 3%', 'over 5 candles is at or below the closing price'],
+    [
+      'Buy BTC when the 9 ema is at or above the 21 ema and the 50 ema, stop 3%',
+      'is at or above the exponential average of the closing price over 50',
+    ],
+  ])('"at or below" is not "below": %s', (text, part) => expect(said(text)).toContain(part));
+  it('a risk without an idea says what is missing', () =>
+    expect(refusal('risk 2% per trade, target 2R').message).toContain('when to buy or to sell short'));
   it('a volume that doubles has two meanings, and both are offered', () => {
     const offers = offersFor('buy btc when volume doubles, stop 2%').map((o) => o.text);
     expect(offers.join(' ')).toContain('2 times the average volume');
@@ -625,6 +653,28 @@ describe('what comes first and what comes later', () => {
   it.each([
     ['buy ada after it lost a fifth of its value in a month, stop 20%', 'more than 20% below where it was 30 candles earlier'],
     ['buy sol when price was above the 50 ema yesterday and is below it today, stop 5%', 'crosses below the exponential average'],
+    [
+      "could you test buying ethereum each time it's three percent under the day's open and selling at the close of the day with a stop at two percent",
+      'more than 3% below the open of the day so far (UTC). Leave the long position when it is 00:00 UTC.',
+    ],
+    [
+      'what if i bought bitcoin every time the rsi on the four hour chart went below 25 and sold when it got back to 50, stop 5 percent',
+      'on 4 hour candles',
+    ],
+    ["when toncoin's price sinks beneath 2 dollars 50 buy, when it surpasses 3 dollars 20 sell, stop 12 percent", 'crosses above 3.2'],
+    [
+      'purchase uniswap once the price has been climbing for four consecutive days, dispose of it after another three days, stop 7 percent',
+      'above the closing price of the candle before, 4 candles in a row',
+    ],
+    [
+      'get me into arbitrum as soon as it is 6 percent off its 24 hour high, get me out 4 percent higher or 3 percent lower',
+      'more than 6% below the highest high of the 24 candles before',
+    ],
+    ['i only trade weekends: buy sol when it falls 3% in 4 hours, sell at plus 2%, stop 3%', 'it is Saturday or Sunday'],
+    ['buy btc at midnight new york time and sell at 6am new york time, every day, stop 2%', 'it is 00:00 in New York (05:00 UTC in winter'],
+    ["buy arbitrum with a tenth of my money when it's down 8% in a day, stop 8%", 'uses 10% of the money'],
+    ['grab litecoin at a 10% discount to its 30 day high and hold until it makes a new 30 day high, stop 15%', 'more than 10% below'],
+    ['when the market opens in new york and bitcoin is up on the day, go long until new york closes, stop 1.5%', 'New York opens'],
     ['buy bnb if price dips under the low of the previous 4h candle, tp 2, sl 1', 'crosses below the low of the candle before'],
     ['buy sol when it is above 20, stop 15, take 30, at most 10% away', 'at or above 30) or (the closing price is below 15'],
     ["buy doge when it's cheaper than 0.2 and sell once it's 0.25, stop 15%", 'the closing price is below 0.2'],
@@ -687,6 +737,75 @@ function moved(text: string): { readonly text: string; readonly withSize: boolea
   }
   return all;
 }
+
+describe("yesterday's price in the way out", () => {
+  const STAYS = 'is the one from before the trade, and does not move on with the days';
+  it.each([
+    "buy bnb 3% below yesterday's close, sell at yesterday's close, stop 5%",
+    "sell at yesterday's close, buy bnb 3% below yesterday's close, stop 5%",
+    "wait for bnb to drop 3 percent below yesterday's close, then buy, and sell at yesterday's close, stop 5%",
+    "buy bnb 3% below yesterday's close, sell when it is back at yesterday's close, stop 5%",
+    "buy bnb 3% below yesterday's close and sell when it touches yesterday's close again, stop 5%",
+    "buy bnb 3% below yesterday's close, target yesterday's close, stop 5%",
+  ])('is the price it fell from: %s', (text) => {
+    const { readBack, notes } = read(text);
+    expect(readBack.join(' ')).toContain('more than 3% below where it was 1 candle earlier');
+    expect(readBack.join(' ')).toContain('the high is at or above the closing price of the candle before as it was at the entry');
+    expect(notes.some(({ why }) => why.includes(STAYS))).toBe(true);
+  });
+  it('is held for a short as well, and by the hour', () => {
+    expect(said("short bnb 3% above yesterday's close, cover at yesterday's close, stop 5%")).toContain(
+      'the low is at or below the closing price of the candle before as it was at the entry',
+    );
+    expect(
+      said("buy bnb when it is 3% below yesterday's close on 1h candles, sell when it is back at yesterday's close, stop 5%"),
+    ).toContain('the high is at or above the close of the day before (UTC) as it was at the entry');
+  });
+  it('is a new line every day where a close above or below it is meant', () => {
+    const text = "buy bnb when it closes above yesterday's close and sell when it closes below yesterday's close, stop 5%";
+    expect(said(text)).toContain('Leave the long position when the closing price is below the closing price of the candle before.');
+    expect(said(text)).not.toContain('at the entry');
+  });
+  it('says so when another line of yesterday moves on', () => {
+    const { notes } = read("buy bnb when it opens below yesterday's low, sell at yesterday's high, stop 5%");
+    expect(notes.some(({ why }) => why.includes('it moves on with every day the trade lasts'))).toBe(true);
+  });
+});
+
+describe('what rises or falls for days', () => {
+  it.each([
+    [
+      'the 20 EMA has been rising for 5 candles',
+      'over 20 candles is above the exponential average of the closing price over 20 candles 1 candle earlier, 5',
+    ],
+    ['the rsi has been falling for 5 candles', 'the RSI of the closing price over 14 candles is below the RSI'],
+    ['volume has been climbing for 4 days', 'the volume is above the volume 1 candle earlier, 4 candles in a row'],
+    ['it has been climbing for 4 days', 'the closing price is above the closing price of the candle before, 4 candles in a row'],
+    [
+      'it is above the 50 ema and has been climbing for 4 days',
+      'the closing price is above the closing price of the candle before, 4 candles in a row',
+    ],
+  ])('%s', (rule, what) => {
+    expect(said(`buy sol when ${rule}, tp 8% sl 4%`)).toContain(what);
+  });
+  it.each([
+    [
+      'five times its average of the last 20 hours',
+      'on 1 hour candles',
+      'at or above 5 times the simple average of the volume over 20 candles',
+    ],
+    [
+      'five times the average over the past 3 weeks',
+      'on 1 day candles',
+      'at or above 5 times the simple average of the volume over 21 candles',
+    ],
+    ['above the average volume of the last 20 days', 'on 1 day candles', 'above the simple average of the volume over 20 candles'],
+  ])('volume is %s', (rule, candles, what) => {
+    const text = said(`buy sol when volume is ${rule}, tp 8% sl 4%`);
+    expect(text).toContain(candles);
+    expect(text).toContain(what);
+  });
+});
 
 describe('an idea is the same in any order', () => {
   const rows = JSON.parse(readFileSync(new URL('../fixtures/talk.json', import.meta.url), 'utf8')) as readonly { readonly say: string }[];

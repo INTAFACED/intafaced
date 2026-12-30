@@ -2,9 +2,15 @@ import { approx, type Candle } from '../../src/fx.js';
 import { dice } from './candles.js';
 
 /** A random condition as people write it, and what it says at each candle, worked out from the same tree in plain numbers. */
-export function randomSentence(seed: number, bars: readonly Candle[]): { text: string; at: (i: number) => boolean } {
+export function randomSentence(
+  seed: number,
+  bars: readonly Candle[],
+  /** Brackets wherever an "and" stands beside an "or", and not only where the meaning would change without them. */
+  hasAllBrackets = false,
+): { text: string; isClear: boolean; at: (i: number) => boolean } {
   type Line = (number | null)[];
-  type Tree = { text: string; join: 'and' | 'or' | null; at: (i: number) => boolean };
+  /** `open`: the words that join its parts outside of brackets. `isClear`: nowhere an "and" beside an "or" without them. */
+  type Tree = { text: string; join: 'and' | 'or' | null; open: ReadonlySet<string>; isClear: boolean; at: (i: number) => boolean };
   const roll = dice(seed);
   const pick = <T>(from: readonly T[]): T => from[Math.floor(roll() * from.length)] as T;
   const series = (name: 'o' | 'h' | 'l' | 'c' | 'v'): number[] => bars.map((b) => approx(b[name]));
@@ -54,14 +60,25 @@ export function randomSentence(seed: number, bars: readonly Candle[]): { text: s
       if (op === 'down') return before !== null && now < 0 && before >= 0;
       return op === '>' ? now > 0 : op === '<' ? now < 0 : op === '>=' ? now >= 0 : now <= 0;
     };
-    return { text: `${a} ${words} ${b}`, join: null, at };
+    return { text: `${a} ${words} ${b}`, join: null, open: new Set(), isClear: true, at };
   };
   const tree = (depth: number): Tree => {
     if (depth === 0 || roll() < 0.2) return leaf();
     const [join, a, b] = [pick(['and', 'or'] as const), tree(depth - 1), tree(depth - 1)];
     // Brackets where the tree needs them, and now and then where it does not.
-    const part = (t: Tree): string => (roll() < 0.15 || (join === 'and' && t.join === 'or') ? `(${t.text})` : t.text);
-    return { text: `${part(a)} ${join} ${part(b)}`, join, at: (i) => (join === 'and' ? a.at(i) && b.at(i) : a.at(i) || b.at(i)) };
+    const part = (t: Tree): Pick<Tree, 'text' | 'open'> =>
+      roll() < 0.15 || (join === 'and' && t.join === 'or') || (hasAllBrackets && [...t.open].some((other) => other !== join))
+        ? { text: `(${t.text})`, open: new Set() }
+        : t;
+    const [first, second] = [part(a), part(b)];
+    const open = new Set([join, ...first.open, ...second.open]);
+    return {
+      text: `${first.text} ${join} ${second.text}`,
+      join,
+      open,
+      isClear: a.isClear && b.isClear && open.size === 1,
+      at: (i) => (join === 'and' ? a.at(i) && b.at(i) : a.at(i) || b.at(i)),
+    };
   };
   return tree(3);
 }
