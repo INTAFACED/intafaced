@@ -17,7 +17,7 @@ import {
 } from 'react';
 import { DeskEntry } from '../../base/desk-entry.ts';
 import { useVoice } from '../../base/command/use-voice.ts';
-import { freeMoments } from '../../base/free.ts';
+import { freeMoments, thinLine } from '../../base/free.ts';
 import { composing, keys } from '../../base/keys.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { FIRST as RECORDED } from '../../base/recorded.ts';
@@ -112,14 +112,18 @@ export function Palette({
     [own, pick] = useState<{ text: string; i: number } | null>(null);
   const found = Found.useWay(s.open),
     /** The keys that need something to choose from. */ hands = useRef<Hands | null>(null);
-  // Nobody waits for it on a page that rests, and then the first letter finds it here.
+  // Home's header mounts before the wide dock. Ask for Search first so its files don't queue behind the chart and trade sheet.
+  // Elsewhere, or on a thin line, leave the first requests to the page itself.
   useEffect(() => {
+    if (home && !thinLine()) return Found.near();
     const over = new AbortController();
     void freeMoments(over.signal)().then(() => {
-      if (!over.signal.aborted) Found.near();
+      if (over.signal.aborted) return;
+      over.abort();
+      Found.near();
     });
     return () => over.abort();
-  }, []);
+  }, [home]);
   const { suggestion, placeholder } = useExample(plug);
   const markets = known(useLive(plug.markets)) ?? [];
   const voice = useVoice({

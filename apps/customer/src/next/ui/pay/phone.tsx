@@ -28,12 +28,16 @@ import {
   keyOf,
   lastOf,
   meansOf,
+  NAME_CHANGED,
+  namesNow,
   needsMe,
   owedOf,
   saysOf,
   short,
   STATE,
   sum,
+  whoSees,
+  withOf,
 } from './words.ts';
 import { useBetween } from './all-between.ts';
 import { BillBar, Face, PayLine } from './lines.tsx';
@@ -97,7 +101,11 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
       wait(false);
       // Nothing moved, and pressing again is the same request: so the form stays until it is certain.
       if (o.result === 'accepted') afterLift(() => open({ k: 'paid', id: o.item }, at));
-      else refuse(o.words);
+      else {
+        refuse(o.words);
+        // Who has the name now stands in the form before anybody is asked.
+        if (o.result === 'refused' && o.code === NAME_CHANGED) void f.lookAnew();
+      }
     });
   };
   const stops = f.bad?.weight === 'stops',
@@ -255,7 +263,13 @@ function Who({ f }: { f: Form }): JSX.Element {
           ))}
         </div>
       ) : null}
-      {!many && f.who[0] && changedOf(f.who[0]) ? <p className="f-say warn">{changedOf(f.who[0])}</p> : null}
+      {f.who
+        .flatMap((p) => changedOf(p) ?? [])
+        .map((words) => (
+          <p key={words} className="f-say warn">
+            {words}
+          </p>
+        ))}
       {f.way === 'pay' && f.who[0]?.noWallet ? (
         <p className="f-say">
           {nameOf(f.who[0])} has no wallet yet, so nothing can arrive.
@@ -514,6 +528,11 @@ export function PhonePaid({ id, at }: { id: string; at: number }): JSX.Element {
       </div>
       {x.kind === 'bill' ? <BillBar x={x} /> : null}
       {means ? <p className={`note${tone === 'doubt' ? ' warn' : ''}`}>{means}</p> : null}
+      {namesNow(x).map((words) => (
+        <p key={words} className="note">
+          {words}
+        </p>
+      ))}
       {x.kind === 'bill' ? <Parts x={x} a={a} /> : null}
       {x.kind === 'repeat' && x.each ? (
         <ol className="pay-each">
@@ -539,7 +558,7 @@ export function PhonePaid({ id, at }: { id: string; at: number }): JSX.Element {
       ) : null}
       {no ? (
         <div className="pay-no" role="group" aria-label="Say no">
-          <p>{nameOf(x.who)} only sees that you said no. You don’t have to say why.</p>
+          <p>{whoSees(x)} only sees that you said no. You don’t have to say why.</p>
           <button
             type="button"
             className="press"
@@ -611,7 +630,7 @@ function Parts({ x, a }: { x: PayItem; a: ReturnType<typeof useAct> }): JSX.Elem
           <div key={p.id} className="fct">
             <Face of={p.who} state={hasPaid(p) ? 'good' : undefined} />
             <span>
-              {nameOf(p.who)}
+              {withOf(p)}
               <small className={tone}>
                 {p.reminded?.times && p.state === 'asked'
                   ? `Reminded ${p.reminded.times === 1 ? 'once' : `${p.reminded.times} times`}`

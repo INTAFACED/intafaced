@@ -134,7 +134,11 @@ const walletNodes = walletNodesFromSetting(env.PROTOCOL_WALLET_NODE_URLS);
 const keeperNodeOf = (chainId: number) =>
   (walletNodes.kind === 'set' ? walletNodes.urls.get(chainId) : undefined) ??
   (chainId === env.PROTOCOL_CHAIN_ID ? env.PROTOCOL_RPC_URL : undefined);
-const protectedAccountPlaces = keeperPlaces({ keepers: keepersFromSetting(env.PROTOCOL_ACCOUNT_KEEPERS), nodeOf: keeperNodeOf });
+const protectedAccountPlaces = keeperPlaces({
+  keepers: keepersFromSetting(env.PROTOCOL_ACCOUNT_KEEPERS),
+  nodeOf: keeperNodeOf,
+  dollarsOn: (chainId) => (chainId === env.PROTOCOL_CHAIN_ID && env.PROTOCOL_PRICE_USD_TOKENS) || new Set(),
+});
 const keeperNode = (chainId: number): string => {
   const url = keeperNodeOf(chainId);
   if (!url) throw new Error(`no node is set for chain ${chainId}`);

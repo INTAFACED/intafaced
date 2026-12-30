@@ -392,6 +392,13 @@ const sameTerms = (row: SpotConditional, p: Parsed, symbol: string) =>
   row.entryTif === p.entryTif &&
   (row.expireAt?.getTime() ?? null) === (p.expireAt?.getTime() ?? null);
 
+/** Whether anything of this row may still buy. Once the buy entry of a pair is filled, what is left of it only sells. */
+const mayBuy = (row: SpotConditional): boolean => {
+  const { side, kind, status, exitQuantity, limitPrice } = row;
+  if (exitSideOf(row) === 'buy') return LIVE.includes(status) || (status === 'fired' && (limitPrice !== null || kind === 'oto'));
+  return side === 'buy' && (status === 'entry' || (status === 'cancelling' && exitQuantity === null));
+};
+
 /** Until December 2026 a stop on a coin had an agent of its own. Whoever approved that one keeps it until it is taken back or runs out. */
 const AGENTS = ['protections', 'spot-orders'] as const;
 
@@ -797,6 +804,33 @@ export class VenueSpotConditionals implements AgentUse {
       }),
     );
     return { legs: out };
+  }
+
+  /** What of theirs may still buy at a price it waits for. What sells, or only guards what was bought, is no part of it. */
+  async buysWaiting(userId: string): Promise<readonly { readonly id: string; readonly isOnItsWay: boolean }[]> {
+    const rows = (await this.deps.store.listForUser(userId)).filter(mayBuy);
+    const fired = rows.filter(({ status }) => status === 'fired');
+    const resting = new Set(
+      (await mapBounded(fired, SPOT_VIEW_CONCURRENCY, async (row) => ({ row, may: await this.firedStillRests(row) })))
+        .filter(({ may }) => may)
+        .map(({ row }) => row.id),
+    );
+    return rows
+      .filter(({ id, status }) => status !== 'fired' || resting.has(id))
+      .map(({ id, status, cancelReason }) => ({
+        id,
+        isOnItsWay: status === 'cancelling' || (status === 'placing' && cancelReason !== null),
+      }));
+  }
+
+  private async firedStillRests(row: SpotConditional): Promise<boolean> {
+    const sent = await this.orderOf(row, row.kind === 'oto' ? this.exitKey(row) : spotKeys.fire(row));
+    return sent?.state === 'accepted' && sent.order !== null && !VENUE_ORDER_FINAL[sent.order.status];
+  }
+
+  async cancelBuy(userId: string, id: string): Promise<void> {
+    const row = await this.deps.store.get(userId, id);
+    if (row && mayBuy(row)) await this.cancelRowsForStop([row], 'cancelled');
   }
 
   async list(principal: Principal, owner: string): Promise<readonly SpotConditionalView[]> {

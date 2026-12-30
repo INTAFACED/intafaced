@@ -669,6 +669,81 @@ describe('paying somebody', () => {
     expect(await s.pay.send(r, [r.must[0]!.id])).toMatchObject({ result: 'accepted' });
   });
 
+  // Catches: "Somebody" where a friend's name went to another person, and paying their request read as money for whoever opens a link.
+  it('says of a request who it is with once their name is somebody else’s, on both sides', async () => {
+    const gone = { handle: null, handleThen: 'nina', me: false },
+      me = { handle: 'sam', handleThen: null, me: true },
+      asked = payment(21, 'asked', { kind: 'ask', from: gone, to: me, can: ['withdraw'] }),
+      toPay = payment(22, 'asked', { kind: 'ask', from: me, to: gone, can: ['pay', 'decline'] }),
+      s = stand(
+        (c) =>
+          c.path === `/v1/payments/${toPay.id}/words` ? { ok: true, data: { payment: toPay, paidTo, toSign: [word(toPay.amount)] } } : null,
+        { ...emptyOverview, asked: [asked], toAnswer: [toPay] },
+      ),
+      items = known(s.pay.items.read());
+    expect(items.map((x) => [x.id, x.who, x.once]).sort()).toEqual([
+      [asked.id, null, 'nina'],
+      [toPay.id, null, 'nina'],
+    ]);
+    expect(known(s.pay.people.read())).toEqual([]);
+    expect(await reviewed(s, { do: 'answer', item: toPay.id })).toMatchObject({ to: null, once: 'nina', must: [] });
+    // Whoever has the name by now is never the one who asked.
+    const other = stand(
+      (c) =>
+        c.path === `/v1/payments/${toPay.id}/words`
+          ? {
+              ok: true,
+              data: { payment: { ...toPay, to: { ...gone, handle: 'nina', handleThen: null } }, paidTo, toSign: [word(toPay.amount)] },
+            }
+          : null,
+      { ...emptyOverview, toAnswer: [toPay] },
+    );
+    expect(await other.pay.review({ do: 'answer', item: toPay.id })).toMatchObject({ refused: 'next.pay_differs' });
+    // Whoever only changed their own name still has one.
+    const renamed = stand(undefined, {
+      ...emptyOverview,
+      asked: [payment(23, 'asked', { kind: 'ask', from: { ...gone, handle: 'nina_two' }, to: me })],
+    });
+    const [one] = known(renamed.pay.items.read());
+    expect([one?.who?.handle, one?.who?.was, one?.once]).toEqual(['nina_two', 'nina', undefined]);
+  });
+
+  // Catches: an ask that nobody can get out, because the page never says that it has read whose name it is now.
+  it('asks somebody who has a known name now only with what was seen of it', async () => {
+    const s = stand((c) =>
+        ['/v1/asks', '/v1/bills'].includes(c.path) && !JSON.stringify(c.body).includes('"sawChange":"seen"')
+          ? { ok: false, reason: 'error', message: '', code: 'personal_pay.name_changed' }
+          : null,
+      ),
+      nina = { handle: 'nina', was: null, lastPaid: null },
+      kim = { handle: 'kim', was: null, lastPaid: null },
+      now = { ...nina, other: true as const, saw: 'seen' };
+    expect(await s.pay.ask({ from: [{ who: nina, amount: '20' }], total: '20', opened: 1 })).toEqual({
+      result: 'refused',
+      code: 'personal_pay.name_changed',
+      words: 'Nobody was asked yet. Look at who has this name now, then press again.',
+    });
+    expect(await s.pay.ask({ from: [{ who: now, amount: '20' }], total: '20', opened: 1 })).toMatchObject({ result: 'accepted' });
+    const asks = s.calls.filter((c) => c.path === '/v1/asks');
+    expect(asks.map((c) => c.body['sawChange'])).toEqual([undefined, 'seen']);
+    // It is the same request, now that it was seen.
+    expect(asks[0]!.body['id']).toBe(asks[1]!.body['id']);
+    const both = [
+      { who: kim, amount: '10' },
+      { who: now, amount: '10' },
+    ];
+    await s.pay.ask({ from: both, total: '30', opened: 2 });
+    await s.pay.ask({ from: [{ who: now, amount: '10' }], total: '30', opened: 3 });
+    const bills = s.calls.filter((c) => c.path === '/v1/bills');
+    expect(bills.map((c) => c.body['shares'])).toEqual([
+      [
+        { of: 'kim', amount: '10' },
+        { of: 'nina', amount: '10', sawChange: 'seen' },
+      ],
+      [{ of: 'nina', amount: '10', sawChange: 'seen' }],
+    ]);
+  });
+
   it('counts out what is signed away already', async () => {
     // 100 in the wallet, 60 on their way
     const s = stand(undefined, overview);

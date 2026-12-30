@@ -151,6 +151,8 @@ export class AgentOrders {
   private readonly signers = new Map<string, CappedAgentSigner>();
   private readonly holdingMarks = new Map<string, Map<string, Amount | null>>();
   private readonly orderMarks = new Map<string, Map<string, Amount | null>>();
+  /** How many orders of each account are being placed right now. */
+  private readonly placing = new Map<string, number>();
 
   constructor(private readonly deps: AgentOrdersDeps) {}
 
@@ -280,6 +282,39 @@ export class AgentOrders {
       out.push({ keyId: c.keyId, accountId: c.accountId, subAccount: a?.subAccount ?? null, connectedAt: c.createdAt, expiry });
     }
     return out;
+  }
+
+  /**
+   * The assistants that may still open something. Once its key is ended one sends nothing new, and it is on its way as long as an order of it is being
+   * placed or rests at the exchange, or the end of its permission isn't written down yet.
+   */
+  async acting(principal: Principal): Promise<readonly { readonly id: string; readonly isOnItsWay: boolean }[]> {
+    assertPerson(principal);
+    const { connections, accounts, door } = this.deps;
+    const [active, ended] = await Promise.all([connections.listActive(principal.userId), connections.listEnded(principal.userId)]);
+    const newest = ended.filter((one, at) => ended.findIndex(({ accountId }) => accountId === one.accountId) === at);
+    const venue = await door.venue();
+    const left = await Promise.all(
+      newest.map(async ({ keyId, accountId }) => {
+        const a = await accounts.find(principal.userId, accountId);
+        if (!a || a.status !== 'open' || a.subAccount === null || a.venueId !== venue.venue.id) return null;
+        const isLeft =
+          (this.placing.get(accountId) ?? 0) > 0 ||
+          (await door.stored(principal, agentRevokeKey(accountId))) === null ||
+          (await venue.openOrders({ venueId: a.venueId, owner: a.owner, subAccount: a.subAccount })).value.some((o) => !o.reduceOnly);
+        return isLeft ? { id: keyId, isOnItsWay: true } : null;
+      }),
+    );
+    return [...active.map(({ keyId }) => ({ id: keyId, isOnItsWay: false })), ...left.filter((one) => one !== null)];
+  }
+
+  private async whilePlacing<T>(accountId: string, does: () => Promise<T>): Promise<T> {
+    this.placing.set(accountId, (this.placing.get(accountId) ?? 0) + 1);
+    try {
+      return await does();
+    } finally {
+      this.placing.set(accountId, (this.placing.get(accountId) ?? 1) - 1);
+    }
   }
 
   async confined(principal: Principal): Promise<boolean> {
@@ -587,6 +622,12 @@ export class AgentOrders {
 
   async place(principal: Principal, req: Record<string, unknown>): Promise<AgentOrderView> {
     await assertNotSelfFrozen(this.deps.freeze, principal.userId, "an assistant's order");
+    const { account } = await this.boundAccount(principal);
+    return this.whilePlacing(account.accountId, () => this.placeOn(principal, req));
+  }
+
+  private async placeOn(principal: Principal, req: Record<string, unknown>): Promise<AgentOrderView> {
+    // Read once more, now that whoever ends the key sees that an order is being placed.
     const { keyId, account: a } = await this.boundAccount(principal);
     const seed = this.deps.values.keySeed;
     if (seed === null)
@@ -723,6 +764,11 @@ export class AgentOrders {
     } catch (error) {
       await this.deps.door.abandon(principal, key);
       throw this.signRefusal(error, venue, key);
+    }
+    // Its key may have been ended since. The last look before it leaves.
+    if (!(await this.deps.connections.active(keyId))) {
+      await this.deps.door.abandon(principal, key);
+      throw new AgentAccountError('agents.key_not_connected', 'this API key is not connected to an agent account any more', 403);
     }
     return this.send(principal, a, keyId, clientOrderId, key, signature, venue, false);
   }
