@@ -465,7 +465,7 @@ describe('the door to strategies that trade by themselves', () => {
     await expect(caller.newAlertKey({ runId: ours.run.runId })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 
-  const LOST = { definite: false, refusal: { venueId: 'practice', code: 'venue_down', detail: 'TEST: no answer' } } as const;
+  const LOST = { definite: false, reason: 'timeout' } as const;
   /** A run that is over, its account, and the signature that brings its money home. Nothing of it was sent yet. */
   const over = async (w: SignalWorld, caller: Caller) => {
     const start = asked(w);
@@ -491,6 +491,7 @@ describe('the door to strategies that trade by themselves', () => {
     await expect(caller.bringBack(back)).rejects.toMatchObject(refused);
     // One that waits for its signature has the account as well.
     await caller.stop({ runId: next.runId, positions: 'close' });
+    await w.first.runs.tick();
     const waits = asked(w);
     expect((await caller.start(waits)).run?.account).toBe(account);
     await expect(caller.bringBack(back)).rejects.toMatchObject(refused);
@@ -511,27 +512,58 @@ describe('the door to strategies that trade by themselves', () => {
       sends.now();
       await goesOn.is;
       await forward();
-      return { ...LOST, asOf: w.now() };
+      return LOST;
     };
     const home = caller.bringBack(back);
     await sends.is;
+    // Whoever only asks in between, or presses twice, lets nothing go and sends nothing more.
+    for (const asks of [{ runId }, back]) await expect(caller.bringBack(asks)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
     const start = w.asked(account);
     await expect(w.first.runs.start(w.person, {}, start, 'DE')).rejects.toMatchObject({ code: 'quant.signal_account_in_use' });
     goesOn.now();
-    await home;
+    // Its answer got lost, and the exchange's own list says that it went through.
+    expect(await home).toEqual({ amount: null, sign: null });
     w.wire.submit = null;
-    // Its answer got lost, so it stays taken. A start of theirs gets an account of its own.
-    const elsewhere = w.asked(account);
-    await expect(w.first.runs.start(w.person, {}, elsewhere, 'DE')).rejects.toMatchObject({ code: 'quant.signal_account_in_use' });
-    const other = await begin(w, caller, asked(w));
-    expect(other.run.account).not.toBe(account);
-    // Asked again, the same signature gets its answer, and nothing moves twice.
     expect(await caller.bringBack({ runId })).toEqual({ amount: null, sign: null });
     expect(formatAmount((await w.look(account)).equity)).toBe('0');
-    expect(w.sent.filter(({ intent }) => intent.kind === 'sub_account_transfer' && intent.direction === 'out_of_sub_account')).toHaveLength(
-      2,
-    );
+    const homeward = w.sent.filter(({ intent }) => intent.kind === 'sub_account_transfer' && intent.direction === 'out_of_sub_account');
+    expect(homeward).toHaveLength(1);
     expect((await w.first.runs.start(w.person, {}, w.asked(account), 'DE')).state).toBe('signing');
+  });
+
+  // Catches: a move that never arrived, and either its account is given away, or it is asked for once more under a second signature.
+  it('sends a move that never arrived once more as it was signed, and until then the account is taken', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { runId, account, back } = await over(w, caller);
+    const main = (await w.look(null)).equity;
+    w.wire.submit = async () => LOST;
+    for (const asks of [back, { runId }]) await expect(caller.bringBack(asks)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    await expect(w.first.runs.start(w.person, {}, w.asked(account), 'DE')).rejects.toMatchObject({ code: 'quant.signal_account_in_use' });
+    expect((await caller.start(asked(w))).sign?.step).toBe('open_account');
+    w.wire.submit = null;
+    expect(await caller.bringBack({ runId })).toEqual({ amount: null, sign: null });
+    expect(formatAmount(sub((await w.look(null)).equity, main))).toBe('1000');
+    expect((await w.first.runs.start(w.person, {}, w.asked(account), 'DE')).state).toBe('signing');
+  });
+
+  // Catches: money that can't come home any more because a move of long ago was never answered, or was offered and never signed.
+  it('offers a new move once the one from before can not go through any more', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { runId, back } = await over(w, caller);
+    w.wire.submit = async () => LOST;
+    await expect(caller.bringBack(back)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    w.wire.submit = null;
+    w.wait(3 * 24 * 60 * 60_000);
+    const again = await caller.bringBack({ runId });
+    expect(again).toMatchObject({ amount: '1000' });
+    expect(again.sign?.actionKey).not.toBe(back.signed.actionKey);
+    w.wait(3 * 24 * 60 * 60_000);
+    const { sign } = await caller.bringBack({ runId });
+    if (!sign) throw new Error('nothing to sign');
+    expect(sign.actionKey).not.toBe(again.sign?.actionKey);
+    expect(await caller.bringBack({ runId, signed: await signed(w, sign) })).toEqual({ amount: null, sign: null });
   });
 
   // Catches: money and positions that nobody can reach any more once strategies are switched off.

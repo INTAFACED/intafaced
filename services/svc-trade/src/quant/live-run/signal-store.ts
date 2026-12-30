@@ -283,18 +283,26 @@ export class SignalStore {
     return this.usesIt(this.sql, account);
   }
 
-  /** Before money of a run that is over leaves its account. False: a run uses it. Until `moneyMoved` no other one gets it. */
-  async moveMoney({ userId, runId }: RunKey, account: RunAccount, at: Date): Promise<boolean> {
+  /**
+   * Before money of a run that is over leaves its account. False: a run uses it. Until `moneyMoved` no other one gets it.
+   * `isKnown`: only what was signed before goes out again, so whoever took the account first can still let it go.
+   */
+  async moveMoney({ userId, runId }: RunKey, account: RunAccount, { at, isKnown }: { at: Date; isKnown: boolean }): Promise<boolean> {
     return this.sql.begin(async (tx) => {
       await this.alone(tx, nameOf(account));
       if (await this.usesIt(tx, account)) return false;
-      await tx`UPDATE trade.quant_signal_runs SET moves_money_since = ${at} WHERE user_id = ${userId} AND run_id = ${runId}`;
+      await tx`
+        UPDATE trade.quant_signal_runs SET moves_money_since = CASE WHEN ${isKnown} THEN COALESCE(moves_money_since, ${at}) ELSE ${at} END
+        WHERE user_id = ${userId} AND run_id = ${runId}`;
       return true;
     });
   }
 
-  async moneyMoved({ userId, runId }: RunKey): Promise<void> {
-    await this.sql`UPDATE trade.quant_signal_runs SET moves_money_since = NULL WHERE user_id = ${userId} AND run_id = ${runId}`;
+  /** `since`: a move that began later is somebody else's, and keeps the account. */
+  async moneyMoved({ userId, runId }: RunKey, since: Date): Promise<void> {
+    await this.sql`
+      UPDATE trade.quant_signal_runs SET moves_money_since = NULL
+      WHERE user_id = ${userId} AND run_id = ${runId} AND moves_money_since <= ${since}`;
   }
 
   async terms({ userId, runId }: RunKey): Promise<SignalTerms | null> {
