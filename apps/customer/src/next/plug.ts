@@ -287,6 +287,8 @@ export interface Order {
   /** A forced close identified by the venue alone, or also by a client order id. */
   liquidation?: 'venue' | 'client';
   id: string;
+  /** The exchange's own order reference, where it differs from `id`. */
+  venueId?: string;
   market: MarketId;
   side: 'buy' | 'sell';
   kind: 'limit' | 'market' | 'stop' | 'target';
@@ -313,7 +315,9 @@ export interface Order {
 export interface Past {
   order: Order;
   ended: 'filled' | 'cancelled' | 'refused' | 'expired' | 'failed';
+  /** Original reason for the record, and its wording for the desk where known. */
   words: string;
+  why?: string;
   at: Time;
 }
 export interface Fill {

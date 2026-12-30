@@ -326,6 +326,40 @@ function positionRow(s: Seen, p: Position, by: Shelf['by']): Row {
     `position:${p.market}|${p.side}`,
   );
 }
+function orderRefLabel(o: Order): string | null {
+  if (o.venueId) return o.venueId;
+  if (!o.id) return null;
+  return o.id.length > 14 ? `${o.id.slice(0, 6)}…${o.id.slice(-4)}` : o.id;
+}
+const REF_VERBS = new Set(['cancel', 'order', 'orders', 'stop', 'target', 'edit', 'change', 'open', 'show', 'find', 'ref']);
+function orderRefFit(typed: string, o: Order): Tier | null {
+  const trimmed = typed.trim().toLowerCase();
+  if (trimmed.length < 4) return null;
+  const parts = trimmed.split(/\s+/);
+  let candidate = trimmed;
+  if (parts.length > 1) {
+    const rest = parts.filter((p) => !REF_VERBS.has(p));
+    if (rest.length !== 1) return null;
+    candidate = rest[0]!.replace(/^#/, '');
+  } else {
+    candidate = trimmed.replace(/^#/, '');
+  }
+  if (candidate.length < 4) return null;
+  const bare = candidate.startsWith('0x') ? candidate.slice(2) : candidate;
+  let best: Tier | null = null;
+  const take = (tier: Tier) => {
+    if (best === null || tier < best) best = tier;
+  };
+  for (const ref of [o.venueId, o.id]) {
+    if (!ref) continue;
+    const r = ref.toLowerCase();
+    const rBare = r.startsWith('0x') ? r.slice(2) : null;
+    if (r === candidate || (rBare !== null && bare.length >= 6 && rBare === bare)) return EXACT;
+    if (r.startsWith(candidate) || (rBare !== null && bare.length >= 4 && rBare.startsWith(bare))) take(BEGUN);
+    else if (candidate.length >= 6 && r.includes(candidate)) take(INSIDE);
+  }
+  return best;
+}
 function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
   const m = by.get(o.market) ?? null,
     left = waitingSize(o),
@@ -336,11 +370,19 @@ function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
       : o.role === 'target' || o.kind === 'target'
         ? 'target'
         : o.side;
+  const ref = orderRefLabel(o);
+  const sub = [
+    `${m ? bare(size(left, m.sizeStep)) : left}${at ? ` at ${m ? price(at, m.priceStep(at)) : at}` : ''}`,
+    o.waitsFor ? 'waiting' : null,
+    ref,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return row(
     s,
     `order:${o.id}`,
     `${m ? label(m, by) : o.market} ${what} order`,
-    `${m ? bare(size(left, m.sizeStep)) : left}${at ? ` at ${m ? price(at, m.priceStep(at)) : at}` : ''}`,
+    sub,
     { is: 'order', order: o, market: m },
     `order:${o.id}|${o.side}|${o.size}|${o.price}|${o.trigger}`,
   );
@@ -1030,7 +1072,9 @@ export function find(s: Seen, words: string): readonly Group[] {
     ((!fallbackLine.off && fallbackLine.thing.said.draft) || (s.spoken?.() && fallbackLine.thing.said.next.length > 0)),
   );
   const typedNow = typedConflict || lineWins ? null : typedDirect,
-    line = typedConflict ? null : lineWins ? fallbackLine : typedNow ? null : lineRow(s, text, names);
+    rawLine = typedConflict ? null : lineWins ? fallbackLine : typedNow ? null : lineRow(s, text, names),
+    matchedOrderRef = rawLine?.off ? list(s.plug.orders).some((o) => orderRefFit(typed, o) !== null) : false,
+    line = matchedOrderRef ? null : rawLine;
   if (line?.id === 'step:none') return [{ title: 'Trade', rows: [line] }];
   // Spoken disambiguation: show ONLY the question heading (e.g. "$50 or $15?") and its human-readable answers,
   // with NO duplicate disabled line row and NO unrelated search noise.
@@ -1167,8 +1211,10 @@ export function find(s: Seen, words: string): readonly Group[] {
     if (f !== null) hit('yours', positionRow(s, p, names.by), f);
   }
   for (const o of list(s.plug.orders)) {
-    const f = extra(o.market, `order orders ${o.kind} ${o.side} ${o.role ?? ''} my your open`);
-    if (f !== null) hit('yours', orderRow(s, o, names.by), f, -1);
+    const byRef = orderRefFit(typed, o);
+    const byWords = extra(o.market, `order orders ${o.kind} ${o.side} ${o.role ?? ''} ${o.waitsFor ? 'waiting' : ''} my your open`);
+    const f = byRef !== null && (byWords === null || byRef < byWords) ? byRef : byWords;
+    if (f !== null) hit('yours', orderRow(s, o, names.by), f, byRef !== null ? 1 : -1);
   }
   // The best few of the past, newest first, and only those become rows.
   const asksLast = LAST.test(typed),
