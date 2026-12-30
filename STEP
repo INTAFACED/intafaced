@@ -1,3 +1,2 @@
-const h = await home('laptop'), pg = h.page; await pg.setViewportSize({width:1440,height:900}); await pg.reload(); await kit.wait(1000);
-await pg.getByRole('button',{name:'Desk'}).or(pg.getByRole('link',{name:'Desk'})).first().click().catch(()=>{}); await kit.wait(8000);
-print(await pg.evaluate(()=>{ window.__l=[]; let last=''; const read=()=>[...document.querySelectorAll('.workArea .ticket')].map(t=>t.dataset.market+':'+t.querySelector('form.orderForm [data-label]')?.getAttribute('data-label')+':'+t.querySelector('form.orderForm input')?.value).join(); const f=()=>{const v=read(); if(v!==last){last=v; window.__l.push([Math.round(performance.now()), v, document.visibilityState]);}}; new MutationObserver(f).observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true}); f(); return window.__l; }));
+await kit.wait(5000);
+print(await page.evaluate(()=>window.__l));
