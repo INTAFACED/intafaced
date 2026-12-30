@@ -1,12 +1,3 @@
-const two = global.two, head = async p => (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(60,330);
-const t0 = Date.now();
-await page.getByRole('button',{name:'Let it trade',exact:true}).click();
-const seen = {};
-while (Date.now()-t0 < 35000) {
-  for (const [n,p] of [['one',page],['two',two]]) {
-    const h = await head(p); const key = h.slice(0,120);
-    const btns = await p.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30)).filter(x=>/Let it|Go on|Take it|Stop|Back/.test(x)).join(','));
-    if (seen[n] !== key+btns) { seen[n]=key+btns; print(((Date.now()-t0)/1000).toFixed(1)+'s', n, '['+btns+']', key); }
-  }
-  await page.waitForTimeout(1000);
-}
+for (const [n,p] of [['one',page],['two',global.two]]) { print(n, p.url().replace(/^https?:\/\/[^/]+/,''), (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(60,1000));
+ print(await p.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30)).filter(Boolean).join(' | ')));
+ await p.screenshot({path:'/tmp/claude-1000/walk-ideas/g/tab-'+n+'.png'}); }
