@@ -1,5 +1,1 @@
-globalThis.apart=(n)=>asMe(USDC,'0xa9059cbb'+acc.slice(2).toLowerCase().padStart(64,'0')+(n*1000000).toString(16).padStart(64,'0'));
-globalThis.openPane=async()=>{ await page.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(3500); await page.getByText('What it allows',{exact:true}).filter({visible:true}).last().click(tm); await S(2000) };
-await page.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(3000);
-await page.getByRole('button',{name:/Buy ETH for \$50, 12 times/}).filter({visible:true}).last().click(tm); await S(1200); await page.getByRole('button',{name:'Stop it',exact:true}).filter({visible:true}).last().click(tm); await S(9000); print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-300));
-print('30 apart', await apart(30)); await S(7000); await openPane(); print(await pane()); await t.snap('n4-ends');
+print((await pane().catch(()=>'')).slice(0,1500)); print('acc', String(await bal(USDC,acc)), typeof openPane)
