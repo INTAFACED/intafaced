@@ -1,7 +1,9 @@
-await page.keyboard.press('Escape');
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(6000);
-print(await t.close('BTC'));
-const mark = Number((await page.locator('body').innerText()).match(/\nMark\n([\d,]{4,})/)[1].replace(/,/g,''));
-const limit = mark + 14, stop = Math.round(mark*1.03);
-print('mark', mark, limit, stop);
-print(await t.short('BTC', 2000, { limit, stop, send: false }));
+const read = async () => { const d = page.getByRole('dialog').last(); return (await d.count()) ? (await d.innerText()).replace(/\s*\n\s*/g,' | ') : '(no receipt window)'; };
+await page.getByRole('dialog').last().getByRole('button', { name: /^Confirm/ }).click();
+let last = ''; const start = Date.now(); const s = () => Math.round((Date.now()-start)/1000);
+while (Date.now() - start < 420000) {
+  const r = await read(); const key = r.replace(/[\d,.]+/g,'#');
+  if (key !== last) { print(s()+'s', r); last = key; await t.snap('r-'+s()); }
+  if (/Trade filled|no receipt window/.test(r) && s() > 3) { await page.waitForTimeout(10000); print('after 10s', await read()); await t.snap('r-final'); break; }
+  await page.waitForTimeout(500);
+}
