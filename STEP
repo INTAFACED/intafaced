@@ -1,5 +1,5 @@
-await page.unrouteAll({behavior:'ignoreErrors'});
-await t.go('/money'); await kit.wait(5000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/From your wallet On.{0,400}/)?.[0]);
-const row = page.getByText(/Buy ETH for \$10/).first();
-if (await row.count()) { await row.click(); await kit.wait(4000); print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,500)); await t.snap('lost-card'); }
+await kit.wait(40000);
+const row = page.getByRole('button',{name:/^Buy ETH for \$10/}).first();
+print(await row.innerText().catch(()=>'no row'));
+if (await row.count()) { await row.click(); await kit.wait(4000); print((await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,500)); }
+await t.snap('lost-card');
