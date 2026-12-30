@@ -1,0 +1,9 @@
+const urls = [];
+page.on('response', (r) => { if (/candle/i.test(r.url())) urls.push(r.url().replace(/^https?:\/\/[^/]+/, '')); });
+page.on('websocket', (w) => w.on('framereceived', (f) => { if (/candle/i.test(String(f.payload).slice(0,200)) && urls.length < 60) urls.push('ws ' + String(f.payload).slice(0, 160)); }));
+await t.go('/').catch(()=>{});
+await t.draws?.(10);
+await new Promise(r => setTimeout(r, 15000));
+print(page.url(), page.viewportSize());
+print([...new Set(urls)].slice(0, 25).join('\n'));
+await t.snap('desk');
