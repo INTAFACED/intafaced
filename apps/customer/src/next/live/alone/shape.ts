@@ -70,12 +70,12 @@ export const UNREAD = {
 const CALLED: Readonly<Record<string, string>> = { ...UNREAD, wallet_orders: UNREAD.wallets };
 
 /**
- * What lies in the accounts of the runs. An account goes to the next run once it is empty, so what stands there belongs to the newest one on it, and
- * they come the newest first.
+ * What lies in the accounts of the runs, each account once. An account goes to the next run once it is empty, so the newest one that says what stands
+ * there says it for all. They come the newest first.
  */
 export function moneyOf(runs: readonly RunView[]): { readonly worth: Dec | null; readonly trades: boolean } | null {
   const newest = new Map<string, RunView>();
-  for (const one of runs) if (!newest.has(one.account)) newest.set(one.account, one);
+  for (const one of runs) if (!newest.get(one.account)?.made && (one.made || !newest.has(one.account))) newest.set(one.account, one);
   const all = [...newest.values()].filter((one) => one.state !== 'waiting' || (one.made !== null && sign(one.made.worth) !== 0));
   if (all.every((one) => one.made !== null && sign(one.made.worth) === 0)) return null;
   return {
@@ -123,6 +123,8 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
   }
   if (wallets === null) unread.add(UNREAD.wallets);
   const own = wallets === null || wallets === 'none' ? heard : wallets.wallets;
+  // The wallet that can't be read is named itself, so it isn't said a second time without its name.
+  if (wallets !== null && own.some((w) => !w.known)) unread.delete(UNREAD.wallets);
   for (const w of own) {
     if (!w.known) unread.add(`Your wallet ${short(w.wallet)}`);
     for (const r of w.runs) acts.push({ id: r.id, kind: 'wallet', name: null, state: 'on', wallet: w.wallet });

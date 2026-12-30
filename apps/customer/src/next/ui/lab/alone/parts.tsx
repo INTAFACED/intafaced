@@ -278,6 +278,8 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
       <h2>
         {run.state === 'waiting' ? (
           'It waits for your wallet.'
+        ) : isOver && run.began === null ? (
+          'It never traded.'
         ) : !made ? (
           'What it made can’t be read right now.'
         ) : madeZero(made.total) ? (
