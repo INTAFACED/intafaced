@@ -822,6 +822,48 @@ describe('the door to strategies that trade by themselves', () => {
     expect((await caller.result({ runId })).net).toBe(formatAmount(sub(stood, a('1000'))));
   });
 
+  // Catches: a strategy that is measured by what another one made or lost on the same account earlier that day.
+  it.each([
+    { before: 'won', px: 61_800, at: '2026-12-30T12:00:00.000Z' },
+    { before: 'lost', px: 59_000, at: '2026-12-30T12:00:00.000Z' },
+    { before: 'lost', px: 59_000, at: '2026-12-30T23:50:00.000Z' },
+  ])('begins its own day at nothing, also on an account where another one $before today ($at)', async ({ before, px, at }) => {
+    const w = world({ at });
+    const caller = callerOf(w);
+    const limits = { ...asked(w).limits, dailyLoss: '30' };
+    const first = asked(w, { stopPercent: '4', limits: { ...limits, dailyLoss: '100' } });
+    const { run: one } = await begin(w, caller, first);
+    await trades(w, first.runId, 'long', px);
+    const { made } = await caller.get({ runId: first.runId });
+    expect(Number(made!.total)).toEqual(before === 'won' ? expect.toSatisfy((x) => x > 25) : expect.toSatisfy((x) => x < -15));
+    await caller.stop({ runId: first.runId, positions: 'close' });
+    await w.first.runs.tick();
+    const home = await caller.bringBack({ runId: first.runId });
+    await caller.bringBack({ runId: first.runId, signed: await signed(w, home.sign!) });
+
+    const second = asked(w, { limits });
+    const { run: two } = await begin(w, caller, second);
+    expect(two.account).toBe(one.account);
+    expect(two.made).toMatchObject({ today: '0', total: '0' });
+    // What the one before made stays its own, and is still known.
+    expect(await caller.get({ runId: first.runId })).toMatchObject({ made: null, madeInAll: made!.total });
+    // It loses about 11 a time, may lose 30 a day, and is stopped by just its own losses.
+    const lossesOf = async () => Number((await caller.get({ runId: second.runId })).made!.today);
+    await trades(w, second.runId, 'long', 59_500);
+    const once = await lossesOf();
+    expect(once).toBeLessThan(-8);
+    expect(once).toBeGreaterThan(-15);
+    expect(await caller.get({ runId: second.runId })).toMatchObject({
+      state: 'running',
+      signals: [{ outcome: 'closed' }, { outcome: 'opened' }],
+    });
+    await trades(w, second.runId, 'long', 59_500);
+    await trades(w, second.runId, 'long', 59_500);
+    expect(await caller.get({ runId: second.runId })).toMatchObject({ state: 'over', ended: { why: 'daily_loss' } });
+    expect(await lossesOf()).toBeGreaterThan(-31);
+    expect((await caller.get({ runId: first.runId })).madeInAll).toBe(made!.total);
+  });
+
   // Catches: money that seems to be gone, because what it made today can't be counted.
   it('says what the account is worth also while its day can not be counted', async () => {
     const w = world({ at: '2026-12-30T23:55:00.000Z' });
