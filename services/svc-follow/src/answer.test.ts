@@ -60,6 +60,34 @@ it('no cost is told as something that spared money', () => {
   expect(text).not.toContain('exchange’s fee');
 });
 
+// Catches: "the exchange may have closed everything" beside a lower end of $1,049, where only one position on its own margin can have ended (a real trader).
+it('says that everything can have been closed only where nothing is left at worst', () => {
+  const text = (least: string) => {
+    const got = Object.assign(gotWith('800'), {
+      verdict: 'unclear',
+      unsure: ['forced', 'own_margin', 'funding'],
+      between: { least: $(least), most: $('1900') },
+    });
+    return says(got, market, []).join(' ');
+  };
+  expect(text('1049')).toContain(
+    'because the exchange may have closed a position by force on the way, and because what holding cost isn’t known for all of it.',
+  );
+  expect(text('0')).toContain('because the exchange may have closed everything by force on the way, and because');
+  expect(text('0')).toContain('and for 1 more reason.');
+});
+
+// Catches: "your loss limit would have ended it" for a range of which the upper end, $952, never came near that limit (a real trader).
+it('says that the loss limit ended it for certain only where it did at both ends', () => {
+  const text = (most: string) => {
+    const got = gotWith('800');
+    const between = { least: $('438'), most: $(most) };
+    return says(Object.assign(got, { verdict: 'less', between, follower: { ...got.follower, stoppedAtMs: 0 } }), market, []).join(' ');
+  };
+  expect(text('499')).toContain('Your loss limit would have ended it on');
+  expect(text('952')).toContain('Your loss limit would most likely have ended it on');
+});
+
 // Catches: a gain told larger or a loss told smaller than it was, by the rounding of a sentence.
 it('rounds against whoever hopes', () => {
   expect(['1048.079', '-0.001', '1234567.5'].map((text) => dollars($(text)))).toEqual(['$1,048.07', '−$0.01', '$1,234,567.50']);
