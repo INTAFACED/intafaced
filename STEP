@@ -1,8 +1,6 @@
 const p = await home('phone'); const P = p.page;
-await P.keyboard.press('Escape'); await P.waitForTimeout(600); await P.keyboard.press('Escape'); await P.waitForTimeout(600);
-await P.getByRole('combobox',{name:'Search or say what to do'}).first().click(); await P.waitForTimeout(1200);
 const sheet = () => P.evaluate(() => { let e=[...document.querySelectorAll('input')].filter(i=>i.getClientRects().length).pop(); for (let i=0;i<5 && e.parentElement;i++){ e=e.parentElement; if ((e.innerText||'').length>25) break; } return e.innerText.replace(/\n/g,' | ').slice(0,250); });
-for (const q of ['move all eth buy orders down 10','eth ask orders down 10','eth orders down 10','eth bids down +10','move sell orders down 10']) {
+for (const q of ['move all eth buy orders up down 10','eth bid orders down +10','eth buy orders down +10','eth orders down','eth bids down 10 down 20','eth bids down','move eth bids up down 10']) {
   await P.locator('input:visible').last().fill(q); await P.waitForTimeout(1500); print(q + ' => ' + await sheet());
 }
-await P.locator('input:visible').last().fill('eth bids down +10'); await P.waitForTimeout(1200); await p.snap('phone-two-ways');
+await P.locator('input:visible').last().fill('move all eth buy orders up down 10'); await P.waitForTimeout(1200); await p.snap('phone-two-ways-long');
