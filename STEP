@@ -1,11 +1,6 @@
-await page.getByRole('button', { name: /At each level/ }).click().catch(e => print(e.message.split('\n')[0])); await page.waitForTimeout(800);
-let x = await page.locator('body').innerText();
-print('LEVELS', x.slice(x.indexOf('At each level'), x.indexOf('At each level') + 350));
-const row = page.locator('.ladderStudy button[data-price="47000"]');
-await row.hover(); await page.waitForTimeout(1500);
-await t.snap('study-47000');
-x = await page.locator('body').innerText();
-print('STUDY', (await page.locator('[class*=priceStudy], [class*=study]').allInnerTexts()).join(' || ').slice(0, 900));
-await page.getByText('Open orders', { exact: false }).locator('visible=true').first().click().catch(()=>{}); await page.waitForTimeout(800);
-x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Positions'), x.indexOf('Positions') + 600));
-await t.snap('orders-tab');
+await page.mouse.move(600, 300);
+await page.getByRole('button', { name: 'Edit exits' }).click(); await page.waitForTimeout(1500);
+let d = page.getByRole('dialog').last();
+await d.getByRole('button', { name: 'Close half', exact: true }).click(); await page.waitForTimeout(1500);
+print('---CLOSEHALF', (await page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0, 900));
+await t.snap('close-half-review');
