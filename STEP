@@ -1,0 +1,4 @@
+await t.go('/money');
+await page.waitForTimeout(4000);
+await t.snap('money-laptop');
+print((await page.locator('body').innerText()).slice(0, 3500));
