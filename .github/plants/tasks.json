@@ -285,8 +285,8 @@
     "edits": [
       [
         "owner-transaction.ts",
-        "const its = handed.filter((one) => one.nonce === nonce);",
-        "const its = handed.filter((one) => one.nonce === nonce).slice(0, 1);"
+        "const its = handed.filter((one) => one.nonce === nonce && one.call === call);",
+        "const its = handed.filter((one) => one.nonce === nonce && one.call === call).slice(0, 1);"
       ]
     ]
   },
@@ -437,7 +437,7 @@
     "id": "N9",
     "from": 1,
     "stories": 400,
-    "edits": [["owner-transaction.ts", "|| !here.sure.has(one.hash))));", "|| false)));"]]
+    "edits": [["owner-transaction.ts", "|| !here.sure.has(one.hash)))", "|| false))"]]
   },
   {
     "id": "N10",

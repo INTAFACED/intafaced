@@ -5,7 +5,7 @@
  */
 import { callWords } from '@intafaced/contracts/protocol-embedded-wallet';
 import { madeWalletSendsOn, type ProtocolEmbeddedWalletMaySignInput } from '@intafaced/contracts/protocol-embedded-wallet-send';
-import { standing, waitsUntil, type Handed, type Hex, type Standing } from './last-sent';
+import { standing, waitsUntil, type Handed, type Hex } from './last-sent';
 import { onWalletLeaving, visitNow } from './leaving';
 import { LOST, NOT_THERE, nothingSent, type Press } from './nothing-sent';
 import type { ClientFailure, ClientResult, NodeRead, SendResult, WaitsFor, WalletTransaction } from './provider-client';
