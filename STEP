@@ -1,5 +1,3 @@
-t = await home('laptop'); page = t.page; await page.setViewportSize({width:1440,height:900});
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:'Test an idea'}).first().click(); await page.waitForTimeout(4000);
-print(page.url()); print(await t.snap('lab'));
-print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' ~ ').slice(0,1500));
+await page.getByRole('textbox').filter({hasNot: page.locator('[role=combobox]')}).last().fill('Buy BTC on the 1 minute chart when the price is above 1000, sell when it is below 1000, stop at 5%');
+await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(6000);
+print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' ~ ').slice(0,1500)); print(await t.snap('readback'));
