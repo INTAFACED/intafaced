@@ -366,6 +366,18 @@ describe('one press is one transaction', () => {
     expect(new Set(sent).size).toBe(2);
   });
 
+  // Catches: a stop that never goes out because the everyday wallet, which a thief has emptied, can't fill up a main key that had enough.
+  it('stops with what the main key has, also when the everyday wallet is empty', async () => {
+    nextCheck = { ...good, has: good.costs };
+    await alone();
+    gas = 0n;
+    expect(await press({ do: 'stop' })).toMatchObject({ result: 'done' });
+    expect([sent.length, paid().length]).toEqual([1, 0]);
+    gas = 10n ** 18n;
+    expect(await press({ do: 'stop' })).toMatchObject({ result: 'done' });
+    expect([sent.length, paid().length]).toEqual([2, 1]);
+  });
+
   it('says what is missing when the everyday wallet can’t pay the fee, and sends nothing', async () => {
     await alone();
     gas = 0n;

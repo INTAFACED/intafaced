@@ -388,12 +388,12 @@ export function createProtected(deps: ProtectedDeps): Protected {
     );
   };
   type Good = Extract<ProtectedAccountCheck, { is: 'good' }>;
-  /** What the main key gets for the fee. While it has enough for this one, only a wallet that is open anyway fills it up for the next hurry. */
-  const short = ({ has: now, costs }: Good): bigint => {
-    const [got, one] = [BigInt(now), BigInt(costs)];
-    return got >= one * SPARE || (got >= one && wallet.read() === null) ? 0n : one * SPARE - got;
+  /** What the main key gets for the fee. With too little it needs that first. With enough for this one it is filled up after it, and never waited for. */
+  const giftOf = ({ has: now, costs }: Good): { readonly much: bigint; readonly first: boolean } => {
+    const [got, one] = [BigInt(now), BigInt(costs)],
+      first = got < one;
+    return { much: first || (got < one * SPARE && wallet.read() !== null) ? one * SPARE - got : 0n, first };
   };
-
   /** With the main key: it signs first, and only then does anything leave the wallet that pays its fee. */
   async function byKey(
     key: MainKeyHere,
@@ -410,12 +410,13 @@ export function createProtected(deps: ProtectedDeps): Protected {
     const out = await withMainKey(key, addressOfKey, (main) => signCall(main, { chainId, keeper, data: s.data, ...good }));
     if (!out.ok) return refuse(KEY_WORDS[out.failure]);
     if (gone()) return refuse(OTHER);
-    const gift = short(good);
-    if (gift > 0n) {
+    const { much, first } = giftOf(good),
+      give = (from: string) => deps.alone(from, () => byWallet({ chainId, from, to: s.from, data: '0x', value: much }, gone));
+    if (first) {
       const from = wallet.read();
       if (from === null) return refuse(NO_WALLET);
       step('Your everyday wallet gives the main key the network’s fee.');
-      const gave = await deps.alone(from, () => byWallet({ chainId, from, to: s.from, data: '0x', value: gift }, gone));
+      const gave = await give(from);
       if (!gave) return refuse(BUSY);
       if (gave.done && gave.done.result !== 'done') return gave.done;
     }
@@ -428,7 +429,14 @@ export function createProtected(deps: ProtectedDeps): Protected {
       land(s.from);
       return refuse(refusalOf(sent));
     }
-    return settled(s.from, await landing(chainId, hash, handIn, gone));
+    const became = settled(s.from, await landing(chainId, hash, handIn, gone)),
+      from = wallet.read();
+    // What was asked for is done. A wallet that is empty or says no changes nothing about it.
+    if (became === null && much > 0n && !first && from !== null && !gone()) {
+      step('It went through. Your everyday wallet fills up the main key for the next time.');
+      await give(from).catch(() => null);
+    }
+    return became;
   }
 
   // ---- what an order is, as a call to the contract
@@ -656,12 +664,12 @@ export function createProtected(deps: ProtectedDeps): Protected {
     if (!now.ok) return refusalOf(now);
     if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units));
     const gas = nativeCurrency(ready.chainId)?.symbol ?? 'coin',
-      gift = told.by === 'main key' ? short(now.data) : 0n,
+      { much: gift, first } = told.by === 'main key' ? giftOf(now.data) : { much: 0n, first: false },
       reviewed = Object.assign({} as ProtectedReviewed, {
         order,
         signs: told.by,
         fee: { asset: gas, amount: ofUnits(BigInt(now.data.costs), 18) },
-        gift: gift > 0n ? { asset: gas, amount: ofUnits(gift, 18) } : null,
+        gift: gift > 0n ? { asset: gas, amount: ofUnits(gift, 18), first } : null,
         means: order.do === 'protect' || order.do === 'take' || order.do === 'guardians' ? meaning(order, ready.waits.slow) : null,
         waits: told.waits,
         until: Date.now() + REVIEW_MS,
