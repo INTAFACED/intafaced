@@ -51,7 +51,10 @@ import { lastWeeksOf } from './money/drawn';
 import { drawn, moneyWith } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
+import { depositCoin } from '../../features/protocol/plain';
+import { depositRoute, intoSpending } from './money/reads';
 import { pastComes, standsAnew } from './money/settled';
+import * as called from './money/named';
 import * as then from './money/then';
 import type { Going } from './from-wallet';
 import { fromWalletLater } from './from-wallet/later';
@@ -72,6 +75,8 @@ import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
 import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
+import { protectedLater } from './protected/later';
+import type { Token } from './protected/view';
 import { watchPayLinks } from './pay/link';
 import { createRest } from './rest';
 import { startCandlesKept } from './candles-kept';
@@ -468,6 +473,52 @@ const fromWallet = fromWalletLater(
     ),
   ),
   derive((get) => get(userId) !== null && (get(walletRuns) || waitsNow(get(goings)).length > 0)),
+);
+/** The coins a protected account can count, from where our services take them in. Nothing is guessed: a coin nobody named isn't in it. */
+const coinsKnown = derive((get): readonly Token[] => {
+  const [route, into] = [depositRoute(get), intoSpending(get)];
+  return [
+    ...('value' in route && route.value
+      ? [{ chainId: route.value.chainId, coin: depositCoin(route.value), token: route.value.token, decimals: route.value.tokenDecimals }]
+      : []),
+    ...('value' in into && into.value
+      ? [{ chainId: into.value.chainId, coin: into.value.asset, token: into.value.token, decimals: into.value.decimals }]
+      : []),
+  ];
+});
+/** Money behind two keys. While the service has no contract for a network it answers so, and nobody is shown any of it. */
+const protectedMoney = protectedLater(
+  later(() =>
+    import('./protected').then(({ createProtected }) =>
+      createProtected({
+        api: () => api.read(),
+        userId,
+        everyday: derive((get) => get(owner).address),
+        wallet: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+        sign,
+        pay: payFrom,
+        async reach(address, chainId) {
+          if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
+          return nodeFor(address, chainId);
+        },
+        alone: (address, work) => alone(navigator.locks, address, work, true),
+        read,
+        again: reloadVenueReads,
+        tokens: coinsKnown,
+        price: derive((get) => {
+          const now = get(market.quotes);
+          return (coin) => ('value' in now ? ((now.value[`${coin}-USDC`] ?? now.value[`${coin}-PERP`])?.mark ?? null) : null);
+        }),
+        key: kept('main-key', null),
+        names: derive(called.names),
+        call: called.call,
+        theirs: kept('protected-theirs', []),
+        request: kept('protected-request', null),
+        flights: kept('protected-flights', []),
+      }),
+    ),
+  ),
+  derive((get) => get(userId) !== null && get(walletRuns)),
 );
 
 /** What our service watches for this person: price alerts, and orders that wait. Both are one list, read once. */
@@ -956,6 +1007,7 @@ const plug: Plug = {
   shared,
   pay,
   fromWallet,
+  protected: protectedMoney,
   holds: orders.holds,
   told: orders.told,
   became: orders.became,

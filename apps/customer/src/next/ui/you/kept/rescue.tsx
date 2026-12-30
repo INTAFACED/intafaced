@@ -386,17 +386,19 @@ function Steps({
     </div>
   );
 }
-/** Every limit to nothing, which counts at once. The first that is refused is what they hear. */
+/** Every limit to nothing, which counts at once. One that is refused leaves the others to be shut, and it is what they hear. */
 async function shutAll(
   account: Account,
   press: (order: ProtectedOrder) => Promise<Refused | ProtectedOutcome>,
 ): Promise<Refused | ProtectedOutcome> {
-  let out: Refused | ProtectedOutcome = { result: 'done', words: 'Nothing leaves by the limit any more.' };
+  let wrong: Refused | ProtectedOutcome | null = null;
   for (const coin of account.coins) {
-    out = await press({ do: 'limit', asset: coin.asset, aDay: '0', perPayee: '0' });
-    if ('refused' in out || out.result !== 'done') return out;
+    const out = await press({ do: 'limit', asset: coin.asset, aDay: '0', perPayee: '0' });
+    // Without an answer the next one would take the place of this one.
+    if ('result' in out && out.result === 'unanswered') return out;
+    if ('refused' in out || out.result !== 'done') wrong ??= out;
   }
-  return out;
+  return wrong ?? { result: 'done', words: 'Nothing leaves by the limit any more.' };
 }
 export const Letters = ({ of }: { of: string }): JSX.Element => (
   <p className="k-letters" aria-label={of.split('').join(' ')}>

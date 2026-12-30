@@ -1,0 +1,90 @@
+/** Why something with a protected account didn't happen, in words that say what is true and what to do. */
+import type { ProtectedAccountCheck } from '@intafaced/contracts/protocol-protected-account-use-procedures';
+import type { MainKeyFailure } from '../../../features/protocol/plain';
+import type { ApiResult } from '../../../shared/api';
+import { clockTime, dayDate } from '../../../shared/time';
+import type { Refused } from '../../plug';
+import type { ProtectedOrder, Settings } from '../../plug/protected';
+import { said } from '../orders/words';
+
+type No = Extract<ApiResult<unknown>, { ok: false }>;
+export const no = (refused: string, words: string): Refused => ({ refused, words });
+
+const OWN: Readonly<Record<string, string>> = {
+  'protocol.protected_account_unavailable': 'The network can’t be read right now. Nothing was sent. Try again in a moment.',
+  'protocol.protected_account_unknown': 'There is no protected account at this address.',
+  'protocol.protected_accounts_full': 'You follow as many accounts as you can. Stop following one first.',
+  'protocol.protected_account_not_a_guardian': 'The wallet that is open here isn’t a guardian of this account, or the request is over.',
+  'protocol.protected_account_call_refused': 'The network didn’t take it. Nothing changed. Try it again.',
+};
+export const refusalOf = (one: No): Refused =>
+  no(one.code ?? `next.${one.reason}`, OWN[one.code ?? ''] ?? said(one.message, 'It didn’t go through. Try again in a moment.'));
+
+export const KEY_WORDS: Readonly<Record<MainKeyFailure, Refused>> = {
+  unsupported: no('next.no_main_key', 'This device can’t hold a main key. Use a newer phone or browser, and don’t settle for less here.'),
+  cancelled: no('next.main_key_cancelled', 'Your device didn’t confirm it. Nothing was sent.'),
+  'not the same': no(
+    'next.main_key_changed',
+    'Your device gave another key than before. Nothing was sent, and nothing may be built on this one.',
+  ),
+};
+export const BUSY = no('next.busy', 'Your wallet is still at the thing before this. Try again in a moment.');
+export const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
+export const LATE = no('next.too_late', 'This stood open for too long. Look at it again.');
+export const UNREAD = no('next.unread', 'The network can’t be read right now. Nothing was sent. Try again in a moment.');
+export const NOT_HERE = no('next.not_here', 'The main key isn’t on this device. Open INTAFACED on the one that holds it.');
+export const NO_WALLET = no('next.no_wallet', 'Open your everyday wallet first: it signs.');
+export const SENDING = no('next.still_sending', 'Something you confirmed is still on its way. Wait until it is through.');
+export const MOVED_ON = no(
+  'next.moved_on',
+  'Something went out from here since then. Look at what happened first, then do it again if you still want it.',
+);
+/** Time in the person's own words and zone. */
+const when = (seconds: number): string => `${dayDate(seconds * 1000)}, ${clockTime(seconds * 1000)}`;
+export const resting = (until: number): Refused =>
+  no(
+    'protected.disputed',
+    `Guardians claimed this account, so nothing leaves it and nothing is changed until it is clear whose it is: ${when(until)} at the latest.`,
+  );
+/** `needed`: null where only the network's answer is known. */
+export const overruled = (needed: number | null): Refused =>
+  no(
+    'protected.overruled',
+    `So many of your guardians say this together that the main key alone can’t stop it. ${needed === null ? 'Ask the others' : needed === 1 ? 'Ask one of them' : `Ask ${needed} of them`} to stand with your key. Then you can.`,
+  );
+/** What a choice of guardians can do for the person and against them. It has to be true for every number of them. */
+export function meaning({ guardians, need, overrule }: Pick<Settings, 'guardians' | 'need' | 'overrule'>, slow: number): string {
+  const all = guardians.length,
+    stand = all - overrule + 1;
+  if (all === 0) return 'Nobody can bring you back. If you lose your main key it stays lost, and whoever steals it can take everything.';
+  const apart = 'Two of your friends mustn’t be one person, and none of them you.';
+  if (overrule === 0)
+    return `Your friends help only when your main key is lost: ${need} of ${all} bring you back. If somebody steals it, they can take everything. If somebody copies it, neither of you gets the money out. ${apart}`;
+  const [who, same_] =
+    overrule === all ? [`all ${all} of your friends`, 'Together they'] : [`${overrule} of your ${all} friends`, `The same ${overrule}`];
+  const [much, unit] = slow >= 86_400 ? [slow / 86_400, 'day'] : slow >= 3600 ? [slow / 3600, 'hour'] : [slow / 60, 'minute'],
+    // Never longer than it is.
+    time = Math.max(1, Math.floor(much)),
+    help = stand === 1 ? 'one of your friends' : `${stand} of your friends`;
+  return `If you lose your main key, ${need} of your ${all} friends bring you back. If somebody steals it, ${who} together do, and that key can’t stop them. They have ${time === 1 ? `one ${unit}` : `${time} ${unit}s`} for it: after that everything can be gone. ${same_} could also take your account. If they were fooled, you and ${help} stop it. ${apart}`;
+}
+
+export function whyNot(
+  order: ProtectedOrder,
+  now: Exclude<ProtectedAccountCheck, { is: 'good' }>,
+  left: (units: string) => string,
+): Refused {
+  if (now.why === 'too soon') return no('protected.too_soon', `Too early. It can be done from ${when(now.from)} on.`);
+  if (now.why === 'disputed') return order.do === 'stop' ? overruled(null) : resting(now.until);
+  if (now.why === 'over limit')
+    return no('protected.over_limit', `That is more than today’s limit. ${left(now.left)} can still go to this address.`);
+  if (now.why === 'not yours')
+    return no(
+      'protected.not_yours',
+      order.do === 'pay'
+        ? 'The wallet that is open here isn’t the everyday wallet of this account any more.'
+        : 'This key has no say over the account any more.',
+    );
+  if (now.why === 'not paid') return no('protected.not_paid', 'There isn’t that much in the account, or the coin refused to go there.');
+  return no('protected.not_allowed', 'The account doesn’t allow this now. Nothing was sent.');
+}
