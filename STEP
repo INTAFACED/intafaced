@@ -1,3 +1,8 @@
-await page.getByText('Activity',{exact:true}).first().click({timeout:8000}); await kit.wait(3500);
-let a=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(page.url()); print(a.slice(0,1800));
-await t.snap('activity-laptop');
+print(await t.close('BTC'));
+await t.go('/money'); await kit.wait(1000);
+await page.goto(page.url().replace(/\/money.*/,'/account')).catch(e=>print(String(e).slice(0,100)));
+await kit.wait(4000);
+print(page.url(), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
+await t.snap('account-laptop');
+const way=page.getByText('The money here').first();
+if(await way.count()){ await way.click(); await kit.wait(2500); print((await page.locator('.y-form').first().innerText()).replace(/\s+/g,' ')); }
