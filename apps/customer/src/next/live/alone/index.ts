@@ -55,7 +55,11 @@ export interface AloneDeps {
   /** The last that was read there: a wallet of theirs still did something by itself. It goes on doing that while our service for it is away. */
   readonly walletActs: Store<Known<boolean>> & { set(next: boolean): void };
   /** What was begun here and isn't done yet. */
-  readonly asks: Store<Known<readonly AloneAsk[]>> & { set(next: readonly AloneAsk[]): void };
+  readonly asks: Store<Known<readonly AloneAsk[]>> & {
+    set(next: readonly AloneAsk[]): void;
+    /** Takes what another tab wrote a moment ago. */
+    look(): void;
+  };
   /** Has the open wallet end what only it can end. */
   readonly endWallet: (elsewhere: boolean) => Promise<{ readonly ok: true } | Refused>;
   readonly wait?: (ms: number) => Promise<void>;
@@ -140,10 +144,23 @@ export function createAlone(deps: AloneDeps): AlonePart {
     const now = deps.asks.read();
     return 'value' in now ? now.value : [];
   };
-  const keep = (ask: AloneAsk): void => deps.asks.set([...asks().filter((one) => one.test !== ask.test), ask]);
+  // All tabs write the same list, so each looks before it writes.
+  const keep = (ask: AloneAsk): void => {
+    deps.asks.look();
+    deps.asks.set([...asks().filter((one) => one.test !== ask.test), ask]);
+  };
   const drop = (id: string): void => {
+    deps.asks.look();
     if (asks().some((one) => one.id === id)) deps.asks.set(asks().filter((one) => one.id !== id));
   };
+
+  // Another tab of this browser began or finished one: this one shows it too, before somebody begins it a second time here.
+  if (typeof window !== 'undefined')
+    window.addEventListener('storage', ({ key: of }) => {
+      if (of !== null && !of.endsWith('.alone-asks')) return;
+      deps.asks.look();
+      refresh();
+    });
 
   const no = (words: string, begun = false): AloneStarted => ({ is: 'no', words, begun });
   /** One signature, after everything in it was held against what the person read. */

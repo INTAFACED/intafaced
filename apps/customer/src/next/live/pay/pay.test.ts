@@ -1425,7 +1425,8 @@ describe('a link', () => {
   it('leaves nothing of somebody’s protected money after their sign-out, and nothing of anybody else’s goes', () => {
     const names = ['draft', 'theirs', 'requests', 'flights'].map((one) => `protected-${one}`),
       ofSam = [...names, 'main-key', 'main-key-shown'].map((one) => `intafaced.next.sam.${one}`).concat('if.next.protected-at.sam'),
-      stays = ['intafaced.next.sam.look', 'intafaced.next.sam.main-keyboard', 'if.next.protected-atlas.sam'];
+      // How they set up their screens is no secret (`left-behind.ts`).
+      stays = ['intafaced.next.sam.desk:boxes', 'intafaced.next.sam.desk:keys', 'if.next.protected-atlas.sam'];
     for (const one of [...ofSam, ...stays]) localStorage.setItem(one, '"0xsafe"');
     const { who, stop } = open('sam'),
       has = (all: readonly string[]) => all.filter((one) => localStorage.getItem(one) !== null);
