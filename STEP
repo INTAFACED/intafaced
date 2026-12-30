@@ -1,4 +1,4 @@
-await page.getByText('Open the desk').first().click(); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(6000);
 await page.setViewportSize({width:1710,height:980}); await page.waitForTimeout(1000);
 const has=await page.getByRole('button',{name:'BTC, change market or group'}).count(); print(page.url().replace(/https?:\/\/[^/]+/,''), has);
 await page.getByRole('button',{name:'Draw',exact:true}).first().click(); await page.getByRole('menuitem',{name:'Level'}).or(page.getByRole('button',{name:'Level',exact:true})).first().click(); await page.waitForTimeout(400); await page.mouse.click(430,640); await page.waitForTimeout(900);
