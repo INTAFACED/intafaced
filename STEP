@@ -1,10 +1,15 @@
 const mask = (s) => String(s).replace(/0x[0-9a-fA-F]{3,}(\s*[…\.]+\s*[0-9a-fA-F]+)?/g, '0x…').replace(/\n+/g, ' | ');
 try {
 const rows = page.locator('main.fo .fo-side').first().getByRole('button').filter({ hasText: /0x/ });
-print('list', mask(await page.locator('main.fo .fo-side').first().innerText()).split('What you get')[0], 'rows', await rows.count());
-for (let i = 0; i < await rows.count(); i++) {
-  await rows.nth(i).click(); await page.waitForTimeout(1500);
-  const s = mask(await page.locator('.fo-hero').first().innerText());
-  print('ROW', i, s.replace(/ \| What comes off before it is yours[^]*/, '').slice(0, 700));
+const t0 = Date.now(); const last = {};
+while (Date.now() - t0 < 240000) {
+  for (let i = 0; i < Math.min(2, await rows.count()); i++) {
+    await rows.nth(i).click(); await page.waitForTimeout(1200);
+    const s = mask(await page.locator('.fo-hero').first().innerText());
+    const k = s.replace(/ \| What comes off before it is yours[^]*/, '').replace(/\d+:\d\d/g, '').replace(/You can leave[^|]*\|/, '').slice(0, 520);
+    if (k !== last[i]) { last[i] = k; print(((Date.now() - t0) / 1000).toFixed(0) + 's ROW', i, k); }
+  }
+  print('list', mask(await page.locator('main.fo .fo-side').first().innerText()).split('What you get')[0].replace(/\| \$1,000, 90 days, 10 s \|/g, ''));
+  await page.waitForTimeout(20000);
 }
 } catch (e) { print('ERR', mask(e.message).slice(0, 400)); }
