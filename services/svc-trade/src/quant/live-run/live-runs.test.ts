@@ -24,6 +24,7 @@ import { applyUnsigned, askDirectly, seedTestVenueUnsigned, SignedHere } from '.
 import { LiveRunError, LiveRuns, parseLiveRunValues, type LiveRunView } from './live-runs.js';
 import { MemoryFreezeRead, type StrategySource } from './ports.js';
 import type { HaltView } from './halts.js';
+import { turnAway } from './run-ends.js';
 import { InMemoryLiveRunStore, liveFundKey, liveLiquidateKey, liveOrderKey } from './store.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -144,6 +145,8 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
   let venueDown = false;
   let loseNextSubmit = false;
   let afterSubmit: (() => Promise<void>) | null = null;
+  /** The exchange says no to every order. */
+  let refusesOrder: (() => void) | null = null;
   const halted = new Map<string, HaltView>();
   let haltsDown = false;
 
@@ -161,6 +164,11 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
                 if (prop === 'submit' && loseNextSubmit) {
                   loseNextSubmit = false;
                   throw new VenueRefusalError({ venueId: target.venue.id, code: 'venue_down', detail: 'TEST: submit lost before send' });
+                }
+                if (prop === 'submit' && refusesOrder && (args[0] as PreparedVenueAction).intent.kind === 'place_order') {
+                  refusesOrder();
+                  const refusal = { venueId: target.venue.id, code: 'venue_rejected', detail: 'TEST: no' };
+                  return { definite: true, accepted: false, refusal, asOf: now() };
                 }
                 const answer = await (target[prop] as (...x: unknown[]) => unknown)(...args);
                 if (prop === 'submit' && afterSubmit) await afterSubmit();
@@ -213,6 +221,7 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     venueDown = false;
     loseNextSubmit = false;
     afterSubmit = null;
+    refusesOrder = null;
     halted.clear();
     haltsDown = false;
     clock = TEST_NOW_MS;
@@ -327,6 +336,67 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     expect((await refused(runs.stop(person, v.runId, { seq: 1 }))).code).toBe('quant.stop_unavailable');
     venueDown = false;
     expect((await store.find(USER, v.runId))!.state).toBe('running');
+  });
+
+  // Catches: a run that says it trades and never does again, because its order was turned away by a stop that then failed, or by a halt that is over.
+  it.each(['a stop that failed', 'a halt that is over'])('places the order after all that was turned away by %s', async (by) => {
+    const v = await runs.start(person, {}, terms(), 'DE');
+    await runs.submit(person, v.runId, v.next!.actionKey, await sign(v.next!.prepared));
+    const run = (await store.find(USER, v.runId))!;
+    const { submit } = door;
+    let stops: Promise<unknown> | null = null;
+    door.submit = async (principal, key, ...rest) => {
+      door.submit = submit;
+      if (by === 'a halt that is over') await turnAway(door.byItself, run);
+      else {
+        venueDown = true;
+        const off = vi.spyOn(door.byItself, 'off');
+        stops = runs.stop(person, v.runId, { seq: 1 }).catch((error: unknown) => error);
+        await vi.waitFor(() => expect(off).toHaveBeenCalled());
+        await off.mock.results[0]!.value;
+        off.mockRestore();
+      }
+      return submit.call(door, principal, key, ...rest);
+    };
+    await runs.tick();
+    if (stops) expect(await stops).toMatchObject({ code: 'quant.stop_unavailable' });
+    venueDown = false;
+    expect((await store.find(USER, v.runId))!.state).toBe('running');
+    expect(await positions()).toEqual([]);
+    expect((await store.orders(USER, v.runId)).map(({ state }) => state)).toEqual(['refused']);
+    for (let look = 0; look < 3; look += 1) await runs.tick();
+    expect((await store.orders(USER, v.runId)).map(({ state, block }) => ({ state, block }))).toEqual([
+      { state: 'refused', block: 0 },
+      { state: 'accepted', block: 0 },
+    ]);
+    expect((await positions()).map(({ size }) => size)).toEqual([a('0.01')]);
+  });
+
+  // Catches: an order that leaves after the risk desk stopped its strategy, or that is lost for good once that is over.
+  it('places no order that is decided while its strategy is halted, and places it once that is over', async () => {
+    const v = await runs.start(person, {}, terms(), 'DE');
+    await runs.submit(person, v.runId, v.next!.actionKey, await sign(v.next!.prepared));
+    const { prepare } = door;
+    door.prepare = async (...it) => {
+      door.prepare = prepare;
+      halted.set(`${USER}:trend`, { reason: 'TEST risk review', scope: 'one' } as HaltView);
+      return prepare.call(door, ...it);
+    };
+    await runs.tick();
+    expect(await positions()).toEqual([]);
+    halted.clear();
+    for (let look = 0; look < 3; look += 1) await runs.tick();
+    expect((await positions()).map(({ size }) => size)).toEqual([a('0.01')]);
+  });
+
+  // Catches: an order that the exchange refused, sent again with every look.
+  it('places no order again that the exchange refused', async () => {
+    const v = await runs.start(person, {}, terms(), 'DE');
+    await runs.submit(person, v.runId, v.next!.actionKey, await sign(v.next!.prepared));
+    let sent = 0;
+    refusesOrder = () => (sent += 1);
+    for (let look = 0; look < 3; look += 1) await runs.tick();
+    expect(sent).toBe(1);
   });
 
   it('#2: Liquidate sends one reduce-only order that closes the position once, and the run ends flat', async () => {

@@ -6,6 +6,7 @@ import { MemoryApprovalBook, payloadHash } from '../../admin/common.js';
 import { ALICE, BOB, truncateTradeExceptOrderEvents } from '../../spot/__tests__/saga-trade-fixture.js';
 import { principalFor } from '../../spot/testing.js';
 import { StrategyHaltDesk, type HaltOp } from './halts.js';
+import type { ByItself } from '../../venue/by-itself.js';
 import { SqlLiveRunStore } from './sql-store.js';
 import type { LiveRunState } from './store.js';
 
@@ -71,9 +72,9 @@ async function run(userId: string, strategyId: string, state: LiveRunState) {
 }
 
 let requests = 0;
-function harness() {
+function harness(byItself: Pick<ByItself, 'off'> | null = null) {
   const approvals = new MemoryApprovalBook();
-  const desk = new StrategyHaltDesk({ sql: sql(), approvals, now: () => NOW });
+  const desk = new StrategyHaltDesk({ sql: sql(), approvals, byItself, now: () => NOW });
   const ACTION = {
     halt_all: 'trade.quant_live_halt_all',
     restore: 'trade.quant_live_restore',
