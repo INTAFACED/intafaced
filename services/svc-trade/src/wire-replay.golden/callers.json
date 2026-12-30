@@ -124,6 +124,7 @@
   { "path": "strategyRuns.list", "type": "query", "caller": "scope" },
   { "path": "strategyRuns.newAlertKey", "type": "mutation", "caller": "person" },
   { "path": "strategyRuns.now", "type": "query", "caller": "scope" },
+  { "path": "strategyRuns.renew", "type": "mutation", "caller": "person" },
   { "path": "strategyRuns.result", "type": "query", "caller": "scope" },
   { "path": "strategyRuns.start", "type": "mutation", "caller": "person" },
   { "path": "strategyRuns.stop", "type": "mutation", "caller": "scope" },
