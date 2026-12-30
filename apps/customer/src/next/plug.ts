@@ -283,6 +283,8 @@ export interface Position {
   unread?: readonly ('liquidation' | 'paid')[];
 }
 export interface Order {
+  /** A forced close identified by the venue alone, or also by a client order id. */
+  liquidation?: 'venue' | 'client';
   id: string;
   market: MarketId;
   side: 'buy' | 'sell';
@@ -321,7 +323,10 @@ export interface Fill {
   price: Dec;
   /** In dollars, also where the exchange took it in the coin. Null: it has no price here. */
   fee: Dec | null;
-  /** What this fill realised, when it closed something. */
+  liquidation?: true;
+  /** Signed change to collateral on top of what the price made. */
+  settlementAdjustment?: Dec;
+  /** What this fill realised by price alone, when it closed something. */
   profit: Dec | null;
   /** The same after this fill's own fee: what a review of a part promised as `earns`. */
   brings?: Dec | null;

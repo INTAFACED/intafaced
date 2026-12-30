@@ -53,3 +53,9 @@ it('says only what each sale did where a trade was closed in several, so that th
   // Bought more on the way than was ever held: what was bought counts, not the largest size.
   expect(says([sale('3', 9000, '0.2 at 2999'), sale('2', 5000, '0.1 at 2999'), start], { ...trade, traded: '0.3' })[0]).toBe('-0.35');
 });
+
+it('a partial liquidation only reports what that part settled for', () => {
+  const part = line('partial', 5000, 'XRP-PERP liquidated', '-0.02', '-0.03', 'a');
+  expect(partOf(part, over, false)).toBe(true);
+  expect(madeBy(part, over, partOf(part, over, false))).toBe('-0.03');
+});

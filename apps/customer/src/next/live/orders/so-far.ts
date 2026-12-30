@@ -1,6 +1,7 @@
 /** What a position's whole trade has made or lost so far, and what it makes when it leaves at a price. */
 import { breakevenAt, fillChainFrom, fundingMatchesTrade, fundingUnclear } from '@intafaced/venue-contracts';
 import { priceStepOf, type VenueFill, type VenueFundingPayment, type VenuePosition, type VenueUp } from '../../../features/trade/plain';
+import { settledOf } from '../fill-result';
 import { perObject } from '../store';
 import { dollarFee, feeForNext, groupRows } from '../trades-of';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
@@ -15,7 +16,7 @@ type Amount = bigint;
 export interface SoFar {
   /** What closed already made, less every fee, with its funding. */
   readonly net: string;
-  /** What closed already made by its price alone. */
+  /** What closed already settled for before fees. */
   readonly realised: string;
   readonly fees: string;
   readonly funding: string;
@@ -66,7 +67,7 @@ function dealOf(one: VenueFill): Deal | null {
     feeAsset: one.feeAsset,
     filledAt: new Date(one.filledAt),
     positionBefore,
-    made: dec(one.realisedPnl),
+    made: settledOf(one),
   };
 }
 

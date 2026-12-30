@@ -8,6 +8,7 @@ import { add, dec, str, sub, times, ZERO, type Scaled } from '../../../data/deci
 import type { Dec, Event, MarketId, Time } from '../../plug';
 import type { Move, Where } from '../../plug/money';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
+import { settledOf } from '../fill-result';
 import { perObject } from '../store';
 import { calledHere, isDollar } from './past';
 
@@ -250,6 +251,7 @@ const tradeOf = perObject((one: VenueFill): Moved => {
   if (perp) {
     const before = dec(one.positionBefore);
     const paid = -gave;
+    const settled = settledOf(one);
     return {
       id: one.fillId,
       at: Date.parse(one.filledAt),
@@ -260,11 +262,11 @@ const tradeOf = perObject((one: VenueFill): Moved => {
       more,
       market: one.symbol,
       asset: settledIn(one),
-      amount: one.realisedPnl,
+      amount: one.settlementAdjustment === undefined ? one.realisedPnl : settled === null ? null : str(settled),
       where: 'trading',
       legs: [],
       fee,
-      closed: of(one.realisedPnl),
+      closed: settled ?? ZERO,
       funding: ZERO,
       traded: before === null ? { market: one.symbol, size: got, paid } : { market: one.symbol, size: got, paid, before },
       other: null,

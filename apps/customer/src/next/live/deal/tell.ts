@@ -51,6 +51,7 @@ export const nameOf = (runs: readonly Run[], run: Run): string => {
 
 /** An order as it was asked for, by whoever knows it: what was signed here, or what the exchange lists. */
 interface Asked {
+  readonly liquidation?: true;
   readonly remaining?: Dec;
   readonly cutTo?: Dec;
   readonly id: string;
@@ -134,6 +135,9 @@ function askedOf({ signed, listed, now }: Known): Asked[] {
       const exit = order.closesOnly && order.trigger && (order.kind === 'stop' || order.kind === 'target');
       return {
         id: order.id,
+        ...(order.liquidation === 'venue' && state === 'filled' && typeof order.filled === 'string' && dec(order.filled) === dec(order.size)
+          ? { liquidation: true as const }
+          : {}),
         ...(state === 'waits' && typeof order.filled !== 'string' ? order.filled : {}),
         ...cutOf(order),
         at: order.at,
@@ -375,7 +379,18 @@ function ofRun(all: Known, run: Run, asked: readonly Asked[]): Deal {
   const filled = [...groups].map(([id, parts]) => filledOf(id, parts, run, by.get(id.toLowerCase())));
   // One that filled in another trade is told there.
   const elsewhere = new Set(all.runs.flatMap((one) => (one === run ? [] : one.it.steps.map((s) => orderOf(s).toLowerCase()))));
+  // A forced order can have no client id. Only a complete set of confirmed forced fills at its own instant
+  // replaces that listed order in the timeline. Pending and partial orders still stand on their own.
+  const confirmed = (one: Asked) => {
+    if (!one.liquidation || !one.size) return false;
+    const parts = steps.filter(
+      ({ fill, at, adds }) =>
+        !adds && fill.origin === 'liquidation' && fill.venueClientOrderId === null && fill.side === one.side && at === one.at,
+    );
+    return parts.length > 0 && sumOf(parts.map((part) => part.amount)) === dec(one.size);
+  };
   const idle = asked
+    .filter((one) => !confirmed(one))
     .filter(
       (one) => !one.exit && !groups.has(one.id) && !elsewhere.has(one.id.toLowerCase()) && one.at >= from && inside(run, one, all.now),
     )
@@ -388,6 +403,7 @@ function ofRun(all: Known, run: Run, asked: readonly Asked[]): Deal {
   const trade = 'trade' in it ? it.trade : null;
   const open = end === null ? openAt(steps, Infinity) : ZERO;
   const [entry, exit] = [average(adds), average(takes)];
+  const adjustment = sumOf(takes.map((one) => dec(one.fill.settlementAdjustment) ?? ZERO));
   return {
     id: nameOf(all.runs, run),
     market: all.market,
@@ -401,7 +417,8 @@ function ofRun(all: Known, run: Run, asked: readonly Asked[]): Deal {
     // The exchange counts the entry of what is open its own way, and every other screen shows that one.
     entry: trade?.entry ?? all.position?.entry ?? (entry === null ? null : str(entry)),
     exit: trade?.exit ?? (exit === null ? null : str(exit)),
-    made: str(it.closed),
+    made: str(sub(it.closed, adjustment)),
+    ...(adjustment === ZERO ? {} : { settlementAdjustment: str(adjustment) }),
     fees: str(it.fees),
     funding: it.funding === null ? null : str(it.funding),
     net: it.funding === null ? null : str(add(sub(it.closed, it.fees), it.funding)),

@@ -34,7 +34,7 @@ import { withKept } from '../columns/with-kept.ts';
 /** One line of the list: one thing that happened, or the funding of a day (of an hour, for who asks for funding alone). */
 type Row = { key: string; at: number; line: Line; all?: undefined } | { key: string; at: number; all: readonly Line[]; line?: undefined };
 const rowOf = ({ key, at, of }: Gathered): Row => (of.length === 1 ? { key, at, line: of[0]! } : { key, at, all: of });
-const wordsOf = (l: Line): ReactNode => {
+const wordsOf = (l: Line, trade?: Trade): ReactNode => {
   const c = coinIn(l);
   if (c)
     return (
@@ -43,10 +43,15 @@ const wordsOf = (l: Line): ReactNode => {
         <small>at {c.at}</small>
       </>
     );
+  const forced =
+    trade?.ended === 'liquidation' &&
+    trade.closingFillId !== undefined &&
+    (l.id === trade.closingFillId || l.parts?.includes(trade.closingFillId));
   const [w, more] = plain(l.words).split(/\s+· /);
   return (
     <>
       {w}
+      {forced ? ' · Liquidation' : null}
       {more || l.more ? (
         <small>
           {more
@@ -501,7 +506,7 @@ const OneRow = memo(function OneRow({
         ) : (
           <Sign of={l ? (KIND[l.what] ?? 'line') : 'clock'} />
         )}
-        <span className="name">{l ? wordsOf(l) : <Funding of={r.all!} />}</span>
+        <span className="name">{l ? wordsOf(l, trade) : <Funding of={r.all!} />}</span>
         {paid ? (
           <span className="n dim fee">{l!.fee === null ? 'fee not known' : !isZero(l!.fee) ? `${booked(l!.fee)} fee` : ''}</span>
         ) : (
