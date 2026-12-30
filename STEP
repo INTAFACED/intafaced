@@ -1,6 +1,6 @@
-const p = C.page;
-await p.getByRole('button',{name:'Close this page'}).click({timeout:8000}).catch(e=>print(kit.why(e)));
-await p.waitForTimeout(1500);
-if (!(await p.getByText('Nothing leaves',{exact:false}).first().isVisible().catch(()=>false))) await p.getByRole('button',{name:/Protected money/}).first().click({timeout:8000}).catch(e=>print(kit.why(e)));
-await p.waitForTimeout(3000); await C.snap('oldkey-main');
-const b=await p.locator('body').innerText(); print(b.slice(-1300).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'));
+t = await home('phone'); page = t.page;
+await page.getByRole('button',{name:/Protected money|Protect your money/}).first().click({timeout:12000});
+await page.waitForTimeout(6000); await t.snap('friendA-protected');
+const b=await page.locator('body').innerText(); print(b.slice(b.lastIndexOf('Protected money')).slice(0,1400).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'));
+const door = page.locator('button.k-door').filter({hasText:/friend|help|others|claim/i}); print('doors', (await door.allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).join(' | '));
+if (await door.count()) { await door.first().click(); await page.waitForTimeout(5000); await t.snap('friendA-helped'); const c=await page.locator('body').innerText(); print('HELPED:', c.slice(-1200).replace(/0x[0-9a-fA-F]{12,}/g,'0x…')); }
