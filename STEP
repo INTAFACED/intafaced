@@ -1,8 +1,1 @@
-globalThis.one = async (text) => {
-  const no = page.getByRole('button', {name:/No, change the words/}); if (await no.count() && await no.first().isVisible()) { await no.first().click({timeout:10000}); await t.draws(5); }
-  await page.locator('textarea').first().fill(text, {timeout:10000}); await t.draws(5);
-  await page.getByRole('button', {name:/Read it back/}).first().click({timeout:10000}); await t.draws(5); await kit.wait(3000); await t.draws(10);
-  const a = await page.locator('body').innerText(); let s = a.slice(a.indexOf('Pine code\n', a.indexOf('Desk\n'))+10, a.indexOf('Bitcoin, day by day'));
-  return '>> '+text.slice(0,60)+'\n   '+s.split('With what')[0].replace(/\n+/g,' | ').replace('This is what will be tested. Is it what you meant? | ','').slice(0,600);
-};
-print('ok');
+print(await one("get in btc when price reclaims the 200 ema on the 4h, get out when it loses it, stop 5%"));
