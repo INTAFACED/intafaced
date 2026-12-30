@@ -1,6 +1,1 @@
-count(); await page.mouse.click(1015, 101); await S(1500); await shot('l-back');
-await page.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).last().click(tm); await S(1500);
-const tab = page.getByRole('tab', { name: 'From my wallet' }).filter({ visible: true }).last(); if (await tab.count()) await tab.click(tm); await S(1500);
-await page.getByRole('tab', { name: 'Regularly' }).filter({ visible: true }).last().click(tm); await S(1000); print(await page.locator('input:visible').count());
-await page.locator('input:visible').nth(1).fill('50', tm); await S(1300); await b(/^Review/).click(tm); await S(2500);
-await holdIt(); await done(18, /Next|first one|It repeats/); print(count()); print((await pane()).slice(0, 420)); await shot('l-week');
+print((await pane()).slice(0, 120)); await page.mouse.click(1015, 101); const t0 = Date.now(); let was = ''; while (Date.now() - t0 < 30000) { await S(400); const s = (await pane()).slice(-150); if (s !== was) print(Date.now() - t0, s); was = s; if (Date.now() - t0 > 3000 && !globalThis.pressed) { globalThis.pressed = 1; await page.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).last().click(tm); } }
