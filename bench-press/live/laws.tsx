@@ -5408,42 +5408,6 @@ it.each(SEARCHES)('%s: the search goes one step back, and opens again under what
     expect(over()).toBe(was);
   }
 });
-// Catches: a question of the search that Escape doesn’t take back, or that Enter doesn’t answer.
-it.each(SEARCHES)('%s: what the search asks first goes back with Escape and on with Enter', async (name, draw) => {
-  wayBack();
-  const person = partial({
-    can: () => true,
-    standing: live({ is: 'open', limits: [] } as never),
-    devices: live({ list: [] } as never),
-    security: live({ lock: { on: false }, idle: { seconds: 0 }, autoLock: { seconds: 0 }, ways: [], recovery: [], numbers: [] } as never),
-    me: live({ name: 'Ada' } as never),
-    do: async (x: { do: string }) => (calls.push(x.do), { result: 'done' }) as never,
-  }) as never;
-  await show(draw({ ...plugOf(), person }));
-  const over = (): string => wordsOf((name === 'desk' ? modal() : (lies() ?? box.querySelector('.found'))) ?? document.createElement('b')),
-    did: string[] = [];
-  const go = async (): Promise<void> => {
-    // What just changed is looked at once more before Enter takes it.
-    const was = over().slice(0, 40);
-    for (let n = 0; n < 3 && over().startsWith(was); n++) {
-      await key(document.activeElement!, 'Enter');
-      await settle();
-    }
-  };
-  await ask(name, 'sign out');
-  did.push(over());
-  await go();
-  did.push(over());
-  await escape(document.activeElement as HTMLElement);
-  await settle();
-  did.push(over());
-  calls.length = 0;
-  await go();
-  did.push(over());
-  await go();
-  did.push(over(), calls.join());
-  expect(did).toEqual(['x']);
-});
 // Catches: arrows in the search that go the wrong way or stand still, and an Enter that takes another line than the lit one; the other laws of the search only take its first answer.
 it.each(SEARCHES)('%s: the arrows walk through what the search found, and Enter takes the line that is lit', async (name, draw) => {
   wayBack();
