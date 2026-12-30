@@ -1,2 +1,6 @@
 t = await open('laptop'); page = t.page;
-print(await page.evaluate(()=>[...document.querySelectorAll('button.item')].filter(e=>/^Bitcoin/.test(e.textContent)).map(e=>({t:e.textContent.slice(0,40), visible:e.checkVisibility({checkOpacity:true, checkVisibilityCSS:true}), inert:!!e.closest('[inert]'), hidden:!!e.closest('[aria-hidden=true]'), page:(e.closest('main')?.className||'').slice(0,40)}))));
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(5000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+await page.keyboard.type('stop everything'); await page.waitForTimeout(1500);
+await t.snap('l-search-stop');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,6));
