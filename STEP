@@ -1,1 +1,4 @@
-globalThis.PR = print; const { l, h } = W; await W.refuse(h, 'p', '26'); await W.sync(); await W.refuse(l, 'm', '35');
+globalThis.PR = print; const { l, h } = W; await W.sync(); await W.order(h, 'p-stop', 'Sell', 'If it falls', [[/You sell/, '1.25'], [/falls to/, '1500']]);
+const b = await W.rpc('eth_getBlockByNumber', ['latest', false]); await W.to(Number(b.timestamp) + 3 * 3600); await W.sync();
+print(await W.page(h, '1.25 ETH if it falls')); await h.snap('p-old'); print(await W.page(l, '1.25 ETH if it falls')); await l.snap('m-old');
+await kit.price('ETH', 3030); await kit.wait(14000); print(await W.page(h, '1.25 ETH if it falls')); await h.snap('p-again'); print(await W.page(l, '1.25 ETH if it falls')); await l.snap('m-again'); await W.page(l, 'What it allows'); await l.snap('m-again-place');
