@@ -1,4 +1,4 @@
 const { h, b, c } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
-await b.page.getByRole('button', { name: 'Pay $40' }).last().tap(); await kit.wait(2500); await b.snap('short'); print('short:', await top(b)); print(await kit.pressable(b.page));
-const br = b.page.getByRole('button', { name: /^Bring .* from trading first/ }); print('bring', await br.count());
-if (await br.count()) { await br.last().tap(); await kit.wait(2000); await b.snap('bring'); print('bring sheet', await top(b), await kit.pressable(b.page)); }
+await b.page.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(2500); print('review', await top(b), '|', await kit.pressable(b.page));
+await b.page.getByRole('button', { name: /^Hold to|^Move|^Confirm|^Withdraw \$/ }).last().click({ delay: 1300 }); await kit.wait(3000); await b.snap('moved'); print('moved', await top(b), '|', await kit.pressable(b.page));
+await kit.wait(12000); await b.snap('moved2'); print('later', await top(b), '|', await kit.pressable(b.page));
