@@ -1,7 +1,9 @@
-await page.getByRole('button',{name:/Nothing is protected yet/}).click(); await page.waitForTimeout(4000);
-const txt = (await page.locator('body').innerText()).replace(/\s+/g,' ');
-print(page.url()); print(txt.match(/(Nothing is protected yet|is protected|can’t be read).{0,700}/)?.[0]);
-await t.snap('l-kept-empty');
 const ph = await home('phone'); const p = ph.page;
-await p.getByRole('button',{name:'Your account'}).first().click(); await p.waitForTimeout(5000);
-print((await p.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,100}protected.{0,120}/gi));
+if (!(await p.getByRole('button',{name:/Nothing is protected yet/}).count())) { await p.getByRole('button',{name:'Your account'}).first().click(); await p.waitForTimeout(3000); }
+await p.getByRole('button',{name:/Nothing is protected yet/}).click(); await p.waitForTimeout(4000);
+const txt = async () => (await p.locator('body').innerText()).replace(/\s+/g,' ');
+print((await txt()).match(/Protected money.{0,500}/g)?.slice(-1)[0]);
+await ph.snap('p-kept-empty');
+await p.getByRole('button',{name:'Send in',exact:true}).click(); await p.waitForTimeout(2500);
+print((await txt()).slice(-700));
+print(await p.locator('input:visible').evaluateAll(a=>a.map(i=>[i.placeholder,i.getAttribute('aria-label')].join('/'))));
