@@ -1,2 +1,2 @@
 t = await open('phone'); page = t.page;
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x));
+await t.snap('p-trade'); 
