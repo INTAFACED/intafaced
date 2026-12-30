@@ -10,13 +10,9 @@ const body = async(n=2000)=>(await page.locator('body').innerText()).replace(/\n
 // On account B: what came along? Then a spot review stays open in tab 2 while tab 1 brings account A back.
 const p2=page.context().pages().find(p=>p!==page); p2.setDefaultTimeout(5000); print('pages', page.context().pages().length);
 await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(2000);
-const box=()=>page.getByRole('combobox').filter({visible:true}).last();
-await page.keyboard.press('Control+.'); await page.waitForTimeout(1500); print('REPEAT LAST on B', (await sheet())?.slice(0,400)); await t.snap('repeat-on-B');
-for(let i=0;i<3&&await sheet();i++){await page.keyboard.press('Escape');await page.waitForTimeout(200);}
-await page.keyboard.press('Control+k'); await page.waitForTimeout(600); print('SEARCH empty on B', (await page.getByRole('option').allInnerTexts()).slice(0,9).map(x=>x.replace(/\n+/g,' · ').slice(0,60)));
-await box().fill('ethdip eth 300'); await page.waitForTimeout(800); print('WORD on B', (await sheet())?.match(/Size \|.*?Available after \| [^|]+/)?.[0]); for(let i=0;i<3&&await sheet();i++){await page.keyboard.press('Escape');await page.waitForTimeout(200);}
+await page.keyboard.press('Control+.'); for(const ms of [700,2500]){await page.waitForTimeout(ms); print('REPEAT LAST on B +'+ms, (await sheet())?.slice(0,330));} await t.snap('repeat-on-B'); for(let i=0;i<3&&await sheet();i++){await page.keyboard.press('Escape');await page.waitForTimeout(200);}
 print('B untouched', brief(await books()));
-await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(1500); const door=page.getByText('The money here',{exact:true}).first(); if(await door.isVisible()) await door.click().catch(()=>{}); const back=page.getByRole('button',{name:/^Bring back the account/}); await back.waitFor({timeout:6000}); print('BRING BACK', await back.count(), await back.first().getAttribute('aria-label'));
+await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(1500); await page.getByRole('button',{name:/^The money here/}).click(); const back=page.getByRole('button',{name:/^Bring back the account/}); await back.waitFor({timeout:6000}); print('BRING BACK', await back.count(), await back.first().getAttribute('aria-label'));
 await p2.goto('https://app.local-test.invalid/home'); await p2.getByRole('button',{name:/^Bitcoin\s*BTC.*Buy$/}).click({timeout:9000}); await p2.getByRole('textbox',{name:/^You pay/}).fill('500');
 const F=await import(process.cwd()+'/apps/customer/tests/real-app/next-coins.mjs'); const rv=p2.getByRole('button',{name:/^Review\b/,disabled:false}); await F.allowUntil(p2,rv,new Set()); await rv.click(); const hold=p2.getByRole('button',{name:/^Hold to buy/i}); await hold.waitFor();
 const say2=async()=>(await p2.locator('body').innerText()).replace(/\n+/g,' | '); print('TAB 2 on B', (await say2()).match(/Free to use \|[^S]*/)?.[0]);
