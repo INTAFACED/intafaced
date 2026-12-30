@@ -1,7 +1,5 @@
 const h = H; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
-await h.page.getByRole('button', { name: 'Show that it’s your wallet' }).tap(); await kit.wait(4000); await h.snap('proved'); print('proved', await top(h));
-const g = h.page.getByRole('button', { name: /^Put .* in it/ }); print('gift', await g.count());
-if (await g.count()) { await g.tap(); await kit.wait(9000); await h.snap('gift'); print('gift', await top(h)); }
-await h.page.getByRole('textbox', { name: 'You pay' }).fill('1000'); await kit.wait(3500); await h.snap('form'); print('form', await top(h));
-await h.page.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(4000); await h.snap('sure'); print('sure', await top(h));
-await h.page.getByRole('button', { name: /^Hold to buy/ }).last().click({ delay: 1300 }); await kit.wait(2500); await h.snap('sent'); print('sent', await top(h)); await kit.wait(12000); await h.snap('done'); print('done', await top(h)); await kit.wait(12000); print('later', await top(h));
+const start = async (side) => { await h.page.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(h.page); await kit.wait(2500); await h.page.getByRole('button', { name: new RegExp('^' + side) }).first().tap(); await kit.wait(1500); await h.page.getByRole('button', { name: 'From my wallet' }).tap(); await kit.wait(1200); };
+const hold = async (n, name) => { await h.page.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(4000); await h.snap(name + '-sure'); print(name, 'sure', await top(h)); await h.page.getByRole('button', { name: n }).last().click({ delay: 1300 }); await kit.wait(9000); await h.snap(name + '-on'); print(name, 'on', await top(h)); };
+await start('Buy'); await h.page.getByRole('button', { name: 'At a price' }).last().tap(); await h.page.getByRole('textbox', { name: 'You pay' }).fill('200'); await kit.wait(1000); await h.snap('at'); await hold(/^Hold to buy/, 'at');
+await start('Buy'); await h.page.getByRole('button', { name: 'Regularly' }).tap(); await h.page.getByRole('textbox', { name: /You pay/ }).fill('25'); await kit.wait(1000); await h.snap('week'); await hold(/^Hold to buy/, 'week');
