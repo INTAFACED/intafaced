@@ -1,11 +1,26 @@
-const r = await page.waitForRequest((q) => /\/api\/lab\//.test(q.url()) && !!q.headers().authorization, { timeout: 20000 }).catch(() => null);
-print('main:', (await page.getByRole('main').last().innerText()).slice(-500));
-if (r) print(await page.evaluate(async (authorization) => {
-  const out = {};
-  for (const [coin, interval, from, to] of [['BTC', '1h', '2026-12-01', '2026-12-28'], ['BTC', '4h', '2024-09-19', '2026-12-30'], ['SOL', '5m', '2026-12-26', '2026-12-28'], ['ETH', '15m', '2026-12-20', '2026-12-28']]) {
-    const a = await fetch('/api/lab/v1/ideas', { method: 'POST', headers: { authorization, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'x', coin, interval, from, to }) });
-    const b = await a.json();
-    out[`${coin} ${interval}`] = [a.status, b.error?.data ?? b.error ?? b.ideaId, b.error?.message];
+const r = await page.waitForRequest((q) => /\/api\/lab\//.test(q.url()) && !!q.headers().authorization, { timeout: 20000 });
+print(await page.evaluate(async (authorization) => {
+  const call = async (path, body) => {
+    const a = await fetch(`/api/lab/v1${path}`, { method: body ? 'POST' : 'GET', headers: { authorization, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    return [a.status, await a.json()];
+  };
+  const out = [];
+  const idea = (i) => ({ name: `idea ${i}`, coin: 'BTC', interval: '4h', from: '2026-10-20', to: '2026-12-28', withoutHeldBack: true });
+  let first = await call('/ideas', idea(0));
+  for (let n = 0; first[0] === 503 && n < 15; n++) { await new Promise((ok) => setTimeout(ok, 2000)); first = await call('/ideas', idea(0)); }
+  out.push(['first', first[0], first[1].error?.message]);
+  if (first[0] !== 200) return out;
+  const { strategies } = (await call('/strategies'))[1];
+  const market = (await call('/markets/BTC'))[1];
+  const ran = await call(`/ideas/${first[1].ideaId}/tests`, { strategyId: strategies[0].strategyId, money: '1000', costs: { venueFeeBps: market.venueFeeBps, spreadBps: market.spreadBps, slippageBps: '1', delayMs: 2000 } });
+  out.push(['test', ran[0], ran[1].error?.message ?? ran[1].state]);
+  for (let i = 1; i < 25; i++) {
+    const a = await call('/ideas', idea(i));
+    if (a[0] !== 200) { out.push([`idea ${i} more`, a[0], a[1]]); break; }
   }
   return out;
-}, r.headers().authorization));
+}, r.headers().authorization), new Date().toString());
+await new Promise((ok) => setTimeout(ok, 5000));
+const alert = page.locator('p.lab-no');
+print('laptop, the idea in words:', await alert.innerText({ timeout: 15000 }).catch(() => 'nothing yet'));
+await t.snap('words');
