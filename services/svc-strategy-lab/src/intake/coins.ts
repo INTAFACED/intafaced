@@ -62,7 +62,8 @@ const MARK = '\u0001';
 /** The words without it, for whoever wrote them. */
 export const unmarked = (text: string): string => text.replaceAll(MARK, '');
 
-export type CoinFound = { readonly coin: string } | { readonly ask: string };
+/** `name`: the coin it can be, where that has to be asked. */
+export type CoinFound = { readonly coin: string } | { readonly ask: string; readonly name: string };
 
 /** Finds coins in a text by the names the exchange has for them. Where a name could be an ordinary word, it asks. */
 export class CoinNames {
@@ -88,6 +89,11 @@ export class CoinNames {
     );
   }
 
+  /** A coin as a word of the text that nobody can take for another word. */
+  sure(name: string): string {
+    return `${MARK}${name.toLowerCase()}`;
+  }
+
   /** What a word of the marked text, in small letters, says about the market. */
   find(word: string): CoinFound | null {
     const small = unmarked(word);
@@ -97,11 +103,12 @@ export class CoinNames {
       const many = this.bySmall.get(`k${small}`);
       if (many === undefined || !/^k[A-Z]/.test(many)) return null;
       return {
+        name: many,
         ask: `the exchange trades ${many.slice(1)} a thousand at a time and calls that ${many}, so its price is 1,000 times higher. If you mean that, write $${many}`,
       };
     }
     if (word === small && (ORDINARY.has(small) || OURS.has(small)))
-      return { ask: `"${small}" is also an ordinary word. If you mean the coin, write $${name}` };
+      return { ask: `"${small}" is also an ordinary word. If you mean the coin, write $${name}`, name };
     return { coin: name };
   }
 }

@@ -1,8 +1,12 @@
 import type { Principal } from '@intafaced/auth';
 import type { LiveRuns, RunNow } from './live-runs.js';
+import type { AsksStill, StillActs, StillKind } from './still-acts.js';
 
 export const OTHER_KINDS = ['recurring_buy', 'order_in_parts', 'agent_plan', 'assistant'] as const;
 export type OtherKind = (typeof OTHER_KINDS)[number];
+
+/** The person's own request, as the front door signed it. */
+type Forwarded = Readonly<Record<string, string>>;
 
 /** One kind of thing that sends orders of a person's without them. */
 export interface Other {
@@ -13,15 +17,19 @@ export interface Other {
 }
 
 export interface EverythingNow {
-  /** Nothing of this person's opens anything by itself any more, and every part of that was read back. */
+  /** Nothing of this person's acts by itself any more, and every part of that was read back. */
   readonly isOff: boolean;
+  /** The same without their payments, which go on after a stop. */
+  readonly tradesNothing: boolean;
   readonly runs: readonly RunNow[];
   readonly others: readonly { readonly kind: OtherKind; readonly id: string; readonly trades: boolean }[];
   /** Kinds that could not be read. Something of them may still trade. */
-  readonly unread: readonly OtherKind[];
+  readonly unread: readonly (OtherKind | StillKind)[];
+  /** What was not ended, because only the person can. */
+  readonly stillActs: readonly StillActs[];
 }
 
-const warn = (kind: OtherKind, error: unknown) =>
+const warn = (kind: OtherKind | StillKind, error: unknown) =>
   process.stderr.write(
     `${JSON.stringify({ level: 'warn', msg: 'trade.everything_off.failed', kind, message: error instanceof Error ? error.message : String(error) })}\n`,
   );
@@ -31,29 +39,53 @@ const warn = (kind: OtherKind, error: unknown) =>
  * again. So a press whose answer was lost is simply made again. Stops and targets stay: they get a person out, and none of them opens anything.
  */
 export class EverythingOff {
-  constructor(private readonly deps: { readonly runs: Pick<LiveRuns, 'all'> | null; readonly others: readonly Other[] }) {}
+  constructor(
+    private readonly deps: {
+      readonly runs: Pick<LiveRuns, 'all'> | null;
+      readonly others: readonly Other[];
+      readonly still: readonly AsksStill[];
+    },
+  ) {}
 
-  now(principal: Principal): Promise<EverythingNow> {
-    return this.look(principal, null);
+  now(principal: Principal, forwarded: Forwarded): Promise<EverythingNow> {
+    return this.look(principal, null, forwarded);
   }
 
-  stop(principal: Principal, how: { readonly closes: boolean }): Promise<EverythingNow> {
-    return this.look(principal, how);
+  stop(principal: Principal, how: { readonly closes: boolean }, forwarded: Forwarded): Promise<EverythingNow> {
+    return this.look(principal, how, forwarded);
   }
 
-  private async look(principal: Principal, stops: { readonly closes: boolean } | null): Promise<EverythingNow> {
+  private async look(principal: Principal, stops: { readonly closes: boolean } | null, forwarded: Forwarded): Promise<EverythingNow> {
+    const asked = Promise.all(this.deps.still.map((one) => this.still(one, forwarded)));
     const [runs, ...others] = await Promise.all([
       this.deps.runs?.all(principal, stops) ?? [],
       ...this.deps.others.map((other) => this.other(principal, other, stops !== null)),
     ]);
-    const unread = others.flatMap(({ kind, all }) => (all === null ? [kind] : []));
+    const still = await asked;
+    const stillActs = still.flatMap(({ acts }) => acts);
+    const areOff = (which: (kind: StillKind) => boolean) =>
+      still.every(({ kind, known, acts }) => !which(kind) || (known && acts.length === 0));
+    const notRead = others.flatMap(({ kind, all }) => (all === null ? [kind] : []));
     const read = others.flatMap(({ kind, all }) => (all ?? []).map((one) => ({ kind, ...one })));
+    const hereIsOff = notRead.length === 0 && [...runs, ...read].every((one) => !one.trades) && runs.every((one) => one.isCertain);
     return {
-      isOff: unread.length === 0 && [...runs, ...read].every((one) => !one.trades) && runs.every((one) => one.isCertain),
+      isOff: hereIsOff && areOff(() => true),
+      tradesNothing: hereIsOff && areOff((kind) => kind !== 'payment'),
       runs,
       others: read,
-      unread,
+      unread: [...notRead, ...still.flatMap(({ kind, known }) => (known ? [] : [kind]))],
+      stillActs,
     };
+  }
+
+  /** One that gives no answer is not known, never off. */
+  private async still({ kind, ask }: AsksStill, forwarded: Forwarded) {
+    try {
+      return { kind, ...(await ask(forwarded)) };
+    } catch (error) {
+      warn(kind, error);
+      return { kind, known: false, acts: [] };
+    }
   }
 
   /** What was on before, and whether it still is. A kind that fails holds up none of the others. */

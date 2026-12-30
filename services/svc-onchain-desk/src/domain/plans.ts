@@ -167,7 +167,7 @@ async function start(
   const { wallet, account, sell, total, now } = input;
   const salt = toHex(randomBytes(32));
   const schedule = scheduleId({ funder: wallet, handler: input.handler, account, salt });
-  const { document, hash } = planAppData(app.settings.fee, COW.poller.address, fundingCall(schedule));
+  const { document, hash } = planAppData(app.settings.fee, fundingCall(schedule));
   const params: PlanParams = { handler: input.handler, salt, staticInput: encoded(() => input.terms(hash)) };
   // What we cannot read back would run without ever being shown as ours.
   if (readTerms(params, app.settings.repeatOrders) === null) throw invalid(NOT_OURS);
@@ -361,7 +361,9 @@ export async function stopPlan(
     approvals,
     lower: lowered,
   } = await endOf(app, { wallet, account, head }, { ended: [plan], plans, others: fromElsewhere, more });
-  return { steps: [...(calls.length > 0 ? [accountStep('Stop the order for good', [...calls.flat(), ...approvals])] : []), ...lowered] };
+  // Nothing of it is left there once it was ended elsewhere. A transaction that does nothing would only cost its fee.
+  const inside = [...calls.flat(), ...approvals];
+  return { steps: [...(inside.length > 0 ? [accountStep('Stop the order for good', inside)] : []), ...lowered] };
 }
 
 /**

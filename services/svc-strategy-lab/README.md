@@ -39,6 +39,12 @@ Where a level can be reached from two sides, as in `buy at 60000`, the lab asks.
 
 Every word means something or is refused by name. Fillers ("the", "I want to") are skipped only at the start of a sentence and between an action and its "when", never after a condition, a size or a stop. A few words before a colon at the very start are a title, if none of them could change a rule, and a note says so. What cannot be read is read once more with its spelling put right (`src/intake/spelling.ts`): only slips that can have been one word, each with a note. So these are refused: `only` before a rule, `until`, `twice`, `again`, `for 3 bars`, `or` with `and` and a comma, `it` when several values were named, times of day, parts of a position, trailing stops, leverage, and an exit that could end the long or the short.
 
+A sentence that is not understood is never a dead end. Beside the "no" stand up to three whole ideas near it (`offers`, `src/intake/offers.ts`), and a tap sends one of them as a new draft, which is read back like any other. The search changes their words as little as it can until the reader itself understands them: small repairs (`src/intake/fixes.ts`), leaving out a whole phrase, filling in a coin or a stop. Only then a rule of ours stands in for theirs (`src/intake/rules-of-ours.ts`). What comes out is written anew (`src/intake/plain.ts`) and read once more, and has to give the very same rules. `changed` names everything that is not as they said it. An offer may be far from what somebody meant, but never point the other way or claim something about their words that is not so:
+
+- Only whole phrases are left out. A "not" goes with all it speaks of, a number stays with what it counts, a comparison keeps what it is about, and one of two coins is never dropped in passing.
+- A rule of ours has to name the same thing and point the same way. A volume that dries up brings no high volume, and a falling dominance is no falling coin.
+- Whoever only sells what they have gets no short, and whoever only says when to get out gets no way in.
+
 How well it understands people is counted on sentences nobody builds for, each with its meaning written down first. Understood wrongly counts apart from not understood, and has to stay at 0.
 
 ## Pine

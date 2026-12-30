@@ -209,6 +209,8 @@ export type PartView = z.infer<typeof partSchema>;
 export const planStateSchema = z.enum(['active', 'settling', 'stopped', 'finished']);
 export const planSchema = z.object({
   id: hashSchema,
+  /** Under this number CoW's contract fetches its money from the wallet. Null: it fetches nothing for it. */
+  schedule: hashSchema.nullable(),
   kind: planKindSchema,
   wallet: addressSchema,
   account: addressSchema,

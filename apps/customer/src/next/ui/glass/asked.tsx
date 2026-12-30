@@ -412,15 +412,17 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
     ? { ...x, foot: x.ended?.counts ?? x.before ?? OWN }
     : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));
 }
-/** The line says a whole trade, or all that it misses is being read. Then its own row stands, and no form that would ask for it again. */
+/** A payment keeps its route even when blocked. A trade also keeps its row while the only missing figures are being read. */
 export const understood = (rows: readonly Row[]): boolean =>
-  rows.some((r) =>
-    r.off
-      ? r.thing.is === 'line' &&
-        r.thing.said.problems.some((p) => p.reading) &&
-        !r.thing.said.problems.some((p) => p.weight === 'stops' && !p.reading)
-      : r.typed || r.thing.is === 'line',
-  );
+  rows.some((r) => {
+    if (r.moneyRoute) return true;
+    if (!r.off) return r.typed || r.thing.is === 'line';
+    return (
+      r.thing.is === 'line' &&
+      r.thing.said.problems.some((p) => p.reading) &&
+      !r.thing.said.problems.some((p) => p.weight === 'stops' && !p.reading)
+    );
+  });
 /** A line of the finder that would ask one more thing in a window of its own. There is no such window here, so it isn't offered. */
 export const endsHere = (r: Row): boolean => (r.do ?? r.acts?.[0]?.do)?.to === 'ask' || r.id === 'topic:person';
 /** Where the answer leads: only to rooms that are here. */

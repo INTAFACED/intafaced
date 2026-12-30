@@ -54,8 +54,6 @@ export const protectedAccountChangeSchema = z.discriminatedUnion('what', [
   /** `until`: so long nothing leaves, because more guardians may still speak. Null: it is over. */
   z.object({ what: z.literal('stopped'), until: time.nullable(), ...happened }),
   z.object({ what: z.literal('named'), owner: address, from: time, byGuardians: z.boolean(), overrules: z.boolean(), ...happened }),
-  /** A guardian says that the main key is in the right hands. */
-  z.object({ what: z.literal('stood'), guardian: address, ...happened }),
   /** Limits, caps, guardians, the heir and the everyday key from before this count no more. */
   z.object({ what: z.literal('cleared'), ...happened }),
   z.object({ what: z.literal('heir waits'), heir: address, from: time, ...happened }),
@@ -69,20 +67,20 @@ export const protectedAccountStateSchema = z.object({
   guardians: z.array(address),
   /** How many of them it takes. Zero: there are none. */
   threshold: z.number().int().nonnegative(),
-  /** How many of them overrule the main key. Zero: it always has the last word. */
+  /** How many of them overrule the main key: more than `threshold` and more than half. Zero: it always has the last word. */
   overrule: z.number().int().nonnegative(),
-  /** Those who said that the main key is in the right hands. They don't count towards `overrule`. */
-  standing: z.array(address),
+  /** With so many of them the main key stops a claim that overrules it: the rest are too few then. Zero: there can't be such a claim. */
+  stand: z.number().int().nonnegative(),
   heir: address.nullable(),
   silence: time,
   lastSeen: time,
   /** When the heir may take it. Null: no notice was given. */
   heirFrom: time.nullable(),
-  /** A new key is named and may still take the account. `overrules`: the main key alone can't stop it. */
+  /** A new key is named and may still take the account. `overrules`: the main key can't stop it alone, only with `stand` guardians. */
   next: z.object({ owner: address, from: time, until: time, byGuardians: z.boolean(), overrules: z.boolean() }).nullable(),
   /** It is disputed whose account this is: until then nothing leaves and nothing is set. Null: it isn't. */
   disputedUntil: time.nullable(),
-  /** How often guardians claimed it. It is part of what they sign, and the main key can't change it. */
+  /** Goes up with every claim, and with another owner or other guardians. It is part of what guardians sign, so nothing from before counts. */
   claim: units,
 });
 export type ProtectedAccountState = z.infer<typeof protectedAccountStateSchema>;
@@ -222,13 +220,13 @@ export const PROTOCOL_PROTECTED_ACCOUNT_LANDED = defineProcedure({
 });
 
 /**
- * One request to bring somebody back: which account, to which new key, and until when the signatures count. With the owner of now as `newOwner` the
- * guardians say the opposite: that the account is in the right hands.
+ * One request to bring somebody back: which account, to which new key, whether the guardians want to overrule the main key, and until when the signatures
+ * count. With the owner of now as `newOwner` the guardians say the opposite, about the claim that runs: that the account is in the right hands.
  */
-const recovery = z.object({ chainId, account: address, newOwner: address, deadline: time });
-const RECOVERY = { chainId: CHAIN, account: ACCOUNT, newOwner: KEY, deadline: 1_800_000_000 };
+const recovery = z.object({ chainId, account: address, newOwner: address, overrules: z.boolean(), deadline: time });
+const RECOVERY = { chainId: CHAIN, account: ACCOUNT, newOwner: KEY, overrules: false, deadline: 1_800_000_000 };
 const vouched = z.object({
-  /** Null: no such account, or it has no guardians. */
+  /** Null: no such account, or its guardians can't do that. */
   claim: units.nullable(),
   /** How many it takes. */
   threshold: z.number().int().nonnegative(),

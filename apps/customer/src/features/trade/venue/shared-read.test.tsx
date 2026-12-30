@@ -955,6 +955,40 @@ describe('a read with a live channel', () => {
       expect(read.data?.asOf).toBe(iso(65));
     });
 
+    it('publishes the refreshed rules with the newer live mark in a single answer', async () => {
+      await open();
+      marks(5, { 'BTC-PERP': '95005' });
+      await quietly(200);
+      const one = venueRead('live:listing', load, LISTING_MS, listingLive);
+      const heard: unknown[] = [];
+      const stop = one.subscribe(() => {
+        const btc = one.getSnapshot().data?.value[0];
+        heard.push([btc?.lotSize, btc?.mark]);
+      });
+      try {
+        answer = listed(4, '95004', '3204', '2');
+        await act(async () => read.reload());
+        expect(heard).toEqual([['2', { known: true, value: '95005' }]]);
+        expect(shown()).toEqual(['95005', '3204']);
+      } finally {
+        stop();
+      }
+    });
+
+    it('keeps the newer listing time when prices stayed the same and a delayed mark arrives', async () => {
+      await open();
+      answer = listed(10, '95000', '3200');
+      await act(async () => read.reload());
+      expect(clockOf(read.data).asOf()).toBe(iso(10));
+      marks(5, { 'BTC-PERP': '95005' });
+      await quietly(200);
+      expect(shown()).toEqual(['95000', '3200']);
+      expect(clockOf(read.data).asOf()).toBe(iso(10));
+      marks(11, { 'BTC-PERP': '95011' });
+      await quietly(200);
+      expect(shown()).toEqual(['95011', '3200']);
+    });
+
     // Catches: a market whose feed is gone keeps its last price, under a time that the other markets renew.
     it('a market the stream drops has no mark, also after the next listing, until the stream has it again', async () => {
       await open();
