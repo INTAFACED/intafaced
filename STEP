@@ -23,10 +23,11 @@ const compare=async()=>{await K('Control+k');await page.keyboard.type('compare b
 const back=page.locator('[data-goes=comparison]');
 const repeat=async()=>{await page.locator('.inkBoth button').first().waitFor();await W(600);check(await dial.getByRole('combobox').inputValue()==='compare btc eth'&&await dial.getByRole('combobox').evaluate(e=>document.activeElement===e),'same comparison and keyboard focus restored')};
 const values=async(c,size,price,stop)=>{await expectMarket(c);const v=Object.fromEntries((await draft()).fields);check(v.Size===size&&v['Limit price']===price&&v[c==='ETH'?'Auto-sell price':'Auto-close price']===stop,c+' size, limit, and stop restored')};
-await expectMarket('BTC');await K('Escape',1100);await repeat();await snapshot('11-return-eth');await values('ETH','237','2901','2803');
-await K('Escape',350);await K('Escape',500);check(!await dial.isVisible(),'search closed');
-print('charts',await chartInfo());await pick('BTC',.26);await snapshot('12-return-question');check(/731/.test(await txt(dial))&&/237/.test(await txt(dial)),'both amounts shown before changing');
-const p=(await txt(dial)).match(/You pressed BTC at ([\d,.]+)\. /)[1].replaceAll(',','');
-await dial.getByRole('button',{name:'Change order to BTC'}).click();await W(850);await snapshot('13-price-btc');await values('BTC','731',p,'53789');check(await one.getByLabel('Post only').isChecked(),'post only after taking new price');
-await field('Limit price').fill('51234');await W(550);await compare();await K('Enter',1200);await snapshot('14-choose-eth');await values('ETH','237','2901','2803');print('Position count',await txt(page.getByRole('tab',{name:/Positions/}).first()));print('form', (await txt(one)).slice(0,1000));
+await K('Control+k');await page.keyboard.type('btc eth 15m',{delay:25});await W(950);
+const top=await txt(page.getByRole('option').filter({visible:true}).first());print('top',top);check(/^BTC ETH 15m/i.test(top),'two charts offered');await K('Enter',2000);
+await snapshot('12-pair-again');print('charts',await chartInfo());await values('BTC','731','51234','53789');
+await pick('ETH',.68);await snapshot('13-return-question');check(/731/.test(await txt(dial))&&/237/.test(await txt(dial)),'both amounts shown before changing');
+const p=(await txt(dial)).match(/You pressed ETH at ([\d,.]+)\. /)[1].replaceAll(',','');
+await dial.getByRole('button',{name:'Change order to ETH'}).click();await W(850);await snapshot('14-price-eth');await values('ETH','237',p,'2803');check(!await one.getByLabel('Post only').isChecked(),'BTC post only stayed off ETH');
+await field('Limit price').fill('2901');await W(550);
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
