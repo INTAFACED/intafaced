@@ -1,5 +1,9 @@
 const p = await open('phone'); const pages = p.page.context().pages(); const np = pages[pages.length - 1]; np.setDefaultTimeout(3000);
 const d = np.getByRole('dialog', { name: 'Protected money' });
-await d.getByRole('button', { name: /^A day out of it/ }).click(); await np.waitForTimeout(2500);
-const top = np.getByRole('dialog').last(); print((await top.innerText()).slice(0, 1100).replace(/0x[0-9a-fA-F]{20,}/g,'0x…'));
-print((await top.getByRole('button').allInnerTexts()).join(' | ').replace(/\n/g,' '));
+print(await d.locator('input:visible').evaluateAll(a => a.map(i => i.type + '|' + i.value + '|' + (i.getAttribute('aria-label') || ''))));
+await d.locator('input:visible:not([type=checkbox])').last().fill('2000'); await np.waitForTimeout(500);
+await d.getByRole('button', { name: 'Look at it once more' }).last().click(); await np.waitForTimeout(2000);
+const h = d.getByRole('button', { name: /^Hold/ }).last(); await h.scrollIntoViewIfNeeded(); const r = await h.boundingBox();
+print('hold', (await h.innerText()).replace(/\n/g,' '));
+await np.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await np.mouse.down(); await np.waitForTimeout(2500); await np.mouse.up(); await np.waitForTimeout(10000);
+print((await d.innerText()).slice(0, 1000).replace(/0x[0-9a-fA-F]{20,}/g,'0x…'));
