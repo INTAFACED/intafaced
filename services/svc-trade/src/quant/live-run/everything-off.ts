@@ -1,4 +1,5 @@
 import type { Principal } from '@intafaced/auth';
+import type { ByItself, Switch } from '../../venue/by-itself.js';
 import type { LiveRuns, RunNow } from './live-runs.js';
 import type { AsksStill, StillActs, StillKind } from './still-acts.js';
 
@@ -35,7 +36,7 @@ export interface EverythingNow {
   readonly stillActs: readonly StillActs[];
 }
 
-const warn = (kind: OtherKind | StillKind, error: unknown) =>
+const warn = (kind: OtherKind | StillKind | 'orders', error: unknown) =>
   process.stderr.write(
     `${JSON.stringify({ level: 'warn', msg: 'trade.everything_off.failed', kind, message: error instanceof Error ? error.message : String(error) })}\n`,
   );
@@ -49,6 +50,7 @@ export class EverythingOff {
     private readonly deps: {
       readonly runs: Pick<LiveRuns, 'all'> | null;
       readonly others: readonly Other[];
+      readonly byItself: Pick<ByItself, 'off' | 'left'>;
       readonly still: readonly AsksStill[];
     },
   ) {}
@@ -63,17 +65,29 @@ export class EverythingOff {
 
   private async look(principal: Principal, stops: { readonly closes: boolean } | null, forwarded: Forwarded): Promise<EverythingNow> {
     const asked = Promise.all(this.deps.still.map((one) => this.still(one, forwarded)));
-    const [runs, ...others] = await Promise.all([
+    const [runs, ...before] = await Promise.all([
       this.deps.runs?.all(principal, stops) ?? [],
-      ...this.deps.others.map((other) => this.other(principal, other, stops !== null)),
+      ...this.deps.others.map((other) => (stops ? this.stopEach(principal, other) : [])),
     ]);
+    const signed = await this.signed(principal, stops !== null);
+    const others = await Promise.all(
+      this.deps.others.map((other, at) => this.other(principal, other, { before: before[at] ?? null, signed })),
+    );
     const still = await asked;
     const stillActs = still.flatMap(({ acts }) => acts);
     const areOff = (which: (kind: StillKind) => boolean) =>
       still.every(({ kind, known, acts }) => !which(kind) || (known && acts.length === 0));
     const notRead = others.flatMap(({ kind, all }) => (all === null ? [kind] : []));
     const read = others.flatMap(({ kind, all }) => (all ?? []).map((one) => ({ kind, ...one })));
-    const hereIsOff = notRead.length === 0 && [...runs, ...read].every((one) => !one.trades) && runs.every((one) => one.isCertain);
+    const leftOfRuns = (signed ?? []).filter(
+      ({ sender, id }) => sender === 'strategy' && !runs.some((one) => one.runId === id && one.trades),
+    );
+    const hereIsOff =
+      signed !== null &&
+      leftOfRuns.length === 0 &&
+      notRead.length === 0 &&
+      [...runs, ...read].every((one) => !one.trades) &&
+      runs.every((one) => one.isCertain);
     return {
       isOff: hereIsOff && areOff(() => true),
       tradesNothing: hereIsOff && areOff((kind) => kind !== 'payment'),
@@ -94,13 +108,43 @@ export class EverythingOff {
     }
   }
 
-  /** What was on before, and whether it still is. A kind that fails holds up none of the others. */
-  private async other(principal: Principal, { kind, on, stop }: Other, stops: boolean) {
+  /** Turns off what of this kind is on, and says what that was. Null: it can't be read. */
+  private async stopEach(principal: Principal, { kind, on, stop }: Other): Promise<readonly Acting[] | null> {
     try {
-      const before = await on(principal);
-      if (!stops || before.length === 0) return { kind, all: before.map((one) => ({ ...one, trades: true })) };
-      await Promise.all(before.map(({ id }) => stop(principal, id).catch((error: unknown) => warn(kind, error))));
-      const after = (await on(principal)).map((one) => ({ ...one, trades: true }));
+      const all = await on(principal);
+      await Promise.all(all.map(({ id }) => stop(principal, id).catch((error: unknown) => warn(kind, error))));
+      return all;
+    } catch (error) {
+      warn(kind, error);
+      return null;
+    }
+  }
+
+  /**
+   * What had signed an order by itself that may still go through. `stops`: from here on nothing is signed that was decided before, whatever process
+   * decided it, so what is read after this is all there can be. Null: that could not be written or read, and nobody may say "off".
+   */
+  private async signed({ userId }: Principal, stops: boolean): Promise<readonly Switch[] | null> {
+    try {
+      if (stops) await this.deps.byItself.off(userId, null);
+      return await this.deps.byItself.left(userId);
+    } catch (error) {
+      warn('orders', error);
+      return null;
+    }
+  }
+
+  /** What of this kind may still open something, and what was turned off just now. A kind that fails holds up none of the others. */
+  private async other(
+    principal: Principal,
+    { kind, on }: Other,
+    { before, signed }: { readonly before: readonly Acting[] | null; readonly signed: readonly Switch[] | null },
+  ) {
+    if (before === null || signed === null) return { kind, all: null };
+    try {
+      const still = await on(principal);
+      const left = signed.filter(({ sender, id }) => sender === kind && !still.some((one) => one.id === id));
+      const after = [...still, ...left.map(({ id }) => ({ id, isOnItsWay: true }))].map((one) => ({ ...one, trades: true }));
       const isOff = before.filter(({ id }) => !after.some((one) => one.id === id));
       return { kind, all: [...isOff.map(({ id }) => ({ id, isOnItsWay: false, trades: false })), ...after] };
     } catch (error) {

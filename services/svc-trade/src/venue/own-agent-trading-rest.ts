@@ -102,7 +102,7 @@ export function attachOwnAgentTradingRoutes(
           404,
         );
       }
-      const view = await trading.place(principal, req.params.agentId, body(req));
+      const view = await trading.place(principal, req.params.agentId, body(req), 'hand');
       return reply.code(view.state === 'accepted' ? 200 : 202).send(encodeVenueWire(view));
     } catch (error) {
       return agentAccountReply(reply, error);
