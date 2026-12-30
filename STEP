@@ -1,9 +1,9 @@
-await t.go('/'); await page.waitForTimeout(12000);
-await t.snap('g-laptop-home-idea');
-let b = await page.locator('body').innerText(); print('HOME', b.slice(0,450).replace(/\n+/g,' | '), '|| OWN', b.slice(b.indexOf('Test an idea')-500, b.indexOf('Test an idea')).replace(/\n+/g,' | '));
-await t.go('/money'); await page.waitForTimeout(4000);
-await t.snap('g-laptop-money-idea');
-b = await page.locator('body').innerText(); print('MONEY', b.slice(0,1600).replace(/\n+/g,' | '));
-print('ASK', await t.ask('how much money do I have'));
-await t.snap('g-laptop-ask');
-await page.keyboard.press('Escape');
+const ph = await home('phone'); const p = ph.page;
+await p.waitForTimeout(8000);
+await ph.snap('g-phone-home-idea');
+let b = await p.locator('body').innerText(); print('HOME', b.slice(0,200).replace(/\n+/g,' | '), '|| OWN', b.slice(b.indexOf('What you own'), b.indexOf('More you can do')).replace(/\n+/g,' | '));
+await ph.go('/money'); await p.waitForTimeout(3000);
+await ph.snap('g-phone-money-idea');
+b = await p.locator('body').innerText(); print('MONEY', b.replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').slice(0,900).replace(/\n+/g,' | '));
+await ph.go('/'); await p.waitForTimeout(1500);
+print('ASK', await ph.ask('how much money do I have'));
