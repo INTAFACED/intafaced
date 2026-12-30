@@ -176,6 +176,39 @@ describe('placing an order', () => {
     expect(wrong([viaAccount(calls)], act, more)).toBe('changed');
   });
 
+  // Catches: a new order that takes a little of what another app's order in the same account needs.
+  it('leaves another app all that is allowed for it, to the last unit', () => {
+    const { calls, there, act, token, units } = placing('repeat');
+    const as = (planApproval: 'shared' | 'unknown'): WalletView => ({
+      ...running,
+      balances: running.balances.map((b) => ({
+        ...b,
+        neededForPlans: '7',
+        allowedForPlans: '20',
+        planApproval,
+        neededFromAccount: '7',
+        allowedFromAccount: '30',
+        accountApproval: planApproval,
+      })),
+    });
+    const given = (fromWallet: string, inAccount: string) => {
+      const all = units + usdc(fromWallet);
+      const allow = approve(token, vaultRelayer, units + usdc(inAccount));
+      return [allows(token, poller, all, usdc('20')), viaAccount([allow, ...calls.slice(1)], { ...there, result: word(all) })];
+    };
+    expect(wrong(given('20', '30'), act, as('shared'))).toBeNull();
+    for (const [fromWallet, inAccount] of [
+      ['19.999999', '30'],
+      ['20', '29.999999'],
+      ['7', '7'],
+      ['20.000001', '30'],
+    ] as const)
+      expect(wrong(given(fromWallet, inAccount), act, as('shared'))).toBe('changed');
+    // An order that was placed a moment ago isn't counted yet, and nobody can say whose that is.
+    for (const it of ['7', '20'] as const) expect(wrong(given(it, it), act, as('unknown'))).toBeNull();
+    expect(wrong(given('6.999999', '7'), act, as('unknown'))).toBe('changed');
+  });
+
   it('a call that may fail, sends ETH or runs somebody’s code as its own is another one', () => {
     const { calls, there, steps, act } = placing('stop');
     const data = (change: object) =>
@@ -399,6 +432,10 @@ describe('setting permissions right', () => {
     for (const step of right)
       expect(wrong([step], { does: 'allow', to: 'nothing' }, { ...empty, balances: empty.balances })).toBe('changed');
     for (const step of none) expect(wrong([step], { does: 'allow', to: 'needed' }, view)).toBe('changed');
+    // What another app may need is left as it is, and only "nothing" takes it away.
+    const shared = { ...view, balances: view.balances.map((b) => ({ ...b, planApproval: 'shared' as const })) };
+    expect(wrong(right, { does: 'allow', to: 'needed' }, shared)).toBe('other');
+    expect(wrong([right[0]!, right[2]!], { does: 'allow', to: 'needed' }, shared)).toBeNull();
     expect(wrong([viaAccount([approve(USDC.address, poller, usdc('9'))])], { does: 'allow', to: 'needed' }, view)).toBe('other');
     expect(wrong([viaAccount([transferCall(USDC.address, { to: wallet, units: 1n })])], { does: 'allow', to: 'needed' }, view)).toBe(
       'other',
