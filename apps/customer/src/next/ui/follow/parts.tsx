@@ -23,6 +23,7 @@ import {
   many,
   OVER,
   partWords,
+  percent,
   QUIET,
   reasonsOf,
   rowTerms,
@@ -49,6 +50,7 @@ import { Way } from './way.tsx';
 
 const DAYS = [30, 90, 180] as const;
 const DELAYS = [0, 10, 60, 300] as const;
+const STOPS = ['0.1', '0.25'] as const;
 
 /** One line: whom, with how much, for how long and how late. Every part of it is a part of the question. */
 export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: boolean }): JSX.Element {
@@ -133,6 +135,13 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
           >
             As large as theirs
           </button>
+        </span>
+        <span className="picks" role="group" aria-label="A stop on every order">
+          {STOPS.map((one) => (
+            <button key={one} type="button" aria-pressed={t.stop === one} onClick={() => f.set({ stop: t.stop === one ? null : one })}>
+              Stop {percent(one)} away
+            </button>
+          ))}
         </span>
       </div>
       {f.no || f.away ? (
@@ -524,6 +533,7 @@ export function Paid({ answer: a }: { answer: FollowAnswer }): JSX.Element | nul
     ['Your orders', count(a.orders.sent)],
     ['Bought and sold in all', dollars(a.orders.dollars)],
     ['Their trades too small for you', count(a.orders.tooSmall)],
+    ...(a.orders.stopped === undefined ? [] : [['Closed by your stops', count(a.orders.stopped)] as const]),
     ...(a.enough === null ? [] : [['To copy nine of ten', `from ${dollars(a.enough)}`] as const]),
   ];
   return (

@@ -152,7 +152,7 @@ describe('a result nobody can be sure of', () => {
       rowWords({
         id: 'a',
         address: '',
-        terms: { money: a.money, days: 90, delaySeconds: 10, atStart: 'leave', size: 'careful' },
+        terms: { money: a.money, days: 90, delaySeconds: 10, atStart: 'leave', size: 'careful', stop: null },
         askedAt: 0,
         state: 'ready',
         percent: 0,

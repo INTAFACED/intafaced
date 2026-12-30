@@ -16,7 +16,7 @@ interface Call {
 const ONE = '11111111-1111-4111-8111-111111111111',
   TWO = '22222222-2222-4222-8222-222222222222',
   WHOM = `0x${'ab'.repeat(20)}`,
-  TERMS: FollowTerms = { money: '1000', days: 90, delaySeconds: 10, atStart: 'leave', size: 'careful' };
+  TERMS: FollowTerms = { money: '1000', days: 90, delaySeconds: 10, atStart: 'leave', size: 'careful', stop: null };
 
 function followOf(answers: (call: Call) => ApiResult<unknown> | undefined = () => undefined) {
   let user: string | null = ONE;
@@ -101,7 +101,7 @@ it('keeps no answer of somebody who has gone', async () => {
 it('sends one question about public data, and nothing that trades', async () => {
   const { follow, calls } = followOf();
   await follow.ask(WHOM, TERMS);
-  await follow.ask(WHOM, { ...TERMS, size: 'theirs' }, true);
+  await follow.ask(WHOM, { ...TERMS, size: 'theirs', stop: '0.1' }, true);
   await follow.forget('some/one');
   const sent = calls.filter((one) => one.method !== 'GET');
   expect(sent).toEqual([
@@ -117,7 +117,7 @@ it('sends one question about public data, and nothing that trades', async () => 
       path: '/v1/looks',
       body: {
         address: WHOM,
-        terms: { money: '1000', days: 90, delaySeconds: 10, atStart: 'leave', mostPerMarket: '50', mostLeverage: '50' },
+        terms: { money: '1000', days: 90, delaySeconds: 10, atStart: 'leave', mostPerMarket: '50', mostLeverage: '50', stop: '0.1' },
         again: true,
       },
     },

@@ -13,6 +13,8 @@ export interface FollowTerms {
   readonly atStart: 'leave' | 'join';
   /** At most their money once in each market and three times in all, or trades as large beside their money as the trader's. */
   readonly size: 'careful' | 'theirs';
+  /** How far from its price every order has a stop: "0.1" is a tenth. Null: there is none. */
+  readonly stop: Dec | null;
 }
 /** What stands between the trader's result and theirs, in the order in which it is taken off. */
 export type FollowStep = 'not_followed' | 'start' | 'small' | 'limits' | 'later' | 'gap' | 'exchange_fee' | 'app_fee';
@@ -33,6 +35,7 @@ export type FollowCannot =
 /** Why nobody is told for sure that it would have been a gain. */
 export type FollowUnsure =
   | 'forced'
+  | 'stop'
   | 'funding'
   | 'market_gone'
   | 'markets_left_out'
@@ -82,6 +85,8 @@ export interface FollowAnswer {
     readonly closedWithGain: number;
     readonly tooSmall: number;
     readonly limited: number;
+    /** Closed by a stop before the trader did. Absent: there were none to be met. */
+    readonly stopped?: number | undefined;
   } | null;
   /** A part: "0.117". `atMost`: how deep it can have been for a moment. */
   readonly fall: { readonly deepest: Dec; readonly atMost: Dec } | null;

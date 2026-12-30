@@ -14,7 +14,7 @@ import { wrongWords } from './words.ts';
 let carried: { readonly text: string; readonly until: number } | null = null;
 const CARRIED_MS = 10 * 60_000;
 const carriedNow = (): string => (carried && Date.now() < carried.until ? carried.text : '');
-export const USUAL: FollowTerms = { money: '1000', days: 90, delaySeconds: 10, atStart: 'leave', size: 'careful' };
+export const USUAL: FollowTerms = { money: '1000', days: 90, delaySeconds: 10, atStart: 'leave', size: 'careful', stop: null };
 const LEAST = '10',
   MOST = '1000000';
 export const moneyWrong = (money: string): boolean => !isDec(money) || cmp(money, LEAST) < 0 || cmp(money, MOST) > 0;

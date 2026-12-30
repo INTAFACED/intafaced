@@ -99,6 +99,7 @@ export function headOf(a: FollowAnswer): {
 }
 const UNSURE: Readonly<Record<FollowUnsure, string>> = {
   forced: 'the exchange may have closed everything by force on the way, and then nothing is left',
+  stop: 'nobody knows whether the price reached one of your stops',
   funding: 'what holding cost isn’t known for all of it',
   market_gone: 'a part of it was on markets the exchange has closed since',
   missing_trades: 'some of their trades are missing',
@@ -452,9 +453,10 @@ export function aheadOf(terms: FollowTerms): readonly { readonly step: FollowSte
           : 'Trades they are already in on your first day. You wait for their next ones.',
       small: 'With less money than theirs, some of their orders come out smaller than the exchange takes.',
       limits:
-        terms.size === 'theirs'
+        (terms.size === 'theirs'
           ? 'Only your loss limit: your trades are as large beside your money as theirs are beside theirs.'
-          : `At most ${dollars(terms.money)} in each market, so one bad trade of theirs can’t take everything.`,
+          : `At most ${dollars(terms.money)} in each market, so one bad trade of theirs can’t take everything.`) +
+        (terms.stop === null ? '' : ` And a stop on every order, ${percent(terms.stop)} from its price.`),
       later:
         terms.delaySeconds === 0
           ? 'You buy at their own price. Nobody is that fast, so this is the best there can be.'
@@ -558,15 +560,16 @@ export function wrongWords(text: string): string | null {
 }
 export const termsWords = (t: FollowTerms): string =>
   // Also said while somebody types the amount: "" and "2500." are none yet, and stand as they were typed.
-  `${isDec(t.money) ? dollars(t.money) : t.money ? `$${t.money}` : 'no amount yet'}, ${many(t.days, 'day')}, ${lateWords(t.delaySeconds).toLowerCase()}${t.atStart === 'join' ? ', their open trades joined' : ''}${t.size === 'theirs' ? ', as large as theirs' : ''}`;
+  `${isDec(t.money) ? dollars(t.money) : t.money ? `$${t.money}` : 'no amount yet'}, ${many(t.days, 'day')}, ${lateWords(t.delaySeconds).toLowerCase()}${t.atStart === 'join' ? ', their open trades joined' : ''}${t.size === 'theirs' ? ', as large as theirs' : ''}${t.stop === null ? '' : `, a stop ${percent(t.stop)} away`}`;
 /** The same in a narrow row, where two looks at one trader have to differ at a glance. */
-export const rowTerms = ({ money, days, delaySeconds: s, atStart, size: large }: FollowTerms): string =>
+export const rowTerms = ({ money, days, delaySeconds: s, atStart, size: large, stop }: FollowTerms): string =>
   [
     dollars(money),
     many(days, 'day'),
     s === 0 ? 'at once' : s < 60 ? `${s} s` : `${s / 60} min`,
     ...(atStart === 'join' ? ['joined'] : []),
     ...(large === 'theirs' ? ['as large'] : []),
+    ...(stop === null ? [] : [`stop ${percent(stop)}`]),
   ].join(', ');
 export function rowWords(r: FollowRow): { readonly says: string; readonly tone: '' | 'up' | 'down' } {
   if (r.state === 'reading') return { says: r.percent ? `${r.percent}%` : 'Waiting', tone: '' };
