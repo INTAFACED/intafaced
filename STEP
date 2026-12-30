@@ -1,2 +1,0 @@
-await t.go('/money'); await page.waitForTimeout(2000);
-print((await page.locator('body').innerText()).slice(0,700));
