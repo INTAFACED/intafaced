@@ -1,4 +1,5 @@
-page.setDefaultTimeout(5000);
-await page.getByRole('button',{name:/^What it allows/}).first().click(); await page.waitForTimeout(3000);
-const d = await page.locator('body').innerText(); let i=d.indexOf('order account'); print(i, d.slice(Math.max(0,i-700), i+700));
-await t.snap('allows-laptop');
+const p = await home('phone'); p.page.setDefaultTimeout(5000);
+await p.go('/money'); await p.page.waitForTimeout(4000);
+await p.page.getByRole('button',{name:/Wallet for orders|What it allows/}).last().click().catch(e=>print('no open', e.message.slice(0,100))); await p.page.waitForTimeout(3000);
+const d = await p.page.locator('body').innerText(); let i=d.indexOf('Can come back'); print(i, d.slice(Math.max(0,i-600), i+500));
+await p.snap('allows-phone');
