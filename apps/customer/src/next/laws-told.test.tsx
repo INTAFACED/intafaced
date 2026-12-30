@@ -6407,6 +6407,7 @@ Your wallet @ glass send → $0.00
 Your wallet @ glass shift → $0.00
 Your wallet, can leave now → $0.00
 Your wallet: # → $0.00
+Your wallet on Base Sepolia is listed from ~ on. → $0
 at the end → $0.00
 can leave now → $0
 cross @ phone trade → 1× | 2× | 3× | 5× | 10× | 20× | 40×
