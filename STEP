@@ -1,3 +1,4 @@
 const p = two.page;
-await p.getByRole('button', { name: /@trader_1e0346dcc67d/ }).first().click(); await p.waitForTimeout(3000);
-await two.snap('two-pay3');
+await p.getByRole('button', { name: /Bring \$[\d.]+ from trading first/ }).click(); await p.waitForTimeout(5000);
+await two.snap('two-bring');
+print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/Hold|Review|Bring|Pay|Move|Sign/.test(x)).join(' || ').replace(/\n/g,' '));
