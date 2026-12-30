@@ -1,8 +1,14 @@
-await t.allow?.();
-print(await t.long('BTC', 1000, { stop: false }));
-print(await t.long('ETH', 500, { limit: 2500, stop: false }));
-await kit.price('BTC', 58000);
-await t.go('/money'); await kit.wait(2500);
-print((await page.locator('main').first().innerText()).replace(/\s+/g,' ').slice(0,900));
-await t.snap('money-laptop');
-print((await page.locator('button:visible, a:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).slice(0,60).join(' | '));
+await page.getByText('Get $10,000 or more from us').first().click(); await kit.wait(2000);
+const read=async()=>(await page.locator('[role=dialog], main, aside').allInnerTexts()).join(' || ').replace(/\s+/g,' ');
+print(page.url()); 
+const form=page.locator('.y-form').first();
+print((await form.innerText()).replace(/\s+/g,' '));
+await t.snap('getmore-laptop');
+const input=page.getByLabel('Another amount',{exact:true});
+for (const v of ['99','100','100.5','1,000,000','1000001','1e5','10k','-500','0','9999','abc','2500.00',' 250 ']) {
+  await input.fill(v); await kit.wait(150);
+  const btns=await form.locator('button:not([role=radio])').evaluateAll(bs=>bs.map(b=>b.innerText.trim()+(b.disabled||b.getAttribute('aria-disabled')==='true'?' [off]':'')));
+  const alert=await form.locator('[role=alert]').allInnerTexts();
+  print(JSON.stringify(v), btns.join(' / '), alert.join(' ').slice(0,100));
+}
+await input.fill('');
