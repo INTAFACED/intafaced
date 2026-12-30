@@ -1,4 +1,4 @@
-await kit.price('ETH', 2000);
-await page.waitForTimeout(60000);
-await page.getByRole('button',{name:'Close',exact:true}).click().catch(()=>{}); await t.go('/money'); await page.waitForTimeout(5000);
-await t.snap('after-fall'); const y=(await page.locator('body').innerText()); const j=y.indexOf("From your wallet\n\nOn our"); print(y.slice(j,j+700));
+await page.waitForTimeout(90000);
+await t.go('/'); await t.go('/money'); await page.waitForTimeout(8000);
+await t.snap('after-fall2'); const y=(await page.locator('body').innerText()); const j=y.indexOf("From your wallet\n\nOn our"); print(y.slice(j,j+700));
+for (const k of ['put aside','order account','Bring','can\u2019t','price is too old']) { const m=y.indexOf(k); if(m>=0) print('== '+k+': '+y.slice(Math.max(0,m-200),m+300)); }
