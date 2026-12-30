@@ -1,4 +1,6 @@
-const seen=[]; page.on('response', async r=>{ if (/protected|keeper|followed|protocol/i.test(r.url()) && seen.length<30) { let s=''; try { s=(await r.text()).replace(/0x[0-9a-fA-F]{40,}/g,'0x…').slice(0,260);}catch{} seen.push(r.status()+' '+r.url().replace(/\?.*/,'').slice(-70)+' '+s);} });
-await page.getByRole('button',{name:/Nothing is protected yet/}).first().click(); await page.waitForTimeout(20000); await t.snap('protected2');
-let b=await page.locator('body').innerText(); print(b.slice(-900));
-print(seen.join('\n'));
+for (const n of [1,2]) {
+  t = await home(); page=t.page; await page.waitForTimeout(8000);
+  const row = page.getByRole('button',{name:/Protect your money|Protected money/}).first();
+  print('home row:', (await row.count()) ? (await row.innerText()).replace(/\s+/g,' ') : 'no row on home');
+  if (await row.count()) { await row.click(); for (const s of [5,15,30]) { await page.waitForTimeout(s===5?5000:s===15?10000:15000); const b=await page.locator('body').innerText(); print(n, s+'s', /Waiting for your phone/.test(b)?'SETUP shown':'', /Nothing is in it yet|If something happens|This is how each bad day/.test(b)?'ACCOUNT shown':''); } await t.snap('protect-home-'+n); }
+}
