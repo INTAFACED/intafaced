@@ -1,6 +1,5 @@
-const m=await open('phone'); const q=m.page;
-await q.getByRole('button',{name:'Stop it',exact:true}).first().tap(); await q.waitForTimeout(5000);
-let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(-700)); await m.snap('stop-weekly');
-const h=q.getByRole('button',{name:/Hold to|Stop it|Yes/}).filter({visible:true}); print((await h.allInnerTexts()).join('|'));
-const hold=q.getByRole('button',{name:/Hold to/}); if(await hold.count()){const r=await hold.first().boundingBox(); await q.mouse.move(r.x+r.width/2,r.y+r.height/2); await q.mouse.down(); await q.waitForTimeout(2500); await q.mouse.up(); await q.waitForTimeout(20000);}
-s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print('AFTER', s.slice(-1100)); await m.snap('stopped-weekly');
+t=await home('laptop'); const p=t.page;
+await t.go('/money'); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:/^EthereumETH/}).first().click(); await p.waitForTimeout(5000);
+let s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(0,600)); await t.snap('eth-lap');
+print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | ').slice(0,900));
