@@ -1,7 +1,8 @@
-const two = globalThis.__two, room = globalThis.__room;
-const hold = async (p) => { await p.bringToFront(); const h = p.getByRole('button',{name:/^Hold to pay/}); await h.scrollIntoViewIfNeeded(); await h.hover(); await p.mouse.down(); await kit.wait(2200); await p.mouse.up(); };
-await hold(page); await kit.wait(300);
-await hold(two); await kit.wait(6000);
-print('TAB2 after press: ' + await room(two));
+const two = globalThis.__two, room = globalThis.__room; await two.bringToFront();
+await two.getByRole('button',{name:/^Look at it again/}).click(); await kit.wait(5000);
+print('TAB2: ' + await room(two));
+print((await two.locator('button:visible').allInnerTexts()).filter(x=>/pay|again|look|anyway|hold/i.test(x)).join(' | ').replace(/\s+/g,' '));
+print(await two.locator('input[type=checkbox]:visible').count() + ' boxes');
 await two.screenshot({ path: '/tmp/x.png' }).catch(()=>{});
-await page.bringToFront(); await kit.wait(3000); print('TAB1: ' + await room(page)); await t.snap('tab1-after');
+let i = await two.locator('body').innerText(); print((i.match(/came in|came up|\$20\.00 [^\n]*/g)||[]).join(' ; '));
+const m = i.indexOf('What moved lately'); print(i.slice(m, m+260).replace(/\n+/g,' / '));
