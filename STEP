@@ -1,4 +1,5 @@
-const pg = globalThis.__pg;
-const s = await pg.locator('body').innerText();
-print(s.slice(s.indexOf('US Oil')));
-await pg.screenshot({path:'/tmp/x.webp'}).catch(()=>{});
+await page.reload(); await page.waitForTimeout(12000);
+print(page.url());
+const s = await page.locator('body').innerText();
+print(s.slice(0,1200));
+await t.snap('account-protected-row-empty');
