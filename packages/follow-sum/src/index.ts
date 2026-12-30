@@ -19,3 +19,4 @@ export {
   type LeftOut,
   type Verdict,
 } from './answer.js';
+export { beside, type Beside, type Done, type Reason, type Side, type Why } from './beside.js';
