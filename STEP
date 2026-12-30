@@ -1,1 +1,2 @@
-await page.getByText('Buy ETH for $100 at $1,417.80').filter({visible:true}).last().click(tm); await S(1500); print((await say()).slice(15,600)); const b=page.getByRole('button',{name:/^Allow \$100/}).last(); print('buttons', await b.count(), await b.innerText().catch(()=>'')); await t.snap('m7-allow'); await b.click(tm); for(let i=0;i<4;i++){ await S(2500); print((await say()).slice(15,330)) } await t.snap('m8-allowed');
+globalThis.btns=async(p=page)=>p.locator('button:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\s+/g,' ').slice(0,50)));
+await page.getByRole('button',{name:'Your account',exact:true}).last().click(tm); await S(1500); print(page.url()); print((await btns()).slice(-25)); await t.snap('m9-account');
