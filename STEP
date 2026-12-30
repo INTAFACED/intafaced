@@ -1,0 +1,55 @@
+// Laptop, the final version: Search, the five examples, a young coin, a word that is a coin, then yes and the clock.
+await page.setViewportSize({ width: 1710, height: 980 });
+globalThis.errors = [];
+page.on('pageerror', (e) => globalThis.errors.push(e.message));
+await kit.room('lab');
+await page.goto(kit.PUBLIC + '/');
+await page.waitForTimeout(3000);
+globalThis.at = () => ((Date.now() - globalThis.t0) / 1000).toFixed(1) + 's';
+globalThis.t0 = Date.now();
+await page.keyboard.press('Control+k');
+await page.keyboard.type('test an idea', { delay: 40 });
+await page.waitForTimeout(1200);
+await page.keyboard.press('Enter');
+const field = page.locator('.lab-say textarea');
+await field.waitFor({ timeout: 20000 });
+print('room ' + at());
+const back = page.locator('.lab-back, .lab-asks, .lab-longer').first();
+for (const name of ['Buy the dip', 'Follow the trend', 'Buy the breakout', 'Against the crowd', 'Bet on a fall']) {
+  await field.fill('');
+  await page.waitForTimeout(150);
+  const b = Date.now();
+  await page.locator('main.lab').getByRole('button', { name: new RegExp('^' + name) }).click();
+  if (!(await page.locator('.lab-back, .lab-asks').count())) await page.waitForTimeout(100);
+  if (!(await page.locator('.lab-back, .lab-asks').count()) && (await page.getByRole('button', { name: 'Read it back to me' }).count())) await page.getByRole('button', { name: 'Read it back to me' }).click().catch(() => undefined);
+  await back.waitFor({ timeout: 30000 });
+  print(name + ': ' + (Date.now() - b) + ' ms, ' + ((await page.getByRole('button', { name: 'Yes, test this' }).count()) ? 'understood' : (await back.innerText()).slice(0, 200)));
+}
+const say = async (words, name) => {
+  await field.fill(words);
+  const b = Date.now();
+  await page.keyboard.press('Enter');
+  await back.waitFor({ timeout: 60000 });
+  const ms = Date.now() - b;
+  await page.waitForTimeout(400);
+  print('--- ' + words + ' (' + ms + ' ms) ' + (await back.innerText()).replace(/\n+/g, ' / ').slice(0, 1000));
+  await t.snap(name, { type: 'png' });
+};
+await say('Buy XMR when it falls 5% in a day, sell when it is up 3%, stop at 4%', 'xmr');
+await say('Buy CASHCAT when it falls 5% in a day, sell when it is up 3%, stop at 4%', 'young');
+await say('Buy CASHCAT on the daily chart when it falls 8% in 3 days, sell when it is up 6%, stop at 5%', 'too-young');
+await say('Buy near when it falls 5% in a day, sell when it is up 3%, stop at 4%', 'near');
+await say("Buy BTC when it falls 3% in a day, sell when it's up 3%, stop at 4%", 'back');
+await page.getByRole('button', { name: 'Yes, test this' }).click();
+globalThis.pressed = Date.now();
+print(globalThis.errors.join('|') || 'no errors');
+await page.waitForTimeout(12000);
+await t.snap('waits', { type: 'png' });
+let last = '';
+for (let i = 0; i < 170 && !(await page.locator('main.lab.answered .lab-answer:not(.waits)').count()) && !(await page.locator('.lab-asks').count()); i++) {
+  const says = (await page.locator('.lab-longer').innerText({ timeout: 300 }).catch(() => '')).replace(/\s+/g, ' ').replace(/\d+:\d\d/, '');
+  if (says !== last) print(((Date.now() - pressed) / 1000).toFixed(0) + 's: ' + says.slice(0, 120));
+  last = says;
+  await page.waitForTimeout(1000);
+}
+print('until ' + ((Date.now() - pressed) / 1000).toFixed(1) + 's');
