@@ -171,12 +171,25 @@ function difference(p: Plan, their: EngineResult, my: MyRun): string | null {
   if (at >= 0) return `the money at candle ${at}`;
   if (!near(their.end, my.end)) return 'the end';
   if (their.skipped.length !== my.skipped) return `${their.skipped.length} skipped, not ${my.skipped}`;
+  if ((their.ranOutAt !== null) !== my.ranOut > 0) return 'whether the money ran out';
   return their.hoursWithoutFunding === my.unknownHours ? null : 'the hours without a funding rate';
 }
 
 describe('random markets, costs and signals', () => {
   it('the engine makes the same trades with the same money as a second reckoning, and never pays anybody for paying', async () => {
-    const met = { trades: 0, stops: 0, targets: 0, turns: 0, refitted: 0, cutSales: 0, skipped: 0, unknownHours: 0, broke: 0, open: 0 };
+    const met = {
+      trades: 0,
+      stops: 0,
+      targets: 0,
+      turns: 0,
+      refitted: 0,
+      cutSales: 0,
+      ranOut: 0,
+      skipped: 0,
+      unknownHours: 0,
+      broke: 0,
+      open: 0,
+    };
     for (const seed of seeds(400)) {
       const p = randomPlan(seed);
       const my = reckon(p);
@@ -246,7 +259,7 @@ describe('random markets, costs and signals', () => {
         met.turns += Number(t.why === 'turned');
         met.open += Number(t.why === null);
       }
-      for (const k of ['refitted', 'cutSales', 'skipped', 'unknownHours'] as const) met[k] += my[k];
+      for (const k of ['refitted', 'cutSales', 'ranOut', 'skipped', 'unknownHours'] as const) met[k] += my[k];
       met.broke += Number(my.end < 0n);
     }
     console.log('Engine, met on the way:', JSON.stringify(met));

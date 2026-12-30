@@ -61,13 +61,13 @@ export function useBring(lack: Dec | null, open: (page: Page) => void): Step | u
 }
 /** The rows of a review: the same on the phone and on the Mac. `most`: what the wallet has now. */
 export function factsOf(r: PayReviewed, most: Dec | null = null): readonly (readonly [string, string])[] {
-  const last = r.times?.at(-1);
+  const [first, last] = [r.times?.[0], r.times?.at(-1)];
   return [
     [r.to ? `${nameOf(r.to)} gets` : 'In the link', sum(r.amount)],
     ['It costs you', r.fee === null ? 'Not known' : cmp(r.fee, '0') === 0 ? 'Nothing extra' : sum(r.fee)],
-    ...(r.times && last
+    ...(r.times && first && last
       ? ([
-          ['First', 'Now'],
+          ['First', fullDay(first)],
           ['Last', fullDay(last)],
           [`All ${r.times.length} together`, r.total ? sum(r.total) : '–'],
         ] as const)

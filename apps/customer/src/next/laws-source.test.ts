@@ -1389,7 +1389,7 @@ live/money/activity.ts
   not known → effect | net
   resultsBaseOf() → closed | funding | fees
   resultsFromBase() → open
-  rowsOf() map#0 → arrives | move
+  rowsOf() map#0 → arrives | liquidation | move
   tally() → add#0:blind
   whole() total#0 → arrives.amount | arrives
   whole() → arrives
@@ -8822,7 +8822,7 @@ ui/glass/stage-told.ts
   You have # in trading. The rest isn → equity
   You own # → many·5 | amount
   Your # → many·5 | amount
-  Your trades are worth # times what lies in tradi → round·1·half-up | round#0:div·half-up | div#0:v | div#1:held
+  Your trades are worth # times what lies in tradi → div·floor | div#0:v ×2 | div#1:held ×2 | round·1·half-up | round#0:div·half-up
   and # → pct·1 | high
   at # → price ×2 | trigger | bought.price | k | at
   can lose about # at → abs#0:lost | abs#0:v

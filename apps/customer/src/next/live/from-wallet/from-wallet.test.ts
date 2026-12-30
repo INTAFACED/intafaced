@@ -30,13 +30,15 @@ import {
   transferCall,
   type Call as Call_,
 } from '@intafaced/onchain-desk-contract/signed';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
 import type { Known } from '../../plug';
 import type { WalletAsk, WalletReviewed } from '../../plug/from-wallet';
 import { cell } from '../cell';
 import type { Paid } from '../moves/sending/send';
+import { keeper } from '../kept';
+import { watchPayLinks } from '../pay/link';
 import type { Reading } from '../services';
 import { derive, type Store } from '../store';
 import { createFromWallet, type FromWalletDeps, type Going } from './index';
@@ -190,6 +192,7 @@ function stand(
     desk: named = desk,
     opens = 0,
     quiet = false,
+    user = box<string | null>('sam'),
   }: {
     answer?: (call: Call, nth: number) => ApiResult<unknown> | null;
     goings?: ReturnType<typeof keptOf<readonly Going[]>>;
@@ -199,11 +202,12 @@ function stand(
     opens?: number;
     /** It is the wallet that INTAFACED made, and changes its network without a window. */
     quiet?: boolean;
+    user?: ReturnType<typeof box<string | null>>;
   } = {},
-  chain = { nonce: 5, there: new Set<string>(), gas: (10n ** 18n) as bigint | null },
+  /** `waiting`: transactions that are in no block yet. */
+  chain: { nonce: number; there: Set<string>; gas: bigint | null; waiting?: number } = { nonce: 5, there: new Set(), gas: 10n ** 18n },
 ) {
   const calls: Call[] = [],
-    user = box<string | null>('sam'),
     address = box<string | null>(ME),
     mine = box<WalletView | null>(view),
     linked = box(EXAMPLES.linked.one as { wallets: { wallet: string; provenAt: string }[] }),
@@ -219,7 +223,8 @@ function stand(
     if (method === 'eth_getBalance') return chain.gas === null ? null : `0x${chain.gas.toString(16)}`;
     if (method === 'eth_estimateGas') return '0xc350';
     if (method === 'eth_gasPrice') return '0x3b9aca00';
-    if (method === 'eth_getTransactionCount') return `0x${chain.nonce.toString(16)}`;
+    if (method === 'eth_getTransactionCount')
+      return `0x${(chain.nonce + (params[1] === 'pending' ? (chain.waiting ?? 0) : 0)).toString(16)}`;
     if (method === 'eth_getTransactionReceipt') return { status: '0x1', blockNumber: '0x1a0', logs: [] };
     if (method === 'eth_call') {
       const { to, data } = params[0] as { to: string; data: string };
@@ -704,6 +709,72 @@ describe('sending', () => {
     expect(s.pay).not.toHaveBeenCalled();
     expect(orders(s)).toEqual([]);
     expect(s.it.items.read().is).toBe('loading');
+  });
+});
+
+describe('signing out', () => {
+  const NAME = 'from-wallet-goings',
+    /** A page of this browser: what it keeps is really in the browser, and what a sign-out takes is taken. */
+    page = (user: ReturnType<typeof box<string | null>>, more: Parameters<typeof stand>[0] = {}) => {
+      const off = watchPayLinks(user);
+      return { ...stand({ goings: keeper(user)<readonly Going[]>(NAME, []), user, ...more }), off };
+    },
+    lost = (c: Call) => (c.path.startsWith('/v1/orders') && c.path !== '/v1/orders/draft' ? LOST : null),
+    left = (): string => JSON.stringify({ ...localStorage });
+  beforeEach(() => localStorage.clear());
+
+  // Catches: a signed order left in a browser that somebody else uses next.
+  it('takes the signature of an order out of the browser, and the service says what became of it', async () => {
+    const user = box<string | null>('sam'),
+      s = page(user, { answer: lost }),
+      r = await reviewed(s);
+    expect(await s.it.send(r, [])).toMatchObject({ result: 'unanswered' });
+    expect(left()).toContain(SIG);
+    user.set(null);
+    expect(left()).not.toContain(SIG);
+    s.off();
+    // The same person again: nothing of it comes back, and the order stands in the list that the service has.
+    const back = page(box<string | null>('sam'));
+    expect(known(back.it.items.read())).toEqual([]);
+    back.mine.set({ ...EXAMPLES.wallet.empty, orders: [{ ...EXAMPLES.orders.limit, uid: r.id, wallet: ME }] });
+    expect(known(back.it.items.read())).toMatchObject([{ id: r.id, state: 'waits', may: ['stop'] }]);
+    expect(left()).not.toContain(SIG);
+    back.off();
+  });
+  // Catches: an order of somebody who never signed out that can’t be tried again after a reload.
+  it('leaves it to whoever stays signed in, also over a reload', async () => {
+    const user = box<string | null>('sam'),
+      s = page(user, { answer: lost });
+    await s.it.send(await reviewed(s), []);
+    s.off();
+    const after = page(box<string | null>('sam'), { answer: lost });
+    expect(left()).toContain(SIG);
+    expect(known(after.it.items.read())).toMatchObject([{ state: 'unsure', gives: { amount: '500' } }]);
+    after.off();
+  });
+  // Catches: the signature written down once more after the sign-out, because an answer was still being waited for.
+  it('writes nothing down for somebody who left while it was still being asked', async () => {
+    const user = box<string | null>('sam'),
+      s = page(user, {
+        answer: (c) => {
+          if (c.method !== 'GET' || !c.path.startsWith('/v1/orders/')) return lost(c);
+          user.set(null);
+          return { ok: true, data: EXAMPLES.orders.limit };
+        },
+      });
+    expect(await s.it.send(await reviewed(s), [])).toMatchObject({ result: 'refused', code: 'next.other_account' });
+    expect(left()).not.toContain(SIG);
+    s.off();
+  });
+  // Catches: a second weekly buy, because the first is on its way to the network and in no list yet.
+  it('orders nothing by transaction while another one of that wallet is still on its way', async () => {
+    const s = stand();
+    s.chain.waiting = 1;
+    expect(await s.it.review(weekly)).toHaveProperty('refused', 'next.on_its_way');
+    // Not so an order that is only signed: the service has that one or nobody does.
+    expect(await s.it.review(swap())).not.toHaveProperty('refused');
+    s.chain.waiting = 0;
+    expect(await s.it.review(weekly)).not.toHaveProperty('refused');
   });
 });
 

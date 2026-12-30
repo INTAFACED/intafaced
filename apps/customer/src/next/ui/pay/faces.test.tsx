@@ -17,6 +17,7 @@ import { useCollects } from './here.ts';
 import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
 import { BetweenYou } from './between.tsx';
 import { PhoneAsks } from './lines.tsx';
+import { fullDay } from './words.ts';
 import { PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -61,6 +62,7 @@ const payOf = (some: Partial<Pay>): Pay =>
     now: live({ most: '620.40', off: null, links: true }),
     people: live([ana, ben]),
     items: live([]),
+    elsewhere: live([]),
     came: live(null),
     look: () => [],
     find: async () => null,
@@ -272,6 +274,55 @@ test.each([
   expect(says()[0]).toMatch(/^Hold to pay/);
 });
 
+// Catches: "you opened it on another device" to somebody who only signed out and in, and "try it again" where nothing can be tried again.
+test.each([
+  ['the phone', PhonePaid],
+  ['the Mac', GlassPaid],
+] as const)('what nobody here knows the end of says until when it may still go, on %s', async (_face, Paid) => {
+  const loose = { way: 'out', state: 'not there', ends: Date.now() + 1e6 } as const,
+    paid = item({ ...loose, id: 'p1', kind: 'payment', may: ['finish'] }),
+    link = item({ ...loose, id: 'l2', kind: 'link', who: null, may: [] });
+  await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="p1" at={0} />);
+  expect(box.textContent).toMatch(
+    /opened here before you signed out, or on another device.* until .* Finish this one instead of a new one/,
+  );
+  await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="l2" at={0} />);
+  expect(box.textContent).toMatch(/may still go out, until .* After that nothing leaves for it\./);
+  expect(box.textContent).not.toMatch(/try it again|Finish/);
+});
+
+// Catches: the same 20 paid twice, because they asked twice and the first one was there at once. And "First: Now" over days that begin another time.
+test.each([
+  ['the phone', PhoneSurePay, PhonePaid],
+  ['the Mac', GlassSurePay, GlassPaid],
+] as const)('what has just reached them, the days that are signed and a link that is over are said on %s', async (_face, Sure, Paid) => {
+  const draft = { do: 'repeat', to: ana, amount: '20', every: 'week', times: 2, opened: 1 } as const,
+    days = [Date.UTC(2026, 11, 28, 12), Date.UTC(2027, 0, 4, 12)],
+    r = partial<PayReviewed>({
+      draft,
+      to: ana,
+      amount: '20',
+      note: null,
+      fee: '0',
+      have: null,
+      must: [],
+      open: [partial<PayItem>({ id: 'first', kind: 'ask', way: 'in', who: ana, amount: '20', note: 'Taxi', state: 'arrived', may: [] })],
+      times: days,
+      total: '40',
+      ends: Date.now() + 1e6,
+      asks: 0,
+      until: Date.now() + 60_000,
+    });
+  await show(plugOf(payOf({ review: async () => r })), <Sure draft={draft} at={0} />);
+  await vi.waitFor(() => expect(box.querySelector('[role=alert]')?.textContent).toBe('$20.00 for Taxi reached @test_ana just now.'));
+  expect(box.textContent).toContain(`First${fullDay(days[0]!)}`);
+  expect(box.textContent).toContain(`Last${fullDay(days[1]!)}`);
+  const over = item({ id: 'l1', kind: 'link', state: 'ended', note: null, may: [] });
+  await show(plugOf(payOf({ items: live([over]) })), <Paid id="l1" at={0} />);
+  expect(box.textContent).toContain('It can’t be collected any more: somebody else has it, or it went back to @test_ana.');
+  expect(box.textContent).not.toMatch(/Back with you|on its way/);
+});
+
 // Catches: "nothing was signed" beside figures and a hold that look as if it could still go, and a second press on what nobody read again.
 test.each([
   ['the phone', PhoneSurePay],
@@ -316,6 +367,45 @@ test.each([
   await lookAgain();
   await vi.waitFor(() => expect(box.textContent).toContain('You allow one payment of $20.00'));
   expect(box.textContent).not.toContain(NO);
+});
+
+// Catches: "Nobody owes anybody anything." over a payment that may still go out, after a sign-out took this browser's own note of it: it is paid again.
+test.each([
+  ['the phone', () => <PhonePeople address={null} />],
+  ['the Mac', () => <BetweenYou />],
+] as const)('a payment that nobody has an answer for stands in the list on %s, and leads to its page', async (_face, list) => {
+  const lost = item({
+      id: 'lost',
+      kind: 'payment',
+      way: 'out',
+      who: ben,
+      amount: '20',
+      note: null,
+      state: 'not there',
+      ends: Date.now() + 1e6,
+      may: ['finish'],
+    }),
+    runs = [1, 2, 3, 4].map((n) =>
+      item({ id: `r${n}`, kind: 'payment', way: 'out', who: ana, amount: `${n}`, at: n, state: 'on its way', may: [] }),
+    ),
+    over = item({ id: 'over', kind: 'payment', way: 'out', who: ana, amount: '7', at: 9, state: 'arrived', final: true, may: [] }),
+    rows = (): string[] => [...box.querySelectorAll('.pay-line, .pay-list button')].map((x) => x.textContent ?? '');
+  await show(plugOf(payOf({ items: live([over, ...runs]), elsewhere: live([lost]) })), list());
+  expect(rows()[0]).toContain('To @test_ben');
+  expect(rows()[0]).toContain('Nothing left so far');
+  expect(rows()[0]).toContain('$20.00');
+  await act(async () => box.querySelector<HTMLElement>('.pay-line, .pay-list button')!.click());
+  expect(opened).toEqual([{ k: 'paid', id: 'lost' }]);
+  // Alone in the list it is no "nothing". One that this browser knows more of stands there once.
+  await show(plugOf(payOf({ items: live([]), elsewhere: live([lost]) })), list());
+  expect(rows()).toHaveLength(1);
+  expect(box.textContent).not.toContain('Nobody owes');
+  await show(plugOf(payOf({ items: live([{ ...lost, state: 'unsure' as const }]), elsewhere: live([lost]) })), list());
+  expect(rows()).toHaveLength(1);
+  expect(rows()[0]).toContain('Not certain yet');
+  // And with nothing open, nothing of it.
+  await show(plugOf(payOf({ items: live([]), elsewhere: live([]) })), list());
+  expect(rows()).toEqual([]);
 });
 
 // Catches: "send eth 0.5" read as fifty cents for whoever is called eth.

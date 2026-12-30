@@ -62,9 +62,11 @@ export function openSays(x: PayItem): string {
     ? `${what} is on its way already.`
     : x.state === 'unsure'
       ? `${what} may be on its way. Nobody can say yet.`
-      : x.ends
-        ? `${what} may still go out${untilOf(x)}.`
-        : `${what} didn’t get through. You can try that one again.`;
+      : x.state === 'arrived'
+        ? `${sum(x.amount)}${x.note ? ` for ${x.note}` : ''} reached ${at(x.who)} just now.`
+        : x.ends
+          ? `${what} may still go out${untilOf(x)}.`
+          : `${what} didn’t get through. You can try that one again.`;
 }
 /** Under the state on its own page: what it means for the person who reads it. */
 export function meansOf(x: PayItem): string | null {
@@ -78,9 +80,12 @@ export function meansOf(x: PayItem): string | null {
     case 'unsure':
       return 'Nobody can say yet whether it arrived. Don’t pay it a second time: this page asks again by itself, and says so as soon as it is known.';
     case 'not there':
-      return x.may.includes('finish')
-        ? `You opened it on another device. If you confirmed it there, it may still go out${untilOf(x)}. Finish this one instead of a new one: it can never go twice.`
-        : `The connection broke. ${x.ends ? `It may still go out${untilOf(x)}. ` : 'It never got through. '}If you try it again, it is the very same one, so it can never go twice.`;
+      // One that went out from here has its signature, and may be tried again. Of any other nobody here knows whether it was confirmed.
+      return x.may.includes('again')
+        ? `The connection broke. ${x.ends ? `It may still go out${untilOf(x)}. ` : 'It never got through. '}If you try it again, it is the very same one, so it can never go twice.`
+        : x.may.includes('finish')
+          ? `It was opened here before you signed out, or on another device. If you confirmed it, it may still go out${untilOf(x)}. Finish this one instead of a new one: it can never go twice.`
+          : `It was opened here before you signed out, or on another device. If you confirmed it, it may still go out${untilOf(x)}. After that nothing leaves for it.`;
     case 'stopping':
       return 'Until the network confirms the stop, it can still be paid.';
     case 'asked':
@@ -88,7 +93,11 @@ export function meansOf(x: PayItem): string | null {
     case 'waits':
       return x.ends ? `Whoever has the link can collect it until ${fullDay(x.ends)}. After that it comes back to you.` : null;
     case 'collecting':
-      return 'It can’t be taken back any more.';
+      return x.way === 'in'
+        ? 'It is yours once the network has it. Until then it could still go back.'
+        : 'It can’t be taken back any more.';
+    case 'ended':
+      return x.kind === 'link' ? `It can’t be collected any more: somebody else has it, or it went back to ${at(x.who)}.` : null;
     default:
       return null;
   }

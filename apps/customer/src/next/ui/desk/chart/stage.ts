@@ -508,6 +508,10 @@ export class Stage implements Drawn {
     if (whole) this.redraw();
     else this.lay('live');
   }
+  /** A chart whose feed already has bars can draw alongside its controls. An outstanding request still uses the normal frame loop. */
+  showReady(): void {
+    if (this.attached && !this.shown.length && this.feed.list.length && !this.ears.beside?.()) this.frame(this.win.performance.now());
+  }
   private lengthBefore = 0;
   private firstBefore: Time = 0;
   private takeFeed(): void {

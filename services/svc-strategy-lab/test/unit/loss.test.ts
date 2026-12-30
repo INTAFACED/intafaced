@@ -52,6 +52,7 @@ const resultOf = (start: string, money: readonly string[], long = true): EngineR
   decisions: [],
   end: a(money.at(-1) ?? start),
   hoursWithoutFunding: 0,
+  ranOutAt: null,
 });
 const inputOf = (result: EngineResult, more: Partial<LossInput> = {}): LossInput => ({
   result,

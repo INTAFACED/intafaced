@@ -17,7 +17,7 @@ import { startsAt, stopFor } from '../../../base/their-stop';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
 import { useOverdue } from '../overdue';
-import { useDrafts, type Typed } from '../drafts';
+import { useDrafts, type Seat, type Typed } from '../drafts';
 
 /** Every order that opens asks about the part it adds to a trade that has a stop: that part gets it too, unless somebody says no. */
 export const asMeant = (d: Draft): Draft =>
@@ -115,7 +115,8 @@ const answeredPrices = new WeakSet<object>();
 
 const FROZEN = 'Your account is frozen, so no new order can be sent. You can open it again in your account.',
   FROZEN_HERE = 'Your account is frozen, so trading can’t be allowed in this browser. You can open it again in your account.';
-export function usePlan(m: Market) {
+/** `seat`: which ticket this is. What a hand puts here is never read by another ticket of the same market. */
+export function usePlan(m: Market, seat: Seat = '') {
   const p = usePlug(),
     online = useOnline(),
     shell = useShell(),
@@ -132,7 +133,7 @@ export function usePlan(m: Market) {
   const drafts = useDrafts();
   /** What a hand had left here before the desk went to another market. A share of a trade that has gone or was opened anew since means nothing. */
   const [kept, keptTo] = useState(() => {
-    const one = drafts?.read(m.id) ?? null;
+    const one = drafts?.read(m.id, seat) ?? null;
     return one?.typed.reduce && !(pos && one.beside.side === pos.side && one.beside.openedAt === pos.openedAt) ? null : one;
   });
   const [was] = useState<TicketDraft | null>(kept?.typed ?? null);
@@ -585,11 +586,15 @@ export function usePlan(m: Market) {
     wrote.current = typedKey;
     // It may be this very order that is on its way. Only what is changed after its answer is a new one.
     if (!hold?.orderId)
-      drafts?.keep(m.id, typedKey ? { typed: typedNow, beside, heard: { limit: events.limit, instruction: events.instruction } } : null);
+      drafts?.keep(
+        m.id,
+        seat,
+        typedKey ? { typed: typedNow, beside, heard: { limit: events.limit, instruction: events.instruction } } : null,
+      );
   });
   useLayoutEffect(() => keep(), [typedKey]);
-  useLayoutEffect(() => drafts?.beside(m.id, beside), [drafts, m.id, beside]);
-  useLayoutEffect(() => (p.mode === 'watching' ? undefined : drafts?.stands(m.id)), [drafts, m.id, p.mode]);
+  useLayoutEffect(() => drafts?.beside(m.id, seat, beside), [drafts, m.id, seat, beside]);
+  useLayoutEffect(() => (p.mode === 'watching' ? undefined : drafts?.stands(m.id, seat)), [drafts, m.id, seat, p.mode]);
   /** Everything as the ticket starts here by itself. */
   const startAgain = () => {
     keptTo(null);

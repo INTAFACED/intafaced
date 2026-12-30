@@ -200,6 +200,33 @@ it('lets replay use its full 480 budget beside background read-ahead without tri
   line.close();
 });
 
+// Catches: whoever sets aside the most an answer can cost keeping all of it for a minute, so that everybody behind them waits for nothing.
+it('what a trader gives back of their share goes to the next one at once, and no more than was taken', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  // Somebody opened a chart, so the past of traders has its smaller share.
+  void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person');
+  const first = line.room(300, 'follow');
+  await vi.advanceTimersByTimeAsync(100);
+  const next = vi.fn();
+  void line.room(120, 'follow').then(next);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(next).not.toHaveBeenCalled();
+  (await first)?.(100);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(next).not.toHaveBeenCalled();
+  (await first)?.(20);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(next).toHaveBeenCalledTimes(1);
+  // More than was taken is never given back.
+  (await first)?.(10_000);
+  const [fits, over] = [vi.fn(), vi.fn()];
+  void line.room(180, 'follow').then(fits);
+  void line.room(20, 'follow').then(over, () => undefined);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect([fits.mock.calls.length, over.mock.calls.length]).toEqual([1, 0]);
+  line.close();
+});
+
 // Catches: "Finding the costliest ten minutes" for more than 80 seconds, because one of a hundred waiting charts was always first in line and only
 // waited for its pace, with half of the minute unused (seen on the beta, 26 Dec 2026).
 it('gives a search its turn while more charts wait than the line can bring, and brings about as many charts beside it', async () => {

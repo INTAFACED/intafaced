@@ -124,6 +124,55 @@ describe('account-scoped last-risk storage', () => {
   });
 });
 
+describe('what the page remembers of a person', () => {
+  const NAME = 'intafaced.next.ann.pay-links';
+  // Catches: the keys of links and signed payments that a sign-out took out of the browser, back from the page's memory once they sign in in the same tab.
+  it('goes with their sign-out, also for whoever comes back, and a list that stays open hears of it', () => {
+    const who = here<string | null>('ann'),
+      links = keeper(who)<Record<string, string>>('pay-links', {}),
+      changed = vi.fn(),
+      stop = links.watch(changed);
+    links.set({ one: 'TEST secret' });
+    who.set(null);
+    localStorage.removeItem(NAME);
+    who.set('ann');
+    expect(readValue(links)).toEqual({});
+    changed.mockClear();
+    links.set({ two: 'TEST' });
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(localStorage.getItem(NAME)!)).toEqual({ two: 'TEST' });
+    // The same without a sign-out in between, when somebody else signs in.
+    who.set('ben');
+    localStorage.removeItem(NAME);
+    who.set('ann');
+    expect(readValue(links)).toEqual({});
+    stop();
+  });
+  // Catches: a choice lost by the sign-out that nobody meant to clear, or by an account that isn't known for a moment while its person stays signed in.
+  it('leaves what the browser still has, and what a person who stays set, also where the browser keeps nothing', () => {
+    const { userId, standing, lastRisk } = setup();
+    lastRisk.set('500');
+    userId.set(null);
+    userId.set('ann');
+    expect(readValue(lastRisk)).toBe('500');
+    vi.stubGlobal('localStorage', {
+      getItem: () => '"500"',
+      setItem: () => {
+        throw new Error('TEST full');
+      },
+    });
+    lastRisk.set('750');
+    standing.set(null);
+    expect(readValue(lastRisk)).toBeNull();
+    standing.set('1');
+    expect(readValue(lastRisk)).toBe('750');
+    userId.set(null);
+    userId.set('ann');
+    expect(readValue(lastRisk)).toBe('500');
+    vi.unstubAllGlobals();
+  });
+});
+
 // Catches: notice preferences restored for a different trading account or while the standing is still being read.
 it('gives each confirmed account a stable opaque notice scope', () => {
   const { scope, userId, wallet, venue, standing } = setup();

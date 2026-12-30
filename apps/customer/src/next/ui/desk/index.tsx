@@ -755,6 +755,14 @@ function WorkspaceApp({
         tell(`Open the ${called(intent.market)} ticket to edit this order.`, false, 'ticket');
         return;
       }
+      // Two tickets would go along to that market. Both keep what was typed for it, and somebody says which one is meant.
+      if (intent.market !== place.market && !matching.length && visibleTickets(place.market).matching.length > 1) {
+        setPlace({ page: 'desk', market: intent.market });
+        limitTo(null);
+        instruct(null);
+        tell(`Choose the ${called(intent.market)} ticket you want to edit.`, false, 'ticket');
+        return;
+      }
       const ticket = matching[0]?.closest<HTMLElement>('[data-box]')?.dataset.box;
       // "Buy at market" is said about a market that isn't in the ticket: that is a whole new order, and nothing of an older one there slips into it.
       if (!drafts.has(intent.market) && (intent.example || /^(Buy|Sell)/.test(intent.action))) drafts.drop(intent.market);

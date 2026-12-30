@@ -8,7 +8,8 @@ import type { Dec } from '../../plug.ts';
 import { cmp, isDec, mul, places } from '../dec.ts';
 import { plainly } from './numbers.ts';
 
-const N = String.raw`(\d+(?:[.,]\d{1,2})?)\s*-?(?:%|percent|per cent|prozent(?:ige[rnms]?)?)`,
+const PERCENT = /%|percent|per cent|prozent(?:ige[rnms]?)?/,
+  N = String.raw`(\d+(?:[.,]\d{1,2})?)\s*-?(?:${PERCENT.source})`,
   DOWN = 'drop|fall|dip|crash|decline|decrease|slide|slump|plunge|correction|sell-?off',
   UP = 'rise|gain|increase|jump|rally|climb|pump',
   MOVE = `(?:(${DOWN})|(${UP}))`,
@@ -103,7 +104,7 @@ function sizeIn(text: string): Dec | null {
 /** Asks what a trade costs, in whichever of these words. */
 export const asksTradeCost = (typed: string): boolean => {
   const text = lowered(typed);
-  return TRADE.some((one) => one.test(text));
+  return text.includes('trade') && TRADE.some((one) => one.test(text));
 };
 /** The size in dollars whose cost is asked for. Null: none was typed that can be read. */
 export const tradeCostSize = (typed: string): Dec | null => (asksTradeCost(typed) ? sizeIn(lowered(typed)) : null);
@@ -117,6 +118,8 @@ export function inOurWords(typed: string): string {
     const size = sizeIn(text);
     return size ? `what does a $${size} trade cost` : TRADE_COST;
   }
+  // Every move requires a percentage. Keep the full name patterns off the first keystroke of unrelated commands.
+  if (!PERCENT.test(text)) return typed;
   for (const [said, n, down, , names] of SAID) {
     const m = said.exec(text);
     if (!m) continue;

@@ -71,18 +71,23 @@ function history(fills: readonly VenueFill[], only?: Parameters<typeof rowsOf>[4
   const orders = new Map(fills.flatMap((one) => (one.venueClientOrderId ? [[one.fillId, one.venueClientOrderId]] : [])));
   return { moved, told, trades, rows: rowsOf(moved, price, trades, orders, only) };
 }
-/** Every figure to its last digit, wherever a field stands in its row. Why a fee isn't known names a day of the person's own clock. */
+/**
+ * Every figure to its last digit, wherever a field stands in its row. Why a fee isn't known names a day of the person's own clock. Which close was
+ * forced came later than these digests (#20330) and is no figure: it is asked for by itself, so that they still stand for the code before.
+ */
 const digest = (of: unknown): string =>
   createHash('sha256')
     .update(
       JSON.stringify(of, (key, value: unknown) =>
-        key === 'uncounted'
-          ? value !== null
-          : typeof value === 'bigint'
-            ? `${value}n`
-            : value && typeof value === 'object' && !Array.isArray(value)
-              ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
-              : value,
+        key === 'liquidation'
+          ? undefined
+          : key === 'uncounted'
+            ? value !== null
+            : typeof value === 'bigint'
+              ? `${value}n`
+              : value && typeof value === 'object' && !Array.isArray(value)
+                ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+                : value,
       ),
     )
     .digest('hex')
@@ -113,6 +118,8 @@ describe('the history of an account with as many trades as the exchange lists', 
     const { moved, told, rows } = history(fills, only);
     const all = activityOf(rows, {}, rows.length, [], NOW);
     expect({ moved: digest(moved), told: digest(told), rows: digest(rows), all: digest(all) }).toEqual(is);
+    const forced = fills.filter((one) => one.origin === 'liquidation' && one.symbol.endsWith('-PERP')).map((one) => one.fillId);
+    for (const list of [moved, rows]) expect(list.flatMap((one) => (one.liquidation ? [one.id] : [])).sort()).toEqual([...forced].sort());
   });
 
   // Catches: a line counted on the day beside its own, because days that lie side by side are no longer worked out for each line.

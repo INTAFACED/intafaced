@@ -213,7 +213,7 @@ describe('the past is read once, for everybody', () => {
     // 60 days of hourly rates.
     expect(rare.waitSeconds).toBe(72);
     expect(rare.notes.at(-1).why).toBe(
-      'Not all past prices of BTC are here yet. The first test waits up to about 80 seconds for them, and only once.',
+      'Not all past prices of BTC are here yet. The first test usually waits 1 to 3 minutes for them, and only once.',
     );
     const [from, to] = [START, START + 5_000 * HOUR];
     await mine.sql(async (sql) => {

@@ -325,6 +325,14 @@ const noPast = (plug: Plug): Asked | null => notRead('past trades', pastOf(plug)
 const past = (plug: Plug, s: Span | null): Booked =>
   (known(pastOf(plug)?.read()) ?? []).filter((d) => !s || (d.at >= s.from && d.at < s.to));
 const tot = (all: readonly Dec[]): Dec => all.reduce<Dec>((n, v) => add(n, v), '0');
+const leverageTitle = (v: Dec, held: Dec): string => {
+  // Compare before dividing. For small trades only the final two-place display rounds up.
+  return `Your trades are worth ${
+    cmp(mul(v, '10', 'half-up'), held) < 0
+      ? grouped(div(v, held, 'floor')).replace(/^0\.00$/, 'less than 0.01')
+      : round(div(v, held, 'half-up'), 1, 'half-up').replace(/^(-?\d+)$/, '$1.0')
+  } times what lies in trading`;
+};
 const LISTED = 7 * DAY;
 /** Under every answer that adds up what was booked. */
 export const BOOKED = 'What you closed and sold, with funding and fees. What you still hold isn’t in it.';
@@ -785,7 +793,7 @@ function lists(plug: Plug, t: string): Asked | null {
     return say(
       open.length
         ? held && isDec(held) && cmp(held, '0') > 0
-          ? `Your trades are worth ${round(div(v, held, 'half-up'), 1, 'half-up').replace(/^(-?\d+)$/, '$1.0')} times what lies in trading`
+          ? leverageTitle(v, held)
           : 'What lies in trading isn’t known now'
         : 'You have no open trade',
       upTo(

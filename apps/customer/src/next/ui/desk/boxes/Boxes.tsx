@@ -412,6 +412,7 @@ function TabLine({ id, start, pick }: { id: Id; start: boolean; pick: () => void
 const Content = memo(function Content({
   id,
   at,
+  seat,
   box,
   g,
   rect,
@@ -420,6 +421,7 @@ const Content = memo(function Content({
 }: {
   id: Id;
   /** The same id, with `@` when it stands in its own window. */ at: Id;
+  /** Its place in React, which goes along into a window of its own. */ seat: string;
   box: Box;
   g: Group | null;
   rect: { w: number; h: number };
@@ -495,6 +497,7 @@ const Content = memo(function Content({
               <>
                 <View
                   id={id}
+                  seat={seat}
                   market={market}
                   show={go}
                   w={rect.w}
@@ -774,6 +777,7 @@ export function Desk() {
                 <Content
                   id={id}
                   at={at}
+                  seat={key}
                   box={b}
                   g={g}
                   marked={marked(b)}
