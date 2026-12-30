@@ -1,6 +1,7 @@
-await page.keyboard.press('Escape');
-print(await t.close('LIT'));
 t = await home('phone'); page = t.page;
-await page.goto('https://app.local-test.invalid/coin/BTC'); await page.waitForTimeout(5000);
-const body = await page.locator('body').innerText();
-print(body.replace(/\n/g,' ').slice(0,300));
+const mark = Number((await page.locator('body').innerText()).match(/BTC\s+([\d,]{5,})/)[1].replace(/,/g,''));
+const limit = mark + 5, stop = Math.round(mark*1.03);
+print('mark', mark, limit, stop);
+print(await t.short('BTC', 1000, { limit, stop, send: false }));
+await t.snap('ph-review');
+print(await page.getByRole('dialog').last().getByRole('button').allInnerTexts());
