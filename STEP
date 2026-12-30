@@ -1,3 +1,4 @@
+t = await open('phone'); page = t.page;
 const dlg=async()=>(await page.getByRole('dialog').evaluateAll(a=>a.map(e=>e.innerText.slice(0,900)))).join(' / ').replace(/\n+/g,' | ');
 await page.getByRole('button',{name:/^Done/}).filter({visible:true}).first().click().catch(e=>print(String(e).slice(0,80))); await page.waitForTimeout(1500);
 for(let i=0;i<3;i++){ const c=page.getByRole('button',{name:'Close',exact:true}).filter({visible:true}); if(await c.count()){ await c.last().click(); await page.waitForTimeout(900);} }
