@@ -1,6 +1,7 @@
-const G=globalThis; const B=G.friends[1]; const b=G.ben.p;
-G.ask=async(pg,name)=>{ if(await pg.locator('.k-which button',{hasText:name}).count()) await G.pick(pg,name); await pg.getByRole('button',{name:'Send my link'}).click(); await kit.wait(800); return pg.evaluate(()=>navigator.clipboard.readText()); };
+const G=globalThis; G.pick=async(pg,n)=>{ await pg.getByRole('dialog').last().locator('.k-which button',{hasText:n}).click(); await kit.wait(1500); }; const W=(pg)=>pg.getByRole('dialog').last();
+G.ask=async(pg,name)=>{ if(await W(pg).locator('.k-which button',{hasText:name}).count()) await G.pick(pg,name); await W(pg).getByRole('button',{name:'Send my link'}).click(); await kit.wait(800); return pg.evaluate(()=>navigator.clipboard.readText()); };
+const B=G.friends[1]; const b=G.ben.p;
 G.signs=async(link,who)=>{ for(const i of who){ const g=G.friends[i].t.page; await G.open(g,link); if(!(await g.getByRole('button',{name:'I heard them read the same letters'}).count())) { print('friend '+i+' sees '+(await G.sheet(g)).slice(0,600)); continue; } await g.getByRole('button',{name:'I heard them read the same letters'}).click(); await kit.wait(600); await G.hold(g,/^Hold/); await kit.wait(3500);} };
-await G.pick(b,'Your account'); await b.getByRole('button',{name:'Make a new main key'}).click(); await kit.wait(5000); print('KEY '+(await G.sheet(b)).slice(0,700));
-const l=await G.ask(b,'Your account'); await G.signs(l,[2,3]); G.clk('two signed'); await kit.wait(5000); await b.getByRole('button',{name:'Hand it in'}).click(); await kit.wait(4000); await G.hold(b,'Hold to hand it in'); await kit.wait(1500); await G.over(b); G.to=Date.now(); print('IN '+(await G.sheet(b)).slice(0,600));
-print('has '+Object.keys(B.t).join(',')); try { print('money '+await B.t.out(2000)); } catch(e){ print('no out: '+String(e).slice(0,200)); }
+await G.pick(b,'Your account'); await W(b).getByRole('button',{name:'Make a new main key'}).click(); await kit.wait(5000); print('KEY '+(await G.sheet(b)).slice(0,700));
+const l=await G.ask(b,'Your account'); await G.signs(l,[2,3]); G.clk('two signed'); await kit.wait(5000); await W(b).getByRole('button',{name:'Hand it in'}).click(); await kit.wait(4000); await G.hold(W(b),'Hold to hand it in'); await kit.wait(1500); await G.over(b); G.to=Date.now(); print('IN '+(await G.sheet(b)).slice(0,600));
+try { print('money '+await B.t.out(2000)); } catch(e){ print('no out: '+String(e).slice(0,200)); }
