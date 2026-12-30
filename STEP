@@ -1,6 +1,7 @@
-print(page.url(), await page.viewportSize());
-await t.go('/desk').catch(e=>print('go', e.message.slice(0,200)));
-await page.waitForTimeout(4000);
+await page.getByRole('link',{name:'Desk',exact:true}).or(page.getByRole('button',{name:'Desk',exact:true})).first().click();
+await page.waitForTimeout(6000);
 print(page.url());
-print((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('desk');
+print((await page.locator('body').innerText()).slice(0,1800));
+await t.snap('desk2');
+print(performance.getEntriesByType ? '' : '');
+print(await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/ticker/i.test(n)).slice(-3)));
