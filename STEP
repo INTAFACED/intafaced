@@ -1,4 +1,6 @@
 const p = await home('phone'); const pg = p.page;
-await pg.waitForTimeout(3000);
-await p.snap('phone-home');
-print(await pg.locator('button:visible').allInnerTexts().then(a=>a.map(s=>s.replace(/\s+/g,' ').slice(0,30)).slice(0,60)));
+const box = pg.getByPlaceholder('Am I safe?').or(pg.getByRole('searchbox')).or(pg.getByRole('combobox')).first();
+await box.click(); await pg.waitForTimeout(800);
+await pg.keyboard.type('compare btc eth', {delay: 30}); await pg.waitForTimeout(4000);
+await p.snap('cmp');
+print(await pg.evaluate(()=>[...document.querySelectorAll('.coin')].map(e=>{const b=e.getBoundingClientRect(); const c=e.closest('button,a'); return e.tagName+' '+e.className+' '+(e.getAttribute('src')||e.textContent)+' w'+Math.round(b.width)+' y'+Math.round(b.y)+' in '+(c?c.innerText.replace(/\s+/g,' ').slice(0,40):'-')}).filter(s=>!s.includes(' w0'))));
