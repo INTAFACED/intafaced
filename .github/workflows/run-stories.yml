@@ -3,13 +3,13 @@
 name: Random stories
 on:
   push:
-    branches: [judge/stories]
+    branches: [judge/stories-main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: judge-stories
+  group: judge-stories-main
   cancel-in-progress: true
 
 jobs:
