@@ -133,6 +133,12 @@ it('says and does the same over HTTP with the exchange itself', async () => {
       ],
       start: parseAmount('10000'),
       addresses: null,
+      history: {
+        candles: async () => [],
+        candlesSoFar: async ({ endMs }) => ({ rows: [], wholeToMs: endMs }),
+        fundingHistory: async () => [],
+        wideBook: async () => Promise.reject(new Error('no book is read here')),
+      },
     });
     server = http.createServer(userVenueHandler(venue, { chainId: 421_614, deposit: null }));
     await new Promise<void>((listens) => server!.listen(0, '127.0.0.1', listens));
