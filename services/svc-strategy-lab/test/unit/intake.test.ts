@@ -232,7 +232,7 @@ describe('plain words', () => {
     ['when price is above 3 and every candle', 'after \\"and\\"'],
     ['when price is above 3 always', above('3')],
     ['when price is above 3!', above('3')],
-    ['when either price is above 3 or price is below 2', 'either'],
+    ['when either price is above 3 or price is below 2', is('or', above('3'), below('2'))],
     ['half when price is above 3', 'half'],
     ['1 contract when price is above 3', '1 contract'],
     // Percentages, units, second numbers, lists.

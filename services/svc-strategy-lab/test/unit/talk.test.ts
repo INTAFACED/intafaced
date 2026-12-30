@@ -90,6 +90,9 @@ describe('a sentence read wrongly is worse than one not read', () => {
     ['Buy BTC when RSI holds beneath 30, stop 5%', 'Buy BTC when RSI is below 30, stop 5%'],
     ['Buy SOL at 20:00 UTC on Fridays, stop 5%', 'Buy SOL on friday at 20:00, stop 5%'],
     ['Buy BTC when RSI is below 30, Monday to Friday only, stop 5%', 'Buy BTC when RSI is below 30, only on weekdays, stop 5%'],
+    ['BTC 1h. S: rsi(14) > 75. stop 5%', 'BTC 1h. Short when RSI is above 75. stop 5%'],
+    ['Get in long on BTC whenever RSI holds beneath 30, stop 5%', 'Buy BTC when RSI is below 30, stop 5%'],
+    ['Buy BTC when RSI is below 30, close at the end of 12 bars, stop 5%', 'Buy BTC when RSI is below 30, sell after 12 bars, stop 5%'],
     ['Buy SOL when it dips 6% in 4 hours, sell at +4%, 3% stop, over 2025', 'Buy SOL when it dips 6% in 4 hours, sell at +4%, 3% stop'],
     ['Buy LINK when it goes up to 30, stop 5%', 'Buy LINK when price is at or above 30, stop 5%'],
     ['SOL 1h: buy after 4 consecutive higher closes, stop 5%', 'SOL 1h: buy when it closes higher 4 candles in a row, stop 5%'],
@@ -134,16 +137,35 @@ describe('a sentence read wrongly is worse than one not read', () => {
     ['Buy ETH when BTC falls 5% in a day, stop 5%', 'one market'],
     ['Buy BTC with 5x leverage when RSI is below 30, stop 5%', 'does not borrow'],
     ['ETH 1h, when the Stochastic RSI is below 20 and cross up, open long, stop 5%', 'what crosses'],
-    ['Buy BTC when RSI is below 30, close at the end of 12 bars, stop 5%', 'does not know'],
+    ['Buy BTC when price falls 5% in a while, stop 5%', ''],
+    ['Buy BTC when price is above 3. 3% stop of the candle', ''],
+    ['Buy ETH when Elon tweets, stop 5%', ''],
+    ['Buy ETH when RSI is below 30 and Elon tweets, stop 5%', ''],
+    ['Do not buy ETH when RSI is above 70, stop 5%', ''],
   ])('%s', (text, reason) => {
     expect(why(text)).not.toContain('it was read as');
     expect(why(text)).toContain(reason);
     expect(() => words(text)).toThrow(Refusal);
   });
 
+  // #20625: three ways to say it that were refused, though they were said to be read.
+  it.each([
+    ['Buy BTC when it falls 5% in a day, take 3% or cut it at 2%', 'Buy BTC when it falls 5% in a day, take profit 3%, stop 2%'],
+    ['buy BTC when RSI is below 30, sell at +3% / -2%', 'buy BTC when RSI is below 30, take profit 3%, stop 2%'],
+    ['buy BCT when RSI is below 30, sell above 55, stop 3%', 'buy BTC when RSI is below 30, sell above 55, stop 3%'],
+  ])('%s', (say, plainly) => expect(meaning(say)).toBe(meaning(plainly)));
+  it('a slip in a coin is named, and only two swapped letters are one', () => {
+    const { notes } = words('buy BCT when RSI is below 30, stop 3%');
+    expect(notes.map((n) => n.why).join(' ')).toContain('"BCT" was read as "BTC"');
+    for (const other of ['BTH', 'TEH', 'SXL']) expect(() => words(`buy ${other} when RSI is below 30, stop 3%`), other).toThrow(Refusal);
+  });
+
   // Said in an order the grammar does not know. Every word is still accounted for, and one word more is refused.
   it.each([
     ['my entry trigger is RSI under 30 on BTC, stop 5%', 'Buy BTC when RSI is below 30, stop 5%'],
+    ['BTC: 95 percent of the 20 SMA or less is where I buy, stop 5%', 'Buy BTC when price is 5% below the 20 SMA, stop 5%'],
+    ['SOL. RSI goes from under 30 to over 30, enter long, stop 5%', 'Buy SOL when RSI crosses above 30, stop 5%'],
+    ['ETH 4h. A buy as the supertrend turns up from down, stop 5%', 'ETH 4h. Buy when the supertrend turns green, stop 5%'],
     [
       'as soon as the MACD line pokes above its signal line I go long ETH, stop 5%',
       'Buy ETH when the MACD crosses above its signal line, stop 5%',
