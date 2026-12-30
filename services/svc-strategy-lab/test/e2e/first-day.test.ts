@@ -101,8 +101,7 @@ it.each(['all', 'rates'] as const)(
       hourly(FIRST, FIRST + DAY, () => '0'),
       FIRST + 200 * HOUR,
     ).start();
-    slow.others.set('XTEN', slow.candles);
-    slow.others.set('NEAR', slow.candles);
+    for (const coin of ['XRP', 'HYPE', 'DOGE', 'XMR', 'XTEN', 'NEAR']) slow.others.set(coin, slow.candles);
     slow.silent = silent;
     // Reading ahead has begun by then, and stands in the same line.
     const own = new Lab(await labDatabase(inject('postgres')), { LAB_HISTORY_URL: slow.url, LAB_READY_COINS: 'BTC' });
