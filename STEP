@@ -1,10 +1,8 @@
 t = await open('phone'); page = t.page;
-const list=async()=>print(await page.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(a=>a.filter(e=>!e.closest('[inert]')).map(e=>(e.innerText||e.placeholder||e.value||'').replace(/\n/g,' ').slice(0,30)).join(' | ')));
-const bar=async()=>page.locator('.c-acts').last().innerText();
-print(JSON.stringify(await bar()));
-await page.locator('.c-acts').last().getByRole('button',{name:'More'}).click(); await page.waitForTimeout(1500);
-print(JSON.stringify(await bar()));
-await page.locator('.c-acts').last().getByRole('button',{name:'More'}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Close this page'}).last().click(); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Ethereum ETH, \$/}).first().click(); await page.waitForTimeout(4000);
-print('reopened', JSON.stringify(await bar()));
+let n=0; const re=/\/v1\/wallets\/0x[0-9a-fA-F]{40}(\?.*)?$/;
+await page.route(re, r=>{ n++; return r.fulfill({status:503, contentType:'application/json', body:JSON.stringify({code:'unavailable',message:'TEST: the walk lets this fail'})}); });
+t = await home('phone'); page = t.page; await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByText('Markets',{exact:true}).last().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Ethereum ETH, \$/}).first().click(); await page.waitForTimeout(12000);
+let x=await page.locator('body').innerText(); print('blocked', n, (x.match(/You have [^\n]*/)||['-'])[0], JSON.stringify(await page.locator('.c-acts').last().innerText())); await t.snap('ph-unread');
+await page.unroute(re);
