@@ -1,5 +1,5 @@
 const log = []; const t0 = Date.now();
-const on = r => { const u = new URL(r.url()); if (/strategyRuns/i.test(u.pathname+u.search)) log.push([((Date.now()-t0)/1000).toFixed(1), u.pathname.split('.').pop()]); };
-page.on('request', on); page.context().on('request', on);
-await page.waitForTimeout(24000); page.off('request', on); page.context().off('request', on);
-print(JSON.stringify(log)); print(await page.evaluate(()=>[document.visibilityState, document.hasFocus()].join()));
+const on = r => { if (/\/together/.test(r.url())) log.push([((Date.now()-t0)/1000).toFixed(1), decodeURIComponent((r.url()+' '+(r.postData()||'')).split('/together')[1]).match(/strategyRuns\.\w+|acting|strateg\w*/g)?.join('+')]); };
+page.on('request', on); await page.waitForTimeout(13000); page.off('request', on);
+print(JSON.stringify(log));
+print((await page.locator('main, body').first().innerText()).replace(/\s+/g,' ').split('Stop it')[1]?.slice(0,330));
