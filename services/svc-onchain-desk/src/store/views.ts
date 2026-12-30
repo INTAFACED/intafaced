@@ -104,7 +104,7 @@ export async function orderViews(app: App, by: { uid: string } | { wallet: Addre
   const final = cursor?.final ?? 0n;
   const says = await askedAgain(
     app,
-    rows.filter((r) => !r.fill_tx && r.gone_block === null && !r.over && r.state !== 'refused').map((r) => r.uid),
+    rows.filter((r) => !r.fill_tx && r.gone_block === null && !r.over).map((r) => r.uid),
     cursor,
   );
   return rows.map((row) => {
@@ -116,13 +116,12 @@ export async function orderViews(app: App, by: { uid: string } | { wallet: Addre
     const gone = row.gone_block !== null || said === 'cancelled';
     const state: OrderState = traded || said === 'traded' ? 'filled' : gone ? 'cancelled' : stored;
     const fill = traded ? fillView(traded, { sell, buy, final }) : null;
-    // CoW dropping it is nobody's last word. Its time being over is, once a final block says so.
+    // CoW dropping or refusing it is nobody's last word: its signature is out. Its time being over is, once a final block says so.
     const settled =
       state === 'filled'
         ? fill?.settled === true
-        : state === 'refused' ||
-          ((state === 'cancelled' || state === 'expired') &&
-            ((row.gone_block !== null && row.gone_block <= final) || row.valid_to < (cursor?.finalTime ?? 0n)));
+        : (state === 'cancelled' || state === 'expired' || state === 'refused') &&
+          ((row.gone_block !== null && row.gone_block <= final) || row.valid_to < (cursor?.finalTime ?? 0n));
     const ends = (state === 'filled' && traded) || (state === 'cancelled' && gone) ? endsSoon(state) : null;
     return {
       uid: row.uid,
@@ -143,8 +142,8 @@ export async function orderViews(app: App, by: { uid: string } | { wallet: Addre
               ? row.note
               : null,
       fill,
-      // Whoever has it already is not asked, neither while CoW is being told nor after that.
-      mayStillTrade: (state === 'cancelling' || state === 'cancelled') && !gone && !row.over,
+      // Whoever has it already is not asked, neither while CoW is being told nor after that, nor when CoW itself didn't want it.
+      mayStillTrade: (state === 'cancelling' || state === 'cancelled' || state === 'refused') && !gone && !row.over,
       settled,
       createdAt: row.created_at.toISOString(),
     };

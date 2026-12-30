@@ -131,6 +131,14 @@ const cancelledNow = over('e3', {
 });
 const expired = over('f2', { state: 'expired' });
 const refused = over('a2', { state: 'refused', note: 'CoW refused it: InsufficientValidTo' });
+/** CoW refused it after it had the signature. Until its last second somebody could still fill it, unless it is ruled out on the chain. */
+const refusedNow = over('a3', {
+  validTo: NOW + 540,
+  state: 'refused',
+  note: 'CoW refused it: UnsupportedToken',
+  mayStillTrade: true,
+  settled: false,
+});
 
 const FIRST = NOW - WEEK - 1_200;
 /** 100 USDC each week, twelve times. The first part traded, the second is open now. */
@@ -354,7 +362,7 @@ export const EXAMPLES = {
   quote,
   before,
   wallet: { empty, running, ended, late },
-  orders: { limit, filled, filledNow, cancelling, cancelled, cancelledNow, expired, refused },
+  orders: { limit, filled, filledNow, cancelling, cancelled, cancelledNow, refusedNow, expired, refused },
   plans: { weekly, weeklyMissed, weeklyEnded, weeklyEndedNow, stop, stopSold },
   outcomes,
   acting,

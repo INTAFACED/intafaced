@@ -36,6 +36,8 @@ const ORDER: Record<OrderView['state'], WalletState> = {
   expired: 'ended',
   refused: 'refused',
 };
+const CALLED_BACK =
+  'It was called back, but somebody who had it already could still trade it until its time is over. Until then its money counts as needed. Make certain that it can’t trade, and that ends too.';
 const TAKES_BACK = 'It can’t trade any more, but for a few minutes the network can still take that back.';
 /**
  * Whether the network can't take it back any more. A service that doesn't say so yet leaves an end open, for as long as the order could have lasted and
@@ -50,10 +52,10 @@ export function ofOrder(desk: DeskView, o: OrderView, now: number, v: WalletView
     gives = named(desk, o.sellToken, o.sellAmount),
     least = named(desk, o.buyToken, o.atLeast),
     ends = o.validTo * 1000,
-    // It was dropped, but whoever has it already could still fill it until its last second.
-    may = o.mayStillTrade && ends > now,
+    // It was dropped or turned down, but whoever has it already could still fill it. The service says until when: this clock may be ahead of the network's.
+    may = o.mayStillTrade,
     is: WalletState = may ? 'stopping' : ORDER[o.state],
-    final = is === 'refused' || (is === 'traded' ? (o.fill?.settled ?? false) : settled(o, ends, now)),
+    final = is === 'traded' ? (o.fill?.settled ?? false) : settled(o, ends, now),
     state: WalletState = is === 'stopped' && !final ? 'stopping' : is,
     says = ofOrderNote(o, v);
   return {
@@ -69,7 +71,7 @@ export function ofOrder(desk: DeskView, o: OrderView, now: number, v: WalletView
     state,
     final: !['waits', 'stopping'].includes(state) && final,
     words: may
-      ? 'It was called back, but somebody who had it already could still trade it until its time is over.'
+      ? (says.words ?? CALLED_BACK)
       : is === 'stopped' && !final
         ? TAKES_BACK
         : is === 'ended' && !final
@@ -94,7 +96,8 @@ export function ofPlan(desk: DeskView, p: PlanView, now: number, v: WalletView |
     got = fills.length && whole ? named(desk, p.buyToken, str(fills.reduce((n, f) => add(n, dec(f.bought) ?? ZERO), ZERO))) : null,
     traded = p.partsFilled > 0,
     ends = p.endsAt * 1000,
-    over = (p.state === 'stopped' || p.state === 'finished') && settled(p, ends, now),
+    // As long as the account agrees to it, money can still be taken for it. So it isn't over, and it can be stopped.
+    over = (p.state === 'stopped' || p.state === 'finished') && !p.canStop && settled(p, ends, now),
     // While it still catches up it can't say whether a sale went through, and nothing may be concluded from that.
     unsure = p.note?.startsWith('We cannot tell yet whether it traded') ?? false,
     says = ofPlanNote(p, v),
@@ -143,7 +146,7 @@ export function ofPlan(desk: DeskView, p: PlanView, now: number, v: WalletView |
           },
         }
       : {}),
-    may: p.canStop && p.state !== 'stopped' && p.state !== 'finished' ? ['stop'] : [],
+    may: p.canStop ? ['stop'] : [],
     stopping: 'transaction',
     proof: proofOf(desk, fills.at(-1)?.transaction ?? p.transaction),
   };

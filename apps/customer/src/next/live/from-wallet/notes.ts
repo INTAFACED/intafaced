@@ -47,6 +47,9 @@ const PLAN: readonly (readonly [RegExp, Said | null])[] = [
     { words: 'Your permission isn’t enough for all that waits: what comes last won’t trade. Allow the rest again, or stop one of them.' },
   ],
 ];
+/** Of a stop its state says it. A repeated one still goes on then, as far as its state says. */
+const LAST_TRADED =
+  'All its times are over. For a few minutes the network can still take a trade back, and then it goes on. You can still stop it for good.';
 /** The money and the permission are read from the figures themselves: they hold whatever the sentence says. */
 const lacks = (holds: string, allows: string, needs: string): Said | null =>
   less(holds, needs)
@@ -56,6 +59,7 @@ const lacks = (holds: string, allows: string, needs: string): Said | null =>
       : null;
 
 export function ofPlanNote(p: PlanView, v: WalletView | null): Said {
+  if (p.state === 'settling' && p.kind === 'repeat') return { words: LAST_TRADED };
   const known = p.note === null ? undefined : PLAN.find(([begins]) => begins.test(p.note!));
   if (known) return known[1] ?? NOTHING;
   const next = p.state === 'active' ? p.parts.find((x) => x.state === 'open' || x.state === 'upcoming') : undefined,
@@ -83,10 +87,16 @@ export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
     }
     case 'filled':
       return o.fill ? NOTHING : { words: 'It traded. What came back for it is still being counted.' };
-    case 'refused':
+    case 'refused': {
+      const why = `Those who trade such orders turned it down${o.note ? ` (“${tidy(o.note).replace(/^CoW refused it: /, '')}”)` : ''}`;
       return {
-        words: `Those who trade such orders turned it down${o.note ? ` (“${tidy(o.note).replace(/^CoW refused it: /, '')}”)` : ''}. It didn’t trade, and your money never left your wallet.`,
+        words: o.mayStillTrade
+          ? `${why}, but they have your signature, so it could still trade until its time is over. Until then its money counts as needed. Make certain that it can’t trade, and that ends too.`
+          : 'settled' in o && o.settled === false
+            ? `${why}, and its time is over. In a few minutes it is certain that it didn’t trade.`
+            : `${why}. It didn’t trade, and your money never left your wallet.`,
       };
+    }
     case 'cancelling':
       return { words: o.note?.startsWith('It may be trading') ? 'It may be trading at this moment. Only the network can tell.' : null };
     default:
@@ -108,8 +118,9 @@ export function notesOf(desk: DeskView, v: WalletView): string[] {
       const symbol = desk.tokens.find((t) => same(t.address, token))?.symbol ?? '?';
       return symbol === 'USDC' ? `$${amount}` : `${amount} ${tidy(symbol)}`;
     },
-    // One alone says itself what it lacks.
-    shared = v.balances.filter((b) => (b.orderApproval === 'short' || b.planApproval === 'short') && sellers(b.token) > 1);
+    all = (b: WalletView['balances'][number]): string => str(add(dec(b.neededForOrders) ?? ZERO, dec(b.neededForPlans) ?? ZERO)),
+    // One alone says itself what it lacks. By the figures: they hold also where more is allowed than all of them need.
+    shared = v.balances.filter((b) => less(b.wallet, all(b)) && sellers(b.token) > 1);
   return [
     ...v.notes.flatMap((note) => {
       const [, amount, symbol, tx] = sold.exec(note) ?? [];
@@ -126,10 +137,10 @@ export function notesOf(desk: DeskView, v: WalletView): string[] {
           `Another app set ${v.elsewhere.length === 1 ? 'an order' : `${v.elsewhere.length} orders`} that can use the money put aside for yours. Nobody here knows what ${v.elsewhere.length === 1 ? 'it does' : 'they do'}.`,
         ]
       : []),
-    ...shared.map((b) => {
-      const all = str(add(dec(b.neededForOrders) ?? ZERO, dec(b.neededForPlans) ?? ZERO));
-      return `What waits needs ${named(b.token, all)} together, and your wallet holds ${named(b.token, b.wallet)}. Whichever trades first takes it, and what comes in later goes to the others.`;
-    }),
+    ...shared.map(
+      (b) =>
+        `What waits needs ${named(b.token, all(b))} together, and your wallet holds ${named(b.token, b.wallet)}. Whichever trades first takes it, and what comes in later goes to the others.`,
+    ),
     ...used.map(
       (b) =>
         `${named(b.token, b.account)} is put aside for ${b.home === 'other_app' ? 'an order of another app' : 'an order that still runs'}, and isn’t counted in what your wallet holds.`,

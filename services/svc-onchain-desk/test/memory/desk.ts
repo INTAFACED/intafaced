@@ -1,18 +1,21 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import type { CowOrderWire, Step, WalletView } from '@intafaced/onchain-desk-contract';
+import type { CowOrderWire, OrderView, Step, WalletView } from '@intafaced/onchain-desk-contract';
 import { partial } from '@intafaced/service-kit/testing';
 import { placesRepeat, placesStop, wrongIn, type Act } from '@intafaced/onchain-desk-contract/signed';
-import { decodeFunctionData, encodeFunctionData, parseUnits, toHex, type Address, type Hex } from 'viem';
+import { decodeFunctionData, encodeFunctionData, keccak256, parseUnits, toHex, type Address, type Hex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
 import type { App } from '../../src/app.js';
 import type { Chain } from '../../src/chain/chain.js';
 import { COW, TOKENS, type Token } from '../../src/chain/network.js';
 import { fromAny } from '../../src/chain/way.js';
 import { SETTLEMENT_ABI, TOKEN_ABI } from '../../src/cow/abi.js';
 import { askDoubtful, finalAnswered, follows, matchTrades, scanOnce, writeOffer } from '../../src/chain/scanner.js';
-import type { OrderBook, PlacedOrder } from '../../src/cow/order-book.js';
+import type { OrderBook, Outcome, PlacedOrder } from '../../src/cow/order-book.js';
 import { orderUid } from '../../src/cow/order.js';
 import { encodeRepeat, encodeStop, readTerms, STOP_ORDER, throughAccount, type Call, type PlanParams } from '../../src/cow/plan.js';
+import { cancellation, cancelOrder, draftOrder, submitOrder } from '../../src/domain/orders.js';
+import { placeOnce } from '../../src/domain/place.js';
 import { draftRepeat, draftStop, readWallet, setApprovals, stopPlan, withdraw } from '../../src/domain/plans.js';
 import { chainUnavailable, Refusal } from '../../src/errors.js';
 import { Relay, type RelayedPlan } from '../../src/relay/relay.js';
@@ -117,17 +120,43 @@ export const invalidate = (uid: Hex): Call => ({
 
 const AT_A_BLOCK = new Set(['balance', 'allowance', 'filled', 'planAgreed', 'root', 'schedule', 'ask', 'priced', 'price']);
 
+/** A person with a wallet of their own, for these tests alone: whoever reads this can sign for it, on a chain that is only in memory. */
+export const PERSON = privateKeyToAccount(keccak256(toHex('a person in memory')));
+
 /** CoW's order book in memory: it keeps what is offered, and forgets when it is told to. */
 class MemoryBook {
   readonly held = new Map<Hex, { order: CowOrderWire; owner: Address }>();
   /** Everything it was ever offered. */
   readonly ever = new Set<Hex>();
+  /** Every signed order it was ever shown. Whoever saw one can trade it, whatever the book answered. */
+  readonly signed = new Map<Hex, { order: CowOrderWire; owner: Address }>();
+  /** What it answers to signed orders. `refuses`: no for good, and it has the signature by then. `silent`: nothing, and nobody knows. */
+  mood: 'takes' | 'refuses' | 'silent' = 'takes';
+  private readonly dropped = new Set<Hex>();
   registerAppData = async () => ({ at: 'yes', value: null }) as const;
-  place = async ({ order, from }: PlacedOrder) => {
+  status = async (uid: Hex): Promise<Outcome<'open' | 'cancelled'>> =>
+    this.mood === 'silent'
+      ? { at: 'unknown' }
+      : this.dropped.has(uid)
+        ? { at: 'yes', value: 'cancelled' }
+        : this.held.has(uid)
+          ? { at: 'yes', value: 'open' }
+          : { at: 'no', reason: 'NotFound', text: 'not found' };
+  cancel = async (uid: Hex): Promise<Outcome<null>> => {
+    if (this.mood === 'silent') return { at: 'unknown' };
+    if (this.held.delete(uid)) this.dropped.add(uid);
+    return { at: 'yes', value: null };
+  };
+  place = async ({ order, from, scheme }: PlacedOrder): Promise<Outcome<null>> => {
     const uid = orderUid(order, from);
+    if (scheme === 'eip712') {
+      this.signed.set(uid, { order, owner: from.toLowerCase() as Address });
+      if (this.mood === 'silent') return { at: 'unknown' };
+      if (this.mood === 'refuses') return { at: 'no', reason: 'UnsupportedToken', text: 'it takes none of these now' };
+    }
     this.ever.add(uid);
     this.held.set(uid, { order, owner: from.toLowerCase() as Address });
-    return { at: 'yes', value: null } as const;
+    return { at: 'yes', value: null };
   };
 }
 
@@ -214,6 +243,13 @@ export class MemoryDesk {
     if (this.chain.finality !== 'hangs') await finalAnswered(this.app);
     await this.round(() => askDoubtful(this.app));
     await this.round(() => matchTrades(this.app));
+    await this.hand();
+  };
+  /** Signed orders go to CoW and are looked after. Its waits go by the clock of the machine, which stands still here, so each round is due at once. */
+  hand = async (): Promise<void> => {
+    if (this.chain.people.size === 0) return;
+    await this.sql`UPDATE signed_orders SET next_try_at = now()`;
+    await placeOnce(this.app);
   };
   private async round(work: () => Promise<void>): Promise<void> {
     await work().catch((err: unknown) => {
@@ -304,6 +340,39 @@ export class MemoryDesk {
     this.opened(wallet, setApprovals(this.app, wallet, { to }), () => ({ does: 'allow', to }));
   home = (wallet: Address, othersAreDone = false) =>
     this.opened(wallet, withdraw(this.app, wallet, { othersAreDone }), () => ({ does: 'bring home' }));
+
+  /** A swap or a limit order: the permission, the signature, and then it goes to the service, as the page does it. */
+  async sign(give: { sell: Token; buy: Token; amount: string; atLeast: string; seconds: number }): Promise<OrderView> {
+    const wallet = PERSON.address;
+    const draft = await this.opened(
+      wallet,
+      draftOrder(this.app, {
+        wallet,
+        sellToken: give.sell.address,
+        buyToken: give.buy.address,
+        sellAmount: give.amount,
+        atLeast: give.atLeast,
+        validForSeconds: give.seconds,
+      }),
+      () => ({ does: 'order', token: give.sell.address, units: parseUnits(give.amount, give.sell.decimals) }),
+    );
+    for (const step of draft.steps)
+      if (!(await this.holds(step)) || !this.chain.send(wallet, step.to, step.data).ok)
+        throw new Error('the permission did not go through');
+    return submitOrder(this.app, { wallet, order: draft.order, signature: await PERSON.signTypedData(draft.typedData) });
+  }
+  /** Calls it back with a signature. It costs nothing, and whoever has the order already is not asked. */
+  async callBack(uid: Hex): Promise<OrderView> {
+    const { typedData } = await cancellation(this.app, uid);
+    return cancelOrder(this.app, uid, await PERSON.signTypedData(typedData));
+  }
+  /** What its owner sends to make it impossible. */
+  ruledOut = (uid: Hex) =>
+    this.opened(
+      PERSON.address,
+      cancellation(this.app, uid).then(({ onChain }) => ({ steps: [onChain] })),
+      () => ({ does: 'rule out', uid }),
+    );
 
   /** What the page asks just before it sends a step. */
   async holds({ onlyIf }: Step): Promise<boolean> {
