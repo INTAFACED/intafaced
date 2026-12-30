@@ -1,5 +1,0 @@
-const p = globalThis.P;
-const chain = await import(process.cwd() + '/apps/customer/tests/real-app/chain-node.mjs');
-const { TOKEN_USD } = await import(process.cwd() + '/apps/customer/tests/real-app/dex.mjs');
-const data = '0xa9059cbb' + '11'.repeat(20).padStart(64, '0') + (10n ** 6n).toString(16).padStart(64, '0');
-for (const [name, d] of [['plain', data], ['with 32 more bytes', data + '5'.padStart(64, '0')]]) print(name, 'answers', await chain.chainRpc('eth_call', [{ from: p.user, to: TOKEN_USD.address, data: d }, 'latest']), 'fee units', Number(await chain.chainRpc('eth_estimateGas', [{ from: p.user, to: TOKEN_USD.address, data: d }])));
