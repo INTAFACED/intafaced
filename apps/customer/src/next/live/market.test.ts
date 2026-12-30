@@ -103,6 +103,82 @@ describe('a chart whose candles did not come', () => {
     minutes.end();
   });
 
+  // Catches: a secondary 4h chart still showing the old close nearly a minute after the 15m chart of the same market moved.
+  it.each(['4h', '1d', '1w'] as const)(
+    'shares one live %s candle between charts without following the ticket or streaming a whole list',
+    async (step) => {
+      vi.useFakeTimers({ now: Date.parse('2026-12-21T01:00:00Z') });
+      vi.resetModules();
+      const { setLiveMarketForTests } = await import('../../features/trade/venue/shared-read');
+      const { candles, inFront, book } = await import('./market');
+      const open = Date.parse('2026-12-21T00:00:00Z');
+      const span = { '4h': 4, '1d': 24, '1w': 168 }[step] * HOUR;
+      const channels: string[] = [];
+      const stopped: string[] = [];
+      let tick: ((t: number, c: string) => void) | undefined;
+      const was = setLiveMarketForTests({
+        watch(channel, watcher) {
+          if (channel.ch !== 'candles') return () => {};
+          const key = channel.market + ' ' + channel.interval;
+          channels.push(key);
+          if (key === 'ETH-PERP ' + step)
+            tick = (t, c) => watcher.update({ ch: 'candles', at: Date.now(), candle: { t, o: '100', h: c, l: '99', c, v: '2' } });
+          return () => {
+            stopped.push(key);
+          };
+        },
+      });
+      vi.stubGlobal('fetch', () =>
+        Promise.resolve(
+          reply(200, {
+            venueId: 'TEST',
+            asOf: new Date().toISOString(),
+            test: true,
+            depth: 2,
+            value: [open - span, open].map((t) => ({
+              openAt: new Date(t).toISOString(),
+              openPrice: '100',
+              highPrice: '101',
+              lowPrice: '99',
+              closePrice: '100',
+              baseVolume: '1',
+            })),
+          }),
+        ),
+      );
+      const front = book('BTC-PERP').watch(() => {});
+      const list = candles('OTHER-PERP', step).watch(() => {});
+      const show = () => new Feed({ candles } as never, 'ETH-PERP', step, () => undefined);
+      const a = show(),
+        b = show();
+      try {
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(inFront()).toBe('BTC-PERP');
+        expect(channels).toEqual(['ETH-PERP ' + step]);
+        expect(a.list.at(-1)?.c).toBe(100);
+        tick!(open, '105');
+        await vi.advanceTimersByTimeAsync(250);
+        expect(a.list.at(-1)).toMatchObject({ t: open, c: 105, h: 105, v: 2 });
+        expect(b.list.at(-1)?.c).toBe(105);
+        tick!(open - span, '112');
+        await vi.advanceTimersByTimeAsync(250);
+        expect(a.list.slice(-2).map((x) => x.c)).toEqual([100, 105]);
+        a.end();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(stopped).toEqual([]);
+        expect(inFront()).toBe('BTC-PERP');
+      } finally {
+        a.end();
+        b.end();
+        list();
+        front();
+        await vi.advanceTimersByTimeAsync(1000);
+        setLiveMarketForTests(was);
+      }
+      expect(stopped).toEqual(channels);
+    },
+  );
+
   it('asks for the market in front at once, whoever else still waits for an answer', async () => {
     vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
     const asked: string[] = [];

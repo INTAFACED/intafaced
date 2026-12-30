@@ -22,7 +22,7 @@ export class Feed {
   constructor(plug: Plug, market: MarketId, iv: Interval, tell: (whole: boolean) => void) {
     this.iv = iv;
     this.tell = tell;
-    this.source = plug.candles(market, madeOf(iv));
+    this.source = plug.candles(market, madeOf(iv), 'chart');
     this.stop = this.source.watch(() => this.take());
     this.take(false);
   }
