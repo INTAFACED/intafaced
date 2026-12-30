@@ -11,6 +11,7 @@ import {
   fillTicket,
   openToTrade,
   positionsShown,
+  readyToTrade,
   sizeIn,
   review,
   send,
@@ -127,6 +128,7 @@ test('J-cex-spot-02 a reviewed post-only buy cannot take a new ask', async ({ pa
   await form.locator('[data-label="Size"] input').fill('0.001');
   await form.locator('[data-label="Limit price"] input').fill('59000');
   await form.getByRole('checkbox', { name: 'Post only' }).check();
+  await readyToTrade(page);
   const action = theTrade(page);
   const check = await review(action);
   expect(check.sends, check.words).toBe(true);
@@ -164,6 +166,8 @@ test('J-derivatives-03 a ladder stops at the rejected second order', async ({ pa
   const account = await venueAccount(owner);
   const set = async (mode, actionsToday) =>
     expect((await testVenue('/test/account-mode', { account, mode, actionsToday })).status).toBe(200);
+  // The simulator only permits a mode change while no orders rest. Use the same mode through the final close.
+  await set('unified', 0);
   try {
     const { done, submitted, outcomes } = await atSubmit(page, action, async (n) => {
       if (n === 2) await set('unified', 50000);
@@ -187,7 +191,7 @@ test('J-derivatives-03 a ladder stops at the rejected second order', async ({ pa
     });
     expect(await positions()).toEqual([]);
   } finally {
-    await set('standard', 0);
+    await set('unified', 0);
   }
   try {
     await move('2950');
