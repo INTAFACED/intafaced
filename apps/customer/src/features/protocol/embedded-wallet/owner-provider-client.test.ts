@@ -12,8 +12,9 @@ const WALLET = { address: ACCOUNT.address, providerWalletId: 'sub-org-1/wallet-1
 /** Counts everything, as our service does while there is room. */
 const DOOR: WalletDoor = {
   maySign: async () => null,
-  handedIn: async () => ({ wallet: WALLET.address, closed: 0, handed: [] }),
-  close: async () => ({ wallet: WALLET.address, closed: 1, handed: [] }),
+  handedIn: async () => [],
+  open: async () => [],
+  close: async () => ({ isOut: false }),
   handIn: async () => ({ is: 'unknown' }),
 };
 const ASSERTION: WalletAssertion = { credentialId: 'Y3JlZA', clientDataJSON: 'e30', authenticatorData: 'AA', signature: 'AA' };
@@ -225,7 +226,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     });
     await expect(eip1193.request({ method: 'personal_sign', params: ['0x68656c6c6f', WALLET.address] })).rejects.toMatchObject({
       code: 4900,
-      message: 'The wallet provider is not answering. Nothing was signed or sent.',
+      message: 'The wallet provider is not answering. Nothing was sent.',
     });
     await expect(
       eip1193.request({
@@ -234,7 +235,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
       }),
     ).rejects.toMatchObject({
       code: 4900,
-      message: 'The wallet provider is not answering. Nothing was signed or sent.',
+      message: 'The wallet provider is not answering. Nothing was sent.',
     });
     expect(k.challenges).toHaveLength(0);
     expect(p.sent).toHaveLength(0);

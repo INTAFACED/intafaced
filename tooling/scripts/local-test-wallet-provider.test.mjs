@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, sign as signWith } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { createTestWalletProvider, loadViemAccounts, NodeSaidNo, serveTestWalletProvider } from './local-test-wallet-provider.mjs';
+import { createTestWalletProvider, loadViemAccounts, serveTestWalletProvider } from './local-test-wallet-provider.mjs';
 
 const ORIGIN = 'http://localhost:3210';
 const accounts = await loadViemAccounts();
@@ -145,240 +145,59 @@ test('#11353: a read goes to the node of the chain it names, and to no other', a
   assert.equal(await read(84532), '0x14a34');
 });
 
-test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, once per nonce, and is the wallet’s own', async () => {
-  const sentRaw = [];
-  const rpc = async (method, params) => {
-    if (method === 'eth_chainId') return '0x14a34';
-    if (method === 'eth_estimateGas') return '0xc350';
-    if (method === 'eth_gasPrice') return '0x3b9aca00';
-    if (method === 'eth_maxPriorityFeePerGas') return '0x1';
-    if (method === 'eth_sendRawTransaction') return (sentRaw.push(params[0]), `0x${'ab'.repeat(32)}`);
-    throw new Error(`unexpected ${method}`);
-  };
-  const provider = createTestWalletProvider({ origins: [ORIGIN], accounts, rpc });
+const viem = await import(
+  pathToFileURL(createRequire(new URL('../../services/svc-protocol/package.json', import.meta.url)).resolve('viem')).href
+);
+const FIELDS = {
+  type: 'eip1559',
+  chainId: 84532,
+  nonce: 0,
+  to: viem.getAddress(`0x${'d0'.repeat(20)}`),
+  value: 7n,
+  data: '0xa9059cbb',
+  gas: 60_000n,
+  maxFeePerGas: 2n * 10n ** 9n,
+  maxPriorityFeePerGas: 1n,
+};
+
+test('J-wallet-24 #4: a transaction is signed only after the passkey, is the wallet’s own to the last field, and is sent to nobody', async () => {
+  const asked = [];
+  const node = (id) => async (method) => (asked.push(method), id);
+  const nodes = { 11155111: node('0xaa36a7'), 421614: node('0x1') };
+  const provider = createTestWalletProvider({ origins: [ORIGIN], accounts, rpc: null, nodes: { ...nodes, 84532: node('0x14a34') } });
   const pk = passkey();
-  const wallet = provider.createWallet({ ownerRef: 'p', idempotencyKey: 'wallet:embedded:p', passkey: pk.wire }).body;
-  const transaction = { chainId: 84532, to: `0x${'d0'.repeat(20)}`, data: '0xa9059cbb', value: '0x0', nonce: 0 };
-  const send = async (payload, opts = {}) => {
-    const ch = provider.challenge({ walletId: wallet.walletId, action: 'sendtx', payload });
-    return provider.act('sendtx', {
-      walletId: wallet.walletId,
-      payload: opts.sentPayload ?? payload,
-      challenge: ch.body.challenge,
-      assertion: assertion(opts.pk ?? pk, ch.body.challenge),
+  const { walletId, address } = provider.createWallet({ ownerRef: 'p', idempotencyKey: 'wallet:embedded:p', passkey: pk.wire }).body;
+  const sign = (fields, opts = {}) => {
+    const payload = { unsigned: typeof fields === 'string' ? fields : viem.serializeTransaction(fields) };
+    const { challenge } = provider.challenge({ walletId, action: 'signtx', payload }).body;
+    return provider.act('signtx', {
+      walletId,
+      payload: opts.given ? { unsigned: viem.serializeTransaction(opts.given) } : payload,
+      challenge,
+      assertion: assertion(opts.pk ?? pk, challenge),
     });
   };
-  assert.equal((await send({ transaction }, { pk: passkey('cred-x') })).status, 403);
-  assert.equal((await send({ transaction }, { sentPayload: { transaction: { ...transaction, to: `0x${'ee'.repeat(20)}` } } })).status, 403);
-  assert.equal(sentRaw.length, 0);
-  const first = await send({ transaction });
-  assert.equal(first.status, 200);
-  assert.equal(first.body.again, false);
-  assert.equal(sentRaw.length, 1);
-  const req = createRequire(new URL('../../services/svc-protocol/package.json', import.meta.url));
-  const viem = await import(pathToFileURL(req.resolve('viem')).href);
-  const parsed = viem.parseTransaction(sentRaw[0]);
-  assert.equal(parsed.chainId, 84532);
-  assert.equal(parsed.nonce, 0);
-  assert.equal((await viem.recoverTransactionAddress({ serializedTransaction: sentRaw[0] })).toLowerCase(), wallet.address.toLowerCase());
-  const again = await send({ transaction });
-  assert.deepEqual([again.status, again.body.hash, again.body.again, sentRaw.length], [200, first.body.hash, true, 1]);
-  assert.equal((await send({ transaction: { ...transaction, chainId: 1, nonce: 1 } })).body.error, 'wrong_chain');
-  assert.equal(sentRaw.length, 1);
-});
-
-test('the same number on another network is another transaction, and only a repeat on its own network is the first one', async () => {
-  const sentTo = [];
-  const node = (chain, hash) => async (method) => {
-    if (method === 'eth_chainId') return chain;
-    if (method === 'eth_sendRawTransaction') return (sentTo.push(chain), hash);
-    return '0xc350';
-  };
-  const [here, there] = [`0x${'ab'.repeat(32)}`, `0x${'cd'.repeat(32)}`];
-  const nodes = { 11155111: node('0xaa36a7', there) };
-  const provider = createTestWalletProvider({ origins: [ORIGIN], accounts, rpc: node('0x14a34', here), nodes });
-  const pk = passkey();
-  const { walletId } = provider.createWallet({ ownerRef: 'p', idempotencyKey: 'wallet:embedded:p', passkey: pk.wire }).body;
-  const send = async (chainId) => {
-    const payload = { transaction: { chainId, to: `0x${'d0'.repeat(20)}`, data: '0x', value: '0x0', nonce: 0 } };
-    const { challenge } = provider.challenge({ walletId, action: 'sendtx', payload }).body;
-    return (await provider.act('sendtx', { walletId, payload, challenge, assertion: assertion(pk, challenge) })).body;
-  };
-  assert.deepEqual([(await send(11155111)).hash, (await send(84532)).hash], [there, here]);
-  const again = [await send(11155111), await send(84532)];
-  assert.deepEqual(
-    again.map((one) => [one.hash, one.again]),
-    [
-      [there, true],
-      [here, true],
-    ],
-  );
-  assert.deepEqual(sentTo, ['0xaa36a7', '0x14a34']);
-});
-
-// Catches: a page that says "nothing was sent" about what went out: after a lost answer, on another device, and after a restart.
-test('it says what it gave to a network, to nobody without the ticket, and a no is certain', async () => {
-  const state = { raw: null, sends: async () => `0x${'ab'.repeat(32)}`, gas: async () => '0xc350' };
-  let saves = 0;
-  const rpc = async (method, params) => {
-    if (method === 'eth_chainId') return '0x14a34';
-    if (method === 'eth_estimateGas') return state.gas();
-    if (method === 'eth_sendRawTransaction') return ((state.raw = saves), state.sends());
-    if (method === 'eth_getTransactionByHash') return { hash: params[0] };
-    return '0x1';
-  };
-  const made = (saved) =>
-    createTestWalletProvider({ origins: [ORIGIN], accounts, rpc, noPasskey: true, saved, onChange: () => void (saves += 1) });
-  let provider = made(null);
-  const { walletId } = provider.createWallet({ ownerRef: 'p', idempotencyKey: 'wallet:embedded:p' }).body;
-  const { ticket } = provider.ticketFor({ walletId, ownerRef: 'p' }).body;
-  const tx = (nonce, over = {}) => ({ chainId: 84532, to: `0x${'d0'.repeat(20)}`, data: '0x', value: '0x0', nonce, ...over });
-  const send = (transaction) => provider.act('sendtx', { walletId, payload: { transaction }, ticket });
-  const list = () => provider.handedIn({ walletId, chainId: 84532, ticket }).body.handed.map(({ nonce }) => nonce);
-
-  for (const asked of [{}, { walletId }, { walletId, chainId: 84532 }, { walletId, chainId: 84532, ticket: `${ticket}0` }])
-    assert.ok(provider.handedIn(asked).status >= 400);
-  assert.deepEqual(list(), []);
-
-  state.gas = async () => Promise.reject(new Error('insufficient funds'));
-  assert.equal((await send(tx(0))).status, 422);
-  assert.deepEqual(list(), [], 'nothing was signed');
-  state.gas = async () => '0xc350';
-
-  // The network took it, and its answer is lost.
-  const before = saves;
-  state.sends = async () => Promise.reject(new Error('timeout'));
-  assert.equal((await send(tx(0))).status, 502, 'never a no, because it may be out');
-  assert.ok(state.raw > before, 'it is written down before the network gets it');
-  assert.deepEqual(list(), [0]);
-  assert.ok(
-    !JSON.stringify(provider.handedIn({ walletId, chainId: 84532, ticket }).body).includes('raw'),
-    'the signed one itself is not told',
-  );
-  provider = made(JSON.parse(JSON.stringify(provider.snapshot())));
-  assert.deepEqual(list(), [0], 'after a restart too');
-  assert.equal((await send(tx(0, { value: '0x1' }))).status, 502, 'another one waits as long as nobody can say');
-  state.sends = async () => Promise.reject(new NodeSaidNo('already known'));
-  assert.deepEqual((await send(tx(0, { value: '0x1' }))).body.error, 'number_used', 'another one is not called sent with its hash');
-  assert.equal((await send(tx(0))).body.again, true);
-
-  let answer;
-  state.sends = () => new Promise((resolve) => (answer = resolve));
-  const [first, second] = [send(tx(1)), send(tx(1))];
-  assert.equal((await second).status, 503, 'the same one while it is on its way');
-  while (!answer) await new Promise((resolve) => setImmediate(resolve));
-  answer(`0x${'cd'.repeat(32)}`);
-  assert.equal((await first).status, 200);
-  assert.deepEqual([(await send(tx(1))).body.again, list()], [true, [1, 0]]);
-
-  state.sends = async () => `0x${'ef'.repeat(32)}`;
-  for (let n = 2; n < 25; n += 1) await send(tx(n));
-  assert.equal(list().length, 20);
-});
-
-// Catches: a tester's wallet that can't send any more, because the first one under a number was signed and never got to the network.
-test('one that never got there gives its number back, one that did keeps it, and the very same one goes in again', async () => {
-  const pool = new Map();
-  let is = 'silent';
-  let used = 0;
-  let reads = true;
-  const raws = [];
-  const rpc = async (method, [given]) => {
-    if (method === 'eth_chainId') return '0x14a34';
-    if (method === 'eth_getTransactionByHash') return reads ? (pool.get(given) ?? null) : Promise.reject(new Error('timeout'));
-    if (method === 'eth_blockNumber') return '0x9';
-    if (method === 'eth_getTransactionCount') return given === undefined ? '0x0' : `0x${used}`;
-    if (method !== 'eth_sendRawTransaction') return '0xc350';
-    raws.push(given);
-    if (is === 'silent') throw new Error('timeout');
-    if (is !== 'takes') throw new NodeSaidNo(is);
-    const hash = `0x${String(raws.length).padStart(64, '0')}`;
-    pool.set(hash, { hash });
-    return hash;
-  };
-  const provider = createTestWalletProvider({ origins: [ORIGIN], accounts, rpc, noPasskey: true });
-  const { walletId } = provider.createWallet({ ownerRef: 'p', idempotencyKey: 'wallet:embedded:p' }).body;
-  const { ticket } = provider.ticketFor({ walletId, ownerRef: 'p' }).body;
-  const send = async (value, nonce = 0) => {
-    const transaction = { chainId: 84532, to: `0x${'d0'.repeat(20)}`, data: '0x', value, nonce };
-    return (await provider.act('sendtx', { walletId, payload: { transaction }, ticket })).status;
-  };
-  const list = () => provider.handedIn({ walletId, chainId: 84532, ticket }).body.handed.map(({ value }) => value);
-
-  assert.deepEqual([await send('0x1'), await send('0x1'), await send('0x2')], [502, 502, 502]);
-  assert.equal(new Set(raws).size, 1, 'nothing else was signed while nobody can say');
-  is = 'nonce too low';
-  assert.deepEqual([await send('0x1'), await send('0x2'), list()], [502, 423, ['0x1']]);
-  is = 'insufficient funds';
-  assert.deepEqual([await send('0x2'), list(), new Set(raws).size], [502, [], 2], 'the first was turned down, and then the second');
-  is = 'takes';
-  assert.deepEqual([await send('0x2'), await send('0x1'), await send('0x2'), list()], [200, 423, 200, ['0x2']]);
-
-  // A network that lost it gets the very same one once more. One that only doesn't answer doesn't.
-  const given = raws.length;
-  reads = false;
-  assert.deepEqual([await send('0x2'), raws.length], [200, given]);
-  reads = true;
-  pool.clear();
-  assert.deepEqual([await send('0x2'), raws.length, new Set(raws.slice(-2)).size], [200, given + 1, 1]);
-
-  // It lost several: with the first one the others come back as well.
-  assert.deepEqual([await send('0x3', 1), await send('0x4', 2)], [200, 200]);
-  pool.clear();
-  assert.deepEqual([await send('0x5'), pool.size], [423, 3]);
-
-  // Another one took its number. That is final only below the newest blocks, and then it is out of the list.
-  pool.clear();
-  is = 'nonce too low';
-  assert.deepEqual([await send('0x2'), list()], [502, ['0x4', '0x3', '0x2']]);
-  used = 1;
-  assert.deepEqual([await send('0x2'), list()], [409, ['0x4', '0x3']]);
-});
-
-// Catches: a payment that arrives after another tab was told that nothing was sent.
-test('one that was closed doesn’t go when it arrives late, and a later press for it does', async () => {
-  const given = [];
-  let wait = null;
-  const rpc = async (method, params) => {
-    if (method === 'eth_chainId') return '0x14a34';
-    if (method === 'eth_estimateGas') await wait;
-    if (method !== 'eth_sendRawTransaction') return '0x1';
-    given.push(params[0]);
-    return `0x${'ab'.repeat(32)}`;
-  };
-  const made = (saved) => createTestWalletProvider({ origins: [ORIGIN], accounts, rpc, noPasskey: true, saved });
-  let provider = made(null);
-  const { walletId } = provider.createWallet({ ownerRef: 'p', idempotencyKey: 'wallet:embedded:p' }).body;
-  const { ticket } = provider.ticketFor({ walletId, ownerRef: 'p' }).body;
-  const what = { to: `0x${'d0'.repeat(20)}`, data: '0x', value: '0x1' };
-  const send = (nonce, closed, over = {}) => {
-    const transaction = { chainId: 84532, nonce, ...what, ...over };
-    return provider.act('sendtx', { walletId, payload: { transaction }, ticket, closed });
-  };
-  const close = (nonce, transaction, over = {}) => provider.close({ walletId, chainId: 84532, ticket, nonce, transaction, ...over });
-
-  for (const over of [{ ticket: undefined }, { ticket: `${ticket}0` }, { walletId: 'w' }, { nonce: -1 }, { transaction: { value: 'x' } }])
-    assert.ok(close(0, what, over).status >= 400);
-  assert.deepEqual(close(0, { ...what, to: what.to.toUpperCase().replace('X', 'x'), value: '0x01' }).body, {
-    walletId,
-    closed: 1,
-    handed: [],
-  });
-  provider = made(JSON.parse(JSON.stringify(provider.snapshot())));
-  assert.deepEqual([(await send(0, 0)).body.error, (await send(0, undefined)).body.error, given.length], ['closed', 'closed', 0]);
-  assert.equal((await send(0, 0, { value: '0x2' })).status, 200, 'another one under that number');
-  assert.equal(close(1, null).body.closed, 2);
-  assert.equal((await send(1, 1)).body.error, 'closed', 'everything with that number');
-  assert.equal((await send(1, 2)).status, 200, 'pressed after that');
-  assert.deepEqual([close(1, what).body.closed, close(1, what).body.handed.length], [2, 2], 'what went is not closed');
-
-  // While it is under way nobody can say either.
-  let go;
-  wait = new Promise((resolve) => (go = resolve));
-  const sent = send(2, 2);
-  assert.equal(close(2, what).status, 503);
-  go();
-  assert.equal((await sent).status, 200);
+  assert.equal((await sign(FIELDS, { pk: passkey('cred-x') })).status, 403);
+  assert.equal((await sign(FIELDS, { given: { ...FIELDS, value: 8n } })).status, 403);
+  for (const fields of [FIELDS, { ...FIELDS, value: 0n, nonce: 5, data: '0x', chainId: 11155111 }]) {
+    const { status, body } = await sign(fields);
+    assert.deepEqual([status, body.address], [200, address]);
+    const { r, s, yParity } = viem.parseTransaction(body.signed);
+    assert.equal(body.signed, viem.serializeTransaction(fields, { r, s, yParity }));
+    assert.equal(await viem.recoverTransactionAddress({ serializedTransaction: body.signed }), address);
+  }
+  const signed = (await sign(FIELDS)).body.signed;
+  for (const [what, fields, status] of [
+    ['a network without a node', { ...FIELDS, chainId: 1 }, 503],
+    ['a node that is on another network', { ...FIELDS, chainId: 421614 }, 400],
+    ['nothing that can be read', '0x02c0', 400],
+    ['one that is signed already', signed, 400],
+    ['one that makes a contract', { ...FIELDS, to: undefined }, 400],
+  ]) {
+    const answer = await sign(fields);
+    assert.deepEqual([answer.status, answer.body.signed], [status, undefined], what);
+  }
+  assert.deepEqual([...new Set(asked)], ['eth_chainId'], 'no node gets anything');
 });
 
 const transfer = (net) => ({ message: { hyperliquidChain: net } });

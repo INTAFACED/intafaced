@@ -47,6 +47,7 @@ const onChain: NodeRead = (...asked) => createEmbeddedWalletApi(api.read()).read
 const outward: WalletDoor = {
   maySign: (...asked) => createEmbeddedWalletApi(api.read()).door.maySign(...asked),
   handedIn: (...asked) => createEmbeddedWalletApi(api.read()).door.handedIn(...asked),
+  open: (...asked) => createEmbeddedWalletApi(api.read()).door.open(...asked),
   close: (...asked) => createEmbeddedWalletApi(api.read()).door.close(...asked),
   handIn: (...asked) => createEmbeddedWalletApi(api.read()).door.handIn(...asked),
 };

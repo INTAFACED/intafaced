@@ -32,7 +32,7 @@ import { PostgresEmbeddedWalletStore, postgresSecondWallets } from './embedded-w
 import { PostgresPaidSignatureStore } from './embedded-wallet/paid-signatures.pg.js';
 import { PostgresTestGiftStore } from './test-gift/gift.pg.js';
 import { registerTestGiftDoor } from './test-gift/door.js';
-import { PostgresHandedInStore } from './embedded-wallet/handed-in.js';
+import { PostgresSendStore } from './embedded-wallet/sends.js';
 import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
 import { relayCapFromSetting } from './pq-account/relay-cap.js';
 import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
@@ -249,7 +249,7 @@ export const appRouter = createProtocolRouter({
     paidCeiling: () => paidSignatureCeiling,
     paidLog: writeLine,
     nodes: () => walletNodes,
-    handedIn: new PostgresHandedInStore(db.sql),
+    sends: new PostgresSendStore(db.sql),
     keeperOn: (chainId) => keepers.get(chainId) ?? null,
     isOwnKey: async (userId, chainId, key) =>
       (await followStore.of(userId)).some((one) => one.chainId === chainId && one.keys.some((shown) => isAddressEqual(shown, key))),
