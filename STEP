@@ -1,5 +1,7 @@
-const h = page.getByRole('button', { name: /Hold to withdraw/ }).first(); const r = await h.boundingBox();
-await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(20000);
-let body = await page.locator('body').innerText(); print(body.slice(body.indexOf('Everything you have'), body.indexOf('What trading costs')).slice(0,1500));
-await t.go('/money'); await page.waitForTimeout(3000); body = await page.locator('body').innerText(); print(body.slice(body.indexOf('Your wallet\nOnly'), body.indexOf('What moved')+300));
+await t.go('/money');
+await page.getByRole('button', { name: 'Buy' }).first().click(); await page.waitForTimeout(6000);
+const b = page.getByRole('button', { name: 'From my wallet' }).first();
+print('from wallet buttons', await page.getByRole('button', { name: 'From my wallet' }).count());
+if (await b.count()) { await b.click(); await page.waitForTimeout(8000); }
+let body = await page.locator('body').innerText(); const i = body.indexOf('From my wallet'); print(body.slice(Math.max(0,i-200), i+1500));
+await t.snap('wallet-buy');
