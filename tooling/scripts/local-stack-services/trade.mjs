@@ -136,6 +136,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
           TRADE_STRATEGY_RUNS: process.env.LOCAL_STACK_STRATEGY_RUNS === 'on' ? 'on' : '',
           TRADE_STRATEGY_MAX_ORDER_NOTIONAL: testValue('TRADE_STRATEGY_MAX_ORDER_NOTIONAL'),
           TRADE_LAB_URL: edgeRooms().LAB_URL ?? '',
+          // Copying a trader by itself: off, also on the beta, until whoever starts this stack asks for it beside the strategies.
+          TRADE_FOLLOW_URL: process.env.LOCAL_STACK_FOLLOW_RUNS === 'on' ? (edgeRooms().FOLLOW_URL ?? '') : '',
           TRADE_ONCHAIN_DESK_URL: edgeRooms().ONCHAIN_DESK_URL ?? '',
           TRADE_PERSONAL_PAY_URL: edgeRooms().PERSONAL_PAY_URL ?? '',
           TRADE_USER_VENUE_ORDERS_PAGE_MAX:

@@ -1,9 +1,9 @@
 /** The same contract while its file is still on the way: it comes with the first thing somebody reads or presses there. */
 import type { AlonePart } from '../../plug/alone';
-import type { Later } from '../later';
+import { UNSENT, type Later } from '../later';
 import { perKey } from '../store';
 
-const LOST = 'A part of the app didn’t load, so nothing was sent. Reload the page and try again.';
+const LOST = UNSENT.words;
 
 export function aloneLater(part: Later<AlonePart>): AlonePart {
   const here = async (): Promise<AlonePart | null> => part.here() ?? (await part.get().catch(() => null));

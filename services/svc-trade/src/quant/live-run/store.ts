@@ -14,7 +14,9 @@ export type LiveRunEndReason =
   | 'person_daily_loss'
   | 'strategy_failed'
   | 'day_unread'
-  | 'service_away';
+  | 'service_away'
+  | 'trader_over'
+  | 'trader_unread';
 
 export type LiveRunPermission = 'signing' | 'active' | 'revoked';
 

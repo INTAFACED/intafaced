@@ -446,6 +446,22 @@
   & .fo-list.fo-list > div {
     padding: 0;
   }
+  & :is(p, dl) + h3 {
+    margin-top: 16px;
+  }
+  & .fo-did {
+    margin: 0;
+    & > div + div {
+      margin-top: 8px;
+    }
+    & dt {
+      color: var(--w2);
+    }
+    & dd {
+      margin: 0;
+      color: var(--w1);
+    }
+  }
   & footer {
     display: flex;
     flex-wrap: wrap;
@@ -919,6 +935,16 @@
   }
   & .on dt {
     color: var(--w1);
+  }
+}
+/* Whole sentences: a reason that is cut off explains nothing. */
+:is(.glass, .ph) .fo-list.fo-why > div {
+  align-items: baseline;
+  padding-block: 4px;
+  line-height: 1.4;
+  white-space: normal;
+  & dd {
+    white-space: nowrap;
   }
 }
 :is(.glass, .ph) .fo-lines {

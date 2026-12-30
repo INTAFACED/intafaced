@@ -84,6 +84,12 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
         <Ask follow={f} phone />
         <NoAddress follow={f} picks />
       </Pane>
+      {/* What trades for them now comes before the days that are over. */}
+      {c?.view === 'copy' && c.copy ? (
+        <Part name={c.isOn ? 'You follow them' : 'You followed them'}>
+          <Runs key={c.copy.id} copying={c} copy={c.copy} />
+        </Part>
+      ) : null}
       <Pane className="fo-hero">
         {now ? <Whose follow={f} look={now} /> : null}
         {!now || f.begins ? (
@@ -101,9 +107,9 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
         ) : null}
         {now && !f.begins ? <Acts key={now.id} follow={f} look={now} /> : null}
       </Pane>
-      {c?.view ? (
-        <Part name={c.view === 'copy' ? 'You follow them' : COPY_TITLE}>
-          {c.view === 'copy' && c.copy ? <Runs key={c.copy.id} copying={c} copy={c.copy} /> : <Begin key={c.look.id} copying={c} />}
+      {c?.view === 'form' ? (
+        <Part name={COPY_TITLE}>
+          <Begin key={c.look.id} copying={c} />
         </Part>
       ) : null}
       {now && s?.is === 'reading' && !f.begins ? (
@@ -153,7 +159,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
           <Lines of={a.assumed} />
         </Part>
       ) : null}
-      <Quiet follows={part.copies !== undefined} />
+      <Quiet copies={part.copies} />
     </main>
   );
 }

@@ -3,10 +3,11 @@ import type { ApiResult } from '../../../shared/api';
 
 export type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
+export const GONE = 'It isn’t there any more.';
 const SAID: Readonly<Record<string, string>> = {
   'quant.signal_runs_off': 'Ideas can’t trade by themselves here yet. Nothing was started.',
   'quant.live_disabled': 'Ideas can’t trade by themselves here yet. Nothing was started.',
-  'quant.run_not_found': 'It isn’t there any more.',
+  'quant.run_not_found': GONE,
   'quant.live_run_reused': 'This was begun with other numbers already. Nothing more was started. Begin it again from its test.',
   'quant.live_request_invalid': 'One of these numbers can’t be used. Nothing was started. Look at them once more.',
   'quant.signal_order_bound': 'One trade can’t be that large here. Nothing was started.',
@@ -21,7 +22,9 @@ const SAID: Readonly<Record<string, string>> = {
   'quant.test_unfinished': 'That test has no answer yet. Nothing was started.',
   'quant.test_unread': 'The test can’t be looked at right now, so nothing was started. Try again in a moment.',
   'quant.strategy_unavailable': 'The exchange couldn’t be asked right now. Try again in a moment.',
-  'quant.run_not_signing': 'This start is over for good, and it traded nothing. Start it again from its test.',
+  'quant.run_not_signing': 'This start is over for good, and it traded nothing. Start it again.',
+  'quant.follow_not_theirs': 'It is over, or it was never written down here. Nothing was started. Press again to begin a new one.',
+  'quant.follow_unread': 'What you said yes to can’t be looked at right now, so nothing was started. Try again in a moment.',
   'trade.venue_unavailable': 'The exchange couldn’t be asked right now. Try again in a moment.',
 };
 /** With one of these the service says that no idea trades by itself here at all. */
@@ -31,7 +34,7 @@ export const SILENT = 'No answer came. Press again: it goes on where it was, and
  * After one of these the number of a start never works again: the next one needs a new number. `quant.strategy_refused` isn't one of them. It also stands
  * for what can lift, such as a frozen account, and its money can lie in the start's account by then: a new number would move that a second time.
  */
-export const OVER: ReadonlySet<string> = new Set(['quant.run_not_signing', 'quant.live_run_reused']);
+export const OVER: ReadonlySet<string> = new Set(['quant.run_not_signing', 'quant.live_run_reused', 'quant.follow_not_theirs']);
 export const OTHER = 'Another account or wallet is open now. Nothing more was signed.';
 export const AWAY = 'This can’t be read right now, so nobody can say that nothing trades.';
 

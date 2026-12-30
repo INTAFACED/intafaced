@@ -154,8 +154,8 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`
       ).length > 0;
     const slow = [first, second].map((store) => {
-      const look = store.ofTest.bind(store);
-      return vi.spyOn(store, 'ofTest').mockImplementation(async (...asked) => {
+      const look = store.ofSame.bind(store);
+      return vi.spyOn(store, 'ofSame').mockImplementation(async (...asked) => {
         const stands = await look(...asked);
         looks += 1;
         while (looks < 2 && !(await waits()));

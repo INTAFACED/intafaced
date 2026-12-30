@@ -124,34 +124,3 @@ export function allDay(
         : [...kept, `You named no time on ${[...days].join(' and ')}, so the whole day counts, from 00:00 to 24:00 UTC.`],
   };
 }
-
-const WHO = '(?:(?:the|its|price|it|rsi|macd|volume|coin_\\w+) )+';
-const DOES =
-  '(?:was|were|has|had|is|falls|fell|drops|dropped|dips|dipped|rises|rose|goes|went|gets|got|crosses|crossed|closes|closed|touches|touched|hits|hit|loses|lost|gains|gained|jumps|jumped|pumps|pumped|dumps|dumped|breaks|broke)';
-/** One thing comes first and another one later: "the first green candle after it falls 5%", "was below 30 and now", "falls 5% and then closes green". */
-const ONE_AFTER_ANOTHER: readonly RegExp[] = [
-  new RegExp(
-    `\\b(?:buy|long|short|enter|entry|get in|go in)\\b[^.,;|]*? (?:when|on|at|if|once|first|next) [^.,;|]{3,}? (after ${WHO}${DOES}) `,
-  ),
-  new RegExp(
-    `\\b(first|next) (?:green|red|close|candle|hour|day|bar|higher|lower)[^.,;|]{0,30}? (?:after|following|since) (?!\\d+ (?:green|red|straight)|(?:an? )?(?:\\w+ )?(?:sweep|wick|touch|poke|tap|test|retest)\\b)`,
-  ),
-  new RegExp(`\\b(?:was|were|had been) [^.;|]{2,40}?(?: ,)? (?:and|but) (now|this time)\\b`),
-  new RegExp(`\\b(?:when|if|once) [^.;|]*?(?: ,)? (?:and )?(then ${WHO}?${DOES}) `),
-  new RegExp(`\\b(then (?:i |we )?wait (?:for|until|till)) `),
-];
-/** Whether a rule looks at something else than a price as it was some candles before. */
-const looksBack = (e: Expr): boolean =>
-  ('of' in e && !('price' in e.of) && !('fn' in e.of && !e.of.fn.startsWith('cross'))) ||
-  ('op' in e && (looksBack(e.a) || looksBack(e.b))) ||
-  ('not' in e && looksBack(e.not));
-/** What was said to come first and later, where the rules want both at the same close. */
-export function atOnceAndNotAfter(s: string, rules: Rules): string | null {
-  const entries = [rules.enterLong, rules.enterShort].flatMap((e) => (e === undefined ? [] : [e]));
-  if (entries.some(looksBack) || !entries.some((e) => parts(e).length > 1 || /then/.test(s))) return null;
-  for (const one of ONE_AFTER_ANOTHER) {
-    const [, said] = one.exec(s) ?? [];
-    if (said !== undefined) return said;
-  }
-  return null;
-}

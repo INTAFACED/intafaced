@@ -1,8 +1,7 @@
 /**
  * Lets a tested idea trade by itself, watches it, and stops everything that trades for somebody without them. Only a press starts or stops anything.
  *
- * A start is several signatures. Its number is made with its form and kept in this browser before the first call, and our service answers the same call
- * again with what stands. So a lost answer, a wallet that said no or a reload never leave a second one behind: the same press goes on.
+ * What a start signs, one after the other, stands in signing.ts.
  */
 import {
   STRATEGY_RUNS_BRING_BACK,
@@ -13,23 +12,21 @@ import {
   STRATEGY_RUNS_START,
   STRATEGY_RUNS_STOP,
   STRATEGY_RUNS_STOP_ALL,
-  type strategyRunSignedSchema,
 } from '@intafaced/contracts/trade-strategy-runs-procedures';
-import type { z } from 'zod';
 import { sleep } from '@intafaced/contracts/sleep';
 import { ACTING_READ, type ActingView } from '@intafaced/onchain-desk-contract';
+import type { z } from 'zod';
 import type { SignRequest, SignResult } from '../../../features/protocol/plain';
-import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Dec, Known, Refused } from '../../plug';
 import type { AloneAnswer, AloneAsk, AlonePart, AloneStarted, AloneStep } from '../../plug/alone';
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
-import { wrongWith, type Allowed } from './may-sign';
-import { AWAY, isLost, isSaid, OFF_HERE, OTHER, OVER, SILENT, wordsAtStart, wordsOf, type Failure } from './said';
-import { moneyOf, nowOf, resultOf, runOf } from './shape';
+import { AWAY, isLost, isSaid, OFF_HERE, OTHER, SILENT, wordsAtStart, wordsOf, type Failure } from './said';
+import type { Allowed } from './may-sign';
+import { ideaOf, moneyOf, nowOf, resultOf } from './shape';
+import { AGAIN_MS, createSigning, inOneTab, MOST_ROUNDS, no, type Signature } from './signing';
 
-type Signature = z.input<typeof strategyRunSignedSchema>;
 /** The exchange behind the app, as it says itself. */
 export interface Venue {
   readonly id: string;
@@ -65,7 +62,6 @@ export interface AloneDeps {
   readonly endWallet: (elsewhere: boolean) => Promise<{ readonly ok: true } | Refused>;
   readonly wait?: (ms: number) => Promise<void>;
 }
-type Typed = NonNullable<z.output<(typeof STRATEGY_RUNS_START)['output']>['sign']>['typedData'];
 type Listed = z.output<(typeof STRATEGY_RUNS_LIST)['output']>['runs'][number];
 
 const LOOK_MS = 10_000;
@@ -76,12 +72,8 @@ const RUNS_MS = 4_000;
 const RESULT_MS = RUNS_MS;
 /** A line beside a total, on pages that are open all day. A press here asks at once. */
 const MONEY_MS = 60_000;
-/** Between a signature and the next one the exchange has to answer. */
-const AGAIN_MS = [600, 1_500, 3_000] as const;
 /** So long our service gets to settle what an idea sent before it was stopped. */
 const SETTLES_MS = [600, 1_500, 3_000, 5_000] as const;
-/** Four signatures, and a lost answer after each of them. */
-const MOST_ROUNDS = 16;
 /** In a thin market one order can close a part only. So often the wallet is asked in one press. */
 const MOST_CLOSES = 3;
 const PACE = 6;
@@ -171,199 +163,95 @@ export function createAlone(deps: AloneDeps): AlonePart {
       refresh();
     });
 
-  const no = (words: string, begun = false): AloneStarted => ({ is: 'no', words, begun });
   /** One of this idea stands that they didn't see here. */
-  const stands = (state: Listed['state']): AloneStarted =>
-    no(
-      `This idea ${state === 'running' ? 'trades by itself already' : 'was begun already and waits for your wallet'}: you started it in another tab or on another device. Nothing more was started.`,
-    );
-  /** One signature, after everything in it was held against what the person read. */
-  async function signed(
-    typed: Typed,
-    allowed: Allowed,
-    by: { owner: string; venue: Venue; /** What that leaves as it is. */ so: string },
-  ): Promise<{ signature: string } | { words: string }> {
-    const wrong = wrongWith(typed as Parameters<typeof wrongWith>[0], allowed, { owner: by.owner, venue: by.venue.id });
-    if (wrong) return { words: wrong };
-    const a = await deps.sign(
-      { kind: 'typedData', typedData: walletTypedData(typed as Parameters<typeof walletTypedData>[0]) },
-      by.venue.chainId,
-    );
-    if (a.status === 'signed') return { signature: a.signature };
-    if (a.status === 'rejected') return { words: `You turned it down in your wallet, so ${by.so}.` };
-    return { words: a.status === 'failed' ? a.message : `Your wallet didn’t sign it, so ${by.so}.` };
-  }
-
-  /**
-   * What a wallet signed here, by wallet and exact message. Whatever the answer to it was, the same message is never put before the wallet a second time:
-   * the service asks for it again as long as it hasn't done its work, and then gets this one. Another person starts with none.
-   */
-  let signatures: { readonly user: string; readonly by: Map<string, Signature> } | null = null;
-  const signedBy = (user: string): Map<string, Signature> => {
-    if (signatures?.user !== user) signatures = { user, by: new Map() };
-    return signatures.by;
-  };
-  const messageOf = (owner: string, sign: { readonly actionKey: string; readonly digest: string }): string =>
-    [owner, sign.actionKey, sign.digest].join(' ');
-  async function begin(ask: AloneAsk, tell: (now: AloneStep) => void): Promise<AloneStarted> {
-    const [user, owner, venue] = [userId.read(), address.read(), deps.venue()];
-    // Something of it can stand from an earlier press, its money too. It goes on under the same number until our service says that it is over.
-    let begun = asks().some((one) => one.id === ask.id);
-    if (user === null) return no('Sign in first.', begun);
-    if (owner === null) return no('Open your wallet first.', begun);
-    if (venue === null) return no('The exchange couldn’t be asked right now. Try again in a moment.', begun);
-    const changed = (): boolean => userId.read() !== user || address.read() !== owner;
+  const standsWords = (state: Listed['state']): string =>
+    `This idea ${state === 'running' ? 'trades by itself already' : 'was begun already and waits for your wallet'}: you started it in another tab or on another device. Nothing more was started.`;
+  /** That they want another one beside those that stand was said with the first press, and it goes for the whole start. */
+  const besideOf = (ask: AloneAsk): readonly string[] => ask.beside ?? asks().find((one) => one.id === ask.id)?.beside ?? [];
+  /** Null: nothing else of this test stands, here or on another device, and this one is written down. */
+  async function isOnlyOne(ask: AloneAsk, changed: () => boolean): Promise<AloneStarted | null> {
+    const isBegun = asks().some((one) => one.id === ask.id);
     // Another tab may have begun one for this test since this form was opened. Its number stays the only one, or its money would have no way on.
     deps.asks.look();
     const other = asks().find((one) => one.test === ask.test && one.id !== ask.id);
-    // That they want another one beside those that stand was said with the first press, and it goes for the whole start.
-    const beside = ask.beside ?? asks().find((one) => one.id === ask.id)?.beside ?? [],
+    const beside = besideOf(ask),
       whole: AloneAsk = beside.length > 0 ? { ...ask, beside } : ask;
     if (!other) keep(whole);
-    if (!begun) {
-      // One that finished in another tab, or was begun on another device, is asked for now. The list on this page can be older than that.
-      const listed = await api().call(STRATEGY_RUNS_LIST, {});
-      if (changed()) return no(OTHER);
-      if (!listed.ok)
-        return no(isSaid(listed) ? wordsOf(listed) : 'Nobody can say right now whether this idea trades already, so nothing was started.');
-      if (other) {
-        const state = listed.data.runs.find((one) => one.runId === other.id)?.state ?? 'waiting';
-        if (state === 'waiting')
-          return no(
-            'You began this in another tab already, so nothing more was started. It stands here now with the amounts from there. Go on with that one.',
-            true,
-          );
-        // Another device finished that one, and this browser never heard of it.
-        keep(whole);
-      }
-      const first = listed.data.runs.find(
-        (one) => one.testId === ask.test && one.state !== 'over' && one.runId !== ask.id && !beside.includes(one.runId),
-      );
-      if (first) return stands(first.state);
+    if (isBegun) return null;
+    // One that finished in another tab, or was begun on another device, is asked for now. The list on this page can be older than that.
+    const stands = await api().call(STRATEGY_RUNS_LIST, {});
+    if (changed()) return no(OTHER);
+    if (!stands.ok)
+      return no(isSaid(stands) ? wordsOf(stands) : 'Nobody can say right now whether this idea trades already, so nothing was started.');
+    if (other) {
+      const state = stands.data.runs.find((one) => one.runId === other.id)?.state ?? 'waiting';
+      if (state === 'waiting')
+        return no(
+          'You began this in another tab already, so nothing more was started. It stands here now with the amounts from there. Go on with that one.',
+          true,
+        );
+      // Another device finished that one, and this browser never heard of it.
+      keep(whole);
     }
-    const call = (with_: Signature | null) =>
-      api().call(STRATEGY_RUNS_START, {
-        runId: ask.id,
-        owner,
-        name: ask.name,
-        symbol: `${ask.coin}-PERP`,
-        intervalMs: ask.candleMs,
+    const first = stands.data.runs.find(
+      (one) => one.testId === ask.test && one.state !== 'over' && one.runId !== ask.id && !beside.includes(one.runId),
+    );
+    return first ? no(standsWords(first.state)) : null;
+  }
+
+  const signing = createSigning({ userId, address, venue: deps.venue, sign: deps.sign, wait });
+  async function begin(ask: AloneAsk, tell: (now: AloneStep) => void): Promise<AloneStarted> {
+    return signing.start(
+      {
+        // Something of it can stand from an earlier press, its money too. It goes on under the same number until our service says that it is over.
+        begun: asks().some((one) => one.id === ask.id),
+        id: ask.id,
         money: ask.money,
-        orderValue: ask.each,
-        stopPercent: ask.stop,
-        source: 'strategy',
-        testId: ask.test,
-        beside: [...beside],
-        named: ask.named.map((one) => (one === 'candle' ? 'interval' : 'size')),
-        yes:
-          (ask.accepts ?? null) === null && !ask.bigger
-            ? null
-            : { testId: ask.test, verdict: ask.accepts, size: ask.bigger ? { money: ask.money, orderValue: ask.each } : null },
-        limits: {
-          maxOrder: ask.each,
-          maxOpen: ask.limits.open,
-          maxLeverage: ask.limits.times,
-          dailyLoss: ask.limits.day,
-          totalLoss: ask.limits.total,
-          ordersPerMinute: PACE,
-          markets: [`${ask.coin}-PERP`],
-        },
-        signed: with_,
-      });
-    const done = signedBy(user);
-    let signature: Signature | null = null,
-      misses = 0;
-    for (let round = 0; round < MOST_ROUNDS; round += 1) {
-      const answer: Awaited<ReturnType<typeof call>> = await call(signature);
-      if (changed()) return no(OTHER, begun);
-      if (!answer.ok) {
-        // The same call with the same signature is the question "did that work?".
-        if (isLost(answer)) {
-          const ms = AGAIN_MS[misses++];
-          if (ms === undefined)
-            return signature === null && isSaid(answer) ? no(wordsOf(answer), begun) : { is: 'unanswered', words: SILENT };
-          await wait(ms);
-          if (changed()) return no(OTHER, begun);
-          continue;
-        }
-        if (OVER.has(answer.code ?? '')) {
-          drop(ask.id);
-          return no(wordsOf(answer));
-        }
-        return no(wordsAtStart(answer, begun), begun);
-      }
-      const { run, sign, test } = answer.data;
-      // Pressed on two devices at once: our service stored the other one, so this start stands nowhere and moved no money.
-      if (run && run.runId !== ask.id) {
-        drop(ask.id);
-        return stands(run.state);
-      }
-      begun ||= run !== null || (sign !== null && sign.step !== 'open_account');
-      if (test?.needsYes) return { is: 'asks', verdict: test.verdict, says: test.says, big: test.isSizeFar, begun };
-      if (run?.state === 'over') {
-        drop(ask.id);
-        return no(run.ended ? `It is over already. ${run.ended.words}` : 'It is over already. Begin it again from its test.');
-      }
-      if (!sign) {
-        if (run?.state === 'running') {
-          drop(ask.id);
-          return { is: 'trades', id: ask.id };
-        }
-        // Everything is signed, and the exchange hasn't said yes yet.
-        await wait(AGAIN_MS[1]);
-        if (changed()) return no(OTHER, begun);
-        signature = null;
-        continue;
-      }
-      const before = done.get(messageOf(owner, sign));
-      if (before) {
-        // It hasn't done its work yet. Right after it was brought, that takes a moment.
-        if (signature === before) {
-          const ms = AGAIN_MS[misses++];
-          if (ms === undefined) return { is: 'unanswered', words: SILENT };
-          await wait(ms);
-          if (changed()) return no(OTHER, begun);
-        }
-        signature = before;
-        continue;
-      }
-      misses = 0;
-      const account = run?.account ?? '';
-      const allowed: Allowed | null =
-        sign.step === 'open_account'
-          ? { step: 'open_account' }
-          : sign.step === 'app_fee'
-            ? venue.fee && { step: 'app_fee', account, builder: venue.fee.to, mostBps: venue.fee.mostBps }
-            : sign.step === 'move_money'
-              ? { step: 'move_money', account, most: ask.money }
-              : { step: 'let_it_trade', account };
-      if (!allowed) return no('What your wallet would sign isn’t what you were shown. Nothing was signed.', begun);
-      tell(sign.step);
-      const by = await signed(sign.typedData, allowed, { owner, venue, so: 'it doesn’t trade' });
-      if ('words' in by) return no(by.words, begun);
-      if (changed()) return no(OTHER, begun);
-      begun = true;
-      signature = { actionKey: sign.actionKey, signature: { digest: sign.digest, signature: by.signature, signedBy: owner } };
-      done.set(messageOf(owner, sign), signature);
-    }
-    return { is: 'unanswered', words: SILENT };
+        again: 'Begin it again from its test.',
+        first: (changed) => isOnlyOne(ask, changed),
+        drop: () => drop(ask.id),
+        stands: standsWords,
+        call: (owner, signed) =>
+          api().call(STRATEGY_RUNS_START, {
+            runId: ask.id,
+            owner,
+            name: ask.name,
+            symbol: `${ask.coin}-PERP`,
+            intervalMs: ask.candleMs,
+            money: ask.money,
+            orderValue: ask.each,
+            stopPercent: ask.stop,
+            source: 'strategy',
+            testId: ask.test,
+            beside: [...besideOf(ask)],
+            named: ask.named.map((one) => (one === 'candle' ? 'interval' : 'size')),
+            yes:
+              (ask.accepts ?? null) === null && !ask.bigger
+                ? null
+                : { testId: ask.test, verdict: ask.accepts, size: ask.bigger ? { money: ask.money, orderValue: ask.each } : null },
+            limits: {
+              maxOrder: ask.each,
+              maxOpen: ask.limits.open,
+              maxLeverage: ask.limits.times,
+              dailyLoss: ask.limits.day,
+              totalLoss: ask.limits.total,
+              ordersPerMinute: PACE,
+              markets: [`${ask.coin}-PERP`],
+            },
+            signed,
+          }),
+        asks: ({ test }) => (test?.needsYes ? { verdict: test.verdict, says: test.says, big: test.isSizeFar } : null),
+        saysNo: (failure, begun) => (begun === null ? wordsOf(failure) : wordsAtStart(failure, begun)),
+      },
+      tell,
+    );
   }
   /** One press at a time: a second one on the same form is the first one. */
   const going = new Map<string, Promise<AloneStarted>>();
-  /** All tabs of a browser share this, so a test is being started in one of them at a time, however quick somebody is. */
-  const inOneTab = async (ask: AloneAsk, work: () => Promise<AloneStarted>): Promise<AloneStarted> => {
-    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
-    if (!locks) return work();
-    return locks.request(`alone-start:${userId.read() ?? ''}:${ask.test}`, { ifAvailable: true }, (held) =>
-      held
-        ? work()
-        : no('It is being started in another tab right now, so nothing was started here. Go on there, or close that tab first.', true),
-    );
-  };
   const start = (ask: AloneAsk, tell: (now: AloneStep) => void): Promise<AloneStarted> => {
     const now =
       going.get(ask.id) ??
-      inOneTab(ask, () => begin(ask, tell))
+      inOneTab(`alone-start:${userId.read() ?? ''}:${ask.test}`, () => begin(ask, tell))
         .then((end) => {
           // Nothing of it stands anywhere, so it is no longer something to go on with.
           if ((end.is === 'no' || end.is === 'asks') && !end.begun) drop(ask.id);
@@ -412,7 +300,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
     if (user === null || owner === null) return { ok: false, words: 'Open your wallet first.' };
     if (venue === null) return { ok: false, words: 'The exchange couldn’t be asked right now. Try again in a moment.' };
     const changed = (): boolean => userId.read() !== user || address.read() !== owner,
-      done = signedBy(user);
+      done = signing.signedBy(user);
     // What the wallet signs is held against this, so it is asked for now: a press right before it may have ended the idea.
     const list = await api().call(STRATEGY_RUNS_LIST, {});
     if (changed()) return { ok: false, words: OTHER };
@@ -443,7 +331,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
         if (then === null) return { ok: true };
         if ('end' in then) return then.end;
         const { sign, allowed, so } = then,
-          before = done.get(messageOf(owner, sign));
+          before = done.get(signing.messageOf(owner, sign));
         // The same question again means that its answer hasn't arrived: it isn't signed twice.
         if (before) {
           const ms = signature === before ? AGAIN_MS[misses++] : 0;
@@ -453,10 +341,10 @@ export function createAlone(deps: AloneDeps): AlonePart {
           continue;
         }
         misses = 0;
-        const by = await signed(sign.typedData, allowed, { owner, venue, so });
+        const by = await signing.signed(sign.typedData, allowed, { owner, venue, so });
         if ('words' in by) return { ok: false, words: by.words };
         signature = { actionKey: sign.actionKey, signature: { digest: sign.digest, signature: by.signature, signedBy: owner } };
-        done.set(messageOf(owner, sign), signature);
+        done.set(signing.messageOf(owner, sign), signature);
       }
       return { ok: false, words: SILENT };
     } finally {
@@ -550,7 +438,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
     }),
     runs: mine((get, user) =>
       map(kept(get(listRead(user))), ({ runs }) =>
-        runs.map((one) => runOf(one, runs)).sort((a, b) => (b.began ?? Infinity) - (a.began ?? Infinity)),
+        runs.flatMap((one) => ideaOf(one, runs) ?? []).sort((a, b) => (b.began ?? Infinity) - (a.began ?? Infinity)),
       ),
     ),
     money: live(

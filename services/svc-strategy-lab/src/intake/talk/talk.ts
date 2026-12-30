@@ -1,5 +1,5 @@
-import { percentThatIsAPrice, priceThatIsNone } from '../numbers.js';
-import { allDay, atOnceAndNotAfter, leavesADayLate, lookedAtThen, momentsIn, namesADayElsewhere } from './days.js';
+import { priceThatIsNone } from '../numbers.js';
+import { allDay, leavesADayLate, lookedAtThen, momentsIn, namesADayElsewhere } from './days.js';
 import { atTheBell, inPercent, inTheMiddle, withVolume } from './shorthand.js';
 import { gistOf } from './gist.js';
 import { HUNDRED_PERCENT, type Said } from './said.js';
@@ -2268,8 +2268,6 @@ function readOnce(
       const none = priceThatIsNone(heard, day.rules);
       if (none !== null)
         throw new Doubt(none, `the ${none} is no price in your words. Say an hour in UTC or with its place, as "at 8:00 New York time"`);
-      const near = percentThatIsAPrice(notes, day.rules);
-      if (near !== null) throw new Doubt(near, `${near} can be a price or a percentage. Write it as "${near}%" or as "$${near}"`);
       const [justAfter] = JUST_AFTER.exec(s) ?? [];
       if (justAfter !== undefined) throw new Doubt(justAfter, 'say how long after that, as "when it is down 2% in 1 hour at 01:00 UTC"');
       const [noSpan] = NO_SPAN.exec(heard) ?? [];
@@ -2277,15 +2275,6 @@ function readOnce(
       const [after] = AFTER_A_TIME.exec(heard) ?? [];
       if (after !== undefined)
         throw new Doubt(after, 'say the moment itself, as "at 14:00 UTC", or from when until when, as "between 14:00 and 20:00 UTC"');
-      const [whatDay] = HOW_A_DAY_WENT.exec(heard) ?? [];
-      if (whatDay !== undefined)
-        throw new Doubt(whatDay, 'how a day went is known when the next one begins. Say it as "on Tuesday if Monday was red"');
-      const later = atOnceAndNotAfter(heard, day.rules);
-      if (later !== null)
-        throw new Doubt(
-          later,
-          'one of these comes after the other, and it is not clear how long after. The lab knows the very next candle, as "on a green candle after a 5% drop in a day"',
-        );
       const [howOften] = HOW_OFTEN.exec(s) ?? [];
       if (howOften !== undefined)
         throw new Doubt(
@@ -2351,9 +2340,6 @@ function readOnce(
 /** "Only once a day": a limit the lab does not have, and never one it passes over. */
 const HOW_OFTEN =
   /\b(?:only|just|at most|not more than|no more than|max|maximum)(?: \w+)? (?:once|twice|(?:one|1|\d+) (?:times?|trades?|entry|entries))(?: (?:a|per|each|every|in a) (?:day|week|hour|month|candle))/;
-/** "If Monday closes red" is no candle on a Monday. */
-const HOW_A_DAY_WENT =
-  /\b(?:mon|tues|wednes|thurs|fri|satur|sun)day (?:(?:is|was|has|had|been|closes|closed|ends|ended|finishes|finished|went|goes|turns|turned|a|the) )+(?:red|green|up|down|lower|higher|positive|negative|bullish|bearish)\b/;
 /** "After 14:00 UTC" begins something and does not say when it is over, so it is no single moment either. */
 const PLACES = ZONE_NAMES.map((name) => ZONES[name].said).join('|');
 const TIME_THERE = new RegExp(String.raw`\b(?:\d\d?:\d\d|\d\d? ?(?:am|pm|utc))\b(?: (?:${PLACES})\b)?`, 'g');

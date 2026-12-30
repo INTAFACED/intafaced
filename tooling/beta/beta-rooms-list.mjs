@@ -373,6 +373,14 @@ export const PARTS = Object.freeze([
     switch: 'LOCAL_STACK_STRATEGY_RUNS',
     waitsOnBeta: 'it trades by itself, and has to pass on a test machine first',
   },
+  {
+    name: 'copies-alone',
+    is: 'A copy of a trader that trades by itself',
+    service: 'svc-trade',
+    // Read there as well. It asks svc-follow what to hold, and it needs the switch above beside its own.
+    switch: 'LOCAL_STACK_FOLLOW_RUNS',
+    waitsOnBeta: 'it trades by itself, and has to pass on a test machine first',
+  },
 ]);
 
 /** What the stack is told about them: `on` is the beta, `all` a machine for a walk. */

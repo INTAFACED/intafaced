@@ -652,7 +652,12 @@ export function Looks({ follow: f, copies }: { follow: Follow; copies: FollowCop
     </ul>
   );
 }
-export const Quiet = ({ follows }: { follows: boolean }): JSX.Element => <p className="fo-quiet">{follows ? QUIET_FOLLOWS : QUIET}</p>;
+/** Nothing here follows anybody, as long as nobody can begin a copy and none of theirs exists. */
+export function Quiet({ copies }: { copies: FollowCopies | undefined }): JSX.Element {
+  const may = known(useLive(copies?.may ?? NOT_YET)),
+    all = known(useLive(copies?.all ?? NOT_YET));
+  return <p className="fo-quiet">{may || all?.length ? QUIET_FOLLOWS : QUIET}</p>;
+}
 /** A list that scrolls begins at its first line when another trader opens. */
 export function useTop(of: string | null): React.RefObject<HTMLElement | null> {
   const top = useRef<HTMLElement>(null);

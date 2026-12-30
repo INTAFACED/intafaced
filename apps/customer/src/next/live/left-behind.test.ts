@@ -15,6 +15,7 @@ const NEXT = join(import.meta.dirname, '..');
 const GOES = [
   'alone-asks',
   'desk:receipt:*',
+  'follow-asks',
   'from-wallet-goings',
   'from-wallet-halts',
   'lab-going',

@@ -25,11 +25,14 @@ import { StoreVenueRoutingGate } from '../../venue/venue-listing.js';
 import { PersonDayCounter } from '../../venue/person-day.js';
 import { SignedHere } from '../../venue/venue-without-wait.testkit.js';
 import type { AskLab } from './lab-wants.js';
+import type { AskTrader, TraderQuestion } from './trader-wants.js';
 import { LiveRuns, parseLiveRunValues } from './live-runs.js';
 import { MemoryFreezeRead } from './ports.js';
 import { SignalRuns } from './signal-runs.js';
 import { SignalStore, type RunKey, type Target } from './signal-store.js';
 import { SqlLiveRunStore } from './sql-store.js';
+import { runOfTerms, type Shown } from './trader-stands.js';
+import { Unreadable } from './whole-day.js';
 
 export const BUILDER = '0x00000000000000000000000000000000000000b1';
 const MINUTE = 60_000;
@@ -142,6 +145,44 @@ const mortal = (sql: Sql, death: Steps): Sql =>
     },
   });
 
+/** A trader who is made up, and what svc-follow would say about them: `holds` is what a copy should hold after their newest trade. */
+export function madeUpTrader(followId: string = randomUUID()) {
+  let n = 0;
+  let clock = () => new Date();
+  const wants = new Map<string, { size: Amount; n: number; until: number }>();
+  const state: { isSilent: boolean; asOf: Date | null; over: string | null } = { isSilent: false, asOf: null, over: null };
+  const questions: TraderQuestion[] = [];
+  const asks: AskTrader = async (question) => {
+    questions.push(question);
+    if (state.isSilent) throw new Unreadable('TEST: nobody can say right now what the trader holds');
+    const coins = new Set([...question.held.keys(), ...[...wants].filter(([, { size }]) => size !== ZERO).map(([coin]) => coin)]);
+    return {
+      followId,
+      asOfMs: (state.asOf ?? clock()).getTime(),
+      wants: [...coins].map((coin) => {
+        const one = wants.get(coin) ?? { size: ZERO, n: 0, until: 0 };
+        return { symbol: coin, size: one.size, id: `follow:${followId}:${one.n}`, opensUntilMs: one.until, why: null };
+      }),
+      over: state.over,
+    };
+  };
+  return {
+    followId,
+    asks,
+    questions,
+    state,
+    of: (now: () => Date) => (clock = now),
+    /** They trade, and from then on a copy should hold so much. Returns the number of their trade. */
+    holds: (coin: string, size: string, lastsMs = MINUTE): string => {
+      n += 1;
+      const isShort = size.startsWith('-');
+      wants.set(coin, { size: isShort ? sub(ZERO, a(size.slice(1))) : a(size), n, until: clock().getTime() + lastsMs });
+      return `follow:${followId}:${n}`;
+    },
+  };
+}
+export type MadeUpTrader = ReturnType<typeof madeUpTrader>;
+
 /** One practice exchange and one database, and as many processes of the service beside them as a test asks for. */
 export function signalWorld(
   database: Sql,
@@ -149,10 +190,22 @@ export function signalWorld(
     at = '2026-12-30T12:00:00.000Z',
     strategyRuns = true,
     asks = null,
-  }: { readonly at?: string; readonly strategyRuns?: boolean; readonly asks?: AskLab | null } = {},
+    trader = null,
+    asksTrader = trader?.asks ?? null,
+    coins = ['BTC'],
+  }: {
+    readonly at?: string;
+    readonly strategyRuns?: boolean;
+    readonly asks?: AskLab | null;
+    readonly trader?: MadeUpTrader | null;
+    readonly asksTrader?: AskTrader | null;
+    /** The markets of the exchange. The first one is the one that everything here is about unless it says otherwise. */
+    readonly coins?: readonly string[];
+  } = {},
 ) {
   let clock = Date.parse(at);
   const now = () => new Date(clock);
+  trader?.of(now);
   const file = new PracticeStore(':memory:');
   const venue = new PracticeVenue({
     id: 'practice',
@@ -162,21 +215,14 @@ export function signalWorld(
     deposit: null,
     clock: now,
     store: file,
-    markets: [
-      {
-        coin: 'BTC',
-        dex: null,
-        szDecimals: 5,
-        maxLeverage: 40,
-        onlyIsolated: false,
-        marginTiers: [
-          {
-            from: '0',
-            maxLeverage: 40,
-          },
-        ],
-      },
-    ],
+    markets: coins.map((coin) => ({
+      coin,
+      dex: null,
+      szDecimals: 5,
+      maxLeverage: 40,
+      onlyIsolated: false,
+      marginTiers: [{ from: '0', maxLeverage: 40 }],
+    })),
     start: a('10000'),
     addresses: null,
     history: {
@@ -194,14 +240,16 @@ export function signalWorld(
       }),
     },
   });
-  let mark = 60_000;
-  const price = (px: number) => {
-    mark = px;
-    venue.onBook({ coin: 'BTC', timeMs: clock, bids: [{ px: String(px - 5), sz: '100' }], asks: [{ px: String(px + 5), sz: '100' }] });
+  const [firstCoin = 'BTC'] = coins;
+  const marks = new Map(coins.map((coin) => [coin, 60_000]));
+  const price = (px: number, coin = firstCoin) => {
+    marks.set(coin, px);
+    venue.onBook({ coin, timeMs: clock, bids: [{ px: String(px - 5), sz: '100' }], asks: [{ px: String(px + 5), sz: '100' }] });
     const none = { dayOpen: null, funding: null, openInterest: null, dayBaseVolume: null, dayVolume: null };
-    venue.onPrices({ coin: 'BTC', mark: String(px), oracle: String(px), ...none });
+    venue.onPrices({ coin, mark: String(px), oracle: String(px), ...none });
   };
-  price(mark);
+  const prices = () => marks.forEach((px, coin) => price(px, coin));
+  prices();
 
   const wallet = privateKeyToAccount(generatePrivateKey());
   const owner = wallet.address.toLowerCase();
@@ -251,7 +299,12 @@ export function signalWorld(
       store: new SqlPreparedActionStore(sql),
       stepUp: { require: async () => ({ stepUpEventId: 'unused', consumedAt: null, replayed: false }) },
       builder: { address: BUILDER, feeBps: a('1') },
-      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'], 'practice')),
+      listings: new StoreVenueRoutingGate(
+        listedTestStore(
+          coins.map((coin) => `${coin}-PERP`),
+          'practice',
+        ),
+      ),
       now,
       dailyLoss: new DailyLossGuard({ store: personLimits, now, days: strategyRuns ? new PersonDayCounter() : undefined }),
       strategyRuns,
@@ -283,6 +336,7 @@ export function signalWorld(
       closeSlippageBps: 1e3,
       largestOrder: isOn ? a('5000') : null,
       asks,
+      asksTrader,
       isOn,
       now,
     });
@@ -332,7 +386,7 @@ export function signalWorld(
     amount: a(size),
     timeInForce: 'IOC',
     reduceOnly: false,
-    price: a(String(side === 'buy' ? mark + 100 : mark - 100)),
+    price: a(String((marks.get(firstCoin) ?? 0) + (side === 'buy' ? 100 : -100))),
     clientOrderKey: `test:order:${randomUUID()}`,
     builderFee: null,
     ...over,
@@ -390,7 +444,15 @@ export function signalWorld(
       },
     },
   });
-  const begin = async (request: ReturnType<typeof asked>, on = first): Promise<RunKey & { readonly subAccount: string }> => {
+  /** The same for a trader, on terms as svc-follow shows them. */
+  const askedToFollow = (subAccount: string, followId: string, over: Partial<Shown['terms']> = {}) => {
+    const { money: _, ...signal } = runOfTerms(shownTerms(over), { maxOrder: a('5000') });
+    return { ...asked(subAccount), signal: { ...signal, name: 'TEST trader', source: 'trader', followId } };
+  };
+  const begin = async (
+    request: Record<string, unknown> & { readonly runId: string; readonly subAccount: string },
+    on = first,
+  ): Promise<RunKey & { readonly subAccount: string }> => {
     const { next } = await on.runs.start(person, {}, request, 'DE');
     if (!next?.prepared) throw new Error('nothing to sign');
     await on.runs.submit(person, request.runId, next.actionKey, await sign(next.prepared));
@@ -415,7 +477,17 @@ export function signalWorld(
     ]);
     return {
       positions: positions.value.filter((p) => p.size > ZERO).map((p) => ({ side: p.side, size: formatAmount(p.size) })),
+      /** Every market by its coin. Below zero: a short. */
+      held: Object.fromEntries(
+        positions.value
+          .filter((p) => p.size > ZERO)
+          .map((p) => [p.symbol.replace('-PERP', ''), formatAmount(p.side === 'long' ? p.size : sub(ZERO, p.size))]),
+      ),
       stops: orders.value.map((o) => ({ side: o.side, size: formatAmount(o.remaining), at: o.trigger && formatAmount(o.trigger.price) })),
+      stopsOf: (coin: string) =>
+        orders.value
+          .filter((o) => o.symbol === `${coin}-PERP`)
+          .map((o) => `${formatAmount(o.remaining)} at ${formatAmount(o.trigger?.price ?? ZERO)}`),
       fills: fills.value,
       equity: summary.value.equity,
     };
@@ -494,15 +566,18 @@ export function signalWorld(
     agree,
     account,
     asked,
+    askedToFollow,
     begin,
     start,
+    follows: async (followId: string, over: Partial<Shown['terms']> = {}) =>
+      begin(askedToFollow(await account(String(over.money ?? '1000')), followId, over)),
     signal,
     look,
     fromTheTrades,
     setPersonLimit,
     wait: (ms: number) => {
       clock += ms;
-      price(mark);
+      prices();
     },
     state: async (run: RunKey) => {
       const r = await first.live.find(run.userId, run.runId);
@@ -517,4 +592,21 @@ export function signalWorld(
     close: () => file.close(),
   };
 }
+export const shownTerms = (over: Partial<Shown['terms']> = {}): Shown => ({
+  verdict: 'would_have_made',
+  few: false,
+  says: 'TEST: it would have made something.',
+  terms: {
+    money: '1000',
+    share: '1',
+    mostLeverage: '5',
+    mostPerMarket: '2',
+    mostLoss: '0.3',
+    stop: '0.1',
+    delaySeconds: 10,
+    days: 30,
+    atStart: 'wait',
+    ...over,
+  },
+});
 export type SignalWorld = ReturnType<typeof signalWorld>;

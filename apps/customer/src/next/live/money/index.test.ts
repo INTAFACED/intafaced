@@ -3481,7 +3481,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
   it('counts money once while it goes to an idea', async () => {
     account('0xann', 'ann', '1000');
     const list = await ideas(says());
-    const { countsIdeas } = await load('./ideas');
+    const { countsIdeas } = await load('./ideas-moves');
     const money = await load('./index');
     const all = () => value<{ everything: string }>(money.ownAccount).everything;
     expect(all()).toBe('1000');
@@ -3503,7 +3503,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
   // Catches: "Close it with your wallet" that has the wallet close nothing, because the count of the money dropped that word on its way.
   it('passes on that their wallet closes the trade first', async () => {
     account('0xann', 'ann', '1000');
-    const { countsIdeas } = await load('./ideas');
+    const { countsIdeas } = await load('./ideas-moves');
     for (const list of [[], [run({ made: { today: '0', total: '0', worth: '500', asOf: iso(0) } })]]) {
       await ideas(says(...list));
       const asked: unknown[][] = [];

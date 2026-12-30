@@ -8,7 +8,7 @@ import {
   type RealMarginMove,
   type RealMoney,
 } from '@intafaced/address-reader';
-import { div, formatAmount, mul, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { formatAmount, mul, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { MarketReaderError, type MarketReader } from '@intafaced/market-reader';
 import { marketFeeRate, type AsOf, type VenueBook } from '@intafaced/venue-contracts';
 import { ASSET } from './engine.js';
@@ -26,22 +26,12 @@ import type { KeptReading, ReadingFile } from './reading-file.js';
  * address, and nothing of a reading that arrived is kept.
  */
 export interface TraderPastOptions {
-  readonly addresses: Pick<
-    AddressReader,
-    | 'account'
-    | 'fills'
-    | 'fillsByTime'
-    | 'funding'
-    | 'moves'
-    | 'marginMoves'
-    | 'record'
-    | 'states'
-    | 'role'
-    | 'others'
-    | 'money'
-    | 'spot'
-    | 'coins'
-  > | null;
+  readonly addresses:
+    | (Pick<
+        AddressReader,
+        'fills' | 'fillsByTime' | 'funding' | 'moves' | 'marginMoves' | 'record' | 'states' | 'role' | 'others' | 'money' | 'spot' | 'coins'
+      > & { readonly followed: Pick<AddressReader['followed'], 'now' | 'trades'> })
+    | null;
   readonly prices: Pick<MarketReader, 'pastCandles' | 'pastFunding'>;
   readonly listed: () => readonly ListedCoin[];
   readonly book: (coin: string) => Promise<AsOf<VenueBook>>;
@@ -243,37 +233,29 @@ async function account({ addresses, dexs }: TraderPastOptions, body: Body, opts:
   };
 }
 
-/** What they hold this moment, over the open line: it takes nothing from what the exchange answers in a minute. */
-async function standing({ addresses }: TraderPastOptions, body: Body, signal: AbortSignal): Promise<unknown> {
+/** What they hold this moment. Their line stays open while somebody asks, so it takes nothing from what the exchange answers in a minute. */
+async function standing({ addresses }: TraderPastOptions, body: Body): Promise<unknown> {
   if (addresses === null) throw new AddressReaderError('closed', 'no public account is read here');
   const address = AddressReader.address(text(body, 'address'));
   if (address === null) throw new Asked('that is no address');
-  const { atMs, money, lists, coins } = await addresses.account(address, { signal });
+  const { atMs, money, worth, coins, open } = await addresses.followed.now(address);
   return {
     atMs,
     kept: keptAs(money),
     dollars: dollarsOf(coins),
-    futures: formatAmount(lists.reduce((all, { worth }) => all + worth, ZERO)),
-    open: lists.flatMap(({ positions }) =>
-      positions
-        .filter(({ size }) => size !== ZERO)
-        // Both are below zero for a short.
-        .map(({ coin, size, value }) => ({ coin, size: formatAmount(size), price: formatAmount(div(value, size, 'half-up')) })),
-    ),
+    futures: formatAmount(worth),
+    open: open.map(({ coin, size, price }) => ({ coin, size: formatAmount(size), price: formatAmount(price) })),
   };
 }
 
 /** Their trades since a moment, and what came to their money or left it. Null: more than one answer tells, and one with a hole would be wrong. */
-async function trades({ addresses }: TraderPastOptions, body: Body, signal: AbortSignal): Promise<unknown> {
+async function trades({ addresses }: TraderPastOptions, body: Body): Promise<unknown> {
   if (addresses === null) throw new AddressReaderError('closed', 'no public account is read here');
   const address = AddressReader.address(text(body, 'address'));
   if (address === null) throw new Asked('that is no address');
   const [fromMs, movesFromMs] = [time(body, 'fromMs'), time(body, 'movesFromMs')];
-  const [{ lines, truncated }, moves] = await Promise.all([
-    addresses.fillsByTime(address, { fromMs }, { turn: 'person', signal }),
-    addresses.marginMoves(address, movesFromMs, { turn: 'person', signal }),
-  ]);
-  return { fills: truncated ? null : madeOf(lines), moves: moves && partMoves(moves, [], null) };
+  const { fills, moves } = await addresses.followed.trades(address, { fromMs, movesFromMs });
+  return { fills: fills && madeOf(fills), moves: moves && partMoves(moves, [], null) };
 }
 
 /** Half of what lies between the best buyer and the best seller, in basis points of the price in the middle. */
@@ -408,8 +390,8 @@ export function traderPast(options: TraderPastOptions): (req: http.IncomingMessa
   const does: Readonly<Record<string, (body: Body, signal: AbortSignal) => Promise<unknown>>> = {
     account: (body, signal) =>
       readings.ask(JSON.stringify([body.address, body.startMs, body.endMs, body.funding]), signal, (opts) => account(options, body, opts)),
-    standing: (body, signal) => standing(options, body, signal),
-    trades: (body, signal) => trades(options, body, signal),
+    standing: (body) => standing(options, body),
+    trades: (body) => trades(options, body),
     funding: (body, signal) => funding(options, body, signal),
     rates: (body, signal) => rates(options, body, signal),
     markets: (body) => markets(options, body),

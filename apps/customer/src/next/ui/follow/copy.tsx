@@ -3,10 +3,11 @@ import { useState, type JSX } from 'react';
 import { useLive, useNow } from '../../base/use-live.ts';
 import type { FollowCopy } from '../../plug/follow-copy.ts';
 import { signWords, SIGNS } from '../lab/alone/words.ts';
-import { apartBy, copyHead, copyNow, COPY_TITLE, doesWords, heldRow } from './copy-words.ts';
+import { apartBy, copyHead, copyNow, COPY_TITLE, doesWords, heldRow, holdsNothing, inCents, theirRow, upTo } from './copy-words.ts';
 import type { Copying } from './copy-state.ts';
 import { dollars, spanWords, toneOf } from './words.ts';
 
+const HOUR_MS = 3_600_000;
 /** What stands between two stars is what somebody checks. */
 const Lit = ({ of }: { of: string }): JSX.Element => <>{of.split('*').map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x))}</>;
 
@@ -40,7 +41,7 @@ export function Offer({ copying: c, phone = false }: { copying: Copying; phone?:
       aria-expanded={c.view === 'copy'}
       onClick={() => c.open(c.view === 'copy' ? null : 'copy')}
     >
-      Your last copy
+      Your last copy{copy?.left ? (copy.left === 'unread' ? '' : `, ${dollars(copy.left)} still on it`) : ''}
     </button>
   ) : null;
   if (!c.may && !c.begun) return <div className="fo-offer">{last}</div>;
@@ -125,11 +126,17 @@ export function Begin({ copying: c }: { copying: Copying }): JSX.Element | null 
         </ol>
         <footer>
           <button type="submit" className="press" disabled={!c.knows || c.waits} aria-busy={busy !== null}>
-            {busy ? (busy.step ? 'Waiting for your wallet' : 'Starting it') : c.begun ? 'Go on' : 'Yes, follow them'}
+            {busy?.is === 'start' ? (busy.step ? 'Waiting for your wallet' : 'Starting it') : c.begun ? 'Go on' : 'Yes, follow them'}
           </button>
-          <button type="button" className="press quiet" disabled={busy !== null} onClick={() => c.open(null)}>
-            Not now
-          </button>
+          {c.begun ? (
+            <button type="button" className="press quiet" disabled={c.waits} onClick={() => void c.takeBack()}>
+              {busy?.is === 'stop' ? 'Taking it back' : 'Take it back'}
+            </button>
+          ) : (
+            <button type="button" className="press quiet" disabled={busy !== null} onClick={() => c.open(null)}>
+              Not now
+            </button>
+          )}
           <p role={c.said ? 'alert' : undefined} className={c.said ? 'said' : ''}>
             {c.said ??
               (c.knows ? 'Nothing trades before the last signature.' : 'Say first that you know what the answer holds against them.')}
@@ -167,17 +174,22 @@ export function Runs({ copying: c, copy }: { copying: Copying; copy: FollowCopy 
                 </button>
               </>
             ) : (
-              <button type="button" className="press quiet" onClick={() => ask(true)}>
-                Stop following
-              </button>
+              <>
+                {copy.permission?.renews ? (
+                  <button type="button" className="press" disabled={c.waits} onClick={() => void c.renew()}>
+                    {c.busy?.is === 'on' ? 'Waiting for your wallet' : 'Let it go on'}
+                  </button>
+                ) : null}
+                <button type="button" className="press quiet" onClick={() => ask(true)}>
+                  Stop following
+                </button>
+              </>
             )}
-            {c.said ? (
-              <p role="alert" className="said">
-                {c.said}
-              </p>
-            ) : null}
+            <Said of={c.said} />
           </footer>
-        ) : null}
+        ) : (
+          <Over copying={c} copy={copy} />
+        )}
       </section>
       <section>
         <h3>What it holds</h3>
@@ -196,23 +208,84 @@ export function Runs({ copying: c, copy }: { copying: Copying; copy: FollowCopy 
             })}
           </dl>
         ) : (
-          <p>{copy.state === 'over' ? 'Nothing.' : 'Nothing yet. It waits for their next trade.'}</p>
+          <p>{holdsNothing(copy)}</p>
         )}
+        {copy.theirs.length ? (
+          <>
+            <h3>What they did last</h3>
+            <dl className="fo-did">
+              {copy.theirs.map((one) => {
+                const { name, more } = theirRow(one);
+                return (
+                  <div key={one.id}>
+                    <dt>{name}</dt>
+                    <dd>{more}</dd>
+                  </div>
+                );
+              })}
+            </dl>
+          </>
+        ) : null}
       </section>
       <section>
         <h3>Beside what the page would have said</h3>
-        <Beside key={copy.id} copying={c} id={copy.id} />
+        <Beside key={copy.id} copying={c} copy={copy} />
       </section>
     </div>
   );
 }
-function Beside({ copying: c, id }: { copying: Copying; id: string }): JSX.Element {
-  const [live] = useState(() => c.copies.beside(id)),
-    seen = useLive(live);
+const Said = ({ of }: { of: string | null }): JSX.Element | null =>
+  of ? (
+    <p role="alert" className="said">
+      {of}
+    </p>
+  ) : null;
+/** What is left to do with one that is over: close what it still holds, and bring its money home. */
+function Over({ copying: c, copy }: { copying: Copying; copy: FollowCopy }): JSX.Element | null {
+  const { left } = copy,
+    holds = copy.holds === null ? left !== null : copy.holds.length > 0;
+  if (copy.closing || (!holds && left === null)) return c.said ? <Said of={c.said} /> : null;
+  if (copy.needsThem)
+    return (
+      <footer>
+        <button type="button" className="press" disabled={c.waits} onClick={() => void c.bringBack(true)}>
+          {c.busy?.is === 'back' ? 'Waiting for your wallet' : 'Close its trades and bring its money back'}
+        </button>
+        <Said of={c.said} />
+      </footer>
+    );
+  return (
+    <footer>
+      {holds ? (
+        <button type="button" className="press" disabled={c.waits} onClick={() => void c.stop()}>
+          {c.busy?.is === 'stop' ? 'Closing it' : copy.holds === null ? 'Close whatever it holds' : 'Close what it holds'}
+        </button>
+      ) : null}
+      {left !== null && !copy.holds?.length ? (
+        <button type="button" className={holds ? 'press quiet' : 'press'} disabled={c.waits} onClick={() => void c.bringBack()}>
+          {c.busy?.is === 'back' ? 'Waiting for your wallet' : `Bring its ${left === 'unread' ? 'money' : dollars(left)} back`}
+        </button>
+      ) : null}
+      <Said of={c.said} />
+    </footer>
+  );
+}
+function Beside({ copying: c, copy }: { copying: Copying; copy: FollowCopy }): JSX.Element {
+  const [live] = useState(() => c.copies.beside(copy.id)),
+    seen = useLive(live),
+    now = useNow(60_000);
+  // Before that nothing is there to be laid beside anything, whatever can or can't be read.
+  if (
+    copy.began !== null &&
+    copy.state === 'running' &&
+    now - copy.began < HOUR_MS &&
+    !(seen.is !== 'unknown' && seen.is !== 'loading' && seen.value.is === 'ready')
+  )
+    return <p>There is something to compare after the first full hour.</p>;
   if (seen.is === 'unknown') return <p>{seen.why}</p>;
   if (seen.is === 'loading' || seen.value.is === 'reading') return <p>Working it out from their trades and yours.</p>;
-  const b = seen.value;
-  if (b.is === 'cannot') return <p>{b.why}</p>;
+  if (seen.value.is === 'cannot') return <p>{seen.value.why}</p>;
+  const b = { ...seen.value, ...inCents(seen.value) };
   return (
     <>
       <dl className="fo-two">
@@ -226,12 +299,12 @@ function Beside({ copying: c, id }: { copying: Copying; id: string }): JSX.Eleme
         </div>
       </dl>
       <p>
-        {spanWords(b)}. {apartBy(b.byPage, b.byCopy)}
+        {upTo(b, copy.ended)} {apartBy(b.byPage, b.byCopy)}
       </p>
-      <dl className="fo-list">
+      <dl className="fo-list fo-why">
         {b.reasons.map((one) => (
           <div key={one.words}>
-            <dt title={one.words}>{one.words}</dt>
+            <dt>{one.words}</dt>
             <dd className={`n ${toneOf(one.amount)}`}>{dollars(one.amount, true)}</dd>
           </div>
         ))}

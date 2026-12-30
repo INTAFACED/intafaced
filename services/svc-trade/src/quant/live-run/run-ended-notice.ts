@@ -1,6 +1,7 @@
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { EventBus, PayloadOf } from '@intafaced/events';
+import { EVERY_MARKET } from './run-limits.js';
 
 type Notice = PayloadOf<'strategyRunEnded'>;
 /** The ends that nobody asked for. Whoever stopped a run, or froze their account, knows. */
@@ -13,6 +14,8 @@ const BY_ITSELF = [
   'strategy_failed',
   'day_unread',
   'service_away',
+  'trader_over',
+  'trader_unread',
 ] as const;
 const EVERY_MS = 10_000;
 
@@ -35,7 +38,7 @@ export const busRunEnded =
 export async function tellEnded(sql: Sql, tell: (notice: Notice) => Promise<void>, now: () => Date): Promise<void> {
   const ended = EndedRow.array().parse(
     await sql`
-      SELECT s.user_id, s.run_id::text, s.symbol, r.strategy_name AS name, r.end_reason AS reason, r.stopped_at AS ended_at
+      SELECT s.user_id, s.run_id::text, coalesce(s.symbol, ${EVERY_MARKET}) AS symbol, r.strategy_name AS name, r.end_reason AS reason, r.stopped_at AS ended_at
       FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
       WHERE s.end_told_at IS NULL AND r.stopped_at IS NOT NULL AND r.end_reason = ANY(${[...BY_ITSELF]})
       ORDER BY r.stopped_at LIMIT 100`,

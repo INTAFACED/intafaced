@@ -283,7 +283,6 @@ export class Phrases {
     const count = (Number(n) * need(MS[unit])) / INTERVAL_MS[this.interval];
     if (!Number.isInteger(count) || count < 1) this.finer = (Number(n) * need(MS[unit])) / 60_000;
     if (!Number.isInteger(count) || count < 1) return this.fail(`${n} ${unit}s cannot be counted in candles of ${this.interval}`);
-    if (count > MAX_LENGTH && /^(?:day|week|month)$/.test(unit)) this.daysAnyway = true;
     if (count > MAX_LENGTH)
       return this.fail(`${n} ${unit}s is ${count} candles of ${this.interval}; the lab looks back at most ${MAX_LENGTH}`);
     return String(count);

@@ -9,13 +9,15 @@ import type { ApiClient, ApiResult } from '../../../shared/api';
 import { still } from '../../base/known';
 import type { Live } from '../../plug';
 import type { FollowExample, FollowLook, FollowNo, FollowPart } from '../../plug/follow';
+import type { FollowCopies } from '../../plug/follow-copy';
 import type { Reading } from '../services';
 import { live, map, perKey, type Answer, type Get, type Store } from '../store';
+import { createCopies, type CopiesDeps } from './copies';
 import { DOOR, noOf, OTHER, readable } from './said';
 import { askedOf, lookOf, rowOf } from './shape';
 
 export interface FollowDeps {
-  readonly api: () => Pick<ApiClient, 'scopedRest'>;
+  readonly api: () => Pick<ApiClient, 'call' | 'scopedRest'>;
   readonly userId: Store<string | null>;
   readonly read: <T>(
     key: string,
@@ -26,6 +28,8 @@ export interface FollowDeps {
   readonly answered: <T>(one: Reading<{ value: T }>, why?: string) => Answer<T>;
   /** Reads these keys again, now. */
   readonly again: (...keys: string[]) => void;
+  /** What following one with practice money needs besides. */
+  readonly copying: Omit<CopiesDeps, 'api' | 'userId' | 'read' | 'again'>;
 }
 
 type Call = { readonly method: 'GET' | 'POST'; readonly path: string; readonly output: ZodType };
@@ -40,7 +44,7 @@ const MOST_OVER = 40;
 const SIGN_IN = { missing: 'unread', why: DOOR } as const;
 const NOT_SIGNED_IN: FollowNo = { ok: false, words: DOOR, door: true };
 
-export function createFollow({ api, userId, read, answered, again }: FollowDeps): FollowPart {
+export function createFollow({ api, userId, read, answered, again, copying }: FollowDeps): FollowPart & { readonly copies: FollowCopies } {
   const once = <R extends Call>(record: R, how: { readonly id?: string; readonly body?: unknown; readonly signal?: AbortSignal } = {}) =>
     api().scopedRest('follow', record.path.replace(':id', encodeURIComponent(how.id ?? '')), record.output as ZodType<Out<R>>, {
       method: record.method,
@@ -110,6 +114,7 @@ export function createFollow({ api, userId, read, answered, again }: FollowDeps)
   };
 
   return {
+    copies: createCopies({ ...copying, api, userId, read, again }),
     whose: live(whose, (get) => ({ value: whose(get), at: 0 })),
     looks: live(whose, (get) => {
       const user = get(userId);

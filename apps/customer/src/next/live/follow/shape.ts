@@ -10,7 +10,7 @@ const at = (instant: string): number => Date.parse(instant);
 const when = (instant: string | null): number | null => (instant === null ? null : at(instant));
 /** The most the service takes: larger than anybody may trade on the exchange, so nothing is held back. */
 const NO_LIMIT = '50';
-const termsOf = ({ money, days, delaySeconds, atStart, mostPerMarket, stop }: Look['terms']): FollowTerms => ({
+export const termsOf = ({ money, days, delaySeconds, atStart, mostPerMarket, stop }: Look['terms']): FollowTerms => ({
   money,
   days,
   delaySeconds,
