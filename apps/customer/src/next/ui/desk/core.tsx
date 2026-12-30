@@ -28,7 +28,9 @@ export type Popup =
   | 'account'
   | { edit: Position | Order; stop?: Dec }
   | { margin: Position }
-  | { receipt: import('./after/receipt').Kept };
+  | { receipt: import('./after/receipt').Kept }
+  /** A price of another market than the ticket's. `from`: the ticket's market when it was pressed. */
+  | { pressed: { price: Dec; market: MarketId; side?: 'long' | 'short' | undefined }; from: MarketId };
 export type Intent = {
   action: string;
   market: string;
@@ -45,6 +47,8 @@ export type DeskEventState = {
   /** What the open review asks about. */
   asking?: Draft | null;
   instruction: Intent | null;
+  /** The unsent orders of this desk. Absent where a ticket stands alone. */
+  drafts?: import('./drafts').Drafts;
 };
 export const DeskEvents = createContext<DeskEventState | null>(null);
 /** What was asked, what was compared in it, the market that was chosen and the one before. */

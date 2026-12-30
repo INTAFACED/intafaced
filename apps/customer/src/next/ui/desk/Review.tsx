@@ -1567,12 +1567,15 @@ export function Review({
   draft,
   close,
   accepted,
+  refused: declined,
   hold,
 }: {
   hold?: RowHold;
   draft: Draft;
   close: () => void;
   accepted: (draft: Draft) => void;
+  /** Nothing of it went out. */
+  refused?: ((draft: Draft) => void) | undefined;
 }) {
   const [options] = useTicketOptions();
   const p = usePlug(),
@@ -1785,6 +1788,7 @@ export function Review({
     try {
       const answer = await p.send(read, { stop: quit.current.signal, left: () => leaves(true) });
       if (answer.result === 'refused' && answer.code === 'next.stopped') {
+        declined?.(d);
         close();
         tell(answer.words, true);
         return;
@@ -1792,6 +1796,7 @@ export function Review({
       result(answer);
       if (options.sounds && answer.result === 'refused') chime('refused');
       if (answer.result === 'accepted') accepted(d);
+      else if (answer.result === 'refused') declined?.(d);
     } catch {
       result({ result: 'unanswered', words: 'Order unconfirmed. Don’t send it again. Check Positions and Open orders.' });
     } finally {
@@ -1817,7 +1822,8 @@ export function Review({
     held = holds.is === 'known' ? holds.value.some((h) => h.since >= sentAt.current - 2000) : null,
     waited = useRef(false);
   // `accepted` is new at every draw and must never ask again by itself.
-  const took = useEffectEvent((draft: Draft) => accepted(draft));
+  const took = useEffectEvent((draft: Draft) => accepted(draft)),
+    tookNo = useEffectEvent((draft: Draft) => declined?.(draft));
   useEffect(() => {
     if (out?.result !== 'unanswered' || !sealed || 'refused' in sealed) return;
     if (held) {
@@ -1832,6 +1838,7 @@ export function Review({
         if (!alive) return;
         result(answer);
         if (answer.result === 'accepted') took(sealed.draft);
+        else if (answer.result === 'refused') tookNo(sealed.draft);
       },
       () => {},
     );

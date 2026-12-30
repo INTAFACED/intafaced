@@ -18,6 +18,7 @@ import { StopHistory } from './PriceStudy';
 import { asRead, coverage, useNearLiquidation } from '../protection';
 import { useMeant } from '../../columns/meant.ts';
 import { useLink } from '../Link';
+import { useDraftEpoch } from '../drafts';
 import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
 import { useGuest } from './TakeOver';
@@ -231,7 +232,8 @@ const RISKS = [
 ] as const;
 type TicketProps = { m: Market; orderLine?: ReactNode };
 export function Ticket({ m, orderLine }: TicketProps) {
-  return usePlug().mode === 'watching' ? <WatchTicket m={m} /> : <OrderTicket m={m} orderLine={orderLine} />;
+  const epoch = useDraftEpoch();
+  return usePlug().mode === 'watching' ? <WatchTicket m={m} /> : <OrderTicket key={epoch} m={m} orderLine={orderLine} />;
 }
 function WatchTicket({ m }: { m: Market }) {
   const t = usePlan(m);
@@ -346,7 +348,8 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     [link],
   );
   const byLoss = !selected && t.unit === 'loss';
-  const [details, expand] = useState(false);
+  // What was brought back is never out of sight: the short form shows no stop, no target and no Post only.
+  const [details, expand] = useState(t.keptMore);
   const loss = v?.filled?.ifStop ?? (v?.ownIfStop === undefined ? v?.ifStop : v.ownIfStop);
   function changeStop() {
     expand(true);
@@ -493,9 +496,11 @@ function OrderTicket({ m, orderLine }: TicketProps) {
       </>
     );
   const { popup, review, go: walk } = useShell(),
-    guest = useGuest();
+    guest = useGuest(),
+    carried = useRef(t.heard?.instruction ?? null);
   const carryOut = useEffectEvent(() => {
-    if (!instruction || instruction.market !== m.id || t.p.mode === 'watching') return;
+    if (!instruction || instruction.market !== m.id || instruction === carried.current || t.p.mode === 'watching') return;
+    carried.current = instruction;
     const { action, example } = instruction;
     if (example) {
       t.reduceTo(false);
@@ -523,7 +528,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   });
   // An instruction is carried out once, on the ticket as it stands then, synchronously before paint so buffered keys land on Frame 1.
   useLayoutEffect(() => carryOut(), [instruction, m.id]);
-  const booked = useRef<typeof limit>(null);
+  const booked = useRef<typeof limit>(t.heard?.limit ?? null);
   useLayoutEffect(() => {
     if (limit && limit !== booked.current && limit.market === m.id && t.kind === 'limit' && t.ref === limit.price) {
       // Each click, even at the same price, sends the next digit to Size before it can be a percentage shortcut.
@@ -626,6 +631,14 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                 Close {m.base}
               </button>
             </div>
+          </div>
+        )}
+        {t.keptFrom !== null && (
+          <div className="spread keptDraft">
+            <small>Unsent order from {doneAt(t.keptFrom)}</small>
+            <button type="button" className="minor" onClick={t.startAgain}>
+              Start again
+            </button>
           </div>
         )}
         <div className="side">
