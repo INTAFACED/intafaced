@@ -193,6 +193,11 @@ export interface Run {
   readonly limited: number;
   /** When the loss limit ended it. */
   readonly stoppedAtMs: number | null;
+  /**
+   * What the hour after that could have taken as well. The limit is looked at once an hour, so whoever held a hair less was still above it and lost
+   * until the next look. Zero: nothing was stopped.
+   */
+  readonly hourAfterStop: Amount;
   /** When the exchange closed everything by force, because too little money was left behind it. By every order in which the prices can have come. */
   readonly forcedAtMs: number | null;
   /** When that can have happened first: it depends on the order in which the prices came inside a bar, and nobody knows it. */

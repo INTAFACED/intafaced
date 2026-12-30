@@ -62,7 +62,7 @@ const tape = ({
     ],
   ]),
 });
-const orders = (made: Made, terms = NOW, theirs: 'most' | 'least' = 'least'): Order[] => {
+const orders = (made: Made, terms = NOW, theirs: 'most' | 'least' = 'most'): Order[] => {
   const all: Order[] = [];
   run(ready(tape(made)), terms, { tell: (order) => all.push(order), theirs });
   return all;
@@ -108,7 +108,7 @@ it('money that came later does not shrink what was copied before it, however few
   // It came before the trade: then the copy is the smaller one.
   expect(size({ worth: later, moves: [{ atMs: START + 30_000, worth: $('6000') }] })).toBe($('0.5'));
   // Nobody says when: both are possible, and the answer has to say so.
-  expect([size({ worth: later }, 'most'), size({ worth: later })]).toEqual([$('0.5'), $('2')]);
+  expect([size({ worth: later }), size({ worth: later }, 'least')]).toEqual([$('0.5'), $('2')]);
 });
 
 it('says how many copies rest on a guess, and what the other size would have left', async () => {
@@ -116,13 +116,15 @@ it('says how many copies rest on a guess, and what the other size would have lef
   const later = [point(START, '2000'), point(START + 5 * DAY, '8000'), point(END, '8000')];
   const told = await answer(tape({ fills, worth: later }), NOW, { delaysMs: [] });
   expect(told.guessed?.positions).toBe(1);
-  // Told first is the larger copy, and the other one wins less.
-  expect(told.guessed!.otherLeft).toBeLessThan(told.follower.left);
-  expect(told.between.most).toBe(told.follower.left);
+  // Told first is the copy by the least money that can have stood behind their trade, and beside it the one by the most. The two ends hold both.
+  const by = (theirs: 'most' | 'least') => run(ready(tape({ fills, worth: later })), NOW, { theirs }).left;
+  expect([told.follower.left, told.guessed!.otherLeft]).toEqual([by('least'), by('most')]);
+  expect([told.between.least <= by('most'), told.between.most >= by('least')]).toEqual([true, true]);
+  expect(by('least')).toBeGreaterThan(by('most'));
   expect(told.unsure).toContain('their_money');
   const known = await answer(tape({ fills, worth: later, moves: [{ atMs: START + 4 * DAY, worth: $('6000') }] }), NOW, { delaysMs: [] });
   expect(known.guessed).toBeNull();
-  expect(known.follower.left).toBe(told.follower.left);
+  expect(known.follower.left).toBe(by('least'));
 });
 
 // Catches: "ten seconds later: $820" between "five seconds later: $1,040" and "thirty seconds later: $1,030", because only one of them knew of the guess.
@@ -191,9 +193,11 @@ it('somebody who takes everything out between their trades made what they made o
 it('a position nobody can hold with so little is not copied by guess, and the answer says so', async () => {
   const fills = [fill(START + 60_000, 'buy', '40', '100'), fill(START + 600_000, 'sell', '40', '130')];
   const made = { fills, worth: [point(START, '0.14'), point(END, '0.14')] };
-  expect(orders(made, NOW, 'most')).toEqual([]);
-  expect(orders(made)).toHaveLength(2);
+  expect(orders(made)).toEqual([]);
+  expect(orders(made, NOW, 'least')).toHaveLength(2);
   const told = await answer(tape({ ...made, fills: [...fills, fill(END - DAY, 'buy', '0.0001', '100')] }), NOW, { delaysMs: [] });
   expect(told.unsure).toContain('their_money');
-  expect(told.guessed!.otherLeft).toBeLessThan(told.follower.left);
+  expect(told.guessed?.positions).toBeGreaterThan(0);
+  // By the most money nothing is copied at all, and all of it is still there.
+  expect(told.guessed!.otherLeft).toBe(NOW.money);
 });

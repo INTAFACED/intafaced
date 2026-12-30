@@ -217,6 +217,8 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
   if (isLuck) out.push(`Too few trades to tell: ${many(follower.closed, 'finished trade')} may just as well be luck.`);
   const start = `Following them with ${dollars(money)} for ${many(days, 'day')} would have left you`;
   const why = unsure.filter((one) => one !== 'few_trades' || !isLuck).map((one) => WHY[one]);
+  // All of them stand in `unknown`. A sentence with six reasons in it is read by nobody.
+  const because = `${why.slice(0, 2).join(', and because ')}${why.length > 2 ? `, and for ${many(why.length - 2, 'more reason')}` : ''}`;
   const ends = `${start} between ${dollars(between.least)} and ${dollars(between.most)} after costs`;
   if (got.verdict === 'unclear')
     out.push(
@@ -224,7 +226,7 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
         ? `${ends}. The delay alone decides whether that is a gain.`
         : why.length === 0
           ? `${ends} by what is known.`
-          : `${ends} by what is known. Nobody can say for sure, because ${why.join(', and because ')}.`,
+          : `${ends} by what is known. Nobody can say for sure, because ${because}.`,
     );
   else
     out.push(

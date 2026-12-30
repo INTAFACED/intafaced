@@ -46,6 +46,8 @@ interface World extends Partial<Omit<Tape, 'fills' | 'bars'>> {
   readonly trades: readonly Trade[];
   readonly rows?: readonly Bar[];
   readonly coins?: readonly string[];
+  /** What they had before the time began. */
+  readonly had?: string;
 }
 /** Twenty small trades in the first hour that bring and cost nothing, so that no answer here is only about luck. */
 const MANY: readonly Trade[] = Array.from({ length: 40 }, (_, n) => ({
@@ -55,17 +57,18 @@ const MANY: readonly Trade[] = Array.from({ length: 40 }, (_, n) => ({
   size: '2',
   price: '100',
 }));
-/** What the exchange counts for somebody who began with 10,000 dollars and made these trades. */
-function counted(fills: readonly Fill[], rows: readonly Bar[]): Tape['worth'] {
+/** What the exchange counts for somebody who began with so much, made these trades and paid that for holding them. */
+function counted(had: string, fills: readonly Fill[], rows: readonly Bar[], funding: readonly Funding[]): Tape['worth'] {
   const last = rows.at(-1)?.close ?? ZERO;
-  const made = fills.reduce((all, { side, size, price }) => all + mul(side === 'buy' ? size : -size, last - price), ZERO);
+  const paid = funding.reduce((all, { amount }) => all + amount, ZERO);
+  const made = fills.reduce((all, { side, size, price }) => all + mul(side === 'buy' ? size : -size, last - price), paid);
   return [
-    { atMs: START - DAY, worth: $('10000'), made: ZERO },
-    { atMs: END, worth: $('10000') + made, made },
+    { atMs: START - DAY, worth: $(had), made: ZERO },
+    { atMs: END, worth: $(had) + made, made },
   ];
 }
 /** Somebody with 10,000 dollars, of whom everything is known. What holding costs is told for every hour, and it is nothing. */
-function tape({ trades, rows = hours(() => '100'), coins = ['AAA'], ...more }: World): Tape {
+function tape({ trades, rows = hours(() => '100'), coins = ['AAA'], had = '10000', ...more }: World): Tape {
   const free = coins.flatMap((coin) =>
     Array.from({ length: (END - START) / HOUR + 1 }, (_, n): Funding => ({
       coin,
@@ -77,7 +80,7 @@ function tape({ trades, rows = hours(() => '100'), coins = ['AAA'], ...more }: W
   );
   const all = [...coins, 'QQQ'];
   const fills = [...MANY, ...trades].sort((a, b) => a.atMs - b.atMs).map(fill);
-  const worth = more.worth ?? counted(fills, rows);
+  const worth = more.worth ?? counted(had, fills, rows, more.funding ?? []);
   return {
     fills,
     knownFromMs: null,
@@ -166,7 +169,7 @@ it('with one position alone the low of a whole hour settles it', async () => {
 it('nobody holds more in a market than the exchange lets them', () => {
   const most = (mostLeverage: string): Amount => {
     let size = ZERO;
-    const market = { coin: 'AAA', lotDecimals: 4, exchangeFeeBps: ZERO, gapBps: ZERO };
+    const market = { coin: 'AAA', lotDecimals: 4, exchangeFeeBps: ZERO, gapBps: ZERO, margin: 'shared' as const };
     const steps = [{ from: ZERO, mostLeverage: $(mostLeverage), keep: $('0.01'), less: ZERO }];
     const trades: Trade[] = [{ atMs: START + 2 * HOUR + 1, side: 'buy', size: '1000', price: '100' }];
     const world = tape({ trades, open: [{ coin: 'AAA', size: $('1000') }], markets: new Map([['AAA', { ...market, steps }]]) });
@@ -311,17 +314,10 @@ it('one of several accounts of the same person is told as such, and a loss stays
   expect(await ask({ trades: lost }, {}, false)).toMatchObject({ verdict: 'less', unsure: ['other_accounts'] });
 });
 
-/** What holding brought for each tenth of the trader's ten that the follower held, and the hours of which nobody knows. */
-function told(world: Tape, terms: Partial<Terms> = {}): [string, number] {
-  let held = ZERO;
-  const { lines, fundingUnknown } = run(
-    ready(world),
-    { ...NOW, ...terms },
-    {
-      tell: ({ coin, after }) => (held = coin === 'AAA' && after !== ZERO ? (after < ZERO ? -after : after) : held),
-    },
-  );
-  return [(Number((lines.funding * 100_000n) / (held || SCALE)) / 100_000).toFixed(2), fundingUnknown];
+/** What holding brought the follower, and the hours of which nobody knows. */
+function told(world: Tape, terms: Partial<Terms> = {}): [Amount, number] {
+  const { lines, fundingUnknown } = run(ready(world), { ...NOW, ...terms });
+  return [lines.funding, fundingUnknown];
 }
 
 // Catches: somebody who was paid for a short and is charged for the long that the trader had before, because a whole day is told in one line.
@@ -340,18 +336,17 @@ it('a day told in one line is shared out by which side each of them was on', () 
     { atMs: midnight + 19.5 * HOUR, side: 'sell', size: '20', price: '100', before: '10' },
     { atMs: midnight + 23.5 * HOUR, side: 'buy', size: '10', price: '100', before: '-10' },
   ];
-  const paid = (trades: readonly Trade[], funding: readonly Funding[]) => told(tape({ trades, funding }));
-  expect(paid(turned, each)).toEqual(['4.00', 0]);
+  const paid = (trades: readonly Trade[], funding: readonly Funding[], had = '10000') => told(tape({ trades, funding, had }));
+  // Two hundred of it are paid when they turn, and ten thousand are left: a tenth of theirs is one.
+  expect(paid(turned, each, '10200')).toEqual([$('4'), 0]);
   // One line for a day on which the follower held for four hours of another side than most of the day: it says nothing about those four.
-  expect(paid(turned, [line('-160', 24)])).toEqual(['0.00', 4]);
+  expect(paid(turned, [line('-160', 24)])).toEqual([ZERO, 4]);
   // Whoever held the same part of it all the time paid the same part, however the size and the rate changed on the way.
   const own = turned.map((trade, n) => (n === 0 ? { ...trade, atMs: midnight - HOUR } : trade));
-  for (const by of [each, [line('-160', 24)]]) {
-    const [amount, unknown] = paid(own, by);
-    expect(unknown).toBe(0);
-    // The day cost 160 of their 10,000. In one line nothing says how much of it was gone when they turned, so the second half may be a sixtieth larger.
-    expect(Math.abs(Number(amount) + 16)).toBeLessThan(by === each ? 0.05 : 0.3);
-  }
+  expect(paid(own, each)).toEqual([$('-16'), 0]);
+  // In one line nothing says that two hundred were gone when they turned. By an even day it is 133.33 of 10,000, and the second half comes out 0.0135
+  // larger: four hours of it less than sixteen.
+  expect(paid(own, [line('-160', 24)])).toEqual([$('-15.946'), 0]);
 
   // The last day ends at eight in the morning, and its line tells of eight hours and the one at midnight.
   const untilMs = Math.floor(END / DAY) * DAY - DAY + 8 * HOUR;
@@ -359,7 +354,7 @@ it('a day told in one line is shared out by which side each of them was on', () 
   expect(last.length).toBeGreaterThan(0);
   const held: Trade[] = [{ atMs: untilMs - 9.5 * HOUR, side: 'buy', size: '10', price: '100' }];
   const now = { coin: 'AAA', size: $('10') };
-  const [paidThen] = told(
+  const [paidThen, unknownThen] = told(
     tape({
       trades: held,
       open: [now],
@@ -367,7 +362,7 @@ it('a day told in one line is shared out by which side each of them was on', () 
     }),
     { untilMs },
   );
-  expect(paidThen).toBe('-9.10');
+  expect([paidThen, unknownThen]).toEqual([$('-9.1'), 0]);
 });
 
 // Catches: hours told as unknown, and with them every honest gain as unsure, though the exchange wrote down for everybody what they cost.
@@ -378,16 +373,18 @@ it('where the trader’s own payments don’t tell an hour, the exchange’s rat
     { atMs: midnight + 13.5 * HOUR, side: 'sell', size: '20', price: '100', before: '10' },
     { atMs: midnight + 23.5 * HOUR, side: 'buy', size: '10', price: '100', before: '-10' },
   ];
-  const paidBy = (funding: readonly Funding[], rates: Tape['rates'] = new Map()) => told(tape({ trades, funding, rates }));
-  const line: Funding = { coin: 'AAA', size: SCALE, amount: $('-40'), atMs: midnight, hours: 24 };
+  const paidBy = (funding: readonly Funding[], rates: Tape['rates'] = new Map(), had = '10014') =>
+    told(tape({ trades, funding, rates, had }));
+  // A dollar an hour. Fourteen are paid when they turn, and ten thousand are left: a tenth of theirs is one.
+  const line: Funding = { coin: 'AAA', size: SCALE, amount: $('-24'), atMs: midnight, hours: 24 };
   // A tenth of a percent an hour of the 100 dollars they are short, for the ten hours from 14 to 23 o'clock. A short gets it.
   const rates = (from: number, to: number, rate = '0.001') =>
     new Map([['AAA', new Map(Array.from({ length: to - from + 1 }, (_, n) => [midnight + (from + n) * HOUR, $(rate)]))]]);
-  expect(paidBy([line])).toEqual(['0.00', 10]);
-  expect(paidBy([line], rates(14, 23))).toEqual(['1.00', 0]);
-  expect(paidBy([line], rates(14, 23, '-0.001'))).toEqual(['-1.00', 0]);
+  expect(paidBy([line])).toEqual([ZERO, 10]);
+  expect(paidBy([line], rates(14, 23))).toEqual([$('1'), 0]);
+  expect(paidBy([line], rates(14, 23, '-0.001'))).toEqual([$('-1'), 0]);
   // One hour without a rate, and the whole day stays unknown: half of it would look like all of it.
-  expect(paidBy([line], rates(14, 22))).toEqual(['0.00', 10]);
+  expect(paidBy([line], rates(14, 22))).toEqual([ZERO, 10]);
   // What they really paid goes first: twice of it here for five of the ten hours.
   const own = Array.from({ length: 5 }, (_, n): Funding => ({
     coin: 'AAA',
@@ -396,7 +393,7 @@ it('where the trader’s own payments don’t tell an hour, the exchange’s rat
     atMs: midnight + (14 + n) * HOUR + 40,
     hours: 1,
   }));
-  expect(paidBy(own, rates(14, 23))).toEqual(['1.50', 0]);
+  expect(paidBy(own, rates(14, 23), '10000')).toEqual([$('1.5'), 0]);
 
   // Asked for are only the days on which somebody here needs it.
   const untold = async (funding: readonly Funding[], by: Tape['rates'] = new Map()) =>
@@ -405,7 +402,8 @@ it('where the trader’s own payments don’t tell an hour, the exchange’s rat
   expect(await untold([line], rates(0, 23))).toEqual([]);
   const mine = trades.map((trade, n) => (n === 0 ? { ...trade, atMs: midnight - HOUR } : trade));
   const { lines, untold: none } = run(ready(tape({ trades: mine, funding: [line] })), NOW);
-  expect([none, lines.funding < ZERO]).toEqual([[], true]);
+  // With one the whole day it were 2.4. Fourteen dollars were gone when they turned, so for the last ten hours, which bring something, it is 1.0014.
+  expect([none, lines.funding]).toEqual([[], $('-2.3916')]);
 });
 
 // Catches: the one hour of a day told as midnight's, at which they held nothing, and the hour itself told as unknown.
@@ -416,13 +414,13 @@ it('a line for a day in which they held for one hour only is that hour’s, thou
     { atMs: midnight + 15.5 * HOUR, side: 'sell', size: '10', price: '100' },
   ];
   const funding: Funding[] = [{ coin: 'AAA', size: $('10'), amount: $('-5'), atMs: midnight, hours: 1 }];
-  expect(told(tape({ trades, funding }))).toEqual(['-0.50', 0]);
+  expect(told(tape({ trades, funding, had: '10005' }))).toEqual([$('-0.5'), 0]);
   // Whoever held it at midnight paid at midnight.
   const early: Trade[] = [
     { atMs: midnight - 0.5 * HOUR, side: 'buy', size: '10', price: '100' },
     { atMs: midnight + 0.5 * HOUR, side: 'sell', size: '10', price: '100' },
   ];
-  expect(told(tape({ trades: early, funding }))).toEqual(['-0.50', 0]);
+  expect(told(tape({ trades: early, funding }))).toEqual([$('-0.5'), 0]);
 });
 
 // Catches: a trader who is out ten seconds before the full hour, and a payment that the follower still has to make told as unknown or as nothing.

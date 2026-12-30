@@ -215,12 +215,13 @@ export interface RealTotal {
 
 /**
  * The exchange's record of an account over time, the oldest first. `futures`: what trading futures alone made, funding and
- * fees in it, and as its `worth` the money in the futures part. Where all dollars stand together that is only what is set aside for open positions.
+ * fees in it, and as its `worth` the money in the futures part, where the record tells it. Where all dollars stand together that is only what is set
+ * aside for open positions.
  */
 export interface RealRecord {
   readonly now: RealTotal;
   readonly points: readonly RealPoint[];
-  readonly futures: readonly RealPoint[];
+  readonly futures: readonly (Omit<RealPoint, 'worth'> & Partial<Pick<RealPoint, 'worth'>>)[];
 }
 
 /** The oldest line first. `fromMs`: from here on nothing is missing. Null: there never was more. */
