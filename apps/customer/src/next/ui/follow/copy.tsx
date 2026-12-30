@@ -285,10 +285,10 @@ function Beside({ copying: c, copy }: { copying: Copying; copy: FollowCopy }): J
       <p>
         {upTo(b, copy.ended)} {apartBy(b.byPage, b.byCopy)}
       </p>
-      <dl className="fo-list">
+      <dl className="fo-list fo-why">
         {b.reasons.map((one) => (
           <div key={one.words}>
-            <dt title={one.words}>{one.words}</dt>
+            <dt>{one.words}</dt>
             <dd className={`n ${toneOf(one.amount)}`}>{dollars(one.amount, true)}</dd>
           </div>
         ))}
