@@ -67,6 +67,7 @@ import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
 import { SignalRuns } from './quant/live-run/signal-runs.js';
 import { EverythingOff } from './quant/live-run/everything-off.js';
 import { labTests } from './quant/live-run/lab-tests.js';
+import { registerAlertDoor } from './quant/live-run/alerts.js';
 import { otherSenders } from './quant/live-run/other-senders.js';
 import { StrategyDoor } from './quant/live-run/strategy-door.js';
 import { strategyOrderBound } from './quant/live-run/signal-start.js';
@@ -909,6 +910,7 @@ registerTestAgeDoor(app, {
   },
   installRawBody: false,
 });
+registerAlertDoor(app, strategyRuns && { runs: new SqlLiveRunStore(sql), store: strategyRuns.store, now: () => new Date() });
 registerPrivateRest(app, {
   userVenueSlippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
   userVenueSpreadLimitBps: env.TRADE_MARKET_SPREAD_LIMIT_BPS,
