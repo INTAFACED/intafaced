@@ -1,13 +1,9 @@
-const txt = () => page.locator('[role=dialog]:visible, [class*=review]:visible').first().innerText().then(x=>x.replace(/\n+/g,' | ').slice(0,700)).catch(()=>'nothing open');
-const toasts = () => page.locator('[role=status]:visible,[role=alert]:visible').allInnerTexts().then(a=>a.map(x=>x.replace(/\s+/g,' ').slice(0,200)).filter(Boolean));
-await page.getByRole('button',{name:/^Open orders/}).or(page.getByRole('tab',{name:/^Open orders/})).first().click(); await page.waitForTimeout(1000);
-await page.locator('tr[data-order-ref="34932a3e-1-12"]').getByRole('button',{name:/^Cancel /}).click(); await page.waitForTimeout(1500);
-print('review', await txt());
-const h = await t.holdBack('orders/open');
-await kit.price('SOL', 119); await page.waitForTimeout(3000);
-print('before confirm', await txt());
-const c = page.getByRole('button',{name:/^Confirm/}); if (await c.isVisible().catch(()=>false)) await c.click(); await page.waitForTimeout(5000);
-print('after confirm', await txt(), await toasts()); await t.snap('already-filled');
-await h.letGo(); await page.waitForTimeout(3000);
-print('after letgo', await txt(), await toasts()); await page.keyboard.press('Escape');
-print(await page.locator('tr[data-order-ref]:visible').evaluateAll(rs=>rs.map(r=>r.getAttribute('data-order-ref')+' :: '+r.innerText.replace(/\s+/g,' '))));
+const txt = () => page.locator('[role=dialog]:visible, [class*=review]:visible').first().innerText().then(x=>x.replace(/\n+/g,' | ').slice(0,900)).catch(()=>'nothing open');
+const list = () => page.locator('tr[data-order-ref]:visible').evaluateAll(rs=>rs.map(r=>r.getAttribute('data-order-ref')+' :: '+r.innerText.replace(/\s+/g,' ')));
+await page.keyboard.press('Escape');
+print(String(await t.long('SOL', 200, { limit: 100, stop: 90 })).slice(-100)); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+print(String(await t.long('ETH', 200, { limit: 2500, stop: 2300 })).slice(-100)); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+await page.getByRole('button',{name:/^Open orders/}).or(page.getByRole('tab',{name:/^Open orders/})).first().click(); await page.waitForTimeout(1500);
+print(await list());
+print(await page.locator('button:visible').filter({hasText:/Cancel|Select/}).allInnerTexts(), await page.locator('button:visible[aria-label*="Cancel"]').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label'))));
+const all = page.locator('button:visible').filter({hasText:/^Cancel all/}).first(); if (await all.count()) { await all.click(); await page.waitForTimeout(1500); print('CANCEL ALL', await txt()); await t.snap('cancel-all'); }
