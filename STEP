@@ -19,7 +19,7 @@ const chart=c=>page.locator('.box[data-box]').filter({has:page.locator('[aria-la
 const pick=async(c,y=.64,button='left')=>{const plot=chart(c);const box=await plot.boundingBox();await plot.click({button,position:{x:Math.round(box.width*.55),y:Math.round(box.height*y)}});await W(800);print('pick',c,await dial.isVisible()?await txt(dial):'no question')};
 const quote=async()=>{await one.getByRole('combobox',{name:'Size in'}).click();await one.locator('[data-unit="quote"]').click();await W(350)};
 const expectMarket=async c=>check((await draft()).market==='Order for '+c+'-PERP','ticket on '+c);
-await expectMarket('BTC');await btn('Sell / Short').click();await btn('Limit').click();await quote();print('limits',await draft());
+await expectMarket('BTC');await btn('Sell / Short').click();await btn(/^limit$/i).click();await quote();print('limits',await draft());
 await field('Size').fill('500');await field('Limit price').fill('51234');
 await W(500);await snapshot('02-btc');const btc=await draft();
 await pick('ETH');await snapshot('03-question');check(equal(await draft(),btc),'BTC unchanged at question');
