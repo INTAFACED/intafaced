@@ -1,6 +1,20 @@
-await page.getByRole('button',{name:'Duplicate Alt D'}).click();
-await page.waitForTimeout(1500);
-print(await page.evaluate(()=>[...document.querySelectorAll('.workArea form.orderForm')].map(f=>f.closest('[data-box]').dataset.box+' '+f.dataset.seat+' '+f.closest('.ticket').dataset.market+' '+f.getBoundingClientRect().width+'x'+f.getBoundingClientRect().height)));
-await t.snap('two-tickets');
-const f=page.locator('.workArea form.orderForm').first();
-print(await f.locator('input').evaluateAll(i=>i.map(x=>[x.name,x.getAttribute('aria-label'),x.type,x.value,x.offsetParent?1:0].join('|'))));
+const fs_=()=>page.locator('.workArea form.orderForm');
+const vals=()=>page.evaluate(()=>[...document.querySelectorAll('.workArea form.orderForm')].map(f=>f.dataset.seat+' '+[...f.querySelectorAll('input[type=text]')].map(i=>i.value).join(',')));
+for (const [i,loss,lim] of [[0,'50','40000'],[1,'80','41000']]) {
+  const inp=fs_().nth(i).locator('input[type=text]:visible');
+  await inp.nth(0).fill(loss);
+  await inp.nth(1).fill(lim);
+}
+print(await vals());
+await t.snap('two-drafts');
+print(await fs_().nth(0).innerText());
+// a book click and the desk keys with two matching tickets
+await page.locator('[data-box="book1"]').click({position:{x:60,y:120}});
+await page.waitForTimeout(800);
+print('after book', await vals(), await page.locator('.summit [role=status], .summit [role=alert]').allInnerTexts(), await page.locator('dialog[open]').allInnerTexts());
+for (const k of ['b','s','Shift+Q','Enter']) {
+  await page.evaluate(()=>document.activeElement?.blur());
+  await page.keyboard.press(k);
+  await page.waitForTimeout(700);
+  print(k, await vals(), await page.locator('.summit [role=status], .summit [role=alert]').allInnerTexts(), (await page.locator('dialog[open]').allInnerTexts()).map(x=>x.slice(0,200)));
+}
