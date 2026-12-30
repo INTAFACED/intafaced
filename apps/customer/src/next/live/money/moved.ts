@@ -64,7 +64,7 @@ export interface Moved {
   readonly other: string | null;
   /** What the person calls them. */
   readonly name?: string;
-  /** Paid by name or over a link: `other` is an address that nobody chose, and nobody is offered it to send to. */
+  /** Paid by name or over a link, or for their own key's fees: `other` is an address that nobody chose, and nobody is offered it to send to. */
   readonly between?: true;
   /** The row of the service that knows how far it is. */
   readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own };
@@ -827,7 +827,8 @@ export function movedOf(all: Lists): Moved[] {
         // a move between one's own places takes nothing away, so it has no minus
         amount: str(door && !swap && amount < ZERO ? -amount : amount),
         where: back ? 'protected' : 'wallet',
-        other: door || swap || forFees ? null : one.with,
+        other: door || swap ? null : one.with,
+        ...(forFees ? { name: 'your main key', between: true as const } : {}),
         // a deposit the exchange hasn't seen yet is still the person's, and is counted as on its way
         legs:
           one.failed || !one.sure

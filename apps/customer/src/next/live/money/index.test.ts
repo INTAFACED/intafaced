@@ -3137,13 +3137,15 @@ describe('protected money', () => {
     const free = { fee: { known: true, value: '0' }, networkFee: { known: true, value: '0' } };
     w.answers.set('next-withdrawals:0xann', ok([{ ...row, ...free }]));
     const { accounts } = await joins({ missing: 'loading' });
-    const { listed } = await load('./lists');
+    const [{ listed }, { moneyWith }] = [await load('./lists'), await load('./rooms')];
     expect(listed.read()).toMatchObject({ missing: 'loading' });
-    accounts.set(says(kept({}, '350')));
+    // on the laptop: the phone holds the key
+    accounts.set(says(kept({ key: null }, '350')));
     const { moved: all } = value<{ moved: { words: string; kind: string; other: string | null; amount: string }[] }>(listed);
     expect(all).toContainEqual(expect.objectContaining({ kind: 'own', words: expect.stringMatching(/protected money/), amount: '50' }));
-    expect(all).toContainEqual(expect.objectContaining({ words: 'ETH sent to your main key', other: null }));
+    expect(all).toContainEqual(expect.objectContaining({ words: 'ETH sent to your main key', name: 'your main key' }));
     expect(all.some((one) => one.other === SAFE)).toBe(false);
+    expect(value(moneyWith().people)).toEqual([]);
   });
 
   // Catches: the total that falls for the minute between the wallet's answer and the account's, and "Sent to 0x5afe…" about their own money.

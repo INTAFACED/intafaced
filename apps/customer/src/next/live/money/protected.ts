@@ -123,7 +123,7 @@ export interface PaidOut {
 export interface ProtectedMoves {
   /** Where their protected money lies, in small letters. */
   readonly at: readonly string[];
-  /** Their main keys, in small letters. The coins for the network's fee that go there are no payment to anybody. */
+  /** Their main keys, in small letters, also one that another device holds. The coins for the network's fee that go there are no payment to anybody. */
   readonly keys: readonly string[];
   readonly paid: readonly PaidOut[];
 }
@@ -135,7 +135,7 @@ export const protectedMoves: Store<ProtectedMoves> = derive((get) => {
   if (!has(now)) return { ...NO_MOVES, at: lastKnown(user) ?? [] };
   return {
     at: now.value.map((one) => low(one.address)),
-    keys: now.value.flatMap((one) => (one.key === 'main' ? [low(one.owner)] : [])),
+    keys: now.value.flatMap(({ key, owner: by }) => (key === 'main' || key === 'other' || key === null ? [low(by)] : [])),
     paid: now.value.flatMap(({ address, network, happened }) =>
       happened.flatMap((one) =>
         one.what === 'pay'
