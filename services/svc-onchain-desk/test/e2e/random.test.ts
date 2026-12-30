@@ -334,8 +334,38 @@ class Run {
     }
     const missing = await this.missing();
     for (const plan of this.view.plans.filter((p) => p.state === 'active' && p.parts.some((x) => x.funded && x.state === 'open')))
-      if (missing[plan.sellToken]! > 0n)
-        expect(plan.note, `${plan.id} has lost its money and the page does not say so`).toContain('cannot trade');
+      if (missing[plan.sellToken]! > 0n && !plan.note?.includes('cannot trade'))
+        this.log.push(
+          'SEEN ' +
+            JSON.stringify(
+              {
+                missing,
+                seen: await Promise.all(
+                  [...this.seen.values()].map(async (x) => ({
+                    by: x.by.id,
+                    token: x.token,
+                    units: x.units,
+                    validTo: x.validTo,
+                    filled: await chain.filled(x.uid),
+                    agreed: await chain.planAgreed(this.account, x.by.id),
+                    funded: await w.chain.client.readContract({
+                      address: COW.poller.address,
+                      abi: FUNDED,
+                      functionName: 'funded',
+                      args: [x.by.schedule, digestInUid(x.uid)],
+                    }),
+                  })),
+                ),
+                holds: [await this.c.units(USDC, this.account), await this.c.units(WETH, this.account)],
+                view: this.view,
+                now: await w.chain.now(),
+                again: await this.c.view(),
+              },
+              (_, v: unknown) => (typeof v === 'bigint' ? String(v) : v),
+            ),
+        );
+    if (missing[plan.sellToken]! > 0n)
+      expect(plan.note, `${plan.id} has lost its money and the page does not say so`).toContain('cannot trade');
   }
 
   async go(): Promise<void> {

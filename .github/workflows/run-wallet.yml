@@ -1,0 +1,46 @@
+# One story of wallet orders over and over, on a chain of its own, until it fails. It lives on its own branch and starts with a push to it.
+name: One wallet story again and again
+on:
+  push:
+    branches: [judge/wallet-two]
+permissions:
+  contents: read
+jobs:
+  again:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node_modules/.bin/turbo run build --filter='@intafaced/svc-onchain-desk' --output-logs=errors-only
+      - run: mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/said"
+      - uses: ./.github/actions/anvil
+        with:
+          path: ${{ runner.temp }}/bin/anvil
+      - name: Again and again
+        working-directory: services/svc-onchain-desk
+        run: |
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          sed -i 's/failed: \[[0-9, ]*\]/failed: []/; s/i < SEEDS.length || (trades <= SEEDS.length \/ 2 \&\& i < 3 \* SEEDS.length)/i < SEEDS.length/; s/const seed = SEEDS\[i\] ?? .*/const seed = 2;/; s/expect(trades).toBeGreaterThan(SEEDS.length \/ 2);//' test/e2e/random.test.ts
+          # Beside it something that keeps the machine busy: it depends on the moment.
+          for n in $(seq "$MACHINE"); do (while true; do :; done) & done
+          for n in $(seq 12); do SEED=2 RUNS=12 timeout 300 pnpm exec vitest run test/e2e/random.test.ts > "$RUNNER_TEMP/said/$n.txt" 2>&1 && echo "$n held" || { echo "$n: $?"; grep -m1 "seed 2" "$RUNNER_TEMP/said/$n.txt" | cut -c1-300; }; [ "$SECONDS" -gt 840 ] && break; done; true
+        env:
+          MACHINE: ${{ matrix.machine }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: said-${{ matrix.machine }}
+          path: ${{ runner.temp }}/said
+          retention-days: 7
