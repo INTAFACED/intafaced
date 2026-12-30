@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { dec, str, sumOf } from '../../data/decimal';
 import { waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
-import type { VenueFill, VenuePosition } from '../../features/trade/venue-api';
+import { createApiClient } from '../../shared/api';
+import { venueApi, type VenueFill, type VenuePosition } from '../../features/trade/venue-api';
 import { fillsOf, orderOf, tradeEventOf } from './account';
 import { dealOf } from './deal/tell';
 import { activityOf, daysOf, resultsBaseOf, rowsOf } from './money/activity';
@@ -107,16 +108,27 @@ it.each(cases)('keeps the price and costs separate for $end settling at $net', (
   if (end === 'liquidation') expect(shown).toMatchObject({ liquidation: true, brings });
 });
 
-it('reconciles the day, both markets and every trade from a fresh read in reverse order', () => {
+it('reconciles the day, both markets and every trade from the venue API in reverse order', async () => {
   const [buy, sell] = pair(9, '57999', '-10.01', '0.130497', undefined, 'stop');
   const btc = { symbol: 'BTC-PERP', amount: '0.005' };
-  const fills = structuredClone(
-    [
-      ...cases.flatMap((one) => one.fills),
-      { ...buy, ...btc, price: '60001', venueFee: '0.135002' },
-      { ...sell, ...btc, positionBefore: btc.amount, builderFee: '0.014499' },
-    ].reverse(),
-  );
+  const wire = [
+    ...cases.flatMap((one) => one.fills),
+    { ...buy, ...btc, price: '60001', venueFee: '0.135002' },
+    { ...sell, ...btc, positionBefore: btc.amount, builderFee: '0.014499' },
+  ].reverse();
+  const api = createApiClient({
+    fetch: async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), 'https://example.test');
+      if (url.pathname.endsWith('/venue/status')) return Response.json({ enabled: false });
+      expect(url.pathname).toBe('/api/v1/venue/fills');
+      expect(url.searchParams.get('origins')).toBe('true');
+      return Response.json({ venueId: 'sim', asOf: at(11), value: wire });
+    },
+  });
+  const read = await venueApi(api).fills('test', at(0), undefined, { origins: 'true' });
+  if (!read.ok) throw new Error(read.message);
+  const fills = read.data.value;
+  expect(fills).toStrictEqual(wire);
   const trades = walked(fills, []).ended.map((one) => one.trade);
   expect(trades).toHaveLength(5);
   expect(trades[0]).toMatchObject({ ended: 'stop', result: '-10.304998' });

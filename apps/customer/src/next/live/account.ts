@@ -24,7 +24,7 @@ import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/ac
 import type { ApiResult } from '../../shared/api';
 import type { Account, Event, Fill, Guard, Live, Order, Past, Known, Point, Position, Quote, Range, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
-import { adjustmentOf, settledOf } from './fill-result';
+import { settledOf } from './fill-result';
 import { quote } from './market';
 import { tradesInCents } from './money/cents';
 import { HOLE, holed, isDollar } from './money/past';
@@ -622,7 +622,7 @@ export const past: Live<readonly Past[]> = live(whose, (get) =>
 const newestFirst = <T extends { at: number }>(rows: T[]): T[] => rows.sort((a, b) => b.at - a.at);
 
 const fillOf = perObject((one: VenueFill): Fill => {
-  const adjustment = adjustmentOf(one);
+  const adjustment = one.settlementAdjustment;
   const fee = feeOfFill(one);
   const settled = one.origin === 'liquidation' || adjustment !== undefined ? settledOf(one) : null;
   return {

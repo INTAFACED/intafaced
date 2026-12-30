@@ -7,7 +7,6 @@ import type { VenueOwnAction } from '@intafaced/contracts/trade-venue-own-action
 import type { Dec, Hold, Position, Time, Told } from '../../plug';
 import type { Deal, DealExit, DealOrder, DealState, DealStep } from '../../plug/deal';
 import { ratio, sumOf } from '../../../data/decimal';
-import { adjustmentOf } from '../fill-result';
 import { isDollar } from '../money/past';
 import { add, compare, dec, str, sub, times, ZERO, type Scaled } from '../orders/amounts';
 import type { Listed } from '../orders/record';
@@ -404,7 +403,7 @@ function ofRun(all: Known, run: Run, asked: readonly Asked[]): Deal {
   const trade = 'trade' in it ? it.trade : null;
   const open = end === null ? openAt(steps, Infinity) : ZERO;
   const [entry, exit] = [average(adds), average(takes)];
-  const adjustment = sumOf(takes.map((one) => dec(adjustmentOf(one.fill)) ?? ZERO));
+  const adjustment = sumOf(takes.map((one) => dec(one.fill.settlementAdjustment) ?? ZERO));
   return {
     id: nameOf(all.runs, run),
     market: all.market,

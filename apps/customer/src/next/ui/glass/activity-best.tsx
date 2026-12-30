@@ -453,9 +453,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
                   </>
                 ) : null}
               </span>
-              <span className={`n fig ${tone(lines[i])}`} title={`${g.sum} USD before rounding`}>
-                {cash(lines[i]!, true)}
-              </span>
+              <span className={`n fig ${tone(lines[i])}`}>{cash(lines[i]!, true)}</span>
             </button>
           );
         })}
