@@ -1,7 +1,6 @@
 const q=__p.page; q.setDefaultTimeout(4000);
-await q.getByText('Regularly',{exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(600);
-await q.getByRole('textbox').filter({visible:true}).first().fill('10'); await q.waitForTimeout(1200);
-await q.getByRole('button',{name:/^Review/}).filter({visible:true}).first().click(); await q.waitForTimeout(1800);
-await __phold(); await q.waitForTimeout(22000);
-await __p.snap('phone2-weekly');
+const b=q.getByRole('button',{name:/^Stop/}).filter({visible:true}).last(); await b.scrollIntoViewIfNeeded(); await b.click(); await q.waitForTimeout(1500);
+if (await q.getByRole('button',{name:/Hold to/}).filter({visible:true}).count()) await __phold();
+await q.waitForTimeout(12000);
+await __p.snap('phone2-weekly-stopped');
 let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.lastIndexOf('12 times')-60).slice(0,500));
