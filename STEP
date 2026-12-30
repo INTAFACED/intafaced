@@ -1,5 +1,5 @@
-const txt=async(p)=>{const s=(await p.locator('body').innerText()).replace(/\s+/g,' '); return s.slice(s.lastIndexOf('Traded in 24h'))}
-const w=await txt(two); print('TWO whole', w.slice(0,500)); print(await two.locator('[role=alert],[role=status]').allInnerTexts());
-await holdIt(two).catch(e=>print(String(e).slice(0,200))); await new Promise(k=>setTimeout(k,3500)); print('again', (await txt(two)).slice(0,700)); print(await two.locator('[role=alert],[role=status]').allInnerTexts());
-const auth=await (async()=>{ const [r]=await Promise.all([page.waitForRequest(q=>/\/wallets\/0x/.test(q.url())&&q.headers().authorization,{timeout:30000}),page.reload()]); return {u:r.url(),a:r.headers().authorization} })();
-const v=await page.evaluate(async({u,a})=>{const j=await (await fetch(u,{headers:{authorization:a}})).json(); return {plans:j.plans.map(p=>[p.kind,p.state,p.sellPerPart,p.partsInAll]),usdc:j.balances.map(b=>[b.allowedForPlans,b.neededForPlans,b.planApproval])}},auth); print(v);
+const S=(ms)=>new Promise(k=>setTimeout(k,ms)); const tm={timeout:8000}; globalThis.t1=Date.now(); globalThis.txt=async(p)=>{const s=(await p.locator('body').innerText()).replace(/\s+/g,' '); return s.slice(s.lastIndexOf('Traded in 24h'))};
+globalThis.toStop=async(p)=>{ await p.goto(kit.PUBLIC + '/trade', { waitUntil:'domcontentloaded' }); await p.getByText('Ethereum',{exact:true}).first().click(tm); await p.getByRole('button',{name:'Buy',exact:true}).last().click(tm); await p.getByText('From my wallet',{exact:true}).last().click(tm); await p.getByText('Sell',{exact:true}).last().click(tm); }
+let n=0; await page.route(re9, async r=>{ if(++n===1) await S(5000); await r.continue().catch(()=>{}) });
+await toStop(page); print((await txt(page)).slice(0,500)); print(await page.locator('input:visible').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')+'|'+x.placeholder)));
+await page.getByText(/stop|if it falls/i,{exact:false}).last().click(tm); await S(300); print(Date.now()-t1,(await txt(page)).slice(0,600)); print(await page.locator('input:visible').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')+'|'+x.placeholder+'|'+x.value)));
