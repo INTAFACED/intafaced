@@ -1,26 +1,7 @@
-const c = globalThis.c;
-await c.page.bringToFront();
-const sw = c.page.getByRole('switch',{name:/find me/i}).or(c.page.getByRole('checkbox',{name:/find me/i})).first();
-if (await sw.count()) { const on = (await sw.getAttribute('aria-checked')) ?? String(await sw.isChecked()); if (on !== 'true') { await sw.click(); await c.page.waitForTimeout(1500);} print('findable', on, '->', await sw.getAttribute('aria-checked')); } else print('no switch');
-const name = /trader_[0-9a-f]+/.exec(await c.page.locator('body').innerText())[0];
-const p = t.page, seen=[];
-await p.bringToFront();
-p.on('response', async r => { const u=new URL(r.url()).pathname; if (r.request().method()==='POST' && /asks|payments/.test(u)) seen.push(r.status()+' '+u.replace(/[0-9a-f-]{20,}/,'<id>')+' '+(r.ok()?'':(await r.text().catch(()=>'')).slice(0,220))); });
-for (let i=1;i<=6;i++){
-  await p.goto(kit.PUBLIC+'/money'); await kit.settlePage(p);
-  await p.getByRole('button',{name:/^Pay somebody/}).filter({visible:true}).first().click();
-  await p.getByRole('tab',{name:'Ask',exact:true}).click();
-  await p.locator('.pay-mac input[data-main]').fill(String(10+i));
-  const who = p.getByPlaceholder('Their @handle'); await who.fill(name); await who.press('Enter');
-  await p.locator('.pay-one').or(p.locator('.pay-found button')).first().waitFor({timeout:8000});
-  if(!(await p.locator('.pay-one').count())) await p.locator('.pay-found button').first().click();
-  await p.waitForTimeout(500);
-  await p.locator('.pay-mac .m-go').click();
-  await p.waitForTimeout(2500);
-  const back = p.getByRole('button',{name:/^(Take it back|Take back|Let it go)$/i}).filter({visible:true});
-  print(i, 'said:', await kit.squash(p.locator('.pay-mac [role=alert]')), '| back buttons', await back.count());
-  if(i<6 && await back.count()){ await back.first().click(); await p.waitForTimeout(1500); }
-  if(i===1||i===6) await t.snap('ask-'+i);
-}
-print(JSON.stringify(seen,null,1));
-globalThis.name6 = name;
+const ph = await home('phone'); const p = ph.page; globalThis.ph=ph;
+await p.goto(kit.PUBLIC+'/money'); await kit.settlePage(p);
+print(JSON.stringify(await p.getByRole('button').filter({visible:true}).allInnerTexts()).slice(0,900));
+await p.getByRole('button',{name:/^(Pay|Ask|Pay somebody|Send)\b/}).filter({visible:true}).first().tap();
+await p.waitForTimeout(1500);
+print((await kit.squash(p.getByRole('dialog').last())).slice(0,700));
+await ph.snap('phone-form');
