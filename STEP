@@ -1,6 +1,6 @@
-const b = n => page.getByRole('button',{name:n,exact:true}).filter({visible:true}).first();
-const two = await page.context().newPage(); global.two = two;
-await two.goto(page.url()); await two.waitForTimeout(6000);
-print('tab2 url', two.url().replace(/^https?:\/\/[^/]+/,''));
-print((await two.locator('body').innerText()).replace(/\s+/g,' ').slice(60,500));
-print(await two.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)).filter(Boolean).join(' | ')));
+const two = global.two;
+await two.getByRole('button',{name:/Buy BTC on the 1 minute chart/}).first().click(); await two.waitForTimeout(4000);
+await two.getByRole('button',{name:'Let it trade anyway'}).click(); await two.waitForTimeout(2000);
+const fill = async (p)=>{ for (const [n,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','200'],['Stop after losing in all','300']]) await p.getByRole('textbox',{name:new RegExp(n)}).fill(v); await p.getByRole('button',{name:'I know it lost money'}).click(); };
+await fill(two); await fill(page); await page.waitForTimeout(2000);
+for (const [n,p] of [['one',page],['two',two]]) print(n, (await p.locator('body').innerText()).replace(/\s+/g,' ').split('How much may it use?')[1]?.slice(0,900));
