@@ -4,6 +4,7 @@ import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Holding, Known, Live, Plug } from '../../plug.ts';
+import type { AlonePart } from '../../plug/alone.ts';
 import type { Activity, Gap, Money, Place, Stuck, Way } from '../../plug/money.ts';
 import type { Pay, PayNow } from '../../plug/pay.ts';
 import { add, sub } from '../../base/dec.ts';
@@ -206,6 +207,23 @@ test('a share of more than nothing is never written as 0.0%, on either screen', 
   phone(plug);
   expect(texts('.m-of button')).toEqual(['Dollars100.0%', 'Ethereum<0.1%']);
   expect(texts('.place .dim')).toEqual(['100%', '<0.1%']);
+});
+
+// Catches: $500.00 given to an idea that trades by itself gone from the phone's Money without a word, while the laptop's named it (#20491).
+test('what lies with ideas that trade by themselves is named on both faces, and also when it can’t be read', () => {
+  const plug = plugOf({ places: [place('trading', '500', '500')], mayLeave: '500', everything: '500' }),
+    ideas = (worth: string | null): Plug => ({ ...plug, alone: partial<AlonePart>({ money: live({ worth, trades: true }) }) });
+  for (const [worth, words] of [
+    ['500', 'Not counted here: $500.00 with ideas that trade by themselves'],
+    [null, 'What your ideas trade with can’t be read right now, and isn’t counted here'],
+  ] as const) {
+    laptop(ideas(worth));
+    expect(texts('.m-all p')).toContain(words);
+    phone(ideas(worth));
+    expect(texts('.places .beside')).toEqual([words]);
+  }
+  phone(plug);
+  expect(texts('.beside')).toEqual([]);
 });
 
 // ---- a wallet with dollars and none of the network's own coin
