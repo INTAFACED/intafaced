@@ -1,9 +1,3 @@
-const see = async () => ({ head: await page.locator('h2').first().innerText(), btn: (await page.getByRole('button').allInnerTexts()).filter((x) => x && !/^(Speak|Hide|Your|Open the|Back)/.test(x)).join(' / ') });
-globalThis.__see = see;
-print('real', await see());
-for (const mode of ['leaving', 'kept']) {
-  await page.evaluate((m) => sessionStorage.setItem('__mode', m), mode);
-  await new Promise(r => setTimeout(r, 11000));
-  print(mode, await see());
-  await t.snap('s-' + mode);
-}
+await new Promise(r => setTimeout(r, 20000));
+print('kept later', await globalThis.__see());
+await t.snap('s-kept');
