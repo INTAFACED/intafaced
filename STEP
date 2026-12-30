@@ -1,5 +1,4 @@
 const b = globalThis.__b.page;
-await b.getByRole('button',{name:/asks you lunch/}).click(); await kit.wait(3500);
-const room = async () => (await globalThis.__room(b));
-print('B ASKED CARD: ' + await room());
-print((await b.locator('button:visible').allInnerTexts()).filter(x=>/pay|no|hold|review|check/i.test(x)).join(' | ').replace(/\s+/g,' '));
+await b.getByRole('button',{name:/^Pay \$6/}).click(); await kit.wait(4000); print('REVIEW: ' + await globalThis.__room(b));
+const h = b.getByRole('button',{name:/^Hold to pay/}); await h.hover(); await b.mouse.down(); await kit.wait(2300); await b.mouse.up(); await kit.wait(12000); print('PAID: ' + await globalThis.__room(b));
+await page.bringToFront(); await kit.wait(6000); print('A card: ' + await globalThis.__room(page)); await t.snap('ask-answered');
