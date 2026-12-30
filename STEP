@@ -1,1 +1,2 @@
-print(page.url() + ' ' + await txt('main.lab')); await t.snap('now', { type: 'png' });
+await page.getByRole('button', { name: 'Go on', exact: true }).click(); await follow(60000);
+print(await txt('.lab-answer')); print(await txt('.alone-list'));
