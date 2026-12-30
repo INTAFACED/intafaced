@@ -3090,14 +3090,17 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
     through = new Map<string, string>(),
     again = new Map<string, number>(),
     like = new Map<string, number>();
+  /** What chooses or filters can take away what still has to be pressed, and what finishes a form takes away all of it. */
+  const turn = (b: HTMLElement): number =>
+    b.matches('button.press:not(.quiet),button[type=submit],.cta') || /^Review\b/.test(wordsOf(b)) ? 2 : chosenOf(b) === null ? 0 : 1;
   let last: string | undefined,
     second = false;
   const lost = new Set<string>();
   /** Goes the way again that led to one that went away unpressed. */
   const retrace = async (): Promise<HTMLElement | null | undefined> => {
     const to =
-      second && lost.size < 5
-        ? [...through].find(([x, y]) => y && !done.has(x) && !lost.has(x) && (like.get(kindOfRow(x)) ?? 0) < 2)?.[0]
+      lost.size < (second ? 5 : 2)
+        ? [...through].find(([x]) => !done.has(x) && !lost.has(x) && (like.get(kindOfRow(x)) ?? 0) < 2)?.[0]
         : undefined;
     if (to === undefined) return undefined;
     lost.add(to);
@@ -3126,7 +3129,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
       // A long list is one list in the code: its first two lines say it for all.
       // What chooses or filters comes last: it can take away what still has to be pressed.
       const left = [...now].filter(([x]) => !done.has(x));
-      const k = [...left.filter(([, b]) => chosenOf(b) === null), ...left.filter(([, b]) => chosenOf(b) !== null)].find(([x]) => {
+      const k = left.sort((x, y) => turn(x[1]) - turn(y[1])).find(([x]) => {
         const n = (like.get(kindOfRow(x)) ?? 0) + 1;
         if (n > 2) { done.add(x); WHY.set(`${screen} | ${x}`, 'like'); }
         return n <= 2;
