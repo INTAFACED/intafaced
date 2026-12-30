@@ -1,5 +1,5 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button', { name: 'Go on', exact: true }).click(); await page.waitForTimeout(25000);
-await t.snap('18-goon');
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = a.indexOf('What your wallet may be asked for'); print(a.slice(Math.max(0,i-300), i+600));
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(4,14)); print(seen.log);
+await t.snap('19-running');
+await page.getByRole('tab',{name:'Money',exact:true}).click(); await t.draws(8);
+await t.snap('20-money');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,900));
