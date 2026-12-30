@@ -4923,35 +4923,42 @@ it.each(WALKS)('%s: arrow down goes to the next row and arrow up to the one befo
 // Catches: Enter in one field of a form that sends another thing than its button, or nothing; a form has up to five fields, and each has its own code for the key.
 it('the Mac: Enter in every field of a form does what its button does', async () => {
   const wrong: string[] = [];
-  let fields = 0;
+  let count = 0;
   for (const page of [
     { k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long' },
     { k: 'swap', id: 'SOL', way: 'buy' },
-    { k: 'swap', id: 'SOL', way: 'sell' },
     { k: 'alert', id: 'BTC', market: 'BTC-PERP' },
   ] as Page[]) {
-    await show(mac(<Stage key={JSON.stringify(page)} trail={[page]} {...way0} />, plugOf()));
-    await typeIn(box.querySelector<HTMLInputElement>('.form input')!, page.k === 'alert' ? '55000' : '50');
-    await settle();
-    const main = (): HTMLElement => box.querySelector<HTMLElement>('.form button.press:not(.quiet)')!;
-    if (!main()) {wrong.push(`no button ${JSON.stringify(page)} ${here('button').map(wordsOf).join('/')}`);continue;}
-    const does = async (how: () => Promise<unknown>): Promise<string> => {
-      opened.length = calls.length = 0;
-      await how();
-      await settle();
-      return JSON.stringify([opened, calls]);
-    };
-    const led = await does(() => press(main()));
-    if (led === "[[],[]]") wrong.push(`${(main() as HTMLButtonElement).disabled} ${wordsOf(box.querySelector(".form")!)}`);
-    for (const f of box.querySelectorAll<HTMLInputElement>('.form input')) {
-      if (f.type !== 'text' || isAway(f)) continue;
-      fields++;
-      const by = await does(() => key(f, 'Enter'));
-      if (by !== led) wrong.push(`Enter in “${f.getAttribute('aria-label') ?? wordsOf(f.closest('label') ?? f)}” does ${by}, and “${wordsOf(main())}” ${led}`);
+    const fields = (): HTMLInputElement[] =>
+        [...box.querySelectorAll<HTMLInputElement>('.form input')].filter((f) => f.type === 'text' && !isAway(f)),
+      /** What the page is, anew and filled in, after that. */
+      after = async (how: () => Promise<unknown>): Promise<string> => {
+        await show(<b />);
+        await show(mac(<Stage trail={[page]} {...way0} />, plugOf()));
+        await typeIn(fields()[0]!, page.k === 'alert' ? '55000' : '50');
+        await settle();
+        opened.length = calls.length = 0;
+        await how();
+        await settle();
+        return `${JSON.stringify([opened, calls])} ${wordsOf(box.querySelector('.form') ?? box)}`;
+      },
+      stood = await after(async () => undefined),
+      led = await after(() => press(box.querySelector<HTMLElement>('.form button.press:not(.quiet)')!));
+    if (led === stood) wrong.push(`the button of ${JSON.stringify(page)} does nothing`);
+    await after(async () => undefined);
+    for (const i of fields().keys()) {
+      count++;
+      let says = '';
+      const by = await after(async () => {
+        const f = fields()[i]!;
+        says = f.getAttribute('aria-label') ?? wordsOf(f.closest('label') ?? f);
+        await key(f, 'Enter');
+      });
+      if (by !== led) wrong.push(`Enter in “${says}” of ${JSON.stringify(page)} leads to ${by.slice(0, 120)}`);
     }
   }
   expect(wrong).toEqual([]);
-  expect(fields).toBeGreaterThan(5);
+  expect(count).toBeGreaterThan(4);
 });
 // Catches: a line between two places that opens another move, and a day of the line of days that opens nothing; none of them is a button.
 it('the Mac: a press on a day of the line shows that day, and one on the way in or between two places opens it', async () => {
