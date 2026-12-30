@@ -1,4 +1,5 @@
-t = await home('laptop'); page = t.page; await t.go('/'); await page.getByRole('button',{name:/Test an idea/}).locator('visible=true').first().click(); await page.waitForTimeout(3000);
-await t.snap('lab');
-const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print(b.slice(-900));
-const inputs = page.locator('textarea:visible, input:visible'); for (let i=0;i<await inputs.count();i++) print(i, await inputs.nth(i).evaluate(e=>e.tagName+' '+(e.placeholder||'')+' '+(e.getAttribute('aria-label')||'')));
+await page.locator('textarea:visible').first().fill('Buy BTC on the 1 hour chart when RSI crosses above 50. Hold it as long as RSI stays over 45');
+await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(5000);
+await t.snap('lab-read1');
+const b=(await page.locator('main, body').first().innerText()).replace(/\n+/g,' | '); print(b.slice(0,2000));
+print((await page.getByRole('button').locator('visible=true').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean));
