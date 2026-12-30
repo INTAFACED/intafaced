@@ -769,7 +769,8 @@ export class Stage implements Drawn {
       this.back = this.live = this.over = true;
     }
     // Before somebody sees the page nothing walks to its place: it stands there. Nor while its box is on the way: one thing moves, and is drawn once.
-    const still = this.ears.still || this.glides || opensAhead();
+    // Keep the latest prices visible while typing in Search. Skip the in-between frames on the desk behind it.
+    const still = this.ears.still || this.glides || opensAhead() || !!this.host.ownerDocument.activeElement?.closest('dialog.ink[open]');
     const near = (ms: number) => (still ? 1 : 1 - Math.exp(-passed / ms));
     if (this.bar !== this.barTo) {
       const next = this.bar * (this.barTo / this.bar) ** near(45);

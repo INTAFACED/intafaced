@@ -528,6 +528,28 @@ describe('Stage pause/resume lifecycle', () => {
       stage.frame((now += 16));
       expect(vi.mocked(live.fillText).mock.calls.map(([words]) => words)).toContain('104.50');
       expect(untilRest()).toBeLessThan(400);
+
+      // While typing, every chart still shows the trade, without drawing intermediate prices behind Search.
+      const search = document.createElement('dialog');
+      search.className = 'window ink';
+      const input = document.createElement('input');
+      search.append(input);
+      document.body.append(search);
+      try {
+        search.showModal();
+        input.focus();
+        for (const last of ['105.25', '102.75']) {
+          vi.mocked(live.fillText).mockClear();
+          quote.set(quoted(last));
+          expect(stage.frame((now += 16))).toBe(false);
+          expect(vi.mocked(live.fillText).mock.calls.map(([words]) => words)).toContain(last);
+        }
+      } finally {
+        search.close();
+        search.remove();
+      }
+      quote.set(quoted('104'));
+      expect(stage.frame((now += 16))).toBe(true);
     } finally {
       stage.end();
     }
