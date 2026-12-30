@@ -1,5 +1,7 @@
 const clean = async () => (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]{4,}/g,'0x[hidden]').replace(/\n+/g,' | ');
-await page.goto('https://app.local-test.invalid/coin/ETH', {waitUntil:'domcontentloaded'}).catch(e=>print(e.message.split('\n')[0])); await page.waitForTimeout(9000);
+await t.go('/money'); await page.waitForTimeout(3000);
+const b = page.getByRole('button',{name:'Buy'}).filter({visible:true}); print('buy buttons', await b.count());
+await b.nth(1).click(); await page.waitForTimeout(6000);
 print(page.url().replace(/https:\/\/[^/]+/,''));
-print((await clean()).slice(0,1800));
+const s = await clean(); const i = s.search(/wallet/i); print(s.slice(0,900));
 await t.snap('coin');
