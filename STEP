@@ -1,4 +1,4 @@
-await page.waitForTimeout(10000);
-const x = await page.locator('body').innerText(); print(x.replace(/\n+/g,' | ').slice(0,1800));
-print(page.url().replace(/^https?:\/\/[^/]+/,''));
-await t.snap('strategy-running');
+t = await home(); page = t.page;
+await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(3000);
+const x = await page.locator('body').innerText(); const a = x.indexOf('Who may act for you'); print(x.slice(a).replace(/\n+/g,' | ').slice(0,900));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(s=>/act|take|away|device/i.test(s)).slice(0,10));
