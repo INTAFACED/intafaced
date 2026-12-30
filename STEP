@@ -1,4 +1,19 @@
-const A = await open('laptop'); const pg = A.page; const bp = B.page;
+globalThis.askA = async (amount, note) => {
+  const bp = B.page; await kit.home(B, whoB); await bp.waitForTimeout(1500);
+  const d = bp.getByRole('dialog').filter({ has: bp.getByRole('tab', { name: 'Ask', exact: true }) }).last();
+  if (!await d.isVisible().catch(() => false)) { await bp.getByRole('button', { name: 'Pay', exact: true }).first().click(); await bp.waitForTimeout(2000); }
+  await d.getByRole('tab', { name: 'Ask', exact: true }).click(); await bp.waitForTimeout(800);
+  if (!await d.getByRole('button', { name: /Choose somebody else/ }).count()) {
+    const chip = d.getByRole('button', { name: new RegExp(aName) });
+    if (await chip.count()) await chip.first().click(); else { await d.getByPlaceholder('Their @handle').fill(aName); await bp.waitForTimeout(500); await bp.keyboard.press('Enter'); await bp.waitForTimeout(2000); await d.getByRole('button', { name: new RegExp('@' + aName) }).first().click(); }
+  }
+  await d.getByRole('textbox', { name: /You ask for/ }).fill(amount); await d.getByRole('textbox', { name: 'For', exact: true }).fill(note); await bp.waitForTimeout(1500);
+  const b = d.locator('button', { hasText: /^Ask @/ }).last(); const does = (await b.innerText()).replace(/\s+/g, ' ');
+  const res = bp.waitForResponse(r => /\/v1\/asks/.test(r.url()) && r.request().method() === 'POST', { timeout: 20000 }).then(r => r.status()).catch(() => 'no answer');
+  await b.click(); const s = await res; await bp.waitForTimeout(2500);
+  return does + ' -> ' + s;
+};
+const A = await open("laptop"); const pg = A.page; const bp = B.page;
 print(await askA('2', 'coffee'));
 await kit.home(B, whoB); await bp.getByRole('button', { name: /^Money/ }).or(bp.getByRole('tab', { name: 'Money' })).first().click(); await bp.waitForTimeout(2500);
 await bp.getByRole('tab', { name: 'People', exact: true }).click(); await bp.waitForTimeout(2000);
