@@ -1,4 +1,14 @@
-await t.go('/trade/futures');
-await page.waitForTimeout(4000);
-print(page.url(), (await page.locator('body').innerText()).slice(0, 2500));
-await t.snap('desk');
+const read = async () => (await page.locator('body').innerText());
+const mark = Number((await read()).match(/Mark\n([\d,]+)/)[1].replace(/,/g,''));
+const limit = mark - 8, stop = Math.round(mark*0.97);
+print('mark', mark, 'limit', limit, 'stop', stop);
+print(await t.long('BTC', 3000, { limit, stop }));
+const rcpt = async () => { const x = page.locator('section', { hasText: /Limit order placed|Trade filled|Partly filled|No fill confirmed/ }).last(); return (await x.innerText().catch(()=>'(no receipt)')).replace(/\s*\n\s*/g,' | '); };
+let last = '';
+const start = Date.now();
+while (Date.now() - start < 300000) {
+  const r = await rcpt();
+  if (r !== last) { print(Math.round((Date.now()-start)/1000)+'s', r.slice(0,700)); last = r; await t.snap('receipt-'+Math.round((Date.now()-start)/1000)); }
+  if (/Trade filled/.test(r)) break;
+  await page.waitForTimeout(1000);
+}
