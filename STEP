@@ -1,9 +1,12 @@
-const B = globalThis.B;
-const seen = async (x, name) => {
-  await x.page.goto(kit.PUBLIC + '/money');
-  await x.page.locator('.p-one').nth(1).waitFor({ timeout: 40000 });
-  await kit.wait(2500);
-  await x.snap(name);
-  print(name, (await x.page.locator('.p-one').allInnerTexts()).map((s) => s.replace(/@\S+/, '@somebody')), (await x.page.locator('.pay-list').allInnerTexts()).map((s) => s.replace(/@\S+/g, '@somebody')));
-};
-await seen(t, 'sender'); await seen(B, 'collector');
+const B = globalThis.B, name = (await page.locator('.p-one b').first().innerText()).replace('@', '');
+const p = await home('phone');
+await p.go('/money');
+await kit.wait(2000);
+await p.snap('phone-money');
+print(await kit.pressable(p.page));
+const sender = (await B.page.locator('.p-one b').first().innerText()).replace('@', '');
+await B.page.getByRole('button', { name: 'Pay somebody', exact: true }).first().click();
+await B.page.getByPlaceholder('Their @handle').fill(sender);
+await kit.wait(2500);
+print((await B.page.locator('.pay-found').allInnerTexts()).map((s) => s.replace(/@\S+/g, '@somebody')));
+await B.snap('collector-search');
