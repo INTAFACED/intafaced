@@ -1,6 +1,5 @@
-await page.getByRole('button',{name:'Scans and conditions'}).click(); await page.waitForTimeout(800);
-print((await page.locator('[popover]:popover-open, dialog[open], .pop').last().innerText()).replace(/\n+/g,' / ').slice(0,900));
-const pop = page.locator('[popover]:popover-open, dialog[open], .pop').last();
-await pop.getByText('BTC leaders',{exact:true}).click(); await page.waitForTimeout(1500);
-print('ROWS', (await page.locator('.scanner').first().innerText()).replace(/\s+/g,' ').slice(0,600));
+const b = page.getByRole('button',{name:'BTC leaders'});
+if(!await b.count()) { await page.getByRole('button',{name:'Scans and conditions'}).click(); await page.waitForTimeout(600); }
+await b.first().click(); await page.waitForTimeout(1500);
+print('ROWS', (await page.locator('.scanner').first().innerText()).replace(/\s+/g,' ').slice(0,700));
 await t.snap('leaders');
