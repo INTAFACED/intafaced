@@ -1,13 +1,7 @@
-t = await open('laptop'); page = t.page;
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(4000);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+t = await open('phone'); page = t.page;
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(5000);
+const s = page.getByRole('combobox').first(); await s.click(); await page.waitForTimeout(600);
 await page.keyboard.type('stop everything'); await page.waitForTimeout(1500);
 await page.keyboard.press('Enter'); await page.waitForTimeout(7000);
-await t.snap('l-stop-before');
-const read = async () => { const b = await page.locator('main').last().innerText(); return b.slice(0,700); };
-print('BEFORE', await read());
-const btn = page.locator('main').last().getByRole('button',{name:/^Stop everything/});
-print(await btn.allInnerTexts());
-await btn.first().click();
-for (const ms of [150, 1500, 6000]) { await page.waitForTimeout(ms); print('after '+ms, (await read()).slice(0,450)); }
-await t.snap('l-stop-after');
+await t.snap('p-stop');
+print((await page.locator('main').last().innerText().catch(()=>page.locator('body').innerText())).slice(0,500));
