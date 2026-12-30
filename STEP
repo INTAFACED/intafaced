@@ -1,4 +1,7 @@
 const p = global.ph.page;
 const box = p.getByRole('combobox',{name:'Search or say what to do'}).filter({visible:true}).first();
-await box.fill('everything that trades without'); await p.waitForTimeout(2000);
-print(await p.getByRole('option').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.replace(/\n/g,' ').slice(0,80)).join(' | ')));
+await box.fill('stop everything'); await p.waitForTimeout(1500);
+const opts = await p.getByRole('option').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.replace(/\n/g,' ').slice(0,80)));
+print(opts.join(' | '));
+const o = p.getByRole('option',{name:/Stop what trades by itself/}).filter({visible:true}).first();
+if (await o.count()) { await o.tap(); await p.waitForTimeout(6000); print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,450)); await global.ph.snap('stop-phone'); }
