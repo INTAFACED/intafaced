@@ -1,0 +1,5 @@
+await t.go('/trade/futures').catch(async e => { print('go failed', e.message); await page.goto('https://app.local-test.invalid/trade/futures').catch(x=>print(x.message)); });
+await page.waitForTimeout(4000);
+print(page.url(), await page.viewportSize());
+print((await page.locator('body').innerText()).slice(0,1500));
+await t.snap('desk');
