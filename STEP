@@ -1,10 +1,6 @@
 const ph = P, pg = ph.page;
-globalThis.pick = async () => { await pg.locator('button:visible').filter({ hasText: HB2 }).filter({ hasNotText: 'Arrived' }).last().click(); await ph.draws(20); };
-await pick();
-const amt = pg.getByRole('textbox', { name: 'They get' }); await amt.click(); if (!(await amt.inputValue())) await pg.keyboard.type('1');
-await pg.getByRole('textbox', { name: 'For', exact: true }).fill('Daily'); await ph.draws(20);
-await pg.getByRole('button', { name: 'Every week', exact: true }).click(); await ph.draws(10);
-for (let i = 0; i < 9; i++) { const less = pg.getByRole('button', { name: 'Once less' }); if (await less.isDisabled()) break; await less.click(); }
-print('amount', await amt.inputValue(), (await kit.pressable(pg)));
-await pg.getByRole('button', { name: 'Review', exact: true }).click(); await ph.draws(40); await kit.wait(2500); await ph.draws(20);
-let x = await pg.locator('body').innerText(); print('--- phone repeat review'); print(x.slice(x.lastIndexOf('You allow')-100)); await ph.snap('p-repeat-review');
+await pg.getByRole('checkbox').last().check(); await ph.draws(20);
+await hold('Hold to pay', pg, ph); await kit.wait(20000); await ph.draws(30);
+let x = await pg.locator('body').innerText(); print('--- after'); print(x.slice(-420)); await ph.snap('p-repeat-made');
+await pg.getByRole('button', { name: 'Stop', exact: true }).click(); await ph.draws(30); await kit.wait(30000); await ph.draws(30);
+x = await pg.locator('body').innerText(); print('--- stopped'); print(x.slice(-420)); await ph.snap('p-repeat-stopped');
