@@ -48,7 +48,7 @@ export interface ScannerChosen {
   /** The scan it was opened from. */
   scan?: string;
 }
-export type Settled = Required<Omit<ScannerChosen, 'scan'>>;
+export type Settled = Required<Omit<ScannerChosen, 'scan'>> & { unsupported?: string };
 export interface Scan {
   id: string;
   name: string;
@@ -58,24 +58,53 @@ export interface Scan {
 
 const oneOf = <T>(all: readonly T[], v: unknown, first: T): T => (all.includes(v as T) ? (v as T) : first);
 export const MOST = 100_000;
-/** One for each figure, always in the same order. */
-function conditionsOf(raw: unknown): readonly Condition[] {
-  if (!Array.isArray(raw)) return [];
-  return METRICS.flatMap((of) => {
-    const one: unknown = raw.find((x) => isRecord(x) && x['of'] === of);
-    if (!isRecord(one) || typeof one['than'] !== 'number' || !(Math.abs(one['than']) <= MOST)) return [];
-    return one['way'] === 'least' || one['way'] === 'most' ? [{ of, way: one['way'], than: one['than'] }] : [];
-  });
-}
+const unavailable = (field: string) => `Unsupported scan rule (${field}). The original is unchanged.`;
+/** Missing fields use the defaults from before named scans. Never substitute those for an explicit rule. */
 export function settled(raw: unknown): Settled {
   const x = isRecord(raw) ? raw : {};
-  return {
+  const when: Condition[] = [];
+  const invalid = new Set<string>();
+  if (raw !== undefined && !isRecord(raw)) invalid.add('settings');
+  for (const key of Object.keys(x)) {
+    if (!['span', 'sort', 'up', 'which', 'floor', 'when', 'scan', 'unsupported'].includes(key)) invalid.add(key);
+  }
+  if ('when' in x && !Array.isArray(x['when'])) invalid.add('conditions');
+  if (Array.isArray(x['when'])) {
+    for (const rule of x['when'] as unknown[]) {
+      if (!isRecord(rule)) {
+        invalid.add('condition');
+        continue;
+      }
+      const { of, way, than } = rule;
+      const metric = METRICS.find((m) => m === of);
+      if (
+        !metric ||
+        when.some((w) => w.of === metric) ||
+        Object.keys(rule).some((k) => !['of', 'way', 'than'].includes(k)) ||
+        (way !== 'least' && way !== 'most') ||
+        typeof than !== 'number' ||
+        !(Math.abs(than) <= MOST)
+      ) {
+        invalid.add(typeof of === 'string' && of ? of : 'condition');
+        continue;
+      }
+      when.push({ of: metric, way, than });
+    }
+    when.sort((a, b) => METRICS.indexOf(a.of) - METRICS.indexOf(b.of));
+  }
+  const fields = {
     span: oneOf(SPANS, x['span'], 1),
     sort: oneOf(SORTS, x['sort'], 'turnover'),
     up: x['up'] === true,
     which: oneOf(WHICH, x['which'], 'all'),
     floor: oneOf(FLOORS, x['floor'], 1e6),
-    when: conditionsOf(x['when']),
+  };
+  for (const [key, value] of Object.entries(fields)) if (key in x && x[key] !== value) invalid.add(key);
+  const reason = invalid.size ? unavailable([...invalid].join(', ')) : x['unsupported'];
+  return {
+    ...fields,
+    when,
+    ...(reason === undefined ? {} : { unsupported: typeof reason === 'string' && reason ? reason : unavailable('settings') }),
   };
 }
 const LOOKS: Record<Which, string> = { all: 'All markets', list: 'Watchlist', held: 'Your positions', ...GROUPS };
@@ -232,7 +261,8 @@ export function scanPool(
         ),
   );
 }
-export function matching(pool: readonly Row[], { when, sort, up }: Settled) {
+export function matching(pool: readonly Row[], { when, sort, up, unsupported }: Settled) {
+  if (unsupported) return [];
   return sorted(when.length ? pool.filter((row) => matchOf(row, when) === 'yes') : pool, sort, up);
 }
 /** The whole reason in one line, for a title and for whoever listens. */
@@ -283,7 +313,9 @@ export const NAME_LENGTH = 40;
 export const nameOf = (typed: string): string => typed.replace(/\s+/g, ' ').trim().slice(0, NAME_LENGTH);
 export const called = (all: readonly Scan[], name: string): Scan | undefined =>
   all.find((one) => one.name.toLowerCase() === nameOf(name).toLowerCase());
-/** What was kept, by whatever version of the app: what can't be read is left out. */
+// Keep the on-disk record separate from its display defaults, even through Remove → Bring back.
+const originals = new WeakMap<Scan, unknown>();
+/** Only records with an identity can be listed. Unreadable rules remain visible under their name. */
 export function scansOf(raw: unknown): readonly Scan[] {
   if (!Array.isArray(raw)) return NONE;
   const seen = new Set<string>();
@@ -293,7 +325,11 @@ export function scansOf(raw: unknown): readonly Scan[] {
     if (!name || seen.has(one['id'])) return [];
     seen.add(one['id']);
     const charts = chartSettings(one['charts']);
-    return [{ id: one['id'], name, set: settled(one['set']), ...(charts ? { charts } : {}) }];
+    const set = settled(one['set'] ?? null);
+    if ('charts' in one && !charts) set.unsupported ??= unavailable('chart settings');
+    const scan = { id: one['id'], name, set, ...(charts ? { charts } : {}) };
+    originals.set(scan, one);
+    return [scan];
   });
 }
 /** Where this browser refused to keep the last change. What the page holds then counts, and not what still stands in the browser. */
@@ -307,29 +343,36 @@ export function useScans() {
     [raw, set] = useStored<unknown>(KEY, NONE),
     scans = useMemo(() => scansOf(raw), [raw]);
   /** What stands in this browser now. Another tab may have saved one since this page read them. */
-  const newest = (): readonly Scan[] => {
-    if (!p.kept || loose.has(p)) return scans;
+  const latest = (): unknown => {
+    if (!p.kept || loose.has(p)) return raw;
     const known = readers.get(p);
     const reader: ScanReader = known ?? p.kept<unknown>('desk:' + KEY, NONE);
     if (known) known.look?.();
     else if (reader.look) readers.set(p, reader);
-    return scansOf(val(reader.read()));
+    return val(reader.read());
   };
+  const newest = () => scansOf(latest());
   return {
     scans,
     newest,
     /** Takes in what another tab saved. */
     refresh(): void {
-      const now = newest();
-      if (JSON.stringify(now) !== JSON.stringify(scans)) set(now);
+      const now = latest();
+      if (JSON.stringify(now) !== JSON.stringify(raw)) set(now);
     },
     /** False: this browser refused to keep it, and it holds only until the page is left. */
     edit(change: (all: readonly Scan[]) => readonly Scan[]): boolean {
-      const next = scansOf(change(newest()));
+      const before = latest();
+      if (!Array.isArray(before)) return false;
+      const listed = scansOf(before);
+      const previous = new Set(listed.map((one) => originals.get(one)));
+      const next = change(listed).map((one) => originals.get(one) ?? one);
+      // Don't drop records from a different version that have no usable id or name.
+      for (const other of before) if (!previous.has(other)) next.push(other);
       set(next);
       if (!p.kept) return true;
       loose.delete(p);
-      if (JSON.stringify(newest()) === JSON.stringify(next)) return true;
+      if (JSON.stringify(latest()) === JSON.stringify(next)) return true;
       loose.add(p);
       return false;
     },
@@ -343,6 +386,7 @@ export const withScan = (all: readonly Scan[], one: Scan): readonly Scan[] =>
  * else one behind a tab, else a new one. One step to undo. No market changes by it, so neither does the order that is being written.
  */
 export function showScan(store: Pick<Store, 'read' | 'set1' | 'show' | 'fill' | 'add'>, scan: Scan): Id | null {
+  if (scan.set.unsupported) return null;
   const { desk, full } = store.read(),
     all = ids(desk.tree).filter((id) => desk.boxes[id]?.kind === 'scanner'),
     front = new Set(groups(desk.tree).map((one) => one.on)),
@@ -370,7 +414,9 @@ export function scanPlaces(
   const all = newest(),
     named = (one: Scan): readonly Scan[] => all.filter((x) => x.name.toLowerCase() === one.name.toLowerCase());
   return all.flatMap((one): Place[] => {
-    const twins = named(one);
+    const off = one.set.unsupported;
+    if (off) return [{ id: 'scan-' + one.id, title: one.name, kind: 'scan', off, now: () => off, go: () => {} }];
+    const twins = named(one).filter((x) => !x.set.unsupported);
     if (twins.find((x) => alike(x.set, one.set) && JSON.stringify(x.charts) === JSON.stringify(one.charts)) !== one) return [];
     const { all: every, main } = wordsOf(one.set),
       others = twins.filter((x) => x !== one).map((x) => wordsOf(x.set).all),
@@ -384,7 +430,7 @@ export function scanPlaces(
         now: () => note,
         go: () => {
           const now = newest().find((x) => x.id === one.id);
-          if (now) open(now);
+          if (now && !now.set.unsupported && alike(now.set, one.set)) open(now);
           else gone();
         },
       },

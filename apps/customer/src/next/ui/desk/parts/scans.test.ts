@@ -11,6 +11,8 @@ import { Engine, Shell } from '../core';
 import { Scanner } from './Scanner';
 import { HOUR, rowsOf } from './scanner-rules';
 import {
+  matching,
+  scanPlaces,
   matchOf,
   opened,
   reasonWords,
@@ -122,6 +124,20 @@ test('scans stand under their person, and two tabs lose none', async () => {
   act(() => a.got.use.refresh());
   expect(a.got.use.scans).toHaveLength(2);
   expect(a.got.use.scans[0]!.set).toEqual(settled(breakout));
+  // Another version stored a rule we can't run. Saving a different scan and undoing removal must preserve the original.
+  const key = 'intafaced.next.ann.desk:scans',
+    future = { id: 'y', name: ' My  scan ', set: { span: 7, when: [{ of: 'moon', way: 'least', than: 1 }] } },
+    unreadable = { id: 'x' };
+  localStorage.setItem(key, JSON.stringify([future, unreadable]));
+  act(() => a.got.use.refresh());
+  const blocked = a.got.use.scans[0]!;
+  expect(blocked.name).toBe('My scan');
+  expect(blocked.set.unsupported).toContain('moon');
+  expect(save(b, scanOf('3'))).toBe(true);
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual([future, scanOf('3'), unreadable]);
+  act(() => void a.got.use.edit((all) => all.filter((x) => x.id !== blocked.id)));
+  expect(save(a, blocked)).toBe(true);
+  expect(JSON.parse(localStorage.getItem(key)!)).toContainEqual(future);
   // removed in the other tab, also the last one
   act(() => void a.got.use.edit(() => []));
   act(() => b.got.use.refresh());
@@ -142,10 +158,43 @@ test('scans stand under their person, and two tabs lose none', async () => {
   act(() => a.got.use.refresh());
   expect(a.got.use.scans).toHaveLength(3);
   await act(async () => [a, b].forEach((one) => one.root.unmount()));
-  // written by another version
-  expect(
-    scansOf([null, { id: 'x' }, { id: 'y', name: ' My  scan ', set: { span: 7, when: [{ of: 'moon', way: 'least', than: 1 }] } }]),
-  ).toEqual([scanOf('y', 'My scan')]);
+});
+
+test('an unsupported rule cannot broaden a saved scan or open its charts', () => {
+  const day = { of: 'day', way: 'least', than: 5 };
+  const open = vi.fn(),
+    charts = vi.fn();
+  for (const set of [
+    null,
+    { span: 7 },
+    { sort: 'new' },
+    { floor: -1 },
+    { which: 'other' },
+    { up: 1 },
+    { newFilter: 1 },
+    { when: null },
+    { when: [day, day] },
+    { when: [day, { of: 'moon' }] },
+    { when: [{ ...day, way: 'or' }] },
+    { when: [{ ...day, than: Infinity }] },
+    { when: [{ ...day, except: true }] },
+  ]) {
+    const stored = scansOf([null, { id: 'missing-name' }, { id: 'x', name: 'Future', set, charts: [{ step: '1h' }] }]);
+    expect(stored).toHaveLength(1);
+    const scan = stored[0]!;
+    expect(scan.set.unsupported).toContain('Unsupported');
+    expect(matching([{} as never], scan.set)).toEqual([]);
+    expect(showScan({} as never, scan)).toBeNull();
+    const places = scanPlaces(() => stored, open, vi.fn(), charts);
+    expect(places).toHaveLength(1);
+    expect(places[0]!.off).toBe(scan.set.unsupported);
+    places[0]!.go();
+  }
+  expect(open).not.toHaveBeenCalled();
+  expect(charts).not.toHaveBeenCalled();
+  expect(scansOf([{ id: 'x', name: 'Legacy', set: { floor: 0, sort: 'day' } }])).toEqual([
+    scanOf('x', 'Legacy', { floor: 0, sort: 'day' }),
+  ]);
 });
 
 // Catches: a market that stops matching goes from under the hand, and the press opens the one that slid into its place.

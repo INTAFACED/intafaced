@@ -9,6 +9,7 @@ import { BTC, rowsOf } from './scanner-rules';
 import { matching, scanPool, type Scan } from './scans';
 
 function matches(p: Plug, { set }: Scan, limit: number) {
+  if (set.unsupported) return set.unsupported;
   if (p.borrowed || p.mode === 'watching') return 'Open your own desk to run a saved scan.';
   if (p.replayAt !== undefined) return 'A recorded hour holds only its own market.';
   const markets = current(p.markets),

@@ -312,6 +312,16 @@ export function Scanner(props: BoxProps<ScannerChosen>) {
         </div>
       </section>
     );
+  const problem = settled(props.chosen).unsupported;
+  if (problem)
+    return (
+      <section className="panel scanner">
+        <Head name="Scanner" />
+        <div className="nothing" role="status">
+          {problem} <button onClick={() => props.choose({})}>Clear panel</button>
+        </div>
+      </section>
+    );
   return <Now {...props} />;
 }
 function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>) {
