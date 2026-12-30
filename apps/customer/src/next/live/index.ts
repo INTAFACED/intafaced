@@ -515,7 +515,7 @@ const protectedMoney = protectedLater(
         call: called.call,
         draft: kept('protected-draft', null),
         theirs: kept('protected-theirs', []),
-        request: kept('protected-request', null),
+        requests: kept('protected-requests', []),
         flights: kept('protected-flights', []),
       }),
     ),

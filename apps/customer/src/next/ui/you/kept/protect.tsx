@@ -144,22 +144,25 @@ export const startFrom = (account: Account, { dollar }: Offer): Begins => ({
 export function Setting({
   offer,
   start,
-  as,
-  heirOf,
+  take,
   phone,
   done,
 }: {
   offer: Offer;
   start: Begins;
-  as: 'protect' | 'take';
-  /** The account they inherit. The wallet that is open here owns it from then on, so there is no main key to make and no everyday wallet yet. */ heirOf?: string;
+  /**
+   * Null: a new account. Else the one that becomes theirs. For an heir the wallet that is open here owns it from then on, so there is no main key to make
+   * and no everyday wallet yet.
+   */
+  take: { readonly account: string; readonly as: 'new key' | 'heir' } | null;
   phone: boolean;
   /** It is there, or theirs again: now they see it. */ done(): void;
 }): JSX.Element {
   const part = usePlug().protected,
     key = useKnown(part?.key) ?? null,
     draft = useKnown(part?.draft) ?? null,
-    typed = as === 'protect' ? draft : null,
+    typed = take ? null : draft,
+    heirOf = take?.as === 'heir',
     [people, setPeople] = useState(typed?.guardians ?? start.people),
     [dollarsADay, setDollars] = useState(typed?.aDay ?? start.dollarsADay),
     [heir, setHeir] = useState<readonly Someone[]>(typed?.heir ? [typed.heir] : []),
@@ -172,12 +175,12 @@ export function Setting({
     setPeople(all.people);
     setDollars(all.dollarsADay);
     setHeir(all.heir);
-    if (as === 'protect') part?.keep({ aDay: all.dollarsADay, guardians: all.people, heir: all.heir[0] ?? null });
+    if (!take) part?.keep({ aDay: all.dollarsADay, guardians: all.people, heir: all.heir[0] ?? null });
   };
   if (!part) return <p className="y-say">It isn’t offered here.</p>;
   if (!key && !heirOf) return <KeyFirst />;
   const order: ProtectedOrder = {
-    ...(heirOf ? { do: 'take' as const, account: heirOf } : { do: as }),
+    ...(take ? { do: 'take' as const, ...take } : { do: 'protect' as const }),
     everyday: heirOf ? null : (offer.everyday ?? ''),
     limits: dollar ? [{ asset: dollar, aDay: dollarsADay, perPayee: dollarsADay }] : [],
     guardians: people,
@@ -235,7 +238,7 @@ export function Setting({
       {dollar ? null : <p className="y-say">This network has no dollar coin we know, so no limit can be set in dollars.</p>}
       <Order
         order={order}
-        hold={as === 'take' ? 'Hold to take it back' : 'Hold to protect'}
+        hold={take ? 'Hold to take it back' : 'Hold to protect'}
         phone={phone}
         done={done}
         off={people.length < 3 || (heirOf ? !offer.everydayHere : !offer.everyday) || !dollar}

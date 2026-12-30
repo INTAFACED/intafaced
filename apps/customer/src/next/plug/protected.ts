@@ -70,18 +70,22 @@ export interface WaitingDeed {
 }
 export interface Account {
   readonly address: string;
+  /** What the person calls it. One they inherited keeps the name of whoever left it to them. */
+  readonly name: string | null;
   readonly network: string;
   readonly chainId: number;
   /** The network's own clock, which every wait is counted by. */
   readonly now: Time;
   /**
-   * What this device holds of it. `wallet`: the wallet that is open here owns it itself, as after an inheritance. `next`: the new key that is just
-   * coming in. `other`: a main key, but not the one of this account.
+   * What this device holds of it. `wallet`: the wallet that is open here owns it itself, as after an inheritance. `wallet, closed`: the same, but that
+   * wallet isn't open. `next`: the new key that is just coming in. `other`: a main key, but not the one of this account.
    */
-  readonly key: 'main' | 'wallet' | 'next' | 'other' | null;
+  readonly key: 'main' | 'wallet' | 'wallet, closed' | 'next' | 'other' | null;
   /** Its everyday wallet is the one that is open here. */
   readonly everydayHere: boolean;
   readonly everyday: string | null;
+  /** Whatever gives the account its orders: a main key, or the wallet of whoever inherited it. */
+  readonly owner: string;
   /** It is open whose this account is. Until then nothing leaves and nothing is set, by any key. Null: it isn't. */
   readonly restsUntil: Time | null;
   readonly coins: readonly Coin[];
@@ -190,32 +194,34 @@ export interface Draft {
   readonly guardians: readonly Someone[];
   readonly heir: Someone | null;
 }
+/** What is asked of an account that is there. It always says which one, because somebody can have several. */
+type Of = { readonly account: string };
 export type ProtectedOrder =
   | ({ do: 'protect' } & Settings)
   /** `slowly`: with the main key, more than the limit, after the wait. */
-  | { do: 'pay'; asset: string; amount: Dec; to: string; slowly?: true }
-  | ({ do: 'limit' } & LimitDraft)
-  | { do: 'cap'; asset: string; payee: Someone; aDay: Dec }
-  | { do: 'guardians'; guardians: readonly Someone[]; need: number; overrule: number }
-  | { do: 'heir'; heir: Someone | null; silence: number }
+  | ({ do: 'pay'; asset: string; amount: Dec; to: string; slowly?: true } & Of)
+  | ({ do: 'limit' } & LimitDraft & Of)
+  | ({ do: 'cap'; asset: string; payee: Someone; aDay: Dec } & Of)
+  | ({ do: 'guardians'; guardians: readonly Someone[]; need: number; overrule: number } & Of)
+  | ({ do: 'heir'; heir: Someone | null; silence: number } & Of)
   /** Null: no wallet pays every day any more, at once. */
-  | { do: 'everyday'; wallet: string | null }
+  | ({ do: 'everyday'; wallet: string | null } & Of)
   /** The second time, once the wait is over. */
-  | { do: 'finish'; id: string }
+  | ({ do: 'finish'; id: string } & Of)
   /** Voids everything that waits, and ends a claim. One that overrules the main key only with the guardians who signed what `ask` made. */
-  | { do: 'stop' }
-  | { do: 'alive' }
+  | ({ do: 'stop' } & Of)
+  | ({ do: 'alive' } & Of)
   /** The whole account, at its address, to a wallet of any kind. Nothing protects it after that. */
-  | { do: 'leave'; to: string }
+  | ({ do: 'leave'; to: string } & Of)
   /** The guardians' signatures on what this device asked them go in, for its new key. */
-  | { do: 'bring back' }
-  /** The new key, or the heir after the notice, takes it. Nothing from before counts any more, so all is said again. `account`: as its heir. */
-  | ({ do: 'take'; account?: string } & Settings)
+  | ({ do: 'bring back' } & Of)
+  /** The new key, or the heir after the notice, takes it. Nothing from before counts any more, so all is said again. */
+  | ({ do: 'take'; as: 'new key' | 'heir' } & Of & Settings)
   /** To a main key of one's own on another device, which then says `accept`. What was set stays, but for the everyday wallet. */
-  | { do: 'move key'; to: string }
-  | { do: 'accept' }
+  | ({ do: 'move key'; to: string } & Of)
+  | ({ do: 'accept' } & Of)
   /** The heir asks for it. After the notice they `take` it. */
-  | { do: 'inherit'; account: string };
+  | ({ do: 'inherit' } & Of);
 
 declare const sealedProtected: unique symbol;
 export interface ProtectedReviewed {
@@ -243,8 +249,8 @@ export interface Protected {
   /** Whether it is offered at all. */
   readonly here: Live<boolean>;
   readonly offer: Live<Offer>;
-  /** Null: they have none. */
-  readonly account: Live<Account | null>;
+  /** Theirs: the one they made, and any they inherited. The one that this device can do the most with comes first. */
+  readonly accounts: Live<readonly Account[]>;
   readonly helps: Live<readonly Helped[]>;
   readonly key: Live<MainKey | null>;
   /** What the main key on this device has for the network's fee. Without it nothing can be stopped, so it is said before it is needed. */
@@ -270,9 +276,9 @@ export interface Protected {
    * A new key that is on this device asks the guardians to bring its owner back, and the main key asks them to stand with it. `lost`: nobody has the
    * old key, so fewer guardians and a shorter wait do. `taken`: somebody else has it, and could stop those few.
    */
-  ask(old: 'lost' | 'taken'): Promise<Request | Refused>;
-  /** The request this device made last. */
-  readonly mine: Live<Request | null>;
+  ask(account: string, old: 'lost' | 'taken'): Promise<Request | Refused>;
+  /** The requests this device made, the last one for each account. */
+  readonly mine: Live<readonly Request[]>;
   asked(request: Request): Live<Asked>;
   /** A guardian signs with the wallet that is open here. */
   vouch(request: Request): Promise<ProtectedOutcome>;

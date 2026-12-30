@@ -20,7 +20,7 @@ import './you.css';
 export function AccountSheet({ act, at }: { act: Act | undefined; at: number }): JSX.Element {
   const open = useOpens(),
     person = usePlug().person,
-    kept = useKnown(usePlug().protected?.account),
+    kept = !!useKnown(usePlug().protected?.accounts)?.length,
     me = useKnown(person?.me),
     security = useKnown(act?.do === 'remove way in' ? person?.security : undefined),
     /** Somebody got in: then the steps stand right under how it is. */ broken = midway(useKnown(person?.standing)),
