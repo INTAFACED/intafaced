@@ -1,4 +1,3 @@
-globalThis.PR = print; const { l, h } = W;
-print('page', await W.said(h)); await h.snap('phone-lost-later');
-const again = h.page.getByRole('button', { name: /^Hold to try/ }); print('again', await again.count()); if (await again.count()) { await again.last().click({ delay: 1300 }); await W.follow(h, 'phone-lost-again', 10); } print(W.posts); await W.now('T1');
-await l.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(l.page); await kit.wait(2500); await l.page.locator('.fw-between button', { hasText: '4 times' }).first().click(); await kit.wait(1500); await l.snap('mac-weekly-later'); print('weekly', new Date().toISOString(), await W.said(l));
+globalThis.PR = print; const { l, h } = W; const seen = []; const on = async (r) => { if (/onchain/.test(r.url())) seen.push(new Date().toISOString().slice(17, 22) + ' ' + r.status() + ' ' + r.url().replace(/.*onchain/, '').slice(0, 60) + ' ' + (await r.text().catch(() => '')).slice(0, 160)); };
+h.page.on('response', on); await kit.wait(14000); h.page.off('response', on); print(seen.join('\n')); print(new Date().toISOString(), await W.said(h));
+print(await h.page.evaluate(() => Object.entries(localStorage).filter(([k]) => /goings/.test(k)).map(([, v]) => JSON.parse(v).map((g) => ({ at: g.at, sentAt: g.sentAt, now: Date.now(), never: g.never, heard: g.heard, steps: g.steps.map((s) => s.done), ends: g.ends })))));
