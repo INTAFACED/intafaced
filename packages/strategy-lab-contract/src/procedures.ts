@@ -24,8 +24,8 @@ const access = { caller: 'person' } as const;
 
 /** Every reason the lab gives for saying no, and the HTTP status it comes with. */
 export const REFUSALS = {
-  'lab.request_invalid': 'BAD_REQUEST',
-  'lab.signed_out': 'UNAUTHORIZED',
+  'lab.input_invalid': 'BAD_REQUEST',
+  'lab.sign_in': 'UNAUTHORIZED',
   'lab.not_found': 'NOT_FOUND',
   'lab.not_understood': 'BAD_REQUEST',
   'lab.incomplete': 'BAD_REQUEST',

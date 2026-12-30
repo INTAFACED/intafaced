@@ -335,6 +335,12 @@ export const marketReplySchema = z.strictObject({
   earliest: z.array(z.strictObject({ interval: intervalSchema, day: z.string() })),
 });
 
-export const refusalSchema = z.strictObject({ error: z.string(), detail: z.string(), problems: z.array(problemSchema).optional() });
+/** A "no", in the shape of every service. `problems`: the lines of the text the lab didn't understand, with why. */
+export const refusalSchema = z.strictObject({
+  code: z.string(),
+  error: z.strictObject({ code: z.string(), message: z.string() }),
+  problems: z.array(problemSchema).optional(),
+});
+export type LabRefusal = z.infer<typeof refusalSchema>;
 
 export const NOT_A_PROMISE = 'This is a calculation over the past. It does not say what will happen, and it is not advice.';
