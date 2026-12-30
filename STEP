@@ -1,6 +1,7 @@
-const got = [];
-const on = async r => { const u = r.url(), body = r.request().postData() || ''; if (/trade/i.test(u+body) && got.length<8) { let b=''; try { b=(await r.text()).slice(0,400) } catch {} if (/tradeId/.test(b) || /trades/i.test(u.split('?')[0])) got.push({m:r.request().method(), u:u.slice(0,250), req: body.slice(0,200), b}); } };
-page.on('response', on);
-await page.reload(); await page.waitForTimeout(12000);
-page.off('response', on);
-print(got);
+const urls = new Set();
+const on = r => { const u = r.url(); if (/venue|api|trpc/i.test(u)) urls.add(u.split('?')[0].replace('https://app.local-test.invalid','')+(/symbol=/.test(u)?'?sym':'')); };
+page.context().on('request', on);
+await page.reload(); await page.waitForTimeout(10000);
+page.context().off('request', on);
+print([...urls].slice(0,60).join('\n'));
+print(await page.evaluate(()=>navigator.serviceWorker?.controller?.scriptURL||'no sw'));
