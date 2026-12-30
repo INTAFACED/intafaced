@@ -27,6 +27,7 @@ export const strategyRunLimitsSchema = z.strictObject({
   dailyLoss: typed,
   totalLoss: typed,
   ordersPerMinute: z.number().int().min(1).max(60),
+  /** `['*']`: every market of the exchange. */
   markets: z.array(market).min(1).max(20),
 });
 export type StrategyRunLimits = z.infer<typeof strategyRunLimitsSchema>;
@@ -88,20 +89,28 @@ export const STRATEGY_RUN_ENDS = [
   'strategy_failed',
   'day_unread',
   'service_away',
+  /** The trader it followed can't be followed any more, or nobody could see for minutes what they do. */
+  'trader_over',
+  'trader_unread',
 ] as const;
+
+/** How somebody follows a trader, exactly as svc-follow told it to them (`shown.terms`). */
+const followTerms = z.record(z.string().max(40), z.union([z.string().max(40), z.number()]));
 
 export const strategyRunSchema = z.object({
   ...standing,
   /** `waiting`: for their wallet. `over`: it never trades again. */
   state: z.enum(['waiting', 'running', 'over']),
   ended: z.object({ why: z.enum(STRATEGY_RUN_ENDS), words: z.string() }).nullable(),
-  symbol: z.string(),
-  intervalMs: z.number().int(),
-  /** What one trade is worth, in dollars. */
-  orderValue: amount,
+  /** The one market it trades, on candles this long, and what one trade is worth, in dollars. All null: it follows a trader, and does what they do. */
+  symbol: z.string().nullable(),
+  intervalMs: z.number().int().nullable(),
+  orderValue: amount.nullable(),
   stopPercent: amount,
-  /** Whether a strategy of ours decides, or alerts that they send themselves. */
-  source: z.enum(['strategy', 'alert']),
+  /** Whether a strategy of ours decides, alerts that they send themselves, or a trader they follow. */
+  source: z.enum(['strategy', 'alert', 'trader']),
+  /** The follow in svc-follow that it carries out. Null or left out: it follows nobody. */
+  followId: z.string().nullable().optional(),
   /** The test in the lab that it came from. */
   testId: z.string().nullable(),
   /** Since when a key lets alerts in. Null: no alert reaches this run. The key itself is never told again. */
@@ -158,11 +167,25 @@ export const strategyRunStartedSchema = z.object({
   run: strategyRunSchema.nullable(),
   sign: toSign.nullable(),
   test: testBehind.nullable(),
+  /** Whom it is to follow, until the run stands. `needsYes`: `yes` didn't name just this, and nothing was started, signed or stored. */
+  follow: z
+    .object({
+      followId: z.string(),
+      verdict: z.string(),
+      few: z.boolean(),
+      says: z.string(),
+      terms: followTerms,
+      needsYes: z.boolean(),
+    })
+    .nullable()
+    .optional(),
 });
 
 export const strategyRunsNowSchema = z.object({
   /** False: no strategy can be started here. What once ran can still be stopped. */
   canStart: z.boolean(),
+  /** A run can follow a trader here. Left out counts as no. */
+  canFollow: z.boolean().optional(),
   /** The largest order that any strategy may send here. */
   largestOrder: amount.nullable(),
   /**
@@ -213,6 +236,7 @@ export const strategyRunsNowSchema = z.object({
 /** One trade from its opening to its close, in the words the lab uses for the trades of a test, so that both stand side by side. */
 const trade = z.object({
   n: z.number().int(),
+  symbol: z.string().optional(),
   side: z.enum(['long', 'short']),
   size: amount,
   openedAt: time,
@@ -240,6 +264,31 @@ export const strategyRunResultSchema = z.object({
   lost: z.number().int(),
   /** Signals that led to no trade, each reason once with how often. */
   skipped: z.array(z.object({ why: z.string(), times: z.number().int() })),
+  /**
+   * What a run that follows a trader did for each of their trades, as `follow.beside` takes it. `id`: the trade of theirs that an order answers. Null:
+   * none, and `why` says what else closed it. `unsent`: nothing was sent for these. `smaller`: something was, and less than their part of it.
+   */
+  copied: z
+    .object({
+      money: amount,
+      orders: z.array(
+        z.object({
+          id: z.string().nullable(),
+          market: z.string(),
+          side: z.enum(['buy', 'sell']),
+          size: amount,
+          price: amount,
+          fee: amount,
+          at: time,
+          why: z.enum(['stop', 'limit', 'you', 'ended']).nullable(),
+        }),
+      ),
+      funding: z.array(z.object({ at: time, amount })),
+      unsent: z.array(z.object({ id: z.string(), market: z.string(), at: time, why: z.string() })),
+      smaller: z.array(z.object({ id: z.string(), market: z.string(), at: time, why: z.string() })),
+    })
+    .nullable()
+    .optional(),
 });
 
 const refusals: Refusals = Object.freeze({
@@ -264,6 +313,10 @@ const refusals: Refusals = Object.freeze({
   'quant.test_broken': 'CONFLICT',
   'quant.test_on_made_up_prices': 'CONFLICT',
   'quant.test_unread': 'SERVICE_UNAVAILABLE',
+  /** There is no such follow of theirs, or it is over. Only a new one goes on. */
+  'quant.follow_not_theirs': 'CONFLICT',
+  /** Nobody could say just now what they said yes to. The same call may be made again. */
+  'quant.follow_unread': 'SERVICE_UNAVAILABLE',
   /** Anything else that the exchange or the door to it said no to, such as a frozen account. The words say what, and the start keeps its `runId`. */
   'quant.strategy_refused': 'BAD_REQUEST',
   /** It could not be read or asked just now. The same call may be made again. */
@@ -294,6 +347,74 @@ const START = {
   testId: null,
   limits: LIMITS,
 };
+const FOLLOW = '3c9d5b1e-6f2a-4d7c-9e8b-0a1b2c3d4e5f';
+const START_FOLLOWING = {
+  runId: RUN,
+  owner: OWNER,
+  name: 'Follows 0x1111',
+  source: 'trader' as const,
+  followId: FOLLOW,
+  yes: { followId: FOLLOW, verdict: 'more', terms: { money: '1000', delaySeconds: 10, mostLoss: '0.5', stop: '0.1' } },
+};
+
+const ideaStart = z.object({
+  runId,
+  owner,
+  name: z.string().trim().min(1).max(80),
+  symbol: market,
+  intervalMs: z.number().int().min(60_000).max(604_800_000),
+  /** How much of their practice money it gets, on an account of its own. */
+  money: typed,
+  /** What one trade is worth. The person names it: there is no "everything" to fall back on. */
+  orderValue: typed,
+  stopPercent: typed,
+  source: z.enum(['strategy', 'alert']),
+  /** The finished test in the lab that it takes over. A strategy of ours needs one. */
+  testId: z.string().max(100).nullable(),
+  /** What they chose themselves when they were asked for this run. Whatever the lab says they never named has to be in here. */
+  named: z
+    .array(z.enum(['interval', 'size']))
+    .max(2)
+    .default([]),
+  /**
+   * What they were shown and said yes to. It counts for this test alone, and so for its idea, which never changes once it was tested. `verdict`: what
+   * the lab holds against it. `size`: the amounts they were shown. The yes counts for just those, and far larger ones than the tested ones need it.
+   * Null: they said yes to nothing.
+   */
+  yes: z
+    .strictObject({
+      testId: z.string().max(100),
+      verdict: z.string().max(40).nullable(),
+      size: z.strictObject({ money: typed, orderValue: typed }).nullable(),
+    })
+    .nullable()
+    .default(null),
+  limits: strategyRunLimitsSchema,
+  /**
+   * The runs of the same test that they saw trade, or wait for a signature, when they pressed for one more beside them. Any other one that stands is
+   * the answer, under its own `runId` and with nothing to sign, and nothing begins: it was started from another window or another device just before.
+   * A follow has one run.
+   */
+  beside: z.array(runId).max(100).default([]),
+  signed: strategyRunSignedSchema.nullable().default(null),
+});
+/**
+ * A run that follows a trader. Everything it may do stands in the terms of the follow, so it is named only here: its money, its stop, how much it may
+ * hold in one market and in all, and what it may lose, for one day as well as in total.
+ */
+const followStart = z.object({
+  runId,
+  owner,
+  name: z.string().trim().min(1).max(80),
+  source: z.literal('trader'),
+  followId: z.string().uuid(),
+  /** What they were shown and said yes to. It counts for this follow, with just this verdict and just these terms. Null: the answer says what to show. */
+  yes: z
+    .strictObject({ followId: z.string().uuid(), verdict: z.string().max(40), terms: followTerms })
+    .nullable()
+    .default(null),
+  signed: strategyRunSignedSchema.nullable().default(null),
+});
 
 /**
  * Starts a run, one signature after the other. `runId` is the key: the same call made again changes nothing and says what stands, so it is also the
@@ -306,46 +427,7 @@ export const STRATEGY_RUNS_START = defineProcedure({
   path: 'strategyRuns.start',
   access: WRITE,
   refusals,
-  input: z.object({
-    runId,
-    owner,
-    name: z.string().trim().min(1).max(80),
-    symbol: market,
-    intervalMs: z.number().int().min(60_000).max(604_800_000),
-    /** How much of their practice money it gets, on an account of its own. */
-    money: typed,
-    /** What one trade is worth. The person names it: there is no "everything" to fall back on. */
-    orderValue: typed,
-    stopPercent: typed,
-    source: z.enum(['strategy', 'alert']),
-    /** The finished test in the lab that it takes over. A strategy of ours needs one. */
-    testId: z.string().max(100).nullable(),
-    /** What they chose themselves when they were asked for this run. Whatever the lab says they never named has to be in here. */
-    named: z
-      .array(z.enum(['interval', 'size']))
-      .max(2)
-      .default([]),
-    /**
-     * What they were shown and said yes to. It counts for this test alone, and so for its idea, which never changes once it was tested. `verdict`: what
-     * the lab holds against it. `size`: the amounts they were shown. The yes counts for just those, and far larger ones than the tested ones need it.
-     * Null: they said yes to nothing.
-     */
-    yes: z
-      .strictObject({
-        testId: z.string().max(100),
-        verdict: z.string().max(40).nullable(),
-        size: z.strictObject({ money: typed, orderValue: typed }).nullable(),
-      })
-      .nullable()
-      .default(null),
-    limits: strategyRunLimitsSchema,
-    /**
-     * The runs of the same test that they saw trade, or wait for a signature, when they pressed for one more beside them. Any other one that stands is
-     * the answer, under its own `runId` and with nothing to sign, and nothing begins: it was started from another window or another device just before.
-     */
-    beside: z.array(runId).max(100).default([]),
-    signed: strategyRunSignedSchema.nullable().default(null),
-  }),
+  input: z.discriminatedUnion('source', [ideaStart, followStart]),
   output: strategyRunStartedSchema,
   samples: [
     { verdict: 'accept', input: START },
@@ -353,6 +435,9 @@ export const STRATEGY_RUNS_START = defineProcedure({
     { verdict: 'refuse', input: { ...START, orderValue: undefined } },
     { verdict: 'refuse', input: { ...START, yes: { verdict: 'lost_money', size: null } } },
     { verdict: 'refuse', input: { ...START, limits: { ...LIMITS, dailyLoss: undefined } } },
+    { verdict: 'accept', input: START_FOLLOWING },
+    { verdict: 'refuse', input: { ...START_FOLLOWING, followId: undefined } },
+    { verdict: 'refuse', input: { ...START_FOLLOWING, yes: { followId: FOLLOW } } },
   ],
 });
 

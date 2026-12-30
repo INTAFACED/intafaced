@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { compare, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type { RunLimits } from './run-limits.js';
-import type { SignalTerms } from './signal-store.js';
+import { EVERY_MARKET, type RunLimits } from './run-limits.js';
+import type { NewTerms } from './signal-store.js';
 
 const money = z
   .string()
@@ -20,9 +20,10 @@ export const runLimitsSchema = z.strictObject({
   markets: z.array(symbol).min(1).max(20),
 });
 
-const startSchema = z
+const name = z.string().trim().min(1).max(80);
+const ideaSchema = z
   .strictObject({
-    name: z.string().trim().min(1).max(80),
+    name,
     symbol,
     intervalMs: z.number().int().min(60_000).max(604_800_000),
     orderValue: money,
@@ -36,23 +37,36 @@ const startSchema = z
     path: ['limits', 'markets'],
     message: 'the market it trades is not allowed',
   });
+/** Follows a trader: what one trade is worth and in which market is theirs, and everything it may do is in the terms its person said yes to. */
+const traderSchema = z.strictObject({
+  name,
+  source: z.literal('trader'),
+  followId: z.string().uuid(),
+  stopPercent: money.refine((value) => compare(value, parseAmount('100')) < 0, 'a stop is less than 100% away'),
+  perMarket: money,
+  agreed: z.looseObject({}),
+  limits: runLimitsSchema.extend({ markets: z.tuple([z.literal(EVERY_MARKET)]) }),
+});
 
 export interface SignalStart {
   readonly name: string;
-  readonly terms: Omit<SignalTerms, 'userId' | 'runId' | 'baseline' | 'wantsFlat' | 'createdAt'>;
+  readonly terms: NewTerms;
   readonly limits: RunLimits;
   /** The runs of the same test that its person saw standing. Any other one that stands is the answer. */
   readonly beside: readonly string[];
 }
 
 export function signalStartOf(raw: unknown): SignalStart | { readonly problem: string; readonly field: string } {
-  const read = startSchema.safeParse(raw);
+  const isTrader = typeof raw === 'object' && raw !== null && 'source' in raw && raw.source === 'trader';
+  const read = isTrader ? traderSchema.safeParse(raw) : ideaSchema.safeParse(raw);
   if (!read.success) {
     const [issue] = read.error.issues;
     return { problem: issue?.message ?? 'not a start of a strategy', field: ['signal', ...(issue?.path ?? [])].join('.') };
   }
-  const { name, limits, beside, ...terms } = read.data;
-  return { name, terms, limits, beside };
+  const { name, limits, ...terms } = read.data;
+  if (!('beside' in terms)) return { name, terms, limits, beside: [] };
+  const { beside, ...idea } = terms;
+  return { name, terms: idea, limits, beside };
 }
 
 /** Owner value `TRADE_STRATEGY_MAX_ORDER_NOTIONAL`. */

@@ -70,13 +70,11 @@ export const firstOf = (now: StandingReading): Live => ({
   gaveUp: new Map(),
 });
 
-/** Whether their trades since then have to be read, and from when on. Null: nothing changed. */
-export function asksFor(live: Live, now: StandingReading): { readonly fromMs: number; readonly movesFromMs: number } | null {
-  const open = openOf(now);
-  const isSame =
-    [...live.coins].every(([coin, { theirs }]) => (open.get(coin)?.size ?? ZERO) === theirs) &&
-    [...open.keys()].every((coin) => live.coins.has(coin));
-  if (isSame && now.atMs - live.readMs <= SILENCE_MS) return null;
+/**
+ * From when on their trades have to be read. Always, also when they hold what they held: whoever got in and out again between two readings looks the same,
+ * and these trades would come only with the next change. They are at hand where a trader is followed, so asking costs nothing.
+ */
+export function asksFor(live: Live): { readonly fromMs: number; readonly movesFromMs: number } {
   const adds = [...live.coins.values()].flatMap((one) => (one.adds ? [one.adds.atMs] : []));
   return { fromMs: Math.max(0, live.readMs - OVERLAP_MS), movesFromMs: Math.min(live.readMs, ...adds) };
 }

@@ -76,6 +76,8 @@ const ENDS: Record<Exclude<LiveRunEndReason, 'attempts_exhausted'>, readonly Way
   service_away: [{ what: 'nobody ran it for more than a day', before: (w) => w.wait(25 * 60 * 60_000), by: looks, isALook: true }],
   unprotected: [{ what: 'its position stood without a stop', by: writes('unprotected') }],
   day_unread: [{ what: 'nobody can say what was made today', by: writes('day_unread') }],
+  trader_over: [{ what: 'the trader it copies is gone', by: writes('trader_over') }],
+  trader_unread: [{ what: 'nobody can say what the trader holds', by: writes('trader_unread') }],
 };
 const WAYS = Object.entries(ENDS).flatMap(([reason, ways]) => ways.map((way) => ({ reason, ...way })));
 

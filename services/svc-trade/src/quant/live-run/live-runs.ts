@@ -60,6 +60,8 @@ export type LiveRunCode =
   | 'quant.signal_account_in_use'
   | 'quant.signal_start_elsewhere'
   | 'quant.signal_order_bound'
+  | 'quant.follow_not_theirs'
+  | 'quant.follow_unread'
   | 'quant.not_eligible'
   | 'quant.heartbeat_interval_unset'
   | 'quant.restart_attempts_unset'

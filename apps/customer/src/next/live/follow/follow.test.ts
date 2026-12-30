@@ -52,6 +52,8 @@ function followOf(answers: (call: Call) => ApiResult<unknown> | undefined = () =
     answered: <T>(one: Reading<{ value: T }>): Answer<T> =>
       one.data ? { value: one.data.value, at: 1 } : one.failure ? { missing: 'unread', why: one.failure.message } : { missing: 'loading' },
     again: (...keys) => keys.forEach((key) => kept.get(key)?.load()),
+    // Following one with practice money has its own tests: `copies.test.ts`.
+    copying: {} as never,
   });
   return {
     follow,

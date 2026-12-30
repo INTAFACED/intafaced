@@ -4,14 +4,14 @@ import type { TraderWants } from './trader-runs.js';
 import { Unreadable } from './whole-day.js';
 
 /** An opening is only good right after the trader's own trade, so an answer that takes longer is asked for again. */
-const ANSWERS_WITHIN_MS = 10_000;
+export const ANSWERS_WITHIN_MS = 10_000;
 
 export interface TraderQuestion {
   readonly followId: string;
   /** What the account of the run is worth now. */
   readonly worth: Amount;
-  /** What new stops may still take before one of its limits, once all that are there are met. Then nothing is asked for that a limit would refuse. */
-  readonly left: Amount;
+  /** What new stops may still take before one of its limits, once all that are there are met. Then nothing is asked for that a limit would refuse. Null: nobody can say. */
+  readonly left: Amount | null;
   /** Everything it holds, once no order of its own is on its way. Below zero: a short. */
   readonly held: ReadonlyMap<string, Amount>;
 }
@@ -44,7 +44,7 @@ export function traderWants(baseUrl: string, fetchFn: typeof globalThis.fetch = 
       body: JSON.stringify({
         followId,
         worth: formatAmount(worth),
-        left: formatAmount(left),
+        ...(left !== null && { left: formatAmount(left) }),
         held: [...held].map(([market, size]) => ({ market, size: formatAmount(size) })),
       }),
       redirect: 'error',

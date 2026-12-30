@@ -68,6 +68,8 @@ import { SignalRuns } from './quant/live-run/signal-runs.js';
 import { EverythingOff } from './quant/live-run/everything-off.js';
 import { labTests } from './quant/live-run/lab-tests.js';
 import { labWants } from './quant/live-run/lab-wants.js';
+import { followStands } from './quant/live-run/trader-stands.js';
+import { traderWants } from './quant/live-run/trader-wants.js';
 import { registerAlertDoor } from './quant/live-run/alerts.js';
 import { otherSenders } from './quant/live-run/other-senders.js';
 import { asksStill } from './quant/live-run/still-acts.js';
@@ -598,6 +600,7 @@ const strategyRuns =
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         largestOrder: strategiesMayTrade ? strategyOrderBound(env.TRADE_STRATEGY_MAX_ORDER_NOTIONAL) : null,
         asks: labWants(env.TRADE_LAB_URL),
+        asksTrader: traderWants(env.TRADE_FOLLOW_URL),
         isOn: strategiesMayTrade,
         now: () => new Date(),
       })
@@ -690,6 +693,7 @@ const strategyDoor =
           still: asksStill({ wallets: env.TRADE_ONCHAIN_DESK_URL, payments: env.TRADE_PERSONAL_PAY_URL }),
         }),
         lab: labTests(env.TRADE_LAB_URL),
+        follows: followStands(env.TRADE_FOLLOW_URL),
         builder: env.TRADE_USER_VENUE_BUILDER_ADDRESS.trim().toLowerCase() || null,
         asset: agentAccountValues.asset,
         now: () => new Date(),

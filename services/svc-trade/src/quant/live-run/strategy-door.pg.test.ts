@@ -67,7 +67,7 @@ describe('the door to strategies that trade by themselves', () => {
     throw new Error(why);
   };
   type Caller = ReturnType<typeof callerOf>;
-  type Asked = Parameters<Caller['start']>[0];
+  type Asked = Exclude<Parameters<Caller['start']>[0], { source: 'trader' }>;
 
   const asked = (w: SignalWorld, over: Partial<Asked> = {}): Asked => ({
     runId: randomUUID(),
