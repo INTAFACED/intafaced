@@ -1,2 +1,7 @@
-for (let i = 0; i < 1; i++) { print(Math.round((Date.now() - t0) / 1000), await t.page.evaluate(() => [...document.querySelectorAll('.fo-looks .item > .n')].map((e) => e.textContent).join(' | '))); await kit.wait(12000); }
-await t.snap('poll'); print(await t.page.evaluate(() => document.querySelector('.fo-hero').innerText.slice(0, 900).replace(/0x\S+/g, '0x')));
+await t.page.locator('.fo-looks button').nth(2).click(); await kit.wait(2500); await t.snap('real-good');
+print(await t.page.evaluate(() => document.querySelector('.fo-hero').innerText.slice(0, 900).replace(/0x\S+/g, '0x')));
+await t.page.locator('.fo-looks button').nth(1).click(); await kit.wait(1500); await t.snap('real-machine');
+globalThis.ph = await home('phone'); await ph.page.goto(new URL('/follow', ph.page.url()).href); await kit.wait(5000); await ph.snap('ph-1');
+await ph.page.locator('.fo-looks button').nth(2).click(); await kit.wait(2000); await ph.snap('ph-2');
+await ph.page.evaluate(() => document.querySelector('main.fo').closest('.room').scrollTo(0, 620)); await kit.wait(600); await ph.snap('ph-3');
+print(await ph.page.evaluate(() => [innerWidth, innerHeight, document.querySelector('main.fo').scrollWidth]));
