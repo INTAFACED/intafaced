@@ -1,4 +1,4 @@
-await t.go('/activity'); await t.draws(5);
-await t.snap('03-activity');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2500));
-const links = await page.getByRole('button').allInnerTexts(); print(links.map(x=>x.replace(/\n/g,' ')).join(' || ').slice(0,1500));
+await page.getByRole('button',{name:/BTC bought/}).first().click(); await t.draws(5);
+await t.snap('04-trade-row');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+const all = await page.locator('body').innerText(); print((all.match(/.{0,100}(fee|Fee).{0,100}/g)||[]).join(' ## '));
