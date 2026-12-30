@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { testProviderClient } from './provider-client';
+import { testProviderClient } from './test-provider-client';
 
 afterEach(() => vi.unstubAllGlobals());
 

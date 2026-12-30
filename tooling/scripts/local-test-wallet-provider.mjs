@@ -11,7 +11,9 @@ const TEST_WALLET_PROVIDER_LABEL = 'Passkey wallet provider';
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const ACTIONS = new Set(['sign', 'signtyped', 'sendtx', 'export', 'recovery']);
 /** What a wallet's owner may do without a passkey. Taking the key out and adding a passkey still ask for one. */
-const TICKET_ACTIONS = new Set(['sign', 'signtyped', 'sendtx']);
+const TICKET_ACTIONS = new Set(['sign', 'signtyped', 'sendtx', 'handedin']);
+/** So many of the last ones it tells, as our own service does (`HANDED_IN_TOLD`). */
+const TOLD = 20;
 const TICKET_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RPC_READS = new Set([
   'eth_chainId',
@@ -20,6 +22,7 @@ const RPC_READS = new Set([
   'eth_getBalance',
   'eth_call',
   'eth_getTransactionReceipt',
+  'eth_getTransactionByHash',
   'eth_getTransactionCount',
   'eth_estimateGas',
   'eth_gasPrice',
@@ -27,10 +30,11 @@ const RPC_READS = new Set([
 ]);
 export const TEST_WALLET_PROVIDER_CLIENT_PATH = '/__test-wallet-provider';
 
+const fromProtocol = createRequire(path.join(REPO, 'services', 'svc-protocol', 'package.json'));
 export async function loadViemAccounts() {
-  const req = createRequire(path.join(REPO, 'services', 'svc-protocol', 'package.json'));
-  return import(pathToFileURL(req.resolve('viem/accounts')).href);
+  return import(pathToFileURL(fromProtocol.resolve('viem/accounts')).href);
 }
+const hashOf = (raw) => fromProtocol('viem').keccak256(raw);
 
 function refuseTestProviderOutsideTest(appEnv) {
   if (appEnv !== 'dev' && appEnv !== 'test')
@@ -62,7 +66,9 @@ export function createTestWalletProvider({
   const wallets = new Map();
   const byOwner = new Map();
   const challenges = new Map();
-  const sent = new Map();
+  /** What it gave to a network, newest first, by wallet and network. It is written down before the network gets it. `raw` stays until there is an answer. */
+  const handed = new Map(saved?.handed ?? []);
+  const underway = new Set();
   const OPEN_PER_WALLET = 8;
 
   const publicWallet = (w) => ({ walletId: w.walletId, address: w.address, ownerRef: w.ownerRef, label: 'TEST' });
@@ -254,16 +260,71 @@ export function createTestWalletProvider({
     const rpc = nodeFor(tx.chainId);
     if (!rpc) return { status: 503, body: { error: 'chain_unavailable' } };
     // Each network counts a wallet's transactions from zero, so the same number on another one is another transaction.
-    const key = `${w.walletId}:${tx.chainId}:${tx.nonce}`;
-    const done = sent.get(key);
-    if (done) return { status: 200, body: { hash: done, address: w.address, again: true } };
+    const of = `${w.walletId}:${tx.chainId}`;
+    const key = `${of}:${tx.nonce}`;
+    // Nobody can say yet what becomes of the one before it.
+    if (underway.has(key)) return { status: 503, body: { error: 'underway' } };
+    const isSame = (one) =>
+      one.nonce === tx.nonce &&
+      one.to.toLowerCase() === tx.to.toLowerCase() &&
+      one.data.toLowerCase() === tx.data.toLowerCase() &&
+      BigInt(one.value) === BigInt(tx.value);
+    const before = (handed.get(of) ?? []).find((one) => one.nonce === tx.nonce);
+    const again = () => ({ status: 200, body: { hash: before.hash, address: w.address, again: true } });
+    const used = { status: 422, body: { error: 'number_used' } };
+    if (before && !before.raw) return isSame(before) ? again() : used;
+    underway.add(key);
+    try {
+      // The very same one goes in once more first. Without that, one that never got there would keep its number for good.
+      const is = before ? await give(before, rpc, of) : 'gone';
+      if (is === 'there') return isSame(before) ? again() : used;
+      if (is === 'taken' && !isSame(before)) return used;
+      if (is !== 'gone') return { status: 502, body: { error: 'not_known' } };
+      return await signAndGive(w, tx, rpc, of);
+    } finally {
+      underway.delete(key);
+    }
+  }
+
+  /**
+   * Gives it to the network, also a second time. `gone`: the node turned it down and doesn't know it. `taken`: another one has its number. `unknown`: nobody
+   * says.
+   */
+  async function give(one, rpc, of) {
+    const has = () => {
+      delete one.raw;
+      onChange();
+      return 'there';
+    };
+    try {
+      one.hash = await rpc('eth_sendRawTransaction', [one.raw]);
+      return has();
+    } catch (err) {
+      if (!(err instanceof NodeSaidNo)) return 'unknown';
+      const there = await rpc('eth_getTransactionByHash', [one.hash]).catch(() => undefined);
+      if (there) return has();
+      if (there === undefined) return 'unknown';
+      if (/nonce too low|underpriced/i.test(err.message)) return 'taken';
+      handed.set(
+        of,
+        handed.get(of).filter((other) => other !== one),
+      );
+      onChange();
+      return 'gone';
+    }
+  }
+
+  /** Every answer below 500 is certain: it signed nothing and gave nothing away. */
+  async function signAndGive(w, tx, rpc, of) {
+    let raw;
     try {
       if (Number(BigInt(await rpc('eth_chainId', []))) !== tx.chainId) return { status: 400, body: { error: 'wrong_chain' } };
-      const call = { from: w.address, to: tx.to, data: tx.data, value: tx.value };
-      const gas = BigInt(await rpc('eth_estimateGas', [call]));
       const gasPrice = BigInt(await rpc('eth_gasPrice', []));
       const tip = BigInt(await rpc('eth_maxPriorityFeePerGas', []));
-      const raw = await accounts.privateKeyToAccount(w.privateKey).signTransaction({
+      // With the price in it the node also says when the wallet can't pay that.
+      const call = { from: w.address, to: tx.to, data: tx.data, value: tx.value, maxFeePerGas: `0x${(gasPrice + tip).toString(16)}` };
+      const gas = BigInt(await rpc('eth_estimateGas', [call]));
+      raw = await accounts.privateKeyToAccount(w.privateKey).signTransaction({
         type: 'eip1559',
         chainId: tx.chainId,
         to: tx.to,
@@ -274,12 +335,23 @@ export function createTestWalletProvider({
         maxFeePerGas: gasPrice + tip,
         maxPriorityFeePerGas: tip,
       });
-      const hash = await rpc('eth_sendRawTransaction', [raw]);
-      sent.set(key, hash);
-      return { status: 200, body: { hash, address: w.address, again: false } };
     } catch (err) {
       return { status: 422, body: { error: 'chain_refused', detail: String(err instanceof Error ? err.message : err).slice(0, 300) } };
     }
+    const one = { hash: hashOf(raw), nonce: tx.nonce, to: tx.to, value: tx.value, data: tx.data, raw };
+    handed.set(of, [one, ...(handed.get(of) ?? [])].slice(0, TOLD));
+    onChange();
+    // Whoever asked hears only that nobody can say, unless it is there: it was signed. What became of it stands in the list.
+    if ((await give(one, rpc, of)) !== 'there') return { status: 502, body: { error: 'not_known' } };
+    return { status: 200, body: { hash: one.hash, address: w.address, again: false } };
+  }
+
+  /** What it gave to a network for a wallet. Whoever has a ticket shows it, as for a signature. */
+  function handedIn({ walletId, chainId, ticket } = {}) {
+    if (!wallets.has(walletId) || !Number.isSafeInteger(chainId)) return { status: 404, body: { error: 'not_found' } };
+    const refused = noPasskey ? checkTicket({ walletId, action: 'handedin', ticket }) : null;
+    if (refused) return { status: 403, body: { error: refused } };
+    return { status: 200, body: { walletId, handed: (handed.get(`${walletId}:${chainId}`) ?? []).map(({ raw: _raw, ...one }) => one) } };
   }
 
   async function read(body) {
@@ -300,6 +372,7 @@ export function createTestWalletProvider({
     return {
       label: 'TEST',
       ticketKey,
+      handed: [...handed],
       wallets: [...wallets.values()].map((w) => ({
         walletId: w.walletId,
         ownerRef: w.ownerRef,
@@ -322,7 +395,7 @@ export function createTestWalletProvider({
     byOwner.set(w.ownerRef, w.walletId);
   }
 
-  return { createWallet, getWallet, ticketFor, challenge, act, read, wallets, challenges, snapshot };
+  return { createWallet, getWallet, ticketFor, challenge, act, handedIn, read, wallets, challenges, snapshot };
 }
 
 async function readJson(req) {
@@ -336,6 +409,9 @@ async function readJson(req) {
   return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
 }
 
+/** The node answered, and the answer is no. Anything else that goes wrong says nothing. */
+export class NodeSaidNo extends Error {}
+
 function chainRpc(url) {
   let id = 0;
   return async (method, params) => {
@@ -347,7 +423,7 @@ function chainRpc(url) {
       signal: AbortSignal.timeout(8000),
     });
     const body = await res.json();
-    if (body.error) throw new Error(body.error.message ?? JSON.stringify(body.error));
+    if (body.error) throw new NodeSaidNo(body.error.message ?? JSON.stringify(body.error));
     return body.result;
   };
 }
@@ -436,6 +512,10 @@ export async function serveTestWalletProvider({
       }
       if (req.method === 'POST' && p === '/client/challenge') {
         const r = provider.challenge(await readJson(req));
+        return send(r.status, r.body);
+      }
+      if (req.method === 'POST' && p === '/client/handedin') {
+        const r = provider.handedIn(await readJson(req));
         return send(r.status, r.body);
       }
       if (req.method === 'POST' && p === '/client/rpc') {

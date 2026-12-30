@@ -1,0 +1,97 @@
+import { WALLET_NODE_NO_WALLET } from '@intafaced/contracts/protocol-embedded-wallet';
+import { WALLET_SEND_REFUSED, type ProtocolEmbeddedWalletMaySignInput } from '@intafaced/contracts/protocol-embedded-wallet-send';
+import { randomUUID } from 'node:crypto';
+import { hashTypedData, isHex, keccak256, type Address, type Hex, type TypedDataDefinition } from 'viem';
+import { EmbeddedWalletRefusedError, type EmbeddedWalletRow } from './embedded.js';
+import { bornOut, exitOf, isExitTyped, unsignedCall, type ChainAsk } from './exits.js';
+import { askNode, nodePost } from './node-read.js';
+import { walletThatSends, type WalletNodeSendDeps } from './node-send.js';
+import { maySpend, spendPaidSignature, wasCounted, type PaidSignatureDeps, type PaidSignatureSpent } from './paid-signatures.js';
+
+export interface SignatureCounterDeps extends Pick<WalletNodeSendDeps, 'store' | 'nodes' | 'post'> {
+  readonly paid: PaidSignatureDeps;
+  readonly keeperOn?: ((chainId: number) => Address | null) | undefined;
+  readonly isOwnKey?: ((userId: string, chainId: number, key: Address) => Promise<boolean>) | undefined;
+}
+
+const unread = () => new EmbeddedWalletRefusedError(WALLET_SEND_REFUSED, 'What should be signed can’t be read. Nothing was signed.');
+
+function typedOf(json: string): { typed: TypedDataDefinition; digest: Hex } {
+  try {
+    const typed: TypedDataDefinition = JSON.parse(json);
+    return { typed, digest: hashTypedData(typed) };
+  } catch {
+    throw unread();
+  }
+}
+
+const transactionKey = (chainId: number, unsigned: Hex): string => `send:${chainId}:${keccak256(unsigned)}:`;
+
+/** Counts signatures at the paid provider. Whether one is a way out is read in what is signed, and nowhere else. */
+export function signatureCounter({ store, nodes, post = nodePost, paid, keeperOn = () => null, isOwnKey }: SignatureCounterDeps) {
+  const paidWallet = async (userId: string): Promise<EmbeddedWalletRow> => {
+    const wallet = await store.find(userId);
+    if (!wallet || wallet.test)
+      throw new EmbeddedWalletRefusedError(WALLET_NODE_NO_WALLET, 'This person has no made wallet that is paid for. Nothing was signed.');
+    return wallet;
+  };
+  const isExit = (json: string, wallet: Address): boolean => {
+    const { typed, digest } = typedOf(json);
+    return isExitTyped(typed, { digest, wallet, keeperOn });
+  };
+  const transaction = async (
+    userId: string,
+    { chainId, unsigned: raw }: { chainId: number; unsigned: string },
+    { now, onlyOnce }: { now: Date; onlyOnce: boolean },
+  ): Promise<PaidSignatureSpent> => {
+    const { wallet, url } = await walletThatSends({ store, nodes }, userId, chainId);
+    const { address } = wallet;
+    const unsigned = raw.toLowerCase();
+    const call = unsignedCall(unsigned, chainId);
+    if (!call || !isHex(unsigned)) throw unread();
+    const starts = transactionKey(chainId, unsigned);
+    if (onlyOnce && (await wasCounted(paid, { userId, address, starts }))) return { counted: false };
+    const exit = exitOf(call, { chainId, wallet: address, keeper: keeperOn(chainId) });
+    const ask: ChainAsk = async (method, params) => (await askNode(post, { url, chainId, method, params })).result;
+    return spendPaidSignature(paid, {
+      userId,
+      address,
+      key: `${starts}${randomUUID()}`,
+      now,
+      isExit: async () =>
+        exit !== null &&
+        (await bornOut(exit, {
+          wallet: address,
+          nonce: call.nonce,
+          ask,
+          isOwnKey: async (key) => (await isOwnKey?.(userId, chainId, key)) === true,
+        })),
+    });
+  };
+  return {
+    /**
+     * Counts one for good, before the provider is asked for it: whatever is lost after that, none is made that isn't counted. Each time it is asked is one
+     * more, also for the same thing, because each is paid for.
+     */
+    async maySign(userId: string, input: ProtocolEmbeddedWalletMaySignInput, now: Date): Promise<PaidSignatureSpent> {
+      if (input.what === 'transaction') return transaction(userId, input, { now, onlyOnce: false });
+      const { address } = await paidWallet(userId);
+      const at = { userId, address, now };
+      if (input.what === 'message') return spendPaidSignature(paid, { ...at, key: `sign:${input.hash}:${randomUUID()}` });
+      const { digest } = typedOf(input.json);
+      return spendPaidSignature(paid, {
+        ...at,
+        key: `sign:${digest}:${randomUUID()}`,
+        isExit: async () => isExit(input.json, address),
+      });
+    },
+    /** Whether one more fits, for whoever prepares it: nothing is counted yet. `json`: exactly what will be signed, read as it will be read then. */
+    mayPrepare: ({ json, ...at }: { userId: string; address: Address; json?: string | undefined; now: Date }): Promise<boolean> =>
+      maySpend(paid, { ...at, isExit: () => json !== undefined && isExit(json, at.address) }),
+    /** A signed one is about to go out. One that was never counted has to find room now, or it doesn't go. */
+    async sent(userId: string, { chainId, unsigned }: { chainId: number; unsigned: Hex }, now: Date): Promise<void> {
+      await transaction(userId, { chainId, unsigned }, { now, onlyOnce: true });
+    },
+  };
+}
+export type SignatureCounter = ReturnType<typeof signatureCounter>;

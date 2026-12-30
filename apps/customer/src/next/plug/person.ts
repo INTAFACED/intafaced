@@ -214,6 +214,8 @@ export interface Wallets {
     /** A second way back to it that can be had now. */ backup: readonly ('key' | 'second passkey')[];
     backedUp: Time | null;
     /** When it was made. */ since: Time;
+    /** What it can still confirm this month, how many times beside that it can still end something, and when all of it is back. Null: there is no such limit. */
+    left?: { more: number; ends: number; again: Time } | null;
   } | null;
   /** Theirs opens only with its passkey, and one that opens with their sign-in can be made beside it. */
   second?: true;

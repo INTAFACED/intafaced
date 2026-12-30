@@ -1,0 +1,163 @@
+/** The page's side of what stands for the wallets' provider where only test money is. It signs and hands in, so it is also asked what it handed in. */
+import { callWords } from '@intafaced/contracts/protocol-embedded-wallet';
+import { onWalletLeaving, visitNow } from './leaving';
+import { LOST, pressOf, type Told } from './nothing-sent';
+import { assertWalletPasskey, createWalletPasskey } from './provider-client';
+import type { ClientResult, EmbeddedWalletClient, SendResult, WalletTransaction } from './provider-client';
+
+const TEST_PROVIDER_CLIENT_PATH = '/__test-wallet-provider/client';
+
+type Post = (path: string, body: unknown) => Promise<{ status: number; body: unknown } | null>;
+
+export type SendsInDoubt = Map<string, number>;
+/** One for the page: what no answer came for is still known when the client is made anew. A sign-out takes it away. */
+export const SENDS_IN_DOUBT: SendsInDoubt = new Map();
+onWalletLeaving(() => SENDS_IN_DOUBT.clear());
+
+/** Whoever asked for it isn't signed in any more. Nothing more is done for them. */
+const LEFT = { ok: false, failure: 'refused', nothingSent: true } as const;
+
+/** Null: a number in it is none. */
+function wordsOf({ chainId, to, value, data }: Omit<WalletTransaction, 'nonce'>): string | null {
+  try {
+    return callWords({ chainId, to, value: BigInt(value), data });
+  } catch {
+    return null;
+  }
+}
+
+const post: Post = async (path, body) => {
+  try {
+    const res = await fetch(`${TEST_PROVIDER_CLIENT_PATH}/${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      credentials: 'same-origin',
+    });
+    let json: unknown = null;
+    try {
+      json = await res.json();
+    } catch {
+      return null;
+    }
+    return { status: res.status, body: json };
+  } catch {
+    return null;
+  }
+};
+
+type Signed = { signature: string; address: string };
+
+const isSpent = (r: { status: number; body: unknown }) =>
+  r.status === 410 && (r.body as { error?: unknown } | null)?.error === 'export_spent';
+
+export function testProviderClient(
+  deps: {
+    post?: Post;
+    assert?: typeof assertWalletPasskey;
+    create?: typeof createWalletPasskey;
+    inDoubt?: SendsInDoubt;
+    /** Stands for the passkey where the provider asks none (`noPasskey`). Null: it didn't give one just now. */
+    ticket?: string | null;
+  } = {},
+) {
+  const call = deps.post ?? post;
+  const inDoubt = deps.inDoubt ?? new Map<string, number>();
+  const assert = deps.assert ?? assertWalletPasskey;
+  const create = deps.create ?? createWalletPasskey;
+  async function act<T>(
+    walletId: string,
+    action: 'sign' | 'signtyped' | 'sendtx' | 'export' | 'recovery',
+    payload: unknown,
+    visit: number,
+    beforeAct?: () => void,
+  ): Promise<ClientResult<T>> {
+    const { ticket } = deps;
+    const left = (): boolean => visitNow() !== visit;
+    if (left()) return LEFT;
+    const answered = (done: Awaited<ReturnType<Post>>): ClientResult<T> => {
+      if (!done || done.status >= 500) return { ok: false, failure: 'down' };
+      if (done.status === 429) return { ok: false, failure: 'busy' };
+      if (isSpent(done)) return { ok: false, failure: 'spent' };
+      if (done.status === 422) return { ok: false, failure: 'chain' };
+      if (done.status !== 200) return { ok: false, failure: 'refused' };
+      return { ok: true, data: done.body as T };
+    };
+    if (ticket !== undefined && action !== 'export' && action !== 'recovery') {
+      if (ticket === null) return { ok: false, failure: 'down', nothingSent: true };
+      beforeAct?.();
+      return answered(await call(action, { walletId, payload, ticket }));
+    }
+    const issued = await call('challenge', { walletId, action, payload });
+    if (left()) return LEFT;
+    if (!issued || issued.status >= 500) return { ok: false, failure: 'down', nothingSent: true };
+    if (issued.status === 429) return { ok: false, failure: 'busy' };
+    if (isSpent(issued)) return { ok: false, failure: 'spent' };
+    const ch = issued.body as { challenge?: unknown; allowCredentials?: unknown };
+    if (issued.status !== 200 || typeof ch.challenge !== 'string' || !Array.isArray(ch.allowCredentials))
+      return { ok: false, failure: 'refused' };
+    const assertion = await assert(ch.challenge, ch.allowCredentials as string[]);
+    if (left()) return LEFT;
+    if (!assertion.ok) return assertion;
+    beforeAct?.();
+    return answered(await call(action, { walletId, payload, challenge: ch.challenge, assertion: assertion.data }));
+  }
+  /** What it gave to a network for this wallet. Null: no answer, or none that can be read. */
+  async function handedIn(walletId: string, chainId: number): Promise<Told<{ hash: string; nonce: number; call: string }> | null> {
+    const said = await call('handedin', { walletId, chainId, ...(deps.ticket ? { ticket: deps.ticket } : {}) });
+    const body = said?.status === 200 ? (said.body as { walletId?: unknown; handed?: unknown } | null) : null;
+    if (typeof body?.walletId !== 'string' || !Array.isArray(body.handed)) return null;
+    const handed = (body.handed as (Omit<WalletTransaction, 'chainId'> & { hash: string | null })[]).map(({ hash, nonce, ...one }) => ({
+      hash: hash ?? '',
+      nonce,
+      call: wordsOf({ chainId, ...one }) ?? '',
+    }));
+    return { wallet: body.walletId, handed };
+  }
+
+  /** One without an answer is said once before another number goes out. */
+  async function sendTransaction(walletId: string, transaction: WalletTransaction, visit = visitNow()): Promise<SendResult> {
+    const { chainId, nonce } = transaction;
+    const key = `${walletId}:${chainId}`;
+    const held = inDoubt.get(key);
+    const press = pressOf({
+      address: walletId,
+      nonce,
+      visit,
+      call: () => wordsOf(transaction),
+      handedIn: () => handedIn(walletId, chainId),
+      known: () => (held === nonce ? [{ hash: '', nonce, call: wordsOf(transaction) ?? '' }] : []),
+    });
+    if (held !== undefined && held !== nonce) {
+      const said = await press.nothing('in_doubt');
+      if (said.nothingSent) inDoubt.delete(key);
+      return said;
+    }
+    const result = await act<{ hash: string }>(walletId, 'sendtx', { transaction }, visit, () => inDoubt.set(key, nonce));
+    if (press.left()) return result.ok || !result.nothingSent ? LOST : press.nothing(result.failure);
+    // It may have signed it and handed it in.
+    if (!result.ok && result.failure === 'down' && !result.nothingSent) return LOST;
+    if (result.ok || held === undefined) inDoubt.delete(key);
+    // It turned it away before it signed anything.
+    return result.ok ? result : press.nothing(result.failure);
+  }
+
+  return {
+    createPasskey: create,
+    signMessage: (walletId: string, message: string, visit = visitNow()) => act<Signed>(walletId, 'sign', { message }, visit),
+    signTypedData: (walletId: string, typedData: unknown, visit = visitNow()) => act<Signed>(walletId, 'signtyped', { typedData }, visit),
+    exportKey: (walletId: string, visit = visitNow()) => act<{ privateKey: string }>(walletId, 'export', undefined, visit),
+    async addRecoveryPasskey(walletId: string, visit = visitNow()): Promise<ClientResult<{ passkeys: number }>> {
+      const passkey = await create();
+      if (!passkey.ok) return passkey;
+      return act(walletId, 'recovery', { passkey: passkey.data }, visit);
+    },
+    sendTransaction,
+    async read(method: string, params: unknown[], chainId: number) {
+      const answer = await call('rpc', { method, params, chainId });
+      if (!answer || answer.status !== 200) return undefined;
+      const body = answer.body as { result?: unknown } | null;
+      return body && 'result' in body ? (body.result ?? null) : undefined;
+    },
+  } satisfies EmbeddedWalletClient;
+}

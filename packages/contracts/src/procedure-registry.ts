@@ -117,6 +117,7 @@ import * as m_protocol_procedures from './protocol-procedures.js';
 import * as m_protocol_protected_account_procedures from './protocol-protected-account-procedures.js';
 import * as m_protocol_protected_account_use_procedures from './protocol-protected-account-use-procedures.js';
 import * as m_protocol_wallet_procedures from './protocol-wallet-procedures.js';
+import * as m_protocol_wallet_send_procedures from './protocol-wallet-send-procedures.js';
 import * as m_support_account_freeze from './support-account-freeze.js';
 import * as m_support_customer_procedures from './support-customer-procedures.js';
 import * as m_support_desk_procedures from './support-desk-procedures.js';
@@ -962,6 +963,12 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_TEST_GIFT_STATUS,
 ];
 
+const part_protocol_wallet_send_procedures: readonly ProcedureRecord[] = [
+  m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_MAY_SIGN,
+  m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_HANDED_IN,
+  m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_SEND,
+];
+
 const part_support_account_freeze: readonly ProcedureRecord[] = [
   m_support_account_freeze.IDENTITY_SUPPORT_ACCOUNT_FREEZE,
   m_support_account_freeze.IDENTITY_SUPPORT_ACCOUNT_FREEZE_RECORDS,
@@ -1421,6 +1428,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_protocol_protected_account_procedures,
   ...part_protocol_protected_account_use_procedures,
   ...part_protocol_wallet_procedures,
+  ...part_protocol_wallet_send_procedures,
   ...part_support_account_freeze,
   ...part_support_customer_procedures,
   ...part_support_desk_procedures,

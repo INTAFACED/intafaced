@@ -71,6 +71,8 @@ describe('embeddedWallet.spend and embeddedWallet.outcome are service-only (#123
         paid: {
           take: (...args: Parameters<PaidSignatureStore['take']>) => paid.take(...args),
           count: (month) => paid.count(month),
+          used: (...args) => paid.used(...args),
+          has: (...args) => paid.has(...args),
         },
         paidCeiling: () => 400,
         outcomes: (line) => outcomes.push(line),

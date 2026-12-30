@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Sql } from 'postgres';
-import type { Address } from 'viem';
+import { hashMessage, type Address } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseSiweMessage } from 'viem/siwe';
 import type { Principal } from '@intafaced/auth';
@@ -11,7 +11,7 @@ import { createProtocolRouter, type ProtocolRouterDeps } from '../router.js';
 import type { WalletSessionSetting } from '../address-book/session.js';
 import { MemoryEmbeddedWalletStore } from '../embedded-wallet/embedded.js';
 import { PostgresEmbeddedWalletStore } from '../embedded-wallet/embedded.pg.js';
-import { MemoryPaidSignatureStore } from '../embedded-wallet/paid-signatures.js';
+import { MemoryPaidSignatureStore, monthOf } from '../embedded-wallet/paid-signatures.js';
 import type { EmbeddedWalletRouterDeps } from '../embedded-wallet/router.js';
 import {
   MemoryVenueConnectionStore,
@@ -228,7 +228,7 @@ describe('venueWallet.* mounted', () => {
     else process.env[SANCTIONS_SOURCE_ENV] = saved.source;
   });
 
-  it('Connect for a wallet at the owner’s paid provider spends one of the month’s signatures; past the ceiling no message is written (#11567)', async () => {
+  it('Connect for a wallet at the owner’s paid provider counts one of the month’s signatures when it is signed; past the ceiling no message is written (#11567)', async () => {
     const store = new MemoryEmbeddedWalletStore();
     await store.insert({
       userId: ALICE,
@@ -242,8 +242,13 @@ describe('venueWallet.* mounted', () => {
     const paid = new MemoryPaidSignatureStore();
     const embedded: EmbeddedWalletRouterDeps = { store, setting: () => ({ kind: 'unset' }), paid, paidCeiling: () => 1 };
     const alice = caller(deps(), signedIn(ALICE), embedded);
+    // Asked for as often as they like: nothing is signed yet, so nothing is counted.
     await alice.venueWallet.challenge({ address: WALLET.address, origin: ORIGIN });
-    expect([...paid.rows.keys()]).toEqual([expect.stringMatching(new RegExp(`^paid-signature:${ALICE}:venue-connect:[0-9a-f]{32}$`))]);
+    const { message } = await alice.venueWallet.challenge({ address: WALLET.address, origin: ORIGIN });
+    expect(paid.rows.size).toBe(0);
+    const hash = hashMessage(message);
+    expect(await alice.embeddedWallet.maySign({ what: 'message', hash })).toEqual({ counted: true });
+    expect(await paid.count(monthOf(new Date()))).toBe(1);
     await expect(alice.venueWallet.challenge({ address: WALLET.address, origin: ORIGIN })).rejects.toMatchObject({
       code: 'TOO_MANY_REQUESTS',
       message: expect.stringMatching(/^wallet\.paid_signatures_spent: This month's 1 signatures/),

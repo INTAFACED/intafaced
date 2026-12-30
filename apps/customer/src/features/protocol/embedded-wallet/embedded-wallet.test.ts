@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GAS_SPONSOR_UNSET, type ProtocolEmbeddedWalletProvider } from '@intafaced/contracts/protocol-embedded-wallet';
-import { embeddedWalletClient, ownerProviderClient, testProviderClient } from './provider-client';
+import { embeddedWalletClient, ownerProviderClient } from './provider-client';
+import { testProviderClient } from './test-provider-client';
 import { createEmbeddedWalletApi, readSharedEmbeddedStatus, type EmbeddedWalletApi } from './embedded-wallet-api';
 import { walletMaker } from './make-wallet';
 import type { ApiClient } from '../../../shared/api';
@@ -89,8 +90,9 @@ describe('the TEST provider client', () => {
     const client = embeddedWalletClient(OWNER, { address, providerWalletId: 'org/w' }, createEmbeddedWalletApi(api).read);
     expect(await client?.read('eth_getBalance', [address, 'latest'], 421614)).toBe('0x2386f26fc10000');
     expect(asked).toEqual([['protocol.embeddedWallet.read', { chainId: 421614, method: 'eth_getBalance', params: [address, 'latest'] }]]);
-    expect(await client?.read('eth_call', [{ to: address, data: '0x' }, 'latest'], 421614)).toBeNull();
-    expect(await client?.read('eth_chainId', [], 421614)).toBeNull();
+    // Null would mean that the node says there is nothing, and nobody said that.
+    expect(await client?.read('eth_call', [{ to: address, data: '0x' }, 'latest'], 421614)).toBeUndefined();
+    expect(await client?.read('eth_chainId', [], 421614)).toBeUndefined();
   });
 
   it('planted faults: a passkey that does not pass, a provider that does not answer or refuses, signs nothing', async () => {
@@ -201,6 +203,44 @@ describe('a TEST wallet that asks no passkey', () => {
     const client = testProviderClient({ post: answering(calls), ticket: null });
     expect(await client.signMessage('w-1', 'hello')).toEqual({ ok: false, failure: 'down', nothingSent: true });
     expect(calls).toEqual([]);
+  });
+
+  // Catches: a press that hangs when the part for test money can't be loaded, one that never comes back after that, and a lost payment that is forgotten.
+  it('is loaded when it is asked for, says so when it can’t be, and still knows a payment without an answer when the client is made anew', async () => {
+    const tx = { chainId: 84532, to: `0x${'11'.repeat(20)}`, data: '0x', value: '0x0', nonce: 0 };
+    const wallet = { address: tx.to, providerWalletId: 'w-1', signerTicket: 'TEST-ticket' };
+    vi.resetModules();
+    vi.doMock('./test-provider-client', () => {
+      throw new Error('offline');
+    });
+    const { nonce, to, value, data } = tx;
+    const asked = vi.fn(async (url: string, _init: { body: string }) =>
+      url.endsWith('/handedin')
+        ? new Response(JSON.stringify({ walletId: 'w-1', handed: [{ hash: null, nonce, to, value, data }] }), { status: 200 })
+        : new Response('{}', { status: 502 }),
+    );
+    vi.stubGlobal('fetch', asked);
+    try {
+      const { embeddedWalletClient: fresh } = await import('./provider-client');
+      const client = () => fresh({ ...TEST, noPasskey: true }, wallet)!;
+      const unloaded = { ok: false, failure: 'down', nothingSent: true };
+      const first = client();
+      expect(await first.signMessage('w-1', 'hello')).toEqual(unloaded);
+      expect(await first.sendTransaction('w-1', tx), 'it may be out from before').toEqual({ ok: false, failure: 'down' });
+      expect(await first.read('eth_chainId', [], 84532)).toBeUndefined();
+      expect(asked).not.toHaveBeenCalled();
+
+      vi.doUnmock('./test-provider-client');
+      expect(await first.sendTransaction('w-1', tx), 'nobody can say').toEqual({ ok: false, failure: 'down' });
+      expect(JSON.parse(asked.mock.calls[0]![1].body)).toEqual({ walletId: 'w-1', payload: { transaction: tx }, ticket: 'TEST-ticket' });
+      expect(await client().sendTransaction('w-1', { ...tx, nonce: 1 })).toEqual({ ok: false, failure: 'in_doubt', nothingSent: true });
+      expect(asked.mock.calls.map(([url]) => url.split('/').at(-1))).toEqual(['sendtx', 'handedin']);
+      expect(JSON.parse(asked.mock.calls[1]![1].body)).toEqual({ walletId: 'w-1', chainId: 84532, ticket: 'TEST-ticket' });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.doUnmock('./test-provider-client');
+      vi.resetModules();
+    }
   });
 
   it('is made without a passkey, and only where the server says so', async () => {
