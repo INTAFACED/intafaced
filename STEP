@@ -1,6 +1,5 @@
-await page.getByLabel('Your idea, in your own words or as Pine code').first().fill('Buy BTC on the 1 hour chart when the 14 RSI falls below 45, sell when it rises above 55, stop at 2%').catch(async()=>{ await page.locator('textarea').last().fill('Buy BTC on the 1 hour chart when the 14 RSI falls below 45, sell when it rises above 55, stop at 2%'); });
-await page.getByRole('button', { name: 'Read it back to me' }).click();
-await page.waitForTimeout(5000);
-await t.snap('readback');
+await page.getByRole('button', { name: 'Yes, test this' }).click();
+for (let i=0;i<50;i++){ await page.waitForTimeout(5000); const x = await page.locator('body').innerText(); if (/Let it trade|trade by itself|would have|It lost money in its test/i.test(x.slice(x.indexOf('Test an idea')))) break; }
+await t.snap('result');
 const txt = await page.locator('body').innerText();
-print(txt.slice(txt.indexOf('Test an idea'), txt.indexOf('Test an idea')+1800));
+print(txt.slice(txt.indexOf('Test an idea'), txt.indexOf('Test an idea')+3000));
