@@ -3,19 +3,18 @@ await page.unroute('**/api/v1/venue/submit');
 await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(3000);
 const need = page.locator('button.need');
 const list = async () => (await need.allInnerTexts()).map((x) => x.replace(/\n+/g, ' '));
-const shut = async () => { for (let i = 0; i < 4; i++) { const x = page.getByRole('button', { name: 'Close this page' }); if (!(await x.count())) break; await x.last().click().catch(() => {}); await page.waitForTimeout(300); } };
-const store = () => page.evaluate(() => { const out = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/hold|held|sent|left|told|press/i.test(k)) { const v = localStorage.getItem(k); out[k.replace(/0x[0-9a-fA-F]+/g, 'X').replace(/[A-Za-z0-9_-]{24,}/g, 'X')] = { len: v.length, answered: (v.match(/"reached"/g) || []).length, since: (v.match(/"since"/g) || []).length }; } } return out; });
-print('store before', await store());
+const shut = async () => { for (let i = 0; i < 5; i++) { const x = page.getByRole('button', { name: 'Close this page' }); if (!(await x.count())) break; await x.last().click().catch(() => {}); await page.waitForTimeout(500); } };
+const size = () => page.evaluate(() => { let n = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('glass:left')) n += localStorage.getItem(k).length; } return n; });
 const held = [];
 await page.route('**/api/v1/venue/submit', (r) => { print('submit kept waiting'); held.push(r); });
 const seen = page.waitForRequest('**/api/v1/venue/submit', { timeout: 60000 }).catch(() => null);
 const run = t.long('BTC', 200, { stop: false }).then((x) => 'done: ' + x, (e) => 'err: ' + e.message.slice(0, 80));
 await seen; await page.waitForTimeout(500);
-print('sheet', ((await page.locator('body').innerText()).replace(/\n+/g,' | ')).slice(-300));
-print('store waiting', await store());
+await shut();
+await t.snap('p-f-closed');
+print('sheets left', await page.getByRole('button', { name: 'Close this page' }).count(), 'read-store', await size());
+await t.go('/').catch((e)=>print(e.message.slice(0,60))); await page.waitForTimeout(800);
+print('pending on home', await list());
 for (const r of held.splice(0)) await r.abort();
-await page.waitForTimeout(600);
-print('sheet after abort', ((await page.locator('body').innerText()).replace(/\n+/g,' | ')).slice(-300));
-await shut(); await t.go('/').catch(()=>{});
-for (let i = 0; i < 6; i++) { print(i*2+'s', await list(), await store()); await page.waitForTimeout(2000); }
-await t.snap('p-e-home');
+for (let i = 0; i < 8; i++) { await page.waitForTimeout(1000); print(i+1+'s', await list(), await size(), await page.getByRole('button', { name: 'Close this page' }).count()); }
+await t.snap('p-f-home');
