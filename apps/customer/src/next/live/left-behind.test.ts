@@ -2,7 +2,6 @@
 /** What a sign-out leaves in the browser, and that nobody adds something to it without saying so. */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { partial } from '';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Mine, shelfOf } from '../base/command/mine';
 import type { Plug } from '../plug';
@@ -10,6 +9,7 @@ import { keeper } from './kept';
 import { STAYS, sweep } from './left-behind';
 import { bookOf, type Entry } from './moves/sending/book';
 
+const partial = <T>(one: Partial<T>): T => one as T;
 const NEXT = join(import.meta.dirname, '..');
 /** Leaves with a sign-out. A new name belongs here, or with its reason in `STAYS`. */
 const GOES = [
