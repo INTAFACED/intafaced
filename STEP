@@ -1,4 +1,4 @@
-await page.unrouteAll({behavior:'ignoreErrors'});
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(6000);
-const body = await page.locator('body').innerText(); print(body.replace(/\n+/g,' | ').slice(0,1800));
-print(await t.snap('money'));
+await page.locator('a,button').filter({hasText:/^Ethereum0\.01/}).first().click({timeout:5000}).catch(async e=>{print('no row'); await page.goto('https://app.local-test.invalid/trade?symbol=ETH-PERP');});
+await page.waitForTimeout(6000); print(page.url());
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
+print((await page.getByRole('button').evaluateAll(bs=>bs.map(b=>b.getAttribute('aria-label')||b.innerText.trim()).filter(x=>x&&x.length<40))).join(' | ').slice(0,900));
