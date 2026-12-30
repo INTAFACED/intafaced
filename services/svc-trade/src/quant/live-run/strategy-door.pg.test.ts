@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { TRPCError, type Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
@@ -863,6 +863,44 @@ describe('the door to strategies that trade by themselves', () => {
     expect(await lossesOf()).toBeGreaterThan(-31);
     expect((await caller.get({ runId: first.runId })).madeInAll).toBe(made!.total);
   });
+
+  // Catches: a strategy that trades with more than its person said, because the account it had asked for was given to another one meanwhile.
+  it.each([{ first: 'trades' }, { first: 'is over' }])(
+    'never gives a start more than was said on the account it opened itself, once another strategy had that one ($first)',
+    async ({ first }) => {
+      const w = world();
+      const caller = callerOf(w);
+      const small = asked(w, { money: '300' });
+      const { sign } = await caller.start(small);
+      expect(sign).toMatchObject({ step: 'open_account' });
+      const opens = { ...small, signed: await signed(w, sign!) };
+      // The account opens, and only the answer gets lost, and the look at the list as well. Meanwhile a larger one starts there.
+      const list = vi.spyOn(w.venue, 'subAccounts').mockRejectedValue(new Error('TEST: nobody answers'));
+      w.wire.submit = async (_prepared, forward) => {
+        await forward();
+        return { definite: false, reason: 'timeout' };
+      };
+      await expect(caller.start(opens)).rejects.toThrow('nobody answers');
+      w.wire.submit = null;
+      list.mockRestore();
+      const large = asked(w, { money: '1100' });
+      const { run, steps } = await begin(w, caller, large);
+      expect(steps).not.toContain('open_account');
+      if (first === 'is over') {
+        await caller.stop({ runId: large.runId, positions: 'keep' });
+        await w.first.runs.tick();
+      }
+      const over = { code: 'CONFLICT', message: expect.stringContaining('Start it again as a new one') };
+      for (const ask of [opens, small]) await expect(caller.start(ask)).rejects.toMatchObject(over);
+      expect((await caller.list({})).runs).toHaveLength(1);
+      expect((await w.look(run.account)).equity).toBe(a('1100'));
+      // The money stays with whom it was given to, and a new start gets just what was said.
+      if (first === 'is over') expect((await caller.bringBack({ runId: large.runId })).amount).toBe('1100');
+      const next = await begin(w, caller, asked(w, { money: '300' }));
+      expect(next.run.account).not.toBe(run.account);
+      expect((await w.look(next.run.account)).equity).toBe(a('300'));
+    },
+  );
 
   // Catches: money of a start they took back that nobody shows any more, because another start was turned away on the same account.
   it('still shows the money of a start that was taken back after another one was turned away there', async () => {
