@@ -40,6 +40,7 @@ import { boxOf, type Now, Store } from './store';
 import { BoxMenu, Mark } from './BoxMenu';
 import { Pop } from './Pop';
 import { useKeys } from './keys';
+import { WindowKeys } from './WindowKeys';
 import { useWaits } from '../waits';
 import './boxes.css';
 import './narrow.css';
@@ -681,7 +682,8 @@ function Away({ id, host, sized }: { id: Id; host: HTMLElement; sized: (id: Id, 
       window.removeEventListener('pagehide', home);
     };
   }, [host, id, store, windows, homes, sized]);
-  return null;
+  const win = windows.get(id);
+  return win && !win.closed ? <WindowKeys win={win} /> : null;
 }
 
 /** The extra of round one: the same desk with what is open beside it. */
