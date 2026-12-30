@@ -43,7 +43,7 @@ function run(...args) {
 }
 
 run('build', '--skip', 'test');
-const texts = ['RepeatOrder', 'TestFeed', 'TestMarket'].map((contract) => {
+const texts = ['RepeatOrder', 'StopOrder', 'TestFeed', 'TestMarket'].map((contract) => {
   const built = JSON.parse(readFileSync(join(root, 'forge-out', `${contract}.sol`, `${contract}.json`), 'utf8'));
   const local = contract.startsWith('Test') ? { code: built.deployedBytecode.object } : {};
   const text = JSON.stringify({ solc: '0.8.28', abi: built.abi, bytecode: built.bytecode.object, ...local }, null, 2);

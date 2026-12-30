@@ -16,6 +16,8 @@ export interface Settings {
   readonly fee: Fee & { readonly label: string };
   /** Null where our contract does not exist: then repeated orders are refused and the rest works. */
   readonly repeat: RepeatOrder | null;
+  /** Whether our contract for stops stands there. */
+  readonly stops: boolean;
   /** That contract, and earlier ones whose orders may still run. */
   readonly repeatOrders: readonly RepeatOrder[];
   /** An order this far below the Chainlink value is refused. The owner's to set. */

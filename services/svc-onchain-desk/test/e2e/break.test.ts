@@ -20,10 +20,12 @@ import {
   throughAccount,
   transferCall,
   type RepeatTerms,
+  STOP_ORDER,
   type StopTerms,
 } from '../../src/cow/plan.js';
 import type { Held } from '../support/fake-cow.js';
 import { USDC, WETH } from '../support/local-chain.js';
+import { COW_STOP, cowStop } from '../support/cow-stop.js';
 import { DAY, eth, HOUR, usdc, World, type Customer } from '../support/world.js';
 
 /** Ways to mislead somebody or to use an order against them, one test for each. */
@@ -85,17 +87,12 @@ const repeatTerms = (c: Customer, change: Partial<RepeatTerms>): RepeatTerms => 
 const stopTerms = (c: Customer, change: Partial<StopTerms>): StopTerms => ({
   sellToken: WETH.address,
   buyToken: USDC.address,
-  sellAmount: eth(1),
-  buyAmount: usdc(1_000),
-  appData: NO_APP_DATA,
   receiver: c.address,
-  isSellOrder: true,
-  isPartiallyFillable: false,
+  sellAmount: eth(1),
+  leastAmount: usdc(1_000),
+  trigger: eth(1_800),
   validTo: 4_000_000_000,
-  sellTokenPriceOracle: WETH.feed,
-  buyTokenPriceOracle: USDC.feed,
-  strike: eth(1_800),
-  maxTimeSinceLastOracleUpdate: 90_000n,
+  appData: NO_APP_DATA,
   ...change,
 });
 
@@ -292,6 +289,23 @@ describe('a stop whose price feed fails for a while', () => {
     await w.chain.setPrice(1_790);
     await w.until('the sale', async () => (await c.units(WETH)) === eth(1), { seconds: 20 });
   });
+
+  // Catches: one age limit for both feeds, so that a price which is hours older than its own feed allows still sells.
+  it('waits while the price of ETH is older than its own feed may be, though the dollar’s is new', async () => {
+    const c = await w.customer({ weth: 2 });
+    const stop = await c.stop({ sellAmount: '1', trigger: '1800' });
+    await c.untilPlan(stop.planId, 'the stop', () => true);
+    // Below the trigger ten hours ago, and nothing since. Meanwhile the market is far above it.
+    await w.chain.setPrice(1_790, 2_100);
+    await w.chain.goTo((await w.chain.now()) + 10 * HOUR);
+    await w.chain.send(USDC.feed, 'push', [100_000_000n]);
+    w.cow.solving = true;
+    await w.rounds();
+    expect(await c.units(WETH)).toBe(eth(2));
+    // Its feed answers again, and it is below.
+    await w.chain.setPrice(1_790);
+    await w.until('the sale', async () => (await c.units(WETH)) === eth(1), { seconds: 20 });
+  });
 });
 
 describe('numbers at the edge', () => {
@@ -313,14 +327,14 @@ describe('numbers at the edge', () => {
   });
 
   it.each<[string, (c: Customer, now: number) => [Address, Hex]]>([
-    ['a stop with a trigger below zero', (c) => [COW.stopOrder.address, encodeStop(stopTerms(c, { strike: -1n }))]],
+    ['a stop with a trigger of zero', (c) => [STOP_ORDER, encodeStop(stopTerms(c, { trigger: 0n }))]],
     [
       'the largest parts our contract takes',
       (c, now) => [w.chain.repeatOrder, encodeRepeat(repeatTerms(c, { sellPerPart: 2n ** 112n - 1n, parts: 1_000, firstAt: now + DAY }))],
     ],
     [
       'a stop with the largest numbers there are',
-      (c) => [COW.stopOrder.address, encodeStop(stopTerms(c, { sellAmount: maxUint256, buyAmount: maxUint256, strike: 2n ** 255n - 1n }))],
+      (c) => [STOP_ORDER, encodeStop(stopTerms(c, { sellAmount: maxUint256, leastAmount: maxUint256, trigger: maxUint256 }))],
     ],
   ])('%s, made elsewhere, does not break the page of its wallet', async (_what, make) => {
     const c = await w.customer();
@@ -692,9 +706,17 @@ describe('orders that this desk could not have made, and orders that were cancel
   it('a stop that sells in pieces is never called finished, blocks its money, tells both pieces, and can be ended here', async () => {
     const c = await w.customer({ weth: 2 });
     const account = await c.orderAccount();
-    const staticInput = encodeStop(stopTerms(c, { isPartiallyFillable: true }));
-    const schedule = await madeElsewhere(c, COW.stopOrder.address, staticInput, true, WETH.address);
-    const params = { handler: COW.stopOrder.address, salt: toHex(777n, { size: 32 }), staticInput };
+    const staticInput = cowStop({
+      receiver: c.address,
+      sellAmount: eth(1),
+      buyAmount: usdc(1_000),
+      validTo: 4_000_000_000,
+      strike: eth(1_800),
+      appData: NO_APP_DATA,
+      isPartiallyFillable: true,
+    });
+    const schedule = await madeElsewhere(c, COW_STOP, staticInput, true, WETH.address);
+    const params = { handler: COW_STOP, salt: toHex(777n, { size: 32 }), staticInput };
     const id = planId(params);
     await c.do([
       { label: '', to: WETH.address, data: approve(WETH.address, COW.poller.address, eth(1)).callData, value: '0', onlyIf: null },

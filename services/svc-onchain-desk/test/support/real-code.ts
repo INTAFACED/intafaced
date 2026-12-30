@@ -10,6 +10,11 @@ import { COW, TOKENS } from '../../src/chain/network.js';
  */
 export const REAL = {
   ...COW,
+  /** CoW's own contract for stops, which other apps use. */
+  stopOrder: {
+    address: '0x412c36e5011CD2517016D243a2dfB37f73A242E7',
+    codeHash: '0x24990eda8ee0c549b0657b76fbe751455d95343fbb17c93df3ca5bb5179503d3',
+  },
   /** The list of solvers that may settle: a proxy and its code. */
   solvers: {
     address: '0x2c4c28DDBdAc9C5E7055b4C863b72eA0149D8aFE',
