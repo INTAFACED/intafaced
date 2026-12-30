@@ -53,7 +53,7 @@ import { withFailed } from './moves/owned';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { alone } from './moves/sending/alone';
-import { depositUnanswered } from './moves/sending/own';
+import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
@@ -561,6 +561,7 @@ const runs = createRuns({
   unanswered: depositUnanswered,
 });
 const { which, ...ownCopy } = createCopy({
+  pendingElsewhere,
   api: () => api.read(),
   owner,
   changed: accountIsAnother,

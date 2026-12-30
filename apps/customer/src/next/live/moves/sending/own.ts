@@ -53,6 +53,19 @@ export const depositUnanswered = (address: string): boolean =>
   (kept(address.toLowerCase())?.read() ?? []).some(
     (one) => one.kind === 'deposit' && open(one) && Date.now() - (one.sentAt ?? one.at) < WALLET_MS,
   );
+/** After a switch, the exchange may have named the new account before a payment into the old one settled. */
+export function pendingElsewhere(address: string, stands: string, paid: readonly string[]): boolean {
+  const entries = kept(address.toLowerCase())?.read() ?? [];
+  return entries.some(
+    (one) =>
+      one.kind === 'deposit' &&
+      !ofAccount(one, stands) &&
+      one.sentAt !== null &&
+      Date.now() - one.sentAt < WALLET_MS &&
+      (open(one) ||
+        (one.is === 'left' && one.tx !== null && !paid.some((ref) => ref.toLowerCase().split(/[:/]/).includes(one.tx!.toLowerCase())))),
+  );
+}
 /** All that this browser sent for the wallet, which is the same one whatever account stands behind it. */
 export const mine = derive((get): readonly Entry[] | null => {
   const { address } = get(owner);
