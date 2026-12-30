@@ -1,4 +1,4 @@
-import type { DeskView, LinkedWallets, OrderTerms, OrderView, PlanView, QuoteView, WalletView } from './schemas.js';
+import type { DeskView, LinkedWallets, OrderTerms, OrderView, OutcomeView, PlanView, QuoteView, WalletView } from './schemas.js';
 
 /**
  * Answers as the service gives them, for the screen and its pictures. One person, one evening: ETH costs 2,000 dollars, a block comes every
@@ -208,8 +208,11 @@ const dollars = (changed: Partial<Balance>): Balance => ({
   neededForOrders: '0',
   allowedForPlans: '0',
   neededForPlans: '0',
+  allowedFromAccount: '0',
+  neededFromAccount: '0',
   orderApproval: 'right',
   planApproval: 'right',
+  accountApproval: 'right',
   ...changed,
 });
 const ether = (changed: Partial<Balance>): Balance => ({ ...dollars({}), token: WETH, wallet: '5', ...changed });
@@ -239,8 +242,10 @@ const running: WalletView = {
       neededForOrders: '900',
       allowedForPlans: '1100',
       neededForPlans: '1100',
+      allowedFromAccount: '1100',
+      neededFromAccount: '1100',
     }),
-    ether({ wallet: '5.299721', allowedForPlans: '1', neededForPlans: '1' }),
+    ether({ wallet: '5.299721', allowedForPlans: '1', neededForPlans: '1', allowedFromAccount: '1', neededFromAccount: '1' }),
   ],
   orders: [limit, filled],
   plans: [weekly, stop],
@@ -257,6 +262,8 @@ const ended: WalletView = {
       orderApproval: 'high',
       allowedForPlans: '1100',
       neededForPlans: '1100',
+      allowedFromAccount: '1100',
+      neededFromAccount: '1100',
     }),
     ether({ wallet: '4.049524', account: '0.5', home: 'free' }),
   ],
@@ -278,6 +285,13 @@ const late: WalletView = {
 const nobody: LinkedWallets = { wallets: [] };
 const linked: LinkedWallets = { wallets: [{ wallet: WALLET, provenAt: at(-WEEK) }] };
 
+/** An answer got lost. What the desk says when it is asked again. */
+const outcomes = {
+  placed: { key: limit.uid, outcome: 'placed', order: limit },
+  notPlaced: { key: uid('9e', NOW + 600), outcome: 'not_placed', order: null },
+  notCertain: { key: hash('9f'), outcome: 'not_certain', order: null },
+} satisfies Record<string, OutcomeView>;
+
 export const EXAMPLES = {
   now: NOW,
   desk,
@@ -287,4 +301,5 @@ export const EXAMPLES = {
   wallet: { empty, running, ended, late },
   orders: { limit, filled, filledNow, cancelling, cancelled, expired, refused },
   plans: { weekly, weeklyMissed, weeklyEnded, stop, stopSold },
+  outcomes,
 } as const;

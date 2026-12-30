@@ -1,0 +1,47 @@
+import { createServer, type Server } from 'node:http';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { encodeAbiParameters, toHex, type Hex } from 'viem';
+import { Chain } from './chain.js';
+import { TOKENS } from './network.js';
+
+/** What we make of a feed that answers in ways the local one cannot. */
+describe('a Chainlink price', () => {
+  let server: Server;
+  let chain: Chain;
+  let round: { answer: bigint; at: bigint };
+  let decimals: number;
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      void (async () => {
+        let text = '';
+        for await (const chunk of req) text += String(chunk);
+        const { id, params } = JSON.parse(text) as { id: number; params: [{ data: Hex }] };
+        const five = [1n, round.answer, round.at, round.at, 1n] as const;
+        const types = [{ type: 'uint80' }, { type: 'int256' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'uint80' }] as const;
+        // 0x313ce567 is decimals().
+        const result = params[0].data === '0x313ce567' ? toHex(decimals, { size: 32 }) : encodeAbiParameters(types, five);
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, result }));
+      })();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    chain = new Chain(`http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`, 100);
+  });
+  afterAll(() => server.close());
+
+  const NOW = 1_800_000_000n;
+  const [token] = TOKENS;
+  it.each<[string, bigint, bigint, number, bigint | null]>([
+    ['is taken when it is fresh', 100n, NOW - 10n, 8, 100n],
+    ['may be a block newer than the one we work with', 100n, NOW + 24n, 8, 100n],
+    ['from the future is none', 100n, NOW + 3_600n, 8, null],
+    ['from the end of time is none', 100n, 2n ** 256n - 1n, 8, null],
+    ['of a feed that counts in other units by now is none', 100n, NOW - 10n, 18, null],
+    ['of zero is none', 0n, NOW - 10n, 8, null],
+    ['that is too old is none', 100n, NOW - BigInt(token!.maxPriceAge) - 1n, 8, null],
+  ])('%s', async (_what, answer, at, units, expected) => {
+    round = { answer, at };
+    decimals = units;
+    expect(await chain.price(token!, NOW)).toBe(expected);
+  });
+});

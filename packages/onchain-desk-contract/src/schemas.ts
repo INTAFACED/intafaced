@@ -168,6 +168,22 @@ export const orderSchema = z.object({
 });
 export type OrderView = z.infer<typeof orderSchema>;
 
+/**
+ * What became of an order whose answer never came. Its key is its own number, which the draft names before anything is sent: `uid` for a signed
+ * order, `planId` for one that the wallet's transactions start.
+ */
+export const outcomeSchema = z.object({
+  key: hexSchema,
+  /**
+   * `placed`: it is there, and a second try makes no second one. `not_placed`: it never came or was refused, and sending the same one again is
+   * safe. `not_certain`: it is on its way, or nobody can say yet. Ask again, and until then offer nothing that would send another one.
+   */
+  outcome: z.enum(['placed', 'not_placed', 'not_certain']),
+  /** The signed order, as far as we have it. */
+  order: orderSchema.nullable(),
+});
+export type OutcomeView = z.infer<typeof outcomeSchema>;
+
 export const planKindSchema = z.enum(['repeat', 'stop']);
 /** `cancelled`: its owner made it impossible on the chain, and we saw no trade of it before that. */
 export const partStateSchema = z.enum(['upcoming', 'open', 'filled', 'missed', 'cancelled']);
@@ -251,12 +267,16 @@ export const walletSchema = z.object({
       neededForOrders: chainAmountSchema,
       allowedForPlans: chainAmountSchema,
       neededForPlans: chainAmountSchema,
+      /** How much CoW may take out of the order account, for what waits there and for what is still fetched into it. */
+      allowedFromAccount: chainAmountSchema,
+      neededFromAccount: chainAmountSchema,
       /**
        * Each approval against what the running orders need. `high`: nothing uses the rest. `shared`: another app may need it. `unknown`:
        * there may be orders that we have not read yet, so nothing is advised.
        */
       orderApproval: approvalSchema,
       planApproval: approvalSchema,
+      accountApproval: approvalSchema,
     }),
   ),
   orders: z.array(orderSchema),
