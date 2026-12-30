@@ -1,50 +1,8 @@
 globalThis.P = print;
-const fs = await import('node:fs');
-const cp = await import('node:child_process');
-const root = [process.cwd(), process.env.GITHUB_WORKSPACE].filter(Boolean).find((d) => fs.existsSync(d + '/packages/strategy-lab-contract/examples/test-held-up.json'));
-P('root ' + !!root);
-const good = JSON.parse(fs.readFileSync(root + '/packages/strategy-lab-contract/examples/test-held-up.json', 'utf8'));
-globalThis.flat = (s) => s.replace(/\n+/g, ' | ');
-globalThis.asGood = async (pg) => pg.route(/\/lab\/v1\/tests\/[0-9a-f-]{36}(\?.*)?$/, async (route) => {
-  const r = await route.fetch();
-  const b = await r.json().catch(() => null);
-  if (!b || b.state !== 'done') return route.fulfill({ response: r });
-  const loss = { ...good.loss, seen: { ...good.loss.seen, worstDay: { usd: '38.10', percent: '2.31', day: '2025-12-03T00:00:00.000Z' } } };
-  return route.fulfill({ response: r, json: { ...good, testId: b.testId, ideaId: b.ideaId, strategyId: b.strategyId, loss } });
-});
-globalThis.idea = async (pg, words) => {
-  await pg.goto(kit.PUBLIC + '/lab');
-  await pg.locator('.lab-say textarea').waitFor();
-  await pg.waitForTimeout(1500);
-  await pg.locator('.lab-say textarea').fill(words);
-  await pg.keyboard.press('Enter');
-  await pg.locator('.lab-asks, .lab-back').first().waitFor({ timeout: 60000 });
-  await pg.waitForTimeout(400);
-  await pg.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 20000 });
-  await pg.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 300000 });
-  await pg.waitForTimeout(800);
-};
-globalThis.said = async (pg) => flat(await pg.locator('.lab-answer').first().innerText());
-globalThis.ph = await home('phone');
-globalThis.pp = ph.page;
-const KINDS = [['lost', 'Buy HYPE on the 1 hour chart when the 20 EMA crosses above the 50 EMA, sell when it crosses back below, stop at 5%', '20 EMA'], ['lucky', 'Short HYPE on the 1 hour chart when the 20 SMA crosses below the 50 SMA, take profit at 6%, stop at 3%', 'Short HYPE'], ['good', 'Buy HYPE on the 1 hour chart when the 10 EMA crosses above the 30 EMA, sell when it crosses back below, stop at 4%', '10 EMA']];
-for (const [k, w, has] of KINDS) try {
-  if (k === 'good') { await asGood(page); await asGood(pp); }
-  await idea(page, w);
-  P(k + ' => ' + (await said(page)));
-  await t.snap('laptop-' + k);
-  await pp.goto(kit.PUBLIC + '/lab');
-  await pp.locator('.lab-idea', { hasText: has }).first().tap({ timeout: 60000 });
-  await pp.locator('.lab-asked').waitFor({ timeout: 30000 });
-  await pp.waitForTimeout(900);
-  P('phone ' + k + ' ' + JSON.stringify(await pp.evaluate(() => [innerHeight, ...[...document.querySelectorAll('main.lab h2, main.lab .lab-asked')].map((e) => { const b = e.getBoundingClientRect(); return Math.round(b.top) + '-' + Math.round(b.bottom); })])));
-  await ph.snap('phone-' + k);
-} catch (e) { P('FAILED ' + k + String(e).slice(0, 200) + flat(await page.locator('main.lab').innerText()).slice(-400)); }
-await page.unroute(/./).catch(() => 0);
+page.on('response', (r) => { if (/tests/.test(r.url())) P(r.request().method() + ' ' + r.url().replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'ID')); });
 await page.goto(kit.PUBLIC + '/lab');
-await page.locator('.lab-idea').first().waitFor();
-await page.waitForTimeout(1200);
-await t.snap('laptop-start');
-await pp.goto(kit.PUBLIC + '/lab');
-await pp.waitForTimeout(3000);
-await ph.snap('phone-start');
+await page.locator('.lab-idea').first().click();
+await page.locator('.lab-asked').waitFor();
+await page.waitForTimeout(1000);
+await pp.waitForTimeout(100);
+P(flat(await pp.locator('main.lab').innerText()).slice(0, 300));
