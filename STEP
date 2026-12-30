@@ -1,4 +1,11 @@
-const p = await home('phone'); const pg = p.page;
-await pg.goto('https://app.local-test.invalid/money'); await pg.waitForTimeout(9000);
-print(await p.snap('money'));
-print((await pg.getByRole('button').allInnerTexts()).filter(Boolean).map(x=>x.replace(/\n/g,' ').slice(0,30)).join(' ; ').slice(0,900));
+const p = await open('phone'); const pg = p.page;
+const sent=[]; const on = r => { if (r.method()!=='GET' && !/test-wallet|rpc/.test(r.url())) sent.push(r.method()+' '+new URL(r.url()).pathname.replace(/[A-Za-z0-9_-]{16,}/g,'<id>')); }; pg.on('request', on);
+await pg.getByRole('button',{name:'Pay',exact:true}).first().click(); await pg.waitForTimeout(2000);
+const link = pg.getByRole('button',{name:'By link'}); if (await link.count()) { await link.click(); await pg.waitForTimeout(800); }
+await pg.getByRole('textbox',{name:/In the link|They get/}).first().fill('1.01'); await pg.waitForTimeout(1500);
+print(await p.snap('link-form'));
+await pg.getByRole('button',{name:/^Review/}).click(); await pg.waitForTimeout(2500); print(await p.snap('link-review'));
+const b = pg.getByRole('button',{name:'Hold to make the link'}); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await pg.mouse.move(r.x+r.width/2, r.y+r.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up(); await pg.waitForTimeout(12000);
+print(await p.snap('link-made'));
+print((await pg.locator('body').innerText()).replace(/\n/g,' | ').match(/Your link.{0,250}/)?.[0]);
+pg.off('request', on); print(JSON.stringify(sent));
