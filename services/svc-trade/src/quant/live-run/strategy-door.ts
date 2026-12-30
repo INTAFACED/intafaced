@@ -76,8 +76,10 @@ interface Told {
   readonly needsYes: boolean;
   /** The strategy as it was tested, for the run to keep. Null: there is none, or the run has it. */
   readonly strategy: unknown;
+  /** The copy of the same trader that stands already. Null: there is none. */
+  readonly stands: string | null;
 }
-const NOTHING_TOLD: Told = { test: null, follow: {}, needsYes: false, strategy: null };
+const NOTHING_TOLD: Told = { test: null, follow: {}, needsYes: false, strategy: null, stands: null };
 type Signed = z.output<typeof strategyRunSignedSchema>;
 type Started = z.input<typeof strategyRunStartedSchema>;
 type RunOut = z.input<typeof strategyRunSchema>;
@@ -363,7 +365,8 @@ export class StrategyDoor {
     let run = await this.deps.runs.find(principal.userId, runId);
     // One press on two devices is one start. What decides is the step that stores it; this only saves a signature.
     const stands = run ? null : await signals.store.ofSame({ ...input, userId: principal.userId, runId });
-    if (stands !== null) return { run: await this.get(principal, stands), sign: null, test: null };
+    const alreadyFollowed = input.source === 'trader' ? { alreadyFollowed: true } : {};
+    if (stands !== null) return { run: await this.get(principal, stands), sign: null, test: null, ...alreadyFollowed };
     // Before the first step too: no account opens and no fee is agreed to for somebody who froze theirs.
     if (!run || run.state === 'signing') await this.deps.live.assertNotFrozen(principal, 'a start');
     const { told, asked } =
@@ -371,6 +374,7 @@ export class StrategyDoor {
         ? await this.toFollow(principal, input, { signals, run })
         : await this.toTrade(input, { signals, run, forwarded });
     const { test, follow, strategy } = told;
+    if (told.stands !== null) return { run: await this.get(principal, told.stands), sign: null, test: null, ...alreadyFollowed };
     // What the lab holds against it, trades far larger than its own, and whom a run follows on which terms, are told first, and take a yes to just that.
     // Until then nothing is signed, sent or stored.
     if (told.needsYes) return { run: run && (await this.get(principal, runId)), sign: null, test, ...follow };
@@ -400,7 +404,7 @@ export class StrategyDoor {
       if (error instanceof LiveRunError && error.code === 'quant.test_already_runs') return String(error.detail.runId);
       throw error;
     });
-    if (typeof view === 'string') return { run: await this.get(principal, view), sign: null, test, ...follow };
+    if (typeof view === 'string') return { run: await this.get(principal, view), sign: null, test, ...follow, ...alreadyFollowed };
     if (strategy !== null) await signals.store.keepStrategy({ userId: principal.userId, runId }, strategy);
     const waits = view.next && !view.next.signed ? view.next : null;
     if (waits) {
@@ -431,6 +435,7 @@ export class StrategyDoor {
     // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
     const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
     const tested = !run || lacksIt ? await this.mayTakeOver(input, forwarded) : null;
+    if (!run || run.state === 'signing') await this.assertStopHolds(input);
     const test = tested && testOut(tested, input);
     return {
       told: { ...NOTHING_TOLD, test, needsYes: test?.needsYes ?? false, strategy: tested?.strategy ?? null },
@@ -471,6 +476,11 @@ export class StrategyDoor {
     const stands = await this.deps.follows({ followId, userId: principal.userId });
     if (stands.is !== 'may_run') return refuse(...FOLLOW_SAYS[stands.is]);
     const { shown } = stands;
+    // Each device can have made a follow of its own. Whoever it names decides, by their whole address.
+    const other = run
+      ? null
+      : await signals.store.ofSame({ source, followId, trader: shown.trader, userId: principal.userId, runId: runId.toLowerCase() });
+    if (other !== null) return { told: { ...NOTHING_TOLD, stands: other }, asked: asOf(shown, most) };
     const needsYes = yes?.followId !== followId || !saysYesTo(yes, shown);
     return { told: { ...NOTHING_TOLD, needsYes, follow: { follow: { followId, ...shown, needsYes } } }, asked: asOf(shown, most) };
   }
@@ -566,7 +576,7 @@ export class StrategyDoor {
     symbol,
     stopPercent,
     orderValue,
-  }: Pick<StartInput, 'symbol' | 'stopPercent' | 'orderValue'>): Promise<void> {
+  }: Pick<IdeaStart, 'symbol' | 'stopPercent' | 'orderValue'>): Promise<void> {
     const market = (await (await this.deps.door.venue()).markets(null)).value.find((one) => one.symbol === symbol);
     const widest = market ? widestStopAlone(market, parseAmount(orderValue)) : null;
     if (widest === null || compare(parseAmount(stopPercent), widest) <= 0) return;
@@ -913,6 +923,7 @@ export class StrategyDoor {
       source: terms.source,
       testId: isTrader ? null : terms.testId,
       followId: isTrader ? terms.followId : null,
+      traderAddress: isTrader ? terms.trader : null,
       ...(did && { did: did.map((one) => ({ ...one, size: one.size === null ? null : formatAmount(one.size) })) }),
       ...(isTrader && { sees: state === 'running' ? signals.sees(r) : null }),
       alertKeySince: alertKeySince?.toISOString() ?? null,

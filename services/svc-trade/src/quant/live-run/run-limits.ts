@@ -16,8 +16,6 @@ export interface RunLimits {
 }
 /** In place of a list of markets: every one the exchange has. */
 export const EVERY_MARKET = '*';
-/** The largest amount that can be written down. Where a limit says it, its person named none, and the others are what holds. */
-export const NONE_NAMED = parseAmount('999999999999999');
 export const allowsMarket = ({ markets }: Pick<RunLimits, 'markets'>, symbol: string): boolean =>
   markets.includes(EVERY_MARKET) || markets.includes(symbol);
 
@@ -50,6 +48,8 @@ export interface Exposure {
   readonly symbol: string;
   readonly notional: Amount;
   readonly lossAtStop: Amount;
+  /** Money that stands behind this alone and behind nothing else. Left out: all of the account does. */
+  readonly setAside?: Amount;
 }
 
 export interface RunFigures {
@@ -138,8 +138,10 @@ export function openingRefusal(
       'margin',
       `in ${order.symbol} only the money set aside for a trade stands behind it, and the exchange would close it by force ${alone.forcedAt === null ? 'at a price nobody can say' : `at ${dollars(alone.forcedAt)}`}, too close to its stop at ${dollars(alone.stop)}: use a closer stop, or less leverage there`,
     );
-  const atRisk = add(totalOf(open, 'lossAtStop'), order.lossAtStop);
-  if (!alone && compare(sub(run.equity, atRisk), div(notional, order.marketLeverage, 'ceil')) < 0)
+  const together = open.filter((one) => one.setAside === undefined);
+  const behind = open.reduce((left, one) => sub(left, one.setAside ?? ZERO), run.equity);
+  const atRisk = add(totalOf(together, 'lossAtStop'), order.lossAtStop);
+  if (!alone && compare(sub(behind, atRisk), div(notional, order.marketLeverage, 'ceil')) < 0)
     return refuse('margin', 'the exchange could close this position before its stop does: use less leverage or a closer stop');
   for (const [code, limit, result, word] of [
     ['daily_loss', limits.dailyLoss, run.day, 'today'],

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { formatAmount, mul, parseAmount } from '@intafaced/ledger-client/money';
-import { EVERY_MARKET, NONE_NAMED, type RunLimits } from './run-limits.js';
+import { EVERY_MARKET, type RunLimits } from './run-limits.js';
 
 const ASK_MS = 5_000;
 const HUNDRED = parseAmount('100');
@@ -12,7 +12,7 @@ const part = z.string().regex(/^\d+(\.\d+)?$/);
 const termsSchema = z.looseObject({
   money: part,
   mostLeverage: part,
-  /** Against what the copy is worth, for one market. */
+  /** Against the smaller of the money and what the copy is worth, for one market. */
   mostPerMarket: part,
   /** Which part of its money it may lose. */
   mostLoss: part,
@@ -20,6 +20,11 @@ const termsSchema = z.looseObject({
   stop: part,
 });
 const shownSchema = z.object({
+  /** Whom it is about: their whole address. */
+  trader: z
+    .string()
+    .toLowerCase()
+    .regex(/^0x[0-9a-f]{40}$/),
   verdict: z.string(),
   few: z.boolean(),
   says: z.string(),
@@ -63,15 +68,18 @@ export const saysYesTo = (yes: { readonly verdict: string; readonly terms: Shown
 /** The terms as the money, the stop and the limits of a run. What it may lose in all it may also lose in one day: the terms know only one. */
 export function runOfTerms(shown: Shown, { maxOrder }: Pick<RunLimits, 'maxOrder'>) {
   const terms = termsSchema.parse(shown.terms);
-  const mostLoss = formatAmount(mul(parseAmount(terms.money), parseAmount(terms.mostLoss), 'floor'));
+  const money = parseAmount(terms.money);
+  const mostLoss = formatAmount(mul(money, parseAmount(terms.mostLoss), 'floor'));
   return {
+    trader: shown.trader,
     money: terms.money,
     stopPercent: formatAmount(mul(parseAmount(terms.stop), HUNDRED)),
     perMarket: terms.mostPerMarket,
     agreed: shown,
     limits: {
       maxOrder: formatAmount(maxOrder),
-      maxOpen: formatAmount(NONE_NAMED),
+      // In dollars, as it was said: what it makes gives it no more room.
+      maxOpen: formatAmount(mul(money, parseAmount(terms.mostLeverage), 'floor')),
       maxLeverage: terms.mostLeverage,
       dailyLoss: mostLoss,
       totalLoss: mostLoss,

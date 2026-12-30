@@ -111,6 +111,8 @@ export const strategyRunSchema = z.object({
   source: z.enum(['strategy', 'alert', 'trader']),
   /** The follow in svc-follow that it carries out. Null or left out: it follows nobody. */
   followId: z.string().nullable().optional(),
+  /** The trader it follows: their whole address, in small letters. Two traders can look alike when it is shortened. Null or left out: it follows nobody. */
+  traderAddress: z.string().nullable().optional(),
   /**
    * What it did about the trader's last trades, by the exchange's own record and by its own refusals. `size`: what was traded for it, "0" for nothing,
    * null while that can't be read. `isOnItsWay`: an order left, and nobody knows yet what became of it. `words`: why nothing was sent for it, or less
@@ -189,6 +191,8 @@ export const strategyRunStartedSchema = z.object({
   follow: z
     .object({
       followId: z.string(),
+      /** Their whole address, in small letters. */
+      trader: z.string(),
       verdict: z.string(),
       few: z.boolean(),
       says: z.string(),
@@ -197,6 +201,8 @@ export const strategyRunStartedSchema = z.object({
     })
     .nullable()
     .optional(),
+  /** They follow this trader already, from here or from another device: `run` is that copy, and nothing new was started. */
+  alreadyFollowed: z.boolean().optional(),
 });
 
 export const strategyRunsNowSchema = z.object({

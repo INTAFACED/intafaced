@@ -455,7 +455,7 @@ export function signalWorld(
   });
   /** The same for a trader, on terms as svc-follow shows them. */
   const askedToFollow = (subAccount: string, followId: string, over: Partial<Shown['terms']> = {}) => {
-    const { money: _, ...signal } = runOfTerms(shownTerms(over), { maxOrder: a('5000') });
+    const signal = runOfTerms(shownTerms(over, traderOf(followId)), { maxOrder: a('5000') });
     return { ...asked(subAccount), signal: { ...signal, name: 'TEST trader', source: 'trader', followId } };
   };
   const begin = async (
@@ -601,7 +601,10 @@ export function signalWorld(
     close: () => file.close(),
   };
 }
-export const shownTerms = (over: Partial<Shown['terms']> = {}): Shown => ({
+/** Another address for every follow, unless a test wants two follows of one trader. */
+export const traderOf = (followId: string): string => `0x${followId.replaceAll('-', '').toLowerCase().padEnd(40, '0')}`;
+export const shownTerms = (over: Partial<Shown['terms']> = {}, trader = `0x${'ab'.repeat(20)}`): Shown => ({
+  trader,
   verdict: 'would_have_made',
   few: false,
   says: 'TEST: it would have made something.',

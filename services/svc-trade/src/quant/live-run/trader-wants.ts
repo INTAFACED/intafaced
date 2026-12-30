@@ -14,6 +14,8 @@ export interface TraderQuestion {
   readonly left: Amount | null;
   /** Everything it holds, once no order of its own is on its way. Below zero: a short. */
   readonly held: ReadonlyMap<string, Amount>;
+  /** The newest trade of theirs in each market for which an opening left. What was wanted after it was never there, so nobody can have closed it. */
+  readonly opened: ReadonlyMap<string, number>;
 }
 /** How much to hold of every market. Throws when nobody can say. */
 export type AskTrader = (question: TraderQuestion) => Promise<TraderWants>;
@@ -37,7 +39,7 @@ const replySchema = z.object({
 export function traderWants(baseUrl: string, fetchFn: typeof globalThis.fetch = globalThis.fetch): AskTrader | null {
   if (baseUrl.trim() === '') return null;
   const url = `${baseUrl.trim().replace(/\/+$/, '')}/internal/wants`;
-  return async ({ followId, worth, left, held }) => {
+  return async ({ followId, worth, left, held, opened }) => {
     const answer = await fetchFn(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -46,6 +48,7 @@ export function traderWants(baseUrl: string, fetchFn: typeof globalThis.fetch = 
         worth: formatAmount(worth),
         ...(left !== null && { left: formatAmount(left) }),
         held: [...held].map(([market, size]) => ({ market, size: formatAmount(size) })),
+        opened: [...opened].map(([market, n]) => ({ market, n })),
       }),
       redirect: 'error',
       signal: AbortSignal.timeout(ANSWERS_WITHIN_MS),

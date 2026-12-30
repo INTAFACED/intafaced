@@ -11,6 +11,8 @@ import { Unreadable } from './whole-day.js';
 const ASK_AGAIN_MS = 2_000;
 /** Nobody asked about a trader for so long. A single look that fails is too short to count. */
 const UNSEEN_MS = 60_000;
+/** Up to when they are known is written down again after so long. A restart in between counts the silence from a little earlier, never from later. */
+const WRITTEN_AGAIN_MS = 10_000;
 /** Most answers are here by then and count at once. For a later one nobody waits: it would hold up the limits of every other run. */
 const WAITS_MS = 250;
 /** So many orders of one run leave in one look, so that the limits of the other runs don't wait for it. */
@@ -53,7 +55,7 @@ export interface CopyHands {
   readonly answers: () => void;
 }
 
-/** Holds what svc-follow says a trader's follower should hold. What it knows of them it asks for again after a restart, so it keeps nothing. */
+/** Holds what svc-follow says a trader's follower should hold. After a restart it asks again, and goes on counting how long nobody has seen them. */
 export class TraderCopy {
   /** `isFirst`: nobody had asked for longer than a moment before it, so what it says decides, and not the time before. */
   private readonly asked = new Map<string, { readonly at: number; readonly isFirst: boolean; isOpen: boolean }>();
@@ -67,18 +69,38 @@ export class TraderCopy {
    */
   private readonly unseen = new Map<string, { readonly at: number; readonly isFlat: boolean }>();
 
+  /** Up to when they were known, as it was written down last. Null: nothing stands there. Missing: this process hasn't written or read it yet. */
+  private readonly written = new Map<string, number | null>();
+
   constructor(
     private readonly deps: {
       readonly asks: AskTrader | null;
-      readonly store: Pick<SignalStore, 'answeredOf' | 'noteCopied'>;
+      readonly store: Pick<SignalStore, 'answeredOf' | 'noteCopied' | 'openedFor' | 'traderSeenAt' | 'noteTraderSeen'>;
       readonly now: () => Date;
     },
   ) {}
 
   /** The run may do nothing now, so nobody asks about the trader. That is no silence of theirs: once it may again, the five minutes begin then. */
-  rests({ runId }: Pick<LiveRunRecord, 'runId'>): void {
-    this.told.delete(runId);
-    this.unseen.delete(runId);
+  async rests(r: LiveRunRecord): Promise<void> {
+    this.told.delete(r.runId);
+    this.unseen.delete(r.runId);
+    if (this.written.get(r.runId) === null) return;
+    await this.deps.store.noteTraderSeen(r, null);
+    this.written.set(r.runId, null);
+  }
+
+  private async writes(r: LiveRunRecord, { isExact }: { readonly isExact: boolean }): Promise<void> {
+    const [at, last] = [this.told.get(r.runId)?.asOfMs, this.written.get(r.runId) ?? 0];
+    if (at === undefined || at <= last || (!isExact && at - last < WRITTEN_AGAIN_MS)) return;
+    await this.deps.store.noteTraderSeen(r, new Date(at));
+    this.written.set(r.runId, at);
+  }
+  /** What another process knew of them last counts on for something that is open: nobody can say what they did since then. */
+  private async goesOnCounting(r: LiveRunRecord): Promise<void> {
+    if (this.written.has(r.runId)) return;
+    const seen = await this.deps.store.traderSeenAt(r);
+    this.written.set(r.runId, seen?.getTime() ?? null);
+    if (seen && !this.unseen.has(r.runId)) this.unseen.set(r.runId, { at: seen.getTime(), isFlat: false });
   }
 
   /** The same rule by which `traderSteps` opens nothing any more, for whoever is told that. Null: there is no answer here, and then nothing opens either. */
@@ -191,22 +213,28 @@ export class TraderCopy {
     const at = this.deps.now().getTime();
     const last = this.asked.get(r.runId);
     if (last && (last.isOpen || at - last.at < ASK_AGAIN_MS)) return;
+    if (open.length > 0) await this.goesOnCounting(r);
     if (this.unseen.get(r.runId)?.isFlat !== false) this.unseen.set(r.runId, { at, isFlat: open.length === 0 });
     const { asks } = this.deps;
     if (!asks) return hands.noAnswer(new Unreadable('nobody here can say what a trader holds'));
     const held = heldIn(open);
-    const { worth, left } = await hands.room();
+    const [{ worth, left }, opened] = await Promise.all([hands.room(), this.deps.store.openedFor(r)]);
     const question = { at, isFirst: !last || at - last.at > UNSEEN_MS, isOpen: true };
     this.asked.set(r.runId, question);
-    const answered = asks({ followId, worth, left, held: new Map([...held].map(([symbol, size]) => [coinOf(symbol), size])) })
-      .then((answer) => {
+    const byCoin = <T>(all: ReadonlyMap<string, T>) => new Map([...all].map(([symbol, one]) => [coinOf(symbol), one]));
+    const answered = asks({ followId, worth, left, held: byCoin(held), opened: byCoin(opened) })
+      .then(async (answer) => {
         const says = fitting(inSymbols(answer), { followId, held });
         if (!says) throw new Unreadable('the answer about the trader leaves out something that is held');
         if (says.asOfMs > (this.told.get(r.runId)?.asOfMs ?? 0)) this.unseen.delete(r.runId);
         this.told.set(r.runId, says);
         hands.answers();
+        await this.writes(r, { isExact: false });
       })
-      .catch(hands.noAnswer)
+      .catch(async (error: unknown) => {
+        await this.writes(r, { isExact: true }).catch(() => undefined);
+        await hands.noAnswer(error);
+      })
       .finally(() => {
         question.isOpen = false;
         this.isSlow = this.deps.now().getTime() - at > WAITS_MS;

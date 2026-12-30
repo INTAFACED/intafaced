@@ -1,8 +1,20 @@
 import type { Principal } from '@intafaced/auth';
-import { add, compare, div, formatAmount, isNegative, max, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import {
+  add,
+  compare,
+  div,
+  formatAmount,
+  isNegative,
+  max,
+  min,
+  mul,
+  parseAmount,
+  sub,
+  ZERO,
+  type Amount,
+} from '@intafaced/ledger-client/money';
 import {
   AgentCapError,
-  forcedCloseAlone,
   RUN_ENTRY_BPS,
   VenueRefusalError,
   type PlaceUserOrderIntent,
@@ -23,6 +35,7 @@ import { UserVenueDoorError, type UserVenueDoor } from '../../venue/user-venue-d
 import { venueBoundPrice } from '../../venue/venue-price.js';
 import type { AskLab } from './lab-wants.js';
 import { ends } from './run-ends.js';
+import { standsAlone } from './stands-alone.js';
 import { largestThat, lossAtStop, openingRefusal, roomLeft, type LimitRefusal, type Reserved } from './run-limits.js';
 import {
   signalOrderKey,
@@ -51,6 +64,7 @@ import {
   withDay,
   type AccountNow,
   type AccountStands,
+  type OpenPosition,
 } from './whole-day.js';
 
 /** So far from the middle an opening may fill. A trade that costs more than this to get into isn't the one that was tested. */
@@ -125,8 +139,8 @@ interface Wish {
   readonly side: 'buy' | 'sell';
   readonly of: { readonly dollars: Amount } | { readonly size: Amount };
   readonly stopPercent: Amount;
-  /** How much the run may hold in this market, against what its account is worth. Null: as much as it may hold in all. */
-  readonly perMarket: Amount | null;
+  /** How much the run may hold in this market, against the smaller of the money that was named and what its account is worth. Null: as much as it may hold in all. */
+  readonly inMarket: { readonly part: Amount; readonly of: Amount } | null;
   /** Why it is too late for it by now. Null: it isn't. */
   readonly late: () => string | null;
 }
@@ -270,7 +284,7 @@ export class SignalRuns {
     if (terms.source !== 'trader') {
       await this.store.turnAway(r, { at: this.deps.now(), outcome: 'not opened: its permission to trade has run out' });
       await this.follow(r, terms, at);
-    } else this.copies.rests(r);
+    } else await this.copies.rests(r);
     await this.toldOnce(
       r,
       'Its permission to trade has run out. It opens and closes nothing until you give it a new one. What is open keeps its stop.',
@@ -675,7 +689,7 @@ export class SignalRuns {
       side: signal.target === 'long' ? 'buy' : 'sell',
       of: { dollars: terms.orderValue },
       stopPercent: terms.stopPercent,
-      perMarket: null,
+      inMarket: null,
       late: () => (this.isLate(terms, signal) ? 'too long after the signal' : null),
     };
     const became = await this.opens(r, { terms, wish }, { venue, hands });
@@ -711,10 +725,10 @@ export class SignalRuns {
         hands.mayOpen && this.deps.isOn
           ? ({ symbol, side, size, untilMs }, actionKey) => {
               const late = () => (this.deps.now().getTime() >= untilMs ? 'too long after their trade' : null);
-              const { stopPercent, perMarket } = terms;
+              const { stopPercent, perMarket, money } = terms;
               return this.opens(
                 r,
-                { terms, wish: { actionKey, symbol, side, of: { size }, stopPercent, perMarket, late } },
+                { terms, wish: { actionKey, symbol, side, of: { size }, stopPercent, inMarket: { part: perMarket, of: money }, late } },
                 { venue, hands },
               );
             }
@@ -766,7 +780,7 @@ export class SignalRuns {
         this.store.limits(r, at),
         this.personNow(venue, r, own),
         this.totalOf(venue, r, terms),
-        this.plan(venue, { ...wish, of }, accountOf(r)),
+        this.plan(venue, { ...wish, of }, { account: accountOf(r), open: own.open }),
       ]);
       if (!held) throw new Error(`run ${r.runId} has no limits`);
       const age = this.deps.now().getTime() - Math.min(own.asOf.getTime(), personFigures.asOf.getTime());
@@ -797,12 +811,12 @@ export class SignalRuns {
         lossAtStop: plan.lossAtStop,
       };
       const run = { equity: own.equity, day: isNew ? made : own.day, total: made, open: own.open };
-      const mostInMarket = wish.perMarket === null ? undefined : mul(wish.perMarket, own.equity, 'floor');
-      const judge = (reserved: Reserved, { notional, lossAtStop: loss }: Pick<typeof plan, 'notional' | 'lossAtStop'>) =>
+      const mostInMarket = wish.inMarket ? mul(wish.inMarket.part, min(wish.inMarket.of, own.equity), 'floor') : undefined;
+      const judge = (reserved: Reserved, { notional, lossAtStop: loss, alone }: Pick<typeof plan, 'notional' | 'lossAtStop' | 'alone'>) =>
         openingRefusal(
           held.limits,
           { run, person: personFigures, reserved },
-          { symbol: wish.symbol, notional, lossAtStop: loss, marketLeverage: plan.marketLeverage, mostInMarket },
+          { symbol: wish.symbol, notional, lossAtStop: loss, marketLeverage: plan.marketLeverage, mostInMarket, alone },
         );
       const seen: { reserved: Reserved | null } = { reserved: null };
       const admitted = await this.store.admitOpening(order, person, {
@@ -841,7 +855,12 @@ export class SignalRuns {
     return { is: 'unsure' };
   }
 
-  private async plan(venue: UserVenue, { symbol, side, of, stopPercent }: Wish, account: UserVenueAccount) {
+  private async plan(
+    venue: UserVenue,
+    { symbol, side, of, stopPercent }: Wish,
+    { account, open }: { readonly account: UserVenueAccount; readonly open: readonly OpenPosition[] },
+  ) {
+    const there = open.find((one) => one.symbol === symbol);
     const market = await this.marketOf(venue, symbol, account);
     const mid = await this.midOf(venue, symbol);
     if (mid === null) return { why: 'there is no fresh price right now' };
@@ -870,7 +889,7 @@ export class SignalRuns {
       size: count,
       notional: mul(count, most, 'ceil'),
       lossAtStop: lossAtStop({ size: count, from: price, stop, feeBps: { entry, exit } }),
-      alone: marginMode === 'cross' ? null : aloneWithThere({ market, side, size: count, price, reference: mid, stop, leverageBps }, there),
+      alone: marginMode === 'cross' ? null : standsAlone(market, { side, size: count, price, reference: mid, stop, leverageBps }, there),
     });
     return {
       ...sized(size),

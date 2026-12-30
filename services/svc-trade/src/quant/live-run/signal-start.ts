@@ -42,6 +42,11 @@ const traderSchema = z.strictObject({
   name,
   source: z.literal('trader'),
   followId: z.string().uuid(),
+  trader: z
+    .string()
+    .toLowerCase()
+    .regex(/^0x[0-9a-f]{40}$/),
+  money,
   stopPercent: money.refine((value) => compare(value, parseAmount('100')) < 0, 'a stop is less than 100% away'),
   perMarket: money,
   agreed: z.looseObject({}),

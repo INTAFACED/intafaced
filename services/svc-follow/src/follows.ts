@@ -196,14 +196,18 @@ export class Follows {
   async stands(person: string, id: string): Promise<FollowStands> {
     const [row] = await this.options.sql<(Row & Shown)[]>`SELECT * FROM follows WHERE id = ${id} AND person = ${person} AND over IS NULL`;
     if (!row) return { is: 'not_theirs', shown: null };
-    return { is: 'may_run', shown: { verdict: row.verdict, few: row.few, says: row.says, terms: row.terms } };
+    return {
+      is: 'may_run',
+      shown: { trader: row.address.toLowerCase(), verdict: row.verdict, few: row.few, says: row.says, terms: row.terms },
+    };
   }
 
-  async wants({ followId, worth, left, held }: WantsAsked): Promise<Wants> {
+  async wants({ followId, worth, left, held, opened }: WantsAsked): Promise<Wants> {
     const row = await this.row(this.options.sql, followId);
     if (!row) throw new NoSuchFollow();
     if (row.over === null) await this.fresh(row);
     const [size, have] = [new Map(held.map((one) => [one.market, parseAmount(one.size)])), parseAmount(worth)];
+    const openedFor = opened && new Map(opened.map((one) => [one.market, one.n]));
     const first = await this.row(this.options.sql, followId);
     const live = first?.live ? readLive(first.live) : null;
     if (!first || !live) throw new Unread('nobody has read this trader yet');
@@ -244,7 +248,11 @@ export class Follows {
       for (const [coin, one] of [...known.coins].sort(([, a], [, b]) => a.atMs - b.atMs || a.n - b.n)) {
         // It came in between: nobody has looked yet whether it can be traded here.
         if (one.want === null && !this.markets.has(coin)) throw new Unread('they have just traded in a market nobody has looked at yet');
-        const got = decided(one, this.mine(coin, one, { known, size, meant, have, left: room, terms }), rules);
+        const got = decided(
+          one,
+          this.mine(coin, one, { known, size, meant, have, left: room, terms, opened: openedFor && (openedFor.get(coin) ?? null) }),
+          rules,
+        );
         if (got === one) continue;
         count(coin, got);
         all.set(coin, got);
@@ -268,6 +276,7 @@ export class Follows {
       have,
       left,
       terms,
+      opened,
     }: {
       readonly known: Live;
       readonly size: ReadonlyMap<string, Amount>;
@@ -275,6 +284,7 @@ export class Follows {
       readonly have: Amount;
       readonly left: Amount | null;
       readonly terms: Terms;
+      readonly opened: number | null | undefined;
     },
   ) {
     return {
@@ -283,6 +293,8 @@ export class Follows {
       left,
       market: this.markets.get(coin)?.market ?? null,
       mayOpen: this.now() < this.untilMs(one, terms),
+      mayStillJoin: this.now() < this.untilMs({ atMs: one.adds?.atMs ?? one.atMs }, terms),
+      opened,
       others: [...meant].flatMap(([other, held]) => {
         const market = this.markets.get(other)?.market;
         const price = known.prices.get(other) ?? known.coins.get(other)?.price ?? ZERO;
@@ -290,7 +302,7 @@ export class Follows {
       }),
     };
   }
-  private untilMs({ atMs }: Copied, terms: Terms): number {
+  private untilMs({ atMs }: Pick<Copied, 'atMs'>, terms: Terms): number {
     return atMs + terms.delaySeconds * 1_000 + LASTS_MS;
   }
 

@@ -1,6 +1,6 @@
-import { abs, compare, div, min, mul, parseAmount, SCALE, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { liquidationPriceOf, type DeductedMarginTier } from './position-liquidation.js';
-import type { UserVenueMarket } from './user-venue.js';
+import { abs, add, compare, div, min, mul, parseAmount, SCALE, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { liquidationPriceOf, maintenanceMarginOf, type DeductedMarginTier } from './position-liquidation.js';
+import type { UserVenueMarket, UserVenuePosition } from './user-venue.js';
 
 type Terms = Pick<UserVenueMarket, 'marginModes' | 'maxLeverageBps' | 'marginTiers' | 'tickSize'>;
 
@@ -25,9 +25,17 @@ function tiersOf({ marginTiers, maxLeverageBps }: Terms): readonly DeductedMargi
   return [{ maintenanceRate: div(SCALE, mul(TWO, leverageOf(maxLeverageBps)), 'ceil'), maintenanceDeduction: ZERO }];
 }
 
+/** What is behind a position besides its worth, worked back from the price at which it is closed by force: there it is just what has to be left. */
+function cashBehind(tiers: readonly DeductedMarginTier[], held: Amount, at: UserVenuePosition['liquidationPrice']): Amount | null {
+  if (!at.known) return 'none' in at && at.none ? ZERO : null;
+  const worth = mul(held, at.value);
+  return sub(maintenanceMarginOf(tiers, abs(worth)), worth);
+}
+
 /**
  * The price at which the exchange closes a new position by force, when that has only its own money behind it. `reference`: the price that money is
- * reckoned from. Null: nobody can say. Zero: no price does.
+ * reckoned from. `there`: what is held in that market already, on the same side, and the price at which that would be closed: they are closed as one.
+ * Null: nobody can say. Zero: no price does.
  */
 export function forcedCloseAlone(
   market: Terms,
@@ -37,17 +45,24 @@ export function forcedCloseAlone(
     price,
     reference,
     leverageBps,
+    there,
   }: {
     readonly side: 'buy' | 'sell';
     readonly size: Amount;
     readonly price: Amount;
     readonly reference: Amount;
     readonly leverageBps: number;
+    readonly there?: Pick<UserVenuePosition, 'size' | 'liquidationPrice'>;
   },
 ): Amount | null {
   const margin = div(mul(size, reference, 'floor'), leverageOf(leverageBps), 'floor');
-  const [held, cost] = side === 'buy' ? [size, mul(size, price, 'ceil')] : [-size, -mul(size, price, 'floor')];
-  return liquidationPriceOf({ tiers: tiersOf(market), size: held, cash: sub(margin, cost), step: market.tickSize });
+  const tiers = tiersOf(market);
+  const signed = (amount: Amount): Amount => (side === 'buy' ? amount : -amount);
+  const cost = signed(mul(size, price, side === 'buy' ? 'ceil' : 'floor'));
+  const before = there ? cashBehind(tiers, signed(there.size), there.liquidationPrice) : ZERO;
+  if (before === null) return null;
+  const held = signed(add(size, there?.size ?? ZERO));
+  return liquidationPriceOf({ tiers, size: held, cash: add(before, sub(margin, cost)), step: market.tickSize });
 }
 
 /** Whether a stop is met clearly before that: the forced close lies at least one and a half times as far away. */

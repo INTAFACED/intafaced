@@ -309,6 +309,11 @@ export const wantsAskedSchema = z.strictObject({
   /** What new stops may still take before one of its limits, once all that are there are met. Left out: an order isn't made smaller for that. */
   left: amount.optional(),
   held: z.array(z.strictObject({ market: z.string().min(1).max(40), size: amount })).max(200),
+  /** The newest trade of theirs (the number in its `id`) in each market for which an opening left. Left out: whatever was wanted counts as opened. */
+  opened: z
+    .array(z.strictObject({ market: z.string().min(1).max(40), n: z.number().int().min(0) }))
+    .max(200)
+    .optional(),
 });
 export type WantsAsked = z.infer<typeof wantsAskedSchema>;
 /**
@@ -316,7 +321,8 @@ export type WantsAsked = z.infer<typeof wantsAskedSchema>;
  * alone decides with its own limits whether an order leaves. The rules for whoever takes it:
  * - `asOf`: everything the trader did up to then is in it. When it gets old, nothing opens any more.
  * - Every market that was asked about is in it. One that is missing is an unknown and never a zero.
- * - `id` names the trader's own trade behind it, and the same one always has the same `size`. One `id` opens at most one order.
+ * - `id` names the trader's own trade behind it, and the same one always has the same `size`. One `id` opens at most one order. Only when they
+ *   turned is it "0" first, until nothing of the old side is held.
  * - After `opensUntil` it only makes a position smaller.
  * - `over`: it can't go on. Everything is "0" then.
  */
@@ -341,7 +347,9 @@ export type Wants = z.infer<typeof wantsSchema>;
 export const followStandsSchema = z.object({
   is: z.enum(['may_run', 'not_theirs']),
   /** The answer they said yes to: its verdict, its first sentence and its terms. Null: it isn't theirs. */
-  shown: z.object({ verdict: answerSchema.shape.verdict, few: z.boolean(), says: z.string(), terms: takenTermsSchema }).nullable(),
+  shown: z
+    .object({ trader: z.string(), verdict: answerSchema.shape.verdict, few: z.boolean(), says: z.string(), terms: takenTermsSchema })
+    .nullable(),
 });
 export type FollowStands = z.infer<typeof followStandsSchema>;
 

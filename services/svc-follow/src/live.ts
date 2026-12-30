@@ -182,6 +182,8 @@ const copiedSchema = z.object({
   part: part.nullable(),
   adds: part.extend({ atMs: z.number() }).nullable(),
   n: z.number(),
+  // What an earlier version wrote down doesn't have it: then any opening in that market counts for it.
+  began: z.number().default(0),
   atMs: z.number(),
   price: Money,
   grew: z.object({ before: Money, theirMoney: Money.nullable(), came: Money }).nullable(),
