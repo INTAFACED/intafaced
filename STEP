@@ -1,6 +1,5 @@
-await t.out(500);
 const b = globalThis.B;
-await b.page.reload(); await b.settle(); await b.go('/money'); await b.out(100);
-await b.go('/money'); await t.go('/money'); await kit.wait(6000);
-for (const [n,x] of [['A',t],['B',b]]) { const s = await kit.squash(x.page.locator('main')); print(n, (s.match(/You are @\w+/)||['no handle'])[0], '|', (s.match(/Your wallet.{0,80}/)||[''])[0]); }
-await t.snap('a-pay-room'); await b.snap('b-pay-room');
+await t.go('/money'); await b.go('/money');
+await page.getByRole('heading',{name:/Pay somebody/}).first().click(); await kit.wait(2500); await t.snap('a-payform');
+await b.page.getByRole('heading',{name:/Pay somebody/}).first().click(); await kit.wait(2500); await b.snap('b-payform');
+for (const [n,x] of [['A',t],['B',b]]) { const s = await kit.squash(x.page.locator('body')); print(n, (s.match(/You are @\w+/)||['no handle'])[0], '|', (s.match(/in your wallet.{0,80}|.{60}in your wallet/)||[''])[0]); }
