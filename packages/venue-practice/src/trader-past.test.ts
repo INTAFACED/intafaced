@@ -27,7 +27,8 @@ const fill = (atMs: number, id: string): RealFill => ({
 const history = (all: readonly RealFill[], { newest, most, keeps = all.length }: { newest: number; most: number; keeps?: number }) => {
   const told = all.slice(all.length - keeps);
   const asked: string[] = [];
-  const reads = {
+  type Reads = NonNullable<TraderPastOptions['addresses']>;
+  const reads: Reads = {
     fills: async () => {
       const lines = told.slice(-newest);
       return { lines, fromMs: told.length <= newest ? null : (lines[0]?.atMs ?? null) };
@@ -39,11 +40,11 @@ const history = (all: readonly RealFill[], { newest, most, keeps = all.length }:
       return { lines, fromMs, truncated: lines.length < inside.length };
     },
     funding: async () => [],
-    record: async () => ({ points: [{ atMs: 0, worth: parseAmount('1000'), made: 0n }] }),
+    record: async () => ({ now: { worth: 0n, futures: 0n }, points: [{ atMs: 0, worth: parseAmount('1000'), made: 0n }], futures: [] }),
     states: async () => [],
     role: async () => ({ is: 'account' }),
   };
-  return { asked, reads: reads as unknown as NonNullable<TraderPastOptions['addresses']> };
+  return { asked, reads };
 };
 
 let server: http.Server;
@@ -114,9 +115,9 @@ it('no refusal names the address, and whoever asks for somebody outside this mac
 it('past prices go out in the small share of this reader, and without the bar that is still open', async () => {
   const asked: unknown[] = [];
   const bar = { openMs: END - DAY, open: '1', high: '3', low: '0.5', close: '2', volume: '9' };
-  const ask = await door({ prices: { pastCandles: async ({ signal: _, ...q }) => (asked.push(q), [bar]) } });
+  const ask = await door({ prices: { pastCandles: async (q) => (asked.push(q), [bar]) } });
   expect((await ask('bars', { coin: 'BTC', interval: '1h', startMs: END - DAY, endMs: END })).body).toEqual([
     [END - DAY, '1', '3', '0.5', '2'],
   ]);
-  expect(asked).toEqual([{ coin: 'BTC', interval: '1h', startMs: END - DAY, endMs: END - 1, turn: 'follow' }]);
+  expect(asked).toMatchObject([{ coin: 'BTC', interval: '1h', startMs: END - DAY, endMs: END - 1, turn: 'follow' }]);
 });
