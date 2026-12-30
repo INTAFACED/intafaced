@@ -1,10 +1,7 @@
 const ph = await open('phone'); const ctx = ph.page.context(); const a = ctx.pages().at(-1), b = ph.page;
-await b.goto(new URL('/money', b.url()).href); await b.waitForTimeout(8000);
-const box = b.getByRole('combobox', { name: 'Search or say what to do' });
-await box.click(); await box.fill('protected money'); await b.waitForTimeout(3000); await box.press('Enter'); await b.waitForTimeout(6000);
-for (const p of [a,b]) {
-  const d = p.locator('[role=dialog][aria-modal=true]').last();
-  await d.getByRole('button',{name:'Send back'}).click({timeout:10000}); await p.waitForTimeout(3000);
-  const top = p.locator('[role=dialog][aria-modal=true]').last();
-  print(await top.locator('input:visible').evaluateAll(es=>es.map(e=>[e.getAttribute('aria-label'),e.placeholder])));
+const top = p => p.locator('[role=dialog][aria-modal=true]').last();
+for (const [n,p] of [['A',a],['B',b]]) {
+  await top(p).getByLabel('How much',{exact:true}).fill('100');
+  await top(p).getByRole('button',{name:'Look at it once more'}).click({timeout:10000}); await p.waitForTimeout(6000);
+  print(n, (await top(p).innerText()).replace(/\n+/g,' | ').slice(0,700));
 }
