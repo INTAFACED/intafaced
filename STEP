@@ -17,16 +17,36 @@ const onlyHere=s=>copied(s)&&s.copy.copy.copiedAt===t.copyDate&&s.copy.copy.past
 const guarded=async()=>onlyHere(await own())&&!await btn(/Leave this account/).count()
 const fillsFor=s=>s.fills.filter(f=>f.symbol===t.coin+'-PERP')
 const positionFor=s=>s.book.positions.find(f=>f.symbol===t.coin+'-PERP')
-stage='copy check'
+const yes=page.locator('dialog.review .confirmFoot').getByRole('button',{name:/^Confirm /i})
+const success=page.locator('dialog.review[aria-label=Receipt]')
+const submit=async close=>{
+const label=await yes.innerText({timeout:4000})
+const words=await page.locator('dialog.review').innerText()
+const rightSide=close?/close|sell/i.test(label):/long|buy/i.test(label)
+const market=words.includes(t.coin)
 const s=await own()
-if(!await guarded())return print('no current copy')
-const inherited=s.fills.map(f=>s.history.find(h=>h.order.venueOrderId===f.venueOrderId||f.venueClientOrderId&&h.order.venueClientOrderId===f.venueClientOrderId))
-print({allAfterCopy:onlyNew(s),fills:s.fills.length,allLinked:inherited.every(Boolean),placedBeforeCopy:inherited.every(h=>h&&Date.parse(h.placedAt)<=Date.parse(t.copyDate)),dated:s.fills.every(f=>!!f.filledAt),noPriorRecord:s.copy.copy.past===null,disclaimer:await has(/A copy to trade with here|isn’t real money/),ownLabel:await has(/Opened by you/),historyHeader:await has(/Earlier history unavailable|Since this copy/),ordersCut:!!s.copy.copy.ordersCut})
-stage='permissions on copy'
-await kit.allowTrading(t)
-const after=await own()
-if(!onlyHere(after))return print('copy changed')
-const candidates=['ETH','SOL','BTC','DOGE','XRP','HYPE','SUI','AVAX','LINK','LTC','BCH','ADA','AAVE','DOT','NEAR','UNI','TRX','ATOM','FIL']
-t.coin=candidates.find(c=>freeMarket(after,c)&&!after.fills.some(f=>f.symbol===c+'-PERP'))
-print({tradeForm:await visible(page.getByRole('form',{name:/Order for /})),permission:true,isolatedMarket:!!t.coin,room:after.money>kit.units('100')})
+const asExpected=close?positionFor(s)?.side==='long'&&positionFor(s).size===t.mySize:freeMarket(s,t.coin)&&!fillsFor(s).length
+print({rightSide,market,asExpected})
+if(!rightSide||!market||!asExpected||!await guarded())return false
+stage=close?'send close':'send entry'
+await yes.click({timeout:3500})
+const receipt=await visible(success,12000)
+await wait(700)
+print({receipt,declined:await has(/Declined/)})
+return receipt
+}
+stage='review'
+const s=await own()
+if(!t.coin||!await guarded()||!freeMarket(s,t.coin)||fillsFor(s).length)return print('not ready')
+const review=await t.long(t.coin,40,{stop:false,send:false})
+print({review:review.includes(t.coin),small:/40|39/.test(review)})
+if(!review.includes(t.coin)||!/40|39/.test(review))return
+await submit(false)
+const after=await own(), p=positionFor(after), f=fillsFor(after)
+print({filled:f.length,oneOrder:new Set(f.map(x=>x.venueClientOrderId)).size===1,local:onlyNew(after),matched:!!p&&p.side==='long'&&kit.units(p.size)===f.reduce((a,b)=>a+kit.units(b.amount),0n),ownOrder:after.copy.traded,distinct:onlyHere(after)})
+if(p&&f.length){t.mySize=p.size;t.entry=f.map(x=>x.fillId)}
+stage='home'
+await go('/home')
+await wait(2900)
+print({onCopy:await has(/Your copy/),ownLabel:await has(new RegExp('Opened by you:.*'+t.coin,'i')),history:await has(/Since this copy|Earlier history unavailable/),clears:await btn(/^Clear$/).count()})
 }catch(e){print({stoppedAt:stage,timeout:e.name==='TimeoutError'})}
