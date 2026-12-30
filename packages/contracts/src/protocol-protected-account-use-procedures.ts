@@ -1,6 +1,7 @@
 /** Reading a protected account, handing in what the person's own key signed, and collecting what guardians sign. None of it can move money without them. */
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
+import { protectedAccountKeyShownSchema } from './protocol-protected-account-procedures.js';
 
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 const hex = z.string().regex(/^0x(?:[0-9a-fA-F]{2})*$/);
@@ -252,6 +253,24 @@ export const PROTOCOL_PROTECTED_ACCOUNT_VOUCHED = defineProcedure({
   samples: [
     { verdict: 'accept', input: RECOVERY },
     { verdict: 'refuse', input: { ...RECOVERY, newOwner: SHORT } },
+  ],
+});
+
+/**
+ * What this key asked its guardians and at least one has signed, while it still counts. The device that asked can have forgotten it, and nobody signs a
+ * second time for that. None for whoever doesn't show the key.
+ */
+export const PROTOCOL_PROTECTED_ACCOUNT_ASKING = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.asking',
+  kind: 'query',
+  path: 'protectedAccount.asking',
+  refusals: AWAY,
+  input: z.object({ chainId, shown: protectedAccountKeyShownSchema }),
+  output: z.object({ requests: z.array(z.object({ account: address, overrules: z.boolean(), deadline: time })) }),
+  samples: [
+    { verdict: 'accept', input: { chainId: CHAIN, shown: { key: KEY, signature: `0x${'0b'.repeat(65)}` } } },
+    { verdict: 'refuse', input: { chainId: CHAIN, shown: { key: KEY, signature: '0x' } } },
   ],
 });
 

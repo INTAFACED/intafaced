@@ -3164,11 +3164,13 @@
     display: none;
   }
 }
-/* The desk stands still while it leaves (enter/stays.ts). */
+/* The desk stands still while it leaves (enter/stays.ts). Nothing here may speak of what lies in it: the browser would look at all of that again. */
 .leaving:is(.summit, .rp-desk-screen) {
   will-change: opacity;
   z-index: 99;
-  pointer-events: none;
+}
+/* What was gone for a moment would come in anew. */
+.anew:is(.summit, .rp-desk-screen) {
   &,
   & * {
     animation: none !important;

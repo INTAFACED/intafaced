@@ -50,3 +50,10 @@ html[data-phone] body {
   overscroll-behavior: none;
   -webkit-text-size-adjust: 100%;
 }
+/* A room that nobody sees but that stays in the page (`base/rest.ts`). Its own ground isn't drawn either, and nothing on it takes a press. */
+[data-rests] {
+  content-visibility: hidden;
+  opacity: 0 !important;
+  clip-path: inset(50%) !important;
+  z-index: -1 !important;
+}

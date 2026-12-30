@@ -429,20 +429,23 @@ export async function untoldDays(
   const all = ready(tape);
   const terms: Terms = { ...asked, fromMs: countedFrom(tape, asked) };
   const found = new Map<string, Run['untold'][number]>();
-  const look = async (other: Partial<Terms>, counts: Counts = ALL): Promise<void> => {
-    for (const theirs of ['least', 'most'] as const) {
-      await pause?.();
-      const { untold, guessed } = run(all, { ...terms, ...other }, { counts, theirs });
-      for (const day of untold) {
-        const key = `${day.coin} ${day.dayMs}`;
-        if (day.hours > (found.get(key)?.hours ?? 0)) found.set(key, day);
+  const isAnyOwn = tape.fills.some(({ coin }) => all.coins.has(coin) && all.coins.get(coin)?.market.margin !== 'shared');
+  /** By each size and both kinds of margin, as `answer` walks them. */
+  const look = async (other: Partial<Terms>, counts: Counts): Promise<void> => {
+    for (const isAlone of isAnyOwn ? [false, true] : [false])
+      for (const theirs of ['least', 'most'] as const) {
+        await pause?.();
+        const { untold, guessed } = run(all, { ...terms, ...other }, { counts, theirs, isAlone });
+        for (const day of untold) {
+          const key = `${day.coin} ${day.dayMs}`;
+          if (day.hours > (found.get(key)?.hours ?? 0)) found.set(key, day);
+        }
+        if (guessed === 0) break;
       }
-      if (guessed === 0) return;
-    }
   };
   for (const delayMs of new Set([terms.delayMs, ...delaysMs])) await look({ delayMs }, { ...ALL, price: 'bad' });
   await look(AS_ASKED, { ...ALL, price: 'good' });
-  for (const fromMs of startsOf(terms)) await look({ fromMs });
+  for (const fromMs of startsOf(terms)) await look({ fromMs }, { ...ALL, price: 'bad' });
   await look(AS_ASKED, THEIRS);
   return [...found.values()].sort((a, b) => (a.coin === b.coin ? a.dayMs - b.dayMs : a.coin < b.coin ? -1 : 1));
 }

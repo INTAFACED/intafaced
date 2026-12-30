@@ -1,6 +1,7 @@
 /** Dollars from the wallet that is open here into the protected account. They go the way every payment to an address goes, through the same review. */
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { cmp } from '../../../base/dec.ts';
+import { closedWords } from '../../../base/protected-said.ts';
 import type { Dec, Refused } from '../../../plug.ts';
 import type { MoneyDraft, MoneyReviewed } from '../../../plug/money.ts';
 import type { Account, Offer } from '../../../plug/protected.ts';
@@ -9,10 +10,23 @@ import { useMust } from '../../columns/must.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { Press } from '../bits.tsx';
 import { atMost } from './ends.ts';
+import { calledOf, short } from './said.ts';
+import { alarmed } from './which.tsx';
 
+/** Said only about money that is known to be there, with friends in place and nobody else on the way to it. */
+const isSafe = (account: Account): boolean =>
+  account.inside !== null && account.guardians.length > 0 && !alarmed(account) && closedWords(account) === null;
+const cameWords = (account: Account): string =>
+  isSafe(account)
+    ? 'It is in, and protected.'
+    : closedWords(account) !== null || alarmed(account)
+      ? 'It is in, but something waits on this account. Look at that now.'
+      : account.guardians.length === 0
+        ? 'It is in. No friend can bring you back yet, so name some.'
+        : 'It is in.';
 const wrong = (words: string): Refused => ({ refused: 'next.send_in', words });
 export function SendIn({ account, offer, phone }: { account: Account; offer: Offer; phone: boolean }): JSX.Element | null {
-  const money = usePlug().money,
+  const { money, protected: part } = usePlug(),
     ways = useKnown(money?.ways) ?? [],
     asset = offer.dollar ?? '',
     way = ways.find((one) => one.from === 'wallet' && one.to === 'somebody' && one.asset === asset && one.network === account.network),
@@ -33,9 +47,22 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
     here.current = true;
     return () => void (here.current = false);
   }, []);
+  const closed = closedWords(account),
+    came =
+      move === null ? null : (
+        <p className={gone?.state === 'arrived' && isSafe(account) ? 'y-done' : 'y-say'} role="status">
+          {gone?.state === 'arrived' ? cameWords(account) : (gone?.problem ?? gone?.now.words ?? 'It is on its way.')}
+        </p>
+      );
   // Whoever takes the account over would get it.
-  if (account.next) return <p className="y-say">Somebody is to take this account over. Send nothing in before that is over.</p>;
-  if (!money || !way?.most || way.off) return null;
+  if (closed !== null)
+    return (
+      <>
+        {came}
+        <p className="y-say">{closed}</p>
+      </>
+    );
+  if (!money || !part || !way?.most || way.off) return came;
   const typed = /^\d{1,18}(\.\d{1,18})?$/.test(amount) && !/^0+(\.0+)?$/.test(amount),
     much = typed && cmp(amount, way.most) > 0;
   const look = async (): Promise<void> => {
@@ -53,6 +80,13 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
     send = async (it: MoneyReviewed): Promise<void> => {
       setBusy(true);
       say(null);
+      const open = await part.takesIn(account.address);
+      if (!here.current) return;
+      if (open !== true) {
+        setBusy(false);
+        see(null);
+        return say(open);
+      }
       const out = await money.send(it, {
         lastFour: account.address.slice(-4),
         accept: it.must.flatMap((one) => (one.must === 'accept' && (one.id === 'contract' || must.agreed(one)) ? [one.id] : [])),
@@ -78,8 +112,8 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
       {review ? (
         <>
           <p className="y-say">
-            {review.preview.arrives ? many(review.preview.arrives) : 'Your'} {asset} from your wallet into this account, on{' '}
-            {account.network}.
+            {review.preview.arrives ? many(review.preview.arrives) : 'Your'} {asset} from your wallet into {calledOf(account)},{' '}
+            {short(account.address)}, on {account.network}.
             {review.preview.gas ? ` The network takes about ${atMost(review.preview.gas.amount)} ${review.preview.gas.asset}.` : ''}
           </p>
           {asks.map((one) => (
@@ -95,11 +129,7 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
           {said.words}
         </p>
       ) : null}
-      {move !== null ? (
-        <p className={gone?.state === 'arrived' ? 'y-done' : 'y-say'} role="status">
-          {gone?.state === 'arrived' ? 'It is in, and protected.' : (gone?.problem ?? gone?.now.words ?? 'It is on its way.')}
-        </p>
-      ) : null}
+      {came}
       {review ? (
         <Hold off={busy || !ready} thumb={phone} go={() => void send(review)}>
           Hold to send it in

@@ -138,6 +138,29 @@ it('a day told in one line says nothing to whoever was in it for a part of the d
   expect(await ask({ ...tape, rates })).toMatchObject({ verdict: 'less', unsure: [], follower: { lines: { funding: $('-3') } } });
 });
 
+// Catches: a doubt about what holding cost that stays although the exchange tells it, because nobody asked for the day on which one way of following ended.
+it('every day of which an answer needs the public rate is named, also where a position can have ended alone', async () => {
+  const rows = rowsOf((hour) => (hour === 29 ? { at: '100', low: '75' } : '100'));
+  const steps = [{ from: ZERO, mostLeverage: $('3'), keep: $('0.16666667'), less: ZERO }];
+  const funding = [0, 1, 2].map((day): Funding => ({ coin: 'AAA', size: $('100'), amount: $('-24'), atMs: START + day * DAY, hours: 24 }));
+  const world = made(
+    [
+      [0, '100', '100'],
+      [72, '-100', '100'],
+    ],
+    { rows, funding: [...funding, ...hourly(() => '0').slice(72)] },
+  );
+  const markets = new Map([...world.markets].map(([coin, one]) => [coin, { ...one, steps, margin: 'own' as const }]));
+  const tape = { ...world, markets };
+  const days = await untoldDays(tape, NOW, { delaysMs: [] });
+  expect(days.map(({ dayMs }) => dayMs)).toContain(START + DAY);
+  expect((await ask(tape)).unsure).toContain('funding');
+  const rates = new Map([
+    ['AAA', new Map(days.flatMap(({ dayMs }) => Array.from({ length: 24 }, (_, n) => [dayMs + n * HOUR, $('0.0001')] as const)))],
+  ]);
+  expect((await ask({ ...tape, rates })).unsure).toEqual(['forced', 'own_margin']);
+});
+
 // Catches: half of a payment, worked out with a price that was two hours old when it had doubled.
 it('a payment by the public rate is worked out at the price of that hour, or it is not told', async () => {
   const trades: readonly At[] = [

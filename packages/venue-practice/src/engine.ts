@@ -1563,7 +1563,7 @@ export class PracticeEngine {
       (side === 'buy' ? compare(p, price) <= 0 : compare(p, price) >= 0) &&
       (filled === null || (side === 'buy' ? compare(p, filled) < 0 : compare(p, filled) > 0));
     for (const own of tx.state.orders.values())
-      if (own.order.symbol === symbol && own.order.side !== side && !isWaiting(own) && meets(own.order.price))
+      if (own.order.symbol === symbol && own.order.side !== side && own.order.type === 'limit' && !isWaiting(own) && meets(own.order.price))
         this.cancel(tx, own, 'self_trade');
   }
 
