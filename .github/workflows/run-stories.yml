@@ -47,7 +47,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/stories"
           sed -i 's/    this.log.push(what);/    this.log.push(what); if (process.env.LIVE) appendFileSync(process.env.LIVE, `${what}\n`);/' src/quant/live-run/random-runs.pg.test.ts
           sed -i 's/const FAILED = .*/const FAILED: number[] = [];/' src/quant/live-run/random-runs.pg.test.ts
-          sed -i 's/  private async trades() {/  private async trades() { await new Promise(() => undefined);/; s/ENDS_WITHIN_MS = 5 * MINUTE/ENDS_WITHIN_MS = 40_000/' src/quant/live-run/random-runs.pg.test.ts
+          sed -i 's/  private async trades() {/  private async trades() { await new Promise(() => undefined);/; s/ENDS_WITHIN_MS = [^;]*/ENDS_WITHIN_MS = 40_000/' src/quant/live-run/random-runs.pg.test.ts
           for n in 1 2; do
             LIVE=$RUNNER_TEMP/stories/$n.live RUNS=3 SEED=$MACHINE GO_ON=1 RUNS_LOG=$RUNNER_TEMP/stories/$n.log timeout 400 ../../node_modules/.bin/vitest run --reporter=dot \
               src/quant/live-run/random-runs.pg.test.ts > "$RUNNER_TEMP/stories/$n.out" 2>&1 && echo "$n ended" || echo "$n: $?" &
