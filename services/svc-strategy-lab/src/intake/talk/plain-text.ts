@@ -507,12 +507,15 @@ export function plainText(text: string, names: CoinNames): string {
   );
   s = s
     // Whoever sells everything has it, and buying back is how the next trade begins.
-    .replace(/(?<=\bsell (?:everything|it all|all of it|my (?:position|coins|bag|\uE000\w+))\b.*)\bbuy (?:it )?back(?: in)?\b/gs, 'buy')
+    .replace(
+      /(?<=\bsell (?:everything|it all|all of it|(?:all )?(?:of )?my (?:position|coins|bag|\uE000\w+))\b.*)\bbuy (?:it )?back(?: in)?\b/gs,
+      'buy',
+    )
     // "As long as" is no "long", "holds below 30" holds no position, and "out of oversold" leaves no trade.
     .replace(/(?<!\btwice |\btimes |\d )\b(?:as|so) long as\b/g, 'while')
     .replace(
       /\b(?:holds?|holding)(?= (?:above|below|under|over(?= (?:the )?(?:\d|vwap))|beneath|underneath|higher than|lower than) )/g,
-      'is',
+      (word: string) => (word === 'holding' ? 'staying' : 'stays'),
     )
     .replace(
       /(?<=(?:above|below|over|under) \d+) (?:(?:coming |up )?(?:out of|from)) (?:the )?(?:oversold|overbought)(?: (?:territory|zone|area|levels?|conditions?))?/g,
@@ -539,6 +542,10 @@ export function plainText(text: string, names: CoinNames): string {
       'every $2 at $1 utc',
     )
     .replace(/\b(?:only )?(?:on |from )?(?:monday|mon) (?:to|through|thru|till|until|;) (?:friday|fri)(?: only)?\b/g, 'only on weekdays')
+    .replace(
+      /(?<=[.;,|] )(?:(?:i|and|but) )*only (?:trade|trades|trading|take trades|take the trade|take entries|take signals|take it|enter|do this|do it|get in)(?: (?:it|this|these))? (?=(?:if|when|while) )/g,
+      'only ',
+    )
     .replace(/\bonly only on weekdays\b/g, 'only on weekdays')
     // "At 80,000 or above" says from which side.
     .replace(
@@ -549,6 +556,14 @@ export function plainText(text: string, names: CoinNames): string {
     .replace(/(?<= |^)(?:oh|uh) (?:,? )?(?=and |add |buy |sell |with |, )/g, '')
     .replace(/\bi average(?= (?:open|buy|sell|short|go|long|close|when|if|,))/g, 'i mean')
     .replace(/(?<= )(?:im|i am) in(?= (?:until|till|[.,;|])| ?$)/g, 'i buy')
+    .replace(/\b(?:gets|takes|wins) (?:it|that|the line|the level) back\b/g, 'reclaims it')
+    .replace(/\btheres(?= )/g, 'there is')
+    .replace(/\btwice in a row\b/g, '2 times in a row')
+    .replace(/\b(?:it )?costs (?=(?:more|less|over|under) )/g, 'price is ')
+    .replace(
+      /\b(?:the |its )?((?:\d+ (?:day|candle|hour|week)|previous (?:day|week|candle)) (?:high|low)) (?:is|gets|has been) (?:broken|taken out|breached)\b/g,
+      'price breaks the $1',
+    )
     .replace(/\bfltr\b/g, 'filter')
     .replace(/\bsz(?= \d)/g, 'size')
     .replace(/\btrl\b/g, 'trailing')
@@ -602,6 +617,29 @@ export function plainText(text: string, names: CoinNames): string {
       const [coin = ''] = /\uE000\w+/.exec(before) ?? [];
       return coin === '' ? '' : `${coin} . `;
     },
+  );
+  // "Buy when the 9 EMA crosses the 21, sell when 9 < 21": the same two averages.
+  s = s.replace(
+    /(?<=\b(?:when|if|once|or|and|exit|sell|cover|the) )(?:the )?(\d{1,3}) (<|>|(?:is |goes |falls |drops |gets )?(?:back )?(?:above|below|under|over)|cross(?:es|ed|ing)?(?: back)?(?: (?:above|below|under|over|down|up|through))?) (?:the )?(\d{1,3})(?= ?$| [.,;|]| (?:and|or|then|stop|buy|sell|exit)\b)/g,
+    (all, ...[a = '', how = '', b = '']: string[]) => {
+      const kindOf = (n: string): string =>
+        /^(ema|sma|ma|wma)$/.exec(
+          new RegExp(`\\b(?:(ema|sma|ma|wma) (?:\\( )?${n}|${n} (?:candle |day )?(ema|sma|ma|wma))\\b`).exec(s)?.slice(1).find(Boolean) ??
+            '',
+        )?.[1] ?? '';
+      const [one, two] = [kindOf(a), kindOf(b)];
+      return one === '' || one !== two ? all : `${a} ${one} ${how} ${b} ${two}`;
+    },
+  );
+  // "Dropped 3% since yesterday's close" is no fall over 24 hours.
+  s = s.replace(
+    /\b(?:has |have |is |had )?(?:(dropped|drops|drop|fallen|falls|fall|down|lost|loses)|(risen|rises|rise|gained|gains|gain|up|climbed|climbs)) (?:by )?((?:more than |over |at least )?\d+(?:\.\d+)? %) (?:since|from) (?:the )?previous day close\b(?!.* back (?:there|to it))/g,
+    (_, ...[down, , far]: (string | undefined)[]) => `is ${far} ${down === undefined ? 'above' : 'below'} previous day close`,
+  );
+  // "Goes above 3 and stays there for 3 candles".
+  s = s.replace(
+    /\b(above|below|over|under) ((?:[\w.\uE000%]+ ){1,5}?)and (?:then )?(?:it )?(stays?|holds?|remains?|keeps?) (?:there|\1(?: it| that)?) (?=for (?:at least )?\d+ (?:candle|day|hour|minute))/g,
+    '$1 $2and stays $1 $2',
   );
   // "By BTC when ..."
   s = s.replace(/(^|[.,;|:] )by (?=\uE000|bitcoin|solana|ether|the (?:dip|breakout)|xrp|doge|btc|eth|sol)/g, '$1buy ');

@@ -145,12 +145,20 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     const person = newPerson();
     const testId = randomUUID();
     const mine = await Promise.all([1, 2, 3, 4].map(async () => newRow(person, { state: 'signing', subAccount: address() })));
-    // Between the look and the note there is time enough for everybody else to look.
+    // Whoever has looked goes on once another one has looked as well, or waits for its turn to look.
+    let looks = 0;
+    const waits = async () =>
+      (
+        await db.sql`
+          SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+            AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`
+      ).length > 0;
     const slow = [first, second].map((store) => {
       const look = store.ofSame.bind(store);
       return vi.spyOn(store, 'ofSame').mockImplementation(async (...asked) => {
         const stands = await look(...asked);
-        await new Promise((go) => setTimeout(go, 50));
+        looks += 1;
+        while (looks < 2 && !(await waits()));
         return stands;
       });
     });

@@ -415,6 +415,31 @@ it('what is looked up ahead takes nothing from whoever waits, and still goes on 
   line.close();
 });
 
+// Catches: a trader's months that take twenty minutes, held at their own small share while what nobody asked for goes on beside them (seen on the beta,
+// 31 Dec 2026), and charts or an account that wait for it.
+it('whoever waits for a trader goes before what is looked up ahead, and takes no more than that would have', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const [ahead, months, charts, account] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
+  void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person');
+  for (let i = 0; i < 100; i += 1) void line.room(20, 'follow').then(months, () => undefined);
+  for (let i = 0; i < 100; i += 1) void line.room(20, 'ahead').then(ahead, () => undefined);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect([months.mock.calls.length * 20, ahead.mock.calls.length]).toEqual([540, 0]);
+  // Ten charts opened now come at once, and somebody who pastes an account stops both until they have it.
+  for (let i = 0; i < 10; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person').answer.then(charts);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(charts).toHaveBeenCalledTimes(10);
+  await vi.advanceTimersByTimeAsync(57_500);
+  for (let i = 0; i < 12; i += 1) void line.room(20, 'person').then(account);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(account).toHaveBeenCalledTimes(12);
+  const before = months.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect((months.mock.calls.length - before) * 20).toBeLessThanOrEqual(300);
+  expect(ahead).not.toHaveBeenCalled();
+  line.close();
+});
+
 // Catches: the strategy lab's first price history never coming, because hundreds of charts nobody had opened stood in the same line before it.
 it('a history somebody waits for does not stand behind the charts of a start', async () => {
   const line = new InfoLine(fetchImpl, Date.now);
