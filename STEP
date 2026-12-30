@@ -1,4 +1,6 @@
-await page.getByText('From my wallet',{exact:true}).click();
+await page.getByRole('button',{name:/Show that it’s your wallet/}).click();
 await page.waitForTimeout(6000);
-const txt=await page.locator('body').innerText(); print(txt.slice(txt.indexOf('Buy ETH'), txt.indexOf('Buy ETH')+1500));
-print(await t.snap('wallet-ticket'));
+await page.getByText('At a price',{exact:true}).last().click();
+await page.waitForTimeout(3000);
+const txt=await page.locator('body').innerText(); print(txt.slice(txt.indexOf('It lands'), txt.indexOf('It lands')+1500));
+print(await t.snap('wallet-ticket2'));
