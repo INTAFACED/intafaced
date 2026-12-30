@@ -76,10 +76,10 @@ export function keeperPlaces({ keepers, nodeOf, open = keeperChain }: KeeperDeps
       }),
     );
     if (parts.includes(false)) return { state: 'other_code', chainId };
-    const [slow, recovery, silence, notice] = await Promise.all(
-      ['slowWait', 'recoveryWait', 'minSilence', 'heirNotice'].map(async (name) => Number(await chain.read(keeper, name))),
-    );
-    return { state: 'ready', chainId, keeper, waits: { slow: slow!, recovery: recovery!, silence: silence!, notice: notice! } };
+    const seconds = async (name: string) => Number(await chain.read(keeper, name));
+    const [slow, recovery] = await Promise.all([seconds('slowWait'), seconds('recoveryWait')]);
+    const [silence, notice] = await Promise.all([seconds('minSilence'), seconds('heirNotice')]);
+    return { state: 'ready', chainId, keeper, waits: { slow, recovery, silence, notice } };
   }
 
   return (): Promise<ProtectedAccountPlace[]> =>
