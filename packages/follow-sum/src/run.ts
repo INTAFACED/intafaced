@@ -575,7 +575,7 @@ export function run(
     if (atMs <= seenMs || isOver()) return;
     const sinceMs = seenMs;
     seenMs = atMs;
-    for (const one of [...open]) meetStops(one, atMs);
+    for (const one of open) meetStops(one, atMs);
     for (const one of open) {
       if (one.own === null) continue;
       const bars = one.about.prices.between(sinceMs, atMs);
