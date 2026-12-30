@@ -1,12 +1,9 @@
 globalThis.P = print;
-await L.hit('Test it anyway');
-await L.answer();
-await L.say('l-anyway-answer', 700);
-P('LIST ' + flat(await page.locator('.lab-ideas').innerText()));
+await L.hit('New idea');
+await L.say('l-list', 600);
 await page.locator('.lab-ideas .lab-idea', { hasText: 'falls 5%' }).click();
 await page.waitForFunction(() => /falls 5%/.test(document.querySelector('main.lab .lab-top q')?.textContent ?? ''), null, { timeout: 60000 });
 await L.answer();
 await L.say('l-lost', 2600);
 await page.locator('.alone-offer button').click();
 await L.say('l-lost-start', 900);
-P('OVERFLOW ' + await page.evaluate(() => [...document.querySelectorAll('main.lab *')].filter((x) => x.checkVisibility() && x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).overflowX === 'hidden' && getComputedStyle(x).textOverflow !== 'ellipsis').map((x) => x.className).join()));
