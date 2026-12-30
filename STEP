@@ -1,1 +1,15 @@
-print(await t.long('ETH', 100, { limit: 1000 }));
+const out = async (p, lines) => {
+  const box = p.page.getByPlaceholder('Am I safe?').or(p.page.getByRole('combobox', { name: /search/i })).or(p.page.getByLabel(/Search or say what to do/)).filter({ visible: true }).first();
+  await box.click(); await p.page.waitForTimeout(1200);
+  const input = p.page.locator('input:visible').filter({ visible: true }).last();
+  for (const [name, line] of lines) {
+    await input.fill(''); await p.page.waitForTimeout(400);
+    await input.fill(line); await p.page.waitForTimeout(4000);
+    const text = await p.page.getByRole('dialog').last().innerText().catch(() => p.page.locator('body').innerText());
+    print(JSON.stringify(line), '=>', text.replace(/\n+/g, ' | ').slice(0, 260));
+    if (name) await p.snap(name);
+  }
+};
+const LINES = [['two', 'eth bids down +10'], ['bare', 'eth orders down'], ['mine', 'move my eth orders up'], ['steps', 'eth bids down 10 20'], ['ask', 'eth ask orders down 10'], ['ok', 'eth orders down 10'], ['real', 'is eth down'], [null, 'how are eth orders down']];
+const p = await home('phone'); await p.page.waitForTimeout(2000);
+await out(p, LINES);
