@@ -1,1 +1,6 @@
-await page.waitForTimeout(60000); print(await page.evaluate(() => (document.querySelector('main.fo') || document.body).innerText.replace(/\n+/g, ' | ').slice(0, 900))); await t.snap('unused2');
+const room = (p) => p.evaluate(() => (document.querySelector('main.fo') || document.querySelector('main') || document.body).innerText.replace(/\n+/g, ' | ').slice(0, 800));
+await page.waitForTimeout(90000); print('MADE-UP', await room(page)); await t.snap('unused3');
+await page.setViewportSize({ width: 5120, height: 1440 }); await page.getByRole('button', { name: 'One nobody can say anything about' }).click(); await page.waitForTimeout(2500); await t.snap('machine-wide'); print('WIDE', await room(page));
+const tp = await home('phone'); await tp.page.goto(new URL('/follow', tp.page.url()).href); await tp.page.waitForTimeout(5000);
+await tp.page.getByRole('button', { name: /nobody can say/ }).first().click().catch((e) => print('no example button', String(e).slice(0, 200))); await tp.page.waitForTimeout(3000);
+print('PHONE', await room(tp.page)); await tp.snap('machine'); await tp.page.screenshot({ path: '/tmp/x.png' }).catch(() => {});
