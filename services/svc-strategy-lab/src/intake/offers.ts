@@ -3,6 +3,7 @@ import type { Expr, Offer, OfferKind, Settings } from '@intafaced/strategy-lab-c
 import { unmarked, type CoinNames } from './coins.js';
 import { FIXES, STOP } from './fixes.js';
 import type { Draft } from './intake.js';
+import { swapsANumber } from './numbers.js';
 import { inPlainWords } from './plain.js';
 import { spelled } from './spelling.js';
 import { oursFor, toStart, type OurRule, type Side } from './rules-of-ours.js';
@@ -526,6 +527,7 @@ class Search {
     const text = inPlainWords(draft.strategy, draft.notNamed);
     if (text === null) return;
     if (NO_SIZE.test(textOf(this.words)) && draft.strategy.size !== undefined && 'usd' in draft.strategy.size) return;
+    if (swapsANumber(this.asked.text, text)) return;
     // "At 06:00 UTC" is a time and never a price of 6.
     if ([...this.asked.text.matchAll(TIMES)].some(([, hour, year]) => new RegExp(`price [a-z ]*\\b${hour ?? year}(?!\\.?\\d)`).test(text)))
       return;

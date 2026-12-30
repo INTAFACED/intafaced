@@ -1,3 +1,4 @@
+import { ZONES, ZONE_NAMES } from '../../format/local-time.js';
 import { MONEY_EACH_TIME, filterLast, sameThing, settingFirst, fastAndSlow, itsOpen } from './shorthand.js';
 import { SCALE, formatAmount, parseAmount } from '@intafaced/money-math';
 import { unmarked, type CoinNames } from '../coins.js';
@@ -203,7 +204,35 @@ const inARowOf = (_: string, ...[, n = '', unit = '']: string[]): string =>
   `${n} ${unit === 'day' ? 'daily ' : unit === 'hour' ? 'hourly ' : ''}closes in a row `;
 /** The words as the reader of talk sees them. "|" is the end of a line. */
 /** Ways to say what the lab knows by another name. Each says the same thing in its words, and leaves nothing out. */
+const PLACES = ZONE_NAMES.map((name) => ZONES[name].said).join('|');
 const EVERYDAY: readonly (readonly [RegExp, string])[] = [
+  // "Buy SOL Monday 8am": on Monday at 8am.
+  [
+    /(?<!\b(?:on|every|each|and|or|to|until|till|last|next|this|after|before|of) )\b((?:mon|tues|wednes|thurs|fri|satur|sun)days?) (?=\d{1,2}(?::\d\d)? ?(?:am|pm|utc)\b|\d{1,2}:\d\d\b)/g,
+    'on $1 at ',
+  ],
+  // "10% cheaper than a week ago", "20% higher than 3 days ago".
+  [/(?:\b(?:trades?|costs?) )?\b(\d[\d.]* %) (?:cheaper|lower|less) than (an?|one|\d+) (hour|day|week|month)s? ago\b/g, 'down $1 in $2 $3'],
+  [/\b(\d[\d.]* %) (?:higher|more expensive|dearer) than (an?|one|\d+) (hour|day|week|month)s? ago\b/g, 'up $1 in $2 $3'],
+  // "When it doubles in a week".
+  [
+    /\b(it|\uE000\w+) doubles (?:its price |in price )?(?:in|within|over) (an?|one|the last|\d+) (?=(?:\d+ )?(?:hour|day|week|month)\b)/g,
+    '$1 rises 100 % in $2 ',
+  ],
+  [
+    /\b(it|\uE000\w+) halves (?:in price )?(?:in|within|over) (an?|one|the last|\d+) (?=(?:\d+ )?(?:hour|day|week|month)\b)/g,
+    '$1 falls 50 % in $2 ',
+  ],
+  // "Red for at least 4 hours": each candle of an hour is red.
+  [
+    /\b(?:it is|its|it was|it has been|it stays|has been|stays) (red|green) for (?:at least )?(\d) (day|hour|candle)\b(?! (?:candle|high|low))/g,
+    'there are $2 $1 $3 in a row',
+  ],
+  // "It takes back 60000".
+  [/\b(it|\uE000\w+|price) (?:takes back|retakes|gets back over|gets back above|wins back) (?=\$?\d|the )/g, '$1 crosses above '],
+  // "Let go at 5% up", "get some SOL whenever".
+  [/\blet go (?=at |when |if |once |after )/g, 'sell '],
+  [/^(?:get|grab|pick up) (?:some |a bit of |a little )(\uE000?\w+) (?=when |if |once |whenever |every )/g, 'buy $1 '],
   // "Today it is down 5%".
   [/\btoday (it is|its) ((?:up|down) (?:by |more than |over )*\d[\d.]* ?%)/g, '$1 $2 on the day'],
   // "Put 25% in SUI when", "put a quarter of my money in SUI".
@@ -368,6 +397,16 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
     /\b(?:is|its|it is|has been|been|was|stays|remains|trades|closes|goes|gets|falls|drops|rises|sits) ((?:above|below|over|under) [^.,;|]{1,40}?) for (?:more than|at least|over|longer than|a minimum of) (?=\d+ (?:candle|hour|day|minute)\b)/g,
     'stays $1 for ',
   ],
+  // "At 9 London time". A 4 without more could be the afternoon.
+  [new RegExp(`\\bat ([01]\\d|2[0-3]|8|9) (?=(?:in )?(?:${PLACES})(?: time)?(?= |$))`, 'g'), 'at $1:00 '],
+  // "At 7am Bali time on Mondays".
+  [
+    new RegExp(
+      `\\bat (\\d\\d?(?::\\d\\d)?(?: ?[ap]m)? (?:in )?(?:${PLACES})(?: time)?) (?:(?:on|every|each) )+((?:mon|tues|wednes|thurs|fri|satur|sun)days?)\\b`,
+      'g',
+    ),
+    'on $2 at $1',
+  ],
   // "7% below this week's high".
   [/\b(?:the|this|its) weeks? (high|low)\b/g, 'the $1 of the week'],
   [/\b(high|low) of this week\b/g, '$1 of the week'],
@@ -479,7 +518,13 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
     'long when $1 turns green , short when $1 turns red',
   ],
 ];
-const everyday = (s: string): string => EVERYDAY.reduce((text, [from, to]) => text.replace(from, to), itsOpen(fastAndSlow(s)));
+/** "For more than 2 days" is so on the third day in a row at the soonest. */
+const LONGER_THAN =
+  /\b(for|after) (?:the last )?(?:more than|over|longer than) (\d{1,2}|an?|one|two|three) (?=(?:candle|hour|day|minute)\b)/g;
+const FEW: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3 };
+const atLeast = (s: string): string =>
+  s.replace(LONGER_THAN, (_, ...[word, n = '']: string[]) => `${word} at least ${String((FEW[n] ?? Number(n)) + 1)} `);
+const everyday = (s: string): string => EVERYDAY.reduce((text, [from, to]) => text.replace(from, to), atLeast(itsOpen(fastAndSlow(s))));
 /** The names a script gives its lines, and how a person says them. */
 const KEYS: readonly (readonly [string, string])[] = [
   ['(?:candle|bar|kline)s?(?: size| length)?|interval|tf', 'timeframe : '],

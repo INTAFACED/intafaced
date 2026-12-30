@@ -323,7 +323,22 @@ export const FIXES: readonly Fix[] = [
     },
   },
   {
-    is: /\b(?:volume (?:doubles|spikes?|surges?|explodes|is (?:high|strong|big|huge))|(?:it )?(?:doubles(?: its| the)?|high|strong|big|huge|heavy|rising) volume)\b/,
+    is: /\bvolume (doubles|triples|quadruples)\b/,
+    to: ([, word = '']) => {
+      const times = word.startsWith('d') ? 2 : word.startsWith('t') ? 3 : 4;
+      return [
+        [`the volume is above ${times} times the average volume`, `The volume is held against its average of the last 20 candles.`],
+        [`the volume is above ${times} times the previous candles volume`, `The volume is held against that of the candle before.`],
+      ];
+    },
+  },
+  {
+    // "Sell at 2%", with no stop beside it.
+    is: /\b(?:sell|exit|out|close|cover)(?: it)? at (\d+(?:\.\d+)?) percent(?! (?:above|below|over|under|higher|lower|profit|gain|loss|up|down|of|from|in)\b)/,
+    to: ([, n = '']) => [[`take profit at ${n} percent`, `The ${n}% you get out at is taken as what you want to win.`]],
+  },
+  {
+    is: /\b(?:volume (?:spikes?|surges?|explodes|is (?:high|strong|big|huge))|(?:it )?(?:doubles(?: its| the)?|high|strong|big|huge|heavy|rising) volume)\b/,
     to: () => [['the volume is above 2 times the average volume', 'A high volume is taken as twice the average one.']],
   },
   {

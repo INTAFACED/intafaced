@@ -69,7 +69,7 @@
   },
   {
     "say": "Would I have made money just buying Bitcoin every Monday morning and selling it Friday night?",
-    "means": "Market: BTC, on 1 hour candles. Buy (go long) when it is Monday and it is 00:00 UTC. Leave the long position when it is Saturday and it is 00:00 UTC. Stop: 0% from the entry."
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when it is Monday and it is 08:00 UTC. Leave the long position when it is Saturday and it is 00:00 UTC. Stop: 0% from the entry."
   },
   {
     "say": "Buy Dogecoin when it goes up 10% in a day because it's trending, then sell if it goes up another 15% or drops 5%.",
@@ -493,7 +493,7 @@
   },
   {
     "say": "by solana each frdiay night sell all monday mornign",
-    "means": "Market: SOL, on 1 hour candles. Buy (go long) when it is Saturday and it is 00:00 UTC. Leave the long position when it is Monday and it is 00:00 UTC. Stop: 0% from the entry."
+    "means": "Market: SOL, on 1 hour candles. Buy (go long) when it is Saturday and it is 00:00 UTC. Leave the long position when it is Monday and it is 08:00 UTC. Stop: 0% from the entry."
   },
   {
     "say": "Risk 0.5% of equity buying a new 20 day high in BTC. Stop 2 x daily ATR(14) from fill, take 3R.",
@@ -841,7 +841,7 @@
   },
   {
     "say": "DOT I buy each sunday evening for 50 dollar, during all year, after look what is result",
-    "means": "Market: DOT, on 1 hour candles. Buy (go long) when it is Monday and it is 00:00 UTC. Each trade is $50. Stop: 0% from the entry."
+    "means": "Market: DOT, on 1 hour candles. Buy (go long) when it is Sunday and it is 20:00 UTC. Each trade is $50. Stop: 0% from the entry."
   },
   {
     "say": "by bitcoin evry time teh price is under 50 ma on 15 min and rsi under 25 , tekprofit 1,5%",

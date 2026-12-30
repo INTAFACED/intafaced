@@ -1,10 +1,12 @@
-import { allDay, leavesADayLate, lookedAtThen } from './days.js';
+import { priceThatIsNone } from '../numbers.js';
+import { allDay, leavesADayLate, lookedAtThen, momentsIn, namesADayElsewhere } from './days.js';
 import { atTheBell, inPercent, inTheMiddle, withVolume } from './shorthand.js';
 import { gistOf } from './gist.js';
 import { HUNDRED_PERCENT, type Said } from './said.js';
 import { INTERVAL_MS, exprSchema, type Expr, type Interval, type Rules, type Settings } from '@intafaced/strategy-lab-contract';
 import { SCALE, div, formatAmount, mul, parseAmount } from '@intafaced/money-math';
 import * as line from '../../format/indicators.js';
+import { ZONES, ZONE_NAMES } from '../../format/local-time.js';
 import { need } from '../../fx.js';
 import type { CoinNames } from '../coins.js';
 import { spelled } from '../spelling.js';
@@ -2263,14 +2265,24 @@ function readOnce(
           'this market trades a thousand coins at a time, so its price is 1,000 times higher. Name the coin as the exchange does, with a "k" before it, and its price',
         );
       const day = allDay(lookedAtThen(said.rules), { s, interval, notes: said.notes });
+      const none = priceThatIsNone(heard, day.rules);
+      if (none !== null)
+        throw new Doubt(none, `the ${none} is no price in your words. Say an hour in UTC or with its place, as "at 8:00 New York time"`);
       const [justAfter] = JUST_AFTER.exec(s) ?? [];
       if (justAfter !== undefined) throw new Doubt(justAfter, 'say how long after that, as "when it is down 2% in 1 hour at 01:00 UTC"');
+      const [noSpan] = NO_SPAN.exec(heard) ?? [];
+      if (noSpan !== undefined) throw new Doubt(noSpan, 'say in how many hours or days it moves that far, as "falls 5% in 3 hours"');
+      const [after] = AFTER_A_TIME.exec(heard) ?? [];
+      if (after !== undefined)
+        throw new Doubt(after, 'say the moment itself, as "at 14:00 UTC", or from when until when, as "between 14:00 and 20:00 UTC"');
       const [howOften] = HOW_OFTEN.exec(s) ?? [];
       if (howOften !== undefined)
         throw new Doubt(
           howOften,
           'the lab sets no limit on how often it trades. It holds one position at a time and takes the next as soon as the rule is so again',
         );
+      if (t.isOnAnotherDay && namesADayElsewhere(day.rules))
+        throw new Doubt('', 'by UTC that time is on another day. Say the day and the time together, as "on Monday at 7am Bali time"');
       if (leavesADayLate(day.rules, interval))
         throw new Doubt(
           '',
@@ -2328,6 +2340,14 @@ function readOnce(
 /** "Only once a day": a limit the lab does not have, and never one it passes over. */
 const HOW_OFTEN =
   /\b(?:only|just|at most|not more than|no more than|max|maximum)(?: \w+)? (?:once|twice|(?:one|1|\d+) (?:times?|trades?|entry|entries))(?: (?:a|per|each|every|in a) (?:day|week|hour|month|candle))/;
+/** "After 14:00 UTC" begins something and does not say when it is over, so it is no single moment either. */
+const PLACES = ZONE_NAMES.map((name) => ZONES[name].said).join('|');
+const TIME_THERE = new RegExp(String.raw`\b(?:\d\d?:\d\d|\d\d? ?(?:am|pm|utc))\b(?: (?:${PLACES})\b)?`, 'g');
+const AFTER_A_TIME = new RegExp(
+  String.raw`(?<!\d (?:hour|minute|day|candle) )\b(?:any time |anytime )?after (?:(?:the|about|around|like|on|at) )*(?:\d{1,2}(?::\d\d)? ?(?:am|pm|utc)\b|\d{1,2}:\d\d|noon\b|midnight\b|midday\b|(?:ny|london)_(?:open|close)|(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|(?:\d{1,2}(?::\d\d)? ?(?:am|pm)?) (?:in )?(?:${PLACES})\b)`,
+);
+/** "Drops 5% in more than 3 hours\" says no length to look back. */
+const NO_SPAN = /\d %(?: \w+){0,3} (?:in|within|over) (?:more than|over|at least|longer than) (?:\d+ )?(?:candle|hour|day|week|minute)/;
 /** "Drops 2% right after midnight": the fall comes after that time, and the lab would look at the day before it. */
 const JUST_AFTER =
   /\d %(?: \w+){0,4} (?:right|just|shortly|soon|directly|straight) after (?:(?:the|at) )*(?:midnight|noon|\d|ny_|london_|new york|open)/;
@@ -2638,8 +2658,12 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
   if (frame !== undefined && frame !== '1d' && /\bdaily (?:candle|chart|coin_|\uE000)|(?:\uE000|coin_)\w+ daily\b/.test(s))
     throw new Unclear('daily', 'it is not clear whether the candles are those of days');
   numbersHeld(s, [JSON.stringify(rules), JSON.stringify(settings), notes.join(' ')].join(' '));
-  const times = new Set([...s.matchAll(/\b\d\d?:\d\d\b|\b\d\d? ?(?:am|pm|utc)\b/g)].map(([t]) => t)).size;
-  const read = new Set([...all.matchAll(/\{"op":"==","a":\{"clock":"minute"\},"b":\{"num":"(\d+)"\}\}/g)].map(([, n]) => n)).size;
-  if (times > 0 && read > times) throw new Unclear('', 'it is not clear which day this time belongs to');
+  const times = new Set([...s.matchAll(TIME_THERE)].map(([t]) => t)).size;
+  const named = new Set(
+    [...s.matchAll(/\b(?:ny|london)_(?:open|close)\b|\b(?:noon|midday|midnight)\b|day (?:morning|afternoon|evening|night)\b/g)].map(
+      ([t]) => t,
+    ),
+  ).size;
+  if (times > 0 && momentsIn(rules) > times + named) throw new Unclear('', 'it is not clear which day this time belongs to');
 }
 export type { Rules };
