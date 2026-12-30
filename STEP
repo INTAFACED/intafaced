@@ -1,2 +1,5 @@
-print(await t.page.evaluate(()=>[...document.querySelectorAll('button,a')].map(e=>e.innerText.trim()).filter(Boolean).slice(0,80).join(' | ')));
-print(await t.page.url());
+await t.go('/lab').catch(e=>print('lab', e.message.slice(0,200)));
+await t.draws(30);
+print(t.page.url());
+print((await t.page.locator('main, body').first().innerText()).slice(0,1200));
+await t.snap('lab');
