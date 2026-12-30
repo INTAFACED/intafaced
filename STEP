@@ -1,3 +1,4 @@
-const G=globalThis,p=G.phone.p, H=G.friends.map((f)=>f.name);
-print('A '+await G.type('@'+H[0])); await G.shot(p,'2-first'); print('B '+await G.type(H[1])); print('C '+await G.type('@'+H[1]));  print('D '+await G.type(H[2])); await G.shot(p,'3-three');
-const heir=p.locator('.k-friends').nth(1).getByRole('textbox').first(); await heir.fill('@'+H[0]); await heir.press('Enter'); await kit.wait(2500); await G.shot(p,'4-heir'); print((await G.sheet(p)).slice(0,1500));
+const G=globalThis,p=G.phone.p; print('GAS',G.gas(G.me));
+await p.getByRole('button',{name:'Look at it once more'}).click(); await kit.wait(5000); await G.shot(p,'5-review'); print((await G.sheet(p)).slice(0,1500)); await G.hold(p,'Hold to protect'); await kit.wait(1500); await G.over(p); await kit.wait(3000);
+await G.shot(p,'6-done'); const s=await G.sheet(p); print(s.slice(0,1500));
+await page.setViewportSize({width:1710,height:980}); await G.at(page,'?kept=protect'); await kit.wait(1500); await G.shot(page,'7-laptop'); print((await G.sheet(page)).slice(0,1500));
