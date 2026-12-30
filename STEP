@@ -1,5 +1,9 @@
-globalThis.pickRight = async (pg, handle) => { const all = pg.getByText('@' + handle, { exact: true }).filter({ visible: true }); for (let i = 0; i < await all.count(); i++) { const bb = await all.nth(i).boundingBox(); if (bb && bb.x > pg.viewportSize().width * 0.7) { await all.nth(i).click(); return true; } } return false; };
-const hh = await toPeople('Ask'); const pg = hh.page;
-print('ask tab', await pg.getByText('You ask for').filter({ visible: true }).count());
-await fillAsk(pg, '5', nn, 'TEST after rename'); print('picked', await pickRight(pg, nn)); await pg.waitForTimeout(2500);
-await hh.snap('a-newname');
+const h = await home('laptop'); const hh = await toPeople('Ask'); const pg = hh.page;
+const posts = []; pg.on('request', (r) => { if (r.method() === 'POST' && /people-pay/.test(r.url())) posts.push(new URL(r.url()).pathname.replace(/\/[0-9a-f-]{20,}/g, '/id')); });
+await fillAsk(pg, '5', nn, 'TEST after rename'); await pickRight(pg, nn); await pg.waitForTimeout(2000);
+await pg.getByRole('button', { name: /^Ask @.* for \$5/ }).click(); await pg.waitForTimeout(5000); await hh.snap('a-newname-asked');
+print('posts', posts, (await said(pg)).match(/Back (.{0,200})/)?.[0]);
+// the phone: ask and split with the same person
+const p = await home('phone'); const pp = p.page; const base = pp.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
+await pp.goto(base + '/money'); await pp.waitForTimeout(4000); await p.snap('p-money');
+print((await pp.getByRole('button').filter({ visible: true }).allInnerTexts()).join(' | ').replace(/\n/g, ' ').slice(0, 600));
