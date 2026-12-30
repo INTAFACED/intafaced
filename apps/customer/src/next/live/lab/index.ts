@@ -285,7 +285,8 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
   async function readIn(user: string, body: unknown, stop?: AbortSignal): Promise<LabAnswer<Kept>> {
     const draft = await ask(LAB_DRAFT, {}, body, stop);
     if (isOther(user)) return OTHER;
-    if (!draft.ok) return noOf(draft);
+    // Reading tests nothing, so an answer that got lost is nothing to go after.
+    if (!draft.ok) return draft.reason === 'uncertain' && !wordsOf(draft.code) ? { ok: false, words: AWAY, away: true } : noOf(draft);
     const { coin, interval } = draft.data.strategy;
     const [market, mine] = await Promise.all([ask(LAB_MARKET, { coin }), ask(LAB_IDEAS, {})]);
     if (isOther(user)) return OTHER;

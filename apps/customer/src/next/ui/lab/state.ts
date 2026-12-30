@@ -134,7 +134,8 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
     door();
   }
   function read(words = text, chosen = settings): void {
-    if (!words.trim() || away) return;
+    // Not stopped by `away`: that is known half a minute late, so a press asks the lab itself.
+    if (!words.trim()) return;
     if (who?.as === 'visitor') return signIn();
     if (busy) return;
     const named = coinIn(words, coins),

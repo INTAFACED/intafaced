@@ -310,15 +310,15 @@ export function Go({ lab, name }: { lab: Lab; name: string }): JSX.Element {
       <button
         type="button"
         className="press"
-        disabled={lab.away || !lab.text.trim() || lab.busy !== null}
+        disabled={!lab.text.trim() || lab.busy !== null}
         aria-busy={lab.busy === 'read'}
         onClick={() => lab.read()}
       >
         {lab.busy === 'read' ? 'Reading it' : lab.isVisitor ? 'Sign in to test it' : 'Read it back to me'}
       </button>
-      {lab.away ? (
+      {lab.away && !lab.no ? (
         <span className="warn" role="status">
-          Ideas can’t be tested right now. What you type stays here, and everything else works.
+          Testing wasn’t answering a moment ago. You can try it: what you type stays here either way.
         </span>
       ) : (
         <span>
