@@ -1,5 +1,18 @@
-await t.go('/money'); page.setDefaultTimeout(6000); await page.waitForTimeout(3000);
-let y = await page.locator('main, body').first().innerText(); 
-print('laptop cut still shown: ' + /Nothing was sent|wasn’t sent/.test(y)); print((y.match(/Dollars in your wallet\n[^\n]+/)||[''])[0] + ' | ' + (y.match(/[^\n]*in your wallet/)||[''])[0]);
-const i=y.search(/Between you and others/); print(y.slice(i,i+300));
-await b.page.reload(); await b.page.waitForTimeout(5000); const z = await b.page.locator('main, body').first().innerText(); const j=z.search(/Between you and others/); print('B: ' + z.slice(j,j+300)); print('B wallet: ' + (z.match(/Your wallet\nOnly you have the key\n[^\n]+|Your wallet\n[^\n]+\n[^\n]+/)||[''])[0]);
+globalThis.pay2 = async (amount) => {
+  await t.go('/money'); await page.waitForTimeout(1200);
+  await page.getByRole('button',{name:/^Pay somebody/}).first().click();
+  await page.getByLabel('Their @handle').or(page.getByPlaceholder('Their @handle')).first().fill(bh);
+  await page.waitForTimeout(1500);
+  await page.getByRole('button',{name:new RegExp(bh)}).first().click({timeout:3000}).catch(()=>{});
+  await page.locator('input[inputmode="decimal"]:visible').first().fill(amount); await page.waitForTimeout(1500);
+  await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(2000);
+};
+globalThis.hold = async () => { const h = page.getByRole('button',{name:/^Hold to pay/}).first(); await h.scrollIntoViewIfNeeded(); await h.hover(); await page.mouse.down(); await page.waitForTimeout(2600); await page.mouse.up(); };
+page.setDefaultTimeout(6000);
+await pay2('2');
+await page.route('**/v1/overview*', () => {});
+await hold(); await page.waitForTimeout(1500);
+const two = await t.ctx.newPage(); two.setDefaultTimeout(6000); globalThis.two = two;
+await two.goto(page.url()); await two.waitForTimeout(7000);
+let y = await two.locator('main, body').first().innerText();
+const i=y.search(/Between you and others/); print('SECOND TAB while first is at it: cut=' + /Nothing was sent|wasn’t sent/.test(y) + ' | ' + y.slice(i,i+350));
