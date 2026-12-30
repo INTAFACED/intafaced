@@ -1,5 +1,37 @@
-const got={};
-page.on('response', async (r)=>{ if(!/rpc/.test(r.url()) || r.request().method()!=='POST') return; let q,a; try { q=JSON.parse(r.request().postData()); a=await r.json(); } catch { return; } const m=q.method??q.body?.method; if(/getTransaction(ByHash|Count|Receipt)/.test(m)) got[m]=[new URL(r.url()).pathname, (got[m]?.[1]??0)+1, JSON.stringify(a).replace(/0x[0-9a-fA-F]{20,}/g,'0x…').slice(0,160)]; });
-await kit.wait(45000);
-print(got);
-const s=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(s.match(/Buy ETH for \$10.{0,200}/)?.[0]);
+const [SIZE, COIN, NAME] = ['laptop', 'DOGE', 'main-laptop'];
+const me = SIZE === 'laptop' ? t : await open('phone');
+const p = me.page;
+/** Everything the list says about a waiting test, from the first drawing of each page on. */
+await p.context().addInitScript(() => {
+  const seen = (globalThis.seenOfList = []);
+  const look = () => {
+    const words = document.body?.innerText ?? '';
+    const now = [/Not tested yet/, /(?:Your test|One more) is on its way\./, /None yet\./, /Reading your ideas/].map((r) => r.exec(words)?.[0]).filter(Boolean).join(' + ') || '(nothing)';
+    if (seen.at(-1)?.[1] !== now) seen.push([Math.round(performance.now()), now]);
+  };
+  new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true });
+});
+await me.go('/lab');
+await p.locator('.lab-say textarea').fill(`buy ${COIN} when it falls 5% in a day, sell when it is up 3%`);
+await p.getByRole('button', { name: 'Read it back to me', exact: true }).click();
+const yes = p.getByRole('button', { name: 'Yes, test this', exact: true });
+await yes.waitFor({ timeout: 90_000 });
+await yes.click();
+await p.waitForFunction(() => Object.keys(localStorage).some((k) => k.endsWith('.lab-going') && localStorage.getItem(k) !== '[]'), null, { timeout: 20_000 });
+await wait(1500);
+print('before the reload:', (await p.locator('.lab-longer').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 160));
+await p.reload();
+await p.getByText(/is on its way\.|Not tested yet/).first().waitFor({ timeout: 30_000 });
+await me.snap(`${NAME}-first-moment`);
+await wait(9000);
+await me.snap(`${NAME}-later`);
+print(`${NAME}: the list after the reload, in ms:`, JSON.stringify(await p.evaluate(() => globalThis.seenOfList)));
+const other = await p.context().newPage();
+await other.goto('/lab');
+await other.getByText(/is on its way\.|Not tested yet/).first().waitFor({ timeout: 30_000 });
+await wait(8000);
+print(`${NAME}: a second tab, in ms:`, JSON.stringify(await other.evaluate(() => globalThis.seenOfList)));
+await p.goto('/home');
+await p.close();
+await wait(6000);
+print(`${NAME}: the second tab after the first was closed:`, JSON.stringify(await other.evaluate(() => globalThis.seenOfList)));
