@@ -1,2 +1,2 @@
-globalThis.say2 = async () => ''; await kit.wait(30000); await t.draws(10);
-print(await page.locator('textarea').first().inputValue());
+await kit.wait(60000); await t.draws(10);
+const a = await page.locator('body').innerText(); print(await page.locator('textarea').first().inputValue()); print(a.slice(a.indexOf('Pine code'), a.indexOf('With what')).slice(0,800));
