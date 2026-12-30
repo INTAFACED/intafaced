@@ -204,7 +204,11 @@ export interface WarningDeps {
   readonly onError: (err: unknown, chainId: number) => void;
   /** Stays this many blocks behind, so that a block the network takes back is not told. */
   readonly behind?: bigint;
+  /** Reads this many blocks again each round, and says what wasn't said yet: a node that lags gives no events and no error. */
+  readonly again?: bigint;
 }
+/** About two minutes on Base. */
+const AGAIN = 60n;
 
 /** A node keeps at least so many blocks as they were. */
 const KEPT_BLOCKS = 100n;
@@ -216,6 +220,9 @@ export class ProtectedAccountWarnings {
   private readonly silenceAt = new Map<number, number>();
   /** Accounts to which something happened, on each network, until everybody who follows them was looked at. Absent at first: it is all of them. */
   private readonly unchecked = new Map<number, Set<string>>();
+
+  /** The words that were taken, and those that were nobody's, with their block. It is only to say less: after a restart a word goes out again under its key. */
+  private readonly handed = new Map<number, Map<string, bigint>>();
 
   constructor(private readonly deps: WarningDeps) {}
 
@@ -244,40 +251,52 @@ export class ProtectedAccountWarnings {
     const chain = this.deps.open(chainId);
     const head = await chain.head();
     const last = head.block - (this.deps.behind ?? 0n);
+    const back = last - (this.deps.again ?? AGAIN);
+    /** Up to here nothing can come any more. Only this much is noted as told, and only then does anybody go. */
+    const settled = back > 0n ? back : 0n;
     const changed = this.unchecked.get(chainId) ?? new Set(rows.map((row) => row.account.toLowerCase()));
     this.unchecked.set(chainId, changed);
-    await this.events({ rows, changed }, last, {
-      logs: (from, to) => chain.logs(keeper, from, to),
-      // An older node may not know any more how it was that long ago, and then they rather hear a word too many.
-      stood: (account, block) =>
-        chain.account(keeper, account, block).catch((err: unknown) => {
-          if (last - block < KEPT_BLOCKS) throw err;
-          return null;
-        }),
-    });
+    const handed = this.handed.get(chainId) ?? new Map<string, bigint>();
+    this.handed.set(chainId, handed);
+    const failed = await this.events(
+      { rows, changed, handed },
+      { last, settled },
+      {
+        logs: (from, to) => chain.logs(keeper, from, to),
+        // An older node may not know any more how it was that long ago, and then they rather hear a word too many.
+        stood: (account, block) =>
+          chain.account(keeper, account, block).catch((err: unknown) => {
+            if (last - block < KEPT_BLOCKS) throw err;
+            return null;
+          }),
+      },
+    );
 
-    // Whoever an event took out of the account has just heard of it, and hears no more. As it was at that block, so that nobody goes before their last word.
+    // Whoever an event took out of the account has heard of it, and hears no more. As it was at that block, so that nobody goes before their last word.
     const out = new Set<Followed>();
     for (const account of new Set(rows.map((row) => row.account))) {
       if (!changed.has(account.toLowerCase())) continue;
       // Who began to follow after that block may have been named after it too, or the account is that new: they are looked at once the block is theirs.
-      const old = rows.filter((row) => row.account === account && row.seenBlock <= last);
-      const state = old.length > 0 ? await chain.account(keeper, account, last) : null;
+      const old = failed ? [] : rows.filter((row) => row.account === account && row.seenBlock <= settled);
+      const state = old.length > 0 ? await chain.account(keeper, account, settled) : null;
       for (const row of old) if (state && !isIn(state, await this.held(row))) out.add(row);
       if (rows.every((row) => row.account !== account || old.includes(row))) changed.delete(account.toLowerCase());
     }
     for (const row of out) await this.deps.store.remove(row);
 
     // A silence lasts months on a real account and minutes on a test one: look often enough for either.
-    if (head.at < (this.silenceAt.get(chainId) ?? 0)) return;
-    for (const row of rows) {
-      if (out.has(row)) continue;
-      const word = silenceWord(await chain.account(keeper, row.account), head.at);
-      if (!word || word.said === row.silenceSaid) continue;
-      await this.say(row, word.said, { warning: 'silence', from: word.from });
-      await this.deps.store.saidSilence(row, word.said);
+    if (head.at >= (this.silenceAt.get(chainId) ?? 0)) {
+      for (const row of rows) {
+        if (out.has(row)) continue;
+        const now = await chain.account(keeper, row.account);
+        const word = isIn(now, await this.held(row)) ? silenceWord(now, head.at) : null;
+        if (!word || word.said === row.silenceSaid) continue;
+        await this.say(row, word.said, { warning: 'silence', from: word.from });
+        await this.deps.store.saidSilence(row, word.said);
+      }
+      this.silenceAt.set(chainId, head.at + Math.min(HOUR, Math.floor(waits.silence / 20)));
     }
-    this.silenceAt.set(chainId, head.at + Math.min(HOUR, Math.floor(waits.silence / 20)));
+    if (failed) throw failed.why;
   }
 
   private held = async ({ userId, keys }: Pick<Followed, 'userId' | 'keys'>): Promise<readonly string[]> => [
@@ -285,10 +304,10 @@ export class ProtectedAccountWarnings {
     ...(await this.deps.walletsOf(userId)),
   ];
 
-  /** `changed` gets every account to which something happened, in small letters. */
+  /** `changed` gets every account to which something happened, in small letters. Answers with what kept a word from being taken: that word comes again. */
   private async events(
-    { rows, changed }: { readonly rows: readonly Followed[]; readonly changed: Set<string> },
-    last: bigint,
+    { rows, changed, handed }: { readonly rows: readonly Followed[]; readonly changed: Set<string>; readonly handed: Map<string, bigint> },
+    { last, settled }: { readonly last: bigint; readonly settled: bigint },
     {
       logs,
       stood,
@@ -296,7 +315,7 @@ export class ProtectedAccountWarnings {
       readonly logs: (from: bigint, to: bigint) => Promise<readonly KeeperLog[]>;
       readonly stood: (account: Address, block: bigint) => Promise<AccountState | null>;
     },
-  ) {
+  ): Promise<{ readonly why: unknown } | null> {
     /** As it was before that block and as it was after it. Somebody whom neither names has nothing to do with what happened in it. */
     const about = new Map<string, Promise<readonly (AccountState | null)[]>>();
     const around = (account: Address, block: bigint) => {
@@ -308,6 +327,7 @@ export class ProtectedAccountWarnings {
       const [states, held] = await Promise.all([around(row.account, block), this.held(row)]);
       return states.some((state) => state === null || isIn(state, held));
     };
+    let failed: { readonly why: unknown; readonly block: bigint } | null = null;
     let from = rows.reduce((least, row) => (row.seenBlock < least ? row.seenBlock : least), rows[0]?.seenBlock ?? last) + 1n;
     for (let read = 0; read < READS && from <= last; read++) {
       const to = from + BLOCKS - 1n < last ? from + BLOCKS - 1n : last;
@@ -316,14 +336,25 @@ export class ProtectedAccountWarnings {
         changed.add(safe);
         const word = warningOf(log);
         if (!word) continue;
-        for (const row of rows)
-          if (row.account.toLowerCase() === safe && row.seenBlock < log.block && (await wasIn(row, log.block)))
-            await this.say(row, log.key, word);
+        for (const row of rows) {
+          const key = `${log.key}:${safe}:${row.userId}`;
+          if (row.account.toLowerCase() !== safe || row.seenBlock >= log.block || handed.has(key)) continue;
+          try {
+            if (await wasIn(row, log.block)) await this.say(row, log.key, word);
+            handed.set(key, log.block);
+          } catch (why) {
+            // One word that isn't taken keeps nobody else's back.
+            failed ??= { why, block: log.block };
+          }
+        }
       }
       // Said first, noted after: stopped in between, the same words go out again under the same keys.
-      await this.deps.store.told(rows, to);
+      const upTo = [to, settled, ...(failed ? [failed.block - 1n] : [])].reduce((least, one) => (one < least ? one : least));
+      await this.deps.store.told(rows, upTo);
       from = to + 1n;
     }
+    if (!failed) for (const [key, block] of handed) if (block <= settled) handed.delete(key);
+    return failed;
   }
 
   followed = async (userId: string) => ({

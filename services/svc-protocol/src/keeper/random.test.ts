@@ -132,7 +132,8 @@ class Story {
   private readonly shops: Address[];
   private readonly store = new Followers();
   private readonly vouches = memoryVouches();
-  private readonly warnings: ProtectedAccountWarnings;
+  private warnings: ProtectedAccountWarnings;
+  private readonly watcher: () => ProtectedAccountWarnings;
   private readonly heard: Told[] = [];
   private readonly wishes: Wish[] = [];
   private readonly presses: Press[] = [];
@@ -163,27 +164,41 @@ class Story {
       nodeOf: () => rpcUrl,
       dollarsOn: () => new Set([coin]),
     });
-    this.warnings = new ProtectedAccountWarnings({
-      places,
-      store: this.store,
-      open: () => watchedChain(SERVICE_NODE),
-      walletsOf: async (user) => this.people.filter((one) => one.user === user).map((one) => one.address),
-      publish: async (warning) => {
-        if (!this.net.quiet && r.maybe(0.05)) throw new Error('the word wasn’t taken');
-        this.heard.push({ ...warning, at: this.heard.length });
-      },
-      onError: (err) => {
-        if (this.net.quiet) throw err;
-      },
-      behind: 3n,
-    });
+    const watcher = () =>
+      new ProtectedAccountWarnings({
+        places,
+        store: this.store,
+        open: () => watchedChain(SERVICE_NODE),
+        walletsOf: async (user) => this.people.filter((one) => one.user === user).map((one) => one.address),
+        publish: async (warning) => {
+          if (!this.net.quiet && r.maybe(0.05)) throw new Error('the word wasn’t taken');
+          this.heard.push({ ...warning, at: this.heard.length });
+        },
+        onError: (err) => {
+          if (this.net.quiet) throw err;
+          this.say(`   this round of warnings broke off: ${String(err).split('\n')[0]}`);
+        },
+        behind: 3n,
+        // A story has some sixty blocks, and a node here lags five.
+        again: 8n,
+      });
+    this.watcher = watcher;
+    this.warnings = watcher();
     const use = protectedAccountUse({
       places,
       open: () => keeperClient(SERVICE_NODE),
       since: (chainId, account) => this.store.since(chainId, account),
       vouches: this.vouches,
     });
-    this.world = { app, net: this.net, r, accounts: { places, warnings: this.warnings, use }, signed: [] };
+    const now = () => this.warnings;
+    const accounts = {
+      places,
+      use,
+      get warnings() {
+        return now();
+      },
+    };
+    this.world = { app, net: this.net, r, accounts, signed: [] };
     vi.stubGlobal('fetch', (to: string | URL, how?: RequestInit) =>
       String(to) === SERVICE_NODE ? this.net.node(String(how?.body)) : realFetch(to, how),
     );
@@ -209,7 +224,8 @@ class Story {
       seenIn.steps += 1;
       await this.net.remember();
       const [what, work] = this.pick(await this.can());
-      this.say(`${step}. ${what}`);
+      const { block, now } = await this.net.head();
+      this.say(`${step}. ${what} [block ${block}, ${now}]`);
       count(what);
       await work();
       await this.judge();
@@ -621,7 +637,10 @@ class Story {
   }
   private async tick(): Promise<void> {
     const before = [...this.store.rows];
-    await this.warnings.tick();
+    // Our service starts anew now and then, and for a moment two of it run.
+    const old = this.warnings;
+    if (this.r.maybe(0.2)) this.warnings = this.watcher();
+    await Promise.all([this.warnings.tick(), ...(this.warnings !== old && this.r.maybe(0.5) ? [old.tick()] : [])]);
     for (const one of before)
       if (!this.store.rows.some((row) => row.userId === one.userId && row.account === one.account)) {
         const state = await this.net.state(one.account, (await this.net.head()).block - 3n);
@@ -661,7 +680,10 @@ class Story {
   private whose(): void {
     for (const fact of this.net.facts) {
       const presses = this.presses.filter(({ hashes }) => hashes.has(fact.hash));
-      expect(presses.length, `nobody confirmed ${fact.name}`).toBeGreaterThan(0);
+      expect(
+        presses.length,
+        `nobody confirmed ${fact.name} of ${this.who(fact.from)} in block ${fact.block}: ${fact.args.join()} ${fact.hash}`,
+      ).toBeGreaterThan(0);
       for (const press of presses)
         expect(fits(press, fact, this.at.coin), `${press.by.name} confirmed ${press.order.do}, and ${fact.name} went out`).toBe(true);
       if (fact.ok && this.net.turned === 0)
@@ -841,7 +863,10 @@ class Story {
         if (isIn(before, [...row.keys, ...this.walletsOf(row)]))
           expect(
             this.heard.some((one) => one.userId === row.userId && one.warningKey.includes(told.key)),
-            `${this.who(this.walletsOf(row)[0] ?? null)} never heard of ${told.name} in block ${fact.block}, followed since ${since} and told up to ${row.seenBlock}`,
+            `${this.who(this.walletsOf(row)[0] ?? null)} never heard of ${told.name} in block ${fact.block}, followed since ${since} and told up to ${row.seenBlock}. Heard: ${this.heard
+              .filter((one) => one.userId === row.userId)
+              .map((one) => `${one.warning} ${one.warningKey.split(':')[3]}`)
+              .join()}`,
           ).toBe(true);
       }
     }
@@ -952,6 +977,10 @@ describe.skipIf(!reachable)('random stories of protected money', () => {
   afterEach(async () => {
     await tester().setAutomine(true);
     await tester().revert({ id: each });
+    // The chain forgets its blocks and not what still waits, and that isn't the next story's.
+    const { pending, queued } = await tester().getTxpoolContent();
+    for (const { hash } of [pending, queued].flatMap((all) => Object.values(all)).flatMap((one) => Object.values(one)))
+      await tester().dropTransaction({ hash });
   });
 
   // Catches: the faults that sit between two right things, such as a lost answer, a second press and a claim that came in the meantime.
