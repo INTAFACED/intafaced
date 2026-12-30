@@ -785,27 +785,34 @@ export class LiveRuns {
     return isTestVenue((await this.venue()).venue);
   }
 
-  async submit(principal: Principal, runIdRaw: unknown, actionKey: unknown, signature: VenueSignature): Promise<LiveRunView> {
+  /** `movesSeen`: of a run whose person was asked for just this much money, how many moves on its account that figure counts. */
+  async submit(
+    principal: Principal,
+    runIdRaw: unknown,
+    actionKey: unknown,
+    signature: VenueSignature,
+    movesSeen?: number,
+  ): Promise<LiveRunView> {
     const r = await this.run(principal.userId, runIdRaw);
     const key = typeof actionKey === 'string' ? actionKey.trim() : '';
-    if (key === liveFundKey(r.strategyId, r.runId)) return this.submitFunding(principal, { r, key, signature });
+    if (key === liveFundKey(r.strategyId, r.runId)) return this.submitFunding(principal, { r, key, signature, movesSeen });
     if (key !== liveApproveKey(r.strategyId, r.runId))
       fail('quant.live_request_invalid', `${JSON.stringify(key)} is not this run's agent permission`, 404);
     if (r.state !== 'signing')
       fail('quant.run_not_signing', `run ${r.runId} is ${r.state}; its agent permission is no longer asked for`, 409);
     await this.assertNotFrozen(r, "signing this run's agent permission");
-    await this.deps.door.submit(principal, key, signature, { liveRun: true });
+    await this.deps.door.submit(principal, key, signature, { liveRun: true, movesSeen });
     return this.advance(principal, (await this.deps.store.find(r.userId, r.runId))!);
   }
 
   private async submitFunding(
     principal: Principal,
-    { r, key, signature }: { r: LiveRunRecord; key: string; signature: VenueSignature },
+    { r, key, signature, movesSeen }: { r: LiveRunRecord; key: string; signature: VenueSignature; movesSeen: number | undefined },
   ): Promise<LiveRunView> {
     if (r.state !== 'signing') fail('quant.run_not_signing', `run ${r.runId} is ${r.state}; its funding move is no longer asked for`, 409);
     await this.assertNotFrozen(r, "signing this run's funding move");
     try {
-      await this.deps.door.submit(principal, key, signature, { liveRun: true });
+      await this.deps.door.submit(principal, key, signature, { liveRun: true, movesSeen });
     } catch (error) {
       if (!(error instanceof VenueRefusalError && error.refusal.code === 'venue_down')) throw error;
     }
@@ -1038,9 +1045,11 @@ export class LiveRuns {
         );
       throw error;
     }
-    const isOn = async () => states.includes((await this.run(r.userId, r.runId)).state);
+    const isOn = async () =>
+      states.includes((await this.run(r.userId, r.runId)).state) && (await this.haltOf(r.userId, r.strategyId)) === null;
     const decision = order.reduceOnly ? undefined : await this.deps.door.byItself.decide(r.userId, switchOf(r), isOn);
     if (decision !== null) return this.send(principal, r, order, { signature, decision });
+    await this.deps.door.withdrawUnsent(principal, order.actionKey);
     await this.deps.door.abandon(principal, order.actionKey);
     await this.deps.store.setOrderState(r.userId, r.runId, order.seq, 'refused');
     return fail('quant.run_not_running', `run ${r.runId} was stopped before this order left; nothing was sent`, 409);
@@ -1194,7 +1203,10 @@ export class LiveRuns {
     const r0 = await this.run(principal.userId, runIdRaw);
     const seq = seqOf(req.seq);
     if (await this.deps.signals?.store.terms(r0)) {
-      if (STOPPABLE.includes(r0.state)) await this.deps.signals?.stop(r0, 'user_stop', req.positions !== 'keep');
+      await this.endsStart(r0);
+      // Read once more: a start can have begun to trade in just that moment.
+      const now = await this.run(r0.userId, r0.runId);
+      if (STOPPABLE.includes(now.state)) await this.deps.signals?.stop(now, 'user_stop', req.positions !== 'keep');
       return this.view(await this.run(r0.userId, r0.runId), null, await this.isTest());
     }
     await turnAway(this.deps.door.byItself, r0);
@@ -1226,6 +1238,17 @@ export class LiveRuns {
     return runs.filter(({ state }) => state === 'signing' || STOPPABLE.includes(state)).map(({ runId }) => runId);
   }
 
+  /** One that waits for a signature trades nothing yet, so it just ends. */
+  private async endsStart({ userId, runId, state }: LiveRunRecord): Promise<void> {
+    if (state !== 'signing') return;
+    await this.deps.store.move(userId, runId, ['signing'], {
+      state: 'ended',
+      endReason: 'user_stop',
+      permission: 'revoked',
+      stoppedAt: this.deps.now(),
+    });
+  }
+
   /** Every run of this person as it stands. `closes`: stop them all first, and close what they hold. Null: change nothing. */
   async all(principal: Principal, stops: { readonly closes: boolean } | null, only?: string): Promise<readonly RunNow[]> {
     const runs = await this.deps.store.listForUser(principal.userId);
@@ -1242,19 +1265,13 @@ export class LiveRuns {
   }
 
   private async oneOfAll(principal: Principal, r: LiveRunRecord, stops: { readonly closes: boolean } | null): Promise<RunNow> {
-    const { signals, store } = this.deps;
+    const { signals } = this.deps;
     const { userId, runId } = r;
     let isCertain = true;
     let now = r;
     const isSignals = signals !== null && signals !== undefined && (await signals.store.terms(r)) !== null;
     try {
-      if (stops && r.state === 'signing')
-        await store.move(userId, runId, ['signing'], {
-          state: 'ended',
-          endReason: 'user_stop',
-          permission: 'revoked',
-          stoppedAt: this.deps.now(),
-        });
+      if (stops) await this.endsStart(r);
       now = await this.run(userId, runId);
       if (stops && STOPPABLE.includes(now.state)) {
         // This writes one line and waits for nobody. A run that is sending right now looks at that line before anything leaves.
@@ -1684,12 +1701,20 @@ export class LiveRuns {
     const ticks = r.strategyState.ticks + 1;
     if (!(await this.deps.store.beat(r.userId, r.runId, this.deps.now(), { ticks }))) return;
     const orders = await this.deps.store.orders(r.userId, r.runId);
-    const next = r.plan.findIndex((_, i) => !orders.some((o) => o.block === i));
-    if (next < 0) return;
-    const b = r.plan[next]!;
+    const principal = ownerPrincipal(r.userId, tier);
+    // It was taken back before it was signed: the run was being stopped, and goes on after all. So nothing was done for that block yet.
+    const isOpen = async (block: number) => {
+      const tried = orders.filter((o) => o.block === block);
+      if (tried.some(({ state }) => state !== 'refused')) return false;
+      const answers = await Promise.all(tried.map(({ actionKey }) => this.deps.door.stored(principal, actionKey)));
+      return answers.every((a) => a?.lastOutcome?.definite && !a.lastOutcome.accepted && a.lastOutcome.refusal.code === 'never_sent');
+    };
+    let next = 0;
+    while (next < r.plan.length && !(await isOpen(next))) next += 1;
+    const b = r.plan[next];
+    if (!b) return;
     const venue = await this.venue();
     const price = await this.worstPrice(venue, b.symbol, b.side);
-    const principal = ownerPrincipal(r.userId, tier);
     try {
       const o = await this.place(
         principal,

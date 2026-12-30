@@ -229,6 +229,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const quantHalts = new StrategyHaltDesk({
     sql,
     approvals: { consume: (input) => tradeOpsApprovals.consume(input) },
+    byItself: userVenue?.byItself ?? null,
     now: () => new Date('2026-06-01T00:00:00.000Z'),
   });
   const liveRuns = userVenue
