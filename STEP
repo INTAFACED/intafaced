@@ -1,4 +1,7 @@
-await t.go('/lab'); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-const mine = page.getByRole('button', { name: /above 1000/ }).first();
-if (await mine.count()) { await mine.click(); await page.waitForTimeout(4000); print('RUN', (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900)); await t.snap('run-stopped'); }
+await t.go('/');
+await page.getByRole('button', { name: /Your account/ }).first().click();
+await page.waitForTimeout(5000);
+const s = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+print((s.match(/(What.s new|New|Notices|News|Your account).{0,1200}/g)??[s.slice(0,1500)]).join('\n').slice(0,2000));
+print('strategy mentions', (s.match(/[^|]*(strateg|your own limit|above 1000|stopped)[^|]*/gi)??[]).join(' ## '));
+await t.snap('account-notices');
