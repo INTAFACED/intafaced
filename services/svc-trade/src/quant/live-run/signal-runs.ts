@@ -18,6 +18,7 @@ import { inForce, reachedOn } from '../../venue/daily-loss-limit.js';
 import type { DailyLossLimitStore } from '../../venue/daily-loss-limit-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from '../../venue/user-venue-door.js';
 import { venueBoundPrice } from '../../venue/venue-price.js';
+import type { AskLab } from './lab-wants.js';
 import { lossAtStop, openingRefusal, type LimitRefusal } from './run-limits.js';
 import type { NewOrder, PersonKey, RunSignal, SignalOrder, SignalStore, SignalTerms } from './signal-store.js';
 import type { LiveRunEndReason, LiveRunRecord, LiveRunStore } from './store.js';
@@ -39,6 +40,10 @@ const PRICE_LASTS_MS = 15_000;
 const [FIRST_PAUSE_MS, LONGEST_PAUSE_MS] = [1_000, 60_000];
 /** How often the whole of a person is looked at while no order asks for it. */
 const PERSON_EVERY_MS = 30_000;
+/** Between two questions about the same candle. */
+const ASK_AGAIN_MS = 3_000;
+/** The lab knows this many candles back, and what was held before those changes nothing any more. */
+const CANDLES_KNOWN = 5_000;
 const READS = 3;
 const TEN_THOUSAND = parseAmount('10000');
 const HUNDRED = parseAmount('100');
@@ -62,6 +67,8 @@ export interface SignalRunsDeps {
   readonly closeSlippageBps: number | null;
   /** The largest order any strategy may send here, whatever its person allows. Null: the owner published none, and nothing starts. */
   readonly largestOrder: Amount | null;
+  /** Asks what a tested strategy wants after a closed candle. Null or left out: there is no lab, and such a run opens nothing. */
+  readonly asks?: AskLab | null;
   readonly now: () => Date;
   readonly days?: DayCounter;
 }
@@ -82,8 +89,9 @@ export const ENDED_BECAUSE: Record<LiveRunEndReason, string> = {
   liquidated: 'You closed it.',
   attempts_exhausted: 'It was restarted too often.',
   account_frozen: 'You froze your account.',
-  daily_loss: 'It reached the loss you allowed for one day.',
-  total_loss: 'It reached the loss you allowed in total.',
+  // Also said when one more trade would fit into the limit, but not into what is left of it.
+  daily_loss: 'What you let it lose in one day is used up, or its next trade could have lost more than is left of it.',
+  total_loss: 'What you let it lose in total is used up, or its next trade could have lost more than is left of it.',
   unprotected: 'Its position stood without a stop, so it was closed.',
   strategy_failed: 'The strategy stopped answering.',
   service_away: 'It could not be run for a day, or its account is gone.',
@@ -122,6 +130,9 @@ export class SignalRuns {
   private readonly bare = new Set<string>();
   private readonly personSeen = new Map<string, number>();
   private readonly trouble = new Map<string, string>();
+  /** When each run asked last, and whether its answer is still on its way. */
+  private readonly asked = new Map<string, { readonly at: number; isOpen: boolean }>();
+  private readonly unanswered = new Set<string>();
 
   constructor(private readonly deps: SignalRunsDeps) {
     this.days = deps.days ?? new DayCounter();
@@ -154,7 +165,11 @@ export class SignalRuns {
         (error: unknown) => ({ ends: null, error }),
       );
       if (watched.ends) return void (await this.stop(r, watched.ends, true));
-      if (isSettled) await this.follow(r, terms, { venue, open, hands });
+      if (isSettled) {
+        // Before anything of this look trades, so that the answer is about what was held when the candle closed.
+        await this.ask(r, terms, open);
+        await this.follow(r, terms, { venue, open, hands });
+      }
       if (watched.error !== null) throw watched.error;
       this.trouble.delete(r.runId);
     } catch (error) {
@@ -297,6 +312,50 @@ export class SignalRuns {
   private async accountsOfRuns({ userId, venueId, owner }: PersonKey): Promise<ReadonlySet<string>> {
     const all = await this.deps.runs.listForUser(userId);
     return new Set(all.filter((one) => one.venueId === venueId && one.owner === owner).map((one) => one.subAccount));
+  }
+
+  // What the strategy wants
+
+  /**
+   * Asks the lab once about the candle that closed last. The answer isn't waited for: a slow one would hold up the limits of every other run.
+   * While an earlier word isn't carried out yet nothing new is asked, or an exit could be forgotten over the next candle.
+   */
+  private async ask(r: LiveRunRecord, terms: SignalTerms, open: readonly UserVenuePosition[]): Promise<void> {
+    const { asks } = this.deps;
+    if (!asks || terms.source !== 'strategy' || r.startedAt === null) return;
+    const now = this.deps.now().getTime();
+    const last = this.asked.get(r.runId);
+    if (last && (last.isOpen || now - last.at < ASK_AGAIN_MS)) return;
+    const closeOf = (ms: number) => new Date(Math.floor(ms / terms.intervalMs) * terms.intervalMs);
+    const [until, since] = [closeOf(now), closeOf(r.startedAt.getTime())];
+    if (until <= since) return;
+    const heard = await this.store.latestSignal(r);
+    if (heard && (heard.candle >= until || heard.actedAt === null)) return;
+    const strategy = await this.store.strategy(r);
+    if (strategy === null) return;
+    const from = new Date(Math.max(since.getTime(), until.getTime() - CANDLES_KNOWN * terms.intervalMs));
+    const before = await this.store.heldBefore(r, { until, from });
+    const position = open.find((one) => one.symbol === terms.symbol);
+    const held = position ? { side: position.side, price: position.entryPrice } : null;
+    const question = { at: now, isOpen: true };
+    this.asked.set(r.runId, question);
+    void asks({ strategy, until, since, held, before })
+      .then(async (target) => {
+        await this.store.putSignal(r, { candle: until, target, held: held?.side ?? 'flat' }, this.deps.now());
+        this.unanswered.delete(r.runId);
+      })
+      .catch((error: unknown) => this.noAnswer(r, error))
+      .finally(() => {
+        question.isOpen = false;
+      });
+  }
+
+  /** Told once, until it answers again. */
+  private async noAnswer(r: LiveRunRecord, error: unknown): Promise<void> {
+    const why = messageOf(error);
+    if (this.unanswered.has(r.runId)) return;
+    this.unanswered.add(r.runId);
+    await this.log(r, 'waits', `It opens nothing right now: ${why}. A position keeps its stop at the exchange.`).catch(messageOf);
   }
 
   // What a signal asks for

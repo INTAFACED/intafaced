@@ -1,11 +1,11 @@
 import { fieldOf, hexOf, person, type SignedIn, type SignedInOf } from '@intafaced/feature-kit';
 import * as calls from '@intafaced/onchain-desk-contract';
-import { REFUSAL_HTTP_STATUS, type ProcedureRecord } from '@intafaced/onchain-desk-contract';
+import { NETWORK, REFUSAL_HTTP_STATUS, type ProcedureRecord } from '@intafaced/onchain-desk-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import type { App } from '../app.js';
 import { readCursor } from '../chain/scanner.js';
-import { CHAIN, COW, TOKENS } from '../chain/network.js';
+import { CHAIN, TOKENS } from '../chain/network.js';
 import { quote } from '../domain/market.js';
 import { cancellation, cancelOrder, draftOrder, readOrder, submitOrder } from '../domain/orders.js';
 import { outcomeOf } from '../domain/outcomes.js';
@@ -94,12 +94,8 @@ export function registerApi(
       fee: settings.fee,
       tokens: [...TOKENS],
       contracts: {
-        settlement: COW.settlement.address,
-        vaultRelayer: COW.vaultRelayer.address,
-        composable: COW.composable.address,
-        poller: COW.poller.address,
-        accounts: COW.accounts.address,
-        stopOrder: COW.stopOrder.address,
+        ...NETWORK.cow,
+        stopOrder: settings.stops ? NETWORK.ours.stopOrder : null,
         repeatOrder: settings.repeat?.address ?? null,
       },
       limits: {

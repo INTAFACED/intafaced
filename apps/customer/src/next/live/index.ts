@@ -40,7 +40,7 @@ import { standingOf } from './copy/standing';
 import { forVisitors } from './copy/visitor';
 import { whileLooking } from './copy/while-looking';
 import { lazyDeals } from './deal/lazy';
-import { accountScope, keeper } from './kept';
+import { accountScope, keeper, noticeScope } from './kept';
 import { createLists, readLists } from './lists';
 import { createSaid } from './lines/said';
 import { createSafeMoneyPart, createSafeMoneyRemote, readSafeMoney } from './lines/safe';
@@ -959,6 +959,7 @@ const plug: Plug = {
   holds: orders.holds,
   told: orders.told,
   became: orders.became,
+  noticeScope: noticeScope(riskScope),
   watchlist,
   bills,
   kept,
@@ -991,7 +992,7 @@ const plug: Plug = {
       return createLab({
         api: () => api.read(),
         userId,
-        read,
+        read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         answered,
         again: reloadVenueReads,
       });

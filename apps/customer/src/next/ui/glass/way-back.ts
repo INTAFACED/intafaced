@@ -14,11 +14,11 @@ export interface Stand {
   room: Room;
   trail: readonly Page[];
 }
-const REVIEW: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell']);
+const REVIEW: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell', 'surepay']);
 /** A review, an answer or a slip is never opened again by a reload or a link: what was looked at then is no longer so. A trade that came as a link opens itself. */
-const ONCE: ReadonlySet<string> = new Set([...REVIEW, 'done', 'sold', 'told', 'lost', 'taken']);
+const ONCE: ReadonlySet<string> = new Set([...REVIEW, 'done', 'sold', 'told', 'lost', 'taken', 'collect']);
 /** What says how something ended. */
-const ENDED: ReadonlySet<string> = new Set(['done', 'sold', 'told', 'lost']);
+const ENDED: ReadonlySet<string> = new Set(['done', 'sold', 'told', 'lost', 'paid']);
 /** The comparison the coin at the start of this way was chosen from. None once something was sent on the way: that is over. */
 export function comparedIn(trail: readonly Page[]): Compared | null {
   const first = trail[0];
@@ -30,7 +30,7 @@ export function overWhat(page: Page, trail: readonly Page[]): Page {
   const cut = trail.findIndex((p) => ONCE.has(p.k));
   return { ...page, asked: { ...page.asked, before: cut < 0 ? trail : trail.slice(0, cut) } };
 }
-const ROOMS: ReadonlySet<string> = new Set(['markets', 'money', 'activity', 'account', 'replay']);
+const ROOMS: ReadonlySet<string> = new Set(['markets', 'money', 'activity', 'account', 'replay', 'lab']);
 /** Where a stand is, for the address: the trade or the coin that lies open, or else the room. */
 export function visitOf(s: Stand): Visit {
   const p = s.trail.findLast((x) => x.k === 'coin' || dealOfPage(x)),

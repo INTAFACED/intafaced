@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { sleep } from '@intafaced/contracts/sleep';
 import { fieldOf } from '@intafaced/feature-kit';
+import { NETWORK } from '@intafaced/onchain-desk-contract';
 import { isAddress, nonceManager, parseEther, parseUnits, type Address, type Hex } from 'viem';
 import { CHAIN } from '../../src/chain/network.js';
 import { FakeCow, type KeptBook } from '../support/fake-cow.js';
@@ -51,11 +52,14 @@ const [USDC_GIVEN, WETH_GIVEN, ETH_GIVEN] = [
   parseEther(GIVES[2].amount),
 ];
 
+const OURS = Object.values(NETWORK.ours).join(' ');
+
 interface Kept {
   /** When this network first began, in milliseconds. The service's tables carry it in their name. */
   readonly epoch: string;
   readonly market: Address;
-  readonly repeatOrder: Address;
+  /** Where our contracts stand. With another version of them it begins anew. */
+  readonly ours: string;
   readonly block: number;
   readonly state: Hex;
   readonly book: KeptBook;
@@ -65,7 +69,6 @@ interface Kept {
 const isKept = (x: Partial<Kept> | null): x is Kept =>
   typeof x?.epoch === 'string' &&
   typeof x.market === 'string' &&
-  typeof x.repeatOrder === 'string' &&
   typeof x.block === 'number' &&
   typeof x.state === 'string' &&
   Array.isArray(x.book?.orders) &&
@@ -91,6 +94,7 @@ async function putBack(): Promise<Kept | null> {
   try {
     const kept = JSON.parse(readFileSync(file, 'utf8')) as Partial<Kept> | null;
     if (!isKept(kept)) throw new Error('it is not whole');
+    if (kept.ours !== OURS) throw new Error('our contracts have changed since');
     await ask(anvil.client, 'anvil_loadState', [kept.state]);
     const at = await height();
     if (at !== kept.block) throw new Error(`it stands at block ${at}, and block ${kept.block} was kept`);
@@ -105,10 +109,10 @@ async function putBack(): Promise<Kept | null> {
   }
 }
 const before = await putBack();
-const { epoch, market, repeatOrder } = before ?? { epoch: String(Date.now()), ...(await furnish(anvil.client)) };
+const { epoch, market } = before ?? { epoch: String(Date.now()), market: await furnish(anvil.client) };
 /** Whoever fills wallets and writes prices sends several at once, so their transactions are numbered here and stand in one block. */
 const many = chainClient(anvil.url, { ...localAccount(ADMIN), nonceManager });
-const chain = new LocalChain(anvil.url, many, market, repeatOrder, anvil.stop);
+const chain = new LocalChain(anvil.url, many, market, anvil.stop);
 const prices = new LivePrices(url === '' ? { fixed } : { url });
 const cow = new FakeCow(chain, prices.out);
 if (before !== null) cow.putBack(before.book);
@@ -121,7 +125,7 @@ await anvil.client.setAutomine(false);
 /** Beside the last one and then in its place: a crash meanwhile leaves the last one whole. */
 async function keep(): Promise<void> {
   const state = await ask<Hex>(anvil.client, 'anvil_dumpState');
-  const all = { epoch, market, repeatOrder, block: await height(), state, book: cow.kept(), given: [...given] } satisfies Kept;
+  const all = { epoch, market, ours: OURS, block: await height(), state, book: cow.kept(), given: [...given] } satisfies Kept;
   writeFileSync(`${file}.next`, JSON.stringify(all), { mode: 0o600 });
   renameSync(`${file}.next`, file);
 }
@@ -210,7 +214,7 @@ const FIRST_PRICE_MS = 60_000;
 for (const since = Date.now(); prices.middle() === null && Date.now() - since < FIRST_PRICE_MS;) await sleep(EVERY_MS);
 await feeds.look().catch((err: unknown) => process.stderr.write(`the first price could not be written: ${String(err).slice(0, 200)}\n`));
 await cow.start(bookPort, SOLVE_MS);
-process.stdout.write(`READY ${JSON.stringify({ epoch, ONCHAIN_DESK_REPEAT_ORDER: repeatOrder })}\n`);
+process.stdout.write(`READY ${JSON.stringify({ epoch })}\n`);
 
 while (!stopping) {
   await sleep(EVERY_MS);

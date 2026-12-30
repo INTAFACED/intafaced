@@ -9,7 +9,7 @@ import type { Draft, Hold, Known, Live, Market, Order, OrderRecord, Outcome, Plu
 import { still } from '../../base/known';
 import { cell } from '../../live/cell';
 import { SEEN } from '../columns/meant';
-import { isHeard } from '../columns/left';
+import { leftFor } from '../columns/left';
 import { Engine, Shell } from './core';
 import { Edit, Review } from './Review';
 
@@ -57,6 +57,7 @@ const holds = (value: readonly Hold[]) => {
   for (const tell of watching) tell();
 };
 const plug = partial<Plug>({
+  noticeScope: live('late'),
   mode: 'test',
   // A slow exchange makes what the page knows old, and the engine reads it again for each review and before each send.
   account: live({}, 'old') as never,
@@ -473,10 +474,10 @@ test('what became of an order counts as read once its own window has said it', a
   await pass(1_000);
   await press();
   await pass(2_000);
-  expect(isHeard(told)).toBe(false);
+  expect(leftFor(plug).isHeard(told)).toBe(false);
   await act(async () => became.set({ is: 'known', value: [told], at: 1 }));
   expect(said()).toContain(told.words);
-  expect(isHeard(told)).toBe(true);
+  expect(leftFor(plug).isHeard(told)).toBe(true);
 });
 
 // Catches: a stop moved further away without a word, because the page's own look at the old one was seconds old.

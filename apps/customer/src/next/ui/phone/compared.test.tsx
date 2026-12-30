@@ -7,6 +7,7 @@ import { cell } from '../../live/cell.ts';
 import { NOT_YET } from '../../base/known.ts';
 import type { Known, Market, Plug } from '../../plug.ts';
 import type { Asset, Figures, MarketsPart } from '../../plug/markets.ts';
+import { Coin } from '../app/coin.tsx';
 import type { Page } from '../columns/trail.ts';
 import { backTo, useCompared, type Again } from './compared.ts';
 import { findsHere } from './dock.tsx';
@@ -259,4 +260,67 @@ it('closes the two again when the coin is caught and put back, and opens them th
   }
   expect(seen).toEqual([undefined, WORDS, undefined, WORDS]);
   await act(async () => own.unmount());
+});
+
+/** A browser that fetches a picture again for every element of the page: each has its picture only after its own `load`. One that is held apart has it. */
+const fetchesAgain = () => {
+  const loaded = new WeakSet<EventTarget>(),
+    has = (img: HTMLImageElement) => !img.isConnected || loaded.has(img),
+    drew: string[] = [];
+  vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function (this: HTMLImageElement) {
+    return has(this);
+  });
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockImplementation(function (this: HTMLImageElement) {
+    return has(this) ? 32 : 0;
+  });
+  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(32);
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage: (of: HTMLImageElement) => void drew.push(of.getAttribute('src')!),
+  } as never);
+  const arrives = (img: HTMLImageElement) => {
+    loaded.add(img);
+    return act(async () => void img.dispatchEvent(new Event('load')));
+  };
+  return { drew, arrives };
+};
+
+// Catches: a loaded logo turning into a letter on the way back, while the browser fetches it once more (#20291); only a browser that lets go of the file shows it.
+it('keeps the logo that had come when the two come back, also while the browser fetches it again', async () => {
+  const { drew, arrives } = fetchesAgain(),
+    other = () => box.querySelector<HTMLElement>('[data-other]')!,
+    letter = () => other().querySelector('.letters')?.textContent ?? null;
+  expect(letter()).toBe('B');
+  await arrives(other().querySelector('img')!);
+  expect(letter()).toBeNull();
+  await press('Open Bitcoin');
+  await close();
+  await comesBack('Open Bitcoin');
+  expect(letter()).toBeNull();
+  expect(drew).toEqual(['/coins/btc.svg']);
+  await arrives(other().querySelector('img')!);
+  expect(other().querySelector('canvas')).toBeNull();
+  expect(other().querySelector('img')!.style.opacity).toBe('');
+});
+
+// Catches: the coin before standing under the name of the next one (#20291), and nothing at all where a picture doesn't come.
+it('never shows the coin before under another name, and a letter where no picture comes', async () => {
+  const { drew, arrives } = fetchesAgain(),
+    at = document.body.appendChild(document.createElement('div')),
+    own = createRoot(at),
+    shows = (symbol: string) => act(async () => own.render(<Coin symbol={symbol} />)),
+    img = () => at.querySelector('img')!;
+  await shows('SOL');
+  await arrives(img());
+  expect(at.textContent).toBe('');
+  const before = img();
+  await shows('DOGE');
+  expect(img()).not.toBe(before);
+  expect([img().getAttribute('src'), img().style.opacity, at.textContent]).toEqual(['/coins/doge.svg', '0', 'D']);
+  await act(async () => void img().dispatchEvent(new Event('error')));
+  expect(at.textContent).toBe('D');
+  // And back: the first one's own picture, not the letter.
+  await shows('SOL');
+  expect([at.textContent, drew]).toEqual(['', ['/coins/sol.svg']]);
+  await act(async () => own.unmount());
+  at.remove();
 });

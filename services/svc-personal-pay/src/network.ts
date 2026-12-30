@@ -1,4 +1,5 @@
 import {
+  LONGEST_LINK,
   DEPLOYER,
   LINK_VAULT_ABI,
   linkId,
@@ -46,8 +47,6 @@ const DOMAIN_TYPES = [
   { name: 'chainId', type: 'uint256' },
   { name: 'verifyingContract', type: 'address' },
 ];
-/** The longest a link may stay open. With the token it fixes the one address our contract can have. */
-export const LONGEST_LINK = 31n * 86_400n;
 
 export interface Terms {
   readonly from: Address;
@@ -155,6 +154,12 @@ export class Network {
       this.client.getBlock({ blockTag: 'finalized' }),
     ]);
     return { block: newest.number, time: newest.timestamp, finalBlock: final.number, finalTime: final.timestamp };
+  }
+  /** What a wallet has, and at which block. */
+  async purse(of: Address): Promise<{ readonly has: bigint; readonly block: bigint }> {
+    const block = await this.client.getBlockNumber({ cacheTime: 0 });
+    const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of], blockNumber: block } as const;
+    return { has: await this.client.readContract(asked), block };
   }
   balance(of: Address): Promise<bigint> {
     return this.client.readContract({ address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of] });

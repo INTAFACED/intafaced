@@ -221,7 +221,7 @@ export const PAYMENT_DECLINE = defineProcedure({
   path: '/v1/payments/:id/decline',
   params: byId,
   access,
-  refusals: { ...CALL, ...NOT_FOUND, 'personal_pay.signed_already': 'CONFLICT' },
+  refusals: { ...CALL, ...NOT_FOUND, 'personal_pay.signed_already': 'CONFLICT', 'personal_pay.over': 'CONFLICT' },
   /** `forGood`: whoever asked can't ask this person again. */
   input: z.object({ forGood: z.boolean() }).strict(),
   output: paymentSchema,
@@ -238,7 +238,7 @@ export const PAYMENT_WITHDRAW = defineProcedure({
   path: '/v1/payments/:id/withdraw',
   params: byId,
   access,
-  refusals: { ...CALL, ...NOT_FOUND, 'personal_pay.signed_already': 'CONFLICT' },
+  refusals: { ...CALL, ...NOT_FOUND, 'personal_pay.signed_already': 'CONFLICT', 'personal_pay.over': 'CONFLICT' },
   output: paymentSchema,
 });
 /** At most three times, a day apart, and never after a no. */

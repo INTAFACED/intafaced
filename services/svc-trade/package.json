@@ -33,6 +33,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@intafaced/onchain-desk-contract": "workspace:*",
+    "@intafaced/personal-pay-contract": "workspace:*",
     "@intafaced/venue-hyperliquid": "workspace:*",
     "@intafaced/venue-practice": "workspace:*",
     "@intafaced/venue-sim": "workspace:*",

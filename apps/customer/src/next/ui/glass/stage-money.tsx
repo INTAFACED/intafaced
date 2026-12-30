@@ -5,11 +5,13 @@ import { useOn } from '../columns/kept.ts';
 import { nowhere } from '../columns/later.tsx';
 import { useMove } from '../columns/state.tsx';
 import type { Page } from '../columns/trail.ts';
+import { GlassCollect, GlassPaid, GlassSurePay } from '../pay/glass.tsx';
 import { Form, MoveCard, Review, Waits, useTill } from './money-form.tsx';
 import './money.css';
 
-const FILLS: ReadonlySet<string> = new Set(['shift', 'send', 'people', 'add']);
-export const isMoney = (p: Page): boolean => FILLS.has(p.k) || p.k === 'suremoney' || p.k === 'move';
+const FILLS: ReadonlySet<string> = new Set(['shift', 'send', 'people', 'add', 'pay']),
+  ENDS: ReadonlySet<string> = new Set(['suremoney', 'move', 'surepay', 'paid', 'collect']);
+export const isMoney = (p: Page): boolean => FILLS.has(p.k) || ENDS.has(p.k);
 const HOME: Col = { lane: 'home', at: 0, pick: null, span: 1, rows: 26, next: null, from: null };
 /** The form stays mounted under its review, so that Escape finds everything that was typed. After the review the move takes the place of both, so nobody goes back to a review that was sent. */
 export function MoneyIn({ trail }: { trail: readonly Page[] }): JSX.Element {
@@ -41,6 +43,18 @@ export function MoneyIn({ trail }: { trail: readonly Page[] }): JSX.Element {
       ) : last.k === 'move' ? (
         <ColIs.Provider value={after}>
           <MoveIn id={last.id} />
+        </ColIs.Provider>
+      ) : last.k === 'surepay' ? (
+        <ColIs.Provider value={after}>
+          <GlassSurePay key={JSON.stringify(last.draft)} draft={last.draft} />
+        </ColIs.Provider>
+      ) : last.k === 'paid' ? (
+        <ColIs.Provider value={after}>
+          <GlassPaid key={last.id} id={last.id} />
+        </ColIs.Provider>
+      ) : last.k === 'collect' ? (
+        <ColIs.Provider value={after}>
+          <GlassCollect />
         </ColIs.Provider>
       ) : null}
     </div>

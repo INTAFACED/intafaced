@@ -37,7 +37,8 @@ const reader = (bars: readonly Candle[]) => {
     asked,
     lost: new Set<number>(),
     market: async () => ({ network: 'pretend' as const, time: it.time, sizeDecimals: 5, bid: null, ask: null }),
-    candles: async (_coin: string, _interval: string, { from, to }: { from: number; to: number }) => {
+    candles: async (_coin: string, _interval: string, { from, to, now }: { from: number; to: number; now?: true }) => {
+      if (!now) throw new Error('TEST: it stands in the line of those who only read');
       const found = rows.filter(([t]) => t >= from && t < to && t + SPAN <= it.time && !it.lost.has(t));
       asked.push(found.length);
       return found;

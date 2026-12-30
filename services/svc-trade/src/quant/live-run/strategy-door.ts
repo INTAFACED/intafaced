@@ -131,7 +131,11 @@ export class StrategyDoor {
       return refuse('quant.signal_runs_off', 'strategies that trade by themselves are switched off here; nothing was stored', 409);
     const runId = input.runId.toLowerCase();
     let run = await this.deps.runs.find(principal.userId, runId);
-    if (!run) await this.mayTakeOver(input, forwarded);
+    const { source } = input;
+    // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
+    const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
+    const strategy = !run || lacksIt ? await this.mayTakeOver(input, forwarded) : null;
+    if (run && strategy !== null) await signals.store.keepStrategy(run, strategy);
     if (signed) {
       await this.sign(principal, runId, signed);
       run = await this.deps.runs.find(principal.userId, runId);
@@ -145,6 +149,7 @@ export class StrategyDoor {
     if ('sign' in place) return { run: null, sign: place.sign };
     const { subAccount } = place;
     const { asked, view } = await this.begin(principal, { ...input, runId, owner, subAccount }, { region, venue });
+    if (strategy !== null) await signals.store.keepStrategy({ userId: principal.userId, runId }, strategy);
     const waits = view.next && !view.next.signed ? view.next : null;
     if (waits) {
       const fee = await this.feeToAgree(principal, { venue, account: { ...main, subAccount }, runId, symbol: input.symbol });
@@ -160,13 +165,14 @@ export class StrategyDoor {
     };
   }
 
+  /** The strategy as it was tested. Null: signals come from outside, and no test of it was named. */
   private async mayTakeOver(
     { testId, source, named, symbol, intervalMs, stopPercent }: Omit<StartInput, 'signed'>,
     forwarded: Readonly<Record<string, string>>,
-  ) {
+  ): Promise<unknown> {
     if (testId === null) {
       if (source === 'strategy') refuse('quant.live_request_invalid', 'a strategy of ours starts from a finished test of it', 400);
-      return;
+      return null;
     }
     const stands: TestStands = this.deps.lab ? await this.deps.lab(testId, forwarded) : { is: 'unread' };
     if (stands.is !== 'may_run') {
@@ -191,6 +197,7 @@ export class StrategyDoor {
         `that test was made on ${tested.coin}, on candles of ${tested.intervalMs / 60_000} minutes, with a stop at ${tested.stopPercent}%. Test what you want to run first. Nothing was started`,
         409,
       );
+    return tested.strategy;
   }
 
   private async sign(principal: Principal, runId: string, { actionKey, signature }: Signed): Promise<void> {
@@ -512,20 +519,25 @@ export class StrategyDoor {
     return this.get(principal, id);
   }
 
-  async now(principal: Principal): Promise<z.input<typeof strategyRunsNowSchema>> {
-    return this.everythingOut(await this.deps.everything.now(principal));
+  async now(principal: Principal, forwarded: Readonly<Record<string, string>>): Promise<z.input<typeof strategyRunsNowSchema>> {
+    return this.everythingOut(await this.deps.everything.now(principal, forwarded));
   }
 
-  async stopEverything(principal: Principal, positions: 'close' | 'keep'): Promise<z.input<typeof strategyRunsNowSchema>> {
-    return this.everythingOut(await this.deps.everything.stop(principal, { closes: positions === 'close' }));
+  async stopEverything(
+    principal: Principal,
+    positions: 'close' | 'keep',
+    forwarded: Readonly<Record<string, string>>,
+  ): Promise<z.input<typeof strategyRunsNowSchema>> {
+    return this.everythingOut(await this.deps.everything.stop(principal, { closes: positions === 'close' }, forwarded));
   }
 
-  private everythingOut({ isOff, runs, others, unread }: EverythingNow): z.input<typeof strategyRunsNowSchema> {
+  private everythingOut({ isOff, tradesNothing, runs, others, unread, stillActs }: EverythingNow): z.input<typeof strategyRunsNowSchema> {
     const largest = this.deps.signals?.largestOrder ?? null;
     return {
       canStart: largest !== null,
       largestOrder: largest === null ? null : formatAmount(largest),
       isOff,
+      tradesNothing,
       runs: runs.map(({ runId, name, trades, isClosing, isCertain, open }) => ({
         runId,
         name,
@@ -536,6 +548,9 @@ export class StrategyDoor {
       })),
       others: others.map((one) => ({ ...one })),
       unread: [...unread],
+      stillActs: stillActs.map((one) =>
+        one.kind === 'payment' ? { ...one } : { ...one, orders: [...one.orders], ofOtherApps: [...one.ofOtherApps] },
+      ),
     };
   }
 

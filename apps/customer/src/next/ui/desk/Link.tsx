@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
-import type { Dec, Draft, Known, Live, Preview } from '../../plug';
+import type { Dec, Draft, Known, Live, Preview, Side } from '../../plug';
 import type { Held } from './parts';
 
 type Proposal = {
@@ -11,12 +11,40 @@ type Proposal = {
   /** One end of the price band of a ladder. */
   moveEnd: (end: 'from' | 'to', to: Dec) => void;
 };
+// A direction is useful for a comparison even while the ticket has no drawable or reviewable order.
+type Choice = { market: string; side: Side; leverage: Dec };
 function makeLink() {
   const events = new Set<() => void>();
+  const tickets = new Set<Choice>();
+  const changes = new Set<() => void>();
+  const changed = () => changes.forEach((tell) => tell());
   let plan: Proposal | null = null;
   const stops = new Map<string, (price: Dec) => void>();
   return {
     stops,
+    showTicket(choice: Choice) {
+      tickets.add(choice);
+      changed();
+      return () => {
+        tickets.delete(choice);
+        changed();
+      };
+    },
+    watchTickets(tell: () => void) {
+      changes.add(tell);
+      return () => {
+        changes.delete(tell);
+      };
+    },
+    ticket(market: string): Choice | 'several' | null {
+      let found: Choice | null = null;
+      for (const ticket of tickets) {
+        if (ticket.market !== market) continue;
+        if (found) return 'several';
+        found = ticket;
+      }
+      return found;
+    },
     read: () => plan,
     watch: (f: () => void) => {
       events.add(f);

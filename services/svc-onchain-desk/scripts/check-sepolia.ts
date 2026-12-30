@@ -20,7 +20,7 @@ const SELL = 10n ** 17n;
 const say = (text: string) => process.stdout.write(`${text}\n`);
 
 const chain = new Chain(NODE, 1_000);
-await chain.checkAtBoot(null);
+await chain.checkAtBoot([]);
 const { number, time } = await chain.latest();
 say(`Network       ${CHAIN.name} (${CHAIN.id}), block ${number}, ${new Date(Number(time) * 1000).toISOString()}`);
 say(`Contracts     all ${Object.keys(COW).length} of CoW's hold the code this service was checked with`);
@@ -51,4 +51,4 @@ if (quote.at === 'yes') {
   say(`Quote         none: ${quote.at === 'no' ? `${quote.reason}, ${quote.text}` : 'the order book did not answer'}`);
   process.exitCode = 1;
 }
-say('No order was placed and nothing was sent on the chain. Our own contract for repeated orders was not looked at.');
+say('No order was placed and nothing was sent on the chain. Our own two contracts were not looked at.');

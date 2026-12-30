@@ -99,7 +99,8 @@ export const deskSchema = z.object({
     composable: addressSchema,
     poller: addressSchema,
     accounts: addressSchema,
-    stopOrder: addressSchema,
+    /** Ours. Null where it doesn't stand yet: then no such order can be made. */
+    stopOrder: addressSchema.nullable(),
     repeatOrder: addressSchema.nullable(),
   }),
   limits: z.object({

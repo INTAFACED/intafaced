@@ -1,13 +1,19 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Principal } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
 import { formatAmount } from '@intafaced/ledger-client/money';
+import { EXAMPLES } from '@intafaced/onchain-desk-contract';
+import { emptyOverview, overview, repeats } from '@intafaced/personal-pay-contract/examples';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { CopiesSeen } from '../../venue/account-copy.js';
 import { practiceRunsRouter } from '../../venue/practice-runs.js';
 import { stillWorking } from '../../venue/still-working.js';
 import { EverythingOff, type Other } from './everything-off.js';
+import { asksStill, type AsksStill } from './still-acts.js';
 import { signalWorld, type SignalWorld } from './signal-runs.testkit.js';
+
+const AS_PERSON = { 'x-intafaced-principal': 'TEST who asks', 'x-intafaced-principal-sig': 'TEST signed by the front door' };
 
 describe('everything that trades for a person by itself, stopped at once', () => {
   let db: TestDatabase;
@@ -26,7 +32,13 @@ describe('everything that trades for a person by itself, stopped at once', () =>
   });
   afterAll(async () => db?.drop(), 30_000);
 
-  const off = (w: SignalWorld, others: readonly Other[] = []) => new EverythingOff({ runs: w.first.runs, others });
+  const off = (w: SignalWorld, others: readonly Other[] = [], still: readonly AsksStill[] = []) => {
+    const everything = new EverythingOff({ runs: w.first.runs, others, still });
+    return {
+      now: (who: Principal) => everything.now(who, AS_PERSON),
+      stop: (who: Principal, how: { readonly closes: boolean }) => everything.stop(who, how, AS_PERSON),
+    };
+  };
   const tick = async (w: SignalWorld, times = 3) => {
     for (let look = 0; look < times; look += 1) await w.first.runs.tick();
   };
@@ -166,6 +178,126 @@ describe('everything that trades for a person by itself, stopped at once', () =>
     expect(await off(w, alone).stop(w.person, { closes: true })).toMatchObject({ isOff: false, others: [], unread: ['assistant'] });
     isBusy = false;
     expect(await off(w, others).stop(w.person, { closes: true })).toMatchObject({ isOff: true, unread: [] });
+  });
+
+  // Catches: "everything is off" while the person's own wallet goes on buying, somebody is paid each week, or nobody could ask.
+  describe('what only the person can end', () => {
+    const { acting } = EXAMPLES;
+    const [toSign, active, stopping, stopped] = repeats;
+    if (!toSign || !active || !stopping || !stopped) throw new Error('the payments have lost their examples');
+    const pays = (...all: (typeof repeats)[number][]) => ({ ...emptyOverview, repeats: all });
+    const rooms = (wallets: unknown, payments: unknown) => {
+      const asked: unknown[] = [];
+      const answer = async (url: string | URL | Request, init?: RequestInit) => {
+        const isWallets = String(url) === 'http://wallets.test/v1/acting';
+        if (!isWallets && String(url) !== 'http://payments.test/v1/overview') throw new Error(`TEST: nothing at ${String(url)}`);
+        asked.push(init?.headers);
+        const said = isWallets ? wallets : payments;
+        if (said === 'silent') throw new Error('TEST: no answer');
+        return typeof said === 'number' ? new Response('{}', { status: said }) : Response.json(said);
+      };
+      return { asked, still: asksStill({ wallets: 'http://wallets.test/', payments: 'http://payments.test' }, answer) };
+    };
+    const wallet = acting.on.wallets[0];
+    const bought = { kind: 'wallet_orders', wallet: wallet?.wallet, orders: [wallet?.runs[0]?.id], ofOtherApps: [] };
+    const paid = (one: typeof active, isStopping: boolean) => ({
+      kind: 'payment',
+      id: one.id,
+      to: one.to.handle,
+      amount: one.amount,
+      every: one.every,
+      isStopping,
+    });
+    const known = { ...acting.offNow.wallets[0], known: true };
+
+    it.each([
+      { is: 'a wallet that buys each week', wallets: acting.on, payments: pays(), trades: true, still: [bought], unread: [] },
+      {
+        is: 'an order of another app in the wallet',
+        wallets: { isOff: false, wallets: [{ ...known, elsewhere: ['0xother'] }] },
+        payments: pays(),
+        trades: true,
+        still: [{ kind: 'wallet_orders', wallet: known.wallet, orders: [], ofOtherApps: ['0xother'] }],
+        unread: [],
+      },
+      {
+        is: 'a wallet that nobody could read',
+        wallets: acting.unknown,
+        payments: pays(),
+        trades: true,
+        still: [],
+        unread: ['wallet_orders'],
+      },
+      {
+        is: 'one wallet that buys beside one that nobody could read',
+        wallets: { isOff: false, wallets: [...acting.on.wallets, ...acting.unknown.wallets] },
+        payments: pays(),
+        trades: true,
+        still: [bought],
+        unread: ['wallet_orders'],
+      },
+      {
+        is: 'a wallet that is not off and does not say why',
+        wallets: { ...acting.offNow, isOff: false },
+        payments: pays(),
+        trades: true,
+        still: [],
+        unread: ['wallet_orders'],
+      },
+      { is: 'wallets that do not answer', wallets: 'silent', payments: pays(), trades: true, still: [], unread: ['wallet_orders'] },
+      { is: 'wallets that refuse', wallets: 401, payments: pays(), trades: true, still: [], unread: ['wallet_orders'] },
+      { is: 'wallets that answer something else', wallets: {}, payments: pays(), trades: true, still: [], unread: ['wallet_orders'] },
+      {
+        is: 'a payment each week',
+        wallets: acting.offNow,
+        payments: overview,
+        trades: false,
+        still: [paid(active, false), paid(stopping, true)],
+        unread: [],
+      },
+      { is: 'payments that do not answer', wallets: acting.offNow, payments: 503, trades: false, still: [], unread: ['payment'] },
+      {
+        is: 'a payment that nobody can see just now',
+        wallets: acting.offNow,
+        payments: pays({ ...active, state: 'unclear' }),
+        trades: false,
+        still: [],
+        unread: ['payment'],
+      },
+      {
+        is: 'so many payments that an older one may be missing',
+        wallets: acting.offNow,
+        payments: pays(...Array.from({ length: 50 }, () => stopped)),
+        trades: false,
+        still: [],
+        unread: ['payment'],
+      },
+    ])('is never "off" with $is', async ({ wallets, payments, trades, still, unread }) => {
+      const w = world();
+      const run = await w.start();
+      const { still: asks } = rooms(wallets, payments);
+      const seen = await off(w, [], asks).stop(w.person, { closes: true });
+      expect(seen).toMatchObject({ isOff: false, tradesNothing: !trades, runs: [{ runId: run.runId, trades: false }] });
+      expect(seen.stillActs).toEqual(still);
+      expect(seen.unread).toEqual(unread);
+      expect(await off(w, [], asks).now(w.person)).toEqual(seen);
+    });
+
+    it('is "off" once both say so, asked as the person themselves, and a stop that protects stays', async () => {
+      const w = world();
+      await w.start();
+      const { still, asked } = rooms(acting.offNow, pays(toSign, stopped));
+      expect(await off(w, [], still).now(w.person)).toMatchObject({ isOff: false, tradesNothing: false, stillActs: [], unread: [] });
+      expect(await off(w, [], still).stop(w.person, { closes: true })).toMatchObject({
+        isOff: true,
+        tradesNothing: true,
+        stillActs: [],
+        unread: [],
+      });
+      expect(asked).toEqual([AS_PERSON, AS_PERSON, AS_PERSON, AS_PERSON]);
+      // Where neither service runs, nothing was ever begun there.
+      expect(asksStill({ wallets: '', payments: ' ' })).toEqual([]);
+    });
   });
 
   // Catches: somebody else's strategy that is stopped, or shown.

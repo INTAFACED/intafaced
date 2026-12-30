@@ -94,7 +94,7 @@ export class Wants {
     interval: Interval,
     { from, to }: { readonly from: number; readonly to: number },
   ): Promise<readonly CandleRow[]> {
-    const { time, network } = await this.venue.market(coin);
+    const { time, network } = await this.venue.market(coin, { now: true });
     if (to > time) throw new Refusal('lab.input_invalid', `the candle that ends at ${iso(to)} is not over yet`);
     const key = `${network} ${coin} ${interval}`;
     const had = (await this.kept.get(key)?.catch(() => undefined)) ?? [];
@@ -125,7 +125,7 @@ export class Wants {
     const [first, last] = [settled[0], settled.at(-1)];
     const goesOn = first !== undefined && last !== undefined && first[0] <= from && last[0] + span >= to - VENUE_KEEPS * span;
     const start = goesOn ? last[0] + span : from;
-    const rows = await this.venue.candles(coin, interval, { from: start, to });
+    const rows = await this.venue.candles(coin, interval, { from: start, to, now: true });
     refuseHoles(rows, { from: start, to }, interval);
     return [...(goesOn ? settled : []), ...rows].slice(-2 * VENUE_KEEPS);
   }

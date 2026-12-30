@@ -127,8 +127,14 @@ export function unreadHere(plug: Plug, asset?: string): readonly Gap[] {
     : [{ id: 'gaps', where: null, words: 'Some balances couldn’t be read', asset: null, amount: null, since: Date.now() }];
 }
 
+/** Whether their own wallet can sell some of this coin itself. */
+export const walletSells = (plug: Plug, coin: string): boolean => {
+  const now = known(plug.fromWallet?.here.read()) ? known(plug.fromWallet?.now.read()) : null;
+  return !!now?.coins.includes(coin) && cmp(now.have[coin] ?? '0', '0') > 0;
+};
 /** Whether some of this coin can be sold from here: what lies in trading, and what lies in the wallet only where the engine sells from there. */
 export const sells = (plug: Plug, a: Pick<Asset, 'symbol' | 'own'>, all: readonly Holding[]): boolean =>
+  walletSells(plug, a.symbol) ||
   all.some(
     (h) => h.asset === a.symbol && cmp(h.amount, '0') > 0 && (h.where === 'trading' ? !!a.own : h.where === 'wallet' && !!plug.money?.sale),
   );

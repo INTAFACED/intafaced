@@ -96,6 +96,7 @@ export const errorEnvelopeSchema = z
     name: z.string().optional(),
     sent: z.literal(false).optional().catch(undefined),
     problems: z.array(textProblemSchema).max(200).optional().catch(undefined),
+    waitSeconds: z.number().int().nonnegative().optional().catch(undefined),
   })
   .passthrough();
 

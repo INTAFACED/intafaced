@@ -116,7 +116,11 @@ let root: Root | undefined,
 /** The scans as the panels of this page know them. */
 let known: readonly Scan[] = [];
 const Hold = (): null => ((bench = useBench()), (known = useScans().scans), null);
-const Search = ({ text }: { text: string }) => <Commands initial={text} {...useDeskReader()} />;
+// As on the desk, the reader belongs to the account and outlives the open window.
+function Search({ text }: { text: string | null }) {
+  const reader = useDeskReader();
+  return text !== null && <Commands initial={text} {...reader} />;
+}
 function Page({ plug }: { plug: Plug }): JSX.Element {
   const [market, turn] = useState('BTC-PERP'),
     [text, open] = useState<string | null>(null);
@@ -140,7 +144,7 @@ function Page({ plug }: { plug: Plug }): JSX.Element {
           <Hold />
           <DeskBar />
           <Desk />
-          {text !== null && <Search key={text} text={text} />}
+          <Search key={user} text={text} />
         </Bench>
       </Shell.Provider>
     </Engine.Provider>
@@ -325,4 +329,37 @@ it('keeps panel help separate from markets and adds only the requested panel', a
   expect(went).toEqual([]);
   expect(Object.keys(WHY).sort()).toEqual(Object.keys(KINDS).sort());
   for (const note of Object.values(WHY)) expect(note.trim()).not.toBe('');
+});
+
+// Catches: the selected row or input forces desk layout before the chart preview can be placed. A focus check after opening misses both calls.
+it('waits for the native window before focusing Search and scrolling its selected row', async () => {
+  save('ann', scan('1', 'Morning Breakouts', breakout), scan('2', 'Morning Volume'));
+  const early: string[] = [];
+  const focus = HTMLElement.prototype.focus;
+  const focusing = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options) {
+    if (this.closest('dialog:not([open])')) early.push('focus');
+    focus.call(this, options);
+  });
+  const scrolling = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (this: HTMLElement) {
+    if (this.closest('dialog:not([open])')) early.push('scroll');
+  });
+  try {
+    await asks('morning');
+    expect(early).toEqual([]);
+    expect(document.activeElement).toBe(field());
+    expect(rows().length).toBeGreaterThan(1);
+    scrolling.mockClear();
+    await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })));
+    expect(scrolling.mock.instances).toContain(document.querySelector('[role=option][aria-selected=true]'));
+    expect(document.activeElement).toBe(field());
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Close search"]')!.click());
+    expect(field()).toBeNull();
+    await asks('');
+    expect(document.activeElement).toBe(field());
+    expect([field().value, field().selectionStart, field().selectionEnd]).toEqual(['morning', 0, 7]);
+    expect(early).toEqual([]);
+  } finally {
+    focusing.mockRestore();
+    scrolling.mockRestore();
+  }
 });

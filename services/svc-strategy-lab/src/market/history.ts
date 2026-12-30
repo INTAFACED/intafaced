@@ -262,7 +262,12 @@ export class History {
       this.candles(market, { from: first, to: last }, { now, until }),
       // With the hour in which the last candle ends: what is held to the end pays it.
       this.fundingRates(market, { from: first, to: last + HOUR }, until),
-    ]);
+    ]).catch(async (error: unknown) => {
+      if (!(error instanceof Refusal) || error.code !== 'lab.collecting') throw error;
+      // What is on its way may be somebody else's shorter stretch. Whoever asks is told how long all of theirs takes.
+      const whole = await this.firstWait(look, { from: first, to: last + HOUR });
+      throw whole > (error.more.waitSeconds ?? 0) ? this.comeBackIn(coin, whole) : error;
+    });
     refuseHoles(rows, { from: first, to: last }, interval);
     return cuts.slice(0, -1).map((a, i) => {
       const b = need(cuts[i + 1]);
@@ -339,8 +344,12 @@ export class History {
   private comeBack(coin: string): Refusal {
     const left = this.hoursLeft.get(coin);
     // Behind live prices one question can wait for minutes, whatever the pace was. What has taken long already is said to take as long again.
-    const waitSeconds =
-      left === undefined ? undefined : Math.max(5, Math.ceil(Math.max(left.hours * this.msPerHour, Date.now() - left.since) / 1_000));
+    return this.comeBackIn(
+      coin,
+      left === undefined ? undefined : Math.max(5, Math.ceil(Math.max(left.hours * this.msPerHour, Date.now() - left.since) / 1_000)),
+    );
+  }
+  private comeBackIn(coin: string, waitSeconds: number | undefined): Refusal {
     return new Refusal(
       'lab.collecting',
       `the past prices of ${coin} are being fetched, and that happens only once. ${waitSeconds === undefined ? 'It takes a moment more' : `It takes ${inWords(waitSeconds)} more`}; ask again then`,

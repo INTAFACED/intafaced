@@ -18,6 +18,7 @@ import { chartValue } from '../../../shared/chart-value';
 import { dec, ratio, roundScaled, str, times } from '../../../data/decimal';
 import { utcDay } from '../../../shared/time';
 import { apart, numbersOf } from './numbers';
+import { failedAs } from './said';
 import type {
   LabDraft,
   LabElsewhere,
@@ -106,8 +107,12 @@ export const draftOf = (d: DraftReply, rates: LabRates | null, days: Days | null
   coin: d.strategy.coin,
   step: d.strategy.interval,
   says: d.readBack,
-  notes: d.notes.map(remark),
+  // What was filled in is asked for by itself, so the lab's own sentence about it isn't said a second time.
+  notes: d.notes.filter((one) => !(d.notNamed?.length && one.line === null && one.why.startsWith('You named no '))).map(remark),
+  assumed: (d.notNamed ?? []).map((one) => (one === 'interval' ? 'step' : 'part')),
+  part: 'percentOfMoney' in d.strategy.size ? d.strategy.size.percentOfMoney : null,
   rates,
+  money: START,
   from: days && at(days.from),
   until: days ? at(days.to) : Date.now(),
   cannot,
@@ -142,9 +147,10 @@ export function rowsOf({ tests }: TestsReply, strategies: readonly StrategyReply
         id: one.testId,
         kind: one.kind,
         nr: one.tryNumber,
+        name: now?.name ?? null,
         at: at(one.startedAt),
         state: one.state,
-        netPercent: one.netPercent,
+        netPercent: one.netPercent && fig(one.netPercent),
         trades: one.trades,
         verdict: one.verdict,
         apart: now && was && one.kind === 'try' ? apart(now, was) : [],
@@ -198,6 +204,7 @@ function resultOf(t: TestReply): LabResult | null {
       says: t.trust.says,
       checks: t.trust.checks,
       luckIn100: t.trust.luckIn100 ?? null,
+      realCosts: t.trust.realCosts !== false,
     },
     hurts: t.loss && {
       underMs: t.loss.seen.longestUnderMs,
@@ -213,14 +220,15 @@ function resultOf(t: TestReply): LabResult | null {
     list: t.trades.map(tradeOf),
   };
 }
+/** What a person wrote for it, every letter. */
+export const textOf = ({ from, text }: Pick<StrategyReply, 'from' | 'text'>): string | null =>
+  from === 'words' || from === 'pine' ? (text ?? null) : null;
 export const isPretend = (data: CandleSource): boolean => data.network === 'pretend';
 export function testOf(
   t: TestReply,
-  of: Pick<StrategyReply, 'strategy' | 'readBack'>,
+  of: Pick<StrategyReply, 'strategy' | 'readBack' | 'from' | 'text'>,
   coin: string,
   /** What the idea was when somebody first said it in these words. */ first: StrategyReply | null,
-  /** What they typed, while this page still knows it. */ typed: string | undefined,
-  failed: (code: string) => string | null,
 ): LabTest {
   const result = t.state === 'done' ? resultOf(t) : null;
   return {
@@ -231,7 +239,8 @@ export function testOf(
     coin,
     step: of.strategy.interval,
     name: of.strategy.name,
-    words: typed ?? (first?.from === 'words' && !first.strategy.name.endsWith('…') ? first.strategy.name : null),
+    // A changed number came as rules, which nobody typed: then it is the words it was changed from.
+    words: textOf(of) ?? (first && textOf(first)),
     says: of.readBack,
     numbers: numbersOf(of.strategy),
     apart: (first && apart(of.strategy, first.strategy)) || [],
@@ -246,12 +255,7 @@ export function testOf(
     },
     madeUp: isPretend(t.data),
     notAPromise: t.notAPromise,
-    state:
-      t.state === 'running'
-        ? { is: 'running' }
-        : result
-          ? { is: 'done', result }
-          : { is: 'failed', words: failed(t.failure?.code ?? '') ?? 'The test stopped before it had an answer. Try it again.' },
+    state: t.state === 'running' ? { is: 'running' } : result ? { is: 'done', result } : { is: 'failed', ...failedAs(t.failure?.code) },
   };
 }
 export const elsewhereOf = (m: MarketsReply): LabElsewhere => ({

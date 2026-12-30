@@ -231,6 +231,21 @@ it('whoever waits in line sees what is certain, and a wrong address its answer, 
   expect(exchange.asked.filter((one) => one.startsWith('account'))).toHaveLength(3);
 });
 
+// Catches: ten minutes of prices read for a machine about which nothing can be said anyway, with everybody else waiting behind it.
+it('what the trades alone settle is answered at once, before anything slow is read', async () => {
+  const { create, ready } = service();
+  exchange.hold('funding');
+  await create('anna', HOLDER);
+  const settled = await ready('boris', (await create('boris', MACHINE)).id);
+  expect(settled.answer).toEqual(EXAMPLES.machine.answer);
+  expect(settled.soFar).toEqual(EXAMPLES.machine.soFar);
+  exchange.letGo();
+  await ready('anna', (await create('anna', HOLDER)).id);
+  const asked = exchange.asked.length;
+  await ready('anna', (await create('anna', MACHINE)).id);
+  expect(exchange.asked.slice(asked)).toEqual([`account ${MACHINE}`]);
+});
+
 // Catches: a look that hangs for ever after a stop, and a trader read twice for it.
 it('goes on after a stop in the middle, with what it had read', async () => {
   const before = service();
