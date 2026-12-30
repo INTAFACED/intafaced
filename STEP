@@ -1,10 +1,2 @@
-await page.keyboard.press('Escape').catch(()=>{}); await page.waitForTimeout(1000);
-const boxes = async () => (await page.locator('section.panel.pulseBox').allInnerTexts()).map(x=>x.split('\n').slice(0,3).join(' ')).length;
-const n0 = await boxes();
-await page.getByRole('button',{name:'Add a box'}).click({timeout:5000}); await page.locator('[role=dialog],[role=menu]').getByText('Depth',{exact:true}).click({timeout:5000}); await page.waitForTimeout(1500);
-const n1 = await boxes(); await page.keyboard.press('Control+z'); await page.waitForTimeout(1500); const n2 = await boxes();
-print('trade/depth boxes before, after add, after Ctrl+Z:', n0, n1, n2);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('eth'); await page.waitForTimeout(2500);
-print('search:', (await page.locator('[role=listbox],[role=dialog]').allInnerTexts()).join(' ').replace(/\n+/g,' ').slice(0,200));
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-print(await t.close('BTC'));
+await page.keyboard.press('Escape').catch(()=>{});
+print(await t.out(500)); await page.waitForTimeout(2000);
