@@ -1,5 +1,7 @@
 const ph = await home('phone');
-await ph.page.getByRole('button',{name:/^Bitcoin \d/}).first().click({timeout:5000});
-await ph.draws(20);
-await ph.snap('phone-btc');
-print((await ph.page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-15));
+await ph.page.getByRole('button',{name:'Long',exact:true}).last().click({timeout:5000});
+await ph.draws(40);
+await ph.snap('phone-long-review');
+const dlg = ph.page.getByRole('dialog').last();
+print((await dlg.innerText({timeout:5000}).catch(()=>ph.page.locator('body').innerText())).slice(0,1500));
+print((await ph.page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-10));
