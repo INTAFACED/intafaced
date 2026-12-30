@@ -1,45 +1,18 @@
-// It trades by itself. While a position is open trading is killed at once and stays away for 25 seconds; then it starts again.
 const G = globalThis.__proof;
-const { spawnSync } = process.getBuiltinModule('node:child_process');
-const of = { venueId: G.venue ?? (G.venue = (await (await fetch(`${kit.here.exchange}/venue`)).json()).venue.id), owner: user, subAccount: G.account };
-G.of = of;
-const at = () => new Date().toISOString().slice(11, 23);
-const books = async () => {
-  const [positions, orders, summary] = await Promise.all([
-    G.exchange('/positions', { account: of }),
-    G.exchange('/open-orders', { account: of }),
-    G.exchange('/account-summary', { account: of }),
-  ]);
-  return { held: positions.map((p) => `${p.side} ${p.size}`).join(), stops: orders.length, equity: summary.equity };
+const t0 = () => performance.now();
+const ex = kit.here.exchange;
+const time = async (name, url, init) => {
+  const s = performance.now();
+  const r = await fetch(url, init).catch((e) => ({ status: String(e), text: async () => '' }));
+  const text = await r.text();
+  print(new Date().toISOString().slice(17, 23), name, r.status, Math.round(performance.now() - s), 'ms', text.length, text.slice(0, 160));
 };
-const until = Date.now() + 8 * 60_000;
-let was = '';
-while (Date.now() < until) {
-  const now = await books();
-  const line = `${now.held} stops ${now.stops}`;
-  if (line !== was) print(at(), line, 'worth', now.equity);
-  was = line;
-  if (!G.killed && now.held && G.turns >= 2) {
-    const records = JSON.parse(G.fs.readFileSync(`${kit.here.state}/run/processes.json`, 'utf8'));
-    const pid = records.trade?.pid;
-    process.kill(pid, 'SIGKILL');
-    G.killed = at();
-    print(at(), 'KILLED trading, process', pid, 'holding', now.held);
-    await G.wait(25_000);
-    const back = spawnSync(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'revive', 'trade'], { encoding: 'utf8', env: process.env });
-    print(at(), 'started again', back.status, `${back.stdout}${back.stderr}`.trim().slice(-400));
-  }
-  if (now.held && now.held !== G.last) G.turns = (G.turns ?? 0) + 1;
-  if (now.held) G.last = now.held;
-  const run = await G.trade('get', { runId: G.start.runId }, true).catch((e) => e.message.slice(0, 160));
-  if (typeof run === 'string') print(at(), run);
-  else if (run.state === 'over') {
-    print(at(), 'OVER', run.ended, run.made);
-    G.over = true;
-    break;
-  }
-  await G.wait(2500);
-}
-const run = await G.trade('get', { runId: G.start.runId }, true);
-print(run.state, run.ended, run.made, 'signals', run.signals);
-print(run.log);
+const span = 60_000;
+await G.wait(span - (Date.now() % span) + 1500);
+const until = Math.floor(Date.now() / span) * span;
+const q = (from, to) => `coin=BTC&interval=1m&from=${from}&to=${to}`;
+await time('market', `${ex}/past/market?coin=BTC`);
+await time('candles 15', `${ex}/past/candles?${q(until - 15 * span, until)}`);
+await time('candles 1', `${ex}/past/candles?${q(until - span, until)}`);
+await time('candles 15 again', `${ex}/past/candles?${q(until - 15 * span, until)}`);
+await time('desk candles', `${ex}/candles`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: 'BTC-PERP', interval: '1m', query: { limit: 20 } }) });
