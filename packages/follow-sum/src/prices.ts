@@ -73,6 +73,16 @@ export class Prices {
     return newest;
   }
 
+  /** The most likely price at a moment: on the line through the shortest bar around it, or the last one before it. Null: none of about that time. */
+  near(atMs: number, quietMs: number): Amount | null {
+    for (const { barMs, rows } of this.lengths) {
+      const bar = at(rows, atMs);
+      if (bar && bar.openMs + barMs > atMs) return bar.open + ((bar.close - bar.open) * BigInt(atMs - bar.openMs)) / BigInt(barMs);
+    }
+    const last = this.last(atMs);
+    return last && atMs - last.endMs <= quietMs ? last.close : null;
+  }
+
   /**
    * The lowest and the highest price of a time, from the shortest bars that reach over all of it. Null: no bars do. The first and the last bar may
    * reach over its ends, so the price was perhaps never there within it: `sure` tells only of the bars that lie inside.

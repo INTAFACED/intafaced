@@ -1,11 +1,12 @@
 export * from './types.js';
-export { TheirMoney, type MoneyAs } from './their-money.js';
-export { run, ready, untoldDays, HOUR_MS, DAY_MS, type Ready } from './run.js';
+export { Counted, TheirMoney, type MoneyAs } from './their-money.js';
+export { run, ready, isFuture, HOUR_MS, DAY_MS, type Ready } from './run.js';
 export {
   answer,
   countedFrom,
   madeOf,
   settledBy,
+  untoldDays,
   STEPS,
   CANNOT,
   UNSURE,

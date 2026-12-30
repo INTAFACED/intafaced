@@ -1,7 +1,7 @@
 import { abs, div, max, min, mul, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { afterOf, DAY_MS, heldAt, HOUR_MS, ready, run, type Ready } from './run.js';
-import { HARDLY, TheirMoney, type MoneyAs } from './their-money.js';
-import { ALL, type Counts, type Run, type Tape, type Terms } from './types.js';
+import { afterOf, DAY_MS, heldAt, HOUR_MS, ready, run, type Ready, type Way } from './run.js';
+import { Counted, HARDLY, type MoneyAs } from './their-money.js';
+import { ALL, type Counts, type Fill, type Run, type Tape, type Terms } from './types.js';
 
 /** What stands between the trader's trades and what the follower has, in the order in which it is taken off. */
 export const STEPS = ['start', 'small', 'limits', 'later', 'gap', 'exchangeFee', 'appFee'] as const;
@@ -32,22 +32,53 @@ export const CANNOT = [
 ] as const;
 export type Cannot = (typeof CANNOT)[number];
 /**
- * Why nobody is told for sure that it would have been a gain, although the sum says so. `forced`: the exchange may have closed everything on the way.
- * The others are something that is missing, and what is missing is never taken for nothing.
+ * What a gain rests on. It is told only when each of them was established for this trader and this time (`establishedBy`), and whatever nobody could
+ * establish is told as the reason why nobody can say for sure.
  */
-export const UNSURE = ['forced', 'funding', 'market_gone', 'missing_trades', 'no_price', 'prices_end', 'other_accounts'] as const;
+export const UNSURE = [
+  /** The exchange closed nothing by force, and can't have. */
+  'forced',
+  /** What each hour of holding cost. */
+  'funding',
+  /** No trade was on a market that the exchange has closed since, */
+  'market_gone',
+  /** and hardly any where nobody can follow here. */
+  'left_out',
+  /** All money stands behind every position. */
+  'own_margin',
+  'missing_trades',
+  'no_price',
+  'prices_end',
+  /** Which money stood behind their futures, and how much it was at each trade. */
+  'their_money',
+  /** They have no other account there. */
+  'other_accounts',
+  /** Enough trades that it isn't luck. */
+  'few_trades',
+] as const;
 export type Unsure = (typeof UNSURE)[number];
-/** What is missing could have been a gain as well, so with one of these a loss isn't sure either. The others only take something, or next to nothing. */
-const BOTH_WAYS: ReadonlySet<Unsure> = new Set(['market_gone', 'missing_trades', 'no_price', 'prices_end']);
-/** `more` and `less`: also with every price at its worst or its best. `unclear`: the delay decides it, or one of `unsure`. */
+/**
+ * A loss is told with these: the two ends count what they can have changed, or they say something about the trader and not about whoever followed.
+ * Everything else that is missing can have been a gain as well, and then a loss isn't sure either.
+ */
+const LOSS_STANDS: ReadonlySet<Unsure> = new Set([
+  'forced',
+  'funding',
+  'left_out',
+  'own_margin',
+  'their_money',
+  'other_accounts',
+  'few_trades',
+]);
+/** `more`: a gain, also with every price at its worst, and everything it rests on is established. `less`: a loss, also with every price at its best. */
 export type Verdict = 'more' | 'less' | 'unclear' | 'cannot';
 
 /** Below this nobody can tell a trader from a coin that was thrown a few times. */
 export const FEW_CLOSED = 20;
 const LEAST_MS = 14 * DAY_MS;
 /**
- * Is more than a tenth of something missing, nobody can say. With less the answer still tells what the rest came to, and never that it is a sure gain.
- * A tenth: in most accounts a tenth of the trades makes more than half of the result, so with more than that missing the rest tells of somebody else.
+ * Is more missing than a tenth of the money they had, or of the time, nobody can say. With less the answer still tells what the rest came to, and never that it is a sure gain.
+ * All they traded is no measure: whoever turns their money over a hundred times has it all in one hundredth of that.
  */
 const PART = 10;
 /** Of a list with more holes than this one trade in fifty is made up. */
@@ -68,10 +99,12 @@ export interface Answer {
   readonly cannot: Cannot | null;
   /** In the order of `UNSURE`. */
   readonly unsure: readonly Unsure[];
-  /** The follower, with everything counted. */
+  /** The follower, with everything counted. Where more than one amount of money can have stood behind the trader's futures, it is copied by the smallest. */
   readonly follower: Run;
   /**
-   * From the worst to the best price each order can have got, and of the two sizes where nobody knows how much money the trader had. Where the exchange
+   * From the worst to the best that can have come: each order at the worst or the best price it can have got up to that delay, by each amount of money
+   * the trader can have had, by both kinds of margin, with the most that an hour of unknown cost can have taken or brought, and where the loss limit
+   * ended it with what one more hour can have taken. Where the exchange
    * may have closed everything, the least is nothing.
    */
   readonly between: { readonly least: Amount; readonly most: Amount };
@@ -83,9 +116,10 @@ export interface Answer {
   readonly steps: readonly { readonly step: Step; readonly amount: Amount }[];
   /** What the trades that can be followed would have left without any of the steps. */
   readonly theirTrades: Amount;
-  readonly delays: readonly { readonly delayMs: number; readonly left: Amount; readonly least: Amount }[];
+  /** `least`: at worst for whoever comes at any moment up to that delay. `isGain`: a gain that rests on nothing unknown. */
+  readonly delays: readonly { readonly delayMs: number; readonly left: Amount; readonly least: Amount; readonly isGain: boolean }[];
   /** The same trader, joined on other days. Each ends at the same time. */
-  readonly starts: readonly { readonly fromMs: number; readonly left: Amount; readonly least: Amount }[];
+  readonly starts: readonly { readonly fromMs: number; readonly left: Amount; readonly least: Amount; readonly isGain: boolean }[];
   /** Begun with this much, nine of ten of the trades that make a position larger lead to an order: tried with the same run. Null: no amount was found. */
   readonly enough: Amount | null;
   /** What nobody can follow here. */
@@ -109,9 +143,9 @@ export interface Answer {
  */
 export function madeOf({ worth, moves }: Pick<Tape, 'worth' | 'moves'>, fromMs: number, untilMs: number): Amount | null {
   const inside = worth.filter(({ atMs }) => atMs > fromMs && atMs <= untilMs);
-  const money = new TheirMoney(worth, moves);
+  const money = new Counted(worth, moves);
   const isBefore = (worth[0]?.atMs ?? Infinity) <= fromMs;
-  const points = isBefore ? [{ atMs: fromMs, worth: money.at(fromMs, 'least'), made: money.made(fromMs) }, ...inside] : inside;
+  const points = isBefore ? [{ atMs: fromMs, worth: max(ZERO, money.at(fromMs).least), made: money.made(fromMs) }, ...inside] : inside;
   // The record may begin a little later than the time asked for, and end a little before. Far off it says nothing about it.
   const far = (untilMs - fromMs) / 10;
   const [first, last] = [points[0], points.at(-1)];
@@ -140,27 +174,32 @@ export function madeOf({ worth, moves }: Pick<Tape, 'worth' | 'moves'>, fromMs: 
   return grown - SCALE;
 }
 
-/** Trades whose `before` isn't what the trade before them left. */
-function holesOf({ coins }: Ready, fromMs: number): number {
-  let holes = 0;
+/** What is missing because `before` isn't what the trade before it left. `part`: of the money they had then. */
+function holesOf({ coins, theirMoney }: Ready, fromMs: number): { readonly holes: number; readonly part: Amount } {
+  let [holes, part] = [0, ZERO];
   for (const { fills } of coins.values())
     for (const [at, fill] of fills.entries()) {
       const before = fills[at - 1];
-      if (before && fill.atMs >= fromMs && afterOf(before) !== fill.before) holes += 1;
+      if (!before || fill.atMs < fromMs || afterOf(before) === fill.before) continue;
+      holes += 1;
+      part += partOf(mul(abs(afterOf(before) - fill.before), fill.price, 'ceil'), theirMoney.at(fill.atMs));
     }
-  return holes;
+  return { holes, part };
 }
 
-/** What the last trade left isn't what they hold now: later ones are missing. In dollars, as large as the difference was. Null: nothing is missing. */
-function lostAtEnd({ coins, tape }: Ready): Amount | null {
+/** What the last trade left isn't what they hold now: later ones are missing. The part of their money it was worth. Null: nothing is missing. */
+function lostAtEnd({ coins, tape, theirMoney }: Ready): Amount | null {
   let lost: Amount | null = null;
   for (const { fills, heldNow } of coins.values()) {
     const last = fills.findLast(({ atMs }) => atMs <= tape.openAtMs);
     // One without any trade is held since before them, and nothing contradicts it.
-    if (last && afterOf(last) !== heldNow) lost = (lost ?? ZERO) + mul(abs(afterOf(last) - heldNow), last.price, 'ceil');
+    if (last && afterOf(last) !== heldNow)
+      lost = (lost ?? ZERO) + partOf(mul(abs(afterOf(last) - heldNow), last.price, 'ceil'), theirMoney.at(last.atMs));
   }
   return lost;
 }
+/** Beside nothing everything is large. */
+const partOf = (dollars: Amount, money: Amount): Amount => (money > ZERO ? div(dollars, money, 'ceil') : dollars === ZERO ? ZERO : SCALE);
 
 /** The money at which nine of ten trades reach the smallest order and a whole lot, by each of them alone. */
 function enoughAlone({ fills, coins, theirMoney }: Ready, terms: Terms): Amount | null {
@@ -181,6 +220,11 @@ const AS_ASKED: Partial<Terms> = {};
 const TEN = 10n * SCALE;
 const upToTen = (value: Amount): Amount => ((value + TEN - 1n) / TEN) * TEN;
 const ENOUGH_TRIES = 5;
+/** The days on which somebody could have begun, evenly over the time. */
+function startsOf({ fromMs, untilMs }: Pick<Terms, 'fromMs' | 'untilMs'>): readonly number[] {
+  const stretch = Math.floor((untilMs - fromMs) / HOUR_MS / (STARTS + 1)) * HOUR_MS;
+  return stretch < DAY_MS ? [] : Array.from({ length: STARTS }, (_, n) => fromMs + n * stretch);
+}
 
 const dollarsOf = (fills: Tape['fills']): Amount => fills.reduce((all, { size, price }) => all + mul(size, price), ZERO);
 
@@ -211,43 +255,89 @@ export async function answer(
   {
     delaysMs,
     pause,
-    isPartOnly = false,
+    isWhole = false,
   }: {
     readonly delaysMs: readonly number[];
     readonly pause?: () => Promise<void>;
-    /** The same person trades with other accounts beside this one. */
-    readonly isPartOnly?: boolean;
+    /** The person has no other account there. Left out: nobody looked. */
+    readonly isWhole?: boolean;
   },
 ): Promise<Answer> {
   const all = ready(tape);
   const terms: Terms = { ...asked, fromMs: countedFrom(tape, asked) };
   const { fromMs, untilMs, money } = terms;
-  const go = async (counts: Counts, other: Partial<Terms> = AS_ASKED, theirs: MoneyAs = 'most'): Promise<Run> => {
+  const go = async (counts: Counts, other: Partial<Terms> = AS_ASKED, way: Omit<Way, 'counts' | 'tell'> = {}): Promise<Run> => {
     await pause?.();
-    return run(all, { ...terms, ...other }, { counts, theirs });
+    return run(all, { ...terms, ...other }, { counts, ...way });
   };
+
+  const inTime = tape.fills.filter(({ atMs }) => atMs >= fromMs && atMs < untilMs);
+  const other = inTime.filter(({ coin }) => !all.coins.has(coin));
+  const isGone = ({ coin }: Fill): boolean => tape.gone.has(coin);
+  const partOfTheirs = (fills: Tape['fills']): Amount =>
+    fills.reduce((sum, { size, price, atMs }) => sum + partOf(mul(size, price), all.theirMoney.at(atMs)), ZERO);
+  const [goneIs, elseIs] = [partOfTheirs(other.filter(isGone)), partOfTheirs(other.filter((fill) => !isGone(fill)))];
+  const { holes, part: holesAre } = holesOf(all, fromMs);
+  const lost = lostAtEnd(all);
+  /** Not known to share is not shared. */
+  const isOwn = (coin: string): boolean => all.coins.has(coin) && all.coins.get(coin)?.market.margin !== 'shared';
+  const unpricedOf = ({ pricedBy }: Run): number => pricedBy.get(0) ?? 0;
+  /** The one place that says what a gain rests on. True: that was established for every one of these ways to follow. */
+  const establishedBy = (ways: readonly Run[], sinceMs: number): Readonly<Record<Unsure, boolean>> => ({
+    forced: ways.every((way) => way.forcedAtMs === null && way.forcedPerhapsAtMs === null && way.endedAloneAtMs === null),
+    funding: tape.funding !== null && ways.every(({ fundingUnknown }) => fundingUnknown === 0),
+    market_gone: goneIs === ZERO,
+    left_out: elseIs * HARDLY <= SCALE,
+    own_margin: inTime.every(({ coin, atMs }) => atMs < sinceMs || !isOwn(coin)),
+    missing_trades: holes === 0 && lost === null,
+    no_price: ways.every((way) => unpricedOf(way) === 0 && way.hoursUnpriced === 0),
+    prices_end: ways.every(({ closedUnpriced }) => closedUnpriced === 0),
+    their_money: ways.every(({ guessed }) => guessed === 0),
+    other_accounts: isWhole,
+    // How many days of it somebody saw changes nothing about whether the trader was lucky.
+    few_trades: follower.closed >= FEW_CLOSED,
+  });
+  const isEarned = (ways: readonly Run[], least: Amount, sinceMs: number): boolean =>
+    least > money && UNSURE.every((what) => establishedBy(ways, sinceMs)[what]);
+
+  const margins = inTime.some(({ coin }) => isOwn(coin)) ? [false, true] : [false];
+  const sizesOf = (likely: Run): readonly MoneyAs[] => (likely.guessed > 0 ? ['least', 'most'] : ['least']);
+  const leastLeft = (way: Run): Amount =>
+    way.forcedPerhapsAtMs === null ? max(ZERO, way.left - way.fundingAtMost - way.hourAfterStop) : ZERO;
+  const mostLeft = (way: Run): Amount => way.left + way.fundingAtMost;
+  /** Every price at its worst, by each size and both kinds of margin. */
+  const worstOf = async (likely: Run, other: Partial<Terms>): Promise<readonly Run[]> => {
+    const ways = [likely];
+    for (const theirs of sizesOf(likely))
+      for (const isAlone of margins) ways.push(await go({ ...ALL, price: 'bad' }, other, { theirs, isAlone }));
+    return ways;
+  };
+
   const follower = await go(ALL);
-  const ways = [follower];
-  for (const price of ['bad', 'good'] as const) ways.push(await go({ ...ALL, price }));
-  const isGuess = ways.some(({ guessed }) => guessed > 0);
-  const otherSize = isGuess ? await go(ALL, AS_ASKED, 'least') : null;
-  if (otherSize) {
-    ways.push(otherSize);
-    for (const price of ['bad', 'good'] as const) ways.push(await go({ ...ALL, price }, AS_ASKED, 'least'));
+  const otherSize = follower.guessed > 0 ? await go(ALL, AS_ASKED, { theirs: 'most' }) : null;
+  /**
+   * Whoever comes later can still be luckier: a price that got worse makes a losing trade too small to be sent, and a payment of the next full hour
+   * may be in their favour. But no delay is kept to the second. So "at worst" means at any moment up to it, and a longer one can only add to that.
+   */
+  const reached: Run[] = [];
+  let ways: readonly Run[] = [];
+  const delays: { delayMs: number; left: Amount; least: Amount; isGain: boolean }[] = [];
+  for (const delayMs of [...new Set([...delaysMs, terms.delayMs])].sort((a, b) => a - b)) {
+    const isAsked = delayMs === terms.delayMs;
+    const likely = isAsked ? follower : await go(ALL, { delayMs });
+    reached.push(...(await worstOf(likely, { delayMs })));
+    if (isAsked) {
+      for (const theirs of sizesOf(follower))
+        for (const isAlone of margins)
+          for (const price of ['likely', 'good'] as const) reached.push(await go({ ...ALL, price }, AS_ASKED, { theirs, isAlone }));
+      if (otherSize) reached.push(await go(ALL, AS_ASKED, { theirs: 'middle' }));
+      ways = [...reached];
+    }
+    if (!delaysMs.includes(delayMs)) continue;
+    const least = reached.map(leastLeft).reduce(min);
+    delays.push({ delayMs, left: likely.left, least, isGain: isEarned(reached, least, fromMs) });
   }
-  /** The least that can be left: every price at its worst, by both sizes, and nothing where the exchange can have closed everything. */
-  const leastOf = async (likely: Run, other: Partial<Terms>): Promise<Amount> => {
-    const tried = [likely];
-    for (const theirs of isGuess ? (['most', 'least'] as const) : (['most'] as const))
-      tried.push(await go({ ...ALL, price: 'bad' }, other, theirs));
-    return tried.some(({ forcedPerhapsAtMs }) => forcedPerhapsAtMs !== null) ? ZERO : tried.map(({ left }) => left).reduce(min);
-  };
-  const forced = ways.some(({ forcedAtMs, forcedPerhapsAtMs }) => forcedAtMs !== null || forcedPerhapsAtMs !== null);
-  const isForcedPerhaps = ways.some(({ forcedPerhapsAtMs }) => forcedPerhapsAtMs !== null);
-  const between = {
-    least: isForcedPerhaps ? ZERO : ways.map(({ left }) => left).reduce(min),
-    most: ways.map(({ left }) => left).reduce(max),
-  };
+  const between = { least: ways.map(leastLeft).reduce(min), most: ways.map(mostLeft).reduce(max) };
 
   let counts = THEIRS;
   const first = await go(counts);
@@ -261,49 +351,31 @@ export async function answer(
     steps.push({ step, amount });
   }
 
-  const inTime = tape.fills.filter(({ atMs }) => atMs >= fromMs && atMs < untilMs);
-  const other = inTime.filter(({ coin }) => !all.coins.has(coin));
-  const followed = inTime.length - other.length;
-  const holes = holesOf(all, fromMs);
   const priced = [...follower.pricedBy.values()].reduce((sum, n) => sum + n, 0);
-  const unpriced = follower.pricedBy.get(0) ?? 0;
   const sumUp = (fills: Tape['fills']): LeftOut => ({
     coins: new Set(fills.map(({ coin }) => coin)).size,
     trades: fills.length,
     dollars: dollarsOf(fills),
     ofDollars: dollarsOf(inTime),
   });
-  const gone = sumUp(other.filter(({ coin }) => tape.gone.has(coin)));
-  const followable = dollarsOf(inTime.filter(({ coin }) => all.coins.has(coin)));
-  const lost = lostAtEnd(all);
+  const isMuch = (part: Amount): boolean => part * BigInt(PART) > SCALE;
   const cannot: Cannot | null =
     settledBy(tape, asked) ??
-    (holes * HOLES > followed || (lost !== null && lost * BigInt(PART) > all.theirMoney.at(untilMs))
+    (holes * HOLES > inTime.length - other.length || isMuch(holesAre) || (lost !== null && isMuch(lost))
       ? 'missing_trades'
-      : gone.dollars * BigInt(PART) > gone.dollars + followable
+      : isMuch(goneIs)
         ? 'market_gone'
-        : unpriced * PART > priced || follower.hoursUnpriced * PART > follower.hoursHeld
+        : unpricedOf(follower) * PART > priced || follower.hoursUnpriced * PART > follower.hoursHeld
           ? 'no_prices'
           : follower.fundingUnknown * PART > follower.hoursHeld
             ? 'no_funding'
             : follower.orders === 0
               ? 'too_few_followed'
               : null);
-  const reasons: Readonly<Record<Unsure, boolean>> = {
-    forced,
-    funding: tape.funding === null || follower.fundingUnknown > 0,
-    market_gone: gone.trades > 0,
-    missing_trades: holes > 0 || lost !== null,
-    no_price: unpriced > 0,
-    prices_end: follower.closedUnpriced > 0,
-    other_accounts: isPartOnly,
-  };
-  const unsure = UNSURE.filter((why) => reasons[why]);
-  const verdict = (): Verdict => {
-    if (cannot) return 'cannot';
-    if (between.least > money) return unsure.length > 0 ? 'unclear' : 'more';
-    return between.most < money && !unsure.some((why) => BOTH_WAYS.has(why)) ? 'less' : 'unclear';
-  };
+  const established = establishedBy(ways, fromMs);
+  const unsure = UNSURE.filter((what) => !established[what]);
+  const isLoss = between.most < money && unsure.every((what) => LOSS_STANDS.has(what));
+  const verdict: Verdict = cannot ? 'cannot' : isEarned(ways, between.least, fromMs) ? 'more' : isLoss ? 'less' : 'unclear';
   // Said only once the same run has really copied nine of ten with it. What waits until it is large enough, and what a limit stops, isn't copied.
   let enough: Amount | null = null;
   const alone = cannot === null ? enoughAlone(all, terms) : null;
@@ -313,26 +385,21 @@ export async function answer(
     if (grew.theirs > 0 && grew.copied * 10 >= grew.theirs * 9) enough = money;
     next = (money * 3n) / 2n;
   }
-  const stretch = Math.floor((untilMs - fromMs) / HOUR_MS / (STARTS + 1)) * HOUR_MS;
-  const delays: { delayMs: number; left: Amount; least: Amount }[] = [];
-  for (const delayMs of delaysMs) {
-    const likely = await go(ALL, { delayMs });
-    delays.push({ delayMs, left: likely.left, least: await leastOf(likely, { delayMs }) });
+  // The first of them is the answer itself.
+  const starts: { fromMs: number; left: Amount; least: Amount; isGain: boolean }[] = [];
+  for (const from of startsOf(terms)) {
+    const likely = from === fromMs ? follower : await go(ALL, { fromMs: from });
+    const tried = from === fromMs ? ways : await worstOf(likely, { fromMs: from });
+    const least = tried.map(leastLeft).reduce(min);
+    starts.push({ fromMs: from, left: likely.left, least, isGain: isEarned(tried, least, from) });
   }
-  const starts: { fromMs: number; left: Amount; least: Amount }[] = [];
-  if (stretch >= DAY_MS)
-    for (let n = 0; n < STARTS; n += 1) {
-      const from = fromMs + n * stretch;
-      const likely = await go(ALL, { fromMs: from });
-      starts.push({ fromMs: from, left: likely.left, least: await leastOf(likely, { fromMs: from }) });
-    }
 
   return {
     fromMs,
     untilMs,
     cannot,
     unsure,
-    verdict: verdict(),
+    verdict,
     follower,
     between,
     guessed: otherSize ? { positions: follower.guessed, otherLeft: otherSize.left } : null,
@@ -343,9 +410,39 @@ export async function answer(
     starts,
     enough,
     leftOut: sumUp(other),
-    gone,
+    gone: sumUp(other.filter(isGone)),
     holes: holes + (lost === null ? 0 : 1),
     heldAtStart: [...all.coins.values()].filter((coin) => heldAt(coin, fromMs) !== ZERO).length,
     few: follower.closed < FEW_CLOSED,
   };
+}
+
+/**
+ * On which days what holding cost can't be told by the trader's own payments: a line is missing, or one line tells of a whole day on which the
+ * follower's part of the trader's size wasn't the same all the time. The exchange's rate of each hour tells it, and it is asked for only where a run needs it.
+ */
+export async function untoldDays(
+  tape: Tape,
+  asked: Terms,
+  { delaysMs, pause }: { readonly delaysMs: readonly number[]; readonly pause?: () => Promise<void> },
+): Promise<Run['untold']> {
+  const all = ready(tape);
+  const terms: Terms = { ...asked, fromMs: countedFrom(tape, asked) };
+  const found = new Map<string, Run['untold'][number]>();
+  const look = async (other: Partial<Terms>, counts: Counts = ALL): Promise<void> => {
+    for (const theirs of ['least', 'most'] as const) {
+      await pause?.();
+      const { untold, guessed } = run(all, { ...terms, ...other }, { counts, theirs });
+      for (const day of untold) {
+        const key = `${day.coin} ${day.dayMs}`;
+        if (day.hours > (found.get(key)?.hours ?? 0)) found.set(key, day);
+      }
+      if (guessed === 0) return;
+    }
+  };
+  for (const delayMs of new Set([terms.delayMs, ...delaysMs])) await look({ delayMs }, { ...ALL, price: 'bad' });
+  await look(AS_ASKED, { ...ALL, price: 'good' });
+  for (const fromMs of startsOf(terms)) await look({ fromMs });
+  await look(AS_ASKED, THEIRS);
+  return [...found.values()].sort((a, b) => (a.coin === b.coin ? a.dayMs - b.dayMs : a.coin < b.coin ? -1 : 1));
 }

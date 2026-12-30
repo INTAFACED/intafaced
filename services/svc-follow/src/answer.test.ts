@@ -19,6 +19,7 @@ const nobody: AccountReading = {
   worth: [],
   rates: [],
   moves: [],
+  purse: { kept: null, dollars: null, futures: [], moves: null },
 };
 const market = { tape: {} as Tape, reading: nobody, terms, sum, gapsUnknown: 0, bitcoin: [] };
 
@@ -91,6 +92,7 @@ it('settles only what the trades and the money alone decide', () => {
     funding: [],
     worth: [{ atMs: untilMs - 100 * day, worth: '1000', made: '0' }],
     moves: [],
+    purse: nobody.purse,
     ...more,
   });
   const why = (more: Partial<AccountReading>) => settledAnswer(reading(more), terms, sum)?.cannot ?? null;

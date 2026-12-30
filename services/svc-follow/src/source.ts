@@ -29,6 +29,15 @@ export const readingSchema = z.object({
   worth: z.array(z.object({ atMs: z.number(), worth: amount, made: amount })),
   /** Money that came or left without a trade, as far back as the exchange tells of it. */
   moves: z.array(z.object({ atMs: z.number(), worth: amount })),
+  /** Which of it stands behind their futures (`Purse` in packages/follow-sum). A reading from before it was told knows nothing of it. */
+  purse: z
+    .object({
+      kept: z.enum(['apart', 'together']).nullable(),
+      dollars: amount.nullable(),
+      futures: z.array(z.object({ atMs: z.number(), worth: amount, made: amount })),
+      moves: z.array(z.object({ atMs: z.number(), futures: amount.nullable(), dollars: amount.nullable() })).nullable(),
+    })
+    .default({ kept: null, dollars: null, futures: [], moves: null }),
 });
 const marketsSchema = z.array(
   z.object({
@@ -39,6 +48,8 @@ const marketsSchema = z.array(
     gapBps: amount.nullable(),
     /** The exchange has closed it since. */
     gone: z.boolean(),
+    /** Whether all of somebody's money stands behind a position there. Not told: nobody may count on it. */
+    margin: z.enum(['shared', 'own']).default('own'),
     steps: z.array(z.object({ from: amount, mostLeverage: amount, keep: amount, less: amount })),
   }),
 );
