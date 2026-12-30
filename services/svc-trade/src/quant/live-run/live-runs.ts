@@ -99,6 +99,7 @@ export type LiveRunCode =
   | 'quant.test_differs'
   | 'quant.test_unfinished'
   | 'quant.test_broken'
+  | 'quant.stop_too_wide'
   | 'quant.test_on_made_up_prices'
   | 'quant.test_unread';
 

@@ -194,6 +194,7 @@ export function signalWorld(
     asksTrader = trader?.asks ?? null,
     coins = ['BTC'],
     whole = new Set(),
+    market = {},
   }: {
     readonly at?: string;
     readonly strategyRuns?: boolean;
@@ -204,6 +205,8 @@ export function signalWorld(
     readonly coins?: readonly string[];
     /** Those of them that are only sold whole. */
     readonly whole?: ReadonlySet<string>;
+    /** `onlyIsolated`: each position there has only the money that was set aside for it. */
+    readonly market?: { readonly maxLeverage?: number; readonly onlyIsolated?: boolean };
   } = {},
 ) {
   let clock = Date.parse(at);
@@ -222,9 +225,9 @@ export function signalWorld(
       coin,
       dex: null,
       szDecimals: whole.has(coin) ? 0 : 5,
-      maxLeverage: 40,
-      onlyIsolated: false,
-      marginTiers: [{ from: '0', maxLeverage: 40 }],
+      maxLeverage: market.maxLeverage ?? 40,
+      onlyIsolated: market.onlyIsolated ?? false,
+      marginTiers: [{ from: '0', maxLeverage: market.maxLeverage ?? 40 }],
     })),
     start: a('10000'),
     addresses: null,

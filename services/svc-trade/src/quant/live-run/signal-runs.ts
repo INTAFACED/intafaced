@@ -2,6 +2,8 @@ import type { Principal } from '@intafaced/auth';
 import { add, compare, div, formatAmount, isNegative, max, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   AgentCapError,
+  forcedCloseAlone,
+  RUN_ENTRY_BPS,
   VenueRefusalError,
   type PlaceUserOrderIntent,
   type PlaceUserOrdersIntent,
@@ -52,7 +54,7 @@ import {
 } from './whole-day.js';
 
 /** So far from the middle an opening may fill. A trade that costs more than this to get into isn't the one that was tested. */
-const ENTRY_BPS = parseAmount('30');
+const ENTRY_BPS = RUN_ENTRY_BPS;
 /** An entry is only good right after its candle. An exit is good at any time. */
 const ENTRY_LASTS_MS = 60_000;
 /** An order that isn't signed after this long belongs to a process that is gone. The door frees its market after 15 seconds. */
@@ -852,11 +854,18 @@ export class SignalRuns {
       return { why: `${'size' in of ? 'your part of it' : formatAmount(of.dollars)} is less than the smallest order of this market` };
     const exitSide = side === 'buy' ? ('sell' as const) : ('buy' as const);
     const stop = at(mul(stopPercent, HUNDRED), exitSide);
-    const [entry, exit] = await Promise.all([this.feeBps(venue, account)(symbol, side), this.feeBps(venue, account)(symbol, exitSide)]);
+    const [entry, exit, setting] = await Promise.all([
+      this.feeBps(venue, account)(symbol, side),
+      this.feeBps(venue, account)(symbol, exitSide),
+      venue.leverage(account, symbol, { fresh: true }).then(({ value }) => value),
+    ]);
+    if (!setting) throw new Unreadable(`the exchange does not say what stands behind a trade in ${symbol} right now`);
+    const { leverageBps, marginMode } = setting;
     const sized = (count: Amount) => ({
       size: count,
       notional: mul(count, most, 'ceil'),
       lossAtStop: lossAtStop({ size: count, from: price, stop, feeBps: { entry, exit } }),
+      alone: marginMode === 'cross' ? null : aloneWithThere({ market, side, size: count, price, reference: mid, stop, leverageBps }, there),
     });
     return {
       ...sized(size),

@@ -205,6 +205,8 @@ const inARowOf = (_: string, ...[, n = '', unit = '']: string[]): string =>
 /** The words as the reader of talk sees them. "|" is the end of a line. */
 /** Ways to say what the lab knows by another name. Each says the same thing in its words, and leaves nothing out. */
 const PLACES = ZONE_NAMES.map((name) => ZONES[name].said).join('|');
+/** Not behind the name of a line: "the 20 EMA has been rising for 5 candles" is no rising price. */
+const NO_LINE = String.raw`(?<!\b(?:ema|sma|ma|average|vwap|rsi|macd|histogram|line|band|volume|atr|adx|mfi|cci|obv|stochastic|funding|slope)(?: (?!(?:and|or|but|when|if|while) )[^\s.;|,]+){0,3} )`;
 const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   // "Buy SOL Monday 8am": on Monday at 8am.
   [
@@ -212,8 +214,73 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
     'on $1 at ',
   ],
   // "10% cheaper than a week ago", "20% higher than 3 days ago".
-  [/(?:\b(?:trades?|costs?) )?\b(\d[\d.]* %) (?:cheaper|lower|less) than (an?|one|\d+) (hour|day|week|month)s? ago\b/g, 'down $1 in $2 $3'],
+  [
+    /(?:\b(?:trades?|costs?) )?\b(\d[\d.]* %) (?:cheaper|lower|less) than (?:(?:its|the) price |it was )?(an?|one|\d+) (hour|day|week|month)s? ago\b/g,
+    'down $1 in $2 $3',
+  ],
   [/\b(\d[\d.]* %) (?:higher|more expensive|dearer) than (an?|one|\d+) (hour|day|week|month)s? ago\b/g, 'up $1 in $2 $3'],
+  // "Long BTC while it stays above its 20 day average": it ends when that is no longer so.
+  [/(?<=^|[,.:;|] )(long|short) ([$\uE000]?\w+) (?:while|whilst|as long as) (?=(?:it|its|price|the price) )/g, 'be $1 $2 as long as '],
+  [
+    /(?<=^|[,.:;|] )buy ([$\uE000]?\w+) (?:while|whilst|as long as) (?=(?:it|price|the price) (?:stays|remains|holds|keeps) )/g,
+    'be long $1 as long as ',
+  ],
+  // "Three percent under the day's open".
+  [/\bthe day (open|high|low)\b/g, 'the $1 of the day'],
+  // "Whenever the RSI on the 4 hour chart goes below 25".
+  [
+    /\bthe (rsi|macd|price) on the (\d+ (?:minute|hour)|daily) chart (?=(?:is|was|goes|went|gets|got|falls|fell|drops|dropped|crosses|crossed|rises|rose) )/g,
+    'the $2 $1 ',
+  ],
+  [/\bwhat if i (?:bought|would buy|buy)\b/g, 'buy'],
+  // "Could you test buying ETH when ... and selling at ...".
+  [
+    /(?<=^|[,.:;|] )(?:(?:can|could|would|will) you |please |i want to |i would like to |id like to |lets )*(?:test|try|backtest|check) (buying|shorting) (.*?)(?:,)? (?:and|then) (?:selling|covering) /g,
+    '$1 $2 and get out ',
+  ],
+  [
+    /(?<=^|[,.:;|] )(?:(?:can|could|would|will) you |please |i want to |i would like to |id like to |lets )*(?:test|try|backtest|check) (?=buying|shorting)/g,
+    '',
+  ],
+  [/(?<=^|[,.:;|] )buying /g, 'buy '],
+  [/(?<=^|[,.:;|] )shorting /g, 'short '],
+  // "Whenever the RSI went below 25".
+  [/\b(rsi|macd|it|price|\uE000\w+) went (?=above|below|over|under|up|down|back)/g, '$1 goes '],
+  [/\b(rsi|macd|it|price|\uE000\w+) got (?=above|below|over|under|back)/g, '$1 gets '],
+  [/\band sold (?=when |once |after |if )/g, 'and sell '],
+  // "At its lowest since 14 days".
+  [
+    /\b(?:price |it )?(?:is |its )?at (?:its|the) (lowest|highest) (?:price |level )?(?:since|in|for|of) (?:the last )?(\d+) (day|hour|candle)\b/g,
+    'it makes a new $2 $3 $1',
+  ],
+  [/\ba new (\d+ (?:day|hour|candle)) lowest\b/g, 'a new $1 low'],
+  [/\ba new (\d+ (?:day|hour|candle)) highest\b/g, 'a new $1 high'],
+  // "At a 10% discount to its 30 day high".
+  [/\bat an? (\d[\d.]* %) discount (?:to|from) /g, 'when it is $1 below '],
+  // "Sell when it touches that average".
+  [/\b(touches|hits|reaches|gets to|returns to|comes back to|falls to|rises to|crosses) that (average|line|ema|sma|ma)\b/g, '$1 the $2'],
+  // "Has been climbing for 4 days".
+  [
+    new RegExp(
+      String.raw`${NO_LINE}\b(?:has been|is|was) (?:climbing|rising|going up) for (\d+) (?:consecutive |straight )?(candle|hour|day)\b`,
+      'g',
+    ),
+    'closes higher $1 $2 straight',
+  ],
+  [
+    new RegExp(
+      String.raw`${NO_LINE}\b(?:has been|is|was) (?:falling|dropping|sinking|going down) for (\d+) (?:consecutive |straight )?(candle|hour|day)\b`,
+      'g',
+    ),
+    'closes lower $1 $2 straight',
+  ],
+  [/\bdispose of (?:it|them)\b/g, 'sell'],
+  [/\bafter another (\d+) (?=(?:candle|hour|day|week)\b)/g, 'after $1 '],
+  // "2 dollars 50".
+  [/\b(\d+) usd (\d\d)\b(?! ?(?:%|candle|hour|day|week|minute|times|x\b|usd|ema|sma|bar))/g, '$1.$2 usd'],
+  [/\b(?:sinks|slips|slides) (?:beneath|below|under) (?=\d|the )/g, 'falls below '],
+  [/\bsurpasses (?=\d|the )/g, 'rises above '],
+  [/\b(?:get|put) me in(?:to)? (?=[$\uE000]?\w+ (?:as soon as|when|if|once|whenever|at)\b)/g, 'buy '],
   // "When it doubles in a week".
   [
     /\b(it|\uE000\w+) doubles (?:its price |in price )?(?:in|within|over) (an?|one|the last|\d+) (?=(?:\d+ )?(?:hour|day|week|month)\b)/g,
@@ -262,11 +329,17 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   ],
   // "It falls 3 days straight": each one closes lower than the one before.
   [
-    /\b(?:falls|fell|drops|dropped|declines|declined|dumps|dumped|goes down|went down|is falling|is dropping) (?:for )?(\d+) (candle|hour|day|week) (?:straight|in a row|running)\b/g,
+    new RegExp(
+      String.raw`${NO_LINE}\b(?:falls|fell|drops|dropped|declines|declined|dumps|dumped|goes down|went down|is falling|is dropping) (?:for )?(\d+) (candle|hour|day|week) (?:straight|in a row|running)\b`,
+      'g',
+    ),
     'closes lower $1 $2 straight',
   ],
   [
-    /\b(?:rises|rose|climbs|climbed|pumps|pumped|goes up|went up|is rising|is climbing) (?:for )?(\d+) (candle|hour|day|week) (?:straight|in a row|running)\b/g,
+    new RegExp(
+      String.raw`${NO_LINE}\b(?:rises|rose|climbs|climbed|pumps|pumped|goes up|went up|is rising|is climbing) (?:for )?(\d+) (candle|hour|day|week) (?:straight|in a row|running)\b`,
+      'g',
+    ),
     'closes higher $1 $2 straight',
   ],
   // "When the last 5 candles were all red".
@@ -384,6 +457,11 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   // "Gains more than 2% in the first hour of the day", "in the first 4 hours".
   [/(\d %) (?:in|within|during) the first hour(?: of (?:the|each|every) day)?(?= |$)/g, '$1 in 1 hour at 01:00 utc'],
   [/(\d %) (?:in|within|during) the first ([2-9]) hour(?: of (?:the|each|every) day)?(?= |$)/g, '$1 in $2 hour at 0$2:00 utc'],
+  // "Wait for BNB to drop 3% below yesterday's close, then buy": one rule, and it buys when that is so.
+  [
+    /(^|[.|] )(?:(?:i|lets|just) )*wait for (\uE000?[a-z]\w*) to (drop|fall|dip|rise|climb|jump|pump|dump|get|close|trade) ((?:(?!(?:and|or|then|before|after) )[^\s.;|,]\S* )+?)(?:, )?(?:and )?then (buy|short|go long|go short|sell short)(?: it)?(?= [.,;|]| and |$)/g,
+    '$1$5 $2 when it $3s $4',
+  ],
   // "Volume is 50% higher than normal".
   [
     /\bvolume (?:is |goes |gets )?(?:at least |more than |over )?([1-9])(?:0|(\d)) % (?:higher|above|over|bigger|more)(?: than)? (?:the |its )?(?:normal|usual|average)\b/g,
