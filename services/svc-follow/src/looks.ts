@@ -128,9 +128,10 @@ export class Looks {
     if (tries >= TRIES) await store.fail(look.id, FAILED);
   }
 
-  private async comeBack(): Promise<void> {
-    const ms = await this.options.store.nextTryMs();
-    if (ms !== null) this.wakeIn(Math.max(ms, 50));
+  /** Those whose time came after the line was found empty are among them, or nobody would wake up for them. */
+  private async comeBack(quick: boolean): Promise<void> {
+    const ms = await this.options.store.nextTryMs(quick);
+    if (ms !== null) this.wakeIn(Math.max(ms, 10));
   }
 
   /** Asks something for a look. It stops with the service, and when the person deletes the look. */
@@ -159,7 +160,7 @@ export class Looks {
         await this.broke(look, error);
       }
     }
-    await this.comeBack();
+    await this.comeBack(quick);
   }
 
   private async ahead(): Promise<void> {
@@ -178,7 +179,7 @@ export class Looks {
         await this.broke(look, error);
       }
     }
-    await this.comeBack();
+    // One that broke here waits for its next try in the slow line.
   }
 
   /** Asked for once, whoever comes for it first, and kept until the look is answered. What is certain by it is told right away. */

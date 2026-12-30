@@ -148,10 +148,10 @@ export class Store {
       WHERE id = ${id} AND state = 'reading' AND (try_at IS NULL OR try_at <= now()) RETURNING tries`;
     return row?.tries ?? null;
   }
-  /** How long until one of those that stepped aside is tried again. Null: none of them waits. */
-  async nextTryMs(): Promise<number | null> {
+  /** How long until one of this line that stepped aside is tried again. Below zero: its time came just now. Null: none of them waits. */
+  async nextTryMs(quick: boolean): Promise<number | null> {
     const [row] = await this.sql<{ ms: number | null }[]>`
-      SELECT (extract(epoch FROM min(try_at) - now()) * 1000)::float8 AS ms FROM looks WHERE state = 'reading' AND try_at > now()`;
+      SELECT (extract(epoch FROM min(try_at) - now()) * 1000)::float8 AS ms FROM looks WHERE state = 'reading' AND quick = ${quick}`;
     return row?.ms ?? null;
   }
   async finish(id: string, { answer, readAt }: { answer: FollowAnswer; readAt: Date }): Promise<void> {
