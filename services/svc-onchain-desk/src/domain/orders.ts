@@ -42,17 +42,7 @@ const mayTrade = async (
   WHERE o.wallet = ${wallet}
     AND NOT EXISTS (SELECT 1 FROM fills f WHERE f.uid = o.uid) AND NOT EXISTS (SELECT 1 FROM invalidated i WHERE i.uid = o.uid)`;
 
-/** What the swap and limit orders of a wallet can still take of one token. */
-export async function neededForOrders(
-  db: Db,
-  { wallet, token, now, closed }: { wallet: Address; token: Token; now: bigint; closed: ReadonlySet<string> },
-): Promise<bigint> {
-  const all = await mayTrade(db, wallet);
-  return needs(
-    all.filter((o) => o.valid_to >= now && !closed.has(o.uid)),
-    token,
-  );
-}
+/** What these can still take of one token. */
 export const needs = (orders: readonly { sell_token: Address; sell_units: string }[], token: Token): bigint =>
   orders.filter((o) => o.sell_token === lower(token.address)).reduce((sum, o) => sum + BigInt(o.sell_units), 0n);
 

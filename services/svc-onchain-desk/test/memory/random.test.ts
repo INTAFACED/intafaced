@@ -675,6 +675,15 @@ it(
   RUNS * 20_000,
 );
 
+// Catches: a permission that can't be given again (#20522): an order ran out in the very block that was counted last, and the list went by that block while the
+// sum went by the newest one. counted.test.ts holds the rule itself.
+it('the story in which an order ran out between the block that is counted and the newest one', async () => {
+  const run = new Run(numbers(627130331), { told: 0, passed: 0 });
+  await run.go().catch((err: unknown) => {
+    throw new Error(run.log.join('\n'), { cause: err });
+  });
+}, 20_000);
+
 // Catches: the last check of one part delaying the next (#20273). Random runs rarely finish right when a new part opens.
 it('offers the next part at its first block even when the previous one was just offered', async () => {
   const chain = freshChain();

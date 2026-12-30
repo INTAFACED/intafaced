@@ -699,7 +699,7 @@ live/fill-result.ts
   settledOf() → add#0:gross | add#1:amount
 live/from-wallet/index.ts
   .about → about | buy.decimals | buy
-  .after → max#0:newest
+  .after → max#0:number
   .all → ask
   .amount → amount | sell.decimals | sell | buy.decimals | buy
   .appData → desk.fee
@@ -732,6 +732,7 @@ live/from-wallet/index.ts
   .watch → add#0:tell
   =about → decimals | about | buy.decimals | buy
   =at → price ×3
+  =came → ask ×2
   =d → stop
   =fits → decimals ×3 | give
   =free → sub#1:needed
@@ -754,7 +755,6 @@ live/from-wallet/index.ts
   =q → sell ×2 | buy ×2
   =raise → raise.to | decimals
   =signature → order.typed | desk.chainId ×2 | typedData ×2 | value.chainId | value
-  =since → ask ×2
   =token → gives
   =units → give | sell.decimals | sell
   =v → value ×3 | view.value

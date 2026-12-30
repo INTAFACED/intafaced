@@ -37,24 +37,31 @@ const fillView = (row: FillRow, { sell, buy, final }: { sell: Token; buy: Token;
   settled: row.fill_block <= final,
 });
 
+type Says = 'traded' | 'cancelled' | 'nothing';
 /** Our copy is so old that an ordinary node has forgotten what the contracts knew at its last block. */
 const OLDEST_COPY = 900;
 /**
- * What the contract says at the newest block we have counted about orders that are open as far as we were told. The two differ only when a report
- * never reached us. Then the chain is right, and the order is looked after at once instead of when its turn comes.
+ * What the contract says at the block of this answer, or at the newest one we have counted, about orders that are open as far as we were told. The two differ
+ * only when a report never reached us, or not yet. Then the chain is right, and the order is looked after at once instead of when its turn comes. One that
+ * isn't in the answer couldn't be asked about.
  */
-async function askedAgain(app: App, uids: readonly Hex[], cursor: Cursor | null): Promise<ReadonlyMap<string, 'traded' | 'cancelled'>> {
-  const says = new Map<string, 'traded' | 'cancelled'>();
+async function askedAgain(
+  app: App,
+  uids: readonly Hex[],
+  { cursor, at }: { cursor: Cursor | null; at: Hex | undefined },
+): Promise<ReadonlyMap<string, Says>> {
+  const says = new Map<string, Says>();
   if (cursor === null || Date.now() / 1000 - Number(cursor.time) > OLDEST_COPY) return says;
-  const answers = await Promise.all(uids.map((uid) => app.chain.filled(uid, cursor.hash).catch(() => null)));
+  const answers = await Promise.all(uids.map((uid) => app.chain.filled(uid, at ?? cursor.hash).catch(() => null)));
   for (const [i, uid] of uids.entries()) {
     const is = answers[i];
-    if (is && is.at !== 'nothing') says.set(uid, is.at);
+    if (is) says.set(uid, is.at);
   }
-  if (says.size > 0)
+  const ended = uids.filter((uid) => (says.get(uid) ?? 'nothing') !== 'nothing');
+  if (ended.length > 0)
     await app.sql`
       UPDATE signed_orders SET next_try_at = now()
-      WHERE uid = ANY(${[...says.keys()]}) AND next_try_at > now() + make_interval(secs => ${app.settings.retrySeconds})`;
+      WHERE uid = ANY(${ended}) AND next_try_at > now() + make_interval(secs => ${app.settings.retrySeconds})`;
   return says;
 }
 
@@ -67,11 +74,17 @@ const endsSoon = (state: OrderState): string | null =>
       ? `You cancelled it on the chain, but not in a final block yet. ${NOT_FINAL}`
       : null;
 
+const OPEN: readonly OrderState[] = ['stored', 'open', 'cancelling'];
 /**
  * Whether an order traded, was made impossible or ran out is what the chain says. The stored word is what we did about it, and loses
  * when the two disagree: the chain can take blocks back, and then an order that had run out is open again.
+ * `now`: the moment at which its time is held against what the wallet needs, and `at` the block of that. Without them it is the last one that was counted.
  */
-export async function orderViews(app: App, by: { uid: string } | { wallet: Address }): Promise<OrderView[]> {
+export async function orderViews(
+  app: App,
+  by: { uid: string } | { wallet: Address; now: bigint; at?: Hex | undefined },
+): Promise<OrderView[]> {
+  const now = 'now' in by ? app.sql`${by.now}::bigint` : app.sql`COALESCE((SELECT max(block_time) FROM scan_cursor), 0)`;
   // From one moment: were a trade written down between the two, the contract would be asked at its block about a row that doesn't have it yet.
   const { rows, cursor } = await atOneMoment(app.sql, async (tx) => ({
     rows: await tx<
@@ -93,26 +106,28 @@ export async function orderViews(app: App, by: { uid: string } | { wallet: Addre
     >`
     SELECT o.uid, o.wallet, o.kind, o.sell_token, o.buy_token, o.sell_units::text AS sell_units, o.buy_units::text AS buy_units, o.valid_to,
            o.state, o.note, o.created_at, f.sold::text AS sold, f.bought::text AS bought, f.block_number AS fill_block, f.tx_hash AS fill_tx,
-           i.block_number AS gone_block, o.valid_to < COALESCE((SELECT max(block_time) FROM scan_cursor), 0) AS over
+           i.block_number AS gone_block, o.valid_to < ${now} AS over
     FROM signed_orders o LEFT JOIN fills f ON f.uid = o.uid LEFT JOIN invalidated i ON i.uid = o.uid
     WHERE ${'uid' in by ? tx`o.uid = ${by.uid}` : tx`o.wallet = ${by.wallet}`}
     -- What can still trade comes first: it must never be hidden by a hundred newer ones.
-    ORDER BY f.uid IS NULL AND i.uid IS NULL AND o.valid_to >= COALESCE((SELECT max(block_time) FROM scan_cursor), 0) DESC, o.created_at DESC
-    LIMIT 100`,
+    ORDER BY f.uid IS NULL AND i.uid IS NULL AND o.valid_to >= ${now} DESC, o.created_at DESC
+    LIMIT ${'uid' in by ? 1 : tx`100 + (SELECT count(*) FROM signed_orders WHERE wallet = ${by.wallet} AND valid_to >= ${now})`}`,
     cursor: await readCursor(tx),
   }));
   const final = cursor?.final ?? 0n;
   const says = await askedAgain(
     app,
-    rows.filter((r) => !r.fill_tx && r.gone_block === null && !r.over).map((r) => r.uid),
-    cursor,
+    rows.filter((r) => !r.fill_tx && r.gone_block === null && (!r.over || OPEN.includes(r.state))).map((r) => r.uid),
+    { cursor, at: 'at' in by ? by.at : undefined },
   );
   return rows.map((row) => {
     const sell = token(row.sell_token);
     const buy = token(row.buy_token);
     const traded = filledRow(row);
-    const stored = row.state === 'expired' && !row.over ? 'open' : row.state;
     const said = says.get(row.uid);
+    // Whatever we did about it, and when: its time is over or it isn't. That it ran out is said only once the contract has said that it didn't trade.
+    const ranOut = row.over && OPEN.includes(row.state) && said === 'nothing';
+    const stored = ranOut ? 'expired' : row.state === 'expired' && !row.over ? 'open' : row.state;
     const gone = row.gone_block !== null || said === 'cancelled';
     const state: OrderState = traded || said === 'traded' ? 'filled' : gone ? 'cancelled' : stored;
     const fill = traded ? fillView(traded, { sell, buy, final }) : null;
