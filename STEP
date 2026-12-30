@@ -1,9 +1,4 @@
-await page.goto(`https://app.local-test.invalid/trade/futures?symbol=BANANA-PERP`); await page.waitForTimeout(5000);
-const txt = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const ask = Number(txt.slice(txt.indexOf('Order book')).split('Total | ')[1].split(' | ')[0]);
-const limit = +(ask+0.012).toFixed(4); const stop = +(ask*0.9).toFixed(3); print('ask',ask,'limit',limit,'stop',stop);
-print(await t.long('BANANA', 15000, { limit, stop, leverage: 3 }).catch(e=>'ERR '+e.message));
-const look = async () => { const b = await kit.venueBook(user); return `entries=${b.orders.filter(o=>!o.trigger).map(o=>o.price+':'+o.filled+'/'+o.amount+' '+o.status)} | stops=${b.orders.filter(o=>o.trigger).map(o=>`${o.remaining}@${o.trigger.price} waits=${o.waitsForEntry}`).join(' ; ')} | pos=${b.positions.map(p=>p.size)}`; };
-for (let i=0;i<5;i++){ print(await look()); await page.waitForTimeout(3000); }
-const txt2 = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const k=txt2.indexOf('Open orders'); print(txt2.slice(k,k+900));
-await t.snap('banana-partial');
+await page.getByRole('tab',{name:/^Open orders/}).or(page.getByRole('button',{name:/^Open orders/})).first().click(); await page.waitForTimeout(1500);
+const txt = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const k=txt.indexOf('Open orders'); print(txt.slice(k,k+1500));
+await t.snap('banana-orders');
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/cancel/i.test(b.innerText+(b.getAttribute('aria-label')||''))).map(b=>(b.getAttribute('aria-label')||b.innerText).slice(0,60))));
