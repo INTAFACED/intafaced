@@ -1,7 +1,6 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:/^Put \$10,000/}).click(); await page.waitForTimeout(15000);
-await page.getByRole('button',{name:'At a price',exact:true}).click(); await page.getByLabel('You pay').fill('100'); await t.draws(5);
+await page.getByRole('tab',{name:'At a price',exact:true}).click(); await page.getByRole('textbox',{name:/You pay/}).fill('100'); await t.draws(5);
 const labels = await page.locator('input').evaluateAll(e=>e.map(i=>i.labels?.[0]?.innerText||i.getAttribute('aria-label'))); print(labels.join(' · '));
-await page.getByLabel(/At or below/).fill('1200'); await t.draws(8);
+await page.getByRole('textbox',{name:/At or below/}).fill('1200'); await t.draws(8);
 await t.snap('44-atprice');
 const a=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=a.indexOf('From my wallet'); print(a.slice(i, i+600));
