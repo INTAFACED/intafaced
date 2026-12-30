@@ -1,8 +1,16 @@
-await kit.room('people-pay');
-globalThis.P = {}; 
-for (const k of ['b', 'c']) { const x = await kit.openTester({ size: k === 'b' ? 'phone' : 'laptop', shotName: (n) => `${k}-${n}.webp` }), who = kit.freshTester(); await kit.signUp(x, who); x.user = (await kit.getFunded(x)).address.toLowerCase(); P[k] = x; P['who' + k] = who; }
-const h = await open('phone'); P.h = h;
-const nameOf = async (x) => { await x.page.goto(kit.PUBLIC + '/account'); await kit.settlePage(x.page); return /trader_[0-9a-z]+/.exec(await kit.squash(x.page.locator('body')))?.[0]; };
-P.nb = await nameOf(P.b); P.nc = await nameOf(P.c); print(P.nb, P.nc);
-await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(1500); await h.snap('money');
-await h.page.getByRole('button', { name: 'Choose a name' }).tap(); await kit.wait(2000); await h.snap('name'); print(await kit.pressable(h.page));
+const { h, b, c } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
+const moved = async (x) => (await kit.squash(x.page.locator('body'))).match(/Money you moved.*/)?.[0].slice(0,400);
+// b brings money and pays the tester by name
+await b.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(b.page); await kit.wait(1500);
+P.nh = await nameOfH();
+async function nameOfH() { await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(1500); return /@(trader_[0-9a-z]+|walk_\w+)/.exec(await kit.squash(h.page.locator('.pay-me')))?.[1]; }
+print('h is', P.nh);
+await b.page.getByRole('button', { name: 'Pay', exact: true }).tap(); await kit.wait(800);
+const d = b.page.getByRole('dialog').last(), to = d.getByRole('textbox', { name: 'To' });
+print(await kit.pressable(b.page));
+await d.getByRole('textbox', { name: 'They get' }).fill('30'); await to.fill(P.nh); await d.getByRole('button', { name: new RegExp('@' + P.nh) }).first().waitFor(); await to.press('Enter'); await kit.wait(800); await b.snap('form'); print('form', await top(b));
+await b.page.getByRole('button', { name: /^Bring .* from trading first/ }).last().tap(); await kit.wait(1500);
+await b.page.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(2500);
+await b.page.getByRole('button', { name: /^Hold to withdraw/ }).last().click({ delay: 1300 }); await kit.wait(1500);
+await b.page.getByRole('button', { name: 'Close this page' }).last().tap(); await kit.wait(1200); await b.snap('coming'); print('coming', await top(b)); 
+await kit.wait(14000); await b.snap('there'); print('there', await top(b));
