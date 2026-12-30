@@ -1,5 +1,4 @@
-await page.getByRole('button', { name: 'Make my main key' }).click();
-await page.waitForTimeout(8000);
+await page.getByText('Make my main key', { exact: true }).last().click({ timeout: 8000 });
+await page.waitForTimeout(10000);
 await t.snap('protect-phone-key');
-const s = await page.locator('body').innerText();
-const i = s.lastIndexOf('Close my account'); print(s.slice(-2500));
+print((await page.locator('body').innerText()).slice(-1800));
