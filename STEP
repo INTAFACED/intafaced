@@ -1,3 +1,5 @@
-const h = page.getByRole('button',{name:/^Hold to withdraw/}); await h.scrollIntoViewIfNeeded(); await h.hover(); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(15000);
-let i = (await page.locator('body').innerText()); print(i.slice(i.indexOf('Your wallet\nOnly'), i.indexOf('Your wallet\nOnly')+300)); print(i.slice(i.indexOf('Month by month'), i.indexOf('What trading costs')));
-print((await page.locator('[role=dialog]:visible').allInnerTexts()).join(' ').slice(0,600)); await t.snap('after-move');
+await kit.wait(45000);
+let i = (await page.locator('body').innerText()); print(i.slice(i.indexOf('Your wallet\nOnly'), i.indexOf('Your wallet\nOnly')+200)); print(i.slice(i.indexOf('Month by month'), i.indexOf('What trading costs')).slice(0,900));
+const who = kit.freshTester(); global.__b = who;
+const bt = await kit.openTester({ out: '/tmp/look-b-none', hidden: [who.email, who.password, who.handle], shotName: x => `b-${x}.png` }).catch(e => { print('ERR ' + e.message); return null; });
+print('second ' + !!bt + ' handle-key ' + Object.keys(who).join(','));
