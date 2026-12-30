@@ -1,2 +1,10 @@
-const x = await page.locator('body').innerText();
-const i = x.indexOf('another app'); print(i); print(x.slice(Math.max(0,i-500), i+700));
+const p = (await open('phone')).page;
+await p.getByRole('tab', { name: 'Money' }).first().click().catch(async()=>p.getByText('Money', { exact: true }).last().click());
+await p.waitForTimeout(6000);
+const w = p.getByRole('button', { name: /What it allows/ }).first();
+if (await w.count()) await w.evaluate(b=>b.click()); else await p.getByText(/From your wallet/).first().evaluate(b=>b.click());
+await p.waitForTimeout(2500);
+const x = await p.locator('body').innerText();
+const i = x.indexOf('another app'); print(i); print(x.slice(Math.max(0,i-300), i+600));
+print((await p.getByRole('button').allInnerTexts()).filter(s=>/allow|take|away|stop/i.test(s)));
+await (await open('phone')).snap('phone-shared');
