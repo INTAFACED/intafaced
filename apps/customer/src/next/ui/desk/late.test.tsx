@@ -666,6 +666,79 @@ describe('a press without an answer hears only its own', () => {
     });
     expect(said()).not.toContain('Unconfirmed');
   });
+
+  // Catches: "no answer yet" for good about a stop that is there, or that never came, after one press for several trades.
+  describe('a stop on every trade', () => {
+    const says = (state: string) => ({ market: 'BTC-PERP', state, words: `BTC: TEST ${state}` });
+    async function guarding() {
+      const became = cell<readonly Told[]>({ is: 'known', value: [], at: 0 });
+      const positions = cell<readonly Position[]>({ is: 'known', value: [], at: Date.now() });
+      const send = async () =>
+        ({
+          result: 'accepted',
+          filled: '0',
+          price: null,
+          orders: [],
+          protected: false,
+          parts: [says('refused'), { ...says('unanswered'), market: 'ETH-PERP', words: 'ETH: TEST no answer yet', press: 'p1.ETH-PERP' }],
+        }) as Outcome;
+      const draft = { do: 'protect all', stops: [] } as Draft;
+      const guards = (['BTC-PERP', 'ETH-PERP'] as const).map((market) => ({
+        market,
+        side: 'long' as const,
+        stop: '1000',
+        was: null,
+        makes: '-1',
+      }));
+      const review = async (one: Draft) => {
+        const read = await plug.review(one);
+        return 'refused' in read ? read : { ...read, preview: { ...read.preview, guards } };
+      };
+      await show(draft, { ...plug, became, positions, send, review });
+      await pass(1_000);
+      await press();
+      return {
+        at: Date.now(),
+        hears: (...value: Told[]) => act(async () => became.set({ is: 'known', value, at: Date.now() })),
+        holds: (...triggers: string[]) => {
+          const guards = triggers.map((trigger) => ({ ...armed, trigger, covers: '2' }));
+          const eth = { ...position, market: 'ETH-PERP', size: '2', liquidation: null, guards, guardsRead: 'known' as const };
+          return act(async () => positions.set({ is: 'known', value: [eth as Position], at: Date.now() }));
+        },
+      };
+    }
+    test('hears what became of the one without an answer, and keeps what the other was told', async () => {
+      const it = await guarding();
+      expect(said()).toContain('ETH: TEST no answer yet');
+      await it.hears(one('ETH-PERP', it.at, 'p2.ETH-PERP', 'TEST other stop arrived'));
+      expect(said()).toContain('ETH: TEST no answer yet');
+      expect(said()).not.toContain('TEST other');
+      const never = one('ETH-PERP', it.at, 'p1.ETH-PERP', 'TEST ETH never came', false);
+      await it.hears(never);
+      expect(said()).toContain('TEST ETH never came');
+      expect(said()).toContain('BTC: TEST refused');
+      expect(said()).toContain('0 of 2 auto-sells set');
+      expect(said()).not.toContain('no answer yet');
+      expect(leftFor(plug).isHeard(never)).toBe(true);
+    });
+    test('calls it set only once the account shows exactly that stop after the answer', async () => {
+      const it = await guarding();
+      await it.holds('1000');
+      expect(said(), 'nobody has said yet whose stop that is').toContain('0 of 2 auto-sells set');
+      await it.hears(one('ETH-PERP', it.at + 50, 'p1.ETH-PERP', 'TEST ETH arrived'));
+      expect(said()).toContain('TEST ETH arrived');
+      expect(said(), 'the account was read before the answer').toContain('0 of 2 auto-sells set');
+      await pass(1_000);
+      await it.holds('900');
+      expect(said(), 'that is another stop').toContain('0 of 2 auto-sells set');
+      await it.holds('1000', '900');
+      expect(said(), 'the old one still rests beside it, and the answer says so').toContain('TEST ETH arrived');
+      await it.holds('1000');
+      expect(said()).toContain('1 of 2 auto-sells set');
+      expect(said()).not.toContain('TEST ETH arrived');
+      expect(said()).toContain('BTC: TEST refused');
+    });
+  });
 });
 
 // Catches: "Auto-sell · Unconfirmed" for good when the stop sold the part that filled while the rest of the entry still waited.
