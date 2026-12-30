@@ -1,5 +1,7 @@
-print(await page.getByRole('tab', {name:'Limit'}).count());
-const tabs = page.getByRole('tab', {name:'Limit'});
-for (let i=0;i<await tabs.count();i++) { await tabs.nth(i).click(); await page.waitForTimeout(600); }
+const els = await page.evaluate(()=>[...document.querySelectorAll('button,label,[role=radio],span,a')].filter(e=>e.offsetParent&&e.textContent.trim()==='Limit').map(e=>e.tagName+' '+(e.getAttribute('role')||'')+' '+e.parentElement.getAttribute('role')+' '+e.parentElement.className));
+print(els);
+const b = page.locator('button:visible, label:visible').filter({hasText:/^Limit$/});
+print(await b.count());
+for (let i=0;i<await b.count();i++) { await b.nth(i).click(); await page.waitForTimeout(600); }
 await t.snap('lim');
 print(await page.evaluate(()=>[...document.querySelectorAll('input')].filter(i=>i.offsetParent).map((i,n)=>n+': '+(i.getAttribute('aria-label')||i.labels?.[0]?.textContent||i.placeholder||i.id)+' = '+i.value).join(' | ')));
