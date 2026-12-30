@@ -674,10 +674,11 @@ const strategyDoor =
         everything: new EverythingOff({
           runs: liveRuns,
           others: otherSenders({
-            buys: recurringBuys && { store: new SqlRecurringStore(sql), door: recurringBuys },
-            parts: venueAlgo && { store: new SqlVenueAlgoStore(sql), door: venueAlgo },
-            plans: ownAgentsDoor && { store: ownAgentPlanStore, door: ownAgentsDoor.plans },
+            buys: recurringBuys,
+            parts: venueAlgo,
+            plans: ownAgentsDoor?.plans ?? null,
             assistants: agentOrders,
+            entries: venueSpotConditionals,
           }),
           still: asksStill({ wallets: env.TRADE_ONCHAIN_DESK_URL, payments: env.TRADE_PERSONAL_PAY_URL }),
         }),

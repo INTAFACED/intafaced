@@ -45,6 +45,13 @@ type Submit = (prepared: PreparedVenueAction, forward: () => Promise<VenueSubmit
 
 const isWrite = (text: unknown): boolean => /^\s*(insert|update|delete|with)\b/i.test(String(text));
 
+/** Something a test waits for. */
+export function moment(): { readonly is: Promise<void>; readonly now: () => void } {
+  let now: () => void = () => undefined;
+  const is = new Promise<void>((resolve) => (now = resolve));
+  return { is, now: () => now() };
+}
+
 /** The end of a process, at one exact step: `at` counts everything it writes to the database and every action it sends. */
 export class Death {
   steps: string[] = [];

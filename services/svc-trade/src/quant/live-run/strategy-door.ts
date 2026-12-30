@@ -374,6 +374,7 @@ export class StrategyDoor {
       );
       return null;
     };
+    const isOnItsWay = state === 'over' && (await this.deps.live.isOnItsWay(r));
     const [venue, open, figures, asked, events, alertKeySince] = await Promise.all([
       this.deps.door.venue(),
       isNewest ? signals.holds(r).catch(unread('holds')) : [],
@@ -386,7 +387,8 @@ export class StrategyDoor {
       runId: r.runId,
       name: r.strategyName,
       state,
-      trades: state !== 'over',
+      trades: state !== 'over' || isOnItsWay,
+      isOnItsWay,
       isClosing: state === 'over' && terms.wantsFlat,
       open: heldOut(open),
       ended: r.endReason && { why: r.endReason, words: ENDED_BECAUSE[r.endReason] },
@@ -543,10 +545,11 @@ export class StrategyDoor {
       largestOrder: largest === null ? null : formatAmount(largest),
       isOff,
       tradesNothing,
-      runs: runs.map(({ runId, name, trades, isClosing, isCertain, open }) => ({
+      runs: runs.map(({ runId, name, trades, isOnItsWay, isClosing, isCertain, open }) => ({
         runId,
         name,
         trades,
+        isOnItsWay,
         isClosing,
         isCertain,
         open: heldOut(open),

@@ -222,6 +222,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     const waits = async () => (await second.unfinished()).some((one) => one.runId === run.runId);
     const one = await ask(first, opening(run, '1', '1'), person);
     if (one.is !== 'admitted') throw new Error(one.is);
+    expect(await first.mayLeave(one.order)).toBe(true);
     expect(await waits()).toBe(false);
     expect(await first.stop(run, { reason: 'daily_loss', at: T0, wantsFlat: true })).toBe(true);
     expect(await second.stop(run, { reason: 'user_stop', at: T0, wantsFlat: false })).toBe(false);
@@ -230,6 +231,27 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     expect(await waits()).toBe(true);
     await first.settle(one.order, 'refused', T0);
     expect(await waits()).toBe(false);
+  });
+
+  // Catches: an opening that was let through before the stop and leaves after it, or a close that the stop holds back.
+  it('turns away with the stop every opening that has not left, and none of the closes', async () => {
+    const person = newPerson();
+    const run = await newRun(person);
+    const [waits, left] = [await ask(first, opening(run, '1', '1'), person), await ask(first, opening(run, '2', '1'), person)];
+    const close = await first.admitClosing(closing(run, '3'), person);
+    if (waits.is !== 'admitted' || left.is !== 'admitted' || close.is !== 'admitted') throw new Error('nothing was let through');
+    expect(await second.mayLeave(left.order)).toBe(true);
+    await first.stop(run, { reason: 'user_stop', at: T0, wantsFlat: true });
+    expect((await first.unsettled(run)).map((one) => one.seq)).toEqual([left.order.seq, close.order.seq]);
+    expect(await first.reserved(person)).toHaveLength(1);
+    expect(await second.mayLeave(waits.order)).toBe(false);
+    expect(await second.mayLeave(close.order)).toBe(true);
+    // Stopped some other way, the last look before sending says no as well.
+    const other = await newRun(person);
+    const one = await ask(first, opening(other, '1', '1'), person);
+    if (one.is !== 'admitted') throw new Error(one.is);
+    await runs.move(other.userId, other.runId, ['running'], { state: 'stopped', endReason: 'account_frozen', stoppedAt: T0 });
+    expect(await second.mayLeave(one.order)).toBe(false);
   });
 
   // Catches: a stopped run that opens once more, or one that can no longer close.
@@ -306,6 +328,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     await expect(newRun(person, { subAccount })).rejects.toThrow('in_use');
     const one = await ask(first, opening(run, '1', '1'), person);
     if (one.is !== 'admitted') throw new Error(one.is);
+    expect(await first.mayLeave(one.order)).toBe(true);
     await first.stop(run, { reason: 'user_stop', at: T0, wantsFlat: true });
     await expect(newRun(person, { subAccount })).rejects.toThrow('in_use');
     await first.wantFlat(run, false);

@@ -277,7 +277,10 @@ export class SignalStore {
       UPDATE trade.quant_signal_runs SET baseline = ${formatAmount(baseline)} WHERE user_id = ${userId} AND run_id = ${runId} AND baseline IS NULL`;
   }
 
-  /** It trades no more, and `wantsFlat` says that what is open is still to be closed. Both at once, so that nothing in between can forget it. */
+  /**
+   * It trades no more, every opening that has not left is turned away, and `wantsFlat` says that what is open is still to be closed. All at once, so
+   * that nothing in between can forget it. An opening is turned away here or leaves in `mayLeave`: both change its one line, so never both.
+   */
   async stop(
     { userId, runId }: RunKey,
     stop: { readonly reason: LiveRunEndReason; readonly at: Date; readonly wantsFlat: boolean },
@@ -286,9 +289,12 @@ export class SignalStore {
       const stopped = await tx`
         UPDATE trade.quant_live_runs SET state = 'stopped', end_reason = ${stop.reason}, stopped_at = ${stop.at}, updated_at = now()
         WHERE user_id = ${userId} AND run_id = ${runId} AND state IN ('running', 'unknown') RETURNING run_id`;
-      if (stopped.length > 0)
-        await tx`UPDATE trade.quant_signal_runs SET wants_flat = ${stop.wantsFlat} WHERE user_id = ${userId} AND run_id = ${runId}`;
-      return stopped.length > 0;
+      if (stopped.length === 0) return false;
+      await tx`UPDATE trade.quant_signal_runs SET wants_flat = ${stop.wantsFlat} WHERE user_id = ${userId} AND run_id = ${runId}`;
+      await tx`
+        UPDATE trade.quant_live_run_orders SET state = 'refused', settled_at = ${stop.at}
+        WHERE user_id = ${userId} AND run_id = ${runId} AND state = 'admitted' AND NOT reduce_only`;
+      return true;
     });
   }
 
@@ -629,19 +635,20 @@ export class SignalStore {
       WHERE p.user_id = r.user_id AND p.venue_id = r.venue_id AND p.owner = r.owner`;
   }
 
-  /** The last word before an order is sent. False: it was called off, and it must not leave. */
-  async mayLeave(order: OrderKey): Promise<boolean> {
-    return this.turn(order, 'unknown');
+  /** The last word before an order is sent. False: it was called off, or its run trades no more, and it must not leave. A close still may. */
+  async mayLeave({ userId, runId, seq }: OrderKey): Promise<boolean> {
+    const leaves = await this.sql`
+      UPDATE trade.quant_live_run_orders o SET state = 'unknown'
+      WHERE o.user_id = ${userId} AND o.run_id = ${runId} AND o.seq = ${seq} AND o.state = 'admitted' AND (o.reduce_only OR EXISTS (
+        SELECT 1 FROM trade.quant_live_runs r WHERE r.user_id = o.user_id AND r.run_id = o.run_id AND r.state IN ('running', 'unknown')))
+      RETURNING o.seq`;
+    return leaves.length > 0;
   }
 
   /** Takes back an order that was not on its way yet. Of this and `mayLeave` only one is ever true. */
-  async callOff(order: OrderKey): Promise<boolean> {
-    return this.turn(order, 'refused');
-  }
-
-  private async turn({ userId, runId, seq }: OrderKey, state: 'unknown' | 'refused'): Promise<boolean> {
+  async callOff({ userId, runId, seq }: OrderKey): Promise<boolean> {
     const turned = await this.sql`
-      UPDATE trade.quant_live_run_orders SET state = ${state}
+      UPDATE trade.quant_live_run_orders SET state = 'refused'
       WHERE user_id = ${userId} AND run_id = ${runId} AND seq = ${seq} AND state = 'admitted' RETURNING seq`;
     return turned.length > 0;
   }
