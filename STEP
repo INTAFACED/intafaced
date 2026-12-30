@@ -1,89 +1,44 @@
-const btn=(p,name)=>p.getByRole('button',{name,exact:true}).filter({visible:true}).last();
-const flat=async()=>{const b=await kit.venueBook(user); if(b.positions.length||b.orders.length) throw Error(await t.book())};
-await flat()
-const clean=await t.ask('long eth $300 stop 2930')
-print('New profile Home',clean.slice(0,295))
-if(!/1× (cross|isolated)/i.test(clean))throw Error('Clean profile default')
-await flat()
-await page.keyboard.press('Escape')
-await t.go('/trade/futures?symbol=ETH-PERP')
-await btn(page,'Margin mode and leverage').click()
-const panel=page.getByRole('dialog',{name:'Margin mode and leverage',exact:true})
-await btn(panel,'Cross').click()
-const f=panel.getByRole('textbox',{name:'Leverage',exact:true})
-await f.fill('4')
-await f.press('Enter')
-const review=await t.long('ETH',300,{stop:2930,send:false})
-print('Desk review',review.slice(0,400))
-await page.keyboard.press('Escape')
-await page.reload()
-await btn(page,'Margin mode and leverage').filter({hasText:'4×'}).waitFor()
-const search=await t.ask('long eth $300 stop 2930')
-print('Desk Search',search.slice(0,170))
-await page.keyboard.press('Escape')
-if(!search.includes('4× cross')) throw Error('Desk Search')
-for(const size of ['laptop','phone']){
- const v=await home(size)
- const words=await v.ask('long eth $300 stop 2930')
- print(size,words.slice(0,300))
- await v.snap(size+'-suggestion')
- if(!/4×\s*cross/i.test(words)) throw Error(size+' terms missing')
- await flat()
- await btn(v.page,/^Review/).click()
- const hold=v.page.getByRole('button',{name:/^Hold to /i}).last()
- const grant=v.page.getByRole('button',{name:/^(Allow|Agree to the fee)/}).last()
- for(let i=0;i<70;i++){
-   if(await hold.isVisible())break
-   if(await grant.isVisible()){await grant.click(); await kit.wait(1300)}
-   await kit.wait(250)
- }
- await hold.waitFor({timeout:16000})
- const text=await kit.squash(v.page.locator('.sure, .statement, .stage, [role="dialog"]').filter({visible:true}))
- print(size+' review',text.slice(-750))
- await v.snap(size+'-review')
- await hold.click({delay:120})
- await kit.wait(1800)
- await flat()
- print(size,'early release leaves no position or order')
- await hold.click({delay:1300})
- let b;
- for(let i=0;i<60;i++){b=await kit.venueBook(user); if(b.positions.length&&b.orders.length)break;await kit.wait(250)}
- if(!(await v.book()).includes('sell 0.0994 ETH-PERP at 2930'))throw Error('Different stop or size')
- print(size,await v.book(),b.positions[0]?.leverageBps,b.positions[0]?.marginMode)
- if(b.positions.length!==1 || b.orders.length!==1 || b.positions[0].leverageBps!==40000 || b.positions[0].marginMode!=='cross')throw Error('Position terms')
- print(await v.close('ETH'))
- await flat()
+const ROOM='/home', A='btc', B='eth', NAME='Bitcoin', NOCACHE=true;
+const f = await open('phone'), p = f.page;
+const cdp = await p.context().newCDPSession(p);
+const press = async (l) => { await l.waitFor({ timeout: 8000 }); await l.tap(); };
+if (NOCACHE) { await cdp.send('Network.enable'); await cdp.send('Network.setCacheDisabled', { cacheDisabled: true }); }
+await f.go(ROOM);
+// Heard after each change of the page is complete and before it is drawn: a letter beside a picture that had come already.
+await p.evaluate(() => {
+  const w = (window.__w = { came: new Set(), open: new Map(), log: [], made: [] });
+  const src = (i) => i.getAttribute('src');
+  for (const i of document.querySelectorAll('img.coin')) if (i.complete && i.naturalWidth) w.came.add(src(i));
+  document.addEventListener('load', (e) => { if (e.target.matches?.('img.coin')) w.came.add(src(e.target)); }, true);
+  new MutationObserver((all) => {
+    const now = performance.now();
+    for (const m of all) for (const n of m.addedNodes) if (n.querySelectorAll) for (const i of n.matches('img.coin') ? [n] : n.querySelectorAll('img.coin'))
+      if (i.isConnected && i.closest('.found')) w.made.push(`${src(i)} ${w.came.has(src(i)) ? 'came before' : 'new'} complete=${i.complete}`);
+    const here = new Set([...document.querySelectorAll('.coin.letters')].filter((l) => l.nextElementSibling?.matches('img.coin') && w.came.has(src(l.nextElementSibling))));
+    for (const l of here) if (!w.open.has(l)) w.open.set(l, [now, src(l.nextElementSibling), l.closest('.found') ? 'answer' : l.closest('.sh') ? 'sheet' : 'room']);
+    for (const [l, [t, s, at]] of w.open) if (!here.has(l)) { w.log.push(`${at} ${s} ${Math.round(now - t)}ms`); w.open.delete(l); }
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'style'] });
+});
+const taken = () => p.evaluate(() => { const w = window.__w, r = { letters: w.log.splice(0), still: [...w.open.values()].map((x) => x.slice(1).join(' ')), made: w.made.splice(0) }; return r; });
+print(ROOM, (await f.ask(`compare ${A} ${B}`)).slice(0, 45));
+await kit.wait(1200);
+let bad = 0, n = 0;
+for (let i = 0; i < 10; i++) {
+  const way = i % 2 ? 'Back' : 'Close', gc = i >= 4;
+  await press(p.locator('.found').getByRole('button', { name: new RegExp('Open ' + NAME) }).first());
+  await p.waitForURL(new RegExp('coin/' + A, 'i'), { timeout: 8000 });
+  await kit.wait(500);
+  const others = await p.evaluate((A) => [...document.querySelectorAll(`img.coin[src="/coins/${A}.svg"]`)].map((x) => (x.closest('.sh') ? 'sheet' : 'room')).join(), A);
+  if (gc) await cdp.send('HeapProfiler.collectGarbage');
+  await taken();
+  if (way === 'Close') await press(p.getByRole('button', { name: 'Close this page' }).last());
+  else await p.evaluate(() => history.back());
+  await p.locator('.found .ans').first().waitFor({ timeout: 8000 });
+  await kit.wait(700);
+  const r = await taken(); n++;
+  if (r.letters.concat(r.still).some((x) => x.startsWith('answer'))) bad++;
+  const s = await p.evaluate(() => [document.querySelector('[role=combobox]')?.value, document.activeElement?.textContent?.slice(0, 12)]);
+  print(way, gc ? 'cleared' : '', JSON.stringify(r), 'held by:', others || 'nobody', JSON.stringify(s));
 }
-
-{
-const v=await home('phone')
-const flat=async()=>{const b=await kit.venueBook(user); if(b.positions.length||b.orders.length)throw Error(await v.book())}
-await flat()
-const money=await v.long('ETH',300,{stop:2930,send:false})
-print('Phone form review',money.slice(0,700))
-await v.snap('manual-eth')
-if(!/4×,? cross/i.test(money))throw Error('Saved margin or leverage')
-const hold=v.page.getByRole('button',{name:/^Hold to long/i}).last()
-await hold.click({delay:100})
-await kit.wait(1800)
-await flat()
-await hold.click({delay:1300})
-let b;
-for(let i=0;i<70;i++){b=await kit.venueBook(user);if(b.positions.length&&b.orders.length)break;await kit.wait(250)}
-print(await v.book(),b.positions[0]?.leverageBps,b.positions[0]?.marginMode)
-if(b.positions.length!==1 || b.orders.length!==1 || b.positions[0].leverageBps!==40000 || b.positions[0].marginMode!=='cross')throw Error('Phone form position terms')
-print(await v.close('ETH'))
-await flat()
-const desk=await t.long('BTC',600,{send:false})
-print('Desk BTC',desk.slice(0,350))
-await page.keyboard.press('Escape')
-const phone=await v.long('BTC',600,{send:false})
-print('Phone BTC',phone.slice(0,450))
-if(!/58,800/.test(desk)||!/58,800/.test(phone))throw Error('BTC stop distance')
-await flat()
-const limit=await v.long('BTC',600,{limit:57000,send:false})
-print('Phone limit BTC',limit.slice(0,450))
-if(!/55,860/.test(limit))throw Error('BTC limit stop')
-await flat()
-
-}
+await f.snap('back');
+print(`${ROOM} ${A} ${B}${NOCACHE ? ' no file cache' : ''}: a letter over a picture that had come, on ${bad} of ${n} returns`);
