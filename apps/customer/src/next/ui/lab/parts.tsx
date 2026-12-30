@@ -926,7 +926,7 @@ const Unfinished = ({ lab }: { lab: Lab }): JSX.Element | null =>
     <button type="button" className="item lab-idea" onClick={() => lab.fresh(lab.unfinished!.words)}>
       <Face of={lab.unfinished.coin} />
       <span className="name">
-        {lab.unfinished.words}
+        <span>{lab.unfinished.words}</span>
         <small>Not tested yet. Press to go on.</small>
       </span>
     </button>
@@ -978,7 +978,7 @@ function IdeaLine({ lab, one, on }: { lab: Lab; one: LabIdea; on: boolean }): JS
       <Face of={one.coin} />
       <span className="name">
         {/* The words of the result beside them. An idea may have begun with others. */}
-        {(last ?? newest)?.name ?? one.name}
+        <span>{(last ?? newest)?.name ?? one.name}</span>
         <small>
           {countOf(one.tries.idea, 'try').replace('trys', 'tries')} · {KEPT[one.kept.state]}
         </small>

@@ -941,7 +941,12 @@
   min-height: 46px;
   & .name {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     line-height: 17px;
+  }
+  & .name > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   & .name small {
     margin: 0;
@@ -1285,10 +1290,16 @@
     & .name {
       flex: 1;
       min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
+    }
+    /* Their own words are what they look for: two lines of them, and then the dots. */
+    & .name > span {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
     }
     & .name small {
+      margin-top: 2px;
       font-size: 11px;
       color: var(--w3);
       font-weight: 460;

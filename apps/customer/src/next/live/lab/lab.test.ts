@@ -178,6 +178,8 @@ it('goes on from where a lost answer left it', async () => {
     // It is still away when the list is asked whether the idea was made.
     if (path === '/v1/ideas' && nth === 2) return { ok: false, reason: 'unreachable', message: 'away' };
     if (path === '/v1/ideas') return { ok: true, data: { ideas: made ? [made] : [] } };
+    // While it is away, the front door says that it passed nothing on.
+    if (method === 'POST' && path.endsWith('/tests') && nth === 2) return { ok: false, reason: 'error', message: 'not sent', status: 503 };
     return method === 'POST' && path.endsWith('/tests') && nth !== 4 ? lost : undefined;
   });
   const read = await lab.read(SAID);

@@ -155,8 +155,10 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
         await sleep(AGAIN_MS);
         if (userId.read() !== user || stop?.aborted) break;
         const now = await once(record, ids, body);
-        // A connection that was away sent nothing, and one that stumbled lost nothing: neither ends a wait of minutes.
-        if (!now.ok && (wentNowhere(now) || STUMBLES.has(now.code)) && ++stumbled <= MOST_STUMBLES) continue;
+        // A connection that was away sent nothing, a front door that finds the lab gone passed nothing on, and one that stumbled lost nothing: none of
+        // them ends a wait.
+        const isNothing = !now.ok && (wentNowhere(now) || STUMBLES.has(now.code) || (now.reason === 'error' && (now.status ?? 0) >= 500));
+        if (isNothing && ++stumbled <= MOST_STUMBLES) continue;
         [answer, why, stumbled] = [now, waitsFor(isPatient, now), 0];
       }
       return answer;

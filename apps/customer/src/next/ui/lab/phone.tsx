@@ -131,16 +131,17 @@ function Asking({ lab, back }: { lab: Lab; back: () => void }): JSX.Element {
         )}
         <Gone lab={lab} />
       </Pane>
-      {lab.draft || lab.no ? null : (
-        <Part name="Or begin with one of these">
-          <Examples lab={lab} most={3} />
-        </Part>
-      )}
+      {/* Whoever comes back comes for their own. */}
       {all?.length || lab.unfinished ? (
         <Part name="Your ideas">
           <Ideas lab={lab} />
         </Part>
       ) : null}
+      {lab.draft || lab.no ? null : (
+        <Part name="Or begin with one of these">
+          <Examples lab={lab} most={3} />
+        </Part>
+      )}
       {lab.draft ? null : (
         <Part name={`${name}, day by day`}>
           {line && line.length > 1 ? <Past line={line} phone /> : <p className="words">{whyOf(past, 'Reading its past prices.')}</p>}

@@ -145,7 +145,7 @@ export function LabChart({ result: r, coin, from, until, beside = null, kept = n
       const px = x(m.t);
       g.fillStyle = tint('t3', 0.055);
       g.fillRect(px, top, hair, h - foot - top);
-      if (px > left + 14 && px < right - 26) {
+      if (px > left + 14 && px + 4 + g.measureText(m.says).width <= right) {
         g.fillStyle = tint('t3', 0.5);
         g.fillText(m.says, px + 4, h - 6);
       }
@@ -377,7 +377,7 @@ export function Past({ line, phone = false }: { line: readonly LabPoint[]; phone
     for (const m of months(from, until, (w - left) / (phone ? 56 : 84))) {
       g.fillStyle = tint('t3', 0.055);
       g.fillRect(x(m.t), 8, 1 / k, h - foot - 8);
-      if (x(m.t) > w - 30) continue;
+      if (x(m.t) + 4 + g.measureText(m.says).width > w) continue;
       g.fillStyle = tint('t3', 0.5);
       g.fillText(m.says, x(m.t) + 4, h - 6);
     }
