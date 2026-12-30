@@ -28,16 +28,11 @@ const d = page.locator('dialog.review'), yes = d.locator('.confirmFoot').getByRo
 const leverFace = () => kit.squash(page.getByRole('button', { name: 'Margin mode and leverage', exact: true }));
 const book = async () => { const x = await state(); return { free: x.free, equity: x.summary.equity, positions: x.positions, orders: x.orders, fills: x.fills }; };
 const F=await import((await import('node:path')).join(process.cwd(),'apps/customer/tests/real-app/next-front.mjs'));
-await esc();const ticket=form();
-if(await marketNow()!=='Order for SOL-PERP'||(await state()).fills.length)throw Error("fresh SOL only");
-await F.ticketLeverage(page,10);
-await ticket.getByRole('button',{name:'limit',exact:true}).click();
-await F.sizeIn(ticket,'base');
-const put=async (name,val)=>ticket.locator('.field[data-label="'+name+'"] input').fill(val);
-await put('Size','400');await put('Limit price','150.01');await put('Auto-sell price','146.5');await kit.wait(1100);
-print('ticket',await kit.squash(ticket));
-if(!/Review/i.test(await ticket.locator('.orderAction button.cta:visible').innerText()))return;
-const act=F.theTrade(page);const r=await F.review({...act,stops:null});print(r);if(!r.sends||!r.words.includes('400 SOL')||!r.words.includes('146.5'))return;
-await yes.click();let prior='';const start=Date.now();
-for(let i=0;i<100;i++){const st=await state(),receipt=(await d.count()?await kit.squash(d):'').slice(0,240); const line=JSON.stringify([st.positions.map(p=>p.size),st.orders.map(o=>[o.side,o.remaining,o.trigger?.price,o.waitsForEntry]),st.fills.length,receipt]);if(prior!==line){print(Date.now()-start,line);prior=line;}await kit.wait(80);}
-print(show(await state()));
+await F.windowsAway(page);print("initial",await marketNow(),(await state()).free);
+const t0=await state(); const query='am i safe?';
+const safe=async()=>print((await kit.squash(found())).slice(0,450));
+print("before",(await search(query)).slice(0,420));
+try{await page.context().setOffline(true);await kit.price('SOL',152);await kit.wait(15700);print("offline",await page.evaluate(()=>navigator.onLine),(await state()).free);await safe();const line=page.getByRole('combobox').filter({visible:true}).last();await line.fill('');await line.fill(query);await kit.wait(1200);await safe();}finally{await page.context().setOffline(false)}
+await kit.wait(4700);print("back",await page.evaluate(()=>navigator.onLine));await safe();await esc();await page.reload();await form().waitFor();await kit.wait(3200);
+const t1=await state();print("after",await marketNow(),same(t0.orders,t1.orders),same(t0.fills,t1.fills),show(t1));print('UI',await F.positionsShown(page));
+print('ETH search',(await search('eth')).slice(0,200));print((await options()).slice(0,2));
