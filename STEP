@@ -1,2 +1,5 @@
-await holdIt(p2); for(let i=0;i<5;i++){ await S(3000); print((await body(p2)).slice(-430).slice(0,260)); } await b2.snap('m3-gone-on');
-await p2.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(4000); print(await wal());
+globalThis.held2=[]; globalThis.hold2=false; await p2.route('**/*', async r=>{ const b=r.request().postData()||''; if(hold2 && /eth_getTransactionReceipt/.test(b)){ held2.push(r); return } await r.continue().catch(()=>{}) });
+await review(p2,'30'); hold2=true; await holdIt(p2); await S(3500); print('held', held2.length);
+const x=await p2.context().newPage(); await x.setViewportSize({width:1440,height:900}); await x.goto(kit.PUBLIC+'/uc/account',{waitUntil:'domcontentloaded'}); await S(2500);
+await x.getByRole('button',{name:'Sign out',exact:true}).filter({visible:true}).last().click(tm); await S(900); await x.getByRole('button',{name:/^(Sign out|Yes)/}).filter({visible:true}).last().click(tm); await S(2500);
+hold2=false; held2.splice(0).forEach(r=>r.continue().catch(()=>{})); await S(3000);
