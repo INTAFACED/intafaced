@@ -4757,12 +4757,23 @@ it.each(PRODUCTS)('%s: a press beside an open page shuts it', async (_name, draw
 it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what it names', async (name, draw) => {
   wayBack();
   await show(draw(plugOf()));
+  let walks = 0;
   const wrong: string[] = [],
     seen = new Set<string>(),
     all = (): HTMLElement[] => here(name === 'desk' ? '.inkAnswer button,.pricecard' : '.a-more button,.a-read button,.look-do button').filter((x) => name !== 'desk' || modal()?.contains(x));
   // The Mac and the phone ask the same answers; each takes half of the questions.
   for (const words of QUESTIONS.filter((_, i) => name === 'desk' || i % 2 === (name === 'Mac' ? 0 : 1))) {
     await ask(name, words);
+    // The arrows go through the picture of an answer, line by line and back.
+    if (name === 'desk') {
+      const drawn = (): string => modal()!.querySelector('.inkbody')!.innerHTML,
+        to = async (k: string): Promise<string> => (await key(document.activeElement!, k), drawn()),
+        [none, one, two, less, back] = [drawn(), await to('ArrowDown'), await to('ArrowDown'), await to('ArrowUp'), await to('ArrowUp')];
+      if (one !== none) {
+        walks++;
+        if (two === one || less !== one || back !== none) wrong.push(`the arrows under “${words}” don’t come back`);
+      }
+    }
     const under = all().map(wordsOf);
     // A span of the price that is chosen is chosen.
     for (let i = 0; i < (modal() ?? document).querySelectorAll('.inkAnswer [role=tab]').length; i++) {
@@ -4796,7 +4807,7 @@ it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what 
     }
     await leaveSearch(name);
   }
-  expect(wrong).toEqual([]);
+  expect([wrong, name !== 'desk' || walks > 0]).toEqual([[], true]);
 });
 /** The search of each product, open and with these words in it. */
 async function ask(name: string, words: string): Promise<HTMLInputElement> {
@@ -4932,6 +4943,15 @@ it.each(SEARCHES)('%s: the search goes one step back, and opens again under what
       await leaveSearch(name);
     }
   else {
+    const asks = await ask(name, 'remove alert'),
+      stood = over();
+    await key(asks, 'Enter');
+    await settle();
+    const question = over();
+    await escape(asks);
+    await settle();
+    expect([name, question !== stood, over()]).toEqual([name, true, stood]);
+    await leaveSearch(name);
     const field = await ask(name, 'btc'),
       was = over();
     await escape();
