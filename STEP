@@ -1,21 +1,22 @@
 try{const f=t.f,wait=kit.wait,s=kit.squash,k=page.keyboard,btn=(name,within=page)=>within.getByRole('button',{name,exact:true}).filter({visible:true}).first();page.setDefaultTimeout(5500);
-await k.press('Enter')
-const name=page.locator('.saveAs input')
-await name.fill('Orchid');await name.press('Enter')
-await wait(650)
-t.view=async()=>({layout:await page.locator('button[aria-pressed=true] .deskName').allTextContents(),market:await t.form.getAttribute('aria-label',{timeout:900}).catch(()=>null),stars:await page.locator('.scroll:has(.watchrow):visible').evaluateAll(xs=>xs.map(x=>x.innerText.split("Most traded")[0].slice(0,100)))})
-print('saved',await t.view())
-const star=await t.ask('star ETH');print(star.slice(0,115))
-if(/ETH.*watch|watch.*ETH|Star ETH/i.test(star))await k.press('Enter');else await k.press('Escape')
-await wait(1200);print('then',await t.view())
-await page.goto('/trade/futures');await f.expectFront(page,'next');await wait(2000)
-print('plain',await t.view())
-print('permission',await s(t.allow))
-if(/^Allow trading, agree to the fee of 0\.005%/.test(await s(t.allow)))await t.allow.click()
-await wait(2300)
-print('after permission',await t.state(),await s(t.form.locator('.orderAction')))
-await f.fillTicket(page,{market:'ETH-PERP',side:'short',size:'0.4',stop:'3120'})
-await f.ticketLeverage(page,3)
-print('draft',await s(t.form))
-print('after selection',await t.view())
+t.confirm=async (action,match,log)=>{
+const review=await f.review(action)
+const words=review.words.replace(/\s+/g,' ')
+log('review',words.slice(0,450))
+if(!review.sends||!match.every(rule=>rule.test(words)))return false
+const yes=page.locator('dialog.review .confirmFoot').getByRole('button',{name:/^(Confirm|Set|Remove) /})
+log('button',await s(yes))
+await yes.click()
+const result=await f.answer(action)
+log(result.result,result.words.replace(/\s+/g,' ').slice(0,230))
+await f.windowsAway(page)
+await wait(1500)
+return result.result==='accepted'
+}
+print('margin',await s(btn("Margin mode and leverage")))
+if(await t.confirm(f.theTrade(page),[/ETH/,/short|sell/i,/0\.4/,/3,?120/],print)){
+print('opened',await t.state(),await f.positionsShown(page))
+await t.confirm(await f.anotherStop(page,'ETH-PERP','3090'),[/ETH/,/3,?090/],print)
+print('moved',await t.state(),await f.positionsShown(page))
+}
 }catch(e){print('step',e.message.split('\n')[0].slice(0,160))}
