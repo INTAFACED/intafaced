@@ -1,6 +1,20 @@
-page.setDefaultTimeout(20000);
-await t.go('/trade/futures'); await page.waitForTimeout(3000);
-print(await t.close('TAO').catch(e=>e.message.slice(0,300)));
-await page.locator('dialog[open]').getByRole('button',{name:/Done/}).click().catch(()=>{});
-print(await t.close('BTC').catch(e=>e.message.slice(0,300)));
-await page.waitForTimeout(2000); print(kit.bookLine(await kit.venueBook(user)));
+const words = 'Buy SOL on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%';
+const flat = async (l) => (await l.innerText({ timeout: 3000 }).catch(() => 'not there')).replace(/\s+/g, ' ');
+await page.goto(new URL(page.url()).origin + '/lab');
+await page.locator('.lab-say textarea').fill(words);
+const press = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click({ timeout: 40000 });
+await press('Read it back to me');
+await press('Yes, test this');
+const there = await page.locator('.lab-answer').waitFor({ timeout: 100000 }).then(() => true, () => false);
+if (!there) print('NO ANSWER YET: ' + (await flat(page.locator('main.lab'))).slice(0, 700));
+else {
+  print(await flat(page.locator('.lab-answer')));
+  print('TABLE ' + (await flat(page.locator('.lab-costs').first())));
+  await t.snap('answer');
+  const p = await home('phone');
+  await p.page.goto(new URL(page.url()).origin + '/lab');
+  await p.page.locator('.lab-idea').first().click({ timeout: 30000 });
+  await p.page.locator('.lab-answer').waitFor({ timeout: 30000 });
+  print('PHONE ' + (await flat(p.page.locator('.lab-answer'))));
+  await p.snap('answer');
+}
