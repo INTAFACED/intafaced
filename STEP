@@ -1,8 +1,5 @@
 globalThis.PR = print; const { l, h } = W;
-await W.page(h, 'What it allows'); await h.page.getByRole('dialog').last().locator('button', { hasText: '$300 at' }).first().tap(); await kit.wait(1500); print(await W.top(h)); await W.tap(h, /^Make certain/); await W.follow(h, 'phone-ruledout', 14); await W.now('ruled out');
-// T3: the page goes away between the permission and the order of a stop
-let n = 0; await h.page.route(/__test-wallet-provider|wallet.*rpc/, (r) => r.continue()).catch(() => {});
-await W.start(h, 'Sell'); await W.tap(h, 'If it falls'); await W.fill(h, 'You sell', '0.2'); await W.fill(h, /falls to/, '2600'); await kit.wait(800); await W.tap(h, /^Review/); await h.page.getByText('The network takes').first().waitFor(); await kit.wait(700);
-await h.page.getByRole('button', { name: /^Hold to sell/ }).last().click({ delay: 1300 });
-for (let i = 0; i < 60; i++) { const s = await W.top(h); if (/asks to place it/.test(s)) break; await kit.wait(50); } await h.page.goto('about:blank'); await kit.wait(4000); await W.now('left in the middle');
-print(await W.pane(h)); await h.snap('phone-middle-pane');
+await h.page.locator('.from-wallet button', { hasText: '0.2 ETH' }).first().tap(); await kit.wait(1500); print(await W.top(h)); await h.snap('phone-middle'); await h.page.getByRole('button', { name: /^Hold to go on/ }).last().click({ delay: 1300 }); await W.follow(h, 'phone-middle-on', 20); await W.now('went on');
+// sign out with orders open, and in again
+await h.go('/account'); await kit.wait(1500); await h.page.getByRole('button', { name: /^Sign out$/ }).last().click(); await kit.wait(2000); const o = h.page.getByRole('button', { name: 'Sign out', exact: true }); if (await o.count()) { await o.last().click(); await kit.wait(3500); }
+print('out', h.page.url(), await h.page.evaluate(() => Object.keys(localStorage).filter((k) => /wallet/.test(k)).map((k) => k.replace(/[0-9a-f-]{20,}/g, '…')))); await h.page.goto(kit.PUBLIC + '/money'); await kit.wait(3500); print('nothing of them', (await kit.squash(h.page.locator('body'))).slice(0, 500)); await h.snap('phone-out');
