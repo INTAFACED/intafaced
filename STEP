@@ -1,1 +1,4 @@
-await page.getByRole('button',{name:'Bring it back to my wallet',exact:true}).last().click(tm); for(let i=0;i<3;i++){ await S(3000); print((await pane()).slice(0,330)) } print('in the order account', String(await bal(USDC,acc)), 'in the wallet', String(await bal(USDC,me)));
+print('40 apart', await apart(40)); await S(8000);
+const b=page.getByRole('button',{name:'Save the way home'}).last(); await b.scrollIntoViewIfNeeded(); const [d]=await Promise.all([page.waitForEvent('download',tm), b.click(tm)]); const st=await d.createReadStream(); let s=''; for await (const c of st) s+=c; globalThis.file2=s;
+const steps=[...s.matchAll(/\n(\d+)\. (.*)\nAddress: (0x\w+)\nData: (0x\w+)/g)]; for(const [,n,label,to,data] of steps) print(n,label,await asMe(to,data));
+print('in the order account', String(await bal(USDC,acc)), 'in the wallet', String(await bal(USDC,me))); await S(9000); print((await pane()).slice(0,500)); await t.snap('n6-after');
