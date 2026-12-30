@@ -1,11 +1,6 @@
 page = PH; const st = () => PH.evaluate(() => { const e = [...document.querySelectorAll('.stage.sheet')].pop(); return (e?.getAttribute('aria-label') || '') + ': ' + (e ? e.innerText.replace(/\s+/g, ' ').replace(/^.*From its top –?/, '') : document.body.innerText.slice(0, 200)); });
 const see = async (secs, re) => { const t0 = Date.now(); let was = ''; while (Date.now() - t0 < secs * 1000) { const s = await st(); if (s !== was) print(Date.now() - t0, s.slice(0, 420)); was = s; if (re?.test(s)) return true; await S(300); } return false; };
 const tab = (n) => PH.getByRole('tab', { name: n, exact: true }).filter({ visible: true }).last();
-await PH.goto(kit.PUBLIC + '/coin/ETH', { waitUntil: 'domcontentloaded' }); await S(2500); count(); if (!(await PH.locator('.stage.sheet').getByRole('button', { name: 'Buy', exact: true }).last().isVisible().catch(() => false))) { await b('Ethereum').click(tm); await S(1500); }
-await PH.locator('.stage.sheet').getByRole('button', { name: 'Buy', exact: true }).last().click(tm); await S(1000); await tab('From my wallet').click({ timeout: 3000 }).catch(() => {}); await S(800); await tab('At a price').click(tm); await S(800); await PH.locator('.stage.sheet input:visible').first().fill('50', tm); await S(1500); await b(/^Review/).click(tm); await S(2300); await holdIt(); await see(14, /Stop it/); print(count());
 const rows = async () => (await SQL`SELECT count(*) FILTER (WHERE key LIKE '%:exit:%')::int AS exits, count(*) FILTER (WHERE key NOT LIKE '%:exit:%')::int AS share FROM protocol.paid_signatures`)[0];
-print('before', await rows());
-const [w] = await SQL`SELECT user_id, key, month FROM protocol.paid_signatures LIMIT 1`;
-const have = (await rows()).share;
-for (let n = have; n < 40; n += 1) await SQL`INSERT INTO protocol.paid_signatures (key, user_id, month, created_at) VALUES (${`paid-signature:${w.user_id}:walk:${n}`}, ${w.user_id}, ${w.month}, now())`;
-print('share used up', await rows());
+count(); await b('Stop it').click(tm); await S(1500); await holdIt().catch(() => print('nothing to hold')); await see(12, /Stopped|Called off|You stopped/); print('CALLED OFF:', count(), await rows()); await shot('c-off');
+await b('What your wallet allows').click(tm); await S(2500); print((await st()).slice(0, 600)); await shot('c-allows');
