@@ -1,4 +1,9 @@
 const d = page.getByRole('dialog',{name:'Margin mode and leverage',exact:true});
-print('count', await d.count());
-if (await d.count()) print(await d.innerHTML().then(h=>h.replace(/<svg.*?<\/svg>/g,'').slice(0,2500)));
-return 'ok';
+await d.getByRole('button',{name:'Isolated'}).click();
+await d.getByRole('button',{name:'5×',exact:true}).click();
+await page.keyboard.press('Escape');
+print(await page.getByRole('button',{name:'Margin mode and leverage',exact:true}).innerText());
+// cross BTC with stop and target
+print(await t.long('BTC', 300, { stop: 58000, target: 63000, leverage: 3 }));
+print(await t.long('ETH', 300, { stop: 2850, target: 3060 }));
+print(await page.getByRole('button',{name:'Margin mode and leverage',exact:true}).innerText().catch(()=>''));
