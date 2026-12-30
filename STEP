@@ -1,8 +1,4 @@
-const ph = await home('phone'); const p = ph.page;
-await p.unroute('**/api/v1/venue/submit**').catch(()=>{});
-await ph.snap('g-phone-drop-b');
-const x = p.getByRole('button', { name: /This trade, from its first order on/ });
-if (await x.isVisible().catch(()=>false)) { await x.tap(); await p.waitForTimeout(1500); await ph.snap('g-phone-thistrade'); const d = await p.locator('body').innerText(); const k=d.lastIndexOf('This trade'); print(d.slice(Math.max(0,k-300),k+900).replace(/\n+/g,' | ')); }
-const L = await home('laptop'); await L.go('/'); await L.page.waitForTimeout(2000);
-const b = await L.page.locator('body').innerText(); const i = b.search(/never reached|cancellation/i); print('LAPTOP:', i<0 ? b.slice(0,700).replace(/\n+/g,' | ') : b.slice(i-200,i+300).replace(/\n+/g,' | '));
-await L.snap('g-laptop-after-drop');
+const L = await home('laptop'); const p = L.page;
+await p.getByRole('button', { name: /Buy 0\.025 BTC/ }).first().click(); await p.waitForTimeout(2000);
+await L.snap('g-laptop-order');
+print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).filter(Boolean).slice(-15).join(' || ').replace(/\n/g,' '));
