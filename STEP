@@ -1,9 +1,8 @@
 t = await open('phone'); page = t.page; page.setDefaultTimeout(10000);
-await page.getByRole('button', { name: 'From my wallet' }).filter({visible:true}).last().click().catch(()=>page.getByRole('tab', { name: 'From my wallet' }).last().click());
-await page.waitForTimeout(8000);
-await page.getByRole('button', { name: 'At a price' }).filter({visible:true}).last().click().catch(()=>page.getByRole('tab', { name: 'At a price' }).last().click());
-await page.waitForTimeout(2000);
-const inputs = page.locator('input:visible');
-for (let i = 0; i < await inputs.count(); i++) print(i, await inputs.nth(i).getAttribute('aria-label'), await inputs.nth(i).inputValue());
-await t.snap('p-wallet');
-let s = await page.locator('body').innerText(); print(s.slice(s.lastIndexOf('From my wallet'), s.lastIndexOf('From my wallet')+600));
+await page.locator('input[aria-label="You pay"]').fill('100');
+await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^Review/ }).filter({visible:true}).last().click();
+await page.waitForTimeout(7000);
+await t.snap('p-review');
+let s = await page.locator('body').innerText(); print(s.slice(s.lastIndexOf('Buy ETH for $100 at')).slice(0,800));
+print((await page.locator('button:visible').allInnerTexts()).slice(-4));
