@@ -1,6 +1,12 @@
-await page.getByText('I am not located in').last().click(); await page.waitForTimeout(1000);
-const b = page.getByRole('button',{name:'Hold to send it in'}).first();
-await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up(); await page.waitForTimeout(30000);
+await t.snap('protected-page-laptop');
+await page.reload(); await page.waitForTimeout(12000);
 let s = await page.locator('body').innerText();
-print('---'+s.slice(s.indexOf('Protected money\n'), s.indexOf('Protected money\n')+700));
-await t.snap('protected-after-send');
+print(s.split('\n').filter(l=>/protected|everyday|stolen/i.test(l)).join(' | '));
+await t.snap('row-laptop');
+const pg = globalThis.__pg;
+await pg.reload(); await pg.waitForTimeout(12000);
+s = await pg.locator('body').innerText();
+print('PHONE: '+s.split('\n').filter(l=>/protected|everyday|stolen/i.test(l)).join(' | '));
+const r = pg.getByText(/could take \$300 today/).first(); if (await r.count()) await r.scrollIntoViewIfNeeded().catch(()=>{});
+await pg.screenshot({path:'/tmp/bl203/gh/row-phone.png'});
+print(await pg.locator('*:visible').evaluateAll(a=>a.filter(e=>/stolen everyday/i.test(e.textContent)&&e.children.length===0).map(e=>({t:e.textContent,cut:e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1}))));
