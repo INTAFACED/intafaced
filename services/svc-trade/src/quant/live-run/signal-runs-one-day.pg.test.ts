@@ -4,7 +4,7 @@ import { compare, formatAmount, parseAmount as a, sub, ZERO } from '@intafaced/l
 import { partial } from '@intafaced/service-kit/testing';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { DayCounter, startOfUtcDay } from '../../venue/daily-loss.js';
-import { VenueDailyLossLimits } from '../../venue/daily-loss-limit.js';
+import { changed, VenueDailyLossLimits } from '../../venue/daily-loss-limit.js';
 import { OwnRuleWatch, type OwnRuleWatchDeps } from '../../venue/own-rule-watch.js';
 import { PersonDayCounter } from '../../venue/person-day.js';
 import { signalWorld, type SignalWorld } from './signal-runs.testkit.js';
@@ -278,6 +278,25 @@ describe('one daily limit for everything a person trades, by hand and by itself'
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'person_daily_loss' });
     expect(ofRun < ZERO).toBe(true);
   });
+
+  // Catches: an idea that trades again on the day on which the limit was reached, because a softer one that was asked for the day before begins.
+  it.each(['blocking', 'advisory'] as const)(
+    'a day that is over stays over for ideas when a wider limit begins at noon: %s',
+    async (mode) => {
+      const w = world();
+      const run = await w.start();
+      const key = { userId: w.userId, venueId: 'practice', owner: w.owner };
+      await w.setPersonLimit('100');
+      const yesterday = new Date(w.now().getTime() - 23 * 60 * 60_000);
+      await w.personLimits.update(key, (rec) => changed(rec!, { mode, limit: a('500') }, yesterday));
+      await lose(w, 120);
+      await expect(w.press(w.byHand('buy', '0.01'))).rejects.toMatchObject(REACHED);
+      w.wait(61 * 60_000);
+      await w.signal(run, 'long');
+      for (let look = 0; look < 2; look += 1) await w.first.runs.tick();
+      expect((await w.look(run.subAccount)).positions).toEqual([]);
+    },
+  );
 
   // Catches: a desk that behaves otherwise for somebody while strategies are switched off.
   it('counts the desk alone while strategies are off, as it always did', async () => {

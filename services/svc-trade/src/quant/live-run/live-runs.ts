@@ -1220,6 +1220,12 @@ export class LiveRuns {
     });
   }
 
+  /** The runs of this person that may trade, or that wait for a signature to, as they are written down right now. Nothing else is asked. */
+  async going(principal: Principal): Promise<readonly string[]> {
+    const runs = await this.deps.store.listForUser(principal.userId);
+    return runs.filter(({ state }) => state === 'signing' || STOPPABLE.includes(state)).map(({ runId }) => runId);
+  }
+
   /** Every run of this person as it stands. `closes`: stop them all first, and close what they hold. Null: change nothing. */
   async all(principal: Principal, stops: { readonly closes: boolean } | null, only?: string): Promise<readonly RunNow[]> {
     const runs = await this.deps.store.listForUser(principal.userId);
