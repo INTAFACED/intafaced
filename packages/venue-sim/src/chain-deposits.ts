@@ -4,6 +4,7 @@ import {
   createWalletClient,
   encodeFunctionData,
   http,
+  isHex,
   parseAbiItem,
   toHex,
   type Address,
@@ -12,6 +13,7 @@ import {
 } from 'viem';
 import { SCALE, compare, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  depositAccountIn,
   venueDepositRef,
   type UserVenueAccount,
   type UserVenueDeposit,
@@ -35,8 +37,18 @@ export interface ChainAccounts {
   readonly venue: { readonly id: string };
   readonly switches?: { readonly withdrawalsHeld: boolean };
   /** False: this transfer was credited before. */
-  credit(account: UserVenueAccount, paid: { readonly asset: string; readonly amount: Amount; readonly ref: string }): boolean;
-  trackChainDeposit(account: UserVenueAccount, seen: Omit<UserVenueDeposit, 'seenAt' | 'explorerUrl'>): void;
+  credit(
+    account: UserVenueAccount,
+    paid: { readonly asset: string; readonly amount: Amount; readonly ref: string; readonly run?: string },
+  ): boolean;
+  trackChainDeposit(account: UserVenueAccount, seen: Omit<UserVenueDeposit, 'seenAt' | 'explorerUrl'>, run?: string): void;
+  /** Only where one wallet can have several accounts (`withDepositAccount`). */
+  readonly namedRuns?: {
+    /** Whether it still matters which account this transfer names. */
+    asks(ref: string): boolean;
+    /** Whether that account is this wallet's, wherever it stands now. */
+    has(account: UserVenueAccount, run: string): boolean;
+  };
   pendingWithdrawals(): readonly {
     readonly account: UserVenueAccount;
     readonly nonce: string;
@@ -67,6 +79,8 @@ export interface DepositLog {
   readonly value: bigint;
   readonly removed?: boolean;
   readonly blockNumber?: bigint;
+  /** The account that the payment names. */
+  readonly run?: string;
 }
 
 function minimumOf(route: UserVenueDepositRoute): Amount | null {
@@ -113,19 +127,26 @@ export function creditDepositLogs(
     const deep = head === null || log.blockNumber === undefined ? required : Number(head - log.blockNumber + 1n);
     const confirmations = Math.max(0, Math.min(deep, required));
     const seen = { depositRef: ref, txHash: log.transactionHash.toLowerCase(), asset: route.asset, amount, confirmations, required };
+    const { run } = log;
+    // Nobody confirmed it for the account that stands there now, so it isn't put there either: the person sees that it is credited nowhere.
+    if (run !== undefined && !sim.namedRuns?.has(account, run)) {
+      sim.trackChainDeposit(account, { ...seen, status: 'not_credited', reason: null });
+      notCredited.push(ref);
+      continue;
+    }
     if (minimum !== null && compare(amount, minimum) < 0) {
-      sim.trackChainDeposit(account, { ...seen, status: 'not_credited', reason: 'below_minimum' });
+      sim.trackChainDeposit(account, { ...seen, status: 'not_credited', reason: 'below_minimum' }, run);
       notCredited.push(ref);
       continue;
     }
     if (confirmations < required) {
-      sim.trackChainDeposit(account, { ...seen, status: 'confirming', reason: null });
+      sim.trackChainDeposit(account, { ...seen, status: 'confirming', reason: null }, run);
       confirming.push(ref);
       continue;
     }
-    if (sim.credit(account, { asset: route.asset, amount, ref })) credited.push(ref);
+    if (sim.credit(account, { asset: route.asset, amount, ref, ...(run === undefined ? {} : { run }) })) credited.push(ref);
     else replayed.push(ref);
-    sim.trackChainDeposit(account, { ...seen, status: 'credited', reason: null });
+    sim.trackChainDeposit(account, { ...seen, status: 'credited', reason: null }, run);
   }
   return { credited, replayed, confirming, notCredited };
 }
@@ -399,6 +420,12 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
     }, delayMs);
     timer.unref?.();
   };
+  /** The log says who paid. Which of their accounts it was confirmed for stands only in the transaction. */
+  const runNamedBy = async ({ transactionHash: hash, value }: DepositLog): Promise<string | null> => {
+    if (!isHex(hash)) throw new Error(`a transaction is told by its hash, not ${JSON.stringify(hash)}`);
+    const { input } = await client.getTransaction({ hash });
+    return depositAccountIn(input, encodeFunctionData({ abi: [TRANSFER_FN], functionName: 'transfer', args: [depositAddress, value] }));
+  };
   /** Credits or tracks what is in a block by now. `whole`: nothing up to `head` is left unread. */
   const scan = async () => {
     let active = false;
@@ -428,6 +455,11 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
         ...(l.blockNumber != null ? { blockNumber: l.blockNumber } : {}),
       }));
       const refOf = (l: DepositLog) => venueDepositRef(opts.route.chainId, l.transactionHash, l.logIndex);
+      // Before anything is credited: when one of them can't be read, none of these blocks counts as read, and the next look begins with them again.
+      for (const [i, l] of fresh.entries()) {
+        const run = opts.sim.namedRuns?.asks(refOf(l)) ? await runNamedBy(l) : null;
+        if (run !== null) fresh[i] = { ...l, run };
+      }
       for (const l of fresh) waiting.delete(refOf(l));
       const result = creditDepositLogs(opts.sim, opts.route, [...waiting.values(), ...fresh], head);
       const still = new Set(result.confirming);
@@ -438,7 +470,7 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
       }
       if (waiting.size > 0) active = true;
       if (result.credited.length) log({ msg: 'test-venue.deposit_credited', label: 'TEST', refs: result.credited });
-      if (result.notCredited.length) log({ msg: 'test-venue.deposit_below_minimum', label: 'TEST', refs: result.notCredited });
+      if (result.notCredited.length) log({ msg: 'test-venue.deposit_not_credited', label: 'TEST', refs: result.notCredited });
       fromBlock = nextFromBlock;
     }
     return { head, active, whole: fromBlock === head + 1n };

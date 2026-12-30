@@ -128,7 +128,7 @@ export async function startPracticeServer(
 
   const answer = userVenueHandler(venue, {
     chainId: options.chainId,
-    deposit: options.chain?.route ?? null,
+    deposit: options.chain ? { ...options.chain.route, namesAccount: true } : null,
     source: { kind: 'practice', recording: null, trader: null, misses: () => [] },
   });
   const past = pastDoor({

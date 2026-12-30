@@ -52,7 +52,11 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
   - The turn is the key: which account stands there, and since when. A second press, another tab or a call sent again finds another turn and does nothing.
   - Nothing is left behind: with an open position, a waiting order, money on its way or an unpaid hour of funding, the account stays where it is.
   - What was signed for the account before never reaches the next one.
-  - A deposit belongs to the account that stood there when it was sent. So right before another account takes a place, the chain is read
+  - **A deposit names the account it was confirmed for** (`withDepositAccount` in `@intafaced/venue-contracts`): 32 bytes behind the transfer, signed
+    with it. It is credited to that one wherever it is by then, once, also after a stop in between. One that is set aside gets it as it lies there,
+    and can be brought back from then on even if nobody had used it. A number that isn't the payer's own is credited nowhere, and their list says so.
+    Only the wallet we made is asked for it, and only here (`namesAccount` in the route).
+  - A payment that names none belongs to the account that stood there when it was sent. So right before another account takes a place, the chain is read
     up to that moment: what is in a block is credited first, what is sent holds the change back, and a chain that can't be read refuses it.
 - **Accounts beside the main one** (`create_sub_account`, `sub_account_transfer`), so that a strategy trades on dollars of its own. One begins with nothing.
   What moves between the two is one write of both accounts (`changeBoth`), an `own_move:` entry on each and a profit on neither.
