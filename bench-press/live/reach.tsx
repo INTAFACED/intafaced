@@ -2634,7 +2634,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       if (d.k === 'send' && d.to && !THINGS.some(([, id]) => id === d.to) && !typed().split('|').includes(d.to))
         wrong.push(`“${says}” sends to ${d.to}`);
       // The desk's first trade leads to the room of money, and nowhere else.
-      const mean = (screen === 'desk first trade without money' ? [[/^Add money$/, is('money')] as const] : MEANS).find(([w]) => w.test(says));
+      const mean = (screen === 'desk first trade without money' ? [[/^Add money$/, (d: Dest) => d['room'] === 'money'] as const] : MEANS).find(([w]) => w.test(says));
       // The list one buys from leads to buying, and the one to look at to the coin.
       if (
         screen.startsWith('phone markets') &&
