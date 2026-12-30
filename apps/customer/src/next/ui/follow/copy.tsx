@@ -3,7 +3,7 @@ import { useState, type JSX } from 'react';
 import { useLive, useNow } from '../../base/use-live.ts';
 import type { FollowCopy } from '../../plug/follow-copy.ts';
 import { signWords, SIGNS } from '../lab/alone/words.ts';
-import { apartBy, copyHead, copyNow, COPY_TITLE, doesWords, heldRow, inCents } from './copy-words.ts';
+import { apartBy, copyHead, copyNow, COPY_TITLE, doesWords, heldRow, inCents, upTo } from './copy-words.ts';
 import type { Copying } from './copy-state.ts';
 import { dollars, spanWords, toneOf } from './words.ts';
 
@@ -283,7 +283,7 @@ function Beside({ copying: c, copy }: { copying: Copying; copy: FollowCopy }): J
         </div>
       </dl>
       <p>
-        {spanWords(b)}. {apartBy(b.byPage, b.byCopy)}
+        {upTo(b, copy.ended)} {apartBy(b.byPage, b.byCopy)}
       </p>
       <dl className="fo-list">
         {b.reasons.map((one) => (

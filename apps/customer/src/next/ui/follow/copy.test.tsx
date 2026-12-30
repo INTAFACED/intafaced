@@ -10,7 +10,7 @@ import type { FollowLook, FollowPart, FollowRow } from '../../plug/follow.ts';
 import type { FollowCopies, FollowCopy } from '../../plug/follow-copy.ts';
 import { FollowPhone } from './phone.tsx';
 import { FollowRoom } from './index.tsx';
-import { copyNow, inCents, notYet } from './copy-words.ts';
+import { copyNow, inCents, notYet, upTo } from './copy-words.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const live = <T,>(value: T): Live<T> => {
@@ -268,6 +268,13 @@ it('page, copy and reasons add up as they stand there', () => {
     ],
   });
   expect(down.reasons.map(({ amount }) => amount)).toEqual(['-0.5', '-0.5']);
+});
+
+// Catches: "Your copy $999.81" beside "It lost $219.86", and nobody says that the comparison ends an hour earlier.
+it('says when the comparison lacks how the copy ended', () => {
+  expect(upTo({ from: NOW - 7_200_000, until: NOW }, null)).not.toContain('how it ended');
+  expect(upTo({ from: NOW - 7_200_000, until: NOW }, NOW + 60_000)).toContain('how it ended, is added after the next full hour');
+  expect(upTo({ from: NOW - 7_200_000, until: NOW }, NOW - 60_000)).not.toContain('how it ended');
 });
 
 // Catches: "can't be read right now" the moment somebody has begun, before anybody asked for them.

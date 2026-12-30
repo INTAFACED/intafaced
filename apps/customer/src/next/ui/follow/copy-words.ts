@@ -134,6 +134,11 @@ export function inCents(b: {
   }
   return { byPage, byCopy, reasons: all.filter((one) => sign(one.amount) !== 0).map(({ words, amount }) => ({ words, amount })) };
 }
+/** Which time the page and the copy are laid side by side for. It ends with a full hour, so for a while it can lack the end of the copy itself. */
+export function upTo(b: { readonly from: Time; readonly until: Time }, ended: Time | null): string {
+  const lacks = ended !== null && ended > b.until;
+  return `From ${when(b.from)} up to ${when(b.until)}.${lacks ? ` What came after that, also how it ended, is added after the next full hour.` : ''}`;
+}
 /** The difference in a sentence, in the same words whichever way it went. */
 export function apartBy(byPage: Dec, byCopy: Dec): string {
   const by = sub(byCopy, byPage);

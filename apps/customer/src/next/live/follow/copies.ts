@@ -13,7 +13,7 @@ import {
 import { sleep } from '@intafaced/contracts/sleep';
 import type { ZodType } from 'zod';
 import type { ApiClient, ApiResult } from '../../../shared/api';
-import { cmp, sign as signOf } from '../../base/dec.ts';
+import { cmp } from '../../base/dec.ts';
 import type { Dec, Known } from '../../plug';
 import type { AlonePart, AloneStarted, AloneStep } from '../../plug/alone';
 import type { CopyAsk, CopyBeside, FollowCopies, FollowCopy } from '../../plug/follow-copy';
@@ -79,7 +79,8 @@ export const nameOf = (address: string): string => `Follows ${address.slice(0, 6
 /** What a copy still has on its account once it is over. Null: nothing. `unread`: there can be some, and nobody can say how much right now. */
 function leftOf(r: RunView, all: readonly RunView[]): Dec | 'unread' | null {
   const worth = worthOf(r);
-  if (worth !== null) return signOf(worth) > 0 ? worth : null;
+  // Less than a cent isn't something to bring home.
+  if (worth !== null) return cmp(worth, '0.01') >= 0 ? worth : null;
   return isUnread(r, all) ? 'unread' : null;
 }
 export function copyOf(r: RunView, all: readonly RunView[], follow: Follow): FollowCopy {
