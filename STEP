@@ -1,3 +1,3 @@
 const p = await open('phone'); const pg = p.page;
-const s=(await pg.locator('body').innerText()).replace(/\n+/g,' / '); const i=s.indexOf('What that means'); print(s.slice(i,i+1400));
-await p.snap('let-it-trade');
+print((await pg.locator('main').last().innerText()).replace(/\n+/g,' / ').slice(800,2600));
+print((await pg.getByRole('dialog').allInnerTexts()).join(' || ').replace(/\n+/g,' / ').slice(0,900));
