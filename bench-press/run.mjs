@@ -6,11 +6,15 @@ const LAWS = 'src/next/laws-press.test.tsx', APP = 'apps/customer';
 mkdirSync('out', { recursive: true });
 const lawsOf = {};
 for (const p of plan.passes ?? []) lawsOf[p.name] = p.laws && existsSync(`.bench/bench-press/${p.laws}`) ? readFileSync(`.bench/bench-press/${p.laws}`, 'utf8') : readFileSync(`${APP}/${LAWS}`, 'utf8');
-function vitest(app, args, name) {
+function vitest(app, args, name, of) {
+  // What stands for the file in question: every test of next/ that reaches it, except the laws themselves.
+  if (args[0] === 'RELATED') args = ['related', `src/next/ui/${of ?? 'columns/state.tsx'}`, '--exclude', LAWS, '--exclude', 'src/{app,features,design,lib,voice}/**'];
+  if (args[0] === 'ALL') args = ['related', `src/next/ui/${of ?? 'columns/state.tsx'}`, '--exclude', 'src/{app,features,design,lib,voice}/**'];
+  const run = args[0] === 'related' ? ['--run'] : ['run'];
   const json = `${process.cwd()}/out/.${name}.json`, began = Date.now();
   rmSync(json, { force: true });
   return new Promise((done) => {
-    const kid = spawn('node_modules/.bin/vitest', ['run', ...args, '--reporter=default', '--reporter=json', `--outputFile.json=${json}`], { cwd: app, env: { ...process.env, CI: '1' } });
+    const kid = spawn('node_modules/.bin/vitest', [...(run[0] === 'run' ? ['run', ...args] : [...args, '--run']), '--reporter=default', '--reporter=json', `--outputFile.json=${json}`], { cwd: app, env: { ...process.env, CI: '1' } });
     let log = '';
     kid.stdout.on('data', (d) => (log += d)), kid.stderr.on('data', (d) => (log += d));
     const stop = setTimeout(() => kid.kill('SIGKILL'), 600_000);
@@ -55,7 +59,7 @@ if (plan.time) {
 const mine = (plan.faults ?? []).filter((_, i) => i % plan.shards === me);
 if (mine.length) {
   const lanes = plan.lanes ?? 1, apps = [APP];
-  if (!plan.passes.some((p) => p.args.includes(LAWS))) await sound('warm', await vitest(APP, [LAWS], 'warm'));
+  if (true) await sound('warm', await vitest(APP, [LAWS], 'warm'));
   // The unchanged code first: only against a green one does red say anything.
   for (const p of plan.passes) { writeFileSync(`${APP}/${LAWS}`, lawsOf[p.name]); say({ mode: 'unchanged', pass: p.name, ...(await sound(p.name, await vitest(APP, p.args, 'clean'))) }); }
   // Copies only now: the packages were built by the run above, and two of one name can't be built.
@@ -66,7 +70,7 @@ if (mine.length) {
       if (!was.slice(f.a, f.b).startsWith(f.from.slice(0, 100))) { say({ id: f.id, moved: true }); continue; }
       writeFileSync(at, was.slice(0, f.a) + f.to + was.slice(f.b));
       try {
-        for (const p of plan.passes) { writeFileSync(`${app}/${LAWS}`, lawsOf[p.name]); say({ id: f.id, file: f.file, line: f.line, op: f.op, pass: p.name, ...(await vitest(app, p.args, f.id)), slow: undefined }); }
+        for (const p of plan.passes) { writeFileSync(`${app}/${LAWS}`, lawsOf[p.name]); say({ id: f.id, file: f.file, line: f.line, op: f.op, pass: p.name, ...(await vitest(app, p.args, f.id, f.file)), slow: undefined }); }
       } finally { writeFileSync(at, was); }
     }
   }));
