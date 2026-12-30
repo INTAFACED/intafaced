@@ -3,7 +3,7 @@ import { add, cmp, div, inUnits, isDec, isZero, mul, plain, round, sign, sub } f
 import type { Dec, Time } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, LeftOpen } from '../../../plug/alone.ts';
 import type { LabResult, LabRow, LabStep, LabTest } from '../../../plug/lab.ts';
-import { countOf, exact, pct, STEP } from '../words.ts';
+import { countOf, dollars, exact, pct, shortDay, STEP } from '../words.ts';
 
 export const STEP_MS: Readonly<Record<LabStep, number>> = {
   '1m': 60_000,
@@ -144,6 +144,39 @@ export function amountsOf(form: Form, test: LabTest, room: Room): AloneAsk | nul
     limits: { open: each, times: round(div(each, sub(money, total), 'ceil'), 2, 'ceil'), day, total },
   };
 }
+/** Its own test once more, with the amounts they typed: what it stood at after each closed trade, and where a limit would have ended it. */
+export interface Again {
+  readonly stands: readonly Dec[];
+  readonly stopped: { readonly n: number; readonly at: Time; readonly by: 'day' | 'total' } | null;
+}
+const DAY_MS = 86_400_000;
+export function againWith(list: LabResult['list'], ask: Pick<AloneAsk, 'each' | 'limits'>): Again {
+  const stands: Dec[] = ['0'];
+  let stopped: Again['stopped'] = null,
+    [today, lostToday]: [number, Dec] = [-1, '0'];
+  for (const one of list) {
+    if (one.percent === null) continue;
+    const made = div(mul(ask.each, one.percent, 'half-up'), HUNDRED, 'half-up'),
+      day = Math.floor(one.outAt / DAY_MS),
+      now = add(stands.at(-1)!, made);
+    lostToday = day === today ? add(lostToday, made) : made;
+    today = day;
+    stands.push(now);
+    if (stopped) continue;
+    const by = cmp(now, sub('0', ask.limits.total)) <= 0 ? 'total' : cmp(lostToday, sub('0', ask.limits.day)) <= 0 ? 'day' : null;
+    if (by) stopped = { n: stands.length - 1, at: one.outAt, by };
+  }
+  return { stands, stopped };
+}
+/** What that comes to, in one sentence. It counts closed trades, so it says "about". */
+export function againWords({ stands, stopped }: Again): string {
+  const all = stands.length - 1,
+    end = stands[stopped?.n ?? all]!,
+    moved = (of: Dec): string => (madeZero(of) ? '$0' : `about ${dollars(of, true)}`);
+  return stopped
+    ? `With these limits its own test would have stopped on ${shortDay(stopped.at)}, after ${stopped.n} of ${countOf(all, 'trade')}, at ${moved(end)}.`
+    : `With these limits its own test would have run to its end: ${countOf(all, 'trade')}, ${moved(end)}.`;
+}
 /** The form that belongs to something begun before, as it was typed then. */
 export const formOf = (ask: AloneAsk): Form => ({
   id: ask.id,
@@ -223,7 +256,8 @@ export function besideWords(run: readonly Dec[], test: readonly Dec[]): { readon
   const n = run.length,
     [mine, its] = [meanOf(run), meanOf(test)];
   if (its === null) return { tone: '', words: 'Its test has no trades to compare with.' };
-  if (n === 0 || mine === null) return { tone: '', words: `No trade is closed yet. In its test a trade made ${pct(its, 2)} on average.` };
+  if (n === 0 || mine === null)
+    return { tone: '', words: `No trade is closed yet. In its test a trade came to ${pct(its, 2)} on average.` };
   const lane = laneOf(test, n).at(-1)!,
     all = sum(run),
     pace = `${pct(mine, 2)} a trade, and its test ${pct(its, 2)}`,

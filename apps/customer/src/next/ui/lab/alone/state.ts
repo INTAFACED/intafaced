@@ -180,7 +180,10 @@ export function useAlone(plug: Plug) {
         void press(
           'wallet',
           () => part.endWallet(elsewhere),
-          (a) => (a.ok ? null : { words: a.words, good: false }),
+          (a) =>
+            a.ok
+              ? { words: 'You signed it. The network is writing it down, and this page says so as soon as it did.', good: true }
+              : { words: a.words, good: false },
         );
     },
     bringBack(id: string): void {

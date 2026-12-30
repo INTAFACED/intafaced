@@ -3,11 +3,12 @@
  * really did. It stands there from the first day, so that falling behind is seen as soon as being ahead. Numbers are plain because they are only drawn.
  */
 import { useMemo, type JSX } from 'react';
-import { add, toPixel } from '../../../base/dec.ts';
+import { add, sub, toPixel } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
+import type { AloneAsk } from '../../../plug/alone.ts';
 import { useSize } from '../../columns/kit.tsx';
-import { countOf, pct } from '../words.ts';
-import { laneOf } from './words.ts';
+import { countOf, dollars, pct } from '../words.ts';
+import { laneOf, type Again } from './words.ts';
 
 const FIRST = 10;
 /** Steps a person counts in: 1, 2, 5, 10. */
@@ -15,6 +16,54 @@ function stepOf(span: number, most: number): number {
   const raw = span / Math.max(1, most),
     ten = 10 ** Math.floor(Math.log10(raw || 1));
   return ([1, 2, 5, 10].find((x) => x * ten >= raw) ?? 10) * ten;
+}
+/** A percent beside a line: whole ones say enough only when they are large. */
+const beside = (of: Dec): string => pct(of, Math.abs(toPixel(of)) < 10 ? 1 : 0);
+
+/** Its own test with the limits they typed: bright until a limit ends it, pale for what it never got to. */
+export function Replay({ again, ask }: { again: Again; ask: Pick<AloneAsk, 'limits'> }): JSX.Element {
+  const [box, { w, h }] = useSize<HTMLDivElement>('before paint'),
+    { stands, stopped } = again,
+    at = useMemo(() => stands.map((one) => toPixel(one)), [stands]),
+    n = Math.max(1, at.length - 1),
+    end = stopped?.n ?? n,
+    most = -toPixel(ask.limits.total),
+    // A limit it never came near is named at the edge, so that the line itself stays readable.
+    [low, high] = [Math.min(...at), Math.max(...at)],
+    near = low < most * 0.35,
+    [lo, hi] = [near ? Math.min(low, most) : low, high],
+    span = hi - lo || 1,
+    [left, right, top, foot] = [2, 92, 8, 8],
+    x = (i: number): number => left + (i / n) * Math.max(1, w - left - right),
+    y = (v: number): number => top + ((hi - v) / span) * Math.max(1, h - top - foot),
+    path = (from: number, to: number): string =>
+      at
+        .slice(from, to + 1)
+        .map((v, i) => `${i ? 'L' : 'M'}${x(from + i).toFixed(1)} ${y(v).toFixed(1)}`)
+        .join('');
+  return (
+    <div className="alone-track replay" ref={box}>
+      {w > 0 && h > 0 ? (
+        <svg width={w} height={h} aria-hidden>
+          <line x1={left} x2={w - right} y1={y(0)} y2={y(0)} className="zero" />
+          <text x={w - right + 8} y={y(0) + 4}>
+            $0
+          </text>
+          {near ? (
+            <>
+              <line x1={left} x2={w - right} y1={y(most)} y2={y(most)} className="most" />
+              <text x={w - right + 8} y={Math.max(y(most) + 4, y(0) + 18)}>
+                stops {dollars(sub('0', ask.limits.total))}
+              </text>
+            </>
+          ) : null}
+          {stopped ? <path className="gone" d={path(end, n)} /> : null}
+          <path className="mine" d={path(0, end)} />
+          <circle cx={x(end)} cy={y(at[end]!)} r={4} className={stopped ? 'ended' : 'now'} />
+        </svg>
+      ) : null}
+    </div>
+  );
 }
 export function Track({ run, test, phone = false }: { run: readonly Dec[]; test: readonly Dec[]; phone?: boolean }): JSX.Element {
   const [box, { w, h }] = useSize<HTMLDivElement>('before paint'),
@@ -43,9 +92,9 @@ export function Track({ run, test, phone = false }: { run: readonly Dec[]; test:
     counts = most <= 10 ? (phone ? 5 : 1) : stepOf(most, phone ? 4 : 10);
   for (let v = Math.ceil((lo - pad) / up) * up; v <= hi + pad; v += up) lines.push(Math.abs(v) < up / 100 ? 0 : v);
   const says = [
-    { key: 'high', v: high.at(-1)!, words: `${phone ? 'good' : 'a good run'} ${pct(end.high, 0)}` },
-    { key: 'usual', v: usual.at(-1)!, words: `usual ${pct(end.usual, 0)}` },
-    { key: 'low', v: low.at(-1)!, words: `${phone ? 'bad' : 'a bad run'} ${pct(end.low, 0)}` },
+    { key: 'high', v: high.at(-1)!, words: `${phone ? 'good' : 'a good run'} ${beside(end.high)}` },
+    { key: 'usual', v: usual.at(-1)!, words: `usual ${beside(end.usual)}` },
+    { key: 'low', v: low.at(-1)!, words: `${phone ? 'bad' : 'a bad run'} ${beside(end.low)}` },
   ].map((one) => ({ ...one, y: y(one.v) }));
   // The three names stand at the end of their lines and never on each other.
   for (let i = 1; i < says.length; i++) says[i]!.y = Math.max(says[i]!.y, says[i - 1]!.y + 14);

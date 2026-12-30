@@ -1,8 +1,21 @@
 /** What stands between a tested idea and money that moves by itself: who may start, with which limits, and how it is said to do. */
 import { describe, expect, it } from 'vitest';
-import type { LabResult, LabRow, LabTest } from '../../../plug/lab.ts';
+import type { LabResult, LabRow, LabTest, LabTrade } from '../../../plug/lab.ts';
 import type { AloneNow } from '../../../plug/alone.ts';
-import { askOf, besideWords, headOf, knowOf, laneOf, lossOf, whyNot, wrongIn, type Form, type Room } from './words.ts';
+import {
+  againWith,
+  againWords,
+  askOf,
+  besideWords,
+  headOf,
+  knowOf,
+  laneOf,
+  lossOf,
+  whyNot,
+  wrongIn,
+  type Form,
+  type Room,
+} from './words.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const TEST = partial<LabTest>({
@@ -28,6 +41,22 @@ const form = (money: string, each: string, day: string, total: string, agreed: P
   ...agreed,
 });
 const RIGHT = ['500', '200', '20', '100'] as const;
+
+describe('its test, with their amounts', () => {
+  // Catches: "would have run to its end" said about limits that its own test would have hit, so somebody signs limits that end it on a normal day.
+  it('ends at the first trade that uses up a limit, and a new day begins at nothing', () => {
+    const day = 86_400_000,
+      trade = (outAt: number, percent: string) => partial<LabTrade>({ outAt, percent }),
+      limits = { open: '200', times: '1', day: '20', total: '50' },
+      with_ = (...list: LabTrade[]) => againWith(list, { each: '200', limits });
+    // Nine dollars lost at the end of one day and twelve at the start of the next are no bad day.
+    expect(with_(trade(day - 1, '-4.5'), trade(day, '-6')).stopped).toBeNull();
+    expect(with_(trade(1, '-4.5'), trade(2, '-6')).stopped).toEqual({ n: 2, at: 2, by: 'day' });
+    const all = with_(trade(0, '-9'), trade(day, '-9'), trade(2 * day, '-7'), trade(3 * day, '30'));
+    expect(all.stopped).toEqual({ n: 3, at: 2 * day, by: 'total' });
+    expect(againWords(all)).toContain('stopped on 3 Jan, after 3 of 4 trades, at about −$50');
+  });
+});
 
 describe('who may start', () => {
   // Catches: a test on made-up prices, or one that left a cost out, offered as something to trade with.

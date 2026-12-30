@@ -1,5 +1,5 @@
 /** The pieces of an idea that trades by itself, shared by the desktop and the phone: the offer, the form, how it does, and what stops it. */
-import { useEffect, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type JSX, type ReactNode } from 'react';
 import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
@@ -12,8 +12,10 @@ import { Amount, Lit, whyOf } from '../parts.tsx';
 import type { Lab } from '../state.ts';
 import { countOf, dollars, exact, pct, toneOf } from '../words.ts';
 import type { Alone } from './state.ts';
-import { Track } from './track.tsx';
+import { Replay, Track } from './track.tsx';
 import {
+  againWith,
+  againWords,
   besideWords,
   closedOf,
   didOf,
@@ -106,6 +108,11 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
     left = test.asRun?.open ?? [],
     tested = test.asRun?.each ? `Its test used ${dollars(test.asRun.each)} of ${dollars(result.start)}.` : '',
     one = means ? lossOf(means.each, test) : null,
+    // The page draws again with every price, and this only changes with what they type.
+    again = useMemo(
+      () => (means && result.list.some((t) => t.percent !== null) ? againWith(result.list, means) : null),
+      [result.list, means?.each, means?.limits.day, means?.limits.total],
+    ),
     now = busy ? SIGNS.indexOf(alone.step ?? 'open_account') : -1,
     hints: Readonly<Record<Field, string>> = {
       money: room.leaves === null ? '' : `You have ${exact(round(room.leaves, 2, 'floor'), false)} free.`,
@@ -192,8 +199,21 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
             </li>
           </ul>
         ) : (
-          <p className="alone-empty">Once the four amounts are there, this says what they come to.</p>
+          <p className="alone-empty">
+            Once the four amounts are there, this says what they come to, and what they would have done to its own test.
+          </p>
         )}
+        {means && again ? (
+          <>
+            <h3>Its test, with your amounts</h3>
+            <p className="alone-again">
+              <Lit of={againWords(again)} />
+            </p>
+            <Replay again={again} ask={means} />
+          </>
+        ) : null}
+      </section>
+      <section>
         <h3>What your wallet is asked for</h3>
         <ol className="alone-signs" aria-label="What your wallet is asked for">
           {SIGNS.map((step, i) => (
@@ -702,10 +722,10 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
               </p>
             ) : null}
             {one.elsewhere ? <p className="dim">One from another app may be a stop that protects you. Look there first.</p> : null}
-            {one.here ? <Said alone={alone} at="wallet" /> : null}
           </section>
         );
       })}
+      {now.off ? null : <Said alone={alone} at="wallet" />}
       {stays.length ? (
         <section className="alone-stays">
           <h3>What stays</h3>
