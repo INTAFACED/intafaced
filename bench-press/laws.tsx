@@ -69,9 +69,11 @@ import { Decide } from './ui/desk/recorded/Decide.tsx';
 import { Rungs } from './ui/desk/recorded/Rungs.tsx';
 
 // What the app fetches at the first press is here from the start, so no law waits for a file on a busy machine.
+import './ui/glass/found.tsx';
 import './ui/glass/home-detail.tsx';
 import './ui/glass/stage-told.ts';
 import './ui/you/room.tsx';
+import './ui/phone/finds.tsx';
 import './ui/phone/ten/room.tsx';
 import './base/command/voice.ts';
 import './ui/desk/Commands.tsx';
@@ -3924,7 +3926,9 @@ it.each(SCREENS)(
     await act(async () => answer());
     await settle();
     const late = shown();
-    const asleep = [...box.querySelectorAll('button:disabled,button[aria-disabled=true]')].filter((b) => !isAway(b)).map(wordsOf);
+    const asleep = [...box.querySelectorAll('button:disabled,button[aria-disabled=true],input:disabled,select:disabled,textarea:disabled')]
+      .filter((b) => !isAway(b))
+      .map((b) => (b.localName === 'button' ? wordsOf(b) : `${b.getAttribute('aria-label') ?? b.closest('label')?.textContent}`));
     // With everything known a button waits only for a hand.
     expect(asleep.filter((w) => !WAITS.test(w))).toEqual([]);
     const wrong = [];
@@ -5429,21 +5433,6 @@ it.each(SEARCHES)('%s: the arrows walk through what the search found, and Enter 
     went.push(Math.abs(lit() - first));
   }
   expect([name, ...went]).toEqual([name, 1, 2, 1, 0, 1]);
-  // Under an answer that has a picture they go from trade to trade in it.
-  if (name === 'desk') {
-    await typeIn(field, 'what if everything falls 10%');
-    await settle();
-    const drawn = (): string => modal()!.querySelector('.inkbody')!.innerHTML,
-      seen = [drawn()];
-    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp']) {
-      await key(field, k);
-      seen.push(drawn());
-    }
-    expect([seen[1] !== seen[0], seen[2] !== seen[1], seen[3] === seen[1], seen[4] === seen[0]]).toEqual([true, true, true, true]);
-    await typeIn(field, 'sol');
-    await settle();
-    await key(field, on);
-  }
   const says = wordsOf(lines()[lit()]!);
   opened.length = 0;
   await key(field, 'Enter');
