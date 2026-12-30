@@ -1,11 +1,7 @@
-await page.waitForTimeout(25000);
-const list = async () => { const s = await page.locator('body').innerText(); return s.slice(s.indexOf('Whom you looked at'), s.indexOf('What you get, on made')).replace(/\$1,000, 90 days, 10 s\n/g,''); };
-print(await list());
-for (const a of ['d6ef','20ce']) {
-  const b = page.getByRole('button',{name:new RegExp(a)}).first();
-  if (!(await b.count())) { print('no button '+a); continue; }
-  await b.click(); await page.waitForTimeout(2500);
-  const s = await page.locator('body').innerText();
-  const i = s.indexOf('10 seconds later, '); 
-  print('=== '+a+'\n'+s.slice(i, s.indexOf('Whom you looked at')).slice(0,3200));
-}
+await t.snap('follow-d6ef-laptop');
+const all = await page.locator('body').innerText();
+print('holding-cost lines: '+JSON.stringify(all.split('\n').filter(l=>/holding|isn’t known/i.test(l))));
+const k = all.indexOf('What nobody can know'); print('--- nobody can know: '+all.slice(k, k+900));
+await page.evaluate(()=>{ window.__c=null; navigator.clipboard.writeText = async (x)=>{ window.__c=x; }; });
+await page.getByRole('button',{name:'Copy the answer'}).first().click(); await page.waitForTimeout(1500);
+print('--- copied: '+await page.evaluate(()=>window.__c));
