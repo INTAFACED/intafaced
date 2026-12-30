@@ -1,3 +1,1 @@
-const read = () => page.evaluate(() => (document.body.innerText.match(/O\s*\n?[\d,.]+\s*\n?H\s*\n?[\d,.]+\s*\n?L\s*\n?[\d,.]+\s*\n?C\s*\n?[\d,.]+/) || ['none'])[0].replace(/\n/g, ' '));
-for (let x = 2060; x < 2180; x += 3) { await page.mouse.move(x, 600); await new Promise(r => setTimeout(r, 80)); const h = await read(); if (h.startsWith('O 48,248 ')) { print('after', x, h); break; } }
-await t.snap('w2');
+print(await page.evaluate(() => ({ hits: window.__hits, bump: window.__bump, rows: window.__rows.filter(r => /T19:3[345]:/.test(r[0])) })));
