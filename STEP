@@ -1,6 +1,0 @@
-t = await home('phone'); page=t.page; await page.reload(); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Markets',exact:true}).filter({visible:true}).first().click();
-await page.waitForTimeout(6000); await t.snap('markets3');
-for (const w of ['Week','Month']) { await page.getByRole('button',{name:w,exact:true}).or(page.getByRole('tab',{name:w,exact:true})).filter({visible:true}).first().click().catch(e=>print('no',w)); await page.waitForTimeout(1500); await t.snap('markets-'+w); }
-print((await page.locator('body').innerText()).match(/[^\n]*(Median|rose|usual)[^\n]*/gi)?.slice(0,8).join(' | '));
-t = await home('laptop'); page=t.page; await t.snap('markets-now');
