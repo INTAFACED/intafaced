@@ -1,5 +1,0 @@
-const shut = async () => { const c = t.page.getByRole('button', { name: 'Close', exact: true }); if (await c.count()) { await c.first().click(); await kit.wait(800); } };
-await t.page.getByRole('button', { name: 'Make certain that it can’t trade' }).click(); await kit.wait(14000); print('certain', await side());
-await t.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(t.page); await kit.wait(2500); await shut(); await t.page.locator('.fw-between button', { hasText: 'if it falls' }).first().click(); await kit.wait(1500); await t.page.getByRole('button', { name: 'Stop it' }).click(); await kit.wait(14000); print('stop', await side()); await t.snap('stop-stopped');
-await t.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(t.page); await kit.wait(2500); await shut(); print('money', await kit.squash(t.page.locator('.fw-between'))); await t.snap('money2');
-await from('Sell'); await t.page.locator('.side .big input:visible').fill('0.5'); await kit.wait(2500); await toSure('sell'); await hold(); await kit.wait(30000); print('sell', await side()); await t.snap('sell-on');
