@@ -1,7 +1,7 @@
 const read = () => page.evaluate(() => ({ worth: document.querySelector('.has .g-lead strong')?.innerText, big: document.querySelector('.has .g-lead span')?.innerText.replace(/\s+/g, ' '), line: document.querySelector('.has-where')?.innerText.replace(/\s+/g, ' ') }));
 const num = (s) => Number(s.replace('−', '-').replace(/[$,+]/g, ''));
 let n = 0, different = 0, turned = 0, shot = 0;
-for (const p of [147.33,161.01]) {
+for (const p of [139.87,152.22]) {
   const was = (await read()).worth;
   await kit.price('SOL', p);
   let r, ok = false;
