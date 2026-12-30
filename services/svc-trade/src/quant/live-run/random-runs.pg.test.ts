@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import type { Sql } from 'postgres';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { TRPCError, type Context } from '@intafaced/contracts/trpc';
 import { storySeeds } from '../../../../../tooling/vitest/seeds.mjs';
 import type { TestDatabase } from '@intafaced/db';
@@ -1915,20 +1915,20 @@ afterAll(async () => db?.drop(), 30_000);
 
 /** A story takes seconds. One that isn't over after this long waits for something that never comes, and that is a fault like any other. */
 const ENDS_WITHIN_MS = 5 * MINUTE;
-async function within<T>(story: Story, work: Promise<T>): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- it only ends a story that hangs; one that ends never waits for it
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`it never ended. The last thing it told: ${story.log.at(-1)?.trim()}`)), ENDS_WITHIN_MS);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+async function endsInTime(story: Story, work: Promise<void>): Promise<void> {
+  let isOver = false;
+  const over = work.finally(() => (isOver = true));
+  over.catch(() => undefined);
+  const why = () => `it never ended. The last thing it told: ${story.log.at(-1)?.trim()}`;
+  await vi.waitFor(() => expect(isOver, why()).toBe(true), { timeout: ENDS_WITHIN_MS, interval: 20 });
+  await over;
 }
 
 /** One story, and with its fault everything that led to it. */
 async function tell(seed: number): Promise<ReadonlyMap<string, number>> {
   const story = new Story(db.sql, numbers(seed), seed, aloneIn(seed));
   try {
-    await within(story, story.go());
+    await endsInTime(story, story.go());
     if (process.env.TELL_ALL) appendFileSync(process.env.TELL_ALL, `seed ${seed}\n${story.log.join('\n')}\n\n`);
     return story.did;
   } catch (error) {
