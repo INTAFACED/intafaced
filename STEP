@@ -1,6 +1,8 @@
 globalThis.PR = print; const { l, h } = W;
-W.view = null; for (const x of [l, h]) x.page.on('response', async (r) => { if (/onchain\/v1\/wallets\/0x[0-9a-f]{40}$/i.test(r.url().split('?')[0]) && r.ok()) { const b = await r.json().catch(() => null); const v = b?.data ?? b; if (v?.balances) W.view = v; } });
-const go = async (x, name, side, tab, fields) => { await W.start(x, side); if (tab) await W.tap(x, tab); for (const [n, v] of fields) await W.fill(x, n, v); await kit.wait(1200); await W.go(x, name, /^Hold to/, 24); };
-await go(l, 'm-weekly', 'Buy', 'Regularly', [[/You pay/, '40']]);
-await go(h, 'p-stop', 'Sell', 'If it falls', [[/You sell/, '1'], [/falls to/, '1500']]);
-print('account', W.view?.account, JSON.stringify(W.view?.balances), JSON.stringify(W.view?.plans?.map((p) => [p.kind, p.state, p.note, p.canStop]))); await W.now('both');
+// 5: what one amount costs, as the first press on a fresh page
+for (const [x, n] of [[l, 'm'], [h, 'p']]) for (const give of ['5', '9000']) {
+  await W.start(x, 'Buy'); await W.fill(x, /You pay/, give); await kit.wait(4000); print(n, give, 'FORM', await W.said(x));
+  await W.tap(x, /^Review/); await x.page.getByText('The network takes').first().waitFor({ timeout: 20000 }).catch(() => {}); await kit.wait(700); print(n, give, 'REVIEW', await W.said(x)); await x.snap(`${n}-cost-${give}`); }
+for (const [x, n] of [[l, 'm'], [h, 'p']]) for (const give of ['0.01', '3.5']) {
+  await W.start(x, 'Sell'); await W.fill(x, /You sell/, give); await kit.wait(4000);
+  await W.tap(x, /^Review/); await x.page.getByText('The network takes').first().waitFor({ timeout: 20000 }).catch(() => {}); await kit.wait(700); print(n, 'sell', give, 'REVIEW', await W.said(x)); }
