@@ -146,4 +146,16 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
     }
     expect(wins.size, 'both happened').toBe(2);
   });
+
+  // Catches: a press that fails because another device pressed in the same moment.
+  it('of many presses at once each is answered, and one stays open', async () => {
+    const store = new PostgresSendStore(db.sql);
+    for (let nonce = 1; nonce <= 10; nonce += 1) {
+      const all = Array.from({ length: 4 }, () => press({ nonce }));
+      await Promise.all(all.map((one) => store.open(one, at())));
+      const went = [];
+      for (const [n, one] of all.entries()) went.push(await store.handIn(one, one.id, signed(nonce * 10 + n, { nonce })));
+      expect(went.filter((is) => is === 'handed in')).toHaveLength(1);
+    }
+  });
 });

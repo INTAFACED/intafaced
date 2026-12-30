@@ -57,14 +57,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
               PROTOCOL_EMBEDDED_WALLET_PROVIDER: 'turnkey',
               IDENTITY_URL: urlOf('identity'),
               PROTOCOL_EMBEDDED_WALLET_TEST_URL: `http://127.0.0.1:${PORTS['test-wallet-provider']}`,
-              ...(() => {
-                // Whatever else is there, the stack's own TEST chain is one of them: play money and protected money lie on it. A room that plays a
-                // network of its own is found there too. So this wallet knows every network the TEST provider's wallet knows.
-                const live = walletProviderNodes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) ?? '', process.env);
-                const known = { ...(chain?.rpcUrl ? { [TEST_CHAIN_ID]: chain.rpcUrl } : {}), ...(live ? JSON.parse(live) : {}) };
-                const nodes = walletNodesWith(Object.keys(known).length ? JSON.stringify(known) : '');
-                return nodes ? { PROTOCOL_WALLET_NODE_URLS: nodes } : {};
-              })(),
               ...(process.env.LOCAL_STACK_PAID_SIGNATURES_PER_MONTH
                 ? { PROTOCOL_PAID_SIGNATURES_PER_MONTH: process.env.LOCAL_STACK_PAID_SIGNATURES_PER_MONTH }
                 : {}),
@@ -74,6 +66,16 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
                 process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'no-export' ? 'TEST:test-no-export' : 'TEST:test',
               PROTOCOL_EMBEDDED_WALLET_TEST_URL: `http://127.0.0.1:${PORTS['test-wallet-provider']}`,
             }),
+      ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'off'
+        ? {}
+        : (() => {
+            // Every wallet, the testers' too, is read and sends through this service. So it knows every network the TEST provider's wallet knows: the
+            // stack's own TEST chain, where play money and protected money lie, the venue's, and that of a room that plays one of its own.
+            const live = walletProviderNodes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) ?? '', process.env);
+            const known = { ...(chain?.rpcUrl ? { [TEST_CHAIN_ID]: chain.rpcUrl } : {}), ...(live ? JSON.parse(live) : {}) };
+            const nodes = walletNodesWith(Object.keys(known).length ? JSON.stringify(known) : '');
+            return nodes ? { PROTOCOL_WALLET_NODE_URLS: nodes } : {};
+          })()),
       ...(process.env.LOCAL_STACK_PROTOCOL_NETWORKS === 'published'
         ? { PROTOCOL_TEST_NETWORKS_REGISTRY: `TEST:${fileURLToPath(new URL('./protocol-test-networks.json', import.meta.url))}` }
         : {}),
