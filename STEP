@@ -1,9 +1,0 @@
-await kit.room('people-pay').catch((e) => print('room', String(e).slice(0, 150)));
-for (let i = 0; i < 3; i++) {
-  await t.go('/home'); await t.go('/money'); await kit.wait(2500);
-  const all = await kit.squash(t.page.locator('body'));
-  const a = all.indexOf('What moved lately'), z = all.indexOf('Save it as a file');
-  print(all.slice(a, z)); print(all.match(/Your wallet.{0,120}/)?.[0]);
-  if (!/on its way/.test(all.slice(a, z))) break; await kit.wait(6000);
-}
-await t.snap('month-arrived');
