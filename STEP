@@ -1,0 +1,10 @@
+const out = {};
+for (const size of ['laptop','phone']) {
+  const s = size === 'phone' ? await home('phone') : t;
+  await s.go('/');
+  await s.page.waitForTimeout(5000);
+  const text = await s.page.evaluate(() => document.body.innerText);
+  const i = text.indexOf('More you can do');
+  print(size, i < 0 ? 'NO DOORS ' + text.slice(-600) : text.slice(i, i + 700));
+  await s.snap('doors-' + size);
+}
