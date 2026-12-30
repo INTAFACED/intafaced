@@ -101,7 +101,7 @@ describe('plain words', () => {
       { interval: '1d' },
     ],
     [
-      'Buy BTC on the 15 minute chart when volume is above the average volume over 20 bars and price is over the 50 moving average or the 7 RSI is below 20. 1.5% stop, $50 per trade',
+      'Buy BTC on the 15 minute chart when volume is above the average volume over 20 bars and (price is over the 50 moving average or the 7 RSI is below 20). 1.5% stop, $50 per trade',
       { interval: '15m', stopPercent: '1.5' },
     ],
   ])('%s', (text, expected) => {
@@ -164,7 +164,9 @@ describe('plain words', () => {
       'when (the 14 RSI is below 30 or the 7 RSI is below 20) and the price is above the 200 SMA',
       is('and', is('or', is('<', rsi('14'), num('30')), is('<', rsi('7'), num('20'))), is('>', close, sma('200'))),
     ],
-    ['when price is above 3 or price is below 2 and price is below 1', is('or', above('3'), is('and', below('2'), below('1')))],
+    ['when price is above 3 or price is below 2 and price is below 1', 'belongs together'],
+    ['when price is above 3 and price is below 9 or price is below 1', 'belongs together'],
+    ['when price is above 3 or (price is below 2 and price is below 1)', is('or', above('3'), is('and', below('2'), below('1')))],
     [
       'when price is above 3 and (price is below 9 or (price is below 2 and price is below 1))',
       is('and', above('3'), is('or', below('9'), is('and', below('2'), below('1')))),
@@ -322,18 +324,19 @@ describe('plain words', () => {
     let [asked, pointless] = [0, 0];
     for (const seed of seeds) {
       const bars = marketOf(seed, 40, 3_600_000);
-      const entry = randomSentence(seed, bars);
-      const exit = randomSentence(seed + 10_000, bars);
+      const entry = randomSentence(seed, bars, true);
+      const exit = randomSentence(seed + 10_000, bars, true);
       const text = `${START} Buy when ${entry.text}. Close the long when ${exit.text}.`;
       if (one !== undefined) console.log(text);
       // "The high is above the close" is no rule: it is always so, or never. Whoever says that is told, and it is not tested.
-      const no = refusalOf(() => words(text));
-      if (no !== null) {
-        expect(no.message, text).toContain('both are prices of the same candle');
+      let read: Rules | null = null;
+      const no = refusalOf(() => (read = words(text).strategy.signal as Rules));
+      if (no !== null || read === null) {
+        expect(no?.message, text).toContain('both are prices of the same candle');
         pointless += 1;
         continue;
       }
-      const signal = rulesSignal(words(text).strategy.signal as Rules);
+      const signal = rulesSignal(read);
       bars.forEach((b, i) => {
         const said = signal.next(b, 'long') as Wish;
         const [enters, leaves] = [entry.at(i), exit.at(i)];
@@ -343,7 +346,20 @@ describe('plain words', () => {
     }
     expect(wrong).toEqual([]);
     if (one === undefined) expect(asked).toBeGreaterThan(5_000);
-    expect(pointless).toBeLessThan(10);
+    // The newer reader sees all of these since the brackets are written out, and it finds a few more of them.
+    expect(pointless).toBeLessThan(20);
+  });
+
+  it('asks what belongs together wherever an "and" stands beside an "or" without brackets: random sentences', () => {
+    let unclear = 0;
+    for (let seed = 1; seed <= 150; seed += 1) {
+      const entry = randomSentence(seed, marketOf(seed, 40, 3_600_000));
+      if (entry.isClear) continue;
+      const text = `${START} Buy when ${entry.text}.`;
+      expect(refusalOf(() => words(text))?.message, text).toMatch(/belongs together|both are prices of the same candle/);
+      unclear += 1;
+    }
+    expect(unclear).toBeGreaterThan(40);
   });
 
   it.each([

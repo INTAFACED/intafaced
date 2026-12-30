@@ -2,7 +2,7 @@
 import type { Candle, Known, Live, Market, MarketId, Plug, Quote, Time } from '../../../plug';
 import { onAway, unseen } from '../../../base/windows';
 import { NO_DAYS } from '../chart';
-import { Interest } from './scanner-rules';
+import { HOUR, Interest } from './scanner-rules';
 
 const EVERY_MS = 3_000;
 
@@ -36,7 +36,7 @@ export function feedOf(p: Pick<Plug, 'markets' | 'quotes' | 'lately'>): Feed {
     behind = false,
     stop: (() => void) | null = null;
   const tick = (): void => {
-    if (!fresh && !behind) return;
+    if (!fresh && !behind && Math.floor(Date.now() / HOUR) === Math.floor(last.at / HOUR)) return;
     const next = look();
     last = next;
     fresh = false;

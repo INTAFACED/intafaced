@@ -12,6 +12,7 @@ import { DeskBar } from './boxes/DeskBar';
 import * as desks from './boxes/desks';
 import { WHY } from './boxes/why';
 import { KINDS } from './boxes/kinds';
+import { searchChart } from './chart-focus';
 import { Commands, useDeskReader } from './Commands';
 import { Engine, Shell } from './core';
 import { chartSettings, settingsHere } from './parts/scan-charts';
@@ -122,7 +123,11 @@ const Hold = (): null => ((bench = useBench()), (known = useScans().scans), null
 // As on the desk, the reader belongs to the account and outlives the open window.
 function Search({ text }: { text: string | null }) {
   const reader = useDeskReader();
-  return text !== null && <Commands initial={text} {...reader} />;
+  return text !== null && <Opened initial={text} {...reader} />;
+}
+function Opened(props: { initial: string } & ReturnType<typeof useDeskReader>) {
+  const [chart] = useState(searchChart);
+  return <Commands {...props} chart={chart} />;
 }
 function Page({ plug }: { plug: Plug }): JSX.Element {
   const [market, turn] = useState('BTC-PERP'),
@@ -427,6 +432,59 @@ async function prepareCharts() {
   save('ann', research);
   return ids;
 }
+
+async function selectETH() {
+  const [id] = await prepareCharts();
+  const { store } = bench;
+  await act(async () => store.set1(id!, { market: 'ETH-PERP', link: 0 }, 'ETH'));
+  const before = store.read().desk.boxes;
+  const panel = panels('chart').find((el) => el.dataset['panel'] === id)!;
+  panel.closest('#root')!.classList.add('summit');
+  panel.classList.add('chart');
+  panel.dataset['market'] = panel.dataset['shows']!;
+  panel.querySelector('button')!.focus();
+  expect(searchChart()).toEqual({ id, market: 'ETH-PERP' });
+  return { id: id!, store, before };
+}
+
+// Catches: using the main ticket's listing for an alert while the selected chart has the keyboard.
+it('previews an alert for the selected chart unless another market is named', async () => {
+  type Daily = NonNullable<Plug['daily']>;
+  const preview = vi.fn(() => ({ way: 'up' as const, away: null, problem: null }));
+  const daily = partial<Daily>({
+    alerts: partial<Daily['alerts']>({
+      ...live({ list: [], watched: 'always' as const, room: null }),
+      ways: partial<Daily['alerts']['ways']>(live([])),
+      look: preview,
+    }),
+    assets: live([]),
+    lists: partial<Daily['lists']>(live([])),
+    inbox: partial<Daily['inbox']>(live({ list: [], unread: 0 })),
+    asset: () => ({ read: () => ({ is: 'loading' }), watch: () => () => undefined }),
+    find: () => [],
+  });
+  Object.assign(plug, { daily });
+  await selectETH();
+  await asks('alert 1800');
+  expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ market: 'ETH-PERP', price: '1800' }));
+  await asks('alert BTC-PERP 60000');
+  expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ market: 'BTC-PERP', price: '60000' }));
+  expect(went).toEqual([]);
+});
+
+// Catches: a study landing on the first chart while a second chart has the keyboard.
+it('uses the selected chart for Search and leaves the ticket market and first chart alone', async () => {
+  const { id, store, before } = await selectETH();
+  await asks('macd');
+  expect(rows()[0]?.textContent).toContain('ETH-PERP');
+  await enter();
+  expect(store.read().desk.boxes[id!]!.chosen).toMatchObject({ studies: [expect.objectContaining({ id: 'macd' })] });
+  expect(store.read().desk.boxes['chart1']).toEqual(before['chart1']);
+  expect(panels('ticket')[0]!.dataset['shows']).toBe('BTC-PERP');
+  expect(went).toEqual([]);
+  await act(async () => store.undo());
+  expect(store.read().desk.boxes[id!]).toEqual(before[id!]);
+});
 
 // Catches: reusing yesterday's symbols, crossing the ticket's group, or writing research over the original layout.
 it('re-runs a named scan into independent charts with the saved times and studies, and undoes the whole look', async () => {

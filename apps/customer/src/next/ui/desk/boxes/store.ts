@@ -365,6 +365,13 @@ export class Store {
       original[panel] = box;
       boxes[panel] = { kind: 'chart', link: 0, market: id, hand: true, chosen: { ...(box.chosen as object), ...chart } };
     }
+    // The temporary desk normally replaces automatically chosen duplicates. Keep an existing
+    // chart on its market even when the scan also puts that market on another chart.
+    const matches = new Set(targets.map(({ id }) => id));
+    for (const [panel, box] of Object.entries(boxes)) {
+      if (box.kind === 'chart' && box.link === 0 && !box.hand && box.market && matches.has(box.market))
+        boxes[panel] = { ...itsOwn(box), hand: true };
+    }
     const copy: SetUp = {
       id: 'scan-view',
       name,

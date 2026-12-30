@@ -68,6 +68,7 @@ import {
   type Place,
   type Popup,
 } from './core';
+import { searchChart, chartInFocus } from './chart-focus';
 import { DeskKeys } from './DeskKeys';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { ChartPreview } from './ChartPreview';
@@ -141,7 +142,17 @@ const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace'
 const NO_PROPS = {};
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
-function SearchModal({ shut, first, reader }: { shut: () => void; first: string; reader: ReturnType<typeof useDeskReader> }) {
+function SearchModal({
+  shut,
+  first,
+  reader,
+  chart,
+}: {
+  chart: ReturnType<typeof searchChart>;
+  shut: () => void;
+  first: string;
+  reader: ReturnType<typeof useDeskReader>;
+}) {
   const way = CommandsModal.useWay(true),
     [startedWaiting] = useState(!way.is),
     dismiss = useRef<(() => void) | null>(null),
@@ -179,7 +190,7 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
     type(text);
   }, [entry, first, reader]);
   if (way.is) {
-    const props = { initial: words, opening, ...reader };
+    const props = { initial: words, opening, chart, ...reader };
     if (!startedWaiting) return createElement(way.is, { shut, props });
     // Keep the native dialog (and the lock on the desk) across the handoff. Only its contents change.
     return (
@@ -426,7 +437,15 @@ function Top() {
           </>
         )}
       </nav>
-      <button className="search" aria-label="Search" data-goes="search" onClick={() => popup('search')}>
+      <button
+        className="search"
+        aria-label="Search"
+        data-goes="search"
+        onMouseDown={(e) => {
+          if (chartInFocus()) e.preventDefault();
+        }}
+        onClick={() => popup('search')}
+      >
         <Icon name="search" size={13} />
         <span>{asks ?? 'Search'}</span>
         <kbd>{cap('mod')}</kbd>
@@ -544,7 +563,13 @@ function Footer() {
       <button data-goes="watch" onClick={() => popup('watch')}>
         ↑ ↓ Markets
       </button>
-      <button data-goes="search" onClick={() => popup('search')}>
+      <button
+        data-goes="search"
+        onMouseDown={(e) => {
+          if (chartInFocus()) e.preventDefault();
+        }}
+        onClick={() => popup('search')}
+      >
         {keys('mod K')} Search
       </button>
       <DeskKeys />
@@ -786,7 +811,7 @@ function WorkspaceApp({
     if (looking?.words) tell(looking.words);
   }, [looking, tell]);
   const [modal, show] = useState<Dialog | null>(() => (recordOf(p) ? null : sharedAtStart())),
-    [command, seed] = useState('');
+    [command, seed] = useState<{ text: string; chart: ReturnType<typeof searchChart> }>({ text: '', chart: null });
   // A shared trade opens by itself, and never over something that is being looked at or reviewed.
   const came = useCame();
   useEffect(() => {
@@ -940,7 +965,7 @@ function WorkspaceApp({
     [leave, enter],
   );
   const popup = useCallback((next: Popup | null, text = '') => {
-    seed(text);
+    if (next === 'search') seed({ text, chart: searchChart() });
     show(next);
   }, []);
   const choose = useCallback(
@@ -1210,7 +1235,7 @@ function WorkspaceApp({
                 </button>
               </Card>
             )}
-            {modal === 'search' && <SearchModal shut={shutModal} first={command} reader={reader} />}
+            {modal === 'search' && <SearchModal shut={shutModal} first={command.text} chart={command.chart} reader={reader} />}
             {modal === 'settings' && <SettingsModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
             {(modal === 'keys' || modal === 'keyGuide') && <ShortcutsModal shut={shutModal} props={{ guide: modal === 'keyGuide' }} />}

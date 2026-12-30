@@ -272,7 +272,7 @@ export function useCommand(plug: Plug, host: Host) {
       'aria-label': 'Search the actions',
       'aria-expanded': true,
       'aria-controls': `${id}acts`,
-      'aria-activedescendant': state.menu?.acts.length ? actId(state.menu.at) : undefined,
+      'aria-activedescendant': state.menu?.acts[state.menu.at] ? actId(state.menu.at) : undefined,
       autoComplete: 'off',
       spellCheck: false,
       value: state.menu?.text ?? '',
@@ -286,7 +286,11 @@ export function useCommand(plug: Plug, host: Host) {
       'aria-disabled': !!state.menu?.acts[i]?.off || undefined,
       ref: i === state.menu?.at ? chosen : undefined,
       onMouseDown: keep,
-      onClick: (): void => command.menuRun(i),
+      onClick: (): void => {
+        const menu = state.menu,
+          act = menu?.acts[i];
+        if (menu && act) command.run(menu.row, act.id);
+      },
     }),
     /** On the field of a question. */
     askField: (f: Field, i: number) => ({

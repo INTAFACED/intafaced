@@ -15,7 +15,7 @@ import { FindKey } from './main-key.tsx';
 import { Heard, Order } from './order.tsx';
 import { Unwarned } from './unwarned.tsx';
 import { Setting, Square, startFrom } from './protect.tsx';
-import { calledOf, same, short } from './said.ts';
+import { same, short } from './said.ts';
 import { requestFor, Which, type Picked } from './which.tsx';
 
 export type Old = 'lost' | 'taken';
@@ -541,8 +541,8 @@ function Steps({
       {said ? <Heard of={said} /> : null}
       {also.length ? (
         <p className="y-say">
-          That key holds {also.map(calledOf).join(' and ')} too. Do the same for {also.length === 1 ? 'that one' : 'each of them'}: its own
-          friends sign.
+          That key holds {also.map(({ name }) => name ?? 'your account').join(' and ')} too. Do the same for{' '}
+          {also.length === 1 ? 'that one' : 'each of them'}: its own friends sign.
         </p>
       ) : null}
       <Press quiet small press={another}>

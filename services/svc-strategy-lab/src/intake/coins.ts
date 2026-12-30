@@ -45,6 +45,20 @@ const NICKNAMES: Readonly<Record<string, string>> = {
   bittensor: 'TAO',
   tao: 'TAO',
   fartcoin: 'FARTCOIN',
+  toncoin: 'TON',
+  celestia: 'TIA',
+  injective: 'INJ',
+  ethena: 'ENA',
+  filecoin: 'FIL',
+  worldcoin: 'WLD',
+  jupiter: 'JUP',
+  lido: 'LDO',
+  cosmos: 'ATOM',
+  algorand: 'ALGO',
+  hedera: 'HBAR',
+  starknet: 'STRK',
+  polygon: 'POL',
+  optimism: 'OP',
 };
 
 /** The reader's own words that are often written in capitals. A coin with such a name needs the "$". */

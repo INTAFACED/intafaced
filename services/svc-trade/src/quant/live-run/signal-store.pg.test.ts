@@ -134,7 +134,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
         openingRefusal(
           held.limits,
           { run: { equity: a('1000'), day: ZERO, total: ZERO, open: [] }, person: whole, reserved },
-          { symbol: order.symbol, notional: a('100'), lossAtStop: order.lossAtStop ?? ZERO, marketLeverage: a('40') },
+          { symbol: order.symbol, notional: a('100'), lossAtStop: order.lossAtStop ?? ZERO, marketLeverage: a('40'), alone: null },
         ),
     });
   }

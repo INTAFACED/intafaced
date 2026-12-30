@@ -11,7 +11,7 @@ import { Hold } from '../../glass/hold.tsx';
 import { Press } from '../bits.tsx';
 import { atMost } from './ends.ts';
 import { CantSend } from './protect.tsx';
-import { calledOf, short } from './said.ts';
+import { short } from './said.ts';
 import { alarmed } from './which.tsx';
 
 /** Said only about money that is known to be there, with friends in place and nobody else on the way to it. */
@@ -120,7 +120,7 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
       {review ? (
         <>
           <p className="y-say">
-            {review.preview.arrives ? many(review.preview.arrives) : 'Your'} {asset} from your wallet into {calledOf(account)},{' '}
+            {review.preview.arrives ? many(review.preview.arrives) : 'Your'} {asset} from your wallet into {account.name ?? 'your account'},{' '}
             {short(account.address)}, on {account.network}.
             {review.preview.gas ? ` The network takes about ${atMost(review.preview.gas.amount)} ${review.preview.gas.asset}.` : ''}
           </p>
