@@ -369,16 +369,17 @@ export function usePlan(m: Market) {
     }
   };
   const selected = reduce && pos;
+  const beside = useMemo(() => ({ side: pos?.side ?? null, openedAt: pos?.openedAt ?? null }), [pos?.side, pos?.openedAt]);
   const reducing = useRef(was?.reduce ? kept?.beside : undefined);
   useLayoutEffect(() => {
     const prior = reducing.current;
-    if (reduce && (!pos || (prior && (prior.side !== pos.side || prior.openedAt !== pos.openedAt)))) {
+    if (reduce && (!beside.side || (prior && (prior.side !== beside.side || prior.openedAt !== beside.openedAt)))) {
       reduces(false);
       sizeTo('');
       keptTo(null);
       reducing.current = undefined;
-    } else reducing.current = reduce && pos ? { side: pos.side, openedAt: pos.openedAt } : undefined;
-  }, [reduce, pos?.side, pos?.openedAt]);
+    } else reducing.current = reduce ? beside : undefined;
+  }, [reduce, beside]);
   const sentWith = useEffectEvent((d: Draft) => {
     // A share of what is free, or a loss, can't be compared with it.
     if (smaller && d.do === 'open') sentBeside(p, smaller.next, d, d.size.in === 'base' && mark ? mul(d.size.amount, mark, 'floor') : null);
@@ -528,8 +529,7 @@ export function usePlan(m: Market) {
     count,
   };
   const typedKey = byHand && p.mode !== 'watching' ? JSON.stringify(typedNow) : '',
-    wrote = useRef(was ? JSON.stringify(was) : ''),
-    beside = useMemo(() => ({ side: pos?.side ?? null, openedAt: pos?.openedAt ?? null }), [pos?.side, pos?.openedAt]);
+    wrote = useRef(was ? JSON.stringify(was) : '');
   const keep = useEffectEvent(() => {
     if (typedKey === wrote.current) return;
     wrote.current = typedKey;
