@@ -1,0 +1,910 @@
+/**
+ * Payments between people, joined to their service. Each form makes one id out of who is signed in, when it was opened and what it says, so whatever is
+ * pressed, repeated or lost is the same payment. It is made, looked at, signed and then sent once. When the answer to that gets lost it isn't sent again:
+ * the service is asked what became of it, also after a reload (`waits`). Only what it hasn't got can be tried again, and that is the very same request:
+ * the same id and the same signature, never a new one, because the first one can still come in for an hour and an id can't pay twice. A payment to somebody
+ * for whom another one is still open, from here or from another device of theirs, is agreed to by name first. What the wallet signs is held against what was reviewed first, and is signed by nobody but the wallet it leaves from.
+ */
+import {
+  PAYMENT_STOP_WORDS,
+  billSchema,
+  linkOpenedSchema,
+  linkSchema,
+  linkToSignSchema,
+  lookupSchema,
+  outcomeSchema,
+  overviewSchema,
+  paymentSchema,
+  paymentToSignSchema,
+  repeatSchema,
+  repeatToSignSchema,
+  type Bill,
+  type Link,
+  type Outcome,
+  type Overview,
+  type Payment,
+  type Repeat,
+  type Signed,
+  type ToSign,
+} from '@intafaced/personal-pay-contract';
+import type { ZodType } from 'zod';
+import { compare, dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
+import { keccak256Text } from '../../../features/protocol/wallet/address';
+import type { SignRequest, SignResult } from '../../../features/protocol/plain';
+import { walletTypedData } from '../../../features/trade/venue-api';
+import type { ApiClient, ApiResult } from '../../../shared/api';
+import type { Dec, Known, Refused } from '../../plug';
+import type {
+  AskDraft,
+  Every,
+  Pay,
+  PayAct,
+  PayCame,
+  PayDraft,
+  Payee,
+  PayItem,
+  PayNow,
+  PayOutcome,
+  PayProblem,
+  PayReviewed,
+} from '../../plug/pay';
+import type { Reading } from '../services';
+import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
+import { itemsOf, ofBill, ofLink, ofPayment, ofRepeat, payee, peopleOf, unsignedOf } from './items';
+import { tellBetween, tellLinksAt } from './whose-payment';
+import { addressOfSecret, cameLink, forgetLink, makeSecret, signClaim, urlOf, type Secrets } from './link';
+import { AWAY, refusalOf } from './words';
+
+const PATH = 'people-pay';
+const ASK_DAYS = 7;
+const OVERVIEW_MS = 12_000;
+/** A service that isn't there is asked again now and then. */
+const AWAY_MS = 60_000;
+const BALANCE_MS = 15_000;
+/** A review is of the moment: what is in the wallet changes. */
+const REVIEW_MS = 240_000;
+const WAITS_MS = [800, 2500];
+/** For so long nothing is offered: what was sent is most likely still on its way. That it can't be paid twice rests on the id and never on this. */
+const SETTLES_MS = 20_000;
+const ASKED_MS = 4000;
+const GONE = 'personal_pay.not_found';
+
+export interface PayDeps {
+  readonly api: () => ApiClient;
+  readonly userId: Store<string | null>;
+  /** The wallet that is open in this tab, in lower case. */
+  readonly address: Store<string | null>;
+  readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
+  /** The wallet they brought shows them each thing it signs. */
+  readonly asksThem: () => boolean;
+  readonly read: <T>(
+    key: string,
+    load: (signal: AbortSignal) => Promise<ApiResult<T>>,
+    everyMs: number,
+    retryMs?: number,
+  ) => Store<Reading<T>>;
+  readonly again: (...keys: string[]) => void;
+  /** What an address has of a token, in its smallest units. Null: nobody could say. */
+  readonly balance: (address: string, chainId: number, token: string) => Promise<bigint | null>;
+  readonly secrets: Keeps<Secrets>;
+  /** What was confirmed here and has no answer yet. */
+  readonly waits: Keeps<readonly Waiting[]>;
+  /** What was made in this browser. Of one that isn't here nobody can say whether it was confirmed on another device. */
+  readonly made: Keeps<readonly { readonly id: string; readonly ends: number }[]>;
+  /** The front door says that its service runs. */
+  readonly runs: Store<boolean>;
+  readonly wait?: (ms: number) => Promise<void>;
+}
+type Keeps<T> = { read(): Known<T>; watch(tell: () => void): () => void; set(next: T): void };
+type Kind = 'payments' | 'repeats' | 'links';
+/** Confirmed and sent, and nobody has said what became of it. Kept before it goes out, so that a reload in between still knows of it. */
+export interface Waiting {
+  readonly kind: Kind;
+  readonly id: string;
+  /** Where the service has it: the id, or the code of a link. */
+  readonly at: string;
+  readonly who: string | null;
+  readonly amount: Dec;
+  readonly note: string | null;
+  readonly sentAt: number;
+  readonly ends: number;
+  readonly every?: Every;
+  /** What went out, so that trying again is the same request. Each one allows this one payment and nothing else, and the token takes it once. */
+  readonly signatures: readonly Signed[];
+  /** The front door said that it never got there. */
+  readonly never?: true;
+  /** The service has it and its signature, so what becomes of it stands in its own lists. It is kept until that is final. */
+  readonly heard?: true;
+  /** What the service was asked for first, and what it gave to sign, should it no longer know of it. */
+  readonly made: { readonly path: string; readonly body: unknown; readonly words: string } | null;
+}
+interface Sealed {
+  readonly user: string;
+  readonly kind: Kind;
+  /** Where it is signed: the id, or the code of a link. */
+  readonly at: string;
+  readonly toSign: readonly ToSign[];
+  readonly made: { path: string; body: unknown } | null;
+  signed: readonly Signed[] | null;
+  going: Promise<PayOutcome> | null;
+}
+const no = (refused: string, words: string): Refused => ({ refused, words });
+const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
+const units = (x: Dec): bigint => (dec(x) ?? 0n) / 10n ** 12n;
+const ofUnits = (x: bigint): Dec => str(x * 10n ** 12n);
+const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
+
+export function idOf(user: string, ...terms: readonly unknown[]): string {
+  const hex = keccak256Text(`people-pay:${user}:${JSON.stringify(terms)}`).replace(/^0x/, '');
+  return [hex.slice(0, 8), hex.slice(8, 12), `4${hex.slice(13, 16)}`, `8${hex.slice(17, 20)}`, hex.slice(20, 32)].join('-');
+}
+/** Whether what the wallet is asked is what was reviewed: this much, of this dollar, on this network, from this wallet. Null: it is. */
+export function wrongWith(
+  all: readonly ToSign[],
+  of: { amount: Dec; times: number; from: string; chainId: number; token: string },
+): string | null {
+  if (all.length !== of.times) return 'What has to be signed isn’t what you reviewed. Nothing was signed.';
+  for (const { typedData: t } of all) {
+    const { domain, message: m } = t;
+    if (
+      !/^(?:Transfer|Receive)WithAuthorization$/.test(t.primaryType) ||
+      domain.chainId !== of.chainId ||
+      !same(domain.verifyingContract, of.token)
+    )
+      return 'What has to be signed isn’t a payment in dollars. Nothing was signed.';
+    if (m['value'] !== String(units(of.amount))) return 'What has to be signed is another amount. Nothing was signed.';
+    if (!same(m['from'], of.from))
+      return 'This is paid from another wallet than the one that is open here. Open that one, and review it again.';
+  }
+  return null;
+}
+const same = (a: string | undefined, b: string): boolean => a?.toLowerCase() === b.toLowerCase();
+/** Stopping and taking back never give anybody money, whatever they say. */
+const givesMoney = (all: readonly ToSign[]): boolean => all.some(({ typedData: t }) => /^(?:Transfer|Receive|Permit)/i.test(t.primaryType));
+
+export function createPay(deps: PayDeps): Pay {
+  const { api, userId } = deps,
+    wait = deps.wait ?? ((ms: number) => new Promise<void>((go) => setTimeout(go, ms)));
+  const call = <T>(schema: ZodType<T>, method: 'GET' | 'POST', path: string, body?: unknown, signal?: AbortSignal): Promise<ApiResult<T>> =>
+    api().scopedRest(PATH, path, schema, { method, ...(body === undefined ? {} : { body }), ...(signal ? { signal } : {}) });
+  const post = <T>(schema: ZodType<T>, path: string, body: unknown = {}): Promise<ApiResult<T>> => call(schema, 'POST', path, body);
+  /** The same words again are the same thing, so an answer that got lost is asked for again. */
+  const sure = async <T>(ask: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> => {
+    let last = await ask();
+    for (const ms of WAITS_MS) {
+      if (last.ok || (last.reason !== 'uncertain' && last.reason !== 'unreachable')) return last;
+      await wait(ms);
+      last = await ask();
+    }
+    return last;
+  };
+  const lost = (r: Extract<ApiResult<unknown>, { ok: false }>): boolean =>
+    r.reason === 'uncertain' || r.reason === 'unreachable' || r.reason === 'invalid_response';
+
+  // ---- what there is
+  const keyOf = (user: string): string => `next-people-pay:${user}`;
+  const reading = (user: string) =>
+    deps.read(
+      keyOf(user),
+      async (signal) => {
+        const o = await call(overviewSchema, 'GET', '/v1/overview', undefined, signal);
+        if (o.ok && userId.read() === user) {
+          tellBetween(user, o.data);
+          settle(itemsOf(o.data, () => null));
+        }
+        return o;
+      },
+      OVERVIEW_MS,
+      AWAY_MS,
+    );
+  const whose = (get: Get): string => get(userId) ?? '';
+  const overview = (get: Get): Answer<Overview> => {
+    const user = get(userId);
+    if (user === null) return { missing: 'unread', why: 'Sign in to pay people.', over: true };
+    const one = get(reading(user));
+    if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
+    return one.failure ? { missing: 'unread', why: AWAY } : LOADING;
+  };
+  /** One that was here and fell silent stays: somebody's money can be under way there, and that part says that it can't be read. */
+  const here = derive((get): Known<boolean> => {
+    const user = get(userId);
+    const is = user !== null && (get(deps.runs) || waiting(get).length > 0 || reading(user).read().data !== null);
+    return { is: 'known', value: is, at: 0 };
+  });
+  const again = (): void => {
+    const user = userId.read();
+    if (user !== null) deps.again(keyOf(user));
+  };
+  /** What just happened here, until the list has it. It belongs to one person. */
+  let fresh: { user: string; items: ReadonlyMap<string, PayItem> } = { user: '', items: new Map() };
+  const told = new Set<() => void>();
+  const freshOf: Store<typeof fresh> = { read: () => fresh, watch: (tell) => (told.add(tell), () => void told.delete(tell)) };
+  const note = (user: string, item: PayItem | null): void => {
+    if (!item || userId.read() !== user) return;
+    fresh = { user, items: new Map(fresh.user === user ? fresh.items : []).set(item.id, item) };
+    for (const tell of told) tell();
+  };
+  const secretsOf = (get: Get): Secrets => valueOf(get(deps.secrets)) ?? {};
+
+  // ---- what was confirmed and has no answer
+  const waiting = (get: Get): readonly Waiting[] => (get(userId) === null ? [] : (valueOf(get(deps.waits)) ?? []));
+  const keep = (w: Waiting): void => deps.waits.set([...(valueOf(deps.waits.read()) ?? []).filter((x) => x.id !== w.id), w]);
+  const drop = (id: string): void => {
+    const all = valueOf(deps.waits.read()) ?? [];
+    if (all.some((x) => x.id === id)) deps.waits.set(all.filter((x) => x.id !== id));
+  };
+  /** Signed as the service knows it. An ask stays "asked" until then. */
+  const signedIn = (x: PayItem | null | undefined): x is PayItem => !!x && x.state !== 'asked';
+  const isSettled = (x: PayItem): boolean => x.final || !['on its way', 'unsure', 'arrived'].includes(x.state);
+  function settle(listed: readonly PayItem[]): void {
+    const all = valueOf(deps.waits.read()) ?? [],
+      still = all.filter((w) => !listed.some((x) => x.id === w.id && signedIn(x) && isSettled(x)) && Date.now() < w.ends + SETTLES_MS);
+    if (still.length < all.length) deps.waits.set(still);
+  }
+  /** What became of it, by the id it was made with. This only reads. */
+  const readOne = async (kind: Kind, at: string, signal?: AbortSignal): Promise<ApiResult<PayItem | null>> => {
+    const path = `/v1/${kind}/${at}`;
+    const now =
+      kind === 'links'
+        ? mapped(await call(linkOpenedSchema, 'GET', path, undefined, signal), (x) => itemOf.links(x.link))
+        : kind === 'repeats'
+          ? mapped(await call(repeatSchema, 'GET', path, undefined, signal), itemOf.repeats)
+          : mapped(await call(paymentSchema, 'GET', path, undefined, signal), itemOf.payments);
+    if (now.ok) return { ok: true, data: signedIn(now.data) ? now.data : null };
+    return now.code === GONE ? { ok: true, data: null } : now;
+  };
+  /** What became of the call that carried this id. The service says it itself, for payments, repeats and links alike. */
+  const outcomeOf = (id: string, signal?: AbortSignal): Promise<ApiResult<Outcome>> =>
+    call(outcomeSchema, 'GET', `/v1/outcomes/${id}`, undefined, signal);
+  /** It has the signature: it left, or nobody can say yet whether it does. */
+  const hasIt = (o: Outcome): boolean => o.what !== null && o.answer !== 'not_paid';
+  const became = perKey((key) => {
+    const [, id] = key.split(' ') as [string, string];
+    return deps.read(`next-people-pay-one:${key}`, (signal) => outcomeOf(id, signal), ASKED_MS);
+  });
+  const itemOfWaiting = (get: Get, w: Waiting): PayItem => {
+    const one = get(became(`${whose(get)} ${w.id}`)),
+      said = one.failure ? null : one.data,
+      left = said?.answer === 'paid',
+      over = said?.answer === 'not_paid' && said.final,
+      absent = w.never || (said?.answer === 'not_paid' && one.at > w.sentAt + SETTLES_MS);
+    return {
+      id: w.id,
+      kind: w.kind === 'links' ? 'link' : w.kind === 'repeats' ? 'repeat' : 'payment',
+      way: 'out',
+      who: w.who === null ? null : { handle: w.who, was: null, lastPaid: null },
+      amount: w.amount,
+      note: w.note,
+      at: w.sentAt,
+      state: left
+        ? w.kind === 'links'
+          ? 'waits'
+          : w.kind === 'repeats'
+            ? 'runs'
+            : 'arrived'
+        : over
+          ? 'never left'
+          : absent && !w.heard
+            ? 'not there'
+            : 'unsure',
+      final: over || (left && said.final),
+      waits: null,
+      // Until then the first try can still come in. What the door turned away can't.
+      ends: w.never ? null : w.ends,
+      may: absent && !over && !left && !w.heard ? ['again'] : [],
+      proof: null,
+      ...(w.every ? { every: w.every, each: [] } : {}),
+    };
+  };
+  const items = live(whose, (get): Answer<readonly PayItem[]> => {
+    const now = overview(get),
+      lost = waiting(get),
+      secrets = secretsOf(get),
+      mine = get(freshOf),
+      user = whose(get);
+    return map(now, (o) => {
+      const all = itemsOf(o, (l) => urlOf(secrets, l)),
+        open = new Map(lost.map((w) => [w.id, w] as const)),
+        // What they were asked for and have confirmed can't be answered a second time before the service has said that it hasn't got the first.
+        listed = all.map((x) => {
+          const w = x.state === 'asked' ? open.get(x.id) : undefined,
+            is = w && itemOfWaiting(get, w);
+          return !is ? x : is.state === 'not there' ? { ...is, may: [...is.may, ...x.may.filter((k) => k !== 'yes')] } : is;
+        }),
+        there = new Set(listed.map((x) => x.id)),
+        fresh = mine.user === user ? mine.items : new Map<string, PayItem>(),
+        gone = lost.filter((w) => !there.has(w.id) && !fresh.has(w.id)).map((w) => itemOfWaiting(get, w)),
+        more = mine.user === user ? [...mine.items.values()].filter((x) => !there.has(x.id)) : [];
+      return more.length || gone.length ? [...gone, ...more, ...listed].sort((a, b) => b.at - a.at) : listed;
+    });
+  });
+  /** What was made elsewhere and isn't signed as far as the service knows. Nobody here can say whether it was confirmed there, so it may still come in. */
+  const loose = (o: Overview): PayItem[] => {
+    const here = new Set([...(valueOf(deps.made.read()) ?? []), ...(valueOf(deps.waits.read()) ?? [])].map((x) => x.id));
+    return unsignedOf(o, Date.now()).filter((x) => !here.has(x.id));
+  };
+  const elsewhere = live(whose, (get): Answer<readonly PayItem[]> => {
+    get(deps.made);
+    get(deps.waits);
+    return map(overview(get), loose);
+  });
+  /** What is still open towards the same person, so that nobody pays them twice because an answer got lost, here or on another device. */
+  const openTo = (who: Payee | null, but: string, now: Overview | null): readonly PayItem[] => {
+    if (!who) return [];
+    const same = (x: PayItem): boolean => x.id !== but && x.who?.handle.toLowerCase() === who.handle.toLowerCase(),
+      all = valueOf(items.read()) ?? [],
+      listed = now ? itemsOf(now, () => null) : [],
+      // What this page knows comes first: it has what the service hasn't got.
+      both = [...all, ...listed.filter((x) => !all.some((y) => y.id === x.id)), ...(now ? loose(now) : (valueOf(elsewhere.read()) ?? []))];
+    return both.filter((x) => same(x) && (x.way === 'out' || x.kind === 'ask') && ['on its way', 'unsure', 'not there'].includes(x.state));
+  };
+  const people = live(whose, (get): Answer<readonly Payee[]> => map(overview(get), (o) => peopleOf(itemsOf(o, () => null))));
+
+  // ---- what there is to pay with
+  const balances = perKey((key) => {
+    const [address, chainId, token] = key.split(' ') as [string, string, string];
+    return deps.read(
+      `next-people-pay-balance:${key}`,
+      async (): Promise<ApiResult<{ units: string }>> => {
+        const n = await deps.balance(address, Number(chainId), token).catch(() => null);
+        return n === null ? { ok: false, reason: 'unreachable', message: '' } : { ok: true, data: { units: String(n) } };
+      },
+      BALANCE_MS,
+    );
+  });
+  /** What is there and isn't signed away yet. */
+  const free = (get: Get): Dec | null => {
+    const o = overview(get),
+      address = get(deps.address);
+    if (!has(o) || address === null) return null;
+    const { chainId, token } = o.value.standing,
+      n = get(balances(`${address} ${chainId} ${token.toLowerCase()}`)).data;
+    if (!n) return null;
+    const left = sub(dec(ofUnits(BigInt(n.units)))!, dec(o.value.held) ?? ZERO);
+    return str(left < ZERO ? ZERO : left);
+  };
+  const now = live(whose, (get): Answer<PayNow> =>
+    map(overview(get), ({ standing: s }) => ({
+      most: free(get),
+      off: !get(deps.runs)
+        ? AWAY
+        : s.service === 'off'
+          ? 'Payments between people are stopped right now. Asking still works.'
+          : s.seesNetwork
+            ? null
+            : 'The network can’t be seen right now, so nothing can be paid. Asking still works.',
+      links: s.links,
+    })),
+  );
+  const freeNow = derive(free);
+
+  const totalOf = (d: PayDraft): Dec | null => (d.do === 'answer' ? (find(d.item)?.amount ?? null) : d.amount);
+  const find = (id: string): PayItem | null => {
+    for (const x of [...(valueOf(items.read()) ?? []), ...(valueOf(elsewhere.read()) ?? [])]) {
+      if (x.id === id) return x;
+      const part = x.parts?.find((p) => p.id === id);
+      if (part) return part;
+    }
+    return null;
+  };
+  function look(d: PayDraft): readonly PayProblem[] {
+    const all: PayProblem[] = [],
+      here = valueOf(now.read()),
+      amount = totalOf(d),
+      n = amount === null ? null : dec(amount),
+      most = freeNow.read();
+    if (here?.off) all.push({ field: 'account', words: here.off, weight: 'stops' });
+    if (n !== null && most !== null && compare(n, dec(most)!) > 0)
+      all.push({
+        field: 'amount',
+        words: most === '0' ? 'There are no dollars in your wallet.' : `Your wallet has ${dollars(most)}.`,
+        weight: 'stops',
+      });
+    return all;
+  }
+
+  // ---- the review
+  const sealed = new WeakMap<PayReviewed, Sealed>();
+  type Made = {
+    kind: Kind;
+    at: string;
+    id: string;
+    toSign: ToSign[];
+    amount: Dec;
+    to: Payee | null;
+    note: string | null;
+    ends: number;
+    times?: number[];
+    made?: { path: string; body: unknown };
+  };
+  const made = {
+    payment: ({ payment: p, toSign }: { payment: Payment; toSign: ToSign[] }): Made => ({
+      kind: 'payments',
+      at: p.id,
+      id: p.id,
+      toSign,
+      amount: p.amount,
+      to: payee(p.to),
+      note: p.note || p.bill?.title || null,
+      ends: Date.parse(p.payBefore),
+    }),
+    repeat: ({ repeat: r, toSign }: { repeat: Repeat; toSign: ToSign[] }): Made => ({
+      kind: 'repeats',
+      at: r.id,
+      id: r.id,
+      toSign,
+      amount: r.amount,
+      to: payee(r.to),
+      note: r.note || null,
+      ends: Date.parse(r.payments.at(-1)!.payment.payBefore),
+      times: r.payments.map((p) => Date.parse(p.startsAt)),
+    }),
+    link: ({ link: l, toSign }: { link: Link; toSign: ToSign[] }): Made => (
+      tellLinksAt(toSign[0]?.typedData.message.to),
+      {
+        kind: 'links',
+        at: l.code,
+        id: l.id,
+        toSign,
+        amount: l.amount,
+        to: null,
+        note: l.note || null,
+        ends: Date.parse(l.openUntil),
+      }
+    ),
+  };
+  const mapped = <T, R>(r: ApiResult<T>, f: (x: T) => R): ApiResult<R> => (r.ok ? { ok: true, data: f(r.data) } : r);
+  /** Makes it. Nothing leaves for it before it is signed. */
+  async function make(user: string, d: PayDraft, saw: string | undefined): Promise<ApiResult<Made>> {
+    if (d.do === 'answer') return mapped(await post(paymentToSignSchema, `/v1/payments/${d.item}/words`), made.payment);
+    const id = idOf(
+        user,
+        d.opened,
+        d.do,
+        d.amount,
+        d.note ?? '',
+        ...(d.do === 'link' ? [d.days] : [d.to.handle.toLowerCase()]),
+        ...(d.do === 'repeat' ? [d.every, d.times] : []),
+      ),
+      base = { id, amount: d.amount, note: d.note ?? '' };
+    if (d.do === 'link') {
+      const kept = valueOf(deps.secrets.read())?.[id];
+      const key = kept ? { secret: kept, address: await addressOfSecret(kept) } : await makeSecret();
+      if (userId.read() !== user) return { ok: false, reason: 'aborted', message: OTHER.words, code: OTHER.refused };
+      // Kept before anything is signed: a page that closes in between still has the link.
+      if (!kept) deps.secrets.set({ ...valueOf(deps.secrets.read()), [id]: key.secret });
+      return makeAt('/v1/links', { ...base, claimKey: key.address, openForDays: d.days });
+    }
+    const to = { ...base, to: d.to.handle, ...(saw ? { sawChange: saw } : {}) };
+    return d.do === 'pay' ? makeAt('/v1/sends', to) : makeAt('/v1/repeats', { ...to, every: d.every, times: d.times });
+  }
+  /** The same call again gives the same answer. */
+  async function makeAt(path: string, body: unknown): Promise<ApiResult<Made>> {
+    const is = <T>(schema: ZodType<T>, of: (x: T) => Made) =>
+      sure(() => post(schema, path, body)).then((x) => mapped(x, (y) => ({ ...of(y), made: { path, body } })));
+    return path === '/v1/links'
+      ? is(linkToSignSchema, made.link)
+      : path === '/v1/repeats'
+        ? is(repeatToSignSchema, made.repeat)
+        : is(paymentToSignSchema, made.payment);
+  }
+  const keepMade = (id: string, ends: number): void => {
+    const all = (valueOf(deps.made.read()) ?? []).filter((x) => x.id !== id && x.ends > Date.now());
+    deps.made.set([...all, { id, ends }]);
+  };
+  async function review(d: PayDraft): Promise<PayReviewed | Refused> {
+    const user = userId.read(),
+      address = deps.address.read(),
+      stands = valueOf(standing.read());
+    if (user === null) return no('next.signed_out', 'Sign in first.');
+    if (address === null) return no('next.no_wallet', 'Open your wallet first.');
+    if (!stands) return no('next.pay_away', AWAY);
+    let to = 'to' in d ? d.to : null;
+    // Another device may have paid the same person a moment ago, so the list is read anew.
+    const reads = d.do === 'link' ? null : call(overviewSchema, 'GET', '/v1/overview');
+    let one = await make(user, d, to?.saw);
+    // The name is another one than when they last paid it. Who has it now is said here, and agreed to by name before anything is signed.
+    if (!one.ok && one.code === 'personal_pay.name_changed' && to) {
+      const is = await lookUp(to.handle);
+      if (is && !('refused' in is) && is.saw) {
+        to = is;
+        one = await make(user, { ...d, to } as PayDraft, is.saw);
+      }
+    }
+    if (userId.read() !== user) return OTHER;
+    if (!one.ok) return refusalOf(one);
+    const m = one.data,
+      list = await reads;
+    if (userId.read() !== user) return OTHER;
+    if (d.do !== 'answer') keepMade(m.id, m.ends);
+    const wrong = wrongWith(m.toSign, {
+      amount: m.amount,
+      times: m.times?.length ?? 1,
+      from: address,
+      chainId: stands.chainId,
+      token: stands.token,
+    });
+    if (wrong) return no('next.pay_differs', wrong);
+    // What was asked for stands in the ask. What was typed here has to come back as it was typed.
+    if (d.do !== 'answer' && compare(dec(m.amount)!, dec(d.amount)!) !== 0)
+      return no('next.pay_differs', 'The amount that came back is another one. Nothing was signed.');
+    const who: Payee | null = to ? { ...to, ...(m.to ? { handle: m.to.handle } : {}) } : m.to,
+      most = freeNow.read(),
+      total = m.times ? str(dec(m.amount)! * BigInt(m.times.length)) : undefined,
+      after = most === null ? null : sub(dec(most)!, dec(m.amount)!);
+    const result = {
+      id: m.id,
+      draft: d,
+      to: who,
+      amount: m.amount,
+      note: m.note,
+      fee: '0',
+      have: most === null || after === null || after < ZERO ? null : { before: most, after: str(after) },
+      must: mustOf(who),
+      open: openTo(who, m.id, list?.ok ? list.data : null),
+      ...(m.times && total ? { times: m.times, total } : {}),
+      ends: m.ends,
+      asks: deps.asksThem() ? m.toSign.length : 0,
+      until: Date.now() + REVIEW_MS,
+    } as PayReviewed;
+    sealed.set(result, { user, kind: m.kind, at: m.at, toSign: m.toSign, made: m.made ?? null, signed: null, going: null });
+    return result;
+  }
+  const standing = live(whose, (get) => map(overview(get), (o) => o.standing));
+
+  // ---- signing, and what comes of it
+  async function signAll(all: readonly ToSign[], user: string): Promise<Signed[] | Refused> {
+    const done: Signed[] = [];
+    for (const { id, typedData } of all) {
+      if (userId.read() !== user) return OTHER;
+      const answer = await deps.sign(
+        { kind: 'typedData', typedData: walletTypedData(typedData as Parameters<typeof walletTypedData>[0]) },
+        typedData.domain.chainId,
+      );
+      if (answer.status === 'signed') done.push({ id, signature: answer.signature });
+      else if (answer.status === 'rejected') return no('next.wallet_rejected', 'You turned it down in your wallet. Nothing left.');
+      else return no('next.wallet_failed', answer.status === 'failed' ? answer.message : 'Your wallet didn’t sign it. Nothing left.');
+    }
+    return userId.read() === user ? done : OTHER;
+  }
+  const itemOf = {
+    payments: (x: unknown): PayItem | null => ofPayment(x as Payment),
+    repeats: (x: unknown): PayItem | null => ofRepeat(x as Repeat),
+    links: (x: unknown): PayItem | null => ofLink(x as Link, urlOf(valueOf(deps.secrets.read()) ?? {}, x as Link)),
+  };
+  const SCHEMA: Record<Kind, ZodType<unknown>> = { payments: paymentSchema, repeats: repeatSchema, links: linkSchema };
+  async function send(r: PayReviewed, agreed: readonly string[]): Promise<PayOutcome> {
+    const s = sealed.get(r);
+    if (!s) return { result: 'refused', code: 'next.review_unknown', words: 'Review it again. Nothing was sent.' };
+    if (s.going) return s.going;
+    s.going = go(r, s, agreed).finally(() => (s.going = null));
+    return s.going;
+  }
+  async function go(r: PayReviewed, s: Sealed, agreed: readonly string[]): Promise<PayOutcome> {
+    if (userId.read() !== s.user) return refuse(OTHER);
+    // Confirmed before, and nobody has said yet what became of it: that one goes on, and nothing is signed a second time.
+    const open = waitingFor(r.id);
+    if (open) return resend(s.user, open);
+    if (!s.signed) {
+      if (Date.now() >= r.until) return refuse(no('next.review_old', 'This review is too old. Nothing was sent. Review it again.'));
+      if (r.must.some((m) => !agreed.includes(m.id)))
+        return refuse(no('next.not_agreed', 'Agree to what changed first. Nothing was sent.'));
+      if (r.open.length && !agreed.includes(PAY_ANYWAY))
+        return refuse(no('next.one_is_open', 'Another payment to them is still open. Look at that one first. Nothing was sent.'));
+      const signed = await signAll(s.toSign, s.user);
+      if ('refused' in signed) return refuse(signed);
+      s.signed = signed;
+    }
+    return deliver(s.user, {
+      kind: s.kind,
+      id: r.id,
+      at: s.at,
+      who: r.to?.handle ?? null,
+      amount: r.amount,
+      note: r.note,
+      sentAt: Date.now(),
+      ends: r.ends,
+      ...(r.draft.do === 'repeat' ? { every: r.draft.every } : {}),
+      signatures: s.signed,
+      made: s.made && { ...s.made, words: wordsOf(s.toSign) },
+    });
+  }
+  const refuse = (x: Refused): PayOutcome => ({ result: 'refused', code: x.refused, words: x.words });
+  const wordsOf = (all: readonly ToSign[]): string => keccak256Text(JSON.stringify(all));
+  const waitingFor = (id: string): Waiting | undefined => valueOf(deps.waits.read())?.find((w) => w.id === id);
+  const nobodyKnows = (w: Waiting): PayOutcome => ({
+    result: 'unanswered',
+    item: w.id,
+    words: 'No answer yet. It may be on its way, so don’t pay it a second time.',
+  });
+  /** The service has it. Its id stays here until that is final. */
+  const arrived = (user: string, w: Waiting, item: PayItem | null): PayOutcome => {
+    if (userId.read() === user) {
+      const { never: _, ...it } = w;
+      if (item && isSettled(item)) drop(w.id);
+      else keep({ ...it, heard: true });
+    }
+    note(user, item);
+    again();
+    return { result: 'accepted', item: w.id };
+  };
+  /** Sends it once. It is kept before it goes out, so that a page that closes in between still knows of it. */
+  async function deliver(user: string, w: Waiting): Promise<PayOutcome> {
+    if (userId.read() !== user) return refuse(OTHER);
+    keep(w);
+    const go = () => post(SCHEMA[w.kind], `/v1/${w.kind}/${w.at}/sign`, { signatures: w.signatures });
+    let answer = await go();
+    // The service doesn't know of it any more: it is made once more with its own id, and goes only if that gives the very words that were signed.
+    if (!answer.ok && answer.code === GONE && w.made) {
+      const same = await makeAt(w.made.path, w.made.body);
+      if (userId.read() !== user) return refuse(OTHER);
+      if (same.ok && same.data.at === w.at && wordsOf(same.data.toSign) === w.made.words) answer = await go();
+    }
+    if (answer.ok) return arrived(user, w, itemOf[w.kind](answer.data));
+    if (!lost(answer)) {
+      const never = (answer.status ?? 0) >= 500;
+      // What the door says never arrived stays with its signature, so that the next press is the same request.
+      if (!never && userId.read() === user) drop(w.id);
+      if (never && userId.read() === user) keep({ ...w, never: true });
+      return refuse(never ? no('next.never_arrived', 'It never arrived, so nothing left. Try it again in a moment.') : refusalOf(answer));
+    }
+    // It isn't sent a second time. What became of it is asked by its id, here for a moment and then by its own page.
+    for (const ms of WAITS_MS) {
+      await wait(ms);
+      if (userId.read() !== user) return refuse(OTHER);
+      const now = await outcomeOf(w.id);
+      if (now.ok && hasIt(now.data)) return found(user, w);
+    }
+    again();
+    return nobodyKnows(w);
+  }
+  const found = async (user: string, w: Waiting): Promise<PayOutcome> => {
+    const its = await readOne(w.kind, w.at);
+    return userId.read() === user ? arrived(user, w, its.ok ? its.data : null) : refuse(OTHER);
+  };
+  /** The same request as the first time. It goes out only once the service has said that it hasn't got the first one. */
+  async function resend(user: string, w: Waiting): Promise<PayOutcome> {
+    const now = await outcomeOf(w.id);
+    if (userId.read() !== user) return refuse(OTHER);
+    if (w.heard || (now.ok && hasIt(now.data))) return found(user, w);
+    if (now.ok && now.data.final) {
+      drop(w.id);
+      again();
+      return refuse(no('next.over', 'Its time is over and it didn’t go. Nothing left.'));
+    }
+    if (!w.never && (!now.ok || Date.now() < w.sentAt + SETTLES_MS)) return nobodyKnows(w);
+    const { never: _, ...same } = w;
+    return deliver(user, { ...same, sentAt: Date.now() });
+  }
+  const resending = new Map<string, Promise<PayOutcome>>();
+  async function tryAgain(id: string): Promise<PayOutcome> {
+    const user = userId.read(),
+      w = user === null ? undefined : waitingFor(id);
+    if (user === null || !w) return refuse(no('next.gone', 'This isn’t here any more.'));
+    const key = `${user} ${id}`,
+      going = resending.get(key) ?? resend(user, w).finally(() => resending.delete(key));
+    resending.set(key, going);
+    return going;
+  }
+
+  // ---- asking
+  async function ask(d: AskDraft): Promise<PayOutcome> {
+    const user = userId.read(),
+      [first, ...others] = d.from;
+    if (user === null || !first) return { result: 'refused', code: 'next.signed_out', words: 'Sign in first.' };
+    const id = idOf(user, d.opened, 'ask', d.total, d.note ?? '', ...d.from.map((f) => [f.who.handle.toLowerCase(), f.amount])),
+      shares = sumOf(d.from.map((f) => dec(f.amount)!));
+    const answer = others.length
+      ? await sure(() =>
+          post(billSchema, '/v1/bills', {
+            id,
+            title: d.note || 'Shared bill',
+            total: d.total,
+            includeMe: compare(shares, dec(d.total)!) < 0,
+            shares: d.from.map((f) => ({ of: f.who.handle, amount: f.amount })),
+            payWithinDays: ASK_DAYS,
+          }),
+        )
+      : compare(shares, dec(d.total)!) === 0
+        ? await sure(() =>
+            post(paymentSchema, '/v1/asks', {
+              id,
+              of: first.who.handle,
+              amount: first.amount,
+              note: d.note ?? '',
+              payWithinDays: ASK_DAYS,
+            }),
+          )
+        : // One friend and oneself: still a bill, so that both parts stand on it.
+          await sure(() =>
+            post(billSchema, '/v1/bills', {
+              id,
+              title: d.note || 'Shared bill',
+              total: d.total,
+              includeMe: true,
+              shares: [{ of: first.who.handle, amount: first.amount }],
+              payWithinDays: ASK_DAYS,
+            }),
+          );
+    if (answer.ok) {
+      note(user, 'shares' in answer.data ? ofBill(answer.data as Bill) : ofPayment(answer.data as Payment));
+      again();
+      return { result: 'accepted', item: answer.data.id };
+    }
+    if (lost(answer)) return { result: 'unanswered', item: id, words: 'No answer yet. Press again: nobody is asked twice.' };
+    const { refused, words } = refusalOf(answer);
+    return { result: 'refused', code: refused, words };
+  }
+
+  // ---- what can be done about it later
+  async function act(id: string, what: Exclude<PayAct, 'yes' | 'again' | 'finish'>): Promise<{ ok: true } | Refused> {
+    const user = userId.read(),
+      x = find(id);
+    if (user === null || !x) return no('next.gone', 'This isn’t here any more.');
+    const done = (r: ApiResult<unknown>, kind: Kind): { ok: true } | Refused => {
+      again();
+      if (!r.ok) return lost(r) ? no('next.no_answer', 'No answer yet. Look here again in a moment.') : refusalOf(r);
+      // The list says it too, a moment later. A part of a bill stands in its bill.
+      if (!x.parts && valueOf(items.read())?.some((one) => one.id === id)) note(user, itemOf[kind](r.data));
+      return { ok: true };
+    };
+    if (what === 'no' || what === 'no for good')
+      return done(await sure(() => post(paymentSchema, `/v1/payments/${id}/decline`, { forGood: what === 'no for good' })), 'payments');
+    if (what === 'remind') return done(await post(paymentSchema, `/v1/payments/${id}/remind`), 'payments');
+    if (what === 'take back' && x.kind !== 'link')
+      return done(await sure(() => post(paymentSchema, `/v1/payments/${id}/withdraw`)), 'payments');
+    const kind: Kind = x.kind === 'link' ? 'links' : x.kind === 'repeat' ? 'repeats' : 'payments',
+      at = kind === 'links' ? codeOf(id) : id;
+    if (at === null) return no('next.gone', 'This isn’t here any more.');
+    const [words, last] = kind === 'links' ? ['back-words', 'take-back'] : ['stop-words', 'stop'];
+    const asked = await sure(() => post(PAYMENT_STOP_WORDS.output, `/v1/${kind}/${at}/${words}`));
+    if (!asked.ok) return refusalOf(asked);
+    if (givesMoney(asked.data.toSign)) return no('next.pay_differs', 'What has to be signed would pay somebody. Nothing was signed.');
+    const signatures = await signAll(asked.data.toSign, user);
+    if ('refused' in signatures)
+      return no(
+        signatures.refused,
+        signatures.refused === 'next.wallet_rejected' ? 'You turned it down in your wallet. Nothing changed.' : signatures.words,
+      );
+    return done(await sure(() => post(SCHEMA[kind], `/v1/${kind}/${at}/${last}`, { signatures })), kind);
+  }
+  const codes = derive((get) => {
+    const o = overview(get);
+    return new Map(has(o) ? o.value.links.map((l) => [l.id, l.code] as const) : []);
+  });
+  const codeOf = (id: string): string | null => codes.read().get(id) ?? null;
+
+  // ---- who
+  async function lookUp(handle: string): Promise<Payee | null | Refused> {
+    const user = userId.read(),
+      r = await call(lookupSchema, 'GET', `/v1/people/${encodeURIComponent(handle.replace(/^@/, ''))}`);
+    if (userId.read() !== user) return OTHER;
+    if (!r.ok) return refusalOf(r);
+    if (!r.data.found || r.data.person.handle === null) return null;
+    if (r.data.person.me) return no('personal_pay.yourself', 'That is you.');
+    const { person, canBePaid, changed } = r.data,
+      before = (valueOf(people.read()) ?? []).find((p) => p.handle.toLowerCase() === person.handle!.toLowerCase());
+    return {
+      handle: person.handle!,
+      was: changed?.what === 'renamed' ? changed.typed : null,
+      ...(changed?.what === 'other_person' ? { other: true as const } : {}),
+      ...(changed ? { saw: changed.sawChange } : {}),
+      ...(canBePaid ? {} : { noWallet: true as const }),
+      lastPaid: changed?.what === 'other_person' ? null : (before?.lastPaid ?? null),
+    };
+  }
+
+  // ---- the link this page was opened with
+  const opened = perKey((code) =>
+    deps.read(
+      `next-people-pay-link:${code}`,
+      (signal) => call(linkOpenedSchema, 'GET', `/v1/links/${code.split(' ')[1]}`, undefined, signal),
+      OVERVIEW_MS,
+    ),
+  );
+  const came = derive((get): Known<PayCame | null> => {
+    const link = get(cameLink),
+      user = get(userId);
+    if (!link) return { is: 'known', value: null, at: 0 };
+    if (user === null)
+      return {
+        is: 'known',
+        value: { item: null, from: null, words: 'Sign in to collect it. It stays here until then.', can: false },
+        at: 0,
+      };
+    const one = get(opened(`${user} ${link.code}`));
+    if (!one.data) {
+      if (!one.failure) return { is: 'loading' };
+      const gone = one.failure.code === 'personal_pay.not_found';
+      return {
+        is: 'known',
+        value: { item: null, from: null, words: gone ? 'This link isn’t there. Ask whoever sent it for a new one.' : AWAY, can: false },
+        at: 0,
+      };
+    }
+    const { link: l, claim } = one.data;
+    return {
+      is: one.failure ? 'old' : 'known',
+      value: {
+        item: ofLink(l, null),
+        from: payee(l.from),
+        words: l.from.me ? 'This is your own link.' : cameWords(l),
+        can: l.can.includes('collect') && claim !== null,
+      },
+      at: one.at,
+    };
+  });
+  let collecting: Promise<PayOutcome> | null = null;
+  async function collectNow(): Promise<PayOutcome> {
+    const link = cameLink.read(),
+      user = userId.read();
+    if (!link || user === null) return refuse(no('next.gone', 'There is no link open here.'));
+    const key = `${user} ${link.code}`,
+      claim = opened(key).read().data?.claim;
+    if (!claim) return refuse(no('next.gone', 'It can’t be collected right now.'));
+    const signature = await signClaim(link.secret, claim);
+    if (userId.read() !== user) return refuse(OTHER);
+    const answer = await post(linkSchema, `/v1/links/${link.code}/collect`, { signature });
+    if (answer.ok || lost(answer)) {
+      deps.again(`next-people-pay-link:${key}`);
+      again();
+    }
+    if (answer.ok) return { result: 'accepted', item: answer.data.id };
+    if (lost(answer)) {
+      // The link itself says whether it was collected. It pays once, and only to this wallet with these words.
+      for (const ms of WAITS_MS) {
+        await wait(ms);
+        const now = await call(linkOpenedSchema, 'GET', `/v1/links/${link.code}`);
+        if (now.ok && now.data.link.state !== 'open') return { result: 'accepted', item: now.data.link.id };
+      }
+      return { result: 'unanswered', item: link.code, words: 'Not certain yet whether it got through. This page asks again by itself.' };
+    }
+    return refuse(refusalOf(answer));
+  }
+
+  return {
+    here,
+    now,
+    people,
+    items,
+    elsewhere,
+    find: lookUp,
+    look,
+    review,
+    send,
+    again: tryAgain,
+    ask,
+    act,
+    came,
+    collect: () => (collecting ??= collectNow().finally(() => (collecting = null))),
+    forget: forgetLink,
+  };
+}
+/** Why a link that came can't be collected now. Null: it can, or the service hasn't said why not. */
+const cameWords = (l: Link): string | null =>
+  l.state === 'open'
+    ? null
+    : l.collectedBy?.me
+      ? l.state === 'collected'
+        ? 'You collected it. It is in your wallet.'
+        : 'It is on its way to your wallet.'
+      : l.state === 'sending'
+        ? 'It isn’t ready yet. This page says so once it is.'
+        : l.state === 'unclear'
+          ? 'Nobody can say right now whether it can still be collected.'
+          : 'It can’t be collected any more: somebody has it, or it went back.';
+/** Agreed to by name where another payment to the same person is still open. */
+const PAY_ANYWAY = 'pay anyway';
+const mustOf = (who: Payee | null): PayReviewed['must'] =>
+  !who
+    ? []
+    : who.other
+      ? [{ id: 'other', words: `I know that @${who.handle} is somebody else now than the one I paid before.` }]
+      : who.was
+        ? [{ id: 'renamed', words: `I mean @${who.handle}, who was called @${who.was}.` }]
+        : [];
+const dollars = (x: Dec): string => {
+  const [whole = '0', part = ''] = str(roundDown(dec(x)!)).split('.');
+  return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${part.padEnd(2, '0')}`;
+};
+const roundDown = (x: bigint): bigint => (x / 10n ** 16n) * 10n ** 16n;

@@ -342,7 +342,9 @@ describe('cancel all', () => {
     await evening(tab);
     await press(tab, open(BTC, 'long', '0.1', 'none', { kind: 'limit', price: '45000' }));
     const made = await reviewed(tab, { do: 'cancel', orders: 'all' });
-    expect(made.words).toBe('Cancel 2 orders in SOL and BTC. Your auto-sells, auto-closes and targets stay.');
+    expect(made.words).toBe(
+      'Cancel 2 orders in SOL and BTC. Your auto-sells, auto-closes and targets stay. The waiting SOL auto-sell at 90 on a cancelled entry also ends.',
+    );
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', parts: [{ state: 'done' }, { state: 'done' }] });
     expect(x.resting().map((o) => [o.symbol, o.trigger?.price])).toEqual([
       [BTC, '48000'],
@@ -381,8 +383,29 @@ describe('cancel all', () => {
     const first = x.resting(BTC)[0]!;
     x.state.onTheWay = () => x.orders.set(first.venueClientOrderId!, { ...first, status: 'filled', filled: '1', remaining: '0' });
     const answer = await press(tab, { do: 'cancel', orders: 'all', market: BTC });
-    expect(words(answer)).toBe('done: 1 of 2 orders is cancelled. | refused: 1 of 2 orders were gone already: filled or cancelled.');
+    expect(words(answer)).toBe('done: 1 of 2 orders is cancelled. | refused: 1 of 2 orders already filled.');
     expect(x.resting(BTC)).toEqual([]);
+
+    // Distinguish already filled, already expired, and unspecified/missing gone orders.
+    for (const [change, expected] of [
+      [
+        (o: ReturnType<typeof x.place>) => x.orders.set(o.venueClientOrderId!, { ...o, status: 'filled', filled: '1', remaining: '0' }),
+        'That order already filled.',
+      ],
+      [
+        (o: ReturnType<typeof x.place>) => x.orders.set(o.venueClientOrderId!, { ...o, status: 'expired', remaining: '0' }),
+        'That order had already expired.',
+      ],
+      [(o: ReturnType<typeof x.place>) => x.orders.delete(o.venueClientOrderId!), 'That order was gone already: filled or cancelled.'],
+    ] as const) {
+      const rested = x.place({ symbol: BTC, side: 'buy', amount: '1', price: '35' });
+      const rev = await reviewed(tab, { do: 'cancel', market: BTC, orders: [rested.venueClientOrderId!] });
+      x.state.onTheWay = () => {
+        x.state.onTheWay = null;
+        change(rested);
+      };
+      expect(await running(tab.send(rev))).toMatchObject({ result: 'refused', words: expected });
+    }
   });
 
   it('sends no more in one action than the exchange takes, and each of them once', async () => {

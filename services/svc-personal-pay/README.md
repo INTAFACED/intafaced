@@ -1,0 +1,39 @@
+# svc-personal-pay
+
+People pay each other from the app's own wallet: by name, by asking, by splitting a bill, again every week, or with a link that whoever has it collects.
+The app shows it in Money. Every call and every refusal is written down in `packages/personal-pay-contract`.
+
+It keeps no money and no key of anybody. It runs on test networks with TEST dollars only and refuses every other network (`src/env.ts`).
+
+## How a payment goes
+
+1. The app makes an id. The number the token takes once comes from that id, so an id can never pay twice, whoever sends it and however often.
+2. The person signs exactly one payment: from this wallet, to that wallet, this much, in this time.
+3. The signature is written down first, and a watch sends it afterwards and pays the network's fee (`src/watch.ts`). A process that dies in between goes on
+   where it was.
+4. What happened is what the network says, at its newest block. `final` is said once the network can't change it any more.
+
+**A person, not a name.** A payment holds who is paid and their wallet. When a name means something else than the last time it was paid, the payer has to look
+at it first (`src/people.ts`).
+
+**Stopped.** Everything that isn't final gets a signature that takes its number away. Until that is final itself the answer is `stopping`. Stopping works
+also while we can't see the network.
+
+**A link.** The money waits in `packages/personal-pay-vault`, where only the link's own key, the sender, or its time running out can move it. The key is
+in the link, behind the `#`, and never reaches us.
+
+## What a "no" means
+
+The app believes it, and somebody who reads that nothing was sent pays again. So a refusal with a code is only for what is certain. What broke in the
+middle is `personal_pay.internal`, which the front door passes on as "it may have gone through", and `GET /v1/outcomes/:id` says what became of it: paid, not
+paid, or not certain yet. `test/what-a-no-means.test.ts` holds that.
+
+## Try it
+
+`pnpm --filter "@intafaced/svc-personal-pay..." run build`, then `pnpm --filter @intafaced/svc-personal-pay test`. The tests bring a Postgres of their own and a
+local chain: Anvil if it is there (or named in `ANVIL`), else the same version in Docker.
+
+With `PERSONAL_PAY_PRACTICE=on`, only on a chain of this machine, it makes its own sender at each start and asks that chain for the fee money. That is how
+it runs on a walk's machine (`tooling/walk/walk.mjs`), as the room `people-pay` of `tooling/beta/beta-rooms-list.mjs`.
+
+**Not built:** raising the fee of a transaction that a busy public network leaves lying. A public network needs that first.

@@ -1,0 +1,385 @@
+import { z } from 'zod';
+import { defineProcedure, type Refusals } from './procedure.js';
+
+const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
+const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
+/** Signed in themselves. No key of a program starts a strategy or changes what it may lose. */
+const WRITE = { caller: 'person', scope: 'trade:write', module: 'trade', plane: 'fiat' } as const;
+/** Stopping is never refused for where somebody is or how far they were checked. */
+const STOP = { caller: 'scope', scope: 'trade:write' } as const;
+
+const amount = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
+const typed = z.string().regex(/^\d{1,15}(\.\d{1,18})?$/);
+const runId = z.string().uuid();
+const owner = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
+const time = z.string();
+const market = z.string().min(1).max(64);
+const TARGETS = ['long', 'short', 'flat'] as const;
+
+/** What a run may do at most. The person sets every one of them before it starts, and only they can raise one. */
+export const strategyRunLimitsSchema = z.strictObject({
+  /** The largest single order, in dollars. */
+  maxOrder: typed,
+  /** Everything it holds open at once, in dollars. */
+  maxOpen: typed,
+  /** Everything it holds open, against what its account is worth. */
+  maxLeverage: typed,
+  dailyLoss: typed,
+  totalLoss: typed,
+  ordersPerMinute: z.number().int().min(1).max(60),
+  markets: z.array(market).min(1).max(20),
+});
+export type StrategyRunLimits = z.infer<typeof strategyRunLimitsSchema>;
+
+/** One thing their wallet has to agree to before the run trades. They come one after the other. */
+export const STRATEGY_RUN_STEPS = ['open_account', 'app_fee', 'move_money', 'let_it_trade'] as const;
+const toSign = z.object({
+  step: z.enum(STRATEGY_RUN_STEPS),
+  actionKey: z.string(),
+  digest: z.string(),
+  typedData: z.object({
+    domain: z.record(z.string(), z.union([z.string(), z.number()])),
+    types: z.record(z.string(), z.array(z.object({ name: z.string(), type: z.string() }))),
+    primaryType: z.string(),
+    message: z.record(z.string(), z.unknown()),
+  }),
+});
+export const strategyRunSignedSchema = z.object({
+  actionKey: z.string().min(3).max(200),
+  signature: z.object({
+    digest: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+    signature: z.string().regex(/^0x[0-9a-fA-F]+$/),
+    signedBy: owner,
+  }),
+});
+
+/** A position of a run. `stop`: the order that stands at the exchange and closes all of it, and about what that costs from here. Null: nothing protects it. */
+const held = z.object({
+  symbol: z.string(),
+  side: z.enum(['long', 'short']),
+  size: amount,
+  stop: z.object({ at: amount, loss: amount }).nullable(),
+});
+
+const standing = {
+  runId: z.string(),
+  name: z.string(),
+  /** It may still open something. */
+  trades: z.boolean(),
+  /** What it holds is being closed, and that goes on until nothing is left. */
+  isClosing: z.boolean(),
+  /** Null: could not be read just now, which doesn't mean that nothing is open. */
+  open: z.array(held).nullable(),
+};
+
+export const STRATEGY_RUN_ENDS = [
+  'user_stop',
+  'liquidated',
+  'attempts_exhausted',
+  'account_frozen',
+  'daily_loss',
+  'total_loss',
+  'unprotected',
+  'strategy_failed',
+  'service_away',
+] as const;
+
+export const strategyRunSchema = z.object({
+  ...standing,
+  /** `waiting`: for their wallet. `over`: it never trades again. */
+  state: z.enum(['waiting', 'running', 'over']),
+  ended: z.object({ why: z.enum(STRATEGY_RUN_ENDS), words: z.string() }).nullable(),
+  symbol: z.string(),
+  intervalMs: z.number().int(),
+  /** What one trade is worth, in dollars. */
+  orderValue: amount,
+  stopPercent: amount,
+  /** Whether a strategy of ours decides, or alerts that they send themselves. */
+  source: z.enum(['strategy', 'alert']),
+  /** The test in the lab that it came from. */
+  testId: z.string().nullable(),
+  /** The account beside their own on which it trades. */
+  account: z.string(),
+  limits: strategyRunLimitsSchema,
+  /** Looser limits wait for a day. Tighter ones hold at once. */
+  limitsWaiting: z.object({ limits: strategyRunLimitsSchema, from: time }).nullable(),
+  /** What it made, in dollars, with what is open at the price of now, its fees and its funding. Null: could not be read just now. */
+  made: z.object({ today: amount, total: amount, worth: amount, asOf: time }).nullable(),
+  startedAt: time.nullable(),
+  stoppedAt: time.nullable(),
+  /** The newest signals first, each with what became of it. */
+  signals: z.array(z.object({ candle: time, target: z.enum(TARGETS), outcome: z.string().nullable() })),
+  /** What happened, in words, the newest first. */
+  log: z.array(z.object({ at: time, words: z.string() })),
+  test: z.boolean(),
+});
+export type StrategyRun = z.infer<typeof strategyRunSchema>;
+
+/** `sign`: the next thing for their wallet. Null: nothing is left to sign. `run` is null until their account for it stands. */
+export const strategyRunStartedSchema = z.object({ run: strategyRunSchema.nullable(), sign: toSign.nullable() });
+
+export const strategyRunsNowSchema = z.object({
+  /** False: no strategy can be started here. What once ran can still be stopped. */
+  canStart: z.boolean(),
+  /** The largest order that any strategy may send here. */
+  largestOrder: amount.nullable(),
+  /** Nothing of theirs opens anything by itself, and every part of that was read. */
+  isOff: z.boolean(),
+  runs: z.array(z.object({ ...standing, isCertain: z.boolean() })),
+  others: z.array(
+    z.object({ kind: z.enum(['recurring_buy', 'order_in_parts', 'agent_plan', 'assistant']), id: z.string(), trades: z.boolean() }),
+  ),
+  /** Could not be read. Something of these may still trade. */
+  unread: z.array(z.string()),
+});
+
+/** One trade from its opening to its close, in the words the lab uses for the trades of a test, so that both stand side by side. */
+const trade = z.object({
+  n: z.number().int(),
+  side: z.enum(['long', 'short']),
+  size: amount,
+  openedAt: time,
+  openPrice: amount,
+  /** Null: it is still open. */
+  closedAt: time.nullable(),
+  closePrice: amount.nullable(),
+  fees: amount,
+  /** After its fees. Null: still open. */
+  net: amount.nullable(),
+});
+export const strategyRunResultSchema = z.object({
+  runId: z.string(),
+  testId: z.string().nullable(),
+  from: time.nullable(),
+  to: time,
+  /** What it began with and what it made since, open positions, fees and funding included. */
+  money: amount,
+  net: amount,
+  netPercent: amount,
+  /** Paid (below zero) or received over all of it. */
+  funding: amount,
+  trades: z.array(trade),
+  won: z.number().int(),
+  lost: z.number().int(),
+  /** Signals that led to no trade, each reason once with how often. */
+  skipped: z.array(z.object({ why: z.string(), times: z.number().int() })),
+});
+
+const refusals: Refusals = Object.freeze({
+  'quant.signal_runs_off': 'CONFLICT',
+  'quant.live_disabled': 'CONFLICT',
+  'quant.run_not_found': 'NOT_FOUND',
+  'quant.live_run_reused': 'CONFLICT',
+  'quant.live_request_invalid': 'BAD_REQUEST',
+  'quant.signal_order_bound': 'BAD_REQUEST',
+  'quant.signal_account_in_use': 'CONFLICT',
+  /** The lab gave a cost of this test as lower than anybody really pays, so it promises what no trade can keep. */
+  'quant.test_without_real_costs': 'CONFLICT',
+  /** They never named the candle or the size, and the test filled it in. Ask them, and say in `named` that they chose. */
+  'quant.test_not_named': 'CONFLICT',
+  /** The run is on another market, candle or stop than the test it says it takes over. */
+  'quant.test_differs': 'CONFLICT',
+  'quant.test_unfinished': 'CONFLICT',
+  'quant.test_unread': 'SERVICE_UNAVAILABLE',
+  /** Anything else that the exchange or the door to it said no to. The words say what. */
+  'quant.strategy_refused': 'BAD_REQUEST',
+  /** It could not be read or asked just now. The same call may be made again. */
+  'quant.strategy_unavailable': 'SERVICE_UNAVAILABLE',
+});
+
+const RUN = '7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d';
+const OWNER = '0x1111111111111111111111111111111111111111';
+const LIMITS = {
+  maxOrder: '1000',
+  maxOpen: '1000',
+  maxLeverage: '3',
+  dailyLoss: '50',
+  totalLoss: '200',
+  ordersPerMinute: 6,
+  markets: ['BTC-PERP'],
+};
+const START = {
+  runId: RUN,
+  owner: OWNER,
+  name: 'Averages cross',
+  symbol: 'BTC-PERP',
+  intervalMs: 3_600_000,
+  money: '1000',
+  orderValue: '500',
+  stopPercent: '1.5',
+  source: 'alert' as const,
+  testId: null,
+  limits: LIMITS,
+};
+
+/**
+ * Starts a run, one signature after the other. `runId` is the key: the same call made again changes nothing and says what stands, so it is also the
+ * answer to "did that work?". `signed` carries the signature for the step that the answer before named.
+ */
+export const STRATEGY_RUNS_START = defineProcedure({
+  ...base,
+  name: 'trade.strategyRuns.start',
+  kind: 'mutation',
+  path: 'strategyRuns.start',
+  access: WRITE,
+  refusals,
+  input: z.object({
+    runId,
+    owner,
+    name: z.string().trim().min(1).max(80),
+    symbol: market,
+    intervalMs: z.number().int().min(60_000).max(604_800_000),
+    /** How much of their practice money it gets, on an account of its own. */
+    money: typed,
+    /** What one trade is worth. The person names it: there is no "everything" to fall back on. */
+    orderValue: typed,
+    stopPercent: typed,
+    source: z.enum(['strategy', 'alert']),
+    /** The finished test in the lab that it takes over. A strategy of ours needs one. */
+    testId: z.string().max(100).nullable(),
+    /** What they chose themselves when they were asked for this run. Whatever the lab says they never named has to be in here. */
+    named: z
+      .array(z.enum(['interval', 'size']))
+      .max(2)
+      .default([]),
+    limits: strategyRunLimitsSchema,
+    signed: strategyRunSignedSchema.nullable().default(null),
+  }),
+  output: strategyRunStartedSchema,
+  samples: [
+    { verdict: 'accept', input: START },
+    { verdict: 'refuse', input: { ...START, money: 1000 } },
+    { verdict: 'refuse', input: { ...START, orderValue: undefined } },
+    { verdict: 'refuse', input: { ...START, limits: { ...LIMITS, dailyLoss: undefined } } },
+  ],
+});
+
+export const STRATEGY_RUNS_LIST = defineProcedure({
+  ...base,
+  name: 'trade.strategyRuns.list',
+  kind: 'query',
+  path: 'strategyRuns.list',
+  access: READ,
+  refusals,
+  input: z.object({}),
+  output: z.object({ runs: z.array(strategyRunSchema) }),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 'all' },
+  ],
+});
+
+/** One run as it stands. `quant.run_not_found` is the answer for a run that was never begun. */
+export const STRATEGY_RUNS_GET = defineProcedure({
+  ...base,
+  name: 'trade.strategyRuns.get',
+  kind: 'query',
+  path: 'strategyRuns.get',
+  access: READ,
+  refusals,
+  input: z.object({ runId }),
+  output: strategyRunSchema,
+  samples: [
+    { verdict: 'accept', input: { runId: RUN } },
+    { verdict: 'refuse', input: { runId: 'mine' } },
+  ],
+});
+
+/** What it really did, to lay beside the test it came from. */
+export const STRATEGY_RUNS_RESULT = defineProcedure({
+  ...base,
+  name: 'trade.strategyRuns.result',
+  kind: 'query',
+  path: 'strategyRuns.result',
+  access: READ,
+  refusals,
+  input: z.object({ runId }),
+  output: strategyRunResultSchema,
+  samples: [
+    { verdict: 'accept', input: { runId: RUN } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+
+/** Ends one run for good. `positions`: what it holds is closed, or stays with its stop at the exchange. Pressed again it changes nothing. */
+export const STRATEGY_RUNS_STOP = defineProcedure({
+  ...base,
+  name: 'trade.strategyRuns.stop',
+  kind: 'mutation',
+  path: 'strategyRuns.stop',
+  access: STOP,
+  refusals,
+  input: z.object({ runId, positions: z.enum(['close', 'keep']) }),
+  output: strategyRunSchema,
+  samples: [
+    { verdict: 'accept', input: { runId: RUN, positions: 'close' } },
+    { verdict: 'refuse', input: { runId: RUN } },
+  ],
+});
+
+/** Whatever is tighter holds at once, whatever is looser holds in 24 hours. The same limits sent again change nothing. */
+export const STRATEGY_RUNS_LIMITS = defineProcedure({
+  ...base,
+  name: 'trade.strategyRuns.limits',
+  kind: 'mutation',
+  path: 'strategyRuns.limits',
+  access: WRITE,
+  refusals,
+  input: z.object({ runId, limits: strategyRunLimitsSchema }),
+  output: strategyRunSchema,
+  samples: [
+    { verdict: 'accept', input: { runId: RUN, limits: LIMITS } },
+    { verdict: 'refuse', input: { runId: RUN, limits: { ...LIMITS, markets: [] } } },
+  ],
+});
+
+/** Everything of theirs that trades without them, and whether it is off. */
+export const STRATEGY_RUNS_NOW = defineProcedure({
+  ...base,
+  name: 'trade.strategyRuns.now',
+  kind: 'query',
+  path: 'strategyRuns.now',
+  access: READ,
+  refusals,
+  input: z.object({}),
+  output: strategyRunsNowSchema,
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 'now' },
+  ],
+});
+
+/**
+ * Stops everything that trades for them without them: every strategy, repeated buys, orders in parts, the plans of their agents, and assistants. Stops
+ * and targets stay. It only turns things off, so it may be pressed as often as somebody likes, also when an answer got lost.
+ */
+export const STRATEGY_RUNS_STOP_ALL = defineProcedure({
+  ...base,
+  name: 'trade.strategyRuns.stopEverything',
+  kind: 'mutation',
+  path: 'strategyRuns.stopEverything',
+  access: STOP,
+  refusals,
+  input: z.object({ positions: z.enum(['close', 'keep']) }),
+  output: strategyRunsNowSchema,
+  samples: [
+    { verdict: 'accept', input: { positions: 'close' } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+
+/** Brings the money of a run that is over back to their own account: what to sign, and with `signed` it goes. Null: nothing is there any more. */
+export const STRATEGY_RUNS_BRING_BACK = defineProcedure({
+  ...base,
+  name: 'trade.strategyRuns.bringBack',
+  kind: 'mutation',
+  path: 'strategyRuns.bringBack',
+  access: WRITE,
+  refusals,
+  input: z.object({ runId, signed: strategyRunSignedSchema.nullable().default(null) }),
+  output: z.object({ amount: amount.nullable(), sign: toSign.omit({ step: true }).nullable() }),
+  samples: [
+    { verdict: 'accept', input: { runId: RUN } },
+    { verdict: 'refuse', input: { signed: null } },
+  ],
+});

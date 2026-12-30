@@ -19,6 +19,7 @@ import { VenueReadCallers } from './venue-read-callers.js';
 import { registerInternalRealised } from './internal-realised.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
+import { PersonDayCounter } from './person-day.js';
 import { createIdentityTradingRestrictionRead } from './trading-restriction.js';
 import { createIdentityLiveSignInsRead } from './live-sign-ins.js';
 import { createIdentityKycGatesRead } from './kyc-gates.js';
@@ -107,7 +108,9 @@ export function wireUserVenue(deps: {
   );
   const maintenanceBoard = createMarketMaintenanceReader({ notifyUrl: env.NOTIFY_URL });
   const dailyLossStore = new SqlDailyLossLimitStore(sql);
-  const dailyLoss = new DailyLossGuard({ store: dailyLossStore, now: () => new Date() });
+  /** Where strategies trade beside a person, a daily limit is for everything of theirs together. Undefined: each account counts its own day. */
+  const personDays = env.TRADE_STRATEGY_RUNS === 'on' ? new PersonDayCounter() : undefined;
+  const dailyLoss = new DailyLossGuard({ store: dailyLossStore, now: () => new Date(), days: personDays });
   const coolDownStore = new SqlCoolDownStore(sql);
   const coolDown = new CoolDownGuard({ store: coolDownStore, now: () => new Date() });
   const tradeLimitStore = new SqlTradeLimitStore(sql);
@@ -183,6 +186,7 @@ export function wireUserVenue(deps: {
         ...(walletConnection ? { walletConnection } : {}),
         ...(pqAccounts ? { pqAccounts } : {}),
         guards: new ActionGuards({ seed: env.TRADE_AGENT_KEY_SEED, openings: new SqlPositionOpenings(sql) }),
+        strategyRuns: env.TRADE_STRATEGY_RUNS === 'on',
         appEnv: process.env.APP_ENV,
         betaPosture: process.env.INTAFACED_BETA_POSTURE,
         agentKeySeed: env.TRADE_AGENT_KEY_SEED,
@@ -311,6 +315,7 @@ export function wireUserVenue(deps: {
     venueDelistingNotices,
     venueConverts,
     dailyLossStore,
+    personDays,
     coolDownStore,
     tradeLimitStore,
     dayLines,

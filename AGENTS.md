@@ -15,6 +15,8 @@ Only the owner changes these eight. Lint, hooks and CI hold parts of them, and s
 7. **The owner alone decides** on deploys, real funds, live credentials, secrets and keys (test ones too), purchases and contact with anyone outside. Test money needs no question until the launch (project-state decision PR #5549). A merge is not a launch, and launch hardening has to pass before real money moves. This repository is public: no private or business detail and no security hole goes into a file, pull request, issue or comment here.
 8. **The product and our claims are honest.** No invented balance, book, price, limit or metric. What we don't know says so and is never shown as zero. A setting the owner hasn't filled in (a price, limit, fee, sanctions list or provider) stays blank, and the app refuses with a typed error. Only a test stack or the design kit's page may use a made-up value, marked TEST in the settings; a customer never sees one, nor the word TEST. A test stack holds only test data, never a real account or a real person's data. A claim in a pull request comes with the output that shows it.
 
+See [how a trader’s work fits together](docs/agents/product.md) for behaviour across screens, actions and recovery, with links to the code and walks.
+
 ## What the owner decided
 
 - **The app holds only what people can use.** Hidden features wait in git at the tag `before-purge-2026-12-22`, and the app before this one at `before-old-app-2026-12-25` (project-state decision PR #5630). A room that is in the app shows its real blocker and its full layout. Never "coming soon", never `audited: true`, and Base is not "INTACHAIN mainnet".

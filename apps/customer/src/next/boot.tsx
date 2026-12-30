@@ -11,6 +11,7 @@ import { askFirstChart, begin, comeAlong, Front } from './front';
 import { openPlug } from './live';
 import { takeGuestLetter } from './live/door/guest-letter';
 import { takeMailLink } from './live/door/mail-links';
+import { catchPayLink } from './live/pay/link';
 import { attachRewindBelief } from './live/rewind-belief';
 
 /**
@@ -43,6 +44,7 @@ export function standBy(askNow: () => void): () => void {
 /** Draws the app in the page and starts its reads. `visitor`: the server hasn't answered yet, and nobody was ever signed in here. */
 export function open(visitor = false): void {
   const root = emptyPage();
+  catchPayLink();
   document.documentElement.toggleAttribute('data-bars', !isApple());
   // The colour of what is selected is worked out for every element, so the sheets say it only once there is a selection (`ui/glass/glass.css`).
   addEventListener('selectstart', () => document.documentElement.toggleAttribute('data-selects', true), { capture: true, once: true });

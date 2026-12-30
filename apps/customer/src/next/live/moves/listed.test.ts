@@ -21,10 +21,15 @@ const known = <T>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
 const LEVEL = { read: () => ({ value: true, at: 1 }), watch: () => () => undefined };
 const COINS = { read: () => ['USDC', 'ETH'], watch: () => () => undefined };
 const UNREAD = { is: 'unknown', why: 'The exchange didn’t answer.' } as const;
-const joined = (listed: Known<readonly Move[]>, own: Known<readonly Row[]>) => {
+const joined = (listed: Known<readonly Move[]>, own: Known<readonly Row[]>, otherDeposit?: () => { tx: string | null }) => {
   const move = (id: string): Live<Move | null> =>
     now('value' in listed ? known(listed.value.find((one) => one.id === id) ?? null) : listed);
-  return withMoves({ moves: now(listed), move } as Money, { rows: now(own), verified: LEVEL, coins: COINS });
+  return withMoves({ moves: now(listed), move } as Money, {
+    rows: now(own),
+    verified: LEVEL,
+    coins: COINS,
+    ...(otherDeposit && { otherDeposit }),
+  });
 };
 const ids = (money: Money) => {
   const all = money.moves.read();
@@ -42,6 +47,47 @@ describe('one list of moves', () => {
     for (const name of ['withdraw:1', 'withdrawal:104']) expect(money.move(name).read()).toMatchObject({ value: mine });
     expect(money.move('deposit:0xa').read()).toMatchObject({ value: { id: 'deposit:0xa' } });
     expect(money.move('nothing').read()).toMatchObject({ value: null });
+  });
+
+  it('follows a saved deposit by transaction without adding a second row or claiming an unconfirmed arrival', () => {
+    const received: Move = {
+      ...move('wallet:0xaa:0', 4, 5),
+      state: 'arrived',
+      elsewhere: true,
+      proof: { words: 'On the network', value: '0xAA', link: null },
+    };
+    const old = () => ({ tx: '0xaa' });
+    const money = joined(known([received]), known([]), old);
+    expect(money.move('original').read()).toMatchObject({ is: 'known', value: received });
+    expect(ids(money)).toEqual([received.id]);
+    expect(
+      joined(known([received]), known([]))
+        .move('original')
+        .read(),
+    ).toEqual(known(null));
+    for (const rows of [
+      [],
+      [received, received],
+      [{ ...received, elsewhere: undefined }],
+      [{ ...received, state: 'moving' }],
+      [{ ...received, proof: { ...received.proof!, value: '0xbb' } }],
+    ]) {
+      expect(
+        joined(known(rows as Move[]), known([]), old)
+          .move('original')
+          .read(),
+      ).toMatchObject({ is: 'unknown', why: expect.stringContaining('Check Activity') });
+    }
+    expect(
+      joined(known([received]), known([]), () => ({ tx: null }))
+        .move('original')
+        .read(),
+    ).toMatchObject({ is: 'unknown' });
+    expect(
+      joined(known([received]), known([row(null, move('original', 5))]), old)
+        .move('original')
+        .read(),
+    ).toMatchObject({ value: { id: 'original' } });
   });
 
   it('keeps the network fee of a reverted wallet payment under both names, only for that transaction', () => {

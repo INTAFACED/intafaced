@@ -5,6 +5,7 @@ import type { Draft, Known, Market, Outcome, Preview, Refused, Reviewed, Side } 
 import type { Wait } from '../../plug/waits';
 import { dec, str, times } from '../../../data/decimal';
 import { exchange } from '../orders/exchange.testkit';
+import { whileAway } from '../../base/waits';
 import { mul, ONE, parse } from '../say/seen';
 import type { Answer, Store } from '../store';
 import { createWaits, type WaitsDeps } from './index';
@@ -54,6 +55,7 @@ function world() {
     turns: null as string | null,
     owner: MINE as string | null,
     user: `u${(people += 1)}` as string | null,
+    terms: { lev: 5n * ONE, mode: 'cross' } as { lev: bigint; mode: 'cross' | 'isolated' } | null,
     held: [long('0.25')] as readonly Held[] | null,
     /** What is held was read a while ago, and is being asked for again. */
     old: false,
@@ -157,10 +159,11 @@ function world() {
             target: state.target === null ? null : ({ price: amount(state.target) } as never),
           })),
           unread: state.held === null,
+          old: state.old,
           coins: [],
           orders: [],
           watch: [],
-          setting: () => ({ lev: 5n * ONE, mode: 'cross' }),
+          setting: () => state.terms,
           lastRisk: null,
           money: { equity: amount('10000'), free: () => amount('10000') },
         },
@@ -248,6 +251,24 @@ describe('what the service is asked to keep', () => {
     expect(page({ previewAt }).waits.look('if btc rises to 47k, long btc 0.1 no stop', 'BTC-PERP')?.effect).toBe(
       '0.1 BTC at 47,000. No stop.',
     );
+  });
+
+  // Catches: a trade that is kept to wait without a word of its leverage, while the ticket beside it shows another.
+  it('says before it is kept which leverage a new trade goes out with', () => {
+    const { state, page } = world();
+    const says = (line: string) => whileAway(page().waits.look(line, 'BTC-PERP')!);
+    const open = 'if btc rises to 47k, long btc 0.1 stop 46500';
+    state.terms = { lev: 20n * ONE, mode: 'isolated' };
+    expect(says(open)).toContain('Currently 5× cross.');
+    expect(says('if btc drops to 44k, close half')).not.toContain('leverage');
+    state.held = [];
+    expect(says(open)).toContain('The order uses the leverage in effect when sent. Currently 20× isolated.');
+    expect(says(open)).toContain('nothing is sent without your yes');
+    state.old = true;
+    expect(says(open)).toContain('Current leverage unavailable.');
+    state.old = false;
+    state.terms = null;
+    expect(says(open)).toContain('Current leverage unavailable.');
   });
 
   // Catches: "Makes 189.24" for a close at 60,000 while the price stood at 50,000, and a stop over the market it would buy at.

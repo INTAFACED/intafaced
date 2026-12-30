@@ -1,0 +1,521 @@
+// @vitest-environment happy-dom
+/** Money between people: one press is one payment whatever happens to its answer, nobody signs something else than they read, and nothing crosses accounts. */
+import { emptyOverview, outcomes, overview, payment, toSign, linkForMe, links } from '@intafaced/personal-pay-contract/examples';
+import type { Outcome, Overview, ToSign } from '@intafaced/personal-pay-contract';
+import { describe, expect, it, vi } from 'vitest';
+import type { ApiResult } from '../../../shared/api';
+import type { SignResult } from '../../../features/protocol/plain';
+import type { Known } from '../../plug';
+import type { PayDraft, PayReviewed } from '../../plug/pay';
+import { cell } from '../cell';
+import type { Reading } from '../services';
+import { derive, type Store } from '../store';
+import { createPay, idOf, type PayDeps, type Waiting } from './index';
+import { itemsOf, peopleOf } from './items';
+import { cameLink, forgetLink, linkUrl, readLink, watchPayLinks } from './link';
+
+const ME = '0x1111111111111111111111111111111111111111',
+  SIG = `0x${'11'.repeat(65)}`,
+  LOST = { ok: false, reason: 'uncertain', message: '' } as const;
+const partial = <T>(some: Partial<T>): T => some as T;
+const known = <T>(k: Known<T>): T => {
+  if (!('value' in k)) throw new Error(`not known: ${JSON.stringify(k)}`);
+  return k.value;
+};
+const box = <T>(first: T): Store<T> & { set(x: T): void } => {
+  const c = cell<{ v: T }>({ is: 'known', value: { v: first }, at: 0 });
+  return { ...derive((get) => known(get(c)).v), set: (v) => c.set({ is: 'known', value: { v }, at: Date.now() }) };
+};
+const word = (amount: string, more: Partial<ToSign['typedData']['message']> = {}): ToSign => {
+  const one = toSign(1);
+  return { ...one, typedData: { ...one.typedData, message: { ...one.typedData.message, value: String(Number(amount) * 1e6), ...more } } };
+};
+type Call = { method: string; path: string; body: Record<string, unknown> };
+const keptOf = <T>(first: T) => {
+  const c = cell<T>({ is: 'known', value: first, at: 0 });
+  return { read: c.read, watch: c.watch, set: (value: T) => c.set({ is: 'known', value, at: Date.now() }) };
+};
+function stand(
+  answer: (call: Call, nth: number) => ApiResult<unknown> | null = () => null,
+  first: Overview = emptyOverview,
+  waits = keptOf<readonly Waiting[]>([]),
+  made = keptOf<readonly { readonly id: string; readonly ends: number }[]>([]),
+) {
+  const calls: Call[] = [],
+    user = box<string | null>('sam'),
+    list = box<Overview | null>(first),
+    sign = vi.fn(async (): Promise<SignResult> => ({ status: 'signed', signature: SIG })),
+    runs = box(true),
+    /** What the service says of one payment that is asked for by its id. */
+    one = box<ApiResult<Outcome> | null>(null),
+    secrets = keptOf<Readonly<Record<string, `0x${string}`>>>({});
+  const usual = ({ path, body }: Call): ApiResult<unknown> => {
+    if (path === '/v1/sends')
+      return {
+        ok: true,
+        data: {
+          payment: payment(1, 'to_sign', {
+            id: body['id'] as string,
+            amount: body['amount'] as string,
+            to: { ...payment(1, 'to_sign').to, handle: body['to'] as string },
+          }),
+          toSign: [word(body['amount'] as string)],
+        },
+      };
+    if (path.endsWith('/sign')) return { ok: true, data: payment(1, 'sending', { id: path.split('/')[3]! }) };
+    if (path === '/v1/overview') return { ok: true, data: first };
+    if (path.startsWith('/v1/outcomes/')) return { ok: true, data: { ...outcomes.unsigned, id: path.split('/')[3]! } };
+    if (path === '/v1/asks') return { ok: true, data: payment(2, 'asked', { id: body['id'] as string, kind: 'ask' }) };
+    return { ok: false, reason: 'error', message: '', code: 'personal_pay.not_found' };
+  };
+  const deps: PayDeps = {
+    api: () =>
+      partial<ReturnType<PayDeps['api']>>({
+        scopedRest: async <T>(_module: string, path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
+          const call = { method: opts.method ?? 'GET', path, body: (opts.body ?? {}) as Record<string, unknown> };
+          calls.push(call);
+          return (answer(call, calls.filter((c) => c.path === path).length) ?? usual(call)) as ApiResult<T>;
+        },
+      }),
+    userId: user,
+    address: box<string | null>(ME),
+    sign,
+    asksThem: () => false,
+    read: <T>(key: string) =>
+      derive((get) => {
+        if (key.startsWith('next-people-pay-balance')) return { data: { units: '100000000' }, failure: null, at: 1 };
+        if (key.startsWith('next-people-pay-one:sam')) {
+          const now = get(one);
+          return { data: now?.ok ? now.data : null, failure: now && !now.ok ? now : null, at: Date.now() };
+        }
+        const data = key === 'next-people-pay:sam' ? get(list) : null;
+        return { data, failure: null, at: 1 };
+      }) as Store<Reading<T>>,
+    again: () => undefined,
+    balance: async () => 100_000_000n,
+    secrets,
+    waits,
+    made,
+    runs,
+    wait: async () => undefined,
+  };
+  return { pay: createPay(deps), calls, user, list, sign, secrets, waits, made, runs, one };
+}
+const draft = (more: Partial<Extract<PayDraft, { do: 'pay' }>> = {}): PayDraft => ({
+  do: 'pay',
+  to: { handle: 'nina', was: null, lastPaid: null },
+  amount: '20',
+  note: 'Pizza',
+  opened: 7,
+  ...more,
+});
+const reviewed = async (s: ReturnType<typeof stand>, d = draft()): Promise<PayReviewed> => {
+  const r = await s.pay.review(d);
+  if ('refused' in r) throw new Error(r.words);
+  return r;
+};
+const signs = (s: ReturnType<typeof stand>) => s.calls.filter((c) => c.path.endsWith('/sign'));
+
+describe('paying somebody', () => {
+  it('goes out once, however often it is pressed, and a lost answer is only asked for', async () => {
+    const s = stand((c, n) =>
+        c.path.endsWith('/sign')
+          ? LOST
+          : c.path.startsWith('/v1/outcomes/')
+            ? n < 2
+              ? LOST
+              : { ok: true, data: outcomes.on_its_way }
+            : c.path.startsWith('/v1/payments/')
+              ? { ok: true, data: payment(1, 'sending', { id: c.path.split('/')[3]! }) }
+              : null,
+      ),
+      r = await reviewed(s);
+    const [one, two] = await Promise.all([s.pay.send(r, []), s.pay.send(r, [])]);
+    expect([one, two].map((o) => o.result)).toEqual(['accepted', 'accepted']);
+    expect(s.sign).toHaveBeenCalledTimes(1);
+    expect(signs(s)).toHaveLength(1);
+    // Its id stays until the answer is final, also over a reload.
+    expect(known(s.waits.read())).toMatchObject([{ id: r.id, heard: true }]);
+    s.list.set({ ...emptyOverview, sent: [payment(1, 'paid', { id: r.id })] });
+    expect(known(s.pay.items.read())).toMatchObject([{ id: r.id, state: 'arrived', final: true }]);
+    // The same form reviewed again is the same payment.
+    await reviewed(s);
+    expect(new Set(s.calls.filter((c) => c.path === '/v1/sends').map((c) => c.body['id'])).size).toBe(1);
+  });
+
+  // Catches: a second payment after a lost answer, and one that a reload forgets.
+  it('is not certain until the service says so, also after a reload, and only what it hasn’t got can be tried again', async () => {
+    const s = stand((c) => (c.path.endsWith('/sign') || c.method === 'GET' ? LOST : null)),
+      r = await reviewed(s);
+    expect(await s.pay.send(r, [])).toMatchObject({ result: 'unanswered', item: r.id });
+    expect(await s.pay.send(r, [])).toMatchObject({ result: 'unanswered', item: r.id });
+    expect(signs(s)).toHaveLength(1);
+    // Everything of the page is gone, and its service doesn't even run at the moment.
+    const after = stand(undefined, overview, s.waits),
+      it = () => known(after.pay.items.read()).find((x) => x.id === r.id);
+    after.runs.set(false);
+    expect(known(after.pay.here.read())).toBe(true);
+    expect(it()).toMatchObject({ state: 'unsure', may: [], who: { handle: 'nina' }, amount: '20' });
+    // It isn't there, but it can still be on its way to it.
+    after.one.set({ ok: true, data: outcomes.unsigned });
+    expect(it()).toMatchObject({ state: 'unsure', may: [] });
+    s.waits.set(known(s.waits.read()).map((w) => ({ ...w, sentAt: w.sentAt - 60_000 })));
+    // Nothing left so far, and until its end the first one can still come in.
+    expect(it()).toMatchObject({ state: 'not there', may: ['again'], final: false, ends: r.ends });
+    after.one.set({ ok: false, reason: 'unreachable', message: '' });
+    expect(it()).toMatchObject({ state: 'unsure', may: [] });
+    after.one.set({ ok: true, data: outcomes.on_its_way });
+    expect(it()).toMatchObject({ state: 'unsure', may: [], final: false });
+    after.one.set({ ok: true, data: outcomes.arrived });
+    expect(it()).toMatchObject({ state: 'arrived', may: [], final: false });
+    after.one.set({ ok: true, data: outcomes.stopped });
+    expect(it()).toMatchObject({ state: 'never left', may: [], final: true });
+    // Somebody else at this browser sees nothing of it.
+    after.user.set('kim');
+    expect(after.pay.items.read().is).toBe('loading');
+  });
+
+  it('says that it never arrived where the door says so, and the next hold sends the same signature', async () => {
+    const s = stand((c, n) =>
+        c.path.endsWith('/sign') && n === 1
+          ? { ok: false, reason: 'error', status: 503, message: 'TEST', code: 'edge.upstream_unwired' }
+          : null,
+      ),
+      r = await reviewed(s);
+    expect(await s.pay.send(r, [])).toMatchObject({ result: 'refused', code: 'next.never_arrived' });
+    expect(known(s.waits.read())).toMatchObject([{ id: r.id, never: true }]);
+    expect(await s.pay.send(r, [])).toEqual({ result: 'accepted', item: r.id });
+    expect(known(s.waits.read())).toMatchObject([{ id: r.id, heard: true }]);
+    expect(s.sign).toHaveBeenCalledTimes(1);
+    expect(new Set(signs(s).map((c) => JSON.stringify(c))).size).toBe(1);
+  });
+
+  // Catches: a second try that is a second payment, should the first request come in late after all.
+  it('tries again with the very same request, also after a reload, and never signs or makes a new one', async () => {
+    const s = stand((c) => (c.path.endsWith('/sign') || c.method === 'GET' ? LOST : null)),
+      r = await reviewed(s);
+    await s.pay.send(r, []);
+    const first = signs(s)[0]!;
+    const after = stand(undefined, overview, s.waits);
+    // Still on its way for all anybody knows: nothing goes out.
+    expect(await after.pay.again(r.id)).toMatchObject({ result: 'unanswered', item: r.id });
+    expect(signs(after)).toEqual([]);
+    s.waits.set(known(s.waits.read()).map((w) => ({ ...w, sentAt: w.sentAt - 60_000 })));
+    const both = await Promise.all([after.pay.again(r.id), after.pay.again(r.id)]);
+    expect(both).toEqual([
+      { result: 'accepted', item: r.id },
+      { result: 'accepted', item: r.id },
+    ]);
+    expect(signs(after)).toEqual([first]);
+    expect(after.sign).not.toHaveBeenCalled();
+    expect(after.calls.filter((c) => c.path === '/v1/sends')).toEqual([]);
+    expect(known(after.waits.read())).toMatchObject([{ id: r.id, heard: true }]);
+  });
+  it('takes the first one when that came in late after all', async () => {
+    const s = stand((c) => (c.path.endsWith('/sign') || c.method === 'GET' ? LOST : null)),
+      r = await reviewed(s);
+    await s.pay.send(r, []);
+    s.waits.set(known(s.waits.read()).map((w) => ({ ...w, sentAt: w.sentAt - 60_000 })));
+    const after = stand(
+      (c) =>
+        c.path.startsWith('/v1/outcomes/')
+          ? { ok: true, data: outcomes.on_its_way }
+          : c.method === 'GET'
+            ? { ok: true, data: payment(1, 'sending', { id: r.id }) }
+            : null,
+      emptyOverview,
+      s.waits,
+    );
+    expect(await after.pay.again(r.id)).toEqual({ result: 'accepted', item: r.id });
+    expect(signs(after)).toEqual([]);
+  });
+  it('makes what the service no longer knows with the same id, and sends it only for the very words that were signed', async () => {
+    for (const other of [false, true]) {
+      const s = stand((c) => (c.path.endsWith('/sign') || c.method === 'GET' ? LOST : null)),
+        r = await reviewed(s);
+      await s.pay.send(r, []);
+      s.waits.set(known(s.waits.read()).map((w) => ({ ...w, sentAt: w.sentAt - 60_000 })));
+      const gone = { ok: false, reason: 'error', status: 404, message: '', code: 'personal_pay.not_found' } as const,
+        after = stand(
+          (c, n) =>
+            c.path.endsWith('/sign') && n === 1
+              ? gone
+              : other && c.path === '/v1/sends'
+                ? { ok: true, data: { payment: payment(1, 'to_sign', { id: r.id }), toSign: [word('20', { validBefore: '1798800000' })] } }
+                : null,
+          overview,
+          s.waits,
+        );
+      expect(await after.pay.again(r.id)).toMatchObject({ result: other ? 'refused' : 'accepted' });
+      expect(after.calls.find((c) => c.path === '/v1/sends')?.body).toEqual(s.calls.find((c) => c.path === '/v1/sends')?.body);
+      expect(new Set(signs(after).map((c) => JSON.stringify(c)))).toEqual(new Set([JSON.stringify(signs(s)[0])]));
+      expect(signs(after)).toHaveLength(other ? 1 : 2);
+      expect(after.sign).not.toHaveBeenCalled();
+    }
+  });
+
+  // Catches: 5 to Nina twice, because the answer got lost and the person started afresh, here or on another device of theirs.
+  it('shows what is still open towards the same person before anything is signed, also from another device', async () => {
+    const theirs = payment(1, 'to_sign', {
+        id: '00000000-0000-4000-8000-00000000abcd',
+        to: payment(2, 'sending').to,
+        payBefore: new Date(Date.now() + 3e6).toISOString(),
+      }),
+      s = stand(undefined, { ...emptyOverview, sent: [theirs] }),
+      r = await reviewed(s);
+    expect(r.open).toMatchObject([{ id: theirs.id, state: 'not there', may: ['finish'], ends: Date.parse(theirs.payBefore) }]);
+    expect(await s.pay.send(r, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
+    expect(s.sign).not.toHaveBeenCalled();
+    // It stands in no list, because most of the time somebody only looked at a review there.
+    expect(known(s.pay.items.read())).toEqual([]);
+    expect(known(s.pay.elsewhere.read())).toMatchObject([{ id: theirs.id }]);
+    expect(await s.pay.send(r, ['pay anyway'])).toMatchObject({ result: 'accepted' });
+    // Somebody else, or its own review once more, has nothing open.
+    expect((await reviewed(s, draft({ to: { handle: 'kim', was: null, lastPaid: null } }))).open).toEqual([]);
+  });
+  it('shows its own unanswered one too, after a reload, and never one that was only looked at here', async () => {
+    const s = stand((c) => (c.path.endsWith('/sign') || c.method === 'GET' ? LOST : null)),
+      first = await reviewed(s);
+    await s.pay.send(first, []);
+    const looked = payment(1, 'to_sign', {
+      id: '00000000-0000-4000-8000-00000000beef',
+      payBefore: new Date(Date.now() + 3e6).toISOString(),
+    });
+    s.made.set([...known(s.made.read()), { id: looked.id, ends: Date.now() + 3e6 }]);
+    const after = stand(undefined, { ...emptyOverview, sent: [looked] }, s.waits, s.made),
+      again = await reviewed(after, draft({ opened: 8 }));
+    expect(again.id).not.toBe(first.id);
+    expect(again.open).toMatchObject([{ id: first.id, state: 'unsure' }]);
+    // The same payment opened again isn't a second one.
+    expect((await reviewed(after)).open).toEqual([]);
+  });
+
+  it('offers no second answer to an ask whose payment has no answer yet', async () => {
+    const id = itemsOf(overview, () => null).find((x) => x.may.includes('yes'))!.id,
+      s = stand(
+        undefined,
+        overview,
+        keptOf<readonly Waiting[]>([
+          {
+            kind: 'payments',
+            id,
+            at: id,
+            who: 'nina',
+            amount: '5',
+            note: null,
+            sentAt: Date.now(),
+            ends: Date.now() + 1e8,
+            signatures: [{ id, signature: SIG }],
+            made: null,
+          },
+        ]),
+      ),
+      it = () => known(s.pay.items.read()).find((x) => x.id === id);
+    expect(it()).toMatchObject({ state: 'unsure', may: [] });
+    s.one.set({ ok: true, data: outcomes.unsigned });
+    s.waits.set(known(s.waits.read()).map((w) => ({ ...w, sentAt: w.sentAt - 60_000 })));
+    expect(it()).toMatchObject({ state: 'not there', may: ['again', 'no', 'no for good'] });
+  });
+
+  it('signs nothing that is another amount, token, network or wallet than what was read', async () => {
+    const wrong: Partial<Record<string, ToSign>> = {
+      amount: word('21'),
+      wallet: word('20', { from: `0x${'9'.repeat(40)}` }),
+      token: {
+        ...word('20'),
+        typedData: { ...word('20').typedData, domain: { ...word('20').typedData.domain, verifyingContract: `0x${'9'.repeat(40)}` } },
+      },
+      network: { ...word('20'), typedData: { ...word('20').typedData, domain: { ...word('20').typedData.domain, chainId: 1 } } },
+      kind: { ...word('20'), typedData: { ...word('20').typedData, primaryType: 'Permit' } },
+    };
+    for (const [what, one] of Object.entries(wrong)) {
+      const s = stand((c) => (c.path === '/v1/sends' ? { ok: true, data: { payment: payment(1, 'to_sign'), toSign: [one] } } : null));
+      expect(await s.pay.review(draft()), what).toHaveProperty('refused', 'next.pay_differs');
+      expect(s.sign, what).not.toHaveBeenCalled();
+    }
+  });
+
+  it('goes nowhere once another person is signed in, and shows them nothing of the one before', async () => {
+    const s = stand(undefined, overview),
+      r = await reviewed(s);
+    expect(known(s.pay.items.read()).length).toBeGreaterThan(0);
+    s.user.set('kim');
+    expect(await s.pay.send(r, [])).toMatchObject({ result: 'refused', code: 'next.other_account' });
+    expect(s.sign).not.toHaveBeenCalled();
+    expect(signs(s)).toEqual([]);
+    expect(s.pay.items.read().is).toBe('loading');
+    expect(s.pay.people.read().is).toBe('loading');
+  });
+
+  it('stops between signing and sending when the person changes meanwhile', async () => {
+    const s = stand(),
+      r = await reviewed(s);
+    s.sign.mockImplementation(async () => (s.user.set('kim'), { status: 'signed', signature: SIG }));
+    expect(await s.pay.send(r, [])).toMatchObject({ result: 'refused' });
+    expect(signs(s)).toEqual([]);
+  });
+
+  it('has a changed name agreed to before anything is signed', async () => {
+    const s = stand((c, n) =>
+      c.path === '/v1/sends' && n === 1
+        ? { ok: false, reason: 'error', message: '', code: 'personal_pay.name_changed' }
+        : c.path === '/v1/people/lee'
+          ? {
+              ok: true,
+              data: {
+                found: true,
+                person: { handle: 'lee', handleThen: null, me: false },
+                canBePaid: true,
+                paidBefore: false,
+                changed: { what: 'other_person', typed: 'lee', sawChange: 'x' },
+              },
+            }
+          : null,
+    );
+    const r = await reviewed(s, draft({ to: { handle: 'lee', was: null, lastPaid: 1 } }));
+    expect(r.must).toHaveLength(1);
+    expect(await s.pay.send(r, [])).toMatchObject({ result: 'refused', code: 'next.not_agreed' });
+    expect(s.sign).not.toHaveBeenCalled();
+    expect(await s.pay.send(r, [r.must[0]!.id])).toMatchObject({ result: 'accepted' });
+  });
+
+  it('counts out what is signed away already', async () => {
+    // 100 in the wallet, 60 on their way
+    const s = stand(undefined, overview);
+    expect(known(s.pay.now.read()).most).toBe('40');
+    expect(s.pay.look(draft({ amount: '40.01' }))).toMatchObject([{ field: 'amount', weight: 'stops' }]);
+    expect(s.pay.look(draft({ amount: '40' }))).toEqual([]);
+  });
+});
+
+describe('asking', () => {
+  it('asks once, however often it is pressed', async () => {
+    const s = stand((c, n) => (c.path === '/v1/asks' && n === 1 ? LOST : null)),
+      ask = { from: [{ who: { handle: 'nina', was: null, lastPaid: null }, amount: '12' }], total: '12', opened: 3 };
+    await s.pay.ask(ask);
+    await s.pay.ask(ask);
+    expect(new Set(s.calls.map((c) => c.body['id'])).size).toBe(1);
+    expect(idOf('sam', 1, 'a')).not.toBe(idOf('kim', 1, 'a'));
+  });
+});
+
+describe('what is said of it', () => {
+  const items = itemsOf(overview, () => null),
+    of = (n: number) => items.find((x) => x.id.endsWith(String(n).padStart(12, '0')));
+  it('never says arrived or stopped before that is so, and leaves out what nobody signed', () => {
+    expect(of(1)).toBeUndefined();
+    expect([2, 4, 5, 6, 9].map((n) => [of(n)?.state, of(n)?.final])).toEqual([
+      ['on its way', false],
+      ['arrived', false],
+      ['arrived', true],
+      ['stopping', false],
+      ['unsure', false],
+    ]);
+    expect(of(60)?.state).toBe('stopping');
+    expect([93, 94].map((n) => of(n)?.state)).toEqual(['collecting', 'going back']);
+    // In the wallet already, minutes before nothing can undo it: it says both.
+    expect(of(98)).toMatchObject({ state: 'back', final: false });
+  });
+  // Catches: "It isn't there yet" under a bill that everybody has paid, and "never paid" beside somebody who has paid them.
+  it('calls a bill paid once every share has arrived, and knows who has paid them', () => {
+    const share = overview.bills[0]!.shares[0]!,
+      arrived = { ...share, state: 'arrived' as const, final: false },
+      bill = { ...overview.bills[0]!, shares: [arrived] },
+      its = itemsOf({ ...emptyOverview, bills: [bill] }, () => null);
+    expect(its[0]).toMatchObject({ state: 'arrived', final: false });
+    const [who] = peopleOf(its);
+    expect(who).toMatchObject({ lastPaid: null, lastGot: Date.parse(share.createdAt) });
+  });
+  it('offers only what the service says can be done', () => {
+    expect(of(20)?.may).toEqual(['yes', 'no', 'no for good']);
+    expect(of(22)?.may).toEqual(['take back']);
+    expect(of(5)?.may).toEqual([]);
+  });
+});
+
+describe('a link', () => {
+  const secret = `0x${'ab'.repeat(32)}` as const;
+  it('leaves the address at once, and its secret goes to nobody', async () => {
+    history.replaceState(null, '', new URL(linkUrl(location.origin, linkForMe.code, secret)).pathname + `#pay=${linkForMe.code}.${secret}`);
+    watchPayLinks(box<string | null | undefined>('sam'))();
+    expect(location.href).not.toContain('ab'.repeat(8));
+    expect(readLink(`${linkForMe.code}.0x12`)).toBeNull();
+    const s = stand((c) =>
+      c.path === '/v1/links' ? { ok: true, data: { link: { ...links[0]!, id: c.body['id'] }, toSign: [word('20')] } } : null,
+    );
+    await reviewed(s, { do: 'link', amount: '20', days: 7, opened: 9 });
+    const [id, made] = Object.entries(known(s.secrets.read()))[0]!;
+    expect(id).toBe(s.calls[0]!.body['id']);
+    expect(JSON.stringify(s.calls)).not.toContain(made.slice(2));
+  });
+
+  /** This page with the link in its address. Undefined: nobody has said yet who is signed in. */
+  const open = (first: string | null | undefined) => {
+    const who = box(first);
+    location.hash = `#pay=${linkForMe.code}.${secret}`;
+    return { who, stop: watchPayLinks(who) };
+  };
+  const left = (): string => JSON.stringify([{ ...sessionStorage }, { ...localStorage }]);
+
+  // Catches: on a laptop that two people use, the next one in this tab being offered the money of a link that the one before had opened.
+  it('is theirs once somebody signed in has seen it, and goes with their sign-out', () => {
+    const { who, stop } = open('sam');
+    expect(cameLink.read()?.secret).toBe(secret);
+    who.set(null);
+    expect(cameLink.read()).toBeNull();
+    expect(left()).not.toContain('ab'.repeat(8));
+    who.set('kim');
+    expect(cameLink.read()).toBeNull();
+    stop();
+  });
+  it('never shows it to somebody else who comes without a sign-out in between, not for one read', () => {
+    const { who, stop } = open('sam'),
+      seen: unknown[] = [];
+    const off = derive((get) => [get(who), get(cameLink)?.secret ?? null] as const);
+    const end = off.watch(() => seen.push(off.read()));
+    who.set('kim');
+    expect(seen.filter((x) => (x as readonly unknown[])[0] === 'kim' && (x as readonly unknown[])[1] !== null)).toEqual([]);
+    expect(cameLink.read()).toBeNull();
+    expect(left()).not.toContain('ab'.repeat(8));
+    end();
+    stop();
+  });
+
+  // Catches: a link that is lost to whoever has to sign in first, or to a reload while the app still asks who they are.
+  it('stays for whoever opens it signed out and signs in then, also over a reload', () => {
+    const first = open(null);
+    expect(cameLink.read()?.secret).toBe(secret);
+    first.stop();
+    const who = box<string | null | undefined>(undefined);
+    let stop = watchPayLinks(who);
+    expect(cameLink.read()?.secret).toBe(secret);
+    who.set('sam');
+    expect(cameLink.read()?.secret).toBe(secret);
+    stop();
+    who.set(undefined);
+    stop = watchPayLinks(who);
+    expect(cameLink.read(), 'shown before anybody said who this is').toBeNull();
+    who.set('sam');
+    expect(cameLink.read()?.secret).toBe(secret);
+    stop();
+    stop = watchPayLinks(box<string | null | undefined>('kim'));
+    expect(cameLink.read()).toBeNull();
+    expect(left()).not.toContain('ab'.repeat(8));
+    stop();
+    forgetLink();
+  });
+
+  // Catches: the key of a link that somebody made and nobody has collected yet, left behind in the browser after they signed out.
+  it('leaves no key of a link that was made here to the next person', () => {
+    localStorage.setItem('intafaced.next.sam.pay-links', JSON.stringify({ one: secret }));
+    localStorage.setItem('intafaced.next.sam.wallet', '"mine"');
+    const who = box<string | null | undefined>(undefined),
+      stop = watchPayLinks(who);
+    who.set('sam');
+    expect(localStorage.getItem('intafaced.next.sam.pay-links')).toContain(secret);
+    who.set(null);
+    expect(left()).not.toContain('ab'.repeat(8));
+    expect(localStorage.getItem('intafaced.next.sam.wallet')).toBe('"mine"');
+    stop();
+  });
+});

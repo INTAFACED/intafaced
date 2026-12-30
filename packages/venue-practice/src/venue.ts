@@ -18,9 +18,12 @@ import {
   pastPricesOf,
   triggerChangeRule,
   venueClientOrderId,
+  quoteForPracticeAccount,
   builderFeeOnOrder,
   type AccountCopyForget,
   type PracticeRun,
+  type AccountsTogether,
+  type WithStrategies,
   type PracticeRunAdd,
   type PracticeRunBack,
   type PracticeRunStart,
@@ -36,6 +39,7 @@ import {
   type BorrowedBook,
   type MaybeKnown,
   type PlaceUserOrderIntent,
+  type SubAccountTransferIntent,
   type PreparedVenueAction,
   type ReplayAddressResult,
   type ReplayFrom,
@@ -117,7 +121,7 @@ import {
   type VenueSubmitOutcome,
   type VenueTradesListener,
 } from '@intafaced/venue-contracts';
-import { MarketReaderError, type ReadTurn } from '@intafaced/market-reader';
+import { MarketReaderError, type ReadTurn, type RealCandle } from '@intafaced/market-reader';
 import { keccak256, toHex } from 'viem';
 import { homeTermsAt, requestCaller, requestLane } from '@intafaced/venue-hyperliquid';
 import {
@@ -140,13 +144,13 @@ import {
   type PlacedOrder,
   type PositionRisk,
 } from './account.js';
-import type { ChainAccounts, WithdrawalEnd } from '@intafaced/venue-sim';
+import type { ChainAccounts, ChainNow, WithdrawalEnd } from '@intafaced/venue-sim';
 import { AccountChange } from './change.js';
 import { coinOf, coinSymbol, COIN_UNIT, isOwnable, tradedAs } from './coins.js';
 import { BorrowedBooks, type BookReads, type Weighed } from './books.js';
 import { AccountCopies, type AddressReads, type Standing, type Took } from './copies.js';
 import { AccountPasts, type PastReads } from './past.js';
-import { PracticeRuns, type RunSeen } from './runs.js';
+import { lands, PracticeRuns, type RunSeen } from './runs.js';
 import { keptOf, toldOf, writeCopy, type CopySource, type KeptCopy } from './copy.js';
 import {
   ASSET,
@@ -170,7 +174,17 @@ import { feeOn, PRACTICE_FEE_SCHEDULE, tierAt, volumeOf } from './fees.js';
 import { BPS_PER_X, feeTermsOf, PRICE_SIGNIFICANT_FIGURES, symbolOf } from './market.js';
 import { CANDLE_REACH_MS } from './replay/from-address.js';
 import { ReplayManager } from './replay/manager.js';
-import { arrivesOf, give, payIn, settle, takeOut, WITHDRAWAL_ARRIVAL_SECONDS, WITHDRAWAL_FEE, withdrawalProblem } from './moves.js';
+import {
+  arrivesOf,
+  give,
+  payIn,
+  moveOwn,
+  settle,
+  takeOut,
+  WITHDRAWAL_ARRIVAL_SECONDS,
+  WITHDRAWAL_FEE,
+  withdrawalProblem,
+} from './moves.js';
 import { digestOf, practiceTypedData, signerOf } from './signing.js';
 
 /** Everything that is asked about a public account of the real exchange. */
@@ -226,6 +240,8 @@ const PAST_LATE_MS = 900_000;
 const CHART_PATIENCE_MS = 700;
 const HISTORY_POINTS = 400;
 const FIGURES_OLD_AFTER_MS = 60_000;
+/** Our own service waits five seconds for an answer. */
+const CHAIN_PATIENCE_MS = 3_000;
 
 const RANGE_MS: Readonly<Record<UserVenueHistoryRange, number>> = {
   day: DAY_MS,
@@ -236,17 +252,21 @@ const RANGE_MS: Readonly<Record<UserVenueHistoryRange, number>> = {
 
 const STAYS = 'this isn’t real money: it goes to a wallet and back, and nowhere else';
 const NO_CHAIN = 'this isn’t real money, so it stays in your account here';
-const ONE_ACCOUNT = 'each person has one account here';
+const FROM_MAIN = 'dollars leave from the main account: move them there first';
+/** External: Hyperliquid opens ten for anybody, and more with volume. A strategy takes one, so here there is room for more. */
+const SUB_ACCOUNTS = 50;
+const SUB_ACCOUNT_NAME_MAX = 60;
+/** Stands before the id in the owner of an account beside a main one. No wallet is called that, so nobody reaches it as an account of their own. */
+const BESIDE = 'beside:';
+const OWN_MOVE = 'own-move:';
 const NOT_IN_PRACTICE: Readonly<Partial<Record<VenueIntent['kind'], string>>> = {
   usd_send: STAYS,
-  sub_account_transfer: STAYS,
   market_margin_transfer: STAYS,
   spot_perps_transfer: STAYS,
   vault_transfer: STAYS,
   staking_transfer: STAYS,
   staking_delegate: STAYS,
-  create_sub_account: ONE_ACCOUNT,
-  move_position: ONE_ACCOUNT,
+  move_position: 'a position stays on the account it was opened on',
   set_account_mode: 'an account here has one mode',
   set_position_mode: 'an account here holds one position in each market',
   amend_order: 'an order here is changed by replacing it',
@@ -349,6 +369,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly lending = `lent:${randomUUID()}`;
   private readonly pasts: AccountPasts | null;
   private readonly runs: PracticeRuns;
+  private chain: ChainNow | null = null;
   private readonly replays: ReplayManager;
   private readonly markListeners = new Set<VenueMarksListener>();
   private readonly pendingMarks = new Map<string, Amount>();
@@ -413,6 +434,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           take: (standing, source, reading) => this.takeCopy(standing, source, reading),
           undo: (no, before) => this.goBack(no, before),
           books: (symbols) => this.withBooks(symbols),
+          coming: (owner) => this.comingTo(owner),
           forget: (no) => this.store.forgetAddress(no),
           paidElsewhere: (owner) => this.store.arrivedElsewhere(owner),
           chart: (no) => this.store.copyChart(no),
@@ -584,8 +606,38 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (account?.venueId !== this.venue.id) this.refuse('venue_rejected', 'this account belongs to another venue');
     if (typeof account.owner !== 'string' || !/^0x[0-9a-f]{40}$/i.test(account.owner))
       this.refuse('venue_rejected', 'an account belongs to a wallet address');
-    if (account.subAccount !== null) this.refuse('unknown_sub_account', ONE_ACCOUNT);
-    return this.accountOf(account.owner);
+    const main = this.accountOf(account.owner);
+    return account.subAccount === null ? main : this.besideOf(main, account.subAccount);
+  }
+
+  /** An account beside the main one, for whoever that one belongs to. The number of somebody else's is as unknown as one that was never opened. */
+  private besideOf(main: AccountState, subAccount: string): AccountState {
+    const wanted = typeof subAccount === 'string' ? subAccount.toLowerCase() : '';
+    const beside = this.store.subAccounts(main.no).find(({ id }) => id === wanted);
+    return beside ? this.loaded(beside.no) : this.refuse('unknown_sub_account', 'there is no such account beside yours');
+  }
+
+  /** The main one. A copy, a fresh start and more dollars belong to it alone. */
+  private mainOf(account: UserVenueAccount): AccountState {
+    if (account?.subAccount !== null) this.refuse('not_offered', 'this is done on your main account');
+    return this.of(account);
+  }
+
+  protected override startOf(owner: string): Amount | null {
+    return owner.startsWith(BESIDE) ? null : super.startOf(owner);
+  }
+
+  private openBeside(no: number): boolean {
+    return this.store.subAccounts(no).some((beside) => {
+      const { positions, orders, owed, liquidating } = this.loaded(beside.no);
+      return positions.size > 0 || orders.size > 0 || owed.length > 0 || liquidating.size > 0;
+    });
+  }
+
+  /** Another main account takes the place of this one only when nothing runs beside it: it would run on where nobody can stop it. */
+  private nothingBeside(no: number): void {
+    if (this.openBeside(no))
+      this.refuse('venue_rejected', 'a strategy still has something open on an account beside this one: stop it first');
   }
 
   // The market
@@ -1087,19 +1139,59 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.asOf([...here], new Date(wholeToMs));
   }
 
+  // Keep only the last short page per chart. A deep history read stays on the ordinary path.
+  private readonly candlePages = new Map<string, { source: readonly RealCandle[]; value: readonly VenueCandle[] }>();
+
+  private candle(c: RealCandle): VenueCandle {
+    const { openMs } = c;
+    return Object.freeze({
+      // A Date itself stays mutable even if frozen.
+      get openAt() {
+        return new Date(openMs);
+      },
+      openPrice: parseAmount(c.open),
+      highPrice: parseAmount(c.high),
+      lowPrice: parseAmount(c.low),
+      closePrice: parseAmount(c.close),
+      baseVolume: parseAmount(c.volume),
+    });
+  }
+
   async candles(symbol: string, interval: VenueCandleInterval, query: number | VenueCandleQuery): Promise<AsOf<readonly VenueCandle[]>> {
     const { rows, wholeToMs } = await this.bars(symbol, interval, typeof query === 'number' ? { limit: query } : query);
-    return this.asOf(
-      rows.map((c) => ({
-        openAt: new Date(c.openMs),
-        openPrice: parseAmount(c.open),
-        highPrice: parseAmount(c.high),
-        lowPrice: parseAmount(c.low),
-        closePrice: parseAmount(c.close),
-        baseVolume: parseAmount(c.volume),
-      })),
-      wholeToMs === null ? undefined : new Date(wholeToMs),
-    );
+    const reportedAt = wholeToMs === null ? undefined : new Date(wholeToMs);
+    if (rows.length > 1_000)
+      return this.asOf(
+        rows.map((c) => this.candle(c)),
+        reportedAt,
+      );
+    const key = `${symbol}:${interval}`;
+    const kept = this.candlePages.get(key);
+    // Recheck every field, including older corrections and shifted windows. Snapshot the inputs
+    // because a history provider can update its rows in place.
+    const source = rows.map((c, i) => {
+      const old = kept?.source[i];
+      if (
+        old &&
+        old.openMs === c.openMs &&
+        old.open === c.open &&
+        old.high === c.high &&
+        old.low === c.low &&
+        old.close === c.close &&
+        old.volume === c.volume
+      )
+        return old;
+      return { ...c };
+    });
+    if (kept && kept.source.length === source.length && source.every((c, i) => c === kept.source[i]))
+      return this.asOf(kept.value, reportedAt);
+    const value = Object.freeze(source.map((c, i) => (kept && c === kept.source[i] ? kept.value[i] : undefined) ?? this.candle(c)));
+    this.candlePages.set(key, { source, value });
+    if (this.candlePages.size > 32) {
+      const oldest = this.candlePages.keys().next().value;
+      if (oldest !== undefined) this.candlePages.delete(oldest);
+    }
+    return this.asOf(value, reportedAt);
   }
 
   private async bars(
@@ -1138,7 +1230,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     // Read after the wait: the account may have changed meanwhile.
     const state = this.of(account);
     const coin = coinOf(intent.symbol);
-    if (coin !== null) return this.asOf(this.coinPreview(state, m, { intent, coin, far }));
+    if (coin !== null) {
+      this.checkQuoteAccount(state, intent);
+      return this.asOf(this.coinPreview(state, m, { intent, coin, far }));
+    }
     const waits = isTriggerEntry(intent);
     if (intent.trigger && !waits) this.refuse('not_offered', 'a stop or a target is not previewed: it fills only once its price is met');
     const { side, price } = intent;
@@ -1343,6 +1438,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (absent) this.refuse('not_offered', absent);
     switch (intent.kind) {
       case 'withdraw': {
+        if (state.owner.startsWith(BESIDE)) this.refuse('not_offered', FROM_MAIN);
         if (!this.paysOn) this.refuse('not_offered', NO_CHAIN);
         if (intent.asset !== ASSET) this.refuse('not_offered', `only ${ASSET} leaves your account: sell a coin first`);
         if (intent.route) this.refuse('not_offered', `this isn’t real money, so it leaves only on ${this.paysOn.network}`);
@@ -1412,6 +1508,21 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       case 'approve_agent':
         this.checkAgent(state, intent);
         return;
+      case 'create_sub_account': {
+        const name = typeof intent.name === 'string' ? intent.name.trim() : '';
+        if (name === '' || name.length > SUB_ACCOUNT_NAME_MAX)
+          this.refuse('venue_rejected', `an account beside yours has a name of 1 to ${SUB_ACCOUNT_NAME_MAX} characters`);
+        const there = this.store.subAccounts(state.no);
+        if (there.some((one) => one.name === name))
+          this.refuse('venue_rejected', `there is already an account named "${name}" beside yours`);
+        if (there.length >= SUB_ACCOUNTS) this.refuse('venue_rejected', `there are at most ${SUB_ACCOUNTS} accounts beside yours`);
+        return;
+      }
+      case 'sub_account_transfer':
+        if (intent.asset !== ASSET) this.refuse('not_offered', `only ${ASSET} moves between your accounts: sell a coin first`);
+        if (toMoney(intent.amount) !== intent.amount) this.refuse('venue_rejected', 'a move has at most 6 decimal places');
+        this.besideOf(state, intent.subAccount);
+        return;
       case 'cancel_order':
       case 'update_isolated_margin':
       case 'revoke_agent':
@@ -1421,7 +1532,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     }
   }
 
+  private checkQuoteAccount(state: AccountState, order: PlaceUserOrderIntent): void {
+    if (!quoteForPracticeAccount(order.clientOrderKey, state.no))
+      this.refuse('venue_rejected', 'it was meant for the account you had before: review it again');
+  }
+
   private checkOne(state: AccountState, order: PlaceUserOrderIntent): void {
+    // Run at prepare and again in the synchronous transaction that applies it.
+    this.checkQuoteAccount(state, order);
     this.checkOrder(this.shownBy(order.symbol), order);
     this.checkBuilder(state, order);
     venueClientOrderId(this.venue.id, order.clientOrderKey);
@@ -1503,6 +1621,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         code: 'venue_rejected',
         detail: 'it was meant for the account you had before: review it again',
       });
+    if (intent.kind === 'sub_account_transfer') return this.moveBetween(no, prepared, { intent, digest });
     return this.change(no, (tx) => {
       tx.far = far;
       let outcome: VenueSubmitOutcome;
@@ -1525,6 +1644,81 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     });
   }
 
+  /** Dollars between the main account and one beside it. Both are written at once, and the action with them: a stop between them can't be. */
+  private moveBetween(
+    no: number,
+    prepared: PreparedVenueAction,
+    { intent, digest }: { readonly intent: SubAccountTransferIntent; readonly digest: string },
+  ): VenueSubmitOutcome {
+    const { nonce } = prepared;
+    const main = this.loaded(no);
+    try {
+      this.checkSigner(main, prepared);
+      this.checkIntent(main, intent, true);
+      const beside = this.besideOf(main, intent.subAccount);
+      const places = { main: prepared.account.owner.toLowerCase(), beside: intent.subAccount.toLowerCase() };
+      const into = intent.direction === 'into_sub_account';
+      const asked = intent.moveKey.trim();
+      const before = this.store.ownMoveAsked(no, asked);
+      if (before) return this.movedAlready(no, { before, prepared, intent, digest });
+      return this.changeBoth([no, beside.no], (mainTx, besideTx) => {
+        const [from, to] = into ? [mainTx, besideTx] : [besideTx, mainTx];
+        const leaves = atLeastZero(this.leavesOf(from.state, this.riskNow(from.state)));
+        if (compare(intent.amount, leaves) > 0)
+          this.refuse(
+            'insufficient_balance',
+            `${formatAmount(leaves)} ${ASSET} can leave the ${into ? 'main account' : 'account beside it'}`,
+          );
+        moveOwn(from, to, {
+          nonce,
+          asked,
+          asset: ASSET,
+          amount: intent.amount,
+          places: into ? { from: places.main, to: places.beside } : { from: places.beside, to: places.main },
+        });
+        for (const tx of [mainTx, besideTx]) tx.state.used = true;
+        const outcome = { definite: true, accepted: true, venueRef: nonce, order: null, asOf: this.clock() } as const;
+        mainTx.action = { nonce, digest, outcome };
+        return outcome;
+      });
+    } catch (error) {
+      if (!(error instanceof VenueRefusalError)) throw error;
+      const refused = this.refused(error.refusal);
+      return this.change(no, (tx) => {
+        tx.action = { nonce, digest, outcome: refused };
+        return refused;
+      });
+    }
+  }
+
+  /** The same wish signed again, as after an answer that was lost: it is told what became of the first one, and nothing moves. */
+  private movedAlready(
+    no: number,
+    {
+      before,
+      prepared,
+      intent,
+      digest,
+    }: {
+      readonly before: UserVenueOwnMove;
+      readonly prepared: PreparedVenueAction;
+      readonly intent: SubAccountTransferIntent;
+      readonly digest: string;
+    },
+  ): VenueSubmitOutcome {
+    const same =
+      before.amount === intent.amount &&
+      before.place === intent.subAccount.toLowerCase() &&
+      (before.direction === 'out') === (intent.direction === 'into_sub_account');
+    if (!same) this.refuse('venue_rejected', 'this move was already made with other terms: a new one has a key of its own');
+    const venueRef = before.moveId.slice(OWN_MOVE.length);
+    return this.change(no, (tx) => {
+      const outcome = { definite: true, accepted: true, venueRef, order: null, asOf: this.clock() } as const;
+      tx.action = { nonce: prepared.nonce, digest, outcome };
+      return outcome;
+    });
+  }
+
   /** The markets whose live book and price this action is judged by: those it is about, and those the account stands in. A cancel needs none. */
   private pricesFor(account: UserVenueAccount, intent: VenueIntent): ReadonlySet<string> {
     const about =
@@ -1535,6 +1729,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           : intent.kind === 'update_isolated_margin' || intent.kind === 'update_leverage' || intent.kind === 'withdraw'
             ? []
             : null;
+    if (intent.kind === 'sub_account_transfer') {
+      const main = this.of(account);
+      return new Set([main, this.besideOf(main, intent.subAccount)].flatMap((state) => [...state.positions.keys()]));
+    }
     if (about === null) return new Set();
     const known = about.filter((symbol) => typeof symbol === 'string' && this.traded.has(tradedAs(symbol)));
     return new Set([...known, ...this.of(account).positions.keys()]);
@@ -1607,6 +1805,16 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         if (leaves < ZERO)
           this.refuse('insufficient_balance', `${formatAmount(atLeastZero(add(leaves, amount)))} ${ASSET} of your money can leave`);
         return { definite: true, accepted: true, venueRef: nonce, order: null, asOf: this.clock() };
+      }
+      case 'create_sub_account': {
+        const main = tx.state.no;
+        const id = keccak256(toHex(`${this.venue.id}\u0000${this.store.epoch}\u0000${main}\u0000${nonce}`)).slice(0, 42);
+        const no = this.store.nextNo();
+        // Our fee was allowed for the person's trades, wherever they stand. Trading keys and limits are the new account's own.
+        const opened = { ...newAccount(no, `${BESIDE}${id}`, tx.now), builderApprovals: new Map(tx.state.builderApprovals) };
+        tx.opens = { state: opened, sub: { id, no, main, name: intent.name.trim() } };
+        tx.dirty = true;
+        return { definite: true, accepted: true, venueRef: id, order: null, asOf: this.clock() };
       }
       case 'approve_builder_fee':
         tx.state.builderApprovals.set(intent.builder.toLowerCase(), intent.maxFeeBps);
@@ -1764,9 +1972,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const isolated = r.positions.filter((p) => p.mode === 'isolated');
     const maintenance = isolated.reduce((sum, p) => add(sum, p.maintenance), r.crossMaintenance);
     const free = atLeastZero(r.free);
+    const strategies = account.subAccount === null ? this.strategiesOf(s) : null;
     return this.priced(s, {
       asset: ASSET,
       equity: r.equity,
+      ...(strategies && { strategies }),
       hasPlacedOrder: this.store.hasPlacedOrder(s.owner),
       free,
       // the fee comes out of what arrives
@@ -1824,15 +2034,18 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     };
   }
 
-  async positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>> {
+  async positions(account: UserVenueAccount, opts?: { readonly fresh?: boolean }): ReturnType<UserVenue['positions']> {
     const s = this.of(account);
-    if (s.positions.size === 0) return this.about(s, []);
-    return this.priced(
-      s,
-      this.risk(s)
-        .positions.map((p) => this.viewOf(p))
-        .sort((a, b) => a.symbol.localeCompare(b.symbol)),
-    );
+    const read =
+      s.positions.size === 0
+        ? this.about(s, [])
+        : this.priced(
+            s,
+            this.risk(s)
+              .positions.map((p) => this.viewOf(p))
+              .sort((a, b) => a.symbol.localeCompare(b.symbol)),
+          );
+    return opts?.fresh ? { ...read, practiceRevision: this.store.revision(s.no) } : read;
   }
 
   async openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>> {
@@ -2063,19 +2276,61 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     ]);
   }
 
-  /** Dollars the chain shows at the exchange's address. The same transfer is credited once, whatever happens in between. */
+  /**
+   * Dollars the chain shows at the exchange's address. The same transfer is credited once, whatever happens in between, and to the account it was
+   * confirmed for, wherever that is by now. One that names none is for the account that stands there.
+   */
   credit(account: UserVenueAccount, paid: Parameters<ChainAccounts['credit']>[1]): boolean {
     const { no, owner } = this.of(account);
     if (this.store.arrived(owner, paid.ref)) return false;
-    this.change(no, (tx) => payIn(tx, paid));
+    const to = this.runNamed(account, paid.run);
+    if (to === no) this.change(no, (tx) => payIn(tx, paid));
+    else this.changeAside(to, no, (tx) => payIn(tx, paid));
     return true;
   }
 
-  trackChainDeposit(account: UserVenueAccount, seen: Omit<UserVenueDeposit, 'seenAt' | 'explorerUrl'>): void {
-    const { no } = this.of(account);
+  readonly namedRuns = {
+    asks: (ref: string): boolean => this.store.chainDeposit(ref)?.status !== 'credited',
+    has: (account: UserVenueAccount, run: string): boolean => this.store.isOf(Number(run), this.of(account).owner),
+  };
+
+  private runNamed(account: UserVenueAccount, run: string | undefined): number {
+    const { no, owner } = this.of(account);
+    if (run === undefined) return no;
+    if (!this.store.isOf(Number(run), owner)) throw new Error(`practice account ${run} is not one of the wallet that paid`);
+    return Number(run);
+  }
+
+  trackChainDeposit(account: UserVenueAccount, seen: Omit<UserVenueDeposit, 'seenAt' | 'explorerUrl'>, run?: string): void {
+    const no = this.runNamed(account, run);
     const before = this.store.chainDeposit(seen.depositRef);
     if (before?.status === 'credited' || (before?.status === seen.status && before.confirmations >= seen.confirmations)) return;
     this.store.keepChainDeposit(no, { ...seen, seenAt: before?.seenAt ?? this.clock(), explorerUrl: null });
+  }
+
+  /** Who reads the chain where dollars come in. From then on no other account takes the place of one that a deposit was sent to. */
+  follows(chain: ChainNow): void {
+    this.chain = chain;
+  }
+
+  /**
+   * Asked right before another account takes the place of this person's, with nothing to wait for in between. The chain names the wallet and not the
+   * account, so whatever was sent until now has to reach the one that stands there first. When this ends, what is in a block is on it. True: more is sent.
+   */
+  private async comingTo(owner: string): Promise<boolean> {
+    if (!this.chain) return false;
+    let late: NodeJS.Timeout | undefined;
+    const patience = new Promise<never>((_, refuse) => {
+      late = setTimeout(() => refuse(new Error(`no answer within ${CHAIN_PATIENCE_MS} ms`)), CHAIN_PATIENCE_MS);
+    });
+    try {
+      return await Promise.race([this.chain.comingFrom(owner), patience]);
+    } catch (error) {
+      this.options.warn?.(`an account was not changed, the chain was not read: ${error instanceof Error ? error.message : String(error)}`);
+      return this.refuse('venue_down', 'Nobody can say right now whether a deposit is on its way, so the account stays as it is.');
+    } finally {
+      clearTimeout(late);
+    }
   }
 
   /** A deposit that takes days, as one over a slow bridge does. It is on its way until `due`, and in no balance before that. */
@@ -2120,7 +2375,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return {
       no,
       traded: used || this.store.hasPast(no),
-      moving: this.store.moving(no),
+      moving: this.store.moving(no) || lands(this.store.landing(no), this.clock().getTime()),
       copy: copy && { ...toldOf(copy.body), past: this.pastTold(no, copy.body.address !== null) },
       before: copy?.before ?? null,
     };
@@ -2176,11 +2431,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async accountCopy(account: UserVenueAccount): Promise<AsOf<UserVenueAccountCopy>> {
-    return this.asOf(this.copying().view(this.of(account).owner));
+    return this.asOf(this.copying().view(this.mainOf(account).owner));
   }
 
   async readForCopy(account: UserVenueAccount, from: AccountCopyFrom): Promise<AsOf<UserVenueAccountCopy>> {
-    return this.asOf(this.copying().read(this.of(account).owner, from));
+    return this.asOf(this.copying().read(this.mainOf(account).owner, from));
   }
 
   async visitorReading(visitor: string, from: AccountCopyFrom | null): Promise<AsOf<AccountReading | null>> {
@@ -2193,7 +2448,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async accountBefore(account: UserVenueAccount, reading: string): Promise<AsOf<AccountBefore | null>> {
-    return this.asOf(this.copying().before(this.of(account).owner, reading));
+    return this.asOf(this.copying().before(this.mainOf(account).owner, reading));
   }
 
   async borrowedBooks(): Promise<AsOf<readonly BorrowedBook[]>> {
@@ -2201,20 +2456,24 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async copyAccount(account: UserVenueAccount, wanted: AccountCopyWanted): Promise<AsOf<UserVenueAccountCopy>> {
-    const { owner } = this.of(account);
+    const { owner } = this.mainOf(account);
     await this.withBooks(this.copying().marketsRead(owner));
-    return this.asOf(this.copying().copy(owner, wanted));
+    const coming = await this.comingTo(owner);
+    this.nothingBeside(this.mainOf(account).no);
+    return this.asOf(this.copying().copy(owner, wanted, coming));
   }
 
   async undoCopy(account: UserVenueAccount, undo: AccountCopyUndo): Promise<AsOf<UserVenueAccountCopy>> {
-    const { no, owner } = this.of(account);
+    const { no, owner } = this.mainOf(account);
     const before = this.store.copyOf<KeptCopy>(no)?.before ?? null;
     if (before !== null) await this.withBooks(marketsIn(this.store.aside(before)));
-    return this.asOf(this.copying().undo(owner, undo));
+    const coming = await this.comingTo(owner);
+    this.nothingBeside(this.mainOf(account).no);
+    return this.asOf(this.copying().undo(owner, undo, coming));
   }
 
   async forgetCopied(account: UserVenueAccount, forget: AccountCopyForget): Promise<AsOf<UserVenueAccountCopy>> {
-    return this.asOf(this.copying().forget(this.of(account).owner, forget));
+    return this.asOf(this.copying().forget(this.mainOf(account).owner, forget));
   }
 
   // A fresh start, and the accounts from before
@@ -2226,8 +2485,30 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       traded: state.used || this.store.hasPast(no),
       moving: this.store.moving(no),
       landing: this.store.landing(no),
+      openBeside: this.isLoaded(no) && this.openBeside(no),
       before: this.store.copyOf(no)?.before ?? null,
     };
+  }
+
+  /** Null: everything of theirs stands on the main account. */
+  private strategiesOf(main: AccountState): WithStrategies | null {
+    const seen = (state: AccountState): AccountsTogether => {
+      const worth = this.riskIn(state)?.equity ?? null;
+      return { worth, made: worth === null ? null : madeOf(state, worth), open: state.positions.size };
+    };
+    const beside = this.store
+      .subAccounts(main.no)
+      .map(({ no }) => seen(this.isLoaded(no) ? this.loaded(no) : this.store.aside(no)))
+      .filter(({ worth, made, open }) => worth !== ZERO || made !== ZERO || open > 0);
+    if (beside.length === 0) return null;
+    const plus = (a: Amount | null, b: Amount | null) => (a === null || b === null ? null : add(a, b));
+    const together = (all: readonly AccountsTogether[]): AccountsTogether =>
+      all.reduce((sum, one) => ({ worth: plus(sum.worth, one.worth), made: plus(sum.made, one.made), open: sum.open + one.open }), {
+        worth: ZERO,
+        made: ZERO,
+        open: 0,
+      });
+    return { accounts: beside.filter(({ worth }) => worth !== ZERO).length, ...together(beside), whole: together([seen(main), ...beside]) };
   }
 
   private runTold({ state, before }: RunSeen): PracticeRun {
@@ -2241,6 +2522,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       made: worth === null ? null : madeOf(state, worth),
       coins: [...state.coins].sort(([a], [b]) => a.localeCompare(b)).map(([coin, size]) => ({ coin, size })),
       open: state.positions.size,
+      strategies: this.strategiesOf(state),
     };
   }
 
@@ -2252,23 +2534,26 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async practiceRuns(account: UserVenueAccount): Promise<AsOf<UserVenuePracticeRuns>> {
-    return this.asOf(this.runs.view(this.of(account).owner));
+    return this.asOf(this.runs.view(this.mainOf(account).owner));
   }
 
   async startRun(account: UserVenueAccount, wanted: PracticeRunStart): Promise<AsOf<UserVenuePracticeRuns>> {
-    return this.asOf(this.runs.start(this.of(account).owner, wanted));
+    const { owner } = this.mainOf(account);
+    const coming = await this.comingTo(owner);
+    return this.asOf(this.runs.start(owner, wanted, coming));
   }
 
   async addToRun(account: UserVenueAccount, wanted: PracticeRunAdd): Promise<AsOf<UserVenuePracticeRuns>> {
-    return this.asOf(this.runs.add(this.of(account).owner, wanted));
+    return this.asOf(this.runs.add(this.mainOf(account).owner, wanted));
   }
 
   async bringRunBack(account: UserVenueAccount, wanted: PracticeRunBack): Promise<AsOf<UserVenuePracticeRuns>> {
-    const { owner } = this.of(account);
+    const { owner } = this.mainOf(account);
     const to = this.store.keptRuns(owner).find(({ no }) => String(no) === wanted.run);
     // A stop on it must be able to go off from the first moment on.
     if (to) await this.withBooks(marketsIn(this.store.aside(to.no)));
-    return this.asOf(this.runs.back(owner, wanted));
+    const coming = await this.comingTo(owner);
+    return this.asOf(this.runs.back(owner, wanted, coming));
   }
 
   // Isolated ten-minute twin-future replay
@@ -2359,22 +2644,35 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   // What practice money never does
 
-  /** No account here has a sub-account or a vault, so there are only those from before a copy. */
+  /** What went to and from an account beside it. There is no vault here, so of those there are only the ones from before a copy. */
   async ownMoves(account: UserVenueAccount, past = false): Promise<AsOf<readonly UserVenueOwnMove[]>> {
     const { no } = this.of(account);
-    return this.about({ no }, past ? this.store.pastMoves(no).flatMap((one) => (one.is === 'own' ? [one.row] : [])) : []);
+    const before = past ? this.store.pastMoves(no).flatMap((one) => (one.is === 'own' ? [one.row] : [])) : [];
+    return this.about({ no }, [...before, ...this.store.ownMoves(no)]);
   }
 
   async subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>> {
-    return this.about(this.of(account), []);
+    const main = this.mainOf(account);
+    return this.about(
+      main,
+      this.store.subAccounts(main.no).map(({ id, name }) => ({ subAccount: id, name })),
+    );
   }
 
   async subAccountOpening(account: UserVenueAccount): Promise<AsOf<UserVenueSubAccountOpening>> {
-    return this.about(this.of(account), { volumeRule: null });
+    return this.about(this.mainOf(account), { volumeRule: null });
   }
 
-  async transfer(account: UserVenueAccount, _nonce: string): Promise<AsOf<UserVenueTransfer | null>> {
-    return this.about(this.of(account), null);
+  async transfer(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueTransfer | null>> {
+    const main = this.mainOf(account);
+    // one that was signed again answers with the move that the first one made
+    const outcome = this.store.action(main.no, nonce)?.outcome;
+    const ref = outcome?.definite && outcome.accepted ? outcome.venueRef : nonce;
+    const move = this.store.ownMove(main.no, `${OWN_MOVE}${ref}`);
+    if (!move) return this.about(main, null);
+    const { asset, amount, place, movedAt } = move;
+    const direction = move.direction === 'out' ? 'into_sub_account' : 'out_of_sub_account';
+    return this.about(main, { nonce: ref ?? nonce, subAccount: place, direction, asset, amount, status: 'done', settledAt: movedAt });
   }
 
   async insuranceFund(): Promise<AsOf<MaybeKnown<UserVenueInsuranceFund>>> {

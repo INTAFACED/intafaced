@@ -24,12 +24,14 @@ import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/ac
 import type { ApiResult } from '../../shared/api';
 import type { Account, Event, Fill, Guard, Live, Order, Past, Known, Point, Position, Quote, Range, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
+import { settledOf } from './fill-result';
 import { quote } from './market';
 import { tradesInCents } from './money/cents';
 import { HOLE, holed, isDollar } from './money/past';
 import { liesApart } from './orders/aside';
 import { firedOf, orderFill } from './orders/guards';
 import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
+import { endedBy } from './orders/words';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Standing } from './orders/engine';
 import type { Risked } from './risk/margin';
@@ -548,8 +550,11 @@ export const leaveBps = (get: Get, market: string, resting = false): Scaled | nu
 export function orderOf(one: VenueOrder, at: number): Order {
   const market = one.type === 'market';
   const role = one.trigger && one.trigger.role in KINDS ? KINDS[one.trigger.role as keyof typeof KINDS] : null;
+  const id = orderId(one);
   return {
-    id: orderId(one),
+    id,
+    ...(one.venueOrderId && one.venueOrderId !== id ? { venueId: one.venueOrderId } : {}),
+    ...(one.origin === 'liquidation' ? { liquidation: one.venueClientOrderId === null ? 'venue' : 'client' } : {}),
     market: one.symbol,
     side: one.side,
     kind: one.trigger ? (role ?? 'stop') : market ? 'market' : 'limit',
@@ -604,31 +609,40 @@ const ENDED: Readonly<Record<VenueOrderStatus, Past['ended'] | null>> = {
   rejected: 'refused',
   expired: 'expired',
 };
+export function endedOrder(order: VenueOrder, at: number): Past[] {
+  const ended = isVenueOrderStatus(order.status) ? ENDED[order.status] : null;
+  if (!ended) return [];
+  const words = order.cancelReason ?? '';
+  const why = endedBy(words);
+  return [{ order: orderOf(order, at), ended, words, at, ...(why ? { why } : {}) }];
+}
 /** The last hundred orders that are over. The venue says when each was placed and not when it ended: `at` is the former. */
 export const past: Live<readonly Past[]> = live(whose, (get) =>
-  map(placed(get), (rows) =>
-    rows.flatMap(({ order, placedAt }): Past[] => {
-      const ended = isVenueOrderStatus(order.status) ? ENDED[order.status] : null;
-      const at = Date.parse(placedAt);
-      return ended ? [{ order: orderOf(order, at), ended, words: order.cancelReason ?? '', at }] : [];
-    }),
-  ),
+  map(placed(get), (rows) => rows.flatMap(({ order, placedAt }) => endedOrder(order, Date.parse(placedAt)))),
 );
 
 // ---------------------------------------------------------------- what happened
 
 const newestFirst = <T extends { at: number }>(rows: T[]): T[] => rows.sort((a, b) => b.at - a.at);
 
-const fillOf = perObject((one: VenueFill): Fill => ({
-  id: one.fillId,
-  market: one.symbol,
-  side: one.side,
-  size: one.amount,
-  price: one.price,
-  fee: feeOfFill(one),
-  profit: one.realisedPnl,
-  at: Date.parse(one.filledAt),
-}));
+const fillOf = perObject((one: VenueFill): Fill => {
+  const adjustment = one.settlementAdjustment;
+  const fee = feeOfFill(one);
+  const settled = one.origin === 'liquidation' || adjustment !== undefined ? settledOf(one) : null;
+  return {
+    id: one.fillId,
+    market: one.symbol,
+    side: one.side,
+    size: one.amount,
+    price: one.price,
+    fee,
+    profit: one.realisedPnl,
+    ...(one.origin === 'liquidation' ? { liquidation: true } : {}),
+    ...(adjustment === undefined ? {} : { settlementAdjustment: adjustment }),
+    ...(settled !== null && fee !== null ? { brings: str(sub(settled, dec(fee)!)) } : {}),
+    at: Date.parse(one.filledAt),
+  };
+});
 /** The list is read every two seconds and is nearly always the same one. A new fill makes only its own row. */
 export const fillsOf = perObject((rows: readonly VenueFill[]): readonly Fill[] => newestFirst(rows.map(fillOf)));
 
@@ -638,7 +652,7 @@ const WITHDRAWAL = { pending: 'on its way', failed: 'failed' } as const;
 const dollarAsset = (asset: string): boolean => isDollar(coinName(asset.trim().toUpperCase()));
 
 export function tradeEventOf(parts: readonly [VenueFill, ...VenueFill[]]): Event {
-  const made = parts.map((one) => dec(one.realisedPnl));
+  const made = parts.map(settledOf);
   const amount = made.every((one) => one !== null) ? sumOf(made) : null;
   // The exchange names no result for a part that only opens: its fee is all it did to the money. One that can't be read stays unknown.
   const did = parts.map((one, i) => (one.realisedPnl === null ? ZERO : made[i]!));
@@ -653,7 +667,7 @@ export function tradeEventOf(parts: readonly [VenueFill, ...VenueFill[]]): Event
     id: parts[0].fillId,
     at: Date.parse(parts.at(-1)!.filledAt),
     what: 'trade',
-    words: `${parts[0].symbol} ${parts[0].side === 'buy' ? 'bought' : 'sold'}`,
+    words: `${parts[0].symbol} ${parts[0].origin === 'liquidation' ? 'liquidated' : parts[0].side === 'buy' ? 'bought' : 'sold'}`,
     market: parts[0].symbol,
     amount: amount === null ? null : str(amount),
     ...(result !== null && fees !== null && parts[0].symbol.endsWith('-PERP') ? { effect: str(sub(result, fees)) } : {}),

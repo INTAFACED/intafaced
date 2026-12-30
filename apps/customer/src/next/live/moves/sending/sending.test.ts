@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { withDepositAccount } from '@intafaced/venue-contracts';
 import { add, dec, str, sub, ZERO } from '../../../../data/decimal';
+import { transferCalldata } from '../../../../features/protocol/wallet/transfer';
 import type { MoneyDraft } from '../../../plug/money';
 import { accountHeard } from '../../../../shared/account-stands';
 import { LOADING } from '../../store';
@@ -372,6 +374,63 @@ describe('one confirmation takes money out once', () => {
     stands('1', 2);
     expect(await words(tab, out('800'))).toBe('reviewed');
     expect(w.paid).toEqual([]);
+  });
+
+  // Catches: a deposit reviewed for one account and paid into the one that took its place in another tab or on another device since.
+  it('pays nothing in for an account that no longer stands there, or while nobody can say which one does', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    const stands = (account: string, seconds: number) =>
+      accountHeard(OWNER, { venueId: 'sim', account, asOf: new Date(Date.now() + seconds * 1_000).toISOString() });
+    stands('1', 10);
+    const before = await reviewed(tab, into());
+    // this tab only hears of it because it asks
+    w.state.onDeposits = () => stands('2', 11);
+    expect(await tab.send(before)).toMatchObject({
+      result: 'refused',
+      words: 'Another account stands here now. Look again. Nothing left.',
+    });
+    w.state.onDeposits = null;
+    const next = await reviewed(tab, into());
+    w.state.deposits = false;
+    await tab.send(next);
+    expect(w.kept().find((one) => one.id === next.id)).toMatchObject({
+      is: 'sign',
+      why: 'Still reading the exchange. Try again in a moment.',
+    });
+    expect([w.state.prompts, w.chain.sent.length]).toEqual([0, 0]);
+    w.state.deposits = true;
+    await tab.reply(next.id, { signature: 'yes' });
+    expect([w.state.prompts, w.chain.sent.length]).toEqual([1, 1]);
+  });
+
+  // Catches: a payment that doesn’t say which practice account it was confirmed for, or one to a real exchange or from another wallet that is changed.
+  it('says in a payment into practice which account it was confirmed for, and changes no other payment', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    const stands = (account: string, seconds: number) =>
+      accountHeard(OWNER, { venueId: 'sim', account, asOf: new Date(Date.now() + seconds * 1_000).toISOString() });
+    const plain = transferCalldata(`0x${'22'.repeat(20)}`, 20_000_000n);
+    const pays = async () => {
+      expect(await tab.send(await reviewed(tab, into('20')))).toMatchObject({ result: 'accepted' });
+      const { data } = w.chain.sent.at(-1)!;
+      w.credit(w.chain.sent.length - 1);
+      await tab.look();
+      vi.setSystemTime(Date.now() + 20 * MINUTE);
+      return data;
+    };
+    stands('12', 20);
+    // the wallet has it already when another account comes to stand there
+    w.state.onWallet = () => stands('13', 21);
+    w.state.names = true;
+    expect(await pays()).toBe(withDepositAccount(plain, '12'));
+    expect(w.kept()[0]).toMatchObject({ account: '12', is: 'left' });
+    w.state.onWallet = null;
+    // a wallet they brought, and an exchange that doesn't read it
+    w.state.ours = false;
+    expect(await pays()).toBe(plain);
+    [w.state.ours, w.state.names] = [true, false];
+    expect(await pays()).toBe(plain);
   });
 
   it('lets nothing out that was stopped, turned down, old, copied, or can’t be kept', async () => {

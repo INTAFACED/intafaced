@@ -164,6 +164,7 @@ test('a press shows that market, and the order stands still under the hand', asy
     lately: live({}),
     positions: live([]),
     watchlist: live([]) as never,
+    who: live({ as: 'visitor', name: null }) as never,
   });
   const show = vi.fn(),
     choose = vi.fn();

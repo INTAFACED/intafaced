@@ -5,6 +5,7 @@ import { gapOf } from '../base/command/gap.ts';
 import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
 import { borrowedNow } from '../base/borrowed.ts';
+import { placesNextDoor } from '../base/next-door.ts';
 import { FIRST as RECORDED, RECORDED_ALSO, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../base/recorded.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../base/replay-of.ts';
 import type { MarketId, Plug } from '../plug.ts';
@@ -93,7 +94,7 @@ export function createRoomCommand({
     ['activity', 'Activity', ['profit'], 'history trades orders journal results pnl loss what happened', { k: 'activity' }],
     ['markets', 'Markets', ['prices'], phone ? 'coins' : 'coins shares stocks', { k: 'markets' }],
     ['add', 'Add money', ['deposit'], 'receive fund', { k: 'add' }],
-    ['people', 'Send money', ['transfer'], 'pay', { k: 'people' }],
+    ['people', 'Send money', ['transfer', 'pay'], '', { k: 'people' }],
     ['withdraw', 'Withdraw to your wallet', ['cash out'], 'take', { k: 'shift', from: 'trading', to: 'wallet' }],
     ['trading', 'Trading account', [], 'margin free', { k: 'place', where: 'trading' }],
     ['wallet', 'Your wallet', ['wallet'], 'coins', { k: 'place', where: 'wallet' }],
@@ -141,7 +142,7 @@ export function createRoomCommand({
     owns: true,
     here,
     open: (m: MarketId) => to(coinOf(plug, m)),
-    places,
+    places: () => [...places, ...placesNextDoor(plug.nextDoor)],
     prepareStop: (line) => {
       const page = pageForLine(plug, line);
       if (page) to(page);

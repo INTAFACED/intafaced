@@ -28,6 +28,8 @@ import { refusedWords } from '../../venue/door-refusal.js';
 import type { UserVenueDoor } from '../../venue/user-venue-door.js';
 import { AccountFreezeUnavailable, StrategySourceUnavailable, type AccountFreezeRead, type StrategySource } from './ports.js';
 import type { HaltView, StrategyHaltRead } from './halts.js';
+import type { Held, RunHands, SignalRuns } from './signal-runs.js';
+import { signalStartOf, type SignalStart } from './signal-start.js';
 import {
   liveApproveKey,
   liveFundKey,
@@ -48,6 +50,9 @@ import { venueBoundPrice } from '../../venue/venue-price.js';
 
 export type LiveRunCode =
   | 'quant.live_disabled'
+  | 'quant.signal_runs_off'
+  | 'quant.signal_account_in_use'
+  | 'quant.signal_order_bound'
   | 'quant.not_eligible'
   | 'quant.heartbeat_interval_unset'
   | 'quant.restart_attempts_unset'
@@ -77,7 +82,12 @@ export type LiveRunCode =
   | 'quant.strategy_halted'
   | 'quant.halt_unavailable'
   | 'quant.live_test_only'
-  | 'quant.live_fund_refused';
+  | 'quant.live_fund_refused'
+  | 'quant.test_without_real_costs'
+  | 'quant.test_not_named'
+  | 'quant.test_differs'
+  | 'quant.test_unfinished'
+  | 'quant.test_unread';
 
 export class LiveRunError extends Error {
   constructor(
@@ -121,6 +131,8 @@ export interface LiveRunsDeps {
   readonly freeze: AccountFreezeRead | null;
   readonly liveTier: ((userId: string) => Promise<Principal['tier']>) | null;
   readonly halts?: StrategyHaltRead | null;
+  /** Runs that trade on signals. Null: `TRADE_STRATEGY_RUNS` is off, and none starts or trades. */
+  readonly signals?: SignalRuns | null;
   readonly now: () => Date;
 }
 
@@ -156,6 +168,20 @@ export interface LiveRunView {
   readonly funding?: LiveRunFunding | null;
   readonly test: boolean;
   readonly halt?: { readonly reason: string; readonly scope: 'one' | 'all'; readonly haltedAt: string } | null;
+}
+
+export interface RunNow {
+  readonly runId: string;
+  readonly name: string;
+  readonly state: LiveRunState;
+  /** It may still open something. */
+  readonly trades: boolean;
+  /** False: what was asked for could not be written down for it. Asked again, it is tried again. */
+  readonly isCertain: boolean;
+  /** What it holds is being closed, and that goes on until nothing is left. */
+  readonly isClosing: boolean;
+  /** Null: could not be read, which doesn't mean that nothing is open. */
+  readonly open: readonly Held[] | null;
 }
 
 export interface LiveRunFunding {
@@ -366,6 +392,7 @@ export class LiveRuns {
         422,
       );
     }
+    const signal = req.signal === undefined ? null : this.signalStart(req);
     const runId = uuid(req.runId, 'runId');
     const strategyId =
       typeof req.strategyId === 'string' && req.strategyId.trim()
@@ -392,8 +419,9 @@ export class LiveRuns {
       fail('quant.state_policy_unset', 'whether a restart keeps or drops the strategy state is not set', 422, { field: 'statePolicy' });
     }
     const statePolicy = req.statePolicy;
-    const cap = amountOf(req.cap, 'cap', 'quant.live_cap_unset');
-    const liveControl = req.liveControl === true;
+    const cap = signal ? signal.limits.maxOpen : amountOf(req.cap, 'cap', 'quant.live_cap_unset');
+    // An order by hand would pass by the limits of a run that trades on signals.
+    const liveControl = signal === null && req.liveControl === true;
     const owner = address(req.owner, 'owner');
     const subAccount = address(req.subAccount, 'subAccount');
     const fund =
@@ -420,38 +448,16 @@ export class LiveRuns {
         existing.restartAttempts !== restartAttempts ||
         existing.statePolicy !== statePolicy ||
         existing.liveControl !== liveControl ||
+        (signal === null) !== existing.plan.length > 0 ||
         storedAmount !== fund
       ) {
         fail('quant.live_run_reused', `run ${runId} was started with other terms; a new run needs a new id`, 409);
       }
+      if (signal) await this.beginSignals(existing, signal);
       return this.advance(principal, existing);
     }
 
-    if (!this.deps.strategies) fail('quant.live_plan_unavailable', 'the strategy service is not connected on this deployment', 503);
-    let version;
-    try {
-      version = await this.deps.strategies.version(forwarded, strategyId, strategyVersion);
-    } catch (error) {
-      if (error instanceof StrategySourceUnavailable)
-        fail('quant.live_plan_unavailable', `the strategy could not be read just now (${error.message}); nothing was stored`, 503);
-      throw error;
-    }
-    if (!version) fail('quant.studio_not_found', 'no saved strategy with that id and version on this account', 404);
-    if (version.approvalRequired) {
-      fail(
-        'quant.approval_required',
-        `version ${strategyVersion} needs a different member's approval before it can go live; nothing was stored`,
-        409,
-        { strategyVersion },
-      );
-    }
-    if (version.signalRules || version.blocks.length === 0) {
-      fail(
-        'quant.live_plan_unsupported',
-        'only a strategy of order blocks can run live in this build; this version trades by signal rules',
-        422,
-      );
-    }
+    const version = signal ? { name: signal.name, blocks: [] } : await this.orderBlocks(forwarded, { strategyId, strategyVersion });
     const plan: LiveRunPlanBlock[] = version.blocks.map((b) => ({ side: b.side, symbol: b.symbol, qty: parseAmount(b.qty) }));
 
     const venue = await this.venue();
@@ -460,6 +466,8 @@ export class LiveRuns {
     if (!listed.some((s) => s.subAccount.toLowerCase() === subAccount)) {
       fail('quant.live_sub_account_unknown', `the venue lists no sub-account ${subAccount} under ${owner}`, 422);
     }
+    if (signal && (await venue.positions({ venueId: venue.venue.id, owner, subAccount })).value.some((p) => compare(p.size, ZERO) > 0))
+      fail('quant.signal_account_in_use', 'something is still open on this account; nothing was started', 409);
     if (fund !== null && !storedFund) {
       await this.deps.door.prepare(
         principal,
@@ -510,12 +518,74 @@ export class LiveRuns {
       stoppedAt: null,
       stopSeq: null,
     });
+    if (signal) await this.beginSignals(stored, signal);
     await this.log(
       stored,
       'deployed',
       `Deployed version ${strategyVersion}: restart attempts ${restartAttempts}, strategy state ${statePolicy === 'keep' ? 'kept' : 'dropped'} on a restart, manual control ${liveControl ? 'granted' : 'not granted'}${fund === null ? '' : `, ${formatAmount(fund)} ${v.asset} to move into the sub-account`}.`,
     );
     return this.advance(principal, stored);
+  }
+
+  /** A saved strategy that is a list of orders. */
+  private async orderBlocks(
+    forwarded: Record<string, string>,
+    { strategyId, strategyVersion }: { readonly strategyId: string; readonly strategyVersion: number },
+  ) {
+    if (!this.deps.strategies) fail('quant.live_plan_unavailable', 'the strategy service is not connected on this deployment', 503);
+    let version;
+    try {
+      version = await this.deps.strategies.version(forwarded, strategyId, strategyVersion);
+    } catch (error) {
+      if (error instanceof StrategySourceUnavailable)
+        fail('quant.live_plan_unavailable', `the strategy could not be read just now (${error.message}); nothing was stored`, 503);
+      throw error;
+    }
+    if (!version) fail('quant.studio_not_found', 'no saved strategy with that id and version on this account', 404);
+    if (version.approvalRequired) {
+      fail(
+        'quant.approval_required',
+        `version ${strategyVersion} needs a different member's approval before it can go live; nothing was stored`,
+        409,
+        { strategyVersion },
+      );
+    }
+    if (version.signalRules || version.blocks.length === 0) {
+      fail(
+        'quant.live_plan_unsupported',
+        'only a strategy of order blocks can run live in this build; this version trades by signal rules',
+        422,
+      );
+    }
+    return version;
+  }
+
+  private signalStart(req: Record<string, unknown>): SignalStart {
+    if (!this.deps.signals)
+      fail('quant.signal_runs_off', 'strategies that trade by themselves are switched off here; nothing was stored', 409);
+    const read = signalStartOf(req.signal);
+    if ('problem' in read) fail('quant.live_request_invalid', read.problem, 400, { field: read.field });
+    const most = this.deps.signals.largestOrder;
+    if (most === null) fail('quant.signal_order_bound', 'the owner has published no largest order for a strategy, so none starts', 422);
+    if (compare(read.limits.maxOrder, most) > 0)
+      fail('quant.signal_order_bound', `the largest order a strategy may send here is ${formatAmount(most)}`, 422, {
+        field: 'signal.limits.maxOrder',
+      });
+    return read;
+  }
+
+  /** Its terms and limits, and the account that is its own. Asked for again it changes nothing. */
+  private async beginSignals(r: LiveRunRecord, { terms, limits }: SignalStart): Promise<void> {
+    if (!this.deps.signals) return;
+    const begun = await this.deps.signals.store.begin(
+      { ...terms, userId: r.userId, runId: r.runId, createdAt: r.createdAt },
+      limits,
+      this.sub(r),
+    );
+    if (begun === 'stored') return;
+    if (begun === 'different') fail('quant.live_run_reused', `run ${r.runId} was started with other terms; a new run needs a new id`, 409);
+    await this.deps.store.move(r.userId, r.runId, ['signing'], { state: 'abandoned' });
+    fail('quant.signal_account_in_use', 'another strategy still trades on this account; nothing was started', 409);
   }
 
   private async advance(principal: Principal, start: LiveRunRecord): Promise<LiveRunView> {
@@ -545,17 +615,32 @@ export class LiveRuns {
       } else {
         const approveKey = liveApproveKey(r.strategyId, r.runId);
         const stored = await this.deps.door.stored(principal, approveKey);
+        const isSignals = Boolean(await this.deps.signals?.store.terms(r));
+        const said = stored?.lastOutcome;
+        // The same permission can't be asked for twice, so a run whose permission was refused would wait for ever.
+        if (isSignals && said?.definite && !said.accepted) {
+          const ended = await this.deps.store.move(r.userId, r.runId, ['signing'], { state: 'abandoned' });
+          if (ended.moved)
+            await this.log(
+              ended.run,
+              'permission_refused',
+              `The exchange did not take your permission: ${said.refusal.detail}. This run is over and sent nothing. Start it again.`,
+            );
+          return { ...this.view(ended.run, null, await this.isTest()), funding: funded.funding };
+        }
         const validUntil =
           stored?.prepared.intent.kind === 'approve_agent' && stored.prepared.intent.validUntil !== null
             ? stored.prepared.intent.validUntil
             : agentValidUntil(r.createdAt, venue.venue.agentValidityMaxMs);
+        // One name for every strategy on an account: the permission of the next one takes the place of the last one's, so they never add up.
+        const agentName = isSignals ? 'strategy' : `algo-${r.runId.slice(0, 8)}`;
         const answer = await this.deps.door.prepare(
           principal,
           {
             owner: r.owner,
             subAccount: r.subAccount,
             signer: { role: 'owner', address: r.owner },
-            intent: { kind: 'approve_agent', agentAddress: r.agentAddress, agentName: `algo-${r.runId.slice(0, 8)}`, validUntil },
+            intent: { kind: 'approve_agent', agentAddress: r.agentAddress, agentName, validUntil },
             actionKey: approveKey,
           },
           { liveRun: true },
@@ -711,32 +796,36 @@ export class LiveRuns {
   private signerFor(r: LiveRunRecord, venue: UserVenue) {
     let s = this.signers.get(r.agentAddress);
     if (!s) {
-      const key = agentKeyFor(this.seed(), r.userId, `quant-live:${r.runId}`);
-      if (key.address.toLowerCase() !== r.agentAddress) throw new Error(`the key of run ${r.runId} does not derive to its address`);
-      const marks = new Map<string, Amount | null>();
-      const look: AgentCapMarks = (asset) => {
-        const m = marks.get(asset);
-        return m === undefined || m === null ? { known: false } : { known: true, value: m };
-      };
-      s = {
-        signer: new CappedAgentSigner({
-          sign: async (prepared: PreparedVenueAction): Promise<VenueSignature> => ({
-            digest: prepared.digest,
-            signature: await key.signTypedData(prepared.typedData as TypedDataDefinition),
-            signedBy: key.address.toLowerCase(),
-          }),
-          venue,
-          marks: look,
-          priceMarks: look,
-          bounds: this.deps.values.bounds,
-          pending: (account) => this.deps.door.pendingAgentActions(r.userId, account),
-          now: this.deps.now,
-        }),
-        marks,
-      };
+      s = this.signerWithin(r, venue, this.deps.values.bounds);
       this.signers.set(r.agentAddress, s);
     }
     return s;
+  }
+
+  private signerWithin(r: LiveRunRecord, venue: UserVenue, bounds: AgentDrainBounds) {
+    const key = agentKeyFor(this.seed(), r.userId, `quant-live:${r.runId}`);
+    if (key.address.toLowerCase() !== r.agentAddress) throw new Error(`the key of run ${r.runId} does not derive to its address`);
+    const marks = new Map<string, Amount | null>();
+    const look: AgentCapMarks = (asset) => {
+      const m = marks.get(asset);
+      return m === undefined || m === null ? { known: false } : { known: true, value: m };
+    };
+    return {
+      signer: new CappedAgentSigner({
+        sign: async (prepared: PreparedVenueAction): Promise<VenueSignature> => ({
+          digest: prepared.digest,
+          signature: await key.signTypedData(prepared.typedData as TypedDataDefinition),
+          signedBy: key.address.toLowerCase(),
+        }),
+        venue,
+        marks: look,
+        priceMarks: look,
+        bounds,
+        pending: (account) => this.deps.door.pendingAgentActions(r.userId, account),
+        now: this.deps.now,
+      }),
+      marks,
+    };
   }
 
   private cap(r: LiveRunRecord): AgentCap {
@@ -1011,6 +1100,10 @@ export class LiveRuns {
     return this.locked(r0, async () => {
       const r = (await this.deps.store.find(r0.userId, r0.runId))!;
       if (!STOPPABLE.includes(r.state)) return this.view(r, null, await this.isTest());
+      if (await this.deps.signals?.store.terms(r)) {
+        await this.deps.signals?.stop(r, 'user_stop', req.positions !== 'keep');
+        return this.view(await this.run(r.userId, r.runId), null, await this.isTest());
+      }
       try {
         const n = await this.cancelOpen(principal, r, liveStopKey(r.runId, seq));
         this.workers.delete(this.id(r));
@@ -1035,6 +1128,67 @@ export class LiveRuns {
     });
   }
 
+  /** Every run of this person as it stands. `closes`: stop them all first, and close what they hold. Null: change nothing. */
+  async all(principal: Principal, stops: { readonly closes: boolean } | null, only?: string): Promise<readonly RunNow[]> {
+    const runs = await this.deps.store.listForUser(principal.userId);
+    // One that is over is looked at for what may still stand on its account, and there the newest speaks for all before it.
+    const seen = new Set<string>();
+    const matters = runs.filter((r) => {
+      if (r.state === 'flat' || r.state === 'abandoned' || r.state === 'ended') return false;
+      const isFirst = !seen.has(r.subAccount);
+      seen.add(r.subAccount);
+      return r.state !== 'stopped' || isFirst;
+    });
+    const asked = matters.filter((r) => only === undefined || r.runId === only);
+    return Promise.all(asked.map((r) => this.oneOfAll(principal, r, stops)));
+  }
+
+  private async oneOfAll(principal: Principal, r: LiveRunRecord, stops: { readonly closes: boolean } | null): Promise<RunNow> {
+    const { signals, store } = this.deps;
+    const { userId, runId } = r;
+    let isCertain = true;
+    let now = r;
+    const isSignals = signals !== null && signals !== undefined && (await signals.store.terms(r)) !== null;
+    try {
+      if (stops && r.state === 'signing')
+        await store.move(userId, runId, ['signing'], {
+          state: 'ended',
+          endReason: 'user_stop',
+          permission: 'revoked',
+          stoppedAt: this.deps.now(),
+        });
+      now = await this.run(userId, runId);
+      if (stops && STOPPABLE.includes(now.state)) {
+        // This writes one line and waits for nobody. A run that is sending right now looks at that line before anything leaves.
+        if (isSignals) await signals.stop(now, 'user_stop', stops.closes);
+        else await this.stop(principal, runId, { seq: 1 });
+        now = await this.run(userId, runId);
+      }
+    } catch (error) {
+      isCertain = false;
+      this.unsaid(runId, error);
+    }
+    let open: RunNow['open'] = null;
+    let isClosing = false;
+    try {
+      open = signals ? await signals.holds(now) : null;
+      if (isSignals && now.state === 'stopped') {
+        if (stops?.closes && open && open.length > 0) await signals.store.wantFlat(now, true);
+        isClosing = (await signals.store.terms(now))?.wantsFlat === true;
+      }
+    } catch (error) {
+      open = null;
+      this.unsaid(runId, error);
+    }
+    const isOver = !STOPPABLE.includes(now.state) && now.state !== 'signing';
+    return { runId, name: r.strategyName, state: now.state, trades: !isOver, isCertain, isClosing, open };
+  }
+
+  private unsaid(runId: string, error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.quant_live.stop_all', runId, message })}\n`);
+  }
+
   async liquidate(
     principal: Principal,
     runIdRaw: unknown,
@@ -1053,6 +1207,13 @@ export class LiveRuns {
       if (r.state === 'signing' || r.state === 'abandoned')
         fail('quant.run_not_running', `run ${r.runId} never ran, so there is nothing to liquidate`, 409);
       const venue = await this.venue();
+      const { signals } = this.deps;
+      if (await signals?.store.terms(r)) {
+        // The ticks close it and go on until it is flat, so a second press sends nothing of its own.
+        if (!(await signals?.stop(r, 'liquidated', true))) await signals?.store.wantFlat(r, true);
+        r = await this.run(r.userId, r.runId);
+        return { run: this.view(r, null, isTestVenue(venue.venue)), orders: await this.deps.store.orders(r.userId, r.runId) };
+      }
       if (STOPPABLE.includes(r.state)) {
         try {
           const n = await this.cancelOpen(principal, r, liveStopKey(r.runId, seq));
@@ -1174,22 +1335,29 @@ export class LiveRuns {
                 'Your verification level could not be read, so the run places no order and restarts nothing until it can.',
               );
             const refusal = eligibility(tier, run.region);
-            if (refusal) return this.held(run, 'not_eligible', `${refusal}: the run places no order and restarts nothing while it stands.`);
+            if (refusal)
+              return this.heldFromOpening(run, tier, {
+                kind: 'not_eligible',
+                message: `${refusal}: the run places no order and restarts nothing while it stands.`,
+              });
             let halt: HaltView | null;
             try {
               halt = this.deps.halts ? await this.deps.halts.haltOf(run.userId, run.strategyId) : null;
             } catch {
-              return this.held(run, 'halt_unread', 'The risk desk’s halts could not be read, so the run places no order until they can.');
+              return this.heldFromOpening(run, tier, {
+                kind: 'halt_unread',
+                message: 'The risk desk’s halts could not be read, so the run places no order until they can.',
+              });
             }
             if (halt)
-              return this.held(
-                run,
-                'halted',
-                `Halted by INTAFACED's risk desk (${halt.reason}): the run places no new order. Liquidate, a reduce-only exit, still passes.`,
-              );
+              return this.heldFromOpening(run, tier, {
+                kind: 'halted',
+                message: `Halted by INTAFACED's risk desk (${halt.reason}): the run places no new order. Liquidate, a reduce-only exit, still passes.`,
+              });
             if (this.heldFor.get(this.id(run)) === 'halted')
               await this.log(run, 'halt_lifted', 'The risk desk restored this strategy: the run trades again.');
             this.heldFor.delete(this.id(run));
+            if (await this.isSignals(run)) return this.deps.signals?.step(run, await this.hands(run, tier, true));
             if (this.workers.has(this.id(run)) && run.state === 'running') return this.step(run, tier);
             return this.recover(run, tier);
           });
@@ -1199,8 +1367,70 @@ export class LiveRuns {
           );
         }
       }
+      await this.finishStopped();
     } finally {
       this.ticking = false;
+    }
+  }
+
+  private readonly signalRuns = new Map<string, boolean>();
+
+  /** What a run is never changes, so it is read once. Off: `TRADE_STRATEGY_RUNS` was taken away while some still ran, and they open nothing. */
+  private async isSignals(r: LiveRunRecord): Promise<boolean> {
+    const { signals } = this.deps;
+    if (!signals) return r.plan.length === 0;
+    const id = this.id(r);
+    const known = this.signalRuns.get(id) ?? (await signals.store.terms(r)) !== null;
+    this.signalRuns.set(id, known);
+    return known;
+  }
+
+  /** It may open nothing. A run that trades on signals still closes at its limits, which only makes it hold less. */
+  private async heldFromOpening(
+    r: LiveRunRecord,
+    tier: Principal['tier'],
+    { kind, message }: { kind: string; message: string },
+  ): Promise<void> {
+    await this.held(r, kind, message);
+    if (this.deps.signals && (await this.isSignals(r))) await this.deps.signals.step(r, await this.hands(r, tier, false));
+  }
+
+  private async hands(r: LiveRunRecord, tier: Principal['tier'], mayOpen: boolean): Promise<RunHands> {
+    const venue = await this.venue();
+    return {
+      principal: ownerPrincipal(r.userId, tier),
+      mayOpen,
+      sign: async (prepared) => {
+        const { intent } = prepared;
+        const order = intent.kind === 'place_orders' ? intent.orders[0] : intent.kind === 'place_order' ? intent : undefined;
+        if (!order) throw new Error(`a run signs its orders and nothing else, and this is ${intent.kind}`);
+        // What closes a position is as large as the position, also when that grew past the largest order.
+        const most = order.reduceOnly ? mul(order.amount, order.price, 'ceil') : (this.deps.signals?.largestOrder ?? null);
+        const { worstPriceBps } = this.deps.values.bounds;
+        const { signer, marks } = this.signerWithin(r, venue, { worstPriceBps, maxOrderNotional: most, markets: [order.symbol] });
+        const market = (await venue.markets(null)).value.find((m) => m.symbol === order.symbol);
+        if (market) marks.set(market.baseAsset, await this.mid(venue, market.symbol));
+        const open = (await this.deps.signals?.store.limits(r, this.deps.now()))?.limits.maxOpen ?? r.cap;
+        return (await signer.sign(prepared, { ...this.cap(r), cap: open })).signature;
+      },
+    };
+  }
+
+  /** What was stopped goes on until nothing of it is open. A halt or a lost level holds back no close, a freeze does: then its stop stands. */
+  private async finishStopped(): Promise<void> {
+    const { signals, freeze, liveTier } = this.deps;
+    if (!signals) return;
+    for (const key of await signals.store.unfinished()) {
+      await this.locked(key, async () => {
+        const run = await this.deps.store.find(key.userId, key.runId);
+        if (!run || run.state !== 'stopped' || !freeze || !liveTier) return;
+        if (await freeze.frozen(run.userId)) return;
+        await signals.step(run, await this.hands(run, await liveTier(run.userId), false));
+      }).catch((error: unknown) => {
+        process.stderr.write(
+          `${JSON.stringify({ level: 'warn', msg: 'trade.quant_live.finish_failed', runId: key.runId, message: error instanceof Error ? error.message : String(error) })}\n`,
+        );
+      });
     }
   }
 

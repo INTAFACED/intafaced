@@ -420,6 +420,11 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
   assert.equal(beta.PROTOCOL_EMBEDDED_WALLET_TEST_URL, 'http://127.0.0.1:14561', 'the TEST provider keeps serving its wallets');
   assert.equal(beta.PROTOCOL_PAID_SIGNATURES_PER_MONTH, '400');
   assert.equal(beta.PROTOCOL_WALLET_NODE_URLS, undefined, 'no node without the live test network');
+  assert.equal(
+    stackSettings(betaPaths('/home/x')).LOCAL_STACK_PROTECTED_ACCOUNT,
+    undefined,
+    'nobody switched the protected account on for the beta',
+  );
   const onChain = protocolEnv({ LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' }, () => ({ rpcUrl: 'http://127.0.0.1:8545' }));
   assert.deepEqual(
     JSON.parse(onChain.PROTOCOL_WALLET_NODE_URLS),

@@ -1,0 +1,574 @@
+import type { z } from 'zod';
+import type { Principal } from '@intafaced/auth';
+import { add, compare, div, formatAmount, isNegative, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import type {
+  strategyRunLimitsSchema,
+  strategyRunResultSchema,
+  strategyRunSchema,
+  strategyRunSignedSchema,
+  strategyRunsNowSchema,
+  strategyRunStartedSchema,
+  STRATEGY_RUNS_BRING_BACK,
+  STRATEGY_RUNS_START,
+} from '@intafaced/contracts/trade-strategy-runs-procedures';
+import {
+  hasSubAccountReads,
+  isTestVenue,
+  subAccountTransferAssetOf,
+  VenueRefusalError,
+  type PreparedVenueAction,
+  type UserVenue,
+  type UserVenueAccount,
+  type VenueIntent,
+  type VenueSignature,
+} from '@intafaced/venue-contracts';
+import { OWN_MOVE_PREFIX, type UserVenueDoor } from '../../venue/user-venue-door.js';
+import type { EverythingNow, EverythingOff } from './everything-off.js';
+import type { LabTests, NotNamed, TestStands } from './lab-tests.js';
+import { LiveRunError, type LiveRunCode, type LiveRuns } from './live-runs.js';
+import { tradesOf } from './run-result.js';
+import type { RunLimits } from './run-limits.js';
+import { runLimitsSchema } from './signal-start.js';
+import { ENDED_BECAUSE, type Held, type SignalRuns } from './signal-runs.js';
+import { liveFundKey, type LiveRunRecord, type LiveRunStore } from './store.js';
+
+type StartInput = z.output<(typeof STRATEGY_RUNS_START)['input']>;
+type Signed = z.output<typeof strategyRunSignedSchema>;
+type Started = z.input<typeof strategyRunStartedSchema>;
+type RunOut = z.input<typeof strategyRunSchema>;
+type ToSign = NonNullable<Started['sign']>;
+
+/** What a run is stored under where a strategy has no number of its own. */
+const STRATEGY = 'signals';
+const OPEN_ACCOUNT = 'own:sub-account:run:';
+const AGREE_FEE = 'run-fee:';
+const BRING_BACK = `${OWN_MOVE_PREFIX}back:`;
+/** The exchange moves whole millionths of a dollar. */
+const [MILLION, ONE] = [parseAmount('1000000'), parseAmount('1')];
+const LAST_SIGNALS = 20;
+const LAST_WORDS = 50;
+const HUNDRED = parseAmount('100');
+
+const movable = (value: Amount): Amount => {
+  const whole = mul(value, MILLION);
+  return div(whole - (whole % ONE), MILLION, 'floor');
+};
+
+export interface StrategyDoorDeps {
+  readonly door: UserVenueDoor;
+  readonly live: LiveRuns;
+  readonly runs: LiveRunStore;
+  readonly everything: EverythingOff;
+  /** Null: strategies are switched off here. None starts, and everything can still be stopped. */
+  readonly signals: SignalRuns | null;
+  /** Null: there is no lab here, so no run takes a test over. */
+  readonly lab: LabTests | null;
+  /** Whom our fee goes to. Null: there is none. */
+  readonly builder: string | null;
+  readonly asset: string | null;
+  readonly now: () => Date;
+}
+
+function refuse(code: LiveRunCode, message: string, status: number): never {
+  throw new LiveRunError(code, message, status);
+}
+const TEST_SAYS: Readonly<Record<Exclude<TestStands['is'], 'may_run'>, readonly [LiveRunCode, string, number]>> = {
+  not_theirs: ['quant.live_request_invalid', 'that test is not one of yours', 400],
+  unfinished: ['quant.test_unfinished', 'that test has no result yet. Nothing was started', 409],
+  without_real_costs: [
+    'quant.test_without_real_costs',
+    'that test left out a cost that every real trade pays, so its result says nothing about a run. Test it with real costs first. Nothing was started',
+    409,
+  ],
+  unread: ['quant.test_unread', 'the lab did not answer, so that test can’t be looked at. Nothing was started. Try again in a moment', 503],
+};
+
+const NOT_SAID: Readonly<Record<NotNamed, string>> = { interval: 'how long a candle is', size: 'what one trade is worth' };
+
+const limitsOut = (limits: RunLimits): z.input<typeof strategyRunLimitsSchema> => ({
+  maxOrder: formatAmount(limits.maxOrder),
+  maxOpen: formatAmount(limits.maxOpen),
+  maxLeverage: formatAmount(limits.maxLeverage),
+  dailyLoss: formatAmount(limits.dailyLoss),
+  totalLoss: formatAmount(limits.totalLoss),
+  ordersPerMinute: limits.ordersPerMinute,
+  markets: [...limits.markets],
+});
+const heldOut = (open: readonly Held[] | null) =>
+  open &&
+  open.map(({ symbol, side, size, stop }) => ({
+    symbol,
+    side,
+    size: formatAmount(size),
+    stop: stop && { at: formatAmount(stop.at), loss: formatAmount(stop.loss) },
+  }));
+
+/** The typed data exactly as the wallet has to sign it. */
+const toSign = (step: ToSign['step'], actionKey: string, { digest, typedData }: PreparedVenueAction): ToSign => ({
+  step,
+  actionKey,
+  digest,
+  typedData: JSON.parse(JSON.stringify(typedData, (_name, value: unknown) => (typeof value === 'bigint' ? value.toString() : value))),
+});
+
+/** What the app and the lab ask about strategies that trade by themselves. */
+export class StrategyDoor {
+  constructor(private readonly deps: StrategyDoorDeps) {}
+
+  /**
+   * One step nearer to a run that trades, and the next thing to sign. The run is named by the one who asks, so the same call again finds what the
+   * first one did: the account it opened, the money it moved, the run it started.
+   */
+  async start(
+    principal: Principal,
+    { signed, ...input }: StartInput,
+    { region, forwarded }: { readonly region: string; readonly forwarded: Readonly<Record<string, string>> },
+  ): Promise<Started> {
+    const { signals } = this.deps;
+    if (!signals || !this.deps.asset)
+      return refuse('quant.signal_runs_off', 'strategies that trade by themselves are switched off here; nothing was stored', 409);
+    const runId = input.runId.toLowerCase();
+    let run = await this.deps.runs.find(principal.userId, runId);
+    if (!run) await this.mayTakeOver(input, forwarded);
+    if (signed) {
+      await this.sign(principal, runId, signed);
+      run = await this.deps.runs.find(principal.userId, runId);
+    }
+    const owner = input.owner.toLowerCase();
+    const venue = await this.deps.door.venue();
+    const main: UserVenueAccount = { venueId: venue.venue.id, owner, subAccount: null };
+    const place = run
+      ? { subAccount: run.subAccount }
+      : await this.accountFor(principal, { venue, main, runId, money: parseAmount(input.money) });
+    if ('sign' in place) return { run: null, sign: place.sign };
+    const { subAccount } = place;
+    const { asked, view } = await this.begin(principal, { ...input, runId, owner, subAccount }, { region, venue });
+    const waits = view.next && !view.next.signed ? view.next : null;
+    if (waits) {
+      const fee = await this.feeToAgree(principal, { venue, account: { ...main, subAccount }, runId, symbol: input.symbol });
+      if (fee) return { run: await this.get(principal, runId), sign: fee };
+    }
+    // One that was signed and has no answer yet goes out once more as it is. It can only count once.
+    if (view.next?.signed) await this.again(principal, view.next.actionKey);
+    const after = view.next?.signed ? (await this.begin(principal, asked, { region, venue })).view : view;
+    const next = after.next && !after.next.signed ? after.next : null;
+    return {
+      run: await this.get(principal, runId),
+      sign: next && toSign(next.actionKey.startsWith('algo:fund:') ? 'move_money' : 'let_it_trade', next.actionKey, next.prepared),
+    };
+  }
+
+  private async mayTakeOver(
+    { testId, source, named, symbol, intervalMs, stopPercent }: Omit<StartInput, 'signed'>,
+    forwarded: Readonly<Record<string, string>>,
+  ) {
+    if (testId === null) {
+      if (source === 'strategy') refuse('quant.live_request_invalid', 'a strategy of ours starts from a finished test of it', 400);
+      return;
+    }
+    const stands: TestStands = this.deps.lab ? await this.deps.lab(testId, forwarded) : { is: 'unread' };
+    if (stands.is !== 'may_run') {
+      const [code, message, status] = TEST_SAYS[stands.is];
+      return refuse(code, message, status);
+    }
+    const { tested } = stands;
+    const open = tested.notNamed.filter((one) => !named.includes(one));
+    if (open.length > 0)
+      refuse(
+        'quant.test_not_named',
+        `you never said ${open.map((one) => NOT_SAID[one]).join(' or ')}; the test filled it in. Choose it yourself first. Nothing was started`,
+        409,
+      );
+    if (
+      symbol !== `${tested.coin}-PERP` ||
+      intervalMs !== tested.intervalMs ||
+      compare(parseAmount(stopPercent), parseAmount(tested.stopPercent)) !== 0
+    )
+      refuse(
+        'quant.test_differs',
+        `that test was made on ${tested.coin}, on candles of ${tested.intervalMs / 60_000} minutes, with a stop at ${tested.stopPercent}%. Test what you want to run first. Nothing was started`,
+        409,
+      );
+  }
+
+  private async sign(principal: Principal, runId: string, { actionKey, signature }: Signed): Promise<void> {
+    const sent: VenueSignature = { ...signature, signedBy: signature.signedBy.toLowerCase() };
+    if (actionKey === `${OPEN_ACCOUNT}${runId}` || actionKey === `${AGREE_FEE}${runId}`) {
+      const { outcome } = await this.deps.door.submit(principal, actionKey, sent);
+      if (outcome.definite && !outcome.accepted) throw new VenueRefusalError(outcome.refusal);
+      return;
+    }
+    // Sent again after the run began, or after it ended: that signature did its work, or has none left to do.
+    if ((await this.deps.runs.find(principal.userId, runId))?.state !== 'signing') return;
+    const after = await this.deps.live.submit(principal, runId, actionKey, sent);
+    if (after.state === 'abandoned')
+      refuse(
+        'quant.run_not_signing',
+        'the exchange did not take that signature, so this run is over and sent nothing. Start it again',
+        409,
+      );
+  }
+
+  private async again(principal: Principal, actionKey: string): Promise<void> {
+    const stored = await this.deps.door.stored(principal, actionKey);
+    if (stored?.signature && stored.lastOutcome?.definite !== true)
+      await this.deps.door.submit(principal, actionKey, stored.signature, { liveRun: true });
+  }
+
+  /** An account of theirs that no strategy uses and nothing is open on, or a new one to sign for. */
+  private async accountFor(
+    principal: Principal,
+    { venue, main, runId, money }: { venue: UserVenue; main: UserVenueAccount; runId: string; money: Amount },
+  ): Promise<{ readonly subAccount: string } | { readonly sign: ToSign }> {
+    if (!hasSubAccountReads(venue))
+      return refuse('quant.live_sub_account_unknown', `${venue.venue.displayName} has no accounts beside yours`, 422);
+    const key = `${OPEN_ACCOUNT}${runId}`;
+    const { door, signals } = this.deps;
+    let asked = await door.stored(principal, key);
+    if (asked?.signature && asked.lastOutcome?.definite !== true) {
+      await door.submit(principal, key, asked.signature);
+      asked = await door.stored(principal, key);
+    }
+    const outcome = asked?.lastOutcome;
+    if (outcome?.definite && outcome.accepted && outcome.venueRef) return { subAccount: outcome.venueRef.toLowerCase() };
+    if (!asked) {
+      const free = await this.freeAccount(principal, { venue, main, money });
+      if (free) return { subAccount: free };
+    }
+    if (!signals) return refuse('quant.signal_runs_off', 'strategies are switched off here', 409);
+    const intent: VenueIntent = { kind: 'create_sub_account', name: `run ${runId.slice(0, 8)}`, subAccountKey: key };
+    const { prepared } = await door.prepare(principal, {
+      owner: main.owner,
+      subAccount: null,
+      signer: { role: 'owner', address: main.owner },
+      intent,
+    });
+    return { sign: toSign('open_account', key, prepared) };
+  }
+
+  /** The one with the most money of those that don't hold more than was asked for, so that a run never gets more than its person said. */
+  private async freeAccount(
+    principal: Principal,
+    { venue, main, money }: { venue: UserVenue; main: UserVenueAccount; money: Amount },
+  ): Promise<string | null> {
+    const { door, signals } = this.deps;
+    if (!hasSubAccountReads(venue) || !signals || !venue.accountSummary) return null;
+    const summary = venue.accountSummary.bind(venue);
+    const [listed, own, busy] = await Promise.all([
+      venue.subAccounts(main),
+      door.ownSubAccounts(principal, main),
+      signals.store.busyAccounts({ userId: principal.userId, venueId: main.venueId, owner: main.owner }),
+    ]);
+    const idle = listed.value.map((one) => one.subAccount.toLowerCase()).filter((id) => own.has(id) && !busy.has(id));
+    const read = await Promise.all(
+      idle.map(async (id) => {
+        const account = { ...main, subAccount: id };
+        const [positions, orders, { value }] = await Promise.all([venue.positions(account), venue.openOrders(account), summary(account)]);
+        return { id, equity: value.equity, isEmpty: positions.value.length === 0 && orders.value.length === 0 };
+      }),
+    );
+    const fits = read.filter((one) => one.isEmpty && !isNegative(one.equity) && compare(one.equity, money) <= 0);
+    return fits.toSorted((x, y) => compare(y.equity, x.equity))[0]?.id ?? null;
+  }
+
+  private async begin(
+    principal: Principal,
+    asked: Omit<StartInput, 'signed'> & { readonly subAccount: string },
+    { region, venue }: { readonly region: string; readonly venue: UserVenue },
+  ) {
+    const { runId, owner, subAccount, money, name, symbol, intervalMs, orderValue, stopPercent, source, testId, limits } = asked;
+    const view = await this.deps.live.start(
+      principal,
+      {},
+      {
+        runId,
+        strategyId: STRATEGY,
+        strategyVersion: 1,
+        restartAttempts: 0,
+        statePolicy: 'keep',
+        owner,
+        subAccount,
+        fund: await this.fundOf(principal, {
+          venue,
+          runId,
+          account: { venueId: venue.venue.id, owner, subAccount },
+          money: parseAmount(money),
+        }),
+        signal: { name, symbol, intervalMs, orderValue, stopPercent, source, testId, limits },
+      },
+      region,
+    );
+    return { asked, view };
+  }
+
+  /** What is missing to the money they said. Once the run stands it is what was asked for then. */
+  private async fundOf(
+    principal: Principal,
+    { venue, runId, account, money }: { venue: UserVenue; runId: string; account: UserVenueAccount; money: Amount },
+  ): Promise<string | null> {
+    const stored = await this.deps.door.stored(principal, liveFundKey(STRATEGY, runId));
+    if (stored) return stored.prepared.intent.kind === 'sub_account_transfer' ? formatAmount(stored.prepared.intent.amount) : null;
+    if ((await this.deps.runs.find(principal.userId, runId)) || !venue.accountSummary) return null;
+    const missing = movable(sub(money, (await venue.accountSummary(account)).value.equity));
+    return compare(missing, ZERO) > 0 ? formatAmount(missing) : null;
+  }
+
+  /** Our fee has to be allowed on the account that trades, or the exchange would refuse every order of the run. */
+  private async feeToAgree(
+    principal: Principal,
+    { venue, account, runId, symbol }: { venue: UserVenue; account: UserVenueAccount; runId: string; symbol: string },
+  ): Promise<ToSign | null> {
+    const { door, builder } = this.deps;
+    const fee = builder === null ? null : await door.builderFeeFor(symbol, 'buy', 'perpetual');
+    if (builder === null || !fee?.carries) return null;
+    if (compare((await venue.builderFeeApproval(account, builder)).value, fee.feeBps) >= 0) return null;
+    const { actionKey, prepared } = await door.prepare(principal, {
+      owner: account.owner,
+      subAccount: account.subAccount,
+      signer: { role: 'owner', address: account.owner },
+      intent: { kind: 'approve_builder_fee', builder, maxFeeBps: fee.feeBps },
+      actionKey: `${AGREE_FEE}${runId}`,
+    });
+    return toSign('app_fee', actionKey, prepared);
+  }
+
+  // Watching
+
+  async list(principal: Principal): Promise<{ runs: RunOut[] }> {
+    const { signals } = this.deps;
+    if (!signals) return { runs: [] };
+    const all = await this.deps.runs.listForUser(principal.userId);
+    return { runs: (await Promise.all(all.map((r) => this.view(signals, r, all)))).filter((one) => one !== null) };
+  }
+
+  async get(principal: Principal, runId: string): Promise<RunOut> {
+    const { signals } = this.deps;
+    const all = await this.deps.runs.listForUser(principal.userId);
+    const r = all.find((one) => one.runId === runId.toLowerCase());
+    return (signals && r && (await this.view(signals, r, all))) || refuse('quant.run_not_found', 'you have no such run', 404);
+  }
+
+  private async view(signals: SignalRuns, r: LiveRunRecord, all: readonly LiveRunRecord[]): Promise<RunOut | null> {
+    const [terms, limits] = [await signals.store.terms(r), await signals.store.limits(r, this.deps.now())];
+    if (!terms || !limits) return null;
+    // Whatever stands on an account now belongs to the newest run on it.
+    const isNewest = all.find((one) => one.subAccount === r.subAccount && one.venueId === r.venueId)?.runId === r.runId;
+    const state = r.state === 'signing' ? 'waiting' : r.state === 'running' || r.state === 'unknown' ? 'running' : 'over';
+    const unread = (what: string) => (error: unknown) => {
+      process.stderr.write(
+        `${JSON.stringify({ level: 'warn', msg: `trade.strategy_door.${what}`, runId: r.runId, message: error instanceof Error ? error.message : String(error) })}\n`,
+      );
+      return null;
+    };
+    const [venue, open, figures, asked, events] = await Promise.all([
+      this.deps.door.venue(),
+      isNewest ? signals.holds(r).catch(unread('holds')) : [],
+      isNewest ? signals.figures(r).catch(unread('figures')) : null,
+      signals.store.signals(r, LAST_SIGNALS),
+      this.deps.runs.events(r.userId, r.runId),
+    ]);
+    return {
+      runId: r.runId,
+      name: r.strategyName,
+      state,
+      trades: state !== 'over',
+      isClosing: state === 'over' && terms.wantsFlat,
+      open: heldOut(open),
+      ended: r.endReason && { why: r.endReason, words: ENDED_BECAUSE[r.endReason] },
+      symbol: terms.symbol,
+      intervalMs: terms.intervalMs,
+      orderValue: formatAmount(terms.orderValue),
+      stopPercent: formatAmount(terms.stopPercent),
+      source: terms.source,
+      testId: terms.testId,
+      account: r.subAccount,
+      limits: limitsOut(limits.limits),
+      limitsWaiting: limits.waiting && { limits: limitsOut(limits.waiting.limits), from: limits.waiting.effectiveAt.toISOString() },
+      made: figures && {
+        today: formatAmount(figures.today),
+        total: formatAmount(figures.total),
+        worth: formatAmount(figures.worth),
+        asOf: figures.asOf.toISOString(),
+      },
+      startedAt: r.startedAt?.toISOString() ?? null,
+      stoppedAt: r.stoppedAt?.toISOString() ?? null,
+      signals: asked.map(({ candle, target, outcome }) => ({ candle: candle.toISOString(), target, outcome })),
+      log: events
+        .slice(-LAST_WORDS)
+        .toReversed()
+        .map(({ at, detail }) => ({ at: at.toISOString(), words: detail })),
+      test: isTestVenue(venue.venue),
+    };
+  }
+
+  async result(principal: Principal, runId: string): Promise<z.input<typeof strategyRunResultSchema>> {
+    const { signals } = this.deps;
+    const all = await this.deps.runs.listForUser(principal.userId);
+    const r = all.find((one) => one.runId === runId.toLowerCase());
+    const terms = r && signals ? await signals.store.terms(r) : null;
+    if (!r || !signals || !terms) return refuse('quant.run_not_found', 'you have no such run', 404);
+    const venue = await this.deps.door.venue();
+    const account: UserVenueAccount = { venueId: r.venueId, owner: r.owner, subAccount: r.subAccount };
+    const from = r.startedAt ?? r.createdAt;
+    // The account may have gone to a later run. What was traded until then is this one's.
+    const later = all
+      .filter((one) => one.subAccount === r.subAccount && one.createdAt > r.createdAt)
+      .toSorted((x, y) => +x.createdAt - +y.createdAt);
+    const until = later[0]?.createdAt ?? null;
+    const isMine = (at: Date) => at >= from && (until === null || at < until);
+    if (!venue.fundingPayments || !venue.ownMoves)
+      return refuse('quant.live_plan_unavailable', 'the exchange does not say what was paid', 503);
+    const [fills, funding, moves, skipped, positions] = await Promise.all([
+      venue.fills(account, from),
+      venue.fundingPayments(account, from),
+      venue.ownMoves(account),
+      signals.store.skipped(r),
+      later.length === 0 ? venue.positions(account) : null,
+    ]);
+    const trades = tradesOf(fills.value.filter((one) => isMine(one.filledAt)));
+    const paid = funding.value.filter((one) => isMine(one.periodAt)).reduce((sum, one) => add(sum, one.amount), ZERO);
+    const closed = trades.flatMap(({ net }) => (net === null ? [] : [net]));
+    const markOf = (symbol: string) => positions?.value.find((one) => one.symbol === symbol)?.markPrice ?? ZERO;
+    const net = trades.reduce((sum, one) => add(add(sum, one.flow), mul(one.held, markOf(one.symbol))), paid);
+    // With what the account had made before it, so that the start is what stood there when the run began.
+    const money = moves.value
+      .filter((one) => one.movedAt <= from)
+      .reduce((sum, one) => (one.direction === 'in' ? add(sum, one.amount) : sub(sum, one.amount)), terms.baseline ?? ZERO);
+    return {
+      runId: r.runId,
+      testId: terms.testId,
+      from: r.startedAt?.toISOString() ?? null,
+      to: (r.stoppedAt ?? this.deps.now()).toISOString(),
+      money: formatAmount(money),
+      net: formatAmount(net),
+      netPercent: compare(money, ZERO) > 0 ? formatAmount(div(mul(net, HUNDRED), money, 'half-up')) : '0',
+      funding: formatAmount(paid),
+      trades: trades.map((one, at) => ({
+        n: at + 1,
+        side: one.side,
+        size: formatAmount(one.size),
+        openedAt: one.openedAt.toISOString(),
+        openPrice: formatAmount(one.openPrice),
+        closedAt: one.closedAt?.toISOString() ?? null,
+        closePrice: one.closePrice === null ? null : formatAmount(one.closePrice),
+        fees: formatAmount(one.fees),
+        net: one.net === null ? null : formatAmount(one.net),
+      })),
+      won: closed.filter((one) => compare(one, ZERO) > 0).length,
+      lost: closed.filter((one) => compare(one, ZERO) <= 0).length,
+      skipped: skipped.map(({ why, times }) => ({ why, times })),
+    };
+  }
+
+  // Changing and stopping
+
+  async limits(principal: Principal, runId: string, asked: z.output<typeof strategyRunLimitsSchema>): Promise<RunOut> {
+    const { signals } = this.deps;
+    if (!signals) return refuse('quant.signal_runs_off', 'strategies are switched off here', 409);
+    const r = await this.deps.runs.find(principal.userId, runId.toLowerCase());
+    if (!r) return refuse('quant.run_not_found', 'you have no such run', 404);
+    const read = runLimitsSchema.safeParse(asked);
+    if (!read.success) return refuse('quant.live_request_invalid', read.error.issues[0]?.message ?? 'not limits', 400);
+    const most = signals.largestOrder;
+    if (most === null || compare(read.data.maxOrder, most) > 0)
+      return refuse(
+        'quant.signal_order_bound',
+        `the largest order a strategy may send here is ${most === null ? 'not set' : `$${formatAmount(most)}`}`,
+        422,
+      );
+    if (!(await signals.store.changeLimits(r, read.data, this.deps.now())))
+      return refuse('quant.run_not_found', 'you have no such run', 404);
+    return this.get(principal, runId);
+  }
+
+  async stop(principal: Principal, runId: string, positions: 'close' | 'keep'): Promise<RunOut> {
+    const id = runId.toLowerCase();
+    await this.deps.live.all(principal, { closes: positions === 'close' }, id);
+    return this.get(principal, id);
+  }
+
+  async now(principal: Principal): Promise<z.input<typeof strategyRunsNowSchema>> {
+    return this.everythingOut(await this.deps.everything.now(principal));
+  }
+
+  async stopEverything(principal: Principal, positions: 'close' | 'keep'): Promise<z.input<typeof strategyRunsNowSchema>> {
+    return this.everythingOut(await this.deps.everything.stop(principal, { closes: positions === 'close' }));
+  }
+
+  private everythingOut({ isOff, runs, others, unread }: EverythingNow): z.input<typeof strategyRunsNowSchema> {
+    const largest = this.deps.signals?.largestOrder ?? null;
+    return {
+      canStart: largest !== null,
+      largestOrder: largest === null ? null : formatAmount(largest),
+      isOff,
+      runs: runs.map(({ runId, name, trades, isClosing, isCertain, open }) => ({
+        runId,
+        name,
+        trades,
+        isClosing,
+        isCertain,
+        open: heldOut(open),
+      })),
+      others: others.map((one) => ({ ...one })),
+      unread: [...unread],
+    };
+  }
+
+  /** The money of a run that is over goes back to their own account. Whoever asks again gets the same move, not a second one. */
+  async bringBack(
+    principal: Principal,
+    { runId, signed }: z.output<(typeof STRATEGY_RUNS_BRING_BACK)['input']>,
+  ): Promise<z.input<(typeof STRATEGY_RUNS_BRING_BACK)['output']>> {
+    const { signals, door, asset } = this.deps;
+    const r = await this.deps.runs.find(principal.userId, runId.toLowerCase());
+    if (!signals || !asset || !r) return refuse('quant.run_not_found', 'you have no such run', 404);
+    const prefix = `${BRING_BACK}${r.runId}:`;
+    if (signed) {
+      if (!signed.actionKey.startsWith(prefix)) return refuse('quant.live_request_invalid', 'that signature is for something else', 400);
+      const { outcome } = await door.submit(principal, signed.actionKey, signed.signature);
+      if (outcome.definite && !outcome.accepted) throw new VenueRefusalError(outcome.refusal);
+    }
+    const person = { userId: r.userId, venueId: r.venueId, owner: r.owner };
+    if ((await signals.store.busyAccounts(person)).has(r.subAccount))
+      return refuse('quant.signal_account_in_use', 'a strategy still trades on that account or closes something. Stop it first', 409);
+    const moves = await door.storedByPrefix(principal, prefix);
+    for (const one of moves) {
+      if (one.lastOutcome?.definite === true) continue;
+      if (one.signature) {
+        await door.submit(principal, one.businessKey, one.signature);
+        continue;
+      }
+      const { intent } = one.prepared;
+      if (intent.kind === 'sub_account_transfer')
+        return { amount: formatAmount(intent.amount), sign: this.unnamed(one.businessKey, one.prepared) };
+    }
+    const venue = await door.venue();
+    const account: UserVenueAccount = { venueId: r.venueId, owner: r.owner, subAccount: r.subAccount };
+    if (!venue.accountSummary) return refuse('quant.live_plan_unavailable', 'the exchange does not say what is there', 503);
+    const [positions, { value }] = await Promise.all([venue.positions(account), venue.accountSummary(account)]);
+    if (positions.value.length > 0)
+      return refuse('quant.signal_account_in_use', 'something is still open on that account. Close it first', 409);
+    const amount = movable(value.equity);
+    if (compare(amount, ZERO) <= 0) return { amount: null, sign: null };
+    const key = `${prefix}${moves.length + 1}`;
+    const { prepared } = await door.prepare(principal, {
+      owner: r.owner,
+      subAccount: null,
+      signer: { role: 'owner', address: r.owner },
+      intent: {
+        kind: 'sub_account_transfer',
+        subAccount: r.subAccount,
+        direction: 'out_of_sub_account',
+        asset: subAccountTransferAssetOf(venue.venue, asset),
+        amount,
+        moveKey: key,
+      },
+    });
+    return { amount: formatAmount(amount), sign: this.unnamed(key, prepared) };
+  }
+
+  private unnamed(actionKey: string, prepared: PreparedVenueAction) {
+    const { step: _step, ...rest } = toSign('move_money', actionKey, prepared);
+    return rest;
+  }
+}

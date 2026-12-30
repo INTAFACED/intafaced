@@ -1,0 +1,768 @@
+import type { Step, WalletView } from '@intafaced/onchain-desk-contract';
+import { parseUnboundedAmount } from '@intafaced/money-math';
+import { hexOf } from '@intafaced/feature-kit';
+import { getAddress, isAddress, toHex, type Address, type Hex } from 'viem';
+import { randomBytes } from 'node:crypto';
+import type { App } from '../app.js';
+import { behind, lower, type Block, type Header } from '../chain/chain.js';
+import { COW, TOKENS, type Token } from '../chain/network.js';
+import { eventsOn, hashesOf, readCursor, wayUp, type Cursor } from '../chain/scanner.js';
+import { planAppData } from '../cow/order.js';
+import {
+  approve,
+  balanceCheck,
+  encodeRepeat,
+  encodeStop,
+  makeRepeat,
+  makeStop,
+  readTerms,
+  removeManyCall,
+  worthAt,
+  fundingCall,
+  MOST_PARTS,
+  planId,
+  removeCall,
+  revokeCall,
+  scheduleId,
+  startCalls,
+  throughAccount,
+  transferCall,
+  type Call,
+  type PlanParams,
+} from '../cow/plan.js';
+import { bookUnavailable, chainUnavailable, Refusal, stillCounting } from '../errors.js';
+import { toUnits, wire } from '../money.js';
+import { must } from '../must.js';
+import { stopPoint } from '../stop-point.js';
+import {
+  committed,
+  committedIn,
+  fetchesElsewhere,
+  inUse,
+  inUseBy,
+  isOver,
+  neededForPlans,
+  orderViews,
+  ordersOf,
+  othersShown,
+  planView,
+  remaining,
+  unmatchedTrades,
+  type AccountOrders,
+  type At,
+  type Other,
+  type Plan,
+} from '../store/views.js';
+import { marketValue, pairOf } from './market.js';
+import { approvalStep, neededForOrders, needs, NO_LIMIT, openNow, termsOf } from './orders.js';
+
+const BPS = 10_000n;
+/** Time for a person to look, and to send two transactions, before the first part opens. */
+const HEAD_START = 600;
+const LONGEST = 31_536_000;
+/** CoW's own fee of 0.02% and a little for the network. A small amount needs more. */
+const COW_COSTS_BPS = 10;
+/** So many blocks that are not counted yet are walked for the page. When there are more, it shows only what we had read. */
+const WALKED_BLOCKS = 20n;
+/** Blocks that are not counted yet and are read for a decision. After a longer absence nothing is decided until we have caught up. */
+const MOST_AHEAD = 100n;
+const most = (a: bigint, b: bigint): bigint => (a > b ? a : b);
+const day = (seconds: number): string => new Date(seconds * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+
+const invalid = (message: string) => new Refusal('onchain_desk.schedule_invalid', message);
+
+export async function walletOf(app: App, text: string): Promise<{ wallet: Address; account: Address }> {
+  if (!isAddress(text, { strict: false })) throw new Refusal('onchain_desk.wallet_invalid', 'That is not a wallet address.');
+  const wallet = lower(text);
+  return { wallet, account: await app.chain.accountOf(wallet) };
+}
+
+/**
+ * The newest block, once everything this wallet did up to it is counted. Balances and approvals are read at this very block. Approvals
+ * replace each other, so an amount worked out while the last transaction is still on its way would undo part of it.
+ */
+async function upToDate(
+  app: App,
+  { wallet, account, after = 0 }: { wallet: Address; account: Address; after?: number | undefined },
+): Promise<Block> {
+  const [head, cursor] = await Promise.all([app.chain.current(), readCursor(app.sql)]);
+  // The customer's own node may be ahead of ours, and one of ours behind another.
+  if (cursor === null || head.number < BigInt(after) || head.number < cursor.number || head.number - cursor.number > MOST_AHEAD)
+    throw stillCounting();
+  // The newest blocks are linked to ours and read by their hashes. If the chain changed, what was counted is about to be forgotten.
+  const way = await wayUp(app, cursor, head);
+  if (way === null || way.base !== cursor.number) throw stillCounting();
+  if (!(await nothingIn(app, { wallet, account, blocks: way.blocks }))) throw stillCounting();
+  return head;
+}
+
+/** Whether these blocks hold nothing of this wallet's orders. A block that may hold something and was asked only once is not known yet. */
+async function nothingIn(
+  app: App,
+  { wallet, account, blocks }: { wallet: Address; account: Address; blocks: readonly Header[] },
+): Promise<boolean> {
+  const { events, sure } = await eventsOn(app, blocks);
+  if (!sure) return false;
+  const own = await app.sql<{ schedule: Hex }[]>`SELECT DISTINCT schedule FROM schedules WHERE wallet = ${wallet} AND account = ${account}`;
+  const mine = new Set(own.map((row) => row.schedule));
+  return !events.some(
+    (e) =>
+      (e.kind === 'created' && e.account === account) ||
+      // Anybody can name this account in an order that they pay for themselves.
+      (e.kind === 'registered' && e.account === account && e.wallet === wallet) ||
+      ('schedule' in e && mine.has(e.schedule)) ||
+      (e.kind === 'trade' && e.owner === account),
+  );
+}
+
+/**
+ * Files the text that belongs to the order with CoW before anybody signs. The order carries only its hash, and without the text no
+ * part of it could ever trade.
+ */
+async function fileAppData(app: App, hash: Hex, document: string): Promise<void> {
+  await app.sql`INSERT INTO app_data (hash, document) VALUES (${hash}, ${document}) ON CONFLICT DO NOTHING`;
+  stopPoint('app_data.stored');
+  const filed = await app.book.registerAppData(hash, document);
+  stopPoint('app_data.sent');
+  if (filed.at !== 'yes') throw bookUnavailable();
+  await app.sql`UPDATE app_data SET uploaded_at = now() WHERE hash = ${hash}`;
+}
+
+const accountStep = (label: string, calls: readonly Call[]): Step => ({
+  label,
+  to: COW.accounts.address,
+  data: throughAccount(calls),
+  value: '0',
+  onlyIf: null,
+});
+
+const NOT_OURS = 'These numbers make an order that this desk does not make.';
+function encoded(make: () => Hex): Hex {
+  try {
+    return make();
+  } catch {
+    throw invalid(NOT_OURS);
+  }
+}
+
+/**
+ * The two transactions that start an order: how much may be taken, and then the order itself. In this order, because an approval that
+ * no order uses does nothing, while an order without its own approval would trade on that of an earlier one, which then has none left.
+ * The order is sent only while the approval is there.
+ */
+async function start(
+  app: App,
+  input: {
+    wallet: Address;
+    account: Address;
+    sell: Token;
+    total: bigint;
+    label: string;
+    what: string;
+    now: Block;
+    handler: Address;
+    terms: (appData: Hex) => Hex;
+  },
+): Promise<{ planId: Hex; steps: Step[] }> {
+  const { wallet, account, sell, total, now } = input;
+  const salt = toHex(randomBytes(32));
+  const schedule = scheduleId({ funder: wallet, handler: input.handler, account, salt });
+  const { document, hash } = planAppData(app.settings.fee, COW.poller.address, fundingCall(schedule));
+  const params: PlanParams = { handler: input.handler, salt, staticInput: encoded(() => input.terms(hash)) };
+  // What we cannot read back would run without ever being shown as ours.
+  if (readTerms(params, app.settings.repeatOrders) === null) throw invalid(NOT_OURS);
+
+  const orders = await ordersOf(app, { wallet, account, block: now, at: now.hash });
+  const { plans } = orders;
+  const [allowed, inAccount, elsewhere] = await Promise.all([
+    app.chain.allowance(sell.address, { owner: wallet, spender: COW.poller.address }, now.hash),
+    app.chain.allowance(sell.address, { owner: account, spender: COW.vaultRelayer.address }, now.hash),
+    fetchesElsewhere(app, wallet, account),
+  ]);
+  // Whoever took the account's approval away ended all its orders at once. A new one would wake them all.
+  if (plans.some((p) => p.canTrade && !p.canSpend && p.sell === sell))
+    throw invalid(
+      'Your order account has orders that you ended without this site. A new order would start them again. Stop them here first.',
+    );
+  if (orders.others.length > 0 && inAccount === 0n)
+    throw invalid(
+      'Your order account has an order that was made somewhere else and cannot trade now. A new order could start it. Stop that one here first.',
+    );
+  const open = neededForPlans(plans, sell);
+  const needed = (elsewhere ? most(allowed, open) : open) + total;
+  // The account's own approval is as exact. Only what an order from elsewhere may need is left on top of it.
+  const running = inUseBy(plans, sell);
+  const allow = inAccount >= NO_LIMIT ? null : (orders.others.length > 0 || orders.more ? most(inAccount, running) : running) + total;
+  const step = accountStep(input.label, startCalls({ params, epoch: 0n, wallet, account, sellToken: sell.address, allow }));
+  if (!(await app.chain.wouldPass(wallet, hexOf(step.to), hexOf(step.data))))
+    throw invalid('Your order account would refuse this. It may have been set up differently elsewhere.');
+  await fileAppData(app, hash, document);
+
+  if (allowed >= NO_LIMIT) return { planId: planId(params), steps: [step] };
+  const label = `Allow CoW Protocol to take ${wire(sell, needed)} ${sell.symbol} ${input.what}`;
+  const approval = approvalStep(sell, { wallet, spender: COW.poller.address, now: allowed, units: needed, label });
+  const steps = [
+    ...(allowed === needed ? [] : [approval]),
+    { ...step, onlyIf: { ...must(approval.onlyIf, 'what the approval was made for'), result: toHex(needed, { size: 32 }) } },
+  ];
+  return { planId: planId(params), steps };
+}
+
+/** An order that leaves no room for the fees looks like protection and never trades. */
+function coversFees(app: App, bps: number, what: string): void {
+  const least = app.settings.fee.bps + COW_COSTS_BPS;
+  if (bps < least) throw invalid(`${what} must be at least ${least / 100}%, or the fees alone would keep it from trading.`);
+}
+
+export async function draftRepeat(
+  app: App,
+  input: {
+    wallet: Address;
+    sellToken: string;
+    buyToken: string;
+    sellPerPart: string;
+    parts: number;
+    everySeconds: number;
+    openForSeconds: number;
+    toleranceBps: number;
+    firstAt: number | null;
+    leastPerPart: string | null;
+    after?: number | undefined;
+  },
+) {
+  const { repeat } = app.settings;
+  if (repeat === null) throw new Refusal('onchain_desk.repeat_unavailable', 'Repeated orders are not available on this network.');
+  const { wallet, account } = await walletOf(app, input.wallet);
+  const pair = pairOf(input.sellToken, input.buyToken);
+  const sellPerPart = toUnits(pair.sell, input.sellPerPart);
+  const head = await upToDate(app, { wallet, account, after: input.after });
+  const now = Number(head.time);
+  const firstAt = input.firstAt ?? now + HEAD_START;
+  if (firstAt < now) throw invalid('The first part would be in the past.');
+  if (firstAt > now + LONGEST) throw invalid('The first part may be at most a year away.');
+  if (input.parts > MOST_PARTS) throw invalid(`At most ${MOST_PARTS} parts.`);
+  if (input.openForSeconds > input.everySeconds) throw invalid('A part cannot stay open longer than the time to the next one.');
+  if (input.openForSeconds > repeat.maxOpenFor) throw invalid(`A part may stay open for at most ${repeat.maxOpenFor} seconds.`);
+  if (input.toleranceBps > repeat.maxToleranceBps) throw invalid(`The tolerance may be at most ${repeat.maxToleranceBps / 100}%.`);
+  if (firstAt + input.everySeconds * input.parts > now + 10 * LONGEST) throw invalid('The order would run for more than ten years.');
+  // Refuses when there is no price now, and when a part is worth less than the smallest unit.
+  const market = await marketValue(app, { pair, sellUnits: sellPerPart, block: head });
+  if (market === 0n) throw invalid('One part is too small to trade.');
+  coversFees(app, input.toleranceBps, 'The tolerance');
+  const leastPerPart = input.leastPerPart === null ? most(market / 4n, 1n) : toUnits(pair.buy, input.leastPerPart);
+  const endsAt = firstAt + input.everySeconds * (input.parts - 1) + input.openForSeconds - 1;
+
+  const total = sellPerPart * BigInt(input.parts);
+  const { planId: id, steps } = await start(app, {
+    wallet,
+    account,
+    sell: pair.sell,
+    total,
+    now: head,
+    label: `Start the order: ${input.parts} times ${wire(pair.sell, sellPerPart)} ${pair.sell.symbol} for ${pair.buy.symbol}, each for at least ${wire(pair.buy, leastPerPart)}, until ${day(endsAt)}`,
+    what: 'in all for your repeated and stop orders, each part when it trades',
+    handler: repeat.address,
+    terms: (appData) =>
+      encodeRepeat(
+        makeRepeat(
+          {
+            sell: pair.sell,
+            buy: pair.buy,
+            receiver: wallet,
+            sellPerPart,
+            leastPerPart,
+            parts: input.parts,
+            firstAt,
+            every: input.everySeconds,
+            openFor: input.openForSeconds,
+            toleranceBps: input.toleranceBps,
+            appData,
+          },
+          repeat,
+        ),
+      ),
+  });
+  const terms = termsOf(app, pair, { sells: total, atLeast: leastPerPart * BigInt(input.parts), endsAt, steps });
+  return { planId: id, terms, leastPerPart: wire(pair.buy, leastPerPart), firstAt, steps };
+}
+
+export async function draftStop(
+  app: App,
+  input: {
+    wallet: Address;
+    sellToken: string;
+    buyToken: string;
+    sellAmount: string;
+    trigger: string;
+    slippageBps: number;
+    validForSeconds: number;
+    after?: number | undefined;
+  },
+) {
+  const { wallet, account } = await walletOf(app, input.wallet);
+  const pair = pairOf(input.sellToken, input.buyToken);
+  const { sell, buy } = pair;
+  const sellAmount = toUnits(sell, input.sellAmount);
+  const strike = parseUnboundedAmount(input.trigger);
+  const head = await upToDate(app, { wallet, account, after: input.after });
+  const market = await marketValue(app, { pair, sellUnits: sellAmount, block: head });
+  const atTrigger = worthAt({ sell, buy, sellAmount, strike });
+  if (atTrigger === 0n) throw invalid('The trigger price is too low.');
+  coversFees(app, input.slippageBps, 'How far below the trigger it may sell');
+  if (atTrigger * 10n < market) throw invalid('The trigger is more than 90% below the price now. Check the number.');
+  if (atTrigger >= market) throw invalid('The price is at or below your trigger already, so this would sell at once. Use a swap for that.');
+  const buyAmount = (atTrigger * (BPS - BigInt(input.slippageBps))) / BPS;
+  if (buyAmount === 0n) throw invalid('This amount is too small to trade.');
+  const validTo = Number(head.time) + input.validForSeconds;
+  const { planId: id, steps } = await start(app, {
+    wallet,
+    account,
+    sell,
+    total: sellAmount,
+    now: head,
+    label: `Place the stop: sell ${wire(sell, sellAmount)} ${sell.symbol} if one costs ${input.trigger} ${buy.symbol} or less, for at least ${wire(buy, buyAmount)} ${buy.symbol} in all, until ${day(validTo)}`,
+    what: 'in all for your repeated and stop orders, each when it trades',
+    handler: lower(COW.stopOrder.address),
+    terms: (appData) =>
+      encodeStop(makeStop({ sell, buy, receiver: wallet, sellAmount, strike, slippageBps: input.slippageBps, validTo, appData })),
+  });
+  return { planId: id, terms: termsOf(app, pair, { sells: sellAmount, atLeast: buyAmount, endsAt: validTo, steps }), steps };
+}
+
+/**
+ * Ends one order of this wallet. The wallet has to be named: the number of an order is public and says nothing about its owner, so a
+ * stranger can agree to the same order from an account of their own.
+ *
+ * It moves no money. What waits in the account may belong to another order by the time the customer sends this, and CoW fetches the
+ * money of an order only once. Bringing it home is a step of its own.
+ */
+export async function stopPlan(
+  app: App,
+  { id, walletText, after }: { id: string; walletText: string; after?: number | undefined },
+): Promise<{ steps: Step[] }> {
+  const { wallet, account } = await walletOf(app, walletText);
+  const head = await upToDate(app, { wallet, account, after });
+  const { plans, others: fromElsewhere, more } = await ordersOf(app, { wallet, account, block: head, at: head.hash });
+  const plan = plans.find((p) => p.id === lower(id));
+  const other = fromElsewhere.find((o) => o.id === lower(id));
+  if (plan === undefined && other !== undefined) return stopOther(app, { wallet, account, other, head });
+  if (plan === undefined)
+    throw new Refusal(
+      'onchain_desk.plan_not_found',
+      'This wallet has no such order. A new one appears a few blocks after its transaction.',
+    );
+  const { sell } = plan;
+  const [agreed, schedule, allowed, inAccount, elsewhere] = await Promise.all([
+    app.chain.planAgreed(account, plan.id, head.hash),
+    plan.schedule === null ? null : app.chain.schedule(plan.schedule, head.hash),
+    app.chain.allowance(sell.address, { owner: wallet, spender: COW.poller.address }, head.hash),
+    app.chain.allowance(sell.address, { owner: account, spender: COW.vaultRelayer.address }, head.hash),
+    fetchesElsewhere(app, wallet, account),
+  ]);
+  const calls: Call[] = [];
+  if (agreed) calls.push(removeCall(plan.id));
+  if (schedule?.wallet === wallet) calls.push(revokeCall(plan.params, { epoch: schedule.epoch, wallet, account }));
+  const stay = inUseBy(
+    plans.filter((p) => p !== plan),
+    sell,
+  );
+  const left = fromElsewhere.length > 0 || more ? most(stay, inAccount - inUse(plan)) : stay;
+  if (calls.length > 0 && inAccount < NO_LIMIT && left < inAccount) calls.push(approve(sell.address, COW.vaultRelayer.address, left));
+  const steps = calls.length > 0 ? [accountStep('Stop the order for good', calls)] : [];
+  const others = neededForPlans(
+    plans.filter((p) => p !== plan),
+    sell,
+  );
+  // Only ever lower: whoever took an approval away did it for a reason.
+  const target = elsewhere ? most(others, allowed - remaining(plan)) : others;
+  if (allowed < NO_LIMIT && target < allowed)
+    steps.push(
+      approvalStep(sell, {
+        wallet,
+        spender: COW.poller.address,
+        now: allowed,
+        units: target,
+        label: `Lower what CoW Protocol may take to ${wire(sell, target)} ${sell.symbol}`,
+      }),
+    );
+  return { steps };
+}
+
+/**
+ * Ends an order that this desk could not have made. What it was for and what it still needs is not known here, so nothing else is
+ * touched: the approval may be for another app, and the money stays where it is.
+ */
+async function stopOther(
+  app: App,
+  { wallet, account, other, head }: { wallet: Address; account: Address; other: Other; head: Block },
+): Promise<{ steps: Step[] }> {
+  if (other.params === null)
+    return { steps: [accountStep('End all orders that your order account agreed to with one number', [removeManyCall])] };
+  const { handler, salt } = other.params;
+  const calls: Call[] = [removeCall(other.id)];
+  const schedule = await app.chain.schedule(scheduleId({ funder: wallet, handler, account, salt }), head.hash);
+  if (schedule.wallet === wallet) calls.push(revokeCall(other.params, { epoch: schedule.epoch, wallet, account }));
+  return { steps: [accountStep('End this order for good. It was made somewhere else', calls)] };
+}
+
+/**
+ * What CoW may fetch from the wallet, against what the running orders need. An order that never came, or that ended without trading,
+ * leaves too much. One whose approval was taken away has too little. What another app may need is only ever raised.
+ */
+function approvalOf(
+  plans: readonly Plan[],
+  { token, allowed, elsewhere }: { token: Token; allowed: bigint; elsewhere: boolean },
+): 'right' | 'low' | 'high' | 'shared' {
+  const needed = neededForPlans(plans, token);
+  if (allowed < needed) return 'low';
+  if (allowed === needed) return 'right';
+  return elsewhere || allowed >= NO_LIMIT ? 'shared' : 'high';
+}
+
+/** What the order account lets CoW take, against what may still trade there. */
+function accountApprovalOf({ plans, others, more }: AccountOrders, token: Token, allowed: bigint): 'right' | 'low' | 'high' | 'shared' {
+  const needed = inUseBy(plans, token);
+  if (allowed < needed) return 'low';
+  if (allowed === needed) return 'right';
+  return others.length > 0 || more || allowed >= NO_LIMIT ? 'shared' : 'high';
+}
+
+/**
+ * Sets every approval of this wallet to exactly what its open orders need, or takes them all away. What another app may need is left alone in
+ * the first case. In the second the person has said "nothing", so nothing is what stays.
+ */
+export async function setApprovals(
+  app: App,
+  text: string,
+  { to, after }: { to: 'needed' | 'nothing'; after?: number | undefined },
+): Promise<{ steps: Step[] }> {
+  const { wallet, account } = await walletOf(app, text);
+  const head = await upToDate(app, { wallet, account, after });
+  const [orders, elsewhere, open] = await Promise.all([
+    ordersOf(app, { wallet, account, block: head, at: head.hash }),
+    fetchesElsewhere(app, wallet, account),
+    openNow(app, wallet, head),
+  ]);
+  const { plans } = orders;
+  const steps: Step[] = [];
+  const inAccount: Call[] = [];
+  for (const token of TOKENS) {
+    const [forOrders, forPlans, ofAccount] = await Promise.all([
+      app.chain.allowance(token.address, { owner: wallet, spender: COW.vaultRelayer.address }, head.hash),
+      app.chain.allowance(token.address, { owner: wallet, spender: COW.poller.address }, head.hash),
+      app.chain.allowance(token.address, { owner: account, spender: COW.vaultRelayer.address }, head.hash),
+    ]);
+    const change = (
+      spender: Address,
+      { allowed, needed, shared, what }: { allowed: bigint; needed: bigint; shared: boolean; what: string },
+    ) => {
+      const target = to === 'nothing' ? 0n : needed;
+      if (allowed === target || (to === 'needed' && shared)) return;
+      const label =
+        target === 0n
+          ? `Take away what CoW Protocol may take: ${token.symbol}, ${what}`
+          : `Let CoW Protocol take ${wire(token, target)} ${token.symbol}, ${what}, and no more`;
+      steps.push(approvalStep(token, { wallet, spender, now: allowed, units: target, label }));
+    };
+    change(COW.vaultRelayer.address, {
+      allowed: forOrders,
+      needed: needs(open, token),
+      shared: forOrders >= NO_LIMIT,
+      what: 'for your swap and limit orders',
+    });
+    const is = approvalOf(plans, { token, allowed: forPlans, elsewhere });
+    change(COW.poller.address, {
+      allowed: forPlans,
+      needed: neededForPlans(plans, token),
+      shared: is === 'shared',
+      what: 'for your repeated and stop orders',
+    });
+    const ofOrders = accountApprovalOf(orders, token, ofAccount);
+    const target = to === 'nothing' ? 0n : inUseBy(plans, token);
+    if (ofAccount !== target && (to === 'nothing' || ofOrders !== 'shared'))
+      inAccount.push(approve(token.address, COW.vaultRelayer.address, target));
+  }
+  if (inAccount.length > 0)
+    steps.push(
+      accountStep(
+        to === 'nothing'
+          ? 'Take away what CoW Protocol may take from your order account. No order there can trade then, those of other apps too'
+          : 'Set what CoW Protocol may take from your order account to what your running orders need',
+        inAccount,
+      ),
+    );
+  return { steps };
+}
+
+/**
+ * Whether one token that waits in the account can come home: only when no order there can trade it any more. A sale or a cancelling counts
+ * once the network can't take it back. An order that its owner stopped counts at once, because the homecoming ends it once more (`notForGood`).
+ */
+function homeOf(orders: AccountOrders, token: Token, waiting: bigint): 'nothing' | 'free' | 'order' | 'other_app' {
+  if (waiting === 0n) return 'nothing';
+  if (orders.plans.some((p) => p.holds && p.sell === token)) return 'order';
+  return orders.others.length > 0 || orders.more ? 'other_app' : 'free';
+}
+
+/**
+ * The orders for one token that were ended in a block which the network can still replace. Then they would run again, on money that has gone
+ * home. So the transaction that brings it home ends them once more, and the one never comes without the other.
+ */
+async function notForGood(
+  app: App,
+  { account, plans, token }: { account: Address; plans: readonly Plan[]; token: Token },
+): Promise<readonly Plan[]> {
+  const final = (await readCursor(app.sql))?.final ?? 0n;
+  const block = (await hashesOf(app.sql, [final])).get(final);
+  const some = plans.filter((p) => p.sell === token && (p.agreed || !p.parts.every(isOver)));
+  const running = await Promise.all(
+    some.map(
+      (p) =>
+        // When nobody can say, it is ended once more. That costs a little gas and changes nothing.
+        p.agreed || p.block > final || block === undefined || app.chain.planAgreed(account, p.id, block).catch(() => true),
+    ),
+  );
+  return some.filter((_, i) => running[i]);
+}
+
+/**
+ * Brings home what waits in the order account. The contract checks in the same transaction that the account still holds just that: if
+ * an order made in the meantime has fetched its money, nothing moves.
+ */
+export async function withdraw(
+  app: App,
+  text: string,
+  input: { after?: number | undefined; othersAreDone?: boolean | undefined },
+): Promise<{ steps: Step[] }> {
+  const { wallet, account } = await walletOf(app, text);
+  const head = await upToDate(app, { wallet, account, after: input.after });
+  const orders = await ordersOf(app, { wallet, account, block: head, at: head.hash });
+  const waiting = await Promise.all(TOKENS.map((t) => app.chain.balance(t.address, account, head.hash)));
+  const all = TOKENS.map((token, i) => {
+    const units = must(waiting[i], 'a balance');
+    return { token, units, home: homeOf(orders, token, units) };
+  });
+  const free = all.filter((x) => x.home === 'free' || (x.home === 'other_app' && input.othersAreDone === true));
+  if (free.length === 0) {
+    if (all.some((x) => x.home === 'order'))
+      throw new Refusal(
+        'onchain_desk.nothing_waiting',
+        'An order in your order account can still trade this money. Stop it first, then bring the money home.',
+      );
+    if (all.some((x) => x.home === 'other_app'))
+      throw new Refusal(
+        'onchain_desk.other_app',
+        'Your order account has an order that was made somewhere else, and it may still need this money. Stop it here, or bring the money home if you know that it is over.',
+      );
+    throw new Refusal('onchain_desk.nothing_waiting', 'Nothing waits in your order account.');
+  }
+  const check = app.settings.repeat?.address;
+  const again = await Promise.all(free.map(({ token }) => notForGood(app, { account, plans: orders.plans, token })));
+  const calls = free.flatMap(({ token, units }, i) => [
+    ...(check ? [balanceCheck(check, { token: token.address, account, units })] : []),
+    ...must(again[i], 'the orders that end with it').map((plan) => removeCall(plan.id)),
+    transferCall(token.address, { to: wallet, units }),
+  ]);
+  const list = free.map(({ token, units }) => `${wire(token, units)} ${token.symbol}`).join(' and ');
+  return { steps: [accountStep(`Bring ${list} back to your wallet`, calls)] };
+}
+
+/** An amount that no real one can be, so that its place in the data can be found. */
+const MARK = BigInt(`0x${'a5'.repeat(32)}`);
+const MOST_ENDED = 40;
+
+/** What the customer needs when this service is gone. Worked out now, because then nobody can. */
+function withoutUs(wallet: Address, { plans, others }: AccountOrders, at: At): WalletView['withoutUs'] {
+  // What could not be asked is ended as well. For an order that is over that changes nothing.
+  const stored = at === 'stored';
+  const mine = plans.filter((p) => p.agreed || (stored && !p.parts.every(isOver)));
+  const running = [...mine, ...others.filter((o) => o.params !== null)].slice(0, MOST_ENDED);
+  const many = stored || others.some((o) => o.params === null);
+  return {
+    end: [
+      // Without this approval none of these tokens can leave the account by an order, whoever made it. The orders are taken out as well, so that a later
+      // approval does not wake them.
+      accountStep(
+        `End every order that sells ${TOKENS.map((t) => t.symbol).join(' or ')} from your order account, those of other apps too`,
+        [
+          ...TOKENS.map((t) => approve(t.address, COW.vaultRelayer.address, 0n)),
+          ...running.map((p) => removeCall(p.id)),
+          ...(many ? [removeManyCall] : []),
+        ],
+      ),
+      // Both, also when one is nothing now: these steps may be kept and used much later.
+      ...TOKENS.map((t) => ({
+        ...accountStep(`Take away what CoW Protocol may fetch: ${t.symbol}`, []),
+        to: t.address,
+        data: approve(t.address, COW.poller.address, 0n).callData,
+      })),
+    ],
+    home: TOKENS.map((t) => {
+      const [before = '', after = ''] = throughAccount([transferCall(t.address, { to: wallet, units: MARK })]).split('a5'.repeat(32));
+      return { token: t.address, to: COW.accounts.address, before: hexOf(before), after };
+    }),
+  };
+}
+
+/** The order account of a wallet that has orders with us, when no node can be asked. */
+async function storedAccount(app: App, wallet: Address): Promise<Address | null> {
+  const rows = await app.sql<{ account: Address; handler: Address; salt: Hex; static_input: Hex }[]>`
+    SELECT p.account, p.handler, p.salt, p.static_input FROM schedules s JOIN plans p ON p.account = s.account AND p.plan = s.plan
+    WHERE s.wallet = ${wallet} ORDER BY p.block_number DESC LIMIT 20`;
+  // Anybody can pay for an order of somebody else's account. An order of ours pays the wallet that the account belongs to.
+  const own = rows.find((row) => {
+    const terms = readTerms({ handler: row.handler, salt: row.salt, staticInput: row.static_input }, app.settings.repeatOrders);
+    return terms !== null && lower(terms.receiver) === wallet;
+  });
+  return own?.account ?? null;
+}
+
+export async function readWallet(app: App, text: string): Promise<WalletView> {
+  const [head, cursor] = await Promise.all([app.chain.latest().catch(() => null), readCursor(app.sql)]);
+  const { wallet, account } = await walletOf(app, text).catch(async (err: unknown) => {
+    if (!isAddress(text, { strict: false }) || cursor === null) throw err;
+    const known = await storedAccount(app, lower(text));
+    if (known === null) throw err;
+    return { wallet: lower(text), account: known };
+  });
+  if (cursor === null) {
+    if (head === null) throw chainUnavailable(new Error('no newest block'));
+    return viewAt(app, { wallet, account, head, cursor, at: head.hash, newer: null });
+  }
+  if (head !== null && head.number - cursor.number <= WALKED_BLOCKS) {
+    // Everything is asked at one block, by its hash: the newest one if it is linked to what we have counted, and otherwise ours. A node may
+    // be behind, or on another branch.
+    const way = head.number >= cursor.number ? await wayUp(app, cursor, head).catch(() => null) : null;
+    // We may have counted on since our position was read. Then the way is shorter, and just as good.
+    const newer = way !== null && way.base >= cursor.number ? way.blocks : null;
+    try {
+      return await viewAt(app, { wallet, account, head, cursor, at: newer ? head.hash : cursor.hash, newer });
+    } catch (err) {
+      if (!(err instanceof Refusal)) throw err;
+    }
+  }
+  // We are far behind, or the node does not answer. An ordinary node has forgotten by now what the contracts knew at our block, so the
+  // page shows what we had read, says up to when, and how to end everything without us.
+  return viewAt(app, { wallet, account, head: cursor, cursor, at: 'stored', newer: null });
+}
+
+/** `newer`: the blocks after our copy up to the newest one, when that is linked to it. */
+async function viewAt(
+  app: App,
+  {
+    wallet,
+    account,
+    head,
+    cursor,
+    at,
+    newer,
+  }: { wallet: Address; account: Address; head: Block; cursor: Cursor | null; at: At; newer: readonly Header[] | null },
+): Promise<WalletView> {
+  const { time } = head;
+  const [accountOrders, orders, code, strays, elsewhere] = await Promise.all([
+    ordersOf(app, { wallet, account, block: { number: at === head.hash || cursor === null ? head.number : cursor.number, time }, at }),
+    orderViews(app, { wallet }),
+    at === 'stored' ? undefined : app.chain.code(account),
+    unmatchedTrades(app, account),
+    fetchesElsewhere(app, wallet, account),
+  ]);
+  const { plans } = accountOrders;
+  const closed = new Set(orders.filter((o) => o.state === 'filled' || o.state === 'cancelled').map((o) => o.uid));
+  const late = at === 'stored' || behind(head) || cursor === null || head.number - cursor.number > BigInt(app.settings.confirmations);
+  const balances = await Promise.all(
+    (at === 'stored' ? [] : TOKENS).map(async (token) => {
+      if (at === 'stored') throw new Error('nothing can be asked');
+      const [mine, waiting, forOrders, forPlans, ofAccount, neededOrders] = await Promise.all([
+        app.chain.balance(token.address, wallet, at),
+        app.chain.balance(token.address, account, at),
+        app.chain.allowance(token.address, { owner: wallet, spender: COW.vaultRelayer.address }, at),
+        app.chain.allowance(token.address, { owner: wallet, spender: COW.poller.address }, at),
+        app.chain.allowance(token.address, { owner: account, spender: COW.vaultRelayer.address }, at),
+        neededForOrders(app.sql, { wallet, token, now: time, closed }),
+      ]);
+      return { token, mine, waiting, forOrders, forPlans, ofAccount, neededOrders, neededPlans: neededForPlans(plans, token) };
+    }),
+  );
+  // An approval is judged only when we have every order. One that was placed a moment ago is not in our copy yet, and whoever lowered the
+  // approval for it would take away what it needs.
+  const judged = balances.map((b) => ({
+    plans: approvalOf(plans, { token: b.token, allowed: b.forPlans, elsewhere }),
+    account: accountApprovalOf(accountOrders, b.token, b.ofAccount),
+  }));
+  const all =
+    judged.every((is) => is.plans === 'right' && is.account === 'right') ||
+    (!late && newer !== null && (await nothingIn(app, { wallet, account, blocks: newer }).catch(() => false)));
+  const note = (plan: Plan): string | null => {
+    if (at === 'stored') {
+      if (plan.unsure) return 'We cannot tell yet whether it traded. Do not place it again before we have caught up.';
+      if (!plan.agreed && !plan.parts.every(isOver))
+        return 'It was stopped, as far as we have read. We check that again when we have caught up.';
+      return null;
+    }
+    if (plan.settling)
+      return 'It traded, but not in a final block yet. If the network takes that back, the order goes on. You can still stop it for good.';
+    if (!plan.canTrade && plan.agreed)
+      return 'You cancelled it on the chain, so nothing more of it can trade. CoW can still fetch its money into your order account. Stop it here to rule that out.';
+    if (!plan.canTrade) return null;
+    const b = must(
+      balances.find((x) => x.token === plan.sell),
+      'the balance of what an order sells',
+    );
+    const again = 'Stop this order and place it again.';
+    if (!plan.canSpend)
+      return 'Your order account no longer lets CoW take the money, so this order cannot trade. Stop it here to end it for good.';
+    if (committed(plan) > 0n && b.waiting < committedIn(plans, plan.sell))
+      return `The money that was fetched for this order is no longer there, or not all of it, so it cannot trade. ${again}`;
+    if (!plan.fetches)
+      return 'CoW fetches no more money for this order. Whatever waits in your order account can still trade. Stop it to end it for good.';
+    if (remaining(plan) === 0n) return null;
+    if (b.forPlans < plan.perPart)
+      return `CoW Protocol may take only ${wire(plan.sell, b.forPlans)} ${plan.sell.symbol} now, so the next part cannot trade. Set the approval right below your balances, or stop this order.`;
+    if (b.mine < plan.perPart)
+      return `The wallet holds only ${wire(plan.sell, b.mine)} ${plan.sell.symbol} now, so the next part cannot trade.`;
+    if (b.forPlans < b.neededPlans)
+      return `CoW Protocol may take ${wire(plan.sell, b.forPlans)} ${plan.sell.symbol}, and your running orders need ${wire(plan.sell, b.neededPlans)}. The last parts cannot trade. Set the approval right below your balances, or stop an order.`;
+    return null;
+  };
+  const notes = strays.map(
+    (t) => `${t.sold} ${t.symbol} were sold from your order account by an order we cannot name. Transaction ${t.tx}.`,
+  );
+  if (at === 'stored')
+    notes.push(
+      'We are still reading what happened on the network, so your balances and approvals are not shown here. Your wallet shows them. What you need to end everything yourself is below.',
+    );
+  const shown = othersShown(accountOrders);
+  if (accountOrders.more || shown.length < accountOrders.others.length)
+    notes.push(
+      'Your order account has more orders than this page can show. "End everything now" ends those too: it takes away what they need to trade.',
+    );
+  return {
+    wallet: getAddress(wallet),
+    account: getAddress(account),
+    accountExists: code !== undefined || (at === 'stored' && plans.length + accountOrders.others.length > 0),
+    asOf: Number(cursor?.time ?? 0n),
+    countedTo: Number(cursor?.number ?? 0n),
+    late,
+    balances: balances.map((b, i) => ({
+      token: b.token.address,
+      wallet: wire(b.token, b.mine),
+      account: wire(b.token, b.waiting),
+      home: homeOf(accountOrders, b.token, b.waiting),
+      allowedForOrders: wire(b.token, b.forOrders),
+      neededForOrders: wire(b.token, b.neededOrders),
+      allowedForPlans: wire(b.token, b.forPlans),
+      neededForPlans: wire(b.token, b.neededPlans),
+      orderApproval:
+        b.forOrders === b.neededOrders ? 'right' : b.forOrders < b.neededOrders ? 'low' : b.forOrders >= NO_LIMIT ? 'shared' : 'high',
+      allowedFromAccount: wire(b.token, b.ofAccount),
+      neededFromAccount: wire(b.token, inUseBy(plans, b.token)),
+      planApproval: all ? (judged[i]?.plans ?? 'unknown') : 'unknown',
+      accountApproval: all ? (judged[i]?.account ?? 'unknown') : 'unknown',
+    })),
+    orders,
+    plans: plans.map((plan) => planView(plan, note(plan))),
+    elsewhere: shown.map((o) => ({ id: o.id, handler: o.params && getAddress(o.params.handler), transaction: o.tx })),
+    notes,
+    withoutUs: withoutUs(wallet, accountOrders, at),
+  };
+}

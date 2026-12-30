@@ -140,3 +140,22 @@ it('says to what the exchange cut an order, and counts its rest from there', () 
   expect(said({ did: 'made smaller', state: 'waits', size: '0.4', left: '1', price: '62' })).toContain('0.6 SOL still waits');
   expect(said({ state: 'waits' })).toBe('7 SOL at 62.00 or better · the exchange cut it to 1 SOL');
 });
+
+it('shows the collateral change apart from price, fees and funding, even before funding is known', () => {
+  const closed = deal({
+    is: 'closed',
+    made: '-57.01',
+    settlementAdjustment: '-2.849996',
+    fees: '0.150004',
+    funding: '0.02',
+    net: '-59.99',
+  });
+  expect(sumOf(closed, null).map(({ name, value }) => [name, value])).toEqual([
+    ['By its price', '-57.01'],
+    ['Collateral adjustment', '-2.849996'],
+    ['Fees', '-0.150004'],
+    ['Funding', '0.02'],
+    ['What came out', '-59.99'],
+  ]);
+  expect(sumOf({ ...closed, net: null, funding: null }, null).at(-2)).toMatchObject({ name: 'Before funding', value: '-60.01' });
+});

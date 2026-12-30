@@ -317,3 +317,24 @@ describe('day ("On a bad day")', () => {
     expect(withKnownBill?.press).toEqual({ open: 'day-limit', most: '250' });
   });
 });
+
+it('uses the settled daily loss from the service for both the offer and the limit notice', () => {
+  const today = { lost: '179.928245', trades: null, until: TOMORROW };
+  const rules = (most: string | null) => ({
+    is: 'known' as const,
+    at: NOW,
+    value: makeRules({
+      today,
+      dayLoss: { now: most ? { most, hard: true } : null, coming: null },
+    }),
+  });
+  const equity = '9820.071755';
+  const account = {
+    is: 'known' as const,
+    at: NOW,
+    value: { equity, free: equity, withdrawable: equity, marginUsed: '0', openProfit: '0' },
+  };
+  expect(day(baseFacts({ account, rules: rules(null) }))).toBeNull();
+  expect(day(baseFacts({ account, rules: rules('190') }))).toBeNull();
+  expect(day(baseFacts({ account, rules: rules('170') }))?.words).toContain('Lost $179.93 today');
+});

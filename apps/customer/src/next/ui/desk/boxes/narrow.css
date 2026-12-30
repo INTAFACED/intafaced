@@ -159,6 +159,12 @@
     display: none;
   }
 }
+/* Over a narrow list the number says where a press goes; what stands there is on the list, lit. */
+@container room (max-width:360px) {
+  .summit .boxHost .boxMark.sends:not(:has(.ring[data-link='0'])) b {
+    display: none;
+  }
+}
 /* Over the narrowest book the price step stands beside "Price", so that the name of the tab and the way to the others stay whole. */
 @container room (max-width:200px) {
   .summit .boxHost .book {

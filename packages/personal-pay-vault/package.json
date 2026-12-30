@@ -1,0 +1,33 @@
+{
+  "name": "@intafaced/personal-pay-vault",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
+    "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs",
+    "test": "vitest run && node scripts/forge.mjs",
+    "test:forge": "node scripts/forge.mjs",
+    "contract:build": "node scripts/compile.mjs",
+    "clean": "rimraf dist out .turbo"
+  },
+  "dependencies": {
+    "viem": "^2.58.14"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "prettier": "^3.10.3",
+    "rimraf": "^6.1.5",
+    "solc": "0.8.28",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12"
+  }
+}

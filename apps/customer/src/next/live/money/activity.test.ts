@@ -395,6 +395,19 @@ describe('what a coin made when it was sold', () => {
     ).toEqual(['-10', '150', '250']);
   });
 
+  // Catches: dollars from us that read as a deposit, as somebody's transfer or as earned.
+  it('calls dollars that we added added, and never earned', () => {
+    const arrivals = [
+      { arrivalId: 'granted:3-0', kind: 'transfer_in', asset: 'USDC', amount: '5000', arrivedAt: new Date(ago(1)).toISOString() } as const,
+    ];
+    const { lines, sums } = ask(
+      {},
+      rowsOf(movedOf({ ...none, arrivals }), () => null),
+    );
+    expect(lines).toMatchObject([{ words: 'USDC added', more: 'From us. It isn’t real money', amount: '5000' }]);
+    expect(sums!.earned).toBe('0');
+  });
+
   // Catches: a coin that somebody was sent, sold and told as if all of it were gain, or as if it had made nothing.
   it('says that it isn’t known of a coin that wasn’t bought here, and counts its fee', () => {
     const arrivals = [

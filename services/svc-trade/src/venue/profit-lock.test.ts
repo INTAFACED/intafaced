@@ -24,7 +24,7 @@ class Notices implements ProfitLockNotices {
 
 describe('venue Profit lock (J-wallet-26)', () => {
   let now: Date;
-  let fills: { realisedPnl: Amount | null; filledAt: Date }[];
+  let fills: { realisedPnl: Amount | null; settlementAdjustment?: Amount; filledAt: Date }[];
   let free: Amount;
   let spot: Amount;
   let termsAsked: string[];
@@ -106,6 +106,16 @@ describe('venue Profit lock (J-wallet-26)', () => {
     expect(view.setting).toMatchObject({ target: '200', share: '50', coldWallet: COLD });
     expect(view.week).toMatchObject({ from: '2026-11-23T00:00:00.000Z', readable: true, profit: '0' });
     expect(view.offer).toBeNull();
+  });
+
+  it('counts the signed collateral settlement before offering a share of the week', async () => {
+    await set();
+    close('700');
+    fills.push({ realisedPnl: a('-480'), settlementAdjustment: a('-25'), filledAt: now });
+    expect(await locks.get(person, OWNER)).toMatchObject({ week: { profit: '195' }, offer: null });
+    close('10');
+    fills.push({ realisedPnl: a('-20'), settlementAdjustment: a('15'), filledAt: now });
+    expect(await locks.get(person, OWNER)).toMatchObject({ week: { profit: '200' }, offer: { amount: '100' } });
   });
 
   it('#2 one offer and one message per week, under its business key, even when the bus was down once', async () => {

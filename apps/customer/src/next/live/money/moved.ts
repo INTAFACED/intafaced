@@ -5,9 +5,11 @@
 import { coinName } from '@intafaced/contracts/coin-name';
 import type { VenueOwnMoves } from '@intafaced/contracts/protocol-venue-account';
 import { add, dec, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
+import { A_LINK, YOUR_LINK } from '../../base/pay-said';
 import type { Dec, Event, MarketId, Time } from '../../plug';
 import type { Move, Where } from '../../plug/money';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
+import { settledOf } from '../fill-result';
 import { perObject } from '../store';
 import { calledHere, isDollar } from './past';
 
@@ -59,6 +61,8 @@ export interface Moved {
   readonly other: string | null;
   /** What the person calls them. */
   readonly name?: string;
+  /** Paid by name or over a link: `other` is an address that nobody chose, and nobody is offered it to send to. */
+  readonly between?: true;
   /** The row of the service that knows how far it is. */
   readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own };
   readonly proof?: NonNullable<Move['proof']>;
@@ -85,6 +89,8 @@ export interface Landing {
   readonly asset: string;
   readonly amount: string;
   readonly status: 'confirming' | 'credited' | 'not_credited';
+  /** Why it isn't credited. Null: it isn't the amount. */
+  readonly reason?: 'below_minimum' | null;
   readonly seenAt: string;
   readonly confirmations?: number;
   readonly required?: number;
@@ -208,6 +214,31 @@ export const namedIn = (moved: readonly Moved[], names: ReadonlyMap<string, stri
           ? one
           : { ...one, name, words: `${one.asset} ${one.kind === 'in' ? 'received from' : 'sent to'} ${name}` };
       });
+/** Payments between people, by the transaction in small letters: "@bee", or `YOUR_LINK`. That one also by the address that holds the money of all links. */
+export type Between = Readonly<Record<string, string>>;
+/**
+ * The same moves, those between people saying who it was: whoever pays by name never saw an address. `between`: by the transaction. A link's money goes
+ * over one address for all of them, so another move there was a link of theirs, too.
+ */
+export function betweenIn(moved: readonly Moved[], between: Between): readonly Moved[] {
+  const by = (one: Moved): string | undefined =>
+      one.other !== null && one.proof ? (between[low(one.proof.value)] as string | undefined) : undefined,
+    links = new Set(moved.flatMap((one) => (by(one) === YOUR_LINK ? [low(one.other)] : []))),
+    isLinks = (one: Moved): boolean => one.other !== null && (links.has(low(one.other)) || between[low(one.other)] === YOUR_LINK);
+  return moved.map((one) => {
+    // What comes from there is theirs again or somebody's gift, and only the transaction says which.
+    const name = by(one) ?? (isLinks(one) ? (one.kind === 'in' ? A_LINK : YOUR_LINK) : undefined);
+    if (name === undefined) return one;
+    const said = name === YOUR_LINK || name === A_LINK ? name.toLowerCase() : name;
+    return {
+      ...one,
+      name,
+      between: true,
+      words: `${one.asset} ${one.kind === 'in' ? 'received from' : 'sent to'} ${said}`,
+      more: `${one.kind === 'in' ? 'From' : 'To'} ${said}`,
+    };
+  });
+}
 const isPerp = (symbol: string) => /-PERP$/i.test(symbol);
 const HOUR = 3_600_000;
 const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: null, to: null } as const;
@@ -250,6 +281,7 @@ const tradeOf = perObject((one: VenueFill): Moved => {
   if (perp) {
     const before = dec(one.positionBefore);
     const paid = -gave;
+    const settled = settledOf(one);
     return {
       id: one.fillId,
       at: Date.parse(one.filledAt),
@@ -260,11 +292,11 @@ const tradeOf = perObject((one: VenueFill): Moved => {
       more,
       market: one.symbol,
       asset: settledIn(one),
-      amount: one.realisedPnl,
+      amount: one.settlementAdjustment === undefined ? one.realisedPnl : settled === null ? null : str(settled),
       where: 'trading',
       legs: [],
       fee,
-      closed: of(one.realisedPnl),
+      closed: settled ?? ZERO,
       funding: ZERO,
       traded: before === null ? { market: one.symbol, size: got, paid } : { market: one.symbol, size: got, paid, before },
       other: null,
@@ -355,6 +387,8 @@ export function movedOf(all: Lists): Moved[] {
   /** Paid into Spending, which doesn't let it be spent yet. */
   const waiting = new Set((all.credits ?? []).flatMap((one) => (one.status === 'pending' ? [low(one.txHash)] : [])));
   for (const one of all.arrivals) {
+    /** From us, where the money isn't real. It's no deposit, and nobody else sent it. */
+    const granted = one.arrivalId.startsWith('granted:');
     // an exchange may count behind the transaction, when one of them paid in more than once: "…:0x12ab/1" or "…:0x12ab:0"
     const hash = low(
       one.arrivalId
@@ -375,8 +409,8 @@ export function movedOf(all: Lists): Moved[] {
       to: own ? 'trading' : null,
       what: own ? 'transfer' : 'deposit',
       state: 'done',
-      words: `${asset} ${own ? 'moved to trading' : one.kind === 'deposit' ? 'deposited' : 'received'}`,
-      more: own ? 'From your wallet' : null,
+      words: `${asset} ${granted ? 'added' : own ? 'moved to trading' : one.kind === 'deposit' ? 'deposited' : 'received'}`,
+      more: granted ? 'From us. It isn’t real money' : own ? 'From your wallet' : null,
       asset,
       amount: one.amount,
       where: 'trading',
@@ -406,7 +440,11 @@ export function movedOf(all: Lists): Moved[] {
       what: from && !lost ? 'transfer' : 'deposit',
       state: lost ? 'failed' : 'on its way',
       words: lost ? `${asset} not credited` : `${asset} on its way`,
-      more: lost ? 'It was under the smallest amount and doesn’t come back' : 'To trading',
+      more: !lost
+        ? 'To trading'
+        : one.reason === null
+          ? 'The account it was sent for isn’t yours, and it doesn’t come back'
+          : 'It was under the smallest amount and doesn’t come back',
       asset,
       amount: one.amount,
       where: 'trading',

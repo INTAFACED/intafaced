@@ -22,7 +22,7 @@ import {
   type ReactNode,
 } from 'react';
 import { NOT_YET } from '../../base/known';
-import type { Dec, Draft, Live, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused, Side } from '../../plug';
+import type { Dec, Draft, Live, Market, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused, Side } from '../../plug';
 import {
   base,
   called,
@@ -111,6 +111,11 @@ function exitsOf({ market, stop, target }: Extract<Draft, { do: 'protect' }>) {
   if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : 'Set'} ${coin} stop and target`;
   return stop === 'none' ? `Remove ${coin} stop, set target` : `Remove ${coin} target, set stop`;
 }
+/** Keep the instrument type in both the heading and the last action, even when the ticker is identical. */
+const sortOf = (d: Draft, markets: readonly Market[] | undefined): string => {
+  const kind = d.do === 'open' ? markets?.find((m) => m.id === d.market)?.kind : undefined;
+  return kind === 'perp' ? ' futures' : kind === 'spot' ? ' spot' : '';
+};
 /** `coin`: it is held, and no trade. */
 function headline(d: Draft, coin = false) {
   if (d.do === 'protect' && !(d.stop === 'keep' && d.target === 'keep')) return exitsOf(d);
@@ -178,8 +183,34 @@ const SetAside = ({ v, sums }: { v: Preview; sums: ShownOpenSums }) => (
 const long = (x: { days: number; over: boolean }) => (x.over ? 'over ' : '') + x.days;
 function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
   const { draft: d, preview: v } = sealed;
+  const openOrders = val(useFeed(usePlug().orders));
+  const singleCancelId = d.do === 'cancel' && Array.isArray(d.orders) && d.orders.length === 1 ? d.orders[0]! : null;
+  const singleOrder = singleCancelId ? (openOrders?.find((o) => o.id === singleCancelId || o.venueId === singleCancelId) ?? null) : null;
+  const cancelRef = singleOrder ? (singleOrder.venueId ?? singleOrder.id) : singleCancelId;
+  const parentOrder =
+    singleOrder?.waitsFor && singleOrder.waitsFor !== 'its entry'
+      ? (openOrders?.find((o) => o.id.toLowerCase() === singleOrder.waitsFor!.toLowerCase()) ?? null)
+      : null;
+  const childExits =
+    singleOrder && !singleOrder.waitsFor
+      ? (openOrders?.filter((o) => o.waitsFor && o.waitsFor.toLowerCase() === singleOrder.id.toLowerCase()) ?? [])
+      : [];
   return (
     <div className="facts">
+      {cancelRef && <Pair name="Order ref">{cancelRef}</Pair>}
+      {parentOrder && (
+        <Pair name="Attached to">
+          {parentOrder.side === 'buy' ? 'Buy' : 'Sell'} {units(parentOrder.size)} at {price(parentOrder.price)} (
+          {parentOrder.venueId ?? parentOrder.id})
+        </Pair>
+      )}
+      {childExits.length > 0 && (
+        <Pair name={childExits.length > 1 ? 'Waiting exits' : 'Waiting exit'}>
+          {childExits
+            .map((e) => `${e.role === 'target' ? 'Target' : 'Stop'} ${price(e.trigger ?? e.price)} (${e.venueId ?? e.id})`)
+            .join(', ')}
+        </Pair>
+      )}
       {d.do === 'open' && (
         <>
           <Pair name={d.kind === 'limit' ? 'Limit' : 'Market'}>
@@ -757,6 +788,7 @@ function Confirm({
         <button
           ref={go}
           className={'primary ' + (danger ? 'danger' : (opens?.side ?? ''))}
+          data-opening={d.do === 'open' || undefined}
           type="button"
           disabled={busy || turning || !awake || !!held || stale || !remaining || (!!wider && !acknowledged)}
           onKeyDown={(e) => {
@@ -772,7 +804,7 @@ function Confirm({
               {d.do === 'protect' || d.do === 'protect all' ? (
                 pressed(whatGoes(d, v))
               ) : (
-                <Confirms what={pressed(d, m?.kind === 'spot')} side={!!opens} />
+                <Confirms what={pressed(d, m?.kind === 'spot') + sortOf(d, val(listed))} side={!!opens} />
               )}{' '}
               <kbd>{ENTER}</kbd>
             </>
@@ -1666,6 +1698,23 @@ export function Review({
     if (!stands) return;
     let on = true,
       t: ReturnType<typeof setTimeout> | undefined;
+    // A timer may renew a price, but must never turn cancelling a waiting exit into removing live protection.
+    const waiting = stands.preview.waitingExits;
+    const retire = () => {
+      if (!on || lock.current) return;
+      on = false;
+      was.current = null;
+      setSealed({
+        refused: 'next.account_changed',
+        words: 'The order changed. Its exit may now cover an open position. Nothing was sent. Review it again.',
+      });
+    };
+    const check = () => {
+      const now = p.orders.read();
+      if (now.is === 'known' && now.value.some((order) => !order.waitsFor && waiting?.includes(order.id))) retire();
+    };
+    const unwatch = waiting?.length ? p.orders.watch(check) : undefined;
+    if (unwatch) check();
     const soon = () => {
       if (on) t = setTimeout(reread, SOON);
     };
@@ -1674,6 +1723,7 @@ export function Review({
       void p.review(meant.current.is, 'lasts').then((v) => {
         if (!on || lock.current) return;
         if ('refused' in v && v.again) return soon();
+        if (!('refused' in v) && waiting?.some((id) => !v.preview.waitingExits?.includes(id))) return retire();
         lasted.current = Date.now() - from;
         if (!('refused' in v)) was.current = { is: stands, until: Math.min(stands.until, Date.now() + READ_MS) };
         setSealed(v);
@@ -1682,6 +1732,7 @@ export function Review({
     const stop = renew(stands.until, reread, undefined, soonEnough(lasted.current));
     return () => {
       on = false;
+      unwatch?.();
       stop();
       clearTimeout(t);
     };
@@ -1799,25 +1850,27 @@ export function Review({
       alive = false;
     };
   }, [out, held, sealed, p]);
+  const listed = val(useFeed(p.markets));
   const told = val(useFeed(toldOf(p))),
     late =
       out?.result === 'unanswered' && 'market' in draft
         ? told?.find((t) => t.market === draft.market && t.at >= sentAt.current)
         : undefined;
   // What did reach the exchange can be a step before the order, so this never says that the order went through: the words below do.
-  const title = late
-    ? late.reached
-      ? 'Exchange answered'
-      : 'Declined'
-    : out
-      ? out.result === 'accepted'
-        ? 'Receipt'
-        : out.result === 'refused'
-          ? LATE.has(out.code)
-            ? 'Not sent'
-            : 'Declined'
-          : 'Unconfirmed'
-      : 'Review · ' + headline(sealed && !('refused' in sealed) ? whatGoes(sealed.draft, sealed.preview) : draft, about?.kind === 'spot');
+  const goes = sealed && !('refused' in sealed) ? whatGoes(sealed.draft, sealed.preview) : draft,
+    title = late
+      ? late.reached
+        ? 'Exchange answered'
+        : 'Declined'
+      : out
+        ? out.result === 'accepted'
+          ? 'Receipt'
+          : out.result === 'refused'
+            ? LATE.has(out.code)
+              ? 'Not sent'
+              : 'Declined'
+            : 'Unconfirmed'
+        : 'Review · ' + headline(goes, about?.kind === 'spot') + sortOf(goes, listed);
   if (dismiss) return null;
   /** There is nothing left to decide or to find out. */
   const final = late ? late.reached : out?.result === 'accepted' && (out.parts ?? []).every((x) => x.state === 'done');

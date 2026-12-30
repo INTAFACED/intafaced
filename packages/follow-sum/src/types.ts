@@ -1,0 +1,177 @@
+import type { Amount } from '@intafaced/ledger-client/money';
+
+/** One public trade of the trader. */
+export interface Fill {
+  readonly id: string;
+  readonly coin: string;
+  readonly side: 'buy' | 'sell';
+  readonly price: Amount;
+  readonly size: Amount;
+  /** What they held before it, below zero for a short. */
+  readonly before: Amount;
+  /** What they paid for it, in dollars. Below zero: they were paid. */
+  readonly fee: Amount;
+  readonly atMs: number;
+}
+
+/** What holding a position cost or brought them. `hours`: how many full hours the line sums up. */
+export interface Funding {
+  readonly coin: string;
+  /** What they held at that hour, below zero for a short. Of a line that sums up a day it says nothing. */
+  readonly size: Amount;
+  /** Below zero: they paid. */
+  readonly amount: Amount;
+  readonly atMs: number;
+  readonly hours: number;
+}
+
+/** What the exchange counted for them at one moment. `made` counts up to now, so only the difference of two of them says something. */
+export interface Worth {
+  readonly atMs: number;
+  readonly worth: Amount;
+  readonly made: Amount;
+}
+
+/** Money that came to them or left them without a trade. `worth`: in dollars, below zero when it left. */
+export interface Move {
+  readonly atMs: number;
+  readonly worth: Amount;
+}
+
+export interface Bar {
+  readonly openMs: number;
+  readonly open: Amount;
+  readonly high: Amount;
+  readonly low: Amount;
+  readonly close: Amount;
+}
+
+/** Closed bars of one length, the oldest first. */
+export interface Bars {
+  readonly barMs: number;
+  readonly rows: readonly Bar[];
+}
+
+/** A market somebody can follow in. */
+export interface Market {
+  readonly coin: string;
+  /** Decimals of the smallest size it trades. */
+  readonly lotDecimals: number;
+  /** What the exchange takes from somebody who trades at the market there, in basis points. */
+  readonly exchangeFeeBps: Amount;
+  /** How much worse than the price in the middle a small market order is filled, in basis points: half the gap between buyers and sellers. */
+  readonly gapBps: Amount;
+}
+
+/** Everything the sum rests on. Whoever makes it says what is missing; the sum itself never guesses. */
+export interface Tape {
+  /** In the order the exchange made them. */
+  readonly fills: readonly Fill[];
+  /** From here on no trade is missing. Null: there never were older ones. */
+  readonly knownFromMs: number | null;
+  /** What they hold now: it tells of a position in which nothing was traded all the time. */
+  readonly open: readonly { readonly coin: string; readonly size: Amount }[];
+  /** Null: it could not be read whole. */
+  readonly funding: readonly Funding[] | null;
+  readonly worth: readonly Worth[];
+  /** As far as the exchange still tells of them. What is missing shows in `worth`, and is never guessed. */
+  readonly moves: readonly Move[];
+  /** By coin. What isn't in here can't be followed, and is named. */
+  readonly markets: ReadonlyMap<string, Market>;
+  /** By coin, any lengths. The longest has to reach over the whole time. */
+  readonly bars: ReadonlyMap<string, readonly Bars[]>;
+}
+
+/** What the person asks, and what they allow. Parts are written as amounts: a half is 0.5. */
+export interface Terms {
+  readonly money: Amount;
+  /** Both on a full hour. */
+  readonly fromMs: number;
+  readonly untilMs: number;
+  /** How much later than the trader they trade. */
+  readonly delayMs: number;
+  /** 1: each trade gets the same part of their money as of the trader's. */
+  readonly share: Amount;
+  /** Below this the exchange takes no order, unless it closes the whole position. */
+  readonly smallestOrder: Amount;
+  /** All positions together, as so many times their money. */
+  readonly mostLeverage: Amount;
+  /** One position, as so many times their money. */
+  readonly mostPerMarket: Amount;
+  /** They stop once this part of their money is lost. 1: never. */
+  readonly mostLoss: Amount;
+  /** What the trader holds already at the start: `leave` it until they are out of it, or `join` at that hour's price. */
+  readonly atStart: 'leave' | 'join';
+  readonly appFeeBps: Amount;
+}
+
+/** `theirs`: the trader's own price. `likely`: the price after the delay. `bad`: every single one moved against the follower as far as that market usually moves in that time. */
+export type PriceAs = 'theirs' | 'likely' | 'bad';
+
+/** Which of the costs count. The sum is worked out with one more of them each time, and that is how it knows what each of them took. */
+export interface Counts {
+  readonly price: PriceAs;
+  /** False: joins everything at the start whatever the terms say. */
+  readonly start: boolean;
+  /** Whole lots and the smallest order. */
+  readonly small: boolean;
+  readonly limits: boolean;
+  readonly gap: boolean;
+  /** False: what the trader paid for the same trade. */
+  readonly exchangeFee: boolean;
+  readonly appFee: boolean;
+}
+export const ALL: Counts = { price: 'likely', start: true, small: true, limits: true, gap: true, exchangeFee: true, appFee: true };
+
+/** How it ended, with the lines that lead from the money at the start to what is left. They add up to the last digit. */
+export interface Run {
+  readonly left: Amount;
+  readonly lines: {
+    /** What prices did, at the prices the follower got. */
+    readonly trades: Amount;
+    readonly exchangeFees: Amount;
+    readonly appFees: Amount;
+    readonly funding: Amount;
+    /** What they would have owed: the exchange closes a position before that, and nobody owes it anything. */
+    readonly notOwed: Amount;
+  };
+  readonly orders: number;
+  /** Dollars traded in all. */
+  readonly traded: Amount;
+  /** Positions that were opened and closed again, the last ones by the end of the time. */
+  readonly closed: number;
+  readonly closedWithGain: number;
+  /** Trades of the trader after which nothing could be sent because it was for less than the smallest order. */
+  readonly tooSmall: number;
+  /** Orders that a limit made smaller or stopped. */
+  readonly limited: number;
+  /** When the loss limit ended it. */
+  readonly stoppedAtMs: number | null;
+  /** The deepest fall from the highest point before it, as a part of that point: at each full hour, after each order and after each payment. */
+  readonly worstFall: Amount;
+  /** By the known prices it can't have been deeper than this between two of those looks: from the best price of every bar down to the worst one, all at once. */
+  readonly worstFallInside: Amount;
+  /** Positions whose size rests on a guess, because nobody knows how much money the trader had just then. */
+  readonly guessed: number;
+  /** Trades that made the trader's position larger while they were followed, and how many of them led to an order. */
+  readonly grew: { readonly theirs: number; readonly copied: number };
+  /** Orders whose price came out of bars of this length, by milliseconds. Zero: no bar was there, so the trader's own price stands. */
+  readonly pricedBy: ReadonlyMap<number, number>;
+  /** Hours of holding whose cost nobody could work out. */
+  readonly fundingUnknown: number;
+  /** Worth at the end of each day, and at the very end. */
+  readonly days: readonly { readonly atMs: number; readonly worth: Amount }[];
+}
+
+/** One order the follower would have sent. */
+export interface Order {
+  readonly atMs: number;
+  readonly coin: string;
+  readonly side: 'buy' | 'sell';
+  readonly size: Amount;
+  readonly price: Amount;
+  /** What they hold after it. */
+  readonly after: Amount;
+  /** The trader's trade it answers. Null: the start, a limit or the end. */
+  readonly fillId: string | null;
+}

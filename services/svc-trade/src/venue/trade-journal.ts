@@ -64,6 +64,7 @@ export interface TripPart {
   readonly venueFee: Amount;
   readonly builderFee: Amount;
   readonly realisedPnl: Amount | null;
+  readonly settlementAdjustment?: Amount;
   readonly feeAsset: string;
   readonly filledAt: Date;
   readonly opening: boolean;
@@ -206,6 +207,7 @@ function walkRoundTrips(
       venueFee,
       builderFee,
       realisedPnl: opening ? null : f.realisedPnl,
+      ...(!opening && f.settlementAdjustment !== undefined ? { settlementAdjustment: f.settlementAdjustment } : {}),
       feeAsset: f.feeAsset,
       filledAt: f.filledAt,
       opening,
@@ -527,7 +529,8 @@ export function journalTrade(
   const fundingPriced = funding !== null && !unclear && paid.every((f) => isZero(f.amount) || isUsdSettlementAsset(f.asset));
   const fundingTotal = fundingPriced ? sum(paid.map((f) => f.amount)) : ZERO;
   const realised = closes.some((p) => p.realisedPnl === null) ? null : sum(closes.map((p) => p.realisedPnl ?? ZERO));
-  const net = realised === null || !fundingPriced || !feesPriced ? null : add(sub(realised, fees), fundingTotal);
+  const adjustment = sum(closes.map((p) => p.settlementAdjustment ?? ZERO));
+  const net = realised === null || !fundingPriced || !feesPriced ? null : add(sub(add(realised, adjustment), fees), fundingTotal);
 
   const fromEntry = candles.filter((c) => c.openAt.getTime() >= bucketOf(openedAt)).sort((a, b) => a.openAt.getTime() - b.openAt.getTime());
   const shared = new Set(read.boundary?.shared ?? []);
@@ -619,6 +622,7 @@ export function journalTrade(
     })),
     feeAsset,
     realisedPnl: realised === null ? null : formatAmount(realised),
+    ...(isZero(adjustment) ? {} : { settlementAdjustment: formatAmount(adjustment) }),
     venueFees: formatAmount(venueFees),
     builderFees: formatAmount(builderFees),
     funding: fundingPriced ? formatAmount(fundingTotal) : null,
@@ -691,6 +695,26 @@ function replayBarsOf(trip: Pick<RoundTrip, 'openedAt' | 'closedAt'>, candles: r
     }));
 }
 
+/** Older records can outlive their candles and orders. Keep their evidence and hypothetical exits intact. */
+function settleRecord(trade: JournalTradeFigures, byId: ReadonlyMap<string, UserVenueFill>): JournalTradeFigures {
+  if (trade.settlementAdjustment !== undefined) return trade;
+  const closes = trade.fills.filter((f) => !f.opening);
+  if (!closes.every((f) => byId.has(f.fillId))) return trade;
+  const adjustment = sum(closes.map((f) => byId.get(f.fillId)?.settlementAdjustment ?? ZERO));
+  if (isZero(adjustment)) return trade;
+  const settled = { ...trade, settlementAdjustment: formatAmount(adjustment) };
+  if (trade.netPnl === null) return settled;
+  const net = add(parseAmount(trade.netPnl), adjustment);
+  settled.netPnl = formatAmount(net);
+  if (trade.rMultiple !== null && trade.risk !== null) settled.rMultiple = formatAmount(roundTo(div(net, parseAmount(trade.risk)), 4));
+  const { rules } = trade;
+  if (rules.verdict === 'kept' || rules.verdict === 'no_stop' || rules.verdict === 'widened_unreached')
+    settled.rules = { ...rules, netPnl: settled.netPnl };
+  if ((rules.verdict === 'capped' || rules.verdict === 'stopped') && rules.netPnl !== null)
+    settled.rules = { ...rules, verdict: compare(parseAmount(rules.netPnl), net) >= 0 ? 'capped' : 'stopped' };
+  return settled;
+}
+
 export async function workTradeJournal(
   deps: TradeJournalDeps,
   input: TradeJournalInput,
@@ -744,6 +768,7 @@ export async function workTradeJournal(
   const trips = allTrips.sort((a, b) => b.closedAt.getTime() - a.closedAt.getTime()).slice(0, input.limit);
 
   const book = { venueId: account.venueId, owner: account.owner, subAccount: account.subAccount };
+  const byId = new Map(perpFills.map((f) => [f.fillId, f]));
   const keptComplete = new Map(
     (await deps.store.list(book, since, TRADE_JOURNAL_MAX_TRADES))
       .filter((r) => journalTradeComplete(r.trade))
@@ -764,7 +789,7 @@ export async function workTradeJournal(
   const worked = await Promise.all(
     trips.map(async (trip) => {
       const kept = keptComplete.get(trip.tradeId);
-      if (kept && sameFills(kept.fillIds, [...new Set(trip.parts.map((p) => p.fillId))])) return kept;
+      if (kept && sameFills(kept.fillIds, [...new Set(trip.parts.map((p) => p.fillId))])) return settleRecord(kept, byId);
       const from = new Date(bucketOf(trip.openedAt) - REPLAY_BARS_BEFORE_ENTRY * MINUTE_MS);
       const key = `${trip.symbol}|${from.getTime()}`;
       let read = candleReads.get(key);
@@ -799,7 +824,7 @@ export async function workTradeJournal(
   await deps.store.keepReplays(book, replays, now);
   const onVenue = new Set(worked.map((t) => t.tradeId));
   const trades = (await deps.store.list(book, since, input.limit)).map(({ trade, storedAt }) => ({
-    ...trade,
+    ...settleRecord(trade, byId),
     storedAt: storedAt.toISOString(),
     source: onVenue.has(trade.tradeId) ? ('venue' as const) : ('record' as const),
   }));

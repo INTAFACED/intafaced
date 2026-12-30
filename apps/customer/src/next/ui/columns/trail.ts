@@ -6,6 +6,7 @@ import { carried } from '../../base/carried.ts';
 import { coversRest, currentPosition, isPart } from '../../base/cover.ts';
 import { stopAction } from '../../base/stop-words.ts';
 import { isDec, plain as bare } from '../../base/dec.ts';
+import { oldSince, readAt } from '../../base/old.ts';
 import { isLeft, unheard } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
 import type { Room, Visit } from '../../base/house.ts';
@@ -18,8 +19,12 @@ import type { PersonOrder } from '../../plug/person.ts';
 
 /** One thing somebody does to their account, or a part of it that has a page of its own. It stands in the browser's history, so it never holds what was typed. */
 export interface Act {
-  do: PersonOrder['do'] | 'way' | 'news' | 'keys' | 'telling' | 'letters' | 'letter';
+  do: PersonOrder['do'] | 'way' | 'news' | 'keys' | 'telling' | 'letters' | 'letter' | 'dollars';
   id?: string;
+}
+export interface Compared {
+  words: string;
+  before: readonly Page[];
 }
 export type Page =
   | { k: 'home' }
@@ -33,7 +38,8 @@ export type Page =
   | { k: 'activity' }
   | { k: 'markets'; buy?: true }
   | { k: 'find' }
-  | { k: 'coin'; id: string }
+  /** `asked`: the comparison it was chosen from, and what lay open before that. Going back from the coin leads there again. */
+  | { k: 'coin'; id: string; asked?: Compared }
   | { k: 'order'; id: string }
   | { k: 'move'; id: string }
   | { k: 'line'; id: string }
@@ -217,6 +223,7 @@ const ACTS: Readonly<Record<string, Act>> = {
   close: { do: 'close account' },
   compromised: { do: 'someone got in' },
   codes: { do: 'new recovery codes' },
+  dollars: { do: 'dollars' },
 };
 /** The sentence for an address that leads nowhere. */
 export const nowherePage = (x: Nowhere): Page => ({ k: 'told', good: true, ...x });
@@ -354,8 +361,18 @@ export const pressOf = (plug: Plug, n: Need): Page =>
   n.page.k === 'sure' && n.market && n.act !== COVER ? coinOf(plug, n.market) : n.page;
 /** What can be done about the trades and the money themselves. */
 export function repairs(plug: Plug): Need[] {
-  const out: Need[] = [];
+  const out: Need[] = [],
+    /** Of before: neither what it needed then nor what that could cost may stand here as if it were of now. The trade stays, and one press looks at it. */
+    at = oldSince(plug.dangers, plug.positions, plug.orders);
   for (const d of known(plug.dangers.read()) ?? []) {
+    if (at !== null) {
+      const { market } = d;
+      if (!market || d.draft || isLeft(d) || !(d.fix || d.kind === 'stop fired') || out.some((n) => n.market === market)) continue;
+      const words = `${baseOf(plug, market)}: current risk can’t be confirmed`,
+        says = `Last read ${readAt(at)}`;
+      out.push({ id: `need:${d.kind}:${market}`, market, words, cost: null, says, act: 'Look at it', page: coinOf(plug, market) });
+      continue;
+    }
     if (d.kind === 'stop fired' && d.market && !d.draft) {
       // nothing one presses makes that sale surer: the trade itself shows how far it is
       const own = { market: d.market, words: d.title ?? d.words, cost: d.cost, ...(d.cost && d.when ? { when: d.when } : {}) };

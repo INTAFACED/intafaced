@@ -348,6 +348,8 @@ export interface Told {
   everyCoin?: true;
   /** It tells only of trades that ended in this time ("this week"), and `counts` says so. What was booked then can be another sum. */
   ended?: { when: string; counts: string };
+  /** Stands in place of "as it is now": what they have open was read last then, and nobody can say it now. */
+  before?: string;
   go: Topic['go'];
   /** The general answer beside it. */
   topic: Topic | null;

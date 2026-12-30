@@ -30,6 +30,7 @@ import { PageOf, titleOf } from '../columns/pages.tsx';
 import { Why } from '../columns/state.tsx';
 import { takenIn, useTakenIn } from '../columns/taken.ts';
 import { idOf, keyOf, known, largest, whereOf, type Page } from '../columns/trail.ts';
+import { comparedIn } from './way-back.ts';
 import { Candles, FITS, LENGTHS, type Length } from './candles.tsx';
 import { Lens } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
@@ -158,14 +159,18 @@ function Inside({ trail, back, id }: Props & { id: string | null }): JSX.Element
     box = useRef<HTMLDivElement>(null),
     last = trail.at(-1)!,
     key = keyOf(last),
+    compared = comparedIn(trail) !== null,
     side = id && last.k === 'coin' ? null : last,
     [shown, show] = useState<Shown | null>(null),
     here = useCallback((s: Shown | null) => show(s), []);
   useEffect(() => {
-    [...(box.current?.querySelectorAll<HTMLElement>('input[data-main],.m-code input') ?? [])]
-      .find((e) => !e.closest('[hidden]'))
-      ?.focus({ preventScroll: true });
-  }, [key]);
+    const field = [...(box.current?.querySelectorAll<HTMLElement>('input[data-main],.m-code input') ?? [])].find(
+      (e) => !e.closest('[hidden]'),
+    );
+    field?.focus({ preventScroll: true });
+    // Chosen from a comparison by the keyboard: the next Tab begins beside the coin, at what can be done with it.
+    if (compared && nowhere()) box.current?.focus({ preventScroll: true });
+  }, [key, compared]);
   const up =
     trail.length > 1
       ? { word: titleOf(plug, trail.at(-2)!), go: () => back(trail.length - 2) }
@@ -177,7 +182,7 @@ function Inside({ trail, back, id }: Props & { id: string | null }): JSX.Element
       {id ? (
         <Guard>{last.k === 'deal' ? <DealAt page={last} at={trail.length - 1} /> : <CoinIs id={id} shown={shown} free={!side} />}</Guard>
       ) : null}
-      <div className={`side${side ? '' : ' at-rest'}`} ref={box}>
+      <div className={`side${side ? '' : ' at-rest'}`} ref={box} tabIndex={-1}>
         {up ? (
           <button type="button" className="back-to" {...leadsAtOnce(up.go)}>
             <Sign of="go" />

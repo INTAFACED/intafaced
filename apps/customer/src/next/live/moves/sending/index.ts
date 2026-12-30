@@ -33,7 +33,7 @@ import { answered, api, owner, read, userId, venueStatus, walletNow } from '../.
 import type { Entry } from './book';
 import { books, its, mine } from './own';
 import { soonOf, type Soon } from './pace';
-import { nodeFor, pay } from './pay';
+import { nodeFor, pay, paysItself } from './pay';
 import type { Known, Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
 import { createSending, gone, networkOf, outFacts, type Passed, type Why } from './send';
@@ -354,6 +354,7 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
     node: nodeFor,
     elsewhere: (address, chainId) => isElsewhere((one) => one.read(), address, chainId),
     pay,
+    ours: paysItself,
     hides,
     purses: pursesNow,
     known: async () => (await soon(people)) ?? { to: [], whole: false },
@@ -398,5 +399,10 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
     works: atWork.set,
     book: (address) => books(address.toLowerCase()),
   });
-  return { money: { preview, review, send, reply }, rows, verified: level, coins, start };
+  // The current account's rows omit deposits for an account that was set aside. Only look up a receipt by its original id, for this wallet.
+  function otherDeposit(get: Get, id: string) {
+    const one = get(mine)?.find((entry) => entry.id === id && entry.kind === 'deposit');
+    return one && one.sentAt !== null ? { tx: one.tx } : null;
+  }
+  return { money: { preview, review, send, reply }, rows, otherDeposit, verified: level, coins, start };
 }

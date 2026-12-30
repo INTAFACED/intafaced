@@ -4,17 +4,18 @@
  * `live/say/whole` and never with the first files.
  */
 import { carried } from '../../base/carried';
-import { asksNoPast } from '../../base/command/question-words';
+import { asksNoPast, asksPastWithdrawal } from '../../base/command/question-words';
 import { coverOf, openPart } from '../../base/cover';
 import { stillGoes } from '../../base/fired';
 import { madeBy, madeSince, missedIn, missedWords, sinceWords } from '../../base/made';
+import { isOld, oldSince, readAt } from '../../base/old';
 import { noStopStatus, stopNoun } from '../../base/stop-words';
 import { placeOf } from '../../base/total';
 import { compare, dec, ratio, roundScaled, SCALE, str, sub, sumOf, times, toFixedString, ZERO } from '../../../data/decimal';
 import { nearestStep } from '../../../features/trade/screen/futures/ticket-size';
 import { chartValue } from '../../../shared/chart-value';
 import { dayDate, weekdayShort } from '../../../shared/time';
-import type { Dec, Draft, Order, Position, Time } from '../../plug';
+import type { Dec, Draft, Live, Order, Position, Time } from '../../plug';
 import type { Told, Topic } from '../../plug/rest';
 import { cents, coinOf, shown } from '../orders/words';
 import { inCents } from './fees';
@@ -38,6 +39,17 @@ const usd = (amount: Dec): string => (scaled(amount) < ZERO ? `−$${cents(amoun
 const total = (amounts: readonly Dec[]): Dec => str(sumOf(amounts.map(scaled)));
 const share = (amount: Dec): string => `${toFixedString(roundScaled(times(scaled(amount), 100n * SCALE), 1), 1)}%`;
 const day = (at: Time, long = false): string => (long ? `${weekdayShort(at)} ${dayDate(at)}` : dayDate(at));
+
+/** When the oldest of these was read. Null: all of them are of now. */
+const lastRead = (reads: ToldReads, ...of: readonly (Live<unknown> | undefined)[]): string | null => {
+  const at = oldSince(...of);
+  return at === null ? null : `Your account was last read ${readAt(at, reads.now())}.`;
+};
+/** An open trade with what it makes. Read before, it may have ended since, and it makes something else now. */
+const openLine = (one: Position, isOld: boolean): Line => ({
+  words: `${coinOf(one.market)} ${one.side}, ${isOld ? 'open when last read' : 'still open'}`,
+  amount: cent(one.profit),
+});
 
 type Kind = 'blocked' | 'moves' | 'leave' | 'refused' | 'liquidation' | 'stop' | 'funding' | 'fees' | 'did';
 /** The first that fits is meant. */
@@ -81,26 +93,43 @@ function laid(lines: readonly Line[]): readonly Line[] {
 function leave(reads: ToldReads, topic: Topic | null): Told | null {
   const [places, all] = [valueOf(reads.places), valueOf(reads.mayLeave)];
   const about = { kind: 'move', id: null } as const;
+  // What could leave when it was read is no promise for now. It stays as the reason, with its time, and never as the answer.
+  const unsure = (at: Time) => ({
+    title: 'What can leave now is being checked',
+    before: `As it was ${readAt(at, reads.now())}. It may have changed since.`,
+  });
+  const could = (at: Time | null) => (at === null ? 'Can leave now' : `Could leave ${readAt(at, reads.now())}`);
   if (places && all !== null) {
     // first what makes up the sum, then what stays and why. A place nothing can leave is only in the second part: "Spending $0.00" would read as empty.
     const counted = places.filter((place) => !place.aside);
+    const silent = counted.flatMap((place) => (place.read === 'old' ? [place.at] : []));
+    const late = [oldSince(reads.places, reads.mayLeave), ...silent].filter((at) => at !== null);
+    const at = late.length > 0 ? Math.min(...late) : null;
     const lines: Line[] = [
       ...counted.filter((place) => isAbove(place.mayLeave)).map((place) => ({ words: place.name, amount: place.mayLeave })),
       ...counted.flatMap((place) => place.stuck.map((one) => ({ words: one.words, amount: one.amount, bad: true }))),
     ];
-    return { title: `${usd(all)} can leave now`, lines: laid(lines), go: MONEY, topic, about };
+    return {
+      ...(at === null ? { title: `${usd(all)} can leave now` } : unsure(at)),
+      // nothing there and nothing held back is an answer too
+      lines: lines.length > 0 ? laid(lines) : [{ words: could(at), amount: all }],
+      go: MONEY,
+      topic,
+      about,
+    };
   }
   const now = valueOf(reads.account);
   if (!now || now.equity === null || now.unread?.includes('withdrawable')) return null;
   // what can leave is never said higher than it is, and what is held is the rest of the sum as it is written
   const [worth, may] = [cent(now.equity), str(roundScaled(scaled(now.withdrawable), 2, 'down'))];
   const held = str(sub(scaled(worth), scaled(may)));
+  const at = oldSince(reads.account);
   const lines: Line[] = [
     { words: 'In your trading account', amount: worth },
     ...(isAbove(held) ? [{ words: 'Behind positions and orders', amount: held, bad: true }] : []),
-    { words: 'Can leave now', amount: may },
+    { words: could(at), amount: may },
   ];
-  return { title: `${usd(may)} can leave your trading account`, lines, go: MONEY, topic, about };
+  return { ...(at === null ? { title: `${usd(may)} can leave your trading account` } : unsure(at)), lines, go: MONEY, topic, about };
 }
 
 function refused(reads: ToldReads, topic: Topic | null, asked: string): Told | null {
@@ -132,6 +161,22 @@ function refused(reads: ToldReads, topic: Topic | null, asked: string): Told | n
     go: DESK,
     topic,
     about: { kind: 'order', id: one.order.id },
+  };
+}
+
+/**
+ * What they had open when it was read last, and no more: whether a stop still stands and how far a liquidation is may have changed since. The names stay,
+ * so that a question about one coin is still answered.
+ */
+function notNow(open: readonly Position[], when: string, topic: Topic | null): Told {
+  const lines = open.map((one): Line => ({ words: `${coinOf(one.market)} ${one.side}`, text: 'Being checked', bad: true }));
+  return {
+    title: 'Your current risk can’t be confirmed',
+    lines: lines.length > 0 ? lines : [{ words: 'Your trades', text: 'Being checked' }],
+    before: `${when} We keep checking.`,
+    go: DESK,
+    topic,
+    about: NOTHING,
   };
 }
 
@@ -251,7 +296,11 @@ const ENDED = 'This counts trades that ended, each with its own fees and funding
 function closed(reads: ToldReads, span: Span, asked: string): Told | null {
   const [all, untold] = [valueOf(reads.trades), valueOf(reads.untold)];
   if (!all || !untold) return null;
-  const ended = { when: span.words, counts: ENDED };
+  const endedBy = (...of: readonly Live<unknown>[]) => ({
+    when: span.words,
+    counts: [ENDED, lastRead(reads, reads.trades, reads.untold, ...of)].filter(Boolean).join(' '),
+  });
+  const ended = endedBy();
   const inside = (from: Time, to: Time) => all.filter((one) => one.closedAt >= from && one.closedAt < to);
   const older = (from: Time, to: Time) => untold.filter((one) => one.at >= from && one.at < to);
   const mine = inside(span.from, span.to);
@@ -273,8 +322,16 @@ function closed(reads: ToldReads, span: Span, asked: string): Told | null {
   }
   if (mine.length === 0) {
     const open = (valueOf(reads.positions) ?? []).slice(0, 3);
-    const lines = open.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, still open`, amount: cent(one.profit) }));
-    return { title: `No trade of yours closed ${span.words}`, lines, everyCoin: true, ended, go: DESK, topic: null, about: NOTHING };
+    const lines = open.map((one) => openLine(one, isOld(reads.positions)));
+    return {
+      title: `No trade of yours closed ${span.words}`,
+      lines,
+      everyCoin: true,
+      ended: open.length > 0 ? endedBy(reads.positions) : ended,
+      go: DESK,
+      topic: null,
+      about: NOTHING,
+    };
   }
   const days: { words: string; amount: Dec | null }[] = [];
   for (let from = span.from; from < span.to;) {
@@ -315,7 +372,10 @@ function today(reads: ToldReads): Told | null {
   // read before a trade ended, say: then it isn't the sum of now
   const sum = madeSince(reads.day.read(), account && placeOf(account));
   const worst = [...open].sort((a, b) => compare(scaled(a.profit), scaled(b.profit))).slice(0, 4);
-  const lines = worst.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, open`, amount: cent(one.profit) }));
+  const lines = worst.map((one) =>
+    isOld(reads.positions) ? openLine(one, true) : { words: `${coinOf(one.market)} ${one.side}, open`, amount: cent(one.profit) },
+  );
+  const when = lastRead(reads, reads.positions, reads.account);
   const missed = missedIn(now);
   const isUnknown = missed?.from === null;
   const without = missed && (sum || isUnknown) ? [{ words: missedWords(missed) }] : [];
@@ -324,7 +384,15 @@ function today(reads: ToldReads): Told | null {
     : isUnknown
       ? 'What changed in 24 hours isn’t known'
       : 'Checking what changed in 24 hours…';
-  return { title, lines: [...laid(lines), ...without], everyCoin: true, go: DESK, topic: null, about: NOTHING };
+  return {
+    title,
+    lines: [...laid(lines), ...without],
+    everyCoin: true,
+    ...(when ? { before: `${when} We keep checking.` } : {}),
+    go: DESK,
+    topic: null,
+    about: NOTHING,
+  };
 }
 
 /** For somebody with nothing open: the same question, asked of a trade of 100 dollars at the price and the fees of now. Nothing is sent. */
@@ -394,6 +462,11 @@ export function told(reads: ToldReads, asked: string): Told | null {
   const topic = find(asked)[0] ?? null;
   const [who, open] = [valueOf(reads.who), valueOf(reads.positions)];
   const visitor = who?.as === 'visitor';
+  if ((kind === 'liquidation' || kind === 'stop') && !visitor) {
+    // Their orders are what protects the trades, so one of before can't say it either.
+    const when = lastRead(reads, reads.positions, kind === 'stop' ? reads.orders : undefined);
+    if (open && when) return notNow(open, when, topic);
+  }
   if (kind === 'stop' && (visitor || open?.length === 0)) return example(reads, kind, topic);
   // What they already paid is never answered with what a trade would cost.
   const past = /\b(did|have|paid|spent)\b/i.test(asked);
@@ -413,6 +486,15 @@ export function told(reads: ToldReads, asked: string): Told | null {
         about: NOTHING,
       };
     case 'leave':
+      if (asksPastWithdrawal(asked))
+        return {
+          title: 'Past withdrawals',
+          lines: [{ words: 'Open Activity', text: 'Choose Money to see each transfer.' }],
+          before: 'Check the amount and status of each withdrawal there.',
+          go: { words: 'Open Activity', to: 'journal' },
+          topic: null,
+          about: NOTHING,
+        };
       return leave(reads, topic);
     case 'moves':
       return /\border/i.test(asked) && !/deposit|withdraw|transfer/i.test(asked) ? refused(reads, topic, asked) : moves(reads, topic);

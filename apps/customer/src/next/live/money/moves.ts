@@ -28,7 +28,11 @@ function ends(one: Moved): { from: End; to: End } {
     const still = one.where !== one.to ? one.where : null;
     return { from: { where: out?.where ?? still ?? 'wallet' }, to: { where: one.to } };
   }
-  if (one.kind === 'in') return { from: { where: 'outside', address: one.other }, to: { where: one.where ?? 'wallet' } };
+  if (one.kind === 'in')
+    return {
+      from: { where: 'outside', address: one.other, ...(one.name ? { name: one.name } : {}) },
+      to: { where: one.where ?? 'wallet' },
+    };
   const lost = one.row && 'landing' in one.row;
   const from: End = { where: lost ? 'wallet' : (one.where ?? 'wallet') };
   return {
@@ -201,7 +205,7 @@ export const movesOf = (moved: readonly Moved[], now: Time, flying: readonly str
 export function peopleOf(moved: readonly Moved[], names: Names = NOBODY): Somebody[] {
   const by = new Map<string, Somebody>();
   for (const one of moved) {
-    if (one.kind !== 'out' || one.state !== 'done' || one.other === null || one.legs.every((leg) => leg.gas)) continue;
+    if (one.kind !== 'out' || one.state !== 'done' || one.other === null || one.between || one.legs.every((leg) => leg.gas)) continue;
     const was = by.get(one.other);
     by.set(one.other, {
       id: one.other,

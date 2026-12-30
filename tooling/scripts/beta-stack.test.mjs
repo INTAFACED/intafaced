@@ -134,6 +134,21 @@ test('beta sets 30s ws heartbeat and quiet edge request logging while local stac
     assert.ok(edgeEnv(origin).EDGE_UPSTREAMS_OFF.split(',').includes('AGENTS_URL'));
   assert.equal(edgeEnv(null).EDGE_REQUEST_LOGGING, undefined);
   assert.equal(edgeEnv('https://beta.intafaced.com').EDGE_REQUEST_LOGGING, 'false');
+  assert.equal(edgeEnv(null).LAB_URL, undefined, 'an ordinary stack runs no rooms, so its door names none');
+  process.env.LOCAL_STACK_ROOMS = 'on';
+  try {
+    assert.equal(edgeEnv(null).LAB_URL, 'http://127.0.0.1:4037');
+    assert.equal(edgeEnv(null).EDGE_PAGE_ROOMS, '', 'no page has a name where the app has none');
+    const pages = (origin) => edgeEnv(origin).EDGE_PAGE_ROOMS.split(',').sort();
+    assert.deepEqual(pages('https://beta.intafaced.com'), [
+      'desks=https://desks.intafaced.com|http://127.0.0.1:6250',
+      'payouts=https://payouts.intafaced.com|http://127.0.0.1:6240',
+      'record=https://record.intafaced.com|http://127.0.0.1:6230',
+    ]);
+    assert.equal(pages('https://app.local-test.invalid')[2], 'record=https://record.local-test.invalid|http://127.0.0.1:6230');
+  } finally {
+    delete process.env.LOCAL_STACK_ROOMS;
+  }
   assert.deepEqual((edgeEnv(null).EDGE_UPSTREAMS_OFF ?? '').split(',').sort(), ['AGENTS_URL', 'P2P_URL', 'PAY_URL']);
 });
 

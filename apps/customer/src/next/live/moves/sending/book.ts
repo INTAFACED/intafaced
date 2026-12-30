@@ -161,6 +161,8 @@ export function bookOf(owner: string, box: Box = localStorage) {
 }
 export type Book = ReturnType<typeof bookOf>;
 
+/** A wallet that never answered about a deposit can still be holding the question: this long nobody says that it didn't leave. */
+export const WALLET_MS = 10 * 60_000;
 /** Nobody can say yet whether it left. */
 export const open = (one: Entry): boolean => one.is === 'going' || one.is === 'asking';
 /** Spending may have taken it from its book already, and only wants to hear once more who asks. */

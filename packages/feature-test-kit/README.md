@@ -15,6 +15,8 @@ const url = await postgres.database('payout_desk_test');
 await postgres.stop();
 ```
 
+`pretendFrontDoor()` signs in pretend people as the real front door does, with a key made anew each time: `says('anna')` are the headers of Anna's request. `aheadAndBehindUtc(feature, run)` runs a test of days with this process and its database ahead of UTC and once more behind it.
+
 ## When a test is slow or hangs
 
 ```

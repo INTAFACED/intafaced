@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest';
+import { encodeFunctionData, zeroAddress, type Address } from 'viem';
+import { loadArtifact } from '../chain/artifacts.js';
+import {
+  ProtectedAccountWarnings,
+  silenceWord,
+  warningOf,
+  type AccountState,
+  type KeeperLog,
+  type WatchedChain,
+  type Warning,
+} from './warnings.js';
+import { MemoryFollowStore } from './warnings.testkit.js';
+
+const { abi } = loadArtifact('AccountKeeper');
+const ALICE = '11111111-1111-4111-8111-111111111111';
+const BOB = '22222222-2222-4222-8222-222222222222';
+const at = (n: number): Address => `0x${String(n).padStart(40, '0')}`;
+const [KEEPER, MINE, THEIRS, HEIR] = [at(1), at(2), at(3), at(4)];
+const CHAIN = 84_532;
+const DAY = 86_400;
+const T0 = 1_800_000_000;
+const waits = { slow: DAY, recovery: 3 * DAY, silence: 90 * DAY, notice: 30 * DAY };
+
+function setup() {
+  const world = {
+    block: 100n,
+    now: T0,
+    logs: [] as KeeperLog[],
+    state: { owner: at(9), heir: zeroAddress, lastSeen: T0, silence: 0, heirFrom: 0 } as AccountState,
+    down: false,
+    refuse: false,
+    said: [] as Warning[],
+    errors: [] as number[],
+    reads: [] as string[],
+  };
+  const store = new MemoryFollowStore();
+  const chain: WatchedChain = {
+    head: async () => {
+      if (world.down) throw new Error('down');
+      return { block: world.block, at: world.now };
+    },
+    logs: async (_, from, to) => {
+      world.reads.push(`${from}-${to}`);
+      return world.logs.filter((log) => log.block >= from && log.block <= to);
+    },
+    madeIn: async () => 90n,
+    account: async (_, account) => (account === MINE || account === THEIRS ? world.state : { ...world.state, owner: zeroAddress }),
+  };
+  const warnings = () =>
+    new ProtectedAccountWarnings({
+      places: async () => [
+        { state: 'unread', chainId: 421_614 },
+        { state: 'ready', chainId: CHAIN, keeper: KEEPER, waits },
+      ],
+      store,
+      open: () => chain,
+      publish: async (warning) => {
+        if (world.refuse) throw new Error('the bus is down');
+        world.said.push(warning);
+      },
+      onError: (_, chainId) => world.errors.push(chainId),
+    });
+  const happens = (name: string, args: Record<string, unknown>, block: bigint) =>
+    world.logs.push({ name, args, block, key: `0x${block}:0` });
+  return { world, store, warnings, happens };
+}
+
+describe('what each event says', () => {
+  const asked = (functionName: string, args: readonly unknown[]) =>
+    warningOf({ name: 'Asked', args: { from: 1_800_086_400, call: encodeFunctionData({ abi, functionName, args }) } });
+
+  it('tells a payment, the end of the protection and a change apart, and when it can happen', () => {
+    const from = '2027-01-16T08:00:00.000Z';
+    expect(asked('paySlowly', [MINE, at(5), at(6), 1n])).toEqual({ warning: 'payment_asked', from });
+    expect(asked('leave', [MINE, at(6)])).toEqual({ warning: 'leave_asked', from });
+    expect(asked('setOwner', [MINE, at(6)])).toEqual({ warning: 'change_asked', from });
+    expect(warningOf({ name: 'Asked', args: { from: 1_800_086_400, call: '0xdeadbeef' } })).toEqual({ warning: 'change_asked', from });
+    expect(warningOf({ name: 'Paid', args: {} })).toBeNull();
+  });
+
+  it('speaks up three times on the way through a silence, and starts over after a sign of life', () => {
+    const state = { owner: at(9), heir: HEIR, lastSeen: T0, silence: 100 * DAY, heirFrom: 0 };
+    const word = (days: number, over: Partial<AccountState> = {}) => silenceWord({ ...state, ...over }, T0 + days * DAY)?.said ?? null;
+    expect([0, 49, 50, 74, 75, 89, 90, 400].map((days) => word(days))).toEqual([
+      null,
+      null,
+      `silence:${T0}:50`,
+      `silence:${T0}:50`,
+      `silence:${T0}:75`,
+      `silence:${T0}:75`,
+      `silence:${T0}:90`,
+      `silence:${T0}:90`,
+    ]);
+    expect(word(95, { lastSeen: T0 + 94 * DAY })).toBeNull();
+    expect(word(95, { heir: zeroAddress })).toBeNull();
+    // The heir has come forward: that has its own warning.
+    expect(word(101, { heirFrom: T0 + 130 * DAY })).toBeNull();
+  });
+});
+
+describe('who is told', () => {
+  it('tells everybody who follows the account, once each, and nobody else', async () => {
+    const { world, warnings, happens } = setup();
+    const w = warnings();
+    await w.follow(ALICE, CHAIN, MINE);
+    await w.follow(BOB, CHAIN, MINE);
+    await w.follow(BOB, CHAIN, THEIRS);
+    happens('OwnerNamed', { safe: MINE, from: T0 + 3 * DAY }, 101n);
+    world.block = 101n;
+    await w.tick();
+    await w.tick();
+    expect(world.said.map(({ userId, account, warning }) => [userId, account, warning])).toEqual([
+      [ALICE, MINE, 'owner_named'],
+      [BOB, MINE, 'owner_named'],
+    ]);
+    expect(new Set(world.said.map((one) => one.warningKey)).size).toBe(2);
+  });
+
+  it('misses nothing while it was stopped, and says it again when the word was not taken', async () => {
+    const { world, warnings, happens } = setup();
+    await warnings().follow(ALICE, CHAIN, MINE);
+    happens('Asked', { safe: MINE, from: T0 + DAY, call: '0x' }, 101n);
+    happens('HeirWaits', { safe: MINE, from: T0 + DAY }, 4_500n);
+    world.block = 5_000n;
+    world.refuse = true;
+    await warnings().tick();
+    expect(world.said).toEqual([]);
+    expect(world.errors).toEqual([CHAIN]);
+    world.refuse = false;
+    await warnings().tick();
+    expect(world.said.map((one) => one.warning)).toEqual(['change_asked', 'heir_waits']);
+    expect(world.reads.slice(-3)).toEqual(['101-2100', '2101-4100', '4101-5000']);
+    world.down = true;
+    await warnings().tick();
+    expect(world.errors).toEqual([CHAIN, CHAIN]);
+  });
+
+  it('says nothing about what happened before somebody began to follow', async () => {
+    const { world, store, warnings, happens } = setup();
+    happens('DailySet', { safe: MINE }, 100n);
+    await warnings().follow(ALICE, CHAIN, MINE);
+    world.block = 200n;
+    await warnings().tick();
+    expect(world.said).toEqual([]);
+    expect((await store.of(ALICE))[0]?.seenBlock).toBe(200n);
+  });
+
+  it('says each word about a silence once, also after a restart', async () => {
+    const { world, warnings } = setup();
+    world.state = { ...world.state, heir: HEIR, silence: 100 * DAY };
+    await warnings().follow(ALICE, CHAIN, MINE);
+    for (const days of [10, 50, 51, 76, 91, 92]) {
+      world.now = T0 + days * DAY;
+      await warnings().tick();
+      await warnings().tick();
+    }
+    expect(world.said.map((one) => [one.warning, one.from])).toEqual(
+      Array.from({ length: 3 }, () => ['silence', new Date((T0 + 100 * DAY) * 1000).toISOString()]),
+    );
+  });
+
+  it('can’t be switched off in silence', async () => {
+    const { world, store, warnings } = setup();
+    await warnings().follow(ALICE, CHAIN, MINE);
+    world.refuse = true;
+    await expect(warnings().unfollow(ALICE, CHAIN, MINE)).rejects.toThrow();
+    expect(await store.of(ALICE)).toHaveLength(1);
+    world.refuse = false;
+    await warnings().unfollow(BOB, CHAIN, MINE);
+    expect(world.said).toEqual([]);
+    await warnings().unfollow(ALICE, CHAIN, MINE);
+    expect(world.said.map((one) => [one.userId, one.warning])).toEqual([[ALICE, 'unfollowed']]);
+    expect(await store.of(ALICE)).toEqual([]);
+  });
+
+  it('follows only an account that is there, on a network that answers, and not without end', async () => {
+    const { world, warnings } = setup();
+    const w = warnings();
+    const code = (done: Promise<void>) =>
+      done.then(
+        () => 'followed',
+        (err: { cause?: { code?: string } }) => err.cause?.code,
+      );
+    expect(await code(w.follow(ALICE, CHAIN, at(77)))).toBe('protocol.protected_account_unknown');
+    expect(await code(w.follow(ALICE, 421_614, MINE))).toBe('protocol.protected_account_unavailable');
+    expect(await code(w.follow(ALICE, 1, MINE))).toBe('protocol.protected_account_unavailable');
+    world.down = true;
+    expect(await code(w.follow(ALICE, CHAIN, MINE))).toBe('protocol.protected_account_unavailable');
+    world.down = false;
+    expect(await code(w.follow(ALICE, CHAIN, MINE))).toBe('followed');
+    expect(await code(w.follow(ALICE, CHAIN, MINE))).toBe('followed');
+    expect(await w.followed(ALICE)).toEqual({ accounts: [{ chainId: CHAIN, account: MINE }] });
+  });
+});

@@ -6,7 +6,7 @@ import type { Live } from '../../plug';
 import type { Money, Move, Way } from '../../plug/money';
 import * as account from '../account';
 import { answer } from '../money/then';
-import { has, live, map, perKey, type Answer, type Store } from '../store';
+import { has, live, map, perKey, type Answer, type Get, type Store } from '../store';
 import { isSame, type Row } from './sending/rows';
 import { UNVERIFIED } from './sending/send';
 import { dangersThere, notHere, wayId, wayToSomebody } from './sending/ways';
@@ -63,11 +63,12 @@ export function onlyTaken(ways: readonly Way[], coins: readonly string[]): Way[]
 
 interface Moving {
   rows: Live<readonly Row[]>;
+  otherDeposit?: (get: Get, id: string) => { tx: string | null } | null;
   verified: Store<Answer<boolean>>;
   /** What can be sent out of the wallet. */
   coins: Store<readonly string[]>;
 }
-export function withMoves(money: Money, { rows, verified, coins }: Moving): Money {
+export function withMoves(money: Money, { rows, otherDeposit, verified, coins }: Moving): Money {
   const ways = live(account.whose, (get) => {
     const [level, known] = [get(verified), get(coins)];
     return map(answer(get(money.ways)), (all) => alsoToSomebody(onlyTaken(all, known), has(level) ? level.value : null));
@@ -91,7 +92,19 @@ export function withMoves(money: Money, { rows, verified, coins }: Moving): Mone
             return has(listed) ? listed.value : [];
           }),
         );
-      return has(own) ? answer(get(money.move(id))) : own;
+      if (!has(own)) return own;
+      const other = otherDeposit?.(get, id);
+      if (!other) return answer(get(money.move(id)));
+      // A switch can happen even before the wallet answers. Never infer arrival from the handoff, the amount or a similar payment.
+      const tx = other.tx?.toLowerCase();
+      if (tx) {
+        const listed = answer(get(money.moves));
+        if (has(listed)) {
+          const receipts = listed.value.filter((m) => m.elsewhere && m.state === 'arrived' && m.proof?.value.toLowerCase() === tx);
+          if (receipts.length === 1) return map(listed, () => receipts[0]!);
+        }
+      }
+      return { missing: 'unread', over: true, why: 'You switched trading accounts. Check Activity before sending again.' };
     }),
   );
   return { ...money, ways, moves, ...(crossed ? { crossed } : {}), move: one };

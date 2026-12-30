@@ -66,7 +66,8 @@ export function readWalletReads(raw: unknown): VenueWalletReads | null {
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 
-export function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
+/** `practice`: nobody else's route may ask a wallet to put anything into its payment. */
+export function readDepositRoute(raw: unknown, practice = false): UserVenueDepositRoute | null {
   if (raw === null || raw === undefined || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const token = typeof r.token === 'string' ? r.token.toLowerCase() : '';
@@ -104,6 +105,7 @@ export function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
     warning,
     ...(r.credits === 'sender' || r.credits === 'account' ? { credits: r.credits } : {}),
     arrivalSeconds,
+    ...(practice && r.namesAccount === true ? { namesAccount: true as const } : {}),
   };
 }
 
@@ -606,7 +608,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     return {
       venue: v,
       chainId: body.chainId,
-      depositRoute: readDepositRoute(body.deposit),
+      depositRoute: readDepositRoute(body.deposit, v.practice === true),
       walletReads: readWalletReads(body.walletReads),
     };
   }
@@ -629,7 +631,8 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     const etagKey = reads ? `${path}\u0000${bodyJson}` : null;
     const startEpoch = accountKey === null ? 0 : (this.accountEpochs.get(accountKey) ?? 0);
     const cached = etagKey === null || noDelta ? undefined : this.etagReads.get(etagKey);
-    const canDelta = MARKET_LISTS_KEPT.has(path) && !noDelta;
+    // Whole-row patches for candles let the server fall back to a full page when the window rolls.
+    const canDelta = (MARKET_LISTS_KEPT.has(path) || path === '/candles') && !noDelta;
     const wantDelta = canDelta && cached !== undefined && Array.isArray(cached.value);
     let res: ReadAnswer;
     try {
@@ -639,7 +642,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
           'content-type': 'application/json',
           ...(lane === null ? {} : { [VENUE_LANE_HEADER]: lane }),
           ...(cached ? { 'if-none-match': cached.etag } : {}),
-          ...(wantDelta ? { 'x-venue-rows-delta': '2' } : {}),
+          ...(wantDelta ? { 'x-venue-rows-delta': path === '/candles' ? '1' : '2' } : {}),
         },
         body: bodyJson,
         signal: AbortSignal.timeout(timeoutMs),

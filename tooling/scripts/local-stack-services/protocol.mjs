@@ -82,6 +82,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       ...(chain?.pqFactory && !PUBLIC_ORIGIN
         ? { PROTOCOL_PQ_FACTORY_ADDRESS: chain.pqFactory, PROTOCOL_PQ_RELAY_URL: PQ_RELAY_URL, PROTOCOL_PQ_RELAY_SENDS_PER_DAY: '1000' }
         : {}),
+      // The protected account: on a test stack, and under a public name such as the beta's only once somebody switches it on.
+      ...(chain?.accountKeeper && (!PUBLIC_ORIGIN || process.env.LOCAL_STACK_PROTECTED_ACCOUNT === 'on')
+        ? { PROTOCOL_ACCOUNT_KEEPERS: JSON.stringify({ [TEST_CHAIN_ID]: chain.accountKeeper }) }
+        : {}),
       ...(chain?.accountFactory && chain?.accountImplementation
         ? { PROTOCOL_FACTORY_ADDRESS: chain.accountFactory, PROTOCOL_IMPLEMENTATION_ADDRESS: chain.accountImplementation }
         : {}),

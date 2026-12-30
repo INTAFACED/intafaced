@@ -17,6 +17,7 @@ export const SERVICE_NAMES = [
   'svc-p2p',
   'svc-partner-desk',
   'svc-pay',
+  'svc-personal-pay',
   'svc-protocol',
   'svc-quant',
   'svc-support',
@@ -28,7 +29,14 @@ export const SERVICE_NAMES = [
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 
 /** They answer, and call no other service, so they have no key. */
-export const UNSIGNED_SERVICE_NAMES = ['svc-indexer', 'svc-payout-desk', 'svc-trader-record'] as const;
+export const UNSIGNED_SERVICE_NAMES = [
+  'svc-follow',
+  'svc-indexer',
+  'svc-onchain-desk',
+  'svc-payout-desk',
+  'svc-strategy-lab',
+  'svc-trader-record',
+] as const;
 export type ServingServiceName = ServiceName | (typeof UNSIGNED_SERVICE_NAMES)[number];
 
 export type KeyUse = 's2s' | 'principal';

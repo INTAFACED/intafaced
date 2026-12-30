@@ -186,6 +186,10 @@
     font-size: var(--body);
     overflow-wrap: anywhere;
   }
+  /* A short name keeps its words whole beside a long note: "BTC", never "BT C". */
+  & .k-row[data-is='place'] .k-title {
+    overflow-wrap: break-word;
+  }
   & .k-end {
     margin-left: auto;
     color: var(--soft);

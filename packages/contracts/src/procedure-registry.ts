@@ -114,6 +114,8 @@ import * as m_protocol_amm_procedures from './protocol-amm-procedures.js';
 import * as m_protocol_chain_procedures from './protocol-chain-procedures.js';
 import * as m_protocol_pq_account_procedures from './protocol-pq-account-procedures.js';
 import * as m_protocol_procedures from './protocol-procedures.js';
+import * as m_protocol_protected_account_procedures from './protocol-protected-account-procedures.js';
+import * as m_protocol_protected_account_use_procedures from './protocol-protected-account-use-procedures.js';
 import * as m_protocol_wallet_procedures from './protocol-wallet-procedures.js';
 import * as m_support_account_freeze from './support-account-freeze.js';
 import * as m_support_customer_procedures from './support-customer-procedures.js';
@@ -158,6 +160,7 @@ import * as m_trade_risk_alerts_procedures from './trade-risk-alerts-procedures.
 import * as m_trade_say_procedures from './trade-say-procedures.js';
 import * as m_trade_shared_trades_procedures from './trade-shared-trades-procedures.js';
 import * as m_trade_staff_access_procedures from './trade-staff-access-procedures.js';
+import * as m_trade_strategy_runs_procedures from './trade-strategy-runs-procedures.js';
 import * as m_trade_venue_action_procedures from './trade-venue-action-procedures.js';
 import * as m_trade_venue_convert_procedures from './trade-venue-convert-procedures.js';
 import * as m_trade_venue_demo_procedures from './trade-venue-demo-procedures.js';
@@ -924,6 +927,23 @@ const part_protocol_procedures: readonly ProcedureRecord[] = [
   m_protocol_procedures.PROTOCOL_SESSIONS_LIST,
 ];
 
+const part_protocol_protected_account_procedures: readonly ProcedureRecord[] = [
+  m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_WHERE,
+  m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED,
+  m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_FOLLOW,
+  m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_UNFOLLOW,
+];
+
+const part_protocol_protected_account_use_procedures: readonly ProcedureRecord[] = [
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_LOOK,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_HELD,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_CHECK,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_SEND,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_LANDED,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_VOUCHED,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_VOUCH,
+];
+
 const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_CHALLENGE,
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_OPEN,
@@ -1256,6 +1276,18 @@ const part_trade_shared_trades_procedures: readonly ProcedureRecord[] = [
 
 const part_trade_staff_access_procedures: readonly ProcedureRecord[] = [m_trade_staff_access_procedures.TRADE_STAFF_ACCESS_MINE];
 
+const part_trade_strategy_runs_procedures: readonly ProcedureRecord[] = [
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_START,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_LIST,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_GET,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_RESULT,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_STOP,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_LIMITS,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_NOW,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_STOP_ALL,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_BRING_BACK,
+];
+
 const part_trade_venue_action_procedures: readonly ProcedureRecord[] = [
   m_trade_venue_action_procedures.VENUE_ACTION_SETTLE,
   m_trade_venue_action_procedures.VENUE_ACTION_RELEASE,
@@ -1388,6 +1420,8 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_protocol_chain_procedures,
   ...part_protocol_pq_account_procedures,
   ...part_protocol_procedures,
+  ...part_protocol_protected_account_procedures,
+  ...part_protocol_protected_account_use_procedures,
   ...part_protocol_wallet_procedures,
   ...part_support_account_freeze,
   ...part_support_customer_procedures,
@@ -1432,6 +1466,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_say_procedures,
   ...part_trade_shared_trades_procedures,
   ...part_trade_staff_access_procedures,
+  ...part_trade_strategy_runs_procedures,
   ...part_trade_venue_action_procedures,
   ...part_trade_venue_convert_procedures,
   ...part_trade_venue_demo_procedures,

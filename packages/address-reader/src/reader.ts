@@ -236,7 +236,7 @@ export class AddressReader {
   private async ask(question: Question, turn: Turn = 'person', opts?: ReadOptions & { readonly alone?: true }): Promise<Json> {
     const { allowance } = this.options;
     const signal = opts?.signal;
-    const timeoutMs = opts?.timeoutMs ?? (turn === 'replay' ? REPLAY_ANSWER_MS : undefined);
+    const timeoutMs = opts?.timeoutMs ?? (turn === 'replay' || turn === 'follow' ? REPLAY_ANSWER_MS : undefined);
     const askOpts =
       signal || timeoutMs !== undefined ? { ...(signal ? { signal } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}) } : undefined;
     const takeRoom = async (weight: number) => {
@@ -348,7 +348,7 @@ export class AddressReader {
   async fills(address: string, turn: Turn = 'past', opts?: ReadOptions): Promise<RealLines<RealFill>> {
     const told = await Promise.all(
       (['fills', 'slices'] as const).map(async (of) => {
-        const answer = this.ask({ of, address }, turn, turn === 'replay' ? opts : { ...opts, alone: true });
+        const answer = this.ask({ of, address }, turn, turn === 'replay' || turn === 'follow' ? opts : { ...opts, alone: true });
         const lines = await this.parsed(answer, (rows) => read.fillsOf(rows, address));
         // A full answer ends somewhere among the fills of its first moment.
         return { lines, fromMs: lines.length < LINES_MOST[of] ? 0 : (lines[0]?.atMs ?? 0) + 1 };
@@ -380,12 +380,16 @@ export class AddressReader {
   }
 
   /** What came to the account and left it without a trade since then. It is whole from behind the last one of a kind that nobody here knows. */
-  async moves(address: string, sinceMs: number, turn: Turn = 'past'): Promise<RealLines<RealMove>> {
+  async moves(
+    address: string,
+    sinceMs: number,
+    turn: Turn = 'past',
+  ): Promise<RealLines<RealMove> & { readonly older?: readonly RealMove[] }> {
     const rows = await this.since({ of: 'moves', address, sinceMs, turn }, (data) => read.movesOf(data, address), idOf);
     if (!rows) return { fromMs: this.clock(), lines: [] };
     const fromMs = rows.reduce((from, { atMs, move }) => (move === null ? Math.max(from, atMs + 1) : from), sinceMs);
-    const lines = rows.flatMap(({ atMs, move }) => (move === null || move === 'nothing' || atMs < fromMs ? [] : [move]));
-    return { fromMs, lines: lines.sort((a, b) => a.atMs - b.atMs) };
+    const known = rows.flatMap(({ move }) => (move === null || move === 'nothing' ? [] : [move])).sort((a, b) => a.atMs - b.atMs);
+    return { fromMs, lines: known.filter(({ atMs }) => atMs >= fromMs), older: known.filter(({ atMs }) => atMs < fromMs) };
   }
 
   /**
@@ -462,13 +466,14 @@ export class AddressReader {
 
   /**
    * Fills inside `[fromMs, untilMs]` (both regular fills and TWAP slices). Hyperliquid caps each list at 2,000 rows oldest-first;
-   * `truncated` is true when either list hit the cap and newer fills up to `untilMs` may be missing.
+   * `truncated` is true when either list hit the cap and newer fills up to `untilMs` may be missing. `wholeBeforeMs`: before this moment none is, in
+   * neither list, so whoever reads on begins there. The two lists end at different moments, and the last fill of both together says nothing.
    */
   async fillsByTime(
     address: string,
     { fromMs, untilMs }: { readonly fromMs: number; readonly untilMs?: number },
     opts?: ReadOptions & { readonly turn?: Turn },
-  ): Promise<RealLines<RealFill> & { readonly truncated: boolean }> {
+  ): Promise<RealLines<RealFill> & { readonly truncated: boolean; readonly wholeBeforeMs?: number }> {
     const turn = opts?.turn ?? 'past';
     const told = await Promise.all(
       (['fillsWindow', 'slicesWindow'] as const).map(async (of) => {
@@ -479,11 +484,11 @@ export class AddressReader {
         return { lines, truncated: lines.length >= LINES_MOST[of] };
       }),
     );
-    const truncated = told.some((list) => list.truncated);
+    const ends = told.filter((list) => list.truncated).map(({ lines }) => lines.at(-1)?.atMs ?? fromMs);
     const seen = new Map<string, RealFill>();
     for (const list of told) for (const f of list.lines) seen.set(`${f.id}:${f.side}`, f);
     const lines = orderSameMsFills([...seen.values()]);
-    return { fromMs, lines, truncated };
+    return ends.length === 0 ? { fromMs, lines, truncated: false } : { fromMs, lines, truncated: true, wholeBeforeMs: Math.min(...ends) };
   }
 
   /**

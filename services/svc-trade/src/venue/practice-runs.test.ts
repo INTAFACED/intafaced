@@ -32,6 +32,7 @@ const THEN = new Date('2026-12-30T00:00:00.000Z');
 
 function desk({ practice = true, copied = false, working = 0 } = {}) {
   let no = 1;
+  const part = { worth: parseAmount('4000.5'), made: parseAmount('0.5'), open: 1 };
   const run = (one: number) => ({
     run: String(one),
     startedAt: THEN,
@@ -41,6 +42,7 @@ function desk({ practice = true, copied = false, working = 0 } = {}) {
     made: parseAmount('-9987.5'),
     coins: [{ coin: 'BTC', size: parseAmount('0.001') }],
     open: 0,
+    strategies: { accounts: 2, ...part, whole: { ...part, worth: null, made: null } },
   });
   const as = <T>(value: T) => ({ venueId: 'practice', value, asOf: THEN, reportedAt: THEN });
   const view = (): UserVenuePracticeRuns => ({
@@ -83,6 +85,8 @@ it('hands a fresh start on once, and lets go of what was told about the account 
   const { caller, next, turned, closed } = desk({ copied: true });
   const first = await caller.get({ owner: OWNER });
   expect(first).toMatchObject({ stands: '1', now: { worth: '12.5', made: '-9987.5', coins: [{ coin: 'BTC', size: '0.001' }] }, kept: [] });
+  // What stands with strategies is told beside it, and a sum that lacks a price is told as not known.
+  expect(first.now.strategies).toEqual({ accounts: 2, worth: '4000.5', made: '0.5', open: 1, whole: { worth: null, made: null, open: 1 } });
   const press = { owner: OWNER, turn: first.turn, start: '25000' };
   expect(await caller.start(press)).toMatchObject({ stands: '2', kept: [{ run: '1', keptAt: THEN.toISOString() }], refused: null });
   expect(next).toHaveBeenCalledWith(expect.anything(), { turn: '1-5', start: parseAmount('25000') });

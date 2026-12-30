@@ -591,7 +591,7 @@ describe('the review and its receipt', () => {
   test('ignores held Enter and sends each order once even on a double click and another Enter', async () => {
     // The exchange is already at 5×, so every submission is a rung.
     await reviewed('5');
-    expect(text('dialog .statement')).toBe(summary);
+    expect(text('dialog .statement')).toBe(summary + ' Your leverage in BTC stays 5×, cross margin.');
     const button = all('Confirm')[0]!;
     const sendOrder = vi.spyOn(tab, 'send');
     const submit = vi.spyOn(x.asked.venue as VenueApi, 'submit');

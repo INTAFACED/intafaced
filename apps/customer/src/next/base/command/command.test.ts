@@ -1,11 +1,11 @@
 /** What Enter opens is what was typed, never what the line before it meant. */
 import { askTrades } from './copied.ts';
-import { afterEach, expect, it, vi } from 'vitest';
-import type { Account, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Quote, Size } from '../../plug.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Account, Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Quote, Size } from '../../plug.ts';
 import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
 import type { Money, Results } from '../../plug/money.ts';
 import type { Before, Security, Telling } from '../../plug/person.ts';
-import { Command } from './command.ts';
+import { Command, UNSEEN } from './command.ts';
 import { did } from './did.ts';
 import { blanksOf, idea } from './lines.ts';
 import { Mine, shelfOf } from './mine.ts';
@@ -59,6 +59,138 @@ it('shows the typed line first, and no older trade under a line that can’t be 
   box.type('stop to nowhere');
   expect(box.read()).toMatchObject({ text: 'stop to nowhere', rows: [], at: -1 });
   expect(told).toHaveBeenCalledTimes(1);
+});
+
+// Catches: "BTC 1% lower: ≈−$6.27 from now" read again and again while the connection was gone and the price had moved on, both in a box that stayed open
+// and after typing the question anew; a list of before is as well typed as one of now, and the other questions had their own check.
+describe('a warning of before is no answer about now', () => {
+  const T0 = Date.UTC(2026, 11, 30, 1, 20);
+  const HURT = 'what can hurt me';
+  const loss = (market: string, cost: string): Danger => ({
+    kind: 'stop',
+    market,
+    words: `${market.replace('-PERP', '')} 1% lower: ≈−$${cost} from now if it fills at the auto-sell.`,
+    cost,
+    fix: { do: 'close', market, share: '0.5', kind: 'market' },
+  });
+  const BTC = partial<Market>({ ...ETH, id: 'BTC-PERP', base: 'BTC', name: 'Bitcoin' });
+  function desk(list: readonly Danger[]) {
+    let dangers: Known<readonly Danger[]> = { is: 'known', value: list, at: T0 },
+      positions: Known<readonly Position[]> = { is: 'known', value: [], at: T0 },
+      orders: Known<readonly Order[]> = { is: 'known', value: [], at: T0 },
+      now = T0;
+    const heard = new Set<() => void>();
+    const feed = <T>(read: () => Known<T>): Live<T> => ({ read, watch: (f) => (heard.add(f), () => void heard.delete(f)) });
+    const review = vi.fn();
+    const box = new Command(
+      {
+        ...plug,
+        markets: live([ETH, BTC]),
+        dangers: feed(() => dangers),
+        positions: feed(() => positions),
+        orders: feed(() => orders),
+      },
+      { here: () => null, open: () => undefined, review },
+      { now: () => now },
+    );
+    const tell = (): void => [...heard].forEach((f) => f());
+    const old = <T>(was: Known<T>): Known<T> => ('value' in was ? { ...was, is: 'old' } : was);
+    return {
+      box,
+      review,
+      drop(...which: ('dangers' | 'positions' | 'orders')[]) {
+        const all = which.length === 0;
+        if (all || which.includes('dangers')) dangers = old(dangers);
+        if (all || which.includes('positions')) positions = old(positions);
+        if (all || which.includes('orders')) orders = old(orders);
+        now += 22_000;
+        tell();
+      },
+      fail() {
+        dangers = { is: 'unknown', why: 'offline' };
+        tell();
+      },
+      restore(next: readonly Danger[]) {
+        now += 7_600;
+        dangers = { is: 'known', value: next, at: now };
+        positions = { is: 'known', value: [], at: now };
+        orders = { is: 'known', value: [], at: now };
+        tell();
+      },
+      wait: (ms: number) => void (now += ms),
+      risk: () => box.read().rows.filter((r) => r.id.startsWith('danger:')),
+    };
+  }
+  /** Everything a screen or a press could still take from those rows. */
+  const all = (rows: readonly unknown[]): string => JSON.stringify(rows);
+  const said = (d: ReturnType<typeof desk>) => d.risk().map((r) => [r.title, r.gone ?? false]);
+
+  it('takes the loss away in an open box, retyped or not, and brings the one of now', () => {
+    const d = desk([loss('BTC-PERP', '6.27'), loss('ETH-PERP', '3.10')]);
+    d.box.open(HURT);
+    expect(d.risk().map((r) => r.title)).toEqual([loss('BTC-PERP', '6.27').words, loss('ETH-PERP', '3.10').words]);
+    d.drop();
+    expect(said(d)).toEqual([
+      ['BTC: current risk can’t be confirmed', false],
+      ['ETH: current risk can’t be confirmed', false],
+    ]);
+    expect(d.risk()[0]!.note).toMatch(/^last read at \d\d:\d\d/);
+    expect(all(d.box.read().rows)).not.toMatch(/6\.27|3\.10|from now/);
+    // Its button went with it: half of a trade was offered for a loss that nobody knows any more.
+    d.wait(UNSEEN);
+    d.box.run(d.risk()[0]);
+    expect(d.review).not.toHaveBeenCalled();
+    d.box.type('');
+    expect(all(d.box.read().rows)).not.toMatch(/6\.27|3\.10/);
+    expect(said(d)).toEqual([['Your current risk can’t be confirmed', false]]);
+    d.box.type(HURT);
+    expect(said(d)).toEqual([['Your current risk can’t be confirmed', false]]);
+    d.restore([loss('ETH-PERP', '9.99'), loss('BTC-PERP', '15.24')]);
+    expect(said(d)).toEqual([
+      [loss('ETH-PERP', '9.99').words, false],
+      [loss('BTC-PERP', '15.24').words, false],
+    ]);
+    // An Enter that was already on its way when they came back does nothing.
+    d.box.run(d.risk()[0]);
+    expect(d.review).not.toHaveBeenCalled();
+    d.wait(UNSEEN);
+    d.box.run(d.risk()[0], 'fix');
+    expect(d.review).toHaveBeenCalledTimes(1);
+  });
+
+  it('never says of a warning that it is gone while nobody can read it, and says so once it is', () => {
+    const d = desk([loss('BTC-PERP', '6.27'), loss('ETH-PERP', '3.10')]);
+    d.box.open(HURT);
+    d.drop();
+    d.fail();
+    expect(d.risk().map((r) => r.gone ?? false)).toEqual([false, false]);
+    d.restore([loss('BTC-PERP', '15.24')]);
+    expect(d.risk().map((r) => [r.id, r.gone ?? false])).toEqual([
+      ['danger:stop:BTC-PERP', false],
+      ['danger:stop:ETH-PERP', true],
+    ]);
+    expect(d.risk()[0]!.title).toContain('15.24');
+  });
+
+  it.each(['dangers', 'positions', 'orders'] as const)('says no loss when only the %s are of before', (part) => {
+    const d = desk([loss('BTC-PERP', '6.27')]);
+    d.drop(part);
+    for (const text of [HURT, 'risk', 'how much could i lose', '']) {
+      d.box.open(text);
+      expect(all(d.box.read().rows), text).not.toContain('6.27');
+      expect(said(d), text).toEqual([['Your current risk can’t be confirmed', false]]);
+      d.box.close();
+      d.box.type('');
+    }
+  });
+
+  it('claims no all-clear when the account comes back without a warning', () => {
+    const d = desk([loss('BTC-PERP', '6.27')]);
+    d.drop();
+    d.box.open(HURT);
+    d.restore([]);
+    expect(said(d)).toEqual([['Your account was read again', false]]);
+  });
 });
 
 // Catches: a market that is on the watchlist and among the most traded standing twice under Markets before a letter is typed (#17278);
@@ -171,6 +303,41 @@ it('keeps no part of a key, a phrase or an address, however the box is left, and
   expect(kept.length).toBeGreaterThan(0);
   expect(now).toMatchObject({ recent: ['ethereum'] });
   expect(kept.at(-1)).not.toMatch(/winner|c0de|aBaB/i);
+});
+
+// Catches: on a laptop that two people use, the next one finding whom the one before paid, asked or split a bill with, and how much.
+it('keeps no line about paying somebody, however the box is left, and drops one kept before', () => {
+  const lines = ['pay @alice 50', 'request @bob 20', 'split 120 with ana, ben and leo', 'pay @alice'],
+    kept: string[] = [];
+  let now: unknown = {
+    uses: { 'page:money': { points: 1, at: 0, texts: ['pay @alice 50'] } },
+    words: [],
+    recent: [...lines, 'long btc 500'],
+    last: { row: 'line', act: 'review', text: 'request @bob 20' },
+  };
+  const store = {
+    read: () => ({ is: 'known', value: now, at: 0 }),
+    watch: () => () => undefined,
+    set: (next: unknown) => {
+      now = next;
+      kept.push(JSON.stringify(next));
+    },
+  };
+  const box = new Command({ ...plug, kept: () => store as never }, { here: () => null, open: () => undefined });
+  for (const typed of lines)
+    for (const leave of ['close', 'back'] as const) {
+      box.open();
+      box.type('');
+      box.type(typed);
+      if (box.read().rows[0]) box.mine.used(box.read().rows[0]!.id, typed);
+      box[leave]();
+      box.close();
+    }
+  box.open();
+  box.type('ethereum');
+  box.close();
+  expect(now).toMatchObject({ recent: ['ethereum', 'long btc 500'] });
+  expect(kept.at(-1)).not.toMatch(/alice|bob|ana/i);
 });
 
 // Catches: somebody who sets "if eth closes the hour below 1400, close it" instead of a stop and leaves, without having read that it only asks.

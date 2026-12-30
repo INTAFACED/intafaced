@@ -18,7 +18,8 @@ export function lastOf(lines: readonly Line[], byId: ReadonlyMap<string, Trade>)
   return out;
 }
 /** All but that last one: it says what it did itself. */
-export const partOf = (l: Line, trade: Trade | undefined, last: boolean): boolean => !!trade && / (bought|sold)$/.test(l.words) && !last;
+export const partOf = (l: Line, trade: Trade | undefined, last: boolean): boolean =>
+  !!trade && / (bought|sold|liquidated)$/.test(l.words) && !last;
 export const starts = (l: Line): boolean => / opened| increased/.test(l.words);
 const isPerp = (l: Line): boolean => l.what === 'trade' && /-PERP$/i.test(l.market ?? '');
 /** It closed the trade alone. Where others closed parts of it before, the whole result beside theirs would count those twice. */

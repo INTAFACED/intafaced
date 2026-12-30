@@ -31,7 +31,7 @@ import { Me } from './me.tsx';
 import { useStageKeys, type RoomProps } from './stage-keys.ts';
 import { useTuner } from './tuner-state.ts';
 import { useWake } from './wake.ts';
-import { useGlassStand } from './way-back.ts';
+import { overWhat, useGlassStand } from './way-back.ts';
 import { Would, WouldIs } from './would.ts';
 import './glass.css';
 import './press.css';
@@ -113,7 +113,7 @@ const NAMES: readonly (readonly [Exclude<Room, 'account' | 'replay'>, string])[]
 ];
 
 function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, scope = 0 }: ProductProps): JSX.Element {
-  const { room, trail, go, set } = useGlassStand(at, under, href);
+  const { room, trail, go, set, back, again } = useGlassStand(at, under, href);
   // Keep visited desktop rooms alive in React 19 <Activity> so room switches stay instant with zero background effects while hidden.
   // Drop hidden rooms synchronously on sign-out or account switch (`scope` bump).
   const [visited, setVisited] = useState<{ scope: number; rooms: readonly Room[] }>(() => ({ scope, rooms: [room] }));
@@ -208,7 +208,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
         askChart(plug, known(plug.positions.read())?.find((p) => markets?.markets.includes(p.market))?.market ?? markets?.main, '1W');
       }
       if (page && FORMS.has(page.k)) times.line.now();
-      set((t) => (lane === 'stage' ? [...t.slice(0, at + 1), ...(page ? [page] : [])] : page ? [page] : []));
+      set((t) => (lane === 'stage' ? [...t.slice(0, at + 1), ...(page ? [page] : [])] : page ? [overWhat(page, t)] : []));
     },
     [plug, times, gated, leave, go, set],
   );
@@ -276,7 +276,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
   const [tuner, tune] = useTuner();
   const [replayDeskOpen, setReplayDeskOpen] = useState(false);
   const covered = !!under || (room === 'replay' && replayDeskOpen);
-  useStageKeys(!covered && (tuner || trail.length > 0), () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
+  useStageKeys(!covered && (tuner || trail.length > 0), () => (tuner ? tune(false) : back(trail.length - 1)));
   useStageKeys(!covered && !tuner && !trail.length, () => times.line.now());
   const some = known(usePart(seenOf(plug).holdings, () => sharesOf(plug).length > 2)) === true;
   const [wide, stretch] = useState(innerWidth >= 2600);
@@ -287,7 +287,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
     addEventListener('resize', f);
     return () => removeEventListener('resize', f);
   }, []);
-  const way = useMemo<RoomProps>(() => ({ trail, back: (n) => set((t) => t.slice(0, n + 1)), shut: () => set([]) }), [trail, set]);
+  const way = useMemo<RoomProps>(() => ({ trail, back: (n) => back(n + 1), shut: () => back(0) }), [trail, back]);
   return (
     <HouseIs.Provider value={house}>
       <WouldIs.Provider value={would}>
@@ -306,6 +306,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
                 cmd={cmd}
                 go={(p) => open('home', 0, '', p)}
                 home={room === 'home' && !covered && !trail.length && !asks}
+                again={again}
                 reviewing={trail.some((p) => p.k === 'sure' || p.k === 'suresell' || p.k === 'suremoney')}
               />
               <Who

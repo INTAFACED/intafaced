@@ -213,6 +213,33 @@ export const en = {
   'notify.wallet.received.title': 'Money received',
   'notify.wallet.received.title_test': 'Money received',
   'notify.wallet.received.body': '{amount} {asset} to your wallet.',
+  'notify.protocol.protected_account.payment_asked.title': 'A payment above your limits is waiting',
+  'notify.protocol.protected_account.payment_asked.body':
+    'Somebody holding the main key of protected account {account} asked for a payment above its limits. It can go out from {from}. If it wasn’t you, stop it before then with the main key.',
+  'notify.protocol.protected_account.leave_asked.title': 'Somebody asked to end your protection',
+  'notify.protocol.protected_account.leave_asked.body':
+    'Somebody holding the main key of protected account {account} asked to hand everything in it to another address, without limits, guardians or an heir. It can happen from {from}. If it wasn’t you, stop it before then with the main key.',
+  'notify.protocol.protected_account.change_asked.title': 'A change to your protected account is waiting',
+  'notify.protocol.protected_account.change_asked.body':
+    'Somebody holding the main key of protected account {account} asked to change its limits, guardians, heir or main key. It can happen from {from}. If it wasn’t you, stop it before then with the main key.',
+  'notify.protocol.protected_account.daily_changed.title': 'Your everyday key was changed',
+  'notify.protocol.protected_account.daily_changed.body':
+    'Protected account {account} has another everyday key now, or none. An everyday key can pay within your limits. If it wasn’t you, take it away with the main key and lower the limits, which counts at once.',
+  'notify.protocol.protected_account.owner_named.title': 'Somebody asked to take over an account',
+  'notify.protocol.protected_account.owner_named.body':
+    'A new main key was named for protected account {account}. It can take the account from {from}. If it is a mistake or a theft, the main key it has now can stop it before then.',
+  'notify.protocol.protected_account.owner_changed.title': 'An account has a new main key',
+  'notify.protocol.protected_account.owner_changed.body':
+    'Protected account {account} has a new main key. The old keys can’t do anything there any more, and all that was asked for before is void. If friends brought the account back, its heir has to be named again.',
+  'notify.protocol.protected_account.heir_waits.title': 'The heir has come forward',
+  'notify.protocol.protected_account.heir_waits.body':
+    'The heir of protected account {account} asked for it after a long silence. They can take it from {from}. Any use of the main key before then stops this.',
+  'notify.protocol.protected_account.silence.title': 'Your account hasn’t heard from you for a long time',
+  'notify.protocol.protected_account.silence.body':
+    'The main key of protected account {account} has been silent for a long time. From {from} its heir may come forward. Use the main key once to show that you are there.',
+  'notify.protocol.protected_account.unfollowed.title': 'Warnings about an account are off',
+  'notify.protocol.protected_account.unfollowed.body':
+    'You no longer get warnings about protected account {account}. If you didn’t switch them off, somebody else is in your INTAFACED account: change your password and switch the warnings on again.',
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',
@@ -388,6 +415,8 @@ export const en = {
   'error.generic': 'Something went wrong. Try again.',
   'error.custodyLayerOff': 'INTAFACED does not hold customer money, so this money movement is not offered. Nothing was moved.',
   'error.network': 'No connection. Check your network.',
+  'error.unavailable': 'This is not available right now.',
+  'error.unanswered': 'No clear answer came back. It may have gone through: check that before you try again.',
   'error.notFound': 'We could not find that.',
   'error.unauthorized': 'Sign in to continue.',
   'error.forbidden': 'You do not have access to this.',

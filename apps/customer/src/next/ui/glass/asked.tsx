@@ -10,7 +10,7 @@ import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
 import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
-import { asksNoPast } from '../../base/command/question-words.ts';
+import { asksLeverage, asksNoPast, asksPastWithdrawal, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { useAll, useLive, usePart } from '../../base/use-live.ts';
@@ -43,6 +43,7 @@ export type Asked = Told & {
   market?: MarketId;
   symbol?: string;
   /** Where its one press leads. */ page?: readonly [string, Page];
+  /** Where two were compared: the other one. */ also?: readonly [string, Page];
   /** The same for everybody. */ common?: boolean;
   /** What stands small under it, when it isn't the usual words. */ foot?: string;
   /** Its lines come by themselves while the account is being read. */ reads?: true;
@@ -110,6 +111,10 @@ const madeIn = (plug: Plug, t: string): keyof typeof SPANS | null =>
     : spanIn(t);
 /** What is told from the trades that ended, also when nobody says "my". */
 const PAST = /\b(trades?|traded|win ?rate|won|lost|(?:best|worst|biggest|greatest) (?:\w+ )?(?:day|week|month)|what happened)\b/i;
+/** A forced close, what stands between them and it, or what a move would cost. */
+const EXPOSED = /\b(if|leverage|liquidat\w*|liq|margin call|wiped|stops?|stopped|protect\w*|auto[- ]?(?:sells?|closes?))\b/i;
+/** An open trade by what it makes, which changes with every reading of it. */
+const OPEN = /\b(trades?|positions?|pnl|p&l)\b/i;
 const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
 /**
  * Listens to that time for as long as the question stands there, and says how far its reading is. What nobody listens to is never read: asked for the
@@ -136,12 +141,13 @@ export function useAskedTime(plug: Plug, text: string): object {
   // A stop, a missing wallet or a fresh position can arrive without changing the search results.
   const time = useLive<unknown>(source ?? NEVER),
     comes = asksNext(t),
-    risk = asksRisk(t) || comes,
+    // An answer about what can hurt them that stays open hears at once that its sources can't be read any more.
+    risk = asksRisk(t) || asksSafe(t) || asksToWalk(t) || EXPOSED.test(t) || comes,
     last = lastNamed(plug, t) !== null,
     deal = dealNamed(plug, t),
     deals = useAll(deal?.lists ?? [], deal?.key ?? ''),
     cut = useLive<unknown>((deal && plug.money?.cut) || NEVER),
-    trade = useLive<unknown>(risk || last ? plug.positions : NEVER),
+    trade = useLive<unknown>(risk || last || OPEN.test(t) ? plug.positions : NEVER),
     stops = useLive<unknown>(risk ? (plug.owned ?? NEVER) : NEVER),
     holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
     risks = useLive<unknown>(risk ? (plug.dangers ?? NEVER) : NEVER),
@@ -152,8 +158,13 @@ export function useAskedTime(plug: Plug, text: string): object {
     /** What somebody has is told with the places that weren't read, so the answer changes as soon as one of them answers or falls silent. */ mine =
       /\b(i|my|mine)\b/i.test(t),
     unread = usePart<readonly Gap[], string>(mine ? (plug.money?.gaps ?? NEVER) : NEVER, (all) => all.map((g) => g.id).join());
+  // What may leave is told from these, and an amount of before may not stand there as if it were of now.
+  const leaves = asksToLeave(t),
+    may = useLive<unknown>((leaves && plug.money?.mayLeave) || NEVER),
+    lies = useLive<unknown>((leaves && plug.money?.places) || NEVER),
+    held = useLive<unknown>(leaves || asksLeverage(t) ? plug.account : NEVER);
   // What comes next can also be an order, an alert or a transfer, and how near each is follows its price.
-  const orders = useLive<unknown>(comes ? plug.orders : NEVER),
+  const orders = useLive<unknown>(comes || risk ? plug.orders : NEVER),
     quotes = useLive<unknown>(comes ? plug.quotes : NEVER),
     alerts = useLive<unknown>((comes && plug.daily?.alerts) || NEVER),
     moves = useLive<unknown>((comes && plug.money?.moves) || NEVER);
@@ -180,8 +191,8 @@ export function useAskedTime(plug: Plug, text: string): object {
   const here = useLive<unknown>((t && plug.rest?.answers) || NEVER),
     waits = !!plug.rest?.answers && here.is !== 'known';
   const all = [here, time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before, deals, cut];
-  return useKept([...all, orders, quotes, alerts, moves, rates, traded, ways], () =>
-    waits || costs || risk || last || deal || needsMe || mine || pays || past ? {} : time,
+  return useKept([...all, orders, quotes, alerts, moves, rates, traded, ways, may, lies, held], () =>
+    waits || leaves || costs || risk || last || deal || needsMe || mine || pays || past ? {} : time,
   );
 }
 /** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */
@@ -366,6 +377,9 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   if ((whatIf(t) !== null && known(plug.positions.read())?.length) || (plug.copy && BRINGS.test(t))) return null;
   const paid = known_ ? null : shortly(plug, t);
   if (paid) return paid;
+  // "Why can’t I withdraw my money" is no question about what that money made.
+  const leaves = !known_ && (asksWhatLeaves(t) || asksPastWithdrawal(t)) && !namedIn(plug, t).length ? plug.rest?.told(t) : null;
+  if (leaves) return { ...leaves, foot: leaves.before ?? OWN };
   if (plug.reading && readsTrading(t))
     return { ...NOTHING, title: 'Your trading', lines: [], go: null, page: ['Open Activity', { k: 'activity' }], foot: '', reads: true };
   const does = DOES.test(t) || (known_ && !ASKS.test(t)) || (!ASKS.test(t) && formsOf(plug, t).length > 0);
@@ -394,7 +408,9 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   if (missing) return unpaid(missing);
   const late = !says && /\s/.test(t) ? comes(plug) : null;
   if (late) return late;
-  return says ? { ...x, foot: x.ended?.counts ?? OWN } : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));
+  return says
+    ? { ...x, foot: x.ended?.counts ?? x.before ?? OWN }
+    : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));
 }
 /** The line says a whole trade, or all that it misses is being read. Then its own row stands, and no form that would ask for it again. */
 export const understood = (rows: readonly Row[]): boolean =>

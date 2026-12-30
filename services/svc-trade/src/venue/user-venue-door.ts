@@ -410,6 +410,17 @@ function isLiveFundMove(intent: VenueIntent, caller: DoorCaller | undefined, key
   );
 }
 
+/** Practice accounts beside a person's own are there for the strategies that trade by themselves, and come and go with them. What stands there can always come back. */
+function assertAccountsBeside({ venue }: Pick<UserVenue, 'venue'>, intent: VenueIntent, isOn: boolean): void {
+  if (isOn || venue.practice !== true) return;
+  if (intent.kind !== 'create_sub_account' && !(intent.kind === 'sub_account_transfer' && intent.direction === 'into_sub_account')) return;
+  throw new UserVenueDoorError(
+    `${venue.displayName} has one account for each person here. Nothing was made or moved`,
+    'trade.strategy_runs_off',
+    409,
+  );
+}
+
 function assertDoorMay(intent: VenueIntent, caller: DoorCaller | undefined, key: string): void {
   const kind = intent.kind;
   if (AGENT_ACCOUNT_INTENTS.has(kind) && !caller?.agentAccount && !isOwnSubAccountKey(kind, key) && !isLiveFundMove(intent, caller, key)) {
@@ -512,6 +523,7 @@ export type UserVenueDoorCode =
   | 'trade.venue.price_outside_protection'
   | 'trade.venue.spread_too_wide'
   | 'trade.venue_agent_account_only'
+  | 'trade.strategy_runs_off'
   | 'trade.venue_live_run_only'
   | 'trade.venue_action_other_venue'
   | 'trade.venue_unknown'
@@ -836,6 +848,8 @@ export interface UserVenueDoorDeps {
   readonly paidSignatures?: PaidSignatureGate;
   readonly walletConnection?: VenueWalletConnectionGate;
   readonly pqAccounts?: Pick<VenueWalletConnectionGate, 'ownPqAccount'>;
+  /** `TRADE_STRATEGY_RUNS`. Only then a person has practice accounts beside their own. */
+  readonly strategyRuns?: boolean;
   readonly guards?: ActionGuards;
   /** What a leader's desk has of our fee. Absent: the switch is off (`TRADE_PARTNER_DESK_URL`), and every fee is ours alone. */
   readonly leaderParts?: Pick<LeaderParts, 'of'>;
@@ -3373,6 +3387,7 @@ export class UserVenueDoor {
       if (sessionCheck || walletCheck) await checkAll([sessionCheck ?? Promise.resolve(), walletCheck ?? Promise.resolve()]);
       throw venueErr;
     }
+    assertAccountsBeside(venue, intent, this.deps.strategyRuns === true);
     const account: UserVenueAccount = { venueId: venue.venue.id, owner: ownerAddress, subAccount: req.subAccount ?? null };
     const signer: VenueSigner = { role: req.signer.role, address: req.signer.address.toLowerCase() };
     if (intent.kind === 'usd_send') intent = { ...intent, asset: withdrawalAssetOf(venue.venue, intent.asset) };
@@ -3890,7 +3905,13 @@ export class UserVenueDoor {
     readonly prefetched?: PrefetchedRiskRecords | null | undefined;
   }): Promise<RiskAdmitted> {
     const { principal, venue, account, intent, caller } = check;
-    if (caller?.agentAccount) return new RiskAdmitted([]);
+    if (caller?.agentAccount) {
+      // An assistant and an own agent trade on accounts of their own. Where a day counts for the whole person, it counts for them too.
+      const { dailyLoss, strategyRuns } = this.deps;
+      if (!strategyRuns || !dailyLoss) return new RiskAdmitted([]);
+      const kindOf = (symbol: string) => this.marketKind(venue, symbol);
+      return new RiskAdmitted(await dailyLoss.admit({ principal, venue, account, intent, kindOf }));
+    }
     const prefetched = check.prefetched !== undefined ? check.prefetched : await this.prefetchRiskGuards(check);
     if (prefetched === null) return new RiskAdmitted([]);
     const ask = { principal, venue, account, intent, kindOf: (symbol: string) => this.marketKind(venue, symbol) };
@@ -4392,6 +4413,7 @@ export class UserVenueDoor {
       await this.outlastRemoval(row.prepared);
       try {
         const venue = await this.venue();
+        assertAccountsBeside(venue, row.prepared.intent, this.deps.strategyRuns === true);
         const riskPrefetch = this.prefetchRiskGuards({
           principal,
           venue,
@@ -4626,7 +4648,10 @@ export class UserVenueDoor {
   async orderByKey(principal: Principal, actionKey: string): Promise<VenueOrderByKey> {
     const key = (actionKey ?? '').trim();
     const row = key ? await this.deps.store.find(principal.userId, key) : null;
-    if (!row || row.prepared.intent.kind !== 'place_order') {
+    // A live run sends an entry together with its stop, under the key of the entry's action.
+    const isOrder =
+      row?.prepared.intent.kind === 'place_order' || (key.startsWith(LIVE_RUN_KEY_PREFIX) && row?.prepared.intent.kind === 'place_orders');
+    if (!row || !isOrder) {
       throw new UserVenueDoorError(`no order under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);
     }
     return this.orderState(principal.userId, row);

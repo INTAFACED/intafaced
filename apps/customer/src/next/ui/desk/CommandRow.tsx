@@ -34,7 +34,7 @@ export const Sign = ({ of }: { of: Thing['is'] | 'search' }) => (
 /** "about −$27": two signs in a row before a figure can't be read. */
 const said = (words: string): string => dollars(words).replace(/≈ ?(?=[−$\d])/g, 'about ');
 /** An order's size stands there without its coin: "4.25 at 71.25", "price 70.5 · size 4.25". The price beside it is the market's and stays. */
-const SIZE = /^[\d.,]+(?= at |$)|(?<=\bsize )[\d.,]+/;
+const SIZE = /^[\d.,]+(?= at | · |$)|(?<=\bsize )[\d.,]+/;
 /** The answer to "ai size" is "523.11 AI", and not every coin's name reads like a coin. */
 const COUNTED = /^[\d.,]+(?= \S+$)/;
 /** A limit that is offered stands beside "5% of your account", so the two together say what they have. */
@@ -64,7 +64,7 @@ function noteOf(row: Row): ReactNode {
   const draft = t.is === 'line' ? t.said.draft : row.do?.to === 'review' ? row.do.draft : null;
   return t.is === 'order' || draft?.do === 'change order' ? <Own words={said(row.note)} is={SIZE} /> : said(row.note);
 }
-const KINDS = { room: 'Room', setting: 'Setting', help: 'Help' } as const;
+const KINDS = { room: 'Room', setting: 'Setting', help: 'Help', scan: 'Scan' } as const;
 export function RowView({
   row,
   plug,

@@ -1,0 +1,264 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import type { CowOrderWire, Step, WalletView } from '@intafaced/onchain-desk-contract';
+import { partial } from '@intafaced/service-kit/testing';
+import { decodeFunctionData, encodeFunctionData, toHex, type Address, type Hex } from 'viem';
+import type { App } from '../../src/app.js';
+import type { Chain } from '../../src/chain/chain.js';
+import { COW, TOKENS, type Token } from '../../src/chain/network.js';
+import { fromAny } from '../../src/chain/way.js';
+import { SETTLEMENT_ABI, TOKEN_ABI } from '../../src/cow/abi.js';
+import { askDoubtful, finalAnswered, follows, matchTrades, scanOnce, writeOffer } from '../../src/chain/scanner.js';
+import type { OrderBook, PlacedOrder } from '../../src/cow/order-book.js';
+import { orderUid } from '../../src/cow/order.js';
+import { encodeRepeat, encodeStop, readTerms, throughAccount, type Call, type PlanParams } from '../../src/cow/plan.js';
+import { draftRepeat, draftStop, readWallet, setApprovals, stopPlan, withdraw } from '../../src/domain/plans.js';
+import { chainUnavailable, Refusal } from '../../src/errors.js';
+import { Relay, type RelayedPlan } from '../../src/relay/relay.js';
+import { openDatabase, type Sql } from '../../src/store/db.js';
+import { ownDatabase } from '../support/database.js';
+import { MAX_OPEN_FOR, MAX_TOLERANCE_BPS, MemoryChain, REPEAT } from './memory-chain.js';
+
+export const LIMITS = { address: REPEAT, maxOpenFor: MAX_OPEN_FOR, maxToleranceBps: MAX_TOLERANCE_BPS };
+
+export const [USDC, WETH] = TOKENS as [Token, Token];
+export const usdc = (whole: number): bigint => BigInt(Math.round(whole * 1e6));
+export const eth = (whole: number): bigint => BigInt(Math.round(whole * 1e6)) * 10n ** 12n;
+
+/** `beside`: the database of this test run. Each file gets one of its own next to it. */
+export async function migrated(beside: string): Promise<Sql> {
+  const url = await ownDatabase(beside);
+  const cwd = fileURLToPath(new URL('../..', import.meta.url));
+  const done = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
+    cwd,
+    env: { ...process.env, DATABASE_URL: url },
+    encoding: 'utf8',
+  });
+  if (done.status !== 0) throw new Error(`migrations failed:\n${done.stdout}${done.stderr}`);
+  return openDatabase(url, 5);
+}
+
+/** What another app, a false page or a person by hand can put into the same order account, and this desk could never have made. */
+export const FOREIGN = ['many parts', 'absurd tolerance', 'in pieces', 'buying', 'pays a stranger', 'another feed', 'rubbish'] as const;
+export function foreign(
+  kind: (typeof FOREIGN)[number],
+  who: { wallet: Address; stranger: Address },
+  now: number,
+  salt: bigint,
+  strike = 1_800,
+): PlanParams {
+  const word = toHex(salt, { size: 32 });
+  const repeat = {
+    sellToken: USDC.address,
+    buyToken: WETH.address,
+    receiver: who.wallet,
+    sellPerPart: usdc(50),
+    leastPerPart: 0n,
+    appData: word,
+  };
+  const times = { parts: 2, firstAt: now + 200, every: 900, openFor: 900, toleranceBps: 300 };
+  const stop = {
+    sellToken: WETH.address,
+    buyToken: USDC.address,
+    sellAmount: eth(1),
+    buyAmount: usdc(strike * 0.9),
+    appData: word,
+    receiver: who.wallet,
+    isSellOrder: true,
+    isPartiallyFillable: false,
+    validTo: now + 7_200,
+    sellTokenPriceOracle: WETH.feed,
+    buyTokenPriceOracle: USDC.feed,
+    strike: eth(strike),
+    maxTimeSinceLastOracleUpdate: 90_000n,
+  };
+  const repeated = (change: object) => ({ handler: REPEAT, salt: word, staticInput: encodeRepeat({ ...repeat, ...times, ...change }) });
+  const stopped = (change: object) => ({
+    handler: lower(COW.stopOrder.address),
+    salt: word,
+    staticInput: encodeStop({ ...stop, ...change }),
+  });
+  switch (kind) {
+    case 'many parts':
+      return repeated({ parts: 1_001 });
+    case 'absurd tolerance':
+      return repeated({ toleranceBps: 20_000 });
+    case 'in pieces':
+      return stopped({ isPartiallyFillable: true });
+    case 'buying':
+      return stopped({ isSellOrder: false });
+    case 'pays a stranger':
+      return stopped({ receiver: who.stranger });
+    case 'another feed':
+      return stopped({ sellTokenPriceOracle: USDC.feed });
+    case 'rubbish':
+      return { handler: '0x000000000000000000000000000000000000dead', salt: word, staticInput: '0x1234' };
+  }
+}
+const lower = (text: Address): Address => text.toLowerCase() as Address;
+
+/** The owner makes one order impossible, from the account that owns it. */
+export const invalidate = (uid: Hex): Call => ({
+  target: COW.settlement.address,
+  callData: encodeFunctionData({ abi: SETTLEMENT_ABI, functionName: 'invalidateOrder', args: [uid] }),
+});
+
+const AT_A_BLOCK = new Set(['balance', 'allowance', 'filled', 'planAgreed', 'root', 'schedule', 'ask', 'priced', 'price']);
+
+/** CoW's order book in memory: it keeps what is offered, and forgets when it is told to. */
+class MemoryBook {
+  readonly held = new Map<Hex, { order: CowOrderWire; owner: Address }>();
+  /** Everything it was ever offered. */
+  readonly ever = new Set<Hex>();
+  registerAppData = async () => ({ at: 'yes', value: null }) as const;
+  place = async ({ order, from }: PlacedOrder) => {
+    const uid = orderUid(order, from);
+    this.ever.add(uid);
+    this.held.set(uid, { order, owner: from.toLowerCase() as Address });
+    return { at: 'yes', value: null } as const;
+  };
+}
+
+/** The desk's own rules, scanner and relay, in one process, on a chain in memory. Only the database is real. */
+export class MemoryDesk {
+  readonly book = new MemoryBook();
+  relay!: Relay;
+  readonly app: App;
+
+  constructor(
+    readonly chain: MemoryChain,
+    readonly sql: Sql,
+  ) {
+    // The class has a `block` that makes blocks; the desk asks for one by its number or hash under that name. Every question goes to one
+    // of the nodes behind the address, and what that node cannot answer is an answer that did not come.
+    const asked = new Proxy(partial<Chain>({}), {
+      get: (nothing, name) => {
+        const what: unknown = name === 'block' ? async (n: bigint | Hex) => chain.block_(n) : Reflect.get(chain, name);
+        if (typeof what !== 'function') return what;
+        const once = (input: unknown[]) =>
+          chain
+            .asked(() => (what as (...x: unknown[]) => Promise<unknown>)(...input))
+            .catch((err: unknown) => {
+              throw err instanceof Error && err.message === 'no such block' ? chainUnavailable(err) : err;
+            });
+        // As in the real one: a question that names a block by its hash is asked again when a node does not have it.
+        return (...input: unknown[]) =>
+          AT_A_BLOCK.has(String(name)) && String(input.at(-1)).length === 66 ? fromAny(() => once(input)) : once(input);
+      },
+    });
+    this.app = {
+      sql,
+      practice: null,
+      chain: asked,
+      book: partial<OrderBook>(this.book),
+      settings: {
+        fee: { bps: 10, recipient: '0x00000000000000000000000000000000000000fe', label: 'TEST' },
+        repeat: LIMITS,
+        repeatOrders: [LIMITS],
+        maxOffMarketBps: 500,
+        confirmations: 2,
+        retrySeconds: 10,
+        logsAgainMs: 1,
+        relay: true,
+      },
+      log: { info: () => undefined, warn: () => undefined },
+    };
+    this.restart();
+  }
+
+  /** Everything the process remembered is gone. */
+  restart(): void {
+    const { app } = this;
+    this.relay = new Relay({
+      chain: app.chain,
+      book: app.book,
+      log: app.log,
+      plans: async (now) => {
+        const rows = await app.sql<{ plan: Hex; account: Address; handler: Address; salt: Hex; static_input: Hex }[]>`
+          SELECT p.plan, p.account, p.handler, p.salt, p.static_input FROM plans p
+          WHERE p.ends_at >= ${now} AND EXISTS (SELECT 1 FROM schedules s WHERE s.account = p.account AND s.plan = p.plan AND s.revoked_block IS NULL)`;
+        return rows.flatMap((row): RelayedPlan[] => {
+          const params = { handler: row.handler, salt: row.salt, staticInput: row.static_input };
+          const terms = readTerms(params, [LIMITS]);
+          return terms === null ? [] : [{ id: row.plan, account: row.account, params, terms }];
+        });
+      },
+      document: async () => null,
+      retrySeconds: app.settings.retrySeconds,
+      follows: (head) => follows(app, head),
+      offers: (plan, uid) => writeOffer(app, { account: plan.account, uid, plan: plan.id }),
+    });
+  }
+
+  async empty(): Promise<void> {
+    await this
+      .sql`TRUNCATE plans, elsewhere, offers, schedules, fundings, fills, invalidated, doubtful_blocks, scan_cursor, scan_checkpoints, signed_orders, app_data CASCADE`;
+    await scanOnce(this.app, 0n);
+  }
+  /** A round that fails is tried again in the next one, as the server does. */
+  scan = async (): Promise<void> => {
+    await this.round(() => scanOnce(this.app, 0n));
+    if (this.chain.finality !== 'hangs') await finalAnswered(this.app);
+    await this.round(() => askDoubtful(this.app));
+    await this.round(() => matchTrades(this.app));
+  };
+  private async round(work: () => Promise<void>): Promise<void> {
+    await work().catch((err: unknown) => {
+      if (!(err instanceof Refusal) || this.chain.nodes.length === 0) throw err;
+    });
+  }
+  /** Everything there is gets counted. A chain that replaced a longer one is first as long again: until then we cannot tell it from a node that is behind. */
+  settle = async (): Promise<void> => {
+    this.chain.mine(3 + Math.max(0, this.chain.highest - Number((await this.chain.latest()).number)));
+    for (let i = 0; i < 3; i++) await this.scan();
+  };
+  /** What our service does by itself in so many seconds. */
+  async pass(seconds: number, step = 20): Promise<void> {
+    for (const end = this.chain.time + seconds; this.chain.time < end;) {
+      this.chain.goTo(Math.min(this.chain.time + step, end));
+      await this.scan();
+      await this.round(() => this.relay.tick());
+      // A node that never answers this must hold up nothing.
+      if (this.chain.finality !== 'hangs') await this.relay.quiet();
+    }
+  }
+  setPrice(dollars: number): void {
+    this.chain.push(USDC, 100_000_000n);
+    this.chain.push(WETH, BigInt(Math.round(dollars * 100)) * 1_000_000n);
+  }
+
+  view = (wallet: Address): Promise<WalletView> => readWallet(this.app, wallet);
+  repeat = (input: Omit<Parameters<typeof draftRepeat>[1], 'sellToken' | 'buyToken'>) =>
+    draftRepeat(this.app, { sellToken: USDC.address, buyToken: WETH.address, ...input });
+  stop = (input: Omit<Parameters<typeof draftStop>[1], 'sellToken' | 'buyToken'>) =>
+    draftStop(this.app, { sellToken: WETH.address, buyToken: USDC.address, ...input });
+  end = (wallet: Address, id: string) => stopPlan(this.app, { id, walletText: wallet });
+  approvals = (wallet: Address) => setApprovals(this.app, wallet, { to: 'needed' });
+  home = (wallet: Address, othersAreDone = false) => withdraw(this.app, wallet, { othersAreDone });
+
+  /** What the page asks just before it sends a step. */
+  async holds({ onlyIf }: Step): Promise<boolean> {
+    if (onlyIf === null) return true;
+    const { functionName, args } = decodeFunctionData({ abi: TOKEN_ABI, data: onlyIf.data as Hex });
+    if (functionName !== 'allowance') throw new Error('the page asks something new');
+    return toHex(await this.chain.allowance(onlyIf.to as Address, { owner: args[0], spender: args[1] }), { size: 32 }) === onlyIf.result;
+  }
+  /** The customer lets their own order account do these things. */
+  asAccount = (wallet: Address, calls: readonly Call[]) => this.chain.send(wallet, COW.accounts.address, throughAccount(calls));
+  approve = (token: Token, wallet: Address, units: bigint) =>
+    this.chain.send(
+      wallet,
+      token.address,
+      encodeFunctionData({ abi: TOKEN_ABI, functionName: 'approve', args: [COW.poller.address, units] }),
+    );
+}
+
+/** A named no is an answer. Anything else is a fault. */
+export async function answer<T>(ask: Promise<T>): Promise<T | string> {
+  try {
+    return await ask;
+  } catch (err) {
+    if (err instanceof Refusal) return err.code;
+    throw err;
+  }
+}

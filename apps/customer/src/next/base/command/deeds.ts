@@ -387,24 +387,15 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         'your copy stays',
       );
   }
-  if (plug.again) {
-    const { again } = plug;
+  if (plug.runs)
     one(
       'again',
-      'Start over',
-      'reset forget begin practice',
-      sure(
-        'Start over',
-        'Everything you did here is forgotten: trades, orders, money.',
-        work(async () => {
-          await again();
-          return told('A fresh start.');
-        }),
-      ),
-      '',
-      { about: ['start over', 'reset', 'forget'] },
+      'Get more dollars, or begin again',
+      'add top up refill money start over reset restart broke lost everything fresh account from before bring back',
+      room(s, 'account', 'dollars'),
+      'from us, to trade with. It isn’t real money',
+      { about: ['start over', 'reset', 'begin again', 'more dollars'] },
     );
-  }
   return out;
 
   function waiting(): void {
@@ -518,7 +509,9 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
               return 'n' in n ? work(() => change(n.n)) : n;
             }),
           ),
-          act('pause', paused ? 'Go on ringing' : 'Pause it', pause(!paused)),
+          ...(paused || a.state === 'watching' || a.state === 'blind'
+            ? [act('pause', paused ? 'Go on ringing' : 'Pause it', pause(!paused))]
+            : []),
           act('open', `Open ${base}`, { to: 'go', run: () => s.host.open(a.market) }),
           act(
             'remove',

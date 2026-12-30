@@ -1,0 +1,696 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {AccountKeeper} from "../../contracts/keeper/AccountKeeper.sol";
+import {MockERC20} from "../../contracts/test/MockERC20.sol";
+import {ISafeReads, KeeperKit, kvm} from "./KeeperKit.sol";
+
+/// Says no without failing, says nothing, or calls back into the keeper while it is being paid.
+contract OddToken {
+    bytes private _answer;
+    address private _target;
+    bytes private _again;
+    bool public cameBack;
+    uint256 public asked;
+
+    function set(bytes memory answer, address target, bytes memory again) external {
+        (_answer, _target, _again) = (answer, target, again);
+    }
+
+    function transfer(address, uint256) external returns (bool) {
+        ++asked;
+        if (_target != address(0)) (cameBack, ) = _target.call(_again);
+        bytes memory a = _answer;
+        assembly {
+            return(add(a, 32), mload(a))
+        }
+    }
+}
+
+/// A shop that is also the daily key: while it is paid it asks to be paid again.
+contract GreedyShop {
+    AccountKeeper private immutable _keeper;
+    address private _safe;
+    uint256 public got;
+
+    constructor(AccountKeeper keeper) {
+        _keeper = keeper;
+    }
+
+    function rob(address safe, uint256 amount) external {
+        _safe = safe;
+        _keeper.pay(safe, address(0), address(this), amount);
+    }
+
+    receive() external payable {
+        got += msg.value;
+        try _keeper.pay(_safe, address(0), address(this), msg.value) {} catch {}
+    }
+}
+
+/// A guardian that is a contract, such as a passkey signer.
+contract SigningContract {
+    address private immutable _key;
+
+    constructor(address key) {
+        _key = key;
+    }
+
+    function isValidSignature(bytes32 hash, bytes calldata signature) external view returns (bytes4) {
+        (bytes32 r, bytes32 s, uint8 v) = (bytes32(signature[:32]), bytes32(signature[32:64]), uint8(signature[64]));
+        return ecrecover(hash, v, r, s) == _key ? this.isValidSignature.selector : bytes4(0);
+    }
+}
+
+/// The owner loses the key, a friend turns bad, the heir can't wait, a thief holds a key, and we are the enemy. Each attack has a control that passes.
+contract AccountKeeperTest is KeeperKit {
+    bytes4 private immutable NOT_YOURS = AccountKeeper.NotYours.selector;
+    bytes4 private immutable NOT_ALLOWED = AccountKeeper.NotAllowed.selector;
+    bytes4 private immutable TOO_SOON = AccountKeeper.TooSoon.selector;
+    bytes4 private immutable OVER = AccountKeeper.OverLimit.selector;
+    bytes4 private immutable NOT_PAID = AccountKeeper.NotPaid.selector;
+
+    // ── The whole story ─────────────────────────────────────────────────────
+
+    // Catches: a person who lost their key not getting back in, or any right of the old keys living on afterwards.
+    function test_lost_key_back_through_friends_and_every_old_right_is_dead() public {
+        bytes memory theft = _payLater(thief, 900_000);
+        _yes(owner, theft);
+        _yes(daily, _payCall(shop, 100));
+        uint256 deadline = block.timestamp + 5 days;
+        bytes memory otherVote = _friendsSay(1, 2, thief, deadline, keeper.recoverDigest(safe, thief, deadline));
+
+        _yes(thief, _recover(fresh)); // anybody may hand the signatures in
+        _later(1 days);
+        _no(owner, theft, NOT_ALLOWED);
+        _no(daily, _payCall(shop, 1), NOT_YOURS);
+        _no(fresh, abi.encodeCall(AccountKeeper.take, (safe)), TOO_SOON);
+        _later(2 days);
+        _no(thief, abi.encodeCall(AccountKeeper.take, (safe)), NOT_YOURS);
+        _yes(fresh, abi.encodeCall(AccountKeeper.take, (safe)));
+
+        require(_ownerNow() == fresh, "not the owner");
+        _no(owner, theft, NOT_YOURS);
+        _no(owner, _payCall(shop, 1), NOT_YOURS);
+        _no(daily, _payCall(shop, 1), NOT_YOURS);
+        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe)), NOT_YOURS);
+        _no(owner, abi.encodeCall(AccountKeeper.alive, (safe)), NOT_YOURS);
+        _no(thief, otherVote, NOT_ALLOWED);
+        // What the old key asked for is not ripe for the new one either.
+        _yes(fresh, theft);
+        _no(fresh, theft, TOO_SOON);
+        // Control: the new key works.
+        _yes(fresh, _payCall(shop, 400));
+        require(usd.balanceOf(shop) == 500 && usd.balanceOf(thief) == 0, "wrong amounts");
+    }
+
+    // Catches: a thief who made themselves the heir with the stolen key, and inherits years after the friends threw them out.
+    function test_an_heir_the_thief_named_is_gone_after_the_recovery() public {
+        _slowly(owner, abi.encodeCall(AccountKeeper.setHeir, (safe, thief, 90 days)));
+        _yes(shop, _recover(fresh));
+        require(keeper.accountOf(safe).heir == thief, "a recovery that may be false already took the heir away");
+        _later(3 days);
+        _yes(fresh, abi.encodeCall(AccountKeeper.take, (safe)));
+        _later(400 days);
+        _no(thief, abi.encodeCall(AccountKeeper.inherit, (safe)), NOT_YOURS);
+        // Controls: the new owner names an heir again, and an owner who only changes their own key keeps theirs.
+        _slowly(fresh, abi.encodeCall(AccountKeeper.setHeir, (safe, heir, SILENCE)));
+        _slowly(fresh, abi.encodeCall(AccountKeeper.setOwner, (safe, owner)));
+        _yes(owner, abi.encodeCall(AccountKeeper.take, (safe)));
+        require(keeper.accountOf(safe).heir == heir && _ownerNow() == owner, "the heir got lost");
+    }
+
+    // ── A thief with the daily key ──────────────────────────────────────────
+
+    // Catches: more than the limit leaving in one payment, in many small ones, or over many addresses.
+    function test_daily_key_split_payments_stop_at_the_limit() public {
+        _no(daily, _payCall(thief, 401), OVER);
+        for (uint256 i; i < 40; ++i) _yes(daily, _payCall(thief, 10));
+        _no(daily, _payCall(thief, 1), OVER);
+        _yes(daily, _payCall(shop, 400));
+        _yes(daily, _payCall(address(0xB0B), 200));
+        _no(daily, _payCall(address(0xB0B1), 1), OVER);
+        require(usd.balanceOf(safe) == 1_000_000 - 1_000, "the day's limit leaked");
+    }
+
+    // Catches: a limit that starts anew at midnight, so that twice the limit leaves within an hour.
+    function testFuzz_no_24_hours_hold_more_than_the_limit(uint256 start, uint256 gap) public {
+        _later(start % 2 days);
+        _yes(daily, _payCall(shop, 400));
+        _yes(daily, _payCall(thief, 400));
+        gap %= 24 hours;
+        _later(gap);
+        require(keeper.leftToday(safe, address(usd), address(0xB0B)) == 200, "it started anew too early");
+        // Control: a day and three hours after the payments everything is there again.
+        _later(27 hours - gap);
+        require(keeper.leftToday(safe, address(usd), shop) == 400, "it never came back");
+        _yes(daily, _payCall(shop, 400));
+    }
+
+    // Catches: a token, or the network's own coin, that nobody set a limit for being free to take.
+    function test_daily_key_another_token_has_no_limit_and_so_nothing_leaves() public {
+        MockERC20 other = new MockERC20();
+        other.mint(safe, 1_000);
+        _no(daily, abi.encodeCall(AccountKeeper.pay, (safe, address(other), thief, 1)), OVER);
+        _no(daily, abi.encodeCall(AccountKeeper.pay, (safe, address(0), thief, 1)), OVER);
+        // Control
+        _slowly(owner, abi.encodeCall(AccountKeeper.setLimit, (safe, address(0), AccountKeeper.Limit(2 ether, 1 ether))));
+        _yes(daily, abi.encodeCall(AccountKeeper.pay, (safe, address(0), shop, 1 ether)));
+        require(shop.balance == 1 ether, "not paid");
+    }
+
+    // Catches: the daily key reaching anything but `pay`.
+    function test_daily_key_can_do_nothing_else() public {
+        bytes[] memory calls = _ownerCalls();
+        for (uint256 i; i < calls.length; ++i) _no(daily, calls[i], NOT_YOURS);
+        _no(daily, abi.encodeCall(AccountKeeper.take, (safe)), NOT_YOURS);
+        _no(daily, abi.encodeCall(AccountKeeper.inherit, (safe)), NOT_YOURS);
+        // Control: every one of them is the owner's.
+        for (uint256 i; i < calls.length; ++i) _yes(owner, calls[i]);
+    }
+
+    // Catches: a payment that calls back and is paid before the first one was counted.
+    function test_calling_back_while_paid_spends_the_same_limit() public {
+        GreedyShop greedy = new GreedyShop(keeper);
+        _yes(owner, abi.encodeCall(AccountKeeper.setDaily, (safe, address(greedy))));
+        _slowly(owner, abi.encodeCall(AccountKeeper.setLimit, (safe, address(0), AccountKeeper.Limit(3 ether, 3 ether))));
+        greedy.rob(safe, 1 ether);
+        require(greedy.got() == 3 ether && safe.balance == 97 ether, "paid past the limit");
+    }
+
+    // Catches: money leaving by the Safe itself: a transaction, a module call, or a signature that a token, an exchange or a
+    // sign-in would take as the account's own word (permit, transferWithAuthorization). No key of anybody can make one.
+    function test_the_safe_takes_no_word_but_the_keepers() public {
+        bytes memory pay = abi.encodeCall(MockERC20.transfer, (thief, 1));
+        bytes[5] memory words = [
+            bytes(""),
+            _signed(ownerKey, keccak256("anything")),
+            abi.encodePacked(uint256(uint160(address(keeper))), uint256(0), uint8(1)),
+            abi.encodePacked(uint256(uint160(address(keeper))), uint256(65), uint8(0), uint256(0)),
+            abi.encodePacked(uint256(uint160(owner)), uint256(0), uint8(1))
+        ];
+        address[3] memory who = [owner, daily, thief];
+        for (uint256 i; i < words.length; ++i) {
+            for (uint256 j; j < who.length; ++j) {
+                kvm.prank(who[j]);
+                (bool ok, ) = safe.call(
+                    abi.encodeWithSignature(
+                        "execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)",
+                        address(usd), 0, pay, 0, 0, 0, 0, address(0), address(0), words[i]
+                    )
+                );
+                require(!ok, "the Safe paid");
+                kvm.prank(who[j]);
+                try ISafeReads(safe).isValidSignature(keccak256("anything"), words[i]) returns (bytes4) {
+                    revert("the account signed");
+                } catch {}
+                kvm.prank(who[j]);
+                try ISafeReads(safe).isValidSignature(bytes("anything"), words[i]) returns (bytes4) {
+                    revert("the account signed");
+                } catch {}
+            }
+        }
+        kvm.prank(owner);
+        (bool byModule, ) = safe.call(
+            abi.encodeWithSignature("execTransactionFromModule(address,uint256,bytes,uint8)", address(usd), 0, pay, 0)
+        );
+        require(!byModule, "a stranger is a module");
+        require(ISafeReads(safe).getOwners().length == 1 && ISafeReads(safe).getOwners()[0] == address(keeper), "another owner");
+        require(usd.balanceOf(thief) == 0, "money left");
+    }
+
+    // ── Limits ──────────────────────────────────────────────────────────────
+
+    // Catches: a limit raised without the wait, one lowered only after a wait, and a raise asked for before it was lowered still counting.
+    function test_raising_waits_lowering_does_not_and_voids_the_raise() public {
+        bytes memory raise = _limit(5_000, 5_000);
+        _yes(owner, raise);
+        _no(owner, raise, TOO_SOON);
+        _no(daily, _payCall(thief, 401), OVER);
+        _yes(owner, _limit(0, 0));
+        _no(daily, _payCall(thief, 1), OVER);
+        _later(1 days);
+        _yes(owner, raise); // only asks again
+        _no(daily, _payCall(thief, 1), OVER);
+        // Control: it was asked for on top of the lower limit now.
+        _later(1 days);
+        _yes(owner, raise);
+        _yes(daily, _payCall(shop, 5_000));
+    }
+
+    // Catches: raising one of the two limits holding up the other one that is lowered in the same call.
+    function test_the_lower_half_of_a_mixed_change_counts_at_once() public {
+        _yes(owner, _limit(2_000, 50));
+        (uint128 perDay, uint128 perPayee) = keeper.limitOf(safe, address(usd));
+        require(perDay == 1_000 && perPayee == 50, "not the lower half");
+        _later(1 days);
+        _yes(owner, _limit(2_000, 50));
+        (perDay, perPayee) = keeper.limitOf(safe, address(usd));
+        require(perDay == 2_000 && perPayee == 50, "not the whole");
+    }
+
+    // Catches: a payee's own cap that is raised at once, or that opens more than the whole day's limit.
+    function test_a_payee_with_a_cap_of_its_own() public {
+        bytes memory rent = abi.encodeCall(AccountKeeper.setCap, (safe, address(usd), shop, 3_000));
+        _yes(owner, rent);
+        _no(daily, _payCall(shop, 401), OVER);
+        _later(1 days);
+        _yes(owner, rent);
+        _no(daily, _payCall(shop, 1_001), OVER);
+        _yes(daily, _payCall(shop, 1_000));
+        _later(27 hours);
+        _yes(owner, abi.encodeCall(AccountKeeper.setCap, (safe, address(usd), shop, 0)));
+        _no(daily, _payCall(shop, 1), OVER);
+        _yes(daily, _payCall(address(0xB0B), 400));
+    }
+
+    // Catches: a cap whose raise was asked for on top of a higher one still counting after it was lowered.
+    function test_lowering_a_cap_voids_its_raise() public {
+        bytes memory raise = abi.encodeCall(AccountKeeper.setCap, (safe, address(usd), shop, 900));
+        _yes(owner, raise);
+        _yes(owner, abi.encodeCall(AccountKeeper.setCap, (safe, address(usd), shop, 0)));
+        _later(1 days);
+        _yes(owner, raise);
+        _no(daily, _payCall(shop, 1), OVER);
+        _later(1 days);
+        _yes(owner, raise);
+        _yes(daily, _payCall(shop, 900));
+    }
+
+    // Catches: something that was asked for surviving the owner's stop, or a change to another key without any friends in it.
+    function test_nothing_that_waits_survives_a_stop_or_a_new_key() public {
+        bytes memory theft = _payLater(thief, 900_000);
+        _yes(owner, theft);
+        _yes(owner, abi.encodeCall(AccountKeeper.stop, (safe)));
+        _later(1 days);
+        _yes(owner, theft); // only asks
+        _slowly(owner, abi.encodeCall(AccountKeeper.setOwner, (safe, fresh)));
+        _yes(fresh, abi.encodeCall(AccountKeeper.take, (safe)));
+        _yes(fresh, theft); // only asks
+        require(usd.balanceOf(thief) == 0, "it survived");
+        _later(1 days);
+        _yes(fresh, theft);
+        require(usd.balanceOf(thief) == 900_000, "the control failed");
+    }
+
+    // Catches: a friend's signature that works a second time: to start the wait again, or in the next recovery.
+    function test_a_signature_works_once() public {
+        bytes memory first = _recover(fresh);
+        _yes(shop, first);
+        bytes memory second = _recover(thief);
+        _no(shop, first, NOT_ALLOWED);
+        _later(3 days);
+        _yes(fresh, abi.encodeCall(AccountKeeper.take, (safe)));
+        kvm.warp(T0 + 1 days); // the same day, so that only the round can refuse it
+        _no(shop, second, NOT_ALLOWED);
+        _yes(shop, _recover(thief)); // Control
+    }
+
+    // Catches: a slow payment before its day, twice, long after everybody forgot it, or with another amount.
+    function test_a_slow_payment_waits_and_happens_once() public {
+        bytes memory house = _payLater(shop, 500_000);
+        _yes(owner, house);
+        _later(1 days - 1);
+        _no(owner, house, TOO_SOON);
+        _later(1);
+        _yes(owner, _payLater(shop, 500_001)); // another payment, which only asks
+        require(usd.balanceOf(shop) == 0, "paid another amount");
+        _yes(owner, house);
+        require(usd.balanceOf(shop) == 500_000, "not paid");
+        _yes(owner, house); // asks anew
+        _later(16 days);
+        _yes(owner, house); // forgotten for too long: asks anew
+        require(usd.balanceOf(shop) == 500_000, "paid twice");
+    }
+
+    // ── A thief with the owner's key ────────────────────────────────────────
+
+    // Catches: the owner's key alone passing the limits, or getting the money out while the guardians stand against it.
+    function test_a_stolen_owner_key_gets_no_more_than_the_limit_past_its_friends() public {
+        _no(owner, _payCall(thief, 401), OVER);
+        bytes memory all = _payLater(thief, 900_000);
+        for (uint256 i; i < 5; ++i) {
+            _yes(owner, all);
+            _later(23 hours);
+            _yes(shop, _recover(fresh)); // the friends answer within the day
+            _later(2 hours);
+            _no(owner, all, NOT_ALLOWED);
+            _yes(owner, abi.encodeCall(AccountKeeper.stop, (safe)));
+        }
+        require(usd.balanceOf(thief) == 0, "the thief got it");
+        // Control: when nobody answers, the owner does get it.
+        _yes(owner, all);
+        _later(1 days);
+        _yes(owner, all);
+        require(usd.balanceOf(thief) == 900_000, "the owner is locked out");
+    }
+
+    // ── Friends ─────────────────────────────────────────────────────────────
+
+    // Catches: one friend taking the account alone, by signing twice or by naming someone who never signed.
+    function test_one_friend_alone_takes_nothing() public {
+        uint256 deadline = block.timestamp + 1 days;
+        bytes32 digest = keeper.recoverDigest(safe, thief, deadline);
+        address[] memory one = new address[](1);
+        bytes[] memory said = new bytes[](1);
+        (one[0], said[0]) = (friends[0], _signed(friendKey[0], digest));
+        _no(friends[0], abi.encodeCall(AccountKeeper.recover, (safe, thief, deadline, one, said)), NOT_ALLOWED);
+        _no(friends[0], _friendsSay(0, 0, thief, deadline, digest), NOT_ALLOWED);
+        _no(friends[0], _friendsSay(1, 0, thief, deadline, digest), NOT_ALLOWED); // not in order
+        address[] memory two = new address[](2);
+        bytes[] memory both = new bytes[](2);
+        (two[0], two[1], both[0], both[1]) = (friends[0], friends[1], said[0], said[0]);
+        _no(friends[0], abi.encodeCall(AccountKeeper.recover, (safe, thief, deadline, two, both)), NOT_ALLOWED);
+        _no(friends[0], abi.encodeCall(AccountKeeper.stop, (safe)), NOT_YOURS);
+    }
+
+    // Catches: a stranger's own good signature counting as a friend's.
+    function test_a_strangers_signature_counts_for_nothing() public {
+        uint256 deadline = block.timestamp + 1 days;
+        bytes32 digest = keeper.recoverDigest(safe, thief, deadline);
+        address[] memory two = new address[](2);
+        bytes[] memory both = new bytes[](2);
+        bool first = thief < friends[0];
+        (two[first ? 0 : 1], both[first ? 0 : 1]) = (thief, _signed(thiefKey, digest));
+        (two[first ? 1 : 0], both[first ? 1 : 0]) = (friends[0], _signed(friendKey[0], digest));
+        _no(thief, abi.encodeCall(AccountKeeper.recover, (safe, thief, deadline, two, both)), NOT_ALLOWED);
+    }
+
+    // Catches: one friend who refuses being able to block the others.
+    function test_any_two_friends_are_enough() public {
+        uint256 deadline = block.timestamp + 1 days;
+        _yes(shop, _friendsSay(0, 1, fresh, deadline, keeper.recoverDigest(safe, fresh, deadline)));
+        _yes(shop, _friendsSay(0, 2, fresh, deadline, keeper.recoverDigest(safe, fresh, deadline)));
+        _yes(shop, _friendsSay(1, 2, fresh, deadline, keeper.recoverDigest(safe, fresh, deadline)));
+    }
+
+    // Catches: a set of guardians in which one alone could take the account, or in which one alone could block it.
+    function test_a_set_in_which_one_decides_is_refused() public {
+        address[] memory two = new address[](2);
+        (two[0], two[1]) = (friends[0], friends[1]);
+        address[] memory crowd = new address[](11);
+        for (uint160 i; i < 11; ++i) crowd[i] = address(0x1000 + i);
+        bytes[5] memory bad = [
+            abi.encodeCall(AccountKeeper.setGuardians, (safe, crowd, 2)), // too many to count at a price somebody can pay
+            abi.encodeCall(AccountKeeper.setGuardians, (safe, friends, 1)),
+            abi.encodeCall(AccountKeeper.setGuardians, (safe, friends, 3)),
+            abi.encodeCall(AccountKeeper.setGuardians, (safe, two, 2)),
+            abi.encodeCall(AccountKeeper.setGuardians, (safe, new address[](0), 1))
+        ];
+        for (uint256 i; i < bad.length; ++i) _yes(owner, bad[i]);
+        _later(1 days);
+        for (uint256 i; i < bad.length; ++i) _no(owner, bad[i], NOT_ALLOWED);
+        // Control
+        _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, new address[](0), 0)));
+        _no(thief, _recover(fresh), NOT_ALLOWED);
+    }
+
+    // Catches: friends who agree on a lie, with an owner who is there but can't stop them.
+    function test_the_owner_stops_a_false_attempt() public {
+        bytes memory lie = _recover(thief);
+        _yes(thief, lie);
+        _later(3 days);
+        _yes(owner, abi.encodeCall(AccountKeeper.stop, (safe)));
+        _no(thief, abi.encodeCall(AccountKeeper.take, (safe)), NOT_YOURS);
+        _no(thief, lie, NOT_ALLOWED); // the same signatures don't count again
+        require(_ownerNow() == owner, "the owner lost it");
+        // Control
+        _yes(daily, _payCall(shop, 1));
+    }
+
+    // Catches: a recovery that nobody finishes keeping the daily key and the slow payments frozen for good.
+    function test_an_unfinished_recovery_lapses() public {
+        _yes(shop, _recover(fresh));
+        _later(17 days);
+        _no(daily, _payCall(shop, 1), NOT_YOURS);
+        _later(1);
+        _yes(daily, _payCall(shop, 1));
+        _no(fresh, abi.encodeCall(AccountKeeper.take, (safe)), NOT_YOURS);
+    }
+
+    // Catches: friends stuck with a wrong new address, because the first attempt can't be replaced.
+    function test_friends_can_correct_the_new_owner_and_the_wait_starts_again() public {
+        _yes(shop, _recover(thief));
+        _later(2 days);
+        _yes(shop, _recover(fresh));
+        _later(1 days);
+        _no(thief, abi.encodeCall(AccountKeeper.take, (safe)), NOT_YOURS);
+        _no(fresh, abi.encodeCall(AccountKeeper.take, (safe)), TOO_SOON);
+        _later(2 days);
+        _yes(fresh, abi.encodeCall(AccountKeeper.take, (safe)));
+    }
+
+    // Catches: a friend's signature counting for another account, another network, another keeper, another owner, a later time, or a purpose it wasn't made for.
+    function test_a_signature_is_good_for_one_thing() public {
+        uint256 deadline = block.timestamp + 1 days;
+        bytes32 good = keeper.recoverDigest(safe, fresh, deadline);
+        address other = _make(keeper, thief);
+        AccountKeeper second = new AccountKeeper(
+            address(keeper.factory()), keeper.singleton(), keeper.fallbackHandler(), 1 days, 3 days, 90 days, 30 days
+        );
+        bytes32[5] memory wrong = [
+            keeper.recoverDigest(other, fresh, deadline),
+            second.recoverDigest(safe, fresh, deadline),
+            keeper.recoverDigest(safe, thief, deadline),
+            keeper.recoverDigest(safe, fresh, deadline + 1),
+            keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", good))
+        ];
+        for (uint256 i; i < wrong.length; ++i) _no(shop, _friendsSay(0, 1, fresh, deadline, wrong[i]), NOT_ALLOWED);
+        kvm.chainId(4_217);
+        bytes32 elsewhere = keeper.recoverDigest(safe, fresh, deadline);
+        _no(shop, _friendsSay(0, 1, fresh, deadline, good), NOT_ALLOWED);
+        kvm.chainId(31_337);
+        _no(shop, _friendsSay(0, 1, fresh, deadline, elsewhere), NOT_ALLOWED);
+        uint256 far = block.timestamp + 7 days + 1;
+        _no(shop, _friendsSay(0, 1, fresh, far, keeper.recoverDigest(safe, fresh, far)), NOT_ALLOWED);
+        _later(1 days + 1);
+        _no(shop, _friendsSay(0, 1, fresh, deadline, good), NOT_ALLOWED);
+        // Control
+        kvm.warp(deadline);
+        _yes(shop, _friendsSay(0, 1, fresh, deadline, good));
+    }
+
+    // Catches: a second device that signs as a contract (a passkey) not counting as a guardian, or counting for whatever it is shown.
+    function test_a_guardian_can_be_a_contract() public {
+        address passkey = address(new SigningContract(friends[2]));
+        address[] memory set = new address[](3);
+        (set[0], set[1], set[2]) = (friends[0], friends[1], passkey);
+        for (uint256 i = 2; i > 0 && set[i] < set[i - 1]; --i) (set[i], set[i - 1]) = (set[i - 1], set[i]);
+        _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, set, 2)));
+        uint256 deadline = block.timestamp + 1 days;
+        address[] memory signers = new address[](2);
+        bytes[] memory said = new bytes[](2);
+        bool first = passkey < friends[0];
+        (signers[0], signers[1]) = first ? (passkey, friends[0]) : (friends[0], passkey);
+        bytes32 bad = keeper.recoverDigest(safe, thief, deadline);
+        said[first ? 0 : 1] = _signed(friendKey[2], bad);
+        bytes32 good = keeper.recoverDigest(safe, fresh, deadline);
+        said[first ? 1 : 0] = _signed(friendKey[0], good);
+        _no(shop, abi.encodeCall(AccountKeeper.recover, (safe, fresh, deadline, signers, said)), NOT_ALLOWED);
+        said[first ? 0 : 1] = _signed(friendKey[2], good);
+        _yes(shop, abi.encodeCall(AccountKeeper.recover, (safe, fresh, deadline, signers, said)));
+    }
+
+    // ── The heir ────────────────────────────────────────────────────────────
+
+    // Catches: an heir who gets in early, without notice, or whom the daily key or a stranger can keep out.
+    function test_the_heir_waits_for_silence_and_then_for_the_notice() public {
+        bytes memory inherit = abi.encodeCall(AccountKeeper.inherit, (safe));
+        _later(uint256(SILENCE) - 1);
+        _no(heir, inherit, TOO_SOON);
+        _yes(daily, _payCall(shop, 1)); // no sign of life
+        _later(1);
+        _no(thief, inherit, NOT_YOURS);
+        _yes(heir, inherit);
+        _no(heir, _payCall(heir, 1), NOT_YOURS);
+        _yes(daily, _payCall(shop, 1));
+        _later(30 days - 1);
+        _yes(daily, _payCall(shop, 1));
+        _no(heir, inherit, TOO_SOON);
+        _later(1);
+        _yes(heir, inherit);
+        require(_ownerNow() == heir, "the heir has nothing");
+        require(keeper.accountOf(safe).guardians.length == 0 && keeper.accountOf(safe).threshold == 0, "the friends stayed");
+        _no(daily, _payCall(shop, 1), NOT_YOURS);
+        _no(shop, _recover(thief), NOT_ALLOWED); // the friends were the owner's
+        _yes(heir, _payCall(shop, 1));
+    }
+
+    // Catches: an owner who is alive and says so in any way, and loses the account all the same.
+    function test_any_act_of_the_owner_sends_the_heir_back_to_the_start() public {
+        bytes[] memory calls = _ownerCalls();
+        bytes memory inherit = abi.encodeCall(AccountKeeper.inherit, (safe));
+        for (uint256 i; i <= calls.length; ++i) {
+            _later(SILENCE);
+            _yes(heir, inherit);
+            _later(30 days);
+            _yes(owner, i == 0 ? _payCall(shop, 1) : calls[i - 1]);
+            _no(heir, inherit, TOO_SOON);
+            require(keeper.accountOf(safe).heirFrom == 0, "the notice still runs");
+        }
+    }
+
+    // Catches: an heir who takes it from an owner whom the friends are just bringing back.
+    function test_an_heir_waits_while_friends_bring_the_owner_back() public {
+        bytes memory inherit = abi.encodeCall(AccountKeeper.inherit, (safe));
+        _later(SILENCE);
+        _yes(heir, inherit);
+        _later(29 days);
+        _yes(shop, _recover(fresh));
+        _later(3 days);
+        _no(heir, inherit, NOT_ALLOWED);
+        _yes(fresh, abi.encodeCall(AccountKeeper.take, (safe)));
+        _no(heir, inherit, NOT_YOURS);
+        // Control: a recovery that nobody finishes doesn't keep the heir out, and leaves them the heir.
+        _slowly(fresh, abi.encodeCall(AccountKeeper.setHeir, (safe, heir, SILENCE)));
+        _no(heir, inherit, TOO_SOON);
+        _later(SILENCE);
+        _yes(heir, inherit);
+        _later(29 days);
+        _yes(shop, _recover(thief));
+        _later(17 days + 1);
+        _yes(heir, inherit);
+    }
+
+    // Catches: a silence so short that a holiday loses the account, and a daily key that is the heir as well.
+    function test_a_short_silence_and_a_daily_heir_are_refused() public {
+        bytes memory hasty = abi.encodeCall(AccountKeeper.setHeir, (safe, heir, 90 days - 1));
+        bytes memory both = abi.encodeCall(AccountKeeper.setHeir, (safe, daily, 90 days));
+        bytes memory fine = abi.encodeCall(AccountKeeper.setHeir, (safe, heir, 90 days));
+        _yes(owner, hasty);
+        _yes(owner, both);
+        _yes(owner, fine);
+        _later(1 days);
+        _no(owner, hasty, NOT_ALLOWED);
+        _no(owner, both, NOT_ALLOWED);
+        _yes(owner, fine);
+        _no(owner, abi.encodeCall(AccountKeeper.setDaily, (safe, heir)), NOT_ALLOWED);
+        _no(owner, abi.encodeCall(AccountKeeper.setDaily, (safe, friends[0])), NOT_ALLOWED);
+    }
+
+    // ── Us, and everybody else ──────────────────────────────────────────────
+
+    // Catches: any call by which whoever put the contract there, or a stranger, moves money or changes who owns the account.
+    function testFuzz_a_stranger_changes_nothing(address who, uint8 which, address a, uint256 n) public {
+        kvm.assume(who != owner && who != daily && who != heir && who != address(0));
+        if (which % 2 == 0) who = address(this); // it put the contract there
+        bytes32 before = keccak256(abi.encode(keeper.accountOf(safe), usd.balanceOf(safe), safe.balance));
+        bytes[] memory calls = _ownerCalls();
+        _no(who, calls[which % calls.length], NOT_YOURS);
+        _no(who, abi.encodeCall(AccountKeeper.pay, (safe, address(usd), a, n)), NOT_YOURS);
+        _no(who, abi.encodeCall(AccountKeeper.take, (safe)), NOT_YOURS);
+        _no(who, abi.encodeCall(AccountKeeper.inherit, (safe)), NOT_YOURS);
+        // Nor is there anybody whose account is one that was never made.
+        address nobodys = address(uint160(n));
+        if (nobodys != safe) {
+            _no(who, abi.encodeCall(AccountKeeper.alive, (nobodys)), NOT_YOURS);
+            _no(who, abi.encodeCall(AccountKeeper.pay, (nobodys, address(usd), a, 0)), NOT_YOURS);
+            _no(who, abi.encodeCall(AccountKeeper.recover, (nobodys, who, block.timestamp, new address[](0), new bytes[](0))), NOT_ALLOWED);
+        }
+        require(before == keccak256(abi.encode(keeper.accountOf(safe), usd.balanceOf(safe), safe.balance)), "something changed");
+    }
+
+    // Catches: one person's keys reaching another person's account.
+    function test_accounts_are_apart() public {
+        address other = _make(keeper, thief);
+        _no(thief, _payCall(thief, 1), NOT_YOURS);
+        _no(owner, abi.encodeCall(AccountKeeper.pay, (other, address(usd), owner, 1)), NOT_YOURS);
+        _no(thief, _payLater(thief, 1), NOT_YOURS);
+        require(other != safe && keeper.heldBy(thief)[0] == other && keeper.heldBy(owner)[0] == safe, "mixed up");
+    }
+
+    // Catches: waits with which a thief is faster than the friends, or a chain where Safe isn't there.
+    function test_waits_that_protect_nobody_are_refused() public {
+        address f = address(keeper.factory());
+        (address s, address h) = (keeper.singleton(), keeper.fallbackHandler());
+        uint256[4][4] memory bad = [
+            [uint256(0), 3 days, 90 days, 30 days],
+            [uint256(3 days), 3 days, 90 days, 30 days],
+            [uint256(1 days), 3 days, 90 days, 3 days],
+            [uint256(1 days), 3 days, 29 days, 30 days]
+        ];
+        for (uint256 i; i < 4; ++i) {
+            try new AccountKeeper(f, s, h, bad[i][0], bad[i][1], bad[i][2], bad[i][3]) {
+                revert("taken");
+            } catch {}
+        }
+        try new AccountKeeper(f, address(0xdead), h, 1 days, 3 days, 90 days, 30 days) {
+            revert("taken");
+        } catch {}
+        new AccountKeeper(f, s, h, 1 days, 3 days, 90 days, 30 days);
+    }
+
+    // ── Tokens, and leaving ─────────────────────────────────────────────────
+
+    // Catches: "paid" for a token that said no or isn't there, a token that says nothing being refused, and a token that calls back.
+    function test_what_a_token_answers_counts() public {
+        OddToken odd = new OddToken();
+        bytes memory pay = abi.encodeCall(AccountKeeper.pay, (safe, address(odd), shop, 5));
+        _slowly(owner, abi.encodeCall(AccountKeeper.setLimit, (safe, address(odd), AccountKeeper.Limit(10, 10))));
+        _slowly(owner, abi.encodeCall(AccountKeeper.setLimit, (safe, address(0xdead), AccountKeeper.Limit(10, 10))));
+        odd.set(abi.encode(false), address(0), "");
+        _no(daily, pay, NOT_PAID);
+        odd.set(abi.encode(uint256(2)), address(0), "");
+        _no(daily, pay, NOT_PAID);
+        _no(daily, abi.encodeCall(AccountKeeper.pay, (safe, address(0xdead), shop, 5)), NOT_PAID);
+        require(keeper.leftToday(safe, address(odd), shop) == 10, "a payment that failed was counted");
+        odd.set("", address(keeper), _payCall(thief, 1));
+        _yes(daily, pay);
+        require(!odd.cameBack() && usd.balanceOf(thief) == 0, "the token paid itself");
+        _no(daily, abi.encodeCall(AccountKeeper.pay, (safe, address(usd), address(keeper), 5)), NOT_ALLOWED);
+        _no(daily, abi.encodeCall(AccountKeeper.pay, (safe, address(usd), safe, 5)), NOT_ALLOWED);
+    }
+
+    // Catches: a person who can't leave with everything at the same address, a keeper that keeps a hold on it, or leaving without the wait.
+    function test_leaving_hands_over_the_safe_whole() public {
+        bytes memory leave = abi.encodeCall(AccountKeeper.leave, (safe, fresh));
+        _yes(owner, leave);
+        _no(owner, leave, TOO_SOON);
+        _later(1 days);
+        _yes(owner, leave);
+        (address[] memory modules, ) = ISafeReads(safe).getModulesPaginated(address(1), 5);
+        address[] memory owners = ISafeReads(safe).getOwners();
+        require(modules.length == 0 && owners.length == 1 && owners[0] == fresh, "still held");
+        _no(owner, _payCall(shop, 1), NOT_YOURS);
+        kvm.prank(fresh);
+        (bool ok, ) = safe.call(
+            abi.encodeWithSignature(
+                "execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)",
+                address(usd), 0, abi.encodeCall(MockERC20.transfer, (shop, 1_000_000)), 0, 0, 0, 0, address(0), address(0),
+                abi.encodePacked(uint256(uint160(fresh)), uint256(0), uint8(1))
+            )
+        );
+        require(ok && usd.balanceOf(shop) == 1_000_000, "not all of it is theirs");
+    }
+
+    // Catches: a typing mistake in one's own new key losing the account.
+    function test_an_owner_moves_to_another_key_of_their_own() public {
+        _slowly(owner, abi.encodeCall(AccountKeeper.setOwner, (safe, thief)));
+        require(_ownerNow() == owner, "nobody accepted");
+        _yes(owner, abi.encodeCall(AccountKeeper.stop, (safe)));
+        _no(thief, abi.encodeCall(AccountKeeper.take, (safe)), NOT_YOURS);
+        _slowly(owner, abi.encodeCall(AccountKeeper.setOwner, (safe, fresh)));
+        _yes(fresh, abi.encodeCall(AccountKeeper.take, (safe)));
+        require(_ownerNow() == fresh, "not moved");
+    }
+
+    function _limit(uint128 perDay, uint128 perPayee) private view returns (bytes memory) {
+        return abi.encodeCall(AccountKeeper.setLimit, (safe, address(usd), AccountKeeper.Limit(perDay, perPayee)));
+    }
+
+    /// One call of every kind that belongs to the owner. The ones that wait are only asked for.
+    function _ownerCalls() private view returns (bytes[] memory calls) {
+        calls = new bytes[](11);
+        calls[0] = _payLater(thief, 7);
+        calls[1] = _limit(9_999, 9_999);
+        calls[2] = abi.encodeCall(AccountKeeper.setCap, (safe, address(usd), thief, 9_999));
+        calls[3] = abi.encodeCall(AccountKeeper.setGuardians, (safe, new address[](0), 0));
+        calls[4] = abi.encodeCall(AccountKeeper.setHeir, (safe, address(0), 0));
+        calls[5] = abi.encodeCall(AccountKeeper.setOwner, (safe, thief));
+        calls[6] = abi.encodeCall(AccountKeeper.leave, (safe, thief));
+        calls[7] = abi.encodeCall(AccountKeeper.setDaily, (safe, address(0xDA11)));
+        calls[8] = abi.encodeCall(AccountKeeper.alive, (safe));
+        calls[9] = _limit(1, 1);
+        calls[10] = abi.encodeCall(AccountKeeper.stop, (safe));
+    }
+}

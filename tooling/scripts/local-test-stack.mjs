@@ -95,6 +95,7 @@ import {
   writeStackRecords,
   LOCAL_TEST_DEVICE_KEY,
 } from './local-test-facts.mjs';
+import { edgePrincipalPublicKeyFromPrivate, edgeTrust } from './edge-public-key.mjs';
 import { agentStart, cloudSession, memoryShort, onGithub, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
 import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
@@ -122,6 +123,7 @@ import {
   walletProviderNodes,
 } from './local-test-venue.mjs';
 import { builtFileOf, makeOneFiles, oneFileKey, oneFileOf } from './one-file.mjs';
+import { walletNodesWith } from '../beta/beta-rooms-list.mjs';
 import { shortWayIn } from './short-way-in.mjs';
 import { serveTestWalletProvider, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
@@ -361,12 +363,6 @@ const SECRET_NAMES = [
 ];
 
 export const LOCAL_TEST_SECRET_SLOTS = [...SECRET_NAMES, 'adminSession', 'edgePrincipalPrivateKey'];
-
-function edgePrincipalPublicKeyFromPrivate(privateKey) {
-  const priv = crypto.createPrivateKey({ key: Buffer.from(privateKey, 'base64url'), format: 'der', type: 'pkcs8' });
-  if (priv.asymmetricKeyType !== 'ed25519') throw new Error('EDGE_PRINCIPAL_PRIVATE_KEY must be an Ed25519 key');
-  return crypto.createPublicKey(priv).export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
-}
 
 function isValidEd25519PrivateKey(value) {
   if (typeof value !== 'string' || value.length < 40) return false;
@@ -1977,9 +1973,7 @@ function commonEnv(secrets, name, port) {
     DATABASE_POOL_MAX: pgDurable() || TWO_CONN_SERVICES.has(name) ? '2' : '1',
     NATS_URL: `nats://${HOST}:${PORTS.nats}`,
     NATS_STREAM_PREFIX: STREAM_PREFIX,
-    EDGE_PRINCIPAL_PUBLIC_KEY: edgePrincipalPublicKeyFromPrivate(secrets.edgePrincipalPrivateKey),
-    EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
-    EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
+    ...edgeTrust(secrets.edgePrincipalPrivateKey),
     INTERNAL_SERVICE_SECRET: secrets.internal,
     ...s2sEnv(secrets, name),
     INTERNAL_SERVICE_BODY_BIND: 'accept-both',
@@ -2155,6 +2149,7 @@ function testChain() {
     p2pEscrow: record.p2pEscrow ?? null,
     p2pEscrowJudge: record.p2pEscrowJudge ?? null,
     pqFactory: record.pqFactory ?? null,
+    accountKeeper: record.accountKeeper ?? null,
     accountFactory: record.accountFactory ?? null,
     accountImplementation: record.accountImplementation ?? null,
     wrappedNative: record.wrappedNative ?? null,
@@ -2904,7 +2899,7 @@ function testWalletProviderEnv(env = process.env) {
     ...baseEnv(),
     APP_ENV: 'dev',
     ...(origin ? { LOCAL_STACK_PUBLIC_ORIGIN: origin } : {}),
-    TEST_WALLET_PROVIDER_RPC_URLS: walletProviderNodes(userVenueKind(env.LOCAL_STACK_USER_VENUE) ?? '', env),
+    TEST_WALLET_PROVIDER_RPC_URLS: walletNodesWith(walletProviderNodes(userVenueKind(env.LOCAL_STACK_USER_VENUE) ?? '', env)),
     ...(shortWayIn(origin, env) ? { TEST_WALLET_PROVIDER_NO_PASSKEY: 'on' } : {}),
   };
 }

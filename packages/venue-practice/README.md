@@ -52,6 +52,16 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
   - The turn is the key: which account stands there, and since when. A second press, another tab or a call sent again finds another turn and does nothing.
   - Nothing is left behind: with an open position, a waiting order, money on its way or an unpaid hour of funding, the account stays where it is.
   - What was signed for the account before never reaches the next one.
+  - **A deposit names the account it was confirmed for** (`withDepositAccount` in `@intafaced/venue-contracts`): 32 bytes behind the transfer, signed
+    with it. It is credited to that one wherever it is by then, once, also after a stop in between. One that is set aside gets it as it lies there,
+    and can be brought back from then on even if nobody had used it. A number that isn't the payer's own is credited nowhere, and their list says so.
+    Only the wallet we made is asked for it, and only here (`namesAccount` in the route).
+  - A payment that names none belongs to the account that stood there when it was sent. So right before another account takes a place, the chain is read
+    up to that moment: what is in a block is credited first, what is sent holds the change back, and a chain that can't be read refuses it.
+- **Accounts beside the main one** (`create_sub_account`, `sub_account_transfer`), so that a strategy trades on dollars of its own. One begins with nothing.
+  What moves between the two is one write of both accounts (`changeBoth`), an `own_move:` entry on each and a profit on neither.
+  - Orders, positions, limits and trading keys of the two never mix, and only the owner's wallet moves dollars. They leave for a wallet from the main account alone.
+  - Each belongs to the account it was opened from. A fresh start or a copy waits until nothing is open beside it, and whoever goes back finds them there.
 - **More dollars while it goes on.** An account that runs can be given whole dollars on top, with positions and orders left as they are.
   They are a `grant:n` entry: money that came in, never profit, so no result, fee or daily loss changes with them. How many it had is part of the key, so
   two windows that saw the same account give it once.

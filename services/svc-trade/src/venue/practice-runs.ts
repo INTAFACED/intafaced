@@ -11,6 +11,7 @@ import {
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
+  type AccountsTogether,
   type AsOf,
   type PracticeRun,
   type UserVenueAccount,
@@ -33,6 +34,8 @@ export interface PracticeRunsDeps {
    * not the account behind it, so it would go on with the dollars of the next one.
    */
   readonly working: (whose: RunOwner) => Promise<number>;
+  /** How many strategies of theirs still trade or close something. That is said before an open position is: they hold it, not the desk. */
+  readonly strategies?: ((whose: RunOwner) => Promise<number>) | undefined;
   /** Another account stands there now. */
   readonly turned: (whose: RunOwner) => Promise<void>;
 }
@@ -62,7 +65,12 @@ const refusalOf: RefusalOf = (err) => {
 };
 
 type View = z.input<typeof practiceRunsViewSchema>;
-const runOf = ({ run, startedAt, start, added, worth, made, coins, open }: PracticeRun): View['now'] => ({
+const togetherOf = ({ worth, made, open }: AccountsTogether) => ({
+  worth: worth === null ? null : formatAmount(worth),
+  made: made === null ? null : formatAmount(made),
+  open,
+});
+const runOf = ({ run, startedAt, start, added, worth, made, coins, open, strategies }: PracticeRun): View['now'] => ({
   run,
   startedAt: startedAt.toISOString(),
   start: start === null ? null : formatAmount(start),
@@ -71,6 +79,7 @@ const runOf = ({ run, startedAt, start, added, worth, made, coins, open }: Pract
   made: made === null ? null : formatAmount(made),
   coins: coins.map(({ coin, size }) => ({ coin, size: formatAmount(size) })),
   open,
+  strategies: strategies && { accounts: strategies.accounts, ...togetherOf(strategies), whole: togetherOf(strategies.whole) },
 });
 const viewOf = ({ stands, turn, now, kept, least, most, add, holds, refused }: UserVenuePracticeRuns): View => ({
   stands,
@@ -110,13 +119,18 @@ export function practiceRunsRouter(
     if (!venue.venue.practice || !venue.practiceRuns) return unavailable();
     const account = await door.account(owner);
     const whose: RunOwner = { userId, venueId: account.venueId, owner: account.owner.toLowerCase() };
-    const [{ value }, working] = await Promise.all([venue.practiceRuns(account), deps.working(whose)]);
+    const [{ value }, working, strategies] = await Promise.all([
+      venue.practiceRuns(account),
+      deps.working(whose),
+      deps.strategies?.(whose) ?? 0,
+    ]);
+    const view = viewOf(value);
     return {
       venue,
       account,
       whose,
       deps,
-      value: withHolds(viewOf(value), working > 0),
+      value: strategies > 0 ? { ...view, holds: 'still_working' as const } : withHolds(view, working > 0),
     };
   };
   const turn = async (userId: string, { owner, turn: over }: { owner: string; turn: string }, change: Change): Promise<View> => {

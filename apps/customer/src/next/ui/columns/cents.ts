@@ -60,6 +60,24 @@ export function withRest(lines: readonly Dec[], whole: Dec, exact: Dec): { lines
     rest = sub(whole, add('0', ...each));
   return { lines: each, rest: isZero(rest) ? null : rest };
 }
+/** Keep the cents of a single trade where a group of trades can take the rounding in the same direction. */
+export function groupedCents(groups: readonly { sum: Dec; all: readonly unknown[] }[], whole: Dec, exact: Dec) {
+  const sums = groups.map((g) => g.sum);
+  const rounded = sums.map((x) => round(x, 2, 'half-up'));
+  const left = sub(whole, add('0', ...rounded));
+  if (isZero(left) || cmp(add('0', ...sums), exact) !== 0) return withRest(sums, whole, exact);
+  const eligible = groups.flatMap((g, i) => (g.all.length > 1 && cmp(g.sum, rounded[i]!) === cmp(left, '0') ? [i] : []));
+  const target = add(left, ...eligible.map((i) => rounded[i]!));
+  const shared = centsTo(
+    eligible.map((i) => sums[i]!),
+    target,
+  );
+  if (cmp(add('0', ...shared), target) !== 0) return withRest(sums, whole, exact);
+  eligible.forEach((i, n) => {
+    rounded[i] = shared[n]!;
+  });
+  return { lines: rounded, rest: null };
+}
 type Booked = { readonly closed: Dec; readonly sold?: Dec; readonly funding: Dec; readonly fees: Dec; readonly cents: Dec };
 const totalOf = (all: readonly Dec[]): Dec => add('0', ...all);
 /** What some days made, and from what: always from the days themselves, so that the headline is their sum to the cent. */

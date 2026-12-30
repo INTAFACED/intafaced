@@ -90,7 +90,7 @@ export interface DailyLossDeps {
   readonly door: UserVenueDoor;
   readonly store: DailyLossLimitStore;
   readonly now: () => Date;
-  readonly days?: DayCounter;
+  readonly days?: DayCounter | undefined;
 }
 
 /** The day a limit that stops new trades was reached is over for new trades, also when the loss gets smaller again. */
@@ -232,9 +232,14 @@ export class VenueDailyLossLimits {
 
 export class DailyLossGuard {
   private readonly days: DayCounter;
+  private readonly whose: string;
+  private readonly have: string;
 
-  constructor(private readonly deps: { readonly store: DailyLossLimitStore; readonly now: () => Date; readonly days?: DayCounter }) {
+  constructor(
+    private readonly deps: { readonly store: DailyLossLimitStore; readonly now: () => Date; readonly days?: DayCounter | undefined },
+  ) {
     this.days = deps.days ?? new DayCounter();
+    [this.whose, this.have] = deps.days ? ['your accounts together', 'have'] : ['this account', 'has'];
   }
 
   read(key: DailyLossKey): Promise<DailyLossRecord | null> {
@@ -272,18 +277,18 @@ export class DailyLossGuard {
     const reached = reachedOn(rec, since);
     if (reached)
       throw new UserVenueDoorError(
-        `today's loss on this account (UTC) was seen at ${reached.toISOString()} reaching your daily loss limit of ${limit} ${rec.asset}, ${waits}`,
+        `today's loss on ${this.whose} (UTC) was seen at ${reached.toISOString()} reaching your daily loss limit of ${limit} ${rec.asset}, ${waits}`,
         'trade.daily_loss_limit_reached',
         422,
       );
     let loss: Amount | null = null;
-    let why = `today's loss on this account could not be read from ${venue.venue.displayName} just now`;
+    let why = `today's loss on ${this.whose} could not be read from ${venue.venue.displayName} just now`;
     let status = 503;
     try {
       ({ loss } = await this.days.count(venue, account, { asset: rec.asset, since }));
     } catch (error) {
       if (error instanceof DayUnreadError && error.why === 'uncountable') {
-        why = `today's loss on this account can't be counted in ${rec.asset}: ${error.message}`;
+        why = `today's loss on ${this.whose} can't be counted in ${rec.asset}: ${error.message}`;
         status = 422;
       }
     }
@@ -303,7 +308,7 @@ export class DailyLossGuard {
     if (active.mode === 'blocking') {
       await this.deps.store.noteReached(key, now, since);
       throw new UserVenueDoorError(
-        `this account has lost ${lost} ${rec.asset} today (UTC), reaching your daily loss limit of ${limit} ${rec.asset}, ${waits}`,
+        `${this.whose} ${this.have} lost ${lost} ${rec.asset} today (UTC), reaching your daily loss limit of ${limit} ${rec.asset}, ${waits}`,
         'trade.daily_loss_limit_reached',
         422,
       );
@@ -321,7 +326,7 @@ export class DailyLossGuard {
     return [
       {
         code: 'trade.daily_loss_limit_reached',
-        message: `this account has lost ${lost} ${rec.asset} today (UTC), reaching your daily loss limit of ${limit} ${rec.asset}`,
+        message: `${this.whose} ${this.have} lost ${lost} ${rec.asset} today (UTC), reaching your daily loss limit of ${limit} ${rec.asset}`,
         asset: rec.asset,
         limit,
         loss: lost,

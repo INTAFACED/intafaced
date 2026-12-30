@@ -13,7 +13,7 @@ import type {
   BorrowedBook,
   UserVenueAccountCopy,
 } from './account-copy.js';
-import type { PracticeRunAdd, PracticeRunBack, PracticeRunStart, UserVenuePracticeRuns } from './practice-runs.js';
+import type { PracticeRunAdd, PracticeRunBack, PracticeRunStart, UserVenuePracticeRuns, WithStrategies } from './practice-runs.js';
 import type {
   ReplayAddressResult,
   ReplayFrom,
@@ -614,6 +614,8 @@ export interface UserVenueFill {
   readonly realisedPnl: Amount | null;
   /** Gross result the venue actually booked, before fees, when it differs from the result at its displayed entry price. */
   readonly settledPnl?: Amount;
+  /** Separate collateral settlement on this fill. Add to the booked gross result before fees. Positive covers a loss, negative forfeits margin. */
+  readonly settlementAdjustment?: Amount;
   readonly filledAt: Date;
   readonly positionBefore?: Amount;
   /** The venue itself closed this account's position with it, and says so on the fill. It lists only its newest orders, so theirs may be gone. */
@@ -740,6 +742,8 @@ export interface UserVenueAccountSummary {
   readonly hasPlacedOrder?: boolean;
   readonly asset: string;
   readonly equity: Amount;
+  /** Practice only, on a main account: the person's money that stands with their strategies. It is not in `equity`. Not there: none does. */
+  readonly strategies?: WithStrategies;
   /**
    * What the whole account is worth, given only where the venue's own record of its futures holds a part of it. `equity` says the same
    * wherever it is known. Not known where the venue names no such figure: then `equity` is that part.
@@ -1066,6 +1070,8 @@ export interface UserVenueDepositRoute {
   readonly warning?: string | null;
   readonly credits?: 'sender' | 'account';
   readonly arrivalSeconds?: number | null;
+  /** The payment says which of the wallet's accounts it is for (`withDepositAccount`). Only practice on its TEST chain reads that. */
+  readonly namesAccount?: true;
 }
 
 export interface UserVenueAssetRoute {
@@ -1825,7 +1831,11 @@ export interface UserVenue {
     past?: boolean,
     opts?: { readonly fresh?: boolean },
   ): Promise<AsOf<readonly UserVenueFill[]>>;
-  positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>>;
+  /** On fresh practice reads, the revision changes with any booking, even a round trip between two flat reads. */
+  positions(
+    account: UserVenueAccount,
+    opts?: { readonly fresh?: boolean },
+  ): Promise<AsOf<readonly UserVenuePosition[]> & { readonly practiceRevision?: number }>;
   withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>>;
   /** `account` also reads the routes open to that account now (`fast`). */
   withdrawalTerms?(asset: string, account?: UserVenueAccount): Promise<AsOf<UserVenueWithdrawalTerms>>;

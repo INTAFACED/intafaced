@@ -66,7 +66,7 @@ const HEARD = [
 /** Below this a day isn't far from a usual one. */
 const FAR = 1.5;
 
-function choose(plug: Plug, n: number, mine: ReadonlySet<string>, begins: boolean): readonly Tile[] {
+export function choose(plug: Plug, n: number, mine: ReadonlySet<string>, begins: boolean): readonly Tile[] {
   const board = known(plug.daily?.board?.read())?.rows ?? {},
     paths = known(plug.daily?.paths?.('1D').read()),
     asset = (id: string) => known(plug.daily?.asset(id).read()) ?? null,
@@ -75,15 +75,20 @@ function choose(plug: Plug, n: number, mine: ReadonlySet<string>, begins: boolea
       const a = asset(id);
       if (a && out.size < most && !mine.has(a.id) && !mine.has(a.symbol) && !out.has(a.id)) out.set(a.id, { id: a.id, why });
     };
+  const own = Math.max(2, n - 3);
+  const followed = () => {
+    for (const m of known(plug.watchlist.read()) ?? []) put(idOf(plug, m), { is: 'follows' }, own);
+  };
   if (begins) {
+    // Skipping the welcome or closing the last position must not replace the person's choices with examples.
+    followed();
     for (const id of HEARD) if (board[asset(id)?.id ?? id]?.week) put(id, { is: 'ten' }, n);
   } else {
     // First what is theirs. A little room always stays for what they don't look for themselves.
-    const own = Math.max(2, n - 3),
-      far = (m: MarketId, at: Dec): number => {
-        const q = known(plug.quote(m).read());
-        return q ? Math.abs(Number(at) / toPixel(q.mark) - 1) : 9;
-      };
+    const far = (m: MarketId, at: Dec): number => {
+      const q = known(plug.quote(m).read());
+      return q ? Math.abs(Number(at) / toPixel(q.mark) - 1) : 9;
+    };
     const waits = [
       ...(known(plug.daily?.alerts.read())?.list ?? [])
         .filter((x) => hasPlace(x) && !x.on)
@@ -94,7 +99,7 @@ function choose(plug: Plug, n: number, mine: ReadonlySet<string>, begins: boolea
       }),
     ].sort((a, b) => far(a.market, a.at) - far(b.market, b.at));
     for (const w of waits) put(idOf(plug, w.market), w, own);
-    for (const m of known(plug.watchlist.read()) ?? []) put(idOf(plug, m), { is: 'follows' }, own);
+    followed();
     const moves = (known(plug.daily?.assets.read()) ?? [])
       .filter(
         (a) =>
@@ -178,7 +183,7 @@ function Chosen({ many: n, mine, begins }: Mine): JSX.Element {
         .sort()
         .join(),
     ),
-    wl = usePart(plug.watchlist, (x) => [...x].sort().join()),
+    wl = usePart(plug.watchlist, (x) => x.join()),
     ready = 'value' in b && 'value' in al && 'value' in wl,
     now = useNow(60_000),
     // Render market tiles as soon as assets/board are ready; alerts and watchlist overlay cleanly when they resolve.

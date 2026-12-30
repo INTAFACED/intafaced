@@ -9,6 +9,7 @@
  * or removes one alone: this file is the same in the app and in the design ground.
  */
 import type { CopyPart } from './plug/copy.ts';
+import type { LabPart } from './plug/lab.ts';
 import type { ReplayPart } from './plug/replay.ts';
 import type { Deal } from './plug/deal.ts';
 import type { Done, MarketsPart } from './plug/markets.ts';
@@ -283,7 +284,11 @@ export interface Position {
   unread?: readonly ('liquidation' | 'paid')[];
 }
 export interface Order {
+  /** A forced close identified by the venue alone, or also by a client order id. */
+  liquidation?: 'venue' | 'client';
   id: string;
+  /** The exchange's own order reference, where it differs from `id`. */
+  venueId?: string;
   market: MarketId;
   side: 'buy' | 'sell';
   kind: 'limit' | 'market' | 'stop' | 'target';
@@ -310,7 +315,9 @@ export interface Order {
 export interface Past {
   order: Order;
   ended: 'filled' | 'cancelled' | 'refused' | 'expired' | 'failed';
+  /** Original reason for the record, and its wording for the desk where known. */
   words: string;
+  why?: string;
   at: Time;
 }
 export interface Fill {
@@ -321,7 +328,10 @@ export interface Fill {
   price: Dec;
   /** In dollars, also where the exchange took it in the coin. Null: it has no price here. */
   fee: Dec | null;
-  /** What this fill realised, when it closed something. */
+  liquidation?: true;
+  /** Signed change to collateral on top of what the price made. */
+  settlementAdjustment?: Dec;
+  /** What this fill realised by price alone, when it closed something. */
   profit: Dec | null;
   /** The same after this fill's own fee: what a review of a part promised as `earns`. */
   brings?: Dec | null;
@@ -796,6 +806,8 @@ export interface Preview {
   effect?: 'opens' | 'adds' | 'shrinks' | 'closes' | 'turns';
   /** Protection the person loses with it. Say it before they confirm. */
   removes?: readonly ('stop' | 'target')[];
+  /** An exit waiting for entry when cancellation was reviewed needs a new decision once it covers a trade. */
+  waitingExits?: readonly string[];
   /**
    * For `move orders`: each order that moves, from its price to the new one, in the order in which they are sent. What stays where it is,
    * and why, stands in `problems`. `ifStop` is what is lost or made at the stops once all of them fill, and `ifStopNow` is the same where
@@ -1384,10 +1396,12 @@ export interface Plug {
   money?: Money;
   /** A public account of the real exchange as their play money: `plug/copy.ts`. Absent where nothing can be copied. */
   copy?: CopyPart;
+  /** Fresh dollars where the money isn't real, and the accounts from before: `plug/runs.ts`. Absent everywhere else. */
+  runs?: import('./plug/runs.ts').RunsPart;
+  /** Our rooms beside the app that run right now: `plug/next-door.ts`. */
+  nextDoor?: Live<readonly import('./plug/next-door.ts').NextDoor[]>;
   /** The journal, a person's own rules, agents, help and status: `plug/rest.ts`. Help is there; each other part is absent where it can't be done. */
   rest?: Pick<Rest, 'find' | 'told' | 'asks'> & Partial<Rest>;
-  /** Practice only: forget everything this person did and begin again. */
-  again?(): Promise<void>;
 
   /** "A trade may cost me 100. Three of those, and my day is over." Kept by the engine, whatever a screen does: `plug/promise.ts`. */
   promise?: import('./plug/promise.ts').PromiseHalf;
@@ -1402,8 +1416,14 @@ export interface Plug {
   walkAway?: Live<import('./plug/waits.ts').Leaving>;
   /** A trade that somebody shared, and a link to one of the own ones: `plug/shared.ts`. */
   shared?: import('./plug/shared.ts').Shared;
+  /** Orders that leave the money in the person's own wallet until it trades: `plug/from-wallet.ts`. */
+  fromWallet?: import('./plug/from-wallet.ts').FromWallet;
+  /** Money between people, by their handles: `plug/pay.ts`. */
+  pay?: import('./plug/pay.ts').Pay;
   /** Isolated ten-minute twin-future replay: `plug/replay.ts`. Absent where the exchange does not offer it. */
   replay?: ReplayPart;
+  /** An idea in somebody's own words, tested on the past: `plug/lab.ts`. */
+  lab?: LabPart;
   /** Historical clock for an isolated desk. Quote delivery can be recent while the price is historical. */
   replayAt?: Time;
   /** Until when the minutes after `replayAt` are hidden from whoever looks. With it a chart shows all of that time and keeps the room of what is still to come. */

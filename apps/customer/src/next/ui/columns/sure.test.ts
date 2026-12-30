@@ -140,7 +140,14 @@ it('Home omits just the repair its main sentence already names', () => {
   ]);
   // A remembered row still has an amount and a price, but cannot certify today's stop.
   const old: Live<readonly Position[]> = { ...is([part]), read: () => ({ is: 'old', value: [part], at: 0 }) };
-  expect(needs({ ...plug, positions: old }).find((x) => x.market === 'BTC-PERP')?.page.k).toBe('exit');
+  const remembered = needs({ ...plug, positions: old }).find((x) => x.market === 'BTC-PERP');
+  expect(remembered).toMatchObject({
+    words: 'BTC: current risk can’t be confirmed',
+    cost: null,
+    act: 'Look at it',
+    page: { k: 'coin' },
+  });
+  expect(remembered!.page).not.toHaveProperty('draft');
   const warning = risk(part.market);
   for (const guardsRead of ['known', 'unknown', 'old'] as const) {
     const positions = [{ ...part, guardsRead }];

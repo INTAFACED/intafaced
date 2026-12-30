@@ -1,11 +1,15 @@
 /** The browser's own Back and Forward walk through the rooms and the sheets, and never out of the app while something stands open. */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Visit } from '../../base/house.ts';
-import { pageAt, type Page } from '../columns/trail.ts';
+import { pageAt, type Compared, type Page } from '../columns/trail.ts';
 import { dealOfPage, pressedIn } from '../columns/landed.ts';
 import type { Room } from './palette.tsx';
 import { useOn } from '../columns/kept.ts';
 
+/** A new one each time, so that the same words can come back twice. */
+export interface Again {
+  words: string | null;
+}
 export interface Stand {
   room: Room;
   trail: readonly Page[];
@@ -13,6 +17,19 @@ export interface Stand {
 const REVIEW: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell']);
 /** A review, an answer or a slip is never opened again by a reload or a link: what was looked at then is no longer so. A trade that came as a link opens itself. */
 const ONCE: ReadonlySet<string> = new Set([...REVIEW, 'done', 'sold', 'told', 'lost', 'taken']);
+/** What says how something ended. */
+const ENDED: ReadonlySet<string> = new Set(['done', 'sold', 'told', 'lost']);
+/** The comparison the coin at the start of this way was chosen from. None once something was sent on the way: that is over. */
+export function comparedIn(trail: readonly Page[]): Compared | null {
+  const first = trail[0];
+  return first?.k === 'coin' && first.asked && !trail.some((p) => ENDED.has(p.k)) ? first.asked : null;
+}
+/** A coin chosen from a comparison lies over what was open, and that comes back with it. A review doesn't: what was looked at then is no longer so. */
+export function overWhat(page: Page, trail: readonly Page[]): Page {
+  if (page.k !== 'coin' || !page.asked) return page;
+  const cut = trail.findIndex((p) => ONCE.has(p.k));
+  return { ...page, asked: { ...page.asked, before: cut < 0 ? trail : trail.slice(0, cut) } };
+}
 const ROOMS: ReadonlySet<string> = new Set(['markets', 'money', 'activity', 'account', 'replay']);
 /** Where a stand is, for the address: the trade or the coin that lies open, or else the room. */
 export function visitOf(s: Stand): Visit {
@@ -36,6 +53,12 @@ export function standAt(at: Visit | undefined): Stand {
   const page = pageAt(at);
   return { room: at && ROOMS.has(at.room) ? (at.room as Room) : 'home', trail: page && (page.k !== 'account' || page.act) ? [page] : [] };
 }
+interface Steps {
+  /** They went back to what lay open before a comparison, which can be as long as what they left. */
+  closing: boolean;
+  /** The browser's own last step was one back. */
+  back: boolean;
+}
 /** `href`: the address of a stand, where the house has addresses. `under`: the door lies over this page, and the address is its own. */
 export function useWayBack(
   now: Stand,
@@ -43,6 +66,7 @@ export function useWayBack(
   href?: (s: Stand) => string,
   under = false,
   hold?: { readonly current: boolean },
+  steps?: { readonly current: Steps },
 ): void {
   const url = useRef(href);
   url.current = href;
@@ -52,6 +76,8 @@ export function useWayBack(
     key = JSON.stringify(now);
   useOn([key, under], () => {
     if (hold?.current) return;
+    const closed = steps?.current.closing ?? false;
+    if (steps) steps.current.closing = false;
     const w = way.current,
       through = w.under && !under;
     w.under = under;
@@ -75,7 +101,7 @@ export function useWayBack(
     const cur = w.all[w.at]!;
     if (cur.key === key) return;
     // Something was closed: the way goes back to where it was opened, instead of growing.
-    if (cur.s.room === now.room && now.trail.length < cur.s.trail.length)
+    if (cur.s.room === now.room && (closed || now.trail.length < cur.s.trail.length))
       for (let i = w.at - 1; i >= 0 && w.all[i]!.s.room === now.room; i--)
         if (w.all[i]!.key === key) {
           w.mute++;
@@ -100,6 +126,9 @@ export function useWayBack(
     w.at++;
     history.pushState({ glass: w.at, s: now }, '', url.current?.(now));
   });
+  const stepped = useEffectEvent((back: boolean): void => {
+    if (steps) steps.current.back = back;
+  });
   useEffect(() => {
     const w = way.current;
     const f = (e: PopStateEvent): void => {
@@ -109,6 +138,7 @@ export function useWayBack(
         return;
       }
       if (typeof x?.glass !== 'number') return;
+      stepped(x.glass < w.at);
       w.at = x.glass;
       if (w.all[w.at]) w.all[w.at] = { key: JSON.stringify(x.s), s: x.s };
       else {
@@ -141,10 +171,15 @@ export function useGlassStand(
   trail: readonly Page[];
   go: React.Dispatch<React.SetStateAction<Room>>;
   set: React.Dispatch<React.SetStateAction<readonly Page[]>>;
+  /** Goes back until so many pages are left. From a coin that was chosen in a comparison it leads to that one. */
+  back: (keep: number) => void;
+  /** The words the line stands open with again. Null: a step of the browser led elsewhere, and the line goes with what it lay over. */
+  again: Again | null;
 } {
   const [begun] = useState(() => standAt(at)),
     [trail, set] = useState<readonly Page[]>(begun.trail),
-    [room, go] = useState<Room>(begun.room);
+    [room, go] = useState<Room>(begun.room),
+    [again, say] = useState<Again | null>(null);
   const atRef = useRef(at);
   atRef.current = at;
   const standRef = useRef({ room, trail });
@@ -153,6 +188,17 @@ export function useGlassStand(
   const underAt = useRef<string | null>(under ? JSON.stringify(at) : null);
   const catchingUp = useRef(false);
   catchingUp.current = false;
+  const steps = useRef<Steps>({ closing: false, back: false });
+  const back = useCallback((keep: number): void => {
+    const { trail: now } = standRef.current,
+      first = now[0],
+      from = keep < 1 && first?.k === 'coin' ? first.asked : undefined;
+    if (!from) return set((t) => t.slice(0, keep));
+    const words = comparedIn(now)?.words;
+    steps.current.closing = true;
+    set(from.before);
+    if (words !== undefined) say({ words });
+  }, []);
   // Runs each time Home comes to be seen, also the first time of one that was built hidden: it may have been built for another room than the one they go to.
   useLayoutEffect(() => {
     const next = standAt(atRef.current);
@@ -185,12 +231,16 @@ export function useGlassStand(
   useWayBack(
     useMemo(() => ({ room, trail }), [room, trail]),
     (s) => {
+      const now = standRef.current,
+        from = steps.current.back && s.room === now.room ? comparedIn(now.trail) : null;
       go(s.room);
       set(s.trail);
+      say({ words: from && JSON.stringify(from.before) === JSON.stringify(s.trail) ? from.words : null });
     },
     href && ((s) => href(visitOf(s))),
     under,
     catchingUp,
+    steps,
   );
-  return { room, trail, go, set };
+  return { room, trail, go, set, back, again };
 }

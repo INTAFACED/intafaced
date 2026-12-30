@@ -343,11 +343,22 @@ export class World {
   create(firm: TestFirm, people: readonly LineInput[], idempotencyKey = randomBytes(8).toString('hex'), title = 'December') {
     return this.ok<Payout>('POST', '/v1/payouts', { key: firm.key, idempotencyKey, body: { title, list: { lines: people } } });
   }
+  /**
+   * While the newest blocks are read, the service says "try again in a moment". A firm does that, and so do we. Any other answer is the test's.
+   */
   request(firm: TestFirm, payout: Payout): Promise<Payout> {
-    return this.ok<Payout>('POST', `/v1/payouts/${payout.id}/request`, {
-      key: firm.key,
-      body: { version: payout.version, acceptWarnings: payout.warnings },
-    });
+    const path = `/v1/payouts/${payout.id}/request`;
+    const body = { version: payout.version, acceptWarnings: payout.warnings };
+    return this.until(
+      'the newest blocks to be read',
+      async () => {
+        const reply = await this.call<Payout>('POST', path, { key: firm.key, body });
+        if (reply.status === 200) return reply.body;
+        if (reply.status === 503 && reply.body.error?.code === 'payout_desk.not_up_to_date') return null;
+        throw new Error(`POST ${path}: ${reply.status} ${JSON.stringify(reply.body)}`);
+      },
+      { mine: false },
+    );
   }
   /** A list that is stored and fixed, ready to be signed. */
   async asked(firm: TestFirm, people: readonly LineInput[]): Promise<Payout> {

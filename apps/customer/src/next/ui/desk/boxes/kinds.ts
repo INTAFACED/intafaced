@@ -32,3 +32,19 @@ export const KINDS = {
   strip: kind('Market bar', true, 300, 46, 900, 46),
 };
 export type Kind = keyof typeof KINDS;
+
+const LISTS: ReadonlySet<string> = new Set<Kind>(['watchlist', 'scanner', 'relative', 'exposure', 'orders']);
+/** A press on a name in it sends that market to its group. History and Funding always send theirs to the order, and Positions turns the whole desk. */
+export const sends = (kind: string): boolean => LISTS.has(kind);
+export const ofMarket = (kind: string): boolean => (KINDS as Record<string, { market: boolean } | undefined>)[kind]?.market === true;
+/**
+ * Which heads say their group. The boxes of one market do once the desk holds more than one. A list goes with the order unless it says otherwise,
+ * so it speaks up only when it sends elsewhere, or when another group on the desk leaves that open.
+ */
+export function marks(boxes: readonly { kind: string; link: number }[]): (box: { kind: string; link: number }) => boolean {
+  const shows = boxes.filter((b) => ofMarket(b.kind)),
+    lists = boxes.filter((b) => sends(b.kind)),
+    groups = [...shows, ...lists].some((b) => b.link > 1),
+    many = shows.some((b) => b.link !== shows[0]!.link || b.link === 0) || lists.some((b) => b.link > 1);
+  return (box) => (ofMarket(box.kind) ? many : sends(box.kind) && (groups || box.link !== 1));
+}

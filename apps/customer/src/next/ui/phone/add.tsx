@@ -7,6 +7,7 @@ import { NO_WAY_IN } from '../columns/money.tsx';
 import { Why, useNoMoves } from '../columns/state.tsx';
 import { outcomeOf } from '../columns/outcome.ts';
 import { known } from '../columns/trail.ts';
+import { BEGIN, useBegin } from '../you/begin-way.ts';
 
 /** Money that came or went without a move of its own, such as the first dollars of an account. Asked only when there is no move, so that no list says "none" beside a line that says "added". */
 export const came = (plug: Plug): readonly Event[] =>
@@ -30,12 +31,15 @@ export function AddMoney(): JSX.Element {
     own = (useKnown(plug.money?.ways) ?? []).find((w) => w.from === 'wallet' && w.to === 'trading'),
     moves = useKnown(plug.money?.moves) ?? [],
     none = useNoMoves(),
+    begin = useBegin(),
+    again = begin ? <Row id="begin" to={BEGIN} face={<Sign of="go" />} name={begin.name} more={begin.more} /> : null,
     [said, tell] = useState('');
   useKnown(plug.events);
   return (
     <>
       <Head face={<Sign of="in" />} name="Add money" sub={ways.length ? 'From outside, or from your own wallet' : 'From your own wallet'} />
       <div className="body">
+        {begin?.first ? again : null}
         {ways.length ? null : <Why what="The ways to add money" of={[plug.money?.ways]} none={NO_WAY_IN} />}
         {ways.map((w) => (
           <div key={w.id}>
@@ -61,6 +65,7 @@ export function AddMoney(): JSX.Element {
             {w.takes ? <Fact name="Takes about">{w.takes} seconds</Fact> : null}
           </div>
         ))}
+        {begin?.first ? null : again}
         <Part name="You have it already" />
         <Row
           id="wallet"

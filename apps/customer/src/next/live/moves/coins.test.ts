@@ -197,6 +197,19 @@ describe('nothing goes out twice', () => {
   });
 
   // Catches: a coin sold from the copy that another tab put in the place of the account it was reviewed on.
+  it('uses the practice account already read for the review, never just the wallet', async () => {
+    const other = '0x00000000000000000000000000000000000000b7';
+    w.state.owner = other;
+    w.state.practice = true;
+    const tab = w.tab();
+    expect(await refusedBy(tab, buying('0.002'))).toBe('next.account_unread');
+    accountHeard(other, { venueId: 'sim', account: '7', asOf: new Date(T0 - 1000).toISOString() });
+    const review = await reviewed(tab, buying('0.002'));
+    expect(review.id).toContain('cq-p7_');
+    expect((await tab.coins.send(review)).result).toBe('accepted');
+    expect(w.went[0]?.key).toContain(`convert:${other}:cq-p7_`);
+  });
+
   it('refuses a review of the account that stood behind the wallet before', async () => {
     const tab = w.tab();
     const stands = (account: string, seconds: number) =>

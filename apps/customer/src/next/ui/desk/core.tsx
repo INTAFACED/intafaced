@@ -47,6 +47,13 @@ export type DeskEventState = {
   instruction: Intent | null;
 };
 export const DeskEvents = createContext<DeskEventState | null>(null);
+/** What was asked, what was compared in it, the market that was chosen and the one before. */
+export interface Compared {
+  words: string;
+  names: string;
+  market: MarketId;
+  before: MarketId;
+}
 export const Shell = createContext<
   Place &
     DeskEventState & {
@@ -64,6 +71,12 @@ export const Shell = createContext<
       setSettings(opt: DeskOptions): void;
       at(price: Dec, market: MarketId, side?: 'long' | 'short'): void;
       prepare(intent: Intent): void;
+      /** The market on screen was chosen from a comparison, which one press brings back. */
+      compared?: Compared | null;
+      /** Opens one of the two that were compared. */
+      choose?(from: Omit<Compared, 'market' | 'before'>, market: MarketId): void;
+      /** Back to the comparison, and to the market that stood here before it. */
+      recompare?(): void;
     }
 >(null!);
 export const useShell = () => useContext(Shell);
@@ -228,6 +241,18 @@ export function useAccountScope(active = true): string | null {
   return `${p.mode}:${who.name ?? ''}:${wallet}:${copyPart}`;
 }
 
+/** One store for each name, so that a change in Settings reaches every open ticket: `kept` gives each caller a reader of its own. */
+const keptBy = new WeakMap<Plug, Map<string, Live<never> & { set(next: never): void }>>();
+function keptOnce<T>(p: Plug, name: string, first: T): (Live<T> & { set(next: T): void }) | null {
+  if (!p.kept) return null;
+  const all = keptBy.get(p) ?? new Map<string, Live<never> & { set(next: never): void }>();
+  keptBy.set(p, all);
+  const known = all.get(name) as (Live<T> & { set(next: T): void }) | undefined,
+    one = known ?? p.kept(name, first);
+  if (!known) all.set(name, one as never);
+  return one;
+}
+
 export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] {
   const p = usePlug(),
     initial = useRef(fallback);
@@ -245,7 +270,8 @@ export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] 
       const empty: Known<T> = { is: 'known', value: initial.current, at: 0 };
       return { read: () => empty, watch: () => () => {}, set: () => {} };
     }
-    if (p.kept) return p.kept(keptKey, initial.current);
+    const shared = keptOnce(p, keptKey, initial.current);
+    if (shared) return shared;
     let value = initial.current;
     try {
       value = JSON.parse(localStorage.getItem(k) ?? 'null') ?? value;

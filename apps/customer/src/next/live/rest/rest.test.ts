@@ -131,6 +131,94 @@ describe('questions about the own account', () => {
     expect(told('are my positions protected?')?.title).toBe('Every position has an auto-sell');
   });
 
+  // Catches: "Every position has an auto-sell" and "BTC is nearest, 12.0% away" told as of now from what was read before the connection went
+  //; an old answer has the same type as a fresh one.
+  it('says neither that a trade is protected nor how far its liquidation is from an answer of before', () => {
+    const { reads, told } = world();
+    const open = [
+      long('BTC-PERP', { stop: { orderId: '1', trigger: '90', result: '-5', open: '-5' }, room: '0.12', liquidation: '88' }),
+      long('SOL-PERP', { stop: { orderId: '2', trigger: '90', result: '-5', open: '-5' } }),
+    ];
+    const old = <T>(value: T): Known<T> => ({ is: 'old', value, at: NOW });
+    const unsure = {
+      title: 'Your current risk can’t be confirmed',
+      lines: [
+        { words: 'BTC long', text: 'Being checked' },
+        { words: 'SOL long', text: 'Being checked' },
+      ],
+      before: expect.stringContaining('last read at 15:00'),
+    };
+    const asked = ['are my positions protected?', 'how far am I from liquidation?'];
+    reads.positions.set(old(open));
+    for (const one of asked) expect(told(one), one).toMatchObject(unsure);
+    // Their orders are what protects them. How far the liquidation is doesn't ask those.
+    reads.positions.set(known(open));
+    reads.orders.set(old([]));
+    expect(told(asked[0]!)).toMatchObject(unsure);
+    expect(told(asked[1]!)?.title).toBe('BTC is nearest, 12.0% away');
+    reads.positions.set(old([]));
+    for (const one of asked) expect(told(one)?.title, one).toBe(unsure.title);
+    reads.positions.set(known(open));
+    reads.orders.set(known([]));
+    expect(told(asked[0]!)?.title).toBe('Every position has an auto-sell');
+  });
+
+  // Catches: "$600.50 can leave your trading account" told as of now from what was read before the connection went.
+  it('says what could leave with its time, and never as what can leave now', () => {
+    const { reads, told } = world();
+    const at = new Date(2026, 11, 24, 14, 30).getTime();
+    const why = 'Why can’t I withdraw?';
+    const now = '$600.50 can leave your trading account';
+    expect(told(why)?.title).toBe(now);
+    const account = reads.account.read() as Extract<Known<Account>, { value: Account }>;
+    reads.account.set({ ...account, is: 'old', at });
+    const unsure = {
+      title: 'What can leave now is being checked',
+      before: 'As it was at 14:30. It may have changed since.',
+    };
+    expect(told(why)).toMatchObject({ ...unsure, lines: [{ amount: '1000' }, { amount: '399.5' }, { words: 'Could leave at 14:30' }] });
+    reads.account.set(account);
+    expect(told(why)).toMatchObject({ title: now });
+    expect(told(why)).not.toHaveProperty('before');
+    // the same of all their places: the sum is old, or one place in it is
+    const place = partial<Place>({ name: 'Trading', mayLeave: '70', stuck: [] });
+    reads.mayLeave.set(known('70'));
+    reads.places.set(known([place]));
+    expect(told(why)).toMatchObject({ title: '$70.00 can leave now' });
+    reads.mayLeave.set({ is: 'old', value: '70', at });
+    expect(told(why)).toMatchObject(unsure);
+    reads.mayLeave.set(known('70'));
+    reads.places.set(known([{ ...place, read: 'old', at }]));
+    expect(told(why)).toMatchObject(unsure);
+    // nothing there, and nothing that holds it back
+    reads.places.set(known([]));
+    reads.mayLeave.set(known('0'));
+    expect(told(why)).toMatchObject({ title: '$0.00 can leave now', lines: [{ words: 'Can leave now', amount: '0' }] });
+  });
+
+  // Catches: "BTC long, still open −$3.00" told as of now while nobody can read whether it is.
+  it('says of an open trade of before that it was open when it was read last', () => {
+    const { reads, told } = world();
+    const at = new Date(2026, 11, 23, 14, 30).getTime();
+    const ask = 'how did I do yesterday';
+    reads.positions.set(known([long('BTC-PERP')]));
+    expect(told(ask)).toMatchObject({
+      lines: [{ words: 'BTC long, still open', amount: '-3' }],
+      ended: { counts: expect.not.stringContaining('last read') },
+    });
+    reads.positions.set({ is: 'old', value: [long('BTC-PERP')], at });
+    expect(told(ask)).toMatchObject({
+      lines: [{ words: 'BTC long, open when last read' }],
+      ended: { counts: expect.stringMatching(/Your account was last read .*23.* at 14:30\.$/) },
+    });
+    expect(told('how did I do today')).toMatchObject({
+      lines: expect.arrayContaining([expect.objectContaining({ words: 'BTC long, open when last read' })]),
+      before: expect.stringContaining('last read'),
+    });
+    reads.positions.set(known([long('BTC-PERP')]));
+    expect(told('how did I do today')).not.toHaveProperty('before');
+  });
+
   // Catches: "No transfer is on its way" while a deposit waits for the network, so that somebody sends it a second time.
   it('finds a deposit that is still being confirmed, and says when one was not credited', () => {
     const { reads, told, asks } = world();

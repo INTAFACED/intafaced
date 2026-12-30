@@ -383,6 +383,32 @@
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]
     },
+    "@intafaced/svc-personal-pay#typecheck": {
+      "outputs": [],
+      "dependsOn": ["^build", "@intafaced/events#build", "@intafaced/safe-regex#build", "@intafaced/telemetry#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/events/**",
+        "$TURBO_ROOT$/packages/safe-regex/**",
+        "$TURBO_ROOT$/packages/telemetry/**",
+        "$TURBO_ROOT$/services/svc-protocol/**",
+        "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
+        "!$TURBO_ROOT$/**/*.tsbuildinfo"
+      ]
+    },
+    "@intafaced/svc-personal-pay#build": {
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
+      "dependsOn": ["^build", "@intafaced/events#build", "@intafaced/safe-regex#build", "@intafaced/telemetry#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/events/**",
+        "$TURBO_ROOT$/packages/safe-regex/**",
+        "$TURBO_ROOT$/packages/telemetry/**",
+        "$TURBO_ROOT$/services/svc-protocol/**",
+        "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
+        "!$TURBO_ROOT$/**/*.tsbuildinfo"
+      ]
+    },
     "@intafaced/svc-support#typecheck": {
       "outputs": [],
       "dependsOn": ["^build"],

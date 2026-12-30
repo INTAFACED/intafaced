@@ -297,11 +297,11 @@ it('passes over a paid request allowance and keeps what is older, but still stop
   const move = (time: number, type: string) => ({ time, hash: `0x${String(time).padStart(64, '0')}`, delta: { type, usdc: '10.0' } });
   const told = async (type: string) => {
     exchange.answers['userNonFundingLedgerUpdates'] = [move(1_000, 'deposit'), move(2_000, type), move(3_000, 'deposit')];
-    const { fromMs, lines } = await reader.moves(ADDRESS, 500);
-    return { fromMs, at: lines.map(({ atMs }) => atMs) };
+    const { fromMs, lines, older = [] } = await reader.moves(ADDRESS, 500);
+    return { fromMs, at: lines.map(({ atMs }) => atMs), older: older.map(({ atMs }) => atMs) };
   };
-  expect(await told('reserveRequestWeight')).toEqual({ fromMs: 500, at: [1_000, 3_000] });
-  expect(await told('somethingNew')).toEqual({ fromMs: 2_001, at: [3_000] });
+  expect(await told('reserveRequestWeight')).toEqual({ fromMs: 500, at: [1_000, 3_000], older: [] });
+  expect(await told('somethingNew')).toEqual({ fromMs: 2_001, at: [3_000], older: [1_000] });
 });
 
 // Catches: one balance that nobody knows refusing the whole account, with all its trades (a tester, 25 Dec 2026).
@@ -506,6 +506,12 @@ it('reads perp positions across main and builder market lists over HTTP and trac
   const win = await reader.fillsByTime(ADDRESS, { fromMs: 1_000, untilMs: 20_000 }, { turn: 'replay' });
   expect(win.truncated).toBe(true);
   expect(win.lines).toHaveLength(2_000);
+
+  // A slice after the last ordinary fill is no place to read on from: the ordinary fills in between were never told.
+  exchange.answers.userTwapSliceFillsByTime = [{ fill: { ...usual, fee: '0.01', feeToken: 'USDC', tid: 9_999, oid: 9_999, time: 15_000 } }];
+  const both = await reader.fillsByTime(ADDRESS, { fromMs: 1_000, untilMs: 20_000 }, { turn: 'replay' });
+  expect(both.lines.at(-1)?.atMs).toBe(15_000);
+  expect(both.wholeBeforeMs).toBe(2_999);
 });
 
 // Catches: HTTP money/spot/states/marginMoves miscomputing margin cash effects for accountClassTransfer, send, vaults, staking, or withdrawals.

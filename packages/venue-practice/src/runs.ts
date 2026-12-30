@@ -16,6 +16,9 @@ const [LEAST_ADDED, MOST_ADDED] = [parseAmount('100'), parseAmount('1000000')];
 /** A deposit that the chain has shown for longer than this and that isn't credited won't be. Nobody is held up by it for good. */
 const LANDS_MS = 10 * 60_000;
 
+/** Whether a deposit that the chain shows is still on its way into the account. */
+export const lands = (landing: Date | null, now: number): boolean => landing !== null && now - landing.getTime() < LANDS_MS;
+
 /** One account of a person, as far as it matters for leaving it. */
 export interface RunSeen {
   readonly state: AccountState;
@@ -24,6 +27,8 @@ export interface RunSeen {
   /** Dollars are on their way to it or from it. `landing`: when a deposit was first seen that isn't credited yet. */
   readonly moving: boolean;
   readonly landing: Date | null;
+  /** A position is open or an order waits on an account beside it. */
+  readonly openBeside: boolean;
   /** The account that a copy took the place of. Null: this is no copy. */
   readonly before: number | null;
 }
@@ -73,13 +78,14 @@ export class PracticeRuns {
     };
   }
 
-  start(owner: string, { turn, start }: PracticeRunStart): UserVenuePracticeRuns {
+  /** `coming`: a deposit of theirs is sent, and no account has it yet. It belongs to the one that stands there. */
+  start(owner: string, { turn, start }: PracticeRunStart, coming = false): UserVenuePracticeRuns {
     const no = this.deps.standing(owner);
     if (this.turnOf(no) !== turn) return this.view(owner);
     const least = this.deps.least(owner);
     if (start % SCALE !== ZERO || compare(start, least) < 0 || compare(start, max(least, MOST_START)) > 0)
       return this.view(owner, 'not_an_amount');
-    const holds = this.holds(this.deps.seen(no));
+    const holds = this.holds(this.deps.seen(no), coming);
     if (holds) return this.view(owner, holds);
     this.deps.fresh(no, start, { keeps: this.keepsOf(no) });
     return this.view(owner);
@@ -95,13 +101,13 @@ export class PracticeRuns {
     return this.view(owner);
   }
 
-  back(owner: string, { turn, run }: PracticeRunBack): UserVenuePracticeRuns {
+  back(owner: string, { turn, run }: PracticeRunBack, coming = false): UserVenuePracticeRuns {
     const no = this.deps.standing(owner);
     if (this.turnOf(no) !== turn) return this.view(owner);
     // only out of their own: a number of somebody else is never among them
     const to = this.deps.kept(owner).find((one) => String(one.no) === run);
     if (!to) return this.view(owner, 'not_kept');
-    const holds = this.holds(this.deps.seen(no));
+    const holds = this.holds(this.deps.seen(no), coming);
     if (holds) return this.view(owner, holds);
     this.deps.back(no, to.no, { keeps: this.keepsOf(no) });
     return this.view(owner);
@@ -112,10 +118,11 @@ export class PracticeRuns {
   }
 
   /** Nothing stands still by surprise: what is open is ended by the person, and what is on its way arrives first. */
-  private holds({ state, moving, landing }: RunSeen): UserVenuePracticeRuns['holds'] {
-    if (state.positions.size > 0 || state.orders.size > 0) return 'still_open';
-    const lands = landing !== null && this.deps.now() - landing.getTime() < LANDS_MS;
-    return moving || lands || state.owed.length > 0 || state.liquidating.size > 0 ? 'money_on_its_way' : null;
+  private holds({ state, moving, landing, openBeside }: RunSeen, coming = false): UserVenuePracticeRuns['holds'] {
+    if (state.positions.size > 0 || state.orders.size > 0 || openBeside) return 'still_open';
+    return coming || moving || lands(landing, this.deps.now()) || state.owed.length > 0 || state.liquidating.size > 0
+      ? 'money_on_its_way'
+      : null;
   }
 
   /** What stood here, and behind a copy also what it took the place of. One that nobody ever used is nothing to come back to. */

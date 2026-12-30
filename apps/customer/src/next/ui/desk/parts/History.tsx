@@ -299,11 +299,26 @@ function Fills({ why }: { why?: string }) {
           <td>
             <MarketLink id={r.market} />
           </td>
-          <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
+          <td className={r.side === 'buy' ? 'pos' : 'neg'}>
+            {r.side === 'buy' ? '▲ Buy' : '▼ Sell'}
+            {r.liquidation ? ' · Liquidation' : null}
+          </td>
           <td data-own>{units(r.size)}</td>
           <td>{price(r.price)}</td>
           <td>{r.fee === null ? cash(null) : booked(r.fee)}</td>
-          <td className={tone(r.profit)}>{made(r)}</td>
+          <td className={tone(r.profit)}>
+            {r.liquidation || r.settlementAdjustment !== undefined ? (
+              <>
+                By price {made(r)}
+                {r.settlementAdjustment !== undefined ? (
+                  <span className={tone(r.settlementAdjustment)}> · Collateral adjustment {booked(r.settlementAdjustment, true)}</span>
+                ) : null}
+                <span className={tone(r.brings)}> · Net fill {booked(r.brings, true)}</span>
+              </>
+            ) : (
+              made(r)
+            )}
+          </td>
           <td>
             {day(r.at)} · {clock(r.at)}
           </td>
@@ -383,18 +398,27 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
           source={p.past}
           empty="No past orders"
           cols={['Market', 'Side', 'Type', 'Price', 'Filled', 'Size', 'Status', 'Time']}
-          row={({ order: r, ended, words, at }) => (
-            <tr key={r.id + at}>
+          row={({ order: r, ended, words: original, why: words = original, at }) => (
+            <tr key={r.id + at} data-order-ref={r.venueId ?? r.id}>
               <td>
                 <MarketLink id={r.market} />
               </td>
               <td>{r.side}</td>
-              <td>{r.kind}</td>
-              <td>{price(r.trigger ?? r.price)}</td>
+              <td>{r.liquidation ? 'liquidation' : r.kind}</td>
+              <td>
+                {r.trigger === null && r.price === null && r.kind === 'market' ? (
+                  <span title="No limit price. See Fills for execution prices.">Market</span>
+                ) : (
+                  price(r.trigger ?? r.price)
+                )}
+              </td>
               <td data-own>{typeof r.filled === 'string' ? units(r.filled) : 'Unknown'}</td>
               <td data-own>{units(r.size)}</td>
-              <td title={words}>{ended}</td>
-              <td>
+              <td title={words || undefined}>
+                {ended}
+                {words && words.toLowerCase() !== ended.toLowerCase() ? <small className="muted"> · {words}</small> : null}
+              </td>
+              <td title={r.venueId ?? r.id}>
                 {day(at)} · {clock(at)}
               </td>
             </tr>

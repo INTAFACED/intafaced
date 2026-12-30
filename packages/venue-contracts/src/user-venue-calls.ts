@@ -36,7 +36,7 @@ export const USER_VENUE_READS = {
   orderByClientId: { path: '/order-by-client-id', args: ['account', 'venueClientOrderId'] },
   orderHistory: { path: '/order-history', args: ['account', 'opts'] },
   fills: { path: '/fills', args: ['account', 'since', 'past', 'opts'] },
-  positions: { path: '/positions', args: ['account'] },
+  positions: { path: '/positions', args: ['account', 'opts'] },
   withdrawal: { path: '/withdrawal', args: ['account', 'nonce'] },
   withdrawalTerms: { path: '/withdrawal-terms', args: ['asset', 'account'] },
   depositRoutes: { path: '/deposit-routes', args: [] },

@@ -37,6 +37,7 @@ import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
 import { Why, useMove } from '../columns/state.tsx';
 import { NO_WAY_IN } from '../columns/money.tsx';
+import { BEGIN, useBegin } from '../you/begin-way.ts';
 import { Anew, useReview } from '../columns/sure.tsx';
 import { dueWords, endWords, feeAhead, moveAmounts, outcomeOf, short, sumIn } from '../columns/outcome.ts';
 import { known, type Page } from '../columns/trail.ts';
@@ -783,9 +784,21 @@ function AddForm({ set }: { set: Set }): JSX.Element {
     money = plug.money!,
     ways = waysOf(plug).filter((w) => w.from === 'outside' && w.network),
     own = waysOf(plug).find((w) => w.from === 'wallet' && w.to === 'trading'),
-    [busy, work] = useState(false);
+    [busy, work] = useState(false),
+    open = useOpen(),
+    begin = useBegin(),
+    again = begin ? (
+      <button type="button" className="m-also" onClick={() => open('begin', BEGIN)}>
+        <Sign of="go" />
+        <span>
+          <b>{begin.name}</b>
+          <small>{begin.more}</small>
+        </span>
+      </button>
+    ) : null;
   return (
     <>
+      {begin?.first ? again : null}
       {ways.length ? null : <Why what="The ways to add money" of={[money.ways]} none={NO_WAY_IN} />}
       {ways.map((w) => (
         <div key={w.id} className="m-in">
@@ -811,6 +824,7 @@ function AddForm({ set }: { set: Set }): JSX.Element {
         </span>
         <em>{own?.most ? gets(own.most) : ''}</em>
       </button>
+      {begin?.first ? null : again}
       {plug.mode === 'practice' && money.pretend ? (
         <button
           type="button"

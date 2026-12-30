@@ -1,14 +1,16 @@
 import http from 'node:http';
-import { parseAmount } from '@intafaced/ledger-client/money';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { AddressReader, type AddressReaderOptions } from '@intafaced/address-reader';
 import { MarketReader, type MarketReaderOptions, type RealMarket } from '@intafaced/market-reader';
 import type { UserVenueDepositRoute } from '@intafaced/venue-contracts';
 import { deployedMarketTerms, userVenueHandler } from '@intafaced/venue-hyperliquid';
 import { startChainDeposits } from '@intafaced/venue-sim';
 import { CandleFile } from './candle-file.js';
-import type { ListedCoin } from './market.js';
+import { symbolOf, type ListedCoin } from './market.js';
+import { pastDoor } from './past-door.js';
 import { ratesOfMany } from './rates.js';
 import { PracticeStore } from './store.js';
+import { traderPast } from './trader-past.js';
 import { PracticeVenue } from './venue.js';
 
 /** Its own id: a person's account, orders and sessions on another exchange are never mixed with these. */
@@ -28,7 +30,11 @@ export interface PracticeServerOptions {
   readonly betaPosture?: string | null;
   readonly chainId: number;
   /** The TEST chain dollars come in from and go out to, and its node on this machine. Null: play money stays in the account. */
-  readonly chain?: { readonly route: UserVenueDepositRoute; readonly rpcUrl: string } | null;
+  readonly chain?: {
+    readonly route: UserVenueDepositRoute;
+    readonly rpcUrl: string;
+    readonly isTestWallet: (address: string) => Promise<boolean>;
+  } | null;
   /** The one file that holds every practice account. */
   readonly file: string;
   /** Where a whole copy of that file is kept, at most an hour old, for a backup to take. */
@@ -104,6 +110,7 @@ export async function startPracticeServer(
     took: (what, line) => log({ msg: `practice.${what}`, ...line }),
   });
 
+  let listed: readonly ListedCoin[] = store.listing();
   let again: NodeJS.Timeout | null = null;
   const wanted = options.coins === null ? null : new Set(options.coins);
   const listMarkets = async (): Promise<void> => {
@@ -112,6 +119,7 @@ export async function startPracticeServer(
       const markets = (await reader.markets()).filter((m) => wanted === null || wanted.has(m.coin)).map(listedOf);
       if (closed) return;
       store.keepListing(markets);
+      listed = markets;
       venue.list(markets);
       reader.watch(venue.coins());
     } catch (error) {
@@ -123,14 +131,35 @@ export async function startPracticeServer(
 
   const answer = userVenueHandler(venue, {
     chainId: options.chainId,
-    deposit: options.chain?.route ?? null,
+    deposit: options.chain ? { ...options.chain.route, namesAccount: true } : null,
     source: { kind: 'practice', recording: null, trader: null, misses: () => [] },
+  });
+  const past = pastDoor({
+    reader,
+    isReal: options.reader?.fetch === undefined,
+    clock: Date.now,
+    isListed: (coin) => venue.coins().includes(coin),
+    market: async (coin) => {
+      const best = await venue.book(symbolOf(coin), 1).then(
+        ({ value }) => value,
+        () => null,
+      );
+      const px = (side: readonly { readonly price: bigint }[] | undefined) => (side?.[0] ? formatAmount(side[0].price) : null);
+      return { sizeDecimals: venue.sizeDecimalsOf(coin), bid: px(best?.bids), ask: px(best?.asks) };
+    },
+  });
+  const followed = traderPast({
+    addresses,
+    prices: reader,
+    listed: () => listed,
+    book: (coin) => venue.book(symbolOf(coin), 1),
+    dexs: options.dexs,
   });
   const asked = new Set<http.ServerResponse>();
   const server = http.createServer((req, res) => {
     asked.add(res);
     res.once('close', () => asked.delete(res));
-    answer(req, res);
+    if (!past(req, res) && !followed(req, res)) answer(req, res);
   });
   /** Until everybody who asked something has the answer. A stream has begun its own and never ends, so nobody waits for that. */
   const answered = async (): Promise<void> => {
@@ -142,8 +171,18 @@ export async function startPracticeServer(
     ]);
     clearTimeout(late);
   };
-  const stopChain = options.chain
-    ? await startChainDeposits({ sim: venue, ...options.chain, paid: store.payments, makesDollars: true, log })
+  const chain = options.chain;
+  const excluded = new Set(options.noStart?.map((a) => a.toLowerCase()));
+  const stopChain = chain
+    ? await startChainDeposits({
+        sim: venue,
+        route: chain.route,
+        rpcUrl: chain.rpcUrl,
+        paid: store.payments,
+        makesDollars: true,
+        log,
+        feeCoins: { ...store.feeCoins, eligible: async (address) => !excluded.has(address.toLowerCase()) && chain.isTestWallet(address) },
+      })
     : null;
   const ticker = setInterval(() => venue.tick(), TICK_MS);
   const reporter = setInterval(

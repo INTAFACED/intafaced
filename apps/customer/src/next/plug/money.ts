@@ -229,7 +229,10 @@ export type MoneyOutcome =
 
 /** One end of a move. */
 export type End =
-  { where: Where } | { where: 'outside'; address: string | null } | { where: 'somebody'; address: string; name: string | null };
+  | { where: Where }
+  /** `name`: what the person calls whoever it came from, or their handle where it was paid by name. */
+  | { where: 'outside'; address: string | null; name?: string }
+  | { where: 'somebody'; address: string; name: string | null };
 
 export interface MoveStep {
   words: string; // "Left your trading account"
