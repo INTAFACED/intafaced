@@ -1,5 +1,3 @@
 const p = two.page;
-await p.getByRole('textbox', { name: /^They get/ }).fill('0.40');
-await p.getByRole('textbox', { name: /^To/ }).first().fill('@trader_1e0346dcc67d'); await p.waitForTimeout(3000);
-await two.snap('two-pay2');
-print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-6).join(' || ').replace(/\n/g,' '));
+await p.getByRole('button', { name: /@trader_1e0346dcc67d/ }).first().click(); await p.waitForTimeout(3000);
+await two.snap('two-pay3');
