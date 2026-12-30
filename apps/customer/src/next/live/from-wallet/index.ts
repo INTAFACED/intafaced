@@ -29,7 +29,7 @@ import type {
 import type { Node, Paid } from '../moves/sending/send';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
-import { asideOf, coinsOf, DOLLARS, itemsOf, ofOrder, permitsOf, priceOf, same, sorted, tokenOf } from './items';
+import { asideOf, coinsOf, DOLLARS, itemsOf, ofOrder, permitsOf, priceOf, same, sorted, tokenOf, coinOf } from './items';
 import { movesMoney, ofUnits, permitsIn, unitsOf, wrongOrder, wrongSteps, type CowOrder } from './steps';
 import { AWAY, refusalOf } from './words';
 
@@ -255,6 +255,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       may,
       stopping: g.order ? 'signature' : 'transaction',
       proof: null,
+      ...(g.ask.do === 'repeat' ? { times: { done: 0, all: g.ask.times, next: null, gives: g.ask.give } } : {}),
     });
     if (get(busyNow).has(g.id)) return item('getting ready', null);
     if (g.heard) return item(g.ask.do === 'repeat' ? 'runs' : 'waits', null);
@@ -313,7 +314,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       have: Record<string, Dec> = {};
     for (const t of d.value.tokens) {
       const b = v?.balances.find((x) => same(x.token, t.address));
-      if (b) have[t.symbol === 'WETH' ? 'ETH' : t.symbol] = b.wallet;
+      if (b) have[coinOf(t.symbol)] = b.wallet;
     }
     const nothing = v !== null && !v.late && v.balances.length > 0 && v.balances.every((b) => compare(dec(b.wallet) ?? ZERO, ZERO) === 0);
     return {
@@ -321,14 +322,18 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         coins: coinsOf(d.value),
         wallet: m.value.is,
         have,
+        calls: Object.fromEntries(d.value.tokens.flatMap((t) => (coinOf(t.symbol) === t.symbol ? [] : [[coinOf(t.symbol), t.symbol]]))),
         off: !get(deps.runs) ? AWAY : late ? late : unread ? AWAY : null,
         late,
         repeats: d.value.contracts.repeatOrder !== null,
         most: { days: MOST_DAYS, times: Math.min(MOST_TIMES, d.value.limits.maxParts) },
         fee: share(d.value.fee.bps),
+        // What it gives to pay the network with comes along, and is no coin to trade.
         gift:
           nothing && d.value.practice
-            ? d.value.practice.gives.map((g) => ({ asset: g.symbol === 'WETH' ? 'ETH' : g.symbol, amount: g.amount }))
+            ? d.value.practice.gives
+                .filter((g) => d.value.tokens.some((t) => t.symbol === g.symbol))
+                .map((g) => ({ asset: coinOf(g.symbol), amount: g.amount }))
             : null,
       },
       at: d.at,
@@ -565,6 +570,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       costs.fuel &&
       (compare(dec(costs.fuel.amount)!, ZERO) === 0 || (costs.takes && compare(dec(costs.takes.amount)!, dec(costs.fuel.amount)!) > 0));
     const result = Object.assign({} as WalletReviewed, {
+      id,
       ask,
       gives,
       least: least_,
