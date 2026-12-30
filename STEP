@@ -1,0 +1,4 @@
+t = await home('phone'); page = t.page; await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Ethereum \+|^Ethereum/}).filter({visible:true}).first().click(); await page.waitForTimeout(3000);
+await t.snap('eth'); 
+print(await page.getByRole('button').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').slice(0,30)).filter(x=>/buy|sell|close|back/i.test(x))));
