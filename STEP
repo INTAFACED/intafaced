@@ -1,206 +1,216 @@
-// Step C1: Group 2 book focus + keys, Post-only checks, Own window reload, Home vs Desk Search & 50% size comparison
+const safe = async (name, fn) => {
+  try { print(name, await fn()); }
+  catch (e) { print(name + '_ERR', String(e?.message ?? e).slice(0, 300)); }
+};
+
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP', { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('.summit .ticket', { timeout: 25000 });
-await page.waitForTimeout(2000);
+await page.waitForTimeout(1800);
 await page.keyboard.press('Alt+1');
 await page.waitForTimeout(500);
 
-// 1) Put Order book into group 2 -> SOL, keep Ticket on BTC (group 1)
-const bookEl = page.locator('.summit .panel').filter({ has: page.locator('.depth.bids') }).first();
-await bookEl.locator('.head button').first().click();
-await page.waitForTimeout(200);
-await page.locator(':popover-open button, [role="menu"] button').filter({ hasText: /^2$/ }).first().click();
-await page.waitForTimeout(200);
-// Pick SOL inside group 2 popover/menu
-const solBtn = page.locator(':popover-open button, [role="menu"] button').filter({ hasText: /^SOL\b/ }).first();
-if (await solBtn.count()) await solBtn.click();
-await page.waitForTimeout(500);
-// Close menu if still open
-await page.keyboard.press('Escape');
-await page.waitForTimeout(200);
-
-const beforeBookKey = await page.evaluate(() => ({
-  url: location.href,
-  bookHead: document.querySelector('.summit .depth.bids')?.closest('.panel')?.querySelector('.head')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 60),
-  ticketHead: document.querySelector('.summit .ticket')?.closest('.panel')?.querySelector('.head')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 60),
-}));
-
-// Click inside the SOL Order book header/panel to focus it (not a price row, so it doesn't click a price)
-await bookEl.locator('.head').click({ position: { x: 120, y: 10 } }).catch(async () => {
-  await bookEl.locator('.depth.asks').focus().catch(() => {});
-});
-await page.waitForTimeout(150);
-// Also click a non-price element inside Order book
-const spreadEl = bookEl.locator('.mid, .spread, small').first();
-if (await spreadEl.count()) await spreadEl.click().catch(() => {});
-await page.waitForTimeout(150);
-await page.keyboard.press('s');
-await page.waitForTimeout(300);
-const afterBookKey = await page.evaluate(() => ({
-  url: location.href,
-  activeTag: document.activeElement?.tagName,
-  activeInBook: !!document.activeElement?.closest('.panel')?.querySelector('.depth.bids'),
-  ticketHead: document.querySelector('.summit .ticket')?.closest('.panel')?.querySelector('.head')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 60),
-  side: document.querySelector('.summit .ticket .side [aria-pressed="true"]')?.textContent?.trim(),
-}));
-print('BOOK_GROUP2_FOCUS_KEY_S', { beforeBookKey, afterBookKey });
-
-// 2) Test Post-only on same market (BTC): click bid in BTC book vs click in Trades
-await page.keyboard.press('Alt+1');
-await page.waitForTimeout(400);
-// Reset book back to group 1 if needed
-const bookEl2 = page.locator('.summit .panel').filter({ has: page.locator('.depth.bids') }).first();
-const bHead = await bookEl2.locator('.head button').first().textContent();
-if (bHead && !bHead.startsWith('1')) {
-  await bookEl2.locator('.head button').first().click();
-  await page.waitForTimeout(150);
-  await page.locator(':popover-open button, [role="menu"] button').filter({ hasText: /^1$/ }).first().click();
-  await page.keyboard.press('Escape');
+// 1) Put Order book in Group 2 -> SOL, keep Ticket on BTC, focus SOL Order book, press 's'
+await safe('BOOK_GROUP2_KEY_S', async () => {
+  const bookEl = page.locator('.summit .panel').filter({ has: page.locator('.depth.bids') }).first();
+  await bookEl.locator('.head button[aria-label*="change market" i]').first().click();
+  await page.waitForTimeout(250);
+  await page.getByRole('button', { name: '2', exact: true }).first().click();
   await page.waitForTimeout(200);
-}
-// Switch Ticket to Limit + USDC + Post only checked
-const unitCombo = page.locator('.summit .ticket button[role="combobox"][aria-label="Size in"]');
-if (await unitCombo.count()) {
-  await unitCombo.click();
-  await page.waitForTimeout(120);
-  await page.locator('[data-unit="quote"]').click();
+  await page.locator('.summit button').filter({ hasText: /^SOL\b/ }).first().click();
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
-}
-await page.locator('.summit .ticket .method').getByText('limit', { exact: true }).click();
-await page.waitForTimeout(150);
-const postBox = page.locator('.summit .ticket label', { hasText: 'Post only' }).locator('input');
-if (await postBox.count()) {
+
+  const before = await page.evaluate(() => ({
+    url: location.href,
+    bookHead: document.querySelector('.summit .depth.bids')?.closest('.panel')?.querySelector('.head')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 60),
+    ticketHead: document.querySelector('.summit .ticket')?.closest('.panel')?.querySelector('.head')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 60),
+    side: document.querySelector('.summit .ticket .side [aria-pressed="true"]')?.textContent?.trim(),
+  }));
+
+  // Focus the SOL Order book header button (without clicking a price) or its body, then press 's'
+  await bookEl.locator('.head button[aria-label*="box" i]').first().focus();
+  await page.waitForTimeout(100);
+  const focusedBefore = await page.evaluate(() => ({
+    tag: document.activeElement?.tagName,
+    al: document.activeElement?.getAttribute('aria-label'),
+    inBook: !!document.activeElement?.closest('.panel')?.querySelector('.depth.bids'),
+  }));
+  await page.keyboard.press('s');
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => ({
+    url: location.href,
+    ticketHead: document.querySelector('.summit .ticket')?.closest('.panel')?.querySelector('.head')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 60),
+    side: document.querySelector('.summit .ticket .side [aria-pressed="true"]')?.textContent?.trim(),
+  }));
+  return { before, focusedBefore, after };
+});
+
+// 2) Reset Order book to Group 1 (BTC), test Post-only across Book click and Market->Limit tab switch
+await safe('POST_ONLY_FLOW', async () => {
+  const bookEl = page.locator('.summit .panel').filter({ has: page.locator('.depth.bids') }).first();
+  await bookEl.locator('.head button[aria-label*="change market" i]').first().click();
+  await page.waitForTimeout(200);
+  await page.getByRole('button', { name: '1', exact: true }).first().click();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+
+  const uc = page.locator('.summit .ticket button[role="combobox"][aria-label="Size in"]');
+  if (await uc.count()) {
+    await uc.click();
+    await page.waitForTimeout(120);
+    await page.locator('[data-unit="quote"]').click();
+    await page.waitForTimeout(150);
+  }
+  await page.locator('.summit .ticket .method').getByText('limit', { exact: true }).click();
+  await page.waitForTimeout(150);
+  const postBox = page.locator('.summit .ticket label', { hasText: 'Post only' }).locator('input');
   if (!(await postBox.isChecked())) await postBox.click();
   await page.waitForTimeout(150);
   const p1 = await postBox.isChecked();
   await page.locator('.summit .bids button.level').nth(1).click();
   await page.waitForTimeout(200);
   const p2 = await postBox.isChecked();
-  // Also check clicking Market tab then back to Limit tab
+  // Also click a price in Trades if visible
+  const tradesTab = page.locator('.summit .tab', { hasText: /^Trades$/i }).first();
+  if (await tradesTab.count()) {
+    await tradesTab.click();
+    await page.waitForTimeout(200);
+  }
+  const tradeRow = page.locator('.summit .tape button, .summit .trades button.print').first();
+  let pTrade = null;
+  if (await tradeRow.count()) {
+    await tradeRow.click();
+    await page.waitForTimeout(200);
+    pTrade = await postBox.isChecked();
+  }
+  // Switch Market -> Limit
   await page.locator('.summit .ticket .method').getByText('market', { exact: true }).click();
   await page.waitForTimeout(150);
   await page.locator('.summit .ticket .method').getByText('limit', { exact: true }).click();
   await page.waitForTimeout(150);
   const p3 = await postBox.isChecked();
-  print('POST_ONLY_FLOW', { checkedBeforeBook: p1, afterBookClick: p2, afterMarketBackToLimit: p3 });
-}
+  // Switch Order book back to visible
+  const bookTab = page.locator('.summit .tab', { hasText: /^Order book$/i }).first();
+  if (await bookTab.count()) await bookTab.click();
+  return { p1, afterBookClick: p2, afterTradeClick: pTrade, afterMarketBackToLimit: p3 };
+});
 
-// 3) Check Own window (Alt+O) and reload recovery
-const beforeOwn = await page.evaluate(() => ({
-  panels: [...document.querySelectorAll('.summit .panel')].length,
-  heads: [...document.querySelectorAll('.summit .panel .head')].map(h => h.textContent?.trim().replace(/\s+/g, ' ').slice(0, 40)),
-}));
-const popupPromise = page.waitForEvent('popup', { timeout: 5000 }).catch(() => null);
-// Focus Order book panel menu -> Own window
-await bookEl2.locator('.head button').last().click();
-await page.waitForTimeout(200);
-const ownWinBtn = page.locator('[role="menu"] button, :popover-open button').filter({ hasText: /Own window/i }).first();
-let ownWinInfo = { hasBtn: await ownWinBtn.count(), popupOpened: false };
-if (await ownWinBtn.count()) {
-  await ownWinBtn.click();
-  const pop = await popupPromise;
+// 3) Own window (detach Order book -> reload main page -> check if Order book returns or is lost!)
+await safe('OWN_WINDOW_RELOAD', async () => {
+  const beforeCount = await page.evaluate(() => document.querySelectorAll('.summit .panel').length);
+  const bookEl = page.locator('.summit .panel').filter({ has: page.locator('.depth.bids') }).first();
+  await bookEl.locator('.head button[aria-label*="box" i]').first().click();
+  await page.waitForTimeout(200);
+  const ownBtn = page.getByRole('menuitem', { name: /Own window/i }).or(page.getByRole('button', { name: /Own window/i })).first();
+  const hasBtn = await ownBtn.count();
+  const popP = page.waitForEvent('popup', { timeout: 4000 }).catch(() => null);
+  if (hasBtn) await ownBtn.click();
+  const pop = await popP;
   await page.waitForTimeout(400);
-  ownWinInfo.popupOpened = !!pop;
-  ownWinInfo.mainPanelsWhileOpen = await page.evaluate(() => [...document.querySelectorAll('.summit .panel')].length);
+  const whileOpen = await page.evaluate(() => ({
+    panels: document.querySelectorAll('.summit .panel').length,
+    hasBook: !!document.querySelector('.summit .depth.bids'),
+  }));
+  let popDetails = null;
   if (pop) {
-    ownWinInfo.popupTitle = await pop.title().catch(() => '');
-    ownWinInfo.popupHasBook = await pop.locator('.depth.bids').count().catch(() => 0);
-    // Test pressing 's' inside popup window vs Ctrl+K
+    const title = await pop.title().catch(() => '');
+    const popBook = await pop.locator('.depth.bids').count().catch(() => 0);
     await pop.keyboard.press('Control+k').catch(() => {});
     await page.waitForTimeout(250);
-    ownWinInfo.searchOpenedInMainFromPopup = await page.locator('.inksearch input').isVisible().catch(() => false);
-    if (ownWinInfo.searchOpenedInMainFromPopup) await page.keyboard.press('Escape');
-    // Reload main window WHILE popup is open to test recovery
+    const searchFromPop = await page.locator('.inksearch input').isVisible().catch(() => false);
+    if (searchFromPop) await page.keyboard.press('Escape');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.summit .panel', { timeout: 20000 });
     await page.waitForTimeout(1200);
-    ownWinInfo.mainPanelsAfterReload = await page.evaluate(() => [...document.querySelectorAll('.summit .panel')].length);
-    ownWinInfo.bookReturnedAfterReload = await page.locator('.summit .depth.bids').count();
+    const afterReload = await page.evaluate(() => ({
+      panels: document.querySelectorAll('.summit .panel').length,
+      hasBook: !!document.querySelector('.summit .depth.bids'),
+      tabs: [...document.querySelectorAll('.summit .tab')].map(t => t.textContent?.trim()),
+    }));
     await pop.close().catch(() => {});
+    popDetails = { title, popBook, searchFromPop, afterReload };
   }
-}
-print('OWN_WINDOW_TEST', { beforeOwnCount: beforeOwn.panels, ownWinInfo });
+  return { beforeCount, hasBtn, popOpened: !!pop, whileOpen, popDetails };
+});
 
-// 4) Compare SOL 50% size on Ticket vs Desk Search AND Home Search on fresh SOL-PERP
-// Switch to SOL-PERP and set leverage 5x isolated on Ticket
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=SOL-PERP', { waitUntil: 'domcontentloaded' });
-await page.waitForSelector('.summit .ticket', { timeout: 25000 });
-await page.waitForTimeout(1800);
+// 4) SOL 5x Isolated: Ticket 50% vs Desk Search 50% vs Desk Search $300 vs Home Search $300
+await safe('SOL_5X_COMPARE', async () => {
+  await page.goto('https://app.local-test.invalid/trade/futures?symbol=SOL-PERP', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.summit .ticket', { timeout: 25000 });
+  await page.waitForTimeout(1800);
 
-// Open margin/leverage popover on Ticket and set 5x Isolated
-const levButton = page.locator('.summit .ticket').locator('..').locator('.head button', { hasText: /Cross|Isolated/i }).first();
-const levBtnAlt = page.locator('.summit .panel .head button', { hasText: /Cross|Isolated/i }).first();
-const lb = (await levButton.count()) ? levButton : levBtnAlt;
-if (await lb.count()) {
-  await lb.click();
-  await page.waitForTimeout(200);
-  const isoBtn = page.locator(':popover-open button, dialog button, .pop button').filter({ hasText: /^Isolated$/i }).first();
+  // Set Isolated 5x on SOL Ticket
+  const levBtn = page.locator('.summit .panel').filter({ has: page.locator('form.orderForm') }).locator('.head button', { hasText: /Cross|Isolated/i }).first();
+  await levBtn.click();
+  await page.waitForTimeout(250);
+  const isoBtn = page.getByRole('button', { name: /^Isolated$/i }).first();
   if (await isoBtn.count()) await isoBtn.click();
-  const levInput = page.locator(':popover-open input[type="number"], :popover-open input[type="text"], :popover-open input').first();
-  if (await levInput.count()) {
-    await levInput.fill('5');
-    await levInput.press('Enter');
+  const levInp = page.locator('dialog input, .pop input, .marginPop input, [aria-label*="leverage" i]').first();
+  if (await levInp.count()) {
+    await levInp.fill('5');
+    await levInp.press('Enter');
   }
   await page.waitForTimeout(200);
+  const applyBtn = page.getByRole('button', { name: /Done|Apply|Close/i }).first();
+  if (await applyBtn.count()) await applyBtn.click().catch(() => {});
   await page.keyboard.press('Escape');
   await page.waitForTimeout(250);
-}
-const solTicketHead = await page.locator('.summit .ticket').locator('..').locator('.head').textContent().catch(() => '');
-const solMarkText = await page.evaluate(() => document.querySelector('.summit .strip, .summit .head')?.textContent ?? '');
 
-// Switch Ticket to USDC + Market + 50%
-const uc = page.locator('.summit .ticket button[role="combobox"][aria-label="Size in"]');
-if (await uc.count()) {
-  await uc.click();
-  await page.waitForTimeout(120);
-  await page.locator('[data-unit="quote"]').click();
+  // Switch Ticket to USDC + Market + click 50%
+  const uc = page.locator('.summit .ticket button[role="combobox"][aria-label="Size in"]');
+  if (await uc.count()) {
+    await uc.click();
+    await page.waitForTimeout(120);
+    await page.locator('[data-unit="quote"]').click();
+    await page.waitForTimeout(150);
+  }
+  await page.locator('.summit .ticket .method').getByText('market', { exact: true }).click();
   await page.waitForTimeout(150);
-}
-await page.locator('.summit .ticket .method').getByText('market', { exact: true }).click();
-await page.waitForTimeout(150);
-const fiftyBtn = page.locator('.summit .ticket .chips button', { hasText: /^50%$/ }).first();
-if (await fiftyBtn.count()) await fiftyBtn.click();
-await page.waitForTimeout(300);
-const ticketFifty = await page.evaluate(() => ({
-  head: document.querySelector('.summit .ticket')?.closest('.panel')?.querySelector('.head')?.textContent?.trim().replace(/\s+/g, ' '),
-  sizeInput: document.querySelector('.summit .ticket [data-label="Size"] input')?.value ?? null,
-  summary: document.querySelector('.summit .ticket')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 400),
-}));
+  await page.locator('.summit .ticket .chips button', { hasText: /^50%$/ }).first().click();
+  await page.waitForTimeout(350);
+  const ticket50 = await page.evaluate(() => ({
+    head: document.querySelector('.summit .ticket')?.closest('.panel')?.querySelector('.head')?.textContent?.trim().replace(/\s+/g, ' '),
+    sizeVal: document.querySelector('.summit .ticket [data-label="Size"] input')?.value ?? null,
+    summary: document.querySelector('.summit .ticket')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 350),
+  }));
 
-// Now Desk Search: "long sol 50% no stop" and inspect preview / review
-await page.keyboard.press('Control+k');
-await page.locator('.inksearch input').fill('long sol 50% no stop');
-await page.waitForTimeout(350);
-const deskSearch50 = await page.evaluate(() => ({
-  rows: [...document.querySelectorAll('.inkbody [role="option"]')].slice(0, 2).map(e => e.textContent?.trim().replace(/\s+/g, ' ').slice(0, 140)),
-  effect: document.querySelector('.inkbody .effect')?.textContent?.trim().replace(/\s+/g, ' ') ?? null,
-}));
-await page.keyboard.press('Escape');
-await page.keyboard.press('Escape');
+  // Desk Search: "long sol 50% no stop" AND "long sol 50% 5x no stop"
+  await page.keyboard.press('Control+k');
+  const inp = page.locator('.inksearch input');
+  await inp.fill('long sol 50% no stop');
+  await page.waitForTimeout(350);
+  const desk50 = await page.evaluate(() => ({
+    row: document.querySelector('.inkbody [role="option"]')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 140),
+    effect: document.querySelector('.inkbody .effect')?.textContent?.trim().replace(/\s+/g, ' ') ?? null,
+  }));
+  await inp.fill('long sol 50% 5x no stop');
+  await page.waitForTimeout(350);
+  const desk50_5x = await page.evaluate(() => ({
+    row: document.querySelector('.inkbody [role="option"]')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 140),
+    effect: document.querySelector('.inkbody .effect')?.textContent?.trim().replace(/\s+/g, ' ') ?? null,
+  }));
+  await inp.fill('long sol $300 no stop');
+  await page.waitForTimeout(350);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(900);
+  const deskRev300 = await page.evaluate(() => document.querySelector('dialog[open]')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 480) ?? null);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
 
-// Also Desk Search: "long sol $300 no stop" -> open Review (don't confirm) and read text
-await page.keyboard.press('Control+k');
-await page.locator('.inksearch input').fill('long sol $300 no stop');
-await page.waitForTimeout(300);
-await page.keyboard.press('Enter');
-await page.waitForTimeout(900);
-const deskReview300 = await page.evaluate(() => document.querySelector('dialog[open]')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 500) ?? null);
-await page.keyboard.press('Escape');
-await page.waitForTimeout(200);
-
-// Now go to Home ("/") and type the EXACT same "long sol $300 no stop" in Home Search -> inspect Review!
-await page.goto('https://app.local-test.invalid/home', { waitUntil: 'domcontentloaded' });
-await page.waitForTimeout(1800);
-await page.keyboard.press('Control+k');
-const homeInp = page.locator('input[role="combobox"], .inksearch input, input[placeholder*="Search" i]').first();
-await homeInp.waitFor({ state: 'visible', timeout: 8000 });
-await homeInp.fill('long sol $300 no stop');
-await page.waitForTimeout(400);
-const homeRow = await page.evaluate(() => [...document.querySelectorAll('[role="option"]')].slice(0, 2).map(e => e.textContent?.trim().replace(/\s+/g, ' ').slice(0, 140)));
-await page.keyboard.press('Enter');
-await page.waitForTimeout(1000);
-const homeReview300 = await page.evaluate(() => document.querySelector('dialog[open], [role="dialog"]')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 500) ?? null);
-await page.keyboard.press('Escape');
-
-print('SOL_COMPARE', { solTicketHead, ticketFifty, deskSearch50, deskReview300, homeRow, homeReview300 });
+  // Now Home Search: "long sol $300 no stop"
+  await page.goto('https://app.local-test.invalid/home', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  await page.keyboard.press('Control+k');
+  const hInp = page.locator('input[role="combobox"], .inksearch input').first();
+  await hInp.waitFor({ state: 'visible', timeout: 8000 });
+  await hInp.fill('long sol $300 no stop');
+  await page.waitForTimeout(400);
+  const homeRow300 = await page.evaluate(() => document.querySelector('[role="option"]')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 140) ?? null);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1000);
+  const homeRev300 = await page.evaluate(() => document.querySelector('dialog[open], [role="dialog"]')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 480) ?? null);
+  await page.keyboard.press('Escape');
+  return { ticket50, desk50, desk50_5x, deskRev300, homeRow300, homeRev300 };
+});
