@@ -1,0 +1,6 @@
+print('ways', await t.out(5000)); await kit.wait(3000);
+await page.goto(`${kit.PUBLIC}/uc/account`); await kit.settlePage(page); await kit.wait(6000);
+await page.goto(`${kit.PUBLIC}/money`); await kit.settlePage(page); await kit.wait(5000);
+await page.getByRole('button',{name:'People',exact:true}).or(page.getByRole('tab',{name:'People'})).first().click(); await kit.wait(1500);
+print(await page.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(i=>`${i.getAttribute('aria-label')}|${i.placeholder}|${i.type}`).join('\n')));
+await t.snap('people'); print((await page.evaluate(()=>document.body.innerText)).match(/Your wallet[\s\S]{0,200}/)?.[0]);
