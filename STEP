@@ -1,6 +1,7 @@
-const p = (await open('phone')).page;
-for (let i=0;i<3;i++){ const b = p.getByRole('button', { name: /^← Back|^Back/ }); if (await b.count()) { await b.first().evaluate(x=>x.click()); await p.waitForTimeout(1500);} }
-await p.getByRole('tab', { name: 'Money' }).first().click({ timeout: 5000 }).catch(async()=>{ print(await p.getByRole('button').allInnerTexts().then(a=>a.slice(0,20))); });
-await p.waitForTimeout(5000);
+const p = (await home('phone')).page;
+await p.getByText('Money', { exact: true }).last().click({ timeout: 8000 }).catch(e=>print(String(e).slice(0,80)));
+await p.waitForTimeout(6000);
+const w = p.getByRole('button', { name: /What it allows/ });
+print(await w.count());
 const x = await p.locator('body').innerText();
-const i = x.indexOf('From your wallet'); print(x.slice(Math.max(0,i-300), i+700));
+const i = x.indexOf('From your wallet'); print(x.slice(Math.max(0,i-200), i+600));
