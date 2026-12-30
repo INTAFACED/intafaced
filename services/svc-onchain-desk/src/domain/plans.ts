@@ -38,7 +38,6 @@ import {
   committed,
   committedIn,
   fetchesElsewhere,
-  inUse,
   inUseBy,
   isOver,
   neededForPlans,
@@ -251,10 +250,10 @@ export async function draftRepeat(
   coversFees(app, input.toleranceBps, 'The tolerance');
   const leastPerPart = input.leastPerPart === null ? most(market / 4n, 1n) : toUnits(pair.buy, input.leastPerPart);
   const endsAt = firstAt + input.everySeconds * (input.parts - 1) + input.openForSeconds - 1;
-  // What a person is promised is the price of that moment. Our own floor of a quarter only guards against a wrong price, and beside a real one it reads
+  // What a person is promised is the price when its turn comes. Our own floor of a quarter only guards against a wrong price, and beside a real one it reads
   // like the price, so it is named to the wallet only when the person chose it.
   const promise =
-    `each at Chainlink's price of that moment, at most ${input.toleranceBps / 100}% below it` +
+    `each at Chainlink's price when its turn comes, at most ${input.toleranceBps / 100}% below it` +
     (input.leastPerPart === null ? '' : `, and never for less than ${wire(pair.buy, leastPerPart)} ${pair.buy.symbol}`);
 
   const total = sellPerPart * BigInt(input.parts);

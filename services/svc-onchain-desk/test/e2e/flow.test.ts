@@ -148,7 +148,7 @@ describe('a repeated order', () => {
     expect(plan.terms.sells).toBe('300');
     expect(plan.steps).toHaveLength(2);
     // The floor of a quarter guards against a wrong price. Beside a real one it would read like the price.
-    expect(plan.steps[1]!.label).toContain("each at Chainlink's price of that moment, at most 1% below it, until");
+    expect(plan.steps[1]!.label).toContain("each at Chainlink's price when its turn comes, at most 1% below it, until");
     const before = await c.untilPlan(plan.planId, 'the order', () => true);
     expect(before).toMatchObject({ kind: 'repeat', state: 'active', sellPerPart: '100', toleranceBps: 100, feeBps: FEE_BPS });
     expect(await c.units(USDC)).toBe(usdc(1_000));
