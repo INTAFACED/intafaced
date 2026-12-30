@@ -1,26 +1,10 @@
-const state = () => page.evaluate(() => ({
-  tickets: [...document.querySelectorAll('.ticket')].map((x) => [x.dataset.market, ...[...x.querySelectorAll('input:not([type=checkbox])')].map((i) => i.value)]),
-  charts: [...document.querySelectorAll('[data-box] .chart')].map((c) => [c.closest('[data-box]').dataset.box, c.dataset.market, /MACD/.test(c.closest('[data-box]').textContent)]),
-  focus: document.activeElement.closest('[data-box]')?.dataset.box ?? document.activeElement.tagName }));
-const search = async (words) => { await page.keyboard.press('Control+k'); await page.locator('dialog[open] input').first().waitFor({ timeout: 8000 }); await page.waitForTimeout(500); await page.keyboard.press('Control+a'); await page.keyboard.type(words); await page.waitForTimeout(900); return page.evaluate(() => [...document.querySelectorAll('dialog[open] [role=option]')].slice(0, 4).map((x) => x.innerText.replace(/\s+/g, ' '))); };
-const shut = async () => { for (let i = 0; i < 4 && (await page.locator('dialog[open]').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); } };
-await shut();
-print('rows', await search('add order'));
-await page.locator('dialog[open] [role=option]').filter({ hasText: /Add Order(?! book)/ }).first().click(); await page.waitForTimeout(1500);
-const forms = page.locator('form.orderForm').filter({ visible: true });
-print('forms', await forms.count(), JSON.stringify((await state()).tickets));
-await t.snap('two');
-if (await forms.count() === 2) {
-  for (const [i, size, at] of [[0, '777', '46000'], [1, '321', '51500']]) {
-    const f = forms.nth(i);
-    await f.getByRole('button', { name: 'limit', exact: true }).click();
-    await f.getByRole('textbox', { name: 'Limit price' }).fill(at);
-    await f.getByRole('textbox', { name: 'Size' }).fill(size);
-  }
-  print('drafts', JSON.stringify((await state()).tickets));
-  await page.locator('[data-box=book1] button, [data-box=book1] [role=button], [data-box=book1] tr').filter({ hasText: '59,990' }).first().click();
-  await page.waitForTimeout(500);
-  print('said', await page.locator('.notice').allInnerTexts(), JSON.stringify((await state()).tickets));
-  await forms.nth(1).getByRole('textbox', { name: 'Size' }).click(); await page.waitForTimeout(400);
-  print('chosen', JSON.stringify((await state()).tickets), 'open dialogs', await page.locator('dialog[open]').count());
-}
+const other = await page.context().newPage();
+const ready = async (p) => { await p.locator('form.orderForm').first().waitFor({ timeout: 30000 }); await p.waitForTimeout(1200); };
+const names = (p) => p.evaluate(async () => { document.querySelector('[data-desks]').click(); await new Promise((r) => setTimeout(r, 400)); const all = [...document.querySelectorAll('.deskRow b')].map((x) => x.textContent); document.querySelector('[data-desks]').click(); return all; });
+const keep = async (p, name) => { await p.locator('[data-desks]').click(); const f = p.getByRole('textbox', { name: 'Name for this desk' }); await f.fill(name); await f.press('Enter'); await p.waitForTimeout(500); };
+await other.goto(page.url()); await ready(other);
+await keep(page, 'Morning'); await keep(other, 'Evening');
+print('A', await names(page)); print('B', await names(other));
+await page.reload(); await other.reload(); await ready(page); await ready(other);
+print('A reloaded', await names(page)); print('B reloaded', await names(other));
+await other.close();
