@@ -1,11 +1,2 @@
-const main = () => page.getByRole('main').last();
-globalThis.starts = 0; globalThis.letThrough = false;
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(4000);
-await main().getByRole('button',{name:/On BTC · 1 try/}).first().click({timeout:8000}); await page.waitForTimeout(3000);
-await main().getByRole('button',{name:'Let it trade by itself'}).click({timeout:8000}); await page.waitForTimeout(3000);
-await main().getByRole('button',{name:'I know that is too little to go by'}).click({timeout:5000}).catch(()=>{});
-const i = main().locator('input');
-for (const [n,v] of [[0,'500'],[1,'200'],[2,'20'],[3,'100']]) await i.nth(n).fill(v,{timeout:5000});
-await page.waitForTimeout(3000);
-await main().getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000}); await page.waitForTimeout(30000);
-print('calls', globalThis.starts, (await main().getByRole('button').allInnerTexts()).filter(x=>/go on|take it back/i.test(x)));
+globalThis.letThrough = true;
+print(String(await t.out(9900)).slice(0,200));
