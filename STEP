@@ -13,7 +13,7 @@ await p.snap('mk');
 for (let i = 0; i < 4; i++) {
   await pg.getByRole('button', { name: /^Open Bitcoin/ }).click(); await pg.waitForTimeout(1500);
   const before = hits; hold = 4000;
-  await pg.evaluate(() => { window.__seen = []; window.__mo = new MutationObserver(() => { for (const e of document.querySelectorAll('.coin.letters')) if (e.offsetWidth) window.__seen.push(e.textContent); }); window.__mo.observe(document.body, { subtree: true, childList: true, attributes: true }); });
+  await pg.evaluate(() => { window.__seen = []; window.__mo = new MutationObserver(() => { for (const b of document.querySelectorAll('button')) if (/^Open Bitcoin/.test(b.textContent.trim().replace(/^B(?=Open)/,''))) for (const e of b.querySelectorAll('.coin.letters')) window.__seen.push(e.textContent); }); window.__mo.observe(document.body, { subtree: true, childList: true, attributes: true }); });
   if (i % 2 === 0) await pg.getByRole('button', { name: /^(Close|Back)/ }).last().click(); else await pg.goBack();
   await pg.getByRole('button', { name: /^Open Bitcoin/ }).waitFor(); await pg.waitForTimeout(700);
   const during = await state(); if (i === 0) await p.snap('held-mk');
@@ -26,6 +26,4 @@ out.push('sol: ' + await pg.evaluate(() => [...document.querySelectorAll('button
 await box.fill(''); await pg.keyboard.press('Escape');
 await pg.unroute('**/coins/btc.svg', h); await cdp.send('Network.setCacheDisabled', { cacheDisabled: false });
 print(out.join('\n'));
-const l = await home('laptop'); const lp = l.page;
-await l.snap('lap-home');
-print(await lp.locator('button:visible').allInnerTexts().then(a=>a.map(s=>s.replace(/\s+/g,' ').slice(0,30)).slice(0,60).join(' / ')));
+
