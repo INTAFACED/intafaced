@@ -287,7 +287,7 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           </span>
         </header>
         {t && r ? (
-          <Answer test={t} result={r} name={name} />
+          <Answer test={t} result={r} name={name} lab={lab} brief={starts} />
         ) : t?.state.is === 'failed' ? (
           <Failed words={t.state.words} ours={t.state.ours} lab={lab} />
         ) : (

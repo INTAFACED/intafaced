@@ -232,6 +232,11 @@ export const lossSchema = z.strictObject({
     stillUnder: z.boolean(),
     worstTrade: lostSchema.nullable(),
     longestLosingRow: z.strictObject({ trades: count, usd: figureSchema }),
+    /**
+     * The UTC day on which the money stood furthest below what it was when that day began, in dollars, and how far that was in percent of it. Null:
+     * no day ever stood below its beginning. Missing: the test was made before the lab looked at this.
+     */
+    worstDay: lostSchema.extend({ day: time }).nullable().optional(),
   }),
   /** The first trade, at its stop and past it. Null: the lab would not send it. */
   oneTrade: z
@@ -248,6 +253,25 @@ export const lossSchema = z.strictObject({
   /** The test's candles shuffled in pieces. Null: too little to tell. */
   wholeTest: shuffledSchema.nullable(),
   days30: shuffledSchema.nullable(),
+  /**
+   * What the same trades would have done for somebody who began on another day. Null: too few days, no trade, one that didn't happen, or the money ran
+   * out. Missing: the test was made before the lab looked at this.
+   */
+  starts: z
+    .strictObject({
+      /** How long each start is looked at, and how much later `later` begins. */
+      days: count,
+      /** The money at the end of the test for whoever began that many days later. */
+      later: figureSchema,
+      /** On how many days somebody could have begun. That many days after, the money stood higher for `up` of them and lower for `down`. */
+      all: count,
+      up: count,
+      down: count,
+      /** The start that had lost most by then, in percent of its money, below zero. Null: none had lost. */
+      worst: z.strictObject({ day: time, percent: figureSchema }).nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 export type Loss = z.infer<typeof lossSchema>;
 
