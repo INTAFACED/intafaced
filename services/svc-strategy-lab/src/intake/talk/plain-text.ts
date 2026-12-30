@@ -62,8 +62,8 @@ const SAME: readonly (readonly [string, string])[] = [
   ['avg|avrg|avrage|averge|avergae|averages|mean', 'average'],
   ['hi|highs', 'high'],
   ['lo|lows', 'low'],
-  ['maximum|max(?= of)|top(?= of the last)', 'high'],
-  ['minimum|min(?= of)', 'low'],
+  ['maximum(?! (?:(?:of )?\\d[\\d.]* +(?:%|usd)|\\d))|max(?= of (?!\\d))|top(?= of the last)', 'high'],
+  ['minimum(?! (?:(?:of )?\\d[\\d.]* +(?:%|usd)|\\d))|min(?= of (?!\\d))', 'low'],
   ['brk|brks|brkout|break-out|breakouts|break out', 'breakout'],
   ['pdh', 'previous day high'],
   ['pdl', 'previous day low'],
@@ -176,7 +176,7 @@ const SAME: readonly (readonly [string, string])[] = [
   ['fridays?|fri', 'friday'],
   ['saturdays?|sat(?! in)', 'saturday'],
   ['sundays?|sun', 'sunday'],
-  ['gmt|utc time|utc 0', 'utc'],
+  ['(?<!(?:buy|buying|long|short|sell|trade) )gmt|utc time|utc 0', 'utc'],
   ['downwards?|to the downside', 'down'],
 ];
 const SAME_WORDS = SAME.map(([from, to]) => [new RegExp(`(?<![\\w$\\uE000/.-])(?:${from})(?![\\w/]|-(?=\\w))`, 'g'), to] as const);
@@ -203,6 +203,31 @@ export function plainText(text: string, names: CoinNames): string {
       /\b(max|min) ?\( ?(high|low|close)s? ?\[ ?t ?- ?(\d+) ?: ?t ?\] ?\)/g,
       (_, ...[most, of, n]: string[]) => `the ${most === 'max' ? 'highest' : 'lowest'} ${of} of the previous ${n} candles`,
     )
+    // Formulas in a sentence: "ta.rsi(close, 14)", "ta.crossover(a, b)", "strategy.entry("L", strategy.long)".
+    .replace(/\bta\. ?(rsi|ema|sma|wma|hma) ?\( ?close ?, ?(\d+) ?\)/g, '$1($2)')
+    .replace(/\bta\. ?(sma|ema) ?\( ?vol(?:ume)? ?, ?(\d+) ?\)/g, '$2 candle average volume')
+    .replace(/\bta\. ?highest ?\( ?(?:high ?, ?)?(\d+) ?\)(?: ?\[ ?1 ?\])?/g, 'the highest high of the last $1 candles')
+    .replace(/\bta\. ?lowest ?\( ?(?:low ?, ?)?(\d+) ?\)(?: ?\[ ?1 ?\])?/g, 'the lowest low of the last $1 candles')
+    .replace(/\bta\. ?atr ?\( ?(\d+) ?\)/g, 'atr($1)')
+    .replace(
+      /\b(?:ta\. ?)?cross(over|under) ?\( ?([^(),]+(?:\([^()]*\))?) ?, ?([^(),]+(?:\([^()]*\))?) ?\)/g,
+      (_, ...[way, a, b]: string[]) => `${a} crosses ${way === 'over' ? 'above' : 'below'} ${b}`,
+    )
+    .replace(/\bstrategy\. ?entry ?\( ?(?:"[^"]*"|'[^']*'|\w+) ?, ?strategy\. ?(long|short) ?\)/g, (_, side: string) =>
+      side === 'long' ? 'buy' : 'short',
+    )
+    .replace(/\bstrategy\. ?close(?: ?\([^()]*\)|_all ?\( ?\))/g, 'sell')
+    .replace(/\b(?:wait|waiting) to (buy|short|go long|go short|get in|enter) until\b/g, '$1 when')
+    .replace(/\bb2b\b/g, 'back to back')
+    .replace(/(?<=\d)pct\b/g, '%')
+    .replace(/\buniversal(?: time)?\b/g, 'utc')
+    .replace(
+      /\b(\d\d?)(?::00)? (?:oclock )?in the (morning|afternoon|evening)\b/g,
+      (_, ...[n, half]: string[]) => `${n}${half === 'morning' ? 'am' : 'pm'}`,
+    )
+    .replace(/\b([01]\d|2[0-3])([0-5]\d) ?(?:z|utc|gmt|hours)\b/g, '$1:$2 utc')
+    .replace(/\b([01]?\d|2[0-3])h ?(?:z|utc|gmt)\b/g, '$1:00 utc')
+    .replace(/\b(\d\d?:\d\d)z\b/g, '$1 utc')
     // "L BTC 15m", "S AVAX 1h": the side of a trade in one letter.
     .replace(/^\s*(l|s) (?=[\uE000a-z]+ (?:\d|m\d|h\d|d\b))/, (_, side: string) => (side === 'l' ? 'long ' : 'short '))
     .replace(/\bbar ?:/g, 'timeframe:')
@@ -211,7 +236,7 @@ export function plainText(text: string, names: CoinNames): string {
     .replace(/[’'`´]/g, '')
     // "L: ...", "S when ...", "-> L", "close L".
     .replace(
-      /(^|\n|-> ?|=> ?|\b(?:then|take|go|open|enter) )(l|s)(?= ?(?::|$|\n|\.)| (?:on|if|when|whenever|after|at|once)\b)/g,
+      /(^|\n|[.;|,] |-> ?|=> ?|\b(?:then|take|go|open|enter) )(l|s)(?= ?(?::|$|\n|\.)| (?:on|if|when|whenever|after|at|once)\b)/g,
       (_, before: string, side: string) => `${before}${side === 'l' ? 'long' : 'short'}`,
     )
     .replace(/\b(exit|close|sell|flatten|cover|out of) (?:l|s)\b(?! ?(?:&|\/))/g, '$1')
@@ -395,7 +420,7 @@ export function plainText(text: string, names: CoinNames): string {
     .replace(/\ba price of (\d+(?:\.\d+)?)(?! ?(?:usd|%))/g, '$1 usd')
     // "At 90% of the high" is 10% below it.
     .replace(
-      /\b(?:is |at |at most |below |under |or less )*([5-9]\d(?:\.\d+)?) % of (?=(?:the |its |my )*(?:\d+ candle |last |recent )*(?:highest|high|peak|top|average|ema|sma|\d+ (?:ema|sma)))/g,
+      /\b(?:is |at |at most |below |under |or less )*([5-9]\d(?:\.\d+)?) % of (?=(?:the |its |my )*(?:\d+ candle |last |recent |simple |exponential |moving )*(?:highest|high|peak|top|average|ema|sma|\d+ (?:ema|sma)))/g,
       (_, part: string) => `is ${formatAmount(parseAmount('100') - parseAmount(part))} % below `,
     )
     // "Friday at 20:00", in whatever order.

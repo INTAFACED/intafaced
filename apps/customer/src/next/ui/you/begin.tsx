@@ -20,11 +20,7 @@ const holdsOf = ({ worth, coins }: Run): string =>
     ...(coins.length > 2 ? [`${coins.length - 2} more coins`] : []),
   ].join(' + ');
 const ideasOf = ({ withIdeas }: Run): string =>
-  !withIdeas
-    ? ''
-    : withIdeas.worth === null
-      ? ', and some of it is with ideas that trade by themselves'
-      : `, ${gets(withIdeas.worth)} of it with ideas that trade by themselves`;
+  !withIdeas ? '' : withIdeas.worth === null ? ', and some of it is with your ideas' : `, ${gets(withIdeas.worth)} of it with your ideas`;
 /** In words, because a minus at the end of a line would leave a loss that reads as a gain. */
 const madeOf = (made: Dec): string =>
   sign(made) === 0 ? 'made nothing' : `${sign(made) < 0 ? 'lost' : 'made'} ${makes(made).replace(/^[^$]+/, '')}`;
