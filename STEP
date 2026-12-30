@@ -1,5 +1,10 @@
 const main = () => page.getByRole('main').last();
-await main().getByRole('button',{name:'Let it trade by itself'}).click(); await page.waitForTimeout(6000);
-const f = page.locator('form,[aria-label="Let it trade by itself"]').last();
-print((await main().innerText()).replace(/\n+/g,' | ').slice(0,2500));
-print('INPUTS', await main().locator('input').evaluateAll(e=>e.map(x=>[x.name,x.id,x.getAttribute('aria-label'),x.closest('label')?.innerText.slice(0,80),x.value])));
+await main().getByRole('button',{name:'I know that is too little to go by'}).click();
+const i = main().locator('input');
+for (const [n,v] of [[0,'500'],[1,'200'],[2,'5'],[3,'9']]) await i.nth(n).fill(v);
+await page.waitForTimeout(3000);
+const s=(await main().innerText()).replace(/\n+/g,' | '); print(s.slice(s.indexOf('How much may it use'), s.indexOf('What your wallet may be asked')+100));
+await t.snap('start-form');
+for (const [n,v] of [[2,'20'],[3,'100']]) await i.nth(n).fill(v);
+await page.waitForTimeout(3000);
+const s2=(await main().innerText()).replace(/\n+/g,' | '); print(s2.slice(s2.indexOf('Stop after losing in a day'), s2.indexOf('What your wallet may be asked')));
