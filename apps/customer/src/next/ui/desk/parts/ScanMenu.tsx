@@ -98,6 +98,7 @@ function Ask({
 }) {
   const how = HOW[of],
     name = how.name(span),
+    rising = of === 'volumeChange',
     [typed, type] = useState<string | null>(null),
     bad = typed !== null && parse(typed) === null;
   return (
@@ -105,7 +106,7 @@ function Ask({
       <span>{name}</span>
       <span className="pick">
         <select
-          aria-label={`${name}: any, at least or at most`}
+          aria-label={rising ? 'Volume vs previous closed hour' : `${name}: any, at least or at most, above or below`}
           value={one?.way ?? ''}
           onChange={(e) => {
             type(null);
@@ -114,31 +115,43 @@ function Ask({
           }}
         >
           <option value="">Any</option>
-          <option value="least">At least</option>
-          <option value="most">At most</option>
+          {rising ? (
+            <option value="above">Rising</option>
+          ) : (
+            <>
+              <option value="least">At least</option>
+              <option value="most">At most</option>
+              <option value="above">Above</option>
+              <option value="below">Below</option>
+            </>
+          )}
         </select>
         <Icon name="down" size={11} />
       </span>
       {one && (
         <>
-          <label className="than">
-            {how.unit === '$M' && '$'}
-            <input
-              aria-label={`${name}, ${how.unit === '$M' ? 'millions of dollars' : how.unit === '×' ? 'times its usual hour' : 'percent'}`}
-              aria-invalid={bad || undefined}
-              title={bad ? `Not a number. ${amountOf(one)} still counts` : undefined}
-              inputMode="decimal"
-              autoComplete="off"
-              value={typed ?? String(one.than)}
-              onChange={(e) => {
-                type(e.target.value);
-                const than = parse(e.target.value);
-                if (than !== null && than !== one.than) put({ ...one, than });
-              }}
-              onBlur={() => type(null)}
-            />
-            {how.unit === '$M' ? 'M' : how.unit}
-          </label>
+          {rising ? (
+            <span />
+          ) : (
+            <label className="than">
+              {how.unit === '$M' && '$'}
+              <input
+                aria-label={`${name}, ${how.unit === '$M' ? 'millions of dollars' : how.unit === '×' ? 'times its usual hour' : how.unit === '' ? 'points' : 'percent'}`}
+                aria-invalid={bad || undefined}
+                title={bad ? `Not a number. ${amountOf(one)} still counts` : undefined}
+                inputMode="decimal"
+                autoComplete="off"
+                value={typed ?? String(one.than)}
+                onChange={(e) => {
+                  type(e.target.value);
+                  const than = parse(e.target.value);
+                  if (than !== null && than !== one.than) put({ ...one, than });
+                }}
+                onBlur={() => type(null)}
+              />
+              {how.unit === '$M' ? 'M' : how.unit}
+            </label>
+          )}
           <small title={count == null ? 'Not known yet' : `${count} meet this one by itself`}>{count ?? '–'}</small>
         </>
       )}
@@ -278,6 +291,24 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
             put={(next) => ask({ when: [...set.when.filter((x) => x.of !== of), ...(next ? [next] : [])] })}
           />
         ))}
+        <div className="ask">
+          <span>Charts</span>
+          <span className="pick">
+            <select
+              aria-label="Independent chart limit"
+              value={set.chartLimit ?? ''}
+              onChange={(e) => {
+                const { chartLimit, ...rest } = set;
+                if (e.target.value) ask({ chartLimit: 3 });
+                else if (chartLimit) take({ ...rest, ...(scan ? { scan } : {}) });
+              }}
+            >
+              <option value="">All</option>
+              <option value="3">Top 3</option>
+            </select>
+            <Icon name="down" size={11} />
+          </span>
+        </div>
       </div>
       <div className="scanSum">
         <small>

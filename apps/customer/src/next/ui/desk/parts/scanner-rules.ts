@@ -3,6 +3,7 @@
  * and draw by, never an amount somebody trades with, so plain numbers. What can't be known is null and never zero.
  */
 import type { Candle, Dec, Market, MarketId, Quote, Time } from '../../../plug';
+import { rsi } from '../chart/studies';
 import { toPixel } from '../../../base/dec';
 
 export const HOUR = 3_600_000;
@@ -33,6 +34,59 @@ export function closeBefore(bars: readonly Candle[] | undefined, at: Time): numb
   if (!bars?.length || bars.at(-1)!.t < at) return null;
   for (let i = bars.length - 1; i >= 0; i--) if (bars[i]!.t < at) return bars[i]!.c > 0 ? bars[i]!.c : null;
   return null;
+}
+
+interface Closed {
+  end: Time;
+  move4h: number | null;
+  volumeChange: number | null;
+  rsi: number | null;
+  rsiFrom: Time | null;
+}
+// The same day lines serve every panel and Search. Only the start of the running hour proves the previous close.
+const samples = new WeakMap<readonly Candle[], Closed>();
+export function closedHours(bars: readonly Candle[] | undefined, now: Time): Closed | null {
+  const end = Math.floor(now / HOUR) * HOUR;
+  if (!bars || bars.at(-1)?.t !== end) return null;
+  const known = samples.get(bars);
+  if (known?.end === end) return known;
+  const last = bars.length - 2;
+  let first = last + 1;
+  while (first > 0 && bars[first - 1]!.t === bars[first]!.t - HOUR) first--;
+  const count = last - first + 1;
+  const current = bars[last]?.v,
+    previous = bars[last - 1]?.v;
+  const volumeChange =
+    count >= 2 &&
+    current != null &&
+    previous != null &&
+    Number.isFinite(current) &&
+    Number.isFinite(previous) &&
+    current >= 0 &&
+    previous >= 0
+      ? current - previous
+      : null;
+  // A missing close breaks the price series, independently of the two volume readings.
+  let start = last + 1;
+  while (start > first && bars[start - 1]!.c > 0 && Number.isFinite(bars[start - 1]!.c)) start--;
+  const n = last - start + 1;
+  const move = n >= 5 ? bars[last]!.c / bars[last - 4]!.c : NaN;
+  const value =
+    n >= 15
+      ? rsi(
+          Float64Array.from(bars.slice(start, last + 1), (bar) => bar.c),
+          14,
+        ).at(-1)!
+      : NaN;
+  const result: Closed = {
+    end,
+    volumeChange,
+    move4h: Number.isFinite(move) && move > 0 ? move : null,
+    rsi: Number.isFinite(value) ? value : null,
+    rsiFrom: n >= 15 ? bars[start]!.t + HOUR : null,
+  };
+  samples.set(bars, result);
+  return result;
 }
 
 export interface Turnover {
@@ -193,6 +247,12 @@ export interface Row {
   strength: number | null;
   /** Its own move in that time. */
   move: number | null;
+  /** Closed-hour comparisons use a common end across both listings. */
+  closedAt: Time | null;
+  btc4h: number | null;
+  rsi: number | null;
+  rsiFrom: Time | null;
+  volumeChange: number | null;
   turnover: number | null;
   turnoverHour: Time | null;
   turnoverOf: number | null;
@@ -239,6 +299,7 @@ export interface Asked {
 /** Every future that takes orders and has a price. The public ranking keeps only the busiest listing per asset. */
 export function rowsOf({ markets, quotes, days, now, span, since, exactListings }: Asked): Row[] {
   const btc = moveOf(BTC, quotes, days, now, span),
+    benchmark = closedHours(days[BTC], now)?.move4h,
     best = new Map<string, { m: Market; q: Quote; volume: number }>();
   for (const m of markets) {
     const q = quotes[m.id];
@@ -250,6 +311,8 @@ export function rowsOf({ markets, quotes, days, now, span, since, exactListings 
   }
   return Array.from(best.values(), ({ m, q }) => {
     const move = moveOf(m.id, quotes, days, now, span),
+      closed = closedHours(days[m.id], now),
+      relative = closed?.move4h && benchmark ? closed.move4h / benchmark - 1 : NaN,
       turnover = turnoverOf(days[m.id], now),
       held = since(m.id),
       range = rangeOf(days[m.id], q),
@@ -262,6 +325,11 @@ export function rowsOf({ markets, quotes, days, now, span, since, exactListings 
       day: q.change24h,
       move,
       strength: move === null || btc === null || btc <= -1 ? null : (1 + move) / (1 + btc) - 1,
+      closedAt: closed?.end ?? null,
+      btc4h: Number.isFinite(relative) ? relative : null,
+      rsi: closed?.rsi ?? null,
+      rsiFrom: closed?.rsiFrom ?? null,
+      volumeChange: closed?.volumeChange ?? null,
       turnover: turnover?.times ?? null,
       turnoverHour: turnover?.hour ?? null,
       turnoverOf: turnover?.of ?? null,
@@ -299,7 +367,21 @@ export function marked(rows: readonly Row[]): Row[] {
   return rows.map((row) => ({ ...row, out: bits.get(row.id) ?? 0 }));
 }
 
-export const SORTS = ['market', 'mark', 'day', 'strength', 'turnover', 'volume', 'interest', 'open', 'funding', 'range', 'out'] as const;
+export const SORTS = [
+  'market',
+  'mark',
+  'day',
+  'strength',
+  'turnover',
+  'volume',
+  'interest',
+  'open',
+  'funding',
+  'range',
+  'out',
+  'btc4h',
+  'rsi',
+] as const;
 export type Sort = (typeof SORTS)[number];
 const valueOf = (row: Row, by: Exclude<Sort, 'market'>): number | null => {
   if (by === 'out') return outCount(row);

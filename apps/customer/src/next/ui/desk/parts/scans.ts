@@ -9,9 +9,9 @@ import type { Place } from '../../../base/command';
 import type { Dec, Live, Market, Plug } from '../../../plug';
 import { groups, ids, type Id } from '../boxes/layout';
 import type { Store } from '../boxes/store';
-import { compact, pct, usePlug, useStored, val } from '../core';
+import { clock, compact, pct, usePlug, useStored, val } from '../core';
 import { chartSettings, type ScanChart } from './scan-charts';
-import { marked, sorted, SORTS, SPANS, type Row, type Sort, type Span } from './scanner-rules';
+import { HOUR, marked, sorted, SORTS, SPANS, type Row, type Sort, type Span } from './scanner-rules';
 
 export const GROUPS: Record<Market['group'], string> = {
   crypto: 'Crypto',
@@ -29,11 +29,11 @@ export type Which = 'all' | 'list' | 'held' | Market['group'];
 const WHICH: readonly Which[] = ['all', 'list', 'held', ...(Object.keys(GROUPS) as Market['group'][])];
 
 /** Only what the scanner reads for every market. Open interest over time isn't here: it is noted only while this desk is open, so no scan can count on it. */
-export const METRICS = ['strength', 'turnover', 'range', 'day', 'funding', 'open'] as const;
+export const METRICS = ['strength', 'turnover', 'range', 'day', 'funding', 'open', 'btc4h', 'volumeChange', 'rsi'] as const;
 export type Metric = (typeof METRICS)[number];
 export interface Condition {
   of: Metric;
-  way: 'least' | 'most';
+  way: 'least' | 'most' | 'above' | 'below';
   /** As it is typed: 2 is 2%, 2× or $2M. */
   than: number;
 }
@@ -47,8 +47,9 @@ export interface ScannerChosen {
   when?: readonly Condition[];
   /** The scan it was opened from. */
   scan?: string;
+  chartLimit?: 3;
 }
-export type Settled = Required<Omit<ScannerChosen, 'scan'>> & { unsupported?: string };
+export type Settled = Required<Omit<ScannerChosen, 'scan' | 'chartLimit'>> & { chartLimit?: 3; unsupported?: string };
 export interface Scan {
   id: string;
   name: string;
@@ -66,8 +67,9 @@ export function settled(raw: unknown): Settled {
   const invalid = new Set<string>();
   if (raw !== undefined && !isRecord(raw)) invalid.add('settings');
   for (const key of Object.keys(x)) {
-    if (!['span', 'sort', 'up', 'which', 'floor', 'when', 'scan', 'unsupported'].includes(key)) invalid.add(key);
+    if (!['span', 'sort', 'up', 'which', 'floor', 'when', 'scan', 'chartLimit', 'unsupported'].includes(key)) invalid.add(key);
   }
+  if ('chartLimit' in x && x['chartLimit'] !== 3) invalid.add('chart limit');
   if ('when' in x && !Array.isArray(x['when'])) invalid.add('conditions');
   if (Array.isArray(x['when'])) {
     for (const rule of x['when'] as unknown[]) {
@@ -81,7 +83,8 @@ export function settled(raw: unknown): Settled {
         !metric ||
         when.some((w) => w.of === metric) ||
         Object.keys(rule).some((k) => !['of', 'way', 'than'].includes(k)) ||
-        (way !== 'least' && way !== 'most') ||
+        (way !== 'least' && way !== 'most' && way !== 'below' && way !== 'above') ||
+        (metric === 'volumeChange' && (than !== 0 || way !== 'above')) ||
         typeof than !== 'number' ||
         !(Math.abs(than) <= MOST)
       ) {
@@ -104,11 +107,14 @@ export function settled(raw: unknown): Settled {
   return {
     ...fields,
     when,
+    ...(x['chartLimit'] === 3 ? { chartLimit: 3 } : {}),
     ...(reason === undefined ? {} : { unsupported: typeof reason === 'string' && reason ? reason : unavailable('settings') }),
   };
 }
 const LOOKS: Record<Which, string> = { all: 'All markets', list: 'Watchlist', held: 'Your positions', ...GROUPS };
 const SORTED: Record<Sort, string> = {
+  btc4h: 'vs BTC, last 4 closed hours',
+  rsi: 'RSI 14, hourly',
   market: 'name',
   mark: 'price',
   day: '24h change',
@@ -122,9 +128,10 @@ const SORTED: Record<Sort, string> = {
   out: 'most extreme',
 };
 /** What a scan asks for, the conditions first, and what of it is worth a line. The rest is only said where it tells two scans apart. */
-function wordsOf({ when, which, floor, span, sort, up }: Settled): { all: string[]; main: string[] } {
+function wordsOf({ when, which, floor, span, sort, up, chartLimit }: Settled): { all: string[]; main: string[] } {
   const main = [
     ...when.map((one) => `${HOW[one.of].name(span)} ${signOf(one)}`),
+    ...(chartLimit ? [`Top ${chartLimit} charts`] : []),
     LOOKS[which],
     ...(which === 'list' || which === 'held' ? [] : [floor ? `Volume ${FLOOR_WORDS[FLOORS.indexOf(floor)]}` : FLOOR_WORDS[0]]),
   ];
@@ -141,7 +148,7 @@ const round = (v: number, digits: number): number => Number(v.toFixed(digits));
 const num = (v: Dec | null): number | null => (v === null || !Number.isFinite(Number(v)) ? null : Number(v));
 interface How {
   name(span: Span): string;
-  unit: '%' | '×' | '$M';
+  unit: '%' | '×' | '$M' | '';
   /** What stands there when somebody first asks for it. */
   first: number;
   read(row: Row): number | null;
@@ -151,6 +158,30 @@ interface How {
 }
 const share = (v: number | null, digits: number): number | null => (v === null ? null : round(v * 100, digits));
 export const HOW: Record<Metric, How> = {
+  btc4h: {
+    name: () => 'BTC · 4h close',
+    unit: '%',
+    first: 0,
+    read: (row) => (row.btc4h === null ? null : row.btc4h * 100),
+    show: (row) => pct(row.btc4h),
+    missing: 'four consecutive hours of closes against BTC aren’t known',
+  },
+  volumeChange: {
+    name: () => 'Vol vs prior 1h',
+    unit: '',
+    first: 0,
+    read: (row) => row.volumeChange,
+    show: (row) => (row.volumeChange! > 0 ? 'rising' : row.volumeChange! < 0 ? 'falling' : 'flat'),
+    missing: 'volume for both of the last two closed hours isn’t known',
+  },
+  rsi: {
+    name: () => 'RSI 14 · 1h',
+    unit: '',
+    first: 40,
+    read: (row) => row.rsi,
+    show: (row) => row.rsi!.toFixed(2),
+    missing: 'RSI needs at least 15 consecutive hourly closes',
+  },
   strength: {
     name: (span) => `vs BTC ${span}h`,
     unit: '%',
@@ -208,9 +239,32 @@ export const amountOf = ({ of, than }: Pick<Condition, 'of' | 'than'>): string =
     v = String(than).replace('-', '−');
   return unit === '$M' ? `$${v}M` : v + unit;
 };
-/** The same, as short as a dense line needs it. */
-export const signOf = (one: Condition): string => (one.way === 'least' ? '≥' : '≤') + amountOf(one);
-export const wantOf = (one: Condition): string => `at ${one.way} ${amountOf(one)}`;
+const SIGNS = { least: '≥', most: '≤', above: '>', below: '<' };
+export const signOf = (one: Condition): string => (one.of === 'volumeChange' ? 'rising' : SIGNS[one.way] + amountOf(one));
+export const wantOf = (one: Condition): string =>
+  one.of === 'volumeChange' ? 'rising' : `${one.way === 'least' || one.way === 'most' ? 'at ' : ''}${one.way} ${amountOf(one)}`;
+function meets(value: number | null, { way, than }: Condition) {
+  if (value === null) return null;
+  switch (way) {
+    case 'above':
+      return value > than;
+    case 'below':
+      return value < than;
+    case 'least':
+      return value >= than;
+    case 'most':
+      return value <= than;
+  }
+}
+export function sourceHours(row: Row, of: Metric): string {
+  const end = row.closedAt;
+  if (end === null) return '';
+  const start = of === 'btc4h' ? end - 4 * HOUR : of === 'volumeChange' ? end - 2 * HOUR : of === 'rsi' ? row.rsiFrom : null;
+  if (start === null) return '';
+  return of === 'volumeChange'
+    ? `${clock(end - HOUR)}–${clock(end)} vs ${clock(start)}–${clock(end - HOUR)}`
+    : `closes ${clock(start)}–${clock(end)}`;
+}
 export const conditionWords = (one: Condition, span: Span): string => `${HOW[one.of].name(span)} ${wantOf(one)}`;
 
 export interface Reason {
@@ -222,6 +276,7 @@ export interface Reason {
   is: string;
   want: string;
   sign: string;
+  source: string;
 }
 export function reasonsOf(row: Row, when: readonly Condition[], span: Span): Reason[] {
   return when.map((one) => {
@@ -229,7 +284,8 @@ export function reasonsOf(row: Row, when: readonly Condition[], span: Span): Rea
       v = how.read(row);
     return {
       of: one.of,
-      meets: v === null ? null : one.way === 'least' ? v >= one.than : v <= one.than,
+      meets: meets(v, one),
+      source: sourceHours(row, one.of),
       name: how.name(span),
       is: v === null ? 'unknown' : how.show(row),
       want: wantOf(one),
@@ -240,10 +296,10 @@ export function reasonsOf(row: Row, when: readonly Condition[], span: Span): Rea
 /** Yes only where every condition is known and met. One that isn't met settles it, whatever else is unknown. */
 export function matchOf(row: Row, when: readonly Condition[]): 'yes' | 'no' | 'unknown' {
   let unknown = false;
-  for (const { of, way, than } of when) {
-    const v = HOW[of].read(row);
-    if (v === null) unknown = true;
-    else if (way === 'least' ? v < than : v > than) return 'no';
+  for (const one of when) {
+    const result = meets(HOW[one.of].read(row), one);
+    if (result === null) unknown = true;
+    else if (!result) return 'no';
   }
   return unknown ? 'unknown' : 'yes';
 }
@@ -272,13 +328,28 @@ export function reasonWords(row: Row, when: readonly Condition[], span: Span): s
     told = is === 'no' ? all.filter((one) => one.meets === false) : is === 'unknown' ? all.filter((one) => one.meets === null) : all;
   return (
     (is === 'yes' ? 'Matches: ' : is === 'no' ? 'Doesn’t match: ' : 'Can’t be checked: ') +
-    told.map((one) => (one.meets === null ? HOW[one.of].missing : `${one.name} ${one.is}, asked ${one.want}`)).join('; ')
+    told
+      .map((one) =>
+        one.meets === null ? HOW[one.of].missing : `${one.name} ${one.is}${one.source ? ' (' + one.source + ')' : ''}, asked ${one.want}`,
+      )
+      .join('; ')
   );
 }
 
 // ---------------------------------------------------------------- where to begin
 
 const from = (name: string, set: ScannerChosen): { name: string; set: Settled } => ({ name, set: settled(set) });
+export const BTC_LEADERS = settled({
+  span: 4,
+  floor: 0,
+  sort: 'btc4h',
+  chartLimit: 3,
+  when: [
+    { of: 'btc4h', way: 'above', than: 0 },
+    { of: 'volumeChange', way: 'above', than: 0 },
+    { of: 'rsi', way: 'below', than: 40 },
+  ],
+} satisfies ScannerChosen);
 /** Somewhere to begin. Every figure can be changed, and nothing is kept until it is saved. */
 export const STARTS = [
   from('Breakouts', {
@@ -303,6 +374,7 @@ export const STARTS = [
     ],
   }),
   from('Crowded longs', { span: 24, sort: 'funding', floor: 1e7, when: [{ of: 'funding', way: 'least', than: 30 }] }),
+  { name: 'BTC leaders', set: BTC_LEADERS },
 ] as const;
 
 // ---------------------------------------------------------------- what a person keeps

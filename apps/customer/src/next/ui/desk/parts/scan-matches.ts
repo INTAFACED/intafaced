@@ -6,9 +6,11 @@ import type { Store } from '../boxes/store';
 import { nameOf } from '../chart/studies';
 import { scannerFeed } from './scanner-feed';
 import { BTC, rowsOf } from './scanner-rules';
-import { matching, scanPool, type Scan } from './scans';
+import { HOW, matchOf, matching, scanPool, type Scan } from './scans';
 
-function matches(p: Plug, { set }: Scan, limit: number) {
+/** A gap is not an exit. Alerts may forget a previous match only after a definite miss.
+ * A chart preview needs only the visible leaders, never per-listing subscriptions. */
+export function scanSample(p: Plug, { set }: Scan, limit = Infinity) {
   if (set.unsupported) return set.unsupported;
   if (p.borrowed || p.mode === 'watching') return 'Open your own desk to run a saved scan.';
   if (p.replayAt !== undefined) return 'A recorded hour holds only its own market.';
@@ -21,11 +23,14 @@ function matches(p: Plug, { set }: Scan, limit: number) {
     return which === 'list' ? 'Waiting for your watchlist.' : 'Waiting for your positions.';
   if ((set.sort === 'strength' || set.when.some((w) => w.of === 'strength')) && !current(p.quote(BTC)))
     return 'Waiting for a current BTC price.';
+  const days = current(p.lately);
+  if (set.when.some((w) => w.of === 'btc4h' || w.of === 'volumeChange' || w.of === 'rsi') && !days)
+    return 'Waiting for current hourly candles.';
   const now = Date.now(),
     every = rowsOf({
       markets,
       quotes,
-      days: current(p.lately) ?? {},
+      days: days ?? {},
       now,
       span,
       exactListings: !!mine,
@@ -33,12 +38,21 @@ function matches(p: Plug, { set }: Scan, limit: number) {
     }),
     pool = scanPool(every, set, mine ? new Set(mine) : null),
     rows = matching(pool, set).slice(0, limit);
-  if (!rows.length) return 'No confirmed matches right now. Open the scan to check its conditions.';
+
   // The feed can be current overall while one exchange has stopped sending prices.
   const stale = rows.find((row) => !current(p.quote(row.id)));
   if (stale) return `Waiting for a current ${stale.m.base} price.`;
   const by = new Map(markets.map((m) => [m.id, m]));
-  return rows.map((r) => ({ id: r.id, name: label(r.m, by) }));
+  const matched = rows.map((r) => ({ id: r.id, name: label(r.m, by) }));
+  const missed =
+    limit === Infinity
+      ? pool.filter((row) => matchOf(row, set.when) === 'no' && set.when.every((w) => HOW[w.of].read(row) !== null)).map((row) => row.id)
+      : [];
+  return { matched, missed };
+}
+export function scanMatches(p: Plug, scan: Scan, limit = Infinity) {
+  const sample = scanSample(p, scan, limit);
+  return typeof sample === 'string' ? sample : sample.matched;
 }
 
 /** Only read and rank the feed for a chart result actually listed. Search resolves the same row again before acting. */
@@ -48,8 +62,9 @@ export function scanCharts(p: Plug, store: Store, scan: Scan, note: string): Pla
     const { desk, setUp, width } = store.read(),
       ids = store.beside();
     if (!ids.length) return 'Add an independent chart first. Linked charts stay with their group.';
-    const rows = matches(p, scan, Math.min(charts.length, ids.length));
+    const rows = scanMatches(p, scan, Math.min(charts.length, ids.length, scan.set.chartLimit ?? Infinity));
     if (typeof rows === 'string') return rows;
+    if (!rows.length) return 'No confirmed matches right now. Open the scan to check its conditions.';
     const targets = rows.map((row, i) => ({ ...row, panel: ids[i]!, chart: charts[i]! }));
     return { targets, key: JSON.stringify([setUp.id, width, targets, targets.map(({ panel }) => desk.boxes[panel]?.market), scan.set]) };
   };
