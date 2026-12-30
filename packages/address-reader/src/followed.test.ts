@@ -29,6 +29,7 @@ class Exchange {
   isAway = false;
   /** How long an answer takes. */
   answersAfterMs = 0;
+  private waiting: { readonly atMs: number; readonly answer: () => void }[] = [];
   /** Whom the exchange is being asked about right now, and the most of them at once. */
   readonly answering: string[] = [];
   mostAnswering = 0;
@@ -36,6 +37,11 @@ class Exchange {
 
   constructor() {
     setInterval(() => this.push(), 5_000);
+    setInterval(() => {
+      const due = this.waiting.filter(({ atMs }) => atMs <= Date.now());
+      this.waiting = this.waiting.filter((one) => !due.includes(one));
+      for (const { answer } of due) answer();
+    }, 100);
   }
   size(address: string): number {
     return (this.trades.get(address) ?? []).reduce((all, { side, sz }) => all + (side === 'B' ? 1 : -1) * Number(sz), 0);
@@ -121,7 +127,7 @@ class Exchange {
     this.mostAnswering = Math.max(this.mostAnswering, new Set(this.answering).size);
     // What it knows when it is asked.
     const rows = type === 'userFillsByTime' ? (this.trades.get(user) ?? []).filter(({ time }) => Number(time) >= startTime) : [];
-    if (this.answersAfterMs) await new Promise((done) => setTimeout(done, this.answersAfterMs));
+    if (this.answersAfterMs) await new Promise<void>((answer) => this.waiting.push({ atMs: Date.now() + this.answersAfterMs, answer }));
     this.answering.splice(this.answering.indexOf(user), 1);
     return { ok: true, status: 200, text: async () => JSON.stringify(rows) };
   };
