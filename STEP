@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:/Buy BTC when it falls 5%/}).first().click({timeout:8000}); await t.draws(30);
-await page.locator('.lab-answer').first().waitFor({timeout:20000});
-let s=(await page.locator('main.lab').innerText()); 
-for (const k of ['On new days?','Final check lost','Let it trade by itself']) { const i=s.indexOf(k); print(k+' => '+(i<0?'(absent)':s.slice(i,i+260).replace(/\n+/g,' / '))); }
-await t.snap('lap-first-after');
+await t.draws(20);
+print((await page.locator('main.lab').innerText()).slice(0,900));
+print(page.url().replace(/https:\/\/[^/]+/,''));
+await t.snap('lap-first-open');
