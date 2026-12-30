@@ -71,6 +71,7 @@ import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { triesAgain } from '../columns/kept.ts';
 import { notYet } from '../columns/sure.tsx';
 import { useMeant } from '../columns/meant.ts';
+import { waitingAfter } from '../columns/waiting.ts';
 import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
 import { GuestDoor, useVisits } from './parts/TakeOver';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
@@ -1179,7 +1180,7 @@ function Receipt({
       : null;
   if (lost) return <Bare pos={lost.mine} stop={lost.stop} close={close} filled={lost.words} />;
   if (d.do === 'close all' && out.parts?.length)
-    return <Cleared out={out} flat={!!flat} partial={!!d.share && cmp(d.share, '1') < 0} since={since} close={close} />;
+    return <Cleared draft={d} out={out} flat={!!flat} partial={!!d.share && cmp(d.share, '1') < 0} since={since} close={close} />;
   return (
     <div className="receipt" role="status">
       {plain && !coinStop && <Leaves close={close} />}
@@ -1388,12 +1389,14 @@ const NORECORDS: NonNullable<Plug['records']> = none;
 const NOTRADES: NonNullable<Plug['trades']> = none;
 /** Out of everything: what it all earned, then each market by itself. */
 function Cleared({
+  draft,
   out,
   flat,
   partial,
   since,
   close,
 }: {
+  draft: Draft;
   out: Extract<Outcome, { result: 'accepted' }>;
   flat: boolean;
   partial: boolean;
@@ -1401,9 +1404,11 @@ function Cleared({
   close: () => void;
 }) {
   const p = usePlug(),
-    { popup } = useShell(),
+    { popup, review } = useShell(),
     read = useFeed(p.positions),
     positions = val(read),
+    orders = val(useFeed(p.orders)) ?? null,
+    waiting = waitingAfter(p, draft, out, orders, positions ?? null, val(useFeed(p.markets)) ?? null).left,
     trades = val(useFeed(p.trades ?? NOTRADES)),
     told = val(useFeed(toldOf(p)));
   // A close without an answer hears its end here too, each for itself: the exchange is asked until it knows.
@@ -1417,7 +1422,8 @@ function Cleared({
     if (!end) return r;
     const gone = end.reached && read.is === 'known' && read.at > end.at && !read.value.some((x) => x.market === r.market),
       trade = gone ? trades?.find((t) => t.market === r.market && t.closedAt >= since) : null;
-    return trade
+    // Its result takes the place of the engine's words only where the orders are read: until then those words alone say what still waits.
+    return trade && orders
       ? { ...r, state: 'done' as const, words: base(r.market) + ' ' + trade.side, result: trade.result }
       : { ...r, words: end.words, ended: true, gone };
   });
@@ -1473,8 +1479,21 @@ function Cleared({
           );
         })}
       </div>
+      {waiting && <p className="warn">{waiting.words}</p>}
       <div className="confirmFoot">
-        <span />
+        {waiting ? (
+          <button
+            className="minor"
+            onClick={() => {
+              close();
+              setTimeout(() => review(waiting.cancel));
+            }}
+          >
+            {waiting.name}
+          </button>
+        ) : (
+          <span />
+        )}
         <button className="primary" autoFocus onClick={close}>
           Done <kbd>{ENTER}</kbd>
         </button>

@@ -5,7 +5,22 @@ import { sleep } from '@intafaced/contracts/sleep';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Hold, Known, Live, Market, Order, OrderRecord, Outcome, Plug, Position, Refused, Reviewed, Told } from '../../plug';
+import type {
+  Draft,
+  Hold,
+  Known,
+  Live,
+  Market,
+  Order,
+  OrderRecord,
+  Outcome,
+  Plug,
+  Position,
+  Refused,
+  Reviewed,
+  Told,
+  Trade,
+} from '../../plug';
 import { still } from '../../base/known';
 import { cell } from '../../live/cell';
 import { fill } from '../../live/money/month.testkit';
@@ -113,11 +128,11 @@ const buy = { do: 'open', kind: 'market', market: 'BTC-PERP', side: 'long', size
 
 let root: Root;
 const popup = vi.fn();
-const show = (draft: Draft, account = plug, dismiss = () => {}) =>
+const show = (draft: Draft, account = plug, dismiss = () => {}, review: (draft: Draft) => void = () => {}) =>
   act(async () =>
     root.render(
       <Engine.Provider value={account}>
-        <Shell.Provider value={{ review: () => {}, popup, tell: () => {}, market: 'BTC-PERP' } as never}>
+        <Shell.Provider value={{ review, popup, tell: () => {}, market: 'BTC-PERP' } as never}>
           <Review draft={draft} close={dismiss} accepted={() => {}} />
         </Shell.Provider>
       </Engine.Provider>,
@@ -738,6 +753,91 @@ describe('a press without an answer hears only its own', () => {
       expect(said()).not.toContain('TEST ETH arrived');
       expect(said()).toContain('BTC: TEST refused');
     });
+  });
+});
+
+describe('a close of everything whose answer to one market was lost', () => {
+  const stays = 'Your order to buy 0.01 BTC at 45,000 still waits, and can open a new trade.';
+  const late = 'Your order did reach the exchange: sold 0.001 of 0.001 BTC at 50,000. Your resting BTC order stays.';
+  const resting = partial<Order>({ id: 'r', market: 'BTC-PERP', side: 'buy', kind: 'limit', price: '45000', size: '0.01', filled: '0' });
+  const closed = (market: string, result: string) => partial<Trade>({ market, side: 'long', closedAt: Date.now(), result });
+  /** Both are pressed, and only what became of ETH is answered. Then BTC is heard of, and the account is read again. */
+  async function answered(eth: 'done' | 'refused', waits: Known<readonly Order[]>) {
+    const became = cell<readonly Told[]>({ is: 'known', value: [], at: 0 }),
+      trades = cell<readonly Trade[]>({ is: 'known', value: [], at: 0 }),
+      orders = cell<readonly Order[]>(waits),
+      review = vi.fn();
+    const left = eth === 'done' ? [] : [{ ...position, market: 'ETH-PERP' }];
+    const account = partial<Plug>({
+      ...plug,
+      became,
+      trades,
+      orders,
+      markets: live([partial<Market>({ id: 'BTC-PERP', base: 'BTC', kind: 'perp', priceStep: () => '1' })]),
+      send: async () => ({
+        result: 'accepted',
+        filled: '10',
+        price: null,
+        orders: ['e'],
+        protected: true,
+        parts: [
+          { market: 'BTC-PERP', state: 'unanswered', words: 'BTC: TEST no answer yet', press: 'p1.BTC-PERP' },
+          eth === 'done'
+            ? { market: 'ETH-PERP', state: 'done', words: 'ETH long 1 closed', result: '2' }
+            : { market: 'ETH-PERP', state: 'refused', words: 'ETH: TEST refused' },
+        ],
+      }),
+    });
+    await show({ do: 'close all' } as Draft, account, () => {}, review);
+    await pass(1_000);
+    await press();
+    await pass(200);
+    await act(async () => {
+      became.set({
+        is: 'known',
+        value: [{ market: 'BTC-PERP', at: Date.now(), review: 'p1.BTC-PERP', reached: true, words: late }],
+        at: Date.now(),
+      });
+    });
+    await pass(200);
+    await act(async () => {
+      trades.set({ is: 'known', value: [closed('BTC-PERP', '-1')], at: Date.now() });
+      kept = { is: 'known', value: left, at: Date.now() };
+      for (const tell of readers) tell();
+    });
+    return { orders, review };
+  }
+  const known = (...value: Order[]): Known<readonly Order[]> => ({ is: 'known', value, at: Date.now() });
+
+  // Catches: "2 positions closed" and Done over an order that the review called cancelled, and that still opens a position (#20582).
+  test('the finished receipt says that the order still waits, and leads to cancelling exactly that one', async () => {
+    // Its stop opens nothing, a coin is no trade, and what waited in ETH is cancelled by the close itself.
+    const beside = [
+      partial<Order>({ ...resting, id: 's', side: 'sell', role: 'stop', trigger: '44000', closesOnly: true, waitsFor: 'r' }),
+      partial<Order>({ ...resting, id: 'c', market: 'BTC-USDC' }),
+      partial<Order>({ ...resting, id: 'x', market: 'ETH-PERP' }),
+    ];
+    const { orders, review } = await answered('done', known(resting, ...beside));
+    expect(said()).toContain('2 positions closed');
+    expect(said()).toContain('BTC long');
+    expect(said()).toContain(stays);
+    const cancel = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Cancel the BTC order')!;
+    await act(async () => cancel.click());
+    await pass(100);
+    expect(review).toHaveBeenCalledExactlyOnceWith({ do: 'cancel', orders: ['r'], market: 'BTC-PERP' });
+    await act(async () => orders.set(known()));
+    expect(said()).toContain('No open positions or orders');
+    expect(said()).not.toMatch(/still waits|Cancel the/);
+  });
+  test('it says so too while another position stayed open', async () => {
+    await answered('refused', known(resting));
+    expect(said()).toContain('ETH: TEST refused');
+    expect(said()).toContain(stays);
+  });
+  test('while nobody could read the orders, what the engine said about them stays', async () => {
+    await answered('done', { is: 'unknown', why: 'TEST' });
+    expect(said()).toContain('Your resting BTC order stays.');
+    expect(said()).not.toContain('positions closed');
   });
 });
 
