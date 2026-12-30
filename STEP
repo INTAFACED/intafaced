@@ -1,27 +1,13 @@
-const ph = await open('phone');
-const log = []; const t0 = Date.now();
-const handler = async (route) => {
-  const r = route.request(), u = new URL(r.url());
-  if (r.method() === 'GET') return route.fallback();
-  const body = r.postData() || '';
-  const what = `${u.host.split('.')[0]}${u.pathname} ${/"method":"(\w+)"/.exec(body)?.[1] ?? ''}`;
-  const slow = /sign|send|transaction/i.test(what) && !/estimate|getTransaction/i.test(what);
-  log.push([Date.now() - t0, what, slow ? 'SLOWED' : '']);
-  if (slow) await new Promise(res => setTimeout(res, 12000));
-  return route.fallback();
-};
-await page.context().route('**/*', handler);
-page.on('request', r => { if (r.method() !== 'GET') log.push([Date.now()-t0, 'req '+new URL(r.url()).pathname]); });
-const hold = page.getByRole('button', { name: /^Hold to move/ }).last();
-await hold.click({ delay: 1500 });
-await new Promise(r=>setTimeout(r,1500));
-const begin = ph.page.getByRole('button',{name:'Begin again with $10,000'});
-await begin.click();
-log.push([Date.now()-t0,'PHONE pressed begin again']);
-await new Promise(r=>setTimeout(r,4000));
-print('PHONE', (await ph.page.locator('body').innerText()).replace(/\n+/g,' / ').match(/You have .{0,900}/)?.[0]);
-await new Promise(r=>setTimeout(r,20000));
-await page.context().unroute('**/*', handler);
-print(log.map(x=>x.join(' ')).join('\n'));
-print('LAPTOP', (await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900));
-await t.snap('dep-after');
+const ph = await home('phone');
+await ph.page.getByRole('button',{name:'Money',exact:true}).click(); await new Promise(r=>setTimeout(r,3000));
+print('PHONE MONEY', (await ph.page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1500));
+await ph.snap('phone-money-other');
+const row = ph.page.getByRole('button',{name:/Moved to trading/}).first();
+if (await row.count()) { await row.click(); await new Promise(r=>setTimeout(r,2500)); print('PHONE RECEIPT', (await ph.page.getByRole('dialog').last().innerText()).replace(/\n+/g,' / ')); await ph.snap('phone-receipt'); }
+// laptop: reload, then bring the account back
+await page.reload(); await new Promise(r=>setTimeout(r,5000));
+print('RELOADED', (await page.locator('body').innerText()).replace(/\n+/g,' / ').match(/(Arrived in|What moved lately|This move).{0,500}/)?.[0]);
+await page.getByRole('button',{name:'Your account'}).first().click(); await new Promise(r=>setTimeout(r,2000));
+await page.getByRole('button',{name:/The money here/}).click(); await new Promise(r=>setTimeout(r,3000));
+print('PANEL', (await page.locator('body').innerText()).replace(/\n+/g,' / ').match(/Your accounts from before.{0,500}/)?.[0]);
+await t.snap('aside');
