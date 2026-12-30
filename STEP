@@ -1,4 +1,11 @@
 const l = await open('laptop'); const pg = l.page;
-await pg.mouse.move(120, 474); await pg.mouse.down(); await pg.mouse.move(400, 440, { steps: 6 }); await pg.mouse.move(1285, 48, { steps: 14 }); await pg.waitForTimeout(500); await l.snap('drag2'); await pg.mouse.up(); await pg.waitForTimeout(1500);
-await l.snap('tabbed2');
-print(await pg.evaluate(() => [...document.querySelectorAll('[data-box^=ticket]')].map(e => { const b = e.getBoundingClientRect(); return e.dataset.box + ' ' + Math.round(b.x) + ',' + Math.round(b.y) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height); })));
+const rect = async (s) => pg.locator(s).evaluate(e => { const b = e.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; });
+const t1 = await rect('[data-box=ticket1]'), t2 = await rect('[data-box=ticket2]'); print(JSON.stringify([t1, t2]));
+await pg.mouse.move(t2[0] + 120, t2[1] + 15); await pg.mouse.down();
+await pg.mouse.move(t2[0] + 300, t2[1] - 30, { steps: 5 });
+await pg.mouse.move(t1[0] + 110, t1[1] + 18, { steps: 8 }); await pg.waitForTimeout(1200);
+await pg.mouse.move(t1[0] + 112, t1[1] + 18, { steps: 2 }); await pg.waitForTimeout(800);
+print('ghost: ' + await pg.evaluate(() => { const g = document.querySelector('.landing'); return g ? g.textContent + ' onto=' + g.dataset.onto + ' hidden=' + g.hidden : 'none'; }));
+await pg.mouse.up(); await pg.waitForTimeout(1500);
+print(await pg.evaluate(() => [...document.querySelectorAll('[role=tab][data-tab^=ticket]')].map(e => e.dataset.tab + ' sel=' + e.getAttribute('aria-selected') + ' ' + Math.round(e.getBoundingClientRect().x))));
+await l.snap('tabbed3');
