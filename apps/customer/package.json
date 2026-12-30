@@ -20,6 +20,7 @@
     "@intafaced/contracts": "workspace:*",
     "@intafaced/i18n": "workspace:*",
     "@intafaced/money-math": "workspace:*",
+    "@intafaced/onchain-desk-contract": "workspace:*",
     "@intafaced/ui": "workspace:*",
     "@intafaced/strategy-lab-contract": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",

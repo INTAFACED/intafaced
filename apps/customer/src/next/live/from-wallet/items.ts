@@ -1,0 +1,145 @@
+/** What the service says of orders from a wallet, as the screens know it. */
+import type { DeskView, OrderView, PlanView, WalletView } from '@intafaced/onchain-desk-contract';
+import { add, compare, dec, ratio, roundScaled, str, ZERO } from '../../../data/decimal';
+import type { Dec } from '../../plug';
+import type { Permit, Sum, WalletOrder, WalletState } from '../../plug/from-wallet';
+
+/** The app calls a coin by its own name: wrapped ETH is the ETH that a wallet can trade with. */
+export const coinOf = (symbol: string): string => (symbol === 'WETH' ? 'ETH' : symbol);
+export const DOLLARS = 'USDC';
+export const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+export const tokenAt = (desk: DeskView, address: string) => desk.tokens.find((t) => same(t.address, address)) ?? null;
+export const tokenOf = (desk: DeskView, coin: string) => desk.tokens.find((t) => coinOf(t.symbol) === coin) ?? null;
+/** The coins that trade against dollars there. */
+export const coinsOf = (desk: DeskView): string[] =>
+  tokenOf(desk, DOLLARS) ? desk.tokens.map((t) => coinOf(t.symbol)).filter((c) => c !== DOLLARS) : [];
+
+const named = (desk: DeskView, address: string, amount: Dec): Sum => ({ asset: coinOf(tokenAt(desk, address)?.symbol ?? '?'), amount });
+/** Dollars for one coin, to the cent. Null: there is nothing to divide. */
+export function priceOf(dollars: Dec, coins: Dec): Dec | null {
+  const [d, c] = [dec(dollars), dec(coins)];
+  const one = d === null || c === null || c === ZERO ? null : ratio(d, c);
+  return one === null ? null : str(roundScaled(one, 2));
+}
+/** The network's own page of a transaction. A network nobody here knows has none. */
+const EXPLORERS: Readonly<Record<number, string>> = { 11155111: 'https://sepolia.etherscan.io' };
+export const proofOf = (desk: DeskView, transaction: string | null | undefined): string | null =>
+  transaction && desk.practice === null && EXPLORERS[desk.chainId] ? `${EXPLORERS[desk.chainId]}/tx/${transaction}` : null;
+
+const ORDER: Record<OrderView['state'], WalletState> = {
+  stored: 'waits',
+  open: 'waits',
+  cancelling: 'stopping',
+  filled: 'traded',
+  cancelled: 'stopped',
+  expired: 'ended',
+  refused: 'refused',
+};
+export function ofOrder(desk: DeskView, o: OrderView, now: number): WalletOrder {
+  const buys = tokenAt(desk, o.sellToken)?.symbol === DOLLARS,
+    gives = named(desk, o.sellToken, o.sellAmount),
+    least = named(desk, o.buyToken, o.atLeast),
+    ends = o.validTo * 1000,
+    // It was dropped, but whoever has it already could still fill it until its last second.
+    may = o.mayStillTrade && ends > now,
+    state: WalletState = may ? 'stopping' : ORDER[o.state];
+  return {
+    id: o.uid,
+    do: o.kind === 'swap' ? 'now' : 'at price',
+    side: buys ? 'buy' : 'sell',
+    coin: buys ? least.asset : gives.asset,
+    gives,
+    least,
+    price: o.kind === 'limit' ? (buys ? priceOf(gives.amount, least.amount) : priceOf(least.amount, gives.amount)) : null,
+    at: Date.parse(o.createdAt),
+    ends,
+    state,
+    final: state === 'traded' ? (o.fill?.settled ?? false) : ['stopped', 'ended', 'refused'].includes(state),
+    words: may ? 'It was called back, but somebody who had it already could still trade it until its time is over.' : null,
+    got: o.fill ? named(desk, o.buyToken, o.fill.bought) : null,
+    may: may ? ['rule out'] : state === 'waits' ? ['stop'] : [],
+    stopping: may ? 'transaction' : 'signature',
+    proof: proofOf(desk, o.fill?.transaction),
+  };
+}
+const PART = { upcoming: 'comes', open: 'open', filled: 'traded', missed: 'missed', cancelled: 'stopped' } as const;
+export function ofPlan(desk: DeskView, p: PlanView): WalletOrder {
+  const buys = tokenAt(desk, p.sellToken)?.symbol === DOLLARS,
+    each = dec(p.sellPerPart) ?? ZERO,
+    gives = named(desk, p.sellToken, str(each * BigInt(p.partsInAll))),
+    coin = buys ? coinOf(tokenAt(desk, p.buyToken)?.symbol ?? '?') : gives.asset,
+    fills = p.parts.flatMap((x) => (x.fill ? [x.fill] : [])),
+    // Of a long one only some parts are listed. What isn't there isn't counted as nothing.
+    whole = p.parts.length >= p.partsInAll || fills.length >= p.partsFilled,
+    got = fills.length && whole ? named(desk, p.buyToken, str(fills.reduce((n, f) => add(n, dec(f.bought) ?? ZERO), ZERO))) : null,
+    traded = p.partsFilled > 0,
+    state: WalletState =
+      p.state === 'stopped'
+        ? 'stopped'
+        : p.kind === 'stop'
+          ? traded
+            ? 'traded'
+            : p.state === 'finished'
+              ? 'ended'
+              : 'waits'
+          : p.state === 'active'
+            ? 'runs'
+            : p.state === 'settling'
+              ? 'runs'
+              : 'ended';
+  const open = p.parts.find((x) => x.state === 'open' || x.state === 'upcoming');
+  return {
+    id: p.id,
+    do: p.kind,
+    side: buys ? 'buy' : 'sell',
+    coin,
+    gives,
+    least:
+      p.atLeast === null ? null : named(desk, p.buyToken, str((dec(p.atLeast) ?? ZERO) * BigInt(p.kind === 'repeat' ? p.partsInAll : 1))),
+    price: p.trigger,
+    at: null,
+    ends: p.endsAt * 1000,
+    state,
+    final: p.state === 'stopped' || p.state === 'finished',
+    words: null,
+    got,
+    ...(p.kind === 'repeat'
+      ? {
+          each: p.parts.map((x) => ({ at: x.from * 1000, state: PART[x.state], got: x.fill?.bought ?? null })),
+          times: {
+            done: p.partsFilled,
+            all: p.partsInAll,
+            next: open && p.state === 'active' ? open.from * 1000 : null,
+            gives: p.sellPerPart,
+          },
+        }
+      : {}),
+    may: p.canStop && p.state !== 'stopped' && p.state !== 'finished' ? ['stop'] : [],
+    stopping: 'transaction',
+    proof: proofOf(desk, fills.at(-1)?.transaction ?? p.transaction),
+  };
+}
+const RANK = (x: WalletOrder): number => (x.final ? 1 : 0);
+export const itemsOf = (desk: DeskView, w: WalletView, now: number): WalletOrder[] =>
+  sorted([...w.orders.map((o) => ofOrder(desk, o, now)), ...w.plans.map((p) => ofPlan(desk, p))]);
+export const sorted = (all: readonly WalletOrder[]): WalletOrder[] =>
+  [...all].sort((a, b) => RANK(a) - RANK(b) || (b.at ?? b.ends) - (a.at ?? a.ends));
+
+export function permitsOf(desk: DeskView, w: WalletView): Permit[] {
+  const known = !w.late;
+  return w.balances.flatMap((b) => {
+    const asset = coinOf(tokenAt(desk, b.token)?.symbol ?? '?');
+    return (
+      [
+        ['orders', b.allowedForOrders, b.neededForOrders, b.orderApproval],
+        ['plans', b.allowedForPlans, b.neededForPlans, b.planApproval],
+      ] as const
+    ).flatMap(([kind, most, needed, how]) =>
+      compare(dec(most) ?? ZERO, ZERO) > 0
+        ? [{ asset, most, needed: known && how !== 'unknown' && how !== 'shared' ? needed : null, for: kind }]
+        : [],
+    );
+  });
+}
+export const asideOf = (desk: DeskView, w: WalletView): Sum[] =>
+  w.balances.flatMap((b) => (b.home === 'free' && compare(dec(b.account) ?? ZERO, ZERO) > 0 ? [named(desk, b.token, b.account)] : []));

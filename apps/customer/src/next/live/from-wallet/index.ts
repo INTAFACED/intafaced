@@ -1,0 +1,989 @@
+/**
+ * Orders from somebody's own wallet, joined to their service. The money stays in the wallet until it trades, so everything here is a permission or a
+ * signature: both are held against what was reviewed before the wallet is asked. What was confirmed is kept in this browser before anything goes out,
+ * with its signature and with the number of each transaction. After a lost answer or a reload that same order goes on. No new one is ever made for it:
+ * an order's own number is its key, and a transaction with the same number goes into the network only once.
+ */
+import { desk as deskSchemas, type DeskView, type OrderTerms, type OrderView, type Step, type TypedData, type WalletView } from './schemas';
+import type { ZodType } from 'zod';
+import { compare, dec, str, ZERO } from '../../../data/decimal';
+import { estimateCallFee, readNonce } from '../../../features/protocol/embedded-wallet/venue-deposit';
+import type { SignRequest, SignResult } from '../../../features/protocol/plain';
+import { parseReceipt } from '../../../features/protocol/wallet/receipt';
+import { walletTypedData } from '../../../features/trade/venue-api';
+import type { ApiClient, ApiResult } from '../../../shared/api';
+import type { Dec, Known, Refused } from '../../plug';
+import type {
+  FromWallet,
+  Permit,
+  Sum,
+  WalletAct,
+  WalletAsk,
+  WalletNow,
+  WalletOrder,
+  WalletOutcome,
+  WalletProblem,
+  WalletReviewed,
+  WalletState,
+} from '../../plug/from-wallet';
+import type { Node, Paid } from '../moves/sending/send';
+import type { Reading } from '../services';
+import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
+import { asideOf, coinsOf, DOLLARS, itemsOf, ofOrder, permitsOf, priceOf, same, sorted, tokenOf } from './items';
+import { movesMoney, ofUnits, permitsIn, unitsOf, wrongOrder, wrongSteps, type CowOrder } from './steps';
+import { AWAY, refusalOf } from './words';
+
+const PATH = 'onchain';
+const DESK_MS = 60_000;
+const VIEW_MS = 10_000;
+/** A service that isn't there is asked again now and then. */
+const AWAY_MS = 60_000;
+const ASKED_MS = 4_000;
+const REVIEW_MS = 90_000;
+const WAITS_MS = [800, 2_500];
+/** The service counts blocks a moment after they are there. */
+const COUNTS_MS = 1_500;
+const COUNTS = 12;
+const LOOK_MS = 1_500;
+const LOOKS = 120;
+/** For so long nothing is offered after a lost answer. That it can't trade twice rests on the order's number and never on this. */
+const SETTLES_MS = 20_000;
+const LATE_MS = 10 * 60_000;
+const DAY = 86_400;
+const EVERY = { day: DAY, week: 7 * DAY, month: 30 * DAY } as const;
+const NOW_BPS = 50;
+const NOW_FOR = 600;
+const REPEAT_BPS = 100;
+const REPEAT_OPEN = 3_600;
+const STOP_BPS = 300;
+const MOST_DAYS = 365;
+const MOST_TIMES = 52;
+/** Agreed to by name where the same order from before has no answer yet. */
+const ORDER_ANYWAY = 'order anyway';
+
+type Keeps<T> = { read(): Known<T>; watch(tell: () => void): () => void; set(next: T): void };
+interface GoingStep {
+  readonly step: Step;
+  /** The number the transaction has in its wallet. Kept before it goes out: with it, the same one can go in only once. */
+  readonly nonce: number | null;
+  readonly hash: string | null;
+  readonly done: boolean;
+}
+/** What was confirmed here and stands in no list of the service yet. */
+export interface Going {
+  readonly id: string;
+  readonly wallet: string;
+  readonly ask: WalletAsk;
+  readonly gives: Sum;
+  readonly least: Sum;
+  readonly at: number;
+  readonly ends: number;
+  readonly steps: readonly GoingStep[];
+  readonly order: { readonly body: CowOrder; readonly signature: string } | null;
+  /** When the signed order went to the service. */
+  readonly sentAt: number | null;
+  /** The front door said that it never got there. */
+  readonly never?: true;
+  /** The service has it, and its own list says so in a moment. */
+  readonly heard?: true;
+}
+export interface FromWalletDeps {
+  readonly api: () => ApiClient;
+  readonly userId: Store<string | null>;
+  /** The wallet that is open in this tab, in lower case. */
+  readonly address: Store<string | null>;
+  readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
+  /** Who answers for a network, for the wallet that is open here. Null: nobody can. */
+  readonly node: (address: string, chainId: number) => Node | null;
+  /** The same, once the wallet was asked to go to that network. */
+  readonly reach: (address: string, chainId: number) => Promise<Node | null>;
+  /** Has the wallet send it under this number. */
+  readonly pay: (call: { to: string; data: string; value: string; chainId: number }, owner: string, count: number) => Promise<Paid>;
+  readonly read: <T>(
+    key: string,
+    load: (signal: AbortSignal) => Promise<ApiResult<T>>,
+    everyMs: number,
+    retryMs?: number,
+  ) => Store<Reading<T>>;
+  readonly again: (...keys: string[]) => void;
+  readonly goings: Keeps<readonly Going[]>;
+  /** The front door says that its service runs. */
+  readonly runs: Store<boolean>;
+  /** What the app says one coin costs now. Null: it doesn't know. */
+  readonly price: (coin: string) => Dec | null;
+  readonly wait?: (ms: number) => Promise<void>;
+}
+const no = (refused: string, words: string): Refused => ({ refused, words });
+const OTHER = no('next.other_account', 'Another account or wallet is open now. Nothing more was sent.');
+const GONE = no('next.gone', 'This isn’t here any more.');
+const NO_NETWORK = no('next.no_network', 'Your wallet can’t reach the network this trades on. Nothing was sent.');
+const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
+const refuse = (x: Refused, item?: string): WalletOutcome => ({
+  result: 'refused',
+  code: x.refused,
+  words: x.words,
+  ...(item ? { item } : {}),
+});
+/** Dollars and coins at a price, always rounded up: they get at least what they asked for. */
+const upTo = (x: bigint, decimals: number): bigint => {
+  const one = 10n ** BigInt(18 - decimals);
+  return ((x + one - 1n) / one) * one;
+};
+const SCALE = 10n ** 18n;
+const share = (bps: number): Dec => str((BigInt(bps) * SCALE) / 10_000n);
+
+export function createFromWallet(deps: FromWalletDeps): FromWallet {
+  const { api, userId, address } = deps,
+    wait = deps.wait ?? ((ms: number) => new Promise<void>((go) => setTimeout(go, ms)));
+  const call = <T>(schema: ZodType<T>, method: 'GET' | 'POST', path: string, body?: unknown, signal?: AbortSignal): Promise<ApiResult<T>> =>
+    api().scopedRest(PATH, path, schema, { method, ...(body === undefined ? {} : { body }), ...(signal ? { signal } : {}) });
+  const post = <T>(schema: ZodType<T>, path: string, body: unknown = {}): Promise<ApiResult<T>> => call(schema, 'POST', path, body);
+  const lost = (r: Extract<ApiResult<unknown>, { ok: false }>): boolean =>
+    r.reason === 'uncertain' || r.reason === 'unreachable' || r.reason === 'invalid_response';
+  /** Only for what orders nothing: it is asked again after a lost answer, and while the last transaction is still being counted. */
+  const sure = async <T>(ask: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> => {
+    let last = await ask();
+    for (let n = 0; n < COUNTS && !last.ok; n += 1) {
+      const counts = last.code === 'onchain_desk.still_counting';
+      if (!counts && (!lost(last) || n >= WAITS_MS.length)) return last;
+      await wait(counts ? COUNTS_MS : WAITS_MS[n]!);
+      last = await ask();
+    }
+    return last;
+  };
+
+  // ---- what there is
+  const deskKey = (user: string): string => `next-from-wallet:${user}`,
+    linkedKey = (user: string): string => `next-from-wallet-mine:${user}`,
+    viewKey = (user: string, wallet: string): string => `next-from-wallet-view:${user} ${wallet}`;
+  const deskOf = (user: string) =>
+    deps.read(deskKey(user), (signal) => call(deskSchemas.desk, 'GET', '/v1/desk', undefined, signal), DESK_MS, AWAY_MS);
+  const linkedOf = (user: string) =>
+    deps.read(linkedKey(user), (signal) => call(deskSchemas.linked, 'GET', '/v1/wallets', undefined, signal), DESK_MS, AWAY_MS);
+  const viewOf = (user: string, wallet: string) =>
+    deps.read(
+      viewKey(user, wallet),
+      async (signal) => {
+        const v = await call(deskSchemas.wallet, 'GET', `/v1/wallets/${wallet}`, undefined, signal);
+        if (v.ok && userId.read() === user) settle(v.data);
+        return v;
+      },
+      VIEW_MS,
+      AWAY_MS,
+    );
+  const answer = <T>(one: Reading<T>, why = AWAY): Answer<T> =>
+    one.data ? { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) } : one.failure ? { missing: 'unread', why } : LOADING;
+  const whose = (get: Get): string => `${get(userId) ?? ''} ${get(address) ?? ''}`;
+  const desk = (get: Get): Answer<DeskView> => {
+    const user = get(userId);
+    return user === null ? { missing: 'unread', why: 'Sign in first.', over: true } : answer(get(deskOf(user)));
+  };
+  type Mine = { is: 'none' | 'unproven' } | { is: 'ready'; view: Answer<WalletView> };
+  const mine = (get: Get): Answer<Mine> => {
+    const [user, at] = [get(userId), get(address)];
+    if (user === null) return { missing: 'unread', why: 'Sign in first.', over: true };
+    if (at === null) return { value: { is: 'none' }, at: Date.now() };
+    return map(answer(get(linkedOf(user))), ({ wallets }): Mine =>
+      wallets.some((w) => same(w.wallet, at)) ? { is: 'ready', view: answer(get(viewOf(user, at))) } : { is: 'unproven' },
+    );
+  };
+  const goings = (get: Get): readonly Going[] => (get(userId) === null ? [] : (valueOf(get(deps.goings)) ?? []));
+  const here = derive((get): Known<boolean> => {
+    const user = get(userId);
+    // One that was here and fell silent stays: orders of theirs wait there, and that part says that it can't be read.
+    const is = user !== null && (get(deps.runs) || goings(get).length > 0 || deskOf(user).read().data !== null);
+    return { is: 'known', value: is, at: 0 };
+  });
+  const again = (): void => {
+    const [user, at] = [userId.read(), address.read()];
+    if (user !== null && at !== null) deps.again(viewKey(user, at));
+  };
+
+  // ---- what was confirmed and stands in no list yet
+  const goingOf = (id: string): Going | undefined => valueOf(deps.goings.read())?.find((g) => g.id === id);
+  const keep = (g: Going): Going => {
+    deps.goings.set([...(valueOf(deps.goings.read()) ?? []).filter((x) => x.id !== g.id), g]);
+    return g;
+  };
+  const drop = (id: string): void => {
+    const all = valueOf(deps.goings.read()) ?? [];
+    if (all.some((g) => g.id === id)) deps.goings.set(all.filter((g) => g.id !== id));
+  };
+  function settle(v: WalletView): void {
+    const all = valueOf(deps.goings.read()) ?? [],
+      there = new Set([...v.orders.map((o) => o.uid), ...v.plans.map((p) => p.id)].map((id) => id.toLowerCase())),
+      still = all.filter((g) => !there.has(g.id.toLowerCase()) && Date.now() < g.ends + LATE_MS);
+    if (still.length < all.length) deps.goings.set(still);
+  }
+  /** What a press in this page is carrying through right now. */
+  let busy: ReadonlySet<string> = new Set();
+  const told = new Set<() => void>();
+  const busyNow: Store<ReadonlySet<string>> = { read: () => busy, watch: (tell) => (told.add(tell), () => void told.delete(tell)) };
+  const works = (id: string, on: boolean): void => {
+    const next = new Set(busy);
+    if (on) next.add(id);
+    else next.delete(id);
+    busy = next;
+    for (const tell of told) tell();
+  };
+  /** The order as the service has it, asked for by its own number. Null: it isn't there. */
+  const orderAt = async (uid: string, signal?: AbortSignal): Promise<ApiResult<{ order: OrderView | null }>> => {
+    const o = await call(deskSchemas.order, 'GET', `/v1/orders/${uid}`, undefined, signal);
+    return o.ok
+      ? { ok: true, data: { order: o.data } }
+      : o.code === 'onchain_desk.order_not_found'
+        ? { ok: true, data: { order: null } }
+        : o;
+  };
+  const became = perKey((key) => deps.read(`next-from-wallet-one:${key}`, (signal) => orderAt(key.split(' ')[1]!, signal), ASKED_MS));
+  const itemOfGoing = (get: Get, g: Going, d: DeskView | null): WalletOrder => {
+    const item = (state: WalletState, words: string | null, may: readonly WalletAct[] = []): WalletOrder => ({
+      id: g.id,
+      do: g.ask.do,
+      side: g.ask.side,
+      coin: g.ask.coin,
+      gives: g.gives,
+      least: g.least,
+      price: 'price' in g.ask ? g.ask.price : null,
+      at: g.at,
+      ends: g.ends,
+      state,
+      final: false,
+      words,
+      got: null,
+      may,
+      stopping: g.order ? 'signature' : 'transaction',
+      proof: null,
+    });
+    if (get(busyNow).has(g.id)) return item('getting ready', null);
+    if (g.heard) return item(g.ask.do === 'repeat' ? 'runs' : 'waits', null);
+    const over = Date.now() >= g.ends;
+    if (g.order && g.sentAt !== null) {
+      const one = get(became(`${get(userId) ?? ''} ${g.id}`)),
+        said = one.failure ? null : one.data;
+      if (said?.order && d) return ofOrder(d, said.order, Date.now());
+      const absent = g.never || (said !== null && one.at > g.sentAt + SETTLES_MS);
+      if (!absent) return item('unsure', null);
+      if (over) return item('ended', null, ['drop']);
+      return item('not there', null, ['go on', ...(g.never || Date.now() > g.sentAt + LATE_MS ? (['drop'] as const) : [])]);
+    }
+    const last = g.steps.at(-1);
+    // The transaction that makes it went out, so it can be there already. The list says it once the service has counted that far.
+    if (!g.order && last && (last.done || last.hash !== null || last.nonce !== null))
+      return last.done && Date.now() < g.at + LATE_MS ? item('getting ready', null) : item('unsure', null, ['go on']);
+    return item(over ? 'ended' : 'half way', null, over ? ['drop'] : ['go on', 'drop']);
+  };
+  const items = live(whose, (get): Answer<readonly WalletOrder[]> => {
+    const [d, m, open] = [desk(get), mine(get), goings(get)];
+    const own = open.map((g) => itemOfGoing(get, g, has(d) ? d.value : null));
+    const alone = (late: boolean): Answer<readonly WalletOrder[]> => ({
+      value: sorted(own),
+      at: Date.now(),
+      ...(late ? { late: true } : {}),
+    });
+    if (!has(d) || !has(m)) return own.length ? alone(true) : !has(d) ? d : (m as Answer<never>);
+    if (m.value.is !== 'ready') return alone(false);
+    const v = m.value.view;
+    if (!has(v)) return own.length ? alone(true) : v;
+    const listed = itemsOf(d.value, v.value, Date.now()),
+      there = new Set(listed.map((x) => x.id.toLowerCase()));
+    return {
+      value: sorted([...own.filter((x) => !there.has(x.id.toLowerCase())), ...listed]),
+      at: v.at,
+      ...(v.late || v.value.late ? { late: true } : {}),
+    };
+  });
+  const fromView = <T>(of: (d: DeskView, v: WalletView) => readonly T[]) =>
+    live(whose, (get): Answer<readonly T[]> => {
+      const [d, m] = [desk(get), mine(get)];
+      if (!has(d)) return d;
+      if (!has(m)) return m;
+      return m.value.is === 'ready' ? map(m.value.view, (v) => of(d.value, v)) : { value: [], at: m.at };
+    });
+  const permits = fromView<Permit>(permitsOf),
+    aside = fromView<Sum>(asideOf);
+  const now = live(whose, (get): Answer<WalletNow> => {
+    const [d, m] = [desk(get), mine(get)];
+    if (!has(d)) return d;
+    if (!has(m)) return m;
+    const v = m.value.is === 'ready' && has(m.value.view) ? m.value.view.value : null,
+      unread = m.value.is === 'ready' && !has(m.value.view) && m.value.view.missing === 'unread',
+      late = v?.late ? 'It was away for a while and is reading what happened since. Until then nothing new can be ordered.' : null,
+      have: Record<string, Dec> = {};
+    for (const t of d.value.tokens) {
+      const b = v?.balances.find((x) => same(x.token, t.address));
+      if (b) have[t.symbol === 'WETH' ? 'ETH' : t.symbol] = b.wallet;
+    }
+    const nothing = v !== null && !v.late && v.balances.length > 0 && v.balances.every((b) => compare(dec(b.wallet) ?? ZERO, ZERO) === 0);
+    return {
+      value: {
+        coins: coinsOf(d.value),
+        wallet: m.value.is,
+        have,
+        off: !get(deps.runs) ? AWAY : late ? late : unread ? AWAY : null,
+        late,
+        repeats: d.value.contracts.repeatOrder !== null,
+        most: { days: MOST_DAYS, times: Math.min(MOST_TIMES, d.value.limits.maxParts) },
+        fee: share(d.value.fee.bps),
+        gift:
+          nothing && d.value.practice
+            ? d.value.practice.gives.map((g) => ({ asset: g.symbol === 'WETH' ? 'ETH' : g.symbol, amount: g.amount }))
+            : null,
+      },
+      at: d.at,
+      ...(d.late ? { late: true } : {}),
+    };
+  });
+
+  // ---- what stands in the way, from what is known this moment
+  function look(ask: WalletAsk): readonly WalletProblem[] {
+    const all: WalletProblem[] = [],
+      is = valueOf(now.read()),
+      give = dec(ask.give),
+      from = ask.side === 'buy' ? DOLLARS : ask.coin,
+      have = is?.have[from],
+      each = ask.do === 'repeat' ? BigInt(ask.times) : 1n;
+    if (is?.off) all.push({ field: 'account', words: is.off, weight: 'stops' });
+    if (give !== null && have !== undefined && compare(give, dec(have) ?? ZERO) > 0)
+      all.push({
+        field: 'amount',
+        words:
+          ask.side === 'buy' ? 'There are fewer dollars than that in this wallet.' : `There is less ${ask.coin} than that in this wallet.`,
+        weight: 'stops',
+      });
+    else if (give !== null && have !== undefined && each > 1n && compare(give * each, dec(have) ?? ZERO) > 0)
+      all.push({
+        field: 'times',
+        words: 'There isn’t enough in this wallet for all of them yet. One that finds too little is left out.',
+        weight: 'warns',
+      });
+    if (ask.do === 'at price' || ask.do === 'stop') {
+      const at = dec(ask.price),
+        mark = dec(deps.price(ask.coin));
+      if (at !== null && mark !== null) {
+        const over = compare(at, mark) >= 0;
+        if (ask.do === 'stop' && over)
+          all.push({
+            field: 'price',
+            words: 'The price is below that already, so it would sell at once. Choose a lower one.',
+            weight: 'stops',
+          });
+        if (ask.do === 'at price' && (ask.side === 'buy' ? over : !over))
+          all.push({ field: 'price', words: 'The price is there already, so it trades as soon as it can.', weight: 'warns' });
+      }
+    }
+    return all;
+  }
+
+  // ---- the review
+  interface Sealed {
+    readonly user: string;
+    readonly wallet: string;
+    readonly id: string;
+    readonly desk: DeskView;
+    readonly steps: readonly Step[];
+    readonly order: { readonly body: CowOrder; readonly typed: TypedData } | null;
+    going: Promise<WalletOutcome> | null;
+  }
+  const sealed = new WeakMap<WalletReviewed, Sealed>();
+  /** The block of the last transaction of each wallet: amounts worked out before it is counted would be wrong. */
+  const lastBlock = new Map<string, number>();
+  const after = (wallet: string) => {
+    const block = lastBlock.get(wallet);
+    return block === undefined ? {} : { after: block };
+  };
+  interface Ready {
+    readonly user: string;
+    readonly wallet: string;
+    readonly desk: DeskView;
+    readonly view: WalletView;
+  }
+  /** Everything an order stands on, or why there can be none. */
+  function ready(): Ready | Refused {
+    const [user, wallet] = [userId.read(), address.read()];
+    if (user === null) return no('next.signed_out', 'Sign in first.');
+    if (wallet === null) return no('next.no_wallet', 'Open your wallet first.');
+    const get: Get = (one) => one.read(),
+      [d, m] = [desk(get), mine(get)];
+    if (!has(d) || !has(m)) return no('next.from_wallet_away', AWAY);
+    if (m.value.is !== 'ready')
+      return no('next.wallet_unproven', 'Say first that this wallet is yours. That is one signature, it is free and moves nothing.');
+    return has(m.value.view) ? { user, wallet, desk: d.value, view: m.value.view.value } : no('next.from_wallet_away', AWAY);
+  }
+  const changed = ({ user, wallet }: Pick<Ready, 'user' | 'wallet'>): boolean => userId.read() !== user || address.read() !== wallet;
+
+  async function quoteOf(r: Ready, ask: WalletAsk, sell: string, buy: string) {
+    return sure(() =>
+      post(deskSchemas.quote, '/v1/quotes', {
+        wallet: r.wallet,
+        sellToken: sell,
+        buyToken: buy,
+        sellAmount: ask.give,
+        slippageBps: NOW_BPS,
+      }),
+    );
+  }
+  const pairOf = (d: DeskView, ask: WalletAsk) => {
+    const [coin, dollars] = [tokenOf(d, ask.coin), tokenOf(d, DOLLARS)];
+    return coin && dollars ? (ask.side === 'buy' ? { sell: dollars, buy: coin } : { sell: coin, buy: dollars }) : null;
+  };
+  async function quote(ask: WalletAsk): Promise<{ about: Dec; least: Dec } | Refused> {
+    const r = ready();
+    if ('refused' in r) return r;
+    const pair = pairOf(r.desk, ask);
+    if (!pair) return no('next.not_traded', 'This coin can’t be traded from your wallet.');
+    const q = await quoteOf(r, ask, pair.sell.address, pair.buy.address);
+    if (changed(r)) return OTHER;
+    return q.ok ? { about: q.data.expected, least: q.data.atLeast } : refusalOf(q);
+  }
+  async function review(ask: WalletAsk): Promise<WalletReviewed | Refused> {
+    const r = ready();
+    if ('refused' in r) return r;
+    const stops = look(ask).find((p) => p.weight === 'stops');
+    if (stops) return no('next.not_now', stops.words);
+    const pair = pairOf(r.desk, ask),
+      give = dec(ask.give);
+    if (!pair) return no('next.not_traded', 'This coin can’t be traded from your wallet.');
+    const units = unitsOf(ask.give, pair.sell.decimals);
+    if (give === null || units === null || units <= 0n) return no('next.amount', 'Say how much.');
+    const base = { wallet: r.wallet, sellToken: pair.sell.address, buyToken: pair.buy.address, ...after(r.wallet) },
+      from = Date.now();
+    let about: Dec | null = null,
+      network: Dec | null = null,
+      each: WalletReviewed['each'] = null,
+      order: Sealed['order'] = null,
+      id: string,
+      terms: OrderTerms,
+      steps: readonly Step[],
+      seconds: number,
+      total = units,
+      least: bigint;
+    if (ask.do === 'now' || ask.do === 'at price') {
+      let atLeast: Dec;
+      if (ask.do === 'now') {
+        const q = await quoteOf(r, ask, pair.sell.address, pair.buy.address);
+        if (changed(r)) return OTHER;
+        if (!q.ok) return refusalOf(q);
+        about = q.data.expected;
+        network = q.data.networkCost;
+        atLeast = q.data.atLeast;
+        seconds = NOW_FOR;
+      } else {
+        const at = dec(ask.price);
+        if (at === null || at <= 0n) return no('next.price', 'Say the price it waits for.');
+        const exact = ask.side === 'buy' ? (give * SCALE + at - 1n) / at : (give * at + SCALE - 1n) / SCALE;
+        atLeast = str(upTo(exact, pair.buy.decimals));
+        seconds = ask.days * DAY;
+      }
+      const d = await sure(() =>
+        post(deskSchemas.draft, '/v1/orders/draft', { ...base, sellAmount: ask.give, atLeast, validForSeconds: seconds }),
+      );
+      if (changed(r)) return OTHER;
+      if (!d.ok) return refusalOf(d);
+      least = unitsOf(atLeast, pair.buy.decimals) ?? 0n;
+      ({ uid: id, terms, steps } = d.data);
+      order = { body: d.data.order, typed: d.data.typedData };
+      const wrong = wrongOrder(d.data.typedData, d.data.order, id, {
+        desk: r.desk,
+        wallet: r.wallet,
+        sell: pair.sell.address,
+        buy: pair.buy.address,
+        sells: units,
+        least,
+        until: Math.ceil(Date.now() / 1000) + seconds + 300,
+      });
+      if (wrong) return no('next.order_differs', wrong);
+    } else if (ask.do === 'repeat') {
+      const every = EVERY[ask.every],
+        open = Math.min(REPEAT_OPEN, r.desk.limits.maxOpenForSeconds ?? REPEAT_OPEN),
+        within = Math.min(REPEAT_BPS, r.desk.limits.maxToleranceBps ?? REPEAT_BPS);
+      const d = await sure(() =>
+        post(deskSchemas.repeat, '/v1/plans/repeat', {
+          ...base,
+          sellPerPart: ask.give,
+          parts: ask.times,
+          everySeconds: every,
+          openForSeconds: open,
+          toleranceBps: within,
+          firstAt: null,
+          leastPerPart: null,
+        }),
+      );
+      if (changed(r)) return OTHER;
+      if (!d.ok) return refusalOf(d);
+      ({ planId: id, terms, steps } = d.data);
+      total = units * BigInt(ask.times);
+      seconds = every * (ask.times - 1) + open;
+      least = unitsOf(d.data.leastPerPart, pair.buy.decimals) ?? 0n;
+      each = {
+        gives: ask.give,
+        least: d.data.leastPerPart,
+        // The price is the one from the start of each hour, and it may have moved by as much again.
+        within: share(within * 2),
+        times: Array.from({ length: ask.times }, (_, i) => (d.data.firstAt + i * every) * 1000),
+      };
+    } else {
+      const at = dec(ask.price);
+      if (at === null || at <= 0n) return no('next.price', 'Say the price at which it sells.');
+      seconds = ask.days * DAY;
+      const d = await sure(() =>
+        post(deskSchemas.stop, '/v1/plans/stop', {
+          ...base,
+          sellAmount: ask.give,
+          trigger: ask.price,
+          slippageBps: STOP_BPS,
+          validForSeconds: seconds,
+        }),
+      );
+      if (changed(r)) return OTHER;
+      if (!d.ok) return refusalOf(d);
+      ({ planId: id, terms, steps } = d.data);
+      least = (((give * at) / SCALE) * BigInt(10_000 - STOP_BPS)) / 10_000n / 10n ** BigInt(18 - pair.buy.decimals);
+    }
+    // The terms are what the service will hold to. They have to be the ones that were typed.
+    const [sells, brings] = [unitsOf(terms.sells, pair.sell.decimals), unitsOf(terms.atLeast, pair.buy.decimals)];
+    if (
+      !same(terms.sellToken, pair.sell.address) ||
+      !same(terms.buyToken, pair.buy.address) ||
+      sells !== total ||
+      brings === null ||
+      // One smallest unit is what rounding may take.
+      brings + 1n < least ||
+      terms.feeBps !== r.desk.fee.bps ||
+      terms.endsAt * 1000 > from + (seconds + 900) * 1000
+    )
+      return no('next.order_differs', 'What came back isn’t the order you typed. Nothing was signed.');
+    const wrong = wrongSteps(steps, r.desk, r.view, { token: pair.sell.address, units: total });
+    if (wrong) return no('next.order_differs', wrong);
+    const costs = await costOf(r, steps);
+    if (changed(r)) return OTHER;
+    const gives: Sum = { asset: ask.side === 'buy' ? DOLLARS : ask.coin, amount: terms.sells },
+      least_: Sum = { asset: ask.side === 'buy' ? ask.coin : DOLLARS, amount: terms.atLeast };
+    const fuelShort =
+      steps.length > 0 &&
+      costs.fuel &&
+      (compare(dec(costs.fuel.amount)!, ZERO) === 0 || (costs.takes && compare(dec(costs.takes.amount)!, dec(costs.fuel.amount)!) > 0));
+    const result = Object.assign({} as WalletReviewed, {
+      ask,
+      gives,
+      least: least_,
+      about: about === null ? null : { ...least_, amount: about },
+      price: ask.side === 'buy' ? priceOf(gives.amount, least_.amount) : priceOf(least_.amount, gives.amount),
+      fee: share(terms.feeBps),
+      network,
+      transactions: steps.length,
+      takes: costs.takes,
+      fuel: costs.fuel,
+      ends: terms.endsAt * 1000,
+      permits: permitsIn(steps, r.desk),
+      each,
+      asks: steps.length + (order ? 1 : 0),
+      stop: fuelShort
+        ? `Your wallet has too little ${costs.fuel!.asset} to pay the network for ${steps.length === 1 ? 'this' : 'these'}. Put a little in first.`
+        : null,
+      open: (valueOf(items.read()) ?? []).filter(
+        (x) =>
+          x.id !== id &&
+          x.do === ask.do &&
+          x.side === ask.side &&
+          x.coin === ask.coin &&
+          ['getting ready', 'half way', 'unsure', 'not there'].includes(x.state),
+      ),
+      until: Date.now() + REVIEW_MS,
+    } satisfies Omit<WalletReviewed, symbol>);
+    sealed.set(result, { user: r.user, wallet: r.wallet, id, desk: r.desk, steps, order, going: null });
+    return result;
+  }
+  /** What the network takes for these transactions, and what there is to pay it with. */
+  async function costOf(r: Ready, steps: readonly Step[]): Promise<{ takes: Sum | null; fuel: Sum | null }> {
+    const node = deps.node(r.wallet, r.desk.chainId),
+      // Each of its networks is paid in ETH.
+      symbol = 'ETH';
+    if (!node || !steps.length) return { takes: null, fuel: null };
+    const [has_, ...fees] = await Promise.all([
+      node('eth_getBalance', [r.wallet, 'latest']).then(
+        (x) => (typeof x === 'string' && /^0x[0-9a-f]+$/i.test(x) ? BigInt(x) : null),
+        () => null,
+      ),
+      ...steps.map((s) => estimateCallFee(node, r.desk.chainId, { from: r.wallet, to: s.to, data: s.data, value: '0x0' })),
+    ]);
+    return {
+      fuel: has_ === null ? null : { asset: symbol, amount: ofUnits(has_, 18) },
+      takes: fees.every((f) => f.known)
+        ? {
+            asset: symbol,
+            amount: ofUnits(
+              fees.reduce((n, f) => n + (f.known ? f.units : 0n), 0n),
+              18,
+            ),
+          }
+        : null,
+    };
+  }
+
+  // ---- signing and sending
+  const typedOf = (typed: TypedData) => walletTypedData(typed as Parameters<typeof walletTypedData>[0]);
+  async function signed(typed: TypedData, chainId: number): Promise<string | Refused> {
+    const a = await deps.sign({ kind: 'typedData', typedData: typedOf(typed) }, chainId);
+    return a.status === 'signed'
+      ? a.signature
+      : a.status === 'rejected'
+        ? no('next.wallet_rejected', 'You turned it down in your wallet. Nothing was ordered.')
+        : no('next.wallet_failed', a.status === 'failed' ? a.message : 'Your wallet didn’t sign it. Nothing was ordered.');
+  }
+  type Sent = { is: 'done'; block: number | null } | { is: 'no'; why: Refused } | { is: 'lost' };
+  /** Whether it is still right to send this one. Null: the network didn't say. */
+  async function stillRight(node: Node, { onlyIf }: Step): Promise<boolean | null> {
+    if (!onlyIf) return true;
+    const says = await node('eth_call', [{ to: onlyIf.to, data: onlyIf.data }, 'latest']).catch(() => null);
+    return typeof says === 'string' ? says.toLowerCase() === onlyIf.result.toLowerCase() : null;
+  }
+  const count = async (node: Node, wallet: string, at: 'latest' | 'pending'): Promise<number | null> =>
+    at === 'pending'
+      ? readNonce(node as Parameters<typeof readNonce>[0], wallet)
+      : node('eth_getTransactionCount', [wallet, 'latest']).then(
+          (x) => (typeof x === 'string' && /^0x[0-9a-f]{1,12}$/i.test(x) ? parseInt(x, 16) : null),
+          () => null,
+        );
+  /** Sends one transaction and waits until it is in a block. `was`: what is known of it from before; `tell`: keeps what is learned, before it goes on. */
+  async function sendStep(
+    desk: DeskView,
+    wallet: string,
+    one: GoingStep,
+    tell: (next: GoingStep) => void,
+    gone: () => boolean,
+  ): Promise<Sent> {
+    const node = await deps.reach(wallet, desk.chainId);
+    if (!node) return { is: 'no', why: NO_NETWORK };
+    let { nonce, hash } = one;
+    const { step } = one;
+    if (nonce !== null && hash === null) {
+      // The wallet never said whether it sent it. Its number tells: once that is used up, either this one went in or another one took its place.
+      const [used, right] = [await count(node, wallet, 'latest'), await stillRight(node, step)];
+      if (used === null || right === null) return { is: 'lost' };
+      if (!right) {
+        tell({ ...one, done: true });
+        return { is: 'done', block: null };
+      }
+      if (used > nonce) nonce = null;
+    }
+    if (hash === null) {
+      const right = await stillRight(node, step);
+      if (right === null)
+        return { is: 'no', why: no('next.unread', 'The network can’t be read right now. Nothing more was sent. Try again in a moment.') };
+      if (!right)
+        return {
+          is: 'no',
+          why: no('next.order_old', 'Something in your wallet changed since you looked. Nothing more was sent. Review it again.'),
+        };
+      nonce ??= await count(node, wallet, 'pending');
+      if (nonce === null)
+        return { is: 'no', why: no('next.unread', 'The network can’t be read right now. Nothing more was sent. Try again in a moment.') };
+      if (gone()) return { is: 'no', why: OTHER };
+      tell({ ...one, nonce });
+      const paid = await deps
+        .pay({ to: step.to, data: step.data, value: '0x0', chainId: desk.chainId }, wallet, nonce)
+        .catch((): Paid => ({ is: 'lost' }));
+      if (paid.is === 'lost') return { is: 'lost' };
+      if (paid.is === 'no') {
+        tell({ ...one, nonce: one.nonce, hash: null });
+        return { is: 'no', why: no(paid.refused, paid.words.replace(/Nothing left\./, 'Nothing was sent.')) };
+      }
+      hash = paid.hash;
+      tell({ ...one, nonce, hash });
+    }
+    for (let n = 0; n < LOOKS; n += 1) {
+      const receipt = parseReceipt(await node('eth_getTransactionReceipt', [hash]).catch(() => null));
+      if (receipt?.status === 'success') {
+        const block = receipt.blockNumber === null ? null : Number(receipt.blockNumber);
+        if (block !== null) lastBlock.set(wallet, Math.max(block, lastBlock.get(wallet) ?? 0));
+        tell({ ...one, nonce, hash, done: true });
+        return { is: 'done', block };
+      }
+      if (receipt?.status === 'reverted') {
+        tell({ ...one, nonce: null, hash: null });
+        return { is: 'no', why: no('next.reverted', 'The network turned it down. Its fee was paid, and nothing was ordered.') };
+      }
+      await wait(LOOK_MS);
+      if (gone()) return { is: 'lost' };
+    }
+    return { is: 'lost' };
+  }
+  /** One wallet does one thing at a time, or two transactions would want the same number. */
+  let hands: Promise<unknown> | null = null;
+  async function alone<T>(work: () => Promise<T>, isBusy: T): Promise<T> {
+    if (hands) return isBusy;
+    const it = work();
+    hands = it.catch(() => null);
+    try {
+      return await it;
+    } finally {
+      hands = null;
+    }
+  }
+  const BUSY = no('next.busy', 'Your wallet is still at the thing before this. Look there first.');
+
+  /** Carries a confirmed order on from wherever it stands, and never makes another one. */
+  async function carry(user: string, first: Going, d: DeskView, say?: (words: string) => void): Promise<WalletOutcome> {
+    let g = keep(first);
+    const { wallet } = g,
+      gone = () => userId.read() !== user || address.read() !== wallet;
+    works(g.id, true);
+    try {
+      const nobodyKnows: WalletOutcome = {
+        result: 'unanswered',
+        item: g.id,
+        words: 'No answer yet. It may be there already, so don’t order it a second time.',
+      };
+      for (const [i, one] of g.steps.entries()) {
+        if (one.done) continue;
+        const last = !g.order && i === g.steps.length - 1;
+        say?.(
+          last
+            ? 'Your wallet asks to place it. That costs a network fee.'
+            : 'Your wallet asks for the permission. That costs a network fee.',
+        );
+        const sent = await sendStep(
+          d,
+          wallet,
+          one,
+          (next) => {
+            // Once somebody else is signed in, what is kept is theirs. This one was kept before it went out.
+            if (userId.read() === user) g = keep({ ...g, steps: g.steps.map((x, n) => (n === i ? next : x)) });
+          },
+          gone,
+        );
+        if (sent.is === 'lost') return nobodyKnows;
+        if (sent.is === 'no') {
+          const out = g.steps.some((x) => x.done || x.nonce !== null);
+          if (!out && !gone()) drop(g.id);
+          return refuse(sent.why, out ? g.id : undefined);
+        }
+      }
+      if (gone()) return refuse(OTHER, g.id);
+      if (!g.order) {
+        again();
+        return { result: 'accepted', item: g.id };
+      }
+      say?.('Your order goes out.');
+      const { never: _, ...clean } = g;
+      g = keep({ ...clean, sentAt: Date.now() });
+      const go = () => post(deskSchemas.order, '/v1/orders', { wallet, order: g.order!.body, signature: g.order!.signature });
+      let answer = await go();
+      // The permission is in a block, and the service reads that a moment later. It took nothing, so the same order may go again.
+      for (let n = 0; n < COUNTS && !answer.ok && answer.code === 'onchain_desk.not_approved' && !gone(); n += 1) {
+        await wait(COUNTS_MS);
+        answer = await go();
+      }
+      if (answer.ok) {
+        if (!gone()) keep({ ...g, heard: true });
+        again();
+        return { result: 'accepted', item: g.id };
+      }
+      if (lost(answer)) {
+        // It isn't sent a second time. What became of it is asked by its own number, here for a moment and then by its own page.
+        for (const ms of WAITS_MS) {
+          await wait(ms);
+          if (gone()) return refuse(OTHER);
+          const its = await orderAt(g.id);
+          if (its.ok && its.data.order) {
+            keep({ ...g, heard: true });
+            again();
+            return { result: 'accepted', item: g.id };
+          }
+        }
+        return nobodyKnows;
+      }
+      if (gone()) return refuse(OTHER);
+      if ((answer.status ?? 0) >= 500 && !answer.code?.startsWith('onchain_desk.')) {
+        keep({ ...g, never: true });
+        return refuse(no('next.never_arrived', 'It never got there, so nothing was ordered. Try it again in a moment.'), g.id);
+      }
+      const why = refusalOf(answer);
+      // Something that passes: the order stays here with its signature. A no for good ends it.
+      if ((answer.status ?? 0) >= 500 || answer.status === 429) keep({ ...g, never: true });
+      else drop(g.id);
+      again();
+      return refuse(why, goingOf(g.id) ? g.id : undefined);
+    } finally {
+      works(first.id, false);
+    }
+  }
+  async function send(r: WalletReviewed, agreed: readonly string[], say?: (words: string) => void): Promise<WalletOutcome> {
+    const s = sealed.get(r);
+    if (!s) return refuse(no('next.review_unknown', 'Review it again. Nothing was sent.'));
+    s.going ??= alone(() => go(r, s, agreed, say), refuse(BUSY)).finally(() => (s.going = null));
+    return s.going;
+  }
+  async function go(r: WalletReviewed, s: Sealed, agreed: readonly string[], say?: (words: string) => void): Promise<WalletOutcome> {
+    if (changed(s)) return refuse(OTHER);
+    const was = goingOf(s.id);
+    if (was) return onward(s.user, was, s.desk, say);
+    if (done.has(s.id)) return { result: 'accepted', item: s.id };
+    if (Date.now() >= r.until) return refuse(no('next.review_old', 'This review is too old. Nothing was sent. Review it again.'));
+    if (r.stop) return refuse(no('next.no_fuel', r.stop));
+    if (r.open.length && !agreed.includes(ORDER_ANYWAY))
+      return refuse(no('next.one_is_open', 'The same order from before has no answer yet. Look at that one first. Nothing was sent.'));
+    let order: Going['order'] = null;
+    if (s.order) {
+      // Signed first: whoever turns it down here hasn't paid the network for a permission yet.
+      say?.('Your wallet asks for the order. That is a signature and costs nothing.');
+      const signature = await signed(s.order.typed, s.desk.chainId);
+      if (typeof signature !== 'string') return refuse(signature);
+      if (changed(s)) return refuse(OTHER);
+      order = { body: s.order.body, signature };
+    }
+    const o = await carry(
+      s.user,
+      {
+        id: s.id,
+        wallet: s.wallet,
+        ask: r.ask,
+        gives: r.gives,
+        least: r.least,
+        at: Date.now(),
+        ends: r.ends,
+        steps: s.steps.map((step) => ({ step, nonce: null, hash: null, done: false })),
+        order,
+        sentAt: null,
+      },
+      s.desk,
+      say,
+    );
+    if (o.result === 'accepted') done.add(s.id);
+    return o;
+  }
+  /** What went out from this page. A second press on the same review is the same order. */
+  const done = new Set<string>();
+  /** The same order again: first it is asked for by its number, and only what isn't there goes out, with the signature it has. */
+  async function onward(user: string, g: Going, d: DeskView, say?: (words: string) => void): Promise<WalletOutcome> {
+    if (g.order && g.sentAt !== null) {
+      const its = await orderAt(g.id);
+      if (userId.read() !== user) return refuse(OTHER);
+      if (g.heard || (its.ok && its.data.order)) {
+        keep({ ...g, heard: true });
+        again();
+        return { result: 'accepted', item: g.id };
+      }
+      if (!g.never && (!its.ok || Date.now() < g.sentAt + SETTLES_MS))
+        return { result: 'unanswered', item: g.id, words: 'Not certain yet. This page asks again by itself.' };
+    }
+    if (Date.now() >= g.ends)
+      return refuse(no('next.over', 'Its time is over, so it can’t trade any more. Order it anew if you still want it.'), g.id);
+    return carry(user, g, d, say);
+  }
+
+  // ---- what can be done about it later
+  /** Transactions that end, take back or lower something. None of them orders anything, so nothing has to be kept for them. */
+  async function run(r: Ready, steps: readonly Step[]): Promise<{ ok: true } | Refused> {
+    const wrong = wrongSteps(steps, r.desk, r.view, null);
+    if (wrong) return no('next.order_differs', wrong);
+    for (const step of steps) {
+      const sent = await sendStep(
+        r.desk,
+        r.wallet,
+        { step, nonce: null, hash: null, done: false },
+        () => {},
+        () => changed(r),
+      );
+      if (sent.is === 'no') return sent.why;
+      if (sent.is === 'lost') return no('next.no_answer', 'Nobody can say yet whether that went through. Look here again in a moment.');
+    }
+    again();
+    return { ok: true };
+  }
+  const draftSteps = async (path: string, body: object): Promise<{ steps: readonly Step[] } | Refused> => {
+    const d = await sure(() => post(deskSchemas.steps, path, body));
+    return d.ok ? d.data : refusalOf(d);
+  };
+  const act = (id: string, what: WalletAct): Promise<{ ok: true; words?: string } | Refused> => alone(() => acts(id, what), BUSY);
+  async function acts(id: string, what: WalletAct): Promise<{ ok: true; words?: string } | Refused> {
+    const user = userId.read(),
+      g = goingOf(id),
+      x = (valueOf(items.read()) ?? []).find((one) => one.id === id);
+    if (user === null || !x || !x.may.includes(what)) return GONE;
+    if (what === 'drop') {
+      drop(id);
+      return { ok: true };
+    }
+    const r = ready();
+    if ('refused' in r) return r;
+    if (what === 'go on') {
+      if (!g) return GONE;
+      if (g.wallet !== r.wallet) return no('next.other_wallet', 'This was ordered with another wallet. Open that one first.');
+      const o = await onward(user, g, r.desk);
+      return o.result === 'refused' ? no(o.code, o.words) : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
+    }
+    if (x.do === 'repeat' || x.do === 'stop') {
+      const d = await draftSteps(`/v1/plans/${id}/stop`, { wallet: r.wallet, ...after(r.wallet) });
+      if (changed(r)) return OTHER;
+      return 'refused' in d ? d : run(r, d.steps);
+    }
+    const c = await sure(() => post(deskSchemas.cancellation, `/v1/orders/${id}/cancellation`));
+    if (changed(r)) return OTHER;
+    if (!c.ok) return refusalOf(c);
+    if (what === 'rule out') return run(r, [c.data.onChain]);
+    const { typedData } = c.data;
+    if (
+      movesMoney(typedData) ||
+      typedData.domain.chainId !== r.desk.chainId ||
+      !JSON.stringify(typedData.message).toLowerCase().includes(id.toLowerCase())
+    )
+      return no('next.order_differs', 'What has to be signed isn’t the end of this order. Nothing was signed.');
+    const signature = await signed(typedData, r.desk.chainId);
+    if (typeof signature !== 'string') return no(signature.refused, signature.words.replace('Nothing was ordered.', 'Nothing changed.'));
+    const back = await sure(() => post(deskSchemas.order, `/v1/orders/${id}/cancel`, { signature }));
+    again();
+    if (!back.ok) return lost(back) ? no('next.no_answer', 'No answer yet. Look here again in a moment.') : refusalOf(back);
+    return { ok: true };
+  }
+  const allow = (to: 'needed' | 'nothing') =>
+    alone(async (): Promise<{ ok: true } | Refused> => {
+      const r = ready();
+      if ('refused' in r) return r;
+      const d = await draftSteps(`/v1/wallets/${r.wallet}/approval`, { to, ...after(r.wallet) });
+      if (changed(r)) return OTHER;
+      return 'refused' in d ? d : run(r, d.steps);
+    }, BUSY);
+  const bringBack = () =>
+    alone(async (): Promise<{ ok: true } | Refused> => {
+      const r = ready();
+      if ('refused' in r) return r;
+      const d = await draftSteps(`/v1/wallets/${r.wallet}/withdrawal`, after(r.wallet));
+      if (changed(r)) return OTHER;
+      return 'refused' in d ? d : run(r, d.steps);
+    }, BUSY);
+
+  async function prove(): Promise<{ ok: true } | Refused> {
+    const [user, wallet] = [userId.read(), address.read()],
+      d = desk((one) => one.read());
+    if (user === null) return no('next.signed_out', 'Sign in first.');
+    if (wallet === null) return no('next.no_wallet', 'Open your wallet first.');
+    if (!has(d)) return no('next.from_wallet_away', AWAY);
+    const p = await sure(() => post(deskSchemas.proof, `/v1/wallets/${wallet}/proof`));
+    if (changed({ user, wallet })) return OTHER;
+    if (!p.ok) return refusalOf(p);
+    const { typedData, at } = p.data;
+    const said = JSON.stringify(typedData).toLowerCase();
+    if (
+      movesMoney(typedData) ||
+      [d.value.contracts.settlement, ...d.value.tokens.map((t) => t.address)].some((a) => said.includes(a.toLowerCase()))
+    )
+      return no('next.order_differs', 'What has to be signed does more than say whose wallet this is. Nothing was signed.');
+    const signature = await signed(typedData, typedData.domain.chainId);
+    if (typeof signature !== 'string') return no(signature.refused, signature.words.replace('Nothing was ordered.', 'Nothing changed.'));
+    if (changed({ user, wallet })) return OTHER;
+    const done = await sure(() => post(deskSchemas.linked, `/v1/wallets/${wallet}/prove`, { at, signature }));
+    deps.again(linkedKey(user));
+    return done.ok ? { ok: true } : refusalOf(done);
+  }
+  async function gift(): Promise<{ ok: true } | Refused> {
+    const r = ready();
+    if ('refused' in r) return r;
+    const g = await sure(() => post(deskSchemas.gift, `/v1/wallets/${r.wallet}/practice-money`));
+    again();
+    return !g.ok ? refusalOf(g) : g.data.given ? { ok: true } : no('next.given', 'You got it today already.');
+  }
+
+  return { here, now, items, permits, aside, prove, gift, look, quote, review, send, act, allow, bringBack };
+}
