@@ -350,8 +350,8 @@ if (registration?.wallet)
           if (e.target.closest('.k-row[data-is=line],.orderAction button[type=submit]')) {
             window.t = { review: Math.round(e.timeStamp), trusted: e.isTrusted };
             const watch = () => {
-              const foot = [...document.querySelectorAll('dialog[open] .confirmFoot button')].find(
-                (el) => el.innerText.trim().startsWith('Confirm ') && el.offsetWidth,
+              const foot = [...document.querySelectorAll('dialog[open] .confirmFoot button[data-opening]')].find(
+                (el) => el.offsetWidth && el.offsetHeight && el.querySelector('.direction'),
               );
               if (foot) {
                 window.t.ready ??= now();
@@ -480,13 +480,25 @@ if (registration?.wallet)
         .filter({ hasText: /^Confirm / })
         .first();
       await end.waitFor({ timeout: 20000 });
-      await page.waitForFunction(() => window.t.ready);
-      const t = await page.evaluate(() => window.t);
-      const statement = await text(page.locator('dialog[open] p.statement:visible').first());
-      const confirm = await text(end);
+      // Read the complete review at once. The rendered label includes a separate flex item for direction.
+      const { t, statement, confirm, direction, facts } = await end.evaluate((el) => {
+        const dialog = el.closest('dialog');
+        const normalized = (node) => (node?.textContent ?? '').replace(/\s+/g, ' ').trim();
+        return {
+          t: { ...window.t, observed: Math.round(performance.now()) },
+          statement: normalized(dialog.querySelector('p.statement')),
+          confirm: normalized(el),
+          direction: normalized(el.querySelector('.direction')),
+          facts: [...dialog.querySelectorAll('.facts')].map((f) => f.innerText),
+        };
+      });
       const match = /(Buy|Sell) ([\d.,]+) ETH at (market|[\d,.]+ or better)/.exec(statement);
-      const direction = await text(end.locator('.direction'));
-      const facts = await page.locator('dialog[open] .facts').allInnerTexts();
+      report(
+        'button',
+        confirm.match(/Confirm\s+(buy|sell)\s+ETH/i)?.[0],
+        'statement',
+        statement.match(/(Buy|Sell) [\d,.]+ ETH[^a-zA-Z]*at [^.!?]{1,48}/)?.[0],
+      );
       const fee = /\bFee\s*(\$[\d,.]+)/i.exec(facts.join(' '))?.[1];
       report(
         'review',
@@ -497,8 +509,8 @@ if (registration?.wallet)
         statement.includes('5×') && /isolated/i.test(statement),
         'fee',
         fee,
-        'ms',
-        t.ready - t.review,
+        t.ready ? 'frame ms' : 'observed upper bound ms',
+        (t.ready ?? t.observed) - t.review,
       );
       await key('Escape');
       await end.waitFor({ state: 'hidden' });
