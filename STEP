@@ -1,6 +1,9 @@
-await page.waitForTimeout(2000);
-const box = page.getByRole('combobox',{name:'Search or say what to do'}).filter({visible:true}).first();
-await box.fill('freeze my account'); await page.waitForTimeout(1200);
-await page.getByRole('option',{name:/Freeze my account/}).click(); await page.waitForTimeout(3000);
-const b = page.getByRole('button',{name:/Hold to freeze/}).filter({visible:true}).first();
-print(await b.count() ? await b.evaluate(e=>e.closest('section,div[role=dialog],form')?.innerText.replace(/\s+/g,' ').slice(-350)) : 'no button');
+const b = n => page.getByRole('button',{name:n}).filter({visible:true}).first();
+await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(4000);
+await page.getByRole('textbox').filter({visible:true}).last().fill('Buy BTC on the 1 hour chart when the close is above 100, sell when the close is below 100, stop at 50%');
+await b('Read it back to me').click(); await page.waitForTimeout(9000);
+if (await b('Test it anyway').count()) await b('Test it anyway').click();
+if (await b('Test these days without a final check').count()) await b('Test these days without a final check').click();
+await page.waitForTimeout(1500);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,500));
+print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30)+(e.disabled?' (off)':'')).filter(Boolean).join(' | ')));
