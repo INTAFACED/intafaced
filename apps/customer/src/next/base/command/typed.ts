@@ -126,7 +126,8 @@ function positionIn(s: Seen, m: Market) {
   const p = currentPosition(read.positions, m.id);
   return p ? ({ p, missing: null } as const) : ({ p: null, missing: `You have no ${m.base} position` } as const);
 }
-const NUM = String.raw`\$?\s?(?:\d[\d,]*(?:\.\d+)?|\.\d+)\s?(?:k|m)?`;
+const AMOUNT = String.raw`\$?\s?(?:\d[\d,]*(?:\.\d+)?|\.\d+)`;
+const NUM = String.raw`${AMOUNT}\s?(?:k|m)?`;
 const DOLLAR = String.raw`(?:usdc?|usdt|dollars?|bucks|\$)`;
 const num = (raw: string): Dec | null => {
   const m = /m$/i.test(raw.trim());
@@ -908,14 +909,18 @@ function moneyLine(s: Seen, text: string): Row | null {
   const money = s.plug.money,
     t = text.trim(),
     a = new RegExp(
-      String.raw`^(move|transfer|deposit|withdraw|send|pay|take out)\s+(?:(all|everything|max)\b|(${NUM}\b))?\s*(.*)$`,
+      String.raw`^(move|transfer|deposit|withdraw|send|pay|take out)\s+(?:(all|everything|max)\b|(${AMOUNT}(?:\s?[km]\b)?))?\s*(.*)$`,
       'i',
     ).exec(t);
   // "move stop btc 44200" is a trade.
   if (!money || !a || (!a[2] && !a[3] && !/^(deposit|withdraw|send|transfer|pay|take out)\b/i.test(t)) || (!a[2] && !a[3] && a[4]))
     return null;
   const verb = a[1]!.toLowerCase(),
-    rest = a[4]!.trim(),
+    rest = a[4]!
+      .trim()
+      .replace(/[.!?]+$/, '')
+      .replace(/(?:^|,?\s+)please$/i, '')
+      .trim(),
     made = (title: string, note: string, off: string | null, draft?: MoneyDraft): Row => ({
       id: 'money',
       title,
@@ -971,7 +976,7 @@ function moneyLine(s: Seen, text: string): Row | null {
         known.length > 1 ? `${known.length} people are called that.` : 'Paste an address, or type a name you gave somebody.',
       );
     draft = { do: 'send', asset: coin, amount, from: from?.[1] ?? 'wallet', to: address };
-    where = `from ${PLACE.find((p) => p[1] === draft.from)![2]} to ${people.find((p) => p.address.toLowerCase() === address.toLowerCase())?.name ?? `${address.slice(0, 6)}…${address.slice(-4)}`}`;
+    where = `to ${people.find((p) => p.address.toLowerCase() === address.toLowerCase())?.name ?? `${address.slice(0, 6)}…${address.slice(-4)}`}`;
   } else {
     if (verb === 'send' || verb === 'pay') return made(`Send ${shown}`, '', 'To whom?');
     const target = to?.[1] ?? (verb === 'withdraw' || verb === 'take out' ? 'wallet' : 'trading'),
@@ -984,6 +989,7 @@ function moneyLine(s: Seen, text: string): Row | null {
   return made(
     `${draft.do === 'send' ? 'Send' : draft.from === 'trading' && draft.to === 'wallet' ? 'Withdraw' : 'Move'} ${shown} ${where}`,
     [
+      draft.do === 'send' && `from ${PLACE.find((p) => p[1] === draft.from)![2]}`,
       p.arrives && `${cash(p.arrives, false, 8)} ${coin} arrives`,
       p.fee && !isZero(p.fee) && `fee ${cash(p.fee, false, 8)}`,
       p.takes && `about ${p.takes < 90 ? `${p.takes} s` : `${Math.round(p.takes / 60)} min`}`,
