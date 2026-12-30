@@ -66,15 +66,16 @@ export interface Steps {
 export class Death implements Steps {
   steps: string[] = [];
   isDead = false;
+  /** `at`: which step it is, or the first one that begins like this. */
   constructor(
-    private readonly at: number,
+    private readonly at: number | string,
     private readonly when: 'before' | 'after',
   ) {}
 
   async step<T>(name: string, does: () => PromiseLike<T>): Promise<T> {
     if (this.isDead) throw new Error('TEST: this process is dead');
     this.steps.push(name);
-    const isHere = this.steps.length === this.at;
+    const isHere = typeof this.at === 'string' ? name.startsWith(this.at) : this.steps.length === this.at;
     if (isHere && this.when === 'before') this.die();
     const done = await does();
     if (isHere) this.die();

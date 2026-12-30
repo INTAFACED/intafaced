@@ -173,13 +173,17 @@ class Story {
   private death: Death | null = null;
   private isFrozen = false;
   private froze = false;
+  /** The word of a freeze that isn't done yet is said again. */
+  private isWordWaiting = false;
   private mark = 60_000;
   /** The price of the next midnight. Null: it is lost as often as chance has it. */
   private isPriceLost: boolean | null = null;
 
+  /** `first`: the number of the scene it begins with. */
   constructor(
     private readonly sql: Sql,
     private readonly r: Numbers,
+    private first: number | null,
   ) {
     this.w = signalWorld(sql, {
       at: r.is(0.5) ? '2026-12-30T23:40:00.000Z' : '2026-12-30T12:00:00.000Z',
@@ -638,7 +642,7 @@ class Story {
     if (sign) this.homes.push({ runId, sign });
     if (this.isBusy || closing) return;
     const account = (await this.w.first.live.find(this.w.userId, runId))!.subAccount;
-    const stands = movable(await this.judge.equity(account));
+    const stands = movable(await this.judge.mayLeave(account));
     this.must(
       formatAmount(stands) === (amount ?? '0'),
       `${short(runId)}: ${amount ?? 'nothing'} is said to be there, and ${formatAmount(stands)} is`,
@@ -825,6 +829,7 @@ class Story {
     const { on } = this;
     for (let look = 0; look < times; look += 1) {
       await on.runs.tick();
+      if (this.isWordWaiting) await this.saysFreeze(on);
       while (this.words.length > 0) await this.words.shift();
     }
   }
@@ -837,6 +842,17 @@ class Story {
     await one.arrive();
   }
 
+  /** While the exchange is away it can't take the orders back. Then the word of the freeze comes again until all of it is done, and nothing opens meanwhile. */
+  private async saysFreeze({ runs }: Process) {
+    this.isWordWaiting = false;
+    await runs.applySelfFreeze(this.w.userId).catch((error: unknown) => {
+      if (!(error instanceof Error && error.message.startsWith('the freeze waits for the venue'))) throw error;
+      this.say('   (the freeze waits for the exchange)');
+      this.count('a freeze waits');
+      this.isWordWaiting = true;
+    });
+  }
+
   private async freezes() {
     this.isFrozen = !this.isFrozen;
     this.froze = true;
@@ -846,7 +862,7 @@ class Story {
     if (!this.isFrozen || this.r.is(0.5)) return;
     // One whose start was refused never was, and may begin once the freeze is lifted.
     const all = (await this.judge.stored()).map((one) => one.run_id);
-    await this.on.runs.applySelfFreeze(this.w.userId);
+    await this.saysFreeze(this.on);
     await this.judge.stopped(all, 'they had frozen their account');
   }
 
@@ -912,11 +928,22 @@ class Story {
     () => this.startComesBack(),
     () => this.stopsAtOnce(),
     () => this.oneMoreOnTwoDevices(),
+    () => this.asksBeforeTheOthers(),
+    () => this.permissionAfterTheStop(),
+    () => this.startDiesAndComesBack(),
   ];
 
   /** Each of them comes once before one comes again, in another order each time. */
   private nextScene(): (() => Promise<void>) | undefined {
-    if (this.deck.length === 0) this.deck.push(...this.scenes);
+    if (this.deck.length === 0) {
+      this.deck.push(...this.scenes);
+      // Each story begins with another one, so a few stories in a row hold them all.
+      if (this.first !== null) {
+        const [first] = this.deck.splice(this.first % this.deck.length, 1);
+        this.first = null;
+        return first;
+      }
+    }
     return this.deck.splice(this.r.whole(0, this.deck.length - 1), 1)[0];
   }
 
@@ -1199,6 +1226,43 @@ class Story {
     await this.quiet();
   }
 
+  /** The same with a process that ends at any step of the start, once or more often, and another idea that takes the account in between. */
+  private async startDiesAndComesBack() {
+    const { r } = this;
+    const before = this.runs.length;
+    const money = { ...ROOMY, money: '1000' };
+    for (let times = r.whole(1, 4); times > 0; times -= 1) {
+      this.hasDied = true;
+      // Its money was made ready by then, and nobody knows of the idea yet.
+      const isHalfway = r.is(0.5);
+      this.death = new Death(
+        isHalfway ? 'INSERT INTO trade.quant_live_runs ' : r.whole(1, 14),
+        isHalfway ? 'before' : r.one(['before', 'after'] as const)!,
+      );
+      this.on = this.process({ death: this.death });
+      for (let signs = isHalfway ? 3 : r.whole(1, 3); signs > 0; signs -= 1) {
+        const came = this.runs[before];
+        await (came ? this.goOn(came, false) : this.start(money));
+      }
+      this.say('a new process');
+      this.on = this.process();
+      this.death = null;
+      this.hasDied = false;
+    }
+    const came = this.runs[before];
+    if (!came) return;
+    await this.pass(r.one([61 * SECOND, 3 * MINUTE])!);
+    const next = await this.startWhole(money);
+    if (next.key !== null && next.over === null) {
+      if (r.is(0.5)) await this.hears(next, r.one(['long', 'short'] as const)!);
+      await this.tick(2);
+      await this.stop(next, 'close');
+      await this.tick(2);
+    }
+    for (let signs = 6; signs > 0 && came.over === null && came.key === null; signs -= 1) await this.goOn(came, false);
+    await this.quiet();
+  }
+
   /** One is stopped before the service ever looked at it. The next one gets its account and trades there, and then they open the page of the first. */
   private async stopsAtOnce() {
     const { r } = this;
@@ -1214,6 +1278,67 @@ class Story {
     if (r.is(0.7)) await this.stop(next, 'close');
     await this.tick(2);
     await this.openPages([first, next]);
+  }
+
+  /** They are shown the move that brings their money home, and don't sign it. Meanwhile other ideas have that account, and their money goes home. */
+  private async asksBeforeTheOthers() {
+    const { r } = this;
+    const same = { ...ROOMY, money: '1000' };
+    const first = await this.startWhole(same);
+    if (first.key === null || first.over !== null) return;
+    await this.stop(first, 'keep');
+    await this.asks(`bring back ${short(first.asked.runId)}`, () => this.caller.bringBack({ runId: first.asked.runId, closes: false }));
+    for (const trades of [true, false]) {
+      await this.pass(r.one([61 * SECOND, 3 * MINUTE])!);
+      const next = await this.startWhole(same);
+      if (next.key === null || next.over !== null) return;
+      if (trades) await this.hears(next, r.one(['long', 'short'] as const)!);
+      await this.tick(2);
+      await this.stop(next, trades ? 'close' : 'keep');
+      await this.tick(2);
+      await this.bringsHome(next);
+    }
+  }
+  /** Nothing is in its way, so their money is home after the first move that they sign, or after the next one. */
+  private async bringsHome({ asked: { runId } }: MyRun) {
+    const { caller } = this;
+    for (let tries = 0; tries < 3; tries += 1) {
+      await this.pass(2 * SECOND);
+      const isFree = !this.isShaky && (await this.judge.isFree(runId));
+      const answer = await this.asks(`bring back ${short(runId)}`, () => caller.bringBack({ runId, closes: false }));
+      if (!('no' in answer) && answer.is.sign === null) return;
+      const isTaken = !('no' in answer) && (await this.sendsHome({ runId, sign: answer.is.sign! }));
+      this.must(isTaken || !isFree || this.isShaky, `nothing is on its way, and the money of ${short(runId)} can't come home`);
+    }
+  }
+
+  /** Its permission is about to end and they sign the next one. While that is on its way they stop it. */
+  private async permissionAfterTheStop() {
+    const { r } = this;
+    const run = await this.startWhole(ROOMY);
+    if (run.key === null || run.over !== null) return;
+    if (r.is(0.5)) await this.hears(run, r.one(['long', 'short'] as const)!);
+    await this.tick(2);
+    const { trouble } = this;
+    this.trouble = 0;
+    this.say('85 days go by');
+    await this.pass(85 * DAY);
+    this.w.price(this.mark);
+    const seen = new Date(this.w.now().getTime() - 2 * MINUTE);
+    await this.sql`UPDATE trade.quant_live_runs SET heartbeat_at = ${seen} WHERE user_id = ${this.w.userId} AND state = 'running'`;
+    await this.tick();
+    const { runId } = run.asked;
+    const answer = await this.asks(`renew ${short(runId)}`, () => this.caller.renew({ runId, signed: null }));
+    this.trouble = trouble;
+    if ('no' in answer || answer.is.sign === null || run.over !== null) return;
+    run.renewal = answer.is.sign;
+    const stops = async () => {
+      await this.stop(run, r.one(['keep', 'close'] as const)!);
+      await this.pass(r.one([1, 4 * SECOND, 20 * SECOND])!);
+      if (r.is(0.5)) await this.tick(2);
+    };
+    await this.meanwhileHeld(() => this.renews(run), stops, { most: 8, admits: 0.4 });
+    await this.tick(2);
   }
 
   /** Two devices show the same one that trades. On both they say that they want one more, and that is one more. */
@@ -1238,6 +1363,11 @@ class Story {
     const run = await this.trader();
     if (!run || this.isFrozen) return;
     const way = () => this.r.one(['long', 'short'] as const)!;
+    // The exchange answers nobody while the freeze lasts. What it was asked for is over all the same.
+    if (this.r.is(0.4)) {
+      this.say('the exchange is away');
+      this.isAway = true;
+    }
     await this.freezes();
     if (this.r.is(0.8)) await this.hears(run, way());
     await this.tick(2);
@@ -1245,6 +1375,7 @@ class Story {
     await this.pass(this.r.whole(1, 30) * SECOND);
     await this.tick();
     await this.freezes();
+    this.isAway = false;
     await this.hears(run, way());
     await this.tick();
   }
@@ -1281,7 +1412,7 @@ class Story {
       const mayWait = place !== undefined && (await this.judge.isCloseOnItsWay(place));
       const answer = await this.asks(`close ${short(runId)} themselves`, () => caller.bringBack({ runId, closes: true }));
       if (!('no' in answer) && answer.is.sign) shown.push(answer.is.sign);
-      else if ('no' in answer && !this.isShaky && !(mayWait && answer.no.includes('still waiting for its answer')))
+      else if ('no' in answer && !this.isShaky && !mayWait && (await this.holds(run)))
         this.must(false, `they can't close what ${short(runId)} holds: ${answer.no}`);
       await this.pass(r.one([SECOND, 20 * SECOND])!);
       // At another price the order they were shown closes nothing any more, and they are shown another one.
@@ -1641,7 +1772,7 @@ afterAll(async () => db?.drop(), 30_000);
 
 /** One story, and with its fault everything that led to it. */
 async function tell(seed: number): Promise<ReadonlyMap<string, number>> {
-  const story = new Story(db.sql, numbers(seed));
+  const story = new Story(db.sql, numbers(seed), seed);
   try {
     await story.go();
     if (process.env.TELL_ALL) appendFileSync(process.env.TELL_ALL, `seed ${seed}\n${story.log.join('\n')}\n\n`);

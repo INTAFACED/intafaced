@@ -1,3 +1,5 @@
+import { allDay } from './days.js';
+import { atTheBell, inPercent, inTheMiddle, withVolume } from './shorthand.js';
 import { gistOf } from './gist.js';
 import { HUNDRED_PERCENT, type Said } from './said.js';
 import { INTERVAL_MS, exprSchema, type Expr, type Interval, type Rules, type Settings } from '@intafaced/strategy-lab-contract';
@@ -93,7 +95,7 @@ class Talk extends Phrases {
   ) {
     super(s, interval);
     const buys =
-      /\b(?:buys?|buying|bought|long|longs|purchase|get in|accumulate|enter|entry(?! (?:: )?(?:sell|short)))\b(?! (?:back|it back|them back|again|to cover))/.test(
+      /\b(?:buys?|buying|bought|long|longs|purchas(?:e|ing)|(?:get|jump|hop|go|come|back|ape) in|accumulat(?:e|ing)|scoop up|load up|pick up|grab|catch the knife|enter|entering|entry(?! (?:: )?(?:sell|short)))\b(?! (?:back|it back|them back|again|to cover))/.test(
         s,
       );
     this.puts = !buys && !/\b(?:short|shorting|shorted|long)\b/.test(s);
@@ -776,7 +778,11 @@ class Talk extends Phrases {
       )
     )
       return true;
-    if (this.sees('(?:(?:with|at|use|using|and|on|max|high) )*(?:<n> times (?:leverage|lev|levrage|long|short|margin|levered)|leverage)'))
+    if (
+      this.sees(
+        '(?:(?:with|at|use|using|and|on|max|high) )*(?:<n> times (?:leverage|lev|levrage|long|short|margin|levered)|leverage)|(?:with|at|use|using|on) <n> times(?= (?:when|if|once|whenever|stop|[.,|])|$)',
+      )
+    )
       return this.fail('the lab does not borrow, so there is no leverage. It tests with your own money only');
     if (
       this.has(
@@ -1964,7 +1970,12 @@ class Builder {
     if (risk === null) return size === null ? {} : { size };
     if (size !== null) return this.fail('say either the size of a trade or what is risked in it');
     const farthest = this.stop ?? this.beside;
-    if (farthest === null) return {};
+    if (farthest === null) {
+      this.note(
+        `How big a trade is follows from the ${'usd' in risk ? `$${risk.usd}` : `${risk.percent}%`} you risk, once the stop is known.`,
+      );
+      return {};
+    }
     if (this.t.stopAt !== null)
       this.note(
         `Your stop is a line, so how far away it is differs each time. The size is worked out from the furthest it can be, ${farthest}%: a trade never loses more than you said, and often less.`,
@@ -2190,7 +2201,11 @@ function readOnce(
   }: { readonly names: CoinNames; readonly withStories: boolean; readonly isGist?: boolean | 'in their words' },
 ): Said {
   const notes: string[] = [];
-  const plain = plainText(text, names).replace(
+  const note = (words: string): void => {
+    if (!notes.includes(words)) notes.push(words);
+  };
+  const short = inPercent(withVolume(atTheBell(inTheMiddle(plainText(text, names)), note), note), note);
+  const plain = short.replace(
     // "Below -20 or 3% stop loss" are a level and a stop.
     /(?<= )(?<!(?:below|above|under|over|minus|plus|to|<|>|<=|>=|=|rsi|ema|sma) )(\d+(?:\.\d+)?)(?: %)? or (\d+(?:\.\d+)?) %(?! (?:trailing|hard|fixed) )/g,
     (_, a: string, b: string) => {
@@ -2244,7 +2259,13 @@ function readOnce(
           '',
           'this market trades a thousand coins at a time, so its price is 1,000 times higher. Name the coin as the exchange does, with a "k" before it, and its price',
         );
-      return { said: { ...said, notes: [...notes, ...said.notes] }, named: [...t.named], days: t.speaksOfDays, finer: null };
+      const day = allDay(said.rules, { s, interval, notes: said.notes });
+      return {
+        said: { ...said, rules: day.rules, notes: [...notes, ...day.notes] },
+        named: [...t.named],
+        days: t.speaksOfDays,
+        finer: null,
+      };
     } catch (error) {
       if (!(error instanceof Unclear)) throw error;
       return { error, named: [...(t?.named ?? [])], days: (t?.speaksOfDays ?? false) || (t?.daysAnyway ?? false), finer: t?.finer ?? null };
@@ -2263,9 +2284,14 @@ function readOnce(
   } else if (named === undefined && given.interval === undefined && got.days) {
     assumed = '1d';
     const inDays = once(assumed);
-    // "Up 3% in one hour, and sold after 2 days" is seen on candles of an hour.
-    if (inDays.finer !== null && got.said !== undefined) assumed = '1h';
-    else got = inDays;
+    // "Up 3% in one hour, and sold after 2 days" is seen on candles of an hour, and so is "the high of the last 24 hours".
+    if (got.said !== undefined && (inDays.finer !== null || /\d hour/.test(s))) assumed = '1h';
+    else {
+      // "Falls 3% in 4 hours, but only above its 50 day average": an hour is too short to reach back so far, a day too long.
+      const between = got.said === undefined && inDays.said === undefined && inDays.finer !== null ? once('4h') : undefined;
+      if (between?.said !== undefined) assumed = '4h';
+      got = between?.said === undefined ? (inDays.finer !== null && got.error !== undefined ? got : inDays) : between;
+    }
   } else if (named === undefined && given.interval === undefined && got.finer !== null) {
     // "Falls 2% in 15 minutes" cannot be seen on candles of an hour.
     const { finer } = got;
@@ -2401,6 +2427,24 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
   )
     throw new Unclear('', 'two numbers cannot be compared. Say which lines are meant, as "the 9 EMA crosses above the 21 EMA"');
   const isShort = rules.enterShort !== undefined;
+  // "Pumps 10%, wait for a 3% pullback": one after the other, and never both at one close.
+  const [pullback] =
+    /\bwait(?:ing)? for (?:a |an |the )?(?:\d[\d.]* % )?(?:pull ?back|dip|drop|retrace(?:ment)?|correction|bounce|rebound)\b/.exec(s) ?? [];
+  if (pullback !== undefined && /\b(?:if|when|whenever|once|after)\b.*\d %.*\bwait/.test(s))
+    throw new Doubt(
+      pullback,
+      'say from which high it falls back, as "when it is up 10% in a day and 3% below its 24 hour high". The lab looks at one candle at a time',
+    );
+  // Whoever goes in and then says "sell" gets out. A short nobody asked for is the worst that can be made of it.
+  if (
+    isShort &&
+    rules.enterLong !== undefined &&
+    !/\b(?:short\w*|bear\w*|both|either|fad(?:e|ing)|against|opposite|flips?|reverses?|other way|downside)\b/.test(s)
+  )
+    throw new Doubt(
+      'sell',
+      'it is not clear whether "sell" ends the trade or opens a short one. Say "get out when ..." or "go short when ..."',
+    );
   if (
     /\b(?:short|shorts|shorting)\b(?! (?:ema|sma|ma|term|of|squeeze|average|exit|trade is|period))/.test(s) &&
     !isShort &&

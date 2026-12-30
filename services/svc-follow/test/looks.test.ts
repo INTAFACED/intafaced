@@ -58,12 +58,18 @@ let log = '';
 /** What left for whoever tells people, and whether nobody hears it just now. */
 let told: PayloadOf<'followLookCompleted'>[] = [];
 let isDeaf = false;
+/** How often they were asked for, and what has to be over before they are there. */
+let reached = 0;
+let connecting: Promise<void> | null = null;
 beforeEach(async () => {
   pasts = new Map([[HOLDER, holder()], [SCALPER, scalper()], [MACHINE, machine()], ...crowd]);
   exchange = await pretendExchange(pasts);
   log = '';
   told = [];
   isDeaf = false;
+  reached = 0;
+  connecting = null;
+  justAfter = null;
 });
 afterEach(async () => {
   exchange.letGo();
@@ -91,6 +97,19 @@ class Early extends Store {
     return super.next(quick);
   }
 }
+/** Something is over right after nothing more to tell was found. */
+let justAfter: (() => Promise<void>) | null = null;
+class Late extends Store {
+  override async toTell() {
+    const one = await super.toTell();
+    const now = justAfter;
+    if (one === null && now) {
+      justAfter = null;
+      await now();
+    }
+    return one;
+  }
+}
 function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, againMs = 15_000, Kept = Store, clock = () => NOW } = {}) {
   const store = new Kept(sql);
   const teller = new Teller({
@@ -98,6 +117,8 @@ function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, 
     againMs: 50,
     warn: (what) => (log += `${what}\n`),
     bus: async () => {
+      reached += 1;
+      await connecting;
       if (isDeaf) throw new Error('no events');
       const bus = new MemoryEventBus('svc-follow');
       await bus.subscribe('followLookCompleted', async (what) => void told.push(what), { durable: 'test' });
@@ -382,9 +403,49 @@ it('what they opened themselves is told no more, and one that could not be read 
   await ask('anna', 'GET', `/v1/looks/${seen.id}`);
   isDeaf = false;
   teller.wake();
-  await until('the notice', () => told.length, { good: Boolean, seconds: 5, everyMs: 5 });
+  // A notice is noted as told only after it left.
+  await until('nothing more to tell', async () => (await sql`SELECT 1 FROM looks WHERE tell`).length, {
+    good: (left) => left === 0,
+    seconds: 5,
+    everyMs: 5,
+  });
   expect(told.map(({ lookId, outcome }) => ({ lookId, outcome }))).toEqual([{ lookId: broken.id, outcome: 'failed' }]);
-  expect(await sql`SELECT 1 FROM looks WHERE tell`).toHaveLength(0);
+});
+
+// Catches: a notice about an answer they opened, or a look they deleted, while the events were still being reached.
+it('what they opened or deleted while the events were being reached is told no more', async () => {
+  const { ask, create, teller } = service();
+  let areThere = () => {};
+  connecting = new Promise((go) => (areThere = go));
+  exchange.hold('funding');
+  const [seen, gone, left] = [await create('anna', HOLDER), await create('clara', HOLDER), await create('boris', HOLDER)];
+  // Over, with nobody looking, in the order in which they asked.
+  await sql`UPDATE looks SET state = 'failed', why = 'x', tell = true`;
+  teller.wake();
+  await until('the events to be asked for', () => reached, { good: Boolean, seconds: 5, everyMs: 5 });
+  await ask('anna', 'GET', `/v1/looks/${seen.id}`);
+  await ask('clara', 'POST', `/v1/looks/${gone.id}/forget`);
+  areThere();
+  await until('nothing more to tell', async () => (await sql`SELECT 1 FROM looks WHERE tell`).length, {
+    good: (n) => n === 0,
+    seconds: 5,
+    everyMs: 5,
+  });
+  expect(told.map(({ lookId }) => lookId)).toEqual([left.id]);
+});
+
+// Catches: a notice that waits for the next look of anybody, because its look was over just when the last notice had left.
+it('one that is over just when nothing more was to be told is told as well', async () => {
+  const { create, teller } = service({ Kept: Late });
+  exchange.hold('funding');
+  const { id } = await create('anna', HOLDER);
+  justAfter = async () => {
+    await sql`UPDATE looks SET state = 'failed', why = 'x', tell = true`;
+    teller.wake();
+  };
+  teller.wake();
+  await until('the notice', () => told.length, { good: Boolean, seconds: 5, everyMs: 5 });
+  expect(told.map(({ lookId }) => lookId)).toEqual([id]);
 });
 
 // Catches: ten minutes of prices read for a machine about which nothing can be said anyway, with everybody else waiting behind it.

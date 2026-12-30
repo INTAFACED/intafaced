@@ -53,7 +53,9 @@ export class RunPermissions {
   async ask(principal: Principal, r: LiveRunRecord, signed: PermissionSigned | null): Promise<PermissionAsked | null> {
     const { door, now, refuse } = this.deps;
     if (!isPermissionEnding(await this.taken(principal, r), now())) return null;
-    const asked = await this.after(principal, r);
+    // What was made ready before it was stopped is no longer sent (`assertMayTouch`), also where it was signed by then and only its answer is missing.
+    const isPassed = ({ createdAt }: StoredVenueAction) => r.stoppedAt !== null && createdAt <= r.stoppedAt;
+    const asked = (await this.after(principal, r)).filter((one) => !isPassed(one));
     if (signed) {
       if (!asked.some(({ businessKey }) => businessKey === signed.actionKey))
         return refuse('quant.live_request_invalid', 'that signature is for something else', 400);
@@ -62,18 +64,17 @@ export class RunPermissions {
     for (const { businessKey: actionKey, signature, lastOutcome } of asked)
       if (signature && !lastOutcome?.definite && actionKey !== signed?.actionKey) await this.send(principal, { actionKey, signature });
     if (!isPermissionEnding(await this.taken(principal, r), now())) return null;
-    const stand = await this.after(principal, r);
+    const all = await this.after(principal, r);
+    const stand = all.filter((one) => !isPassed(one));
     if (stand.some(({ signature, lastOutcome }) => signature && !(lastOutcome?.definite && !lastOutcome.accepted)))
       return refuse('quant.live_plan_unavailable', NOT_ANSWERED, 503);
     if (signed)
       return refuse('quant.live_request_invalid', 'the exchange did not take that signature. Nothing changed. Ask for a new one', 409);
-    const same = stand.find(({ signature, lastOutcome, createdAt }) => {
-      // What was made ready before it was stopped is no longer sent (`assertMayTouch`).
-      const isPassed = r.stoppedAt !== null && createdAt <= r.stoppedAt;
-      return !signature && lastOutcome === null && !isPassed && now().getTime() - createdAt.getTime() < SAME_FOR_MS;
-    });
+    const same = stand.find(
+      ({ signature, lastOutcome, createdAt }) => !signature && lastOutcome === null && now().getTime() - createdAt.getTime() < SAME_FOR_MS,
+    );
     if (same) return { actionKey: same.businessKey, prepared: same.prepared };
-    const no = Math.max(r.permissionNo, ...stand.map((one) => noOf(one.businessKey))) + 1;
+    const no = Math.max(r.permissionNo, ...all.map((one) => noOf(one.businessKey))) + 1;
     const venue = await door.venue();
     const { actionKey, prepared } = await door.prepare(
       principal,

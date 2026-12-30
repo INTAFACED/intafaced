@@ -1,8 +1,9 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { sleep } from '@intafaced/contracts/sleep';
 import { fieldOf } from '@intafaced/feature-kit';
 import { NETWORK } from '@intafaced/onchain-desk-contract';
-import { isAddress, nonceManager, parseEther, parseUnits, type Address, type Hex } from 'viem';
+import { isAddress, nonceManager, parseEther, parseUnits, toHex, type Address, type Hex } from 'viem';
 import { CHAIN } from '../../src/chain/network.js';
 import { FakeCow, type KeptBook } from '../support/fake-cow.js';
 import { ADMIN, chainClient, furnish, localAccount, LocalChain, startAnvil, USDC, WETH, type LocalClient } from '../support/local-chain.js';
@@ -37,6 +38,8 @@ const AWAKE_BLOCKS = 60;
 const ASLEEP_MS = 12_000;
 /** A block is final when it is more than 700 seconds old, as the service asks for on the public network too. */
 const FINAL_AFTER = 360;
+/** The service asks what stood at the final block, and some blocks may come between its two questions. */
+const SPARE_STATES = 40;
 /** CoW gives its solvers a new round about this often. */
 const SOLVE_MS = 8_000;
 
@@ -65,6 +68,8 @@ interface Kept {
   readonly book: KeptBook;
   /** The last day on which each wallet got test coins. */
   readonly given: readonly (readonly [Address, string])[];
+  /** It was stopped in order, and `states` holds what stood at each of these, from the oldest one to the last. */
+  readonly blocks?: readonly Hex[];
 }
 const isKept = (x: Partial<Kept> | null): x is Kept =>
   typeof x?.epoch === 'string' &&
@@ -80,6 +85,7 @@ const begin = () =>
     port,
     image: setting('PRACTICE_ANVIL_IMAGE'),
     finalAfter: FINAL_AFTER,
+    spare: SPARE_STATES,
     // What it held is put back in one request, and that soon is larger than the 2 MB it takes by itself.
     more: ['--no-request-size-limit'],
   });
@@ -89,13 +95,83 @@ const ask = <T>(client: LocalClient, method: string, params: readonly unknown[] 
   client.request({ method, params } as never) as Promise<T>;
 const height = async () => Number(await ask<Hex>(anvil.client, 'eth_blockNumber'));
 
+/**
+ * What stood at each block since the final one. Without it nobody can ask about the final block for as long after a start as a block takes to become
+ * final, so what a person stopped would not be final either, and a day with many starts has no end of that. It is far larger than the last state
+ * alone, so it is written once, at the stop, and put in order at the next start, when nobody waits to end it.
+ */
+const states = `${file}.states`;
+async function post(body: string): Promise<Buffer> {
+  const [headers, signal] = [{ 'content-type': 'application/json' }, AbortSignal.timeout(60_000)];
+  const answer = await fetch(anvil.url, { method: 'POST', headers, body, signal });
+  return Buffer.from(await answer.arrayBuffer());
+}
+async function keepStates(): Promise<void> {
+  const answer = await post('{"jsonrpc":"2.0","id":1,"method":"anvil_dumpState","params":[true]}');
+  const from = answer.indexOf('"0x');
+  const to = answer.indexOf('"', from + 1);
+  if (from < 0 || to < 0) throw new Error(`it gave no states: ${answer.subarray(0, 200).toString('utf8')}`);
+  writeFileSync(`${states}.next`, answer.subarray(from + 3, to), { mode: 0o600 });
+  renameSync(`${states}.next`, states);
+}
+/** The blocks whose states it still has, from the oldest one on. */
+async function blocksWithStates(): Promise<readonly Hex[]> {
+  const last = await height();
+  const asked = Array.from({ length: Math.min(last + 1, FINAL_AFTER + SPARE_STATES) }, (_, back) => ({
+    jsonrpc: '2.0',
+    id: last - back,
+    method: 'eth_getBlockByNumber',
+    params: [toHex(last - back), false],
+  }));
+  const answers = JSON.parse((await post(JSON.stringify(asked))).toString('utf8')) as { id: number; result: { hash: Hex } }[];
+  return answers.toSorted((x, y) => x.id - y.id).map(({ result }) => result.hash);
+}
+/**
+ * Anvil writes the states down in no order, and forgets them later in the order in which it read them: so the oldest has to come first, or the one of
+ * the final block is gone after a few new blocks. Each stands as `["0x…",{…}]` in one list, and that list is the last thing in what it wrote.
+ */
+function inOrder(all: Buffer, blocks: readonly Hex[]): Buffer {
+  const list = all.indexOf('"historical_states":[') + '"historical_states":['.length;
+  const starts: number[] = [];
+  // A hash has 66 characters, and nothing else that long begins a list and has an object after it.
+  for (let at = list; at >= list; at = all.indexOf('["0x', at + 1)) if (all.toString('latin1', at + 68, at + 71) === '",{') starts.push(at);
+  const end = all.lastIndexOf(']');
+  if (starts[0] !== list || all.toString('latin1', end) !== ']}') throw new Error('the states are written in a way that nobody here knows');
+  const at = new Map(
+    starts.map((start, i) => [all.toString('latin1', start + 2, start + 68), [start, (starts[i + 1] ?? end + 1) - 1] as const]),
+  );
+  const found = blocks.flatMap((hash) => {
+    const [start, stop] = at.get(hash) ?? [];
+    return start === undefined ? [] : [all.subarray(start, stop)];
+  });
+  if (found.length === 0) throw new Error('there is no state of any of its blocks');
+  const comma = Buffer.from(',');
+  return Buffer.concat([all.subarray(0, list), ...found.flatMap((one, i) => (i === 0 ? [one] : [comma, one])), Buffer.from(']}')]);
+}
+/** False: they aren't there, or can't be read. Then the last state alone is put back, as after a crash. */
+async function putStatesBack({ block, blocks }: Partial<Kept>): Promise<boolean> {
+  if (blocks === undefined || !existsSync(states)) return false;
+  try {
+    const ordered = gzipSync(inOrder(gunzipSync(Buffer.from(readFileSync(states, 'latin1'), 'hex')), blocks), { level: 1 });
+    const answer = await post(`{"jsonrpc":"2.0","id":1,"method":"anvil_loadState","params":["0x${ordered.toString('hex')}"]}`);
+    if (answer.includes('"error"')) throw new Error(answer.subarray(0, 200).toString('utf8'));
+    if ((await height()) !== block) throw new Error('they are of another block');
+    return true;
+  } catch (err) {
+    process.stderr.write(`the states before the last one could not be put back: ${String(err).slice(0, 300)}\n`);
+    await anvil.stop();
+    anvil = await begin();
+    return false;
+  }
+}
+
 async function putBack(): Promise<Kept | null> {
   if (!existsSync(file)) return null;
   try {
     const kept = JSON.parse(readFileSync(file, 'utf8')) as Partial<Kept> | null;
     if (!isKept(kept)) throw new Error('it is not whole');
     if (kept.ours !== OURS) throw new Error('our contracts have changed since');
-    await ask(anvil.client, 'anvil_loadState', [kept.state]);
+    if (!(await putStatesBack(kept))) await ask(anvil.client, 'anvil_loadState', [kept.state]);
     const at = await height();
     if (at !== kept.block) throw new Error(`it stands at block ${at}, and block ${kept.block} was kept`);
     return kept;
@@ -123,9 +199,18 @@ const given = new Map(before?.given);
 await anvil.client.setAutomine(false);
 
 /** Beside the last one and then in its place: a crash meanwhile leaves the last one whole. */
-async function keep(): Promise<void> {
+async function keep(blocks?: readonly Hex[]): Promise<void> {
   const state = await ask<Hex>(anvil.client, 'anvil_dumpState');
-  const all = { epoch, market, ours: OURS, block: await height(), state, book: cow.kept(), given: [...given] } satisfies Kept;
+  const all = {
+    epoch,
+    market,
+    ours: OURS,
+    block: await height(),
+    state,
+    book: cow.kept(),
+    given: [...given],
+    ...(blocks && { blocks }),
+  } satisfies Kept;
   writeFileSync(`${file}.next`, JSON.stringify(all), { mode: 0o600 });
   renameSync(`${file}.next`, file);
 }
@@ -180,7 +265,10 @@ async function stop(code: number): Promise<void> {
     await turning;
     await happened()
       .then((is) => (is ? block() : keep()))
-      .catch(() => undefined);
+      // Whoever ends us waits only so long. Until this is done, what the last block wrote down stands.
+      .then(keepStates)
+      .then(async () => keep(await blocksWithStates()))
+      .catch((err: unknown) => process.stderr.write(`not all of it could be kept: ${String(err).slice(0, 300)}\n`));
   }
   await cow.stop();
   await anvil.stop();

@@ -73,7 +73,8 @@ export function useAlone(plug: Plug) {
     [step, setStep] = useState<AloneStep | null>(null),
     [busy, setBusy] = useState<string | null>(null),
     /** The last one that began to trade here. */ [trades, setTrades] = useState<string | null>(null),
-    /** What came of the last press, where it was pressed. */ [said, setSaid] = useState<{
+    /** What came of the last press, where it was pressed. Only the next one takes it away: their list also changes because of this one. */
+    [said, setSaid] = useState<{
       at: string;
       words: string;
       good: boolean;
@@ -132,11 +133,6 @@ export function useAlone(plug: Plug) {
     if (onForm === null) was.current = null;
     if (tradesNow && !busy) setView({ is: 'run', id: was.current!.id });
   }, [onForm, begunHere, tradesNow, busy]);
-  // Another tab began one, or it began to trade there. What a press here was told before that is no longer so.
-  const standing = onForm === null ? '' : (list ?? []).flatMap((one) => (one.test === onForm ? [`${one.id} ${one.state}`] : [])).join();
-  useEffect(() => {
-    if (standing) setSaid((was) => (was && !was.good && was.at === `start:${onForm}` ? null : was));
-  }, [standing, onForm]);
   const room = (coin: string): Room => {
     const m = markets?.find((one) => one.id === `${coin}-PERP`),
       m0 = known(may);
@@ -205,7 +201,7 @@ export function useAlone(plug: Plug) {
         missing: asksMore
           ? 'One of this idea stands already. Say that you want another one.'
           : form
-            ? missingIn(form, test, know, asksSize)
+            ? missingIn(form, test, know, of, asksSize)
             : null,
         /** Those of this test that stand already, begun here, in another tab or on another device. */ beside,
         /** They want another one beside those. */ more: !asksMore,

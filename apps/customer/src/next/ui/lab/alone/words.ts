@@ -1,6 +1,5 @@
 /** What is said where a tested idea trades by itself: why it may not, what the typed limits come to, and how it does against its test. Pure. */
 import { add, cmp, div, inUnits, isDec, isZero, mul, plain, round, sign, sub } from '../../../base/dec.ts';
-import { moment } from '../../../base/reviews.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, LeftOpen } from '../../../plug/alone.ts';
 import type { LabResult, LabRow, LabStep, LabTest } from '../../../plug/lab.ts';
@@ -130,11 +129,6 @@ export function dayOver(rules: Rules | null, runs: readonly AloneRun[] | null, n
   if (most && lost && (cmp(lost, most) >= 0 || rules?.met?.rule === 'dayLoss')) return until;
   return runs?.some((one) => one.ownLimit && one.ended !== null && one.ended >= until - DAY_MS) ? until : null;
 }
-/** That moment on their own clock. For most people the new day begins at another hour than midnight, so it always says which. */
-export const opensAt = (until: Time, now: Time): string => {
-  const at = new Date(until);
-  return at.getHours() === 0 && at.getMinutes() === 0 ? 'midnight' : moment(until, now);
-};
 const amountIn = (typed: string): Dec | null => (isDec(typed) && cmp(typed, '0') > 0 ? plain(typed) : null);
 /** What stands wrong in a field, said beside it. An empty one is no fault: it only isn't filled in yet. */
 export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<Field, string>> {
@@ -224,12 +218,18 @@ export const bigWords = ({ money, each }: Pick<AloneAsk, 'money' | 'each'>, test
   `One trade would be ${exact(each, false)} of ${exact(money, false)}. ${
     tested.each === null ? 'Its test traded far less' : `In its test it was ${dollars(tested.each)} of ${dollars(tested.money)}`
   }, so the test says little about trades that large.`;
-/** What is still missing before it can be signed, in the order it stands on the page. Null: nothing. */
-export function missingIn(form: Form, test: LabTest, know: Know | null, asksSize = false): string | null {
+/**
+ * What is still missing or wrong before it can be signed, in the order it stands on the page. Null: nothing. A wrong amount is said beside its field too,
+ * and on a phone that is out of sight from the button.
+ */
+export function missingIn(form: Form, test: LabTest, know: Know | null, room: Room, asksSize = false): string | null {
   if (know && !form.knows) return 'Say yes to what its test found first.';
   const left = FIELDS.filter(([what]) => !form.typed[what].trim()).map(([what]) => MISSING[what]);
   if (left.length === FIELDS.length) return 'These four amounts are yours to say. Nothing is filled in for you.';
   if (left.length) return `Still missing: ${left.join(', ')}.`;
+  const wrong = wrongIn(form, test, room),
+    first = FIELDS.find(([what]) => wrong[what]);
+  if (first) return `Change “${first[1]}” first. ${wrong[first[0]]}`;
   if (test.asRun?.open.includes('candle') && !form.candle) return 'Say how often it looks at the price.';
   if (asksSize) return 'Say that you want trades that large.';
   return null;

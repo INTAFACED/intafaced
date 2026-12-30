@@ -1,3 +1,4 @@
+import { MONEY_EACH_TIME, filterLast, sameThing, settingFirst, fastAndSlow } from './shorthand.js';
 import { SCALE, formatAmount, parseAmount } from '@intafaced/money-math';
 import { unmarked, type CoinNames } from '../coins.js';
 
@@ -68,7 +69,7 @@ const SAME: readonly (readonly [string, string])[] = [
   ['pdh', 'previous day high'],
   ['pdl', 'previous day low'],
   ['yesterdays|(?:the )?day before yesterdays', 'previous day'],
-  ['(high|low|open|close) (?:of|from) (?:(?:the )?(?:yesterday|day before|previous day|prior day|last day|prev day))', 'previous day $1'],
+  ['(high|low|open|close) (?:of|from) (?:(?:the )?(?:yesterday|day before|previous day|prior day|prev day))', 'previous day $1'],
   ['(high|low) of (?:the )?(?:last|previous|prior|prev) (candle|week|month)', 'previous $2 $1'],
   ['(?:yesterday|previous days|prior days|last days|prior day|prev day)(?= (?:high|low|open|close|range))', 'previous day'],
   ['more high(?= (?:than|i|,))', 'higher'],
@@ -203,6 +204,135 @@ const inARowOf = (_: string, ...[, n = '', unit = '']: string[]): string =>
 /** The words as the reader of talk sees them. "|" is the end of a line. */
 /** Ways to say what the lab knows by another name. Each says the same thing in its words, and leaves nothing out. */
 const EVERYDAY: readonly (readonly [RegExp, string])[] = [
+  // "Today it is down 5%".
+  [/\btoday (it is|its) ((?:up|down) (?:by |more than |over )*\d[\d.]* ?%)/g, '$1 $2 on the day'],
+  // "Put 25% in SUI when", "put a quarter of my money in SUI".
+  [
+    /\b(?:put|stick|throw|invest) (half|a third|a quarter|\d+(?:\.\d+)? ?%)(?: of (?:it|everything|my (?:money|account|cash|capital|balance)|the (?:money|account|cash|capital|balance)))? (?:in|into|on) (\uE000?\w+) (?=when |if |once |whenever )(?!.*\b(?:buy|long|short)\b)/g,
+    'buy $2 with $1 of my money ',
+  ],
+  // "It falls 3 days straight": each one closes lower than the one before.
+  [
+    /\b(?:falls|fell|drops|dropped|declines|declined|dumps|dumped|goes down|went down|is falling|is dropping) (?:for )?(\d+) (candle|hour|day|week) (?:straight|in a row|running)\b/g,
+    'closes lower $1 $2 straight',
+  ],
+  [
+    /\b(?:rises|rose|climbs|climbed|pumps|pumped|goes up|went up|is rising|is climbing) (?:for )?(\d+) (candle|hour|day|week) (?:straight|in a row|running)\b/g,
+    'closes higher $1 $2 straight',
+  ],
+  // "When the last 5 candles were all red".
+  [
+    /\b(?:the |its )?(?:last|past|previous) (\d+) (candle|hour|day|week)s? (?:are|were|have been|had been|closed|have closed|is|was) (?:all |each |every one )?(red|green)\b/g,
+    'there are $1 $3 $2 in a row',
+  ],
+  // "A quarter of my money".
+  [/\ba quarter (?=of (?:my|the) (?:money|account|cash|capital|balance)\b)/g, '25 % '],
+  // "Half of my money into ETH when".
+  [
+    /(^|[.|] )(?:put )?(half|a third|a quarter|\d+(?:\.\d+)? ?%) (?:of )?(?:all )?(?:my|the) (?:money|account|cash|capital|balance) (?:in|into|on) (\uE000?\w+) (?=when |if |once |whenever )(?!.*\b(?:buy|long|short)\b)/g,
+    '$1buy $3 with $2 of my money ',
+  ],
+  // Other words for going in, each with a coin behind it.
+  [
+    /\b(?:hop into|jump into|ape into|ape|invest in|(?:start|open) (?:a |my )?position in|go for|snag|swing|trade) (\uE000?\w+) (?=when |if |once |whenever )(?!.*\b(?:buy|long|short)\b)/g,
+    'buy $1 ',
+  ],
+  // "Down 5% since yesterday" and "overnight" are hours; the read-back names them.
+  [/(?<=\d %) since yesterday\b(?! (?:close|high|low|open|morning|evening|noon))/g, ' in 1 day'],
+  // "At 8 in the morning", "in the evening at 8", "each night at 10pm".
+  [/\b(?:in the morning|mornings) at (\d{1,2})(?: ?am)?\b(?![:\d])/g, 'at $1am'],
+  [/\b(?:in the (?:evening|afternoon)|at night) at (\d|1[01])(?: ?pm)?\b(?![:\d])/g, 'at $1pm'],
+  [/\bat (\d{1,2}) in the morning\b/g, 'at $1am'],
+  [/\bat (\d|1[01]) (?:in the (?:evening|afternoon)|at night)\b/g, 'at $1pm'],
+  [/\b(?:each|every) morning at (\d{1,2})(?: ?am)?\b(?![:\d]| ?pm)/g, 'at $1am'],
+  [/\b(?:each|every) (?:night|evening|afternoon) at (\d|1[01])(?: ?pm)?\b(?![:\d]| ?am)/g, 'at $1pm'],
+  [/\b(?:each|every) (?:night|morning|evening|afternoon) (?=at (?:\d\d?:\d\d|\d+ ?[ap]m))/g, ''],
+  // "Can't hold the 50 day average": it closes under it.
+  [
+    /\b(?:cant|cannot|can not|fails to|doesnt|does not) hold (?:above )?(?=(?:the |its )?(?:\d|yester|previous|last|low|sup|ema|sma|ma|average))/g,
+    'closes below ',
+  ],
+  [/(?<=\b(?:from|off|below|above|under|over) )(?:its|the) previous week (high|low)\b/g, 'the $1 of the last 168 hour'],
+  // "Cheaper than yesterday and the day before": two closes it is under.
+  [
+    /\b(?:cheaper|lower) than (?:it was )?yesterday and (?:than )?the day before(?: that)?\b/g,
+    'below the close 1 day ago and the close is below the close 2 day ago',
+  ],
+  [/\b(?:cheaper|lower) than (?:it was )?yesterday\b(?! (?:close|high|low|open))/g, 'below the close 1 day ago'],
+  [/\b(?:higher|dearer|more expensive) than (?:it was )?yesterday\b(?! (?:close|high|low|open))/g, 'above the close 1 day ago'],
+  // "Down for the third day in a row".
+  [
+    /\b(up|down|red|green) for (?:the|a) (\d)(?:nd|rd|th)? (?:straight |consecutive )?(day|hour|candle|week) (?:in a row|running|straight)\b/g,
+    '$1 $2 $3 in a row',
+  ],
+  // "When RSI is under 35 and it's a weekday, buy".
+  [/ (?:, )?(?:and|if|while) (?:if )?(?:its|it is) (?:a |the )?(weekday|weekend)(?= (?:[.,;|])(?: |$)|$)/g, ' , only on $1s'],
+  [/(\d(?: %)?) on weekends?(?= [.,;|]|$)/g, '$1 , only on weekends'],
+  [/ (?:, )?(?:and|if|while) (?:if )?(?:its|it is) (?:a |the )?(weekday|weekend)(?= (?:buy|sell|short|go) )/g, ' on $1s ,'],
+  // "Breaks out of its 10 day range to the upside".
+  [
+    /\bbreaks (?:out )?(?:of |from )?(?:its |the |a )?(\d+) (day|hour|candle|week) range (?:to the upside|to the top|upwards?|up)\b/g,
+    'breaks above its $1 $2 high',
+  ],
+  [
+    /\bbreaks (?:out |down )?(?:of |from )?(?:its |the |a )?(\d+) (day|hour|candle|week) range (?:to the downside|to the bottom|downwards?|down)\b/g,
+    'breaks below its $1 $2 low',
+  ],
+  // "Get me into SOL after a 6% crash", "get me out 4% higher".
+  [/\bget me (?:in to|into|in) (?=\uE000?\w+ (?:when|if|once|whenever|after|on|at)\b)/g, 'buy '],
+  [/\bget me out\b/g, 'get out'],
+  // "Monday morning at 9", "Friday evening at 8".
+  [/\b((?:mon|tues|wednes|thurs|fri|satur|sun)days?) morning at (\d{1,2})(?: ?am)?(?= [^:\d]|$)/g, '$1 at $2am'],
+  [/\b((?:mon|tues|wednes|thurs|fri|satur|sun)days?) (?:evening|afternoon|night) at (\d|1[01])(?: ?pm)?(?= [^:\d]|$)/g, '$1 at $2pm'],
+  // "Buy BTC 1000 dollars every Monday".
+  [/(^|[.,|] )buy (\uE000?[a-z]\w*) (\d{1,4}(?:\.\d+)? usd) (?=(?:when|if|once|whenever|on|every|each|at) )/g, '$1buy $3 of $2 '],
+  // "When it's the lowest in 30 days".
+  [/\b(it is|its) the (highest|lowest) (?=(?:in|of|for|over) )/g, '$1 at its $2 '],
+  [/\bon the way (up|down) through (?=\$?\d)/g, 'when it crosses $1 through '],
+  // "7% below this week's high".
+  [/\b(?:the|this|its) weeks? (high|low)\b/g, 'the $1 of the week'],
+  [/\b(high|low) of this week\b/g, '$1 of the week'],
+  // "7% below the high of the week ... back at the high".
+  [
+    /\b(high|low) of the (week|(?:last|past) \d+ (?:day|hour|week|candle))\b([^|]*\bback (?:at|to)) (?:the|that) \1(?= (?:[.,;|]|and|or|with|stop)(?: |$)|$)/g,
+    '$1 of the $2$3 the $1 of the $2',
+  ],
+  // "Its top of the last week", "its monthly high".
+  [/\b(?:top|peak) (?:of|in|over) the (?:last|past) week\b/g, 'high of the last 168 hour'],
+  [/\bbottom (?:of|in|over) the (?:last|past) week\b/g, 'low of the last 168 hour'],
+  [/\b(?:top|peak) (of|in|over) the (last|past)\b/g, 'high $1 the $2'],
+  [/\b(the|its) monthly (high|low)\b/g, '$1 30 day $2'],
+  [/\b(the|its) weekly (high|low)\b/g, '$1 7 day $2'],
+  // "Today's close is higher than the close 20 days ago" is how today closes.
+  [/\b(?:the )?todays (?:daily )?clos(?:e|ing price) (?:is )?(?=(?:higher|lower|above|below|over|under|greater|less) )/g, 'today closes '],
+  // "Short when lower than 20 days ago": the close of now against the one of then.
+  [
+    /\b(when|if|while|and) (?:(?:it|today|(?:the )?(?:close|price)) (?:is|closes) )?higher than (?:the close |it was )?(\d+ (?:day|candle|hour|week)) (?:ago|earlier|before)\b/g,
+    '$1 the close is above the close $2 ago',
+  ],
+  [
+    /\b(when|if|while|and) (?:(?:it|today|(?:the )?(?:close|price)) (?:is|closes) )?lower than (?:the close |it was )?(\d+ (?:day|candle|hour|week)) (?:ago|earlier|before)\b/g,
+    '$1 the close is below the close $2 ago',
+  ],
+  // "Buy the dip on LINK: minus 6% from the high of the last day".
+  [
+    /\b(buy|long) (?:the |a )?(?:dips?|pullbacks?|drops?) (?:on|in|of) (\uE000?\w+) ?[:,] ?(?:minus|down|-) ?(\d[\d.]*) ?% (?=(?:from|off|below|under) )/g,
+    '$1 $2 when it is down $3 % ',
+  ],
+  // The last day is the 24 hours until now, and not the candle of yesterday.
+  [/\b(high|low)(est)?( price)? (of|in|over|within) the (?:last|past) (?:1 )?day\b/g, '$1$2$3 $4 the last 24 hour'],
+  // "ETH: buy daily when it closes above ..." names the candles, as "buy ETH daily when" does.
+  [/^([^.|]*?)\b(buy|short|long) (?:on the )?daily (?=when |if |once )/g, 'daily chart . $1$2 '],
+  // "MACD crosses up below zero" turns up while it is still under it, and "up over zero" is zero itself.
+  [
+    /\bmacd (?:line )?(?:crosses|cross|turns) up (?:below|under|beneath) (?:the )?(?:zero|0)(?: line)?\b(?!\.)/g,
+    'macd is below 0 and macd crosses up',
+  ],
+  [
+    /\bmacd (?:line )?(?:crosses|cross|turns) down (?:above|over) (?:the )?(?:zero|0)(?: line)?\b(?!\.)/g,
+    'macd is above 0 and macd crosses down',
+  ],
+  [/\b(?:the )?(?:open|opening price) of the (?:current |same )?day\b/g, 'todays open'],
   // "Price must be below the 50 EMA." is a rule for every way in.
   [
     /(?<=^|[.;|] )(?:the )?(price|close|volume|adx|macd|rsi(?: \(? ?\d+(?: \))?)?) (?:must|has to|should|needs to|got to) be /g,
@@ -270,7 +400,7 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
     'long when $1 turns green , short when $1 turns red',
   ],
 ];
-const everyday = (s: string): string => EVERYDAY.reduce((text, [from, to]) => text.replace(from, to), s);
+const everyday = (s: string): string => EVERYDAY.reduce((text, [from, to]) => text.replace(from, to), fastAndSlow(s));
 /** The names a script gives its lines, and how a person says them. */
 const KEYS: readonly (readonly [string, string])[] = [
   ['(?:candle|bar|kline)s?(?: size| length)?|interval|tf', 'timeframe : '],
@@ -295,7 +425,7 @@ export function plainText(text: string, names: CoinNames): string {
   let s = names
     // "TrailingStop: 8%", "MaxHoldBars: 40".
     .mark(
-      text
+      sameThing(text)
         .replaceAll('\r', '')
         .replace(/(?<=\b[A-Z][a-z]{2,}|\b[A-Z][a-z]{2,}[A-Z][a-z]{2,})(?=[A-Z][a-z]{2,}(?:[A-Z]|\b))(?=[A-Za-z]* ?[:=])/g, ' '),
     )
@@ -329,6 +459,8 @@ export function plainText(text: string, names: CoinNames): string {
     )
     .replace(/\bstrategy\. ?close(?: ?\([^()]*\)|_all ?\( ?\))/g, 'sell')
     .replace(/\b(?:wait|waiting) to (buy|short|go long|go short|get in|enter) until\b/g, '$1 when')
+    .replace(/\b(buy|sell|short|long)( the| this)? token\b/g, '$1 the coin')
+    .replace(MONEY_EACH_TIME, '$1per trade')
     // Names of fields: "pair: BTC", "condition_long: ...", "max_hold_bars: 40", "capital_per_trade: $500".
     .replace(/(?<=^|[|\n/;,] *)(?:pair|symbol|ticker|instrument|asset|market) ?[:=] ?(?=[\uE000a-z])/g, '')
     .replace(/(?<=^|[|\n/;,] *)(?:interval|frame|resolution) ?[:=] ?(?=\d|[hmd]\d)/g, 'timeframe: ')
@@ -493,6 +625,9 @@ export function plainText(text: string, names: CoinNames): string {
     .replace(/\s+/g, ' ')
     .trim();
   for (const [from, to] of SAME_WORDS) s = s.replace(from, to);
+  // The last word has a space behind it like every other, or what is known in the middle would be unknown at the end.
+  s = `${s.trimEnd()} `;
+  s = filterLast(settingFirst(s));
   s = s
     // "4% in 4 hours, wait make it 6% in 4 hours", and "when it is flat; actually no, let's do when it breaks ...".
     .replace(
@@ -510,7 +645,7 @@ export function plainText(text: string, names: CoinNames): string {
     );
   // "Out at +0.4 or -0.3": beside other percentages a signed number is one too.
   s = s.replace(
-    /(?<=\b(?:cover|cut|out|sell|exit|stopped|stop|sl|target|tp|profit|loss) (?:it )?(?:at )?)(plus|minus|[+-]) ?(\d+(?:\.\d+)?)(?= (?:[.,;|)]|or|and|then|sl|tp|stop|take|cut|cover)(?: |$)|$)/g,
+    /(?<=\b(?:cover|cut|out|sell|exit|stopped|stop|sl|target|tp|profit|loss) (?:it )?(?:at )?)(plus|minus|[+-]) ?(\d+(?:\.\d+)?)(?= (?:[.,;|)]|or|and|then|sl|tp|stop|take|cut|cover)(?: |$)| ?$)/g,
     (_, sign: string, n: string) => `${/[+p]/.test(sign) ? 'plus' : 'minus'} ${n} %`,
   );
   // "Three days red, buy on day 4": that is the close of the third.
@@ -546,7 +681,7 @@ export function plainText(text: string, names: CoinNames): string {
     );
   if (/%/.test(s) && !/z score|zscore|\bz\b|williams|cci|macd [<>]/.test(s))
     s = s.replace(
-      /(?<=^| )([+-]|(?:plus|minus) )(\d+(?:\.\d+)?)(?= (?:[.,;|)]|or|and|then|sl|tp|stop|take|buy|sell)(?: |$)|$)/g,
+      /(?<=^| )([+-]|(?:plus|minus) )(\d+(?:\.\d+)?)(?= (?:[.,;|)]|or|and|then|sl|tp|stop|take|buy|sell)(?: |$)| ?$)/g,
       (_, sign: string, n: string) => `${/[+p]/.test(sign) ? 'plus' : 'minus'} ${n} %`,
     );
   s = s.replace(/\b(?:gives?|gave) back(?= \d+(?:\.\d+)? % (?:from|off) (?:the|its) (?:peak|top|high))/g, 'drops');
