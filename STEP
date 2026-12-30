@@ -1,16 +1,19 @@
-for (const size of ['laptop', 'phone']) {
-  const p = size === 'phone' ? await home('phone') : t, g = p.page, press = (x) => (size === 'phone' ? x.tap() : x.click());
-  await g.goto('https://app.local-test.invalid/lab');
-  const line = g.locator('button.lab-idea').filter({ hasText: '1 try' }).first();
-  await line.waitFor({ timeout: 20000 });
-  await press(line);
-  const coins = g.getByRole('group', { name: 'Try it on another coin' });
-  await coins.waitFor({ timeout: 20000 });
-  await press(coins.getByRole('button').first());
-  const alert = g.locator('p.lab-no');
-  await alert.waitFor({ timeout: 20000 });
-  await new Promise((ok) => setTimeout(ok, 800));
-  const b = await alert.boundingBox(), v = g.viewportSize();
-  print(size, 'SAYS:', await alert.innerText(), '| in sight:', b.y >= 0 && b.y + b.height <= v.height, JSON.stringify(b));
-  await p.snap('hour-full');
-}
+const [r] = await Promise.all([page.waitForRequest((q) => /\/api\/lab\//.test(q.url()) && !!q.headers().authorization, { timeout: 30000 }), page.goto('https://app.local-test.invalid/lab')]);
+print(await page.evaluate(async (authorization) => {
+  const call = async (path, body) => {
+    const a = await fetch(`/api/lab/v1${path}`, { method: body ? 'POST' : 'GET', headers: { authorization, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    return [a.status, await a.json()];
+  };
+  const out = [], until = Date.now() + 75000;
+  const patient = async (path, body) => { for (;;) { const a = await call(path, body); if (a[0] !== 503 || Date.now() > until) return a; await new Promise((ok) => setTimeout(ok, 2000)); } };
+  const idea = (i) => ({ name: `idea ${i}`, coin: 'BTC', interval: '4h', from: '2026-10-20', to: '2026-12-19', withoutHeldBack: true });
+  const first = await patient('/ideas', idea(0));
+  if (first[0] !== 200) return ['first', first];
+  const draft = await patient('/drafts', { from: 'words', text: 'Buy BTC when the 5 EMA crosses above the 12 EMA on the 4 hour chart, sell when it crosses back below, stop 5%' });
+  const yes = await call(`/drafts/${draft[1].draftId}/confirm`, { hash: draft[1].hash });
+  const market = (await patient('/markets/BTC'))[1];
+  const ran = await patient(`/ideas/${first[1].ideaId}/tests`, { strategyId: yes[1].strategyId, money: '1000', costs: { venueFeeBps: market.venueFeeBps, spreadBps: market.spreadBps, slippageBps: '1', delayMs: 2000 } });
+  out.push(['test', ran[0], ran[1].error?.message ?? ran[1].state]);
+  for (let i = 1; i < 25; i++) { const a = await call('/ideas', idea(i)); if (a[0] !== 200) { out.push([`after ${i} ideas`, a[0], a[1].code, a[1].waitSeconds]); break; } }
+  return out;
+}, r.headers().authorization), new Date().toString());
