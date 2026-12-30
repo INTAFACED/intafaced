@@ -1,1 +1,4 @@
-await btn(); 
+await page.getByRole('button',{name:/^Pay somebody/}).first().click(); await kit.wait(3500);
+await t.snap('pay');
+print((await page.locator('body').innerText()).slice(0,1800));
+print(await page.locator('input,textarea').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.placeholder||x.name))));
