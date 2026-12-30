@@ -1,0 +1,7 @@
+await t.go('/trade').catch(e=>print(e.message));
+print(page.url());
+await page.goto(new URL('/coin/ETH', page.url()).href).catch(e=>print(e.message));
+await page.waitForTimeout(6000);
+print(page.url());
+print((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('eth');
