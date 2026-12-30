@@ -9,6 +9,7 @@
  * or removes one alone: this file is the same in the app and in the design ground.
  */
 import type { CopyPart } from './plug/copy.ts';
+import type { FollowPart } from './plug/follow.ts';
 import type { LabPart } from './plug/lab.ts';
 import type { ReplayPart } from './plug/replay.ts';
 import type { Deal } from './plug/deal.ts';
@@ -1428,6 +1429,8 @@ export interface Plug {
   replay?: ReplayPart;
   /** An idea in somebody's own words, tested on the past: `plug/lab.ts`. */
   lab?: LabPart;
+  /** What following a public trader would have left: `plug/follow.ts`. It reads, and sends no order. */
+  follow?: FollowPart;
   /** What trades without them, such as a tested idea, and the press that stops all of it: `plug/alone.ts`. Absent where nothing can. */
   alone?: import('./plug/alone.ts').AlonePart;
   /** Historical clock for an isolated desk. Quote delivery can be recent while the price is historical. */
