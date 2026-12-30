@@ -1,4 +1,10 @@
-const ps = page.context().pages(); print(ps.length);
-const b = ps.at(-1);
-await b.screenshot().then(()=>{}); 
-print((await b.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(0,2500));
+const ps = page.context().pages(); const b = ps.at(-1);
+const txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g,' ');
+await page.goto(new URL(b.url()).href); await page.waitForTimeout(8000);
+let a = await txt(page);
+if (!/Take back/.test(a)) { await page.getByRole('button', { name: /link/i }).filter({ hasText: '60' }).first().click(); await page.waitForTimeout(3000); a = await txt(page); }
+print(page.url(), /Take back/.test(a));
+await b.getByRole('button', { name: /Take back/ }).last().click();
+await page.getByRole('button', { name: /Take back/ }).last().click();
+await page.waitForTimeout(3000);
+for (const p of [page, b]) print((await p.locator('button:visible').allTextContents()).filter(s => /take|hold|back/i.test(s)));
