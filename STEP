@@ -35,15 +35,22 @@ const allow = async (t, who) => BigInt(await rpc('eth_call', [{ to: t, data: '0x
 const units = (x, d) => { const [a, b = ''] = String(x).split('.'); return BigInt(a) * 10n ** BigInt(d) + BigInt(b.padEnd(d, '0') || '0'); };
 const view = async () => need(await api('GET', `/v1/wallets/${W}`), 'view');
 const short = (v) => ({ late: v.late, countedTo: v.countedTo, balances: v.balances.map((b) => ({ t: b.token === USDC ? 'USDC' : 'WETH', w: b.wallet, a: b.account, o: b.allowedForOrders + '/' + b.neededForOrders, p: b.allowedForPlans + '/' + b.neededForPlans, home: b.home })), orders: v.orders.map((o) => [o.kind, o.state, o.sellAmount, o.atLeast, o.fill && { sold: o.fill.sold, bought: o.fill.bought, tx: o.fill.transaction?.slice(0, 12) }, o.note]), plans: v.plans.map((p) => [p.kind, p.state, p.trigger, p.atLeast, p.partsFilled + '/' + p.partsInAll, p.parts.map((x) => [x.number, x.state, x.fill && { sold: x.fill.sold, bought: x.fill.bought }])]) });
-// The app's own screens' reading, on a phone too, and what the chain itself says about every trade.
-const v = await view(); print(short(v));
-const trades = async (topic, address) => (await rpc('eth_getLogs', [{ address, topics: [topic], fromBlock: '0x1', toBlock: 'latest' }])) ?? [];
-// ERC-20 transfers from and to the wallet, each token summed from the first block.
-const T = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55aa4df523b3e';
-for (const [name, t] of [['USDC', USDC], ['WETH', WETH]]) {
-  const logs = (await rpc('eth_getLogs', [{ address: t, topics: [T], fromBlock: '0x1', toBlock: 'latest' }])) ?? [];
-  const mine = logs.map((l) => [l.topics[1].endsWith(W.slice(2).toLowerCase()) ? -1n : l.topics[2].endsWith(W.slice(2).toLowerCase()) ? 1n : 0n, BigInt(l.data)]).filter(([s]) => s !== 0n);
-  const sum = mine.reduce((a, [s, x]) => a + s * x, 0n), now = await has(t);
-  const shown = units(v.balances.find((b) => b.token === t).wallet, name === 'USDC' ? 6 : 18);
-  print({ token: name, transfers: mine.length, sumOfTransfers: String(sum), onChain: String(now), service: String(shown), agree: sum === now && now === shown });
+const node = async (method, params) => { const r = await fetch('http://127.0.0.1:6262', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }); return (await r.json()).result; };
+let v = await view();
+for (let i = 0; i < 200; i++) { v = await view(); const r = v.plans.find((p) => p.kind === 'repeat'); if (r.partsFilled >= 1) break; await page.waitForTimeout(2000); }
+print(short(v)); print(v.plans.find((p) => p.kind === 'repeat').parts);
+const T = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55aa4df523b3e', me = W.slice(2).toLowerCase();
+for (const [name, t, d] of [['USDC', USDC, 6], ['WETH', WETH, 18]]) {
+  const logs = await node('eth_getLogs', [{ address: t, topics: [T], fromBlock: '0x1', toBlock: 'latest' }]);
+  const mine = logs.map((l) => [l.topics[1].endsWith(me) ? -1n : l.topics[2].endsWith(me) ? 1n : 0n, BigInt(l.data)]).filter(([s]) => s !== 0n);
+  const sum = mine.reduce((a, [s, x]) => a + s * x, 0n), now = await has(t), shown = units(v.balances.find((b) => b.token === t).wallet, d);
+  // Every fill the service names, added up over what the practice gave.
+  let fills = units(name === 'USDC' ? '10000' : '5', d);
+  const all = [...v.orders.map((o) => [o.sellToken, o.fill]), ...v.plans.flatMap((p) => p.parts.map((x) => [p.sellToken, x.fill]))].filter(([, f]) => f);
+  for (const [sells, f] of all) fills += sells === t ? -units(f.sold, d) : units(f.bought, d);
+  print({ token: name, moves: mine.map(([s, x]) => (s < 0n ? '-' : '+') + x), sum: String(sum), chain: String(now), service: String(shown), fills: String(fills), agree: sum === now && now === shown && fills === now });
 }
+const S = '0xa07a543ab8a018198e99ca0184c93fe9050a79400a0a723441f84de1d972cc17';
+const trades = await node('eth_getLogs', [{ address: '0x9008D19f58AAbD9eD0D60971565AA8510560ab41', topics: [S], fromBlock: '0x1', toBlock: 'latest' }]);
+print({ tradesOnChain: trades.length, tradesInService: v.orders.filter((o) => o.fill).length + v.plans.reduce((n, p) => n + p.partsFilled, 0) });
+print({ approvals: { orders: String(await allow(USDC, '0xC92E8bdf79f0507f65a392b0ab4667716BFE0110')), ordersWeth: String(await allow(WETH, '0xC92E8bdf79f0507f65a392b0ab4667716BFE0110')), plans: String(await allow(USDC, '0xd8088f0d57dB91AC6404FB3a9723A890100a6bB3')), plansWeth: String(await allow(WETH, '0xd8088f0d57dB91AC6404FB3a9723A890100a6bB3')) } });
