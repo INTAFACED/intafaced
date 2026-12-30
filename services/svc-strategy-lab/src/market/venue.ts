@@ -14,6 +14,7 @@ const LOOK_MS = 8_000;
 const price = z.string().regex(/^\d+(\.\d+)?$/);
 const signed = z.string().regex(/^-?\d+(\.\d+)?$/);
 const ms = z.number().int();
+const coinsSchema = z.object({ coins: z.array(z.string()) });
 const marketSchema = z.object({
   coin: z.string(),
   network: z.enum(['mainnet', 'pretend']),
@@ -70,6 +71,11 @@ export class Venue {
     const read = schema.safeParse(answer);
     if (!read.success) throw new Refusal('lab.source_wrong', `the ${path} came in a way the lab does not know`);
     return read.data;
+  }
+
+  /** Every market that is listed now, by the exchange's own names. */
+  async coins(): Promise<readonly string[]> {
+    return (await this.ask('coins', {}, { schema: coinsSchema, within: LOOK_MS })).coins;
   }
 
   async market(coin: string): Promise<MarketNow> {

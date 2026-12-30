@@ -21,8 +21,8 @@ import { accountOf, confirmDraft, createDraft, createIdea, listIdeas, listStrate
 import { deleteIdea } from '../lab/forget.js';
 import { together, tryElsewhere } from '../lab/markets.js';
 import type { Tests } from '../lab/tests.js';
+import type { Coins } from '../market/coins.js';
 import type { History } from '../market/history.js';
-import type { Venue } from '../market/venue.js';
 import { Refusal, messageOf, refusalFrom } from '../refusal.js';
 import { lockAccount, type Sql } from '../store/db.js';
 
@@ -30,7 +30,7 @@ export interface AppParts {
   readonly sql: Sql;
   readonly settings: Pick<Settings, 'env' | 'appFee' | 'signedIn'>;
   readonly history: History;
-  readonly venue: Venue;
+  readonly coins: Coins;
   readonly tests: Tests;
 }
 
@@ -55,7 +55,7 @@ function askedWrongly(error: unknown): number | null {
   return typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500 ? statusCode : null;
 }
 
-export function buildApp({ sql, settings, history, venue, tests }: AppParts): FastifyInstance {
+export function buildApp({ sql, settings, history, coins, tests }: AppParts): FastifyInstance {
   const { env } = settings;
   const app = Fastify({
     bodyLimit: 128 * 1024,
@@ -90,7 +90,11 @@ export function buildApp({ sql, settings, history, venue, tests }: AppParts): Fa
 
   // ---- from an idea to a strategy ----
   app.post('/v1/drafts', async (req) =>
-    createDraft({ sql, history }, { accountId: await who(req), perHour: env.LAB_DRAFTS_PER_HOUR }, draftRequestSchema.parse(req.body)),
+    createDraft(
+      { sql, history, coins },
+      { accountId: await who(req), perHour: env.LAB_DRAFTS_PER_HOUR },
+      draftRequestSchema.parse(req.body),
+    ),
   );
   app.post<{ Params: { draftId: string } }>('/v1/drafts/:draftId/confirm', async (req) => {
     const accountId = await who(req);
@@ -107,7 +111,8 @@ export function buildApp({ sql, settings, history, venue, tests }: AppParts): Fa
     await who(req);
     const coin = coinSchema.safeParse(req.params.coin);
     if (!coin.success) throw new Refusal('lab.market_unknown', 'this is not a market name');
-    const { sizeDecimals, time, bid, ask, network } = await venue.market(coin.data);
+    const look = await history.look(coin.data);
+    const { sizeDecimals, bid, ask } = look;
     const spread = bid === null || ask === null || ask <= bid ? null : mul(div(ask - bid, (ask + bid) / 2n), BPS);
     return {
       coin: coin.data,
@@ -124,7 +129,7 @@ export function buildApp({ sql, settings, history, venue, tests }: AppParts): Fa
       earliest: await Promise.all(
         intervalSchema.options.map(async (interval) => ({
           interval,
-          day: iso(await history.earliest({ network, coin: coin.data, interval }, time)).slice(0, 10),
+          day: iso((await history.span(look, interval)).from).slice(0, 10),
         })),
       ),
     };
