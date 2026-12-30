@@ -1,7 +1,17 @@
-import type { FollowAnswer, Terms } from '@intafaced/follow-contract';
-import { DAY_MS, FEW_CLOSED, HOUR_MS, type Answer, type Step, type Tape, type Terms as SumTerms } from '@intafaced/follow-sum';
-import type { BarReading } from './source.js';
-import { MARKETS_MOST } from './tape.js';
+import type { FollowAnswer, SoFar, Terms } from '@intafaced/follow-contract';
+import {
+  countedFrom,
+  DAY_MS,
+  FEW_CLOSED,
+  HOUR_MS,
+  madeOf,
+  type Answer,
+  type Step,
+  type Tape,
+  type Terms as SumTerms,
+} from '@intafaced/follow-sum';
+import type { AccountReading, BarReading } from './source.js';
+import { MARKETS_MOST, tapeOf } from './tape.js';
 import { abs, formatAmount, mul, parseAmount, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 
 /** Hyperliquid takes no order below this, unless it closes a whole position (`MIN_ORDER_NOTIONAL` in packages/venue-practice). */
@@ -123,13 +133,40 @@ export interface Rests {
   readonly bitcoin: readonly BarReading[];
 }
 
-/** Bought at the start and left alone. */
-function inBitcoin({ fromMs, untilMs }: Answer, { sum, bitcoin }: Rests): Amount | null {
+/** Bought at the start and left alone: what it was worth at a moment. */
+function bitcoinAt({ fromMs }: Answer, { sum, bitcoin }: Rests): (atMs: number) => Amount | null {
   // The hour that ends at that moment. An older one would be the price of another day.
-  const at = (ms: number) => bitcoin.find(([openMs]) => openMs + HOUR_MS === ms)?.[4];
-  const [start, end] = [at(fromMs), at(untilMs)].map((price) => (price === undefined ? ZERO : parseAmount(price)));
-  return start && end ? (sum.money * end) / start : null;
+  const closes = new Map(bitcoin.map(([openMs, , , , close]) => [openMs + HOUR_MS, close]));
+  const at = (ms: number): Amount => parseAmount(closes.get(ms) ?? '0');
+  const start = at(fromMs);
+  return (atMs) => {
+    const now = at(atMs);
+    return start && now ? (sum.money * now) / start : null;
+  };
 }
+const inBitcoin = (got: Answer, rests: Rests): Amount | null => bitcoinAt(got, rests)(got.untilMs);
+
+/** What their own trades already tell, before a single price of that time is read. It is the same as in the answer that follows. */
+export function soFarOf(reading: AccountReading, terms: SumTerms): SoFar {
+  const { tape } = tapeOf(reading, [], new Map());
+  const from = countedFrom(tape, terms);
+  const inside = tape.fills.filter(({ atMs }) => atMs >= from && atMs < terms.untilMs);
+  const last = inside.at(-1);
+  return {
+    from: new Date(from).toISOString(),
+    trades: inside.length,
+    markets: new Set(inside.map(({ coin }) => coin)).size,
+    lastTradeAt: last ? new Date(last.atMs).toISOString() : null,
+    trader: theirs(madeOf(tape, from, terms.untilMs), terms).trader,
+  };
+}
+const theirs = (made: Amount | null, { money }: Pick<SumTerms, 'money'>) => {
+  const onYourMoney = made === null ? null : mul(money, made, 'floor');
+  return {
+    onYourMoney,
+    trader: { made: made === null ? null : formatAmount(made), onYourMoney: onYourMoney === null ? null : formatAmount(onYourMoney) },
+  };
+};
 
 export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): string[] {
   const { sum, terms } = rests;
@@ -328,15 +365,17 @@ function unknown(got: Answer, { tape, sum, gapsUnknown }: Rests): FollowAnswer['
   return out.filter((one) => one !== false);
 }
 
+const told = (value: Amount | null): string | null => (value === null ? null : formatAmount(value));
+
 /** The answer as it leaves the service. The sum decides, and here nothing is worked out but the first step and the words. */
 export function answerOf(got: Answer, rests: Rests): FollowAnswer {
   const { sum, terms } = rests;
-  const instead = inBitcoin(got, rests);
   if (got.cannot !== null) return { ...cannotAnswer(got.cannot, terms, got), unknown: unknown(got, rests) };
   const { follower, between, theyMade } = got;
-  const theirs = theyMade === null ? null : mul(sum.money, theyMade, 'floor');
+  const { onYourMoney, trader } = theirs(theyMade, sum);
+  const instead = bitcoinAt(got, rests);
   const steps: FollowAnswer['steps'] = [
-    ...(theirs === null ? [] : [{ step: 'not_followed' as const, amount: formatAmount(got.theirTrades - sum.money - theirs) }]),
+    ...(onYourMoney === null ? [] : [{ step: 'not_followed' as const, amount: formatAmount(got.theirTrades - sum.money - onYourMoney) }]),
     ...got.steps.map(({ step, amount }) => ({ step: NAMES[step], amount: formatAmount(amount) })),
   ];
   return {
@@ -348,10 +387,10 @@ export function answerOf(got: Answer, rests: Rests): FollowAnswer {
     money: terms.money,
     left: formatAmount(follower.left),
     between: { least: formatAmount(between.least), most: formatAmount(between.most) },
-    trader: { made: theyMade === null ? null : formatAmount(theyMade), onYourMoney: theirs === null ? null : formatAmount(theirs) },
-    inBitcoin: instead === null ? null : formatAmount(instead),
+    trader,
+    inBitcoin: told(instead(got.untilMs)),
     steps,
-    began: formatAmount(theirs === null ? got.theirTrades : sum.money + theirs),
+    began: formatAmount(onYourMoney === null ? got.theirTrades : sum.money + onYourMoney),
     paid: {
       exchangeFees: formatAmount(follower.lines.exchangeFees),
       appFees: formatAmount(follower.lines.appFees),
@@ -376,7 +415,11 @@ export function answerOf(got: Answer, rests: Rests): FollowAnswer {
     })),
     starts: got.starts.map(({ fromMs, left }) => ({ from: new Date(fromMs).toISOString(), left: formatAmount(left) })),
     enough: got.enough === null ? null : formatAmount(abs(got.enough)),
-    worth: follower.days.map(({ atMs, worth }) => ({ at: new Date(atMs).toISOString(), dollars: formatAmount(worth) })),
+    worth: follower.days.map(({ atMs, worth }) => ({
+      at: new Date(atMs).toISOString(),
+      dollars: formatAmount(worth),
+      bitcoin: told(instead(atMs)),
+    })),
     assumed: assumed(rests),
     unknown: unknown(got, rests),
   };
