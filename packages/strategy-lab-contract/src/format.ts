@@ -29,6 +29,25 @@ export type PriceSeries = (typeof PRICE_SERIES)[number];
 /** Name of a line or an input inside one strategy. */
 export const nameSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,39}$/, 'a name: letters, digits and _');
 
+const FUNCTION_NAMES = [
+  'sma',
+  'ema',
+  'rma',
+  'wma',
+  'rsi',
+  'stdev',
+  'highest',
+  'lowest',
+  'change',
+  'atr',
+  'max',
+  'min',
+  'abs',
+  'crossover',
+  'crossunder',
+] as const;
+export type FunctionName = (typeof FUNCTION_NAMES)[number];
+
 /** What each function takes. `length` is a whole number of candles, given as a number or an input. */
 export const FUNCTIONS = {
   sma: ['series', 'length'],
@@ -46,8 +65,7 @@ export const FUNCTIONS = {
   abs: ['series'],
   crossover: ['series', 'series'],
   crossunder: ['series', 'series'],
-} as const;
-export type FunctionName = keyof typeof FUNCTIONS;
+} as const satisfies Record<FunctionName, readonly ('series' | 'length')[]>;
 export const YES_NO_FUNCTIONS: readonly FunctionName[] = ['crossover', 'crossunder'];
 
 export const OPERATORS = ['+', '-', '*', '/', '>', '>=', '<', '<=', '==', '!=', 'and', 'or'] as const;
@@ -71,8 +89,6 @@ export type Expr =
   /** True when this is what is held at the candle's close. */
   | { readonly position: (typeof POSITIONS)[number] };
 
-const functionNames = Object.keys(FUNCTIONS) as [FunctionName, ...FunctionName[]];
-
 export const MAX_LENGTH = 500;
 /** Nodes in all expressions of one strategy together. */
 export const MAX_NODES = 400;
@@ -86,7 +102,7 @@ export const exprSchema: z.ZodType<Expr> = z.lazy(() =>
     z.strictObject({ price: z.enum(PRICE_SERIES) }),
     z.strictObject({ input: nameSchema }),
     z.strictObject({ line: nameSchema }),
-    z.strictObject({ fn: z.enum(functionNames), args: z.array(exprSchema).min(1).max(2) }),
+    z.strictObject({ fn: z.enum(FUNCTION_NAMES), args: z.array(exprSchema).min(1).max(2) }),
     z.strictObject({ op: z.enum(OPERATORS), a: exprSchema, b: exprSchema }),
     z.strictObject({ not: exprSchema }),
     z.strictObject({ neg: exprSchema }),
