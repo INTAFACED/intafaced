@@ -38,15 +38,64 @@ export const room = async (name) => {
 };
 
 const LEFT_OUT = '(left out)';
+const HEADERS = String.raw`(?:proxy-)?authorization|(?:set-)?cookie|x-[\w-]*(?:key|token|secret|auth|session)[\w-]*`;
+const GAP = String.raw`(?:\s|\\+[nrt])*`;
 /** Up to the end of the line, also where the whole text was put into JSON and its line ends are written out. */
-const HEADER =
-  /\b((?:proxy-)?authorization|(?:set-)?cookie|x-[\w-]*(?:key|token|secret|auth|session)[\w-]*)(\\*"?\s*[:=]\s*)(?:(?!\\+[nr"])[^\n\r"])+/gi;
+const HEADER = new RegExp(String.raw`\b(${HEADERS})(\\*"?\s*[:=]\s*)(?!\s|\[?${GAP}\\*["'])(?:(?!\\+[nr"])[^\n\r"])+`, 'gi');
+/** The same headers as data, up to where the value opens: `"cookie":"`, `"set-cookie":["`, `["cookie","`, and `{"name":"…","value":"` of any cookie or header. */
+const AS_DATA = new RegExp(
+  [
+    String.raw`(?:\b(?:${HEADERS})\\*["']?${GAP}[:=]${GAP}(?<list>\[${GAP})?`,
+    String.raw`(?<=["'])(?:${HEADERS})\\*["']${GAP},${GAP}`,
+    String.raw`\bname\\*["']?${GAP}:${GAP}\\*["'](?<name>[^\s"'\\]*)\\*["']${GAP},${GAP}\\*["']?value\\*["']?${GAP}:${GAP})(?<open>\\*["'])`,
+  ].join('|'),
+  'gi',
+);
+/** A pair whose value stays: a plain header, or a sum, a word, a sentence or an address under a name that promises no secret. */
+const PLAIN_HEADER = /^(?::\w+|accept[\w-]*|content-[\w-]+|cache-control|date|etag|host|origin|sec-[\w-]+|server|user-agent|vary)$/i;
+const SECRET_NAME = /cookie|auth|token|secret|sess|csrf|passw|jwt|api[_-]?key|\bsid\b/i;
+const PLAIN = /^(?:[-+]?\$?[\d.,]+%?|[a-z]{1,12}|0x[\da-f]{40}|[^=;]*\s[^=;]*)$/i;
+/** After such a value the pair ends or goes on with something that no cookie has. Where that was cut off, nobody can tell. */
+const NO_COOKIE = new RegExp(
+  String.raw`\\*["']${GAP}(?:\}|,${GAP}\\*["']?(?!(?:domain|path|expires|httpOnly|secure|sameSite)\b)\w+\\*["']?${GAP}:)`,
+  'iy',
+);
+const NEXT = new RegExp(String.raw`\\*["']${GAP},${GAP}(\\*["'])`, 'y');
+const sticky = (pattern, text, at) => ((pattern.lastIndex = at), pattern.exec(text));
+/** Where a value that was opened by `open` ends. A quote inside it has more backslashes; one with fewer closes what is around it, so the value was cut off. */
+function closes(text, from, open) {
+  const deep = open.length - 1;
+  for (const { 0: found, 1: slashes, index } of text.slice(from).matchAll(new RegExp(`(\\\\*)${open.at(-1)}|\\n`, 'g'))) {
+    if (found === '\n' || slashes.length < deep) return { end: from + index, whole: false };
+    if ((slashes.length - deep) % (2 * deep + 2) === 0) return { end: from + index + slashes.length - deep, whole: true };
+  }
+  return { end: text.length, whole: false };
+}
+function withoutData(text) {
+  let [out, done] = ['', 0];
+  for (let m; (m = sticky(AS_DATA, text, AS_DATA.lastIndex));) {
+    const from = AS_DATA.lastIndex;
+    const { list, name, open } = m.groups;
+    let { end, whole } = closes(text, from, open);
+    for (let next; list && whole && (next = sticky(NEXT, text, end));) ({ end, whole } = closes(text, NEXT.lastIndex, next[1]));
+    const plain =
+      name !== undefined &&
+      whole &&
+      !SECRET_NAME.test(name) &&
+      sticky(NO_COOKIE, text, end) &&
+      (PLAIN_HEADER.test(name) || PLAIN.test(text.slice(from, end)));
+    if (end === from || plain) continue;
+    out += text.slice(done, from) + LEFT_OUT;
+    done = AS_DATA.lastIndex = end;
+  }
+  return out + text.slice(done);
+}
 const NAMED = /((?:access|refresh|session|id|csrf|api|auth)[_-]?(?:token|key)|password|secret)(\\*"\s*:\s*\\*")[^"\\]+/gi;
 const BEARER = /\bbearer\s+(?=[\w.~+/=-]*[\d._=-])[\w.~+/=-]{4,}/gi;
 const SIGNED = /\beyJ[\w-]*(?:\.[\w-]*){0,2}/g;
 /** What a walk says is public, and the message of a request that failed holds its headers. A token is left out, also one that was cut off. */
 export const unspoken = (text) =>
-  String(text)
+  withoutData(String(text))
     .replace(HEADER, `$1$2${LEFT_OUT}`)
     .replace(NAMED, `$1$2${LEFT_OUT}`)
     .replace(BEARER, `Bearer ${LEFT_OUT}`)
