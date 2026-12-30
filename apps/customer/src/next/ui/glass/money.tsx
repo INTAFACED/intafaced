@@ -283,6 +283,8 @@ const FREE: Record<Where, string> = {
     wallet: 'Your wallet',
     spending: 'Spending',
     protected: 'Protected money',
+    ideas: 'Your ideas',
+    orders: 'Wallet for orders',
   },
   ALL: Record<Where, string> = { ...FREE, trading: 'Dollars in trading' };
 function useSlices(): readonly Slice[] {

@@ -294,11 +294,17 @@
   flex: 0 1 auto;
   min-height: 122px;
 }
-.money .vessel:is(.spending, .protected) {
+.money .vessel:is(.spending, .apart) {
   flex: none;
 }
-.money .vessel.protected {
+.money .aparts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 11px;
   margin-top: 11px;
+  & .vessel {
+    flex: 1 1 45%;
+  }
 }
 .money .offers {
   flex: 1 1 0;
@@ -2423,7 +2429,7 @@
   .money .vessel.wallet {
     min-height: 122px;
   }
-  .money :is(.spending, .protected) .v-head {
+  .money :is(.spending, .apart) .v-head {
     height: 46px;
   }
   .money .people .title {
@@ -2447,7 +2453,7 @@
 }
 /* No room for a card of its own: it stands in the bar above, which opens it as well. */
 @media (max-height: 860px) {
-  .money .vessel.protected {
+  .money .aparts {
     display: none;
   }
 }

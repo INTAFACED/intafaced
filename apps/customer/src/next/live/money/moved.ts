@@ -12,6 +12,7 @@ import type { VenueFill, VenueFundingPayment } from '../../../features/trade/ven
 import { settledOf } from '../fill-result';
 import { perObject } from '../store';
 import { calledHere, isDollar } from './past';
+import type { IdeaMade, IdeaMoves } from './ideas';
 import type { ProtectedMoves } from './protected';
 
 export interface Leg {
@@ -77,6 +78,8 @@ export interface Moved {
   readonly elsewhere?: true;
   /** No list has it yet, and not every list that could is read. Nobody can say that it is still on its way. */
   readonly unread?: true;
+  /** What an idea has open now: it counts, and nothing happened yet that a list could tell. */
+  readonly open?: true;
   /** `apart`: what it went to or came from. */
   readonly beside?: Apart['with'];
 }
@@ -204,6 +207,8 @@ export interface Lists {
   readonly unread?: true;
   /** Where their protected money lies, and what went out of there. */
   readonly protected?: ProtectedMoves;
+  /** The accounts their ideas trade in, and what those made. */
+  readonly ideas?: IdeaMoves;
 }
 
 const of = (value: string | null | undefined): Scaled => dec(value) ?? ZERO;
@@ -262,6 +267,8 @@ const NAMED: Readonly<Record<Where, string>> = {
   wallet: 'your wallet',
   spending: 'Spending',
   protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
 };
 /** A leg for each amount that isn't zero. */
 const legs = (...all: readonly Leg[]): Leg[] => all.filter((one) => one.amount !== ZERO);
@@ -367,8 +374,31 @@ const fundingOf = perObject((one: VenueFundingPayment): Moved => ({
   funding: of(one.amount),
 }));
 
+/** What an idea made. Its account has no record at the exchange that the past is counted from, so what it made is written in the dollars of its place. */
+const ideaOf = perObject((one: IdeaMade): Moved => {
+  const [net, cost] = [of(one.net), of(one.fee)];
+  return {
+    ...plain,
+    id: one.id,
+    at: one.at,
+    kind: 'perp',
+    what: 'trade',
+    state: 'done',
+    words: `${one.market} closed`,
+    more: `By your idea “${one.name}”`,
+    market: one.market,
+    asset: 'USDC',
+    amount: str(add(net, cost)),
+    where: 'ideas',
+    legs: legs({ where: 'ideas', asset: 'USDC', amount: net }),
+    fee: cost === ZERO ? null : { where: 'ideas', asset: 'USDC', amount: cost },
+    closed: add(net, cost),
+    ...(one.open ? { open: true as const } : {}),
+  };
+});
+
 export function movedOf(all: Lists): Moved[] {
-  const out: Moved[] = [...all.fills.map(tradeOf), ...all.funding.map(fundingOf)];
+  const out: Moved[] = [...all.fills.map(tradeOf), ...all.funding.map(fundingOf), ...(all.ideas?.made ?? []).map(ideaOf)];
   const used = new Set<string>();
   const isProtected = (address: string | null): boolean => all.protected?.at.includes(low(address)) === true;
   const wallet = all.passed.filter((one) => !one.failed);
@@ -691,6 +721,26 @@ export function movedOf(all: Lists): Moved[] {
         fee: null,
         // External: Hyperliquid counts it for nothing at that moment too, and all that it is worth later as what it made
         ...(one.with === 'airdrop' && !isDollar(asset) ? { each: { asset, price: ZERO } } : {}),
+      });
+      continue;
+    }
+    // an account of one of their ideas is a place of theirs, and what lies there is in the total
+    if (one.with === 'sub_account' && all.ideas?.at.includes(low(one.place))) {
+      out.push({
+        ...line,
+        kind: 'own',
+        to: back ? 'trading' : 'ideas',
+        what: 'transfer',
+        words: `${asset} moved to ${back ? 'trading' : NAMED.ideas}`,
+        more: back ? 'From your ideas' : 'From trading',
+        amount: str(amount),
+        where: back ? 'ideas' : 'trading',
+        legs: legs(
+          { where: 'trading', asset, amount: did },
+          { where: 'trading', asset, amount: -paid },
+          { where: 'ideas', asset, amount: -did },
+        ),
+        fee: paid === ZERO ? null : { where: 'trading', asset, amount: paid },
       });
       continue;
     }

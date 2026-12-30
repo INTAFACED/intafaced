@@ -24,6 +24,7 @@ import {
   type Passed,
 } from './moved';
 import { names } from './named';
+import { ideaMoves, readsIdeas } from './ideas';
 import { asksWhere, protectedMoves } from './protected';
 import type { Names } from './names';
 import { credits, depositRoute, intoSpending, mine, spending, takenName } from './reads';
@@ -360,7 +361,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const filled = bank ? credits(get) : null;
   const own = !bank ? NONE : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
   // without it money that only went to a protected account would read as sent to a stranger
-  if (waits || asksWhere(get)) return LOADING;
+  if (waits || asksWhere(get) || readsIdeas(get)) return LOADING;
   const says = get(venueSays);
   const elsewhere = paidElsewhere(get);
   const [week, weekPaid] = [account.readFills(get), account.funding(get)];
@@ -387,6 +388,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     till: into?.address ?? null,
     credits: filled && has(filled) ? filled.value : NONE,
     protected: get(protectedMoves),
+    ideas: get(ideaMoves),
     ...(elsewhere ? { elsewhere } : {}),
     ...(came && coming && elsewhere ? {} : { unread: true as const }),
     ...(newer && walletTo !== null ? { walletTo } : {}),

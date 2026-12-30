@@ -27,7 +27,7 @@ export interface WholeMoney {
   unread: readonly string[];
   /** The list "What you own". A null value has no price now, and `total` is without it. */
   lines: readonly {
-    of: { dollars: 'trading' | 'wallet' | 'spending' | 'protected' | 'on its way' } | { coin: string };
+    of: { dollars: 'trading' | 'wallet' | 'spending' | 'protected' | 'ideas' | 'orders' | 'on its way' } | { coin: string };
     value: Dec | null;
   }[];
   /** A copied account stands in trading, and the total is that account alone. */
@@ -193,6 +193,8 @@ const DOLLARS = {
   wallet: ['in dollars in your wallet', 'als Dollar in deiner Wallet'],
   spending: ['in dollars to spend', 'als Dollar zum Ausgeben'],
   protected: ['in dollars in protected money', 'als Dollar im geschützten Geld'],
+  ideas: ['with your ideas', 'bei deinen Ideen'],
+  orders: ['in dollars for orders from your wallet', 'als Dollar für Orders aus deiner Wallet'],
   'on its way': ['in dollars on its way', 'als Dollar unterwegs'],
 } as const;
 /** Where it lies, in one sentence. Empty: there is nothing to tell apart. */

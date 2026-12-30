@@ -169,6 +169,8 @@ export interface WalletNow {
   coins: readonly string[];
   /** Where it trades and `have` was counted, by the network's name: a wallet holds other amounts on another one. Null: nobody here can name it. */
   network?: string | null;
+  /** The same network, by its number. */
+  chainId?: number;
   /** `unproven`: the wallet has to say once that it is theirs. That signature is free and moves nothing. */
   wallet: 'none' | 'unproven' | 'ready';
   /** What the wallet holds of dollars and of each coin. A coin that is missing here wasn't read. */

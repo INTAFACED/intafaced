@@ -3336,3 +3336,156 @@ describe('protected money', () => {
     expect(value<{ onItsWay?: true }[]>(money.holdings).some((one) => one.onItsWay)).toBe(false);
   });
 });
+
+describe('what trades by itself, and the wallet its own orders wait in', () => {
+  const day = 86_400_000;
+  const iso = (ago: number): string => new Date(Date.now() - ago).toISOString();
+  type Row = Record<string, unknown>;
+  const run = (more: Row = {}): Row => ({
+    runId: 'r1',
+    name: 'Buy the dip',
+    account: '0xIDEA',
+    state: 'running',
+    symbol: 'BTC-PERP',
+    made: { today: '-2', total: '-12.5', worth: '487.5', asOf: iso(0) },
+    startedAt: iso(day / 2),
+    ...more,
+  });
+  const says = (...runs: Row[]) => ({ data: { runs }, failure: null, at: Date.now() });
+  const lost = { data: null, failure: { ok: false, reason: 'unreachable', message: '' }, at: 0 };
+  const value = <T>(one: { read(): unknown }): T => (one.read() as { value: T }).value;
+  beforeEach(() => {
+    w.answers.set('wallet', ok({ rows: [], unread: [] }));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+  });
+  async function ideas(first: unknown, result: unknown = lost) {
+    const list = w.store(first);
+    (await load('./ideas')).asksIdeas({ list: () => list, result: () => w.store(result) } as never);
+    return list;
+  }
+
+  // Catches: "All your money" $500 lower as soon as an idea trades with it, and "Not counted here" under every total (main, 30 Dec 2026).
+  it('counts what an idea holds, once for each account, as a place that nothing leaves by a form', async () => {
+    account('0xann', 'ann', '1000');
+    await ideas(
+      says(
+        run(),
+        run({ runId: 'r0', state: 'over', made: null, worth: null }),
+        run({ runId: 'r9', account: '0xother', made: null, worth: '3' }),
+      ),
+    );
+    const money = await load('./index');
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1490.5' } });
+    expect(value<unknown[]>(money.places)).toContainEqual(
+      expect.objectContaining({ where: 'ideas', name: 'Your ideas', value: '490.5', mayLeave: '0', read: 'known' }),
+    );
+    expect(money.mayLeave.read()).toMatchObject({ value: '1000' });
+  });
+
+  // Catches: a total that is whole to look at while nobody can say what the ideas hold, and one that says so to somebody who has none.
+  it('names what can’t be read, and never waits for somebody who has none', async () => {
+    account('0xann', 'ann', '1000');
+    const list = await ideas(says(run({ made: null, worth: null })));
+    const money = await load('./index');
+    const words = () => value<{ words: string }[]>(money.gaps).map((one) => one.words);
+    expect(words()).toEqual(['What your ideas trade with couldn’t be read']);
+    list.set(says());
+    expect(words()).toEqual([]);
+    list.set({ data: null, failure: null, at: 0 });
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1000' } });
+    list.set(lost);
+    expect(words()).toEqual([]);
+  });
+
+  // Catches: "went out −$500" for money that only changed its place, and a loss of the idea that is in no change of the total.
+  it('has the move as a move, and what the idea made in the change of the total', async () => {
+    account('0xann', 'ann', '520.5');
+    history('0xann');
+    w.answers.set('passage', ok({ network: 'Test', chainId: 1, from: 0, coins: null, rows: [], costs: [] }));
+    const row = {
+      moveId: 'a',
+      with: 'sub_account',
+      direction: 'out',
+      asset: 'USDC',
+      amount: '500',
+      place: '0xidea',
+      movedAt: iso(day / 2 + 1),
+    };
+    w.answers.set('next-own-moves:0xann', ok([row]));
+    const trade = { n: 1, closedAt: iso(day / 4), openedAt: iso(day / 3), net: '-10', fees: '0.5' };
+    await ideas(says(run()), {
+      data: { net: '-12.5', trades: [trade, { ...trade, n: 2, closedAt: null, net: null }] },
+      failure: null,
+      at: 1,
+    });
+    const { listed } = await load('./lists');
+    const rows = value<{ moved: { id: string; kind: string; words: string; more: string; to: string }[] }>(listed).moved;
+    expect(rows).toContainEqual(expect.objectContaining({ id: 'a', kind: 'own', to: 'ideas', words: 'USDC moved to your ideas' }));
+    expect(rows).toContainEqual(expect.objectContaining({ id: 'idea:r1:1', words: 'BTC-PERP closed', more: 'By your idea “Buy the dip”' }));
+    const { change } = await load('./then');
+    const now = value<Record<string, string>>(change('1W', 'everything'));
+    // 1000 came in, the account made 20.5, the idea lost 12.5: a trade closed at −9.5 before its fee, and 2.5 is open
+    expect(now).toMatchObject({ to: '1008', deposits: '1000', withdrawals: '0', trading: '8.5', fees: '-0.5' });
+    expect(now['note'] ?? '').not.toMatch(/sub-account|ideas/);
+  });
+
+  // Catches: the $500 in neither place, or in both, for the seconds between the signature and the next read of each.
+  it('counts money once while it goes to an idea', async () => {
+    account('0xann', 'ann', '1000');
+    const list = await ideas(says());
+    const { countsIdeas } = await load('./ideas');
+    const money = await load('./index');
+    const all = () => value<{ everything: string }>(money.ownAccount).everything;
+    expect(all()).toBe('1000');
+    let ends!: (end: unknown) => void;
+    const part = countsIdeas({
+      start: (_: unknown, step: (now: string) => void) => (step('move_money'), new Promise((end) => (ends = end))),
+    } as never);
+    const going = part.start({ id: 'r1', money: '500' } as never, () => undefined);
+    expect(all()).toBe('1000');
+    account('0xann', 'ann', '500');
+    expect(all()).toBe('1000');
+    list.set(says(run({ made: { today: '0', total: '0', worth: '500', asOf: iso(0) } })));
+    expect(all()).toBe('1000');
+    ends({ is: 'trades', id: 'r1' });
+    await going;
+    expect(all()).toBe('1000');
+  });
+
+  const desk = (more: Row = {}) => ({
+    value: { wallet: 'ready', chainId: 9, network: 'our own network', have: { USDC: '300', ETH: '0' }, ...more },
+    at: Date.now(),
+  });
+  async function orders(now: unknown, runs: unknown = { value: true, at: 1 }) {
+    const [is, on] = [w.store(now), w.store(runs)];
+    (await load('./orders-wallet')).asksOrdersWallet({
+      now: is,
+      aside: w.store({ value: [], at: 1 }),
+      runs: on,
+      fuel: () => w.store({ value: '0', at: Date.now() }),
+    } as never);
+    return { is, on };
+  }
+  // Catches: $300 in the wallet on the network its orders trade on, in no total (main, 30 Dec 2026). And the same wallet twice where the total reads that network.
+  it('counts the wallet on the orders’ own network, and never a network twice', async () => {
+    account('0xann', 'ann', '1000');
+    const { is } = await orders(desk());
+    const money = await load('./index');
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1300' } });
+    expect(value<unknown[]>(money.places)).toContainEqual(
+      expect.objectContaining({ where: 'orders', value: '300', mayLeave: '0', on: ['our own network'] }),
+    );
+    is.set(desk({ chainId: 84532 }));
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1000' } });
+    is.set({ missing: 'unread', why: '' });
+    expect(value(money.gaps)).toEqual([]);
+  });
+  it('names it when it can’t be read, also while its whole service is away', async () => {
+    account('0xann', 'ann', '1000');
+    const { on } = await orders({ missing: 'unread', why: '' });
+    const money = await load('./index');
+    expect(value<{ words: string }[]>(money.gaps).map((one) => one.words)).toEqual(['Your wallet for orders couldn’t be read']);
+    on.set({ value: false, at: 1 });
+    expect(value(money.gaps)).toEqual([]);
+  });
+});

@@ -465,6 +465,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       value: {
         coins: coinsOf(d.value),
         network: networkOf(d.value),
+        chainId: d.value.chainId,
         wallet: m.value.is,
         have,
         ...(missing === 'loading' ? { reading: true as const } : {}),

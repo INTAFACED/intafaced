@@ -2021,8 +2021,22 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
 }
 
 // ---------------------------------------------------------------- money
-const PLACE: Record<Where, string> = { trading: 'trading', wallet: 'your wallet', spending: 'spending', protected: 'protected money' };
-const END: Record<Where, string> = { trading: 'Trading', wallet: 'Wallet', spending: 'Spending', protected: 'Protected' };
+const PLACE: Record<Where, string> = {
+  trading: 'trading',
+  wallet: 'your wallet',
+  spending: 'spending',
+  protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
+};
+const END: Record<Where, string> = {
+  trading: 'Trading',
+  wallet: 'Wallet',
+  spending: 'Spending',
+  protected: 'Protected',
+  ideas: 'Your ideas',
+  orders: 'For orders',
+};
 function MoneyFacts({
   v,
   usd,

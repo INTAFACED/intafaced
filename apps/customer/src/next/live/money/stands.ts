@@ -31,16 +31,30 @@ function filled(now: Seen, was: Seen): Seen {
   const trading = kept(now.trading, was.trading, Infinity);
   const spending = now.spending && kept(now.spending, was.spending);
   const behind = now.protected && kept(now.protected, was.protected ?? null);
+  const ideas = now.ideas && kept(now.ideas, was.ideas ?? null);
+  const orders = now.orders && kept(now.orders, was.orders ?? null);
   const same =
     trading === now.trading &&
     spending === now.spending &&
     behind === now.protected &&
+    ideas === now.ideas &&
+    orders === now.orders &&
     wallet.length === now.wallet.length &&
     wallet.every((one, i) => one === now.wallet[i]);
-  return same ? now : { ...now, trading, spending, wallet, ...(behind ? { protected: behind } : {}) };
+  return same
+    ? now
+    : {
+        ...now,
+        trading,
+        spending,
+        wallet,
+        ...(behind ? { protected: behind } : {}),
+        ...(ideas ? { ideas } : {}),
+        ...(orders ? { orders } : {}),
+      };
 }
 
-const PLACE = /^(trading|spending|protected)$|^(wallet|protected)-/;
+const PLACE = /^(trading|spending|protected|ideas|orders)$|^(wallet|protected|orders)-/;
 interface Last {
   readonly whose: string;
   readonly seen: Seen;
