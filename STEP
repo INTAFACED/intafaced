@@ -1,1 +1,15 @@
-print(await page.evaluate(()=>[...document.querySelectorAll('[data-box="scanner1"] button, [data-box="scanner1"] summary')].slice(0,14).map(b=>[b.getAttribute('aria-label')||'', b.innerText.replace(/\s+/g,' ').slice(0,30), b.className.slice(0,30), b.offsetParent!==null])));
+page.setDefaultTimeout(5000);
+const face=page.locator('[data-box="scanner1"] .scanFace'), name=page.getByRole('textbox',{name:'Name of this scan'});
+const open=async()=>{ if(!await name.count()){ await face.click(); await page.waitForTimeout(400);} };
+await open(); await name.fill('Leaders copy');
+await page.getByRole('button',{name:/^(Save|Update|Replace)$/}).click(); await page.waitForTimeout(500);
+print(await page.evaluate(()=>Object.keys(localStorage).filter(k=>/scan/i.test(k)).map(k=>[k, localStorage.getItem(k).slice(0,500)])));
+await page.keyboard.press('Escape');
+await page.reload(); await face.waitFor({timeout:15000}); await page.waitForTimeout(1500);
+print('face after reload', await face.getAttribute('aria-label'));
+await open(); await page.getByRole('button',{name:'Breakouts'}).click(); await page.waitForTimeout(500);
+await open(); await page.getByRole('button',{name:'Leaders copy',exact:true}).click(); await page.waitForTimeout(600);
+await open();
+const v=n=>page.getByRole('combobox',{name:n}).inputValue();
+print('reopened', await v(/^BTC · 4h close/), await v('Volume vs previous closed hour'), await v(/^RSI 14/), await page.getByRole('textbox',{name:/RSI 14.*points/}).inputValue(), await v('Independent chart limit'), await face.getAttribute('aria-label'));
+await t.snap('menu-reopened');
