@@ -1,0 +1,5 @@
+print(await t.long('SOL', 500, { limit: 140, stop: 130, target: 170 }));
+await page.waitForTimeout(1500);
+await t.snap('1-resting');
+const rows = await page.getByRole('button', { name: /cancel|orders/i }).evaluateAll((all) => all.map((b) => (b.getAttribute('aria-label') || b.textContent).trim().slice(0, 90)));
+print(page.url(), JSON.stringify(rows));
