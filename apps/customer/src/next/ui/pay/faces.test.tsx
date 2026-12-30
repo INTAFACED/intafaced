@@ -207,6 +207,30 @@ test.each(FACES)('a link that came opens its page on %s, and collects only when 
   await vi.waitFor(() => expect(opened.at(-1)).toEqual({ k: 'paid', id: 'c1' }));
 });
 
+// Catches: "@test_ana sends you $20" to whoever made the link that @test_ana collected (#20681).
+test.each(FACES)('their own link never reads as money for them on %s, and says who collected it', async (_face, _form, _page, link) => {
+  const collectedAt = new Date(2026, 0, 5, 18, 24).getTime(),
+    ends = new Date(2026, 0, 7).getTime(),
+    reads = async (some: Partial<PayItem>): Promise<string> => {
+      const mine = item({ id: 'c1', kind: 'link', way: 'out', who: null, amount: '20', may: [], ends, ...some }),
+        came: PayCame = { item: mine, from: null, words: 'This is your own link.', can: false, over: true };
+      await show(plugOf(payOf({ came: live(came) })), link());
+      expect(box.textContent).toContain('This is your own link.');
+      expect(box.textContent).toContain('$20.00');
+      expect(box.textContent).not.toMatch(/sends you|Money for you/);
+      expect(box.querySelector('button')).toBeNull();
+      return box.textContent!;
+    };
+  const collected = await reads({ state: 'collected', who: ana, collectedAt });
+  expect(collected).toContain('@test_ana collected your link');
+  expect(collected).toMatch(/Collected (5 Jan|Jan 5)\./);
+  expect(await reads({ state: 'collecting', who: ana })).toContain('@test_ana collects your link');
+  // Whoever collected it has no name that can be read: that it was collected still stands there.
+  expect(await reads({ state: 'collected' })).toMatch(/Your link.*This is your own link\. Collected\./);
+  expect(await reads({ state: 'waits' })).toContain(`Not collected yet. Whoever has the link can collect it until ${fullDay(ends)}.`);
+  expect(await reads({ state: 'back' })).toContain('Back with you.');
+});
+
 // Catches: "Sign in to collect it" without a way to do that, on a page whose closing puts the link away.
 test.each(FACES)('whoever looks around with a link has the sign-in to press on %s', async (_face, _form, _page, link) => {
   const leave = vi.fn(),

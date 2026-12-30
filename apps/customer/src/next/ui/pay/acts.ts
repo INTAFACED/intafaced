@@ -8,7 +8,7 @@ import { useOn } from '../columns/kept.ts';
 import { useDoor, useKnown, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { useReview } from '../columns/sure.tsx';
 import type { Page } from '../columns/trail.ts';
-import { at as nameOf, capital, EVERY, fullDay, short, sum, withOf } from './words.ts';
+import { at as nameOf, capital, EVERY, fullDay, ownLinkSays, saysOf, short, sum, withOf } from './words.ts';
 
 const toOf = (r: PayReviewed): string => withOf({ who: r.to, ...(r.once ? { once: r.once } : {}) });
 /** What the review is called before and after the service has answered. */
@@ -226,7 +226,7 @@ export const usePayItem = (id: string): PayItem | null | undefined => {
   return null;
 };
 
-/** The page of a link that came: who it is from, how much, and one press. */
+/** The page of a link that came: who it is from, how much, and one press. Its maker reads there what became of it. */
 export function useCollect(done: (item: string) => void) {
   const pay = usePlug().pay,
     came = useKnown(pay?.came),
@@ -236,11 +236,13 @@ export function useCollect(done: (item: string) => void) {
     [bad, fail] = useState<string | null>(null),
     once = useRef(false),
     x = came?.item ?? null,
+    // The person of their own link is whoever collected it, and never the one who sends.
+    own = x?.way === 'out',
     who = came?.from ?? x?.who ?? null,
     // Whoever isn't signed in reads nothing of the link yet, and has this one thing to do.
     step = door ?? (x ? wallet : undefined);
   return {
-    title: who ? `${nameOf(who)} sends you` : 'Money for you',
+    title: own ? saysOf(x).title : who ? `${nameOf(who)} sends you` : 'Money for you',
     who,
     x,
     can: !!came?.can && !busy,
@@ -248,7 +250,7 @@ export function useCollect(done: (item: string) => void) {
     step,
     /** What stands on the press. Null: there is nothing to press. */
     press: step ? step.words : x && (busy || came?.can) ? (busy ? 'One moment' : `Take ${short(x.amount)}`) : null,
-    says: bad ?? came?.words ?? (came ? null : 'Reading the link.'),
+    says: bad ?? (own ? ownLinkSays(x) : came?.words) ?? (came ? null : 'Reading the link.'),
     go(): void {
       if (!pay || !came?.can || once.current) return;
       once.current = true;
