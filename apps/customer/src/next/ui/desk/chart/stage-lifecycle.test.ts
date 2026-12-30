@@ -289,6 +289,14 @@ describe('Stage pause/resume lifecycle', () => {
       expect(next.live.fill).toHaveBeenCalledTimes(painted);
       next.stage.frame(performance.now() + 16);
       expect(next.stage.reading.read().candle?.c).toBe(21);
+      // Catches: stale chart figures on a corrected candle. Ordinary ticks change the close or volume and mask this.
+      let corrected = bar(21);
+      for (const correction of [{ h: 24 }, { l: 17 }, { o: 19 }]) {
+        corrected = { ...corrected, ...correction };
+        eth.set(said([corrected]));
+        next.stage.frame(performance.now() + 32);
+        expect(next.stage.reading.read().candle).toMatchObject(corrected);
+      }
       expect([btc.listeners(), eth.listeners()]).toEqual([0, 1]);
       next.host.setPointerCapture = vi.fn();
       const send = (type: string) =>
