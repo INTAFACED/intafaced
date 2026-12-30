@@ -1,9 +1,6 @@
-let s = page.getByRole('dialog').last();
-await s.getByRole('button',{name:'Hold to set the stop'}).click({delay:1300});
-await page.waitForTimeout(8000);
-print(kit.bookLine(await kit.venueBook(user)));
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.go('/home').catch(()=>{});
+await page.keyboard.press('Escape');
+t = await home('phone'); page = t.page;
+await page.reload(); await page.waitForTimeout(5000);
 print(await t.ask('Am I safe?'));
 await page.waitForTimeout(1500);
 await t.snap('safe-short-stop');
