@@ -369,12 +369,16 @@ export function usePlan(m: Market) {
     }
   };
   const selected = reduce && pos;
-  useEffect(() => {
-    if (reduce && !pos) {
+  const reducing = useRef(was?.reduce ? kept?.beside : undefined);
+  useLayoutEffect(() => {
+    const prior = reducing.current;
+    if (reduce && (!pos || (prior && (prior.side !== pos.side || prior.openedAt !== pos.openedAt)))) {
       reduces(false);
       sizeTo('');
-    }
-  }, [reduce, pos]);
+      keptTo(null);
+      reducing.current = undefined;
+    } else reducing.current = reduce && pos ? { side: pos.side, openedAt: pos.openedAt } : undefined;
+  }, [reduce, pos?.side, pos?.openedAt]);
   const sentWith = useEffectEvent((d: Draft) => {
     // A share of what is free, or a loss, can't be compared with it.
     if (smaller && d.do === 'open') sentBeside(p, smaller.next, d, d.size.in === 'base' && mark ? mul(d.size.amount, mark, 'floor') : null);

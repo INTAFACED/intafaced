@@ -71,7 +71,11 @@ export function makeDrafts() {
     /** The trade beside it changed. It never brings a draft back that is gone. */
     beside: (market: MarketId, beside: Beside) => {
       const was = all.get(market);
-      if (was) all.set(market, { ...was, beside });
+      if (!was) return;
+      // Never rebind a percentage of the previous position to a new one on the next visit.
+      if (was.typed.reduce && (!beside.side || beside.side !== was.beside.side || beside.openedAt !== was.beside.openedAt))
+        all.delete(market);
+      else all.set(market, { ...was, beside });
     },
     drop: (market: MarketId) => {
       all.delete(market);

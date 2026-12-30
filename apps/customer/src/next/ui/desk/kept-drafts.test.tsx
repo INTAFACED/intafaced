@@ -429,6 +429,18 @@ describe('one unsent order for each market', () => {
     await list('BTC');
     expect(field('Close')).toBeNull();
     expect(tick('Reduce only').checked).toBe(false);
+    await list('ETH');
+    await list('BTC');
+    expect(field('Close')).toBeNull();
+    expect(tick('Reduce only').checked).toBe(false);
+    // A replacement can also arrive while the same market is still visible.
+    await click(tick('Reduce only'));
+    await type('Close', '60');
+    await act(async () => positions.set(known([trade(3)])));
+    expect(field('Close')).toBeNull();
+    await list('ETH');
+    await list('BTC');
+    expect(tick('Reduce only').checked).toBe(false);
   });
 
   // Catches: what was typed on one account standing in the ticket of another, or of a fresh practice run behind the same wallet.
