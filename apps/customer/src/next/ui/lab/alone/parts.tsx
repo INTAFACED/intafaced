@@ -786,7 +786,9 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
         <h2 role="status">{busy ? 'Stopping everything…' : headOf(now, alone.list ?? [])}</h2>
         <p>
           {now.off
-            ? 'Nothing of yours trades or pays by itself.'
+            ? now.stays.length
+              ? 'What stays trades by itself once its price comes. You end it in Money, under “From your wallet”.'
+              : 'Nothing of yours trades or pays by itself.'
             : now.tradesNothing
               ? now.pays.length
                 ? `${now.pays.length === 1 ? 'A payment that repeats goes' : 'Payments that repeat go'} on.`
