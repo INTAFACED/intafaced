@@ -9,8 +9,12 @@ import { ids } from '../boxes/layout';
 import { Store } from '../boxes/store';
 import { Engine, Shell } from '../core';
 import { Scanner } from './Scanner';
-import { HOUR, rowsOf } from './scanner-rules';
+import { scanCharts, scanSample } from './scan-matches';
+import { closedHours, HOUR, rowsOf } from './scanner-rules';
 import {
+  BTC_LEADERS,
+  matching,
+  scanPlaces,
   matchOf,
   opened,
   reasonWords,
@@ -122,6 +126,20 @@ test('scans stand under their person, and two tabs lose none', async () => {
   act(() => a.got.use.refresh());
   expect(a.got.use.scans).toHaveLength(2);
   expect(a.got.use.scans[0]!.set).toEqual(settled(breakout));
+  // Another version stored a rule we can't run. Saving a different scan and undoing removal must preserve the original.
+  const key = 'intafaced.next.ann.desk:scans',
+    future = { id: 'y', name: ' My  scan ', set: { span: 7, when: [{ of: 'moon', way: 'least', than: 1 }] } },
+    unreadable = { id: 'x' };
+  localStorage.setItem(key, JSON.stringify([future, unreadable]));
+  act(() => a.got.use.refresh());
+  const blocked = a.got.use.scans[0]!;
+  expect(blocked.name).toBe('My scan');
+  expect(blocked.set.unsupported).toContain('moon');
+  expect(save(b, scanOf('3'))).toBe(true);
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual([future, scanOf('3'), unreadable]);
+  act(() => void a.got.use.edit((all) => all.filter((x) => x.id !== blocked.id)));
+  expect(save(a, blocked)).toBe(true);
+  expect(JSON.parse(localStorage.getItem(key)!)).toContainEqual(future);
   // removed in the other tab, also the last one
   act(() => void a.got.use.edit(() => []));
   act(() => b.got.use.refresh());
@@ -142,10 +160,43 @@ test('scans stand under their person, and two tabs lose none', async () => {
   act(() => a.got.use.refresh());
   expect(a.got.use.scans).toHaveLength(3);
   await act(async () => [a, b].forEach((one) => one.root.unmount()));
-  // written by another version
-  expect(
-    scansOf([null, { id: 'x' }, { id: 'y', name: ' My  scan ', set: { span: 7, when: [{ of: 'moon', way: 'least', than: 1 }] } }]),
-  ).toEqual([scanOf('y', 'My scan')]);
+});
+
+test('an unsupported rule cannot broaden a saved scan or open its charts', () => {
+  const day = { of: 'day', way: 'least', than: 5 };
+  const open = vi.fn(),
+    charts = vi.fn();
+  for (const set of [
+    null,
+    { span: 7 },
+    { sort: 'new' },
+    { floor: -1 },
+    { which: 'other' },
+    { up: 1 },
+    { newFilter: 1 },
+    { when: null },
+    { when: [day, day] },
+    { when: [day, { of: 'moon' }] },
+    { when: [{ ...day, way: 'or' }] },
+    { when: [{ ...day, than: Infinity }] },
+    { when: [{ ...day, except: true }] },
+  ]) {
+    const stored = scansOf([null, { id: 'missing-name' }, { id: 'x', name: 'Future', set, charts: [{ step: '1h' }] }]);
+    expect(stored).toHaveLength(1);
+    const scan = stored[0]!;
+    expect(scan.set.unsupported).toContain('Unsupported');
+    expect(matching([{} as never], scan.set)).toEqual([]);
+    expect(showScan({} as never, scan)).toBeNull();
+    const places = scanPlaces(() => stored, open, vi.fn(), charts);
+    expect(places).toHaveLength(1);
+    expect(places[0]!.off).toBe(scan.set.unsupported);
+    places[0]!.go();
+  }
+  expect(open).not.toHaveBeenCalled();
+  expect(charts).not.toHaveBeenCalled();
+  expect(scansOf([{ id: 'x', name: 'Legacy', set: { floor: 0, sort: 'day' } }])).toEqual([
+    scanOf('x', 'Legacy', { floor: 0, sort: 'day' }),
+  ]);
 });
 
 // Catches: a market that stops matching goes from under the hand, and the press opens the one that slid into its place.
@@ -225,4 +276,90 @@ test('opening a scan changes one scanner and nothing else, and undo brings it ba
   const made = showScan(store, one)!;
   expect(scanners()).toEqual([made]);
   expect(showScan(store, one)).toBe(made);
+});
+
+// A live candle, a missing hour or an equal reading must never trigger a strict rule.
+test('closed-hour conditions share source times and never bridge missing history', () => {
+  const line = bars(2)
+    .slice(-16)
+    .map((b, i) => ({ ...b, c: i === 0 ? 100 : i === 1 ? 104 : 98 }));
+  line[15] = { ...line[15]!, c: 10000, v: 1 };
+  expect(closedHours(line, T0)).toMatchObject({ end: top, rsi: 40, volumeChange: 10, move4h: 1 });
+  expect(closedHours(line.slice(0, -1), T0)).toBeNull();
+  expect(closedHours(line, T0 + HOUR)).toBeNull();
+  expect(closedHours(line.slice(1), T0)?.rsi).toBeNull();
+  expect(
+    closedHours(
+      line.filter((_, i) => i !== 13),
+      T0,
+    ),
+  ).toMatchObject({ rsi: null, volumeChange: null, move4h: null });
+  expect(
+    closedHours(
+      line.filter((_, i) => i !== 7),
+      T0,
+    ),
+  ).toMatchObject({ rsi: null, volumeChange: 10, move4h: 1 });
+  const row = rowsOf({
+    markets: [market('A-PERP')],
+    quotes: { 'A-PERP': quote() },
+    days: { 'A-PERP': line, 'BTC-PERP': line },
+    now: T0,
+    span: 4,
+    since: () => null,
+  })[0]!;
+  const rsi: Condition = { of: 'rsi', way: 'below', than: 40 };
+  expect(matchOf(row, [rsi])).toBe('no');
+  expect(matchOf({ ...row, rsi: 39.999 }, [rsi])).toBe('yes');
+  expect(reasonWords({ ...row, rsi: 39.999 }, [rsi], 4)).toContain('<40');
+  expect(matchOf({ ...row, rsi: 39, btc4h: 0 }, BTC_LEADERS.when)).toBe('no');
+  expect(matchOf({ ...row, rsi: 39, btc4h: 0.1, volumeChange: 0 }, BTC_LEADERS.when)).toBe('no');
+  expect(reasonWords({ ...row, rsi: 39, btc4h: 0.1 }, BTC_LEADERS.when, 4)).toMatch(/closes .*–.*vs .*–/);
+});
+
+test('reopening a scan ranks every match but only previews and opens the first three independent charts', () => {
+  const ids = ['BTC-PERP', 'A-PERP', 'B-PERP', 'C-PERP', 'D-PERP', 'GAP-PERP', 'FLAT-PERP'];
+  const line = (loss: number) => bars(2).map((bar, i) => ({ ...bar, c: 200 - i * loss }));
+  const days = Object.fromEntries(ids.map((id, i) => [id, line(6 - i)]));
+  days['GAP-PERP'] = line(1).filter((_, i) => i !== 21);
+  days['FLAT-PERP'] = bars(1);
+  const candles = vi.fn(),
+    quotes = Object.fromEntries(ids.map((id) => [id, quote()]));
+  const lately = live(days);
+  const plug = partial<Plug>({
+    mode: 'test',
+    markets: live(ids.map((id) => market(id))) as never,
+    quotes: live(quotes) as never,
+    lately: lately as never,
+    quote: () => live(quote()),
+    candles,
+  });
+  const panels = ['a', 'b', 'c', 'd'];
+  const saved = scansOf(
+    JSON.parse(JSON.stringify([{ id: 'top', name: 'Leaders', set: BTC_LEADERS, charts: panels.map(() => ({ step: '1h', studies: [] })) }])),
+  )[0]!;
+  expect(saved.set).toEqual(BTC_LEADERS);
+  const matched = ['D-PERP', 'C-PERP', 'B-PERP', 'A-PERP'];
+  expect(scanSample(plug, saved)).toEqual({
+    matched: matched.map((id) => expect.objectContaining({ id })),
+    missed: ['BTC-PERP', 'FLAT-PERP'],
+  });
+  const store = new Store(kinds, null, undefined, () => ids, undefined, 'scan', { w: 5120, h: 1300 });
+  vi.spyOn(store, 'beside').mockReturnValue(panels);
+  const research = vi.spyOn(store, 'research').mockImplementation(() => {}),
+    tell = vi.spyOn(store, 'tell');
+  const place = scanCharts(plug, store, saved, 'Leaders');
+  expect(place.now?.()).toContain('First 3 independent charts');
+  place.go();
+  expect(research).toHaveBeenCalledExactlyOnceWith(
+    'Leaders',
+    matched.slice(0, 3).map((id, i) => expect.objectContaining({ id, panel: panels[i] })),
+  );
+  lately.put({ ...days, 'D-PERP': bars(1) });
+  place.go();
+  expect(research).toHaveBeenCalledTimes(1);
+  expect(tell).toHaveBeenCalledWith(expect.stringContaining('changed'));
+  expect(candles).not.toHaveBeenCalled();
+  vi.setSystemTime(T0 + HOUR);
+  expect(scanSample(plug, saved)).toEqual({ matched: [], missed: [] });
 });
