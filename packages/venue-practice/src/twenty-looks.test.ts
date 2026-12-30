@@ -8,6 +8,7 @@ const DAY = 86_400_000;
 const MINUTE = 60_000;
 const NOW = 20_000 * DAY;
 const PEOPLE = 20;
+const nothing = () => undefined;
 const trades = (count: number) =>
   Array.from({ length: count }, (_, n) => ({
     coin: 'BTC',
@@ -52,6 +53,7 @@ it('twenty people who look at once share one small part of each minute, and a ch
   const reader = new MarketReader({
     clock: Date.now,
     warn: () => undefined,
+    events: { onBook: nothing, onTrades: nothing, onPrices: nothing, onAway: nothing },
     fetch: async (_url, { body }) => {
       if (JSON.parse(body).type === 'candleSnapshot') charts.push(Date.now());
       return { ok: true, status: 200, text: async () => '[]' };

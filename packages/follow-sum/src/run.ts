@@ -262,7 +262,7 @@ export function run(
   };
 
   const closeAll = (atMs: number): void => {
-    for (const one of [...open]) trade(one, ZERO, { market: one.about.market, middle: mark(one, atMs), like: null, atMs });
+    for (const one of open) trade(one, ZERO, { market: one.about.market, middle: mark(one, atMs), like: null, atMs });
     if (cash() < ZERO) lines.notOwed -= cash();
   };
 
