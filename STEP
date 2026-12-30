@@ -1,4 +1,6 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button',{name:/Look at it once more/}).click(); await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).split('Not covered').shift().slice(-1100));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/hold|look|protect|confirm|back|cancel/i.test(x)));
+if (!(await page.getByRole('button',{name:'Hold to protect'}).count())) { await page.getByRole('button',{name:/Look at it once more/}).click(); await page.waitForTimeout(5000); }
+const b = page.getByRole('button',{name:'Hold to protect'}); await b.scrollIntoViewIfNeeded(); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(12000);
+print((await page.locator('body').innerText()).slice(-1600));
+await t.snap('protected');
