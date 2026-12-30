@@ -1,2 +1,2 @@
-await page.getByRole('textbox',{name:/You pay/}).fill('100'); await page.waitForTimeout(5000);
-print(await page.__panel());
+await page.getByRole('button',{name:'Review'}).click({timeout:5000}); await page.waitForTimeout(6000);
+print(await page.__panel()); print(await t.snap('rev'));
