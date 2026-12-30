@@ -1,4 +1,4 @@
-import { writtenCalls } from '@intafaced/feature-kit';
+import { writtenCalls, type Serve } from '@intafaced/feature-kit';
 import * as call from '@intafaced/personal-pay-contract';
 import type { FastifyInstance } from 'fastify';
 import type { App } from './app.js';
@@ -7,12 +7,28 @@ import * as payments from './payments.js';
 import { lookUp } from './people.js';
 import { outcomeOf } from './outcomes.js';
 import * as repeats from './repeats.js';
+import { inTurn } from './turns.js';
 import { overviewOf, paymentOf } from './views.js';
 
-/** Every call is one signed-in person's. What isn't theirs is not found, whatever it is. */
+/**
+ * Every call is one signed-in person's. What isn't theirs is not found, whatever it is.
+ *
+ * The app believes a "no" of ours, and somebody who reads that nothing was sent pays again. So a refusal is only for what is certain. What broke in the
+ * middle is `personal_pay.internal`, which the front door passes on as "it may have gone through", and the app asks `OUTCOME_READ`.
+ */
 export function registerRoutes(server: FastifyInstance, app: App): void {
-  const serve = writtenCalls(server, 'personal_pay');
   const { who } = app;
+  const written = writtenCalls(server, 'personal_pay');
+  const turn = inTurn();
+  const serve: Serve = (record, handle, bodyLimit) =>
+    written(
+      record,
+      (one, reply) =>
+        record.transport === 'http' && record.method === 'GET'
+          ? handle(one, reply)
+          : turn(`${who(one.req.headers).id} ${one.params.id ?? one.params.code ?? 'new'}`, () => handle(one, reply)),
+      bodyLimit,
+    );
   const idOf = (params: Record<string, string>): string => params.id ?? '';
   const codeOf = (params: Record<string, string>): string => params.code ?? '';
 
