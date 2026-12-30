@@ -533,7 +533,8 @@ describe('what was not said is filled in openly, or asked for', () => {
     'and please test it',
     'or so',
     'with default settings',
-    'and nothing else',
+    'and let it run',
+    'and that is a good signal',
   ])('"%s" behind a condition asks for nothing more', (tail) => {
     const plain = words('Buy SOL when the RSI is below 30, stop 4%');
     const { strategy, notes } = words(`Buy SOL when the RSI is below 30 ${tail}, stop 4%`);
