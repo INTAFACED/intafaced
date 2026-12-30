@@ -1,0 +1,122 @@
+import http from 'node:http';
+import { AddressReaderError, type RealFill } from '@intafaced/address-reader';
+import { parseAmount } from '@intafaced/ledger-client/money';
+import { afterEach, expect, it } from 'vitest';
+import type { ListedCoin } from './market.js';
+import { traderPast, type TraderPastOptions } from './trader-past.js';
+
+const ADDRESS = `0x${'a1b2'.repeat(10)}`;
+const DAY = 86_400_000;
+const END = 400 * DAY;
+const fill = (atMs: number, id: string): RealFill => ({
+  id,
+  orderId: id,
+  coin: 'BTC',
+  side: 'buy',
+  price: parseAmount('60000.5'),
+  size: parseAmount('0.01'),
+  before: 0n,
+  made: null,
+  taker: true,
+  fee: parseAmount('0.27'),
+  feeCoin: 'USDC',
+  liquidates: false,
+  atMs,
+});
+/** The exchange tells the newest first in one answer and the older ones oldest first, `most` at a time. */
+const history = (all: readonly RealFill[], { newest, most, keeps = all.length }: { newest: number; most: number; keeps?: number }) => {
+  const told = all.slice(all.length - keeps);
+  const asked: string[] = [];
+  const reads = {
+    fills: async () => {
+      const lines = told.slice(-newest);
+      return { lines, fromMs: told.length <= newest ? null : (lines[0]?.atMs ?? null) };
+    },
+    fillsByTime: async (_: string, { fromMs, untilMs = END }: { fromMs: number; untilMs?: number }) => {
+      asked.push('page');
+      const inside = told.filter(({ atMs }) => atMs >= fromMs && atMs <= untilMs);
+      const lines = inside.slice(0, most);
+      return { lines, fromMs, truncated: lines.length < inside.length };
+    },
+    funding: async () => [],
+    record: async () => ({ points: [{ atMs: 0, worth: parseAmount('1000'), made: 0n }] }),
+    states: async () => [],
+    role: async () => ({ is: 'account' }),
+  };
+  return { asked, reads: reads as unknown as NonNullable<TraderPastOptions['addresses']> };
+};
+
+let server: http.Server;
+afterEach(() => new Promise((done) => server.close(done)));
+async function door(options: Partial<TraderPastOptions>) {
+  const past = traderPast({
+    addresses: null,
+    prices: { pastCandles: async () => [] },
+    listed: () => [] as readonly ListedCoin[],
+    book: () => Promise.reject(new Error('no book')),
+    dexs: [],
+    ...options,
+  });
+  server = http.createServer((req, res) => {
+    if (!past(req, res)) res.writeHead(418).end();
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const at = server.address();
+  const url = `http://127.0.0.1:${typeof at === 'object' && at ? at.port : 0}`;
+  return async (name: string, body: unknown, headers: Record<string, string> = {}) => {
+    const res = await fetch(`${url}/trader-past/${name}`, { method: 'POST', body: JSON.stringify(body), headers });
+    const text = await res.text();
+    return { status: res.status, text, body: JSON.parse(text) };
+  };
+}
+const question = { address: ADDRESS, startMs: END - 90 * DAY, endMs: END };
+
+// Catches: trades that are missing between two pages while the answer says that none is.
+it('older trades are read page by page up to the newest ones, each of them once', async () => {
+  const all = Array.from({ length: 90 }, (_, day) => fill(END - (90 - day) * DAY + 5, String(day)));
+  const { reads } = history(all, { newest: 20, most: 30 });
+  const got = await (await door({ addresses: reads }))('account', question);
+  const { fills, knownFromMs } = got.body;
+  expect(fills.map(({ id }: { id: string }) => id)).toEqual([...new Set(fills.map(({ id }: { id: string }) => id))]);
+  const since = all.filter(({ atMs }) => atMs >= knownFromMs).map(({ id }) => `${id}:buy`);
+  expect(fills.filter(({ atMs }: { atMs: number }) => atMs >= knownFromMs).map(({ id }: { id: string }) => id)).toEqual(since);
+  expect(since.length).toBeGreaterThan(20);
+  expect(fills[0]).toMatchObject({ price: '60000.5', size: '0.01', before: '0', fee: '0.27' });
+});
+
+// Catches: a history the exchange has cut off that is told as if it were whole.
+it('says from when on the trades are known when the exchange has dropped the older ones', async () => {
+  const all = Array.from({ length: 90 }, (_, day) => fill(END - (90 - day) * DAY + 5, String(day)));
+  const { reads } = history(all, { newest: 20, most: 100, keeps: 40 });
+  const { body } = await (await door({ addresses: reads }))('account', question);
+  expect(body.knownFromMs).toBe(all[50]?.atMs);
+  expect(body.fills).toHaveLength(40);
+});
+
+// Catches: somebody's address in an answer that ends up in a log, whatever goes wrong.
+it('no refusal names the address, and whoever asks for somebody outside this machine gets nothing', async () => {
+  const failing = {
+    ...history([], { newest: 1, most: 1 }).reads,
+    fills: () => Promise.reject(new AddressReaderError('down', `no answer about ${ADDRESS}`)),
+  };
+  const ask = await door({ addresses: failing });
+  const all = [
+    await ask('account', question),
+    await ask('account', { ...question, address: `${ADDRESS}ff` }),
+    await ask('account', { ...question, endMs: 0 }),
+    await ask('nothing', question),
+    await ask('account', question, { 'x-forwarded-for': '203.0.113.9' }),
+  ];
+  expect(all.map(({ status }) => status)).toEqual([503, 400, 400, 404, 403]);
+  for (const { text } of all) expect(text).not.toContain('a1b2');
+});
+
+it('past prices go out in the small share of this reader, and without the bar that is still open', async () => {
+  const asked: unknown[] = [];
+  const bar = { openMs: END - DAY, open: '1', high: '3', low: '0.5', close: '2', volume: '9' };
+  const ask = await door({ prices: { pastCandles: async ({ signal: _, ...q }) => (asked.push(q), [bar]) } });
+  expect((await ask('bars', { coin: 'BTC', interval: '1h', startMs: END - DAY, endMs: END })).body).toEqual([
+    [END - DAY, '1', '3', '0.5', '2'],
+  ]);
+  expect(asked).toEqual([{ coin: 'BTC', interval: '1h', startMs: END - DAY, endMs: END - 1, turn: 'follow' }]);
+});

@@ -236,7 +236,7 @@ export class AddressReader {
   private async ask(question: Question, turn: Turn = 'person', opts?: ReadOptions & { readonly alone?: true }): Promise<Json> {
     const { allowance } = this.options;
     const signal = opts?.signal;
-    const timeoutMs = opts?.timeoutMs ?? (turn === 'replay' ? REPLAY_ANSWER_MS : undefined);
+    const timeoutMs = opts?.timeoutMs ?? (turn === 'replay' || turn === 'follow' ? REPLAY_ANSWER_MS : undefined);
     const askOpts =
       signal || timeoutMs !== undefined ? { ...(signal ? { signal } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}) } : undefined;
     const takeRoom = async (weight: number) => {
@@ -348,7 +348,7 @@ export class AddressReader {
   async fills(address: string, turn: Turn = 'past', opts?: ReadOptions): Promise<RealLines<RealFill>> {
     const told = await Promise.all(
       (['fills', 'slices'] as const).map(async (of) => {
-        const answer = this.ask({ of, address }, turn, turn === 'replay' ? opts : { ...opts, alone: true });
+        const answer = this.ask({ of, address }, turn, turn === 'replay' || turn === 'follow' ? opts : { ...opts, alone: true });
         const lines = await this.parsed(answer, (rows) => read.fillsOf(rows, address));
         // A full answer ends somewhere among the fills of its first moment.
         return { lines, fromMs: lines.length < LINES_MOST[of] ? 0 : (lines[0]?.atMs ?? 0) + 1 };
