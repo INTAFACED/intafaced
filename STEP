@@ -1,10 +1,2 @@
-const ph = await open('phone');
-await ph.page.getByRole('button', { name: /Bring back the account with \$24,999/ }).tap(); await ph.page.waitForTimeout(3500);
-const free = async () => Number(await kit.venueMoney(user))/1e18; print('free', await free());
-await t.go('/money'); await page.waitForTimeout(2000);
-await t.long('ETH', 600, { stop: false }).then(x=>print(x.slice(0,150))).catch(e=>print('older: '+String(e).slice(0,300)));
-const show = async () => { const b = await kit.venueBook(user); return `pos ${b.positions.map(p=>Number(p.size)/1e18).join(',')||'none'} | orders ${b.orders.map(o=>`${o.side} ${Number(o.remaining)/1e18}@${Number(o.trigger?.price ?? o.price)/1e18}${o.trigger?' trig '+(o.trigger.state??''):''}`).join(' ; ')||'none'}`; };
-await t.long('ETH', 6000, { limit: 3000, stop: 2900, target: false }).then(x=>print(x.slice(0,250))).catch(e=>print('entry: '+String(e).slice(0,400)));
-await page.waitForTimeout(12000);
-print(await show());
-await t.snap('partial');
+const show = async () => { const b = await kit.venueBook(user); return `pos ${b.positions.map(p=>p.size).join(',')||'none'} | orders ${b.orders.map(o=>`${o.side} rem ${o.remaining} filled ${o.filled} @${o.trigger?.price ?? o.price}${o.trigger?' trig '+o.trigger.state:''}`).join(' ; ')||'none'}`; };
+for (let i=0;i<4;i++){ print(await show()); await page.waitForTimeout(8000); }
