@@ -1,16 +1,8 @@
-const focus = () => page.evaluate(()=>{const c=document.activeElement?.closest('.summit .chart');return c?c.dataset.market+' in '+c.closest('[data-box]')?.dataset.box:(document.activeElement?.tagName+'.'+document.activeElement?.className)});
-await page.mouse.click(850,250);
-print('focus', await focus());
-await page.keyboard.press('Control+k');
-await page.waitForTimeout(600);
-await page.keyboard.type('alert 1700');
-await page.waitForTimeout(800);
-await t.snap('c-alert');
-print((await page.locator('[role=option]').allInnerTexts()).slice(0,5).join(' | '));
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await page.mouse.click(850,250);
-print('focus', await focus());
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
-await page.keyboard.type('ema'); await page.waitForTimeout(800);
-await t.snap('d-ema');
-print((await page.locator('[role=option]').allInnerTexts()).slice(0,6).join(' | '));
+await page.keyboard.press('Escape');
+print(await page.evaluate(()=>JSON.stringify({
+ summit:document.querySelectorAll('.summit').length,
+ charts:[...document.querySelectorAll('.chart')].map(c=>({m:c.dataset.market,box:c.closest('[data-box]')?.dataset.box,in:!!c.closest('.summit'),r:[c.getBoundingClientRect().x|0,c.getBoundingClientRect().y|0,c.getBoundingClientRect().width|0]})),
+ at:(()=>{const e=document.elementFromPoint(850,250);return e.outerHTML.slice(0,200)})(),
+ active:document.activeElement.outerHTML.slice(0,250),
+ dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.innerText.slice(0,200))
+})));
