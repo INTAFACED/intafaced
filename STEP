@@ -1,18 +1,27 @@
-const state = () => page.evaluate(() => ({
-  tickets: [...document.querySelectorAll('.ticket')].map((x) => [x.dataset.market, ...[...x.querySelectorAll('input:not([type=checkbox])')].map((i) => i.value)]),
-  charts: [...document.querySelectorAll('[data-box] .chart')].map((c) => [c.closest('[data-box]').dataset.box, c.dataset.market, /MACD/.test(c.closest('[data-box]').textContent)]),
-  focus: document.activeElement.closest('[data-box]')?.dataset.box ?? document.activeElement.tagName }));
-const search = async (words) => { await page.keyboard.press('Control+k'); await page.locator('dialog[open] input').first().waitFor({ timeout: 8000 }); await page.waitForTimeout(500); await page.keyboard.press('Control+a'); await page.keyboard.type(words); await page.waitForTimeout(900); return page.evaluate(() => [...document.querySelectorAll('dialog[open] [role=option]')].slice(0, 4).map((x) => x.innerText.replace(/\s+/g, ' '))); };
-const shut = async () => { for (let i = 0; i < 4 && (await page.locator('dialog[open]').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); } };
-await shut();
-const first = page.locator('form.orderForm').filter({ visible: true }).first().getByRole('textbox').first();
-await first.fill('777');
-const popup = page.waitForEvent('popup', { timeout: 15000 });
-await page.locator('[data-desks]').click();
-await page.getByRole('button', { name: 'Scan in its own window' }).click();
-const win = await popup; await win.waitForTimeout(3500);
-print('window', JSON.stringify(await win.evaluate(() => ({ title: document.title, tickets: document.querySelectorAll('.ticket').length, lists: [...document.querySelectorAll('[data-menu]')].map((b) => b.getAttribute('aria-label')), marks: [...document.querySelectorAll('.boxMark')].map((b) => b.getAttribute('aria-label')) }))));
-print('before', JSON.stringify((await state()).tickets));
-await win.locator('.scanner button, [data-box^=scanner] button, [data-box^=scanner] tr').filter({ hasText: /^ETH\b/ }).first().click(); await win.waitForTimeout(1200);
-print('after a pick in the Scan window', JSON.stringify((await state()).tickets), 'asked', await win.locator('dialog[open]').count() + await page.locator('dialog[open]').count());
-await win.close();
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+const order = page.locator('form.orderForm').first().getByRole('textbox').first();
+await order.fill('777');
+const charts = page.locator('[data-box]:has(.chart)');
+const seen = async () => ({
+  order: [
+    await page.locator('.ticket').first().getAttribute('data-market'),
+    await order.inputValue(),
+  ],
+  charts: await charts.evaluateAll((all) =>
+    all.map((x) => [x.querySelector('.chart').dataset.market, x.textContent.includes('MACD')]),
+  ),
+});
+const ask = async (words) => {
+  await charts.nth(1).locator('canvas[tabindex]').focus();
+  await page.keyboard.press('Control+k');
+  await page.locator('dialog[open] input').first().fill(words);
+  await page.waitForTimeout(800);
+  print(words, await page.locator('dialog[open] [role=option]').first().innerText());
+};
+print('before', await seen());
+await ask('macd');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(800);
+print('after', await seen());
+await ask('alert 1800');
+
