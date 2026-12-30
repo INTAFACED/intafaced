@@ -1,5 +1,5 @@
 const p = await home('phone'); 
-await p.page.getByRole('button',{name:/Buy ETH for \$25/}).first().click(); await p.page.waitForTimeout(3000);
+await p.go('/money'); await p.page.getByText(/Buy ETH for \$25/).first().click(); await p.page.waitForTimeout(4000);
 const d=p.page.getByRole('dialog').last();
 print((await d.innerText()).replace(/\s+/g,' ').slice(0,800));
 print(JSON.stringify(await d.getByRole('button').allInnerTexts()));
