@@ -1,5 +1,7 @@
-/* Keep the original panes and the chart's exact drawing area while prices move. */
-.glass:has(.home[data-projecting], .ft-scale b, .line[data-is='if']) :is(.who > span:first-child, .door-say),
+/* Keep the panes and chart in place. Only the header and the desk notice
+   look ahead to Home. Separate paths keep unrelated insertions out of :has(). */
+.glass > .bar:has(~ main .home[data-projecting], ~ main .ft-scale b, ~ main .line[data-is='if']) .who > span:first-child,
+.glass > .door-say:has(~ main .home[data-projecting], ~ main .ft-scale b, ~ main .line[data-is='if']),
 .ph:has(.home[data-projecting], .ft-scale b, .scrub[data-is='if']) :is(.pin, .feed) {
   display: none;
 }
@@ -121,7 +123,7 @@
 /* Keep context and geometry without offering live prices, actions or time-specific news. */
 .home[data-projecting]
   :is(.watch, .tiles, .movers, .offer, .while, .coming, .needs:not(.trade-risks), .presses, .beside, .first, .unread-list),
-.glass:has(.home[data-projecting]) .stage.dock {
+.glass > main:has(> .home[data-projecting]) ~ .stage.dock {
   opacity: 0.34;
   filter: blur(3px);
   pointer-events: none;
