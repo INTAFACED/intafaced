@@ -1,7 +1,8 @@
-await page.keyboard.type('ETH'); await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await page.keyboard.press('Escape');
-await page.mouse.move(1900, 1200);
-await page.waitForTimeout(1500);
-print(await t.snap('compare'));
-await kit.price('ETH', 2800);
-await page.waitForTimeout(10000);
-print(await t.snap('compare-moved'));
+const closes = () => page.evaluate(() => (document.body.innerText.match(/\bC\s*\n?\s*[\d,.]+/g) || []).map((s) => s.replace(/\s+/g, ' ')).slice(1, 4));
+print('now [1D,1W,15m]', (await closes()).join(' | '));
+for (const price of [3050, 3350]) {
+  const t0 = Date.now(); await kit.price('ETH', price); const s = Date.now();
+  print('set', price, 'call ms', s - t0);
+  for (const at of [2, 5, 10, 20, 40, 70, 100]) { await page.waitForTimeout(Math.max(0, at * 1000 - (Date.now() - s))); const c = await closes(); print(at + 's', c.join(' | ')); if (c.every((x) => x.includes(price.toLocaleString('en-US')))) break; }
+}
+print(await t.snap('weekly-timed'));
