@@ -403,14 +403,23 @@ class Parser {
     const isOrder = (i: number): boolean =>
       begins(i, () => {
         if (this.trying(() => this.action()) === null) return false;
-        const next = this.r.at;
-        return isEnd(next) || [...STARTS, 'it', 'with'].includes(at(next)) || understood.has(need(words[next]));
+        const next = afterRun(this.r.at);
+        return isEnd(next) || [...STARTS, 'it', 'with', 'stop'].includes(at(next));
       });
     const isNext = (i: number): boolean => !isNot && (isJoint(i) ? isRule(i + 1) : NEW_PART.includes(at(i)) && isOrder(i));
     let to = isEnd(from) ? from : Math.max(from + 1, afterRun(from));
     while (!isEnd(to) && to - from < MOST_QUOTED && !isSetting(to) && !isNext(to)) to += 1;
     while (to > from + 1 && /^(and|or|but|then|with|on|at|in|for|of|a|an|the|my|use|using|when|if|while)$/.test(at(to - 1))) to -= 1;
-    return words.slice(from, to);
+    // The reader skips "the" and "my", and takes the "open" of "open interest" and the "4" of "4 hour chart" for itself. They belong to what they stand before.
+    let first = from;
+    const isSkipped = (i: number): boolean =>
+      i >= 0 &&
+      !understood.has(need(words[i])) &&
+      (/^(a|an|the|my|new|it|this|that|there|is|will|order|chart|market)$/.test(at(i)) ||
+        (at(i) === 'open' && at(i + 1) === 'interest') ||
+        (isNumber(at(i)) && isSpan(at(i + 1))));
+    while (to > from && isSkipped(first - 1)) first -= 1;
+    return words.slice(first, to);
   }
 
   private fail(why: string, words?: string): never {

@@ -5,7 +5,7 @@ import { round } from '../../../base/dec.ts';
 import { NOT_YET, still } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Plug } from '../../../plug.ts';
-import type { AloneAsk, AloneResult, AloneRun, AloneStep } from '../../../plug/alone.ts';
+import type { AloneAsk, AlonePart, AloneResult, AloneRun, AloneStep } from '../../../plug/alone.ts';
 import type { LabTest } from '../../../plug/lab.ts';
 import { useKept } from '../../columns/kept.ts';
 import { known } from '../../columns/trail.ts';
@@ -37,6 +37,17 @@ const fresh = (): Form => ({ id: crypto.randomUUID(), typed: EMPTY, candle: fals
 const ANY: Room = { mostEach: null, least: null, leaves: null, times: null };
 const LOST = 'That didn’t work. Look at what stands here before you press again.';
 
+const broughtBack = (a: Awaited<ReturnType<AlonePart['bringBack']>>): { words: string; good: boolean } =>
+  a.ok
+    ? {
+        words:
+          a.amount === null
+            ? 'Nothing is there any more.'
+            : `${exact(round(a.amount, 2, 'floor'), false)} is back with the rest of your money.`,
+        good: true,
+      }
+    : { words: a.words, good: false };
+
 /** The last ask from Search that was answered. This file often loads because of the first one, so it starts before any: that one still opens the list. */
 let came = 0;
 
@@ -57,6 +68,8 @@ export function useAlone(plug: Plug) {
     [asks, setAsks] = useState<
       Readonly<Record<string, { readonly know: Know | null; readonly yes: boolean; readonly big: Pick<AloneAsk, 'money' | 'each'> | null }>>
     >({}),
+    /** The ones that stood already for a test when they said that they want another beside them. One more of them is asked about again. */
+    [another, setAnother] = useState<Readonly<Record<string, string>>>({}),
     [step, setStep] = useState<AloneStep | null>(null),
     [busy, setBusy] = useState<string | null>(null),
     /** The last one that began to trade here. */ [trades, setTrades] = useState<string | null>(null),
@@ -119,6 +132,11 @@ export function useAlone(plug: Plug) {
     if (onForm === null) was.current = null;
     if (tradesNow && !busy) setView({ is: 'run', id: was.current!.id });
   }, [onForm, begunHere, tradesNow, busy]);
+  // Another tab began one, or it began to trade there. What a press here was told before that is no longer so.
+  const standing = onForm === null ? '' : (list ?? []).flatMap((one) => (one.test === onForm ? [`${one.id} ${one.state}`] : [])).join();
+  useEffect(() => {
+    if (standing) setSaid((was) => (was && !was.good && was.at === `start:${onForm}` ? null : was));
+  }, [standing, onForm]);
   const room = (coin: string): Room => {
     const m = markets?.find((one) => one.id === `${coin}-PERP`),
       m0 = known(may);
@@ -163,7 +181,11 @@ export function useAlone(plug: Plug) {
         size = means && sizeOf(means),
         far = means !== null && (isFar(means, { money, each: test.asRun?.each ?? null }) || (!!now?.big && isAsBig(means, now.big))),
         asksSize = far && form?.bigger !== size,
-        ready = form && !asksSize ? askOf(form, test, of, know) : null,
+        beside = begun ? [] : (list?.filter((one) => one.test === test.id && one.state !== 'over' && one.id !== form?.id) ?? []),
+        ids = beside.map((one) => one.id),
+        asksMore = ids.length > 0 && another[test.id] !== ids.join(),
+        whole = form && !asksSize && !asksMore ? askOf(form, test, of, know) : null,
+        ready = whole && (ids.length ? { ...whole, beside: ids } : whole),
         turn = (what: 'candle' | 'knows') => (): void =>
           setForms((all) => {
             const was = all[test.id] ?? fresh();
@@ -180,7 +202,14 @@ export function useAlone(plug: Plug) {
         wrong: form ? wrongIn(form, test, of) : {},
         /** What the amounts come to, as soon as they are right. */ means,
         /** What would be signed now. */ ready,
-        missing: form ? missingIn(form, test, know, asksSize) : null,
+        missing: asksMore
+          ? 'One of this idea stands already. Say that you want another one.'
+          : form
+            ? missingIn(form, test, know, asksSize)
+            : null,
+        /** Those of this test that stand already, begun here, in another tab or on another device. */ beside,
+        /** They want another one beside those. */ more: !asksMore,
+        another: (): void => setAnother((all) => ({ ...all, [test.id]: asksMore ? ids.join() : '' })),
         set: (what: Field, value: string): void =>
           setForms((all) => ({ ...all, [test.id]: typedIn(all[test.id] ?? fresh(), what, value) })),
         candle: turn('candle'),
@@ -200,6 +229,7 @@ export function useAlone(plug: Plug) {
               if (a.is === 'trades') {
                 setTrades(a.id);
                 setForms((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== test.id)));
+                setAnother((all) => ({ ...all, [test.id]: '' }));
                 setView((v) => (v?.is === 'start' && v.test === test.id ? { is: 'run', id: a.id } : v));
                 return null;
               }
@@ -239,6 +269,19 @@ export function useAlone(plug: Plug) {
           (a) => (a.ok ? null : { words: a.words, good: false }),
         );
     },
+    /** For one whose permission is over: it can close nothing any more, so their wallet does that right after it is stopped, and brings its money back. */
+    stopWithWallet(id: string): void {
+      if (part)
+        void press(
+          `back:${id}`,
+          async () => {
+            // It can't close anything itself any more, so our service isn't told to try.
+            const done = await part.stop(id, false);
+            return done.ok ? part.bringBack(id, true) : done;
+          },
+          broughtBack,
+        );
+    },
     stopAll(closes: boolean): void {
       if (part)
         void press(
@@ -273,22 +316,9 @@ export function useAlone(plug: Plug) {
               : { words: a.words, good: false },
         );
     },
-    bringBack(id: string): void {
-      if (part)
-        void press(
-          `back:${id}`,
-          () => part.bringBack(id),
-          (a) =>
-            a.ok
-              ? {
-                  words:
-                    a.amount === null
-                      ? 'Nothing is there any more.'
-                      : `${exact(round(a.amount, 2, 'floor'), false)} is back with the rest of your money.`,
-                  good: true,
-                }
-              : { words: a.words, good: false },
-        );
+    /** `closes`: the button says that their wallet closes its trade first. */
+    bringBack(id: string, closes = false): void {
+      if (part) void press(`back:${id}`, () => part.bringBack(id, closes), broughtBack);
     },
   };
 }

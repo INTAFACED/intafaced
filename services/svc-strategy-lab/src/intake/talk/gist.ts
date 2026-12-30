@@ -243,8 +243,8 @@ const WORDS: readonly (readonly [string, string])[] = [
   ['(?:a |the )?bullish engulfing(?: (?:candle|pattern|setup))?', '@shape:bullish engulfing'],
   ['(?:a |the )?bearish engulfing(?: (?:candle|pattern|setup))?', '@shape:bearish engulfing'],
   ['(?:a |the )?hammer(?: (?:candle|pattern|candlestick))?', '@shape:hammer'],
-  ['(?:the |a |its )?(?:candle )?(?:(?:is|was|closes|closed|prints|closing) )?(?:green|bullish)(?: candle)?', '@green'],
-  ['(?:the |a |its )?(?:candle )?(?:(?:is|was|closes|closed|prints|closing) )?(?:red|bearish)(?: candle)?', '@red'],
+  ['(?:the |a |its )?(?:candle )?(?:(?:is|was|closes|closed|prints|closing) )?(?:green(?: candle)?|bullish candle)', '@green'],
+  ['(?:the |a |its )?(?:candle )?(?:(?:is|was|closes|closed|prints|closing) )?(?:red(?: candle)?|bearish candle)', '@red'],
   // Numbers.
   ['from (?:below|under|<|underneath|beneath|the bottom(?: side)?|down below)', '@from:below'],
   ['from (?:above|over|>|the top(?: side)?|higher up)', '@from:above'],

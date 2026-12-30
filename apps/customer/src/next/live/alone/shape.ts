@@ -120,7 +120,17 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
         id: r.runId,
         kind: 'strategy',
         name: r.name,
-        state: r.isOnItsWay ? 'leaving' : r.trades ? 'on' : r.isClosing ? 'closing' : r.isCertain ? 'off' : 'unsure',
+        state: r.isOnItsWay
+          ? 'leaving'
+          : r.trades
+            ? 'on'
+            : r.needsThem
+              ? 'needs'
+              : r.isClosing
+                ? 'closing'
+                : r.isCertain
+                  ? 'off'
+                  : 'unsure',
         wallet: null,
       });
     for (const o of ours.others)
@@ -153,9 +163,9 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
     [...unread].every((one) => one === UNREAD.payment) &&
     ours?.tradesNothing === true &&
     (wallets === 'none' || (wallets !== null && wallets.isOff)) &&
-    acts.every((one) => one.state === 'off');
+    acts.every((one) => one.state === 'off' || one.state === 'needs');
   return {
-    off: tradesNothing && unread.size === 0 && pays.length === 0 && ours?.isOff === true,
+    off: tradesNothing && unread.size === 0 && pays.length === 0 && ours?.isOff === true && acts.every((one) => one.state === 'off'),
     tradesNothing,
     pays,
     acts: acts.filter((one) => one.state !== 'off'),

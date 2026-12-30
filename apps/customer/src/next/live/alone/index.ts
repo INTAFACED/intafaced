@@ -78,6 +78,8 @@ const RESULT_MS = RUNS_MS;
 const MONEY_MS = 60_000;
 /** Between a signature and the next one the exchange has to answer. */
 const AGAIN_MS = [600, 1_500, 3_000] as const;
+/** So long our service gets to settle what an idea sent before it was stopped. */
+const SETTLES_MS = [600, 1_500, 3_000, 5_000] as const;
 /** Four signatures, and a lost answer after each of them. */
 const MOST_ROUNDS = 16;
 /** In a thin market one order can close a part only. So often the wallet is asked in one press. */
@@ -206,7 +208,34 @@ export function createAlone(deps: AloneDeps): AlonePart {
     if (owner === null) return no('Open your wallet first.', begun);
     if (venue === null) return no('The exchange couldn’t be asked right now. Try again in a moment.', begun);
     const changed = (): boolean => userId.read() !== user || address.read() !== owner;
-    keep(ask);
+    // Another tab may have begun one for this test since this form was opened. Its number stays the only one, or its money would have no way on.
+    deps.asks.look();
+    const other = asks().find((one) => one.test === ask.test && one.id !== ask.id);
+    if (!other) keep(ask);
+    if (!begun) {
+      // One that finished in another tab, or was begun on another device, is asked for now. The list on this page can be older than that.
+      const stands = await api().call(STRATEGY_RUNS_LIST, {});
+      if (changed()) return no(OTHER);
+      if (!stands.ok)
+        return no(isSaid(stands) ? wordsOf(stands) : 'Nobody can say right now whether this idea trades already, so nothing was started.');
+      if (other) {
+        const state = stands.data.runs.find((one) => one.runId === other.id)?.state ?? 'waiting';
+        if (state === 'waiting')
+          return no(
+            'You began this in another tab already, so nothing more was started. It stands here now with the amounts from there. Go on with that one.',
+            true,
+          );
+        // Another device finished that one, and this browser never heard of it.
+        keep(ask);
+      }
+      const first = stands.data.runs.find(
+        (one) => one.testId === ask.test && one.state !== 'over' && one.runId !== ask.id && !ask.beside?.includes(one.runId),
+      );
+      if (first)
+        return no(
+          `This idea ${first.state === 'running' ? 'trades by itself already' : 'was begun already and waits for your wallet'}: you started it in another tab or on another device. Nothing more was started.`,
+        );
+    }
     const call = (with_: Signature | null) =>
       api().call(STRATEGY_RUNS_START, {
         runId: ask.id,
@@ -310,10 +339,20 @@ export function createAlone(deps: AloneDeps): AlonePart {
   }
   /** One press at a time: a second one on the same form is the first one. */
   const going = new Map<string, Promise<AloneStarted>>();
+  /** All tabs of a browser share this, so a test is being started in one of them at a time, however quick somebody is. */
+  const inOneTab = async (ask: AloneAsk, work: () => Promise<AloneStarted>): Promise<AloneStarted> => {
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+    if (!locks) return work();
+    return locks.request(`alone-start:${userId.read() ?? ''}:${ask.test}`, { ifAvailable: true }, (held) =>
+      held
+        ? work()
+        : no('It is being started in another tab right now, so nothing was started here. Go on there, or close that tab first.', true),
+    );
+  };
   const start = (ask: AloneAsk, tell: (now: AloneStep) => void): Promise<AloneStarted> => {
     const now =
       going.get(ask.id) ??
-      begin(ask, tell)
+      inOneTab(ask, () => begin(ask, tell))
         .then((end) => {
           // Nothing of it stands anywhere, so it is no longer something to go on with.
           if ((end.is === 'no' || end.is === 'asks') && !end.begun) drop(ask.id);
@@ -353,17 +392,21 @@ export function createAlone(deps: AloneDeps): AlonePart {
   async function settle<T>(
     id: string,
     call: (run: Listed, with_: Signature | null) => Promise<ApiResult<T>>,
-    { next, no: said }: { next: (run: Listed, data: T) => Next; no?: (answer: Failure, isSigned: boolean) => string | null },
+    {
+      next,
+      no: said,
+    }: { next: (run: Listed, data: T) => Next | Promise<Next>; no?: (answer: Failure, isSigned: boolean) => string | null },
   ): Promise<AloneAnswer> {
     const [user, owner, venue] = [userId.read(), address.read(), deps.venue()];
     if (user === null || owner === null) return { ok: false, words: 'Open your wallet first.' };
     if (venue === null) return { ok: false, words: 'The exchange couldn’t be asked right now. Try again in a moment.' };
-    const run = listRead(user)
-      .read()
-      .data?.runs.find((one) => one.runId === id);
-    if (!run) return { ok: false, words: 'It isn’t there any more.' };
     const changed = (): boolean => userId.read() !== user || address.read() !== owner,
       done = signedBy(user);
+    // What the wallet signs is held against this, so it is asked for now: a press right before it may have ended the idea.
+    const list = await api().call(STRATEGY_RUNS_LIST, {});
+    if (changed()) return { ok: false, words: OTHER };
+    const run = (list.ok ? list.data : listRead(user).read().data)?.runs.find((one) => one.runId === id);
+    if (!run) return { ok: false, words: list.ok ? 'It isn’t there any more.' : wordsOf(list) };
     let signature: Signature | null = null,
       misses = 0;
     try {
@@ -384,7 +427,8 @@ export function createAlone(deps: AloneDeps): AlonePart {
           await wait(ms);
           continue;
         }
-        const then = next(run, answer.data);
+        const then = await next(run, answer.data);
+        if (changed()) return { ok: false, words: OTHER };
         if (then === null) return { ok: true };
         if ('end' in then) return then.end;
         const { sign, allowed, so } = then,
@@ -408,16 +452,44 @@ export function createAlone(deps: AloneDeps): AlonePart {
       refresh(id);
     }
   }
-  async function bringBack(id: string): ReturnType<AlonePart['bringBack']> {
+  async function bringBack(id: string, closes = false): ReturnType<AlonePart['bringBack']> {
     let moved: Dec | null = null;
     const closed = new Set<string>();
+    /** What it holds there, as our list says it: what the wallet signs is held against that. Right after a stop the list can lack it for a moment. */
+    const heldBy = async (run: Listed, symbol: string) => {
+      const of = (one: Listed | undefined) => one?.open?.find((held) => held.symbol === symbol);
+      let held = of(run);
+      for (const ms of AGAIN_MS) {
+        if (held) break;
+        await wait(ms);
+        const list = await api().call(STRATEGY_RUNS_LIST, {});
+        if (list.ok) held = of(list.data.runs.find((one) => one.runId === id));
+      }
+      return held;
+    };
+    const user = userId.read();
+    /** Right after a stop our service still settles what the idea had sent, and says so for a few seconds. */
+    const isSettling = (answer: ApiResult<unknown>): boolean => !answer.ok && closes && answer.code === 'quant.signal_account_in_use';
     const done = await settle(
       id,
-      (run, with_) => api().call(STRATEGY_RUNS_BRING_BACK, { runId: id, signed: with_, closes: run.needsThem === true }),
+      async (run, with_) => {
+        const ask = () => api().call(STRATEGY_RUNS_BRING_BACK, { runId: id, signed: with_, closes: closes || run.needsThem === true });
+        let answer = await ask();
+        for (const ms of SETTLES_MS) {
+          if (!isSettling(answer)) break;
+          await wait(ms);
+          // Whoever is there now gets nothing of the one before. The loop around this says so.
+          if (userId.read() !== user) break;
+          answer = await ask();
+        }
+        return answer;
+      },
       {
-        next: (run, { amount, sign, closing }) => {
+        no: (answer) =>
+          isSettling(answer) ? 'What it sent last is still being settled, so nothing was signed. Press again in a moment.' : null,
+        next: async (run, { amount, sign, closing }) => {
           if (sign && closing) {
-            const held = run.open?.find((one) => one.symbol === closing.symbol);
+            const held = await heldBy(run, closing.symbol);
             closed.add(sign.actionKey);
             if (!held || closed.size > MOST_CLOSES)
               return { end: { ok: false, words: 'Something of its trade is still open. Press again.' } };

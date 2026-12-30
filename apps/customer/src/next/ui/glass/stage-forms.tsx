@@ -1335,7 +1335,12 @@ function Behind({
       />
       {f.picks.length ? (
         <>
-          <Picks label="How far away its liquidation then is" near on={f.text} of={f.picks} set={f.set} />
+          <Picks
+            label="How far away its liquidation then is"
+            on={f.picked ?? ''}
+            of={f.picks.map(([word]) => [word, word] as const)}
+            set={f.pick}
+          />
           <p className="big-under">
             <span>How far away its liquidation then is</span>
           </p>

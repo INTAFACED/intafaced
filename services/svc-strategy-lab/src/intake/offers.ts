@@ -203,10 +203,20 @@ class Search {
       this.wrote = others;
     }
     // The coin they wrote is the one they mean, whatever stands beside the words.
+    // "BTC falls and ETH is up, so I buy PEPE": the one that is bought, and not the first one named.
+    const traded = this.words.flatMap((w, i) => {
+      const before = this.words[i - 1]?.text ?? '';
+      const coin = isActing(before) || /^(?:buying|longing|shorting)$/.test(before) ? asked.names.find(w.text) : null;
+      return coin === null ? [] : [coin];
+    })[0];
+    if (traded !== undefined && this.wrote.coin !== undefined) {
+      const { coin: _, ...others } = this.wrote;
+      this.wrote = 'coin' in traded ? { ...others, coin: traded.coin } : others;
+    }
     this.settings = { ...this.wrote, ...asked.form, ...(this.wrote.coin === undefined ? {} : { coin: this.wrote.coin }) };
     this.kept = new Set([...mine.said, ...theirs.said]);
     const text = textOf(this.words);
-    this.namesStop = /\b(stop|loss|sl)\b/.test(
+    this.namesStop = /\b(stop|loss|sl|cut)\b/.test(
       text.replace(/\b(?:no|without (?:a|any)?) ?stop\b|\b(?:move|trail) (?:the |my )?stop\b/g, ''),
     );
     this.side = /\b(short|shorting)\b/.test(text) && !/\b(?:buy(?! back)|long|short (?:ema|sma|ma|term))\b/.test(text) ? 'short' : 'long';

@@ -123,6 +123,49 @@ export function cameUnseen(
   return covers.every(({ from, coins }) => from === 0 && (!coins || coins.includes(asset))) && times(left, dec(price) ?? ZERO) > ONE;
 }
 
+/**
+ * What went out of the wallet and that no list saw come: it lay there at the latest then, so it counts as come in at that moment, and its price made
+ * nobody anything before. Only where the lists hold everything that ever moved there.
+ */
+export function cameBefore(moved: readonly Moved[], covers: readonly Covers[]): readonly Moved[] {
+  if (covers.length === 0 || covers.some(({ from }) => from !== 0)) return moved;
+  const lies = new Map<string, Scaled>();
+  const came: Moved[] = [];
+  const steps = moved.flatMap(({ id, at, legs }) => {
+    const of = new Map<string, Scaled>();
+    for (const { where, asset, amount } of legs)
+      if (where === 'wallet' && !isDollar(asset) && covers.every(({ coins }) => !coins || coins.includes(asset)))
+        of.set(asset, add(of.get(asset) ?? ZERO, amount));
+    return [...of].map(([asset, many]) => ({ id, at, asset, many }));
+  });
+  // what came in the same second came first, or a swap of it would seem to have had it before
+  for (const { id, at, asset, many } of steps.sort((a, b) => a.at - b.at || compare(b.many, a.many))) {
+    const now = add(lies.get(asset) ?? ZERO, many);
+    lies.set(asset, now < ZERO ? ZERO : now);
+    if (now >= ZERO) continue;
+    came.push({
+      id: `before:${id}:${asset}`,
+      at,
+      kind: 'in',
+      what: 'transfer',
+      state: 'done',
+      words: '',
+      more: null,
+      market: null,
+      asset,
+      amount: str(-now),
+      where: 'wallet',
+      to: null,
+      other: null,
+      legs: [{ where: 'wallet', asset, amount: -now }],
+      fee: null,
+      closed: ZERO,
+      funding: ZERO,
+    });
+  }
+  return came.length === 0 ? moved : [...moved, ...came];
+}
+
 type Counts = Pick<Holding, 'where'> & { readonly asset: string; readonly amount: Scaled; readonly value: Scaled };
 /** What a coin counts as in the past of the total. What no move explains stands as the dollars it is worth now, for nobody knows that its price made them anything. */
 export function countsAs(one: Of, worth: Scaled, unlisted: () => ReturnType<typeof unexplained>, covers: readonly Covers[]): Counts[] {
