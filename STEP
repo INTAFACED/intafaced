@@ -1,17 +1,17 @@
 await page.unrouteAll({ behavior: 'ignoreErrors' });
-print(await t.back());
-globalThis.cut = false;
-await page.route(/strategyRuns\.start/, async (r) => {
-  const key = (r.request().postData() ?? '').match(/"actionKey":"([^"]+)"/)?.[1] ?? 'none';
-  if (/fund/.test(key)) globalThis.cut = true;
-  print('START signed=' + key.replace(/[0-9a-f]{8}-[0-9a-f-]+/g, '<id>') + (globalThis.cut ? ' CUT' : ''));
-  return globalThis.cut ? r.abort('internetdisconnected') : r.continue();
-});
+print(await t.out(8500));
 await t.go('/lab');
 const go = page.getByRole('button', { name: 'Go on where you stopped' }), f = page.locator('form.alone-start');
 if (!(await kit.vis(go)) && !(await kit.vis(f))) await page.locator('.lab-mine .lab-ideas button').first().click();
 if (!(await kit.vis(f))) await go.click();
+page.on('response', async (r) => { if (/strategyRuns\.start/.test(r.url())) print('ANSWER ' + r.status() + ' ' + ((await r.text().catch(() => '')).match(/quant\.\w+|"step":"\w+"/) ?? ['-'])[0]); });
 await f.getByRole('button', { name: 'Go on', exact: true }).click();
-const t0 = Date.now(); let last = '';
-while (Date.now() - t0 < 60000) { const now = (await kit.vis(f)) ? await kit.squash(f.locator('footer')) : 'NO FORM ' + (await kit.squash(page.locator('.lab-hero'))).slice(0, 200); if (now !== last) print(Math.round((Date.now() - t0) / 1000) + 's ' + (last = now)); if (/No answer came/.test(now) && globalThis.cut) break; await kit.wait(400); }
-await t.snap('cut2');
+const t0 = Date.now(); let last = '', shot = false;
+while (Date.now() - t0 < 75000) {
+  const now = (await kit.vis(f)) ? await kit.squash(f.locator('footer')) : 'NO FORM ' + (await kit.squash(page.locator('.lab-hero'))).slice(0, 200);
+  if (now !== last) print(Math.round((Date.now() - t0) / 1000) + 's ' + (last = now));
+  if (!shot && (await f.getByRole('alert').count())) { shot = true; await t.snap('said'); }
+  await kit.wait(200);
+}
+print('AFTER 75s alert: ' + (await kit.squash(f.getByRole('alert'))));
+await t.snap('later');
