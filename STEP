@@ -1,8 +1,8 @@
-t = await home('laptop'); page = t.page;
-await t.go('/money'); await page.waitForTimeout(4000);
-const head = async () => (await page.locator('body').innerText());
-print('BEFORE', (await head()).slice(0, 900));
-print(await t.out(3500));
-await page.waitForTimeout(8000);
+await page.waitForTimeout(15000);
 await t.go('/money'); await page.waitForTimeout(5000);
-print('AFTER OUT', (await head()).slice(60, 1100));
+await t.snap('money-before-send-in');
+print((await page.locator('body').innerText()).slice(60, 700));
+await page.getByRole('button', { name: /Protected money Your two keys/ }).first().click();
+await page.waitForTimeout(5000);
+await t.snap('protected-page');
+print('PAGE', (await page.locator('body').innerText()).slice(0, 1200));
