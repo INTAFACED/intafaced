@@ -1,1 +1,0 @@
-const G=globalThis,p=G.phone.p; print('LAP '+(await G.sheet(page)).slice(0,900)); print('--- FRIENDS'); await p.getByRole('button',{name:/^Friends/}).click(); await kit.wait(1000); print((await G.sheet(p)).slice(0,1200)); await G.shot(p,'8-friends');
