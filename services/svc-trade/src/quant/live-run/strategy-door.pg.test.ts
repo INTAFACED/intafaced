@@ -864,6 +864,34 @@ describe('the door to strategies that trade by themselves', () => {
     expect((await caller.get({ runId: first.runId })).madeInAll).toBe(made!.total);
   });
 
+  // Catches: money of a start they took back that nobody shows any more, because another start was turned away on the same account.
+  it('still shows the money of a start that was taken back after another one was turned away there', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const first = asked(w);
+    let answer = await caller.start(first);
+    while (answer.sign!.step !== 'let_it_trade') answer = await caller.start({ ...first, signed: await signed(w, answer.sign!) });
+    const { account } = answer.run!;
+    await caller.stop({ runId: first.runId, positions: 'close' });
+    const mine = { state: 'over', worth: '1000', made: { worth: '1000' } };
+    expect(await caller.get({ runId: first.runId })).toMatchObject(mine);
+    // They move a dollar there by hand, and while nobody knows whether it arrived, the account isn't given away.
+    w.wire.submit = async () => ({ definite: false, reason: 'timeout' });
+    const asset = subAccountTransferAssetOf({}, 'USDC');
+    const move = {
+      subAccount: account,
+      direction: 'into_sub_account' as const,
+      asset,
+      amount: a('1'),
+      moveKey: `own:move:${randomUUID()}`,
+    };
+    await expect(w.press({ kind: 'sub_account_transfer', ...move })).rejects.toThrow('timeout');
+    w.wait(1_000);
+    await expect(w.begin(w.asked(account))).rejects.toMatchObject({ code: 'quant.signal_account_in_use' });
+    expect(await caller.get({ runId: first.runId })).toMatchObject(mine);
+    expect((await caller.list({})).runs).toMatchObject([mine]);
+  });
+
   // Catches: money that seems to be gone, because what it made today can't be counted.
   it('says what the account is worth also while its day can not be counted', async () => {
     const w = world({ at: '2026-12-30T23:55:00.000Z' });

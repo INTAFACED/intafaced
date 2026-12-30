@@ -563,15 +563,20 @@ export class StrategyDoor {
   async list(principal: Principal): Promise<{ runs: RunOut[] }> {
     const { signals } = this.deps;
     if (!signals) return { runs: [] };
-    const all = await this.deps.runs.listForUser(principal.userId);
+    const all = await this.standing(principal);
     return { runs: (await Promise.all(all.map((r) => this.view(signals, r, all)))).filter((one) => one !== null) };
   }
 
   async get(principal: Principal, runId: string): Promise<RunOut> {
     const { signals } = this.deps;
-    const all = await this.deps.runs.listForUser(principal.userId);
+    const all = await this.standing(principal);
     const r = all.find((one) => one.runId === runId.toLowerCase());
     return (signals && r && (await this.view(signals, r, all))) || refuse('quant.run_not_found', 'you have no such run', 404);
+  }
+
+  private async standing({ userId }: Principal): Promise<readonly LiveRunRecord[]> {
+    const [all, stand] = await Promise.all([this.deps.runs.listForUser(userId), this.deps.signals?.store.standing(userId)]);
+    return all.filter((one) => stand?.has(one.runId));
   }
 
   private async view(signals: SignalRuns, r: LiveRunRecord, all: readonly LiveRunRecord[]): Promise<RunOut | null> {
