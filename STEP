@@ -1,14 +1,5 @@
-t=await home('laptop'); page=t.page;
-await t.go('/home');
-await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click(); await page.waitForTimeout(5000);
-print(await t.close('BTC'));
-await page.waitForTimeout(3000);
-await t.go('/home');
-await page.keyboard.press('Control+k'); await page.waitForTimeout(800);
-await page.keyboard.type('sell all my bitcoin'); await page.waitForTimeout(1500);
-await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
-const b=page.getByText(/^Hold to sell/).first(); if(await b.count()){ const box=await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up(); await page.waitForTimeout(6000);} else print((await page.locator('body').innerText()).slice(-900));
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await t.go('/activity'); await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).slice(0,2000));
+await page.goBack().catch(()=>{}); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Activity'}).or(page.getByRole('link',{name:'Activity'})).first().click(); await page.waitForTimeout(6000);
+print(page.url());
+print((await page.locator('body').innerText()).slice(0,2500));
 await t.snap('activity');
