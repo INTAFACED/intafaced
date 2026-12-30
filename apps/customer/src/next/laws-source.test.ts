@@ -735,7 +735,7 @@ live/from-wallet/index.ts
   =d → stop
   =fits → decimals ×3 | give
   =free → sub#1:needed
-  =fromView → value ×2
+  =fromView → value
   =fuelShort → fuel.amount ×2 | takes ×2 | takes.amount
   =give → give ×2
   =have → have
@@ -749,32 +749,45 @@ live/from-wallet/index.ts
   =open → min#0:REPEAT_OPEN
   =out → done
   =own → value
+  =plans → elsewhere
   =q → sell ×2 | buy ×2
+  =raise → raise.to | decimals
   =signature → order.typed | desk.chainId ×2 | typedData ×2 | value.chainId | value
+  =token → gives
   =units → give | sell.decimals | sell
-  =v → value ×2 | view.value
+  =v → value ×3 | view.value
   =valueOf → value
   =within → min#0:REPEAT_BPS
   =works → add#0:id
+  alike() equal#0 → trigger
+  alike() equal#1 → give | price
+  alike() filter#0 → from ×2
+  alike() same#1 → sell | buy
   go() no#1 → stop
   go() → add#0:id
   sendStep() set#1 → max#0:block
   stillRight() → result
 live/from-wallet/items.ts
   .at → from
-  .least → atLeast
   .next → from
   .price → trigger
+  =asideOf → free
+  =ends → decimals
   =got → add#0:n
-  =least → atLeast
-  It was called back, but somebody who had it already could st .price → amount ×4
+  Its time is over. In a few minutes it is certain that it did .price → amount ×4
 live/from-wallet/later.ts
   =runs → here
 live/from-wallet/notes.ts
   # orders → elsewhere
+  .account → sub#1:free
+  From # to → from
+  It works again. From # to → from
+  to # the price it goes by was → to
+  to # → to
 live/from-wallet/steps.ts
   .most → decimals
   =agrees → plain#0:asked | plain#0:ours
+  =lowering → onlyIf.result ×2
 live/index.ts
   .became → data.value
   .best → best
@@ -7274,6 +7287,7 @@ ui/first/welcome.tsx
   onClick=<button → open
 ui/from-wallet/acts.ts
   .no → stop
+  .raise → to
   =before → open
   =here → here
   =ready → stop
@@ -7286,12 +7300,12 @@ ui/from-wallet/form.ts
   .together → mul·floor | mul#0:give
   =amount → have
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark | mul#1:div·half-up
-  =give → round·floor | round#0:mul·floor | mul#0:have | mul#1:part
-  =has → have
   =have → have
-  =here → here
+  =here → here ×2
   =key → give
   =mark → mark
+  =typed → round·floor | round#0:mul·floor | mul#0:have | mul#1:part
+  useWalletHas() useKnown#0 → fromWallet.here
 ui/from-wallet/glass.tsx
   .price → price
   =Orders → got
@@ -7306,16 +7320,17 @@ ui/from-wallet/glass.tsx
   of=<Before → before
   of=How many times → now.most
   on=How far from now → price
-  on=How much → give
   under=You pay each time You pay You sell → gets
   value=Sells if it falls to At or below At or above → price
   …Check it Order it again anyway Look at your wallet Hold to b → waits
+  …Look at your wallet Hold to go on Hold to try it again → says
 ui/from-wallet/phone.tsx
   .amount → give
   =Times → each
   =first → before
   =own → have
   =spare → needed ×2 | most
+  From your wallet → says
   You get about, if it falls there You get about → gets
   You get at least → least
   answer=<GoBar → gets
@@ -7336,8 +7351,10 @@ ui/from-wallet/words.ts
   # each → least
   # of → times.done ×2
   #, already taken off → fee
+  , # of → times.done
   . Each may take # from your wallet, and no → gives
-  .amount → round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | mul·floor | mul#0:times.gives | mul#1:times.done | round·2·floor | ask.give | ask | least | most ×2 | needed | got
+  .amount → round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | round·2·floor | ask.give | ask | least | most ×2 | needed ×2 | mul·floor | mul#0:times.gives | mul#1:times.done | got
+  .asset → least
   =all → have
   =coins → gives
   =does → gives ×2
@@ -7347,13 +7364,17 @@ ui/from-wallet/words.ts
   =nothing → got
   =plan → ask ×2
   =priceWords → plain#0:round·8·half-up | round#0:x ×2 | round·2·half-up
+  =raises → raise.to | gives
   =share → plain#0:mul·half-up | mul#0:x
   =sum → amount ×2 | many·8
+  =walletSays → amount
+  =went → gives
   =zeros → amount ×2
   All of them together It was for It took It may take → gives
   All of them together → gives
   At worst, for one # → ask
   At worst, for one ## → price
+  It took → went
   Market price then, at most # worse → within
   The network takes → takes
   You allow # trades, one → ask
@@ -7365,7 +7386,7 @@ ui/from-wallet/words.ts
   agreesTo() → ask
   at # → price ×2
   costs # or less, all of it is so → price
-  he price falls so fast that nobody pays # any more, nothing is sol → least
+  he price falls so fast that nobody pays # any more, or while the n → least
   if it falls to # → price ×2
   leave your wallet, and only if at least # comes back for it → least
   our wallet once the price has fallen to #. → ask.price | ask
@@ -10900,11 +10921,11 @@ live/door/from-mail.ts → 1 | 0
 live/door/index.ts → 3 | 5
 live/door/mail-links.ts → 4 | 1
 live/door/words.ts → 0 | 16
-live/from-wallet/index.ts → 49 | 16
+live/from-wallet/index.ts → 51 | 18
 live/from-wallet/items.ts → 4 | 1
 live/from-wallet/later.ts → 0 | 2
 live/from-wallet/notes.ts → 0 | 2
-live/from-wallet/steps.ts → 0 | 1
+live/from-wallet/steps.ts → 0 | 3
 live/from-wallet/words.ts → 0 | 12
 live/index.ts → 18 | 19
 live/lab-later.ts → 0 | 1
@@ -11198,11 +11219,11 @@ ui/first/risk.tsx → 3 | 8
 ui/first/scenario.tsx → 6 | 3
 ui/first/trade-risks.tsx → 21 | 11
 ui/first/welcome.tsx → 1 | 12
-ui/from-wallet/acts.ts → 0 | 4
+ui/from-wallet/acts.ts → 0 | 5
 ui/from-wallet/form.ts → 0 | 1
-ui/from-wallet/glass.tsx → 1 | 6
-ui/from-wallet/phone.tsx → 1 | 8
-ui/from-wallet/words.ts → 4 | 1
+ui/from-wallet/glass.tsx → 0 | 6
+ui/from-wallet/phone.tsx → 0 | 8
+ui/from-wallet/words.ts → 7 | 7
 ui/glass/activity-best.tsx → 0 | 5
 ui/glass/activity-clock.ts → 1 | 0
 ui/glass/activity-days.tsx → 9 | 3

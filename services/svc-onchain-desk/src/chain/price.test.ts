@@ -33,8 +33,11 @@ describe('a Chainlink price', () => {
   const [token] = TOKENS;
   it.each<[string, bigint, bigint, number, bigint | null]>([
     ['is taken when it is fresh', 100n, NOW - 10n, 8, 100n],
-    ['may be a block newer than the one we work with', 100n, NOW + 24n, 8, 100n],
-    ['from the future is none', 100n, NOW + 3_600n, 8, null],
+    ['of that very second is taken', 100n, NOW, 8, 100n],
+    ['from the next second is none, as for the contract', 100n, NOW + 1n, 8, null],
+    ['as large as the contract takes', 2n ** 64n - 1n, NOW - 10n, 8, 2n ** 64n - 1n],
+    ['larger than that is none', 2n ** 64n, NOW - 10n, 8, null],
+    ['as old as it may be is taken', 100n, NOW - BigInt(token!.maxPriceAge), 8, 100n],
     ['from the end of time is none', 100n, 2n ** 256n - 1n, 8, null],
     ['of a feed that counts in other units by now is none', 100n, NOW - 10n, 18, null],
     ['of zero is none', 0n, NOW - 10n, 8, null],

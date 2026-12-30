@@ -36,6 +36,7 @@ import {
   meansOf,
   nameOf,
   orderFacts,
+  raises,
   short,
   stateOf,
   sum,
@@ -334,7 +335,8 @@ export function PhoneWalletOrder({ id, at }: { id: string; at: number }): JSX.El
     open = useOpens();
   if (!x) return <p className="words">{x === null ? 'This isn’t here any more.' : 'Reading it.'}</p>;
   const [state, tone] = stateOf(x),
-    means = meansOf(x);
+    means = meansOf(x),
+    more = raises(x);
   return (
     <div className="sure fw-item">
       <div className="s-head">
@@ -361,12 +363,15 @@ export function PhoneWalletOrder({ id, at }: { id: string; at: number }): JSX.El
           {a.bad}
         </p>
       ) : null}
-      {x.stuck?.is === 'permission' ? (
-        <div className="fw-acts nodrag">
-          <button type="button" className="press" disabled={!!a.busy} onClick={() => a.allow('needed')}>
-            {a.busy === 'needed' ? 'Look at your wallet' : 'Allow it again'}
-          </button>
-        </div>
+      {more ? (
+        <>
+          <p className="note">{more.says}</p>
+          <div className="fw-acts nodrag">
+            <button type="button" className="press" disabled={!!a.busy} onClick={() => a.raise(x)}>
+              {a.busy === 'raise' ? 'Look at your wallet' : more.press}
+            </button>
+          </div>
+        </>
       ) : null}
       {x.may.includes('go on') ? (
         <div className="hold-box nodrag">

@@ -255,7 +255,7 @@ export const failsWords = (x: WalletOrder): string =>
       : `Your ${x.coin} order can’t trade now`;
 export function meansOf(x: WalletOrder): string | null {
   const stuck = stuckSays(x);
-  if (stuck) return stuck;
+  if (stuck) return x.words ? `${x.words} ${stuck}` : stuck;
   if (x.words) return x.words;
   const gives = short(x.gives);
   switch (x.state) {
@@ -316,9 +316,20 @@ export const allows = (p: Permit): readonly [string, string] => [
       ? ''
       : cmp(p.needed, '0') === 0
         ? '. Nothing needs it now'
-        : `. Orders need ${short({ asset: p.asset, amount: p.needed })} of it`
+        : cmp(p.needed, p.most) > 0
+          ? `. Orders need ${short({ asset: p.asset, amount: p.needed })}, so not all of them can trade`
+          : `. Orders need ${short({ asset: p.asset, amount: p.needed })} of it`
   }`,
 ];
+/** The press that lets more be taken again, and what they read beside it: the whole figure, also of what else waits. */
+export const raises = (x: WalletOrder): { press: string; says: string } | null => {
+  if (!x.raise) return null;
+  const [now, to] = [x.raise.now, x.raise.to].map((amount) => short({ ...x.gives, amount }));
+  return {
+    press: `Allow ${to}`,
+    says: `Your wallet then allows ${to} to be taken instead of ${now}. That is all the ${coins(x)} your ${x.times || x.do === 'stop' ? 'repeated orders and stops' : 'waiting orders'} still need, and no more. It costs a network fee.`,
+  };
+};
 /** After a press that ends something, until the list has it. */
 export const WENT = 'It went out. The network is counting it, and this page says so in a moment. No second press needed.';
 /** Under the ways to take permissions away. */

@@ -3,7 +3,7 @@ import { sleep } from '@intafaced/contracts/sleep';
 import { NETWORK, type OrderView } from '@intafaced/onchain-desk-contract';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import { usdc, World } from '../support/world.js';
-import { LOOK_MS, startAnvil, USDC, WETH } from '../support/local-chain.js';
+import { localAccount, LOOK_MS, startAnvil, USDC, WETH } from '../support/local-chain.js';
 
 /** The network behaves badly, the settings are wrong, or somebody asks too much. */
 let w: World;
@@ -227,6 +227,7 @@ describe('wrong settings', () => {
   it.each([
     [{ ONCHAIN_DESK_FEE_BPS: '' }, 'onchain_desk.fee_unset'],
     [{ ONCHAIN_DESK_FEE_RECIPIENT: '' }, 'onchain_desk.fee_unset'],
+    [{ ONCHAIN_DESK_FEE_RECIPIENT: localAccount(7).address }, 'onchain_desk.fee_unknown'],
     [{ ONCHAIN_DESK_MAX_OFF_MARKET_BPS: '' }, 'onchain_desk.price_limit_unset'],
     [{ ONCHAIN_DESK_ORDER_BOOK_URL: 'https://api.cow.fi/mainnet' }, 'onchain_desk.order_book_refused'],
     [{ ONCHAIN_DESK_ORDER_BOOK_URL: 'https://api.cow.fi.example/sepolia' }, 'onchain_desk.order_book_refused'],

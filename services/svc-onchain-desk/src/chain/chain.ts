@@ -13,6 +13,7 @@ import {
   isHex,
   keccak256,
   maxUint256,
+  maxUint64,
   toEventSelector,
   type Abi,
   type Address,
@@ -147,8 +148,12 @@ const headerOf = (block: { number: bigint; hash: Hex; timestamp: bigint; parentH
 };
 const FEED_DECIMALS = 8;
 const MOST_ACCOUNTS = 10_000;
-/** Seconds between two readings of ours that belong together. */
-const AHEAD = 120n;
+/**
+ * Whether our contracts go by this price at `now`, the time of a block: the rule of `_priceNow` in StopOrder.sol and RepeatOrder.sol, word for word. Whoever
+ * says that a price is good uses this one, or a stop would be called fit while the contract sells nothing.
+ */
+export const counts = ({ answer, at }: Price, now: bigint, maxAge: number): boolean =>
+  at <= now && now - at <= BigInt(maxAge) && answer > 0n && answer <= maxUint64;
 
 function readEvent(data: Hex, [first, ...more]: readonly Hex[]): What | null {
   if (first === undefined) return null;
@@ -498,8 +503,8 @@ export class Chain {
   }
 
   /**
-   * The newest Chainlink price with 8 decimals and when it was made, or null when it is too old at `now`, makes no sense, or the feed
-   * counts in other units than it did. A price may be a little newer than the block we work with, but not from the future.
+   * The newest Chainlink price with 8 decimals and when it was made, or null when our contracts wouldn't go by it at `now` (`counts`), or the feed counts in
+   * other units than it did.
    */
   priced(token: Token, now: bigint, block?: Hex): Promise<Price | null> {
     return this.reading(async () => {
@@ -514,8 +519,7 @@ export class Chain {
       });
       if (read === null) return null;
       const [[, answer, , at], decimals] = read;
-      if (decimals !== FEED_DECIMALS || answer <= 0n || at <= 0n || at > now + AHEAD) return null;
-      return now - at <= BigInt(token.maxPriceAge) ? { answer, at } : null;
+      return decimals === FEED_DECIMALS && counts({ answer, at }, now, token.maxPriceAge) ? { answer, at } : null;
     }, block);
   }
   /**
