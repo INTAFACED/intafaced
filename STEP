@@ -1,4 +1,2 @@
-await page.getByText('Open orders', {exact:false}).first().click();
-await page.waitForTimeout(800);
-print((await page.locator('body').innerText()).split('Open orders').slice(1).join('|').slice(0,600));
-print(await t.snap('orders-tab'));
+const row = page.getByRole('row').filter({hasText:'42,000'}).first();
+print(await row.evaluate(e=>[...e.querySelectorAll('button,input,[role=button]')].map(b=>(b.getAttribute('aria-label')||b.innerText||b.tagName))));
