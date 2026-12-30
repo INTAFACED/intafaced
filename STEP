@@ -1,54 +1,5 @@
-// The exchange's own half-hour candles, read through the app, in the place where this machine keeps none.
-await page.setViewportSize({ width: 1710, height: 980 });
-await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`);
-await kit.settlePage(page);
-const ids = await page.evaluate(async () => {
-  const v = (await (await fetch('/api/v1/venue/tickers')).json()).value;
-  return Object.values(v).filter((x) => x.symbol.endsWith('-PERP')).sort((a, b) => Number(b.quoteVolume ?? 0) - Number(a.quoteVolume ?? 0)).slice(0, 45).map((x) => x.symbol);
-});
-await page.addInitScript((ids) => {
-  const real = window.fetch.bind(window); let lines = null, filling = null;
-  const fill = async (init) => {
-    const out = {};
-    for (let i = 0; i < ids.length; i += 9)
-      await Promise.all(ids.slice(i, i + 9).map(async (id) => {
-        const headers = new Headers(init.headers); headers.delete('if-none-match');
-        const r = await real(`/api/v1/venue/candles?symbol=${encodeURIComponent(id)}&interval=30m&limit=52`, { headers, credentials: 'include' }).catch(() => null);
-        window.__codes = [...(window.__codes ?? []), r?.status];
-        const v = r?.ok ? (await r.json()).value : null; if (!v?.length) return;
-        const k = (n) => v.map((c) => c[n]);
-        out[id] = { readAt: new Date().toISOString(), openAt: k('openAt'), open: k('openPrice'), high: k('highPrice'), low: k('lowPrice'), close: k('closePrice'), volume: k('baseVolume') };
-      }));
-    window.__lines = Object.keys(out).length; lines = out;
-  };
-  const patch = (body) => { const d = body?.result?.data; if (d && 'kept' in d && 'lines' in d) { d.kept = true; d.lines = lines; delete d.compact; d.asOf = new Date().toISOString(); } };
-  window.fetch = async (input, init) => {
-    const url = typeof input === 'string' ? input : (input.url ?? String(input));
-    if (!/facts\.dayLines/.test(url)) return real(input, init);
-    const req = new Request(input, init), headers = new Headers(req.headers); headers.delete('if-none-match');
-    const r = await real(new Request(req, { headers }));
-    const j = await r.clone().json().catch(() => null); if (!j) return r;
-    if (!lines) await (filling ??= fill({ headers }));
-    if (j.answers) j.answers.forEach((a) => a.body && patch(a.body)); else patch(j);
-    return new Response(JSON.stringify(j), { status: 200, headers: r.headers });
-  };
-}, ids);
-await page.reload(); await kit.settlePage(page);
-await page.getByRole('button', { name: 'Desks', exact: true }).click();
-await page.locator('.floating:popover-open').getByRole('button', { name: /^Pro\b/ }).first().click();
-await page.locator('.box .head').getByText('Scanner', { exact: true }).first().click();
-const s = page.locator('.scanner').first(), pop = page.locator('.scanPop:popover-open');
-await s.locator('tbody tr').first().waitFor({ timeout: 15000 });
-await kit.wait(3500);
-print('markets with candles', JSON.stringify(await page.evaluate(() => [window.__lines, window.__codes?.slice(0, 5)])));
-print((await kit.squash(s.locator('.scroll'))).slice(0, 500));
-await s.locator('.scanFace').click();
-await pop.getByRole('button', { name: 'Breakouts', exact: true }).click();
-await pop.getByLabel('Name of this scan').fill('Morning Breakouts');
-await kit.wait(300);
-print(await kit.squash(pop.locator('.asks')), await kit.squash(pop.locator('.scanSum')));
-await t.snap('real-pop');
-await pop.getByRole('button', { name: 'Save', exact: true }).click();
-print((await kit.squash(s.locator('.scroll'))).slice(0, 600));
+const s = page.locator('.scanner').first();
+print(JSON.stringify(await page.evaluate(() => [window.__lines, window.__codes?.slice(0, 5)])));
 print(await kit.squash(s.locator('.whyLine')));
+print((await kit.squash(s.locator('.scroll'))).slice(0, 900));
 await t.snap('real');
