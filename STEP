@@ -1,6 +1,5 @@
 const A = await open('laptop'); const pg = A.page;
-await pg.getByRole('button', { name: new RegExp('@' + bName) }).first().click(); await pg.waitForTimeout(2500);
-await pg.getByLabel('They get').fill('5'); await pg.getByPlaceholder('Say what it is for').fill('lunch'); await pg.waitForTimeout(3000); await A.snap('pay-filled');
-const say = () => pg.evaluate(() => (document.querySelector('.m-form')?.closest('[role=dialog]') || document.querySelector('[role=dialog]') || document.body).innerText.replace(/\s+/g, ' ').slice(0, 700));
-print(await say());
-print(await pg.evaluate(() => [...document.querySelectorAll('[role=dialog] button')].map(b => b.innerText.replace(/\s+/g,' ') + (b.disabled || b.getAttribute('aria-disabled') === 'true' ? ' (off)' : '')).filter(Boolean)));
+const posts = []; globalThis.posts = posts; if (!globalThis.heard) { globalThis.heard = []; pg.on('request', r => { if (r.method() !== 'GET' && /people-pay/.test(r.url())) heard.push(r.method() + ' ' + new URL(r.url()).pathname.replace(/[0-9a-f-]{36}/, ':id')); }); }
+await pg.getByRole('button', { name: /^Review/ }).click(); await pg.waitForTimeout(4000); await A.snap('pay-review');
+print(await pg.locator('.m-form.review').first().innerText().then(s => s.replace(/\s+/g, ' ')));
+print(await pg.locator('.m-form.review button').allInnerTexts().then(a => a.map(s => s.replace(/\s+/g, ' '))));
