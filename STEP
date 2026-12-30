@@ -1,5 +1,10 @@
 const main = () => page.getByRole('main').last();
-await page.getByRole('textbox').last().fill('buy when everyone on the internet is scared, stop at 4%');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(8000);
-print((await main().innerText()).replace(/\n+/g,' | ').slice(0,2500));
-await t.snap('lab-offer');
+const ask = async (url, text) => {
+  await page.goto(new URL(url, page.url()).href); await page.waitForTimeout(5000);
+  await page.getByRole('textbox', {name: /idea/i}).first().fill(text).catch(async()=>page.getByRole('textbox').last().fill(text));
+  await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(8000);
+  const s=(await main().innerText()).replace(/\n+/g,' | '); print(url, text, '=>', s.slice(0,200), ' ... ', (s.match(/What it is \|[^|]*/)||[''])[0].slice(0,500), '| ON:', (s.match(/On [A-Za-z]+, unless[^|]*/)||[''])[0]);
+};
+await ask('/lab?symbol=ETH-PERP', 'buy when everyone on the internet is scared, stop at 4%');
+await t.snap('lab-offer-eth');
+await ask('/lab?symbol=ETH-PERP', 'buy ETH when everyone on the internet is scared, stop at 4%');
