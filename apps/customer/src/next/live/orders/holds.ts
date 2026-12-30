@@ -210,6 +210,9 @@ function endOf(
   const { order } = found;
   // What was to follow it never goes out by itself. That is said whatever is known of the order: also when only our service can say it arrived.
   const unsent = [...lacks, ...after].map((one) => ` ${one}`).join('');
+  // A cancel that never arrived looks just like this once its order has filled, so it is told by what is known: that nothing waits any more.
+  if (!order && found.gone)
+    return `What you cancelled in ${coin} no longer waits at the exchange. It was cancelled, or it filled first.${unsent}`;
   if (!order) return `What was sent in ${coin} did reach the exchange.${unsent}`;
   // One that may wait doesn't end because the price moved: it was cancelled, such as by the press itself when the exchange turned its stop down.
   if (didNothing(order) && !(order.status === 'canceled' && order.timeInForce !== 'IOC'))

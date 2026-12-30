@@ -4,7 +4,7 @@ import './no-owner-stacks.testkit.ts';
 import { sleep } from '@intafaced/contracts/sleep';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, describe, beforeEach, expect, test, vi } from 'vitest';
 import type { Draft, Hold, Known, Live, Market, Order, OrderRecord, Outcome, Plug, Position, Refused, Reviewed, Told } from '../../plug';
 import { still } from '../../base/known';
 import { cell } from '../../live/cell';
@@ -470,9 +470,9 @@ test('an order on its way says that it was sent, and warns only when the answer 
 
 // Catches: the same news once more over the desk and on Home, after its own window has said it.
 test('what became of an order counts as read once its own window has said it', async () => {
-  const told = { market: 'BTC-PERP', at: Date.now() + 3_000, reached: false, words: 'TEST never reached the exchange' };
+  const told = { market: 'BTC-PERP', at: Date.now() + 3_000, review: 'review 1', reached: false, words: 'TEST never reached the exchange' };
   const became = cell<readonly Told[]>({ is: 'known', value: [], at: 0 });
-  await show(close, { ...plug, became, send: async () => ({ result: 'unanswered', words: 'TEST no answer yet' }) });
+  await show(close, { ...plug, became, send: async (it) => ({ result: 'unanswered', words: 'TEST no answer yet', presses: [it.id] }) });
   await pass(1_000);
   await press();
   await pass(2_000);
@@ -480,6 +480,237 @@ test('what became of an order counts as read once its own window has said it', a
   await act(async () => became.set({ is: 'known', value: [told], at: 1 }));
   expect(said()).toContain(told.words);
   expect(leftFor(plug).isHeard(told)).toBe(true);
+});
+
+describe('a press without an answer hears only its own', () => {
+  const cancelling = { do: 'cancel', orders: ['a'] } as Draft;
+  const waits = 'TEST no answer yet';
+  const order = (id: string, market: string) => partial<Order>({ id, market });
+  /** Pressed, and no answer came. `presses`: the names that the engine gave. */
+  async function lost(draft: Draft, presses: readonly string[] | undefined, atOnce?: string) {
+    const became = cell<readonly Told[]>({ is: 'known', value: [], at: 0 });
+    const orders = cell<readonly Order[]>({ is: 'known', value: [order('a', 'SOL-PERP'), order('b', 'BTC-PERP')], at: Date.now() });
+    const scope = cell<string | null>({ is: 'known', value: 'one', at: 0 });
+    const account = {
+      ...plug,
+      became,
+      orders,
+      noticeScope: scope,
+      send: async () => ({ result: 'unanswered', words: waits, ...(presses ? { presses } : {}), ...(atOnce ? { atOnce } : {}) }) as Outcome,
+    };
+    await show(draft, account);
+    await pass(1_000);
+    await press();
+    await pass(2_000);
+    expect(said()).toContain(waits);
+    const at = Date.now();
+    return {
+      at,
+      hears: (...value: Told[]) => act(async () => became.set({ is: 'known', value, at: Date.now() })),
+      reads: (...value: Order[]) => act(async () => orders.set({ is: 'known', value, at: Date.now() })),
+      stands: (value: string | null) => act(async () => scope.set({ is: 'known', value, at: Date.now() })),
+      loses: () => act(async () => scope.set({ is: 'loading' })),
+    };
+  }
+  const one = (market: string, at: number, review: string | undefined, words: string, reached = true): Told => ({
+    market,
+    at,
+    reached,
+    words,
+    ...(review === undefined ? {} : { review }),
+  });
+  const unknown = () => {
+    expect(said()).toContain('Unconfirmed');
+    expect(said()).toContain(waits);
+    expect(said()).not.toMatch(/Exchange answered|Declined|TEST other|no longer open/);
+  };
+
+  // Catches: "we are asking the exchange" for good on a cancel, long after the desk knew that it had arrived.
+  test('a cancel hears what became of it, though it names only its order', async () => {
+    const it = await lost(cancelling, ['p1']);
+    await it.hears(one('SOL-PERP', it.at + 100, 'p1', 'TEST your cancel in SOL did arrive'));
+    expect(said()).toContain('Exchange answered');
+    expect(said()).toContain('TEST your cancel in SOL did arrive');
+    expect(said()).not.toContain(waits);
+  });
+
+  // Catches: another cancel's answer, in the same market, read as this one's. The person then trusts a cancel that nobody confirmed.
+  test.each([
+    ['later', 5_000, 'p2'],
+    ['at the same moment', 0, 'p2'],
+    ['without a name', 0, undefined],
+    ['before it', -60_000, 'p0'],
+  ] as const)('an answer to another press in its market, %s, says nothing about it', async (_, after, review) => {
+    const it = await lost({ ...cancelling, market: 'SOL-PERP' } as Draft, ['p1']);
+    await it.hears(one('SOL-PERP', it.at + after, review, 'TEST other cancel arrived'));
+    unknown();
+    expect(leftFor({ ...plug, noticeScope: live('one') } as Plug).isHeard(one('SOL-PERP', it.at + after, review, ''))).toBe(false);
+    await it.hears(
+      one('SOL-PERP', it.at + after, review, 'TEST other cancel arrived'),
+      one('SOL-PERP', it.at + after, 'p1', 'TEST never came', false),
+    );
+    expect(said()).toContain('TEST never came');
+    expect(said()).not.toMatch(/TEST other|Exchange answered/);
+  });
+
+  test('a press that nobody named stays unknown, whatever is heard', async () => {
+    const it = await lost(cancelling, undefined);
+    await it.hears(one('SOL-PERP', it.at + 100, undefined, 'TEST other one'), one('SOL-PERP', it.at + 100, 'p1', 'TEST other two'));
+    unknown();
+    expect(said()).toContain('Check Positions and Open orders.');
+  });
+
+  test('two answers under one name that say the opposite are none', async () => {
+    const it = await lost(cancelling, ['p1']);
+    await it.hears(one('SOL-PERP', it.at, 'p1', 'TEST other yes'), one('SOL-PERP', it.at, 'p1', 'TEST other no', false));
+    unknown();
+  });
+
+  // Catches: one market of several answered, and all of it told as over.
+  test('a press in several markets is known only when each of them is', async () => {
+    const it = await lost({ do: 'cancel', orders: ['a', 'b'] } as Draft, ['p1.SOL-PERP', 'p1.BTC-PERP'], 'ETH: TEST refused');
+    const sol = one('SOL-PERP', it.at + 100, 'p1.SOL-PERP', 'TEST SOL arrived');
+    await it.hears(sol, one('BTC-PERP', it.at + 100, 'p2.BTC-PERP', 'TEST other BTC arrived'));
+    unknown();
+    await it.hears(sol, one('BTC-PERP', it.at + 200, 'p1.BTC-PERP', 'TEST BTC never came', false));
+    expect(said()).toContain('TEST SOL arrived');
+    expect(said()).toContain('TEST BTC never came');
+    expect(said(), 'what the third market was told at once').toContain('ETH: TEST refused');
+  });
+
+  // Catches: "cancelled" for an order that filled before the cancel came. Only that it no longer waits is known.
+  test('a cancel says of exactly its own orders whether they still wait, once they were read after the answer', async () => {
+    const it = await lost({ do: 'cancel', orders: ['a', 'c'] } as Draft, ['p1']);
+    await it.hears(one('SOL-PERP', it.at + 100, 'p1', 'TEST arrived'));
+    expect(said(), 'the orders are from before the answer').toContain('Check Open orders');
+    await pass(1_000);
+    await it.reads(order('a', 'SOL-PERP'), order('b', 'BTC-PERP'));
+    expect(said()).toContain('1 of these 2 orders are still open.');
+    await it.reads(order('z', 'SOL-PERP'), order('b', 'BTC-PERP'));
+    expect(said()).toContain('These orders are no longer open. Check Activity to see whether any of them filled.');
+  });
+  test('a cancel of everything names no order, so it never says that nothing waits', async () => {
+    const it = await lost({ do: 'cancel', orders: 'all' } as Draft, ['p1']);
+    await pass(1_000);
+    await it.hears(one('SOL-PERP', it.at, 'p1', 'TEST arrived'));
+    await it.reads();
+    expect(said()).toContain('Check Open orders to see what still waits.');
+    expect(said()).not.toContain('no longer open');
+  });
+
+  // Catches: another account's orders and answers in the window of what this one sent.
+  test('on another account, or while nobody knows which one stands there, it says neither yes nor no', async () => {
+    const it = await lost(cancelling, ['p1']);
+    const mine = one('SOL-PERP', it.at + 100, 'p1', 'TEST arrived');
+    await it.stands('two');
+    await it.hears(mine);
+    await it.reads();
+    expect(said()).toContain('Unconfirmed');
+    expect(said()).toContain('Switch back to that account to see what became of it.');
+    expect(said()).not.toMatch(/TEST arrived|no longer open/);
+    await it.loses();
+    expect(said()).not.toMatch(/TEST arrived|no longer open/);
+    await it.stands('one');
+    expect(said()).toContain('TEST arrived');
+  });
+
+  // Catches: "Review this first. Nothing was sent." of an order that did go out, from an engine that never sent it.
+  test('only the engine that sent it is asked for its answer again', async () => {
+    const send = async () => ({ result: 'unanswered', words: waits, presses: ['p1'] }) as Outcome;
+    await show(cancelling, { ...plug, send });
+    await pass(1_000);
+    await press();
+    await act(async () => holds([{ market: 'SOL-PERP', since: Date.now(), words: waits }]));
+    const strange = vi.fn(async () => ({ result: 'refused', code: 'next.not_reviewed', words: 'TEST nothing was sent' }) as Outcome);
+    await show(cancelling, { ...plug, send: strange });
+    await act(async () => holds([]));
+    await pass(500);
+    expect(strange).not.toHaveBeenCalled();
+    expect(said()).not.toContain('TEST nothing was sent');
+  });
+
+  test('a close of everything counts a market as answered only by its own press', async () => {
+    const became = cell<readonly Told[]>({ is: 'known', value: [], at: 0 });
+    kept = { is: 'known', value: [], at: Date.now() };
+    await show({ do: 'close all' } as Draft, {
+      ...plug,
+      became,
+      send: async () => ({
+        result: 'accepted',
+        filled: '10',
+        price: null,
+        orders: ['a'],
+        protected: true,
+        parts: [
+          { market: 'BTC-PERP', state: 'done', words: 'BTC long 1 closed' },
+          { market: 'ETH-PERP', state: 'unanswered', words: 'ETH: TEST no answer yet', press: 'p1.ETH-PERP' },
+        ],
+      }),
+    });
+    await pass(1_000);
+    await press();
+    const at = Date.now();
+    await act(async () => became.set({ is: 'known', value: [one('ETH-PERP', at, 'p2', 'TEST other ETH')], at }));
+    expect(said()).toContain('Unconfirmed');
+    expect(said()).not.toContain('TEST other ETH');
+    await act(async () => became.set({ is: 'known', value: [one('ETH-PERP', at, 'p1.ETH-PERP', 'TEST ETH arrived')], at }));
+    expect(said()).toContain('TEST ETH arrived');
+    expect(said(), 'the positions are from before the answer').toContain('Unconfirmed');
+    await pass(200);
+    await act(async () => {
+      kept = { is: 'known', value: [], at: Date.now() };
+      for (const tell of readers) tell();
+    });
+    expect(said()).not.toContain('Unconfirmed');
+  });
+});
+
+// Catches: "Auto-sell · Unconfirmed" for good when the stop sold the part that filled while the rest of the entry still waited.
+test('a partly filled entry whose stop went off says that the part closed and the rest still waits', async () => {
+  const orders = cell<readonly Order[]>({ is: 'loading' });
+  await show({ ...buy, kind: 'limit', price: '50000', stop: '49000' } as Draft, {
+    ...plug,
+    orders,
+    send: async () => ({ result: 'accepted', filled: '0.0004', price: '50000', orders: ['a', 's'], protected: false }),
+  });
+  await pass(1_000);
+  await press();
+  const rest = partial<Order>({ id: 'a', market: 'BTC-PERP', side: 'buy', kind: 'limit', price: '50000', size: '0.001', filled: '0.0004' });
+  const exit = partial<Order>({
+    id: 's',
+    market: 'BTC-PERP',
+    side: 'sell',
+    role: 'stop',
+    trigger: '49000',
+    size: '0.0006',
+    filled: '0',
+    waitsFor: 'a',
+  });
+  const account = (...value: Order[]) =>
+    act(async () => {
+      kept = { is: 'known', value: [], at: Date.now() };
+      for (const tell of readers) tell();
+      orders.set({ is: 'known', value, at: Date.now() });
+    });
+  await account(rest, exit);
+  expect(said(), 'the first read may be from before the fill').not.toContain('no longer open');
+  await pass(6_000);
+  expect(said(), 'one look may have left before the fill').toContain('Unconfirmed');
+  await account(rest, exit);
+  expect(said()).toContain('Partly filled');
+  expect(said()).toContain('What filled is no longer open. The rest still waits.');
+  expect(said()).toContain('Auto-sellAwaiting fill');
+  expect(said()).not.toContain('Unconfirmed');
+  // Without its stop behind it nothing is promised.
+  await account(rest);
+  expect(said()).toContain('Unconfirmed');
+  // The rest fills: its own position is there again, with its stop.
+  await act(async () => {
+    orders.set({ is: 'known', value: [], at: Date.now() });
+    read('known', { size: '0.0006', openedAt: Date.now(), guards: [{ ...armed, covers: '0.0006' }], guardsRead: 'known' });
+  });
+  expect(said()).toContain('Open position0.0006 BTC long');
+  expect(said()).not.toContain('no longer open');
 });
 
 // Catches: a stop moved further away without a word, because the page's own look at the old one was seconds old.

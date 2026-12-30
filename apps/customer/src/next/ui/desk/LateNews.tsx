@@ -21,7 +21,7 @@ export function LateNews({ quiet }: { quiet: boolean }) {
   return unheard(told, false)
     .slice(0, AT_ONCE)
     .map((one) => (
-      <div key={`${one.market}:${one.at}`} role="alert" className={'notice' + (one.reached ? ' good' : '')}>
+      <div key={`${one.market}:${one.at}:${one.review ?? ''}`} role="alert" className={'notice' + (one.reached ? ' good' : '')}>
         <span>{dollars(one.words)}</span>
         <Tool name="close" label="Dismiss notification" click={() => hear([one])} />
       </div>

@@ -6,12 +6,17 @@ import type { Danger, Known, Plug, Told } from '../../plug.ts';
 import { useOn } from './kept.ts';
 
 type Advice = Pick<Danger, 'kind' | 'market'>;
-type Answer = Pick<Told, 'market' | 'at'>;
+type Answer = Pick<Told, 'market' | 'at' | 'review'>;
 type Context = Pick<Plug, 'noticeScope'> & Partial<Pick<Plug, 'mode' | 'replayAt'>>;
 const DAYS = 3 * 86_400_000;
 const TOLD_FOR = 86_400_000;
 const nameOf = (d: Advice): string => `${d.kind}:${d.market ?? ''}`;
-const nameTold = (x: Answer): string => `told:${x.market}:${x.at}`;
+/** Two answers can come for one market at the same moment: whoever read the first has not read the second. */
+function nameTold(x: Answer): string {
+  // These preferences already belong to one person. Keep the quote reference without copying their address.
+  const press = x.review?.replace(/^convert:[^:]+:/, 'convert:');
+  return `told:${x.market}:${x.at}${press ? `:${press}` : ''}`;
+}
 /** Only advice can be left. A trade without a stop, or one close to its end, stays in sight. */
 export const mayLeave = (d: Pick<Danger, 'kind'>): boolean =>
   d.kind === 'weekend' || d.kind === 'funding' || d.kind === 'crash' || d.kind === 'closed market' || d.kind === 'away';
