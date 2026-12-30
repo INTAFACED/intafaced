@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { minify, minifySync, parse, parseSync } from 'vite';
+import { minify, minifySync, parseSync } from 'vite';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { readerIn } from '../../vite.config';
 
@@ -130,9 +130,11 @@ const listed = (dir: string) =>
     .map((one) => join(one.parentPath, one.name));
 const own = () => (ownFiles ??= new Set(listed(SRC)));
 const filesIn = (dir: string) =>
-  (dir.startsWith(SRC) ? [...own()].filter((one) => one.startsWith(dir)) : listed(dir)).map((one) => relative(dir, one));
+  dir.startsWith(SRC)
+    ? [...own()].filter((one) => one.startsWith(dir)).map((one) => one.slice(dir.length))
+    : listed(dir).map((one) => relative(dir, one));
 const isFile = (path: string) => (path.startsWith(SRC) ? own().has(path) : existsSync(path) && statSync(path).isFile());
-const fileOf = (path: string) => [path, `${path}.ts`, `${path}.tsx`, join(path, 'index.ts'), join(path, 'index.tsx')].find(isFile);
+const fileOf = (path: string) => ['', '.ts', '.tsx', `${sep}index.ts`, `${sep}index.tsx`].map((end) => path + end).find(isFile);
 
 type Reads = (file: string, includeTypes?: boolean) => Imports;
 /** The links that were read with the production files. A file whose links can't be read that way is read exactly. */
@@ -300,16 +302,16 @@ beforeAll(async () => {
     const text = printed(file, await minify(file, code, PRINT));
     const loads = linksIn(text);
     links.set(file, loads);
-    if (rel !== undefined) {
-      const due = all.due(text, rel);
-      if (due.length > 0) all.judge(rel, code, parsed(file, code, await parse(file, code)), due);
-    }
+    if (rel !== undefined) all.judge(rel, code, text);
     const behind = (loads?.runtime ?? []).filter((from) => from.startsWith('.')).map((from) => fileOf(join(dirname(file), from)));
     await Promise.all(behind.map((one) => (one && /\.[cm]?[jt]sx?$/.test(one) ? read(one, relOf(one)) : undefined)));
   };
   const next = join(SRC, 'next') + sep;
   const sources = new Set(sourcesOf(SRC));
-  const relOf = (file: string) => (file.startsWith(next) && sources.has(relative(next, file)) ? relative(next, file) : undefined);
+  const relOf = (file: string) => {
+    const rel = file.startsWith(next) ? file.slice(next.length) : '';
+    return sources.has(rel) ? rel : undefined;
+  };
   await Promise.all([...sources].map((one) => read(join(next, one), one)));
   await read(join(SRC, 'app/next-door.ts'));
   production = { findings: all.findings, links };
@@ -363,32 +365,51 @@ function scan(src: string, checks: ReadonlyMap<Rule, May>): Scan['findings'] {
   for (const one of sourcesOf(src)) {
     const file = join(src, 'next', one);
     const code = readFileSync(file, 'utf8');
-    const due = all.due(printed(file, minifySync(file, code, PRINT)), one);
-    if (due.length > 0) all.judge(one, code, parsed(file, code), due);
+    all.judge(one, code, printed(file, minifySync(file, code, PRINT)));
   }
   return all.findings;
 }
 
 function scanOf(checks: ReadonlyMap<Rule, May>) {
   const findings = new Map<Rule, string[]>([...checks.keys()].map((check) => [check, []]));
-  const relOf = (one: string) => one.replace(/\\/g, '/');
-  /** The rules that the file's text could break at all. */
-  const due = (code: string, one: string): Rule[] => {
-    const text = lookedAt(code);
-    return [...checks].filter(([, may]) => may(text, relOf(one))).map(([check]) => check);
-  };
-  const judge = (one: string, code: string, { program }: Parsed, broken: readonly Rule[]) => {
-    const source: ParsedFile = {
-      fileName: one,
-      rel: relOf(one),
-      program,
-      lineAt: (at) => code.slice(0, at).split('\n').length,
-      walk: fileWalk(program),
+  const judge = (one: string, code: string, text: string) => {
+    const rel = one.replace(/\\/g, '/');
+    const may = (part: string, some: readonly Rule[]) => {
+      const looked = lookedAt(part);
+      return some.filter((check) => checks.get(check)!(looked, rel));
     };
-    for (const check of broken) check(source, findings.get(check)!);
+    const finds = (check: Rule, file: ParsedFile, into: string[] = []) => (check(file, into), into);
+    const due = may(text, [...checks.keys()]);
+    if (due.length === 0) return;
+    // Most of a file with a suspicious word is other statements. So each statement is judged alone first, and the whole file only where one
+    // of them breaks a rule. A rule about a file by its name is about the whole of it.
+    const broken = new Set(due.filter((check) => checks.get(check)!('', rel)));
+    for (const part of text.split(/\n(?=[A-Za-z_$])/)) {
+      const some = may(
+        part,
+        due.filter((check) => !broken.has(check)),
+      );
+      if (some.length === 0) continue;
+      const read = parseSync(one, part);
+      // Cut inside a text or a tag: it isn't a statement, so nothing is known.
+      const known = read.errors.length === 0;
+      const file = known ? fileOfTree(one, rel, part, read) : undefined;
+      for (const check of some) if (!file || finds(check, file).length > 0) broken.add(check);
+    }
+    if (broken.size === 0) return;
+    const whole = fileOfTree(one, rel, code, parsed(one, code));
+    for (const check of broken) finds(check, whole, findings.get(check)!);
   };
-  return { findings, due, judge };
+  return { findings, judge };
 }
+
+const fileOfTree = (fileName: string, rel: string, code: string, { program }: Parsed): ParsedFile => ({
+  fileName,
+  rel,
+  program,
+  lineAt: (at) => code.slice(0, at).split('\n').length,
+  walk: fileWalk(program),
+});
 
 /** Record preorder once per file. Each synchronous visitor sees the same parent stack as walkAst. */
 function fileWalk(program: unknown) {
