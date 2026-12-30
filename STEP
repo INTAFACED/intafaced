@@ -1,8 +1,10 @@
 t = await home('phone'); page = t.page;
-await page.getByText('What it allows',{exact:true}).first().click();
+await t.snap('phone-home');
+const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print(b.slice(0,900));
+await t.go('/money'); await page.getByText('What it allows',{exact:true}).locator('visible=true').first().click({timeout:20000});
 const btn = page.getByRole('button',{name:'Save the way home'}); await btn.waitFor({timeout:20000}); await btn.scrollIntoViewIfNeeded();
 await t.snap('wayhome-phone-before');
 const [dl] = await Promise.all([page.waitForEvent('download',{timeout:30000}), btn.click()]);
 const text=(await import('node:fs')).readFileSync(await dl.path(),'utf8');
-print(dl.suggestedFilename(), text.length, 'steps:', [...text.matchAll(/^(\d+)\. (.*)$/gm)].map(m=>m[1]+' '+m[2]), 'privatekey-like:', /private key|seed|bearer|eyJ|cookie|token=/i.test(text));
+print(dl.suggestedFilename(), text.length, 'steps:', [...text.matchAll(/^(\d+)\. (.*)$/gm)].map(m=>m[1]+' '+m[2]), 'secret-like:', /private key|seed phrase|bearer|eyJ|cookie|token=/i.test(text));
 await page.waitForTimeout(500); await t.snap('wayhome-phone-after');
