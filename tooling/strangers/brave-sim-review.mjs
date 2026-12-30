@@ -104,13 +104,19 @@ async function exchangeQuery(venueUrl, endpoint, owner = null) {
       ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
       signal: AbortSignal.timeout(20_000),
     });
-    if (!res.ok) throw new Error(`exchange ${urlPath} HTTP ${res.status}`);
+    if (!res.ok) {
+      report('exchange query failed', urlPath, res.status);
+      throw new Error('local exchange read failed');
+    }
     return res.json();
   };
   if (!owner) return ask(endpoint, {});
   const info = await ask('/venue');
   const venueId = info?.venue?.id;
-  const reply = await ask(endpoint, { account: { venueId, owner: String(owner).toLowerCase(), subAccount: null } });
+  const reply = await ask(endpoint, {
+    ...(endpoint === '/fills' ? { since: new Date(0).toISOString() } : {}),
+    account: { venueId, owner: String(owner).toLowerCase(), subAccount: null },
+  });
   return { venueId, value: reply?.value };
 }
 
