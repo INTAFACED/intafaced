@@ -1,7 +1,5 @@
-const room = globalThis.__room, st = globalThis.__st;
-await globalThis.__form();
-if (!(await page.getByRole('button',{name:/Choose somebody else/}).count())) { await page.getByPlaceholder('Their @handle').or(page.getByLabel('Their @handle')).first().fill(globalThis.__bh); await kit.wait(1200); await page.getByRole('button',{name:/^T? ?@trader_2d5afdc6ae4f/}).first().click(); await kit.wait(800); }
-await page.getByRole('textbox',{name:/^They get/}).fill('5'); await page.getByRole('button',{name:'Once',exact:true}).click(); await kit.wait(500);
-await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(6000); print('REVIEW LATER: ' + await room(page)); await t.snap('runs-later');
-print((await page.locator('button:visible').allInnerTexts()).filter(x=>/pay|again|hold|check/i.test(x)).join(' | ').replace(/\s+/g,' '));
-print(await page.locator('input[type=checkbox]:visible').count() + ' boxes');
+await page.getByRole('button',{name:'Hold to pay'}).count();
+const tp = await home('phone'); const p = tp.page; globalThis.__p = p; globalThis.__tp = tp; await kit.wait(3000);
+await p.getByRole('tab',{name:'Money'}).or(p.getByRole('link',{name:'Money'})).or(p.getByRole('button',{name:'Money',exact:true})).first().click(); await kit.wait(5000);
+print((await p.locator('body').innerText()).slice(0,900).replace(/\n+/g,' / '));
+print((await p.locator('button:visible').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,900)); await tp.snap('money');
