@@ -214,10 +214,9 @@ export function stoppable(rows: readonly PaymentRow[]): PaymentRow[] {
   if (left.length === 0) throw new Refusal('personal_pay.nothing_to_stop', 'There is nothing left to stop.');
   return left;
 }
-export const stopWords = (app: App, rows: readonly PaymentRow[]): ToSign[] => {
-  seenNow(app);
-  return stoppable(rows).map((p) => ({ id: p.id, typedData: app.network.stopData(termsOf(p)) }));
-};
+/** Also while we can't see the network: once it is signed we send none of these any more, and the rest follows when we see it again. */
+export const stopWords = (app: App, rows: readonly PaymentRow[]): ToSign[] =>
+  stoppable(rows).map((p) => ({ id: p.id, typedData: app.network.stopData(termsOf(p)) }));
 /** From the moment this is stored we send none of it. The token then makes sure that nobody else can either, and only the network says when. */
 export async function takeStops(tx: Db, rows: readonly PaymentRow[], good: ReadonlyMap<string, string>): Promise<void> {
   for (const { id } of rows)
