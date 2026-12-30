@@ -1,7 +1,3 @@
-const inp = page.locator('input:visible').first();
-await inp.fill('1000');
-await page.waitForTimeout(5000);
-let s = await page.locator('body').innerText();
-print(s.slice(s.indexOf('You pay')));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x && x.length<120).join(' | '));
-await t.snap('swap-review');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(1000);
+print(await page.locator('input:visible').evaluateAll(a=>a.map(i=>`${i.placeholder}|${i.getAttribute('aria-label')}|${i.id}|${i.value}`)));
