@@ -1,5 +1,5 @@
-const lim = page.getByText('Limit', {exact:true}).filter({visible:true});
-print(await lim.count());
-for (let i=0;i<await lim.count();i++) { await lim.nth(i).click(); await page.waitForTimeout(600); }
+print(await page.getByRole('tab', {name:'Limit'}).count());
+const tabs = page.getByRole('tab', {name:'Limit'});
+for (let i=0;i<await tabs.count();i++) { await tabs.nth(i).click(); await page.waitForTimeout(600); }
 await t.snap('lim');
 print(await page.evaluate(()=>[...document.querySelectorAll('input')].filter(i=>i.offsetParent).map((i,n)=>n+': '+(i.getAttribute('aria-label')||i.labels?.[0]?.textContent||i.placeholder||i.id)+' = '+i.value).join(' | ')));
