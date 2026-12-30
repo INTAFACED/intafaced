@@ -35,6 +35,26 @@ const receipt=async()=> (await d.count()?await kit.squash(d):'').slice(0,480);
 const ledger=async()=>{const st=await state();let q=0n,g=0n,fees=0n;for(const f of st.fills){const a=u(f.amount)*(f.side==='buy'?1n:-1n);q+=a;g-=a*u(f.price);fees+=u(f.venueFee)+u(f.builderFee)}
 print('totals',st.fills.length,s(q),s(g/D),s(fees),s(u('10000')+g/D-fees),st.free,st.summary.equity,st.funding.length,view(st),sent())};
 const checkout=(await import('node:child_process')).execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();print('app checkout',checkout);if(checkout!==kit.readStatus().sha)throw Error('checkout mismatch');
-const a=await state();print('pre',view(a),await receipt());if(a.positions.length===1&&a.orders.length===1&&a.orders[0].reduceOnly&&a.orders[0].remaining==='400'){
-try {await page.context().setOffline(true); await kit.wait(2500);await set(146);await kit.wait(17500);print('offline',await page.evaluate(()=>navigator.onLine),view(await state()),await receipt());}finally{await page.context().setOffline(false)}
-await kit.wait(6200);print('restored',await page.evaluate(()=>navigator.onLine),await receipt());await ledger();}
+const mark=150,size='400',price='150.01',stop='146.5',moves=[146];
+const base=await state();if(base.positions.length||base.orders.length)throw Error('not flat');
+await F.windowsAway(page);
+await kit.price('SOL',mark);
+await F.fillTicket(page,{market:'SOL-PERP',side:'long',size,price,stop});
+await F.ticketLeverage(page,10);await kit.wait(950);
+const act=F.theTrade(page);const r=await F.review(act);print('review',r.sends,r.words.slice(0,90));if(!r.sends||!r.words.includes(size+' SOL')||!r.words.includes(stop)||!r.words.includes(price))return;
+const gate=page.waitForRequest(r=>r.method()==='POST'&&new URL(r.url()).pathname.endsWith('/venue/submit'),{timeout:16000}).then(()=>t.holdBack('positions')).catch(()=>null);
+let hit=false,seen='',prior='',start;
+try{
+await yes.click();start=Date.now();
+for(let i=0;i<150;i++){
+ const st=await kit.venueBook(user),ms=Date.now()-start;const line=JSON.stringify(view(st));
+ if(!hit&&st.positions.length){hit=true;for(const v of moves)await set(v);print('moves',moves,ms,Date.now()-start)}
+ if(prior!==line){print(ms,line);prior=line;}
+ if(i%3===0){const note=await receipt();if(note!==seen&&note.startsWith('Receipt')){print('UI',Date.now()-start,note);seen=note}}
+ if(ms>6600)break;
+ await kit.wait(i<30?10:85)
+}
+print('held',(await gate)?.times(),await receipt());
+} finally {await (await gate)?.letGo().catch(()=>print('no blocked reads'))}
+await kit.wait(2500);print('released',await receipt());
+const end=await state();print('fills',end.fills.slice(base.fills.length).map(f=>[f.filledAt,f.side,f.amount,f.price,f.venueFee,f.builderFee]));await ledger();
