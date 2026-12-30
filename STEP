@@ -1,7 +1,6 @@
-const p = global.ph.page;
-const box = p.getByRole('combobox',{name:'Search or say what to do'}).filter({visible:true}).first();
-await box.fill('stop everything'); await p.waitForTimeout(1500);
-const opts = await p.getByRole('option').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.replace(/\n/g,' ').slice(0,80)));
-print(opts.join(' | '));
-const o = p.getByRole('option',{name:/Stop what trades by itself/}).filter({visible:true}).first();
-if (await o.count()) { await o.tap(); await p.waitForTimeout(6000); print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,450)); await global.ph.snap('stop-phone'); }
+await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/^Buy BTC on the 1 minute chart/}).filter({visible:true}).first().click(); await page.waitForTimeout(4000);
+let y=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(y.slice(150,600)); print(y.slice(y.indexOf('Every trade'), y.indexOf('Every trade')+300));
+await t.snap('run1-over');
+await page.getByRole('button',{name:/^Bring its \$[\d.,]+ back/}).click(); await page.waitForTimeout(8000);
+y=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(y.slice(150,600));
