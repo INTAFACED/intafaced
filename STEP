@@ -1,4 +1,4 @@
-await t.snap('has');
-await b(/I have its passkey here/).click(tm); 
-for (let i = 0; i < 5; i++) { await S(2500); const s = await say(420); if (s !== globalThis.was) print(s); globalThis.was = s; }
-print(count()); await t.snap('has2'); print(await kit.pressable(page));
+await b('Look at it again').click(tm); await S(3000);
+globalThis.done = async (n, re) => { const t0 = Date.now(); globalThis.was = ''; for (let i = 0; i < n; i++) { await S(1200); const s = (await say(420)).replace(/^.*Traded in 24h/, ''); if (s !== globalThis.was) print(Date.now() - t0, s.slice(0, 330)); globalThis.was = s; if (re.test(s)) break; } };
+await holdIt(); await done(22, /You have|Bought|It is done|It traded/);
+print(count()); await t.snap('bought');
