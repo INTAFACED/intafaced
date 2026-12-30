@@ -226,21 +226,20 @@ export function signalWorld(
     const isMine = (run: RunKey) => run.userId === userId && (!only || run.runId === only().runId);
     live.listActive = async () => (await listActive()).filter(isMine);
     store.unfinished = async () => (await unfinished()).filter(isMine);
-    const signals =
-      over.signals === false
-        ? null
-        : new SignalRuns({
-            door,
-            runs: live,
-            store,
-            personLimits,
-            asset: 'USDC',
-            worstPriceBps: values.bounds.worstPriceBps,
-            closeSlippageBps: 1e3,
-            largestOrder: a('5000'),
-            asks,
-            now,
-          });
+    const isOn = over.signals !== false;
+    const signals = new SignalRuns({
+      door,
+      runs: live,
+      store,
+      personLimits,
+      asset: 'USDC',
+      worstPriceBps: values.bounds.worstPriceBps,
+      closeSlippageBps: 1e3,
+      largestOrder: isOn ? a('5000') : null,
+      asks,
+      isOn,
+      now,
+    });
     const runs = new LiveRuns({
       door,
       store: live,

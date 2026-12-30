@@ -133,7 +133,7 @@ export interface LiveRunsDeps {
   readonly freeze: AccountFreezeRead | null;
   readonly liveTier: ((userId: string) => Promise<Principal['tier']>) | null;
   readonly halts?: StrategyHaltRead | null;
-  /** Runs that trade on signals. Null: `TRADE_STRATEGY_RUNS` is off, and none starts or trades. */
+  /** Runs that trade on signals. Null: nothing here can hold one. */
   readonly signals?: SignalRuns | null;
   readonly now: () => Date;
 }
@@ -565,7 +565,7 @@ export class LiveRuns {
   }
 
   private signalStart(req: Record<string, unknown>): SignalStart {
-    if (!this.deps.signals)
+    if (!this.deps.signals?.isOn)
       fail('quant.signal_runs_off', 'strategies that trade by themselves are switched off here; nothing was stored', 409);
     const read = signalStartOf(req.signal);
     if ('problem' in read) fail('quant.live_request_invalid', read.problem, 400, { field: read.field });
@@ -1393,7 +1393,7 @@ export class LiveRuns {
 
   private readonly signalRuns = new Map<string, boolean>();
 
-  /** What a run is never changes, so it is read once. Off: `TRADE_STRATEGY_RUNS` was taken away while some still ran, and they open nothing. */
+  /** What a run is never changes, so it is read once. */
   private async isSignals(r: LiveRunRecord): Promise<boolean> {
     const { signals } = this.deps;
     if (!signals) return r.plan.length === 0;
