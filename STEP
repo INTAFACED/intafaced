@@ -5,7 +5,22 @@ const rows = async (label) => {
 };
 const desk = async (name) => { const top = page.getByRole('button',{name,exact:true}).first(); await page.keyboard.press('Escape'); await page.waitForTimeout(400); if (await top.isVisible()) await top.click(); else { await page.getByRole('button',{name:'Desks'}).click(); await page.waitForTimeout(800); await page.locator('.deskList .deskRow button').filter({ has: page.locator('b', { hasText: new RegExp('^'+name+'$') }) }).first().click(); } await page.waitForTimeout(3000); };
 const errs = []; page.on('pageerror',e=>errs.push(e.message.slice(0,200)));
-await page.getByRole('button',{name:/^ETH[\s\S]*%/}).first().click(); await page.waitForTimeout(3000);
-print('headings', await page.evaluate(()=>[...document.querySelectorAll('[aria-label$="change market or group"], [aria-label*="chart,"]')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label').slice(0,40))));
-await rows('1440 after ETH'); await t.snap('05-eth');
-for (const [w,h] of [[1280,800],[1100,800],[1024,720],[900,800]]) { await page.setViewportSize({width:w,height:h}); await page.waitForTimeout(2500); await rows(w+'x'+h); await t.snap('06-'+w); }
+await page.setViewportSize({width:1440,height:900}); await page.waitForTimeout(1500);
+await desk('Scan');
+let found=null;
+for (const w of [1360,1280,1200,1140,1100,1060,1024]) { await page.setViewportSize({width:w,height:800}); await page.waitForTimeout(1500);
+  const r = await page.evaluate(()=>{const row=[...document.querySelectorAll('.boxTabs')].find(r=>r.offsetParent&&r.querySelector('[data-tab]')?.innerText.startsWith('Positions'));if(!row)return null;return [...row.querySelectorAll('[data-tab]')].filter(t=>t.hidden).map(t=>t.innerText.replace(/\s+/g,' '))});
+  await rows('scan '+w);
+  if (r && r.length>=2) { found={w,r}; break; } }
+print('positions row overflow at', found);
+const row = page.locator('.boxTabs:visible').filter({has:page.locator('[data-tab]',{hasText:'Positions'})}).first();
+const seenFocus = () => page.evaluate(()=>{const a=document.activeElement;const r=a.getBoundingClientRect();return {text:a.innerText?.replace(/\s+/g,' '),hidden:a.hidden,visible:r.width>0&&r.height>0,selected:a.getAttribute('aria-selected')}});
+await row.locator('[data-tab]').filter({hasText:'Positions'}).focus();
+await t.snap('07-before-arrow');
+for (let i=0;i<5;i++){ await page.keyboard.press('ArrowRight'); await page.waitForTimeout(700); print('ArrowRight', await seenFocus()); await rows('after arrow'); if(i===0) await t.snap('08-arrow'); }
+for (let i=0;i<2;i++){ await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(700); print('ArrowLeft', await seenFocus()); }
+const more = page.locator('.boxTabs:visible [data-rest]:visible').first();
+print('more says', await more.innerText());
+await more.click(); await page.waitForTimeout(800);
+print('menu', await page.locator('.floating:visible').last().innerText());
+await t.snap('09-menu');
