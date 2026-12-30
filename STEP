@@ -1,0 +1,37 @@
+const wanted='a48ddcbb296a3de1017e4a821106f01d64964ab7';
+if(kit.HOST!=='app.local-test.invalid'||kit.readStatus().sha!==wanted)throw Error('isolated tester only');
+await page.setViewportSize({width:5120,height:1440});
+await page.goto(kit.PUBLIC+'/trade/futures?from=film&layout=pro&place=positions',{waitUntil:'domcontentloaded'});
+print(await page.evaluate(async()=>{
+const readings={};let allAt;let fullAt;
+for(let i=0;i<130;i++){
+const panels=[...document.querySelectorAll('.box[data-box]')];const shown=panels.flatMap(x=>[...x.querySelectorAll('.chart.panel[data-market]')]);
+if(panels.length===30&&!fullAt)fullAt=Math.round(performance.now());
+let count=0;
+for(const e of shown){const ohlc=e.querySelector('.ohlc');if(ohlc&&ohlc.querySelectorAll('b').length>=4&&[...ohlc.querySelectorAll('b')].every(x=>/[0-9]/.test(x.innerText))){count++;readings[e.dataset.market]??=Math.round(performance.now())}}
+if(fullAt&&count===12&&count===shown.length){allAt=Math.round(performance.now());break}
+await new Promise(r=>setTimeout(r,150))}
+return {panels:document.querySelectorAll('.box[data-box]').length,readings,fullAt,allAt,pending:[...document.querySelectorAll('.chart.panel')].filter(e=>e.querySelectorAll('.ohlc b').length<4).map(e=>[e.dataset.market,e.querySelector('.pending')?.innerText,e.querySelector('.ohlc')?.innerText?.slice(0,40)])}}));
+if(kit.HOST!=='app.local-test.invalid'||kit.readStatus().sha!==wanted)throw Error('expected isolated test');
+await page.setViewportSize({width:5120,height:1440});
+await page.goto(kit.PUBLIC+'/trade/futures?from=film&layout=pro&place=positions');await t.settle();await kit.wait(3000);
+const s = page.locator('.scanner').first(), pop = page.locator('.scanPop:popover-open');
+const q = (x) => kit.squash(x), why = () => q(s.locator('.whyLine'));
+const pick = async (n) => { await s.locator('.scanFace').click(); await pop.getByRole('button', { name: n, exact: true }).click(); };
+const ticket = () => page.getByRole('form', { name: /^Order for/ }).getAttribute('aria-label');
+page.setDefaultTimeout(7000);
+await page.getByRole('form', { name: /^Order for/ }).getByRole('textbox').first().fill('25');
+const box = s.locator('xpath=ancestor::*[contains(concat(" ",@class," ")," box ")][1]');
+await box.locator('[data-menu]').first().click();
+await page.locator('.boxMenu:popover-open').getByRole('button', { name: /^Group 2/ }).click();
+await page.keyboard.press('Escape');
+await s.locator('.scanFace').click();
+await pop.getByLabel('24h: any, at least or at most').selectOption('least');
+await pop.getByLabel('24h, percent',{exact:true}).fill('-5');await pop.getByLabel('Name of this scan').fill('Daily resilience');await page.keyboard.press('Enter');await kit.wait(800);
+const draft=()=>page.getByRole('form',{name:/^Order for/}).getByRole('textbox').first().inputValue();
+const first=await ticket();
+print('saved',await s.locator('.scanFace').getAttribute('aria-label'),await s.locator('tbody tr').count(),await why());
+const choice=s.locator('tbody tr td:first-child button').filter({hasNotText:/BTC/}).first();print('pick',await choice.innerText());await choice.click();await kit.wait(750);print(first,await ticket(),await draft(),await q(s.locator('.head')),await why());
+if(await ticket()!==first||await draft()!=='25')throw Error('ticket changed');
+await page.reload();await t.settle();await s.locator('.whyLine').waitFor();print('reload',await s.locator('.scanFace').getAttribute('aria-label'),await why());
+await s.locator('.scanFace').click();await pop.getByLabel('Your scans').getByText('Daily resilience',{exact:true}).waitFor(); print('retained',await pop.getByLabel('24h, percent',{exact:true}).inputValue());
