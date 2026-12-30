@@ -1,11 +1,8 @@
 t = await open('phone'); page = t.page;
-const f = page.getByRole('form',{name:'Let it trade by itself'});
-await f.getByRole('button',{name:'I know it lost money'}).click();
-const i = f.locator('input');
-await i.nth(0).fill('100'); await i.nth(1).fill('20'); await i.nth(2).fill('10'); await i.nth(3).fill('20');
-await page.waitForTimeout(1500);
-await f.getByRole('button',{name:'Let it trade'}).click();
-await page.waitForTimeout(25000);
-print((await page.locator('body').innerText()).slice(-2200));
-print((await page.getByRole('button').allInnerTexts()).filter(n=>/stop|back|go on|trade/i.test(n)));
-await t.snap('phone-running');
+const keep = page.getByRole('button',{name:'Stop it, keep the trade'});
+await keep.waitFor({timeout:240000}).catch(()=>print('no trade held yet'));
+print((await page.getByRole('button').allInnerTexts()).filter(n=>/stop|back|close/i.test(n)));
+if (await keep.count()) { await keep.click(); await page.waitForTimeout(15000); }
+print((await page.locator('body').innerText()).slice(0,500));
+print((await page.getByRole('button').allInnerTexts()).filter(n=>/stop|back|close|bring/i.test(n)));
+await t.snap('phone-kept');
