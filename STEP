@@ -1,1 +1,5 @@
-await t.snap('fw-after'); let s=await form(); const i=s.search(/Buy ETH for \$6,000/); print(s.slice(i-100, i+1200));
+await page.getByRole('button',{name:'Ethereum',exact:true}).last().click(); await kit.wait(2000);
+await page.getByRole('tab',{name:'From my wallet'}).or(page.getByRole('radio',{name:'From my wallet'})).first().click().catch(()=>{}); await kit.wait(1000);
+await page.getByRole('radio',{name:'At a price'}).or(page.getByRole('tab',{name:'At a price'})).first().click().catch(()=>{}); await kit.wait(800);
+await page.getByRole('textbox',{name:/You pay/}).fill('6000'); await page.getByRole('textbox',{name:/At or below/}).fill('900'); await kit.wait(3000);
+let s=await form(); let i=s.lastIndexOf('From my wallet'); print(s.slice(i, i+1000)); await t.snap('fw-second');
