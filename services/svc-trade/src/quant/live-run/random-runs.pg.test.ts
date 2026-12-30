@@ -1917,6 +1917,7 @@ afterAll(async () => db?.drop(), 30_000);
 const ENDS_WITHIN_MS = 5 * MINUTE;
 async function within<T>(story: Story, work: Promise<T>): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
+  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- it only ends a story that hangs; one that ends never waits for it
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`it never ended. The last thing it told: ${story.log.at(-1)?.trim()}`)), ENDS_WITHIN_MS);
   });
