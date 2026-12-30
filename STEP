@@ -1,6 +1,8 @@
 page.setDefaultTimeout(8000);
-const d = await page.context().newPage(); await d.setViewportSize({width:390,height:844});
-await d.goto('https://desks.local-test.invalid', {timeout:20000}); await d.waitForTimeout(5000);
-print((await d.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200));
-print((await d.getByRole('link').allInnerTexts()).concat(await d.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,40)).slice(0,15));
-globalThis.desk = d;
+const d = globalThis.desk; await d.setViewportSize({width:1440,height:900}); await d.reload(); await d.waitForTimeout(4000);
+const a = (await d.locator('body').innerText()).replace(/\n+/g,' | '); print((a.match(/.{0,80}0\.0\d+%.{0,100}/g)||[]).join(' ## '));
+await d.close();
+t = await home('phone'); page = t.page; await t.go('/lab'); await t.draws(8);
+await page.getByRole('button',{name:/No final check.*Lost money|1 try/}).first().click().catch(e=>print('no idea button')); await t.draws(8);
+await t.snap('36-lab-phone');
+const b = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print((b.match(/.{0,100}INTAFACED.{0,60}/g)||[]).join(' ## ').slice(0,400));
