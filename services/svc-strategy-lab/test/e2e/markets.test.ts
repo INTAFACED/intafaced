@@ -134,7 +134,7 @@ describe('the same strategy on other markets', () => {
         const { testId } = (await mine.post(`/v1/ideas/${ideaId}/tests`, { strategyId, money: '1000', costs: COSTS })).body;
         const before = await stored(mine);
         expect((await mine.post(`/v1/tests/${testId}/markets`, { coin: 'ETH', costs: COSTS })).body).toMatchObject({
-          error: 'lab.busy',
+          error: 'lab.hour_full',
           detail: expect.stringContaining('1 drafts an hour'),
         });
         expect(await stored(mine)).toEqual(before);

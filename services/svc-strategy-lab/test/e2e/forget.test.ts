@@ -132,7 +132,7 @@ it('deleting while the test is being worked out leaves nothing of it, and gives 
       sql`SELECT (SELECT count(*)::int FROM tests) AS tests, (SELECT count(*)::int FROM test_trades) AS trades, (SELECT count(*)::int FROM candle_sets) AS sets`,
   );
   expect(left[0]).toEqual({ tests: 0, trades: 0, sets: 0 });
-  expect((await lab.post('/v1/ideas', { ...PERIOD, name: 'more' })).body.error).toBe('lab.busy');
+  expect((await lab.post('/v1/ideas', { ...PERIOD, name: 'more' })).body.error).toBe('lab.hour_full');
   expect(lab.proc?.output).not.toContain('a test broke');
   await lab.stop();
 });

@@ -104,9 +104,19 @@ describe('strange input is refused, never an accident', () => {
     await small.start();
     for (let i = 0; i < 3; i += 1)
       expect((await small.post('/v1/drafts', { from: 'words', text: WORDS.replace('3%', `${i + 2}%`) })).status).toBe(200);
-    expect((await small.post('/v1/drafts', { from: 'words', text: WORDS })).body.error).toBe('lab.busy');
+    // Not `lab.busy`: no test of theirs is running, so there is nothing to wait for but the hour.
+    const full = { error: 'lab.hour_full', waitSeconds: expect.any(Number) };
+    expect((await small.post('/v1/drafts', { from: 'words', text: WORDS })).body).toMatchObject(full);
     expect((await small.post('/v1/ideas', PERIOD)).status).toBe(200);
-    expect((await small.post('/v1/ideas', { ...PERIOD, name: 'two' })).body.error).toBe('lab.busy');
+    const second = () => small.post('/v1/ideas', { ...PERIOD, name: 'two' });
+    expect((await second()).body).toMatchObject(full);
+    // The wait it names is the one that ends it.
+    await small.sql((sql) => sql`UPDATE ideas SET created_at = now() - interval '50 minutes'`);
+    const { waitSeconds } = (await second()).body;
+    expect(waitSeconds).toBeGreaterThan(590);
+    expect(waitSeconds).toBeLessThanOrEqual(600);
+    await small.sql((sql) => sql`UPDATE ideas SET created_at = created_at - make_interval(secs => ${waitSeconds})`);
+    expect((await second()).status).toBe(200);
     // Another account is not held up by it.
     expect((await small.post('/v1/drafts', { from: 'words', text: WORDS }, 'ben')).status).toBe(200);
     await small.stop();

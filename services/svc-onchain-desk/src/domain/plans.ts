@@ -364,9 +364,10 @@ export async function stopPlan(
     approvals,
     lower: lowered,
   } = await endOf(app, { wallet, account, head }, { ended: [plan], plans, others: fromElsewhere, more });
-  // Nothing of it is left there once it was ended elsewhere. A transaction that does nothing would only cost its fee.
-  const inside = [...calls.flat(), ...approvals];
-  return { steps: [...(inside.length > 0 ? [accountStep('Stop the order for good', inside)] : []), ...lowered] };
+  // Nothing of it is left there once it was ended elsewhere. A transaction that does nothing would only cost its fee, and a permission is set right on
+  // its own.
+  const inside = calls.flat();
+  return { steps: inside.length === 0 ? [] : [accountStep('Stop the order for good', [...inside, ...approvals]), ...lowered] };
 }
 
 /**
@@ -385,10 +386,9 @@ export async function endOf(
         app.chain.planAgreed(account, plan.id, head.hash),
         plan.schedule === null ? null : app.chain.schedule(plan.schedule, head.hash),
       ]);
-      return [
-        ...(agreed ? [removeCall(plan.id)] : []),
-        ...(schedule?.wallet === wallet ? [revokeCall(plan.params, { epoch: schedule.epoch, wallet, account })] : []),
-      ];
+      if (!agreed && schedule?.wallet !== wallet) return [];
+      // Both by name, also when one of them is done already: the page sends nothing that leaves out a part of the order that was pressed.
+      return [removeCall(plan.id), ...(schedule === null ? [] : [revokeCall(plan.params, { epoch: schedule.epoch, wallet, account })])];
     }),
   );
   const stay = plans.filter((p) => !ended.includes(p));
@@ -576,8 +576,9 @@ async function notForGood(
 
 /**
  * Brings home what waits in the order account and no order needs. The contract checks in the same transaction that the account still holds just as
- * much as when this was drafted: if an order has fetched its money in the meantime, or traded, nothing moves. And each draft counts once
- * (`homeCall`): after another one brought money home, the same amount can be the money of an order.
+ * much as when this was drafted, and the wallet too: if an order has fetched its money in the meantime, or traded, nothing moves. The account alone
+ * wouldn't tell, once one order traded what waited and another fetched as much. And each draft counts once (`homeCall`): after another one brought
+ * money home, the same amount can be the money of an order.
  */
 export async function withdraw(
   app: App,
@@ -608,9 +609,15 @@ export async function withdraw(
   }
   const check = app.settings.repeat?.address;
   const again = await Promise.all(coming.map(({ token }) => notForGood(app, { account, plans: orders.plans, token })));
+  const inWallet = await Promise.all(coming.map(({ token }) => app.chain.balance(token.address, wallet, head.hash)));
   const { epoch } = await app.chain.schedule(homeId(wallet, account), head.hash);
   const moves = coming.flatMap(({ token, units, free }, i) => [
-    ...(check ? [balanceCheck(check, { token: token.address, account, units })] : []),
+    ...(check
+      ? [
+          balanceCheck(check, { token: token.address, account, units }),
+          balanceCheck(check, { token: token.address, account: wallet, units: must(inWallet[i], 'a balance') }),
+        ]
+      : []),
     ...must(again[i], 'the orders that end with it').map((plan) => removeCall(plan.id)),
     transferCall(token.address, { to: wallet, units: free }),
   ]);
@@ -619,7 +626,16 @@ export async function withdraw(
 }
 
 /** An amount that no real one can be, so that its place in the data can be found. */
-const MARK = BigInt(`0x${'a5'.repeat(32)}`);
+const MARK = 'a5'.repeat(32);
+/**
+ * The transfer home of one coin with a gap where its amount goes, for a person to fill in when we are gone. The wallet stands right in front of the
+ * amount and may end like the mark, so the last place where it fits is the right one: behind it there are only zeros.
+ */
+export function homeWithoutUs(token: Address, wallet: Address): { token: Address; to: Address; before: Hex; after: string } {
+  const data = throughAccount([transferCall(token, { to: wallet, units: BigInt(`0x${MARK}`) })]);
+  const at = data.lastIndexOf(MARK);
+  return { token, to: COW.accounts.address, before: hexOf(data.slice(0, at)), after: data.slice(at + MARK.length) };
+}
 const MOST_ENDED = 40;
 
 /** What the customer needs when this service is gone. Worked out now, because then nobody can. */
@@ -648,10 +664,7 @@ function withoutUs(wallet: Address, { plans, others }: AccountOrders, at: At): W
         data: approve(t.address, COW.poller.address, 0n).callData,
       })),
     ],
-    home: TOKENS.map((t) => {
-      const [before = '', after = ''] = throughAccount([transferCall(t.address, { to: wallet, units: MARK })]).split('a5'.repeat(32));
-      return { token: t.address, to: COW.accounts.address, before: hexOf(before), after };
-    }),
+    home: TOKENS.map((t) => homeWithoutUs(t.address, wallet)),
   };
 }
 

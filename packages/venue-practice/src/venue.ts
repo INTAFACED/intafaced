@@ -398,6 +398,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       practice: true,
       exitsWithEntry: true,
       countsExitsByEntry: true,
+      protectsEachFill: true,
       entersOnTrigger: true,
       figureStaleAfterMs: FIGURES_OLD_AFTER_MS,
       tradesSignedBy: 'session_key',
@@ -1765,13 +1766,25 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       case 'place_order':
         return this.accepted(seen(this.placeOrderDirect(tx, intent).order));
       case 'place_orders': {
-        // Each part is answered for itself. An entry that is refused leaves its stop and target nothing to belong to: the whole is refused.
+        // An entry that is refused leaves its stop and target nothing to belong to: the whole is refused.
         const group = entryWithExitsOf(intent.orders);
-        const entry = group ? [this.accepted(this.placeOrderDirect(tx, group.entry).order)] : [];
-        return this.accepted(null, [
-          ...entry,
-          ...(group?.exits ?? intent.orders).map((o) => this.leg(tx, () => this.placeOrderDirect(tx, o).order)),
-        ]);
+        const reducing = group && intent.protectEachFill ? this.closable(tx.state, group.entry) : ZERO;
+        const entry = group ? this.placeOrderDirect(tx, group.entry).order : null;
+        const resting = entry?.venueClientOrderId && intent.protectEachFill ? tx.state.orders.get(entry.venueClientOrderId) : null;
+        if (resting) {
+          resting.protectEachFill = true;
+          if (reducing !== ZERO) resting.closed = min(reducing, resting.order.filled);
+          // With no service orders behind these exits, take all of them or roll the entry back too.
+          const exits = intent.orders.slice(1).map((o) => this.placeOrderDirect(tx, o).order);
+          if (resting.order.filled !== ZERO) this.coverFill(tx, resting);
+          const legs = exits.map((exit) => {
+            const latest = exit.venueClientOrderId ? this.known(tx, exit.venueClientOrderId) : null;
+            return this.accepted(latest?.order ?? exit);
+          });
+          return this.accepted(null, [this.accepted(resting.order), ...legs]);
+        }
+        const legs = (group?.exits ?? intent.orders).map((o) => this.leg(tx, () => this.placeOrderDirect(tx, o).order));
+        return this.accepted(null, [...(entry ? [this.accepted(entry)] : []), ...legs]);
       }
       case 'cancel_order':
         return this.accepted(this.cancelNamed(tx, intent.symbol, venueClientOrderId(this.venue.id, intent.clientOrderKey)));
@@ -1880,7 +1893,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       return this.refuse('order_final', `this ${waitingName(o.order, trigger ?? { role: 'stop_loss' })} has already gone off`);
     const moved = { ...trigger, price: intent.triggerPrice };
     const entry = o.parent?.live ? tx.state.orders.get(o.parent.cloid) : undefined;
-    const now = entry?.order.price ?? mark;
+    const now = entry && (o.order.waitsForEntry || crossesTrigger(o.order.side, moved, entry.order.price)) ? entry.order.price : mark;
     if (crossesTrigger(o.order.side, moved, now))
       this.refuse('venue_rejected', `this ${waitingName(o.order, trigger)} would go off at once: the price is ${formatAmount(now)}`);
     const baseHistory =

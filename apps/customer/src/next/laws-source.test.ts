@@ -698,10 +698,13 @@ live/fill-result.ts
   =gross → realisedPnl
   settledOf() → add#0:gross | add#1:amount
 live/from-wallet/index.ts
+  .about → about | buy.decimals | buy
+  .after → max#0:newest
   .all → ask
-  .amount → amount | sells | atLeast
+  .amount → amount | sell.decimals | sell | buy.decimals | buy
   .appData → desk.fee
   .ask → ask
+  .atLeast → buy.decimals | buy
   .buyToken → buy ×2
   .calls → value
   .coin → ask
@@ -711,8 +714,8 @@ live/from-wallet/index.ts
   .fee → fee.bps | value.fee | value | desk.fee ×2
   .gift → practice.gives | value ×2
   .gives → gives ×2 | ask.give | ask | give
-  .least → least ×2 | data.atLeast
-  .leastAmount → atLeast | buy.decimals | buy
+  .least → least ×3 | buy.decimals ×2 | buy ×2
+  .network → value
   .notes → value
   .price → ask.price | ask | amount ×4
   .repeats → value
@@ -727,17 +730,20 @@ live/from-wallet/index.ts
   .view → view.value | value
   .wallet → value
   .watch → add#0:tell
+  =about → decimals | about | buy.decimals | buy
   =at → price ×3
-  =atLeast → data.atLeast | buy.decimals | buy
   =d → stop
+  =fits → decimals ×3 | give
   =free → sub#1:needed
   =fromView → value ×2
   =fuelShort → fuel.amount ×2 | takes ×2 | takes.amount
   =give → give ×2
   =have → have
-  =least → buy.decimals ×3 | buy ×3
+  =least → least | buy.decimals ×3 | buy ×3
+  =leastPerPart → buy.decimals | buy
   =listed → value ×2
   =mark → coin
+  =missing → value
   =node → reach
   =now → value
   =open → min#0:REPEAT_OPEN
@@ -746,15 +752,12 @@ live/from-wallet/index.ts
   =q → sell ×2 | buy ×2
   =signature → order.typed | desk.chainId ×2 | typedData ×2 | value.chainId | value
   =units → give | sell.decimals | sell
-  =unread → value ×3
   =v → value ×2 | view.value
   =valueOf → value
   =within → min#0:REPEAT_BPS
   =works → add#0:id
   go() no#1 → stop
   go() → add#0:id
-  review() unitsOf#0 → sells | atLeast
-  review() unitsOf#1 → sell.decimals | sell | buy.decimals | buy
   sendStep() set#1 → max#0:block
   stillRight() → result
 live/from-wallet/items.ts
@@ -9158,20 +9161,22 @@ ui/lab/state.ts
   ask() then#0 → value
 ui/lab/words.ts
   # ## lost made → start
-  #, and funding paid it mor → abs#0:gross
+  #, and funding paid it mor → gross
   , # to → from
   =apartWords → apart
   =at → add#0:at | add#1:adds
   =before → round·2·half-up | round#0:gross
   =cents → adds
-  =cost → abs#0:took
-  =costsOf → sub#0:round·2·half-up | round#0:gross | sub#1:round·2·half-up | round#0:net
+  =costsOf → sub#0:gross | sub#1:net
   =dollars → money· | of
   =exact → of
   =h → max·1
+  =inCents → round·2·half-up | round#0:of
   =pct → money· | of
   =rows → adds
   =s → round·2·half-up ×3 | round#0:of | round#0:net | round#0:held
+  =small → abs#0:x
+  =whole → round·0·half-up | round#0:of
   =withUnit → value ×3
   Arriving # late# .adds → neg#0:late
   Between buyer and seller .adds → neg#0:spread
@@ -9181,11 +9186,13 @@ ui/lab/words.ts
   Funding it was paid Funding it paid .adds → neg#0:funding
   INTAFACED’s fee .adds → neg#0:app
   INTAFACED’s fee, each way → app
-  It lost # before any cost, and cos → abs#0:gross
+  It lost # before any cost, and cos → gross
   The idea itself made #. Costs took → gross
   Worse price than seen → slips
   Worse prices than seen .adds → neg#0:slips
-  answerOf() dollars#0 → abs#0:net
+  amountsIn() inCents#0 → gross | net
+  amountsIn() withDollar#0 → money·
+  answerOf() #0 → net
   of the # it made. → gross
   on #. → start
   restWords() → trust.says
@@ -10893,8 +10900,8 @@ live/door/from-mail.ts → 1 | 0
 live/door/index.ts → 3 | 5
 live/door/mail-links.ts → 4 | 1
 live/door/words.ts → 0 | 16
-live/from-wallet/index.ts → 43 | 12
-live/from-wallet/items.ts → 5 | 1
+live/from-wallet/index.ts → 49 | 16
+live/from-wallet/items.ts → 4 | 1
 live/from-wallet/later.ts → 0 | 2
 live/from-wallet/notes.ts → 0 | 2
 live/from-wallet/steps.ts → 0 | 1

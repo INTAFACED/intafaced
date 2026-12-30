@@ -24,6 +24,7 @@ import {
   planId,
   proofToSign,
   removeCall,
+  revokeCall,
   scheduleId,
   startCalls,
   throughAccount,
@@ -194,6 +195,8 @@ function stand(
     opens = 0,
     quiet = false,
     user = box<string | null>('sam'),
+    reach,
+    silent,
     read: real,
   }: {
     answer?: (call: Call, nth: number) => ApiResult<unknown> | null;
@@ -205,6 +208,10 @@ function stand(
     /** It is the wallet that INTAFACED made, and changes its network without a window. */
     quiet?: boolean;
     user?: ReturnType<typeof box<string | null>>;
+    /** What comes of asking the wallet to go to that network. */
+    reach?: FromWalletDeps['reach'];
+    /** One question that the network leaves without an answer, so often. */
+    silent?: { method: string; times: number };
     /** The app's own way to read, for what is asked about one order. */
     read?: FromWalletDeps['read'];
   } = {},
@@ -225,11 +232,13 @@ function stand(
     return { is: 'sent', hash: `0x${'ab'.repeat(32)}` };
   });
   const node = async (method: string, params: unknown[]): Promise<unknown> => {
+    if (silent?.method === method && quietly < silent.times) return ((quietly += 1), null);
     if (method === 'eth_getBalance') return chain.gas === null ? null : `0x${chain.gas.toString(16)}`;
     if (method === 'eth_estimateGas') return '0xc350';
     if (method === 'eth_gasPrice') return '0x3b9aca00';
     if (method === 'eth_getTransactionCount')
       return `0x${(chain.nonce + (params[1] === 'pending' ? (chain.waiting ?? 0) : 0)).toString(16)}`;
+    if (method === 'eth_blockNumber') return '0x1a0';
     if (method === 'eth_getTransactionReceipt') return { status: '0x1', blockNumber: '0x1a0', logs: [] };
     if (method === 'eth_call') {
       const { to, data } = params[0] as { to: string; data: string };
@@ -247,9 +256,11 @@ function stand(
     if (path === '/v1/orders/draft') return { ok: true, data: draftOf(body) };
     if (path === '/v1/plans/repeat' || path === '/v1/plans/stop') return { ok: true, data: planOf(body) };
     if (path === '/v1/orders') return { ok: true, data: EXAMPLES.orders.limit };
+    if (path === `/v1/wallets/${ME}`) return { ok: true, data: mine.read() };
     return { ok: false, reason: 'error', status: 404, message: '', code: 'onchain_desk.order_not_found' };
   };
   let asked = 0,
+    quietly = 0,
     went = 0;
   const deps: FromWalletDeps = {
     api: () =>
@@ -265,7 +276,7 @@ function stand(
     address,
     sign,
     node: () => ((asked += 1) > opens ? node : null),
-    reach: async () => ((went += 1), node),
+    reach: async (...of) => ((went += 1), reach ? reach(...of) : node),
     quiet: () => quiet,
     pay,
     read: <T>(key: string, ...how: [(signal: AbortSignal) => Promise<ApiResult<T>>, number, number?]) => {
@@ -469,6 +480,57 @@ describe('before anybody signs', () => {
           : null,
     });
     expect(await endless.it.review(swap())).toHaveProperty('refused', 'next.order_old');
+  });
+  // Catches: “you get at least 0.05 ETH” above a signature for a millionth of it, because the page and the signature had different sources.
+  it('shows the least that is signed, and takes no other from whoever answers', async () => {
+    const buys: WalletAsk = { do: 'at price', side: 'buy', coin: 'ETH', give: '100', price: '2000', days: 1, opened: 1 },
+      stop: WalletAsk = { do: 'stop', side: 'sell', coin: 'ETH', give: '1', price: '1800', days: 30, opened: 1 },
+      lies = (at: string, more: Record<string, unknown>, terms: Record<string, unknown> = {}) =>
+        stand({
+          answer: (c) => {
+            if (at !== c.path) return null;
+            if (c.path === '/v1/quotes') return { ok: true, data: { ...quote, sellAmount: c.body['sellAmount'], ...more } };
+            const d = c.path === '/v1/orders/draft' ? draftOf(c.body) : planOf(c.body);
+            return { ok: true, data: { ...d, ...more, terms: { ...d.terms, ...terms } } };
+          },
+        });
+    for (const [ask, s] of [
+      // The quote itself: next to nothing, a little less than what may slip, more than is likely, another coin, another amount.
+      [swap(), lies('/v1/quotes', { atLeast: '0.000000000000000001' })],
+      [swap(), lies('/v1/quotes', { atLeast: '0.248625624999999999' })],
+      [swap(), lies('/v1/quotes', { atLeast: '0.3' })],
+      [swap(), lies('/v1/quotes', { buyToken: USDC })],
+      [swap(), lies('/v1/quotes', { sellAmount: '400' })],
+      // The draft says another least than the one that is signed, in either direction.
+      [swap(), lies('/v1/orders/draft', {}, { atLeast: '0.3' })],
+      [swap(), lies('/v1/orders/draft', {}, { atLeast: '0.248625624999999999' })],
+      [buys, lies('/v1/orders/draft', {}, { atLeast: '1' })],
+      [buys, lies('/v1/orders/draft', {}, { atLeast: '0.049999999999999999' })],
+      [stop, lies('/v1/plans/stop', {}, { atLeast: '1745.999999' })],
+      [stop, lies('/v1/plans/stop', {}, { atLeast: '1900' })],
+      [weekly, lies('/v1/plans/repeat', {}, { atLeast: '3' })],
+      [weekly, lies('/v1/plans/repeat', { leastPerPart: '0.02' })],
+      // Its time is over before anybody could have looked at it.
+      [buys, lies('/v1/orders/draft', {}, { endsAt: Math.floor(Date.now() / 1000) - 10 })],
+    ] as const) {
+      expect(await s.it.review(ask)).toHaveProperty('refused', 'next.order_differs');
+      expect(s.sign).not.toHaveBeenCalled();
+    }
+    // Page, signature and what is kept of it are one figure.
+    for (const [ask, units, decimals] of [
+      [swap(), '248625625000000000', 18],
+      [buys, '50000000000000000', 18],
+    ] as const) {
+      const s = stand(),
+        r = await reviewed(s, ask);
+      await s.it.send(r, []);
+      expect(orders(s)[0]?.body['order']).toMatchObject({ buyAmount: units });
+      expect(unitsOf(r.least.amount, decimals)).toBe(BigInt(units));
+      expect(known(s.goings.read())[0]?.least).toEqual(r.least);
+    }
+    expect((await reviewed(stand(), stop)).least).toEqual({ asset: 'USDC', amount: '1746' });
+    expect(await stand().it.quote(swap())).toEqual({ about: '0.249875', least: '0.248625625' });
+    expect(await lies('/v1/quotes', { atLeast: '0.1' }).it.quote(swap())).toHaveProperty('refused', 'next.order_differs');
   });
   // Catches: a transaction judged by whom it calls. A stop that pays a stranger calls the same contract as one that doesn’t.
   it('opens a transaction down to its last call before the wallet sees it', async () => {
@@ -712,11 +774,16 @@ describe('sending', () => {
   // Catches: “stopped”, and what the order was allowed to take stays, because a part of it was fetched while the wallet was asking.
   it('lowers the permission of a stopped order afresh when a part was fetched meanwhile, and says so when it can’t', async () => {
     const view = EXAMPLES.wallet.running,
-      plan = view.plans.find((p) => p.kind === 'repeat')!,
+      rule = { handler: desk.contracts.repeatOrder as Address, salt: SALT },
+      plan = {
+        ...view.plans.find((p) => p.kind === 'repeat')!,
+        schedule: scheduleId({ funder: ME as Address, account: ACCOUNT, ...rule }),
+      },
+      before: WalletView = { ...view, plans: [plan, ...view.plans.filter((p) => p.id !== plan.id)] },
       over: WalletView = {
         ...view,
-        plans: view.plans.filter((p) => p !== plan),
-        balances: view.balances.map((b) => (b.token === USDC ? { ...b, neededForPlans: '0' } : b)),
+        plans: view.plans.filter((p) => p.id !== plan.id),
+        balances: view.balances.map((b) => (b.token === USDC ? { ...b, neededForPlans: '0', planApproval: 'high' } : b)),
       },
       lower = (before: bigint): Step => ({
         ...approve(USDC, poller, 0n),
@@ -725,20 +792,21 @@ describe('sending', () => {
       ends: Step = {
         label: 'TEST end it',
         to: desk.contracts.accounts,
-        data: throughAccount([removeCall(plan.id as Address)]),
+        data: throughAccount([removeCall(plan.id as Address), revokeCall(rule, { epoch: 0n, wallet: ME as Address, account: ACCOUNT })]),
         value: '0',
         onlyIf: null,
       },
-      pressed = async (fresh: Step) => {
+      raised = approve(USDC, vaultRelayer, 900_000_000n),
+      pressed = async (fresh: Step, first: readonly Step[] = [ends, lower(1_000_000_000n)]) => {
         const s = stand({
-          view,
+          view: before,
           answer: (c) =>
             c.path.endsWith('/stop')
-              ? { ok: true, data: { steps: [ends, lower(1_000_000_000n)] } }
+              ? { ok: true, data: { steps: first } }
               : c.path.endsWith('/approval')
-                ? { ok: true, data: { steps: [fresh, approve(WETH, poller, 0n)] } }
+                ? { ok: true, data: { steps: [raised, fresh, approve(WETH, poller, 0n)] } }
                 : c.method === 'GET' && c.path === `/v1/wallets/${ME}`
-                  ? { ok: true, data: over }
+                  ? { ok: true, data: s.pay.mock.calls.length ? over : before }
                   : null,
         });
         // The network has it at 900 by now: 100 of the 1,000 went to the part.
@@ -759,6 +827,19 @@ describe('sending', () => {
         said: { ok: true, words: expect.stringContaining('permission') },
         sent: [[ends.to, ends.data]],
       });
+    // Its permission is taken away, and the order itself isn't ended: that is no stop, and neither is nothing at all.
+    for (const first of [[], [lower(1_000_000_000n)], [{ ...ends, data: throughAccount([removeCall(plan.id as Address)]) }]])
+      expect(await pressed(lower(900_000_000n), first)).toMatchObject({
+        said: { refused: 'next.not_stopped', words: expect.stringContaining('Nothing was stopped') },
+        sent: [],
+      });
+  });
+  // Catches: “It is done” about permissions of which nothing was sent.
+  it('never says that every permission is gone when that isn’t what came back', async () => {
+    const nothing = (view: WalletView) =>
+      stand({ view, answer: (c) => (c.path.endsWith('/approval') ? { ok: true, data: { steps: [] } } : null) });
+    expect(await nothing(EXAMPLES.wallet.running).it.allow('nothing')).toHaveProperty('refused', 'next.order_lacks');
+    expect(await nothing(EXAMPLES.wallet.empty).it.allow('nothing')).toEqual({ ok: true });
   });
   // Catches: one person’s order or wallet shown to, or signed by, the next one on this device.
   it('stops where another person or wallet takes over, and shows them nothing', async () => {
@@ -836,6 +917,45 @@ describe('signing out', () => {
     s.chain.waiting = 0;
     expect(await s.it.review(weekly)).not.toHaveProperty('refused');
   });
+  // Catches: a second weekly buy right behind the first, because the wallet or the network couldn’t be asked and that was taken for a no.
+  it('orders nothing by transaction either while nobody can say whether one is on its way', async () => {
+    const nobody = stand({ opens: 99, reach: async () => null });
+    expect(await nobody.it.review(weekly)).toMatchObject({
+      refused: 'next.unread',
+      words: expect.stringContaining('Try it again in a minute'),
+    });
+    // The wallet stands on another network. It is asked to go to this one, and the one that waits there is found.
+    const away = stand({ opens: 99 });
+    away.chain.waiting = 1;
+    expect(await away.it.review(weekly)).toHaveProperty('refused', 'next.on_its_way');
+    expect(away.went()).toBe(1);
+    away.chain.waiting = 0;
+    expect(await away.it.review(weekly)).not.toHaveProperty('refused');
+    for (const silent of ['eth_getTransactionCount', 'eth_blockNumber'] as const) {
+      const s = stand({ silent: { method: silent, times: 99 } });
+      expect(await s.it.review(weekly), silent).toHaveProperty('refused', 'next.unread');
+      expect(await stand({ silent: { method: silent, times: 1 } }).it.review(weekly), silent).not.toHaveProperty('refused');
+      expect(await s.it.review(swap()), silent).not.toHaveProperty('refused');
+    }
+  });
+  // Catches: the same, in the half minute in which the first one is in a block that the service hasn’t read.
+  it('and none while the newest blocks are still being read, or when one has just come in', async () => {
+    const counts = stand({
+      answer: (c) =>
+        c.path === '/v1/plans/repeat'
+          ? { ok: false, reason: 'error', status: 409, message: '', code: 'onchain_desk.still_counting' }
+          : null,
+    });
+    expect(await counts.it.review(weekly)).toMatchObject({ refused: 'next.on_its_way', words: expect.stringContaining('half a minute') });
+    // The draft names the block up to which everything has to be counted.
+    expect(counts.calls.find((c) => c.path === '/v1/plans/repeat')?.body).toMatchObject({ after: 0x1a0 });
+    const { plans: p, wallet: w } = EXAMPLES,
+      come = stand({ answer: (c) => (c.path === `/v1/wallets/${ME}` ? { ok: true, data: { ...w.empty, plans: [p.weekly] } } : null) });
+    expect(await come.it.review(weekly)).toMatchObject({ refused: 'next.on_its_way', words: expect.stringContaining('just arrived') });
+    // Once it stands in their list, another one is their own decision.
+    come.mine.set({ ...w.empty, plans: [p.weekly] });
+    expect(await come.it.review(weekly)).not.toHaveProperty('refused');
+  });
 });
 
 describe('what is said of it', () => {
@@ -872,10 +992,15 @@ describe('what is said of it', () => {
     expect(of(w.ended, o.filled.uid)).toMatchObject({ state: 'traded', final: true });
     // It was called back, and somebody who had it could still trade it.
     expect(of(w.ended, o.cancelled.uid)).toMatchObject({ state: 'stopping', final: false, may: ['rule out'] });
-    expect(itemsOf(desk, w.ended, o.cancelled.validTo * 1000).find((x) => x.id === o.cancelled.uid)).toMatchObject({
-      state: 'stopping',
-      final: false,
-      may: [],
+    // Only the network's clock says that its time is over. This one may be ahead of it.
+    const ahead = (more: Partial<OrderView>) =>
+      itemsOf(desk, { ...w.ended, orders: [{ ...o.cancelled, ...more }], plans: [] }, (o.cancelled.validTo + 60) * 1000)[0];
+    expect(ahead({})).toMatchObject({ state: 'stopping', final: false, may: ['rule out'] });
+    expect(ahead({ mayStillTrade: false })).toMatchObject({ state: 'stopping', final: false, may: [] });
+    // Nobody can say about this one, and that is what it says.
+    expect(ahead({ state: 'cancelling', note: 'It may be trading at this moment. Only the chain can tell.' })).toMatchObject({
+      may: ['rule out'],
+      words: 'It may be trading at this moment. Only the network can tell.',
     });
     // It sold, so there is nothing to stop, and until its amounts are read it says that they are still to come.
     expect(of(w.ended, p.stopSold.id)).toMatchObject({ state: 'traded', final: false, may: [], got: { amount: '1788.41' } });
@@ -902,6 +1027,44 @@ describe('what is said of it', () => {
       ['stopped', true],
       ['stopped', true],
     ]);
+  });
+  // Catches: “it didn’t trade” about an order whose signature is out, with its money called free and no way to end it.
+  it('says of one that was turned down that it can still trade, why its money counts, and how that ends', () => {
+    const { orders: o, wallet: w } = EXAMPLES,
+      one = (more: Partial<OrderView>) => all({ ...w.running, plans: [], orders: [{ ...o.refusedNow, ...more }] })[0]!;
+    const may = one({});
+    expect(may).toMatchObject({ state: 'stopping', final: false, may: ['rule out'], stopping: 'transaction' });
+    expect(may.words).toContain('turned it down (“UnsupportedToken”), but they have your signature');
+    expect(may.words).toContain('its money counts as needed. Make certain that it can’t trade');
+    const soon = one({ mayStillTrade: false });
+    expect(soon).toMatchObject({
+      state: 'refused',
+      final: false,
+      may: [],
+      words: expect.stringContaining('In a few minutes it is certain'),
+    });
+    const over = one({ mayStillTrade: false, settled: true });
+    expect(over).toMatchObject({
+      state: 'refused',
+      final: true,
+      may: [],
+      words: expect.stringContaining('It didn’t trade, and your money'),
+    });
+  });
+  // Catches: a repeated order that money is still taken for, shown as over and with nothing to press; and one said to be done while it can go on.
+  it('lets a repeated order be stopped for as long as money can be taken for it', () => {
+    const { plans: p, wallet: w } = EXAMPLES,
+      one = (more: Partial<typeof p.weeklyEnded>) => all({ ...w.running, orders: [], plans: [{ ...p.weeklyEnded, ...more }] })[0]!,
+      note = 'You cancelled it on the chain, so nothing more of it can trade. CoW can still fetch its money into your order account.';
+    expect(one({ canStop: true, note })).toMatchObject({
+      state: 'stopping',
+      final: false,
+      may: ['stop'],
+      words: expect.stringContaining('Stop it here'),
+    });
+    expect(one({ canStop: false })).toMatchObject({ state: 'stopped', final: true, may: [] });
+    const last = one({ state: 'settling', settled: false, canStop: true, note: 'It traded, but not in a final block yet.' });
+    expect(last).toMatchObject({ state: 'runs', final: false, may: ['stop'], words: expect.stringContaining('still take a trade back') });
   });
   // Catches: somebody who thinks that a stop protects them, or that a weekly buy goes on, while the wallet has nothing left for it.
   it('says of everything that waits what keeps it from trading, and puts that first', () => {
@@ -978,6 +1141,9 @@ describe('what is said of it', () => {
       short = { wallet: '50', neededForOrders: '900', neededForPlans: '1000', planApproval: 'short', orderApproval: 'short' } as const;
     expect(of({}).notes).toEqual([]);
     expect(of(short).notes).toEqual([expect.stringContaining('needs $1900 together, and your wallet holds $50')]);
+    // More is allowed than all of them need. That puts no money into the wallet.
+    expect(of({ ...short, planApproval: 'high', orderApproval: 'shared' }).notes).toEqual([expect.stringContaining('holds $50')]);
+    expect(of({ ...short, wallet: '1900' }).notes).toEqual([]);
     const partly = of({ home: 'free', account: '150', free: '50' });
     expect(partly.aside).toEqual([{ asset: 'USDC', amount: '50' }]);
     expect(partly.notes).toEqual([expect.stringContaining('$100 is put aside for an order that still runs')]);

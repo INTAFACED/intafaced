@@ -45,7 +45,7 @@ export type DeskOptions = { volume: boolean; rail: boolean; levels: boolean };
 export const Engine = createContext<Plug>(null!);
 export const usePlug = () => useContext(Engine);
 export type DeskEventState = {
-  limit: { price: Dec; market: MarketId; review?: boolean; side?: 'long' | 'short' } | null;
+  limit: { price: Dec; market: MarketId; seat?: string; review?: boolean; side?: 'long' | 'short' } | null;
   accepted: Draft | null;
   /** What the open review asks about. */
   asking?: Draft | null;
@@ -88,10 +88,12 @@ export const Shell = createContext<
 >(null!);
 export const useShell = () => useContext(Shell);
 /** Volatile ticket/review events kept out of Shell so clicking a book price or opening Review doesn't re-render every Desk panel. Falls back to Shell in standalone tests. */
-export const useDeskEvents = (): DeskEventState => {
+export const useDeskEvents = (seat?: string): DeskEventState => {
   const events = useContext(DeskEvents);
   const shell = useContext(Shell);
-  return events ?? shell;
+  const state = events ?? shell;
+  // The price and the focus it brings belong to the same ticket, even after changing tabs.
+  return seat !== undefined && state.limit?.seat !== undefined && state.limit.seat !== seat ? { ...state, limit: null } : state;
 };
 function network(wake: () => void) {
   window.addEventListener('online', wake);

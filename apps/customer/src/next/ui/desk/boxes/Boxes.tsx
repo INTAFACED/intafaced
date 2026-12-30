@@ -438,6 +438,9 @@ const Content = memo(function Content({
     full = useSome((n) => n.full === at),
     // Its market isn't known yet. Until then it stays quiet: it never shows the big chart's for a moment.
     waits = useSome((n) => box.kind === 'chart' && box.link === 0 && !box.market && !n.found);
+  // Activity stops the ticket's own effects while another tab is open, even before the ticket's first visit.
+  const hiddenTicket = !shown && box.kind === 'ticket';
+  useLayoutEffect(() => (hiddenTicket ? shell.drafts?.stands(market, seat, true) : undefined), [hiddenTicket, shell.drafts, market, seat]);
   const seen = useRef(shown);
   if (shown) seen.current = true;
   // Secondary (beside) charts mount one animation frame after the primary desk so Frame 1 stays lean and responsive,

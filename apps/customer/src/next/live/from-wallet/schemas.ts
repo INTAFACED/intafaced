@@ -14,7 +14,7 @@ import {
   walletSchema,
 } from '@intafaced/onchain-desk-contract';
 
-export type { DeskView, OrderTerms, OrderView, Step, TypedData, WalletView } from '@intafaced/onchain-desk-contract';
+export type { DeskView, OrderTerms, OrderView, QuoteView, Step, TypedData, WalletView } from '@intafaced/onchain-desk-contract';
 export const desk = {
   desk: deskSchema,
   linked: linkedSchema,

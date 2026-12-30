@@ -168,6 +168,21 @@ it('says from when on the trades are known when the exchange has dropped the old
   expect(body.fills).toHaveLength(40);
 });
 
+// Catches: ten thousand trades of a machine read for minutes, with everybody else waiting, for an answer that nobody can say anything.
+it('asks for no older trades where even all of them would be too few days', async () => {
+  const asked = async (days: number) => {
+    // Ten trades reach over so many days, and the reader could go back three times as far.
+    const all = Array.from({ length: 200 }, (_, n) => fill(END - ((200 - n) * days * DAY) / 10 + 5, String(n)));
+    const told = history(all, { newest: 10, most: 1_000 });
+    const { body } = await (await door({ addresses: told.reads }))('account', question);
+    server.close();
+    return { pages: told.asked.length, trades: body.fills.length, days: Math.round((END - body.knownFromMs) / DAY) };
+  };
+  expect(await asked(3)).toEqual({ pages: 0, trades: 10, days: 3 });
+  // The control: a little slower, and two weeks can be known.
+  expect(await asked(4)).toMatchObject({ days: 16 });
+});
+
 // Catches: hours that are paid for twice or left out where one piece ends and the next begins, and trades that wait for them after all.
 it('tells what holding cost piece by piece, and the trades without waiting for it', async () => {
   const wanted: { fromMs: number; untilMs: number }[] = [];

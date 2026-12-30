@@ -9,7 +9,7 @@ import { roundScaled } from '../../../data/decimal';
 import { AT_ONCE, laterIn } from '../../base/command/lines';
 import { shelf } from '../../base/command/markets';
 import { plain } from '../../base/command/match';
-import { plainly } from '../../base/command/numbers';
+import { plainly, unclearDollars } from '../../base/command/numbers';
 import { coinOf as shortName, passedWords } from '../orders/words';
 import {
   abs,
@@ -409,6 +409,8 @@ function meantIn(all: readonly Market[], line: string): readonly Market[] {
 }
 
 function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: string, here0: MarketId | null, how1: SayOptions = {}): Said {
+  const unclear = unclearDollars(typedLine);
+  if (unclear) return { draft: null, parts: [], problems: [{ field: 'size', words: unclear, weight: 'stops' }], next: [], meant: null };
   const how0 = WHOLE.test(typedLine) ? { ...how1, whole: true } : how1;
   const coin = (w: string): boolean => names(every).exact.has(w);
   const line = onEvery(wished(typedLine, coin), coin, s.pos.length);

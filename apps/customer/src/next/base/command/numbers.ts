@@ -3,7 +3,32 @@
  * is twenty and a half, "1,000" and "1.234,56" are what they look like, and "0,125" is an eighth. What can't be read clearly ("1.2.3", "12.34,5") stays as
  * it was typed and is no number: a comma or a point too many never makes an amount larger.
  */
-import { isDec } from '../dec.ts';
+import { isDec, plain } from '../dec.ts';
+
+/** Only a sum limited to cents (a trade cost question) can assume the point groups thousands. */
+export const dottedThousands = (digits: string): string | null => (/^[1-9]\d{0,2}\.\d{3}$/.test(digits) ? digits.replace('.', '') : null);
+
+/** Before a command can prepare a dollar amount, ask which reading was meant. Keep coin quantities, prices and scaled amounts exact. */
+export function unclearDollars(line: string): string | null {
+  if (!line.includes('.')) return null;
+  for (const match of line.matchAll(/\d+(?:[.,]\d+)*/g)) {
+    const digits = match[0],
+      grouped = dottedThousands(digits);
+    if (!grouped) continue;
+    const before = line.slice(0, match.index),
+      after = line.slice(match.index + digits.length);
+    if (/[.,]$/.test(before) || /^\s*[km]\b/i.test(after)) continue;
+    const marked = /\$\s*$/.test(before) || /^\s*(?:\$|(?:usd[ct]?|dollars?|bucks)\b)/i.test(after),
+      payment =
+        /\b(?:send|pay|transfer|withdraw|take out|move|deposit|(?:pay|send)\s+@?[\p{L}_][\p{L}\d_.'’-]*)\s+$/iu.test(before) &&
+        /^\s*(?:[.!?]*$|(?:to|from|into|please)\b)/i.test(after);
+    if (marked || payment) {
+      const decimal = digits.endsWith('0') ? plain(digits) : digits + '0';
+      return `Type ${decimal} or ${grouped}.`;
+    }
+  }
+  return null;
+}
 
 function one(typed: string): string {
   // A point pressed twice is one point, and one at the end has nothing behind it yet.

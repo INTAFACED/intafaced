@@ -2688,6 +2688,10 @@ it('requires a complete route and keeps a refused payment on that route', () => 
   ]) {
     expect(choose(words), words).toMatchObject({ id: 'money', off: expect.stringContaining('recipient'), acts: [] });
   }
+  // Whoever stopped at "to" hears what is missing, not to use the word they just typed (#20378).
+  for (const words of ['withdraw 100 to', 'withdraw 100 from trading to', 'send 100 to'])
+    expect(choose(words), words).toMatchObject({ title: expect.stringContaining('100'), off: 'Add the recipient after “to”.', acts: [] });
+  expect(choose('withdraw 100 bogus place to')).toMatchObject({ off: expect.stringContaining('Check the source'), acts: [] });
   expect(preview).not.toHaveBeenCalled();
   for (const words of ['withdraw 100', 'withdraw 100usdc', 'withdraw 100 to my wallet.', 'withdraw 100 to my wallet, please!']) {
     expect(choose(words), words).toMatchObject({ id: 'money', off: null });

@@ -51,7 +51,7 @@ function setup() {
     new ProtectedAccountWarnings({
       places: async () => [
         { state: 'unread', chainId: 421_614 },
-        { state: 'ready', chainId: CHAIN, keeper: KEEPER, waits },
+        { state: 'ready', chainId: CHAIN, keeper: KEEPER, waits, dollars: [] },
       ],
       store,
       open: () => chain,

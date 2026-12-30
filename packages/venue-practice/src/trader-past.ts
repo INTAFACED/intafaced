@@ -31,6 +31,8 @@ const BODY_MOST = 4_096;
 const COINS_MOST = 100;
 /** The exchange keeps the newest 10,000 trades of an account and tells 2,000 at once. */
 const PAGES = 5;
+/** Whoever is known for a shorter time gets no answer (`LEAST_MS` in packages/follow-sum/src/answer.ts). */
+const LEAST_KNOWN_MS = 14 * DAY_MS;
 
 type Body = Readonly<Record<string, unknown>>;
 class Asked extends Error {}
@@ -64,6 +66,8 @@ async function tradesOf(
   const known = newest.fromMs;
   if (known === null || known <= startMs) return { knownFromMs: known, fills: newest.lines };
   const reach = Math.max(startMs, known - Math.floor(((endMs - known) * (PAGES - 1) * 3) / 4));
+  // Even with all of those pages it would be too short a time, and for a machine they take minutes in which others wait.
+  if (reach > startMs && endMs - reach < LEAST_KNOWN_MS) return { knownFromMs: known, fills: newest.lines };
   const older: RealFill[] = [];
   let from = reach;
   let isWhole = false;

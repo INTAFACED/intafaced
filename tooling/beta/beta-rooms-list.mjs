@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { slotPorts } from '../scripts/local-test-facts.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
@@ -213,7 +215,6 @@ const EVERY_ROOM = [
     name: 'people-pay',
     is: 'Payments between people',
     edge: 'PERSONAL_PAY_URL',
-    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
     port: 4038,
     service: 'svc-personal-pay',
     schema: 'personal_pay',
@@ -314,12 +315,30 @@ const beside = (rooms, which) => (which === 'all' ? rooms : which === 'on' ? onB
 export const edgeRooms = (which = process.env.LOCAL_STACK_ROOMS, rooms = EVERY_ROOM) =>
   Object.fromEntries(beside(rooms, which).flatMap(({ edge, port }) => (edge ? [[edge, `http://127.0.0.1:${port}`]] : [])));
 
+/** The box's own lines for a room (`~/.intafaced/beta/rooms/<name>.env`), which win over this list. Blank where there are none, as on a walk's machine. */
+const saidOnBox = ({ name }) => {
+  try {
+    return fs.readFileSync(path.join(os.homedir(), '.intafaced', 'beta', 'rooms', `${name}.env`), 'utf8');
+  } catch {
+    return '';
+  }
+};
+
+/** Whether a room plays its own network, read as `settingsOf` in beta-rooms.mjs reads it. A line that is wrong stops that room, never the app. */
+const plays = ({ practice, settings }, text) => {
+  if (practice === undefined) return false;
+  const lines = [...text.matchAll(/^\s*([A-Z][A-Z0-9_]*)=(.*)$/gm)].filter(([, name]) => name === practice.setting);
+  return (lines.at(-1)?.[2].trim() ?? settings[practice.setting]) === 'on';
+};
+
 /**
- * The nodes that the app's TEST wallet knows, with those of the rooms that run. `known`: the ones it has without them, as its setting says them.
- * Where no such room runs, that is the same text again.
+ * The nodes that the app's TEST wallet knows, with those of the rooms that run on a practice network of their own. `known`: the ones it has
+ * without them, as its setting says them. Where no such room runs, or it left its practice network, that is the same text again. The wallet is
+ * told at its own start, so after another line on the box it has to start again as well.
  */
-export const walletNodesWith = (known, which = process.env.LOCAL_STACK_ROOMS, rooms = ROOMS) => {
-  const more = Object.assign({}, ...beside(rooms, which).map(({ walletNodes }) => walletNodes));
+export const walletNodesWith = (known, which = process.env.LOCAL_STACK_ROOMS, rooms = ROOMS, said = saidOnBox) => {
+  const playing = beside(rooms, which).filter((room) => room.walletNodes && plays(room, said(room)));
+  const more = Object.assign({}, ...playing.map(({ walletNodes }) => walletNodes));
   return Object.keys(more).length === 0 ? known : JSON.stringify({ ...more, ...JSON.parse(known || '{}') });
 };
 

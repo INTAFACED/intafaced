@@ -11,6 +11,7 @@ export type LiveRunEndReason =
   | 'daily_loss'
   | 'total_loss'
   | 'unprotected'
+  | 'person_daily_loss'
   | 'strategy_failed'
   | 'service_away';
 

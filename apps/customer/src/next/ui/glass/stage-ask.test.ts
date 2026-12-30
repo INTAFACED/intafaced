@@ -100,6 +100,26 @@ it('keeps the amount and the address of a send that can’t go out yet, and says
   expect(first('withdraw $5')).toMatchObject({ page: { k: 'shift', from: 'trading', to: 'wallet', amount: '5' } });
 });
 
+// Catches: "withdraw 100 to" answered with "Say how much" over a form that holds the 100 (#20378), and "deposit 100" or "send 100" opening one without it.
+it('asks how much money moves only while no amount was typed', () => {
+  const mine: Plug = { ...plug([]), money: partial<Money>(nothing) };
+  const moves = (line: string) =>
+    formsOf(mine, line).flatMap((f) =>
+      f.page.k === 'shift' ? [[f.page.from, f.page.to, f.page.amount, /how much/i.test(`${f.note} ${f.verb}`)]] : [],
+    );
+  for (const line of ['withdraw 100 to', 'withdraw 100', 'withdraw $100', 'cash out 100 usdc'])
+    expect(moves(line), line).toEqual([['trading', 'wallet', '100', false]]);
+  for (const line of ['withdraw', 'withdraw to', 'withdraw 0.5 btc', 'withdraw all'])
+    expect(moves(line), line).toEqual([['trading', 'wallet', undefined, true]]);
+  // What was understood stands in the answer, before anything is opened.
+  expect(formsOf(mine, 'withdraw 1000 to')[0]?.title).toBe('Withdraw $1,000 to your wallet');
+  expect(formsOf(mine, 'withdraw to')[0]?.title).toBe('Withdraw to your wallet');
+  expect(moves('deposit 100')).toEqual([['wallet', 'trading', '100', false]]);
+  expect(moves('deposit')).toEqual([['wallet', 'trading', undefined, true]]);
+  expect(moves('send 100')).toEqual([['trading', 'wallet', '100', false]]);
+  expect(moves('send')).toEqual([['trading', 'wallet', undefined, true]]);
+});
+
 // Catches: an unfinished instruction losing the place the person named when picking a recipient.
 it('leaves a named source to the command and still offers a plain recipient picker', () => {
   const mine: Plug = { ...plug([]), money: partial<Money>(nothing) };
@@ -169,6 +189,31 @@ const sol = partial<Market>({
       lastRisk: () => null,
     } as SayDeps),
   });
+
+// Catches: a fallback form still filling a dollar amount after the command asked for clarification. Forms can open independently of the reader.
+it('leaves ambiguous dollar amounts in Search instead of prefilling a form', () => {
+  const mine = { ...here([]), money: partial<Money>(nothing) };
+  for (const line of [
+    'long sol 1.000 $',
+    'send $1.000 to Ana',
+    'withdraw 1.000',
+    'pay 1.234 dollars to Ana',
+    'pay Ana 1.234',
+    'send 1.000 to Ana',
+    'move 1.000 USDC to my wallet',
+  ])
+    expect(formsOf(mine, line), line).toEqual([]);
+  expect(formsOf({ ...plug([]), money: mine.money }, 'send $1.000 to Ana')).toEqual([]);
+  for (const [size, amount] of [
+    ['1', '1'],
+    ['1000', '1000'],
+    ['1.000,50', '1000.5'],
+    ['1,000', '1000'],
+    ['1.234.567', '1234567'],
+    ['1.2340', '1.234'],
+  ])
+    expect(formsOf(mine, `send $${size} to Ana`)[0]?.page, size).toMatchObject({ amount });
+});
 
 // Catches: "short btc" opening the form on the market of the coin, where nobody can sell what he doesn't own.
 it('opens a typed long or short on the futures market, and says so where there is none', () => {

@@ -120,6 +120,32 @@ describe('moving every order that waits', () => {
     expect((await reviewed(tab, change)).preview.liquidation.after).toBe('39000');
   });
 
+  // Catches: replacing the unfilled remainder without the exits that already protect the first fill.
+  it('keeps a partially filled entry with active exits out of both individual and group changes', async () => {
+    const { x, tab } = await bids(['45000']);
+    const id = idAt(x, '45000');
+    x.fill(id, '0.04');
+    const stop = x.resting(BTC).find((o) => o.parentClientOrderId === id)!;
+    x.orders.set(stop.venueClientOrderId!, { ...stop, remaining: '0.04', waitsForEntry: false });
+    const before = x.state.submits;
+    for (const terms of [{ price: '45100' }, { size: '0.09' }]) {
+      expect(await running(tab.review({ do: 'change order', orderId: id, ...terms }))).toMatchObject({
+        refused: 'next.stop_not_together',
+      });
+    }
+    expect(await running(tab.review(move('100')))).toMatchObject({
+      refused: 'next.nothing_moves',
+      words: expect.stringContaining('already active'),
+    });
+    expect(x.state.submits).toBe(before);
+    expect(
+      x
+        .resting(BTC)
+        .map((o) => o.remaining)
+        .sort(),
+    ).toEqual(['0.04', '0.06']);
+  });
+
   // Catches: "3 moved" while one of them filled, was cancelled or was changed since the review, or a second order for one that is gone.
   it('names what filled, went or changed meanwhile, and moves the others', async () => {
     const { x, tab } = await bids(['45000', '44000', '43000', '42000', '41000'], 'none');
