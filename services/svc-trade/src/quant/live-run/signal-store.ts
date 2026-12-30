@@ -392,12 +392,13 @@ export class SignalStore {
         SELECT 1 FROM trade.quant_live_runs r WHERE r.user_id = ${userId} AND r.run_id = ${runId} AND r.permission = 'revoked')))`;
   }
 
-  /** Stopped runs with something left to do: a position to close, or an order whose end nobody has read. */
+  /** Stopped runs with something left to do: a position to close, an order whose end nobody has read, or a signal that nobody has answered. */
   async unfinished(): Promise<readonly RunKey[]> {
     const rows = await this.sql<{ user_id: string; run_id: string }[]>`
       SELECT s.user_id, s.run_id FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
       WHERE r.state = 'stopped' AND (s.wants_flat OR EXISTS (
-        SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL))
+        SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL) OR EXISTS (
+        SELECT 1 FROM trade.quant_run_signals t WHERE t.user_id = s.user_id AND t.run_id = s.run_id AND t.acted_at IS NULL))
       ORDER BY s.created_at`;
     return rows.map((r) => ({ userId: r.user_id, runId: r.run_id }));
   }

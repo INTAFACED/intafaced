@@ -25,7 +25,7 @@ import { createLedgerClient } from './ledger-client.js';
 import { createLedgerPages } from './ledger-history.js';
 import { VenueMarginSamples } from './venue/venue-margin-samples.js';
 import { registerClosureCheck } from './closure/closure-check.js';
-import { subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
+import { caughtUp, subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
 import { createTradeRouter, type TradeRouter } from './router.js';
 import { OwnAgentPlans } from './venue/own-agent-plans.js';
 import { OwnRuleWatch } from './venue/own-rule-watch.js';
@@ -622,7 +622,6 @@ const liveRuns = userVenue
       now: () => new Date(),
     })
   : null;
-liveRuns?.supervise();
 if (strategyRuns) keepTelling(() => tellEnded(sql, busRunEnded(bus), () => new Date()));
 if (strategyRuns) keepTelling(() => tellPermissionEnds(sql, busPermissionEnds(bus), () => new Date()));
 await userVenueWiring.startAtBoot();
@@ -813,9 +812,16 @@ const freezeConsumers = {
   venueSpotConditionals,
   venueAlgo,
 };
-subscriptions.push(await subscribeSelfFreeze(bus, freezeConsumers));
-subscriptions.push(await subscribeSupportAccountFreeze(bus, freezeConsumers));
-subscriptions.push(await subscribeStaffAccountFreeze(bus, freezeConsumers));
+const freezeWords = [
+  await subscribeSelfFreeze(bus, freezeConsumers),
+  await subscribeSupportAccountFreeze(bus, freezeConsumers),
+  await subscribeStaffAccountFreeze(bus, freezeConsumers),
+];
+subscriptions.push(...freezeWords);
+void caughtUp(freezeWords, { withinMs: 60_000 }).then((isDone) => {
+  if (!isDone) app.log.warn('freezes from before this start still wait; strategies are watched again all the same');
+  liveRuns?.supervise();
+});
 const venueMoneyJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'venue money job tick failed') });
 builderFeeWiring.scheduleJobs(venueMoneyJobs);
 userVenueWiring.partnerDesk?.schedule(venueMoneyJobs, userVenueDoors);
