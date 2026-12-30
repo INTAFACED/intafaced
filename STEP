@@ -11,8 +11,8 @@ const at=async(name,ms=900)=>{await W(ms);print(name,JSON.stringify(await st()))
 const compare=async(words='compare btc eth')=>{const f=q.locator('.dock input');await f.tap();await f.fill(words);await q.locator('.found .ans b').waitFor();await W(500);};
 const shut=()=>q.locator('.sh.on').last().getByRole('button',{name:'Close this page'}).tap();
 const end=async()=>{const b=await books();print('BOOKS SAME',JSON.stringify(b0)===JSON.stringify(b),JSON.stringify(brief(b)),'SENDS',JSON.stringify(sends));};
-await q.goto('https://app.local-test.invalid/home'); await W(1200);  await q.locator('.dock .rooms').getByRole('button',{name:'Markets'}).tap(); await W(900);
-const cdp=await q.context().newCDPSession(q); const T=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
-const drag=async(by,steps=6)=>{const b=await q.locator('.sh.on .sh-head').last().boundingBox();const x=b.x+b.width/2,y=b.y+12;await T('touchStart',x,y);for(let i=1;i<=steps;i++)await T('touchMove',x,y+by*i/steps);await T('touchEnd');};
-await compare('btc vs eth'); await at('IN MARKETS',100); await q.locator('.found [data-other]').tap(); await W(900); await drag(480); await at('DRAGGED DOWN');
-await q.locator('.found .ans-go').tap(); await W(900); await q.keyboard.press('Escape'); await at('ESCAPE'); await ph.snap('markets-back');
+await q.goto('https://app.local-test.invalid/home'); await W(1200); 
+await compare(); await q.locator('.found .ans-go').tap(); await W(900); await q.goBack(); await W(600); await q.goForward(); await at('BACK THEN FORWARD');
+await q.locator('.dock').getByRole('button',{name:'Clear'}).tap(); await at('CLEARED',300);
+await compare(); await q.locator('.found-veil').tap({position:{x:180,y:120}}); await at('TAPPED BESIDE');
+await compare(); await q.locator('.found .ans-go').tap(); await W(900); await q.reload(); await W(2000); await at('RELOADED'); await q.goBack(); await at('BACK AFTER RELOAD');
