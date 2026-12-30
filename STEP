@@ -1,10 +1,26 @@
+// Shared head for every step: a short press limit and one reader of what the exchange holds.
 page.setDefaultTimeout(4000);
-const venue = await import(process.cwd()+'/apps/customer/tests/real-app/venue.mjs').catch(e=>({err:String(e)}));
-print('venue', Object.keys(venue).join(' '), venue.err??'');
-await page.goto('https://app.local-test.invalid/home');
-const row = page.getByRole('button',{name:/^Bitcoin\s*BTC.*Buy$/}); await row.waitFor({timeout:8000}); await page.waitForTimeout(800);
-await row.click(); await page.waitForTimeout(1500);
-print('AFTER HOME BUY', page.url());
-print(await page.evaluate(()=>document.querySelector('main')?.innerText.slice(0,2500) ?? document.body.innerText.slice(-2500)));
-print('fields', await page.getByRole('textbox').evaluateAll(x=>x.map(e=>[e.getAttribute('aria-label')||e.labels?.[0]?.innerText, e.value])));
-await t.snap('home-buy');
+const V = await import(process.cwd()+'/apps/customer/tests/real-app/venue.mjs');
+const rd = async (p,x)=>(await V.venueRecord(user,p,x)).value;
+const books = async ()=>{const [balances,positions,open,hist,fills]=await Promise.all([rd('/balances'),rd('/positions'),rd('/open-orders'),rd('/order-history'),rd('/fills',{since:new Date(0).toISOString()})]);return {balances,positions,open,hist,fills}};
+const brief = b=>({balances:b.balances.map(x=>[x.asset,x.free,x.locked]),positions:b.positions.length,open:b.open.length,orders:b.hist.length,fills:b.fills.length});
+const sheet = async ()=>{const d=page.getByRole('dialog').filter({visible:true});return (await d.count())?(await d.last().innerText()).replace(/\n+/g,' | '):null};
+const sha = async()=>kit.readStatus().sha;
+const body = async(n=2000)=>(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
+print('build', await sha(), 'before', brief(await books()));
+const pay = page.getByRole('textbox',{name:/^You pay/});
+if(!(await pay.isVisible())){await page.goto('https://app.local-test.invalid/home');await page.getByRole('button',{name:/^Bitcoin\s*BTC.*Buy$/}).click({timeout:9000});}
+await pay.fill('500'); await page.waitForTimeout(1200);
+const scope = pay.locator('xpath=ancestor::*[self::section or @role="dialog" or self::form][1]');
+print('HOME TICKET', (await scope.innerText()).replace(/\n+/g,' | '));
+await t.snap('home-500');
+const F = await import(process.cwd()+'/apps/customer/tests/real-app/next-coins.mjs');
+const review = page.getByRole('button',{name:/^Review\b/,disabled:false});
+await F.allowUntil(page, review, new Set()).catch(e=>print('allow', String(e).slice(0,300)));
+print('after permission', brief(await books()), 'typed kept', await pay.inputValue().catch(()=>'gone'));
+await review.click(); await page.waitForTimeout(1200);
+const hold = page.getByRole('button',{name:/^Hold to buy/i});
+print('HOLD', await hold.innerText().catch(()=>'none'));
+print('HOME REVIEW', (await hold.locator('xpath=ancestor::*[self::section or @role="dialog" or self::form][1]').innerText()).replace(/\n+/g,' | '));
+await t.snap('home-review');
+print('unsent', brief(await books()));
