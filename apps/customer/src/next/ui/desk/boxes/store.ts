@@ -107,6 +107,10 @@ export class Store {
   private now!: Now;
   /** The market in front. The small charts show others. */
   private main: MarketId | null = null;
+  /** The market of the order. What stands in a box hears its own group's from the shell, so a menu there asks here. */
+  get order(): MarketId | null {
+    return this.main;
+  }
   /** On somebody else's account: what was picked for a small chart since, by desk and box. It never reaches the person's own layouts. */
   private lent: Map<string, Map<Id, MarketId>> | null = null;
   readonly kinds: Kinds;

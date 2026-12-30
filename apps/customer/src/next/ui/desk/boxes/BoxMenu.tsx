@@ -91,7 +91,8 @@ function MarketPick({ id, close }: { id: Id; close: () => void }) {
 function LinkRow({ id }: { id: Id }) {
   const { store } = useBench(),
     now = useDesk(),
-    { market } = useShell(),
+    shell = useShell(),
+    market = store.order ?? shell.market,
     b = boxOf(now, id);
   if (!b) return null;
   const shows = marketOf(b, now, market),

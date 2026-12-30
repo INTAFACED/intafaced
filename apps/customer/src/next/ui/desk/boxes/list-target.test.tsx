@@ -13,6 +13,7 @@ import { KINDS, marks } from './kinds.ts';
 
 vi.mock('../parts/index', async () => {
   const { KINDS } = await import('./kinds.ts');
+  const { Linked } = await import('../parts/linked.tsx');
   /** Like the real one: another market is another form. */
   const Form = (): JSX.Element => {
     const [size, type] = useState('');
@@ -21,16 +22,18 @@ vi.mock('../parts/index', async () => {
   const View = ({ id, market, show }: { id: string; market: string; show: (m: string) => void }): JSX.Element => {
     const frame = useContext(FrameContext);
     return (
-      <section className="panel" data-panel={id} data-shows={market}>
-        {frame?.mark}
-        {frame?.menu}
-        {id.startsWith('ticket') && <Form key={market} />}
-        {['BTC', 'ETH', 'SOL'].map((coin) => (
-          <button key={coin} data-coin={coin} onClick={() => show(`${coin}-PERP`)}>
-            {coin}
-          </button>
-        ))}
-      </section>
+      <Linked market={market} show={show}>
+        <section className="panel" data-panel={id} data-shows={market}>
+          {frame?.mark}
+          {frame?.menu}
+          {id.startsWith('ticket') && <Form key={market} />}
+          {['BTC', 'ETH', 'SOL'].map((coin) => (
+            <button key={coin} data-coin={coin} onClick={() => show(`${coin}-PERP`)}>
+              {coin}
+            </button>
+          ))}
+        </section>
+      </Linked>
     );
   };
   return {
@@ -135,15 +138,17 @@ const press = (el: Element | null | undefined): Promise<void> => {
   return act(async () => el.click());
 };
 const mark = (id: string): HTMLElement | null => panel(id).querySelector<HTMLElement>('button.boxMark');
+/** What the last small window said of its groups. */
+let offered: string[] = [];
 /** Opens a small window as the browser does, and presses the group in it. */
 const aim = async (opener: HTMLElement, to: string): Promise<void> => {
   const pop = opener.ownerDocument.getElementById(opener.getAttribute('popovertarget')!)!;
   const toggle = (newState: string): Promise<void> =>
     act(async () => void pop.dispatchEvent(Object.assign(new Event('toggle'), { newState })));
   await toggle('open');
-  await press(
-    [...pop.querySelectorAll('.linkRow button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').startsWith(to)),
-  );
+  const all = [...pop.querySelectorAll('.linkRow button')];
+  offered = all.map((b) => b.getAttribute('title') ?? b.textContent ?? '');
+  await press(all.find((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').startsWith(to)));
   await toggle('closed');
 };
 const menu = (id: string): HTMLElement => panel(id).querySelector<HTMLElement>('[data-menu]')!;
@@ -191,8 +196,9 @@ it.each(['scanner', 'watchlist', 'relative', 'exposure', 'orders'])(
     await press(panel('list1').querySelector('[data-coin=SOL]'));
     expect([shows('chart2'), shows('ticket1'), went]).toEqual(['SOL-PERP', 'BTC-PERP', []]);
 
-    // And back to the order, from the mark this time.
+    // And back to the order, from the mark this time. It names the order's own market, not the one of the group it stands in.
     await aim(mark('list1')!, 'Group 1');
+    expect(offered.slice(0, 3)).toEqual(['With the order · BTC', 'SOL', 'New group']);
     await press(panel('list1').querySelector('[data-coin=ETH]'));
     expect([shows('ticket1'), shows('chart2'), went]).toEqual(['ETH-PERP', 'SOL-PERP', ['desk ETH-PERP']]);
   },
