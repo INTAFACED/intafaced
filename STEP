@@ -1,15 +1,13 @@
-const bk = async () => { const b = await kit.venueBook(user); return { money: Number(await kit.venueMoney(user))/1e18, pos: b.positions.map(p=>`${p.side} ${p.size??p.remaining} ${p.symbol}`.replace(/\d+(?=\d{18})/, m=>m)), orders: b.orders.map(o=>`${o.side} ${o.remaining} ${o.symbol} @${o.trigger?.price??o.price}`) }; };
-print(JSON.stringify(await bk(), (k,v)=>typeof v==='bigint'?String(v):v));
-const reqs = [];
-page.on('request', r => { if (r.url().includes('practiceRuns.add')) reqs.push({ url: r.url(), body: r.postData(), headers: r.headers() }); });
-await page.getByRole('radio', { name: '$1,000', exact: true }).click();
-const add = page.getByRole('button', { name: 'Add $1,000' });
-await add.dblclick();
-await page.waitForTimeout(4000);
-print((await page.locator('.y-form').first().innerText()).slice(0,300));
-print('add requests sent', reqs.length, JSON.stringify(reqs.map(r=>r.body)).replace(/0x[0-9a-fA-F]{40}/g,'0x…'));
-// the same call sent again, as after a lost answer
-const again = await page.evaluate(async ({url, body, headers}) => { const h = Object.fromEntries(Object.entries(headers).filter(([k]) => !/^(:|host|content-length|cookie|origin|referer|sec-|user-agent|accept-encoding|connection)/i.test(k))); const r = await Promise.all([1,2,3].map(()=>fetch(url, { method: 'POST', headers: h, body }).then(x=>x.text()))); return r.map(t => { const m = t.match(/"add":\{"nth":\d+/); const a = t.match(/"added":"[^"]*"/); return t.length < 300 ? t : `${m?.[0]} ${a?.[0]}`; }); }, reqs[0]);
-print(again);
-print(JSON.stringify(await bk(), (k,v)=>typeof v==='bigint'?String(v):v));
-await t.snap('after-add');
+const field = page.getByLabel('Another amount');
+for (const v of ['99', '100.5', '1000001', '-500', 'abc', '1e9']) {
+  await field.fill(v); await page.waitForTimeout(150);
+  print(v, '|', (await page.locator('.y-form .y-wrong').allInnerTexts()).join(' / '), '| buttons:', JSON.stringify(await page.locator('.y-form button:not([role=radio])').evaluateAll(bs=>bs.map(b=>`${b.innerText}:${b.disabled||b.getAttribute('aria-disabled')==='true'}`))));
+}
+await field.fill('100'); await page.waitForTimeout(150);
+const ph = await open('phone');
+const p = (await home('phone')).page;
+await p.waitForTimeout(1000);
+const ph2 = await open('phone');
+await ph2.go('/money').catch(e=>print('phone money: '+String(e).slice(0,200)));
+await ph2.snap('phone-money');
+print((await ph2.page.locator('body').innerText()).slice(0,900));
