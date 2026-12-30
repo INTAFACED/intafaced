@@ -9,7 +9,8 @@ import type { Held, Proof } from './unanswered';
  * to an exchange we no longer trade on, so nobody here will learn what became of it. Nothing of it can be at the one of today.
  */
 export type Found =
-  | { readonly is: 'reached'; readonly order: VenueOrder | null }
+  /** `gone`: only seen by its order no longer waiting. That order can have filled just as well, so it is no proof that a cancel arrived. */
+  | { readonly is: 'reached'; readonly order: VenueOrder | null; readonly gone?: true }
   | { readonly is: 'refused'; readonly why: string | null }
   | { readonly is: 'never' }
   | { readonly is: 'elsewhere' }
@@ -40,7 +41,8 @@ async function shownBy(venue: Read, owner: string, proof: Proof): Promise<Found 
   if (!open.ok) return 'unread';
   const same = (id: string) => (o: VenueOrder) =>
     [o.venueClientOrderId, o.venueOrderId].some((one) => one?.toLowerCase() === id.toLowerCase());
-  if (proof.by === 'gone') return proof.ids.some((id) => open.data.value.some(same(id))) ? null : { is: 'reached', order: null };
+  if (proof.by === 'gone')
+    return proof.ids.some((id) => open.data.value.some(same(id))) ? null : { is: 'reached', order: null, gone: true };
   const order = open.data.value.find(same(proof.id));
   return order?.trigger?.price === proof.price ? { is: 'reached', order } : null;
 }

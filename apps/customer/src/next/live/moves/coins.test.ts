@@ -291,6 +291,21 @@ describe('nothing goes out twice', () => {
     expect(w.went).toHaveLength(1);
   });
 
+  // Catches: the window of a lost purchase that never hears its own answer, because a coin's press goes by another name than its review.
+  it.each(['cut after', 'cut before'] as const)('says under which name the answer to a lost one will come (%s)', async (fault) => {
+    const tab = w.tab();
+    w.state.submit = fault;
+    w.state.settle = false;
+    const answer = await tab.coins.send(await reviewed(tab, buying('0.002')));
+    if (answer.result !== 'unanswered') throw new Error(answer.result);
+    w.state.settle = true;
+    w.state.submit = null;
+    await later(tab);
+    const now = tab.orders.became.read();
+    expect(answer.presses).toHaveLength(1);
+    expect('value' in now && now.value.map((one) => one.review)).toEqual(answer.presses);
+  });
+
   // Catches: an earlier purchase sounding like a receipt for the order being reviewed now.
   it('dates the previous coin order by the press and sends nothing on the new review', async () => {
     const tab = w.tab();

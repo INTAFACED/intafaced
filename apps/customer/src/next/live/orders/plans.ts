@@ -330,10 +330,18 @@ export function answered(plans: readonly Plan[], answers: readonly Outcome[], re
   const without = answers.flatMap((one, i) => (one.result === 'accepted' ? [] : [named(one, i)])).join(' ');
   const taken = answers.filter((one) => one.result === 'accepted');
   const first = answers[0]!;
-  if (taken.length === 0 && first.result !== 'accepted')
-    return answers.some((one) => one.result === 'unanswered')
-      ? { result: 'unanswered', words: without }
-      : { result: 'refused', code: first.result === 'refused' ? first.code : 'next.failed', words: without };
+  if (taken.length === 0 && first.result !== 'accepted') {
+    const lost = answers.filter((one) => one.result === 'unanswered');
+    if (lost.length === 0) return { result: 'refused', code: first.result === 'refused' ? first.code : 'next.failed', words: without };
+    const atOnce = answers.flatMap((one, i) => (one.result === 'refused' ? [named(one, i)] : [])).join(' ');
+    return {
+      result: 'unanswered',
+      words: without,
+      // One without a name leaves all of it unknown: the named ones alone are not the whole press.
+      ...(lost.every((one) => one.presses?.length) ? { presses: lost.flatMap((one) => one.presses!) } : {}),
+      ...(atOnce ? { atOnce } : {}),
+    };
+  }
   const worth = (one: Accepted) => (one.price === null ? ZERO : times(dec(one.filled) ?? ZERO, dec(one.price) ?? ZERO));
   const closed: string[] = [];
   const earns = (market: string) => {
@@ -342,7 +350,10 @@ export function answered(plans: readonly Plan[], answers: readonly Outcome[], re
   };
   const parts = answers.flatMap((one, i): Part | Part[] => {
     const { market, closes } = plans[i]!;
-    if (one.result !== 'accepted') return { market, words: named(one, i), state: one.result };
+    if (one.result !== 'accepted') {
+      const press = one.result === 'unanswered' && one.presses?.length === 1 ? one.presses[0]! : null;
+      return { market, words: named(one, i), state: one.result, ...(press === null ? {} : { press }) };
+    }
     const odd = one.parts?.find((part) => part.state !== 'done');
     // What became of each step, never what was meant: between the two the position can change.
     if (!closes)
