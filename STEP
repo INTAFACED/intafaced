@@ -1,7 +1,5 @@
 page.setDefaultTimeout(5000);
-await page.getByRole('button',{name:'Open the desk'}).click();
-await page.waitForTimeout(1500);
-print(page.url());
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean).filter(x=>/cancel|order|open|position/i.test(x)).join(' | ').slice(0,800));
-print((await page.getByRole('tab').allInnerTexts()).join(' | '));
-await t.snap('desk');
+await page.getByRole('tab',{name:/Open orders/}).click();
+await page.waitForTimeout(800);
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/cancel/i.test(x)).join(' | '));
+await t.snap('orders');
