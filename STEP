@@ -14,22 +14,8 @@ const direct=async(size)=>{await page.setViewportSize(size);const start=Date.now
 const resize=async(size)=>{const start=Date.now();await page.setViewportSize(size);for(const ms of [400,4000]){await waitTo(start,ms);await inspect('resize '+size.width+' '+(Date.now()-start)+'ms',ms===4000)}};
 const box=id=>page.locator('[data-box="'+id+'"]:visible');
 const q=x=>kit.squash(x), ticket=()=>page.getByRole('form',{name:/^Order for/});
-print('after first Escape',await page.getByRole('combobox',{name:'Search, trade or do anything'}).isVisible());
-await page.keyboard.press('Escape');await kit.wait(450);
-const s=box('scanner1');
-print('columns',await s.locator('th').evaluateAll(es=>es.map(e=>[e.dataset.col,e.innerText])));
-await s.locator('th').filter({hasText:/^Mark[↑↓\s]*$/}).first().getByRole('button').click();
-await page.mouse.move(30,45);await kit.wait(800);
-print('sort',await s.locator('th[aria-sort]').getAttribute('aria-sort'),(await q(s.locator('tbody'))).slice(0,105));
-await box('chart1').getByRole('button',{name:'5m',exact:true}).click();await kit.wait(1100);
-print('interval',await box('chart1').locator('[data-menu]').first().getAttribute('aria-label'),(await q(box('chart1'))).slice(0,145));
-await kit.price('BTC',60555);
-await kit.wait(1700);
-print('quote',...await Promise.all(['strip1','chart1','scanner1','book1'].map(async id=>(await q(box(id))).slice(0,205))));
-print('ticket controls',await ticket().locator('input').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.placeholder,e.value])));
-print('book prices',await box('book1').locator('button:visible').evaluateAll(es=>es.slice(-8).map(e=>[e.getAttribute('aria-label'),e.title,e.innerText.slice(0,30)])));
-const fields=()=>ticket().locator('input:visible').evaluateAll(es=>es.map(e=>[e.getAttribute('aria-label')||e.placeholder,e.value]));
-const bid=box('book1').locator('.bids [data-price]').first();
-print('before',await fields());let price=await bid.getAttribute('data-price');await bid.click();await kit.wait(600);print('bid picked',price,await fields(),(await q(ticket())).slice(0,148));
-await ticket().getByRole('button',{name:'Details',exact:true}).first().click();print('details',(await q(ticket())).slice(0,370));
-const post=ticket().getByText('Post only',{exact:true});if(await post.count()){await post.first().click();const second=box('book1').locator('.bids [data-price]').nth(2);price=await second.getAttribute('data-price');await second.click();await kit.wait(500);print('second',price,await fields(),(await q(ticket())).slice(0,230),await post.first().evaluate(e=>[e.outerHTML.slice(0,180),e.parentElement.querySelector('input')?.checked]))}
+await page.goto(url);await kit.wait(1800);
+const choose=async words=>{let answer=await t.ask(words);print('search',words,answer.slice(0,185));if(!/depth/i.test(answer))throw Error('no depth');await page.keyboard.press('Enter');await kit.wait(2000);await inspect('command result',true)};
+await choose('btc 1m 15m 4h with depth');
+await page.goto(url);await kit.wait(1700);await choose('add depth');await page.keyboard.press('Alt+z');await kit.wait(900);await inspect('undo');
+print('risk',(await t.ask('long btc risk $100 stop 2%')).slice(0,270));
