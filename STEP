@@ -1,4 +1,9 @@
-const tail = async () => { let b=await page.locator('body').innerText(); const i=b.lastIndexOf('From its top'); return b.slice(i>0?i:-2000).slice(0,1800) };
-await page.getByRole('button',{name:'Stop it',exact:true}).last().click(); await page.waitForTimeout(4000);
-print(await tail()); await t.snap('lim-stopping');
-print(await page.locator('button:visible').evaluateAll(a=>a.slice(-8).map(e=>e.innerText.replace(/\n/g,' ').slice(0,50))));
+const tail = async () => { let b=await page.locator('body').innerText(); const i=b.lastIndexOf('From its top'); return b.slice(i>0?i:-2000).slice(0,2600) };
+await page.getByRole('button',{name:'Close',exact:true}).last().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^EthereumETH/}).first().click(); await page.waitForTimeout(2500);
+await page.getByText('From my wallet',{exact:true}).last().click(); await page.waitForTimeout(2500);
+await page.getByText('At a price',{exact:true}).last().click(); await page.waitForTimeout(2500);
+await page.locator('input:visible').nth(2).fill('50');
+await page.getByText('−10%',{exact:true}).last().click(); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(6000);
+print(await tail()); await t.snap('second-review');
