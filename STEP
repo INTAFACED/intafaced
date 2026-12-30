@@ -1,5 +1,5 @@
 const red=s=>s.replace(/0x[0-9a-fA-F]{8,}/g,'0x[hidden]');
-await page.locator('[role=dialog]').getByRole('button',{name:/^Sell 1 ETH if it falls/}).last().click();
-await page.waitForTimeout(5000);
-const s=red((await page.locator('[role=dialog]').allInnerTexts()).join('\n')); const i=s.lastIndexOf('Sell 1 ETH'); print(s.slice(i,i+1500));
-await t.snap('stuck-laptop');
+await page.locator('[role=dialog]').getByRole('button',{name:/^Stop it/}).last().click();
+await page.waitForTimeout(3000);
+let s=red((await page.locator('[role=dialog]').allInnerTexts()).join('\n')); print(s.slice(-700));
+print((await page.locator('[role=dialog]').getByRole('button').allInnerTexts()).slice(-6).join('|'));
