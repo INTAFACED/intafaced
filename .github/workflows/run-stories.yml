@@ -1,0 +1,61 @@
+# Many random stories of strategies at once (services/svc-trade/src/quant/live-run/random-runs.pg.test.ts), each machine from seeds of its own.
+# It lives on its own branch and starts with a push to it. START holds: machines' first number, minutes, and the seeds' first million.
+name: Stories that never ended
+on:
+  push:
+    branches: [judge/hang-again]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: judge-hang-again
+  cancel-in-progress: true
+
+jobs:
+  stories:
+    name: Stories ${{ matrix.machine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        machine: [70960219]
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      MACHINE: ${{ matrix.machine }}
+      TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/intafaced_trade_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Postgres, in memory
+        run: |
+          docker run -d --name pg --network host --shm-size 1g --tmpfs /var/lib/postgresql/data:rw,size=6g -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=intafaced_trade_test \
+            postgres:16-alpine -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300 -c max_wal_size=1GB -c wal_level=minimal -c max_wal_senders=0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node_modules/.bin/turbo run build --filter='@intafaced/svc-trade^...' --output-logs=errors-only
+      - name: Tell the stories
+        working-directory: services/svc-trade
+        run: |
+          mkdir -p "$RUNNER_TEMP/stories"
+          sed -i 's/    this.log.push(what);/    this.log.push(what); if (process.env.LIVE) appendFileSync(process.env.LIVE, `${what}\n`);/' src/quant/live-run/random-runs.pg.test.ts
+          sed -i 's/const FAILED = .*/const FAILED: number[] = [];/' src/quant/live-run/random-runs.pg.test.ts
+          sed -i 's/one.of !== this.standsStill/true/; s/ENDS_WITHIN_MS = 5 * MINUTE/ENDS_WITHIN_MS = 40_000/' src/quant/live-run/random-runs.pg.test.ts
+          for n in 1 2; do
+            LIVE=$RUNNER_TEMP/stories/$n.live RUNS=3 SEED=$MACHINE GO_ON=1 RUNS_LOG=$RUNNER_TEMP/stories/$n.log timeout 400 ../../node_modules/.bin/vitest run --reporter=dot \
+              src/quant/live-run/random-runs.pg.test.ts > "$RUNNER_TEMP/stories/$n.out" 2>&1 && echo "$n ended" || echo "$n: $?" &
+          done; wait
+          docker exec pg psql -U postgres -c "select datname, state, wait_event_type, wait_event, left(query, 150) q, now() - xact_start age from pg_stat_activity where datname is not null" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: stories-${{ matrix.machine }}
+          path: ${{ runner.temp }}/stories
+          retention-days: 7
