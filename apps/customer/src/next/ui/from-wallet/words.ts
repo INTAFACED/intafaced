@@ -313,7 +313,13 @@ export const allows = (p: Permit): readonly [string, string] => [
   `Up to ${short({ asset: p.asset, amount: p.most })}`,
   `${p.for === 'orders' ? 'For orders you signed' : 'For what repeats, and for stops'}${
     p.needed === null
-      ? ''
+      ? !p.others
+        ? ''
+        : p.others.cut === null
+          ? '. Another app may use it too'
+          : cmp(p.others.cut, '0') === 0
+            ? '. No order here needs it, but another app may'
+            : `. Orders here need ${short({ asset: p.asset, amount: p.others.cut })} of it, and another app may use the rest`
       : cmp(p.needed, '0') === 0
         ? '. Nothing needs it now'
         : cmp(p.needed, p.most) > 0
@@ -330,6 +336,16 @@ export const raises = (x: WalletOrder): { press: string; says: string } | null =
     says: `Your wallet then allows ${to} to be taken instead of ${now}. That is all the ${coins(x)} your ${x.times || x.do === 'stop' ? 'repeated orders and stops' : 'waiting orders'} still need, and no more. It costs a network fee.`,
   };
 };
+/** The press that takes back what no order here needs. Whether another app does is known only to whoever uses it. */
+export const cuts = (all: readonly Permit[]) => ({
+  each: all.flatMap((p) => {
+    const to = p.others?.cut;
+    if (to == null) return [];
+    const [now, only] = [p.most, to].map((amount) => short({ asset: p.asset, amount }));
+    return [{ p, to, press: cmp(to, '0') === 0 ? `Take back the ${now}` : `Allow only ${only} instead of ${now}` }];
+  }),
+  says: 'You can set it to just what your orders here need. Do that only if no other app of yours still needs the rest: an order there could not trade any more.',
+});
 /** After a press that ends something, until the list has it. */
 export const WENT = 'It went out. The network is counting it, and this page says so in a moment. No second press needed.';
 /** Under the ways to take permissions away. */

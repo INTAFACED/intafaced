@@ -53,6 +53,8 @@ export type Act =
   | { readonly does: 'allow'; readonly to: 'needed' | 'nothing' }
   /** Lets just so much be taken again, because the running orders need more than is allowed. The person has read the figure. */
   | { readonly does: 'raise'; readonly token: Address; readonly of: 'orders' | 'plans'; readonly units: bigint }
+  /** Lets no more be taken than the running orders need, also where the rest may be for another app. The person has read both figures. */
+  | { readonly does: 'cut'; readonly token: Address; readonly of: 'orders' | 'plans'; readonly units: bigint }
   /** Brings home what waits in the order account. */
   | { readonly does: 'bring home' };
 
@@ -214,7 +216,8 @@ export function wrongIn(steps: readonly Step[], act: Act, { wallet, view }: Who)
       case 'allow':
         return holds(steps, allowing(act.to, who), who);
       case 'raise':
-        return holds(steps, raising(act, who), who);
+      case 'cut':
+        return holds(steps, setting(act, who), who);
       case 'bring home':
         return ofHome(steps, who);
     }
@@ -297,13 +300,22 @@ function holds(steps: readonly Step[], says: Statement | null, who: Asked): Wron
   return changes.every((c) => says.get(c.of)?.right(c)) ? null : 'changed';
 }
 
-/** One signed order more: what all of them need together with it, no more and no less. Then none of them trades on the permission of another. */
+/**
+ * One signed order more: what all of them need together with it, no more and no less. Then none of them trades on the permission of another. What may be for
+ * another app stays on top of that, and it is what the wallet allows at that moment, or nothing goes out.
+ */
 function ordering({ token, units }: Extract<Act, { does: 'order' }>, { view }: Asked): Statement | null {
   const is = figuresOf(view, token)?.orders;
   if (is === undefined) return null;
-  const all = is.needed + units;
-  // Too much is set right as well. One without a limit was given by another app, and stays.
-  return new Map([[permission('orders', token), { must: is.allowed !== all && is.allowed < NO_LIMIT, right: (c) => c.units === all }]]);
+  // One without a limit was given by another app, and nothing is changed about it.
+  if (is.allowed >= NO_LIMIT) return new Map();
+  const all = is.base + units;
+  return new Map([
+    [
+      permission('orders', token),
+      { must: is.allowed !== all, right: (c) => c.units === all && (is.base === is.needed || c.before === is.allowed) },
+    ],
+  ]);
 }
 /**
  * How far the permissions for one coin may go down once these have ended, from the figure that is there: to what the others that sell it still take. Where
@@ -413,10 +425,11 @@ export function takenBy({ orders, plans }: Pick<WalletView, 'orders' | 'plans'>,
           .map((o) => o.sellAmount);
   return all.reduce((sum, x) => sum + parseUnits(x, is.decimals), 0n);
 }
-/** Up to just what the orders on the page take, and never on top of what another app may need: that was given without us, and nobody has read it. */
-function raising({ token, of, units }: Extract<Act, { does: 'raise' }>, { view }: Asked): Statement | null {
+/** To just what the orders on the page take, up or down as it was read there. What another app may need isn't in that, and `cut` says so to the person. */
+function setting({ does, token, of, units }: Extract<Act, { does: 'raise' | 'cut' }>, { view }: Asked): Statement | null {
   if (units !== takenBy(view, token, of)) return null;
-  return new Map([[permission(of, token), { must: true, right: (c) => c.units === units && c.before !== null && c.before < units }]]);
+  const right = ({ before }: Change): boolean => before !== null && (does === 'raise' ? before < units : before > units);
+  return new Map([[permission(of, token), { must: true, right: (c) => c.units === units && right(c) }]]);
 }
 
 /**

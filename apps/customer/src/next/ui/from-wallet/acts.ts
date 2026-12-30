@@ -1,7 +1,7 @@
 /** The review of an order from somebody's own wallet, and what can be done about one that is under way: once, for the phone and for the Mac. */
 import { useRef, useState } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
-import type { WalletAct, WalletAsk, WalletOrder, WalletReviewed } from '../../plug/from-wallet.ts';
+import type { Permit, WalletAct, WalletAsk, WalletOrder, WalletReviewed } from '../../plug/from-wallet.ts';
 import { useKnown, usePlug, useStep } from '../columns/kit.tsx';
 import { useReview } from '../columns/sure.tsx';
 import { holds } from './words.ts';
@@ -100,6 +100,7 @@ export function useWalletAct() {
       ),
     allow: (to: 'needed' | 'nothing') => run(to, () => it!.allow(to)),
     raise: ({ id, raise }: WalletOrder) => (raise ? run('raise', () => it!.raise(id, raise.to)) : undefined),
+    cut: (p: Permit, to: Dec) => run(`cut ${p.asset} ${p.for}`, () => it!.cut(p, to)),
     bringBack: () => run('back', () => it!.bringBack()),
   };
 }

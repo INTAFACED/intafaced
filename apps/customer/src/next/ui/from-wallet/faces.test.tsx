@@ -313,6 +313,31 @@ test('what can’t trade says so where it stands and on its page, and a missing 
   }
 });
 
+// Catches: a permission that another app lives on taken away without a word, or one with no way back but "everything".
+test('says what another app may still use, and takes it back only by a press that names both figures', async () => {
+  const cut = vi.fn(async () => ({ ok: true }) as const),
+    some = [
+      { asset: 'USDC', most: '600', needed: null, for: 'orders', others: { cut: '100' } },
+      { asset: 'ETH', most: '2', needed: null, for: 'orders', others: { cut: '0' } },
+      { asset: 'USDC', most: '900', needed: null, for: 'plans', others: { cut: null } },
+    ] as const,
+    plug = plugOf(wallet({ permits: live(some), cut }));
+  for (const face of [<PhoneWalletPlace key="p" />, <GlassWalletPlace key="g" />]) {
+    await show(plug, face);
+    expect(box.textContent).toContain('Orders here need $100 of it, and another app may use the rest');
+    expect(box.textContent).toContain('No order here needs it, but another app may');
+    expect(box.textContent).toContain('Another app may use it too');
+    expect(box.textContent).toContain('Do that only if no other app of yours still needs the rest');
+    expect(button('Take away what nothing needs')).toBeUndefined();
+    await press('Allow only $100 instead of $600');
+    expect(cut).toHaveBeenLastCalledWith(some[0], '100');
+    await press('Take back the 2 ETH');
+    expect(cut).toHaveBeenLastCalledWith(some[1], '0');
+    expect(cut).toHaveBeenCalledTimes(2);
+    cut.mockClear();
+  }
+});
+
 // Catches: "All of it" that leaves a billionth of a coin behind, and then a stop that "holds only 0.0000000023 ETH".
 test('all of a coin is all of it, to its last digit, and what is left over isn’t said as an amount', async () => {
   const whole = '3.508516952338913708',

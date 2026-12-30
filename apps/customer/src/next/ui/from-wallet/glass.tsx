@@ -27,6 +27,7 @@ import {
   asksOf,
   calledThere,
   costsOf,
+  cuts,
   DOES,
   eachWords,
   endsHow,
@@ -494,6 +495,7 @@ export function GlassWalletPlace(): JSX.Element {
     none = useNothingThere();
   if (!p) return <Say>{none}</Say>;
   const spare = p.permits?.some((x) => x.needed !== null && cmp(x.needed, x.most) < 0),
+    others = cuts(p.permits ?? []),
     too = endsToo(p.aside, p.items);
   return (
     <div className="form fw-place">
@@ -551,6 +553,18 @@ export function GlassWalletPlace(): JSX.Element {
             </button>
           </div>
           <Say>{TAKES_AWAY}</Say>
+          {others.each.length ? (
+            <>
+              <Say>{others.says}</Say>
+              <div className="fw-acts">
+                {others.each.map(({ p: x, to, press }) => (
+                  <button key={press} type="button" disabled={!!a.busy} onClick={() => a.cut(x, to)}>
+                    {a.busy === `cut ${x.asset} ${x.for}` ? 'Look at your wallet' : press}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
         </>
       ) : null}
       {p.aside.length ? (

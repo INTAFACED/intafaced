@@ -732,6 +732,7 @@ live/from-wallet/index.ts
   .watch → add#0:tell
   =about → decimals | about | buy.decimals | buy
   =at → price ×3
+  =cut → most | others.cut | decimals
   =d → stop
   =fits → decimals ×3 | give
   =free → sub#1:needed
@@ -779,6 +780,7 @@ live/from-wallet/items.ts
   =got → add#0:n
   Its time is over. In a few minutes it is certain that it did .price → amount ×4
 live/from-wallet/later.ts
+  .cut → cut#0:permit | cut#1:to
   =runs → here
 live/from-wallet/notes.ts
   # orders → elsewhere
@@ -7285,6 +7287,7 @@ ui/first/welcome.tsx
   Your money → everything
   onClick=<button → open
 ui/from-wallet/acts.ts
+  .cut → cut#0:p | cut#1:to
   .no → stop
   .raise → to
   =before → open
@@ -7316,9 +7319,11 @@ ui/from-wallet/glass.tsx
   =stepped → toStep·half-up | toStep#0:p
   Each time → each
   You get at least → least
+  ing. Nobody may take anything out of it. Not read right now. → says | each
   of=<Before → before
   of=How many times → now.most
   on=How far from now → price
+  onClick=<button → cut#0:x | cut#1:to
   under=You pay each time You pay You sell → gets
   value=Sells if it falls to At or below At or above → price
   …Check it Order it again anyway Look at your wallet Hold to b → waits
@@ -7337,9 +7342,11 @@ ui/from-wallet/phone.tsx
   disabled=Once more → now.most
   far=Sells if it falls to At or below At or above → pct·1 | far
   have=You pay each time You pay You sell → have
+  ing. Nobody may take anything out of it. Not read right now. → says | each
   mark=Sells if it falls to At or below At or above → mark
   of=<Before → before
   on=<Chips → price
+  onClick=<button → cut#0:x | cut#1:to
   ook at this one first From your wallet. Look once, then hold → waits
   press=<GoBar → ask
   share=You pay each time You pay You sell → part
@@ -7352,8 +7359,9 @@ ui/from-wallet/words.ts
   #, already taken off → fee
   , # of → times.done
   . Each may take # from your wallet, and no → gives
-  .amount → round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | round·2·floor | ask.give | ask | least | most ×2 | needed ×2 | mul·floor | mul#0:times.gives | mul#1:times.done | got
+  .amount → round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | round·2·floor | ask.give | ask | least | most ×2 | others.cut | needed ×2 | mul·floor | mul#0:times.gives | mul#1:times.done | got
   .asset → least
+  .each → most
   =all → have
   =coins → gives
   =does → gives ×2
@@ -7366,6 +7374,7 @@ ui/from-wallet/words.ts
   =raises → raise.to | gives
   =share → plain#0:mul·half-up | mul#0:x
   =sum → amount ×2 | many·8
+  =to → others.cut
   =walletSays → amount
   =went → gives
   =zeros → amount ×2

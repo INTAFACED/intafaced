@@ -59,7 +59,7 @@ import {
   type Plan,
 } from '../store/views.js';
 import { marketValue, pairOf } from './market.js';
-import { mayTradeAt, neededForOrders, needs, NO_LIMIT, termsOf } from './orders.js';
+import { mayBeOthers, mayTradeAt, neededForOrders, needs, NO_LIMIT, termsOf } from './orders.js';
 
 /** Time for a person to look, and to send two transactions, before the first part opens. */
 const HEAD_START = 600;
@@ -508,10 +508,13 @@ export async function setApprovals(
           : `Lower what CoW Protocol may take to ${wire(token, target)} ${token.symbol}, ${what}`;
       steps.push(permissionStep(token.address, { wallet, spender, now: allowed, units: target, label }));
     };
+    const forSigned = needs(signed.open, token);
     change(COW.vaultRelayer.address, {
       allowed: forOrders,
-      needed: needs(signed, token),
-      shared: forOrders >= NO_LIMIT,
+      needed: forSigned,
+      shared:
+        forOrders >= NO_LIMIT ||
+        (await mayBeOthers(app.sql, { wallet, token, now: head.time, cancelled: signed.cancelled, spare: forOrders - forSigned })),
       what: 'for your swap and limit orders',
     });
     const is = approvalOf(plans, { token, allowed: forPlans, elsewhere });
@@ -783,6 +786,9 @@ async function viewAt(
   const { plans } = accountOrders;
   // What the contract says has ended before we counted it. One that only CoW dropped can still trade, so what it needs is still needed.
   const closed = new Set(orders.filter((o) => o.state === 'filled' || (o.state === 'cancelled' && !o.mayStillTrade)).map((o) => o.uid));
+  const cancelled = new Set(
+    orders.filter((o) => closed.has(o.uid) && o.state === 'cancelled' && BigInt(o.validTo) >= time).map((o) => o.uid),
+  );
   const late = at === 'stored' || behind(head) || cursor === null || head.number - cursor.number > BigInt(app.settings.confirmations);
   const balances = await Promise.all(
     (at === 'stored' ? [] : TOKENS).map(async (token) => {
@@ -795,7 +801,8 @@ async function viewAt(
         app.chain.allowance(token.address, { owner: account, spender: COW.vaultRelayer.address }, at),
         neededForOrders(app.sql, { wallet, token, now: time, closed }),
       ]);
-      return { token, mine, waiting, forOrders, forPlans, ofAccount, neededOrders, neededPlans: neededForPlans(plans, token) };
+      const others = await mayBeOthers(app.sql, { wallet, token, now: time, cancelled, spare: forOrders - neededOrders });
+      return { token, mine, waiting, forOrders, forPlans, ofAccount, neededOrders, others, neededPlans: neededForPlans(plans, token) };
     }),
   );
   // An approval is judged only when we have every order. One that was placed a moment ago is not in our copy yet, and whoever lowered the
@@ -874,7 +881,13 @@ async function viewAt(
       const backed = (is: 'right' | 'low' | 'high' | 'shared', needed: bigint) =>
         is === 'right' && needed > 0n && b.mine < b.neededOrders + b.neededPlans ? 'short' : is;
       const orderApproval =
-        b.forOrders === b.neededOrders ? 'right' : b.forOrders < b.neededOrders ? 'low' : b.forOrders >= NO_LIMIT ? 'shared' : 'high';
+        b.forOrders === b.neededOrders
+          ? 'right'
+          : b.forOrders < b.neededOrders
+            ? 'low'
+            : b.forOrders >= NO_LIMIT || b.others
+              ? 'shared'
+              : 'high';
       return {
         token: b.token.address,
         wallet: wire(b.token, b.mine),

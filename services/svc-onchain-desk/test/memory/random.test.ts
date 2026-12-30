@@ -1,7 +1,7 @@
 import { appendFileSync } from 'node:fs';
 import type { Step } from '@intafaced/onchain-desk-contract';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
-import { toHex, type Address, type Hex, maxUint256 } from 'viem';
+import { maxUint256, parseUnits, toHex, type Address, type Hex } from 'viem';
 import { COW, tokenAt, type Token } from '../../src/chain/network.js';
 import { digestInUid, KIND_SELL } from '../../src/cow/order.js';
 import {
@@ -211,6 +211,19 @@ class Run {
     this.log.push(`an order made elsewhere: ${kind} ${planId(params).slice(0, 8)}`);
   }
 
+  /** What another app was allowed ends in a one, and no order here does. So nobody has to remember whose it is. */
+  private readonly theirs = (allowed: bigint): boolean => allowed % 10n === 1n;
+  private readonly forOrders = (token: Token): Promise<bigint> =>
+    this.desk.chain.allowance(token.address, { owner: WALLET, spender: COW.vaultRelayer.address });
+  /** A permission of ours that no order came for, or that the network took back: then nobody can tell whose the rest is, and it is left alone. */
+  private readonly muddled = new Set<Token>();
+  private async otherApp(): Promise<void> {
+    const token = this.r.next() < 0.5 ? USDC : WETH;
+    const units = (token === USDC ? usdc(this.r.whole(1, 900)) : eth(this.r.whole(1, 3))) + 1n;
+    this.desk.approve(token, WALLET, units, COW.vaultRelayer.address);
+    this.log.push(`another app may take ${units} ${token.symbol}`);
+  }
+
   /** What the signed orders of one coin can still take, as the contract says it. */
   private async signedNeeds(token: Token): Promise<bigint> {
     let needs = 0n;
@@ -235,7 +248,14 @@ class Run {
       const amount = selling ? `0.${r.whole(1, 9)}` : String(r.whole(1, 6) * 50);
       const worth = selling ? Number(amount) * this.price : Number(amount) / this.price;
       const seconds = r.one([90, 900, 7_200, 86_400]) ?? 900;
+      const [before, open] = [await this.forOrders(sell), await this.signedNeeds(sell)];
       const made = await answer(desk.sign({ sell, buy, amount, atLeast: (worth * 0.97).toFixed(6), seconds }));
+      const after = await this.forOrders(sell);
+      if (typeof made === 'string' && after !== before) this.muddled.add(sell);
+      if (this.theirs(before) && before >= open && after !== before)
+        expect(after, `${sell.symbol}: what another app may take is still there beside the new order`).toBe(
+          before + parseUnits(amount, sell.decimals),
+        );
       if (r.next() < 0.6) await desk.settle();
       if (r.next() < 0.6) desk.book.mood = 'takes';
       if (typeof made === 'string') return void this.log.push(`signing: ${made}`);
@@ -347,10 +367,18 @@ class Run {
     if (at < 0.89) {
       await desk.settle();
       const view = await desk.view(WALLET);
-      const raise = view.late ? undefined : r.one(desk.raises(view));
-      if (raise && r.next() < 0.5) return void (await this.nowOrLate([raise], 'allows it again'));
+      const sets = view.late ? undefined : r.one([...desk.raises(view), ...desk.cuts(view)]);
+      if (sets && r.next() < 0.5) return void (await this.nowOrLate([sets], 'allows just what is needed'));
+      if (r.next() < 0.3) return this.otherApp();
       const draft = await answer(desk.approvals(WALLET));
-      if (typeof draft !== 'string') await this.nowOrLate(draft.steps, 'takes away what nothing needs');
+      if (typeof draft === 'string') return;
+      for (const token of [USDC, WETH])
+        if (this.theirs(await this.forOrders(token)) && (await this.forOrders(token)) >= (await this.signedNeeds(token)))
+          expect(
+            draft.steps.some((s) => s.to === token.address && s.data.includes(COW.vaultRelayer.address.slice(2).toLowerCase())),
+            `${token.symbol}: what another app may need is left alone`,
+          ).toBe(false);
+      await this.nowOrLate(draft.steps, 'takes away what nothing needs');
       return;
     }
     if (at < 0.905) {
@@ -388,6 +416,7 @@ class Run {
       chain.mine(r.whole(1, 30));
       // The desk's cursor may stand on a block that is gone.
       for (let i = 0; i < 4; i++) await desk.scan();
+      this.muddled.add(USDC).add(WETH);
       return void this.log.push(`the chain replaces ${back} blocks`);
     }
     if (r.next() < 0.45) {
@@ -403,6 +432,7 @@ class Run {
       chain.standStill();
       const seconds = r.whole(100, 1_500);
       await desk.pass(Math.round(seconds / 2), 60);
+      this.muddled.add(USDC).add(WETH);
       if (r.next() < 0.4 && chain.newest > 6n) chain.rewind(chain.newest - BigInt(r.whole(1, 4)));
       desk.setPrice(this.price);
       await this.neverTooEarly();
@@ -532,9 +562,14 @@ class Run {
       const { neededForOrders, orderApproval } = view.balances[i]!;
       expect(toUnits0(token, neededForOrders), `${token.symbol}: what the signed orders need`).toBe(signed);
       const forOrders = await chain.allowance(token.address, { owner: WALLET, spender: COW.vaultRelayer.address });
-      expect(orderApproval === 'short' ? 'right' : orderApproval, `${token.symbol}: CoW may take ${forOrders}, signed ${signed}`).toBe(
-        forOrders < signed ? 'low' : forOrders === signed ? 'right' : 'high',
-      );
+      const [how, says] = [
+        orderApproval === 'short' ? 'right' : orderApproval,
+        `${token.symbol}: CoW may take ${forOrders}, signed ${signed}`,
+      ];
+      if (forOrders <= signed) expect(how, says).toBe(forOrders < signed ? 'low' : 'right');
+      else if (this.theirs(forOrders)) expect(how, says).toBe('shared');
+      else if (this.muddled.has(token)) expect(['high', 'shared'], says).toContain(how);
+      else expect(how, says).toBe('high');
       if (planApproval === 'short' || orderApproval === 'short')
         expect(inWallet < needs.get(token)! + signed, 'the wallet holds enough').toBe(true);
       expect(
@@ -626,6 +661,8 @@ class Run {
       }
       await desk.settle();
       for (const step of (await desk.approvals(WALLET)).steps) chain.send(WALLET, step.to, step.data);
+      await desk.settle();
+      for (const step of desk.cuts(await desk.view(WALLET))) chain.send(WALLET, step.to, step.data);
       for (const token of [USDC, WETH]) {
         expect(
           await chain.allowance(token.address, { owner: WALLET, spender: COW.vaultRelayer.address }),

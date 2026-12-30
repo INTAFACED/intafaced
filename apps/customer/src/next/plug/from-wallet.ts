@@ -43,6 +43,8 @@ export interface Permit {
   needed: Dec | null;
   /** `orders`: for what is bought or sold once. `plans`: for weekly buys and stops. */
   for: 'orders' | 'plans';
+  /** What is more than they need may be for another app. `cut`: the figure they need, down to which the person can set it by `cut`. */
+  others?: { cut: Dec | null };
 }
 
 declare const sealedWallet: unique symbol;
@@ -211,6 +213,8 @@ export interface FromWallet {
   allow(to: 'needed' | 'nothing'): Promise<{ ok: true } | Refused>;
   /** Allows again what an order needs, up to the figure that its `raise` said and they read. */
   raise(item: string, to: Dec): Promise<{ ok: true } | Refused>;
+  /** Allows no more than the orders here need, where the rest may be for another app: the figure that the permission named and they read. */
+  cut(permit: Pick<Permit, 'asset' | 'for'>, to: Dec): Promise<{ ok: true } | Refused>;
   bringBack(): Promise<{ ok: true } | Refused>;
   /** Ends whatever still buys by itself from the open wallet, in one transaction. `elsewhere`: also what other apps ordered there. Stops of ours stay. */
   endAll(elsewhere: boolean): Promise<{ ok: true } | Refused>;

@@ -104,3 +104,48 @@ it('one that CoW took, was called back and then ruled out needs nothing either',
   expect(await dollars()).toMatchObject({ neededForOrders: '0' });
   expect(await chain.balance(WETH.address, WALLET)).toBe(eth(0));
 });
+
+// Catches: an order that somebody signed in another app, dead because we set the permission it lives on to what our own orders need.
+describe('a permission that another app was given', () => {
+  const others = (units: bigint) => desk.approve(USDC, WALLET, units, COW.vaultRelayer.address);
+  const needed = async () => (await desk.approvals(WALLET)).steps;
+
+  it('stays, and a new order is allowed on top of it', async () => {
+    others(usdc(500));
+    await desk.settle();
+    expect(await dollars()).toMatchObject({ allowedForOrders: '500', neededForOrders: '0', orderApproval: 'shared' });
+    expect(await needed()).toEqual([]);
+    const { validTo } = await buys(600);
+    expect(await allowed()).toBe(usdc(600));
+    // It ends without a trade. What it leaves can't be told from the rest any more, so that stays too.
+    chain.goTo(validTo + 20);
+    await desk.settle();
+    expect(await dollars()).toMatchObject({ allowedForOrders: '600', orderApproval: 'shared' });
+    expect(await needed()).toEqual([]);
+    // Whoever knows that nothing else needs it takes it down to what the page says, in one step.
+    await buys(DAY, '50');
+    await desk.settle();
+    for (const step of desk.cuts(await desk.view(WALLET))) expect(chain.send(WALLET, step.to, step.data).ok).toBe(true);
+    expect(await allowed()).toBe(usdc(50));
+    expect(await dollars()).toMatchObject({ orderApproval: 'right' });
+  });
+
+  it('is told from what our own orders left, whichever way they ended', async () => {
+    const [one, two] = [await buys(600, '100'), await buys(DAY, '200')];
+    await buys(DAY, '400');
+    chain.goTo(one.validTo + 20);
+    await desk.settle();
+    expect(await dollars()).toMatchObject({ allowedForOrders: '700', neededForOrders: '600', orderApproval: 'high' });
+    for (const s of (await desk.ruledOut(two.uid as Hex)).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    await desk.settle();
+    expect(await dollars()).toMatchObject({ neededForOrders: '400', orderApproval: 'high' });
+    expect(await needed()).toHaveLength(1);
+    // The next one sets it right, as ever.
+    await buys(DAY, '50');
+    expect(await allowed()).toBe(usdc(450));
+    // One cent beside it is somebody else's figure.
+    others(usdc(750) + 10_000n);
+    await desk.settle();
+    expect(await dollars()).toMatchObject({ orderApproval: 'shared' });
+  });
+});
