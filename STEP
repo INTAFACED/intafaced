@@ -1,2 +1,1 @@
-const p = t.page; await p.mouse.move(5, 5); await p.locator('.fo-looks button').nth(1).click(); await kit.wait(1800);
-for (const s of ['.fo-hero', '.fo-begun', '.fo-cost', '.fo-unknown', '.fo-given', '.fo-key']) print(s, await txt(p, s)); await t.snap('a4-better');
+print(secs(), await txt(t.page, '.fo-looks')); print((await txt(t.page, '.fo-hero')).slice(0, 900));
