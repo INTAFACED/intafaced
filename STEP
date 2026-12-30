@@ -1,5 +1,4 @@
-await page.keyboard.press('Escape');
-await page.getByRole('button',{name:/Somebody new/}).first().click(); await page.waitForTimeout(2000);
-await t.snap('new');
-print((await page.locator('body').innerText()).split('Your wallet')[1]?.slice(0,900));
-print(await page.locator('input,textarea').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>[e.getAttribute('aria-label'),e.placeholder,e.labels?.[0]?.innerText])));
+await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(2000);
+await t.snap('pay');
+print(await page.getByRole('dialog').allInnerTexts());
+print(await page.locator('input,textarea,select').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>[e.getAttribute('aria-label'),e.placeholder,e.labels?.[0]?.innerText,e.value])));
