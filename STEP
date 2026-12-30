@@ -1,7 +1,4 @@
-await page.addInitScript(`(() => { if (window.__tap) return; const T = window.__tap = { socks: [], frozen:false, seen: [] }; const Real = window.WebSocket;
-  window.WebSocket = class extends Real { constructor(...a) { super(...a); T.socks.push(this); this.addEventListener('message', (e) => { if (e.__mine) return; const s = String(e.data); if (s.includes('candles') && !T.frozen) { T.seen.push({ s, ws: this }); if (T.seen.length > 60) T.seen.shift(); } }); } }; })()`);
-await page.reload(); await page.waitForTimeout(7000);
-await page.getByRole('button',{name:/Bitcoin \d/}).first().click(); await page.waitForTimeout(7000);
-print(page.url()); await t.snap('coin');
+t = await home('phone'); page = t.page;
+await page.getByRole('button',{name:/Bitcoin/}).first().click(); await page.waitForTimeout(7000);
+await t.snap('coin');
 print((await page.locator('body').innerText()).slice(0,900));
-print(await page.evaluate(()=>__tap.seen.slice(-2).map(x=>x.s.slice(0,200))));
