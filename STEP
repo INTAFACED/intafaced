@@ -1,4 +1,3 @@
-await page.getByRole('button', {name:'Back'}).first().click(); await t.draws(40);
-globalThis.mklink = async (amt) => { await page.getByText(/They get|In the link/).first().click(); await page.keyboard.type(amt); const bl = page.getByRole('button', {name:'By link'}); if (await bl.count()) await bl.click(); await t.draws(30); await page.getByRole('button', {name:'Once'}).click().catch(()=>{}); await t.draws(20); };
-await mklink('3.21');
-print(await panel()); await t.snap('link-typed');
+await t.snap('link-typed2');
+await page.getByRole('button', {name:/^Review/}).first().click(); await t.draws(60); await kit.wait(5000);
+print(await tail(t,'',900)); await t.snap('link-review');
