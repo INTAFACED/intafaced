@@ -1,7 +1,11 @@
-const b = n => page.getByRole('button',{name:n}).filter({visible:true}).first();
-await b('Test it anyway').click(); await page.waitForTimeout(1500);
-if (await b('Yes, test this').isEnabled().catch(()=>false)) await b('Yes, test this').click();
-await page.waitForFunction(()=>/Let it trade/.test(document.body.innerText),null,{timeout:30000}).catch(()=>{});
-await page.waitForTimeout(1000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,500));
+const b = n => page.getByRole('button',{name:n,exact:true}).filter({visible:true}).first();
+await b('Let it trade anyway').click(); await page.waitForTimeout(2000);
+for (const [n,v] of [['It gets','300'],['One trade is worth','100'],['Stop after losing in a day','100'],['Stop after losing in all','150']]) await page.getByRole('textbox',{name:new RegExp(n)}).fill(v);
+await b('I know it lost money').click(); await page.waitForTimeout(1000);
+global.block=false; global.calls=[];
+page.on('response', async r => { if (/strategyRuns\.start/.test(r.url())) { const x = await r.text().catch(()=>''); const run = x.match(/"run":\{.{0,0}/), step = x.match(/"step":"(\w+)"/)?.[1]; calls.push([r.status(), !!run, step]); if (run) global.block=true; } });
+await page.route(/strategyRuns\.start/, route => global.block ? route.abort() : route.fallback());
+await b('Let it trade').click(); await page.waitForTimeout(14000);
+print(JSON.stringify(calls), global.block);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').split('How much may it use?')[1]?.slice(-400));
 print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30)).filter(Boolean).join(' | ')));
