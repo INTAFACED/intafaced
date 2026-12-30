@@ -1,1 +1,7 @@
-print(page.url().replace(/0x[0-9a-f]+/gi,'0x…'))
+await page.setViewportSize({ width: 1440, height: 900 });
+await t.go('/home'); await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Desk' }).first().click(); await page.waitForTimeout(8000);
+print((await page.locator('body').innerText()).slice(0, 900));
+print('canvases', await page.locator('canvas').count());
+await t.snap('desk-a'); await page.waitForTimeout(20000); await t.snap('desk-b');
+print('---', (await page.locator('body').innerText()).slice(0, 500));
