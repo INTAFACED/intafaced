@@ -1,1 +1,24 @@
-print(await page.evaluate(() => window.__posts.slice(-8).map(p => p.join('  ')).join('\n')));
+await page.addInitScript(() => {
+  const inner = window.fetch; window.__api = []; window.__lost = [];
+  window.fetch = async (...a) => {
+    const u = String(a[0]?.url ?? a[0]).replace(/^https?:\/\/[^/]+/, '');
+    const method = a[1]?.method ?? (a[0] instanceof Request ? a[0].method : 'GET');
+    let body = String(a[1]?.body ?? '');
+    if (!body && a[0] instanceof Request && method !== 'GET') body = await a[0].clone().text().catch(() => '');
+    const res = await inner(...a);
+    if (method === 'GET' || !u.startsWith('/api/')) return res;
+    const text = await res.clone().text().catch(() => '');
+    const btc = /BTC-PERP/.test(body) || /BTC-PERP/.test(text), cancel = /cancel/i.test(u);
+    window.__api.push([u.slice(0, 70), method, btc, body.slice(0, 120)]);
+    if (window.__drop && !window.__lost.length && btc && !cancel && /venue/.test(u)) { window.__lost.push([u.slice(0, 70), body.slice(0, 200)]); throw new TypeError('Failed to fetch'); }
+    return res;
+  };
+});
+await page.reload(); await new Promise(r => setTimeout(r, 8000));
+await page.getByRole('button', { name: 'Close all' }).first().click({ timeout: 6000 }); await new Promise(r => setTimeout(r, 2500));
+await page.evaluate(() => { window.__api.length = 0; window.__drop = true; });
+await page.getByRole('button', { name: /^Confirm close all positions/ }).first().click({ timeout: 5000 });
+await new Promise(r => setTimeout(r, 14000));
+print('lost', await page.evaluate(() => JSON.stringify(window.__lost)));
+print(await page.evaluate(() => window.__api.slice(0, 8).map(x => x.join(' ')).join('\n')));
+await t.snap('ca3');
