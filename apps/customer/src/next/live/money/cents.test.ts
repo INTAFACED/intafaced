@@ -378,3 +378,4 @@ describe('the open profit of each trade', () => {
     }
   });
 });
+// measured after1 2
