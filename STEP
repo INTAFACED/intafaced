@@ -1,10 +1,10 @@
 const p = await home('phone');
 const P = p.page;
-const top = () => P.evaluate(() => { const d=[...document.querySelectorAll('[role=dialog]')].filter(e=>e.getClientRects().length).pop(); return (d ?? document.body).innerText.slice(0,300).replace(/\n/g,' | '); });
-await P.getByRole('button',{name:'Search or say what to do'}).first().click(); await P.waitForTimeout(1500);
+const top = () => P.evaluate(() => document.body.innerText.slice(0,400).replace(/\n/g,' | '));
+const box = P.getByRole('combobox',{name:'Search or say what to do'}).first();
+await box.click(); await P.waitForTimeout(1200);
 for (const q of ['move all eth buy orders down 10','eth ask orders down 10','eth orders down 10','eth bids down +10','move sell orders down 10']) {
   await P.locator('input:visible').last().fill(q); await P.waitForTimeout(1500); print(q + ' => ' + await top());
 }
 await P.locator('input:visible').last().fill('eth ask orders down 10'); await P.waitForTimeout(1200); await p.snap('phone-ask-row');
 await P.keyboard.press('Enter'); await P.waitForTimeout(2500); await p.snap('phone-ask-review'); print(await top());
-await P.keyboard.press('Escape'); await P.waitForTimeout(800); await p.snap('phone-after');
