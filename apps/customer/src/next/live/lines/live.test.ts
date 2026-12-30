@@ -3,7 +3,7 @@ import type { Account, Danger, Market, Order, Position, Quote } from '../../plug
 import type { Line, WorstDayMove } from '../../plug/lines.ts';
 import type { Rules } from '../../plug/rest.ts';
 import type { Way } from '../../plug/markets.ts';
-import { cell } from '../cell.ts';
+import { cell, type Cell } from '../cell.ts';
 import { EMPTY_SILENCE, tradeKey, withoutOldTrades } from '../../base/one-line.ts';
 import { createLines, type KeptValue } from './live.ts';
 import { EMPTY_NOTICE_MEMORY, type NoticeMemory } from './urgent-notice.ts';
@@ -483,5 +483,101 @@ describe('createLines live engine', () => {
       ]);
       expect(withoutOldTrades(ignored, 5, {})).toEqual(ignored);
     });
+  });
+});
+
+/** The same reading once it is of before, and as one of now again. */
+const aging =
+  <T>(one: Cell<T>) =>
+  (now: 'old' | 'known', at = NOW): void => {
+    const from = one.read();
+    if ('value' in from) one.set({ is: now, value: from.value, at });
+  };
+
+describe('the sentence on Home once the account can’t be read any more', () => {
+  const known = <T>(value: T) => ({ is: 'known', at: NOW, value }) as const,
+    old = <T>(value: T, at = NOW - 90 * 60_000) => ({ is: 'old', at, value }) as const;
+  const said = (lines: ReturnType<typeof createLines>['lines']): Line | null => {
+    const now = lines.now.read();
+    return 'value' in now ? now.value : null;
+  };
+
+  // Catches: "would close your BTC trade" with a loss in dollars and a ready stop, standing there as if it were of now long after the connection went.
+  it.each(['positions', 'orders', 'dangers', 'account'] as const)(
+    'takes the amount back while the sentence stands, with %s old',
+    (which) => {
+      const { deps, positions, dangers } = makeDeps({ positions: [BARE_BTC] });
+      const put = { positions: aging(positions), orders: aging(deps.orders), dangers: aging(dangers), account: aging(deps.account) }[which];
+      const { lines, start } = createLines(deps);
+      const stop = start();
+      const seen: (Line | null)[] = [];
+      const off = lines.now.watch(() => void seen.push(said(lines)));
+      const fresh = said(lines)!;
+      expect(fresh.words).toMatch(/would close your BTC trade/);
+      put('old', NOW - 90 * 60_000);
+      const then = said(lines)!;
+      expect(seen.at(-1)).toEqual(then);
+      expect(then).toMatchObject({ id: fresh.id, moment: 'leave', stake: '0', press: { open: 'desk', market: 'BTC-PERP' }, unread: true });
+      expect(then.words).toMatch(/^BTC: current risk can’t be confirmed\. Your account was last read .*at \d\d:\d\d\.$/);
+      expect(then.words + then.button).not.toMatch(/\$|%|would close/);
+      expect(then.figures).toBeUndefined();
+      // and it is back, whole, as soon as it is read again
+      put('known');
+      expect(said(lines)).toEqual(fresh);
+      expect(seen.at(-1)).toEqual(fresh);
+      off();
+      stop();
+    },
+  );
+
+  // Catches: a sentence that was put away and comes back only because the connection went.
+  it('stays put away when the account goes old, and after it is back', () => {
+    const { deps, positions } = makeDeps({ positions: [BARE_BTC] });
+    const { lines, start } = createLines(deps);
+    const stop = start();
+    lines.dismiss(said(lines)!);
+    expect(said(lines)).toBeNull();
+    positions.set(old([BARE_BTC]));
+    expect(said(lines)).toBeNull();
+    positions.set(known([BARE_BTC]));
+    expect(said(lines)).toBeNull();
+    stop();
+  });
+
+  it('says of a limit that was reached that it holds, and no longer how much was lost', () => {
+    const reached: Rules = {
+      dayLoss: { now: { most: '300', hard: true }, coming: null },
+      pause: { now: null, coming: null },
+      count: { now: null, coming: null },
+      done: null,
+      today: { lost: '312.4', trades: null, until: TOMORROW },
+      met: { rule: 'dayLoss', holds: true, words: 'Limit reached', until: TOMORROW },
+    };
+    const { deps, rules } = makeDeps({ rules: reached });
+    const { lines, start } = createLines(deps);
+    const stop = start();
+    const fresh = said(lines)!;
+    expect(fresh.moment).toBe('day');
+    rules.set(old(reached));
+    expect(said(lines)).toMatchObject({
+      id: fresh.id,
+      moment: 'day',
+      words: expect.stringContaining('$300 limit you set today. No new trades'),
+    });
+    expect(said(lines)!.words).not.toContain('312');
+    rules.set(known(reached));
+    expect(said(lines)).toEqual(fresh);
+    stop();
+  });
+
+  // Catches: a warning to a closed app that is sent a second time, or taken back, because a page lost its connection.
+  it('sends a phone the same one warning, and no second one', () => {
+    const { deps, positions, deliver } = makeDeps({ positions: [BARE_BTC], hidden: true });
+    const stop = createLines(deps).start();
+    expect(deliver).toHaveBeenCalledTimes(1);
+    positions.set(old([BARE_BTC]));
+    positions.set(known([BARE_BTC]));
+    expect(deliver).toHaveBeenCalledTimes(1);
+    stop();
   });
 });

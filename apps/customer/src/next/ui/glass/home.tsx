@@ -55,7 +55,7 @@ import {
   whole,
 } from '../columns/kit.tsx';
 import { AllEnds } from '../columns/all-ends.tsx';
-import { aloneBut, aloneTitle, staysWords, useAlone, useSafeNote, type SafeNote } from '../columns/alone.ts';
+import { aloneBut, aloneTitle, staysWords, useAlone, useSafeNote, useUnconfirmed, type SafeNote } from '../columns/alone.ts';
 import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useLeftOut, useListedThen, useWhy } from '../columns/state.tsx';
@@ -192,7 +192,7 @@ function GlassBody({
   const has = known(seenOf(plug).holdings.read()),
     holdings = has && countedIn(has),
     positions = known(plug.positions.read()),
-    { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
+    { need, repairs, calm, unsure: calmBefore } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
     standing = need.filter(isStanding),
     visits = useVisits(under) && !reading,
     rawOneLine = useHomeOneLine(plug),
@@ -319,7 +319,7 @@ function GlassBody({
                       pushOffer.afterLater(line);
                     }}
                   />
-                ) : need.length || (!first.visible && calm && !bare) ? (
+                ) : need.length || (!first.visible && (calm || calmBefore) && !bare) ? (
                   <Needs all={need} place />
                 ) : lineRoom ? (
                   <LineRoom trades={trades.length > 0} calm={calm} />
@@ -357,7 +357,7 @@ function GlassBody({
                 ) : null}
                 {!reading?.snapshot ? (
                   <>
-                    {need.length || (!first.visible && calm) ? <Needs all={need} /> : null}
+                    {need.length || (!first.visible && (calm || calmBefore)) ? <Needs all={need} /> : null}
                     <Received />
                     <While />
                   </>
@@ -693,8 +693,10 @@ function Needs({ all, place = false }: { all: readonly Need[]; place?: boolean }
   const plug = usePlug(),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
-    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
+    unread = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
     trades = (known(plug.positions.read()) ?? []).length > 0,
+    unsure = useUnconfirmed(plug, trades),
+    why = unread ?? unsure,
     walk = useAlone(plug, trades && !all.length && !why),
     safe = useSafeNote(plug);
   if (all.length)

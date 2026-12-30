@@ -1,12 +1,13 @@
 /** What the search says where no row fits the words: a question about the person's own account gets its answer, everything else "No matches". */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { asksAhead } from '../../base/command/question-words.ts';
+import { asksAhead, asksLeverage, asksToLeave, asksWhyHeld } from '../../base/command/question-words.ts';
 import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
 import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { Change, Live, Plug } from '../../plug';
 import type { Away } from '../../plug/markets';
 import type { Told } from '../../plug/rest';
+import { borrowedNow } from '../../base/borrowed.ts';
 import { dollars } from '../../base/dollars.ts';
 import { still } from '../../base/known.ts';
 import { notHere, notPaid, paidThen } from '../../base/paid-then.ts';
@@ -73,11 +74,21 @@ function Said({ told, children }: { told: NonNullable<ReturnType<typeof toldOf>>
   );
 }
 
-/** "Am I safe?", "How much will I earn this week?": the same answer as on Home, in the same words. */
+/** "Am I safe?", "What is my leverage?", "How much will I earn this week?": the same answer as on Home, in the same words. */
 function Safe({ asked, clear }: { asked: string; clear: () => void }) {
   const p = usePlug(),
     home = useHome();
-  for (const feed of [p.positions, p.orders, p.dangers, p.holdings, p.safeMoney?.status ?? NEVER]) useFeed<unknown>(feed);
+  for (const feed of [
+    p.positions,
+    p.orders,
+    p.dangers,
+    p.holdings,
+    p.safeMoney?.status ?? NEVER,
+    asksLeverage(asked) ? p.account : NEVER,
+    p.holds ?? NEVER,
+    p.money?.moves ?? NEVER,
+  ])
+    useFeed<unknown>(feed);
   if (!home) return <div className="pending">Searching…</div>;
   const told = home === 'missing' ? null : home.toldOf(p, asked);
   return told ? <Said told={told} /> : <NoMatches asked={asked} clear={clear} />;
@@ -194,6 +205,17 @@ function Week({ asked, told, when }: { asked: string; told: Told; when: string }
   );
 }
 
+/** "Why can’t I withdraw?" while nobody can say what may leave. */
+function Unread({ of }: { of: Live<unknown> }) {
+  const now = useFeed(of);
+  return (
+    <div className="inkAnswer" role="status">
+      <b>{now.is === 'loading' ? 'Reading your account…' : 'What can leave now can’t be read'}</b>
+      {now.is === 'loading' ? null : <small>We keep checking.</small>}
+    </div>
+  );
+}
+
 const DAY = 86_400_000;
 /** "What happened while I was away?": Home's sum in Home's words, and under it what the desk's own line tells: what closed, filled or was refused. */
 function Missed({ asked, clear }: { asked: string; clear: () => void }) {
@@ -258,6 +280,10 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
   // an answer about a stop or a liquidation that stays open hears at once that these can't be read any more
   useFeed<unknown>(p.positions);
   useFeed<unknown>(p.orders);
+  // and so does one about what may leave, or about a trade that is open or has ended
+  const leaves = asksToLeave(asked);
+  for (const feed of [p.money?.mayLeave, p.money?.places, p.account]) useFeed<unknown>((leaves && feed) || NEVER);
+  useFeed<unknown>(p.trades ?? NEVER);
   // and what it is answered with comes after the page
   useFeed<unknown>(p.rest?.answers ?? NEVER);
   const short = paidThen(p, asked),
@@ -287,7 +313,10 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
   if (asksNext(asked)) return <Next asked={asked} clear={clear} />;
   if (LAST_TRADE.test(asked.toLowerCase().replace(/[?!.\s]+$/, ''))) return <MyTrades asked={asked} clear={clear} />;
   if (tradesNamed(p, asked) || asksOneCoin(p, asked)) return <MyTrades asked={asked} clear={clear} />;
-  if (asksSafe(asked)) return <Safe asked={asked} clear={clear} />;
+  // Of an account somebody only looks at, Home's own answer would be about another one.
+  const own = val(p.who.read())?.as === 'person' && !borrowedNow(p);
+  if (asksSafe(asked) || (own && asksLeverage(asked))) return <Safe asked={asked} clear={clear} />;
+  if (own && asksWhyHeld(asked)) return <Unread of={p.money?.mayLeave ?? p.account} />;
   // Of an account somebody only looks at, nobody knows when they left it.
   return asksMissed(asked) && val(p.who.read())?.as === 'person' && p.mode !== 'watching' ? (
     <Missed asked={asked} clear={clear} />

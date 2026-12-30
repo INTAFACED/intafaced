@@ -62,6 +62,18 @@ export const asksNoPast = (text: string): boolean => {
   return asksAhead(text) || (!WAS.test(t) && ((LEAVE.test(t) && !TO_SEE.test(t)) || SUPPOSED.test(t) || GUESS.test(t)));
 };
 
+/** About what may leave now, and what is held back. */
+export const asksToLeave = (text: string): boolean => /\b(withdraw\w*|take .*out|cash ?out|pay ?out|held|locked in)\b/i.test(text);
+/** "Why can’t I withdraw?": the account's own answer names what is held back, so no order is read from it. */
+export const asksWhyHeld = (text: string): boolean =>
+  /^why (?:can(?:['’]?t|not| not)|am i (?:not able|unable) to|won['’]?t it let me|is it not letting me)\b/i.test(evenly(text).trim()) &&
+  /\b(withdraw|take .*out|cash ?out)\b/i.test(text);
+/** "What is my leverage?": what is used now. How to change it, or the most there is, are other questions. */
+export const asksLeverage = (text: string): boolean =>
+  /^(?:(?:what(?:['’]?s| is)|how (?:high|much) is|show(?: me)?) my (?:current |total |overall |real )?leverage|(?:what|how much) leverage (?:do i (?:have|use)|am i (?:using|on|at)))(?: (?:right )?now| today)?[?!. ]*$/i.test(
+    evenly(text).trim(),
+  );
+
 export type Intent =
   | 'safety'
   | 'sleep'

@@ -11,7 +11,7 @@ import type { Account, Exit, Known, Live, Plug, Position } from '../../plug.ts';
 import type { Line as Sentence, Soon } from '../../plug/lines.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
-import { cell } from '../../live/cell.ts';
+import { cell, type Cell } from '../../live/cell.ts';
 import { GlassHome } from '../glass/home.tsx';
 import { PhoneHome } from '../phone/home.tsx';
 import { Line } from '../sheet/moment.ts';
@@ -330,4 +330,53 @@ it.each<[string, JSX.Element]>([
     await act(async () => root.unmount());
     box.remove();
   }
+});
+
+/** The same reading as one that can go old while Home stands open, and come back. */
+function aging<T>(from: Live<T>): { readonly live: Cell<T>; put(now: 'old' | 'known'): void } {
+  const one = cell<T>(from.read());
+  return {
+    live: one,
+    put: (now) => {
+      const was = one.read();
+      if ('value' in was) one.set({ is: now, value: was.value, at: new Date(2026, 11, 24, 14, 30).getTime() });
+    },
+  };
+}
+// Catches: "You can leave it alone" on a Home that stands open while the connection is gone, and after it is back before the check has answered.
+describe.each(PLACES)('%s, once the account can’t be read any more', (...[name, draw, oneLine]) => {
+  it.each(['positions', 'orders', 'dangers', 'account', 'leaving'] as const)(
+    'says so instead of the all-clear with %s old, and is calm again after',
+    async (which) => {
+      const base = plugOf(undefined, [TRADE], oneLine),
+        feeds = {
+          positions: aging(base.positions),
+          orders: aging(base.orders),
+          dangers: aging(base.dangers),
+          account: aging(base.account),
+          leaving: aging(base.leaving!),
+        },
+        plug: Plug = { ...base, [which]: feeds[which].live },
+        box = document.body.appendChild(document.createElement('div')),
+        root = createRoot(box),
+        times = partial<NonNullable<House['times']>>({ line: new Line(), word: () => '' });
+      try {
+        await act(async () =>
+          root.render(<HouseIs.Provider value={partial<House>({ plug, open: () => undefined, times })}>{draw(plug)}</HouseIs.Provider>),
+        );
+        expect(box.textContent, name).toMatch(CALM);
+        await act(async () => feeds[which].put('old'));
+        expect(box.textContent).not.toMatch(CALM);
+        expect(box.textContent).toMatch(
+          /Your current risk can’t be confirmed\. Your account was last read .*at 14:30\. We keep checking\.|Your account can’t be read right now\./,
+        );
+        await act(async () => feeds[which].put('known'));
+        expect(box.textContent).toMatch(CALM);
+        expect(box.textContent).not.toContain('can’t be confirmed');
+      } finally {
+        await act(async () => root.unmount());
+        box.remove();
+      }
+    },
+  );
 });

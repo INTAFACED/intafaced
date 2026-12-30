@@ -17,7 +17,7 @@ import { money as grouped } from '../../base/format.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
 import { boughtGain, madeBy, madeSince, sinceWords } from '../../base/made.ts';
-import { isOld } from '../../base/old.ts';
+import { isOld, oldSince } from '../../base/old.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Holding, Live, Plug, Position, Time, Trade } from '../../plug.ts';
@@ -277,11 +277,8 @@ const notSure = (what: string, of: Live<unknown>): Asked | null =>
   isOld(of) ? say(`Your ${what} are being checked`, [], ['What comes next', { k: 'next' }], 'It takes a moment.') : null;
 /** What is at risk now can't be told from a reading of before: neither a loss of then nor "nothing". It says when that was, and no figure of it. */
 const notNow = (plug: Plug, ...of: readonly (Live<unknown> | undefined)[]): Asked | null => {
-  const old = of.flatMap((one) => {
-    const k = one?.read();
-    return k?.is === 'old' ? [k.at] : [];
-  });
-  if (!old.length) return null;
+  const at = oldSince(...of);
+  if (at === null) return null;
   // An order without an answer and a transfer that waits for their code stay true, and nobody may send either again.
   const waits = needs(plug).filter(isStanding),
     [first] = waits;
@@ -289,7 +286,7 @@ const notNow = (plug: Plug, ...of: readonly (Live<unknown> | undefined)[]): Aske
     'Your current risk can’t be confirmed',
     waits.slice(0, 5).map((n) => says(n.words, n.says ?? 'waits')),
     first ? [first.act, first.page] : ['What comes next', { k: 'next' }],
-    `${hadWords(Math.min(...old), 'Your account was last read')}. We keep checking.`,
+    `${hadWords(at, 'Your account was last read')}. We keep checking.`,
   );
 };
 const noTrades = (plug: Plug): Asked | null => notRead('trades', plug.positions),
@@ -813,9 +810,14 @@ function lists(plug: Plug, t: string): Asked | null {
       v = tot(of.map(madeInCents)),
       unsure = of.length ? null : notSure('trades', plug.positions);
     if (unsure) return unsure;
+    // What a trade made when it was read last stands with its time, and never as what it makes now.
+    const at = oldSince(plug.positions),
+      sum = `${some(of.length, down ? 'losing trade' : up ? 'winning trade' : 'open trade')}, ${usd(v)} together`;
     return say(
       of.length
-        ? `${some(of.length, down ? 'losing trade' : up ? 'winning trade' : 'open trade')}, ${usd(v)} together`
+        ? at === null
+          ? sum
+          : `${hadWords(at, 'Your trades')}: ${sum}`
         : `You have no ${down ? 'losing' : up ? 'winning' : 'open'} trade`,
       upTo(
         MOST,
@@ -824,6 +826,7 @@ function lists(plug: Plug, t: string): Asked | null {
         (more, rest) => gain(`${more} trades`, tot(rest.map(madeInCents))),
       ),
       ['What comes next', { k: 'next' }],
+      at === null ? undefined : 'What they make or lose now can’t be confirmed. We keep checking.',
     );
   }
   if (/\borders?\b/.test(t) && !/\b(refus\w*|fail\w*|reject\w*|cancel\w*|why|not)\b/.test(t)) {

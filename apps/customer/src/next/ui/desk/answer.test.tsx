@@ -4,7 +4,7 @@ import './no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Account, Change, Danger, Event, Known, Live, Market, Order, Plug, Quote, Trade, Who } from '../../plug';
+import type { Account, Change, Danger, Event, Known, Live, Market, Order, Plug, Position, Quote, Trade, Who } from '../../plug';
 import type { Asset, MarketsPart } from '../../plug/markets';
 import type { Activity, Day, Line, Sums } from '../../plug/money';
 import type { Paid, Rest, Told } from '../../plug/rest';
@@ -576,4 +576,110 @@ test('a question about the future is never answered with what was, and one about
   } finally {
     told.mockImplementation(before);
   }
+});
+
+/** The account behind the search, which can fall silent and come back while an answer stands there. */
+async function withAccount(
+  run: (put: (is: 'known' | 'old' | 'loading') => Promise<void>, own: { -readonly [K in keyof Plug]: Plug[K] }) => Promise<void>,
+) {
+  const at = new Date(2026, 11, 24, 14, 30).getTime(),
+    heard = new Set<() => void>(),
+    own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    before = { ...plug };
+  let state: 'known' | 'old' | 'loading' = 'known';
+  const nothing: Known<never> = { is: 'unknown', why: 'TEST' },
+    unread: Live<never> = { read: () => nothing, watch: () => () => {} };
+  const feed = <T,>(value: T): Live<T> => {
+    const all = { known: { is: 'known', value, at }, old: { is: 'old', value, at }, loading: { is: 'loading' } } as const;
+    return { read: () => all[state], watch: (f) => (heard.add(f), () => void heard.delete(f)) };
+  };
+  const reads = partial<Parameters<typeof answered>[0]>({
+    who: before.who,
+    account: feed(partial<Account>({ equity: '1000', withdrawable: '600.5', marginUsed: '399.5' })),
+    positions: feed([
+      partial<Position>({
+        market: 'ETH-PERP',
+        side: 'long',
+        size: '1',
+        leverage: '1',
+        value: '2000',
+        profit: '-3',
+        stop: null,
+        guardsRead: 'known',
+      }),
+    ]),
+    orders: before.orders,
+    markets: before.markets,
+    places: unread,
+    mayLeave: unread,
+    now: () => at,
+  });
+  Object.assign(own, {
+    account: reads.account,
+    positions: reads.positions,
+    money: { ...before.money, mayLeave: reads.mayLeave, places: reads.places },
+    rest: { ...before.rest, told: (words: string) => answered(reads, words) },
+  });
+  try {
+    await run(
+      (is) =>
+        act(async () => {
+          state = is;
+          for (const tell of new Set(heard)) tell();
+        }),
+      own,
+    );
+  } finally {
+    Object.assign(own, before);
+  }
+}
+
+// Catches: “I don’t understand that question” on the desk for what Home and Help answer (seen on the beta on 30 Dec 2026), and an amount of before told as of now.
+test.each([
+  [
+    "Why can't I withdraw?",
+    /\$600\.50 can leave your trading account.*Behind positions and orders/,
+    /What can leave now can’t be confirmed.*As it was .*at 14:30/,
+  ],
+  ['Why can’t I withdraw?', /\$600\.50 can leave your trading account/, /What can leave now can’t be confirmed/],
+  ['What is my leverage?', /Your trades are worth 2\.0 times what lies in trading/, /Your current risk can’t be confirmed/],
+])('%s is answered in the desk’s search, as of now or not at all', async (text, fresh, old) => {
+  await import('../glass/stage-told');
+  for (const on of [false, true]) {
+    asksItself = on;
+    await withAccount(async (put) => {
+      await type(text);
+      await vi.waitFor(() => expect(says()).toMatch(fresh), { interval: 1 });
+      expect(says()).not.toMatch(/don’t understand|No matches/);
+      // nothing in the sentence can become an order or a withdrawal
+      expect(document.querySelectorAll('.inkbody [role=option]')).toHaveLength(0);
+      await put('old');
+      expect(says()).toMatch(old);
+      expect(says()).not.toMatch(fresh);
+      await put('known');
+      expect(says()).toMatch(fresh);
+      await put('loading');
+      expect(says()).not.toMatch(fresh);
+      expect(says()).not.toMatch(/don’t understand|\$|\d×/);
+    });
+    await act(async () => root.unmount());
+    root = createRoot(document.getElementById('root')!);
+  }
+});
+
+// Catches: "Your trades are worth 2.0 times what lies in trading" told of somebody else's account, on the desk that shows it.
+test('neither question is answered on the desk of an account that is only looked at', async () => {
+  await import('../glass/stage-told');
+  await withAccount(async (_, own) => {
+    // that desk has their trades and their balance, and no answers of its own
+    Object.assign(own, { mode: 'watching', rest: undefined, money: undefined });
+    for (const on of [false, true]) {
+      asksItself = on;
+      for (const text of ['Why can’t I withdraw?', 'What is my leverage?']) {
+        await type(text);
+        expect(says(), text).toMatch(/No matches|don’t understand|needs your|only/);
+        expect(says(), text).not.toMatch(/600|2\.0 times/);
+      }
+    }
+  });
 });
